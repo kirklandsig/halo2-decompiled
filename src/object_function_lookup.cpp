@@ -11,6 +11,10 @@
 #include "object_masks_storage.h"
 #include "partition_colliding_storage.h"
 #include "partition_noncolliding_storage.h"
+#include "object_function_lookup.h"
+#include "object_dispatch_sse.h"
+#include "object_interpolated_values.h"
+#include "object_function_evaluate.h"
 
 struct s_object
 {
@@ -61,9 +65,6 @@ struct s_object_functions_definition_ab
     long count;
     s_object_function_ab *functions;
 };
-bool object_dispatch_query_function_value(long object_index, long name, real *value, bool *enabled);
-bool object_interpolated_value_get(long object_index, long name, real *value, long *index);
-bool object_function_evaluate(s_object_function_ab const *function, long object_index, real *out);
 
 // Gets the value of an object's named function and returns whether it is on. A value that a script blends
 // comes first, then the constants 1 and 0, the values of the object's types and the functions of its

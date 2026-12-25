@@ -28,6 +28,50 @@
 #include <math.h>
 #include <string.h>
 
+#include "vehicles.h"
+#include "record_pool.h"
+#include "unit_object_type.h"
+#include "unit_animation_control.h"
+#include "object_memory_and_update.h"
+#include "unit_eye_position.h"
+#include "object_attachment.h"
+#include "object_surface_lighting.h"
+#include "object_queries.h"
+#include "object_velocity_change.h"
+#include "havok_bsp_surface_shapes.h"
+#include "game_time_and_random.h"
+#include "havok_phantom_forces.h"
+#include "vehicle_contact_bounds.h"
+#include "object_transforms.h"
+#include "havok_vehicle_query_bounds.h"
+#include "object_regions.h"
+#include "vehicle_physics_setup.h"
+#include "vehicle_physics_step.h"
+#include "damage.h"
+#include "unit_request_ticks.h"
+#include "animation_graph_lookups.h"
+#include "havok_component_removal.h"
+#include "havok_component_insertion.h"
+#include "collision_queries.h"
+#include "simulation_entity_create.h"
+#include "pathfinding_surfaces.h"
+#include "vector_basis_and_quaternion.h"
+#include "matrix4x3.h"
+#include "view_projection_and_weather.h"
+#include "render_light_setup.h"
+#include "real_math_validity.h"
+#include "polygon_clip_and_projection.h"
+#include "effect_instances.h"
+#include "hs_game_evaluators.h"
+#include "motion_smoothing.h"
+#include "sound_play_requests.h"
+#include "fullscreen_passes.h"
+#include "unit_action_status.h"
+#include "simulation_event_senders.h"
+#include "vehicle_trick_start.h"
+#include "game_engine_defaults.h"
+#include "object_base_type.h"
+
 #ifndef MIN
 #define MIN(a,b) ((a)>(b)?(b):(a))
 #endif
@@ -316,14 +360,6 @@ struct s_vehicle_flag_bits
 #define VEHICLE_DWORD_BITS(field) ((s_vehicle_flag_bits const *)&(field))
 
 
-void __stdcall unit_apply_placement(long unit_index, void const *placement);
-bool __stdcall unit_animation_base_change(long unit_index, long field_7c, long state_name, long weapon_name, long action_name,
-	real blend, bool flags, long mode);
-void __stdcall object_refresh_nodes_and_bounds(long object_index);
-point3f *object_get_center_of_mass(long object_index, point3f *result);
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-real unit_get_boost_fraction(long object_index);
-
 // Speeds a value up or slows it down for one tick within its limits. rates holds the limit forward, the limit
 // in reverse, the acceleration and the deceleration. Against the motion it brakes first; the tick that
 // reaches zero spends what is left of it on the new direction.
@@ -514,8 +550,6 @@ bool __stdcall vehicle_create(long vehicle_index, void const *data, long unused)
 	}
 	return result;
 }
-
-bool vehicle_is_performing_trick(long vehicle_index);
 
 PRIVATE inline void vehicle_approach(real *value, real const *rates, real bound, real dt);
 
@@ -805,9 +839,6 @@ void __stdcall vehicle_update_controls(long vehicle_index, real *steering)
 	}
 }
 
-void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
-
 /* Rounds a real to the nearest integer. */
 __forceinline long vehicle_round(real value)
 {
@@ -1073,8 +1104,6 @@ struct s_vehicle_contact_result
 	vector3f velocity;
 };
 
-extern short g_havok_default_material_index;
-
 PRIVATE __forceinline void reset_vehicle_contact(s_vehicle_contact *contact)
 {
 	contact->contact_normal = *g_real_math_up3d;
@@ -1102,8 +1131,6 @@ void vehicle_apply_contact_result(s_vehicle_physics_state *state, long index, s_
 	}
 }
 
-long game_time_clock_tick_count(void);
-
 struct s_damage_event
 {
 	long definition_index;
@@ -1112,35 +1139,15 @@ struct s_damage_event
 	byte unknown7e[0x88 - 0x7e];
 };
 
-bool vehicle_is_disabled_by_damage(long vehicle_index);
-void __stdcall havok_component_apply_phantom_forces(s_havok_component *component, float position);
-void havok_component_refresh_phantom_bodies(s_havok_component *component);
-bool vehicle_get_contact_query_bounds(s_havok_component *component, void const *definition_physics, void *buffer);
-transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
-void havok_component_update_query_bounds(s_havok_component *component, transform4x3f const *matrix, void const *buffer);
 bool __stdcall vehicle_update_suspension(long vehicle_index, bool update);
-void object_cancel_pose_blend(long object_index);
 s_vehicle_physics_state *vehicle_clear_contact_materials(s_vehicle_physics_state *state);
-bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, long vehicle_index);
 void __stdcall vehicle_update_differential_drive(long vehicle_index, s_vehicle_physics_state *state);
 void __stdcall vehicle_update_wheel_drive(long vehicle_index, s_vehicle_physics_state *state);
 void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_state *state);
 void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_physics_state *state, real steering);
 void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physics_state *state);
-void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_state *state, real braking,
-	vector3f const *force, vector3f const *torque);
 void vehicle_update_ground_effects(long vehicle_index);
 void __stdcall vehicle_update_contact_timers(long vehicle_index, s_vehicle_physics_state *state);
-bool unit_is_controlled_by_actor(long object_index);
-void damage_event_initialize(s_damage_event *data, long definition_index);
-void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short hit_region_index, short region_entry_index,
-	vector3f const *impact_normal);
-void __stdcall object_set_region_state_flag(long object_index, long a, long b, long mask);
-bool unit_animation_base_is_unfinished(long unit_index);
-void object_request_late_update(long object_index);
-bool __stdcall unit_action_advance_active_requests(long unit_index);
-bool __stdcall unit_animation_advance_channels(long unit_index, long *names);
-long unit_animation_get_name(long object_index);
 
 /* Updates driving, suspension and animation for one tick and returns whether the vehicle needs to stay
    awake. Type 6 skips driving. At rest with idle controls, the suspension can settle once more before
@@ -1454,8 +1461,6 @@ void __stdcall vehicle_sample_animation_value(long vehicle_index, s_graph_tag *g
 	}
 }
 
-bool animation_graph_next_suspension(s_graph_iterator3c *iterator, s_graph_tag *graph);
-
 /* Maps a speed to 0 to 1 for an animation: 0.5 at rest, 1 at the definition's full speed forward. */
 PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *definition)
 {
@@ -1606,11 +1611,6 @@ bool vehicle_is_ai_collision_hazard(long vehicle_index)
 	return result;
 }
 
-void havok_component_remove_from_world(s_havok_component *component);
-void __stdcall havok_component_release_bodies(s_havok_component *component);
-void havok_component_build_for_object(long component_index);
-void havok_component_add_to_world(s_havok_component *component);
-
 /* Turns the fixed motion of a vehicle on or off; while it is on, the update leaves out the physics of the
    vehicle's type. A change builds the physics bodies again. */
 // @retail 0xf0fd0
@@ -1664,13 +1664,6 @@ struct s_vehicle_ground_collision
 	long surface_index;
 	byte unknown54[0x5c - 0x54];
 };
-
-struct s_collision_test_result;
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
-point3f *object_get_world_position(long object_index, point3f *result);
-long pathfinding_find_contact_sector(long a, long b, long object_index, long c, point3f const *point);
-extern vector3f *g_real_math_down3d;
 
 /* Types 0, 1, 4 and 6 cast a downward ray at most once per tick. Optional outputs give the hit point,
    surface, sector, object and node. Other types and a missed ray return the vehicle position and NONE.
@@ -2176,7 +2169,6 @@ void vehicle_update_engine_feedback(long vehicle_index, s_vehicle_physics_state 
 	vehicle->upshift_ticks = 0;
 }
 
-real vehicle_get_parking_brake_strength(long vehicle_index);
 void vehicle_update_idle_timer(long vehicle_index);
 
 /* The physics of type 0 vehicles, which steer by driving their two sides at different speeds. Contacts with
@@ -2228,8 +2220,6 @@ void __stdcall vehicle_update_differential_drive(long vehicle_index, s_vehicle_p
 }
 
 void vehicle_update_brake_timer(long vehicle_index);
-matrix3x3 *matrix3x3_from_quaternion(matrix3x3 *out, quaternionf const *q);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
 /* Turns a wheel on by delta and keeps it within the definition's period. */
 PRIVATE inline void vehicle_wheel_spin_wrap(real *spin, real delta, real const *period)
@@ -2345,10 +2335,6 @@ void __stdcall vehicle_update_wheel_drive(long vehicle_index, s_vehicle_physics_
 		vehicle_wheel_spin_wrap(&vehicle->braked_wheel_spin, spin, (real const *)(definition + 0x20c));
 	}
 }
-
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-quaternionf *quaternion_from_matrix3x3(matrix3x3 const *matrix, quaternionf *out);
-void quaternion_get_angle_and_axis(quaternionf const *q, real *angle, vector3f *axis);
 
 PRIVATE inline real vehicle_magnitude(real value)
 {
@@ -2590,12 +2576,6 @@ void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_
 
 /* the point (0, 0) */
 point2f *g_real_math_zero_vector2d = (point2f *)g_real_math_zero_components;
-
-real normalize2d(point2f *v);
-real vector3f_normalize_get_length(vector3f *v);
-void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
-bool __stdcall vector3f_limit_length(vector3f *vector, real maximum);
-extern vector3f *g_real_math_zero_vector3d;
 
 /* Returns how far an angle points ahead: 1 straight ahead, 0 at a right angle, -1 straight behind. Returns a
    double to match the original's code. */
@@ -3230,13 +3210,6 @@ struct s_vehicle_wash_collision
 	byte unknown34[0x5c - 0x34];
 };
 
-void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle,
-	vector3f *result);
-real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback);
-void effect_markers_from_impact(point3f const *point, vector3f const *direction, s_effect_marker *markers,
-	vector3f const *normal);
-long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
-
 /* Casts engine wash rays up to 15 degrees from each marker's forward axis. The signed ray length is
    2 plus 6 times lift_speed for the first group or turn_rate_fraction for the second. The effect fades
    as the hit approaches the end of the ray. */
@@ -3306,8 +3279,6 @@ void __stdcall vehicle_emit_engine_wash(long vehicle_index)
 		}
 	}
 }
-
-extern byte g_vehicle_ground_spray_enabled;
 
 /* Type 4 casts a one unit ray per spray marker while driver power is positive. Spray strength grows
    with driver power, proximity and downward marker tilt. The seventh effect marker points along the
@@ -3398,10 +3369,6 @@ class c_bounded_query_world
 public:
 	bool havok_bounded_ray_find_nearest(s_vehicle_ray *ray, long ignore_index);
 };
-bool __stdcall collision_point_is_inside_solid(long flags, s_vehicle_ray const *ray, long ignore_object_index, long ignore_unit_index);
-byte real_pack_byte_rounded_down(real lo, real hi, real value);
-long sound_play_on_node(long object_index, short value, point3f const *position, vector3f const *direction,
-	real scale, long tag_index);
 
 /* Samples suspension travel along the vehicle's down axis at markers on node zero. During updates,
    each ray runs every fourth tick and compression moves halfway to the latest sample each tick.
@@ -3556,11 +3523,6 @@ bool __stdcall vehicle_update_suspension(long vehicle_index, bool update)
 	word_flags_set((word *)&vehicle->driving_flags, 8, update);
 	return sounded;
 }
-
-real magnitude3d(vector3f const *v);
-void vector3f_split_along_direction(vector3f const *a, vector3f const *b, vector3f *projection,
-	vector3f *rejection);
-bool unit_action_active(long unit_index, long action_type);
 
 /* Returns a value as a part of its maximum, or 0 when the maximum is too small. */
 // @retail 0xf78b0
@@ -4014,9 +3976,6 @@ bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index)
 	return false;
 }
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-
 /* With driver power, scales gravity by the definition. If most contacts grip on type 0 or 1 and gravity
    pulls against the vehicle's up axis, only 45 percent of the component perpendicular to that axis remains.
    During a type 5 boost, gravity also scales by one minus the absolute throttle. */
@@ -4085,12 +4044,6 @@ void vehicle_scale_impulse(long vehicle_index, vector3f *impulse)
 		}
 	}
 }
-
-void __stdcall simulation_event_send_vehicle_trick(long vehicle_index, long flip);
-bool vehicle_start_trick(long vehicle_index, long flip);
-matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
-extern real g_vector_half_turn_radians;
-extern real g_vector_full_turn_radians;
 
 /* Turns a forward and an up vector in their own plane, by the sine and cosine of an angle. */
 PRIVATE inline void vehicle_tilt(vector3f *forward, vector3f *up, real sine, real cosine)
@@ -4396,15 +4349,8 @@ struct s_vehicle_type_definition_view
 	byte unknown90[0xc8 - 0x90];
 };
 
-extern s_vehicle_type_definition_view g_object_type_vehicle;
-
 /* callbacks that do nothing, and the object and unit types that the vehicle type builds on */
 void callback_empty();
-void __stdcall callback_ignore_argument(dword value);
-struct s_object_base_type_definition;
-extern s_object_base_type_definition g_object_type_base;
-struct s_unit_type_definition_view;
-extern s_unit_type_definition_view g_object_type_unit;
 
 s_vehicle_type_definition_view g_object_type_vehicle =
 {

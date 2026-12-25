@@ -5,6 +5,10 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
+#include "object_list_creation.h"
+#include "script_object_list.h"
+#include "object_list_storage.h"
+#include "record_pool.h"
 
 struct s_object_list
 {
@@ -22,11 +26,6 @@ struct s_object_list_reference
 	long object_index;
 	long next_reference_index;
 };
-
-extern s_record_pool *g_object_list_headers;
-extern s_record_pool *g_object_list_references;
-
-void object_lists_garbage_collect(void);
 
 // Creates an empty list. When there is no room it frees lists held by no script variable and tries once more.
 // @retail 0x1ded60

@@ -9,6 +9,13 @@
 #include "object_markers.h"
 #include "sound_permutation_timing.h"
 #include <math.h>
+#include "sound_script_playback.h"
+#include "sound_play_requests.h"
+#include "sound_playback_lookup.h"
+#include "local_cameras.h"
+#include "sound_class_definitions.h"
+#include "vector3d_compression.h"
+#include "structure_location.h"
 
 struct s_sound_label_play
 {
@@ -17,10 +24,6 @@ struct s_sound_label_play
 	real scale;
 	char const *variant;
 };
-
-long sound_play_node_with_label(s_sound_label_play const *play, long object_index, short value, point3f const *position, vector3f const *direction);
-long sound_play_request(s_sound_request const *request, long tag_index);
-long sound_platform_playback_from_label(long label);
 
 /* This function and the next are sound_play_on_marker and sound_play_nonspatial_with_label again, inlined to
    match the original's code. */
@@ -67,7 +70,6 @@ struct s_local_cameras_matrix_view
 };
 
 struct s_sound_system_clock_view;
-extern s_sound_system_clock_view *g_sound_system_globals;
 
 struct s_sound_class_distance_view
 {
@@ -88,10 +90,6 @@ struct s_sound_promotion_distance_view
 };
 
 struct s_unknown_5c;
-s_unknown_5c *sound_class_by_index(short index);
-dword vector3d_compress(vector3f const *vector);
-void location_find_for_position(s_location *location, point3f const *point);
-long sound_play_at_position(s_sound_position const *position, real scale, long tag_index);
 
 static inline long local_player_first_index(void)
 {

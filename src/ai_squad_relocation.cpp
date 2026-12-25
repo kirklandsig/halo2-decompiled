@@ -8,22 +8,21 @@
 #include "ai_object_iterators.h"
 #include "globals.h"
 
-struct s_location;
-bool actor_can_activate(long actor_index);
-bool actor_update_bsp_locations(long actor_index);
-void actor_release_position_claims(long actor_index, bool conditional);
-void actor_remove_from_unassigned_list(long actor_index);
-void squad_add_actor(long actor_index, short squad_index, bool keep_team);
-void squad_remove_actor(long actor_index, bool keep_count);
-void squad_initialize_orders_and_activity(long squad_index);
-void unit_push_off_parent(long unit_index);
-void object_detach_from_parent(long object_index);
-void object_wake_with_parents(long object_index);
-void __stdcall object_request_deletion(long object_index);
-bool simulation_object_is_client_copy(long object_index);
-void object_dispatch_moved(long object_index, long position, long forward, long up);
-bool __stdcall object_set_placement(long object_index, point3f const *position, vector3f const *forward, vector3f const *up,
-    s_location const *location, bool update, bool physics, bool force, bool keep_partition);
+#include "ai_squad_relocation.h"
+#include "actor_state_and_controls.h"
+#include "actors_sse.h"
+#include "actor_unit_management.h"
+#include "squad_management.h"
+#include "vocalization_selection.h"
+#include "squad_initialization.h"
+#include "unit_object_type.h"
+#include "object_attachment.h"
+#include "simulation_entity_create.h"
+#include "object_deletion.h"
+#include "simulation_objects.h"
+#include "object_dispatch.h"
+#include "object_set_placement.h"
+#include "object_transforms.h"
 
 /* An unassigned actor waits to rejoin the squad named by source_squad_index. */
 struct s_actor_relocation_view
@@ -78,9 +77,6 @@ __forceinline void squad_start_get_world_position(s_path_node_position const *st
         *world_position = start_position->point;
     }
 }
-
-void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
-	s_location const *location, bool unknown);
 
 // Each unit moves to the nearest unused start in its squad. Once all starts are taken, they can
 // be used again. Actors that can activate after the move rejoin or stay in the squad.

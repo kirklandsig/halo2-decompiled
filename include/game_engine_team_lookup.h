@@ -1,0 +1,19 @@
+/* Questions about the teams of the multiplayer match (g_multiplayer_match_state): the objective item of a
+   team, whether a team has players, and which team with players comes next. */
+
+#ifndef GAME_ENGINE_TEAM_LOOKUP_H
+#define GAME_ENGINE_TEAM_LOOKUP_H
+
+struct s_team_entry;
+
+/* Finds the first objective item of a team, or returns null if it has none. Team 8 is the neutral one. */
+s_team_entry *__fastcall game_engine_find_team_entry(short team);
+
+/* Tells whether a team has a player who has not left. False in a game without teams. */
+bool __fastcall game_engine_team_has_players(long team);
+
+/* Finds the next team with players after this one, going on with team 0 after team 7, or returns NONE.
+   With NONE as the team, the search starts at team 0 and leaves out team 7. */
+long __fastcall game_engine_next_playing_team(long team);
+
+#endif

@@ -3,6 +3,7 @@
 #include "base_definitions.h"
 #include "havok_bsp_shape_owner.h"
 #include <new>
+#include "havok_bsp_surface_shapes.h"
 
 // The allocator returns a block of size bytes. The tag identifies its use.
 class c_havok_block_allocator
@@ -14,8 +15,6 @@ public:
 	virtual void slot3() = 0;
 	virtual void *havok_shape_create_swept_child(long size, long tag) = 0;
 };
-
-extern c_shape_owner *g_havok_bsp_shape_owner;
 
 inline c_shape_owner::c_shape_owner(c_havok_reference_counted *collection, long tree_code)
  : c_shape_library_base_a(collection, tree_code), object(collection)

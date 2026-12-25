@@ -5,6 +5,7 @@
 #include "game_subsystem_callbacks.h"
 #include "globals.h"
 #include <string.h>
+#include "game_bsp_begin.h"
 
 // Clears the three cluster masks of the game options (visible, locally visible and active), notes the loaded
 // structure bsp as the current one and calls the bsp_begin function of every subsystem, first to last.

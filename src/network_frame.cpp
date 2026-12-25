@@ -5,16 +5,26 @@
 #include "base_definitions.h"
 #include "session_channel_observer.h"
 
-class c_packet_link;
+#include "network_frame.h"
+#include "link_connection.h"
+#include "link_endpoints_and_routes.h"
+#include "network_session_host_and_peers.h"
+#include "simulation_entity_table.h"
+#include "out_of_band_packets.h"
+#include "transport.h"
+#include "network_bandwidth_estimate.h"
+#include "session_search_lists.h"
+#include "session_local_users.h"
+#include "online_tasks.h"
+#include "online_session_and_ratings.h"
+#include "recent_players_cache.h"
+#include "pending_message_queue.h"
+#include "online_storage.h"
 
-extern bool g_network_subsystems_running;
+class c_packet_link;
 
 c_packet_link *g_network_packet_transport;
 s_network_observer *g_network_channel_monitor;
-
-bool network_link_open(c_packet_link *link);
-void network_link_close(c_packet_link *link);
-void network_link_close_connections(c_packet_link *link);
 
 /* network_create_subsystems registers both transport callbacks. Each takes an unused context
    argument to match the original calling convention. */
@@ -54,11 +64,6 @@ struct s_network_message_gateway;
 struct c_entry_table;
 s_network_message_gateway *g_network_out_of_band_sender;
 c_network_game_session *g_network_game_sessions;
-void network_session_run_state(c_network_game_session *session);
-void network_observer_update(s_network_observer *observer);
-void entry_table_flush_updates(c_entry_table *table);
-void network_link_update_connections(c_packet_link *link);
-void network_message_gateway_send_pending_messages(s_network_message_gateway *gateway);
 
 // All three sessions and the observer use the same timestamp while preparing outgoing traffic.
 // The distributed host flushes changed entities before the connections send their packets.
@@ -87,18 +92,7 @@ void network_send_frame_updates(void)
  }
 }
 
-void transport_update(void);
-void bandwidth_estimate_update(void);
-void system_link_search_update(void);
-void online_search_update(void);
-void network_session_interface_update(void);
-void online_tasks_update(void);
 void voice_run_frame(void);
-void matchmaking_statistics_update(void);
-void online_round_update(void);
-void player_configuration_cache_update(void);
-void pending_messages_start_transfers(void);
-void online_result_upload_update(void);
 
 // The transport runs even while the other services are stopped. Once active, searches, voice
 // and online tasks share a fixed network time for this update.

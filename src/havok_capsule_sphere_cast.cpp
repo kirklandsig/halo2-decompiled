@@ -5,9 +5,9 @@
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
-
-void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-void __cdecl havok_sphere_capsule_closest_points(void const *a, void const *b, void const *input, void *collector);
+#include "havok_capsule_sphere_cast.h"
+#include "havok_pair_linear_cast.h"
+#include "havok_sphere_capsule_queries.h"
 
 // Passes the closest points of the pair to the collector, as seen from the capsule's side, without an agent.
 // @retail 0x2f0c40

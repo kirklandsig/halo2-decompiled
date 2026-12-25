@@ -29,4 +29,25 @@ struct s_hill_polygon
 	real perimeter;
 };
 
+struct s_hill_state;
+
+void __fastcall hill_reset_colors();
+
+/* The center marker fades in with horizontal distance, from invisible at one hill radius to fully visible
+   at two. A view without a unit gets full opacity. */
+void __fastcall hill_marker(long local_player, s_hill_polygon *hill);
+
+/* After the height and radius checks, a horizontal segment extends 100 units from the player. */
+bool __fastcall hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon);
+
+/* The render queue sorts the transparent ring by the depth of the hill center. */
+void __fastcall hill_queue_ring(s_hill_polygon *hill);
+
+/* Each team scores at whole seconds on its shared timer. Individuals use their own time inside. When bit 0
+   is set, only a single team or a lone player can score. An empty or contested hill then leaves team
+   timers untouched. */
+void __fastcall hill_update_scores();
+
+extern s_hill_state *g_hill_game_state;
+
 #endif

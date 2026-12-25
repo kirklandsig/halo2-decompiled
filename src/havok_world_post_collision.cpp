@@ -2,6 +2,8 @@
 // The world reports the end of collision detection after it processes pending island merges
 // and removals. Listeners receive the world and the timing of the current step.
 
+#include "havok_world_post_collision.h"
+
 class c_havok_post_collision_listener
 {
 public:

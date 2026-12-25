@@ -6,6 +6,7 @@
 
 #include <stddef.h>
 #include "base_definitions.h"
+#include "saved_game_file_names.h"
 
 /* The low four bits of a file index select the file type. These values also index the tables
    of storage names and localized labels. */
@@ -191,10 +192,6 @@ wchar_t const *saved_game_type_get_capture_the_flag_name(long language);
 wchar_t const *saved_game_type_get_assault_name(long language);
 wchar_t const *saved_game_type_get_territories_name(long language);
 wchar_t const *saved_game_type_get_playlist_name(long language);
-
-/* When a localized type name is available, the game prefixes the display name with
-   that label and the separator ": ". */
-bool saved_game_format_display_name(long type, wchar_t *name, wchar_t const *display_name, long language);
 
 /* Slot allocation, file removal and checks for available names use the same formatted name. */
 struct s_saved_game_name

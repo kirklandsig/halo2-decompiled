@@ -9,6 +9,14 @@
 #include "ai_script_commands.h"
 #include "bit_vector.h"
 #include <string.h>
+#include "ai_triggers_and_scenes.h"
+#include "command_scripts.h"
+#include "hs_script_execution.h"
+#include "vocalization_selection.h"
+#include "trigger_volumes.h"
+#include "squad_management.h"
+#include "checkpoint_sequence.h"
+#include "game_time_conversion.h"
 
 /* Each condition occupies 0x38 bytes. See s_ai_trigger_condition_parameters for the fields. */
 struct s_ai_trigger_condition
@@ -36,9 +44,6 @@ struct s_scenario_ai_triggers_view
 
 /* Only triggers with flag 1 set their bit when they first hold. */
 extern void *g_ai_trigger_latched_flags;
-
-extern long g_ai_script_context_squad;
-long __stdcall hs_start_expression_thread(long expression_index, bool option);
 
 struct s_ai_order_script_reference
 {
@@ -108,8 +113,6 @@ struct s_ai_scene_character_options
 	long variant_count;
 	s_ai_scene_character_variant *variants;
 };
-
-real vocalization_get_player_weight(long object_index);
 
 // An actor already cast, without a unit or without a suitable variant scores zero. Otherwise the score
 // is the speaker weight plus 1 for keeping the current variant. A role with no variant list always
@@ -210,8 +213,6 @@ struct s_ai_order_transition
 	long count;
 	s_ai_order_trigger_reference *entries;
 };
-
-bool ai_trigger_is_true(short trigger_index, long squad_index, long squad_group_index);
 
 // Tests whether the triggers for a change of orders hold: any of them with combine_mode 0, else all. Each
 // trigger may be inverted.
@@ -486,8 +487,6 @@ struct s_ai_scene_model
 /* Each scene sets its bit after its command script starts successfully. */
 extern void *g_ai_scene_started_flags;
 
-long ai_index_resolve_actor(long ai_index);
-bool joint_command_script_start(short squad_index, short script_index, long *actor_indices, short count);
 void __stdcall ai_scene_enumerate_assignments(s_ai_scene *scene, s_ai_scene_assignment *assignments, short *assignment_count, short maximum_count,
 	short role_index, short role_count, long ai_index, long ai_index2, long ai_index3);
 
@@ -639,8 +638,6 @@ struct s_ai_trigger_object_header
 	s_ai_trigger_unit_position *object;
 };
 
-bool trigger_volume_contains_point(long trigger_volume_index, point3f const *point);
-
 /* Tests whether a player's unit is in a trigger volume. The test for all players never succeeds: its result
    starts as false and is only ever combined with "and". */
 // @retail 0x291670
@@ -716,13 +713,6 @@ struct s_ai_trigger_squad_state
 	byte field_27[5];
 	long order_start_time;
 };
-
-bool squad_is_in_position(long squad_index);
-bool squad_is_fully_mounted(long squad_index);
-long hs_evaluate_expression_immediately(long expression_index);
-bool ai_has_player_in_range(long ai_index, real distance);
-bool checkpoint_can_save(void);
-long game_time_seconds_to_ticks(real seconds);
 
 // Tests one condition for a squad, or for the squad or group that the condition itself names. The types that
 // look at the members are false while the squad lacks flag 4, even if inverted. result is set to

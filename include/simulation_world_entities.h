@@ -47,7 +47,4 @@ struct s_simulation_world_view
 	s_simulation_entity_database *database;
 };
 
-/* Gets the entity with this index, or null if its place in the table now belongs to another entity. */
-s_simulation_entity *simulation_entity_try_get(s_simulation_entity_table *table, long entity_index);
-
 #endif

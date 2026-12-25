@@ -8,13 +8,9 @@
 #include "replication_entity_channel.h"
 #include <stdlib.h>
 #include <string.h>
+#include "replication_entity_table.h"
 
 // @flags /O2 /arch:SSE /Gr
-
-long replication_table_get_chain(s_handle_peers *peers, long handle, long *handles);
-long replication_table_find_in_chains(s_handle_peers *peers, long *handles, long handle);
-void replication_table_release(s_handle_peers *peers, long handle);
-void replication_table_release_chain(s_handle_peers *peers, long count, long const *handles);
 
 // Offers creations, deletions and updates that have positive priority.
 // Chain creation and deletion use the highest member priority, but any nonpositive member blocks them.

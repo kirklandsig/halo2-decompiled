@@ -9,8 +9,9 @@
 #include "firing_position_ownership.h"
 #include "pathfinding_surfaces.h"
 #include <math.h>
-
-real vector3f_normalize_get_length(vector3f *vector);
+#include "firing_position_geometry.h"
+#include "render_light_setup.h"
+#include "vocalization_selection.h"
 
 struct s_firing_position_orientation
 {

@@ -3,6 +3,7 @@
    parameters. */
 
 #include "base_definitions.h"
+#include "sound_dsp_fixed_point.h"
 
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 

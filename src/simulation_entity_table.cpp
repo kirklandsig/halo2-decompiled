@@ -13,12 +13,15 @@
 #include "network_lifecycle.h"
 #include <string.h>
 #include <xtl.h>
+#include "replication_entity_table.h"
+#include "replication_sender_reset.h"
+#include "replication_event_channel.h"
+#include "simulation_relevance.h"
+#include "entity_relevance.h"
+#include "simulation_objects.h"
+#include "simulation_world_and_updates.h"
 
 #define ENTRY_INDEX(identifier) ((identifier) & 0x3ff)
-
-struct s_sender_tables;
-void replication_table_reset(s_handle_peers *peers);
-void replication_table_clear_senders(s_sender_tables *senders);
 
 // Empties the replicated state of the world before its game starts again: the entities, the events that
 // wait to be sent, the actors and, on a synchronous client, the queue of tick updates.
@@ -38,8 +41,6 @@ void simulation_world_reset_replication(c_simulation_world_state *world)
 	if (world->state == 3)
 		simulation_world_update_queue_clear(world);
 }
-
-void replication_table_mark(s_handle_peers *peers, long handle, dword mask);
 
 // Brings the state of every changed entity up to date with the game and marks what really changed to be
 // sent. The host does this once a frame.
@@ -285,12 +286,6 @@ bool c_entry_table::allocate_state(long handler_index, long *size, void **data)
 	return result;
 }
 
-void *network_heap_allocate(long size);
-
-real simulation_entities_get_relevance(long count, long const *entity_indices, real maximum_distance,
-	s_relevance_observers const *observers, bool *exact);
-real simulation_entity_get_update_relevance(real *relevance_out, struct s_creation_request const *request, s_update_state const *state, long *period_out);
-
 /* The settings of an entity type that decide the priority of its creation. A weight above 0 is the priority
    itself; else it lies between the two bounds, by the relevance up to the maximum distance. */
 struct s_creation_weight_view
@@ -502,8 +497,6 @@ bool c_entry_table::write_update(dword identifier, dword flags, long a, s_bitstr
 }
 
 struct s_simulation_entity_table;
-struct s_simulation_entity;
-s_simulation_entity *simulation_entity_try_get(s_simulation_entity_table *table, long entity_index);
 
 // Reads an update into a new copy of the entity's state. In stream mode 4 it starts from the state that the
 // creation data gives, else from the state the entity has now. size_out gets the mask of the parts that
@@ -671,10 +664,6 @@ void c_entry_table::capture_from_game(dword identifier)
 	entry->dirty_fields = (1 << handler->get_bit_count()) - 1;
 }
 
-long replication_table_allocate(s_handle_peers *peers);
-long replication_table_create(s_handle_peers *peers, long index);
-bool replication_table_create_chain(s_handle_peers *peers, long count, long *handles);
-
 static __forceinline void discard_block(s_allocator_globals *source_globals, void *block)
 {
 	long info;
@@ -775,9 +764,6 @@ bool entity_table_new_entities(long *identifiers, c_entry_table *table, long cou
 	}
 	return result;
 }
-
-void replication_table_initialize(s_handle_peers *peers);
-void world_set_substate(c_simulation_world_state *world, long substate);
 
 /* The queue of the events to be sent, with a channel for each of up to 15 views. */
 struct s_distribution_sender_setup

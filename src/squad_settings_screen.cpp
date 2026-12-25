@@ -10,42 +10,23 @@
 #include "dialog_screens.h"
 #include "user_interface_lists.h"
 #include "ui_widget_base.h"
+#include "squad_settings_screen.h"
+#include "screen_parameters.h"
+#include "session_local_users.h"
+#include "session_lobby.h"
+#include "window_manager.h"
+#include "profile_and_variant_screens.h"
+#include "settings_and_options_screens.h"
+#include "bitmap_tag_lookups.h"
+#include "level_catalog.h"
+#include "record_pool.h"
 
-struct s_message;
-void screen_parameters_initialize(s_message *message, word a, dword *id, short b, long c, long d, long e);
-byte *network_session_interface_get_data_4db0(void);
-long session_lobby_get_mode(void);
-long ui_definition_get_screen_tag(long screen_id);
-bool session_lobby_is_offline(void);
-void session_lobby_reset_settings(void);
-void session_lobby_initialize_game(long mode);
-void session_lobby_restore_custom_game(void);
-bool session_lobby_set_difficulty(short index);
 void global_preferences_get_lobby_difficulty(long *value);
-void window_manager_set_campaign_difficulty(long value);
-void dialog_ok_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback chosen, dialog_closed_callback closed);
-void __stdcall variant_category_screen_open(long type, long a, long b, word user_flags);
 
 /* These settings open separate screens defined in settings_and_options_screens.cpp. */
 void squad_settings_open_maps(s_controller_reference **controller);
-void squad_settings_open_game_types(s_controller_reference **controller);
-void squad_settings_open_levels(s_controller_reference **controller);
-void squad_settings_open_difficulty(s_controller_reference **controller);
-void squad_settings_open_privacy(s_controller_reference **controller);
-void playlist_listing_screen_open(long controller_index, bool alternate);
 
 struct s_picture_widget_view;
-struct s_bitmap_element;
-void bitmap_widget_set_frame(s_picture_widget_view *widget, short index);
-void bitmap_widget_set_bitmap(s_picture_widget_view *widget, s_bitmap_element *bitmap);
-void bitmap_widget_set_screen_bitmap(long index, s_picture_widget_view *widget, long bitmap_index);
-s_bitmap_element *bitmap_tag_get_bitmap(long group_index, short bitmap_index);
-bool session_lobby_get_map(long *a, long *b);
-short network_session_interface_get_value_5dd0(void);
-struct s_entry_b;
-struct s_entry_c;
-s_entry_b *level_find_campaign_definition(long key);
-s_entry_c *level_find_multiplayer_map(long key);
 
 /* A multiplayer map and, below it, a campaign level (level_catalog.cpp), for their pictures. */
 struct s_map_definition_view

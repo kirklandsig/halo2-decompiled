@@ -9,6 +9,12 @@
 #include "physics_globals.h"
 #include "unit_weapon_views.h"
 #include "real_math_types.h"
+#include "biped_interactions.h"
+#include "vector_basis_and_quaternion.h"
+#include "simulation_entity_create.h"
+#include "unit_object_type.h"
+#include "creature_object_type.h"
+#include "render_light_setup.h"
 
 struct s_biped_interaction_header
 {
@@ -34,13 +40,7 @@ struct s_biped_interaction_object
 #define E5300_OBJECT_HEADER_GET(index) (&((s_biped_interaction_header *)g_object_headers->data)[(index) & 0xffff])
 #define E5300_OBJECT_GET(index) ((s_biped_interaction_object *)E5300_OBJECT_HEADER_GET(index)->object)
 
-extern vector3f *g_real_math_down3d;
-
-point3f *object_get_world_position(long object_index, point3f *result);
-long havok_component_last_mapped_body(s_havok_component *component, long node_index);
 real havok_component_rigid_body_mass_get(long rigid_body_index, s_havok_component *component);
-void havok_component_rigid_body_point_impulse_apply(long rigid_body_index, s_havok_component *component,
-	point3f const *point, vector3f const *velocity);
 
 /* The biped at arg_159e6d_4 pushes down at its position for one tick only if the vehicle itself has a parent.
    The impulse uses the rider's mass (+0x274) and a positive factor from the vehicle definition
@@ -107,12 +107,6 @@ struct s_weapon_trade_player
 	long unit_index;
 	byte unknown030[0x21c - 0x30];
 };
-
-void unit_locate_head(long unit_index, point3f *position);
-void unit_get_aim_direction(long unit_index, vector3f *vector);
-void object_get_facing_vector(long object_index, vector3f *forward);
-real vector3f_normalize_get_length(vector3f *vector);
-bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index, bool *modes);
 
 /* The unused local_header matches the original's code. */
 PRIVATE inline s_biped_interaction_object *e5470_object_get(long object_index)

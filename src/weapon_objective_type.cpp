@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "weapon_objective_type.h"
 
 struct s_typed_object
 {

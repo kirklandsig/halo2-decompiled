@@ -7,6 +7,8 @@
 #include "squads.h"
 #include "ai_script_commands.h"
 #include "hs_game_evaluators.h"
+#include "ai_dialogue_playback.h"
+#include "sound_impulse_playback.h"
 
 /* The sound of a line for speakers of one dialogue definition (0x10 bytes). name is a playback label, which
    sound_platform_playback_from_label turns into the way the sound is played. */

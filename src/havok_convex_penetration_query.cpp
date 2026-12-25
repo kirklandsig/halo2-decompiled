@@ -6,6 +6,7 @@
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_referenced_objects.h"
+#include "havok_triangle_coordinates.h"
 
 static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
@@ -26,8 +27,6 @@ struct s_havok_turned_direction
 	void rotate(const c_query_transform *matrix, const __m128 *direction);
 	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
-
-void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 const *a, __m128 const *b, __m128 const *c, float *weights);
 
 // The search keeps the second support point in both local frames so it can subtract points
 // in the first frame and still recover the original pair.

@@ -7,11 +7,13 @@
 #include "map_marker_lists.h"
 #include "globals.h"
 #include <string.h>
-
-struct s_new_hud_visibility_view;
-extern s_new_hud_visibility_view *g_new_hud_state;
-extern point3f *g_color_rgb_green;
-extern real const g_hud_warning_flash_timer_scale;
+#include "new_hud_warning_icons.h"
+#include "hs_game_evaluators.h"
+#include "timed_effects.h"
+#include "sound_level_constants.h"
+#include "new_hud_anchors.h"
+#include "new_hud_state_and_layouts.h"
+#include "interface_bitmap_quad.h"
 
 struct s_shader_player_values
 {
@@ -42,13 +44,6 @@ struct s_float_rect
     real y0;
     real y1;
 };
-
-struct s_widget_quad;
-void new_hud_get_anchor_position(long anchor_index, point2f *position);
-real new_hud_icon_pulse_fraction(s_interface_pulse const *pulse, bool rising);
-real new_hud_icon_pulse_scale(s_interface_pulse const *pulse, bool enabled);
-void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect const *texture_bounds,
-    long bitmap_tag, long bitmap_index, long shader_tag);
 
 // Draws the warning icons of a local player that flash or fade out, in a centered row 50 pixels below the
 // center anchor. An icon fades at full size before its space in the row closes.

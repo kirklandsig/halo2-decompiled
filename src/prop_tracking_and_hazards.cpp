@@ -13,37 +13,37 @@
 #include "vector_products.h"
 
 #include "object_masks_storage.h"
+
+#include "prop_tracking_and_hazards.h"
+#include "object_queries.h"
+#include "game_allegiances.h"
+#include "actor_props.h"
+#include "simulation_entity_create.h"
+#include "render_light_setup.h"
+#include "actor_threat_assessment.h"
+#include "ai.h"
+#include "unit_object_type.h"
+#include "swarm_perception.h"
+#include "x87_round.h"
+#include "unit_animation_control.h"
+#include "unit_animation_access.h"
+#include "game_time_conversion.h"
+#include "actor_behavior.h"
+#include "actor_object_knowledge.h"
+#include "record_pool.h"
+#include "firing_position_ownership.h"
+#include "actor_unit_management.h"
+#include "character_tag_accessors.h"
+#include "ai_clump_iterators.h"
+#include "ai_visibility_probes.h"
+#include "ai_path_locations.h"
+#include "actor_aim_and_gaze.h"
+
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-bool game_is_team_hostile(short team, short other_team);
-void actor_set_dive_eligibility(long actor_index, long prop_ref_index);
-point3f *object_get_world_position(long object_index, point3f *position);
-real vector3f_normalize_get_length(vector3f *vector);
-long prop_classify_facing(vector3f const *direction, vector3f const *facing, real distance);
-short ai_player_index_get(long player_index);
-void clump_record_player_contact(long actor_index);
-long actor_resolve_object_prop(long object_index, long actor_index, bool create);
-bool prop_state_update_from_object(s_actor_object_observation *state, long object_index, short value, s_prop_motion_sample *motion);
-void prop_mark_unreachable(long prop_index, long actor_index, bool active);
 bool __stdcall actor_consider_vehicle_hazard(long actor_index, long prop_index);
 bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_index);
-void object_root_read_velocities(long object_index, vector3f *linear, vector3f *angular);
-void unit_get_aim_direction(long unit_index, vector3f *vector);
 __declspec(noinline) long unit_animation_get_overlay_name(long object_index);
-struct s_swarm_observer_context;
-long swarm_choose_tracked_creature(long object_index, s_swarm_observer_context const *context, long target_index);
-__forceinline long real_to_long(real value);
-s_actor_object_observation *prop_state_get_by_index(long prop_ref_index);
-long unit_animation_get_name(long object_index);
-real unit_animation_get_elapsed_time(long object_index, real *duration);
-long game_time_seconds_to_ticks(real seconds);
-long actor_find_known_prop(long actor_index, long object_index);
-bool object_has_pending_region_damage(long object_index, short *output_index);
-bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
-bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long type,
-	long prop_index, long a, long b);
 
 /* The fields of an actor's hazard, from +0x358: the type (1 a unit, 2 a projectile, 3 a moving vehicle, 4 a
    driverless vehicle with pending damage, 0 none), whose it is (+0x35a, 0 for hostile or unassigned, 1 for
@@ -414,32 +414,9 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 	if (view) *(real *)((byte *)view + 0x3c) = actor_score_target(actor_index, prop_ref_index);
 }
 
-int __cdecl prop_tracking_compare_priority(void const *first, void const *second);
-void prop_tracking_release(long actor_index, long prop_ref_index);
-bool prop_tracking_reclaim_inactive();
-void prop_view_initialize(s_prop_tracking_view *view);
-struct s_actor_object_sample;
-bool swarm_sample_nearest_creature(long perception_index, point3f const *point, s_actor_object_sample *sample);
-struct s_object_motion_view;
-void prop_sample_object_motion(long object_index, s_object_motion_view *result);
 void __stdcall actor_select_tracked_props(long actor_index);
 void __stdcall actor_update_tracked_hazard(long actor_index);
-void prop_ref_tick_timers(s_prop_datum *node);
-bool prop_ref_can_test_perception(s_prop_datum *node);
-bool prop_ref_can_be_remembered(s_prop_datum *node);
-bool __stdcall actor_notice_prop(long actor_index, long node_index, short type);
-void actor_remember_prop(long node_index);
-void actor_forget_prop(long node_index, long actor_index);
-void prop_announce_allegiance_change(long node_index, long actor_index);
-void actor_on_prop_removed(long actor_index, long node_index);
-void *actor_get_current_weapon_settings(long actor_index);
-real actor_get_prop_notice_increment(long actor_index, long node_index, short type);
 void __stdcall prop_ref_update_awareness(long actor_index, long node_index, s_actor_perception_origin *sample, s_prop_motion_sample *motion);
-struct s_node_view;
-void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
-s_node_view *actor_advance_contact_walk(s_iterator *iterator);
-
-short actor_get_target_threat_level(s_actor_view *actor);
 
 /* The part of the actor's weapon settings, from actor_get_current_weapon_settings, that is used here. */
 struct s_prop_update_weapon_view
@@ -668,13 +645,9 @@ struct s_tracking_candidate
 	short priority;
 };
 
-void prop_state_initialize(s_actor_object_observation *state);
-
 /* The walk over an actor's props: actor_prop_iterator_begin starts it, actor_advance_contact_walk returns the
    next prop_ref, or NULL at the end. */
 struct s_node_view;
-void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
-s_node_view *actor_advance_contact_walk(s_iterator *iterator);
 
 // Marks existing objects to avoid adding them again. The actor sorts up to 50 candidates by
 // priority only if more than eight qualify. It makes at most one attempt to reclaim inactive records
@@ -791,19 +764,6 @@ void __stdcall actor_select_tracked_props(long actor_index)
 			actor_forget_prop(index, actor_index);
 	}
 }
-
-long object_get_controlling_parent(long object_index);
-short __stdcall ai_rate_line_of_sight(short source_cell, point3f const *source, point3f const *target,
-	short target_cell, long object_index, long mode, bool narrow, bool attached, bool alternate,
-	long *hit_object);
-short prop_rate_visibility(long actor_index, long prop_ref_index, bool player, short sight,
-	void *point, byte *sample, long reported);
-short prop_rate_audibility(long actor_index, long object_index, short type, void *sample,
-	void *point, s_location const *location, short sight);
-short prop_ref_get_event_priority(long prop_ref_index);
-short actor_rate_visual_detection(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range);
-void path_find_root_ground_point(long object_index, long *location_index, s_location_view *location);
-real actor_score_prop_interest(long actor_index, long prop_ref_index);
 
 // Rates detection by the strongest of sight, sound and recent events. A mounted weapon (class 15)
 // on a vehicle copies the driver's ratings instead, or clears them if the driver has no matching prop.
@@ -968,8 +928,6 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, 
 	prop_state_get_from_ref(reference)->has_perception_update = 1;
 }
 
-long character_vitality_settings_get(long index);
-
 // Returns true if a noticed unit becomes the hazard after death or during a melee animation.
 // The actor's own vitality settings must give a positive danger radius and the unit must be closer
 // than that radius plus 10. The reference stays zero, so actor_update_tracked_hazard drops it next time.
@@ -1002,8 +960,6 @@ bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_ref_index)
  }
  return result;
 }
-
-bool object_has_pending_region_damage(long object_index, short *output_index);
 
 // Returns true if the vehicle becomes the hazard. A driverless vehicle with pending damage qualifies
 // within 13.5 units and has a danger radius of 3.5. Otherwise the vehicle must pass the collision hazard

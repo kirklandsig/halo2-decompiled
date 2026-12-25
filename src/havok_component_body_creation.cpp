@@ -5,17 +5,19 @@
 #include "havok_components.h"
 #include "havok_reference.h"
 #include <string.h>
+#include "havok_component_body_creation.h"
+#include "physics_model_body_assembly.h"
+#include "havok_rigid_body_factory.h"
+#include "havok_component_shape_sweeps.h"
+#include "character_physics_walking.h"
+#include "simulation_entity_create.h"
+#include "bipeds.h"
 
 struct s_physics_model_owner;
 struct s_physics_body_groups;
 struct s_havok_shape_wrapper;
 class c_havok_rigid_body;
 struct s_havok_sweep_body_view;
-struct s_havok_sweep_builder;
-c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_component *, s_physics_model_owner *, char const *, char *, long *, s_physics_body_groups *, long, dword *, real *, hkVector4 *, hkRotation *, bool *, long *, bool *, bool *);
-long havok_component_select_collision_layer(s_havok_component *, long, s_physics_model_owner *, long, long);
-c_havok_rigid_body *havok_component_create_rigid_body(s_havok_component *, s_havok_shape_wrapper *, bool, bool, hkVector4 const *, real, real, hkRotation const *, real, long, hkTransform const *, long, bool, real, real);
-s_havok_sweep_body_view *havok_component_enable_body_sweep(s_havok_sweep_body_view *, s_havok_sweep_builder *, real);
 
 // A body built from a physics model, and the model's bodies it stands for.
 struct s_havok_model_body_result
@@ -80,11 +82,6 @@ bool havok_component_build_model_body(s_havok_component *component, s_physics_mo
  }
  return is_built;
 }
-
-extern transform4x3f *g_real_math_identity_matrix4x3;
-point3f *object_get_world_position(long, point3f *);
-bool __stdcall biped_get_lunge_height_offset(long, real *);
-void havok_component_rigid_body_add(hkRigidBody *, s_havok_component *, byte const *, long, bool);
 
 class c_havok_character_shape
 {

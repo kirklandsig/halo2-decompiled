@@ -7,6 +7,7 @@
 #include "input_gamepads.h"
 #include <xtl.h>
 #include <string.h>
+#include "input_gamepad_preferences.h"
 
 /* These macros are credited to Bungie. */
 #ifndef MIN
@@ -33,10 +34,6 @@ s_input_globals g_input_globals;
 /* Analog buttons select pressure bytes. Digital buttons select bits in the button mask. */
 extern byte const g_input_analog_button_index_table[k_gamepad_analog_button_count] = { 0, 1, 2, 3, 4, 5, 6, 7 };
 extern byte const g_input_digital_button_mask_table[k_gamepad_button_count] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
-
-void input_on_gamepad_change(dword device_changes);
-
-void input_update_all(void);
 
 // The first input sample follows setup for four gamepads and four headsets.
 // @retail 0x1248b0

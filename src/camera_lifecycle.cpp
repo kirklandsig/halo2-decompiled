@@ -6,6 +6,7 @@
 #include "game_state_memory.h"
 #include "globals.h"
 #include <string.h>
+#include "camera_lifecycle.h"
 
 /* the state of the scripted camera; cutscene_camera_motion.cpp has its fields (s_camera_scripting_state) */
 struct s_unknown_78

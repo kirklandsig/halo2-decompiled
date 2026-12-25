@@ -3,8 +3,8 @@
 
 #include "base_definitions.h"
 #include "unicode_characters.h"
-
-long utf8_encode_character(dword value, byte *buffer, long buffer_size);
+#include "utf8_string.h"
+#include "unicode_strings.h"
 
 // Converts a text that ends with a zero. Each 16-bit unit is converted alone, so a surrogate pair becomes two
 // sequences of three bytes. destination_size is in bytes. A text that does not fit is cut, even inside a

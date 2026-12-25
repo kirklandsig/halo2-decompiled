@@ -8,6 +8,14 @@
 #include "globals.h"
 #include <math.h>
 #include <stddef.h>
+#include "new_hud_widget_layout.h"
+#include "new_hud_state_and_layouts.h"
+#include "user_interface_hud_functions.h"
+#include "unicode_string_format.h"
+#include "record_pool.h"
+#include "user_interface_text_parser.h"
+#include "text_layout.h"
+#include "tag_function.h"
 
 // Maps a HUD text font selector to the drawing font index or returns -1 for an unknown selector.
 // @retail 0x22a85b
@@ -59,13 +67,6 @@ struct s_text_widget_state
 	byte unknown225[3];
 	long player_index;
 };
-
-long new_hud_get_layout_size(long mode);
-real __stdcall new_hud_function_evaluate(long context, long name);
-word *unicode_string_format(word *buffer, word const *format, ...);
-void hud_get_message_text(long string_handle, word *buffer);
-byte *record_pool_lookup(s_record_pool *data, long datum_index);
-void parse_text(word *string);
 
 // Selects the layout font. Flag 1 displays a HUD function as an integer. Flag 2 clamps and pads it
 // to two digits, or flag 4 to three. Otherwise flag 8 shows the recent speaker's name, or blank if
@@ -131,8 +132,6 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_text_widget_stat
 	}
 }
 
-bool text_string_is_ready(word const *string, long font);
-
 // Requests the characters of a text widget and reports whether all are ready. It asks for them in the font
 // that is set at the time, not in the one selected for the widget.
 // @retail 0x22a9bc
@@ -187,9 +186,6 @@ struct s_widget_transform_block
 typedef char check_widget_transform_size[sizeof(s_widget_transform_function) == 0x14 ? 1 : -1];
 typedef char check_widget_rotation_offset[offsetof(s_widget_transform, rotation) == 0x2c ? 1 : -1];
 typedef char check_widget_font_offset[offsetof(s_text_widget, fonts) == 0x30 ? 1 : -1];
-
-real tag_function_evaluate_fraction(void const *function, real input, real range);
-real tag_function_scale_to_bounds(s_tag_data const *function, real value);
 
 static __forceinline real widget_transform_value(s_widget_transform_function const *transform)
 {

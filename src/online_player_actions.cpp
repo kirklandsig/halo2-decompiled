@@ -17,37 +17,31 @@
 #include "online_message_entries.h"
 #include <string.h>
 
-struct s_message;
-void screen_parameters_initialize(s_message *message, word a, dword *id, short b, long c, long d, long e);
-void window_manager_get_target_player(s_window_manager_target_player *settings);
-void online_task_screen_open(long controller_index, long task_index, long callback, long value, long context);
-class c_online_task_screen;
-void __stdcall online_task_screen_end_clan_change(c_online_task_screen *screen);
-void __stdcall online_task_screen_end_clan_edit(c_online_task_screen *screen);
-
-void online_friend_from_user(XONLINE_FRIEND *friend_, const XONLINE_USER *user);
-void online_friends_remove(DWORD controller_index, const XONLINE_FRIEND *friend_);
-void online_friends_answer_request(DWORD controller_index, const XONLINE_FRIEND *friend_, long answer);
-void online_friends_game_invite(DWORD controller_index, XONLINE_FRIEND *friend_);
-
-bool network_session_manager_session_unready(void);
-bool network_session_manager_session_a_established(void);
-dword network_session_manager_current_state(void);
-short network_session_interface_get_value_5dd0(void);
-bool session_network_is_xbox_live(void);
-long session_party_free_slots(void);
-long session_lobby_get_privacy(void);
+#include "online_player_actions.h"
+#include "screen_parameters.h"
+#include "window_manager.h"
+#include "friends_and_clan_lists.h"
+#include "online_friends.h"
+#include "party_and_match_sessions.h"
+#include "network_session_manager_state.h"
+#include "session_local_users.h"
+#include "session_lobby.h"
+#include "settings_and_options_screens.h"
+#include "menu_screens.h"
+#include "record_pool.h"
+#include "network_session_leader_query.h"
+#include "session_lobby_hosting.h"
+#include "window_manager_events.h"
+#include "postgame_statistics.h"
+#include "online_teams.h"
+#include "player_slots.h"
+#include "online_task_results.h"
+#include "player_slot_state.h"
+#include "online_messages.h"
 
 typedef bool (__stdcall *multiple_choice_callback)(long controller_index, long item);
 void dialog_multiple_choice_show(long a, long b, word user_flags, multiple_choice_callback callback, long title, long count, long *string_ids);
 void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_index, long mode);
-
-c_ui_screen *__stdcall live_feedback_dialog_load_player(s_screen_parameters *parameters);
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type1(s_screen_parameters *parameters);
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type2(s_screen_parameters *parameters);
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type3(s_screen_parameters *parameters);
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type4(s_screen_parameters *parameters);
-c_ui_screen *__stdcall live_feedback_dialog_load_clan(s_screen_parameters *parameters);
 
 /* window_manager_get_target_player copies the selection as a user (type 1) or a friend (type 2). */
 #pragma pack(push, 1)
@@ -129,10 +123,6 @@ void live_feedback_open_for_message(long controller_index)
 	screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << controller_index, 3, 4, (long)live_feedback_dialog_load_clan);
 	parameters.load(&parameters);
 }
-
-struct s_online_game_invite;
-void online_friends_answer_game_invite(DWORD controller_index, const XONLINE_FRIEND *friend_, long answer);
-void online_game_invite_answer(DWORD controller_index, const s_online_game_invite *invite, long answer);
 
 /* the parts of a received message (s_entry) that describe a game invitation */
 struct s_game_invite_message_view
@@ -327,30 +317,12 @@ void online_friend_prompt_squad_leader(long controller_index)
 	dialog_multiple_choice_show(3, 4, 1 << controller_index, dialog_callback_leader_join_choice, 0x1000068d, 3, string_ids);
 }
 
-dword online_friend_get_flags(const XONLINE_FRIEND *friend_);
-bool online_friend_is_in_this_title(const XONLINE_FRIEND *friend_);
-void online_friends_answer_game_invite(DWORD controller_index, const XONLINE_FRIEND *friend_, long answer);
-bool network_session_manager_is_leader(void);
-long session_party_machine_count(void);
-void network_session_manager_leave_session_a(bool close);
-void network_session_manager_leave_session_b(bool close);
-bool network_session_interface_has_user(const XUID *xuid);
-void session_lobby_join_target(const void *target, long controller, bool flag);
-bool session_party_request_game_end(void);
-void session_lobby_leave_both(bool close);
-void window_manager_online_menu_close();
-c_ui_screen *window_manager_open_channel_3_screen(word user_flags, long load);
-c_ui_screen *__stdcall squad_leader_screen_load(s_screen_parameters *parameters);
-
 /* The squad leader chooses a successor here. If should_join_friend is set, the join resumes afterward. */
 struct s_join_screen_view
 {
 	byte unknown000[0x898];
 	bool should_join_friend;
 };
-
-extern long g_postgame_player_count;
-extern long g_postgame_team_count;
 
 /* A prompt interrupts the join until the user chooses what to do with the squad or dismisses a notice. */
 enum e_join_prompt
@@ -520,11 +492,6 @@ void __stdcall online_friend_join_selected(long controller_index)
 	online_friend_join_with_mode(controller_index, 0);
 }
 
-struct s_name_request;
-void __stdcall window_manager_set_target_player(s_name_request *request, long mode);
-struct s_online_game_invite;
-void online_game_invite_answer(DWORD controller_index, const s_online_game_invite *invite, long answer);
-
 /* A user selection needs both a message and a session id to accept the invitation and become a friend
    record. An existing friend record supplies the join target if either is missing. */
 // @retail 0x238f3f
@@ -579,8 +546,6 @@ struct s_clan_task_target
 	long unknown8;
 };
 #pragma pack(pop)
-
-long online_team_answer_recruit(XUID const *team, long controller_index, long answer);
 
 // Accepts the selected clan invitation and opens the task screen if the request starts.
 // @retail 0x239300
@@ -675,22 +640,6 @@ struct s_friend_request
 #pragma pack(pop)
 
 struct s_player_identity;
-struct s_window_manager_text;
-bool friend_request_get(s_friend_request *request);
-bool clan_user_is_only_leader(long index, XUID const *xuid);
-bool player_slot_get_identity(long index, s_player_identity *identity);
-void player_slot_get_online_user(long player, dword *out);
-void online_task_screen_finish(c_online_task_screen *screen);
-dword online_result_get_error_string(dword key);
-void player_slot_refresh_clan(long index);
-const char *window_manager_get_target_gamertag(s_window_manager_text *text);
-void window_manager_get_target_clan(s_window_manager_754 *a, s_window_manager_df6 *b);
-void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *friend_record);
-bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
-void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entries, long *count);
-void online_message_delete(DWORD controller_index, DWORD message_id, bool block_sender);
-long online_team_delete(XUID const *team, long controller_index);
-long online_team_member_remove(long controller_index, XUID const *team, XUID const *member);
 long online_team_member_set_rank(long controller_index, XUID const *team, XONLINE_TEAM_MEMBER const *member);
 
 /* the user id of the selection, or null if nothing is selected */

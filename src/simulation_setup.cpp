@@ -4,6 +4,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "simulation_setup.h"
+#include "network_memory_dispose.h"
 
 long g_simulation_definition_registry;
 
@@ -24,9 +26,6 @@ void simulation_dispose(void)
 #include "simulation_view_records.h"
 #include "network_lifecycle.h"
 
-
-void __stdcall simulation_definitions_register(s_simulation_definition_registry *registry,
-	long *entity_count, long *event_count);
 
 // Points the globals at the world, the watcher and the definitions among the network objects, and registers
 // all entity and event definitions. The globals are used through their addresses to match the original's

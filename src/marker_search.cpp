@@ -7,9 +7,8 @@
 #include "real_math_types.h"
 #include "marker_search.h"
 #include <math.h>
-
-real distance_sq3f(point3f const *a, point3f const *b);
-void marker_get_position_and_angle(long index, point3f *position, real *angle);
+#include "fullscreen_passes.h"
+#include "marker_accessors.h"
 
 /* Each key of -1 acts as a wildcard. With a point, a nonnegative radius limits the 3D distance
    and a positive height limits the vertical distance. The search returns the number of indices

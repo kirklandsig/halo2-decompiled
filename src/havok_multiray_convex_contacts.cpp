@@ -4,6 +4,7 @@
 #include "havok_timer_marks.h"
 #include "havok_agent_queries.h"
 #include <xmmintrin.h>
+#include "havok_growable_array.h"
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
@@ -115,8 +116,6 @@ struct s_havok_multiray_kept_contacts
 		count--;
 	}
 };
-
-void __cdecl havok_array_double_capacity(void *array, long element_size);
 
 // The manager returns 0xffff when it cannot accept another contact.
 class c_havok_multiray_contact_owner

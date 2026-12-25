@@ -3,6 +3,7 @@
    list of layouts. hud_player_status_build asks for the second entry in multiplayer, else for the first. */
 
 #include "base_definitions.h"
+#include "new_hud_unit_and_seat.h"
 
 struct s_new_hud_layout_reference
 {

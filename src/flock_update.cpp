@@ -6,6 +6,12 @@
 #include "globals.h"
 #include "real_math_types.h"
 #include "actor_shared_records.h"
+#include "flock_update.h"
+#include "ai.h"
+#include "flock_spawning.h"
+#include "flock_steering.h"
+#include "object_deletion.h"
+#include "game_time_conversion.h"
 
 /* A flock. active_spawn_mask has a bit for each spawn point that lies in an active cluster. */
 struct s_flock_update_state
@@ -73,13 +79,9 @@ struct s_flock_member_iterator
 };
 
 struct s_flock_object;
-extern s_record_pool *g_ai_flock_pool;
 bool flock_update_activity(long flock_index);
-long __stdcall flock_spawn_member(long flock_datum_index);
 void flock_update_nearby_players(long flock_index);
 s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator);
-void flock_member_update_steering(long flock_index, long member_object_index);
-void __stdcall object_request_deletion(long object_index);
 
 // A random number of ticks from minimum up to, but not including, maximum. It advances the game's
 // deterministic random seed.

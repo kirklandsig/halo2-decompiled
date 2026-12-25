@@ -5,8 +5,8 @@
 #include "base_definitions.h"
 #include "bitstream.h"
 #include "network_message_types.h"
-
-bool bitstream_has_failed(s_bitstream *stream);
+#include "message_type_and_size.h"
+#include "bitstream_reading_and_writing.h"
 
 // @retail 0x937e0
 void network_message_write_header(s_bitstream *stream, long type, long size)

@@ -5,6 +5,16 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_queries.h"
+#include "object_deletion.h"
+#include "object_attachment.h"
+#include "object_memory_and_update.h"
+#include "object_transforms.h"
+#include "scenery.h"
+#include "game_engine_shared_rules.h"
+#include "object_list.h"
+#include "object_base_type.h"
+#include "simulation_objects.h"
+#include "object_value_fades.h"
 
 /* The identifier that ties an object to its placement; the same as s_scenario_identifier_ab. */
 struct s_object_hide_identifier
@@ -31,17 +41,6 @@ struct s_object_hide_header
 	byte unknown04[4];
 	s_object_hide_view *object;
 };
-
-bool object_root_is_in_clusters(long object_index);
-void __stdcall object_relink_attached_lights(long object_index, long remove, long add, long siblings, bool own_flags);
-void object_refresh_cluster_record(long object_index);
-void __stdcall scenery_unregister(long scenery_index);
-void object_release_scenario_name(long object_index);
-void game_engine_release_map_item(long object_index, long index);
-void __stdcall object_list_erase(long object_index);
-void object_list_update(long object_index, bool add, long delta);
-void simulation_object_release_entity(long index);
-void object_interpolated_values_clear_all(long object_index);
 
 static inline void object_identifier_clear(s_object_hide_identifier *identifier)
 {

@@ -6,13 +6,10 @@
 #include "globals.h"
 #include "game_engine_events.h"
 #include "game_engine_markers.h"
-
-extern s_slot_table *g_ctf_objective_table;
-
-void game_results_add_statistic(long a, long c, long b, long delta);
-void game_results_add_medal(long b, long a, long delta);
-void ctf_return_objective_home(long object_index, bool skips_detonation);
-void ctf_warn_action_blocked(long player_index, bool flag);
+#include "game_results_record_and_updates.h"
+#include "game_results_recording.h"
+#include "ctf_assault.h"
+#include "game_engine_event_responses.h"
 
 /* the team that an event names: none for the neutral slot 8 */
 static __forceinline long event_team(short team)

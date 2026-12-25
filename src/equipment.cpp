@@ -5,6 +5,11 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
+#include "equipment.h"
+#include "object_attachment.h"
+#include "sound_play_requests.h"
+#include "object_base_type.h"
+#include "items.h"
 
 /* the fields of an equipment object that this file uses; height is the z of its position */
 struct s_equipment_object_view
@@ -57,9 +62,6 @@ struct s_equipment_definition_view
 
 #define EQUIPMENT_GET(index) (((s_equipment_header_view *)g_object_headers->data)[(index) & 0xffff].object)
 #define EQUIPMENT_DEFINITION_GET(index) ((s_equipment_definition_view *)g_tag_instances[(index) & 0xffff].bytes)
-
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-long sound_play_nonspatial(real scale, long tag_index);
 
 // Applies the scenario's flags to equipment that was just placed. Placed equipment is never cleaned up as
 // garbage and casts no shadow. Unless it is placed at rest, it starts 0.05 world units higher.
@@ -119,12 +121,6 @@ struct s_equipment_type_definition_view
 	void *types[3];
 	byte unknown90[0xc8 - 0x90];
 };
-
-struct s_object_base_type_definition;
-extern s_object_base_type_definition g_object_type_base;
-struct s_item_type_definition;
-extern s_item_type_definition g_object_type_item;
-extern s_equipment_type_definition_view g_object_type_equipment;
 
 s_equipment_type_definition_view g_object_type_equipment =
 {

@@ -4,9 +4,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include <math.h>
-
-hsv3f *red_green_blue_to_hue(const color3f *rgb, hsv3f *hsv);
-color3f *hue_to_red_green_blue(const hsv3f *hsv, color3f *rgb);
+#include "color_conversion.h"
 
 /* the flags of a blend: blend hue, saturation and value; go the long way round the circle of hues */
 enum

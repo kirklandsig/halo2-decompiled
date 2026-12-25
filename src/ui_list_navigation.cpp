@@ -9,8 +9,13 @@
 #include "globals.h"
 #include "ui_widget_base.h"
 #include "window_channels.h"
-
-bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
+#include "session_local_users.h"
+#include "record_pool.h"
+#include "window_manager_events.h"
+#include "list_widget_navigation.h"
+#include "hud_message_display.h"
+#include "x87_round.h"
+#include "ui_widgets.h"
 
 /* The window manager measures time in milliseconds. On PC, globals.h reads the clock directly from it. */
 #if !GAME_BUILD // in the PC version, a field of the window manager (globals.h)
@@ -159,8 +164,6 @@ void c_ui_widget::v9()
 	}
 }
 
-bool window_manager_channel_window_in_use(long channel, long index);
-
 /* Checks for windows that block activation. Channels 5 and 6 check the same set of windows.
    Channels 1 and 3 are checked at the screen's index. Channel 4 counts only at shared index 4.
    Channels 0 and 2 are shared, but channel 1 checks channel 0 only at index 4. */
@@ -273,7 +276,6 @@ void c_ui_item_list::v13()
 }
 
 #include "slot_handler.h"
-static __forceinline long real_to_long(real value);
 
 /* Draws a scroll arrow. left and top are widget coordinates, in which y grows upward; x and y are the split
    screen offset, and scale is the list's depth. */

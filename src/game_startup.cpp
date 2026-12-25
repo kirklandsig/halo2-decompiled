@@ -8,8 +8,8 @@
 #include "game_subsystem_callbacks.h"
 #include <string.h>
 #include <float.h>
-
-void game_state_allocate_storage(void);
+#include "game_startup.h"
+#include "game_state_memory.h"
 
 // Takes the 0x1200 bytes of the game globals from the game state, so that they are part of every save, and
 // calls the startup function of every subsystem in the order of the table. The size goes into the checksum

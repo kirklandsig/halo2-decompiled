@@ -6,8 +6,8 @@
 #include "pair_symmetry.h"
 #include <stddef.h>
 #include "havok_reversed_collectors.h"
-
-void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void const *input, void *collector);
+#include "havok_mopp_swapped_overlap.h"
+#include "havok_tree_overlap.h"
 
 // Search the first body's tree and return each overlapping pair in the caller's order.
 // @retail 0x2eb5b0

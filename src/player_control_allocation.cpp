@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "game_state_memory.h"
 #include "globals.h"
+#include "player_control_allocation.h"
 
 s_player_control_globals_view *g_player_control_globals;
 

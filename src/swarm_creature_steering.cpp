@@ -7,6 +7,16 @@
 #include "object_markers.h"
 #include "normalize3d.h"
 #include "vector_products.h"
+#include "swarm_creature_steering.h"
+#include "character_tag_accessors.h"
+#include "swarm.h"
+#include "render_light_setup.h"
+#include "swarm_creature_motion.h"
+#include "game_time_conversion.h"
+#include "creature_object_type.h"
+#include "object_attachment.h"
+#include "simulation_entity_create.h"
+#include "swarm_body_attachment.h"
 
 // The actor that drives a swarm: its swarm (group_index) and what it wants the creatures to do.
 struct s_swarm_actor_orders
@@ -93,19 +103,6 @@ struct s_swarm_steering_distances
 };
 
 struct s_object_ai_data;
-struct s_swarm_attachment_marker;
-void *actor_get_character_swarm_settings(long actor_index);
-void swarm_creature_update_countdown(long object_index, s_object_ai_data *creature);
-bool swarm_target_get_location(long target_index, short target_type, long *object_index, point3f *position, vector3f *velocity);
-real vector3f_normalize_get_length(vector3f *vector);
-bool swarm_creature_solve_launch_velocity(long object_index, point3f const *target_position, real speed, real maximum_speed, vector3f *launch_velocity);
-long game_time_seconds_to_ticks(real seconds);
-byte creature_is_playing_request(long object_index);
-void object_detach_from_parent(long object_index);
-point3f *object_get_world_position(long object_index, point3f *result);
-bool swarm_creature_attach_to_body(long object_index, s_swarm_attachment_marker const *marker, vector3f const *direction, long body_object_index);
-bool swarm_creature_get_script_movement(long object_index, vector3f *forward, vector3f *movement_input);
-void swarm_creature_align_facing(long object_index, s_swarm_creature_motion *creature);
 
 // The unit vector straight back, for creatures that back off.
 vector3f *g_real_math_backward3d = (vector3f *)&g_matrix4x3_negative_identity.forward;

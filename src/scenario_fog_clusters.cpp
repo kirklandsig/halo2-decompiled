@@ -6,6 +6,8 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include <string.h>
+#include "scenario_fog_clusters.h"
+#include "structure_cluster_portals.h"
 
 #define MAXIMUM_CLUSTERS 512
 #define k_fog_cluster_maximum_distance 10.0f
@@ -48,8 +50,6 @@ struct s_fog_cluster_distance
 };
 
 struct s_structure_bsp_planes_view;
-struct s_bsp3d_disk;
-real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point);
 
 /* Follow portals less than 10 world units from the point. Keep the smallest portal distance found for
    each cluster. The starting distance is zero. */

@@ -5,6 +5,9 @@
 #include "havok_agent_queries.h"
 #include "havok_timer_marks.h"
 #include "havok_relative_bounds.h"
+#include "havok_tree_overlap.h"
+#include "render_visibility_lists.h"
+#include "havok_contact_constraint_removal.h"
 
 // The tree's collection getter shares the code of s_node::get_next_event.
 // Both read the pointer at offset 0xc.
@@ -28,10 +31,6 @@ struct c_havok_collector_stop_flag
 
 	byte *copy_value(byte *output) const;
 };
-
-class c_allocator;
-c_allocator *havok_get_memory_allocator(void);
-void *__fastcall havok_noop_constructor(void *object);
 
 // The timing buffer check uses a temporary flag to match the original's code.
 struct s_havok_timer_has_room : s_flag_byte

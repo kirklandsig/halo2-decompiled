@@ -3,6 +3,8 @@
 // then receive that entity. Each list runs in reverse order. A second backward pass removes
 // empty slots without changing the order of the remaining listeners.
 
+#include "havok_island_activation_events.h"
+
 class c_havok_island_activation_listener
 {
 public:

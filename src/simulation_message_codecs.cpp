@@ -7,6 +7,8 @@
 #include "bitstream.h"
 #include "network_message_types.h"
 #include <stddef.h>
+#include "simulation_message_codecs.h"
+#include "simulation_update_encoding.h"
 
 /* mode gives the state of the sender's view (0 to 5). value is its establishment number or NONE. */
 struct s_view_establishment_message

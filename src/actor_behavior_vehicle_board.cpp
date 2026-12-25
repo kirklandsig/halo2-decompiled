@@ -9,6 +9,16 @@
 #include "ai_actor.h"
 #include "actor_path_movement.h"
 #include "unit_requests.h"
+#include "actor_behavior_vehicle_board.h"
+#include "character_tag_accessors.h"
+#include "unit_animation_layers.h"
+#include "actor_unit_management.h"
+#include "vehicle_boarding_seats.h"
+#include "actor_behavior.h"
+#include "actor_behavior_deploy_weapon.h"
+#include "actor_behavior_vehicle_enter.h"
+#include "vehicle_approach.h"
+#include "actor_movement_goals.h"
 
 /* The slot records the target's seat (seat_index) and the attacker's boarding seat
    (vehicle_seat_index). The actor sets boarding after the entry animation and requested
@@ -62,18 +72,11 @@ struct s_vehicle_board_unit_tag
 	s_unit_seat_definition *seats;
 };
 
-long character_vehicle_settings_get(long index);
-bool unit_animation_get_current_names(long object_index, long *first, long *second);
-bool vehicle_has_boarding_seat(long actor_index, short seat_index, long object_index);
-
 short __stdcall actor_behavior_vehicle_board_priority(long actor_index);
 short __stdcall actor_behavior_vehicle_board_evaluate(long actor_index, s_slot *slot, bool active);
 bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_vehicle_board_stop(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_release_prop(long actor_index, s_slot *slot, long index);
-void __stdcall actor_behavior_release_object(long actor_index, s_slot *slot, long index);
 bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_50_update48(long actor_index, s_slot *slot);
 
 inline s_vehicle_board_unit_tag *vehicle_board_unit_tag_get(s_slot_object_view *unit)
 {
@@ -258,9 +261,6 @@ s_slot_handler_2 g_actor_behavior_vehicle_board =
 };
 static c_slot_mask_initializer actor_vehicle_board_initialize_mask(g_actor_behavior_vehicle_board.head.mask, g_actor_behavior_vehicle_board_mask);
 
-long character_movement_settings_get(long index);
-short vehicle_choose_boarding_seat(long actor_index, long object_index, short seat_index, bool vertical);
-
 // Chooses the boarding seat for the target's seat and fails without one. The approach is vertical if the
 // character allows it and the actor flies or has bit 0x20 of its movement settings.
 // @retail 0x1bfb10
@@ -303,13 +303,6 @@ struct s_boarding_approach
     bool is_facing_seat;
     bool field_1e;
 };
-
-struct s_seat_approach_result;
-bool actor_score_seat_approach(long actor_index, long object_index, short seat_index, bool ignore_bonus,
-    bool ignore_reserved, bool vertical, s_seat_approach_result *out);
-bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, point3f const *point,
-    s_path_node_position *out_point, long *out_sector, bool vertical, bool *is_detour);
-bool actor_set_direct_point_goal(long actor_index, s_path_node_position const *point, long target_index, bool can_pass_through);
 
 // Requests entry when the actor is close and facing the boarding seat. Once aboard, the actor
 // waits for the rest animation to request the target's seat (0x1f). On later returns to rest

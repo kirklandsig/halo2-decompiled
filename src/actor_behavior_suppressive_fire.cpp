@@ -6,8 +6,13 @@
 #include "slot_handler.h"
 #include "path_point_positions.h"
 #include "unit_weapon_views.h"
-
-static __forceinline long real_to_long(real value);
+#include "actor_behavior_suppressive_fire.h"
+#include "x87_round.h"
+#include "vocalization_selection.h"
+#include "character_tag_accessors.h"
+#include "simulation_entity_create.h"
+#include "actor_path_movement.h"
+#include "actor_unit_management.h"
 
 /* What the behavior keeps in its slot: the point to fire at, the ticks left until the unit calls out, and the
    delay in ticks before the target's position matters. */
@@ -33,11 +38,6 @@ struct s_character_search_settings
 	real maximum_suppression_grace_time;
 };
 
-void *actor_get_character_search_settings(long actor_index);
-point3f *object_get_world_position(long object_index, point3f *result);
-void actor_reset_movement_goal(long index);
-
-short __stdcall actor_behavior_suppress_priority(long actor_index);
 short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot, bool active);
 bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_suppress_tick(long actor_index, s_slot *slot);

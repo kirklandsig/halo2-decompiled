@@ -5,6 +5,9 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "units.h"
+#include "animation_state.h"
+#include "items.h"
+#include "unit_object_type.h"
 
 /* The offset is measured from the start of the object. */
 struct s_object_header_block_reference
@@ -65,8 +68,6 @@ struct s_unit_definition
 #define UNIT_OBJECT_HEADER(index) (&((s_unit_object_header *)g_object_headers->data)[(index) & 0xffff])
 #define UNIT_OBJECT(index) (UNIT_OBJECT_HEADER(index)->object)
 #define UNIT_DEFINITION(object) ((s_unit_definition *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
-
-bool animation_can_request_mode(void *data, long label);
 
 // Tells whether a unit can take a seat of an object. The object must have the seat, and the unit's animations
 // must have the mode that the seat's label names. A vehicle (type 1) that takes a seat needs no such mode.
@@ -160,9 +161,6 @@ long unit_seat_find_seated_child(long unit_index, short seat_index)
 
 	return child_index;
 }
-
-void item_update_held_by_player(long item_index);
-void __stdcall vehicle_update_driver_and_gunner(long vehicle_index);
 
 /* Flag 0 of a unit tells that it is active (see unit_set_active). */
 // @retail 0xcbf40

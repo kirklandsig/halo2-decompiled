@@ -6,6 +6,9 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "scenario_ramps.h"
+#include "visibility_query.h"
+#include "game_time_and_random.h"
+#include "tag_function.h"
 
 /* The high four flag bits identify the output kind. The bounds share storage with the color values. */
 struct s_function_header
@@ -24,11 +27,6 @@ enum
 {
 	_function_periodic = 3
 };
-
-real cosine_transition_evaluate(real value);
-real game_time_get_seconds(void);
-real tag_function_evaluate_fraction(void const *function, real input, real range);
-real tag_function_evaluate(s_tag_data const *function, real input, real range);
 
 /* Add accumulated input before evaluating the tag function. Apply any scale to the fraction before
    mapping it to scalar bounds. A scale interpolator with its own scale yields zero. */

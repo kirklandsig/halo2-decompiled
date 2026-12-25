@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "interpolate_linear.h"
+#include "sound_random_parameters.h"
 
 /* Each 16-byte parameter gives the maximum random change in either direction as variation. */
 struct s_sound_random_parameter

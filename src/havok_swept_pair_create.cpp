@@ -2,6 +2,7 @@
 // The dispatcher uses this factory for convex pairs with one or two swept shapes.
 // The test in havok_shape_kinds_use_convex_pair recognizes the factory in the pair table.
 #include "havok_convex_pair.h"
+#include "havok_swept_pair_create.h"
 
 // The new agent starts with its moving_sides field cleared.
 // @retail 0x2dae40

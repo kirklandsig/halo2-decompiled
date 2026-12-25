@@ -5,6 +5,9 @@
 #include "base_definitions.h"
 #include "screen_widgets.h"
 #include "ui_widget_base.h"
+#include "progress_screen.h"
+#include "window_manager.h"
+#include "record_pool.h"
 
 /* Reports on the task: returns 1 when it is done, and may set the text to show and the fraction done. */
 typedef long (__stdcall *progress_screen_poll)(void *context, long *description, real *fraction, long *error);
@@ -30,9 +33,6 @@ public:
 	long string_handle;
 	long description;
 };
-
-c_ui_screen *__stdcall progress_screen_load(s_screen_parameters *parameters);
-long ui_definition_get_screen_tag(long screen_id);
 
 // @retail 0x2acaae
 screen_load_proc c_progress_screen::get_load_proc()

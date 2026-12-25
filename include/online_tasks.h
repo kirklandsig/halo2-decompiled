@@ -4,6 +4,7 @@
 #ifndef ONLINE_TASKS_H
 #define ONLINE_TASKS_H
 
+#include <xtl.h>
 #include "base_definitions.h"
 #include "data_array.h"
 
@@ -102,5 +103,40 @@ static inline bool online_logon_connected(void)
 	}
 	return connected;
 }
+
+struct s_channel_message;
+
+/* Closes tasks in passes. Presence (33), friends (2), changing users (1) and logon (0) can close when at
+   most 4, 3, 2 and 1 tasks remain, respectively. Mute list startup (11) waits until all mute list tasks
+   (12) are gone. */
+void __fastcall online_tasks_dispose_all(void);
+
+void __fastcall online_tasks_dispose(void);
+HRESULT __fastcall online_task_continue(s_online_operation_record *task);
+
+/* Gets the status of the logon; false if there is no logon task, and then it is the last status. */
+bool __fastcall online_get_logon_status(long *status);
+
+/* Tells whether the logon to the online service is established. */
+bool __fastcall online_is_logged_on();
+
+/* Gets how open the network address translation is: 1 open, 2 moderate, 3 strict, 0 unknown or not logged
+   on. */
+long __fastcall online_get_nat_type(void);
+
+/* Reports four bytes of user state. A null session pointer sends an all-zero session ID. */
+void __fastcall online_set_notification_state(
+	const XNKID *session_id, DWORD user_index, BYTE *state_data, DWORD state_flags);
+
+/* Checks for a notification for a connected, non-guest user. A notification returns true even if its
+   message is missing from the list, in which case the message entry stays zeroed. */
+bool __fastcall online_notification_receive(long controller, s_channel_message *result);
+
+/* Only pending or connected logons allow updates. If the logon task stops the walk, the remaining tasks
+   are skipped but the team name cache still gets its update. */
+void __fastcall online_tasks_update(void);
+
+extern bool g_online_is_development_machine;
+extern bool g_online_logon_message_waiting;
 
 #endif

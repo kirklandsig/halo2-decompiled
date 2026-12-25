@@ -9,6 +9,11 @@
 #include "impacts.h"
 #include "main_messages.h"
 #include <math.h>
+#include "material_impact_response.h"
+#include "object_queries.h"
+#include "camera_observer_motion.h"
+#include "vector3d_compression.h"
+#include "sound_play_requests.h"
 
 struct s_player_datum
 {
@@ -25,8 +30,6 @@ struct s_player_record
 	bool is_look_inverted;
 	byte unknown1b;
 };
-
-extern byte g_input_gamepad_globals[];
 
 struct s_pitch_object
 {
@@ -399,8 +402,6 @@ real material_effects_get_distance_limit(long type)
 	return result;
 }
 
-bool camera_observer_is_near_point(long mode, point3f const *point, real radius);
-
 /* Each output pair holds a sound and an effect, with NONE for missing tags. Each lookup tries the
    supplied tag before the source material at element_index. The hit material at entry_element_index
    supplies the variant even when the matching entry belongs to a parent. */
@@ -510,9 +511,7 @@ void material_effects_select_tags(long tag_index, bool ignore_distance, point3f 
 /* Passing NONE as the source material limits the search to the supplied tag. */
 short g_surface_material_none = NONE;
 
-dword vector3d_compress(vector3f const *vector);
 #include "effect_new_from_impact.h"
-long sound_play_relative_to_camera(s_sound_position const *position, long object_index, long tag_index, real scale);
 
 // Sounds and effects share a point 0.01 world units off the surface along its normal.
 // The effect_value argument points to the direction of impact. The scale applies only to the sounds.

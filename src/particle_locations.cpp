@@ -9,6 +9,10 @@
 #include "data_array.h"
 #include "globals.h"
 #include "vector_products.h"
+#include "particle_locations.h"
+#include "record_pool.h"
+#include "matrix_products.h"
+#include "cutscene_state.h"
 
 extern s_record_pool *g_particle_pool;
 extern s_record_pool *g_particle_emitter_pool;
@@ -128,8 +132,6 @@ struct s_particle_frame
 	matrix3x3 rotation;
 	point3f position;
 };
-
-matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
 
 static inline void particle_cross_product3d(vector3f const *a, vector3f const *b, vector3f *result)
 {
@@ -254,9 +256,6 @@ struct s_distance_fade
 	real far_fade_range;
 	real far_fade_scale;
 };
-
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
 
 /* the cutscene state; fade_disabled is its flag that a cutscene is playing */
 struct s_particle_fade_settings

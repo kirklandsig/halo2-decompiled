@@ -2,8 +2,7 @@
 // Destroying a text stream releases its reference to the destination stream.
 
 #include "havok_text_stream.h"
-
-bool __cdecl havok_object_is_cache_resident(long value);
+#include "havok_reference.h"
 
 class c_havok_stream_deletion_view
 {

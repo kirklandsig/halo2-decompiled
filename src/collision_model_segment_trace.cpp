@@ -8,6 +8,9 @@
 #include "globals.h"
 #include "havok_bsp_surface_keys.h"
 #include "havok_bsp_rigid_body.h"
+#include "collision_model_segment_trace.h"
+#include "matrix4x3.h"
+#include "collision_bsp_queries.h"
 
 struct s_table;
 /* For each region, bytes selects the permutation whose BSPs the iterator visits. position packs four
@@ -34,8 +37,6 @@ struct s_iterator
 };
 
 struct s_mix_output;
-struct s_mix_source;
-void collision_model_bsp_iterator_initialize(dword id, s_mix_output *output, s_mix_source *source, signed char *indices);
 
 struct s_bsp_collision_tree;
 struct s_bsp_trace_result
@@ -74,9 +75,6 @@ struct s_lookup_ray_result
  short item;
  s_bsp_trace_result hit;
 };
-
-void matrix4x3_invert(const transform4x3f *matrix, transform4x3f *inverse);
-bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *query, long root, real start, real end);
 
 /* Transforms a point by the matrix. The x coordinate is summed term by term to match the original's code. */
 static inline void transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *result)

@@ -15,6 +15,31 @@
 #include "vector_products.h"
 #include "normalize3d.h"
 
+#include "object_attachment.h"
+#include "object_transforms.h"
+#include "havok_world.h"
+#include "simulation_entity_create.h"
+#include "object_memory_and_update.h"
+#include "render_light_setup.h"
+#include "creature_object_type.h"
+#include "pathfinding_surfaces.h"
+#include "motion_smoothing.h"
+#include "vector_basis_and_quaternion.h"
+#include "vector_angle_and_perpendicular.h"
+#include "object_dispatch.h"
+#include "damage.h"
+#include "unit_seat_filters.h"
+#include "object_velocity_change.h"
+#include "machine_object_type.h"
+#include "character_motion_and_contacts.h"
+#include "biped_lunge_and_ragdoll.h"
+#include "havok_components.h"
+#include "game_allegiances.h"
+#include "collision_queries.h"
+#include "character_physics_move.h"
+#include "game_engine_defaults.h"
+#include "object_base_type.h"
+
 /* Bit 0 at +0x12c tells the creature to follow its control request. */
 struct s_forward_flags
 {
@@ -186,22 +211,6 @@ void creature_choose_move_animation(long object_index, long state, s_creature_co
 		}
 	}
 }
-
-void object_blend_node_orientations(long object_index, real seconds);
-
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-void object_store_velocities(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity, bool skip_update);
-void havok_object_set_velocity(long object_index, void *linear, void *angular, bool force);
-void object_wake_with_parents(long object_index);
-void object_request_late_update(long object_index);
-real vector3f_normalize_get_length(vector3f *vector);
-void object_get_facing_vector(long object_index, vector3f *forward);
-bool character_physics_steer_flight(long object_index, void const *settings_pointer, vector3f *facing, vector3f const *control,
-	real threshold, real *turn);
-void vector3f_turn_with_acceleration(vector3f *forward, vector3f const *target, real rate, vector3f *position, real max_angle, real scale);
-void axes_from_forward_and_up(vector3f const *in, vector3f const *up, vector3f *forward, vector3f *left, vector3f *out);
-real vector3f_angle_between(vector3f const *a, vector3f const *b);
-void object_dispatch_moved(long object_index, long a, long b, long c);
 
 struct s_creature_turning_definition
 {
@@ -452,10 +461,6 @@ struct s_damage_event
 	byte unknown85[3];
 };
 
-void damage_event_initialize(s_damage_event *data, long definition_index);
-void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner);
-void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short hit_region_index, short region_entry_index, vector3f const *impact_normal);
-
 struct s_creature_impact_damage_view
 {
 	byte unknown00[0x16c];
@@ -520,9 +525,6 @@ void object_get_facing_vector(long object_index, vector3f *forward)
 }
 
 
-bool creature_get_pending_launch_velocity(long object_index, point3f *velocity);
-void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
-
 // Control bit 4 at +0x144 lets a creature take its swarm's pending launch velocity while its airborne
 // flag is clear. Returns true if the launch took place.
 // @retail 0x118b10
@@ -552,9 +554,6 @@ struct s_creature_animation_request
     bool field_a;
     bool forces_restart;
 };
-
-void __stdcall object_play_animation_event(long user, real frame, s_animation_frame_event const *event);
-void creature_on_animation_end(long object_index, long mode, long set);
 
 // Advances the animation and returns true for a living creature or when the base animation ends.
 // Control bit 0 at +0x144 requests an animation. Otherwise an active request keeps its current set
@@ -619,9 +618,6 @@ bool creature_animation_update(long object_index, s_creature_animation_request *
     return result;
 }
 
-
-void character_physics_set_mode(void *state, long mode);
-bool object_memory_append(long object_index, long block_offset, short size, long alignment_bits);
 
 // Starts flyers in mode 2 and other creatures airborne in mode 1. Creation requires animation state.
 // The placement supplies the swarm or flock controller type and block size. Allocation failure sets
@@ -705,15 +701,6 @@ struct s_creature_physics_result
     long field_8;
     long field_c;
 };
-
-point3f *object_get_world_position(long object_index, point3f *result);
-long object_get_root(long object_index);
-bool kill_volume_is_object_inside(long object_index);
-bool havok_component_any_rigid_body_active(s_havok_component *component);
-void character_physics_initialize_contact_input(s_character_physics_update_input_datum_a *datum, s_source_a *source,
-    long settings_address, long component_index, long platform_index, bool is_at_rest, bool is_airborne, bool keeps_ground,
-    bool recently_jumped, bool jumped_now, point3f *position, point3f *facing, point3f *control);
-void character_physics_update_contacts(void *physics, s_biped_physics_result *result, s_biped_physics_input const *input);
 
 // After physics, applies pending swarm launches. A kill volume requests death unless the root is at rest.
 // Contact bit 0 means no ground. The airborne flag changes after more than 0.15 seconds in the new
@@ -824,19 +811,6 @@ struct s_creature_damage_buffer
     long field_0;
     byte field_4[0x84];
 };
-
-short __stdcall objects_search_by_radius(long mask, dword type_mask, void const *location, point3f const *position,
-    real radius, long *objects, short maximum_count);
-bool game_is_team_hostile(short team, short other_team);
-bool collision_trace_single_object(long flags, s_biped_ground_collision *output, long object_index,
-    point3f const *point, vector3f const *vector, long ignore_object_index, long ignore_unit_index);
-void damage_event_initialize(s_damage_event *data, long definition_index);
-void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner);
-void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short region_index, short region_entry_index, vector3f const *normal);
-void __stdcall damage_destroy_object(long object_index);
-void object_set_position_and_axes(long object_index, point3f const *position, vector3f const *forward, vector3f const *up,
-    s_location const *location, bool force_body_sync);
-void __stdcall object_link_to_parent_node(long parent_index, long object_index, short node_index);
 
 static __inline real squared_length_jk(vector3f const *v)
 {
@@ -991,17 +965,6 @@ struct s_creature_move_output
     byte field_30[0x40];
 };
 
-void character_physics_initialize_movement_input(s_biped_physics_output *state, void *physics, void *animation_state, real speed_scale,
-    long component_index, long object_index, void const *definition, long value, bool is_physics_active, bool is_turning,
-    bool stops_at_facing_goal, bool is_landing, bool is_at_rest, bool is_airborne, bool lacks_ground, bool is_stunned,
-    real gravity, real boost, vector3f const *control, point3f const *position,
-    vector3f const *forward, vector3f const *up, vector3f const *facing_goal,
-    vector3f const *facing, vector3f const *ground_velocity, long material);
-void character_physics_set_flight_input(s_biped_physics_output *output, real bank_angle, long object_index, real crouch);
-void character_physics_update_orientation(void *physics, vector3f const *forward, vector3f const *up, s_biped_physics_output *output);
-void character_physics_set_walking_input(s_biped_physics_output *output, void *physics, bool airborne, bool limited, bool has_external_force, real rate, real crouch);
-void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *physics, s_biped_physics_output *output);
-
 #include "object_velocities.h"
 
 // Updates animation and movement for a creature with a physics component. Control bit 3 at +0x144
@@ -1113,11 +1076,6 @@ struct s_creature_type_definition_view
 	void *types[2];
 	byte unknown8c[0xc8 - 0x8c];
 };
-
-void __stdcall callback_ignore_argument(dword value);
-struct s_object_base_type_definition;
-extern s_object_base_type_definition g_object_type_base;
-extern s_creature_type_definition_view g_object_type_creature;
 
 s_creature_type_definition_view g_object_type_creature =
 {

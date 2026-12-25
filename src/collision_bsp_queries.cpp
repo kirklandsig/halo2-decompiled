@@ -8,6 +8,8 @@
 #include "globals.h"
 #include "projection_axis.h"
 #include <xmmintrin.h>
+#include "collision_bsp_queries.h"
+#include "ai_assault_and_references.h"
 
 struct s_bsp3d;
 
@@ -137,9 +139,6 @@ PRIVATE inline bool plane3f_axis_positive(plane3f const *plane, short axis)
 {
  return ((real const *)plane)[axis] > 0.0f;
 }
-
-struct s_collision_bsp2d_tree;
-long collision_bsp2d_find_surface(s_collision_bsp2d_tree *tree, long index, point2f const *point);
 
 // Finds the leaf surface at the plane crossing given by fraction, or returns -1. Only must_be_inside
 // requires the crossing to lie within the outline and checks the intact bits covered by a supplied mask.

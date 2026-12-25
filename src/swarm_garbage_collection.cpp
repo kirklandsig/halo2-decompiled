@@ -7,6 +7,11 @@
 #include "slot_handler.h"
 #include "data_array.h"
 #include "data_iterator.h"
+#include "swarm_garbage_collection.h"
+#include "ai_object_iterators.h"
+#include "actor_lifecycle.h"
+#include "object_attachment.h"
+#include "swarm.h"
 
 // The swarm. swarm.h has it as s_swarm.
 struct s_swarm_collection_record
@@ -17,12 +22,6 @@ struct s_swarm_collection_record
 	byte field_8[0xc];
 	short creature_count;
 };
-
-extern s_record_pool *g_swarms;
-void actor_remove_and_adjust_drops(long actor_index);
-void __stdcall object_prepare_for_freeing(long object_index, bool unused);
-void __stdcall object_free_with_children(long object_index, bool detach);
-void __stdcall swarm_delete(long swarm_handle);
 
 // A walk over all swarms. It finds none while the ai is not active.
 struct s_swarm_datum_walk

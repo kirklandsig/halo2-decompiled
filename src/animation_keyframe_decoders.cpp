@@ -9,6 +9,7 @@
 #include "globals.h"
 #include "animation_node_decoders.h"
 #include "animation_channel_decoders.h"
+#include "animation_keyframe_decoders.h"
 
 // Does nothing and returns 0. All codecs of g_animation_codec_table have it in their last slot.
 // @retail 0x28d170

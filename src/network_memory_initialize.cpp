@@ -16,6 +16,9 @@
 #include "network_lifecycle.h"
 #include <new>
 #include <string.h>
+#include "network_memory_initialize.h"
+#include "network_memory_dispose.h"
+#include "record_pool.h"
 
 /* During cleanup the game only needs the two virtual table pointers and each pool's validity flag. */
 struct s_simulation_distribution_dispatchers
@@ -31,16 +34,6 @@ struct s_flagged
 	byte unknown00[0x29];
 	bool field29;
 };
-
-extern s_simulation_distribution_dispatchers *g_simulation_distribution;
-extern s_flagged *g_simulation_distributed_views;
-extern s_flagged *g_simulation_views;
-extern void *g_network_heap_memory;
-extern long g_simulation_view_capacity;
-extern byte g_simulation_distribution_available;
-extern long g_network_memory_size;
-extern long g_network_memory_start;
-extern long g_network_memory_end;
 
 /* The stage selects the size in bytes of the page heap at g_network_heap_memory. */
 long g_network_heap_size;
@@ -81,7 +74,6 @@ dword g_network_heap_large_bucket_table[0x44] =
 dword g_network_heap_bucket_scale_table[4] = { 1, 4, 16, 64 };
 
 struct s_network_observer;
-void network_observer_recreate_connections(s_network_observer *observer);
 
 /* Each stream tracks a range of sequence numbers. The window is empty until the stream opens. */
 static __forceinline void stream_window_construct(s_sequence_window *window, long capacity)

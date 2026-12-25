@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "weapon_magazine_busy.h"
 
 /* a magazine of the weapon; value is its state: 0 idle, 1 to 6 the steps of reloading and chambering */
 struct s_object_slot

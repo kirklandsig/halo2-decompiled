@@ -9,18 +9,18 @@
 #include "globals.h"
 #include "screen_widgets.h"
 #include "player_team_colors.h"
-
-void ui_preload_bitmap_group(long tag_index);
-c_ui_widget *widget_add_bitmap(c_ui_widget *parent, s_bitmap_block *definition);
-void widget_text_apply_definition(c_label_widget_base *widget, short index, s_text_block const *definition);
+#include "widget_groups.h"
+#include "ui_drawing_and_resources.h"
+#include "screen_widget_builder.h"
+#include "widget_buttons_and_text.h"
+#include "settings_and_options_screens.h"
+#include "record_pool.h"
+#include "color_conversion.h"
 
 c_widget_group *widget_add_grid_group(c_ui_widget *parent, s_widget_point *point, long index, s_widget_block_18 *definition);
 
 /* tests of the bitmap and emblem widgets (settings_and_options_screens.cpp) */
 struct s_picture_widget_view;
-long bitmap_widget_is_progress_bar(s_picture_widget_view *widget);
-bool bitmap_widget_is_outside_bounds(s_picture_widget_view *widget);
-bool emblem_widget_is_outside_bounds(s_picture_widget_view *widget);
 
 #if !GAME_BUILD // in the PC version, a field of the window manager (globals.h)
 extern dword g_window_manager_time_ms;
@@ -244,18 +244,6 @@ c_emblem_widget *widget_add_emblem(c_ui_widget *parent, s_widget_block_24 *defin
 	}
 	return widget;
 }
-
-long widget_item_record_text_pointer(s_widget_item *item);
-long widget_item_get_text_id(s_widget_item *item);
-long widget_item_get_team(s_widget_item *item);
-bool widget_item_uses_default_colors(s_widget_item *item);
-bool widget_item_shows_placeholder(s_widget_item *item);
-long widget_item_get_range(s_widget_item *item);
-long widget_item_get_color_icon_frame(s_widget_item *item);
-void bitmap_widget_set_frame(s_picture_widget_view *widget, short index);
-void emblem_widget_set_appearance(s_picture_widget_view *widget, short b, short a, void const *bounds);
-hsv3f *red_green_blue_to_hue(color3f const *rgb, hsv3f *hsv);
-color3f *hue_to_red_green_blue(hsv3f const *hsv, color3f *rgb);
 
 /* The item's appearance supplies the emblem. String IDs select the roles of bitmaps and text.
    The color icon uses 0x1400069a, the range icon uses 0x0900069c and the item's text uses 0x0b000698.

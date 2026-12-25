@@ -12,30 +12,18 @@
 #include "online_friends.h"
 #include "online_y_menu_lists.h"
 
-bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
-
 #include <wchar.h>
+#include "session_local_users.h"
+#include "name_buffer.h"
+#include "session_lobby.h"
+#include "network_voice.h"
+#include "player_configuration_appearance.h"
+#include "widget_item_range.h"
+#include "ui_widgets.h"
+#include "record_pool.h"
+
 struct s_y_menu_recent_players_screen_view;
 inline __declspec(noinline) long y_menu_recent_players_list_is_current(s_y_menu_recent_players_screen_view *screen);
-struct s_name_buffer;
-void name_buffer_set(s_name_buffer *buffer, wchar_t const *name);
-bool network_session_interface_has_user(XUID const *xuid);
-long session_active_find_xuid(XUID const *xuid);
-long voice_find_player(long controller);
-bool voice_port_flag0_only(long port);
-bool voice_port_flag1(long port);
-bool voice_test_mute_mask(long port, long bit);
-bool voice_player_is_speaking(long player);
-bool session_party_has_xuid(XUID const *xuid);
-long session_party_find_xuid(XUID const *xuid);
-bool session_leader_has_player(long player_index);
-struct s_picture_widget_view;
-void bitmap_widget_set_frame(s_picture_widget_view *widget, short index);
-struct s_player_status_values;
-struct s_player_status_source;
-void player_configuration_get_appearance(s_player_status_values *values, s_player_status_source const *source);
-void widget_item_set_value_range(long value, s_widget_item *item);
-void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
 
 /* Updates only the visible tab. The icons use the frames from y_menu_fill_player_row, with frame 30
    for a speaking player. Here session frame 0 requires the player to be in the session. */

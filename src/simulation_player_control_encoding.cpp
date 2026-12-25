@@ -6,6 +6,14 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "bitstream.h"
+#include "simulation_player_control_encoding.h"
+#include "simulation_position_encoding.h"
+#include "simulation_entity_identifier.h"
+#include "real_math_validity.h"
+#include "object_transforms.h"
+#include "matrix4x3.h"
+#include "matrix_products.h"
+#include "vector_basis_and_quaternion.h"
 
 typedef long (__stdcall *t_bsearch_compare_function)(const void *, const void *, const void *);
 long binary_search_elements(const void *key, const void *base, long count, long element_size, t_bsearch_compare_function compare, const void *context);
@@ -51,8 +59,6 @@ struct s_z_transform_state
 };
 
 __declspec(noinline) bool motion_state_is_valid(s_z_transform_state const *state);
-void simulation_read_position(s_bitstream *stream, real *position, long bits);
-void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, real lo, real hi, long bits);
 
 // Reads the position, axes and velocities of a player's object from a bit stream; false if they are not
 // valid. The identifier is that of its simulation entity, 10 bits of index and 4 bits of salt.
@@ -130,9 +136,6 @@ PRIVATE inline void z_write_blend_fraction(s_bitstream *stream, real value)
  bitstream_write_number(stream, quantized, 4);
 }
 
-void simulation_write_entity_identifier(long identifier, s_bitstream *stream);
-void bitstream_write_flag(s_bitstream *stream, bool value);
-
 // Writes what a player aims at to a bit stream. Without a target or any aim strength it is a single bit, 0.
 // @retail 0xab5e0
 void simulation_write_aim_target(s_z_blend_state const *state, s_bitstream *stream)
@@ -152,11 +155,6 @@ void simulation_write_aim_target(s_z_blend_state const *state, s_bitstream *stre
  else
   stream_write_bit(stream, false);
 }
-
-void simulation_write_position(s_bitstream *stream, real const *position, long bits, bool keep_inside);
-void bitstream_write_forward_and_up(s_bitstream *stream, vector3f const *up, vector3f const *forward);
-void bitstream_write_direction_and_length(s_bitstream *stream, vector3f const *vector, real lo, real hi, long bits);
-bool __stdcall vector3f_limit_length(vector3f *vector, real maximum);
 
 /* Shortens a vector that is longer than maximum. */
 PRIVATE __forceinline void transform_angular_cap(vector3f *vector, real maximum)
@@ -221,7 +219,6 @@ struct s_z_input_packet
  s_z_blend_state blend;
  bool dry_fire_and_motion[3];
 };
-bool player_input_state_is_valid(s_z_input_state const *state);
 
 /* Reads a number of the given bits and spreads it over lo to hi. maximum is the number that stands for hi.
    The movement uses only 0 to 30 of its 5 bits, so that 15 is exactly 0. */
@@ -309,12 +306,6 @@ void simulation_write_player_control(s_bitstream *stream, s_z_input_packet const
 
 #include <math.h>
 #include "vector_products.h"
-transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
-void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-quaternionf *quaternion_from_matrix3x3(matrix3x3 const *matrix, quaternionf *out);
-void quaternion_get_angle_and_axis(quaternionf const *q, real *angle, vector3f *axis);
 
 /* Shortens a vector that is longer than maximum. */
 PRIVATE inline void z_limit_correction(vector3f *value, real maximum)

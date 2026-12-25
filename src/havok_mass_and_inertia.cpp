@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Havok combines the volume, mass, centre of mass and inertia of parts in a common frame.
 #include <xmmintrin.h>
+#include "havok_mass_and_inertia.h"
 
 // The point is an offset from the origin of the 3x3 tensor. Each column occupies four floats.
 // @retail 0x2db9e0

@@ -17,4 +17,6 @@ typedef char assert_scenery_object_datum_size[(sizeof(s_scenery_object_datum) ==
 
 bool scenery_animation_begin(long scenery_index, long animation_name, short frame, long attached_object_index, bool interpolate, bool loop, long animation_graph_index);
 
+bool __fastcall animation_graph_fits_model(long graph_tag_index, long model_tag_index);
+
 #endif

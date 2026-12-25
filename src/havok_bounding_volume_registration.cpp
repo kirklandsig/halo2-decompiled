@@ -2,6 +2,7 @@
 // Havok (third-party physics library): tells the collision dispatcher which functions handle a shape inside a
 // bounding volume (shape type 0x11).
 #include "havok_bounding_volume_agents.h"
+#include "havok_bounding_volume_registration.h"
 
 // Registers the functions against every shape type (-1 stands for any), once for each order of the pair.
 // @retail 0x2e7d10

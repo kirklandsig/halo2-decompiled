@@ -1,0 +1,10 @@
+/* World teardown detaches physics components from game objects and updates the count of attached objects. */
+
+#ifndef HAVOK_OBJECT_TEARDOWN_H
+#define HAVOK_OBJECT_TEARDOWN_H
+
+/* Teardown drains queued references, discards pending merges and makes up to three passes over the objects
+   while components remain. The world takes one last 10 ms step even if the pool still has entries. */
+void __fastcall havok_objects_detach_all();
+
+#endif

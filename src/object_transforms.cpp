@@ -22,6 +22,33 @@
 #include "partition_colliding_storage.h"
 #include "partition_noncolliding_storage.h"
 
+#include "matrix_products.h"
+#include "record_pool.h"
+#include "simulation_entity_create.h"
+#include "object_default_placement.h"
+#include "havok_component_removal.h"
+#include "havok_component_insertion.h"
+#include "collision_queries.h"
+#include "cluster_reference_lists.h"
+#include "object_queries.h"
+#include "structure_cluster_portals.h"
+#include "object_function_lookup.h"
+#include "matrix4x3.h"
+#include "bitset.h"
+#include "object_dispatch.h"
+#include "animation_blend_counter.h"
+#include "havok_world.h"
+#include "object_memory_and_update.h"
+#include "object_set_placement.h"
+#include "object_deletion.h"
+#include "object_baked_lighting.h"
+#include "unit_animation_access.h"
+#include "unit_animation_layers.h"
+#include "unit_animation_layer_sampling.h"
+#include "unit_animation_control.h"
+#include "object_attachment.h"
+#include "object_velocity_change.h"
+
 /* An object as this file reads it. The object ends in blocks of varying size, reached through offsets from
    its start, NONE when it has no such block: at +0x10e the orientations it blends from, at +0x112 its node
    orientations, at +0x116 its node matrices and at +0x12a its animation state. Bits of the flags at +0x04:
@@ -49,8 +76,6 @@ struct s_object_transform_header
 
 __declspec(noinline) void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position,
 	vector3f const *forward, vector3f const *up);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b,
-	transform4x3f *result);
 
 inline transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
 
@@ -89,8 +114,6 @@ struct s_velocity_object_header
 	s_velocity_object *object;
 };
 
-void simulation_entity_mark_changed(long index, dword mask);
-
 // Stores the velocities that are given and returns the update flags for them: 0x10 linear, 0x20 angular.
 static __forceinline dword object_velocity_write(s_velocity_object *object, vector3f const *linear, vector3f const *angular)
 {
@@ -126,7 +149,6 @@ void object_store_velocities(long object_index, vector3f const *linear_velocity,
 }
 
 struct s_object_list;
-extern s_object_list *g_object_globals;
 
 // Checks whether the object globals exist and objects are at present connected to the map.
 // @retail 0xb8820
@@ -136,10 +158,6 @@ long objects_are_connected_to_map()
 		return 1;
 	return 0;
 }
-
-struct s_havok_component;
-void havok_component_remove_from_world(s_havok_component *component);
-void havok_component_add_to_world(s_havok_component *component);
 
 // Takes an object's Havok component out of the physics world and clears its physics flag.
 // @retail 0xb8840
@@ -268,8 +286,6 @@ struct s_object_partition_header_ab
 	s_object_partition_view_ab *object;
 };
 
-word collision_object_flags(long object_index);
-
 // Fills the type, collision flags and bounding sphere kept for an object in each cluster it is in.
 // @retail 0xb88e0
 void object_build_cluster_record(long object_index, s_object_partition_record_ab *record)
@@ -283,8 +299,6 @@ void object_build_cluster_record(long object_index, s_object_partition_record_ab
 	record->centre = object->centre;
 	record->radius = object->radius;
 }
-
-void cluster_partition_update_payload(s_cluster_partition *partition, long reference_index, long data_index, long payload_size, void const *payload);
 
 inline void object_refresh_cluster_record(long object_index);
 
@@ -412,9 +426,6 @@ struct s_placement_source_ab
 	byte unknown13a[2];
 	long player_index;
 };
-
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
 
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
@@ -605,7 +616,6 @@ void object_build_root_matrix(point3f const *position, vector3f const *forward, 
 }
 
 #include "cluster_marks_storage.h"
-short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
 
 /* Returns the number of distinct objects stored whose bounds touch or overlap the search sphere.
    Bits 0 and 1 of mask select collidable and noncollidable objects. Each type has a bit in type_mask.
@@ -703,7 +713,6 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 #include "channel_start_out_of_line.h"
 #include <math.h>
 struct s_render_model_default_nodes;
-bool __stdcall object_find_named_value(long object_index, long name, real *value);
 
 /* a walk over the function animations of an animation graph: the current animation, the name of the object
    value that drives it, and how (kind 0: the value picks the frame; kind 1: the value is the weight) */
@@ -762,11 +771,6 @@ void __stdcall object_apply_function_animations(long object_index, s_render_mode
 }
 
 
-transform4x3f *object_node_transform(long object_index, short node_index);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-quaternionf *quaternion_from_matrix3x3(matrix3x3 const *matrix, quaternionf *out);
-void orientation_from_matrix4x3(transform4x3f const *matrix, rigid_transform_scaled *out);
-
 // Turns an object's node matrices back into orientations relative to each node's parent, so that an animation
 // can go on from where physics left the nodes. node_mask is a bit vector of the nodes to do; 0 means all.
 // @retail 0xbfa40
@@ -820,12 +824,6 @@ void object_orientations_from_matrices(long object_index, long node_mask)
     }
 }
 
-long bit_vector_highest_set_bit(dword const *bits, long bit_count);
-void object_dispatch_adjust_node_orientations(long object_index, long a, long b, long c);
-struct s_blend_counter;
-void animation_blend_node_orientations(s_blend_counter const *p, long count, dword const *mask, s_blend_orientation const *targets,
-    s_blend_orientation *orientations);
-
 // Samples an object's animation and function animations into node orientations, lets its types adjust them,
 // and blends from the last pose while a blend is on. node_mask is a bit vector of nodes; 0 means all.
 // @retail 0xbdb60
@@ -860,12 +858,6 @@ void object_sample_animation_pose(long object_index, s_render_model_default_node
 }
 
 
-bool __stdcall havok_object_apply_impulse(long object_index, long node_index, point3f const *point,
-    vector3f const *change_a, vector3f const *change_b, long *result_object,
-    vector3f *linear, vector3f *angular);
-void object_wake_with_parents(long object_index);
-void object_request_late_update(long object_index);
-
 // Applies an impulse through the root of the attachment chain. Only a hit on the main body causes
 // this function to wake the owner and store both velocities. Despite its name, angular_impulse adds
 // linear velocity when the body can rotate.
@@ -887,13 +879,6 @@ void __stdcall object_apply_impulse(long object_index, long node_index, point3f 
     }
 }
 
-
-struct s_location;
-void object_dispatch_moved(long object_index, long position, long forward, long up);
-bool __stdcall object_set_placement(long object_index, point3f const *position, vector3f const *forward, vector3f const *up,
-    s_location const *location, bool a, bool b, bool c, bool d);
-void __stdcall object_request_deletion(long object_index);
-void object_wake_with_parents(long object_index);
 
 // A NULL point keeps the position. A NULL forward keeps both axes, otherwise up must also be supplied.
 // Set unknown to request a forced physics update. Failed placement requests deletion unless the object
@@ -938,19 +923,7 @@ inline void object_set_position_and_axes(long object_index, point3f const *point
 }
 
 
-bool bit_vector_has_bit(dword const *mask, long node);
-bool unit_animation_periodic_layer_active(long object_index);
-bool unit_animation_channel_blend_active(long object_index);
-void unit_animation_channel_blend_sample(long object_index, s_animation_state *state, long unused,
-	dword const *node_mask, long count, real_quaternion_transform *orientations, byte *mask);
-void unit_animation_periodic_layer_sample(long object_index, s_animation_state *state, long unused,
-	dword const *node_mask, long count, real_quaternion_transform *orientations, byte *mask);
-void unit_eyes_look_at_target(long object_index, dword const *node_mask, long count, transform4x3f *matrices);
-void __stdcall matrix4x3_to(transform4x3f *out, rigid_transform_scaled const *orientation);
 
-
-bool object_is_settling_after_creation(long object_index);
-void dword_flag_set(dword *flags, long bit, bool value);
 // Returns the node matrices for drawing. Each byte of nodes selects a section for one model region
 // (0xff for none). If a selected section needs deferred nodes, the whole deferred set is sampled.
 // Unit overlays use a copy in g_matrices_storage. Without overlays, updates go into input_matrices.
@@ -1096,10 +1069,6 @@ void __stdcall scripted_lighting_set_primary_light(real a, real b, real c, real 
     state->shadow_intensity = 0.8f;
     state->unknown6c = NONE;
 }
-
-void havok_object_set_velocity(long object_index, void *linear, void *angular, bool force);
-void __stdcall object_set_physics_at_rest(long object_index, bool disabled);
-void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
 
 #if 1
 #include "animation_state.h"

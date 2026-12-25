@@ -12,6 +12,29 @@
 #include "projection_storage.h"
 #include "view_context_storage.h"
 
+#include "hud_prompts_and_item_messages.h"
+#include "new_hud_state_and_layouts.h"
+#include "hud_message_display.h"
+#include "local_player_lookup.h"
+#include "unit_weapon_queries.h"
+#include "unit_object_type.h"
+#include "weapons.h"
+#include "player_interaction.h"
+#include "object_queries.h"
+#include "device_control.h"
+#include "game_engine_shared_rules.h"
+#include "camera_modes.h"
+#include "hud_scripted_waypoints.h"
+#include "new_hud_frame.h"
+#include "matrix_products.h"
+#include "render_light_setup.h"
+#include "interface.h"
+#include "bitmap_tag_lookups.h"
+#include "render_device.h"
+#include "interface_quads.h"
+#include "cutscene_state.h"
+#include "biped_airborne.h"
+
 /* In the record from weapon_get_status, age holds heat and total_rounds holds the magazine count.
    The last three fields hold the first magazine's loaded rounds, capacity and reserve. */
 struct s_weapon_rounds_status_view
@@ -50,11 +73,6 @@ struct s_item_message_definition
 	long singular_message;
 	long plural_message;
 };
-
-void hud_get_message_text(long string_handle, word *buffer);
-void hud_message_add_count(long player_index, word const *text, word const *plural_text, long count);
-void hud_message_expire_count(long player_index, word const *text, word const *plural_text);
-void hud_message_queue_string_id(long player_index, long string_handle);
 
 /* A grenade pickup adds one to the total and can change the message to its plural form. */
 // @retail 0x191e51
@@ -132,18 +150,6 @@ struct s_target_candidate
     long object_index;
 };
 struct s_weapon_status;
-struct s_object;
-long player_get_index(long user_index);
-long unit_inventory_weapon_index(long unit_index, short slot);
-short unit_get_selected_grenade_type(long unit_index);
-short unit_grenades_left_of_type(long unit_index, short grenade_type);
-void weapon_get_status(long weapon_index, s_weapon_status *status);
-bool player_interaction_target_has_type(s_target_candidate *candidate, dword type_mask);
-s_object *object_try_get(long object_index, dword type_mask);
-long control_get_prompt_text(long control_index);
-void hud_prompt_set_visible(long index, bool flag);
-void hud_prompt_set_text(long player_index, word const *text, long sound, long tag_index);
-void hud_prompt_set_from_string(long player_index, long string_handle, long sound, long tag_index);
 
 struct s_hud_prompt_object_header { byte unknown00[8]; byte *object; };
 static __forceinline byte *hud_prompt_get_object(long index)
@@ -356,13 +362,6 @@ void hud_update_action_prompt(long user_index)
 }
 
 void hud_draw_teammate_markers(long local_player_index);
-struct s_view_globals;
-extern s_view_globals *g_hud_visibility_flags;
-bool game_engine_hud_is_visible(long player_index);
-long camera_get_view_type(long local_player_index);
-void hud_nav_points_draw(long local_player_index);
-void hud_draw_player_messages(long local_player_index);
-void new_hud_render_current_view(void);
 void hud_draw_teammate_marker(long player_index);
 
 #include "render_view_records.h"
@@ -370,15 +369,6 @@ struct s_bitmap_view;
 struct D3DTexture;
 struct s_bitmap_element;
 struct s_bitmap_screen_position { short x, y; };
-void unit_locate_head(long unit_index, point3f *point);
-point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
-bool render_project_point_to_screen(s_camera const *camera, short_rectangle2d const *rect,
-	vector3f const *v, point2f *out, s_view const *view);
-long interface_globals_tag_at(short index);
-s_bitmap_element *bitmap_tag_get_sequence_bitmap(long group_index, short sequence_index, short frame_index);
-D3DTexture *bitmap_request_texture(s_bitmap_view *bitmap, real priority);
-void bitmap_draw_about_origin(byte const *bitmap, s_bitmap_screen_position const *position, box2f const *bounds,
-	real scale, real angle, real alpha);
 
 // The marker sits 0.3 world units above the head. Its visible height shrinks with camera depth.
 // @retail 0x191fd8
@@ -410,9 +400,6 @@ void hud_draw_teammate_marker(long player_index)
 		}
 	}
 }
-
-bool cutscene_is_playing(void);
-bool game_engine_is_opposing_team(short first, short second);
 
 struct s_hud_visibility_flags_view
 {

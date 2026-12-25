@@ -11,11 +11,17 @@
 #include "network_session_records.h"
 #include "session_states.h"
 #include "party_and_match_sessions.h"
+#include "network_session_manager_state.h"
+#include "matchmaking_hopper.h"
+#include "matchmaking_hopper_list.h"
+#include "network_session_host_and_peers.h"
+#include "session_state_machine.h"
+#include "online_session_and_ratings.h"
+#include "session_message_dispatch.h"
+#include "network_session_leave_query.h"
+#include "session_local_users.h"
 
 s_session_states g_session_lifecycle_state;
-
-long matchmaking_get_stage(c_session_state_matchmaking *state);
-bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *players, long *maximum, long *minimum);
 
 /* the matchmaking step, 5 while a match starts, 0 outside matchmaking;
    network_session_manager_matchmaking_stage gives the same to the menus */
@@ -104,20 +110,10 @@ bool network_session_manager_get_match(c_network_game_session **session)
 	return session_manager_get_session_b(session);
 }
 
-dword network_session_manager_current_state(void);
-
 /* src/session_local_users.cpp, src/matchmaking_hopper_get.cpp and src/matchmaking_hopper_list.cpp */
 long network_session_interface_get_value_49c8(void);
-struct s_surface_description;
-s_surface_description *matchmaking_hopper_get(long index);
-bool matchmaking_hopper_is_party_limited(s_surface_description *variant);
 
 /* src/network_session_host_and_peers.cpp */
-void network_session_close(c_network_game_session *session);
-s_session_id *network_session_get_id(c_network_game_session *session);
-bool network_session_parameters_set_value49f8(c_network_game_session *session, long value);
-bool network_session_parameters_set_mode(c_network_game_session *session, long mode);
-bool network_session_request_mode_acknowledge(c_network_game_session *session);
 
 #define PIN(value, lower, upper) ((value) < (lower) ? (lower) : ((value) > (upper) ? (upper) : (value)))
 
@@ -201,11 +197,6 @@ void network_session_check_tracking(c_network_game_session *session)
 }
 
 #include "session_searches.h"
-
-struct s_network_session_list;
-void session_owner_update(s_session_owner_view *owner);
-void session_listing_store_id(c_helper_a *helper);
-c_network_game_session *network_session_manager_find_session(s_network_session_list *manager, s_session_id const *id);
 
 // Updates the current state and the two searches. Makes the online round end early, but with statistics, once
 // its session is gone. The round's state is tested twice to match the original's code (studied by
@@ -554,8 +545,6 @@ void session_property_value_set_kind4(s_session_property_value *value)
 }
 
 /* src/session_searches.cpp */
-void session_searches_initialize(s_session_owner *owner, c_session_state_matchmaking *matchmaking);
-void session_searches_dispose(void);
 
 #define SESSION_OWNER ((s_session_owner *)&g_session_lifecycle_state.state)
 #define SESSION_STATE(state) ((s_session_state_view *)&(state))
@@ -633,8 +622,6 @@ void network_session_manager_join_description(const s_session_description *descr
 
 /* src/network_session_host_and_peers.cpp */
 bool __stdcall network_session_host(c_network_game_session *session, long mode, long local, const XNKID *kid, const XNKEY *key, long count, const dword *identities, const long *values, const s_session_id *id, long timeout);
-
-void network_session_interface_update_session(c_network_game_session *session);
 
 // Hosts a new party session if there is none. Mode 0 is offline, 1 is System Link and 2 is online.
 // Networked sessions reuse the supplied ID and key when both are present and create new ones otherwise.

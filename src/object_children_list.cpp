@@ -4,6 +4,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "object_children_list.h"
+#include "object_list_creation.h"
 
 /* An object's place in the attachment tree: its next sibling and its first child. */
 struct s_object_tree_view
@@ -19,9 +21,6 @@ struct s_object_tree_header_view
 	byte unknown00[8];
 	s_object_tree_view *object;
 };
-
-long object_list_create(void);
-void object_list_prepend(long list_index, long object_index);
 
 static inline s_object_tree_view *object_tree_get(long object_index)
 {

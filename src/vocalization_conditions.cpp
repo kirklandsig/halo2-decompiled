@@ -4,6 +4,13 @@
 #include "base_definitions.h"
 #include "simulation_objects.h"
 #include "globals.h"
+#include "vocalization_conditions.h"
+#include "ai.h"
+#include "ai_clumps.h"
+#include "actor_threat_assessment.h"
+#include "actor_behavior_vehicle_enter.h"
+#include "unit_object_type.h"
+#include "unit_spoken_lines.h"
 
 struct s_audio_object_header
 {
@@ -70,12 +77,6 @@ bool vocalization_is_turret(long object_index)
 }
 
 #include "units.h"
-long ai_resolve_vehicle_parent(long object_index);
-long clump_classify_side_losses(long clump_index);
-bool actor_has_high_base_strength(long actor_index);
-long vehicle_get_outermost(long object_index);
-short __stdcall unit_get_seat_list(long object_index, s_object_seat *seats, short maximum_count);
-long unit_dialogue_get_definition(long unit_index);
 
 PRIVATE inline byte *audio_condition_object(long index)
 {

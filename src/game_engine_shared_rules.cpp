@@ -5,8 +5,6 @@
    g_game_subsystem_callback_table, the start and stop functions of every part of the game. */
 #include "projection_storage.h"
 #include "view_context_storage.h"
-struct short_rectangle2d;
-void text_draw_string(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
 
 #include "base_definitions.h"
 #include "unit_weapon_views.h"
@@ -20,19 +18,138 @@ void text_draw_string(short_rectangle2d const *bounds, word const *text, void co
 #include "game_engine_events.h"
 #include "text_drawing_buffer.h"
 #include "slot_handler.h"
-static __forceinline long real_to_long(real value);
 #include <string.h>
 #include "unicode_characters.h"
 #include "map_marker_lists.h"
 #include <math.h>
 
-extern s_record_pool *g_object_lighting_cache_pool;
-struct s_location;
-void unit_drop_weapon(long unit_index, long weapon_index, bool flag);
-void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward,
-	vector3f const *up, s_location const *location, bool flag);
-void object_reset_after_teleport(long object_index);
-long __stdcall object_cached_state_acquire(long object_index);
+#include "render_device.h"
+#include "x87_round.h"
+#include "object_render_cache.h"
+#include "unit_object_type.h"
+#include "object_transforms.h"
+#include "object_attachment.h"
+#include "object_lighting_cache.h"
+#include "game_engine_event_responses.h"
+#include "game_engine_statistics_access.h"
+#include "player_queries.h"
+#include "simulation_entity_create.h"
+#include "player_interaction.h"
+#include "player_spawn_influences.h"
+#include "teleporters.h"
+#include "game_event_sounds.h"
+#include "game_results_record_and_updates.h"
+#include "juggernaut.h"
+#include "game_engine_respawn_rules.h"
+#include "units.h"
+#include "game_results_recording.h"
+#include "object_deletion.h"
+#include "dynamic_lights.h"
+#include "ai_object_deletion.h"
+#include "first_person_users.h"
+#include "hs_script_execution.h"
+#include "effect_instances.h"
+#include "biped_airborne.h"
+#include "simulation_objects.h"
+#include "game_loop.h"
+#include "game_engine_scoreboard.h"
+#include "unicode_string_format.h"
+#include "object_list_creation.h"
+#include "multiplayer_score_tracking.h"
+#include "unicode_strings.h"
+#include "game_engine_state_queries.h"
+#include "player_powerup_time.h"
+#include "damage.h"
+#include "player_lifecycle.h"
+#include "simulation_event_senders.h"
+#include "object_queries.h"
+#include "localized_string_tables.h"
+#include "game_time_conversion.h"
+#include "game_engine_defaults.h"
+#include "player_hud_markers.h"
+#include "color_packing.h"
+#include "game_engine_team_lookup.h"
+#include "ctf_assault.h"
+#include "game_engine_team_color.h"
+#include "local_player_lookup.h"
+#include "game_engine_standings.h"
+#include "multiplayer_starting_weapons.h"
+#include "text_layout.h"
+#include "render_light_setup.h"
+#include "user_interface_text_parser.h"
+#include "object_creation.h"
+#include "euler_vector_conversion.h"
+#include "breakable_surface_state.h"
+#include "decal_records.h"
+#include "contrail_points.h"
+#include "devices.h"
+#include "sound_playback.h"
+#include "scenario_object_placement.h"
+#include "weapons.h"
+#include "render_filters_and_visibility.h"
+#include "render_visibility_lists.h"
+#include "simulation_setup.h"
+#include "simulation_world_and_updates.h"
+#include "simulation_map_dispose.h"
+
+#include "transport.h"
+#include "network_startup.h"
+#include "network_shutdown.h"
+#include "object_lifecycle.h"
+#include "scenario_placement_setup.h"
+#include "object_list.h"
+#include "object_interpolated_values_setup.h"
+#include "particle_direction_cells_lifecycle.h"
+#include "static_memory_pool.h"
+#include "game_state_lifecycle.h"
+#include "visibility_query.h"
+#include "interpolator_globals.h"
+#include "cutscene_state.h"
+#include "interface.h"
+#include "game_time_and_random.h"
+#include "window_manager.h"
+#include "player_creation.h"
+#include "camera_effects_memory.h"
+#include "camera_effects.h"
+#include "camera_lifecycle.h"
+#include "camera_modes.h"
+#include "bink_initialization.h"
+#include "movie_player.h"
+#include "camera_observer_initialize.h"
+#include "resource_requests.h"
+#include "breakable_surface_groups.h"
+#include "player_control_allocation.h"
+#include "player_control_view.h"
+#include "object_looping_sound_lifecycle.h"
+#include "object_looping_sound_disposal.h"
+#include "multiplayer_map_packages.h"
+#include "level_catalog.h"
+#include "havok_world.h"
+#include "havok_scenery_map.h"
+#include "havok_bsp_lifecycle.h"
+#include "ai.h"
+#include "actor_firing_position_cleanup.h"
+#include "ai_bsp_initialization.h"
+#include "game_allegiances.h"
+#include "player_request_state.h"
+#include "physics_globals.h"
+#include "biped_lunge_and_ragdoll.h"
+#include "scenario_unit_playback.h"
+#include "hs_scheduler.h"
+#include "hs_node_disposal.h"
+#include "animation_frame_motion.h"
+#include "machine_portal_storage.h"
+#include "vocalization_selection.h"
+#include "machine_portal_cleanup.h"
+#include "physics_medium_masses.h"
+#include "saved_game_storage.h"
+#include "saved_game_storage_lifecycle.h"
+#include "player_input_lifecycle.h"
+#include "sound_driver_voices_and_fades.h"
+#include "gamepad_rumble.h"
+#include "player_betrayal_limits.h"
+#include "sound_effect_tracks.h"
+#include "checkpoint_sequence.h"
 
 struct s_engine_item_flags
 {
@@ -171,14 +288,7 @@ struct s_engine_options
 dword g_spawn_influence_definitions[0x29];
 s_local_engine_state g_game_engine_local_state;
 
-bool player_iterator_next(long *iterator);
-void simulation_entity_mark_changed(long index, dword mask);
-void players_reapply_configurations();
-void spawn_influences_initialize(void);
-void teleporters_initialize(void);
-void game_event_sounds_initialize(void);
 void game_engine_choose_teams_in_play(void);
-void game_engine_assign_team_designators(void);
 void game_engine_update_teams_with_players(void);
 
 static inline s_engine_options *engine_options()
@@ -478,8 +588,6 @@ void game_engine_close_for_map(void)
 	}
 }
 
-void game_results_mark_active_teams(void);
-
 /* The same as game_results_set_statistic, which the original inlines here: sets statistic b of a team (c), a
    player (a) or both, held within the limits of that statistic. */
 static inline void input_counter_set_inlined(long c, long a, long b, long value)
@@ -624,13 +732,6 @@ struct s_juggernaut_globals
 	word players;
 	word teams;
 };
-
-extern s_juggernaut_globals *g_juggernaut_globals;
-
-bool game_engine_is_active(void);
-bool juggernaut_is(short player_index);
-bool player_is_out_of_lives(long player_index);
-long unit_seat_find_seated_child(long unit_index, short seat_index);
 
 static inline s_engine_player *engine_player_get(long player_index)
 {
@@ -1495,8 +1596,6 @@ void game_engine_release_map_item(long object_index, long index)
 	object->netgame_entry = NONE;
 }
 
-void game_results_add_statistic(long a, long c, long b, long delta);
-
 // Adds to a counter of the game results for a player and, if asked, for the team of the player. The pointers
 // to the parameters are there to match the original's code.
 // @retail 0x15b930
@@ -1517,9 +1616,6 @@ void game_results_add_player_counter(long player_index, bool by_team, long count
 	}
 	game_results_add_statistic(index, team, *counter_reference, *delta_reference);
 }
-
-long game_results_category_from_damage_type(byte code);
-void game_results_add_category_statistic(long b, long a, long c, long delta);
 
 short g_game_engine_next_shot_id = 42;
 
@@ -1642,8 +1738,6 @@ static inline void game_engine_player_mark_dirty(short absolute_index, dword mas
 		}
 	}
 }
-
-void game_results_rearrange_players(void);
 
 // Tells the engine that a player moved to another index and has the state of both sent again.
 // @retail 0x158000
@@ -1911,8 +2005,6 @@ void game_engine_unregister_objective(long object_index)
 	}
 }
 
-void __stdcall object_request_deletion(long a);
-
 // Copies the objective list before removing entries, since each removal can move the last item into the gap.
 // @retail 0x15e4d0
 void game_engine_delete_all_objectives(void)
@@ -1949,12 +2041,6 @@ void __stdcall game_engine_on_object_deleted(long object_index)
 
 /* The functions that are told about every object that is being deleted. */
 void __stdcall objects_notify_object_removed(long object_index);
-void __stdcall lights_on_object_deleted(long object_index);
-void __stdcall ai_on_object_deleted(long object_index);
-void __stdcall players_on_object_deleted(long object_index);
-void __stdcall first_person_weapons_on_object_deleted(long object_index);
-void __stdcall hs_on_object_deleted(long object_index);
-void __stdcall effects_on_object_deleted(long object_index);
 
 void (__stdcall *g_object_deletion_callback_table[])(long object_index) =
 {
@@ -2088,8 +2174,6 @@ void game_engine_rebind_map_items(s_netgame_entry_state *entries)
 		}
 	}
 }
-
-bool game_engine_is_opposing_team(short a, short b);
 
 // Returns the damage factor between players: handicap, bonuses, spawn protection and friendly fire.
 // @retail 0x15dec0
@@ -2247,7 +2331,6 @@ void game_engine_restart_map_items(s_netgame_entry_state *entries)
 }
 
 void __stdcall game_engine_add_team_score(long team, long delta);
-void game_engine_win_round(long player_or_team, bool value);
 
 static __forceinline bool score_teams_enabled()
 {
@@ -2370,8 +2453,6 @@ void player_extend_timed_effect(long player_index, short effect)
 	}
 }
 
-void simulation_object_mark_changed(long object_index, dword mask);
-
 // Lowers the active camouflage of a player to one half at most, as for the carrier of an objective.
 // @retail 0x15fe70
 void player_weaken_camouflage(long player_index)
@@ -2393,8 +2474,6 @@ void player_weaken_camouflage(long player_index)
 	}
 }
 
-void game_finish_countdown_start(void);
-
 // Starts the countdown to the end of the game unless it runs already or this is a client.
 // @retail 0x15ba00
 void game_engine_finish_game(void)
@@ -2404,9 +2483,6 @@ void game_engine_finish_game(void)
 		game_finish_countdown_start();
 	}
 }
-
-void game_engine_format_time(long seconds, word *text);
-word *unicode_string_format(word *buffer, word const *format, ...);
 
 __declspec(noinline) void game_engine_score_to_text(long value, word *text);
 
@@ -2426,9 +2502,6 @@ void game_engine_score_to_text(long value, word *text)
 		break;
 	}
 }
-
-long object_list_create(void);
-void object_list_prepend(long list_index, long object_index);
 
 // Makes an object list for scripts that holds every objective item.
 // @retail 0x15e730
@@ -2470,9 +2543,6 @@ void game_engine_request_round_end(bool skip_event)
 		}
 	}
 }
-
-void game_engine_add_team_statistic(long team, s_statborg *statistics, long field, long counter, short delta);
-void game_engine_add_player_statistic(long player_index, long counter, s_statborg *statistics, long field, long delta, bool by_team);
 
 // Changes the score of a team and tests the score to win. The option at +0x1e0 decides how: 0 adds the
 // points, 1 takes the lowest and 2 the highest score of the players of the team, which can only raise the
@@ -2617,8 +2687,6 @@ void game_engine_win_round(long player_or_team, bool value)
 	game_engine_multiplayer_state()->flags |= 0x20;
 }
 
-void unicode_string_snprintf(word *buffer, long maximum_count, word const *format, ...);
-
 // Writes the time on the round clock as the text for its special character.
 // @retail 0x15ea80
 void game_engine_get_clock_text(long code, word *buffer, long maximum_count)
@@ -2643,8 +2711,6 @@ void game_engine_get_clock_text(long code, word *buffer, long maximum_count)
 		unicode_string_snprintf(buffer, maximum_count, (word const *)L"%s", text);
 	}
 }
-
-bool player_iterator_next_with_unit(long *iterator);
 
 static __forceinline real engine_distance_squared(point3f const *a, point3f const *b)
 {
@@ -2681,10 +2747,6 @@ bool players_any_near_point(point3f const *position, real radius)
 	return result;
 }
 
-struct s_object_values;
-void game_engine_accumulate_round_scores(s_object_values *table);
-bool game_engine_is_round_active(void);
-
 // Adds the scores of the round to the totals of the players and teams.
 // @retail 0x15dd10
 void game_engine_bank_round_scores(void)
@@ -2695,8 +2757,6 @@ void game_engine_bank_round_scores(void)
 		game_engine_accumulate_round_scores((s_object_values *)statistics);
 	globals->flags |= 0x20;
 }
-
-void player_powerup_ensure_time(long player_index, short effect, short ticks);
 
 // Keeps a player under active camouflage for as long as the rules of the engine grant it.
 // @retail 0x15b270
@@ -2729,10 +2789,6 @@ void game_engine_count_team_time_alive(long team)
 		}
 	}
 }
-
-struct s_damage_owner;
-void damage_apply_default_kill(long object_index, s_damage_owner const *owner, bool a, bool b, bool c);
-void player_set_unit(long player_index, long unit_index);
 
 // Kills a player who changes team while having a unit. If the player still has the unit after that, it is
 // taken away and the respawn takes two seconds. The pointers to the parameters match the original's code.
@@ -2777,8 +2833,6 @@ void game_engine_on_player_left(long player_index)
 	}
 }
 
-void game_engine_clear_player_statistic(long object_index, long column, s_object_values *table);
-
 // Tells the engine about a team change. Outside client mode it also clears the player's score and updates
 // team membership. Changes are announced only after tick 1. The pointer matches the original's code.
 // @retail 0x1582d0
@@ -2814,8 +2868,6 @@ struct s_engine_health_object
 	byte unknownf4[0x104 - 0xf4];
 	short update_ticks;
 };
-
-void simulation_object_mark_changed(long object_index, dword flags);
 
 // Fits the shield of a player to a new handicap: lets it recharge, or cuts it to the new limit.
 // @retail 0x1583d0
@@ -2870,8 +2922,6 @@ struct s_engine_seat_definition
 	s_engine_seat_entry *seats;
 };
 
-void game_results_add_medal(long player_index, long counter, long delta);
-
 // Announces and counts a boarding when a player takes a seat meant for it, which bit 11 of the seat's flags
 // marks.
 // @retail 0x15e7f0
@@ -2892,8 +2942,6 @@ void game_engine_on_vehicle_boarded(long unit_index, long vehicle_index)
 		}
 	}
 }
-
-bool game_engine_is_team_game(void);
 
 /* The globals during a flag or bomb game: the team that defends. */
 struct s_engine_winner_view
@@ -2959,8 +3007,6 @@ struct s_engine_round_clock
 	byte unknown00[0x70];
 	long start_time;
 };
-
-void __stdcall game_engine_player_mark_changed(short player_index, dword mask);
 
 // Counts down the respawn of a player, sounds the last seconds and tells if the player may spawn now. After
 // the first ticks of a round each player can spawn only in every 32nd tick, chosen by the player index.
@@ -3173,8 +3219,6 @@ void game_engine_update_player_speeds(void)
 	}
 }
 
-void player_marker_set_activity(long player_index, char state);
-
 // Sets the damaged state shown for a player and tells the engine who did the damage.
 // @retail 0x15cbf0
 void game_engine_player_take_hit(long attacker_index, long player_index, bool flags)
@@ -3203,8 +3247,6 @@ struct s_engine_border_state
 	byte unknown181[0x1c0 - 0x181];
 	bool has_connection_indicator;
 };
-
-void solid_rectangle_draw(s_short_rectangle const *rectangle, color4f const *color);
 
 // Draws a border around the row of a player on the scoreboard. Its opacity pulses once every two seconds.
 // @retail 0x15ff80
@@ -3238,9 +3280,6 @@ void score_panel_draw_row_border(s_engine_border_state const *state)
 	border.bottom = bottom;
 	solid_rectangle_draw(&border, &color);
 }
-
-bool player_respawn_is_queued(long player_index);
-bool player_respawn_is_balance_limited(long player_index);
 
 // Marks the players whom the rules on living players and even teams keep from respawning.
 // @retail 0x15ed60
@@ -3290,8 +3329,6 @@ struct s_engine_unit_fade
 	real amount;
 };
 
-long object_get_root(long object_index);
-
 // Aiming at a player or dying fades that player's name in. While both units share a vehicle, the viewer's
 // seat timer overrides aim, showing the name fully for one second and fading it out over the next.
 // The target's camouflage reduces the resulting opacity, which ranges from 0 to 1.
@@ -3335,8 +3372,6 @@ real player_name_get_opacity(long player_index, long target_index)
 	}
 	return result;
 }
-
-void game_engine_reset_player_statistics(long player_index, s_object_values *table);
 
 // Sets up a new player: updates the teams, clears the statistics, announces the player and sets the lives.
 // @retail 0x157be0
@@ -3419,12 +3454,6 @@ struct s_engine_local_notice
 	long definition_index;
 };
 
-void game_engine_get_localized_text(long string_handle, word *buffer);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-void game_engine_event_format_text(word const *string, long size, word *buffer, s_event *event);
-
-int unicode_string_vsnprintf(word *buffer, long maximum_count, const word *format, ...);
-
 // Writes the status message of a player, or the text for the end of a round or the game. suppress_score
 // leaves out the messages about who leads, 5 to 7 and 25 to 27. Returns false when there is nothing to show.
 // @retail 0x15f120
@@ -3488,8 +3517,6 @@ bool game_engine_get_status_text(long player_index, word *buffer, long size, lon
 	}
 	return result;
 }
-
-bool player_is_out_of_lives(long player_index);
 
 // Uses the engine's message unless it returns NONE or allows an override. Messages 5 to 7 mean leading,
 // tied for first or behind. Without a score limit these are 25 to 27. Final results 8 to 10 mean win,
@@ -3901,8 +3928,6 @@ long game_engine_apply_weapon_set(long tag_index)
 }
 
 #include "object_markers.h"
-long game_time_seconds_to_ticks(real seconds);
-extern point3f g_game_engine_invalid_death_position;
 
 /* The marker at the place where a player died, and the ticks of the respawn that it counts down. */
 struct s_player_death_state
@@ -4096,14 +4121,6 @@ void game_engine_player_death(long attacker_index, long victim_index, bool betra
 #include "player_team_colors.h"
 #include <wchar.h>
 
-extern color3f *g_color_rgb_gray;
-dword __cdecl pack_color3f(color3f const *color);
-bool game_engine_is_team_game(void);
-bool game_engine_team_has_players(long team);
-void game_engine_format_time(long seconds, word *text);
-bool game_engine_is_assault_bomb(long object_index);
-real assault_bomb_charge_fraction(long object_index);
-
 /* The score display of the HUD. type is 0 without a game engine, 2 for flag, 3 for bomb and 1 for other
    games; limit is the score or the number of rounds that fills the bar. */
 struct s_player_score_display
@@ -4156,8 +4173,6 @@ struct s_score_zone_view
     s_player_zone_progress players[16];
     short count;
 };
-void game_engine_get_team_color(long team_index, color3f *color);
-long player_get_index(long local_player_index);
 
 // Fills in the score display of a local player: own and best rival score, clock, charge and territories. The
 // scores are rounds won if the score to win is 1. Returns false without a game engine, a player or a team.
@@ -4381,8 +4396,6 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
     return result;
 }
 
-bool game_engine_has_betrayal_prompt(long player_index, long *spectated_player_index);
-
 /* A player as game_engine_update_player_timers sees it. A timer of NONE is not running. */
 struct s_player_timers_view
 {
@@ -4502,9 +4515,6 @@ void __stdcall game_engine_update_player_timers(long player_index)
     }
 }
 
-long game_engine_get_team_rank(long team, long mode);
-long game_engine_get_player_rank(long player_index, long value, long mode);
-
 // Returns how many teams rank above a team, by the round or by the whole game once it ends. The rank is
 // halved because game_engine_get_team_rank returns twice the number ahead, plus one for a tie.
 // @retail 0x158e90
@@ -4555,8 +4565,6 @@ bool game_engine_players_are_all_tied()
     return result;
 }
 
-void __stdcall unit_give_starting_weapons(long unit_index, long *first_count, long *second_count);
-
 // Gives a new unit its starting weapons and sets its two kinds of grenades by the options and the weapon set.
 // The starting limit is two of each kind, or one if the game started with at least nine players.
 // @retail 0x15e970
@@ -4603,10 +4611,6 @@ void game_engine_give_starting_equipment(long unit_index)
 #include "text_style_clear.h"
 extern long g_render_player_view_count;
 #include "interface_draw_inputs.h"
-extern point3f *g_color_rgb_black;
-void text_set_style(long font, long style, long justification, dword flags,
-    color4f const *color, color4f const *shadow);
-void text_set_color(color4f const *color);
 /* A text of wide characters; the pointer to it is the pointer to its first character. */
 class c_text_string
 {
@@ -4654,11 +4658,6 @@ void __stdcall player_name_draw_label(c_text_string const *text, real alpha, poi
     text_draw_string(&bounds, (word const *)text, 0, 0, 0, 1.0f, 0, 0);
     text_style_clear();
 }
-
-bool game_engine_is_round_active();
-long game_engine_round_ticks_remaining(bool flag);
-void __stdcall game_engine_globals_mark_changed(dword flags);
-long game_engine_get_sole_leader(bool teams);
 
 // Updates the round clock, announces the time left and ends the round when the time is up.
 // @retail 0x15be20
@@ -4722,8 +4721,6 @@ void game_engine_update_round_clock()
 }
 
 #include <wchar.h>
-bool render_project_point_to_screen(s_camera const *camera, short_rectangle2d const *bounds, vector3f const *vector, point2f *point, s_view const *view);
-void parse_text(word *text);
 
 // Draws the name of a player on the screen above the head of the unit.
 // @retail 0x159250
@@ -4784,13 +4781,6 @@ void player_name_draw_above_unit(long player_index, real alpha)
 }
 
 
-struct s_effect_owner;
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall object_new_from_placement(void *creation);
-void angles_get_forward_and_up(vector3f const *rotation, vector3f *forward, vector3f *up);
-long weighted_choice_random(long tag_index, long *extra);
-long weighted_vehicle_choice_random(long tag_index, long *extra);
-
 /* The pragmas keep the call of angles_get_forward_and_up from being inlined, to match the original's code. */
 #pragma inline_depth(0)
 PRIVATE __forceinline void placement_angles_get_vectors(vector3f const *rotation, vector3f *forward, vector3f *up)
@@ -4798,9 +4788,6 @@ PRIVATE __forceinline void placement_angles_get_vectors(vector3f const *rotation
     angles_get_forward_and_up(rotation, forward, up);
 }
 #pragma inline_depth(255)
-
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-void __stdcall simulation_object_create_entities(long object_index);
 
 // Creates the object of a map item placement, as the game options change it, in place of the old one. The
 // byte at +0x14 of the placement is its kind: 0 a weapon, 1 to 7 a vehicle, 8 and 9 an item that the options
@@ -4860,18 +4847,6 @@ void game_engine_create_map_item(s_netgame_entry_state *entries, long index)
 
 
 #include "object_iterator.h"
-extern byte *g_breakable_surface_state;
-void __stdcall object_prepare_for_freeing(long object_index, bool flag);
-void __stdcall object_free_with_children(long object_index, bool flag);
-void decals_delete_all_temporary(void);
-void contrails_delete_all(void);
-void effects_delete_all(void);
-void device_groups_reset(void);
-void lights_delete_except_attachments(void);
-void sound_playbacks_stop_one_shots(void);
-void object_placement_spawn_map_objects(bool skip_existing);
-void lights_create_from_scenario(long mode);
-void object_placement_spawn_missing_bsp_objects(void);
 
 // Frees player units and their children between rounds. A partial reset skips types 6 to 10 and keeps
 // objects linked to map placements. The host skips objective weapons with no placement on them or their
@@ -4962,9 +4937,6 @@ void game_engine_clear_map_for_round(void)
     }
 }
 
-bool weapon_has_ammunition(long object_index);
-bool object_has_approaching_player(long object_index);
-void __stdcall object_request_deletion(long object_index);
 /* The seconds after which an object that lies around may be deleted. The second value of each table is for
    games of more than eight players. Bodies and debris go after the inactivity time, and after the lifetime in
    any case. */
@@ -5097,9 +5069,6 @@ void game_engine_prepare_round(void)
 #include "text_drawing_buffer.h"
 #include <math.h>
 extern long g_geometry_cache_missing_structure_count;
-void solid_rectangle_begin(void);
-void solid_rectangle_draw(s_short_rectangle const *rectangle, color4f const *color);
-void game_engine_scoreboard_draw(long player_index, real alpha);
 
 // Draws player names, the black fade and the scoreboard. Missing geometry delays the fade from black
 // until the view has been drawn more times than there are ticks in three seconds.
@@ -5174,8 +5143,6 @@ void game_engine_render_overlay(void)
 }
 
 
-
-void __stdcall damage_destroy_object(long object_index);
 
 // Checks each map item placement once a second, and brings back what was taken or left behind. The options at
 // +0x208 (vehicles) and +0x211 (weapons) set how fast: 1 never, 2 in half the time, 3 in twice the time.
@@ -5415,8 +5382,6 @@ struct c_entry_table
 
 
 long entity_table_new_entity(c_entry_table *table, long handler_index);
-long simulation_entity_new(long handler_index, long object_index);
-void game_engine_on_round_state_changed(long mode);
 
 static inline long local_user_find_next_with_player(long index)
 {
@@ -5508,180 +5473,9 @@ void game_engine_start_game(void)
 }
 
 
-void render_device_initialize();
-void render_device_dispose();
-void render_map_begin();
-void render_bsp_begin(void);
-void render_bsp_end(void);
-void render_map_end();
-void render_globals_setup(void);
-void render_reset_for_map(void);
-void render_close_map_states(void);
-void render_globals_teardown(void);
-void placement_visible_nodes_clear(void);
-void simulation_initialize(void);
-void simulation_dispose(void);
-void simulation_begin_map(void);
-void simulation_leave_map(void);
-void transport_layer_create(void);
-void transport_dispose(void);
-void network_create_subsystems();
-void network_shut_down_subsystems(void);
-void objects_system_create();
-void objects_system_shut_down(void);
-void objects_system_begin_map(void);
-void objects_system_end_map(void);
-void objects_enter_structure_bsp();
-void objects_leave_structure_bsp();
-void __stdcall objects_update_active_clusters(dword const *previous, dword const *current, long count);
-void object_placement_allocate_globals(void);
-void object_placement_on_map_load(void);
-void object_placement_on_bsp_load(void);
-void __stdcall object_placement_on_bsp_change(short bsp_index);
-void object_list_initialize(void);
-void object_list_dispose(void);
-void object_list_initialize_for_new_map(void);
-void object_list_dispose_from_old_map(void);
-void object_interpolated_values_initialize(void);
-void object_interpolated_values_dispose(void);
-void object_interpolated_values_open(void);
-void object_interpolated_values_close(void);
-void particle_direction_cells_initialize_for_new_map(void);
-void particle_direction_cells_dispose_from_old_map(void);
-void static_memory_pool_mark_initialized(void);
-void game_state_allocate_storage(void);
-void game_state_release_storage(void);
-void game_state_map_begin(void);
-void game_state_bsp_begin(void);
-void sound_system_initialize(void);
-void sound_system_dispose(void);
-void sound_system_reset_for_map(void);
-void sound_system_fade_out_and_stop_all(void);
-void sound_update_locations(void);
-void visibility_allocate_queries(void);
-void visibility_free_queries(void);
-void scenario_ramps_initialize(void);
-void scenario_ramps_dispose(void);
-void scenario_ramps_reset_for_map(void);
-void cutscene_initialize(void);
-void cutscene_state_reset(void);
-void cutscene_state_stop(void);
-void interface_start_parts(void);
-void interface_initialize_for_new_map(void);
-void interface_dispose_from_old_map(void);
-void random_initialize(void);
-void game_time_globals_allocate(void);
-void game_time_globals_initialize(void);
-void game_time_stop(void);
-void window_manager_initialize();
-void window_manager_dispose(void);
-void window_manager_initialize_for_map();
-void window_manager_dispose_old_map(void);
-void players_allocate_state(void);
-void players_clear_storage_references(void);
-void players_reset_on_map_load(void);
-void players_deactivate_on_map_unload(void);
-void players_relocate_after_bsp_load();
-void camera_effects_allocate(void);
-void camera_effects_initialize(void);
-void camera_initialize(void);
-void camera_modes_reset(void);
-void camera_clear_map_state(void);
-void bink_playback_register_memory_callbacks(void);
-void bink_playback_shutdown(void);
 void game_engine_state_allocate(void);
 void game_engine_set_up_for_map(void);
 void game_engine_close_for_map(void);
-void camera_observer_initialize(void);
-void camera_observer_cameras_reset_all(void);
-void camera_observer_cameras_enter_level_part(void);
-void effects_pools_allocate(void);
-void effects_dispose(void);
-void effects_pools_make_valid(void);
-void effects_dispose_from_old_map(void);
-void effects_update_locations(void);
-void callback_empty();
-void contrails_pools_allocate(void);
-void contrails_pools_forget(void);
-void contrails_pools_make_valid(void);
-void contrails_pools_make_invalid(void);
-void contrails_update_locations(void);
-void decals_allocate_pool(void);
-void decals_free_vertex_memory(void);
-void decals_initialize_for_new_map(void);
-void decals_end_map(void);
-void decals_update_locations(void);
-void decals_leave_structure_bsp(void);
-void __stdcall decals_render(long a, long b, long c);
-void breakable_surface_initialize();
-void breakable_surface_initialize_for_map();
-void breakable_surface_initialize_for_bsp(void);
-void breakable_surface_dispose_from_bsp(void);
-void player_control_allocate_globals(void);
-void player_control_reset_users(void);
-void object_looping_sounds_initialize(void);
-void object_looping_sounds_dispose(void);
-void object_looping_sounds_initialize_for_new_map(void);
-void object_looping_sounds_dispose_from_old_map(void);
-void object_looping_sounds_initialize_for_new_structure_bsp(void);
-void level_handle_tables_initialize(void);
-void level_handle_tables_dispose(void);
-void level_lists_rebuild(void);
-void level_lists_invalidate();
-void havok_allocate_simulation_resources(void);
-void havok_release_simulation_resources(void);
-void havok_scenery_map_clear(void);
-void havok_start_structure_simulation();
-void havok_stop_structure_simulation();
-void ai_allocate_game_state(void);
-void ai_free_position_owner_table(void);
-void ai_reset_map_state(void);
-void ai_dispose_from_old_map(void);
-void ai_reassign_squads_and_flocks();
-void ai_clear_structure_flocks(void);
-void game_allegiance_globals_allocate(void);
-void game_allegiances_reset_for_map(void);
-void player_request_state_initialize(void);
-void player_request_state_initialize_for_new_map(void);
-void player_request_state_dispose_from_old_map(void);
-void physics_globals_initialize(void);
-void physics_globals_dispose(void);
-void physics_globals_reset_for_map(void);
-void kill_volumes_initialize(void);
-void kill_volumes_dispose(void);
-void kill_volumes_begin_map(void);
-void kill_volumes_end_map(void);
-void recorded_animation_allocate_pool(void);
-void recorded_animation_map_begin(void);
-void recorded_animation_map_end(void);
-void hs_init(void);
-void hs_map_begin(void);
-void hs_map_end(void);
-void script_nodes_dispose(void);
-void sound_permutation_history_initialize(void);
-void sound_permutation_history_dispose(void);
-void sound_permutation_history_reset(void);
-void machine_portals_initialize(void);
-void machine_portals_initialize_for_bsp(void);
-void machine_portals_dispose_from_bsp(void);
-void physics_initialize_medium_masses(void);
-void saved_game_storage_initialize(void);
-void saved_game_on_map_unload(void);
-void saved_game_storage_dispose(void);
-void input_gamepad_state_initialize(void);
-void player_input_clear_all(void);
-void sound_class_fades_initialize(void);
-void sound_class_fades_begin_map(void);
-void sound_class_fades_end_map(void);
-void sound_class_fades_dispose(void);
-void rumble_allocate_player_states(void);
-void rumble_reset_player_effects(void);
-void rumble_stop_on_map_exit(void);
-void player_betrayal_timers_initialize(void);
-void sound_effect_tracks_allocate(void);
-void sound_effect_tracks_reset(void);
-void checkpoint_sequence_allocate(void);
-void checkpoint_sequence_reset(void);
 
 // The start and stop functions of every part of the game, called in this order to start and from the last to
 // the first to stop. A row has the start and end of the program, of a map and of a structure bsp, then the

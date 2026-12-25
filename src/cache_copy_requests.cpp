@@ -8,9 +8,10 @@
 #include <string.h>
 #include "map_file_path.h"
 #include "cache_copy_globals.h"
-
-char *csprintf_256(char *buffer, const char *format, ...);
-int string_compare_ignore_case(char const *s1, char const *s2);
+#include "http_connection.h"
+#include "string_compare_ignore_case.h"
+#include "texture_cache_bitmaps.h"
+#include "cache_copy_state_machine.h"
 
 /* an open cache file: its handle and the header of the map in it, with the path of the map at +0x24 */
 struct s_cache_file
@@ -211,10 +212,6 @@ bool cache_copy_complete(char const *map_name)
 	}
 	return state >= 3 ? true : false;
 }
-
-long texture_cache_borrow_memory_with_timeout(long type, long size, long user_data, long update, long release);
-void texture_cache_take_back_block(long address);
-bool cache_copy_advance(void);
 
 // Gives the copy buffer back to the texture cache.
 // @retail 0x214030

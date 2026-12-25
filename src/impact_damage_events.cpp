@@ -5,6 +5,13 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
+#include "impact_damage_events.h"
+#include "breakable_surface_groups.h"
+#include "damage.h"
+#include "polygon_clip_and_projection.h"
+#include "collision_damage_eligibility.h"
+#include "fullscreen_passes.h"
+#include "bipeds.h"
 
 /* havok_component_apply_collision_damage sets up 16 entries on the stack for surface hits.
    Each 0x94-byte entry starts with a damage event. */
@@ -65,12 +72,6 @@ struct s_collision_damage_globals
 	byte unknown00[0xbc];
 	s_collision_damage_definition *definition;
 };
-
-struct s_slot_entry_list;
-extern s_slot_entry_list *g_structure_collision_bsp;
-struct s_damage_event;
-void damage_event_initialize(s_damage_event *data, long definition_index);
-real vector3f_normalize_or_default(vector3f *vector, vector3f const *fallback);
 
 struct s_collision_damage_location
 {
@@ -159,12 +160,6 @@ bool havok_component_unknown10_recent(s_havok_component const *component)
 	}
 	return game_time - component->last_impact_time < ticks;
 }
-
-struct s_damage_owner;
-void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner);
-void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short hit_region_index, short region_index, vector3f const *direction);
-long collision_damage_object_is_eligible(long object_index);
-void havok_component_unknown10_expire(s_havok_component *component);
 
 struct s_collision_damage_limits
 {
@@ -283,10 +278,6 @@ struct s_collision_force_model
     long material_count;
     s_collision_force_material *materials;
 };
-
-real magnitude3d(vector3f const *vector);
-long collision_damage_pair_is_eligible(long object_index, long other_object_index);
-void biped_start_stun(long object_index);
 
 // The contact impulse in speed_b must exceed a quarter of the reference impulse in speed_a.
 // The striker's transfer factor scales the larger impulse. A slower striker transfers less force.

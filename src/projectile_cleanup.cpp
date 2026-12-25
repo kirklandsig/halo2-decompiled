@@ -3,8 +3,8 @@
 
 #include "object_iterator.h"
 #include "globals.h"
-
-void __stdcall object_request_deletion(long object_index);
+#include "projectile_cleanup.h"
+#include "object_deletion.h"
 
 struct s_projectile_cleanup_iterator
 {

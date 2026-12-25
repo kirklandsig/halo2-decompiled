@@ -1,8 +1,7 @@
 // @flags /O2 /GL-
 // Replacing the shape of a query volume updates its bounds and overlaps if it belongs to a world.
 #include "placed_query_shape.h"
-
-bool __cdecl havok_object_is_cache_resident(long value);
+#include "havok_reference.h"
 
 class c_havok_replaced_shape
 {

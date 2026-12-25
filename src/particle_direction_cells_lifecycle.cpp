@@ -4,10 +4,10 @@
 
 #include "particle_direction_cells.h"
 #include <string.h>
+#include "particle_direction_cells_lifecycle.h"
+#include "vocalization_selection.h"
 
 s_particle_direction_cell_state g_particle_direction_cells;
-
-void particle_direction_initialize_noise(void);
 
 // Clears the wind state for a new map and fills its noise table.
 // @retail 0x11be20

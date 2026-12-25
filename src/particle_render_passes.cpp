@@ -11,6 +11,19 @@
 #include "effects.h"
 #include "vertex_inputs.h"
 
+#include "camera_director_and_spectator.h"
+#include "character_physics_walking.h"
+#include "fullscreen_passes.h"
+#include "shader_pass_parameters.h"
+#include "particle_shader_inputs.h"
+#include "particle_simulation_and_rendering.h"
+#include "particle_sprite.h"
+#include "record_pool.h"
+#include "biped_airborne.h"
+#include "geometry_cache.h"
+#include "render_device.h"
+#include "particle_mesh.h"
+
 struct s_particle_system_datum;
 struct s_particle_location_datum;
 struct s_particle_motion_view;
@@ -52,17 +65,8 @@ struct s_particle_input_cache
 
 s_interface_function_context g_particle_sprite_shader_context;
 s_interface_function_context g_particle_model_shader_context;
-extern byte g_particle_sprite_pass_active;
-extern transform4x3f *g_real_math_identity_matrix4x3;
-void render_context_initialize(s_interface_function_context *);
-void shader_inputs_set_context(void *);
-real __stdcall particle_system_get_shader_input(s_particle_system_datum const *, long);
-bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, long variant, long stage, long pass);
-void __stdcall particle_evaluate_inputs(dword, void *, void *, void const *, real *);
 void particle_location_visit_particles(s_particle_value_cache *, s_particle_system_datum *, s_particle_location_datum *,
 	t_particle_draw_callback, void *);
-void __stdcall particle_on_sprite_draw(s_draw_sprite_seed const *, s_particle_value_cache *,
-	point3f *, point3f *, real, color4f const *, s_draw_sprite_context *);
 
 // Draws sprites using the tag's sequence index modulo the sequence count and the first bitmap's
 // aspect ratio. Without a bitmap reference the ratio defaults to 1. A referenced tag with no bitmaps,
@@ -148,16 +152,6 @@ struct s_particle_model_draw_context
 struct s_shader_cache;
 struct s_geometry_block_info;
 struct s_draw_mesh_seed;
-struct s_draw_mesh_context;
-c_particle_tag_interface *particle_get_tag_interface(long);
-bool geometry_cache_block_acquire(s_geometry_block_info *, dword);
-void vertex_shader_load(s_shader_cache *, long, long);
-void vertex_stream_add(s_shader_cache *, long, long, long, byte const *);
-void __stdcall vertex_shader_apply(void *);
-void vertex_compression_set_constants(real const *, long);
-void shader_pass_set(long, long, long, long, long, real);
-void __stdcall particle_on_model_draw(s_draw_mesh_seed const *, s_draw_value_cache *,
-	point3f const *, vector3f const *, real, color4f const *, s_draw_mesh_context const *);
 
 /* The steps from a material to its shader pass and vertex program. They are fields of one record, as in
    material_pass_select and shader_draw_to_target, to match the original's code. */

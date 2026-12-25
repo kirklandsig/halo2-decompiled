@@ -8,6 +8,9 @@
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
+#include "bungienet_user_settings.h"
+#include "player_slot_state.h"
+#include "pending_message_requests.h"
 
 /* The request as the handlers see it. kind is its result: 1 success, others an error (pending_messages.h). */
 struct s_bungienet_user_request
@@ -44,8 +47,6 @@ struct s_user_settings_payload
  byte field_14[0x300];
 };
 s_user_settings_payload g_bungienet_user_settings;
-
-void player_slot_send_session_record(long index);
 
 static inline s_controller_voice_view *controller_voice_view_get(long controller_index)
 {
@@ -129,9 +130,6 @@ s_pending_message_header g_bungienet_user_settings_request =
  (dword)&g_bungienet_user_settings_definition, 0, 0, 1, 0, 0, NONE,
  {NONE, NONE, 0}, NONE, &g_bungienet_user_settings, sizeof(g_bungienet_user_settings)
 };
-
-bool pending_message_request_receive(s_pending_message_header *header, long controller,
- s_pending_message_values values, long value06);
 
 static inline XUID *user_settings_identity(XONLINE_USER *user)
 {

@@ -6,6 +6,11 @@
 #include "data_array.h"
 #include "real_math_types.h"
 #include <string.h>
+#include "cluster_reference_lists.h"
+#include "ai_assault_and_references.h"
+#include "record_pool.h"
+#include "game_state_memory.h"
+#include "string_format_and_virtual_memory.h"
 
 /* a thing's link to one cluster */
 struct s_cluster_reference
@@ -85,8 +90,6 @@ void cluster_partition_add(dword const *bits, s_cluster_partition *partition, lo
 	long *first_cluster_reference, point3f const *point, real radius, s_partition_location const *location,
 	long payload_size, void const *payload, bool *overflow);
 
-void reference_list_update_payload(s_record_pool *pool, long *head, long key, long size, void const *value);
-
 // Copies a thing's new payload to its link in each cluster that it touches. reference_index is the first link
 // of the thing's own list.
 // @retail 0x1cadf0
@@ -99,10 +102,6 @@ void cluster_partition_update_payload(s_cluster_partition *partition, long refer
 		reference_index = reference->next_reference_index;
 	}
 }
-
-void *game_state_reserve_block(char const *name, char const *type, long size);
-char *string_format_bounded(char *buffer, long maximum_count, char const *format, ...);
-s_record_pool *reference_list_create_pool(char const *name, long size, long count);
 
 /* creates a pool of links; its name is made in label, which has room for 256 characters */
 PRIVATE __forceinline s_record_pool *cluster_reference_pool_create(long payload_size, long maximum_count, char *label, char const *label_format, char const *partition_name)

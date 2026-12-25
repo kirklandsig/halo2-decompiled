@@ -5,16 +5,12 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "unit_weapon_views.h"
-
-struct s_effect_owner;
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall object_new_from_placement(void *creation);
-void __stdcall object_attach_by_markers(long parent_index, long parent_marker_name, long object_index, long child_marker_name);
-void object_change_scale(long object_index, real scale, real seconds);
-long unit_find_unused_weapon(long unit_index);
-long players_first_active_local_player(void);
-bool local_player_is_active(long local_player_index);
-long player_get_index(long local_player_index);
+#include "object_transforms.h"
+#include "object_creation.h"
+#include "object_attachment.h"
+#include "unit_object_type.h"
+#include "player_lifecycle.h"
+#include "local_player_lookup.h"
 
 struct s_object_pool_entry_view
 {

@@ -7,18 +7,20 @@
 #include "havok_reference.h"
 #include "breakable_surface_destruction.h"
 #include <float.h>
+#include "havok_world_step.h"
+#include "havok_timing_buffer.h"
+#include "havok_timing_buffer_rewind.h"
+#include "havok_memory_pools.h"
+#include "havok_island_recovery.h"
+#include "havok_world.h"
+#include "havok_collision_listeners.h"
+#include "havok_component_insertion.h"
 
-void __cdecl havok_timing_buffer_set_size(long size);
-void __cdecl havok_timing_buffer_clear();
 class c_havok_timing_recorder
 {
 public:
  void havok_timing_save_marks();
 };
-void havok_memory_relieve_pressure();
-void havok_recover_pending_islands();
-void havok_trim_crowded_islands();
-void havok_entity_request_late_update(hkEntity const *entity);
 struct s_havok_step_timing
 {
  real delta_time;
@@ -29,8 +31,6 @@ class c_havok_world_stepper
 public:
  void havok_world_simulate_step(s_havok_step_timing const *timing);
 };
-struct s_havok_entity_release_queue;
-void havok_release_queued_entities(s_havok_entity_release_queue *references);
 struct s_havok_island_entities
 {
  byte unknown00[0x3c];
@@ -56,7 +56,6 @@ struct s_havok_island_entity_iterator
  s_havok_world_islands *groups;
  long mode;
 };
-bool havok_island_entity_iterator_next(s_havok_island_entity_iterator *iterator);
 struct s_havok_step_body_queue
 {
  byte field_0[8];
@@ -66,9 +65,6 @@ struct s_havok_step_body_queue
  long last_released_index;
  byte is_collecting_deactivations;
 };
-extern hkWorld *g_physics_simulation_world;
-extern byte *g_havok_component_listener;
-extern short g_havok_entity_iteration_depth;
 c_havok_timing_recorder *g_havok_timing_recorder;
 
 /* The component listener queues bodies that fall asleep during the step. The game requests a

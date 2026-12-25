@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
+#include "game_options_players.h"
 
 struct s_player_bytes6
 {

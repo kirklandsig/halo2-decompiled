@@ -7,6 +7,14 @@
 #include "physical_memory.h"
 #include "normalize3d.h"
 #include <string.h>
+#include "decal_quad_creation.h"
+#include "render_light_setup.h"
+#include "render_visibility_lists.h"
+#include "object_surface_lighting.h"
+#include "color_interpolation.h"
+#include "color_packing.h"
+#include "decal_records.h"
+#include "decal_cluster_spread.h"
 
 /* The start of the collision result gives the decal position and cluster. */
 struct s_cluster_query
@@ -70,14 +78,6 @@ union s_decal_vertex_attributes
     color3f color;
     vector3f uv_and_luminance;
 };
-real vector3f_normalize_get_length(vector3f *vector);
-void *decal_vertex_cache_get_vertices(long block_index);
-bool __stdcall lightmap_get_collision_color(s_cluster_query const *query, color3f *color);
-color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, dword flags, real t);
-dword __cdecl pack_color3f(color3f const *color);
-long decal_create(long definition_index, long first_index, short cluster_index, short decal_type, bool permanent);
-void __stdcall decal_spread_to_clusters(s_cluster_query const *query, real radius_squared, long decal_index);
-dword vector3d_pack(vector3f const *vector);
 
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 

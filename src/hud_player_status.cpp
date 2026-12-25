@@ -8,6 +8,19 @@
 #include "object_dispatch.h"
 #include <string.h>
 
+#include "hud_player_status.h"
+#include "unit_object_type.h"
+#include "unit_weapon_queries.h"
+#include "weapons.h"
+#include "game_engine_shared_rules.h"
+#include "new_hud_unit_and_seat.h"
+#include "new_hud_state_and_layouts.h"
+#include "game_engine_state_queries.h"
+#include "unicode_characters.h"
+#include "game_engine_scoreboard.h"
+#include "game_loop.h"
+#include "local_player_lookup.h"
+
 struct s_unit_weapon_hands
 {
     byte unknown00[8];
@@ -50,29 +63,6 @@ struct s_player_score_display
     dword zone_colors[8];
     real zone_progress[8];
 };
-
-void unit_describe_held_weapons(long unit_index, s_unit_weapon_hands *hands);
-short unit_get_selected_grenade_type(long unit_index);
-short unit_grenades_left_of_type(long unit_index, short grenade_type);
-short unit_current_magnification_step(long unit_index);
-long unit_inventory_weapon_index(long unit_index, short slot);
-bool weapon_can_zoom(long weapon_index);
-bool game_engine_player_has_motion_sensor(long player_index);
-bool game_engine_player_has_shields(long player_index);
-real unit_camouflage_get_spent_fraction(long unit_index);
-long new_hud_get_unit_layout(s_new_hud_unit_definition const *definition, char second);
-long new_hud_get_seat_layout(s_new_hud_seat_table const *definition, short element_index, char second);
-void new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_weapon_record *record);
-short unit_find_unstowable_weapon_slot(long unit_index);
-long unit_find_unused_weapon(long unit_index);
-void new_hud_status_set_target_flags(long object_index, s_hud_target_status_view *status);
-bool game_engine_is_active(void);
-bool game_engine_is_team_game(void);
-bool game_engine_build_score_display(long local_player_index, s_player_score_display *display);
-void unicode_string_copy(word *destination, word const *source, long maximum_count);
-long voice_get_recent_talker(long local_player_index);
-bool game_has_two_players(void);
-long player_get_index(long local_player_index);
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 

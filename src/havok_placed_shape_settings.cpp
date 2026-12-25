@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // A placed shape exchanges its object settings, rotation and translation with a description.
 #include "placed_query_shape.h"
+#include "havok_placed_shape_settings.h"
 
 // @retail 0x30b5f0
 void __cdecl havok_placed_shape_get_description(c_havok_placed_query_shape const *object, s_havok_placed_shape_description *description)

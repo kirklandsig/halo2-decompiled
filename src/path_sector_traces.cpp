@@ -11,8 +11,9 @@
 #include "path.h"
 #include "vector_products.h"
 #include "normalize3d.h"
-
-bool path_location_has_blocked_edge(long node_index, s_path_location const *location);
+#include "path_obstacles_and_smoothing.h"
+#include "collision_queries.h"
+#include "vocalization_selection.h"
 
 /* An edge as the traces read it. Bits of flags: 7 a path location can leave the edge out, 9 crossing it into
    a sector that does not face up is noted as the jump transition. sectors are those on its two sides. */
@@ -423,9 +424,6 @@ struct s_avoidance_trace
 	short group;
 };
 
-bool obstacle_list_cast_ray(s_obstacle_list const *list, short ignore_index, point2f const *origin,
-	point2f const *direction, real radius, real maximum_distance, bool ignore_flagged, s_obstacle_hit *hit);
-
 // Finds the nearest blocking edge or obstacle across the width of the route. A missing start sector
 // always blocks. Unless first is set, also require an upward-facing start and test the center and
 // both sides for edges. A side hit counts only if the center or the way from the hit to the end is blocked.
@@ -569,12 +567,6 @@ struct s_path_node_point
     short output_index;
     short field_e;
 };
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-    long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
-long pathfinding_find_contact_sector(long structure_index, long surface_index, long object_index,
-    long node_index, point3f const *point);
-short path_get_object_node_index(long object_index, long a);
-bool path_node_point_from_world(short output_index, point3f const *point, point3f *out);
 
 // Casts four units down from half a unit above the point along the supplied axis. Returns the contact
 // sector or NONE. The sector lookup uses the ray start. The optional third argument receives the

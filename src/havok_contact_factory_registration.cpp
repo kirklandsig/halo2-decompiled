@@ -3,8 +3,7 @@
 // collision response types of two bodies what their contacts do.
 #include "havok_contact_factories.h"
 #include "havok_null_contacts.h"
-
-bool __cdecl havok_object_is_cache_resident(long value);
+#include "havok_reference.h"
 
 class c_havok_releasable_contact_factory
 {

@@ -4,9 +4,10 @@
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
-
-long ui_definition_find_range(long value);
-void widget_item_set_range(s_widget_item *item, short value);
+#include "widget_item_range.h"
+#include "ui_definition_lookups.h"
+#include "settings_and_options_screens.h"
+#include "record_pool.h"
 
 /* This function is compiled separately to match the original's code. */
 // @retail 0x2b01a2

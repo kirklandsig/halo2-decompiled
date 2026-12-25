@@ -3,14 +3,14 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "player_hud_markers.h"
+#include "new_hud_state_and_layouts.h"
+#include "interface_bitmap_quad.h"
 
 struct s_widget_quad;
 struct s_float_rect;
 struct s_shader_player_values;
 extern s_shader_player_values g_interface_draw_inputs;
-extern color3f *g_color_rgb_red;
-void new_hud_set_colored_player(long);
-void interface_render_textured_widget(s_widget_quad const *, s_float_rect const *, long, long, long);
 
 struct s_bitmap_quad_bounds
 {

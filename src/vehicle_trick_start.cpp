@@ -5,8 +5,8 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
-
-void __stdcall simulation_event_send_vehicle_trick(long unit_index, long trick);
+#include "vehicle_trick_start.h"
+#include "simulation_event_senders.h"
 
 /* The trick fields of a vehicle object. trick_started counts the ticks since the trick began. */
 struct s_unit_trick_view

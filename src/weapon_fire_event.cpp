@@ -10,6 +10,12 @@
 #include "object_types_21_2.h"
 #include <string.h>
 #include <xmmintrin.h>
+#include "object_surface_lighting.h"
+#include "weapons.h"
+#include "object_nodes_access.h"
+#include "matrix_products.h"
+#include "record_pool.h"
+#include "simulation_entity_object.h"
 
 /* an entry of the object table */
 struct s_z_event_header
@@ -19,13 +25,6 @@ struct s_z_event_header
     dword unknown04;
     byte *object;
 };
-
-void unit_set_aim_and_look(long unit_index, vector3f *direction);
-void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel);
-void weapon_barrel_begin_recovery(long weapon_index, short barrel);
-void __stdcall weapon_fire_pending_barrels(long weapon_index);
-transform4x3f *object_nodes_get(long object_index, long *count);
-point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *result);
 
 /* what a unit aims at (0x24 bytes, at +0x1c8 of the unit) */
 struct s_object_relevance_source

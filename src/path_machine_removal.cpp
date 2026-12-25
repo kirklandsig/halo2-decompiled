@@ -1,11 +1,10 @@
 /* Takes a deleted machine out of the table that binds pathfinding data to the nodes of objects. */
 #include "base_definitions.h"
 #include "globals.h"
+#include "path_machine_removal.h"
+#include "vocalization_selection.h"
 
 // @flags /O2 /Gr
-
-struct s_output_entry;
-extern s_output_entry *g_path_node_bindings;
 
 struct s_output_object_view
 {

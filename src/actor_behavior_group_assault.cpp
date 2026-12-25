@@ -5,6 +5,9 @@
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "props.h"
+#include "actor_behavior_group_assault.h"
+#include "ai.h"
+#include "actor_props.h"
 
 /* The part used here of the state of the shared assault. Phase 1 means that the assault is on;
    ai_assault_update switches the phases after casualties and timeouts. */
@@ -14,8 +17,6 @@ struct s_ai_assault_state_view
 	byte unknown2[0xe];
 	bool was_target_seen;
 };
-
-extern void *g_ai_assault_state;
 
 short g_actor_behavior_group_assault_done = -1;
 short g_actor_behavior_group_assault_continue = -2;

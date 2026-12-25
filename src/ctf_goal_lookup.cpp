@@ -1,6 +1,7 @@
 /* Finds the team that a goal marker belongs to, for the message that a bomb was planted. */
 #include "game_engine_markers.h"
 #include "globals.h"
+#include "ctf_goal_lookup.h"
 
 /* the base (0 to 8) that has the marker as its first or second goal, or 9 if there is none */
 static __forceinline long slot_find(long value)

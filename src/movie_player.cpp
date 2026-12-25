@@ -12,6 +12,14 @@
 #include <xtl.h>
 #include <d3d8.h>
 #include <string.h>
+#include "main_map_resources.h"
+#include "texture_cache_bitmaps.h"
+#include "main_frame_timing.h"
+#include "camera_director_and_spectator.h"
+#include "bink_frame_display.h"
+#include "render_device.h"
+#include "map_transfer_status.h"
+#include "bitmap_pixels.h"
 
 enum
 {
@@ -27,16 +35,7 @@ dword g_attract_mode_idle_start_time;
 #if !GAME_BUILD // The PC game reads this clock directly from the window manager.
 extern dword g_window_manager_time_ms;
 #endif
-extern byte g_main_time_vblank_sync_overridden;
 
-void __stdcall main_menu_request(long a);
-void texture_cache_take_back_block(long a);
-bool main_time_is_synced_to_vblank(void);
-bool input_is_button_down(long button);
-void bink_render_movie_quad(void);
-void __stdcall interface_quad_set_material(void *material);
-void __stdcall interface_quad_draw_corners(void *vertices);
-void __stdcall immediate_draw_begin_world(long a);
 int __stdcall bink_is_frame_pending(void *movie);
 int __stdcall bink_decode_current_frame(void *movie);
 void __stdcall bink_advance_movie_frame(void *movie);
@@ -72,10 +71,8 @@ struct s_bink_bitmap
 
 s_bink_bitmap g_bink_bitmap;
 
-bool cache_copy_is_pending(real *progress);
 struct D3DTexture *bink_create_frame_texture(long width, long height, short format,
 	void *(__stdcall *allocate)(long size, long alignment), long *size, void **data, struct D3DTexture *header);
-short bitmap_format_bit_count(short format);
 void __stdcall bink_register_sound_opener(void *open, void *direct_sound);
 void *__stdcall bink_open_movie(char const *name, dword flags);
 int __stdcall bink_track_set_mix_bins(void *movie, dword track, dword *bins, dword count);

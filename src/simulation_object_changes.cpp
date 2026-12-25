@@ -8,6 +8,9 @@
 #include "real_math_types.h"
 #include <math.h>
 #include <string.h>
+#include "simulation_position_encoding.h"
+#include "bitstream_reading_and_writing.h"
+#include "bitstream_vectors.h"
 
 /* Position, axis and velocity components count as equal when they differ by less than this. */
 #define k_real_epsilon 0.0001f
@@ -282,10 +285,6 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 
 	return changed;
 }
-
-byte simulation_positions_close(long bits, real const *a, real const *b);
-bool forward_and_up_match(vector3f const *up_a, vector3f const *a, vector3f const *up_b, vector3f const *b);
-bool __fastcall vectors_match_when_encoded(vector3f const *a, vector3f const *b, real lo, real hi, long bits);
 
 // Compares motion, scale and vitality at transmission precision. Even after a mismatch, both states
 // lose all these values and the smoothed motion (0x28 bytes at +0x68). Flags, regions and constraints

@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include <math.h>
+#include "orthonormal_vectors.h"
 
 #define k_real_tolerance 0.001f
 
@@ -63,8 +64,6 @@ inline bool __stdcall vector3f_limit_length(vector3f *vector, real maximum)
 	}
 	return false;
 }
-
-bool vectors_are_orthonormal(vector3f const *forward, vector3f const *up);
 
 // simulation_read_player_motion stores the forward axis in up and the up axis in forward.
 struct s_z_transform_state

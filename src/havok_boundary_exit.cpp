@@ -3,6 +3,8 @@
 // Havok is a third-party physics library.
 #include "havok_components.h"
 #include "boundary_overlap_listener.h"
+#include "simulation_objects.h"
+#include "object_deletion.h"
 
 struct s_havok_boundary_collidable
 {
@@ -18,9 +20,6 @@ struct s_havok_boundary_overlap_event
 	long field_0;
 	s_havok_boundary_collidable *collidable;
 };
-
-bool simulation_object_is_client_copy(long object_index);
-void __stdcall object_request_deletion(long object_index);
 
 // Marks the body's component as outside the world and asks for its object to be deleted. A client's copy of
 // an object that the host controls is only marked. The entity's property 0x2001 holds the component's index.

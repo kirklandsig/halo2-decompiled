@@ -4,6 +4,9 @@
 #include "base_definitions.h"
 #include "async.h"
 #include <xtl.h>
+#include "cache_file_cleanup.h"
+#include "cache_file_slots.h"
+#include "string_format_and_virtual_memory.h"
 
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
@@ -19,9 +22,6 @@ void cache_files_wait_for_reads(void)
 			SwitchToThread();
 	}
 }
-
-extern char const *g_map_slot_suffix;
-char *string_format_bounded(char *buffer, long maximum_count, const char *format, ...);
 
 // Deletes the cache files of the slots from first up to but not including last. Each slot is tried on both
 // drives that hold cache files. The last error is cleared unconditionally after the loop.

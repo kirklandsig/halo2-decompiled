@@ -6,7 +6,13 @@
 #include "globals.h"
 #include "ai_dialogue_requests.h"
 #include "slot_handler.h"
-static __forceinline long real_to_long(real value);
+#include "vocalization_requests.h"
+#include "x87_round.h"
+#include "vocalization_queue.h"
+#include "unit_animation_control.h"
+#include "vocalization_record_creation.h"
+#include "vocalization_selection.h"
+#include "object_queries.h"
 
 /* Each line occupies 0x60 bytes. The priority at 0xa determines whether to queue it.
    The priority field at 0x1a is used to resolve overlaps. */
@@ -50,21 +56,7 @@ struct s_vocalization_context
     s_ai_event_payload listener_event;
 };
 
-struct s_audio_queue;
-extern s_audio_queue *g_vocalization_queues;
-
 long __declspec(noinline) ai_team_get_side(short team);
-bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
-long vocalization_create_queued_record(short type, long sound_tag_index, long speaker_index, long start_time, long parent_index, s_vocalization_context const *context);
-void vocalization_collect_event_candidates(short group_index, s_audio_priority_table *table, long target_index,
-    long source_index, long previous_index, long ai_index, short category,
-    s_audio_selection *results, short maximum_count, short *count);
-short vocalization_choose_weighted_candidate(s_audio_weighted_entry *entries, short count);
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-void vocalization_evaluate_rule(s_audio_priority_table *table, byte const *request, long target_index,
-    long source, long previous_index, long ai_index, short category, short first_state,
-    short second_state, short other_category, s_audio_selection *results, short *count);
 
 // Gets the lines of the dialogue tag that the globals tag names, or NULL when there is none.
 PRIVATE __forceinline s_audio_priority_table *vocalization_get_definitions(void)

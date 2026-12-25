@@ -4,6 +4,7 @@
    The range tests on the bytes are written the way they are to match the original's code. */
 
 #include "base_definitions.h"
+#include "player_appearance_names.h"
 
 /* Player colors run from 0 to 17, with NONE for no color. */
 struct s_player_color

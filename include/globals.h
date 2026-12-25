@@ -7,6 +7,7 @@
 #ifndef GLOBALS_H
 #define GLOBALS_H
 
+#include "base_definitions.h"
 #include "real_math_types.h"
 #include "network_configuration_records.h"
 #include "input_gamepads.h"
@@ -1464,5 +1465,20 @@ extern s_voice_routing g_voice_routing;
 
 extern s_record_pool *g_prop_references;
 extern s_record_pool *g_props;
+
+extern char const g_map_introduction_path_literal[];
+extern char const g_map_campaign_shared_path_literal[];
+extern char const g_map_shared_path_literal[];
+extern real const g_real_math_two_pi;
+extern real const g_visibility_byte_fraction_scale;
+extern real const g_placement_default_leaf_radius;
+extern real const g_math_degrees_to_radians;
+extern real const g_placement_default_search_radius;
+extern real const g_particle_immediate_impact_fraction;
+extern real const g_player_look_pitch_threshold;
+extern real const g_unit_animation_weight_scale;
+extern real const g_havok_mass_ratio_floor;
+extern real const g_view_fallback_horizontal_fov;
+extern real const g_character_flight_rest_threshold;
 
 #endif

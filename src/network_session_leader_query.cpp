@@ -8,6 +8,7 @@
 #include "globals.h"
 #include "network_session_records.h"
 #include "party_and_match_sessions.h"
+#include "network_session_leader_query.h"
 
 struct s_network_session_membership;
 

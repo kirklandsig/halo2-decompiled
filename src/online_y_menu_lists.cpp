@@ -17,22 +17,17 @@
 #include "friends_and_clan_lists.h"
 #include "online_friends.h"
 #include "online_y_menu_lists.h"
-
-struct s_message;
-void screen_parameters_initialize(s_message *message, word a, dword *id, short b, long c, long d, long e);
-void virtual_keyboard_open(long controller, long type, word *name, long maximum_count);
-struct s_friend;
-void friend_get_online_friend(s_friend const *player, XONLINE_FRIEND *result);
-bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
-c_ui_screen *__stdcall y_menu_select_friend(s_screen_parameters *parameters);
-c_ui_screen *__stdcall y_menu_select_recent_player(s_screen_parameters *parameters);
-void unicode_string_to_ascii(const word *source, char *destination, long maximum_count);
-bool online_is_logged_on();
-void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
-void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool empty,
-    c_ui_widget *item, s_friend *datum);
-struct s_y_menu_friends_screen_view;
-long y_menu_friends_list_is_current(s_y_menu_friends_screen_view *screen);
+#include "screen_parameters.h"
+#include "screen_text_entry.h"
+#include "session_local_users.h"
+#include "online_y_menu_selected_player.h"
+#include "unicode_strings.h"
+#include "online_tasks.h"
+#include "ui_widgets.h"
+#include "online_y_menu_player_row.h"
+#include "window_manager.h"
+#include "record_pool.h"
+#include "list_widget_navigation.h"
 
 /* Skips ineligible cache entries and advances past the next player copied into the list. */
 bool player_configuration_cache_next_recent_player(s_recent_player *player, long *iterator);

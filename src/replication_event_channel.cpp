@@ -5,6 +5,8 @@
 #include <string.h>
 #include "globals.h"
 #include "simulation_event_dispatch_and_controls.h"
+#include "replication_event_channel.h"
+#include "simulation_entity_identifier.h"
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
@@ -121,8 +123,6 @@ long c_replication_event_channel::v1(long observers, long max_count, void *entri
 	}
 	return count;
 }
-
-void simulation_write_entity_identifier(long identifier, s_bitstream *stream);
 
 static __forceinline void sender_write_type(s_bitstream *stream, dword type)
 {

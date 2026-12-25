@@ -5,6 +5,7 @@
 #include "havok_string_operations.h"
 
 #include "havok_buffered_reader.h"
+#include "havok_memory_copy.h"
 
 // The source returns its status in a struct to match the original's code.
 struct s_havok_reader_state_flag

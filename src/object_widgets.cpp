@@ -7,6 +7,13 @@
 #include "render_view_storage.h"
 #include "data_array.h"
 #include "effects.h"
+#include "object_widgets.h"
+#include "render_queue.h"
+#include "record_pool.h"
+#include "flexible_chain.h"
+#include "cloth_pool.h"
+#include "flexible_surface.h"
+#include "liquids.h"
 
 /* what the render queue sorts its draws by */
 struct s_sort_record
@@ -26,7 +33,6 @@ struct s_sort_record
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
 typedef void (__stdcall *t_41490_callback)(void *);
 
-long material_stage_choose_variant(long tag, long stage, long pass, bool first, bool second);
 void render_queue_add_surface(short group, long tag, long kind, real distance, t_record_fill fill,
 	dword value, t_41490_callback callback, void *context, point3f const *position);
 
@@ -90,33 +96,6 @@ struct s_widget_object
 	byte unknown04[0xdc - 4];
 	long widget_head;
 };
-
-void __stdcall antennas_pool_create(void);
-void __stdcall antennas_activate(void);
-void __stdcall antennas_deactivate(void);
-void __stdcall antennas_pool_forget(void);
-long __stdcall antenna_chain_create(long, long);
-void __stdcall antenna_chain_release(long);
-void __stdcall antennas_chains_advance_all(real);
-void __stdcall antenna_catch_up(long, long);
-void __stdcall antenna_queue_draw(short, long);
-void __stdcall cloths_initialize(void);
-void __stdcall cloths_activate(void);
-void __stdcall cloths_deactivate(void);
-void __stdcall cloths_dispose(void);
-long __stdcall cloth_new(long, long);
-void __stdcall cloth_delete(long);
-void __stdcall cloths_update(real);
-void __stdcall cloth_draw_pass(long, long, long, long, long, long, void *);
-void __stdcall cloth_draw_transparent_layers(void *);
-long __stdcall cloth_get_material(long);
-void liquids_initialize(void);
-void liquids_activate(void);
-void liquids_deactivate(void);
-void liquids_dispose(void);
-long __stdcall liquid_create_or_retarget(long, long);
-void __stdcall liquid_delete(long);
-void __stdcall liquids_update(real);
 
 /* for the functions that a cloth does not need */
 static void __stdcall widget_null_callback(long, long) {}

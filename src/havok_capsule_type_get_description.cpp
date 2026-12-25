@@ -2,6 +2,8 @@
 // Havok (third-party physics library): copying the description of a capsule out. It is one of the callbacks
 // in g_havok_capsule_callback_table.
 
+#include "havok_capsule_type_get_description.h"
+
 struct s_havok_capsule_values;
 
 class c_havok_capsule_source_view

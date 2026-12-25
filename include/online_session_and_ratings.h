@@ -1,0 +1,45 @@
+/* The host advertises party and match sessions and answers probes from other machines. */
+
+#ifndef ONLINE_SESSION_AND_RATINGS_H
+#define ONLINE_SESSION_AND_RATINGS_H
+
+#include "base_definitions.h"
+
+class c_helper_a;
+struct s_session_id;
+
+/* Gives the session the id of its online listing, or none, when it has changed. */
+void __fastcall session_listing_store_id(c_helper_a *helper);
+
+/* Creates the id of a new online round, if signed in; false if it could not. */
+bool __fastcall online_round_create_id(unsigned __int64 *created_id);
+
+/* Gets the status of the online round of a game, whose id is given in two halves: 0 the round is of
+   another game, 1 registering, 2 registered, 3 reporting, 4 reported, 5 registering failed, 6 reporting
+   failed, 7 extending failed, 8 replaced by another round. */
+long __stdcall online_round_get_status(long a, long b);
+
+/* Ends any earlier online round and registers a new one for the session. A game's results belong to the
+   round when they carry the same game_round_id. */
+void __fastcall online_round_begin(
+	const s_session_id *session_id, const s_session_id *round_key, __int64 game_round_id,
+	bool free_for_all);
+
+/* Only returns a value for the current user while the cached statistics are in state 3. Marking them stale
+   hides them until the next successful read. player indexes the hopper and group_index selects the
+   local user. */
+bool __fastcall matchmaking_statistics_get_value(long player, long group_index, long field, long *value);
+
+/* Reads up to four hoppers per user plus cached player settings. */
+void __fastcall matchmaking_statistics_update(void);
+
+/* Sends an empty report if results are missing, the hopper is unknown, the round ID differs or this
+   machine is absent from the results. Failure to start the report ends the round. */
+void __fastcall online_round_report_results(byte *results);
+
+/* Follows the online round while signed in: polls the register and report tasks, and extends a registered
+   round each time a third of its registration time has passed. A round that should end early is
+   reported empty. */
+void __fastcall online_round_update(void);
+
+#endif

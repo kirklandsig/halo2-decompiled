@@ -64,4 +64,12 @@ extern s_sound_cache_allocator *g_sound_cache_allocator;
 dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk, dword flags);
 byte *sound_cache_chunk_get_data(s_sound_chunk *chunk);
 
+void __fastcall sound_cache_initialize(void);
+
+/* Empties the cache when a map is unloaded. It waits for busy chunks, but no more than five seconds for
+   all of them together; after that they are freed as well. */
+void __fastcall sound_cache_unload_map(void);
+
+void __fastcall sound_cache_new_frame(void);
+
 #endif

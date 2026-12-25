@@ -8,6 +8,10 @@
 #include "vector_magnitudes.h"
 #include "slot_handler.h"
 #include <math.h>
+#include "biped_camera_pitch.h"
+#include "actor_behavior_formation.h"
+#include "orthonormal_vectors.h"
+#include "curve_tables.h"
 
 /* biped_camera_update_offset saves the head position relative to the root node. */
 struct s_unit_camera_object
@@ -41,11 +45,6 @@ struct s_unit_camera_definition
 
 #define CAMERA_OBJECT(index) (((s_unit_camera_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 #define CAMERA_DEFINITION(index) ((s_unit_camera_definition *)g_tag_instances[(index) & 0xffff].bytes)
-
-extern vector2f *g_real_math_unit_i2d;
-
-bool vectors_are_orthonormal(vector3f const *forward, vector3f const *up);
-real curve_evaluate_transition(real x, short curve);
 
 /* Returns the old length, or 0 for a vector shorter than 0.0001, which stays unchanged. */
 static inline real normalize2d(vector2f *v)

@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "icosahedron_faces.h"
 
 /* The planes follow the same order as g_icosahedron_face_frames_table. */
 plane3f g_icosahedron_face_planes_table[20] =

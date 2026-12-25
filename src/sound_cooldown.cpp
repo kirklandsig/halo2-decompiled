@@ -4,6 +4,10 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "sound_cooldown.h"
+#include "sound_permutation_selection.h"
+#include "bitset.h"
+#include "animation_frame_motion.h"
 
 /* a sound tag, as sound_set_cooldown reads it */
 struct s_sound_timer_definition
@@ -14,11 +18,6 @@ struct s_sound_timer_definition
 };
 
 struct s_animation_state;
-struct s_animation_ref;
-long sound_permutation_history_bit_offset(s_animation_state *state, s_animation_ref *ref);
-long log2_ceiling_plus_one(dword value);
-
-extern byte *g_sound_permutation_history;
 
 #define TIMER_BIT_SET(vector, bit, value) ((value) ? (((dword *)(vector))[(bit) >> 5] |= (1 << ((bit) & 31))) : (((dword *)(vector))[(bit) >> 5] &= ~(1 << ((bit) & 31))))
 

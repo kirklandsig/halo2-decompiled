@@ -36,4 +36,9 @@ struct c_shape_owner : c_shape_library_base_a
 
 typedef char assert_shape_owner_child[offsetof(c_shape_owner, user_data) + 4 == 0xc ? 1 : -1];
 typedef char assert_shape_owner_reference[offsetof(c_shape_owner, object) == 0x14 ? 1 : -1];
+
+/* Joins the collection with the search tree at +0x1e4 of the structure BSP's tag, and keeps the new shape
+   in g_havok_bsp_shape_owner too. */
+c_shape_owner *__fastcall havok_bsp_create_shape_owner(c_havok_reference_counted *collection);
+
 #endif

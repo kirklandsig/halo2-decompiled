@@ -3,6 +3,14 @@
 
 #include "base_definitions.h"
 #include "effects.h"
+#include "collision_shape_tests.h"
+#include "particle_properties.h"
+#include "camera_observer_motion.h"
+#include "particle_simulation_and_rendering.h"
+#include "view_projection_and_weather.h"
+#include "matrix_products.h"
+#include "particle_spawning.h"
+#include "record_pool.h"
 
 struct s_particle_spawn_inputs;
 struct s_particle_spawn_frame;
@@ -11,20 +19,6 @@ struct s_particle_emission_flags;
 struct s_particle_rate_definition;
 struct s_particle_spawn_definition;
 struct s_flag_holder;
-
-vector3f *particle_emitter_local_translation(s_particle_emitter_offsets *emitter_definition);
-real *particle_emitter_get_angles(s_particle_emitter_offsets *emitter_definition);
-real particle_emitter_get_rate(s_particle_rate_definition const *definition, real const *values);
-long particle_definition_can_interpolate(s_particle_emission_flags const *definition);
-long particle_system_has_previous_emission(s_particle_emission_flags const *particle_system);
-long particle_definition_emits_only_when_empty(s_flag_holder *definition);
-long particle_system_is_in_sky(s_particle_system_datum *particle_system);
-double __cdecl real_absolute_value(real value);
-vector3f *matrix3x3_apply_to_vector(matrix3x3 const *matrix, vector3f const *vector, vector3f *out);
-matrix3x3 *matrix3x3_from_euler_angles(real yaw, real pitch, real roll, matrix3x3 *out);
-matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
-void particle_emitter_spawn_from_shape(s_particle_system_datum *particle_system, s_particle_spawn_definition const *emitter_definition,
-	dword color, real step_fraction, real time_step, real position_scale, s_particle_spawn_frame *emitter, s_particle_spawn_inputs *spawn_inputs);
 
 // The emitter skips the extra rotation only when both angles are below this magnitude.
 extern real const g_particle_emitter_angle_epsilon = 0.0001f;

@@ -1,0 +1,12 @@
+/* Creates a box query volume on the heap from its description. */
+
+#ifndef HAVOK_BOX_VOLUME_FACTORY_H
+#define HAVOK_BOX_VOLUME_FACTORY_H
+
+class c_contact_query_bounds_volume;
+struct c_contact_query_bounds_info;
+
+/* The create operation of the type descriptor g_havok_box_volume_type. */
+c_contact_query_bounds_volume *__cdecl havok_box_volume_create(c_contact_query_bounds_info const *info);
+
+#endif

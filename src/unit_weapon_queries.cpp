@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "unit_weapon_queries.h"
 
 /* the unit fields read here; weapon_slots has the slot in use for each hand, or NONE */
 struct s_unit_weapons_view

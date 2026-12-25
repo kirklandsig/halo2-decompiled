@@ -43,4 +43,33 @@ typedef char assert_player_profile_appearance[(offsetof(s_player_profile, appear
 typedef char assert_player_profile_value151[(offsetof(s_player_profile, subtitles) == 0x151) ? 1 : -1];
 typedef char assert_player_profile_size[(sizeof(s_player_profile) == 0x1e0) ? 1 : -1];
 
+struct color3f;
+struct s_player_profile_settings;
+struct s_saved_game_file_task;
+
+/* Returns a color of the globals tag's table, or white when the index is out of range or no scenario is
+   loaded. */
+color3f __fastcall player_color_from_index(long index);
+
+void __fastcall player_profile_clear_to_defaults(s_player_profile *profile);
+
+/* Gets the profile saved in a file, or the guest's profile for NONE. */
+bool __fastcall player_profile_load(long file_index, s_player_profile_settings *settings);
+
+/* Writes a profile to its saved game file, under the name in the profile, and waits until that is done. */
+bool __fastcall player_profile_store(long file_index, s_player_profile *profile);
+
+/* Finds the profile file with a name, ignoring case, and loads it if the caller wants the settings. An
+   empty name succeeds only when settings are requested and gives the guest's profile without a file. */
+bool __fastcall player_profile_find_by_name(
+	wchar_t const *name, s_player_profile_settings *settings, long *file_index);
+
+/* Makes a profile file under a name, with the defaults and a random appearance. Returns its file index, or
+   NONE on failure. The controller index is not used. */
+long __stdcall player_profile_make(long controller_index, word *name);
+
+/* Starts writing a profile to its saved game file. The task tells when the write is done. */
+bool __fastcall player_profile_store_async(
+	s_player_profile *profile, long file_index, s_saved_game_file_task *task);
+
 #endif

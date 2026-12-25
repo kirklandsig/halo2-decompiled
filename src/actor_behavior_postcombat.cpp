@@ -11,6 +11,21 @@
 #include "actor_path_settings.h"
 #include "actor_shared_records.h"
 
+#include "actor_behavior_postcombat.h"
+#include "vocalization_selection.h"
+#include "actor_behavior.h"
+#include "actor_behavior_deploy_weapon.h"
+#include "random_fraction.h"
+#include "actor_threat_assessment.h"
+#include "character_tag_accessors.h"
+#include "path.h"
+#include "ai_path_locations.h"
+#include "ai_clumps.h"
+#include "actor_behavior_x87.h"
+#include "actor_behavior_flee_projectile.h"
+#include "ai.h"
+#include "unit_animation_control.h"
+
 /* The state of the body visits and of both groups with its slot header. In the postcombat group wait_ticks
    counts the ticks since the start. */
 struct s_slot_64
@@ -59,12 +74,9 @@ struct s_slot_66
 
 short __stdcall actor_behavior_enemy_body_evaluate(long actor_index, s_slot *slot, bool active);
 bool __stdcall actor_behavior_enemy_body_start(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_release_prop(long actor_index, s_slot *slot, long index);
-void __stdcall actor_behavior_release_object(long actor_index, s_slot *slot, long index);
 bool __stdcall actor_behavior_body_visit_move(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_enemy_body_control(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_64_update48(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_regroup_evaluate(long actor_index, s_slot *slot, bool active);
 bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_postcombat_start(long actor_index, s_slot *slot);
@@ -80,9 +92,6 @@ inline void actor_request_unit_vocalization(long actor_index, short type)
 	if (unit_index != NONE)
 		vocalization_request(type, unit_index, NONE, NONE, NONE, NULL);
 }
-
-void actor_change_combat_focus(long prop_index, long actor_index);
-void *actor_get_character_search_settings(long actor_index);
 
 // Ends a visit if the body disappears, the approach takes too long or the wait on arrival expires.
 // @retail 0x1b3590
@@ -162,7 +171,6 @@ struct s_actor_body_visit_state
     real radius;
 };
 
-void __stdcall prop_update_path_location(long prop_index);
 extern "C" void * __cdecl memset(void *, int, unsigned int);
 
 // Marks the enemy body as claimed and allows fifteen seconds to reach it and four to stay.
@@ -440,8 +448,6 @@ void __stdcall actor_behavior_postcombat_reset(long actor_index, s_slot *slot)
 	state->sector_index = NONE;
 }
 
-long clump_classify_side_losses(long clump_index);
-
 // Chooses a child and requests one callout after eight seconds. When the time is up and the actor only holds
 // its position, it lets the allies group follow. The volatile accesses match the original's code.
 // @retail 0x1b4390
@@ -597,10 +603,6 @@ s_slot_handler_0 g_actor_behavior_grenade_probe =
 };
 static c_slot_mask_initializer actor_grenade_probe_initialize_mask(g_actor_behavior_grenade_probe.mask, g_actor_behavior_grenade_probe_trigger_mask);
 
-long character_movement_settings_get(long index);
-void actor_update_path_location(long actor_index);
-short actor_behavior_find_level(long owner_index, short type);
-
 // Walks to the closest clump member that a path search of 10 units reaches and that is not itself regrouping.
 // @retail 0x1b3fd0
 bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
@@ -672,9 +674,6 @@ bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 	}
 	return result;
 }
-
-bool actor_plan_grenade_throw(long actor_index, s_path_node_position const *point, long target_index, bool unknown);
-void *actor_get_current_grenade_settings(long actor_index);
 
 // Tries a grenade at the last sighting after cooldown and chance checks and announces a successful plan.
 // @retail 0x1b4560

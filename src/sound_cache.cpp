@@ -9,12 +9,13 @@
 #include "physical_memory_stages.h"
 #include "data_array.h"
 #include "async.h"
+#include "disc_error_overlay.h"
+#include "record_pool.h"
+#include "globals.h"
 
 s_record_pool *g_sound_cache_entries;
 dword g_sound_cache_memory;
 s_sound_cache_allocator *g_sound_cache_allocator;
-
-long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority);
 
 void sound_cache_load_chunk(s_sound_chunk *chunk, long owner);
 
@@ -125,9 +126,6 @@ void sound_cache_load_chunk(s_sound_chunk *chunk, long owner)
 		cache_file_queue_location_read(chunk->file_offset, size, buffer, NULL, (bool *)&entry->loaded, 5, 4);
 	}
 }
-
-extern c_data_allocator *g_memory_virtual_allocator;
-long async_count_pending_tasks(void);
 
 PRIVATE void __stdcall sound_cache_entry_delete(long entry_index);
 PRIVATE bool __stdcall sound_cache_entry_busy(long entry_index);

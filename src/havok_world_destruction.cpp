@@ -4,11 +4,8 @@
 #include "havok_components.h"
 #include "havok_world.h"
 #include "havok_growable_array.h"
-
-bool __cdecl havok_object_is_cache_resident(long value);
-
-struct s_havok_contact_event_world;
-void __cdecl havok_world_notify_destruction(s_havok_contact_event_world *world);
+#include "havok_reference.h"
+#include "havok_world_contact_events.h"
 
 class c_havok_island_merger
 {

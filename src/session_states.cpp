@@ -14,10 +14,25 @@
 #include <stdlib.h>
 #include <time.h>
 
-void transport_get_random_bytes(long count, byte *buffer);
-bool network_session_host_leave_to_peer(c_network_game_session *session, long peer_index);
-struct s_surface_description;
-s_surface_description *matchmaking_hopper_get(long index);
+#include "transport_random.h"
+#include "network_session_host_and_peers.h"
+#include "matchmaking_hopper.h"
+#include "network_session_membership.h"
+#include "network_session_leave_query.h"
+#include "simulation_world_and_updates.h"
+#include "game_loop_status.h"
+#include "game_loop.h"
+#include "online_session_and_ratings.h"
+#include "network_session_codecs.h"
+#include "matchmaking_hopper_list.h"
+#include "online_session_search.h"
+#include "level_catalog.h"
+#include "game_engine_scoreboard.h"
+#include "network_session_leader_query.h"
+#include "online_tasks.h"
+#include "session_channel_observer.h"
+#include "session_local_users.h"
+#include "network_session_client.h"
 
 // Session states 3 through 8 include host handoffs. A live session can still be leaving.
 #define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
@@ -712,9 +727,6 @@ bool c_session_client::session_client_player_may_join(long a)
 	return result;
 }
 
-struct s_session_join_request;
-bool network_session_reply_join_request(c_network_game_session *session, long address, const s_session_join_request *request, long reason);
-
 // The client ignores valid requests from machines already in the queue. For reservations only,
 // it also ignores parties already on the roster and refuses new parties with any listed player.
 // A player conflict, an invalid request or a failure to queue the request gets refusal code 3.
@@ -1064,9 +1076,6 @@ bool matchmaking_is_round_registered(c_session_state_matchmaking *state)
 }
 
 #include "online_round_state.h"
-long __stdcall online_round_get_status(long a, long b);
-void online_round_begin(const s_session_id *session_id, const s_session_id *round_key,
-	__int64 game_round_id, bool free_for_all);
 
 PRIVATE __forceinline bool matchmaking_update_round_registration(s_session_id old_key, s_session_id new_key)
 {
@@ -1107,19 +1116,6 @@ void matchmaking_update_round_registration(c_session_state_matchmaking *state)
 		}
 	}
 }
-
-bool network_session_host_clear_flag49fc(c_network_game_session *session);
-struct s_member_quality_collection;
-struct s_message_identities;
-struct s_message_identity;
-void network_session_choose_best_host(long current, const s_member_quality_collection *collection,
-	long *selected, long *first, long *second, long *level);
-bool session_players_share_group(const s_message_identities *message, s_message_identity *common, bool *missing, bool *different);
-long matchmaking_hopper_get_minimum_players(s_surface_description *variant);
-long matchmaking_hopper_get_player_capacity(s_surface_description *variant);
-long matchmaking_hopper_minimum_team_size(s_surface_description *variant);
-long matchmaking_hopper_maximum_team_size(s_surface_description *variant);
-long matchmaking_hopper_get_team_count(s_surface_description *variant);
 
 // These wrappers and the barrier in matchmaking_setup_search match the original's code.
 #pragma inline_depth(0)
@@ -1275,11 +1271,7 @@ bool matchmaking_enter_started_match(c_session_state_matchmaking *state)
 	return state_requested;
 }
 
-bool network_session_is_leaving(c_network_game_session *session);
-
 struct s_session_search;
-struct s_search_session;
-void session_search_mark_session(s_session_search *search, const s_search_session *session);
 
 // Once the match session is live, the party host starts timing the transfer of the other players.
 // If the join fails, the host marks that match in the active search and resumes searching.
@@ -1308,10 +1300,6 @@ bool matchmaking_update_joining(c_session_state_matchmaking *state)
 	}
 	return result;
 }
-
-long matchmaking_hopper_get_minimum_players(s_surface_description *variant);
-long matchmaking_hopper_get_player_capacity(s_surface_description *variant);
-long network_session_get_maximum_players(c_network_game_session *session);
 
 // While players gather, the menus use the match's player count and the hopper's limits.
 // Without a hopper, the session capacity supplies both limits. In that case a caller
@@ -1359,8 +1347,6 @@ bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *pla
 	}
 	return result;
 }
-
-long network_session_find_member(c_network_game_session *session, const s_session_member_identity *identity);
 
 // A party member registering (1) or already registered (2) delays a stop request.
 // Any other nonzero round status among party members ends matchmaking with code 17.
@@ -1449,20 +1435,9 @@ struct s_entry_c;
 struct s_game_variant_type_view;
 struct s_session_data4db0;
 struct s_network_session_membership;
-struct s_session_summary;
-bool game_variant_choose_map(long index, long *map_id, byte *settings);
-s_entry_c *level_find_multiplayer_map(long key);
-long game_variant_get_session_kind(const s_game_variant_type_view *settings);
 bool __stdcall network_session_host(c_network_game_session *session, long mode, long local,
 	const XNKID *kid, const XNKEY *key, long count, const dword *identities,
 	const long *values, const s_session_id *id, long timeout);
-s_network_session_membership *network_session_get_membership_block(c_network_game_session *session, long *current_member, long *member_index);
-bool network_session_parameters_set_value49c8(c_network_game_session *session, long value);
-long network_session_get_language(c_network_game_session *session);
-bool network_session_parameters_set_language(c_network_game_session *session, long language);
-bool network_session_host_set_summary(c_network_game_session *session, const s_session_summary *summary);
-bool network_session_parameters_set_value4dac(c_network_game_session *session, long value);
-bool network_session_parameters_set_data4db0(c_network_game_session *session, const s_session_data4db0 *data);
 
 // The party host chooses a map and variant from the hopper and creates a separate match session.
 // It publishes the join destination to the party before it starts gathering players.
@@ -1567,8 +1542,6 @@ struct s_matchmaking_summary
 	long third[16];
 };
 #pragma pack(pop)
-bool network_session_parameters_set_summary(c_network_game_session *session, const s_session_summary *summary);
-bool network_session_parameters_set_mode(c_network_game_session *session, long mode);
 
 // The summary packs occupied slots together. Every player starts at machine index 0 with no level or rating.
 static __forceinline void matchmaking_summary_add_players(byte *members, s_matchmaking_summary *roster)
@@ -1621,8 +1594,6 @@ void matchmaking_start(c_session_state_matchmaking *state)
 }
 
 long g_matchmaking_strict_nat_search_count;
-long online_get_nat_type(void);
-long network_clock_elapsed(long time);
 
 /* The party host has five seconds to collect player ratings. Once they are ready, it alternates
    between searching and hosting when possible. Here a true value of host selects a search.
@@ -1698,7 +1669,6 @@ struct s_match_player_properties
 	short hopper_level;
 	long hopper_rating;
 };
-bool network_session_host_set_player_properties(c_network_game_session *session, long player_index, const byte *properties);
 
 // The host matches players by identity because the team list and the session can use different slots.
 // Each player gets the hopper index. Players absent from the list get NONE for the team, levels and rating.
@@ -1736,11 +1706,6 @@ void matchmaking_assign_teams(c_session_state_matchmaking *state, long value,
 		}
 	}
 }
-
-long network_clock_now(void);
-long network_clock_elapsed(long time);
-
-bool network_session_host_become_leader(c_network_game_session *session);
 
 // The ten-second countdown restarts if the roster or host is no longer ready.
 // The host rounds the displayed seconds up. At zero it starts play only if mode is still 3.
@@ -1803,9 +1768,6 @@ bool c_session_state_start_match::update()
         network_session_host_set_value49f8(a, mode);
     return result;
 }
-
-long network_session_check_hopper_eligibility(c_network_game_session *session, long variant_index);
-bool network_session_members_ready(c_network_game_session *session, dword *unready_mask);
 
 // At zero, lobby modes above 1 stop the countdown. Only network type 2 then checks hopper
 // eligibility and starts matchmaking if the party qualifies. In other lobby modes the host

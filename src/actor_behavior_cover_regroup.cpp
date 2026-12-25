@@ -5,11 +5,13 @@
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
+#include "actor_behavior_cover_regroup.h"
+#include "actor_behavior_cover_triggers.h"
+#include "x87_round.h"
 
 short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *slot, bool active);
 long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_cover_regroup_invite(long actor_index, long leader_index, long a, long b);
-short actor_cover_get_remaining_ticks(long actor_index);
 
 /* The actor checks whether its target attacked recently. */
 struct s_prop_view_36
@@ -48,7 +50,6 @@ struct s_joint_36
 	byte unknown7e[0xbc - 0x7e];
 };
 
-void joint_reject_participant(long joint_index, short participant_index);
 bool actor_ally_is_leaving_cover(long actor_index, long other_index, real *distance, short *ticks);
 
 PRIVATE __forceinline real point3f_distance(point3f const *source_point, point3f const *target_point)
@@ -122,8 +123,6 @@ long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 	}
 	return result;
 }
-
-static __forceinline long real_to_long(real value);
 
 /* Stops if the target is missing, visible or a recent attacker. Here accepted counts eligible invitees
    still deciding, and declined counts those who accepted, including the leader. Once no replies are

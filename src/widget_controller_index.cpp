@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
+#include "record_pool.h"
 
 // Gets the lowest of the four controllers that the widget's user_flags name, one bit each, or NONE. Declared
 // inline to match the original's code.

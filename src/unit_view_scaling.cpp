@@ -4,6 +4,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "unit_view_scaling.h"
+#include "weapons.h"
 
 /* the unit fields that this file reads; for a weapon only the definition is used */
 struct s_zoom_unit
@@ -38,9 +40,6 @@ struct s_zoom_globals
 };
 
 #define ZOOM_UNIT(index) (((s_zoom_object_header *)g_object_headers->data)[(index) & 0xffff].object)
-
-bool weapon_can_zoom(long weapon_index);
-real weapon_zoom_level_to_scale(long weapon_index, short field_240);
 
 // Returns the magnification of a zoom level (field_240, NONE for no zoom). It comes from the current weapon
 // if that can zoom now; else from the globals, whose levels are spaced evenly from the least to the greatest

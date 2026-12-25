@@ -6,6 +6,9 @@
 #include "globals.h"
 #include "slot_handler.h"
 #include "units.h"
+#include "unit_seat_filters.h"
+#include "swarm.h"
+#include "swarm_sse.h"
 
 /* a seat filter of the scenario: an object definition and a bit for each of its seats that is allowed */
 struct s_seat_filter
@@ -237,8 +240,6 @@ long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_t
 }
 
 
-bool swarm_creature_get_pending_velocity(long object_index, point3f *position);
-
 // For control type 0 at +0x134, copies the swarm's pending launch velocity to position and clears
 // the pending flag. Returns false for other control types or if no velocity is waiting.
 // @retail 0x211680
@@ -251,8 +252,6 @@ bool creature_get_pending_launch_velocity(long object_index, point3f *position)
         result = swarm_creature_get_pending_velocity(object_index, *position_reference);
     return result;
 }
-
-void __stdcall swarm_creature_convert_parent_unit(long object_index);
 
 /* Called when an animation that was asked of a creature has ended. If a swarm controls the creature, the
    unit that it rides may now become an actor (swarm_creature_convert_parent_unit). The stance and the set of

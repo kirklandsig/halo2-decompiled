@@ -14,6 +14,8 @@
 #include "quaternion_and_segment_math.h"
 #include <float.h>
 #include <string.h>
+#include "animation_frame_motion.h"
+#include "animation_node_sampling.h"
 
 // @retail 0x1c62f0
 c_animation_channel::c_animation_channel()
@@ -148,7 +150,6 @@ struct s_anim_data
 
 	void movement_get(vector3f *out, long index, real *w);
 };
-void animation_sample_position_key(s_anim_data *data, vector3f *a, vector3f *b, long index);
 
 // Decodes one node's position at a frame, cut to a whole one. node_index counts only the nodes that have an
 // animated position (s_animation_data::has_animated_position).
@@ -446,11 +447,6 @@ bool c_animation_channel::is_unflagged6() const
 /* the animation sampler and the node masks (src/animation_node_sampling.cpp) */
 void animation_graph_sample_frame(s_graph_tag *graph, c_animation_in_graph animation_id, long node_count, real frame, real weight,
 	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms, bool interpolate);
-void node_mask_and(dword *mask, dword const *other);
-
-extern dword g_animation_combined_node_mask[8];
-
-dword const *node_masks_combine(dword const *mask, dword const *other);
 
 // Applies the pose within node_mask and any arm mask (0x800 left takes priority over 0x400 right).
 // Flag 0x40 requests interpolation. So does playback at a nonzero rate if rate differs from 1 or the
@@ -793,9 +789,6 @@ void c_animation_channel::movement_rate_get(vector3f *vector, real *value) const
 void animation_sample_aiming_screen(s_aiming_screen const *screen, s_graph_tag *graph, c_animation_in_graph animation_id, long node_count,
 	real yaw, real pitch, real weight, s_graph_inheritance *inheritance, dword const *node_mask,
 	real_quaternion_transform *transforms);
-void animation_sample_by_ratio(s_graph_tag *graph, c_animation_in_graph animation_id, long node_count, real ratio, real weight,
-	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms);
-dword const *node_masks_combine(dword const *mask, dword const *other);
 
 /* the graph's mask of the left (flag 0x800) or right (0x400) arm, or NULL without either flag */
 PRIVATE __forceinline dword const *animation_channel_get_node_mask(c_animation_channel const *channel)

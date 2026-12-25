@@ -7,6 +7,9 @@
 #include "havok_reference.h"
 #include "havok_joint_types.h"
 #include <new>
+#include "havok_component_insertion.h"
+#include "havok_world.h"
+#include "havok_entity_insertion.h"
 
 // Decides when a body of an object may fall asleep (src/havok_body_deactivation.cpp). field_60 is the
 // object's index and field_64 the body's place in the component.
@@ -40,13 +43,9 @@ struct c_contact_query_world { void *add(void *volume); };
 struct s_havok_body_observer_list { void havok_body_add_contact_listener(long listener); };
 struct s_havok_body_contact_listeners { void havok_body_add_activation_listener(void *listener); };
 struct s_havok_world_constraint_view { void *havok_world_add_constraint(void *constraint); };
-extern hkWorld *g_physics_simulation_world;
 
 // All object bodies share this c_havok_component_listener.
 byte *g_havok_component_listener;
-void __stdcall havok_world_add_entity(void *entity, bool starts_asleep);
-void havok_component_rigid_body_linear_velocity_set(long rigid_body_index, s_havok_component *component, vector3f const *velocity);
-void havok_component_rigid_body_angular_velocity_set(long rigid_body_index, s_havok_component *component, vector3f const *velocity);
 
 // Registers each body for wake and sleep events. Bit 8 of the object's word at +0xc0 requests sleep
 // on insertion. The velocity setters then wake nonfixed bodies and copy the object's velocities,

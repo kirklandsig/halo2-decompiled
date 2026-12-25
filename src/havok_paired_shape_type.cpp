@@ -5,10 +5,9 @@
 #include "paired_shape.h"
 #include "shape_bounds_projection.h"
 #include "shape_user_value.h"
+#include "havok_shape_user_value.h"
 
 extern descriptor_callback const g_havok_paired_shape_callback_table[6];
-struct s_havok_shape_base_type;
-extern s_havok_shape_base_type g_havok_shape_base_type;
 
 struct s_havok_paired_shape_type
 {

@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "physics_globals.h"
+#include "physics_medium_masses.h"
 
 /* the mass of air and of water for a radius of 1; physics_move_point multiplies it by the cube of the
    radius */

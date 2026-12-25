@@ -9,6 +9,15 @@
 #include "normalize3d.h"
 #include "vector_products.h"
 #include "reciprocal_normalize.h"
+#include "particle_motion_rules.h"
+#include "vector_basis_and_quaternion.h"
+#include "polygon_clip_and_projection.h"
+#include "record_pool.h"
+#include "particle_simulation_and_rendering.h"
+#include "vocalization_selection.h"
+#include "curve_tables.h"
+#include "game_time_and_random.h"
+#include "particle_effects.h"
 
 /* Where something hits or starts: the position, the unit direction of travel, the surface normal or up
    vector, and the index of the surface material, or NONE. It has the layout of s_particle_impact. */
@@ -19,10 +28,6 @@ struct s_placement
 	vector3f up;
 	short material_index;
 };
-
-extern vector3f *g_real_math_down3d;
-
-real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback);
 
 /* The surface material index of placement_set. Written this way to match the original's code. */
 class c_placement_value
@@ -154,9 +159,6 @@ void particle_add_spacing_force(s_particle_dynamics_view const *other, s_particl
 
 #include "globals.h"
 #include "particle_properties.h"
-void __stdcall particle_evaluate_inputs(dword mask, void *a, void *b, void const *c, real *values);
-void particle_direction_sample_cell(short index, real const *position, byte flags, vector3f *out);
-real curve_evaluate_periodic(short function_type, real input);
 
 /* one setting of a rule */
 struct s_particle_motion_parameter
@@ -215,7 +217,6 @@ void particle_apply_motion_rules(s_particle_motion_rules const *group, long firs
     }
 }
 
-long game_time_clock_tick_count(void);
 real device_tick_length(); /* the length of a game tick in seconds, from src/devices.cpp */
 
 /* Skips dead and resting particles. A periodic factor from -0.5 to 0.5 scales both the wind's
@@ -550,12 +551,6 @@ public:
     virtual bool stop_on_surface() = 0;
     virtual bool stop_on_object() = 0;
 };
-
-void particle_spawn_effect(s_particle_velocity_view const *particle, s_particle_impact const *impact, long tag_index);
-void particle_play_sound(s_particle_velocity_view const *particle, volatile long tag_index);
-void particle_play_material_effects(s_particle_velocity_view const *particle, s_particle_impact const *impact, long definition_index, long tag_index);
-
-extern real const g_particle_immediate_impact_fraction;
 
 // The part of the sweep, one sixth, in which a hit counts as an impact now. It is set when the game starts.
 real g_particle_collision_sweep_fraction = g_particle_immediate_impact_fraction;

@@ -13,6 +13,19 @@
 #include "ui_widget_base.h"
 #include "main_menu.h"
 
+#include "window_manager.h"
+#include "record_pool.h"
+#include "xbox_image_launch.h"
+#include "player_slot_state.h"
+#include "transport_state.h"
+#include "online_tasks.h"
+#include "main_map_resources.h"
+#include "menu_screens.h"
+#include "online_account_picker.h"
+#include "signin_screen.h"
+#include "dialog_callbacks.h"
+#include "session_lobby.h"
+
 /* The legal notice's virtual table at 0x4537b8 uses the same deleting destructor
    as the Appear Offline screen. */
 class c_legalese_screen : public c_screen_with_menu
@@ -145,9 +158,6 @@ void c_legalese_acceptance_list::v20(c_ui_widget *widget, long index)
 	}
 }
 
-void __stdcall window_manager_open_initial_screen(long reason);
-void xbox_open_system_menu(long page, dword context, dword parameter1, dword parameter2);
-
 /* Declining opens the dashboard. Accepting continues to the initial screen. */
 // @retail 0x2305d0
 void c_legalese_acceptance_list::handle_item(s_controller_reference **controller, long *item)
@@ -220,22 +230,7 @@ struct s_player_profile
 	dword data[0x78];
 };
 
-bool player_slots_has_online_user(void);
-bool transport_is_started(void);
-bool online_is_logged_on();
-word player_slots_signed_in_mask(void);
-void player_slots_sign_out_all(void);
-void __stdcall main_menu_request(long a);
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
-c_ui_screen *__stdcall campaign_options_dialog_load(s_screen_parameters *parameters);
-c_ui_screen *__stdcall settings_screen_load(s_screen_parameters *parameters);
-c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameters);
-c_ui_screen *__stdcall signin_screen_load_split_screen(s_screen_parameters *parameters);
-c_ui_screen *__stdcall signin_screen_load_system_link(s_screen_parameters *parameters);
-c_ui_screen *__stdcall signin_screen_load_xbox_live(s_screen_parameters *parameters);
-bool __stdcall dialog_callback_split_screen_sign_in(long controller_index);
-bool __stdcall dialog_callback_system_link_sign_in(long controller_index);
-bool __stdcall dialog_callback_dashboard_network_configuration(long controller_index);
 
 /* The PC version keeps the last choice and dirty flag in saved preferences.
    The window manager holds the online play requirement and campaign choice. */
@@ -399,8 +394,6 @@ void c_main_menu_list::handle_item(s_controller_reference **controller, long *it
 	}
 }
 
-void __stdcall window_manager_open_initial_screen(long reason);
-
 /* Reason 1 skips the Xbox Live menu when the sign-out dialog finishes. */
 // @retail 0x230c7d
 void __stdcall main_menu_screen_sign_out_done(long player, bool signed_in)
@@ -410,9 +403,7 @@ void __stdcall main_menu_screen_sign_out_done(long player, bool signed_in)
 
 
 
-void session_lobby_initialize_game(long mode);
 short player_slot_count_active(void);
-void window_manager_sign_out();
 
 /* Returning to the menu ends profile editing, resets the lobby and restores the last choice.
    If there is no longer exactly one active player, the menu starts sign-in over. */

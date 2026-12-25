@@ -1,8 +1,7 @@
 // @flags /O2 /GL- /GX
 // A buffered writer can write directly into storage that stays under the caller's ownership.
 #include "havok_buffered_writer.h"
-
-void __cdecl havok_memory_fill_bytes(void *buffer, int value, unsigned long size);
+#include "havok_memory_fill.h"
 
 // Zeroing the buffer also reserves its last byte so the output keeps a trailing zero.
 // @retail 0x2d9f00

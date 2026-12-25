@@ -8,6 +8,9 @@
 #include "globals.h"
 #include "scenario_skies.h"
 #include <math.h>
+#include "structure_cluster_portals.h"
+#include "vector_dominant_axis.h"
+#include "polygon2d_geometry.h"
 
 /* A bsp of space. A node holds the index of its plane and two children of 24 bits, first the one behind the
    plane, then the one in front of it. Bit 23 marks a child that is a leaf. */
@@ -112,9 +115,6 @@ extern s_bsp3d *g_structure_bsp3d;
 #include "cluster_marks_storage.h"
 
 s_cluster_marks_storage g_cluster_marks_storage;
-
-short vector3f_get_dominant_axis(vector3f const *v);
-bool polygon2d_is_point_within_margin(point2f const *point, real radius, short count, point2f const *points);
 
 /* The sphere must cross the portal plane and overlap the portal's bounding sphere. Dropping the
    dominant axis of the plane normal gives a 2D edge test with the cross-section radius as a margin.

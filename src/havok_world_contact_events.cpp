@@ -2,6 +2,7 @@
 // The physics world sends contact and destruction events to listeners in reverse registration order.
 // Each pass skips cleared slots and closes the gaps after the callbacks finish.
 #include "havok_event_listeners.h"
+#include "havok_world_contact_events.h"
 
 struct s_havok_contact_event_world
 {

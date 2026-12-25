@@ -30,4 +30,47 @@ struct s_cluster_partition
 
 extern s_cluster_partition g_light_visibility_clusters;
 
+struct s_data_header_40;
+
+/* Shuts down the widget types and object types, then lets go of the object headers, the object memory and
+   the cluster partitions. */
+void objects_system_shut_down(void);
+
+/* Tells whether an object is in one of the given clusters. An object marked as always active counts as
+   inside, and a machine may decide for itself. */
+bool __fastcall object_is_in_clusters(long object_index, dword const *clusters);
+
+/* Empties the objects, their names and their partitions and resets the object globals for a new map. */
+void objects_system_begin_map(void);
+
+/* Frees every object and marks the object and light tables as not valid when a map ends. */
+void objects_system_end_map(void);
+
+/* Runs requested post-physics updates except those deferred by header flag 8. Carriers go first so their
+   motion is recorded before their riders update. Pending shots fire after both passes. */
+void __fastcall objects_update_after_physics();
+
+/* Updates every active and awake object in a tick, those that carry others first. Objects with header flag
+   8 (new ones, and items and projectiles on a moving platform) wait for objects_finish_tick. */
+void __fastcall objects_run_tick_updates();
+
+/* Runs deferred updates for active, awake objects that are not marked for deletion. Pending shots fire
+   before marked objects and their children are freed. Garbage collection comes last. */
+void __fastcall objects_finish_tick();
+
+/* Activates registered objects in active clusters, including client copies. Outside those clusters, active
+   objects are deactivated or marked for deletion unless they are client copies. */
+void __stdcall objects_update_active_clusters(dword const *previous, dword const *current, long count);
+
+/* Lets the actors know of a shot by a biped or vehicle. The value is the loudness from the barrel's
+   definition; 2 is loud, and the time of such a shot is noted even when no unit fired it. */
+void __fastcall unit_report_weapon_noise(long unit_index, long value, long priority);
+
+/* Creates room for 2048 objects with 1 MB of memory for their data, the object globals, 640 scenario
+   object names, and the two cluster partitions, one for objects that collide and one for those that do
+   not. */
+void objects_system_create();
+
+extern s_data_header_40 *g_object_memory;
+
 #endif

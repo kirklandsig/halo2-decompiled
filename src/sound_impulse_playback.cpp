@@ -8,6 +8,13 @@
 #include "sound_records.h"
 #include "object_markers.h"
 #include "local_cameras.h"
+#include "sound_impulse_playback.h"
+#include "object_looping_sound_playback.h"
+#include "sound_permutations.h"
+#include "object_dispatch.h"
+#include "sound_source_callbacks.h"
+#include "sound_play_requests.h"
+#include "sound_playback_lookup.h"
 
 /* the marker of a sound; s_sound_source_description in sound_play_requests.cpp names all fields */
 struct s_sound_source_description
@@ -20,15 +27,6 @@ struct s_sound_source_description
 	byte unknown1c[8];
 	long value24;
 };
-
-long sound_impulse_slot_acquire(long tag_index);
-real sound_permutation_reference_duration(long definition_index, s_sound_permutation_reference const *reference);
-void object_dispatch_sound_started(long object_index, long tag_index, long sound_index);
-extern s_sound_source_callbacks const g_sound_source_impulse_callback_table;
-void sound_marker_initialize(short value, point3f const *position, vector3f const *direction, long tag_index, long object_index, s_sound_source_description *description);
-long sound_platform_playback_from_label(long label);
-long sound_play_request(s_sound_request const *request, long tag_index);
-long sound_play_from_object(long object_index, long tag_index, long audible, s_sound_marker const *marker, s_sound_source_callbacks const *source, real scale, long platform_playback, char const *variant);
 
 /* Plays the slot's permutation with scale limited to 0 through 1. An object supplies the head marker
    0x4000095. Without an object, only a class requesting listener-relative sound uses the marker path.

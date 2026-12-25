@@ -9,6 +9,11 @@
 #include "object_markers.h"
 #include "normalize3d.h"
 #include <string.h>
+#include "vehicle_physics_setup.h"
+#include "object_queries.h"
+#include "object_transforms.h"
+#include "render_light_setup.h"
+#include "havok_vehicle_query_bounds.h"
 
 struct s_vehicle_physics_state;
 
@@ -81,13 +86,6 @@ struct s_vehicle_physics_setup
     s_vehicle_hover_point_setup hover_points[16];
     s_vehicle_contact_setup contacts[16];
 };
-
-void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
-real vector3f_normalize_get_length(vector3f *v);
-void havok_component_transform_set(s_havok_component *component, transform4x3f const *matrix);
-void havok_component_update_query_bounds(s_havok_component *component, transform4x3f const *transform, void const *limits);
-void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
 
 /* Expresses the vector in local axes and removes the scale of the matrix. */
 PRIVATE inline vector3f *vehicle_vector_to_local(transform4x3f const *matrix,

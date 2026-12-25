@@ -12,10 +12,21 @@
 
 #include "object_masks_storage.h"
 
+#include "player_creation.h"
+#include "game_state_module_callbacks.h"
+#include "simulation_world_and_updates.h"
+#include "player_lifecycle.h"
+#include "ai.h"
+#include "game_engine_shared_rules.h"
+#include "player_interaction.h"
+#include "simulation_entity_create.h"
+#include "object_transforms.h"
+#include "collision_queries.h"
+#include "bipeds.h"
+#include "player_relocation.h"
+#include "record_pool.h"
+
 struct s_player_creation_record;
-class c_simulation_world_state;
-extern byte g_simulation_loading_game_state;
-extern byte g_simulation_restarting;
 
 /* what a player is made from: its controller, machine, identity (key) and configuration */
 #pragma pack(push, 2)
@@ -32,23 +43,6 @@ struct s_player_creation_record
 	byte unknownac[0xe4 - 0xac];
 };
 #pragma pack(pop)
-
-void __stdcall player_initialize_from_record(long index, bool reuse, s_player_creation_record const *record);
-void simulation_world_add_player(c_simulation_world_state *world, long index);
-void ai_player_add(long index);
-void game_engine_on_player_joined(dword index);
-void game_engine_on_player_rejoined(long index);
-void player_leave_game(long index);
-point3f *object_get_world_position(long object_index, point3f *point);
-struct s_location;
-void object_set_position_and_axes(long object_index, point3f const *position, vector3f const *forward,
-	vector3f const *up, s_location const *location, bool update);
-bool __stdcall collision_point_is_inside_solid(long flags, s_vehicle_ray const *ray, long ignore, long ignore2);
-void __stdcall biped_get_collision_capsule(long object_index, point3f *center, real *height, real *radius);
-void ai_dismount_other_bsp_riders(long player_index, short value);
-void __stdcall player_relocate_on_bsp_switch(long player_index, long target_index, point3f const *position,
-	point3f const *alternate);
-void players_update_dead_flags();
 
 // Restores a returning player in the old slot and notifies the game engine. The simulation adds the
 // player only if it is initialized and is not loading a saved game.
@@ -83,8 +77,6 @@ long player_create(long player_index, s_player_creation_record const *record)
 	}
 	return index;
 }
-
-void players_prepare_for_map_reset();
 
 /* Takes each player who has not left out of the game and lets it join again with the same data. Unless the
    simulation restarts, all players get flag 8, which marks one that has not spawned yet. */

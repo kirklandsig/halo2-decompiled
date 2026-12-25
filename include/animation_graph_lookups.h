@@ -513,4 +513,33 @@ bool animation_graph_get_initial_transform(s_graph_tag *graph, c_animation_in_gr
 bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator);
 bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator);
 
+struct rigid_transform_scaled;
+
+/* Sets an s_graph_pair_iterator, passed as longs, before its first pair. The caller fills in the mode and
+   the weapon class afterwards. */
+void __fastcall animation_marker_pair_iterator_reset(long *reference);
+
+/* Sums consecutive movement values through the primary event and through the end. Either output may be
+   null. */
+void __fastcall animation_measure_travel_distances(
+	s_graph_tag *graph, c_animation_in_graph animation_id, real *event_distance, real *distance);
+
+/* Advances to the graph's next suspension animation, copies its marker and travel settings and requests
+   it. Returns false after the last one. */
+bool __fastcall animation_graph_next_suspension(s_graph_iterator3c *iterator, s_graph_tag *graph);
+
+/* Builds the matrices of the skeleton's nodes from the orientations relative to their parents; the root
+   node's is relative to the given matrix. */
+void __fastcall animation_graph_build_node_matrices(
+	s_graph_tag *graph, transform4x3f *matrices, rigid_transform_scaled const *orientations,
+	transform4x3f const *root);
+
+/* For a second first-person weapon, mirror the node's position, forward and up across the parent's XZ
+   plane, rebuild the left axis and set the local scale to 1. */
+void __fastcall animation_graph_build_mirrored_pose(
+	s_graph_tag *graph, transform4x3f *matrices, rigid_transform_scaled const *orientations,
+	transform4x3f const *root, short mirrored_node_index, short mirror_parent_index);
+
+extern real_quaternion_transform *g_real_math_identity_transform;
+
 #endif

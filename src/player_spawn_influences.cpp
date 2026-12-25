@@ -10,6 +10,9 @@
 #include "game_engine_shared_rules.h"
 #include "object_iterator.h"
 #include "object_surface_lighting.h"
+#include "player_spawn_influences.h"
+#include "player_queries.h"
+#include "havok_world.h"
 
 /* Types 0 and 1 mark foes and friends. Vehicles use 2 for an enemy rider, 3 for riders with no enemy
    player among them and 4 for no biped riders. Types 5 and 6 mark a ball, 7 and 8 the hill, 10 a death
@@ -458,8 +461,6 @@ struct s_spawn_player_iterator
 	long absolute_index;
 };
 
-bool player_iterator_next(long *iterator);
-
 /* a unit as spawning sees it: its position, and whether it is dead */
 struct s_spawn_unit_view
 {
@@ -686,8 +687,6 @@ void spawn_influences_collect(long player_index, s_spawn_influence_list *list)
         ((c_game_engine_spawn_rules *)game_engine_get())->collect(player_index, list);
     }
 }
-
-bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excluded_component, long filter);
 
 // Tests the biped's first pill shape, or its first sphere if there are no pills, 0.0701 units above
 // the spawn point. Only contacts that pass collision filter 9 block the spawn. Without a tag there

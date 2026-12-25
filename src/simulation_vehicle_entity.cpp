@@ -7,6 +7,11 @@
 #include <string.h>
 #include "globals.h"
 #include "simulation_objects.h"
+#include "simulation_vehicle_entity.h"
+#include "simulation_relevance.h"
+#include "string_format_and_virtual_memory.h"
+#include "object_creation.h"
+#include "object_attachment.h"
 
 c_vehicle_type g_simulation_entity_vehicle;
 

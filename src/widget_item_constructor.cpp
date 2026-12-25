@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
+#include "record_pool.h"
 
 /* Starts with every optional field marked absent; the fields themselves are left unset. */
 // @retail 0x2b0149

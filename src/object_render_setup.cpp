@@ -4,6 +4,13 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "render_view_storage.h"
+#include "object_render_setup.h"
+#include "render_lights_shadows_sky.h"
+#include "flexible_surface.h"
+#include "object_queries.h"
+#include "render_visibility_lists.h"
+#include "geometry_cache.h"
+#include "object_function_lookup.h"
 
 struct s_render_object_header
 {
@@ -27,14 +34,6 @@ struct s_object_distance_flags
 
 struct s_geometry_block_info;
 #include "target_cache_storage.h"
-extern long g_render_object_detail_level_limit;
-extern byte *g_render_globals_definition;
-bool object_or_parent_hidden(long object_index);
-short object_get_render_model_count(long object_index, bool cached);
-bool geometry_cache_block_acquire(s_geometry_block_info *info, dword flags);
-long object_choose_detail_level(long object_index, real distance, real const *definition, real *fraction);
-bool __stdcall object_find_named_value(long object_index, long name, real *value);
-void object_get_variant_region_values(long object_index, byte *output, long mode);
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 

@@ -5,9 +5,9 @@
 #include "base_definitions.h"
 #include "first_person_storage.h"
 #include "real_math_types.h"
-
-long first_person_user_find_weapon_slot(long group_index, long key);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+#include "first_person_weapon_lookup.h"
+#include "first_person_weapon_slot.h"
+#include "matrix_products.h"
 
 /* Each key holds the weapon_index of an s_first_person_weapon in first_person_users.cpp. */
 struct s_first_person_weapon_nodes_view

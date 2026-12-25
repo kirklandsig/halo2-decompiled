@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include <string.h>
+#include "simulation_view_construct.h"
 
 /* Only the callback, establishment and ring buffer fields of c_simulation_view are cleared here. */
 struct s_simulation_view_initial_fields

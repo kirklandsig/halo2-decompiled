@@ -9,6 +9,10 @@
 #include "render_view_storage.h"
 #include "render_modes_storage.h"
 #include "timed_effect.h"
+#include "render_device.h"
+#include "render_filters_and_visibility.h"
+#include "render_queue.h"
+#include "render_pass_states.h"
 
 extern byte g_transparent_objects_rendering, g_first_person_rendering;
 extern bool g_bloom_mask_drawn;
@@ -16,14 +20,6 @@ extern long g_render_active_mode, g_render_mode_target, g_render_main_target_ind
 extern void *g_render_active_mode_group;
 extern s_record_sources *g_render_active_mode_sources;
 extern bool g_render_pass_before_lights_enabled, g_render_pass_after_lights_enabled, g_render_glow_pass_enabled;
-void surface_select_with_viewport(short index, short element, bool use_depth);
-void __stdcall render_target_clear(dword flags, dword color, real depth, byte stencil);
-void render_state_set_stipple_mode(short mode);
-void render_state_set_stencil_mode(short mode);
-void render_mode_draw_queue();
-void render_mode_end();
-void shadow_map_states_begin();
-void shadow_compare_states_begin();
 
 /* render_mode_begin_pass and the passes drawn inline share this setup. A false result skips
    the draw and render_mode_end, but the stencil setting still follows the requested mode. */

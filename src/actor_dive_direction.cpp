@@ -5,12 +5,10 @@
 #include "ai_actor.h"
 #include "path_sector_traces.h"
 #include "vector_products.h"
-
-union vector2f;
-extern vector2f *g_real_math_unit_i2d;
-real normalize2d(point2f *v);
-bool actor_can_evade_along_direction(long actor_index, point2f const *direction, real distance,
-    real vertical_distance, bool *vertical_out, s_path_trace_result *trace);
+#include "actor_dive_direction.h"
+#include "actor_behavior_formation.h"
+#include "view_projection_and_weather.h"
+#include "actor_path_maneuvers.h"
 
 /* Measures squared distance to the segment. A segment at most 0.01 units long counts as its start. */
 PRIVATE __forceinline real point_segment_squared_distance(point3f const *point, point3f const *start, vector3f const *segment)

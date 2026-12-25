@@ -7,6 +7,9 @@
 #include "game_state_memory.h"
 #include "object_list.h"
 #include <string.h>
+#include "object_attachment.h"
+#include "simulation_entity_create.h"
+#include "bipeds.h"
 
 s_object_list_state *g_object_carrier_list;
 
@@ -59,10 +62,6 @@ void object_list_insert(long object_index)
 		}
 	}
 }
-
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-void object_wake_with_parents(long object_index);
-void biped_on_platform_removed(long object_index);
 
 /* Removes a carrier and fills the gap with the last index. Wakes active weapons, equipment, garbage
    and bipeds it carries or carried last tick, except those marked for deletion. */

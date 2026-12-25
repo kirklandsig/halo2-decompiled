@@ -3,6 +3,7 @@
 // The high bit in each capacity tells the destructor that the array owns no storage.
 
 #include <new>
+#include "havok_hull_description_defaults.h"
 
 struct s_havok_shape_description
 {

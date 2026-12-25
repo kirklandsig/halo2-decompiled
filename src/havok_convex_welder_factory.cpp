@@ -3,6 +3,7 @@
 // It delegates penetration, distance and sweep queries to the tree handlers.
 
 #include "bounded_pair_queries.h"
+#include "havok_convex_welder_factory.h"
 
 class c_havok_convex_welder : public c_bounded_pair_queries
 {

@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "physical_memory.h"
+#include "physical_memory_candidates.h"
 
 /* This view of s_block_candidate reads the most recent use of any block in the span and its page count. */
 struct s_physical_block_view

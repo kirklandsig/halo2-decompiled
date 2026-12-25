@@ -15,10 +15,11 @@
 #include "havok_components.h"
 #include <xmmintrin.h>
 #include <new>
+#include "havok_empty_agent_singleton.h"
+#include "havok_error_report.h"
+#include "havok_world_body_access.h"
 
 c_havok_world_broadphase *__cdecl havok_axis_sweep_create(long lower_corner, long upper_corner, int count);
-struct s_havok_empty_agent_storage;
-s_havok_empty_agent_storage *__cdecl havok_get_empty_pair_agent();
 
 // The third slot sends a message to the game's error handler.
 class c_havok_error_handler_interface
@@ -29,12 +30,8 @@ public:
 	virtual void report(char const *title, unsigned long id, char const *message, char const *file, long line) {}
 };
 
-extern c_havok_error_handler_interface *g_havok_error_handler;
-
 #include "havok_agent_table.h"
 
-struct s_havok_entity_allocation_header;
-void __cdecl havok_entity_free_block(s_havok_entity_allocation_header *block);
 typedef s_havok_collision_dispatcher s_havok_world_collision_dispatcher;
 
 // Each pair of collision response types selects a factory for its contact manager.

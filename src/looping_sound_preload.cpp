@@ -4,6 +4,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "looping_sound_preload.h"
+#include "sound_playback.h"
 
 /* The index of the normal loop sound sits at offset 0x20 in each 0x58-byte track. */
 struct s_looping_sound_track_view
@@ -19,8 +21,6 @@ struct s_looping_sound_definition_view
 	long track_count;
 	s_looping_sound_track_view *tracks;
 };
-
-void sound_definition_request_first_chunk(long definition_index);
 
 // @retail 0x18a3e0
 void looping_sound_definition_request_first_chunks(long definition_index)

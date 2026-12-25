@@ -15,13 +15,40 @@
 #include "ai_clumps.h"
 #include <string.h>
 
+#include "actor_unit_management.h"
+#include "simulation_entity_create.h"
+#include "unit_weapon_queries.h"
+#include "unit_object_type.h"
+#include "creature_object_type.h"
+#include "units.h"
+#include "character_tag_accessors.h"
+#include "actor_props.h"
+#include "swarm.h"
+#include "actor_path_movement.h"
+#include "ai_clump_iterators.h"
+#include "actor_state_and_controls.h"
+#include "squad_management.h"
+#include "dynamic_firing_points.h"
+#include "command_scripts.h"
+#include "structure_location.h"
+#include "structure_cluster_portals.h"
+#include "actors_sse.h"
+#include "ai.h"
+#include "record_pool.h"
+#include "actor_lifecycle.h"
+#include "firing_position_ownership.h"
+#include "damage.h"
+#include "game_allegiances.h"
+#include "unit_animation_control.h"
+#include "random_fraction.h"
+#include "game_time_conversion.h"
+#include "weapons.h"
+
 struct s_ai_weapon_definition
 {
 	byte unknown000[0x12f];
 	byte is_melee_weapon : 1;
 };
-
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
 
 /* The weapon the actor fights with: for a gunner the current weapon of weapon_holder_index; for others, or
    when that has none, the current weapon of the actor's own unit. NONE if there is no such weapon. */
@@ -79,9 +106,6 @@ bool actor_can_fire(long actor_index)
 	return result;
 }
 
-void __stdcall unit_predict_aim_origin(long unit_index, short mode, const point3f *origin,
-	const vector3f *forward, const real *offsets, point3f *point);
-
 struct s_object_position_view
 {
 	byte field_0[0x30];
@@ -108,12 +132,6 @@ void actor_predict_aim_origin(long object_index, long mode, point3f const *refer
 		*position = object->position;
 }
 
-struct s_unit_control_input;
-void unit_control_state_set_defaults(s_unit_control_input *state);
-void unit_apply_control_state(long object_index, void *control);
-void object_get_facing_vector(long object_index, vector3f *forward);
-void __stdcall unit_set_active(long unit_index, bool active);
-
 /* Takes the actor off its unit, which then has no actor (+0x12c) and is no longer active. The function is
    declared __stdcall to match the original's code. */
 // @retail 0x1e1250 standard
@@ -128,9 +146,6 @@ void __stdcall actor_unlink_from_unit(long actor_index)
 		unit_set_active(unit_index, false);
 	}
 }
-
-void __stdcall actor_release_and_unlink(long actor_index, bool value);
-long character_general_settings_get(long character_index);
 
 // Gives the actor a unit to control. It leaves the unit it had, and an actor that controlled the new one is
 // removed.
@@ -331,9 +346,6 @@ done:
 	return result;
 }
 
-void swarm_set_team(long perception_index, short team);
-void swarm_reset_orientations(long perception_index);
-
 // Sets the team of the actor and of its unit or swarm.
 // @retail 0x1e1150
 void actor_assign_allegiance(long actor_index, short team)
@@ -363,8 +375,6 @@ void actor_on_ai_disabled(void)
   actor->needs_reactivation = 1;
  }
 }
-
-void actor_reset_movement_goal(long actor_index);
 
 // Gives up the actor's firing position, a movement goal that is a firing position (types 4 to 6) and the
 // last four positions, and tells the behaviors. With conditional set, goal and history lose only dynamic
@@ -396,8 +406,6 @@ void actor_release_position_claims(long actor_index, bool conditional)
    callback(actor_index, slot_index < 4 ? &actor->slots[slot_index] : NULL, conditional);
  }
 }
-
-void swarm_forget_prop(long perception_index, long index);
 
 // Here object_index is a prop reference. Clears it from the actor's targets, threats, hazards, goals,
 // aim and gaze, then notifies the swarm and active behaviors.
@@ -446,8 +454,6 @@ void actor_on_prop_removed(long actor_index, long object_index)
  }
 }
 
-void swarm_creatures_clear_index20(long perception_index);
-
 /* Keeps the loaded BSP but clears the leaf and cluster. */
 PRIVATE inline void location_make_empty(s_location *location)
 {
@@ -458,8 +464,6 @@ PRIVATE inline void location_make_empty(s_location *location)
 
 /* The iterator in ai_clump_iterators.cpp visits the actor's prop references. */
 struct s_node_view;
-void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
-s_node_view *actor_advance_contact_walk(s_iterator *iterator);
 
 // Drops everything that belongs to a structure bsp: the actor's location and path, the locations of its
 // props and its searches of mode 1, and tells the behaviors.
@@ -509,12 +513,6 @@ void actor_clear_bsp_locations(long actor_index)
  }
 }
 
-bool actor_can_activate(long actor_index);
-void squad_add_actor(long actor_index, short squad_index, bool keep_team);
-void squad_remove_actor(long actor_index, bool keep_count);
-void actor_add_to_unassigned_list(long actor_index);
-void actor_remove_from_unassigned_list(long actor_index);
-
 // Moves the actor to another squad, or to the unassigned list for a squad_index of -1. An actor that cannot
 // be active now also goes to that list; +0x34 keeps the squad it is to join later.
 // @retail 0x1e3400
@@ -538,9 +536,6 @@ void actor_reassign_squad_membership(long actor_index, short squad_index)
   *(long *)((byte *)actor + 0x34) = squad_index;
  actor_add_to_unassigned_list(actor_index);
 }
-
-void dynamic_firing_points_set_owner(long actor_index, long owner_index);
-void command_script_forget_object(long actor_index, long object_index);
 
 // Makes the actor forget an object that is deleted, such as its vehicle, the holder of its weapon or what
 // blocks its path, and tells its behaviors and its command script.
@@ -588,12 +583,6 @@ void actor_on_object_deleted(long actor_index, long object_index)
  command_script_forget_object(actor_index, *object_reference);
 }
 
-void dynamic_firing_points_detach_actor(long actor_index);
-void location_find_for_position(s_location *location, point3f const *point);
-struct s_bsp3d;
-extern s_bsp3d *g_structure_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
-
 struct s_actor_leaf_view
 {
  short cluster;
@@ -604,16 +593,6 @@ struct s_actor_bsp_view
  byte field_0[0x30];
  s_actor_leaf_view *leaves;
 };
-
-bool actor_update_bsp_locations(long actor_index);
-
-extern void *g_ai_assault_state;
-void command_script_clear_queue(long actor_index);
-void clump_detach_member(long clump_index, long actor_index);
-void record_pool_release(s_record_pool *pool, long index);
-void actor_on_actor_removed(long actor_index, long object_index);
-void dynamic_firing_points_detach_actor(long actor_index);
-void swarm_leader_detach(long actor_index);
 
 /* Stops behaviors, leaves joints, squad and clump, releases props and firing positions and notifies other
    actors. Detaches the unit or swarm before freeing the actor. With value set, squad_remove_actor keeps
@@ -729,9 +708,6 @@ void __stdcall actor_release_and_unlink(long actor_index, bool value)
 	record_pool_release(g_actors, actor_index);
 }
 
-long __stdcall actor_create(long definition_index);
-void actor_refresh_movement_state(long actor_index);
-
 /* The behavior_class selects a default team when neither squad nor unit supplies one. */
 extern short const g_actor_default_team_table[20];
 
@@ -793,8 +769,6 @@ long __stdcall actor_initialize_unit_controller(long entry_index, long squad_ind
 	}
 	return actor_index;
 }
-
-void __stdcall swarm_leader_attach(long actor_index, long perception_index);
 
 // Does the same as actor_initialize_unit_controller for a unit or, when unit_index is -1, for the swarm
 // perception_index.
@@ -858,19 +832,4 @@ long __stdcall actor_create_with_swarm_support(long entry_index, long squad_inde
 }
 
 #include "unit_requests.h"
-
-void unit_revive(long unit_index);
-long character_vitality_settings_get(long tag_index);
-void object_set_vitality_limits(long object_index, real *body_vitality, real *shield_vitality);
-bool game_has_team_alliance(short first, short second);
-bool actor_change_activation(long actor_index, bool active);
-bool unit_dialogue_request_entry(short entry_index, short fallback_index, long unit_index, long priority, void const *extra);
-
-real random_draw_fraction(dword *seed);
-long game_time_seconds_to_ticks(real seconds);
-void *character_grenade_settings_get(long character_index, short key);
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
-void __stdcall unit_force_buttons_for_ticks(long unit_index, long ticks, long flags);
-void weapon_set_ammunition_fraction(long weapon_index, real fraction);
-void weapon_assign_ammunition_per_magazine(long weapon_index, short const *rounds);
 

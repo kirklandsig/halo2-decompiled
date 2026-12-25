@@ -10,14 +10,11 @@
 #include "globals.h"
 #include <float.h>
 #include <math.h>
+#include "render_light_setup.h"
+#include "record_pool.h"
+#include "matrix_products.h"
 
 #define k_real_epsilon 0.0001f
-
-real vector3f_normalize_get_length(vector3f *v);
-void record_pool_release(s_record_pool *data, long datum_index);
-matrix3x3 *matrix3x3_from_euler_angles(real yaw, real pitch, real roll, matrix3x3 *out);
-matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
-vector3f *matrix3x3_apply_to_vector(matrix3x3 const *m, vector3f const *v, vector3f *out);
 
 /* What a shape comes from, copied into the result of a test: the object, the packed key of the BSP in its
    collision model, the surface, the surface's flags, its breakable surface number and its material. */

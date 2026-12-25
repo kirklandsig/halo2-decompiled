@@ -2,6 +2,8 @@
 // This callback copies the first field of a shape description into the
 // shape's user value at offset 8.
 
+#include "havok_shape_user_value_import.h"
+
 struct c_havok_shape_user_value
 {
 	char unknown0[8];

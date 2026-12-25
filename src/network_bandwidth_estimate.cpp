@@ -12,9 +12,7 @@
 #include "real_math_types.h"
 #include <xtl.h>
 #include <string.h>
-
-struct s_network_observer;
-void network_observer_reset_bandwidth(s_network_observer *observer);
+#include "network_bandwidth_estimate.h"
 
 /* Bandwidth estimates, session latency and connection quality use the same trimmed mean.
    The configured fraction comes off each end of the sorted samples. Callers must supply
@@ -87,8 +85,6 @@ void bandwidth_estimate_begin_measurement(void)
 	}
 }
 
-void network_observer_set_voice_capacities(s_network_observer *observer);
-
 struct s_estimate_configuration
 {
 	real trim;
@@ -102,8 +98,6 @@ struct s_estimate_configuration
 	long step;
 };
 
-
-void bandwidth_estimate_recalculate(void);
 
 struct s_bandwidth_sample
 {
@@ -139,8 +133,6 @@ void __stdcall bandwidth_estimate_add_probe_result(const byte *data)
 	memcpy(global_preferences_globals.current.bandwidth_samples, g_transport_and_bandwidth_globals.bandwidth_samples, sizeof(g_transport_and_bandwidth_globals.bandwidth_samples));
 	global_preferences_globals.dirty = true;
 }
-
-bool network_observer_get_bandwidth(s_network_observer *observer, long *sent, real *ratio, long *received);
 
 // The observer puts the peak rate in sent and the smoothed rate in received, both in bits per second.
 // After the minimum time, the sample qualifies if both rates meet the estimate or the fraction

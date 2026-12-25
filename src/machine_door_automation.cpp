@@ -5,16 +5,14 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "machine_door_automation.h"
+#include "object_queries.h"
+#include "simulation_entity_create.h"
 
 struct s_machine_flags_view
 {
 	byte unknown000[0x1cc];
 	dword flags;
 };
-
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-void object_wake_with_parents(long object_index);
 
 // Clearing bit 0 lets nearby units trigger the door. The door checks for them every fourth tick on the host.
 // @retail 0x107590

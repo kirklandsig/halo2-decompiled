@@ -4,6 +4,14 @@
 #include "base_definitions.h"
 #include "effects.h"
 #include "vector_products.h"
+#include "particle_spawning.h"
+#include "particle_spawn_parameters.h"
+#include "particle_simulation_and_rendering.h"
+#include "record_pool.h"
+#include "particle_locations.h"
+#include "matrix_products.h"
+#include "particle_motion_rules.h"
+#include "particle_effects.h"
 
 // @flags /O2 /arch:SSE /Gr
 
@@ -69,10 +77,6 @@ public:
 };
 
 struct s_particle_spawn_definition;
-struct s_particle_spawn_state;
-void particle_initialize_at_point(s_particle_spawn_definition const *definition, s_particle_spawn_state *particle,
-	point3f const *position, real const *values, vector3f const *velocity);
-void __stdcall particle_evaluate_inputs(dword mask, void *system, void *location, void const *particle, real *values);
 
 #if GAME_BUILD
 /* The PC version works in double precision here, because the original keeps the number in a wider register
@@ -171,9 +175,6 @@ struct s_particle_emitter_initial_state
 	byte field_10[0x4c - 0x10];
 };
 
-struct s_particle_emitter_datum;
-void particle_location_link_emitter(s_particle_emitter_datum *emitter, long *first_index, long *last_index);
-
 // Creates the location's first emitter if needed and emits one particle from it.
 // @retail 0x248cc0
 void particle_location_emit_particle(s_particle_location_emitters *location, s_particle_spawn_inputs *values, s_particle_system_datum *system,
@@ -232,9 +233,6 @@ public:
 };
 
 struct s_particle_velocity_view;
-struct s_particle_impact;
-void particle_initialize_from_shape(real const *values, s_particle_spawn_state *particle, s_particle_spawn_definition const *definition, s_particle_system_datum const *system);
-vector3f *matrix3x3_apply_to_vector(matrix3x3 const *matrix, vector3f const *vector, vector3f *out);
 /* A placement's material index. It is passed as an object to match the original's code. */
 class c_placement_value
 {
@@ -242,9 +240,6 @@ public:
 	c_placement_value(short value) : m_value(value) {}
 	short m_value;
 };
-
-void placement_set(s_placement *placement, point3f const *position, vector3f const *direction, vector3f const *up, c_placement_value value);
-void particle_trigger_effect(s_particle_velocity_view const *particle, long definition_index, dword group, long tag_index, s_particle_impact const *impact);
 
 struct s_particle_surface_hit
 {

@@ -13,6 +13,13 @@
 #include "sound_stream_codecs.h"
 #include "sound_mixbins.h"
 #include "slot_handler.h"
+#include "sound_driver_channels.h"
+#include "tag_function.h"
+#include "xmemalloc_overrides.h"
+#include "sound_gain_curves.h"
+#include "biped_airborne.h"
+#include "sound_random_parameters.h"
+#include "sound_effects_image.h"
 
 typedef char check_sound_driver_globals_size[sizeof(s_sound_driver_globals) == 0x2ad8 ? 1 : -1];
 typedef char check_sound_driver_direct_sound[offsetof(s_sound_driver_globals, direct_sound) == 0x2ab0 ? 1 : -1];
@@ -20,9 +27,6 @@ typedef char check_sound_driver_reverbs[offsetof(s_sound_driver_globals, reverbs
 
 /* the two codecs of the streams (sound_stream_codecs.cpp), used here as c_sound_stream_codec */
 class c_wma_codec;
-class c_pcm_codec;
-extern c_wma_codec g_sound_stream_wma_codec;
-extern c_pcm_codec g_sound_stream_pcm_codec;
 
 /* Which channels are in which state, a bit for each, and which of the standard voices are free. The states
    of a stream are 0 stopped, 1 out of chunks, 2 one chunk queued and 3 two chunks queued. The first and
@@ -34,9 +38,6 @@ struct s_sound_driver_channel_usage
 	long last_channel[3];
 	dword free_voices[2];
 };
-
-struct s_tag_data;
-real tag_function_evaluate(s_tag_data const *function, real input, real range);
 
 /* an impulse: which of the two buffers plays it, its curve, and an identifier of the curve by which the
    driver knows whether the buffer already holds it */
@@ -407,8 +408,6 @@ public:
 	void release_decoder();
 };
 
-extern void *g_sound_driver_static_block;
-
 /* the effects image of the sound processor (network_voice.h) */
 struct s_voice_effects
 {
@@ -556,9 +555,6 @@ void sound_driver_apply_effect_blocks(dword size, dword const *buffer)
 	}
 }
 
-long sound_gain_to_decibels(real gain);
-real real_inverse_lerp_clamped(real lower, real upper, real value, bool clamp);
-
 struct s_sound_random_parameter
 {
 	real lower;
@@ -599,8 +595,6 @@ struct s_sound_channel_parameters
 };
 
 typedef char check_channel_effect_size_offset[offsetof(s_sound_channel_parameters, effect_data_size) == 0x41c ? 1 : -1];
-
-real sound_evaluate_random_parameter(s_sound_random_parameter const *parameter, dword *seed, real interpolation);
 
 // Sets the filter of a channel when interpolation has changed, and sends the effect data. With force, for a
 // new sound, it also sets the oscillations and clears everything that the sound does not use. Filter mode 2
@@ -766,8 +760,6 @@ void sound_driver_set_reverb(long effect_index, s_sound_driver_reverb const *rev
 
 /* the effect of the sound processor that makes each of the two reverbs */
 PRIVATE long const g_sound_driver_reverb_effect_table[] = { 9, 8 };
-
-void sound_effects_restore_unused(void);
 
 static __forceinline real sound_occlusion_overlap(s_sound_driver_occlusion const *occlusion, real const *range)
 {
@@ -1001,8 +993,6 @@ void sound_driver_set_listener(s_sound_listener const *listener)
 
 /* how many times the sound processor has been reset, counted by the sound library */
 extern "C" DWORD g_dwDirectSoundDeltaPanicCount;
-
-void sound_effects_reload_image(void);
 
 // Reloads effects after a sound processor reset and lets the sound device do its work. A stream out of
 // chunks is flushed only when status bit 16 is clear. The identical cases match the original's code.

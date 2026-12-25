@@ -133,4 +133,15 @@ struct c_entry_table
 	void capture_from_game(dword identifier);
 };
 
+/* Brings the state of every changed entity up to date with the game and marks what really changed to be
+   sent. The host does this once a frame. */
+void __fastcall entry_table_flush_updates(c_entry_table *table);
+
+long __fastcall entity_table_new_entity(c_entry_table *table, long handler_index);
+
+/* Fills up to four entries only after the whole chain has handles. On failure the data and state blocks
+   are freed, but replication_table_create_chain leaves any slots it already reserved in use. */
+bool __fastcall entity_table_new_entities(
+	long *identifiers, c_entry_table *table, long count, long const *handler_indices);
+
 #endif

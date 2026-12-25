@@ -8,6 +8,7 @@
 #include "globals.h"
 #include <xtl.h>
 #include <string.h>
+#include "game_state_lifecycle.h"
 
 #define ARENA (game_state_globals.arena)
 

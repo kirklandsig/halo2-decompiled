@@ -9,6 +9,9 @@
 #include "vector_magnitudes.h"
 #include <math.h>
 #include <new>
+#include "swarm_spawn_transform.h"
+#include "quaternion_and_segment_math.h"
+#include "object_nodes_access.h"
 
 // The place where an actor is created and its settings. The constructor is in squad_management.cpp.
 // output_index is NONE for a position in the world; yaw holds the yaw and the pitch.
@@ -55,9 +58,6 @@ __forceinline void swarm_transform_spawn_direction(transform4x3f const *matrix, 
 	result->j = matrix->up.j * z + matrix->left.j * y + matrix->forward.j * x;
 	result->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
-
-vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *v);
-transform4x3f *object_nodes_get(long object_index, long *node_count);
 
 // Fills the placement of a single creature that faces the forward direction of matrix (spawn_flags 4). matrix
 // is relative to a node of the object, or to the world if there is no object. Returns false, with the

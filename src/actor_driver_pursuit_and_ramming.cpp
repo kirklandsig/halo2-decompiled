@@ -11,6 +11,21 @@
 #include "path_sector_traces.h"
 #include "real_math_types.h"
 
+#include "actor_driver_pursuit_and_ramming.h"
+#include "vocalization_selection.h"
+#include "game_time_conversion.h"
+#include "actor_movement_goals.h"
+#include "render_light_setup.h"
+#include "actor_unit_management.h"
+#include "actor_props.h"
+#include "random_fraction.h"
+#include "actor_state_and_controls.h"
+#include "character_tag_accessors.h"
+#include "multiplayer_score_tracking.h"
+#include "x87_round.h"
+#include "actor_path_movement.h"
+#include "ai_path_locations.h"
+
 /* The state of a ram: the ticks left to drive, the heading, and in timer the ticks of recovery left, or NONE
    while it still drives. */
 struct s_slot_53
@@ -66,12 +81,7 @@ struct s_tag_element_53
 	real ram_recovery_time;
 };
 
-long game_time_seconds_to_ticks(real seconds);
-bool __stdcall actor_hold_position(long actor_index);
-real vector3f_normalize_get_length(vector3f *v);
 bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot);
-bool prop_is_marked_unreachable(long prop_index);
-real random_draw_fraction(dword *seed);
 
 /* The character's settings for its vehicle (actor_get_character_vehicle_entry) as the charge reads them. */
 struct s_tag_element_52
@@ -135,8 +145,6 @@ PRIVATE __forceinline vector3f *actor_target_lead_vector(vector3f const *target_
     scaled_difference3f(actor_position->n, lead_position.n, 1.0f, direction_out->n);
     return direction_out;
 }
-
-static __forceinline long real_to_long(real value);
 
 // Sets the heading of the ram, kept level: toward where the target will be in half a second, or toward the
 // target itself when that point lies behind the actor. The run lasts ram_time, or 2.5 seconds when the
@@ -466,9 +474,6 @@ struct s_pathfinding_structure_53
 	long count;
 	s_pathfinding_data *data;
 };
-
-real actor_get_arrival_radius(long actor_index);
-void actor_update_path_location(long actor_index);
 
 // Looks 3.5 units ahead along the facing and ends the run when an edge with flag 0x400 blocks the way, or one
 // with flag 0x200 that is nearer than the arrival radius.

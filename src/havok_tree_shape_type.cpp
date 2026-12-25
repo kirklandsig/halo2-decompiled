@@ -8,10 +8,9 @@
 #include "tag_shape_tree.h"
 #include "shape_bounds_projection.h"
 #include "havok_shape_collection.h"
+#include "havok_shape_reference_descriptor.h"
 
 extern descriptor_callback const g_havok_tree_shape_callback_table[6];
-struct s_havok_shape_reference_type;
-extern s_havok_shape_reference_type g_havok_shape_reference_type;
 
 // The 12-byte description adds the tree code at offset 8 after the inherited user value and child reference.
 static s_havok_type_member const tree_members[] = {

@@ -9,6 +9,7 @@
 #include "real_math_types.h"
 #include "timed_effect.h"
 #include "render_targets.h"
+#include "timed_effects.h"
 
 s_timed_effect_globals *g_timed_effect_globals;
 long g_render_player_view_count;

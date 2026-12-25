@@ -1,0 +1,24 @@
+/* Turns colors with components from 0 to 1 into 32 bit pixels: 8 bits each for alpha, red, green and blue,
+   with alpha on top. */
+
+#ifndef COLOR_PACKING_H
+#define COLOR_PACKING_H
+
+#include "base_definitions.h"
+
+struct color4f;
+struct color3f;
+
+/* The rounded components are combined without masks. Out-of-range RGB values can set bits in higher bytes. */
+dword __cdecl pack_color4f(const color4f *color);
+
+/* Packs a color without alpha; the top byte of the pixel is 0. Each component keeps only its low 8 bits. */
+dword __cdecl pack_color3f(const color3f *color);
+
+/* Only the low eight bits of each rounded component, including the separate alpha, reach the pixel. */
+dword __cdecl pack_alpha_and_color3f(real alpha, const color3f *color);
+
+/* Packs an alpha alone; the color is black. */
+dword __cdecl pack_alpha(real alpha);
+
+#endif

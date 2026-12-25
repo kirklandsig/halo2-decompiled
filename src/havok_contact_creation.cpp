@@ -5,26 +5,18 @@
 #include "globals.h"
 #include "havok_components.h"
 #include "impacts.h"
+#include "havok_contact_creation.h"
+#include "havok_bsp_surface_shapes.h"
+#include "game_state_module_callbacks.h"
+#include "havok_material_pair.h"
+#include "havok_world.h"
+#include "havok_component_impacts.h"
+#include "havok_component_impact_list.h"
 
 struct s_havok_material_body;
 struct s_havok_cd_body;
 struct s_havok_impact_contact;
 struct s_havok_component_contact_view;
-class c_havok_contact_manager_view;
-extern short g_havok_default_material_index;
-extern s_record_pool *g_impacts;
-void havok_combine_contact_materials(real *, real *, short *, short *, s_havok_material_body *, s_havok_material_body *, long, long);
-long havok_cd_body_shape_key_get(s_havok_cd_body const *);
-long havok_entity_property_2002_get(hkEntity const *);
-long __stdcall havok_component_contact_add(s_havok_component *, short, void const *,
-    long, long, long, char, hkEntity *, hkEntity *, real, real, short, short);
-void havok_component_update_contact(s_havok_component_contact_view *, c_havok_contact_manager_view *, bool, bool, long, long);
-long havok_component_impact_find(s_havok_component *, s_havok_impact_contact const *, bool);
-bool havok_component_impact_make_room(long, s_havok_component *, real);
-bool impact_components_valid(long, long);
-real impact_distance_squared_to_nearest_player(point3f const *, long);
-long impact_new(s_impact_data const *, long);
-void havok_component_impact_add(s_havok_component *, long);
 
 // The surface index and flags are read only for a single collision surface (shape type 0x18).
 class c_havok_impact_shape_view

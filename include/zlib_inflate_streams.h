@@ -124,4 +124,10 @@ enum
 void zlib_block_decoder_reset(s_block_state *blocks, s_inflate_stream *stream, dword *checksum);
 long zlib_inflate_stream_run(s_inflate_stream *stream, long flush);
 
+/* Inflates source into destination in one pass. destination_size is the room on entry and the unpacked
+   size on return; it is unchanged if inflating fails. */
+long __stdcall zlib_unpack_buffer(
+	byte *destination, long *destination_size, byte const *source, long source_size,
+	block_allocate allocate, block_free release, void *opaque);
+
 #endif

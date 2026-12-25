@@ -17,6 +17,31 @@
 #include "object_queries.h"
 #include "prop_tracking_samples.h"
 
+#include "record_pool.h"
+#include "actor_behavior.h"
+#include "actor_object_knowledge.h"
+#include "ai_dialogue_requests.h"
+#include "actor_props.h"
+#include "render_light_setup.h"
+#include "simulation_entity_create.h"
+#include "actor_behavior_x87.h"
+#include "view_projection_and_weather.h"
+#include "actor_path_maneuvers.h"
+#include "unit_animation_control.h"
+#include "actor_object_lookup.h"
+#include "ai_clump_iterators.h"
+#include "ai.h"
+#include "character_tag_accessors.h"
+#include "random_fraction.h"
+#include "actor_threat_assessment.h"
+#include "location_queries.h"
+#include "vehicles.h"
+#include "ai_path_locations.h"
+#include "actors_sse.h"
+#include "actor_state_and_controls.h"
+#include "pathfinding_surfaces.h"
+#include "path_sector_traces.h"
+
 /* The prop types: 1 enemy, 2 ally, 3 projectile, 4 vehicle without an actor, 6 body of an enemy, 7 body of an
    ally. Only the enemy type demands a tracking (mode 2). */
 s_prop_type_entry g_ai_prop_types_table[9] =
@@ -79,15 +104,6 @@ s_actor_type_definition *g_actor_types_table[] =
 	&g_ai_archetype_crew, &g_ai_archetype_flood, &g_ai_archetype_infection, &g_ai_archetype_flood_carrier, &g_ai_archetype_sentinel, &g_ai_archetype_sentinel, &g_ai_archetype_grunt, &g_ai_archetype_mounted_weapon,
 	&g_actor_type_brute, &g_actor_type_prophet, &g_ai_archetype_bugger, &g_actor_type_juggernaut
 };
-
-bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
-bool __stdcall actor_update_object_knowledge(long actor_index, long prop_ref_index, long a, long b, long c, long d);
-bool ai_dialogue_request_actor_line(short type, long actor_index, s_ai_event_payload const *data, long target_index, long unknown);
-bool clump_can_announce_search(long prop_index, long actor_index, long clump_index);
-void prop_tracking_release(long actor_index, long prop_ref_index);
-void prop_search_reset(long prop_ref_index);
-real vector3f_normalize_get_length(vector3f *v);
-point3f *object_get_world_position(long object_index, point3f *result);
 
 /* the clumps of g_clumps (0x50 bytes) as the props see them */
 struct s_clump_prop_view
@@ -163,12 +179,6 @@ void prop_announce_allegiance_change(long prop_ref_index, long actor_index)
 		}
 	}
 }
-
-short actor_behavior_find_level(long owner_index, short type);
-bool clump_can_announce_reacquisition(long clump_index, long actor_index, long prop_index);
-bool __stdcall vocalization_request(short type, long unit_index, long target_index, long unknown, short unknown2, s_ai_event_payload const *data);
-real normalize2d(point2f *v);
-bool actor_request_animation(long actor_index, long animation, long const *target);
 
 // Records only stronger surprises. At level 3 or above the actor requests retreat behavior 0x43 and
 // line 0x27. If free to act, it requests a front or rear animation when the horizontal direction to
@@ -1008,12 +1018,6 @@ bool prop_ref_can_test_perception(s_prop_datum *datum)
 	return result;
 }
 
-long actor_get_for_object(long object_index);
-long clump_ensure_actor_prop_reference(long object_index, long actor_index, short type);
-struct s_node_view;
-void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
-s_node_view *actor_advance_contact_walk(s_iterator *iterator);
-
 /* Returns the actor's reference to a prop it has noticed, for an object or for the swarm the object belongs
    to, or NONE. */
 // @retail 0x25d770
@@ -1086,7 +1090,6 @@ long actor_resolve_object_prop(long object_index, long actor_index, bool create)
 	return result;
 }
 
-bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short unknown);
 long prop_tracking_allocate(long actor_index, long prop_ref_index, short priority);
 
 // Notices an unknown prop or allocates tracking for a known one and returns the tracking index. The last
@@ -1112,9 +1115,6 @@ struct s_seated_unit_view
 	byte unknown018[0x1fc - 0x18];
 	short seat_index;
 };
-
-bool __stdcall vocalization_request(short type, long unit_index, long target_index, long unknown, short unknown2, s_ai_event_payload const *data);
-s_ai_player *ai_player_get(long player_index);
 
 /* Requests a vehicle exit with line 0x6a for a driver, 0x6b for a gunner or 0x6c for a passenger.
    If accepted, the actor waits 15 seconds before reentry. A player with an AI record gets a five-second
@@ -1190,18 +1190,6 @@ struct s_character_prop_view
 	byte unknown00[0xc];
 	real chance;
 };
-
-long character_movement_settings_get(long index);
-real random_draw_fraction(dword *seed);
-
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-struct s_perception_origin_view;
-struct s_object_motion_view;
-short actor_rate_audibility(long actor_index, s_perception_origin_view const *origin, point3f const *point,
-	s_location const *location, short type, short mode);
-short actor_rate_visual_detection(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range);
-void prop_sample_object_motion(long object_index, s_object_motion_view *result);
 
 // Deaf squads hear nothing. Otherwise gunfire (event 1) and event 2 score 3. For other sounds, mounted
 // weapons (class 15) are silent and occupants use the vehicle's sound. Campaign modifier 14 gives
@@ -1316,15 +1304,6 @@ void actor_set_dive_eligibility(long actor_index, long prop_ref_index)
 		}
 	}
 }
-
-bool location_point_is_submerged(s_location const *location, point3f const *point, short *zone_index);
-long ai_resolve_vehicle_parent(long object_index);
-bool vehicle_is_ai_collision_hazard(long vehicle_index);
-bool path_can_use_ground_contact(long object_index);
-struct s_location_target_view;
-void path_get_target_location(long object_index, s_location_target_view *target);
-long object_get_root(long object_index);
-bool actor_is_engaged_in_combat(long actor_index);
 
 // Refreshes the state of a prop from its object, at most once per tick, and reports whether it did.
 // event_type 1 means that the object has fired. The second test for a gunner never holds, because it
@@ -1474,9 +1453,6 @@ bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short pr
 	return true;
 }
 
-void __stdcall prop_update_path_location(long prop_index);
-void actor_set_alert_state(long actor_index, short mode);
-
 // Below alert state 3, the actor places an enemy at the ally's body. It picks the first player enemy
 // or the last enemy below the fixed distance limit, which never shrinks. If the update fails it sets
 // alert state 3. Either way it requests a visit (behavior 0x64) for the next two seconds.
@@ -1530,9 +1506,6 @@ void __stdcall actor_on_finding_ally_body(long actor_index, long body_prop_ref_i
 	long default_request_ticks = real_to_long(g_game_time_globals->ticks_per_second * 2.f);
 	actor_behavior_queue_request(actor_index, 0x64, (short)default_request_ticks, 3, 0x68, NONE, 0);
 }
-
-long pathfinding_get_current_block(void);
-long __stdcall path_find_sector_below(point3f const *point, s_path_node_position *output, long unused);
 
 PRIVATE inline void actor_projectile_scale_velocity(vector3f const *vector, real scale, vector3f *out)
 {
@@ -1600,10 +1573,6 @@ void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 		}
 	}
 }
-
-bool prop_has_strong_actor(long node_index);
-bool prop_has_powerful_weapon(long node_index);
-void clump_record_enemy_sighting(long prop_index, long clump_index, bool immediate, bool *available, bool *first, bool *notify);
 
 // A player sighting sets squad flag bit 3. A new ally's body may prompt a visit. Enemy callouts favor
 // a powerful weapon (0xb), then a seated unit (6), the clump's first enemy (0xa), a strong enemy (7)
@@ -1680,8 +1649,6 @@ void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool
 		actor_announce_target_reacquired(actor_index, prop_ref_index);
 	}
 }
-
-void *actor_get_character_situation_entry(long actor_index);
 
 // Chooses the reaction to a prop that the actor has noticed: a new projectile, something it sees, or
 // something it does not see, at which it looks for one second. A new enemy closer than the distance in the

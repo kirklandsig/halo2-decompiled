@@ -8,6 +8,8 @@
 #include "base_definitions.h"
 #include "data_array.h"
 #include "screen_widgets.h"
+#include "screen_parameters.h"
+#include "ui_drawing_and_resources.h"
 
 /* Game results identify each player with three words of 32 bits each. */
 struct s_id_triplet
@@ -25,8 +27,6 @@ struct s_message
 	byte unknown10[0xc];
 	void (__stdcall *callback)(s_message *message);
 };
-
-void screen_parameters_initialize(s_message *message, word type, dword *id, short user_flags, long channel, long window_slot, long load_proc);
 
 /* An input event, as s_widget_event (screen_widgets.h). Some functions take a list item in its place; index
    is then the item's datum. */
@@ -182,16 +182,10 @@ public:
 	long m8a8;
 };
 
-/* The buffer must hold 256 characters. */
-word *unicode_string_format(word *buffer, const word *format, ...);
-void list_assign_initial_records(c_widget *widget);
 void list_notify_focus(void *item, c_widget *widget);
 bool list_has_items_above(c_widget *widget);
 bool list_has_items_below(c_widget *widget);
 inline c_widget *list_find_selected_row(c_widget *widget) { return (c_widget *)((c_ui_item_list *)(void *)widget)->get_focused_item(); }
-void delegate_broadcast_widget_activation(void *list, s_event **event, long *key);
-/* A negative direction moves up. Zero or a positive direction moves down. */
-void list_move_selection(c_widget *widget, char direction);
 
 /* Sprite drawing uses the image dimensions in pixels. */
 struct s_sprite_element
@@ -250,25 +244,14 @@ struct s_bounds
 };
 
 struct s_name_request;
-void player_slot_get_online_user(long player, dword *out);
-bool online_is_logged_on();
-bool session_lobby_is_campaign();
-bool session_lobby_is_offline();
-bool player_slot_is_guest(long player);
-void unicode_string_to_ascii(const word *source, char *destination, long maximum_count);
-void __stdcall window_manager_set_target_player(s_name_request *request, long flag);
 struct short_rectangle2d;
 void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short *y);
-bool widget_is_transitioning(c_widget *widget);
 inline long list_get_skin_index(c_widget *widget) { return ((c_ui_item_list *)(void *)widget)->get_skin_index(); }
 s_sprite_placement *ui_definition_get_skin(short index);
 inline real widget_get_depth(c_widget *widget) { return ((c_ui_widget *)(void *)widget)->get_depth(); }
 struct short_rectangle2d;
 s_float_rect *ui_project_rectangle(s_float_rect *rect, real depth, short_rectangle2d const *bounds);
 void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect *to, dword color, long a, long b);
-
-/* The UI globals supply the string list for this lookup (ui_drawing_and_resources.cpp). */
-void ui_definition_get_string(long string_handle, word *buffer);
 
 /* The buffer holds one localized UI string, including its terminator. */
 struct s_global_string_buffer

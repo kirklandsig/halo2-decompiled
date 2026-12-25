@@ -3,6 +3,11 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include <stddef.h>
+#include "particle_sprite.h"
+#include "color_conversion.h"
+#include "color_packing.h"
+#include "shader_pass_parameters.h"
+#include "camera_director_and_spectator.h"
 
 // @flags /O2 /arch:SSE /Gr
 
@@ -80,10 +85,6 @@ typedef char check_draw_sprite_frame[sizeof(s_draw_sprite_frame)==0x20?1:-1];
 
 real particle_evaluate_scalar_property(s_particle_property const *, real const *);
 void particle_evaluate_color_property(s_particle_property const *, real const *, color3f *);
-color3f *unpack_color3f(dword, color3f *);
-dword __cdecl pack_color4f(color4f const *);
-long real_floored_to_long(real);
-void effect_sprite_draw_quad(point3f *,point3f *,real,real,dword,real,real *,real *,real *);
 
 // Bit 0 flips left to right, bit 1 top to bottom.
 PRIVATE inline long sprite_flip(s_draw_sprite_definition const *definition,s_draw_sprite_seed const *seed)

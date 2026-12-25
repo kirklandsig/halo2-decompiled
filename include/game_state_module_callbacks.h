@@ -14,50 +14,45 @@ struct s_havok_body_observer_list
 	void havok_body_add_contact_listener(long value);
 };
 
-void network_session_manager_reset(void);
-void simulation_leave_map(void);
-void simulation_begin_map(void);
 void simulation_world_disconnect(c_simulation_world_state *world);
 void objects_detach_simulation_entities(void);
 void breakable_surface_forget_groups(void);
 void game_engine_clear_simulation_entities(void);
-void __stdcall game_engine_on_authority_change(void *p);
 void __stdcall simulation_watcher_after_game_state_load(void *a, dword b);
 void __stdcall simulation_world_rebuild_players(void *a);
 __declspec(noinline) void __stdcall sound_playback_stop(long datum, long count);
-void sound_effects_delete_all(void);
 void sound_driver_stop_all_channels(void);
-void sound_system_update_while_waiting(void);
 void looping_sounds_delete_all(void);
 void __stdcall player_slots_list_local_players(void *c, void *a, void *b);
 void __stdcall players_rebind_to_controllers(void *a, void *c);
-void camera_modes_reset(void);
-void __stdcall camera_scripting_set_enabled(byte value);
 void __stdcall bink_close_decoder(void *p);
 void bink_release_memory(void);
-void location_find_for_position(s_location *location, point3f const *point);
-void __stdcall camera_observer_reset(void *player);
-long __stdcall looping_sound_find_by_tag(long value);
-bool __fastcall looping_sound_has_detached_track(long value);
-void looping_sound_set_active_instance(long tag_index, long looping_sound_index);
 struct s_tag_iterator;
-long cache_list_find_next(s_tag_iterator *iterator);
 struct s_sound_driver_volumes;
-void sound_driver_set_volumes(s_sound_driver_volumes const *volumes);
 void sound_effect_tracks_restore(void);
-void __stdcall sound_listener_update_environments(real value);
-void havok_objects_detach_all(void);
 void havok_bsp_remove_body(void);
 void havok_bsp_release_references(void);
 void havok_bsp_create_structure_shapes(void);
-void __stdcall havok_world_add_entity(void *p, bool value);
 void havok_objects_rebuild(void);
-void __stdcall player_request_state_save_profiles(dword value);
-void __stdcall callback_ignore_argument(dword value);
 void __stdcall decal_vertex_cache_on_block_delete(long index);
 long __stdcall decal_vertex_cache_block_is_busy(long index);
-long __stdcall firing_position_hash_owner_key(long key);
-bool __stdcall firing_position_is_same_key(long a, long b);
-void __fastcall hud_messages_clear_all(void);
+
+/* Resets the sound clock and stops playback unless flag 0x20 allows it to continue. That flag keeps class
+   0x20 and, with flag 0x40, class 0x26. Other classes need a 1 at offset 0x4c and playback state 1 to
+   4. */
+void __stdcall sounds_after_load(dword flags);
+
+/* Before a load and at the end of a map, unmarks the looping sound that is the active one of its tag. */
+void __stdcall object_looping_sounds_before_load(dword flags);
+
+void __fastcall decal_vertex_cache_initialize();
+
+extern byte g_simulation_loading_game_state;
+extern byte g_camera_observer_was_reset;
+extern byte g_resource_loading_full_wait_requested;
+extern byte g_main_time_vblank_sync_overridden;
+extern s_record_pool *g_impacts;
+extern s_havok_body_observer_list *g_havok_bsp_rigid_body;
+extern void *g_havok_bsp_contact_listener;
 
 #endif

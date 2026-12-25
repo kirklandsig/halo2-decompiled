@@ -7,6 +7,8 @@
 #include <xonline.h>
 #include <xhv.h>
 #include "network_voice.h"
+#include "network_voice_mail.h"
+#include "record_pool.h"
 
 static inline bool voice_available(void)
 {

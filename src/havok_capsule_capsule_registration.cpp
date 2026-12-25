@@ -2,12 +2,10 @@
 // Havok (third-party physics library): registering the functions that handle a pair of two capsules with
 // the collision dispatcher.
 #include "havok_agent_table.h"
-
-class c_havok_capsule_capsule_agent;
-c_havok_capsule_capsule_agent *__cdecl havok_capsule_capsule_agent_create(long first_side, long second_side, long input, long value);
-void __cdecl havok_capsule_capsule_penetrations(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_capsule_capsule_closest_points(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+#include "havok_capsule_capsule_registration.h"
+#include "havok_capsule_capsule_contacts.h"
+#include "havok_capsule_capsule_queries.h"
+#include "havok_pair_linear_cast.h"
 
 // Shape type 7 denotes a capsule. The four slots select agent creation, overlap testing,
 // closest points and casting along a path, respectively.

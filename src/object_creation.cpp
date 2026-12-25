@@ -13,8 +13,26 @@
 #include "placement_identifier.h"
 #include <string.h>
 
+#include "object_creation.h"
+#include "object_default_placement.h"
+#include "object_attachment.h"
+#include "simulation_entity_create.h"
+#include "object_memory_and_update.h"
+#include "object_deletion.h"
+#include "havok_memory_pools.h"
+#include "object_type_linking.h"
+#include "object_baked_lighting.h"
+#include "object_dispatch_sse.h"
+#include "object_regions.h"
+#include "object_base_type.h"
+#include "object_transforms.h"
+#include "visibility_slots.h"
+#include "object_list.h"
+#include "havok_world.h"
+#include "damage.h"
+#include "record_pool.h"
+
 struct s_object_list;
-extern s_object_list *g_object_globals;
 
 struct s_object_create_header
 {
@@ -29,34 +47,7 @@ struct s_object_create_header
 #define OBJECT_HEADER_GET(index) (&((s_object_create_header *)g_object_headers->data)[(index) & 0xffff])
 #define OBJECT_GET(index) (OBJECT_HEADER_GET(index)->object)
 
-void __stdcall object_add_to_clusters(long object_index, long location);
-void object_wake_with_parents(long object_index);
-void __stdcall object_refresh_nodes_and_bounds(long object_index);
-bool object_find_location(long object_index, s_location *location);
-void __stdcall object_request_deletion(long object_index);
-void havok_memory_relieve_pressure();
-void object_dispatch_adjust_placement(long *placement);
-long __stdcall object_allocate(short size);
-void __stdcall object_free(long index);
-bool object_memory_append(long index, long field, short size, long alignment);
-bool object_get_lightmap_models(long index, long *render_model, long *second_index);
-bool object_dispatch_create(long index, long placement, long failed);
-void object_dispatch_finish_creation(long index);
-void object_dispatch_remove(long index);
 void object_set_variant(long index, string_handle name);
-void __stdcall object_choose_permutations(long index, dword mask);
-void __stdcall object_choose_tint_colors(long index, dword colors, color3f const *values);
-bool __stdcall object_update_tint_colors(long index);
-void object_cancel_pose_blend(long index);
-void object_adjust_node_matrices(long index);
-void __stdcall object_physics_add_to_world(long index);
-void object_widgets_and_attachments_new(long index);
-void visibility_slots_release_object(long index);
-void object_list_insert(long index);
-long objects_are_connected_to_map();
-bool havok_object_type_can_have_component(long tag);
-void object_hide_or_show(long object_index, bool flag);
-void object_set_vitality_limits(long object_index, real *body_vitality, real *shield_vitality);
 
 #define TEST_BIT(flags, bit) ((bool)(((flags) >> (bit)) & 1))
 

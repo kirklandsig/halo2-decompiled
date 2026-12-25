@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include <string.h>
+#include "string_append.h"
 
 /* Appends suffix to a string in a buffer of 0x100 characters and returns the string. What does not fit is cut
    off, and the string always stays terminated. */

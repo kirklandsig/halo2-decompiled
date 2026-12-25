@@ -3,9 +3,8 @@
    online_storage.cpp does the upload itself. */
 #include "upload_storage.h"
 #include "online_result_cache.h"
-
-void online_result_registration_clear(void);
-void online_task_close(long task_index);
+#include "online_result_upload.h"
+#include "online_tasks.h"
 
 /* An invalid list counts as zero servers even if the previous count is still cached. */
 static __forceinline long online_result_server_count(void)

@@ -7,9 +7,8 @@
 #include "real_math_types.h"
 #include "marker_search.h"
 #include "network_configuration_records.h"
-
-struct s_relevance_observers;
-real simulation_position_get_relevance(s_relevance_observers const *observers, point3f const *position, real maximum_distance);
+#include "simulation_relevance.h"
+#include "simulation_entity_create.h"
 
 __declspec(noinline) void __stdcall simulation_object_get_update_interval(long object_index, s_relevance_observers const *observers, real *relevance, long *value);
 

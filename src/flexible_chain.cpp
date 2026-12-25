@@ -13,6 +13,11 @@
 #include "normalize3d.h"
 #include "axis_rotation.h"
 #include <math.h>
+#include "flexible_chain.h"
+#include "bitmap_tag_lookups.h"
+#include "structure_location.h"
+#include "vector_angle_and_perpendicular.h"
+#include "record_pool.h"
 
 // The texture_scale value fits the sprite to the segment length. It is 0 without a bitmap.
 struct s_chain_node
@@ -88,10 +93,6 @@ struct s_chain_bitmap_view
 };
 
 s_record_pool *g_antennas;
-struct s_bitmap_element;
-s_bitmap_element *bitmap_tag_get_bitmap(long group_index, short bitmap_index);
-void location_find_for_position(s_location *location, point3f const *point);
-real vector3f_angle_between(vector3f const *a, vector3f const *b);
 typedef void (__stdcall *chain_draw_callback)(long, long);
 void transparent_queue_add_object_callback(long object_index, long chain_index, point3f const *origin, chain_draw_callback draw);
 

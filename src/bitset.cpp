@@ -3,6 +3,7 @@
    bits, the lowest bit of the first dword first. */
 
 #include "base_definitions.h"
+#include "bitset.h"
 
 /* Returns the index of the highest set bit of a value, which is its logarithm rounded down. Gives 0 for 0. */
 // @retail 0x13e3a0

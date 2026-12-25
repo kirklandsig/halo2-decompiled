@@ -5,6 +5,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "sound_playback_lookup.h"
+#include "sound_permutation_selection.h"
 
 /* the group tag 'snd!' */
 #define SOUND_TAG 0x736e6421
@@ -83,9 +85,6 @@ struct s_tag_header_globals_view
 	void *header;
 	s_tag_header_view *header_alt;
 };
-
-struct s_object_ref;
-byte *sound_definition_get_platform_playback(s_object_ref *ref);
 
 static inline s_tag_instance_view *tag_instances(void)
 {

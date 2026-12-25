@@ -5,8 +5,8 @@
 #include "havok_components.h"
 #include "ai_dialogue_requests.h"
 #include <math.h>
-
-void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
+#include "ai_player_vehicle_events.h"
+#include "object_attachment.h"
 
 // distance_squared holds the difference in x first.
 PRIVATE inline real ai_point_distance(point3f const *first_point, point3f const *second_point)

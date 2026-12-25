@@ -9,6 +9,13 @@
 #include "async.h"
 #include "language.h"
 #include "saved_game_storage.h"
+#include "saved_game_file_names.h"
+#include "string_append.h"
+#include "string_format_and_virtual_memory.h"
+#include "input_gamepads.h"
+#include "files.h"
+#include "saved_game_locations.h"
+#include "file_search.h"
 
 struct s_saved_game_file_id
 {
@@ -57,16 +64,6 @@ struct s_saved_game_file_read_parameters
 
 #define FILE_COPY_CHUNK_SIZE 0x20000
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
-
-const char *saved_game_type_get_storage_name(long type);
-long saved_game_type_size_bytes(long type);
-char *string_append_suffix(char *path, const char *name);
-char *string_format_bounded(char *buffer, long maximum_count, const char *format, ...);
-bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter);
-bool file_ref_create_on_disk(s_file_path_record *file);
-bool file_ref_truncate(s_file_path_record *file, dword position);
-bool saved_game_file_write_save_image(long type, s_saved_game_file_location *location);
-bool saved_game_file_set_location(long flags, s_saved_game_file_location *location);
 
 /* Bits 4 through 7 select the hard disk or a memory unit. */
 inline void saved_game_file_get_root(const s_saved_game_file *file, char *root)

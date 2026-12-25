@@ -4,6 +4,7 @@
 
 #include "havok_shared_deactivator.h"
 #include <new>
+#include "havok_shared_deactivator_lifetime.h"
 
 // Type descriptors and deactivators share this reference base.
 // @retail 0x3192b0

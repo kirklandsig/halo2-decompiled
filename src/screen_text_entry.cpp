@@ -11,6 +11,25 @@
 #include "slot_handler.h"
 #include "render_view_records.h"
 
+#include "screen_text_entry.h"
+#include "unicode_characters.h"
+#include "menu_screens.h"
+#include "window_manager.h"
+#include "screen_widget_core.h"
+#include "localized_string_tables.h"
+#include "user_interface_text_parser.h"
+#include "text_layout.h"
+#include "unicode_strings.h"
+#include "ui_drawing_and_resources.h"
+#include "saved_game_catalog.h"
+#include "saved_game_file_names.h"
+#include "saved_preferences.h"
+#include "player_profile_storage.h"
+#include "player_slot_state.h"
+#include "friends_and_clan_lists.h"
+#include "record_pool.h"
+#include "session_lobby.h"
+
 /* This pragma keeps the memory clears consistent with the original's code. */
 #pragma intrinsic(memset)
 #include <xtl.h>
@@ -23,34 +42,8 @@
 #include "player_slot_sign_in.h"
 #include "saved_game_storage.h"
 
-void unicode_string_copy(word *destination, const word *source, long maximum_count);
 c_ui_screen *__stdcall virtual_keyboard_screen_load(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_editing_screen_load(s_screen_parameters *parameters);
-c_ui_screen *__stdcall profile_edit_screen_load_new(s_screen_parameters *parameters);
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type1_to_gamertag(s_screen_parameters *parameters);
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type2_to_gamertag(s_screen_parameters *parameters);
-long ui_definition_get_screen_tag(long screen_id);
-s_screen_definition *screen_get_definition(c_ui_screen *screen);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-void parse_text(word *string);
-bool text_string_is_ready(word const *string, long font);
-bool unicode_character_is_private_use(word c);
-void ui_play_sound(long sound);
-void __stdcall saved_game_file_remove_from_storage(long index);
-bool saved_game_name_is_available(word *string, long type);
-void game_variant_commit_changes();
-void global_preferences_set_profile_name(long index, wchar_t const *name);
-void global_preferences_get_profile_index(long *profile_index, long controller_index);
-long __stdcall player_profile_make(long controller_index, word *name);
-bool player_profile_load(long profile_index, s_player_profile_settings *settings);
-void player_slot_sign_in_profile(long controller_index, long profile_index);
 long online_team_create(long controller_index, XONLINE_TEAM_PROPERTIES const *properties);
-void online_task_screen_open(long controller_index, long task_index, long callback, long value, long context);
-class c_online_task_screen;
-void __stdcall online_task_screen_end_clan_change(c_online_task_screen *screen);
-struct s_friend_request;
-bool friend_request_get(s_friend_request *request);
-void dialog_show_profile_storage_error(long error, short controller_flags);
 bool gamertag_valid(word *string);
 
 class c_keyboard_key_widget : public c_menu_push_button
@@ -296,8 +289,6 @@ void virtual_keyboard_open_for_variant(long controller, long mode, long type, wo
 	virtual_keyboard_set_string(keyboard, name, (short)maximum_count);
 	keyboard->save_type = type;
 }
-
-bool session_lobby_set_names(const word *machine_name, const word *session_name);
 
 /* Sets the local session name. The keyboard closes even if networking is inactive. */
 // @retail 0x238922
@@ -1484,8 +1475,6 @@ bool finish_friend_gamertag(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
-struct s_bitmap_element;
-s_bitmap_element *ui_get_cursor_bitmap(short frame_index, short sequence_index);
 #if !GAME_BUILD // On PC, globals.h reads the timer directly from the window manager to avoid a second copy.
 extern dword g_window_manager_time_ms;
 #endif

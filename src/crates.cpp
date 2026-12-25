@@ -6,6 +6,11 @@
 #include "globals.h"
 #include "data_array.h"
 #include "havok_components.h"
+#include "crates.h"
+#include "animation_frame_motion.h"
+#include "havok_phantom_forces.h"
+#include "machine_object_type.h"
+#include "object_base_type.h"
 
 struct s_crate_object_view
 {
@@ -73,8 +78,6 @@ struct s_crate_model_info_view
 
 /* s_crate_model_info_view exposes the physics model in the result of object_model_bind_transforms. */
 struct s_physics_node_matrices;
-bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
-void __stdcall havok_component_apply_phantom_forces(s_havok_component *component, real position);
 
 #define CRATE_GET(index) (((s_crate_header_view *)g_object_headers->data)[(index) & 0xffff].object)
 #define CRATE_TAG_GET(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
@@ -161,11 +164,6 @@ struct s_crate_type_definition_view
 	void *types[2];
 	byte unknown8c[0xc8 - 0x8c];
 };
-
-bool __stdcall machine_query_function_value(long object_index, long key, long value, long positive);
-struct s_object_base_type_definition;
-extern s_object_base_type_definition g_object_type_base;
-extern s_crate_type_definition_view g_object_type_crate;
 
 s_crate_type_definition_view g_object_type_crate =
 {

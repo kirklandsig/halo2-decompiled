@@ -2,6 +2,7 @@
 // The collision dispatcher uses this welding agent when the wrapped shape comes first in the pair.
 
 #include "bounded_pair_queries.h"
+#include "havok_reversed_welder_factory.h"
 
 class c_havok_reversed_convex_welder : public c_reversed_bounded_wrapper
 {

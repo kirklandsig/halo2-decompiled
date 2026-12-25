@@ -3,6 +3,7 @@
 // so a fraction of one reaches the endpoint.
 #include <math.h>
 #include <xmmintrin.h>
+#include "havok_segment_closest_points.h"
 
 // The offset points from the second closest point to the first. Its squared length uses only x, y and z.
 struct s_havok_segment_closest_points

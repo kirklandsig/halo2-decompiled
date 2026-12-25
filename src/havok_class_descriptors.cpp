@@ -6,6 +6,77 @@
 #include "descriptor_callbacks.h"
 #include <new>
 
+#include "havok_class_descriptors.h"
+#include "havok_bsp_surface_keys.h"
+#include "havok_world_object_dispatch.h"
+#include "havok_constraint_aggregate.h"
+#include "havok_multisphere_factory.h"
+#include "havok_multisphere_defaults.h"
+#include "havok_multisphere_description_cleanup.h"
+#include "havok_multisphere_description_export.h"
+#include "havok_shape_user_value_import.h"
+#include "havok_hull_description_defaults.h"
+#include "havok_hull_description_cleanup.h"
+#include "havok_triangle_support_vertex.h"
+#include "havok_shape_list_factory.h"
+#include "havok_shape_list_defaults.h"
+#include "havok_shape_list_description_cleanup.h"
+#include "havok_shape_list_export.h"
+#include "havok_shape_list_import.h"
+#include "havok_transform_volume_factory.h"
+#include "havok_transform_volume_settings.h"
+#include "havok_object_description_cleanup.h"
+#include "havok_placed_shape_settings.h"
+#include "havok_world_factory.h"
+#include "havok_world_and_body_callbacks.h"
+#include "game_subsystem_callbacks.h"
+#include "havok_world_description_callbacks.h"
+#include "havok_world_reference_collection.h"
+#include "havok_body_descriptor_factory.h"
+#include "havok_body_description_and_destruction.h"
+#include "havok_box_volume_factory.h"
+#include "havok_box_volume_defaults.h"
+#include "havok_body_and_volume_descriptions.h"
+#include "havok_type_descriptor_callbacks.h"
+#include "havok_type_description_clear.h"
+#include "havok_swept_shape_create.h"
+#include "havok_sweep_settings_defaults.h"
+#include "havok_swept_shape_configure.h"
+#include "havok_mask_filter_factory.h"
+#include "havok_mask_filter_defaults.h"
+#include "havok_mask_filter_callbacks.h"
+#include "havok_child_wrapper_defaults.h"
+#include "havok_child_wrapper_export.h"
+#include "havok_triangle_creation.h"
+#include "havok_multisphere_construction.h"
+#include "havok_tree_shape_creation.h"
+#include "havok_tree_shape_export.h"
+#include "havok_paired_shape_description.h"
+#include "havok_box_shape_factory.h"
+#include "havok_box_description_defaults.h"
+#include "havok_box_description_export.h"
+#include "havok_capsule_type_create.h"
+#include "havok_capsule_type_defaults.h"
+#include "havok_capsule_type_get_description.h"
+#include "havok_capsule_type_set_description.h"
+#include "havok_sphere_type_create.h"
+#include "havok_sphere_type_defaults.h"
+#include "havok_transform_type_create.h"
+#include "havok_transform_type_get_description.h"
+#include "havok_joint_description_export.h"
+#include "havok_joint_factories.h"
+#include "havok_deactivator_construction.h"
+#include "havok_shared_deactivator_descriptor.h"
+#include "havok_joint_description_factories.h"
+#include "havok_ragdoll_constraint.h"
+#include "havok_limited_hinge_import.h"
+#include "havok_joint_and_deactivator_defaults.h"
+#include "havok_joint_and_deactivator_settings.h"
+#include "havok_deactivator_factory.h"
+#include "havok_prismatic_description_defaults.h"
+#include "havok_shared_deactivator_lifetime.h"
+#include "havok_constraint_aggregate_placement.h"
+
 // A property is a key and a 32-bit value, 8 bytes together.
 static char const property_class_name[] = "Property";
 
@@ -21,8 +92,6 @@ registered_descriptor::registered_descriptor(descriptor_callback const *operatio
 	: descriptor(0, 0, operations, 0, 0, 0, 0, 0)
 {
 }
-
-extern c_havok_type_descriptor g_havok_base_type_descriptor;
 
 struct s_havok_object_class_descriptor
 {
@@ -40,9 +109,7 @@ s_havok_object_class_descriptor g_havok_world_object_type = {
 
 // These two descriptors are defined in havok_world_object_dispatch.cpp.
 struct s_havok_volume_class;
-extern s_havok_volume_class g_havok_query_volume_type;
 struct s_havok_constraint_class;
-extern s_havok_constraint_class g_havok_constraint_type;
 
 s_havok_object_class_descriptor g_havok_placed_shape_type = {
 	c_havok_type_descriptor(0, (long)&g_havok_query_volume_type, 0, 0x60, 0, 0, (long)transform_members, 1)
@@ -158,65 +225,9 @@ class c_havok_hull_description_storage;
 class c_havok_list_description_storage;
 struct s_havok_type_descriptor_settings;
 
-c_havok_allocated_sphere_set *__cdecl havok_multisphere_type_create(s_havok_sphere_set_info const &);
-void __cdecl havok_multisphere_type_init_description(void *);
-void __cdecl havok_multisphere_type_release_description(c_havok_multisphere_array_owner *);
-void __cdecl havok_multisphere_type_get_description(c_havok_multisphere_source const *, s_havok_multisphere_description *);
-void __cdecl havok_shape_apply_user_value(c_havok_shape_user_value *, long const *);
 s_havok_convex_hull_shape *__cdecl havok_hull_type_create(void const *);
-void __cdecl havok_hull_type_init_description(void *);
-void __cdecl havok_hull_type_release_description(c_havok_hull_description_storage *);
-void __cdecl havok_hull_type_get_description(c_havok_hull_description_source const *, s_havok_convex_hull_description *);
-c_havok_referenced_object *__cdecl havok_shape_list_create(s_havok_shape_list_info const *);
-void __cdecl havok_shape_list_init_description(void *);
-void __cdecl havok_shape_list_release_description(c_havok_list_description_storage *);
-void __cdecl havok_shape_list_export_description(c_havok_shape_list_storage const *, s_havok_shape_list_info *);
-void __cdecl havok_shape_list_apply_description(c_havok_shape_list_filters *, s_havok_shape_list_settings const *);
-c_contact_query_transform_volume *__cdecl havok_transform_volume_create(c_contact_query_transform_info const *);
-void __cdecl havok_transform_volume_info_construct(void *);
-void __cdecl havok_description_release_properties(s_havok_body_property_storage *);
-void __cdecl havok_placed_shape_get_description(c_havok_placed_query_shape const *, s_havok_placed_shape_description *);
-void __cdecl havok_placed_shape_apply_description(c_havok_placed_query_shape *, s_havok_placed_shape_description const *);
-c_havok_world *__cdecl havok_world_create_from_description(s_havok_world_settings const &);
-void __cdecl havok_world_settings_initialize(void *);
-void callback_empty();
-void __cdecl havok_world_export_settings(c_havok_world_settings_reader const *, s_havok_world_settings_snapshot *);
-void __cdecl havok_world_apply_settings(c_havok_world_settings_writer *, void const *);
-void __cdecl havok_world_collect_references(s_havok_world_reference_source const *, s_havok_object_pointer_array *);
-c_havok_rigid_body *__cdecl havok_rigid_body_create(const s_havok_body_description *);
-void __cdecl havok_body_description_initialize(void *);
-void __cdecl havok_body_export_description(c_havok_body_motion_view const *, s_havok_body_motion_description *);
-void __cdecl havok_body_import_description(c_havok_body_motion_view *, s_havok_body_motion_description const *);
-c_contact_query_bounds_volume *__cdecl havok_box_volume_create(c_contact_query_bounds_info const *);
-void __cdecl havok_box_description_initialize(void *);
-void __cdecl havok_box_volume_export(c_havok_bounds_volume_snapshot const *, s_havok_bounds_volume_description *);
-void __cdecl havok_box_volume_import(c_havok_box_volume_writer *, void const *);
-c_havok_type_descriptor *__cdecl havok_type_descriptor_create(s_havok_type_descriptor_settings const &);
-void __cdecl havok_type_description_construct(s_havok_type_description_words *);
-void __cdecl havok_type_descriptor_get_description(c_havok_type_descriptor_values const *, s_havok_type_description *);
-c_havok_swept_shape *__cdecl havok_swept_shape_create_from_settings(s_havok_swept_shape_description const &);
-void __cdecl havok_sweep_settings_construct(void *);
-void __cdecl havok_swept_shape_export_settings(c_havok_swept_shape_values_view const *, s_havok_swept_shape_values *);
-void __cdecl havok_swept_shape_apply_settings(c_havok_swept_shape *, s_havok_sweep_settings const *);
-c_havok_collision_group_filter *__cdecl havok_mask_filter_create(s_havok_mask_filter_description const &);
-void __cdecl havok_mask_filter_init_settings(void *);
-void __cdecl havok_mask_filter_export_settings(c_havok_mask_filter_view const *, s_havok_mask_filter_settings *);
-void __cdecl havok_mask_filter_apply_settings(c_havok_mask_filter_view *, const s_havok_mask_filter_settings *);
 c_havok_single_child_shape *__cdecl havok_child_wrapper_create(s_havok_child_wrapper_info const &);
-void __cdecl havok_child_wrapper_initialize_info(void *);
-void __cdecl havok_child_wrapper_export(c_havok_rounded_shape_view const *, s_havok_rounded_shape_values *);
-c_havok_allocated_triangle *__cdecl havok_triangle_type_create(s_havok_triangle_creation_info const &);
-void __cdecl havok_triangle_type_init_description(void *);
-void __cdecl havok_triangle_type_get_description(c_havok_triangle_description_source const *, s_havok_triangle_description *);
-c_shape_library_base_a *__cdecl havok_tree_type_create(s_havok_tree_shape_description const &);
-void __cdecl havok_tree_type_init_description(void *);
-void __cdecl havok_tree_type_get_description(c_havok_tree_shape_source_view const *, s_havok_tree_shape_values *);
 s_havok_paired_shape *__cdecl havok_paired_shape_create(s_havok_paired_shape_info const &);
-void __cdecl havok_paired_shape_init_description(void *);
-void __cdecl havok_paired_shape_get_description(c_havok_paired_shape_source const *, s_havok_paired_shape_description *);
-c_havok_allocated_box *__cdecl havok_box_type_create(s_havok_rounded_primitive_settings const &);
-void __cdecl havok_box_type_init_description(void *);
-void __cdecl havok_box_type_get_description(c_havok_box_description_source const *, s_havok_box_description *);
 
 // The six callbacks of a type, in this order: create an object from a description, set a description to its
 // defaults, release what a description holds, fill a description from an object, set an object from a
@@ -251,11 +262,6 @@ struct s_havok_capsule_values;
 class c_havok_capsule_target_view;
 struct s_havok_capsule_input;
 
-c_havok_allocated_capsule *__cdecl havok_capsule_type_create(s_havok_rounded_primitive_settings const &);
-void __cdecl havok_capsule_type_init_description(void *);
-void __cdecl havok_capsule_type_get_description(c_havok_capsule_source_view const *, s_havok_capsule_values *);
-void __cdecl havok_capsule_type_set_description(c_havok_capsule_target_view *, s_havok_capsule_input const *);
-
 // The capsule is the shape with two end points and a radius.
 extern descriptor_callback const g_havok_capsule_callback_table[6] =
 {
@@ -269,10 +275,6 @@ extern descriptor_callback const g_havok_capsule_callback_table[6] =
 
 class c_havok_allocated_sphere;
 class c_havok_sphere_source_view;
-
-c_havok_allocated_sphere *__cdecl havok_sphere_type_create(s_havok_rounded_primitive_settings const &);
-void __cdecl havok_sphere_type_init_description(void *);
-void __cdecl havok_sphere_type_get_description(c_havok_sphere_source_view const *, s_havok_rounded_shape_values *);
 
 // The sphere is the shape with only a radius, around the origin.
 extern descriptor_callback const g_havok_sphere_callback_table[6] =
@@ -289,10 +291,6 @@ class c_havok_transform_shape;
 struct s_havok_transform_shape_input;
 class c_havok_transform_shape_view;
 struct s_havok_transform_shape_values;
-
-c_havok_transform_shape *__cdecl havok_transform_type_create(s_havok_transform_shape_input const &);
-void __cdecl havok_transform_type_init_description(void *);
-void __cdecl havok_transform_type_get_description(c_havok_transform_shape_view const *, s_havok_transform_shape_values *);
 
 // This shape places another shape, its child, by a transform.
 extern descriptor_callback const g_havok_transform_shape_callback_table[6] =
@@ -469,46 +467,6 @@ struct s_havok_limited_hinge_description;
 struct s_havok_ragdoll_description;
 struct s_havok_deactivator_class;
 struct s_havok_deactivation_settings;
-
-extern s_havok_joint_class_record g_havok_ragdoll_type;
-extern s_havok_joint_class_record g_havok_limited_hinge_type;
-extern s_havok_joint_class_record g_havok_hinge_type;
-extern s_havok_joint_factory_descriptor g_havok_ball_socket_type;
-extern s_havok_deactivator_class g_havok_motion_deactivator_type;
-extern s_havok_joint_factory_descriptor g_havok_spring_type;
-extern s_havok_joint_factory_descriptor g_havok_prismatic_type;
-extern unsigned char g_havok_shared_deactivator_type[40];
-
-c_havok_ragdoll *__cdecl havok_ragdoll_create(s_havok_ragdoll_description const *);
-void __cdecl havok_ragdoll_description_initialize(void *);
-void __cdecl havok_ragdoll_export_description(c_havok_ragdoll const *, s_havok_ragdoll_description *);
-void __cdecl havok_import_ragdoll(c_havok_ragdoll *, s_havok_ragdoll_description const *);
-c_havok_limited_hinge *__cdecl havok_limited_hinge_create(s_havok_limited_hinge_description const *);
-void __cdecl havok_limited_hinge_description_initialize(void *);
-void __cdecl havok_limited_hinge_export(c_havok_limited_hinge const *, s_havok_limited_hinge_description *);
-void __cdecl havok_import_limited_hinge(c_havok_limited_hinge *, s_havok_limited_hinge_description const *);
-c_havok_hinge *__cdecl havok_hinge_create(s_havok_hinge_description const *);
-void __cdecl havok_hinge_description_initialize(void *);
-void __cdecl havok_hinge_export_description(c_havok_hinge const *, s_havok_hinge_description *);
-void __cdecl havok_import_hinge(c_havok_hinge *, s_havok_hinge_description const *);
-c_havok_ball_socket *__cdecl havok_ball_socket_create(c_component_joint_snapshot_4 const *);
-void __cdecl havok_ball_socket_description_initialize(void *);
-void __cdecl havok_ball_socket_export(c_havok_ball_socket *, c_component_joint_snapshot_4 *);
-void __cdecl havok_ball_socket_import(c_havok_ball_socket *, c_component_joint_snapshot_4 const *);
-c_havok_motion_deactivator *__cdecl havok_deactivator_create(s_havok_deactivation_settings const *);
-void __cdecl havok_deactivator_settings_initialize(void *);
-void __cdecl havok_deactivator_export_settings(c_havok_motion_deactivator *, s_havok_deactivation_settings *);
-void __cdecl havok_deactivator_import_settings(c_havok_motion_deactivator *, s_havok_deactivation_settings const *);
-c_havok_spring *__cdecl havok_spring_create(c_component_joint_snapshot_3 const *);
-void __cdecl havok_spring_description_initialize(void *);
-void __cdecl havok_spring_export_description(c_havok_spring *, c_component_joint_snapshot_3 *);
-void __cdecl havok_spring_import_description(c_havok_spring *, c_component_joint_snapshot_3 const *);
-c_havok_prismatic *__cdecl havok_prismatic_joint_create(c_component_joint_snapshot_5 const *);
-void __cdecl havok_prismatic_description_initialize(void *);
-void __cdecl havok_prismatic_export_description(c_havok_prismatic *, c_component_joint_snapshot_5 *);
-void __cdecl havok_prismatic_import_description(c_havok_prismatic *, c_component_joint_snapshot_5 const *);
-c_havok_shared_deactivator *__cdecl havok_deactivator_create_no_sleep();
-void __cdecl havok_construct_constraint_aggregate(void *);
 
 extern descriptor_callback const g_havok_ragdoll_callback_table[6] =
 {

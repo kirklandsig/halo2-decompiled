@@ -6,6 +6,7 @@
 #include "base_definitions.h"
 #include "visibility_slot.h"
 #include <string.h>
+#include "visibility_slots.h"
 
 typedef void *(__fastcall *constructor_proc)(void *);
 

@@ -7,8 +7,6 @@
 #include <string.h>
 #include "async.h"
 
-s_job_node *async_task_node_allocate(void);
-
 // The callback of a work task: runs the work function, whose result tells whether the task has finished.
 // @retail 0x1a17b0
 PRIVATE long __stdcall async_task_execute_work(s_async_task *task)

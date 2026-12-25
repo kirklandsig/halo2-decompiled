@@ -3,6 +3,8 @@
 
 #include "base_definitions.h"
 #include "slot_handler.h"
+#include "actor_unit_availability.h"
+#include "unit_animation_control.h"
 
 /* An actor without a unit has no animation blocking new actions. */
 // @retail 0x1f50e0

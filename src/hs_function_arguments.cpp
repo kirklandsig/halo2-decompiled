@@ -6,6 +6,8 @@
 #include "globals.h"
 #include "data_array.h"
 #include "hs.h"
+#include "hs_scheduler.h"
+#include "hs_script_execution.h"
 
 /* The frame's local storage starts at byte 0x0e, immediately after the size. */
 struct s_hs_macro_frame
@@ -36,11 +38,6 @@ struct s_hs_macro_expression
 	byte unknown0c[4];
 	long value;
 };
-
-extern s_record_pool *g_hs_threads;
-extern s_record_pool *g_hs_expression_nodes;
-
-void hs_thread_evaluate_expression(long thread_index, long *result, long expression_index);
 
 static inline s_hs_macro_thread *hs_macro_thread_get(long thread_index)
 {

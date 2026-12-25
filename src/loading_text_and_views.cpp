@@ -8,6 +8,13 @@
 #include "language.h"
 #include <stdio.h>
 #include <stdarg.h>
+#include "loading_text_and_views.h"
+#include "vector_basis_and_quaternion.h"
+#include "shader_pass_parameters.h"
+#include "window_manager_events.h"
+#include "view_projection_and_weather.h"
+#include "render_lights_shadows_sky.h"
+#include "render_visibility_lists.h"
 
 PRIVATE inline long ustrnlen(wchar_t const *string, long maximum_count)
 {
@@ -121,24 +128,12 @@ struct s_render_camera_source
 	byte field_38[0x1c];
 };
 
-extern vector3f *g_real_math_down3d;
 struct s_display_setup
 {
     byte flag;
     short_rect_pair screen_rectangles;
 };
-extern s_display_setup g_render_display_setup;
 extern long g_geometry_cache_wait_frame_count;
-
-long window_manager_away_from_main_menu(void);
-void split_screen_choose_grid(long view_count, long layout, s_grid_pair *grid);
-void split_screen_place_view(long view_index, s_grid_pair const *grid, s_grid_pair *span,
-	long view_count, long layout, s_grid_pair *position);
-void split_screen_get_view_bounds(s_view_grid_point const *position, s_view_grid_point const *grid,
-	s_view_grid_point const *span, short_rect *outer, short_rect *inner);
-void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement const *source, s_view_grid_size const *span, s_view_grid_size const *grid);
-void render_set_split_screen_detail(long view_count);
-void cluster_predict_visible_resources(long cluster_index);
 
 // A player's grid cells determine the screen bounds and the scale of the field of view.
 // Layout 0 is a single view, 1 is a standard split and 2 is a widescreen split.

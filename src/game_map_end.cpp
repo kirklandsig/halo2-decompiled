@@ -3,6 +3,7 @@
 
 #include "game_subsystem_callbacks.h"
 #include "globals.h"
+#include "game_map_end.h"
 
 /* an entry of g_game_subsystem_callback_table, seen from its map end callback on */
 struct s_subsystem_map_end_entry

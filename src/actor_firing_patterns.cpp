@@ -11,8 +11,19 @@
 #include "props.h"
 #include "vector_products.h"
 
-struct s_prop_tracking_view;
-s_prop_tracking_view *prop_view_get_by_index(long index);
+#include "actor_firing_patterns.h"
+#include "vocalization_selection.h"
+#include "actor_props.h"
+#include "actor_unit_management.h"
+#include "game_difficulty_table.h"
+#include "multiplayer_score_tracking.h"
+#include "creature_object_type.h"
+#include "unit_object_type.h"
+#include "character_tag_accessors.h"
+#include "actor_targeting.h"
+#include "render_light_setup.h"
+#include "vector_angle_and_perpendicular.h"
+#include "collision_queries.h"
 
 /* The start of a prop's tracking view; s_prop_view_fields calls this value threat_level. */
 struct s_combat_prop_view
@@ -71,8 +82,6 @@ bool actor_is_firing_at_target(long actor_index)
 	return result;
 }
 
-long actor_find_active_weapon(long actor_index);
-
 struct s_equipped_weapon_tag;
 
 // Returns the definition of the current weapon or null if the actor has no weapon.
@@ -98,8 +107,6 @@ struct s_combat_delay
 	real delay_lower;
 	real delay_upper;
 };
-
-real game_lookup_difficulty_modifier(short column, short row);
 
 // Scales a random first-burst delay by difficulty row 13. Forced fire or a target prop in perception
 // state 3 or higher skips the wait and returns false. Missing delay settings alone give zero ticks
@@ -127,8 +134,6 @@ bool actor_start_initial_fire_delay(long actor_index, s_combat_delay const *dela
 	return !engaged;
 }
 
-real game_get_allegiance_modifier(short kind, short team);
-
 /* The wait between bursts, in seconds, in a firing pattern (s_combat_blend_values). */
 struct s_combat_wait_range
 {
@@ -149,9 +154,6 @@ void actor_set_recovery_time(long actor_index, s_combat_wait_range const *range)
 	seconds *= game_get_allegiance_modifier(14, *(short *)((byte *)actor + 0x24));
 	actor->firing_state_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
 }
-
-void object_get_facing_vector(long object_index, vector3f *forward);
-bool __stdcall unit_clamp_aim_direction(long unit_index, vector3f *direction, bool looking);
 
 struct s_aim_definition
 {
@@ -219,8 +221,6 @@ struct s_combat_blend_block
 	s_combat_blend_values *values;
 };
 
-void *actor_get_character_weapon_extra(long actor_index, long key);
-
 // Gives the firing pattern for the current weapon. With two or more patterns the first two are blended,
 // from the first at blend 0 to the second at 1. False when the character has no pattern for the weapon.
 // @retail 0x1fe1e0
@@ -265,9 +265,6 @@ bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_va
 	}
 	return result;
 }
-
-bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy_radius, real friendly_radius, short *count_out);
-void *actor_get_current_grenade_settings(long actor_index);
 
 // Tells whether the target is worth special attack type 3: any target in a vehicle, never a player on foot,
 // and any other only when at least three enemies are within 6 units of it.
@@ -325,9 +322,6 @@ bool actor_try_set_grenade_target(s_path_node_position const *target, long actor
 	}
 	return result;
 }
-
-real vector3f_normalize_get_length(vector3f *v);
-vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 
 // State 2 aims along the ballistic trajectory or directly at the aim point, within 30 degrees of the
 // weapon's aim. It reports spread and target object (NONE if unperceived), and speed only for ballistic
@@ -413,9 +407,6 @@ struct s_point_collision
     short material;
     byte field_26[0x5c - 0x26];
 };
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-    long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
-extern vector3f *g_real_math_up3d;
 
 // Picks a point 1.5 units higher and a random horizontal direction for the given distance. If the rise
 // is blocked, the trace starts at the original height but still aims at the raised destination. A hit

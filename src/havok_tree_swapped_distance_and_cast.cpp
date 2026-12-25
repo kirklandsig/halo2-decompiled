@@ -6,13 +6,11 @@
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
 #include "havok_flip_collectors.h"
-
-void __cdecl havok_tree_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+#include "havok_tree_swapped_distance_and_cast.h"
+#include "havok_tree_distance_and_cast.h"
 
 struct s_havok_child_query_body;
 struct s_havok_distance_query_input;
-
-void __cdecl havok_tree_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
 
 // The distance limit starts at the largest finite float.
 class c_havok_tree_nearest_base

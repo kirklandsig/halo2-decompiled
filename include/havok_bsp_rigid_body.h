@@ -73,4 +73,6 @@ public:
 typedef char assert_child_holder_size[(sizeof(c_havok_child_shape_wrapper) == 0x10) ? 1 : -1];
 typedef char assert_child_holder_child[(offsetof(c_havok_child_shape_wrapper, wrapped_shape) == 0xc) ? 1 : -1];
 
+void __fastcall havok_bsp_create_fixed_body();
+
 #endif

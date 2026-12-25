@@ -8,6 +8,15 @@
 #include "map_tags_and_load_progress.h"
 #include <string.h>
 #include "map_file_path.h"
+#include "disc_error_overlay.h"
+#include "render_device.h"
+#include "texture_cache_bitmaps.h"
+#include "cache_file_slots.h"
+#include "cache_file_cleanup.h"
+#include "cached_language.h"
+#include "zlib_block_decompress.h"
+#include "camera_director_and_spectator.h"
+#include "xbox_image_launch.h"
 
 /* A cache file (0x804 bytes): its handle and the header of the map in it. */
 struct s_cache_file
@@ -94,8 +103,6 @@ long cache_file_queue_location_read(dword location, long size, void *buffer, dwo
 	handle.handle = file;
 	return async_read_queue_task(handle, buffer, size, location & 0x3fffffff, type, priority, bytes_read, done);
 }
-
-bool cache_header_verify(s_cache_header const *header);
 
 // Reads the header (0x800 bytes) of the map file that a name stands for. False if that fails or the header is
 // not valid.
@@ -185,8 +192,6 @@ static struct s_cache_initial_state_init
 
 
 #include "camera_storage.h"
-void screen_overlay_set_image(short_rectangle2d const *bounds, long mode, long count);
-void texture_cache_take_back_block(long address);
 
 /* The unpacked image, in memory borrowed from the texture cache, or 0, and the language it is in. */
 long g_disc_error_image_buffer;
@@ -1158,12 +1163,6 @@ void disc_error_set_overlay(void)
 
 #include <string.h>
 
-long cache_file_size_limit(long index);
-void __stdcall cache_files_delete_range(long first, long last);
-void cache_file_path_from_slot(long index, char *path, long path_size);
-bool cache_file_header_read(long index);
-s_cache_file *cache_file_from_type(long type);
-
 PRIVATE inline void cache_wait_for_completion(bool volatile *done)
 {
     if (!*done)
@@ -1285,12 +1284,6 @@ void cache_files_open_slots(void)
     }
 }
 
-
-long language_get_current(void);
-long texture_cache_borrow_memory_with_timeout(long type, long size, long user_data, long update, long release);
-bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size);
-bool input_is_button_down(long index);
-void xbox_open_system_menu(long page, dword context, dword parameter1, dword parameter2);
 
 // The pragmas are there to match the original's code.
 #pragma auto_inline(off)

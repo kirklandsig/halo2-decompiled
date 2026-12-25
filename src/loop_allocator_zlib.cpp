@@ -5,8 +5,8 @@
 
 #include "base_definitions.h"
 #include "loop_allocator.h"
-
-bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
+#include "loop_allocator_zlib.h"
+#include "record_pool.h"
 
 // The callback returns the pointer without checking whether the allocation succeeded.
 // @retail 0x24f850

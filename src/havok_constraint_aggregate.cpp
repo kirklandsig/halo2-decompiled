@@ -3,6 +3,7 @@
 // contact points, and the constructor of the empty base of the deactivators' settings.
 #include "havok_constraint_aggregate.h"
 #include "havok_contact_constraints.h"
+#include "havok_contact_constraint_removal.h"
 
 // @retail 0x31bc60
 s_havok_constraint_aggregate::s_havok_constraint_aggregate()

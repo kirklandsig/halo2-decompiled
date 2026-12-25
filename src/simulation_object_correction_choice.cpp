@@ -8,6 +8,10 @@
 #include "globals.h"
 #include "havok_bsp_surface_keys.h"
 #include "counted_reference_objects.h"
+#include "simulation_object_correction_choice.h"
+#include "simulation_entity_create.h"
+#include "havok_world.h"
+#include "impacts.h"
 
 // @retail 0xa9f20 deleting c_reference_object
 
@@ -33,10 +37,7 @@ c_z_capsule_temp::~c_z_capsule_temp()
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #endif
 
-bool biped_is_moving_freely(long index);
-point3f *object_get_world_position(long object_index, point3f *result);
 inline transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
-bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excluded_component, long filter);
 
 class c_part;
 struct s_pair_element;
@@ -82,8 +83,6 @@ public:
 	virtual void v4() = 0;
 	virtual long v5() = 0;
 };
-
-extern real g_havok_contact_margin;
 
 /* Returns 0 to ignore the motion, 1 to apply it immediately or 2 to steer through physics.
    Attached objects always return 0. Without a position, both distance tests are false. */

@@ -37,8 +37,6 @@ struct s_havok_child_query_body : s_havok_child_shape_key
 	}
 };
 
-void __cdecl havok_tree_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
-
 // The largest finite float represents a search that has yet to find a point.
 class c_havok_nearest_point_collector
 {

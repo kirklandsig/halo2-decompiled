@@ -1,0 +1,12 @@
+/* Havok identifies shapes with a radius through a shared descriptor and its parent shape type. */
+
+#ifndef HAVOK_ROUNDED_SHAPE_TYPES_H
+#define HAVOK_ROUNDED_SHAPE_TYPES_H
+
+struct s_havok_rounded_shape_type;
+class c_havok_type_descriptor;
+
+extern s_havok_rounded_shape_type g_havok_rounded_shape_type;
+extern c_havok_type_descriptor g_havok_rounded_shape_parent_type;
+
+#endif

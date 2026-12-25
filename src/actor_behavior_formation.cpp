@@ -9,6 +9,16 @@
 #include "vector_magnitudes.h"
 #include "vector2f_products.h"
 #include "ai_script_commands.h"
+#include "actor_behavior_formation.h"
+#include "vocalization_selection.h"
+#include "view_projection_and_weather.h"
+#include "actor_path_planning.h"
+#include "pathfinding_surfaces.h"
+#include "path_sector_traces.h"
+#include "path_point_positions.h"
+#include "ai.h"
+#include "command_scripts.h"
+#include "ai_path_locations.h"
 
 /* The state of the behavior. element_index is the joint state that the members share, position_index the
    member's place. The two script points give a formation from a script its start and its end. */
@@ -30,7 +40,6 @@ struct s_slot_7e
 };
 
 bool __stdcall actor_hold_position(long actor_index);
-real normalize2d(point2f *v);
 
 /* The scenario's script points. A reference to one has its set in the high word and its number in the low
    word. */
@@ -558,11 +567,6 @@ s_slot_handler_2x g_actor_behavior_formation =
 #include "actor_firing_position_request.h"
 #include "firing_position_ownership.h"
 #include "actor_movement_goals.h"
-
-bool actor_has_arrived(long actor_index);
-long pathfinding_get_current_block(void);
-long __stdcall path_find_sector_below(point3f const *point, s_path_node_position *output, long unused);
-void path_point_vector_between(s_path_node_position const *start, s_path_node_position const *end, vector3f *vector);
 
 // Participants gather around the leader or the scripted origin described below. Once ready, the leader
 // heads for the script's end point or seeks a firing position within 50 units. The index argument holds

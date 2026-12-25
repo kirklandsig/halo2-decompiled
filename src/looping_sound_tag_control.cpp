@@ -6,8 +6,12 @@
 #include "globals.h"
 #include "data_array.h"
 #include "real_math_types.h"
-
-bool looping_sound_has_detached_track(long tag_index);
+#include "looping_sound_tag_control.h"
+#include "sound_playback_lookup.h"
+#include "looping_sound_tag_lookup.h"
+#include "camera_modes.h"
+#include "object_regions.h"
+#include "local_player_lookup.h"
 
 /* In each 0x18-byte entry of g_object_looping_sounds, state identifies the kind of source. */
 struct s_looping_sound_datum
@@ -28,8 +32,6 @@ struct s_looping_sound_datum
 	long tag_index;
 	byte unknown10[8];
 };
-
-long __stdcall looping_sound_find_by_tag(long tag_index);
 
 static inline s_looping_sound_datum *looping_sound_get(long index)
 {
@@ -131,11 +133,6 @@ struct s_player_view
 	long unit_index;
 	byte unknown30[0x21c - 0x30];
 };
-
-long camera_get_view_type(long index);
-bool object_is_descendant_of(long ancestor_index, long object_index);
-
-bool local_player_is_active(long local_player_index);
 
 // In first-person and follow views, sounds from the local unit or any object attached
 // above or below it lose spatial positioning. The optional output identifies the first matching player.

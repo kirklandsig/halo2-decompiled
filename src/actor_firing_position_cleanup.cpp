@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "actor_firing_position_cleanup.h"
 
 // Frees the table that actor_storage_initialize creates.
 // @retail 0x1c79c0

@@ -9,6 +9,8 @@
 #include "animation_cache.h"
 #include "real_math_types.h"
 #include "quaternion_and_segment_math.h"
+#include "matrix4x3.h"
+#include "matrix_products.h"
 
 // Returns the graph at the given inheritance index, or null if the entry is unavailable. The index must not
 // be NONE, which is not caught.
@@ -738,9 +740,6 @@ c_animation_in_graph s_graph_tag::animation_by_name(long name)
 	}
 	return animation_id;
 }
-
-void __stdcall matrix4x3_to(transform4x3f *out, rigid_transform_scaled const *orientation);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
 /* Builds the matrices of the skeleton's nodes from the orientations relative to their parents; the root
    node's is relative to the given matrix. A queue of nodes that starts with node 0 makes sure that a parent's

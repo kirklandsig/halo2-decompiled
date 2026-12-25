@@ -3,6 +3,9 @@
 
 #include "ai_object_iterators.h"
 #include "globals.h"
+#include "swarm_creature_death.h"
+#include "ai.h"
+#include "actor_lifecycle.h"
 
 struct s_swarm_creature_owners
 {
@@ -21,9 +24,6 @@ struct s_swarm_loss_history
 	long last_death_time;
 	byte field_24[0x10];
 };
-
-long ai_resolve_damage_source(long object_index, bool prefers_gunner);
-void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker_index, real amount, long direction);
 
 // Counts a loss toward scattering and reports damage of 1 divided by the swarm size to its actor.
 // For an attacking unit, damage type 9 skips the gunner. Otherwise the gunner takes priority over

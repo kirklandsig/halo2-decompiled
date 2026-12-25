@@ -13,6 +13,19 @@
 #include "firing_position_scoring.h"
 #include "firing_position_ownership.h"
 
+#include "actor_behavior_cover_triggers.h"
+#include "vocalization_selection.h"
+#include "actor_behavior_take_cover.h"
+#include "actor_behavior_x87.h"
+#include "character_tag_accessors.h"
+#include "game_difficulty_table.h"
+#include "ai.h"
+#include "random_fraction.h"
+#include "actor_props.h"
+#include "actor_behavior_target_search.h"
+#include "structure_point_cluster.h"
+#include "unit_animation_control.h"
+
 /* The state of the cover group (0x2a). */
 struct s_slot_2a
 {
@@ -22,7 +35,6 @@ struct s_slot_2a
 	byte unknown0e[0x40 - 0xe];
 };
 
-short __stdcall actor_behavior_target_priority(long actor_index);
 short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *slot, bool active);
 bool __stdcall actor_behavior_search_area_start(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_search_area_control(long actor_index, s_slot *slot);
@@ -33,7 +45,6 @@ short __stdcall actor_behavior_cover_proximity_trigger(long actor_index, s_slot 
 short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_cover_passenger_trigger(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_cover_rear_trigger(long actor_index, s_slot *slot);
-short actor_behavior_find_level(long owner_index, short type);
 
 /* The cover settings of the actor's character, as actor_get_character_cover_settings returns them. */
 struct s_character_cover_thresholds
@@ -54,21 +65,12 @@ struct s_character_cover_thresholds
 	real enemy_strength_advantage;
 };
 
-void *actor_get_character_cover_settings(long actor_index);
-void *actor_get_character_melee_settings(long actor_index);
-real game_lookup_difficulty_modifier(short column, short row);
-real ai_probability_per_tick(real fraction);
-real random_draw_fraction(dword *seed);
-
 /* The melee settings of the actor's character, as actor_get_character_melee_settings returns them. */
 struct s_character_melee_timing
 {
 	byte unknown00[0x18];
 	real cooldown_time;
 };
-
-bool prop_is_marked_unreachable(long prop_index);
-bool prop_search_record_area(long index);
 
 /* The state of the cover (0x2b) and peek (0x2c) behaviors. */
 struct s_slot_2b
@@ -101,10 +103,6 @@ bool __stdcall actor_behavior_search_area_start(long actor_index, s_slot *slot)
 		result = false;
 	return result;
 }
-
-bool prop_search_set_new_area(long index, short type, short level);
-void prop_search_finish(long prop_index, short type, long actor_index);
-short __stdcall structure_find_cluster_above_point(s_match_globals *structure, point3f const *point);
 
 // Uses the last sighting and direction to select another search point, at most 20 units away, or ends the
 // search if none is found. A temporary position (bit 0x8000 of its reference) does not count as found.

@@ -15,6 +15,24 @@
 #include "object_queries.h"
 #include <string.h>
 
+#include "render_single_views.h"
+#include "render_visibility_lists.h"
+#include "shader_pass_parameters.h"
+#include "loading.h"
+#include "view_projection_and_weather.h"
+#include "render_device.h"
+#include "cutscene_draw.h"
+#include "interface_quads.h"
+#include "window_manager.h"
+#include "movie_player.h"
+#include "cache_copy_requests.h"
+#include "map_transfer_status.h"
+#include "structure_location.h"
+#include "object_lighting_cache.h"
+#include "render_lights_shadows_sky.h"
+#include "dynamic_lights.h"
+#include "record_pool.h"
+
 struct s_camera_placement;
 struct s_view_grid_size;
 struct s_view_camera_fields;
@@ -23,38 +41,14 @@ struct s_render_camera_viewport;
 struct short_rect { short v0, v1, v2, v3; };
 struct short_rect_pair { short_rect a, b; };
 
-extern long g_render_world_view_count;
 extern dword g_render_frame_number, g_render_default_near_clip, g_render_default_far_clip;
-extern point3f *g_color_rgb_black;
 struct s_display_setup
 {
     byte flag;
     short_rect_pair screen_rectangles;
 };
-extern s_display_setup g_render_display_setup;
-extern char const *g_loading_awaited_map_name;
 long g_render_active_frame_mode;
 long g_render_view_stack_top = NONE;
-
-void view_compute_projection_matrices(s_view_camera_fields const *view, box2f const *clip, byte *out);
-bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *out);
-void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement const *source, s_view_grid_size const *first, s_view_grid_size const *second);
-void frame_apply_parameters(s_render_frame_parameters const *parameters);
-void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame);
-void view_stack_pop(void);
-void render_device_unbind_resources(void);
-void cutscene_draw_overlay(void);
-void split_screen_draw_dividers(void);
-void window_manager_render(long index, long fallback_index, c_render_window *window);
-void bink_playback_present_frame(void);
-long map_location_get(char const *map_name);
-real cache_copy_progress_for_map(char const *map_name);
-void location_find_for_position(s_location *location, point3f const *point);
-void first_person_render_models_update(void);
-void sky_model_build_nodes(void);
-void lights_update_distance_fades(void);
-void __stdcall render_view_passes(long first, bool second, bool enabled, bool fourth,
-    long fifth, long sixth, real value);
 
 /* Copies a camera into the current view, field by field. Nothing calls it. */
 PRIVATE __forceinline void store_current_view(byte const *view)

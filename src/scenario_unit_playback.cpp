@@ -9,6 +9,13 @@
 #include "data_slot_walk.h"
 #include "data_iterator.h"
 #include "unit_recording_playback.h"
+#include "scenario_unit_playback.h"
+#include "record_pool.h"
+#include "units.h"
+#include "object_memory_and_update.h"
+#include "object_deletion.h"
+#include "unit_object_type.h"
+#include "vehicles.h"
 
 s_record_pool *g_unit_recording_playbacks;
 
@@ -167,9 +174,6 @@ struct s_recorded_animation_object_header
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-bool unit_is_active(long unit_index);
-void __stdcall unit_set_active(long unit_index, bool active);
-
 inline void recorded_animation_object_set_flag(long object_index, long bit, bool value)
 {
 	dword *flags = &RECORDED_ANIMATION_OBJECT(object_index)->flags;
@@ -255,11 +259,6 @@ static inline s_recorded_animation_object_datum *recorded_animation_unit_datum_t
 
 	return result;
 }
-
-bool __stdcall object_is_tied_to_player(long object_index);
-void __stdcall object_request_deletion(long a);
-void unit_apply_control_state(long object_index, void *control);
-void vehicle_set_fixed_motion(long vehicle_index, bool set);
 
 /* Apply controls until the decoder signals the end. On the next tick, clear unit bit 22, ask
    unit_set_active to deactivate the unit and release the record. Bit 3 requests deletion of a unit

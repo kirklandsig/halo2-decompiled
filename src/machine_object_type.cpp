@@ -13,6 +13,22 @@
 #include "havok_components.h"
 #include <math.h>
 
+#include "machine_object_type.h"
+#include "record_pool.h"
+#include "object_transforms.h"
+#include "pathfinding_surfaces.h"
+#include "vocalization_selection.h"
+#include "havok_phantom_forces.h"
+#include "simulation_entity_create.h"
+#include "devices.h"
+#include "object_attachment.h"
+#include "object_memory_and_update.h"
+#include "animation_frame_motion.h"
+#include "game_engine_defaults.h"
+#include "object_base_type.h"
+#include "sound_play_requests.h"
+#include "biped_footstep_events.h"
+
 #ifndef PIN
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
 #endif
@@ -180,30 +196,6 @@ struct s_device_group_view
 };
 
 #define MACHINE_DEVICE_GROUP_GET(index) (&((s_device_group_view *)g_device_groups.groups->data)[(index) & 0xffff])
-
-void object_refresh_cluster_record(long object_index);
-long pathfinding_get_current_block(void);
-struct s_pair_table;
-bool path_bind_object_nodes(s_pair_table *table, long object_index);
-void __stdcall havok_component_apply_phantom_forces(s_havok_component *component, real position);
-void simulation_entity_mark_changed(long index, dword mask);
-void __stdcall device_mark_moved(long object_index);
-bool __stdcall device_group_request_value(long group_index, real value);
-short __stdcall objects_search_by_radius(long a, dword type_mask, void const *location, point3f const *position, real radius,
-	long *objects, short maximum_count);
-void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
-void __stdcall object_refresh_nodes_and_bounds(long object_index);
-void object_request_late_update(long object_index);
-bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
-void havok_component_rigid_body_linear_velocity_set(long rigid_body_index, s_havok_component *component,
-	vector3f const *velocity);
-void havok_component_rigid_body_angular_velocity_set(long rigid_body_index, s_havok_component *component,
-	vector3f const *velocity);
-void havok_component_rigid_body_matrix_set(long rigid_body_index, s_havok_component *component,
-	transform4x3f const *matrix);
-void havok_component_keyframe_body(long rigid_body_index, s_havok_component *component, transform4x3f const *matrix);
-void __stdcall object_play_animation_event(long user, real frame, s_animation_frame_event const *event);
-extern vector3f *g_real_math_zero_vector3d;
 
 /* The floating-point instruction rounds before the low 16 bits become the portal scale. */
 __forceinline short machine_round(real value)
@@ -721,13 +713,6 @@ struct s_machine_type_definition
 	byte unknown90[0xc8 - 0x90];
 };
 
-void __stdcall callback_ignore_argument(dword value);
-struct s_object_base_type_definition;
-extern s_object_base_type_definition g_object_type_base;
-struct s_device_type_definition;
-extern s_device_type_definition g_object_type_device;
-extern s_machine_type_definition g_object_type_machine;
-
 s_machine_type_definition g_object_type_machine =
 {
 	"machine",
@@ -751,11 +736,6 @@ s_machine_type_definition g_object_type_machine =
 
 
 #include "effects.h"
-struct s_object;
-s_object *object_try_get(long object_index, dword mask);
-long sound_play_on_node(long object_index, short node, point3f const *position, vector3f const *direction,
-    real scale, long tag_index);
-void __stdcall biped_on_footstep_event(long object_index, s_animation_frame_event const *event);
 
 // The animation supplies the object index in user. Bit 0 allows sound events on player-controlled
 // units. Other events can start an effect or pass a footstep to a biped.

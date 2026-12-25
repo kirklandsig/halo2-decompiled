@@ -6,6 +6,11 @@
 #include "data_array.h"
 #include "screen_widgets.h"
 #include "loop_allocator.h"
+#include "user_interface_allocator.h"
+#include "ui_heap_setup.h"
+#include "window_manager.h"
+#include "ui_heap_release_block.h"
+#include "record_pool.h"
 
 class c_user_interface_allocator : public c_data_allocator
 {
@@ -16,9 +21,6 @@ public:
 
 c_user_interface_allocator g_ui_pool_allocator;
 
-extern s_loop_allocator *g_ui_heap;
-bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
-void window_manager_release_previous_screens(void);
 void *__stdcall user_interface_memory_allocate_retry(long size, char const *file, long line);
 
 // @retail 0x1a4742

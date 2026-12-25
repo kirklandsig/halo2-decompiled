@@ -11,8 +11,6 @@ struct s_havok_growable_array
 	long capacity_and_flags;
 };
 
-void __cdecl havok_memory_copy_bytes(void *destination, void const *source, long count);
-
 // Capacity counts elements and element_size counts bytes.
 void __cdecl havok_array_set_capacity(void *array, long capacity, long element_size);
 

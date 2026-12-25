@@ -66,4 +66,32 @@ long animation_cache_find_request(s_cache_resource *resource);
 void animation_cache_request_resource(s_cache_resource *resource, bool urgent);
 void *animation_cache_get_resource(s_cache_resource *resource, long name);
 
+struct s_physical_object;
+struct s_record_pool;
+
+/* Allocates the cache's memory, 4 MB up to stage 1 and 3 MB from stage 2 on, and gives the allocator its
+   pages of 2 KB. */
+void __stdcall animation_cache_memory_initialize(long stage);
+
+/* Takes the pages back from the allocator, which frees every block. The memory itself is not freed here. */
+void __fastcall animation_cache_memory_dispose(void);
+
+/* Creates the arrays of loads and requests and the allocator, which has no pages until
+   animation_cache_memory_initialize. */
+void __fastcall animation_cache_initialize(void);
+
+void __fastcall animation_cache_dispose(void);
+
+/* Starts streaming, with no loads and no requests. */
+void __fastcall animation_cache_activate(void);
+
+/* Stops streaming: frees every block and marks the arrays as not valid. */
+void __fastcall animation_cache_deactivate(void);
+
+void __fastcall animation_cache_update(void);
+
+extern s_physical_object *g_animation_cache_physical_memory;
+extern s_record_pool *g_animation_cache_loads;
+extern s_record_pool *g_animation_cache_requests;
+
 #endif

@@ -72,4 +72,41 @@ PRIVATE __forceinline real vector3d_dot_product_zyx(vector3f const *left, vector
 	return product;
 }
 
+struct s_scenario_flock;
+struct s_ai_wander_state;
+
+/* New members go at the head of the list. */
+bool __fastcall flock_add_member(long flock_index, long object_index);
+
+/* Removes a dead member and marks its position for avoidance if no other disturbance is active. */
+void __fastcall flock_on_member_death(long object_index);
+
+/* Removes a deleted object from its flock if it still belongs to one. */
+void __fastcall flock_on_object_deleted(long object_index);
+
+/* Clear each member's link to the flock before requesting deletion of its object. */
+void __fastcall flock_destroy_with_members(long flock_index);
+
+/* The definition must specify a creature tag. Bit 1 starts the flock with spawning disabled. */
+bool __fastcall flock_create_from_definition(long definition_index);
+
+void __fastcall flock_create_for_current_bsp(void);
+
+/* Steer away from nearby faces. Bit 0 also clamps the point to the volume along the tested axes. */
+void __fastcall flock_compute_boundary_steering(
+	s_scenario_flock const *definition, point3f *point, real *strength, vector3f *direction,
+	bool horizontal_only, bool *moved);
+
+/* Return the scenario definition index or NONE if the name is absent. */
+short __fastcall flock_definition_find(long name);
+
+/* Makes nearby active flocks avoid the event location for three seconds. */
+void __fastcall flock_on_nearby_event(point3f const *point);
+
+/* Blends between random vectors over a random duration and optionally limits motion to the horizontal
+   plane. */
+void __fastcall ai_update_wander_direction(
+	s_ai_wander_state *state, bool planar, real magnitude, real minimum_time, real maximum_time,
+	vector3f *result);
+
 #endif

@@ -12,14 +12,20 @@
 #include "player_slot_online_status.h"
 #include "online_y_menu.h"
 
-struct s_message;
-void screen_parameters_initialize(s_message *message, word a, dword *id, short b, long c, long d, long e);
-void virtual_keyboard_open(long controller, long type, word *name, long maximum_count);
-void ui_play_sound(long sound);
-struct s_friend;
-void friend_get_online_friend(s_friend const *player, XONLINE_FRIEND *result);
+#include "screen_parameters.h"
+#include "screen_text_entry.h"
+#include "ui_drawing_and_resources.h"
+#include "friends_and_clan_lists.h"
+#include "online_y_menu_selected_player.h"
+#include "window_manager.h"
+#include "record_pool.h"
+#include "online_tasks.h"
+#include "settings_and_options_screens.h"
+#include "ui_widgets.h"
+#include "online_y_menu_player_row.h"
+#include "list_widget_navigation.h"
+
 bool player_slot_live_tasks_pending(long index);
-c_ui_screen *__stdcall y_menu_select_clan_member(s_screen_parameters *parameters);
 
 #pragma pack(push, 2)
 struct s_player_identity
@@ -38,8 +44,6 @@ struct s_name_request
 	XONLINE_FRIEND target_friend;
 	byte unknown[0x78 - 4 - sizeof(XONLINE_FRIEND)];
 };
-
-void __stdcall window_manager_set_target_player(s_name_request *request, long flag);
 
 #pragma pack(push, 4)
 struct s_friend_view
@@ -262,13 +266,6 @@ void *c_y_menu_players_list::get_items(long *count)
 	*count = screen->message_count;
 	return screen->messages;
 }
-
-bool online_is_logged_on();
-struct s_y_menu_players_screen_view;
-long y_menu_players_list_is_current(s_y_menu_players_screen_view *screen);
-void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
-void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool empty,
-    c_ui_widget *item, s_friend *datum);
 
 /* Only the current tab fills its rows. Clear the row if its player reference no longer resolves. */
 // @retail 0x2b3fca

@@ -9,6 +9,12 @@
 #include "online_y_menu.h"
 #include <string.h>
 #include <xtl.h>
+#include "recent_players_cache.h"
+#include "file_search.h"
+#include "record_pool.h"
+#include "player_configuration_cache_written.h"
+#include "player_configuration_checks.h"
+#include "async_file_tasks.h"
 
 /* An entry of the cache. previous and next chain the players by when they were met, previous_other and
    next_other by last use, the newest first; -1 ends a chain. The time is in units of six minutes. The flags
@@ -86,8 +92,6 @@ bool player_configuration_cache_next_recent_player(s_recent_player *player, long
 	return result;
 }
 
-long __stdcall player_configuration_cache_find(const void *identity, long *position);
-
 /* One statistic of a player. Type 4 is a string, with its address in statistic_payload, type 1 a number, and
    type 0 says that there is no value. */
 struct s_cache_property
@@ -156,8 +160,6 @@ void player_configuration_cache_build_read_requests(long record_capacity, s_cach
 	if (buffer_count)
 		*buffer_count = buffer_index;
 }
-
-void player_configuration_cache_finish_write(s_cache_property_record *records, long count);
 
 // Takes an entry out of the chain that orders the players by their last use.
 // @retail 0x7fd10
@@ -316,9 +318,6 @@ void player_configuration_cache_mark_met(long index)
 	}
 }
 
-struct s_player_appearance;
-bool player_appearance_is_valid(s_player_appearance *appearance);
-
 // Checks version 8, the entry count, strict identifier order, appearances and identifier flags.
 // Each chain must visit every entry once unless both ends are -1, which skips that chain even
 // when the cache contains players.
@@ -439,9 +438,6 @@ bool player_configuration_cache_is_valid(void)
 	return valid;
 }
 
-struct s_profile_record;
-void player_configuration_reset(s_profile_record *record);
-
 // Empties the cache and clears every entry. The local pair for the ends of the chains and the repeated index
 // into the entries are written this way to match the original's code.
 // @retail 0x7f930
@@ -474,10 +470,6 @@ void player_configuration_cache_reset(void)
 #include "crc.h"
 #include "async.h"
 #include "async_write.h"
-
-struct file_reference_data;
-void async_create_file_blocking(file_reference_data const *s_file_path_record, dword access_flags, long disposition, dword file_flags, long category, s_file_handle *file);
-bool file_ref_exists(s_file_path_record *file);
 
 char const g_player_configuration_cache_path[] = "z:\\player_configuration_cache.dat";
 bool g_player_configuration_cache_write_done = true;
@@ -660,8 +652,6 @@ void player_configuration_cache_store_read_results(s_cache_property_record *reco
 
 bool g_player_configuration_cache_dirty;
 
-struct s_profile_record;
-void player_configuration_reset(s_profile_record *record);
 long player_configuration_cache_insert(const s_cached_player_identity *identity, long position, const s_cached_player_source *source);
 
 // The wrappers limit inline expansion to match the original's code.

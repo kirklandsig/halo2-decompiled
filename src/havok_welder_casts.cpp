@@ -3,8 +3,8 @@
 // The tree keeps the wrapper's placement and shape key so hits still identify the same part.
 #include "havok_agent_queries.h"
 #include "havok_wrapped_shape_queries.h"
-
-void __cdecl havok_tree_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+#include "havok_welder_casts.h"
+#include "havok_tree_distance_and_cast.h"
 
 // The tree updates its list of part agents for the swept bounds before the agents test the cast.
 // @retail 0x2f9740

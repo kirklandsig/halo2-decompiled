@@ -1,9 +1,7 @@
 // @flags /O2 /GL-
 // The world queues pairs of entities whose simulation islands need to merge.
 
-struct s_havok_island_overflow_state;
-void __cdecl havok_island_merge_begin_tracking(void *context);
-void __cdecl havok_island_merge_end_tracking(s_havok_island_overflow_state *state);
+#include "havok_collision_listeners.h"
 
 struct s_havok_merge_entity
 {

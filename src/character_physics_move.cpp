@@ -9,6 +9,23 @@
 #include "object_tag_definitions.h"
 #include <new>
 
+#include "character_physics_move.h"
+#include "impacts.h"
+#include "character_physics_walking.h"
+#include "pathfinding_surfaces.h"
+#include "biped_lunge_and_ragdoll.h"
+#include "character_animation_tracking.h"
+#include "character_motion_and_contacts.h"
+#include "object_transforms.h"
+#include "havok_world.h"
+#include "object_attachment.h"
+#include "simulation_entity_create.h"
+#include "object_memory_and_update.h"
+#include "havok_object_transform.h"
+#include "x87_round.h"
+#include "object_velocity_change.h"
+#include "object_set_placement.h"
+
 struct s_shape_state;
 struct s_biped_ragdoll_state;
 struct s_biped_physics_move;
@@ -37,32 +54,10 @@ struct s_tracked_point;
 struct s_contact_dispatch_output;
 struct s_biped_physics_move;
 struct s_havok_component;
-extern real g_havok_contact_margin;
-void __stdcall character_physics_step_walker(s_shape_state *state, byte *out, s_shape_carrier_contact const *input);
-void __stdcall character_physics_compute_flight_velocity(long *ticks, s_motion_adjustment_result *out, s_motion_adjustment const *input);
-void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state *state, byte *output);
-void biped_lunge_update_velocity(s_ease_input *input, s_ease_state *state, s_ease_output *output);
-void character_physics_track_animation_motion(s_tracked_point *state, s_tracking_output *output, s_tracking_state const *input);
-void character_physics_select_animation_direction(byte const *state, s_contact_dispatch_output *output, byte const *input);
-void object_store_velocities(long object_index, vector3f const *linear, vector3f const *angular, bool skip);
-void havok_object_set_velocity(long object_index, void *linear, void *angular, bool force);
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-void object_wake_with_parents(long object_index);
-void object_request_late_update(long object_index);
-void __stdcall object_remove_from_clusters(long object_index);
-void __stdcall object_add_to_clusters(long object_index, long mode);
-void havok_object_sync_body_placement(long object_index, bool first, bool second);
-void simulation_entity_mark_changed(long object_index, dword mask);
-bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long component, long filter);
-
-static __forceinline long real_to_long(real value);
 
 /* The shape that the input asks for. It is read again at each use to match the original's code. */
 #define INPUT_SHAPE(input) (*(c_z_shape_view **)((input) + 0x14c))
 
-void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
-bool __stdcall object_set_placement(long object_index, point3f const *position, vector3f const *forward,
-	vector3f const *up, s_location const *location, bool update, bool physics, bool force, bool keep_partition);
 #include "bit_vector.h"
 #include "vector_products.h"
 

@@ -9,6 +9,16 @@
 #include "input_record.h"
 #include <string.h>
 #include <time.h>
+#include "game_results_record_and_updates.h"
+#include "online_session_and_ratings.h"
+#include "online_storage.h"
+#include "postgame_statistics.h"
+#include "game_engine_standings.h"
+#include "simulation_session_tracking.h"
+#include "simulation_entity_create.h"
+#include "game_engine_statistics_access.h"
+#include "matchmaking_hopper_list.h"
+#include "unicode_strings.h"
 
 /* The name of each statistic, an unknown number, the lowest and highest value it is held to, and the number
    of bits it is sent in. 0 to 44 are counted for each player and each team, 45 to 51 for each player and
@@ -937,22 +947,12 @@ void game_results_update_player_machines(byte *results)
 
 #include "online_round_state.h"
 
-long __stdcall online_round_get_status(long a, long b);
-void online_round_report_results(byte *results);
-void __stdcall online_result_upload_game_results(byte *results);
-void postgame_statistics_build_rows(void);
-
 #include "game_engine_shared_rules.h"
 
-struct s_score_display;
-void game_engine_build_standings(s_score_display *display, long mode, bool fallback);
-long statborg_get_team_score(long team);
 void game_results_set_start_time(void);
 struct s_network_observer;
 struct s_simulation_world_owner;
 struct s_session_machine_address;
-struct s_machine_address;
-long simulation_watcher_find_machine(s_simulation_world_owner const *watcher, s_machine_address const *address);
 long network_observer_find_channel_by_machine(s_network_observer *observer, long owner, s_session_machine_address const *address);
 
 /* The players and teams in the order of their ranks, filled by game_engine_build_standings (0x6c bytes). The
@@ -1436,8 +1436,6 @@ struct s_results_player
 	byte unknown34[0x21c - 0x34];
 };
 
-point3f *object_get_world_position(long object_index, point3f *result);
-
 /* the player's unit, else the dead one, or -1 */
 inline long results_player_unit(s_results_player const *player)
 {
@@ -1468,8 +1466,6 @@ bool player_get_body_position(long player_index, point3f *position)
 	return result;
 }
 
-bool game_engine_team_is_active(long team);
-
 /* marks the teams that take part in the match; a team once marked stays so */
 // @retail 0x196780
 void game_results_mark_active_teams(void)
@@ -1490,11 +1486,6 @@ void game_results_mark_active_teams(void)
 
 #include "matchmaking_hopper.h"
 #include "simulation_view_records.h"
-
-s_surface_description *matchmaking_hopper_get(long index);
-bool matchmaking_hopper_is_party_limited(s_surface_description *p);
-bool matchmaking_hopper_has_teams(s_surface_description *p);
-void utf8_string_to_utf16_string(char const *source, word *destination, long destination_count);
 
 /* the machine address in a member of the session, 10 bytes from its start */
 static inline s_machine_address results_host_machine(byte const *address)

@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "multiplayer_mode_classes.h"
 #include "globals.h"
+#include "localized_string_tables.h"
 
 // The speed factor of a player: 1 is the normal speed.
 // @retail 0x24dd50
@@ -26,8 +27,6 @@ struct s_game_engine_strings_view
 	long field_00;
 	s_game_engine_string_block *multiplayer_globals;
 };
-
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
 // Treats buffer as the address of the score column label to fill in. If the multiplayer globals tag
 // or its string list is missing, the text stays unchanged.

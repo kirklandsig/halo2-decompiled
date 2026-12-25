@@ -4,6 +4,7 @@
 
 #include "placed_query_shape.h"
 #include "havok_components.h"
+#include "havok_class_descriptors.h"
 
 // Small changes leave the stored transform intact, so later comparisons use the last accepted pose.
 // @retail 0x312790
@@ -29,11 +30,6 @@ class c_havok_transform_volume_disposer : public c_havok_transform_volume_base
 };
 
 // @retail 0x3127d0 deleting c_havok_transform_volume_disposer
-
-struct s_havok_volume_class;
-s_havok_volume_class *__cdecl havok_query_volume_get_class();
-struct s_havok_object_class_descriptor;
-s_havok_object_class_descriptor *__cdecl havok_placed_shape_get_class();
 
 void *c_havok_overlap_volume::v3()
 {

@@ -7,6 +7,9 @@
 #include "saved_preferences.h"
 #include <string.h>
 #include "cache_copy_globals.h"
+#include "map_cache_startup.h"
+#include "cache_file_cleanup.h"
+#include "disc_error_overlay.h"
 
 struct s_cache_file
 {
@@ -15,9 +18,6 @@ struct s_cache_file
 };
 
 #include "cache_file_table.h"
-
-void __stdcall cache_files_delete_range(long first, long last);
-void cache_files_open_slots(void);
 
 /* Each preference is checked separately, so changing both causes two passes over the six files. */
 static inline void preference_update(long *field, long value)

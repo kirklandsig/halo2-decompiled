@@ -4,6 +4,7 @@
 #include "particle_properties.h"
 #include "base_definitions.h"
 #include "globals.h"
+#include "tag_function.h"
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
@@ -18,9 +19,6 @@ struct s_particle_property_header
 	real lower;
 	real upper;
 };
-
-real tag_function_evaluate_fraction(void const *function, real input, real range);
-void tag_function_get_color(s_tag_data const *function, real input, color3f *color);
 
 PRIVATE inline real particle_property_input(real const *values, short index)
 {

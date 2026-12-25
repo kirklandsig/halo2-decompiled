@@ -2,6 +2,7 @@
 /* The callback that supplies the vertices when a full quad on the screen is drawn. */
 
 #include <string.h>
+#include "quad_vertex_copy.h"
 
 // Copies the four vertices of a screen quad, 20 bytes each, to where the graphics device reads them. The
 // second parameter is not used. Always returns true.

@@ -2,6 +2,7 @@
 /* Reads the box of a vehicle's contact query from the vehicle's physics definition. */
 
 #include "base_definitions.h"
+#include "vehicle_contact_bounds.h"
 
 struct s_havok_component;
 

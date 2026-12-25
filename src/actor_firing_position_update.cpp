@@ -3,14 +3,15 @@
 
 #include "actor_firing_position_selection.h"
 #include "props.h"
-
-long character_general_settings_get(long character_index);
-bool actor_is_following_path(long actor_index);
-real actor_get_remaining_path_length(long actor_index);
-void actor_reset_movement_goal(long actor_index);
-long actor_has_obstructed_fire(long actor_index);
-void __stdcall prop_update_path_location(long prop_index);
-short actor_rate_line_of_fire(long actor_index, long prop_index, point3f const *firing_position, long aim_mode);
+#include "actor_firing_position_update.h"
+#include "character_tag_accessors.h"
+#include "actor_path_movement.h"
+#include "actor_path_planning.h"
+#include "squad_management.h"
+#include "ai_path_locations.h"
+#include "actor_behavior_combat.h"
+#include "vocalization_selection.h"
+#include "actor_props.h"
 
 // When path updates are allowed, a non-passenger can change firing positions to regain range or a
 // clear shot. A blocked shot from the planned destination requests a new position on the next update.

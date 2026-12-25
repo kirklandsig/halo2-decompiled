@@ -8,9 +8,8 @@
 #include "object_iterator.h"
 #include "unit_requests.h"
 #include <string.h>
-
-bool __stdcall object_is_tied_to_player(long object_index);
-void __stdcall object_request_deletion(long object_index);
+#include "object_memory_and_update.h"
+#include "object_deletion.h"
 
 struct s_hs_deletion_player { byte field_0[0x2c]; long unit_index; };
 struct s_hs_object_deletion_iterator { s_slot_object_view *current_candidate; s_object_table_cursor iterator; };

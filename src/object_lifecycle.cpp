@@ -13,6 +13,32 @@
 #include "object_lifecycle.h"
 #include <string.h>
 
+#include "flexible_chain.h"
+#include "cloth_pool.h"
+#include "liquids.h"
+#include "record_pool.h"
+#include "object_dispatch_sse.h"
+#include "object_widgets.h"
+#include "dynamic_lights.h"
+#include "object_memory_and_update.h"
+#include "object_base_type.h"
+#include "object_default_placement.h"
+#include "moving_platforms.h"
+#include "weapons.h"
+#include "object_attachment.h"
+#include "object_deletion.h"
+#include "simulation_objects.h"
+#include "havok_world.h"
+#include "object_queries.h"
+#include "object_transforms.h"
+#include "scenery.h"
+#include "game_engine_shared_rules.h"
+#include "object_value_fades.h"
+#include "ai_weapon_noise.h"
+#include "object_type_linking.h"
+#include "game_state_memory.h"
+#include "cluster_reference_lists.h"
+
 struct s_callback_entry
 {
 	void (*callback)(void);
@@ -25,10 +51,6 @@ struct s_data_header_40
 	c_data_allocator *allocator;
 	byte unknown28[0x18];
 };
-
-void __stdcall antennas_pool_forget(void);
-void __stdcall cloths_dispose(void);
-void liquids_dispose(void);
 
 /* The shut down callback of each widget type. In the original this is not a table of its own but the
    unknown14 column of g_object_widget_type_table. */
@@ -139,7 +161,6 @@ struct s_object_visibility_header_ab
     byte unknown06[2];
     byte *object;
 };
-bool object_dispatch_test_cluster_visibility(long object_index, long a, long b);
 
 static __forceinline bool object_cluster_contains_ab(dword const *clusters, long index)
 {
@@ -167,14 +188,7 @@ bool object_is_in_clusters(long object_index, dword const *clusters)
     return result;
 }
 
-void object_widgets_on_map_load(void);
-void object_widgets_on_map_unload(void);
-void lights_reset(void);
-void __stdcall object_free(long object_index);
-extern long *g_object_indices_by_name;
-extern s_record_pool *g_lights;
 struct s_object_list;
-extern s_object_list *g_object_globals;
 
 // Empties the objects, their names and their partitions and resets the object globals for a new map.
 // @retail 0xb69d0
@@ -253,10 +267,6 @@ struct s_object_tick_flags_ab
     word : 12;
 };
 
-void __stdcall object_update_after_physics(long object_index);
-void platform_update_motion(long object_index, long entry_index);
-void weapons_fire_pending_shots();
-
 /* Moves an iterator to the next object header in use; returns 0 when there is none left. */
 static __forceinline s_object_visibility_header_ab *visibility_header_step(s_record_pool_iterator *iterator)
 {
@@ -310,12 +320,6 @@ void objects_update_after_physics()
     weapons_fire_pending_shots();
     ((byte *)g_object_globals)[3] = 0;
 }
-
-bool __stdcall object_tick_before_physics(long object_index);
-void platform_mark_carried_objects(long object_index);
-void __stdcall object_prepare_for_freeing(long object_index, bool flag);
-void __stdcall object_free_with_children(long object_index, bool flag);
-void objects_collect_garbage();
 
 // Updates every active and awake object in a tick, those that carry others first. Objects with header flag 8
 // (new ones, and items and projectiles on a moving platform) wait for objects_finish_tick.
@@ -391,13 +395,6 @@ void objects_finish_tick()
     objects_collect_garbage();
 }
 
-void object_make_active(long object_index);
-void object_make_inactive(long object_index);
-void __stdcall object_request_deletion(long object_index);
-bool simulation_object_is_client_copy(long object_index);
-void havok_component_contacts_mark1(long component_index);
-void havok_component_contacts_mark2(long component_index);
-
 // Activates registered objects in active clusters, including client copies. Outside those clusters,
 // active objects are deactivated or marked for deletion unless they are client copies.
 // @retail 0xb6df0
@@ -441,10 +438,6 @@ void __stdcall objects_update_active_clusters(dword const *previous, dword const
     }
 }
 
-void objects_system_create();
-void objects_enter_structure_bsp();
-void objects_leave_structure_bsp();
-
 struct s_object_lifecycle_ab
 {
     void (*events[8])();
@@ -458,20 +451,6 @@ s_object_lifecycle_ab g_object_lifecycle_callback_table =
       objects_enter_structure_bsp, objects_leave_structure_bsp, 0, 0 },
     objects_update_active_clusters
 };
-
-bool object_or_parent_hidden(long object_index);
-bool object_root_is_in_clusters(long object_index);
-void __stdcall object_relink_attached_lights(long object_index, long remove, long add, long siblings, bool own_flags);
-void object_refresh_cluster_record(long object_index);
-void object_release_scenario_name(long object_index);
-void __stdcall scenery_unregister(long object_index);
-void game_engine_release_map_item(long object_index, long index);
-void __stdcall object_list_erase(long object_index);
-void object_list_update(long object_index, bool add, long delta);
-void simulation_object_release_entity(long object_index);
-void object_interpolated_values_clear_all(long object_index);
-
-void ai_report_weapon_noise(long unit_index, long priority, long value);
 
 // Lets the actors know of a shot by a biped or vehicle. The value is the loudness from the barrel's
 // definition; 2 is loud, and the time of such a shot is noted even when no unit fired it.
@@ -501,15 +480,8 @@ struct s_remove_object_header
     byte *object;
 };
 
-void object_widgets_initialize();
-void object_type_list_link();
-void lights_pool_create();
 struct s_loop_allocator;
 __declspec(noinline) s_loop_allocator *game_state_loop_allocator_new(long size, char const *name);
-void *game_state_reserve_block(char const *name, char const *type, long size);
-void cluster_partition_initialize(s_cluster_partition *partition, char const *name, long payload_size);
-
-s_record_pool *data_new(char const *name, long maximum_count, long size, long alignment_bits, c_data_allocator *allocator);
 
 // Creates room for 2048 objects with 1 MB of memory for their data, the object globals, 640 scenario object
 // names, and the two cluster partitions, one for objects that collide and one for those that do not.

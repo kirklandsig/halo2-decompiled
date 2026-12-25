@@ -276,8 +276,6 @@ inline long time_now()
 	return GetTickCount();
 }
 
-void *network_heap_allocate(long size);
-
 struct s_replication_event_candidate;
 
 /* Each queued event stores its type in definition_index and its start time in time. For each view,
@@ -547,5 +545,13 @@ public:
 	c_control_replicator updates;
 	c_replication_relevance_source source;
 };
+
+struct s_simulation_world_actor;
+struct s_unit_control_input;
+
+/* Takes any new control from the authority and caches it for the actor's unit. Returns false if no control
+   has arrived or its age in seconds reaches g_network_configuration.control_expiry_time. */
+bool __stdcall simulation_world_actor_get_control(
+	s_simulation_world_actor *actor, long *object_index, s_unit_control_input *output);
 
 #endif

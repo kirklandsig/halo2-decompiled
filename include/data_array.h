@@ -7,6 +7,7 @@
 #define DATA_ARRAY_H
 
 #include "base_definitions.h"
+#include "record_pool.h"
 
 #define DATA_ARRAY_SIGNATURE 0x64407440
 
@@ -56,19 +57,13 @@ struct s_record_pool_iterator
 	long index;
 };
 
-s_record_pool *data_new(const char *name, long maximum_count, long size, long alignment_bits, c_data_allocator *allocator);
 void data_dispose(s_record_pool *data);
 void record_pool_initialize_in_place(s_record_pool *data, const char *name, long maximum_count, long size, long alignment_bits, c_data_allocator *allocator);
 void data_array_construct(s_record_pool *data, const char *name, long maximum_count, long size, long alignment_bits, c_data_allocator *allocator, dword *bitmap);
 void record_pool_adopt_records(s_record_pool *data, long maximum_count, byte *elements);
 void record_pool_activate(s_record_pool *data);
-void record_pool_release_all(s_record_pool *data);
-long record_pool_allocate(s_record_pool *data);
 long datum_new_at_index_with_salt(s_record_pool *data, long datum_index);
-long record_pool_allocate_at_index(s_record_pool *data, long index);
 void record_pool_clear_new_record(s_record_pool *data, byte *datum);
-void record_pool_release(s_record_pool *data, long datum_index);
-byte *record_pool_lookup(s_record_pool *data, long datum_index);
 byte *datum_get_absolute(s_record_pool *data, long index);
 long index_to_datum_index(s_record_pool *data, long index);
 byte *record_pool_iterator_step(s_record_pool_iterator *iterator);
@@ -85,7 +80,6 @@ struct s_data_datum_iterator
 
 inline __declspec(noinline) bool data_datum_iterator_next(s_data_datum_iterator *iterator);
 long record_pool_next_used(s_record_pool *data, long datum_index);
-long record_pool_get_next_used_index(s_record_pool *data, long index);
 
 /* The functions from here on repeat functions of record_pool.cpp, for callers in which the original's code
    has them written out in place of a call. This one is data_new. */

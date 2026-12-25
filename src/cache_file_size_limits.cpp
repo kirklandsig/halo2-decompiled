@@ -3,6 +3,7 @@
    (cache_header_verify). */
 
 #include "base_definitions.h"
+#include "cache_file_size_limits.h"
 
 // Returns the largest size in bytes. The types are 0 campaign, 1 multiplayer, 2 main menu, 3 shared and
 // 4 campaign shared.

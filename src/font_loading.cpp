@@ -14,6 +14,12 @@
 #include <xtl.h>
 #include <string.h>
 #include <stddef.h>
+#include "string_format_and_virtual_memory.h"
+#include "quaternion_and_segment_math.h"
+#include "file_search.h"
+#include "string_append.h"
+#include "font_table_startup.h"
+#include "async_file_tasks.h"
 
 #define k_font_header_version 0xf0000001
 
@@ -27,17 +33,8 @@ struct s_file_path_record
 	byte handle_and_position[8];
 };
 
-char *string_format_bounded(char *buffer, long maximum_count, const char *format, ...);
-char const *language_get_code(long language);
-void file_path_append_name(char *path, const char *name);
-void file_path_string_cut_last_part(char *path);
 bool file_ref_exists(s_file_path_record *file);
-char *string_append_suffix(char *string, const char *suffix);
-bool async_task_set_priority(long job, long priority);
-void global_preferences_flush(void);
 
-extern char const *g_font_cache_directory;
-extern char const *g_font_disc_directory;
 extern long g_font_active_locale;
 char const *g_font_maps_directory;
 
@@ -192,9 +189,6 @@ static inline void file_path_add_name_inline(char *path, const char *name)
 	}
 }
 
-struct file_reference_data;
-void async_create_file_blocking(file_reference_data const *s_file_path_record, dword access_flags, long disposition, dword file_flags, long category, s_file_handle *file);
-
 /* Reads a small text file into a string of at most size - 1 characters. False if it is missing or empty. */
 // @retail 0x121a40
 bool file_read_string(s_file_path_record const *reference, long size, char *buffer)
@@ -264,7 +258,6 @@ long font_table_parse(char const *text, s_file_path_record const *directory, s_f
 	return count;
 }
 
-long file_search_list_files(dword flags, file_reference_data *directory, long maximum_count, file_reference_data *files);
 bool file_ref_create_on_disk(s_file_path_record *file);
 bool file_ref_delete(s_file_path_record *file);
 

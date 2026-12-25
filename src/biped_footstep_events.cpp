@@ -5,6 +5,8 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "animation_state.h"
+#include "biped_footstep_events.h"
+#include "bipeds.h"
 
 #ifndef PIN
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
@@ -38,8 +40,6 @@ PRIVATE __forceinline real footstep_blend_fraction(real blend)
 
 	return PIN(fraction, 0.0f, 1.0f);
 }
-
-void __stdcall biped_play_footstep_effect(long biped_object_index, long type, real scale, long marker);
 
 /* For the biped indexed by arg_159e6d_4, events 2 and 3 select foot markers 0 and 1.
    Events 9 and 10 play effects 3 and 7 at marker 2. The movement blend on a valid second channel

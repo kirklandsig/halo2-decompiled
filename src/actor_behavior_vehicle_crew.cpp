@@ -12,12 +12,20 @@
 #include "actor_firing_position_request.h"
 #include "actor_shared_records.h"
 
-bool actor_vehicle_seat_is_reserved(long actor_index, long object_index, short seat_index, bool ignore_reserved);
-
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-bool unit_request_by_type(long unit_index, long type);
-real point_to_segment_distance_squared(point3f const *b, point3f const *a, vector3f const *d);
+#include "actor_behavior_vehicle_crew.h"
+#include "actor_behavior_vehicle_enter.h"
+#include "object_queries.h"
+#include "unit_requests.h"
+#include "quaternion_and_segment_math.h"
+#include "actor_path_movement.h"
+#include "x87_round.h"
+#include "actor_behavior_vehicle_collect.h"
+#include "actor_behavior_deploy_weapon.h"
+#include "actor_behavior.h"
+#include "ai_path_locations.h"
+#include "actor_path_planning.h"
+#include "ai.h"
+#include "simulation_entity_create.h"
 
 /* what the halt keeps in its slot */
 struct s_slot_5a
@@ -27,17 +35,9 @@ struct s_slot_5a
 	byte unknown10[0x40 - 0x10];
 };
 
-void actor_reset_movement_goal(long index);
-
-static __forceinline long real_to_long(real value);
-
 short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_vehicle_escape_trigger(long actor_index, s_slot *slot);
-short __stdcall actor_behavior_vehicle_collect_priority(long actor_index);
-short __stdcall actor_behavior_vehicle_collect_evaluate(long actor_index, s_slot *slot, s_slot *next);
 bool __stdcall actor_behavior_vehicle_collect_start(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_release_object(long actor_index, s_slot *slot, long index);
-void __stdcall actor_behavior_release_prop(long actor_index, s_slot *slot, long index);
 bool __stdcall actor_behavior_vehicle_collect_move(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_vehicle_combat_tick(long actor_index, s_slot *slot);
@@ -110,8 +110,6 @@ inline real distance3d_fast(point3f const *a, point3f const *b)
 
 	return (real)sqrt(j * j + (i * i + k * k));
 }
-
-void actor_update_path_location(long actor_index);
 
 // Priority 3 if the actor is not hostile to team 1 and has paid attention to a player for
 // more than two seconds.
@@ -329,10 +327,6 @@ void __stdcall actor_behavior_vehicle_combat_tick(long actor_index, s_slot *slot
 		actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
 }
 
-bool actor_is_following_path(long actor_index);
-real actor_get_remaining_path_length(long actor_index);
-real actor_get_arrival_radius(long actor_index);
-
 // Chooses a combat position for the driver. Records the claimed position as recent if the actor
 // has no path to follow or has less than twice the arrival radius left to travel. Otherwise the
 // request includes the current claim. A position the driver cannot adopt also goes into the history.
@@ -443,13 +437,6 @@ s_slot_handler_2 g_actor_behavior_vehicle_combat =
 	(t_slot_proc)actor_behavior_vehicle_combat_move, actor_behavior_vehicle_combat_tick, actor_behavior_vehicle_combat_control
 };
 static c_slot_mask_initializer actor_vehicle_combat_initialize_mask(g_actor_behavior_vehicle_combat.head.mask, g_actor_behavior_vehicle_combat_mask);
-
-s_ai_player *ai_player_get(long player_index);
-short ai_player_index_get(long player_index);
-long vehicle_get_steering_unit(long object_index);
-short vehicle_find_driver_seat(long object_index, long *seat_object_index);
-bool vehicle_gun_can_face_prop(long object_index, long prop_index);
-point3f *object_get_world_position(long object_index, point3f *result);
 
 // Passengers wait for the driver to leave and the exit delay to expire. A friendly player's driver seat
 // reservation or attention from the actor blocks exit. A friendly player within 2.5 units keeps

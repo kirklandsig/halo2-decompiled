@@ -5,19 +5,11 @@
 #include "object_lighting_update.h"
 #include "real_math_types.h"
 #include "object_tag_definitions.h"
-
-extern s_record_pool *g_object_lighting_cache_pool;
-extern dword g_render_frame_number;
-extern bool g_object_lighting_blend_enabled;
-long object_lighting_sample_environment(long object_index, bool value, s_effect_color_query *query);
-void object_lighting_build_record(long type, s_effect_color_query const *query, long flag, s_lighting_record *record);
-void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-real magnitude3d(vector3f const *vector);
-real distance3d(point3f const *first, point3f const *second);
-struct s_object;
-s_object *object_try_get(long object_index, dword mask);
-void vector3d_approach_direction_and_length(vector3f *current, vector3f const *target, real step);
-void packed_color_approach(dword *current, dword const *target, real step);
+#include "object_render_cache.h"
+#include "object_surface_lighting.h"
+#include "object_queries.h"
+#include "fullscreen_passes.h"
+#include "render_lights_shadows_sky.h"
 
 /* Higher priority shortens the minimum sampling interval from 61 frames to 4. A valid sample is
    reused until the object moves at least 0.05 units. An initialized, valid cache needs no update

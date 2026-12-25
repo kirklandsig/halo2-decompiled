@@ -4,9 +4,8 @@
 
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
-
-void __cdecl havok_transform_query_penetrations(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_transform_query_closest_points(void const *a, void const *b, void const *input, void *collector);
+#include "havok_transform_swapped_queries.h"
+#include "havok_transform_child_queries.h"
 
 // The collector swaps each penetrating pair back before reporting it.
 // @retail 0x2ed0b0

@@ -7,8 +7,12 @@
 #include "actor_firing_position_request.h"
 #include "firing_position_ownership.h"
 #include "normalize3d.h"
+#include "actor_behavior_patrol.h"
+#include "vocalization_selection.h"
+#include "squad_management.h"
+#include "actor_path_planning.h"
+#include "ai.h"
 
-short __stdcall actor_behavior_patrol_priority(long actor_index);
 bool __stdcall actor_behavior_patrol_start(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot);
 
@@ -18,9 +22,6 @@ struct s_squad_iterator
 {
 	byte area_search[0x14];
 };
-
-void squad_begin_area_search(s_squad_iterator *iterator, short encounter_index, short a, short b);
-short squad_find_next_area(s_squad_iterator *iterator);
 
 // Returns priority one if the squad has at least two areas for the actor to visit.
 // @retail 0x1b2ff0
@@ -186,8 +187,6 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_squad_choice 
 	actor_patrol_select_destination(actor_index, choice);
 	return true;
 }
-
-real actor_get_remaining_path_length(long actor_index);
 
 // Selects a position in the chosen area and moves there. When the actor has arrived or has less than 0.6
 // units to go, it first adds the old position to its history and chooses the next area.

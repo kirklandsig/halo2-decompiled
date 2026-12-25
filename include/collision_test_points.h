@@ -4,11 +4,9 @@
 #define COLLISION_TEST_POINTS_H
 
 #include "real_math_types.h"
+#include "collision_queries.h"
 
 struct s_collision_test_result;
-
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 
 /* Tests the line from start to end, with the query flags of collision_trace_line, and leaves out the two
    objects to ignore (NONE for none). */

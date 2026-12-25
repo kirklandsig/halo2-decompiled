@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "first_person_storage.h"
+#include "first_person_users.h"
 
 #define MAXIMUM_FIRST_PERSON_WEAPONS 2
 #define FLAG(bit) (1 << (bit))
@@ -24,9 +25,6 @@ struct s_first_person_user_head
 };
 
 #define first_person_users ((s_first_person_user_head *)g_first_person_users)
-
-void first_person_weapon_set_active(long user_index, long equipped_slot_index, bool active);
-void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_index);
 
 /* Changing units rebuilds both weapon slots. NONE clears the unit. A change to character_index alone
    has no effect, even if first_person_character_from_player now gives a different representation. */

@@ -9,6 +9,7 @@
 #include "slot_owner.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
+#include "record_pool.h"
 
 enum
 {

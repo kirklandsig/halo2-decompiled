@@ -129,4 +129,27 @@ typedef char assert_actor_move_command_destination[(offsetof(s_actor_move_comman
 typedef char assert_actor_move_command_path_index[(offsetof(s_actor_move_command, path_index) == 0x1c) ? 1 : -1];
 typedef char assert_actor_move_command_index38[(offsetof(s_actor_move_command, target_object_index) == 0x38) ? 1 : -1];
 
+short __fastcall actor_behavior_get_insert_level(short type, s_slot_owner_entry *owner, short level);
+
+/* Tries the new behavior's start callback before stopping anything on the stack. */
+bool __fastcall actor_behavior_start_at_level(long actor_index, short type, s_slot *state, short level);
+
+/* Offers an extra child to group field4 for field8 ticks. */
+bool __fastcall actor_behavior_queue_request(
+	long actor_index, short type, short field8, long priority, short field4, short field6, short field2);
+
+/* Runs the callback that the current behavior has for every tick, if any. */
+void __fastcall actor_behavior_current_update44(long actor_index);
+
+/* Runs the callback with which the current behavior sets the actor's controls, if any. */
+void __fastcall actor_behavior_current_update48(long actor_index);
+
+void __stdcall actor_behavior_3a_update48(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_64_update48(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_50_update48(long actor_index, s_slot *slot);
+
+/* Forgets the slot's prop when that prop goes away. Shared by the behaviors that keep a prop index right
+   after the slot header, such as 0x15, 0x50 and 0x64. */
+void __stdcall actor_behavior_release_prop(long actor_index, s_slot *slot, long prop_index);
+
 #endif

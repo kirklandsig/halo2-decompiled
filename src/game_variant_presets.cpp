@@ -8,13 +8,12 @@
 #include "game_variant_validation.h"
 #include <wchar.h>
 #include "game_variant_presets.h"
-
-long game_variant_get_file_type(long index);
-void ui_game_variant_build_default(s_game_variant *variant, long type);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-void game_variant_set_setting(long index, void *base, long value);
-bool game_variant_validate_or_reset(s_game_variant *variant);
-void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant);
+#include "saved_game_variant_types.h"
+#include "ui_definition.h"
+#include "localized_string_tables.h"
+#include "game_variant_fields.h"
+#include "saved_game_catalog.h"
+#include "record_pool.h"
 
 /* Builds each preset from its engine's default variant, with a name from the preset string list and the
    preset's own settings stored over the defaults. Only presets with engine_index from 0 to 6

@@ -7,13 +7,22 @@
 #include "globals.h"
 #include <string.h>
 #include <stddef.h>
+#include "new_hud_bitmap_drawing.h"
+#include "hs_game_evaluators.h"
+#include "new_hud_state_and_layouts.h"
+#include "new_hud_bitmap_and_sound.h"
+#include "new_hud_anchors.h"
+#include "new_hud_widget_layout.h"
+#include "view_projection_and_weather.h"
+#include "interface_bitmap_quad.h"
+#include "color_conversion.h"
+#include "new_hud_player_style.h"
+#include "new_hud_player_icon.h"
 
 struct s_widget_quad;
 struct s_float_rect;
 struct s_new_hud_bitmap_widget;
 struct s_widget_transform_block;
-struct s_new_hud_visibility_view;
-extern s_new_hud_visibility_view *g_new_hud_state;
 /* the draw inputs the hud shaders read (g_interface_draw_inputs), as this file uses them */
 struct s_shader_player_values
 {
@@ -25,17 +34,6 @@ struct s_shader_player_values
 extern s_shader_player_values g_interface_draw_inputs;
 typedef char check_22aff1_color_offset[offsetof(s_shader_player_values, color) == 0x30 ? 1 : -1];
 typedef char check_22aff1_last_color_offset[offsetof(s_shader_player_values, tertiary_bitmap_color) == 0x58 ? 1 : -1];
-long new_hud_get_layout_size(long);
-void new_hud_get_widget_bitmap(long, s_new_hud_bitmap_widget const *, long *, long *, long *, box2f *);
-void new_hud_get_anchor_position(long, point2f *);
-void new_hud_apply_widget_transform(s_widget_transform_block const *, point2f *, point2f *, point2f *);
-double __stdcall real_ceiling(real);
-double __cdecl real_floor(real);
-void interface_render_textured_widget(s_widget_quad const *, s_float_rect const *, long, long, long);
-color3f *unpack_color3f(dword, color3f *);
-bool new_hud_is_alternate_style(long);
-void new_hud_set_colored_player(long);
-inline void point2f_set(point2f *point, real x, real y);
 
 PRIVATE __forceinline real new_hud_clamp_shield_fraction(real fraction)
 {

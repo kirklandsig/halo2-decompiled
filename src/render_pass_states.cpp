@@ -11,13 +11,16 @@
 #include <xtl.h>
 #include "sampler_state.h"
 #include "globals.h"
+#include "render_memory.h"
+#include "selected_source_pass.h"
+#include "render_device.h"
+#include "cutscene_state.h"
+#include "flexible_surface.h"
 
 PRIVATE bool test_bit(dword flags, long bit)
 {
 	return (flags >> bit) & 1;
 }
-
-extern dword g_render_state_cache[];
 
 dword g_render_cull_mode;
 byte g_render_shadow_multisample_enabled = 1;
@@ -26,9 +29,6 @@ byte g_509416;
 /* The byte at 0x27038 of the render memory arena, inside its field_27020, asks for the processor's cache
    to be written back to memory. Only sorted_records_draw_begin uses it. */
 struct s_render_memory_arena;
-extern s_render_memory_arena g_render_memory_arena;
-extern long g_render_main_target_index;
-void surface_select_with_viewport(short index, short element, bool use_depth);
 
 // Selects the main render target and turns stippling on before the depth sorted records are drawn. It also
 // has the processor's cache written back if that was asked for.
@@ -201,8 +201,6 @@ void shadow_compare_states_end(void)
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
 }
 
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
 real g_material_detail_scales[7];
 
 // Converts screen size to a fraction of view height for material_choose_detail_pass. Levels 1 and 2
@@ -256,10 +254,6 @@ void texture_stage_set_sampler_flags(short stage, byte flags)
 	sampler_state_write(stage, D3DTSS_COLORSIGN, 0);
 	sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
 }
-
-extern byte *g_render_globals_definition;
-bool texture_stage_try_typed_bitmap(short stage, long tag, long fallback, short fallback_index, short index);
-bool texture_stage_try_tag_bitmap(long tag, short stage, short index);
 
 /* Requests a type 0 bitmap from the tag, using a fallback for an empty tag or a different type.
    NONE selects the default tag directly. A pending request returns true and leaves the sampler

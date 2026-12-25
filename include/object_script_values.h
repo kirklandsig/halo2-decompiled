@@ -62,7 +62,6 @@ struct s_scripted_object_header
 #define SCRIPTED_OBJECT_GET(index) (((s_scripted_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 
 void object_interpolated_value_clear(long object_index, long name);
-void object_interpolated_values_clear_all(long object_index);
 void object_fade_start(long object_index, real target, real seconds);
 
 #endif

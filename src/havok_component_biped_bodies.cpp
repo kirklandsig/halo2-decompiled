@@ -5,12 +5,10 @@
 #include "object_tag_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
-
-bool biped_is_grabbing(long unit_index);
-long __stdcall havok_component_build_from_model(s_havok_component *component, bool a, bool b, bool c);
-void __stdcall havok_component_release_bodies(s_havok_component *component);
-void __stdcall havok_component_add_character_body(s_havok_component *component, void *character_physics, byte *physics_state,
- long living_layer, long fallen_layer, bool is_crouched, bool is_fallen);
+#include "havok_component_biped_bodies.h"
+#include "unit_eye_position.h"
+#include "havok_component_model_bodies.h"
+#include "havok_component_body_creation.h"
 
 // A fallen biped (mode 3 at +0x3dc) tries a ragdoll if it has a physics model (+0x24) and either
 // the ragdoll is active (state 1 at +0x34b) or definition bit 11 is set. If no bodies result,

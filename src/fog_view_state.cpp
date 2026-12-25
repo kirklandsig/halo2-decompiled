@@ -6,16 +6,14 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include <string.h>
+#include "fog_view_state.h"
+#include "fog_cluster_blending.h"
+#include "fog_plane_lookup.h"
+#include "fog_state.h"
+#include "render_device.h"
 
 struct s_fog_state;
 struct s_fog_plane_view;
-struct s_fog_cluster_blend_result;
-void fog_state_blend_clusters(long view_cluster_index, point3f const *view_position, vector3f const *view_direction, s_fog_cluster_blend_result *result);
-bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const *point, vector3f const *normal);
-void fog_state_validate_layers(s_fog_state *fog);
-void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_fog_plane_view *fog, bool force);
-void fog_state_validate_sheets(s_fog_state *fog);
-long fog_state_choose_mode(s_fog_state *fog);
 
 /* The fog of a view, which the renderer copies into g_frame_storage. The amounts go from 0 to 1. flat_color
    is the color of the plane fog and the third layer together. covers_sky means that the fog is also drawn
@@ -76,8 +74,6 @@ bool g_4e64b8;
 bool g_4e64b9;
 bool g_4e64ba;
 point3f g_fog_view_position;
-extern real g_fog_gamma_weight;
-extern real g_fog_gamma;
 
 static __forceinline real fog_color_channel_pin(real channel)
 {

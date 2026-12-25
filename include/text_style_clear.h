@@ -5,8 +5,7 @@
 
 #include "globals.h"
 #include <string.h>
-
-void text_set_color(color4f const *color);
+#include "text_layout.h"
 
 /* Selects the first font with left justification, no shadow and no tab stops. The brightness limit
    in text_set_color reduces white to 0.68 in each RGB channel. */

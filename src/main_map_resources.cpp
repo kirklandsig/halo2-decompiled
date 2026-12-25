@@ -10,6 +10,10 @@
 #include <string.h>
 #include "data_array.h"
 
+/* This file declares what it uses from other files itself, unlike the rest of the source.
+   The original compiler generates code for the whole program at once, and the order in which
+   it first sees some functions reaches as far as the network sessions: with the headers here,
+   23 of their functions no longer compile to the console's bytes. */
 struct s_physical_object;
 void physical_memory_flush(s_physical_object *physical);
 extern s_physical_object *g_animation_cache_physical_memory;

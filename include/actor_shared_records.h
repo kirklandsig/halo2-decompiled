@@ -15,6 +15,7 @@
 #include "path_sector_traces.h"
 #include "path.h"
 #include "actor_path_settings.h"
+#include "collision_queries.h"
 
 /* the character's melee settings (0x40 bytes), which actor_get_character_melee_settings returns */
 struct s_character_melee_settings
@@ -106,19 +107,11 @@ struct s_prop_search
 	byte unknown274[0x758 - 0x274];
 };
 
-real random_draw_fraction(dword *seed);
-void *actor_get_character_melee_settings(long actor_index);
-long game_time_seconds_to_ticks(real seconds);
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
-bool __stdcall actor_plan_path(long actor_index, long unknown);
 void actor_initialize_path_source(long actor_index, s_path_source *source);
-bool path_search_run(byte *buffer);
 bool path_estimate_distance(byte *buffer, long unknown, s_actor_point_target const *target, real *distance, long a, long b);
 s_reference firing_position_search_with_fallback(s_prop_search *search, long actor_index, s_firing_position_candidate_view *entry, long *b, byte *buffer, bool *c);
 void actor_refresh_target_scores(long actor_index);
 
-long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long *unknown, s_collision_test_result *collision);
 short path_find_search_node(s_path_search_state *state, long node_index);
 
 #endif

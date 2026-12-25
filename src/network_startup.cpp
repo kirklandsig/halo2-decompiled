@@ -15,6 +15,21 @@
 #include "network_lifecycle.h"
 #include "session_search_results.h"
 
+#include "network_startup.h"
+#include "link_connection.h"
+#include "network_frame.h"
+#include "network_shutdown.h"
+#include "session_search_lists.h"
+#include "recent_players_cache.h"
+#include "link_endpoints_and_routes.h"
+#include "network_session_host_and_peers.h"
+#include "party_and_match_sessions.h"
+#include "session_local_users.h"
+#include "network_bandwidth_estimate.h"
+#include "network_session_client.h"
+#include "online_tasks.h"
+#include "pending_message_queue.h"
+
 class c_packet_link;
 class c_session_message_dispatcher;
 struct s_network_message_gateway;
@@ -65,41 +80,13 @@ struct s_network_gateway_setup
 	}
 };
 
-extern bool g_network_subsystems_running;
-extern c_packet_link *g_network_packet_transport;
-extern c_network_message_type_table *g_network_message_registry;
-extern s_network_message_gateway *g_network_out_of_band_sender;
-extern c_session_message_dispatcher *g_session_message_dispatcher;
-extern s_network_observer *g_network_channel_monitor;
-extern c_network_game_session *g_network_game_sessions;
 s_network_session_list *g_network_session_list;
-extern s_network_session_list *g_session_channel_session_list;
-extern s_online_search_globals g_online_search_globals;
 extern s_search_value_globals g_matchmaking_statistics;
 #include "online_round_state.h"
-extern bool g_player_configuration_cache_save_enabled;
-extern dword g_player_configuration_cache_save_time;
 
-bool network_link_initialize(c_packet_link *link);
-bool network_observer_initialize(s_network_observer *observer, void *unknown04,
-	s_network_observer_configuration *configuration, void *unknown0c, void *link);
-bool network_session_initialize(c_network_game_session *session, long owner_index, s_network_observer *observer,
-	c_network_game_session **sessions, long value14, long value38, void *unknown04);
-bool network_session_manager_initialize(long unknown40, long unknown44, void *unknown2c,
-	c_network_game_session *session_a, c_network_game_session *session_c, c_network_game_session *session_b);
-bool network_session_interface_initialize(void *session_manager);
-bool bandwidth_estimate_initialize(s_network_observer *observer, real *trim);
-void __stdcall network_link_on_transport_startup(long unused);
-void __stdcall network_link_on_transport_shutdown(long unused);
-void __stdcall network_sessions_on_link_lost(long unused);
 void transport_register_transition_functions(transport_transition_function startup, transport_transition_function shutdown,
 	transport_transition_function reset, void *context);
-void online_tasks_initialize(void);
-bool player_configuration_cache_load(void);
-void player_configuration_cache_reset(void);
-void pending_messages_reset(void);
 void voice_reset_globals(void);
-void network_shut_down_subsystems(void);
 
 // The network objects already have storage. Startup gives the subsystems pointers into it.
 static bool network_memory_base_initialize(

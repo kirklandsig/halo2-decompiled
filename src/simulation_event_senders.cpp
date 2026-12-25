@@ -9,7 +9,18 @@
 #include "game_engine_events.h"
 #include <string.h>
 
-void __stdcall simulation_event_send_excluding_player(long a, long type, long b, long c, long size, void const *data, long d);
+#include "simulation_event_senders.h"
+#include "simulation_entity_create.h"
+#include "breakable_surface_groups.h"
+#include "simulation_objects.h"
+#include "weapon_objective_type.h"
+#include "object_attachment.h"
+#include "object_queries.h"
+#include "render_light_setup.h"
+#include "unit_object_type.h"
+#include "weapon_holder.h"
+#include "actor_behavior_vehicle_enter.h"
+#include "game_loop.h"
 
 /* Whether this machine sends the events that only the host sends: not in the client modes 2 and 4. */
 PRIVATE inline bool event_mode_sends(long mode)
@@ -45,9 +56,6 @@ void simulation_event_send_game_engine(s_event *event)
 	}
 }
 
-void simulation_entity_mark_changed(long index, dword mask);
-long breakable_surface_get_group_entity(long a, long b);
-
 // Marks parts of the game engine globals as changed, so that the host sends them.
 // @retail 0xa7810
 void __stdcall game_engine_globals_mark_changed(dword mask)
@@ -77,11 +85,6 @@ void breakable_surface_mark_changed(long a, long b)
 			simulation_entity_mark_changed(identifier, 1);
 	}
 }
-
-bool simulation_unit_is_local_on_client(long index, long which);
-bool simulation_unit_get_controlling_player(long index, long which, long *player_out);
-void __stdcall simulation_event_send_to_player(long player_index, long type, long count, long object_indices,
-    long size, void const *data, long timeout);
 
 // Asks the host to let the unit of a local player (first) turn a vehicle (second) over.
 // @retail 0xa90e0
@@ -270,9 +273,6 @@ void simulation_event_send_pickup_powerup(long index, long definition)
         }
     }
 }
-
-long simulation_object_get_owned_entity(long index);
-short weapon_get_special_kind(long index);
 
 // Requests a weapon pickup using the modes of unit_pickup_request. Modes 3 and 5 take the weapon in
 // the first or second hand. Modes 4 and 6 swap it into that hand. The host checks the weapon set
@@ -614,8 +614,6 @@ struct s_object_event_data
     short material;
     short unknown2e;
 };
-point3f *object_get_world_position(long object_index, point3f *position);
-void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
 
 // The host sends the projectile's position and direction for detonation effects. Flag 1 selects an
 // unattached detonation and 2 an attached one. Flag 4 adds the material effect with the material and
@@ -758,9 +756,6 @@ struct s_collision_target_event_data : s_collision_event_data
 };
 
 struct s_damage_report;
-struct s_object;
-s_object *object_try_get(long index, dword mask);
-real vector3f_normalize_get_length(vector3f *vector);
 struct s_damage_event_data
 {
     long definition;
@@ -858,11 +853,6 @@ struct s_object_relevance_result
     long identifier;
 };
 void simulation_aim_target_to_entity(s_object_relevance_source *source, s_object_relevance_result *result);
-void unit_get_aim_direction(long index, vector3f *vector);
-long weapon_get_inventory_slot(long index);
-long vehicle_get_outermost(long index);
-long simulation_object_get_received_entity(long index);
-bool game_is_distributed_client();
 
 struct s_action_event_data
 {

@@ -6,6 +6,9 @@
 #include "globals.h"
 #include <string.h>
 #include "engine_peer.h"
+#include "game_engine_respawn_rules.h"
+#include "player_queries.h"
+#include "game_engine_team_lookup.h"
 
 /* A player, as the respawn checks see it. respawn_time is the time of the last death, in ticks since the
    start of the round. */
@@ -30,8 +33,6 @@ struct s_respawn_player_iterator
 	long datum_index;
 	long index;
 };
-
-bool player_iterator_next(long *iterator);
 
 static inline s_respawn_player *respawn_player_get(long player_index)
 {
@@ -130,8 +131,6 @@ struct s_respawn_options
 	byte unknown00[0x184];
 	dword flags;
 };
-
-bool game_engine_team_has_players(long team);
 
 // With team balancing on, count living players and those able to respawn under living_player_limit.
 // The smallest count among teams with players sets the cap, with a minimum of two. On larger teams,

@@ -9,24 +9,19 @@
 #include "game_engine_markers.h"
 #include "bit_vector.h"
 #include "game_engine_events.h"
+#include "game_engine_state_queries.h"
+#include "unit_weapon_queries.h"
+#include "weapon_objective_type.h"
+#include "simulation_entity_create.h"
+#include "game_loop.h"
+#include "game_engine_shared_rules.h"
+#include "ctf_assault.h"
+#include "simulation_event_senders.h"
+#include "game_engine_team_lookup.h"
+#include "game_results_recording.h"
+#include "game_engine_event_responses.h"
 
-bool game_engine_is_round_active();
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
-short weapon_get_special_kind(long object_index);
-bool game_is_distributed_client();
-bool game_decides_own_outcomes();
-void player_weaken_camouflage(long player_index);
-bool assault_is_in_arming_zone(long team, long unit_index);
-void __stdcall game_engine_globals_mark_changed(dword mask);
 struct s_ctf_goal_query { point3f const *field_0; };
-long ctf_find_nearby_goal(s_ctf_goal_query point, long team);
-struct s_team_entry;
-s_team_entry *game_engine_find_team_entry(short team);
-void assault_plant_bomb(long marker_index, long object_index, long player_index);
-void game_results_record_flag_score(long player_index, long value14, long value10);
-void ctf_award_objective_point(long player_index, long team);
-void ctf_return_objective_home(long object_index, bool flag);
-void ctf_warn_action_blocked(long player_index, bool flag);
 
 #define MIN(a, b) (((a) > (b)) ? (b) : (a))
 #define MAX(a, b) (((a) > (b)) ? (a) : (b))

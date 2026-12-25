@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "color_packing.h"
 
 // The rounded components are combined without masks. Out-of-range RGB values can set bits in higher bytes.
 // @retail 0x131e50

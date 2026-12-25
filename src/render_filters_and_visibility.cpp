@@ -26,6 +26,24 @@
 #include "crc.h"
 #include "data_array.h"
 
+#include "render_device.h"
+#include "color_packing.h"
+#include "fixed_hash_table.h"
+#include "visibility_slots.h"
+#include "shader_pass_parameters.h"
+#include "render_filters_and_visibility.h"
+#include "flexible_surface.h"
+#include "hs_game_evaluators.h"
+#include "spherical_harmonics.h"
+#include "fullscreen_passes.h"
+#include "texture_creation.h"
+#include "render_pass_states.h"
+#include "object_baked_lighting.h"
+#include "render_queue.h"
+#include "render_lights_shadows_sky.h"
+#include "selected_source_pass.h"
+#include "cutscene_state.h"
+
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 namespace D3D
@@ -38,8 +56,6 @@ namespace D3D
 	dword WINAPI SetFence(dword flags);
 	dword volatile *WINAPI MakeRequestedSpace(dword fallback_size, dword requested_size);
 }
-
-bool texture_stage_bind_tag_bitmap(long tag, short index, short stage, real priority);
 
 /* Rounds down: truncates, then subtracts one when the value was negative and not whole. */
 PRIVATE __forceinline long texture_floor(real value)
@@ -128,25 +144,15 @@ struct s_tag_flags
 	unsigned short fades_out_faster : 1;
 };
 
-dword __cdecl pack_color3f(const color3f *color);
-
-struct hash_table;
-void hash_table_initialize(hash_table *table);
-void visibility_slot_release(long index);
-
 
 hash_table *g_transparent_plane_table;
-extern __int64 g_render_frame_count;
 s_render_depth_layer g_render_current_depth_layer;
-extern real const g_visibility_byte_fraction_scale;
 real g_visibility_byte_scale;
 // 1 / 255, copied when the program starts. Written this way to match the original's code.
 static bool const initialize_byte_fraction_scale = (g_visibility_byte_scale = g_visibility_byte_fraction_scale, true);
 dword g_render_state_cache[0xa6];
 D3DPIXELSHADERDEF g_render_pixel_shader_definition;
 short g_render_stencil_mode = NONE;
-
-void device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
 
 struct s_packed_render_states
 {
@@ -205,8 +211,6 @@ void shader_state_reset(s_render_reset_state *state)
         state->slots[i].value = 3.0f;
     }
 }
-
-extern byte *g_render_globals_definition;
 
 // Fills the texture slots of a shader pass from the bitmaps of the material: tag, frame and detail bias. A
 // material without a bitmap gets the default one of the render globals.
@@ -346,8 +350,6 @@ struct s_bloom_overrides
 	real composite_alpha;
 	real blur_offset;
 };
-
-extern s_bloom_overrides *g_bloom_overrides;
 
 // Allocates the values with which scripts override the bloom of a cutscene, in the saved game state. -1 means
 // that a value is not set.
@@ -879,10 +881,7 @@ struct s_light_sample_structure
 
 bool g_light_samples_animated;
 s_light_coefficients_storage g_light_coefficients_storage;
-bool spherical_harmonics_evaluate_directional_light(vector3f const *direction, dword order, real red, real green, real blue,
-    real *red_result, real *green_result, real *blue_result);
 
-real distance_sq3f(point3f const *a, point3f const *b);
 PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte order, real *red, real *green, real *blue, vector3f *direction)
 {
     long bytes = order * order * sizeof(real);
@@ -991,10 +990,6 @@ void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *sour
 real g_stipple_opacity;
 long g_render_active_mode;
 long g_render_mode_target;
-extern long g_lightmap_stage_palette_indices[4];
-dword *opacity_mask_for_value(real value);
-void shadow_map_states_end(void);
-void shadow_compare_states_end(void);
 
 // Ends a render mode: puts back the stipple, palette and shadow states and clears the current mode. The jumps
 // in the last two cases are written this way to match the original's code.
@@ -1160,8 +1155,6 @@ bool weather_particles_set_shader(bool alternate)
 	return true;
 }
 
-dword __cdecl pack_color4f(color4f const *color);
-
 struct s_screen_point
 {
     short x, y;
@@ -1253,10 +1246,6 @@ void shader_state_build_combiners(byte *state)
     *(dword *)(state + 0x14f8) = (output < 1 ? 1 : output) | 0x11100;
 }
 
-struct s_shader_cache;
-void vertex_shader_load(s_shader_cache *state, long tag, long index);
-void __stdcall vertex_shader_apply(void *state);
-
 // Sets the states and the pixel shader that turn the view into gray levels to measure its brightness: 0.30 of
 // the red, 0.59 of the green and 0.11 of the blue.
 // @retail 0x246a0
@@ -1295,7 +1284,6 @@ bool __stdcall luminance_filter_set_states(void *context)
 }
 
 typedef long (__stdcall *visibility_draw_callback)(s_slot *slot, byte *data);
-bool bit_vector_has_bit(dword const *flags, long bit);
 
 // Calls draw for the player's selected slot kinds, using all slots if indices is null. With query set,
 // the device counts visible pixels and draw returns the whole shape's pixel count. The three test sets
@@ -1359,7 +1347,6 @@ void __stdcall visibility_slots_draw(long player, dword mask, long const *indice
 }
 
 
-long __stdcall water_draw_visibility_quad(s_slot *slot, byte *data);
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
@@ -1413,10 +1400,6 @@ bool __stdcall water_test_visibility(dword value)
     return false;
 }
 
-void lightmap_palettes_load(void);
-void transparent_planes_load(void);
-void weather_initialize(void);
-
 // Loads lightmap palettes and transparent planes and resets the weather for a new structure bsp.
 // @retail 0x226a0
 void render_bsp_begin(void)
@@ -1426,12 +1409,7 @@ void render_bsp_begin(void)
     weather_initialize();
 }
 
-extern long g_render_main_target_index;
-void texture_stage_bind_render_target(short stage, short index);
 bool pixel_shader_apply(D3DPIXELSHADERDEF const *program);
-void __stdcall screen_quad_draw_textures(long target, long blend, dword color_write,
-    bool use_depth, bool depth_write, real depth, real distortion, real scale,
-    long count, bool full_surface, bool viewport_textures);
 
 // Draws the saved frame, render target 18, over the view. Its opacity is strength, 0 to 1, raised to
 // exponent.
@@ -1470,7 +1448,6 @@ typedef bool (__stdcall *t_211a0_vertex)(long, real const *, real const *, real 
 void screen_grid_draw_radial(long target, real const *weights, long blend, dword color_write,
     bool use_depth, bool depth_write, real depth, real low, real high,
     bool full_surface, t_211a0_vertex vertex);
-void __stdcall render_target_copy(long texture, long target);
 
 // Sets one render target as the texture of all four stages, clamped at the edges and smoothly filtered.
 PRIVATE __forceinline void configure_filter_textures(long const &source)
@@ -1576,9 +1553,6 @@ void shadow_map_blur(void)
     render_filter_blur(10, 2.0f, 2.0f, 0.5f, 11, NONE, 10, 1, 1, 0.0f, 0.0f);
 }
 
-void texture_stage_set_sampling_mode(long stage, long mode);
-dword __cdecl pack_alpha(real alpha);
-
 // Sets the pixel shader that copies the color and alpha of the first texture.
 PRIVATE __forceinline void configure_filter_copy(void)
 {
@@ -1670,10 +1644,7 @@ void __stdcall render_filter_depth_of_field(real first, real second, real depth)
     }
 }
 
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
 bool g_bloom_mask_drawn;
-void surface_select_with_viewport(short index, short element, bool use_depth);
 
 // Blurs color above the distortion threshold and adds it back at the given strength. The glow mask
 // in the view's alpha is scaled by first_factor when enabled. Cutscene scripts can override the settings.

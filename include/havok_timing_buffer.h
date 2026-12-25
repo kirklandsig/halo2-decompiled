@@ -25,4 +25,7 @@ public:
 	~c_havok_timing_buffer_owner();
 };
 
+/* Changing the size in bytes discards all marks. An unchanged size preserves the write position. */
+void __cdecl havok_timing_buffer_set_size(long size);
+
 #endif

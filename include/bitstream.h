@@ -7,6 +7,8 @@
 #define BITSTREAM_H
 
 #include "base_definitions.h"
+#include "bitstream_reading_and_writing.h"
+#include "http_connection.h"
 
 /* A stream over a buffer. The position moves on even where there is no more room or data, so that a stream
    that went past its end can be told from its position alone. */
@@ -32,14 +34,9 @@ struct s_bitstream
 	void bitstream_pop_saved_position(bool discard);
 };
 
-void bitstream_write_number(s_bitstream *stream, dword value, long count);
-dword bitstream_read_number(s_bitstream *stream, long count);
 bool bitstream_read_flag(s_bitstream *stream);
 void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits);
 void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits);
-
-/* prints into a buffer of 256 characters (src/http_connection.cpp) */
-char *csprintf_256(char *buffer, char const *format, ...);
 
 /* Reads one bit (bitstream_read_flag). The test also lets the first bit after the end of the data through. */
 inline bool stream_read_bit(s_bitstream *stream)

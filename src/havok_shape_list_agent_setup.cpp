@@ -1,9 +1,7 @@
 // @flags /O2 /GL- /GX
 // A shape list routes collision queries to a separate agent slot for each child.
 #include "havok_shape_list_agent.h"
-
-struct s_havok_empty_agent_storage;
-s_havok_empty_agent_storage *__cdecl havok_get_empty_pair_agent();
+#include "havok_empty_agent_singleton.h"
 
 // Each accepted child gets an agent selected by the two shape types. Rejected children share
 // the empty agent so that slot indices still match child indices.

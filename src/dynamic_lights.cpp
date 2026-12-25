@@ -22,6 +22,34 @@
 #include "projection_outline.h"
 #include "object_queries.h"
 
+#include "hs_game_evaluators.h"
+#include "curve_tables.h"
+#include "record_pool.h"
+#include "dynamic_lights.h"
+#include "render_visibility_lists.h"
+#include "structure_location.h"
+#include "structure_cluster_portals.h"
+#include "render_light_setup.h"
+#include "tag_function.h"
+#include "vehicles.h"
+#include "object_list_storage.h"
+#include "first_person_users.h"
+#include "object_transforms.h"
+#include "render_lights_shadows_sky.h"
+#include "render_device.h"
+#include "camera_observer_motion.h"
+#include "motion_smoothing.h"
+#include "matrix4x3.h"
+#include "frustum_projection.h"
+#include "cluster_reference_lists.h"
+#include "cluster_partition_insertion.h"
+#include "collision_queries.h"
+#include "matrix_products.h"
+#include "object_function_lookup.h"
+#include "color_interpolation.h"
+#include "object_attachment.h"
+#include "object_default_placement.h"
+
 /* Each slot in the light pool holds an s_light_ab. */
 s_record_pool *g_lights;
 #include "light_marks_storage.h"
@@ -49,9 +77,6 @@ struct s_light_globals
 	bool is_rendering_enabled;
 };
 
-extern s_light_globals *g_light_globals;
-real curve_evaluate_transition(real x, short curve);
-
 __declspec(noinline) void lights_reset();
 
 // Empties the light pool and the light partition and sets the light globals back to their start values.
@@ -66,9 +91,6 @@ void lights_reset()
 	g_light_globals->is_switched_on = false;
 	g_light_globals->switch_start_time = 0;
 }
-
-void __stdcall light_connect_to_map(long light_index);
-void __stdcall light_disconnect_and_release(long light_index, bool clear_object_flag);
 
 // Connects to the map every light that hangs on no object.
 // @retail 0xc00a0
@@ -443,8 +465,6 @@ void light_update_distance_fades(long light_index)
     if (light->shadow_opacity < light->secondary_color_fade) light->secondary_color_fade = light->shadow_opacity;
 }
 
-bool light_allowed_in_view_mode(long index);
-
 // Collects up to maximum first-person lights allowed in this view that can draw without a map cluster
 // (definition bits 0x20 and 0x40000). NONE skips the scan. Any other object_index allows all owners.
 // @retail 0xc3950
@@ -471,11 +491,6 @@ long lights_collect_first_person(long object_index, long *indices, long maximum)
     }
     return count;
 }
-
-struct s_bsp3d;
-extern s_bsp3d *g_structure_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
-real vector3f_normalize_get_length(vector3f *vector);
 
 static __forceinline void light_offset_point(point3f const *point, vector3f const *vector, real scale, point3f *result)
 {
@@ -536,11 +551,6 @@ bool segment_find_first_point_in_map(point3f const *start, point3f const *end, p
     }
     return result;
 }
-
-struct s_tag_data;
-real tag_function_evaluate_fraction(void const *function, real input, real range);
-real tag_function_evaluate(s_tag_data const *function, real input, real range);
-dword tag_function_get_packed_color(s_tag_data const *function, real input);
 
 struct s_light_animation_ab
 {
@@ -611,8 +621,6 @@ void lights_update_distance_fades()
         index = data_datum_index(array, data_find_index(array, index == NONE ? 0 : (index & 0xffff) + 1));
     }
 }
-
-extern point2f *g_real_math_zero_vector2d;
 
 static inline real light_direction_dot_product(vector3f const *a, vector3f const *b)
 {
@@ -805,8 +813,6 @@ bool light_get_volume_corners(long light_index, point3f *corners)
     return result;
 }
 
-void bounding_sphere_from_points(point3f const *points, long count, point3f *center, real *radius);
-
 // Sets the sphere the distance fades use: the bounding sphere, or one round the corners of the light volume.
 // @retail 0xc2c50
 void light_compute_fade_sphere(long light_index)
@@ -833,15 +839,6 @@ void light_compute_fade_sphere(long light_index)
 }
 
 #include "object_markers.h"
-
-struct s_first_person_marker;
-short first_person_weapon_get_markers(long weapon_index, long marker_name, s_first_person_marker *markers, short count);
-bool object_is_in_first_person_view(long object_index);
-long object_definition_attachment_marker(long object_index, short entry_index);
-bool lens_flare_queue_for_view(long tag, bool alternate, long kind, long index, long marker_index, point3f const *position, vector3f const *direction, color3f const *color, real alpha, real amount, real scale);
-void light_beam_queue_draw(long object_index, long tag_index, point3f const *position,
-    vector3f const *first, vector3f const *second, real scale, real width,
-    vector3f const *third);
 
 /* This records whether a flare search has ever found a second object marker. */
 byte g_light_extra_markers_seen;
@@ -988,11 +985,6 @@ struct s_light_projection_ab
     s_projection_outline outline;
 };
 struct s_view_frustum;
-struct s_frustum_camera_view;
-extern box2f *g_real_math_empty_bounds2d;
-void box2f_include_points(box2f *bounds, point2f const *points, long count);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identifier, box2f const *rectangle, s_view_frustum *result);
 
 /* Projects a direction onto the plane at distance 1 in front of a camera matrix. */
 PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vector3f const *point, point2f *result)
@@ -1146,8 +1138,6 @@ struct s_light_delete_view
     byte unknown5c[0x110 - 0x5c];
 };
 
-void cluster_partition_remove(s_cluster_partition *partition, long data_index, long *first_cluster_reference);
-
 void __declspec(noinline) light_remove_from_cluster_partition(long light_index);
 
 /* Takes a light out of the cluster partition. The test is whether it is lit, not whether it is in there. */
@@ -1222,14 +1212,6 @@ void __stdcall light_disconnect_and_release(long light_index, bool clear_object_
 #include "object_markers.h"
 #include "matrix_transform.h"
 #include "slot_handler.h"
-struct s_partition_location;
-void cluster_partition_add(dword const *bits, s_cluster_partition *partition, long data_index,
-    long *first_cluster_reference, point3f const *point, real radius, s_partition_location const *location,
-    long payload_size, void const *payload, bool *overflow);
-bool first_person_weapon_get_marker(long object_index, long marker_name, point3f *position, vector3f *forward, vector3f *up);
-bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *point, real radius, long a, long b, point3f *out, real *distance);
-void location_find_for_position(s_location *location, point3f const *point);
-point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
 
 /* Updates a lit light from its marker or parent node and adds its bounding sphere to the partition.
    If the light has no cluster, it can use its object's root location when definition bit 0x8 is set
@@ -1312,8 +1294,6 @@ void __stdcall light_connect_to_map(long light_index)
 
 #include "data_array.h"
 
-void matrix4x3_from_euler_angles(real a, real b, real c, transform4x3f *out);
-real vector3f_normalize_get_length(vector3f *vector);
 void __stdcall light_update_color_and_intensity(long light_index);
 
 #define FLAG(bit) (1 << (bit))
@@ -1432,16 +1412,7 @@ void lights_create_from_scenario(long mode)
     }
 }
 
-bool __stdcall object_find_named_value(long object_index, long name, real *value);
-bool object_get_tint_color(long object_index, long index, point3f *out);
-color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, dword flags, real t);
-color3f *color_interpolate_with_tint(color4f const *a, color4f const *b, dword flags, color3f *result,
-    color3f const *tint, real t);
-long object_get_root(long object_index);
-bool object_or_parent_hidden(long object_index);
-bool object_root_is_in_clusters(long object_index);
 struct s_object_list;
-extern s_object_list *g_object_globals;
 
 // An object function or a lifetime curve blends the light's colors and intensity. Otherwise it uses
 // the second colors and intensity, with scale still controlling the radius blend. Root unit camouflage
@@ -1574,8 +1545,6 @@ void __stdcall light_update_color_and_intensity(long light_index)
         light->flags &= ~2;
     }
 }
-
-void cluster_partition_initialize(s_cluster_partition *partition, char const *name, long payload_size);
 
 // Creates the pool of 350 lights, the light globals and the partition of lights by cluster.
 // @retail 0xbffa0

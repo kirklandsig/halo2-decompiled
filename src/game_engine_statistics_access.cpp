@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "game_engine_shared_rules.h"
+#include "game_engine_statistics_access.h"
 
 // Tells whether a team has had a player in this match, also if all of them have left. False in a game without
 // teams.

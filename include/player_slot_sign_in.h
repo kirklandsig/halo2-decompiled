@@ -76,4 +76,11 @@ inline long next_controller_index(long index)
 	return next;
 }
 
+/* Gamertag comparisons are case-sensitive. */
+bool __fastcall gamertag_is_equal(char const *a, char const *b);
+
+/* When the waiting screen closes with a task still pending, fail a sign-in or finish a sign-out. The
+   screen passes the slot's s_player_slot_profile through data. */
+void __fastcall player_slot_on_task_close(void *data);
+
 #endif

@@ -25,7 +25,6 @@ struct s_actor_firing_position_state
 };
 
 bool actor_choose_firing_position(long actor_index, s_actor_firing_position_state *state);
-void *actor_get_character_crouch_settings(long actor_index);
 /* Gives the two ranges of the current weapon; they are reals, passed as longs. */
 bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long *maximum_range);
 #endif

@@ -3,6 +3,7 @@
 // storage. Ball and socket joints and springs start with both pivots at the origin.
 #include "havok_joint_types.h"
 #include <new>
+#include "havok_joint_and_deactivator_defaults.h"
 
 // The constructors stay with their placement callbacks to match the original's code.
 // @retail 0x3140c0

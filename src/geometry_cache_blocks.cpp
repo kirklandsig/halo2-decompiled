@@ -14,10 +14,17 @@
 #include "physical_memory.h"
 #include "async.h"
 #include "main_messages.h"
+#include "geometry_cache_blocks.h"
+#include "hud_message_display.h"
+#include "geometry_cache_memory.h"
+#include "disc_error_overlay.h"
+#include "record_pool.h"
+#include "game_loop_status.h"
+#include "game_loop.h"
+#include "cutscene_state.h"
 
 /* The allocator manages the pages starting at g_geometry_cache_memory. */
 extern s_physical_object *g_geometry_cache_physical_memory;
-extern dword g_geometry_cache_memory;
 
 /* The group gives the byte offset of its root s_fixup_pointer from the start of the group. */
 union u_fixup_address
@@ -52,10 +59,6 @@ bool g_geometry_cache_load_failed;
 /* This suppresses explicit wait requests but still allows the final wait frame to block. */
 bool g_geometry_cache_wait_disabled = true;
 
-long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority);
-bool async_task_set_priority(long job, long priority);
-void async_wait_until_done(bool volatile *done, bool idle);
-long async_count_pending_tasks(void);
 void geometry_cache_free_all_blocks(void);
 
 static inline s_physical_object *physical_object_get(void)
@@ -573,17 +576,12 @@ void __stdcall geometry_cache_block_on_freed(long block_index)
 	record_pool_release(g_geometry_cache_entries, block_index);
 }
 
-bool game_loop_running();
-bool game_mode_uses_network();
-
 /* Recovery checks the playback flag maintained in cutscene_state.cpp. */
 struct s_scripted_scene_flags_view
 {
 	byte unknown00[5];
 	bool is_playing;
 };
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
 
 bool g_geometry_cache_recovery_enabled = true;
 

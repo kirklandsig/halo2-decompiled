@@ -1,6 +1,10 @@
 // When an object becomes inactive, it can leave ragdoll mode or rebuild its physics component.
 #include "base_definitions.h"
 #include "havok_components.h"
+#include "havok_object_deactivation.h"
+#include "bipeds.h"
+#include "havok_world.h"
+
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
 struct s_havok_deactivation_header
@@ -11,9 +15,6 @@ struct s_havok_deactivation_header
  dword field_4;
  byte *instance;
 };
-
-void __stdcall biped_exit_ragdoll(long biped_object_index, bool place);
-void __stdcall havok_object_rebuild_component(long object_index, dword flags);
 
 // A fallen biped in physics mode 3 leaves ragdoll mode without a placement request.
 // Exiting ragdoll can replace the component, so the object reads its component index afterwards.

@@ -1,0 +1,17 @@
+/* The sweep shifts its origin in world units and keeps both corner offsets in step. */
+
+#ifndef HAVOK_SWEEP_ORIGIN_SHIFT_H
+#define HAVOK_SWEEP_ORIGIN_SHIFT_H
+
+struct s_havok_slot_order;
+struct s_havok_sort_entry;
+struct s_havok_endpoint_order;
+
+/* Sorts slot numbers in ascending order, including both boundary indices. */
+void __cdecl havok_sweep_sort_slots(unsigned short *entries, int low, int high, s_havok_slot_order order);
+
+/* Sorts boxes by their lower x coordinates, including both boundary indices. */
+void __cdecl havok_sweep_sort_box_order(
+	s_havok_sort_entry *entries, int low, int high, s_havok_endpoint_order context);
+
+#endif

@@ -23,6 +23,30 @@
 #include "vector_products.h"
 #include "vector2f_normalize.h"
 
+#include "actor_path_maneuvers.h"
+#include "vocalization_selection.h"
+#include "breakable_surface_groups.h"
+#include "vector_basis_and_quaternion.h"
+#include "collision_bsp_queries.h"
+#include "character_tag_accessors.h"
+#include "actor_props.h"
+#include "path_transitions.h"
+#include "render_light_setup.h"
+#include "unit_animation_layers.h"
+#include "unit_animation_control.h"
+#include "unit_actions.h"
+#include "unit_animation_access.h"
+#include "projectiles.h"
+#include "view_projection_and_weather.h"
+#include "ai_path_locations.h"
+#include "pathfinding_surfaces.h"
+#include "object_attachment.h"
+#include "clamped_arccosine.h"
+#include "collision_queries.h"
+#include "unit_object_type.h"
+#include "firing_position_geometry.h"
+#include "object_queries.h"
+
 struct s_slot_entry_list;
 struct s_collision_bsp_test_vector_result
 {
@@ -34,10 +58,6 @@ struct s_collision_bsp_test_vector_result
     long leaf_count;
     long leaves[0x100];
 };
-extern s_slot_entry_list *g_structure_collision_bsp;
-extern vector3f *g_real_math_down3d;
-bool collision_bsp_trace_segment(dword flags, s_slot_entry_list *bsp, s_collision_bsp_test_vector_result *result,
-    real fraction, long count, byte const *mask, point3f const *origin, vector3f const *direction);
 
 // Tests a ground actor's escape across sectors, then through open space if vertical_distance is
 // positive. A clear horizontal trace sets vertical_out even if the downward trace finds no ground
@@ -188,9 +208,6 @@ done:
     return is_found;
 }
 
-long character_movement_settings_get(long index);
-real path_get_jump_speed(short type);
-
 struct s_movement_speed_definition
 {
 	byte unknown00[0x1a];
@@ -321,11 +338,6 @@ struct heading_motion
 	point3f target;
 };
 
-extern vector3f *g_real_math_down3d;
-real vector3f_normalize_get_length(vector3f *v);
-bool unit_animation_get_current_names(long object_index, long *first, long *second);
-point3f *path_point_get_world_position(s_path_node_position const *point, point3f *out);
-
 static inline short heading_unit_get_state(s_heading_unit *unit)
 {
 	return *(short *)((byte *)unit + unit->state_offset + 0x36);
@@ -387,8 +399,6 @@ bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3
 	return result;
 }
 
-bool __stdcall unit_animation_blocks_new_action(long unit_index);
-
 /* Asks the actor's unit to peek from cover at a point (request 0x25) once the squared distance to it is
    at most 0.5. With face_prop set it only does so if the horizontal target direction is within 45 degrees of
    facing. unknown is the type of the cover pose. The facing comes last to match the original's code. */
@@ -434,8 +444,6 @@ bool actor_request_cover_pose(long actor_index, short unknown, s_path_node_posit
 done:
 	return result;
 }
-
-bool path_node_vector_to_world(short output_index, vector3f const *vector, vector3f *out);
 
 static inline real heading_distance3d(point3f const *a, point3f const *b)
 {
@@ -488,10 +496,6 @@ bool actor_approach_perch(long actor_index, vector3f *facing, short *unknown)
 
 	return result;
 }
-
-bool unit_action_animation_has_requested(long unit_index, bool *alternate, long name);
-bool unit_animation_has_action(long unit_index, long mode, long set);
-bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long lookup_flags, transform4x3f *matrix, bool any_weapon);
 
 // Checks whether an actor outside a vehicle can play the named animation.
 // @retail 0x1f57a0
@@ -721,10 +725,6 @@ bool actor_has_reached_waypoint(long actor_index, long object_index, point3f con
 	return reached;
 }
 
-bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f const *origin, point3f const *target,
-	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
-	real *speed_out, real *time_out, real *distance, real *vertical_speed, real *horizontal_speed);
-
 // Tests whether a jump can reach the target, accepting any distance for unrestricted jumpers.
 // @retail 0x1f8100
 bool actor_can_jump_to_point(long actor_index, point3f const *origin, point3f const *target)
@@ -737,8 +737,6 @@ bool actor_can_jump_to_point(long actor_index, point3f const *origin, point3f co
 	return projectile_solve_ballistic_arc(speed, 1.0f, origin, target, NULL, NULL, NULL, false, &direction,
 		NULL, NULL, NULL, NULL, NULL);
 }
-
-real normalize2d(point2f *v);
 
 /* Tries a high arc and prefers a second solution at minimum speed plus 0.03 when forced or when
    the minimum is below 1.25 times the given speed. Perched units (pose 5) leap by request.
@@ -869,11 +867,6 @@ bool actor_try_jump_to_point(long actor_index, signed char const *types, point3f
     return valid;
 }
 
-long pathfinding_get_current_block(void);
-void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
-real path_point_world_distance(s_path_node_position const *a, point3f const *b);
-bool actor_is_following_path(long actor_index);
-
 // Moves a unit that is in vertical movement (physics mode 5) up or down along its path, facing the surface
 // it is on. Where the path leaves the surface it asks the unit to exit (request 0x23), and where the path
 // goes on elsewhere, to take a perch pose (request 0x2d). blocked tells that the path point is reached.
@@ -988,7 +981,6 @@ done:
         *movement_out = movement;
 }
 
-real arccosine_clamped(real cosine);
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
 /* Multiplies the goal and velocity scales by the smallest limit from facing, turning, approach
@@ -1092,10 +1084,6 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 
 #include "object_markers.h"
 #include "actor_path_settings.h"
-bool path_can_climb_height(point3f const *start, point3f const *end, s_path_settings const *settings);
-bool path_can_vault_height(point3f const *start, point3f const *end, s_path_settings const *settings);
-bool path_choose_climb_marker(long actor_index, long object_index, real distance, s_object_marker *out, point3f *point);
-bool path_choose_vault_marker(long actor_index, long object_index, real distance, s_object_marker *out, point3f *point);
 
 /* Turns toward a nearby marker to climb (5) or vault (3), then tries the move and optionally a jump.
    Returns true once turning or attempting the move, even on failure. An unusable marker or one
@@ -1240,11 +1228,6 @@ struct s_avoidance_trace
     short obstacle;
     short group;
 };
-bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles,
-    short ignored_obstacle, point2f const *origin, long sector, long target_sector, point2f const *direction,
-    real radius, real distance, bool first, bool stop_at_goal, bool ignore_flagged,
-    s_path_location const *location, s_avoidance_trace *trace);
-real normalize2d(point2f *v);
 
 static inline void point_along_vector2d(point2f const *point, vector2f const *vector, real t, point2f *result)
 {
@@ -1359,12 +1342,6 @@ struct s_obstacle_collision
     short material;
     byte field_26[0x5c - 0x26];
 };
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-    long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
-void unit_get_body_marker_position(long unit_index, point3f *position);
-bool firing_position_get_world_facing(vector3f *direction, s_reference reference);
-real normalize2d(point2f *vector);
-long object_get_root(long object_index);
 
 PRIVATE __forceinline real actor_approach_dot_product(point2f const *direction, point2f const *offset)
 {

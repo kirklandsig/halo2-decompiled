@@ -3,8 +3,11 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-
-extern bool g_campaign_modifiers_active[16];
+#include "hud_messages.h"
+#include "hud_message_display.h"
+#include "player_lifecycle.h"
+#include "camera_effects.h"
+#include "sound_play_requests.h"
 
 /* Modifier 14 has a zero string ID but still triggers the flash and any configured sound. */
 long const g_hud_message_string_ids[15] =
@@ -26,12 +29,6 @@ struct s_hud_message_globals
 	s_hud_message_sounds *sounds;
 };
 typedef char assert_hud_message_globals_sounds[(sizeof(s_hud_message_globals) == 0x138) ? 1 : -1];
-
-void __fastcall hud_messages_clear_all(void);
-long players_first_active_local_player(void);
-void hud_message_queue_string_id(long player_index, long string_handle);
-void screen_fade_from_color(real x, short seconds, real y, real z);
-long sound_play_nonspatial(real scale, long tag_index);
 
 /* The first request clears all local queues and sends the message to the first active local player.
    The fade from white lasts two thirds of a second (20/30). */

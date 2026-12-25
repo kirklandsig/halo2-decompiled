@@ -6,9 +6,9 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include <math.h>
-
-real vector3f_normalize_get_length(vector3f *v);
-real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback);
+#include "unit_facing_axes.h"
+#include "render_light_setup.h"
+#include "polygon_clip_and_projection.h"
 
 // Snaps direction to a movement axis of reference (0 forward, 1 back, 2 left, 3 right).
 // Without usable movement, axis 0 keeps direction in 3D. In planar mode it uses the normalized

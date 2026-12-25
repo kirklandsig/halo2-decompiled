@@ -5,6 +5,16 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
+#include "liquids.h"
+#include "object_widgets.h"
+#include "record_pool.h"
+#include "object_queries.h"
+#include "simulation_entity_create.h"
+#include "liquid_draw.h"
+#include "first_person_users.h"
+#include "render_visibility_lists.h"
+#include "render_device.h"
+#include "items.h"
 
 s_record_pool *g_liquids;
 
@@ -64,9 +74,6 @@ void __stdcall liquid_delete(long index)
 		record_pool_release(array, index);
 }
 
-long __stdcall liquid_create_or_retarget(long tag_index, long object_index);
-void __stdcall liquids_update(real step);
-
 /* Entry 2 of g_object_widget_type_table holds these seven callbacks in order,
    immediately after the 'tdtl' tag and a 32-bit zero. */
 struct s_liquid_callbacks
@@ -79,9 +86,6 @@ struct s_liquid_callbacks
     void (__stdcall *release)(long);
     void (__stdcall *update)(real);
 };
-
-struct s_widget_type;
-extern s_widget_type g_object_widget_type_table[3];
 
 // Each liquid has room for three 80-byte noise records. The caller supplies the arc index.
 // An inactive pool or a liquid index of NONE gives a null result.
@@ -199,12 +203,6 @@ struct s_liquid_creation_header_ab
     byte unknown04[4];
     byte *object;
 };
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-long object_get_root(long object_index);
-point3f *object_get_world_position(long object_index, point3f *result);
-struct s_random_draw;
-void liquid_noise_randomize(s_random_draw *draw);
 
 static __forceinline long liquid_datum_ab(s_record_pool *pool, long index)
 {
@@ -293,13 +291,6 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
 
 #include "object_markers.h"
 
-struct s_first_person_marker;
-short first_person_weapon_get_markers(long weapon_index, long marker_name, s_first_person_marker *markers, short count);
-bool object_is_in_first_person_view(long object_index);
-void liquid_queue_draw(byte type, long object_index, long tag_index, long liquid_index,
-    point3f const *position, point3f const *endpoint, vector3f const *first,
-    vector3f const *second, real opacity);
-
 // Only pass zero queues the liquid. In first person, the weapon supplies its own marker.
 // Kind 0 keeps its assigned opacity and uses time -1 to skip the age test. Other liquids fade
 // to zero over a third of a second.
@@ -359,9 +350,6 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
     }
 }
 
-bool object_or_parent_hidden(long object_index);
-bool item_is_held_in_hand(long object_index);
-
 // A hidden object or parent normally hides the liquid too. An item held in hand still shows it.
 // @retail 0xc3e90
 void liquids_submit_visible()
@@ -389,9 +377,6 @@ void liquids_submit_visible()
         }
     }
 }
-
-struct s_random_draw_definition;
-void __stdcall liquid_noise_advance(s_random_draw *draw, const s_random_draw_definition *definition, real elapsed);
 
 // Each active arc advances by the step in seconds. If game time moves backwards, a liquid's
 // fade cannot start later than the new game time.

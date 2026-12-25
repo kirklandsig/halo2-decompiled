@@ -10,14 +10,16 @@
 #include "object_queries.h"
 #include "physics_point_motion.h"
 #include <string.h>
+#include "contrail_points.h"
+#include "structure_location.h"
+#include "structure_cluster_portals.h"
+#include "object_function_lookup.h"
+#include "record_pool.h"
+#include "game_time_and_random.h"
 
 s_record_pool *g_contrail_points;
 s_record_pool *g_contrails;
 
-struct s_bsp3d;
-extern s_bsp3d *g_structure_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
-bool __stdcall object_find_named_value(long object_index, long name, real *value);
 void contrail_emit_at_markers(long contrail_index, short count, bool force);
 void __stdcall contrail_age_and_move_points(long contrail_index, real dt);
 
@@ -161,10 +163,6 @@ struct s_contrail_structure_bsp
 	s_contrail_structure_leaf *leaves;
 };
 
-void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-void location_find_for_position(s_location *location, point3f const *point);
-void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
-
 /* Finds the point's leaf and cluster in the loaded structure BSP. */
 static inline void contrail_location_from_point(s_location *location, point3f *point)
 {
@@ -186,11 +184,9 @@ static inline void contrail_location_from_point(s_location *location, point3f *p
 	location->bsp_index = g_scenario_loaded_structure;
 }
 
-void contrails_pools_forget(void);
 real contrail_random_value_scaled(dword flags, real scale, real lower, real upper, long bit);
 void contrail_advance_bitmap_frame(s_contrail_datum *contrail);
 short contrail_count_due_points(long contrail_index, real dt);
-void contrail_delete_points(long contrail_index);
 
 #define CONTRAIL(index) ((s_contrail_datum *)g_contrails->data + ((index) & 0xffff))
 #define CONTRAIL_POINT(index) ((s_contrail_point_datum *)g_contrail_points->data + ((index) & 0xffff))

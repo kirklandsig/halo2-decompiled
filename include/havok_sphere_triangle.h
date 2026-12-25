@@ -5,8 +5,7 @@
 #include "single_contact_pair.h"
 #include <stddef.h>
 #include <xmmintrin.h>
-
-void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out);
+#include "havok_triangle_distance_queries.h"
 
 // The three corners begin 16 bytes into the triangle shape.
 struct s_havok_sphere_query_triangle

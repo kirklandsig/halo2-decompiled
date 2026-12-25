@@ -5,6 +5,7 @@
 #define SOUND_EFFECT_IMPULSES_H
 
 #include "base_definitions.h"
+#include "sound_driver_channels.h"
 
 struct s_tag_data;
 
@@ -21,6 +22,5 @@ struct s_looping_impulse_parameters
 };
 
 void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_impulse_parameters *parameters);
-void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *parameters);
 
 #endif

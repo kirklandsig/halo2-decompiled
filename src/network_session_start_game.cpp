@@ -8,11 +8,10 @@
 #include "globals.h"
 #include <string.h>
 #include <xtl.h>
-
-struct s_game_options;
-void game_options_set_defaults(s_game_options *options);
-bool __stdcall session_options_are_valid(s_session_options const *options);
-bool __stdcall main_change_map(s_session_options const *options);
+#include "game_options_defaults.h"
+#include "session_options.h"
+#include "main_map_transitions.h"
+#include "network_session_host_and_peers.h"
 
 // The union gives the game defaults and the session settings the same storage.
 union s_session_options_storage

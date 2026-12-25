@@ -55,8 +55,6 @@ struct s_file_path_record
 typedef char assert_file_reference_size[(sizeof(s_file_path_record) == 0x110) ? 1 : -1];
 typedef char assert_file_reference_handle[(offsetof(s_file_path_record, handle) == 0x108) ? 1 : -1];
 
-void file_path_append_name(char *path, const char *name);
-void file_path_string_cut_last_part(char *path);
 s_file_path_record *file_ref_create(s_file_path_record *file, bool directory, const char *name);
 bool file_ref_create_on_disk(s_file_path_record *file);
 bool file_ref_delete(s_file_path_record *file);

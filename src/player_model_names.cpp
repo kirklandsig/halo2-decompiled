@@ -3,6 +3,7 @@
    show them. */
 
 #include "base_definitions.h"
+#include "player_model_names.h"
 
 /* Returns the string id of the name of model 0 or 1, or NONE for any other. */
 // @retail 0x2365e0

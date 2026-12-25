@@ -3,6 +3,13 @@
 // When both shapes have trees, their code sizes determine which tree the agent searches.
 #include "bounded_pair_queries.h"
 #include "havok_agent_table.h"
+#include "havok_mopp_registration.h"
+#include "havok_tree_agent.h"
+#include "havok_mopp_swapped_overlap.h"
+#include "havok_mopp_cast.h"
+#include "havok_mopp_swapped_queries.h"
+#include "havok_tree_overlap.h"
+#include "havok_tree_distance_and_cast.h"
 
 struct s_havok_mopp_order_value
 {
@@ -43,15 +50,6 @@ struct s_havok_child_query_body;
 class c_havok_bounded_pair_agent;
 class c_havok_reversed_bounded_agent;
 struct s_havok_mopp_shape_view;
-struct s_havok_distance_query_input;
-c_havok_reversed_bounded_agent *__cdecl havok_tree_agent_create_swapped(long tree, long other, long input, long value);
-void __cdecl havok_mopp_query_penetrations_swapped(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_mopp_query_closest_points_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, long value);
-void __cdecl havok_mopp_query_linear_cast_swapped(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-c_havok_bounded_pair_agent *__cdecl havok_tree_agent_create(long other, long tree, long input, long value);
-void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_tree_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
-void __cdecl havok_mopp_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 c_havok_bounded_pair_agent *__cdecl havok_mopp_pair_agent_create(s_havok_mopp_shape_view **first_body, s_havok_mopp_shape_view **second_body, long input, long value);
 
 // Type 19 denotes a MOPP. The specific pair overrides the wildcard registrations for two MOPPs.

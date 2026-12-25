@@ -62,4 +62,27 @@ struct s_lookup
 	bool initialize(long handle);
 };
 
+struct s_table_holder;
+struct s_mix_output;
+struct s_mix_source;
+struct s_surface_key_array;
+
+/* Returns the collision BSP at a position of s_iterator. The lowest byte, the node, is not needed for
+   that. */
+void *__fastcall collision_model_object_resolve_bsp_key(s_table_holder *holder, dword position);
+
+/* Maps the selected permutations of up to 16 model regions to collision regions for s_iterator. */
+void __fastcall collision_model_bsp_iterator_initialize(
+	dword id, s_mix_output *output, s_mix_source *source, signed char *indices);
+
+/* Whole instances always count. Breakable surfaces must be intact. Scenery needs a mapped object with the
+   selected permutation and no pending deletion (header flag 0x10). The owner is unused. */
+bool __fastcall havok_surface_key_is_active(void const *owner, dword key);
+
+/* Takes the keys of things that are not there at the moment out of the list. The others keep their order. */
+void __fastcall havok_bsp_filter_surface_keys(s_surface_key_array *array, void *owner);
+
+/* Builds the empty shape in the caller's storage. */
+c_a *__fastcall surface_empty_shape(void *storage);
+
 #endif

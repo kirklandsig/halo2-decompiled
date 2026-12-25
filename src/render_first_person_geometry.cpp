@@ -19,16 +19,21 @@
 #include <string.h>
 #include <xtl.h>
 
+#include "render_first_person_geometry.h"
+#include "first_person_model_request.h"
+#include "render_queue.h"
+#include "timed_effects.h"
+#include "visibility_query.h"
+#include "render_visibility_lists.h"
+#include "visible_geometry_parts.h"
+#include "render_device.h"
+#include "dynamic_lights.h"
+#include "render_filters_and_visibility.h"
+#include "particle_simulation_and_rendering.h"
+#include "render_lights_shadows_sky.h"
+
 struct s_planar_camera_source;
 struct s_planar_camera;
-struct s_timed_effect_globals;
-void first_person_models_request_resources(void);
-void planar_camera_from_view(s_planar_camera_source const *source, s_planar_camera *state, byte const *view);
-s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result);
-s_bit_vector_pool *visibility_query_run(long mode, long extra, byte const *camera, long pass,
-	byte const *plane, real distance, void *filter, bool enabled, real offset, long identifier);
-void __stdcall visible_geometry_collect(bool enabled);
-void visible_entries_mark_parts(void);
 
 // Builds the visible geometry list and adds the viewer's unit if the search missed it and the list has
 // room before its last slot. Depth blur supplies the split distance relative to the near plane.
@@ -128,36 +133,12 @@ struct s_light_shape_ab
     };
 };
 
-extern s_cache_record_state g_transparent_queue;
-extern s_record_pool *g_lights;
-
 extern long g_first_person_geometry_count, g_first_person_light_count;
 extern long g_render_active_mode, g_render_mode_target;
-extern void *g_render_active_mode_group;
-extern s_record_sources *g_render_active_mode_sources;
 extern byte g_transparent_objects_rendering, g_first_person_rendering, g_light_pass_active;
-extern long g_render_main_target_index;
 extern real g_render_near_depth, g_render_far_depth;
-extern bool g_render_pass_before_lights_enabled;
 
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
-bool visible_part_get_sort_info(short index, byte *out, short part, short transform_index);
-bool visible_geometry_part_is_visible(dword const *mask, short index, long part_index);
-void render_queue_add_visible_part(long index, long part_index, long group, byte weight,
-    s_render_part_context const *context, long material_override, bool force,
-    dword and_mask, dword or_mask);
-void surface_select_with_viewport(short target, short element, bool depth);
-void render_state_set_stipple_mode(short mode);
-void render_state_set_stencil_mode(short mode);
-void render_mode_draw_queue(void);
-void render_mode_end(void);
-void shadow_compare_states_begin(void);
-void __stdcall render_target_clear(dword flags, dword color, real depth, byte stencil);
-bool __stdcall render_mode_begin_pass(long mode);
-void __stdcall particle_systems_queue_for_view(bool enabled);
-bool light_prepare_for_render(long light_index, s_light_shape_ab *shape, bool respect_engine);
-void light_begin_rendering(long resource_index, s_view_source *source, s_view_camera *camera,
-    s_view_flags *flags, real unused_scale, bool enabled, real scale);
 
 /* Appends a cached light's first-person geometry after the view's entries and queues visible parts
    in group 1 for lighting. Mode 0 uses both depth layers, 1 the far layer and 2 the near layer. */

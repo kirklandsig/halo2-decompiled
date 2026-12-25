@@ -3,14 +3,14 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-
-void ai_players_update_vehicles();
-void squad_update_all();
-void clump_update_all();
-void actor_update_all();
-void vocalization_queues_update();
-void flock_update_all();
-void actor_on_ai_disabled();
+#include "ai_tick.h"
+#include "ai_player_vehicle_events.h"
+#include "squad_management.h"
+#include "ai_clumps.h"
+#include "actor_lifecycle.h"
+#include "vocalization_selection.h"
+#include "flock_iteration.h"
+#include "actor_unit_management.h"
 
 // Runs the ai for one tick, but not on a network client (mode 4). The ticks for which vocalizations stay
 // silent are counted down here. After the ai has been disabled, the controls of its actors are reset once.

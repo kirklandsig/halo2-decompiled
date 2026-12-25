@@ -1,0 +1,17 @@
+/* The geometry cache gets a new allocation whenever the game's memory stage changes. */
+
+#ifndef GEOMETRY_CACHE_MEMORY_H
+#define GEOMETRY_CACHE_MEMORY_H
+
+#include "base_definitions.h"
+
+/* Allocates 4096-byte pages for the stage chosen by game_memory_select_stage. Stages 2 and 4 get 6.5 MiB
+   and the others get 7 MiB. Stages 3 and 5 are for cooperative games. */
+void __stdcall geometry_cache_memory_initialize(long stage);
+
+/* Setting the page count to zero frees all blocks before the game releases the stage memory. */
+void __fastcall geometry_cache_memory_dispose(void);
+
+extern dword g_geometry_cache_memory;
+
+#endif

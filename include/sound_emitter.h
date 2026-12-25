@@ -41,4 +41,8 @@ inline s_sound_emitter_datum *sound_emitter_get(long object_index)
 	return ((s_sound_emitter_object_header *)g_object_headers->data)[object_index & 0xffff].datum;
 }
 
+struct s_sound_emitter_type_definition;
+
+extern s_sound_emitter_type_definition g_object_type_sound_scenery;
+
 #endif

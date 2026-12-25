@@ -9,12 +9,11 @@
 #include "link_connection.h"
 #include <xtl.h>
 #include <string.h>
-
-long __fastcall render_device_count_vblanks(void const *data);
-
-extern s_connection_counter g_main_time_last_frame_vblank_count;
-extern byte g_main_time_vblank_sync_overridden;
-extern byte g_main_time_vblank_sync_override;
+#include "main_frame_timing.h"
+#include "render_device.h"
+#include "game_state_module_callbacks.h"
+#include "movie_player.h"
+#include "window_manager_events.h"
 
 /* The high half counts wraps of the 32-bit millisecond clock. */
 union u_tick_count
@@ -142,8 +141,6 @@ bool main_time_is_synced_to_vblank(void)
 short g_video_refresh_rate;
 long g_main_time_last_game_time;
 __int64 g_main_time_last_update_vblank_count;
-
-bool window_manager_main_menu_focused(void);
 
 /* The next interval starts at the later of the last target and the first blank after the wait.
    If the display has passed the new target, its count takes precedence. The result is the

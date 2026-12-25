@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "frustum_sphere_test.h"
 
 struct s_frustum_bounds
 {

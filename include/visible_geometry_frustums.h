@@ -6,6 +6,7 @@
 
 #include "material_records_storage.h"
 #include "globals.h"
+#include "render_visibility_lists.h"
 
 struct s_render_object_header
 {
@@ -21,8 +22,6 @@ struct s_geometry_visibility_list
 };
 
 struct s_frustum_set_view;
-bool frustum_set_test_sphere(s_frustum_set_view const *set, long section_index, point3f const *center, real radius, bool *contained);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 struct s_visibility_plane_query
 {
     long count;
@@ -122,7 +121,9 @@ PRIVATE __forceinline byte *visible_entry_geometry(s_visible_geometry_entry *ent
 	return data;
 }
 
-void visible_geometry_mark_subparts(short index, bool ranges, s_geometry_visibility_list const *first, s_geometry_visibility_list const *second);
 void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility_list const *first, s_geometry_visibility_list const *second);
+
+/* Marks subparts visible through any view volume of the cluster at section_index. */
+void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short section_index);
 
 #endif

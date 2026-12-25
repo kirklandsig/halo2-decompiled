@@ -11,6 +11,26 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "hs_script_execution.h"
+#include "render_device.h"
+#include "object_render_cache.h"
+#include "object_surface_lighting.h"
+#include "sound_driver_channels.h"
+#include "record_pool.h"
+#include "decal_placement.h"
+#include "breakable_surface_effects.h"
+#include "unit_cameras.h"
+#include "command_scripts.h"
+#include "effect_instances.h"
+#include "radar_blips.h"
+#include "object_base_type.h"
+#include "hs_global_values.h"
+#include "hs_evaluation.h"
+#include "hs_game_evaluators.h"
+#include "script_object_list.h"
+#include "object_list_storage.h"
+#include "ai_assault_and_references.h"
+
 /* Each frame holds the expression in progress and its local values. A caller sets result
    in its own frame before pushing the frame for a nested call. */
 struct s_hs_frame
@@ -94,18 +114,6 @@ extern s_record_pool *g_hs_threads;
 extern s_record_pool *g_hs_expression_nodes;
 extern t_hs_cast_proc g_hs_type_cast_table[0x3e * 0x3e];
 extern s_record_pool *g_hs_global_values;
-extern real g_render_viewport_scale;
-extern bool g_object_lighting_blend_enabled;
-extern real g_object_lighting_steepness_limit;
-extern real g_object_lighting_fill_turn_degrees;
-extern real g_sound_driver_reverb_gain;
-extern bool g_decal_placement_enabled;
-extern bool g_breakable_surface_effects_enabled;
-extern real g_camera_first_person_fov_scale;
-extern long g_ai_script_context_actor;
-extern long g_ai_script_context_squad;
-extern bool g_effect_dead_biped_parts_enabled;
-extern bool g_motion_sensor_shows_all_objects;
 
 extern bool g_467474 = true;
 extern bool g_468ca8 = true;
@@ -419,13 +427,8 @@ extern char const g_hs_usage_if_branches[] = "<boolean> <then> [<else>]";
 extern char const g_hs_usage_expressions[] = "<expression(s)>";
 
 
-long object_from_scenario_name(short index);
-
 long hs_thread_allocate(long script_index, byte type);
-void hs_thread_evaluate_expression(long thread_index, long *result, long expression_index);
-long hs_global_get_value(short global_index);
 long hs_cast_primitive_value(long thread_index, short value_type, short type, long value);
-void hs_global_refresh_external(short global_index);
 
 inline s_hs_thread *hs_thread_get(long thread_index)
 {
@@ -443,8 +446,6 @@ inline s_hs_script *hs_script_get(long script_index)
 }
 
 long hs_thread_for_script(short script_index);
-void __stdcall hs_thread_wake(long thread_index);
-void hs_thread_return_value(long thread_index, long value);
 
 // The argument already holds the script index. Waking a missing or finished thread has no effect.
 // @retail 0x208c40
@@ -481,8 +482,6 @@ void __stdcall hs_evaluate_suspend_script_until_woken(short function_index, long
 }
 
 extern s_hs_builtin_signature const g_hs_script_suspend_signature = { _hs_type_void, 2, hs_evaluate_suspend_script_until_woken, g_hs_usage_optional_script, 0, { 0 } };
-
-long *__stdcall hs_evaluate_frame_collect_parameters(long thread_index, short parameter_count, short const *parameter_types, bool initialize);
 
 // Each argument occupies four bytes, but equality tests use only this many bytes for its type.
 extern short const g_hs_type_size_table[62] =
@@ -735,8 +734,6 @@ long hs_cast_primitive_value(long thread_index, short value_type, short type, lo
    hs_thread_run restores NONE between runs. */
 long g_hs_running_thread_index;
 bool g_hs_scheduler_active;
-
-void hs_thread_return_value(long thread_index, long value);
 
 /* Each visit to an evaluator reserves the same slots in the same order. Resetting the frame
    size leaves the values in place, so a parent can read a child's result when it resumes. */
@@ -1256,9 +1253,6 @@ long hs_evaluate_expression_immediately(long expression_index)
 }
 
 
-extern s_record_pool *g_object_list_headers;
-void hs_global_commit_value(short global_index);
-
 /* The reference count in each 12-byte header tracks how many script variables hold the list. */
 struct s_hs_object_list_header
 {
@@ -1326,7 +1320,6 @@ void __stdcall hs_evaluate_set_variable_from_expression(short function_index, lo
 extern s_hs_builtin_signature const g_hs_assignment_signature = { _hs_type_passthrough, 2, hs_evaluate_set_variable_from_expression, g_hs_usage_variable_expression, 0, { 0 } };
 
 extern long g_loaded_scenario_datum;
-long record_pool_allocate_at_index(s_record_pool *data, long index);
 
 // The scheduler starts empty on a distributed client (mode 4) or when no scenario is loaded.
 // Otherwise one thread evaluates the globals in order before scripts of types 0, 1 and 2 get threads.
@@ -1426,12 +1419,6 @@ long __stdcall hs_start_expression_thread(long expression_index, bool option)
 
 
 typedef void (__stdcall *t_script_value_formatter)(long, long, char *, long);
-void __stdcall hs_boolean_format(long unused, bool value, char *buffer, long maximum_count);
-void __stdcall hs_real_format(long unused, long value, char *buffer, long maximum_count);
-void __stdcall hs_short_integer_format(long unused, short value, char *buffer, long maximum_count);
-void __stdcall hs_long_integer_format(long unused, long value, char *buffer, long maximum_count);
-void __stdcall hs_string_format(long unused, char const *value, char *buffer, long maximum_count);
-void __stdcall hs_enum_format(short table_index, short name_index, char *buffer, long maximum_count);
 
 // A null entry means verbose evaluation skips formatting for that script type.
 extern t_script_value_formatter const g_hs_value_formatters_table[62] =
@@ -1483,10 +1470,6 @@ void __stdcall hs_evaluate_verbose_expression(short function_index, long thread_
 
 extern s_hs_builtin_signature const g_hs_verbose_expression_signature = { _hs_type_void, 2, hs_evaluate_verbose_expression, g_hs_usage_expression, 0, { 0 } };
 
-
-extern s_record_pool *g_object_list_references;
-bool object_list_erase_reference(long list_index, long object_index);
-void reference_list_free(s_record_pool *pool, long index);
 
 // Bit 28, set by hs_global_commit_value, tells the interpreter to check globals for the deleted
 // object. Direct references become NONE. Each list global drops the first matching entry.
@@ -1551,8 +1534,6 @@ void __stdcall hs_on_object_deleted(long object_index)
 /* These signatures supply entries in g_hs_functions_table. The functions that discard inputs
    still evaluate their arguments for side effects. The no-operation functions skip them. */
 void __stdcall hs_definition_predict_resources(short function_index, long thread_index, bool initialize);
-void __stdcall hs_evaluate_no_operation(short function_index, long thread_index, bool initialize);
-void __stdcall hs_evaluate_discard_evaluated_inputs(short function_index, long thread_index, bool initialize);
 extern s_hs_builtin_signature const g_hs_conditional_pairs_signature = { _hs_type_passthrough, 2, NULL, g_hs_usage_cond_clauses, 0 };
 extern s_hs_builtin_signature const g_hs_discard_object_integer_signature = { _hs_type_void, 0, hs_evaluate_discard_evaluated_inputs, NULL, 2, { _hs_type_object, _hs_type_long_integer } };
 extern s_hs_builtin_signature const g_hs_preload_definition_alias_signature = { _hs_type_void, 0, hs_definition_predict_resources, NULL, 1, { _hs_type_object_definition } };

@@ -18,7 +18,20 @@
 #include <new>
 #include <string.h>
 
-void loop_allocator_initialize(s_loop_allocator *loop, long size, const char *name, c_memory_source *source);
+#include "file_search.h"
+#include "record_pool.h"
+#include "profile_selection_callbacks.h"
+#include "http_connection.h"
+#include "version_compatibility.h"
+#include "session_options.h"
+#include "scenario_structure_change.h"
+#include "game_state_modules.h"
+#include "party_and_match_sessions.h"
+#include "game_state_profile_file.h"
+#include "main_map_transitions.h"
+#include "main_map_resources.h"
+#include "player_slot_state.h"
+#include "saved_game_catalog.h"
 
 s_allocator_storage g_allocator_storage;
 
@@ -83,10 +96,6 @@ void *c_game_state_allocator::allocate(long size)
 
 /* the memory itself and its two copies on the disk (game_state_cache.cpp) */
 void *game_state_cache_allocate(long cpu_size, long gpu_size);
-void game_state_cache_files_open(void);
-void game_state_cache_files_close(void);
-void game_state_cache_write(short slot);
-extern bool g_game_state_cache_allocated;
 
 /* the count of vertical blanks at the last frame, from which the length of the next frame is measured */
 extern s_connection_counter g_main_time_last_frame_vblank_count;
@@ -147,7 +156,6 @@ void game_state_write_next_copy(void)
 
 /* takes back memory that the texture cache has lent (texture_cache_bitmaps.cpp) */
 void texture_cache_take_back_block(long address);
-extern long g_saved_game_request_count;
 
 // The texture cache calls this when it wants the block back that game_state_save_to_profile borrowed. The
 // block stays as long as any saved game request is unfinished, as the write may still read from it.
@@ -161,11 +169,6 @@ void __stdcall game_state_cache_block_release(void *address, long user_data)
 }
 
 /* A core file is a whole game state in a file of its own, d:\core\<name>.bin. */
-
-char *csprintf_1024(char *buffer, const char *format, ...);
-bool __stdcall version_is_compatible(char const *version);
-bool __stdcall session_options_are_valid(s_session_options const *options);
-bool __stdcall session_options_match(s_session_options const *a, s_session_options const *b);
 
 static inline void file_ref_clear(s_file_path_record *reference)
 {
@@ -262,11 +265,6 @@ bool game_state_core_read(char const *name, void *buffer, dword size)
 }
 
 #include "main_globals.h"
-void __stdcall game_state_cache_lock_release(void *address, long user_data);
-bool game_state_cache_read(short slot);
-bool __stdcall structure_change(short bsp_index, bool unload_previous);
-void game_state_modules_call_before_load(dword flags);
-void game_state_modules_call_after_load(dword flags);
 
 // Goes back to the last checkpoint, or asks for the level to start again when there is none that fits the
 // running game. Bit 0 of revert_flags keeps selected sounds (callback flag 0x20). Bit 1 adds cinematic
@@ -317,10 +315,6 @@ void game_state_restore_last_save(dword revert_flags)
 	main_globals.reset_map = true;
 }
 
-void network_session_manager_reset(void);
-bool game_state_profile_read_header(long profile_index, void *header, long header_size, long total_size);
-void game_state_profile_read(long profile_index, void *state, long size);
-
 // If the profile header fits the running game, reads the state and saves a checkpoint even if the full
 // read fails. Flags 0xc switch to local play and rebind players to the current controllers and profiles.
 // @retail 0x1240b0
@@ -345,9 +339,6 @@ void game_state_load_from_profile(long profile_index)
 		}
 	}
 }
-
-bool __stdcall main_change_map(s_session_options const *requested_options);
-void __stdcall main_menu_request(long reason);
 
 // Starts the core's game if necessary. Only that path requests the main menu if startup, the BSP change
 // or the header comparison fails. Once the headers match, the load callbacks run even if the full read fails.
@@ -389,9 +380,6 @@ void game_state_restore_from_core_file(char const *name)
 #include <xtl.h>
 long player_slot_get_single_profile(void);
 long player_slot_get_single_profile_index(void);
-void player_slot_mark_campaign_saved(long index);
-bool __stdcall saved_game_auxiliary_write_begin(long file_index, void const *header, long header_size, void const *body, long body_size, s_saved_game_read *task);
-bool game_state_profile_write(long profile_index, void const *state, long header_size, long total_size);
 
 // In a solo campaign, tries to restore the checkpoint and saves the resulting state to the player's profile
 // even if the restore requests a map restart. The background write uses a copy in borrowed texture memory.

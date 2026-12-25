@@ -4,6 +4,7 @@
 
 #include "havok_joint_types.h"
 #include <float.h>
+#include "havok_deactivator_construction.h"
 
 // The motion deactivator reserves 0x28 bytes for its writable type descriptor.
 struct s_havok_deactivator_class { unsigned char opaque[0x28]; };

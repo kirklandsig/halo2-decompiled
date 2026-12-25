@@ -10,9 +10,16 @@
 #include "mouse_aim.h"
 #include <math.h>
 #include <string.h>
-
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
+#include "player_control_action_builder.h"
+#include "cutscene_state.h"
+#include "player_control_gamepad_input.h"
+#include "player_interaction.h"
+#include "window_manager.h"
+#include "main_requests.h"
+#include "unit_object_type.h"
+#include "player_control_view.h"
+#include "player_lifecycle.h"
+#include "quaternion_and_segment_math.h"
 
 /* Each record in g_player_records occupies 0x21c bytes. */
 struct s_player_control_user_binding
@@ -149,21 +156,6 @@ __forceinline void player_control_copy_interaction_targets(s_player_control_inte
 {
     *destination = *source;
 }
-void __stdcall player_control_read_gamepad(long controller_index, long user_index, real frame_seconds, real elapsed_seconds, s_player_control_input_context *input_context, s_player_input_sample *input_sample);
-void __stdcall player_find_interaction_target(long player_index, void *output);
-bool __stdcall window_manager_is_input_captured(long user_index);
-bool main_has_pending_request(void);
-short __stdcall unit_find_next_weapon_slot(long unit_index, long state_name, short slot, short direction);
-short unit_find_unstowable_weapon_slot(long unit_index);
-short unit_grenades_left_of_type(long unit_index, short grenade_type);
-bool unit_can_zoom(long unit_index);
-short unit_cycle_magnification(long unit_index, short zoom_level);
-long camera_get_view_type(long user_index);
-void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta, real pitch_delta);
-void player_action_initialize(s_player_action *action);
-short unit_find_next_grenade_type(long unit_index, short grenade_type, short direction);
-bool cutscene_is_playing(void);
-vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *v);
 
 /* The inner call stays out of line to match the original's code. */
 #pragma inline_depth(0)

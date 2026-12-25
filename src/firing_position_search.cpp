@@ -11,15 +11,32 @@
 #include <float.h>
 #include "firing_position_scoring.h"
 
+#include "vocalization_selection.h"
+#include "firing_position_search.h"
+#include "firing_position_selection.h"
+#include "ai.h"
+#include "path.h"
+#include "fullscreen_passes.h"
+#include "actor_props.h"
+#include "render_light_setup.h"
+#include "firing_position_approaches.h"
+#include "character_tag_accessors.h"
+#include "flight_path_reachability.h"
+#include "squad_management.h"
+#include "actor_unit_management.h"
+#include "ai_path_locations.h"
+#include "object_queries.h"
+#include "unit_actions.h"
+#include "ai_clump_iterators.h"
+#include "actor_lifecycle.h"
+#include "actor_threat_assessment.h"
+#include "structure_location.h"
+#include "structure_cluster_portals.h"
+
 bool firing_position_candidate_initialize(s_reference reference, s_firing_position_candidate_view *entry);
 __declspec(noinline) bool firing_position_evaluate_fallback(long actor_index, s_prop_search *search, s_firing_position_candidate_view *entry);
 struct s_reference_filter_view;
 bool firing_position_is_eligible(s_reference_filter_view const *filter, long actor_index, s_actor_view *actor, s_reference reference);
-void __stdcall firing_position_search_prepare(long actor_index, s_firing_position_request const *request);
-s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_firing_position_request const *request,
-	s_firing_position_candidate_view *entries, short count, s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *has_path);
-byte *ai_scratch_buffer_get();
-void ai_scratch_buffer_release(byte *buffer);
 
 // Runs the filters and selection rules on this position alone. A scenario position counts as preferred
 // here regardless of the squad's area orders.
@@ -199,8 +216,6 @@ struct s_reference_direction_request
 	point3f point;
 };
 
-real vector3f_normalize_get_length(vector3f *vector);
-
 // Stores the straight distance from the target to a candidate, and the direction if the search asks for it.
 // It stands in for a path length where the actor flies. A candidate 20 units away or more is left as it is.
 // @retail 0x260530
@@ -215,8 +230,6 @@ void firing_position_measure_target_offset(s_reference_candidate_view *entry, s_
 			entry->target_path_direction = delta;
 	}
 }
-
-long firing_position_lookup_claimant(s_reference reference);
 
 /* The kinds of position a search takes. In s_firing_position_request allow_a is uses_flight_paths,
    require_flag is requires_perch, allow_b is can_fly_without_landing and allow_any is allows_perches. */
@@ -295,9 +308,6 @@ struct s_candidate_block
     s_candidate_range *ranges;
 };
 
-struct s_flight_point_list;
-void path_collect_area_flight_points(s_flight_point_list *list, short block_index, short range_index);
-
 // Adds eligible positions from a matching area in the loaded structure and returns the new total.
 // Order type 1 marks search areas and type 2 marks preferred areas. Searches that use flight paths
 // also collect the area's flight points.
@@ -366,10 +376,6 @@ short __stdcall firing_position_add_area_candidates(long actor_index, long block
     return *count;
 }
 
-void firing_position_score_candidates(long actor_index, short mode, s_firing_position_search_context *context, s_firing_position_candidate *position);
-bool firing_position_finalize_candidate(long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position);
-void __stdcall firing_position_classify_visibility(long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position);
-
 // Scores a single fallback without comparing it with others. A position outside the pathfinding
 // sectors fails immediately unless the search uses flight paths.
 // @retail 0x260160
@@ -405,11 +411,6 @@ bool firing_position_evaluate_fallback(long actor_index, s_prop_search *search, 
     return position->is_valid;
 }
 
-byte *ai_scratch_buffer_get(void);
-void ai_scratch_buffer_release(byte *buffer);
-long character_movement_settings_get(long index);
-bool firing_position_has_flight_access(byte *point, long target_index, s_firing_position_source_record *definition, s_reference reference, long *list);
-
 struct s_squad_iterator
 {
     short squad_index;
@@ -423,9 +424,6 @@ struct s_squad_iterator
     byte unknown0d[3];
     void *definition;
 };
-
-void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, short flags, short mode);
-short squad_find_next_area(s_squad_iterator *iterator);
 
 /* a firing position of a zone (0x20 bytes) */
 struct s_candidate_position
@@ -445,8 +443,6 @@ struct s_candidate_positions_block
     long range_count;
     s_candidate_range *ranges;
 };
-
-void path_source_assign_origin(s_path_source *source, s_path_node_position const *point, long node_index);
 
 // Tells whether the areas of the actor's squad hold a firing position within radius of the point. If
 // path_distance is above 0, the path there must be shorter than that. For a flying actor there must be a
@@ -694,30 +690,12 @@ done:
 }
 
 #include "props.h"
-void ai_object_get_position(long object_index, point3f *position);
-void actor_predict_aim_origin(long object_index, long mode, point3f const *reference, void const *unknown0, void const *unknown1, point3f *position);
-void __stdcall prop_update_path_location(long prop_index);
-long object_get_root(long object_index);
-long character_vitality_settings_get(long index);
-long character_general_settings_get(long index);
-void *actor_get_character_weapon_settings(long actor_index, long key);
-void *actor_get_current_weapon_settings(long actor_index);
 #include "ai_clumps.h"
 struct s_unit_action_state
 {
 	short value;
 	s_unit_action_state(short state) : value(state) {}
 };
-s_unit_action_state unit_action_get_pose_mode(long unit_index);
-struct s_node_view;
-void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
-s_node_view *actor_advance_contact_walk(s_iterator *iterator);
-long actor_find_active_weapon(long actor_index);
-bool actor_get_firing_direction(long actor_index, vector3f *direction);
-bool prop_get_firing_direction(long actor_index, long prop_index, vector3f *direction);
-struct s_bsp3d;
-extern s_bsp3d *g_structure_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
 // Sets up the target, movement limits and lines of fire used to score positions. The default travel
 // limit is 80 units for positive steering modes, 30 for flying actors and 15 otherwise.

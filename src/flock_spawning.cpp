@@ -6,6 +6,11 @@
 #include "globals.h"
 #include "scenario_flocks.h"
 #include <math.h>
+#include "flock_spawning.h"
+#include "ai.h"
+#include "object_transforms.h"
+#include "object_creation.h"
+#include "object_deletion.h"
 
 /* A flock. active_source_mask has a bit for each spawn point that lies in an active cluster. */
 struct s_flock_spawn_state
@@ -86,13 +91,6 @@ struct s_flock_member_initial_state
 	long field_14;
 	s_ai_wander_state wander_state;
 };
-
-struct s_effect_owner;
-extern s_record_pool *g_ai_flock_pool;
-void object_placement_set_defaults(void *placement, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall object_new_from_placement(void *placement);
-void __stdcall object_request_deletion(long object_index);
-bool flock_add_member(long flock_index, long object_index);
 
 // Rotates a vector about an axis of length 1 by an angle in radians.
 __forceinline void vector3f_rotate_in_place(real angle, vector3f const *axis, vector3f *vector)

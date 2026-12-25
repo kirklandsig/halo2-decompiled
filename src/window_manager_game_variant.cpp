@@ -5,6 +5,8 @@
 #include "base_definitions.h"
 #include "screen_widgets.h"
 #include "window_channels.h"
+#include "window_manager_game_variant.h"
+#include "record_pool.h"
 
 /* Returns the chosen hopper's index, or NONE if the selection is unset or cleared. */
 // @retail 0x148d30

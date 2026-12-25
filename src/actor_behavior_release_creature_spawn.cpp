@@ -13,6 +13,17 @@
 #include "normalize3d.h"
 #include <math.h>
 #include <stddef.h>
+#include "actor_behavior_release_creature_spawn.h"
+#include "actor_behavior_formation.h"
+#include "render_light_setup.h"
+#include "vector_angle_and_perpendicular.h"
+#include "character_tag_accessors.h"
+#include "swarm_creature_spawn.h"
+#include "actor_lifecycle.h"
+#include "actor_state_and_controls.h"
+#include "object_velocity_change.h"
+#include "simulation_entity_create.h"
+#include "fullscreen_passes.h"
 
 /* The constructor in squad_management.cpp supplies the defaults for the creature's starting position. */
 struct s_actor_position_state
@@ -35,18 +46,6 @@ typedef char assert_256bd0_placement_field2e[(offsetof(s_actor_position_state, c
 struct s_swarm_placement;
 struct s_squad_starting_location;
 extern short g_actor_behavior_group_assault_done, g_actor_behavior_group_assault_continue;
-extern vector2f *g_real_math_unit_i2d;
-real vector3f_normalize_get_length(vector3f *vector);
-real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
-long character_general_settings_get(long index);
-void swarm_iterator_new(s_swarm_iterator *iterator);
-long swarm_spawn_creature(long swarm_handle, long tag_index, long object_definition_index, s_swarm_placement const *placement, bool flag);
-long __stdcall actor_create_from_placement(long character_index, long squad_index, s_squad_starting_location const *placement, bool substitute);
-bool actor_change_activation(long actor_index, bool active);
-void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear, vector3f const *angular);
-void swarm_creatures_set_object_flag(long perception_index, bool flag);
-void object_wake_with_parents(long object_index);
-real distance_sq3f(point3f const *a, point3f const *b);
 
 // Steps to the next swarm and returns its entry, or null at the end or while the AI is inactive.
 static inline byte *actor_creature_release_next_swarm(s_swarm_iterator *iterator)

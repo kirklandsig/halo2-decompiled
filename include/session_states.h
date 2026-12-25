@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include "network_session_records.h"
+#include "online_mutelist.h"
 
 /* Each state points to its owner at offset 8. The owner keeps the party in session_a,
    the match in session_b and the session being joined in session_c. */
@@ -278,24 +279,19 @@ public:
 	virtual const char *describe_session_state();
 };
 
-long __stdcall session_summary_find_player(void *p, long a);
 long __stdcall session_summary_find_machine(void *p, void *q);
 bool session_summary_has_any_player(void *p, void *a, long x);
 void __stdcall session_client_remove_machine(c_session_client *client, const s_session_id *id);
 void __stdcall session_client_answer_all_requests(c_session_client *client, long n);
-bool __stdcall network_message_of_band_queue(void *x, long a, long ten, long twelve, void *local);
-bool network_session_has_begun_leaving(c_network_game_session *s);
 bool network_session_start_game(c_network_game_session *s, bool flag);
 bool network_session_host_settle_hosting(c_network_game_session *s, byte *p);
 bool network_session_build_game_roster(c_network_game_session *s);
 void session_owner_request_state(s_session_owner *o, long a, long b, long c);
-bool simulation_is_halted();
 bool network_session_local_is_leader(c_network_game_session *s);
 void __stdcall session_search_stop(byte *p);
 void session_state_joining_update_lookup(c_session_state_joining *self);
 void session_state_joining_update_with_party(c_session_state_joining *self);
 void session_state_joining_update_alone(c_session_state_joining *self);
-bool network_session_is_established(c_network_game_session *s);
 
 /* This inline form of network_session_is_established includes states 3 through 8.
    A session that has begun leaving can still be live. */
@@ -325,9 +321,55 @@ static inline byte *session_get_data_4a00(c_network_game_session *s)
 	return result;
 }
 void network_session_host_prepare_game(c_network_game_session *s);
-bool game_loop_running();
-bool game_finish_countdown_done();
 void game_finish();
 void simulation_halt();
+
+struct s_match_player_list;
+
+/* The host waits for every machine in the match to report status 2 before assigning teams. */
+bool __fastcall matchmaking_is_round_registered(c_session_state_matchmaking *state);
+
+/* This machine registers for the round the match host announces. If the host clears the round ID, the
+   current round ends early without statistics. */
+void __fastcall matchmaking_update_round_registration(c_session_state_matchmaking *state);
+
+/* The party host copies the roster and hopper settings for the search. */
+void __fastcall matchmaking_setup_search(c_session_state_matchmaking *state);
+
+/* The manager reports 1 for searching, 2 for gathering players and 3 for joining. */
+long __fastcall matchmaking_get_stage(c_session_state_matchmaking *state);
+
+/* For a live match that is not leaving, modes 2 through 4 request start-match and 5 requests post-match.
+   Both transitions count as successful matchmaking and return true. */
+bool __fastcall matchmaking_enter_started_match(c_session_state_matchmaking *state);
+
+/* Once the match session is live, the party host starts timing the transfer of the other players. If the
+   join fails, the host marks that match in the active search and resumes searching. */
+bool __fastcall matchmaking_update_joining(c_session_state_matchmaking *state);
+
+/* While players gather, the menus use the match's player count and the hopper's limits. */
+bool __fastcall matchmaking_get_player_counts(
+	c_session_state_matchmaking *state, long *players, long *maximum, long *minimum);
+
+/* A party member registering (1) or already registered (2) delays a stop request. Any other nonzero round
+   status among party members ends matchmaking with code 17. */
+void __fastcall matchmaking_check_stop_request(c_session_state_matchmaking *state);
+
+/* Peers leave immediately. The host announces departure with mode 14 and waits for the others to leave or
+   for the configured timeout, which defaults to ten seconds. */
+void __fastcall matchmaking_leave_match_session(c_session_state_matchmaking *state);
+
+/* The party host chooses a map and variant from the hopper and creates a separate match session. It
+   publishes the join destination to the party before it starts gathering players. */
+bool __fastcall matchmaking_update_hosting(c_session_state_matchmaking *state);
+
+/* The party host has five seconds to collect player ratings. Once they are ready, it alternates between
+   searching and hosting when possible. */
+bool __fastcall matchmaking_update_role_choice(c_session_state_matchmaking *state);
+
+/* The host matches players by identity because the team list and the session can use different slots. Each
+   player gets the hopper index. Players absent from the list get NONE for the team, levels and rating. */
+void __fastcall matchmaking_assign_teams(
+	c_session_state_matchmaking *state, long value, const s_match_player_list *list, const long *indices);
 
 #endif

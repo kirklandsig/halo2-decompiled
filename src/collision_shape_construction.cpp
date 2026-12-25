@@ -11,6 +11,9 @@
 #include <math.h>
 #include "vector_products.h"
 #include "vector_magnitudes.h"
+#include "collision_shape_construction.h"
+#include "vector_dominant_axis.h"
+#include "ctf_assault.h"
 
 /* A surface as a slab that rises by thickness from its plane, with its polygon flattened onto two axes. The
    first fields, which all shapes share, tell what the shape comes from: the object, the packed key of the BSP
@@ -42,8 +45,6 @@ struct s_collision_shape_buffer
 	byte field_06[0x4c08 - 6];
 	s_collision_face_prism prisms[256];
 };
-
-short vector3f_get_dominant_axis(vector3f const *v);
 
 /* Leaves out one axis of a point; side is 1 when the plane's normal points along the positive axis. */
 PRIVATE inline void collision_project_prism_vertex(point3f const *point, short axis,
@@ -262,10 +263,6 @@ struct s_collision_bsp_geometry
 	long field_38;
 	s_collision_bsp_vertex *vertices;
 };
-
-struct s_line_list;
-void collision_add_vertical_capsule(real height, real radius, s_line_list *list, long a, long b, long c,
-	byte d, byte e, point3f const *position, short f);
 
 PRIVATE inline point3f *collision_transform_vertex(transform4x3f const *matrix,
 	point3f const *point, point3f *out)

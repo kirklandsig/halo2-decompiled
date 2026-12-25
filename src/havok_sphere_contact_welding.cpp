@@ -6,6 +6,9 @@
 #include "havok_agent_queries.h"
 #include "havok_transform_agent.h"
 #include <xmmintrin.h>
+#include "havok_sphere_contact_welding.h"
+#include "havok_sphere_triangle_creation.h"
+#include "havok_empty_agent_singleton.h"
 
 class c_havok_sphere_welder : public c_havok_bounded_pair_agent
 {
@@ -212,15 +215,8 @@ struct s_havok_triangle_contact_stack : s_havok_triangle_contact_array
 
 struct s_havok_sphere_triangle_test_body;
 struct s_havok_sphere_triangle_test_input;
-struct s_havok_sphere_triangle_test_contact;
-int __cdecl havok_sphere_triangle_get_contact(s_havok_sphere_triangle_test_body const *a, s_havok_sphere_triangle_test_body const *b, s_havok_sphere_triangle_test_input const *input, float const *terms, s_havok_sphere_triangle_test_contact *contact);
 
 class c_havok_sphere_triangle_agent;
-struct s_havok_sphere_query_triangle;
-c_havok_sphere_triangle_agent *__cdecl havok_sphere_triangle_agent_create(s_havok_transform_agent_side const *description, s_havok_sphere_query_triangle const **other, s_havok_transform_factory_table **dispatcher, long contact_manager);
-
-struct s_havok_empty_agent_storage;
-s_havok_empty_agent_storage *__cdecl havok_get_empty_pair_agent();
 
 class c_havok_repeated_plane_result
 {

@@ -8,10 +8,9 @@
 #include "firing_position_ownership.h"
 #include "path_point_positions.h"
 #include "bit_vector.h"
-
-struct s_collision_test_result;
-bool __stdcall collision_trace_line(long, point3f const *, vector3f const *,
-    long, long, s_collision_test_result *);
+#include "flight_path_reachability.h"
+#include "collision_queries.h"
+#include "vocalization_selection.h"
 
 struct s_flight_path_hit
 {

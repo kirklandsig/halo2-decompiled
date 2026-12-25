@@ -16,6 +16,21 @@
 #include <math.h>
 #include <string.h>
 
+#include "simulation_unit_events.h"
+#include "simulation_entity_object.h"
+#include "simulation_relevance.h"
+#include "string_format_and_virtual_memory.h"
+#include "vehicle_trick_start.h"
+#include "unit_action_status.h"
+#include "units.h"
+#include "unit_object_type.h"
+#include "breakable_surface_state.h"
+#include "breakable_surface_groups.h"
+#include "bitstream_vectors.h"
+#include "simulation_player_control_encoding.h"
+#include "bitstream_reading_and_writing.h"
+#include "simulation_position_encoding.h"
+
 c_breakable_surface_group_entity_definition g_simulation_entity_breakable_surface_group;
 c_breakable_surface_damage_event_definition g_simulation_event_breakable_surface_damage;
 c_damage_section_response_event_definition g_simulation_event_damage_section_response;
@@ -723,8 +738,6 @@ struct s_typed_object_header
 	void *object;
 };
 
-bool unit_request_by_type(long unit_index, long type);
-
 // Sends exit request 0x1d only if the unit still occupies the specified seat. It ignores the result.
 // In the event type masks, 1 selects bipeds, 2 selects vehicles and 3 selects both.
 // @retail 0x9ee20
@@ -765,8 +778,6 @@ static inline long pin(long value, long lo, long hi)
 	}
 	return result;
 }
-
-bool vehicle_start_trick(long unit_index, long trick);
 
 static __forceinline void long_clamp_into(long &result, long value, long minimum, long maximum)
 {
@@ -849,10 +860,6 @@ struct s_event_unit_definition
 
 #define TYPED_OBJECT_HEADER(index) ((s_typed_object_header *)(((index) & 0xffff) * sizeof(s_typed_object_header) + g_object_headers->data))
 #define EVENT_UNIT_DEFINITION(object) ((s_event_unit_definition *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
-
-bool unit_action_active(long unit_index, long action_type);
-long unit_seat_find_seated_child(long unit_index, short seat_index);
-bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, short seat_index, long *a, bool *b);
 
 /* Request 0x1c asks the unit to enter a specific seat. */
 struct s_unit_enter_seat_request
@@ -1368,10 +1375,6 @@ bool c_damage_section_response_event_definition::v10(long a, void *data, s_bitst
 	return true;
 }
 
-extern byte *g_breakable_surface_state;
-byte *breakable_surface_intact_mask(long index);
-long breakable_surface_is_intact(long index, long bit);
-
 // @retail 0x9ae30
 void c_game_engine_player_entity_definition::v12(long a, void const *data, long c, s_bitstream *stream)
 {
@@ -1418,8 +1421,6 @@ struct s_game_engine_player_update
 		short c;
 	} connection_statistics;
 };
-
-void bitstream_write_flag(s_bitstream *stream, bool value);
 
 // Writes the requested parts of an update, as far as they fit, and adds the flags of those written.
 // @retail 0x9b240
@@ -1730,8 +1731,6 @@ struct s_unit_melee_damage_event_data
 	byte region;
 };
 
-void scenario_object_name_encode(long object_name, s_bitstream *stream);
-
 // @retail 0x9feb0
 void c_unit_pickup_event_definition::v9(long a, void const *data, s_bitstream *stream)
 {
@@ -1763,16 +1762,10 @@ void c_unit_melee_damage_event_definition::v9(long a, void const *data, s_bitstr
 	stream_write_checked(stream, event->region, 8);
 }
 
-real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction);
-void bitstream_write_direction(s_bitstream *stream, vector3f const *direction);
-
 static inline void event_write_direction(s_bitstream *stream, vector3f const *direction)
 {
 	bitstream_write_direction(stream, direction);
 }
-
-void simulation_write_position(s_bitstream *stream, real const *position, long bits, bool keep_inside);
-void simulation_read_position(s_bitstream *stream, real *position, long bits);
 
 /* A broken surface event identifies the geometry instance (NONE for the structure itself), the breakable
    surface and the collision surface. The payload gives the leaf and cluster. The event also carries the

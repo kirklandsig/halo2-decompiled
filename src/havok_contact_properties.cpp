@@ -6,12 +6,11 @@
 #include "globals.h"
 #include "havok_components.h"
 #include "contact_shape.h"
-
-void havok_component_rigid_body_point_velocity_get(vector3f *velocity, long rigid_body_index, s_havok_component *component,
-	point3f const *point);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-extern transform4x3f *g_real_math_identity_matrix4x3;
+#include "havok_contact_properties.h"
+#include "matrix4x3.h"
+#include "matrix_products.h"
+#include "character_physics_walking.h"
+#include "havok_bsp_surface_shapes.h"
 
 // Reports the change since the previous velocity sample and saves the current sample.
 // The returned rotation is always the identity on success, even after computing the relative rotation.
@@ -107,11 +106,6 @@ struct s_entity_material_view
 	real friction;
 	real restitution;
 };
-
-struct s_lookup_source;
-short *havok_surface_get_material_index(s_lookup_source const *source, short *result);
-long havok_entity_component_index_get(hkEntity const *entity);
-extern short g_havok_default_material_index;
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 

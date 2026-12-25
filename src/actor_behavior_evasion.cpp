@@ -11,6 +11,20 @@
 #include "actor_shared_records.h"
 #include "vector_magnitudes.h"
 
+#include "actor_behavior_evasion.h"
+#include "vocalization_selection.h"
+#include "actor_behavior_dive_trigger.h"
+#include "actor_driver_evasion_control.h"
+#include "render_light_setup.h"
+#include "quaternion_and_segment_math.h"
+#include "random_fraction.h"
+#include "actor_props.h"
+#include "view_projection_and_weather.h"
+#include "character_tag_accessors.h"
+#include "actor_path_maneuvers.h"
+#include "actor_unit_availability.h"
+#include "ai.h"
+
 /* The state of a driver's evasion (0x58): the ticks since the path of the hazard became clear. */
 struct s_slot_58
 {
@@ -19,12 +33,7 @@ struct s_slot_58
 	byte unknown0e[0x40 - 0xe];
 };
 
-short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *slot);
-real vector3f_normalize_get_length(vector3f *v);
-real point_to_segment_distance_squared(point3f const *b, point3f const *a, vector3f const *d);
-real segment_to_segment_distance_squared(point3f const *first_start, vector3f const *a, point3f const *b0, vector3f const *b);
 
 /* The length of a vector. The pragma and the copies are written this way to match the original's code. */
 #pragma optimize("g", off)
@@ -376,14 +385,6 @@ struct s_unit_evade_definition
     real sideways_distance;
 };
 
-real normalize2d(point2f *v);
-long character_general_settings_get(long index);
-bool actor_choose_evasion_direction(point2f const *heading, long actor_index, real distance,
-    short *mode, real vertical_distance, bool *vertical_out, s_path_trace_result *trace);
-bool actor_can_play_animation(long actor_index, long name);
-bool actor_request_animation(long actor_index, long animation, long const *target);
-bool actor_has_uninterruptible_animation(long actor_index);
-
 // Tries a clear side perpendicular to the target direction. The forward dot product must exceed 0.4.
 // The horizontal test skips that limit if the target has no horizontal direction, in which case the
 // actor uses its own heading.
@@ -449,9 +450,6 @@ struct s_character_evade_settings
     real evade_chance;
     real proximity_threshold;
 };
-
-void *actor_get_character_evasion_settings(long actor_index);
-real ai_probability_per_tick(real fraction);
 
 // With a visible target and both firing line flags clear, rolls for a sideways evade after cooldown if
 // the target is near or pressure exceeds a positive threshold. Success clears pressure and requests

@@ -8,6 +8,14 @@
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
+#include "player_slots_update.h"
+#include "window_manager.h"
+#include "player_slot_state.h"
+#include "input_gamepads.h"
+#include "network_voice.h"
+#include "online_tasks.h"
+#include "online_teams.h"
+#include "session_local_users.h"
 
 #if !GAME_BUILD // The PC build reads the time from the window manager in globals.h.
 extern dword g_window_manager_time_ms;
@@ -33,22 +41,8 @@ struct s_slot_update_view
 };
 C_ASSERT(sizeof(s_slot_update_view) == 0xc70);
 
-void window_manager_dispatch_controller_event(s_controller_event *event);
-void controllers_update_menu_input(dword time);
-void controller_flag_for_reconnect(long index);
-bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter);
-bool voice_port_can_talk(long port);
-void player_slot_update_friends_status(long index);
-long online_task_poll(long task_index);
-void online_teams_enumerate_get_results(long task_index, DWORD *count, XUID *teams);
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details);
-long online_team_members_enumerate(long controller_index, XUID const *team);
-void online_task_close(long task_index);
-void online_team_members_enumerate_get_results(long task_index, DWORD *count, XUID *members);
-bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
 void online_team_member_get_details(long task_index, XUID const *id, XONLINE_TEAM_MEMBER *member);
-void player_slot_send_session_record(long index);
-void controller_reconnect_dialog_update();
 
 PRIVATE inline long slot_update_next(long index)
 {

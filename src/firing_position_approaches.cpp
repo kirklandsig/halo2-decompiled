@@ -6,10 +6,10 @@
 #include "path_point_positions.h"
 #include "slot_handler.h"
 #include <string.h>
-
-bool path_build_animation_start_transform(long object_index, long mode, long set, point3f const *position,
-	vector3f const *forward, transform4x3f *out);
-bool path_find_reachable_sector(point3f const *origin, point3f const *target, long sector_index, long *output_sector);
+#include "firing_position_approaches.h"
+#include "path_transitions.h"
+#include "path_sector_traces.h"
+#include "pathfinding_surfaces.h"
 
 // Tests whether the actor can reach the start of cover pose 1, 2 or 3 or its alternate animation.
 // The start uses the height of cover_point. Without an actor the test uses cover_point itself.
@@ -105,8 +105,6 @@ struct s_firing_zone_area_table
 	long area_count;
 	s_firing_area_path_links *areas;
 };
-
-long pathfinding_get_current_block(void);
 
 __forceinline bool path_flight_group_is_marked(dword const *marks, long group_index)
 {

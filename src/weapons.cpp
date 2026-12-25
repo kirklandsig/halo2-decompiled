@@ -19,6 +19,56 @@
 #include "normalize3d.h"
 #include "vector_products.h"
 
+#include "weapons.h"
+#include "record_pool.h"
+#include "sound_play_requests.h"
+#include "weapon_magazine_busy.h"
+#include "game_engine_shared_rules.h"
+#include "simulation_entity_create.h"
+#include "weapon_holder.h"
+#include "weapon_target_lock.h"
+#include "effect_instances.h"
+#include "projectiles.h"
+#include "first_person_weapon_lookup.h"
+#include "unit_actions.h"
+#include "unit_dual_wielding.h"
+#include "unit_weapon_queries.h"
+#include "first_person_users.h"
+#include "unit_weapon_zoom.h"
+#include "object_queries.h"
+#include "unit_object_type.h"
+#include "simulation_objects.h"
+#include "location_queries.h"
+#include "object_surface_lighting.h"
+#include "hud_messages.h"
+#include "object_attachment.h"
+#include "object_default_placement.h"
+#include "items.h"
+#include "game_engine_scoreboard.h"
+#include "object_base_type.h"
+#include "object_deletion.h"
+#include "simulation_event_senders.h"
+#include "object_lifecycle.h"
+#include "curve_tables.h"
+#include "player_control_view.h"
+#include "player_lifecycle.h"
+#include "machine_object_type.h"
+#include "moving_platform_velocity.h"
+#include "unit_eye_position.h"
+#include "collision_queries.h"
+#include "aim_assist_and_behavior_choice.h"
+#include "actor_firing_patterns.h"
+#include "game_loop.h"
+#include "object_transforms.h"
+#include "object_creation.h"
+#include "game_time_and_random.h"
+#include "vector_angle_and_perpendicular.h"
+#include "object_nodes_access.h"
+#include "matrix4x3.h"
+#include "matrix_products.h"
+#include "damage.h"
+#include "simulation_event_shots.h"
+
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
 /* A magazine of the weapon definition. flags: bit 0 a reload throws away the rounds still loaded, bit 1
@@ -370,13 +420,7 @@ struct s_weapon_sound_event
 	long marker_name;
 };
 
-long sound_play_on_node(long object_index, short value, point3f const *position, vector3f const *direction, real scale, long tag_index);
-
 #define WEAPON_UNIT_GET(index) (((s_weapon_unit_header *)g_object_headers->data)[(index) & 0xffff].unit)
-
-bool weapon_magazine_is_busy(long weapon_index, long magazine_index);
-bool game_engine_player_has_infinite_ammunition(long player_index);
-bool game_engine_bars_carrier_from_vehicles(void);
 
 // Disables the barrel so weapon_barrel_can_fire rejects new requests.
 // @retail 0x100390
@@ -807,8 +851,6 @@ bool weapon_trigger_can_charge(long weapon_index, short trigger_index)
 	return result;
 }
 
-void object_wake_with_parents(long object_index);
-
 // Moves the rounds of a second weapon of the same kind into the reserve, as far as there is room, and swaps
 // the heat of the two if the second one has less.
 // @retail 0x101740
@@ -1116,9 +1158,6 @@ void __stdcall weapon_animation_sound_event(long object_index, real frame, s_wea
 	}
 }
 
-long weapon_get_inventory_owner(long object_index);
-bool unit_get_lock_on_target(long object_index, long *out_index, byte *out_entry);
-
 /* the weapon's control flags from its holder: a word, passed by value */
 struct s_weapon_control_flags
 {
@@ -1175,8 +1214,6 @@ struct s_model_definition_view
 	long animation_graph_index;
 };
 
-
-long weapon_get_visible_object(long object_index);
 
 // Averages up to 64 matching marker positions and returns false if there are none.
 // @retail 0x101b80
@@ -1250,8 +1287,6 @@ void weapon_request_animations(long weapon_index, long unit_index)
 	}
 }
 
-bool effect_restart_if_same_tag(long effect_index, long tag_index);
-
 /* the group tag of a tag instance */
 struct s_tag_group_view
 {
@@ -1288,8 +1323,6 @@ long weapon_play_effect(long object_index, long tag_index, long effect_index, re
 	return result;
 }
 
-long effect_new_as_object_attachment(long object_index, long tag_index, long unknown34, long unknown38, short unknown3c);
-
 __declspec(noinline) long weapon_attach_effect(long object_index, long tag_index);
 
 // Starts an effect attached to the weapon or the object that shows it, and returns its index.
@@ -1307,8 +1340,6 @@ long weapon_attach_effect(long object_index, long tag_index)
 	return result;
 }
 
-real projectile_get_flight_duration(long definition_index, real distance);
-
 // Gets the time a projectile of the barrel needs for a distance, or 0 for a barrel without a projectile.
 // @retail 0x100ea0
 real weapon_barrel_estimate_time_to_target(long weapon_index, short barrel_index, real distance)
@@ -1325,9 +1356,6 @@ real weapon_barrel_estimate_time_to_target(long weapon_index, short barrel_index
 	}
 	return result;
 }
-
-long first_person_find_user_of_weapon(long key);
-void first_person_weapon_apply_state(long user_index, long state, long secondary, long weapon_index);
 
 static inline long user_get_unit_index(long user_index)
 {
@@ -1365,9 +1393,6 @@ void weapon_notify_player_view(long weapon_index, long state)
 	first_person_weapon_apply_state(user_index, state, secondary, weapon_index);
 }
 
-bool unit_is_dual_wielding(long unit_index);
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
-
 // Tells whether the weapon is one of the two that its holder has in hand.
 // @retail 0x101690
 bool weapon_is_dual_wielded(long weapon_index)
@@ -1386,12 +1411,6 @@ bool weapon_is_dual_wielded(long weapon_index)
 	}
 	return result;
 }
-
-bool projectile_aim_straight(real speed, point3f const *origin, point3f const *target, vector3f *direction,
-	real *distance, real *speed_out, real *time);
-bool projectile_solve_launch_trajectory(long definition_index, real const *speed_override, point3f const *origin, point3f const *target,
-	real *unknown2, real const *unknown3, real const *unknown4, bool unknown5, vector3f *direction, real *speed_out,
-	real *time, real *distance, bool *linear);
 
 /* Finds the direction in which a barrel hits a target from an origin: along the path of its projectile, or in
    a straight line at speed 1 for a barrel without one. With a projectile the result is true even if no path
@@ -1424,9 +1443,6 @@ bool weapon_barrel_aim(long weapon_index, short barrel_index, point3f const *ori
 	}
 	return result;
 }
-
-long first_person_weapon_state_animation(short state);
-short first_person_weapon_animation_ticks(long weapon_index, long animation_name, short type);
 
 // Puts a magazine in a state, with the times and first person state of its animation.
 // @retail 0x105a80
@@ -1552,8 +1568,6 @@ void weapon_play_first_firing_effect(long weapon_index)
 	}
 }
 
-void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom);
-
 /* the unit that has the weapon in its inventory, or NONE */
 static inline long weapon_get_owner_unit_index(long weapon_index)
 {
@@ -1671,9 +1685,6 @@ void __stdcall weapon_clear_triggers_and_magazines(long weapon_index)
 	object_wake_with_parents(weapon_index);
 }
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-
 /* the campaign metagame type in a unit's definition */
 struct s_weapon_unit_definition
 {
@@ -1703,8 +1714,6 @@ void weapon_add_heat_from_hit(long weapon_index, long unit_index)
 		}
 	}
 }
-
-void __stdcall unit_on_weapon_state_changed(long unit_index, long weapon_index, long state);
 
 /* Tells whether one state of a weapon may give way to another without force: the idle state to any, the two
    firing states to the same or a higher one, and all others to none. */
@@ -1837,8 +1846,6 @@ void weapon_on_animation_finished(long weapon_index)
 		weapon_change_state_and_animation(weapon_index, 0, true);
 	}
 }
-
-long weapon_is_idle(long object_index);
 
 // Starts reloading a magazine, or the next stage of a reload in several steps, which reload style 1 has. The
 // weapon must be idle, with rounds in reserve and room in the magazine. The reference to weapon_index matches
@@ -2113,8 +2120,6 @@ bool weapon_consume_reserve_rounds(long magazine_index, long weapon_index, long 
 	return result;
 }
 
-void simulation_weapon_mark_ammunition_changed(long weapon_index);
-
 // Moves the rounds of one reload, or of one stage of it, from the reserve into the magazine. The reserve only
 // shrinks if a player holds the weapon.
 // @retail 0x102b90
@@ -2140,8 +2145,6 @@ void weapon_magazine_load_rounds(long weapon_index, short magazine_index)
 	magazine->initial_load_ticks = NONE;
 	simulation_weapon_mark_ammunition_changed(weapon_index);
 }
-
-void __stdcall weapon_clear_triggers_and_magazines(long weapon_index);
 
 // On interruption, only single-stage reloads past halfway to the load event add rounds. The test also
 // passes when both load timers are already NONE. All magazines and triggers then return to idle.
@@ -2317,7 +2320,6 @@ void weapon_projectile_spread_direction(vector3f *direction, vector3f const *axi
 }
 
 #include "slot_handler.h"
-static __forceinline long real_to_long(real value);
 
 /* After the delay, a rise from pull_baseline below the threshold counts as a press. A larger or equal
    rise counts as a hold, as does any pull of at least 250. */
@@ -2397,10 +2399,6 @@ void weapon_trigger_read_pull(long weapon_index, long trigger_index, bool *press
 	weapon->previous_trigger_pull = weapon->trigger_pull;
 	weapon->trigger_pull = 0;
 }
-
-point3f *object_get_world_position(long object_index, point3f *result);
-bool location_point_is_submerged(s_location const *location, point3f const *point, short *zone_index);
-real unit_get_boost_fraction(long object_index);
 
 /* single bits of a unit (body_depleted) or a weapon (the others) */
 struct s_weapon_status_bits
@@ -2520,8 +2518,6 @@ struct s_weapon_target_model
 	s_weapon_target_marker *markers;
 };
 
-bool weapon_get_recent_target(long object_index, long *out_index, byte *out_entry);
-
 // Fills in the weapon status for display: heat, rounds of each magazine, charge and target lock.
 // @retail 0x100520
 void weapon_get_status(long weapon_index, s_weapon_status *status)
@@ -2603,9 +2599,6 @@ void weapon_get_status(long weapon_index, s_weapon_status *status)
 			status->charging = true;
 	}
 }
-
-extern bool g_campaign_modifiers_active[16];
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 
 /* the fields of a scenario's weapon that weapon_place_from_scenario reads */
 struct s_scenario_weapon_view
@@ -2819,11 +2812,6 @@ bool __stdcall weapon_magazine_update(long weapon_index, long magazine_index)
 }
 
 struct s_object_list;
-extern s_object_list *g_object_globals;
-real weapon_trigger_get_charge_fraction(long object_index, short slot_index);
-bool item_is_held_in_hand(long item_index);
-bool game_engine_is_assault_bomb(long object_index);
-real assault_bomb_get_arming_progress(long object_index);
 bool __stdcall weapon_tick(long weapon_index);
 
 // Gets a value of the weapon by its name, a string id, held between 0 and 1. active tells whether it is above
@@ -3005,12 +2993,6 @@ struct s_weapon_type_definition_view
 	byte unknown90[0xc8 - 0x90];
 };
 
-struct s_object_base_type_definition;
-extern s_object_base_type_definition g_object_type_base;
-struct s_item_type_definition;
-extern s_item_type_definition g_object_type_item;
-extern s_weapon_type_definition_view g_object_type_weapon;
-
 s_weapon_type_definition_view g_object_type_weapon =
 {
 	"weapon", 'weap', 0x25c, 0x90, 0x98, 0x54,
@@ -3063,8 +3045,6 @@ bool weapon_barrel_reload_if_empty(long weapon_index, long barrel_index)
     return result;
 }
 
-void __stdcall object_request_deletion(long object_index);
-
 // Plays the detonation effect of the weapon and deletes it, except on a network client.
 // @retail 0x104030
 void weapon_explode_and_delete(long weapon_index)
@@ -3090,11 +3070,6 @@ void weapon_trigger_charge_expired(long weapon_index, short trigger_index)
     case 2: weapon_trigger_fire_charged_shot(weapon_index, trigger_index); break;
     }
 }
-
-void object_wake_with_parents(long object_index);
-void simulation_entity_mark_changed(long index, dword mask);
-long sound_play_nonspatial(real scale, long sound_index);
-void simulation_event_send_pickup_ammunition(long player_index, long first_definition, long second_definition, long count);
 
 /* the rounds a magazine gets from an object of another definition */
 struct s_ammo_conversion_entry
@@ -3200,18 +3175,6 @@ bool __stdcall weapon_take_ammunition_from_object(long weapon_index, long other_
     return acquired;
 }
 
-long weapon_find_operating_unit(long object_index);
-void player_marker_set_activity(long player_index, char state);
-void unit_camouflage_weaken(long unit_index, real amount, real limit);
-void unit_report_weapon_noise(long unit_index, long value, long priority);
-long unit_get_last_gunner(long unit_index);
-void unit_apply_weapon_recoil_damage(long unit_index, long definition_index);
-real curve_evaluate_transition(real value, short curve);
-void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta, real pitch_delta);
-void effect_new_on_object_node(s_effect_owner const *owner, real scale_a, long tag_index, long object_index,
-    short node_index, short marker_count, s_effect_marker *markers, real scale_b,
-    point3f const *origin, vector3f const *direction, bool flag);
-
 #define WEAPON_REAL_AT(base, offset) (*(real *)((byte *)(base) + (offset)))
 #define WEAPON_SHORT_AT(base, offset) (*(short *)((byte *)(base) + (offset)))
 #define WEAPON_LONG_AT(base, offset) (*(long *)((byte *)(base) + (offset)))
@@ -3220,8 +3183,6 @@ void effect_new_on_object_node(s_effect_owner const *owner, real scale_a, long t
 #define WEAPON_BIT_AT(base, offset, bit) ((bool)(((dword)WEAPON_LONG_AT(base, offset) >> (bit)) & 1))
 
 #define WEAPON_WORD_AT_102FB0(base, offset) (*(word *)((byte *)(base) + (offset)))
-
-long unit_get_player_index(long unit_index);
 
 // Accounts for one or more shots, applies heat and recoil and queues successful shots for
 // weapon_barrel_create_projectiles. A rejected attempt can still play a dry fire effect.
@@ -3429,13 +3390,6 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
         WEAPON_LONG_AT(barrel, 0x30) = weapon_play_effect(weapon_index, tag_index, WEAPON_LONG_AT(barrel, 0x30), scale_b, scale_a);
 }
 
-real unit_weapon_get_barrel_blend(long object_index, long child_index);
-short first_person_weapon_animation_ticks(long weapon_index, long animation_name, short type);
-void item_start_detonation(long item_index);
-void effect_pause_or_finish(long effect_index, bool flag);
-bool effect_finish(long effect_index);
-bool weapon_barrel_shot_is_due(short barrel_index, long weapon_index, bool *finished, bool *blocked);
-void __stdcall object_play_animation_event(long user, real frame, s_animation_frame_event const *event);
 void __stdcall object_set_region_state_flag(long object_index, long region_index, long bit_index, long bit_mask);
 
 PRIVATE __forceinline void weapon_clear_trigger(long weapon_index, short trigger_index)
@@ -3913,37 +3867,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 struct s_entry_pair { long object_index; short entry_index; };
 struct s_damage_owner;
 struct s_damage_event;
-struct s_location;
-void __stdcall unit_get_aim_origin(long unit_index, point3f *point, vector3f *aim, vector3f *velocity,
-    real const *offsets, bool project, bool use_aim, bool clip);
-bool object_get_platform_velocity(long object_index, vector3f *velocity, bool required);
-void unit_get_eye_position(long unit_index, point3f *position);
-long object_get_controlling_parent(long object_index);
-bool collision_move_point_until_blocked(point3f const *from, point3f const *to, long ignore_object_index,
-    long ignore_unit_index, point3f *clipped);
-bool weapon_has_charged_shot(long object_index, bool flag);
-bool weapon_charged_shot_can_track(s_entry_pair *pair);
-bool player_adjust_shot_direction(long player_index, s_entry_pair *pair, bool primary, point3f *point, vector3f *direction);
-bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direction,
-    real *out_speed, real *spread, long *out_object);
-short player_shot_log_add(long player_index, byte code);
-bool game_is_distributed_client();
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall object_new_from_placement(void *data);
-void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
-vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
-void __stdcall simulation_object_create_entities(long object_index);
-void projectile_apply_initial_drift(long projectile_index);
-transform4x3f *object_nodes_get(long object_index, long *node_count);
-point3f *object_get_world_position(long object_index, point3f *point);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
-s_location *object_get_root_location(long object_index, s_location *location);
-void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner);
-long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_index);
-void simulation_event_send_weapon_fire(long index, long group, long target, long node, point3f const *point);
 extern short g_surface_material_none;
-extern short g_scenario_loaded_structure;
 
 union u_weapon_mark_code
 {

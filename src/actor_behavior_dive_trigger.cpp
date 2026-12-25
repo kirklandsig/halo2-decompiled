@@ -5,14 +5,13 @@
 #include "base_definitions.h"
 #include "ai_actor.h"
 #include "actor_shared_records.h"
-
-bool actor_has_uninterruptible_animation(long actor_index);
-real point_to_segment_distance_squared(point3f const *point, point3f const *segment_start, vector3f const *segment_vector);
-real ray_get_sphere_entry(point3f const *origin, vector3f const *direction, point3f const *center, real radius);
-void actor_check_threat_path(long actor_index, real distance, bool *near_point, bool *near_actor, bool *near_segment);
-bool __stdcall actor_choose_dive_side(long actor_index, short *side, real *distance, point2f *heading, bool *is_over_drop);
-bool actor_try_dive_animation(long actor_index, point2f const *heading, short side, real distance, real vertical_distance);
-void *actor_get_character_evasion_settings(long actor_index);
+#include "actor_behavior_dive_trigger.h"
+#include "actor_unit_availability.h"
+#include "quaternion_and_segment_math.h"
+#include "actor_behavior_evasion.h"
+#include "actor_dive_direction.h"
+#include "character_tag_accessors.h"
+#include "random_fraction.h"
 
 /* The part of the character's evasion settings used here: the chance to retreat after a dive. */
 struct s_character_dive_settings

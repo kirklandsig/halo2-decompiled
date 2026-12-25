@@ -4,10 +4,9 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
-
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-void __stdcall ai_event_on_unit_contact(long object_index, long actor_index);
+#include "ai_unit_contact.h"
+#include "object_queries.h"
+#include "ai_event_dispatch.h"
 
 // Report contact to each unit that has an actor (+0x12c). Each actor can look at the other unit
 // if it has a prop reference for it. The driver (+0x248) stands in for a vehicle that has one.

@@ -13,6 +13,15 @@
 #include "units.h"
 #include <math.h>
 #include <string.h>
+#include "player_control_gamepad_input.h"
+#include "cutscene_state.h"
+#include "fullscreen_passes.h"
+#include "player_control_view.h"
+#include "unit_view_scaling.h"
+#include "http_connection.h"
+#include "biped_airborne.h"
+#include "weapons.h"
+#include "aim_assist_and_behavior_choice.h"
 
 struct s_aim_target
 {
@@ -103,18 +112,6 @@ struct s_small_index;
 struct s_havok_component;
 struct s_cutscene_globals;
 struct s_player_action;
-struct s_player_action_triggers;
-extern s_cutscene_globals *g_cutscene_globals;
-extern byte g_input_gamepad_globals[];
-real magnitude3d(vector3f const *vector);
-real player_control_sample_response_curve(short count, real const *values, real t);
-real unit_zoom_level_scale(long unit_index, short zoom_level);
-short havok_component_main_body_index(s_small_index const *data);
-bool biped_is_airborne(long object_index);
-bool weapon_can_zoom(long weapon_index);
-vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *v);
-void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target, vector3f *turn_rates);
-void player_control_update_action_flags(s_player_action *action, s_player_action_triggers const *triggers);
 
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))

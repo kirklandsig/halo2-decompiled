@@ -8,8 +8,9 @@
 #include "async.h"
 #include <xtl.h>
 #include <string.h>
-
-char *string_append_suffix(char *string, const char *suffix);
+#include "async_file_tasks.h"
+#include "string_append.h"
+#include "file_reference_path.h"
 
 /* These limits apply to each step of a positioned read, write or copy. */
 dword g_async_file_max_read_bytes = 0x40000;
@@ -674,9 +675,6 @@ bool async_task_should_run_before(
 	}
 	return result;
 }
-
-struct file_reference_data;
-char *file_reference_get_path(file_reference_data const *file, char *path);
 
 // Opens or creates the file of a file reference at priority 6 and waits until it is done.
 // @retail 0x1a0a70

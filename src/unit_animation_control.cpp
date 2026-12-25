@@ -19,6 +19,44 @@
 #include "object_tag_definitions.h"
 #include "reciprocal_normalize.h"
 
+#include "unit_seat_entry_animation.h"
+#include "sound_permutations.h"
+#include "object_queries.h"
+#include "matrix_products.h"
+#include "matrix4x3.h"
+#include "quaternion_and_segment_math.h"
+#include "unit_animation_layers.h"
+#include "render_model_nodes_and_permutations.h"
+#include "unit_script_functions.h"
+#include "object_attachment.h"
+#include "animation_blend_counter.h"
+#include "render_model_attachment_transforms.h"
+#include "sound_playback.h"
+#include "unit_object_type.h"
+#include "unit_weapon_queries.h"
+#include "first_person_users.h"
+#include "unit_dual_wielding.h"
+#include "vocalization_conditions.h"
+#include "unit_spoken_lines.h"
+#include "random_fraction.h"
+#include "vocalization_selection.h"
+#include "player_lifecycle.h"
+#include "object_baked_lighting.h"
+#include "sound_play_requests.h"
+#include "vocalization_listeners.h"
+#include "vocalization_queue.h"
+#include "machine_object_type.h"
+#include "unit_actions.h"
+#include "animation_playback_sampling.h"
+#include "bitset.h"
+#include "object_transforms.h"
+#include "bipeds.h"
+#include "biped_airborne_and_motion.h"
+#include "simulation_objects.h"
+#include "damage.h"
+#include "weapons.h"
+#include "biped_airborne.h"
+
 struct s_unit_animation_object
 {
 	long definition_index;
@@ -139,8 +177,6 @@ struct s_unit_animation_model
 bool g_unit_player_animation_transitions_enabled;
 bool g_unit_eye_tracking_enabled = true;
 
-bool unit_animation_is_seat_entry(long object_index);
-
 // Seat entry and the listed sets cannot repeat. Without a requested next set the unit returns to rest.
 // @retail 0x111010
 bool unit_animation_state_can_repeat(long unit_index)
@@ -172,8 +208,6 @@ bool unit_animation_state_can_repeat(long unit_index)
 	}
 	return result;
 }
-
-real sound_permutation_reference_duration(long definition_index, s_sound_permutation_reference const *reference);
 
 PRIVATE __forceinline short dialogue_seconds_to_ticks(real seconds)
 {
@@ -216,10 +250,6 @@ bool unit_eyes_can_look(long unit_index)
 	return result;
 }
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-
 // Moves the root of a unit into the frame of the object that its scripted animation is attached to, if any.
 // @retail 0x112dc0
 void __stdcall unit_adjust_root_matrix(long unit_index, transform4x3f *matrix)
@@ -233,10 +263,6 @@ void __stdcall unit_adjust_root_matrix(long unit_index, transform4x3f *matrix)
 		matrix4x3_concatenate(nodes, matrix, matrix);
 	}
 }
-
-void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
-void matrix4x3_from_euler_angles(real yaw, real pitch, real roll, transform4x3f *out);
-vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *v);
 
 /* The same as matrix4x3_unapply_point. Written this way to match the original's code. */
 PRIVATE inline point3f *transform_point_to_local_space(transform4x3f const *matrix, point3f const *point, point3f *out)
@@ -354,12 +380,8 @@ const long g_unit_animation_mirror_table[4][2] =
 	{ 0xa000017, 0x9000016 },
 };
 
-void unit_animation_overlay_channels_reset(long object_index);
 void unit_animation_channel_blend_reset(long object_index);
 void unit_animation_periodic_layer_reset(long object_index);
-long render_model_find_named_entry(long render_model_index, long name);
-void unit_end_scripted_animation(long unit_index, long field_7c);
-s_animation *animation_graph_resolve_and_request(s_graph_tag *graph, c_animation_in_graph animation_id);
 
 // Tells whether both the base animation and the action overlay allow a layer: 2 the hold on the object the
 // unit rides, 3 the grip on the weapon, 4 aiming, 5 looking. The bit of that number in the flags of an
@@ -387,16 +409,6 @@ bool unit_animation_allows_layer(long unit_index, long bit)
 	}
 	return result;
 }
-
-void object_blend_node_orientations(long object_index, real seconds);
-
-struct s_blend_counter;
-void animation_blend_counter_set(s_blend_counter *slot, char flag, real seconds);
-bool animation_blend_counter_advance(s_blend_counter *slot);
-
-void render_model_reach_marker_target(long render_model_index, long node_index, transform4x3f *nodes, transform4x3f const *marker_matrix,
-	transform4x3f const *target_matrix, real weight, long node_count);
-void bit_vector_fill(dword *vector, long count, byte value);
 
 // Bends the unit's limbs so that its markers meet the paired markers of another object, by a weight from 0
 // to 1. With alternate the pairs are those for the unit's mode and weapon class, else those for the mode
@@ -454,7 +466,6 @@ void __stdcall unit_animation_pull_limbs_to_object(long object_index, long targe
 }
 
 bool unit_animation_state_finished(s_animation_state *state);
-bool unit_animation_get_current_names(long object_index, long *first, long *second);
 long unit_animation_get_event_phase(long object_index, bool first);
 
 // Tells whether the unit has a base animation that is neither frozen nor finished.
@@ -1147,8 +1158,6 @@ return_play_result:
 	return result;
 }
 
-real animation_blend_get_weight(s_blend_counter const *slot);
-
 // Pulls the unit's limbs to the markers of the weapon it holds, by the weight of that fade.
 // @retail 0x113ba0
 void unit_animation_hold_weapon(long unit_index, long target_index, long node_count, transform4x3f *nodes)
@@ -1266,9 +1275,6 @@ bool unit_animation_can_hold_weapon(long unit_index)
 		result = false;
 	return result;
 }
-
-bool unit_animation_is_changing_seat(long unit_index);
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
 
 // Checks whether a new action must wait. Listed overlays override the base and seat checks. For players,
 // the first group in each switch unlocks on base event 4. The second requires a first weapon and no
@@ -1594,14 +1600,8 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 	return result;
 }
 
-extern point2f *g_real_math_zero_euler2d;
-struct s_unit_seat_definition;
-s_unit_seat_definition *unit_get_seat_definition(long unit_index);
 bool unit_animation_control_channel_playing(long object_index);
-void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
-vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *v);
 
-bool unit_is_dual_wielding(long unit_index);
 PRIVATE __forceinline bool unit_channel_has_animation(c_animation_channel const *channel);
 
 PRIVATE __forceinline bool aim_angle_is_near_zero(real value)
@@ -1861,10 +1861,6 @@ void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, trans
 	}
 }
 
-short unit_dialogue_get_fallback_entry(short index);
-bool unit_dialogue_can_start(long unit_index, short entry_index, short priority, long *previous, long *tag_index);
-void unit_dialogue_start(long unit_index, void const *request);
-
 /* what a spoken line is about: the object it is said to and the details of the event */
 struct s_unit_dialogue_request_target
 {
@@ -1936,9 +1932,6 @@ bool unit_dialogue_request_entry(short entry_index, short fallback_index, long u
 {
 	return unit_submit_entry_request(fallback_index, entry_index, unit_index, priority, extra);
 }
-
-real random_draw_fraction(dword *seed);
-void unit_get_flinch_severity(long unit_index, long *result, real a, real b);
 
 // Selects a fallback cry for injury or death (hard). The argument a is damage report flag bit 6,
 // b and c are recent body and shield damage, and definition_index identifies the damage definition.
@@ -2044,8 +2037,6 @@ finish:
 	return result;
 }
 
-void vocalization_on_playback_start(long record_index, long object_index, short type, long const *target);
-
 // Makes a sound that already plays on the unit its current spoken line, with priority 14, so that the unit
 // acts it out and no lesser line starts over it.
 // @retail 0x114710
@@ -2072,9 +2063,7 @@ void __stdcall unit_dialogue_adopt_sound(long unit_index, long sound_tag_index, 
     }
 }
 
-long players_first_active_local_player();
 __declspec(noinline) s_player_state *camera_observer_player_get_view_state(long local_player_index);
-bool bit_vector_has_bit(dword const *flags, long bit);
 
 // Turns the unit's two eye nodes toward the point it was told to look at, or toward the camera of the first
 // local player if the unit's eyes follow the player. node_mask, which may be null, holds a bit for each node
@@ -2132,11 +2121,6 @@ struct s_dialogue_sound_play
     real scale;
     void const *permutation;
 };
-
-void sound_choose_permutation(long definition_index, s_sound_permutation_reference *reference, bool *all_used);
-long sound_play_on_marker(long object_index, long marker_name, s_sound_label_play const *play);
-void __stdcall vocalization_notify_listeners(short type, long record_index, long speaker_index, void *source);
-void vocalization_queue_remove_record(long object_index, long record_index);
 
 // Starts a pending sound on the first tick and notifies listeners after the delay or at line end,
 // whichever comes first. The line ends after the sound and its pause. Each tick advances the cry
@@ -2232,24 +2216,6 @@ void unit_dialogue_spoken_line_advance(long unit_index)
 }
 
 long unit_animation_mode_from_stance(long unit_index, bool alternate, bool no_request);
-void __stdcall object_play_animation_event(long user, real frame, s_animation_frame_event const *event);
-void unit_action_on_animation_event(long unit_index, long name, long active, long keep);
-void unit_action_on_animation_end(long unit_index, long name, long *state_name, long *action_name);
-bool object_is_settling_after_creation(long object_index);
-void c_animation_channel_data_get(c_animation_channel const *channel, s_animation_data *data);
-long bit_vector_count_bits(dword const *bits, long bit_count);
-transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
-void c_animation_channel_node_position_get(c_animation_channel const *channel, point3f *position, real frame, short node_index);
-point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *result);
-transform4x3f *object_node_transform(long object_index, short node_index);
-void biped_clear_landing(long object_index);
-void biped_apply_animation_offset(long object_index, vector3f const *offset, bool move);
-bool simulation_object_is_client_copy(long object_index);
-void __stdcall damage_destroy_object(long object_index);
-void weapon_request_animations(long weapon_index, long unit_index);
-void object_blend_node_orientations(long object_index, real seconds);
-bool unit_animation_periodic_layer_update(long object_index);
-bool unit_animation_channel_blend_update(long object_index);
 long g_unit_animation_request_counter;
 
 PRIVATE __forceinline bool unit_channel_has_animation(c_animation_channel const *channel)
@@ -2560,8 +2526,6 @@ struct s_unit_action_state
 	short value;
 	s_unit_action_state(short state) : value(state) {}
 };
-s_unit_action_state unit_action_get_pose_mode(long unit_index);
-bool biped_is_airborne(long object_index);
 
 /* By the type of a reaction to damage (0 none, 1 a light flinch, 2 a hard one, 3 and up a death): the index
    of its set in g_unit_animation_hit_reaction_table, and the set and the mode that the base animation

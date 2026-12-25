@@ -14,20 +14,24 @@
 #include <xtl.h>
 #include <xonline.h>
 
-c_window_channel *window_manager_get_channel_window(long channel, long index);
-void window_channel_close_current_screen(c_window_channel *channel);
+#include "window_manager_events.h"
+#include "window_manager.h"
+#include "player_slot_state.h"
+#include "game_loop_status.h"
+#include "online_y_menu_screen.h"
+#include "session_lobby.h"
+#include "player_slots.h"
+#include "online_player_actions.h"
+#include "record_pool.h"
+#include "online_teams.h"
+#include "main_menu_music.h"
+#include "cutscene_state.h"
+#include "simulation_world_and_updates.h"
+#include "ui_drawing_and_resources.h"
+#include "menu_screens.h"
+#include "mp_pause_game.h"
 
 #define WINDOW_IN_USE(window) window_channel_has_screen(window)
-
-bool player_slot_is_guest(long player);
-bool __stdcall window_manager_can_accept_input(long user_index);
-bool game_loop_running();
-long window_manager_focused_screen_id();
-c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *request);
-long session_matchmaking_get_stage(void);
-long player_slot_find_signed_in(long mode);
-void __stdcall online_friend_join_selected(long user_index);
-void __stdcall online_friend_join_with_mode(long user_index, long type);
 
 /* Screens 7 and 8 are the choice and OK dialogs in dialog_screens.cpp. Screen 0xf0 also counts. */
 enum
@@ -386,10 +390,7 @@ long window_manager_away_from_main_menu(void)
 	return false;
 }
 
-void online_teams_enumerate_get_results(long task_index, DWORD *count, XUID *teams);
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details);
-long online_team_members_enumerate(long controller_index, XUID const *team);
-void online_team_members_enumerate_get_results(long task_index, DWORD *count, XUID *members);
 void online_team_member_get_details(long task_index, XUID const *member_user_id, XONLINE_TEAM_MEMBER *member);
 
 /* Once the selected player's clans are listed, reads the details of the first one and starts listing its
@@ -471,16 +472,12 @@ void window_manager_update_team_members_task(void)
 }
 
 struct s_main_menu_music;
-bool main_menu_music_silence_done(s_main_menu_music *music);
 
 // @retail 0x14a217
 bool window_manager_main_menu_music_silence_done(void)
 {
 	return main_menu_music_silence_done((s_main_menu_music *)&g_window_manager.main_menu_music);
 }
-
-bool online_get_logon_status(long *status);
-void dialog_show_online_logon_error(long error, bool keep);
 
 /* Reports a failed logon. While the logon is in progress (0) or connected (1), updates the clan lookups. */
 // @retail 0x149570
@@ -498,14 +495,6 @@ void window_manager_update_online(void)
 		}
 	}
 }
-
-bool window_manager_has_any_screen(void);
-bool cutscene_is_playing(void);
-bool simulation_is_waiting_to_run(void);
-long controller_get_window_index(long controller);
-void ui_play_sound(long sound);
-c_ui_screen *__stdcall campaign_pause_screen_create(s_screen_parameters *parameters);
-c_ui_screen *__stdcall mp_pause_game_open(s_screen_parameters *parameters);
 
 /* The player index at the start of the slot is NONE until the user has a player. */
 struct s_player_slot_player_view

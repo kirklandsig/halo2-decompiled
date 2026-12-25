@@ -5,9 +5,8 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
-
-struct s_sphere_frustum;
-long frustum_classify_sphere(s_sphere_frustum const *frustum, point3f const *center, real radius);
+#include "frustum_set.h"
+#include "frustum_sphere_test.h"
 
 /* Each camera has a count and a starting index for the frustums through which it sees this section. */
 struct s_frustum_section_ranges

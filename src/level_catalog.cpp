@@ -13,6 +13,8 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdarg.h>
+#include "record_pool.h"
+#include "multiplayer_map_packages.h"
 
 /* The globals tag stores campaign paths in table a. The two views of table b select
    the campaign and multiplayer definitions at different offsets in the same block. */
@@ -494,7 +496,6 @@ struct s_content_item
 
 bool content_find_first(s_content_item *item, void **find_handle);
 bool content_find_next(void *find_handle, s_content_item *item);
-bool __stdcall level_load_map_patch(s_content_item *item);
 
 
 

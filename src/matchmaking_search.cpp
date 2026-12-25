@@ -10,6 +10,9 @@
 #include <xtl.h>
 #include <string.h>
 #include <time.h>
+#include "matchmaking_search.h"
+#include "network_session_host_and_peers.h"
+#include "online_session_search.h"
 
 struct s_session_search;
 struct s_search_team_identity;
@@ -45,18 +48,9 @@ struct s_matchmaking_join_details
 	dword common_group_id[3];
 };
 
-void matchmaking_leave_match_session(c_session_state_matchmaking *context);
-long network_session_get_language(c_network_game_session *session);
-s_session_id *network_session_get_id(c_network_game_session *session);
-bool network_session_host_set_data49cc(c_network_game_session *session, const dword *data);
-bool session_search_start(s_session_search *search, long hopper_index, long party_size, long average_level,
-	long highest, long lowest, long down_rate, long up_rate, const s_search_team_identity *team, long language);
-bool session_search_select(s_session_search *search, s_search_session *selected);
-
 // Progress includes the current and last search steps, the number of sessions found (n)
 // and the total number of public players in those sessions (users).
 void session_search_get_progress(s_session_search *search, long *step, long *end, long *n, long *users);
-void session_property_value_set_kind1(s_session_property_value *out, long step, long end, long n, long users);
 
 bool __stdcall network_session_join(c_network_game_session *session, long network_mode, long use_lan,
 	const XNKID *session_id, const XNKEY *session_key, const s_session_member_identity *host,

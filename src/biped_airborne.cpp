@@ -8,6 +8,8 @@
 #include "effects.h"
 #include "slot_handler.h"
 #include <math.h>
+#include "x87_round.h"
+#include "record_pool.h"
 
 struct s_biped_airborne_view
 {
@@ -30,8 +32,6 @@ struct s_biped_airborne_header
 	byte unknown00[8];
 	s_biped_airborne_view *object;
 };
-
-static __forceinline long real_to_long(real value);
 
 /* An unattached walker or ragdoll (mode 1 or 3) needs active physics, the airborne flag and at least
    0.18 seconds rounded to ticks on its counter. biped_mark_airborne can set that count immediately. */

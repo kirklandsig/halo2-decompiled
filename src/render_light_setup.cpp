@@ -15,6 +15,7 @@
 
 #include "flags_storage.h"
 #include "projection_storage.h"
+#include "dynamic_lights.h"
 
 #define k_real_epsilon 0.0001f
 #define k_real_max 3.4028234663852886e+38f
@@ -453,8 +454,6 @@ real vector3f_make_perpendicular_to_axis(vector3f const *axis, vector3f *vector)
 	cross3f_staged(axis, &cross, vector);
 	return vector3f_normalize_get_length(vector);
 }
-
-extern s_record_pool *g_lights;
 
 struct s_render_entry_110
 {

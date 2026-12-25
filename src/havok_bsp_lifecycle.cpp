@@ -8,6 +8,21 @@
 #include <new>
 #include <string.h>
 
+#include "havok_bsp_lifecycle.h"
+#include "havok_library_startup.h"
+#include "havok_library_shutdown.h"
+#include "havok_world.h"
+#include "havok_memory_pools.h"
+#include "havok_component_impact_list.h"
+#include "impacts.h"
+#include "havok_component_insertion.h"
+#include "havok_collision_listeners.h"
+#include "havok_world_creation.h"
+#include "havok_object_teardown.h"
+#include "havok_island_recovery.h"
+#include "havok_entity_insertion.h"
+#include "record_pool.h"
+
 class c_havok_component_listener
 {
 public:
@@ -26,37 +41,15 @@ public:
  virtual void havok_bsp_on_contacts_updated(void *event) {}
  virtual void function_a9ef0(void *event) {}
 };
-int __cdecl havok_library_start_up();
-int __cdecl havok_library_shut_down();
 int (__cdecl *g_havok_library_startup_callback)() = havok_library_start_up;
 int (__cdecl *g_havok_library_shutdown_callback)() = havok_library_shut_down;
 byte g_havok_memory_mode_locked;
 extern long g_havok_save_load_depth;
-extern long g_havok_world_entity_count;
-extern bool g_havok_cleanup_in_progress;
-extern long g_havok_memory_phase;
-extern s_record_pool *g_impacts;
-extern s_record_pool *g_impact_arrays;
-extern long g_impact_lowest_sorted_position;
 struct s_impact_component_iterator
 {
  s_havok_component *component;
  s_record_pool_iterator iterator;
 };
-extern s_impact_component_iterator g_impact_component_iterator;
-extern byte *g_havok_component_listener;
-extern void *g_havok_bsp_contact_listener;
-extern s_havok_body_observer_list *g_havok_bsp_rigid_body;
-extern hkWorld *g_physics_simulation_world;
-extern bool g_havok_island_recovery_pending;
-void havok_memory_pools_initialize();
-void havok_memory_pools_dispose();
-void havok_scratch_pool_initialize();
-void havok_world_create();
-void havok_objects_detach_all();
-void havok_world_dispose();
-void havok_recover_pending_islands();
-void havok_components_dispose();
 
 // Clears the impact and component pools, creates the listeners and world, and adds the level and objects.
 // Allocation starts in the startup buffer (g_havok_memory_phase 1). After world creation it switches to

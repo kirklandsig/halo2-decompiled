@@ -4,8 +4,9 @@
 #include "base_definitions.h"
 #include "screen_widgets.h"
 #include "data_array.h"
-
-void profile_list_rebuild(void *p);
+#include "profile_list_refresh.h"
+#include "profile_select_screen.h"
+#include "record_pool.h"
 
 /* Keeps the row number even if a different profile now occupies it. A missing focus becomes 0xffff
    after masking, so it selects the last row of a nonempty list. An empty list gives NONE. */

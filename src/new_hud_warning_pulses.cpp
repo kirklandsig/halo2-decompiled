@@ -3,9 +3,10 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-
-struct s_new_hud_visibility_view;
-extern s_new_hud_visibility_view *g_new_hud_state;
+#include "new_hud_warning_pulses.h"
+#include "hs_game_evaluators.h"
+#include "game_time_conversion.h"
+#include "sound_play_requests.h"
 
 /* new_hud_warning_icons_update counts down each flash and repeat. It uses the is_fading byte
    as a fade timer, which only needs a zero test here. */
@@ -28,9 +29,6 @@ PRIVATE __forceinline s_hud_warning_icon_definition *new_hud_get_warning_definit
     s_hud_warning_icon_definition *definitions = *(s_hud_warning_icon_definition **)(hud_settings + 0x404);
     return &definitions[icon_index];
 }
-
-long game_time_seconds_to_ticks(real seconds);
-long sound_play_nonspatial(real scale, long tag_index);
 
 // Starts a half-second flash or matches the first other flashing icon's timer, adding half a second
 // if less than a quarter second remains. An active icon only takes the larger repeat count.

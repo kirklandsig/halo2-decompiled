@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_interpolated_values_setup.h"
+#include "object_interpolated_values.h"
 
 /* A blended value; name is a string id, start_time and duration are in ticks. */
 struct s_interpolated_value

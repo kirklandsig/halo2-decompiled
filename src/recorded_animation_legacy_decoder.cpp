@@ -5,6 +5,8 @@
 
 #include "base_definitions.h"
 #include "unit_recording_playback.h"
+#include "recorded_animation_legacy_fields.h"
+#include "recorded_animation_version_layouts.h"
 
 struct s_recorded_animation_directions;
 struct playback_unit_control_view;
@@ -15,21 +17,6 @@ struct s_recorded_animation_legacy_header
     short type;
     unsigned short ticks;
 };
-
-void __stdcall recorded_animation_on_legacy_stance(byte *dest, byte *src, byte **cursor);
-void __stdcall recorded_animation_on_legacy_aiming(byte *dest, byte *src, byte **cursor);
-void __stdcall recorded_animation_on_legacy_flags(byte *dest, byte *src, byte **cursor);
-void __stdcall recorded_animation_on_legacy_primary(byte *dest, byte *src, byte **cursor);
-void __stdcall recorded_animation_on_legacy_secondary(byte *dest, byte *src, byte **cursor);
-void __stdcall recorded_animation_on_legacy_movement(byte *dest, real *src, byte **cursor);
-void __stdcall recorded_animation_on_facing_vector(byte *dest, byte *src, byte **cursor);
-void __stdcall recorded_animation_on_aim_vector(byte *dest, byte *src, byte **cursor);
-void __stdcall recorded_animation_on_look_vector(byte *dest, byte *src, byte **cursor);
-void __stdcall recorded_animation_on_shared_angles(byte *dest, word *src, byte **cursor);
-void __stdcall recorded_animation_on_shared_vector(byte *dest, word *src, byte **cursor);
-
-void recorded_animation_read_unit_control(playback_unit_control_view *control,
-    byte const **cursor, byte version);
 
 typedef void (__stdcall *legacy_event_handler)(playback_unit_control_view *,
     s_recorded_animation_legacy_header const *, byte const **);

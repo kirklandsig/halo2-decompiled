@@ -4,12 +4,8 @@
 #include "havok_string_operations.h"
 #include "havok_text_stream.h"
 #include "havok_default_error_handler.h"
-
-struct c_havok_flushed_text_stream;
-c_havok_flushed_text_stream *__cdecl havok_text_stream_flush_and_return(c_havok_flushed_text_stream *writer);
-
-class c_havok_output_stream_source;
-extern c_havok_output_stream_source *g_havok_output_streams;
+#include "havok_text_stream_flush_chained.h"
+#include "havok_convex_search_initialization.h"
 
 class c_havok_error_stream_source
 {

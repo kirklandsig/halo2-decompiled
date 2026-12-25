@@ -10,6 +10,11 @@
 #include "globals.h"
 #include "network_session_records.h"
 #include "party_and_match_sessions.h"
+#include "network_session_map_status.h"
+#include "session_local_users.h"
+#include "game_loop_status.h"
+#include "loading.h"
+#include "map_tags_and_load_progress.h"
 
 /* Each local user occupies 0xd0 bytes in the session interface. */
 #pragma pack(push, 1)
@@ -60,15 +65,7 @@ struct s_session_interface_globals
 	void *session_manager;
 };
 
-extern s_session_interface_globals g_network_session_interface_globals;
-
 #define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
-
-void __stdcall network_session_interface_update_ratings(long user_index);
-bool game_loop_running(void);
-long map_location_progress_get(char const *map_name);
-real __stdcall map_load_get_progress(byte *map_name, long mode, long type);
-bool __stdcall map_request_and_wait(char const *map_name, long mode);
 
 // The party supplies the map for a regular game. Matchmaking and matches use the match session.
 // Neither session supplies a map while the manager is joining.

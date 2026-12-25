@@ -537,4 +537,177 @@ inline short havok_component_main_rigid_body_index_get(s_havok_component const *
 #define HAVOK_PROPERTY_2002 0x2002
 #define HAVOK_PROPERTY_2003 0x2003
 
+struct s_component_contact_pair;
+struct s_component_frame_owner;
+struct s_component_frame_map;
+struct s_component_frame_pair;
+struct s_havok_component_contact_view;
+class c_havok_contact_manager_view;
+struct s_havok_contact_update_event;
+
+void __fastcall havok_component_add_constraint(
+	s_havok_component *component, s_havok_contact_entities *contact, short a, short b);
+
+/* Uses the main body's matrix when available and the object's world matrix otherwise. Both pass through
+   havok_component_body_to_object. */
+void __fastcall havok_component_object_matrix_get(s_havok_component *component, transform4x3f *result);
+
+/* Returns the bytes that the component's arrays take, and the share of each. constraints gets the share of
+   the contacts, counted by size and not by capacity, and contacts that of the joints. */
+long __fastcall havok_component_memory_usage_get(
+	s_havok_component const *component, long *constraints, long *bodies, long *contacts, long *other);
+
+/* Makes the array of the components, with room for 0x200. */
+void __fastcall havok_components_initialize(void);
+
+long __fastcall havok_entity_component_index_get(hkEntity const *entity);
+void __fastcall havok_entity_component_index_set(hkEntity *entity, long component_index);
+
+/* Returns the body's index in its component. */
+long __fastcall havok_entity_property_2002_get(hkEntity const *entity);
+
+/* Returns the address of the velocity supplied by a moving surface, or zero if there is none. */
+long __cdecl havok_entity_property_2003_get(hkEntity const *entity);
+
+/* Moves the time of the last impact back so that it counts as recent (within 0.35 seconds) only in this
+   tick. */
+void __fastcall havok_component_unknown10_expire(s_havok_component *component);
+
+/* Makes the component of an object, still without bodies, and counts the object in g_havok_object_count. */
+long __fastcall havok_component_new(long object_index);
+
+void __fastcall havok_components_dispose(void);
+
+/* Frees a component and takes its object out of g_havok_object_count. */
+void __fastcall havok_component_delete(long component_index);
+
+/* Moves the query volume that has the vehicle's shape (the component's rigid_body), if there is one, to a
+   matrix. */
+void __fastcall havok_component_transform_set(s_havok_component *component, transform4x3f const *matrix);
+
+/* Builds the bodies that the type of the object asks for (0 biped, 1 vehicle, 7 machine, 11 crate, 12
+   creature) and gives them the object's velocities. */
+void __fastcall havok_component_build_for_object(long component_index);
+
+void __fastcall havok_component_rigid_body_position_get(
+	long rigid_body_index, s_havok_component *component, point3f *position);
+void __fastcall havok_component_rigid_body_linear_velocity_get(
+	s_havok_component *component, long rigid_body_index, vector3f *velocity);
+void __fastcall havok_component_rigid_body_angular_velocity_get(
+	s_havok_component *component, long rigid_body_index, vector3f *velocity);
+
+/* The velocity of a body at a point of the world, zero for a fixed body. */
+void __fastcall havok_component_rigid_body_point_velocity_get(
+	vector3f *velocity, long rigid_body_index, s_havok_component *component, point3f const *point);
+
+/* Wakes a body and sets its velocity. A fixed body is left alone. */
+void __fastcall havok_component_rigid_body_linear_velocity_set(
+	long rigid_body_index, s_havok_component *component, vector3f const *velocity);
+
+void __fastcall havok_component_rigid_body_angular_velocity_set(
+	long rigid_body_index, s_havok_component *component, vector3f const *velocity);
+bool __fastcall havok_component_any_rigid_body_active(s_havok_component *component);
+
+/* Wakes all bodies of a component that is in the world. */
+void __fastcall havok_component_rigid_bodies_activate(s_havok_component *component);
+
+/* Tells whether the component has a main body that is neither keyframed (motion kind 6) nor fixed. */
+bool __fastcall havok_component_main_rigid_body_movable(s_havok_component *component);
+
+void __fastcall havok_component_rigid_body_matrix_set(
+	long rigid_body_index, s_havok_component *component, transform4x3f const *matrix);
+
+/* Pushes a body at a point of the world, with an impulse of the given velocity times the mass. Where the
+   bodies cannot turn, the body just gets the velocity added. */
+void __fastcall havok_component_rigid_body_point_impulse_apply(
+	long rigid_body_index, s_havok_component *component, point3f const *point, vector3f const *velocity);
+
+/* Copies the place and the velocities of a body into the component's own record of it. */
+void __fastcall havok_component_rigid_body_state_update(long rigid_body_index, s_havok_component *component);
+
+/* Flag 0x4000 marks a component with a phantom. */
+void __fastcall havok_component_refresh_phantom_bodies(s_havok_component *component);
+
+/* Notes an impact of the component. scale is its speed, which is multiplied by the geometric mean of the
+   two restitutions (the array friction holds them). */
+void __fastcall havok_component_record_impact_speed(
+	s_component_contact_pair const *contact, s_havok_component *component, real scale);
+
+/* Adds a rigid body to the component, with the list of the model bodies that it is made of, and notes on
+   the body its component and its index there. */
+void __fastcall havok_component_rigid_body_add(
+	hkRigidBody *body, s_havok_component *component, byte const *values, long count, bool enabled);
+
+/* Sets linear and angular velocities to reach the target body transform in one tick. */
+void __fastcall havok_component_keyframe_body(
+	long rigid_body_index, s_havok_component *component, transform4x3f const *matrix);
+
+/* Returns one tick's change in linear or angular velocity, limited to the magnitude of the step. */
+real __fastcall havok_phantom_compute_velocity_change(
+	bool allow_reverse, bool scale_by_mass, real mass, real target, real acceleration, real velocity,
+	real limit, real position, real exponent, bool force_acceleration, real *ratio);
+
+/* Removes the overlap on the last contact for this pair of bodies and phantom material. */
+void __fastcall havok_component_remove_phantom_overlap(
+	hkEntity const *entity, s_havok_component *component, long component_index, long kind,
+	long shape_index);
+
+void __fastcall havok_component_add_phantom_overlap(
+	long component_index, s_havok_component *component, hkEntity const *entity, long kind,
+	long shape_index);
+
+/* Lets go of the joints, the rigid bodies with their lists and a vehicle's query volumes, and clears all
+   flags of the component. The bodies lose their component and body indices. */
+void __stdcall havok_component_release_bodies(s_havok_component *component);
+
+/* Scales model limits and strength for ragdolls (2) and limited hinges (1). */
+void __fastcall havok_component_scale_joint_limits(
+	s_havok_component *component, long constraint_index, real scale);
+
+/* Gives the pivot of a joint in the space of its first body, in both outputs; pivot_b does not get the
+   second pivot. Joints of the types 3 and 5, a spring and a slider, give the origin. */
+void __fastcall havok_constraint_pivots_get(
+	s_havok_component_element0c const *constraint, point3f *pivot_a, point3f *pivot_b);
+
+/* Encloses the combined body boxes in a sphere with 0.001 extra radius. */
+bool __stdcall havok_component_bounding_sphere_get(s_havok_component *component, point3f *center, real *radius);
+
+/* Finds and removes one contact by its id and the rigid bodies on both sides. */
+void __fastcall havok_contact_remove_by_id(
+	hkEntity const *entity_a, hkEntity const *entity_b, s_havok_component *component,
+	short const *contact_id);
+
+/* Adds a contact and returns its index. A component keeps at most 28 contacts and gives NONE for more, but
+   a biped drops the contact whose normal points up the least to make room. contact_data is not used. */
+long __stdcall havok_component_contact_add(
+	s_havok_component *component, short index, void const *contact_data, long key, long value0c,
+	long object_index, char flags, hkEntity *entity_a, hkEntity *entity_b, real value3c, real value40,
+	short material_a, short material_b);
+
+/* Returns the last rigid body index with model bodies, or NONE. */
+long __fastcall havok_component_last_mapped_body(s_havok_component *component, long node_index);
+
+/* Skips single-root components. */
+void __stdcall havok_component_update_node_matrices(byte *component_bytes, dword *updated, real offset);
+
+/* Runs in the world while any body is awake. */
+void __fastcall havok_component_step_velocities(s_havok_component *component);
+
+/* Finds the two bodies of a joint and its frame in each. */
+void __fastcall havok_constraint_resolve_body_frames(
+	hkTransform *frame_a, s_havok_component *component, s_component_frame_owner *owner,
+	s_component_frame_map const *mapping, hkTransform *frame_b, hkRigidBody **body_a, hkRigidBody **body_b,
+	s_component_frame_pair const *pair);
+
+/* Refreshes the point and separation. */
+void __fastcall havok_component_update_contact(
+	s_havok_component_contact_view *contact, c_havok_contact_manager_view *contact_manager,
+	bool is_new_contact, bool is_second_body, long component_index, long rigid_body_index);
+
+/* Refreshes the stored contacts between two bodies, one of them of this component, when the physics
+   library has updated its contact points. The points are found by their ids. */
+void __fastcall havok_component_refresh_pair_contacts(
+	s_havok_contact_update_event *event, s_havok_component *component, long component_index,
+	long other_component_index, long rigid_body_index, long other_rigid_body_index);
+
 #endif

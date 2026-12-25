@@ -12,6 +12,19 @@
 #include "session_states.h"
 #include "simulation_view_records.h"
 
+#include "session_message_dispatch.h"
+#include "network_session_host_and_peers.h"
+#include "out_of_band_packets.h"
+#include "network_session_player_add.h"
+#include "session_search_lists.h"
+#include "session_channel_observer.h"
+#include "link_endpoints_and_routes.h"
+#include "party_and_match_sessions.h"
+#include "network_session_browser_summary.h"
+#include "network_session_codecs.h"
+#include "network_session_leave_query.h"
+#include "simulation_world_and_updates.h"
+
 struct s_network_message_handoff;
 struct s_network_message_peer_properties;
 struct s_network_message_peer_identity;
@@ -22,48 +35,9 @@ struct s_network_message_parameters_request;
 struct s_network_message_countdown_timer;
 struct s_network_message_mode_acknowledge;
 
-long network_session_find_member_by_address(c_network_game_session *session, const s_network_address_and_port *address);
-bool network_session_channel_is_host(c_network_game_session *session, long remote_index);
-bool network_session_handle_mode_acknowledge(c_network_game_session *session, const s_network_message_mode_acknowledge *message, long remote_index);
-void network_session_close(c_network_game_session *session);
-bool network_session_channel_is_host_address(c_network_game_session *session, const s_network_address_and_port *address);
-bool network_session_address_is_leaving_host(c_network_game_session *session, const s_network_address_and_port *address);
-bool network_session_handle_countdown_timer(const s_network_message_countdown_timer *message, c_network_game_session *session, long remote_index);
-bool network_session_handle_session_disband(c_network_game_session *session, const s_network_address_and_port *address);
-bool network_session_handle_session_boot(c_network_game_session *session, const s_network_address_and_port *address);
-bool network_session_handle_channel_closed(c_network_game_session *session, long remote_index);
-bool network_session_handle_peer_ready(c_network_game_session *session, long remote_index);
-bool network_session_handle_player_refuse(c_network_game_session *session, const s_network_message_player_refuse *message, long remote_index);
-bool network_session_handle_player_remove(c_network_game_session *session, long remote_index, const s_network_message_player_remove *message);
-bool network_session_handle_peer_reestablish(c_network_game_session *session, const s_network_address_and_port *address);
-bool __stdcall network_session_handle_peer_properties(c_network_game_session *session, long remote_index, const s_network_message_peer_properties *message);
-bool __stdcall network_session_handle_delegate_leader(c_network_game_session *session, long remote_index, const s_network_message_peer_identity *message);
-bool network_session_handle_host_handoff_acknowledge(c_network_game_session *session, long remote_index, const byte *message);
-bool __stdcall network_session_handle_boot_machine(c_network_game_session *session, long remote_index, const s_network_message_peer_identity *message);
-void network_session_handle_join_abort_reply(c_network_game_session *session, const s_network_address_and_port *address);
-bool network_session_member_leave(c_network_game_session *session, long member_index);
-bool network_session_handle_parameters_request(const s_network_message_parameters_request *message, c_network_game_session *session, long remote_index);
-bool __stdcall network_session_handle_host_handoff(c_network_game_session *session, const s_network_message_handoff *message);
-bool network_session_handle_player_properties(c_network_game_session *session, long remote_index, const s_network_message_player_properties *message);
-
-bool __stdcall network_message_of_band_queue(void *x, long a, long ten, long twelve, void *local);
-
-void link_connection_close(s_link_connection *connection, long reason);
-
-void __stdcall network_session_become_host(c_network_game_session *session, bool flag);
-bool __stdcall network_session_handle_host_reestablish(c_network_game_session *session, const s_network_address_and_port *address);
-bool __stdcall network_session_handle_membership_update(c_network_game_session *session, const void *message);
-bool __stdcall network_session_handle_player_add(c_network_game_session *session, long remote_index, const void *message);
-bool __stdcall network_session_handle_parameters_update(c_network_game_session *session, const void *message);
-bool network_session_handle_peer_establish(c_network_game_session *session, long remote_index);
-bool __stdcall network_session_handle_election(c_network_game_session *session, const s_network_address_and_port *address, const void *message, long *reason, bool *has_identity, s_session_member_identity *identity);
-
 class c_session_message_dispatcher;
 
 inline __declspec(noinline) bool link_connection_get_address(s_link_connection *connection, s_network_address_and_port *address);
-void link_connection_establish(s_link_connection *connection, long remote_sequence);
-
-void link_connection_connect(const s_network_address_and_port *address, s_link_connection *connection, bool initiator);
 
 struct s_connection_identifier_pair
 {
@@ -92,22 +66,10 @@ struct s_network_message_session_query
 	s_session_id session_id;
 };
 
-void __stdcall system_link_search_store_reply(const s_network_message_session_query *message);
-bool __stdcall network_session_handle_join_request(c_network_game_session *session, const s_network_message_session_query *message, const s_network_address_and_port *address);
-bool __stdcall network_session_handle_time_synchronize(const s_session_id *message, c_network_game_session *session, const s_network_address_and_port *address);
-void __stdcall network_observer_answer_connect_request(void *unknown10, const s_network_address_and_port *address, const void *message);
 class c_session_message_dispatcher;
 void __stdcall network_message_handler_answer_search(c_session_message_dispatcher *handler, const void *message);
 void __stdcall network_message_handler_handle_join_refuse(c_session_message_dispatcher *handler, const s_network_address_and_port *address, const s_session_id *message);
 void __stdcall network_message_handler_handle_leave_acknowledge(c_session_message_dispatcher *handler, const s_session_id *message, const s_network_address_and_port *address);
-
-class c_packet_link;
-long network_link_find_connection(c_packet_link *link, long kind, const s_network_address_and_port *address);
-
-bool network_session_manager_get_hosted_session(c_network_game_session **session);
-struct s_session_browser_summary;
-bool __stdcall network_session_build_browser_summary(s_session_browser_summary *output);
-bool transport_title_address_update(void);
 
 /* The manager can hold the party, the match and a session being joined at the same time. */
 struct s_network_session_list
@@ -600,7 +562,6 @@ void c_session_message_dispatcher::handle_mode_acknowledge(const s_network_messa
 /* Each simulation channel has a view of the remote machine. Types 1 and 3 face the host and
    types 2 and 4 face a client. Types 1 and 2 exchange updates for every simulation tick. */
 c_simulation_view *simulation_world_find_view_by_channel(c_simulation_world_state *world, long value);
-bool simulation_world_queue_block(c_simulation_world_state *world, const s_simulation_block_data *data);
 
 
 #define SIMULATION_WORLD ((c_simulation_world_state *)g_simulation_shared_game)

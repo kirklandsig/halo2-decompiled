@@ -12,10 +12,24 @@
 #include "bit_vector.h"
 #include <string.h>
 
-#define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
+#include "sound_transmission_and_effects.h"
+#include "tag_function.h"
+#include "sound_dsp_fixed_point.h"
+#include "render_light_setup.h"
+#include "sound_speaker_gains.h"
+#include "sound_effects_image.h"
+#include "sound_playback_lookup.h"
+#include "sound_get_class.h"
+#include "sound_source_updates.h"
+#include "structure_cluster_portals.h"
+#include "breakable_surface_groups.h"
+#include "breakable_surface_state.h"
+#include "collision_bsp_queries.h"
+#include "object_transforms.h"
+#include "havok_contact_constraint_removal.h"
+#include "object_looping_sound_lifecycle.h"
 
-real tag_function_evaluate_fraction(void const *function, real input, real range);
-real tag_function_evaluate(s_tag_data const *function, real input, real range);
+#define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 
 /* Rounds to the nearest whole number, as the floating-point unit does. */
 static __forceinline long real_to_long(real value)
@@ -73,11 +87,6 @@ bool sound_listener_is_unreachable(long listener_index, s_sound_transmission_vie
 	}
 	return result;
 }
-
-long sound_dsp_encode_fixed24(real value);
-
-real vector3f_normalize_get_length(vector3f *v);
-real sound_speaker_get_gain(point3f const *direction, long speaker, bool linear);
 
 /* Returns the gain of one of the five speakers for a direction, from 0 to 1, or 1 for any other number. */
 // @retail 0x222250
@@ -181,8 +190,6 @@ struct s_effect_inputs
 	real values[4];
 	vector3f direction;
 };
-
-dword sound_effect_get_dsp_mask(long string_handle, long index);
 
 /* Builds parameters for one speaker or all speakers (NONE). Time is a fraction of a cycle and
    positional gain includes the speaker gain. Effect memory uses integers or 24-bit fixed point.
@@ -366,11 +373,6 @@ struct s_sound_effect_request
 /* the voice effect settings, declared in network_voice.h */
 struct s_voice_effects;
 extern s_voice_effects *g_sound_effects_image;
-
-struct s_sound_class_definition;
-void *sound_get_platform_playback(long tag_index, long handle);
-s_sound_class_definition *sound_get_class(long tag_index);
-long sound_effect_get_mixbin(long string_handle);
 
 static inline s_sound_effect_template_view *sound_effect_source_get_template(s_sound_effect_source *source)
 {
@@ -596,9 +598,6 @@ void sound_platform_build_effect_buffer(long handle, s_sound_effect_buffer *buff
 /* ---- sound through walls, portals and doors ---- */
 
 struct s_structure_bsp_planes_view;
-struct s_bsp3d_disk;
-long sound_cluster_find_nearest_portal(long cluster_index, point3f const *point, real *distance);
-real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point);
 
 /* a cluster portal, which structure_portal_distance_to_point reads as a disk */
 struct s_sound_environment_disk_view
@@ -666,15 +665,8 @@ struct s_sound_cluster_environment_path
 };
 
 struct s_collision_bsp_test_vector_result;
-struct s_slot_entry_list;
-extern s_slot_entry_list *g_structure_collision_bsp;
-extern byte *g_breakable_surface_state;
-bool collision_bsp_trace_segment(dword test_flags, s_slot_entry_list *bsp, s_collision_bsp_test_vector_result *result,
-	real maximum_fraction, long breakable_count, byte const *intact_surface_mask, point3f const *segment_start, vector3f const *segment_offset);
 void sound_portal_get_attenuation(long cluster_index, real const *values, point3f const *point,
 	point3f const *listener, long index, real *result);
-
-void vector3f_negate(vector3f const *vector, vector3f *result);
 
 /* the point at a fraction t of a vector from a point */
 PRIVATE inline void sound_obstruction_hit_point(point3f const *point, vector3f const *vector, real t, point3f *result)
@@ -777,8 +769,6 @@ struct s_voice_position_batch
 
 typedef void *(__fastcall *constructor_proc)(void *);
 void __stdcall vector_constructor_iterator(void *array, unsigned size, int count, constructor_proc constructor);
-void *__fastcall havok_noop_constructor(void *object);
-real sound_portal_get_obstruction(long index);
 
 /* The door gain of each cluster for one listener. It is cleared by a member function to match the original's
    code. */

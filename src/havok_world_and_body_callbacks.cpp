@@ -3,6 +3,7 @@
 // properties and motion between a rigid body and its description.
 #include <new>
 #include "havok_motion_description.h"
+#include "havok_world_and_body_callbacks.h"
 
 struct s_havok_world_settings
 {

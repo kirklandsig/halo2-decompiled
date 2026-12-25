@@ -7,6 +7,15 @@
 #include "ai_object_iterators.h"
 #include "props.h"
 #include "object_markers.h"
+#include "actor_behavior_taunt.h"
+#include "character_tag_accessors.h"
+#include "unit_animation_layers.h"
+#include "unit_requests.h"
+#include "actor_threat_assessment.h"
+#include "actor_behavior_x87.h"
+#include "actor_targeting.h"
+#include "actor_props.h"
+#include "unit_animation_control.h"
 
 /* What the taunt keeps in its slot: the ticks left. */
 struct s_slot_79_state
@@ -34,10 +43,6 @@ struct s_actor_79_view
 short g_actor_behavior_taunt_done = -1;
 short g_actor_behavior_taunt_continue = -2;
 
-long character_taunt_settings_get(long index);
-bool unit_animation_get_current_names(long object_index, long *first, long *second);
-bool unit_request_by_type(long unit_index, long type);
-
 short __stdcall actor_behavior_taunt_priority(long actor_index);
 short __stdcall actor_behavior_taunt_evaluate(long actor_index, s_slot *slot, bool active);
 bool __stdcall actor_behavior_taunt_start(long actor_index, s_slot *slot);
@@ -55,10 +60,6 @@ s_slot_handler_2 g_actor_behavior_taunt =
 short g_actor_behavior_choose_weapon_done = -1;
 short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *slot);
 s_slot_handler_0 g_actor_behavior_choose_weapon = {0x7b, 0, 0x7ff, -2, 0, actor_behavior_choose_weapon_trigger};
-bool prop_has_strong_actor(long node_index);
-void *actor_get_character_weapon_settings(long actor_index, long key);
-short actor_behavior_find_level(long owner_index, short type);
-bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy_radius, real friendly_radius, short *count_out);
 
 // Unless firing_state is 2, the actor chooses among three slots by target strength and distance.
 // Each needs a marker and weapon settings. Slots 1 and 2 use different markers but both look up

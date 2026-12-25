@@ -16,12 +16,20 @@
 #include "box_points.h"
 #include <float.h>
 #include <math.h>
+#include "breakable_surface_effects.h"
+#include "breakable_surface_groups.h"
+#include "record_pool.h"
+#include "view_projection_and_weather.h"
+#include "particle_simulation_and_rendering.h"
+#include "vector3d_compression.h"
+#include "sound_play_requests.h"
+#include "polygon2d_geometry.h"
+#include "structure_cluster_portals.h"
+#include "sound_level_constants.h"
 
 #define CEILING(n,ceiling) ((n)>(ceiling)?(ceiling):(n))
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : CEILING((n),(ceiling)))
 
-struct s_slot_entry_list;
-extern s_slot_entry_list *g_structure_collision_bsp;
 bool g_breakable_surface_effects_enabled = true;
 
 struct s_bsp3d;
@@ -138,15 +146,7 @@ struct s_surface_shatter_event
 	vector3f direction;
 };
 
-long real_ceiled_to_long(real value);
-void __stdcall particle_system_emit_particle(s_particle_system_datum *system, point3f const *position, vector3f const *velocity);
-dword vector3d_compress(vector3f const *vector);
-long sound_play_at_position(s_sound_position const *position, real scale, long tag_index);
-bool polygon2d_is_point_inside(point2f const *points, short count, point2f const *point, real epsilon);
-plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane);
 inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out);
-
-extern real const g_math_real_one;
 
 // Pass the geometry instance or NONE for the structure. Starting at the hit face, follow shared edges
 // to faces with the same breakable number and material. Emit particles at grid samples inside each face

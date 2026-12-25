@@ -6,6 +6,14 @@
 #include "globals.h"
 #include "game_state_memory.h"
 #include <string.h>
+#include "object_queries.h"
+#include "object_surface_lighting.h"
+#include "game_state_module_callbacks.h"
+#include "sound_looping_paths.h"
+#include "sound_driver_voices_and_fades.h"
+#include "sound_gain_curves.h"
+#include "record_pool.h"
+#include "sound_level_constants.h"
 
 #define FALSE 0
 #define TRUE 1
@@ -22,15 +30,7 @@ struct s_looping_sound_source
 	byte unknown10[0xbc - 0x10];
 };
 
-s_object *object_try_get(long object_index, dword type_mask);
-void unit_animation_clear_sound_trigger(long object_index, long value);
-void __stdcall object_looping_sounds_before_load(dword flags);
-void __stdcall sound_listener_update_environments(real value);
 void sound_classes_fade_in_map(void);
-struct s_sound_driver_volumes;
-void sound_driver_set_volumes(s_sound_driver_volumes const *volumes);
-long sound_gain_to_decibels(real gain);
-void __stdcall sound_classes_fade_by_name(char const *name, long value_bits, real time);
 
 static inline void data_make_valid_inlined(s_record_pool *data)
 {
@@ -120,7 +120,6 @@ void object_looping_sounds_initialize_for_new_structure_bsp(void)
 }
 
 PRIVATE real const volatile g_sound_match_end_ambient_gain = 0.2f;
-extern real const g_math_real_one;
 
 // At the end of a multiplayer match, three ambient classes fade to 0.2 gain and the rest to silence.
 // Both fades take one second.

@@ -210,23 +210,97 @@ struct s_object_update_flags
 };
 long simulation_object_get_owned_entity(long a);
 long simulation_object_collect_changes(long a, long b, long c, c_object_type_definition const *definition);
-long simulation_entity_get_object(long a);
 void simulation_object_state_take_over(c_object_type_definition const *definition, long a, long b, long c);
 struct s_relevance_observers;
-/* Relevance depends on distance and can increase for a biped or vehicle in view while zoomed in.
-   An observer's own entity scores 1 and sets exact if supplied. */
-real simulation_entities_get_relevance(long count, long const *entity_indices, real maximum_distance,
-	s_relevance_observers const *observers, bool *exact);
-char *string_format_bounded(char *buffer, long size, const char *format, ...);
 void __stdcall simulation_object_write_creation(s_entity_info const *info, s_bitstream *stream, c_object_type_definition const *definition);
-void simulation_write_entity_identifier(long identifier, s_bitstream *stream);
 bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream, c_object_type_definition const *definition);
 bool simulation_object_write_update(long a, long b, long c, long d, long e, bool f, long g);
 bool simulation_object_states_match(long a, long b, c_object_type_definition const *definition);
-void __stdcall object_request_deletion(long a);
 bool simulation_object_fill_placement(void *data, s_entity_info *info, long *c, long e, c_object_type_definition const *definition);
 long __stdcall simulation_object_create_from_scenario(s_entity_info *info);
-long __stdcall object_new_from_placement(void *creation);
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
+
+struct s_simulation_entity;
+struct s_simulation_entity_table;
+union vector3f;
+union point3f;
+struct s_effect_object_placement;
+
+/* Finds the entity that an index stands for, or null when the index is stale: the entry then holds another
+   entity. */
+s_simulation_entity *__fastcall simulation_entity_try_get(s_simulation_entity_table *table, long entity_index);
+
+/* Gets the simulation entity of an object if another machine created the entity, or -1. */
+long __fastcall simulation_object_get_received_entity(long index);
+
+/* Returns true on a client (mode 4) for any object linked to a simulation entity. */
+bool __fastcall simulation_object_is_client_copy(long index);
+
+/* The host records pending changes for entities it owns. */
+void __fastcall simulation_object_mark_changed(long index, dword mask);
+
+/* Stops smoothing the motion of an object, so that it is shown where it is. */
+void __fastcall simulation_object_clear_smoothing(long index);
+
+/* Starts smoothing the movement of an object from the given position. */
+void __fastcall simulation_object_smooth_from_position(long index, vector3f const *position);
+
+/* Starts smoothing the turning of an object from the given axes. The caller passes the forward axis as up
+   and the up axis as forward. */
+void __fastcall simulation_object_smooth_from_orientation(
+	long index, vector3f const *up, vector3f const *forward);
+
+/* Frees the simulation actor slot of a unit, so that the unit is no longer active, and marks the change
+   for sending. */
+void __fastcall simulation_unit_release_actor_slot(long index);
+
+/* Takes the player off a unit, keeps the unit as the player's previous one and updates who counts as dead. */
+void __fastcall simulation_unit_remove_player(long index);
+
+void __fastcall simulation_weapon_mark_ammunition_changed(long index);
+
+/* Gets the player who controls a biped or vehicle in a network game: its own or, when it has none, that of
+   its driver (which is 0) or gunner (which is 1). False when there is no player. */
+bool __fastcall simulation_unit_get_controlling_player(long index, long which, long *player_out);
+
+/* Tells whether this machine is a client and one of its own players controls the unit. which is as in
+   simulation_unit_get_controlling_player. */
+bool __fastcall simulation_unit_is_local_on_client(long index, long which);
+
+/* Tells whether a biped moves in a way that the host's corrections must not steer: it is dead and not in
+   the air, plays an animation of dying, or was hit on a lethal region (bit 27 of its state flags). */
+bool __fastcall biped_is_moving_freely(long index);
+
+/* Adjusts the positions used to measure ride acceleration (+0x270). */
+void __fastcall vehicle_discount_correction(
+	long index, point3f const *previous_position, vector3f const *velocity);
+
+bool __fastcall simulation_object_can_create_here(s_effect_object_placement *data);
+
+/* Ends the simulation entity of an object and clears the link between them. */
+void __fastcall simulation_object_release_entity(long index);
+
+/* Creates and announces the simulation entity for the globals of the current game engine. */
+void __fastcall game_engine_globals_create_entity();
+
+/* Creates and announces the simulation entity (type 8) for a group of 32 breakable surfaces, on the host
+   only. */
+void __fastcall breakable_surface_group_create_entity(long slot);
+
+/* The host creates and announces up to four entities for the object and its variant children together. */
+void __stdcall simulation_object_create_entities(long index);
+
+/* Before physics, awake objects blend their saved position and axes toward the current ones. Smoothing
+   stops when both blends finish, the saved state is unavailable or the object has a parent. */
+void __fastcall simulation_object_update_smoothing(long index);
+
+/* Gives a unit without a player the simulation actor slot that the host named, if that slot is free. */
+bool __fastcall simulation_unit_assign_actor_slot(long unit_index, long index);
+
+/* Gives the unit of a new actor a simulation actor slot and creates its entities, on the host only. */
+void __fastcall simulation_unit_begin_actor(long index);
+
+/* Puts a player in control of a unit, whose actor slot is freed first. False if the player has left the
+   game or has a unit already. */
+bool __fastcall simulation_unit_set_player(long unit_index, long player_index);
 
 #endif

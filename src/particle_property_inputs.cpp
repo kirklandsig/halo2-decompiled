@@ -5,6 +5,8 @@
 #include "frame_storage.h"
 #include "effects.h"
 #include "vector_products.h"
+#include "particle_property_inputs.h"
+#include "record_pool.h"
 
 // @flags /O2 /arch:SSE /Gr
 

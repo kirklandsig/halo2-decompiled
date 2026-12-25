@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "first_person_storage.h"
+#include "first_person_weapon_slot.h"
 
 /* Each key holds the weapon_index of an s_first_person_weapon in first_person_users.cpp. */
 struct s_first_person_slot_view

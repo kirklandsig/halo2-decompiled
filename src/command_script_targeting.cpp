@@ -10,6 +10,9 @@
 #include "command_script_targeting.h"
 #include "squads.h"
 #include <math.h>
+#include "ai_script_commands.h"
+#include "hs_game_evaluators.h"
+#include "object_scripted_changes.h"
 
 /* Makes the actor follow the nearest player within b, while the script goes on as soon as there is one. a, b
    and c are the distances that command_script_approach_object describes. */
@@ -114,9 +117,6 @@ inline void command_script_set_look_at_object(bool enable, long object_index)
 		script->lowers_weapon = false;
 	}
 }
-
-long actor_find_player_to_watch(long actor_index);
-extern long g_command_script_current_actor_index;
 
 /* As command_script_get, on a pool that the caller has read once. Written this way to match the original's
    code. */
@@ -338,8 +338,6 @@ struct s_vehicle_speed_object_header
 	byte unknown00[8];
 	s_unit_forward_speed_view *object;
 };
-
-void object_set_velocity_along_axes(long object_index, real forward_speed, real left_speed, real up_speed);
 
 /* Sets the vehicle's velocity along its forward axis and saves the signed speed as the script override.
    Steering modes 3 and 5 remember full forward or reverse throttle, or zero for speeds below 1.5 in

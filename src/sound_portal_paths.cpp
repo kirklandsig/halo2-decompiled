@@ -9,6 +9,11 @@
 #include <float.h>
 #include <math.h>
 #include <string.h>
+#include "sound_portal_paths.h"
+#include "sound_cluster_audibility.h"
+#include "structure_cluster_portals.h"
+#include "sound_gain_curves.h"
+#include "object_looping_sound_playback.h"
 
 struct s_portal_path_portal
 {
@@ -74,11 +79,6 @@ struct s_portal_path_bsp
 
 struct s_structure_bsp_view;
 struct s_structure_bsp_planes_view;
-struct s_bsp3d_disk;
-real sound_cluster_pair_distance(s_structure_bsp_view *bsp, long cluster_a, long cluster_b);
-real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point);
-long sound_gain_to_decibels(real gain);
-long __stdcall sound_path_is_farther(long a, long b, real const *values);
 typedef bool (__stdcall *t_portal_path_compare)(long, long, void const *);
 #include "array_sort.h"
 

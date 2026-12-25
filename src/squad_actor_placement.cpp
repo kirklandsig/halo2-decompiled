@@ -5,6 +5,10 @@
 #include "globals.h"
 #include "object_markers.h"
 #include "vector_magnitudes.h"
+#include "squad_actor_placement.h"
+#include "quaternion_and_segment_math.h"
+#include "object_memory_and_update.h"
+#include "actor_lifecycle.h"
 
 // A starting location of a squad in the scenario. character_type_index is an entry of the scenario's list of
 // characters, or NONE for the squad's own.
@@ -19,10 +23,6 @@ struct s_squad_starting_location
     short character_type_index;
     byte field_22[0x64 - 0x22];
 };
-
-vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *vector);
-void objects_collect_garbage(void);
-long __stdcall actor_create_from_placement(long character_index, long squad_index, s_squad_starting_location const *placement, bool substitute);
 
 // Creates the actor of a starting location and returns it, or NONE. When vehicle_index names an object with
 // the marker 0x700061d, the actor starts at that marker and faces along it. The character is the location's

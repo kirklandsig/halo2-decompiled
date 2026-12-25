@@ -4,11 +4,9 @@
 #include "havok_agent_table.h"
 #include "havok_convex_pair.h"
 #include "havok_timer_marks.h"
-
-void *__cdecl havok_convex_agent_create(long first_side, long second_side, long collision_input, long value);
-void __cdecl havok_convex_query_penetrations(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_convex_query_closest_points(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+#include "havok_convex_agent_registration.h"
+#include "havok_convex_pair_queries.h"
+#include "havok_pair_linear_cast.h"
 
 // Shape type 1 on both sides selects the convex pair handlers.
 // @retail 0x2eee90

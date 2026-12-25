@@ -4,6 +4,14 @@
 #include "globals.h"
 #include "ai_dialogue_requests.h"
 #include <string.h>
+#include "vocalization_record_creation.h"
+#include "vocalization_queue.h"
+#include "sound_permutations.h"
+#include "sound_cooldown.h"
+#include "unit_animation_control.h"
+#include "unit_spoken_lines.h"
+#include "vocalization_selection.h"
+#include "record_pool.h"
 
 /* What is kept with a line: field_0 is the event type that led to it, or NONE, field_4 the target of the line
    and field_8 the message for the actors that hear it. */
@@ -15,16 +23,7 @@ struct s_vocalization_context
     s_ai_event_payload field_8;
 };
 struct s_node_owner;
-struct s_audio_queue;
-extern s_audio_queue *g_vocalization_queues;
 long __declspec(noinline) ai_team_get_side(short team);
-void sound_choose_permutation(long definition_index, s_sound_permutation_reference *reference, bool *all_used);
-bool sound_set_cooldown(long definition_index, real ticks);
-short sound_permutation_history_get_mask(long definition_index, dword *mask);
-bool sound_permutation_history_set_mask(long definition_index, dword mask);
-short dialogue_sound_get_duration_ticks(long definition_index, s_sound_permutation_reference const *reference, short type);
-long unit_dialogue_get_name(long unit_index);
-bool vocalization_queue_insert(s_node_owner *owner, long node_index);
 
 /* Converts to whole ticks using the current floating-point rounding mode. */
 PRIVATE __forceinline long vocalization_round_ticks(real value)

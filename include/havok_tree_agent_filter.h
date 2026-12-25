@@ -7,7 +7,6 @@
 #include <xmmintrin.h>
 
 struct s_havok_empty_agent_storage;
-s_havok_empty_agent_storage *__cdecl havok_get_empty_pair_agent();
 
 // The collection can build a temporary child shape in this buffer.
 struct s_havok_tree_child_buffer

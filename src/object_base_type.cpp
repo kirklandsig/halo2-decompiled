@@ -9,6 +9,21 @@
 #include "object_iterator.h"
 #include "object_tag_definitions.h"
 
+#include "object_base_type.h"
+#include "local_time.h"
+#include "holidays.h"
+#include "object_dispatch_sse.h"
+#include "object_queries.h"
+#include "object_baked_lighting.h"
+#include "dynamic_lights.h"
+#include "game_engine_shared_rules.h"
+#include "object_attachment.h"
+#include "game_engine_defaults.h"
+#include "color_conversion.h"
+#include "color_interpolation.h"
+#include "object_render_cache.h"
+#include "object_function_lookup.h"
+
 /* The parts of an object that this file uses. next_index links the garbage list; next_time is the game time
    in ticks from which the object may be deleted. In export_flags, bits 0 to 2 each switch one emblem value,
    and bit 3 gives the emblem values in campaign maps too. */
@@ -111,9 +126,6 @@ struct s_local_time
 	long second;
 };
 
-void local_time_get(s_local_time *time);
-long holiday_get_today();
-
 // Returns 1 before the first loud shot and on the tick of a shot. For the next second the formula
 // gives a negative value that object_query_function_value clamps to zero. After one second the first
 // test returns zero, so the branch for more than 20 seconds is unreachable.
@@ -193,11 +205,6 @@ real holiday_get_function_value()
 	}
 	return result;
 }
-
-void object_dispatch_attach_simulation_entity(long object_index);
-void object_dispatch_detach_simulation_entity(long object_index);
-void object_dispatch_object_removed(long object_index, long a);
-void object_dispatch_player_removed(long object_index, long a);
 
 // Returns the object that has a scenario object name at present, or NONE. There are at most 640 names.
 // @retail 0xbb760
@@ -327,11 +334,6 @@ void object_list_update(long object_index, bool add, long delta)
 #include "real_math_types.h"
 #include <math.h>
 
-transform4x3f *object_node_transform(long object_index, short node_index);
-real angle_subtract_wrapped(real a, real b);
-real light_switch_get_fraction();
-real game_engine_get_maximum_shield(long player_index, long type);
-
 // Gives the function values every object has: vitality, heading, variant, clock, emblem and script values.
 // `id` is the string id of the value's name; the result is false for a name that is not known here. The value
 // is limited to 0 to 1. It is active when it is above 0; emblem values are active whenever they are given.
@@ -434,11 +436,6 @@ struct s_object_base_type_definition
     byte unknown8c[0xc8 - 0x8c];
 };
 
-void __stdcall object_create_variant_objects(long index);
-void __stdcall callback_ignore_argument(dword value);
-
-extern s_object_base_type_definition g_object_type_base;
-
 s_object_base_type_definition g_object_type_base =
 {
     "object",
@@ -474,10 +471,6 @@ struct s_colour_choices_ab
     long function_count;
     struct s_colour_function_ab *functions;
 };
-hsv3f *red_green_blue_to_hue(color3f const *rgb, hsv3f *hsv);
-color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, dword flags, real t);
-color3f *hue_to_red_green_blue(hsv3f const *hsv, color3f *rgb);
-void object_render_state_update_colors(long object_index, bool force);
 
 // Takes the tints selected by color_mask from colors. For the others, position and tint index
 // determine a weighted choice among ranges allowed by the model variant and a blend within that range.
@@ -560,8 +553,6 @@ void __stdcall object_choose_tint_colors(long object_index, dword color_mask, co
     object_render_state_update_colors(object_index, true);
 }
 
-bool __stdcall object_find_named_value(long object_index, long name, real *value);
-
 // Returns the value of an object's named function, or 0 when the function is off.
 // @retail 0xbe8b0
 real __stdcall object_get_function_value_or_zero(long object_index, long name)
@@ -600,7 +591,6 @@ struct s_colour_function_ab
     long scale_name;
     long blend_name;
 };
-color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, dword flags, real t);
 
 // For each tint, the last blend replaces the base color, then all scale factors multiply the result.
 // Returns true if at least one tint was evaluated, even if its color stayed the same.

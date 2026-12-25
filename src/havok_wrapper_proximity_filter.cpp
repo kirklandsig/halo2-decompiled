@@ -5,6 +5,8 @@
 #include "havok_wrapped_shape_queries.h"
 #include "havok_bounded_pair_agent.h"
 #include "havok_tree_agent_filter.h"
+#include "havok_wrapper_proximity_filter.h"
+#include "havok_tree_distance_and_cast.h"
 
 // @retail 0x2fabf0
 void __cdecl havok_welder_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector)

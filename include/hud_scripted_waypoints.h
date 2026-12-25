@@ -1,0 +1,29 @@
+/* Scripts can mark up to four objects or cutscene flags for each local player. */
+
+#ifndef HUD_SCRIPTED_WAYPOINTS_H
+#define HUD_SCRIPTED_WAYPOINTS_H
+
+#include "base_definitions.h"
+
+struct s_nav_points;
+
+void __fastcall hud_nav_points_initialize();
+
+/* An existing target keeps its slot when its type or height changes. A new target takes the last free slot
+   and is ignored if all four slots are full. */
+void __fastcall hud_nav_set_player_waypoint(
+	long player_index, short type, short team, long object_index, real value);
+
+void __fastcall hud_nav_remove_player_waypoint(long player_index, short team, long object_index);
+
+/* While the player has a unit, the HUD checks sight lines from its head to each target at the scripted
+   height. A missing object or one with a depleted body frees its slot. */
+void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index);
+
+/* Each point uses the same marker kind and the current view's HUD color. hud_marker_draw_list checks
+   visibility from the camera as needed and ignores the stored occlusion. */
+void __fastcall hud_nav_points_draw(long local_player_index);
+
+extern s_nav_points *g_hud_player_waypoints;
+
+#endif

@@ -3,14 +3,15 @@
 #include "base_definitions.h"
 #include "files.h"
 #include <string.h>
+#include "saved_game_directory_scan.h"
+#include "input_gamepads.h"
+#include "string_format_and_virtual_memory.h"
+#include "string_append.h"
+#include "saved_game_storage.h"
+#include "saved_game_file_names.h"
+#include "unicode_strings.h"
 
 // @flags /O2 /Gr
-
-bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter);
-char *string_format_bounded(char *buffer, long maximum_count, const char *format, ...);
-char *string_append_suffix(char *string, const char *suffix);
-const char *saved_game_type_get_storage_name(long type);
-bool file_ref_exists(s_file_path_record *file);
 
 // Formats the root path of a storage device or returns an empty string if the device has no drive letter.
 // @retail 0x216400
@@ -67,10 +68,6 @@ long saved_game_storage_count_directories(long memory_unit)
 	}
 	return count;
 }
-
-void __stdcall saved_game_parse_display_name(word const *display_name, long type, char *language, word *name);
-void unicode_string_snprintf(word *buffer, long maximum_count, word const *format, ...);
-void unicode_string_to_ascii(const word *source, char *destination, long maximum_count);
 
 struct s_saved_game_directory_entry
 {

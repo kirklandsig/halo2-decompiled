@@ -6,14 +6,13 @@
 #include "saved_game_storage.h"
 #include <string.h>
 #include <xtl.h>
-
-extern void *g_saved_game_storage_cache;
-bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter);
-char *saved_game_storage_get_root(long memory_unit, char *buffer, short capacity);
-bool saved_game_format_display_name(long type, wchar_t *name, wchar_t const *display_name, long language);
-
-char *string_format_bounded(char *buffer, long maximum_count, char const *format, ...);
-void unicode_string_snprintf(word *buffer, long maximum_count, word const *format, ...);
+#include "saved_game_directory_scan.h"
+#include "saved_game_file_names.h"
+#include "string_format_and_virtual_memory.h"
+#include "unicode_strings.h"
+#include "version_compatibility.h"
+#include "localized_string_tables.h"
+#include "saved_game_localized_names.h"
 
 /* Tries Halo0001 through Halo4096 on the utility drive and returns the first name that fails to open. */
 // @retail 0x215f40
@@ -83,16 +82,9 @@ long saved_game_type_size_bytes(long type)
 	return 0x1e0;
 }
 
-extern char const g_saved_game_hdmu_path_literal[];
-extern wchar_t const g_saved_game_type_separator_literal[];
-
 word const *g_saved_game_name_separator = g_saved_game_type_separator_literal;
 char const *g_saved_game_hdmu_map_path = g_saved_game_hdmu_path_literal;
 char const *const *g_saved_game_hdmu_map_path_ref = &g_saved_game_hdmu_map_path;
-long saved_game_type_get_name_id(long type);
-bool unicode_string_list_has_string(long tag_index, long string_handle);
-void saved_game_get_localized_name(long string_handle_2, long language, word *buffer);
-word *unicode_string_append(word *destination, word const *source, long maximum_count);
 
 struct s_localized_text
 {
@@ -129,8 +121,6 @@ bool saved_game_format_display_name(long type, wchar_t *name, wchar_t const *dis
 	name[127] = 0;
 	return true;
 }
-
-dword unicode_string_length_bounded(word const *text);
 
 // Identifies the language of a save type prefix and copies up to 16 characters of the remaining name.
 // If no prefix matches, the language stays at -1 and the copy starts at the first character.

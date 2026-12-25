@@ -3,10 +3,9 @@
 // read and apply those settings, and collect references to objects in the world.
 #include "descriptor_callbacks.h"
 #include "havok_world.h"
+#include "havok_bsp_surface_keys.h"
 
 extern descriptor_callback const g_havok_world_callback_table[6];
-
-extern c_havok_type_descriptor g_havok_base_type_descriptor;
 
 static char const world_class_name[] = "hkWorld";
 

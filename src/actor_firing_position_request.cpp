@@ -5,9 +5,8 @@
 #include "globals.h"
 #include "slot_handler.h"
 #include "actor_firing_position_request.h"
-
-void __stdcall firing_position_search_prepare(long actor_index, s_firing_position_request const *request);
-s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_firing_position_request const *request, s_firing_position_candidate_view *entries, short count, s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *unknown3);
+#include "firing_position_search.h"
+#include "firing_position_selection.h"
 
 // Picks from up to 512 candidates or returns g_firing_position_none. Swarm actors skip the search.
 // Searching actors enable search areas after preparation and before candidate collection.

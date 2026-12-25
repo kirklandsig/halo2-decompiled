@@ -6,6 +6,14 @@
 #include "globals.h"
 #include "real_math_types.h"
 #include "object_queries.h"
+#include "trigger_volumes.h"
+#include "object_base_type.h"
+#include "render_model_nodes_and_permutations.h"
+#include "matrix4x3.h"
+#include "matrix_products.h"
+#include "object_list_creation.h"
+#include "structure_location.h"
+#include "object_transforms.h"
 
 /* A trigger volume of the scenario. position is a corner of the box, and extents its size along the
    forward, left and up axes from there. object_name_index is NONE for a volume placed in the world;
@@ -54,11 +62,6 @@ struct s_trigger_volume_object_definition_view
 };
 
 #define OBJECT_GET_11C380(index) (((s_trigger_volume_object_header *)g_object_headers->data)[(index) & 0xffff].object)
-
-long object_from_scenario_name(short index);
-long render_model_find_named_entry(long render_model_index, long name);
-void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
 /* Gets the matrix from the volume's space to the world. Returns false when the object it is placed on does
    not exist or has no such node. The object is looked up twice to match the original's code. */
@@ -137,8 +140,6 @@ bool trigger_volume_contains_point(long trigger_volume_index, point3f const *poi
 	return result;
 }
 
-long object_list_create(void);
-
 // Tells whether the center of an object is inside a trigger volume.
 // @retail 0x11c5b0
 bool trigger_volume_contains_object(long object_index, long trigger_volume_index)
@@ -148,10 +149,6 @@ bool trigger_volume_contains_object(long object_index, long trigger_volume_index
 		result = true;
 	return result;
 }
-
-void object_list_prepend(long list_index, long object_index);
-void location_find_for_position(s_location *location, point3f const *point);
-short __stdcall objects_search_by_radius(long a, unsigned long type_mask, void const *location, point3f const *position, float radius, long *objects, short maximum_count);
 
 /* This copy of transform4x3f_apply_point from matrix4x3.cpp matches the original's code. */
 static inline point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out)

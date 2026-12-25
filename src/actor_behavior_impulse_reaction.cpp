@@ -2,6 +2,9 @@
 /* The impulse reaction behavior (type 0x80): a strong impulse briefly puts the actor in a reaction pose. */
 #include "base_definitions.h"
 #include "slot_handler.h"
+#include "actor_behavior_impulse_reaction.h"
+#include "character_tag_accessors.h"
+#include "x87_round.h"
 
 /* The behavior's state: the ticks left and the direction of the impulse. */
 struct s_slot_80
@@ -21,8 +24,6 @@ struct s_bounds_view
 	real upper;
 };
 
-long character_vitality_settings_get(long index);
-
 // Returns priority three if the actor has received an impulse above its character's reaction threshold.
 // @retail 0x1b7740
 short __stdcall actor_behavior_impulse_priority(long actor_index)
@@ -33,8 +34,6 @@ short __stdcall actor_behavior_impulse_priority(long actor_index)
 		result = 3;
 	return result;
 }
-
-static __forceinline long real_to_long(real value);
 
 // Saves the impulse direction; its strength scales the random part of the time above the lower bound.
 // @retail 0x1b7770

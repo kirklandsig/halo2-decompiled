@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "local_player_lookup.h"
 
 // @retail 0x14ddc0
 bool local_player_is_active(long local_player_index)

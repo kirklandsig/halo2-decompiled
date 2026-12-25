@@ -10,7 +10,11 @@
 #include <math.h>
 
 #include "physics_constraint_iterator.h"
-bool damage_constraint_is_broken(long object_index, long key_a, long key_b);
+#include "havok_component_constraints.h"
+#include "damage.h"
+#include "physics_model_body_groups.h"
+#include "havok_world_body_access.h"
+#include "havok_world.h"
 
 /* Each node maps to a body index or NONE. The unlisted entry covers bodies without a node. */
 struct s_list_rigid_bodies
@@ -19,8 +23,6 @@ struct s_list_rigid_bodies
 	char lists[256];
 	char unlisted;
 };
-
-s_list_rigid_bodies *havok_component_map_node_bodies(long object_index, s_list_rigid_bodies *rigid_bodies);
 
 /* Each frame locates the joint in its node's coordinates. A world joint has node_b set to NONE. */
 struct s_component_frame_pair
@@ -46,10 +48,6 @@ struct s_component_frame_map
 	char bodies[256];
 	char fallback;
 };
-
-void havok_constraint_resolve_body_frames(hkTransform *frame_a, s_havok_component *component,
-	s_component_frame_owner *owner, s_component_frame_map const *mapping, hkTransform *frame_b,
-	hkRigidBody **body_a, hkRigidBody **body_b, s_component_frame_pair const *pair);
 
 /* The joint's link lists overrides by kind and index. A nonzero strength replaces the friction
    of a limited hinge or ragdoll joint. Sliders always use their own friction. */
@@ -175,10 +173,6 @@ struct s_havok_prismatic_frames
 typedef c_havok_spring c_component_joint_3;
 typedef c_havok_ball_socket c_component_joint_4;
 typedef c_havok_prismatic c_component_joint_5;
-
-void havok_component_add_constraint(s_havok_component *component, s_havok_contact_entities *contact, short a, short b);
-byte *__fastcall havok_world_get_fixed_body(hkWorld *world);
-extern hkWorld *g_physics_simulation_world;
 
 static __forceinline char rigid_body_list_get(s_list_rigid_bodies const *bodies, long node)
 {

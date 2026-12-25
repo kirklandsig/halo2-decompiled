@@ -5,9 +5,8 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
-
-struct s_fog_state;
-byte *scenario_get_planar_fog_entry(long index);
+#include "fog_plane_lookup.h"
+#include "color_conversion.h"
 
 /* The fields of the plane fog in a view's fog state. plane_blend_color, plane_blend_amount and
    plane_blend_weight come from the blend of the clusters' fog and are mixed in at the end. */

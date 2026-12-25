@@ -12,6 +12,17 @@
 #include "firing_position_ownership.h"
 #include "object_markers.h"
 #include "axis_rotation.h"
+#include "dynamic_firing_points.h"
+#include "vocalization_selection.h"
+#include "ai_path_locations.h"
+#include "object_attachment.h"
+#include "actor_unit_management.h"
+#include "record_pool.h"
+#include "render_light_setup.h"
+#include "object_queries.h"
+#include "breakable_surface_groups.h"
+#include "structure_cluster_portals.h"
+#include "quaternion_and_segment_math.h"
 
 /* A set of firing points. owner is the object they are around, count the number of slots and users the
    number of actors. point, up and forward tell where the owner was when the set was made, and location_index
@@ -46,10 +57,6 @@ struct s_location_record_actor_view
 	short update_count;
 	byte unknown3fe[0x888 - 0x3fe];
 };
-
-void path_find_root_ground_point(long object_index, long *location_index, s_location_view *location);
-void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
-void actor_release_position_claims(long actor_index, bool conditional);
 
 // Releases the actor's current firing position and clears its dynamic references. The last user frees the set.
 // @retail 0x26dc20
@@ -182,9 +189,6 @@ struct s_record_motion_view
 	point3f position;
 };
 
-real vector3f_normalize_get_length(vector3f *vector);
-bool path_find_reachable_sector(point3f const *origin, point3f const *target, long sector_index, long *output_sector);
-
 // Finds a reachable cover point at the marker's height. Add 0.15 times the horizontal part of its up axis.
 // Modes 1 and 2 also move 0.25 units left or right along the flattened marker axis. Mode 3 stays centered.
 // On success, reported_point receives the world position if supplied.
@@ -306,8 +310,6 @@ struct s_record_object_motion_view
 	vector3f velocity;
 };
 
-long object_get_root(long object_index);
-
 // Tells whether an actor may use the firing points of an object: the object's root must be within 15 units of
 // the actor and, unless ignore_speed is set, slower than 0.1.
 // @retail 0x26df40
@@ -362,10 +364,6 @@ struct s_record_sector_map
 };
 
 struct s_bsp3d;
-struct s_slot_entry_list;
-extern s_slot_entry_list *g_structure_collision_bsp;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
-vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *vector);
 
 PRIVATE __forceinline bool location_entry_active(dword const *bits, long index)
 {
@@ -462,11 +460,6 @@ short __stdcall dynamic_firing_points_collect_markers(long object_index, s_objec
 
 struct s_pathfinding_data;
 struct s_path_trace_result;
-struct s_collision_test_result;
-bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *origin, long sector_index,
-	long target_sector_index, vector3f const *direction, real distance, s_path_location const *location,
-	s_path_trace_result *trace);
-long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long *location, s_collision_test_result *collision);
 
 struct s_record_pathfinding_view
 {

@@ -7,6 +7,28 @@
 #include "main_globals.h"
 #include <string.h>
 
+#include "main_map_transitions.h"
+#include "player_lifecycle.h"
+#include "main_requests.h"
+#include "main_map_resources.h"
+#include "profile_selection_callbacks.h"
+#include "game_map_shutdown.h"
+#include "window_manager_events.h"
+#include "player_creation.h"
+#include "scenario_structure_change.h"
+#include "game_bsp_end.h"
+#include "game_map_end.h"
+#include "game_map_begin.h"
+#include "game_players_setup.h"
+#include "scenario_object_placement.h"
+#include "dynamic_lights.h"
+#include "game_engine_shared_rules.h"
+#include "game_loop.h"
+#include "squad_management.h"
+#include "map_resource_startup.h"
+#include "campaign_startup.h"
+#include "window_manager.h"
+
 struct s_session_options;
 struct s_saved_game_header;
 struct s_game_options;
@@ -36,38 +58,8 @@ struct s_simulation_map_start_view
     byte field_0[0x2f];
     bool can_create_views;
 };
-extern bool g_main_map_restart_in_progress;
-extern bool g_main_map_change_pending;
-extern bool g_main_map_unload_requested;
-extern long g_main_map_state;
-extern long g_saved_game_request_count;
-extern s_game_options g_main_pending_game_options;
 long g_4ed3a4;
 bool g_main_map_failure_recovery_active;
-
-void main_unload_current_map(void);
-void main_map_enter_unloaded_state(void);
-void game_memory_switch_stage(s_saved_game_header const *header);
-void main_menu_build_game_options(s_game_options *options, long value);
-void main_request_map_unload(void);
-bool main_play_intro_movie(void);
-bool window_manager_has_listed_dialog(void);
-void players_prepare_for_map_reset(void);
-bool __stdcall structure_change(short bsp_index, bool unload_previous);
-void game_bsp_end(void);
-void game_map_end(void);
-void __stdcall game_map_begin(s_game_options const *options);
-void game_add_from_options(void);
-void object_placement_spawn_map_objects(bool skip_existing);
-void lights_create_from_scenario(long mode);
-void game_engine_start_game(void);
-void game_launch_file_wake_script(void);
-void squad_spawn_on_map_start(void);
-bool main_load_from_options(s_game_options_map_path const *options);
-void __stdcall campaign_on_map_started(s_campaign_start_options_view const *options);
-void __stdcall window_manager_open_initial_screen(long reason);
-void main_recover_from_map_failure(void);
-bool __stdcall main_change_map(s_session_options const *requested_options);
 
 // The game sets up objects, lights and players before it activates the starting BSP.
 // If that BSP fails to load, the game ends the map before the engine or launch script starts.

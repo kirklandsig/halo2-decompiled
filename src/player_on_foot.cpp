@@ -3,6 +3,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "player_on_foot.h"
+#include "biped_airborne.h"
 
 struct s_player_unit_state
 {
@@ -26,8 +28,6 @@ struct s_unit_motion_header
 	byte unknown04[4];
 	s_unit_motion_state *unit;
 };
-
-bool biped_is_airborne(long object_index);
 
 // Tells whether the player has a biped that stands or walks on its own: it has no parent object, is in state
 // 1 and is not in the air.

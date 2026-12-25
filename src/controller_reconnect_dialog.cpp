@@ -4,9 +4,9 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-
-bool cutscene_is_playing(void);
-bool game_loop_running();
+#include "controller_reconnect_dialog.h"
+#include "cutscene_state.h"
+#include "game_loop_status.h"
 
 /* False during a cutscene, but always true while the game loop runs the main menu (state 3). */
 // @retail 0x2365f7

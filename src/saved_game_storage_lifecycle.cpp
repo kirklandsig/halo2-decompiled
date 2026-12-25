@@ -4,8 +4,10 @@
 
 #include "base_definitions.h"
 #include "saved_game_storage.h"
-
-void saved_game_add_default_profile(void);
+#include "saved_game_storage_lifecycle.h"
+#include "saved_game_catalog.h"
+#include "saved_game_locations.h"
+#include "async.h"
 
 // Entry 9 of g_game_subsystem_callback_table drops the map string list on unload.
 // @retail 0x215720
@@ -30,8 +32,6 @@ void saved_game_initialize_for_menu(long selection)
 #include <xtl.h>
 
 void sound_system_update_while_waiting(void);
-void saved_game_memory_dispose(void);
-void async_wait_until_done(bool volatile *done, bool idle);
 
 // Waits for pending storage work, resets the subsystem flags and releases the saved game cache.
 // @retail 0x215730

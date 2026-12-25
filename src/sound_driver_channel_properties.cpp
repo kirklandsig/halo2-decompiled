@@ -9,6 +9,8 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "sound_driver_channel_properties.h"
+#include "sound_driver_channels.h"
 
 struct s_looping_effect_playback;
 struct s_sound_channel_parameters;
@@ -119,8 +121,6 @@ public:
 	virtual void add_source_mixbins(s_looping_channel_properties const *source, bool rear, long mode, s_mixbin_settings *mixbins) = 0;
 	virtual void add_sends(s_sound_send_parameters *parameters, bool rear, long mode, s_mixbin_settings *mixbins) = 0;
 };
-
-void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_parameters const *parameters, bool force);
 
 /* silence for a gain below the floor; a second constant beside g_sound_silence_db, to match the original's
    code */

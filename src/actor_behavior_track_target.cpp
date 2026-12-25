@@ -6,9 +6,25 @@
 #include "slot_handler.h"
 #include "path_sector_traces.h"
 
+#include "actor_behavior_track_target.h"
+#include "x87_round.h"
+#include "vocalization_selection.h"
+#include "ai_clumps.h"
+#include "actor_props.h"
+#include "character_tag_accessors.h"
+#include "actor_threat_assessment.h"
+#include "ai_visibility_probes.h"
+#include "actor_unit_management.h"
+#include "structure_point_cluster.h"
+#include "actor_path_planning.h"
+#include "actor_movement_goals.h"
+#include "pathfinding_surfaces.h"
+#include "firing_position_search.h"
+#include "actor_path_movement.h"
+#include "firing_position_ownership.h"
+
 static __forceinline real slot_random(void);
 static __forceinline real slot_random_range(real lower, real upper);
-static __forceinline long real_to_long(real value);
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
@@ -16,8 +32,6 @@ short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot,
 bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot);
-bool clump_can_announce_search(long prop_index, long actor_index, long clump_index);
-void prop_search_finish(long prop_ref_index, short type, long actor_index);
 
 // Priority 3 while the actor tracks a target that is out of sight, unless it is a swarm.
 // @retail 0x1b2340
@@ -57,9 +71,6 @@ struct s_character_tracking_flags
 {
 	dword flags;
 };
-
-void *actor_get_character_tracking_settings(long actor_index);
-short actor_get_target_threat_level(s_actor_view *actor);
 
 // Ends when the place has been checked, with a call if the group allows one, or when the target is lost.
 // @retail 0x1b2630
@@ -105,16 +116,6 @@ s_slot_handler_2 g_actor_behavior_track_target ={
 	(t_slot_proc)actor_behavior_tracking_move, 0, actor_behavior_tracking_trail_aim
 };
 static c_slot_mask_initializer actor_track_target_initialize_mask(g_actor_behavior_track_target.head.mask, g_actor_behavior_tracking_mask);
-
-short __stdcall ai_rate_line_of_sight(short type, point3f const *origin, point3f const *point, short team,
-	long object_index, long count, bool unknown, bool unknown2, bool unknown3, long *hit_object);
-void actor_predict_aim_origin(long object_index, long mode, point3f const *reference, void const *unknown0,
-	void const *unknown1, point3f *position);
-short __stdcall structure_find_cluster_above_point(s_match_globals *structure, point3f const *point);
-bool actor_has_arrived(long actor_index);
-bool __stdcall actor_hold_position(long actor_index);
-long pathfinding_get_current_block(void);
-bool actor_set_point_goal(long actor_index, s_path_node_position const *point, long target_index, long unknown, bool unknown2);
 
 // Moves up to 1.2 units past the last known position (mode 0) or to the investigation point
 // (mode 1). Arrival or a clear view of that point within two units ends tracking. The function
@@ -297,9 +298,6 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 		}
 	}
 }
-
-bool squad_has_nearby_firing_position(long actor_index, s_path_node_position const *point, long sector, real radius, real path_distance);
-void actor_reset_movement_goal(long actor_index);
 
 // Requires a nearby squad firing position. In mode 0 a missing sector or position also ends the
 // search as failed. Initializes both timers to three seconds in mode 0 or to a duration from the

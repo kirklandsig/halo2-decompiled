@@ -7,6 +7,21 @@
 #include "globals.h"
 #include "bit_vector.h"
 
+#include "object_looping_sound_playback.h"
+#include "sound_permutations.h"
+#include "sound_playback.h"
+#include "record_pool.h"
+#include "looping_sound_tag_lookup.h"
+#include "cutscene_state.h"
+#include "looping_sound_tag_control.h"
+#include "sound_playback_lookup.h"
+#include "object_function_lookup.h"
+#include "sound_source_updates.h"
+#include "looping_sounds.h"
+#include "simulation_entity_create.h"
+#include "object_attachment.h"
+#include "vector3d_compression.h"
+
 /* A looping sound.
    playback_state: 0 just started, 1 playing, 2 ending, 3 silent.
    type: 0 ambient, 1 follows an object, 2 an impact, 3 an effect, 4 detached, with an end time if it has one.
@@ -75,11 +90,6 @@ static inline long looping_sound_slot_find(long datum_index)
 	}
 	return NONE;
 }
-
-real sound_permutation_reference_duration(long definition_index, s_sound_permutation_reference const *reference);
-
-void sound_playback_fade_out(long sound_index);
-void sound_choose_permutation(long definition_index, s_sound_permutation_reference *reference, bool *all_used);
 
 /* Reuses the slot for this tag, fading its source only if active is false. Otherwise it takes the
    first empty or expired slot, or returns -1 if none is available. It chooses a new permutation and
@@ -185,8 +195,6 @@ long sound_impulse_get_remaining_ticks(long datum_index, long seconds)
 	}
 	return result;
 }
-
-void sound_playback_fade_out(long sound_index);
 
 /* Fades out the sound with this tag that a slot plays, and frees the slot. */
 // @retail 0x18a380
@@ -394,8 +402,6 @@ long looping_sound_attach_to_effect(long tag_index, long value)
 	return datum_index;
 }
 
-long __stdcall looping_sound_find_by_tag(long tag_index);
-
 /* Asks the active looping sound with a tag to end: mode 1 with a timed fade, 2 with a fast one, else
    normally. A copy of looping_sound_stop_with_mode, to match the original's code. */
 static inline void looping_sounds_stop_tag(long tag_index, long mode)
@@ -465,18 +471,11 @@ long sound_impulse_tag_time_left(long datum_index)
 	return real_to_long((real)ticks * g_game_time_globals->rate * 30.0f);
 }
 
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
-
 struct s_looping_sound_cutscene_view
 {
 	byte unknown00[5];
 	bool enabled;
 };
-
-void looping_sound_fade_detached_sources(void);
-bool looping_sound_has_detached_track(long tag_index);
-void looping_sound_set_active_instance(long tag_index, long looping_sound_index);
 
 struct s_looping_sound_tag_flags
 {
@@ -526,18 +525,6 @@ void __stdcall looping_sound_start_by_tag(long tag_index, long object_index, rea
 
 #include "sound_sources.h"
 #include "object_queries.h"
-
-bool __stdcall object_find_named_value(long object_index, long name, real *value);
-void object_looping_sound_get_location(long looping_sound_index, s_sound_source_location *location);
-bool sound_has_listener_in_range(point3f const *point, real radius);
-real looping_sound_get_fade_duration();
-bool looping_sound_start_or_continue(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
-	s_sound_source_location *source, long state, dword flags, real fade_duration);
-void looping_sound_controller_update_source(long definition_index, s_sound_source_location const *source);
-point3f *object_get_world_position(long object_index, point3f *result);
-void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
-dword vector3d_compress(vector3f const *vector);
-long __stdcall looping_sound_find_by_tag(long value);
 
 struct s_loop_update_definition
 {

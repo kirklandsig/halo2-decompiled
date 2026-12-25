@@ -6,6 +6,11 @@
 #include "globals.h"
 #include "real_math_types.h"
 #include "actor_shared_records.h"
+#include "unit_eye_position.h"
+#include "simulation_entity_create.h"
+#include "vector_angle_and_perpendicular.h"
+#include "render_light_setup.h"
+#include "biped_camera_pitch.h"
 
 /* The unit as this file reads it. type is 0 for a biped and 1 for a vehicle, body_depleted is set on a dead
    unit, and crouch goes from 0 (standing) to 1 (crouched). */
@@ -96,11 +101,6 @@ struct s_unit_eye_attachment
 
 #define EYE_OBJECT(index) (((s_unit_eye_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 #define EYE_DEFINITION(index) ((s_unit_eye_definition *)g_tag_instances[(index) & 0xffff].bytes)
-
-point3f *object_get_world_position(long object_index, point3f *result);
-vector3f *vector3f_get_up_for_forward(vector3f const *v, vector3f *out);
-real vector3f_normalize_get_length(vector3f *v);
-void biped_camera_apply_pitch_offset(long unit_index, point3f *origin, vector3f *forward, vector3f *up);
 
 // Tests for a fast melee lunge (physics mode 6) that has crouched the biped.
 // @retail 0xe0dc0

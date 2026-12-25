@@ -6,6 +6,17 @@
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
+#include "actor_behavior_search_and_retreat.h"
+#include "simulation_entity_create.h"
+#include "ai_clumps.h"
+#include "actor_behavior_retreat_start.h"
+#include "character_tag_accessors.h"
+#include "aim_assist_and_behavior_choice.h"
+#include "actor_props.h"
+#include "actor_object_knowledge.h"
+#include "render_light_setup.h"
+#include "random_fraction.h"
+#include "actor_behavior_flee_projectile.h"
 
 /* what the joint search keeps in its slot; element_index is the index of the joint */
 struct s_slot_1b
@@ -61,8 +72,6 @@ struct s_joint_1b
 };
 typedef char assert_s_joint_1b_size[(sizeof(s_joint_1b) == 0xbc) ? 1 : -1];
 
-point3f *object_get_world_position(long object_index, point3f *result);
-
 /* the slot of the retreat group (type 0x38), which the triggers fill in for it */
 struct s_slot_38
 {
@@ -87,7 +96,6 @@ struct s_joint_search_exit_view
 };
 
 void __stdcall actor_behavior_joint_search_leave(long actor_index, s_slot *slot, s_joint_search_exit_view *group);
-bool clump_can_announce_search(long prop_index, long actor_index, long clump_index);
 short __stdcall actor_behavior_joint_search_choose(long actor_index, short level, long a, long b);
 short __stdcall actor_behavior_joint_search_invite(long actor_index, long leader_index, long a, long b);
 short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_slot *slot);
@@ -97,7 +105,6 @@ short __stdcall actor_behavior_retreat_proximity_trigger(long actor_index, s_slo
 short __stdcall actor_behavior_retreat_leader_trigger(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_retreat_casualty_trigger(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_retreat_rally_trigger(long actor_index, s_slot *slot);
-short __stdcall actor_behavior_retreat_priority(long actor_index);
 short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot *slot);
 
 /* the start of a character's retreat settings; the chances go from 0 to 1 */
@@ -113,10 +120,6 @@ struct s_character_retreat_settings
 	real peer_loss_chance;
 	real repeated_loss_chance;
 };
-
-void *actor_get_character_retreat_settings(long actor_index);
-void *actor_get_character_search_settings(long actor_index);
-short actor_behavior_choose_sequential(long actor_index, long a, short level);
 
 /* Inlining is off here to match the original's code. */
 #pragma inline_depth(0)
@@ -166,10 +169,6 @@ short __stdcall actor_behavior_joint_search_priority(long actor_index)
 	return result;
 }
 #pragma inline_depth()
-
-long actor_resolve_object_prop(long object_index, long actor_index, bool create);
-bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long type, long prop_ref_argument,
-	long reference_actor_index, long reference_index);
 
 // Joins or creates a search for the same target and returns its joint index or NONE. The initiator draws
 // the shared grace period and time limit. A newcomer takes the group's newer sighting or shares its own
@@ -543,8 +542,6 @@ struct s_actor_type_definition
 	short leader_type;
 };
 
-extern s_actor_type_definition *g_actor_types_table[];
-
 // Draws the next deterministic random number, from 0 to 1.
 PRIVATE __forceinline real actor_retreat_random_fraction(void)
 {
@@ -803,11 +800,6 @@ short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_sl
 
 	return result;
 }
-
-real vector3f_normalize_get_length(vector3f *vector);
-real random_draw_fraction(dword *seed);
-void *actor_get_current_grenade_settings(long actor_index);
-bool actor_plan_grenade_throw(long actor_index, s_path_node_position const *point, long target_index, bool unknown);
 
 // May plan a grenade throw if the threat is beyond minimum range and the cooldown has elapsed. The
 // character sets the chance. The aim point is halfway to the recorded threat position or at minimum range,

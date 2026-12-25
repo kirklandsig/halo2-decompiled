@@ -96,4 +96,43 @@ struct s_edge_iterator
 s_pathfinding_edge *pathfinding_edge_iterator_next(s_edge_iterator *iterator);
 bool pathfinding_sector_has_broken_surface(s_pathfinding_data const *pathfinding, s_pathfinding_node const *node);
 
+struct s_motion_adjustment_result;
+struct s_motion_adjustment;
+struct s_contact;
+struct s_contact_result;
+struct s_character_flight_recovery;
+
+/* Scales the requested flight velocity and converts it to world space. The velocity changes by at most the
+   acceleration times the tick duration. Each call also counts down one tick of flight recovery. */
+void __stdcall character_physics_compute_flight_velocity(
+	long *ticks, s_motion_adjustment_result *out, s_motion_adjustment const *state);
+
+/* the up direction of a sector, from its flags: 0x10 is up and 0x20 down, 0x40 and 0x80 are the two
+   directions along y, 0x100 and 0x200 those along x. The first bit that is set counts; without one the
+   vector is left as it is. */
+void __fastcall pathfinding_get_sector_up(vector3f *vector, long flags);
+
+/* Gets the address of the pathfinding data of the current structure, or 0 if it has none. */
+long __fastcall pathfinding_get_current_block(void);
+
+/* Chooses the direction of the flight animation from the stronger of the two horizontal controls: 1 idle,
+   2 right, 3 left, 4 forward, 5 back. */
+void __fastcall character_physics_select_flight_direction(s_contact const *contact, s_contact_result *result);
+
+/* Gives a flying character 1.5 seconds to right itself after a fall, starting without angular velocity. */
+void __fastcall character_physics_start_flight_recovery(s_character_flight_recovery *timer);
+
+/* Finds the sector at a collision hit, or NONE. For an object part (node_index) or structure instance
+   (structure_index), the surface index is an offset from its first sector. */
+long __fastcall pathfinding_find_contact_sector(
+	long structure_index, long surface_index, long object_index, long node_index, point3f const *point);
+
+/* Turns a flying biped or creature toward the requested facing, adjusted for vertical input. */
+bool __fastcall character_physics_steer_flight(
+	long object_index, void const *settings_pointer, vector3f *facing, vector3f const *control,
+	real threshold, real *turn);
+
+/* During recovery, ticks points to an s_character_flight_recovery. */
+void __fastcall character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const *state, long *ticks);
+
 #endif

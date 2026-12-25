@@ -18,119 +18,59 @@
 #include "actor_shared_records.h"
 #include "actor_behavior.h"
 
-extern s_slot_handler_2 g_actor_behavior_immediate_finish;
-extern s_slot_handler_1 g_actor_behavior_command_script;
-extern s_slot_handler_2 g_actor_behavior_hold_position;
-extern s_slot_handler_2 g_actor_behavior_follow_leader;
+#include "vocalization_selection.h"
+#include "actor_behavior_immediate_finish.h"
+#include "actor_behavior_x87.h"
+#include "actor_behavior_hold_position.h"
+#include "actor_behavior_follow_leader.h"
+#include "actor_behavior_flee_projectile.h"
+#include "actor_behavior_shoot_object.h"
+#include "actor_behavior_cover_wait.h"
+#include "actor_behavior_combat.h"
+#include "actor_behavior_melee.h"
+#include "actor_behavior_stalk.h"
+#include "actor_behavior_rally.h"
+#include "actor_behavior_search_and_retreat.h"
+#include "actor_behavior_postcombat.h"
+#include "actor_behavior_suppressive_fire.h"
+#include "actor_behavior_blocker_leap.h"
+#include "actor_behavior_target_search.h"
+#include "actor_behavior_inspect.h"
+#include "actor_behavior_track_target.h"
+#include "actor_behavior_share_sightings.h"
+#include "actor_behavior_cover_triggers.h"
+#include "actor_behavior_retreat_group.h"
+#include "actor_behavior_take_cover.h"
+#include "actor_behavior_evasion.h"
+#include "actor_behavior_cover_regroup.h"
+#include "actor_behavior_retreat.h"
+#include "actor_behavior_vehicle_enter.h"
+#include "actor_behavior_vehicle_board.h"
+#include "actor_behavior_vehicle_crew.h"
+#include "actor_driver_pursuit_and_ramming.h"
+#include "actor_behavior_vehicle_flip.h"
+#include "actor_behavior_squad_area.h"
+#include "actor_behavior_patrol.h"
+#include "actor_behavior_group_pause.h"
+#include "swarm_behaviors.h"
+#include "actor_behavior_release_creature.h"
+#include "actor_behavior_group_assault.h"
+#include "actor_behavior_taunt.h"
+#include "actor_behavior_vehicle_melee.h"
+#include "actor_behavior_formation.h"
+#include "actor_behavior_provoke_ally.h"
+#include "actor_behavior_impulse_reaction.h"
+#include "actor_behavior_path_recovery.h"
+#include "actor_behavior_deploy_weapon.h"
+#include "actor_path_movement.h"
+#include "character_tag_accessors.h"
+#include "ai.h"
+#include "actor_path_planning.h"
+
 extern s_slot_handler_1 g_actor_behavior_wait;
-extern s_slot_handler_0 g_actor_behavior_smash_obstacle;
-extern s_slot_handler_2 g_actor_behavior_shoot_obstacle;
-extern s_slot_handler_2 g_actor_behavior_cover_wait;
-extern s_slot_handler_2 g_actor_behavior_support_ally;
-extern s_slot_handler_2 g_actor_behavior_flee_projectile;
-extern s_slot_handler_1 g_actor_behavior_combat;
-extern s_slot_handler_2 g_actor_behavior_ranged_attack;
-extern s_slot_handler_2 g_actor_behavior_melee;
-extern s_slot_handler_2 g_actor_behavior_leap_melee;
-extern s_slot_handler_2x g_actor_behavior_stalk;
-extern s_slot_handler_0 g_actor_behavior_infantry_grenade;
-extern s_slot_handler_0 g_actor_behavior_vehicle_grenade;
 extern s_slot_handler_2 g_actor_behavior_keep_distance;
-extern s_slot_handler_0 g_actor_behavior_squad_area_trigger;
-extern s_slot_handler_0 g_actor_behavior_lone_aggression;
-extern s_slot_handler_0 g_actor_behavior_threat_aggression;
-extern s_slot_handler_1x g_actor_behavior_joint_search;
-extern s_slot_handler_0 g_actor_behavior_inspect_trigger;
-extern s_slot_handler_2 g_actor_behavior_shoot_blocker;
-extern s_slot_handler_2 g_actor_behavior_suppressive_fire;
-extern s_slot_handler_0 g_actor_behavior_grenade_probe;
-extern s_slot_handler_2 g_actor_behavior_blocker_leap;
-extern s_slot_handler_1 g_actor_behavior_target_search;
-extern s_slot_handler_2 g_actor_behavior_inspect;
-extern s_slot_handler_2 g_actor_behavior_track_target;
-extern s_slot_handler_2x g_actor_behavior_share_sightings;
-extern s_slot_handler_2 g_actor_behavior_search_area;
-extern s_slot_handler_2 g_actor_behavior_after_search;
-extern s_slot_handler_0 g_actor_behavior_request_support;
-extern s_slot_handler_1 g_actor_behavior_cover_group;
-extern s_slot_handler_2 g_actor_behavior_cover;
-extern s_slot_handler_2 g_actor_behavior_peek;
-extern s_slot_handler_2 g_actor_behavior_avoid_threat;
-extern s_slot_handler_0 g_actor_behavior_evade_trigger;
-extern s_slot_handler_0 g_actor_behavior_dive_trigger;
-extern s_slot_handler_0 g_actor_behavior_cover_pressure;
-extern s_slot_handler_0 g_actor_behavior_crouch_trigger;
-extern s_slot_handler_0 g_actor_behavior_cover_melee;
-extern s_slot_handler_0 g_actor_behavior_cover_proximity;
-extern s_slot_handler_0 g_actor_behavior_cover_unreachable;
-extern s_slot_handler_0 g_actor_behavior_cover_outmatched;
-extern s_slot_handler_2x g_actor_behavior_cover_regroup;
-extern s_slot_handler_1 g_actor_behavior_retreat_group;
-extern s_slot_handler_0 g_actor_behavior_retreat_grenade;
-extern s_slot_handler_2 g_actor_behavior_retreat;
-extern s_slot_handler_1 g_actor_behavior_retreat_wait;
-extern s_slot_handler_0 g_actor_behavior_retreat_shield;
-extern s_slot_handler_0 g_actor_behavior_retreat_outmatched;
-extern s_slot_handler_0 g_actor_behavior_retreat_leader;
-extern s_slot_handler_0 g_actor_behavior_retreat_casualty;
-extern s_slot_handler_0 g_actor_behavior_retreat_pressure;
-extern s_slot_handler_0 g_actor_behavior_retreat_proximity;
-extern s_slot_handler_0 g_actor_behavior_aggression;
-extern s_slot_handler_0 g_actor_behavior_retreat_surprise;
-extern s_slot_handler_0 g_actor_behavior_retreat_overheat;
-extern s_slot_handler_1 g_actor_behavior_rally_group;
-extern s_slot_handler_2x g_actor_behavior_joint_rally;
-extern s_slot_handler_0 g_actor_behavior_rally_range;
-extern s_slot_handler_0 g_actor_behavior_rally_threat;
-extern s_slot_handler_0 g_actor_behavior_retreat_rally;
-extern s_slot_handler_2x_6c g_actor_behavior_vehicle_enter;
-extern s_slot_handler_0 g_actor_behavior_player_vehicle;
-extern s_slot_handler_0 g_actor_behavior_vehicle_reentry;
-extern s_slot_handler_0 g_actor_behavior_vehicle_seek;
-extern s_slot_handler_2 g_actor_behavior_vehicle_board;
-extern s_slot_handler_2 g_actor_behavior_vehicle_combat;
-extern s_slot_handler_2 g_ai_driver_pursuit_slot;
-extern s_slot_handler_2 g_actor_behavior_vehicle_ram;
-extern s_slot_handler_2 g_actor_behavior_vehicle_reposition;
-extern s_slot_handler_0 g_actor_behavior_cover_vehicle;
-extern s_slot_handler_0 g_actor_behavior_cover_rear;
-extern s_slot_handler_0 g_actor_behavior_cover_passenger;
-extern s_slot_handler_2 g_actor_behavior_driver_evasion;
-extern s_slot_handler_2 g_actor_behavior_vehicle_collect;
-extern s_slot_handler_2 g_actor_behavior_vehicle_halt;
-extern s_slot_handler_0 g_actor_behavior_vehicle_exit;
-extern s_slot_handler_0 g_actor_behavior_vehicle_escape;
-extern s_slot_handler_2x g_actor_behavior_vehicle_flip;
-extern s_slot_handler_0 g_actor_behavior_vehicle_crouch;
-extern s_slot_handler_0 g_actor_behavior_vehicle_patrol;
-extern s_slot_handler_0 g_actor_behavior_vehicle_area;
-extern s_slot_handler_1 g_actor_behavior_postcombat;
-extern s_slot_handler_1 g_actor_behavior_postcombat_allies;
-extern s_slot_handler_2 g_actor_behavior_ally_body;
-extern s_slot_handler_2 g_actor_behavior_enemy_body;
-extern s_slot_handler_2 g_actor_behavior_regroup;
 extern s_slot_handler_1 g_actor_behavior_default;
-extern s_slot_handler_1 g_actor_behavior_standby;
-extern s_slot_handler_2 g_actor_behavior_squad_area;
 extern s_slot_handler_2 g_actor_behavior_point_circuit;
-extern s_slot_handler_2 g_actor_behavior_patrol;
-extern s_slot_handler_0 g_actor_behavior_never_trigger;
-extern s_slot_handler_2 g_actor_behavior_group_pause;
-extern s_slot_handler_1 g_actor_behavior_swarm_root;
-extern s_slot_handler_2 g_actor_behavior_swarm_attack;
-extern s_slot_handler_2 g_actor_behavior_swarm_hold_distance;
-extern s_slot_handler_0 g_actor_behavior_swarm_claim_body;
-extern s_slot_handler_2 g_actor_behavior_swarm_scatter;
-extern s_slot_handler_2 g_actor_behavior_release_creature;
-extern s_slot_handler_1 g_actor_behavior_group_assault;
-extern s_slot_handler_2 g_actor_behavior_taunt;
-extern s_slot_handler_0 g_actor_behavior_choose_weapon;
-extern s_slot_handler_2 g_actor_behavior_vehicle_melee;
-extern s_slot_handler_2x g_actor_behavior_formation;
-extern s_slot_handler_2x g_actor_behavior_provoke_ally;
-extern s_slot_handler_2 g_actor_behavior_impulse_reaction;
-extern s_slot_handler_2 g_actor_behavior_path_recovery;
-extern s_slot_handler_2 g_actor_behavior_deploy_weapon;
 
 /* The PC version supplies the root's children in the order they are tried. Without this table the root has
    no children to choose from. */
@@ -412,10 +352,6 @@ s_slot_handler_1 g_actor_behavior_default =
 	actor_behavior_choose_prioritized, 3, g_actor_behavior_default_child_table
 };
 
-bool __stdcall actor_hold_position(long actor_index);
-bool __stdcall actor_set_firing_position_goal(long actor_index, short type, s_reference reference, byte *scratch, bool unknown);
-void __stdcall actor_behavior_3a_update48(long actor_index, s_slot *slot);
-
 /* Sets the controls of the retreat behavior (type 0x3a, handler in actor_behavior_retreat.cpp). The actor
    goes to the slot's firing position, or stays in place without one. When it cannot set out, it gives the
    position up if its path_exclusion_mask is above 4 or it is an enemy of team 1. */
@@ -467,8 +403,6 @@ static inline real actor_behavior_distance_squared3d(point3f const *a, point3f c
 
 	return dz * dz + dy * dy + dx * dx;
 }
-
-void __stdcall actor_behavior_64_update48(long actor_index, s_slot *slot);
 
 /* Sets the controls of the visit to a fallen ally (type 0x64, handler in actor_behavior_postcombat.cpp). The
    actor stops within the slot's radius of its point. Within 2 of the point it faces its prop and asks once
@@ -532,9 +466,6 @@ void __stdcall actor_behavior_64_update48(long actor_index, s_slot *slot)
 		}
 	}
 }
-
-void actor_reset_movement_goal(long index);
-void *actor_get_character_wait_range(long actor_index);
 
 bool __stdcall actor_behavior_6c_start(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_6c_update40(long actor_index, s_slot *slot);
@@ -666,9 +597,6 @@ bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot)
 }
 
 
-void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
-bool __stdcall actor_plan_path(long actor_index, long unknown);
-
 /* Clears movement settings but preserves the destination and goal sector. */
 PRIVATE __forceinline void actor_move_command_clear(s_actor_move_command *command)
 {
@@ -761,9 +689,6 @@ void __stdcall actor_behavior_50_update48(long actor_index, s_slot *slot)
 		actor->aiming_target.point = state->look_point;
 	}
 }
-
-short actor_behavior_find_level(long actor_index, short type);
-void actor_reset_movement_goal(long index);
 
 /* Stores the deployed weapon in the deploy behavior (type 0x82) if it is running. Always clears
    the flag that says the actor has a weapon to deploy. */

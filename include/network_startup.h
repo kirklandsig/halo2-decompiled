@@ -1,0 +1,10 @@
+/* The packet link, message handlers and channel observer share one set of network objects. */
+
+#ifndef NETWORK_STARTUP_H
+#define NETWORK_STARTUP_H
+
+/* A failed startup calls network_shut_down_subsystems with the running flag still clear. Shutdown skips
+   its cleanup in that case. */
+void network_create_subsystems(void);
+
+#endif

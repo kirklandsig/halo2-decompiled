@@ -3,6 +3,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "player_powerup_time.h"
+#include "game_engine_shared_rules.h"
 
 struct s_effect_player
 {
@@ -34,9 +36,6 @@ static inline s_effect_unit *effect_unit_get(long object_index)
 {
     return ((s_effect_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
-
-void player_powerup_effect_begin(long player_index, short effect);
-void player_extend_timed_effect(long player_index, short effect);
 
 // Returns false without adding time if effect 0 is requested while unit flag bit 3 indicates camouflage.
 // Otherwise adds ticks in all modes and starts an idle effect. Outside multiplayer, a running camouflage

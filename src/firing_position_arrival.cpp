@@ -7,9 +7,9 @@
 #include "real_math_types.h"
 #include "path_point_positions.h"
 #include "firing_position_ownership.h"
-
-real vector3f_normalize_get_length(vector3f *v);
-bool firing_position_get_world_facing(vector3f *vector, s_reference reference);
+#include "render_light_setup.h"
+#include "firing_position_geometry.h"
+#include "vocalization_selection.h"
 
 /* Written this way to match the original's code, which never inlines it. */
 __declspec(noinline) bool firing_position_get_perch_target(s_reference reference, point3f *point, vector3f *vector);

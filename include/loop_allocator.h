@@ -186,4 +186,19 @@ public:
 	bool sign_in_online;
 };
 
+/* By default, new blocks go at the end. Pools that reuse gaps try interior gaps first, then the start and
+   finally the end. If blocks can move, the caller must keep the pointer slot alive so compaction can
+   update it. */
+bool __fastcall loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
+
+/* Unlink the block without moving its neighbors or clearing the caller's pointer. */
+void __fastcall loop_free(s_loop_allocator *loop, void **pointer);
+
+/* The in-place size check starts at the regular header, even when the size includes a debug header. */
+bool __fastcall loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
+
+/* Pack the live blocks against the start of the pool, leaving one free span at the end. Each moved block
+   carries its debug header and supplies the pointer to update. */
+void __fastcall loop_compact(s_loop_allocator *loop);
+
 #endif

@@ -2,6 +2,7 @@
 // Havok uses these accessors to anchor constraints, restore body motion and check collision pairs.
 // If entity construction fails, the release routine returns the memory to the game's allocator.
 #include "globals.h"
+#include "havok_world_body_access.h"
 
 struct s_havok_entity_allocation_header
 {

@@ -2,6 +2,8 @@
 // The world notifies separate listener lists after integration and collision detection. Each pass
 // visits listeners in reverse order and then closes gaps left by removed listeners.
 
+#include "havok_island_step_events.h"
+
 class c_havok_island_step_observer
 {
 public:

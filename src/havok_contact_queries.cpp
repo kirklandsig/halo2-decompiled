@@ -12,6 +12,12 @@
 #include "dot_product_jki.h"
 #include <float.h>
 #include <xmmintrin.h>
+#include "havok_bsp_surface_shapes.h"
+#include "havok_world.h"
+#include "breakable_surface_groups.h"
+#include "structure_cluster_portals.h"
+#include "havok_contact_properties.h"
+#include "havok_contact_mass_scaling.h"
 
 /* The collector base releases eight bytes. The array collector separately releases
    its 48-byte contact entries unless the capacity's high bit marks borrowed storage. */
@@ -68,9 +74,6 @@ public:
 c_query_array_collector::~c_query_array_collector()
 {
 }
-
-class hkEntity;
-long havok_entity_component_index_get(hkEntity const *entity);
 
 struct s_query_node : s_node
 {
@@ -189,8 +192,6 @@ struct s_query_component
 	c_query_shape *shape;
 	long unknown9c;
 };
-
-extern short g_havok_default_material_index;
 
 // Finds the nearest ground contact for each vehicle sphere. The upward component of the
 // contact normal must exceed the slope threshold in scale.
@@ -365,8 +366,6 @@ struct s_distance_query_collector
 	s_distance_query_contact contacts[8];
 };
 
-class hkWorld;
-extern hkWorld *g_physics_simulation_world;
 void voice_fpu_enter();
 
 __forceinline void havok_get_opposite_contact_point(point3f *opposite_point, point3f const *contact_point, __m128 const *contact_normal, real distance)
@@ -437,15 +436,6 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 }
 
 class c_material_shape;
-struct s_slot_entry_list;
-extern s_slot_entry_list *g_structure_collision_bsp;
-struct s_lookup_source;
-struct s_bsp3d;
-plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane);
-short *havok_surface_get_material_index(s_lookup_source const *source, short *result);
-void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity, real *friction, real *restitution, short *material);
-long havok_entity_property_2002_get(hkEntity const *entity);
-bool structure_get_surface_velocity(long index, vector3f *result);
 
 struct s_batch_contact
 {

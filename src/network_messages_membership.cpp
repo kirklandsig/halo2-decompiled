@@ -6,6 +6,7 @@
 #include "bitstream.h"
 #include "bitstream_vectors.h"
 #include "network_message_types.h"
+#include "network_session_codecs.h"
 
 /* The first 64 bits of each message identify the session. */
 struct s_message_header

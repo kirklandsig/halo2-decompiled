@@ -5,6 +5,7 @@
    the original's code. */
 
 #include "object_dispatch.h"
+#include "object_dispatch_sse.h"
 
 /* Creates the object in each of its types. After one of them fails the others are not called, and the result
    is false; the caller then has to remove the object. */

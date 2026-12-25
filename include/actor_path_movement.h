@@ -171,7 +171,6 @@ bool actor_has_reached_destination(long actor_index, real radius);
 bool actor_path_finish_on_arrival(long actor_index);
 bool actor_start_directional_move(long actor_index, point3f const *point, vector3f const *normal, real distance, short ticks);
 bool actor_get_movement_override(long actor_index, vector3f *normal);
-bool actor_extend_movement_pause(long actor_index, short value);
 
 /* actor_path_planning.cpp */
 bool actor_is_following_path(long index);

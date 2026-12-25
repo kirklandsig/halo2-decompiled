@@ -6,8 +6,8 @@
 #include "havok_components.h"
 #include "ai_dialogue_requests.h"
 #include <string.h>
-
-void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, bool filter, s_ai_unit_event *event);
+#include "ai_weapon_noise.h"
+#include "ai_event_dispatch.h"
 
 /* a unit that makes a noise, with the time and priority of its last one */
 struct s_ai_noise_source

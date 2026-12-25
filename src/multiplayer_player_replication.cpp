@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "multiplayer_mode_classes.h"
+#include "simulation_world_and_updates.h"
 
 struct s_replicated_player_state
 {
@@ -44,9 +45,6 @@ struct s_player_update_source
 	byte field_1ae[2];
 	long last_betrayer_index;
 };
-
-struct s_player_connection_statistics;
-bool simulation_update_player_connection_statistics(long player_index, s_player_connection_statistics *entry);
 
 // The mask selects fields to check and returns the fields written. An empty slot clears it.
 // Bit 0 always includes the death marker when requested, even if its values are unchanged.

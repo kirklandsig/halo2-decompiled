@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_memory_pools.h"
+#include "havok_overflow_usage.h"
 
 /* havok_memory_pools.cpp creates this fixed buffer in physical memory. */
 c_havok_fixed_memory *g_havok_physical_pool;

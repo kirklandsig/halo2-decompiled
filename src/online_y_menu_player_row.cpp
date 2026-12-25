@@ -12,30 +12,30 @@
 #include "online_y_menu.h"
 #include "online_message_entries.h"
 
-struct s_friend;
-void friend_get_online_friend(s_friend const *player, XONLINE_FRIEND *result);
-
 #include <string.h>
 #include <wchar.h>
+
+#include "online_y_menu_player_row.h"
+#include "friends_and_clan_lists.h"
+#include "name_buffer.h"
+#include "player_slot_online_status.h"
+#include "session_local_users.h"
+#include "session_lobby.h"
+#include "network_voice.h"
+#include "party_and_match_sessions.h"
+#include "online_friends.h"
+#include "online_presence.h"
+#include "saved_game_localized_names.h"
+#include "unicode_strings.h"
+#include "unicode_string_format.h"
+#include "settings_and_options_screens.h"
+#include "recent_players_cache.h"
+#include "player_configuration_appearance.h"
+#include "record_pool.h"
+#include "widget_item_range.h"
+#include "ui_widgets.h"
+
 struct s_friend_request { byte data[0x6a2]; };
-bool friend_request_get(s_friend_request *request);
-struct s_name_buffer;
-void name_buffer_set(s_name_buffer *buffer, wchar_t const *name);
-void player_slot_get_online_user(long player, dword *out);
-bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
-bool network_session_interface_has_user(XUID const *xuid);
-long session_active_find_xuid(XUID const *xuid);
-long voice_find_player(long controller);
-bool voice_port_flag0_only(long port);
-bool voice_port_flag1(long port);
-bool voice_test_mute_mask(long port, long bit);
-bool network_session_manager_session_unready();
-bool session_party_has_xuid(XUID const *xuid);
-long session_party_find_xuid(XUID const *xuid);
-bool session_leader_has_player(long player_index);
-bool online_friend_is_in_this_title(XONLINE_FRIEND const *friend_);
-bool online_title_is_this_title(DWORD title_id);
-void online_friend_get_title_name(XONLINE_FRIEND const *friend_, wchar_t *name, short name_length);
 
 /* online_friend_get_presence_status decodes the friend's activity. The privacy code is zero outside
    a party or while leaving one. Otherwise it is the lobby privacy setting plus one. */
@@ -47,19 +47,6 @@ struct s_friend_presence_status
     word time0c;
     word time0e;
 };
-bool online_friend_get_presence_status(XONLINE_FRIEND const *friend_, s_friend_presence_status *status);
-dword unicode_string_length_bounded(word const *text);
-word *unicode_string_append(word *destination, word const *source, long maximum_count);
-word *unicode_string_format(word *buffer, word const *format, ...);
-struct s_picture_widget_view;
-void bitmap_widget_set_frame(s_picture_widget_view *widget, short index);
-struct s_cached_player_identity;
-void player_configuration_cache_get_player(s_cached_player_identity const *identity, s_recent_player *player);
-struct s_player_status_values;
-struct s_player_status_source;
-void player_configuration_get_appearance(s_player_status_values *values, s_player_status_source const *source);
-void widget_item_set_value_range(long value, s_widget_item *item);
-void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
 
 /* Returns the party player index or NONE. A party that has begun leaving counts as inactive. */
 PRIVATE __forceinline long y_menu_find_party_player(XUID const *xuid, bool *active)

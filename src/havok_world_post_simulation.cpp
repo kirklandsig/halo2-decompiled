@@ -2,6 +2,8 @@
 // Once integration and cleanup finish, the world sends the step timing to its simulation
 // listeners in reverse order. If a separate listener is set, it gets the last call.
 
+#include "havok_world_post_simulation.h"
+
 struct s_havok_post_simulation_event;
 
 class c_havok_post_simulation_listener

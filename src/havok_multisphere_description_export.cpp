@@ -2,6 +2,8 @@
 // The export callback copies the shape's user value and appends the sphere centres and radii
 // to the description without clearing existing entries.
 
+#include "havok_multisphere_description_export.h"
+
 struct s_havok_multisphere_description;
 
 class c_havok_multisphere_source

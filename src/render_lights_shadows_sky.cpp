@@ -39,7 +39,60 @@
 #include "shader_external_vector.h"
 #include "bit_vector.h"
 #include "object_tag_definitions.h"
-bool __stdcall unit_get_function_value(long unit_index, long name, real *value, bool *active);
+
+#include "unit_object_type.h"
+#include "frustum_projection.h"
+#include "matrix4x3.h"
+#include "render_light_setup.h"
+#include "tag_function.h"
+#include "color_conversion.h"
+#include "hs_game_evaluators.h"
+#include "color_packing.h"
+#include "object_queries.h"
+#include "render_model_nodes_and_permutations.h"
+#include "render_device.h"
+#include "render_lights_shadows_sky.h"
+#include "shader_pass_parameters.h"
+#include "render_filters_and_visibility.h"
+#include "character_physics_walking.h"
+#include "havok_memory_pools.h"
+#include "matrix_products.h"
+#include "game_time_and_random.h"
+#include "vector_angle_and_perpendicular.h"
+#include "render_visibility_lists.h"
+#include "fullscreen_passes.h"
+#include "object_render_cache.h"
+#include "dynamic_lights.h"
+#include "cutscene_state.h"
+#include "object_base_type.h"
+#include "object_widgets.h"
+#include "render_queue.h"
+#include "frustum_set.h"
+#include "real_math_types.h"
+#include "visibility_query.h"
+#include "contrail_rendering.h"
+#include "vector_basis_and_quaternion.h"
+#include "collision_queries.h"
+#include "view_projection_and_weather.h"
+#include "render_targets.h"
+#include "object_lighting_cache.h"
+#include "clamped_arccosine.h"
+#include "visible_object_submit.h"
+#include "object_transforms.h"
+#include "first_person_users.h"
+#include "visible_geometry_parts.h"
+#include "light_shadow_constants.h"
+#include "render_depth_layer.h"
+#include "game_engine_shared_rules.h"
+#include "fog_sheets.h"
+#include "liquids.h"
+#include "camera_modes.h"
+#include "local_player_lookup.h"
+#include "unit_weapon_queries.h"
+#include "render_first_person_geometry.h"
+#include "flexible_surface.h"
+#include "swarm_creature_steering.h"
+#include "visibility_object_lists.h"
 
 matrix3x3 g_camera_tumbling_axes = {
     { 1.0f, 0.0f, 0.0f },
@@ -130,10 +183,6 @@ void __stdcall camera_tumbling_axes_update(real step)
 }
 
 struct s_view_frustum;
-struct s_frustum_camera_view;
-bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identifier, box2f const *rectangle, s_view_frustum *result);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-real vector3f_normalize_get_length(vector3f *vector);
 
 void weather_fog_layers_initialize(byte *state);
 bool weather_particles_initialize(byte *state);
@@ -189,8 +238,6 @@ struct s_shader_animated_parameter
 	real duration;
 	s_curve_function_data function;
 };
-
-real tag_function_evaluate_fraction(void const *function, real input, real range);
 
 PRIVATE __forceinline real curve_endpoint(s_curve_function_data const *curve, real input)
 {
@@ -252,8 +299,6 @@ struct s_placement_tint_settings
 	real light_amount;
 };
 
-color3f *unpack_color3f(dword pixel, color3f *color);
-
 struct s_fade_record
 {
 	long state;
@@ -264,7 +309,6 @@ struct s_fade_record
 	dword marker;
 };
 
-extern s_fade_record *g_weather_fade_record;
 extern long g_weather_stopped, g_weather_fade_mode;
 extern real g_weather_fade_current, g_weather_fade_target, g_weather_fade_rate;
 
@@ -378,8 +422,6 @@ struct s_lens_flare_record
 	byte amount;
 	dword color;
 };
-
-dword __cdecl pack_alpha_and_color3f(real alpha, color3f const *color);
 
 PRIVATE inline byte placement_byte(real value)
 {
@@ -506,9 +548,6 @@ void render_set_split_screen_detail(long mode)
     g_render_object_screen_size_scale = value;
 }
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-
 struct s_scalar_object_header
 {
     byte unknown00[8];
@@ -595,11 +634,6 @@ struct s_cluster_tag_table
 
 
 
-struct s_render_model_definition;
-void render_model_get_default_orientations(s_render_model_definition const *definition, rigid_transform_scaled *orientations);
-void render_model_build_node_matrices(vector3f const *forward, vector3f const *up, point3f const *position,
-	s_render_model_definition const *definition, transform4x3f *matrices, rigid_transform_scaled const *orientations);
-
 /* At offset 0x20 in g_sky_render_cache, sky_model_build_nodes saves a validity flag, a count and up to
    32 node matrices for sky_model_render. */
 struct s_node_matrix_cache
@@ -611,9 +645,6 @@ struct s_node_matrix_cache
 extern byte g_sky_render_cache[0x6a8];
 typedef char assert_node_matrix_cache_size[0x20 + sizeof(s_node_matrix_cache) == 0x6a8 ? 1 : -1];
 
-void render_model_draw_with_nodes(long tag, transform4x3f const *nodes);
-bool __stdcall sky_transform_matrices(vector3f const *offset, transform4x3f const *matrices, transform4x3f *out, long count);
-void surface_select_with_viewport(short index, short element, bool use_depth);
 extern long g_render_main_target_index;
 
 // Draws the current sky's model, with its node matrices moved into the sky's space. When the kept matrices
@@ -753,12 +784,7 @@ long render_mode_from_shader_setting(long format)
 	}
 }
 
-extern byte g_light_shader_rendering;
 extern byte g_light_pass_active;
-void shader_inputs_mark_light_changed(void);
-void shader_inputs_set_context(void *state);
-bool __stdcall shader_draw_to_target(long tag, long stage, long wanted_pass, long variant,
-    long target, bool copy);
 
 // Sends the current light's constants to the vertex shader and draws the light's own shader, if any, into
 // render target 13. 0x73686164 is the tag group "shad".
@@ -1041,9 +1067,6 @@ real g_placement_unpack_xy_scale = 1.0f / 1023.0f;
 real g_placement_unpack_z_scale = 1.0f / 4095.0f;
 
 
-color3f *unpack_color3f(dword pixel, color3f *color);
-dword __cdecl pack_color3f(color3f const *color);
-
 PRIVATE __forceinline real color_delta(real value, real lower, real upper)
 {
  return value < lower ? lower : value > upper ? upper : value;
@@ -1112,7 +1135,6 @@ void fade_list_sort_range(long first, s_fade_list_sort_view *entries, long mode,
 }
 
 real g_weather_elapsed_seconds;
-real vector3f_normalize_get_length(vector3f *vector);
 
 struct s_vector_perturbation
 {
@@ -1237,8 +1259,6 @@ struct s_slot_key
     byte a;
     long b, c, d, e;
 };
-long visibility_slot_find_or_add(s_slot_key *key, void const *data, long size);
-void visibility_slot_set_link(long value, long index);
 
 // Queues a flare for a player's view. Unequal fade distances exclude flares at or beyond the far
 // distance along the camera's forward axis. The alternate flag selects first person visibility rules.
@@ -1287,8 +1307,6 @@ bool lens_flare_queue_for_view(long tag, bool alternate, long c, long d, long e,
     }
     return result;
 }
-
-long object_get_root(long object_index);
 
 // Returns object and shadow opacity in first and second, each from 0 to 255. The root's model overrides
 // the object's fade distances when available. Shadow opacity falls over seven object radii and drops
@@ -1349,11 +1367,6 @@ void object_get_distance_fades(long object_index, real distance, byte *first, by
 #include "vector_products.h"
 #include "axis_rotation.h"
 #include "sound_playback.h"
-
-extern transform4x3f *g_real_math_identity_matrix4x3;
-void havok_overflow_pools_dispose(void);
-void havok_scratch_pool_initialize(void);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
 // Turns, scales and shifts matrices into the current sky's space, which partly follows the camera.
 // @retail 0x3ebd0
@@ -1420,8 +1433,6 @@ struct s_view;
 struct s_bounds3d { real x0, x1, y0, y1, z0, z1; };
 typedef point3f rectangle3d_edge[2];
 long box3f_get_edges(box3f const *rectangle, long maximum_edge_count, rectangle3d_edge edges[]);
-bool view_clip_and_project_segments(s_view *view, real margin, point3f const *points, long point_count,
-    point3f *projected_points, short *projected_count, s_bounds3d *bounds, bool use_plane0, bool use_plane1);
 struct s_oriented_box
 {
     transform4x3f matrix;
@@ -1694,7 +1705,6 @@ real lens_flare_get_rotation(point3f const *position, vector3f const *direction,
     return result;
 }
 
-extern real g_visibility_byte_scale;
 byte g_lens_flare_depth_test_enabled, g_lens_flare_glow_list_overflowed;
 struct s_lens_flare_curve_list { long count; byte *elements; };
 /* Rotation is in degrees. Flag 1 adds the angle on screen, 2 scales size by forward depth, 4 shrinks
@@ -1740,12 +1750,6 @@ struct s_saved_lens_flare_list
     dword count;
 };
 s_saved_lens_flare_list g_lens_flare_glow_list;
-real visibility_slot_get_fraction(s_slot *slot, bool skip);
-struct s_tag_data;
-real tag_function_evaluate(s_tag_data const *curve, real input, real range);
-void tag_function_get_color(s_tag_data const *curve, real input, color3f *color);
-bool texture_stage_set_bitmap(long tag, short stage, short fallback, byte flags);
-void __stdcall sprite_draw(point3f const *point, real width, real height, real cosine, real sine, dword color);
 
 PRIVATE inline real lens_flare_clamp_size_factor(real value)
 {
@@ -1754,9 +1758,6 @@ PRIVATE inline real lens_flare_clamp_size_factor(real value)
     else if (value > 1.0f) result = 1.0f;
     return result;
 }
-
-real game_time_get_seconds();
-void device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
 
 // Draws elements only when the flare's combined attenuation is positive, even for flag 0x20.
 // Only the first element uses the base rotation and axis scales. Flare flag 1 requests a glow list
@@ -1953,11 +1954,6 @@ bool render_project_sphere_to_screen(point3f const *point, real radius, real *sc
 
 
 
-extern byte g_render_shader_state_dirty;
-struct s_render_reset_state;
-void shader_state_reset(s_render_reset_state *state);
-vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
-
 #include "object_markers.h"
 #include "selected_source_pass.h"
 
@@ -2052,8 +2048,6 @@ void sky_queue_light_flares()
 
 
 
-extern void *g_placement_visible_node_count;
-extern real const g_placement_default_leaf_radius;
 real g_placement_octree_leaf_radius;
 struct s_octree_output
 {
@@ -2067,7 +2061,6 @@ class c_octree_radius_view_ab
 public:
     void octree_gather_visible_leaves(short index, plane3f const *planes, real const *bounds, point3f const *center, real radius) const;
 };
-extern real const g_placement_default_search_radius;
 real g_placement_octree_search_radius;
 // The two radii are set when the program starts, as in the original.
 static bool const initialize_octree_radii =
@@ -2223,8 +2216,6 @@ bool weather_particles_initialize(byte *state)
 
 
 
-real magnitude3d(vector3f const *v);
-
 // Divides each vector by its length clamped to [0.0001, 10]. If both lengths exceed the minimum and
 // the scaled dot product has magnitude below 0.9999, rotates by step times its arccosine and moves the
 // clamped length toward the target by at most step. Otherwise each component changes by at most step.
@@ -2260,7 +2251,6 @@ void vector3d_approach_direction_and_length(vector3f *current, vector3f const *t
 
 
 
-extern dword g_render_frame_number;
 /* For lights, the four bytes of data[0] indicate first person view, flag 0x20, a weapon attachment
    and flag 0x100000, which exempts the light from the normal fade beyond the limit. The next two
    32-bit values identify the light and its root object. For shadows both identify the caster.
@@ -2286,10 +2276,6 @@ struct s_cached_input_list
 };
 
 struct s_masked_list;
-struct s_light_shape_ab;
-bool light_should_draw(long index, s_light_shape_ab *shape);
-bool object_is_in_first_person_view(long object_index);
-extern s_record_pool *g_lights;
 void fade_list_update_entries(s_cached_input_list *state, s_cached_input const *inputs, long count);
 long __stdcall fade_list_rank_and_fade(s_cached_input_list *state, s_cached_input *output, long limit, real step);
 s_cached_input_list g_light_view_fade_table[4];
@@ -2380,10 +2366,6 @@ void fade_list_update_entries(s_cached_input_list *state, s_cached_input const *
     }
 }
 
-
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
-bool cutscene_is_playing(void);
 
 static void swap_cached_input(s_cached_input_entry *a, s_cached_input_entry *b)
 {
@@ -2738,12 +2720,6 @@ void weather_initialize(void)
 }
 
 
-real object_attachment_get_scale(long object_index, long attachment_index);
-bool object_get_tint_color(long object_index, long index, point3f *out);
-void light_beam_queue_draw(long a, long b, point3f const *position, vector3f const *first,
-    vector3f const *second, real scale, real width, vector3f const *third);
-void liquid_queue_draw(byte type, long a, long b, long c, point3f const *position,
-    point3f const *endpoint, vector3f const *first, vector3f const *second, real opacity);
 byte g_attached_flares_over_maximum;
 
 /* An attachment of an object's definition. type is the tag group: 0x6c656e73 ("lens") is a lens flare,
@@ -2757,7 +2733,6 @@ struct s_attached_render_entry
     byte unknown0e[10];
 };
 
-void __stdcall object_widgets_submit_for_draw(long object_index, short group, dword flags);
 void __stdcall object_submit_attachments(short type, long object_index);
 
 // Submits widgets and attached effects for this object, its following siblings and their descendants.
@@ -2872,8 +2847,6 @@ void __stdcall object_submit_attachments(short type, long object_index)
         }
     }
 }
-
-void object_center_and_radius(dword handle, point3f *position, long *out);
 
 PRIVATE __forceinline real object_view_distance(point3f const *position)
 {
@@ -3008,13 +2981,6 @@ struct s_placement_tag_reference
 };
 typedef bool (__stdcall *t_41640_fill)(long, void *, long, long, long, void *, s_sort_record *);
 typedef void (__stdcall *t_41640_draw)(long, long, long, long, long, dword, byte *);
-bool __stdcall placement_model_fill_record(long, long, long, long, long, long, s_sort_record *);
-bool __stdcall placement_geometry_fill_record(long, long, long, long, long, long, s_sort_record *);
-bool __stdcall placement_quads_fill_record(long, long, long, long, long, long, s_sort_record *);
-void __stdcall placement_draw_models(long, long, long, long, long, dword, byte *);
-void __stdcall placement_draw_flat_shapes(long, long, long, long, long, dword, byte *);
-void __stdcall placement_draw_quads(long, long, long, long, long, dword, byte *);
-void __stdcall draw_placement_type_4(long, long, long, long, long, dword, byte *);
 
 // Draws the sixth placement type. It does the same as draw_placement_type_4.
 void __stdcall draw_placement_type_5(long tag, long context, long first, long second,
@@ -3022,14 +2988,7 @@ void __stdcall draw_placement_type_5(long tag, long context, long first, long se
 
 void render_queue_add_material(short group, long tag, real distance, long level, long kind,
     dword and_mask, dword or_mask, t_41640_fill fill, dword value, void *context);
-point3f *placement_unpack_position(dword a, dword b, dword c, point3f *out);
-struct s_frustum_set_view;
-bool frustum_set_test_sphere(s_frustum_set_view const *set, long section_index,
-    point3f const *center, real radius, bool *contained);
-real distance3d(point3f const *a, point3f const *b);
 real g_placement_draw_distance_table[3];
-struct s_visible_cluster_bits_view;
-bool visibility_cluster_is_visible(long index, s_visible_cluster_bits_view const *data);
 
 // Queues placed models in visible octree cells with loaded geometry and a visible cluster and sphere.
 // The distance to the sphere's center minus its radius must be below the limit for its class.
@@ -3104,10 +3063,6 @@ void placement_submit_visible(void)
     }
 }
 
-void light_build_projection_constants(s_view_source *source, s_view_result *result, s_view_camera *camera,
-    s_view_flags *flags, vector3f const *first, vector3f const *second, real scale,
-    long *mode, vector4f *old_first, vector4f *old_second);
-bool view_project_sphere(s_view const *view, point3f const *point, s_bounds3d *bounds, real radius);
 struct short_rect { short v0, v1, v2, v3; };
 struct short_rect_pair { short_rect a, b; };
 struct s_display_setup
@@ -3115,15 +3070,12 @@ struct s_display_setup
     byte flag;
     short_rect_pair screen_rectangles;
 };
-extern s_display_setup g_render_display_setup;
 
 PRIVATE __forceinline real light_clamp_value(real value, real lower, real upper)
 {
     return value < lower ? lower : value > upper ? upper : value;
 }
 
-void matrix4x3_from_forward_and_up(transform4x3f *out, vector3f const *forward, vector3f const *up);
-extern vector3f *g_real_math_down3d;
 struct s_collision_test_result
 {
     long type;
@@ -3133,8 +3085,6 @@ struct s_collision_test_result
     short surface_type_index;
     byte unknown26[0x5c - 0x26];
 };
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-    long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 
 // Orients a corner with the object and lifts it 0.001 units above its position relative to the hit point.
 PRIVATE __forceinline void shadow_corner(transform4x3f const *matrix, point3f const *offset, point3f const *origin,
@@ -3366,9 +3316,6 @@ void light_begin_rendering(long resource_index, s_view_source *source, s_view_ca
 
 
 struct s_masked_list;
-bool __stdcall weather_particles_update(byte *state, byte const *definition, real remaining);
-bool __stdcall weather_layer_draw(void *state);
-bool __stdcall weather_particles_render(void *state);
 
 struct s_motion_cluster_list
 {
@@ -3499,9 +3446,7 @@ void weather_update_and_render()
 
 __declspec(noinline) bool lightmap_matches_structure();
 __declspec(noinline) byte object_shadows_are_enabled();
-void render_target_set_size(long index, dword width, dword height);
 bool __stdcall object_shadow_render(long index, real alpha);
-extern byte g_object_shadows_rendering;
 byte g_object_shadow_round_setup_due;
 
 // Tries each ranked caster with its current strength. The shadow draw multiplies that strength by
@@ -3530,10 +3475,6 @@ void __stdcall object_shadows_render(long mode)
 
 
 
-
-extern s_record_pool *g_object_lighting_cache_pool;
-extern long g_render_cache_view_index;
-long __stdcall object_cached_state_acquire(long object_index);
 
 // Reads the level saved by object_render_state_set_detail_level. An invalid view index returns -1.
 // For a valid view the caller relies on object_cached_state_acquire succeeding.
@@ -3618,11 +3559,6 @@ long object_choose_detail_level(long object_index, real distance, real const *de
 }
 
 
-struct s_camera;
-real arccosine_clamped(real cosine);
-bool render_project_displacement(vector3f const *d, point3f const *a, s_camera const *camera,
-    point2f const *scale, bool perspective, bool negate, point2f *out);
-
 #ifndef PIN
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 #endif
@@ -3699,22 +3635,7 @@ s_light_definition_storage g_light_definition_storage = {{{
 s_filter_buffer_storage g_filter_buffer_storage;
 
 extern byte g_transparent_objects_rendering, g_first_person_rendering;
-void render_state_set_stipple_mode(short mode);
-void render_state_set_stencil_mode(short mode);
-extern s_record_sources *g_render_active_mode_sources;
 extern long g_render_active_mode, g_render_mode_target;
-extern void *g_render_active_mode_group;
-void shadow_compare_states_begin();
-void render_mode_draw_queue();
-void render_mode_end();
-bool __stdcall render_mode_begin_pass(long mode);
-void __stdcall render_target_clear(dword flags, dword color, real depth, byte stencil);
-bool visibility_submit_object(s_bit_vector_pool *state, short index, bool flag, long *bounds, long context, bool final);
-void __stdcall visible_entries_queue_marked_parts(long group, dword selection_mask, long level);
-void shadow_map_fit_window(real const *window, real const *bounds);
-void render_queues_build(long mode);
-
-extern long g_object_shadow_marker_count;
 
 // Draws a queued pass only if both the group and caller enable it. Sets stencil mode even if skipped.
 PRIVATE __forceinline void draw_source_pass_r18(long group, long mode, bool extra_enabled, bool depth, bool normal_cull, long target, bool filter)
@@ -3803,27 +3724,7 @@ void light_render_marked_object_shadows()
 
 
 #include "index_cache_storage.h"
-long object_definition_attachment_marker(long object, short node);
-struct s_light_frame_ab;
-struct s_light_shape_ab;
-struct s_light_projection_ab;
-struct s_visibility_lists_flags_view;
-struct s_view_camera;
-struct s_view_source;
 extern long g_first_person_light_count;
-bool light_prepare_for_render(long light, s_light_shape_ab *shape, bool respect_engine);
-void __stdcall light_shape_build_projections(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count);
-s_bit_vector_pool *visibility_query_run(long kind, long mask, byte const *projections, long count,
-    byte const *origin, real radius, void *filter, bool flag, real plane_offset, long bsp);
-bool first_person_weapon_get_marker(long object, long marker, point3f *position, vector3f *forward, vector3f *up);
-real vector3f_make_perpendicular_to_axis(vector3f const *direction, vector3f *up);
-void light_mark_shadow_casters(long light, long tag, s_visibility_lists_flags_view *visibility, long parent, long root, bool flag, bool *special);
-void visibility_object_lists_add_light_carrier(s_bit_vector_pool *visibility, bool flag, long parent);
-void visible_geometry_reset();
-void visibility_submit_clusters(s_bit_vector_pool const *visibility);
-void __stdcall visibility_submit_instances(s_bit_vector_pool *visibility);
-void visibility_submit_objects(s_bit_vector_pool *visibility, bool enabled);
-void visible_entries_mark_parts();
 void light_render(long tag, s_view_camera *camera, long resource, s_view_source *source, bool special, real weight);
 
 // For lights above 0.07 strength, positions eligible lights from first person weapon markers,
@@ -3885,10 +3786,6 @@ void light_lights_draw_all()
     }
 }
 
-void __stdcall render_target_copy_screen(long target, bool multiple);
-void __stdcall visible_entries_queue_parts(long group, dword selection_mask, long level,
-    dword and_mask, dword or_mask, dword fallback_and_mask, dword fallback_or_mask, bool force);
-
 
 // Draws one depth-sorted group for an object with an extra overlay shader, over a copy of the scene.
 // @retail 0x423c0
@@ -3914,9 +3811,6 @@ void __stdcall overlay_object_render(void *payload)
     group.first = 0;
     group.flags = group.saved_flags;
 }
-
-void light_shadow_set_constants(byte const *state, byte const *matrix, byte const *tag);
-void __stdcall render_depth_planes_apply(real x, real y);
 
 
 
@@ -4005,34 +3899,8 @@ void __stdcall transparent_objects_render(void *payload)
 }
 
 #include "depth_parameters_storage.h"
-extern long g_render_layer_identifier;
-extern byte g_water_refraction_captured;
-bool depth_range_apply_parameters(s_render_depth_layer const *parameters);
 bool screen_transition_render();
-bool game_engine_view_is_blacked_out();
-void decals_draw_layer(long mode);
 void __stdcall object_shadows_render(long mode);
-void fog_layers_draw();
-void fog_sheets_draw(bool first, bool second);
-bool render_queue_stage_is_empty(long bit, s_record_sources const *data);
-bool __stdcall water_render(bool render, bool clear);
-void lens_flares_submit_for_view(bool enabled);
-void liquids_submit_visible();
-void game_engine_render_world_for_player();
-void __stdcall contrails_queue_all_ribbons(dword mask);
-void transparent_queue_draw();
-long camera_get_view_type(long local_player);
-bool local_player_is_active(long local_player);
-long player_get_index(long local_player);
-long unit_inventory_weapon_index(long unit, short slot);
-void crosshair_capture_draw(point2f const *scale);
-bool first_person_geometry_draw(long mode, bool single_pass);
-bool first_person_geometry_draw_lights(long mode);
-bool transparent_queue_draw_and_empty();
-void lens_flares_test_visibility();
-void visibility_slots_read_results();
-void __stdcall screen_effects_draw(bool finish, bool blur);
-bool scene_restore_main_target();
 
 // Runs the view's passes from depth and lighting through weather and filters. A filter_mode of 0 draws
 // the whole view. Depth of field draws beyond transition with the sky in mode 1, then nearer geometry
@@ -4160,19 +4028,10 @@ void __stdcall render_view_passes(long frame_mode, bool draw_ui, bool world_effe
     scene_restore_main_target();
 }
 
-extern byte *g_render_globals_definition;
-real game_time_get_seconds();
 typedef bool (__stdcall *t_34770_begin)(long);
 typedef bool (__stdcall *t_34770_vertex)(long, real const *, real const *, real *, long);
 typedef void (__stdcall *t_34770_end)(long);
 void screen_quad_draw(t_34770_begin begin, real const *bounds, t_34770_vertex vertex, t_34770_end end, long user);
-bool __stdcall screen_transition_distort_begin(long context);
-bool __stdcall screen_transition_copy_begin(long context);
-bool __stdcall screen_transition_blur_begin(long context);
-bool __stdcall screen_transition_vertex(long mode, real const *bounds, real const *t, real *out, long unused);
-void __stdcall screen_transition_draw_bitmap(long tag, long bitmap, real const *source, real const *destination, long mask, color3f const *color, real strength, bool blend, bool inverse, bool alternate_target, bool screen_target, bool simple, bool preserve_alpha);
-void __stdcall screen_transition_draw_rotating_layers(long tag, long first_bitmap, real first_alpha, real first_angle, real first_scale, long second_bitmap, real second_alpha, real second_angle, real second_scale, bool screen_target);
-void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha);
 PRIVATE __forceinline real screen_transition_get_game_time()
 {
     real result;
@@ -4182,8 +4041,6 @@ PRIVATE __forceinline real screen_transition_get_game_time()
         result = 0.0f;
     return result;
 }
-
-void render_target_clear_full_screen();
 
 // Draws the transition and reports whether it remains active. Timed transitions reset at full progress.
 // With an external progress value the transition stays active even at 1.
@@ -4337,20 +4194,6 @@ bool screen_transition_render()
 
 byte g_simple_shadow_states_ready;
 byte *g_object_shadow_light_settings;
-extern vector3f *g_real_math_backward3d;
-bool object_can_be_rendered(long object_index, bool *out);
-byte *__stdcall object_render_state_get_lighting(long object_index);
-bool simple_shadow_begin();
-void __stdcall object_shadow_bounds_extend(long index, point3f const *origin, vector3f const *axis, real *radial, real *axial);
-struct s_light_definition_ab;
-void light_pass_flag_set(long bit, bool value);
-void light_shape_from_definition(s_light_definition_ab const *definition, s_light_shape_ab *shape);
-void light_shape_compute_extents(s_light_frame_ab const *frame, s_light_shape_ab *shape, s_light_definition_ab const *definition);
-struct s_visibility_object_lists;
-void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long object, bool value, dword flags);
-void __stdcall visible_geometry_collect(bool enabled);
-void shadow_map_blur();
-void light_pass_end();
 
 // The macro repeats the sign test at each use to match the original's code.
 #define object_shadow_absolute_value(value) ((value) >= 0.0f ? (value) : 0.0f - (value))

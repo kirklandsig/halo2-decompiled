@@ -11,13 +11,20 @@
 #include <math.h>
 #include <string.h>
 
-struct s_player_appearance;
-void player_appearance_encode(s_bitstream *stream, s_player_appearance const *appearance);
-bool player_appearance_decode(s_bitstream *stream, s_player_appearance *appearance);
-struct s_effect_owner;
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-bool game_engine_get_player_colors(s_player_appearance const *appearance, short team_index, color3f *colors);
-void __stdcall unit_strip_weapons(long unit_index);
+#include "network_session_codecs.h"
+#include "object_transforms.h"
+#include "game_engine_player_colors.h"
+#include "unit_object_type.h"
+#include "simulation_entity_object.h"
+#include "simulation_entity_identifier.h"
+#include "object_creation.h"
+#include "bitstream_vectors.h"
+#include "simulation_player_control_encoding.h"
+#include "bitstream_reading_and_writing.h"
+#include "map_tags_and_load_progress.h"
+#include "object_surface_lighting.h"
+#include "unit_active_camouflage.h"
+#include "simulation_entity_create.h"
 
 /* The replicated state of a unit (0xf8 bytes). What comes before controlling_player_index is the state that
    all objects share. Each group of fields has a bit in the update flags:
@@ -220,7 +227,6 @@ static __forceinline real unit_update_dequantize_real(long value, long maximum, 
 }
 
 inline bool vector3f_is_unit_length(vector3f const *vector);
-real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction);
 
 // Reads the groups present and sets their flag bits. Rejects an invalid shared update, simultaneous
 // player and actor control, an invalid seat or aim, or both hands selecting the same slot other than -1.
@@ -356,10 +362,6 @@ static __forceinline void stream_write_scaled_real(s_bitstream *stream, real val
 
 class c_replication_entity_channel;
 __declspec(noinline) bool replication_entity_is_known_to_peer(c_replication_entity_channel *channel, long handle);
-void scenario_object_name_encode(long object_name, s_bitstream *stream);
-void bitstream_write_number_checked(s_bitstream *stream, dword value, long bits);
-void bitstream_write_flag(s_bitstream *stream, bool value);
-void bitstream_write_direction(s_bitstream *stream, vector3f const *direction);
 
 // Separate copies of stream_write_checked and stream_write_bit match the original's code.
 static __forceinline void unit_update_write_checked(s_bitstream *stream, dword value, long bits)
@@ -476,15 +478,6 @@ bool c_unit_type::v14(long is_creation, long requested_flags, long written_flags
     return result;
 }
 #pragma inline_depth(255)
-
-__declspec(noinline) void *cache_tag_get_in_group(long group, long tag_index);
-void unit_follow_network_controller(long unit_index);
-void unit_follow_network_seat(long unit_index);
-void unit_set_aim_and_look(long unit_index, vector3f *direction);
-void __stdcall unit_replace_slot_weapon(long unit_index, long slot_index, long definition_index, short objective_index, dword const *weapon_selection);
-void unit_update_weapon_ammunition(long unit_index, long loaded_round_count, long reserve_round_count, real heat, long slot_index);
-void unit_end_active_camouflage(long unit_index, real rate);
-void simulation_entity_mark_changed(long entity_index, dword mask);
 
 static __forceinline byte *unit_update_get_object(long object_index)
 {

@@ -5,15 +5,13 @@
 #include "havok_component_query_volumes.h"
 #include <float.h>
 #include <new>
+#include "havok_world.h"
+#include "havok_component_model_bodies.h"
+#include "havok_contact_mass_scaling.h"
+#include "vehicles.h"
+#include "vehicle_contact_bounds.h"
 
-extern hkWorld *g_physics_simulation_world;
-
-long __stdcall havok_component_build_from_model(s_havok_component *component, bool first, bool second, bool third);
 __declspec(noinline) void havok_component_object_matrix_get(s_havok_component *component, transform4x3f *result);
-struct s_havok_transform;
-void havok_transform_from_matrix(s_havok_transform *result, transform4x3f const *matrix);
-bool vehicle_is_disabled_by_damage(long object_index);
-bool vehicle_get_contact_query_bounds(s_havok_component *component, void const *definition_physics, void *buffer);
 
 // Each set holds up to eight friction point spheres. slot10 returns the number of sets.
 class c_havok_vehicle_shape_list

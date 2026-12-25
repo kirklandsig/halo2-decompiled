@@ -6,10 +6,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-void hud_message_queue_text(long player_index, word const *text);
-void __fastcall hud_messages_clear_all(void);
+#include "localized_string_tables.h"
+#include "hud_message_display.h"
 
 /* Both helpers are inlined at every call to match the original's code.
    The result is the first occupied slot from 0 to 3, or NONE if all four are empty. */

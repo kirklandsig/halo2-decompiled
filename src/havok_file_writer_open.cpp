@@ -3,8 +3,7 @@
 // The buffered writer retains the file stream, so the factory drops its own reference.
 #include "havok_stdio_writer.h"
 #include "havok_stream_services.h"
-
-bool __cdecl havok_object_is_cache_resident(long value);
+#include "havok_reference.h"
 
 // @retail 0x2d79c0
 c_havok_stream_writer *c_havok_file_stream_factory::open_writer(const char *name)

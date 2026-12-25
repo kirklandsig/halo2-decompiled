@@ -61,5 +61,36 @@ typedef char assert_current_preferences[(offsetof(s_global_preferences_globals, 
 
 extern s_global_preferences_globals global_preferences_globals;
 
+/* Looks up the last variant by name and returns its file index. If the lookup fails, the buffer receives
+   default Slayer settings and the function returns NONE. */
+long __stdcall global_preferences_get_game_variant(byte *buffer);
+
+/* Waits for any pending write before saving newer changes and flushing the file. */
+void __fastcall global_preferences_flush(void);
+
+/* Remembers the name of the profile a controller uses, to be saved with the preferences. */
+void __fastcall global_preferences_set_profile_name(long index, wchar_t const *name);
+
+/* Finds the saved profile whose name the preferences keep for a controller. */
+void __fastcall global_preferences_get_profile_index(long *profile_index, long controller_index);
+
+void __fastcall global_preferences_set_game_variant_name(wchar_t const *name);
+
+/* Remembers the index of the playlist chosen last, unless it is -1. */
+void __fastcall global_preferences_set_playlist(long value);
+
+/* Remembers the difficulty chosen for the solo campaign, kept between 0 and 3. */
+void __fastcall global_preferences_set_solo_difficulty(long value);
+
+void __fastcall global_preferences_get_solo_difficulty(long *value);
+
+/* Remembers the campaign difficulty chosen in the lobby, kept between 0 and 3. */
+void __fastcall global_preferences_set_lobby_difficulty(long value);
+
+void __fastcall global_preferences_get_lobby_difficulty(long *value);
+
+/* A short read, a version mismatch or a bad signature restores defaults. If the file opened, the game
+   tries to save those defaults and queues a resize to one preferences record. */
+void __fastcall global_preferences_initialize(void);
 
 #endif

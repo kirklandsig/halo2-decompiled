@@ -5,6 +5,7 @@
 #include "havok_bsp_shape_owner.h"
 #include "havok_bsp_rigid_body.h"
 #include <new>
+#include "game_state_module_callbacks.h"
 
 // The allocator returns a block of size bytes. The tag identifies its use.
 class c_havok_block_allocator
@@ -66,11 +67,8 @@ public:
 };
 
 struct s_havok_body_observer_list;
-extern s_havok_body_observer_list *g_havok_bsp_rigid_body;
 // This flag enables the wrapper around the level's shape. It stays set throughout the game.
 volatile byte g_havok_bsp_wrap_shape_enabled = 1;
-c_shape_owner *havok_bsp_create_shape_owner(c_havok_reference_counted *collection);
-void havok_entity_component_index_set(hkEntity *entity, long component_index);
 
 // Creates the level's fixed body (dynamics mode 7) with no object component (NONE). The value 0xcabcabb0
 // marks the tree shape and its wrapper for havok_cd_body_shape_key_get. The body keeps its own reference.

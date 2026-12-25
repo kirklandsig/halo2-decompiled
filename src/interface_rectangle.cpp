@@ -8,8 +8,7 @@
 #include "globals.h"
 #include "interface_rectangle.h"
 #include <string.h>
-
-void __stdcall interface_quad_draw(void const *request, void const *vertices);
+#include "render_device.h"
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)

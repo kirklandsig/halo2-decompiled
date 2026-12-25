@@ -21,6 +21,7 @@
 #include "unit_requests.h"
 #include <math.h>
 #include <string.h>
+#include "record_pool.h"
 
 typedef long string_handle;
 

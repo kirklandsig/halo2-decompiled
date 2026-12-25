@@ -4,8 +4,7 @@
 #include "havok_reference_base.h"
 #include "havok_sized_reference.h"
 #include "havok_text_stream.h"
-
-void callback_empty();
+#include "game_subsystem_callbacks.h"
 
 class c_havok_startup_hook : public c_havok_reference_base
 {

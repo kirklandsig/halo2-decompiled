@@ -1,0 +1,31 @@
+/* Angles between vectors, in radians, and vectors perpendicular to a given one. */
+
+#ifndef VECTOR_ANGLE_AND_PERPENDICULAR_H
+#define VECTOR_ANGLE_AND_PERPENDICULAR_H
+
+#include "base_definitions.h"
+
+union vector2f;
+union vector3f;
+
+/* Returns the angle from one flat unit vector to another, negative when it turns clockwise. */
+real __fastcall vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
+
+/* Returns the angle between two flat vectors of any length, or 0 when one has no length. It works from the
+   cosine of twice the angle, which needs no square root. */
+real __fastcall vector2f_angle_between(vector2f const *a, vector2f const *b);
+
+/* Returns the angle between two vectors of any length, or 0 when one has no length. It works like
+   vector2f_angle_between. */
+real __fastcall vector3f_angle_between(vector3f const *a, vector3f const *b);
+
+/* Returns the angle between two unit vectors, and exactly 0 when their bits match. */
+real __fastcall unit_vector3f_angle_between(vector3f const *a, vector3f const *b);
+
+/* Gives some vector perpendicular to the one given, not normalized. */
+vector3f *__fastcall vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
+
+/* For a unit forward vector, returns the perpendicular closest to world up. */
+vector3f *__fastcall vector3f_get_up_for_forward(vector3f const *v, vector3f *out);
+
+#endif

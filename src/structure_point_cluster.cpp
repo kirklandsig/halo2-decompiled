@@ -4,9 +4,8 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
-
-struct s_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
+#include "structure_point_cluster.h"
+#include "structure_cluster_portals.h"
 
 struct s_structure_cluster_lookup_view
 {

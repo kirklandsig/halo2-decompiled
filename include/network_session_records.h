@@ -413,8 +413,6 @@ bool network_session_parameters_set_value49a1(c_network_game_session *session, c
 bool network_session_parameters_set_value5dd0(c_network_game_session *session, short value);
 bool network_session_parameters_set_value498c(c_network_game_session *session, long value);
 bool network_session_start_countdown(c_network_game_session *session, bool start, long countdown, long mode, const long *time);
-void network_session_set_mode(c_network_game_session *session, long mode);
-bool network_session_host_set_value49f8(c_network_game_session *session, long value);
 bool network_session_get_key(c_network_game_session *session, s_session_id *id, byte *key, long *key_index, long *local);
 struct s_parameters_part;
 bool network_session_get_data5ddc(c_network_game_session *session, s_parameters_part *data);

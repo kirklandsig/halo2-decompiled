@@ -18,4 +18,27 @@ bool object_or_parent_hidden(long object_index);
 s_location *object_get_root_location(long object_index, s_location *location);
 void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
 
+struct s_object;
+
+/* Returns the region count and three optional arrays. states holds current permutations, a holds the
+   permutations saved by object_choose_permutations and b holds 8-byte change records. */
+void __fastcall object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
+
+/* Reads one of an object's current tint colors; returns false when it has no such color. The object holds
+   its base colors followed by as many current ones, at markers_offset. */
+bool __fastcall object_get_tint_color(long object_index, long index, point3f *out);
+
+/* Returns an object if its index is still valid and its type is in the mask, or NULL. */
+s_object *__fastcall object_try_get(long object_index, dword type_mask);
+
+/* Works like object_try_get. Masking the index to 16 bits makes the extra index >= 0 test always true. */
+s_object *__fastcall object_try_get_bounded(long object_index, dword type_mask);
+
+/* Climbs from an object to its parent as long as the object is one that the parent's model variant
+   created, and returns the object where that ends. */
+long __fastcall object_get_controlling_parent(long object_index);
+
+/* Returns the topmost parent of an object. */
+long __fastcall object_get_root(long object_index);
+
 #endif

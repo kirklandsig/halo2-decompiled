@@ -16,6 +16,9 @@
 #include "saved_preferences.h"
 #include <xtl.h>
 #include <string.h>
+#include "font_character_loading.h"
+#include "fixed_hash_table.h"
+#include "record_pool.h"
 
 /* These structures describe the hash table in fixed_hash_table.cpp. */
 struct hash_node
@@ -42,14 +45,6 @@ struct hash_table
 __declspec(noinline) hash_table *fixed_hash_table_allocate(const char *name, long data_size, long bucket_count,
 	dword (__stdcall *hash_proc)(const void *key), bool (__stdcall *compare_proc)(const void *key_a, const void *key_b),
 	long maximum_count, c_data_allocator *allocator);
-bool hash_table_insert_copy(hash_table *table, void *key, const void *data);
-hash_node *hash_table_lookup_node(hash_table *table, void *key);
-bool hash_table_remove(hash_table *table, void *key);
-
-bool async_task_set_priority(long job, long priority);
-long async_count_pending_tasks(void);
-void global_preferences_flush(void);
-long font_character_decode_pixels(long size, void const *pixels, void *destination);
 
 extern c_data_allocator *g_memory_virtual_allocator;
 
@@ -124,8 +119,6 @@ struct s_font_cache_flags
 	dword create : 1;
 };
 
-long font_cache_get_character(long font_index, long character, s_font_cache_flags flags);
-bool font_cache_character_load_pixels(long datum_index, s_font_cache_flags flags);
 PRIVATE long font_cache_find_character(long font_index, long character);
 PRIVATE long font_cache_new_character(long font_index, long character);
 PRIVATE void font_cache_delete_character(long datum_index);

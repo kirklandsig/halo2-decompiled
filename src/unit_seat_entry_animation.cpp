@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "unit_seat_entry_animation.h"
 
 struct s_unit_animation_offset_view
 {

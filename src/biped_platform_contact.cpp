@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "biped_platform_contact.h"
 
 struct s_biped_platform_header
 {

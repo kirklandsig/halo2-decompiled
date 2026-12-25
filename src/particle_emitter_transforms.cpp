@@ -3,11 +3,12 @@
 
 #include "base_definitions.h"
 #include "effects.h"
+#include "particle_emitter_transforms.h"
+#include "collision_shape_tests.h"
+#include "record_pool.h"
 
 struct s_particle_emitter_offsets;
 struct s_particle_emitter_frame;
-
-void particle_emitter_set_transform(s_particle_emitter_offsets *object, s_particle_emitter_frame *frame, transform4x3f const *source);
 
 /* a particle location; flags is not 0 when it belongs to a first person model */
 struct s_particle_location_frame_view

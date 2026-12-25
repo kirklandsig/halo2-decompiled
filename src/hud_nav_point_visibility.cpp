@@ -3,13 +3,10 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-
-struct s_collision_test_result;
-bool local_player_is_active(long local_player_index);
-long player_get_index(long local_player_index);
-long object_get_root(long object_index);
-bool collision_trace_between_points(long flags, point3f const *point0, point3f const *point1,
-	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
+#include "hud_nav_point_visibility.h"
+#include "local_player_lookup.h"
+#include "object_queries.h"
+#include "collision_queries.h"
 
 struct s_nav_point_trace_result
 {

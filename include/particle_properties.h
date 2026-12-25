@@ -26,4 +26,14 @@ struct s_particle_property
 
 real particle_evaluate_scalar_property(s_particle_property const *property, real const *values);
 
+struct color3f;
+struct s_particle_rate_definition;
+
+/* Evaluates a property that is a color: the curve's value, changed by the modifier, picks the color. */
+void __fastcall particle_evaluate_color_property(
+	s_particle_property const *property, real const *values, color3f *color);
+
+/* Returns how many particles an emitter makes per second. The property gives the number per 1/30 second. */
+real __fastcall particle_emitter_get_rate(s_particle_rate_definition const *definition, real const *values);
+
 #endif

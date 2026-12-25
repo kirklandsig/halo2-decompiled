@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "ui_widget_base.h"
+#include "record_pool.h"
 
 /* Returns the slot after a slot: the first after NONE, and NONE after the last. */
 // @retail 0x190262

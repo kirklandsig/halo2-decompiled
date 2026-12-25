@@ -7,8 +7,10 @@
 #include "havok_components.h"
 #include <math.h>
 #include <xmmintrin.h>
-
-bool __cdecl havok_object_is_cache_resident(long value);
+#include "havok_contact_speed_limiter.h"
+#include "havok_reference.h"
+#include "havok_contact_listener_free.h"
+#include "havok_contact_impact.h"
 
 class c_havok_world_contact_listener;
 class hkWorld;
@@ -54,9 +56,6 @@ public:
 };
 
 typedef c_havok_world_removal_listener c_havok_world_release_listener;
-
-struct s_havok_contact_listener_block;
-void __cdecl havok_contact_listener_free_block(s_havok_contact_listener_block *object);
 
 class c_havok_contact_speed_limiter : public c_havok_referenced_object, public c_havok_contact_event_listener, public c_havok_world_release_listener
 {
@@ -178,10 +177,6 @@ struct s_havok_contact_event
 	s_havok_new_contact_state *state;
 	float closing_speed;
 };
-
-struct s_component_contact_pair;
-bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pair, hkEntity *moving,
-	hkEntity *opposing, real limit, real reduction, real approach);
 
 struct s_havok_body_motion_control : hkRigidBody
 {

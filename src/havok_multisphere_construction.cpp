@@ -3,6 +3,7 @@
 // ray tests as a sphere set in a physics model. This file also provides the triangle description callback.
 
 #include "allocated_primitive_shapes.h"
+#include "havok_multisphere_construction.h"
 
 // The shape has room for eight spheres. The constructor copies the description's count without checking it.
 // @retail 0x2fca10

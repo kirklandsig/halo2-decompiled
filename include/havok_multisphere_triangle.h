@@ -7,8 +7,7 @@
 #include "shape_pair_queries.h"
 #include <stddef.h>
 #include <xmmintrin.h>
-
-void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out);
+#include "havok_triangle_distance_queries.h"
 
 // The three corners begin at byte offset 16.
 struct s_havok_multisphere_triangle_corners

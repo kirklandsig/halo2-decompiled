@@ -4,6 +4,7 @@
 #include "havok_components.h"
 #include "havok_shape_extents.h"
 #include <new>
+#include "havok_rigid_body_factory.h"
 
 class c_havok_block_allocator
 {

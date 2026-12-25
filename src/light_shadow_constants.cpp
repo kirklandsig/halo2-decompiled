@@ -12,11 +12,10 @@
 #include <xtl.h>
 #include <math.h>
 #include "vector_products.h"
-
-void texture_stages_apply(void);
-void render_target_set_size(long index, dword width, dword height);
-long real_ceiled_to_long(real value);
-extern real g_shadow_map_vertex_constants[36];
+#include "light_shadow_constants.h"
+#include "render_device.h"
+#include "render_targets.h"
+#include "view_projection_and_weather.h"
 
 /* The matrix supplies the light frame, state holds the beam shape and tag holds the light definition.
    Depth scales by the inverse of the far distance. Only projection mode 1 includes the origin offset. */

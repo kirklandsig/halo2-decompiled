@@ -2,6 +2,7 @@
 // Havok (third-party physics library): the type descriptor at the root of all described types. It has a name
 // only; other descriptors point to it as their parent.
 #include "havok_type_descriptor.h"
+#include "havok_base_type_descriptor.h"
 
 char const *g_havok_base_type_descriptor_name = "hkSerializable";
 c_havok_type_descriptor g_havok_base_type_descriptor((long)g_havok_base_type_descriptor_name, 0, 0, 0, 0, 0, 0, 0);

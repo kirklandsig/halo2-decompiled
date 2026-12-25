@@ -15,6 +15,43 @@
 #include "player_queries.h"
 #include "online_presence_clear.h"
 
+#include "object_queries.h"
+#include "simulation_entity_create.h"
+#include "player_lifecycle.h"
+#include "player_control_view.h"
+#include "player_interaction.h"
+#include "biped_interactions.h"
+#include "bipeds.h"
+#include "game_allegiances.h"
+#include "damage.h"
+#include "player_powerup_time.h"
+#include "hud_prompts_and_item_messages.h"
+#include "simulation_event_senders.h"
+#include "equipment.h"
+#include "object_deletion.h"
+#include "render_light_setup.h"
+#include "unit_object_type.h"
+#include "unit_dual_wielding.h"
+#include "unit_eye_position.h"
+#include "devices.h"
+#include "game_state_module_callbacks.h"
+#include "simulation_world_and_updates.h"
+#include "first_person_user_unit.h"
+#include "game_engine_shared_rules.h"
+#include "vehicle_overturn_test.h"
+#include "unit_weapon_queries.h"
+#include "weapons.h"
+#include "resource_requests.h"
+#include "game_loop.h"
+#include "ai.h"
+#include "player_hints.h"
+#include "first_person_users.h"
+#include "map_tags_and_load_progress.h"
+#include "object_transforms.h"
+#include "object_creation.h"
+#include "player_on_foot.h"
+#include "unit_facing_axes.h"
+
 /* the players (g_player_records, 0x21c bytes each) */
 struct s_tail_player
 {
@@ -99,10 +136,6 @@ struct s_view_globals
 	s_view_entry entries[4];
 };
 
-struct s_object;
-s_object *object_try_get_bounded(long object_index, dword type_mask);
-point3f *object_get_world_position(long object_index, point3f *result);
-
 static inline s_tail_player *tail_player_get(long player_index)
 {
 	return (s_tail_player *)g_player_records->data + (player_index & 0xffff);
@@ -113,13 +146,6 @@ static inline s_tail_object *tail_object_get(s_record_pool *pool, long object_in
 	return (s_tail_object *)((s_tail_object_header *)pool->data)[object_index & 0xffff].object;
 }
 
-void player_set_unit(long player_index, long unit_index);
-void player_control_on_object_deleted(long datum_index);
-void players_update_dead_flags(void);
-
-bool __stdcall player_can_trade_weapons(long player_index, long object_index);
-long __stdcall biped_choose_melee_target(long unit_index, long object_index, long previous_index);
-bool game_is_team_hostile(short team_a, short team_b);
 bool player_interaction_keep_better_target(long player_index, s_target_candidate *candidate, s_target_candidate *best);
 
 /* the object fields player_interaction_consider_biped reads */
@@ -164,17 +190,6 @@ void player_interaction_consider_biped(long object_index, long player_index, s_t
 		}
 	}
 }
-
-bool object_start_shield_overcharge(long unit_index);
-bool object_heal(long unit_index);
-void player_request_shield_overcharge_flash(long player_index);
-void player_request_camouflage_flash(long player_index);
-void player_request_healing_flash(long player_index);
-bool player_powerup_add_time(long player_index, short effect, short ticks);
-void __stdcall hud_message_show_item_pickup(long definition_index, long local_index);
-void simulation_event_send_pickup_powerup(long unit_index, long definition_index);
-void equipment_play_object_pickup_sound(long object_index);
-void __stdcall object_request_deletion(long object_index);
 
 /* game ticks in the given number of seconds, rounded */
 static inline long game_seconds_to_ticks_round(real seconds)
@@ -495,8 +510,6 @@ struct s_horizontal_axes
 	vector3f left;
 };
 
-real vector3f_normalize_get_length(vector3f *v);
-
 static __forceinline void horizontal_left_set(real i, real j, vector3f *left)
 {
 	left->i = 0.0f - j;
@@ -557,10 +570,6 @@ void __stdcall players_on_object_deleted(long object_index)
 	player_control_on_object_deleted(object_index);
 }
 
-short __stdcall unit_find_next_weapon_slot(long unit_index, long state_name, short slot, short direction);
-long unit_find_unused_weapon(long unit_index);
-bool unit_is_dual_wielding(long unit_index);
-
 // Allows automatic pickup if no weapon can be readied in the main hand. Outside multiplayer, it also
 // allows pickup if the unit has no spare weapon and is not wielding two weapons.
 // @retail 0x150dd0
@@ -600,10 +609,6 @@ struct s_player_motion_control
 	byte unknown4c[0x7c - 0x4c];
 };
 
-struct s_unit_control_input;
-void unit_control_state_set_defaults(s_unit_control_input *state);
-void unit_apply_control_state(long object_index, void *control);
-
 // Gives the unit neutral controls that keep its present directions, while player input is off.
 // @retail 0x150790
 void unit_apply_idle_control(long unit_index)
@@ -625,10 +630,6 @@ struct s_player_target_object
 	byte unknown40[0x168 - 0x40];
 	vector3f direction;
 };
-
-void unit_get_eye_position(long unit_index, point3f *position);
-bool control_is_usable_from_direction(long control_index, vector3f const *direction);
-bool device_can_be_operated(long device_index);
 
 // Offers a control if the player's gaze intersects it from a usable side and the device can be operated.
 // @retail 0x1516c0
@@ -668,8 +669,6 @@ struct s_player_pickup_definition
 	byte unknown00[0x290];
 	short type;
 };
-
-bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index, bool *modes);
 
 /* Two of the four answers of unit_get_weapon_pickup_options, for the main and the other hand. The first two
    answers say whether the hand can take the weapon, the last two whether it can swap for it. */
@@ -744,15 +743,6 @@ struct s_player_census_counts
 	byte unknown97;
 	long local_machine_index;
 };
-
-extern byte g_simulation_loading_game_state;
-
-class c_simulation_world_state;
-void simulation_world_remove_player(c_simulation_world_state *world, long player_index);
-void object_wake_with_parents(long object_index);
-void player_control_set_unit(long user_index, long unit_index);
-void first_person_user_set_unit(long unit_index, long user_index, long character_index);
-void game_engine_on_player_left(long player_index);
 
 // Detaches the player from the unit, releases the user and controller slots and records the departure time.
 // @retail 0x152df0
@@ -842,10 +832,6 @@ struct s_player_target_unit
 	word is_flipping : 1;
 	word : 9;
 };
-
-__declspec(noinline) bool vehicle_is_overturned(long object_index);
-bool unit_is_charging_weapon(long unit_index);
-short __stdcall unit_get_enterable_seat(long unit_index, long object_index, long *target_index, short *seat_index);
 
 void player_interaction_consider_vehicle(long object_index, long player_index, s_target_candidate *best);
 
@@ -1048,9 +1034,6 @@ static __forceinline dword player_weapon_flags(s_tag_instance *tags, long weapon
 	return ((s_player_weapon_definition *)tags[weapon->definition_index & 0xffff].bytes)->flags;
 }
 
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
-bool weapon_can_dual_wield(long weapon_index);
-
 // Riding blocks both hands. A held weapon with flag bit 3 blocks its hand. The two-weapon limit
 // excludes weapons with bit 4 set. If the new weapon supports dual wielding, the limit also excludes
 // the off-hand weapon when it is both held and selected for that hand.
@@ -1120,13 +1103,6 @@ static __forceinline bool unit_pickup_request(long unit_index, long weapon_index
 	*(short *)(request.arguments + 4) = mode;
 	return unit_request_dispatch(unit_index, &request);
 }
-
-void simulation_event_request_vehicle_flip(long first, long second);
-void simulation_event_request_weapon_drop(long index, short slot);
-void simulation_event_request_weapon_put_away(long index, short slot);
-bool __stdcall unit_put_away_hand_weapon(long unit_index, short hand, bool flag);
-struct s_cluster_visibility_bits_view;
-void cluster_get_visible_clusters(short index, s_cluster_visibility_bits_view const *table, dword *output);
 
 // Makes the player turn over the target vehicle, or asks the host to; false if that is not the target.
 // @retail 0x151c10
@@ -1221,9 +1197,6 @@ bool player_put_away_hand_weapon(long player_index, bool primary)
 	return result;
 }
 
-void simulation_event_request_weapon_pickup(long index, long target, short value);
-bool game_is_distributed_client(void);
-
 // Makes the player's unit take the target weapon with the given hand, or asks the host to.
 // @retail 0x151940
 bool player_interaction_pick_up_weapon(long player_index, bool primary, s_target_candidate *candidate)
@@ -1265,13 +1238,6 @@ bool player_interaction_pick_up_weapon(long player_index, bool primary, s_target
  done:
 	return result;
 }
-
-void simulation_event_request_device_touch(long first, long second);
-void simulation_event_request_vehicle_entry(long first, long second, short seat);
-bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, short seat_index, long *blocker_index, bool *grouped);
-void device_touched_by_unit(long device_index, long unit_index);
-bool ai_unit_is_friendly_player(long unit_index, long actor_index, bool notify);
-void player_hint_on_device_use(long player_index);
 
 // Requests control use, seat entry or a weapon trade. A blocked seat also returns true if a blocker
 // is identified, even though the player does not enter. Distributed clients skip trades.
@@ -1358,10 +1324,6 @@ struct s_player_rebind_option
     byte identifier[12];
     byte unknown1a[0xe4 - 0x1a];
 };
-void __stdcall first_person_weapon_rebuild(long user_index, long hand);
-
-void __stdcall player_set_local_user(long player_index, long user_index);
-void __stdcall player_update_controller_binding(long player_index, long controller_index);
 
 // Matches loaded players to active options. Local players get first choice by identity, then by
 // controller, then in any order. Any player can take a remaining option. Unmatched local players
@@ -1518,7 +1480,6 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
 }
 
 #include "data_array.h"
-void __stdcall player_set_configuration(long player_index, dword const *configuration);
 
 struct s_player_configuration_copy
 {
@@ -1548,10 +1509,6 @@ struct s_tag_iterator
     long unknown00, unknown04, datum_index, next_index, group_tag;
 };
 struct s_saved_weapon_state { short kind, rounds, total, depleted; };
-struct s_effect_owner;
-long cache_list_find_next(s_tag_iterator *iterator);
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall object_new_from_placement(void *creation);
 
 // Uses the first weapon tag whose first barrel or melee damage matches the saved kind, then restores
 // rounds and charge. An empty slot (kind zero) returns NONE without setting failed. A missing tag or
@@ -1609,9 +1566,6 @@ long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_in
 
 
 #include <math.h>
-byte player_is_walking(long player_index);
-void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *direction, vector3f const *fallback,
-    bool three_dimensional, vector3f *result, short *axis_index);
 
 struct s_level_movement { real i; real j; };
 
@@ -1668,9 +1622,6 @@ void player_align_facing_to_movement(long player_index, vector3f const *forward,
 
 
 
-void __stdcall unit_strip_weapons(long unit_index);
-bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode);
-
 // An invalid loadout leaves the unit unchanged and returns false. Otherwise replace its weapons and
 // grenades. If a weapon cannot be created or given, the unit keeps the rest and the call returns false.
 // @retail 0x152bf0
@@ -1706,8 +1657,6 @@ bool unit_apply_loadout(byte const *loadout, long unit_index)
     }
     return result;
 }
-
-bool unit_seat_transform_look_vector(long unit_index, vector3f *vector);
 
 // Turns the action of a player into controls for its unit: directions, movement, triggers and weapons.
 // @retail 0x1505f0
@@ -1751,8 +1700,6 @@ void player_apply_action_to_unit(long player_index, long unit_index, byte const 
 }
 
 
-
-short __stdcall objects_search_by_radius(long, dword, void const *, point3f const *, real, long *, short);
 
 // Finds the best thing near the player to use, take, enter or flip, and the enemy in melee reach. The output
 // is an s_target_candidate followed by the index of that enemy. A player who rides finds nothing.
@@ -1812,13 +1759,6 @@ void __stdcall player_find_interaction_target(long player_index, void *output)
         }
     }
 }
-
-bool __stdcall weapon_take_ammunition_from_object(long weapon_index, long other_index, long unit_index, long local_user, short *rounds);
-bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_index);
-long unit_carried_item_index(long unit_index);
-void game_engine_on_player_at_weapon(long object_index, long player_index);
-void __stdcall hud_message_item_announce_quantity(long player_index, long definition_index, short count);
-void __stdcall hud_message_item_announce_single(long definition_index, long player_index);
 
 // Lets a player who touches an item take its rounds, or pick up the grenade, power-up or weapon.
 // @retail 0x150e30

@@ -7,6 +7,11 @@
 #include "globals.h"
 #include "game_engine_events.h"
 #include <string.h>
+#include "game_engine_standings.h"
+#include "game_engine_shared_rules.h"
+#include "game_engine_team_lookup.h"
+#include "game_engine_respawn_rules.h"
+#include "game_engine_state_queries.h"
 
 /* The scores of the match. In a player's values, 2 is the score of the round, 3 the score of the rounds
    before, 4 the kills, 5 the deaths, 8 the assists and 9 the rounds won. In a team's values the same are 0,
@@ -45,11 +50,6 @@ struct s_score_sort_context
 	const byte *criteria;
 	bool fallback;
 };
-
-bool game_engine_team_is_eliminated(long team);
-bool game_engine_team_has_players(long team);
-bool player_is_out_of_lives(long player_index);
-bool game_engine_is_team_game();
 
 PRIVATE inline bool score_has_teams(void)
 {

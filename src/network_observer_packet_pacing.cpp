@@ -7,17 +7,9 @@
 #include "session_channel_observer.h"
 #include "globals.h"
 #include "simulation_event_dispatch_and_controls.h"
-
-extern short g_video_refresh_rate;
-extern s_connection_counter g_main_time_last_frame_vblank_count;
-
-bool network_observer_channel_has_host(s_network_observer *observer, long channel_index);
-bool network_observer_channel_has_voice(long channel_index, bool target, long *bandwidth);
-long __stdcall network_observer_channel_write_voice(long channel_index, long capacity, byte *output);
-long link_connection_get_reliable_window(s_link_connection *connection);
-long link_connection_get_reliable_bytes(s_link_connection *connection);
-long link_connection_get_reliable_pending(s_link_connection *connection);
-bool link_connection_owner_active(s_link_connection *connection);
+#include "main_frame_timing.h"
+#include "link_connection.h"
+#include "network_observer_voice.h"
 
 struct s_channel_send_clock
 {

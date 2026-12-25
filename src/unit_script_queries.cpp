@@ -7,6 +7,8 @@
 #include "real_math_types.h"
 #include "object_markers.h"
 #include <math.h>
+#include "unit_script_queries.h"
+#include "render_light_setup.h"
 
 /* the direction the unit looks in */
 struct s_unit_facing_view
@@ -20,8 +22,6 @@ struct s_unit_facing_header_view
 	byte unknown00[8];
 	s_unit_facing_view *object;
 };
-
-real vector3f_normalize_get_length(vector3f *v);
 
 // Tells whether a point lies less than an angle (in radians) away from the direction the unit looks in, seen
 // from its head (marker 0x4000095). Whether something is in the way is not tested.

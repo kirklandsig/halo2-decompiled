@@ -6,8 +6,7 @@
 #include "physical_memory.h"
 #include "texture_cache_allocation_retry.h"
 #include "texture_cache_memory_source.h"
-
-void texture_cache_take_back_block(long a);
+#include "texture_cache_bitmaps.h"
 
 c_resource_lock g_texture_cache_memory_source;
 

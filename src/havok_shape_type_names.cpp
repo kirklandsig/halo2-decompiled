@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
 // These names identify collision shape types in diagnostic text.
 
+#include "havok_shape_type_names.h"
+
 // Type -1 matches all shapes. Unlisted values return "unknown".
 // @retail 0x2e6220
 char const *__cdecl havok_shape_type_get_name(long type)

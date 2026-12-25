@@ -439,14 +439,28 @@ struct s_ui_globals_definition
 	long main_menu_music_silence_time;
 };
 
-/* the tag for the current shell mode, or null (ui_definition.cpp) */
-s_ui_globals_definition *ui_definition_get(void);
-
 /* the screen rectangle that the screens are drawn in; only its address is passed down */
 class c_render_window
 {
 public:
 	void window_fill_background(dword color);
 };
+
+/* Passes an event to the focused widget or its nearest ancestor that takes the user's input, and tells
+   whether it was handled. While the window cannot accept input, every event counts as handled. */
+bool __fastcall window_channel_dispatch_event(c_window_channel *channel, s_event *event);
+
+/* Checks that the focus is in the current screen and that this screen is neither opening nor closing. */
+bool __fastcall window_channel_can_accept_input(c_window_channel *channel);
+
+/* Frees the previous screen without waiting for its closing animation. */
+void __fastcall window_channel_release_previous_screen(c_window_channel *channel);
+
+/* Clears the focus or gives it to a screen or a widget. A widget that is neither in the current nor in the
+   next screen is ignored. */
+void __fastcall window_channel_set_focus(c_window_channel *channel, c_ui_screen *screen);
+
+/* Starts the exit animation on the current screen unless it is already closing. */
+void __fastcall window_channel_close_current_screen(c_window_channel *channel);
 
 #endif

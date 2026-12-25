@@ -10,6 +10,17 @@
 #include "globals.h"
 #include "network_session_records.h"
 #include "network_configuration_records.h"
+#include "network_shutdown.h"
+#include "link_connection.h"
+#include "session_local_users.h"
+#include "network_frame.h"
+#include "pending_message_queue.h"
+#include "online_tasks.h"
+#include "party_and_match_sessions.h"
+#include "session_search_lists.h"
+#include "network_session_host_and_peers.h"
+#include "network_memory_dispose.h"
+#include "link_endpoints_and_routes.h"
 
 struct s_system_link_globals
 {
@@ -26,34 +37,13 @@ class c_network_message_type_table;
 struct s_session_interface_globals;
 struct s_search_value_globals;
 
-extern bool g_network_subsystems_running;
 #include "online_result_cache.h"
 
 #include "online_round_state.h"
-extern s_search_value_globals g_matchmaking_statistics;
-extern s_session_interface_globals g_network_session_interface_globals;
-extern c_packet_link *g_network_packet_transport;
-extern s_network_message_gateway *g_network_out_of_band_sender;
-extern s_network_observer *g_network_channel_monitor;
-extern c_network_game_session *g_network_game_sessions;
 
 /* The dispatcher and the gateway share the same message registry. */
 c_network_message_type_table *g_network_message_registry;
 c_session_message_dispatcher *g_session_message_dispatcher;
-
-void __stdcall pending_message_finish(long index, long result);
-void pending_messages_reset(void);
-void online_result_registration_clear(void);
-void online_task_close(long task_index);
-void online_tasks_dispose(void);
-void network_session_manager_dispose(void);
-void session_search_end(void);
-void online_search_stop(void);
-void network_session_close(c_network_game_session *session);
-void network_observer_dispose_channels(s_network_observer *observer);
-void network_memory_dispose(void);
-void network_link_close_connections(c_packet_link *link);
-void network_link_close(c_packet_link *link);
 
 /* Shutdown uses each session's owner index to clear its entry in the shared session list. */
 struct s_session_slot

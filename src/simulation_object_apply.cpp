@@ -6,17 +6,14 @@
 #include "globals.h"
 #include "simulation_objects.h"
 #include "object_tag_definitions.h"
+#include "simulation_object_correction_choice.h"
+#include "simulation_object_motion.h"
+#include "damage.h"
+#include "object_attachment.h"
+#include "object_baked_lighting.h"
+#include "object_queries.h"
 
-long __stdcall simulation_object_choose_correction(long object_index, long mode, point3f const *position);
-void simulation_object_correct_motion(long selection, long object_index, vector3f const *linear, long mode,
-	point3f const *position, vector3f const *forward, vector3f const *up, vector3f const *angular);
-bool simulation_unit_is_local_on_client(long index, long which);
-void damage_force_object_death(long index);
-void object_change_scale(long index, real scale, real seconds);
-void object_set_shield_vitality(long index, real shield, short value);
 void object_set_region_states(long index, byte const *states);
-void __stdcall damage_apply_constraint_changes(long index, short first, short second);
-void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
 
 PRIVATE byte *simulation_object_get_update_target(long index)
 {

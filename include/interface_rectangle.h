@@ -74,4 +74,10 @@ typedef char assert_interface_quad_request_blend_mode[(offsetof(s_interface_quad
 typedef char assert_interface_quad_request_point_sampled[(offsetof(s_interface_quad_request, point_sampled) == 0x96) ? 1 : -1];
 typedef char assert_interface_quad_request_size[(sizeof(s_interface_quad_request) == 0x98) ? 1 : -1];
 
+struct short_rectangle2d;
+
+/* All four corners use the same packed ARGB color and sample the top left of the second bitmap in the fill
+   tag. Without a loaded scenario the game skips the draw. */
+void __fastcall interface_rectangle_fill(short_rectangle2d const *bounds, dword color);
+
 #endif

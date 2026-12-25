@@ -5,8 +5,8 @@
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
 #include "havok_sphere_triangle.h"
-
-void __cdecl havok_sphere_triangle_penetrations(void const *a, void const *b, void const *input, void *collector);
+#include "havok_triangle_sphere_queries.h"
+#include "havok_sphere_triangle_penetrations.h"
 
 // The agent reuses the triangle's barycentric terms to test whether the centre is closer to
 // the triangle than the sum of the two collision radii.

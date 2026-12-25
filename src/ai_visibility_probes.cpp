@@ -4,6 +4,12 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
+#include "ai_visibility_probes.h"
+#include "collision_queries.h"
+#include "structure_cluster_visibility.h"
+#include "render_light_setup.h"
+#include "fullscreen_passes.h"
+#include "vector_basis_and_quaternion.h"
 
 struct s_collision_test_result
 {
@@ -16,14 +22,6 @@ struct s_collision_test_result
  long blocking_object_index;
  byte field_44[0x5c - 0x44];
 };
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
- long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
-bool collision_trace_between_points(long flags, point3f const *point0, point3f const *point1, long ignore_object_index,
- long ignore_unit_index, s_collision_test_result *result);
-bool structure_cluster_can_see_cluster(short row, short column);
-real vector3f_normalize_get_length(vector3f *v);
-real magnitude3d(vector3f const *v);
-extern vector3f *g_real_math_down3d;
 
 // Returns 0 for clear sight, 1 when probes disagree, or 4 when the clusters cannot see each other.
 // Blocked lines shorter than 1 world unit give 4. On the rest, hits less than 1 unit from the

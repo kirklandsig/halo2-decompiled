@@ -4,6 +4,7 @@
    calls them by event type. */
 
 #include "base_definitions.h"
+#include "recorded_animation_control_fields.h"
 
 // Reads a signed byte into the unit stance identifier and advances the recording by one byte.
 // @retail 0x29ec30

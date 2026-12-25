@@ -10,8 +10,12 @@
 #include "normalize3d.h"
 #include <math.h>
 #include <string.h>
-
-vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
+#include "matrix4x3.h"
+#include "vector_angle_and_perpendicular.h"
+#include "render_light_setup.h"
+#include "character_physics_walking.h"
+#include "matrix_products.h"
+#include "vector_basis_and_quaternion.h"
 
 // The inverse assumes perpendicular unit axes and can replace the input. Zero scale gives all zeros.
 // @retail 0x141590
@@ -94,11 +98,9 @@ void matrix4x3_from_forward_and_up(
 	real_point3d_set(&out->position, 0.f, 0.f, 0.f);
 }
 
-real vector3f_normalize_get_length(vector3f *v);
 bool vector3f_axes_are_orthonormal(vector3f const *forward, vector3f const *left, vector3f const *up);
 
 quaternionf *g_real_math_identity_quaternion = (quaternionf *)&g_real_math_identity_orientation;
-extern transform4x3f *g_real_math_identity_matrix4x3;
 
 /* This is the vector form of quaternion_rotate_point for a unit quaternion.
    The order of the products matches the original's code. */
@@ -285,8 +287,6 @@ quaternionf *quaternion_from_matrix3x3(
 	return out;
 }
 
-void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
-
 // The next two functions clear the position before copying it to match the original's code.
 // @retail 0x1420f0
 void matrix4x3_from_position_and_axes(
@@ -431,10 +431,6 @@ void orientation_from_matrix4x3(
 	out->scale = matrix->scale;
 }
 
-void matrix4x3_on_plane(
-	plane3f const *plane,
-	transform4x3f *out);
-
 static __forceinline void matrix4x3_basis_store(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up)
 {
 	out->scale = 1.f;
@@ -466,9 +462,6 @@ void matrix4x3_on_plane(
 {
 	matrix4x3_get_frame(plane, out);
 }
-
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-void quaternion_get_angle_and_axis(quaternionf const *q, real *angle, vector3f *axis);
 
 // The camera uses the shortest rotation from a to b. The result points along the rotation axis
 // and its length is the angle in radians, at most half a turn.

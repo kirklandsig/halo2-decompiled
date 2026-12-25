@@ -4,6 +4,10 @@
 #include "base_definitions.h"
 #include "window_channels.h"
 #include "globals.h"
+#include "campaign_startup.h"
+#include "player_slot_state.h"
+#include "game_state_memory.h"
+#include "record_pool.h"
 
 struct s_campaign_start_options_view
 {
@@ -23,9 +27,7 @@ struct s_campaign_player_slot_view
 };
 
 
-void player_slots_set_campaign_level(long map_id);
 long player_slot_get_single_profile(void);
-void game_state_load_from_profile(long profile_index);
 
 // For start kind 1, records a non-NONE map in preferences and indexed profiles. A resume request
 // outside cooperative play tries to load the sole signed-in player's save. The loader receives

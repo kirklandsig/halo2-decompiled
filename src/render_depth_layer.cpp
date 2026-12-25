@@ -7,6 +7,10 @@
 #include "frame_storage.h"
 #include "depth_parameters_storage.h"
 #include <xtl.h>
+#include "render_depth_layer.h"
+#include "render_device.h"
+#include "selected_source_pass.h"
+#include "render_filters_and_visibility.h"
 
 struct s_cache_record;
 
@@ -22,14 +26,7 @@ struct s_cache_record_state
     byte unknown12[2];
 };
 
-extern s_cache_record_state g_transparent_queue;
 extern real g_render_near_depth, g_render_far_depth;
-extern long g_render_main_target_index;
-extern bool g_bloom_mask_drawn;
-
-void surface_select_with_viewport(short index, short element, bool use_depth);
-void render_target_clear_full_screen(void);
-void device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
 
 // Set to 0 at the start of each layer and read nowhere.
 real g_4b893c;

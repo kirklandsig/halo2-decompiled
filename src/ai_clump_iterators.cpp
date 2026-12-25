@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "ai_clumps.h"
 #include "globals.h"
+#include "ai_clump_iterators.h"
 
 struct s_clump_view
 {

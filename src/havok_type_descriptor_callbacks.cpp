@@ -2,6 +2,7 @@
 // Havok treats type descriptors like other objects. Their callbacks create them from plain records
 // and write their fields back to those records.
 #include "havok_type_descriptor.h"
+#include "havok_type_descriptor_callbacks.h"
 
 struct s_havok_type_description
 {

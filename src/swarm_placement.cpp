@@ -4,6 +4,10 @@
 #include "ai_object_iterators.h"
 #include "globals.h"
 #include "swarm.h"
+#include "swarm_placement.h"
+#include "character_tag_accessors.h"
+#include "swarm_creature_spawn.h"
+#include "record_pool.h"
 
 struct s_swarm_character_definition
 {
@@ -16,10 +20,6 @@ struct s_swarm_placement
 	byte field_0[0x2e];
 	short creature_count;
 };
-
-long character_general_settings_get(long character_index);
-long swarm_spawn_creature(long swarm_handle, long character_index, long object_definition_index, s_swarm_placement const *placement, bool is_first);
-void __stdcall swarm_delete(long swarm_handle);
 
 // Requires flag 0x1 in the character's general settings and a creature definition.
 // Tries the requested number of spawns, or 10 for a nonpositive count. Keeps the swarm if even

@@ -10,6 +10,7 @@
 #include "network_voice_state.h"
 
 #include "view_context_storage.h"
+#include "player_hud_markers.h"
 
 /* the players (0x21c bytes each), as this file sees them */
 struct s_marker_player
@@ -23,7 +24,6 @@ struct s_marker_player
 
 /* the constant colors (pointers to white, grey, black, red, blue, yellow) */
 extern point3f *g_color_rgb_white;
-extern point3f *g_color_rgb_black;
 color3f *g_color_rgb_gray = (color3f *)&g_color_opaque_gray.red;
 color3f *g_color_rgb_red = (color3f *)&g_color_opaque_red.red;
 color3f *g_color_rgb_blue = (color3f *)&g_color_opaque_blue.red;

@@ -8,6 +8,7 @@
 #include "base_definitions.h"
 #include "screen_widgets.h"
 #include "online_message_entries.h"
+#include "menu_screens.h"
 
 /* The friends list shows g_online_player_data.friends_list, the players list its clan_members_list. */
 #include "friends_and_clan_lists.h"
@@ -139,9 +140,6 @@ public:
 	bool shows_online_status;
 	s_text_256 text;
 };
-
-/* The load procedure of the screens that cannot be created on their own; it makes no screen. */
-c_ui_screen *__stdcall screen_load_none(s_screen_parameters *parameters);
 
 /* The friends tab (vtable 0x458c98). */
 class c_y_menu_friends_screen : public c_y_menu_tab_screen

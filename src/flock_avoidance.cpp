@@ -7,6 +7,9 @@
 #include "data_array.h"
 #include "real_math_types.h"
 #include "normalize3d.h"
+#include "flock_avoidance.h"
+#include "simulation_entity_create.h"
+#include "render_light_setup.h"
 
 /* A flock, as read here. nearby_player_mask has a bit for each player near the flock's volume. */
 struct s_flock_avoidance_state
@@ -28,9 +31,6 @@ struct s_flock_avoidance_settings
 	real proximity_radius;
 	real avoidance_weight;
 };
-
-point3f *object_get_world_position(long object_index, point3f *result);
-real vector3f_normalize_get_length(vector3f *vector);
 
 __forceinline real vector3f_magnitude(vector3f const *vector)
 {

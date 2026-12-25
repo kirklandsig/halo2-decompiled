@@ -5,8 +5,8 @@
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
 #include "havok_timer_marks.h"
-
-void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+#include "havok_multiray_convex_queries.h"
+#include "havok_pair_linear_cast.h"
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 

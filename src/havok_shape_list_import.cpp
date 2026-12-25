@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
 // The description callback updates a shape list's user value and collision filters in place.
 
+#include "havok_shape_list_import.h"
+
 struct s_havok_shape_filter_entry
 {
 	long key;

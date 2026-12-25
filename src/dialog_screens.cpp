@@ -7,10 +7,9 @@
 #include "screen_widgets.h"
 #include "ui_widget_base.h"
 #include "dialog_screens.h"
-
-void game_variant_commit_changes();
-long ui_definition_get_screen_tag(long screen_id);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
+#include "window_manager.h"
+#include "localized_string_tables.h"
+#include "record_pool.h"
 
 class c_dialog_choice_list : public c_ui_item_list
 {

@@ -6,6 +6,7 @@
 #include "base_definitions.h"
 #include <string.h>
 #include <new>
+#include "team_balancing.h"
 
 #define MAXIMUM_PLAYERS 16
 #define MAXIMUM_PARTIES 16

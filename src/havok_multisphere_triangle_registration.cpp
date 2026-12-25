@@ -2,21 +2,19 @@
 // The collision dispatcher handles triangles (type 5) and multispheres (type 9) in either order.
 
 #include "havok_agent_table.h"
+#include "havok_multisphere_triangle_registration.h"
+#include "havok_multisphere_triangle_creation.h"
+#include "havok_triangle_multisphere_queries.h"
+#include "havok_triangle_multisphere_cast.h"
+#include "havok_multisphere_triangle_penetrations.h"
+#include "havok_multisphere_triangle_query.h"
+#include "havok_pair_linear_cast.h"
 
 struct s_havok_transform_agent_side;
 struct s_havok_transform_factory_table;
 class c_havok_triangle_multisphere_agent;
 struct s_havok_multisphere_triangle_corners;
 class c_havok_multisphere_triangle_agent;
-class c_havok_transform_type_view;
-c_havok_triangle_multisphere_agent *__cdecl havok_triangle_multisphere_agent_create(s_havok_multisphere_triangle_corners const **description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long manager);
-void __cdecl havok_triangle_multisphere_penetrations(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_triangle_multisphere_closest_points(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_triangle_multisphere_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-c_havok_multisphere_triangle_agent *__cdecl havok_multisphere_triangle_agent_create(s_havok_transform_agent_side const *description, s_havok_multisphere_triangle_corners const **other, s_havok_transform_factory_table **dispatcher, long manager);
-void __cdecl havok_multisphere_triangle_penetrations(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_multisphere_triangle_closest_points(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
 // The triangle-first order needs a reversed cast. The multisphere-first order uses the generic cast.
 // @retail 0x2f8900

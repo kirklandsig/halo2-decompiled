@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "data_array.h"
+#include "hs_node_disposal.h"
 
 s_record_pool *g_hs_expression_nodes;
 s_record_pool *g_hs_global_values;

@@ -5,10 +5,10 @@
 #include "base_definitions.h"
 #include "ai_actor.h"
 #include "path_sector_traces.h"
-
-real vector3f_normalize_get_length(vector3f *v);
-bool actor_can_evade_along_direction(long actor_index, point2f const *direction, real distance,
-    real vertical_distance, bool *vertical_out, s_path_trace_result *trace);
+#include "actor_driver_evasion_control.h"
+#include "render_light_setup.h"
+#include "actor_path_maneuvers.h"
+#include "actor_state_and_controls.h"
 
 /* Inlining is off and the sum of squares spans the store to has_direct_movement to match the
    original's code. */

@@ -11,8 +11,20 @@
 #include "game_engine_events.h"
 #include "engine_object_definition.h"
 
-struct s_game_engine_data;
-extern s_game_engine_data *g_oddball_game_state;
+#include "game_engine_defaults.h"
+#include "player_queries.h"
+#include "game_engine_state_queries.h"
+#include "game_engine_shared_rules.h"
+#include "game_engine_event_responses.h"
+#include "game_engine_team_lookup.h"
+#include "player_spawn_influences.h"
+#include "object_transforms.h"
+#include "object_creation.h"
+#include "simulation_objects.h"
+#include "game_engine_points.h"
+#include "items.h"
+#include "game_engine_scoreboard.h"
+#include "game_results_recording.h"
 
 /* the state of the ball game, with the values of up to three balls */
 struct s_oddball_state
@@ -26,10 +38,6 @@ struct s_oddball_state
 	/* how long the ball has been lying away from its home marker */
 	short ticks_away[3];
 };
-
-long player_find_unit_item_of_type(long player_index, long type);
-bool game_engine_is_team_game();
-void game_results_add_player_counter(long player_index, bool by_team, long counter, long delta);
 
 c_ball_possession_engine g_ball_possession_engine_object;
 /* the pointer that is copied into g_game_engine_table when the game starts */
@@ -107,9 +115,6 @@ long c_ball_possession_engine::v7(long player_index, byte *b)
 }
 
 struct s_team_entry;
-struct s_spawn_influence_list;
-s_team_entry *game_engine_find_team_entry(short team);
-void game_engine_return_objective(point3f const *point, long object_index);
 
 // @retail 0x2bc340
 void oddball_return_ball_home(long team)
@@ -123,13 +128,6 @@ void oddball_return_ball_home(long team)
 	}
 }
 
-void spawn_influence_add_by_type(long type, point3f const *point, s_spawn_influence_list *list);
-
-struct s_effect_owner;
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall object_new_from_placement(void *creation);
-void game_engine_register_objective(long object_index, short team);
-void __stdcall simulation_object_create_entities(long object_index);
 struct s_oddball_spawn_placement
 {
 	byte field_0[0x1c];
@@ -196,13 +194,6 @@ void c_ball_possession_engine::v2(long unused, long list_pointer)
 	}
 }
 
-bool game_engine_add_player_score(long delta, long player_index);
-long game_engine_get_player_score(dword player_index);
-void player_announce_points_to_win(long player_index, long score);
-void item_get_carried_position(long item_index, point3f *position);
-bool team_ball_away_from_home(long team);
-bool item_is_below_kill_plane(long item_index);
-void game_results_record_objective_holder(long player_index, long value14, long value10);
 void oddball_award_carrier_point(long player_index);
 
 /* a ball in the list of objective items; player_index is the player who holds it, or NONE */

@@ -5,15 +5,14 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
+#include "simulation_entity_create.h"
+#include "actor_lifecycle.h"
 
 struct s_biped_death_spawn_header
 {
     byte unknown00[8];
     byte *object;
 };
-
-point3f *object_get_world_position(long object_index, point3f *result);
-long actor_spawn_on_unit_death(point3f const *point, long unit_index, long character_index, short mode);
 
 // Bit 8 at +0x1f0 enables spawning the character named at +0x30c. For a swarm, +0x310 gives the
 // creature count. actor_spawn_on_unit_death uses three creatures if the count is zero or negative.

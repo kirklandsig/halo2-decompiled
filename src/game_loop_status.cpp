@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "game_loop_status.h"
 
 // Tells whether a map has started and has not ended yet; the main menu runs as a game too.
 // @retail 0x138800

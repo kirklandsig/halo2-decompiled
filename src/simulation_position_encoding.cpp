@@ -8,19 +8,18 @@
 #include "real_math_types.h"
 #include "bitstream.h"
 #include <string.h>
+#include "simulation_position_encoding.h"
+#include "motion_smoothing.h"
+#include "bitstream_reading_and_writing.h"
+#include "structure_cluster_portals.h"
+#include "structure_location.h"
 
 /* src/motion_smoothing.cpp */
-void real3_quantize_in_bounds(real const *in, real_bounds const *ranges, long bits, long *out);
-void real3_dequantize_in_bounds(real const *ranges, long bits, real *out, long const *in);
 
 /* src/bitstream_reading_and_writing.cpp */
-void bitstream_write_number(s_bitstream *stream, dword value, long count);
-dword bitstream_read_number(s_bitstream *stream, long count);
 
 /* src/structure_cluster_portals.cpp */
 struct s_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
-extern s_bsp3d *g_structure_bsp3d;
 
 /* the world's bounds, as the quantization reads them */
 struct s_world_bounds_view

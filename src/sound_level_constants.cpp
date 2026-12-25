@@ -3,6 +3,7 @@
    1 and 2. They are compiled apart from their readers. Written this way to match the original's code. */
 
 #include "sound_mixbins.h"
+#include "sound_level_constants.h"
 
 s_decibel_constant const g_sound_silence_db = { -64.0f };
 extern real const g_math_real_one = 1.0f;

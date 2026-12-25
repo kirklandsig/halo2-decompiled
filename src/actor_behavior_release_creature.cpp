@@ -6,6 +6,8 @@
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_object_iterators.h"
+#include "actor_behavior_release_creature.h"
+#include "actor_behavior_release_creature_spawn.h"
 
 /* The timer counts down in ticks to the attempt to release the creature. */
 struct s_slot_77_state
@@ -16,7 +18,6 @@ struct s_slot_77_state
 };
 
 short __stdcall actor_behavior_release_creature_priority(long actor_index);
-short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slot *slot, bool active);
 bool __stdcall actor_behavior_release_creature_start(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_release_creature_update_movement(long actor_index, s_slot *slot);
 
