@@ -20,6 +20,9 @@ extern int port_low_main(int, uint32_t *);
 extern const uint32_t __start_game_starts[], __stop_game_starts[];
 extern uint32_t game_text __asm__("?g_46fbf0~~3PADA");
 char *port_app_text;
+#ifdef __ANDROID__
+extern void port_vulkan_end(void);
+#endif
 extern void port_app_drain(void), port_app_drives_close(void), port_app_files_close(void);
 static void (*ends[256])(void);
 static size_t end_count;
@@ -117,6 +120,11 @@ _Noreturn void port_app_exit(int status)
 	port_request_end(status);
 	if (primary)
 	{
+#ifdef __ANDROID__
+		/* The app omits the desktop exit hook. Join the compiler and
+		   save its work before the other workers are told to leave. */
+		port_vulkan_end();
+#endif
 		pthread_mutex_lock(&session->lock);
 		session->progress.state = PORT_STOPPING;
 		pthread_cond_broadcast(&session->changed);

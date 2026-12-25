@@ -570,6 +570,9 @@ void WINAPI port_D3DDevice_Swap(DWORD flags)
 	port_push_run();
 	port_record_frame();
 	port_stop_begin();
+#ifdef PORT_ANDROID_APP
+	port_android_begin_picture();
+#endif
 	port_target_present();
 	port_stop_end();
 	port_flip();
@@ -579,12 +582,14 @@ void WINAPI port_D3DDevice_Swap(DWORD flags)
 	port_present_wait();
 	port_time_leave();
 	port_graphics.swaps++;
-#ifdef PORT_APP
-	port_app_frame();
-#endif
 	/* the next frame's own blanks inside the device's calls */
 	__atomic_store_n(&port_stop_given, 0, __ATOMIC_RELAXED);
 	port_time_frame();
+#ifdef PORT_APP
+	/* (after the frame's times are counted: a pause or a stop can take the
+	   thread here) */
+	port_app_frame();
+#endif
 	/* whether the frame that begins here is drawn
 	   (graphics_frames.c) */
 	port_frames_next();
@@ -748,6 +753,9 @@ void WINAPI port_D3DDevice_Clear(DWORD count, void const *rectangles, DWORD flag
 		port_graphics_note("graphics: a clear with rectangles (no caller in the game passes any): the viewport is cleared");
 	port_push_run();
 	/* a level that has just come has its shapes made first */
+#ifdef PORT_ANDROID_APP
+	port_android_begin_picture();
+#endif
 	port_vulkan_level();
 	/* the clear's time (graphics_time.c) */
 	port_time_enter(PORT_TIME_CLEAR);

@@ -5,6 +5,7 @@
 #define PORT_APP_SPACE_H
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/mman.h>
 
 /* Grow on demand. Even the largest allocation may need the next
@@ -15,6 +16,10 @@
 #define PORT_STACK_MAX (4ul << 20)
 #define PORT_STACK_DEFAULT (1ul << 20)
 #define PORT_STACK_STEP 0x10000ul
+
+/* The game's physical memory and the first view of the graphics memory */
+#define PORT_GAME_PLACE 0x80060000ul
+#define PORT_GAME_PLACE_END 0x84000000ul
 
 /* Both the standalone program and the app round low stacks to the
    same boundary and leave one step below or between stacks as a guard. */
@@ -30,8 +35,8 @@ typedef int port_reserve_at(uintptr_t, size_t);
 static inline uintptr_t port_find_space(size_t size, port_reserve_at *take)
 {
 	static const uintptr_t ranges[][2] = {
-		{0x84000000, 0xf3144000}, {0xf4000000, 0x100000000},
-		{0x10000, 0x80060000}
+		{PORT_GAME_PLACE_END, 0xf3144000}, {0xf4000000, 0x100000000},
+		{0x10000, PORT_GAME_PLACE}
 	};
 	/* First skip quickly across a large occupied range. Return for
 	   the smaller gaps on the second pass, even without /proc. */
@@ -44,12 +49,29 @@ static inline uintptr_t port_find_space(size_t size, port_reserve_at *take)
 	return 0;
 }
 
+/* What the Java runtime calls one of its larger ranges, in plain letters
+   only: such a name can also hold a path. */
+static inline int port_java_range(const char *line, char *name, size_t size)
+{
+	static const char owner[] = "[anon:dalvik-";
+	const char *from = strstr(line, owner);
+	if (!from)
+		return 0;
+	from += sizeof(owner) - 1;
+	size_t length = strspn(from, "abcdefghijklmnopqrstuvwxyz -");
+	if (from[length] != ']' || length >= size)
+		return 0;
+	memcpy(name, from, length);
+	name[length] = 0;
+	return 1;
+}
+
 /* No paths, file offsets or permissions in the map sent back to the app.
    Keep enough room for the reason and the end of the run. */
 static inline void port_low_map_text(char *text, size_t size)
 {
 	FILE *maps = fopen("/proc/self/maps", "r");
-	char line[1024];
+	char line[1024], name[48];
 	size_t used = snprintf(text, size, "\nlow map (hex start+bytes)%s", maps ? "" : " unavailable");
 	if (!maps)
 		return;
@@ -58,7 +80,7 @@ static inline void port_low_map_text(char *text, size_t size)
 		unsigned long start, end;
 		if (sscanf(line, "%lx-%lx", &start, &end) != 2 || start > UINT32_MAX || end <= start)
 			continue;
-		if (used + 20 >= size)
+		if (used + 20 + sizeof(name) >= size)
 		{
 			snprintf(text + used, size - used, " ...");
 			break;
@@ -66,6 +88,8 @@ static inline void port_low_map_text(char *text, size_t size)
 		if (end > 0x100000000ul)
 			end = 0x100000000ul;
 		used += snprintf(text + used, size - used, " %lx+%lx", start, end - start);
+		if (end - start >= 16ul << 20 && port_java_range(line, name, sizeof(name)))
+			used += snprintf(text + used, size - used, "(%s)", name);
 	}
 	fclose(maps);
 }

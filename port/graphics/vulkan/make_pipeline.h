@@ -121,6 +121,9 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 	if (port_vk_code_none)
 		return 1;
 #endif
+#ifdef PORT_ANDROID_APP
+	port_android_program_made();
+#endif
 	port_vk_code_more();
 	return 1;
 }

@@ -30,7 +30,7 @@ the mapping with SDL's virtual joystick. The mapping is the one of alosec's fork
 ## Vertex programs
 
 The Xbox's vertex programs run on the processor. On Apple Silicon each one is written once as ARM64 instructions
-(`graphics/vertex_code_arm64.h`), which give the same values bit for bit as the loops in `graphics_program.c`; a block of
+(`../graphics/vertex_code_arm64.h`), which give the same values bit for bit as the loops in `graphics_program.c`; a block of
 vertices that meets a NaN is run again by the loops. `HALO2_PORT_VERTEX_CODE=0` runs the loops, `=check` runs both and
 compares them. The code's pages are written and then made runnable, never both at once; a signature with the hardened
 runtime (none is used) would need `MAP_JIT` there instead.

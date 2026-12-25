@@ -143,7 +143,11 @@ void *PORT_HOST_CALL port_host_code_pages(size_t length, const char *name)
 
 int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run)
 {
+#if defined(__aarch64__)
+	uintptr_t first = (uintptr_t)at & ~(uintptr_t)(sysconf(_SC_PAGESIZE) - 1), inside;
+#else
 	uintptr_t first = (uintptr_t)at & ~(uintptr_t)0xfff, inside;
+#endif
 	int i, result = -1, error = EINVAL;
 	pthread_mutex_lock(&port_code_lock);
 	for (i = 0; length && i < PORT_CODE_BLOCKS; i++)
@@ -154,6 +158,10 @@ int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run)
 		if (port_code_apart[i] && length <= port_code_blocks[i].size - inside)
 		{
 			result = port_code_pages_run((void *)first, port_page_round((uintptr_t)at + length - first), run);
+#if defined(__aarch64__)
+			if (!result && run)
+				__builtin___clear_cache((char *)at, (char *)at + length);
+#endif
 			error = errno; /* the host's, should it refuse */
 		}
 		break;

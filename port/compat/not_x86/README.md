@@ -144,8 +144,9 @@ been looked for.
   after insertion.
 - Explicitly asking the 32-bit runner for `memory` also tries two checks that fail
   here. The emulator accepts a protection change on a page it has just unmapped.
-- The processor's written code for the picture (`graphics_program.c`, `graphics_pixel.c`)
-  is for an x86 alone: on ARM the plain loops draw.
+- On 32-bit ARM the vertex and pixel programs run as loops. On 64-bit
+  ARM the processor runs the [vertex programs](../../graphics/vertex_code_arm64.h)
+  as its own instructions. The software pixel stage still uses loops.
 - The second view of the graphics memory lies at 0xf3145000. A 32-bit kernel gives a
   program nothing above about 0xbf000000, so there it has to be somewhere else; under a
   64-bit kernel and in the emulator the place is free.
@@ -295,8 +296,10 @@ three cases that use a separate file system. The last command uses the link's
 own objects, with logs in `build/port/arm64/tests`. It returns failure if a
 fixture fails. The native online fixture needs permission to open and bind
 loopback sockets. Use `family_test.py --no-sockets` to skip it and keep
-the offline checks. The graphics tests
-use four raster threads as in `port/graphics/test.py`. One repeat with the
+the offline checks. The graphics tests include the random vertex
+programs from `host/program_test.c`. They use `HALO2_PORT_VERTEX_CODE=check`
+to compare each block with the loops and check that generated code ran.
+The drawing tests use four raster threads as in `port/graphics/test.py`. One repeat with the
 host's full processor count stalled while another emulator was running.
 The `link` check starts the game for a minute on a fresh empty drive and saves the frame
 and its notes beside the log as `link-start.bmp` and `link-start.bmp.txt`.
@@ -380,6 +383,14 @@ Only calls inside the embedded link get private allocation and thread functions.
 The app searches for the image, heap blocks and individual stacks below
 4 GB. Only the game's virtual pages need the lower 2 GB. The heap grows as
 needed. The sizes and search ranges are in `app_space.h`.
+
+Android's Java runtime keeps a range of 256 or 512 MB below 4 GB for large Java
+objects, and on most phones it lies across the game's own addresses. The runtime
+fills it from its start, and this app's Java side never gets far into it. Where the
+game's place lies at least 64 MB behind that start and no page of it was ever
+written, the game borrows it for the run and gives back empty pages
+(`app_mappings.h`). Anything else in that place still ends the start.
+
 It joins even detached threads before reusing their stacks. A driver callback
 borrows a low stack on its own thread through `port_app_callback`. The process
 keeps its signal handlers. A high address at a game handoff ends that run with
@@ -388,6 +399,8 @@ status 125 and names the place. A busy fixed graphics range fails the start.
 The test's ordinary PIE (`app_test.c`) holds a gigabyte for a Java heap at
 two different addresses, code and scattered pages before loading. One
 layout leaves no place for the whole image above 2 GB.
+It also starts the game inside a stand-in for the Java range, twice, and checks
+that the range is whole and empty afterwards.
 See `build/port/arm64-app/tests` for logs and the plain, 4 KB and 16 KB pictures.
 The test compares all bytes and checks pause, restart and the host after stop.
 The driver takes the library path then one `NAME=value` argument per setting.

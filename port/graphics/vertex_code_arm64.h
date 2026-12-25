@@ -1,7 +1,7 @@
-/* port/macos/graphics/vertex_code_arm64.h: a vertex program's plan in rows as the Mac's own instructions (ARM64), the
-   counterpart of the x86 writer in port/graphics/graphics_program.c, which includes this file in its place.
+/* ARM64 instructions for a vertex program's plan in rows, by Scarlet-Noble.
+   Included by graphics_program.c in place of its x86 writer.
 
-   As there, the code is straight-line code for one group of four vertices, run for each group of the block in turn. The
+   The code is straight-line code for one group of four vertices, run for each group of the block in turn. The
    program is first put into a list of values, each made once (a register's part is a name for a value, so moves,
    swizzles and repeated operands cost nothing, and a value nothing reads is not made). The host has 32 vector registers:
    30 hold values, the one needed furthest ahead giving up its place first. Only the output parts a vertex's result
@@ -15,29 +15,6 @@
    compare of it, which sets the processor's invalid-operation flag; port_row_code_run_whole asks that flag, as on x86.
 
    Included after the kept-program table and PORT_ROW_* and before port_row_code_find. */
-
-#include <libkern/OSCacheControl.h>
-#include <sys/mman.h>
-#include <unistd.h>
-
-/* ---- the memory: written, then made runnable, never both at once ---- */
-
-static void *port_row_code_pages(size_t length)
-{
-	void *at = mmap(NULL, length, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
-	return at == MAP_FAILED ? NULL : at;
-}
-
-static int port_row_code_pages_run(void *at, size_t length, int run)
-{
-	uintptr_t const page = (uintptr_t)getpagesize();
-	uintptr_t const first = (uintptr_t)at & ~(page - 1), end = ((uintptr_t)at + length + page - 1) & ~(page - 1);
-	if (mprotect((void *)first, end - first, run ? PROT_READ | PROT_EXEC : PROT_READ | PROT_WRITE))
-		return -1;
-	if (run)
-		sys_icache_invalidate(at, length);
-	return 0;
-}
 
 /* ---- the list of values ---- */
 

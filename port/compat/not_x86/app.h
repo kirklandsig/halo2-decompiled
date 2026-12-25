@@ -17,6 +17,17 @@ enum port_app_state
 	PORT_IDLE, PORT_STARTING, PORT_RUNNING, PORT_PAUSED, PORT_STOPPING, PORT_ENDED
 };
 
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+struct port_picture_times { uint64_t count, ns; };
+struct port_pictures
+{
+	struct port_picture_times menus, levels;
+	uint64_t game, vertex, draw, driver, wait, show, pace;
+	/* Active time since launch. Zero means no picture yet or no wait. */
+	uint64_t first_ns, programs, waiting_since;
+};
+#endif
+
 /* Elapsed time excludes pauses. Stacks and mappings are live counts
    owned by the game, excluding the image and host thread stacks. */
 struct port_progress
@@ -25,6 +36,9 @@ struct port_progress
 	int result;
 	uint64_t frames, nanoseconds;
 	unsigned stacks, mappings;
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+	struct port_pictures pictures;
+#endif
 };
 
 #ifdef __cplusplus

@@ -4,7 +4,7 @@
 #include <string.h>
 
 static struct port_progress status;
-static int connected;
+static int connected, film;
 
 int port_start(const struct port_setting_pair *files, size_t count)
 {
@@ -12,12 +12,25 @@ int port_start(const struct port_setting_pair *files, size_t count)
 	assert(!strcmp(files[0].name, "HALO2_PORT_DRIVE_D") && !strcmp(files[0].value, "/game/🎮"));
 	assert(!strcmp(files[1].name, "HALO2_PORT_ROOT") && !strcmp(files[1].value, "/saves"));
 	assert(!strcmp(files[2].value, "off"));
-	status.state = PORT_RUNNING;
+	film = 0;
+	status = (struct port_progress){.state = PORT_RUNNING, .frames = 17, .nanoseconds = 2999999999,
+		.pictures = {.menus = {3, 51000000}, .levels = {2, 67000000}, .programs = 5, .waiting_since = 1000000000,
+			.game = 32000000, .vertex = 7000000, .draw = 35000000, .wait = 15000000,
+			.driver = 22000000, .show = 6000000, .pace = 1000000}};
 	return 0;
 }
 
 struct port_progress port_status(void) { return status; }
-int port_film(int tap) { assert(tap == 1); return status.state == PORT_RUNNING; }
+int port_film(int tap)
+{
+	/* The first tap crosses the delay. The next starts a film. */
+	if (tap)
+	{
+		film = status.nanoseconds == 3000000000;
+		status.nanoseconds = 3000000000;
+	}
+	return status.state == PORT_RUNNING && film;
+}
 int port_pause(void) { assert(status.state == PORT_RUNNING); status.state = PORT_PAUSED; return 0; }
 int port_resume(void) { assert(status.state == PORT_PAUSED); status.state = PORT_RUNNING; return 0; }
 int port_stop(void)
@@ -25,6 +38,7 @@ int port_stop(void)
 	assert(status.state == PORT_RUNNING);
 	status.state = PORT_ENDED;
 	status.result = 2;
+	status.pictures.first_ns = 3500000000;
 	return 0;
 }
 
@@ -50,5 +64,5 @@ void port_last(char *text, size_t size)
 {
 	snprintf(text, size, "Private user\nport link: game data: /Private user/maps\ngraphics: /Private/file\n"
 		"sound: Private" "\x40" "example.org\nport app: no room for fixed place 0x1+2 (/Private file)\n"
-		"low map (hex start+bytes) 123+abc\nport app: ended with status 2\n");
+		"low map (hex start+bytes) 123+abc 1000000+2000000(free list - test)\nport app: ended with status 2\n");
 }

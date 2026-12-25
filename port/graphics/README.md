@@ -43,6 +43,7 @@ To begin with: [how the parts meet](#how-the-parts-meet),
 | `graphics_resources.c` | textures, volumes, cube maps, palettes, surfaces: made, locked, tested for busy, released |
 | `graphics_visibility.c` | the visibility tests (how many pixels of a draw were seen) |
 | `graphics_memory.c` | the device's part of the console's memory, format sizes, a texture's levels and faces |
+| `vertex_code_arm64.h` | Scarlet-Noble’s writer of ARM64 instructions for a vertex program, shared by Android, Linux and macOS |
 | `graphics_program.c` | the vertex stage: the game's vertex programs, run on the host's processor for both paths |
 | `graphics_target.c` | colour targets and depth buffers, a draw's way to the path that draws it, keeping the backend's images and the memory in step, the frame file and its notes |
 | `graphics_raster.c` | triangles: assembly, cuts, cull, the software rasteriser with its queue and threads |

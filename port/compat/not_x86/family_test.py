@@ -26,7 +26,7 @@ FAMILIES = {
     "qos": ["qos"],
     "online": ["online_offline", "online_native"],
     "library": ["compression", "pages", "movie"],
-    "graphics": ["device", "game_graphics", "frame", "draw", "pixel", "depth", "stipple", "water"],
+    "graphics": ["program", "device", "game_graphics", "frame", "draw", "pixel", "depth", "stipple", "water"],
     "sound": ["startup", "frame", "buffer", "stream", "decoder", "effects", "sources", "mixer", "game", "processing"],
     "link": ["start"],
 }
@@ -206,7 +206,9 @@ def main():
             cases = [(case, "") for case in ("ticks", "close-others", "close-lobby", "close-alone", "close-deaf")]
         else:
             defines = ["-DPORT_ONLINE_NATIVE"] if folder == "online" else []
-            if test == "qos":
+            if test == "program":
+                objects = [build("port/graphics/host/program_test.c", ["-Dmain=port_low_main"])]
+            elif test == "qos":
                 objects = [build(HERE + "/qos_test.cpp", defines), build(HERE + "/qos_test_host.c", defines)]
                 wraps += ["sendmsg", "recvmsg"] + ["port_net_" + name for name in
                           ("socket", "close", "set_nonblocking", "set_option", "bind", "place", "random", "milliseconds")]
@@ -235,13 +237,16 @@ def main():
                     runner.extend(["-E", "HALO2_PORT_RASTER_THREADS=4"])
                     if test == "game_graphics":
                         objects += [build(source) for source in graphics.GAME_TESTS["game_graphics_test.cpp"]]
-                    counters = build(HERE + "/counts_test.c")
-                    names = run([tool("llvm-nm"), "-P", "--defined-only", counters])
-                    pairs = out / "counts.names"
-                    pairs.write_text("".join("%s %s\n" % (n[5:], n) for n in
-                                             (line.split()[0] for line in names.splitlines()) if n.startswith("test_port_")))
-                    run([tool("llvm-objcopy"), "--redefine-syms=" + str(pairs), objects[0]])
-                    objects += [counters] + own("port__window__*")
+                    objects += own("port__window__*")
+                    # Only game objects have four-byte longs. The program test is host C.
+                    if test != "program":
+                        counters = build(HERE + "/counts_test.c")
+                        names = run([tool("llvm-nm"), "-P", "--defined-only", counters])
+                        pairs = out / "counts.names"
+                        pairs.write_text("".join("%s %s\n" % (n[5:], n) for n in
+                                                 (line.split()[0] for line in names.splitlines()) if n.startswith("test_port_")))
+                        run([tool("llvm-objcopy"), "--redefine-syms=" + str(pairs), objects[0]])
+                        objects.append(counters)
                 if folder == "online":
                     objects.append(build("port/online/voice_speakers_test_stand_in.c", defines))
                     if test == "online_native":

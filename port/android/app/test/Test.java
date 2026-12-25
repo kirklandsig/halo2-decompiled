@@ -147,8 +147,10 @@ public class Test {
 
         Bridge.load();
         assert Bridge.start("/game/🎮", "/saves") == 0;
-        assert !Bridge.ended() && Bridge.film(true);
         Bridge.pad(2, pad.snapshot());
+        assert !Bridge.ended() && !Bridge.preparing();
+        assert !Bridge.film(true) && Bridge.preparing();
+        assert Bridge.film(true) && !Bridge.preparing();
         assert Bridge.rumble(2) == 65535;
         Bridge.pad(2, null);
         assert Bridge.rumble(2) == 0;
@@ -156,11 +158,37 @@ public class Test {
         assert Bridge.stop() == 0 && Bridge.ended() && Bridge.result() == 2;
         String log = Report.tail(new String(Bridge.last(), java.nio.charset.StandardCharsets.UTF_8), 2);
         assert log.contains("fixed place 0x1+2");
-        assert log.contains("low map") && log.contains("ended with status 2");
+        assert log.contains("low map (hex start+bytes) 123+abc 1000000+2000000(free list - test)") && log.contains("ended with status 2");
         assert !Report.tail(log, 0).contains("low map");
         String report = Report.make("build", "phone", "17", "driver", log);
         assert !report.contains("Private") && report.contains("driver") && report.contains("phone");
         System.out.println("PASS JNI UTF-8, lifecycle, film tap, pad bytes, motors, report privacy and low map");
+    }
+
+    private static void reports(File folder) throws IOException {
+        Bridge.load();
+        assert Bridge.start("/game/🎮", "/saves") == 0;
+        LastRun run = new LastRun(folder);
+        assert run.read().isEmpty();
+        run.start();
+        String saved = new LastRun(folder).read();
+        assert saved.startsWith("Run cut off") && !saved.contains("Private");
+        assert saved.contains("Pictures 17, menus 3 mean 17 ms, levels 2 mean 34 ms");
+        assert saved.contains("Time in ms, game 32, vertex 7, drawing 35, driver 22, chip wait 15, showing 6, pacing 1");
+        assert saved.contains("First picture pending, programs 5");
+        assert Bridge.stop() == 0;
+        String end = run.finish(LastRun.Ending.PLAYER, Bridge.result());
+        assert end.startsWith("Run ended by the player") && end.contains("First picture 3500 ms, programs 5");
+        File file = new File(folder, "last-run.txt");
+        assert !new String(Files.readAllBytes(file.toPath()), "UTF-8").contains("Private");
+        try (FileWriter out = new FileWriter(file, true)) {
+            out.write("Pictures 1, menus Private, levels 0\nTime in ms, game 0, vertex Player\n" +
+                    "First picture 3500 ms, programs 5 level.map\nwindow: /Private/maps\n");
+        }
+        assert new LastRun(folder).read().equals(end);
+        assert new LastRun(folder).finish(LastRun.Ending.GAME, 2).startsWith("Run ended by itself");
+        Files.delete(file.toPath());
+        System.out.println("PASS saved cut-off, player and game endings, picture times and privacy on write and read");
     }
 
     public static void main(String[] args) throws IOException {
@@ -170,6 +198,7 @@ public class Test {
             throw new AssertionError();
         } catch (InterruptedIOException stopped) {}
         resume(parent);
+        reports(parent);
         Files.delete(parent.toPath());
         TouchTest.run();
         pads();

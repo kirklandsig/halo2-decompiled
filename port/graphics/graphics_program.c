@@ -67,7 +67,7 @@
    A block can come with its inputs already in the rows (port_program_fill gives the rows, port_program_run_filled
    runs them; the drawing reads the streams straight into them), a part
    of a temporary or an output gets its starting value only when the
-   program reads it before writing it, and on the 32-bit x86 Linux image
+   program reads it before writing it, and on 32-bit x86 and ARM64
    a program's steps are written once as the host's own instructions
    (port_row_code_write), the same operations in the same order as the
    loops over the rows. HALO2_PORT_VERTEX_CODE chooses: unset or 1 so, 0
@@ -1499,11 +1499,9 @@ static inline __attribute__((always_inline)) void port_program_rows_steps(__m128
    step), with what the plan says of the program beside it, so a program
    the game loads again is found and neither planned nor written again (map
    C loads about 80 programs a frame, a few dozen different ones). When the
-   memory or the table is full both start again from nothing. Only on a
-   32-bit x86 host: elsewhere, where the host gives no memory to run, or
-   for a program with a step the writer does not take, the loops run. The Mac on
-   Apple Silicon has a writer of its own, port/macos/graphics/vertex_code_arm64.h,
-   under the same setting.
+   memory or the table is full both start again from nothing. The writers are
+   for 32-bit x86 and ARM64. Elsewhere, where the host gives no memory to
+   run, or for a step the writer does not take, the loops run.
 
    HALO2_PORT_VERTEX_CODE: unset or 1, the code runs; 0, the loops; check,
    both from the same rows, every part a vertex's result reads compared bit
@@ -1542,16 +1540,16 @@ typedef void port_row_code_run(__m128 *group, int groups);
 static port_row_code_run *port_row_code;
 static int port_row_steps_planned;
 
-/* the memory the code is written into comes from the runtime (port/runtime/host_memory.h's
-   port_host_code_memory), which gives it on both hosts, so the test is the processor's alone */
-/* The Mac on Apple Silicon (ARM64) has a writer of its own, port/macos/graphics/vertex_code_arm64.h; the table of
-   the programs kept is the same */
-#if defined(__APPLE__) && defined(__aarch64__)
+#if defined(__aarch64__)
 #define PORT_ROW_CODE_ARM64 1
 #endif
 #if defined(__i386__) || defined(PORT_ROW_CODE_ARM64)
-#if defined(__i386__)
+#if defined(__APPLE__) && defined(PORT_ROW_CODE_ARM64)
+#include "../macos/graphics/vertex_pages.h"
+#define PORT_ROW_CODE_RUN port_row_code_pages_run
+#else
 #include "../runtime/host_memory.h"
+#define PORT_ROW_CODE_RUN port_host_code_pages_run
 #endif
 
 #define PORT_ROW_CODE_BYTES (2u << 20)      /* the mapping: each program's words and code in turn */
@@ -1578,7 +1576,7 @@ static unsigned port_row_kept_count;
 static unsigned char *port_row_code_memory, *port_row_code_next;
 
 #ifdef PORT_ROW_CODE_ARM64
-#include "../macos/graphics/vertex_code_arm64.h"
+#include "vertex_code_arm64.h"
 #else
 /* the numbers the code reads, a lane each */
 static union { DWORD words[4]; __m128 v; } const port_row_code_sign = { { 0x80000000u, 0x80000000u, 0x80000000u, 0x80000000u } };
@@ -2189,12 +2187,6 @@ static int port_row_code_write(unsigned char *at, int count, unsigned char **end
 
 #endif /* PORT_ROW_CODE_ARM64 */
 
-#ifdef PORT_ROW_CODE_ARM64
-#define PORT_ROW_CODE_RUN port_row_code_pages_run
-#else
-#define PORT_ROW_CODE_RUN port_host_code_pages_run
-#endif
-
 /* the selected program's code and shape, kept or made now; 0 where the
    loops must run it (then planned, unless the shape is known) */
 static int port_row_code_find(void)
@@ -2226,7 +2218,7 @@ static int port_row_code_find(void)
 		/* (the name is the mapping's in the Linux process's map, for a
 		   profile; NULL where the host gives no memory that can run: the
 		   loops then run every program) */
-#ifdef PORT_ROW_CODE_ARM64
+#if defined(__APPLE__) && defined(PORT_ROW_CODE_ARM64)
 		void *mapped = port_row_code_pages(PORT_ROW_CODE_BYTES);
 #else
 		void *mapped = port_host_code_pages(PORT_ROW_CODE_BYTES, "port vertex code");

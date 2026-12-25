@@ -7,8 +7,13 @@ final class Report {
         boolean room = result == 2 || (result != 0 && (log.contains("no room for") || log.contains("no low address")));
         StringBuilder text = new StringBuilder();
         for (String line : log.split("\n")) {
-            if (line.startsWith("low map (hex start+bytes)") && room) {
-                if (line.matches("low map \\(hex start\\+bytes\\)( [0-9a-f]+\\+[0-9a-f]+)*( \\.\\.\\.| unavailable)?"))
+            if (line.matches("Pictures [0-9]+, menus [0-9]+ mean [0-9]+ ms, levels [0-9]+ mean [0-9]+ ms") ||
+                    line.matches("Time in ms, game [0-9]+, vertex [0-9]+, drawing [0-9]+, driver [0-9]+, " +
+                            "chip wait [0-9]+, showing [0-9]+, pacing [0-9]+") ||
+                    line.matches("First picture (pending|[0-9]+ ms), programs [0-9]+")) {
+                text.append(line).append('\n');
+            } else if (line.startsWith("low map (hex start+bytes)") && room) {
+                if (line.matches("low map \\(hex start\\+bytes\\)( [0-9a-f]+\\+[0-9a-f]+(\\([a-z -]+\\))?)*( \\.\\.\\.| unavailable)?"))
                     text.append(line).append('\n');
             } else if (line.startsWith("port app: no room for fixed place ")) {
                 String[] words = line.split(" ");

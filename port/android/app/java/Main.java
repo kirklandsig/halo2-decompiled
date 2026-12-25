@@ -211,6 +211,7 @@ public final class Main extends Activity {
     }
 
     private void play() {
+        last = "";
         startActivityForResult(new Intent(this, Play.class)
                 .putExtra("game", new File(parent, "game").getPath()), PLAY);
     }
@@ -249,7 +250,8 @@ public final class Main extends Activity {
             try {
                 build += " " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {}
-            String report = Report.make(build, Build.MODEL, Build.VERSION.RELEASE, driver, last);
+            String log = last.isEmpty() ? new LastRun(getFilesDir()).read() : last;
+            String report = Report.make(build, Build.MODEL, Build.VERSION.RELEASE, driver, log);
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report);
             runOnUiThread(() -> startActivity(Intent.createChooser(send, getString(R.string.share))));
         });

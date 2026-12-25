@@ -303,7 +303,12 @@ int main(void)
 	int round, l, k;
 	setenv("HALO2_PORT_VERTEX_PLAN", "check", 1);
 	unsetenv("HALO2_PORT_VERTEX_FOUR");
+#if defined(__aarch64__)
+	/* Check the rows before the colour clamp can hide a difference. */
+	setenv("HALO2_PORT_VERTEX_CODE", "check", 1);
+#else
 	unsetenv("HALO2_PORT_VERTEX_CODE");
+#endif
 	port_program_check_counts(&checked0, &different0);
 	port_program_four_counts(&runs0, &lanes0);
 	for (p = 0; p < TEST_PROGRAMS; p++)
@@ -564,6 +569,11 @@ int main(void)
 	rows1 = port_program_block_count();
 	plans1 = port_program_row_plan_count();
 	port_program_code_counts(code1);
+#if defined(__aarch64__)
+	/* A silent fallback to the loops would pass the output comparisons. */
+	test_check("ARM64 checked every initial block and used generated code for the random plans",
+		code0[4] == rows0 && rows0 && !code1[5] && code1[1] > code0[1] && again1 > again0);
+#endif
 	/* programs loaded in turn, each found again by its words
 	   after another has run: what each needs beside its code (the rows it
 	   starts, the outputs it writes) must come back with it */
