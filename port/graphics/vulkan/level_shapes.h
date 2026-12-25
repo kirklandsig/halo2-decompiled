@@ -416,6 +416,62 @@ static int port_vk_level_place(uint32_t sum)
 	return i;
 }
 
+/* HALO2_PORT_SHAPES_OPEN_FIRST (unset: 1 on a card). A pass the file has in a settled form got that form made early and its open one
+   last of all, past what the wait has time for. But a draw may come with its bitmaps in another state than the file
+   has (at a level's first frames they are still coming from the disk: one level alone), and then nothing stands in
+   and the draw makes its own. So: the open form first, which every state can draw with, the same pixels; the file's
+   settled ones after all the rest, beside the game (a draw that wants one takes the open one meanwhile) */
+static int port_vk_open_first(void)
+{
+	char const *v = getenv("HALO2_PORT_SHAPES_OPEN_FIRST");
+	return v && *v ? v[0] == '1' && !v[1] : !port_vk_processor;
+}
+
+/* whether entry i of the file's is a settled form of this open record */
+static int port_vk_level_form_of(int i, struct port_vk_shape_record const *record, uint32_t hash)
+{
+	struct port_vk_shape_record open;
+	if (port_vk_shapes[i].open != hash || port_vk_shapes[i].hash == hash)
+		return 0;
+	open = *port_vk_shapes[i].record;
+	port_vk_open_shape(&open.shape);
+	return !memcmp(&open, record, sizeof(open));
+}
+
+/* the open form of each pass the file has in another, on the list as sure to be drawn */
+static void port_vk_level_open_put(void)
+{
+	int i, k;
+	for (k = 0; k < port_vk_level_told_count; k++)
+	{
+		struct port_vk_level_told const *told = &port_vk_level_told[k];
+		for (i = 0; !told->there && i < port_vk_shapes_filed; i++)
+			if (port_vk_level_form_of(i, &told->record, told->hash))
+			{
+				port_vk_level_put(&told->record, 1, told->place >= port_vk_level_most);
+				break;
+			}
+	}
+}
+
+/* the file's settled forms of the level's passes: after all the rest, and not waited for */
+static void port_vk_level_settled_later(void)
+{
+	int i, k;
+	for (k = 0; k < port_vk_level_told_count; k++)
+	{
+		struct port_vk_level_told const *told = &port_vk_level_told[k];
+		for (i = 0; !told->there && i < port_vk_shapes_filed; i++)
+			if (port_vk_shapes[i].level && port_vk_level_form_of(i, &told->record, told->hash))
+			{
+				pthread_mutex_lock(&port_vk_shapes_lock);
+				if (port_vk_shapes[i].turn < PORT_VK_LEVEL_SETTLED)
+					port_vk_shapes[i].turn = PORT_VK_LEVEL_SETTLED + (port_vk_shapes[i].turn & (PORT_VK_LEVEL_LATER - 1));
+				pthread_mutex_unlock(&port_vk_shapes_lock);
+			}
+	}
+}
+
 /* the new level's list (the backend's lock held) */
 static void port_vk_level_list(void)
 {
@@ -445,6 +501,8 @@ static void port_vk_level_list(void)
 		port_vk_levels_seen[port_vk_level_seen].seconds >= PORT_VK_LEVEL_STAYED;
 	/* what the file knows of the level (not for a short list: what the
 	   menus drew comes next), */
+	if (port_vk_open_first() && !shorter)
+		port_vk_level_open_put();
 	for (i = 0; i < port_vk_level_told_count && port_vk_shapes_filed && !shorter; i++)
 		port_vk_level_known(&port_vk_level_told[i].record, port_vk_level_told[i].place >= port_vk_level_most);
 	/* what it drew before, */
@@ -481,6 +539,8 @@ static void port_vk_level_list(void)
 	for (i = 0; i < port_vk_level_told_count && port_vk_shapes_filed; i++)
 		if (!port_vk_level_told[i].there && port_vk_level_known(&port_vk_level_told[i].record, 0))
 			port_vk_level_put(&port_vk_level_told[i].record, 0, 0);
+	if (port_vk_open_first() && !shorter)
+		port_vk_level_settled_later();
 }
 
 /* the seconds the game waits for a level's shapes, and how many they are */
