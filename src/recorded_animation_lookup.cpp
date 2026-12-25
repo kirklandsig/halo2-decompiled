@@ -7,29 +7,29 @@
 #include "string_compare_ignore_case.h"
 
 /* Each scenario recording occupies 0x34 bytes. Only its name is read here. */
-struct s_named_entry
+struct s_recorded_animation_entry
 {
 	char name[0x20];
 	byte unknown20[0x34 - 0x20];
 };
 
 /* The recorded animation block starts at offset 0x110 in the scenario. */
-struct s_named_entry_owner
+struct s_scenario_recordings_view
 {
 	byte unknown000[0x110];
 	long count;
-	s_named_entry *entries;
+	s_recorded_animation_entry *entries;
 };
 
 // Returns the index of the first entry with the name, or NONE. Upper and lower case count as the same.
 // @retail 0x2c0bf0
-short named_entry_find(s_named_entry_owner const *owner, char const *name)
+short recorded_animation_find_by_name(s_scenario_recordings_view const *owner, char const *name)
 {
 	short result = NONE;
 
 	for (short i = 0; i < owner->count; i++)
 	{
-		s_named_entry const *entry = &owner->entries[i];
+		s_recorded_animation_entry const *entry = &owner->entries[i];
 
 		if (!string_compare_ignore_case(entry->name, name))
 		{

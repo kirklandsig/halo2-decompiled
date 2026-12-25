@@ -35,7 +35,7 @@
 #include "command_scripts.h"
 #include "structure_location.h"
 #include "structure_cluster_portals.h"
-#include "actors_sse.h"
+#include "actor_location_and_unit_state.h"
 #include "ai.h"
 #include "record_pool.h"
 #include "actor_lifecycle.h"
@@ -476,7 +476,7 @@ void actor_clear_bsp_locations(long actor_index)
  s_actor_view *actor = actor_get(actor_index);
  location_make_empty(&actor->object_location);
  actor->cached_location_flag = 0;
- actor->location.sector_index = NONE;
+ actor->path_location.sector_index = NONE;
  actor_reset_state(actor_index);
  if (actor->goal_type == 2)
   actor->goal_sector_index = NONE;

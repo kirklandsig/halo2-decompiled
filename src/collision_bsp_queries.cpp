@@ -15,7 +15,7 @@ struct s_bsp3d;
 
 struct s_bsp_surface_boundary
 {
-	word field_0;
+	word plane_index;
 	word first_edge_index;
 	long field_4;
 };
@@ -26,14 +26,15 @@ struct s_bsp_surface_edge
 {
 	word endpoints[2];
 	word next_edge_indices[2];
-	short field_8;
+	short forward_surface_index;
 	short reverse_surface_index;
 };
 
 struct s_bsp_surface_vertex
 {
 	point3f position;
-	long field_c;
+	word first_edge_index;
+	word pad_0e;
 };
 
 struct s_bsp_surface_geometry
@@ -172,9 +173,7 @@ long collision_bsp_find_leaf_surface(s_bsp3d const *bsp, long leaf_index, point3
  return NONE;
 }
 
-/* A node: its plane and two children of 24 bits each, the one behind the plane first. A child is another
-   node, a leaf if its bit 23 is set, or -1 for the space outside all leaves. It is read as the 4 bytes that
-   end with it and shifted right by 8. */
+/* The four-byte read at children[-1] includes the high plane byte, which the arithmetic shift discards while extending the 24-bit child sign so 0xffffff becomes NONE. */
 struct s_bsp_collision_node
 {
  short plane_index;
@@ -192,35 +191,6 @@ struct s_bsp_collision_tree
  s_bsp_plane_reference *plane_references;
  byte field_20[0xc];
  s_bsp_collision_surface *surfaces;
-};
-struct s_bsp_trace_result
-{
- real fraction;
- plane3f const *plane;
- long leaf_index;
- long surface_index;
- long plane_index;
- byte surface_flags;
- byte breakable_index;
- short material_index;
- long leaf_count;
- long leaf_indices[256];
-};
-
-/* The state of a trace. previous_leaf_state: 0 before the first leaf, 1 in a leaf, 2 in a leaf with flag bit
-   0, 3 outside all leaves. */
-struct s_bsp_trace_context
-{
- dword flags;
- s_bsp_collision_tree const *geometry;
- short breakable_surface_count;
- dword const *breakable_surface_mask;
- point3f const *origin;
- vector3f const *direction;
- s_bsp_trace_result *hit_output;
- long previous_leaf_index;
- byte previous_leaf_state;
- long crossing_plane_index;
 };
 
 /* The operands and terms of the dot product are in this order to match the original's code. */
@@ -273,6 +243,7 @@ bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_
   tested_leaf_index = context->previous_leaf_index;
  else if ((test_flags & 2) && context->previous_leaf_state == 3 && (current_leaf_state == 1 || current_leaf_state == 2))
   tested_leaf_index = current_leaf_index;
+ // Two state 2 leaves can share a surface open on both sides, so the crossing needs a polygon test.
  else if (!(test_flags & 4) && context->previous_leaf_state == 2 && current_leaf_state == 2)
  {
   tested_leaf_index = (test_flags & 1) ? context->previous_leaf_index : current_leaf_index;
@@ -311,19 +282,6 @@ bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_
  context->previous_leaf_state = current_leaf_state;
  return false;
 }
-
-struct s_bsp_index_list
-{
- long count;
- long indices[256];
-};
-struct s_bsp_sphere_hits
-{
- s_bsp_index_list surfaces;
- s_bsp_index_list edges;
- s_bsp_index_list vertices;
- s_bsp_index_list touched_leaves;
-};
 
 /* The state of a search with a sphere. plane_stack holds the planes that the sphere cuts on the way to a
    leaf, in the form of s_bsp_plane_reference::plane_index. dominant_axis, projection_side and
@@ -413,9 +371,8 @@ void collision_bsp_collect_surface_hits(s_bsp_sphere_query *query, long surface_
   s_bsp_surface_edge const *vertex_edge = &query->geometry->edges[edge_index];
   bool vertex_edge_reversed = vertex_edge->reverse_surface_index == surface_index;
   long vertex_index = vertex_edge->endpoints[vertex_edge_reversed];
-  // The sphere test uses the vertex at the start of this directed edge.
-  point3f const *outline_entry = &query->geometry->vertices[vertex_index].position;
-  if (point3f_distance_squared(outline_entry, query->center) <= radius_squared)
+  point3f const *vertex_position = &query->geometry->vertices[vertex_index].position;
+  if (point3f_distance_squared(vertex_position, query->center) <= radius_squared)
   {
    collision_bsp_record_vertex(query->hits, vertex_index);
    touches_outline = true;
@@ -450,8 +407,8 @@ void collision_bsp_collect_surface_hits(s_bsp_sphere_query *query, long surface_
   {
    s_bsp_surface_edge const *outline_edge = &all_edges[outline_edge_index];
    bool outline_edge_reversed = outline_edge->reverse_surface_index == surface_index;
-   // The surface side selects the next edge around the outline.
-   volatile long outline_entry = outline_edge_reversed;
+   // Volatile keeps the side index in a stack slot as in the original build.
+   volatile long edge_side_index = outline_edge_reversed;
    byte side = query->projection_side;
    real const *outline_start = (real const *)&all_vertices[outline_edge->endpoints[outline_edge_reversed]].position;
    real const *outline_end = (real const *)&all_vertices[outline_edge->endpoints[!outline_edge_reversed]].position;
@@ -464,7 +421,7 @@ void collision_bsp_collect_surface_hits(s_bsp_sphere_query *query, long surface_
    vector2d_from_points2d(&query->projected_center, &projected_start, &start_offset);
    vector2d_from_points2d(&query->projected_center, &projected_end, &end_offset);
    if (start_offset.x * end_offset.y - end_offset.x * start_offset.y < 0.0f) return;
-   outline_edge_index = outline_edge->next_edge_indices[outline_entry];
+   outline_edge_index = outline_edge->next_edge_indices[edge_side_index];
   } while (outline_edge_index != start_edge_index);
  }
  collision_bsp_record_surface(query->hits, surface_index);
@@ -497,14 +454,13 @@ void __stdcall collision_bsp_walk_projected_sphere(s_bsp_sphere_query *query, lo
  collision_bsp_collect_surface_hits(query, node_index & 0x7fff);
 }
 
-struct s_slot_entry_list;
-struct s_collision_bsp_test_vector_result;
+struct s_collision_surface_list;
 
 // Traces up to maximum_fraction clamped to [0, 1] and records the first hit and the leaves passed.
 // On a miss the returned fraction keeps values above 1 but replaces negative values with 0.
 // The flags are those of collision_bsp_trace_node.
 // @retail 0x1de630
-bool collision_bsp_trace_segment(dword test_flags, s_slot_entry_list *bsp, s_collision_bsp_test_vector_result *result,
+bool collision_bsp_trace_segment(dword test_flags, s_collision_surface_list *bsp, s_bsp_trace_result *result,
  real maximum_fraction, long breakable_count, byte const *intact_surface_mask, point3f const *segment_start, vector3f const *segment_offset)
 {
  /* The addresses are taken to match the original's code. */
@@ -557,6 +513,7 @@ void __stdcall collision_bsp_walk_sphere(s_bsp_sphere_query *query, long node_in
   bool reaches_front = split_distance > 0.0f - query->radius;
   if (reaches_front && reaches_back)
   {
+   // Extend bit 15 to match the signed plane reference for the back child.
    query->plane_stack[query->straddled_plane_count++] = node->plane_index | 0xffff8000;
    collision_bsp_walk_sphere(query, back_child);
    if (query->stop_at_first_leaf && query->hits->touched_leaves.count > 0) return;

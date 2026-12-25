@@ -72,7 +72,7 @@ short scenario_find_object_name(char const *name, s_scenario_name_table *table)
 	return NONE;
 }
 
-#define CLUSTER_BITS(offset) ((dword *)((byte *)g_current_game_options + (offset)))
+#define CLUSTER_BITS(offset) ((dword *)((byte *)g_game_globals + (offset)))
 
 // The local players' cluster mask controls visibility for nondeterministic effects.
 __declspec(noinline)

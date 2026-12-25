@@ -6,6 +6,6 @@
 #include "base_definitions.h"
 
 /* Returns false unless the sound has one pitch range and a separate permutation history. */
-bool __fastcall sound_set_cooldown(long definition_index, real ticks);
+bool __fastcall sound_set_cooldown(long definition_index, real seconds);
 
 #endif

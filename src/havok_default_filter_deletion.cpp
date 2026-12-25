@@ -36,17 +36,17 @@ struct s_havok_filter_class;
 extern s_havok_filter_class g_havok_filter_type;
 c_havok_type_descriptor g_havok_default_filter_type(0, (long)&g_havok_filter_type, 0, 1, 0, 0, 0, 0);
 
-unsigned int c_havok_filter_reference_base::v1(char *buffer, unsigned int size)
+unsigned int c_havok_filter_reference_base::copy_name(char *buffer, unsigned int size)
 {
-	return ((c_a *)(void *)this)->c_a::v1(buffer, size);
+	return ((c_havok_object_base *)(void *)this)->c_havok_object_base::copy_name(buffer, size);
 }
 
-void c_havok_filter_reference_base::v2(char const *name)
+void c_havok_filter_reference_base::set_name(char const *name)
 {
-	((c_a *)(void *)this)->c_a::v2(name);
+	((c_havok_object_base *)(void *)this)->c_havok_object_base::set_name(name);
 }
 
-void *c_havok_filter_reference_base::v3()
+void *c_havok_filter_reference_base::get_type_descriptor()
 {
 	return &g_havok_default_filter_type;
 }

@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 
-class c_allocator;
+class c_havok_block_release_view;
 struct s_word_bit_iterator;
 struct s_bit_vector_pool;
 union point3f;
@@ -19,7 +19,7 @@ void *__fastcall decal_vertex_cache_get_vertices(long index);
 /* Supplies the bounds the vertex shader uses to unpack compressed model vertices. */
 void __fastcall visible_geometry_set_vertex_bounds(dword const *source, word const *type);
 
-c_allocator *__fastcall havok_get_memory_allocator(void);
+c_havok_block_release_view *__fastcall havok_get_memory_allocator(void);
 
 /* Returns the cached first-person model count, or checks for a render model on the object. */
 short __fastcall object_get_render_model_count(long object_index, bool uses_first_person_models);

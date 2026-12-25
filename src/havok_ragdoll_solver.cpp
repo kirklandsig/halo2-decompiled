@@ -50,7 +50,7 @@ void c_havok_ragdoll::build_swing_limits(__m128 const &twist, __m128 const &cone
 	}
 }
 
-// Measure twist from twist_b to twist_a around the bisector of plane_a and plane_b in world space.
+// Measure the turn from B's plane axis to A's around the bisector of their world twist axes.
 // Positive friction acts along all three axes of body A.
 // @retail 0x312fe0
 void c_havok_ragdoll::build(s_havok_solver_input const *input, s_havok_solver_output *output)
@@ -82,7 +82,7 @@ void c_havok_ragdoll::build(s_havok_solver_input const *input, s_havok_solver_ou
 	if (friction > 0.0f)
 	{
 		s_havok_angular_friction_input friction_rows;
-		friction_rows.velocity = friction;
+		friction_rows.friction_limit = friction;
 		friction_rows.axes = a->transform()->rotation;
 		friction_rows.count = 3;
 		friction_rows.values = (s_havok_friction_axis_result const *)&results[6];

@@ -5,6 +5,6 @@
 
 /* The operation of the type descriptor g_havok_box_volume_type that builds a description in the memory it
    is given. */
-void __cdecl havok_box_description_initialize(void *memory);
+void __cdecl havok_box_volume_initialize_description(void *memory);
 
 #endif

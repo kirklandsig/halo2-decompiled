@@ -185,9 +185,9 @@ void bandwidth_estimate_end_measurement(void)
 // @retail 0x7f070
 void bandwidth_estimate_update(void)
 {
-	if (g_transport_and_bandwidth_globals.is_estimation_enabled && g_current_game_options && g_current_game_options->is_running)
+	if (g_transport_and_bandwidth_globals.is_estimation_enabled && g_game_globals && g_game_globals->is_running)
 	{
-		long mode = g_current_game_options->mode;
+		long mode = g_game_globals->simulation_mode;
 		// The range check and the switch together match the original code.
 		if (mode >= 4 && mode <= 5)
 		{

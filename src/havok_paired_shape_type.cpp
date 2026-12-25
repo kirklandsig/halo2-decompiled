@@ -19,7 +19,7 @@ s_havok_paired_shape_type g_havok_paired_shape_type = {
 };
 
 // @retail 0x2fe0b0
-void *c_pair_shape::v3()
+void *c_pair_shape::get_type_descriptor()
 {
     return &g_havok_paired_shape_type;
 }
@@ -29,7 +29,7 @@ void c_pair_shape::get_bounds(void const *transform, float tolerance, s_havok_sh
 	((c_havok_shape_ray_query const *)first)->bounds(transform, tolerance, out);
 }
 
-void *c_shape_query_base::v3()
+void *c_shape_query_base::get_type_descriptor()
 {
 	return ((c_havok_shape_user_value *)this)->havok_shape_get_base_type();
 }

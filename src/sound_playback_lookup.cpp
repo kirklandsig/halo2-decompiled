@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Finds playback settings for a sound. A handle of NONE selects the sound's class. Otherwise the top
+/* A handle of NONE selects the sound tag's default platform playback. Otherwise the top
    two bits select the sound itself (0), the globals (1), the scenario (2) or no settings (3).
    For the globals and scenario, the low 30 bits index the entry found by label. */
 
@@ -19,7 +19,7 @@ struct s_tag_instance_view
 	byte unknown0c[4];
 };
 
-struct s_sound_class_definition
+struct s_default_platform_playback
 {
 	byte unknown00[0x34];
 };
@@ -37,33 +37,33 @@ struct s_platform_playback_block
 	s_platform_playback *playbacks;
 };
 
-struct s_sound_definition
+struct s_sound_platform_playback_tag_view
 {
 	byte unknown00[0xd];
-	char class_index;
+	char platform_playback_index;
 };
 
-/* The track's sound tag; its type is the index of its sound class. */
-struct s_sound_effect_definition
+/* The track sound selects its class with tag byte two. */
+struct s_loop_track_sound_class_view
 {
 	byte unknown00[2];
-	char type;
+	char sound_class_index;
 };
 
 /* A track of a looping sound and the sound tag it plays. */
-struct s_sound_permutation_entry
+struct s_looping_sound_track_view
 {
 	byte unknown00[0x20];
-	long effect_tag_index;
+	long sound_tag_index;
 	byte unknown24[0x58 - 0x24];
 };
 
 /* The tracks of a looping sound tag. */
-struct s_sound_effects
+struct s_looping_sound_tracks_view
 {
 	byte unknown00[0x1c];
 	long count;
-	s_sound_permutation_entry *entries;
+	s_looping_sound_track_view *entries;
 };
 
 struct s_scenario_sounds
@@ -96,23 +96,22 @@ static inline byte *tag_get_data(long tag_index)
 	return tag_instances()[tag_index & 0xffff].data;
 }
 
-/* The settings of a sound tag's class, or NULL. The same as sound_get_class, inline here to match the
-   original's code. */
-static __forceinline s_sound_class_definition *sound_class_lookup(long tag_index)
+/* The inline default playback lookup keeps the original compiler's code. */
+static __forceinline s_default_platform_playback *sound_lookup_default_platform_playback(long tag_index)
 {
-	s_sound_class_definition *result = NULL;
+	s_default_platform_playback *result = NULL;
 
 	if (tag_index != NONE && tag_instances()[(short)tag_index].group_tag == SOUND_TAG)
 	{
-		s_sound_definition *definition = (s_sound_definition *)tag_get_data(tag_index);
+		s_sound_platform_playback_tag_view *definition = (s_sound_platform_playback_tag_view *)tag_get_data(tag_index);
 
-		if (definition->class_index == NONE)
+		if (definition->platform_playback_index == NONE)
 		{
 			result = NULL;
 		}
 		else
 		{
-			result = (s_sound_class_definition *)g_sound_globals_definition->class_definitions + definition->class_index;
+			result = (s_default_platform_playback *)g_sound_globals_definition->platform_playbacks + definition->platform_playback_index;
 		}
 	}
 	return result;
@@ -124,17 +123,17 @@ static __forceinline s_sound_class_definition *sound_class_lookup(long tag_index
 bool looping_sound_has_detached_track(long tag_index)
 {
 	bool result = false;
-	s_sound_effects *effects = (s_sound_effects *)tag_get_data(tag_index);
+	s_looping_sound_tracks_view *tracks = (s_looping_sound_tracks_view *)tag_get_data(tag_index);
 
-	for (short i = 0; i < effects->count; i++)
+	for (short i = 0; i < tracks->count; i++)
 	{
-		s_sound_permutation_entry const *track = &effects->entries[i];
+		s_looping_sound_track_view const *track = &tracks->entries[i];
 		__assume(track != NULL);
-		long effect_tag_index = track->effect_tag_index;
-		if (effect_tag_index != NONE)
+		long sound_tag_index = track->sound_tag_index;
+		if (sound_tag_index != NONE)
 		{
-			short type = ((s_sound_effect_definition *)tag_get_data(effect_tag_index))->type;
-			if (type == 0x20 || type == 0x26)
+			short sound_class_index = ((s_loop_track_sound_class_view *)tag_get_data(sound_tag_index))->sound_class_index;
+			if (sound_class_index == 0x20 || sound_class_index == 0x26)
 			{
 				result = true;
 				break;
@@ -200,8 +199,7 @@ long sound_platform_playback_from_label(long label)
 	return result;
 }
 
-// Returns the settings a handle stands for, or NULL. The tag index is needed only for the settings of the
-// sound itself or of its class.
+// Resolves a playback handle, using the sound tag for NONE and kind zero.
 // @retail 0x18d090
 void *sound_get_platform_playback(long tag_index, long handle)
 {
@@ -210,7 +208,7 @@ void *sound_get_platform_playback(long tag_index, long handle)
 
 	if (handle == NONE)
 	{
-		result = sound_class_lookup(tag_index);
+		result = sound_lookup_default_platform_playback(tag_index);
 	}
 	else
 	{
@@ -219,7 +217,7 @@ void *sound_get_platform_playback(long tag_index, long handle)
 		case 0:
 			if (tag_instances()[(short)tag_index].group_tag == SOUND_TAG)
 			{
-				result = sound_definition_get_platform_playback((s_object_ref *)tag_get_data(tag_index));
+				result = sound_definition_get_platform_playback((s_sound_platform_tag_view *)tag_get_data(tag_index));
 			}
 			break;
 		case 1:

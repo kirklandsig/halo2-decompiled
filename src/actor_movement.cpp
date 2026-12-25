@@ -148,7 +148,7 @@ void actor_update_movement(long actor_index)
 			actor->stuck_ticks = 0;
 			actor->stuck_reference_position = actor->position;
 		}
-		if (actor->stuck_ticks * g_game_time_globals->rate > 2.0f)
+		if (actor->stuck_ticks * g_game_time_globals->seconds_per_tick > 2.0f)
 		{
 			actor->is_stuck = true;
 			if (actor_is_following_path(actor_index))

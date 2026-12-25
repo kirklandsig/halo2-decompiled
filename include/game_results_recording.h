@@ -17,9 +17,8 @@ void __fastcall game_results_get_player_appearance(long index, s_game_results_ap
 /* Gets the matchmaking level of a player from the final results, or -1. */
 long __fastcall game_results_get_player_level(long index);
 
-/* Adds to one of the statistics that player b has for damage category c, held within its limits. a is 0
-   for kills, then deaths, betrayals, suicides, shots fired, shots that hit, and 6 for headshots. */
-void __fastcall game_results_add_category_statistic(long b, long a, long c, long delta);
+/* Damage category statistics run from kills (0) through headshots (6). */
+void __fastcall game_results_add_category_statistic(long player_index, long statistic_index, long damage_category, long delta);
 
 /* Turns a damage code into the category its statistics are kept under. */
 long __fastcall game_results_category_from_damage_type(byte code);

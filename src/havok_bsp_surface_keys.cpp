@@ -25,45 +25,43 @@ struct c_shape_user_base : c_shape_counted_base
 	c_shape_user_base() : user_value(0) {}
 };
 
-/* The empty shape, type 0x1b, which stands in for a surface that is not there at the moment. v6 is the slot
-   for the bounds, which it leaves as they are; v7 gives the reach, 0; v8 is the ray test, always a miss. */
-struct c_d : c_shape_user_base
+// Missing surfaces use shape kind 0x1b with zero reach and no ray hits.
+struct c_havok_empty_shape : c_shape_user_base
 {
 
-	virtual ~c_d();
+	virtual ~c_havok_empty_shape();
 	static void __cdecl operator delete(void *block)
 	{
-		// This gives the memory back, although the allocator's function is named allocate.
-		g_havok_memory_allocator->allocate((long)block, 0xc, 0x22);
+		g_havok_memory_allocator->release_block((long)block, 0xc, 0x22);
 	}
-	virtual void *v3() { return ((c_havok_shape_user_value *)this)->havok_shape_get_base_type(); }
-	virtual long v5();
-	virtual void v6(long, long, long) {}
-	virtual real v7(long);
-	virtual void v8(byte *, long, long);
-	virtual void slot_9(long a, long b, long c) { c_d::v6(a, b, c); }
-	virtual void slot_10(long a, long b, long c) { c_d::v6(a, b, c); }
+	virtual void *get_type_descriptor() { return ((c_havok_shape_user_value *)this)->havok_shape_get_base_type(); }
+	virtual long shape_kind();
+	virtual void get_bounds(long, long, long) {}
+	virtual real reach(long);
+	virtual void cast_ray(byte *, long, long);
+	virtual void slot_9(long a, long b, long c) { c_havok_empty_shape::get_bounds(a, b, c); }
+	virtual void slot_10(long a, long b, long c) { c_havok_empty_shape::get_bounds(a, b, c); }
 };
 
 // @retail 0x1efaf0 deleting
-c_d::~c_d()
+c_havok_empty_shape::~c_havok_empty_shape()
 {
 }
 
 // @retail 0x1efad0
-long c_d::v5()
+long c_havok_empty_shape::shape_kind()
 {
 	return 0x1b;
 }
 
 // @retail 0x1efac0
-real c_d::v7(long)
+real c_havok_empty_shape::reach(long)
 {
 	return g_math_real_zero;
 }
 
 // @retail 0x1efae0
-void c_d::v8(byte *a, long, long)
+void c_havok_empty_shape::cast_ray(byte *a, long, long)
 {
 	*a = 0;
 }
@@ -104,7 +102,7 @@ struct s_object_header_view
 // object. Returns false and sets nothing if the object has no collision model. The volatile read is there to
 // match the original's code.
 // @retail 0x1efb40
-bool s_lookup::initialize(long object_handle)
+bool s_collision_model_lookup::initialize(long object_handle)
 {
 	s_object_header_view *headers = (s_object_header_view *)g_object_headers->data;
 	s_tag_instance_view *tags = (s_tag_instance_view *)g_tag_instances;
@@ -124,9 +122,9 @@ bool s_lookup::initialize(long object_handle)
 			void *pb = (byte *)object + object->node_matrices_offset;
 
 			region_permutations = pa;
-			handle = object_handle;
-			tag_a = a;
-			tag_b = b;
+			object_index = object_handle;
+			model_definition = a;
+			collision_model_definition = b;
 			matrices_by_node = pb;
 			result = true;
 		}
@@ -136,10 +134,10 @@ bool s_lookup::initialize(long object_handle)
 }
 
 /* The collision model tag (s_table): its regions (s_group), their permutations (s_sub) and the BSPs of those
-   (s_item). first is the node that a BSP moves with. */
+   (s_item). node_index is the node that a BSP moves with. */
 struct s_item
 {
-	signed char first;
+	signed char node_index;
 	byte unknown01[3];
 	byte data[0x40];
 };
@@ -167,14 +165,14 @@ struct s_table
 	s_group *groups;
 };
 
-/* The table pointer occupies the same slot as tag_b in s_lookup. */
+/* The table pointer occupies the same slot as collision_model_definition in s_collision_model_lookup. */
 struct s_table_holder
 {
 	byte unknown00[8];
 	s_table *table;
 };
 
-// Returns the collision BSP at a position of s_iterator. The lowest byte, the node, is not needed for that.
+// Returns the collision BSP at a position of s_collision_model_bsp_iterator. The lowest byte, the node, is not needed for that.
 // @retail 0x1efd80
 void *collision_model_object_resolve_bsp_key(s_table_holder *holder, dword position)
 {
@@ -184,33 +182,10 @@ void *collision_model_object_resolve_bsp_key(s_table_holder *holder, dword posit
 	return sub->items[(position >> 8) & 0xff].data;
 }
 
-/* Goes through the BSPs of a collision model: in each region (group) those of the permutation (sub) that is
-   chosen in bytes, where NONE leaves the region out. position packs the place of current: first is the node
-   that the BSP moves with, and item its index in the permutation. */
-struct s_iterator
-{
-	s_table *table;
-	signed char bytes[16];
-	union
-	{
-		dword position;
-		struct
-		{
-			byte first;
-			byte item;
-			byte sub;
-			byte group;
-		};
-	};
-	void *current;
-
-	bool advance();
-};
-
 // Goes to the next BSP of the permutation, or to the first one of the next region whose chosen permutation
-// has any. Returns false after the last BSP; position is NONE then, as it is before the first.
+// has any. Returns false after the last BSP; bsp_key is NONE then, as it is before the first.
 // @retail 0x1efca0
-bool s_iterator::advance()
+bool s_collision_model_bsp_iterator::advance()
 {
 	long g = NONE;
 	long sub_index;
@@ -218,12 +193,12 @@ bool s_iterator::advance()
 	s_sub *s = 0;
 	bool next = true;
 
-	if (position != NONE)
+	if (bsp_key != NONE)
 	{
-  g = group;
-  sub_index = sub;
-		long current_item = item;
-		s = &table->groups[g].subs[sub_index];
+  g = region_index;
+  sub_index = permutation_index;
+		long current_item = bsp_index;
+		s = &collision_model->groups[g].subs[sub_index];
 
 		if (s)
 		{
@@ -237,7 +212,7 @@ bool s_iterator::advance()
 
 	if (next)
 	{
-		s_table *t = table;
+		s_table *t = collision_model;
 		long count = t->count;
 
 		for (;;)
@@ -252,7 +227,7 @@ bool s_iterator::advance()
 
 			s_group *group_pointer = &t->groups[g];
 
-			sub_index = bytes[g];
+			sub_index = region_permutations[g];
 			if (sub_index >= 0 && sub_index < group_pointer->count)
 			{
 				s = &group_pointer->subs[sub_index];
@@ -268,18 +243,18 @@ bool s_iterator::advance()
 
 	if (g == NONE)
 	{
-		current = 0;
-		position = NONE;
+		current_bsp = 0;
+		bsp_key = NONE;
 	}
 	else
 	{
 		s_item *item_pointer = &s->items[item_index];
 
-		position = ((((((sub_index & 0xff) | (g << 8)) << 8) | (item_index & 0xff)) << 8) | (item_pointer->first & 0xff));
-		current = item_pointer->data;
+		bsp_key = ((((((sub_index & 0xff) | (g << 8)) << 8) | (item_index & 0xff)) << 8) | (item_pointer->node_index & 0xff));
+		current_bsp = item_pointer->data;
 	}
 
-	return current != 0;
+	return current_bsp != 0;
 }
 
 /* The regions of a model (s_mix_entry) and their permutations (s_mix_item). id is the region of the collision
@@ -312,58 +287,58 @@ struct s_mix_values
 	signed char values[16];
 };
 
-/* These fields initialize s_iterator. The id holds the address of the collision model. */
+/* These fields initialize s_collision_model_bsp_iterator. The collision_model holds the address of the collision model. */
 struct s_mix_output
 {
-	long id;
+	long collision_model;
 	s_mix_values values;
-	long position;
+	long bsp_key;
 };
 
-// Maps the selected permutations of up to 16 model regions to collision regions for s_iterator.
-// Unmapped regions are skipped. Without source, indices already refer to collision permutations.
-// Without indices, the iterator starts with permutation zero in every region.
+// Maps the selected permutations of up to 16 model regions to collision regions for s_collision_model_bsp_iterator.
+// Unmapped regions are skipped. Without model_definition, region_permutations already refer to collision permutations.
+// Without region_permutations, the iterator starts with permutation zero in every region.
 // @retail 0x1efbd0
-void collision_model_bsp_iterator_initialize(dword id, s_mix_output *output, s_mix_source *source, signed char *indices)
+void collision_model_bsp_iterator_initialize(dword collision_model, s_mix_output *iterator, s_mix_source *model_definition, signed char *region_permutations)
 {
-	output->id = id;
-	output->position = NONE;
+	iterator->collision_model = collision_model;
+	iterator->bsp_key = NONE;
 
-	if (!indices)
+	if (!region_permutations)
 	{
-		memset(&output->values, 0, sizeof(output->values));
+		memset(&iterator->values, 0, sizeof(iterator->values));
 	}
-	else if (!source)
+	else if (!model_definition)
 	{
-		output->values = *(s_mix_values *)indices;
+		iterator->values = *(s_mix_values *)region_permutations;
 	}
 	else
 	{
 		long count = 16;
 		long i;
 
-		if (source->count <= 16)
-			count = source->count;
+		if (model_definition->count <= 16)
+			count = model_definition->count;
 
-		memset(&output->values, 0xff, sizeof(output->values));
+		memset(&iterator->values, 0xff, sizeof(iterator->values));
 
 		for (i = 0; i < count; i++)
 		{
-			s_mix_entry *entry = &source->entries[i];
-			long index = indices[i];
+			s_mix_entry *entry = &model_definition->entries[i];
+			long index = region_permutations[i];
 
 			if (entry->id != 0xff && index >= 0 && index < entry->count)
 			{
 				s_mix_item *item = &entry->items[index];
 
 				if (item->value != 0xff)
-					output->values.values[(signed char)entry->id] = item->value;
+					iterator->values.values[(signed char)entry->id] = item->value;
 			}
 		}
 	}
 }
 
-/* A key names a child of the level's shape (c_shape_global_owner). Its top three bits are the kind, the low
+/* A key names a child of the level's shape (c_havok_level_surface_collection). Its top three bits are the kind, the low
    16 bits an index, and the 13 bits between them name a part of the thing at that index:
    kind 1  a surface of the structure BSP
    kind 2  a whole instance of the level's geometry
@@ -499,7 +474,7 @@ void havok_bsp_filter_surface_keys(s_surface_key_array *array, void *owner)
  {
   do
   {
-   /* The caller passes the address of c_shape_owner::object. */
+   /* The level collection pointer is at offset 0x14 in the tree shape. */
    if (!havok_surface_key_is_active((byte *)owner + 0x14, array->keys[index]))
    {
     array->count--;
@@ -702,7 +677,7 @@ long havok_bsp_find_next_scenery(long index)
    permutations. Bit 4 excludes the last structure surface. The walk skips the activity test in
    havok_surface_key_is_active and returns NONE after the last key. */
 // @retail 0x1ef6d0
-dword c_shape_global_owner::next_key(dword key) const
+dword c_havok_level_surface_collection::next_key(dword key) const
 {
  s_surface_list *world = (s_surface_list *)g_structure_collision_bsp;
  long count = world->count;
@@ -763,50 +738,21 @@ dword c_shape_global_owner::next_key(dword key) const
 #include <new>
 
 // Builds the empty shape in the caller's storage.
-c_a *surface_empty_shape(void *storage)
+c_havok_object_base *surface_empty_shape(void *storage)
 {
- return new (storage) c_d;
+ return new (storage) c_havok_empty_shape;
 }
-
-struct s_bsp_collision_tree;
-struct s_bsp_trace_result
-{
- real field_0;
- plane3f const *field_4;
- long field_8;
- long field_c;
- long field_10;
- byte field_14;
- byte field_15;
- short field_16;
- long field_18;
- long field_1c[256];
-};
-
-struct s_bsp_trace_context
-{
- dword field_0;
- s_bsp_collision_tree const *field_4;
- short field_8;
- dword const *field_c;
- point3f const *field_10;
- vector3f const *field_14;
- s_bsp_trace_result *field_18;
- long field_1c;
- byte field_20;
- long field_24;
-};
 
 struct s_lookup_ray_result
 {
- dword position;
- short node;
- short item;
+ dword bsp_key;
+ short node_index;
+ short region_index;
  s_bsp_trace_result hit;
 };
 
-// No ray hits this shape. It uses the code of c_d::v8 to match the original's code.
+// No ray hits this shape. It uses the code of c_havok_empty_shape::cast_ray to match the original's code.
 void c_shape_contact_listener::clear_hit(byte *answer, long ray, long hit)
 {
-	((c_d *)this)->c_d::v8(answer, ray, hit);
+	((c_havok_empty_shape *)this)->c_havok_empty_shape::cast_ray(answer, ray, hit);
 }

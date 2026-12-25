@@ -30,10 +30,10 @@ void c_havok_placed_query_shape::havok_placed_shape_replace(c_havok_query_volume
 		}
 	}
 	body.shape = shape;
-	if (owning_simulation)
+	if (world)
 	{
 		s_havok_query_volume_bounds bounds;
-		shape->get_bounds(transform, ((s_havok_volume_overlap_world *)owning_simulation)->tolerance->value, &bounds);
+		shape->get_bounds(transform, ((s_havok_volume_overlap_world *)world)->tolerance->value, &bounds);
 		havok_volume_update_overlaps(&bounds);
 	}
 }

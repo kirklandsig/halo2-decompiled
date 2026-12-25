@@ -17,7 +17,7 @@ struct s_sound_emitter_datum
 	long definition_index;
 	dword object_flags;
 	byte unknown008[0x12c - 8];
-	dword sound_emitter_datum_of[7];
+	dword sound_overrides[7];
 };
 CHECK_SIZE(s_sound_emitter_datum, 0x148);
 
@@ -33,7 +33,7 @@ CHECK_SIZE(s_sound_emitter_object_header, 12);
 struct s_sound_emitter_placement
 {
 	byte unknown00[0x34];
-	dword sound_emitter_datum_of[7];
+	dword sound_overrides[7];
 };
 CHECK_SIZE(s_sound_emitter_placement, 0x50);
 

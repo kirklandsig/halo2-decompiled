@@ -2,15 +2,15 @@
    index of g_multiplayer_match_state. The engines themselves are the classes of multiplayer_mode_classes.h,
    which use the same 51 slots in the same order. Some signatures here omit arguments or return values. */
 
-#ifndef ENGINE_PEER_H
-#define ENGINE_PEER_H
+#ifndef GAME_ENGINE_INTERFACE_H
+#define GAME_ENGINE_INTERFACE_H
 
 #include "base_definitions.h"
 
 struct s_stats;
 struct s_event;
 
-class c_engine_peer
+class c_game_engine_interface
 {
 public:
 	virtual long get_type() { return 0; } /* the number of the game type */

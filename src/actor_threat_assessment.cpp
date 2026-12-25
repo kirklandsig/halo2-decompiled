@@ -44,7 +44,7 @@
 #include "ai.h"
 #include "actor_lifecycle.h"
 #include "ai_clump_iterators.h"
-#include "actor_behavior_x87.h"
+#include "actor_behavior_command_script.h"
 #include "actor_path_movement.h"
 #include "firing_position_ownership.h"
 #include "game_time_and_random.h"
@@ -110,7 +110,7 @@ void actor_call_out_attacker(long actor_index)
 				s_prop_tracking_view *view = prop_view_get_from_node(node);
 				// Ticks since first sight must exceed eight times the seconds per tick in the original.
 				if (view->first_seen_time != NONE && view->threat_level < 9 &&
-					(real)(g_game_time_globals->game_time - view->first_seen_time) > g_game_time_globals->rate * 8.0f &&
+					(real)(g_game_time_globals->game_time - view->first_seen_time) > g_game_time_globals->seconds_per_tick * 8.0f &&
 					vocalization_get_player_weight(object_index) > 0.0f)
 				{
 					ai_dialogue_request_actor_line(0xb7, *actor_reference, NULL, node->object_index, NONE);
@@ -140,7 +140,7 @@ real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 		if (tracking) view = &tracking->view;
 	}
 	if (prop->is_ignored || !prop->is_hostile || node->state <= 0 ||
-		(state->has_depleted_body && state->depleted_body_ticks * g_game_time_globals->rate >= 5.0f) ||
+		(state->has_depleted_body && state->depleted_body_ticks * g_game_time_globals->seconds_per_tick >= 5.0f) ||
 		object_get(node->object_index)->type == 15 || (node->type != 1 && node->type != 6))
 		return 0.0f;
 	short state_score = 0;
@@ -249,7 +249,7 @@ short actor_rate_audibility(long actor_index, s_perception_origin_view const *or
 	short const *type_reference = &type;
 	short const *mode_reference = &mode;
 	s_actor_view *actor = actor_get(actor_index);
-	byte *settings = (byte *)actor_get_character_situation_entry(actor_index);
+	byte *settings = (byte *)actor_get_character_perception_settings(actor_index);
 	short result = 0;
 	if (settings && type && origin->location.cluster_index != NONE && location->cluster_index != NONE)
 	{
@@ -310,7 +310,7 @@ struct s_sight_range_settings
 // @retail 0x263d70
 void actor_interpolate_sight_ranges(long actor_index, real angle, real forward_range, real scale, real *secondary, real *primary)
 {
-	s_sight_range_settings *settings = (s_sight_range_settings *)actor_get_character_situation_entry(actor_index);
+	s_sight_range_settings *settings = (s_sight_range_settings *)actor_get_character_perception_settings(actor_index);
 	real primary_range = 0.0f;
 	real secondary_range = 0.0f;
 	if (settings)
@@ -407,7 +407,7 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 	if (mode == 0 || mode == 1)
 	{
 		s_actor_view *actor = actor_get(actor_index);
-		s_sight_range_settings *settings = (s_sight_range_settings *)actor_get_character_situation_entry(actor_index);
+		s_sight_range_settings *settings = (s_sight_range_settings *)actor_get_character_perception_settings(actor_index);
 		if (settings)
 		{
 			real range = settings->forward_range;
@@ -601,12 +601,12 @@ void actor_update_alert_state(long actor_index)
 			{
 			// The original allows an immediate drop to 2 and tests the same timer for 15 seconds.
 			case 3:
-				if (timer * g_game_time_globals->rate >= 0.0f)
+				if (timer * g_game_time_globals->seconds_per_tick >= 0.0f)
 					desired = 2;
 				else
 					break;
 			case 2:
-				if (timer * g_game_time_globals->rate >= 15.0f)
+				if (timer * g_game_time_globals->seconds_per_tick >= 15.0f)
 					desired = 1;
 				break;
 			}
@@ -748,7 +748,7 @@ short prop_update_threat_level(s_prop_datum *node)
 			result = 2;
 		else if (view->is_last_position_checked)
 			result = 3;
-		else if ((g_game_time_globals->game_time - view->last_seen_time) * g_game_time_globals->rate < 1.0f && view->threat_level >= 5)
+		else if ((g_game_time_globals->game_time - view->last_seen_time) * g_game_time_globals->seconds_per_tick < 1.0f && view->threat_level >= 5)
 			result = 5;
 		else
 			result = 4;
@@ -895,10 +895,10 @@ void prop_update_strength_advantage(long actor_index, s_prop_datum *node, s_ai_p
 	s_actor_view *actor = actor_get(actor_index);
 	real value;
 	if (prop->actor_index != NONE)
-		value = ((s_actor_view *)actor_get(prop->actor_index))->unknown2cc;
+		value = ((s_actor_view *)actor_get(prop->actor_index))->combat_strength;
 	else
 		value = unit_get_combat_strength((*node_reference)->object_index);
-	value -= actor->unknown2cc;
+	value -= actor->combat_strength;
 	if (value < 0.0f)
 		view->strength_advantage = 0.0f;
 	else
@@ -1094,7 +1094,7 @@ short actor_get_target_threat_level(s_actor_view *actor)
 // smoothed_threat follows with half-lives of about 0.25 seconds rising and 1 second falling.
 // Checks friendly fire and sets activity mode from alertness.
 // @retail 0x267c50
-void actor_assess_friendly_fire_risk(long actor_index)
+void actor_update_threat_and_friendly_fire(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_actor_view *data = actor;
@@ -1221,10 +1221,10 @@ void actor_assess_friendly_fire_risk(long actor_index)
 		{
 			actor_remember_firing_position(actor_index, data->claimed_firing_position, true);
 			actor_reset_movement_goal(actor_index);
-			data->unknown3e2 = (short)real_to_long((real)g_game_time_globals->ticks_per_second);
+			data->firing_line_pause_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second);
 		}
-		else if (data->unknown3e2 > 0)
-			--data->unknown3e2;
+		else if (data->firing_line_pause_ticks > 0)
+			--data->firing_line_pause_ticks;
 		else
 			data->entering_player_firing_line = false;
 		// Only player fire lines extend the shared 1.5-second timer, even for the other flags.
@@ -1246,7 +1246,7 @@ void actor_assess_friendly_fire_risk(long actor_index)
 		data->in_player_firing_line = false;
 		data->friend_blocks_target = false;
 		data->entering_player_firing_line = false;
-		data->unknown3e2 = 0;
+		data->firing_line_pause_ticks = 0;
 		data->firing_line_crouch_ticks = 0;
 	}
 	if (actor->alert_state >= 2) actor->activity_mode = 4;
@@ -1353,7 +1353,7 @@ void prop_ref_tick_timers(s_prop_datum *node)
 		if (*age != NONE)
 		{
 			++*age;
-			if ((real)*age * g_game_time_globals->rate >= 1.5f)
+			if ((real)*age * g_game_time_globals->seconds_per_tick >= 1.5f)
 			{
 				view->is_recent_attacker = false;
 				*age = NONE;
@@ -1374,7 +1374,7 @@ void prop_ref_tick_timers(s_prop_datum *node)
 }
 
 /* The object stores damage responses in a list of eight-byte entries. */
-struct s_prop_object_links_view
+struct s_object_region_damage_view
 {
 	byte unknown00[0x10a];
 	word unknown10a_0 : 2;
@@ -1385,53 +1385,52 @@ struct s_prop_object_links_view
 	short offset;
 };
 
-struct s_prop_object_link
+struct s_object_region_damage_entry
 {
 	byte unknown00[4];
 	union
 	{
-		word packed_index;
+		word packed_ticks;
 		struct
 		{
 			word unknown04_0 : 3;
-			word link_index : 13;
+			word remaining_ticks : 13;
 		};
 	};
 	byte unknown06[2];
 };
 
-// Checks whether a destroyed object has a damage response pending in one of its regions. output_index, if
-// given, receives the ticks that are left of the first one, or NONE.
+// Returns the first pending region response on a destroyed object and optionally its remaining ticks.
 // @retail 0x2651e0
-bool object_has_pending_region_damage(long object_index, short *output_index)
+bool object_has_pending_region_damage(long object_index, short *remaining_ticks_out)
 {
-	s_prop_object_links_view *object = (s_prop_object_links_view *)((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
+	s_object_region_damage_view *object = (s_object_region_damage_view *)((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 	bool result = false;
-	short index = NONE;
+	short remaining_ticks = NONE;
 	if (TEST_FIELD_BIT(object->body_depleted))
 	{
 		long count = (dword)(long)object->size >> 3;
-		s_prop_object_link *links = (s_prop_object_link *)((byte *)object + object->offset);
-		index = 0x7fff;
+		s_object_region_damage_entry *responses = (s_object_region_damage_entry *)((byte *)object + object->offset);
+		remaining_ticks = 0x7fff;
 		for (short i = 0; i < count; i++)
 		{
-			s_prop_object_link *link = &links[i];
-			if ((link->packed_index & 0xfff8) > 0)
+			s_object_region_damage_entry *response = &responses[i];
+			if ((response->packed_ticks & 0xfff8) > 0)
 			{
-				if (link->link_index < (word)index)
+				if (response->remaining_ticks < (word)remaining_ticks)
 				{
-					index = link->packed_index >> 3;
+					remaining_ticks = response->packed_ticks >> 3;
 					result = true;
 				}
 				break;
 			}
 		}
 	}
-	short *output = output_index;
+	short *output = remaining_ticks_out;
 	if (output)
 	{
 		if (result)
-			*output = index;
+			*output = remaining_ticks;
 		else
 			*output = NONE;
 	}
@@ -1487,7 +1486,7 @@ struct s_prop_rate_definition
 real actor_get_prop_notice_increment(long actor_index, long node_index, short type)
 {
 	real result = 0.0f;
-	s_prop_rate_definition *definition = (s_prop_rate_definition *)actor_get_character_situation_entry(actor_index);
+	s_prop_rate_definition *definition = (s_prop_rate_definition *)actor_get_character_perception_settings(actor_index);
 	if (definition)
 	{
 		s_prop_datum *node = prop_ref_get(node_index);
@@ -1519,13 +1518,13 @@ real actor_get_prop_notice_increment(long actor_index, long node_index, short ty
 			case 0:
 				break;
 			case 1:
-				result = definition->durations[0] > 0.0f ? g_game_time_globals->rate / definition->durations[0] : 1.0f;
+				result = definition->durations[0] > 0.0f ? g_game_time_globals->seconds_per_tick / definition->durations[0] : 1.0f;
 				break;
 			case 2:
-				result = definition->durations[1] > 0.0f ? g_game_time_globals->rate / definition->durations[1] : 1.0f;
+				result = definition->durations[1] > 0.0f ? g_game_time_globals->seconds_per_tick / definition->durations[1] : 1.0f;
 				break;
 			case 3:
-				result = definition->durations[2] > 0.0f ? g_game_time_globals->rate / definition->durations[2] : 1.0f;
+				result = definition->durations[2] > 0.0f ? g_game_time_globals->seconds_per_tick / definition->durations[2] : 1.0f;
 				break;
 			case 4:
 				result = 1.0f;

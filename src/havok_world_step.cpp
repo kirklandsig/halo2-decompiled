@@ -40,16 +40,16 @@ struct s_havok_island_entities
 struct s_havok_world_islands
 {
  byte unknown00[8];
- s_havok_island_entities **first;
- long first_count;
+ s_havok_island_entities **active_islands;
+ long active_island_count;
  long unknown10;
- s_havok_island_entities **second;
- long second_count;
+ s_havok_island_entities **inactive_islands;
+ long inactive_island_count;
 };
 struct s_havok_island_entity_iterator
 {
  byte unknown00;
- bool second;
+ bool visiting_inactive_islands;
  byte unknown02[2];
  long group;
  long index;
@@ -74,7 +74,7 @@ void havok_world_step()
 {
  if (g_physics_simulation_world)
  {
-  real seconds_per_tick = g_game_time_globals->rate;
+  real seconds_per_tick = g_game_time_globals->seconds_per_tick;
   havok_set_tree_agent_reuse(s_havok_tree_reuse_flag(false));
   ((s_havok_step_body_queue *)g_havok_component_listener)->is_collecting_deactivations = true;
   /* The indirect read follows the write to the collection flag to match the original's code. */
@@ -105,15 +105,15 @@ void havok_world_step()
   walk.groups = (s_havok_world_islands *)g_physics_simulation_world;
   /* Mode 0 visits only active islands. */
   walk.mode = 0;
-  walk.second = false;
+  walk.visiting_inactive_islands = false;
   walk.group = NONE;
   walk.index = NONE;
   walk.unknown00 = true;
   ++g_havok_entity_iteration_depth;
   while (havok_island_entity_iterator_next(&walk))
   {
-   havok_entity_request_late_update(!walk.second ? walk.groups->first[walk.group]->entities[walk.index]
-    : walk.groups->second[walk.group]->entities[walk.index]);
+   havok_entity_request_late_update(!walk.visiting_inactive_islands ? walk.groups->active_islands[walk.group]->entities[walk.index]
+    : walk.groups->inactive_islands[walk.group]->entities[walk.index]);
   }
   --g_havok_entity_iteration_depth;
   while (queue->last_released_index + 1 < queue->retained_entity_count)

@@ -144,7 +144,7 @@ loaded) and `+0x50` (flags) are not named in the repository.
 
 1. When the definition has a magazine, it reads the datum's two counts and
    halves both (a signed divide that rounds toward zero) when
-   `g_current_game_options`'s state (`+0x8`) is 1 and `g_campaign_modifiers_active[4]` is set
+   `g_game_globals->game_type` (`+0x8`) is 1 and `g_campaign_modifiers_active[4]` is set
    (`0xfda46`–`0xfda6f`). `src/unknown_1df3e0.cpp` describes `g_campaign_modifiers_active` as
    whether each of the script-driven one-time hud messages has been shown.
 2. `0x101980` gets the weapon in `eax`, rounds loaded in `cx` and (0, rounds
@@ -170,7 +170,7 @@ handler does not.
 Slot 12, reached from `0xbc470` (update an awake object) through
 `function_108c60`. It returns the byte at `[esp+0x13]` (`0xff56b`), set
 whenever something changed or is still running this tick; while it is
-true the weapon stays awake. Below, `rate` is `g_game_time_globals`'s rate (`+0x4`),
+true the weapon stays awake. Below, `rate` is `g_game_time_globals->seconds_per_tick` (`+0x4`),
 the seconds per tick. The function ends with five jump tables
 (`0xff57c`–`0xff5e3`), counted in its size.
 
@@ -423,8 +423,8 @@ read from fields or helpers are kept between 0 and 1 (`0xffc16`).
 | `0x1700056c` | magazine 0's rounds_loaded: its tens digit × 0.1 |
 
 The four names that use `assault_bomb_get_arming_progress` (the game engine's progress for
-the weapon's slot `+0x17e`, in engine mode 9) give 0 unless `g_current_game_options`'s
-state is 2, `+0x17e` is not NONE and `game_engine_is_assault_bomb` is true. The indexed
+the weapon's slot `+0x17e`, in engine mode 9) give 0 unless `g_game_globals->game_type`
+is 2, `+0x17e` is not NONE and `game_engine_is_assault_bomb` is true. The indexed
 names give 0 for a barrel, trigger or magazine the definition does not
 have, and a magazine with a zero maximum gives 0.
 

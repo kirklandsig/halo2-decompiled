@@ -103,15 +103,6 @@ struct s_havok_segment_closest_points
 // the first segment's end, 2 its start, 4 the second segment's end, 8 its start.
 int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start, __m128 const *second_direction, s_havok_segment_closest_points *result);
 
-// The five values of s_havok_triangle_measures as havok_triangle_build_plane_matrix takes them: one over the
-// length of each edge, one over the double area, and the double area.
-struct s_havok_triangle_plane_weights
-{
-	float edges[3];
-	float normal;
-	float last;
-};
-
 struct s_havok_triangle_plane_row
 {
 	__m128 value;
@@ -124,11 +115,11 @@ struct s_havok_triangle_planes
 	s_havok_triangle_plane_row rows[4];
 };
 
-// the triangle's weights inside the agent, the same bytes as measures of c_havok_capsule_triangle_agent
+// The agent stores the triangle measures after its three contact identifiers.
 struct s_havok_capsule_triangle_weights_view
 {
 	char unknown0[0x14];
-	s_havok_triangle_plane_weights weights;
+	s_havok_triangle_measures measures;
 };
 
 // the cross product of two vectors' first three terms
@@ -223,7 +214,7 @@ void __stdcall vector_constructor_iterator(void *array, unsigned size, int count
 // Finds up to two contacts between capsule a and triangle b. Each point includes the triangle's radius.
 // The normal points out from the triangle and negative separation means overlap.
 // With edges_as_segments, there can be three contacts when both ends lie outside the same edge.
-__forceinline void havok_capsule_triangle_find_contacts(void const *a, void const *b, void const *input, s_havok_triangle_plane_weights const *weights, int edges_as_segments, s_havok_capsule_triangle_candidate *contacts)
+__forceinline void havok_capsule_triangle_find_contacts(void const *a, void const *b, void const *input, s_havok_triangle_measures const *measures, int edges_as_segments, s_havok_capsule_triangle_candidate *contacts)
 {
 	s_havok_capsule_triangle_shape const *capsule = ((s_havok_capsule_triangle_body const *)a)->shape;
 	s_havok_capsule_triangle_shape const *triangle = ((s_havok_capsule_triangle_body const *)b)->shape;
@@ -254,7 +245,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *a, void cons
 	}
 	s_havok_triangle_planes planes;
 	__m128 normal;
-	havok_triangle_build_plane_matrix(corners, weights, &planes, &normal);
+	havok_triangle_build_plane_matrix(corners, measures, &planes, &normal);
 
 	// each end's distances outside the three edges and, as the fourth term, above the triangle
 	__m128 heights[2];
@@ -511,7 +502,7 @@ struct s_havok_capsule_triangle_kept_contact
 	unsigned short id;
 };
 
-ELEMENTS_2D91D0_ALIGNED(s_havok_capsule_triangle_kept_contacts, s_havok_capsule_triangle_kept_contact);
+HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_capsule_triangle_kept_contacts, s_havok_capsule_triangle_kept_contact);
 
 struct s_havok_capsule_triangle_results
 {
@@ -529,13 +520,13 @@ public:
 };
 
 // The agent as the update sees it: the contact manager, the ids of the three contacts, 0xffff for none, and
-// the triangle's weights.
+// the triangle's measures.
 struct s_havok_capsule_triangle_agent_layout
 {
 	char unknown0[8];
 	c_havok_capsule_triangle_contact_owner *owner;
 	unsigned short ids[3];
-	s_havok_triangle_plane_weights weights;
+	s_havok_triangle_measures measures;
 };
 
 // Adds the contacts within the tolerance to the results. Each of the three keeps the id that the contact
@@ -547,7 +538,7 @@ void c_havok_capsule_triangle_update::havok_capsule_triangle_agent_update(void c
 	havok_timer_try_append("TtCapsuleTri");
 	s_havok_capsule_triangle_agent_layout *agent = (s_havok_capsule_triangle_agent_layout *)this;
 	s_havok_capsule_triangle_candidate points[3];
-	havok_capsule_triangle_find_contacts(a, b, input, &agent->weights, 1, points);
+	havok_capsule_triangle_find_contacts(a, b, input, &agent->measures, 1, points);
 	for (int i = 0; i < 3; i++)
 	{
 		if (points[i].point(3) < ((s_havok_capsule_triangle_input const *)input)->tolerance)
@@ -583,10 +574,10 @@ public:
 };
 
 // Gives the contact with the smaller separation. Returns false when it is not within the tolerance.
-__forceinline bool havok_capsule_triangle_get_closest(void const *a, void const *b, void const *input, s_havok_triangle_plane_weights const *weights, s_havok_capsule_triangle_contact *out)
+__forceinline bool havok_capsule_triangle_get_closest(void const *a, void const *b, void const *input, s_havok_triangle_measures const *measures, s_havok_capsule_triangle_contact *out)
 {
 	s_havok_capsule_triangle_candidate contacts[3];
-	havok_capsule_triangle_find_contacts(a, b, input, weights, 0, contacts);
+	havok_capsule_triangle_find_contacts(a, b, input, measures, 0, contacts);
 	if (contacts[0].point(3) < contacts[1].point(3))
 	{
 		if (contacts[0].point(3) < ((s_havok_capsule_triangle_input const *)input)->tolerance)
@@ -623,7 +614,7 @@ __forceinline void havok_capsule_triangle_report_pair(s_havok_capsule_triangle_c
 }
 
 // Passes the closer contact of the capsule and the triangle to the collector when it is within the tolerance,
-// with the triangle's weights that the agent keeps.
+// with the triangle's measures that the agent keeps.
 // @retail 0x2f4f00
 void c_havok_capsule_triangle_distance::havok_capsule_triangle_agent_closest(void const *a, void const *b, void const *input, void *collector)
 {
@@ -631,14 +622,14 @@ void c_havok_capsule_triangle_distance::havok_capsule_triangle_agent_closest(voi
 	s_havok_capsule_triangle_contact out;
 	out.a = a;
 	out.b = b;
-	if (havok_capsule_triangle_get_closest(a, b, input, &((s_havok_capsule_triangle_weights_view const *)this)->weights, &out))
+	if (havok_capsule_triangle_get_closest(a, b, input, &((s_havok_capsule_triangle_weights_view const *)this)->measures, &out))
 	{
 		((c_havok_capsule_triangle_collector *)collector)->add_contact(&out);
 	}
 	havok_timer_try_append("Et");
 }
 
-// The same without an agent: the triangle's weights are worked out here.
+// The same without an agent: the triangle's measures are worked out here.
 // @retail 0x2f5960
 void __cdecl havok_capsule_triangle_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
@@ -648,33 +639,33 @@ void __cdecl havok_capsule_triangle_closest_points(void const *a, void const *b,
 	s_havok_capsule_triangle_contact out;
 	out.a = a;
 	out.b = b;
-	if (havok_capsule_triangle_get_closest(a, b, input, (s_havok_triangle_plane_weights const *)&measures, &out))
+	if (havok_capsule_triangle_get_closest(a, b, input, (s_havok_triangle_measures const *)&measures, &out))
 	{
 		((c_havok_capsule_triangle_collector *)collector)->add_contact(&out);
 	}
 	havok_timer_try_append("Et");
 }
 
-// the overlap query with the given weights of the triangle
-__forceinline void havok_capsule_triangle_report_overlap(void const *a, void const *b, void const *input, s_havok_triangle_plane_weights const *weights, void *collector)
+// The overlap query uses the supplied triangle measures.
+__forceinline void havok_capsule_triangle_report_overlap(void const *a, void const *b, void const *input, s_havok_triangle_measures const *measures, void *collector)
 {
 	s_havok_capsule_triangle_candidate contacts[3];
-	havok_capsule_triangle_find_contacts(a, b, input, weights, 0, contacts);
+	havok_capsule_triangle_find_contacts(a, b, input, measures, 0, contacts);
 	havok_capsule_triangle_report_pair(contacts, a, b, collector);
 }
 
-// Passes the pair to the collector when the capsule and the triangle overlap, with the triangle's weights
+// Passes the pair to the collector when the capsule and the triangle overlap, with the triangle's measures
 // that the agent keeps.
 // @retail 0x2f63d0
 void c_havok_capsule_triangle_overlap::havok_capsule_triangle_agent_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
 	havok_timer_try_append("TtCapsuleTriangle");
 	s_havok_capsule_triangle_body const *capsule_side = (s_havok_capsule_triangle_body const *)a;
-	havok_capsule_triangle_report_overlap(capsule_side, b, input, &((s_havok_capsule_triangle_weights_view const *)this)->weights, collector);
+	havok_capsule_triangle_report_overlap(capsule_side, b, input, &((s_havok_capsule_triangle_weights_view const *)this)->measures, collector);
 	havok_timer_try_append("Et");
 }
 
-// The same without an agent: the triangle's weights are worked out here.
+// The same without an agent: the triangle's measures are worked out here.
 // @retail 0x2f6db0
 void __cdecl havok_capsule_triangle_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
@@ -682,6 +673,6 @@ void __cdecl havok_capsule_triangle_penetrations(void const *a, void const *b, v
 	s_havok_triangle_measures measures;
 	havok_triangle_get_normalization_factors(((s_havok_capsule_triangle_body const *)b)->shape->points, &measures);
 	s_havok_capsule_triangle_body const *capsule_side = (s_havok_capsule_triangle_body const *)a;
-	havok_capsule_triangle_report_overlap(capsule_side, b, input, (s_havok_triangle_plane_weights const *)&measures, collector);
+	havok_capsule_triangle_report_overlap(capsule_side, b, input, (s_havok_triangle_measures const *)&measures, collector);
 	havok_timer_try_append("Et");
 }

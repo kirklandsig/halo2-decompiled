@@ -39,7 +39,7 @@ public:
 };
 
 // The high bit marks borrowed storage. For owned storage the allocator needs the full capacity in bytes.
-#define ARRAY_310A70(name, type) \
+#define HAVOK_WORLD_ARRAY(name, type) \
 	struct name \
 	{ \
 		type *data; \
@@ -63,16 +63,16 @@ struct s_havok_pending_island_merge
 	long second;
 };
 
-ARRAY_310A70(s_havok_groups, c_havok_body_group *)
-ARRAY_310A70(s_havok_merges, s_havok_pending_island_merge)
-ARRAY_310A70(s_havok_pointers, void *)
-ARRAY_310A70(s_havok_references, c_havok_referenced_object *)
+HAVOK_WORLD_ARRAY(s_havok_groups, c_havok_body_group *)
+HAVOK_WORLD_ARRAY(s_havok_merges, s_havok_pending_island_merge)
+HAVOK_WORLD_ARRAY(s_havok_pointers, void *)
+HAVOK_WORLD_ARRAY(s_havok_references, c_havok_referenced_object *)
 
 // Collision queries and the simulation step share the dispatcher, filter and contact settings.
 struct s_havok_collision_input_fields
 {
 	void *dispatcher;
-	c_havok_world_collection_filter *owner;
+	c_havok_world_collection_filter *filter;
 	long tolerance;
 	union { s_havok_collision_step_settings *values; void *block; };
 };
@@ -109,47 +109,47 @@ struct s_havok_solver_iteration_factors
 	float inverse_iteration_count;
 };
 
-enum s_havok_world_step_flag { state_3101c0_clear = 0 };
+enum s_havok_world_step_flag { havok_world_step_flag_clear = 0 };
 
-class c_havok_world : public c_a
+class c_havok_world : public c_havok_object_base
 {
 public:
-	s_havok_groups active_groups;
-	s_havok_groups inactive_groups;
+	s_havok_groups active_islands;
+	s_havok_groups inactive_islands;
 	s_havok_merges pending;
 	// The fixed island belongs to neither list and has index -1.
-	union { c_havok_simulation_island *fixed_island; c_havok_body_group *fixed_group; };
+	union { c_havok_simulation_island *fixed_island; c_havok_body_group *fixed_island_bodies; };
 	long strict_sleep_check_time;
 	long relaxed_sleep_check_time;
 	hkEntity *fixed_body;
 	// The first four lists receive action, entity, volume and constraint events, in that order.
-	s_havok_pointers array_3c;
-	s_havok_pointers array_48;
-	s_havok_pointers array_54;
-	s_havok_pointers array_60;
+	s_havok_pointers action_listeners;
+	s_havok_pointers entity_listeners;
+	s_havok_pointers volume_listeners;
+	s_havok_pointers constraint_listeners;
 	// The next three lists receive world destruction, island activity and post-simulation events.
-	s_havok_pointers array_6c;
-	s_havok_pointers array_78;
-	s_havok_pointers array_84;
+	s_havok_pointers destruction_listeners;
+	s_havok_pointers island_activation_listeners;
+	s_havok_pointers post_simulation_listeners;
 	// After pending merges and removals, post-collision listeners receive the world and step timing.
-	s_havok_pointers array_90;
+	s_havok_pointers post_collision_listeners;
 	// The next two lists receive island events after integration and collision detection, respectively.
-	s_havok_pointers array_9c;
-	s_havok_pointers array_a8;
+	s_havok_pointers post_integration_island_listeners;
+	s_havok_pointers post_collision_island_listeners;
 	// Contact listeners receive point creation, removal and processing events.
-	s_havok_pointers array_b4;
+	s_havok_pointers contact_listeners;
 	long final_post_simulation_listener;
-	union { c_havok_world_broadphase *axis_sweep; c_havok_referenced_object *axis_sweep_reference; };
+	union { c_havok_world_broadphase *broadphase; c_havok_referenced_object *broadphase_reference; };
 	union { s_havok_collision_dispatcher *dispatcher; c_havok_referenced_object *dispatcher_reference; };
-	s_havok_collision_query_settings *settings;
-	union { c_havok_world_default_filter *settings_owner; c_havok_referenced_object *collision_filter_reference; };
+	s_havok_collision_query_settings *collision_input;
+	union { c_havok_world_default_filter *collision_filter; c_havok_referenced_object *collision_filter_reference; };
 	char unknownd4[0xe0 - 0xd4];
 	__m128 gravity;
 	// These queues defer body removal, constraint removal, island deactivation and list cleanup.
 	s_havok_references waiting;
-	s_havok_pointers array_fc;
-	s_havok_pointers array_108;
-	s_havok_references released;
+	s_havok_pointers pending_constraint_removals;
+	s_havok_pointers pending_deactivations;
+	s_havok_references pending_compactions;
 	s_havok_pointers volumes;
 	union
 	{
@@ -159,8 +159,8 @@ public:
 	long next_id;
 	long next_fixed_id;
 	union { c_havok_pair_dispatch_table *slots; c_havok_pair_dispatch_table *helper; };
-	union { c_havok_volume_pair_notifier *empty_entry; c_havok_world_resource_destructor *owned_13c; };
-	s_havok_collision_input_fields settings_copy;
+	union { c_havok_volume_pair_notifier *volume_pair_listener; c_havok_world_resource_destructor *volume_pair_listener_destructor; };
+	s_havok_collision_input_fields step_collision_input;
 	long step_time;
 	char unknown154[0x160 - 0x154];
 	s_havok_solver_step_parameters solver_parameters;
@@ -182,15 +182,15 @@ public:
 	float penetration_increment;
 	long minimum_time_fraction;
 	union { c_havok_immovable_body_filter *pair_filter; c_havok_referenced_object *pair_filter_reference; };
-	union { long contact_search_state; c_havok_world_resource_destructor *owned_254; };
+	union { long contact_threshold_listener; c_havok_world_resource_destructor *contact_threshold_listener_destructor; };
 
 	REFERENCED_NEW_WITH_RELEASE(0x2a, s_havok_world_allocation, havok_world_free_storage)
 	c_havok_world(s_havok_world_settings const &description, long version);
 	virtual ~c_havok_world();
 	// The type descriptor identifies the world and supplies its settings callbacks.
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 	// The object's type decides how to add it to the world. A filter replaces the current one.
-	virtual void v4(dword object);
+	virtual void add_referenced_object(dword object);
 	// The mode option makes the new filter recheck existing pairs and volume overlaps.
 	void havok_world_set_collision_filter(c_havok_collision_group_filter *filter, s_havok_world_option mode);
 	void havok_world_enable_contact_threshold(s_havok_world_option register_listener);
@@ -214,10 +214,10 @@ bool __fastcall havok_object_type_can_have_component(long definition_index);
 
 /* When a cluster becomes active, each newly active object sets bit 0 on its bodies' islands. The first
    change on an island each tick clears the previous tick's flags. */
-void __fastcall havok_component_contacts_mark1(long component_index);
+void __fastcall havok_component_mark_islands_cluster_entered(long component_index);
 
 /* An object leaving the active clusters sets bit 1. An island can record both changes in one tick. */
-void __fastcall havok_component_contacts_mark2(long component_index);
+void __fastcall havok_component_mark_islands_cluster_exited(long component_index);
 
 /* Collision damage skips the tick of a full component rebuild and the next three ticks. */
 bool __fastcall havok_is_rebuild_recent(void);
@@ -246,7 +246,7 @@ void __fastcall havok_object_on_permutation_change(char const *variants, long ob
 
 /* The eligible entity with the highest priority wins. */
 bool __fastcall havok_evict_object(
-	long attempt, bool active, bool any_object, bool even_if_unknown, long excluded_component_index);
+	long attempt, bool search_active_islands, bool any_object, bool include_client_copies, long excluded_component_index);
 
 /* An active island with more than 24 pairs of dynamic bodies can lose one object per pass. The first
    attempt with a candidate wins, and client copies are exempt. */

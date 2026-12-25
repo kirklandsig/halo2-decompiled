@@ -6,7 +6,7 @@
 #include "globals.h"
 #include "props.h"
 #include "swarm.h"
-#include "swarm_sse.h"
+#include "swarm_update.h"
 #include "swarm_creature_steering.h"
 #include "swarm_creature_motion.h"
 #include "actor_swarm_conversion.h"
@@ -45,7 +45,7 @@ void __stdcall swarm_update(long actor_index)
 {
 	s_swarm_leader *actor = swarm_leader_get(actor_index);
 	s_swarm *swarm = swarm_get(actor->swarm_index);
-	if ((real)(g_game_time_globals->game_time - swarm->last_death_time) * g_game_time_globals->rate > 2.0f)
+	if ((real)(g_game_time_globals->game_time - swarm->last_death_time) * g_game_time_globals->seconds_per_tick > 2.0f)
 		swarm->recent_death_count = 0;
 	s_ai_object_iterator iterator;
 	iterator.next_index = swarm_get(actor->swarm_index)->first_creature_index;

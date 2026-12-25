@@ -11,7 +11,7 @@ class c_z_shape_view;
 
 /* the input for a contact test of the biped (character_physics_update_contacts), with the fields that are set
    here; character_physics_initialize_contact_input fills the others */
-struct s_character_physics_update_input_datum_a
+struct s_character_physics_contact_input
 {
 	union { s_biped_movement const *settings; long movement_settings; };
 	long support_object_index;
@@ -26,24 +26,24 @@ struct s_character_physics_update_input_datum_a
 	union { vector3f control; point3f control_point; };
 	long havok_component_index;
 };
-CHECK_SIZE(s_character_physics_update_input_datum_a, 0x44);
-CHECK_OFFSET(s_character_physics_update_input_datum_a, settings, 0x0);
-CHECK_OFFSET(s_character_physics_update_input_datum_a, support_object_index, 0x4);
-CHECK_OFFSET(s_character_physics_update_input_datum_a, carrier_object_index, 0x8);
-CHECK_OFFSET(s_character_physics_update_input_datum_a, platform_object_index, 0xc);
-CHECK_OFFSET(s_character_physics_update_input_datum_a, physics_mode, 0x10);
-CHECK_OFFSET(s_character_physics_update_input_datum_a, valid, 0x14);
-CHECK_OFFSET(s_character_physics_update_input_datum_a, flags, 0x18);
-CHECK_OFFSET(s_character_physics_update_input_datum_a, body_position, 0x1c);
-CHECK_OFFSET(s_character_physics_update_input_datum_a, facing, 0x28);
-CHECK_OFFSET(s_character_physics_update_input_datum_a, control, 0x34);
-CHECK_OFFSET(s_character_physics_update_input_datum_a, havok_component_index, 0x40);
-CHECK_OFFSET(s_character_physics_update_input_datum_a, movement_settings, 0x0);
-CHECK_OFFSET(s_character_physics_update_input_datum_a, is_valid, 0x14);
-CHECK_OFFSET(s_character_physics_update_input_datum_a, facing_point, 0x28);
-CHECK_OFFSET(s_character_physics_update_input_datum_a, control_point, 0x34);
+CHECK_SIZE(s_character_physics_contact_input, 0x44);
+CHECK_OFFSET(s_character_physics_contact_input, settings, 0x0);
+CHECK_OFFSET(s_character_physics_contact_input, support_object_index, 0x4);
+CHECK_OFFSET(s_character_physics_contact_input, carrier_object_index, 0x8);
+CHECK_OFFSET(s_character_physics_contact_input, platform_object_index, 0xc);
+CHECK_OFFSET(s_character_physics_contact_input, physics_mode, 0x10);
+CHECK_OFFSET(s_character_physics_contact_input, valid, 0x14);
+CHECK_OFFSET(s_character_physics_contact_input, flags, 0x18);
+CHECK_OFFSET(s_character_physics_contact_input, body_position, 0x1c);
+CHECK_OFFSET(s_character_physics_contact_input, facing, 0x28);
+CHECK_OFFSET(s_character_physics_contact_input, control, 0x34);
+CHECK_OFFSET(s_character_physics_contact_input, havok_component_index, 0x40);
+CHECK_OFFSET(s_character_physics_contact_input, movement_settings, 0x0);
+CHECK_OFFSET(s_character_physics_contact_input, is_valid, 0x14);
+CHECK_OFFSET(s_character_physics_contact_input, facing_point, 0x28);
+CHECK_OFFSET(s_character_physics_contact_input, control_point, 0x34);
 
-struct s_biped_physics_input : s_character_physics_update_input_datum_a
+struct s_biped_physics_input : s_character_physics_contact_input
 {
 	long support_component_index;
 	bool dead;
@@ -99,7 +99,7 @@ struct s_biped_movement_input
 	s_animation_state *animation;
 	real scale;
 	long value;
-	real height;
+	real bank_angle;
 	byte unknown2c[0x24];
 	short animation_graph_index;
 	short animation_index;
@@ -143,7 +143,7 @@ CHECK_OFFSET(s_biped_movement_input, component_index, 0x18);
 CHECK_OFFSET(s_biped_movement_input, animation, 0x1c);
 CHECK_OFFSET(s_biped_movement_input, scale, 0x20);
 CHECK_OFFSET(s_biped_movement_input, value, 0x24);
-CHECK_OFFSET(s_biped_movement_input, height, 0x28);
+CHECK_OFFSET(s_biped_movement_input, bank_angle, 0x28);
 CHECK_OFFSET(s_biped_movement_input, animation_graph_index, 0x50);
 CHECK_OFFSET(s_biped_movement_input, animation_index, 0x52);
 CHECK_OFFSET(s_biped_movement_input, support_component_index, 0x54);

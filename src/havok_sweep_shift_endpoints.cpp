@@ -13,7 +13,7 @@ struct s_havok_shifted_endpoint
 
 struct s_havok_shifted_axis
 {
-	ELEMENTS_2D91D0_MEMBERS(s_havok_shifted_endpoint)
+	HAVOK_GROWABLE_ARRAY_MEMBERS(s_havok_shifted_endpoint)
 };
 
 struct s_havok_sweep_box_owner
@@ -24,7 +24,7 @@ struct s_havok_sweep_box_owner
 	void *owner;
 };
 
-ELEMENTS_2D91D0(s_havok_clamped_owner_array, void *);
+HAVOK_GROWABLE_ARRAY(s_havok_clamped_owner_array, void *);
 
 // Converts the scaled shift to an integer using the current rounding mode.
 __forceinline long havok_sweep_round_shift(float value)

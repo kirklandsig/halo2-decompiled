@@ -103,7 +103,7 @@ void ai_set_units_ignored(long list_index, bool flag);
 void ai_set_target_priority_bonus(long list_index, bool flag);
 void ai_set_cleanup_eligibility(long ai_index, bool flag);
 void ai_suppress_squad_hearing(long ai_index, bool flag);
-void ai_set_perception_suppressed(long ai_index, bool flag);
+void ai_set_blind(long ai_index, bool is_blind);
 void ai_reveal_object_to_squad(long ai_index, long object_index);
 void ai_set_close_approach(long ai_index, bool flag);
 long ai_get_population_statistics(long ai_index, short mode, long *actor_count, real *average_vitality);

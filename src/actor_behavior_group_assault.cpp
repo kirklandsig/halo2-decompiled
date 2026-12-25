@@ -23,7 +23,7 @@ short g_actor_assault_and_release_continue = -2;
 
 short __stdcall actor_behavior_group_assault_priority(long actor_index);
 short __stdcall actor_behavior_group_assault_evaluate(long actor_index, s_slot *slot, bool active);
-short __stdcall actor_behavior_group_assault_choose(long actor_index, short level, t_slot_choice_argument active);
+short __stdcall actor_behavior_group_assault_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 
 s_slot_child g_actor_behavior_group_assault_children_table[4] =
 {
@@ -71,10 +71,10 @@ short __stdcall actor_behavior_group_assault_evaluate(long actor_index, s_slot *
 
 // Chooses the best child behavior, and notes in the shared state when the target is seen.
 // @retail 0x2570f0
-short __stdcall actor_behavior_group_assault_choose(long actor_index, short level, t_slot_choice_argument active)
+short __stdcall actor_behavior_group_assault_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = actor_behavior_choose_prioritized(actor_index, level, active);
+	short result = actor_behavior_choose_prioritized(actor_index, level, candidate_slot);
 
 	if (actor->prop_ref_index != NONE)
 	{

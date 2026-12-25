@@ -18,17 +18,17 @@
 class c_havok_world_allocator
 {
 public:
- virtual void havok_allocate_sized_block() = 0;
- virtual void havok_array_reserve() = 0;
- virtual void havok_entity_has_property() = 0;
- virtual void havok_allocator_release_aligned_block() = 0;
- virtual void *havok_allocator_allocate_tagged_block(long size, long tag) = 0;
+ virtual void allocate() = 0;
+ virtual void release() = 0;
+ virtual void allocate_aligned() = 0;
+ virtual void release_aligned() = 0;
+ virtual void *allocate_block(long size, long tag) = 0;
 };
 
 // Reference-counted objects keep the block size in their header for the final release.
 PRIVATE __forceinline void *havok_allocate_sized_block(long size, long tag)
 {
- void *block = ((c_havok_world_allocator *)g_havok_memory_allocator)->havok_allocator_allocate_tagged_block(size, tag);
+ void *block = ((c_havok_world_allocator *)g_havok_memory_allocator)->allocate_block(size, tag);
  ((c_havok_reference_counted *)block)->allocation_size = (word)size;
  return block;
 }
@@ -79,8 +79,8 @@ class c_havok_island_listener
 {
 public:
  virtual ~c_havok_island_listener();
- virtual void slot1(s_havok_island_collision_view *group);
- virtual void slot2(s_havok_island_collision_view *group);
+ virtual void on_island_activated(s_havok_island_collision_view *group);
+ virtual void on_island_deactivated(s_havok_island_collision_view *group);
 };
 class c_havok_world
 {
@@ -179,6 +179,7 @@ void havok_world_create()
  // NONE sets all 32 group bits. Each exclusion disables collisions in both directions.
  // Movable crates normally use group 4 for levels up to 1, 3 for levels 2 to 4 and 5 for higher levels.
  // Fixed crates normally use group 1. Creatures normally use group 15.
+ // Layer 1 covers fixed bodies, 2 overrides the normal layer, 3 to 5 cover crates, 6 to 8 machines, 9 and 11 bipeds and 12 and 14 vehicles.
  filter->havok_mask_filter_enable_groups(NONE, NONE);
  filter->havok_mask_filter_disable_pair(4, 15);
  filter->havok_mask_filter_disable_pair(4, 9);

@@ -15,7 +15,8 @@
 struct s_particle_input_cache;
 struct s_particle_spawn_frame;
 struct s_particle_emitter_offsets;
-struct s_particle_emission_flags;
+struct s_particle_system_flags_view;
+struct s_particle_definition_flags_view;
 struct s_particle_rate_definition;
 struct s_particle_spawn_definition;
 struct s_flag_holder;
@@ -84,7 +85,7 @@ void c_particle_spawn_controller::particle_emitter_update_emission(real time_ste
 		real fraction_increment;
 		// If the system emitted last step and allows interpolation, space births across this step.
 		// World space births also follow the emitter's path. Otherwise use the end transform and zero age.
-		if ((byte)particle_system_has_previous_emission((s_particle_emission_flags const *)particle_system) && (byte)particle_definition_can_interpolate((s_particle_emission_flags const *)particle_system->particle_system_lookup_source_block()))
+		if ((byte)particle_system_has_previous_emission((s_particle_system_flags_view const *)particle_system) && (byte)particle_definition_can_interpolate((s_particle_definition_flags_view const *)particle_system->particle_system_lookup_source_block()))
 		{
 			fraction_increment = 1.f / emission_accumulator;
 			step_fraction = 0.f;

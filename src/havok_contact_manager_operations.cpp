@@ -11,7 +11,7 @@ c_havok_simple_contact_factory::c_havok_simple_contact_factory(void *owner)
 {
 }
 
-#include "havok_constraint_aggregate.h"
+#include "havok_contact_constraint_sizes.h"
 #include "havok_simple_contact_manager.h"
 
 // Tells the listeners of the world and of both entities that a contact goes away, then removes its point.

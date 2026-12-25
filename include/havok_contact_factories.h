@@ -13,7 +13,7 @@ struct s_havok_contact_entity_body;
 class c_havok_simple_contact_factory : public c_havok_reference_base
 {
 public:
-	REFERENCED_NEW_2D88A0(0x1d)
+	HAVOK_REFERENCED_NEW(0x1d)
 
 	c_havok_simple_contact_factory(void *owner);
 	virtual c_havok_simple_contact_manager *havok_simple_contact_manager_create(
@@ -26,7 +26,7 @@ public:
 class c_havok_contact_constraint_factory : public c_havok_reference_base
 {
 public:
-	REFERENCED_NEW_2D88A0(0x1d)
+	HAVOK_REFERENCED_NEW(0x1d)
 
 	c_havok_contact_constraint_factory(void *owner);
 	virtual c_havok_contact_constraint_manager *create(s_havok_contact_entity_body const *, s_havok_contact_entity_body const *, void const *);

@@ -14,16 +14,16 @@ struct s_havok_box_manifold_entry
 	unsigned short contact_id;
 };
 
-// The contacts of a pair of boxes. field_50 is the number of them that are a corner on a face. changed is set
+// The contacts of a pair of boxes. face_contact_count is the number of them that are a corner on a face. is_full is set
 // when the manifold needs no more contacts and cleared when one is removed.
 class c_havok_box_contact_manifold
 {
 public:
 	char unknown0[0x20];
 	s_havok_box_manifold_entry entries[8];
-	long field_50;
+	long face_contact_count;
 	int count;
-	bool changed;
+	bool is_full;
 
 	c_havok_box_contact_manifold();
 };
@@ -40,7 +40,7 @@ class c_havok_box_contact_collector;
 class c_havok_box_overlap_collector;
 
 // The agent of a pair of boxes. The original's function table is at 0x412c90. Its entries for the linear
-// cast, the symmetry question and the filter update are the same functions as in c_shape_pair_queries.
+// cast, the body order query and the filter update are the same functions as in c_shape_pair_queries.
 class c_havok_box_pair_agent : public c_havok_transform_agent_base
 {
 public:
@@ -58,7 +58,7 @@ public:
 	}
 	virtual void havok_box_box_agent_update(s_havok_transform_agent_side const *a, s_havok_transform_agent_side const *b, s_havok_box_pair_input const *input, long contact_output);
 	virtual void havok_box_box_agent_cleanup();
-	virtual void is_symmetric(bool *result) { *result = false; }
+	virtual void is_swapped(bool *result) { *result = false; }
 	virtual void update_filter(void const *a, void const *b, void const *input) { callback_ignore_three_arguments(a, b, input); }
 };
 

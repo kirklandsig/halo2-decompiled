@@ -6,7 +6,7 @@
 #include "havok_transform_agent.h"
 #include "havok_growable_array.h"
 #include "havok_agent_queries.h"
-#include "pair_symmetry.h"
+#include "havok_pair_order.h"
 #include "layout_checks.h"
 
 struct s_havok_multiray_shape
@@ -30,7 +30,7 @@ struct s_havok_ray_contact_entry
 // that the destructor must leave alone.
 struct s_havok_ray_contact_array
 {
-	ELEMENTS_2D91D0_MEMBERS(s_havok_ray_contact_entry)
+	HAVOK_GROWABLE_ARRAY_MEMBERS(s_havok_ray_contact_entry)
 	s_havok_ray_contact_entry embedded[4];
 
 	s_havok_ray_contact_array()
@@ -73,12 +73,12 @@ public:
 	{
 		((c_havok_pair_cast_agent *)this)->havok_pair_agent_linear_cast(a, b, input, collector, start);
 	}
-	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
+	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
 	{
 		((c_havok_multiray_update_view *)this)->havok_multiray_convex_agent_update(a, b, input, collector);
 	}
 	virtual void cleanup() { ((c_havok_multiray_cleanup_view *)this)->havok_multiray_convex_agent_cleanup(); }
-	virtual void is_symmetric(bool *result) { *result = false; }
+	virtual void is_swapped(bool *result) { *result = false; }
 	virtual void update_filter(void const *a, void const *b, void const *input)
 	{
 		((c_havok_pair_cast_agent *)this)->callback_ignore_three_arguments(a, b, input);
@@ -105,11 +105,11 @@ public:
 	{
 		((c_havok_pair_cast_agent *)this)->havok_convex_multiray_agent_cast(a, b, input, collector, start);
 	}
-	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
+	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
 	{
 		((c_havok_multiray_update_view *)this)->havok_convex_multiray_agent_update(a, b, input, collector);
 	}
-	virtual void is_symmetric(bool *result) { c_havok_pair_symmetry_query::havok_pair_agent_is_symmetric(result); }
+	virtual void is_swapped(bool *result) { c_havok_pair_order_query::havok_pair_agent_is_swapped(result); }
 };
 
 CHECK_SIZE(c_havok_multiray_convex_agent, 0x28);

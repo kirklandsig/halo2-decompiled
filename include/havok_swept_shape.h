@@ -38,7 +38,7 @@ struct s_havok_swept_cast_answer
 
 struct s_havok_swept_ray_hit
 {
-	__m128 point;
+	__m128 normal;
 	long shape_key;
 	long hit_fraction;
 };
@@ -75,17 +75,16 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual s_havok_swept_cast_answer find_point(void const *query, __m128 *out) const { s_havok_swept_cast_answer found = { false }; return found; }
+	virtual s_havok_swept_cast_answer cast_ray(void const *query, __m128 *out) const { s_havok_swept_cast_answer found = { false }; return found; }
 };
 
-// The two distance fields specify the speed threshold and the amount to subtract from it.
 struct s_havok_swept_shape_description
 {
 	long user_value;
 	float radius;
 	class c_havok_sweep_radius_base *child;
-	float distance;
-	float second_distance;
+	float speed_threshold;
+	float speed_reduction;
 };
 
 // This base has the same layout as c_havok_shape_base.
@@ -119,7 +118,7 @@ public:
 	REFERENCED_SIZED_DELETE(0x22)
 
 	virtual ~c_havok_swept_shape();
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 	virtual long shape_kind() const { return 0x17; }
 	virtual void get_bounds(void *transform, float tolerance, s_havok_swept_bounds *out);
 	virtual float reach(__m128 const *direction) const
@@ -139,22 +138,22 @@ public:
 	{
 		s_havok_swept_ray_hit hit;
 		hit.hit_fraction = collector->early_out_fraction;
-		if (((c_havok_swept_cast_view const *)this)->find_point(query, &hit.point).value)
+		if (((c_havok_swept_cast_view const *)this)->cast_ray(query, &hit.normal).value)
 		{
-			__m128 const point = hit.point;
+			__m128 const local_normal = hit.normal;
 			hit.shape_key = body->key;
 			__m128 const *rotation = body->motion->rotation;
-			hit.point = _mm_add_ps(_mm_add_ps(
-				_mm_mul_ps(rotation[0], _mm_shuffle_ps(point, point, 0)),
-				_mm_mul_ps(rotation[1], _mm_shuffle_ps(point, point, 0x55))),
-				_mm_mul_ps(rotation[2], _mm_shuffle_ps(point, point, 0xaa)));
+			hit.normal = _mm_add_ps(_mm_add_ps(
+				_mm_mul_ps(rotation[0], _mm_shuffle_ps(local_normal, local_normal, 0)),
+				_mm_mul_ps(rotation[1], _mm_shuffle_ps(local_normal, local_normal, 0x55))),
+				_mm_mul_ps(rotation[2], _mm_shuffle_ps(local_normal, local_normal, 0xaa)));
 			collector->add(body, &hit);
 		}
 	}
 	virtual long get_descriptor();
 	virtual long get_vertices();
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
-	virtual void support_batch(__m128 const *directions, int count, __m128 *out) const;
+	virtual void gather_vertices(__m128 const *vertex_indices, int count, __m128 *out) const;
 	virtual void get_first_vertex(__m128 *out) const;
 	virtual long slot_15() const { return -1; }
 	virtual void slot_16(long a, const s_havok_swept_ray_body *input, long c);
@@ -162,14 +161,14 @@ public:
 	// Contact queries set this offset in the child's local frame.
 	__m128 sweep_offset;
 	// The two squares store the speed threshold squared and the reduced threshold squared.
-	float distance_squared;
-	float distance;
-	float second_distance;
-	float shortfall_squared;
+	float speed_threshold_squared;
+	float speed_threshold;
+	float speed_reduction;
+	float reduced_speed_threshold_squared;
 	c_havok_sweep_radius_base *child;
 	long owner_body;
 
-	c_havok_swept_shape(long wrapped_shape, void *owner, float speed_threshold);
+	c_havok_swept_shape(long wrapped_shape, void *owner, float initial_speed_threshold);
 	c_havok_swept_shape(s_havok_swept_shape_description const &info);
 };
 

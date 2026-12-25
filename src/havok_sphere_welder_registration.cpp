@@ -27,22 +27,22 @@ public:
 	{
 		((c_havok_tree_linear_cast *)this)->havok_reversed_sphere_welder_cast(a, b, input, collector, start);
 	}
-	virtual void process_collision(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
+	virtual void process_collision(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
 	{
 		((c_havok_sphere_contact_welder *)this)->havok_reversed_sphere_welder_update(a, b, input, collector);
 	}
 };
 
 // @retail 0x2fb970
-c_havok_reversed_sphere_welder *__cdecl havok_reversed_sphere_welder_create(long wrapped_body, long sphere_body, long dispatcher, long value)
+c_havok_reversed_sphere_welder *__cdecl havok_reversed_sphere_welder_create(long wrapped_body, long sphere_body, long dispatcher, long contact_manager)
 {
-	return new c_havok_reversed_sphere_welder(value);
+	return new c_havok_reversed_sphere_welder(contact_manager);
 }
 
 struct s_havok_child_query_body;
 class c_havok_sphere_welder;
 class c_havok_reversed_sphere_welder;
-c_havok_reversed_sphere_welder *__cdecl havok_reversed_sphere_welder_create(long wrapped_body, long sphere_body, long dispatcher, long value);
+c_havok_reversed_sphere_welder *__cdecl havok_reversed_sphere_welder_create(long wrapped_body, long sphere_body, long dispatcher, long contact_manager);
 
 // @retail 0x2fb9d0
 void __cdecl havok_sphere_welder_register(s_havok_collision_dispatcher *table)

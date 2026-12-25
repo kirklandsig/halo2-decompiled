@@ -4,7 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 #include "simulation_objects.h"
 
 // @retail 0xa45d0

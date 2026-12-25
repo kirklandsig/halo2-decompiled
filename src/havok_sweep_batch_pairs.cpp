@@ -34,7 +34,7 @@ __forceinline long havok_sweep_batch_find_box(s_havok_sweep_grid_cell const *cel
 // An odd owner encodes a byte offset into the grid cell array with the low bit set.
 // A cell overlap changes its box list instead of producing a pair.
 __forceinline void havok_sweep_batch_record_overlap(c_havok_axis_sweep *sweep, s_havok_sweep_overlap_pair &pair, long other, unsigned short id,
-	s_havok_pairs *pairs, s_havok_sweep_pair_change change)
+	s_havok_sweep_pair_array *pairs, s_havok_sweep_pair_change change)
 {
 	if ((other & 1) == 0)
 	{
@@ -58,7 +58,7 @@ __forceinline void havok_sweep_batch_record_overlap(c_havok_axis_sweep *sweep, s
 // Visit the batch in order of lower x slot. At each box, check intervals already open
 // and those that begin before the box closes. Both groups still need y and z tests.
 // @retail 0x2e2f70
-void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoint *endpoints, long count, s_havok_pairs *pairs,
+void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoint *endpoints, long count, s_havok_sweep_pair_array *pairs,
 	s_havok_sweep_pair_change change)
 {
 	c_havok_sweep_endpoint_search order = {};

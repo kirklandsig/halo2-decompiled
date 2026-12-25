@@ -58,7 +58,7 @@ struct s_actor_tag_entry
 struct s_slot_10
 {
 	s_slot_header header;
-	long time;
+	long start_time;
 	short next_type;
 	bool has_started_strike;
 	byte unknown13[0x17 - 0x13];
@@ -66,7 +66,7 @@ struct s_slot_10
 	bool is_leap_pending;
 	byte unknown19;
 	short grounded_ticks;
-	s_path_node_position launch_parameters;
+	s_actor_jump_parameters jump_parameters;
 	byte unknown2c[0x40 - 0x2c];
 };
 
@@ -89,7 +89,7 @@ short __stdcall actor_behavior_melee_priority(long actor_index);
 bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot);
 
-static inline bool actor_function_50c(long actor_index)
+static inline bool actor_is_following_path_inline(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	return actor->has_valid_path && actor->route_status == 1;
@@ -296,7 +296,7 @@ short __stdcall actor_behavior_leap_melee_priority(long actor_index)
 
 	if (!(unit->attack_restrictions & 1) && entry && actor->prop_ref_index != NONE &&
 		entry->leap_probability >= g_math_real_zero && !actor->is_flying &&
-		(actor->times[4] == NONE || (real)(g_game_time_globals->game_time - actor->times[4]) * g_game_time_globals->rate > entry->leap_cooldown_time))
+		(actor->times[4] == NONE || (real)(g_game_time_globals->game_time - actor->times[4]) * g_game_time_globals->seconds_per_tick > entry->leap_cooldown_time))
 	{
 		long unit_index = actor->unit_index;
 		if (!unit_animation_blocks_new_action(unit_index))
@@ -341,10 +341,10 @@ void __stdcall actor_behavior_leap_melee_control(long actor_index, s_slot *slot)
 		actor->has_pending_jump = true;
 		actor->uses_preparation_animation = true;
 		actor->has_jump_direction = true;
-		((dword *)&actor->jump_parameters)[0] = ((dword *)&state->launch_parameters)[0];
-		((dword *)&actor->jump_parameters)[1] = ((dword *)&state->launch_parameters)[1];
-		((dword *)&actor->jump_parameters)[2] = ((dword *)&state->launch_parameters)[2];
-		((dword *)&actor->jump_parameters)[3] = ((dword *)&state->launch_parameters)[3];
+		((dword *)&actor->jump_parameters)[0] = ((dword *)&state->jump_parameters)[0];
+		((dword *)&actor->jump_parameters)[1] = ((dword *)&state->jump_parameters)[1];
+		((dword *)&actor->jump_parameters)[2] = ((dword *)&state->jump_parameters)[2];
+		((dword *)&actor->jump_parameters)[3] = ((dword *)&state->jump_parameters)[3];
 		state->has_leaped = true;
 		state->is_leap_pending = false;
 		state->grounded_ticks = 0;
@@ -369,7 +369,6 @@ void __stdcall actor_behavior_leap_melee_stop(long actor_index, s_slot *slot)
 
 long g_actor_behavior_aggression_mask = 0x7e0;
 
-// The mask stays zero until g_actor_behavior_aggression_mask is copied in at start-up.
 s_slot_handler_0 g_actor_behavior_aggression =
 {
 	0x42, 0, 0, -2, 0, actor_behavior_aggression_trigger
@@ -388,7 +387,6 @@ s_slot_handler_0 g_actor_behavior_threat_aggression =
 
 long g_actor_behavior_melee_mask = 0x7c0;
 
-// The mask stays zero until g_actor_behavior_melee_mask is copied in at start-up.
 s_slot_handler_2 g_actor_behavior_melee =
 {
 	{
@@ -402,7 +400,6 @@ static c_slot_mask_initializer actor_melee_initialize_mask(g_actor_behavior_mele
 
 long g_actor_behavior_leap_melee_mask = 0x7c0;
 
-// The mask stays zero until g_actor_behavior_leap_melee_mask is copied in at start-up.
 s_slot_handler_2 g_actor_behavior_leap_melee =
 {
 	{
@@ -417,28 +414,28 @@ static c_slot_mask_initializer actor_leap_melee_initialize_mask(g_actor_behavior
 struct s_actor_melee_slot
 {
 	byte field_0[0xc];
-	long field_c;
-	short field_10;
-	bool field_12;
+	long start_time;
+	short next_type;
+	bool has_started_strike;
 	bool has_recovered;
 	bool should_abort;
-	char field_15;
-	bool field_16;
-	bool field_17;
-	bool field_18;
+	char strike_type;
+	bool is_attack_restricted;
+	bool has_leaped;
+	bool is_leap_pending;
 	byte field_19;
-	short field_1a;
-	point2f field_1c;
-	real field_24;
-	real field_28;
-	bool field_2c;
+	short grounded_ticks;
+	point2f jump_direction;
+	real horizontal_jump_speed;
+	real vertical_jump_speed;
+	bool is_approaching;
 	bool approach_failed;
-	bool field_2e;
+	bool can_ignore_facing;
 	byte field_2f;
-	short field_30;
-	short field_32;
-	real field_34;
-	real field_38;
+	short strike_delay_ticks;
+	short extended_strike_delay_ticks;
+	real strike_reach;
+	real extended_strike_reach;
 	byte field_3c[4];
 };
 
@@ -473,9 +470,9 @@ struct s_actor_melee_state
 	bool is_leap_pending;
 	byte field_d;
 	short grounded_ticks;
-	point2f launch_direction;
-	real horizontal_speed;
-	real vertical_speed;
+	point2f jump_direction;
+	real horizontal_jump_speed;
+	real vertical_jump_speed;
 	bool is_approaching;
 	bool approach_failed;
 	bool can_ignore_facing;
@@ -565,7 +562,7 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 					if (target_speed > 0.0f)
 						lead_fraction = (1.0f + dot3f(&target_view->direction_to_prop, &target_motion->velocity) / target_speed) * 0.5f;
 					point3f predicted;
-					real lead_time = (real)state->strike_delay_ticks * g_game_time_globals->rate * lead_fraction;
+					real lead_time = (real)state->strike_delay_ticks * g_game_time_globals->seconds_per_tick * lead_fraction;
 					point_offset_along_vector(&target_motion->position, &target_motion->velocity, lead_time, &predicted);
 					vector3d_from_points3d(&actor->position, &predicted, &strike_direction);
 					if (0.0f > dot3f(direction_to_target, &strike_direction))
@@ -585,7 +582,7 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 					{
 						vector3f extended_direction;
 						point3f predicted2;
-						lead_time = (real)state->extended_strike_delay_ticks * g_game_time_globals->rate * lead_fraction;
+						lead_time = (real)state->extended_strike_delay_ticks * g_game_time_globals->seconds_per_tick * lead_fraction;
 						point_offset_along_vector(&target_motion->position, &target_motion->velocity, lead_time, &predicted2);
 						vector3d_from_points3d(&actor->position, &predicted2, &extended_direction);
 						if (!(state->extended_strike_reach > vector3f_normalize_get_length(&extended_direction)))
@@ -646,10 +643,10 @@ struct s_character_leap_melee_settings
 	byte field_0[0x10];
 	real maximum_pursuit_distance;
 	real maximum_pursuit_time;
-	real field_18;
+	real attack_cooldown_time;
 	real minimum_leap_distance;
 	real maximum_leap_distance;
-	real field_24;
+	real leap_probability;
 	real launch_speed;
 	real maximum_launch_speed;
 };
@@ -724,7 +721,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 						lead_fraction = (1.0f + dot3f(&target_motion->velocity, &target_view->direction_to_prop) / target_speed) * 0.5f;
 					long delay_ticks = data->strike_delay_ticks;
 					point3f predicted;
-					point_offset_along_vector(&target_motion->position, &target_motion->velocity, (real)delay_ticks * g_game_time_globals->rate * lead_fraction, &predicted);
+					point_offset_along_vector(&target_motion->position, &target_motion->velocity, (real)delay_ticks * g_game_time_globals->seconds_per_tick * lead_fraction, &predicted);
 					vector3d_from_points3d(&actor->position, &predicted, &strike_direction);
 					real target_distance;
 					if (0.0f > dot3f(&target_view->direction_to_prop, &strike_direction))
@@ -761,10 +758,10 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 									if (normalize2d((point2f *)&arc_direction) == 0.0f)
 										arc_direction = *g_real_math_forward3d;
 								}
-								data->horizontal_speed = arc_horizontal_speed;
+								data->horizontal_jump_speed = arc_horizontal_speed;
 								data->is_leap_pending = true;
-								data->launch_direction = *(point2f *)&arc_direction;
-								data->vertical_speed = arc_vertical_speed;
+								data->jump_direction = *(point2f *)&arc_direction;
+								data->vertical_jump_speed = arc_vertical_speed;
 							}
 						}
 					}
@@ -783,7 +780,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					}
 					else
 					{
-						if (0.5f > target_distance - dot3f(&strike_direction, &object->velocity) * (real)delay_ticks * g_game_time_globals->rate)
+						if (0.5f > target_distance - dot3f(&strike_direction, &object->velocity) * (real)delay_ticks * g_game_time_globals->seconds_per_tick)
 							should_strike = true;
 					}
 				}
@@ -830,7 +827,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 				if (data->has_leaped)
 				{
 					/* More than half a second grounded after the leap without a strike ends the attack. */
-					if ((real)data->grounded_ticks * g_game_time_globals->rate > 0.5f)
+					if ((real)data->grounded_ticks * g_game_time_globals->seconds_per_tick > 0.5f)
 						data->should_abort = true;
 				}
 				else
@@ -887,7 +884,7 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 							result = 4;
 						}
 						else if (target_state->vehicle_index == NONE && settings->attack_start_distance >= target_prop->distance &&
-							(actor->times[3] == NONE || (real)(game_time_clock_tick_count() - actor->times[3]) * g_game_time_globals->rate > game_get_campaign_modifier(0x15) * settings->attack_cooldown_time))
+							(actor->times[3] == NONE || (real)(game_time_clock_tick_count() - actor->times[3]) * g_game_time_globals->seconds_per_tick > game_get_campaign_modifier(0x15) * settings->attack_cooldown_time))
 						{
 							real attack_chance = ai_probability_per_tick(settings->attack_probability);
 							if (attack_chance > random_draw_fraction(&g_random_seeds->deterministic_seed))

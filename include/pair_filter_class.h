@@ -55,7 +55,7 @@ public:
 };
 
 // The filter without its rules: the counted object with the four interfaces, which its destructor takes
-// down first. operator delete gives the block back to the allocator; flags holds the block's size.
+// down first. operator delete gives the block back to the allocator; size_and_flags holds the block's size.
 class pair_filter_base : public c_contact_rule_fallback,
 	public pair_object_filter, public pair_collection_filter,
 	public pair_ray_collection_filter, public pair_ray_filter
@@ -67,7 +67,7 @@ public:
 	virtual hkBool havok_mask_filter_test_ray(void const *, void const *) = 0;
 	static void __cdecl operator delete(void *block)
 	{
-		g_havok_memory_allocator->allocate((long)block, ((pair_filter_base *)block)->flags, 0x22);
+		g_havok_memory_allocator->release_block((long)block, ((pair_filter_base *)block)->size_and_flags, 0x22);
 	}
 };
 
@@ -82,14 +82,14 @@ public:
 	c_havok_collision_group_filter(s_havok_mask_filter_description const &settings);
 	static void *operator new(unsigned int size)
 	{
-		c_havok_collision_group_filter *object = (c_havok_collision_group_filter *)havok_allocator()->allocate_4(size, 0x22);
-		object->flags = (unsigned short)size;
+		c_havok_collision_group_filter *object = (c_havok_collision_group_filter *)havok_allocator()->allocate_block(size, 0x22);
+		object->size_and_flags = (unsigned short)size;
 		return object;
 	}
 	// Enables every pair across the two group masks in both directions.
 	void havok_mask_filter_enable_groups(long group_mask, long other_group_mask);
 	void havok_mask_filter_disable_pair(long group, long other_group);
-	virtual void *v3() { return &g_havok_mask_filter_type; }
+	virtual void *get_type_descriptor() { return &g_havok_mask_filter_type; }
 	virtual hkBool havok_mask_filter_test_bodies(void const *, void const *);
 	virtual hkBool havok_filter_test_ray_child(void const *, void const *, long);
 	virtual hkBool havok_mask_filter_test_ray(void const *, void const *);

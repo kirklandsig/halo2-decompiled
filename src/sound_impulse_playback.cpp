@@ -52,10 +52,10 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 				*duration = sound_permutation_reference_duration(tag_index, &slot->permutation);
 			}
 			s_sound_tag *tag = (s_sound_tag *)g_tag_instances[tag_index & 0xffff].bytes;
-			s_sound_class_view *sound_class = &((s_sound_globals_view *)g_sound_globals_definition)->classes[tag->class_index];
-			s_sound_class_spatialization *spatialization = NULL;
-			if (sound_class->spatialization.flags & 7)
-				spatialization = &sound_class->spatialization;
+			s_sound_bounds_spatialization_view *playback_bounds = &((s_sound_globals_view *)g_sound_globals_definition)->playback_bounds[tag->playback_bounds_index];
+			s_sound_spatialization_settings *spatialization = NULL;
+			if (playback_bounds->spatialization.flags & 7)
+				spatialization = &playback_bounds->spatialization;
 			bool positioned = spatialization && (spatialization->flags & 1);
 
 			if (scale < 0.0f)

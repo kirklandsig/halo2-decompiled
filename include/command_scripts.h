@@ -10,7 +10,7 @@
 /* Each record in g_command_scripts holds the current order from type through second_reference.
    See s_cs_order in command_scripts.cpp for the order types. The remaining fields track the queue,
    joint script, settings and follow order. Target type 1 denotes an object and type 2 a script point.
-   The script's look target directs the actor's aim and its aim target directs the actor's gaze. */
+   The look target directs the gaze and the aim target directs the weapon. */
 struct s_command_script
 {
 	byte unknown00[4];
@@ -22,36 +22,36 @@ struct s_command_script
 	long reference;
 	long second_reference;
 	byte unknown30[4];
-	long name_index;
+	long script_index;
 	byte unknown38[4];
 	long next_index;
 	long joint_index;
 	byte unknown44;
 	bool is_firing;
-	bool has_aim_target;
+	bool has_look_target;
 	byte unknown47;
-	short aim_target_type;
+	short look_target_type;
 	byte unknown4a[2];
-	long aim_target_index;
+	long look_target_index;
 	bool should_face_target;
 	bool lowers_weapon;
-	bool has_look_target;
+	bool has_aim_target;
 	byte unknown53;
-	short look_target_type;
+	short aim_target_type;
 	byte unknown56[2];
-	long look_target_index;
-	bool is_crouching;
+	long aim_target_index;
+	bool should_crouch;
 	byte unknown5d[3];
 	real crouch_speed;
 	bool has_speed_override;
 	byte unknown65[3];
 	real speed_override;
-	bool overrides_flight_turn;
+	bool has_flight_turn_override;
 	byte unknown6d[3];
 	real flight_turn_scale;
-	bool is_boosting;
+	bool should_boost;
 	bool ignores_obstacles;
-	bool retries_path;
+	bool retries_failed_paths;
 	byte unknown77[2];
 	bool ends_on_alert;
 	bool ends_on_damage;
@@ -104,7 +104,7 @@ long __fastcall command_script_enqueue(long actor_index, short script_index, lon
 
 /* Pushes a shared script onto up to ten actors' queues. */
 bool __fastcall joint_command_script_start(
-	short squad_index, short script_index, long *actor_indices, short count);
+	short scene_index, short script_index, long *actor_indices, short count);
 
 /* Moves the script to another actor, where it replaces the queue (mode 0) or goes to its front (1) or its
    end (2). */

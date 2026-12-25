@@ -7,16 +7,15 @@
 #include "globals.h"
 
 /* The definition of a sound, the data of its tag. sample_rate_index, type (the channels) and format (the
-   compression) select from the tables in sound_permutation_timing.cpp. promotion_index is the sound class
-   that sound_class_by_index finds; class_index is an entry of the classes in the sound globals. */
+   compression) select from the tables in sound_permutation_timing.cpp. */
 struct s_sound_definition
 {
 	word flags;
-	char promotion_index;
+	char sound_class_index;
 	byte sample_rate_index;
 	byte type;
 	byte format;
-	short class_index;
+	short playback_bounds_index;
 	short pitch_range_base;
 	char pitch_range_count;
 	char playback_index;
@@ -24,7 +23,7 @@ struct s_sound_definition
 };
 
 /* Gains are in decibels. The skip fractions give the base skip chances at scale 0 and scale 1.
-   sound_can_be_heard multiplies the interpolated chance by the class's skip_fraction_scale. */
+   sound_can_be_heard multiplies the interpolated chance by the skip_fraction_scale in the playback bounds. */
 struct s_sound_playback_parameters
 {
 	real gain_lower;

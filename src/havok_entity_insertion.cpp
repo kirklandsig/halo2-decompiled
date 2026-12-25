@@ -13,8 +13,7 @@ void havok_recover_pending_islands();
 void havok_enforce_entity_limit(long component_index);
 
 // At 850 entities or more, eviction reduces the count to 846 or fewer and spares the incoming component.
-// Only motion type 1 honors starts_asleep. Despite its name, activate queues the body for deactivation
-// if its island is active and has a valid index.
+// Only a body alone in its island can start asleep.
 // @retail 0x1c39c0
 void __stdcall havok_world_add_entity(void *entity, bool starts_asleep)
 {
@@ -23,7 +22,7 @@ void __stdcall havok_world_add_entity(void *entity, bool starts_asleep)
   havok_enforce_entity_limit(havok_entity_property_get((hkEntity *)*entity_address, 0x2001));
  ++g_havok_world_entity_count;
  g_physics_simulation_world->entity_world_insert((hkEntity *)*entity_address);
- if ((byte)starts_asleep && ((c_physics_body_island_view *)*entity_address)->m_motion->m_type == 1)
-  ((c_physics_body_island_view *)*entity_address)->activate();
+ if ((byte)starts_asleep && ((c_physics_body_island_view *)*entity_address)->m_simulation_island->m_entity_count == 1)
+  ((c_physics_body_island_view *)*entity_address)->queue_deactivation();
  havok_recover_pending_islands();
 }

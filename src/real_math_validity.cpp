@@ -65,7 +65,7 @@ inline bool __stdcall vector3f_limit_length(vector3f *vector, real maximum)
 	return false;
 }
 
-struct s_z_transform_state
+struct s_player_motion_state
 {
 	long identifier;
 	vector3f position;
@@ -75,12 +75,12 @@ struct s_z_transform_state
 	vector3f angular_velocity;
 };
 
-__declspec(noinline) bool motion_state_is_valid(s_z_transform_state const *state);
+__declspec(noinline) bool motion_state_is_valid(s_player_motion_state const *state);
 
 // Tells whether a state has an identifier, finite position and velocities, and axes that are at right angles
 // and of unit length.
 // @retail 0xab9f0
-bool motion_state_is_valid(s_z_transform_state const *state)
+bool motion_state_is_valid(s_player_motion_state const *state)
 {
 	if (state && state->identifier != NONE)
 	{
@@ -99,30 +99,30 @@ bool motion_state_is_valid(s_z_transform_state const *state)
 	return false;
 }
 
-struct s_z_input_state
+struct s_player_input_state
 {
  real angles[2];
  real movement[2];
  word flags;
  byte unknown12[2];
- char first;
- char second;
- short third;
+ char primary_weapon_slot;
+ char secondary_weapon_slot;
+ short grenade_index;
 };
 
 // Checks the angles, each movement component from -1 to 1 and that only the low four flags are set.
 // Each weapon slot and the grenade choice may be -1 (none) or 0 to 3. Both hands may be empty,
 // but they cannot select the same weapon slot.
 // @retail 0xab510
-bool player_input_state_is_valid(s_z_input_state const *state)
+bool player_input_state_is_valid(s_player_input_state const *state)
 {
  if (state && facing_angles_are_valid(state->angles) && real_value_is_finite(state->movement[0]) &&
   real_value_is_finite(state->movement[1]) && fabs(state->movement[0]) <= 1.0f && fabs(state->movement[1]) <= 1.0f &&
   !(state->flags & 0xfff0) &&
-  (state->first == NONE || (state->first >= 0 && state->first < 4)) &&
-  (state->second == NONE || (state->second >= 0 && state->second < 4)) &&
-  (state->first == NONE || state->first != state->second) &&
-  (state->third == NONE || (state->third >= 0 && state->third < 4)))
+  (state->primary_weapon_slot == NONE || (state->primary_weapon_slot >= 0 && state->primary_weapon_slot < 4)) &&
+  (state->secondary_weapon_slot == NONE || (state->secondary_weapon_slot >= 0 && state->secondary_weapon_slot < 4)) &&
+  (state->primary_weapon_slot == NONE || state->primary_weapon_slot != state->secondary_weapon_slot) &&
+  (state->grenade_index == NONE || (state->grenade_index >= 0 && state->grenade_index < 4)))
   return true;
  return false;
 }

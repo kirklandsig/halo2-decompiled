@@ -17,7 +17,7 @@
 // @retail 0x1c83c0
 void ai_run_tick()
 {
- if (g_ai_shared_state->active && g_current_game_options->mode != 4)
+ if (g_ai_shared_state->active && g_game_globals->simulation_mode != 4)
  {
   if (g_ai_shared_state->enabled)
   {

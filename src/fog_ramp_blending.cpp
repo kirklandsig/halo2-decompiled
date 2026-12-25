@@ -4,7 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "scenario_ramps.h"
+#include "scenario_interpolators.h"
 #include <string.h>
 #include "fog_ramp_blending.h"
 
@@ -80,7 +80,7 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 					if (PIN(link->fog_entry_index, 0, ((s_scenario_fog_entries_view *)g_scenario)->fog_entry_count - 1) == link->fog_entry_index &&
 						PIN(link->interpolator_index, 0, ((s_scenario_fog_entries_view *)g_scenario)->interpolator_count - 1) == link->interpolator_index)
 					{
-						real amount = scenario_ramp_evaluate_current(link->interpolator_index);
+						real amount = interpolator_evaluate_current(link->interpolator_index);
 						amount = PIN(amount, 0.0f, 1.0f);
 						total_amount += amount;
 						amounts[link_index] = amount;

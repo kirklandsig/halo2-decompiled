@@ -142,15 +142,14 @@ void s_text_widget_d::initialize(const short_rectangle2d *rectangle, const color
 	valid = 1;
 }
 
-/* The game options as this search reads them. state 1 is a campaign game, position_a the campaign and
-   position_b the map. */
+/* The campaign lookup reads these fields from the start of the game options. */
 struct s_loading_map_view
 {
-	long state;
+	long game_type;
 	byte unknown04[0x14 - 4];
-	long position_a;
-	long position_b;
-	char name[256];
+	long campaign_id;
+	long map_id;
+	char map_path[256];
 };
 
 // Returns the path of the map that follows the current one in the campaign, or NULL. If the options do not
@@ -159,30 +158,30 @@ struct s_loading_map_view
 char *campaign_get_next_map_path()
 {
 	char *result = 0;
-	s_loading_map_view *map = (s_loading_map_view *)&g_current_game_options->state;
-	if (map && map->state == 1)
+	s_loading_map_view *map = (s_loading_map_view *)&g_game_globals->game_type;
+	if (map && map->game_type == 1)
 	{
-		long key0 = map->position_a;
-		long key1 = map->position_b;
-		if (key0 == NONE)
+		long campaign_id = map->campaign_id;
+		long map_id = map->map_id;
+		if (campaign_id == NONE)
 		{
-			s_entry_a *entry = level_find_campaign_by_filename(map->name);
-			key0 = NONE;
+			s_campaign_path_entry *entry = level_find_campaign_by_filename(map->map_path);
+			campaign_id = NONE;
 			if (entry)
-				key0 = entry->key0;
-			entry = level_find_campaign_by_filename(map->name);
-			key1 = NONE;
+				campaign_id = entry->campaign_id;
+			entry = level_find_campaign_by_filename(map->map_path);
+			map_id = NONE;
 			if (entry)
-				key1 = entry->key1;
+				map_id = entry->map_id;
 		}
-		if (key0 != NONE)
+		if (campaign_id != NONE)
 		{
-			long next = level_next_campaign_map(key0, key1);
+			long next = level_next_campaign_map(campaign_id, map_id);
 			if (next != NONE)
 			{
-				s_entry_a *entry = level_find_campaign_scenario(key0, next);
+				s_campaign_path_entry *entry = level_find_campaign_scenario(campaign_id, next);
 				if (entry)
-					result = entry->name;
+					result = entry->map_path;
 			}
 		}
 	}
@@ -663,7 +662,7 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_view *view,
 bool view_clip_and_project_segments(s_view *view, real margin, const point3f *points, long point_count, point3f *projected_points, short *projected_count, s_bounds3d *bounds, bool use_plane0, bool use_plane1)
 {
 	point3f local_points[32];
-	byte outside[32];
+	byte inside[32];
 	byte segment_culled[16];
 	plane3f planes[2];
 	bool culled = true;
@@ -707,11 +706,10 @@ bool view_clip_and_project_segments(s_view *view, real margin, const point3f *po
 			plane = &planes[1];
 		}
 
-		/* In spite of its name, outside is 1 for the points on the visible side of the plane. */
 		long i;
 		for (i = 0; i < point_count; i++)
 		{
-			outside[i] = plane->n.i * local_points[i].x + plane->n.k * local_points[i].z + plane->n.j * local_points[i].y - plane->d > -0.0001f ? 1 : 0;
+			inside[i] = plane->n.i * local_points[i].x + plane->n.k * local_points[i].z + plane->n.j * local_points[i].y - plane->d > -0.0001f ? 1 : 0;
 		}
 
 		long segment_count = point_count / 2;
@@ -720,8 +718,8 @@ bool view_clip_and_project_segments(s_view *view, real margin, const point3f *po
 		{
 		do
 		{
-			segment_culled[segment] |= (!outside[segment * 2] && !outside[segment * 2 + 1]);
-			if (!segment_culled[segment] && outside[segment * 2] != outside[segment * 2 + 1])
+			segment_culled[segment] |= (!inside[segment * 2] && !inside[segment * 2 + 1]);
+			if (!segment_culled[segment] && inside[segment * 2] != inside[segment * 2 + 1])
 			{
 				point3f *p0 = &local_points[segment * 2];
 				point3f *p1 = &local_points[segment * 2 + 1];
@@ -730,7 +728,7 @@ bool view_clip_and_project_segments(s_view *view, real margin, const point3f *po
 				real t = ray_get_plane_distance(p0, &delta, (s_plane const *)plane);
 				point3f intersection;
 				vector3f_add_scaled((vector3f const *)p0, &delta, t, (vector3f *)&intersection);
-				if (!outside[segment * 2])
+				if (!inside[segment * 2])
 					*p0 = intersection;
 				else
 					*p1 = intersection;

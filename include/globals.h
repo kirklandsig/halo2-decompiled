@@ -16,7 +16,7 @@
 #include "layout_checks.h"
 #include <string.h>
 
-/* The clock of the game. rate is the seconds that a tick lasts, and scale the speed of the game, where 1 is
+/* The clock of the game. seconds_per_tick gives the tick duration, and scale the speed of the game, where 1 is
    normal. leftover_ticks is the part of a tick that is carried to the next frame. The speed fields hold a
    change of speed over time: the seconds since it began, the seconds it takes, and its first and last
    speed. */
@@ -25,7 +25,7 @@ struct s_game_time_globals
 	bool active;
 	byte is_paused;
 	short ticks_per_second;
-	real rate;
+	real seconds_per_tick;
 	long game_time;
 	real scale;
 	real leftover_ticks;
@@ -65,27 +65,27 @@ struct s_game_options_player
 };
 
 /* The game in progress: its options, which game_options_apply fills in from offset 8 on, and what goes on
-   in it. state is 1 for a campaign, 2 for a multiplayer game and 3 for the main menu. mode is 2 to 5 in a
+   in it. game_type is 1 for a campaign, 2 for a multiplayer game and 3 for the main menu. simulation_mode is 2 to 5 in a
    game that runs over the network, and 4 on a client that leaves the outcome of events to the host. id_a
-   and id_b together are the random id of the game, position_a is the campaign and position_b the map.
+   and id_b together are the random id of the game, campaign_id and map_id identify the level.
    difficulty goes from 0 to 3. focus_type tells whether the game focuses on nothing (0), an object (1) or a
    cluster. */
-struct s_game_options_view
+struct s_game_globals
 {
 	byte is_initializing_map;
-	byte flag;
-	short index;
+	byte map_active;
+	short active_bsp_index;
 	byte unknown04[4];
-	long state;
-	char mode;
+	long game_type;
+	char simulation_mode;
 	byte unknown0d;
 	short ticks_per_second;
 	long id_a;
 	long id_b;
 	byte unknown18[4];
-	long position_a;
-	long position_b;
-	char name[0x100];
+	long campaign_id;
+	long map_id;
+	char map_path[0x100];
 	byte unknown124[0x130 - 0x124];
 	bool flag130;
 	byte unknown131;
@@ -169,12 +169,12 @@ struct s_game_options_view
 		short focus_cluster_index;
 	};
 };
-CHECK_OFFSET(s_game_options_view, revert_ticks_left, 0x1124);
-CHECK_OFFSET(s_game_options_view, visible_clusters, 0x1138);
-CHECK_OFFSET(s_game_options_view, active_clusters, 0x11b8);
-CHECK_OFFSET(s_game_options_view, includes_camera_visibility, 0x11f8);
+CHECK_OFFSET(s_game_globals, revert_ticks_left, 0x1124);
+CHECK_OFFSET(s_game_globals, visible_clusters, 0x1138);
+CHECK_OFFSET(s_game_globals, active_clusters, 0x11b8);
+CHECK_OFFSET(s_game_globals, includes_camera_visibility, 0x11f8);
 
-extern s_game_options_view *g_current_game_options;
+extern s_game_globals *g_game_globals;
 
 /* the color of a timed message, and for how many ticks it is shown and then fades */
 struct s_hud_timed_message_definition
@@ -422,9 +422,9 @@ CHECK_OFFSET(s_multiplayer_match_state, engine_index, 0xc14);
 
 extern s_multiplayer_match_state *g_multiplayer_match_state;
 
-/* the engine object of each multiplayer game type by engine index (engine_peer.h), or null */
-class c_engine_peer;
-extern c_engine_peer *g_game_engine_table[11];
+/* the engine object of each multiplayer game type by engine index (game_engine_interface.h), or null */
+class c_game_engine_interface;
+extern c_game_engine_interface *g_game_engine_table[11];
 
 /* The player that each of the four local users has, or NONE. The header holds the start of
    s_players_globals (player_lifecycle.cpp). */
@@ -549,7 +549,7 @@ struct s_bink_globals
 
 extern s_bink_globals g_movie_player_state;
 
-/* The cache of the decal vertices, an s_physical_object (physical_memory.h), and the hash table that finds
+/* The cache of the decal vertices, an s_page_cache_allocator (physical_memory.h), and the hash table that finds
    the actor that owns a firing position. Only the allocator of each is shown and the callbacks, which are
    set again after a saved game is loaded. */
 struct s_decal_vertex_cache_view
@@ -575,7 +575,7 @@ extern s_firing_position_owner_table *g_firing_position_owners;
 /* The tags of the loaded map, by tag index. The pointer to the data of a tag is read through the type that
    belongs to the tag. */
 struct s_bitmap_tag;
-struct s_animation_tag_data;
+struct s_sound_history_class_table;
 struct s_sound_tag_data;
 struct s_palette_tag_data;
 struct s_tag_flags;
@@ -585,7 +585,7 @@ struct s_tag_instance
 	union
 	{
 		s_tag_flags *flags;
-		s_animation_tag_data *data;
+		s_sound_history_class_table *data;
 		s_bitmap_tag *group;
 		s_palette_tag_data *palette;
 		s_sound_tag_data *sound;
@@ -610,14 +610,13 @@ struct s_view_path_tag;
 struct s_player_control_settings;
 struct s_zoom_globals;
 struct s_unit_action_grenade_throw;
-struct s_table_a;
-struct s_table_b;
+struct s_campaign_path_table;
+struct s_campaign_level_table;
 struct s_ai_globals_definition;
 struct s_unit_action_grenade;
 
 /* The map's globals tag holds settings shared by all scenarios. index identifies the multiplayer globals.
-   Readers check header before using header_alt for sound settings. The level catalog checks a_valid
-   before using a and b_valid before using b. */
+   Readers check header before using header_alt for sound settings and check each catalog block before use. */
 struct s_tag_header_globals
 {
 	byte unknown00[0xc0 - 0x0];
@@ -645,10 +644,10 @@ struct s_tag_header_globals
 	byte *materials;
 	byte unknown158[0x16c - 0x158];
 	long index;
-	void *a_valid;
-	s_table_a *a;
-	void *b_valid;
-	s_table_b *b;
+	void *has_campaign_paths;
+	s_campaign_path_table *campaign_paths;
+	void *has_level_definitions;
+	s_campaign_level_table *level_definitions;
 	byte unknown180[0x184 - 0x180];
 	long lighting_parameters_index;
 };
@@ -676,10 +675,10 @@ CHECK_OFFSET(s_tag_header_globals, falling_damage, 0x144);
 CHECK_OFFSET(s_tag_header_globals, material_count, 0x150);
 CHECK_OFFSET(s_tag_header_globals, materials, 0x154);
 CHECK_OFFSET(s_tag_header_globals, index, 0x16c);
-CHECK_OFFSET(s_tag_header_globals, a_valid, 0x170);
-CHECK_OFFSET(s_tag_header_globals, a, 0x174);
-CHECK_OFFSET(s_tag_header_globals, b_valid, 0x178);
-CHECK_OFFSET(s_tag_header_globals, b, 0x17c);
+CHECK_OFFSET(s_tag_header_globals, has_campaign_paths, 0x170);
+CHECK_OFFSET(s_tag_header_globals, campaign_paths, 0x174);
+CHECK_OFFSET(s_tag_header_globals, has_level_definitions, 0x178);
+CHECK_OFFSET(s_tag_header_globals, level_definitions, 0x17c);
 CHECK_OFFSET(s_tag_header_globals, lighting_parameters_index, 0x184);
 
 
@@ -727,7 +726,7 @@ extern s_record_pool *g_online_tasks;
 /* the players, 0x21c bytes each */
 extern s_record_pool *g_player_records;
 
-/* The interface of the allocators of the network code and of Havok. get_info returns whether the block is
+/* The interface of the allocators of the network code. get_info returns whether the block is
    one of the allocator's. When allocate finds no room, network_heap_allocate calls compact and tries
    again. */
 class c_allocator
@@ -800,7 +799,19 @@ struct s_slot_table_globals
 extern s_slot_table_globals g_breakable_surface_slot_tables;
 
 /* Havok uses this allocator for shapes, bodies and other physics data. */
-extern c_allocator *g_havok_memory_allocator;
+/* Physics returns a tagged block through slot five of its allocator. */
+class c_havok_block_release_view
+{
+public:
+	virtual void allocate() = 0;
+	virtual void release() = 0;
+	virtual void allocate_aligned() = 0;
+	virtual void release_aligned() = 0;
+	virtual void allocate_block() = 0;
+	virtual void *release_block(long block, long size, long tag) = 0;
+};
+
+extern c_havok_block_release_view *g_havok_memory_allocator;
 
 extern real g_math_real_zero;
 
@@ -1144,7 +1155,7 @@ struct s_permutation_chance
 };
 
 /* The sound globals tag of the map. sets are the pitch ranges and chances the permutations. bits holds,
-   packed, which permutations were used already. entries has 0x1c bytes for each sound promotion. */
+   packed, which permutations were used already. rate_limits has 0x1c bytes for each rate limit. */
 struct s_sound_globals
 {
 	byte unknown00[0x24];
@@ -1152,11 +1163,11 @@ struct s_sound_globals
 	byte unknown28[4];
 	s_permutation_chance *chances;
 	byte unknown30[4];
-	byte *class_definitions;
+	byte *platform_playbacks;
 	byte unknown38[4];
 	byte *bits;
 	byte unknown40[0x4c - 0x40];
-	byte *entries;
+	byte *rate_limits;
 };
 
 extern s_sound_globals *g_sound_globals_definition;
@@ -1499,8 +1510,8 @@ struct s_camera_effects_globals
 /* a rumble effect that plays: the tag (a) and the effect in it (b), both NONE when the entry is free */
 struct s_active_rumble_effect
 {
-	long a;
-	long b;
+	long definition_index;
+	long effect_index;
 	real scale;
 };
 

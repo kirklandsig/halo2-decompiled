@@ -797,7 +797,7 @@ void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta
 		if (target != 0.0f || entry->can_recenter_pitch)
 		{
 			real amount = (real)fabs(entry->facing.pitch - target) * 0.63661975f;
-			real movement = magnitude3d(&unit->linear_velocity) * g_game_time_globals->rate;
+			real movement = magnitude3d(&unit->linear_velocity) * g_game_time_globals->seconds_per_tick;
 			if (target != 0.0f)
 			{
 				real rate = movement * amount * 0.08f;

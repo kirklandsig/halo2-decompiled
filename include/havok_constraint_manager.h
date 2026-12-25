@@ -3,19 +3,14 @@
 // Havok (third-party physics library): the manager of the contact points between two bodies. It holds their
 // contact constraint, adds, refreshes and removes points by id, and tells the listeners about them.
 #include "havok_simple_contact_manager.h"
-#include "havok_constraint_aggregate.h"
+#include "havok_contact_constraint_sizes.h"
 #include "havok_contact_constraints.h"
 #include "havok_contact_storage.h"
 
-class hkBool
-{
-public:
-	hkBool() {}
-	char m_bool;
-};
+#include "havok_boolean.h"
 
 // The manager uses this view of the world to remove its constraint.
-class c_havok_component_removal_view
+class c_havok_world_constraint_removal_view
 {
 public:
 	char unknown0[0x12c];
@@ -27,11 +22,11 @@ public:
 class c_havok_contact_constraint_manager : public c_havok_referenced_object
 {
 public:
-	c_havok_component_removal_view *world;
+	c_havok_world_constraint_removal_view *world;
 	long remaining_update_count;
 	c_havok_default_contact_constraint constraint;
-	REFERENCED_NEW_2D88A0(0x1d)
-	c_havok_contact_constraint_manager(c_havok_component_removal_view *, hkEntity *, hkEntity *);
+	HAVOK_REFERENCED_NEW(0x1d)
+	c_havok_contact_constraint_manager(c_havok_world_constraint_removal_view *, hkEntity *, hkEntity *);
 	virtual ~c_havok_contact_constraint_manager();
 	__forceinline s_havok_contact_constraint_prefix &contacts()
 	{ return *(s_havok_contact_constraint_prefix *)&constraint; }

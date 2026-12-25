@@ -9,13 +9,13 @@
 #define MAXIMUM_CACHE_FILES 6
 #define MAXIMUM_CACHE_COPIES 8
 
-/* Each failure record occupies 0x108 bytes. Three failures in state block further copies while the
+/* Each failure record occupies 0x108 bytes. Three failures block further copies while the
    record remains in the table. The last_used time is in milliseconds and helps choose a record to reuse. */
 struct s_cache_copy
 {
 	char path[256];
 	long last_used;
-	long state;
+	long failure_count;
 };
 
 struct s_cache_file_table

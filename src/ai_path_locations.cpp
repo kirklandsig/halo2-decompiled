@@ -138,7 +138,7 @@ struct s_actor_location_view
 	byte unknown270[0x278 - 0x270];
 	bool location_valid;
 	byte unknown279[0x27c - 0x279];
-	s_location_view location;
+	s_location_view path_location;
 };
 
 // Caches the location until location_valid is cleared. Flight paths use the vehicle or unit position
@@ -151,10 +151,10 @@ void actor_update_path_location(long actor_index)
 
 	if (!actor->location_valid)
 	{
-		actor->location.point.point = actor->position;
+		actor->path_location.point.point = actor->position;
 		actor->location_valid = true;
-		actor->location.point.output_index = NONE;
-		actor->location.sector_index = NONE;
+		actor->path_location.point.output_index = NONE;
+		actor->path_location.sector_index = NONE;
 		if (actor->uses_flight_paths)
 		{
 			long object_index = actor->vehicle_index;
@@ -163,11 +163,11 @@ void actor_update_path_location(long actor_index)
 			{
 				object_index = actor->unit_index;
 			}
-			ai_object_get_position(object_index, &actor->location.point.point);
+			ai_object_get_position(object_index, &actor->path_location.point.point);
 		}
 		else if (actor->vehicle_index != NONE)
 		{
-			path_find_root_ground_point(actor->vehicle_index, &actor->location.sector_index, &actor->location);
+			path_find_root_ground_point(actor->vehicle_index, &actor->path_location.sector_index, &actor->path_location);
 		}
 		else
 		{
@@ -175,7 +175,7 @@ void actor_update_path_location(long actor_index)
 
 			if (unit_index != NONE && path_can_update_root_location(unit_index))
 			{
-				path_find_root_ground_point(unit_index, &actor->location.sector_index, &actor->location);
+				path_find_root_ground_point(unit_index, &actor->path_location.sector_index, &actor->path_location);
 			}
 		}
 	}
@@ -216,8 +216,8 @@ void path_get_target_location(long object_index, s_location_target_view *target)
 	{
 		s_actor_location_view *actor = (s_actor_location_view *)actor_get(actor_index);
 		actor_update_path_location(actor_index);
-		target->location_index = actor->location.sector_index;
-		target->location.point = actor->location.point;
+		target->location_index = actor->path_location.sector_index;
+		target->location.point = actor->path_location.point;
 	}
 	else if (target->object_index != NONE)
 	{

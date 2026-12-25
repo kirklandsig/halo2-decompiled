@@ -16,7 +16,7 @@
 #include "actor_behavior_cover_triggers.h"
 #include "vocalization_selection.h"
 #include "actor_behavior_take_cover.h"
-#include "actor_behavior_x87.h"
+#include "actor_behavior_command_script.h"
 #include "character_tag_accessors.h"
 #include "game_difficulty_table.h"
 #include "ai.h"
@@ -334,7 +334,7 @@ short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *
 		s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 		s_game_time_globals *time_globals = g_game_time_globals;
 
-		if ((actor->times[9] == NONE || (real)(time_globals->game_time - actor->times[9]) * time_globals->rate > character->cooldown_time) &&
+		if ((actor->times[9] == NONE || (real)(time_globals->game_time - actor->times[9]) * time_globals->seconds_per_tick > character->cooldown_time) &&
 			actor->smoothed_threat >= character->minimum_pressure &&
 			character->health_limit >= actor->body_vitality &&
 			character->shield_limit >= actor->shield_vitality)
@@ -475,14 +475,14 @@ bool __stdcall actor_behavior_cover_group_start(long actor_index, s_slot *slot)
 
 // Chooses a child behavior. When none can run, marks the group ready to regroup and idles (behavior 2).
 // @retail 0x1b76d0
-short __stdcall actor_behavior_cover_group_choose(long actor_index, short level, t_slot_choice_argument active)
+short __stdcall actor_behavior_cover_group_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->is_pursuing_aggressively)
 		return g_actor_behavior_result_none;
 
-	short result = actor_behavior_choose_prioritized(actor_index, level, active);
+	short result = actor_behavior_choose_prioritized(actor_index, level, candidate_slot);
 
 	if (result == g_actor_behavior_result_none)
 	{
@@ -606,7 +606,7 @@ short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slo
 
 		if (timing)
 		{
-			delay = game_lookup_difficulty_modifier(g_current_game_options->state == 1 ? g_current_game_options->difficulty : 1, 0x15) * timing->cooldown_time;
+			delay = game_lookup_difficulty_modifier(g_game_globals->game_type == 1 ? g_game_globals->difficulty : 1, 0x15) * timing->cooldown_time;
 		}
 
 		if (character)
@@ -618,7 +618,7 @@ short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slo
 			{
 				long time = actor->times[3];
 
-				if (time == NONE || (g_game_time_globals->game_time - time) * g_game_time_globals->rate > delay)
+				if (time == NONE || (g_game_time_globals->game_time - time) * g_game_time_globals->seconds_per_tick > delay)
 				{
 					result = 0x10;
 				}

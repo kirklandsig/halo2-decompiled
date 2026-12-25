@@ -24,9 +24,9 @@ long __fastcall first_person_weapon_state_animation(short state);
 void __fastcall first_person_weapon_set_active(long user_index, long equipped_slot_index, bool active);
 
 /* Finds an animation that a weapon plays in the first person view of the player who holds it, or null.
-   frame_out gets the tag index of its first sound, if it has one, and is left as it is otherwise. */
+   first_sound_tag_index_out gets the tag index of its first sound, if it has one, and is left as it is otherwise. */
 s_animation const *__fastcall first_person_weapon_animation_get(
-	long weapon_index, long animation_name, long *frame_out);
+	long weapon_index, long animation_name, long *first_sound_tag_index_out);
 
 /* Converts frames at 30 per second to ticks. */
 short __fastcall first_person_weapon_animation_ticks(long weapon_index, long animation_name, short type);

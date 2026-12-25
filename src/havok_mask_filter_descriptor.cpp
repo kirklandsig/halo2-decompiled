@@ -16,7 +16,7 @@ s_havok_mask_filter_descriptor g_havok_mask_filter_type = {
 };
 
 // @retail 0x2fbac0
-void *c_havok_bsp_collision_filter::v3()
+void *c_havok_bsp_collision_filter::get_type_descriptor()
 {
     return &g_havok_mask_filter_type;
 }

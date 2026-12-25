@@ -33,7 +33,7 @@ class c_data_allocator;
    In physical_memory_allocator_reserve, state 0 favors older ranges, 1 weighs age against size and
    other values favor fewer pages per tick of age. The clock advances each frame. For each age from
    0 to 7, limits records the smallest failed page count this frame. Age 0 bypasses the limit. */
-struct s_physical_object
+struct s_page_cache_allocator
 {
 	void set_page_count(long pages);
 	void block_delete(long handle);
@@ -54,33 +54,33 @@ struct s_physical_object
 	c_data_allocator *allocator;
 };
 
-void physical_memory_allocator_setup(s_physical_object *manager, const char *name, long page_count, long page_shift, long maximum_count, physical_block_delete_proc delete_proc, physical_block_busy_proc busy_proc, physical_block_state_proc state_proc, c_data_allocator *allocator);
+void physical_memory_allocator_setup(s_page_cache_allocator *manager, const char *name, long page_count, long page_shift, long maximum_count, physical_block_delete_proc delete_proc, physical_block_busy_proc busy_proc, physical_block_state_proc state_proc, c_data_allocator *allocator);
 
 /* allocates an allocator with room for its blocks' data array, and builds it */
-inline s_physical_object *physical_memory_new(const char *name, long page_count, long page_shift, long maximum_count, physical_block_delete_proc delete_proc, physical_block_busy_proc busy_proc, physical_block_state_proc state_proc, c_data_allocator *allocator)
+inline s_page_cache_allocator *physical_memory_new(const char *name, long page_count, long page_shift, long maximum_count, physical_block_delete_proc delete_proc, physical_block_busy_proc busy_proc, physical_block_state_proc state_proc, c_data_allocator *allocator)
 {
-	s_physical_object *physical = (s_physical_object *)allocator->allocate(sizeof(s_physical_object) + sizeof(s_record_pool) + maximum_count * sizeof(s_physical_block) + ((maximum_count + 31) >> 5) * 4);
+	s_page_cache_allocator *physical = (s_page_cache_allocator *)allocator->allocate(sizeof(s_page_cache_allocator) + sizeof(s_record_pool) + maximum_count * sizeof(s_physical_block) + ((maximum_count + 31) >> 5) * 4);
 
 	physical_memory_allocator_setup(physical, name, page_count, page_shift, maximum_count, delete_proc, busy_proc, state_proc, allocator);
 	return physical;
 }
 
 /* Counts pages in busy blocks and blocks whose age in ticks is at most age. */
-long physical_memory_used_pages(s_physical_object *physical, long age);
+long physical_memory_used_pages(s_page_cache_allocator *physical, long age);
 
 /* Reserves enough pages for size bytes and returns the block handle or NONE. Busy blocks and blocks
-   at most type ticks old stay in place. */
-long __stdcall physical_memory_allocator_reserve(s_physical_object *physical, long size, long type);
+   at most minimum_age ticks old stay in place. */
+long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physical, long size, long minimum_age);
 
 /* Advances the clock past its maximum by resetting it to 257. Block ages advance one tick and
    are capped at 257 ticks. */
-void physical_memory_reset_time(s_physical_object *physical);
+void physical_memory_reset_time(s_page_cache_allocator *physical);
 
 /* Frees even busy blocks. */
-void physical_memory_flush(s_physical_object *physical);
+void physical_memory_flush(s_page_cache_allocator *physical);
 
 /* starts a new frame: the clock advances and the limits are lifted */
-inline void physical_memory_new_frame(s_physical_object *physical)
+inline void physical_memory_new_frame(s_page_cache_allocator *physical)
 {
 	if (physical->time == 0x7fffffff)
 	{

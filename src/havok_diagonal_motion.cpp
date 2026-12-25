@@ -20,8 +20,8 @@ s_havok_solver_motion_result const *c_havok_diagonal_inertia_motion::havok_diago
 {
 	havok_motion_as_vector(world_linear_velocity).set_mul(havok_motion_broadcast_scalar(scale), result->linear);
 	havok_motion_as_vector(world_angular_velocity).set_mul(havok_motion_broadcast_scalar(scale), havok_motion_rotate_vector(transform_rotation, result->angular));
-	saved_40 = world_linear_velocity;
-	saved_50 = world_angular_velocity;
+	saved_linear = world_linear_velocity;
+	saved_angular = world_angular_velocity;
 	previous_centre_and_sweep = world_centre_and_fraction;
 	havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(*step), world_linear_velocity);
 	havok_motion_as_vector(previous_centre_and_sweep)(3) = sweep_radius * *step * havok_motion_as_vector(world_angular_velocity).xyz_length();

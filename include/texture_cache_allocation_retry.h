@@ -11,7 +11,7 @@
 #include "xbox_texture_cache_update.h"
 #include "timing_counters_and_fixups.h"
 
-extern s_physical_object *g_texture_cache_physical_memory;
+extern s_page_cache_allocator *g_texture_cache_physical_memory;
 
 /* Reads the processor's time stamp counter. The instruction leaves the value where a function returns it. */
 static __forceinline __int64 time_stamp_counter_read(void)

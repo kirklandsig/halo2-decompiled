@@ -467,38 +467,37 @@ void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 	packed->end = 'eclc';
 }
 
-/* The source of the 'sta' record, the statistics of 16 players: counts, medals and 45 texts for each, then
-   a table of pairs for every two players and 16 names. packed_sta_write copies 45 characters of every text,
-   although a text has room for 7 in its source and for 16 in the record. A text therefore runs on into the
-   ones after it, which are then written over it in turn. The original does the same. */
-struct s_sta_text_source
+/* Each player has 45 damage categories, followed by player pairs and team statistics.
+   The original copies 45 shorts per category despite having only seven in the source and sixteen in
+   the destination, so successive copies overlap. */
+struct s_damage_category_stats_source
 {
 	byte flag;
 	byte unknown1;
-	short text[7];
+	short statistics[7];
 };
 
 struct s_pst_source
 {
 	short statistics[45];
 	short medal_counts[32];
-	s_sta_text_source texts[45];
+	s_damage_category_stats_source damage_categories[45];
 };
 
 struct s_sta_source
 {
 	s_pst_source entries[16];
 	short pairs[16][16][2];
-	short names[16][45];
+	short team_statistics[16][45];
 };
 
 #pragma pack(push, 1)
 
-struct s_packed_sta_text
+struct s_packed_damage_category_stats
 {
 	byte flag;
 	long count;
-	short text[16];
+	short statistics[16];
 };
 
 struct s_packed_pst
@@ -508,8 +507,8 @@ struct s_packed_pst
 	short statistics[64];
 	long medal_count;
 	short medal_counts[48];
-	long text_count;
-	s_packed_sta_text texts[64];
+	long damage_category_count;
+	s_packed_damage_category_stats damage_categories[64];
 	dword end;
 };
 
@@ -519,10 +518,10 @@ struct s_packed_sta_pair
 	short values[2];
 };
 
-struct s_packed_sta_name
+struct s_packed_team_statistics
 {
 	long count;
-	short text[64];
+	short statistics[64];
 };
 
 struct s_packed_sta
@@ -530,7 +529,7 @@ struct s_packed_sta
 	dword begin;
 	s_packed_pst entries[16];
 	s_packed_sta_pair pairs[16][16];
-	s_packed_sta_name names[16];
+	s_packed_team_statistics team_statistics[16];
 	dword end;
 };
 
@@ -548,8 +547,7 @@ static inline void packed_shorts_write(long *packed_count, short *packed, short 
 	}
 }
 
-/* Packs statistics and medals for 16 players, followed by two values per ordered pair of players
-   and 45 characters per name. */
+/* Packs player statistics and medals, two values per ordered player pair and 45 statistics per team. */
 // @retail 0x1c6010
 void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 {
@@ -562,11 +560,11 @@ void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 		packed->entries[i].begin = 'bpst';
 		packed_shorts_write(&packed->entries[i].statistic_count, packed->entries[i].statistics, source->entries[i].statistics, 45);
 		packed_shorts_write(&packed->entries[i].medal_count, packed->entries[i].medal_counts, source->entries[i].medal_counts, 32);
-		packed->entries[i].text_count = 45;
+		packed->entries[i].damage_category_count = 45;
 		for (j = 0; j < 45; j++)
 		{
-			packed->entries[i].texts[j].flag = source->entries[i].texts[j].flag;
-			packed_shorts_write(&packed->entries[i].texts[j].count, packed->entries[i].texts[j].text, source->entries[i].texts[j].text, 45);
+			packed->entries[i].damage_categories[j].flag = source->entries[i].damage_categories[j].flag;
+			packed_shorts_write(&packed->entries[i].damage_categories[j].count, packed->entries[i].damage_categories[j].statistics, source->entries[i].damage_categories[j].statistics, 45);
 		}
 		packed->entries[i].end = 'epst';
 	}
@@ -579,7 +577,7 @@ void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 	}
 	for (i = 0; i < 16; i++)
 	{
-		packed_shorts_write(&packed->names[i].count, packed->names[i].text, source->names[i], 45);
+		packed_shorts_write(&packed->team_statistics[i].count, packed->team_statistics[i].statistics, source->team_statistics[i], 45);
 	}
 	packed->end = 'esta';
 }

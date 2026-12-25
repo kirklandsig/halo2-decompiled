@@ -12,7 +12,7 @@ class c_havok_rigid_body : public c_havok_physics_entity
 public:
 	c_havok_rigid_body(s_havok_body_description const *description);
 	virtual ~c_havok_rigid_body();
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 
 	char unknown4[8 - 4];
 	void *world;
@@ -23,7 +23,7 @@ public:
 	char unknown18[0x3c - 0x18];
 	union { c_havok_body_motion *part; c_havok_body_motion_type *active_motion_object; };
 	// This flag marks a fixed body (motion kind 7).
-	bool kind_7;
+	bool is_fixed;
 	char unknown41[3];
 	// A null pointer means the body belongs to no simulation island.
 	void *group;

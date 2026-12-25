@@ -47,7 +47,7 @@ typedef long t_slot_choice_argument;
 #else
 typedef bool t_slot_choice_argument;
 #endif
-typedef short (__stdcall *t_slot_choose)(long actor_index, short level, t_slot_choice_argument active);
+typedef short (__stdcall *t_slot_choose)(long actor_index, short level, t_slot_choice_argument candidate_slot);
 typedef void (__stdcall *t_slot_proc4)(long actor_index, s_slot *slot, long a, long b);
 typedef short (__stdcall *t_slot_trigger)(long actor_index, s_slot *slot);
 /* trigger and evaluate as aim_assist_and_behavior_choice.cpp calls them, with the argument of the choose
@@ -71,7 +71,7 @@ struct s_slot_handler_0
 	};
 };
 
-/* sets the mask of a handler at startup; the other fields have their values from the start */
+/* At startup each initializer copies its mask into the zero-initialized handler field. */
 struct c_slot_mask_initializer
 {
 	c_slot_mask_initializer(long &mask, long value)
@@ -258,15 +258,12 @@ struct s_slot_entry_iterator
 
 s_slot_memory_entry *joint_next_unexpired_invitation(s_slot_entry_iterator *iterator);
 
-/* A joint (an element of g_joint_states, joint_state in ai_joint_behaviors.cpp), as the callbacks of joint
-   behaviors get it. There is an entry for each participant, the leader first, whose type is the
-   participant's status. count is the state of the joint, and entry_count is how many participants have
-   accepted and not left. */
+/* A joint has one entry per participant, with the leader first. entry_count counts current participants. */
 struct s_slot_target_entry
 {
 	long unknown0;
 	long actor_index;
-	short type;
+	short status;
 	byte unknown0a[2];
 };
 
@@ -277,7 +274,7 @@ struct s_slot_target_list
 		struct
 		{
 			short unknown0;
-			short count;
+			short state;
 		};
 		s_slot_target_entry entries[10];
 	};
@@ -314,7 +311,7 @@ static void __stdcall slot_release_nothing(long actor_index, s_slot *slot, long 
 short __stdcall actor_behavior_priority_minimum(long actor_index);
 short __stdcall actor_behavior_evaluate_continue(long actor_index, s_slot *slot, bool active);
 short __stdcall actor_behavior_evaluate_finish(long actor_index, s_slot *slot, bool active);
-short __stdcall actor_behavior_choose_prioritized(long actor_index, short level, t_slot_choice_argument active);
+short __stdcall actor_behavior_choose_prioritized(long actor_index, short level, t_slot_choice_argument candidate_slot);
 short __stdcall actor_behavior_priority_high(long actor_index);
 
 /* The props of an actor (actor_props.cpp): s_prop_node_view is an element of g_prop_references, and
@@ -516,7 +513,7 @@ static inline bool team_is_enemy(short team_a, short team_b)
 	if (team_a == NONE || team_b == NONE)
 		return true;
 
-	long mode = g_current_game_options->state;
+	long mode = g_game_globals->game_type;
 
 	if (mode == 1)
 	{

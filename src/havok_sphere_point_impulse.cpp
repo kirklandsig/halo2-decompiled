@@ -20,7 +20,7 @@ inline __m128 havok_sphere_impulse_cross(__m128 const &a, __m128 const &b)
 // @retail 0x319b20
 void c_havok_sphere_motion::apply_impulse_at(const __m128 &impulse, const __m128 &point)
 {
-	velocity.add_product(havok_sphere_impulse_splat(inverse_mass), impulse);
+	linear_velocity.add_product(havok_sphere_impulse_splat(inverse_mass), impulse);
 	__m128 const arm = _mm_sub_ps(point, position);
-	turning_velocity.add_product(havok_sphere_impulse_splat(inverse_inertia), havok_sphere_impulse_cross(arm, impulse));
+	angular_velocity.add_product(havok_sphere_impulse_splat(inverse_inertia), havok_sphere_impulse_cross(arm, impulse));
 }

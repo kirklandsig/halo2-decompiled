@@ -6,13 +6,7 @@
 #include "havok_reference.h"
 #include "havok_tree_shape_creation.h"
 
-struct c_havok_tree_reference
-{
-	char unknown0[0x24];
-	long field_24;
-
-	void havok_tree_add_reference();
-};
+#include "havok_counted_tree.h"
 
 struct s_havok_tree_shape_description : s_havok_shape_description_header
 {
@@ -35,21 +29,21 @@ public:
 	}
 };
 
-struct c_shape_library_base_a : c_havok_tree_child_owner
+struct c_havok_tree_shape : c_havok_tree_child_owner
 {
 	long handle;
 
-	REFERENCED_NEW_2D88A0(0x22)
+	HAVOK_REFERENCED_NEW(0x22)
 
-	c_shape_library_base_a(s_havok_tree_shape_description const &info);
-	virtual ~c_shape_library_base_a();
+	c_havok_tree_shape(s_havok_tree_shape_description const &info);
+	virtual ~c_havok_tree_shape();
 };
 
 // The new shape retains both the child collection and the tree used to query it.
 // @retail 0x2fdff0
-c_shape_library_base_a *__cdecl havok_tree_type_create(s_havok_tree_shape_description const &info)
+c_havok_tree_shape *__cdecl havok_tree_type_create(s_havok_tree_shape_description const &info)
 {
-	return new c_shape_library_base_a(info);
+	return new c_havok_tree_shape(info);
 }
 
 struct s_havok_shape_description

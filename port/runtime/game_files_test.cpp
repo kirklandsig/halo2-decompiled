@@ -11,7 +11,7 @@
 #include "files.h"
 
 /* file_search.cpp's own types and the listing call */
-struct file_reference_data
+struct s_file_reference
 {
 	dword signature;
 	word flags;
@@ -19,12 +19,12 @@ struct file_reference_data
 	char path[256];
 	byte unknown108[8];
 };
-long file_search_list_files(dword flags, file_reference_data *directory, long maximum_count, file_reference_data *files);
+long file_search_list_files(dword flags, s_file_reference *directory, long maximum_count, s_file_reference *files);
 
-static s_file_path_record g_directory;
-static s_file_path_record g_file;
-static s_file_path_record g_other;
-static file_reference_data g_list[8];
+static s_file_reference g_directory;
+static s_file_reference g_file;
+static s_file_reference g_other;
+static s_file_reference g_list[8];
 
 int main()
 {
@@ -80,12 +80,12 @@ int main()
 	file_ref_create_on_disk(&g_other);
 	file_ref_create(&g_other, true, "z:\\saves\\inner");
 	file_ref_create_on_disk(&g_other);
-	long count = file_search_list_files(0, (file_reference_data *)&g_directory, 8, g_list);
+	long count = file_search_list_files(0, (s_file_reference *)&g_directory, 8, g_list);
 	bool named = false;
 	for (long i = 0; i < count; i++)
 		named = named || test_same(g_list[i].path, "z:\\saves\\data.bin");
 	TEST_CHECK("file_search.cpp", "file_search_list_files lists the folder's two files", count == 2 && named);
-	count = file_search_list_files(4 | 2, (file_reference_data *)&g_directory, 8, g_list);
+	count = file_search_list_files(4 | 2, (s_file_reference *)&g_directory, 8, g_list);
 	TEST_CHECK("file_search.cpp", "file_search_list_files lists files and folders with flags 6", count == 3);
 
 	/* delete (file_ref_delete sets the attributes, then deletes) */

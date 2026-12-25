@@ -26,7 +26,7 @@ struct s_havok_box_manifold_entry
 // The manifold keeps up to eight contacts and a shared normal in the first box's frame.
 // If has_normal is set, local_normal holds that normal in the second box's frame too.
 // Entries with point_slot up to 5 pair a corner with a face and contribute to face_contact_count.
-// The others pair two edges. The changed flag marks the manifold as complete.
+// The others pair two edges. The is_full flag marks the manifold as complete.
 class c_havok_box_contact_manifold
 {
 public:
@@ -35,7 +35,7 @@ public:
 	s_havok_box_manifold_entry entries[8];
 	long face_contact_count;
 	int count;
-	bool changed;
+	bool is_full;
 	bool has_normal;
 
 	void remove(int index, long a, long b);

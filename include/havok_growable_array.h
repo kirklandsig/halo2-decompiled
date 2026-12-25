@@ -18,15 +18,15 @@ void __cdecl havok_array_set_capacity(void *array, long capacity, long element_s
 void __cdecl havok_array_double_capacity(void *array, long element_size);
 
 // Macros keep the typed operations inline to match the original code.
-#define ELEMENTS_2D91D0_MEMBERS(type) \
+#define HAVOK_GROWABLE_ARRAY_MEMBERS(type) \
 	type *data; \
 	long size; \
 	long capacity_and_flags; \
-	ELEMENTS_2D91D0_OPERATIONS(type)
+	HAVOK_GROWABLE_ARRAY_OPERATIONS(type)
 
 // Appending to a full array can invalidate references to its elements.
 // Removal fills the gap with the last element, so the order can change.
-#define ELEMENTS_2D91D0_OPERATIONS(type) \
+#define HAVOK_GROWABLE_ARRAY_OPERATIONS(type) \
 	/* Reserve the next slot and leave its value for the caller to set. */ \
 	__forceinline type &next_slot() \
 	{ \
@@ -70,10 +70,10 @@ void __cdecl havok_array_double_capacity(void *array, long element_size);
 	}
 
 // This form also accepts an element by value.
-#define ELEMENTS_2D91D0(name, type) \
+#define HAVOK_GROWABLE_ARRAY(name, type) \
 	struct name \
 	{ \
-		ELEMENTS_2D91D0_MEMBERS(type) \
+		HAVOK_GROWABLE_ARRAY_MEMBERS(type) \
 		/* The local copy survives reallocation of the array. */ \
 		__forceinline void append(type value) \
 		{ \
@@ -87,10 +87,10 @@ void __cdecl havok_array_double_capacity(void *array, long element_size);
 	}
 
 // Elements with 16-byte alignment cannot be passed by value. Use append_copy for these arrays.
-#define ELEMENTS_2D91D0_ALIGNED(name, type) \
+#define HAVOK_GROWABLE_ARRAY_ALIGNED(name, type) \
 	struct name \
 	{ \
-		ELEMENTS_2D91D0_MEMBERS(type) \
+		HAVOK_GROWABLE_ARRAY_MEMBERS(type) \
 	}
 
 #endif

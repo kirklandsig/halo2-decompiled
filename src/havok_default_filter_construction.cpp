@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // The physics world constructs this filter when it has no custom collision rules.
-#ifndef QUERY_FILTER_30D1B0_INLINE
-#define QUERY_FILTER_30D1B0_INLINE
+#ifndef HAVOK_QUERY_FILTER_INLINE
+#define HAVOK_QUERY_FILTER_INLINE
 #include "havok_default_filter.h"
 
 // @retail 0x30d1b0

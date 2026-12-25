@@ -34,7 +34,7 @@ static struct { void (*const *table)(void); long rest; } g_clock = { g_clock_tab
 /* ---- what the game's files and the wait call ---- */
 
 static long g_pumps, g_kicks, g_tries;
-s_physical_object *g_texture_cache_physical_memory;
+s_page_cache_allocator *g_texture_cache_physical_memory;
 long __stdcall texture_cache_borrow_memory(long, long, long, long) { g_tries++; return 0; }
 void texture_cache_update_frame(void) { g_pumps++; }
 extern "C" void __stdcall D3DDevice_KickPushBuffer(void) { g_kicks++; }
@@ -178,7 +178,7 @@ static void check_way(char const *way)
 
 	/* the wait for memory: it gives up when its time has passed, not before */
 	{
-		static s_physical_object cache;
+		static s_page_cache_allocator cache;
 		cache.page_count = 1;
 		g_texture_cache_physical_memory = &cache;
 		g_pumps = g_kicks = g_tries = 0;

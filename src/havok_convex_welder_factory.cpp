@@ -21,7 +21,7 @@ public:
 	{
 		((c_havok_tree_linear_cast *)this)->havok_welder_agent_linear_cast(a, b, input, collector, start);
 	}
-	virtual void process_collision(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
+	virtual void process_collision(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
 	{
 		((c_havok_convex_contact_welder *)this)->havok_convex_welder_update_contacts(a, b, input, collector);
 	}

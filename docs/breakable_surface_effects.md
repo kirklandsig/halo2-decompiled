@@ -127,7 +127,7 @@ instanced geometry definition (`0x184485`–`0x1844a0`): the instance is
 instances (`g_loaded_level_section +0x144`) + index × `0x58` (`s_structure_instance`,
 `src/structures.cpp:95`), and its definition_index (`+0x34`) selects a
 0xc8-byte definition in instanced_geometry_definitions (`g_loaded_level_section +0x13c`).
-That `+0x70` is `s_slot_owner`'s list (`src/breakable_surface_groups.cpp:53`), and
+That `+0x70` is `s_instanced_geometry_definition`'s list (`src/breakable_surface_groups.cpp:53`), and
 `item_apply_impulse` (`src/items.cpp:474`) computes the same address. For the
 structure, `breakable_surface_try_shatter` reads the BSP from `g_loaded_level_section +0x18` instead
 (collision_bsps, `src/structures.cpp:105`; `0x1840c7`). The fields used:
@@ -135,7 +135,7 @@ structure, `breakable_surface_try_shatter` reads the BSP from `g_loaded_level_se
 | Offset | Field | Use |
 | --- | --- | --- |
 | `+0xc` | planes (`s_bsp3d`, `src/structure_cluster_portals.cpp:22`) | 16-byte planes: i, j, k, d |
-| `+0x2c` | surfaces (`s_shape_source`, `src/havok_bsp_surface_shapes.cpp:42`) | 8-byte `s_shape_surface` (line 20): `field_0` the plane index, with bit 15 for the reversed plane; `edge` the first edge; `field_5` the slot (`s_slot_entry.slot`, `src/breakable_surface_groups.cpp:38`); `material` |
+| `+0x2c` | surfaces (`s_shape_source`, `src/havok_bsp_surface_shapes.cpp:42`) | 8-byte `s_shape_surface` (line 20): `field_0` the plane index, with bit 15 for the reversed plane; `edge` the first edge; `field_5` the slot (`s_collision_surface.slot`, `src/breakable_surface_groups.cpp:38`); `material` |
 | `+0x34` | edges | 12-byte `s_shape_edge` (line 29): `vertices[2]`, `next[2]`, `surfaces[2]` |
 | `+0x3c` | vertices | 16-byte `s_shape_vertex` (line 36), the point first |
 

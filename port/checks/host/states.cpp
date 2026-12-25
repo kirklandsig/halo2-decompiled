@@ -189,8 +189,8 @@ real states_frame_time(void)
 /* the campaign (1) or a game of several players (2), whose ticks are written; 3 are the menus */
 static bool states_in_level(void)
 {
-	return g_current_game_options && g_current_game_options->is_running &&
-		(g_current_game_options->state == 1 || g_current_game_options->state == 2);
+	return g_game_globals && g_game_globals->is_running &&
+		(g_game_globals->game_type == 1 || g_game_globals->game_type == 2);
 }
 
 /* The menus keep the screen's pace, since a script's presses come at their seconds. */
@@ -211,8 +211,8 @@ void states_options(const void *options)
 	states_real_options(options);
 	if (states_wanted())
 	{
-		g_current_game_options->id_a = 0x2468ace0;
-		g_current_game_options->id_b = 0x13579bdf;
+		g_game_globals->id_a = 0x2468ace0;
+		g_game_globals->id_b = 0x13579bdf;
 		states_seeds();
 		states_first_tick = true;
 	}
@@ -398,8 +398,8 @@ static long states_length(bool *last)
 		length = text ? states_number(text) : 0;
 		only = map ? states_number(map) : 0;
 	}
-	*last = only ? g_current_game_options->position_b == only :
-		level_next_campaign_map(g_current_game_options->position_a, g_current_game_options->position_b) == NONE;
+	*last = only ? g_game_globals->map_id == only :
+		level_next_campaign_map(g_game_globals->campaign_id, g_game_globals->map_id) == NONE;
 	return only && !*last ? STATES_PASSED : length;
 }
 
@@ -419,8 +419,8 @@ void states_tick_end(void)
 	}
 	last = tick;
 	/* (a level's own number, since a return to a checkpoint takes ticks back and is no new level) */
-	states_ticks = g_current_game_options->position_b == states_map ? states_ticks + 1 : 1;
-	states_map = g_current_game_options->position_b;
+	states_ticks = g_game_globals->map_id == states_map ? states_ticks + 1 : 1;
+	states_map = g_game_globals->map_id;
 	states_first_tick = false;
 
 	char text[96];
@@ -439,7 +439,7 @@ void states_tick_end(void)
 		objects = states_sum(objects, object + STATES_DRAWN + 4, STATES_OBJECT - STATES_DRAWN - 4);
 	}
 	long key = states_key = beginnings * STATES_BEGINNING + tick;
-	states_format(text, sizeof(text), "%ld\t%ld\t%lx\t%ld:%lx\t%lx", key, g_current_game_options->position_b,
+	states_format(text, sizeof(text), "%ld\t%ld\t%lx\t%ld:%lx\t%lx", key, g_game_globals->map_id,
 		(unsigned long)g_random_seeds->deterministic_seed, count, (unsigned long)objects, (unsigned long)places);
 	states_put(text);
 	for (long k = 0; k < states_pool_count; k++)
@@ -463,7 +463,7 @@ void states_tick_end(void)
 	states_dump(key);
 	states_play(key);
 	bool ends;
-	if (g_current_game_options->state == 1 && states_ticks == states_length(&ends))
+	if (g_game_globals->game_type == 1 && states_ticks == states_length(&ends))
 	{
 		if (ends)
 			states_exit(0);

@@ -6,7 +6,7 @@
 #include "havok_pair_collector.h"
 #include "layout_checks.h"
 
-struct s_havok_swapped_contact_collector;
+struct s_havok_collision_output;
 
 // the agent for a sphere and a capsule, in that order
 class c_havok_sphere_capsule_agent : public c_single_contact_pair
@@ -19,14 +19,14 @@ public:
 		havok_sphere_capsule_agent_penetrations((s_havok_sphere_capsule_body const *)a, (s_havok_sphere_capsule_body const *)b, input, (c_havok_capsule_overlap_collector *)collector);
 	}
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
-	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
+	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector);
 	void havok_sphere_capsule_agent_penetrations(s_havok_sphere_capsule_body const *a, s_havok_sphere_capsule_body const *b, void const *input, c_havok_capsule_overlap_collector *collector);
 	// the queries of this class, for the agent with the sides swapped
 	void havok_sphere_capsule_query_contact(void const *a, void const *b, void const *input, void *collector)
 	{
 		c_havok_sphere_capsule_agent::get_closest_points(a, b, input, collector);
 	}
-	void havok_sphere_capsule_update_contact(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
+	void havok_sphere_capsule_update_contact(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
 	{
 		c_havok_sphere_capsule_agent::process_contacts(a, b, input, collector);
 	}
@@ -43,7 +43,7 @@ public:
 		havok_capsule_sphere_agent_penetrations((s_havok_sphere_capsule_body const *)a, (s_havok_sphere_capsule_body const *)b, input, (c_havok_capsule_overlap_collector *)collector);
 	}
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
-	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
+	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector);
 	void havok_capsule_sphere_agent_penetrations(s_havok_sphere_capsule_body const *a, s_havok_sphere_capsule_body const *b, void const *input, c_havok_capsule_overlap_collector *collector);
 };
 

@@ -34,7 +34,7 @@ struct s_render_model_lod
 	byte unknown08[4];
 };
 
-struct s_render_model_view
+struct s_physics_model_node_view
 {
 	byte unknown00[4];
 	byte flags;
@@ -61,7 +61,7 @@ struct s_node_matrix
 // @retail 0x137650
 long render_model_count_matrices(long model_index, long lod, byte const *region_sections)
 {
-	s_render_model_view *model = (s_render_model_view *)g_tag_instances[model_index & 0xffff].bytes;
+	s_physics_model_node_view *model = (s_physics_model_node_view *)g_tag_instances[model_index & 0xffff].bytes;
 	long count;
 
 	if (model->flags & 4)
@@ -90,7 +90,7 @@ long render_model_count_matrices(long model_index, long lod, byte const *region_
 // @retail 0x1376c0
 long render_model_build_vertex_matrices(long model_index, s_node_matrix *matrices, transform4x3f const *nodes)
 {
-	s_render_model_view *model = (s_render_model_view *)g_tag_instances[model_index & 0xffff].bytes;
+	s_physics_model_node_view *model = (s_physics_model_node_view *)g_tag_instances[model_index & 0xffff].bytes;
 
 	for (long node_index = 0; node_index < model->node_count; node_index++)
 	{

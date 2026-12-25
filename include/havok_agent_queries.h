@@ -29,8 +29,8 @@ public:
 };
 
 // creates the agent for two sides with the function that the dispatcher has for their shape types
-typedef c_havok_part_agent *(__cdecl *s_havok_pair_agent_factory)(void const *a, void const *b, void const *input, void *collector);
-c_havok_part_agent *__cdecl havok_create_pair_agent(void const *a, void const *b, void const *input, void *collector);
+typedef c_havok_part_agent *(__cdecl *s_havok_pair_agent_factory)(void const *a, void const *b, void const *input, void *contact_manager);
+c_havok_part_agent *__cdecl havok_create_pair_agent(void const *a, void const *b, void const *input, void *contact_manager);
 
 // Both updates find parts of the second shape that overlap the first shape's expanded bounding box.
 // The swept query extends the box along the entire path. query creates agents for new candidates.
@@ -77,7 +77,7 @@ class c_havok_transform_overlap_view
 {
 public:
 	char field_0[0xc];
-	c_havok_transform_child_agent *collector;
+	c_havok_transform_child_agent *child_agent;
 
 	void havok_transform_agent_penetrations(void const *a, void const *b, void const *input, void *collector);
 	void havok_transform_agent_penetrations_swapped(void const *a, void const *b, void const *input, void *collector);
@@ -99,30 +99,13 @@ class c_havok_transform_filter_view
 {
 public:
 	char field_0[0xc];
-	c_havok_transform_child_agent *collector;
+	c_havok_transform_child_agent *child_agent;
 
-	void havok_transform_agent_update_filter(void const *a, void const *b, void *collector);
-	void havok_transform_agent_update_filter_swapped(void const *a, void const *b, void *collector);
+	void havok_transform_agent_update_filter(void const *a, void const *b, void *input);
+	void havok_transform_agent_update_filter_swapped(void const *a, void const *b, void *input);
 };
 
-// the hits that a collector gathers, each a point and a normal
-struct s_havok_swapped_contact
-{
-	__m128 point;
-	__m128 normal;
-	char unknown20[0x30 - 0x20];
-};
-
-struct s_havok_swapped_contact_array
-{
-	s_havok_swapped_contact *data;
-	int size;
-};
-
-struct s_havok_swapped_contact_collector
-{
-	s_havok_swapped_contact_array *hits;
-};
+#include "havok_collision_output.h"
 
 class c_havok_multisphere_contact_owner;
 
@@ -195,21 +178,21 @@ public:
 	s_havok_multiray_contact_entry inline_entries[4];
 
 	void havok_multiray_convex_agent_update(void const *a, void const *b, void const *input, void *collector);
-	void havok_convex_multiray_agent_update(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
+	void havok_convex_multiray_agent_update(void const *a, void const *b, void const *input, s_havok_collision_output *collector);
 };
 
 class c_havok_sphere_contact_welder
 {
 public:
 	void havok_sphere_welder_update_contacts(void const *a, void const *b, void const *input, void *collector);
-	void havok_reversed_sphere_welder_update(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
+	void havok_reversed_sphere_welder_update(void const *a, void const *b, void const *input, s_havok_collision_output *collector);
 };
 
 class c_havok_transform_distance_view
 {
 public:
 	char field_0[0xc];
-	c_havok_transform_child_agent *collector;
+	c_havok_transform_child_agent *child_agent;
 
 	void havok_transform_agent_closest_points(void const *a, void const *b, void const *input, void *collector);
 	void havok_transform_agent_closest_points_swapped(void const *a, void const *b, void const *input, void *collector);
@@ -257,7 +240,7 @@ class c_havok_convex_contact_welder
 {
 public:
 	void havok_convex_welder_update_contacts(void const *a, void const *b, void const *input, void *collector);
-	void havok_reversed_convex_welder_update(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
+	void havok_reversed_convex_welder_update(void const *a, void const *b, void const *input, s_havok_collision_output *collector);
 };
 
 #include "pair_agent_base.h"

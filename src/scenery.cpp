@@ -38,10 +38,10 @@ struct s_scenery_definition
 struct s_model_definition_view
 {
 	byte unknown00[4];
-	long collision_model_index;
+	long render_model_index;
 };
 
-struct s_collision_model_view
+struct s_scenery_render_model_view
 {
 	byte unknown00[8];
 	long checksum;
@@ -116,31 +116,12 @@ struct s_scenery_animation_state
 	long graph_tag_index;
 };
 
-/* The first block in the array at offset 0x84 of g_level_baked_lighting holds the count at offset
-   0x58 and a pointer to 12-byte entries at offset 0x5c. */
-struct s_bsp_location_entry
-{
-	long value_00;
-	short value_04;
-	byte value_06;
-	byte value_07;
-	long value_08;
-};
-
-struct s_bsp_locations
-{
-	byte unknown00[0x58];
-	long count;
-	s_bsp_location_entry *entries;
-};
-
 s_lightmap_tag_view *g_level_baked_lighting;
 
 #define SCENERY_GET(index) (((s_scenery_header *)g_object_headers->data)[(index) & 0xffff].scenery)
 #define TAG_DATA(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 
-/* Match the placement and render model checksum to a lightmap entry. Despite its name,
-   collision_model_index here reads the render model reference. Store NONE if no entry applies. */
+/* Match the placement and render model checksum to a lightmap entry, or store NONE. */
 // @retail 0x10a820
 void scenery_find_lightmap_entry(long scenery_index)
 {
@@ -150,9 +131,9 @@ void scenery_find_lightmap_entry(long scenery_index)
 
 	if (definition->model_index != NONE && scenery_get_lightmap_policy(scenery_index) != 2)
 	{
-		long collision_model_index = TAG_DATA(s_model_definition_view, definition->model_index)->collision_model_index;
-		if (collision_model_index != NONE)
-			result = lightmap_find_object_entry(&scenery->location, TAG_DATA(s_collision_model_view, collision_model_index)->checksum);
+		long render_model_index = TAG_DATA(s_model_definition_view, definition->model_index)->render_model_index;
+		if (render_model_index != NONE)
+			result = lightmap_find_object_entry(&scenery->location, TAG_DATA(s_scenery_render_model_view, render_model_index)->checksum);
 	}
 	scenery->lightmap_entry_index = result;
 }
@@ -465,30 +446,30 @@ struct s_scenery_model_region
 struct s_scenery_model_view
 {
 	byte unknown00[0xc];
-	long graph_index;
+	long collision_model_index;
 	byte unknown10[0x70 - 0x10];
 	long count;
 	s_scenery_model_region *regions;
 };
 
-struct s_scenery_graph_part
+struct s_scenery_collision_part
 {
 	byte unknown00[0xc];
-	long value;
+	long bsp_count;
 	byte unknown10[4];
 };
 
-struct s_scenery_graph_region
+struct s_scenery_collision_region
 {
 	long name;
 	long count;
-	s_scenery_graph_part *parts;
+	s_scenery_collision_part *parts;
 };
 
-struct s_scenery_graph_view
+struct s_scenery_collision_model_view
 {
 	byte unknown00[0x20];
-	s_scenery_graph_region *regions;
+	s_scenery_collision_region *regions;
 };
 
 /* Scenery in a cluster qualifies immediately if it has a physics model. Otherwise at least one
@@ -508,22 +489,22 @@ bool scenery_has_collision_surfaces(long object_index)
 		else if (definition->model_index != NONE)
 		{
 			s_scenery_model_view *model = TAG_DATA(s_scenery_model_view, definition->model_index);
-			if (model->graph_index != NONE && model->count > 0)
+			if (model->collision_model_index != NONE && model->count > 0)
 			{
-				s_scenery_graph_view *graph = TAG_DATA(s_scenery_graph_view, model->graph_index);
+				s_scenery_collision_model_view *collision_model = TAG_DATA(s_scenery_collision_model_view, model->collision_model_index);
 				for (long i = 0; i < model->count; i++)
 				{
 					s_scenery_model_region *region = &model->regions[i];
 					if (region->index != NONE)
 					{
-						s_scenery_graph_region *graph_region = &graph->regions[region->index];
+						s_scenery_collision_region *collision_region = &collision_model->regions[region->index];
 						if (region->count > 0)
 						{
 							long count = 0;
 							for (long j = 0; j < region->count; j++)
 							{
 								char index = region->parts[j].index;
-								if (index != NONE && graph_region->parts[index].value == 1)
+								if (index != NONE && collision_region->parts[index].bsp_count == 1)
 									count++;
 							}
 							if (region->count != count)

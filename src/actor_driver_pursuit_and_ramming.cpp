@@ -300,7 +300,7 @@ bool __stdcall actor_behavior_vehicle_charge_move(long actor_index, s_slot *slot
 
 // Requests precise facing toward the target. The driver requests fire unless the weapon requires a stop.
 // @retail 0x1ac010
-void __stdcall actor_behavior_vehicle_driver_aim_during_pursuit(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_vehicle_charge_control(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -408,7 +408,7 @@ short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 			{
 				long time = actor->last_vehicle_charge_time;
 
-				if (time == NONE || (real)(g_game_time_globals->game_time - time) * g_game_time_globals->rate > element->charge_cooldown_time)
+				if (time == NONE || (real)(g_game_time_globals->game_time - time) * g_game_time_globals->seconds_per_tick > element->charge_cooldown_time)
 					result = 4;
 			}
 		}
@@ -484,7 +484,7 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 	if (!actor->is_flying)
 	{
 		actor_update_path_location(actor_index);
-		if (actor->location.sector_index != NONE)
+		if (actor->path_location.sector_index != NONE)
 		{
 			real radius = actor_get_arrival_radius(actor_index);
 			s_pathfinding_structure_53 *structure = (s_pathfinding_structure_53 *)g_loaded_level_section;
@@ -494,8 +494,8 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 
 			if (structure->count > 0)
 				pathfinding = structure->data;
-			path_node_vector_from_world(actor->location.point.output_index, &actor->forward, &direction);
-			path_trace_sectors(pathfinding, &actor->location.point.point, actor->location.sector_index,
+			path_node_vector_from_world(actor->path_location.point.output_index, &actor->forward, &direction);
+			path_trace_sectors(pathfinding, &actor->path_location.point.point, actor->path_location.sector_index,
 				NONE, &direction, 3.5f, NULL, &trace);
 			s_sector_trace_result *result = (s_sector_trace_result *)&trace;
 			if (result->blocked && result->edge_index != 0xffff)
@@ -528,13 +528,13 @@ static c_slot_mask_initializer actor_vehicle_ram_initialize_mask(g_actor_behavio
 /* The charge is open to drivers in alert states 6 to 9. */
 long g_actor_behavior_vehicle_charge_mask = 0xbc0;
 
-s_slot_handler_2 g_ai_driver_pursuit_slot =
+s_slot_handler_2 g_actor_behavior_vehicle_charge =
 {
 	{
 		0x52, 2, 0, -2, 0,
 		actor_behavior_vehicle_charge_priority, actor_behavior_vehicle_charge_evaluate, actor_behavior_vehicle_charge_start, actor_behavior_vehicle_charge_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_vehicle_charge_move, 0, actor_behavior_vehicle_driver_aim_during_pursuit
+	(t_slot_proc)actor_behavior_vehicle_charge_move, 0, actor_behavior_vehicle_charge_control
 };
-static c_slot_mask_initializer actor_vehicle_charge_initialize_mask(g_ai_driver_pursuit_slot.head.mask, g_actor_behavior_vehicle_charge_mask);
+static c_slot_mask_initializer actor_vehicle_charge_initialize_mask(g_actor_behavior_vehicle_charge.head.mask, g_actor_behavior_vehicle_charge_mask);

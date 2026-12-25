@@ -242,18 +242,17 @@ struct s_squad_iterator
 	void *definition;
 };
 
-// Tells whether the position lies in one of the areas that the actor's squad may use now. unknown is passed
-// on to the area search as its flag 1, inverted. It is read through a pointer to match the original's code.
+// Tests squad area membership, passing the inverted exclusion flag through a pointer to match the original code.
 // @retail 0x262590
-bool squad_has_firing_position(long actor_index, s_reference reference, bool unknown)
+bool squad_has_firing_position(long actor_index, s_reference reference, bool exclude_default_areas)
 {
-	bool const *unknown_reference = &unknown;
+	bool const *exclude_default_areas_reference = &exclude_default_areas;
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
 	if (actor->squad_index != NONE)
 	{
 		short flags = 4;
-		if (!*unknown_reference)
+		if (!*exclude_default_areas_reference)
 			flags = 5;
 		if (actor->uses_search_areas)
 			flags |= 2;

@@ -68,7 +68,6 @@ short __stdcall actor_behavior_provoke_ally_invite_partner(long actor_index, lon
 
 long g_actor_behavior_provoke_ally_mask = 0x402;
 
-// The mask stays zero until g_actor_behavior_provoke_ally_mask is copied in at start-up.
 s_slot_handler_2x g_actor_behavior_provoke_ally =
 {
 	{
@@ -108,7 +107,7 @@ short __stdcall actor_behavior_provoke_ally_priority(long actor_index)
 
 		if (actor->behavior_class == 2)
 		{
-			if (clump->time == NONE || (g_game_time_globals->game_time - clump->time) * g_game_time_globals->rate > 30.f)
+			if (clump->time == NONE || (g_game_time_globals->game_time - clump->time) * g_game_time_globals->seconds_per_tick > 30.f)
 			{
 				result = 3;
 			}
@@ -303,7 +302,7 @@ bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot
 			if (leader)
 			{
 				actor_update_path_location(joint->target.partner_or_object_index);
-				result = actor_set_point_goal(actor_index, &leader->location.point, leader->location.sector_index, NONE, false);
+				result = actor_set_point_goal(actor_index, &leader->path_location.point, leader->path_location.sector_index, NONE, false);
 			}
 			else
 			{

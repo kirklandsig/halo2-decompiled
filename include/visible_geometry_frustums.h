@@ -39,7 +39,7 @@ struct s_visibility_query_list
 PRIVATE __forceinline void release_visibility_list(s_visibility_query_list *list)
 {
     if (!(list->capacity & 0x80000000))
-        g_havok_memory_allocator->allocate((long)list->indices, (list->capacity & 0x7fffffff) * 4, 0x12);
+        g_havok_memory_allocator->release_block((long)list->indices, (list->capacity & 0x7fffffff) * 4, 0x12);
 }
 
 void __cdecl havok_tree_collect_in_planes(void *data, s_visibility_plane_query const *query,

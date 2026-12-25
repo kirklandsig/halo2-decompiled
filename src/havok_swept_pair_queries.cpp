@@ -129,12 +129,12 @@ struct s_havok_local_sweep_vector
 	}
 };
 
-// The velocity field holds the local displacement for one step. The threshold is a squared speed.
+// The sweep offset is the displacement over one step in the child frame.
 struct s_havok_swept_shape_motion
 {
 	char unknown0[0x10];
-	s_havok_local_sweep_vector velocity;
-	float threshold;
+	s_havok_local_sweep_vector sweep_offset;
+	float speed_threshold_squared;
 };
 
 // The low two bits of moving track sweeps on sides a and b, respectively.
@@ -156,16 +156,16 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 			root = root->parent;
 		}
 		s_havok_swept_entity_view *entity = ((s_havok_root_collidable const *)root)->entity;
-		if (havok_sweep_length_squared(entity->motion->velocity) > shape->threshold && havok_can_apply_shape_velocity((hkEntity *)entity))
+		if (havok_sweep_length_squared(entity->motion->velocity) > shape->speed_threshold_squared && havok_can_apply_shape_velocity((hkEntity *)entity))
 		{
-			shape->velocity.rotate_inverse(&a->placement->transform, entity->motion->velocity);
-			shape->velocity.scale(input->step);
+			shape->sweep_offset.rotate_inverse(&a->placement->transform, entity->motion->velocity);
+			shape->sweep_offset.scale(input->step);
 			now_moving = 1;
 			changed.value = true;
 		}
 		else
 		{
-			shape->velocity.value = _mm_setzero_ps();
+			shape->sweep_offset.value = _mm_setzero_ps();
 		}
 	}
 	if (b->shape->type() == 23)
@@ -177,16 +177,16 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 			root = root->parent;
 		}
 		s_havok_swept_entity_view *entity = ((s_havok_root_collidable const *)root)->entity;
-		if (havok_sweep_length_squared(entity->motion->velocity) > shape->threshold && havok_can_apply_shape_velocity((hkEntity *)entity))
+		if (havok_sweep_length_squared(entity->motion->velocity) > shape->speed_threshold_squared && havok_can_apply_shape_velocity((hkEntity *)entity))
 		{
-			shape->velocity.rotate_inverse(&b->placement->transform, entity->motion->velocity);
-			shape->velocity.scale(input->step);
+			shape->sweep_offset.rotate_inverse(&b->placement->transform, entity->motion->velocity);
+			shape->sweep_offset.scale(input->step);
 			now_moving += 2;
 			changed.value = true;
 		}
 		else
 		{
-			shape->velocity.value = _mm_setzero_ps();
+			shape->sweep_offset.value = _mm_setzero_ps();
 		}
 	}
 	if (now_moving != moving)
@@ -238,16 +238,16 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 			root = root->parent;
 		}
 		s_havok_swept_entity_view *entity = ((s_havok_root_collidable const *)root)->entity;
-		if (havok_sweep_length_squared(entity->motion->velocity) > shape->threshold && havok_can_apply_shape_velocity((hkEntity *)entity))
+		if (havok_sweep_length_squared(entity->motion->velocity) > shape->speed_threshold_squared && havok_can_apply_shape_velocity((hkEntity *)entity))
 		{
-			shape->velocity.rotate_inverse(&a->placement->transform, entity->motion->velocity);
-			shape->velocity.scale(input->step);
+			shape->sweep_offset.rotate_inverse(&a->placement->transform, entity->motion->velocity);
+			shape->sweep_offset.scale(input->step);
 			now_moving = 1;
 			changed.value = true;
 		}
 		else
 		{
-			shape->velocity.value = _mm_setzero_ps();
+			shape->sweep_offset.value = _mm_setzero_ps();
 		}
 	}
 	if (b->shape->type() == 23)
@@ -259,16 +259,16 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 			root = root->parent;
 		}
 		s_havok_swept_entity_view *entity = ((s_havok_root_collidable const *)root)->entity;
-		if (havok_sweep_length_squared(entity->motion->velocity) > shape->threshold && havok_can_apply_shape_velocity((hkEntity *)entity))
+		if (havok_sweep_length_squared(entity->motion->velocity) > shape->speed_threshold_squared && havok_can_apply_shape_velocity((hkEntity *)entity))
 		{
-			shape->velocity.rotate_inverse(&b->placement->transform, entity->motion->velocity);
-			shape->velocity.scale(input->step);
+			shape->sweep_offset.rotate_inverse(&b->placement->transform, entity->motion->velocity);
+			shape->sweep_offset.scale(input->step);
 			now_moving += 2;
 			changed.value = true;
 		}
 		else
 		{
-			shape->velocity.value = _mm_setzero_ps();
+			shape->sweep_offset.value = _mm_setzero_ps();
 		}
 	}
 	if (now_moving != moving)

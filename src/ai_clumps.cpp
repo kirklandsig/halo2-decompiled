@@ -401,7 +401,7 @@ short __stdcall clump_idle_update(long clump_index, real *b, real *a)
 short __stdcall clump_postcombat_update(long clump_index, real *b, real *a)
 {
 	s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
-	if ((real)(g_game_time_globals->game_time - clump->state_time) * g_game_time_globals->rate > 30.0f)
+	if ((real)(g_game_time_globals->game_time - clump->state_time) * g_game_time_globals->seconds_per_tick > 30.0f)
 	{
 		clump->has_seen_enemy = 0;
 		return 0;
@@ -586,28 +586,6 @@ bool clump_can_announce_search(long prop_index, long actor_index, long clump_ind
 	return result;
 }
 
-/* Clump activity and the minimum priority for keeping a prop. */
-struct s_clump_activity_view
-{
-	byte unknown00[4];
-	point3f center;
-	short member_count;
-	short team;
-	long first_prop;
-	long first_actor_index;
-	bool active;
-	byte unknown1d[3];
-	long active_time;
-	short minimum_prop_priority;
-	short state;
-	long state_time;
-	byte unknown2c[0xc];
-	long last_player_contact_time;
-	byte unknown3c[4];
-	long last_grenade_throw_time;
-	byte unknown44[0xc];
-};
-
 struct s_clump_link_view
 {
 	byte unknown00[4];
@@ -642,11 +620,11 @@ PRIVATE __forceinline void clump_add_position(point3f const *a, point3f const *b
 // @retail 0x2687a0
 void clump_refresh_activity(long clump_index)
 {
-	s_clump_activity_view *clump = &((s_clump_activity_view *)g_clumps->data)[clump_index & 0xffff];
+	s_clump *clump = &((s_clump *)g_clumps->data)[clump_index & 0xffff];
 	if (clump->active)
 	{
 		s_iterator iterator;
-		iterator.next = ((s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view)))->first_actor_index;
+		iterator.next = ((s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump)))->first_actor_index;
 		s_actor_view *actor;
 		while ((actor = clump_next_actor(&iterator)) != NULL)
 		{
@@ -669,7 +647,7 @@ void clump_refresh_activity(long clump_index)
 // @retail 0x268810
 void clump_wake(long clump_index)
 {
-	s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
+	s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 	clump->active = true;
 	clump->minimum_prop_priority = 1;
 }
@@ -678,13 +656,13 @@ void clump_wake(long clump_index)
 // @retail 0x268900
 void clump_recalculate_center(long clump_index)
 {
-	s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
+	s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 	clump->center.x = 0.0f;
 	clump->center.y = 0.0f;
 	clump->center.z = 0.0f;
 	clump->member_count = 0;
 	s_iterator iterator;
-	iterator.next = ((s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view)))->first_actor_index;
+	iterator.next = ((s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump)))->first_actor_index;
 	s_actor_view *actor;
 	while ((actor = clump_next_actor(&iterator)) != NULL)
 	{
@@ -705,7 +683,7 @@ void clump_recalculate_center(long clump_index)
 // @retail 0x268c60
 void clump_record_player_contact(long clump_index)
 {
-	s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
+	s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 	clump->last_player_contact_time = g_game_time_globals->game_time;
 }
 
@@ -907,11 +885,11 @@ struct s_prop_candidate_view
 // each object counts once and the first creature marks its whole swarm. For existing props the override
 // timer determines force. Forced scoring ignores both distance limits.
 // @retail 0x269e60
-short clump_score_prop_candidate(long object_index, s_clump_activity_view const *clump, long prop_index,
+short clump_score_prop_candidate(long object_index, s_clump const *clump, long prop_index,
 	s_prop_candidate_view *candidate, bool force)
 {
 	long const *object_reference = &object_index;
-	s_clump_activity_view const *const *clump_reference = &clump;
+	s_clump const *const *clump_reference = &clump;
 	long const *prop_reference = &prop_index;
 	s_prop_candidate_view *const *candidate_reference = &candidate;
 	bool const *force_reference = &force;
@@ -1051,10 +1029,10 @@ done:
 // Scores an object, the objects after it in its chain and all their children. Keeps those that reach the
 // lowest priority of the clump, up to one hundred.
 // @retail 0x269de0
-void __stdcall clump_collect_prop_candidates(long object_index, s_clump_activity_view const *clump, s_prop_candidate_view *candidates, short *count)
+void __stdcall clump_collect_prop_candidates(long object_index, s_clump const *clump, s_prop_candidate_view *candidates, short *count)
 {
 	long const *object_reference = &object_index;
-	s_clump_activity_view const *const *clump_reference = &clump;
+	s_clump const *const *clump_reference = &clump;
 	s_prop_candidate_view *const *candidates_reference = &candidates;
 	short *const *count_reference = &count;
 	while (*object_reference != NONE)
@@ -1125,7 +1103,7 @@ void clump_record_grenade_throw(long clump_index)
 {
 	if (clump_index != NONE)
 	{
-		s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
+		s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 		clump->last_grenade_throw_time = g_game_time_globals->game_time;
 	}
 }
@@ -1203,7 +1181,7 @@ struct s_prop_copy_view
 	short team;
 	bool is_swarm_member;
 	bool is_hostile;
-	bool was_friendly;
+	bool has_been_friendly;
 	bool is_player;
 	short unknown26;
 	long damage_received;
@@ -1247,7 +1225,7 @@ void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index
 		prop->actor_index = actor_index;
 		prop->team = object->team;
 		prop->is_hostile = game_is_team_hostile(clump->team, prop->team);
-		prop->was_friendly = !prop->is_hostile;
+		prop->has_been_friendly = !prop->is_hostile;
 		prop->is_player = NONE != object->player_index;
 		prop->is_swarm_member = false;
 	}
@@ -1261,7 +1239,7 @@ void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index
 			prop->actor_index = *(long *)(extra + 4);
 			prop->team = *(short *)((byte *)object + 0x12e);
 			prop->is_hostile = game_is_team_hostile(clump->team, prop->team);
-			prop->was_friendly = !prop->is_hostile;
+			prop->has_been_friendly = !prop->is_hostile;
 			prop->is_player = false;
 			prop->is_swarm_member = *(long *)(extra + 8) != NONE;
 			break;
@@ -1270,7 +1248,7 @@ void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index
 			prop->actor_index = NONE;
 			prop->team = NONE;
 			prop->is_hostile = false;
-			prop->was_friendly = false;
+			prop->has_been_friendly = false;
 			prop->is_player = false;
 			prop->is_swarm_member = false;
 			break;
@@ -1281,7 +1259,7 @@ void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index
 		prop->actor_index = NONE;
 		prop->team = NONE;
 		prop->is_hostile = false;
-		prop->was_friendly = false;
+		prop->has_been_friendly = false;
 		prop->is_player = false;
 		prop->is_swarm_member = false;
 	}
@@ -1444,7 +1422,7 @@ void clump_record_enemy_sighting(long prop_index, long clump_index, bool immedia
 		*first = !clump->has_seen_enemy;
 		if (prop->is_player_controlled || immediate)
 			*notify = true;
-		else if (*(long *)((byte *)clump + 0x34) == NONE || (real)(time - *(long *)((byte *)clump + 0x34)) * g_game_time_globals->rate > 5.0f)
+		else if (*(long *)((byte *)clump + 0x34) == NONE || (real)(time - *(long *)((byte *)clump + 0x34)) * g_game_time_globals->seconds_per_tick > 5.0f)
 			*notify = clump->state < 3;
 		else
 			*notify = false;
@@ -1463,7 +1441,7 @@ void clump_record_enemy_sighting(long prop_index, long clump_index, bool immedia
 // between the result is cut to a whole number before it is limited to 1, so any clump with members scores 1
 // there too.
 // @retail 0x268bb0
-real clump_score_actor_fit(s_clump_activity_view const *clump, s_actor_view const *actor)
+real clump_score_actor_fit(s_clump const *clump, s_actor_view const *actor)
 {
 	vector3f delta;
 	vector3d_from_points3d(&actor->position, &clump->center, &delta);
@@ -1563,8 +1541,8 @@ long clump_create(point3f const *center, short team)
 		clump_datum_walk_new(&clumps);
 		long oldest = NONE;
 		long oldest_time = 0x7fffffff;
-		s_clump_activity_view *clump;
-		while ((clump = (s_clump_activity_view *)clump_datum_walk_next_calling(&clumps, g_ai_shared_state->active)) != NULL)
+		s_clump *clump;
+		while ((clump = (s_clump *)clump_datum_walk_next_calling(&clumps, g_ai_shared_state->active)) != NULL)
 		{
 			if (clump->active_time < oldest_time)
 			{
@@ -1580,7 +1558,7 @@ long clump_create(point3f const *center, short team)
 	}
 	if (result != NONE)
 	{
-		s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (result & 0xffff) * sizeof(s_clump_activity_view));
+		s_clump *clump = (s_clump *)(g_clumps->data + (result & 0xffff) * sizeof(s_clump));
 		real_point3d_set(&clump->center, center->x, center->y, center->z);
 		clump->team = team;
 		clump->member_count = 0;
@@ -1611,7 +1589,7 @@ long clump_create(point3f const *center, short team)
 // minimum and prunes until a slot opens or no score is positive. Low minima add points, as does inactivity
 // (up to 5 minutes) or low alertness if active. Pruning the caller's clump requires 2 points above its limit.
 // @retail 0x26a4f0
-long clump_prop_allocate(s_clump_activity_view *clump, short priority)
+long clump_prop_allocate(s_clump *clump, short priority)
 {
 	long result = NONE;
 	if (priority >= clump->minimum_prop_priority)
@@ -1628,13 +1606,13 @@ long clump_prop_allocate(s_clump_activity_view *clump, short priority)
 				real best_score = 0.0f;
 				selected = NONE;
 				clump_datum_walk_new(&iterator);
-				s_clump_activity_view *other;
-				while ((other = (s_clump_activity_view *)clump_datum_walk_next(&iterator, g_ai_shared_state->active)) != NULL)
+				s_clump *other;
+				while ((other = (s_clump *)clump_datum_walk_next(&iterator, g_ai_shared_state->active)) != NULL)
 				{
 					if (other->minimum_prop_priority >= 4 || (other == clump && priority <= other->minimum_prop_priority + 1))
 						continue;
 					real score = (real)(3 - other->minimum_prop_priority) * 5.0f + (!other->active
-						? (PIN((real)(time - other->active_time) * g_game_time_globals->rate * 0.0033333334140479565f, 0.0f, 1.0f) * 10.100000381469727f + 8.0f)
+						? (PIN((real)(time - other->active_time) * g_game_time_globals->seconds_per_tick * 0.0033333334140479565f, 0.0f, 1.0f) * 10.100000381469727f + 8.0f)
 						: (PIN((real)(3 - other->state) * 0.3333333432674408f, 0.0f, 1.0f) * 2.0f));
 					if (score > best_score)
 					{
@@ -1644,7 +1622,7 @@ long clump_prop_allocate(s_clump_activity_view *clump, short priority)
 				}
 				if (selected != NONE)
 				{
-					s_clump_activity_view *other = (s_clump_activity_view *)(g_clumps->data + (selected & 0xffff) * sizeof(s_clump_activity_view));
+					s_clump *other = (s_clump *)(g_clumps->data + (selected & 0xffff) * sizeof(s_clump));
 					other->minimum_prop_priority++;
 					removed = clump_prune_low_priority_props(selected, other->minimum_prop_priority);
 				}
@@ -1657,7 +1635,7 @@ long clump_prop_allocate(s_clump_activity_view *clump, short priority)
 
 // Creates a prop from a candidate. It is not in the list of the clump yet.
 // @retail 0x26a780
-long clump_create_prop_from_candidate(s_clump_activity_view *clump, s_prop_candidate_view const *candidate)
+long clump_create_prop_from_candidate(s_clump *clump, s_prop_candidate_view const *candidate)
 {
 	long result = clump_prop_allocate(clump, candidate->priority);
 	if (result != NONE)
@@ -1671,7 +1649,7 @@ long clump_create_prop_from_candidate(s_clump_activity_view *clump, s_prop_candi
 // Creates a copy of a prop, with its observations, for another clump. The source is copied first, since
 // making room for the new prop may free it.
 // @retail 0x26a860
-long clump_prop_clone(s_clump_activity_view *clump, s_prop_copy_view const *source)
+long clump_prop_clone(s_clump *clump, s_prop_copy_view const *source)
 {
 	s_prop_copy_view copy = *source;
 	long result = clump_prop_allocate(clump, source->priority);
@@ -1686,7 +1664,7 @@ long clump_prop_clone(s_clump_activity_view *clump, s_prop_copy_view const *sour
 
 // Creates a prop for a given object, however far away it is.
 // @retail 0x26a740
-long clump_create_object_prop(long object_index, s_clump_activity_view *clump)
+long clump_create_object_prop(long object_index, s_clump *clump)
 {
 	s_prop_candidate_view candidate;
 	g_object_masks_storage.stamp++;
@@ -1702,12 +1680,12 @@ long clump_create_object_prop(long object_index, s_clump_activity_view *clump)
 // @retail 0x269580
 void clump_merge_knowledge(long destination_index, long source_index)
 {
-	s_clump_activity_view *destination = (s_clump_activity_view *)(g_clumps->data + (destination_index & 0xffff) * sizeof(s_clump_activity_view));
-	s_clump_activity_view *source = (s_clump_activity_view *)(g_clumps->data + (source_index & 0xffff) * sizeof(s_clump_activity_view));
+	s_clump *destination = (s_clump *)(g_clumps->data + (destination_index & 0xffff) * sizeof(s_clump));
+	s_clump *source = (s_clump *)(g_clumps->data + (source_index & 0xffff) * sizeof(s_clump));
 	g_object_masks_storage.stamp++;
 	g_object_masks_storage.active = true;
 	s_iterator iterator;
-	iterator.next = ((s_clump_activity_view *)(g_clumps->data + (destination_index & 0xffff) * sizeof(s_clump_activity_view)))->first_prop;
+	iterator.next = ((s_clump *)(g_clumps->data + (destination_index & 0xffff) * sizeof(s_clump)))->first_prop;
 	s_ai_prop *prop;
 	while ((prop = clump_next_prop(&iterator)) != NULL)
 	{
@@ -1736,7 +1714,7 @@ void clump_merge_knowledge(long destination_index, long source_index)
 	}
 	long indices[50];
 	short count = 0;
-	iterator.next = ((s_clump_activity_view *)(g_clumps->data + (source_index & 0xffff) * sizeof(s_clump_activity_view)))->first_prop;
+	iterator.next = ((s_clump *)(g_clumps->data + (source_index & 0xffff) * sizeof(s_clump)))->first_prop;
 	while (clump_next_prop(&iterator)) indices[count++] = iterator.index;
 	short remaining = count;
 	if (remaining > 0)
@@ -1782,20 +1760,20 @@ void clump_merge_knowledge(long destination_index, long source_index)
 // Returns the actor's reference to the object or its swarm, or NONE if no reference is available.
 // If the clump lacks the prop, tries to create and share it, setting its priority to type after allocation.
 // @retail 0x26ace0
-long clump_ensure_actor_prop_reference(long object_index, long actor_index, short type)
+long clump_ensure_actor_prop_reference(long object_index, long actor_index, short priority)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long result = NONE;
 	if (actor->clump_index != NONE)
 	{
-		s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (actor->clump_index & 0xffff) * sizeof(s_clump_activity_view));
+		s_clump *clump = (s_clump *)(g_clumps->data + (actor->clump_index & 0xffff) * sizeof(s_clump));
 		long prop_index = clump_find_prop_including_swarm(actor->clump_index, object_index);
 		if (prop_index == NONE)
 		{
 			prop_index = clump_create_object_prop(object_index, clump);
 			if (prop_index != NONE)
 			{
-				((s_prop_copy_view *)(g_props->data + (prop_index & 0xffff) * sizeof(s_prop_copy_view)))->priority = type;
+				((s_prop_copy_view *)(g_props->data + (prop_index & 0xffff) * sizeof(s_prop_copy_view)))->priority = priority;
 				clump_share_object_with_members((s_clump *)clump, prop_index);
 			}
 			else
@@ -1833,8 +1811,8 @@ void clump_assign_active_actors(void)
 		bool active = g_ai_shared_state->active;
 		long selected = NONE;
 		real best = 0.0f;
-		s_clump_activity_view *group;
-		while ((group = (s_clump_activity_view *)clump_datum_walk_next(&groups, active)) != NULL)
+		s_clump *group;
+		while ((group = (s_clump *)clump_datum_walk_next(&groups, active)) != NULL)
 		{
 			if (group->team == actor->team)
 			{
@@ -1865,7 +1843,7 @@ void clump_assign_active_actors(void)
 			{
 				if (actor->clump_index != NONE)
 				{
-					s_clump_activity_view *group = (s_clump_activity_view *)clump_get(created);
+					s_clump *group = (s_clump *)clump_get(created);
 					group->center = actor->position;
 					clump_merge_knowledge(created, actor->clump_index);
 					clump_detach_member(actor->clump_index, actors.actor_index);
@@ -1883,7 +1861,7 @@ void clump_assign_active_actors(void)
 void clump_enroll_member(long clump_index, long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
+	s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 	clump->member_count++;
 	clump_prune_unnoticed_references(actor_index);
 	actor->clump_index = clump_index;
@@ -1891,7 +1869,7 @@ void clump_enroll_member(long clump_index, long actor_index)
 	clump->first_actor_index = actor_index;
 	if (actor->is_awake && !clump->active)
 	{
-		s_clump_activity_view *updated = (s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
+		s_clump *updated = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 		updated->active = true;
 		updated->minimum_prop_priority = 1;
 	}
@@ -2080,7 +2058,7 @@ int __cdecl clump_prop_compare_priority(void const *a, void const *b);
 // @retail 0x269870
 void clump_update_prop_list(long clump_index)
 {
-    s_clump_activity_view *clump = (s_clump_activity_view *)clump_get(clump_index);
+    s_clump *clump = (s_clump *)clump_get(clump_index);
     byte *structure = (byte *)g_loaded_level_section;
     short count = 0, cursor = 0, selected = 0;
     real distance = 50.0f;
@@ -2088,7 +2066,7 @@ void clump_update_prop_list(long clump_index)
     actors.next = clump->first_actor_index;
     while (clump_next_actor(&actors) != NULL)
     {
-        byte *settings = (byte *)actor_get_character_situation_entry(actors.index);
+        byte *settings = (byte *)actor_get_character_perception_settings(actors.index);
         if (settings && *(real *)(settings + 4) > distance)
             distance = *(real *)(settings + 4);
     }

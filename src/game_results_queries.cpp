@@ -85,7 +85,7 @@ void game_results_set_team_score(long team, long score, char standing)
 		{
 			score = 0x7fff;
 		}
-		g_game_results.teams[team].value = (word)score;
+		g_game_results.teams[team].score = (word)score;
 		g_game_results.teams[team].standing = standing;
 	}
 }
@@ -107,7 +107,7 @@ long game_results_get_team_score(long team)
 	long score = 0;
 	if (g_game_results.valid && g_game_results.final && team >= 0 && team < 8 && g_game_results.teams[team].active)
 	{
-		score = (short)g_game_results.teams[team].value;
+		score = (short)g_game_results.teams[team].score;
 	}
 	return score;
 }

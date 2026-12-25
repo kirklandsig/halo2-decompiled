@@ -43,32 +43,36 @@ enum e_file_open_error
 
 /* A file reference: a path that names a file or a directory. handle and position are those of the file while
    it is open. */
-struct s_file_path_record
+struct s_file_reference
 {
 	dword signature; /* FILE_REFERENCE_SIGNATURE */
-	word flags; /* e_file_reference_flags */
+	union
+	{
+		word flags; /* e_file_reference_flags */
+		byte low_flags; /* The path reader tests the file bit with a byte load. */
+	};
 	short location;
 	char path[256];
 	HANDLE handle;
 	dword position;
 };
-CHECK_SIZE(s_file_path_record, 0x110);
-CHECK_OFFSET(s_file_path_record, handle, 0x108);
+CHECK_SIZE(s_file_reference, 0x110);
+CHECK_OFFSET(s_file_reference, handle, 0x108);
 
-s_file_path_record *file_ref_create(s_file_path_record *file, bool directory, const char *name);
-bool file_ref_create_on_disk(s_file_path_record *file);
-bool file_ref_delete(s_file_path_record *file);
-bool file_ref_exists(s_file_path_record *file);
-bool file_ref_open(s_file_path_record *file, dword flags, dword *error);
-bool file_ref_close(s_file_path_record *file);
-bool file_ref_seek(s_file_path_record *file, dword position, bool silent);
-bool file_ref_truncate(s_file_path_record *file, dword position);
-bool file_ref_read(s_file_path_record *file, dword size, void *buffer, bool silent);
-bool file_ref_write(s_file_path_record *file, dword size, const void *buffer);
-bool file_ref_read_at(s_file_path_record *file, dword position, dword size, bool silent, void *buffer);
-bool file_ref_write_at(s_file_path_record *file, dword position, dword size, const void *buffer);
-bool file_ref_modified_time(s_file_path_record *file, FILETIME *time);
+s_file_reference *file_ref_create(s_file_reference *file, bool directory, const char *name);
+bool file_ref_create_on_disk(s_file_reference *file);
+bool file_ref_delete(s_file_reference *file);
+bool file_ref_exists(s_file_reference *file);
+bool file_ref_open(s_file_reference *file, dword flags, dword *error);
+bool file_ref_close(s_file_reference *file);
+bool file_ref_seek(s_file_reference *file, dword position, bool silent);
+bool file_ref_truncate(s_file_reference *file, dword position);
+bool file_ref_read(s_file_reference *file, dword size, void *buffer, bool silent);
+bool file_ref_write(s_file_reference *file, dword size, const void *buffer);
+bool file_ref_read_at(s_file_reference *file, dword position, dword size, bool silent, void *buffer);
+bool file_ref_write_at(s_file_reference *file, dword position, dword size, const void *buffer);
+bool file_ref_modified_time(s_file_reference *file, FILETIME *time);
 void file_ref_clock_time(FILETIME *time);
-bool file_ref_size(s_file_path_record *file, dword *size);
+bool file_ref_size(s_file_reference *file, dword *size);
 
 #endif

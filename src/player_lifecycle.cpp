@@ -12,7 +12,7 @@
 #include "game_state_memory.h"
 #include "data_array.h"
 #include "data_iterator.h"
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 #include "simulation_view_records.h"
 #include <string.h>
 
@@ -283,7 +283,7 @@ static inline bool game_has_teams()
 	bool result = false;
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = g_current_game_options->variant_flags.bit0;
+		result = g_game_globals->variant_flags.bit0;
 
 	return result;
 }
@@ -296,7 +296,7 @@ void player_configuration_verify(s_player_settings_block *configuration)
 	s_scenario_starting_locations_view *scenario = (s_scenario_starting_locations_view *)g_scenario;
 	s_globals_representations_view *globals = (s_globals_representations_view *)g_globals_tag;
 
-	if (g_current_game_options->state == 1)
+	if (g_game_globals->game_type == 1)
 	{
 		long representation_index = 0;
 
@@ -599,7 +599,7 @@ static inline void player_connection_changed(long player_index)
 // @retail 0x14d2a0
 void players_update_connections(void)
 {
-	if (g_current_game_options->mode != 4)
+	if (g_game_globals->simulation_mode != 4)
 	{
 		s_record_pool_iterator iterator;
 		s_player *player;
@@ -620,7 +620,7 @@ void players_update_connections(void)
 				SET_FLAG(player->flags_word, 0, connected);
 				if (connected)
 				{
-					c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
+					c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 					if (engine)
 					{
 						engine->on_player_ready(iterator.datum_index);
@@ -1039,7 +1039,7 @@ void player_get_representation(long player_index, long *field_b4, long *third_pe
 		}
 	}
 
-	if (g_current_game_options->state == 2)
+	if (g_game_globals->game_type == 2)
 	{
 		if (index == 0)
 		{
@@ -1096,7 +1096,7 @@ void __stdcall player_set_local_user(long player_index, long user_index)
 
 			long representation_index = player->appearance.representation_index;
 
-			if (g_current_game_options->state == 2)
+			if (g_game_globals->game_type == 2)
 			{
 				if (representation_index == 0)
 				{
@@ -1202,7 +1202,7 @@ bool __stdcall player_spawn_unit(long player_index)
 	bool result = false;
 	long unit_index;
 
-	if (g_current_game_options->state == 1)
+	if (g_game_globals->game_type == 1)
 	{
 		unit_index = player->kept_unit_index;
 		player->kept_unit_index = NONE;
@@ -1233,7 +1233,7 @@ bool __stdcall player_spawn_unit(long player_index)
 
 	if (!result)
 	{
-		if (g_current_game_options->mode == 4)
+		if (g_game_globals->simulation_mode == 4)
 		{
 			result = true;
 		}
@@ -1305,7 +1305,7 @@ bool __stdcall player_spawn_unit(long player_index)
 					player_set_unit(player_index, unit_index);
 					simulation_object_create_entities(unit_index);
 					simulation_object_mark_changed(unit_index, 0x400);
-					if (g_current_game_options->state == 2)
+					if (g_game_globals->game_type == 2)
 					{
 						game_engine_give_starting_equipment(unit_index);
 					}
@@ -1547,7 +1547,7 @@ void player_set_unit(long player_index, long unit_index)
 			{
 				player_control_set_unit(player->user_index, unit_index);
 				long representation = player->appearance.representation_index;
-				if (g_current_game_options->state == 2)
+				if (g_game_globals->game_type == 2)
 				{
 					if (representation == 0)
 					{
@@ -1574,7 +1574,7 @@ void player_set_unit(long player_index, long unit_index)
 // @retail 0x14c540
 void player_release_slot(long player_index)
 {
-	if (g_current_game_options->state == 1)
+	if (g_game_globals->game_type == 1)
 	{
 		for (long i = 0; i < MAXIMUM_AI_PLAYERS; i++)
 		{
@@ -1686,7 +1686,7 @@ void players_swap_slots(long first, long second)
     if (first_old != NONE)
     {
         game_engine_on_player_index_changed(first_old, first_new);
-        if (g_current_game_options->state == 1)
+        if (g_game_globals->game_type == 1)
         {
             for (long i = 0; i < MAXIMUM_AI_PLAYERS; i++)
                 if (g_ai_player_records[i].player_index == first_old)
@@ -1697,7 +1697,7 @@ void players_swap_slots(long first, long second)
     if (second_old != NONE)
     {
         game_engine_on_player_index_changed(second_old, second_new);
-        if (g_current_game_options->state == 1)
+        if (g_game_globals->game_type == 1)
         {
             for (long i = 0; i < MAXIMUM_AI_PLAYERS; i++)
                 if (g_ai_player_records[i].player_index == second_old)
@@ -1833,7 +1833,7 @@ long player_choose_spawn_location(long player_index, long tag_index, bool determ
 {
     s_player *player = player_get(player_index);
     s_scenario_starting_locations_view *scenario = (s_scenario_starting_locations_view *)g_scenario;
-    s_game_options_view *options = g_current_game_options;
+    s_game_globals *options = g_game_globals;
     short result = NONE;
     real best = -1000.0f;
     dword seed = ((1 << (player_index & 0xffff)) ^ options->id_b ^ options->id_a) + player->spawn_count;
@@ -2155,7 +2155,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		s_unit_seat_definition const *seat = &((s_unit_seat_definition const *)definition->unit.seats.address)[unit->seat_index];
 
 		if (TEST_FIELD_BIT(seat->flags.is_boarding_seat) && !unit_animation_is_seat_entry(unit_index) &&
-			(g_current_game_options->mode == 4 || !unit_request_by_type(unit_index, 0x1f)) &&
+			(g_game_globals->simulation_mode == 4 || !unit_request_by_type(unit_index, 0x1f)) &&
 			(action->buttons & 0x4000000))
 		{
 			unit_request_by_type(unit_index, 0x16);
@@ -2164,7 +2164,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		{
 			bool accepted = true;
 
-			if (g_current_game_options->mode == 4)
+			if (g_game_globals->simulation_mode == 4)
 				simulation_event_request_vehicle_exit(unit_index);
 			else
 				accepted = unit_request_by_type(unit_index, 0x1d);
@@ -2177,7 +2177,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		}
 	}
 
-	if (g_current_game_options->state == 2)
+	if (g_game_globals->game_type == 2)
 	{
 		if (action->buttons & 0x80)
 			player_marker_set_activity(player_index, 5);
@@ -2276,7 +2276,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		}
 	}
 
-	if (unit->parent_index == NONE && g_current_game_options->state != 2)
+	if (unit->parent_index == NONE && g_game_globals->game_type != 2)
 	{
 		s_player_control_settings *settings = g_globals_tag->player_control_settings;
 		bool moving = false;
@@ -2358,7 +2358,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		else if (player->latched_object_index != NONE)
 		{
 			player->latched_ticks++;
-			if ((real)player->latched_ticks * g_game_time_globals->rate > 5.0f)
+			if ((real)player->latched_ticks * g_game_time_globals->seconds_per_tick > 5.0f)
 			{
 				player->latched_object_index = NONE;
 				player->latched_node_index = NONE;
@@ -2420,7 +2420,7 @@ void players_update_respawn_countdown(void)
     else if (!globals->bypass_respawn_checks)
     {
         if (globals->respawn_delay_ticks > 0) globals->respawn_block_reason = 3;
-        else if (g_current_game_options->is_reverting) globals->respawn_block_reason = 8;
+        else if (g_game_globals->is_reverting) globals->respawn_block_reason = 8;
         else
         {
             long value;
@@ -2566,7 +2566,7 @@ void players_late_update(void)
             player->flags_high &= ~0x20;
         }
         long unit = player->unit_index;
-        if (unit != NONE && g_current_game_options->mode != 4)
+        if (unit != NONE && g_game_globals->simulation_mode != 4)
         {
             long counter;
             /* Check once every 16 ticks per player, then every tick while outside. */
@@ -2595,12 +2595,12 @@ void players_late_update(void)
         {
             s_game_time_globals *time_globals = g_game_time_globals;
             ++ticks;
-            real time = time_globals->rate * (real)ticks;
-            if (time_globals->rate * (real)ticks >= 3.0f)
+            real time = time_globals->seconds_per_tick * (real)ticks;
+            if (time_globals->seconds_per_tick * (real)ticks >= 3.0f)
             {
                 if (!TEST_FIELD_BIT(((s_unit_damage_flags *)(object_get_unchecked(unit) + 0x10a))->is_death_pending))
                 {
-                    if (g_current_game_options->mode != 4)
+                    if (g_game_globals->simulation_mode != 4)
                     {
                         s_event event;
                         game_engine_event_initialize_inline(&event, 0, 0x2e);
@@ -2621,7 +2621,7 @@ void players_late_update(void)
                 }
             }
             else camera_effects_warn_of_damage(player->user_index, time * 0.3333333432674408f);
-            if (g_current_game_options->mode != 4) player->flags &= ~4;
+            if (g_game_globals->simulation_mode != 4) player->flags &= ~4;
         }
         /* The warning counter drops one tick at a time. Clearing rumble in place matches the original. */
         else if (ticks > 0 && --ticks == 0)
@@ -2641,7 +2641,7 @@ void players_late_update(void)
         }
         if (player->signed_melee_ticks > 0) --player->melee_ticks_byte;
         if (player->signed_secondary_melee_ticks > 0) --player->secondary_melee_ticks_byte;
-        if (g_current_game_options->mode != 4)
+        if (g_game_globals->simulation_mode != 4)
         {
             if (player->vehicle_entry_ban_ticks > 0 && --player->vehicle_entry_ban_ticks == 0)
             {
@@ -2711,15 +2711,15 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
         long index = iterator.cursor.datum_index;
         word flags = *(word *)(player + 2);
         if ((flags & 2) || !(flags & 1) || *(long *)(player + 0x2c) != NONE) continue;
-        if (g_current_game_options->state == 2)
+        if (g_game_globals->game_type == 2)
         {
-            if (g_current_game_options->mode != 4 && game_engine_update_player_respawn(index)) pending[count++] = index;
+            if (g_game_globals->simulation_mode != 4 && game_engine_update_player_respawn(index)) pending[count++] = index;
             else player_predict_spawn_resources(index);
         }
-        else if (g_current_game_options->state == 1 && g_current_game_options->mode != 4)
+        else if (g_game_globals->game_type == 1 && g_game_globals->simulation_mode != 4)
         {
             if (flags & 8) player_spawn_unit(index);
-            else if (game_has_two_players() && game_allows_cooperative_respawn()) players_start_countdown();
+            else if (game_is_cooperative() && game_allows_cooperative_respawn()) players_start_countdown();
         }
     }
     while (count > 0)
@@ -2740,7 +2740,7 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
         {
             player = (byte *)player_get(index);
             if (player[2] & 8)
-                *(long *)(player + 0x164) = player_round_ticks((real)*(long *)((byte *)g_current_game_options + 0x1bc) * (real)g_game_time_globals->ticks_per_second);
+                *(long *)(player + 0x164) = player_round_ticks((real)*(long *)((byte *)g_game_globals + 0x1bc) * (real)g_game_time_globals->ticks_per_second);
         }
         if (selected != count-1) pending[selected] = pending[count-1];
         --count;
@@ -2812,7 +2812,7 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
                     {
                         flags |= 0x200;
                         player_betrayal_record_boot(index);
-                        if (g_current_game_options->mode == 4) simulation_event_request_player_boot(spectated, index);
+                        if (g_game_globals->simulation_mode == 4) simulation_event_request_player_boot(spectated, index);
                         else game_engine_boot_player(spectated);
                     }
                     player[3] &= ~4;

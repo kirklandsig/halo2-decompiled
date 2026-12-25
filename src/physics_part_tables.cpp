@@ -15,19 +15,19 @@
 /* The destructors never run, because the shapes lie in tag data. */
 
 // @retail 0x1c2370 deleting
-c_part_a::~c_part_a()
+c_physics_sphere_shape::~c_physics_sphere_shape()
 {
 	__assume(0);
 }
 
 // @retail 0x1c2380 deleting
-c_part_b::~c_part_b()
+c_physics_transform_shape::~c_physics_transform_shape()
 {
 	__assume(0);
 }
 
 // @retail 0x1c2360 deleting
-c_part_c::~c_part_c()
+c_physics_capsule_shape::~c_physics_capsule_shape()
 {
 	__assume(0);
 }
@@ -36,11 +36,11 @@ struct s_part_table
 {
 	byte unknown00[0x20];
 	long pair_a_count;
-	s_pair_element *pairs_a;
+	s_physics_transformed_sphere *pairs_a;
 	long single_count;
-	s_single_element *singles;
+	s_physics_capsule_element *singles;
 	long pair_b_count;
-	s_pair_element *pairs_b;
+	s_physics_transformed_sphere *pairs_b;
 
 	void construct_shapes();
 	c_part *get_shape(long index);
@@ -55,19 +55,19 @@ void s_part_table::construct_shapes()
 
 	for (i = 0; i < pair_a_count; i++)
 	{
-		s_pair_element *pair = &pairs_a[i];
-		new (&pair->a) c_part_a;
-		new (&pair->b) c_part_b(&pair->a);
+		s_physics_transformed_sphere *pair = &pairs_a[i];
+		new (&pair->a) c_physics_sphere_shape;
+		new (&pair->b) c_physics_transform_shape(&pair->a);
 	}
 	for (i = 0; i < single_count; i++)
 	{
-		new (&singles[i].c) c_part_c;
+		new (&singles[i].c) c_physics_capsule_shape;
 	}
 	for (i = 0; i < pair_b_count; i++)
 	{
-		s_pair_element *pair = &pairs_b[i];
-		new (&pair->a) c_part_a;
-		new (&pair->b) c_part_b(&pair->a);
+		s_physics_transformed_sphere *pair = &pairs_b[i];
+		new (&pair->a) c_physics_sphere_shape;
+		new (&pair->b) c_physics_transform_shape(&pair->a);
 	}
 }
 
@@ -130,30 +130,30 @@ public:
 	__m128 *havok_sphere_get_vertices(__m128 *out) const;
 };
 
-CHECK_LAYOUT(offsetof(c_part_a, radius) == offsetof(c_havok_sphere_cast_view, radius));
-CHECK_SIZE(c_part_a, sizeof(c_havok_sphere_cast_view));
+CHECK_LAYOUT(offsetof(c_physics_sphere_shape, radius) == offsetof(c_havok_sphere_cast_view, radius));
+CHECK_SIZE(c_physics_sphere_shape, sizeof(c_havok_sphere_cast_view));
 
-unsigned int c_part_registry::v1(char *buffer, unsigned int size)
+unsigned int c_part_registry::copy_name(char *buffer, unsigned int size)
 {
-	return ((c_a *)this)->c_a::v1(buffer, size);
+	return ((c_havok_object_base *)this)->c_havok_object_base::copy_name(buffer, size);
 }
 
-void c_part_registry::v2(char const *name)
+void c_part_registry::set_name(char const *name)
 {
-	((c_a *)this)->c_a::v2(name);
+	((c_havok_object_base *)this)->c_havok_object_base::set_name(name);
 }
 
-void *c_part_a::v3()
+void *c_physics_sphere_shape::get_type_descriptor()
 {
 	return ((c_havok_sphere_type_source *)this)->havok_sphere_get_type();
 }
 
-void c_part_registry::v4(dword value)
+void c_part_registry::add_referenced_object(dword value)
 {
-	((c_a *)this)->c_a::v4(value);
+	((c_havok_object_base *)this)->c_havok_object_base::add_referenced_object(value);
 }
 
-void c_part_a::get_bounds(s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const
+void c_physics_sphere_shape::get_bounds(s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const
 {
 	((c_havok_centered_sphere const *)this)->get_bounds((s_havok_sphere_placement const *)&transform, tolerance, (__m128 *)&out);
 }
@@ -163,7 +163,7 @@ float c_radius_part::reach(__m128 const *direction) const
 	return ((c_convex_shape const *)this)->c_convex_shape::reach(direction);
 }
 
-s_havok_sphere_cast_answer c_part_a::cast_ray(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
+s_havok_sphere_cast_answer c_physics_sphere_shape::cast_ray(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
 {
 	return ((c_havok_sphere_cast_view const *)this)->havok_sphere_cast_segment(segment, hit);
 }
@@ -173,27 +173,27 @@ void c_radius_part::collect_hit(void const *query, s_havok_hit_body_view const *
 	((c_convex_shape const *)this)->c_convex_shape::collect_hit(query, body, collector);
 }
 
-s_havok_sphere_vertex_layout c_part_a::get_descriptor() const
+s_havok_sphere_vertex_layout c_physics_sphere_shape::get_descriptor() const
 {
 	return ((c_havok_centered_sphere const *)this)->get_descriptor();
 }
 
-__m128 *c_part_a::get_vertices(__m128 *out) const
+__m128 *c_physics_sphere_shape::get_vertices(__m128 *out) const
 {
 	return ((c_havok_sphere_vertex_source const *)this)->havok_sphere_get_vertices(out);
 }
 
-void c_part_a::get_support(__m128 const *direction, __m128 *out) const
+void c_physics_sphere_shape::get_support(__m128 const *direction, __m128 *out) const
 {
 	((c_havok_centered_sphere const *)this)->havok_sphere_get_support_vertex((long)direction, out);
 }
 
-void c_part_a::gather(unsigned short const *indices, int count, __m128 *out) const
+void c_physics_sphere_shape::gather(unsigned short const *indices, int count, __m128 *out) const
 {
 	((c_havok_centered_sphere const *)this)->havok_sphere_gather_vertices((long)indices, count, out);
 }
 
-void c_part_a::get_first_vertex(__m128 *out) const
+void c_physics_sphere_shape::get_first_vertex(__m128 *out) const
 {
 	((c_havok_centered_sphere const *)this)->havok_sphere_get_first_vertex(out);
 }
@@ -215,26 +215,26 @@ public:
 	s_havok_sphere_cast_answer havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit);
 };
 
-CHECK_LAYOUT(offsetof(c_part_c, endpoint_a) == offsetof(c_havok_capsule_cast_view, vertices));
-CHECK_OFFSET(c_part_c, endpoint_b, 0x20);
-CHECK_SIZE(c_part_c, sizeof(c_havok_capsule_cast_view));
+CHECK_LAYOUT(offsetof(c_physics_capsule_shape, endpoint_a) == offsetof(c_havok_capsule_cast_view, vertices));
+CHECK_OFFSET(c_physics_capsule_shape, endpoint_b, 0x20);
+CHECK_SIZE(c_physics_capsule_shape, sizeof(c_havok_capsule_cast_view));
 
-void *c_part_c::v3()
+void *c_physics_capsule_shape::get_type_descriptor()
 {
 	return ((c_havok_capsule_type_source *)this)->havok_capsule_get_type();
 }
 
-s_havok_sphere_cast_answer c_part_c::cast_ray(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
+s_havok_sphere_cast_answer c_physics_capsule_shape::cast_ray(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
 {
 	return ((c_havok_capsule_cast_view *)this)->havok_capsule_cast_segment(segment, hit);
 }
 
-long *c_part_c::get_vertex_storage(long index)
+long *c_physics_capsule_shape::get_vertex_storage(long index)
 {
 	return ((c_shape_first_vector *)this)->get_vertex_storage(index);
 }
 
-void c_part_c::gather(unsigned short const *offsets, int count, __m128 *out) const
+void c_physics_capsule_shape::gather(unsigned short const *offsets, int count, __m128 *out) const
 {
 	((c_convex_shape const *)this)->c_convex_shape::gather(offsets, count, out);
 }
@@ -268,21 +268,21 @@ public:
 	void havok_transform_shape_get_bounds(s_extent_transform const *transform, long tolerance_bits, long bounds_address);
 };
 
-CHECK_LAYOUT(offsetof(c_havok_transform_shape_view, target) == offsetof(c_part_b, owner));
-CHECK_LAYOUT(offsetof(c_havok_transform_shape_view, rotation_x) == offsetof(c_part_b, transform));
+CHECK_LAYOUT(offsetof(c_havok_transform_shape_view, target) == offsetof(c_physics_transform_shape, owner));
+CHECK_LAYOUT(offsetof(c_havok_transform_shape_view, rotation_x) == offsetof(c_physics_transform_shape, transform));
 
-void *c_part_b::v3()
+void *c_physics_transform_shape::get_type_descriptor()
 {
 	return ((c_havok_transform_type_source *)this)->havok_transform_shape_get_type();
 }
 
-long c_part_b::shape_kind() const
+long c_physics_transform_shape::shape_kind() const
 {
 	return ((c_havok_transform_shape_kind *)this)->havok_transform_shape_get_kind();
 }
 
 // The library function takes the tolerance as the bits of a long; the union passes them unchanged.
-void c_part_b::get_bounds(s_extent_transform const *transform, float tolerance, __m128 *bounds)
+void c_physics_transform_shape::get_bounds(s_extent_transform const *transform, float tolerance, __m128 *bounds)
 {
 	union { float value; long bits; } distance;
 	distance.value = tolerance;

@@ -54,7 +54,7 @@ BY_PICTURE = """main_loop_run_frame main_time_advance_frame game_time_compute_fr
     simulation_controller_set_action simulation_world_submit_local_actions fade_list_rank_and_fade object_render_state_update_lighting cloths_update antennas_chains_advance_all level_wind_update exposure_update
     hud_draw_player_messages window_manager_update visibility_slots_begin_frame visibility_slots_read_results visibility_slots_draw render_draw_game_views geometry_cache_update
     texture_cache_advance_frame font_cache_update camera_modes_update camera_observer_update_all game_loop_frame_update effects_advance_frame particle_systems_advance_roots
-    contrails_advance_frame camera_tumbling_axes_update weather_fade_update liquids_update scenario_ramps_update rumble_advance_gamepad_effects sound_system_update
+    contrails_advance_frame camera_tumbling_axes_update weather_fade_update liquids_update interpolators_update rumble_advance_gamepad_effects sound_system_update
     sound_system_update_time game_looping_sounds_update bink_playback_poll_frame_and_skip first_person_arms_attach_to_weapon first_person_model_build new_hud_widget_get_inputs
     decal_update_lifetime""".split()
 BY_UPDATE = """game_loop_tick first_person_user_animate_weapons first_person_weapon_compute_nodes first_person_weapon_play_state new_hud_update_local_player new_hud_fade_update new_hud_update_warning_sounds
@@ -157,7 +157,7 @@ def small_program(folder):
 def run_game(args, program, folder, counts):
     functions, places = symbols(program)
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
-    env.update(counting(folder, places, {"PASS": "main_loop_run_frame", "TICK": "game_loop_tick", "GAME": "g_current_game_options",
+    env.update(counting(folder, places, {"PASS": "main_loop_run_frame", "TICK": "game_loop_tick", "GAME": "g_game_globals",
                                          "CLOCK": "g_video_refresh_rate"}, counts))
     scratch = Path(folder) / "root"
     scratch.mkdir()

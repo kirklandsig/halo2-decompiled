@@ -405,7 +405,7 @@ def data_names_agree(source):
             [int(kinds.get(slot, "0"), 16) for _, slot in slots] != [sizes.get(kind) for kind in (2, 3, 4)]:
         wrong.append("the shared files a map goes with")
     tried = re.search(r"COPIES_TRIED (\d+)", text("port/link/start.cpp"))
-    if not tried or "copy->state >= %s)" % tried.group(1) not in text("src/cache_copy_requests.cpp"):
+    if not tried or "copy->failure_count >= %s)" % tried.group(1) not in text("src/cache_copy_requests.cpp"):
         wrong.append("when the game gives a map up")
     return ["not as in the game's source: " + x for x in wrong]
 

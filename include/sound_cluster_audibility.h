@@ -9,8 +9,7 @@
 /* The audibility tables. bits has two rows of cluster bits for each door, one for each side; door_bits has
    a row of door bits for each cluster. cluster_pair_bits marks the pairs of clusters that are cut off from
    each other, and cluster_pair_distances has a byte for each distinct pair (sound_cluster_pair_distance).
-   Here cluster_count counts entries in clusters, which maps door indices to machine indices.
-   The number of level clusters comes from s_structure_bsp_view instead. */
+   Each door maps to the machine that controls it. */
 struct s_structure_audibility
 {
 	long door_count;
@@ -24,8 +23,8 @@ struct s_structure_audibility
 	dword *cluster_pair_bits;
 	byte unknown24[4];
 	byte *cluster_pair_distances;
-	long cluster_count;
-	char *clusters;
+	long door_machine_count;
+	char *door_machine_indices;
 };
 
 /* The structure bsp, as the audibility lookups read it. cluster_pair_values is used when there are no

@@ -7,19 +7,19 @@
 #include "sound_permutation_playback.h"
 #include "sound_permutation_selection.h"
 
-struct s_animation_ref;
+struct s_sound_history_tag_view;
 
 /* The accessors in sound_permutation_selection.cpp read an s_permutation_set through this view.
-   Field a holds the last choice and b holds the pending choice. s_animation_ref is the sound definition. */
-struct s_animation_state
+   Field a holds the last choice and b holds the pending choice. s_sound_history_tag_view is the sound definition. */
+struct s_sound_pitch_range_history
 {
 	byte unknown00[4];
-	char a;
-	char b;
-	word c;
+	char previous_permutation;
+	char pending_permutation;
+	word history_bit_offset;
 
-	void sound_set_previous_permutation(s_animation_ref *ref, byte value);
-	void sound_set_pending_permutation(s_animation_ref *ref, short value);
+	void sound_set_previous_permutation(s_sound_history_tag_view *ref, byte value);
+	void sound_set_pending_permutation(s_sound_history_tag_view *ref, short value);
 };
 
 struct s_packed_value;
@@ -32,18 +32,18 @@ struct s_set_ref;
 short sound_pitch_range_next_permutation(short set_index, s_sound_definition const *definition)
 {
 	s_permutation_set *set = &g_sound_globals_definition->sets[definition->pitch_range_base + (short)set_index];
-	s_animation_ref *ref = (s_animation_ref *)definition;
-	if ((short)sound_get_pending_permutation((s_animation_state *)set, ref) != NONE)
+	s_sound_history_tag_view *ref = (s_sound_history_tag_view *)definition;
+	if ((short)sound_get_pending_permutation((s_sound_pitch_range_history *)set, ref) != NONE)
 	{
-		short permutation = (short)sound_get_pending_permutation((s_animation_state *)set, ref);
-		((s_animation_state *)set)->sound_set_pending_permutation(ref, NONE);
-		((s_animation_state *)set)->sound_set_previous_permutation(ref, (byte)permutation);
+		short permutation = (short)sound_get_pending_permutation((s_sound_pitch_range_history *)set, ref);
+		((s_sound_pitch_range_history *)set)->sound_set_pending_permutation(ref, NONE);
+		((s_sound_pitch_range_history *)set)->sound_set_previous_permutation(ref, (byte)permutation);
 		return permutation;
 	}
 	dword permutations = sound_permutation_get_used_mask(ref, (s_packed_value *)set);
 	short permutation = sound_choose_unused_permutation((s_set_ref *)definition, (short)set_index, &permutations,
-		(short)sound_get_previous_permutation((s_animation_state *)set, ref), &g_random_seeds->seed, NULL, false);
+		(short)sound_get_previous_permutation((s_sound_pitch_range_history *)set, ref), &g_random_seeds->seed, NULL, false);
 	sound_permutation_set_used_mask((s_packed_value *)set, ref, permutations);
-	((s_animation_state *)set)->sound_set_previous_permutation(ref, (byte)permutation);
+	((s_sound_pitch_range_history *)set)->sound_set_previous_permutation(ref, (byte)permutation);
 	return permutation;
 }

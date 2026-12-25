@@ -14,10 +14,10 @@
 
 /* The end of one entry of g_effect_beam_queue and the start of the next, seen from the entry's offset
    0x18: volume is the progress value of the beam. */
-struct s_bink_sound_track
+struct s_effect_beam_progress_view
 {
 	dword unknown00;
-	real volume;
+	real progress;
 	byte unknown08[0x18];
 };
 
@@ -51,12 +51,12 @@ long bink_playback_ticks_remaining(void)
    track is the beam's index in the queue. For the input name 0x3000577 it returns the beam's progress, for
    others 0. */
 // @retail 0x156b30
-real __stdcall effect_beam_on_shader_input(long track, long type)
+real __stdcall effect_beam_on_shader_input(long beam_index, long type)
 {
 	real result = 0.0f;
 
 	if (type == 0x3000577)
-		result = ((s_bink_sound_track *)((byte *)g_effect_beam_queue + 0x18))[track].volume;
+		result = ((s_effect_beam_progress_view *)((byte *)g_effect_beam_queue + 0x18))[beam_index].progress;
 	return result;
 }
 

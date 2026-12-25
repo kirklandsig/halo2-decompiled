@@ -7,7 +7,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "game_engine_events.h"
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 #include "language.h"
 #include "real_math_types.h"
 #include <string.h>
@@ -314,7 +314,7 @@ static inline bool game_engine_event_is_teamplay()
 	bool result = false;
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = TEST_FIELD_BIT(g_current_game_options->variant_flags.bit0);
+		result = TEST_FIELD_BIT(g_game_globals->variant_flags.bit0);
 	return result;
 }
 
@@ -392,7 +392,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 				best_score = statborg_get_team_score(team);
 		}
 
-		mode = g_current_game_options->engine_index;
+		mode = g_game_globals->engine_index;
 		if (mode >= 3 && (mode <= 4 || mode == 8))
 			game_engine_format_time(best_score, buffer.text);
 		else
@@ -436,7 +436,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	}
 	else if (!wcsncmp(L"#score_to_win", token, token_length))
 	{
-		long score = g_current_game_options->score_to_win;
+		long score = g_game_globals->score_to_win;
 		buffer.text[0] = 0;
 		game_engine_score_to_text(score, buffer.text);
 		count = unicode_string_vsnprintf(destination, remaining, L"%s", buffer.text);
@@ -537,7 +537,7 @@ void game_engine_event_present_response(long player_index, s_event_response *res
 	s_event_globals *globals = ((s_event_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
 	s_event *const *event_reference = &event; /* used in one test only, to match the original's code */
 
-	if (player->local_index != NONE && (!g_current_game_options->finish_countdown_started || (*event_reference)->type == 0 && event->subtype == 0x13))
+	if (player->local_index != NONE && (!g_game_globals->finish_countdown_started || (*event_reference)->type == 0 && event->subtype == 0x13))
 	{
 		if (response->string_handle != NONE && response->string_handle != 0)
 		{

@@ -606,7 +606,7 @@ void screen_transition_start(long index)
 	g_filter_storage.state.index = index;
 	real now;
 	if (g_game_time_globals && g_game_time_globals->active)
-		now = g_game_time_globals->game_time * g_game_time_globals->rate;
+		now = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
 	else
 		now = 0.0f;
 	g_filter_storage.state.start.value = now;
@@ -2865,7 +2865,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
     {
         if (TEST_FIELD_BIT(((s_object_flags_10a *)object)->body_depleted))
         {
-            real elapsed = (g_game_time_globals->game_time - object->last_active_time) * g_game_time_globals->rate - 2.0f;
+            real elapsed = (g_game_time_globals->game_time - object->last_active_time) * g_game_time_globals->seconds_per_tick - 2.0f;
             alpha = 1.0f - elapsed;
             if (alpha < 0.0f) alpha = 0.0f;
             else if (alpha > 1.0f) alpha = 1.0f;
@@ -4001,7 +4001,7 @@ PRIVATE __forceinline real screen_transition_get_game_time()
 {
     real result;
     if (g_game_time_globals && g_game_time_globals->active)
-        result = (real)g_game_time_globals->game_time * g_game_time_globals->rate;
+        result = (real)g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
     else
         result = 0.0f;
     return result;

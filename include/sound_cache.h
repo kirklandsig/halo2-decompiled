@@ -41,7 +41,7 @@ struct s_sound_cache_page
 	dword last_used;
 };
 
-/* The allocator of the cache's memory, as the cache reads it (s_physical_object in physical_memory.h). A page
+/* The allocator of the cache's memory, as the cache reads it (s_page_cache_allocator in physical_memory.h). A page
    has 1 << page_shift bytes, and time is a clock that advances once a frame. */
 struct s_sound_cache_allocator
 {

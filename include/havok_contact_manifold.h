@@ -5,17 +5,16 @@
 #define HAVOK_CONTACT_MANIFOLD_H
 #include <xmmintrin.h>
 
-// The first local point carries the interpolation weight. The field named normal holds
-// the second local point and the ID. The last vector holds the normal and separation.
+// Point A carries the interpolation weight and point B carries the contact identifier.
 struct s_havok_contact_manifold_point
 {
-	__m128 position;
+	__m128 local_point_a;
 	union
 	{
-		__m128 normal;
+		__m128 local_point_b;
 		struct
 		{
-			float normal_xyz[3];
+			float point_b_coordinates[3];
 			unsigned short id;
 		};
 		struct

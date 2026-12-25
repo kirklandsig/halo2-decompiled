@@ -19,7 +19,7 @@ static inline void havok_contact_factory_replace_reference(c_havok_referenced_ob
 
 // Puts an object in the whole row and the whole column of a collision response type.
 // @retail 0x2e5a20
-void c_havok_contact_factory_table::set_all(c_havok_referenced_object *object, long index)
+void c_havok_contact_factory_table::set_contact_factory_for_response_type(c_havok_referenced_object *object, long index)
 {
 	for (int i = 0; i < 8; i++)
 	{
@@ -28,7 +28,6 @@ void c_havok_contact_factory_table::set_all(c_havok_referenced_object *object, l
 	}
 }
 
-#include "havok_agent_table.h"
 #include "havok_string_operations.h"
 
 // Installs handlers for dependent types first, then for this pair. Each substitution and each wildcard
@@ -36,7 +35,7 @@ void c_havok_contact_factory_table::set_all(c_havok_referenced_object *object, l
 // With checks enabled, a higher level writes a warning to a local buffer. Replacement still proceeds.
 // @retail 0x2e5a90
 void s_havok_collision_dispatcher::havok_agent_table_install_pair(s_havok_agent_callbacks const *handlers, long first_type, long second_type,
-	long first_type_again, long second_type_again, long level)
+	long registered_first_type, long registered_second_type, long level)
 {
 	has_installed_agents = 1;
 	for (long index = 0; index < alternate_types.size; ++index)
@@ -45,9 +44,9 @@ void s_havok_collision_dispatcher::havok_agent_table_install_pair(s_havok_agent_
 		if (alternate.alternate == first_type || alternate.alternate == second_type)
 		{
 			if (alternate.alternate == first_type)
-				havok_agent_table_install_pair(handlers, alternate.type, second_type, first_type_again, second_type_again, level + 1);
+				havok_agent_table_install_pair(handlers, alternate.type, second_type, registered_first_type, registered_second_type, level + 1);
 			else
-				havok_agent_table_install_pair(handlers, first_type, alternate.type, first_type_again, second_type_again, level + 1);
+				havok_agent_table_install_pair(handlers, first_type, alternate.type, registered_first_type, registered_second_type, level + 1);
 		}
 	}
 	long first_begin = first_type;
@@ -87,8 +86,8 @@ void s_havok_collision_dispatcher::havok_agent_table_install_pair(s_havok_agent_
 					new_first, new_second, old_first, old_second);
 			}
 			record.level = registration_level;
-			record.first_type = first_type_again;
-			record.second_type = second_type_again;
+			record.first_type = registered_first_type;
+			record.second_type = registered_second_type;
 		}
 	}
 }

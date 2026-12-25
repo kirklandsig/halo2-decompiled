@@ -147,7 +147,7 @@ void decals_initialize_for_new_map(void)
 void decals_end_map(void)
 {
 	decals_clear_kept_marks(true);
-	physical_memory_flush((s_physical_object *)g_decal_vertex_cache);
+	physical_memory_flush((s_page_cache_allocator *)g_decal_vertex_cache);
 	g_decals->valid = false;
 }
 
@@ -481,7 +481,7 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 bool decal_update_lifetime(long decal_index)
 {
 	s_decal_datum *decal = DECAL(decal_index);
-	real age = (real)(g_game_time_globals->game_time - decal->creation_time) * g_game_time_globals->rate;
+	real age = (real)(g_game_time_globals->game_time - decal->creation_time) * g_game_time_globals->seconds_per_tick;
 	bool result = false;
 
 	decal->alpha = 0xff;
@@ -505,7 +505,7 @@ bool decal_update_lifetime(long decal_index)
 					index = member->next_in_group_index;
 				}
 			}
-			((s_physical_object *)g_decal_vertex_cache)->block_delete(decal->vertex_block_index);
+			((s_page_cache_allocator *)g_decal_vertex_cache)->block_delete(decal->vertex_block_index);
 			result = true;
 		}
 		else if (decal->lifetime > 0.0f && decal->fade_time > 0.0f)
@@ -570,7 +570,7 @@ void decals_delete_all_temporary(void)
 {
 	decals_clear_kept_marks(false);
 
-	s_physical_object *manager = (s_physical_object *)g_decal_vertex_cache;
+	s_page_cache_allocator *manager = (s_page_cache_allocator *)g_decal_vertex_cache;
 
 	if (manager->time == 0x7fffffff)
 		physical_memory_reset_time(manager);
@@ -593,7 +593,7 @@ void decals_delete_all_temporary(void)
 		long datum_index = (decal->salt << 16) | next_index;
 		index = next_index;
 		if (decal->first_index == datum_index && !decal->is_permanent)
-			((s_physical_object *)g_decal_vertex_cache)->block_delete(decal->vertex_block_index);
+			((s_page_cache_allocator *)g_decal_vertex_cache)->block_delete(decal->vertex_block_index);
 	}
 }
 
@@ -637,7 +637,7 @@ void decals_delete_permanent_in_cluster(short cluster_index)
 						}
 						index = member->next_in_group_index;
 					}
-					((s_physical_object *)g_decal_vertex_cache)->block_delete(decal->vertex_block_index);
+					((s_page_cache_allocator *)g_decal_vertex_cache)->block_delete(decal->vertex_block_index);
 				}
 				decal_index = next_index;
 			}

@@ -46,7 +46,7 @@ enum e_hs_thread_kind
 	_hs_thread_kind_global_initialize,
 	_hs_thread_kind_runtime_evaluate,		/* An external expression can sleep between ticks. */
 	_hs_thread_kind_expression_evaluate,	/* The caller runs the expression immediately. */
-	_hs_thread_kind_static_script			/* The AI runs command scripts on demand. */
+	_hs_thread_kind_command_script			/* The AI runs command scripts on demand. */
 };
 
 /* A new frame needs initialization on its first evaluation. If another script overrides a

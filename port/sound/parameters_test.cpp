@@ -42,9 +42,9 @@ void program_voice_room(LPDIRECTSOUNDBUFFER buffer)
 {
     g_sound_driver_globals = (s_bink_sound_settings *)&driver;
     driver.voices[0].buffer = buffer;
-    driver.volume_a = .5f;
-    driver.volume_b = .75f;
-    driver.volume_c = .25f;
+    driver.direct_gain = .5f;
+    driver.direct_hf_gain = .75f;
+    driver.reverb_gain = .25f;
     driver.voices[0].occlusion = .5f;
     driver.voices[0].obstruction = .75f;
     g_sound_driver_effect_parameters.filter_cutoff = 2400;

@@ -37,7 +37,7 @@ bool __fastcall firing_position_is_in_history(long actor_index, s_reference refe
 /* Returns the actor that has claimed the position, or NONE. */
 long __fastcall firing_position_lookup_claimant(s_reference reference);
 
-bool __fastcall squad_has_firing_position(long actor_index, s_reference reference, bool unknown);
+bool __fastcall squad_has_firing_position(long actor_index, s_reference reference, bool exclude_default_areas);
 
 /* Releases the actor's old position and records the new claim unless it is g_firing_position_none. */
 void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);

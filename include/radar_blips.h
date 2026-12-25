@@ -18,7 +18,7 @@ void __fastcall motion_sensor_reset(long local_player_index);
 /* Draws the sensor of a local player around a point, given in pixels from the corner of the view. */
 void __fastcall motion_sensor_render(long local_player_index, short const *origin);
 
-bool __fastcall motion_sensor_enemy_vehicle_ahead(long local_player_index);
+bool __fastcall motion_sensor_enemy_vehicle_outside_front_cone(long local_player_index);
 bool __fastcall motion_sensor_enemy_nearby(long local_player_index);
 
 /* Advances the pulse, refreshes the lists and takes a new sample for each active local player. The units

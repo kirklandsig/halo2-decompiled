@@ -1,28 +1,28 @@
 /* The animation data that goes with a sound's permutations: byte samples and curves that move the unit
    a sound plays on. The sound source callbacks (sound_source_updates.cpp) and
    sound_permutation_sample_weight read them from the sound globals. */
-#ifndef SOUND_PROMOTIONS_H
-#define SOUND_PROMOTIONS_H
+#ifndef SOUND_ANIMATION_DATA_H
+#define SOUND_ANIMATION_DATA_H
 
 #include "base_definitions.h"
 #include "geometry_cache.h"
 
 /* The fields of a sound tag that lead to its animation data. The class index selects one of the sound
-   classes; the promotion index is NONE for a sound without animation data. */
-struct s_sound_promotion_tag
+   classes; the animation index is NONE for a sound without animation data. */
+struct s_sound_animation_tag_view
 {
 	byte unknown00;
 	byte flags;
-	char class_index;
+	char sound_class_index;
 	byte unknown03[5];
-	short permutation_base;
+	short pitch_range_base;
 	byte unknown0a[4];
-	short promotion_index;
+	short sound_animation_index;
 };
 
 /* The two runs of one permutation, both in bytes from the start of the samples: its animation weights,
    and the curves for unit_animation_apply_sound_curves. */
-struct s_sound_promotion_entry
+struct s_sound_animation_entry
 {
 	long sample_offset;
 	long sample_count;
@@ -30,19 +30,19 @@ struct s_sound_promotion_entry
 	long data_count;
 };
 
-struct s_sound_promotion_data
+struct s_sound_animation_data
 {
 	byte unknown00[4];
 	byte *samples;
 	byte unknown08[4];
-	s_sound_promotion_entry *entries;
+	s_sound_animation_entry *entries;
 };
 
 /* The data is loaded as a block of the geometry cache. */
-struct s_sound_promotion
+struct s_sound_animation_block
 {
 	long count;
-	s_sound_promotion_data *data;
+	s_sound_animation_data *data;
 	s_geometry_block_info block;
 };
 
@@ -54,7 +54,7 @@ struct s_sound_permutation_set
 	short permutation_count;
 };
 
-/* The entry index selects the permutation's s_sound_promotion_entry. */
+/* The entry index selects the permutation's s_sound_animation_entry. */
 struct s_sound_permutation
 {
 	byte unknown00[5];
@@ -62,19 +62,19 @@ struct s_sound_permutation
 	byte unknown06[0x10 - 6];
 };
 
-struct s_sound_globals_promotion_view
+struct s_sound_globals_animation_view
 {
 	byte unknown00[0x24];
 	s_sound_permutation_set *sets;
 	byte unknown28[4];
 	s_sound_permutation *permutations;
 	byte unknown30[0x54 - 0x30];
-	s_sound_promotion *promotions;
+	s_sound_animation_block *sound_animations;
 };
 
 /* What sound_permutation_apply_unit_curves passes to unit_animation_apply_sound_curves: the curve bytes
    of one permutation and their number. */
-struct s_sound_promotion_state
+struct s_sound_animation_state
 {
 	long count;
 	byte const *data;

@@ -180,22 +180,22 @@ void liquid_set_opacity_on_object(long tag_index, long object_index, real value)
 }
 
 
-struct s_liquid_element_ab
+struct s_liquid_element
 {
     byte unknown00[0xec];
 };
 
-/* The enabled field holds the name of the marker where the arc starts. */
-struct s_liquid_definition_ab
+/* The marker gives the starting point of the arc. */
+struct s_liquid_definition
 {
     byte unknown00[2];
     short kind;
-    long enabled;
+    long marker_name;
     byte unknown08[0x68 - 8];
     long count;
-    s_liquid_element_ab *elements;
+    s_liquid_element *elements;
 };
-struct s_liquid_creation_header_ab
+struct s_liquid_creation_header
 {
     short salt;
     byte flags;
@@ -204,7 +204,7 @@ struct s_liquid_creation_header_ab
     byte *object;
 };
 
-static __forceinline long liquid_datum_ab(s_record_pool *pool, long index)
+static __forceinline long liquid_datum_get(s_record_pool *pool, long index)
 {
     long result = NONE;
     if (index != NONE)
@@ -227,24 +227,24 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
     {
         real time;
         if (g_game_time_globals && g_game_time_globals->active)
-            time = g_game_time_globals->game_time * g_game_time_globals->rate;
+            time = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
         else
             time = 0.0f;
-        s_liquid_definition_ab *definition = (s_liquid_definition_ab *)g_tag_instances[tag_index & 0xffff].bytes;
+        s_liquid_definition *definition = (s_liquid_definition *)g_tag_instances[tag_index & 0xffff].bytes;
         if (definition->kind == 2)
         {
-            s_liquid_creation_header_ab *header = &((s_liquid_creation_header_ab *)g_object_headers->data)[object_index & 0xffff];
+            s_liquid_creation_header *header = &((s_liquid_creation_header *)g_object_headers->data)[object_index & 0xffff];
             if (header->type == 5)
             {
                 long owner = *(long *)(header->object + 0xc8);
                 tag_index = object_get_root(owner);
                 if (object_try_get(owner, 0xffffffff))
                 {
-                    long index = liquid_datum_ab(pool, record_pool_get_next_used_index(pool, 0));
+                    long index = liquid_datum_get(pool, record_pool_get_next_used_index(pool, 0));
                     while (index != NONE)
                     {
                         s_liquid_instance *liquid = &((s_liquid_instance *)pool->data)[index & 0xffff];
-                        s_liquid_definition_ab *other = (s_liquid_definition_ab *)g_tag_instances[liquid->tag_index & 0xffff].bytes;
+                        s_liquid_definition *other = (s_liquid_definition *)g_tag_instances[liquid->tag_index & 0xffff].bytes;
                         if (other->kind == 1 && object_tree_find_object(tag_index, liquid->object_index) != NONE)
                         {
                             object_get_world_position(object_index, &liquid->point);
@@ -255,7 +255,7 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
                 }
             }
         }
-        else if (definition->enabled)
+        else if (definition->marker_name)
         {
             result = record_pool_allocate(pool);
             if (result != NONE)
@@ -302,20 +302,20 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
     {
         real time;
         if (g_game_time_globals && g_game_time_globals->active)
-            time = g_game_time_globals->game_time * g_game_time_globals->rate;
+            time = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
         else
             time = 0.0f;
         s_liquid_instance *liquid = &((s_liquid_instance *)pool->data)[liquid_index & 0xffff];
         if ((liquid->flags & 1) && liquid->object_index != NONE &&
             (liquid->time == -1.0f || liquid->time >= time - (1.0f / 3.0f)))
         {
-            s_liquid_definition_ab *definition = (s_liquid_definition_ab *)g_tag_instances[liquid->tag_index & 0xffff].bytes;
+            s_liquid_definition *definition = (s_liquid_definition *)g_tag_instances[liquid->tag_index & 0xffff].bytes;
             byte weapon_view = 0;
             s_object_marker marker;
             long count;
             if (object_is_in_first_person_view(liquid->object_index))
             {
-                long marker_name = definition->enabled;
+                long marker_name = definition->marker_name;
                 long object_index = liquid->object_index;
                 count = first_person_weapon_get_markers(object_index, marker_name,
                     (s_first_person_marker *)&marker, 1);
@@ -323,7 +323,7 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
             }
             else
             {
-                long marker_name = definition->enabled;
+                long marker_name = definition->marker_name;
                 long object_index = liquid->object_index;
                 count = object_find_markers(object_index, marker_name, &marker, 1, false);
             }
@@ -357,7 +357,7 @@ void liquids_submit_visible()
     s_record_pool *pool = g_liquids;
     if (pool && pool->valid)
     {
-        long index = liquid_datum_ab(pool, record_pool_get_next_used_index(pool, 0));
+        long index = liquid_datum_get(pool, record_pool_get_next_used_index(pool, 0));
         while (index != NONE)
         {
             s_liquid_instance *liquid = &((s_liquid_instance *)pool->data)[index & 0xffff];
@@ -366,14 +366,14 @@ void liquids_submit_visible()
                 long object_index = liquid->object_index;
                 if (object_or_parent_hidden(object_index))
                 {
-                    s_liquid_creation_header_ab *header = &((s_liquid_creation_header_ab *)g_object_headers->data)[object_index & 0xffff];
+                    s_liquid_creation_header *header = &((s_liquid_creation_header *)g_object_headers->data)[object_index & 0xffff];
                     if (!((1 << header->type) & 0x1c) || !item_is_held_in_hand(object_index))
                         goto next;
                 }
                 liquid_submit_for_draw(0, index);
             }
         next:
-            index = liquid_datum_ab(pool, record_pool_get_next_used_index(pool, index == NONE ? 0 : (index & 0xffff) + 1));
+            index = liquid_datum_get(pool, record_pool_get_next_used_index(pool, index == NONE ? 0 : (index & 0xffff) + 1));
         }
     }
 }
@@ -388,14 +388,14 @@ void __stdcall liquids_update(real step)
     {
         real time;
         if (g_game_time_globals && g_game_time_globals->active)
-            time = (real)g_game_time_globals->game_time * g_game_time_globals->rate;
+            time = (real)g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
         else
             time = 0.0f;
-        long index = liquid_datum_ab(g_liquids, record_pool_get_next_used_index(g_liquids, 0));
+        long index = liquid_datum_get(g_liquids, record_pool_get_next_used_index(g_liquids, 0));
         while (index != NONE)
         {
             s_liquid_instance *liquid = &((s_liquid_instance *)g_liquids->data)[index & 0xffff];
-            s_liquid_definition_ab *definition = (s_liquid_definition_ab *)g_tag_instances[liquid->tag_index & 0xffff].bytes;
+            s_liquid_definition *definition = (s_liquid_definition *)g_tag_instances[liquid->tag_index & 0xffff].bytes;
             if (liquid->time > time)
                 liquid->time = time;
             if ((liquid->flags & 1) && liquid->object_index != NONE)
@@ -403,7 +403,7 @@ void __stdcall liquids_update(real step)
                 for (long i = 0; i < definition->count; i++)
                     liquid_noise_advance((s_random_draw *)(liquid->entries + i * 0x50), (const s_random_draw_definition *)&definition->elements[i], *step_reference);
             }
-            index = liquid_datum_ab(g_liquids, record_pool_get_next_used_index(g_liquids, index == NONE ? 0 : (index & 0xffff) + 1));
+            index = liquid_datum_get(g_liquids, record_pool_get_next_used_index(g_liquids, index == NONE ? 0 : (index & 0xffff) + 1));
         }
     }
 }

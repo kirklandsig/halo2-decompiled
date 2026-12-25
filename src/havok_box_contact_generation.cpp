@@ -57,7 +57,7 @@ public:
 };
 
 // A contact that is being tried. For a corner on a face, the points are the corner seen from the first and
-// the second box, kind is the face's axis (3 to 5 on the second box), and side is 1 or -1, the direction
+// the second box, kind is the face's axis (3 to 5 on the second box), and face_sign is 1 or -1, the direction
 // along that axis from the first box to the second. For two edges, kind and second_edge_key name them as the
 // feature key does.
 struct s_havok_box_contact_candidate
@@ -65,8 +65,8 @@ struct s_havok_box_contact_candidate
 	__m128 first_point;
 	__m128 second_point;
 	char unknown20[0x30 - 0x20];
-	float side;
-	float distance;
+	float face_sign;
+	float separation;
 	unsigned short kind;
 	unsigned short second_edge_key;
 };
@@ -122,7 +122,7 @@ bool g_havok_box_neighbor_edges_enabled;
 
 // The query of a pair of boxes: the list that contacts are added to, each box's transform and half extents,
 // the bounds a corner must lie within to touch a face, the offset from the first box's centre to the second's
-// in the frame of each box (first_sides and second_sides), and the separation along each of the fifteen axes:
+// in the frame of each box (first_frame_center_offset and second_frame_center_offset), and the separation along each of the fifteen axes:
 // 0 to 2 are the first box's faces, 3 to 5 the second's, and 6 to 14 the pairs of edges.
 class c_havok_box_contact_generator
 {
@@ -137,8 +137,8 @@ public:
 	__m128 first_bounds;
 	__m128 second_bounds;
 	char unknown60[0xb0 - 0x60];
-	float first_sides[4];
-	float second_sides[4];
+	float first_frame_center_offset[4];
+	float second_frame_center_offset[4];
 	float separations[15];
 
 	void havok_box_add_manifold_contact(c_havok_box_feature_table *table, s_havok_box_contact_candidate const *feature, s_havok_box_feature_key *key);
@@ -168,7 +168,7 @@ void c_havok_box_contact_generator::havok_box_try_edge_contact(c_havok_box_featu
 	{
 		return;
 	}
-	if (distance * 0.999f <= feature.distance)
+	if (distance * 0.999f <= feature.separation)
 	{
 		havok_box_add_manifold_contact(table, &feature, key);
 	}
@@ -219,6 +219,7 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 		return;
 	}
 	s_havok_box_separation_list const *contacts = *this->contacts;
+	// Refresh appended this pair's surviving contacts at the end of the buffer.
 	long const first_index = contacts->size - count;
 	s_havok_box_contact_separation const *const newest = contacts->data + first_index;
 	s_havok_box_coordinate_frame const *const first_frame = first_transform;
@@ -283,10 +284,10 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 	{
 		return;
 	}
-	float first_side = first_sides[first_axis];
+	float first_side = first_frame_center_offset[first_axis];
 	unsigned long const &first_bits = *(unsigned long const *)&first_side;
 	key.corner_or_edge = (unsigned short)(((_mm_movemask_ps(second) & 7) << 4) | ((first_bits >> 20) & 0x800));
-	float second_side = second_sides[second_axis];
+	float second_side = second_frame_center_offset[second_axis];
 	unsigned long const &second_bits = *(unsigned long const *)&second_side;
 	s_havok_box_feature_key second_key;
 	second_key.id = 0;
@@ -347,8 +348,8 @@ int c_havok_box_contact_generator::havok_box_select_contact_feature(c_havok_box_
 		{
 			key->index = (unsigned short)best;
 			((c_havok_box_face_support const *)this)->havok_box_first_face_support((s_havok_box_face_candidate *)feature, best);
-			float const side = feature->side;
-			unsigned short const field_2 = (unsigned short)(((_mm_movemask_ps(feature->second_point) & 7) << 4) | ((*(unsigned long const *)&side >> 20) & 0x800));
+			float const face_sign = feature->face_sign;
+			unsigned short const field_2 = (unsigned short)(((_mm_movemask_ps(feature->second_point) & 7) << 4) | ((*(unsigned long const *)&face_sign >> 20) & 0x800));
 			key->corner_or_edge = field_2;
 			for (int j = table->count - 1; j >= 0; j--)
 			{
@@ -360,7 +361,7 @@ int c_havok_box_contact_generator::havok_box_select_contact_feature(c_havok_box_
 			if ((_mm_movemask_ps(_mm_cmplt_ps(_mm_and_ps(feature->first_point, *(__m128 const *)g_havok_vector_absolute_value_mask), first_bounds)) & 7) == 7)
 			{
 				int const axis = feature->kind;
-				feature->distance = feature->first_point.m128_f32[axis] * feature->side - first_extents[axis];
+				feature->separation = feature->first_point.m128_f32[axis] * feature->face_sign - first_extents[axis];
 				return 2;
 			}
 		}
@@ -368,8 +369,8 @@ int c_havok_box_contact_generator::havok_box_select_contact_feature(c_havok_box_
 		{
 			key->index = (unsigned short)best;
 			((c_havok_box_face_support const *)this)->havok_box_second_face_support((s_havok_box_face_candidate *)feature, best - 3);
-			float const side = feature->side;
-			unsigned short const field_2 = (unsigned short)(((_mm_movemask_ps(feature->first_point) & 7) << 4) | ((*(unsigned long const *)&side >> 20) & 0x800));
+			float const face_sign = feature->face_sign;
+			unsigned short const field_2 = (unsigned short)(((_mm_movemask_ps(feature->first_point) & 7) << 4) | ((*(unsigned long const *)&face_sign >> 20) & 0x800));
 			key->corner_or_edge = field_2;
 			for (int j = table->count - 1; j >= 0; j--)
 			{
@@ -381,7 +382,7 @@ int c_havok_box_contact_generator::havok_box_select_contact_feature(c_havok_box_
 			if ((_mm_movemask_ps(_mm_cmplt_ps(_mm_and_ps(feature->second_point, *(__m128 const *)g_havok_vector_absolute_value_mask), second_bounds)) & 7) == 7)
 			{
 				int const axis = feature->kind - 3;
-				feature->distance = -(feature->second_point.m128_f32[axis] * feature->side) - second_extents[axis];
+				feature->separation = -(feature->second_point.m128_f32[axis] * feature->face_sign) - second_extents[axis];
 				return 2;
 			}
 		}

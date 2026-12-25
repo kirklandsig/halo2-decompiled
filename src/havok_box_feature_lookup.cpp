@@ -31,7 +31,7 @@ class c_havok_box_feature_set
 public:
 	char unknown0[0x20];
 	s_havok_box_feature_entry entries[8];
-	long field_50;
+	long face_contact_count;
 	int count;
 
 	s_havok_box_feature_result contains(const s_havok_box_feature_pair *pair) const;

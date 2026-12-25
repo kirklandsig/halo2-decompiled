@@ -21,18 +21,16 @@ struct s_havok_component_impacts
 	long impact_indices[15];
 };
 
-// The caller sets is_shared_sound afterwards if it wants it. unknown08 and unknown14 are the places of the
-// two rigid bodies in their components. type is a vehicle's friction point, else NONE. Without a shape both
-// parts of its key are NONE.
+// A vehicle supplies its friction point in type and a missing shape clears both parts of the key.
 // @retail 0x2055f0
 inline void impact_data_set(
 	s_impact_data *data,
 	bool unknown00,
 	long component_a,
-	long unknown08,
+	long rigid_body_index_a,
 	c_surface_material_index material_a,
 	long component_b,
-	long unknown14,
+	long rigid_body_index_b,
 	c_surface_material_index material_b,
 	point3f const *position,
 	vector3f const *normal,
@@ -41,10 +39,10 @@ inline void impact_data_set(
 {
 	data->unknown00 = unknown00;
 	data->component_a = component_a;
-	data->rigid_body_index_a = unknown08;
+	data->rigid_body_index_a = rigid_body_index_a;
 	data->material_a = material_a;
 	data->component_b = component_b;
-	data->rigid_body_index_b = unknown14;
+	data->rigid_body_index_b = rigid_body_index_b;
 	data->material_b = material_b;
 	data->position = *position;
 	data->normal = *normal;

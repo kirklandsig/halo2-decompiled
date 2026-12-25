@@ -449,7 +449,7 @@ eight callbacks at `0x468664` with the object, then visits each child
 (`+0x10`, then `+0x0c`):
 
 - Normally it recurses with `(child, false)`.
-- When the game options' mode (`g_current_game_options`, byte `+0xc`) is 4 and the child
+- When the simulation mode (`g_game_globals`, byte `+0xc`) is 4 and the child
   has a simulation entity, it does not recurse. It skips a child whose parent
   is NONE, calls `0xcc590` (child in `eax`) for a biped or vehicle, and calls
   `0xb9a90` (child in `ebx`) for anything else.
@@ -509,7 +509,7 @@ and `0xb8600` call it.
    - the address of a stack slot, which `0xb8600` does not read back.
 5. Sets flag bit 8 and header flag `0x40`, and calls
    `0xbef30(object, 0, 1, 0, 0)`.
-6. Activation. When `0xb6d60(object, &g_current_game_options +0x11b8)` is true it calls
+6. Activation. When `0xb6d60(object, &g_game_globals +0x11b8)` is true it calls
    `0xb7290`, which activates the object. Otherwise, an object with bit 17
    that `0xa7670` does not keep is deleted (`0xb8540`), and anything else
    gets `0xb7300`, which deactivates it.

@@ -41,7 +41,7 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 	{
 		if (!used[i] && i != best)
 		{
-			float distance = havok_manifold_length_squared(_mm_sub_ps(first->position, points[i]->position));
+			float distance = havok_manifold_length_squared(_mm_sub_ps(first->local_point_a, points[i]->local_point_a));
 			if (distance > largest)
 			{
 				largest = distance;
@@ -58,7 +58,7 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 	{
 		if (!used[i])
 		{
-			float distance = havok_manifold_length_squared(_mm_sub_ps(second->position, points[i]->position));
+			float distance = havok_manifold_length_squared(_mm_sub_ps(second->local_point_a, points[i]->local_point_a));
 			if (distance > largest)
 			{
 				largest = distance;
@@ -70,13 +70,13 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 
 	int third_index = best;
 	s_havok_contact_manifold_point const *third = points[best];
-	__m128 edge = _mm_sub_ps(points[second_index]->position, points[third_index]->position);
+	__m128 edge = _mm_sub_ps(points[second_index]->local_point_a, points[third_index]->local_point_a);
 	largest = 0.0f;
 	for (int i = 0; i < 5; i++)
 	{
 		if (!used[i])
 		{
-			float distance = havok_manifold_length_squared(havok_manifold_cross3(_mm_sub_ps(third->position, points[i]->position), edge));
+			float distance = havok_manifold_length_squared(havok_manifold_cross3(_mm_sub_ps(third->local_point_a, points[i]->local_point_a), edge));
 			if (distance > largest)
 			{
 				largest = distance;
@@ -92,7 +92,7 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 	{
 		if (!used[i])
 		{
-			float distance = havok_manifold_length_squared(_mm_sub_ps(fourth->position, points[i]->position));
+			float distance = havok_manifold_length_squared(_mm_sub_ps(fourth->local_point_a, points[i]->local_point_a));
 			if (distance > largest)
 			{
 				largest = distance;
@@ -110,8 +110,8 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 			owner->release_id(points[i]->id);
 			s_havok_contact_manifold_point const *source = points[count - 1];
 			s_havok_contact_manifold_point *dest = points[i];
-			dest->position = source->position;
-			dest->normal = source->normal;
+			dest->local_point_a = source->local_point_a;
+			dest->local_point_b = source->local_point_b;
 			dest->normal_and_distance = source->normal_and_distance;
 			used[i] = used[count - 1];
 			count--;
@@ -163,11 +163,11 @@ struct s_havok_contact_merge_input
 struct s_havok_contact_candidate
 {
 	char unknown0[0x10];
-	__m128 position;
+	__m128 local_point_a;
 	float distance;
 	float fraction;
 	char unknown28[8];
-	__m128 other;
+	__m128 local_point_b;
 	__m128 normal;
 };
 
@@ -182,7 +182,7 @@ void __cdecl havok_contact_manifold_insert(void const *a, void const *b, void co
 	int i;
 	for (i = 0; i < *count; i++)
 	{
-		float const distance = havok_manifold_length_squared(_mm_sub_ps(points[i].position, candidate->position));
+		float const distance = havok_manifold_length_squared(_mm_sub_ps(points[i].local_point_a, candidate->local_point_a));
 		if (distance < nearest)
 		{
 			if (havok_manifold_length_squared(_mm_sub_ps(points[i].normal_and_distance, candidate->normal)) < 0.1f * 0.1f)
@@ -195,28 +195,28 @@ void __cdecl havok_contact_manifold_insert(void const *a, void const *b, void co
 	if (found >= 0)
 	{
 		s_havok_contact_manifold_point *point = &points[found];
-		float const id = point->normal.m128_f32[3];
-		point->position = candidate->position;
-		point->normal = candidate->other;
+		float const id = point->local_point_b.m128_f32[3];
+		point->local_point_a = candidate->local_point_a;
+		point->local_point_b = candidate->local_point_b;
 		point->normal_and_distance = candidate->normal;
 		point->normal_and_distance.m128_f32[3] = candidate->distance;
-		point->position.m128_f32[3] = candidate->fraction;
-		point->normal.m128_f32[3] = id;
+		point->local_point_a.m128_f32[3] = candidate->fraction;
+		point->local_point_b.m128_f32[3] = id;
 		return;
 	}
 	s_havok_contact_manifold_point spare;
 	s_havok_contact_manifold_point *slot = i < 4 ? &points[i] : &spare;
-	slot->position = candidate->position;
-	slot->normal = candidate->other;
+	slot->local_point_a = candidate->local_point_a;
+	slot->local_point_b = candidate->local_point_b;
 	slot->normal_and_distance = candidate->normal;
-	slot->position.m128_f32[3] = candidate->fraction;
+	slot->local_point_a.m128_f32[3] = candidate->fraction;
 	slot->normal_and_distance.m128_f32[3] = candidate->distance;
 	void const *frame_b = ((s_havok_contact_body const *)b)->placement->transform;
 	void const *frame_a = ((s_havok_contact_body const *)a)->placement->transform;
 	c_transformed_point on_a;
-	on_a.transform(frame_a, &slot->position);
+	on_a.transform(frame_a, &slot->local_point_a);
 	c_transformed_point on_b;
-	on_b.transform(frame_b, &slot->normal);
+	on_b.transform(frame_b, &slot->local_point_b);
 	float const fraction = candidate->fraction;
 	__m128 const scale = _mm_set_ss(fraction);
 	__m128 const splat = _mm_shuffle_ps(scale, scale, 0);
@@ -227,6 +227,7 @@ void __cdecl havok_contact_manifold_insert(void const *a, void const *b, void co
 	unsigned short const id = owner->add_contact(a, b, input, &contact);
 	if (id != 0xffff)
 	{
+		// The high bits of 0.5f keep the identifier lane finite when the entire vector is used in arithmetic.
 		slot->id_and_flags = id | 0x3f000000;
 		if (++*count > 4)
 		{

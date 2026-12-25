@@ -13,17 +13,16 @@ bool __fastcall havok_collision_build_surface_damage(
 	long object_index, long contact_index, s_collision_damage_entry *entry);
 
 /* The last impact contributes extra speed for 0.35 seconds, rounded to whole ticks. */
-bool __fastcall havok_component_unknown10_recent(s_havok_component const *component);
+bool __fastcall havok_component_last_impact_is_recent(s_havok_component const *component);
 
-/* The caller passes the object's speed in impulse and the strongest world and object impulses in speed_b
-   and speed_a. */
+/* The stronger world or object impulse scales the damage once the speed test passes. */
 bool __fastcall havok_collision_apply_speed_damage(
-	long object_index, point3f const *position, real speed_b, real speed_a, real impulse, bool use_owner,
+	long object_index, point3f const *position, real world_impulse, real object_impulse, real speed, bool use_owner,
 	long owner_index);
 
-/* The contact impulse in speed_b must exceed a quarter of the reference impulse in speed_a. */
+/* The contact impulse must exceed a quarter of the reference impulse. */
 bool __fastcall havok_collision_apply_transferred_damage(
-	point3f const *position, long object_index, real impulse, long other_object_index, real speed_b,
-	real speed_a);
+	point3f const *position, long object_index, real speed, long other_object_index, real contact_impulse,
+	real reference_impulse);
 
 #endif

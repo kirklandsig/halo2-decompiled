@@ -33,10 +33,10 @@ struct s_havok_transform_agent_placement
 	{
 		previous_position = other.previous_position;
 		current_position = other.current_position;
-		transform.rows[0] = other.transform.rows[0];
-		transform.rows[1] = other.transform.rows[1];
-		transform.rows[2] = other.transform.rows[2];
-		transform.rows[3] = other.transform.rows[3];
+		transform.columns[0] = other.transform.columns[0];
+		transform.columns[1] = other.transform.columns[1];
+		transform.columns[2] = other.transform.columns[2];
+		transform.columns[3] = other.transform.columns[3];
 	}
 };
 
@@ -75,18 +75,18 @@ public:
 class c_havok_transform_agent : public c_havok_transform_agent_base
 {
 public:
-	long result;
+	long child_agent;
 
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
 	virtual void cast_pair(void const *a, void const *b, void const *input, void *collector, void *start);
 	virtual void process_contacts(void const *a, void const *b, void const *input, void *hits);
 	virtual void cleanup();
-	virtual void is_symmetric(bool *result);
+	virtual void is_swapped(bool *result);
 	virtual void update_filter(void const *a, void const *b, void *input);
 
 	// The child inherits the wrapper's shape key and positions. Only its transform changes.
-	// The child and opposing shape types select the factory that creates the agent stored in result.
+	// The child and opposing shape types select the factory that creates the agent stored in child_agent.
 	__forceinline c_havok_transform_agent(s_havok_transform_agent_side const *description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long pair_manager) :
 		c_havok_transform_agent_base(pair_manager)
 	{
@@ -99,7 +99,7 @@ public:
 		long first = inner_shape->type();
 		long second = (*other)->type();
 		s_havok_transform_child_factory handler = table->handlers[first][second];
-		result = handler(&child, other, dispatcher, pair_manager);
+		child_agent = handler(&child, other, dispatcher, pair_manager);
 	}
 };
 
@@ -117,7 +117,7 @@ public:
 	virtual void cast_pair(void const *a, void const *b, void const *input, void *collector, void *start);
 	virtual void process_contacts(void const *a, void const *b, void const *input, void *hits);
 	virtual void cleanup();
-	virtual void is_symmetric(bool *result);
+	virtual void is_swapped(bool *result);
 	virtual void update_filter(void const *a, void const *b, void *input);
 };
 

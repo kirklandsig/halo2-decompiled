@@ -1001,7 +1001,7 @@ bool __stdcall message_list_join_game_confirmed(long controller_index)
 // @retail 0x2c7165
 void message_list_accept_game_invite(c_xbox_live_message_list *list, s_controller_reference **controller)
 {
-	if (g_current_game_options->state == 1)
+	if (g_game_globals->game_type == 1)
 	{
 		g_online_message_confirmation_list = list;
 		dialog_choice_show(1, 9, 4, 1 << (*controller)->controller_index, message_list_join_game_confirmed, 0, 0);
@@ -1820,7 +1820,7 @@ screen_load_proc c_player_emblem_screen::get_load_proc()
 // @retail 0x2c8a7a destructor c_player_emblem_screen
 
 struct s_picture_widget_view;
-void emblem_widget_set_appearance(s_picture_widget_view *widget, short b, short a, void const *bounds);
+void emblem_widget_set_appearance(s_picture_widget_view *widget, short team_index, short bitmap_index, void const *appearance);
 
 // @retail 0x2cb174
 void c_player_emblem_screen::update_tree()
@@ -3126,7 +3126,7 @@ void c_custom_game_maps_list::bind_item_row(c_ui_widget *widget, long index)
 
 	if (datum != NONE)
 	{
-		s_entry_c *map = level_find_multiplayer_map(((s_map_entry *)data->data)[datum & 0xffff].map_id);
+		s_multiplayer_level_entry *map = level_find_multiplayer_map(((s_map_entry *)data->data)[datum & 0xffff].map_id);
 		c_ui_widget *text = widget->find_child(6, 0, false);
 
 		if (text)
@@ -3321,7 +3321,7 @@ void c_choose_model_list::handle_item(s_controller_reference **controller, long 
 
 /* ---- the campaign level select screen and its list ---- */
 
-struct s_entry_b;
+struct s_campaign_level_entry;
 long player_slot_get_single_profile_index(void);
 c_ui_screen *__stdcall difficulty_screen_load_campaign(s_screen_parameters *parameters);
 struct s_localized_name;
@@ -3425,7 +3425,7 @@ void c_campaign_level_handles_list::bind_item_row(c_ui_widget *widget, long inde
 
 	if (datum != NONE)
 	{
-		s_entry_b *level = level_find_campaign_definition(((s_map_entry *)data->data)[datum & 0xffff].map_id);
+		s_campaign_level_entry *level = level_find_campaign_definition(((s_map_entry *)data->data)[datum & 0xffff].map_id);
 
 		if (level)
 		{
@@ -4113,7 +4113,7 @@ void c_multiplayer_settings_edit_list::bind_item_row(c_ui_widget *widget, long i
 // In loading mode 0, a queued or active map copy gets another request without a wait.
 // All modes reset the screen transition on exit.
 // @retail 0x2c52af
-void c_campaign_options_screen::dispose()
+void c_campaign_loading_screen::dispose()
 {
     if (*(long *)((byte *)this + 0x610) == 0)
     {

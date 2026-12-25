@@ -6,7 +6,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 #include "unit_player_and_surface_entities.h"
 #include "bitstream.h"
 #include "flags_writer.h"
@@ -1024,7 +1024,7 @@ bool c_game_engine_statborg_entity_definition::v15(long a, dword *flags, long c,
 bool c_game_engine_entity_definition::v19(long a, long b, long c, void *data)
 {
 	bool peer_dispatch_done = false;
-	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
+	c_game_engine_interface *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long id = NONE;
 	if (manager)
 		id = manager->get_simulation_entity_type();
@@ -1041,7 +1041,7 @@ bool c_game_engine_entity_definition::v19(long a, long b, long c, void *data)
 bool c_game_engine_entity_definition::v20(s_entity_slot *entity, long b, long c, void *data)
 {
 	bool result = false;
-	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
+	c_game_engine_interface *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long id = NONE;
 	if (manager)
 		id = manager->get_simulation_entity_type();
@@ -1057,7 +1057,7 @@ bool c_game_engine_entity_definition::v20(s_entity_slot *entity, long b, long c,
 // @retail 0xa46c0
 void c_game_engine_entity_definition::v21(s_entity_slot *entity)
 {
-	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
+	c_game_engine_interface *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long id = NONE;
 	if (manager)
 		id = manager->get_simulation_entity_type();
@@ -1076,7 +1076,7 @@ void c_game_engine_entity_definition::v21(s_entity_slot *entity)
 bool c_game_engine_entity_definition::v23(s_entity_slot *entity, long b, long c, void *data)
 {
 	bool result = false;
-	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
+	c_game_engine_interface *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long id = NONE;
 	if (manager)
 		id = manager->get_simulation_entity_type();
@@ -1090,7 +1090,7 @@ bool c_game_engine_entity_definition::v23(s_entity_slot *entity, long b, long c,
 bool c_game_engine_entity_definition::v25(s_entity_slot *entity)
 {
 	bool result = false;
-	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
+	c_game_engine_interface *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long id = NONE;
 	if (manager)
 		id = manager->get_simulation_entity_type();
@@ -1118,7 +1118,7 @@ void c_game_engine_entity_definition::v10(s_creation_request *request, long para
 // @retail 0xa4880
 bool c_game_engine_entity_definition::v22(s_entity_slot *entity, long b, long c, long d, long e, long f)
 {
- c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
+ c_game_engine_interface *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
  long identifier = NONE;
  if (manager)
   identifier = g_multiplayer_match_state->globals_entity_index;
@@ -1142,7 +1142,7 @@ bool c_game_engine_entity_definition::v22(s_entity_slot *entity, long b, long c,
 // @retail 0xa4910
 bool c_game_engine_entity_definition::v24(s_entity_slot *entity)
 {
- c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
+ c_game_engine_interface *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
  long identifier = NONE;
  if (manager)
   identifier = g_multiplayer_match_state->globals_entity_index;

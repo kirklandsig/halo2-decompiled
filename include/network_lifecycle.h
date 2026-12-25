@@ -19,8 +19,8 @@
 struct s_link_route
 {
 	long connection_index;
-	long kind;
-	bool pending;
+	long local_sequence;
+	bool host_unreachable;
 	byte unknown09[3];
 	s_network_address_and_port address;
 };

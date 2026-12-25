@@ -8,7 +8,7 @@
 
 // A real or long integer converts to true only if all 32 bits are zero. Negative zero converts to false.
 // @retail 0x20a000
-script_value __stdcall hs_cast_number_to_boolean(script_value v)
+script_value __stdcall hs_cast_dword_is_zero(script_value v)
 {
 	v.b = (v.d == 0);
 	return v;

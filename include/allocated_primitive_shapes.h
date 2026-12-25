@@ -25,7 +25,7 @@ public:
 	__m128 points[8];
 	c_havok_allocated_sphere_set(s_havok_sphere_set_info const &info);
 
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 	virtual long shape_kind() const { return 9; }
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
 	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *out) const;
@@ -44,7 +44,7 @@ public:
 	__m128 half_extents;
 	c_havok_allocated_box(s_havok_rounded_primitive_settings const &info);
 
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 	virtual long shape_kind() const { return 6; }
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
 	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *out) const;

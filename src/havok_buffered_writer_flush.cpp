@@ -2,8 +2,8 @@
 // Havok (third-party physics library): writing the buffer of a buffered writer out to the stream beneath it.
 // havok_buffered_writer.h includes this file, so that the function can be inlined where it is called.
 
-#ifndef BUFFERED_WRITER_2D9CE0_INLINE
-#define BUFFERED_WRITER_2D9CE0_INLINE
+#ifndef HAVOK_BUFFERED_WRITER_INLINE
+#define HAVOK_BUFFERED_WRITER_INLINE
 #include "havok_buffered_writer.h"
 
 // Returns the number of bytes written, 0 when there is no stream. When the stream takes no more, the buffer

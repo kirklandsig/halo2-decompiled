@@ -9,7 +9,7 @@
 /* Each key holds the weapon_index of an s_first_person_weapon in first_person_users.cpp. */
 struct s_first_person_slot_view
 {
-	long key;
+	long weapon_index;
 	byte unknown04[0x1010 - 4];
 };
 
@@ -26,18 +26,18 @@ void *g_first_person_users;
 
 // Returns the first matching slot or -1. Passing NONE as the weapon finds the first empty slot.
 // @retail 0x16658d
-long first_person_user_find_weapon_slot(long group_index, long key)
+long first_person_user_find_weapon_slot(long user_index, long weapon_index)
 {
 	long result = NONE;
 
-	if (group_index != NONE)
+	if (user_index != NONE)
 	{
-		s_first_person_slots_view *group = &(static_cast<s_first_person_slots_view *>(::g_first_person_users))[group_index];
+		s_first_person_slots_view *group = &(static_cast<s_first_person_slots_view *>(::g_first_person_users))[user_index];
 		long i = 0;
 
 		do
 		{
-			if (group->entries[i].key == key)
+			if (group->entries[i].weapon_index == weapon_index)
 			{
 				result = i;
 				break;

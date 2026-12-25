@@ -98,7 +98,7 @@ struct s_havok_narrow_phase_settings
 	bool uses_contact_time_search;
 };
 
-class c_havok_island_narrow_phase
+class c_havok_island_collision_detection
 {
 public:
 	char unknown0[0x20];
@@ -107,16 +107,16 @@ public:
 	s_havok_narrow_phase_pair *pairs;
 	long pair_count;
 
-	void havok_broad_phase_sweep_island(void const *step, void const *input);
+	void havok_broad_phase_sweep_island(void const *broadphase, void const *input);
 	void havok_narrow_phase_search_pairs(void const *input);
 	void havok_narrow_phase_collide_pairs(void const *input);
-	void havok_island_detect_collisions(void const *step, void const *input);
+	void havok_island_detect_collisions(void const *broadphase, void const *input);
 };
 
 // The timed pass skips pairs without agents. It reuses a 16-byte aligned output record and
 // a buffer with room for 64 contacts initially.
 // @retail 0x317c00
-void c_havok_island_narrow_phase::havok_narrow_phase_collide_pairs(void const *input)
+void c_havok_island_collision_detection::havok_narrow_phase_collide_pairs(void const *input)
 {
 	havok_narrow_phase_add_timer("TtNarrowPhase");
 	{
@@ -146,10 +146,10 @@ void c_havok_island_narrow_phase::havok_narrow_phase_collide_pairs(void const *i
 // Overflow tracking covers both the broad phase and the selected narrow phase. A change in
 // overflow memory use marks the island for recovery.
 // @retail 0x317d30
-void c_havok_island_narrow_phase::havok_island_detect_collisions(void const *step, void const *input)
+void c_havok_island_collision_detection::havok_island_detect_collisions(void const *broadphase, void const *input)
 {
 	havok_narrow_phase_track(this);
-	havok_broad_phase_sweep_island(step, input);
+	havok_broad_phase_sweep_island(broadphase, input);
 	if (world->uses_contact_time_search)
 	{
 		havok_narrow_phase_search_pairs(input);

@@ -31,7 +31,7 @@ public:
 	virtual s_havok_stream_status status() { return true; }
 	virtual int write(void const *data, int count);
 	virtual void flush() {}
-	virtual void query(bool *result) { *result = false; }
+	virtual void seek_supported(bool *result) { *result = false; }
 	virtual long seek(long, long) { return 1; }
 	virtual long tell() { return -1; }
 };

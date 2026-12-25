@@ -11,7 +11,7 @@
 #include "ai_clumps.h"
 #include "swarm_behaviors.h"
 #include "character_tag_accessors.h"
-#include "actor_behavior_x87.h"
+#include "actor_behavior_command_script.h"
 #include "actor_props.h"
 #include "actor_behavior_take_cover.h"
 #include "simulation_entity_create.h"
@@ -53,7 +53,7 @@ short __stdcall actor_behavior_swarm_hold_distance_priority(long actor_index);
 short __stdcall actor_behavior_swarm_hold_distance_evaluate(long actor_index, s_slot *slot, bool active);
 void __stdcall actor_behavior_swarm_hold_distance_update_movement(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot *slot);
-short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slot_choice_argument active);
+short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 
 // The mask of a handler holds the states of an actor in which it may run. An initializer below each handler
 // copies the mask in at startup, to match the original.
@@ -173,7 +173,7 @@ short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *
 			if (state->started)
 			{
 				state->timer++;
-				if (state->timer * g_game_time_globals->rate >= character->duration)
+				if (state->timer * g_game_time_globals->seconds_per_tick >= character->duration)
 				{
 					result = g_actor_behavior_swarm_done;
 				}
@@ -354,9 +354,9 @@ void __stdcall actor_behavior_swarm_hold_distance_update_movement(long actor_ind
 }
 
 // @retail 0x256af0
-short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slot_choice_argument active)
+short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
-	return actor_behavior_choose_prioritized(actor_index, level, active);
+	return actor_behavior_choose_prioritized(actor_index, level, candidate_slot);
 }
 
 /* a marker that object_find_markers fills in, as read here */
@@ -381,7 +381,7 @@ struct s_ai_active_actor_count
 struct s_swarm_creature_body_claim
 {
 	byte unknown00[0x50];
-	long prop_ref_index;
+	long goal_prop_ref;
 	short body_marker_side;
 };
 
@@ -516,7 +516,7 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 				s_swarm_creature_body_claim *data;
 
 				if (!object->unit_flags && (data = (s_swarm_creature_body_claim *)((byte *)object + object->ai_offset)) != NULL &&
-					((s_slot_object_view *)object)->parent_index == NONE && data->prop_ref_index == NONE)
+					((s_slot_object_view *)object)->parent_index == NONE && data->goal_prop_ref == NONE)
 				{
 					point3f point;
 					vector3f delta;
@@ -536,7 +536,7 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 				s_handler_object_view *best = handler_object_get(best_object_index);
 				s_swarm_creature_body_claim *data = (s_swarm_creature_body_claim *)(!best->unit_flags ? (byte *)best + best->ai_offset : NULL);
 
-				data->prop_ref_index = best_prop_ref_index;
+				data->goal_prop_ref = best_prop_ref_index;
 				data->body_marker_side = front == 0;
 				prop->is_body_claimed = true;
 			}

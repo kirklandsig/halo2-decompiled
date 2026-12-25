@@ -13,7 +13,7 @@
 #include "actor_behavior_path_recovery.h"
 #include "render_light_setup.h"
 #include "vector_basis_and_quaternion.h"
-#include "actor_behavior_x87.h"
+#include "actor_behavior_command_script.h"
 #include "x87_round.h"
 #include "path.h"
 #include "path_sector_traces.h"
@@ -95,11 +95,11 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 	collision.result.surface_type_index = NONE;
 	distance = 0.0f;
 	origin = actor->position;
-	if (actor->location.sector_index != NONE)
+	if (actor->path_location.sector_index != NONE)
 	{
 		s_path_trace_result trace;
 
-		path_trace_sectors(pathfinding, &actor->position, actor->location.sector_index, NONE, direction, 5.0f, NULL, &trace);
+		path_trace_sectors(pathfinding, &actor->position, actor->path_location.sector_index, NONE, direction, 5.0f, NULL, &trace);
 		origin = trace.point;
 		distance = trace.distance;
 		if (collision_trace_line(0x1808c2d, &origin, g_real_math_down3d, actor->unit_index, NONE, &collision.result))
@@ -339,5 +339,5 @@ s_slot_handler_2 g_actor_behavior_path_recovery =
 		actor_behavior_path_recovery_priority, actor_behavior_path_recovery_evaluate, actor_behavior_path_recovery_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_path_recovery_move, 0, (t_slot_proc)actor_behavior_81_update48
+	(t_slot_proc)actor_behavior_path_recovery_move, 0, (t_slot_proc)actor_behavior_path_recovery_update_controls
 };

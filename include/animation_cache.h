@@ -66,7 +66,7 @@ long animation_cache_find_request(s_cache_resource *resource);
 void animation_cache_request_resource(s_cache_resource *resource, bool urgent);
 void *animation_cache_get_resource(s_cache_resource *resource, long name);
 
-struct s_physical_object;
+struct s_page_cache_allocator;
 struct s_record_pool;
 
 /* Allocates the cache's memory, 4 MB up to stage 1 and 3 MB from stage 2 on, and gives the allocator its
@@ -90,7 +90,7 @@ void __fastcall animation_cache_deactivate(void);
 
 void __fastcall animation_cache_update(void);
 
-extern s_physical_object *g_animation_cache_physical_memory;
+extern s_page_cache_allocator *g_animation_cache_physical_memory;
 extern s_record_pool *g_animation_cache_loads;
 extern s_record_pool *g_animation_cache_requests;
 

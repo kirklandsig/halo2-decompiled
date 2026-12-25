@@ -42,7 +42,7 @@ PRIVATE inline bool event_mode_sends(long mode)
 // @retail 0xa7c50
 void simulation_event_send_game_engine(s_event *event)
 {
-	long mode = g_current_game_options->mode;
+	long mode = g_game_globals->simulation_mode;
 
 	if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
 	{
@@ -79,7 +79,7 @@ void __stdcall game_engine_player_mark_changed(short index, dword mask)
 // @retail 0xa8ee0
 void breakable_surface_mark_changed(long a, long b)
 {
-	long mode = g_current_game_options->mode;
+	long mode = g_game_globals->simulation_mode;
 	if (mode >= 4 && mode <= 5 && mode != 4)
 	{
 		long identifier = breakable_surface_get_group_entity(a, b);
@@ -157,7 +157,7 @@ void __stdcall simulation_event_send_vehicle_trick(long index, long trick)
 {
     long player = NONE;
     bool send = true;
-    if (g_current_game_options->mode != 4)
+    if (g_game_globals->simulation_mode != 4)
         simulation_unit_get_controlling_player(index, 0, &player);
     else
     {
@@ -310,7 +310,7 @@ struct s_region_event_data
 // @retail 0xa8360
 void simulation_event_send_section_damage(long index, long region, long permutation, long delay_effect_only)
 {
-    long mode = g_current_game_options->mode;
+    long mode = g_game_globals->simulation_mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode) && simulation_object_get_owned_entity(index) != NONE)
     {
         long object = index;
@@ -326,7 +326,7 @@ void simulation_event_send_section_damage(long index, long region, long permutat
 // @retail 0xa8b10
 void simulation_event_send_vehicle_exit(long index)
 {
-    long mode = g_current_game_options->mode;
+    long mode = g_game_globals->simulation_mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
         s_unit_record *object = EVENT_UNIT(index);
@@ -347,7 +347,7 @@ void simulation_event_send_vehicle_exit(long index)
 // @retail 0xa8b90
 void __stdcall simulation_event_send_vehicle_board(long index)
 {
-    long mode = g_current_game_options->mode;
+    long mode = g_game_globals->simulation_mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
         s_unit_record *object = EVENT_UNIT(index);
@@ -460,7 +460,7 @@ struct s_position_event_data
 // @retail 0xa8040
 void simulation_event_send_weapon_effect(long index, long value, point3f const *position)
 {
-    long mode = g_current_game_options->mode;
+    long mode = g_game_globals->simulation_mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode) &&
         EVENT_OBJECT(index)->replication_entity_index != NONE && weapon_get_special_kind(index) == 1)
     {
@@ -499,7 +499,7 @@ void simulation_event_send_pickup_ammunition(long index, long first_definition, 
 PRIVATE __forceinline long event_player(long index)
 {
     long player = NONE;
-    long mode = g_current_game_options->mode;
+    long mode = g_game_globals->simulation_mode;
     if (mode >= 4 && mode <= 5)
     {
         s_unit_record *object = EVENT_UNIT(index);
@@ -517,7 +517,7 @@ PRIVATE __forceinline long event_player(long index)
 // @retail 0xa8dd0
 void simulation_event_send_weapon_reload(long index)
 {
-    long mode = g_current_game_options->mode;
+    long mode = g_game_globals->simulation_mode;
     if (mode >= 4 && mode <= 5)
     {
         long player;
@@ -546,7 +546,7 @@ struct s_short_event_data
 // @retail 0xa8cf0
 void __stdcall simulation_event_send_melee_start(long index, long target, long value)
 {
-    long mode = g_current_game_options->mode;
+    long mode = g_game_globals->simulation_mode;
     if (mode >= 4 && mode <= 5)
     {
         long player;
@@ -575,7 +575,7 @@ void __stdcall simulation_event_send_melee_start(long index, long target, long v
 // @retail 0xa8c10
 void __stdcall simulation_event_send_grenade_start(long index)
 {
-    long mode = g_current_game_options->mode;
+    long mode = g_game_globals->simulation_mode;
     if (mode >= 4 && mode <= 5)
     {
         s_unit_record *object = EVENT_UNIT(index);
@@ -618,7 +618,7 @@ struct s_object_event_data
 // @retail 0xa84e0
 void __stdcall simulation_event_send_projectile_effect(long index, short *material, vector3f const *vector, dword flags)
 {
-    long mode = g_current_game_options->mode;
+    long mode = g_game_globals->simulation_mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
         s_object_common_datum *object = EVENT_OBJECT(index);
@@ -659,7 +659,7 @@ struct s_attachment_event_data
 // @retail 0xa83e0
 void simulation_event_send_projectile_attached(long index, long parent, point3f const *point, short node, s_world_location const *location)
 {
-    long mode = g_current_game_options->mode;
+    long mode = g_game_globals->simulation_mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
         if (EVENT_OBJECT(index)->replication_entity_index != NONE)
@@ -705,7 +705,7 @@ struct s_effect_event_data
 // @retail 0xa87a0
 void simulation_event_send_surface_damage(long first, long second, long third, byte const *input)
 {
-    long mode = g_current_game_options->mode;
+    long mode = g_game_globals->simulation_mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
         s_effect_event_data data;
@@ -767,7 +767,7 @@ struct s_unit_state_bit_view
 // @retail 0xa80f0
 void simulation_event_send_damage_aftermath(long index, s_damage_report const *report)
 {
-    long mode = g_current_game_options->mode;
+    long mode = g_game_globals->simulation_mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
         s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[index & 0xffff];

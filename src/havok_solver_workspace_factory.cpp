@@ -4,7 +4,7 @@
 
 struct s_havok_fixed_solver_workspace : s_havok_solver_workspace
 {
-    REFERENCED_NEW_2D88A0(0x13)
+    HAVOK_REFERENCED_NEW(0x13)
 
     __declspec(align(16)) char buffer[0x4000];
 

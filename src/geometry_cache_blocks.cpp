@@ -24,7 +24,7 @@
 #include "cutscene_state.h"
 
 /* The allocator manages the pages starting at g_geometry_cache_memory. */
-extern s_physical_object *g_geometry_cache_physical_memory;
+extern s_page_cache_allocator *g_geometry_cache_physical_memory;
 
 /* The group gives the byte offset of its root s_fixup_pointer from the start of the group. */
 union u_fixup_address
@@ -61,7 +61,7 @@ bool g_geometry_cache_wait_disabled = true;
 
 void geometry_cache_free_all_blocks(void);
 
-static inline s_physical_object *physical_object_get(void)
+static inline s_page_cache_allocator *physical_object_get(void)
 {
 	return g_geometry_cache_physical_memory;
 }
@@ -528,7 +528,7 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 	}
 	if (age < 5 && cache_block->block->runtime_linked)
 	{
-		result = fixup_group_has_resource((s_fixup_group *)geometry_cache_block_get(block_index)->block, (byte *)(physical_block->offset << physical_object_get()->page_shift) + g_geometry_cache_memory);
+		result = fixup_group_is_busy((s_fixup_group *)geometry_cache_block_get(block_index)->block, (byte *)(physical_block->offset << physical_object_get()->page_shift) + g_geometry_cache_memory);
 	}
 	return result;
 }
@@ -560,7 +560,7 @@ void __stdcall geometry_cache_block_on_freed(long block_index)
 			async_globals.tasks_added = async_count_pending_tasks();
 			if (cache_block->block->runtime_linked)
 			{
-				fixup_group_release_resources(geometry_cache_fixups(cache_block).group, (byte *)(physical_block_get(block_index)->offset << physical_object_get()->page_shift) + g_geometry_cache_memory);
+				fixup_group_wait_until_idle(geometry_cache_fixups(cache_block).group, (byte *)(physical_block_get(block_index)->offset << physical_object_get()->page_shift) + g_geometry_cache_memory);
 			}
 		}
 		if (cache_block->block->runtime_linked)
@@ -594,7 +594,7 @@ void geometry_cache_recover_from_failed_loads(void)
 	if (g_geometry_cache_recovery_enabled && g_geometry_cache_load_failed)
 	{
 		if (g_geometry_cache_wait_frame_count <= 0 && (!g_cutscene_globals || !((s_scripted_scene_flags_view *)g_cutscene_globals)->is_playing) && game_loop_running() &&
-			g_current_game_options->state == 1 && !game_mode_uses_network())
+			g_game_globals->game_type == 1 && !game_mode_uses_network())
 		{
 			dword time = GetTickCount();
 
@@ -604,7 +604,7 @@ void geometry_cache_recover_from_failed_loads(void)
 
 				if ((real)physical_memory_used_pages(g_geometry_cache_physical_memory, 5) / (real)page_count < 0.85f)
 				{
-					if (g_current_game_options->state == 1)
+					if (g_game_globals->game_type == 1)
 					{
 						hud_messages_clear_all();
 						main_print_message(local_player_first_index(), 0xf0006a3);
@@ -625,7 +625,7 @@ void geometry_cache_recover_from_failed_loads(void)
 // @retail 0x12dd80
 void geometry_cache_update(void)
 {
-	s_physical_object *physical = g_geometry_cache_physical_memory;
+	s_page_cache_allocator *physical = g_geometry_cache_physical_memory;
 
 	if (physical)
 	{

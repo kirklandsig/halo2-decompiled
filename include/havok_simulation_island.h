@@ -5,7 +5,7 @@
 #include "pair_island_recorder.h"
 #include "layout_checks.h"
 
-class c_havok_indexed_island_entity;
+class c_havok_indexed_island_constraint;
 struct s_havok_island_allocation_header;
 void __cdecl havok_simulation_island_free_block(s_havok_island_allocation_header *object);
 
@@ -16,14 +16,7 @@ struct s_havok_island_state_flag
 	s_havok_island_state_flag(bool value_) : value((char)value_) {}
 };
 
-// Adding a constraint can raise the peak term size. Removing one reduces only the running totals.
-struct s_havok_constraint_storage_requirements
-{
-	long maximum_term_bytes;
-	long term_bytes;
-	long operation_bytes;
-	long result_count;
-};
+#include "havok_constraint_info.h"
 
 inline void havok_island_free_array(void *data, long size)
 {
@@ -86,13 +79,13 @@ struct s_havok_island_body_array
 	}
 };
 
-// The ordered list starts with room for one four-byte entity pointer inside the object.
+// The ordered list starts with room for one four-byte constraint pointer inside the object.
 struct s_havok_ordered_island_constraints
 {
-	c_havok_indexed_island_entity **data;
+	c_havok_indexed_island_constraint **data;
 	long size;
 	unsigned long capacity_and_flags;
-	c_havok_indexed_island_entity *storage[1];
+	c_havok_indexed_island_constraint *storage[1];
 
 	s_havok_ordered_island_constraints()
 	{
@@ -105,15 +98,15 @@ struct s_havok_ordered_island_constraints
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			havok_island_free_array(data, (capacity_and_flags & 0x7fffffff) * sizeof(c_havok_indexed_island_entity *));
+			havok_island_free_array(data, (capacity_and_flags & 0x7fffffff) * sizeof(c_havok_indexed_island_constraint *));
 		}
 	}
 
-	int index_of(c_havok_indexed_island_entity *entity) const
+	int index_of(c_havok_indexed_island_constraint *constraint) const
 	{
 		for (int i = 0; i < size; i++)
 		{
-			if (data[i] == entity)
+			if (data[i] == constraint)
 			{
 				return i;
 			}
@@ -149,7 +142,7 @@ public:
 };
 
 // The original table at 0x414fd0 holds the destructor followed by the five solver methods in order.
-// The pair listener at offset 0x1c uses the table at 0x414fc4.
+// The pair listener is the second base at offset 0x1c.
 class c_havok_simulation_island : public c_havok_island_solver_usage, public c_havok_broadphase_pair_listener
 {
 public:
@@ -157,11 +150,11 @@ public:
 
 	c_havok_simulation_island(long value);
 	virtual ~c_havok_simulation_island();
-	virtual void havok_island_remove_constraint(c_havok_indexed_island_entity *entity);
-	virtual void add(c_havok_indexed_island_entity *entity, const s_havok_constraint_storage_requirements *amount);
-	virtual void remove(c_havok_indexed_island_entity *entity, const s_havok_constraint_storage_requirements *amount);
-	virtual void add_14(long amount);
-	virtual void remove_14(long amount);
+	virtual void havok_island_remove_constraint(c_havok_indexed_island_constraint *constraint);
+	virtual void add(c_havok_indexed_island_constraint *constraint, const s_havok_constraint_info *amount);
+	virtual void remove(c_havok_indexed_island_constraint *constraint, const s_havok_constraint_info *amount);
+	virtual void add_motion_state_bytes(long amount);
+	virtual void remove_motion_state_bytes(long amount);
 
 	virtual void slot_1(void const *pair);
 	virtual void slot_2(void const *pair);
@@ -178,15 +171,15 @@ public:
 	long short_deactivation_time;
 	long long_deactivation_time;
 	s_havok_island_body_array bodies;
-	havok_island_actions longs_4c;
-	s_havok_ordered_island_constraints ordered;
-	havok_island_agents vectors_68;
+	havok_island_actions actions;
+	s_havok_ordered_island_constraints constraints;
+	havok_island_agents agents;
 	island_overlap_pairs pairs_74;
-	island_overlap_pairs pairs_80;
+	island_overlap_pairs pending_pair_additions;
 	island_overlap_pairs pending_pair_removals;
 	char unknown98[0x10];
-	long contact_flags_time;
-	short contact_flags;
+	long cluster_change_time;
+	short cluster_change_flags;
 	char needs_overflow_recovery;
 };
 
@@ -196,9 +189,9 @@ CHECK_OFFSET(c_havok_simulation_island, world, 0x20);
 CHECK_OFFSET(c_havok_simulation_island, dirty, 0x28);
 CHECK_OFFSET(c_havok_simulation_island, can_add_pairs_directly, 0x30);
 CHECK_OFFSET(c_havok_simulation_island, bodies, 0x3c);
-CHECK_OFFSET(c_havok_simulation_island, ordered, 0x58);
+CHECK_OFFSET(c_havok_simulation_island, constraints, 0x58);
 CHECK_OFFSET(c_havok_simulation_island, pending_pair_removals, 0x8c);
-CHECK_OFFSET(c_havok_simulation_island, contact_flags_time, 0xa8);
+CHECK_OFFSET(c_havok_simulation_island, cluster_change_time, 0xa8);
 CHECK_OFFSET(c_havok_simulation_island, needs_overflow_recovery, 0xae);
 CHECK_SIZE(c_havok_simulation_island, 0xb0);
 

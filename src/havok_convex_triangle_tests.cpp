@@ -127,12 +127,12 @@ int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 cons
 		_mm_mul_ps(ys, _mm_shuffle_ps(n, n, 0x55))),
 		_mm_mul_ps(zs, _mm_shuffle_ps(n, n, 0xaa)));
 
-	int outside = _mm_movemask_ps(dots) & 7;
+	int inside_mask = _mm_movemask_ps(dots) & 7;
 	edge_dots = dots;
 	if (orient)
 	{
 		normal = n;
-		if (outside == 7)
+		if (inside_mask == 7)
 		{
 			__m128 d = _mm_mul_ps(n, _mm_sub_ps(first_vertex_b, first_vertex_a));
 			__m128 sum = _mm_add_ss(_mm_shuffle_ps(d, d, 0xaa), _mm_add_ss(_mm_shuffle_ps(d, d, 0x55), d));
@@ -145,7 +145,7 @@ int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 cons
 			}
 		}
 	}
-	return outside;
+	return inside_mask;
 }
 
 // The two tests stay together in this order to match the original code.

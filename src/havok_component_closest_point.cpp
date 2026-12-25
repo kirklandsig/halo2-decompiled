@@ -11,8 +11,7 @@
 
 struct s_batch_contact;
 
-// Receives the contacts that a query finds. The slot of the allocator that is named allocate releases a
-// block.
+// Receives the contacts that a query finds.
 class c_query_collector
 {
 public:
@@ -20,7 +19,7 @@ public:
  virtual void collect(s_batch_contact const *) = 0;
  static void operator delete(void *block)
  {
-  g_havok_memory_allocator->allocate((long)block, 8, 0x1a);
+  g_havok_memory_allocator->release_block((long)block, 8, 0x1a);
  }
  real maximum;
 };
@@ -32,7 +31,7 @@ struct s_query_collector_entries
  ~s_query_collector_entries()
  {
   if (!(capacity_and_flags & 0x80000000))
-   g_havok_memory_allocator->allocate((long)data, (capacity_and_flags & 0x7fffffff) * 0x30, 0x12);
+   g_havok_memory_allocator->release_block((long)data, (capacity_and_flags & 0x7fffffff) * 0x30, 0x12);
  }
 };
 struct s_havok_found_contact;
@@ -54,7 +53,7 @@ public:
  byte unknown08[8];
  s_query_collector_entries entries;
 };
-class c_havok_sphere_shape : public c_a
+class c_havok_sphere_shape : public c_havok_object_base
 {
 public:
  c_havok_sphere_shape(real radius);

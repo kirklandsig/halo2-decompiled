@@ -29,8 +29,8 @@ void cutscene_begin(void);
 void cutscene_end(void);
 void game_finish(void);
 bool player_control_is_look_inverted(void);
-void scenario_ramps_stop_all(void);
-void scenario_ramps_resume_all(void);
+void interpolators_stop_all(void);
+void interpolators_resume_all(void);
 void players_teleport_outside_volume(short trigger_volume_index, short cutscene_flag_index);
 
 /* The search checks up to 128 nearby objects of the requested types and returns a new script
@@ -77,7 +77,7 @@ long flock_find_by_name(long name);
 /* The first selected actor takes over the current script. Mode 0 replaces the actor's queue,
    mode 1 puts the script at the front and mode 2 adds it at the end. */
 void command_script_transfer_to_actor(long ai_index, short mode);
-void command_script_aim_at_player(bool enable);
+void command_script_look_at_player(bool enable);
 void command_script_wait_seconds(real seconds);
 
 /* The value scales how long the script waits for the animation. The flag enables blending
@@ -112,7 +112,7 @@ bool __stdcall projectile_find_first(long *value);
 void __stdcall hud_set_team_waypoint(short navpoint_index, short team_index, short is_object, long target_index, real vertical_offset);
 void __stdcall hud_remove_team_waypoint(short team_index, short is_object, long target_index);
 void __stdcall player_profile_set_invert_look(bool value);
-void scenario_ramps_toggle_last_used(void);
+void interpolators_toggle_last_used(void);
 
 /* The game creates a new weapon for the cutscene. The two marker names identify the attachment
    points on the object and the new weapon, in that order. */
@@ -442,12 +442,12 @@ extern s_hs_builtin_signature const g_hs_command_move_turn_signature;
 extern s_hs_builtin_signature const g_hs_command_start_move_signature;
 extern s_hs_builtin_signature const g_hs_command_move_nearest_signature;
 extern s_hs_builtin_signature const g_hs_command_is_moving_signature;
+extern s_hs_builtin_signature const g_hs_command_look_point_signature;
+extern s_hs_builtin_signature const g_hs_command_look_player_signature;
+extern s_hs_builtin_signature const g_hs_command_look_object_signature;
 extern s_hs_builtin_signature const g_hs_command_aim_point_signature;
 extern s_hs_builtin_signature const g_hs_command_aim_player_signature;
 extern s_hs_builtin_signature const g_hs_command_aim_object_signature;
-extern s_hs_builtin_signature const g_hs_command_target_point_signature;
-extern s_hs_builtin_signature const g_hs_command_target_player_signature;
-extern s_hs_builtin_signature const g_hs_command_target_object_signature;
 extern s_hs_builtin_signature const g_hs_command_face_point_signature;
 extern s_hs_builtin_signature const g_hs_command_face_player_signature;
 extern s_hs_builtin_signature const g_hs_command_face_object_signature;
@@ -705,12 +705,12 @@ extern s_hs_builtin_signature const g_hs_command_888_signature;
 extern s_hs_builtin_signature const g_hs_bloom_enable_overrides_signature;
 extern s_hs_builtin_signature const g_hs_bloom_request_reset_signature;
 extern s_hs_builtin_signature const g_hs_bloom_set_passes_signature;
-extern s_hs_builtin_signature const g_hs_bloom_set_distortion_signature;
+extern s_hs_builtin_signature const g_hs_bloom_set_brightness_threshold_signature;
 extern s_hs_builtin_signature const g_hs_bloom_set_strength_signature;
 extern s_hs_builtin_signature const g_hs_bloom_set_falloff_signature;
 extern s_hs_builtin_signature const g_hs_bloom_set_scale_signature;
 extern s_hs_builtin_signature const g_hs_bloom_set_blending_signature;
-extern s_hs_builtin_signature const g_hs_bloom_set_preserve_signature;
+extern s_hs_builtin_signature const g_hs_bloom_set_discard_destination_signature;
 extern s_hs_builtin_signature const g_hs_bloom_unused_flag_signature;
 extern s_hs_builtin_signature const g_hs_bloom_set_alpha_signature;
 extern s_hs_builtin_signature const g_hs_bloom_set_offset_signature;

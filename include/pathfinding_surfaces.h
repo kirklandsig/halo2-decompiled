@@ -98,8 +98,8 @@ bool pathfinding_sector_has_broken_surface(s_pathfinding_data const *pathfinding
 
 struct s_motion_adjustment_result;
 struct s_motion_adjustment;
-struct s_contact;
-struct s_contact_result;
+struct s_flight_control_input;
+struct s_flight_direction_result;
 struct s_character_flight_recovery;
 
 /* Scales the requested flight velocity and converts it to world space. The velocity changes by at most the
@@ -117,7 +117,7 @@ long __fastcall pathfinding_get_current_block(void);
 
 /* Chooses the direction of the flight animation from the stronger of the two horizontal controls: 1 idle,
    2 right, 3 left, 4 forward, 5 back. */
-void __fastcall character_physics_select_flight_direction(s_contact const *contact, s_contact_result *result);
+void __fastcall character_physics_select_flight_direction(s_flight_control_input const *input, s_flight_direction_result *result);
 
 /* Gives a flying character 1.5 seconds to right itself after a fall, starting without angular velocity. */
 void __fastcall character_physics_start_flight_recovery(s_character_flight_recovery *timer);

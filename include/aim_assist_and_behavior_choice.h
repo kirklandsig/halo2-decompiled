@@ -69,7 +69,7 @@ struct s_sort_globals
 };
 
 struct s_aim_target;
-struct s_entry_pair;
+struct s_weapon_target_reference;
 
 /* Marks the handlers of all behaviors the actor runs now with a new stamp. */
 void __fastcall actor_behavior_stamp_running(long owner_index);
@@ -102,7 +102,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 /* Blends the direction from point to the view ray's hit (128-unit trace) toward the target using the
    primary or secondary weapon score. */
 bool __fastcall player_adjust_shot_direction(
-	long player_index, s_entry_pair *pair, bool primary, point3f *point, vector3f *direction);
+	long player_index, s_weapon_target_reference *marker_target, bool primary, point3f *point, vector3f *direction);
 
 extern s_flag_bits g_actor_behavior_default_types;
 

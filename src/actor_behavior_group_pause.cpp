@@ -6,7 +6,7 @@
 #include "slot_handler.h"
 #include "ai_object_iterators.h"
 #include "actor_behavior_group_pause.h"
-#include "actor_behavior_x87.h"
+#include "actor_behavior_command_script.h"
 
 /* The state of the behavior: the ticks since it started. */
 struct s_slot_70_state

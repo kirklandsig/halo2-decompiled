@@ -14,7 +14,7 @@ void c_havok_prismatic::build(s_havok_solver_input const *input, s_havok_solver_
 	c_query_transform const *second_frame = havok_constraint_get_body_transform(second);
 	{
 		s_havok_rotation_matrix frame;
-		frame.havok_rotation_multiply((hkRotation const *)havok_constraint_get_body_transform(first), (hkRotation const *)frame_b);
+		frame.havok_rotation_multiply((hkRotation const *)havok_constraint_get_body_transform(first), (hkRotation const *)relative_rotation);
 		s_havok_angular_alignment_input angular;
 		angular.error_a = frame.columns.m_col0.m_quad;
 		angular.error_b = second_frame->axes[1];
@@ -65,11 +65,11 @@ void c_havok_prismatic::build(s_havok_solver_input const *input, s_havok_solver_
 	}
 	if (friction > 0.0f)
 	{
-		s_havok_linear_friction_input velocity;
-		velocity.point = point_a.value;
-		velocity.axis = axis.value;
-		velocity.velocity = friction;
-		velocity.result = &results[6].impulse;
-		havok_solver_add_linear_friction(&velocity, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+		s_havok_linear_friction_input friction_row;
+		friction_row.point = point_a.value;
+		friction_row.axis = axis.value;
+		friction_row.friction_limit = friction;
+		friction_row.result = &results[6].impulse;
+		havok_solver_add_linear_friction(&friction_row, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 	}
 }

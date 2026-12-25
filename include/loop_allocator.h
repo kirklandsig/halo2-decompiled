@@ -72,8 +72,6 @@ void loop_allocator_initialize(s_loop_allocator *loop, long size, const char *na
 void loop_allocator_destroy(s_loop_allocator *loop);
 bool game_stage_is_connected_campaign(long stage);
 
-typedef c_ui_list_entry c_unknown_249fa3_entry;
-
 /* Both profile lists use the same callbacks to focus the last profile, refresh visible
    entries after edits or deletions and handle the row that creates a profile. */
 class c_profile_selection_list_base : public c_list_widget_with_items
@@ -95,15 +93,13 @@ public:
 	virtual word const *profile_list_get_display_name(long index, bool append);
 	bool profile_list_prompt_new_name(long controller);
 	void profile_list_on_selection(s_controller_reference **controller, long *item);
-	union { byte requires_online_sign_in; byte is_online_sign_in; };
-	union { bool is_edit_mode; byte field89; };
-	union { bool is_delete_pending; bool needs_delete_refresh; };
+	byte requires_online_sign_in;
+	bool is_edit_mode;
+	bool is_delete_pending;
 	byte unknown8b;
-	union { long cached_edit_index; long previous_edit_index; };
+	long previous_edit_index;
 	c_list_item_handler selection_callback;
 };
-
-typedef c_profile_selection_list_base c_unknown_249fa3_base;
 
 /* Each cached row holds the profile's file index, its settings and space for the display name. */
 struct s_profile_list_entry
@@ -116,7 +112,7 @@ struct s_profile_list_entry
 
 /* The sign-in screen shows four profiles at a time. Slot 0 of the list's table runs
    the deleting destructor, which also destroys the profile selection base. */
-class c_profile_mode_list : public c_unknown_249fa3_base
+class c_profile_mode_list : public c_profile_selection_list_base
 {
 public:
 	c_profile_mode_list(word user_flags);
@@ -124,7 +120,7 @@ public:
 	virtual long get_item_count() { return 4; }
 	virtual void *get_items(long *count);
 
-	c_unknown_249fa3_entry entries[4];
+	c_ui_list_entry entries[4];
 	s_profile_list_entry profiles[4];
 };
 

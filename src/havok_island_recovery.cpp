@@ -135,18 +135,17 @@ void havok_recover_pending_islands()
 						}
 						else
 						{
-							// Here object_state records whether physics was active before teardown.
-							bool object_state = TEST_FIELD_BIT(((s_havok_object_recovery_flags *)object)->is_physics_active);
-							if (object_state)
+							bool was_physics_active = TEST_FIELD_BIT(((s_havok_object_recovery_flags *)object)->is_physics_active);
+							if (was_physics_active)
 								havok_memory_relieve_pressure();
 							object = havok_object_get(candidate);
-							long cleanup_selection = object->havok_component_index;
-							if (cleanup_selection != NONE)
+							long component_index = object->havok_component_index;
+							if (component_index != NONE)
 							{
-								s_havok_component *existing_entry = havok_component_get(cleanup_selection);
-								long index = existing_entry->object_index;
-								existing_entry->~s_havok_component();
-								record_pool_release(g_havok_components, cleanup_selection);
+								s_havok_component *component = havok_component_get(component_index);
+								long index = component->object_index;
+								component->~s_havok_component();
+								record_pool_release(g_havok_components, component_index);
 								s_havok_object *owner = havok_object_get(index);
 								if (*((byte *)owner + 0xc0) & 1)
 								{
@@ -161,7 +160,7 @@ void havok_recover_pending_islands()
 								object->havok_flag = false;
 								(*g_havok_object_count)--;
 							}
-							if (object_state)
+							if (was_physics_active)
 							{
 								// The cleanup flag blocks both calls during recovery.
 								havok_recover_pending_islands();

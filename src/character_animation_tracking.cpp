@@ -231,7 +231,7 @@ void character_physics_track_animation_motion(s_tracked_point *tracked, s_tracki
 
 	s_tracked_point *const *tracked_reference = &tracked;
 	character_physics_check_animation_alignment(*tracked_reference, state, output);
-	real rate = g_game_time_globals->rate;
+	real rate = g_game_time_globals->seconds_per_tick;
 	long ticks = g_game_time_globals->ticks_per_second;
 	vector3f_add_scaled((vector3f const *)&state->target_position, &state->velocity, rate, &velocity);
 	vector3d_from_points3d(&state->physics_origin, (point3f const *)&velocity, &velocity);
@@ -239,12 +239,12 @@ void character_physics_track_animation_motion(s_tracked_point *tracked, s_tracki
 	vector3d_from_points3d((point3f const *)&state->velocity, (point3f const *)&velocity, &delta);
 	(void)delta.i; /* read without effect, to match the original's code */
 	real length_squared = length_sq3f(&delta);
-	limit = g_game_time_globals->rate * 0.5f;
+	limit = g_game_time_globals->seconds_per_tick * 0.5f;
 	if (!(limit * limit > length_squared) &&
 		tracked->location.graph_index == state->location.graph_index &&
 		tracked->location.animation_index == state->location.animation_index)
 	{
-		real scale = limit / ((real)sqrt(length_squared) * g_game_time_globals->rate);
+		real scale = limit / ((real)sqrt(length_squared) * g_game_time_globals->seconds_per_tick);
 
 		vector3f correction;
 		local_scale3d(&delta, scale, &correction);

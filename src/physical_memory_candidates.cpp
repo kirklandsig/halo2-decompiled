@@ -7,7 +7,7 @@
 #include "physical_memory_candidates.h"
 
 /* This view of s_block_candidate reads the most recent use of any block in the span and its page count. */
-struct s_physical_block_view
+struct s_block_candidate_view
 {
 	byte unknown00[4];
 	dword time;
@@ -20,7 +20,7 @@ struct s_physical_block_view
    the original's code. */
 #pragma auto_inline(off)
 // @retail 0x13d320
-bool physical_memory_candidate_is_better(s_physical_object const *physical, s_physical_block_view const *a, s_physical_block_view const *b)
+bool physical_memory_candidate_is_better(s_page_cache_allocator const *physical, s_block_candidate_view const *a, s_block_candidate_view const *b)
 {
 	bool result = false;
 	dword age_a = physical->time - a->time;

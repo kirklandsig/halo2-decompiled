@@ -18,7 +18,7 @@ bool __fastcall real_approach_with_acceleration(
 
 /* unit_update_aim_and_look passes the angular velocity from one tick to the next in position. */
 void __fastcall vector3f_turn_with_acceleration(
-	vector3f *forward, vector3f const *target, real rate, vector3f *position, real max_angle, real scale);
+	vector3f *forward, vector3f const *target, real time_step, vector3f *angular_velocity, real speed_limit, real acceleration_limit);
 
 byte __fastcall real_pack_byte_rounded_down(real lo, real hi, real value);
 

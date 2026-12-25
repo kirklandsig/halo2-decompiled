@@ -75,7 +75,7 @@ hash_table *g_font_glyph_lookup_table;
 s_record_pool *g_font_glyph_records;
 s_record_pool *g_font_cache_predictions;
 s_record_pool *g_font_cache_pixel_records;
-s_physical_object *g_font_cache_pixel_allocator;
+s_page_cache_allocator *g_font_cache_pixel_allocator;
 byte *g_font_cache_pixel_buffer;
 long g_font_cache_frame_count;
 
@@ -136,7 +136,7 @@ PRIVATE long font_cache_read(long font_index, void *buffer, long size, dword off
 
 /* Starts a new frame for the pixel buffer: its clock advances, and sizes for which there was no room in the
    last frame may be asked for again. */
-static inline void font_pixels_memory_new_frame(s_physical_object *physical)
+static inline void font_pixels_memory_new_frame(s_page_cache_allocator *physical)
 {
 	if (physical->time == 0x7fffffff)
 	{
@@ -577,9 +577,9 @@ PRIVATE bool __stdcall font_cache_pixels_locked(long pixels_index);
 
 /* Makes the allocator of the pixel buffer: 0x780 pages of 16 bytes in at most 0x200 blocks. The 0x30fc bytes
    hold the allocator and the pool of its blocks. */
-static __forceinline s_physical_object *font_pixels_memory_create(c_data_allocator *allocator)
+static __forceinline s_page_cache_allocator *font_pixels_memory_create(c_data_allocator *allocator)
 {
-    s_physical_object *physical = (s_physical_object *)allocator->allocate(0x30fc);
+    s_page_cache_allocator *physical = (s_page_cache_allocator *)allocator->allocate(0x30fc);
     physical_memory_allocator_setup(physical, "font pixel data", 0x780, 4, 0x200,
         font_cache_pixels_delete, font_cache_pixels_locked, 0, allocator);
     return physical;
@@ -598,11 +598,11 @@ void font_cache_pixels_initialize(void)
 
 	g_font_cache_pixel_records = data_new_inlined("font pixel data", 0x200, sizeof(s_font_pixels), 0, g_memory_virtual_allocator);
 
-	s_physical_object *physical = font_pixels_memory_create(g_memory_virtual_allocator);
+	s_page_cache_allocator *physical = font_pixels_memory_create(g_memory_virtual_allocator);
 	g_font_cache_pixel_allocator = physical;
 	// State 2 favors the greatest age per page, measured since the most recent use in each span.
 	// Written this way to match the original's code.
-	(*(s_physical_object *const *)&g_font_cache_pixel_allocator)->state = 2;
+	(*(s_page_cache_allocator *const *)&g_font_cache_pixel_allocator)->state = 2;
 
 	data_make_valid_inlined(g_font_cache_pixel_records);
 }
@@ -613,7 +613,7 @@ void font_cache_pixels_dispose(void)
 {
 	if (g_font_cache_pixel_allocator)
 	{
-		// This is the allocator field of s_physical_object.
+		// This is the allocator field of s_page_cache_allocator.
 		(*(c_data_allocator **)((byte *)g_font_cache_pixel_allocator + 0x6c))->deallocate(g_font_cache_pixel_allocator);
 		g_font_cache_pixel_allocator = NULL;
 	}

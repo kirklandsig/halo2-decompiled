@@ -9,7 +9,7 @@
 #include "units.h"
 #include "unit_seat_filters.h"
 #include "swarm.h"
-#include "swarm_sse.h"
+#include "swarm_update.h"
 
 /* a seat filter of the scenario: an object definition and a bit for each of its seats that is allowed */
 struct s_seat_filter

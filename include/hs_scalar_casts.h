@@ -6,7 +6,7 @@
 union script_value;
 
 /* A real or long integer converts to true only if all 32 bits are zero. Negative zero converts to false. */
-script_value __stdcall hs_cast_number_to_boolean(script_value v);
+script_value __stdcall hs_cast_dword_is_zero(script_value v);
 
 script_value __stdcall hs_cast_short_is_zero(script_value v);
 script_value __stdcall hs_cast_string_is_empty(script_value v);

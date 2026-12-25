@@ -252,7 +252,7 @@ void biped_lunge_step(
 			   The estimate allows six ticks for acceleration and braking. */
 			real distance = s->limit != 0.0f ? MIN(target_distance, s->limit) : target_distance;
 			real speed = s->fast ? 12.0f : 8.0f;
-			real step = PIN(distance * 0.375f, 0.001f, g_game_time_globals->rate * speed);
+			real step = PIN(distance * 0.375f, 0.001f, g_game_time_globals->seconds_per_tick * speed);
 			real up = 0.5f * (step * 4.0f);
 			real third = step * (1.0f / 3.0f);
 			real down = 0.5f * ((step - third) * 3.0f);
@@ -272,13 +272,13 @@ void biped_lunge_step(
 			real length = magnitude3d(&delta);
 			if (length > 0.001f)
 				vector3f_scale(&delta, target_distance / length, &delta);
-			vector3f_scale(a, (g_game_time_globals->rate * ticks) * lead, &s->impulse);
+			vector3f_scale(a, (g_game_time_globals->seconds_per_tick * ticks) * lead, &s->impulse);
 			vector3f_add(&delta, &s->impulse, &delta);
 
 			real length2 = magnitude3d(&delta);
 			real distance2 = s->limit != 0.0f ? MIN(length2, s->limit) : length2;
 			speed = s->fast ? 12.0f : 8.0f;
-			step = PIN(distance2 * 0.375f, 0.001f, g_game_time_globals->rate * speed);
+			step = PIN(distance2 * 0.375f, 0.001f, g_game_time_globals->seconds_per_tick * speed);
 			up = 0.5f * (step * 4.0f);
 			real down2 = 0.5f * ((step - step * (1.0f / 3.0f)) * 3.0f);
 			real ticks2 = 6.0f;
@@ -320,16 +320,16 @@ void biped_lunge_step(
 	{
 		real distance = s->distance;
 		real speed = s->fast ? 12.0f : 8.0f;
-		real step = PIN(distance * 0.375f, 0.001f, g_game_time_globals->rate * speed);
+		real step = PIN(distance * 0.375f, 0.001f, g_game_time_globals->seconds_per_tick * speed);
 		real gain = step * (1.0f / 3.0f);
 		real drop = step * (1.0f / 3.0f);
 		real count = (real)s->counter;
-		real along = dot3f(q, &s->direction) * g_game_time_globals->rate;
+		real along = dot3f(q, &s->direction) * g_game_time_globals->seconds_per_tick;
 		real settle = 0.5f * ((step - drop) * 3.0f);
 		vector3f base = s->counter == 0 ? *g_real_math_zero_vector3d : *q;
 		real stop = 0.5f * ((along - drop) * 3.0f);
 		stop = MAX(0.0f, stop);
-		vector3f_scale(&base, g_game_time_globals->rate, &base);
+		vector3f_scale(&base, g_game_time_globals->seconds_per_tick, &base);
 		real remaining = (real)sqrt(distance_squared(&s->target, pos));
 
 		if (step <= 0.001f)
@@ -357,7 +357,7 @@ void biped_lunge_step(
 		}
 		else
 		{
-			real slow = PIN(s->alignment * 1.5, 0.75, 3.5) * g_game_time_globals->rate;
+			real slow = PIN(s->alignment * 1.5, 0.75, 3.5) * g_game_time_globals->seconds_per_tick;
 			vector3f heading = base;
 			real base_speed = magnitude3d(&base);
 			real heading_length = vector3f_normalize_get_length(&heading);
@@ -537,7 +537,7 @@ real biped_ragdoll_get_settle_fraction(void *data)
 	real result = 1.0f;
 	if (state->time != NONE)
 	{
-		real elapsed = (g_game_time_globals->game_time - state->time) * g_game_time_globals->rate * 0.8f;
+		real elapsed = (g_game_time_globals->game_time - state->time) * g_game_time_globals->seconds_per_tick * 0.8f;
 		result = PIN(elapsed, 0.0f, 1.0f);
 	}
 	return result;
@@ -552,7 +552,7 @@ real biped_ragdoll_node_offset_weight(void *data)
 	real result = 0.0f;
 	if (state->time != NONE)
 	{
-		result = (g_game_time_globals->game_time - state->time) * g_game_time_globals->rate * 6.6666665f;
+		result = (g_game_time_globals->game_time - state->time) * g_game_time_globals->seconds_per_tick * 6.6666665f;
 		result = PIN(1.0f - result, 0.0f, 1.0f);
 	}
 	return result;
@@ -708,7 +708,7 @@ PRIVATE inline bool direction_faces_up(vector3f const *direction)
  return dot3f(up, direction) > 0.5f;
 }
 
-// Tracks support for a fallen biped using s_character_physics_update_input_datum_a.
+// Tracks support for a fallen biped using s_character_physics_contact_input.
 // While attached, the biped follows its stored pose relative to a platform node. It detaches if the
 // platform disappears or the biped's up axis tilts at least 60 degrees from vertical.
 // input is cast at each use: with a typed local the original compiler makes other code.
@@ -777,7 +777,7 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
     }
    }
    bool found;
-   s_havok_component_element48 *contact;
+   s_havok_component_contact *contact;
    if (selected != NONE)
    {
     contact = &component->contacts.data[selected];
@@ -863,7 +863,7 @@ counters_done:
 #include "vector_magnitudes.h"
 #include <xmmintrin.h>
 
-class c_havok_sphere_shape : public c_a
+class c_havok_sphere_shape : public c_havok_object_base
 {
 public:
  c_havok_sphere_shape(real radius);
@@ -1040,7 +1040,7 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
   bool valid = true;
   for (long i = 0; i < count; i++)
   {
-   s_havok_component_element48 *contact = &component->contacts.data[i];
+   s_havok_component_contact *contact = &component->contacts.data[i];
    if (contact->component_b != NONE && contact->object_index_b != ((s_biped_movement_input const *)input)->support_object_index)
    {
     valid = false;

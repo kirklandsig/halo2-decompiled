@@ -95,7 +95,7 @@ s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray
 }
 
 // The caller supplies a full hit record starting at out, with its fraction set to the cutoff.
-s_havok_sphere_set_hit c_sphere_set_shape::find_point(void const *query, __m128 *out) const
+s_havok_sphere_set_hit c_sphere_set_shape::cast_ray(void const *query, __m128 *out) const
 {
 	return ((c_havok_multisphere_ray_query const *)this)->havok_multisphere_cast_ray(
 		(s_havok_multisphere_segment const *)query, (s_havok_multisphere_ray_hit *)out);

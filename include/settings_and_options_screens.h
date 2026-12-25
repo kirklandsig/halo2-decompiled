@@ -148,7 +148,7 @@ bool __fastcall emblem_widget_is_outside_bounds(s_picture_widget_view *widget);
 /* The bounds argument holds the player's appearance. The team is b and the bitmap index is a. Bit 1 of the
    definition hides the emblem when the index is missing. */
 void __fastcall emblem_widget_set_appearance(
-	s_picture_widget_view *widget, short b, short a, void const *bounds);
+	s_picture_widget_view *widget, short team_index, short bitmap_index, void const *appearance);
 
 long __fastcall y_menu_friends_list_is_current(s_y_menu_friends_screen_view *screen);
 

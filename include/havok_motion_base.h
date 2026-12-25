@@ -11,7 +11,7 @@ struct s_havok_motion_allocation;
 void __cdecl havok_motion_free_storage(s_havok_motion_allocation *object);
 
 // Motion allocations use tag 0x29. The object records its block size for havok_motion_free_storage.
-#define OBJECT_NEW_3114B0_ALLOCATE \
+#define HAVOK_OBJECT_NEW_ALLOCATE \
 	static __forceinline void *operator new(unsigned int size) \
 	{ \
 		c_havok_referenced_object *object = (c_havok_referenced_object *)g_havok_block_allocator->allocate_block(size, 0x29); \
@@ -19,8 +19,8 @@ void __cdecl havok_motion_free_storage(s_havok_motion_allocation *object);
 		return object; \
 	}
 
-#define OBJECT_NEW_3114B0 \
-	OBJECT_NEW_3114B0_ALLOCATE \
+#define HAVOK_OBJECT_NEW \
+	HAVOK_OBJECT_NEW_ALLOCATE \
 	static void operator delete(void *object) \
 	{ \
 		havok_motion_free_storage((s_havok_motion_allocation *)object); \
@@ -81,10 +81,6 @@ public:
 	{
 		c_motion_inertia_word scalar_inverse_inertia;
 		float inverse_inertia;
-		float scale;
-		float mass;
-		float reciprocal;
-		float value;
 	};
 	union { long linear_damping_rate; float linear_damping; };
 	union { long angular_damping_rate; float angular_damping; };
@@ -114,7 +110,7 @@ public:
 	{
 		__m128 local_centre_inverse_mass;
 		__m128 local_point;
-		struct { float local_centre_xyz[3]; union { float inverse_mass; float scale; }; };
+		struct { float local_centre_xyz[3]; float inverse_mass; };
 	};
 	union
 	{
@@ -123,8 +119,8 @@ public:
 		struct
 		{
 			c_motion_orientation rotation;
-			union { __m128 world_linear_velocity; __m128 sum; s_havok_motion_velocity_vector linear_velocity; s_havok_motion_velocity_vector velocity; };
-			union { __m128 world_angular_velocity; __m128 scaled_sum; s_havok_motion_velocity_vector angular_velocity; s_havok_motion_velocity_vector turning_velocity; };
+			union { __m128 world_linear_velocity; s_havok_motion_velocity_vector linear_velocity; s_havok_motion_velocity_vector velocity; };
+			union { __m128 world_angular_velocity; s_havok_motion_velocity_vector angular_velocity; };
 			union { __m128 previous_centre_and_sweep; struct { float previous_centre_xyz[3]; float angular_sweep_distance; }; };
 			union { __m128 world_centre_and_fraction; __m128 position; __m128 centre; __m128 mass_centre; c_motion_point point_in_world; };
 			union
@@ -141,7 +137,7 @@ struct s_havok_motion_output;
 struct s_havok_sphere_solver_result;
 struct s_havok_inverse_inertia_diagonal;
 
-// The abstract motion occupies 0xc0 bytes. Its original virtual table is at 0x414328.
+// The abstract motion occupies 0xc0 bytes.
 class c_motion_dispatch : public c_motion_fields
 {
 public:
@@ -161,10 +157,10 @@ public:
 	virtual void set_mass(float value);
 	virtual void havok_motion_set_inverse_mass(float value);
 	virtual void inertia(__m128 *out) const = 0;
-	virtual void get_inverse_inertia(__m128 *out) const = 0;
+	virtual void get_world_inertia(__m128 *out) const = 0;
 	virtual void set_inertia(float const *rows) = 0;
 	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *info) = 0;
-	virtual void inertia_world(__m128 *out) const = 0;
+	virtual void inverse_inertia_local(__m128 *out) const = 0;
 	virtual void inverse_inertia_world(__m128 *out) const = 0;
 	virtual void set_local_centre(__m128 const *value);
 	virtual void store_position(__m128 const *value);

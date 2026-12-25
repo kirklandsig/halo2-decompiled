@@ -115,9 +115,9 @@ struct s_sound_driver_globals
 	LPDIRECTSOUND direct_sound;
 	c_sound_driver_effects *effects;
 	byte unknown2ab8[4];
-	real volume_a;
-	real volume_b;
-	real volume_c;
+	real direct_gain;
+	real direct_hf_gain;
+	real reverb_gain;
 	real volume_d;
 	long filter_cutoff;
 	real filter_gain;
@@ -129,14 +129,14 @@ struct s_sound_effect_parameters
 {
 	bool dirty;
 	byte unknown01[3];
-	long room;
-	long room_hf;
 	long direct;
 	long direct_hf;
+	long room;
+	long room_hf;
 	real room_rolloff;
-	long unknown74;
+	long obstruction_hf_level;
 	real obstruction_lf_ratio;
-	long unknown7c;
+	long occlusion_hf_level;
 	real occlusion_lf_ratio;
 	long filter_cutoff;
 	real filter_gain;

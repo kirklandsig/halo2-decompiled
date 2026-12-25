@@ -389,7 +389,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
         SET_FLAG(input_sample->action_buttons, 16, button_frames[7] != 0);
         SET_FLAG(input_sample->action_buttons, 21, offhand_fire_frames != 0);
         SET_FLAG(input_sample->action_buttons, 17, offhand_fire_frames != 0);
-        if (g_current_game_options->state != 2) SET_FLAG(input_sample->action_buttons, 29, button_frames[mapped_input.b_button_action_index] != 0);
+        if (g_game_globals->game_type != 2) SET_FLAG(input_sample->action_buttons, 29, button_frames[mapped_input.b_button_action_index] != 0);
         SET_FLAG(input_sample->action_buttons, 11, offhand_fire_frames != 0);
         SET_FLAG(input_sample->action_buttons, 14, offhand_fire_frames != 0);
         SET_FLAG(input_sample->action_buttons, 26, button_frames[6] != 0);

@@ -64,7 +64,7 @@ PLACES = [("c_window_channel", "focus", "%d + (int)offsetof(c_window_channel, cu
           ("hkRigidBody", "m_motion", keys.MOTION), ("c_havok_body_motion_state", "m_angular_velocity", keys.TUMBLES),
           ("c_havok_body_motion_state", "m_linear_velocity", keys.FLIES)]
 PLACES += [(struct, field, dict((name, where) for name, where, _ in trouble.SCENE_BEGINS)[name]) for struct, field, name in (
-    ("s_ai_globals", "vocalizations_enabled", "g_ai_shared_state"), ("s_game_options_view", "includes_camera_visibility", "g_current_game_options"), ("s_looping_sound_globals", "allows_cutscene_loops", "g_object_looping_sound_globals"))]
+    ("s_ai_globals", "vocalizations_enabled", "g_ai_shared_state"), ("s_game_globals", "includes_camera_visibility", "g_game_globals"), ("s_looping_sound_globals", "allows_cutscene_loops", "g_object_looping_sound_globals"))]
 SIZES = [("s_input_controller_sample", evening.INPUT_STATE_SIZE), ("s_player_slot_view", evening.SLOT_SIZE),
          ("s_havok_component", keys.BODY_SIZE)]
 

@@ -11,8 +11,8 @@
 #define MAXIMUM_PATH_SIZE 256
 
 /* The search returns files by default. Flag 2 selects directories instead and flag 4 overrides it to
-   return both. Flag 1 descends into matching directories. path names the current directory and root is
-   the pattern that names must match. The starting directory uses handle slot 0 and there is no check
+   return both. Flag 1 descends into matching directories. path names the current directory.
+   The starting directory uses handle slot 0 and there is no check
    before descending past slot 15. */
 struct s_file_search
 {
@@ -20,21 +20,12 @@ struct s_file_search
 	short depth;
 	short location;
 	char path[256];
-	char root[256];
+	char pattern[256];
 	HANDLE handles[16];
 	WIN32_FIND_DATA data;
 };
 
-/* A reference to a file (bit 0 of flags set) or a directory. files.h has the same bytes as
-   s_file_path_record. */
-struct file_reference_data
-{
-	dword signature;
-	word flags;
-	word location;
-	char path[256];
-	byte unknown108[8];
-};
+#include "files.h"
 
 struct s_file_time
 {
@@ -78,9 +69,9 @@ static inline char *csstrncpy(char *destination, const char *source, long size)
 	return destination;
 }
 
-// Sets up a search in a directory for names that match the pattern root.
+// Sets up a search in a directory for names that match the pattern.
 // @retail 0x136f00
-void file_search_begin(s_file_search *find, dword flags, file_reference_data *directory, const char *root)
+void file_search_begin(s_file_search *find, dword flags, s_file_reference *directory, const char *pattern)
 {
 	for (long i = 0; i < 16; i++)
 	{
@@ -90,7 +81,7 @@ void file_search_begin(s_file_search *find, dword flags, file_reference_data *di
 	find->depth = 0;
 	find->location = directory->location;
 	csstrncpy(find->path, directory->path, MAXIMUM_PATH_SIZE);
-	csstrncpy(find->root, root, MAXIMUM_PATH_SIZE);
+	csstrncpy(find->pattern, pattern, MAXIMUM_PATH_SIZE);
 }
 
 // Closes the handles that a file search still holds open.
@@ -112,7 +103,7 @@ void file_search_end(s_file_search *find)
 // Finds the next file or directory. False when there is none left. time is optional and gets the time of the
 // last write. The pattern must also match the names of the subdirectories that the search goes into.
 // @retail 0x137000
-bool file_search_next(s_file_search *find, file_reference_data *file, s_file_time *time)
+bool file_search_next(s_file_search *find, s_file_reference *file, s_file_time *time)
 {
 	short depth = find->depth;
 	char buffer[256] = {0};
@@ -126,7 +117,7 @@ bool file_search_next(s_file_search *find, file_reference_data *file, s_file_tim
 		if (*handle == INVALID_HANDLE_VALUE)
 		{
 			file_path_make_absolute(path, buffer);
-			find_files_path_append(buffer, find->root);
+			find_files_path_append(buffer, find->pattern);
 			*handle = FindFirstFileA(buffer, data);
 			if (*handle == INVALID_HANDLE_VALUE)
 			{
@@ -255,49 +246,47 @@ void file_path_string_cut_last_part(char *path)
 	path[index] = 0;
 }
 
-// Splits a path in place. With flag set, a gets the file name and b the extension. Otherwise both stay
-// empty. c gets the directory path and d points just past its last backslash. The scan skips character 0,
-// so a directory without a backslash after that character leaves d empty.
+// Splits a path in place, skipping character zero and leaving the name and extension empty for directories.
 // @retail 0x137400
-void file_path_string_separate_parts(char *path, char **a, char **b, char **c, char **d, bool flag)
+void file_path_string_separate_parts(char *path, char **name, char **extension, char **directory, char **directory_name, bool is_file)
 {
 	short length = (short)strlen(path);
 	char *end = path + length;
-	*c = end;
-	*d = end;
-	*a = end;
-	*b = end;
+	*directory = end;
+	*directory_name = end;
+	*name = end;
+	*extension = end;
 	for (short i = length; i > 0; i--)
 	{
 		char *p = &path[i];
 		if (*p == '.')
 		{
-			if (flag && **a == 0 && **b == 0)
+			if (is_file && **name == 0 && **extension == 0)
 			{
 				*p = 0;
-				*b = p + 1;
+				*extension = p + 1;
 			}
 		}
 		else if (*p == '\\')
 		{
-			if (flag && **a == 0)
+			if (is_file && **name == 0)
 			{
 				*p = 0;
-				*a = p + 1;
+				*name = p + 1;
 			}
-			else if (**d == 0)
+			else if (**directory_name == 0)
 			{
-				*d = p + 1;
+				*directory_name = p + 1;
 			}
 		}
 	}
-	if (flag && **a == 0)
+	if (is_file && **name == 0)
 	{
-		*a = path;
+		*name = path;
 	}
-	else if (*a != path)
+	else if (*name != path)
 	{
-		*c = path;
+		*directory = path;
 	}
 }
 
@@ -330,7 +319,7 @@ void file_path_make_absolute(const char *path, char *dest)
 // Fills an array with what a search with these flags finds in a directory. Returns the number of references,
 // at most maximum_count.
 // @retail 0x136770
-long file_search_list_files(dword flags, file_reference_data *directory, long maximum_count, file_reference_data *files)
+long file_search_list_files(dword flags, s_file_reference *directory, long maximum_count, s_file_reference *files)
 {
 	s_file_search find;
 	long count = 0;

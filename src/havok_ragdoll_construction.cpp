@@ -9,7 +9,7 @@ CHECK_OFFSET(c_havok_ragdoll, results, 0x98);
 
 // @retail 0x312d50
 c_havok_ragdoll::c_havok_ragdoll(s_havok_ragdoll_description const *description)
-	: havok_rigid_constraint(description)
+	: c_havok_rigid_constraint(description)
 {
 	import_fields(description);
 }

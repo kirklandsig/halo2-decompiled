@@ -12,11 +12,11 @@
 #include "animation_playback_sampling.h"
 #include "animation_frame_motion.h"
 
-struct s_anim_data;
+struct s_animation_motion_data;
 
 // For multiple frames, the average uses one fewer interval than the frame count for movement
 // and the full frame count for turn.
-PRIVATE __forceinline void animation_get_average_motion(s_anim_data *data, vector3f *movement, real *turn)
+PRIVATE __forceinline void animation_get_average_motion(s_animation_motion_data *data, vector3f *movement, real *turn)
 {
  animation_compute_average_movement(data, movement, turn);
 }
@@ -44,7 +44,7 @@ bool __stdcall animation_blend_by_input(s_animation_state *state, long object_in
    vector3f average_movement;
    real average_turn;
    c_animation_channel_data_get(primary, &animation_data);
-   animation_get_average_motion((s_anim_data *)&animation_data, &average_movement, &average_turn);
+   animation_get_average_motion((s_animation_motion_data *)&animation_data, &average_movement, &average_turn);
    real control_length_squared = control->i * control->i + control->j * control->j + control->k * control->k;
    if (control_length_squared > 0.0f)
    {

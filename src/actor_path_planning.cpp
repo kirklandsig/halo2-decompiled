@@ -106,10 +106,10 @@ struct s_moving_unit_request
 };
 
 /* Marks arrival. Cover goals count as reached, as do squad firing positions within the radius plus 0.2.
-   With unknown set, a flying biped requests a perch (goal 6) or, if allowed, a landing (goal 4,
+   With allow_flight_landing set, a flying biped requests a perch (goal 6) or, if allowed, a landing (goal 4,
    position flag 0x40). Failure to find the target or dispatch the request changes arrival to failure. */
 // @retail 0x1f8780
-void actor_on_path_arrival(long actor_index, bool unknown)
+void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	long type = 0;
@@ -135,7 +135,7 @@ void actor_on_path_arrival(long actor_index, bool unknown)
 		}
 	}
 
-	if (unknown)
+	if (allow_flight_landing)
 	{
 		s_moving_object_header *header = &((s_moving_object_header *)g_object_headers->data)[actor->unit_index & 0xffff];
 
@@ -244,11 +244,11 @@ struct s_path_radius_element
 	real radius;
 };
 
-static inline void path_source_set_point(s_path_source *source, s_path_point const *point, long unknown24)
+static inline void path_source_set_point(s_path_source *source, s_path_node_position const *point, long start_sector_index)
 {
 	source->has_point = true;
 	source->point = *point;
-	source->start_node_index = unknown24;
+	source->start_node_index = start_sector_index;
 }
 
 /* Sets the search origin and clearance radius. Drivers use the vehicle and its radius if positive.
@@ -280,16 +280,16 @@ void actor_initialize_path_source(long actor_index, s_path_source *source)
 	path_source_initialize(source, radius, actor->can_cross_broken_surfaces, object_index, unknown4c);
 	if (actor->is_flying)
 	{
-		s_path_point point;
+		s_path_node_position point;
 
 		point.point = actor->position;
-		point.cluster_index = NONE;
+		point.output_index = NONE;
 		path_source_set_point(source, &point, NONE);
 	}
 	else
 	{
 		actor_update_path_location(actor_index);
-		path_source_set_point(source, &actor->location, actor->sector_index);
+		path_source_set_point(source, &actor->path_location, actor->sector_index);
 	}
 }
 
@@ -448,10 +448,10 @@ static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *
 }
 
 /* Passengers lose their goal and return false. Stopping, having no goal or confirming arrival
-   with triple the usual radius can return true without a search. unknown supplies an existing
+   with triple the usual radius can return true without a search. existing_search supplies an existing
    search or is 0. Route modes 0, 1 and 2 use sectors, flight and a direct perch step respectively. */
 // @retail 0x1f8a70
-bool __stdcall actor_plan_path(long actor_index, long unknown)
+bool __stdcall actor_plan_path(long actor_index, long existing_search)
 {
 	bool result;
 	if (actor_get(actor_index)->is_passenger)
@@ -496,7 +496,7 @@ bool __stdcall actor_plan_path(long actor_index, long unknown)
 			}
 			actor->route_status = 0;
 			*((bool *)actor + 0x5d2) = false;
-			s_path_search_state *path = (s_path_search_state *)unknown;
+			s_path_search_state *path = (s_path_search_state *)existing_search;
 			bool direct = false;
 			if (!goal_from_target_kind(actor_index, actor, &route_mode, &direct))
 			{

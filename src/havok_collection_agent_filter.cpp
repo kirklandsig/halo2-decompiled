@@ -41,8 +41,8 @@ void c_havok_collection_agent::havok_collection_agent_update_filter(s_havok_list
 	long key = shape->first_key();
 	for (long n = 0; n < count; n++)
 	{
-		child.key = (long)shape->child(key, &buffer);
-		child.index = key;
+		child.shape = (long)shape->child(key, &buffer);
+		child.key = key;
 		long found = index_of_key(key);
 		if (context->filter->accept(context, other, description, (c_havok_indexed_shape_list const *)shape, key).value)
 		{
@@ -52,7 +52,7 @@ void c_havok_collection_agent::havok_collection_agent_update_filter(s_havok_list
 				children.last_slot().key = key;
 				long manager = contact_manager;
 				s_havok_list_agent_dispatcher *table = context->dispatcher;
-				long first = ((c_havok_child_dispatch_shape *)child.key)->type();
+				long first = ((c_havok_child_dispatch_shape *)child.shape)->type();
 				long second = (*other)->type();
 				s_havok_list_agent_factory handler = table->handlers[first][second];
 				children.last_slot().child = handler(&child, other, context, manager);

@@ -31,7 +31,7 @@ bool __fastcall actor_request_grenade_throw(long actor_index);
 
 /* object_index is the removed actor's index. Clears the support ally if it matches and notifies each
    running behavior. Only the first four levels get their slot. */
-void __fastcall actor_on_actor_removed(long actor_index, long object_index);
+void __fastcall actor_on_actor_removed(long actor_index, long removed_actor_index);
 
 /* Checks whether the unit or at least one swarm member has an enabled root object. */
 bool __fastcall actor_can_activate(long actor_index);

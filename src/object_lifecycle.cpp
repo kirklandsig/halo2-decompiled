@@ -424,7 +424,7 @@ void __stdcall objects_update_active_clusters(dword const *previous, dword const
                         else if (!(bool)((((s_object_common_datum *)object)->object_flags >> 1) & 1))
                         {
                             object_make_inactive(object_index);
-                            havok_component_contacts_mark2(((s_object_common_datum *)object)->havok_component_index);
+                            havok_component_mark_islands_cluster_exited(((s_object_common_datum *)object)->havok_component_index);
                         }
                     }
                 }
@@ -433,7 +433,7 @@ void __stdcall objects_update_active_clusters(dword const *previous, dword const
             {
                 byte *object = ((s_object_visibility_header_ab *)g_object_headers->data)[object_index & 0xffff].object;
                 object_make_active(object_index);
-                havok_component_contacts_mark1(((s_object_common_datum *)object)->havok_component_index);
+                havok_component_mark_islands_cluster_entered(((s_object_common_datum *)object)->havok_component_index);
             }
         }
     }

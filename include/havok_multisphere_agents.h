@@ -23,28 +23,12 @@ struct s_havok_linear_cast_query
 	long path_length;
 };
 
-struct s_havok_agent_contact_point
-{
-	__m128 position;
-	__m128 normal;
-	long unknown20[4];
-};
+#include "havok_collision_output.h"
 
-struct s_havok_agent_contact_points
-{
-	s_havok_agent_contact_point *data;
-	long count;
-};
-
-struct s_havok_collision_output
-{
-	s_havok_agent_contact_points *points;
-};
-
-class c_havok_symmetric_multisphere_agent : public c_havok_multisphere_agent
+class c_havok_multisphere_agent_swapped : public c_havok_multisphere_agent
 {
 public:
-	c_havok_symmetric_multisphere_agent(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager)
+	c_havok_multisphere_agent_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager)
 		: c_havok_multisphere_agent(b, a, input, manager)
 	{
 	}
@@ -52,7 +36,7 @@ public:
 	virtual void havok_multisphere_agent_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
 	virtual void havok_multisphere_agent_linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
 	virtual void havok_multisphere_agent_collect_contacts(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	virtual void is_symmetric(bool *result) { *result = true; }
+	virtual void is_swapped(bool *result) { *result = true; }
 };
 
 void __cdecl havok_multisphere_query_penetrations_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, c_havok_collision_body_pair_collector *collector);

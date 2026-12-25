@@ -25,9 +25,9 @@ c_havok_world_shape_owner::c_havok_world_shape_owner(s_havok_world_object_descri
 
 // Compare the rotation and each translation coordinate separately. Ignore the fourth lane.
 // @retail 0x312630
-s_havok_matrix_comparison_result s_havok_query_transform::equal_within(s_havok_query_transform const &other, float tolerance) const
+s_havok_bool_result s_havok_query_transform::equal_within(s_havok_query_transform const &other, float tolerance) const
 {
-	return s_havok_matrix_comparison_result(rotation.equal_within(other.rotation, tolerance).value &&
+	return s_havok_bool_result(rotation.equal_within(other.rotation, tolerance).value &&
 		(_mm_movemask_ps(_mm_cmplt_ps(_mm_set1_ps(tolerance), _mm_and_ps(_mm_sub_ps(translation, other.translation),
 		*(__m128 const *)havok_vector_absolute_mask))) & 7) == 0);
 }
@@ -43,16 +43,15 @@ void c_havok_placed_query_shape::havok_query_shape_get_description(s_havok_place
 	description->transform.translation = transform.translation;
 }
 
-// Here the rigid body pointer refers to a placed query shape. The shape must belong to a world
-// because the new bounds include that world's collision tolerance.
+// The new bounds include the collision tolerance of the world that owns the query shape.
 // @retail 0x3126f0
-void hkRigidBody::pose_write(hkTransform const &transform)
+void hkRigidBody::query_shape_set_transform(hkTransform const &transform)
 {
 	c_havok_placed_query_shape *self = (c_havok_placed_query_shape *)this;
 	s_havok_query_transform const &placement = (s_havok_query_transform const &)transform;
 	((hkTransform &)self->transform).set(transform);
 	s_havok_query_volume_bounds bounds;
-	((c_havok_query_volume_shape *)self->body.shape)->get_bounds(placement, ((s_havok_volume_overlap_world *)self->owning_simulation)->tolerance->value, &bounds);
+	((c_havok_query_volume_shape *)self->body.shape)->get_bounds(placement, ((s_havok_volume_overlap_world *)self->world)->tolerance->value, &bounds);
 	self->havok_volume_update_overlaps(&bounds);
 }
 
@@ -60,5 +59,5 @@ void hkRigidBody::pose_write(hkTransform const &transform)
 // @retail 0x312760
 void c_havok_placed_query_shape::havok_query_shape_get_bounds(s_havok_query_volume_bounds *bounds_out) const
 {
-	((c_havok_query_volume_shape *)body.shape)->get_bounds(transform, ((s_havok_volume_overlap_world *)owning_simulation)->tolerance->value, bounds_out);
+	((c_havok_query_volume_shape *)body.shape)->get_bounds(transform, ((s_havok_volume_overlap_world *)world)->tolerance->value, bounds_out);
 }

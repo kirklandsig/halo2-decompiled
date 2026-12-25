@@ -77,7 +77,7 @@ public:
 	virtual void havok_collection_agent_closest_points(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, void *collector);
 	virtual void havok_collection_agent_linear_cast(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, s_havok_collection_cast_query const *query, void *collector, void *second_collector);
 	virtual void havok_collection_agent_collect_contacts(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, s_havok_collection_contact_output *collector);
-	virtual void is_symmetric(bool *result) { *result = true; }
+	virtual void is_swapped(bool *result) { *result = true; }
 	virtual void havok_collection_agent_update_filter(s_havok_list_parent_body const *other, c_havok_child_dispatch_shape **description, s_havok_list_agent_context const *context);
 };
 

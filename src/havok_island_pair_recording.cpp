@@ -7,7 +7,7 @@
 // @retail 0x30dad0
 void c_havok_pair_island_recorder::slot_1(void const *input)
 {
-	s_havok_removed_collision_pair const *pair = (s_havok_removed_collision_pair const *)input;
+	s_havok_broadphase_collision_pair const *pair = (s_havok_broadphase_collision_pair const *)input;
 	s_havok_pair_collidable *entity = (s_havok_pair_collidable *)body;
 	s_havok_broadphase_pair_link *link = pair->first == static_cast<s_havok_broadphase_pair_link *>(entity) ? pair->second : pair->first;
 	s_havok_pair_owner_entity *owner = static_cast<s_havok_pair_collidable *>(link)->owner;
@@ -23,7 +23,7 @@ void c_havok_pair_island_recorder::slot_1(void const *input)
 // @retail 0x30dba0
 void c_havok_pair_island_recorder::slot_2(void const *input)
 {
-	s_havok_removed_collision_pair const *pair = (s_havok_removed_collision_pair const *)input;
+	s_havok_broadphase_collision_pair const *pair = (s_havok_broadphase_collision_pair const *)input;
 	s_havok_pair_collidable *entity = (s_havok_pair_collidable *)body;
 	s_havok_broadphase_pair_link *link = pair->first == static_cast<s_havok_broadphase_pair_link *>(entity) ? pair->second : pair->first;
 	s_havok_pair_owner_entity *owner = static_cast<s_havok_pair_collidable *>(link)->owner;

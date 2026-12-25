@@ -28,12 +28,12 @@ bool havok_mass_ratio_is_extreme(real numerator, real denominator)
 	return false;
 }
 
-struct s_scale_definition;
-struct s_scale_owner
+struct s_mass_definition;
+struct s_mass_owner
 {
 	byte unknown00[0x3c];
-	s_scale_definition *definition;
-	real get_inverse_scale() const;
+	s_mass_definition *definition;
+	real get_mass() const;
 };
 
 struct s_havok_motion_mass_view
@@ -43,7 +43,7 @@ struct s_havok_motion_mass_view
 };
 
 // A zero inverse mass also counts as zero for the ratio tests.
-PRIVATE __forceinline real havok_body_get_mass(s_scale_owner const *body)
+PRIVATE __forceinline real havok_body_get_mass(s_mass_owner const *body)
 {
 	real reciprocal_mass = ((s_havok_motion_mass_view const *)body->definition)->inverse_mass;
 	real mass;
@@ -54,20 +54,18 @@ PRIVATE __forceinline real havok_body_get_mass(s_scale_owner const *body)
 	return mass;
 }
 
-// Despite their names, inverse_a and inverse_b hold masses. Both scales start at 1 and stay
-// there if either mass is below 0.001 or their ratio is at most 0.001. Otherwise only the first
-// scale decreases when the ratio falls outside the allowed range.
+// Only the first scale can decrease, and both stay at one when either mass or the mass ratio is too small.
 // @retail 0x181ee0
-void __cdecl havok_contact_compute_mass_scales(s_scale_owner const *a, s_scale_owner const *b, real *scale_a, real *scale_b)
+void __cdecl havok_contact_compute_mass_scales(s_mass_owner const *a, s_mass_owner const *b, real *scale_a, real *scale_b)
 {
-	real inverse_a = havok_body_get_mass(a);
-	real inverse_b = havok_body_get_mass(b);
+	real mass_a = havok_body_get_mass(a);
+	real mass_b = havok_body_get_mass(b);
 
 	*scale_a = 1.0f;
 	*scale_b = 1.0f;
-	if (!(inverse_a < 0.001f) && !(inverse_b < 0.001f))
+	if (!(mass_a < 0.001f) && !(mass_b < 0.001f))
 	{
-		real ratio = inverse_a / inverse_b;
+		real ratio = mass_a / mass_b;
 		if (ratio > 0.001f)
 		{
 			if (ratio < g_havok_minimum_mass_ratio)

@@ -207,7 +207,7 @@ struct s_impact
 CHECK_SIZE(s_impact, 0xa0);
 
 /* The component casts its rays within this part of the physics world. */
-class c_bounded_query_world
+class c_havok_bounds_volume_ray_query
 {
 public:
 	bool havok_bounded_ray_find_nearest(s_vehicle_ray *ray, long ignore_index);
@@ -381,7 +381,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 					s_havok_component *world_component = havok_component_get(object->component_index);
 
 					if (TEST_FIELD_BIT(world_component->is_in_world) && world_component->query_bounds_volume &&
-						((c_bounded_query_world *)world_component->query_bounds_volume)->havok_bounded_ray_find_nearest(&ray, NONE))
+						((c_havok_bounds_volume_ray_query *)world_component->query_bounds_volume)->havok_bounded_ray_find_nearest(&ray, NONE))
 					{
 						real distance = (radius + height) * ray.t - radius;
 						real full = point_definition->slope_full;

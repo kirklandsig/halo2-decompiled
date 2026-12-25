@@ -21,12 +21,12 @@ static __forceinline void install_mass_scales(s_havok_contact_modifier_view *con
 {
 	// The scales pass through integer words to match the original's code.
 	contact->value.scale_a = *(float const *)&a;
-	s_havok_constraint_sizes sizes;
-	sizes.total = 0;
+	s_havok_constraint_info sizes;
+	sizes.maximum_term_bytes = 0;
 	sizes.term_bytes = 0;
-	sizes.results = 0;
+	sizes.result_count = 0;
 	contact->scale_b = *(float const *)&b;
-	sizes.op_bytes = 0x88;
+	sizes.operation_bytes = 0x88;
 	contact->owner->add((s_havok_contact_constraint_prefix *)contact, &sizes);
 	contact->table = g_havok_mass_scaled_contact_table;
 }
@@ -70,11 +70,11 @@ void __cdecl havok_contact_set_velocity(void *manager, void *body, void const *v
 	{
 		contact->value.velocity = velocity;
 		store_modifier_sign(&contact->scale_b, sign);
-		s_havok_constraint_sizes sizes;
-		sizes.total = 0;
+		s_havok_constraint_info sizes;
+		sizes.maximum_term_bytes = 0;
 		sizes.term_bytes = 0;
-		sizes.results = 0;
-		sizes.op_bytes = 0x28;
+		sizes.result_count = 0;
+		sizes.operation_bytes = 0x28;
 		contact->owner->add((s_havok_contact_constraint_prefix *)contact, &sizes);
 		contact->table = g_havok_velocity_bias_contact_table;
 	}

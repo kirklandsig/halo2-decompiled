@@ -14,19 +14,19 @@ public:
  virtual void slot1() = 0;
  virtual void slot2() = 0;
  virtual void slot3() = 0;
- virtual void *allocate(long size, long kind) = 0;
+ virtual void *allocate_block(long size, long kind) = 0;
 };
 
 // Allocates a volume (tag 0x2c). The block keeps its size in itself, which is needed to free it.
 PRIVATE __forceinline void *contact_query_allocate(long size)
 {
- void *block = ((c_contact_query_allocator *)g_havok_memory_allocator)->allocate(size, 0x2c);
+ void *block = ((c_contact_query_allocator *)g_havok_memory_allocator)->allocate_block(size, 0x2c);
  ((c_havok_reference_counted *)block)->allocation_size = (word)size;
  return block;
 }
 
 // For vehicle boxes, filter holds the collision layer in the low 16 bits and the object slot plus one
-// in the high 16 bits. The three-argument form of allocate releases the property storage.
+// in the high 16 bits.
 struct c_contact_query_bounds_info
 {
  long filter;
@@ -39,7 +39,7 @@ struct c_contact_query_bounds_info
  __forceinline ~c_contact_query_bounds_info()
  {
   if (!(properties.capacity_and_flags & 0x80000000))
-   g_havok_memory_allocator->allocate((long)properties.data, (properties.capacity_and_flags & 0x7fffffff) * 8, 0x12);
+   g_havok_memory_allocator->release_block((long)properties.data, (properties.capacity_and_flags & 0x7fffffff) * 8, 0x12);
  }
 };
 
@@ -56,7 +56,7 @@ struct c_contact_query_transform_info
  __forceinline ~c_contact_query_transform_info()
  {
   if (!(properties.capacity_and_flags & 0x80000000))
-   g_havok_memory_allocator->allocate((long)properties.data, (properties.capacity_and_flags & 0x7fffffff) * 8, 0x12);
+   g_havok_memory_allocator->release_block((long)properties.data, (properties.capacity_and_flags & 0x7fffffff) * 8, 0x12);
  }
 };
 struct s_contact_body_view;
@@ -86,7 +86,7 @@ public:
  byte unknown05[3];
  static void operator delete(void *block)
  {
-  g_havok_memory_allocator->allocate((long)block, 8, 0x1a);
+  g_havok_memory_allocator->release_block((long)block, 8, 0x1a);
  }
 };
 

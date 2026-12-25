@@ -17,8 +17,8 @@ public:
 
 #if GAME_BUILD
 	// The PC version routes queries through the virtual table, as in the original table at 0x412fb0.
-	// The base supplies cleanup and is_symmetric in slots five and six after the destructor.
-	// The symmetry query returns false.
+	// The base supplies cleanup and is_swapped in slots five and six after the destructor.
+	// The agent keeps the original body order.
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector)
 	{
 		((c_havok_tree_penetration_query *)this)->havok_welder_agent_penetrations(a, b, input, collector);
@@ -31,7 +31,7 @@ public:
 	{
 		((c_havok_tree_linear_cast *)this)->havok_welder_agent_linear_cast(a, b, input, collector, start);
 	}
-	virtual void process_collision(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
+	virtual void process_collision(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
 	{
 		((c_havok_sphere_contact_welder *)this)->havok_sphere_welder_update_contacts(a, b, input, collector);
 	}
@@ -44,9 +44,9 @@ public:
 
 // The fourth factory argument supplies the contact manager for the child agents.
 // @retail 0x2fb0f0
-c_havok_sphere_welder *__cdecl havok_sphere_welder_create(long body_a, long body_b, long input, long value)
+c_havok_sphere_welder *__cdecl havok_sphere_welder_create(long body_a, long body_b, long input, long contact_manager)
 {
-	return new c_havok_sphere_welder(value);
+	return new c_havok_sphere_welder(contact_manager);
 }
 
 // A wrapper stores its child in the fourth word.
@@ -185,7 +185,7 @@ struct s_havok_sphere_weld_hit
 	char unknown22[0x30 - 0x22];
 };
 
-ELEMENTS_2D91D0_ALIGNED(s_havok_sphere_weld_hits, s_havok_sphere_weld_hit);
+HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_sphere_weld_hits, s_havok_sphere_weld_hit);
 
 struct s_havok_triangle_contact_array
 {

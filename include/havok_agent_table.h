@@ -25,12 +25,12 @@ struct s_havok_agent_callbacks
 	s_havok_agent_callback handler[4];
 };
 
-// Type -1 matches types 1 through 31. flag saves the value of checks_overrides at registration.
+// Type -1 matches types 1 through 31.
 struct s_havok_agent_registration
 {
 	long first_type;
 	long second_type;
-	unsigned char flag;
+	unsigned char checks_overrides;
 	s_havok_agent_callbacks handlers;
 };
 
@@ -43,7 +43,7 @@ struct s_havok_agent_pair_record
 	char level;
 };
 
-ELEMENTS_2D91D0_ALIGNED(s_havok_registrations, s_havok_agent_registration);
+HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_registrations, s_havok_agent_registration);
 
 // the registrations, owning their storage unless its top bit says otherwise
 struct s_havok_agent_registration_list : s_havok_registrations
@@ -72,7 +72,7 @@ struct s_havok_alternate_shape_type
 	long alternate;
 };
 
-ELEMENTS_2D91D0(s_havok_substitutions, s_havok_alternate_shape_type);
+HAVOK_GROWABLE_ARRAY(s_havok_substitutions, s_havok_alternate_shape_type);
 
 struct s_havok_alternate_type_list : s_havok_substitutions
 {
@@ -103,7 +103,7 @@ public:
 // specific registration formats a warning but still installs the new handlers.
 struct s_havok_collision_dispatcher : c_havok_dispatcher_base
 {
-	REFERENCED_NEW_2D88A0(0x22)
+	HAVOK_REFERENCED_NEW(0x22)
 
 	s_havok_collision_dispatcher(void *default_entry, c_havok_referenced_object *empty);
 	virtual ~s_havok_collision_dispatcher();
@@ -124,8 +124,8 @@ struct s_havok_collision_dispatcher : c_havok_dispatcher_base
 	s_havok_agent_registration_list registrations;
 
 	void havok_agent_table_check_overrides(s_havok_agent_override_check override_check);
-	void havok_agent_table_install_pair(s_havok_agent_callbacks const *handlers, long first_type, long second_type, long first_type_again,
-		long second_type_again, long level);
+	void havok_agent_table_install_pair(s_havok_agent_callbacks const *handlers, long first_type, long second_type, long registered_first_type,
+		long registered_second_type, long level);
 	void havok_agent_table_register_pair(s_havok_agent_callbacks const *handlers, long first_type, long second_type);
 	// records that shape type `type` is handled as `alternate`
 	void havok_dispatcher_add_alternate_type(long type, long alternate);

@@ -29,16 +29,13 @@ inline __m128 havok_box_face_transform_point(s_havok_relative_box_transform cons
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// A face of one box and the corner of the other box that faces it. The fields first_frame_normal and
-// second_frame_normal hold that corner, a point, in the frame of each box. axis is the face's axis: 0 to 2
-// for the first box, 3 to 5 for the second. The value of side is -1 if the offset from the first centre
-// to the second is negative along that axis, and 1 otherwise.
+// Axes zero through two name faces on the first box and three through five on the second.
 struct s_havok_box_face_candidate
 {
-	__m128 first_frame_normal;
-	__m128 second_frame_normal;
+	__m128 first_point;
+	__m128 second_point;
 	char unknown20[0x10];
-	float side;
+	float face_sign;
 	char unknown34[4];
 	unsigned short axis;
 };
@@ -49,16 +46,13 @@ inline __m128 havok_box_face_splat_first(__m128 const single)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// The part of a box pair's query with both boxes' sizes and how they lie to each other. second_direction and
-// first_direction hold the half extents of the first and of the second box, in this order. transform takes
-// points from the second box's frame to the first's. The offsets both run from the first box's centre to the
-// second's, one in each frame.
+// The transform maps points from the second box into the first and both offsets run from the first centre to the second.
 class c_havok_box_face_support
 {
 public:
 	char unknown0[0x20];
-	__m128 second_direction;
-	__m128 first_direction;
+	__m128 first_extents;
+	__m128 second_extents;
 	char unknown40[0x30];
 	s_havok_relative_box_transform transform;
 	__m128 first_frame_center_offset;
@@ -75,7 +69,7 @@ public:
 void c_havok_box_face_support::havok_box_first_face_support(s_havok_box_face_candidate *face, int axis) const
 {
 	face->axis = (unsigned short)axis;
-	__m128 &normal = face->second_frame_normal;
+	__m128 &corner = face->second_point;
 	__m128 axis_direction;
 	axis_direction.m128_f32[0] = transform.axes[0].m128_f32[axis];
 	axis_direction.m128_f32[3] = 0.0f;
@@ -83,15 +77,15 @@ void c_havok_box_face_support::havok_box_first_face_support(s_havok_box_face_can
 	axis_direction.m128_f32[2] = transform.axes[2].m128_f32[axis];
 	if (first_frame_center_offset.m128_f32[axis] < 0.0f)
 	{
-		face->side = -1.0f;
-		normal = first_direction;
+		face->face_sign = -1.0f;
+		corner = second_extents;
 	}
 	else
 	{
-		face->side = 1.0f;
-		normal = _mm_xor_ps(first_direction, *(__m128 const *)g_havok_vector_sign_mask);
+		face->face_sign = 1.0f;
+		corner = _mm_xor_ps(second_extents, *(__m128 const *)g_havok_vector_sign_mask);
 	}
-	float const side_value = face->side;
+	float const side_value = face->face_sign;
 	__m128 const zero = _mm_set_ss(0.0f);
 	__m128 const tiny = _mm_set_ss(1e-5f);
 	__m128 const positive = _mm_cmpgt_ps(second_frame_center_offset, havok_box_face_splat_first(zero));
@@ -100,8 +94,8 @@ void c_havok_box_face_support::havok_box_first_face_support(s_havok_box_face_can
 	__m128 signs = _mm_add_ps(axis_direction, _mm_mul_ps(havok_box_face_broadcast_side(side_value), nudge));
 	__m128 &kept = signs;
 	kept = _mm_and_ps(kept, *(__m128 const *)g_havok_vector_sign_mask);
-	normal = _mm_xor_ps(normal, signs);
-	face->first_frame_normal = havok_box_face_transform_point(&transform, &face->second_frame_normal);
+	corner = _mm_xor_ps(corner, signs);
+	face->first_point = havok_box_face_transform_point(&transform, &face->second_point);
 }
 
 // Selects the corner of the first box facing a given face of the second and locates it in both frames, in the
@@ -113,27 +107,27 @@ void c_havok_box_face_support::havok_box_second_face_support(s_havok_box_face_ca
 	__m128 const axis_direction = transform.axes[axis];
 	if (second_frame_center_offset.m128_f32[axis] < 0.0f)
 	{
-		face->side = -1.0f;
-		face->first_frame_normal = _mm_xor_ps(second_direction, *(__m128 const *)g_havok_vector_sign_mask);
+		face->face_sign = -1.0f;
+		face->first_point = _mm_xor_ps(first_extents, *(__m128 const *)g_havok_vector_sign_mask);
 	}
 	else
 	{
-		face->side = 1.0f;
-		face->first_frame_normal = second_direction;
+		face->face_sign = 1.0f;
+		face->first_point = first_extents;
 	}
 	__m128 const zero = _mm_set_ss(0.0f);
 	__m128 const tiny = _mm_set_ss(-1e-5f);
 	__m128 const positive = _mm_cmpgt_ps(first_frame_center_offset, havok_box_face_splat_first(zero));
-	__m128 const scale = _mm_set_ss(-face->side);
+	__m128 const scale = _mm_set_ss(-face->face_sign);
 	__m128 const positive_tiny = {1e-5f, 1e-5f, 1e-5f, 0.0f};
 	__m128 const nudge = _mm_or_ps(_mm_and_ps(positive, havok_box_face_splat_first(tiny)), _mm_andnot_ps(positive, positive_tiny));
 	__m128 push = _mm_mul_ps(havok_box_face_splat_first(scale), nudge);
 	__m128 &push_kept = push;
 	__m128 const signs = _mm_and_ps(_mm_add_ps(axis_direction, push_kept), *(__m128 const *)g_havok_vector_sign_mask);
-	__m128 const normal = _mm_xor_ps(face->first_frame_normal, signs);
-	face->first_frame_normal = normal;
+	__m128 const corner = _mm_xor_ps(face->first_point, signs);
+	face->first_point = corner;
 	// The corner in the second box's frame, by the inverse of the transform.
-	__m128 const d = _mm_sub_ps(normal, transform.position);
+	__m128 const d = _mm_sub_ps(corner, transform.position);
 	__m128 const c0 = transform.axes[0];
 	__m128 const c1 = transform.axes[1];
 	__m128 const c2 = transform.axes[2];
@@ -144,7 +138,7 @@ void c_havok_box_face_support::havok_box_second_face_support(s_havok_box_face_ca
 	__m128 const row_0 = _mm_shuffle_ps(t0, t1, 0x88);
 	__m128 const row_1 = _mm_shuffle_ps(t0, t1, 0xdd);
 	__m128 const row_2 = _mm_shuffle_ps(t2, t3, 0x88);
-	face->second_frame_normal = _mm_add_ps(_mm_add_ps(
+	face->second_point = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(row_0, _mm_shuffle_ps(d, d, 0x00)),
 		_mm_mul_ps(row_1, _mm_shuffle_ps(d, d, 0x55))),
 		_mm_mul_ps(row_2, _mm_shuffle_ps(d, d, 0xaa)));

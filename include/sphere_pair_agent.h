@@ -38,7 +38,7 @@ public:
 class c_havok_sphere_pair_agent : public c_havok_sphere_agent_base
 {
 public:
-	REFERENCED_NEW_2D88A0(0x1a)
+	HAVOK_REFERENCED_NEW(0x1a)
 
 	union { short index; unsigned short id; };
 
@@ -51,7 +51,7 @@ public:
 	}
 	virtual void process_contacts(s_havok_sphere_update_body const *a, s_havok_sphere_update_body const *b, s_havok_sphere_update_input const *input, s_havok_sphere_update_results *out);
 	virtual void cleanup();
-	virtual void is_symmetric(bool *result) { *result = false; }
+	virtual void is_swapped(bool *result) { *result = false; }
 	virtual void update_filter(void const *a, void const *b, void const *input) { callback_ignore_three_arguments(a, b, input); }
 
 	// Destroys the agent, and also frees its memory when bit 0 of flags is set.

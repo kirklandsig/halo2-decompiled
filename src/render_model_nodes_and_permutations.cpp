@@ -187,7 +187,7 @@ void render_model_build_node_matrices(vector3f const *forward, vector3f const *u
 			s_render_model_node const *node = &definition->nodes[node_index];
 			transform4x3f const *parent_matrix = node_index == 0 ? &root_matrix : &node_matrices[node->parent_node_index];
 
-			matrix4x3_to(&local_matrix, &orientations[node_index]);
+			matrix4x3_from_orientation(&local_matrix, &orientations[node_index]);
 			matrix4x3_concatenate(parent_matrix, &local_matrix, &node_matrices[node_index]);
 			if (node->next_sibling_node_index != NONE)
 			{

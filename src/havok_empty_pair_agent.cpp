@@ -34,7 +34,7 @@ void c_havok_empty_pair_agent::cast_pair(void const *a, void const *b, void cons
 	((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_ignore_cast((long)a, (long)b, (long)input, (long)collector, (long)start);
 }
 
-void c_havok_empty_pair_agent::process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
+void c_havok_empty_pair_agent::process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
 {
 	((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_ignore_query((long)a, (long)b, (long)input, (long)collector);
 }

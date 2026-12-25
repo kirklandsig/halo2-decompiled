@@ -16,7 +16,7 @@ public:
 	void havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const;
 };
 
-ELEMENTS_2D91D0_ALIGNED(s_havok_hull_export_array, __m128);
+HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_hull_export_array, __m128);
 
 struct s_havok_convex_hull_description : s_havok_rounded_shape_values
 {

@@ -137,7 +137,7 @@ real loud_shot_get_function_value()
 	real result = 1.0f;
 	if (stamp && g_game_time_globals->game_time > stamp)
 	{
-		real elapsed = (g_game_time_globals->game_time - stamp) * g_game_time_globals->rate;
+		real elapsed = (g_game_time_globals->game_time - stamp) * g_game_time_globals->seconds_per_tick;
 		if (elapsed > 1.0f)
 			result = 0.0f;
 		else if (elapsed > 20.0f)
@@ -389,7 +389,7 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
     case 0x0f0005aa: value = (((dword)object_index * 0x19660d + 0x3c6ef35f) >> 16) * 0.000015259021893143654f; break;
     /* 1 while the shield is empty, except for a multiplayer unit whose player may have no shield at all */
     case 0x0f0005ac:
-        if ((g_current_game_options->state != 2 || !((1 << object->object_type) & 3) || object->controlling_player == NONE ||
+        if ((g_game_globals->game_type != 2 || !((1 << object->object_type) & 3) || object->controlling_player == NONE ||
             game_engine_get_maximum_shield(object->controlling_player, 2) > 0.0f) && object->shield_vitality == 0.0f)
             value = 1.0f;
         else

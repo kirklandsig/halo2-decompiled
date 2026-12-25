@@ -9,7 +9,7 @@
 #include "havok_sized_reference.h"
 #include "physics_allocator.h"
 
-class c_havok_sphere_shape : public c_a
+class c_havok_sphere_shape : public c_havok_object_base
 {
 public:
 	c_havok_sphere_shape(real radius_);
@@ -19,7 +19,7 @@ public:
 };
 
 // The count sits at offset 0x0c. Each vector from offset 0x10 holds a centre and radius.
-struct s_havok_multisphere : c_a
+struct s_havok_multisphere : c_havok_object_base
 {
 	long user_value;
 	long sphere_count;
@@ -90,7 +90,7 @@ public:
 	virtual void havok_multisphere_agent_linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
 	virtual void havok_multisphere_agent_collect_contacts(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
 	virtual void cleanup();
-	virtual void is_symmetric(bool *result) { *result = false; }
+	virtual void is_swapped(bool *result) { *result = false; }
 	virtual void update_filter(s_havok_child_query_body const *, void const *, void const *) {}
 
 	s_havok_entry_storage agents;
@@ -108,9 +108,9 @@ struct s_havok_sphere_body : s_havok_child_query_body
 // Only the centre contributes to the rotation. The fourth component holds the radius.
 inline void havok_rotate(__m128 &out, s_extent_transform const &rotation, __m128 const &point)
 {
-	__m128 x = _mm_mul_ps(rotation.rows[0], _mm_shuffle_ps(point, point, 0));
-	__m128 y = _mm_mul_ps(rotation.rows[1], _mm_shuffle_ps(point, point, 0x55));
-	__m128 z = _mm_mul_ps(rotation.rows[2], _mm_shuffle_ps(point, point, 0xaa));
+	__m128 x = _mm_mul_ps(rotation.columns[0], _mm_shuffle_ps(point, point, 0));
+	__m128 y = _mm_mul_ps(rotation.columns[1], _mm_shuffle_ps(point, point, 0x55));
+	__m128 z = _mm_mul_ps(rotation.columns[2], _mm_shuffle_ps(point, point, 0xaa));
 	out = _mm_add_ps(_mm_add_ps(x, y), z);
 }
 

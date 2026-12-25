@@ -141,9 +141,7 @@ screen_load_proc c_squad_settings_screen::get_load_proc()
 	return squad_settings_screen_load;
 }
 
-/* Runs at each update. session_lobby_get_map puts the campaign in map_id and the map or level in variant_id.
-   The picture of a map or level comes from its definition; the others are frames of the screen's own bitmaps.
-   */
+/* The map or level definition supplies its picture and the screen bitmaps supply the other frames. */
 // @retail 0x2bbbf6
 void c_squad_settings_screen::update_tree()
 {
@@ -156,9 +154,9 @@ void c_squad_settings_screen::update_tree()
 	long description;
 	long value;
 	long bitmap_index = 0;
+	long campaign_id;
 	long map_id;
-	long variant_id;
-	bool valid = session_lobby_get_map(&map_id, &variant_id);
+	bool valid = session_lobby_get_map(&campaign_id, &map_id);
 
 	if (bitmap)
 	{
@@ -172,7 +170,7 @@ void c_squad_settings_screen::update_tree()
 		value = 0x30005f4;
 		if (valid && bitmap)
 		{
-			s_map_definition_view *map = (s_map_definition_view *)level_find_multiplayer_map(variant_id);
+			s_map_definition_view *map = (s_map_definition_view *)level_find_multiplayer_map(map_id);
 
 			if (map)
 			{
@@ -228,7 +226,7 @@ void c_squad_settings_screen::update_tree()
 		value = 0x50005f5;
 		if (valid && bitmap)
 		{
-			s_variant_definition_view *definition = (s_variant_definition_view *)level_find_campaign_definition(variant_id);
+			s_variant_definition_view *definition = (s_variant_definition_view *)level_find_campaign_definition(map_id);
 
 			if (definition)
 			{
@@ -238,18 +236,17 @@ void c_squad_settings_screen::update_tree()
 		goto done;
 	case 3:
 	{
-		/* Despite its name, privacy holds the campaign difficulty here. */
-		short privacy;
+		short difficulty;
 
 		name = 0x160005e3;
 		description = 0x120005ef;
 		value = 0xa0005f6;
-		privacy = network_session_interface_get_campaign_difficulty();
+		difficulty = network_session_interface_get_campaign_difficulty();
 		if (bitmap)
 		{
 			long index;
 
-			switch (privacy)
+			switch (difficulty)
 			{
 			case 0:
 				index = 0;

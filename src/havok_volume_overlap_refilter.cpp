@@ -95,7 +95,7 @@ public:
 // The first append allocates a block with tag 0x12.
 struct s_havok_overlap_candidate_array
 {
-	ELEMENTS_2D91D0_MEMBERS(c_havok_overlap_collidable *)
+	HAVOK_GROWABLE_ARRAY_MEMBERS(c_havok_overlap_collidable *)
 
 	s_havok_overlap_candidate_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
 	~s_havok_overlap_candidate_array()

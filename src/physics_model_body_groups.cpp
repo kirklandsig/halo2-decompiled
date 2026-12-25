@@ -1,8 +1,7 @@
 // @flags /O2 /Gr
 /* Sorts the rigid bodies of an object's physics model by the node they belong to, leaving out those of
    region permutations the object does not show, and finds which body of the object's physics component
-   moves each node. What the names here call the render model is the physics model: a section is one of its
-   rigid bodies and a list is one of its nodes. */
+   moves each node. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -36,22 +35,20 @@ struct s_model_object_definition
 struct s_model_tag
 {
 	byte unknown00[0x24];
-	long render_model_index;
+	long physics_model_index;
 };
 
-/* name is the number of the permutation in the physics model */
 struct s_model_permutation
 {
 	byte unknown00[6];
-	char name;
+	char physics_permutation_index;
 	byte unknown07;
 };
 
-/* name is the number of the region in the physics model */
 struct s_model_region
 {
 	byte unknown00[5];
-	char name;
+	char physics_region_index;
 	byte unknown06[6];
 	s_model_permutation *permutations;
 };
@@ -63,38 +60,37 @@ struct s_model_regions
 	s_model_region *regions;
 };
 
-/* a rigid body of the physics model: its node (list_index, NONE for no node), region and permutation */
-struct s_render_model_section
+struct s_physics_model_rigid_body
 {
-	short list_index;
+	short node_index;
 	short region;
 	short permutation;
 	byte unknown06[0x90 - 6];
 };
 
 /* the physics model: its rigid bodies and the number of its nodes */
-struct s_render_model_view
+struct s_physics_model_node_view
 {
 	byte unknown00[0x38];
-	long section_count;
-	s_render_model_section *sections;
+	long rigid_body_count;
+	s_physics_model_rigid_body *rigid_bodies;
 	byte unknown40[0xc8 - 0x40];
-	long list_count;
+	long node_count;
 };
 
 /* the rigid bodies of one node */
-struct s_section_list
+struct s_physics_node_body_list
 {
-	byte sections[0x40];
+	byte body_indices[0x40];
 	long count;
 };
 
 /* the rigid bodies of each node, and those without a node */
-struct s_section_lists
+struct s_physics_node_body_lists
 {
 	long count;
-	s_section_list lists[256];
-	s_section_list unlisted;
+	s_physics_node_body_list lists[256];
+	s_physics_node_body_list unlisted;
 };
 
 static inline s_model_object *model_object_get(long object_index)
@@ -105,7 +101,7 @@ static inline s_model_object *model_object_get(long object_index)
 // Finds the model's region that has the given number in the physics model, and its active permutation if that
 // one has the given permutation number. Either result is NONE when there is no match.
 // @retail 0x181cf0
-void object_model_find_active_permutation(long model_index, long object_index, long *region_index, long region_name, long permutation_name, long *permutation_index)
+void object_model_find_active_permutation(long model_index, long object_index, long *region_index, long physics_region_index, long physics_permutation_index, long *permutation_index)
 {
 	s_model_regions *model = (s_model_regions *)g_tag_instances[model_index & 0xffff].bytes;
 	s_model_object *object = model_object_get(object_index);
@@ -119,7 +115,7 @@ void object_model_find_active_permutation(long model_index, long object_index, l
 	{
 		s_model_region *region_entry = &model->regions[region];
 
-		if (region_entry->name == region_name)
+		if (region_entry->physics_region_index == physics_region_index)
 		{
 			long valid_index;
 
@@ -139,7 +135,7 @@ void object_model_find_active_permutation(long model_index, long object_index, l
 			if (valid_index == region && permutations[region] != 0xff)
 			{
 				long permutation = (char)permutations[region];
-				if (region_entry->permutations[permutation].name == permutation_name)
+				if (region_entry->permutations[permutation].physics_permutation_index == physics_permutation_index)
 				{
 					*permutation_index = permutation;
 				}
@@ -149,10 +145,10 @@ void object_model_find_active_permutation(long model_index, long object_index, l
 	}
 }
 
-// Sorts the indices of the physics model's rigid bodies by node. Unless all_sections is set, only the
+// Sorts the indices of the physics model's rigid bodies by node. Unless include_inactive_bodies is set, only the
 // bodies of the object's active region permutations are listed.
 // @retail 0x181a80
-s_section_lists *physics_model_build_node_section_lists(s_section_lists *lists, long object_index, bool all_sections)
+s_physics_node_body_lists *physics_model_build_node_body_lists(s_physics_node_body_lists *lists, long object_index, bool include_inactive_bodies)
 {
 	s_model_object *object = model_object_get(object_index);
 	long model_index = ((s_model_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->model_index;
@@ -160,36 +156,36 @@ s_section_lists *physics_model_build_node_section_lists(s_section_lists *lists, 
 	lists->count = 0;
 	if (model_index != NONE)
 	{
-		long render_model_index = ((s_model_tag *)g_tag_instances[model_index & 0xffff].bytes)->render_model_index;
-		if (render_model_index != NONE)
+		long physics_model_index = ((s_model_tag *)g_tag_instances[model_index & 0xffff].bytes)->physics_model_index;
+		if (physics_model_index != NONE)
 		{
-			s_render_model_view *render_model = (s_render_model_view *)g_tag_instances[render_model_index & 0xffff].bytes;
+			s_physics_model_node_view *physics_model = (s_physics_model_node_view *)g_tag_instances[physics_model_index & 0xffff].bytes;
 			long i;
 
-			lists->count = render_model->list_count;
+			lists->count = physics_model->node_count;
 			for (i = 0; i < lists->count; i++)
 			{
 				lists->lists[i].count = 0;
 			}
 			lists->unlisted.count = 0;
 
-			for (i = 0; i < render_model->section_count; i++)
+			for (i = 0; i < physics_model->rigid_body_count; i++)
 			{
-				s_render_model_section *section = &render_model->sections[i];
-				long list_index = section->list_index;
-				s_section_list *list = list_index == NONE ? &lists->unlisted : &lists->lists[list_index];
+				s_physics_model_rigid_body *rigid_body = &physics_model->rigid_bodies[i];
+				long node_index = rigid_body->node_index;
+				s_physics_node_body_list *list = node_index == NONE ? &lists->unlisted : &lists->lists[node_index];
 				long region_index;
 				long permutation_index;
 
-				if (!all_sections)
+				if (!include_inactive_bodies)
 				{
-					object_model_find_active_permutation(model_index, object_index, &region_index, section->region, section->permutation, &permutation_index);
+					object_model_find_active_permutation(model_index, object_index, &region_index, rigid_body->region, rigid_body->permutation, &permutation_index);
 					if (region_index == NONE || permutation_index == NONE)
 					{
 						continue;
 					}
 				}
-				list->sections[list->count++] = (byte)i;
+				list->body_indices[list->count++] = (byte)i;
 			}
 		}
 	}
@@ -200,8 +196,8 @@ s_section_lists *physics_model_build_node_section_lists(s_section_lists *lists, 
 struct s_model_rigid_body
 {
 	byte unknown00[0x48];
-	char *sections;
-	long section_count;
+	char *model_body_indices;
+	long model_body_count;
 	byte unknown50[0x10];
 };
 
@@ -233,28 +229,28 @@ s_list_rigid_bodies *havok_component_map_node_bodies(long object_index, s_list_r
 	rigid_bodies->unlisted = NONE;
 	if (model_index != NONE)
 	{
-		long render_model_index = ((s_model_tag *)g_tag_instances[model_index & 0xffff].bytes)->render_model_index;
-		if (render_model_index != NONE)
+		long physics_model_index = ((s_model_tag *)g_tag_instances[model_index & 0xffff].bytes)->physics_model_index;
+		if (physics_model_index != NONE)
 		{
-			s_render_model_view *render_model = (s_render_model_view *)g_tag_instances[render_model_index & 0xffff].bytes;
+			s_physics_model_node_view *physics_model = (s_physics_model_node_view *)g_tag_instances[physics_model_index & 0xffff].bytes;
 			s_model_havok_component *component = &((s_model_havok_component *)g_havok_components->data)[object->havok_component_index & 0xffff];
 			long i;
 
-			rigid_bodies->count = render_model->list_count;
+			rigid_bodies->count = physics_model->node_count;
 			memset(rigid_bodies->lists, NONE, sizeof(rigid_bodies->lists));
 			for (i = 0; i < component->rigid_body_count; i++)
 			{
 				long j;
 
-				for (j = 0; j < component->rigid_bodies[i].section_count; j++)
+				for (j = 0; j < component->rigid_bodies[i].model_body_count; j++)
 				{
-					long section_index = component->rigid_bodies[i].sections[j];
-					if (section_index != NONE)
+					long model_body_index = component->rigid_bodies[i].model_body_indices[j];
+					if (model_body_index != NONE)
 					{
-						long list_index = render_model->sections[section_index].list_index;
-						if (list_index != NONE)
+						long node_index = physics_model->rigid_bodies[model_body_index].node_index;
+						if (node_index != NONE)
 						{
-							rigid_bodies->lists[list_index] = (char)i;
+							rigid_bodies->lists[node_index] = (char)i;
 						}
 						else
 						{

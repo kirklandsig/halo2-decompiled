@@ -799,7 +799,7 @@ void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const
 	if (notified->replication_index != NONE)
 		simulation_entity_mark_changed(notified->replication_index, 1);
 
-	if (g_current_game_options->mode != 4)
+	if (g_game_globals->simulation_mode != 4)
 	{
 		s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
 
@@ -813,7 +813,7 @@ void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const
 		}
 	}
 
-	if (g_current_game_options->mode != 4 && object->type == 1)
+	if (g_game_globals->simulation_mode != 4 && object->type == 1)
 	{
 		for (long child_index = object->first_child_object_index; child_index != NONE;)
 		{
@@ -827,7 +827,7 @@ void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const
 
 	object_mark_shield_depleted(object_index);
 
-	if (g_current_game_options->mode != 4 && object->parent_object_index != NONE && notify_parent)
+	if (g_game_globals->simulation_mode != 4 && object->parent_object_index != NONE && notify_parent)
 	{
 		s_damage_object *parent = DAMAGE_OBJECT(object->parent_object_index);
 
@@ -852,7 +852,7 @@ void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const
 
 	if (accumulator.constraints_to_break || accumulator.constraints_to_loosen)
 		damage_apply_constraint_changes(object_index, accumulator.constraints_to_break, accumulator.constraints_to_loosen);
-	if ((accumulator.flags & 4) && g_current_game_options->mode != 4)
+	if ((accumulator.flags & 4) && g_game_globals->simulation_mode != 4)
 		object_request_deletion(object_index);
 }
 
@@ -912,7 +912,7 @@ bool damage_can_affect_object(long object_index, s_damage_event const *data)
 			{
 				if (!((1 << object->type) & 3))
 					result = true;
-				else if (!((flags & 0x8000) && g_current_game_options->state == 1 && object->player_index != NONE))
+				else if (!((flags & 0x8000) && g_game_globals->game_type == 1 && object->player_index != NONE))
 				{
 					if (!(flags & 8) || game_is_team_hostile(object->team, data->owner.team))
 						result = true;
@@ -1106,7 +1106,7 @@ long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_i
 		}
 	}
 
-	if (g_current_game_options->mode != 4)
+	if (g_game_globals->simulation_mode != 4)
 		breakable_surface_apply_area_damage(data);
 
 	return first_object_index != NONE ? first_object_index : last_object_index;
@@ -1251,7 +1251,7 @@ void __stdcall damage_apply_area_to_object(s_damage_event *data, long object_ind
 			if (!child && damage_path_is_blocked(object_index, &surface_point, data))
 				return;
 
-			if (g_current_game_options->mode == 4)
+			if (g_game_globals->simulation_mode == 4)
 			{
 				if (((1 << object->type) & 3) && data->definition_index != NONE)
 				{
@@ -2002,7 +2002,7 @@ void damage_apply_to_body(long object_index, s_damage_effect_definition const *d
 		{
 			if (damage_region_is_lethal(info, *(short *)((byte *)entry + 6)) && (definition->flags & 2))
 			{
-				if (g_current_game_options->state != 1 || object->type != 0 || DAMAGE_OBJECT(object_index)->player_index == NONE)
+				if (g_game_globals->game_type != 1 || object->type != 0 || DAMAGE_OBJECT(object_index)->player_index == NONE)
 				{
 					*(byte *)&data->attack_category = (*(byte *)&data->attack_category & 0x3f) | 0x40;
 					object->body_vitality = 0.0f;
@@ -2242,7 +2242,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 	s_damage_info_region *region = &info->regions[region_index];
 	s_damage_info_permutation *permutation = &region->permutations[permutation_index];
 
-	if (g_current_game_options->mode != 4)
+	if (g_game_globals->simulation_mode != 4)
 	{
 		simulation_event_send_section_damage(object_index, region_index, permutation_index, false);
 		simulation_object_mark_changed(object_index, 0x100);
@@ -2284,7 +2284,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 
 		damage_start_permutation_effect(object_index, permutation->effect_marker_name, permutation->destruction_effect_index, owner, at_marker);
 	}
-	if (g_current_game_options->mode != 4 && permutation->area_damage_index != NONE)
+	if (g_game_globals->simulation_mode != 4 && permutation->area_damage_index != NONE)
 	{
 		byte damage_source = info->damage_source & 0x3f;
 
@@ -2379,7 +2379,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 	}
 	else if (permutation->flags & 0x10000)
 	{
-		if (g_current_game_options->state == 1 && damage_object_has_riders(object_index, true, false))
+		if (g_game_globals->game_type == 1 && damage_object_has_riders(object_index, true, false))
 		{
 			destroyed = false;
 		}
@@ -2395,7 +2395,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 
 	if (permutation->flags & 0x80)
 	{
-		if (g_current_game_options->mode == 4)
+		if (g_game_globals->simulation_mode == 4)
 		{
 			s_damage_object *current = DAMAGE_OBJECT(object_index);
 
@@ -2568,7 +2568,7 @@ real damage_calculate_base_amount(s_damage_event *data, byte const *definition, 
 			if (*(long *)(owner + 0x12c) != NONE)
 				ai_scale_outgoing_damage(*(long *)(owner + 0x12c), &damage, (s_ai_scale_source const *)data);
 			// In campaign, unit flag 31 blocks damage from unit owners outside team 1.
-			if (g_current_game_options->state == 1)
+			if (g_game_globals->game_type == 1)
 			{
 				s_damage_object *object = DAMAGE_OBJECT(object_index);
 
@@ -2593,7 +2593,7 @@ real damage_calculate_base_amount(s_damage_event *data, byte const *definition, 
 	{
 		short team = data->owner.team;
 
-		if (team != NONE && g_current_game_options->state == 1 && damage_teams_hostile(team, 1))
+		if (team != NONE && g_game_globals->game_type == 1 && damage_teams_hostile(team, 1))
 		{
 			damage = game_get_campaign_modifier(0) * damage;
 			*is_campaign_enemy_attacker = true;
@@ -2777,7 +2777,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 				{
 					weapon_drain_battery_on_hit(weapon_index, object_index);
 				}
-				else if (owner->player_index != NONE && g_current_game_options->state == 1 && g_campaign_modifiers_active[8] && kind == 3)
+				else if (owner->player_index != NONE && g_game_globals->game_type == 1 && g_campaign_modifiers_active[8] && kind == 3)
 				{
 					owner->shield_vitality += 1.0f;
 					if (owner->shield_vitality > 3.0f)
@@ -2831,7 +2831,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 				impulse.i = direction.i * scale;
 				impulse.j = direction.j * scale;
 				impulse.k = direction.k * scale;
-				if (g_current_game_options->state == 1 && g_campaign_modifiers_active[10])
+				if (g_game_globals->game_type == 1 && g_campaign_modifiers_active[10])
 					scale *= 3.0f;
 
 				direction.k += 0.15f;
@@ -2877,7 +2877,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 		}
 	}
 
-	if (g_current_game_options->mode != 4 && !(report->flags & 0x800) && ((1 << object->type) & 3) && (report->flags & 1))
+	if (g_game_globals->simulation_mode != 4 && !(report->flags & 0x800) && ((1 << object->type) & 3) && (report->flags & 1))
 	{
 		if (game_engine_get_statborg())
 		{
@@ -3017,10 +3017,10 @@ void __stdcall damage_distribute_across_markers(s_damage_event *data, real damag
 			memset(&child_accumulator, 0, sizeof(child_accumulator));
 			damage_distribute_across_markers(data, damage, child_index, &child_accumulator);
 			damage_build_object_report(data, &child_accumulator, &report, child_index);
-			if (g_current_game_options->mode == 4)
+			if (g_game_globals->simulation_mode == 4)
 				report.flags &= ~1;
 			damage_apply_aftermath(&report, child_index);
-			if ((child_accumulator.flags & 4) && g_current_game_options->mode != 4)
+			if ((child_accumulator.flags & 4) && g_game_globals->simulation_mode != 4)
 				object_request_deletion(child_index);
 		}
 		child_index = child->next_object_index;
@@ -3198,7 +3198,7 @@ void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, s
 						damage_apply_to_shield(current_index, definition, data, &accumulator);
 				}
 
-				if (g_current_game_options->mode != 4 &&
+				if (g_game_globals->simulation_mode != 4 &&
 					((1 << ((s_damage_object_datum *)g_object_headers->data)[current_index & 0xffff].type) & 2) && i == 0 &&
 					accumulator.vitality_settings && (!(data->flags & 0x1000) || (info->flags & 0x100)))
 				{
@@ -3236,10 +3236,10 @@ void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, s
 		s_damage_report report;
 
 		damage_build_object_report(data, &accumulator, &report, current_index);
-		if (g_current_game_options->mode == 4)
+		if (g_game_globals->simulation_mode == 4)
 			report.flags &= ~1;
 		damage_apply_aftermath(&report, current_index);
-		if ((accumulator.flags & 4) && g_current_game_options->mode != 4)
+		if ((accumulator.flags & 4) && g_game_globals->simulation_mode != 4)
 			object_request_deletion(current_index);
 		damage = accumulator.damage;
 	}
@@ -3632,7 +3632,7 @@ bool damage_constraint_is_loosened(long object_index, long key_a, long key_b)
 // @retail 0xdb5c0
 void object_restore_damage_state(long object_index)
 {
-	if (g_current_game_options->mode != 4)
+	if (g_game_globals->simulation_mode != 4)
 	{
 		s_damage_object *object = DAMAGE_OBJECT(object_index);
 		s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
@@ -3741,7 +3741,7 @@ bool object_advance_timers(long object_index)
 	s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
 	bool changed = false;
 
-	if (((1 << object->type) & 3) && g_current_game_options->state == 1 && g_campaign_modifiers_active[8] && object->player_index != NONE)
+	if (((1 << object->type) & 3) && g_game_globals->game_type == 1 && g_campaign_modifiers_active[8] && object->player_index != NONE)
 		object->shield_stun_ticks = 10;
 	if (info)
 	{
@@ -3800,7 +3800,7 @@ bool object_advance_timers(long object_index)
 		if (TEST_FIELD_BIT(object->damage_flags.kill_requested) || TEST_FIELD_BIT(object->damage_flags.reactionless_kill_requested) ||
 			TEST_FIELD_BIT(object->damage_flags.unscored_kill_requested))
 		{
-			if (g_current_game_options->mode != 4)
+			if (g_game_globals->simulation_mode != 4)
 			{
 				damage_apply_default_kill(object_index, NULL, TEST_FIELD_BIT(object->damage_flags.reactionless_kill_requested),
 					TEST_FIELD_BIT(object->damage_flags.unscored_kill_requested), false);
@@ -3810,7 +3810,7 @@ bool object_advance_timers(long object_index)
 			word_flags_set(&object->damage_flags_word, _damage_object_flag_unknown10_bit, false);
 		}
 
-		long state = g_current_game_options->state;
+		long state = g_game_globals->game_type;
 		real maximum_shield = 1.0f;
 
 		if (state == 2 && ((1 << object->type) & 3) && object->player_index != NONE)
@@ -3864,7 +3864,7 @@ bool object_advance_timers(long object_index)
 				if (stun_ticks == 0)
 				{
 					real rate = bounds ? *(real *)(bounds + 0x6c) : *(real *)((byte *)info + 0xd0);
-					real recharge = g_game_time_globals->rate * rate;
+					real recharge = g_game_time_globals->seconds_per_tick * rate;
 
 					if ((1 << object->type) & 3)
 					{
@@ -3938,7 +3938,7 @@ bool object_advance_timers(long object_index)
 
 				if (stun_ticks == 0)
 				{
-					real recharge = g_game_time_globals->rate * rate;
+					real recharge = g_game_time_globals->seconds_per_tick * rate;
 
 					if ((1 << object->type) & 3)
 					{
@@ -3982,7 +3982,7 @@ bool object_advance_timers(long object_index)
 
 						if (*(real *)((byte *)region + 0x2c) > 0.0f)
 						{
-							real decay = g_game_time_globals->rate * *(real *)((byte *)region + 0x2c) * 255.0f;
+							real decay = g_game_time_globals->seconds_per_tick * *(real *)((byte *)region + 0x2c) * 255.0f;
 							long amount;
 
 							__asm
@@ -4033,34 +4033,33 @@ bool object_advance_timers(long object_index)
 	return changed;
 }
 
-/* The rigid bodies of a physics model by the node they belong to, as physics_model_build_node_section_lists
-   sorts them: a section is a rigid body and a list is a node. unlisted has the bodies without a node. */
-struct s_section_list
+/* The final list holds the physics bodies without a node. */
+struct s_physics_node_body_list
 {
-	byte sections[0x40];
+	byte body_indices[0x40];
 	long count;
 };
 
-struct s_section_lists
+struct s_physics_node_body_lists
 {
 	long count;
-	s_section_list lists[256];
-	s_section_list unlisted;
+	s_physics_node_body_list lists[256];
+	s_physics_node_body_list unlisted;
 };
 
-s_section_lists *physics_model_build_node_section_lists(s_section_lists *lists, long object_index, bool all_sections);
+s_physics_node_body_lists *physics_model_build_node_body_lists(s_physics_node_body_lists *lists, long object_index, bool include_inactive_bodies);
 
 #include "physics_constraint_iterator.h"
 long model_find_region_by_index(long model_index, long index);
 
-PRIVATE inline long damage_section_list_size(s_section_lists *lists, long list_index)
+PRIVATE inline long damage_section_list_size(s_physics_node_body_lists *lists, long list_index)
 {
 	return list_index == NONE ? lists->unlisted.count : lists->lists[list_index].count;
 }
 
-PRIVATE inline long damage_section_list_entry(s_section_lists *lists, long list_index, long i)
+PRIVATE inline long damage_section_list_entry(s_physics_node_body_lists *lists, long list_index, long i)
 {
-	return list_index == NONE ? (char)lists->unlisted.sections[i] : (char)lists->lists[list_index].sections[i];
+	return list_index == NONE ? (char)lists->unlisted.body_indices[i] : (char)lists->lists[list_index].body_indices[i];
 }
 
 /* Returns the region of a model for the number of a region in the physics model, as
@@ -4097,11 +4096,11 @@ dword damage_get_connected_regions(long object_index, long region_index)
 
 		if (*(long *)(model + 0x24) != NONE)
 		{
-			s_section_lists lists;
+			s_physics_node_body_lists lists;
 			byte *physics;
 			bool changed;
 
-			physics_model_build_node_section_lists(&lists, object_index, true);
+			physics_model_build_node_body_lists(&lists, object_index, true);
 			physics = g_tag_instances[*(long *)(model + 0x24) & 0xffff].bytes;
 			region_mask |= 1 << region_index;
 			do
@@ -4114,7 +4113,7 @@ dword damage_get_connected_regions(long object_index, long region_index)
 				for (;;)
 				{
 					long element_size;
-					byte *constraint = damage_constraint_element(&iterator, &element_size);
+					byte *constraint = physics_model_constraint_iterator_get_element(&iterator, &element_size);
 
 					if (!constraint)
 						break;

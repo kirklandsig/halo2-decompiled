@@ -257,7 +257,7 @@ void c_havok_bounding_volume_agent::update_filter(s_havok_child_query_body const
 	}
 }
 
-void c_havok_bounding_volume_agent::is_symmetric(bool *result)
+void c_havok_bounding_volume_agent::is_swapped(bool *result)
 {
 	*result = false;
 }
@@ -279,14 +279,14 @@ void __cdecl havok_bounding_volume_query_closest_points_swapped(s_havok_child_qu
 }
 
 // @retail 0x2e7910
-void c_havok_symmetric_bounding_volume_agent::get_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
+void c_havok_bounding_volume_agent_swapped::get_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {
 	c_havok_flip_body_pair_collector flipped((c_havok_collision_body_pair_collector *)collector);
 	c_havok_bounding_volume_agent::get_penetrations((s_havok_child_query_body const *)b, a, input, &flipped);
 }
 
 // @retail 0x2e7970
-void c_havok_symmetric_bounding_volume_agent::get_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
+void c_havok_bounding_volume_agent_swapped::get_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {
 	c_havok_flip_point_collector flipped((c_havok_collision_point_collector *)collector);
 	c_havok_bounding_volume_agent::get_closest_points((s_havok_child_query_body const *)b, a, input, &flipped);
@@ -294,7 +294,7 @@ void c_havok_symmetric_bounding_volume_agent::get_closest_points(s_havok_child_q
 
 // Turns back the normals of the contacts this call adds, and leaves those that were in the output before.
 // @retail 0x2e79d0
-void c_havok_symmetric_bounding_volume_agent::process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
+void c_havok_bounding_volume_agent_swapped::process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {
 	s_havok_collision_output *output = (s_havok_collision_output *)collector;
 	long i = output->points->count;
@@ -307,12 +307,12 @@ void c_havok_symmetric_bounding_volume_agent::process_collision(s_havok_child_qu
 }
 
 // @retail 0x2e7a30
-void c_havok_symmetric_bounding_volume_agent::update_filter(s_havok_child_query_body const *a, void const *b, void const *input)
+void c_havok_bounding_volume_agent_swapped::update_filter(s_havok_child_query_body const *a, void const *b, void const *input)
 {
 	c_havok_bounding_volume_agent::update_filter((s_havok_child_query_body const *)b, a, input);
 }
 
-void c_havok_symmetric_bounding_volume_agent::is_symmetric(bool *result)
+void c_havok_bounding_volume_agent_swapped::is_swapped(bool *result)
 {
 	*result = true;
 }
@@ -340,7 +340,7 @@ void __cdecl havok_bounding_volume_query_linear_cast_swapped(s_havok_child_query
 
 // The same cast through the agent.
 // @retail 0x2e7bb0
-void c_havok_symmetric_bounding_volume_agent::linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector)
+void c_havok_bounding_volume_agent_swapped::linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector)
 {
 	s_havok_linear_cast_query const *cast_input = (s_havok_linear_cast_query const *)input;
 	s_havok_linear_cast_query flipped_input;
@@ -364,5 +364,5 @@ void c_havok_symmetric_bounding_volume_agent::linear_cast(s_havok_child_query_bo
 // @retail 0x2e7ca0
 c_havok_bounding_volume_agent *__cdecl havok_bounding_volume_agent_create_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager)
 {
-	return new c_havok_symmetric_bounding_volume_agent(a, b, input, manager);
+	return new c_havok_bounding_volume_agent_swapped(a, b, input, manager);
 }

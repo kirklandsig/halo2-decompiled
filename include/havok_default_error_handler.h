@@ -25,7 +25,7 @@ struct s_havok_location_silence_count
 // Locations match when their line numbers agree and their file names match regardless of ASCII case.
 struct s_havok_silenced_locations
 {
-	ELEMENTS_2D91D0_MEMBERS(s_havok_location_silence_count)
+	HAVOK_GROWABLE_ARRAY_MEMBERS(s_havok_location_silence_count)
 
 	~s_havok_silenced_locations()
 	{
@@ -53,7 +53,7 @@ struct s_havok_silenced_report_id
 
 struct s_havok_silenced_report_ids
 {
-	ELEMENTS_2D91D0_MEMBERS(s_havok_silenced_report_id)
+	HAVOK_GROWABLE_ARRAY_MEMBERS(s_havok_silenced_report_id)
 
 	~s_havok_silenced_report_ids()
 	{
@@ -87,7 +87,7 @@ struct s_havok_silenced_report_ids
 class c_havok_default_error_handler : public c_sized_reference_base
 {
 public:
-	REFERENCED_NEW_2D88A0(0x13)
+	HAVOK_REFERENCED_NEW(0x13)
 
 	c_havok_default_error_handler();
 

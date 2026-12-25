@@ -7,9 +7,9 @@
 
 #include "base_definitions.h"
 
-struct s_lookup;
+struct s_collision_model_lookup;
 union point3f;
-struct s_collision_shape_buffer;
+struct s_collision_shape_collection;
 struct s_shape_state;
 struct s_shape_side;
 struct s_shape_contact;
@@ -21,8 +21,8 @@ struct transform4x3f;
    hangs on, and adds shapes for the surfaces, edges and vertices it touches to the collection. True if
    there are any. */
 bool __stdcall collision_model_gather_sphere_hits(
-	s_lookup *lookup, point3f const *point, real radius, real height, real thickness,
-	s_collision_shape_buffer *collection);
+	s_collision_model_lookup *lookup, point3f const *point, real radius, real height, real thickness,
+	s_collision_shape_collection *collection);
 
 void __fastcall character_physics_reset_walker(s_shape_state *state);
 

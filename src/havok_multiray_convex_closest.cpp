@@ -121,8 +121,8 @@ void c_havok_multiray_closest_view::havok_multiray_convex_agent_closest(s_havok_
 	havok_timer_try_append("TtmultiRay-cvx");
 	s_havok_multiray_agent_shape const *rays = (s_havok_multiray_agent_shape const *)a->shape;
 	c_havok_multiray_agent_convex const *convex = (c_havok_multiray_agent_convex const *)b->shape;
-	c_query_transform b_in_a;
-	b_in_a.inverse_product(&b->motion->transform, &a->motion->transform);
+	c_query_transform a_in_b;
+	a_in_b.inverse_product(&b->motion->transform, &a->motion->transform);
 	int const count = rays->ray_count;
 	s_havok_multiray_agent_ray const *each = rays->rays;
 	s_havok_multiray_agent_contact touch;
@@ -132,8 +132,8 @@ void c_havok_multiray_closest_view::havok_multiray_convex_agent_closest(s_havok_
 	ray.filter = 0;
 	for (int i = count; i > 0; i--)
 	{
-		ray.from = b_in_a.apply(each->start);
-		ray.to = b_in_a.apply(each->end);
+		ray.from = a_in_b.apply(each->start);
+		ray.to = a_in_b.apply(each->end);
 		s_havok_multiray_agent_cast_output output;
 		output.fraction = 1.0f;
 		c_havok_multiray_agent_ray_hit hit = convex->cast_ray(&ray, &output);

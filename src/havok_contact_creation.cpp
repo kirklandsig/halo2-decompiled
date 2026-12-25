@@ -26,7 +26,7 @@ public:
     virtual void havok_impact_shape_get_name() = 0;
     virtual void havok_impact_shape_set_name() = 0;
     virtual void havok_impact_shape_get_descriptor() = 0;
-    virtual void function_277b85() = 0;
+    virtual void add_referenced_object() = 0;
     virtual long havok_impact_get_shape_type() = 0;
     byte field_4[0xc];
     long surface_index;
@@ -83,9 +83,9 @@ long __stdcall havok_component_record_contact_and_impact(void *listener, bool is
         result = added_index;
         if (result != NONE)
         {
-            s_havok_component_element48 *contact = &component->contacts.data[result];
+            s_havok_component_contact *contact = &component->contacts.data[result];
             havok_component_update_contact((s_havok_component_contact_view *)contact, contact_manager, true, is_second_body, component_index,
-                havok_entity_property_2002_get(own_body));
+                havok_entity_rigid_body_index_get(own_body));
             s_impact_data impact_data;
             impact_data_set(&impact_data, true, component_index, rigid_body_index, own_material,
                 other_component_index, other_rigid_body_index, other_material, &contact->position,

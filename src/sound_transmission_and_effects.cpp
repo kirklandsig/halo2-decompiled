@@ -19,7 +19,7 @@
 #include "sound_speaker_gains.h"
 #include "sound_effects_image.h"
 #include "sound_playback_lookup.h"
-#include "sound_get_class.h"
+#include "sound_default_platform_playback.h"
 #include "sound_source_updates.h"
 #include "structure_cluster_portals.h"
 #include "breakable_surface_groups.h"
@@ -47,8 +47,7 @@ static __forceinline long real_to_long(real value)
 struct s_structure_bsp_view;
 real sound_cluster_pair_distance(s_structure_bsp_view *bsp, long cluster_a, long cluster_b);
 
-/* the location of a sound (s_sound_source_location); type is its spatialization mode, and bsp_index holds its
-   leaf */
+/* The listener test reads the spatialization mode and leaf of the source location. */
 struct s_sound_transmission_view
 {
 	byte flags;
@@ -56,7 +55,7 @@ struct s_sound_transmission_view
 	byte type : 4;
 	byte unknown03_4 : 4;
 	byte unknown04[0x28 - 4];
-	long bsp_index;
+	long leaf_index;
 	short cluster_index;
 };
 
@@ -79,7 +78,7 @@ bool sound_listener_is_unreachable(long listener_index, s_sound_transmission_vie
 			{
 				short camera_cluster = camera->index;
 				if (camera_cluster != NONE &&
-					(*(long *)camera->leaf_index == sound->bsp_index || camera_cluster == cluster_index ||
+					(*(long *)camera->leaf_index == sound->leaf_index || camera_cluster == cluster_index ||
 					 sound_cluster_pair_distance((s_structure_bsp_view *)g_loaded_level_section, camera_cluster, cluster_index) * scale < 256.0f))
 					result = false;
 			}
@@ -319,6 +318,7 @@ void sound_effect_build_dsp_buffer(s_effect_overrides const *overrides, s_effect
 			component_overrides = &overrides->components[override_index++];
 		}
 		by_speaker = false;
+		/* Component 0x11000138 emits a separate effect block for each of the four speakers. */
 		if (component->name == 0x11000138)
 		{
 			by_speaker = true;
@@ -340,7 +340,7 @@ struct s_sound_effect_entry
 	long name;
 };
 
-struct s_sound_effect_definition
+struct s_sound_effect_template
 {
 	byte unknown00[0x14];
 	long entry_count;
@@ -364,7 +364,7 @@ struct s_sound_effect_request
 {
 	dword flags;
 	byte unknown04[0x8e - 4];
-	short voice_effect_index;
+	short requested_buffer_index;
 	char mixbin;
 	byte unknown91[0x98 - 0x91];
 	long handle;
@@ -380,18 +380,18 @@ static inline s_sound_effect_template_view *sound_effect_source_get_template(s_s
 }
 
 // Sets the voice effect and the mix bin of a sound that is about to start, from the first component of its
-// effect. The effect of its own playback settings goes before that of its class.
+// effect. The selected playback takes precedence over the default.
 // @retail 0x2226b0
 void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *request)
 {
 	long handle = (request->flags & 0x100) ? request->handle : NONE;
 	s_sound_effect_source *effect = (s_sound_effect_source *)sound_get_platform_playback(tag_index, handle);
-	s_sound_effect_source *sound_class = (s_sound_effect_source *)sound_get_class(tag_index);
+	s_sound_effect_source *platform_settings = (s_sound_effect_source *)sound_get_default_platform_playback(tag_index);
 	s_sound_effect_source *source = NULL;
 
-	if (sound_class && sound_class->template_count > 0)
+	if (platform_settings && platform_settings->template_count > 0)
 	{
-		source = sound_class;
+		source = platform_settings;
 	}
 	if (effect && effect->template_count > 0)
 	{
@@ -404,7 +404,7 @@ void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *re
 
 		if (definition_tag_index != NONE)
 		{
-			s_sound_effect_definition *definition = (s_sound_effect_definition *)g_tag_instances[definition_tag_index & 0xffff].bytes;
+			s_sound_effect_template *definition = (s_sound_effect_template *)g_tag_instances[definition_tag_index & 0xffff].bytes;
 
 			if (definition->entry_count > 0)
 			{
@@ -412,11 +412,11 @@ void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *re
 
 				if (entry->name == 0x1300012d)
 				{
-					short voice_effect_index = ((short *)g_sound_effects_image)[3];
+					short requested_buffer_index = ((short *)g_sound_effects_image)[3];
 
-					if (voice_effect_index != NONE)
+					if (requested_buffer_index != NONE)
 					{
-						request->voice_effect_index = voice_effect_index;
+						request->requested_buffer_index = requested_buffer_index;
 						request->flags |= 0x40;
 					}
 				}
@@ -444,7 +444,7 @@ struct s_playback_sound_effect
 	s_effect_overrides *overrides;
 };
 
-/* the playback settings of a sound, or those of its class */
+/* Platform playback settings. */
 struct s_platform_playback_view
 {
 	byte unknown00[0x14];
@@ -510,22 +510,21 @@ static inline s_effect_components *sound_effect_tag_get_components(long tag_inde
 	return ((s_sound_effect_tag_view *)g_tag_instances[tag_index & 0xffff].bytes)->components;
 }
 
-/* The sound can override the class filter, pitch oscillator and filter oscillator separately.
-   A valid effect on either the class or the sound triggers construction of the sound's effect blocks. */
+/* The selected playback can override each default filter or oscillator independently. */
 // @retail 0x222770
 void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs const *inputs, s_sound_playback_effects *effects)
 {
 	s_platform_playback_view *source;
 	s_platform_playback_view *playback = (s_platform_playback_view *)sound_get_platform_playback(tag_index, handle);
-	s_platform_playback_view *class_playback = (s_platform_playback_view *)sound_get_class(tag_index);
+	s_platform_playback_view *default_playback = (s_platform_playback_view *)sound_get_default_platform_playback(tag_index);
 
 	source = NULL;
-	if (class_playback)
+	if (default_playback)
 	{
-		void *filter = tag_block_get_first(class_playback->filter_count, class_playback->filters);
-		void *pitch_lfo = tag_block_get_first(class_playback->pitch_lfo_count, class_playback->pitch_lfos);
-		void *filter_lfo = tag_block_get_first(class_playback->filter_lfo_count, class_playback->filter_lfos);
-		s_playback_sound_effect *effect = (s_playback_sound_effect *)tag_block_get_first(class_playback->effect_count, class_playback->effects);
+		void *filter = tag_block_get_first(default_playback->filter_count, default_playback->filters);
+		void *pitch_lfo = tag_block_get_first(default_playback->pitch_lfo_count, default_playback->pitch_lfos);
+		void *filter_lfo = tag_block_get_first(default_playback->filter_lfo_count, default_playback->filter_lfos);
+		s_playback_sound_effect *effect = (s_playback_sound_effect *)tag_block_get_first(default_playback->effect_count, default_playback->effects);
 
 		effects->unknown08 = 0;
 		effects->unknown0c = 0;
@@ -534,10 +533,10 @@ void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs c
 		effects->filter_lfo = filter_lfo;
 		if (playback_sound_effect_valid(effect))
 		{
-			source = class_playback;
+			source = default_playback;
 		}
 	}
-	if (playback && playback != class_playback)
+	if (playback && playback != default_playback)
 	{
 		void *filter = tag_block_get_first(playback->filter_count, playback->filters);
 		void *pitch_lfo = tag_block_get_first(playback->pitch_lfo_count, playback->pitch_lfos);
@@ -564,7 +563,7 @@ void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs c
 
 	if (source)
 	{
-		/* The original reads the effect of the sound's own playback here, even if the class's was chosen. */
+		/* The original reads the effect of the sound's own playback here, even if the default was chosen. */
 		s_playback_sound_effect *effect = playback->effect_count > 0 ? playback->effects : NULL;
 
 		sound_effect_build_dsp_buffer(effect->overrides, sound_effect_tag_get_components(effect->definition_tag_index), inputs,
@@ -609,24 +608,22 @@ struct s_sound_environment_disk_view
 struct s_sound_environment_bsp_view
 {
 	byte unknown00[0x60];
-	s_sound_environment_disk_view *environments;
+	s_sound_environment_disk_view *portals;
 };
 
-/* The caller passes the camera as point and the sound position as listener. For the portal nearest
-   the camera, returns 1 - 1 / (d + 1), where d is the distance from the sound to that portal, and
-   values[index] as the second result. Without a portal the results are 1 and 0. */
+/* Choose the portal nearest the listener and measure attenuation from the sound to that portal. */
 // @retail 0x222150
-void sound_portal_get_attenuation(long cluster_index, real const *values, point3f const *point, point3f const *listener, long index, real *result)
+void sound_portal_get_attenuation(long cluster_index, real const *values, point3f const *listener_position, point3f const *sound_position, long index, real *result)
 {
 	s_sound_environment_bsp_view *bsp = (s_sound_environment_bsp_view *)g_loaded_level_section;
 	real distance;
-	long environment_index = sound_cluster_find_nearest_portal(cluster_index, point, &distance);
+	long portal_index = sound_cluster_find_nearest_portal(cluster_index, listener_position, &distance);
 
-	if (environment_index != NONE)
+	if (portal_index != NONE)
 	{
-		s_sound_environment_disk_view *disk = &bsp->environments[environment_index];
+		s_sound_environment_disk_view *disk = &bsp->portals[portal_index];
 		real value = values[index];
-		real portal_distance = structure_portal_distance_to_point((s_structure_bsp_planes_view const *)bsp, (s_bsp3d_disk const *)disk, listener);
+		real portal_distance = structure_portal_distance_to_point((s_structure_bsp_planes_view const *)bsp, (s_bsp3d_disk const *)disk, sound_position);
 		result[1] = value;
 		result[0] = (real)(1.0 - 1.0f / (portal_distance + 1.0f));
 	}
@@ -664,9 +661,9 @@ struct s_sound_cluster_environment_path
 	byte field_7c[0x34];
 };
 
-struct s_collision_bsp_test_vector_result;
-void sound_portal_get_attenuation(long cluster_index, real const *values, point3f const *point,
-	point3f const *listener, long index, real *result);
+struct s_bsp_trace_result;
+void sound_portal_get_attenuation(long cluster_index, real const *values, point3f const *listener_position,
+	point3f const *sound_position, long index, real *result);
 
 /* the point at a fraction t of a vector from a point */
 PRIVATE inline void sound_obstruction_hit_point(point3f const *point, vector3f const *vector, real t, point3f *result)
@@ -691,11 +688,11 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 			vector3f ray, reverse_ray;
 			byte const *intact_surface_mask = g_breakable_surface_state + g_scenario_loaded_structure * 0x20 + 1;
 			vector3d_from_points3d(&camera->position, &test->position, &ray);
-			if (collision_bsp_trace_segment(1, g_structure_collision_bsp, (s_collision_bsp_test_vector_result *)&forward_result,
+			if (collision_bsp_trace_segment(1, g_structure_collision_bsp, (s_bsp_trace_result *)&forward_result,
 				1.0f, 0x100, intact_surface_mask, &camera->position, &ray))
 			{
 				vector3f_negate(&ray, &reverse_ray);
-				if (collision_bsp_trace_segment(1, g_structure_collision_bsp, (s_collision_bsp_test_vector_result *)&reverse_result,
+				if (collision_bsp_trace_segment(1, g_structure_collision_bsp, (s_bsp_trace_result *)&reverse_result,
 					1.0f, 0x100, intact_surface_mask, &test->position, &reverse_ray))
 				{
 					blocked_fraction = 1.0f - reverse_result.hit_fraction - forward_result.hit_fraction;
@@ -804,7 +801,7 @@ void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voic
 			{
 				if (bit_vector_test(door_mask, door_index))
 				{
-					long machine_index = bsp->audibility->clusters[door_index];
+					long machine_index = bsp->audibility->door_machine_indices[door_index];
 					if (machine_index != NONE)
 					{
 						real door_gain = sound_portal_get_obstruction(machine_index);

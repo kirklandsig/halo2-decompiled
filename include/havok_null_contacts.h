@@ -9,7 +9,7 @@
 class c_havok_null_contact_manager : public c_havok_reference_base
 {
 public:
-	REFERENCED_NEW_2D88A0(0x1d)
+	HAVOK_REFERENCED_NEW(0x1d)
 
 	c_havok_null_contact_manager() : c_havok_reference_base(count_untouched) {}
 	virtual short havok_null_contact_manager_add(long a, long b, long input, long point);
@@ -22,7 +22,7 @@ public:
 class c_havok_null_contact_factory : public c_havok_referenced_object
 {
 public:
-	REFERENCED_NEW_2D88A0(4)
+	HAVOK_REFERENCED_NEW(4)
 
 	virtual ~c_havok_null_contact_factory();
 	virtual c_havok_null_contact_manager *havok_get_null_contact_manager(long a, long b, long dispatcher);

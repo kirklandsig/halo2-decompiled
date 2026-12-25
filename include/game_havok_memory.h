@@ -14,10 +14,10 @@ public:
 	virtual void deallocate(void *address);
 	virtual void *allocate_aligned(long alignment, long size, long memory_class);
 	virtual void deallocate_aligned(void *address);
-	virtual void *allocate16(long size, long memory_class);
-	virtual void deallocate16(void *address, long size, long memory_class);
-	virtual void method6(long unknown) {}
-	virtual void method7(long unknown) {}
+	virtual void *allocate_block(long size, long memory_class);
+	virtual void release_block(void *address, long size, long memory_class);
+	virtual void print_statistics(long stream) {}
+	virtual void get_statistics(long statistics_out) {}
 
 private:
 	__declspec(align(16)) byte stack_storage[0x4000];

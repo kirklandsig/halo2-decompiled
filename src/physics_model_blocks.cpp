@@ -9,7 +9,7 @@
 // Gets the tag block of the constraints of one kind and the size of its elements. key->type is the kind: 0
 // hinge, 1 limited hinge, 2 ragdoll joint, 3 spring, 4 ball and socket, 5 prismatic joint.
 // @retail 0x1eb1b0
-s_impact_tag_block *physics_model_shape_block_get(
+s_impact_tag_block *physics_model_constraint_block_get(
 	byte *physics_model,
 	s_physics_model_shape_key const *key,
 	long *element_size)
@@ -68,7 +68,7 @@ void physics_model_constraint_iterator_begin(s_physics_constraint_iterator *iter
 	for (;;)
 	{
 		long size;
-		s_impact_tag_block *block = physics_model_shape_block_get(iterator->physics, key, &size);
+		s_impact_tag_block *block = physics_model_constraint_block_get(iterator->physics, key, &size);
 		if (key->index < block->count)
 		{
 			byte *value = block->address + key->index * size;
@@ -93,7 +93,7 @@ void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *it
 	for (;;)
 	{
 		long size;
-		s_impact_tag_block *block = physics_model_shape_block_get(iterator->physics, key, &size);
+		s_impact_tag_block *block = physics_model_constraint_block_get(iterator->physics, key, &size);
 		if (key->index < block->count)
 		{
 			byte *value = block->address + key->index * size;

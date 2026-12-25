@@ -28,7 +28,7 @@ public:
 
  static void operator delete(void *collection)
  {
-  g_havok_memory_allocator->allocate((long)collection, ((c_havok_bsp_surface_collection *)collection)->flags, 0x22);
+  g_havok_memory_allocator->release_block((long)collection, ((c_havok_bsp_surface_collection *)collection)->size_and_flags, 0x22);
  }
 };
 class c_havok_block_allocator
@@ -40,7 +40,7 @@ public:
  virtual void slot3() = 0;
 
  // This allocator slot takes a block size in bytes and a tag.
- virtual void *havok_shape_create_swept_child(long size, long tag) = 0;
+ virtual void *allocate_block(long size, long tag) = 0;
 };
 
 PRIVATE __forceinline long havok_bsp_get_surface_tree()
@@ -58,13 +58,13 @@ void havok_bsp_create_structure_shapes()
  havok_bsp_create_fixed_body();
  if (*(long *)((byte *)g_loaded_level_section + 0x204) > 0)
  {
-  c_havok_bsp_surface_collection *surface_collection = (c_havok_bsp_surface_collection *)((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0xc, 0x22);
+  c_havok_bsp_surface_collection *surface_collection = (c_havok_bsp_surface_collection *)((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0xc, 0x22);
   c_havok_block_allocator *allocator = (c_havok_block_allocator *)g_havok_memory_allocator;
-  surface_collection->flags = 0xc;
+  surface_collection->size_and_flags = 0xc;
   surface_collection = new (surface_collection) c_havok_bsp_surface_collection;
-  c_shape_library_base_a *tree_shape = (c_shape_library_base_a *)allocator->havok_shape_create_swept_child(0x14, 0x22);
-  tree_shape->flags = 0x14;
-  tree_shape = new (tree_shape) c_shape_library_base_a((c_havok_reference_counted *)surface_collection, havok_bsp_get_surface_tree());
+  c_havok_tree_shape *tree_shape = (c_havok_tree_shape *)allocator->allocate_block(0x14, 0x22);
+  tree_shape->size_and_flags = 0x14;
+  tree_shape = new (tree_shape) c_havok_tree_shape((c_havok_reference_counted *)surface_collection, havok_bsp_get_surface_tree());
   g_havok_bsp_surface_shape = (c_havok_reference_counted *)tree_shape;
   havok_reference_remove((c_havok_reference_counted *)surface_collection);
  }

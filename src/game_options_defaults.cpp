@@ -9,11 +9,11 @@
 #include "transport_random.h"
 #include "main_frame_timing.h"
 
-/* The options of a game, 0x1118 bytes. state is 1 for a campaign, 2 for a multiplayer game and 3 for the main
+/* The options of a game, 0x1118 bytes. game_type is 1 for a campaign, 2 for a multiplayer game and 3 for the main
    menu. challenge_level is the difficulty. */
 struct s_game_options
 {
-	long state;
+	long game_type;
 	byte simulation_mode;
 	byte network_session_kind;
 	short ticks_per_second;
@@ -32,7 +32,7 @@ struct s_game_options
 	byte unknown_end[0x1118 - 0x134 - sizeof(s_game_variant)];
 };
 
-/* the game globals (g_current_game_options), which hold the options from offset 8 on */
+/* the game globals (g_game_globals), which hold the options from offset 8 on */
 struct s_game_globals_options_view
 {
 	byte unknown00[8];
@@ -50,7 +50,7 @@ struct s_game_globals_options_view
 /* the default of unknown128; nothing sets it, so it is always 0 */
 byte g_510c49;
 
-#define GAME_GLOBALS ((s_game_globals_options_view *)g_current_game_options)
+#define GAME_GLOBALS ((s_game_globals_options_view *)g_game_globals)
 
 // Copies the options, seeds the random numbers shared by all machines and resets flags and counters.
 // Checks the variant for multiplayer games and whenever engine_index is nonzero.
@@ -62,7 +62,7 @@ void game_options_apply(s_game_options const *options)
 
 	GAME_GLOBALS->options = **options_reference;
 	GAME_GLOBALS->options.unknown124 = false;
-	if (GAME_GLOBALS->options.state == 2 || g_current_game_options->engine_index)
+	if (GAME_GLOBALS->options.game_type == 2 || g_game_globals->engine_index)
 	{
 		game_variant_validate_or_reset(&GAME_GLOBALS->options.variant);
 	}
@@ -82,7 +82,7 @@ void game_options_set_defaults(s_game_options *options)
 	long ticks;
 
 	memset(options, 0, sizeof(*options));
-	options->state = 1;
+	options->game_type = 1;
 	options->unknown128 = g_510c49;
 	options->simulation_mode = 1;
 	options->network_session_kind = 0;

@@ -442,7 +442,7 @@ void hud_draw_teammate_markers(long local_player_index)
 {
     long player_index = player_get_index(local_player_index);
     byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
-    if (g_current_game_options->state == 1 && !cutscene_is_playing())
+    if (g_game_globals->game_type == 1 && !cutscene_is_playing())
     {
         s_data_datum_iterator iterator;
         iterator.data = g_player_records;
@@ -453,7 +453,7 @@ void hud_draw_teammate_markers(long local_player_index)
             byte *other = iterator.datum;
             bool different;
             // The second campaign check matches the original's code.
-            if (g_current_game_options->state == 1)
+            if (g_game_globals->game_type == 1)
                 different = other[0xc0] != player[0xc0];
             else
                 different = game_engine_is_opposing_team((signed char)other[0xc0], (signed char)player[0xc0]);

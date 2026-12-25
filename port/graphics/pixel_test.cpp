@@ -1429,7 +1429,7 @@ int main()
 	   does before it writes over or frees a texture's memory
 	   (render_target_release waits while an entry's textures are busy, through
 	   D3DResource_IsBusy, render_targets_update frees an entry only when none
-	   is, and fixup_group_release_resources waits through
+	   is, and fixup_group_wait_until_idle waits through
 	   BlockUntilNotBusy); a write with no wait would race the console's
 	   own drawing, and the software path's queued draws
 	   (HALO2_PORT_RASTER_QUEUE) are drawn at that wait. A 64 x 32 linear texture drawn on whole pixels, point read,
@@ -1506,7 +1506,7 @@ int main()
 	   render_targets_update reuses an entry's data); then both drawn again
 	   beside. Then a busy test of a header of type 0 over A's last page
 	   (A is two pages; a common word of one reference, as
-	   fixup_group_has_resource's vertex words), other rows of A written
+	   fixup_group_is_busy's vertex words), other rows of A written
 	   (in both pages), and both drawn a third
 	   time. Each draw reads the bytes the memory holds then. With the
 	   backend on, A's image is filled at each of its three draws (its

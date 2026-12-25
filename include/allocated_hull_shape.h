@@ -54,7 +54,7 @@ struct s_havok_hull_vertex_array
 	s_havok_hull_point_block *data;
 	long size;
 	union { long capacity_and_flags; unsigned long capacity; };
-	ELEMENTS_2D91D0_OPERATIONS(s_havok_hull_point_block)
+	HAVOK_GROWABLE_ARRAY_OPERATIONS(s_havok_hull_point_block)
 	s_havok_hull_point_block storage[3];
 
 	s_havok_hull_vertex_array() : data(storage), size(0), capacity_and_flags(3 | 0x80000000) {}
@@ -119,7 +119,7 @@ public:
 	explicit c_allocated_convex_shape(s_havok_rounded_primitive_settings const &info)
 		: c_shape_query_base(info), radius(info.radius) {}
 
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 	virtual long shape_kind() const { return 1; }
 	virtual float reach(__m128 const &direction) const;
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
@@ -144,7 +144,7 @@ struct c_shape_arrays : c_allocated_convex_shape
 
 	c_shape_arrays(void const *source);
 	void havok_hull_set_vertices(float const *points, long stride, long count);
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 	virtual long shape_kind() const { return 8; }
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
 	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const;

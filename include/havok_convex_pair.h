@@ -9,13 +9,7 @@
 #include "havok_contact_manifold.h"
 #include "havok_timer_marks.h"
 
-struct c_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-
-	void inverse_product(const c_query_transform *a, const c_query_transform *b);
-};
+#include "havok_query_transform.h"
 
 class c_havok_pair_support_shape
 {
@@ -42,10 +36,10 @@ struct s_havok_convex_search_state
 	unsigned short field_6;
 	bool field_8;
 	unsigned char field_9;
-	// Each flag stops the search from adding a vertex when that shape's count reaches the limit.
+	// Each limit stops the search from adding a vertex when that shape's count reaches the limit.
 	// A limit of -1 disables this check.
-	signed char first_flag;
-	signed char second_flag;
+	signed char first_vertex_limit;
+	signed char second_vertex_limit;
 
 	void start(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform);
 	void havok_convex_start_triangle_search(c_havok_pair_support_shape const *first, s_havok_pair_search_triangle const *triangle, c_query_transform const *transform);
@@ -144,11 +138,6 @@ public:
 	virtual void process_contacts(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input, void *out);
 };
 
-struct s_havok_turned_direction
-{
-	__m128 value;
-	void rotate(const c_query_transform *matrix, const __m128 *direction);
-};
 
 // The search packs the separating normal and signed distance into one vector.
 // havok_convex_extract_contact reverses the normal and keeps the distance.

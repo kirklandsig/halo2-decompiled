@@ -382,7 +382,7 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 				if (!((*(short *)movement) & 2))
 				{
 					long prop_ref_index = actor_resolve_object_prop(object_index, actor_index, false);
-					real distance = path_point_distance((s_path_node_position const *)&actor->location,
+					real distance = path_point_distance((s_path_node_position const *)&actor->path_location,
 						&movement->approach_goal);
 					if (prop_ref_index != NONE && ((s_prop_datum *)prop_node_get(prop_ref_index))->recent_event_type == 0 && distance < 0.4f)
 						(*(short *)movement) |= 0xa;
@@ -463,7 +463,7 @@ void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slo
 	s_slot_5d *state = (s_slot_5d *)slot;
 	s_actor_joint_target *target = &joint_state_get(state->joint_index)->target;
 
-	if (list->count == 0)
+	if (list->state == 0)
 	{
 		actor->aiming_mode = 2;
 		actor->aiming_direction_type = 2;

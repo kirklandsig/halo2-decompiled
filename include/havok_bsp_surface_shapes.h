@@ -6,14 +6,14 @@
 #define HAVOK_BSP_SURFACE_SHAPES_H
 
 struct s_lookup_source;
-struct c_shape_owner;
-struct c_shape_global_owner;
+struct c_havok_level_tree_shape;
+struct c_havok_level_surface_collection;
 
 /* Returns the material of a surface's shape as an index into the materials of the globals tag. */
 short *__fastcall havok_surface_get_material_index(const s_lookup_source *source, short *result);
 
 extern short g_havok_default_material_index;
-extern c_shape_owner *g_havok_bsp_shape_owner;
-extern c_shape_global_owner *g_havok_bsp_shape_collection;
+extern c_havok_level_tree_shape *g_havok_bsp_shape_owner;
+extern c_havok_level_surface_collection *g_havok_bsp_shape_collection;
 
 #endif

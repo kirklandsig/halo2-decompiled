@@ -99,7 +99,7 @@ __forceinline void havok_sweep_mark_x_overlaps(c_havok_axis_sweep *sweep, int co
 // Checks the marked boxes on y and z. Each overlap adds an owner pair or puts the new index
 // in the overlapping grid cell's list.
 __forceinline void havok_sweep_report_new_overlaps(c_havok_axis_sweep *sweep, long *owner, int index, long *bits,
-	s_havok_sweep_box &box, s_havok_pairs *pairs)
+	s_havok_sweep_box &box, s_havok_sweep_pair_array *pairs)
 {
 	s_havok_sweep_overlap_pair pair;
 	pair.first = owner;
@@ -144,7 +144,7 @@ __forceinline void havok_sweep_report_new_overlaps(c_havok_axis_sweep *sweep, lo
 // Checks the marked boxes on y and z. Each overlap adds a pair to the removal list or removes
 // the departing box from a grid cell.
 __forceinline void havok_sweep_report_ended_overlaps(c_havok_axis_sweep *sweep, long *owner, unsigned long index, long *bits,
-	s_havok_sweep_box &box, s_havok_pairs *const &pairs)
+	s_havok_sweep_box &box, s_havok_sweep_pair_array *const &pairs)
 {
 	s_havok_sweep_overlap_pair pair;
 	pair.first = owner;
@@ -189,7 +189,7 @@ __forceinline void havok_sweep_report_ended_overlaps(c_havok_axis_sweep *sweep, 
 
 // Inserts the six quantized endpoints and writes the new box index back to its owner.
 // @retail 0x2e24b0
-void c_havok_axis_sweep::havok_sweep_add_box(long *owner, s_havok_sweep_bounds const *bounds, s_havok_pairs *pairs)
+void c_havok_axis_sweep::havok_sweep_add_box(long *owner, s_havok_sweep_bounds const *bounds, s_havok_sweep_pair_array *pairs)
 {
 	s_havok_bounds16 box;
 	havok_sweep_quantize_box(this, *bounds, box);
@@ -223,7 +223,7 @@ __forceinline void havok_sweep_remove_box_endpoints(c_havok_axis_sweep *sweep, s
 // Reports the pairs that end before removing the endpoints. The last box fills the vacant slot,
 // so its owner and endpoints must all refer to its new index.
 // @retail 0x2e29b0
-void c_havok_axis_sweep::havok_sweep_remove_box(long *owner, s_havok_pairs *pairs)
+void c_havok_axis_sweep::havok_sweep_remove_box(long *owner, s_havok_sweep_pair_array *pairs)
 {
 	unsigned long const count = elements.size;
 	unsigned long const index = *owner;

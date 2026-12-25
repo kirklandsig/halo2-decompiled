@@ -20,7 +20,7 @@ public:
 	{
 		((c_havok_tree_linear_cast *)this)->havok_reversed_convex_welder_cast(a, b, input, collector, start);
 	}
-	virtual void process_collision(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
+	virtual void process_collision(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
 	{
 		((c_havok_convex_contact_welder *)this)->havok_reversed_convex_welder_update(a, b, input, collector);
 	}
@@ -28,7 +28,7 @@ public:
 
 // The agent keeps only the fourth argument, the contact manager it shares with its child agents.
 // @retail 0x2fa070
-c_havok_reversed_convex_welder *__cdecl havok_reversed_convex_welder_create(long first_side, long second_side, long collision_input, long value)
+c_havok_reversed_convex_welder *__cdecl havok_reversed_convex_welder_create(long first_side, long second_side, long collision_input, long contact_manager)
 {
-	return new c_havok_reversed_convex_welder(value);
+	return new c_havok_reversed_convex_welder(contact_manager);
 }

@@ -251,7 +251,7 @@ s_slot *actor_formation_get_member_slot(short index, s_slot_target_list *list)
 	{
 		s_slot_target_entry *entry = &list->entries[index];
 
-		if (entry->actor_index != NONE && entry->type == 3)
+		if (entry->actor_index != NONE && entry->status == 3)
 		{
 			s_actor_view *actor = actor_get(entry->actor_index);
 
@@ -510,7 +510,7 @@ void __stdcall actor_behavior_formation_steer_and_aim(long actor_index, s_slot *
 // Invites other actors of the same behavior class from the scripted group or, by default, the actor's
 // squad. Returns the number added.
 // @retail 0x1b1d90
-short __stdcall actor_behavior_formation_invite(long actor_index, long leader_index, s_slot *slot, long unknown)
+short __stdcall actor_behavior_formation_invite(long actor_index, long joint_index, s_slot *slot, long unknown)
 {
 	long count = 0;
 	s_actor_view *actor = actor_get(actor_index);
@@ -524,7 +524,7 @@ short __stdcall actor_behavior_formation_invite(long actor_index, long leader_in
 			other = (s_actor_view *)ai_actor_iterator_next(&group_iterator))
 		{
 			if (other != actor && actor->behavior_class == other->behavior_class &&
-				joint_add_candidate(leader_index, group_iterator.actor_index, 3, 1.0f))
+				joint_add_candidate(joint_index, group_iterator.actor_index, 3, 1.0f))
 			{
 				count++;
 			}
@@ -541,7 +541,7 @@ short __stdcall actor_behavior_formation_invite(long actor_index, long leader_in
 		{
 			long index = squad_walk.actor_index;
 			if (other != actor && actor->behavior_class == other->behavior_class &&
-				joint_add_candidate(leader_index, index, 3, 1.0f))
+				joint_add_candidate(joint_index, index, 3, 1.0f))
 			{
 				count++;
 			}
@@ -582,7 +582,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
         long leader_index = list->entries[0].actor_index;
         if (leader_index == NONE)
             { result = false; goto done; }
-        if (list->count != 1)
+        if (list->state != 1)
             goto done;
         if (list->is_ready_to_advance)
         {
@@ -644,7 +644,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
             else
             {
                 actor_update_path_location(leader_index);
-                origin = leader->location.point;
+                origin = leader->path_location.point;
                 heading.i = leader->forward.i;
                 heading.j = leader->forward.j;
                 if (normalize2d((point2f *)&heading) == 0.0f)
@@ -678,7 +678,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
                     for (short member_index = 0; member_index < 10; ++member_index)
                     {
                         s_slot_target_entry *entry = &list->entries[member_index];
-                        if (entry->type == 3 && entry->actor_index != own_actor_index)
+                        if (entry->status == 3 && entry->actor_index != own_actor_index)
                         {
                             short place_index = actor_formation_get_place_index(member_index, list);
                             if (place_index == NONE)

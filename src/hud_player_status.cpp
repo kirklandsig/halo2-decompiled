@@ -120,7 +120,7 @@ void hud_player_status_build(byte *status_data, long local_player_index)
             status->has_shields = game_engine_player_has_shields(player_handle);
             status->camouflage_spent_fraction = unit_camouflage_get_spent_fraction(player->unit_index);
             status->unit_layout_index = new_hud_get_unit_layout((s_new_hud_unit_definition const *)g_tag_instances[unit_obj->definition_index & 0xffff].bytes,
-                g_current_game_options->state == 2);
+                g_game_globals->game_type == 2);
             if (unit_obj->parent_index != NONE && unit_obj->parent_seat_index != NONE)
             {
                 s_object_common_datum const *parent = (s_object_common_datum const *)((byte const *)OBJECT_DATUM_AT(unit->parent_index));
@@ -128,7 +128,7 @@ void hud_player_status_build(byte *status_data, long local_player_index)
                 byte const *seat = *(byte *const *)(parent_tag + 0x1cc) + unit_obj->parent_seat_index * 0xb0;
                 status_data[0x48] = true;
                 status->seat_layout_index = new_hud_get_seat_layout((s_new_hud_seat_table const *)g_tag_instances[parent->definition_index & 0xffff].bytes,
-                    unit_obj->parent_seat_index, g_current_game_options->state == 2);
+                    unit_obj->parent_seat_index, g_game_globals->game_type == 2);
                 /* Seat bit 5 permits personal weapon displays. Bit 3 adds the mounted weapon. */
                 if (!(bool)((*(dword *)seat >> 5) & 1)) hide_personal_weapons = true;
                 if ((bool)((*(dword *)seat >> 3) & 1))
@@ -248,7 +248,7 @@ void hud_player_status_build(byte *status_data, long local_player_index)
         {
             memset(status_data + 0x130, 0, 0x140);
             status->show_score = true;
-            status->game_mode = game_has_two_players() ? 1 : 0;
+            status->game_mode = game_is_cooperative() ? 1 : 0;
         }
     }
 }

@@ -66,7 +66,7 @@ struct s_actor_combat_view
 	byte unknown224[0x229 - 0x224];
 	bool is_flying;
 	byte unknown22a[0x22c - 0x22a];
-	point3f look_position;
+	point3f head_position;
 	byte unknown238[0x264 - 0x238];
 	bool is_airborne;
 	bool is_submerged;
@@ -287,7 +287,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	s_combat_unit_view *unit = NULL;
 	short next_state = NONE;
 	bool fire = false;
-	bool aim_blocked = false;
+	bool aim_blocked_or_linear = false;
 	bool target_changed = false;
 	bool tracked = false;
 	point3f origin;
@@ -464,23 +464,23 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					if (target_view)
 						actor->visibility = target_view->visibility;
 					else if (actor->target_ticks % interval == 0)
-						actor->visibility = ai_rate_line_of_sight(NONE, &actor->look_position, &aim_position, NONE, NONE, 0, false,
+						actor->visibility = ai_rate_line_of_sight(NONE, &actor->head_position, &aim_position, NONE, NONE, 0, false,
 							actor->vehicle_index != NONE, true, NULL);
 					actor->is_target_submerged = target_state->is_submerged;
 					actor->is_target_cluster_inactive = true;
 					if (target_state->location.cluster_index != NONE)
-						actor->is_target_cluster_inactive = !TEST_FIELD_BIT(g_current_game_options->active_clusters[target_state->location.cluster_index >> 5] & (1 << (target_state->location.cluster_index & 31)));
+						actor->is_target_cluster_inactive = !TEST_FIELD_BIT(g_game_globals->active_clusters[target_state->location.cluster_index >> 5] & (1 << (target_state->location.cluster_index & 31)));
 				}
 				else
 				{
 					actor->aim_position = actor->target.point;
-					actor->target_distance = path_point_world_distance(&actor->target.point, &actor->look_position);
+					actor->target_distance = path_point_world_distance(&actor->target.point, &actor->head_position);
 					actor->is_target_submerged = false;
 					actor->is_target_cluster_inactive = false;
 					path_point_get_world_position(&actor->aim_position, &aim_position);
 					tracked = true;
 					if (actor->target_ticks % interval == 0)
-						actor->visibility = ai_rate_line_of_sight(NONE, &actor->look_position, &aim_position, NONE, NONE, 0, false,
+						actor->visibility = ai_rate_line_of_sight(NONE, &actor->head_position, &aim_position, NONE, NONE, 0, false,
 							actor->vehicle_index != NONE, true, NULL);
 				}
 				actor->uses_high_arc = false;
@@ -522,7 +522,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 							tolerance = 0.97f;
 						actor_resolve_aim_direction(actor_index, &forward);
 						if (tolerance > dot3f(&forward, &actor->aim_direction))
-							aim_blocked = true;
+							aim_blocked_or_linear = true;
 					}
 					else
 					{
@@ -568,7 +568,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		break;
 	case 1:
 	case 3:
-		if (!aim_blocked && actor->timer == 0)
+		if (!aim_blocked_or_linear && actor->timer == 0)
 			next_state = 2;
 		break;
 	case 2:
@@ -583,7 +583,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 	if (settings)
 	{
-		short difficulty = g_current_game_options->state == 1 ? g_current_game_options->difficulty : 1;
+		short difficulty = g_game_globals->game_type == 1 ? g_game_globals->difficulty : 1;
 		s_combat_ramp *ramp;
 
 		switch (difficulty)
@@ -617,7 +617,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		switch (next_state)
 		{
 		case 1:
-			if (!actor_start_initial_fire_delay(actor_index, (s_combat_delay const *)settings) && !aim_blocked)
+			if (!actor_start_initial_fire_delay(actor_index, (s_combat_delay const *)settings) && !aim_blocked_or_linear)
 			{
 				next_state = 2;
 				actor_prepare_burst_aim(actor_index, (byte const *)&values, (byte const *)settings);
@@ -651,7 +651,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			vector3f to_aim;
 			vector3f direction;
 			real distance_squared;
-			real distance;
+			real projectile_speed;
 
 			path_point_get_world_position(&actor->aim_base, &actor->aim_point_base);
 			if (actor->target_type == 1)
@@ -704,10 +704,11 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 				}
 			}
 			actor_aim_weapon_barrel(actor_index, weapon_index, actor->second_barrel ? 1 : 0, &origin, &actor->aim_point, actor->uses_high_arc,
-				&actor->launch_direction, NULL, NULL, &distance, &aim_blocked);
-			actor->uses_ballistic_arc = !aim_blocked;
+				&actor->launch_direction, NULL, NULL, &projectile_speed, &aim_blocked_or_linear);
+			/* The barrel query reuses the earlier obstruction flag for linear flight. */
+			actor->uses_ballistic_arc = !aim_blocked_or_linear;
 			if (actor->uses_ballistic_arc)
-				actor->projectile_speed = distance;
+				actor->projectile_speed = projectile_speed;
 			vector3d_from_points3d(&origin, &actor->aim_point, &direction);
 			if (ai_firing_line_is_clear(actor_index, excluded_object, &origin, &direction, &blocking_index))
 			{
@@ -734,7 +735,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			real rate = values.firing_rate;
 
 			/* Campaign modifier 13 doubles the primary fire rate for enemies of team 1. */
-			if (g_current_game_options->state == 1 && g_campaign_modifiers_active[13] && team_is_enemy(1, actor->team))
+			if (g_game_globals->game_type == 1 && g_campaign_modifiers_active[13] && team_is_enemy(1, actor->team))
 				rate = values.firing_rate * 2.0f;
 			if (actor->special_pending)
 			{

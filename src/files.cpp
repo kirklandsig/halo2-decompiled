@@ -12,9 +12,9 @@
 /* Makes a reference to a file, or to a directory, by its path. The flags are clear when they are tested, so
    nothing is ever cut off. Written this way to match the original's code. */
 // @retail 0x136710
-s_file_path_record *file_ref_create(s_file_path_record *file, bool directory, const char *name)
+s_file_reference *file_ref_create(s_file_reference *file, bool directory, const char *name)
 {
-	memset(file, 0, sizeof(s_file_path_record));
+	memset(file, 0, sizeof(s_file_reference));
 	file->signature = FILE_REFERENCE_SIGNATURE;
 	file->location = NONE;
 	if (directory)
@@ -34,7 +34,7 @@ s_file_path_record *file_ref_create(s_file_path_record *file, bool directory, co
 
 /* Creates the file or the directory that a reference names. A file that exists is emptied. */
 // @retail 0x1367d0
-bool file_ref_create_on_disk(s_file_path_record *file)
+bool file_ref_create_on_disk(s_file_reference *file)
 {
 	char path[MAXIMUM_PATH_SIZE] = { 0 };
 	file_path_make_absolute(file->path, path);
@@ -60,7 +60,7 @@ bool file_ref_create_on_disk(s_file_path_record *file)
 
 /* Deletes the file, even a read-only one, or the directory that a reference names. */
 // @retail 0x136860
-bool file_ref_delete(s_file_path_record *file)
+bool file_ref_delete(s_file_reference *file)
 {
 	char path[MAXIMUM_PATH_SIZE] = { 0 };
 	file_path_make_absolute(file->path, path);
@@ -84,7 +84,7 @@ bool file_ref_delete(s_file_path_record *file)
 
 /* Accepts either a file or a directory. A missing file or path leaves the system error set. */
 // @retail 0x1368f0
-bool file_ref_exists(s_file_path_record *file)
+bool file_ref_exists(s_file_reference *file)
 {
 	char path[MAXIMUM_PATH_SIZE] = { 0 };
 	bool success = false;
@@ -105,7 +105,7 @@ bool file_ref_exists(s_file_path_record *file)
 /* Opens an existing file using e_file_open_flags and reports an open failure through error.
    If the append seek fails, the file closes and the call returns false with error still zero. */
 // @retail 0x136970
-bool file_ref_open(s_file_path_record *file, dword flags, dword *error)
+bool file_ref_open(s_file_reference *file, dword flags, dword *error)
 {
 	bool success = false;
 	char path[MAXIMUM_PATH_SIZE] = { 0 };
@@ -186,7 +186,7 @@ bool file_ref_open(s_file_path_record *file, dword flags, dword *error)
 }
 
 // @retail 0x136bb0
-bool file_ref_close(s_file_path_record *file)
+bool file_ref_close(s_file_reference *file)
 {
 	bool success = false;
 	if (CloseHandle(file->handle))
@@ -205,7 +205,7 @@ bool file_ref_close(s_file_path_record *file)
 
 /* Seeks to a byte offset from the start. A failed seek stores the failure value as the position. */
 // @retail 0x136bf0
-bool file_ref_seek(s_file_path_record *file, dword position, bool silent)
+bool file_ref_seek(s_file_reference *file, dword position, bool silent)
 {
 	if (file->position == position)
 	{
@@ -224,7 +224,7 @@ bool file_ref_seek(s_file_path_record *file, dword position, bool silent)
 
 /* Cuts an open file off, or extends it, at a position. */
 // @retail 0x136c40
-bool file_ref_truncate(s_file_path_record *file, dword position)
+bool file_ref_truncate(s_file_reference *file, dword position)
 {
 	bool result;
 	bool success = true;
@@ -255,7 +255,7 @@ bool file_ref_truncate(s_file_path_record *file, dword position)
 /* Reads from the present position on. Fewer bytes than size count as a failure, but they are in the buffer
    and the position moves past them. */
 // @retail 0x136ca0
-bool file_ref_read(s_file_path_record *file, dword size, void *buffer, bool silent)
+bool file_ref_read(s_file_reference *file, dword size, void *buffer, bool silent)
 {
 	dword bytes_read;
 	bool success = false;
@@ -281,7 +281,7 @@ bool file_ref_read(s_file_path_record *file, dword size, void *buffer, bool sile
 
 /* A short write advances the position by the bytes written and returns false. */
 // @retail 0x136d00
-bool file_ref_write(s_file_path_record *file, dword size, const void *buffer)
+bool file_ref_write(s_file_reference *file, dword size, const void *buffer)
 {
 	dword bytes_written;
 	bool success = false;
@@ -302,7 +302,7 @@ bool file_ref_write(s_file_path_record *file, dword size, const void *buffer)
 /* Written this way to match the original's code: the two calls are not inlined. */
 #pragma inline_depth(0)
 // @retail 0x136d50
-bool file_ref_read_at(s_file_path_record *file, dword position, dword size, bool silent, void *buffer)
+bool file_ref_read_at(s_file_reference *file, dword position, dword size, bool silent, void *buffer)
 {
 	return file_ref_seek(file, position, silent) && file_ref_read(file, size, buffer, silent);
 }
@@ -311,7 +311,7 @@ bool file_ref_read_at(s_file_path_record *file, dword position, dword size, bool
 /* Seeks only if the cached position differs. A failed seek skips the write and leaves the failure
    value in the cached position. */
 // @retail 0x136d90
-bool file_ref_write_at(s_file_path_record *file, dword position, dword size, const void *buffer)
+bool file_ref_write_at(s_file_reference *file, dword position, dword size, const void *buffer)
 {
 	bool success = true;
 	if (file->position != position)
@@ -329,7 +329,7 @@ bool file_ref_write_at(s_file_path_record *file, dword position, dword size, con
 
 /* The time of the last write to the file or directory that a reference names, 0 on failure. */
 // @retail 0x136df0
-bool file_ref_modified_time(s_file_path_record *file, FILETIME *time)
+bool file_ref_modified_time(s_file_reference *file, FILETIME *time)
 {
 	char path[MAXIMUM_PATH_SIZE] = { 0 };
 	WIN32_FILE_ATTRIBUTE_DATA data;
@@ -359,7 +359,7 @@ void file_ref_clock_time(FILETIME *time)
 
 /* The size in bytes of the file that a reference names; only the low 32 bits. */
 // @retail 0x136e90
-bool file_ref_size(s_file_path_record *file, dword *size)
+bool file_ref_size(s_file_reference *file, dword *size)
 {
 	bool result = false;
 	char path[MAXIMUM_PATH_SIZE] = { 0 };

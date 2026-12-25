@@ -23,7 +23,7 @@
 #include "selected_source_pass.h"
 #include "material_records_storage.h"
 #include "palette_cache_storage.h"
-#include "device_setup_storage.h"
+#include "render_device_settings.h"
 #include "palette_storage.h"
 #include "counters_storage.h"
 #include "launch_stack_storage.h"
@@ -86,7 +86,7 @@
 #include "xbox_texture_cache_update.h"
 #include "render_light_setup.h"
 #include "sprite_strip.h"
-#include "scenario_ramps.h"
+#include "scenario_interpolators.h"
 #include "tag_function.h"
 #include "color_conversion.h"
 #include "quad_vertex_copy.h"
@@ -1458,7 +1458,7 @@ void __stdcall vertex_shader_cache_release_block(long index)
 
 #include "physical_memory.h"
 
-s_physical_object *g_vertex_shader_cache;
+s_page_cache_allocator *g_vertex_shader_cache;
 
 PRIVATE bool __stdcall shader_block_busy(long index)
 {
@@ -6479,9 +6479,9 @@ PRIVATE __forceinline void draw_filter_entries()
             {
                 weights[0] = 0.0f; weights[1] = 0.0f; weights[2] = 0.0f; weights[3] = 0.0f;
                 if (*(short *)(entry + 0x20) != NONE)
-                    weights[0] = scenario_ramp_evaluate_current(*(short *)(entry + 0x20));
+                    weights[0] = interpolator_evaluate_current(*(short *)(entry + 0x20));
                 if (*(short *)(entry + 0x22) != NONE)
-                    weights[1] = scenario_ramp_evaluate_current(*(short *)(entry + 0x22));
+                    weights[1] = interpolator_evaluate_current(*(short *)(entry + 0x22));
                 if (weights[0] != 0.0f || weights[1] != 0.0f)
                     screen_effect_draw(*(long *)(entry + 0x14), weights, 2, 2, grid);
             }
@@ -7139,7 +7139,7 @@ void render_queues_build(long mode)
     visible_entries_queue_marked_parts(group, mask, 0x1f);
     if (!group)
     {
-        if (g_current_game_options->state != 3)
+        if (g_game_globals->game_type != 3)
         {
             effects_submit_visible_parts();
             particle_systems_queue_for_view(false);

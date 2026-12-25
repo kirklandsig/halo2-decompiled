@@ -37,7 +37,7 @@ __forceinline int havok_tree_round_bounds_coordinate(float value)
 	return result;
 }
 
-struct s_havok_bounds_tree
+struct s_havok_surface_tree
 {
 	float origin[3];
 	float scale;
@@ -72,7 +72,7 @@ public:
 	long unknown1c;
 	long lower[3];
 	long unknown2c;
-	s_havok_bounds_tree const *tree;
+	s_havok_surface_tree const *tree;
 
 	void havok_tree_query_bounds(void const *tree, const s_query_bounds *bounds, s_surface_key_array *keys);
 	void havok_tree_walk_bounds_cells(s_havok_cell_range const *range, unsigned char const *node);
@@ -98,7 +98,7 @@ struct c_havok_text_stream_flush_view
 	long havok_text_stream_flush_target();
 };
 
-ELEMENTS_2D91D0(s_havok_surface_key_list, long);
+HAVOK_GROWABLE_ARRAY(s_havok_surface_key_list, long);
 
 // The command stream stores multibyte operands in big-endian order.
 #define havok_surface_tree_read_be16(p) (((p)[0] << 8) + (p)[1])
@@ -120,8 +120,8 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 	long value;
 	long below;
 	long above;
-	long low;
-	long high;
+	long first_maximum;
+	long second_minimum;
 	for (;;)
 	{
 		long const op = *node;
@@ -129,86 +129,86 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 		{
 		// Diagonal splits project the range onto a sum or difference of two or three coordinates.
 		case 0x13:
-			low = node[1] * 2;
-			high = node[2] * 2;
+			first_maximum = node[1] * 2;
+			second_minimum = node[2] * 2;
 			below = range->lower[2] + range->lower[1];
 			above = range->upper[2] + range->upper[1];
 			goto split;
 		case 0x14:
-			low = node[1] * 2 - 0xff;
-			high = node[2] * 2 - 0xff;
+			first_maximum = node[1] * 2 - 0xff;
+			second_minimum = node[2] * 2 - 0xff;
 			below = range->lower[1] - range->upper[2];
 			above = range->upper[1] - range->lower[2];
 			goto split;
 		case 0x15:
-			low = node[1] * 2;
-			high = node[2] * 2;
+			first_maximum = node[1] * 2;
+			second_minimum = node[2] * 2;
 			below = range->lower[2] + range->lower[0];
 			above = range->upper[2] + range->upper[0];
 			goto split;
 		case 0x16:
-			low = node[1] * 2 - 0xff;
-			high = node[2] * 2 - 0xff;
+			first_maximum = node[1] * 2 - 0xff;
+			second_minimum = node[2] * 2 - 0xff;
 			below = range->lower[0] - range->upper[2];
 			above = range->upper[0] - range->lower[2];
 			goto split;
 		case 0x17:
-			low = node[1] * 2;
-			high = node[2] * 2;
+			first_maximum = node[1] * 2;
+			second_minimum = node[2] * 2;
 			below = range->lower[1] + range->lower[0];
 			above = range->upper[1] + range->upper[0];
 			goto split;
 		case 0x18:
-			low = node[1] * 2 - 0xff;
-			high = node[2] * 2 - 0xff;
+			first_maximum = node[1] * 2 - 0xff;
+			second_minimum = node[2] * 2 - 0xff;
 			below = range->lower[0] - range->upper[1];
 			above = range->upper[0] - range->lower[1];
 			goto split;
 		case 0x19:
 			{
-				long const &scaled_low = node[1] * 3;
-				long const &scaled_high = node[2] * 3;
-				low = scaled_low;
-				high = scaled_high;
+				long const &scaled_first_maximum = node[1] * 3;
+				long const &scaled_second_minimum = node[2] * 3;
+				first_maximum = scaled_first_maximum;
+				second_minimum = scaled_second_minimum;
 			}
 			below = range->lower[2] + range->lower[1] + range->lower[0];
 			above = range->upper[2] + range->upper[1] + range->upper[0];
 			goto split;
 		case 0x1a:
 			{
-				long const &scaled_low = (node[1] - 0x55) * 3;
-				long const &scaled_high = (node[2] - 0x55) * 3;
-				low = scaled_low;
-				high = scaled_high;
+				long const &scaled_first_maximum = (node[1] - 0x55) * 3;
+				long const &scaled_second_minimum = (node[2] - 0x55) * 3;
+				first_maximum = scaled_first_maximum;
+				second_minimum = scaled_second_minimum;
 			}
 			below = range->lower[1] - range->upper[2] + range->lower[0];
 			above = range->upper[1] - range->lower[2] + range->upper[0];
 			goto split;
 		case 0x1b:
 			{
-				long const &scaled_low = (node[1] - 0x55) * 3;
-				long const &scaled_high = (node[2] - 0x55) * 3;
-				low = scaled_low;
-				high = scaled_high;
+				long const &scaled_first_maximum = (node[1] - 0x55) * 3;
+				long const &scaled_second_minimum = (node[2] - 0x55) * 3;
+				first_maximum = scaled_first_maximum;
+				second_minimum = scaled_second_minimum;
 			}
 			below = range->lower[2] - range->upper[1] + range->lower[0];
 			above = range->upper[2] - range->lower[1] + range->upper[0];
 			goto split;
 		case 0x1c:
 			{
-				long const &scaled_low = (node[1] - 0xaa) * 3;
-				long const &scaled_high = (node[2] - 0xaa) * 3;
-				low = scaled_low;
-				high = scaled_high;
+				long const &scaled_first_maximum = (node[1] - 0xaa) * 3;
+				long const &scaled_second_minimum = (node[2] - 0xaa) * 3;
+				first_maximum = scaled_first_maximum;
+				second_minimum = scaled_second_minimum;
 			}
 			below = range->lower[0] - range->upper[2] - range->upper[1];
 			above = range->upper[0] - range->lower[2] - range->lower[1];
-		// The first child needs a lower bound below low. The second needs an upper bound above high.
+		// The first child ends at node[1] and the second starts at node[2] after projection.
 		split:
 			node += 4;
-			if (above <= high)
+			if (above <= second_minimum)
 			{
-				if (below >= low)
+				if (below >= first_maximum)
 				{
 					return;
 				}
@@ -216,7 +216,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			}
 			{
 				long const skip = node[-1];
-				if (below >= low)
+				if (below >= first_maximum)
 				{
 					node += skip;
 					continue;
@@ -231,13 +231,13 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 		case 0x11:
 		case 0x12:
 		{
-			long const first_end = node[2];
-			long const second_start = node[1];
+			long const second_start = node[2];
+			long const first_end = node[1];
 			long const along_below = range->lower[op - 0x10];
 			node += 4;
-			if (range->upper[op - 0x10] <= first_end)
+			if (range->upper[op - 0x10] <= second_start)
 			{
-				if (along_below >= second_start)
+				if (along_below >= first_end)
 				{
 					return;
 				}
@@ -245,7 +245,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			}
 			long const skip = node[-1];
 			node += skip;
-			if (along_below >= second_start)
+			if (along_below >= first_end)
 			{
 				continue;
 			}
@@ -473,7 +473,7 @@ found:
 void c_havok_tree_box_query::havok_tree_query_transformed_box(void const *tree_, const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys_)
 {
 	keys = keys_;
-	tree = (s_havok_bounds_tree const *)tree_;
+	tree = (s_havok_surface_tree const *)tree_;
 	__m128 const e = *extent;
 	__m128 const magnitude_mask = *(__m128 const *)g_havok_vector_absolute_value_mask;
 	__m128 const x = _mm_and_ps(_mm_mul_ps(_mm_shuffle_ps(e, e, 0x00), matrix->axes[0]), magnitude_mask);
@@ -506,7 +506,7 @@ void c_havok_tree_box_query::havok_tree_query_transformed_box(void const *tree_,
 	range.key_base = 0;
 	range.depth = 0;
 	range.values[0] = 0;
-	havok_tree_walk_bounds_cells(&range, ((s_havok_bounds_tree const *)tree_)->nodes);
+	havok_tree_walk_bounds_cells(&range, ((s_havok_surface_tree const *)tree_)->nodes);
 }
 
 // Convert both corners to grid coordinates. The root range drops 16 fractional bits
@@ -515,7 +515,7 @@ void c_havok_tree_box_query::havok_tree_query_transformed_box(void const *tree_,
 void c_havok_tree_bounds_query::havok_tree_query_bounds(void const *tree_, const s_query_bounds *bounds, s_surface_key_array *keys_)
 {
 	keys = keys_;
-	tree = (s_havok_bounds_tree const *)tree_;
+	tree = (s_havok_surface_tree const *)tree_;
 	float const *minimum = (float const *)&bounds->minimum;
 	float const *maximum = (float const *)&bounds->maximum;
 	lower[0] = havok_tree_round_bounds_coordinate((minimum[0] - tree->origin[0]) * tree->scale) - 1;
@@ -537,7 +537,7 @@ void c_havok_tree_bounds_query::havok_tree_query_bounds(void const *tree_, const
 	range.key_base = 0;
 	range.depth = 0;
 	range.values[0] = 0;
-	havok_tree_walk_bounds_cells(&range, ((s_havok_bounds_tree const *)tree_)->nodes);
+	havok_tree_walk_bounds_cells(&range, ((s_havok_surface_tree const *)tree_)->nodes);
 }
 
 // The centre is relative to the current corner in whole cells. The shift counts the grid bits
@@ -564,14 +564,6 @@ __forceinline int havok_tree_round_sphere_value(float value)
 	return result;
 }
 
-struct s_havok_sphere_tree
-{
-	float origin[3];
-	float scale;
-	char unknown10[0x30 - 0x10];
-	unsigned char nodes[1];
-};
-
 class c_havok_tree_sphere_query
 {
 public:
@@ -582,21 +574,21 @@ public:
 	long radius;
 
 	void havok_tree_query_sphere(void const *tree, const __m128 *sphere, s_surface_key_array *keys);
-	void havok_tree_walk_sphere_cells(s_havok_sphere_walk const *box, unsigned char const *node);
+	void havok_tree_walk_sphere_cells(s_havok_sphere_walk const *sphere_state, unsigned char const *node);
 };
 
 // Test the sphere against split planes and slabs in each cell. Descending to a finer level
 // recomputes the centre and radius from the full grid. Each leaf adds its key to the results.
 // @retail 0x300290
-void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk const *box, unsigned char const *node)
+void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk const *sphere_state, unsigned char const *node)
 {
 	s_havok_sphere_walk copy;
 	long offset;
 	long value;
 	long position;
 	long extent;
-	long low;
-	long high;
+	long first_maximum;
+	long second_minimum;
 	for (;;)
 	{
 		unsigned char const code = *node;
@@ -605,88 +597,88 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 		{
 		// Diagonal tests enlarge the radius to cover its projection onto two or three axes.
 		case 0x13:
-			low = node[1] * 2;
-			high = node[2] * 2;
-			position = box->centre[1] + box->centre[2];
-			extent = box->radius + (box->radius >> 1) + 1;
+			first_maximum = node[1] * 2;
+			second_minimum = node[2] * 2;
+			position = sphere_state->centre[1] + sphere_state->centre[2];
+			extent = sphere_state->radius + (sphere_state->radius >> 1) + 1;
 			goto split;
 		case 0x14:
-			low = node[1] * 2;
-			high = node[2] * 2;
-			position = box->centre[1] - box->centre[2] + 0xff;
-			extent = box->radius + (box->radius >> 1) + 1;
+			first_maximum = node[1] * 2;
+			second_minimum = node[2] * 2;
+			position = sphere_state->centre[1] - sphere_state->centre[2] + 0xff;
+			extent = sphere_state->radius + (sphere_state->radius >> 1) + 1;
 			goto split;
 		case 0x15:
-			low = node[1] * 2;
-			high = node[2] * 2;
-			position = box->centre[0] + box->centre[2];
-			extent = box->radius + (box->radius >> 1) + 1;
+			first_maximum = node[1] * 2;
+			second_minimum = node[2] * 2;
+			position = sphere_state->centre[0] + sphere_state->centre[2];
+			extent = sphere_state->radius + (sphere_state->radius >> 1) + 1;
 			goto split;
 		case 0x16:
-			low = node[1] * 2;
-			high = node[2] * 2;
-			position = box->centre[0] - box->centre[2] + 0xff;
-			extent = box->radius + (box->radius >> 1) + 1;
+			first_maximum = node[1] * 2;
+			second_minimum = node[2] * 2;
+			position = sphere_state->centre[0] - sphere_state->centre[2] + 0xff;
+			extent = sphere_state->radius + (sphere_state->radius >> 1) + 1;
 			goto split;
 		case 0x17:
-			low = node[1] * 2;
-			high = node[2] * 2;
-			position = box->centre[0] + box->centre[1];
-			extent = box->radius + (box->radius >> 1) + 1;
+			first_maximum = node[1] * 2;
+			second_minimum = node[2] * 2;
+			position = sphere_state->centre[0] + sphere_state->centre[1];
+			extent = sphere_state->radius + (sphere_state->radius >> 1) + 1;
 			goto split;
 		case 0x18:
-			low = node[1] * 2;
-			high = node[2] * 2;
-			position = box->centre[0] - box->centre[1] + 0xff;
-			extent = box->radius + (box->radius >> 1) + 1;
+			first_maximum = node[1] * 2;
+			second_minimum = node[2] * 2;
+			position = sphere_state->centre[0] - sphere_state->centre[1] + 0xff;
+			extent = sphere_state->radius + (sphere_state->radius >> 1) + 1;
 			goto split;
 		case 0x19:
-			low = node[1] * 3;
-			high = node[2] * 3;
-			position = box->centre[2] + box->centre[1] + box->centre[0];
-			extent = box->radius * 4;
+			first_maximum = node[1] * 3;
+			second_minimum = node[2] * 3;
+			position = sphere_state->centre[2] + sphere_state->centre[1] + sphere_state->centre[0];
+			extent = sphere_state->radius * 4;
 			goto split;
 		case 0x1a:
-			low = node[1] * 3;
-			high = node[2] * 3;
-			position = box->centre[1] - box->centre[2] + box->centre[0] + 0xff;
-			extent = box->radius * 4;
+			first_maximum = node[1] * 3;
+			second_minimum = node[2] * 3;
+			position = sphere_state->centre[1] - sphere_state->centre[2] + sphere_state->centre[0] + 0xff;
+			extent = sphere_state->radius * 4;
 			goto split;
 		case 0x1b:
-			low = node[1] * 3;
-			high = node[2] * 3;
-			position = box->centre[2] - box->centre[1] + box->centre[0] + 0xff;
-			extent = box->radius * 4;
+			first_maximum = node[1] * 3;
+			second_minimum = node[2] * 3;
+			position = sphere_state->centre[2] - sphere_state->centre[1] + sphere_state->centre[0] + 0xff;
+			extent = sphere_state->radius * 4;
 			goto split;
 		case 0x1c:
-			low = node[1] * 3;
-			high = node[2] * 3;
-			position = box->centre[0] - box->centre[2] - box->centre[1] + 0x1fe;
-			extent = box->radius * 4;
+			first_maximum = node[1] * 3;
+			second_minimum = node[2] * 3;
+			position = sphere_state->centre[0] - sphere_state->centre[2] - sphere_state->centre[1] + 0x1fe;
+			extent = sphere_state->radius * 4;
 			goto split;
 
 		case 0x10:
 		case 0x11:
 		case 0x12:
-			low = node[1];
-			high = node[2];
-			position = box->centre[op - 0x10];
-			extent = box->radius;
+			first_maximum = node[1];
+			second_minimum = node[2];
+			position = sphere_state->centre[op - 0x10];
+			extent = sphere_state->radius;
 		// If the sphere reaches both children, visit the first recursively and resume at the second.
 		split:
 		{
 			node += 4;
-			if (position + extent < high)
+			if (position + extent < second_minimum)
 			{
 				continue;
 			}
 			long const skip = node[-1];
 			node += skip;
-			if (position > low + extent)
+			if (position > first_maximum + extent)
 			{
 				continue;
 			}
-			havok_tree_walk_sphere_cells(box, node - skip);
+			havok_tree_walk_sphere_cells(sphere_state, node - skip);
 			continue;
 		}
 
@@ -696,8 +688,8 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 		case 0x22:
 		{
 			long const plane = node[1];
-			long const reach = box->radius;
-			position = box->centre[op - 0x20];
+			long const reach = sphere_state->radius;
+			position = sphere_state->centre[op - 0x20];
 			node += 3;
 			if (position + reach < plane)
 			{
@@ -709,7 +701,7 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			{
 				continue;
 			}
-			havok_tree_walk_sphere_cells(box, node - skip);
+			havok_tree_walk_sphere_cells(sphere_state, node - skip);
 			continue;
 		}
 		// Two split planes come with separate offsets for both children.
@@ -719,8 +711,8 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 		{
 			long const second_low = node[1];
 			long const first_high = node[2];
-			long const along = box->centre[op - 0x23];
-			long const reach = box->radius;
+			long const along = sphere_state->centre[op - 0x23];
+			long const reach = sphere_state->radius;
 			long const first_skip = havok_surface_tree_read_be16(node + 3);
 			node += 7;
 			if (along + reach < first_high)
@@ -734,7 +726,7 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			{
 				continue;
 			}
-			havok_tree_walk_sphere_cells(box, node - second_skip + first_skip);
+			havok_tree_walk_sphere_cells(sphere_state, node - second_skip + first_skip);
 			continue;
 		}
 		// Reject the subtree if the sphere misses the slab in local cell coordinates.
@@ -742,8 +734,8 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 		case 0x27:
 		case 0x28:
 		{
-			long const along = box->centre[op - 0x26];
-			long const reach = box->radius;
+			long const along = sphere_state->centre[op - 0x26];
+			long const reach = sphere_state->radius;
 			if (along + reach < node[1])
 			{
 				return;
@@ -789,27 +781,27 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 		case 0x04:
 		{
 			long const shift = op;
-			copy.shift = box->shift - shift;
-			copy.corner[0] = (node[1] + box->corner[0]) << shift;
+			copy.shift = sphere_state->shift - shift;
+			copy.corner[0] = (node[1] + sphere_state->corner[0]) << shift;
 			copy.centre[0] = (centre[0] >> copy.shift) - copy.corner[0];
-			copy.corner[1] = (node[2] + box->corner[1]) << shift;
+			copy.corner[1] = (node[2] + sphere_state->corner[1]) << shift;
 			copy.centre[1] = (centre[1] >> copy.shift) - copy.corner[1];
-			copy.corner[2] = (node[3] + box->corner[2]) << shift;
+			copy.corner[2] = (node[3] + sphere_state->corner[2]) << shift;
 			copy.centre[2] = (centre[2] >> copy.shift) - copy.corner[2];
 			copy.radius = (radius >> copy.shift) + 1;
-			copy.key_base = box->key_base;
-			copy.values[0] = box->values[0];
-			box = &copy;
+			copy.key_base = sphere_state->key_base;
+			copy.values[0] = sphere_state->values[0];
+			sphere_state = &copy;
 			node += 4;
 			continue;
 		}
 		case 0x09:
 		{
 			long const delta = node[1];
-			if (box != &copy)
+			if (sphere_state != &copy)
 			{
-				copy = *box;
-				box = &copy;
+				copy = *sphere_state;
+				sphere_state = &copy;
 			}
 			copy.key_base += delta;
 			node += 2;
@@ -818,10 +810,10 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 		case 0x0a:
 		{
 			long const delta = havok_surface_tree_read_be16(node + 1);
-			if (box != &copy)
+			if (sphere_state != &copy)
 			{
-				copy = *box;
-				box = &copy;
+				copy = *sphere_state;
+				sphere_state = &copy;
 			}
 			copy.key_base += delta;
 			node += 3;
@@ -830,10 +822,10 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 		case 0x0b:
 		{
 			long const start = havok_surface_tree_read_be32(node + 1);
-			if (box != &copy)
+			if (sphere_state != &copy)
 			{
-				copy = *box;
-				box = &copy;
+				copy = *sphere_state;
+				sphere_state = &copy;
 			}
 			copy.key_base = start;
 			node += 5;
@@ -893,15 +885,15 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			goto found;
 		}
 		value = copy.values[0];
-		if (box != &copy)
+		if (sphere_state != &copy)
 		{
-			copy = *box;
-			box = &copy;
+			copy = *sphere_state;
+			sphere_state = &copy;
 		}
 		copy.values[0] = value;
 	}
 found:
-	((s_havok_surface_key_list *)keys)->append(box->key_base + offset);
+	((s_havok_surface_key_list *)keys)->append(sphere_state->key_base + offset);
 }
 
 // The fourth component gives the radius. Convert the sphere to grid coordinates and
@@ -909,7 +901,7 @@ found:
 // @retail 0x3008d0
 void c_havok_tree_sphere_query::havok_tree_query_sphere(void const *tree_, const __m128 *sphere, s_surface_key_array *keys_)
 {
-	s_havok_sphere_tree const *tree = (s_havok_sphere_tree const *)tree_;
+	s_havok_surface_tree const *tree = (s_havok_surface_tree const *)tree_;
 	unsigned char const *const &nodes = tree->nodes;
 	keys = keys_;
 	float const *sphere_centre = (float const *)sphere;
@@ -917,31 +909,25 @@ void c_havok_tree_sphere_query::havok_tree_query_sphere(void const *tree_, const
 	centre[1] = havok_tree_round_sphere_value((sphere_centre[1] - tree->origin[1]) * tree->scale) - 1;
 	centre[2] = havok_tree_round_sphere_value((sphere_centre[2] - tree->origin[2]) * tree->scale) - 1;
 	radius = havok_tree_round_sphere_value(sphere_centre[3] * tree->scale);
-	s_havok_sphere_walk box;
-	box.centre[0] = centre[0] >> 16;
-	box.centre[1] = centre[1] >> 16;
-	box.centre[2] = centre[2] >> 16;
-	box.radius = (radius >> 16) + 1;
-	box.corner[0] = 0;
-	box.corner[1] = 0;
-	box.corner[2] = 0;
-	box.key_base = 0;
-	box.values[0] = 0;
-	box.shift = 0x10;
-	havok_tree_walk_sphere_cells(&box, nodes);
+	s_havok_sphere_walk sphere_state;
+	sphere_state.centre[0] = centre[0] >> 16;
+	sphere_state.centre[1] = centre[1] >> 16;
+	sphere_state.centre[2] = centre[2] >> 16;
+	sphere_state.radius = (radius >> 16) + 1;
+	sphere_state.corner[0] = 0;
+	sphere_state.corner[1] = 0;
+	sphere_state.corner[2] = 0;
+	sphere_state.key_base = 0;
+	sphere_state.values[0] = 0;
+	sphere_state.shift = 0x10;
+	havok_tree_walk_sphere_cells(&sphere_state, nodes);
 }
 
-struct c_havok_tree_reference
-{
-    char unknown0[0x24];
-    long reference_count;
-
-    void havok_tree_add_reference();
-};
+#include "havok_counted_tree.h"
 
 // A shape takes a reference when it acquires the shared tree.
 // @retail 0x3009b0
-void c_havok_tree_reference::havok_tree_add_reference()
+void c_havok_counted_tree::havok_tree_add_reference()
 {
     reference_count++;
 }

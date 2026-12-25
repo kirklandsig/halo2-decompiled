@@ -147,9 +147,9 @@ bool __stdcall mp_pause_game_end_game_confirmed(long controller_index)
 // @retail 0x2329a7
 void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference **controller)
 {
-	bool host = session_party_player_count() == 1;
-	bool live = network_session_manager_is_leader();
-	bool alone = session_party_machine_count() == 1;
+	bool single_player_in_party = session_party_player_count() == 1;
+	bool is_party_leader = network_session_manager_is_leader();
+	bool single_machine_in_party = session_party_machine_count() == 1;
 	long dialog_id;
 
 	if (session_lobby_is_online())
@@ -173,40 +173,40 @@ void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference 
 		{
 			if (session_hopper_has_party_limits())
 			{
-				if (host)
+				if (single_player_in_party)
 				{
 					dialog_id = 0xbb;
 				}
 				else
 				{
-					dialog_id = live ? 0xb1 : 0xb2;
+					dialog_id = is_party_leader ? 0xb1 : 0xb2;
 				}
 			}
-			else if (!host && !alone)
+			else if (!single_player_in_party && !single_machine_in_party)
 			{
-				dialog_id = live ? 0xbd : 0xbe;
+				dialog_id = is_party_leader ? 0xbd : 0xbe;
 			}
 			else
 			{
 				dialog_id = 0xbc;
 			}
 		}
-		else if (!host && !alone)
+		else if (!single_player_in_party && !single_machine_in_party)
 		{
-			dialog_id = live ? 0xb3 : 0xb5;
+			dialog_id = is_party_leader ? 0xb3 : 0xb5;
 		}
 		else
 		{
 			dialog_id = 0xb4;
 		}
 	}
-	else if (host)
+	else if (single_player_in_party)
 	{
 		dialog_id = 0xb0;
 	}
 	else
 	{
-		dialog_id = live ? 0xa1 : 0x37;
+		dialog_id = is_party_leader ? 0xa1 : 0x37;
 	}
 	dialog_choice_show_default(screen->get_channel(), screen->get_window_slot(), 1 << (*controller)->controller_index, mp_pause_game_quit_confirmed, dialog_id);
 	screen->start_animation(3);

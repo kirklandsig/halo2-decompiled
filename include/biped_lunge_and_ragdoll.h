@@ -70,7 +70,7 @@ bool __fastcall kill_volume_is_object_inside(long object_index);
    with the platform's velocity at the biped's position when that velocity is available. */
 void __stdcall biped_ragdoll_detach_platform(void *physics, long object_index);
 
-/* Tracks support for a fallen biped using s_character_physics_update_input_datum_a. */
+/* Tracks support for a fallen biped using s_character_physics_contact_input. */
 void __fastcall biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, byte const *input);
 
 /* Converts s_biped_movement_input into the fallen biped's velocity in s_biped_physics_move. */

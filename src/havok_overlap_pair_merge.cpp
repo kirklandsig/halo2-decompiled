@@ -156,7 +156,7 @@ struct s_havok_sorted_pair_record
 	s_havok_overlap_sort_key *a;
 	s_havok_overlap_sort_key *b;
 	s_havok_overlap_agent *agent;
-	long collides;
+	long collision_rejected_mask;
 };
 
 inline bool havok_overlap_is_before_insertion(s_havok_sorted_pair_record const *record, s_havok_overlap_key_pair const *pair)
@@ -227,10 +227,10 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 	s_havok_overlap_pair_entity *second = b->entity;
 	if (first->island != second->island)
 	{
-		s_havok_overlap_island_state *const fixed_island = (s_havok_overlap_island_state *)((char *)this - 0x1c);
+		s_havok_overlap_island_state *const current_island = (s_havok_overlap_island_state *)((char *)this - 0x1c);
 		// The merger sits at offset 0x1c in the current island. Choose the first body's island
 		// unless it is the current one, in which case choose the second body's island.
-		s_havok_overlap_island_state *island = first->island == fixed_island ? second->island : first->island;
+		s_havok_overlap_island_state *island = first->island == current_island ? second->island : first->island;
 		if (island->index != -1 && !island->is_awake)
 		{
 			((hkWorld *)world)->havok_world_activate_island((c_havok_body_group *)island);
@@ -261,11 +261,11 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 		if ((first_entity->motion->type() == 6 || first_entity->fixed) &&
 			(second_entity->motion->type() == 6 || second_entity->fixed))
 		{
-			record->collides = -1;
+			record->collision_rejected_mask = -1;
 		}
 		else
 		{
-			record->collides = (world->filter->collides(a, b).m_bool != 0) - 1;
+			record->collision_rejected_mask = (world->filter->collides(a, b).m_bool != 0) - 1;
 		}
 	}
 	else

@@ -16,7 +16,7 @@ s_havok_swept_shape_type g_havok_swept_shape_type = {
 };
 
 // @retail 0x2dc140
-void *c_havok_swept_shape::v3()
+void *c_havok_swept_shape::get_type_descriptor()
 {
     return &g_havok_swept_shape_type;
 }

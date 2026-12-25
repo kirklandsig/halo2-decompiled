@@ -25,8 +25,8 @@ struct s_havok_convex_contact
 class c_havok_convex_contact_builder
 {
 public:
-	long first_flag;
-	long second_flag;
+	long first_vertex_count;
+	long second_vertex_count;
 	char pad_8[0x18];
 	__m128 first_point;
 	char pad_30[0x70];
@@ -45,12 +45,12 @@ void c_havok_convex_contact_builder::havok_convex_extract_contact(void *unused, 
 	out->distance = plane->distance();
 	__m128 const normal = _mm_xor_ps(plane->normal, *(__m128 const *)g_havok_vector_sign_mask);
 	out->normal = normal;
-	if (first_flag == 1)
+	if (first_vertex_count == 1)
 	{
 		out->point = first_point;
 		out->weight = 1.0f;
 	}
-	else if (second_flag == 1)
+	else if (second_vertex_count == 1)
 	{
 		__m128 const scalar = _mm_set_ss(plane->distance());
 		out->point = _mm_add_ps(second_origin, _mm_mul_ps(_mm_shuffle_ps(scalar, scalar, 0), normal));

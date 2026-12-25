@@ -150,7 +150,7 @@ static bool leads(void)
 
 static bool map_is_loaded(void)
 {
-	return g_current_game_options && g_current_game_options->is_running && !strstr(g_current_game_options->name, "mainmenu");
+	return g_game_globals && g_game_globals->is_running && !strstr(g_game_globals->map_path, "mainmenu");
 }
 
 /* the controllers from first to last - 1 sign in, each with a new profile */

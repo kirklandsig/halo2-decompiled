@@ -114,60 +114,59 @@ s_counter_bits g_game_results_statistic_table[86] =
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-// Adds to statistic b of player a, of team c or of both, held within the limits of that statistic. -1
+// Adds to a statistic for a player, a team or both, held within the limits of that statistic. -1
 // leaves the player or the team out.
 // @retail 0x001967d0
-void game_results_add_statistic(long a, long c, long b, long delta)
+void game_results_add_statistic(long player_index, long team_index, long statistic_index, long delta)
 {
 	if (g_game_results.enabled && !g_game_results.locked)
 	{
-		long minimum = g_game_results_statistic_table[b].minimum;
-		long maximum = g_game_results_statistic_table[b].maximum;
-		if (a != NONE)
+		long minimum = g_game_results_statistic_table[statistic_index].minimum;
+		long maximum = g_game_results_statistic_table[statistic_index].maximum;
+		if (player_index != NONE)
 		{
-			s_game_results_counter *counter = &g_game_results.counters.all[a * 0x1b5 + b];
+			s_game_results_counter *counter = &g_game_results.counters.all[player_index * 0x1b5 + statistic_index];
 			counter->value = PIN(counter->value + delta, minimum, maximum);
 		}
-		if (c != NONE)
+		if (team_index != NONE)
 		{
-			s_game_results_counter *counter = &g_game_results.counters.counters[0][c * 0x2d + b];
+			s_game_results_counter *counter = &g_game_results.counters.counters[0][team_index * 0x2d + statistic_index];
 			counter->value = PIN(counter->value + delta, minimum, maximum);
 		}
 	}
 }
 
-// Sets statistic b of player a, of team c or of both, held within the limits of that statistic. -1 leaves the
+// Sets a statistic for a player, a team or both, held within the limits of that statistic. -1 leaves the
 // player or the team out.
 // @retail 0x001968b0
-void game_results_set_statistic(long a, long c, long b, long value)
+void game_results_set_statistic(long player_index, long team_index, long statistic_index, long value)
 {
 	if (g_game_results.enabled && !g_game_results.locked)
 	{
-		long minimum = g_game_results_statistic_table[b].minimum;
-		long maximum = g_game_results_statistic_table[b].maximum;
-		if (a != NONE)
+		long minimum = g_game_results_statistic_table[statistic_index].minimum;
+		long maximum = g_game_results_statistic_table[statistic_index].maximum;
+		if (player_index != NONE)
 		{
-			s_game_results_counter *counter = &g_game_results.counters.all[a * 0x1b5 + b];
+			s_game_results_counter *counter = &g_game_results.counters.all[player_index * 0x1b5 + statistic_index];
 			counter->value = value < minimum ? minimum : (value > maximum ? maximum : value);
 		}
-		if (c != NONE)
+		if (team_index != NONE)
 		{
-			s_game_results_counter *counter = &g_game_results.counters.counters[0][c * 0x2d + b];
+			s_game_results_counter *counter = &g_game_results.counters.counters[0][team_index * 0x2d + statistic_index];
 			counter->value = value < minimum ? minimum : (value > maximum ? maximum : value);
 		}
 	}
 }
 
-// Reads statistic b of player a or of team c, whether or not the results are final. The team's is returned
-// when both are given.
+// Unlike add, set and get, this takes the statistic before the team and returns the team's value if both are given.
 // @retail 0x00196960
-long game_results_peek_statistic(long a, long b, long c)
+long game_results_peek_statistic(long player_index, long statistic_index, long team_index)
 {
 	long result = NONE;
-	if (a != NONE)
-		result = g_game_results.counters.all[a * 0x1b5 + b].value;
-	if (c != NONE)
-		result = g_game_results.counters.counters[0][c * 0x2d + b].value;
+	if (player_index != NONE)
+		result = g_game_results.counters.all[player_index * 0x1b5 + statistic_index].value;
+	if (team_index != NONE)
+		result = g_game_results.counters.counters[0][team_index * 0x2d + statistic_index].value;
 	return result;
 }
 
@@ -277,7 +276,7 @@ void game_results_update_encode(s_bitstream *stream, void *results)
 			{
 				stream_write_bit(stream, entry->entry.active);
 				stream_write_checked(stream, (char)entry->entry.standing + 1, 5);
-				bitstream_write_number(stream, entry->entry.value & 0xffff, 16);
+				bitstream_write_number(stream, entry->entry.score & 0xffff, 16);
 			}
 		}
 	}
@@ -402,7 +401,7 @@ byte game_results_update_decode(s_bitstream *stream, void *results)
 			{
 				entry->entry.active = stream_read_bit(stream);
 				entry->entry.standing = (char)bitstream_read_number(stream, 5) - 1;
-				entry->entry.value = stream_read_short(stream);
+				entry->entry.score = stream_read_short(stream);
 			}
 		}
 	}
@@ -545,11 +544,11 @@ void __stdcall game_results_build_update(s_game_results_snapshot const *previous
 			entry_update->changed = true;
 			entry_update->entry.active = entry->active;
 			entry_update->entry.standing = entry->standing;
-			entry_update->entry.value = entry->value;
+			entry_update->entry.score = entry->score;
 			value = *baseline_entry;
 			value.active = entry->active;
 			value.standing = entry->standing;
-			value.value = entry->value;
+			value.score = entry->score;
 			if (memcmp(&value, entry, sizeof(value)) != 0)
 			{
 				entry_update->entry = *entry;
@@ -648,7 +647,7 @@ void game_results_apply_update(s_game_results_snapshot *record, s_game_results_u
 			s_game_results_team_entry *e = &record->entries[0][i];
 			e->active = entry->entry.active;
 			e->standing = entry->entry.standing;
-			e->value = entry->entry.value;
+			e->score = entry->entry.score;
 			if (entry->full)
 				*e = entry->entry;
 		}
@@ -716,7 +715,7 @@ bool __stdcall game_results_team_is_ranked_below(long a, long b, const void *con
 {
 	long result = (char)g_game_results.teams[a].standing - (char)g_game_results.teams[b].standing;
 	if (result == 0)
-		result = (short)g_game_results.teams[b].value - (short)g_game_results.teams[a].value;
+		result = (short)g_game_results.teams[b].score - (short)g_game_results.teams[a].score;
 	return result > 0;
 }
 
@@ -811,14 +810,14 @@ long game_results_find_machine(s_address_table *table, byte const *address)
 	return result;
 }
 
-// Gets statistic b of player a or of team c once the results are final, or -1.
+// Gets a player or team statistic once the results are final, or -1.
 // @retail 0x1969a0
-long game_results_get_statistic(long a, long c, long b)
+long game_results_get_statistic(long player_index, long team_index, long statistic_index)
 {
 	long result = NONE;
 	if (g_game_results.valid && g_game_results.final)
 	{
-		result = game_results_peek_statistic(a, b, c);
+		result = game_results_peek_statistic(player_index, statistic_index, team_index);
 	}
 	return result;
 }
@@ -1058,7 +1057,7 @@ void game_results_update(void)
 						if (!entry->active)
 						{
 							entry->active = true;
-							entry->value = 0;
+							entry->score = 0;
 							entry->standing = 0xff;
 						}
 					}
@@ -1079,7 +1078,7 @@ void game_results_update(void)
 				s_game_results_team_entry *entry = &g_game_results.teams[team];
 
 				entry->standing = ranking.team_ranks[rank] / 2;
-				entry->value = (short)(game_results_read_running_team_score(team) < 0 ? 0 : (game_results_read_running_team_score(team) > 0x7fff ? 0x7fff : statborg_get_team_score(team)));
+				entry->score = (short)(game_results_read_running_team_score(team) < 0 ? 0 : (game_results_read_running_team_score(team) > 0x7fff ? 0x7fff : statborg_get_team_score(team)));
 			}
 			for (rank = 0; rank < ranking.player_count; rank++)
 			{
@@ -1132,7 +1131,7 @@ void game_results_update(void)
 void game_results_finish(void)
 {
 	g_game_results.final = true;
-	if (2 == g_current_game_options->state)
+	if (2 == g_game_globals->game_type)
 	{
 		long index;
 		index = game_results_find_host_machine(&g_game_results.valid);
@@ -1535,7 +1534,7 @@ void game_results_start(void)
 	g_game_results.event_time = (dword)time(NULL);
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
-		s_game_options_view const *options = g_current_game_options;
+		s_game_globals const *options = g_game_globals;
 
 		g_game_results.round_id_low = options->id_a;
 		g_game_results.round_id_high = options->id_b;
@@ -1559,8 +1558,8 @@ void game_results_start(void)
 		g_game_results.round_id_low = options->id_a;
 		g_game_results.round_id_high = options->id_b;
 		memcpy(g_game_results.options, options->variant_header, sizeof(g_game_results.options));
-		g_game_results.position_b = options->position_b;
-		memcpy(g_game_results.name, options->name, sizeof(g_game_results.name));
+		g_game_results.map_id = options->map_id;
+		memcpy(g_game_results.map_path, options->map_path, sizeof(g_game_results.map_path));
 		for (dword i = 0; i < 16; i++)
 		{
 			s_game_options_player const *player = &options->players[i];
@@ -1593,7 +1592,7 @@ void game_results_start(void)
 
 						entry->active = true;
 						entry->standing = 0xff;
-						entry->value = 0;
+						entry->score = 0;
 						memset(entry->identity, 0, sizeof(entry->identity));
 						/* The third short of an entry (unknown04) is the matchmaking level. It is written
 						   as part of a row of four shorts to match the original's code. */
@@ -1635,7 +1634,7 @@ void game_results_start(void)
 			}
 		}
 		g_game_results.valid = true;
-		if (g_current_game_options->mode != 4)
+		if (g_game_globals->simulation_mode != 4)
 		{
 			g_game_results.enabled = true;
 			g_game_results.locked = false;

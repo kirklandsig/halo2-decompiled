@@ -158,9 +158,9 @@ bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *o
 // covered and second the grid size. To approximate vertical field of view, multiply horizontal angle and
 // scale by 0.5 for twice the screen aspect ratio, 0.8 for half or 0.785 otherwise.
 // @retail 0x2f800
-void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement const *source, s_view_grid_size const *first, s_view_grid_size const *second)
+void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement const *source, s_view_grid_size const *cell_extent, s_view_grid_size const *grid_size)
 {
-	(void)&second;
+	(void)&grid_size;
 	if (source)
 	{
 		view->position = source->position;
@@ -169,9 +169,9 @@ void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement c
 		view->angle = source->angle;
 		view->scale = source->scale;
 		real factor = 0.785f;
-		if (first && second)
+		if (cell_extent && grid_size)
 		{
-			long ratio = first->width * second->height * 100 / (first->height * second->width);
+			long ratio = cell_extent->width * grid_size->height * 100 / (cell_extent->height * grid_size->width);
 			if (ratio == 200)
 				factor = 0.5f;
 			else if (ratio == 50)
@@ -650,7 +650,7 @@ struct s_layered_fog_definition
 	real aspect_high;
 	real aspect_low;
 	real multiplier;
-	real unknown28;
+	real frame_duration;
 	real speed_low;
 	real speed_high;
 	real duration_low;
@@ -669,7 +669,7 @@ CHECK_OFFSET(s_layered_fog_definition, bitmap_index, 0x18);
 CHECK_OFFSET(s_layered_fog_definition, aspect_high, 0x1c);
 CHECK_OFFSET(s_layered_fog_definition, aspect_low, 0x20);
 CHECK_OFFSET(s_layered_fog_definition, multiplier, 0x24);
-CHECK_OFFSET(s_layered_fog_definition, unknown28, 0x28);
+CHECK_OFFSET(s_layered_fog_definition, frame_duration, 0x28);
 CHECK_OFFSET(s_layered_fog_definition, speed_low, 0x2c);
 CHECK_OFFSET(s_layered_fog_definition, speed_high, 0x30);
 CHECK_OFFSET(s_layered_fog_definition, duration_low, 0x34);
@@ -899,10 +899,10 @@ void layered_fog_update(void)
     real offsets[4] = { 0.0f, 0.7135000228881836f, 0.34220001101493835f, 0.579800009727478f };
     for (; i < 4; ++i)
     {
-        if (definition->unknown28 > 0.0f)
+        if (definition->frame_duration > 0.0f)
         {
             real rounded = *(long *)(bitmap + 0x44) * offsets[i] +
-                state->previous_time / definition->unknown28;
+                state->previous_time / definition->frame_duration;
             double value = rounded;
             records[i].bitmap = (long)floor(value) % *(long *)(bitmap + 0x44);
             records[i].fraction = PIN(rounded - (real)(floor(value)), 0.0f, 1.0f);
@@ -937,7 +937,7 @@ void layered_fog_update(void)
         real dy = relative.up.j * z + relative.left.j * y + relative.forward.j * x + relative.position.y;
         state->points[index].x -= (dy * sine * g_filter_kernel_storage.aspect + dx * cosine) * definition->motion_scale * radius * 0.5f;
         state->points[index].y -= (dy * cosine * g_filter_kernel_storage.aspect - dx * sine) * definition->motion_scale * radius * 0.5f;
-        if (definition->unknown28 != 0.0f)
+        if (definition->frame_duration != 0.0f)
         {
             real t = ((s_layered_fog_sheet *)g_filter_kernel_storage.rows + 1)[index].fraction;
             real bounded = PIN(fraction, 0.0f, 1.0f);
@@ -1003,7 +1003,7 @@ static inline void transform_point(transform4x3f const *matrix, point3f const *p
 // at age zero and become visible once their age is positive.
 // state and definition are cast at each use: with typed locals the original compiler makes other code.
 // @retail 0x38450
-bool __stdcall weather_particles_update(byte *state, byte const *definition, real remaining)
+bool __stdcall weather_particles_update(byte *state, byte const *definition, real portal_distance)
 {
     s_weather_particle_extent extent = ((s_weather_particle_volume *)state)->extent;
     real fade = 1.0f;
@@ -1011,11 +1011,11 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
     long nearby_count = 0;
     /* remaining is -1 for weather in the camera cluster. Positive portal distances reduce the opacity
        applied to unwrapped point particles within 0.2 units of the camera. */
-    if (remaining > 0.0f)
+    if (portal_distance > 0.0f)
     {
         if (((s_weather_definition const *)definition)->fade_distance > 0.0f)
-            fade = 1.0f - (remaining / ((s_weather_definition const *)definition)->fade_distance < 1.0f ?
-                remaining / ((s_weather_definition const *)definition)->fade_distance : 1.0f);
+            fade = 1.0f - (portal_distance / ((s_weather_definition const *)definition)->fade_distance < 1.0f ?
+                portal_distance / ((s_weather_definition const *)definition)->fade_distance : 1.0f);
         else fade = 0.0f;
     }
     ((s_weather_particle_volume *)state)->elapsed += g_weather_elapsed_seconds;

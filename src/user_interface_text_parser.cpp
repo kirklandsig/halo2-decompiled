@@ -46,8 +46,8 @@ enum
 	k_parse_buffer_length = 0x100
 };
 
-struct s_entry_a;
-struct s_entry_b;
+struct s_campaign_path_entry;
+struct s_campaign_level_entry;
 
 struct s_localized_name;
 struct s_localized_description;
@@ -60,7 +60,7 @@ void player_slot_get_profile(long index, s_player_profile *profile, long *profil
 real __stdcall map_load_get_progress(byte *map_name, long mode, long type = 0);
 
 /* These fields supply values for HUD text. */
-struct s_game_engine_globals_view
+struct s_hud_text_state_view
 {
 	byte unknown000[0x1b0];
 	long hud_quantity;
@@ -176,7 +176,7 @@ void __stdcall parse_mapname(long string_handle, word *buffer)
 	{
 		if (campaign_id != NONE)
 		{
-			s_entry_b *level = level_find_campaign_definition(map_id);
+			s_campaign_level_entry *level = level_find_campaign_definition(map_id);
 
 			if (!level)
 			{
@@ -186,7 +186,7 @@ void __stdcall parse_mapname(long string_handle, word *buffer)
 		}
 		else
 		{
-			s_entry_c *map = level_find_multiplayer_map(map_id);
+			s_multiplayer_level_entry *map = level_find_multiplayer_map(map_id);
 
 			if (!map)
 			{
@@ -205,7 +205,7 @@ fallback:
 		goto done;
 	}
 	{
-		s_entry_b *level = level_find_campaign_definition(g_window_manager.campaign_map_id);
+		s_campaign_level_entry *level = level_find_campaign_definition(g_window_manager.campaign_map_id);
 
 		if (!level)
 		{
@@ -652,7 +652,7 @@ void __stdcall parse_hud_quantity(long string_handle, word *buffer)
 
 	if (string_handle == 0xe422)
 	{
-		quantity = ((s_game_engine_globals_view *)g_new_hud_state)->hud_quantity;
+		quantity = ((s_hud_text_state_view *)g_new_hud_state)->hud_quantity;
 	}
 	unicode_string_format(buffer, (const word *)L"%d", quantity);
 }
@@ -665,7 +665,7 @@ void __stdcall parse_hud_betraying_player(long string_handle, word *buffer)
 
 	if (string_handle == 0xe458)
 	{
-		player_index = ((s_game_engine_globals_view *)g_new_hud_state)->betraying_player;
+		player_index = ((s_hud_text_state_view *)g_new_hud_state)->betraying_player;
 	}
 	unicode_string_format(buffer, (const word *)L"??");
 	if (player_index != NONE)
@@ -692,7 +692,7 @@ void __stdcall parse_ge_round_time_left(long string_handle, word *buffer)
 {
 	word time[0x14];
 
-	if (g_current_game_options->state == 2)
+	if (g_game_globals->game_type == 2)
 	{
 		game_engine_get_clock_text(string_handle, time, NUMBEROF(time));
 		parse_copy(buffer, time);
@@ -765,7 +765,7 @@ void __stdcall parse_coop_level_name(long string_handle, word *buffer)
 	session_lobby_get_map(&campaign_id, &map_id);
 	if (campaign_id != NONE && map_id != NONE)
 	{
-		s_entry_b *level = level_find_campaign_definition(map_id);
+		s_campaign_level_entry *level = level_find_campaign_definition(map_id);
 
 		if (level)
 		{
@@ -785,7 +785,7 @@ void __stdcall parse_coop_level_description(long string_handle, word *buffer)
 	session_lobby_get_map(&campaign_id, &map_id);
 	if (campaign_id != NONE && map_id != NONE)
 	{
-		s_entry_b *level = level_find_campaign_definition(map_id);
+		s_campaign_level_entry *level = level_find_campaign_definition(map_id);
 
 		if (level)
 		{
@@ -1124,11 +1124,11 @@ void __stdcall parse_stick(long string_handle, word *buffer)
 #pragma pack(push, 4)
 /* The target player's 0x6a2-byte clan record has a zero xuid when there is no clan. */
 #pragma pack(push, 2)
-struct s_player_identity_view
+struct s_target_clan_view
 {
-	unsigned __int64 xuid;
+	unsigned __int64 clan_id;
 	long unknown08;
-	wchar_t team_display_name[0x34b];
+	wchar_t clan_name[0x34b];
 };
 #pragma pack(pop)
 
@@ -1162,13 +1162,13 @@ void __stdcall parse_target_player_clan_name(long string_handle, word *buffer)
 	}
 selected:
 	{
-		s_player_identity_view identity;
+		s_target_clan_view identity;
 		s_window_manager_df6 clan;
 
 		window_manager_get_target_clan((s_window_manager_754 *)&identity, (s_window_manager_df6 *)&clan);
-		if (identity.xuid)
+		if (identity.clan_id)
 		{
-			parse_copy(buffer, identity.team_display_name);
+			parse_copy(buffer, identity.clan_name);
 		}
 	}
 }
@@ -1212,12 +1212,12 @@ selected:
 // @retail 0x22e06c
 void __stdcall parse_target_player_clan_level(long string_handle, word *buffer)
 {
-	s_player_identity_view identity;
+	s_target_clan_view identity;
 	s_clan_view clan;
 	long name_id = 0;
 
 	window_manager_get_target_clan((s_window_manager_754 *)&identity, (s_window_manager_df6 *)&clan);
-	if (identity.xuid && clan.clan_id)
+	if (identity.clan_id && clan.clan_id)
 	{
 		switch (clan.level)
 		{

@@ -1,7 +1,7 @@
 /* Actors and their known props need new locations when the structure BSP changes. */
 
-#ifndef ACTORS_SSE_H
-#define ACTORS_SSE_H
+#ifndef ACTOR_LOCATION_AND_UNIT_STATE_H
+#define ACTOR_LOCATION_AND_UNIT_STATE_H
 
 /* Releases firing positions and returns whether the actor can activate in g_scenario_loaded_structure. */
 bool __fastcall actor_update_bsp_locations(long actor_index);

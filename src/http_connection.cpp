@@ -102,7 +102,7 @@ byte string_is_equal(char const *a, char const *b)
 	return strcmp(a, b) == 0;
 }
 
-static __forceinline unsigned long string_length_512_ab(char const *string)
+static __forceinline unsigned long upload_text_length(char const *string)
 {
 	unsigned long length = 0;
 	for (; length < 0x1ff; length++)
@@ -113,7 +113,7 @@ static __forceinline unsigned long string_length_512_ab(char const *string)
 	return length;
 }
 
-struct s_text512_ab
+struct s_upload_text
 {
     char bytes[0x200];
     char const *get_chars() const { return bytes; }
@@ -123,11 +123,11 @@ struct s_text512_ab
 
 // The result is an offset from the start of the response, even when the search starts later.
 // @retail 0xb61d0
-long s_text512_ab::find(long start, char const *substring) const
+long s_upload_text::find(long start, char const *substring) const
 {
     char const *string = get_chars();
 	long result = NONE;
-	if (start < (long)string_length_512_ab(string))
+	if (start < (long)upload_text_length(string))
 	{
 		start += (long)string;
 		char const *found = strstr((char const *)start, substring);
@@ -137,7 +137,7 @@ long s_text512_ab::find(long start, char const *substring) const
 	return result;
 }
 
-static __forceinline char *upload_copy_ab(char *destination, char const *source, long size)
+static __forceinline char *upload_copy_text(char *destination, char const *source, long size)
 {
 	strncpy(destination, source, size);
 	destination[size - 1] = 0;
@@ -147,19 +147,19 @@ static __forceinline char *upload_copy_ab(char *destination, char const *source,
 // The copy succeeds only for a nonempty range already present in the response.
 // The destination needs room for one more byte to terminate the text.
 // @retail 0xb6220
-bool s_text512_ab::copy_range(long start, long count, char *destination) const
+bool s_upload_text::copy_range(long start, long count, char *destination) const
 {
 	char const *string = get_chars();
 	bool result = false;
 	if (start >= 0 && count > 0)
 	{
-		long length = (long)string_length_512_ab(string);
+		long length = (long)upload_text_length(string);
 		if (start + count <= length)
 		{
 			// The size calculation is written this way to match the original's code.
 			count = count + 1 > 0x200 ? 0x200 : count + 1;
 			start += (long)string;
-			upload_copy_ab(destination, (char const *)start, count);
+			upload_copy_text(destination, (char const *)start, count);
 			result = true;
 		}
 	}
@@ -177,7 +177,7 @@ char *csprintf_16(char *buffer, char const *format, ...)
 }
 
 
-struct s_upload_file_ab
+struct s_upload_file
 {
     byte unknown00[0x108];
     HANDLE handle;
@@ -203,12 +203,12 @@ s_http_upload *http_upload_initialize(s_http_upload *upload)
     char volatile &extra_prefix = upload->extra_headers[0];
     extra_prefix = 0;
     upload->kind = 0;
-    upload_copy_ab(content_type, "text/plain", sizeof(upload->content_type));
-    upload_copy_ab(filename, "blob", sizeof(upload->filename));
+    upload_copy_text(content_type, "text/plain", sizeof(upload->content_type));
+    upload_copy_text(filename, "blob", sizeof(upload->filename));
     return upload;
 }
 
-static __forceinline bool upload_seek_ab(s_upload_file_ab *file)
+static __forceinline bool upload_file_seek(s_upload_file *file)
 {
     file->position = SetFilePointer(file->handle, 0, 0, FILE_BEGIN);
     bool result = file->position != 0xffffffff;
@@ -227,10 +227,10 @@ bool http_upload_rewind(s_http_upload *upload)
     bool result = true;
     if (upload->kind == 2)
     {
-        s_upload_file_ab *file = upload->file;
+        s_upload_file *file = upload->file;
         if (file->position)
         {
-            if (!upload_seek_ab(file))
+            if (!upload_file_seek(file))
                 result = false;
         }
     }
@@ -243,7 +243,7 @@ bool http_upload_rewind(s_http_upload *upload)
 // @retail 0xb65f0
 void http_upload_build_headers(s_http_upload *upload)
 {
-    upload_copy_ab(upload->ending, "\r\n--BUNGIEr0x0rz--\r\n", sizeof(upload->ending));
+    upload_copy_text(upload->ending, "\r\n--BUNGIEr0x0rz--\r\n", sizeof(upload->ending));
     unsigned long length = 0;
     char const *string = upload->ending;
     for (; length < 0x7f; length++)
@@ -267,11 +267,11 @@ static char g_http_content_length_header[] = "Content-Length: ";
 // @retail 0xb5f10
 bool http_response_check_done(char const *response, bool *complete)
 {
-    s_text512_ab buffer;
+    s_upload_text buffer;
     char length_text[0x200];
     char body[0x200];
     bool result = false;
-    upload_copy_ab(buffer.bytes, response, sizeof(buffer));
+    upload_copy_text(buffer.bytes, response, sizeof(buffer));
     long begin = buffer.find(0, g_http_content_length_header);
     *complete = false;
     if (begin != NONE)
@@ -351,7 +351,7 @@ bool s_http_connection::connect(long address, word port, char const *path, bool 
         if (opened)
         {
             connection->state = 1;
-            upload_copy_ab(connection->path, path, sizeof(connection->path));
+            upload_copy_text(connection->path, path, sizeof(connection->path));
             return true;
         }
     }

@@ -13,7 +13,7 @@
 #include "http_upload_read.h"
 #include "http_connection.h"
 
-struct s_upload_file_ab
+struct s_upload_file
 {
     byte unknown00[0x108];
     HANDLE handle;
@@ -22,7 +22,7 @@ struct s_upload_file_ab
 
 // The file position counts only data bytes. A short read advances it by the bytes received
 // and reports an unexpected end of file.
-static inline bool upload_read_ab(s_upload_file_ab *file, long position, void *buffer, long count)
+static inline bool upload_file_read(s_upload_file *file, long position, void *buffer, long count)
 {
     if (file->position != position)
     {
@@ -85,7 +85,7 @@ bool http_upload_read_next(s_http_upload *upload, byte *buffer, long maximum, lo
                     memcpy(out, state.memory + position, count);
                 else
                 {
-                    s_upload_file_ab *file = state.file;
+                    s_upload_file *file = state.file;
                     bool success = true;
                     if (file->position != position)
                     {

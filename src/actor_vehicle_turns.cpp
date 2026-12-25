@@ -558,8 +558,8 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 	}
 	vector3f const *facing_axis = (vector3f const *)((byte *)actor + 0x290);
 	vector3f heading = *facing_axis;
-	bool *local_turning = (bool *)((byte *)actor + 0x6d1);
-	*local_turning = false;
+	bool *can_look_freely = (bool *)((byte *)actor + 0x6d1);
+	*can_look_freely = false;
 	vector3f_normalize_horizontal(&heading);
 	point2f const *axis = (point2f const *)g_real_math_unit_i2d;
 	real heading_angle = vector2f_signed_angle_between((vector2f const *)axis, (vector2f const *)&heading);
@@ -759,7 +759,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 			{
 				actor->is_moving = false;
 				actor->movement_axis = 0;
-				*local_turning = false;
+				*can_look_freely = false;
 				*is_blocked_out = true;
 			}
 			*movement_axis_out = 0;

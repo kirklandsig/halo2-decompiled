@@ -823,10 +823,10 @@ public:
 
 /* The campaign loading screen (settings_and_options_screens.cpp) starts the level once the map
    is open, the menu music's silence interval has elapsed and the loading bar is full. */
-class c_campaign_options_screen : public c_ui_screen
+class c_campaign_loading_screen : public c_ui_screen
 {
 public:
-	c_campaign_options_screen(long channel, long window_slot, word user_flags);
+	c_campaign_loading_screen(long channel, long window_slot, word user_flags);
 
 	virtual void dispose();
 	virtual void update_tree();

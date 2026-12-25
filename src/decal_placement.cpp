@@ -829,7 +829,7 @@ struct s_decal_bitmap_view
 PRIVATE __forceinline real decal_get_game_seconds()
 {
     return g_game_time_globals && g_game_time_globals->active
-        ? (real)g_game_time_globals->game_time * g_game_time_globals->rate : 0.0f;
+        ? (real)g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f;
 }
 
 /* The next three are copies of transform4x3f_apply_point, matrix4x3_turn_and_scale_vector and

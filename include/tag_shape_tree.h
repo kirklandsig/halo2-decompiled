@@ -35,12 +35,12 @@ struct c_physics_model_shape_tree : c_shape_tree_members
 	c_physics_model_shape_tree() { reference_count = 0x80; }
 	c_physics_model_shape_tree(void *list, void *data) : c_shape_tree_members(list, data) { reference_count = 0x80; }
 	virtual ~c_physics_model_shape_tree();
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 	virtual long shape_kind() const { return 0x13; }
 	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &bounds) const;
 	virtual float reach(__m128 const &direction) const;
 	virtual s_havok_tree_cast_answer cast_ray(void const *ray, void *output);
-	virtual void collect_hits(s_havok_shape_ray const *ray, s_havok_ray_context *output, c_collision_instance_query *callback);
+	virtual void collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback);
 	virtual void query_sphere(__m128 const *sphere, s_surface_key_array *keys);
 	virtual void query_box(c_query_transform const *matrix, __m128 const *extent, float tolerance, s_surface_key_array *keys);
 	virtual void query_bounds(s_query_bounds const *bounds, s_surface_key_array *keys);

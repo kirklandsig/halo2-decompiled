@@ -197,7 +197,7 @@ struct s_actor_datum
 	byte unknown229[0x238 - 0x229];
 	point3f position;
 	byte unknown244[0x250 - 0x244];
-	s_location location;
+	s_location object_location;
 	byte unknown258[0x26c - 0x258];
 	long vehicle_index;
 	byte unknown270[0x306 - 0x270];
@@ -211,7 +211,7 @@ struct s_actor_datum
 	byte unknown3fe[0x620 - 0x3fe];
 	short fire_inhibit_ticks;
 	byte unknown622[0x858 - 0x622];
-	long command_script_index;
+	long first_command_script_index;
 	long active_command_script_index;
 	byte unknown860[0x888 - 0x860];
 };
@@ -219,7 +219,7 @@ CHECK_OFFSET(s_actor_datum, previous_squad_index, 0x34);
 CHECK_SIZE(s_squad_group_datum, 0x38);
 CHECK_SIZE(s_actor_datum, 0x888);
 CHECK_OFFSET(s_actor_datum, bsp_index, 0x3e);
-CHECK_OFFSET(s_actor_datum, location, 0x250);
+CHECK_OFFSET(s_actor_datum, object_location, 0x250);
 CHECK_OFFSET(s_actor_datum, threat_level, 0x328);
 CHECK_OFFSET(s_actor_datum, location_record_index, 0x3f4);
 CHECK_OFFSET(s_actor_datum, is_aggressive_pursuit, 0x225);

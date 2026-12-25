@@ -11,7 +11,7 @@ struct s_havok_deactivator_class { unsigned char opaque[0x28]; };
 s_havok_deactivator_class g_havok_motion_deactivator_type;
 
 // @retail 0x314370
-void *c_havok_motion_deactivator::v3() { return &g_havok_motion_deactivator_type; }
+void *c_havok_motion_deactivator::get_type_descriptor() { return &g_havok_motion_deactivator_type; }
 
 // After the base destructor runs, havok_deactivator_free returns the block under tag 0x26.
 // @retail 0x3146e0 deleting c_havok_motion_deactivator
@@ -21,18 +21,18 @@ void *c_havok_motion_deactivator::v3() { return &g_havok_motion_deactivator_type
 // @retail 0x314710
 c_havok_motion_deactivator::c_havok_motion_deactivator(hkEntity *entity)
 {
-	distance_a = 0.01f;
-	angle_a = 0.005f;
-	distance_b = 0.1f;
-	angle_b = 0.2f;
+	strict_distance_limit = 0.01f;
+	strict_angle_limit = 0.005f;
+	relaxed_distance_limit = 0.1f;
+	relaxed_angle_limit = 0.2f;
 	__m128 outside = _mm_set_ss(FLT_MAX);
 	outside = _mm_shuffle_ps(outside, outside, 0);
-	_mm_store_ps(position_a.m128_f32, outside);
-	_mm_store_ps(position_b.m128_f32, outside);
-	_mm_store_ps(rotation_a.m128_f32, _mm_setzero_ps());
-	rotation_a.m128_f32[3] = 1.0f;
-	_mm_store_ps(rotation_b.m128_f32, _mm_setzero_ps());
-	rotation_b.m128_f32[3] = 1.0f;
+	_mm_store_ps(strict_position.m128_f32, outside);
+	_mm_store_ps(relaxed_position.m128_f32, outside);
+	_mm_store_ps(strict_rotation.m128_f32, _mm_setzero_ps());
+	strict_rotation.m128_f32[3] = 1.0f;
+	_mm_store_ps(relaxed_rotation.m128_f32, _mm_setzero_ps());
+	relaxed_rotation.m128_f32[3] = 1.0f;
 	update_radius_squared(*(c_havok_deactivation_shape const * const *)((unsigned char const *)entity + 0xc));
 }
 
@@ -40,17 +40,17 @@ c_havok_motion_deactivator::c_havok_motion_deactivator(hkEntity *entity)
 // @retail 0x3147c0
 c_havok_motion_deactivator::c_havok_motion_deactivator(s_havok_deactivation_settings const *description)
 {
-	distance_a = description->strict_distance_limit;
-	angle_a = description->strict_angle_limit;
-	distance_b = description->relaxed_distance_limit;
-	angle_b = description->relaxed_angle_limit;
+	strict_distance_limit = description->strict_distance_limit;
+	strict_angle_limit = description->strict_angle_limit;
+	relaxed_distance_limit = description->relaxed_distance_limit;
+	relaxed_angle_limit = description->relaxed_angle_limit;
 	__m128 outside = _mm_set_ss(FLT_MAX);
 	outside = _mm_shuffle_ps(outside, outside, 0);
-	_mm_store_ps(position_a.m128_f32, outside);
-	_mm_store_ps(position_b.m128_f32, outside);
-	_mm_store_ps(rotation_a.m128_f32, _mm_setzero_ps());
-	rotation_a.m128_f32[3] = 1.0f;
-	_mm_store_ps(rotation_b.m128_f32, _mm_setzero_ps());
-	rotation_b.m128_f32[3] = 1.0f;
+	_mm_store_ps(strict_position.m128_f32, outside);
+	_mm_store_ps(relaxed_position.m128_f32, outside);
+	_mm_store_ps(strict_rotation.m128_f32, _mm_setzero_ps());
+	strict_rotation.m128_f32[3] = 1.0f;
+	_mm_store_ps(relaxed_rotation.m128_f32, _mm_setzero_ps());
+	relaxed_rotation.m128_f32[3] = 1.0f;
 	radius_squared = *(float const *)&description->radius_squared;
 }

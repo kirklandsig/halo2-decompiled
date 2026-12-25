@@ -118,7 +118,7 @@ struct s_havok_sphere_capsule_kept_contact
 	unsigned short id;
 };
 
-ELEMENTS_2D91D0_ALIGNED(s_havok_sphere_capsule_kept_contacts, s_havok_sphere_capsule_kept_contact);
+HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_sphere_capsule_kept_contacts, s_havok_sphere_capsule_kept_contact);
 
 struct s_havok_sphere_capsule_results
 {
@@ -128,7 +128,7 @@ struct s_havok_sphere_capsule_results
 // The agent keeps the contact ID while the separation stays below the tolerance and releases it on a miss.
 // If the sphere centre lies on the segment, the agent chooses a normal perpendicular to the segment.
 // @retail 0x2f0100
-void c_havok_sphere_capsule_agent::process_contacts(void const *a_, void const *b_, void const *input_, s_havok_swapped_contact_collector *collector)
+void c_havok_sphere_capsule_agent::process_contacts(void const *a_, void const *b_, void const *input_, s_havok_collision_output *collector)
 {
 	havok_timer_try_append("TtSphereCapsule");
 	s_havok_sphere_capsule_body const *a = (s_havok_sphere_capsule_body const *)a_;

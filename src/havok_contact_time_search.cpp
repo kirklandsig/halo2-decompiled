@@ -109,7 +109,7 @@ struct s_havok_timed_collision_pair
 	s_havok_contact_pair_member *first;
 	s_havok_contact_pair_member *second;
 	c_havok_timed_contact_collector *collector;
-	long result;
+	long search_step;
 };
 
 struct s_havok_contact_search_state
@@ -122,8 +122,8 @@ struct s_havok_contact_search_state
 struct s_havok_contact_search_world
 {
 	char unknown00[0x244];
-	float first_step_time;
-	float step_length;
+	float base_separation_tolerance;
+	float tolerance_increment;
 	float smallest_step;
 	char unknown250[4];
 	s_havok_contact_search_state *state;
@@ -224,7 +224,7 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 				if (classify(output, tolerance) == 0)
 				{
 					later->move_to_time(earliest, input->step_length);
-					pair->result = -3;
+					pair->search_step = -3;
 					output->contacts->size = 0;
 					world->state->mode = 2;
 					world->state->tolerance = -1000.0f;
@@ -264,7 +264,7 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 	{
 		if (classify(output, tolerance) == 0)
 		{
-			pair->result = -3;
+			pair->search_step = -3;
 			first->move_to_time(reached_a, input->step_length);
 			second->move_to_time(reached_b, input->step_length);
 			world->state->tolerance = -1000.0f;
@@ -305,7 +305,7 @@ struct s_havok_stack_contact_array : s_havok_contact_scratch_array
 	~s_havok_stack_contact_array();
 };
 
-class c_havok_island_narrow_phase : public c_havok_contact_time_search
+class c_havok_island_collision_detection : public c_havok_contact_time_search
 {
 public:
 	char unknown24[0x68 - 0x24];
@@ -319,7 +319,7 @@ public:
 // also clears the previous threshold moves back one step. Negative results bypass the time search.
 // The pair's handler receives the contacts from the last collection.
 // @retail 0x317950
-void c_havok_island_narrow_phase::havok_narrow_phase_search_pairs(void const *input)
+void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void const *input)
 {
 	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_havok_timing_buffer_cursor;
 	bool const room = (char *)mark < g_havok_timing_buffer_limit;
@@ -347,12 +347,12 @@ void c_havok_island_narrow_phase::havok_narrow_phase_search_pairs(void const *in
 			if (pair->collector != 0)
 			{
 				output.contacts->size = 0;
-				long steps = pair->result;
-				if (steps >= 0)
+				long tolerance_step = pair->search_step;
+				if (tolerance_step >= 0)
 				{
-					float step_time = steps * world->step_length + world->first_step_time;
+					float separation_tolerance = tolerance_step * world->tolerance_increment + world->base_separation_tolerance;
 					world->state->mode = 2;
-					world->state->tolerance = step_time;
+					world->state->tolerance = separation_tolerance;
 					{
 						// The second body is read first to match the original's code.
 						void *body_b = (char *)pair->second - 0x10;
@@ -361,23 +361,23 @@ void c_havok_island_narrow_phase::havok_narrow_phase_search_pairs(void const *in
 						s_havok_contact_search_output *out = &output;
 						pair->collector->collect(body_a, body_b, query, out);
 					}
-					if (classify(&output, step_time) != 0)
+					if (classify(&output, separation_tolerance) != 0)
 					{
-						if (pair->result > 0)
+						if (pair->search_step > 0)
 						{
-							long earlier = pair->result - 1;
-							float earlier_time = earlier * world->step_length + world->first_step_time;
-							if (havok_contacts_minimum_distance(&output) > earlier_time)
+							long earlier = pair->search_step - 1;
+							float previous_tolerance = earlier * world->tolerance_increment + world->base_separation_tolerance;
+							if (havok_contacts_minimum_distance(&output) > previous_tolerance)
 							{
-								pair->result = earlier;
+								pair->search_step = earlier;
 							}
 						}
 					}
 					else
 					{
-						pair->result++;
-						step_time += world->step_length;
-						havok_pair_search_contact_time((s_havok_contact_search_input *)input, pair, &output, step_time);
+						pair->search_step++;
+						separation_tolerance += world->tolerance_increment;
+						havok_pair_search_contact_time((s_havok_contact_search_input *)input, pair, &output, separation_tolerance);
 					}
 				}
 				else
@@ -392,9 +392,9 @@ void c_havok_island_narrow_phase::havok_narrow_phase_search_pairs(void const *in
 						pair->collector->collect(body_a, body_b, query, out);
 					}
 					// Only pairs marked -2 restart when the zero tolerance test passes.
-					if (pair->result == -2 && classify(&output, 0.0f) != 0)
+					if (pair->search_step == -2 && classify(&output, 0.0f) != 0)
 					{
-						pair->result = 0;
+						pair->search_step = 0;
 					}
 				}
 				{

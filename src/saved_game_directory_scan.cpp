@@ -144,7 +144,7 @@ void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list
                         file.path[255] = 0;
                     }
                     file.flags |= 1;
-                    if (file_ref_exists((s_file_path_record *)&file))
+                    if (file_ref_exists((s_file_reference *)&file))
                         goto found;
                 }
                 {

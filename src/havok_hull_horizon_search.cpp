@@ -54,14 +54,14 @@ class c_havok_penetration_hull
 public:
 	float low;
 	float high;
-	s_havok_penetration_hull_face **faces;
-	int face_count;
+	s_havok_penetration_hull_face **face_pointers;
+	int face_pointer_count;
 	char unknown10[0x1b0 - 0x10];
-	s_havok_hull_face_mark *entries;
-	int entry_count;
+	s_havok_hull_face_mark *faces;
+	int face_count;
 	char unknown1b8[0x2100 - 0x1b8];
-	s_havok_hull_vertex_mark *items;
-	int item_count;
+	s_havok_hull_vertex_mark *vertices;
+	int vertex_count;
 
 	void clear_marks();
 	int havok_hull_collect_horizon_edges(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point);
@@ -72,13 +72,13 @@ public:
 void c_havok_penetration_hull::clear_marks()
 {
 	int i;
-	for (i = 0; i < entry_count; i++)
+	for (i = 0; i < face_count; i++)
 	{
-		entries[i].flag = false;
+		faces[i].flag = false;
 	}
-	for (i = 0; i < item_count; i++)
+	for (i = 0; i < vertex_count; i++)
 	{
-		items[i].horizon_edge = 0;
+		vertices[i].horizon_edge = 0;
 	}
 }
 
@@ -120,7 +120,7 @@ int c_havok_penetration_hull::havok_hull_collect_horizon_edges(int *count, s_hav
 	}
 	// Give discarded faces the largest distance and return them to the pool for reuse.
 	face->distance = 3.40282347e+38f;
-	faces[face_count] = face;
-	face_count++;
+	face_pointers[face_pointer_count] = face;
+	face_pointer_count++;
 	return result;
 }

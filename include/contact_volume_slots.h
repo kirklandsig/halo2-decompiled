@@ -17,18 +17,18 @@ class c_havok_query_volume_shape;
 // bases. Both declarations take their functions from here, in the order of the table, and have the bodies
 // found at 0xc0.
 #define CONTACT_VOLUME_SLOTS \
-    virtual unsigned int v1(char *buffer, unsigned int size); \
-    virtual void v2(char const *name); \
-    virtual void *v3(); \
-    virtual void v4(unsigned long unused); \
+    virtual unsigned int copy_name(char *buffer, unsigned int size); \
+    virtual void set_name(char const *name); \
+    virtual void *get_type_descriptor(); \
+    virtual void add_referenced_object(unsigned long unused); \
     virtual long kind() { return 1; } \
     virtual void get_bounds(__m128 *out) const; \
     virtual void add_body(void *item, bool check); \
     virtual void remove_body(void *entry); \
     virtual void slot_9(); \
     virtual void cast_bodies(__m128 const *start, s_havok_volume_cast_request const *cast, void *collector, void *start_collector); \
-    virtual void query_second(long collector); \
-    virtual void query_first(long collector); \
+    virtual void query_closest_points(long collector); \
+    virtual void query_penetrations(long collector); \
     virtual void set_shape(c_havok_query_volume_shape *shape);
 
 #endif

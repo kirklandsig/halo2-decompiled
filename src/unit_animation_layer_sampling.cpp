@@ -110,7 +110,7 @@ struct s_animation_node_mark_view : s_animation_data
 {
 	__forceinline void unit_animation_merge_node_flags(byte *out)
 	{
-		animation_merge_node_flags((s_anim_data *)this, out);
+		animation_merge_node_flags((s_animation_motion_data *)this, out);
 	}
 };
 

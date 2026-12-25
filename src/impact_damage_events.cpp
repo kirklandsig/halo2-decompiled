@@ -81,7 +81,7 @@ struct s_collision_damage_location
 	long surface;
 };
 
-PRIVATE __forceinline s_havok_component_element48 *collision_damage_contact_get(s_havok_component *component, long index)
+PRIVATE __forceinline s_havok_component_contact *collision_damage_contact_get(s_havok_component *component, long index)
 {
 	return &component->contacts.data[index];
 }
@@ -120,7 +120,7 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 {
 	s_collision_damage_object *object = (s_collision_damage_object *)havok_object_get(object_index);
 	s_havok_component *component = havok_component_get(object->component_index);
-	s_havok_component_element48 *contact = collision_damage_contact_get(component, contact_index);
+	s_havok_component_contact *contact = collision_damage_contact_get(component, contact_index);
 	bool result = false;
 	/* The second lookup through the component matches the original's code. */
 	if (component->contacts.data[contact_index].impulse > 0.4f)
@@ -135,8 +135,8 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 		entry->kind = 2;
 		s_collision_damage_material material = *(s_collision_damage_material const *)&contact->material_b;
 		*(s_collision_damage_material *)&entry->material = material;
-		entry->object_value28 = object->leaf_index;
-		entry->object_value2c = object->cluster_and_bsp;
+		entry->leaf_index = object->leaf_index;
+		entry->cluster_and_bsp = object->cluster_and_bsp;
 		entry->flags |= 0x100;
 		entry->instance_index = location.instance;
 		entry->material_index = location.material;
@@ -148,7 +148,7 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 
 /* The last impact contributes extra speed for 0.35 seconds, rounded to whole ticks. */
 // @retail 0x1cfdf0
-bool havok_component_unknown10_recent(s_havok_component const *component)
+bool havok_component_last_impact_is_recent(s_havok_component const *component)
 {
 	long game_time = g_game_time_globals->game_time;
 	real seconds = g_game_time_globals->ticks_per_second * 0.35f;
@@ -205,34 +205,32 @@ PRIVATE inline bool collision_damage_recent_inlined(s_havok_component const *com
  return game_time - component->last_impact_time < ticks;
 }
 
-// The caller passes the object's speed in impulse and the strongest world and object impulses
-// in speed_b and speed_a. A recent impact adds speed to all three values and allows speeds
-// of 4 or less. The larger adjusted impulse sets the damage multiplier.
+// A recent impact bypasses the speed threshold and the larger adjusted impulse scales damage.
 // @retail 0x1da9e0
-bool havok_collision_apply_speed_damage(long object_index, point3f const *position, real speed_b, real speed_a,
-	real impulse, bool use_owner, long owner_index)
+bool havok_collision_apply_speed_damage(long object_index, point3f const *position, real world_impulse, real object_impulse,
+	real speed, bool use_owner, long owner_index)
 {
 	// Taking these addresses matches the original's code.
 	(void)&position;
-	(void)&impulse;
+	(void)&speed;
 	(void)&use_owner;
 	(void)&owner_index;
 	s_havok_object *object = havok_object_get(object_index);
 	s_collision_damage_limits *limits = (s_collision_damage_limits *)g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes;
 	bool result = false;
-	real speed = speed_a > speed_b ? speed_a : speed_b;
+	real maximum_impulse = object_impulse > world_impulse ? object_impulse : world_impulse;
 	if (object->havok_component_index != NONE)
 	{
 		s_havok_component *component = havok_component_get(object->havok_component_index);
-		if (impulse > 4.0f || collision_damage_recent_inlined(component))
+		if (speed > 4.0f || collision_damage_recent_inlined(component))
 		{
-			if (speed > limits->minimum_speed && limits->maximum_speed - limits->minimum_speed >= 0.001f && (byte)collision_damage_object_is_eligible(object_index))
+			if (maximum_impulse > limits->minimum_speed && limits->maximum_speed - limits->minimum_speed >= 0.001f && (byte)collision_damage_object_is_eligible(object_index))
 			{
 				real lower = limits->minimum_damage;
 				real upper = limits->maximum_damage;
 				s_collision_damage_event event;
 				damage_event_initialize((s_damage_event *)&event, ((s_collision_damage_globals *)g_globals_tag)->definition->damage_index);
-				real amount = (speed - limits->minimum_speed) * (upper - lower) / (limits->maximum_speed - limits->minimum_speed) + lower;
+				real amount = (maximum_impulse - limits->minimum_speed) * (upper - lower) / (limits->maximum_speed - limits->minimum_speed) + lower;
 				event.kind = 2;
 				event.damage = lower > amount ? lower : amount > upper ? upper : amount;
 				event.origin = *position;
@@ -247,8 +245,8 @@ bool havok_collision_apply_speed_damage(long object_index, point3f const *positi
 				event.flags |= 0x100;
 				damage_apply_to_object((s_damage_event *)&event, component->object_index, NONE, NONE, NONE, NULL);
 				// After damage the extra speed lasts only through the current tick.
-				if (havok_component_unknown10_recent(component))
-					havok_component_unknown10_expire(component);
+				if (havok_component_last_impact_is_recent(component))
+					havok_component_expire_last_impact(component);
 				result = true;
 			}
 		}
@@ -280,19 +278,19 @@ struct s_collision_force_model
     s_collision_force_material *materials;
 };
 
-// The contact impulse in speed_b must exceed a quarter of the reference impulse in speed_a.
+// The contact impulse must exceed a quarter of the reference impulse.
 // The striker's transfer factor scales the larger impulse. A slower striker transfers less force.
 // Its owner gets credit. The event position stays at the world origin.
 // @retail 0x1da6d0
-bool havok_collision_apply_transferred_damage(point3f const *position, long object_index, real impulse, long other_object_index, real speed_b,
-    real speed_a)
+bool havok_collision_apply_transferred_damage(point3f const *position, long object_index, real speed, long other_object_index, real contact_impulse,
+    real reference_impulse)
 {
     s_havok_object *object = havok_object_get(object_index);
     s_havok_object *other = havok_object_get(other_object_index);
     s_collision_force_definition *definition = (s_collision_force_definition *)g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes;
-    real speed = speed_a > speed_b ? speed_a : speed_b;
+    real maximum_impulse = reference_impulse > contact_impulse ? reference_impulse : contact_impulse;
     bool result = false;
-    if (speed_b > speed_a * 0.25f && other->havok_component_index != NONE && (byte)collision_damage_object_is_eligible(object_index))
+    if (contact_impulse > reference_impulse * 0.25f && other->havok_component_index != NONE && (byte)collision_damage_object_is_eligible(object_index))
     {
         s_havok_component *component = havok_component_get(other->havok_component_index);
         if ((byte)collision_damage_pair_is_eligible(object_index, component->object_index) && component->rigid_bodies.size > 0)
@@ -302,19 +300,18 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
             vector3f velocity = rigid_body->linear_velocity;
             real body_speed = magnitude3d(&velocity);
             real scale = 1.0f;
-            if (havok_component_unknown10_recent(component))
+            if (havok_component_last_impact_is_recent(component))
             {
                 body_speed += component->recent_impact_speed;
-                if (speed >= 0.001f)
-                    scale = (component->recent_impact_speed + speed) / speed;
+                if (maximum_impulse >= 0.001f)
+                    scale = (component->recent_impact_speed + maximum_impulse) / maximum_impulse;
             }
-            // For a hit between moving objects, impulse holds the target's speed.
             // The caller passes zero here for a hit against a fixed or keyframed object.
-            real maximum_speed = impulse > body_speed ? impulse : body_speed;
-            if (!(1.5f > impulse && 1.5f > body_speed))
+            real maximum_speed = speed > body_speed ? speed : body_speed;
+            if (!(1.5f > speed && 1.5f > body_speed))
             {
                 real speed_ratio = body_speed / maximum_speed;
-                real force = speed_ratio * other_definition->transfer_scale * scale * speed;
+                real force = speed_ratio * other_definition->transfer_scale * scale * maximum_impulse;
                 if (maximum_speed >= 0.001f && force > definition->minimum_force && definition->maximum_force - definition->minimum_force >= 0.001f)
                 {
                     real lower = definition->minimum_damage;
@@ -343,13 +340,13 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
                         event.flags |= 0x101;
                         damage_apply_to_object((s_damage_event *)&event, object_index, NONE, NONE, NONE, NULL);
                     }
-                    if (havok_component_unknown10_recent(component))
-                        havok_component_unknown10_expire(component);
+                    if (havok_component_last_impact_is_recent(component))
+                        havok_component_expire_last_impact(component);
                     if (object->havok_component_index != NONE)
                     {
                         component = havok_component_get(object->havok_component_index);
-                        if (havok_component_unknown10_recent(component))
-                            havok_component_unknown10_expire(component);
+                        if (havok_component_last_impact_is_recent(component))
+                            havok_component_expire_last_impact(component);
                     }
                     // A vehicle hit also stuns a biped.
                     if (definition->type == 0 && other_definition->type == 1)

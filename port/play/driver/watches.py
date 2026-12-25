@@ -121,7 +121,7 @@ FLAG_COUNT = "g_scenario->0x1e0"
 FLAGS = {28: "g_scenario->0x1e4->0x644:float3", 29: "g_scenario->0x1e4->0x67c:float3"}
 # how many structure switches the level has, and how many are read
 SWITCHES, SWITCH_RECORDS = "g_scenario->0x130", 12
-DIFFICULTY = "g_current_game_options->0x132:2"
+DIFFICULTY = "g_game_globals->0x132:2"
 SCENE = "g_cutscene_globals->0x4"                       # whether a scene of the level plays: its byte at +5
 CHECKPOINT = "g_allocator_storage+0x2518"               # the tick of the last checkpoint (src/game_state_memory.cpp)
 # the volumes that kill (include/kill_volumes.h): one with a number other than -1 kills a unit inside it while
@@ -246,7 +246,7 @@ def sight(reads, i):
 MENU_WINDOWS = (0x40c, 0x3d4, 0x2f4, 0x618, 0x2bc, 0x1dc, 0x450, 0x19c, 0x15c, 0x11c, 0xdc, 0x9c, 0x34)
 MENU_READS = [w for o in MENU_WINDOWS for w in ("g_window_manager+0x%x->0x70" % o,
                                                 "g_window_manager+0x%x" % (o + 0x2c))]
-GAME_STATE, MENU_STATE, CAMPAIGN_STATE = "g_current_game_options->0x8", 3, 1
+GAME_STATE, MENU_STATE, CAMPAIGN_STATE = "g_game_globals->0x8", 3, 1
 FILM_READS = ("g_movie_player_state", "g_movie_player_state+0x8", "g_movie_player_state+0xc")
 
 

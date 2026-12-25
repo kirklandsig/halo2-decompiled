@@ -20,7 +20,7 @@ public:
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
 	virtual void cast_pair(void const *a, void const *b, void const *input, void *collector, void *start);
-	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
+	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector);
 	virtual void cleanup();
 };
 

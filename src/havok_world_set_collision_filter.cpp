@@ -20,7 +20,7 @@ public:
 struct s_havok_collision_filter_slot
 {
 	long field_0;
-	c_havok_collection_collision_filter *listener;
+	c_havok_collection_collision_filter *filter;
 };
 
 class c_havok_world_pair_refresher
@@ -33,10 +33,10 @@ class c_havok_world
 {
 public:
 	char unknown0[0xcc];
-	s_havok_collision_filter_slot *holder;
-	c_havok_default_collision_filter *listeners;
+	s_havok_collision_filter_slot *collision_input;
+	c_havok_default_collision_filter *collision_filter;
 	char unknownd4[0x144 - 0xd4];
-	c_havok_collection_collision_filter *listener;
+	c_havok_collection_collision_filter *step_collision_filter;
 
 	void havok_world_set_collision_filter(c_havok_collision_group_filter *filter, s_havok_world_option refresh);
 };
@@ -55,7 +55,7 @@ void c_havok_world::havok_world_set_collision_filter(c_havok_collision_group_fil
 	{
 		replacement->reference_count++;
 	}
-	c_havok_default_collision_filter *old = listeners;
+	c_havok_default_collision_filter *old = collision_filter;
 	old->reference_count--;
 	if (old->reference_count == 0)
 	{
@@ -69,9 +69,9 @@ void c_havok_world::havok_world_set_collision_filter(c_havok_collision_group_fil
 			((c_havok_filter_disposer *)old)->destroy(1);
 		}
 	}
-	listeners = replacement;
-	holder->listener = replacement;
-	listener = listeners;
+	collision_filter = replacement;
+	collision_input->filter = replacement;
+	step_collision_filter = collision_filter;
 	if (refresh.is_enabled)
 	{
 		((c_havok_world_pair_refresher *)this)->havok_world_refresh_collision_pairs();

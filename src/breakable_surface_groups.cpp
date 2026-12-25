@@ -27,7 +27,7 @@ struct s_bsp_bit_vectors
 
 /* A collision surface as read here. Bit 3 of flags marks a breakable surface, and slot is its number in the
    bsp. */
-struct s_slot_entry
+struct s_collision_surface
 {
 	byte unknown0[4];
 	byte flags;
@@ -35,39 +35,39 @@ struct s_slot_entry
 	byte unknown6[2];
 };
 
-struct s_slot_entry_list
+struct s_collision_surface_list
 {
 	byte unknown00[0x28];
 	long count;
-	s_slot_entry *entries;
+	s_collision_surface *entries;
 };
 
 /* an instanced geometry definition; list holds its collision surfaces */
-struct s_slot_owner
+struct s_instanced_geometry_definition
 {
 	byte unknown00[0x70];
-	s_slot_entry_list list;
+	s_collision_surface_list list;
 	byte unknown_a0[0xc8 - 0xa0];
 };
 
-/* a placed instance of an instanced geometry; owner_index is its definition */
-struct s_slot_reference
+/* a placed instance of an instanced geometry; definition_index is its definition */
+struct s_instanced_geometry_instance
 {
 	byte unknown00[0x34];
-	short owner_index;
+	short definition_index;
 	byte unknown36[0x58 - 0x36];
 };
 
 /* the structure bsp (g_loaded_level_section): the definitions and the instances of its geometry */
-struct s_match_globals_slot_view
+struct s_structure_bsp_view
 {
 	byte unknown00[0x13c];
-	s_slot_owner *owners;
-	long reference_count;
-	s_slot_reference *references;
+	s_instanced_geometry_definition *definitions;
+	long instance_count;
+	s_instanced_geometry_instance *instances;
 };
 
-s_slot_entry_list *g_structure_collision_bsp;
+s_collision_surface_list *g_structure_collision_bsp;
 
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
@@ -87,7 +87,7 @@ void breakable_surface_release_groups(void)
 {
 	for (long i = 0; i < NUMBEROF(g_breakable_surface_slot_tables.slot_identifiers); i++)
 	{
-		if (g_breakable_surface_slot_tables.slot_identifiers[i] != NONE && g_current_game_options->mode != 4)
+		if (g_breakable_surface_slot_tables.slot_identifiers[i] != NONE && g_game_globals->simulation_mode != 4)
 		{
 			simulation_entity_delete(g_breakable_surface_slot_tables.slot_identifiers[i], i);
 		}
@@ -113,7 +113,7 @@ void breakable_surface_clear_mappings(void)
 // @retail 0x183ee0
 void breakable_surface_initialize_for_bsp(void)
 {
-	long mode = g_current_game_options->mode;
+	long mode = g_game_globals->simulation_mode;
 
 	if (mode >= 4 && mode <= 5)
 	{
@@ -141,13 +141,13 @@ void breakable_surface_forget_groups(void)
 	}
 }
 
-// Checks that a collision surface exists, is breakable and carries the given number. owner_index is the
+// Checks that a collision surface exists, is breakable and carries the given number. definition_index is the
 // instance, or NONE for the structure itself.
 // @retail 0x183f50
 bool breakable_surface_has_slot(long owner_index, long entry_index, long slot)
 {
 	bool result = false;
-	s_slot_entry_list *list;
+	s_collision_surface_list *list;
 
 	if (owner_index == NONE)
 	{
@@ -155,10 +155,10 @@ bool breakable_surface_has_slot(long owner_index, long entry_index, long slot)
 	}
 	else
 	{
-		s_match_globals_slot_view *globals = (s_match_globals_slot_view *)g_loaded_level_section;
-		if (owner_index >= 0 && owner_index < globals->reference_count)
+		s_structure_bsp_view *globals = (s_structure_bsp_view *)g_loaded_level_section;
+		if (owner_index >= 0 && owner_index < globals->instance_count)
 		{
-			list = &globals->owners[globals->references[owner_index].owner_index].list;
+			list = &globals->definitions[globals->instances[owner_index].definition_index].list;
 		}
 		else
 		{
@@ -168,7 +168,7 @@ bool breakable_surface_has_slot(long owner_index, long entry_index, long slot)
 
 	if (list && entry_index >= 0 && entry_index < list->count)
 	{
-		s_slot_entry *entry = &list->entries[entry_index];
+		s_collision_surface *entry = &list->entries[entry_index];
 		if ((entry->flags & 8) && entry->slot == slot)
 		{
 			result = true;
@@ -230,7 +230,7 @@ long breakable_surface_get_group_entity(long a, long b)
 s_slot_table_globals g_breakable_surface_slot_tables;
 
 /* a cluster of the structure bsp; references are the instances in it */
-struct s_slot_group
+struct s_structure_cluster
 {
 	byte field_0[0x98];
 	long count;
@@ -238,11 +238,11 @@ struct s_slot_group
 	byte field_a0[0x10];
 };
 
-struct s_slot_groups_view
+struct s_structure_clusters_view
 {
 	byte field_0[0x9c];
-	long count;
-	s_slot_group *groups;
+	long cluster_count;
+	s_structure_cluster *clusters;
 };
 
 /* the same as breakable_surface_get_group_entity, for use within this file */
@@ -273,7 +273,7 @@ __forceinline void slot_assign(long owner, long entry, long index, bool *used)
 		breakable_surface_group_create_entity(slot);
 		g_breakable_surface_slot_tables.active_slot_count++;
 		used[slot] = true;
-		if (g_current_game_options->mode == 4 && slot >= 0 && slot < 8)
+		if (g_game_globals->simulation_mode == 4 && slot >= 0 && slot < 8)
 			g_breakable_surface_slot_tables.slot_identifiers[slot] = slot;
 	}
 }
@@ -284,30 +284,30 @@ __forceinline void slot_assign(long owner, long entry, long index, bool *used)
 // @retail 0x185630
 void breakable_surface_build_groups()
 {
-	s_match_globals_slot_view *globals = (s_match_globals_slot_view *)g_loaded_level_section;
-	s_slot_entry_list *list = g_structure_collision_bsp;
+	s_structure_bsp_view *globals = (s_structure_bsp_view *)g_loaded_level_section;
+	s_collision_surface_list *list = g_structure_collision_bsp;
 	long count = 0;
 	bool used[8] = { false };
 	for (long i = 0; i < list->count; ++i)
 	{
-		s_slot_entry *entry = &list->entries[i];
+		s_collision_surface *entry = &list->entries[i];
 		if ((entry->flags & 8) && slot_identifier(entry->slot, NONE) == NONE)
 		{
 			slot_assign(NONE, entry->slot, count, used);
 			++count;
 		}
 	}
-	s_slot_groups_view *groups = (s_slot_groups_view *)globals;
-	for (long group_index = 0; group_index < groups->count; ++group_index)
+	s_structure_clusters_view *groups = (s_structure_clusters_view *)globals;
+	for (long group_index = 0; group_index < groups->cluster_count; ++group_index)
 	{
-		s_slot_group *group = &groups->groups[group_index];
+		s_structure_cluster *group = &groups->clusters[group_index];
 		for (long i = 0; i < group->count; ++i)
 		{
 			long owner = group->references[i];
-			s_slot_owner *definition = &globals->owners[globals->references[owner].owner_index];
+			s_instanced_geometry_definition *definition = &globals->definitions[globals->instances[owner].definition_index];
 			for (long j = 0; j < definition->list.count; ++j)
 			{
-				s_slot_entry *entry = &definition->list.entries[j];
+				s_collision_surface *entry = &definition->list.entries[j];
 				if ((entry->flags & 8) && slot_identifier(entry->slot, owner) == NONE)
 				{
 					slot_assign(owner, entry->slot, count, used);
@@ -316,7 +316,7 @@ void breakable_surface_build_groups()
 			}
 		}
 	}
-	if (g_current_game_options->mode == 4)
+	if (g_game_globals->simulation_mode == 4)
 	{
 		g_breakable_surface_slot_tables.active_slot_count = 0;
 		for (long i = 0; i < 8; ++i) g_breakable_surface_slot_tables.slot_identifiers[i] = NONE;

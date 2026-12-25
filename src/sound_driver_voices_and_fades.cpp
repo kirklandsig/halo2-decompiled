@@ -41,14 +41,13 @@ struct s_mixbin_list
 	DSMIXBINVOLUMEPAIR pairs[8];
 };
 
-/* The volumes the game sets. The first four are linear gains from 0 to 1: volume_a is for the direct sound,
-   volume_b for its high frequencies and volume_c for what goes to the reverb; volume_d is stored but never
-   used. The filter has a cutoff in hertz and a gain in decibels. */
+/* The first four volumes are linear gains from 0 to 1 and the fourth is unused.
+   The filter has a cutoff in hertz and a gain in decibels. */
 struct s_sound_driver_volumes
 {
-	real volume_a;
-	real volume_b;
-	real volume_c;
+	real direct_gain;
+	real direct_hf_gain;
+	real reverb_gain;
 	real volume_d;
 	long filter_cutoff;
 	real filter_gain;
@@ -599,21 +598,21 @@ void sound_driver_set_volumes(
 	long volume;
 	long i;
 
-	(globals = SOUND_DRIVER_GLOBALS)->volume_a = PIN(volumes->volume_a, 0.0f, 1.0f);
-	globals->volume_b = PIN(volumes->volume_b, 0.0f, 1.0f);
-	globals->volume_c = PIN(volumes->volume_c, 0.0f, 1.0f);
+	(globals = SOUND_DRIVER_GLOBALS)->direct_gain = PIN(volumes->direct_gain, 0.0f, 1.0f);
+	globals->direct_hf_gain = PIN(volumes->direct_hf_gain, 0.0f, 1.0f);
+	globals->reverb_gain = PIN(volumes->reverb_gain, 0.0f, 1.0f);
 	globals->volume_d = PIN(volumes->volume_d, 0.0f, 1.0f);
 	globals->filter_cutoff = volumes->filter_cutoff;
 	globals->filter_gain = volumes->filter_gain;
-	g_sound_driver_effect_parameters.room = sound_gain_to_volume(globals->volume_a);
-	g_sound_driver_effect_parameters.room_hf = sound_gain_to_volume(globals->volume_b);
+	g_sound_driver_effect_parameters.direct = sound_gain_to_volume(globals->direct_gain);
+	g_sound_driver_effect_parameters.direct_hf = sound_gain_to_volume(globals->direct_hf_gain);
 	g_sound_driver_effect_parameters.room_rolloff = 0.0f;
 	g_sound_driver_effect_parameters.obstruction_lf_ratio = 0.0f;
 	g_sound_driver_effect_parameters.occlusion_lf_ratio = 0.25f;
-	volume = sound_gain_to_volume(globals->volume_c);
+	volume = sound_gain_to_volume(globals->reverb_gain);
 	volume = PIN(volume, -10000, 0);
-	g_sound_driver_effect_parameters.direct = volume;
-	g_sound_driver_effect_parameters.direct_hf = volume;
+	g_sound_driver_effect_parameters.room = volume;
+	g_sound_driver_effect_parameters.room_hf = volume;
 	g_sound_driver_effect_parameters.filter_cutoff = globals->filter_cutoff;
 	g_sound_driver_effect_parameters.filter_gain = globals->filter_gain;
 	for (i = 0; i < globals->voice_count; i++)
@@ -642,13 +641,13 @@ void sound_driver_voice_environment_set(
 
 	memset(&parameters, 0, sizeof(parameters));
 
-	parameters.lDirect = sound_gain_to_volume(globals->volume_a);
-	parameters.lDirectHF = sound_gain_to_volume(globals->volume_b);
+	parameters.lDirect = sound_gain_to_volume(globals->direct_gain);
+	parameters.lDirectHF = sound_gain_to_volume(globals->direct_hf_gain);
 	parameters.flRoomRolloffFactor = 0.0f;
 	parameters.Obstruction.flLFRatio = 0.0f;
 	parameters.Occlusion.flLFRatio = 0.25f;
 	attenuation = sound_decibels_to_fraction(decibels);
-	long room = sound_gain_to_volume(globals->volume_c) - (long)(6400.0f - attenuation * 6400.0f);
+	long room = sound_gain_to_volume(globals->reverb_gain) - (long)(6400.0f - attenuation * 6400.0f);
 	parameters.lRoom = PIN(room, -10000, 0);
 	parameters.lRoomHF = parameters.lRoom;
 	parameters.Obstruction.lHFLevel = sound_gain_to_volume(1.0f - voice->obstruction);
@@ -663,16 +662,14 @@ void sound_driver_voice_environment_set(
 	IDirectSoundBuffer_SetFilter(voice->buffer, &filter);
 }
 
-/* Bit 0 says the listener is in its cluster's zone. The value in obstruction goes to the occlusion
-   of the voice and the value in occlusion to its obstruction. Positive rates limit the change per
-   update. Zero or negative rates leave it unlimited. */
+/* Bit 0 marks a listener in the cluster's zone. Positive rates limit the change per update. */
 struct s_sound_driver_voice_parameters
 {
 	byte flags;
 	byte unknown01[3];
 	point3f position;
-	real obstruction;
 	real occlusion;
+	real obstruction;
 	s_decibels decibels;
 	real occlusion_rate;
 	real obstruction_rate;
@@ -704,8 +701,8 @@ void sound_driver_voice_update(
 	s_sound_driver_voice *voice = &globals->voices[voice_index];
 	bool force = !(voice->flags & 2) || !globals->is_initialized;
 	byte flag = parameters->flags & 1;
-	real occlusion = parameters->obstruction;
-	real obstruction = parameters->occlusion;
+	real occlusion = parameters->occlusion;
+	real obstruction = parameters->obstruction;
 
 	if (force ||
 		!(fabs(parameters->position.x - voice->position.x) < 0.05f) ||

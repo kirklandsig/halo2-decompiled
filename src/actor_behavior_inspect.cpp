@@ -211,7 +211,6 @@ short __stdcall actor_behavior_inspect_evaluate(long actor_index, s_slot *slot, 
 
 long g_actor_behavior_inspect_mask = 0xffc;
 
-// The mask stays zero until g_actor_behavior_inspect_mask is copied in at start-up.
 s_slot_handler_2 g_actor_behavior_inspect =
 {
 	{

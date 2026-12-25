@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
 // The convex welder's array has room for four 128-byte entries. A set high bit in the
 // capacity tells the destructor to leave this built-in storage alone.
-#ifndef ARRAY_RELEASE_2F9EF0_INLINE
-#define ARRAY_RELEASE_2F9EF0_INLINE
+#ifndef HAVOK_WELD_ARRAY_RELEASE_INLINE
+#define HAVOK_WELD_ARRAY_RELEASE_INLINE
 #include "welded_contact_entries.h"
 #include "physics_allocator.h"
 

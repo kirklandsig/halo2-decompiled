@@ -27,8 +27,8 @@ typedef void (__cdecl *s_havok_volume_query_callback)(s_havok_volume_query_body 
 struct s_havok_volume_query_dispatcher
 {
 	char unknown0[0x118c];
-	s_havok_volume_query_callback first[32][32];
-	s_havok_volume_query_callback second[32][32];
+	s_havok_volume_query_callback penetration_handlers[32][32];
+	s_havok_volume_query_callback closest_point_handlers[32][32];
 };
 
 struct s_havok_volume_query_input
@@ -68,7 +68,7 @@ void c_havok_volume_pair_query::havok_volume_query_closest_points(long collector
 	{
 		s_havok_volume_query_body *const &entry = items[i];
 		long other = entry->object->kind();
-		dispatcher->second[kind][other](&item, entry, input, collector);
+		dispatcher->closest_point_handlers[kind][other](&item, entry, input, collector);
 	}
 }
 
@@ -82,16 +82,16 @@ void c_havok_volume_pair_query::havok_volume_query_penetrations(long collector)
 	{
 		s_havok_volume_query_body *const &entry = items[i];
 		long other = entry->object->kind();
-		dispatcher->first[kind][other](&item, entry, input, collector);
+		dispatcher->penetration_handlers[kind][other](&item, entry, input, collector);
 	}
 }
 
-void c_contact_query_transform_volume::query_second(long collector)
+void c_contact_query_transform_volume::query_closest_points(long collector)
 {
 	((c_havok_volume_pair_query *)this)->havok_volume_query_closest_points(collector);
 }
 
-void c_contact_query_transform_volume::query_first(long collector)
+void c_contact_query_transform_volume::query_penetrations(long collector)
 {
 	((c_havok_volume_pair_query *)this)->havok_volume_query_penetrations(collector);
 }

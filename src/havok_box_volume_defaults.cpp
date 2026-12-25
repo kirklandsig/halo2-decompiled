@@ -15,7 +15,7 @@ c_contact_query_bounds_info::c_contact_query_bounds_info()
 // The operation of the type descriptor g_havok_box_volume_type that builds a description in the memory it is
 // given.
 // @retail 0x312330
-void __cdecl havok_box_description_initialize(void *memory)
+void __cdecl havok_box_volume_initialize_description(void *memory)
 {
 	new (memory) c_contact_query_bounds_info;
 }

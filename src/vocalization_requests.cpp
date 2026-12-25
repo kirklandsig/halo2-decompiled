@@ -19,7 +19,7 @@
 
 /* a line that may be spoken: its type, the speaker, whom it is about, the sound and the weight in the random
    choice */
-struct s_audio_selection
+struct s_vocalization_selection
 {
     short type;
     short unknown02;
@@ -29,7 +29,7 @@ struct s_audio_selection
     real weight;
 };
 
-struct s_audio_weighted_entry
+struct s_vocalization_weighted_entry
 {
     byte unknown00[0x10];
     real weight;
@@ -38,15 +38,15 @@ struct s_audio_weighted_entry
 long __declspec(noinline) ai_team_get_side(short team);
 
 // Gets the lines of the dialogue tag that the globals tag names, or NULL when there is none.
-PRIVATE __forceinline s_audio_priority_table *vocalization_get_definitions(void)
+PRIVATE __forceinline s_vocalization_table *vocalization_get_definitions(void)
 {
-    s_audio_priority_table *result = NULL;
+    s_vocalization_table *result = NULL;
     s_tag_header_globals *globals = g_globals_tag;
     if (globals && globals->ai_globals_count > 0)
     {
         long tag_index = globals->ai_globals->dialogue_tag_index;
         if (tag_index != NONE)
-            result = (s_audio_priority_table *)g_tag_instances[tag_index & 0xffff].bytes;
+            result = (s_vocalization_table *)g_tag_instances[tag_index & 0xffff].bytes;
     }
     return result;
 }
@@ -55,18 +55,18 @@ PRIVATE __forceinline s_audio_priority_table *vocalization_get_definitions(void)
 // On success the speaker's side starts the line type's cooldown. record_index_out receives the queued
 // record index or NONE if the line went straight to the unit or submission failed.
 // @retail 0x20d0c0
-bool __stdcall vocalization_submit_selection(s_audio_priority_table *table, long start_time, short group_index,
-    s_audio_selection const *selection, s_ai_event_payload const *event, long parent_index, long *record_index_out)
+bool __stdcall vocalization_submit_selection(s_vocalization_table *table, long start_time, short group_index,
+    s_vocalization_selection const *selection, s_ai_event_payload const *event, long parent_index, long *record_index_out)
 {
     bool is_submitted = false;
     long current_time = g_game_time_globals->game_time;
-    s_audio_selection const *chosen_line = selection;
+    s_vocalization_selection const *chosen_line = selection;
     long speaker_index = chosen_line->object_index;
     byte *speaker = (byte *)OBJECT_DATUM_AT(speaker_index);
     short team = *(short *)(speaker + 0x138);
     short side = (short)ai_team_get_side(team);
-    s_audio_queue *queue = &g_vocalization_queues[side];
-    s_audio_priority_definition *definition = &table->entries[chosen_line->type];
+    s_vocalization_queue *queue = &g_vocalization_queues[side];
+    s_vocalization_definition *definition = &table->entries[chosen_line->type];
     long *record_index_result = record_index_out;
     if (record_index_result)
         *record_index_result = NONE;
@@ -111,15 +111,15 @@ bool __stdcall vocalization_request(short type, long unit_index, long target_ind
     if (g_ai_shared_state->vocalizations_enabled && g_ai_shared_state->vocalization_silence_ticks <= 0)
     {
         long count = 0;
-        s_audio_selection selections[100];
-        s_audio_priority_table *table = vocalization_get_definitions();
+        s_vocalization_selection selections[100];
+        s_vocalization_table *table = vocalization_get_definitions();
         if (table)
         {
             short const volatile *type_address = &type;
             short selection_type = *type_address;
             vocalization_collect_event_candidates(selection_type, table, unit_index, target_index, NONE, ai_index, event_detail,
                 selections, 100, (short *)&count);
-            short selected = vocalization_choose_weighted_candidate((s_audio_weighted_entry *)selections, (short)count);
+            short selected = vocalization_choose_weighted_candidate((s_vocalization_weighted_entry *)selections, (short)count);
             if (selected != NONE)
             {
                 long game_time = g_game_time_globals->game_time;
@@ -136,19 +136,19 @@ bool __stdcall vocalization_request(short type, long unit_index, long target_ind
 // or, for a unit listener, an event whose rules select the reply. Queued replies use the scheduled end
 // of the original line plus 0.2 seconds as the base time, before the reply's own delay.
 // @retail 0x20cdc0
-bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_index, long record_index, s_audio_selection *selection_out, long *reply_record_index_out)
+bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_index, long record_index, s_vocalization_selection *selection_out, long *reply_record_index_out)
 {
     long count = 0;
     bool is_scheduled = false;
-    s_audio_priority_table *table = vocalization_get_definitions();
-    s_audio_queue_node *record = (s_audio_queue_node *)(g_vocalization_records->data + (record_index & 0xffff) * 0x54);
+    s_vocalization_table *table = vocalization_get_definitions();
+    s_vocalization_record *record = (s_vocalization_record *)(g_vocalization_records->data + (record_index & 0xffff) * 0x54);
     long line_type = record->type;
     byte *listener = (byte *)object_try_get(listener_index, NONE);
-    s_audio_selection candidates[100];
+    s_vocalization_selection candidates[100];
     s_vocalization_rule rule;
     while (line_type != NONE)
     {
-        s_audio_priority_definition *definition = &table->entries[line_type];
+        s_vocalization_definition *definition = &table->entries[line_type];
         if (*(long *)((byte *)definition + 0x50) > 0)
         {
             for (short reply_index = 0; reply_index < definition->reply_count; reply_index++)
@@ -201,12 +201,12 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
             break;
         line_type = *(short *)((byte *)definition + 8);
     }
-    short selected_index = vocalization_choose_weighted_candidate((s_audio_weighted_entry *)candidates, (short)count);
+    short selected_index = vocalization_choose_weighted_candidate((s_vocalization_weighted_entry *)candidates, (short)count);
     if (selected_index != NONE)
     {
         long reply_record_index;
         long start_time = record->scheduled_time + record->duration + real_to_long(g_game_time_globals->ticks_per_second * 0.2f);
-        s_audio_selection *selection = &candidates[selected_index];
+        s_vocalization_selection *selection = &candidates[selected_index];
         if (vocalization_submit_selection(table, start_time, NONE, selection, NULL, record_index, &reply_record_index))
         {
             if (selection_out)

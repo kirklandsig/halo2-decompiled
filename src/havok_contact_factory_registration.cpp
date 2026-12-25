@@ -18,7 +18,7 @@ public:
 	char unknown0[0xc];
 	c_havok_referenced_object *entry[8][8];
 
-	void set_all(c_havok_referenced_object *object, long index);
+	void set_contact_factory_for_response_type(c_havok_referenced_object *object, long index);
 };
 
 typedef c_havok_null_contact_factory c_havok_null_response_factory;
@@ -61,9 +61,9 @@ void c_havok_pair_factory_setup::havok_world_register_contact_factories()
 	c_havok_referenced_object *second = (c_havok_referenced_object *)new c_havok_simple_contact_factory(this);
 	c_havok_null_response_factory *third = new c_havok_null_response_factory;
 	c_havok_contact_factory_table *kinds = table;
-	kinds->set_all(first, 1);
-	kinds->set_all(second, 2);
-	kinds->set_all(third, 3);
+	kinds->set_contact_factory_for_response_type(first, 1);
+	kinds->set_contact_factory_for_response_type(second, 2);
+	kinds->set_contact_factory_for_response_type(third, 3);
 	havok_contact_factory_release(first);
 	havok_contact_factory_release(second);
 	havok_contact_factory_release(third);

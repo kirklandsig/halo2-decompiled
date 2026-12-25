@@ -32,10 +32,10 @@ class c_havok_type_descriptor : public c_havok_typed_reference_base
 public:
 	REFERENCED_NEW_WITH_RELEASE(0x19, s_havok_type_descriptor_block, havok_type_descriptor_free_block)
 
-	virtual unsigned int v1(char *buffer, unsigned int size) { return havok_type_descriptor_copy_name(buffer, size); }
-	virtual void v2(char const *) {}
-	virtual void *v3() { return havok_type_descriptor_get_own_type(); }
-	virtual void v4(dword) {}
+	virtual unsigned int copy_name(char *buffer, unsigned int size) { return havok_type_descriptor_copy_name(buffer, size); }
+	virtual void set_name(char const *) {}
+	virtual void *get_type_descriptor() { return havok_type_descriptor_get_own_type(); }
+	virtual void add_referenced_object(dword) {}
 	virtual long havok_type_descriptor_get_name() const;
 	virtual long item_at(int index);
 	virtual int get_item_count();

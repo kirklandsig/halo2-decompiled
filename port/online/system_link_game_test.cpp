@@ -344,7 +344,7 @@ static void frame(void)
 		main_perform_checkpoint_save();
 	if (main_globals.quit_game)
 		main_perform_quit();
-	if (main_globals.core_load_pending && g_current_game_options && g_current_game_options->is_running)
+	if (main_globals.core_load_pending && g_game_globals && g_game_globals->is_running)
 	{
 		game_state_restore_from_core_file(main_globals.core_file_name);
 		main_globals.core_load_pending = false;
@@ -416,10 +416,10 @@ static unsigned int last_status;
    session states */
 static void status(const char *label)
 {
-	s_game_options_view *options = g_current_game_options;
+	s_game_globals *options = g_game_globals;
 	printf("%s%s: options %s state %ld loaded %d name '%.40s'; change pending %d; session owner state %ld\n",
-		who, label, options ? "set" : "null", options ? options->state : -1L,
-		options ? (int)options->is_running : -1, options ? options->name : "",
+		who, label, options ? "set" : "null", options ? options->game_type : -1L,
+		options ? (int)options->is_running : -1, options ? options->map_path : "",
 		(int)g_main_map_change_pending, g_session_lifecycle_state.initialized ? g_session_lifecycle_state.state : -1L);
 	fflush(NULL);
 }
@@ -446,7 +446,7 @@ static bool frames(unsigned int milliseconds, bool (*done)(void))
 
 static bool menu_is_loaded(void)
 {
-	return g_current_game_options && g_current_game_options->is_running && strstr(g_current_game_options->name, "mainmenu") != NULL;
+	return g_game_globals && g_game_globals->is_running && strstr(g_game_globals->map_path, "mainmenu") != NULL;
 }
 
 static int menu(const char *directory)
@@ -558,7 +558,7 @@ bool __stdcall network_session_interface_set_variant(s_game_variant *variant);
 bool network_session_interface_start_countdown(long user_index, bool start, long countdown, long mode);
 long network_session_interface_get_members_status(long *progress);
 long map_location_get(char const *map_name);
-extern s_physical_object *g_texture_cache_physical_memory;
+extern s_page_cache_allocator *g_texture_cache_physical_memory;
 long network_session_interface_get_map_load_status(long *value94);
 
 static void path(char *out, const char *directory, const char *name)
@@ -1520,7 +1520,7 @@ static void end_of_game(const char *directory)
 		frame();
 		pace();
 		c_network_game_session *s = session();
-		long ticks_left = g_current_game_options && g_current_game_options->finish_countdown_started ? g_current_game_options->finish_ticks_left : -1;
+		long ticks_left = g_game_globals && g_game_globals->finish_countdown_started ? g_game_globals->finish_ticks_left : -1;
 		bool counting = (ticks_left > 0) != (last_left > 0);
 		if ((s && (s->state != last_state || s->session_mode != last_session_mode)) || g_session_lifecycle_state.state != last_owner || counting ||
 			port_link_test_milliseconds() - shown >= 5000)
@@ -1533,13 +1533,13 @@ static void end_of_game(const char *directory)
 			last_left = ticks_left;
 			shown = port_link_test_milliseconds();
 			printf("%safter the game: finish countdown %ld ticks left, map '%.48s' loaded %d\n", who, ticks_left,
-				g_current_game_options ? g_current_game_options->name : "", g_current_game_options ? (int)g_current_game_options->is_running : -1);
+				g_game_globals ? g_game_globals->map_path : "", g_game_globals ? (int)g_game_globals->is_running : -1);
 			session_status("after the game");
 			status("after the game");
 		}
 		if (g_session_lifecycle_state.state != 3)
 			left = true;
-		if (left && !menu_again && g_current_game_options && g_current_game_options->is_running && strstr(g_current_game_options->name, "mainmenu"))
+		if (left && !menu_again && g_game_globals && g_game_globals->is_running && strstr(g_game_globals->map_path, "mainmenu"))
 		{
 			menu_again = true;
 			menu_at = port_link_test_milliseconds();
@@ -1631,7 +1631,7 @@ static bool after_a_vanish(const char *directory)
 			shown = now;
 			printf("%safter the machine went (%u ms): session state %ld, members %ld, this one %ld, owner state %ld, game time %ld, map '%.48s'\n",
 				who, gone ? now - gone : 0, s->state, s->member_count, s->local_member_index, g_session_lifecycle_state.state,
-				g_game_time_globals ? g_game_time_globals->game_time : -1L, g_current_game_options ? g_current_game_options->name : "");
+				g_game_time_globals ? g_game_time_globals->game_time : -1L, g_game_globals ? g_game_globals->map_path : "");
 			world_status("after the machine went");
 		}
 		if (!noticed && gone && s && s->member_count == members_expected - 1 && (s->state == 5 || s->state == 3))
@@ -1817,7 +1817,7 @@ static bool arrive_late(const char *directory)
 			status("joining late");
 			world_status("joining late");
 		}
-		if (g_session_lifecycle_state.state != 3 || !g_current_game_options || !g_current_game_options->is_running || strstr(g_current_game_options->name, "mainmenu"))
+		if (g_session_lifecycle_state.state != 3 || !g_game_globals || !g_game_globals->is_running || strstr(g_game_globals->map_path, "mainmenu"))
 			continue;
 		if (!in_map)
 		{
@@ -1936,7 +1936,7 @@ static void to_the_map(const char *directory, unsigned int limit)
 			session_status("session");
 			status("game");
 		}
-		if (g_current_game_options && g_current_game_options->is_running && !strstr(g_current_game_options->name, "mainmenu"))
+		if (g_game_globals && g_game_globals->is_running && !strstr(g_game_globals->map_path, "mainmenu"))
 		{
 			step("the map is loaded");
 			tell(directory, numbered(who[1] == 'h' ? "host-loaded" : client_file("loaded")));
@@ -1947,7 +1947,7 @@ static void to_the_map(const char *directory, unsigned int limit)
 	session_status("at the end");
 	status("at the end");
 	bool ending = port_link_test_setting_number("PORT_TEST_END_GAME", 1) != 0 &&
-		g_session_lifecycle_state.state == 3 && g_current_game_options && g_current_game_options->is_running && !strstr(g_current_game_options->name, "mainmenu");
+		g_session_lifecycle_state.state == 3 && g_game_globals && g_game_globals->is_running && !strstr(g_game_globals->map_path, "mainmenu");
 	c_network_game_session *s = session();
 	bool ready = s != NULL && s->member_count > 0;
 	for (long i = 0; s && i < s->member_count && i < 16; i++)
@@ -1960,7 +1960,7 @@ static void to_the_map(const char *directory, unsigned int limit)
 		printf("%sstop: the members do not have the map (own status %ld); the copy (cache_copy_advance 0x2141f0) is in state %ld with %s buffer, and the texture cache it borrows from has %ld pages (they come with a map's load, 0x12c1e0), so the countdown restarts at 1 (0x6e410)\n",
 			who, own, g_cache_copy_globals.state, g_cache_copy_globals.buffer ? "a" : "no", g_texture_cache_physical_memory ? g_texture_cache_physical_memory->page_count : -1L);
 	check(g_session_lifecycle_state.state == 3, "the session states reach the game (the in-game state, 3)");
-	check(g_current_game_options && g_current_game_options->is_running && !strstr(g_current_game_options->name, "mainmenu"), "the map is loaded");
+	check(g_game_globals && g_game_globals->is_running && !strstr(g_game_globals->map_path, "mainmenu"), "the map is loaded");
 	fflush(NULL);
 	if (ending && late_asked && game_number == 1)
 		late_comer_arrives(directory);

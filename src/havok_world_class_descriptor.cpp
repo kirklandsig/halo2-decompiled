@@ -20,7 +20,7 @@ s_havok_world_class g_havok_world_type = {
 };
 
 // @retail 0x3111c0
-void *c_havok_world::v3()
+void *c_havok_world::get_type_descriptor()
 {
     return &g_havok_world_type;
 }

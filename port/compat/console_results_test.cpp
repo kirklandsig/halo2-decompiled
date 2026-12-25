@@ -394,7 +394,7 @@ static __declspec(noinline) void port_fill_stack(int value)
 
 static void port_test(void)
 {
-	s_clump_activity_view *clump = (s_clump_activity_view *)port_clump;
+	s_clump *clump = (s_clump *)port_clump;
 
 	port_clumps.data = port_clump;
 	port_objects.data = port_headers;
@@ -855,7 +855,7 @@ static void port_test(void)
 		memcpy(&motion->world_angular_velocity, &steps[i][1], 12);
 		motion->port_kind::integrate((s_havok_motion_step const *)&step);
 #else
-		memcpy(&motion->saved_50, &steps[i][1], 12);
+		memcpy(&motion->saved_angular, &steps[i][1], 12);
 		motion->port_kind::interpolate(1.0f, step);
 #endif
 		wrong += memcmp((real *)&motion->previous_centre_and_sweep + 3, &steps[i][4], 4) != 0;
@@ -1476,7 +1476,7 @@ vector3f *g_real_math_zero_vector3d = (vector3f *)port_zero;
 vector3f *g_real_math_up3d = (vector3f *)port_up;
 static char port_mesh[0x40];
 static short port_surfaces[8][4];
-s_slot_entry_list *g_structure_collision_bsp = (s_slot_entry_list *)port_mesh;
+s_collision_surface_list *g_structure_collision_bsp = (s_collision_surface_list *)port_mesh;
 static float port_speed[4][3];
 static long port_have[4], port_put, port_puts, port_erases;
 
@@ -1541,7 +1541,7 @@ static void port_body(float const *in, float *out, unsigned count, unsigned flag
 	static __attribute__((aligned(16))) char component_room[0x400];
 	static __attribute__((aligned(16))) char body_room[0x100];
 	static char entity[0x100];
-	static s_havok_component_element48 contacts[8];
+	static s_havok_component_contact contacts[8];
 	static const unsigned char from[8][3] =
 		{ { 0, 1, 2 }, { 9, 10, 11 }, { 3, 4, 5 }, { 12, 13, 14 }, { 6, 7, 8 }, { 15, 0, 3 }, { 1, 4, 7 }, { 2, 5, 8 } };
 	s_havok_component *component = (s_havok_component *)component_room;

@@ -36,7 +36,7 @@ public:
 	float iteration_time_fraction;
 	char unknown184[0x24];
 	float contact_coupling_scale;
-	float contact_friction_scale;
+	float contact_iteration_fraction;
 
 	void havok_world_apply_description(void const *record);
 };
@@ -58,7 +58,7 @@ CHECK_OFFSET(c_havok_world_settings_writer, solver_coupling_scale, 0x178);
 CHECK_OFFSET(c_havok_world_settings_writer, solver_iteration_count, 0x17c);
 CHECK_OFFSET(c_havok_world_settings_writer, iteration_time_fraction, 0x180);
 CHECK_OFFSET(c_havok_world_settings_writer, contact_coupling_scale, 0x1a8);
-CHECK_OFFSET(c_havok_world_settings_writer, contact_friction_scale, 0x1ac);
+CHECK_OFFSET(c_havok_world_settings_writer, contact_iteration_fraction, 0x1ac);
 CHECK_SIZE(c_havok_world_settings_writer, 0x1b0);
 
 // Each solver iteration takes an equal fraction of the step. The iteration count must be nonzero.
@@ -73,7 +73,7 @@ void c_havok_world_settings_writer::havok_world_apply_description(void const *re
 	solver_friction_scale = state->solver_error_scale * 0.5f;
 	solver_iteration_count = state->solver_iteration_count;
 	// Both copies of the reciprocal precede the read of the coupling scale to match the original's code.
-	*static_cast<float volatile *>(&contact_friction_scale) =
+	*static_cast<float volatile *>(&contact_iteration_fraction) =
 		iteration_time_fraction = 1.0f / (float)state->solver_iteration_count;
 	contact_coupling_scale = *static_cast<float const volatile *>(&solver_coupling_scale);
 	strict_sleep_check_time = state->strict_sleep_check_time;

@@ -26,14 +26,14 @@ s_pending_message_header g_online_daily_message_request =
 };
 char const *g_message_of_the_day_filename = "message_of_the_day.dat";
 
-static inline void file_ref_clear(s_file_path_record *reference)
+static inline void file_ref_clear(s_file_reference *reference)
 {
 	memset(reference, 0, sizeof(*reference));
 	reference->signature = FILE_REFERENCE_SIGNATURE;
 	reference->location = NONE;
 }
 
-static inline void file_ref_set_name(s_file_path_record *reference, char const *name)
+static inline void file_ref_set_name(s_file_reference *reference, char const *name)
 {
 	if (reference->flags & 1)
 		file_path_string_cut_last_part(reference->path);
@@ -43,7 +43,7 @@ static inline void file_ref_set_name(s_file_path_record *reference, char const *
 
 // Gives the file that the message is kept in.
 // @retail 0x8ca00
-void message_of_the_day_get_file(s_file_path_record *file)
+void message_of_the_day_get_file(s_file_reference *file)
 {
 	file_ref_clear(file);
 	file_path_append_name(file->path, "n:\\");
@@ -67,7 +67,7 @@ bool message_of_the_day_available(void)
 bool __stdcall message_of_the_day_save(const byte *messages)
 {
 	bool result = false;
-	s_file_path_record file;
+	s_file_reference file;
 	message_of_the_day_get_file(&file);
 	if (file_ref_create_on_disk(&file))
 	{
@@ -117,7 +117,7 @@ struct s_name_list
 
 /* Written this way to match the original's code. */
 #pragma inline_depth(0)
-static __forceinline bool message_of_the_day_seek(s_file_path_record *file, dword position, bool silent)
+static __forceinline bool message_of_the_day_seek(s_file_reference *file, dword position, bool silent)
 {
  return file_ref_seek(file, position, silent);
 }
@@ -129,7 +129,7 @@ static __forceinline bool message_of_the_day_seek(s_file_path_record *file, dwor
 bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 {
 	bool result = false;
-	s_file_path_record file;
+	s_file_reference file;
 	message_of_the_day_get_file(&file);
 	if (file_ref_exists(&file) && message_of_the_day_available())
 	{

@@ -5,7 +5,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
-#include "scenario_ramps.h"
+#include "scenario_interpolators.h"
 #include "visibility_query.h"
 #include "game_time_and_random.h"
 #include "tag_function.h"
@@ -31,7 +31,7 @@ enum
 /* Add accumulated input before evaluating the tag function. Apply any scale to the fraction before
    mapping it to scalar bounds. A scale interpolator with its own scale yields zero. */
 // @retail 0x134fe0
-real __stdcall scenario_ramp_evaluate(long index, real value)
+real __stdcall interpolator_evaluate(long index, real value)
 {
 	s_interpolator_globals *globals = g_interpolator_globals;
 	s_interpolator_state *state = &globals->states[index];
@@ -51,7 +51,7 @@ real __stdcall scenario_ramp_evaluate(long index, real value)
 				s_interpolator_state *scale_state = &globals->states[definition->scale_index];
 				real scale = 0.0f;
 				if (scale_state)
-					scale = scenario_ramp_evaluate(definition->scale_index, scale_state->value);
+					scale = interpolator_evaluate(definition->scale_index, scale_state->value);
 				result = scale * output;
 				s_function_header const *header = (s_function_header const *)function_data->address;
 				if (!(header->flags & 0xf0))
@@ -70,18 +70,18 @@ real __stdcall scenario_ramp_evaluate(long index, real value)
 }
 
 // @retail 0x134fc0
-inline real scenario_ramp_evaluate_current(long index)
+inline real interpolator_evaluate_current(long index)
 {
 	s_interpolator_state *state = &g_interpolator_globals->states[index];
 	real result = 0.0f;
 	if (state)
-		result = scenario_ramp_evaluate(index, state->value);
+		result = interpolator_evaluate(index, state->value);
 	return result;
 }
 
 /* The evaluate flag selects the tag function's output in place of the raw interpolated value. */
 // @retail 0x1352e0
-real scenario_ramp_current_value(long name, bool evaluate)
+real interpolator_current_value(long name, bool evaluate)
 {
 	long index = NONE;
 	s_interpolator_state *state = interpolator_get(name, &index);
@@ -90,7 +90,7 @@ real scenario_ramp_current_value(long name, bool evaluate)
 	{
 		real value = state->value;
 		if (evaluate)
-			result = scenario_ramp_evaluate_current(index);
+			result = interpolator_evaluate_current(index);
 		else
 			result = value;
 	}
@@ -108,7 +108,7 @@ __forceinline real interpolator_sample(s_interpolator_state *state, real value)
 
 /* Sample between the start and target values, clamping the fraction to the range from 0 to 1. */
 // @retail 0x135530
-real scenario_ramp_value_at_fraction(long name, real value, bool evaluate)
+real interpolator_value_at_fraction(long name, real value, bool evaluate)
 {
 	long index = NONE;
 	s_interpolator_state *state = interpolator_get(name, &index);
@@ -118,14 +118,14 @@ real scenario_ramp_value_at_fraction(long name, real value, bool evaluate)
 		result = interpolator_sample(state, value);
 		value = result;
 		if (evaluate)
-			result = scenario_ramp_evaluate(index, value);
+			result = interpolator_evaluate(index, value);
 	}
 	return result;
 }
 
 /* The sample time is absolute game time in seconds. */
 // @retail 0x1355b0
-real scenario_ramp_value_at_time(long name, real value, bool evaluate)
+real interpolator_value_at_time(long name, real value, bool evaluate)
 {
 	long index = NONE;
 	s_interpolator_state *state = interpolator_get(name, &index);
@@ -137,14 +137,14 @@ real scenario_ramp_value_at_time(long name, real value, bool evaluate)
 		result = interpolator_sample(state, value);
 		value = result;
 		if (evaluate)
-			result = scenario_ramp_evaluate(index, value);
+			result = interpolator_evaluate(index, value);
 	}
 	return result;
 }
 
 /* The offset is in seconds from the last update, even while the ramp is stopped. */
 // @retail 0x135680
-real scenario_ramp_value_after(long name, real value, bool evaluate)
+real interpolator_value_after(long name, real value, bool evaluate)
 {
 	long index = NONE;
 	s_interpolator_state *state = interpolator_get(name, &index);
@@ -157,7 +157,7 @@ real scenario_ramp_value_after(long name, real value, bool evaluate)
 		result = interpolator_sample(state, value);
 		value = result;
 		if (evaluate)
-			result = scenario_ramp_evaluate(index, value);
+			result = interpolator_evaluate(index, value);
 	}
 	return result;
 }
@@ -165,7 +165,7 @@ real scenario_ramp_value_after(long name, real value, bool evaluate)
 /* Update active values before accumulating input for the tick. An active ramp with zero or negative duration
    gets a raw value of zero. Only interpolators with neither an input nor a scale can supply input. */
 // @retail 0x134e00
-void scenario_ramps_update(real delta)
+void interpolators_update(real delta)
 {
 	s_interpolator_globals *globals = g_interpolator_globals;
 	if (globals)
@@ -173,7 +173,7 @@ void scenario_ramps_update(real delta)
 		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_scenario;
 		if (scenario && scenario->interpolator_count > 0)
 		{
-			real time = g_game_time_globals && g_game_time_globals->active ? g_game_time_globals->game_time * g_game_time_globals->rate : 0.0f;
+			real time = g_game_time_globals && g_game_time_globals->active ? g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f;
 			for (long i = 0; i < scenario->interpolator_count; i++)
 			{
 				s_interpolator_state *state = &globals->states[i];
@@ -338,7 +338,7 @@ __forceinline s_interpolator_state *interpolator_find(long name)
 
 /* Use a cosine curve to ease into and out of the transition. */
 // @retail 0x135180
-long scenario_ramp_start_eased(long name, real target, real seconds)
+long interpolator_start_eased(long name, real target, real seconds)
 {
 	long index = interpolator_start(name, target, seconds);
 	if (index != NONE)
@@ -347,7 +347,7 @@ long scenario_ramp_start_eased(long name, real target, real seconds)
 }
 
 // @retail 0x135330
-real scenario_ramp_accumulated_input(long name)
+real interpolator_accumulated_input(long name)
 {
 	s_interpolator_state *state = interpolator_find(name);
 	real result = 0.0f;
@@ -357,7 +357,7 @@ real scenario_ramp_accumulated_input(long name)
 }
 
 // @retail 0x135450
-real scenario_ramp_start_time(long name)
+real interpolator_start_time(long name)
 {
 	s_interpolator_state *state = interpolator_find(name);
 	real result = 0.0f;
@@ -377,7 +377,7 @@ real interpolator_get_end_time(long name)
 }
 
 // @retail 0x135750
-void scenario_ramps_stop_all(void)
+void interpolators_stop_all(void)
 {
 	s_interpolator_globals *globals = g_interpolator_globals;
 	if (globals && g_scenario)
@@ -390,7 +390,7 @@ void scenario_ramps_stop_all(void)
 
 /* Resume each stopped ramp from its saved position. */
 // @retail 0x135790
-void scenario_ramps_resume_all(void)
+void interpolators_resume_all(void)
 {
 	s_interpolator_globals *globals = g_interpolator_globals;
 	if (globals)
@@ -419,7 +419,7 @@ void scenario_ramps_resume_all(void)
 	}
 }
 
-static __forceinline real scenario_ramp_state_value(s_interpolator_state const *state)
+static __forceinline real interpolator_state_value(s_interpolator_state const *state)
 {
 	real result = 0.0f;
 	if (state)
@@ -427,7 +427,7 @@ static __forceinline real scenario_ramp_state_value(s_interpolator_state const *
 	return result;
 }
 
-static __forceinline real scenario_ramp_toggle_target(real value)
+static __forceinline real interpolator_toggle_target(real value)
 {
 	real result = 0.0f;
 	if (value < 0.5f)
@@ -438,7 +438,7 @@ static __forceinline real scenario_ramp_toggle_target(real value)
 /* Move the last interpolator found to 1 if its value is below one half, or to 0 otherwise. The
    transition takes two seconds. */
 // @retail 0x135820
-void scenario_ramps_toggle_last_used(void)
+void interpolators_toggle_last_used(void)
 {
 	s_interpolator_globals *globals = g_interpolator_globals;
 	if (globals && g_scenario)
@@ -448,8 +448,8 @@ void scenario_ramps_toggle_last_used(void)
 		{
 			long index;
 			s_interpolator_state *state = interpolator_get(name, &index);
-			real value = scenario_ramp_state_value(state);
-			real target = scenario_ramp_toggle_target(value);
+			real value = interpolator_state_value(state);
+			real target = interpolator_toggle_target(value);
 			interpolator_start(name, target, 2.0f);
 		}
 	}
@@ -458,7 +458,7 @@ void scenario_ramps_toggle_last_used(void)
 /* Linear progress starts at zero and can exceed one after the end time. Smooth ramps use a clamped
    cosine curve. */
 // @retail 0x1353a0
-real scenario_ramp_progress(long name)
+real interpolator_progress(long name)
 {
 	s_interpolator_state *state = interpolator_find(name);
 	real result = 0.0f;

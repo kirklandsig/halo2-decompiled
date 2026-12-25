@@ -111,7 +111,7 @@ void new_hud_warning_icons_draw(long user_index)
         g_interface_draw_inputs.marker_color = *(color3f const *)player_get_marker_color(g_render_view_storage.view_context.local_user);
         g_interface_draw_inputs.secondary_marker_color = *g_color_rgb_green;
         g_interface_draw_inputs.marker_input = 0.0f;
-        g_interface_draw_inputs.icon_timer_fraction = (real)shown_pulse->delay * g_game_time_globals->rate * g_hud_warning_flash_timer_scale;
+        g_interface_draw_inputs.icon_timer_fraction = (real)shown_pulse->delay * g_game_time_globals->seconds_per_tick * g_hud_warning_flash_timer_scale;
         g_interface_draw_inputs.marker_opacity = new_hud_icon_pulse_fraction(shown_pulse, false) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user];
         interface_render_textured_widget((s_widget_quad const *)corners, &texture_bounds,
             *(long *)((byte *)shown_icon + 4), bitmap_index, *(long *)((byte *)shown_icon + 0xc));

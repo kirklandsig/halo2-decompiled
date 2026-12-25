@@ -8,7 +8,7 @@ struct s_havok_island_merge_pair
 	long second;
 };
 
-ELEMENTS_2D91D0(s_havok_island_merge_requests, s_havok_island_merge_pair);
+HAVOK_GROWABLE_ARRAY(s_havok_island_merge_requests, s_havok_island_merge_pair);
 
 class c_havok_island_merge_queue
 {

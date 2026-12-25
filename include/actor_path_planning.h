@@ -26,6 +26,6 @@ void __stdcall actor_get_local_movement_direction(
 	bool full_frame, vector3f const *vector, vector3f const *forward, vector3f *out);
 
 /* Passengers lose their goal and return false. */
-bool __stdcall actor_plan_path(long actor_index, long unknown);
+bool __stdcall actor_plan_path(long actor_index, long existing_search);
 
 #endif

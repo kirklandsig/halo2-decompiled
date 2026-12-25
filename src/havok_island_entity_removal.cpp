@@ -28,16 +28,34 @@ public:
 	virtual void slot_7() {}
 	virtual void slot_8() {}
 	virtual void slot_9() {}
-	virtual void slot_10(s_havok_constraint_storage_requirements *amount) {}
+	virtual void slot_10(s_havok_constraint_info *amount) {}
 
 	char unknown8[0xc];
 	long constraint_owner;
 	char unknown18[0x24];
-	c_havok_entity_size_provider *body_dynamics;
+	c_havok_entity_size_provider *motion;
 	char unknown40[4];
 	long island;
 	char unknown48[0x10];
 	long index;
+};
+
+class c_havok_indexed_island_constraint : public c_havok_referenced_object
+{
+public:
+	virtual void slot_1() {}
+	virtual void slot_2() {}
+	virtual void slot_3() {}
+	virtual void slot_4() {}
+	virtual void slot_5() {}
+	virtual void slot_6() {}
+	virtual void slot_7() {}
+	virtual void slot_8() {}
+	virtual void slot_9() {}
+	virtual void slot_10(s_havok_constraint_info *amount) {}
+
+	char unknown8[0xc];
+	long constraint_owner;
 };
 
 class c_havok_entity_destroy_interface
@@ -52,7 +70,7 @@ public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
 	virtual void slot_2() {}
-	virtual void slot_3(c_havok_indexed_island_entity *entity, s_havok_constraint_storage_requirements *amount) {}
+	virtual void slot_3(c_havok_indexed_island_entity *entity, s_havok_constraint_info *amount) {}
 	virtual void slot_4(long change) {}
 
 	char unknown4[0x24];
@@ -74,31 +92,31 @@ void c_havok_entity_island::havok_island_remove_entity(c_havok_indexed_island_en
 	entity_count--;
 	entity->island = 0;
 	entity->index = -1;
-	slot_4(-entity->body_dynamics->slot_5());
+	slot_4(-entity->motion->slot_5());
 	dirty = true;
 }
 
 // Constraint removal preserves order and drops the island's reference. If that was the last
 // reference, a cached constraint keeps a count of one instead of being destroyed.
 // @retail 0x316060
-void c_havok_simulation_island::havok_island_remove_constraint(c_havok_indexed_island_entity *entity)
+void c_havok_simulation_island::havok_island_remove_constraint(c_havok_indexed_island_constraint *constraint)
 {
-	ordered.remove_at_ordered(ordered.index_of(entity));
-	s_havok_constraint_storage_requirements state;
-	entity->slot_10(&state);
-	remove(entity, &state);
+	constraints.remove_at_ordered(constraints.index_of(constraint));
+	s_havok_constraint_info state;
+	constraint->slot_10(&state);
+	remove(constraint, &state);
 	dirty = true;
-	entity->constraint_owner = 0;
-	entity->reference_count--;
-	if (entity->reference_count == 0)
+	constraint->constraint_owner = 0;
+	constraint->reference_count--;
+	if (constraint->reference_count == 0)
 	{
-		if (havok_object_is_cache_resident((long)entity))
+		if (havok_object_is_cache_resident((long)constraint))
 		{
-			entity->reference_count = 1;
+			constraint->reference_count = 1;
 		}
 		else
 		{
-			((c_havok_entity_destroy_interface *)entity)->destroy(1);
+			((c_havok_entity_destroy_interface *)constraint)->destroy(1);
 		}
 	}
 }

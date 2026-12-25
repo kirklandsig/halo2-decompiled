@@ -24,18 +24,17 @@ struct s_cache_file
 
 #define cache_file_map_name(index) ((char const *)&g_cache_file_table.files[index] + 0x24)
 
-/* Where a map is. _map_location_open means it is in a cache file. Despite its name,
-   _map_location_copied means that the copy of the map has failed three times and is not tried again. */
+/* Copy requests stop after three failures for a map. */
 enum
 {
 	_map_location_none = 0,
 	_map_location_queued,
 	_map_location_copying,
-	_map_location_open,
-	_map_location_copied
+	_map_location_cached,
+	_map_location_failed
 };
 
-__declspec(noinline) void cache_copy_hurry(void);
+__declspec(noinline) void cache_copy_abort(void);
 
 // Copies a path in lower case and without its extension, which starts at the first dot after any leading
 // dots. name holds 256 characters.
@@ -159,7 +158,7 @@ void cache_copy_forget(char const *map_name)
 // Counts a failed copy of a map. A map without a record takes a free one, or the one that was used longest
 // ago. The result of the last call is not used, as in the original.
 // @retail 0x214100
-void __stdcall cache_copy_record_use(char const *map_name)
+void __stdcall cache_copy_record_failure(char const *map_name)
 {
 	s_map_file_path path;
 	s_cache_copy *copy;
@@ -188,29 +187,29 @@ void __stdcall cache_copy_record_use(char const *map_name)
 		if (copy)
 		{
 			memcpy(copy->path, path.text, sizeof(path.text));
-			copy->state = 0;
+			copy->failure_count = 0;
 		}
 	}
 	if (copy)
 	{
 		copy->last_used = GetTickCount();
-		copy->state++;
+		copy->failure_count++;
 		cache_copy_find(map_name);
 	}
 }
 
 // Tells whether the copy of a map has failed three times, so that it is not tried again.
 // @retail 0x2141d0
-bool cache_copy_complete(char const *map_name)
+bool cache_copy_has_failed(char const *map_name)
 {
 	s_cache_copy *copy = cache_copy_find(map_name);
-	long state = 0;
+	long failure_count = 0;
 
 	if (copy)
 	{
-		state = copy->state;
+		failure_count = copy->failure_count;
 	}
-	return state >= 3 ? true : false;
+	return failure_count >= 3 ? true : false;
 }
 
 // Gives the copy buffer back to the texture cache.
@@ -322,12 +321,12 @@ long map_location_get(char const *map_name)
 	path.get(map_name);
 	if (cache_file_find(path.text) != NONE)
 	{
-		return _map_location_open;
+		return _map_location_cached;
 	}
 	copy = cache_copy_find(map_name);
-	if (copy && copy->state >= 3)
+	if (copy && copy->failure_count >= 3)
 	{
-		return _map_location_copied;
+		return _map_location_failed;
 	}
 	if (cache_copy_current_priority(map_name) != NONE)
 	{
@@ -358,7 +357,7 @@ bool map_names_equal(char const *map_name, char const *other_map_name)
 // Stops the copy in progress, so that the waiting one can start: goes on with the steps that close it (0x11),
 // with the result 2.
 // @retail 0x214990
-void cache_copy_hurry(void)
+void cache_copy_abort(void)
 {
 	if (g_cache_copy_globals.state && g_cache_copy_globals.state < 0x11)
 	{
@@ -406,13 +405,13 @@ bool map_copy_request(char const *map_name, long priority)
 		}
 		result = true;
 	}
-	else if (location == _map_location_open)
+	else if (location == _map_location_cached)
 	{
 		result = true;
 	}
 	if (g_cache_copy_globals.requests[0].map_name[0] && g_cache_copy_globals.requests[1].map_name[0] && g_cache_copy_globals.requests[1].priority >= g_cache_copy_globals.requests[0].priority)
 	{
-		cache_copy_hurry();
+		cache_copy_abort();
 	}
 	return result;
 }

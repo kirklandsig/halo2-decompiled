@@ -140,7 +140,7 @@ long __stdcall decal_create_from_polygons(s_decal_projection_settings const *pre
         for (short strip_index = 0; strip_index < polygons->face_count; strip_index++)
             quad_total += (polygons->polygon_sizes[strip_index] - 1) / 2;
         s_decal_block_request const request = {(short)quad_total * sizeof(s_decal_quad_vertex[4]), 1};
-        long block_index = physical_memory_allocator_reserve((s_physical_object *)g_decal_vertex_cache, request.bytes, request.protected_frames);
+        long block_index = physical_memory_allocator_reserve((s_page_cache_allocator *)g_decal_vertex_cache, request.bytes, request.protected_frames);
         if (block_index != NONE)
         {
             long decal_index = decal_create(block_index, NONE, placement->cluster_index, *(short *)(definition + 4), is_permanent);
@@ -223,7 +223,7 @@ long __stdcall decal_create_from_polygons(s_decal_projection_settings const *pre
                     return next_tag_index;
                 }
             }
-            ((s_physical_object *)g_decal_vertex_cache)->block_delete(block_index);
+            ((s_page_cache_allocator *)g_decal_vertex_cache)->block_delete(block_index);
         }
     }
     return NONE;

@@ -19,7 +19,7 @@ s_havok_box_shape_type g_havok_box_shape_type = {
 
 // Returns the type descriptor of the shape.
 // @retail 0x2fe260
-void *c_box_shape::v3()
+void *c_box_shape::get_type_descriptor()
 {
     return &g_havok_box_shape_type;
 }

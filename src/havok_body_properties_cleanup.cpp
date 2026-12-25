@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-// Freeing the property list in the description of a physics object. Havok is a third-party physics library.
+// Freeing the property list in the description of a physics object.
 #include "base_definitions.h"
 #include "globals.h"
 
@@ -13,15 +13,15 @@ struct s_havok_body_property_storage
 };
 
 // Frees the array only when the description owns it, which a clear high bit of the capacity shows. A
-// property takes 8 bytes. The slot that is named allocate releases a block in this allocator.
+// property takes 8 bytes.
 // @retail 0x1c3d00
 void s_havok_body_property_storage::havok_body_properties_release()
 {
 	dword capacity_and_flags = property_capacity_and_flags;
 	if (!(capacity_and_flags & 0x80000000))
 	{
-		c_allocator *allocator = g_havok_memory_allocator;
+		c_havok_block_release_view *allocator = g_havok_memory_allocator;
 		long property_block = (long)properties;
-		allocator->allocate(property_block, (capacity_and_flags & 0x7fffffff) * 8, 0x12);
+		allocator->release_block(property_block, (capacity_and_flags & 0x7fffffff) * 8, 0x12);
 	}
 }

@@ -9,11 +9,11 @@
 #include "sphere_pair_agent.h"
 #include "havok_sphere_sphere_closest.h"
 
-// The agent stores the contact owner's address from value and starts with contact index -1.
+// The agent starts without a contact index.
 // @retail 0x2ef970
-c_havok_sphere_pair_agent *__cdecl havok_sphere_sphere_agent_create(long first_side, long second_side, long collision_input, long value)
+c_havok_sphere_pair_agent *__cdecl havok_sphere_sphere_agent_create(long first_side, long second_side, long collision_input, long contact_manager)
 {
-	return new c_havok_sphere_pair_agent(value);
+	return new c_havok_sphere_pair_agent(contact_manager);
 }
 
 extern __declspec(align(16)) const float g_havok_identity_transform[16];

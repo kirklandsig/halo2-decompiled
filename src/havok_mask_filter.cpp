@@ -86,7 +86,7 @@ CHECK_SIZE(c_havok_collision_group_filter, 0x9c);
 CHECK_OFFSET(c_havok_collision_group_filter, field_18, 0x18);
 CHECK_OFFSET(c_havok_collision_group_filter, enabled, 0x1c);
 CHECK_SIZE(c_contact_rule_fallback, 8);
-CHECK_OFFSET(c_contact_rule_fallback, flags, 4);
+CHECK_OFFSET(c_contact_rule_fallback, size_and_flags, 4);
 CHECK_OFFSET(c_contact_rule_fallback, reference_count, 6);
 
 // @retail 0x2df8a0

@@ -11,7 +11,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "marker_search.h"
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 #include "hill_and_territories.h"
 #include "multiplayer_mode_classes.h"
 #include "game_engine_events.h"
@@ -81,16 +81,14 @@ struct s_territories_state
 		long l60[4];
 	};
 	long holder_indices[8];
-	/* time_inside counts ticks toward neutralization and time_outside counts ticks toward capture.
-	   Both previous and a (the current territory) use 0xff for none. The HUD reads progress from b
-	   on a scale from 0 to 63. */
+	/* Territory indices use 0xff for none and the HUD shows progress from 0 to 63. */
 	struct
 	{
-		short time_inside;
-		short time_outside;
-		byte previous;
-		byte a;
-		byte b;
+		short neutralization_ticks;
+		short capture_ticks;
+		byte previous_territory;
+		byte current_territory;
+		byte hud_progress;
 		byte unknown7;
 	} player_progress[16];
 	word neutralization_ticks;
@@ -192,11 +190,11 @@ bool c_hill_game_engine::player_has_bonus(long a, long b)
 	if (player->inside_ticks > 0)
 	{
 		if (b == 2)
-			result = g_current_game_options->flags22c_bits.grants_combat_trait;
+			result = g_game_globals->flags22c_bits.grants_combat_trait;
 		else if (b == 3)
-			result = g_current_game_options->flags22c_bits.bit3;
+			result = g_game_globals->flags22c_bits.bit3;
 		else if (b == 1)
-			result = g_current_game_options->flags22c_bits.bit4;
+			result = g_game_globals->flags22c_bits.bit4;
 	}
 	else
 		result = c_game_engine::player_has_bonus(a, b);
@@ -227,7 +225,7 @@ void c_hill_game_engine::initialize_mode_state(long, s_stats *stats_)
 	s_stats_a *stats = (s_stats_a *)stats_;
 
 	memset(stats, 0, sizeof(s_stats_a));
-	((c_engine_peer *)this)->initialize_shared_settings((s_stats *)stats);
+	((c_game_engine_interface *)this)->initialize_shared_settings((s_stats *)stats);
 }
 
 // Copies requested changes into the update and returns their mask through value.
@@ -240,7 +238,7 @@ void c_hill_game_engine::build_mode_update(dword *value, long, long settings_)
 	dword m = *value & 0x1f;
 
 	if (m)
-		((c_engine_peer *)this)->build_shared_settings(m, &result, (long)settings);
+		((c_game_engine_interface *)this)->build_shared_settings(m, &result, (long)settings);
 	s_hill_state *state = g_hill_game_state;
 	if (*value & 0x20)
 	{
@@ -270,7 +268,7 @@ bool c_hill_game_engine::apply_mode_update(dword a, long, long settings_)
 	bool result = true;
 
 	if (m)
-		result = ((c_engine_peer *)this)->apply_shared_settings(m, (long)settings) != 0;
+		result = ((c_game_engine_interface *)this)->apply_shared_settings(m, (long)settings) != 0;
 	s_hill_state *state = g_hill_game_state;
 	if (a & 0x20)
 	{
@@ -542,7 +540,7 @@ static inline bool game_is_team_game_2be()
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
-		result = TEST_FIELD_BIT(g_current_game_options->variant_flags.bit0);
+		result = TEST_FIELD_BIT(g_game_globals->variant_flags.bit0);
 	}
 	return result;
 }
@@ -783,14 +781,14 @@ bool c_territories_game_engine::initialize_for_map()
 		state->holder_indices[j] = NONE;
 	g_territories_game_state = state;
 
-	short raw_n = g_current_game_options->territory_neutralization_time;
+	short raw_n = g_game_globals->territory_neutralization_time;
     long n = raw_n < 1 ? 1 : raw_n;
 	state->neutralization_ticks = g_game_time_globals->ticks_per_second * n;
 
-	short raw_m = g_current_game_options->mode_setting;
+	short raw_m = g_game_globals->mode_setting;
     long m = raw_m < 1 ? 1 : raw_m;
 	state->capture_ticks = m * g_game_time_globals->ticks_per_second;
-	state->territory_count = g_current_game_options->territory_count;
+	state->territory_count = g_game_globals->territory_count;
 	return true;
 }
 
@@ -815,7 +813,7 @@ struct s_territory_player_iterator
 	long absolute_index;
 };
 
-static inline void game_engine_globals_changed_mask_2bf(dword mask)
+static inline void territory_mark_globals_changed(dword mask)
 {
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->globals_entity_index != NONE)
 	{
@@ -824,7 +822,7 @@ static inline void game_engine_globals_changed_mask_2bf(dword mask)
 }
 
 /* Bit 5 requests an update of all territory holders. */
-static inline void game_engine_globals_changed_2bf()
+static inline void territory_mark_holders_changed()
 {
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->globals_entity_index != NONE)
 	{
@@ -833,7 +831,7 @@ static inline void game_engine_globals_changed_2bf()
 }
 
 /* Removing a territory's flag also removes it from the engine's list of objectives. */
-static inline void territory_drop_team_item_2bf(long team)
+static inline void territory_drop_flag(long team)
 {
 	s_territory_objective_entry *entry = (s_territory_objective_entry *)game_engine_find_objective_entry((short)team);
 
@@ -860,8 +858,8 @@ bool c_territories_game_engine::prepare_round()
 		if ((short)state->marker_indices[i] != NONE && state->holder_indices[i] != NONE)
 		{
 			state->holder_indices[i] = NONE;
-			game_engine_globals_changed_2bf();
-			territory_drop_team_item_2bf(i);
+			territory_mark_holders_changed();
+			territory_drop_flag(i);
 		}
 	}
 	return true;
@@ -869,19 +867,19 @@ bool c_territories_game_engine::prepare_round()
 
 /* A player who changes teams loses every territory they hold. The team argument is the player index. */
 // @retail 0x2bf4e0
-void c_territories_game_engine::on_player_team_changed(long team)
+void c_territories_game_engine::on_player_team_changed(long player_index)
 {
-	if (g_current_game_options->mode != 4)
+	if (g_game_globals->simulation_mode != 4)
 	{
 		for (long i = 0; i < (short)g_territories_game_state->territory_count; i++)
 		{
 			s_territories_state *state = g_territories_game_state;
 
-			if ((short)state->marker_indices[i] != NONE && state->holder_indices[i] == team && state->holder_indices[i] != NONE)
+			if ((short)state->marker_indices[i] != NONE && state->holder_indices[i] == player_index && state->holder_indices[i] != NONE)
 			{
 				state->holder_indices[i] = NONE;
-				game_engine_globals_changed_2bf();
-				territory_drop_team_item_2bf(i);
+				territory_mark_holders_changed();
+				territory_drop_flag(i);
 			}
 		}
 	}
@@ -905,18 +903,18 @@ struct s_territory_spawn_influence_list
 /* spawn_influences_initialize fills these settings from the game and scenario tags. */
 extern dword g_spawn_influence_definitions[0x29];
 
-static __forceinline void point_list_add_2bf(s_territory_spawn_influence_list *list, point3f position, real a, real b, real c, real d, real e)
+static __forceinline void territory_spawn_influence_add(s_territory_spawn_influence_list *list, point3f position, real inner_radius, real outer_radius, real upper_height, real lower_height, real weight)
 {
 	if (list->count < 0x80)
 	{
 		s_territory_spawn_influence *item = &list->items[list->count++];
 
 		item->position = position;
-		item->values[0] = a;
-		item->values[1] = b;
-		item->values[2] = c;
-		item->values[3] = d;
-		item->values[4] = e;
+		item->values[0] = inner_radius;
+		item->values[1] = outer_radius;
+		item->values[2] = upper_height;
+		item->values[3] = lower_height;
+		item->values[4] = weight;
 	}
 }
 
@@ -936,7 +934,7 @@ void c_territories_game_engine::add_spawn_influences(long player_index, long lis
 				 player_get_2be(state->holder_indices[i])->team == player_get_2be(player_index)->team))
 			{
 				point3f const *source = &g_scenario->marker_entries[(short)state->marker_indices[i]].position;
-				point_list_add_2bf(list, *source,
+				territory_spawn_influence_add(list, *source,
 					*(real *)&g_spawn_influence_definitions[37], *(real *)&g_spawn_influence_definitions[38], *(real *)&g_spawn_influence_definitions[2], *(real *)&g_spawn_influence_definitions[3], *(real *)&g_spawn_influence_definitions[39]);
 			}
 		}
@@ -971,7 +969,7 @@ void c_territories_game_engine::on_game_started()
 
 	for (long i = 0; i < 8; i++)
 	{
-		short n = g_current_game_options->territory_count;
+		short n = g_game_globals->territory_count;
 
 		if (n == 0 || n > i)
 		{
@@ -1070,17 +1068,17 @@ void territories_update_players()
 						state->depths_below_center[i] > center.z - position.z)
 					{
 						inside = true;
-						if ((char)state->player_progress[player].a != i)
+						if ((char)state->player_progress[player].current_territory != i)
 						{
-							state->player_progress[player].a = (byte)i;
-							if ((char)state->player_progress[player].previous != i)
+							state->player_progress[player].current_territory = (byte)i;
+							if ((char)state->player_progress[player].previous_territory != i)
 							{
-								state->player_progress[player].time_inside = 0;
-								state->player_progress[player].time_outside = 0;
-								state->player_progress[player].b = 0;
+								state->player_progress[player].neutralization_ticks = 0;
+								state->player_progress[player].capture_ticks = 0;
+								state->player_progress[player].hud_progress = 0;
 							}
-							state->player_progress[player].previous = 0xff;
-							game_engine_globals_changed_mask_2bf(1 << (player + 6));
+							state->player_progress[player].previous_territory = 0xff;
+							territory_mark_globals_changed(1 << (player + 6));
 						}
 					}
 				}
@@ -1089,40 +1087,40 @@ void territories_update_players()
 			{
 				long time;
 
-				if (state->player_progress[player].a != 0xff)
+				if (state->player_progress[player].current_territory != 0xff)
 				{
-					state->player_progress[player].previous = state->player_progress[player].a;
-					state->player_progress[player].a = 0xff;
-					game_engine_globals_changed_mask_2bf(1 << (player + 6));
+					state->player_progress[player].previous_territory = state->player_progress[player].current_territory;
+					state->player_progress[player].current_territory = 0xff;
+					territory_mark_globals_changed(1 << (player + 6));
 				}
-				if (state->player_progress[player].time_inside > 0)
+				if (state->player_progress[player].neutralization_ticks > 0)
 				{
-					time = MAX(state->player_progress[player].time_inside - 3, 0);
-					state->player_progress[player].time_outside = 0;
-					state->player_progress[player].time_inside = (short)time;
-					state->player_progress[player].b = (byte)((short)time * 63 / (short)state->neutralization_ticks);
-					game_engine_globals_changed_mask_2bf(1 << (player + 6));
+					time = MAX(state->player_progress[player].neutralization_ticks - 3, 0);
+					state->player_progress[player].capture_ticks = 0;
+					state->player_progress[player].neutralization_ticks = (short)time;
+					state->player_progress[player].hud_progress = (byte)((short)time * 63 / (short)state->neutralization_ticks);
+					territory_mark_globals_changed(1 << (player + 6));
 				}
-				else if (state->player_progress[player].time_outside > 0)
+				else if (state->player_progress[player].capture_ticks > 0)
 				{
-					time = MAX(state->player_progress[player].time_outside - 3, 0);
-					state->player_progress[player].time_inside = 0;
-					state->player_progress[player].time_outside = (short)time;
-					state->player_progress[player].b = (byte)((short)time * 63 / (short)state->capture_ticks);
-					game_engine_globals_changed_mask_2bf(1 << (player + 6));
+					time = MAX(state->player_progress[player].capture_ticks - 3, 0);
+					state->player_progress[player].neutralization_ticks = 0;
+					state->player_progress[player].capture_ticks = (short)time;
+					state->player_progress[player].hud_progress = (byte)((short)time * 63 / (short)state->capture_ticks);
+					territory_mark_globals_changed(1 << (player + 6));
 				}
 			}
 		}
 		else
 		{
-			state->player_progress[player].previous = 0xff;
-			if (state->player_progress[player].a != 0xff)
+			state->player_progress[player].previous_territory = 0xff;
+			if (state->player_progress[player].current_territory != 0xff)
 			{
-				state->player_progress[player].a = 0xff;
-				state->player_progress[player].time_inside = 0;
-				state->player_progress[player].time_outside = 0;
-				state->player_progress[player].b = 0;
-				game_engine_globals_changed_mask_2bf(1 << (player + 6));
+				state->player_progress[player].current_territory = 0xff;
+				state->player_progress[player].neutralization_ticks = 0;
+				state->player_progress[player].capture_ticks = 0;
+				state->player_progress[player].hud_progress = 0;
+				territory_mark_globals_changed(1 << (player + 6));
 			}
 		}
 	}
@@ -1228,7 +1226,7 @@ void c_territories_game_engine::initialize_mode_state(long, s_stats *stats_)
 
 	memset(stats, 0, sizeof(s_stats_b));
 	memset(stats->b, 0xff, sizeof(stats->b));
-	((c_engine_peer *)this)->initialize_shared_settings(stats_);
+	((c_game_engine_interface *)this)->initialize_shared_settings(stats_);
 }
 
 /* Copies requested changes into the update and returns their mask through value. Bit 5 selects
@@ -1241,7 +1239,7 @@ void c_territories_game_engine::build_mode_update(dword *value, long unused, lon
 	dword m = *value & 0x1f;
 
 	if (m)
-		((c_engine_peer *)this)->build_shared_settings(m, &result, settings_);
+		((c_game_engine_interface *)this)->build_shared_settings(m, &result, settings_);
 	s_territories_state *state = g_territories_game_state;
 	if (*value & 0x20)
 	{
@@ -1271,10 +1269,10 @@ void c_territories_game_engine::build_mode_update(dword *value, long unused, lon
 
 		if (*value & bit)
 		{
-			if (settings->a[j] != state->player_progress[j].a || settings->b[j] != state->player_progress[j].b)
+			if (settings->a[j] != state->player_progress[j].current_territory || settings->b[j] != state->player_progress[j].hud_progress)
 			{
-				settings->a[j] = state->player_progress[j].a;
-				settings->b[j] = state->player_progress[j].b;
+				settings->a[j] = state->player_progress[j].current_territory;
+				settings->b[j] = state->player_progress[j].hud_progress;
 				result |= bit;
 			}
 		}
@@ -1351,8 +1349,8 @@ void territory_set_holder(long holder, long territory, bool silent)
 	if (previous != holder)
 	{
 		g_territories_game_state->holder_indices[territory] = holder;
-		game_engine_globals_changed_2bf();
-		territory_drop_team_item_2bf(territory);
+		territory_mark_holders_changed();
+		territory_drop_flag(territory);
 		if (!silent)
 		{
 			if (previous != NONE && record_pool_lookup(g_player_records, previous))
@@ -1410,7 +1408,7 @@ void territories_update_scores()
 	bool tick = g_game_time_globals->game_time % g_game_time_globals->ticks_per_second == 0;
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->round_state == 1 &&
-		(g_current_game_options->mode == 4 || g_multiplayer_match_state->requested_round_state == 1) && tick)
+		(g_game_globals->simulation_mode == 4 || g_multiplayer_match_state->requested_round_state == 1) && tick)
 	{
 		for (long i = 0; i < (short)g_territories_game_state->territory_count; i++)
 		{
@@ -1454,7 +1452,7 @@ void territories_update_holders()
 	while (active)
 	{
 		long player = iterator.index & 0xffff;
-		long territory = (char)g_territories_game_state->player_progress[player].a;
+		long territory = (char)g_territories_game_state->player_progress[player].current_territory;
 
 		if (territory != NONE && iterator.player->unit_index != NONE)
 		{
@@ -1467,25 +1465,25 @@ void territories_update_holders()
 				{
 					short team = ((s_hill_scoring_player *)iterator.player)->team;
 					short holder_team = ((s_hill_scoring_player *)g_player_records->data)[holder].team;
-					c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
+					c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 					if (engine)
 					{
 						bool opposing = engine->teams_are_hostile(holder_team, team);
 						if (opposing)
 						{
-							if ((char)g_territories_game_state->player_progress[holder].a == territory)
+							if ((char)g_territories_game_state->player_progress[holder].current_territory == territory)
 							{
-								g_territories_game_state->player_progress[player].time_inside = 0;
-								g_territories_game_state->player_progress[player].time_outside = 0;
-								g_territories_game_state->player_progress[player].b = 0;
+								g_territories_game_state->player_progress[player].neutralization_ticks = 0;
+								g_territories_game_state->player_progress[player].capture_ticks = 0;
+								g_territories_game_state->player_progress[player].hud_progress = 0;
 								game_engine_globals_mark_changed(1 << (player + 6));
 							}
 							else
 							{
-								advance_territory_counter(&g_territories_game_state->player_progress[player].time_outside, &g_territories_game_state->player_progress[player].time_inside);
-								if (g_territories_game_state->player_progress[player].time_inside < (short)g_territories_game_state->neutralization_ticks)
+								advance_territory_counter(&g_territories_game_state->player_progress[player].capture_ticks, &g_territories_game_state->player_progress[player].neutralization_ticks);
+								if (g_territories_game_state->player_progress[player].neutralization_ticks < (short)g_territories_game_state->neutralization_ticks)
 								{
-									g_territories_game_state->player_progress[player].b = (byte)(g_territories_game_state->player_progress[player].time_inside * 63 / (short)g_territories_game_state->neutralization_ticks);
+									g_territories_game_state->player_progress[player].hud_progress = (byte)(g_territories_game_state->player_progress[player].neutralization_ticks * 63 / (short)g_territories_game_state->neutralization_ticks);
 									game_engine_globals_mark_changed(1 << (player + 6));
 								}
 								else
@@ -1500,11 +1498,11 @@ void territories_update_holders()
 			}
 			else
 			{
-				advance_territory_counter(&g_territories_game_state->player_progress[player].time_inside, &g_territories_game_state->player_progress[player].time_outside);
-				if (g_territories_game_state->player_progress[player].time_outside < (short)g_territories_game_state->capture_ticks)
+				advance_territory_counter(&g_territories_game_state->player_progress[player].neutralization_ticks, &g_territories_game_state->player_progress[player].capture_ticks);
+				if (g_territories_game_state->player_progress[player].capture_ticks < (short)g_territories_game_state->capture_ticks)
 				{
-					g_territories_game_state->player_progress[player].b = (byte)(g_territories_game_state->player_progress[player].time_outside * 63 / (short)g_territories_game_state->capture_ticks);
-					game_engine_globals_changed_mask_2bf(1 << (player + 6));
+					g_territories_game_state->player_progress[player].hud_progress = (byte)(g_territories_game_state->player_progress[player].capture_ticks * 63 / (short)g_territories_game_state->capture_ticks);
+					territory_mark_globals_changed(1 << (player + 6));
 				}
 				else
 				{
@@ -1521,14 +1519,14 @@ void territories_update_holders()
 	while (player_iterator_next((long *)&iterator))
 	{
 		long player = iterator.index & 0xffff;
-		long territory = (char)g_territories_game_state->player_progress[player].a;
+		long territory = (char)g_territories_game_state->player_progress[player].current_territory;
 
 		if (territory != NONE && iterator.player->unit_index != NONE && (changed & (1 << territory)))
 		{
-			g_territories_game_state->player_progress[player].time_outside = 0;
-			g_territories_game_state->player_progress[player].time_inside = 0;
-			g_territories_game_state->player_progress[player].b = 0;
-			game_engine_globals_changed_mask_2bf(1 << (player + 6));
+			g_territories_game_state->player_progress[player].capture_ticks = 0;
+			g_territories_game_state->player_progress[player].neutralization_ticks = 0;
+			g_territories_game_state->player_progress[player].hud_progress = 0;
+			territory_mark_globals_changed(1 << (player + 6));
 		}
 	}
 }
@@ -1538,7 +1536,7 @@ void territories_update_holders()
 // @retail 0x2c0230
 void c_territories_game_engine::update()
 {
-	if (g_current_game_options->mode != 4 && !g_current_game_options->finish_countdown_started)
+	if (g_game_globals->simulation_mode != 4 && !g_game_globals->finish_countdown_started)
 	{
 		territories_update_players();
 		for (long i = 0; i < (short)g_territories_game_state->territory_count; i++)
@@ -1669,12 +1667,11 @@ void c_territories_game_engine::draw_player_hud(long local_player)
 				{
 					short own_team = player->team;
 					short other_team = ((s_hill_scoring_player *)iterator.player)->team;
-					c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
-					/* The value called friendly is true when the teams are enemies. */
-					bool friendly = false;
+					c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
+					bool is_hostile = false;
 					if (engine)
-						friendly = engine->teams_are_hostile(other_team, own_team);
-					if (!friendly)
+						is_hostile = engine->teams_are_hostile(other_team, own_team);
+					if (!is_hostile)
 					{
 						s_marker_list list;
 						if (player_marker_build(other, &list))
@@ -1713,7 +1710,7 @@ bool c_territories_game_engine::apply_mode_update(dword mask, long unused, long 
 
 	if (base_mask)
 	{
-		result = ((c_engine_peer *)this)->apply_shared_settings(base_mask, settings_) != 0;
+		result = ((c_game_engine_interface *)this)->apply_shared_settings(base_mask, settings_) != 0;
 	}
 	s_territories_state *state = g_territories_game_state;
 	if (mask & 0x20)
@@ -1743,8 +1740,8 @@ bool c_territories_game_engine::apply_mode_update(dword mask, long unused, long 
 	{
 		if (mask & (1 << (j + 6)))
 		{
-			state->player_progress[j].a = settings->a[j];
-			state->player_progress[j].b = settings->b[j];
+			state->player_progress[j].current_territory = settings->a[j];
+			state->player_progress[j].hud_progress = settings->b[j];
 		}
 	}
 	return result;
@@ -1797,7 +1794,7 @@ void hill_update_scores()
                 teams |= 1 << (byte)iterator.player->team;
         }
     }
-    if ((g_current_game_options->engine_flags & 1))
+    if ((g_game_globals->engine_flags & 1))
     {
         if (game_is_team_game_2be())
         {
@@ -1835,7 +1832,7 @@ void hill_update_scores()
                         bool award = true;
                         // Bit 1 lets every occupant on the team score. Otherwise the longest stay wins,
                         // with ties going to the higher player slot.
-                        if (!(g_current_game_options->engine_flags & 2))
+                        if (!(g_game_globals->engine_flags & 2))
                         {
                             iterator.data = g_player_records;
                             iterator.absolute_index = NONE;

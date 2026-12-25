@@ -13,6 +13,6 @@ void game_state_bsp_begin(void);
 
 /* Counts revert countdowns that start less than 8 seconds of game time after the last save while both
    saves are available. */
-void __fastcall game_state_rollback_done(void);
+void __fastcall game_state_revert_started(void);
 
 #endif

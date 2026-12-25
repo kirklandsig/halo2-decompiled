@@ -4,11 +4,14 @@
 #include "havok_components.h"
 #include "globals.h"
 
-// The physics world for the first function, and a rigid body for the second.
-class c_havok_component_removal_view
+class c_havok_world_constraint_removal_view
 {
 public:
  hkBool havok_world_remove_constraint(void *constraint);
+};
+class c_havok_body_activation_listeners
+{
+public:
  void havok_body_remove_activation_listener(void *listener);
 };
 class c_contact_query_world
@@ -73,11 +76,11 @@ PRIVATE __forceinline byte *havok_object_get_if_valid(long object_index)
 void havok_component_remove_from_world(s_havok_component *component)
 {
  for (long constraint_index = 0; constraint_index < component->constraints.size; ++constraint_index)
-  ((c_havok_component_removal_view *)g_physics_simulation_world)->havok_world_remove_constraint(component->constraints.data[constraint_index].contact);
+  ((c_havok_world_constraint_removal_view *)g_physics_simulation_world)->havok_world_remove_constraint(component->constraints.data[constraint_index].constraint);
  for (long body_index = 0; body_index < component->rigid_bodies.size; ++body_index)
  {
   hkRigidBody *body = component->rigid_bodies.data[body_index].rigid_body;
-  ((c_havok_component_removal_view *)body)->havok_body_remove_activation_listener(g_havok_component_listener);
+  ((c_havok_body_activation_listeners *)body)->havok_body_remove_activation_listener(g_havok_component_listener);
   if ((component->flags & 1) && !body->m_fixed && body->m_motion->kind_code() != 6)
    ((c_physics_body_island_view *)body)->entity_observer_detach((c_havok_entity_observer *)(g_havok_component_listener ? g_havok_component_listener + 4 : NULL));
   --g_havok_world_entity_count;
@@ -121,13 +124,13 @@ void havok_component_remove_from_world(s_havok_component *component)
   while ((component->impact_list_index == NONE ? 0 : ((s_havok_component_impact_list *)g_impact_arrays->data)[component->impact_list_index & 0xffff].impact_count) != 0)
    impact_delete(((s_havok_component_impact_list *)g_impact_arrays->data)[component->impact_list_index & 0xffff].first_impact_index);
   if (!(component->contacts.capacity_and_flags & 0x80000000))
-   g_havok_memory_allocator->allocate((long)component->contacts.data, (component->contacts.capacity_and_flags & 0x7fffffff) * 0x48, 0x12);
+   g_havok_memory_allocator->release_block((long)component->contacts.data, (component->contacts.capacity_and_flags & 0x7fffffff) * 0x48, 0x12);
   component->contacts.data = NULL;
   component->contacts.size = 0;
   component->contacts.capacity_and_flags = 0x80000000;
  }
- if (component->rigid_body)
-  ((c_contact_query_world *)g_physics_simulation_world)->remove(component->rigid_body);
+ if (component->query_shape_volume)
+  ((c_contact_query_world *)g_physics_simulation_world)->remove(component->query_shape_volume);
  if (component->query_bounds_volume)
   ((c_contact_query_world *)g_physics_simulation_world)->remove((void *)component->query_bounds_volume);
  component->is_in_world = false;

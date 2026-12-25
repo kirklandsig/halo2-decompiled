@@ -64,17 +64,17 @@ class c_havok_transform_agent_view
 {
 public:
 	char field_0[0xc];
-	c_havok_transform_child_agent *collector;
+	c_havok_transform_child_agent *child_agent;
 
 	void havok_transform_agent_collect_contacts(s_havok_transform_query_side const *description, long b, long input, long hits);
 	void havok_transform_agent_linear_cast(s_havok_transform_query_side const *description, long b, long input, long cast_collector, long start);
 };
 
 CHECK_SIZE(s_havok_transform_query_side, 0x10);
-CHECK_OFFSET(c_havok_transform_agent_view, collector, 0xc);
-CHECK_OFFSET(c_havok_transform_distance_view, collector, 0xc);
-CHECK_OFFSET(c_havok_transform_overlap_view, collector, 0xc);
-CHECK_OFFSET(c_havok_transform_filter_view, collector, 0xc);
+CHECK_OFFSET(c_havok_transform_agent_view, child_agent, 0xc);
+CHECK_OFFSET(c_havok_transform_distance_view, child_agent, 0xc);
+CHECK_OFFSET(c_havok_transform_overlap_view, child_agent, 0xc);
+CHECK_OFFSET(c_havok_transform_filter_view, child_agent, 0xc);
 
 // Each query reloads the placement pointer after copying both centers to match the original's code.
 // @retail 0x2ecc80
@@ -85,7 +85,7 @@ void c_havok_transform_agent_view::havok_transform_agent_collect_contacts(s_havo
 	placement.previous_center = description->placement->previous_center;
 	placement.current_center = description->placement->current_center;
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
-	c_havok_transform_child_agent *target = collector;
+	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
 	target->slot4(&child, b, input, hits);
 }
@@ -98,7 +98,7 @@ void c_havok_transform_agent_view::havok_transform_agent_linear_cast(s_havok_tra
 	placement.previous_center = description->placement->previous_center;
 	placement.current_center = description->placement->current_center;
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
-	c_havok_transform_child_agent *target = collector;
+	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
 	target->slot3(&child, b, input, cast_collector, start);
 }
@@ -151,7 +151,7 @@ void c_havok_transform_distance_view::havok_transform_agent_closest_points(void 
 	placement.previous_center = description->placement->previous_center;
 	placement.current_center = description->placement->current_center;
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
-	c_havok_transform_child_agent *target = collector;
+	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
 	target->slot2(&child, (long)b, (long)input, (long)out);
 }
@@ -194,7 +194,7 @@ void c_havok_transform_overlap_view::havok_transform_agent_penetrations(void con
 	placement.previous_center = description->placement->previous_center;
 	placement.current_center = description->placement->current_center;
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
-	c_havok_transform_child_agent *target = collector;
+	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
 	target->slot1(&child, (long)b, (long)input, (long)out);
 }
@@ -229,7 +229,7 @@ void __cdecl havok_transform_query_penetrations(void const *a, void const *b, vo
 }
 
 // @retail 0x2ed030
-void c_havok_transform_filter_view::havok_transform_agent_update_filter(void const *a, void const *b, void *out)
+void c_havok_transform_filter_view::havok_transform_agent_update_filter(void const *a, void const *b, void *input)
 {
 	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)a;
 	s_havok_transform_shape const *shape = description->shape;
@@ -237,7 +237,7 @@ void c_havok_transform_filter_view::havok_transform_agent_update_filter(void con
 	placement.previous_center = description->placement->previous_center;
 	placement.current_center = description->placement->current_center;
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
-	c_havok_transform_child_agent *target = collector;
+	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
-	target->slot7(&child, (long)b, (long)out);
+	target->slot7(&child, (long)b, (long)input);
 }

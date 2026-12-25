@@ -31,8 +31,7 @@ struct s_sound_permutation
 	short chunk_count;
 };
 
-/* The sound globals, with the pitch bounds of the classes and of the playback parameters, the permutations
-   and the chunks. */
+/* The sound globals supply pitch limits, playback parameters, permutations and chunks. */
 struct s_sound_globals_permutations_view
 {
 	byte unknown00[4];
@@ -42,7 +41,7 @@ struct s_sound_globals_permutations_view
 		short pitch_lower;
 		short pitch_upper;
 		byte unknown1c[0x38 - 0x1c];
-	} *classes;
+	} *playback_bounds;
 	byte unknown08[4];
 	struct
 	{
@@ -89,8 +88,8 @@ long sound_format_duration_to_bytes(long encoding, long compression, long sample
 	return g_sound_channel_count_table[encoding] * g_sound_block_size_table[compression] * real_truncate(block_count);
 }
 
-/* The pitch bounds of a class in the sound globals. */
-struct s_sound_class_pitch_bounds
+/* Pitch limits in the per-sound playback bounds. */
+struct s_sound_pitch_limits
 {
 	byte field_0[0x18];
 	short pitch_lower;
@@ -107,19 +106,17 @@ struct s_sound_playback_pitch_bounds
 	byte field_c[8];
 };
 
-/* The time in milliseconds that sample_count bytes of a sound play at the lower pitch bounds of its class
-   and its playback parameters, which is the longest they can take. permutation_set is the pitch range they
-   are in. */
+/* Uses both lower pitch bounds to find the longest playback time in milliseconds. */
 // @retail 0x218b80
 real sound_permutation_duration(s_sound_definition const *definition, s_sound_pitch_range const *permutation_set, long sample_count)
 {
 	s_sound_globals_permutations_view *globals = SOUND_GLOBALS_PERMUTATIONS;
-	s_sound_class_pitch_bounds const *class_bounds = (s_sound_class_pitch_bounds const *)&globals->classes[definition->class_index];
-	s_sound_playback_pitch_bounds const *playback_bounds = (s_sound_playback_pitch_bounds const *)&globals->playback_parameters[definition->playback_index];
+	s_sound_pitch_limits const *sound_pitch_bounds = (s_sound_pitch_limits const *)&globals->playback_bounds[definition->playback_bounds_index];
+	s_sound_playback_pitch_bounds const *parameter_pitch_bounds = (s_sound_playback_pitch_bounds const *)&globals->playback_parameters[definition->playback_index];
 	long natural_pitch = SOUND_GLOBALS_DEFINITIONS->pitch_bounds[permutation_set->bounds_index].natural_pitch;
-	short class_pitch_lower = class_bounds->pitch_lower;
-	long pitch = (short)(class_pitch_lower > class_bounds->pitch_upper ? class_bounds->pitch_upper : class_pitch_lower) +
-		(short)(playback_bounds->pitch_lower > playback_bounds->pitch_upper ? playback_bounds->pitch_upper : playback_bounds->pitch_lower);
+	short lower_sound_pitch = sound_pitch_bounds->pitch_lower;
+	long pitch = (short)(lower_sound_pitch > sound_pitch_bounds->pitch_upper ? sound_pitch_bounds->pitch_upper : lower_sound_pitch) +
+		(short)(parameter_pitch_bounds->pitch_lower > parameter_pitch_bounds->pitch_upper ? parameter_pitch_bounds->pitch_upper : parameter_pitch_bounds->pitch_lower);
 	real rate = sound_pitch_to_rate(natural_pitch);
 	return rate * g_sound_samples_per_byte_table[(char)definition->format] * g_sound_inverse_channel_count_table[(char)definition->type] * sample_count * 1000.0f /
 		(g_sound_sample_rate_table[(char)definition->sample_rate_index] * sound_pitch_to_rate(pitch));

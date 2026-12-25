@@ -494,7 +494,7 @@ void hud_messages_update(long player_index)
 		{
 			s_hud_message *message = &player->messages[i];
 
-			if (message->active && (real)(g_game_time_globals->game_time - message->time) * g_game_time_globals->rate >= view->fade_time + view->display_time)
+			if (message->active && (real)(g_game_time_globals->game_time - message->time) * g_game_time_globals->seconds_per_tick >= view->fade_time + view->display_time)
 			{
 				message->time = NONE;
 				message->active = false;
@@ -692,7 +692,7 @@ void hud_draw_player_messages(long local_player_index)
 			if (game_engine_is_blackout_held(local_player_index))
 				message->time++;
 
-			real age = (real)(game_time - message->time) * g_game_time_globals->rate;
+			real age = (real)(game_time - message->time) * g_game_time_globals->seconds_per_tick;
 
 			*(s_color_bits *)&color.red = *player_get_marker_color(local_player_index);
 			color.alpha = new_hud_get_opacity(local_player_index);

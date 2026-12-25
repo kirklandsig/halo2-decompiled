@@ -82,7 +82,7 @@ public:
 	s_havok_world_collidable collidable;
 
 	virtual ~c_havok_world_shape_owner();
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 };
 
 #endif

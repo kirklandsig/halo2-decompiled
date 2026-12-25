@@ -647,7 +647,7 @@ bool weapon_prevents_driver_seat(long weapon_index)
 		s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 
 		result = TEST_FIELD_BIT(definition->prevents_driver_seat);
-		if (g_current_game_options->state == 2 && !game_engine_bars_carrier_from_vehicles())
+		if (g_game_globals->game_type == 2 && !game_engine_bars_carrier_from_vehicles())
 			result = false;
 	}
 	return result;
@@ -665,7 +665,7 @@ bool weapon_prevents_gunner_seat(long weapon_index)
 		s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 
 		result = TEST_FIELD_BIT(definition->prevents_gunner_seat);
-		if (g_current_game_options->state == 2 && !game_engine_bars_carrier_from_vehicles())
+		if (g_game_globals->game_type == 2 && !game_engine_bars_carrier_from_vehicles())
 			result = false;
 	}
 	return result;
@@ -1017,7 +1017,7 @@ bool weapon_has_infinite_ammunition(long weapon_index)
 {
 	bool result = false;
 
-	if (g_current_game_options->state == 2)
+	if (g_game_globals->game_type == 2)
 	{
 		long unit_index = weapon_inventory_unit_get(weapon_index);
 
@@ -1699,7 +1699,7 @@ void weapon_drain_battery_on_hit(long weapon_index, long unit_index)
 {
 	s_weapon_definition *definition = WEAPON_DEFINITION(WEAPON_GET(weapon_index));
 
-	if (TEST_FIELD_BIT(definition->drains_on_hit) && g_current_game_options->state == 1)
+	if (TEST_FIELD_BIT(definition->drains_on_hit) && g_game_globals->game_type == 1)
 	{
 		long *unit = (long *)object_try_get(unit_index, 3);
 
@@ -2626,7 +2626,7 @@ long __stdcall weapon_place_from_scenario(long weapon_index, s_scenario_weapon_v
 	{
 		short loaded = placement->rounds_loaded;
 		short total = placement->rounds_total;
-		if (g_current_game_options->state == 1 && g_campaign_modifiers_active[4])
+		if (g_game_globals->game_type == 1 && g_campaign_modifiers_active[4])
 		{
 			loaded /= 2;
 			total /= 2;
@@ -2880,7 +2880,7 @@ bool __stdcall weapon_get_function_value(long weapon_index, long name, real *val
 	case 0x0e0006e6:
 	case 0x0f0006e5:
 		result = 0.0f; /* Both cases repeat the assignment to match the original's code. */
-		if (g_current_game_options->state == 2 && *(short *)((byte *)weapon + 0x17e) != NONE && game_engine_is_assault_bomb(weapon_index))
+		if (g_game_globals->game_type == 2 && *(short *)((byte *)weapon + 0x17e) != NONE && game_engine_is_assault_bomb(weapon_index))
 		{
 			real progress = assault_bomb_get_arming_progress(weapon_index);
 			if (name == 0x0f0006e5)
@@ -2902,7 +2902,7 @@ bool __stdcall weapon_get_function_value(long weapon_index, long name, real *val
 		break;
 	case 0x120006e4:
 		result = 0.0f;
-		if (g_current_game_options->state == 2 && *(short *)((byte *)weapon + 0x17e) != NONE && game_engine_is_assault_bomb(weapon_index))
+		if (g_game_globals->game_type == 2 && *(short *)((byte *)weapon + 0x17e) != NONE && game_engine_is_assault_bomb(weapon_index))
 			result = assault_bomb_get_arming_progress(weapon_index);
 		break;
 	case 0x0e000572:
@@ -3049,7 +3049,7 @@ bool weapon_barrel_reload_if_empty(long weapon_index, long barrel_index)
 // @retail 0x104030
 void weapon_explode_and_delete(long weapon_index)
 {
-    if (g_current_game_options->mode != 4)
+    if (g_game_globals->simulation_mode != 4)
     {
         s_weapon *weapon = WEAPON_GET(weapon_index);
         s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
@@ -3120,7 +3120,7 @@ bool __stdcall weapon_take_ammunition_from_object(long weapon_index, long other_
                     }
                 }
             }
-            if (transfer > 0 && g_current_game_options->mode != 4)
+            if (transfer > 0 && g_game_globals->simulation_mode != 4)
             {
                 if (source)
                 {
@@ -3141,7 +3141,7 @@ bool __stdcall weapon_take_ammunition_from_object(long weapon_index, long other_
     {
         object_wake_with_parents(weapon_index);
         object_wake_with_parents(other_index);
-        if (g_current_game_options->mode == 4)
+        if (g_game_globals->simulation_mode == 4)
         {
             acquired = false;
         }
@@ -3314,7 +3314,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
         if (updated_definition->shot_pulse_setting > 0.0f && !TEST_FIELD_BIT(updated_definition->pulses_on_chambering))
             ((s_weapon_barrel *)((byte *)updated->barrels + barrel_offset))->shot_pulse = 1.0f;
         if (WEAPON_REAL_AT(barrel_definition, 0xa0) > 0.0f) WEAPON_REAL_AT(barrel, 0x18) = 1.0f;
-        if (g_current_game_options->state == 2)
+        if (g_game_globals->game_type == 2)
         {
             long owner = weapon_find_operating_unit(weapon_index);
             if (owner != NONE)
@@ -3490,12 +3490,12 @@ bool __stdcall weapon_tick(long weapon_index)
         }
         if (increasing)
         {
-            WEAPON_REAL_AT(weapon, 0x18c) += WEAPON_REAL_AT(definition, 0x2d8) * g_game_time_globals->rate;
+            WEAPON_REAL_AT(weapon, 0x18c) += WEAPON_REAL_AT(definition, 0x2d8) * g_game_time_globals->seconds_per_tick;
             WEAPON_REAL_AT(weapon, 0x18c) = WEAPON_REAL_AT(weapon, 0x18c) > WEAPON_REAL_AT(weapon, 0x190) ? WEAPON_REAL_AT(weapon, 0x190) : WEAPON_REAL_AT(weapon, 0x18c);
         }
         else
         {
-            WEAPON_REAL_AT(weapon, 0x18c) -= WEAPON_REAL_AT(definition, 0x2dc) * g_game_time_globals->rate;
+            WEAPON_REAL_AT(weapon, 0x18c) -= WEAPON_REAL_AT(definition, 0x2dc) * g_game_time_globals->seconds_per_tick;
             WEAPON_REAL_AT(weapon, 0x18c) = WEAPON_REAL_AT(weapon, 0x18c) > WEAPON_REAL_AT(weapon, 0x190) ? WEAPON_REAL_AT(weapon, 0x18c) : WEAPON_REAL_AT(weapon, 0x190);
         }
         result = true;
@@ -3518,7 +3518,7 @@ bool __stdcall weapon_tick(long weapon_index)
             real rate;
             if (overheated && WEAPON_REAL_AT(definition, 0x168) > 0.0f) rate = WEAPON_REAL_AT(definition, 0x168);
             else rate = WEAPON_REAL_AT(definition, 0x160);
-            real delta = g_game_time_globals->rate * rate;
+            real delta = g_game_time_globals->seconds_per_tick * rate;
             if (WEAPON_REAL_AT(definition, 0x254) > 0.0f) delta *= 1.0f - weapon->battery_used_fraction * WEAPON_REAL_AT(definition, 0x254);
             WEAPON_REAL_AT(weapon, 0x180) -= delta;
             if (WEAPON_REAL_AT(weapon, 0x180) < 0.0f) WEAPON_REAL_AT(weapon, 0x180) = 0.0f;
@@ -3775,9 +3775,9 @@ bool __stdcall weapon_tick(long weapon_index)
         s_weapon_barrel_definition *barrel_definition = &definition->barrels[i];
         bool active = false;
         if (barrel->shot_pulse > 0.0f)
-        { barrel->shot_pulse -= WEAPON_REAL_AT(barrel_definition, 0xd0) * g_game_time_globals->rate; if (barrel->shot_pulse <= 0.0f) barrel->shot_pulse = 0.0f; result = true; }
+        { barrel->shot_pulse -= WEAPON_REAL_AT(barrel_definition, 0xd0) * g_game_time_globals->seconds_per_tick; if (barrel->shot_pulse <= 0.0f) barrel->shot_pulse = 0.0f; result = true; }
         if (WEAPON_REAL_AT(barrel, 0x18) > 0.0f)
-        { WEAPON_REAL_AT(barrel, 0x18) -= WEAPON_REAL_AT(barrel_definition, 0xcc) * g_game_time_globals->rate; if (WEAPON_REAL_AT(barrel, 0x18) <= 0.0f) WEAPON_REAL_AT(barrel, 0x18) = 0.0f; result = true; }
+        { WEAPON_REAL_AT(barrel, 0x18) -= WEAPON_REAL_AT(barrel_definition, 0xcc) * g_game_time_globals->seconds_per_tick; if (WEAPON_REAL_AT(barrel, 0x18) <= 0.0f) WEAPON_REAL_AT(barrel, 0x18) = 0.0f; result = true; }
         if (barrel->ticks > 0) { --barrel->ticks; result = true; }
         switch (barrel->state)
         {
@@ -3818,7 +3818,7 @@ bool __stdcall weapon_tick(long weapon_index)
         if (barrel->state || barrel->ticks > 0) result = true;
         if (active)
         {
-            WEAPON_REAL_AT(barrel, 0x10) += WEAPON_REAL_AT(barrel_definition, 0xd4) * g_game_time_globals->rate;
+            WEAPON_REAL_AT(barrel, 0x10) += WEAPON_REAL_AT(barrel_definition, 0xd4) * g_game_time_globals->seconds_per_tick;
             if (WEAPON_REAL_AT(barrel, 0x10) > 1.0f) WEAPON_REAL_AT(barrel, 0x10) = 1.0f;
             if (WEAPON_REAL_AT(barrel_definition, 0x18) != 0.0f && !barrel->uses_firing_permutation && WEAPON_REAL_AT(barrel, 0x10) > WEAPON_REAL_AT(barrel_definition, 0x18))
             { object_set_region_state_flag(weapon_visible_model_owner(weapon_index), NONE, 0, NONE); barrel->uses_firing_permutation = true; }
@@ -3827,7 +3827,7 @@ bool __stdcall weapon_tick(long weapon_index)
         {
             if (WEAPON_REAL_AT(barrel, 0x10) > 0.0f)
             {
-                WEAPON_REAL_AT(barrel, 0x10) -= WEAPON_REAL_AT(barrel_definition, 0xd8) * g_game_time_globals->rate;
+                WEAPON_REAL_AT(barrel, 0x10) -= WEAPON_REAL_AT(barrel_definition, 0xd8) * g_game_time_globals->seconds_per_tick;
                 if (WEAPON_REAL_AT(barrel, 0x10) < 0.0f) WEAPON_REAL_AT(barrel, 0x10) = 0.0f;
                 result = true;
             }
@@ -3844,17 +3844,17 @@ bool __stdcall weapon_tick(long weapon_index)
         }
         if (active)
         {
-            WEAPON_REAL_AT(barrel, 0x20) += WEAPON_REAL_AT(barrel_definition, 0xc4) * g_game_time_globals->rate;
+            WEAPON_REAL_AT(barrel, 0x20) += WEAPON_REAL_AT(barrel_definition, 0xc4) * g_game_time_globals->seconds_per_tick;
             WEAPON_REAL_AT(barrel, 0x20) = (real)(WEAPON_REAL_AT(barrel, 0x20) > 1.0 ? 1.0 : WEAPON_REAL_AT(barrel, 0x20));
-            WEAPON_REAL_AT(barrel, 0x1c) += ((1.0f - scale) * WEAPON_REAL_AT(barrel_definition, 0xdc) + scale * WEAPON_REAL_AT(barrel_definition, 0x50)) * g_game_time_globals->rate;
+            WEAPON_REAL_AT(barrel, 0x1c) += ((1.0f - scale) * WEAPON_REAL_AT(barrel_definition, 0xdc) + scale * WEAPON_REAL_AT(barrel_definition, 0x50)) * g_game_time_globals->seconds_per_tick;
             WEAPON_REAL_AT(barrel, 0x1c) = WEAPON_REAL_AT(barrel, 0x1c) > 1.0f ? 1.0f : WEAPON_REAL_AT(barrel, 0x1c);
             result = true;
         }
         else if (WEAPON_REAL_AT(barrel, 0x1c) > 0.0f)
         {
-            WEAPON_REAL_AT(barrel, 0x20) -= WEAPON_REAL_AT(barrel_definition, 0xc8) * g_game_time_globals->rate;
+            WEAPON_REAL_AT(barrel, 0x20) -= WEAPON_REAL_AT(barrel_definition, 0xc8) * g_game_time_globals->seconds_per_tick;
             WEAPON_REAL_AT(barrel, 0x20) = (real)(WEAPON_REAL_AT(barrel, 0x20) > 0.0 ? WEAPON_REAL_AT(barrel, 0x20) : 0.0);
-            WEAPON_REAL_AT(barrel, 0x1c) -= ((1.0f - scale) * WEAPON_REAL_AT(barrel_definition, 0xe0) + scale * WEAPON_REAL_AT(barrel_definition, 0x54)) * g_game_time_globals->rate;
+            WEAPON_REAL_AT(barrel, 0x1c) -= ((1.0f - scale) * WEAPON_REAL_AT(barrel_definition, 0xe0) + scale * WEAPON_REAL_AT(barrel_definition, 0x54)) * g_game_time_globals->seconds_per_tick;
             WEAPON_REAL_AT(barrel, 0x1c) = WEAPON_REAL_AT(barrel, 0x1c) > 0.0f ? WEAPON_REAL_AT(barrel, 0x1c) : 0.0f;
             result = true;
         }
@@ -3864,7 +3864,7 @@ bool __stdcall weapon_tick(long weapon_index)
 
 void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_index);
 
-struct s_entry_pair { long object_index; short entry_index; };
+struct s_weapon_target_reference { long object_index; short entry_index; };
 struct s_damage_owner;
 struct s_damage_event;
 extern short g_surface_material_none;
@@ -3916,7 +3916,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
     short synchronized_node = NONE;
     point3f synchronized_point = { 0.0f };
     if (TEST_FIELD_BIT(definition->uses_dual_wield_spread)) scale = dual ? 1.0f : 0.0f;
-    long mode = g_current_game_options->mode;
+    long mode = g_game_globals->simulation_mode;
     /* In distributed games the setting at 0x34 selects local projectiles without a fire event (1),
        local projectiles with an event (2), or host-created projectiles with an event (all other values). */
     if (mode >= 4 && mode <= 5)
@@ -3987,7 +3987,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
             selected = next_marker == marker_index;
         }
         if (!selected) continue;
-        s_entry_pair target;
+        s_weapon_target_reference target;
         target.object_index = NONE;
         target.entry_index = NONE;
         point3f origin = markers[marker_index].matrix.position;
@@ -3999,7 +3999,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
             {
                 long player_index = WEAPON_LONG_AT(unit, 0x13c);
                 long actor_index = WEAPON_LONG_AT(unit, 0x12c);
-                s_entry_pair *aim = (s_entry_pair *)(unit + 0x1c8);
+                s_weapon_target_reference *aim = (s_weapon_target_reference *)(unit + 0x1c8);
                 s_unit_definition const *unit_tag = (s_unit_definition const *)g_tag_instances[WEAPON_LONG_AT(unit, 0) & 0xffff].bytes;
                 bool project = (bool)((unit_tag->unit.flags >> 3) & 1);
                 long active_index = unit_index;
@@ -4014,7 +4014,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
                     holder = (byte *)WEAPON_GET(active_index);
                     actor_index = WEAPON_LONG_AT(holder, 0x12c);
                     player_index = WEAPON_LONG_AT(holder, 0x13c);
-                    aim = (s_entry_pair *)(holder + 0x1c8);
+                    aim = (s_weapon_target_reference *)(holder + 0x1c8);
                     gunner_index = (long const *)(holder + 0x24c);
                 }
                 if (actor_index != NONE)
@@ -4185,7 +4185,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
                         WEAPON_REAL_AT(projectile, 0x188) = (1.0f - scale) + WEAPON_REAL_AT(barrel_definition, 0x64) * scale;
                         WEAPON_SHORT_AT(projectile, 0x1a8) = projectile_code;
                         if (actor_speed > 0) WEAPON_LONG_AT(projectile, 0x12c) |= 0x100;
-                        *(s_entry_pair *)((byte *)WEAPON_GET(index) + 0x144) = target;
+                        *(s_weapon_target_reference *)((byte *)WEAPON_GET(index) + 0x144) = target;
                         if (!tracer) bit_vector_set((dword *)((byte *)WEAPON_GET(index) + 0x12c), 1, false);
                         if (network_projectile) simulation_object_create_entities(index);
                         WEAPON_LONG_AT(projectile, 0x1a4) = weapon->definition_index;
@@ -4218,7 +4218,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
                 }
             }
         }
-        long loop_mode = g_current_game_options->mode;
+        long loop_mode = g_game_globals->simulation_mode;
         if (loop_mode != 4)
         {
             long damage_tag = WEAPON_LONG_AT(barrel_definition, 0x98);

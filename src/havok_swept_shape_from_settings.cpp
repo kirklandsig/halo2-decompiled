@@ -10,11 +10,11 @@ c_havok_swept_shape::c_havok_swept_shape(s_havok_swept_shape_description const &
 	sweep_offset = _mm_setzero_ps();
 	child->reference_count++;
 	owner_body = 0;
-	distance_squared = info.distance * info.distance;
-	distance = info.distance;
-	float second = info.second_distance;
-	second_distance = second;
-	float gap = distance - second;
-	shortfall_squared = gap * gap;
+	speed_threshold_squared = info.speed_threshold * info.speed_threshold;
+	speed_threshold = info.speed_threshold;
+	float reduction = info.speed_reduction;
+	speed_reduction = reduction;
+	float reduced_threshold = speed_threshold - reduction;
+	reduced_speed_threshold_squared = reduced_threshold * reduced_threshold;
 	radius = child->radius;
 }

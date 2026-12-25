@@ -217,7 +217,7 @@ long simulation_object_get_received_entity(long index)
 bool simulation_object_is_client_copy(long index)
 {
 	bool result = false;
-	if (g_current_game_options->mode == 4)
+	if (g_game_globals->simulation_mode == 4)
 		result = ((s_object_header *)g_object_headers->data)[index & 0xffff].object->network_entity_index != NONE;
 	return result;
 }
@@ -462,7 +462,7 @@ void simulation_unit_remove_player(long index)
 // @retail 0xa7cd0
 void simulation_weapon_mark_ammunition_changed(long index)
 {
-	long mode = g_current_game_options->mode;
+	long mode = g_game_globals->simulation_mode;
 	if (mode >= 4 && mode <= 5)
 	{
 		switch (mode)
@@ -518,7 +518,7 @@ void simulation_object_blend_position(long index, s_z_copy_state *state)
 bool simulation_unit_get_controlling_player(long index, long which, long *player_out)
 {
 	long player = NONE;
-	long mode = g_current_game_options->mode;
+	long mode = g_game_globals->simulation_mode;
 	if (mode >= 4 && mode <= 5)
 	{
 		s_unit_record *object = (s_unit_record *)((s_object_header *)g_object_headers->data)[index & 0xffff].object;
@@ -560,7 +560,7 @@ __declspec(noinline) bool simulation_unit_is_local_on_client(long index, long wh
 bool simulation_unit_is_local_on_client(long index, long which)
 {
 	bool result = false;
-	if (g_current_game_options->mode == 4 && simulation_unit_get_controlling_player(index, which, &index))
+	if (g_game_globals->simulation_mode == 4 && simulation_unit_get_controlling_player(index, which, &index))
 	{
 		s_player_datum *player = PLAYER_DATUM_AT(index);
 		result = player->user_index != NONE;
@@ -598,7 +598,7 @@ void vehicle_discount_correction(long index, point3f const *incoming_position, v
  {
   s_record_pool *objects = g_object_headers;
   s_object_common_datum *object = (s_object_common_datum *)header->object;
-  real elapsed = g_game_time_globals->rate;
+  real elapsed = g_game_time_globals->seconds_per_tick;
   vector3f velocity_change;
   s_object_child_iterator iterator;
 
@@ -645,7 +645,7 @@ bool simulation_object_can_create_here(s_object_placement_data *data)
 {
  long tag_index = data->tag_index;
  if (tag_index == NONE) return false;
- if (g_current_game_options->mode == 4)
+ if (g_game_globals->simulation_mode == 4)
  {
   if (simulation_entity_type_from_definition(tag_index, true) == NONE) return true;
   return false;
@@ -695,13 +695,13 @@ void __stdcall simulation_object_gather_entity_types(long index, bool flag, long
  }
 }
 
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 
 // Creates and announces the simulation entity for the globals of the current game engine.
 // @retail 0xa77c0
 void game_engine_globals_create_entity()
 {
- c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
+ c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
  if (engine)
  {
   long type = engine->get_simulation_entity_type();
@@ -724,7 +724,7 @@ void game_engine_globals_create_entity()
 // @retail 0xa8e90
 void breakable_surface_group_create_entity(long slot)
 {
- long mode = g_current_game_options->mode;
+ long mode = g_game_globals->simulation_mode;
  if (mode >= 4 && mode <= 5 && mode != 4)
  {
   long identifier = simulation_entity_new(8, slot);
@@ -889,7 +889,7 @@ bool simulation_object_read_update(long flags_address, long state_address, s_bit
 // @retail 0xa7870
 void __stdcall simulation_object_create_entities(long index)
 {
- long mode = g_current_game_options->mode;
+ long mode = g_game_globals->simulation_mode;
  if (mode >= 4 && mode <= 5)
  {
   switch (mode)
@@ -1121,7 +1121,7 @@ bool simulation_unit_assign_actor_slot(long unit_index, long index)
 // @retail 0xa7b30
 void simulation_unit_begin_actor(long index)
 {
- long mode = g_current_game_options->mode;
+ long mode = g_game_globals->simulation_mode;
  if (mode >= 4 && mode <= 5)
  {
   switch (mode)

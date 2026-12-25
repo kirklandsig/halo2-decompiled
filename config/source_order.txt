@@ -4,10 +4,10 @@
 # their addresses, for one, lose 410 functions. When a file gets another name, change it here
 # and leave the line where it is. A file that is not listed comes after these, by its name.
 actor_behavior.cpp
-actor_behavior_x87.cpp
+actor_behavior_command_script.cpp
 actor_object_knowledge.cpp
 actors.cpp
-actors_sse.cpp
+actor_location_and_unit_state.cpp
 ai.cpp
 animation_cache.cpp
 animation_channel_decoders.cpp
@@ -64,7 +64,7 @@ interpolator_globals.cpp
 items.cpp
 juggernaut.cpp
 havok_constraint_base.cpp
-havok_constraint_aggregate_placement.cpp
+havok_shared_deactivator_defaults.cpp
 havok_constraint_validity.cpp
 havok_ragdoll_constraint.cpp
 havok_simple_contact_manager.cpp
@@ -75,7 +75,7 @@ havok_motion_accessors.cpp
 havok_volume_overlap_listeners.cpp
 havok_registration_cleanup.cpp
 havok_rigid_constraint_description.cpp
-havok_constraint_aggregate.cpp
+havok_contact_constraint_sizes.cpp
 havok_contact_constraint_build.cpp
 havok_entity_listeners.cpp
 havok_diagonal_motion.cpp
@@ -140,7 +140,7 @@ havok_report_output_stubs.cpp
 s3tc.cpp
 saved_game_storage.cpp
 scenario_fog_clusters.cpp
-scenario_ramps.cpp
+scenario_interpolators.cpp
 scenery.cpp
 scenery_animation.cpp
 screen_online_y_menu_clan_list.cpp
@@ -157,7 +157,7 @@ simulation_message_codecs.cpp
 sorted_array.cpp
 sound_cache_dispose.cpp
 sound_emitter.cpp
-sound_get_class.cpp
+sound_default_platform_playback.cpp
 sound_level_constants.cpp
 sound_looping_paths.cpp
 sound_portal_angles.cpp
@@ -170,7 +170,7 @@ string_append.cpp
 string_id_numbers.cpp
 structures.cpp
 swarm.cpp
-swarm_sse.cpp
+swarm_update.cpp
 team_balancing.cpp
 teleporters.cpp
 transport.cpp
@@ -388,7 +388,7 @@ unit_active_camouflage.cpp
 object_widgets.cpp
 scenario_placement_setup.cpp
 object_vitality_floor.cpp
-havok_component_contact_properties.cpp
+havok_component_constraint_body_indices.cpp
 biped_object_callbacks.cpp
 biped_camera_pitch.cpp
 biped_airborne.cpp
@@ -965,7 +965,7 @@ ctf_carrier_scoring.cpp
 ctf_touch_return.cpp
 ctf_assault.cpp
 ctf_goal_lookup.cpp
-collision_instance_marker.cpp
+collision_instance_markers.cpp
 collision_cluster_trace.cpp
 collision_shape_construction.cpp
 collision_bsp_shapes.cpp
@@ -1225,7 +1225,7 @@ havok_swept_shape_delete.cpp
 havok_swept_shape_from_child.cpp
 havok_swept_shape_create.cpp
 havok_swept_shape_configure.cpp
-havok_sweep_settings_defaults.cpp
+havok_swept_shape_defaults.cpp
 havok_swept_shape_type.cpp
 havok_array_service_create.cpp
 havok_array_service_destroy.cpp
@@ -1618,7 +1618,7 @@ havok_transform_volume_destruction.cpp
 havok_transform_volume_deletion.cpp
 havok_body_simulation_state.cpp
 havok_body_island_activation.cpp
-havok_body_contact_listener_removal.cpp
+havok_body_activation_listener_removal.cpp
 havok_entity_observer_detachment.cpp
 havok_entity_listener_registration.cpp
 havok_entity_lifetime.cpp
@@ -1631,7 +1631,7 @@ havok_world_settings_import.cpp
 havok_null_contact_manager.cpp
 havok_world_callback_removal.cpp
 havok_world_contact_listener_removal.cpp
-havok_world_removal_listener_detachment.cpp
+havok_world_destruction_listener_removal.cpp
 havok_contact_threshold_listener_setup.cpp
 havok_contact_threshold_test.cpp
 havok_world_listener_cleanup.cpp
@@ -1794,7 +1794,7 @@ havok_mean_velocity_integration.cpp
 havok_diagonal_motion_mass.cpp
 havok_diagonal_inertia_matrix.cpp
 havok_diagonal_inverse_inertia.cpp
-havok_world_inertia_tensors.cpp
+havok_diagonal_motion_inertia.cpp
 havok_diagonal_motion_sweep.cpp
 havok_diagonal_motion_init.cpp
 havok_diagonal_motion_impulses.cpp

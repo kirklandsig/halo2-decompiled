@@ -5,21 +5,21 @@
 
 struct s_havok_sweep_settings
 {
-	long field_0;
+	long user_value;
 	char field_4[4];
-	long field_8;
-	float field_c;
-	float field_10;
+	long child;
+	float speed_threshold;
+	float speed_reduction;
 };
 
 class c_havok_swept_shape
 {
 public:
 	char field_0[0x20];
-	float field_20;
-	float field_24;
-	float field_28;
-	float field_2c;
+	float speed_threshold_squared;
+	float speed_threshold;
+	float speed_reduction;
+	float reduced_speed_threshold_squared;
 
 	void havok_swept_shape_set_settings(s_havok_sweep_settings const *settings);
 };

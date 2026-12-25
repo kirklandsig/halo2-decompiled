@@ -95,8 +95,8 @@ defined global or `#define` at that address; every row also has an
 | `+0x138` | `0x510de8` | 0x130 | A copy of the options' `+0x13c`–`+0x26b` | `rep movsd`, `ecx` = 0x4c, `0x195b38`–`0x195b48` | — |
 | `+0x17c` | `0x510e2c` | 4 | (in that copy) the options' `mode_180` | read at `0x196aa6` (in `0x196a90`) | `g_game_results_game_type` (`src/globals.cpp:41`) |
 | `+0x180` | `0x510e30` | 4 | (in that copy) the options' `variant_flags` | `0x195bda` | `g_game_results_variant_flags` (`src/globals.cpp:42`) |
-| `+0x268` | `0x510f18` | 4 | The options' `position_b` (`+0x20`) | `0x195b4d` | — |
-| `+0x26c` | `0x510f1c` | 0x104 | A copy of the options' `+0x24`–`+0x127` (`name[0x100]` and 4 bytes) | `rep movsd`, `ecx` = 0x41, `0x195b53`–`0x195b60` | inside `g_game_results_player_records` from `0x511000` (see [Findings](#findings)) |
+| `+0x268` | `0x510f18` | 4 | The options' `map_id` (`+0x20`) | `0x195b4d` | — |
+| `+0x26c` | `0x510f1c` | 0x104 | A copy of the options' `+0x24`–`+0x127` (`map_path[0x100]` and 4 bytes) | `rep movsd`, `ecx` = 0x41, `0x195b53`–`0x195b60` | inside `g_game_results_player_records` from `0x511000` (see [Findings](#findings)) |
 | `+0x370` | `0x511020` | 8 | A flag (byte) and a dword | 4 and 6 functions | `g_game_results_began_at` (`include/game_results_snapshot.h:136`) |
 | `+0x378` | `0x511028` | 8 | A flag (byte) and a dword | 3 functions | `g_game_results_ended_at` (`include/game_results_snapshot.h:137`) |
 | `+0x380` | `0x511030` | 4 | Bytes `+0x380`–`+0x382`, read only through a pointer, by the matched `0x1c59a0` (`0x1c5a9f`, `0x1c5aab`, `0x1c5ab7`) | — | inside `g_game_results_player_records.entries[0]` |
@@ -111,7 +111,7 @@ defined global or `#define` at that address; every row also has an
 
 Notes on the table:
 
-- **The copies' sources** are `g_current_game_options` (`s_game_options_view`,
+- **The copies' sources** are `g_game_globals` (`s_game_globals`,
   `include/globals.h:43`); `ebx` holds it from `0x195a80`. The variant is what
   `matchmaking_hopper_get` returns for the value at the options' `+0x138`
   (`0x195aa9`–`0x195aaf`).

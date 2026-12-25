@@ -130,14 +130,14 @@ and frame offsets here are from `esp` after the four register pushes
 | `+0x539`, `+0x53a` | path_count, path_index (`include/actor_path_movement.h:95-96`) | the current entry |
 | `+0x53c` | path_entries[4] | the path entries, below |
 | `+0x5ac`, `+0x5b0` | blocking_object_index, obstacle_action | a target object and its kind (1, 3, 4 or 5) |
-| `+0x5d0` | is_moving; movement_aiming (`src/actor_aim_and_gaze.cpp:72`) | moving along the path; cleared to stop |
+| `+0x5d0` | is_moving (`src/actor_aim_and_gaze.cpp:72`) | moving along the path; cleared to stop |
 | `+0x5d1` | has_movement_aim (`s_actor_moving`); movement_aiming_valid (`src/actor_aim_and_gaze.cpp:73`) | lets `0xe64e0` choose the axis |
 | `+0x5f8` | movement_aiming_direction (`src/actor_aim_and_gaze.cpp:76`) | the direction `0xe64e0` snaps to an axis |
 | `+0x604` | unnamed byte | set while the actor turns in place |
 | `+0x622`–`+0x630` | has_jump_velocity to vertical_jump_speed (`s_actor_moving`) | the pending facing |
 | `+0x634`–`+0x648` | perch_expiration_time, unknown638, perch_normal (`s_actor_moving`) | a deadline, a point and a vector for `actor_approach_perch` |
 | `+0x6c8`, `+0x6cc` | unnamed; `actor_create` clears both (`src/ai.cpp:1334-1335`) | a pending animation, and whether it waits for the facing |
-| `+0x6d1`, `+0x6d2` | can_look_freely (`s_actor_moving`); unrestricted_looking, attention_selected (`src/actor_aim_and_gaze.cpp:94-95`) | set or cleared by branch |
+| `+0x6d1`, `+0x6d2` | can_look_freely, attention_selected (`src/actor_aim_and_gaze.cpp:94-95`) | set or cleared by branch |
 | `+0x6fa` | unnamed word, cleared by `actor_create` (`src/ai.cpp:1331`) | the weave counter |
 | `+0x7f8` | unnamed | the game time of the last timed jump |
 | `+0x7fc` | animation_mode (`src/actor_lifecycle.cpp:42`) | the unit animation mode |

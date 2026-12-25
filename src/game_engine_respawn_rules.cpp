@@ -5,7 +5,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 #include "game_engine_respawn_rules.h"
 #include "player_queries.h"
 #include "game_engine_team_lookup.h"
@@ -44,7 +44,7 @@ static inline bool game_engine_is_team_variant()
 	bool result = false;
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = TEST_FIELD_BIT(g_current_game_options->variant_flags.bit0);
+		result = TEST_FIELD_BIT(g_game_globals->variant_flags.bit0);
 	return result;
 }
 
@@ -54,7 +54,7 @@ bool player_is_out_of_lives(long player_index)
 {
 	bool result = false;
 
-	if (g_current_game_options->lives_per_round > 0)
+	if (g_game_globals->lives_per_round > 0)
 	{
 		s_respawn_player *player = respawn_player_get(player_index);
 
@@ -75,7 +75,7 @@ bool player_respawn_is_queued(long player_index)
 	s_respawn_player *player = (s_respawn_player *)(players->data + (player_index & 0xffff) * sizeof(s_respawn_player));
 	bool result = false;
 
-	if (g_current_game_options->living_player_limit > 0 && player->unit_index == NONE)
+	if (g_game_globals->living_player_limit > 0 && player->unit_index == NONE)
 	{
 		s_respawn_player_iterator iterator;
 		long living_count = 0;
@@ -96,9 +96,9 @@ bool player_respawn_is_queued(long player_index)
 			}
 		}
 
-		if (g_current_game_options->living_player_limit > living_count)
+		if (g_game_globals->living_player_limit > living_count)
 		{
-			long needed_count = g_current_game_options->living_player_limit - living_count;
+			long needed_count = g_game_globals->living_player_limit - living_count;
 			long waiting_count = 0;
 
 			iterator.data = g_player_records;
@@ -142,7 +142,7 @@ bool player_respawn_is_balance_limited(long player_index)
 	long index = player_index & 0xffff;
 	s_respawn_player *player = (s_respawn_player *)(players->data + (player_index & 0xffff) * sizeof(s_respawn_player));
 	bool result = false;
-	if ((bool)((((s_respawn_options *)g_current_game_options)->flags >> 14) & 1))
+	if ((bool)((((s_respawn_options *)g_game_globals)->flags >> 14) & 1))
 	{
 		if (game_engine_is_team_variant())
 		{

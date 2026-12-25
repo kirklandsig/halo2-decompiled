@@ -18,7 +18,7 @@ struct s_location;
 /* Sets the marker's node (NONE selects the first), node-relative position and direction. Only a weapon
    with a linked sound and a holder supplies a holder_index. Otherwise it is NONE. */
 void __fastcall sound_marker_initialize(
-	short value, point3f const *position, vector3f const *direction, long tag_index, long object_index,
+	short node_index, point3f const *position, vector3f const *direction, long tag_index, long object_index,
 	s_sound_source_description *description);
 
 /* Starts a sound and returns its index or NONE. */
@@ -54,12 +54,12 @@ long __fastcall sound_play_relative_to_camera(
 /* Plays a sound that follows a node of an object. value is the node, where NONE means the first, and
    position and direction are relative to it. */
 long __fastcall sound_play_on_node(
-	long object_index, short value, point3f const *position, vector3f const *direction, real scale,
+	long object_index, short node_index, point3f const *position, vector3f const *direction, real scale,
 	long tag_index);
 
 /* The same as sound_play_on_node, with the variant and the platform playback settings of play. */
 long __fastcall sound_play_node_with_label(
-	s_sound_label_play const *play, long object_index, short value, point3f const *position,
+	s_sound_label_play const *play, long object_index, short node_index, point3f const *position,
 	vector3f const *direction);
 
 /* Plays a sound that follows a marker of an object, or the object's first node if it has no such marker. */
@@ -73,7 +73,7 @@ long __fastcall sound_play_at_marker_position(
 /* Requests a flyby when the closest approach to an active camera falls within the audible radius and on
    this tick's path, including its start but excluding its end. */
 bool __fastcall sound_play_projectile_flyby(
-	long local_player_index, long unit_index, long tag_index, s_location const *location,
+	long local_player_index, long firing_player_index, long tag_index, s_location const *location,
 	point3f const *origin, vector3f const *direction);
 
 #endif

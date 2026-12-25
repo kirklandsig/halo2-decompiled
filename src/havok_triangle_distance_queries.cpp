@@ -76,12 +76,7 @@ void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, flo
 	out[3] = 1.0f / havok_triangle_distance_first_lane(_mm_sqrt_ss(_mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares))));
 }
 
-struct s_havok_triangle_measures
-{
-	float inverse_edge_lengths[3];
-	float inverse_double_area;
-	float double_area;
-};
+#include "havok_triangle_measures.h"
 
 // Capsule tests use the reciprocal length of the edge opposite each corner, in corner order.
 // One Newton step refines each estimate. The length of the cross product is twice the triangle's area.
@@ -89,8 +84,8 @@ struct s_havok_triangle_measures
 void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_havok_triangle_measures *measures)
 {
 	__m128 const edge_0 = _mm_sub_ps(vertices[2], vertices[1]);
-	__m128 const edge_2 = _mm_sub_ps(vertices[0], vertices[2]);
-	__m128 const edge_1 = _mm_sub_ps(vertices[1], vertices[0]);
+	__m128 const edge_to_first = _mm_sub_ps(vertices[0], vertices[2]);
+	__m128 const edge_to_second = _mm_sub_ps(vertices[1], vertices[0]);
 
 	__m128 squares = _mm_mul_ps(edge_0, edge_0);
 	__m128 sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
@@ -100,7 +95,7 @@ void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_
 	_mm_store_ss(&first_inverse_length, _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), estimate), correction));
 	measures->inverse_edge_lengths[0] = first_inverse_length;
 
-	squares = _mm_mul_ps(edge_2, edge_2);
+	squares = _mm_mul_ps(edge_to_first, edge_to_first);
 	sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
 	estimate = _mm_rsqrt_ss(sum);
 	correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(sum, estimate), estimate));
@@ -108,7 +103,7 @@ void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_
 	_mm_store_ss(&second_inverse_length, _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), estimate), correction));
 	measures->inverse_edge_lengths[1] = second_inverse_length;
 
-	squares = _mm_mul_ps(edge_1, edge_1);
+	squares = _mm_mul_ps(edge_to_second, edge_to_second);
 	sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
 	estimate = _mm_rsqrt_ss(sum);
 	correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(sum, estimate), estimate));
@@ -117,8 +112,8 @@ void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_
 	measures->inverse_edge_lengths[2] = third_inverse_length;
 
 	__m128 const normal = _mm_sub_ps(
-		_mm_mul_ps(_mm_shuffle_ps(edge_0, edge_0, 0xc9), _mm_shuffle_ps(edge_2, edge_2, 0xd2)),
-		_mm_mul_ps(_mm_shuffle_ps(edge_0, edge_0, 0xd2), _mm_shuffle_ps(edge_2, edge_2, 0xc9)));
+		_mm_mul_ps(_mm_shuffle_ps(edge_0, edge_0, 0xc9), _mm_shuffle_ps(edge_to_first, edge_to_first, 0xd2)),
+		_mm_mul_ps(_mm_shuffle_ps(edge_0, edge_0, 0xd2), _mm_shuffle_ps(edge_to_first, edge_to_first, 0xc9)));
 	squares = _mm_mul_ps(normal, normal);
 	__m128 const area_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
 	float double_area;
@@ -148,14 +143,6 @@ inline void havok_triangle_plane_swap_terms(float &a, float &b)
 	b = old_a;
 }
 
-// Capsule queries pass the five values of s_havok_triangle_measures as weights in this order.
-struct s_havok_triangle_plane_weights
-{
-	float edges[3];
-	float normal;
-	float last;
-};
-
 struct s_havok_triangle_plane_row
 {
 	__m128 value;
@@ -174,16 +161,16 @@ struct s_havok_triangle_planes
 // above the face. A positive edge distance puts the point outside that edge.
 // Capsule tests also use the face normal separately.
 // @retail 0x308c20
-void __cdecl havok_triangle_build_plane_matrix(__m128 const *corners, s_havok_triangle_plane_weights const *weights, s_havok_triangle_planes *out, __m128 *normal)
+void __cdecl havok_triangle_build_plane_matrix(__m128 const *corners, s_havok_triangle_measures const *measures, s_havok_triangle_planes *out, __m128 *normal)
 {
 	__m128 const edge_0 = _mm_sub_ps(corners[2], corners[1]);
 	__m128 const edge_1 = _mm_sub_ps(corners[0], corners[2]);
 	__m128 const edge_2 = _mm_sub_ps(corners[1], corners[0]);
-	__m128 const scaled_normal = _mm_mul_ps(havok_triangle_plane_splat(weights->normal), havok_triangle_plane_cross3(edge_0, edge_1));
+	__m128 const scaled_normal = _mm_mul_ps(havok_triangle_plane_splat(measures->inverse_double_area), havok_triangle_plane_cross3(edge_0, edge_1));
 	*normal = scaled_normal;
-	__m128 const weighted_0 = _mm_mul_ps(havok_triangle_plane_splat(weights->edges[0]), edge_0);
-	__m128 const weighted_1 = _mm_mul_ps(havok_triangle_plane_splat(weights->edges[1]), edge_1);
-	__m128 const weighted_2 = _mm_mul_ps(havok_triangle_plane_splat(weights->edges[2]), edge_2);
+	__m128 const weighted_0 = _mm_mul_ps(havok_triangle_plane_splat(measures->inverse_edge_lengths[0]), edge_0);
+	__m128 const weighted_1 = _mm_mul_ps(havok_triangle_plane_splat(measures->inverse_edge_lengths[1]), edge_1);
+	__m128 const weighted_2 = _mm_mul_ps(havok_triangle_plane_splat(measures->inverse_edge_lengths[2]), edge_2);
 	out->column(0).set_cross(weighted_0, scaled_normal);
 	out->column(1).set_cross(weighted_1, scaled_normal);
 	out->column(2).set_cross(weighted_2, scaled_normal);
@@ -197,7 +184,7 @@ void __cdecl havok_triangle_build_plane_matrix(__m128 const *corners, s_havok_tr
 	terms[11] = normal_terms[2];
 	out->column(3).value = _mm_setzero_ps();
 	// Only the edge opposite corner 0 needs an offset. Its distance from that corner is the altitude.
-	terms[12] = -(weights->last * weights->edges[0]);
+	terms[12] = -(measures->double_area * measures->inverse_edge_lengths[0]);
 }
 
 /* Box contact tests flip these bits to visit other corners on the same face. */

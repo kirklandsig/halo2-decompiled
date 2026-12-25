@@ -7,7 +7,7 @@
 
 /* Starts the effect of a platform playback on its own, without a sound and without a position. The result
    is NONE if the playback has no effect or no effect is free. */
-long __fastcall sound_effect_start_standalone(long platform_playback, real scale, short priority);
+long __fastcall sound_effect_start_standalone(long platform_playback, real scale, short sound_flags);
 
 /* Tells the entries of an effect to end. The next sound_effects_update deletes the effect. */
 void __fastcall sound_effect_stop(long effect_index);

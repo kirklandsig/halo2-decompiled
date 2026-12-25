@@ -232,7 +232,7 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
     ++g_render_world_view_count;
     g_render_view_storage.view_context.player_index = frame.index;
     g_render_view_storage.view_context.cluster = 0; g_render_view_storage.view_context.leaf = 0; g_render_view_storage.view_context.invalid = false;
-    g_render_view_storage.view_context.local_user = NONE; g_render_view_storage.view_context.object_index = NONE; g_render_view_storage.view_context.sky_index = NONE; g_render_view_storage.view_context.kind = false;
+    g_render_view_storage.view_context.local_user = NONE; g_render_view_storage.view_context.controller_index = NONE; g_render_view_storage.view_context.sky_index = NONE; g_render_view_storage.view_context.kind = false;
     memcpy(g_render_view_storage.view_context.frame_records, frame.records, sizeof(frame.records));
     g_render_view_storage.is_interface_scene = true;
     memcpy(&g_render_view_storage.camera, frame.view, sizeof(g_render_view_storage.camera));

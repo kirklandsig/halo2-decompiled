@@ -188,7 +188,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	// Count consecutive nonempty searches with no finite approach for a grounded actor outside
 	// the pathfinding sectors or with fewer than eight nodes in a successful path search.
 	if (!close_enough && !reachable && !request->uses_flight_paths && !actor->is_airborne &&
-		(actor->location.sector_index == NONE || (*path_found && count > 0 && ((s_path_search_state *)scratch)->node_count < 8)))
+		(actor->path_location.sector_index == NONE || (*path_found && count > 0 && ((s_path_search_state *)scratch)->node_count < 8)))
 		actor->isolated_search_count++;
 	else
 		actor->isolated_search_count = 0;
@@ -281,7 +281,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	s_path_source source;
 	actor_initialize_path_source(actor_index, &source);
 	path_search_initialize((s_path_search_state *)scratch, NULL, NULL, &source, 0);
-	memcpy(((s_path_search_state *)scratch)->flight_points, request->history, sizeof(request->history));
+	memcpy(((s_path_search_state *)scratch)->flight_points, request->flight_point_cache, sizeof(request->flight_point_cache));
 	*path_found = true;
 	return result;
 }

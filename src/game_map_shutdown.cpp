@@ -15,11 +15,11 @@
 
 class c_simulation_world_state;
 
-/* the start of the simulation world; is_map_active is set by main_start_loaded_map */
+/* the start of the simulation world; views_created is set by main_start_loaded_map */
 struct s_simulation_map_end_view
 {
     byte field_0[0x2f];
-    bool is_map_active;
+    bool views_created;
 };
 
 // A simulation or map restart skips disposal of the simulation views. For g_main_map_state, 0 skips further
@@ -28,13 +28,13 @@ struct s_simulation_map_end_view
 // @retail 0x18eb80
 void main_unload_current_map(void)
 {
-    if (g_current_game_options && g_current_game_options->is_running)
+    if (g_game_globals && g_game_globals->is_running)
     {
-        if (g_simulation_initialized && ((s_simulation_map_end_view *)g_simulation_shared_game)->is_map_active && !g_simulation_restarting && !g_main_map_restart_in_progress)
+        if (g_simulation_initialized && ((s_simulation_map_end_view *)g_simulation_shared_game)->views_created && !g_simulation_restarting && !g_main_map_restart_in_progress)
         {
             s_simulation_map_end_view *world = (s_simulation_map_end_view *)g_simulation_shared_game;
             simulation_world_dispose_views((c_simulation_world_state *)g_simulation_shared_game);
-            world->is_map_active = false;
+            world->views_created = false;
         }
         structure_change(NONE, true);
         game_map_end();

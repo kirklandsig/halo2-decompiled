@@ -25,8 +25,8 @@
 
 struct s_shape_contact;
 struct s_shape_side;
-struct s_contact;
-struct s_contact_result;
+struct s_flight_control_input;
+struct s_flight_direction_result;
 struct s_tracking_result;
 struct s_tracking_source;
 struct s_tracking_target;
@@ -107,12 +107,12 @@ void character_physics_set_mode(void *state, long mode)
 		__assume(0);
 	}
 
-	byte local_792ecd_2 = physics_state[0];
+	byte current_mode = physics_state[0];
 
-	if (old_mode != local_792ecd_2 &&
-		(old_mode == 3 || local_792ecd_2 == 3 ||
+	if (old_mode != current_mode &&
+		(old_mode == 3 || current_mode == 3 ||
 		 old_mode == 4 || old_mode == 5 ||
-		 local_792ecd_2 == 4 || local_792ecd_2 == 5))
+		 current_mode == 4 || current_mode == 5))
 	{
 		havok_object_rebuild_component(*(long *)(physics_state + 4), 0);
 	}
@@ -183,10 +183,10 @@ struct s_physics_movement_globals
 
 // With definition bit 2 set and airborne false, scales the controls by walking speeds blended from
 // standing to crouching (crouch from 0 to 1). Movement flag bit 2 forces standing speeds.
-// The limited setting scales only positive forward input by limited_speed. mode sets has_external_force.
+// The limited setting scales only positive forward input by limited_speed.
 // @retail 0x1e6120
 void character_physics_set_walking_input(s_biped_movement_input *movement_input, void *physics,
-	bool airborne, bool limited, bool mode, real rate, real crouch)
+	bool airborne, bool limited, bool has_external_force, real rate, real crouch)
 {
 	s_biped_movement_input *state = movement_input;
 	bool is_limited = limited;
@@ -195,7 +195,7 @@ void character_physics_set_walking_input(s_biped_movement_input *movement_input,
 	state->matrix = input->matrix;
 	state->support_normal = input->vector;
 	state->rate = rate;
-	state->has_external_force = mode;
+	state->has_external_force = has_external_force;
 	state->direction = state->forward;
 	state->enabled = true;
 	real blend = (state->flags & 4) ? 0.0f : crouch;
@@ -257,7 +257,7 @@ void character_physics_select_animation_direction(const byte *state, s_contact_d
 		switch (*state)
 		{
 		case 1: character_physics_select_step_direction((s_shape_side *)output, (const s_shape_contact *)contact); break;
-		case 2: character_physics_select_flight_direction((const s_contact *)contact, (s_contact_result *)output); break;
+		case 2: character_physics_select_flight_direction((const s_flight_control_input *)contact, (s_flight_direction_result *)output); break;
 		case 3: break;
 		case 6: biped_lunge_set_step_direction((s_unknown_object *)contact, (s_unknown_output *)output); break;
 		case 4: character_physics_choose_vertical_direction((s_tracking_result *)output, (const s_tracking_source *)(state + 0x10), (const s_tracking_target *)contact); break;
@@ -287,18 +287,18 @@ struct s_character_physics_motion_input
 	point3f target_velocity;
 	c_animation_in_graph animation_id;
 	byte unknown54[0x58];
-	point3f pointac;
+	point3f support_direction;
 	byte can_expand_shape;
 	byte keeps_small_shape;
 	byte unknownba[2];
 	byte has_lunge_target;
 	byte unknownbd[3];
 	point3f lunge_target;
-	point3f pointcc;
+	point3f lunge_target_velocity;
 	real lunge_distance;
 };
 
-struct s_source_a
+struct s_character_physics_state_header
 {
 	byte mode;
 	byte unknown01[7];
@@ -307,50 +307,45 @@ struct s_source_a
 };
 
 // Uses the ragdoll's support direction on static ground and world up otherwise.
-// Parameter a allows the shape to expand and b keeps it small.
 // @retail 0x1e67a0
-void character_physics_set_ragdoll_input(s_character_physics_component *component, s_character_physics_motion_input *datum, byte a, byte b)
+void character_physics_set_ragdoll_input(s_character_physics_component *component, s_character_physics_motion_input *datum, byte can_expand_shape, byte keeps_small_shape)
 {
 	byte has_position = component->has_position;
 	/* The parameter itself takes the chosen address, to match the original's code. */
 	component = (s_character_physics_component *)&component->position;
 	if (!has_position)
 		component = (s_character_physics_component *)g_real_math_up3d;
-	datum->pointac = *(point3f *)component;
-	datum->can_expand_shape = a;
-	datum->keeps_small_shape = b;
+	datum->support_direction = *(point3f *)component;
+	datum->can_expand_shape = can_expand_shape;
+	datum->keeps_small_shape = keeps_small_shape;
 	datum->enabled = 1;
 }
 
-// Fills in the input for movement by animation: the position of the body (p1), and the position (p2) and the
-// velocity (p3) that the animation has.
+// Tracks the position and velocity requested by the animation.
 // @retail 0x1e67f0
-void character_physics_set_tracking_input(s_character_physics_motion_input *datum, s_character_physics_component *component, c_animation_in_graph animation_id, point3f *p1, point3f *p2, point3f *p3)
+void character_physics_set_tracking_input(s_character_physics_motion_input *datum, s_character_physics_component *component, c_animation_in_graph animation_id, point3f *physics_origin, point3f *target_position, point3f *target_velocity)
 {
 	datum->animation_id = animation_id;
-	datum->physics_origin = *p1;
-	datum->target_position = *p2;
-	datum->target_velocity = *p3;
+	datum->physics_origin = *physics_origin;
+	datum->target_position = *target_position;
+	datum->target_velocity = *target_velocity;
 	datum->enabled = 1;
 }
 
-// Fills in the input for a lunge: whether there is a target (a), its position (p1), its velocity (p2) and the
-// distance (v).
+// Records the target motion and distance for a lunge.
 // @retail 0x1e6850
-void character_physics_set_lunge_target(s_character_physics_motion_input *datum, byte a, point3f *p1, point3f *p2, real v)
+void character_physics_set_lunge_target(s_character_physics_motion_input *datum, byte has_lunge_target, point3f *target_position, point3f *target_velocity, real lunge_distance)
 {
-	datum->has_lunge_target = a;
-	datum->lunge_target = *p1;
-	datum->pointcc = *p2;
-	datum->lunge_distance = v;
+	datum->has_lunge_target = has_lunge_target;
+	datum->lunge_target = *target_position;
+	datum->lunge_target_velocity = *target_velocity;
+	datum->lunge_distance = lunge_distance;
 	datum->enabled = 1;
 }
 
-// Fills in the input of the contact test: position (p1), facing (p2), control (p3), and b0 to b4 as the
-// bits 0 to 4 of the flags. b1 is set while the character is airborne. The caller sets is_valid once the
-// part for the mode is filled in as well.
+// The caller marks the contact request valid after filling in the mode-specific data.
 // @retail 0x1e68a0
-void character_physics_initialize_contact_input(s_character_physics_update_input_datum_a *datum, s_source_a *source, long settings_address, long component_index, long platform_index, bool b0, bool b1, bool b2, bool b3, bool b4, point3f *p1, point3f *p2, point3f *p3)
+void character_physics_initialize_contact_input(s_character_physics_contact_input *datum, s_character_physics_state_header *source, long settings_address, long component_index, long platform_index, bool b0, bool is_airborne, bool b2, bool b3, bool b4, point3f *body_position, point3f *facing_point, point3f *control_point)
 {
 	datum->support_object_index = source->support_object_index;
 	datum->carrier_object_index = source->carrier_object_index;
@@ -362,13 +357,13 @@ void character_physics_initialize_contact_input(s_character_physics_update_input
 	datum->flags = 0;
 	datum->is_valid = 0;
 	if (b0) datum->flags |= 1; else datum->flags &= ~1;
-	if (b1) datum->flags |= 2; else datum->flags &= ~2;
+	if (is_airborne) datum->flags |= 2; else datum->flags &= ~2;
 	if (b2) datum->flags |= 4; else datum->flags &= ~4;
 	if (b3) datum->flags |= 8; else datum->flags &= ~8;
 	if (b4) datum->flags |= 16; else datum->flags &= ~16;
-	datum->body_position = *p1;
-	datum->facing_point = *p2;
-	datum->control_point = *p3;
+	datum->body_position = *body_position;
+	datum->facing_point = *facing_point;
+	datum->control_point = *control_point;
 }
 
 // Records the request type and result at the current tick in the oldest of four slots.
@@ -406,22 +401,22 @@ void player_request_history_record(s_player_request_history_entry *entries, shor
 bool g_character_physics_flight_animation_enabled = true;
 bool g_character_flight_jitter_enabled;
 
-// Scales flight velocity and acceleration by crouch (blend), boost and speed scale. Control strength
+// Scales flight velocity and acceleration by crouch, boost and speed scale. Control strength
 // blends deceleration at zero input into acceleration at full input. When enabled, animation motion
-// replaces the velocity component along its direction. The rate parameter is the bank angle.
+// replaces the velocity component along its direction.
 // @retail 0x1e6360
-void character_physics_set_flight_input(s_biped_movement_input *movement_input, real rate, long object_index, real blend)
+void character_physics_set_flight_input(s_biped_movement_input *movement_input, real bank_angle, long object_index, real crouch)
 {
  s_biped_movement_input *state = movement_input;
- state->height = rate;
+ state->bank_angle = bank_angle;
  state->enabled = true;
  s_biped_movement const *definition = state->definition;
  real input_fraction = 1.0f - (magnitude3d(&state->control) < 1.0f ? magnitude3d(&state->control) : 1.0f);
  real factor = 1.0f;
  if (definition->flying_physics.crouch_velocity_modifier > 0.0f)
  {
-  if (blend == 1.0f) factor = definition->flying_physics.crouch_velocity_modifier;
-  else if (blend > 0.0f) factor = (definition->flying_physics.crouch_velocity_modifier - 1.0f) * blend + 1.0f;
+  if (crouch == 1.0f) factor = definition->flying_physics.crouch_velocity_modifier;
+  else if (crouch > 0.0f) factor = (definition->flying_physics.crouch_velocity_modifier - 1.0f) * crouch + 1.0f;
  }
  factor *= state->boost;
  vector3f limits;
@@ -484,15 +479,14 @@ void character_physics_set_flight_input(s_biped_movement_input *movement_input, 
  }
 }
 
-// Sets up movement for all modes. The grounded parameter marks an airborne character, and landing
-// suppresses animation motion. When c and turning are set, a turn near the facing goal can snap to it
+// Landing suppresses animation motion. When c and turning are set, a turn near the facing goal can snap to it
 // and set flag bit 5. The copies with memcpy match the original's code.
 // @retail 0x1e5bb0
 void character_physics_initialize_movement_input(s_biped_movement_input *state, void *physics, void *animation_state, real speed_scale,
- long component_index, long object_index, void const *definition, long value, bool b, bool turning,
- bool c, bool landing, bool d, bool grounded, bool e, bool f, real gravity, real boost,
+ long component_index, long object_index, void const *definition, long value, bool is_physics_active, bool turning,
+ bool c, bool landing, bool d, bool is_airborne, bool is_slipping, bool is_stunned, real gravity, real boost,
  vector3f const *control, point3f const *position, vector3f const *forward, vector3f const *up,
- vector3f const *facing_goal, vector3f const *facing, vector3f const *ground_velocity, long material)
+ vector3f const *facing_goal, vector3f const *facing, vector3f const *ground_velocity, long requested_shape)
 {
  s_animation_state *animation = (s_animation_state *)animation_state;
  s_havok_component *component = (s_havok_component *)(g_havok_components->data + (component_index & 0xffff) * 0xa0);
@@ -505,11 +499,11 @@ void character_physics_initialize_movement_input(s_biped_movement_input *state, 
  state->flags = 0;
  state->animation = animation;
  state->scale = speed_scale;
- if (b) state->flags |= 1; else state->flags &= ~1;
+ if (is_physics_active) state->flags |= 1; else state->flags &= ~1;
  bit_vector_set(&state->flags, 1, d);
- bit_vector_set(&state->flags, 2, grounded);
- bit_vector_set(&state->flags, 3, e);
- bit_vector_set(&state->flags, 4, f);
+ bit_vector_set(&state->flags, 2, is_airborne);
+ bit_vector_set(&state->flags, 3, is_slipping);
+ bit_vector_set(&state->flags, 4, is_stunned);
  if (!((bool)((component->flags >> 1) & 1))) state->flags |= 64;
  else state->flags &= ~64;
  state->gravity = gravity;
@@ -521,7 +515,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *state, 
  memcpy(&state->facing, facing, sizeof(vector3f));
  memcpy(&state->facing_goal, facing_goal, sizeof(vector3f));
  memcpy(&state->ground_velocity, ground_velocity, sizeof(vector3f));
- state->requested_shape = (c_z_shape_view *)material;
+ state->requested_shape = (c_z_shape_view *)requested_shape;
  memcpy(&state->velocity, g_real_math_zero_vector3d, sizeof(vector3f));
  state->speed = 4.8f;
  state->direct_acceleration = 0.0f;
@@ -537,7 +531,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *state, 
   {
    vector3f rotated;
    memcpy(&rotated, &state->forward, sizeof(vector3f));
-   real rotation = angle * g_game_time_globals->rate;
+   real rotation = angle * g_game_time_globals->seconds_per_tick;
    real sine = (real)sin(rotation);
    real cosine = (real)cos(rotation);
    rotate_direction(&rotated, &state->up, sine, cosine);

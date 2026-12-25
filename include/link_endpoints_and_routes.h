@@ -34,7 +34,7 @@ long __fastcall network_link_find_connection(
 /* Adding the same connection twice succeeds. A different connection can replace one at the same address
    and loopback end only if its local sequence number differs. */
 bool __fastcall network_link_add_route(
-	c_packet_link *link, long connection_index, long kind, s_network_address_and_port const *address);
+	c_packet_link *link, long connection_index, long local_sequence, s_network_address_and_port const *address);
 
 /* Closing a connection moves the last route into its slot. The loop skips that replacement, so some
    connections can stay open even though the final count discards all routes. */

@@ -15,7 +15,7 @@ public:
  virtual void slot1() = 0;
  virtual void slot2() = 0;
  virtual void slot3() = 0;
- virtual void *havok_shape_create_swept_child(long size, long tag) = 0;
+ virtual void *allocate_block(long size, long tag) = 0;
 };
 struct s_havok_shape_wrapper;
 class c_component_rotation
@@ -54,7 +54,7 @@ struct s_havok_body_description
  ~s_havok_body_description()
  {
   if (!(property_capacity_and_flags & 0x80000000))
-   g_havok_memory_allocator->allocate((long)properties, (property_capacity_and_flags & 0x7fffffff) * 8, 0x12);
+   g_havok_memory_allocator->release_block((long)properties, (property_capacity_and_flags & 0x7fffffff) * 8, 0x12);
  }
 };
 class c_havok_rigid_body
@@ -76,17 +76,17 @@ volatile byte g_havok_bsp_wrap_shape_enabled = 1;
 void havok_bsp_create_fixed_body()
 {
  // Some fields are set before construction to match the original's code.
- c_shape_global_owner *collection = (c_shape_global_owner *)((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0x30, 0x22);
- collection->flags = 0x30;
- collection = new (collection) c_shape_global_owner;
- c_shape_owner *shape_owner = havok_bsp_create_shape_owner((c_havok_reference_counted *)collection);
+ c_havok_level_surface_collection *collection = (c_havok_level_surface_collection *)((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x30, 0x22);
+ collection->size_and_flags = 0x30;
+ collection = new (collection) c_havok_level_surface_collection;
+ c_havok_level_tree_shape *shape_owner = havok_bsp_create_shape_owner((c_havok_reference_counted *)collection);
  *(volatile dword *)shape_owner->user_data = 0xcabcabb0;
  c_havok_child_shape_wrapper *wrapper = NULL;
  if (g_havok_bsp_wrap_shape_enabled)
  {
-  c_havok_child_shape_wrapper *new_wrapper = (c_havok_child_shape_wrapper *)((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0x10, 0x22);
+  c_havok_child_shape_wrapper *new_wrapper = (c_havok_child_shape_wrapper *)((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x10, 0x22);
   new_wrapper->user_value = 0;
-  new_wrapper->flags = 0x10;
+  new_wrapper->size_and_flags = 0x10;
   new_wrapper->reference_count = 1;
   new_wrapper = new (new_wrapper) c_havok_child_shape_wrapper;
   new_wrapper->wrapped_shape = (c_havok_reference_counted *)shape_owner;
@@ -98,7 +98,7 @@ void havok_bsp_create_fixed_body()
  description.collision_shape = (s_havok_shape_wrapper *)(g_havok_bsp_wrap_shape_enabled ? (void *)wrapper : (void *)shape_owner);
  description.collision_filter = 1;
  description.dynamics_mode = 7;
- c_havok_rigid_body *body = (c_havok_rigid_body *)((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0xa0, 0x28);
+ c_havok_rigid_body *body = (c_havok_rigid_body *)((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0xa0, 0x28);
  body->allocation_size = 0xa0;
  body = new (body) c_havok_rigid_body(&description);
  g_havok_bsp_rigid_body = (s_havok_body_observer_list *)body;

@@ -13,25 +13,24 @@ class c_sized_reference
 public:
     c_sized_reference() { reference_count = 1; }
     virtual ~c_sized_reference() {}
-    word flags;
+    word size_and_flags;
     word reference_count;
 
     static void operator delete(void *block)
     {
-        g_havok_memory_allocator->allocate((long)block, ((c_sized_reference *)block)->flags, 0x10);
+        g_havok_memory_allocator->release_block((long)block, ((c_sized_reference *)block)->size_and_flags, 0x10);
     }
 };
 
-/* The numbered functions give the object its name and type. If bit 15 of the flags is set, the destructor
-   takes the name away. */
+/* The destructor removes the name if bit 15 marks a registered object. */
 class c_reference_object : public c_sized_reference
 {
 public:
     virtual ~c_reference_object();
-    virtual unsigned int v1(char *buffer, unsigned int size);
-    virtual void v2(char const *name);
-    virtual void *v3();
-    virtual void v4(dword unused);
+    virtual unsigned int copy_name(char *buffer, unsigned int size);
+    virtual void set_name(char const *name);
+    virtual void *get_type_descriptor();
+    virtual void add_referenced_object(dword unused);
 };
 
 class c_valued_reference : public c_reference_object
@@ -42,20 +41,20 @@ public:
 };
 
 /* The temporary capsule owns no extra storage. Its base destructor removes any registered name. */
-class __declspec(align(16)) c_z_capsule_temp : public c_valued_reference
+class __declspec(align(16)) c_havok_temporary_capsule : public c_valued_reference
 {
 public:
-    c_z_capsule_temp(void const *first, void const *second, real radius);
-    virtual ~c_z_capsule_temp();
+    c_havok_temporary_capsule(void const *first, void const *second, real radius);
+    virtual ~c_havok_temporary_capsule();
     real radius;
     /* Both endpoints store the radius in their last lane. */
     __m128 first_point;
     __m128 second_point;
 #if GAME_BUILD
     /* The physics calls a shape through its function table, so the PC version declares the slots that
-       follow those of the reference object. They do what the functions of the segment placed by a tag
-       (c_part_c) do; havok_temporary_capsule.cpp defines them. */
-    virtual void *v3();
+       follow those of the reference object. They do what the functions of the capsule placed by a tag
+       (c_physics_capsule_shape) do; havok_temporary_capsule.cpp defines them. */
+    virtual void *get_type_descriptor();
     virtual long shape_kind() const { return 7; }
     virtual void get_bounds(struct s_havok_shape_transform const &transform, float tolerance, struct s_havok_shape_bounds &out) const;
     virtual float reach(__m128 const *direction) const;
@@ -70,7 +69,7 @@ public:
     /* The allocator uses tag 0x22 for shape memory. */
     static void operator delete(void *block)
     {
-        g_havok_memory_allocator->allocate((long)block, ((c_sized_reference *)block)->flags, 0x22);
+        g_havok_memory_allocator->release_block((long)block, ((c_sized_reference *)block)->size_and_flags, 0x22);
     }
 #endif
 };

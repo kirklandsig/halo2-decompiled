@@ -1,5 +1,5 @@
 // Havok collision agents for shape type 0x14 test the wrapper's single child against the other body.
-// The child keeps the wrapper's placement and key. If the wrapper comes second, the symmetric
+// The child keeps the wrapper's placement and key. If the wrapper comes second, the swapped
 // agent reverses the pair for the test and restores the original order for the caller.
 
 #ifndef HAVOK_WRAPPER_AGENTS_H
@@ -30,18 +30,18 @@ public:
 	virtual void process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
 	// The original table uses havok_transform_agent_cleanup to release the child agent first.
 	virtual void cleanup();
-	// This slot shares the code that returns false in c_havok_stream_writer::query.
-	virtual void is_symmetric(bool *result);
+	// This slot shares the code that returns false in c_havok_stream_writer::seek_supported.
+	virtual void is_swapped(bool *result);
 	virtual void update_filter(s_havok_child_query_body const *a, void const *b, void const *input);
 
 	c_havok_child_agent *agent;
 };
 
 // The original table at 0x4129a8 handles pairs with the wrapper second.
-class c_havok_symmetric_wrapper_agent : public c_havok_wrapper_agent
+class c_havok_wrapper_agent_swapped : public c_havok_wrapper_agent
 {
 public:
-	c_havok_symmetric_wrapper_agent(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager)
+	c_havok_wrapper_agent_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager)
 		: c_havok_wrapper_agent(b, a, input, manager)
 	{
 	}
@@ -49,8 +49,8 @@ public:
 	virtual void get_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
 	virtual void linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
 	virtual void process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	// This slot uses havok_pair_agent_is_symmetric to report the reversed order.
-	virtual void is_symmetric(bool *result);
+	// This slot uses havok_pair_agent_is_swapped to report the reversed order.
+	virtual void is_swapped(bool *result);
 	virtual void update_filter(s_havok_child_query_body const *a, void const *b, void const *input);
 };
 

@@ -20,7 +20,7 @@ struct s_havok_pointer_array
 class c_havok_pointer_array_service : public c_havok_referenced_object
 {
 public:
-	REFERENCED_NEW_2D88A0(0x0c)
+	HAVOK_REFERENCED_NEW(0x0c)
 	s_havok_pointer_array values;
 	virtual ~c_havok_pointer_array_service();
 };
@@ -61,7 +61,7 @@ struct s_havok_text_record_list : s_havok_text_record_buffer
 class c_havok_text_record_service : public c_havok_referenced_object
 {
 public:
-	REFERENCED_NEW_2D88A0(0x13)
+	HAVOK_REFERENCED_NEW(0x13)
 	long unknown8;
 	s_havok_text_record_list records;
 	c_havok_text_record_service() : unknown8(0) {}

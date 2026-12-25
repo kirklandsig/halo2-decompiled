@@ -25,7 +25,7 @@ struct s_bsp3d;
 bool __stdcall structure_change(short bsp_index, bool unload_previous)
 {
     short requested_index = bsp_index;
-    bsp_index = g_current_game_options->index;
+    bsp_index = g_game_globals->active_bsp_index;
     short previous_index = bsp_index;
     bool result = false;
     if (requested_index == NONE || (requested_index >= 0 && requested_index < g_scenario->structure_count))
@@ -40,7 +40,7 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
         if (previous_index != NONE && previous_index != requested_index)
         {
             game_bsp_end();
-            bsp_index = g_current_game_options->index;
+            bsp_index = g_game_globals->active_bsp_index;
         }
         if (g_scenario_loaded_structure != NONE && g_scenario_loaded_structure != requested_index)
         {
@@ -72,7 +72,7 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
                 else
                     g_level_baked_lighting = NULL;
                 g_loaded_level_section = (s_structure_bsp_tag *)g_tag_instances[*(long *)(reference + 0x14) & 0xffff].bytes;
-                g_structure_collision_bsp = *(s_slot_entry_list **)((byte *)g_loaded_level_section + 0x18);
+                g_structure_collision_bsp = *(s_collision_surface_list **)((byte *)g_loaded_level_section + 0x18);
                 g_structure_bsp3d = (s_bsp3d *)g_structure_collision_bsp;
             }
             else

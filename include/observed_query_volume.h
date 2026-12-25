@@ -43,7 +43,7 @@ public:
 	havok_volume_listeners listeners;
 
 	virtual ~c_havok_observed_query_volume();
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 #if GAME_BUILD
 	// The physics world calls every volume through these methods, so the whole game needs them. They are in
 	// the original's table at 0x4137a4 too.
@@ -54,7 +54,7 @@ public:
 	virtual void slot_9();
 #endif
 
-	REFERENCED_NEW_2D88A0(0x2c)
+	HAVOK_REFERENCED_NEW(0x2c)
 };
 
 #endif

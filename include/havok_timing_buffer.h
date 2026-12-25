@@ -13,7 +13,7 @@ extern char *g_havok_timing_buffer_end;
 class c_havok_timing_buffer_owner : public c_havok_referenced_object
 {
 public:
-	REFERENCED_NEW_2D88A0(0x16)
+	HAVOK_REFERENCED_NEW(0x16)
 
 	c_havok_timing_buffer_owner()
 	{

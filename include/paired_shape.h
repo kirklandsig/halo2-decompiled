@@ -28,7 +28,7 @@ struct c_pair_shape : c_shape_query_base
 	c_pair_shape(s_havok_paired_shape_info const &info);
 	virtual ~c_pair_shape();
 
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 	virtual long shape_kind() const;
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
 	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const;

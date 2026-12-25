@@ -997,7 +997,7 @@ bool __stdcall unit_animation_play_name(long unit_index, long name, real blend, 
 	}
 	if (state->overlay_play(channel, 0x803f, name, weapon_class, weapon_type))
 	{
-		if (blend > 0.0f && can_blend && channel->is_unflagged0())
+		if (blend > 0.0f && can_blend && channel->allows_blend_in())
 			object_blend_node_orientations(unit_index, blend);
 		if (output)
 			*output = channel;
@@ -1946,7 +1946,7 @@ bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real r
 		if (type == 7 || special)
 			selection = 3;
 		else if (type == 1)
-			selection = g_current_game_options->mode != 4;
+			selection = g_game_globals->simulation_mode != 4;
 		else if (type == 3 || type == 4 || type == 9)
 			selection = 2;
 		else if (!strong && type == 6)

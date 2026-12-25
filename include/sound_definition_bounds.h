@@ -11,8 +11,7 @@ struct s_sound_definition;
 real __fastcall sound_permutation_sample_count(
 	long definition_index, long pitch_range_index, long permutation_index);
 
-/* Returns the distance beyond which a sound is not heard: that of its class in the sound classes tag if
-   the definition's flag 0x800 is set, or else that of its class in the sound globals. */
+/* Flag 0x800 selects the class distance limit in place of the playback maximum. */
 real __fastcall sound_definition_get_audible_radius(long definition_index);
 
 long __fastcall sound_definition_gain_lower(s_sound_definition const *definition);

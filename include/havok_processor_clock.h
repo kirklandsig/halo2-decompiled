@@ -12,7 +12,7 @@
 class c_havok_processor_clock : public c_havok_reference_base
 {
 public:
-	REFERENCED_NEW_2D88A0(0x13)
+	HAVOK_REFERENCED_NEW(0x13)
 	virtual unsigned __int64 havok_clock_get_ticks();
 	virtual unsigned __int64 havok_clock_get_ticks_per_second();
 };

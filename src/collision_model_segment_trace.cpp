@@ -12,67 +12,14 @@
 #include "matrix4x3.h"
 #include "collision_bsp_queries.h"
 
-struct s_table;
-/* For each region, bytes selects the permutation whose BSPs the iterator visits. position packs four
-   indices for the current BSP, from low byte to high byte. They identify its node (first), its place in
-   the permutation (item), the permutation (sub) and the region (group). */
-struct s_iterator
-{
-	s_table *table;
-	signed char bytes[16];
-	union
-	{
-		dword position;
-		struct
-		{
-			byte first;
-			byte item;
-			byte sub;
-			byte group;
-		};
-	};
-	void *current;
-
-	bool advance();
-};
-
 struct s_mix_output;
 
-struct s_bsp_collision_tree;
-struct s_bsp_trace_result
-{
- real fraction;
- plane3f const *field_4;
- long field_8;
- long field_c;
- long field_10;
- byte field_14;
- byte field_15;
- short field_16;
- long leaf_count;
- long field_1c[256];
-};
-
-struct s_bsp_trace_context
-{
- dword flags;
- s_bsp_collision_tree const *geometry;
- short breakable_surface_count;
- dword const *breakable_surface_mask;
- point3f const *origin;
- vector3f const *direction;
- s_bsp_trace_result *hit_output;
- long previous_leaf_index;
- byte previous_leaf_state;
- long crossing_plane_index;
-};
-
-/* position packs the hit BSP's indices. Here item holds the region, which the iterator calls group. */
+/* The hit keeps the node and region separately as well as in the packed BSP key. */
 struct s_lookup_ray_result
 {
- dword position;
- short node;
- short item;
+ dword bsp_key;
+ short node_index;
+ short region_index;
  s_bsp_trace_result hit;
 };
 
@@ -113,19 +60,19 @@ static inline void transform4x3f_apply_vector(transform4x3f const *matrix, vecto
 // Bit 4 of the flags from collision_flags_to_test_flags skips breakable surfaces. Otherwise they count
 // as intact. The leaf list describes the last BSP tested, even if an earlier BSP supplied the hit.
 // @retail 0x1eff40
-bool collision_model_trace_segment(s_lookup *lookup, long flags, const point3f *point,
+bool collision_model_trace_segment(s_collision_model_lookup *lookup, long flags, const point3f *point,
  const vector3f *direction, s_lookup_ray_result *result)
 {
  s_bsp_trace_result *hit = &result->hit;
  bool found = false;
- s_iterator iterator;
+ s_collision_model_bsp_iterator iterator;
  hit->fraction = FLT_MAX;
- collision_model_bsp_iterator_initialize((dword)lookup->tag_b, (s_mix_output *)&iterator,
-  (s_mix_source *)lookup->tag_a, (signed char *)lookup->region_permutations);
+ collision_model_bsp_iterator_initialize((dword)lookup->collision_model_definition, (s_mix_output *)&iterator,
+  (s_mix_source *)lookup->model_definition, (signed char *)lookup->region_permutations);
  while (iterator.advance())
  {
-  dword position = iterator.position;
-  long node = iterator.position & 0xff;
+  dword position = iterator.bsp_key;
+  long node = iterator.bsp_key & 0xff;
   transform4x3f inverse;
   matrix4x3_invert((const transform4x3f *)lookup->matrices_by_node + node, &inverse);
   point3f local_point;
@@ -134,7 +81,7 @@ bool collision_model_trace_segment(s_lookup *lookup, long flags, const point3f *
   transform4x3f_apply_vector(&inverse, direction, &local_direction);
   s_bsp_trace_context query;
   query.flags = flags;
-  query.geometry = (s_bsp_collision_tree const *)iterator.current;
+  query.geometry = (s_bsp_collision_tree const *)iterator.current_bsp;
   query.breakable_surface_count = 0;
   query.breakable_surface_mask = NULL;
   query.origin = &local_point;
@@ -148,9 +95,9 @@ bool collision_model_trace_segment(s_lookup *lookup, long flags, const point3f *
   query.crossing_plane_index = NONE;
   if (collision_bsp_trace_node(&query, 0, 0.0f, fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction))
   {
-   result->position = position;
-   result->node = (short)node;
-   result->item = iterator.group;
+   result->bsp_key = position;
+   result->node_index = (short)node;
+   result->region_index = iterator.region_index;
    found = true;
   }
  }

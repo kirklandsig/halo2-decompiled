@@ -220,7 +220,7 @@ def test_contact_modifier_builders_against_retail(solver_images, va, name, preci
                 return_from_hook(machine)
 
             hooks = [(0x31bdf0 if original else address(symbols, 'c_havok_default_contact_constraint::build'), contact_build),
-                     (0x1cf380 if original else address(symbols, 'havok_entity_property_2003_get'), property_get)]
+                     (0x1cf380 if original else address(symbols, 'havok_entity_surface_velocity_pointer_get'), property_get)]
             result = bytearray(execute(uc, va if original else address(symbols, name), data,
                                        [PAIR, OUTPUT], JOINT, hooks, precision=precision))
             if not original:

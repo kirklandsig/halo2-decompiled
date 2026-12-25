@@ -618,7 +618,7 @@ On the console a parameter has 4 bytes on the stack whatever its type, and the g
 some functions take a `bool` and read a pointer through its address. The port's compiler keeps a
 copy of the one byte, so a write through that pointer goes astray. No option changes it. The
 answer is a 4-byte type in the game build, which the source has for the actors' slot handlers and the
-command script's call (`src/actor_behavior_x87.cpp`). One call still shortens such an address, the joint
+command script's call (`src/actor_behavior_command_script.cpp`). One call still shortens such an address, the joint
 behaviour's (`joint_choose_behavior`, `src/ai_joint_behaviors.cpp`), and does no harm: the behaviours
 below it take a plain true or false. `compat/narrow_parameters.py` lists the places in the text
 that read more or less than a parameter's type and, with `--casts`, the casts between function types

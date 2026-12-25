@@ -14,7 +14,7 @@
 #include "unit_animation_layers.h"
 #include "unit_requests.h"
 #include "actor_threat_assessment.h"
-#include "actor_behavior_x87.h"
+#include "actor_behavior_command_script.h"
 #include "actor_targeting.h"
 #include "actor_props.h"
 #include "unit_animation_control.h"

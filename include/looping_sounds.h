@@ -14,7 +14,7 @@ struct s_looping_channel_properties;
 /* Sounds without a controller index use the shared fallback. */
 c_synchronized_sound_group *__fastcall looping_sound_controller_from_index(long index);
 
-long __fastcall looping_sound_controller_find_and_reference(long definition_index);
+long __fastcall looping_sound_controller_find_and_reference(long owner_handle);
 void __fastcall looping_sound_controller_release(long index);
 
 /* Advance the shared random sequence once per sound update for each controller in the pool. */
@@ -28,7 +28,7 @@ bool __fastcall looping_sounds_initialize(void);
 bool __fastcall looping_sound_controllers_initialize(void);
 
 void __fastcall looping_sound_controller_update_source(
-	long definition_index, s_sound_source_location const *source);
+	long owner_handle, s_sound_source_location const *source);
 
 /* Resuming playback synchronizes groups that were playing before the pause. At the end of a frame, a new
    group can start as soon as all its sounds are ready. */
@@ -54,7 +54,7 @@ void __fastcall looping_sound_feed_voice(
 /* State 0 starts a loop, 1 continues it and 2 requests a stop. A stop can take several updates while the
    tracks play their endings or fade out. A true result tells the source it can stop updating this loop. */
 bool __fastcall looping_sound_start_or_continue(
-	long definition_index, dword sound_flags, long identifier, long controller_definition_index,
+	long definition_index, dword sound_flags, long identifier, long controller_owner_key,
 	s_sound_source_location *source, long state, dword flags, real fade_duration);
 
 #endif

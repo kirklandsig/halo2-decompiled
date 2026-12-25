@@ -29,7 +29,7 @@ bool game_engine_is_round_active()
 	s_engine_state_globals *g = (s_engine_state_globals *)g_multiplayer_match_state;
 	bool mode_gate_open = false;
 
-	if (g_game_engine_table[g->engine_index] && g->round_state == 1 && (g_current_game_options->mode == 4 || g->requested_round_state == 1))
+	if (g_game_engine_table[g->engine_index] && g->round_state == 1 && (g_game_globals->simulation_mode == 4 || g->requested_round_state == 1))
 		mode_gate_open = true;
 
 	return mode_gate_open;
@@ -41,7 +41,7 @@ bool game_engine_is_team_game()
 	bool result = false;
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = g_current_game_options->variant_flags.bit0;
+		result = g_game_globals->variant_flags.bit0;
 
 	return result;
 }
@@ -64,7 +64,7 @@ PRIVATE __forceinline byte sweep_score_teams()
     byte result = 0;
     if (g_game_engine_table[g_multiplayer_match_state->engine_index])
     {
-        result = ((byte *)g_current_game_options)[0x184] & 1;
+        result = ((byte *)g_game_globals)[0x184] & 1;
         volatile byte observed_teams = result;
     }
     return result;

@@ -151,7 +151,7 @@ void cutscene_draw_overlay(void)
 						/* An empty rectangle selects the default HUD bounds. */
 						if (bounds->right == bounds->left || bounds->bottom == bounds->top)
 							bounds = (short_rectangle2d *)((byte *)g_hud_tag_settings + 0x29c);
-						real seconds_shown = title_state[1] * g_game_time_globals->rate;
+						real seconds_shown = title_state[1] * g_game_time_globals->seconds_per_tick;
 						if (title->fade_in_time > seconds_shown)
 							opacity = seconds_shown / title->fade_in_time;
 						else if (seconds_shown > title->fade_out_start_time)

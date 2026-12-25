@@ -556,7 +556,7 @@ PRIVATE inline bool device_channel_valid(c_animation_channel const *channel)
 /* the length of one game tick in seconds */
 PRIVATE inline real device_tick_length()
 {
-	return g_game_time_globals->rate;
+	return g_game_time_globals->seconds_per_tick;
 }
 
 /* samples a device's two channels */

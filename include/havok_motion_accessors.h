@@ -9,7 +9,7 @@ class c_havok_keyframed_motion : public c_motion_dispatch
 {
 public:
 	c_havok_keyframed_motion(void const *position, void const *orientation);
-	REFERENCED_NEW_2D88A0(0x29)
+	HAVOK_REFERENCED_NEW(0x29)
 	c_havok_keyframed_motion *source;
 
 	virtual void integrate(s_havok_motion_step const *step);
@@ -19,10 +19,10 @@ public:
 	virtual long output_size() { return c_motion_dispatch::output_size(); }
 	virtual long kind() { return 6; }
 	virtual void inertia(__m128 *out) const;
-	virtual void get_inverse_inertia(__m128 *out) const;
+	virtual void get_world_inertia(__m128 *out) const;
 	virtual void set_inertia(float const *) {}
 	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *) {}
-	virtual void inertia_world(__m128 *out) const;
+	virtual void inverse_inertia_local(__m128 *out) const;
 	virtual void inverse_inertia_world(__m128 *out) const;
 	virtual void push_linear_change(__m128 const &) {}
 	virtual void apply_impulse_at(__m128 const &, __m128 const &) {}

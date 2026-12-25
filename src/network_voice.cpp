@@ -875,7 +875,7 @@ void voice_start_engine(void)
 	if (g_voice_globals.initialized)
 	{
 		long mode = g_voice_globals.pool_mode;
-		if (mode == 2 || g_current_game_options->state == 1 && mode == 1)
+		if (mode == 2 || g_game_globals->game_type == 1 && mode == 1)
 		{
 			if (!g_voice_xhv.initialized)
 				voice_xhv_initialize(&g_voice_xhv, mode);
@@ -2005,7 +2005,7 @@ bool voice_game_has_sides(void)
 {
 	bool flag = false;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		flag = TEST_FIELD_BIT(g_current_game_options->variant_flags.bit0);
+		flag = TEST_FIELD_BIT(g_game_globals->variant_flags.bit0);
 	bool other = voice_game_is_juggernaut();
 	if (flag || other)
 		return true;
@@ -2017,7 +2017,7 @@ bool voice_game_has_sides(void)
 bool voice_player_is_in_world(long player_index)
 {
 	bool result = false;
-	if (voice_available() && g_current_game_options && g_current_game_options->is_running)
+	if (voice_available() && g_game_globals && g_game_globals->is_running)
 	{
 		c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
 		if (world)
@@ -2062,7 +2062,7 @@ bool voice_player_is_alive(long player_index)
 				long previous_object = player->previous_unit_index;
 				s_unit_record *object = UNIT_RECORD_AT(previous_object);
 				long elapsed = g_game_time_globals->game_time - object->death_time;
-				real seconds = (real)elapsed * g_game_time_globals->rate;
+				real seconds = (real)elapsed * g_game_time_globals->seconds_per_tick;
 				if (1.0f >= seconds)
 					result = true;
 			}

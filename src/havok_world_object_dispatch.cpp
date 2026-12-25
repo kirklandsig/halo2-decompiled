@@ -98,7 +98,7 @@ struct s_havok_world_option
 // The world uses the first matching type and ignores objects with no match. Installing a filter
 // here also triggers a check of existing collision pairs and volume overlaps.
 // @retail 0x3109b0
-void c_havok_world::v4(dword object)
+void c_havok_world::add_referenced_object(dword object)
 {
 	c_havok_typed_object *owner = (c_havok_typed_object *)object;
 	if (((c_havok_type_check const *)&g_havok_rigid_body_type)->is_in(owner).value)

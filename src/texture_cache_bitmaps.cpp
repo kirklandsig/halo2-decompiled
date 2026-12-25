@@ -123,7 +123,7 @@ s_record_pool *g_texture_cache_requests;
 s_texture_cache_lock *g_texture_cache_first_lock;
 long g_texture_cache_shared_data;
 dword g_bitmap_pages_address;
-s_physical_object *g_texture_cache_physical_memory;
+s_page_cache_allocator *g_texture_cache_physical_memory;
 bool g_texture_cache_map_is_closing;
 bool g_texture_cache_load_failed;
 real g_texture_cache_level_bias;
@@ -1099,7 +1099,7 @@ static inline s_texture_cache_entry *texture_cache_entry_try_get(long datum_inde
 }
 
 /* Returns a block of the cache's memory, or NULL for the index NONE. */
-static inline s_physical_block *texture_cache_block_try_get(s_physical_object *memory, long datum_index)
+static inline s_physical_block *texture_cache_block_try_get(s_page_cache_allocator *memory, long datum_index)
 {
 	s_physical_block *block = NULL;
 

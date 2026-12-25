@@ -25,7 +25,7 @@ public:
 	virtual s_havok_stream_status status() = 0;
 	virtual int write(const void *data, int size) = 0;
 	virtual void flush_stream() = 0;
-	virtual void query(bool *result);
+	virtual void seek_supported(bool *result);
 	virtual long seek(long offset, long origin);
 	virtual long tell() { return -1; }
 };
@@ -50,5 +50,6 @@ public:
 	virtual void flush_stream();
 	int flush();
 };
+// Callers need the inline definition of flush to write the buffer directly.
 #include "../src/havok_buffered_writer_flush.cpp"
 #endif

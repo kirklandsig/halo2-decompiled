@@ -122,7 +122,7 @@ long recorded_animation_get_frames(long object_index)
 
 	if (animation && animation->object_index == object_index)
 	{
-		frames = (real)animation->ticks * g_game_time_globals->rate * 30.0f;
+		frames = (real)animation->remaining_ticks * g_game_time_globals->seconds_per_tick * 30.0f;
 		result = real_to_long(frames);
 	}
 
@@ -213,8 +213,8 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 				if (animation)
 				{
 					animation->object_index = unit_index;
-					animation->remaining_ticks = 0;
-					animation->ticks = recording->length_ticks;
+					animation->unconsumed_ticks = 0;
+					animation->remaining_ticks = recording->length_ticks;
 					animation->cursor = recording->control_stream;
 					animation->version = recording->version - 1;
 					animation->flags &= ~1;
@@ -284,10 +284,10 @@ void recorded_animation_update(void)
 			{
 				bool finished;
 
-				animation->ticks--;
+				animation->remaining_ticks--;
 				finished = !g_recorded_animation_versions_table[animation->version]->apply((s_recorded_animation_directions *)animation->controller,
-					(playback_unit_control_view *)animation->control, &animation->remaining_ticks, &animation->cursor);
-				animation->remaining_ticks++;
+					(playback_unit_control_view *)animation->control, &animation->unconsumed_ticks, &animation->cursor);
+				animation->unconsumed_ticks++;
 				unit_apply_control_state(animation->object_index, animation->control);
 				SET_FLAG(animation->flags, 0, finished);
 			}

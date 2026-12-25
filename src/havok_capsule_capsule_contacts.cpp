@@ -17,7 +17,7 @@ struct s_havok_capsule_capsule_results;
 class c_havok_capsule_capsule_agent : public c_havok_tree_agent_base
 {
 public:
-	REFERENCED_NEW_2D88A0(0x1a)
+	HAVOK_REFERENCED_NEW(0x1a)
 
 	// Each unused contact slot has ID 0xffff.
 	unsigned short indices[3];
@@ -39,7 +39,7 @@ public:
 	virtual void linear_cast(void const *a, void const *b, void const *input, void *collector, void *start);
 	virtual void process_collision(s_havok_capsule_segment_body const *a, s_havok_capsule_segment_body const *b, s_havok_capsule_capsule_update_input const *input, s_havok_capsule_capsule_results *results);
 	virtual void cleanup();
-	virtual void is_symmetric(bool *result);
+	virtual void is_swapped(bool *result);
 	virtual void update_filter(void const *a, void const *b, void const *input);
 #endif
 };
@@ -120,7 +120,7 @@ struct s_havok_capsule_capsule_kept_contact
 	unsigned short id;
 };
 
-ELEMENTS_2D91D0_ALIGNED(s_havok_capsule_capsule_kept_contacts, s_havok_capsule_capsule_kept_contact);
+HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_capsule_capsule_kept_contacts, s_havok_capsule_capsule_kept_contact);
 
 struct s_havok_capsule_capsule_results
 {
@@ -453,7 +453,7 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(s_havok_c
 		{
 			if (*id == 0xffff)
 			{
-				*id = ((c_havok_capsule_capsule_contact_owner *)value)->add_contact(a, b, input, point);
+				*id = ((c_havok_capsule_capsule_contact_owner *)contact_manager)->add_contact(a, b, input, point);
 				if (*id == 0xffff)
 				{
 					goto next;
@@ -468,7 +468,7 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(s_havok_c
 		}
 		else if (*id != 0xffff)
 		{
-			((c_havok_capsule_capsule_contact_owner *)value)->release_id(*id);
+			((c_havok_capsule_capsule_contact_owner *)contact_manager)->release_id(*id);
 			*id = 0xffff;
 		}
 	next:
@@ -480,7 +480,7 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(s_havok_c
 
 #if GAME_BUILD
 // The entries of the virtual table that the class above declares for the PC version. Each passes the call on
-// to the function that the original's table has in that place. is_symmetric gives its answer itself.
+// to the function that the original's table has in that place. is_swapped gives its answer itself.
 #include "pair_agent_base.h"
 
 class c_havok_capsule_capsule_overlap_view
@@ -526,7 +526,7 @@ void c_havok_capsule_capsule_agent::cleanup()
 	((c_havok_three_contact_view *)this)->havok_three_contact_agent_cleanup();
 }
 
-void c_havok_capsule_capsule_agent::is_symmetric(bool *result)
+void c_havok_capsule_capsule_agent::is_swapped(bool *result)
 {
 	*result = false;
 }

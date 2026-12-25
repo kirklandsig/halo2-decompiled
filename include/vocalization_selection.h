@@ -6,14 +6,14 @@
 
 #include "base_definitions.h"
 
-struct s_audio_weighted_entry;
-struct s_audio_queue;
+struct s_vocalization_weighted_entry;
+struct s_vocalization_queue;
 struct s_pair_table;
 union point3f;
 struct s_path_node_position;
 union vector3f;
-struct s_audio_priority_table;
-struct s_audio_selection;
+struct s_vocalization_table;
+struct s_vocalization_selection;
 struct s_output_entry;
 
 /* Prepares the portals of a new BSP: opens all 512, gives the machines the portals they control, and
@@ -21,14 +21,14 @@ struct s_output_entry;
 void machine_portals_initialize_for_bsp(void);
 
 /* Picks a candidate at random by weight and returns its index, or -1 without candidates. */
-short __fastcall vocalization_choose_weighted_candidate(s_audio_weighted_entry *entries, short count);
+short __fastcall vocalization_choose_weighted_candidate(s_vocalization_weighted_entry *entries, short count);
 
 /* Takes the marked lines out of the queue and frees their records. A speaker that still names a freed
    record forgets it. */
-void __fastcall vocalization_queue_release_marked(s_audio_queue *owner);
+void __fastcall vocalization_queue_release_marked(s_vocalization_queue *owner);
 
 /* Inserts a line by start time and delays later lines as needed. */
-bool __fastcall vocalization_queue_insert(s_audio_queue *owner, long node_index);
+bool __fastcall vocalization_queue_insert(s_vocalization_queue *owner, long node_index);
 
 /* Fills in the bindings of the nodes of a placed machine or scenery object. The result is always false. */
 bool __fastcall path_bind_object_nodes(s_pair_table *table, long object_index);
@@ -101,16 +101,16 @@ void __fastcall vocalization_on_playback_start(
 	long record_index, long object_index, short type, long const *target);
 
 void __fastcall vocalization_evaluate_rule(
-	s_audio_priority_table *table, byte const *request, long target_index, long source, long previous_index,
-	long ai_index, short category, short first_state, short second_state, short other_category,
-	s_audio_selection *results, short *count);
+	s_vocalization_table *table, byte const *request, long target_index, long source, long previous_index,
+	long ai_index, short team_relation, short target_type, short source_type, short event_detail,
+	s_vocalization_selection *results, short *count);
 
 /* Collects the lines of all rules of an event type (group_index) that fit the target and the source. The
    rules are told how the two teams stand: 0 neither has one, 3 not hostile, 4 hostile, 5 allies who
    have fallen out. */
 void __fastcall vocalization_collect_event_candidates(
-	short group_index, s_audio_priority_table *table, long target_index, long source_index,
-	long previous_index, long ai_index, short category, s_audio_selection *results, short maximum_count,
+	short group_index, s_vocalization_table *table, long target_index, long source_index,
+	long previous_index, long ai_index, short category, s_vocalization_selection *results, short maximum_count,
 	short *count);
 
 /* Removes a line from the queue because its unit stops saying it. If the listeners have not been told yet,

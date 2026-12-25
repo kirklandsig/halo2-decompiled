@@ -13,13 +13,13 @@
 #include "object_creation.h"
 #include "object_deletion.h"
 
-/* A flock. active_source_mask has a bit for each spawn point that lies in an active cluster. */
+/* A flock. active_spawn_mask has a bit for each spawn point that lies in an active cluster. */
 struct s_flock_spawn_state
 {
 	short field_0;
 	short definition_index;
 	byte field_4[0xc];
-	short active_source_mask;
+	short active_spawn_mask;
 	byte field_12[0x16];
 };
 
@@ -123,7 +123,7 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 	short source_index = flock->definition_index;
 	s_flock_spawn_definition *flock_definition = &definition->flocks[source_index];
 	long object_index = NONE;
-	if (flock_definition->creature_definition_index != NONE && flock_definition->source_count > 0 && flock->active_source_mask > 0)
+	if (flock_definition->creature_definition_index != NONE && flock_definition->source_count > 0 && flock->active_spawn_mask > 0)
 	{
 		real accumulated_weight = 0.0f;
 		real total_weight = 0.0f;
@@ -133,7 +133,7 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 		short chosen_point_index = NONE;
 		for (spawn_point_index = 0; spawn_point_index < flock_definition->source_count; spawn_point_index++)
 		{
-			if (flock->active_source_mask & (1 << spawn_point_index))
+			if (flock->active_spawn_mask & (1 << spawn_point_index))
 			{
 				s_flock_spawn_point *entry = &flock_definition->sources[spawn_point_index];
 				total_weight += entry->weight;
@@ -146,7 +146,7 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 			real selection_weight = total_weight * random_fraction;
 			for (spawn_point_index = 0; spawn_point_index < flock_definition->source_count; spawn_point_index++)
 			{
-				if (flock->active_source_mask & (1 << spawn_point_index))
+				if (flock->active_spawn_mask & (1 << spawn_point_index))
 				{
 					s_flock_spawn_point *entry = &flock_definition->sources[spawn_point_index];
 					accumulated_weight += entry->weight;
@@ -164,7 +164,7 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 			short active_ordinal = 0;
 			for (active_point_index = 0; active_point_index < flock_definition->source_count; active_point_index++)
 			{
-				if (flock->active_source_mask & (1 << active_point_index))
+				if (flock->active_spawn_mask & (1 << active_point_index))
 				{
 					if (chosen_ordinal == active_ordinal)
 					{

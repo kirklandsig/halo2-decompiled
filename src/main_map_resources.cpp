@@ -14,9 +14,9 @@
    The original compiler generates code for the whole program at once, and the order in which
    it first sees some functions reaches as far as the network sessions: with the headers here,
    23 of their functions no longer compile to the console's bytes. */
-struct s_physical_object;
-void physical_memory_flush(s_physical_object *physical);
-extern s_physical_object *g_animation_cache_physical_memory;
+struct s_page_cache_allocator;
+void physical_memory_flush(s_page_cache_allocator *physical);
+extern s_page_cache_allocator *g_animation_cache_physical_memory;
 extern s_record_pool *g_animation_cache_loads;
 extern s_record_pool *g_animation_cache_requests;
 extern bool g_animation_cache_initialized;
@@ -72,9 +72,9 @@ void animation_cache_deactivate(void);
 void cache_files_dispose_map(void);
 
 struct s_bsp3d;
-struct s_slot_entry_list;
+struct s_collision_surface_list;
 extern s_bsp3d *g_structure_bsp3d;
-extern s_slot_entry_list *g_structure_collision_bsp;
+extern s_collision_surface_list *g_structure_collision_bsp;
 long g_loaded_scenario_datum = NONE;
 
 static inline long current_language()
@@ -186,32 +186,37 @@ void main_map_unload_caches(void)
 }
 #pragma inline_depth(255)
 
-/* main_change_map passes the start options here. The version field reads the game type
-   and the type field reads the simulation mode. */
-struct s_saved_game_header
+/* The start options select the memory stage and supply the main menu's opening reason. */
+struct s_game_options
 {
-	long version;
-	char type;
-	byte unknown05[0x12c - 5];
+	long game_type;
+	char simulation_mode;
+	bool has_network_session;
+	byte unknown06[0x1c - 6];
+	char map_path[0x104];
+	byte unknown120[0x12c - 0x120];
 	bool is_cooperative;
+	byte unknown12d[0x264 - 0x12d];
+	long menu_reason;
+	byte unknown268[0x1118 - 0x268];
 };
 
 // Campaigns outside simulation modes 4 and 5 use stages 2 and 3 online or 4 and 5 offline.
 // The higher stage in each pair is for cooperative play. All other cases use stage 1.
 // @retail 0x18eeb0
-long game_memory_select_stage(s_saved_game_header const *header)
+long game_memory_select_stage(s_game_options const *options)
 {
 	long result = 1;
 
-	if (header && header->version == 1 && !(header->type >= 4 && header->type <= 5))
+	if (options && options->game_type == 1 && !(options->simulation_mode >= 4 && options->simulation_mode <= 5))
 	{
 		if (online_logon_connected())
 		{
-			result = (header->is_cooperative != 0) + 2;
+			result = (options->is_cooperative != 0) + 2;
 		}
 		else
 		{
-			result = (header->is_cooperative != 0) + 4;
+			result = (options->is_cooperative != 0) + 4;
 		}
 	}
 	return result;
@@ -229,9 +234,9 @@ long g_game_memory_stage;
 // Maps that use the same stage share the subsystem allocations. A change of stage
 // releases the old heap between the cleanup and startup callbacks.
 // @retail 0x18ef00
-void game_memory_switch_stage(s_saved_game_header const *header)
+void game_memory_switch_stage(s_game_options const *options)
 {
-	long stage = game_memory_select_stage(header);
+	long stage = game_memory_select_stage(options);
 
 	if (g_game_memory_stage != stage)
 	{
@@ -260,19 +265,6 @@ void game_memory_switch_stage(s_saved_game_header const *header)
 	}
 }
 
-/* In the 0x1118-byte game options, the main menu uses the field named difficulty
-   to pass the reason for opening the menu to window_manager_open_initial_screen. */
-struct s_game_options
-{
-	long game_type;
-	byte unknown04;
-	bool has_network_session;
-	byte unknown06[0x1c - 6];
-	char map_file_name[0x104];
-	byte unknown120[0x264 - 0x120];
-	long difficulty;
-	byte unknown268[0x1118 - 0x268];
-};
 
 struct s_session_options;
 void game_options_set_defaults(s_game_options *options);
@@ -287,13 +279,13 @@ void main_request_map_change(s_game_options const *options);
 void __stdcall main_menu_request(long reason)
 {
 	s_game_options options;
-	if (!g_current_game_options || !g_current_game_options->is_running || g_current_game_options->state != 3)
+	if (!g_game_globals || !g_game_globals->is_running || g_game_globals->game_type != 3)
 	{
 		game_options_set_defaults(&options);
 		options.game_type = 3;
-		strncpy(options.map_file_name, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options.map_file_name));
-		options.map_file_name[sizeof(options.map_file_name) - 1] = 0;
-		options.difficulty = reason;
+		strncpy(options.map_path, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options.map_path));
+		options.map_path[sizeof(options.map_path) - 1] = 0;
+		options.menu_reason = reason;
 		session_options_add_local_players(1, (s_session_options *)&options);
 		main_request_map_change(&options);
 	}
@@ -333,7 +325,7 @@ void main_request_map_change(s_game_options const *options)
 			{
 				return;
 			}
-			if (options->game_type == 3 && options->difficulty >= 2 && options->difficulty <= 6)
+			if (options->game_type == 3 && options->menu_reason >= 2 && options->menu_reason <= 6)
 			{
 				return;
 			}
@@ -353,8 +345,8 @@ void main_menu_build_game_options(s_game_options *options, long value)
 {
 	game_options_set_defaults(options);
 	options->game_type = 3;
-	string_copy_bounded(options->map_file_name, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options->map_file_name));
-	options->difficulty = value;
+	string_copy_bounded(options->map_path, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options->map_path));
+	options->menu_reason = value;
 	session_options_add_local_players(1, (s_session_options *)options);
 }
 

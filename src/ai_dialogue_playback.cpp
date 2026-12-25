@@ -10,23 +10,22 @@
 #include "ai_dialogue_playback.h"
 #include "sound_impulse_playback.h"
 
-/* The sound of a line for speakers of one dialogue definition (0x10 bytes). name is a playback label, which
-   sound_platform_playback_from_label turns into the way the sound is played. */
+/* The variant supplies a sound and the label that selects its platform playback. */
 struct s_vocalization_variant
 {
 	long dialogue_name;
 	long unknown04;
 	long sound_index;
-	long name;
+	long playback_label;
 };
 
-/* a line in the ai dialogue globals (0x10 bytes) with its variants; default_name is a playback label */
+/* A line and its default playback label in the AI dialogue globals. */
 struct s_vocalization
 {
-	long name;
+	long line_name;
 	long variant_count;
 	s_vocalization_variant *variants;
-	long default_name;
+	long default_playback_label;
 };
 
 /* the ai dialogue globals tag */
@@ -58,19 +57,19 @@ struct s_globals_tag_dialogue_view
 	byte *elements;
 };
 
-/* The dialogue state of a unit, dialogue_offset bytes into the unit. name is its playback label. */
+/* The dialogue state of a unit, dialogue_offset bytes into the unit. */
 struct s_unit_dialogue_view
 {
 	long dialogue_definition_index;
 	long unknown04;
-	long name;
+	long playback_label;
 };
 
 /* the dialogue definition tag of a unit */
 struct s_dialogue_definition_view
 {
 	byte unknown00[0x14];
-	long name;
+	long dialogue_name;
 };
 
 struct s_ai_dialogue_speaker_unit
@@ -86,13 +85,13 @@ struct s_ai_dialogue_object_header
 };
 
 /* replaces the playback label if the value is one at all (neither 0 nor NONE) */
-inline void dialogue_name_override(long *name, long value)
+inline void dialogue_name_override(long *playback_label, long value)
 {
 	if (value != 0 && value != NONE)
-		*name = value;
+		*playback_label = value;
 }
 
-#define TAG_GET_291EA0(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
+#define AI_DIALOGUE_TAG_GET(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 
 // Returns true if the first variant matching the unit's dialogue definition has a sound.
 // The command script waits for the line. With script_index NONE the actor holds fire for that long.
@@ -119,46 +118,46 @@ bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_i
 				for (short i = 0; i < globals->vocalization_count; i++)
 				{
 					s_vocalization *vocalization = &globals->vocalizations[i];
-					if (vocalization->name == line_name)
+					if (vocalization->line_name == line_name)
 					{
 						s_globals_tag_dialogue_view *globals_tag = (s_globals_tag_dialogue_view *)g_globals_tag;
-						long default_name = 0;
+						long default_playback_label = 0;
 						if (globals_tag && globals_tag->count > 0)
 						{
 							/* Written this way to match the original's code. */
 							byte *elements = globals_tag->elements;
 							byte *&element = elements;
-							default_name = *(long *)(element + 0x68);
+							default_playback_label = *(long *)(element + 0x68);
 						}
 
-						long name = NONE;
-						dialogue_name_override(&name, vocalization->default_name);
-						if (name == NONE || name == 0)
-							name = default_name;
+						long playback_label = NONE;
+						dialogue_name_override(&playback_label, vocalization->default_playback_label);
+						if (playback_label == NONE || playback_label == 0)
+							playback_label = default_playback_label;
 
 						s_ai_dialogue_speaker_unit *unit = ((s_ai_dialogue_object_header *)g_object_headers->data)[actor->unit_index & 0xffff].object;
 						s_unit_dialogue_view *dialogue = (s_unit_dialogue_view *)((byte *)unit + unit->dialogue_offset);
 						if (dialogue->dialogue_definition_index == NONE)
 							break;
 
-						long unit_name = dialogue->name;
+						long unit_playback_label = dialogue->playback_label;
 						s_dialogue_definition_view *definition = (s_dialogue_definition_view *)tags[dialogue->dialogue_definition_index & 0xffff].bytes;
-						dialogue_name_override(&name, unit_name);
-						if (name == NONE || name == 0)
-							name = unit_name;
+						dialogue_name_override(&playback_label, unit_playback_label);
+						if (playback_label == NONE || playback_label == 0)
+							playback_label = unit_playback_label;
 
 						for (short j = 0; j < vocalization->variant_count; j++)
 						{
 							s_vocalization_variant *variant = &vocalization->variants[j];
-							if (variant->dialogue_name == definition->name)
+							if (variant->dialogue_name == definition->dialogue_name)
 							{
 								if (variant->sound_index == NONE)
 									break;
 								/* Written this way to match the original's code. */
-								dialogue_name_override(&name, variant->name);
-								dialogue_name_override(&name, variant->name);
+								dialogue_name_override(&playback_label, variant->playback_label);
+								dialogue_name_override(&playback_label, variant->playback_label);
 
-								real seconds = ai_play_sound_and_wait(actor_index, script_index, name, variant->sound_index, 1.0f, 1.0f);
+								real seconds = ai_play_sound_and_wait(actor_index, script_index, playback_label, variant->sound_index, 1.0f, 1.0f);
 								if (duration)
 									*duration = seconds;
 								result = true;
@@ -189,19 +188,19 @@ bool ai_dialogue_play_object_line(long object_index, long line_name, real *durat
 		long globals_index = scenario->dialogue_tag_references[0].index;
 		if (globals_index != NONE)
 		{
-			s_ai_dialogue_globals *globals = TAG_GET_291EA0(s_ai_dialogue_globals, globals_index);
+			s_ai_dialogue_globals *globals = AI_DIALOGUE_TAG_GET(s_ai_dialogue_globals, globals_index);
 			for (short i = 0; i < globals->vocalization_count; i++)
 			{
 				s_vocalization *vocalization = &globals->vocalizations[i];
-				if (vocalization->name == line_name)
+				if (vocalization->line_name == line_name)
 				{
-					long name = vocalization->default_name;
+					long playback_label = vocalization->default_playback_label;
 					if (vocalization->variant_count > 0)
 					{
 						s_vocalization_variant *variant = &vocalization->variants[0];
-						if (variant->name != 0 && variant->name != NONE)
-							name = variant->name;
-						sound_impulse_slot_play_permutation(variant->sound_index, object_index, 1.0f, g_sound_source_default_gain, g_sound_source_default_gain, name, (long)duration);
+						if (variant->playback_label != 0 && variant->playback_label != NONE)
+							playback_label = variant->playback_label;
+						sound_impulse_slot_play_permutation(variant->sound_index, object_index, 1.0f, g_sound_source_default_gain, g_sound_source_default_gain, playback_label, (long)duration);
 						result = true;
 					}
 					break;

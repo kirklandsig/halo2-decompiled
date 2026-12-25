@@ -93,7 +93,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
                         s_actor_object_observation *updated_state = prop_state_get_from_ref((s_prop_datum *)prop);
                         /* Different path node bindings trigger a search even if only one point moves with
                            an object. */
-                        should_reposition = actor->location.point.output_index != updated_state->output_index;
+                        should_reposition = actor->path_location.point.output_index != updated_state->output_index;
                     }
                 }
             }

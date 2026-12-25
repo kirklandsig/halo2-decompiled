@@ -65,7 +65,7 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual long count() { return 0; }
+	virtual long shape_kind() { return 0; }
 	// The tolerance expands the bounds after the transform.
 	virtual void bounds(c_query_transform const *transform, float tolerance, s_havok_mopp_cast_box *out) const {}
 };
@@ -97,12 +97,12 @@ struct s_havok_mopp_cast_input
 class c_havok_swept_shape_type;
 struct s_havok_sweep_grid_holder;
 
-// Start and end trace the box centre. The direction field holds the padded half extents.
+// The endpoints trace the box centre and the half extents include padding.
 struct s_havok_grid_sweep_input
 {
 	__m128 start;
 	__m128 end;
-	__m128 direction;
+	__m128 half_extents;
 	s_havok_mopp_cast_input const *cast;
 	c_havok_swept_shape_type **swept_body;
 	s_havok_sweep_grid_holder **holder;
@@ -116,7 +116,7 @@ public:
 	char unknown0[0x10];
 	s_havok_sweep_grid const *grid;
 	float inverse_cell_size;
-	long count;
+	long swept_shape_type;
 	float field_1c;
 	float field_20;
 	long field_24;
@@ -153,7 +153,7 @@ void __cdecl havok_mopp_query_linear_cast(void const *a, void const *b, void con
 	walk.end = _mm_add_ps(walk.start, path.value);
 	walk.swept_body = (c_havok_swept_shape_type **)first;
 	walk.holder = (s_havok_sweep_grid_holder **)second;
-	walk.direction = _mm_add_ps(_mm_mul_ps(havok_vector_splat(0.5f), _mm_sub_ps(bounds.maximum, bounds.minimum)), _mm_set1_ps(cast->tolerance));
+	walk.half_extents = _mm_add_ps(_mm_mul_ps(havok_vector_splat(0.5f), _mm_sub_ps(bounds.maximum, bounds.minimum)), _mm_set1_ps(cast->tolerance));
 	walk.cast = cast;
 	c_havok_grid_sweep_walker walker;
 	walker.havok_grid_sweep_box(&walk, (long)collector, (long)second_collector);

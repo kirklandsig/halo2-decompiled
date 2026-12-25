@@ -16,7 +16,7 @@
 #include "vector_products.h"
 #include "squads.h"
 
-#include "actor_behavior_x87.h"
+#include "actor_behavior_command_script.h"
 #include "bipeds.h"
 #include "actor_behavior.h"
 #include "command_scripts.h"
@@ -738,7 +738,7 @@ void actor_behavior_get_child_priority(long owner_index, s_action_request *reque
 		{
 			long last = owner->times[timer];
 
-			if (last != NONE && !((real)(time->game_time - last) * g_game_time_globals->rate > request->seconds))
+			if (last != NONE && !((real)(time->game_time - last) * g_game_time_globals->seconds_per_tick > request->seconds))
 				return;
 		}
 		else
@@ -1128,12 +1128,12 @@ short actor_behavior_choose_looping(long actor_index, long argument, short level
 /* An earlier child needs priority above 1 to override the running child's decision to continue or hand
    over to another behavior. The caller passes the new slot's address in active, so it is read as a long. */
 // @retail 0x1a79e0
-short __stdcall actor_behavior_choose_prioritized(long actor_index, short level, t_slot_choice_argument active)
+short __stdcall actor_behavior_choose_prioritized(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
 	short count = 0;
 	s_slot *slot = actor_slot_get(actor_index, level);
 	short selected_type;
-	short result = actor_behavior_evaluate_child(actor_index, level, *(long *)&active, &selected_type);
+	short result = actor_behavior_evaluate_child(actor_index, level, *(long *)&candidate_slot, &selected_type);
 
 	if (result == g_actor_behavior_result_abort)
 		return g_actor_behavior_result_none;
@@ -1142,7 +1142,7 @@ short __stdcall actor_behavior_choose_prioritized(long actor_index, short level,
 	short score;
 	short index;
 	s_action_node **nodes = actor_behavior_get_children(actor_index, slot->type, &valid, &count);
-	short choice = actor_behavior_choose_best_child(actor_index, nodes, 0, selected_type == NONE ? count : slot->child_index, slot, *(long *)&active, selected_type, valid, false, &score, &index);
+	short choice = actor_behavior_choose_best_child(actor_index, nodes, 0, selected_type == NONE ? count : slot->child_index, slot, *(long *)&candidate_slot, selected_type, valid, false, &score, &index);
 
 	if ((result == g_actor_behavior_result_none && score > 0) || score > 1)
 	{
@@ -2207,7 +2207,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 	}
 }
 
-struct s_entry_pair;
+struct s_weapon_target_reference;
 #include "vector_magnitudes.h"
 
 static inline void vector3f_interpolate(vector3f const *a, vector3f const *b, real t, vector3f *result)
@@ -2238,13 +2238,13 @@ struct s_view_ray_collision
 // primary or secondary weapon score. Returns true at full strength unless the seated player's cone clips
 // the shot. In modes 4 and 5, flag bit 1 aims directly at the stored point and returns true immediately.
 // @retail 0x1a4c00
-bool player_adjust_shot_direction(long player_index, s_entry_pair *pair, bool primary, point3f *point, vector3f *direction)
+bool player_adjust_shot_direction(long player_index, s_weapon_target_reference *marker_target, bool primary, point3f *point, vector3f *direction)
 {
 	bool result = false;
-	s_object_marker_target const *target = (s_object_marker_target const *)pair;
+	s_object_marker_target const *target = (s_object_marker_target const *)marker_target;
 	s_player_view *player = &((s_player_view *)g_player_records->data)[player_index & 0xffff];
 	long unit_index = unit_get_aiming_object(player->unit_index);
-	long mode = g_current_game_options->mode;
+	long mode = g_game_globals->simulation_mode;
 
 	if (mode >= 4 && mode <= 5 && (target->flags & 2))
 	{

@@ -299,8 +299,8 @@ and the source has to give both:
 | Parent's tag data `+0x1cc` | The seat elements (`UNIT_SEATS`, `src/unit_object_type.cpp:272`): `s_unit_seat_definition` (`include/units.h:16`, 0xb0 bytes), indexed by `parent_seat_index`. Its first dword is `flags`, and the bit tested is `is_boarding_seat` (`include/units.h:11`) (`0x14fa97`–`0x14faa3`). The count at `+0x1c8` (`UNIT_SEAT_COUNT`) is not read: the seat index is only tested against NONE (`0x14fa5c`), with no bounds check, so a bounds check in the source would not match |
 | Weapon's tag data `+0x12c` | The flags of `s_weapon_definition` (`src/weapons.cpp:100`). `blocks_grenade_input` (line 117) suppresses the grenade (`0x14fe43`–`0x14fe4f`). This is not the bit the repository names `prevents_grenade_throwing`, which is bit 6 (line 111). `flag3` (line 108) allows the index copy when hand 1 holds no slot (`0x14ff10`–`0x14ff1c`). `flag18`, `flag24` and `flag28` are read through `src/weapons.cpp`'s functions |
 | `[g_globals_tag + 0xf4]` | A settings block (`s_vehicle_flip_settings`, `src/vehicle_overturn_test.cpp:21`, names only `+0x70`). The counters read the reals at `+0x20` (delay, seconds), `+0x24` (duration, seconds), `+0x28` (rate), `+0x30` (dead zone) and `+0x34` (half-angle, degrees) (`0x14ff6e`–`0x14ffc4`, `0x150011`, `0x15001c`, `0x150034`). `biped_get_speed_scale` reads `+0x20`, `+0x24`, `+0x28` and `+0x2c` |
-| `g_current_game_options` (`s_game_options_view`) | `state` at `+8`: 2 skips the counters and enables `player_marker_set_activity` (`0x14fb77`, `0x14ff55`). `mode` at `+0xc`: 4 skips the board request (`0x14fab8`), and replaces the exit request with `simulation_event_request_vehicle_exit`'s network event (`0x14fb3b`) |
-| `g_game_time_globals` (`s_game_time_globals`) | `ticks_per_second` at `+2`, the ticks per second (short), for every seconds-to-ticks rounding; `rate` at `+4`, times the tick count, for the five seconds (`0x150281`) |
+| `g_game_globals` (`s_game_globals`) | `game_type` at `+8`: 2 skips the counters and enables `player_marker_set_activity` (`0x14fb77`, `0x14ff55`). `simulation_mode` at `+0xc`: 4 skips the board request (`0x14fab8`), and replaces the exit request with `simulation_event_request_vehicle_exit`'s network event (`0x14fb3b`) |
+| `g_game_time_globals` (`s_game_time_globals`) | `ticks_per_second` at `+2`, the ticks per second (short), for every seconds-to-ticks rounding; `seconds_per_tick` at `+4`, times the tick count, for the five seconds (`0x150281`) |
 | `g_player_control_globals` (`s_player_control_globals_view`; `s_view_globals` in `src/player_interaction.cpp`) | The entries (0x94 bytes, from `+0x14`), indexed by the player's `user_index`. `s_player_control_view` (`include/globals.h:1113`) leaves these offsets unnamed; `s_view_entry` (`src/player_interaction.cpp:70`) names them `index28`, `is_weapon_switch_held` and `suppress_weapon_switch`. Its inline `clear_flags()` (line 79) is exactly the update here: if `is_weapon_switch_held`, set `suppress_weapon_switch`; then `index28` = NONE (`0x14f933`–`0x14f957`, `0x14f9a2`–`0x14f9c6`) |
 
 ### Constants
@@ -489,7 +489,7 @@ index × 0xb0 (`0x14fa8a`, `0x14fa9d`): `UNIT_SEATS(definition)[seat]`.
 
 ### Game state 2 (`0x14fb72`–`0x14fba2`)
 
-When `g_current_game_options`'s `state` is 2 (`0x14fb77`):
+When `g_game_globals->game_type` is 2 (`0x14fb77`):
 
 - Buttons bit 7 calls `player_marker_set_activity` (`0x14fb8c`) with the player in `eax`
   and 5 in `cl`.
@@ -680,7 +680,7 @@ So `sprint_ticks` counts the ticks of pushing forward, which fill the meter, and
      (`0x150256`), `+0x188` = the low word of `target_marker_index` (`0x15025c`,
      `0x1502b9`) and `+0x18c` = 0 (`0x1502c0`).
    - Otherwise, if the player's `+0x184` is not NONE (`0x150262`), `+0x18c`
-     grows by 1 (`0x15026a`–`0x150277`). When it × `g_game_time_globals`'s `rate`
+     grows by 1 (`0x15026a`–`0x150277`). When it × `g_game_time_globals->seconds_per_tick`
      (`0x150281`) exceeds 5.0 (`0x150286`), `+0x184` and `+0x188` = NONE and
      `+0x18c` = 0 (`0x150290`–`0x15029d`). It then returns from `0x1502ad`,
      with `pop edi` already done at `0x15028f`.

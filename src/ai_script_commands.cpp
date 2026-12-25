@@ -29,7 +29,7 @@
 #include "actor_unit_management.h"
 #include "object_vitality_floor.h"
 #include "object_queries.h"
-#include "actors_sse.h"
+#include "actor_location_and_unit_state.h"
 #include "squad_management.h"
 #include "squad_initialization.h"
 #include "swarm.h"
@@ -39,7 +39,7 @@
 #include "simulation_entity_create.h"
 #include "actor_behavior_vehicle_enter.h"
 #include "unit_seat_filters.h"
-#include "actor_behavior_x87.h"
+#include "actor_behavior_command_script.h"
 #include "actor_behavior.h"
 #include "unit_requests.h"
 #include "fullscreen_passes.h"
@@ -538,9 +538,9 @@ void ai_suppress_squad_hearing(long ai_index, bool flag)
 	}
 }
 
-PRIVATE __forceinline void squad_set_perception_suppressed(s_squad_datum *squad, bool is_suppressed)
+PRIVATE __forceinline void squad_set_blind(s_squad_datum *squad, bool is_blind)
 {
-    if (is_suppressed)
+    if (is_blind)
         squad->is_blind = true;
     else
         squad->is_blind = false;
@@ -548,7 +548,7 @@ PRIVATE __forceinline void squad_set_perception_suppressed(s_squad_datum *squad,
 
 // Makes the selected squads or a single actor blind, or lets them see again.
 // @retail 0x2739d0
-void ai_set_perception_suppressed(long ai_index, bool flag)
+void ai_set_blind(long ai_index, bool is_blind)
 {
 	if (ai_index != NONE)
 	{
@@ -562,7 +562,7 @@ void ai_set_perception_suppressed(long ai_index, bool flag)
 			while (ai_squad_iterator_next(&iterator))
 				{
                 if (g_ai_shared_state->active)
-                    squad_set_perception_suppressed(squad_get(iterator.squad_index), flag);
+                    squad_set_blind(squad_get(iterator.squad_index), is_blind);
             }
 			break;
 		}
@@ -571,7 +571,7 @@ void ai_set_perception_suppressed(long ai_index, bool flag)
 		{
 			long actor_index = ai_index_resolve_actor(ai_index);
 			if (actor_index != NONE)
-				actor_datum_get(actor_index)->is_blind = flag;
+				actor_datum_get(actor_index)->is_blind = is_blind;
 			break;
 		}
 		}
@@ -610,8 +610,8 @@ struct s_ai_prop_event_view
 	byte unknown00[4];
 	long actor_index;
 	byte unknown08[0x1c - 8];
-	short state;
-	short timer;
+	short recent_event_type;
+	short event_remaining_ticks;
 	byte unknown20[0x34 - 0x20];
 	long next_member_index;
 	byte unknown38[0x3c - 0x38];
@@ -679,8 +679,8 @@ void ai_reveal_object_to_squad(long ai_index, long object_index)
 						s_ai_prop_event_view *member = &((s_ai_prop_event_view *)g_prop_references->data)[member_index & 0xffff];
 						if (actor_datum_get(member->actor_index)->squad_index == squad_index)
 						{
-							member->state = 3;
-							member->timer = (short)ai_seconds_to_ticks_round(5.0f);
+							member->recent_event_type = 3;
+							member->event_remaining_ticks = (short)ai_seconds_to_ticks_round(5.0f);
 						}
 						member_index = member->next_member_index;
 					}
@@ -759,7 +759,7 @@ struct s_actor_squad_transfer_view
 	byte unknown000[0x20];
 	long next_actor_index;
 	byte unknown024[0x34 - 0x24];
-	long squad_index;
+	long previous_squad_index;
 };
 
 // Checks whether an ai index names the given squad or a group that contains it. Never true for an actor or a
@@ -805,16 +805,16 @@ void ai_transfer_to_squad(long ai_index, long squad_index)
 	while (actor_index != NONE)
 	{
 		s_actor_squad_transfer_view *actor = (s_actor_squad_transfer_view *)actor_datum_get(actor_index);
-		if (actor->squad_index != NONE)
+		if (actor->previous_squad_index != NONE)
 		{
 			bool in_ai = false;
 			switch (ai_index_get_type(ai_index))
 			{
 			case _ai_index_type_squad:
-				in_ai = actor->squad_index == (ai_index & 0xffff);
+				in_ai = actor->previous_squad_index == (ai_index & 0xffff);
 				break;
 			case _ai_index_type_squad_group:
-				in_ai = squad_is_in_group(actor->squad_index, ai_index & 0xffff);
+				in_ai = squad_is_in_group(actor->previous_squad_index, ai_index & 0xffff);
 				break;
 			case _ai_index_type_actor:
 			case _ai_index_type_starting_location:
@@ -822,7 +822,7 @@ void ai_transfer_to_squad(long ai_index, long squad_index)
 				break;
 			}
 			if (in_ai)
-				actor->squad_index = squad_index;
+				actor->previous_squad_index = squad_index;
 		}
 		actor_index = actor->next_actor_index;
 	}
@@ -1229,8 +1229,8 @@ void ai_create_team_alliance(short team_a, short team_b)
 			real decay_seconds[4] = { 10.0f, 15.0f, 40.0f, 90.0f };
 			long difficulty;
 
-			if (g_current_game_options->state == 1)
-				difficulty = g_current_game_options->difficulty;
+			if (g_game_globals->game_type == 1)
+				difficulty = g_game_globals->difficulty;
 			else
 				difficulty = 1;
 			player_alliance = true;
@@ -2351,7 +2351,7 @@ bool ai_is_command_script_running(long ai_index, long name_index)
 	s_actor_datum *actor = ai_actor_iterator_next(&iterator);
 	while (actor)
 	{
-		if (actor->active_command_script_index != NONE && command_script_get(actor->active_command_script_index)->name_index == name_index)
+		if (actor->active_command_script_index != NONE && command_script_get(actor->active_command_script_index)->script_index == name_index)
 		{
 			result = true;
 			break;
@@ -2371,11 +2371,11 @@ bool ai_has_command_script_queued(long ai_index, long name_index)
 	s_actor_datum *actor = ai_actor_iterator_next(&iterator);
 	while (actor)
 	{
-		long script_index = actor->command_script_index;
+		long script_index = actor->first_command_script_index;
 		while (script_index != NONE)
 		{
 			s_command_script *script = command_script_get(script_index);
-			if (script->name_index == name_index)
+			if (script->script_index == name_index)
 			{
 				result = true;
 				break;
@@ -2400,7 +2400,7 @@ short ai_command_script_count(long ai_index)
 		long actor_index = ai_index_resolve_actor(ai_index);
 		if (actor_index != NONE)
 		{
-			long script_index = actor_datum_get(actor_index)->command_script_index;
+			long script_index = actor_datum_get(actor_index)->first_command_script_index;
 			while (script_index != NONE)
 			{
 				script_index = command_script_get(script_index)->next_index;
@@ -2597,15 +2597,15 @@ void command_script_approach_object(long object_index, real a, real b, real c)
 		{
 			s_command_script *target = command_script_get(script_index);
 
-			((s_command_script volatile *)target)->has_look_target = true;
-			((s_command_script volatile *)target)->has_aim_target = false;
+			((s_command_script volatile *)target)->has_aim_target = true;
+			((s_command_script volatile *)target)->has_look_target = false;
 			((s_command_script volatile *)target)->lowers_weapon = false;
-			target->look_target_type = 1;
-			target->look_target_index = object_index;
+			target->aim_target_type = 1;
+			target->aim_target_index = object_index;
 			s_command_script *aim_script = command_script_get(script_index);
-			aim_script->has_aim_target = true;
-			aim_script->aim_target_type = 1;
-			aim_script->aim_target_index = object_index;
+			aim_script->has_look_target = true;
+			aim_script->look_target_type = 1;
+			aim_script->look_target_index = object_index;
 			target->should_face_target = true;
 			target->lowers_weapon = true;
 		}
@@ -2716,8 +2716,8 @@ void __stdcall ai_reveal_target_actors(long ai_index, long target_ai_index)
 						if (matches)
 						{
 							s_ai_prop_event_view *update = &((s_ai_prop_event_view *)g_prop_references->data)[member_index & 0xffff];
-							update->state = 3;
-							update->timer = (short)ai_seconds_to_ticks_round(5.0f);
+							update->recent_event_type = 3;
+							update->event_remaining_ticks = (short)ai_seconds_to_ticks_round(5.0f);
 						}
 						member_index = member->next_member_index;
 					}
@@ -2826,7 +2826,7 @@ PRIVATE __forceinline long vehicle_resolve_controlling_parent(long object_index)
 // @retail 0x274470
 short __stdcall ai_board_squad_vehicles(long ai_index)
 {
-	struct { s_vehicle_enter_slot motion_sample; s_ai_actor_iterator boarding_iterator; } walk;
+	struct { s_vehicle_enter_slot enter_slot; s_ai_actor_iterator boarding_iterator; } walk;
 	dword unavailable_seats[10];
 	s_object_seat seats[320];
 	short seat_count = 0;
@@ -2917,16 +2917,16 @@ short __stdcall ai_board_squad_vehicles(long ai_index)
 		if (nearest_actor_index != NONE)
 		{
 
-			memset(&walk.motion_sample, 0, sizeof(walk.motion_sample));
-			walk.motion_sample.seat_index = target_seat_index;
-			walk.motion_sample.near_radius = 3.402823466e38f;
-			walk.motion_sample.far_radius = 3.402823466e38f;
-			walk.motion_sample.vehicle_index = target_object_index;
-			walk.motion_sample.requires_reach_check = false;
-			walk.motion_sample.can_change_seats = false;
-			walk.motion_sample.has_vehicle_target = true;
-			walk.motion_sample.is_entry_forced = true;
-			if (actor_behavior_start_at_level(nearest_actor_index, 0x4c, (s_slot *)&walk.motion_sample, 1))
+			memset(&walk.enter_slot, 0, sizeof(walk.enter_slot));
+			walk.enter_slot.seat_index = target_seat_index;
+			walk.enter_slot.near_radius = 3.402823466e38f;
+			walk.enter_slot.far_radius = 3.402823466e38f;
+			walk.enter_slot.vehicle_index = target_object_index;
+			walk.enter_slot.requires_reach_check = false;
+			walk.enter_slot.can_change_seats = false;
+			walk.enter_slot.has_vehicle_target = true;
+			walk.enter_slot.is_entry_forced = true;
+			if (actor_behavior_start_at_level(nearest_actor_index, 0x4c, (s_slot *)&walk.enter_slot, 1))
 			{
 				assigned_count++;
 				free_actor_count--;

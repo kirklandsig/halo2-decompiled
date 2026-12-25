@@ -27,7 +27,7 @@ struct s_havok_service_array
 class c_havok_array_service : public c_havok_referenced_object
 {
 public:
-	REFERENCED_NEW_2D88A0(0x13)
+	HAVOK_REFERENCED_NEW(0x13)
 
 	s_havok_service_array items;
 };

@@ -234,11 +234,9 @@ bool path_project_onto_marker(s_object_marker const *marker, point3f const *posi
     return true;
 }
 
-// Picks the upright leap marker of an object whose start is nearest to the actor and copies it to path, which
-// is an s_object_marker. point, if given, gets the point of its span nearest to the actor; distance is the
-// margin to keep from the span's ends. False when the object has no such marker.
+// Copies the nearest upright leap marker and optionally projects the actor onto its span with an end margin.
 // @retail 0x26fc80
-bool path_choose_leap_marker(long actor_index, long object_index, real distance, void *path, point3f *point)
+bool path_choose_leap_marker(long actor_index, long object_index, real margin, void *marker_out, point3f *point)
 {
     bool result = false;
     s_actor_view *actor = actor_get(actor_index);
@@ -263,9 +261,9 @@ bool path_choose_leap_marker(long actor_index, long object_index, real distance,
         }
         if (best != NONE)
         {
-            s_object_marker *out = (s_object_marker *)path;
+            s_object_marker *out = (s_object_marker *)marker_out;
             *out = markers[best];
-            if (point && !path_project_onto_marker(out, &actor->position, distance, point))
+            if (point && !path_project_onto_marker(out, &actor->position, margin, point))
                 *point = out->matrix.position;
             result = true;
         }
@@ -273,7 +271,7 @@ bool path_choose_leap_marker(long actor_index, long object_index, real distance,
     return result;
 }
 
-static __forceinline void scale_vector3d_bx(vector3f const *vector, real scale, vector3f *result)
+static __forceinline void path_scale_vector(vector3f const *vector, real scale, vector3f *result)
 {
     result->i = vector->i * scale;
     result->j = vector->j * scale;
@@ -281,7 +279,7 @@ static __forceinline void scale_vector3d_bx(vector3f const *vector, real scale, 
 }
 
 /* Segments with squared length at most 0.0001 count as a single point at the start. */
-static __forceinline real distance_squared_segment_bx(point3f const *start, vector3f const *segment, point3f const *point)
+static __forceinline real path_point_to_segment_distance_squared(point3f const *start, vector3f const *segment, point3f const *point)
 {
     real squared_distance;
     real length_squared = segment->k * segment->k + segment->j * segment->j + segment->i * segment->i;
@@ -321,7 +319,7 @@ static __forceinline real distance_squared_segment_bx(point3f const *start, vect
 // Picks the upright climb marker of an object whose span is nearest to the actor. The parameters mean the
 // same as those of path_choose_leap_marker, and out gets the marker.
 // @retail 0x26fe90
-bool path_choose_climb_marker(long actor_index, long object_index, real distance, s_object_marker *out, point3f *point)
+bool path_choose_climb_marker(long actor_index, long object_index, real margin, s_object_marker *out, point3f *point)
 {
     bool result = false;
     s_actor_view *actor = actor_get(actor_index);
@@ -337,8 +335,8 @@ bool path_choose_climb_marker(long actor_index, long object_index, real distance
             if (dot3f(&markers[i].matrix.forward, g_real_math_up3d) > 0.95f)
             {
                 vector3f segment;
-                scale_vector3d_bx(&markers[i].matrix.up, markers[i].scale, &segment);
-                real squared = distance_squared_segment_bx(&markers[i].matrix.position, &segment, &actor->position);
+                path_scale_vector(&markers[i].matrix.up, markers[i].scale, &segment);
+                real squared = path_point_to_segment_distance_squared(&markers[i].matrix.position, &segment, &actor->position);
                 if (best_distance > squared)
                 {
                     best_distance = squared;
@@ -349,7 +347,7 @@ bool path_choose_climb_marker(long actor_index, long object_index, real distance
         if (best != NONE)
         {
             *out = markers[best];
-            if (point && !path_project_onto_marker(out, &actor->position, distance, point))
+            if (point && !path_project_onto_marker(out, &actor->position, margin, point))
                 *point = out->matrix.position;
             result = true;
         }
@@ -359,9 +357,9 @@ bool path_choose_climb_marker(long actor_index, long object_index, real distance
 
 // Picks the upright vault marker with the lowest weighted distance from the actor to its projection.
 // The distance counts once along either direction of the marker's left axis and three times perpendicular
-// to it. As in path_choose_leap_marker, distance sets the end margin and point receives the projection.
+// The projection stays at least margin from the ends when the span permits it.
 // @retail 0x26f990
-bool path_choose_vault_marker(long actor_index, long object_index, real distance, s_object_marker *out, point3f *point)
+bool path_choose_vault_marker(long actor_index, long object_index, real margin, s_object_marker *out, point3f *point)
 {
     bool result = false;
     s_actor_view *actor = actor_get(actor_index);
@@ -378,7 +376,7 @@ bool path_choose_vault_marker(long actor_index, long object_index, real distance
             if (dot3f(&markers[i].matrix.forward, g_real_math_up3d) > 0.95f)
             {
                 point3f candidate;
-                path_project_onto_marker(&markers[i], &actor->position, distance, &candidate);
+                path_project_onto_marker(&markers[i], &actor->position, margin, &candidate);
                 vector3f delta;
                 vector3d_from_points3d(&candidate, &actor->position, &delta);
                 real length = normalize3d(&delta);

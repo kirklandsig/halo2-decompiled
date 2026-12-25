@@ -10,28 +10,27 @@
 #include "havok_base_type_descriptor.h"
 #include "havok_class_descriptors.h"
 
-// The reference object uses the same flags and name registry as c_a. Bit 15 marks a registered name.
+// The reference object uses the same flags and name registry as c_havok_object_base. Bit 15 marks a registered name.
 // The name lookup returns the full length even when the buffer holds only part of the name.
-unsigned int c_reference_object::v1(char *buffer, unsigned int size)
+unsigned int c_reference_object::copy_name(char *buffer, unsigned int size)
 {
-	return ((c_a *)this)->c_a::v1(buffer, size);
+	return ((c_havok_object_base *)this)->c_havok_object_base::copy_name(buffer, size);
 }
 
 // A null name removes the registry entry and clears the flag.
-void c_reference_object::v2(char const *name)
+void c_reference_object::set_name(char const *name)
 {
-	((c_a *)this)->c_a::v2(name);
+	((c_havok_object_base *)this)->c_havok_object_base::set_name(name);
 }
 
-// Slot 3 of the reference object's table at 0x452c1c returns the root type descriptor.
-void *c_reference_object::v3()
+void *c_reference_object::get_type_descriptor()
 {
 	return havok_get_base_type_descriptor();
 }
 
-void c_reference_object::v4(dword unused)
+void c_reference_object::add_referenced_object(dword unused)
 {
-	((c_a *)this)->c_a::v4(unused);
+	((c_havok_object_base *)this)->c_havok_object_base::add_referenced_object(unused);
 }
 
 class c_havok_releasable_shape
@@ -66,19 +65,19 @@ c_havok_world_shape_owner::~c_havok_world_shape_owner()
 // The volume notifies its remaining listeners before it releases the shape.
 // @retail 0x30b450 deleting c_havok_observed_query_volume
 
-// Both constructors install the five-slot table at 0x413790. Both layouts place the shape pointer
+// Both constructors install the five-slot table. Both layouts place the shape pointer
 // at offset 0xc and the array of eight-byte properties at offset 0x30.
 CHECK_SIZE(c_havok_world_object, sizeof(c_havok_world_shape_owner));
 CHECK_LAYOUT(offsetof(c_havok_world_object, body) == offsetof(c_havok_world_shape_owner, collidable));
 CHECK_LAYOUT(offsetof(c_havok_world_object, list) + offsetof(s_havok_world_object_properties, elements) ==
 	offsetof(c_havok_world_shape_owner, collidable) + offsetof(s_havok_world_collidable, elements));
 
-void *c_havok_world_shape_owner::v3()
+void *c_havok_world_shape_owner::get_type_descriptor()
 {
 	return havok_world_object_get_class();
 }
 
-void *c_havok_world_object::v3()
+void *c_havok_world_object::get_type_descriptor()
 {
 	return havok_world_object_get_class();
 }

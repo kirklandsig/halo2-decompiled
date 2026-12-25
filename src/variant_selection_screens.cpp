@@ -730,14 +730,14 @@ void c_custom_game_profile_screen::update_variant_info()
         s_variant_item *entry = &((s_variant_item *)data->data)[selected & 0xffff];
         if (entry)
         {
-            c_ui_widget *saved = find_child(6, 6, false);
+            c_ui_widget *builtin_widget = find_child(6, 6, false);
             c_ui_widget *bitmap = find_child(8, 2, false);
             c_ui_widget *name = find_child(6, 3, false);
             c_ui_widget *description = find_child(6, 4, false);
-            bool is_saved = false;
+            bool is_builtin = false;
             if (entry->variant != NONE && (bool)(((dword)entry->variant >> 21) & 1))
-                is_saved = true;
-            if (saved) saved->is_visible = is_saved;
+                is_builtin = true;
+            if (builtin_widget) builtin_widget->is_visible = is_builtin;
             if (bitmap) bitmap->is_visible = false;
             if (name)
             {

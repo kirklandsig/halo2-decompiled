@@ -21,8 +21,8 @@ struct s_point_mover_settings
 	real unit_mass;
 	byte unknown08[0x20 - 0x8];
 	real density;
-	real drag_unknown8;
-	real drag_unknown4;
+	real air_drag;
+	real water_drag;
 	real tangential_loss;
 	real restitution;
 };
@@ -76,16 +76,16 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 		else
 			mode &= ~2;
 
-		vector3f cell;
-		bool medium_unknown4;
+		vector3f wind_velocity;
+		bool in_water;
 		if (flags & 1)
 		{
-			medium_unknown4 = (flags >> 1) & 1;
-			level_wind_sample_cell((short)cell_slot, position->n, (byte)mode, &cell);
+			in_water = (flags >> 1) & 1;
+			level_wind_sample_cell((short)cell_slot, position->n, (byte)mode, &wind_velocity);
 		}
 		else
 		{
-			medium_unknown4 = level_wind_sample_location((byte const *)location, position->n, (byte)mode, &cell);
+			in_water = level_wind_sample_location((byte const *)location, position->n, (byte)mode, &wind_velocity);
 		}
 
 		// The unit mass of the medium adds to the point's own. gravity_scale is (medium - point) / (medium + point)
@@ -93,18 +93,18 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 		real total_unit_mass;
 		real gravity_scale;
 		real coefficient;
-		if (medium_unknown4)
+		if (in_water)
 		{
 			total_unit_mass = g_physics_water_unit_mass + unit_mass;
 			gravity_scale = 1.0f - physics->density * 2.0f / (g_physics_globals->water_density + physics->density);
-			coefficient = physics->drag_unknown4 * radius_squared;
+			coefficient = physics->water_drag * radius_squared;
 			result = 2;
 		}
 		else
 		{
 			total_unit_mass = g_physics_air_unit_mass + unit_mass;
 			gravity_scale = 1.0f - physics->density * 2.0f / (g_physics_globals->air_density + physics->density);
-			coefficient = physics->drag_unknown8 * radius_squared;
+			coefficient = physics->air_drag * radius_squared;
 			result = 1;
 		}
 		if (physics->flags & 0x20)
@@ -133,9 +133,9 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 		}
 
 		velocity->k += g_physics_globals->gravity * gravity_scale * dt;
-		velocity->i += (cell.i - velocity->i) * drag;
-		velocity->j += (cell.j - velocity->j) * drag;
-		velocity->k += (cell.k - velocity->k) * drag;
+		velocity->i += (wind_velocity.i - velocity->i) * drag;
+		velocity->j += (wind_velocity.j - velocity->j) * drag;
+		velocity->k += (wind_velocity.k - velocity->k) * drag;
 
 		if (physics->flags & 2)
 			collision_flags = 0x800005;

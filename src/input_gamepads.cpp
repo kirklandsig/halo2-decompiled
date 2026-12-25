@@ -210,7 +210,7 @@ void input_send_rumble(void)
 {
 	bool stopped = g_input_globals.feedback_suppressed || g_input_globals.suppressed;
 
-	if (!g_current_game_options || !g_current_game_options->is_running || g_game_time_globals->active && g_game_time_globals->is_paused)
+	if (!g_game_globals || !g_game_globals->is_running || g_game_time_globals->active && g_game_time_globals->is_paused)
 		stopped = true;
 
 	XINPUT_FEEDBACK *feedback = g_input_gamepad_feedback;

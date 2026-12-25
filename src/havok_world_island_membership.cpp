@@ -82,8 +82,8 @@ public:
 	c_havok_island_entity_remover *world;
 };
 
-ELEMENTS_2D91D0(s_havok_indexed_island_array, c_havok_entity_island *);
-ELEMENTS_2D91D0(s_havok_pending_entity_cleanup, void *);
+HAVOK_GROWABLE_ARRAY(s_havok_indexed_island_array, c_havok_entity_island *);
+HAVOK_GROWABLE_ARRAY(s_havok_pending_entity_cleanup, void *);
 
 // Up to four entity pointers fit in the list itself. The high bit of the capacity keeps
 // the destructor from freeing this embedded storage.
@@ -117,10 +117,10 @@ public:
 	s_havok_indexed_island_array active_islands;
 	s_havok_indexed_island_array inactive_islands;
 	char unknown20[0x114 - 0x20];
-	s_havok_pending_entity_cleanup pending_entity_compactions;
+	s_havok_pending_entity_cleanup pending_compactions;
 
 	void havok_entity_detach_from_island(c_havok_indexed_island_entity *entity);
-	c_havok_world_action *havok_world_add_action(c_havok_world_action *joint);
+	c_havok_world_action *havok_world_add_action(c_havok_world_action *action);
 };
 
 // The fixed island has index -1 and stays in the world even when empty. For any other empty
@@ -148,10 +148,10 @@ void c_havok_island_entity_remover::havok_entity_detach_from_island(c_havok_inde
 		((c_havok_island_cleanup_target *)island)->destroy(1);
 	}
 	// The queue holds each entity until its listener, constraint and action lists are compacted.
-	for (int i = 0; i < pending_entity_compactions.size; i++)
+	for (int i = 0; i < pending_compactions.size; i++)
 	{
-		((c_havok_entity_list_compactor *)pending_entity_compactions.data[i])->havok_entity_compact_reference_lists();
-		c_havok_referenced_object *object = (c_havok_referenced_object *)pending_entity_compactions.data[i];
+		((c_havok_entity_list_compactor *)pending_compactions.data[i])->havok_entity_compact_reference_lists();
+		c_havok_referenced_object *object = (c_havok_referenced_object *)pending_compactions.data[i];
 		object->reference_count--;
 		if (object->reference_count == 0)
 		{
@@ -165,31 +165,31 @@ void c_havok_island_entity_remover::havok_entity_detach_from_island(c_havok_inde
 			}
 		}
 	}
-	pending_entity_compactions.size = 0;
+	pending_compactions.size = 0;
 }
 
 // The world skips fixed bodies and assigns the action to the first remaining body's island.
 // It wakes that island if needed and queues merges with the others. An action with only fixed
 // bodies still triggers the insertion event.
 // @retail 0x30e3b0
-c_havok_world_action *c_havok_island_entity_remover::havok_world_add_action(c_havok_world_action *joint)
+c_havok_world_action *c_havok_island_entity_remover::havok_world_add_action(c_havok_world_action *action)
 {
-	joint->reference_count++;
+	action->reference_count++;
 	s_havok_action_entity_list entities;
-	joint->entities(&entities);
-	joint->world = this;
+	action->entities(&entities);
+	action->world = this;
 	s_havok_island_member_entity *first = 0;
 	for (int i = 0; i < entities.size; i++)
 	{
 		s_havok_island_member_entity *entity = entities.data[i];
 		c_havok_entity_island *island = entity->island;
-		bool unlinked = island->index == -1;
-		if (!unlinked)
+		bool is_fixed_island = island->index == -1;
+		if (!is_fixed_island)
 		{
 			if (first == 0)
 			{
 				first = entity;
-				((c_havok_island_membership *)island)->havok_island_add_action((s_havok_owned_island_action *)joint);
+				((c_havok_island_membership *)island)->havok_island_add_action((s_havok_owned_island_action *)action);
 				if (!island->active)
 				{
 					((hkWorld *)this)->havok_world_activate_island((c_havok_body_group *)island);
@@ -201,6 +201,6 @@ c_havok_world_action *c_havok_island_entity_remover::havok_world_add_action(c_ha
 			}
 		}
 	}
-	havok_world_notify_action_inserted((s_havok_event_listener_groups *)this, joint);
-	return joint;
+	havok_world_notify_action_inserted((s_havok_event_listener_groups *)this, action);
+	return action;
 }

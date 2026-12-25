@@ -4,11 +4,11 @@
 #ifndef VOCALIZATION_REQUESTS_H
 #define VOCALIZATION_REQUESTS_H
 
-struct s_audio_selection;
+struct s_vocalization_selection;
 
 /* Tries parent line types until a reply fits. */
 bool __stdcall vocalization_schedule_reply(
-	long speaker_index, long listener_index, long record_index, s_audio_selection *selection_out,
+	long speaker_index, long listener_index, long record_index, s_vocalization_selection *selection_out,
 	long *reply_record_index_out);
 
 #endif

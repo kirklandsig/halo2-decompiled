@@ -7,7 +7,7 @@
 #include "physical_memory.h"
 #include "geometry_cache_memory.h"
 
-s_physical_object *g_geometry_cache_physical_memory;
+s_page_cache_allocator *g_geometry_cache_physical_memory;
 dword g_geometry_cache_memory;
 long g_geometry_cache_memory_size;
 

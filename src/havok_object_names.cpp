@@ -49,7 +49,7 @@ c_reference_name_registry::~c_reference_name_registry()
 
 // The result is the full name length even if the copy is truncated. A missing name leaves the buffer alone.
 // @retail 0x2d7120
-unsigned int c_reference_name_registry::copy_name(c_a const *object, char *buffer, unsigned int size)
+unsigned int c_reference_name_registry::copy_name(c_havok_object_base const *object, char *buffer, unsigned int size)
 {
 	unsigned long index = names.find((unsigned long)object);
 	s_havok_hash_index_validity valid = names.is_valid(index);
@@ -64,7 +64,7 @@ unsigned int c_reference_name_registry::copy_name(c_a const *object, char *buffe
 
 // A null name removes the entry and frees the old string.
 // @retail 0x2d7180
-void c_reference_name_registry::set_name(c_a const *object, char const *name)
+void c_reference_name_registry::set_name(c_havok_object_base const *object, char const *name)
 {
 	unsigned long index = names.find((unsigned long)object);
 	s_havok_hash_index_validity valid = names.is_valid(index);
@@ -89,9 +89,9 @@ void c_reference_name_registry::set_name(c_a const *object, char const *name)
 
 // Bit 15 lets unnamed objects skip the registry lookup.
 // @retail 0x2d7210
-unsigned int c_a::v1(char *buffer, unsigned int size)
+unsigned int c_havok_object_base::copy_name(char *buffer, unsigned int size)
 {
-	if (flags & 0x8000)
+	if (size_and_flags & 0x8000)
 	{
 		return g_havok_object_name_registry->copy_name(this, buffer, size);
 	}
@@ -99,15 +99,15 @@ unsigned int c_a::v1(char *buffer, unsigned int size)
 }
 
 // @retail 0x2d7240
-void c_a::v2(char const *name)
+void c_havok_object_base::set_name(char const *name)
 {
 	g_havok_object_name_registry->set_name(this, name);
 	if (name)
 	{
-		flags |= 0x8000;
+		size_and_flags |= 0x8000;
 	}
 	else
 	{
-		flags &= 0x7fff;
+		size_and_flags &= 0x7fff;
 	}
 }

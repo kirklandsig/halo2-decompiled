@@ -139,7 +139,7 @@ void game_state_cache_write(short slot)
 		source = (void const *)g_game_state_cache.lock;
 		priority = 2;
 	}
-	function_1a1050_no_flush(g_game_state_cache.files[slot], source, g_game_state_cache.size, 0, 8, priority, &g_game_state_cache.bytes_written, &g_game_state_cache.write_done);
+	async_write_queue_task_no_flush(g_game_state_cache.files[slot], source, g_game_state_cache.size, 0, 8, priority, &g_game_state_cache.bytes_written, &g_game_state_cache.write_done);
 	if (!g_game_state_cache.lock)
 	{
 		if (!g_game_state_cache.write_done)

@@ -9,19 +9,19 @@
 class __declspec(novtable) c_havok_named_reference : public c_reference_object
 {
 public:
- virtual unsigned int v1(char *buffer, unsigned int size)
+ virtual unsigned int copy_name(char *buffer, unsigned int size)
  {
-  if (flags & 0x8000)
-   return g_havok_object_name_registry->copy_name((c_a const *)this, buffer, size);
+  if (size_and_flags & 0x8000)
+   return g_havok_object_name_registry->copy_name((c_havok_object_base const *)this, buffer, size);
   return 0;
  }
- virtual void v2(char const *name)
+ virtual void set_name(char const *name)
  {
-  g_havok_object_name_registry->set_name((c_a const *)this, name);
-  if (name) flags |= 0x8000;
-  else flags &= 0x7fff;
+  g_havok_object_name_registry->set_name((c_havok_object_base const *)this, name);
+  if (name) size_and_flags |= 0x8000;
+  else size_and_flags &= 0x7fff;
  }
- virtual void *v3() { return &g_havok_base_type_descriptor; }
- virtual void v4(dword unused) {}
+ virtual void *get_type_descriptor() { return &g_havok_base_type_descriptor; }
+ virtual void add_referenced_object(dword unused) {}
 };
 #endif

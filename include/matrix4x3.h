@@ -42,7 +42,7 @@ void __fastcall matrix4x3_from_position_and_quaternion(
 
 /* Animation stores each node's rotation as a quaternion. This expands it into three axes and carries the
    position and scale over unchanged. */
-void __stdcall matrix4x3_to(transform4x3f *out, rigid_transform_scaled const *orientation);
+void __stdcall matrix4x3_from_orientation(transform4x3f *out, rigid_transform_scaled const *orientation);
 
 void __fastcall orientation_from_matrix4x3(transform4x3f const *matrix, rigid_transform_scaled *out);
 

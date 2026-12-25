@@ -243,13 +243,13 @@ struct s_particle_surface_hit
 	byte unknown26[2];
 	vector3f normal;
 	real plane_d;
-	long instance_index;
-	long unknown3c;
+	long fog_plane_index;
+	long geometry_instance_index;
 	long unknown40;
 	byte unknown44[0x4c - 0x44];
 	long bsp_surface_reference[3];
 	byte bsp_surface_flags[2];
-	short bsp_surface_index;
+	short bsp_material_index;
 };
 
 /* The blended start point and the system's age. */

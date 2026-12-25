@@ -37,10 +37,10 @@ public:
 	c_havok_constraint_owner *owner;
 };
 
-ELEMENTS_2D91D0(s_havok_entity_constraints, c_havok_entity_constraint *);
+HAVOK_GROWABLE_ARRAY(s_havok_entity_constraints, c_havok_entity_constraint *);
 
 class c_havok_entity_action;
-ELEMENTS_2D91D0(s_havok_owned_actions, c_havok_entity_action *);
+HAVOK_GROWABLE_ARRAY(s_havok_owned_actions, c_havok_entity_action *);
 
 // The fixed island holds constraints and actions that the body can take to its new island.
 class c_havok_constraint_owner
@@ -104,7 +104,7 @@ struct s_havok_entity_connection
 	s_havok_world_entity *second;
 };
 
-ELEMENTS_2D91D0(s_havok_island_merge_queue, s_havok_entity_connection);
+HAVOK_GROWABLE_ARRAY(s_havok_island_merge_queue, s_havok_entity_connection);
 
 class c_havok_entity_inserter
 {

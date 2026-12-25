@@ -53,17 +53,13 @@ struct s_joint_header
 	long expiration_time;
 };
 
-/* An actor's slot (s_slot) while it runs a joint behavior. waiting is set for the actor that sends the
-   invitations, and timer counts down the ticks that it still waits for answers. */
+/* The initiator waits for replies until the timer runs out. */
 struct s_joint_behavior_state
 {
-	short type;
-	byte unknown02[2];
-	long joint_index;
-	long expiration_time;
-	bool waiting;
+	s_slot_header header;
+	bool is_initiator;
 	byte unknown0d[3];
-	long state_joint_index;
+	long joint_index;
 	short state;
 	short timer;
 	short participant_index;
@@ -76,7 +72,7 @@ typedef long (__stdcall *t_joint_create)(long actor_index, s_joint_behavior_stat
 typedef void (__stdcall *t_joint_proc)(long actor_index, s_joint_behavior_state *behavior, joint_state *joint);
 typedef bool (__stdcall *t_joint_test)(long actor_index, s_joint_behavior_state *behavior, joint_state *joint);
 typedef short (__stdcall *t_joint_gather)(long actor_index, long joint_index, s_joint_behavior_state *behavior, struct s_joint_invitation_request *request);
-typedef short (__stdcall *t_joint_slot_proc)(long actor_index, short slot_index, bool active, joint_state *joint);
+typedef short (__stdcall *t_joint_slot_proc)(long actor_index, short slot_index, bool candidate_slot, joint_state *joint);
 
 struct s_joint_behavior_definition
 {
@@ -322,8 +318,8 @@ bool joint_accept_invitation(long actor_index, short invitation_index, s_joint_b
 
 	joint->participants[participant_index].status = _participant_accepted;
 	behavior->participant_index = participant_index;
-	behavior->waiting = false;
-	behavior->state_joint_index = invitation->joint_index;
+	behavior->is_initiator = false;
+	behavior->joint_index = invitation->joint_index;
 	joint->participant_count++;
 	actor->joint_invitations[invitation_index].type = NONE;
 	return true;
@@ -358,7 +354,7 @@ void joint_reject_participant(long joint_index, short participant_index)
 // @retail 0x26ee40
 void joint_remove_participant(s_joint_behavior_state *behavior)
 {
-	joint_state *joint = JOINT_STATE(behavior->state_joint_index);
+	joint_state *joint = JOINT_STATE(behavior->joint_index);
 
 	joint->participants[behavior->participant_index].actor_index = NONE;
 	joint->participants[behavior->participant_index].status = _participant_withdrawn;
@@ -374,7 +370,7 @@ void joint_remove_participant(s_joint_behavior_state *behavior)
 
 				if (actor)
 				{
-					short invitation_index = joint_find_invitation(participant->actor_index, behavior->state_joint_index);
+					short invitation_index = joint_find_invitation(participant->actor_index, behavior->joint_index);
 
 					if (invitation_index != NONE)
 					{
@@ -385,7 +381,7 @@ void joint_remove_participant(s_joint_behavior_state *behavior)
 				}
 			}
 		}
-		record_pool_release(g_joint_states, behavior->state_joint_index);
+		record_pool_release(g_joint_states, behavior->joint_index);
 	}
 }
 
@@ -482,7 +478,7 @@ bool joint_update_participation(long joint_index, short minimum_participants, sh
 	switch (joint->state)
 	{
 	case 0:
-		if (behavior->waiting)
+		if (behavior->is_initiator)
 		{
 			short invited = (short)joint_count_invited_participants(joint);
 
@@ -507,7 +503,7 @@ bool joint_update_participation(long joint_index, short minimum_participants, sh
 		}
 		// The rejection test repeats on fallthrough to match the original's code.
 	case 1:
-		if (behavior->state == 0 && !behavior->waiting &&
+		if (behavior->state == 0 && !behavior->is_initiator &&
 			joint->participants[behavior->participant_index].status == _participant_declined)
 			result = false;
 		break;
@@ -526,11 +522,11 @@ bool joint_update_participation(long joint_index, short minimum_participants, sh
 void __stdcall joint_leave(long actor_index, s_slot *slot)
 {
 	s_joint_behavior_state *behavior = (s_joint_behavior_state *)slot;
-	joint_state *joint = JOINT_STATE(behavior->state_joint_index);
+	joint_state *joint = JOINT_STATE(behavior->joint_index);
 
 	if (joint)
 	{
-		s_joint_behavior_definition *definition = JOINT_DEFINITION(behavior->type);
+		s_joint_behavior_definition *definition = JOINT_DEFINITION(behavior->header.type);
 		if (definition->leave)
 			definition->leave(actor_index, behavior, joint);
 		joint_remove_participant(behavior);
@@ -542,9 +538,9 @@ void __stdcall joint_leave(long actor_index, s_slot *slot)
 bool __stdcall joint_update(long actor_index, s_slot *slot)
 {
 	s_joint_behavior_state *behavior = (s_joint_behavior_state *)slot;
-	long joint_index = behavior->state_joint_index;
+	long joint_index = behavior->joint_index;
 	joint_state *joint = JOINT_STATE(joint_index);
-	s_joint_behavior_definition *definition = JOINT_DEFINITION(behavior->type);
+	s_joint_behavior_definition *definition = JOINT_DEFINITION(behavior->header.type);
 	bool result = false;
 
 	if (joint_update_participation(joint_index, definition->minimum_participants, definition->maximum_participants, behavior))
@@ -560,19 +556,19 @@ bool __stdcall joint_update(long actor_index, s_slot *slot)
 // @retail 0x26e6d0
 void __stdcall joint_activate(long actor_index, s_slot *slot)
 {
-	s_joint_behavior_definition *definition = JOINT_DEFINITION(((s_joint_behavior_state *)slot)->type);
+	s_joint_behavior_definition *definition = JOINT_DEFINITION(((s_joint_behavior_state *)slot)->header.type);
 	if (definition->activate)
 		definition->activate(actor_index, (s_joint_behavior_state *)slot,
-			JOINT_STATE(((s_joint_behavior_state *)slot)->state_joint_index));
+			JOINT_STATE(((s_joint_behavior_state *)slot)->joint_index));
 }
 
 // @retail 0x26e710
 void __stdcall joint_deactivate(long actor_index, s_slot *slot)
 {
-	s_joint_behavior_definition *definition = JOINT_DEFINITION(((s_joint_behavior_state *)slot)->type);
+	s_joint_behavior_definition *definition = JOINT_DEFINITION(((s_joint_behavior_state *)slot)->header.type);
 	if (definition->deactivate)
 		definition->deactivate(actor_index, (s_joint_behavior_state *)slot,
-			JOINT_STATE(((s_joint_behavior_state *)slot)->state_joint_index));
+			JOINT_STATE(((s_joint_behavior_state *)slot)->joint_index));
 }
 
 PRIVATE inline long joint_invitation_ticks(real seconds)
@@ -596,7 +592,7 @@ bool __stdcall joint_initiate(long actor_index, s_slot *slot)
 {
 	s_joint_behavior_state *behavior = (s_joint_behavior_state *)slot;
 	bool result = true;
-	s_joint_behavior_definition *definition = JOINT_DEFINITION(behavior->type);
+	s_joint_behavior_definition *definition = JOINT_DEFINITION(behavior->header.type);
 	long joint_index = NONE;
 
 	if (definition->create)
@@ -607,14 +603,14 @@ bool __stdcall joint_initiate(long actor_index, s_slot *slot)
 	}
 	else
 	{
-		if (behavior->waiting)
+		if (behavior->is_initiator)
 		{
 			s_joint_invitation_request request = { 5, NONE };
 			long ticks;
 
 			ticks = joint_invitation_ticks(definition->invitation_seconds) > 2 ? joint_invitation_ticks(definition->invitation_seconds) : 2;
 			request.invitation.joint_index = joint_index;
-			request.invitation.type = behavior->type;
+			request.invitation.type = behavior->header.type;
 			request.invitation.expiration_time = g_game_time_globals->game_time + ticks;
 
 			result = definition->gather(actor_index, joint_index, behavior, &request) + 1 >= definition->minimum_participants;
@@ -642,7 +638,7 @@ bool __stdcall joint_initiate_b(long actor_index, s_slot *slot)
 {
 	s_joint_behavior_state *behavior = (s_joint_behavior_state *)slot;
 	bool result = true;
-	s_joint_behavior_definition_b *definition = JOINT_DEFINITION_B(behavior->type);
+	s_joint_behavior_definition_b *definition = JOINT_DEFINITION_B(behavior->header.type);
 	long joint_index = NONE;
 
 	if (definition->create)
@@ -653,14 +649,14 @@ bool __stdcall joint_initiate_b(long actor_index, s_slot *slot)
 	}
 	else
 	{
-		if (behavior->waiting)
+		if (behavior->is_initiator)
 		{
 			s_joint_invitation_request request = { 5, NONE };
 			long ticks;
 
 			ticks = joint_invitation_ticks(definition->invitation_seconds) > 2 ? joint_invitation_ticks(definition->invitation_seconds) : 2;
 			request.invitation.joint_index = joint_index;
-			request.invitation.type = behavior->type;
+			request.invitation.type = behavior->header.type;
 			request.invitation.expiration_time = g_game_time_globals->game_time + ticks;
 
 			result = definition->gather(actor_index, joint_index, behavior, &request) + 1 >= definition->minimum_participants;
@@ -684,14 +680,14 @@ bool __stdcall joint_initiate_b(long actor_index, s_slot *slot)
 // Lets the behavior choose its child behavior while the actor may go on with the joint. Otherwise returns
 // g_ai_joint_behavior_done.
 // @retail 0x26e8a0
-short __stdcall joint_choose_behavior(long actor_index, short slot_index, t_slot_choice_argument active)
+short __stdcall joint_choose_behavior(long actor_index, short slot_index, t_slot_choice_argument candidate_slot)
 {
 	s_slot *slot = &ACTOR_ENTRY(actor_index)->slots[slot_index];
 	s_joint_behavior_definition_b *definition = JOINT_DEFINITION_B(slot->type);
 	s_joint_behavior_state *behavior = (s_joint_behavior_state *)slot;
 
-	if (joint_update_participation(behavior->state_joint_index, definition->minimum_participants, definition->maximum_participants, behavior))
-		return definition->update(actor_index, slot_index, active, JOINT_STATE(behavior->state_joint_index));
+	if (joint_update_participation(behavior->joint_index, definition->minimum_participants, definition->maximum_participants, behavior))
+		return definition->update(actor_index, slot_index, candidate_slot, JOINT_STATE(behavior->joint_index));
 	return g_ai_joint_behavior_done;
 }
 

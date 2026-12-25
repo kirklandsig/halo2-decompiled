@@ -14,8 +14,8 @@ struct s_character_physics_component;
 struct s_character_physics_motion_input;
 struct c_animation_in_graph;
 union point3f;
-struct s_character_physics_update_input_datum_a;
-struct s_source_a;
+struct s_character_physics_contact_input;
+struct s_character_physics_state_header;
 struct s_player_request_history_entry;
 union vector3f;
 
@@ -31,7 +31,7 @@ void __fastcall character_physics_update_contacts(
 /* With definition bit 2 set and airborne false, scales the controls by walking speeds blended from
    standing to crouching (crouch from 0 to 1). */
 void __fastcall character_physics_set_walking_input(
-	s_biped_movement_input *movement_input, void *physics, bool airborne, bool limited, bool mode, real rate,
+	s_biped_movement_input *movement_input, void *physics, bool airborne, bool limited, bool has_external_force, real rate,
 	real crouch);
 
 /* Chooses the direction of the movement animation for the current mode. Once the turn toward the facing
@@ -39,44 +39,40 @@ void __fastcall character_physics_set_walking_input(
 void __fastcall character_physics_select_animation_direction(
 	const byte *state, s_contact_dispatch_output *output, const byte *contact);
 
-/* Uses the ragdoll's support direction on static ground and world up otherwise. Parameter a allows the
-   shape to expand and b keeps it small. */
+/* Uses the ragdoll support direction on static ground and world up otherwise. */
 void __fastcall character_physics_set_ragdoll_input(
-	s_character_physics_component *component, s_character_physics_motion_input *datum, byte a, byte b);
+	s_character_physics_component *component, s_character_physics_motion_input *datum, byte can_expand_shape, byte keeps_small_shape);
 
-/* Fills in the input for movement by animation: the position of the body (p1), and the position (p2) and
-   the velocity (p3) that the animation has. */
+/* Tracks the position and velocity requested by the animation. */
 void __fastcall character_physics_set_tracking_input(
 	s_character_physics_motion_input *datum, s_character_physics_component *component,
-	c_animation_in_graph animation_id, point3f *p1, point3f *p2, point3f *p3);
+	c_animation_in_graph animation_id, point3f *physics_origin, point3f *target_position, point3f *target_velocity);
 
-/* Fills in the input for a lunge: whether there is a target (a), its position (p1), its velocity (p2) and
-   the distance (v). */
+/* Records the target motion and distance for a lunge. */
 void __fastcall character_physics_set_lunge_target(
-	s_character_physics_motion_input *datum, byte a, point3f *p1, point3f *p2, real v);
+	s_character_physics_motion_input *datum, byte has_lunge_target, point3f *target_position, point3f *target_velocity, real lunge_distance);
 
-/* Fills in the input of the contact test: position (p1), facing (p2), control (p3), and b0 to b4 as the
-   bits 0 to 4 of the flags. b1 is set while the character is airborne. */
+/* Fills the common part of the contact test request. */
 void __fastcall character_physics_initialize_contact_input(
-	s_character_physics_update_input_datum_a *datum, s_source_a *source, long settings_address,
-	long component_index, long platform_index, bool b0, bool b1, bool b2, bool b3, bool b4, point3f *p1,
-	point3f *p2, point3f *p3);
+	s_character_physics_contact_input *datum, s_character_physics_state_header *source, long settings_address,
+	long component_index, long platform_index, bool b0, bool is_airborne, bool b2, bool b3, bool b4, point3f *body_position,
+	point3f *facing_point, point3f *control_point);
 
 /* Records the request type and result at the current tick in the oldest of four slots. Ties go to
    the first slot with that time. */
 void __fastcall player_request_history_record(s_player_request_history_entry *entries, short request_type, byte result);
 
-/* Scales flight velocity and acceleration by crouch (blend), boost and speed scale. */
+/* Scales flight velocity and acceleration by crouch, boost and speed scale. */
 void __fastcall character_physics_set_flight_input(
-	s_biped_movement_input *movement_input, real rate, long object_index, real blend);
+	s_biped_movement_input *movement_input, real bank_angle, long object_index, real crouch);
 
 /* Sets up movement for all modes. */
 void __fastcall character_physics_initialize_movement_input(
 	s_biped_movement_input *state, void *physics, void *animation_state, real speed_scale,
-	long component_index, long object_index, void const *definition, long value, bool b, bool turning,
-	bool c, bool landing, bool d, bool grounded, bool e, bool f, real gravity, real boost,
+	long component_index, long object_index, void const *definition, long value, bool is_physics_active, bool turning,
+	bool c, bool landing, bool d, bool is_airborne, bool is_slipping, bool is_stunned, real gravity, real boost,
 	vector3f const *control, point3f const *position, vector3f const *forward, vector3f const *up,
-	vector3f const *facing_goal, vector3f const *facing, vector3f const *ground_velocity, long material);
+	vector3f const *facing_goal, vector3f const *facing, vector3f const *ground_velocity, long requested_shape);
 
 /* Turns the forward and up vectors of a character for its mode, and writes them in spite of the const. The
    modes 4 to 6 leave them alone. The order of the parameters matches the calls in the original. */

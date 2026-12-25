@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The solver builds Jacobian rows for joints and contacts. Each row describes how the two bodies
 // respond along a constraint axis. A separate stream tells the solver how to use the rows.
+// An opcode packs the class above bit 15, the byte size in bits 8 through 15 and the kind in the low byte.
 #include "havok_solver_rows.h"
 #include "havok_constraint_dependencies.h"
 #include "layout_checks.h"
@@ -118,9 +119,9 @@ void __cdecl havok_solver_add_angular_friction(s_havok_angular_friction_input co
 			row->b = rotated_axis(negative_axis, body_b);
 		}
 		row->a.m128_f32[3] = 1.0f / (sum_three(angular_diagonal_terms(row->a, row->b, body_a, body_b)) + 1.1920928955078125e-7f);
-		float velocity = pair->velocity_scale * input_ref->velocity;
+		float scaled_limit = pair->velocity_scale * input_ref->friction_limit;
 		op->opcode = 0x40809;
-		op->value = velocity;
+		op->value = scaled_limit;
 		row->b.m128_f32[3] = value->error * pair->error_scale;
 	}
 	output->terms = (__m128 *)row;
@@ -198,7 +199,7 @@ void __cdecl havok_solver_add_linear_friction(s_havok_linear_friction_input cons
 	row->a.m128_f32[3] = 1.0f / diagonal;
 	float bias = input->result[1] * pair->error_scale;
 	s_havok_friction_limit_operation *op = (s_havok_friction_limit_operation *)output->operations;
-	op->value = input->velocity * pair->velocity_scale;
+	op->value = input->friction_limit * pair->velocity_scale;
 	op->opcode = 0x30806;
 	output->terms = (__m128 *)(row + 1);
 	output->operations = (unsigned long *)(op + 1);

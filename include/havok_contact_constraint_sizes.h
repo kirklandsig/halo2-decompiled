@@ -1,5 +1,5 @@
-#ifndef HAVOK_CONSTRAINT_AGGREGATE_H
-#define HAVOK_CONSTRAINT_AGGREGATE_H
+#ifndef HAVOK_CONTACT_CONSTRAINT_SIZES_H
+#define HAVOK_CONTACT_CONSTRAINT_SIZES_H
 // A Havok contact constraint stores the points where two bodies touch and the properties of each point.
 // Its owner tracks how much solver space those contacts need. The empty base for sleep settings also
 // lives here.
@@ -18,19 +18,9 @@ struct s_havok_constraint_class;
 extern s_havok_constraint_class g_havok_constraint_type;
 
 // Deactivators use settings derived from this empty base to decide when bodies can sleep.
-struct s_havok_constraint_aggregate
+struct s_havok_shared_deactivator_description
 {
-	s_havok_constraint_aggregate();
-};
-
-// The first three fields measure solver storage in bytes. The last counts results. In the layout of
-// s_havok_constraint_info, term_bytes occupies the op_bytes slot and op_bytes occupies the result_bytes slot.
-struct s_havok_constraint_sizes
-{
-	long total;
-	long term_bytes;
-	long op_bytes;
-	long results;
+	s_havok_shared_deactivator_description();
 };
 
 // Each contact id maps to a point index. An entry containing 0xff marks a free id.
@@ -48,8 +38,8 @@ struct s_havok_constraint_owner
 {
 	virtual void slot0(void *) = 0;
 	virtual void slot1(void *) = 0;
-	virtual void add(s_havok_contact_constraint_prefix *, const s_havok_constraint_sizes *) = 0;
-	virtual void remove(s_havok_contact_constraint_prefix *, const s_havok_constraint_sizes *) = 0;
+	virtual void add(s_havok_contact_constraint_prefix *, const s_havok_constraint_info *) = 0;
+	virtual void remove(s_havok_contact_constraint_prefix *, const s_havok_constraint_info *) = 0;
 };
 
 // The fourth number of position is the distance between the surfaces.

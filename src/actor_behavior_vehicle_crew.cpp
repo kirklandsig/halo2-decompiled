@@ -275,9 +275,9 @@ bool __stdcall actor_behavior_vehicle_collect_move(long actor_index, s_slot *slo
 
 		state->has_started_approach = true;
 		actor_update_path_location(state->ally_index);
-		if (other->location.sector_index != NONE)
+		if (other->path_location.sector_index != NONE)
 		{
-			result = actor_set_point_goal(actor_index, &other->location.point, other->location.sector_index, NONE, false);
+			result = actor_set_point_goal(actor_index, &other->path_location.point, other->path_location.sector_index, NONE, false);
 			if (!result && state->can_change_target)
 			{
 				state->ally_index = actor_find_nearest_ally_afoot(actor_index, state->ally_index);

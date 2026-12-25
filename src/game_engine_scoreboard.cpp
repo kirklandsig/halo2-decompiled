@@ -9,7 +9,7 @@
 #include "camera_storage.h"
 #include "globals.h"
 #include "slot_handler.h"
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 #include "network_voice_state.h"
 #include <string.h>
 
@@ -78,7 +78,7 @@ struct s_game_engine_object_definition
 	short objective_type;
 };
 
-static inline c_engine_peer *game_engine_get(void)
+static inline c_game_engine_interface *game_engine_get(void)
 {
 	return g_game_engine_table[g_multiplayer_match_state->engine_index];
 }
@@ -98,7 +98,7 @@ __forceinline s_game_engine_player *score_player_get(long player_index)
 // @retail 0x161b60
 bool game_engine_can_draw_hud(long player_index)
 {
-	c_engine_peer *engine = game_engine_get();
+	c_game_engine_interface *engine = game_engine_get();
 	bool result = true;
 
 	if (engine && player_index != NONE)
@@ -108,7 +108,7 @@ bool game_engine_can_draw_hud(long player_index)
 
 		if (local_user_index != NONE)
 		{
-			real fraction = (real)g_game_engine_local_state.timers[local_user_index] * g_game_time_globals->rate * 4.0f;
+			real fraction = (real)g_game_engine_local_state.timers[local_user_index] * g_game_time_globals->seconds_per_tick * 4.0f;
 
 			if (PIN(fraction, 0.0f, 1.0f) >= 1.0f)
 			{
@@ -213,7 +213,7 @@ bool game_engine_is_assault_bomb(long object_index)
 {
 	bool result = false;
 
-	if (g_current_game_options->engine_index == 9 && object_index != NONE)
+	if (g_game_globals->engine_index == 9 && object_index != NONE)
 	{
 		s_game_engine_object *object = ((s_game_engine_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 		s_game_engine_object_definition *definition = (s_game_engine_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
@@ -230,7 +230,7 @@ bool game_engine_is_assault_bomb(long object_index)
 // @retail 0x162b70
 real assault_bomb_get_arming_progress(long object_index)
 {
-	if (g_current_game_options->engine_index == 9)
+	if (g_game_globals->engine_index == 9)
 	{
 		return assault_bomb_charge_fraction(object_index);
 	}
@@ -347,7 +347,7 @@ void player_marker_update(long player_index)
 	long index = player_index & 0xffff;
 	s_game_engine_player_info *info = (s_game_engine_player_info *)&g_multiplayer_match_state->players[index];
 
-	if (g_current_game_options->mode != 4)
+	if (g_game_globals->simulation_mode != 4)
 	{
 		long previous = info->waypoint_action;
 
@@ -616,7 +616,7 @@ bool g_game_engine_clock_change_announced;
 // @retail 0x162470
 long game_engine_round_ticks_remaining(bool flag)
 {
-	long time_limit = ((s_game_options_time_view *)g_current_game_options)->time_limit;
+	long time_limit = ((s_game_options_time_view *)g_game_globals)->time_limit;
 	long elapsed = FLOOR(g_game_time_globals->game_time - ((s_mp_globals_time_view *)g_multiplayer_match_state)->start_time, 0);
 	long time_left = FLOOR(g_game_time_globals->ticks_per_second * time_limit - elapsed, 0);
 	long previous_time_left = time_left;
@@ -631,7 +631,7 @@ long game_engine_round_ticks_remaining(bool flag)
 				s_event event;
 
 				game_engine_event_initialize_inline(&event, 0, 0x25);
-				if (g_current_game_options->mode != 4)
+				if (g_game_globals->simulation_mode != 4)
 				{
 					simulation_event_send_game_engine(&event);
 					game_engine_event_dispatch(&event);
@@ -757,7 +757,7 @@ void player_marker_set_activity(long player_index, char state)
 	long index = player_index & 0xffff;
 	s_game_engine_player_info *info = (s_game_engine_player_info *)&g_multiplayer_match_state->players[index];
 
-	if (g_current_game_options->mode != 4)
+	if (g_game_globals->simulation_mode != 4)
 	{
 		long previous = info->waypoint_action;
 
@@ -971,7 +971,7 @@ void game_engine_score_row_build(short const *position, s_score_row_columns cons
 
 	if (score_width)
 	{
-		long mode = ((s_scoreboard_game_options *)g_current_game_options)->mode;
+		long mode = ((s_scoreboard_game_options *)g_game_globals)->mode;
 
 		if (mode >= 3 && (mode <= 4 || mode == 8))
 		{
@@ -1234,7 +1234,7 @@ struct s_short_point2d
 /* Shows the rounds won if the options have more than one round, for the players only without teams. */
 PRIVATE __forceinline void score_panel_set_score_columns(s_game_engine_scoreboard *panel)
 {
-	if (*(long *)((byte *)g_current_game_options + 0x188))
+	if (*(long *)((byte *)g_game_globals + 0x188))
 	{
 		panel->rounds_won = true;
 		panel->player_rounds_won = !game_engine_is_team_game();
@@ -1258,18 +1258,18 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 	if (game_engine_get())
 		scores = (byte *)g_multiplayer_match_state + 0x304;
 	s_score_display display;
-	game_engine_build_standings(&display, g_current_game_options->finish_countdown_started != false, true);
+	game_engine_build_standings(&display, g_game_globals->finish_countdown_started != false, true);
 	long total_rows = display.team_count + display.player_count + 2;
 	long height = (display.team_count ? 0x15 : 0) +
 		(display.team_count + display.player_count) * 0x14 + 0x2c;
-	if (g_current_game_options->finish_countdown_started)
+	if (g_game_globals->finish_countdown_started)
 	{
 		panel->score_value = true;
 		score_panel_set_score_columns(panel);
 	}
 	else
 	{
-		panel->score_value = g_current_game_options->score_to_win != 1;
+		panel->score_value = g_game_globals->score_to_win != 1;
 		score_panel_set_score_columns(panel);
 	}
 	short width = (short)(g_render_view_storage.camera.outer.right - g_render_view_storage.camera.outer.left);
@@ -1372,7 +1372,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		color3f color;
 		color = team_get_color((short)team);
 		short score_value;
-		if (g_current_game_options->finish_countdown_started)
+		if (g_game_globals->finish_countdown_started)
 			score_value = *(short *)(scores + team * 0x12 + 0x1c6);
 		else
 			score_value = *(short *)(scores + team * 0x12 + 0x1c4);
@@ -1415,7 +1415,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		s_player_row_columns *columns = (s_player_row_columns *)panel;
 		game_engine_player_row_build(&row_position.x, row_alpha, row_player, (word *)(player + 0x44), place,
 			*(short *)(scores + (row_player & 0xffff) * 0x1c + 0x12),
-			g_current_game_options->finish_countdown_started ? *(short *)(scores + (row_player & 0xffff) * 0x1c + 6) : *(short *)(scores + (row_player & 0xffff) * 0x1c + 4),
+			g_game_globals->finish_countdown_started ? *(short *)(scores + (row_player & 0xffff) * 0x1c + 6) : *(short *)(scores + (row_player & 0xffff) * 0x1c + 4),
 			(bool)((flags >> 1) & 1),
 			team != NONE && *(long *)(player + 0x2c) == NONE && !(flags & 2),
 			team == NONE,

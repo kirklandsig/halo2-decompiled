@@ -25,15 +25,14 @@
 #include "loading_progress_frame.h"
 #include "link_connection.h"
 
-/* map_location_get returns _map_location_open when the cache holds the map.
-   The value _map_location_copied means the map has failed three copy attempts. */
+/* A map stays unavailable after three failed copy attempts. */
 enum
 {
 	_map_location_none = 0,
 	_map_location_queued,
 	_map_location_copying,
-	_map_location_open,
-	_map_location_copied
+	_map_location_cached,
+	_map_location_failed
 };
 
 struct s_map_load_request
@@ -83,8 +82,8 @@ bool map_load_request_get(s_map_load_request *request)
 	s_loading_scenario_view *scenario = (s_loading_scenario_view *)g_scenario;
 	bool should_cache_intro = player_slots_get_campaign_level() == 1;
 	bool has_scenario = scenario != NULL;
-	bool multiplayer = false;
-	bool campaign = false;
+	bool is_main_menu = false;
+	bool is_campaign = false;
 	long location = map_location_get(g_map_introduction_path);
 	s_network_session_state_view *session = NULL;
 	s_map_load_request result;
@@ -104,9 +103,8 @@ bool map_load_request_get(s_map_load_request *request)
 	{
 		short type = scenario->type;
 
-		// The flag named multiplayer identifies the menu scenario.
-		multiplayer = type == 2;
-		campaign = type == 0;
+		is_main_menu = type == 2;
+		is_campaign = type == 0;
 	}
 
 	result.copy_only = true;
@@ -124,13 +122,13 @@ bool map_load_request_get(s_map_load_request *request)
 	}
 	else
 	{
-		if ((multiplayer || !has_scenario) && should_cache_intro &&
+		if ((is_main_menu || !has_scenario) && should_cache_intro &&
 			(location == _map_location_none || location == _map_location_queued))
 		{
 			result.map_name = g_map_introduction_path;
 			result.priority = 4;
 		}
-		else if (multiplayer && !should_cache_intro && cache_copy_priority(g_map_introduction_path) == 4)
+		else if (is_main_menu && !should_cache_intro && cache_copy_priority(g_map_introduction_path) == 4)
 		{
 			// The introduction can finish at low priority once the menu no longer needs it.
 			result.map_name = g_map_introduction_path;
@@ -146,11 +144,11 @@ bool map_load_request_get(s_map_load_request *request)
 		{
 			char const *name = NULL;
 
-			if (campaign)
+			if (is_campaign)
 			{
 				name = campaign_get_next_map_path();
 			}
-			else if (multiplayer && !bink_playback_has_open_movie())
+			else if (is_main_menu && !bink_playback_has_open_movie())
 			{
 				name = player_slots_campaign_level_path();
 			}
@@ -253,7 +251,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 	volatile bool result = true;
 	long location = map_location_get(map_name);
 
-	if (location != _map_location_open && location != _map_location_copied)
+	if (location != _map_location_cached && location != _map_location_failed)
 	{
 		bool wait = false;
 		long priority;
@@ -298,7 +296,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				real progress = 0.0f;
 				long current = map_location_get(map_name);
 
-				if (current == _map_location_open)
+				if (current == _map_location_cached)
 				{
 					progress = 1.0f;
 				}
@@ -350,7 +348,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 			location = map_location_get(map_name);
 		}
 	}
-	if (mode == 2 && location == _map_location_copied)
+	if (mode == 2 && location == _map_location_failed)
 	{
 		result = false;
 	}
@@ -376,10 +374,10 @@ long map_location_progress_get(char const *map_name)
 	case _map_location_copying:
 		result = 1;
 		break;
-	case _map_location_open:
+	case _map_location_cached:
 		result = 2;
 		break;
-	case _map_location_copied:
+	case _map_location_failed:
 		result = 3;
 		break;
 	default:
@@ -399,10 +397,10 @@ bool campaign_next_map_is_pending(void)
 	{
 		switch (map_location_get(map_name))
 		{
-		case _map_location_open:
+		case _map_location_cached:
 			result = false;
 			break;
-		case _map_location_copied:
+		case _map_location_failed:
 			result = false;
 			break;
 		case _map_location_none:

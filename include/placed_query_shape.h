@@ -96,7 +96,7 @@ struct s_havok_volume_bounds_tolerance
 };
 
 class c_havok_overlap_volume;
-ELEMENTS_2D91D0(s_havok_volumes, c_havok_overlap_volume *);
+HAVOK_GROWABLE_ARRAY(s_havok_volumes, c_havok_overlap_volume *);
 
 // The world supplies the broad phase, the bounds tolerance and the listener for changes in overlap.
 // The two capacities size the temporary lists of pairs.
@@ -155,8 +155,8 @@ public:
 	havok_volume_listeners destruction_listeners;
 
 	virtual ~c_havok_overlap_volume();
-	virtual void *v3();
-	REFERENCED_NEW_2D88A0(0x2c)
+	virtual void *get_type_descriptor();
+	HAVOK_REFERENCED_NEW(0x2c)
 #if GAME_BUILD // The PC game needs these slots for calls from the world.
 	virtual long kind() = 0;
 	virtual void get_bounds(__m128 *out) const = 0;
@@ -190,13 +190,13 @@ class c_havok_placed_query_shape : public c_havok_overlap_volume
 public:
 	c_havok_placed_query_shape(s_havok_placed_shape_description const *description);
 	virtual ~c_havok_placed_query_shape();
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 #if GAME_BUILD
 	// The PC game calls these methods through the placed shape. Derived classes supply all but get_bounds.
 	virtual void get_bounds(__m128 *out) const;
 	virtual void cast_bodies(__m128 const *start, s_havok_volume_cast_request const *cast, void *collector, void *start_collector) = 0;
-	virtual void query_second(long collector) = 0;
-	virtual void query_first(long collector) = 0;
+	virtual void query_closest_points(long collector) = 0;
+	virtual void query_penetrations(long collector) = 0;
 	virtual void set_shape(c_havok_query_volume_shape *shape) = 0;
 #endif
 

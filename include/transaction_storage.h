@@ -5,7 +5,7 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 
-struct s_upload_file_ab;
+struct s_upload_file;
 
 /* kind is 1 for data in memory and 2 for data from a file; an upload of any other kind has nothing to send.
    http_upload_build_headers builds the text around the data. http_upload_read_next copies the header,
@@ -25,7 +25,7 @@ struct s_http_upload
     char filename[0x104];
     char extra_headers[0x200];
     byte const *memory;
-    s_upload_file_ab *file;
+    s_upload_file *file;
     long file_length;
     long position;
 };

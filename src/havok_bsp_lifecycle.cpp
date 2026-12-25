@@ -39,7 +39,7 @@ public:
  virtual void havok_bsp_on_contact(s_havok_bsp_contact_event *event);
  virtual void havok_bsp_on_contact_removed(void *event) {}
  virtual void havok_bsp_on_contacts_updated(void *event) {}
- virtual void function_a9ef0(void *event) {}
+ virtual void unused_contact_callback(void *event) {}
 };
 int (__cdecl *g_havok_library_startup_callback)() = havok_library_start_up;
 int (__cdecl *g_havok_library_shutdown_callback)() = havok_library_shut_down;

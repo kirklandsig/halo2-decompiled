@@ -19,7 +19,7 @@ enum { k_game_state_campaign = 1 };
 
 extern "C" void __cdecl sound_game_update_waiting(void)
 {
-	if (g_current_game_options && g_current_game_options->state == k_game_state_campaign && cutscene_is_playing())
+	if (g_game_globals && g_game_globals->game_type == k_game_state_campaign && cutscene_is_playing())
 		return;
 	sound_system_update_while_waiting();
 }

@@ -34,7 +34,7 @@ public:
 	void havok_entity_detach_from_island(c_havok_indexed_island_entity *entity);
 };
 
-ELEMENTS_2D91D0(s_havok_entity_removal_queue, hkEntity *);
+HAVOK_GROWABLE_ARRAY(s_havok_entity_removal_queue, hkEntity *);
 
 struct s_havok_world_removal_state
 {

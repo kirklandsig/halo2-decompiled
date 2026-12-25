@@ -7,17 +7,17 @@
 extern float g_havok_default_convex_radius;
 
 // @retail 0x2dbfc0
-c_havok_swept_shape::c_havok_swept_shape(long wrapped_shape, void *owner, float speed_threshold)
+c_havok_swept_shape::c_havok_swept_shape(long wrapped_shape, void *owner, float initial_speed_threshold)
 	: c_havok_sweep_radius_base(g_havok_default_convex_radius), child((c_havok_sweep_radius_base *)wrapped_shape)
 {
 	c_havok_sweep_radius_base *child_ = (c_havok_sweep_radius_base *)wrapped_shape;
 	sweep_offset = _mm_setzero_ps();
 	child_->reference_count++;
 	owner_body = (long)owner;
-	distance_squared = speed_threshold * speed_threshold;
-	distance = speed_threshold;
-	second_distance = 5.0f;
-	float gap = speed_threshold - 5.0f;
-	shortfall_squared = gap * gap;
+	speed_threshold_squared = initial_speed_threshold * initial_speed_threshold;
+	speed_threshold = initial_speed_threshold;
+	speed_reduction = 5.0f;
+	float gap = initial_speed_threshold - 5.0f;
+	reduced_speed_threshold_squared = gap * gap;
 	radius = child_->radius;
 }

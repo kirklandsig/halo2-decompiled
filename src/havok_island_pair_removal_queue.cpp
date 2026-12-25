@@ -2,13 +2,13 @@
 // The island queues pairs that no longer overlap so it can process their removal together.
 #include "havok_growable_array.h"
 
-struct s_havok_removed_collision_pair
+struct s_havok_broadphase_collision_pair
 {
 	long first;
 	long second;
 };
 
-ELEMENTS_2D91D0(s_havok_removed_pair_array, s_havok_removed_collision_pair);
+HAVOK_GROWABLE_ARRAY(s_havok_removed_pair_array, s_havok_broadphase_collision_pair);
 
 class c_havok_island_pair_removals
 {
@@ -16,11 +16,11 @@ public:
 	char unknown0[0x8c];
 	s_havok_removed_pair_array pairs;
 
-	void havok_island_queue_pair_removal(s_havok_removed_collision_pair const *pair);
+	void havok_island_queue_pair_removal(s_havok_broadphase_collision_pair const *pair);
 };
 
 // @retail 0x30dc30
-void c_havok_island_pair_removals::havok_island_queue_pair_removal(s_havok_removed_collision_pair const *pair)
+void c_havok_island_pair_removals::havok_island_queue_pair_removal(s_havok_broadphase_collision_pair const *pair)
 {
 	pairs.append_copy(*pair);
 }

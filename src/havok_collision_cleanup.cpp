@@ -1,7 +1,5 @@
 // @flags /O2 /Ob1 /Gr /GL-
-// Havok (third-party physics library): freeing shapes and the broad phase's sweep, taking down collision
-// filters, and dropping the shape and the body of the level. The allocator's function that takes memory back
-// is named allocate here; it gets the block, its size and its category.
+// The game releases its collision filters, broad phase and level shapes when the level closes.
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_bsp_surface_keys.h"
@@ -12,7 +10,7 @@
 // @retail 0x1c2480
 void __cdecl havok_child_transform_free(void *block)
 {
-	g_havok_memory_allocator->allocate((long)block, 0x50, 0x22);
+	g_havok_memory_allocator->release_block((long)block, 0x50, 0x22);
 }
 
 // Each allocation stores its size in bytes at the start of the object.
@@ -26,14 +24,14 @@ struct s_havok_allocation_header
 // @retail 0x1c24d0
 void __cdecl havok_axis_sweep_free(void *block)
 {
-	g_havok_memory_allocator->allocate((long)block, ((s_havok_allocation_header *)block)->allocation_size, 0x1c);
+	g_havok_memory_allocator->release_block((long)block, ((s_havok_allocation_header *)block)->allocation_size, 0x1c);
 }
 
 // Frees a collision shape with the size it keeps.
 // @retail 0x1c2560
 void __cdecl havok_shape_block_free(void *block)
 {
-	g_havok_memory_allocator->allocate((long)block, ((s_havok_allocation_header *)block)->allocation_size, 0x22);
+	g_havok_memory_allocator->release_block((long)block, ((s_havok_allocation_header *)block)->allocation_size, 0x22);
 }
 
 // The two interfaces of a collision filter that have destructors: the one for the children of a shape
@@ -52,7 +50,7 @@ public:
 	virtual ~c_havok_ray_collection_filter() {}
 };
 
-struct s_havok_filter_base : c_a
+struct s_havok_filter_base : c_havok_object_base
 {
 	long field_8;
 };
@@ -70,7 +68,7 @@ void havok_filter_destroy_bases(c_havok_collision_filter_base *filter)
 {
 	static_cast<c_havok_ray_collection_filter *>(filter)->c_havok_ray_collection_filter::~c_havok_ray_collection_filter();
 	static_cast<c_havok_collection_filter *>(filter)->c_havok_collection_filter::~c_havok_collection_filter();
-	static_cast<c_a *>(filter)->c_a::~c_a();
+	static_cast<c_havok_object_base *>(filter)->c_havok_object_base::~c_havok_object_base();
 }
 
 void havok_mask_filter_destroy(c_havok_collision_filter_base *filter)

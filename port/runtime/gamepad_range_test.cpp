@@ -39,7 +39,7 @@ bool input_is_using_flight_controls(long)
 {
 	return false;
 }
-s_game_options_view *g_current_game_options;
+s_game_globals *g_game_globals;
 s_game_time_globals *g_game_time_globals;
 #undef g_player_slots /* globals.h: the record has the name of its start */
 s_player_slots_storage g_player_slots;

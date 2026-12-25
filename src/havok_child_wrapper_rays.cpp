@@ -4,7 +4,6 @@
 
 #include "havok_bsp_rigid_body.h"
 
-typedef s_shape_query_body s_2fc080_input;
 
 class c_havok_wrapped_ray_target;
 
@@ -15,9 +14,9 @@ public:
 	c_havok_wrapped_ray_target *shape;
 	long key;
 	long placement;
-	const s_2fc080_input *parent;
+	const s_shape_query_body *parent;
 
-	__forceinline c_havok_wrapper_ray_body(const s_2fc080_input *body)
+	__forceinline c_havok_wrapper_ray_body(const s_shape_query_body *body)
 	{
 		parent = body;
 		placement = body->range.placement;
@@ -55,7 +54,7 @@ c_havok_ray_test_result c_havok_child_shape_wrapper::cast_ray(s_havok_shape_ray_
 // Passes the ray on with a new side for the child, so that a hit is reported on the child as a part of the
 // wrapper.
 // @retail 0x2fc0a0
-void c_havok_child_shape_wrapper::collect_hit(void const *a, const s_2fc080_input *input, void *c) const
+void c_havok_child_shape_wrapper::collect_hit(void const *a, const s_shape_query_body *input, void *c) const
 {
 	c_havok_wrapper_ray_body query(input);
 	query.set_shape(target);

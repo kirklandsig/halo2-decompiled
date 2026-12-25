@@ -21,10 +21,10 @@ real __fastcall animation_blend_seconds_remaining(s_blend_counter const *p);
    ease in and out (cubic and quintic), 3 and 4 only out (quadratic and cubic); any other is linear. */
 real __fastcall animation_blend_get_weight(s_blend_counter const *p);
 
-/* Blends the nodes in the mask, or all of them without one, from targets toward orientations by the
+/* Blends the nodes in the mask, or all of them without one, from previous_orientations toward orientations by the
    counter's weight. The result replaces orientations, with its quaternions normalized again. */
 void __fastcall animation_blend_node_orientations(
-	s_blend_counter const *p, long count, dword const *mask, s_blend_orientation const *targets,
+	s_blend_counter const *p, long count, dword const *mask, s_blend_orientation const *previous_orientations,
 	s_blend_orientation *orientations);
 
 #endif

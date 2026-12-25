@@ -21,7 +21,6 @@ struct s_havok_overlap_membership_flag
 	}
 };
 
-// The volume stores its overlap listeners separately from its body list, values.
 class c_havok_volume_overlap_list
 {
 public:
@@ -29,7 +28,7 @@ public:
 	c_havok_overlap_removal_listener **listeners;
 	int listener_count;
 	char unknown44[0x3c];
-	long *values;
+	long *overlapping_bodies;
 	int count;
 
 	void havok_volume_notify_body_removal(long value, s_havok_overlap_membership_flag flag);
@@ -40,7 +39,7 @@ public:
 		int n = count;
 		for (int i = 0; i < n; i++)
 		{
-			if (values[i] == value)
+			if (overlapping_bodies[i] == value)
 			{
 				return i;
 			}
@@ -59,7 +58,7 @@ void c_havok_volume_overlap_list::havok_bounds_volume_remove_body(long value)
 	if (index >= 0)
 	{
 		count--;
-		values[index] = values[count];
+		overlapping_bodies[index] = overlapping_bodies[count];
 	}
 }
 

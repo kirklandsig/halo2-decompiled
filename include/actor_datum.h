@@ -58,6 +58,14 @@ struct s_actor_point_entry
 	s_path_node_position point;
 };
 
+struct s_actor_jump_parameters
+{
+	point2f jump_direction;
+	real horizontal_jump_speed;
+	real vertical_jump_speed;
+};
+CHECK_SIZE(s_actor_jump_parameters, 0x10);
+
 /* The actor (an element of g_actors, 0x888 bytes), as the behaviors see it. slots holds its running
    behaviors, one for each level, and current is the deepest level in use. memory holds its invitations to
    joint behaviors. times are the game times at which its timers were last set, or NONE; a child of a group
@@ -66,7 +74,7 @@ struct s_actor_view
 {
 	byte unknown000[0x4 - 0x0];
 	short behavior_class;
-	byte unknown006[0x7 - 0x6];
+	byte can_update;
 	bool is_swarm;
 	byte needs_reactivation;
 	union { bool is_awake; byte awake_flag; };
@@ -92,13 +100,13 @@ struct s_actor_view
 	short bsp_index;
 	bool can_update_path;
 	byte unknown041;
-	short unknown42;
+	short path_update_ticks;
 	bool is_tracking_update_due;
 	byte unknown045;
-	short unknown46;
+	short tracking_update_ticks;
 	bool can_run_sight_check;
 	byte unknown049[3];
-	long unknown4c;
+	long creation_time;
 	short sight_check_threshold;
 	byte unknown052[2];
 	long character_index;
@@ -120,6 +128,7 @@ struct s_actor_view
 	byte unknown192[0x194 - 0x192];
 	s_slot_memory_entry memory[4];
 	byte unknown1c4[0x1e8 - 0x1c4];
+	/* Child cooldowns include melee [3], leap melee [4], cover pressure [9] and sideways evasion [10]. */
 	long times[14];
 	union { bool is_searching; byte searching_flag; };
 	union { bool can_share_sightings; byte share_sightings_flag; };
@@ -129,7 +138,7 @@ struct s_actor_view
 	union { bool is_pursuing_aggressively; byte pursuit_flag; };
 	union { bool has_handled_pursuit_action; byte pursuit_action_flag; };
 	union { bool has_reached_firing_position; byte reached_firing_position_flag; };
-	union { bool is_perception_suppressed; byte perception_suppressed_flag; };
+	union { bool is_blind; byte blind_flag; };
 	union { byte is_flying; bool flying; };
 	union { bool has_deployable_weapon; byte deployable_weapon_flag; };
 	byte unknown22b;
@@ -151,20 +160,20 @@ struct s_actor_view
 	long weapon_holder_index;
 	union { bool has_cached_location; byte cached_location_flag; };
 	byte unknown279[3];
-	s_location_view location;
+	s_location_view path_location;
 	vector3f forward;
 	vector3f aim_direction;
 	vector3f look_direction;
 	vector3f look_left;
 	vector3f look_upward;
-	real unknown2cc;
+	real combat_strength;
 	union { real body_vitality; long body_vitality_bits; };
 	union { real shield_vitality; long shield_vitality_bits; };
 	union { real recent_body_damage; long recent_body_damage_bits; };
 	union { real recent_shield_damage; long recent_shield_damage_bits; };
-	byte unknown2e0;
+	byte has_cached_player_weight;
 	byte unknown2e1[3];
-	real unknown2e4;
+	real cached_player_weight;
 	long last_vehicle_index;
 	short last_seat_index;
 	short vehicle_memory_ticks;
@@ -205,7 +214,7 @@ struct s_actor_view
 	long threat_prop_ref_index;
 	long sight_blocker_index;
 	byte unknown34c[4];
-	long unknown350;
+	long low_threat_ticks;
 	union { bool reduces_target_bonus; byte reduce_target_bonus_flag; };
 	byte unknown355[0x358 - 0x355];
 	short hazard_type;
@@ -251,7 +260,7 @@ struct s_actor_view
 		};
 	};
 	short firing_line_crouch_ticks;
-	short unknown3e2;
+	short firing_line_pause_ticks;
 	byte can_cross_broken_surfaces[4];
 	long last_vehicle_charge_time;
 	byte unknown3ec[0x3f0 - 0x3ec];
@@ -293,7 +302,7 @@ struct s_actor_view
 	byte unknown467[0x468 - 0x467];
 	union
 	{
-		s_path_node_position jump_parameters;
+		s_actor_jump_parameters jump_parameters;
 		struct { point2f jump_direction; real horizontal_jump_speed; real vertical_jump_speed; };
 	};
 	union
@@ -386,20 +395,20 @@ struct s_actor_view
 	byte unknown5ea[0x5ec - 0x5ea];
 	vector3f path_direction;
 	vector3f movement_aiming_direction;
-	union { bool unknown604; byte flag604; };
+	union { bool is_turning_in_place; byte turning_in_place_flag; };
 	union { bool has_movement_override; byte movement_override_flag; };
 	byte unknown606[0x61e - 0x606];
 	short movement_pause_ticks;
 	short fire_inhibit_ticks;
-	bool unknown622;
+	bool has_jump_velocity;
 	byte unknown623;
-	real unknown624;
-	real unknown628;
+	real jump_direction_x;
+	real jump_direction_y;
 	real launch_horizontal_speed;
 	real launch_vertical_speed;
 	long perch_expiration_time;
-	s_path_node_position unknown638;
-	vector3f unknown648;
+	s_path_node_position perch_target;
+	vector3f perch_normal;
 	union
 	{
 		struct
@@ -439,7 +448,9 @@ struct s_actor_view
 	short override_direction_type;
 	byte unknown68a[2];
 	long override_target_index;
-	byte unknown690[0x10];
+	byte unknown690[8];
+	long idle_aiming_timer;
+	long idle_looking_timer;
 	short idle_aiming_direction_type;
 	byte unknown6a2[2];
 	long idle_aiming_object_index;
@@ -448,9 +459,9 @@ struct s_actor_view
 	byte unknown6b2[2];
 	long idle_looking_object_index;
 	byte unknown6b8[8];
-	byte unknown6c0;
+	byte can_play_idle_animation;
 	byte unknown6c1[3];
-	long unknown6c4;
+	long idle_animation_timer;
 	long unknown6c8;
 	union { bool unknown6cc; byte flag6cc; };
 	byte unknown6cd;
@@ -496,7 +507,7 @@ struct s_actor_view
 	real projectile_error;
 	real outgoing_damage_scale;
 	short grenade_attempt_ticks;
-	bool unknown7c6;
+	bool uses_alternate_throw_arc;
 	byte unknown7c7;
 	long last_throw_time;
 	union { bool tracks_target; byte tracks_target_flag; };
@@ -522,7 +533,7 @@ struct s_actor_view
 	vector3f movement;
 	byte unknown820[0x858 - 0x820];
 	long first_command_script_index;
-	long command_script_index;	/* the command script that the actor runs, or NONE */
+	long active_command_script_index;	/* the command script that the actor runs, or NONE */
 	byte unknown860[8];
 	short script_result;
 	byte unknown86a[0x888 - 0x86a];
@@ -565,9 +576,9 @@ CHECK_OFFSET(s_actor_view, is_awaiting_squad, 0x3c);
 CHECK_OFFSET(s_actor_view, awaiting_squad_flag, 0x3c);
 CHECK_OFFSET(s_actor_view, bsp_index, 0x3e);
 CHECK_OFFSET(s_actor_view, can_update_path, 0x40);
-CHECK_OFFSET(s_actor_view, unknown42, 0x42);
-CHECK_OFFSET(s_actor_view, unknown46, 0x46);
-CHECK_OFFSET(s_actor_view, unknown4c, 0x4c);
+CHECK_OFFSET(s_actor_view, path_update_ticks, 0x42);
+CHECK_OFFSET(s_actor_view, tracking_update_ticks, 0x46);
+CHECK_OFFSET(s_actor_view, creation_time, 0x4c);
 CHECK_OFFSET(s_actor_view, character_index, 0x54);
 CHECK_OFFSET(s_actor_view, first_prop_ref_index, 0x58);
 CHECK_OFFSET(s_actor_view, clump_index, 0x7c);
@@ -586,7 +597,7 @@ CHECK_OFFSET(s_actor_view, is_pursuing_aggressively, 0x225);
 CHECK_OFFSET(s_actor_view, pursuit_flag, 0x225);
 CHECK_OFFSET(s_actor_view, pursuit_action_flag, 0x226);
 CHECK_OFFSET(s_actor_view, reached_firing_position_flag, 0x227);
-CHECK_OFFSET(s_actor_view, perception_suppressed_flag, 0x228);
+CHECK_OFFSET(s_actor_view, blind_flag, 0x228);
 CHECK_OFFSET(s_actor_view, flying, 0x229);
 CHECK_OFFSET(s_actor_view, deployable_weapon_flag, 0x22a);
 CHECK_OFFSET(s_actor_view, head_position, 0x22c);
@@ -608,21 +619,21 @@ CHECK_OFFSET(s_actor_view, steering_mode, 0x270);
 CHECK_OFFSET(s_actor_view, weapon_holder_index, 0x274);
 CHECK_OFFSET(s_actor_view, has_cached_location, 0x278);
 CHECK_OFFSET(s_actor_view, cached_location_flag, 0x278);
-CHECK_OFFSET(s_actor_view, location.point.output_index, 0x288);
-CHECK_OFFSET(s_actor_view, location.sector_index, 0x28c);
+CHECK_OFFSET(s_actor_view, path_location.point.output_index, 0x288);
+CHECK_OFFSET(s_actor_view, path_location.sector_index, 0x28c);
 CHECK_OFFSET(s_actor_view, forward, 0x290);
 CHECK_OFFSET(s_actor_view, aim_direction, 0x29c);
 CHECK_OFFSET(s_actor_view, look_direction, 0x2a8);
 CHECK_OFFSET(s_actor_view, look_upward, 0x2c0);
-CHECK_OFFSET(s_actor_view, unknown2cc, 0x2cc);
+CHECK_OFFSET(s_actor_view, combat_strength, 0x2cc);
 CHECK_OFFSET(s_actor_view, body_vitality_bits, 0x2d0);
 CHECK_OFFSET(s_actor_view, shield_vitality_bits, 0x2d4);
 CHECK_OFFSET(s_actor_view, recent_body_damage_bits, 0x2d8);
 CHECK_OFFSET(s_actor_view, recent_body_damage, 0x2d8);
 CHECK_OFFSET(s_actor_view, recent_shield_damage_bits, 0x2dc);
 CHECK_OFFSET(s_actor_view, recent_shield_damage, 0x2dc);
-CHECK_OFFSET(s_actor_view, unknown2e0, 0x2e0);
-CHECK_OFFSET(s_actor_view, unknown2e4, 0x2e4);
+CHECK_OFFSET(s_actor_view, has_cached_player_weight, 0x2e0);
+CHECK_OFFSET(s_actor_view, cached_player_weight, 0x2e4);
 CHECK_OFFSET(s_actor_view, last_vehicle_index, 0x2e8);
 CHECK_OFFSET(s_actor_view, last_seat_index, 0x2ec);
 CHECK_OFFSET(s_actor_view, vehicle_memory_ticks, 0x2ee);
@@ -655,7 +666,7 @@ CHECK_OFFSET(s_actor_view, target_marker_valid, 0x340);
 CHECK_OFFSET(s_actor_view, target_marker_flag, 0x340);
 CHECK_OFFSET(s_actor_view, threat_prop_ref_index, 0x344);
 CHECK_OFFSET(s_actor_view, sight_blocker_index, 0x348);
-CHECK_OFFSET(s_actor_view, unknown350, 0x350);
+CHECK_OFFSET(s_actor_view, low_threat_ticks, 0x350);
 CHECK_OFFSET(s_actor_view, reduces_target_bonus, 0x354);
 CHECK_OFFSET(s_actor_view, reduce_target_bonus_flag, 0x354);
 CHECK_OFFSET(s_actor_view, hazard_type, 0x358);
@@ -685,7 +696,7 @@ CHECK_OFFSET(s_actor_view, entering_player_firing_line, 0x3dd);
 CHECK_OFFSET(s_actor_view, in_friendly_firing_line, 0x3de);
 CHECK_OFFSET(s_actor_view, friend_blocks_target, 0x3df);
 CHECK_OFFSET(s_actor_view, firing_line_crouch_ticks, 0x3e0);
-CHECK_OFFSET(s_actor_view, unknown3e2, 0x3e2);
+CHECK_OFFSET(s_actor_view, firing_line_pause_ticks, 0x3e2);
 CHECK_OFFSET(s_actor_view, can_cross_broken_surfaces, 0x3e4);
 CHECK_OFFSET(s_actor_view, last_vehicle_charge_time, 0x3e8);
 CHECK_OFFSET(s_actor_view, search_areas_flag, 0x3f2);
@@ -722,7 +733,7 @@ CHECK_OFFSET(s_actor_view, stuck_reference_position, 0x5dc);
 CHECK_OFFSET(s_actor_view, isolated_search_count, 0x5e8);
 CHECK_OFFSET(s_actor_view, path_direction, 0x5ec);
 CHECK_OFFSET(s_actor_view, movement_aiming_direction, 0x5f8);
-CHECK_OFFSET(s_actor_view, flag604, 0x604);
+CHECK_OFFSET(s_actor_view, turning_in_place_flag, 0x604);
 CHECK_OFFSET(s_actor_view, movement_override_flag, 0x605);
 CHECK_OFFSET(s_actor_view, movement_pause_ticks, 0x61e);
 CHECK_OFFSET(s_actor_view, fire_inhibit_ticks, 0x620);
@@ -755,8 +766,8 @@ CHECK_OFFSET(s_actor_view, idle_aiming_direction_type, 0x6a0);
 CHECK_OFFSET(s_actor_view, idle_aiming_object_index, 0x6a4);
 CHECK_OFFSET(s_actor_view, idle_looking_direction_type, 0x6b0);
 CHECK_OFFSET(s_actor_view, idle_looking_object_index, 0x6b4);
-CHECK_OFFSET(s_actor_view, unknown6c0, 0x6c0);
-CHECK_OFFSET(s_actor_view, unknown6c4, 0x6c4);
+CHECK_OFFSET(s_actor_view, can_play_idle_animation, 0x6c0);
+CHECK_OFFSET(s_actor_view, idle_animation_timer, 0x6c4);
 CHECK_OFFSET(s_actor_view, unknown6c8, 0x6c8);
 CHECK_OFFSET(s_actor_view, flag6cc, 0x6cc);
 CHECK_OFFSET(s_actor_view, unknown6cc, 0x6cc);
@@ -790,7 +801,7 @@ CHECK_OFFSET(s_actor_view, projectile_speed, 0x7ac);
 CHECK_OFFSET(s_actor_view, launch_direction, 0x7b0);
 CHECK_OFFSET(s_actor_view, projectile_error, 0x7bc);
 CHECK_OFFSET(s_actor_view, grenade_attempt_ticks, 0x7c4);
-CHECK_OFFSET(s_actor_view, unknown7c6, 0x7c6);
+CHECK_OFFSET(s_actor_view, uses_alternate_throw_arc, 0x7c6);
 CHECK_OFFSET(s_actor_view, last_throw_time, 0x7c8);
 CHECK_OFFSET(s_actor_view, tracks_target, 0x7cc);
 CHECK_OFFSET(s_actor_view, tracks_target_flag, 0x7cc);
@@ -803,7 +814,7 @@ CHECK_OFFSET(s_actor_view, unknown7f8, 0x7f8);
 CHECK_OFFSET(s_actor_view, animation_mode, 0x7fc);
 CHECK_OFFSET(s_actor_view, unit_action_requests, 0x810);
 CHECK_OFFSET(s_actor_view, first_command_script_index, 0x858);
-CHECK_OFFSET(s_actor_view, command_script_index, 0x85c);
+CHECK_OFFSET(s_actor_view, active_command_script_index, 0x85c);
 CHECK_OFFSET(s_actor_view, script_result, 0x868);
 CHECK_OFFSET(s_actor_view, look_left, 0x2b4);
 CHECK_OFFSET(s_actor_view, slots, 0x90);

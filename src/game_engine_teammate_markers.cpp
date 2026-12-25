@@ -3,7 +3,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 #include "multiplayer_mode_classes.h"
 #include "map_marker_lists.h"
 #include "player_queries.h"
@@ -30,7 +30,7 @@ struct s_hud_marker_player_iterator
 PRIVATE __forceinline bool hud_marker_team_is_enemy(short first_team, short second_team)
 {
 	bool is_enemy = false;
-	c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
+	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	if (engine)
 		is_enemy = engine->teams_are_hostile(first_team, second_team);
 	return is_enemy;

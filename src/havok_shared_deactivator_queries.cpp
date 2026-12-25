@@ -15,7 +15,7 @@ s_havok_deactivation_result c_havok_shared_deactivator::slot_6(void const *conte
 	return c_havok_shared_deactivator::query(context);
 }
 
-void *c_havok_shared_deactivator::v3()
+void *c_havok_shared_deactivator::get_type_descriptor()
 {
 	return havok_shared_deactivator_get_class();
 }

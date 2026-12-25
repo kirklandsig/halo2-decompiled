@@ -12,6 +12,16 @@ struct s_havok_pair_body_id
 	unsigned long read_id() const { return id; }
 };
 
+class c_havok_island_pair_contact_manager
+{
+public:
+	virtual void slot_0() {}
+	virtual void slot_1() {}
+	virtual void slot_2() {}
+	virtual void slot_3() {}
+	virtual void cleanup() {}
+};
+
 class c_havok_island_pair_agent
 {
 public:
@@ -20,10 +30,10 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual void slot_5() {}
+	virtual void cleanup() {}
 
 	long unknown4;
-	c_havok_island_pair_agent *second;
+	c_havok_island_pair_contact_manager *contact_manager;
 };
 
 // Each pair stores its broad-phase endpoints in ID order.
@@ -59,15 +69,14 @@ inline bool havok_pair_has_same_bodies(s_havok_island_collision_pair const &a, s
 	return a.first->read_id() == b.first->read_id() && a.second->read_id() == b.second->read_id();
 }
 
-ELEMENTS_2D91D0(s_havok_sorted_collision_pairs, s_havok_island_collision_pair);
+HAVOK_GROWABLE_ARRAY(s_havok_sorted_collision_pairs, s_havok_island_collision_pair);
 
 inline long havok_collision_pair_count(s_havok_sorted_collision_pairs const &pairs)
 {
 	return pairs.size;
 }
 
-// Both lists must be sorted. For a duplicate, the merge keeps the destination pair and calls
-// slot_5 on the source agent followed by slot_4 on its second agent.
+// A duplicate keeps the destination pair and releases the source agent before its contact manager.
 // @retail 0x30ed40
 static void __cdecl havok_island_merge_pairs(s_havok_sorted_collision_pairs *destination, s_havok_sorted_collision_pairs const *source)
 {
@@ -96,9 +105,9 @@ static void __cdecl havok_island_merge_pairs(s_havok_sorted_collision_pairs *des
 		else if (havok_pair_has_same_bodies(copy->data[copy_cursor], source->data[from_source]))
 		{
 			c_havok_island_pair_agent *agent = b->agent;
-			c_havok_island_pair_agent *second = agent->second;
-			agent->slot_5();
-			second->slot_4();
+			c_havok_island_pair_contact_manager *manager = agent->contact_manager;
+			agent->cleanup();
+			manager->cleanup();
 			from_source++;
 			both++;
 		}
@@ -154,10 +163,10 @@ struct s_havok_deferred_pair
 	long second;
 };
 
-ELEMENTS_2D91D0(s_havok_merged_bodies, s_havok_merged_body *);
-ELEMENTS_2D91D0(s_havok_merged_actions, s_havok_merged_action *);
-ELEMENTS_2D91D0(s_havok_merged_constraints, s_havok_merged_constraint *);
-ELEMENTS_2D91D0(s_havok_deferred_pairs, s_havok_deferred_pair);
+HAVOK_GROWABLE_ARRAY(s_havok_merged_bodies, s_havok_merged_body *);
+HAVOK_GROWABLE_ARRAY(s_havok_merged_actions, s_havok_merged_action *);
+HAVOK_GROWABLE_ARRAY(s_havok_merged_constraints, s_havok_merged_constraint *);
+HAVOK_GROWABLE_ARRAY(s_havok_deferred_pairs, s_havok_deferred_pair);
 
 class c_havok_body_group
 {
@@ -187,7 +196,7 @@ public:
 	bool needs_recovery;
 };
 
-ELEMENTS_2D91D0(s_havok_active_island_list, c_havok_body_group *);
+HAVOK_GROWABLE_ARRAY(s_havok_active_island_list, c_havok_body_group *);
 
 class hkWorld
 {

@@ -30,7 +30,7 @@ real havok_component_rigid_body_mass_get(long body_index, s_havok_component *com
 
 struct s_havok_phantom_body_pair
 {
- signed char source_shape_index;
+ signed char material_index;
  signed char body_index;
  byte field_2;
  signed char phantom_body_index;
@@ -95,6 +95,7 @@ PRIVATE __forceinline real havok_phantom_get_axis_distance(point3f const *axis_o
 // @retail 0x1d24a0
 void __stdcall havok_component_apply_phantom_forces(s_havok_component *component, float force_scale)
 {
+ // Phantom shapes set 0x4000, replacement bodies set 0x100000 and active phantom forces set 0x2000 to suppress replacement.
  if (!(component->flags & 0x104000)) return;
  bool enabled = !(fabsf(force_scale) < 0.0001f);
  bool just_enabled = enabled && !(bool)((component->flags >> 13) & 1);
@@ -109,8 +110,8 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
   for (long overlap_index = 0; overlap_index < component->phantom_overlaps->size; ++overlap_index)
   {
    s_havok_phantom_body_pair *pair = &((s_havok_phantom_body_pair *)component->phantom_overlaps->data)[overlap_index];
-   byte *shape = *(byte **)(physics_model + 0x44) + pair->source_shape_index * 12;
-   s_havok_phantom_force_definition *rule = &(*(s_havok_phantom_force_definition **)(physics_model + 0x2c))[*(short *)(shape + 8)];
+   byte *material = *(byte **)(physics_model + 0x44) + pair->material_index * 12;
+   s_havok_phantom_force_definition *rule = &(*(s_havok_phantom_force_definition **)(physics_model + 0x2c))[*(short *)(material + 8)];
    byte *other_object = pair->object_index != NONE ? (byte *)object_try_get(pair->object_index, (dword)-1) : NULL;
    if (pair->object_index != NONE && other_object && *(long *)(other_object + 0xb4) != NONE)
    {

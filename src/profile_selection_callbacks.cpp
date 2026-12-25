@@ -55,10 +55,10 @@ void c_profile_selection_list_base::update_tree()
 
 	if (g_saved_game_request_count <= 0)
 	{
-		if ((previous_edit_index != NONE && g_window_manager.profile_edit.profile_index == NONE) || (needs_delete_refresh && g_profile_pending_delete_index == NONE))
+		if ((previous_edit_index != NONE && g_window_manager.profile_edit.profile_index == NONE) || (is_delete_pending && g_profile_pending_delete_index == NONE))
 		{
 			profile_list_refresh_keep_focus(this);
-			needs_delete_refresh = false;
+			is_delete_pending = false;
 		}
 		previous_edit_index = g_window_manager.profile_edit.profile_index;
 		v24();

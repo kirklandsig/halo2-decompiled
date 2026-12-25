@@ -19,11 +19,10 @@ struct s_havok_deactivator_allocation
 };
 
 // Gives a deactivator's block back to Havok's allocator with the size stored in its header and the tag 0x26.
-// The slot that is named allocate releases a block in this allocator.
 // @retail 0x1d8dd0
 void __cdecl havok_deactivator_free(void *block)
 {
-	g_havok_memory_allocator->allocate((long)block, ((s_havok_deactivator_allocation *)block)->allocation_size, 0x26);
+	g_havok_memory_allocator->release_block((long)block, ((s_havok_deactivator_allocation *)block)->allocation_size, 0x26);
 }
 
 struct s_havok_body_deactivator_slot
@@ -80,7 +79,7 @@ public:
 	virtual s_havok_sleep_test_result havok_body_can_sleep_relaxed(void *body);
 	static void operator delete(void *block)
 	{
-		g_havok_memory_allocator->allocate((long)block, ((c_havok_object_deactivator *)block)->flags, 0x26);
+		g_havok_memory_allocator->release_block((long)block, ((c_havok_object_deactivator *)block)->size_and_flags, 0x26);
 	}
 };
 

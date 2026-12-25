@@ -24,19 +24,19 @@ inline __m128 havok_sphere_force_cross(__m128 const &a, __m128 const &b)
 
 // A force produces torque only if its line of action misses the centre of mass.
 // @retail 0x319c20
-void c_havok_sphere_motion::push_at(const __m128 &force, const __m128 &point)
+void c_havok_sphere_motion::push_at(const __m128 &applied_force, const __m128 &point)
 {
-	push = _mm_add_ps(push, force);
+	force = _mm_add_ps(force, applied_force);
 	__m128 const &here = position;
-	add(havok_sphere_force_cross(_mm_sub_ps(point, here), force));
+	add(havok_sphere_force_cross(_mm_sub_ps(point, here), applied_force));
 }
 
 // Adding torque sets the fourth component to one even when the torque is zero.
 // @retail 0x319ca0
 void c_havok_sphere_motion::add_torque(const __m128 &vector)
 {
-	sum = _mm_add_ps(sum, vector);
-	sum.components[3] = 1.0f;
+	torque = _mm_add_ps(torque, vector);
+	torque.components[3] = 1.0f;
 }
 
 // Clamping each damping factor at zero prevents damping from reversing the velocity.
@@ -44,12 +44,12 @@ void c_havok_sphere_motion::add_torque(const __m128 &vector)
 void c_havok_sphere_motion::apply_accumulated(float const *step, __m128 const *gravity)
 {
 	float const t = *step;
-	linear_velocity.add_product(havok_sphere_step_splat(t * inverse_mass), push);
+	linear_velocity.add_product(havok_sphere_step_splat(t * inverse_mass), force);
 	linear_velocity.add_product(havok_sphere_step_splat(t), *gravity);
 	linear_velocity.scale(havok_sphere_step_splat(havok_sphere_damping_maximum(0.0f, 1.0f - t * linear_damping)));
-	push = _mm_setzero_ps();
-	angular_velocity.add_product(havok_sphere_step_splat(t * inverse_inertia), sum);
-	sum = _mm_setzero_ps();
+	force = _mm_setzero_ps();
+	angular_velocity.add_product(havok_sphere_step_splat(t * inverse_inertia), torque);
+	torque = _mm_setzero_ps();
 	angular_velocity.scale(havok_sphere_step_splat(havok_sphere_damping_maximum(0.0f, 1.0f - t * angular_damping)));
 }
 

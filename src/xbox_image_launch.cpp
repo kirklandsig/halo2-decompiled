@@ -35,7 +35,7 @@ bool xbox_disc_has_demos(void)
 {
 	if (g_xbox_disc_demos_unchecked)
 	{
-		s_file_path_record file;
+		s_file_reference file;
 
 		if (file_ref_create(&file, false, "d:\\XDemos\\XDemos.xbe") && file_ref_exists(&file))
 		{
@@ -69,7 +69,7 @@ bool xbox_disc_has_downloader(void)
 {
 	if (g_xbox_disc_downloader_unchecked)
 	{
-		s_file_path_record file;
+		s_file_reference file;
 
 		if (file_ref_create(&file, false, "d:\\Downloader.xbe") && file_ref_exists(&file))
 		{

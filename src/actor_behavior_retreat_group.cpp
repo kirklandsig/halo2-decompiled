@@ -9,7 +9,7 @@
 #include "actor_behavior_retreat_group.h"
 #include "actor_behavior_cover_triggers.h"
 #include "actor_behavior_deploy_weapon.h"
-#include "actor_behavior_x87.h"
+#include "actor_behavior_command_script.h"
 #include "actor_behavior.h"
 
 /* What the group keeps in its slot. The triggers in actor_behavior_search_and_retreat.cpp fill it in when
@@ -81,10 +81,10 @@ void __stdcall actor_behavior_retreat_group_stop(long actor_index, s_slot *slot)
 
 // Keeps the actor in activity mode 5 during the retreat and chooses the child with the highest priority.
 // @retail 0x1b57c0
-short __stdcall actor_behavior_retreat_group_choose(long actor_index, short level, t_slot_choice_argument active)
+short __stdcall actor_behavior_retreat_group_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
 	actor_get(actor_index)->activity_mode = 5;
-	return actor_behavior_choose_prioritized(actor_index, level, active);
+	return actor_behavior_choose_prioritized(actor_index, level, candidate_slot);
 }
 
 /* The iterator follows the actor list of a clump in g_clumps. */

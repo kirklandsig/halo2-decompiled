@@ -9,7 +9,7 @@ struct s_slot_handler_2x;
 struct s_slot_handler_1;
 
 extern s_slot_handler_0 g_actor_behavior_rally_range;
-extern s_slot_handler_0 g_actor_behavior_rally_threat;
+extern s_slot_handler_0 g_actor_behavior_rally_attention;
 extern s_slot_handler_2x g_actor_behavior_joint_rally;
 extern s_slot_handler_1 g_actor_behavior_retreat_wait;
 extern s_slot_handler_0 g_actor_behavior_squad_area_trigger;

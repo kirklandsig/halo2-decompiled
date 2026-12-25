@@ -6,7 +6,7 @@
 #include "havok_referenced_objects.h"
 #include "layout_checks.h"
 #include "havok_reference.h"
-struct c_shape_counted_base : c_a
+struct c_shape_counted_base : c_havok_object_base
 {
 	c_shape_counted_base() { reference_count = 1; }
 };
@@ -19,19 +19,18 @@ struct referenced_bounds_collection : bounded_shape_collection
 // The surfaces of the structure BSP, the instances of its geometry and the placed scenery as one collection.
 // A key names a child; havok_bsp_surface_keys.cpp explains the keys. child_count and first_key are not
 // supported and stop the program at a breakpoint.
-struct c_shape_global_owner : referenced_bounds_collection
+struct c_havok_level_surface_collection : referenced_bounds_collection
 {
-	c_shape_global_owner();
-	virtual ~c_shape_global_owner();
+	c_havok_level_surface_collection();
+	virtual ~c_havok_level_surface_collection();
 	virtual long child_count() { unsupported_query(); }
 	virtual long first_key() const { unsupported_query(); }
 	virtual dword next_key(dword key) const;
 	virtual void const *make_shape(dword key, void *storage) const;
 
-	// Gives the memory back, although the allocator's function is named allocate.
 	void operator delete(void *block)
 	{
-		g_havok_memory_allocator->allocate((long)block, ((c_shape_global_owner *)block)->flags, 0x22);
+		g_havok_memory_allocator->release_block((long)block, ((c_havok_level_surface_collection *)block)->size_and_flags, 0x22);
 	}
 };
 
@@ -54,17 +53,17 @@ public:
 	}
 
 	virtual ~c_havok_child_shape_wrapper();
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 	virtual long shape_kind() const { return 0x14; }
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
 	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const;
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
 
-	// flags keeps the size of the block, which is needed to give it back.
+	// size_and_flags keeps the size of the block, which is needed to give it back.
 	static void *operator new(unsigned int size)
 	{
 		c_havok_child_shape_wrapper *object = (c_havok_child_shape_wrapper *)g_havok_block_allocator->allocate_block(size, 0x22);
-		object->flags = (word)size;
+		object->size_and_flags = (word)size;
 		return object;
 	}
 	static void *operator new(unsigned int, void *storage) { return storage; }

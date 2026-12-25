@@ -33,20 +33,20 @@ struct s_object_definition_data
 struct s_model_data
 {
 	byte unknown00[0x24];
-	long graph_index;
+	long physics_model_index;
 };
 
-/* a rigid body of the physics model; value is the node it carries, or NONE */
-struct s_graph_record
+/* a rigid body of the physics model; node_index is the node it carries, or NONE */
+struct s_surface_rigid_body_view
 {
-	short value;
+	short node_index;
 	byte unknown02[0x8e];
 };
 
-struct s_graph_data
+struct s_surface_physics_model_view
 {
 	byte unknown00[0x3c];
-	s_graph_record *records;
+	s_surface_rigid_body_view *rigid_bodies;
 };
 
 struct s_manager_node
@@ -69,24 +69,24 @@ struct s_manager_entry
 
 real const k_real_zero = 0.0f;
 
-struct s_scale_definition
+struct s_mass_definition
 {
 	byte unknown00[0x2c];
-	real scale;
+	real inverse_mass;
 };
 
-struct s_scale_owner
+struct s_mass_owner
 {
 	byte unknown00[0x3c];
-	s_scale_definition *definition;
-	real get_inverse_scale() const;
+	s_mass_definition *definition;
+	real get_mass() const;
 };
 
-struct s_scale_holder
+struct s_mass_holder
 {
 	byte unknown00[0x2c];
-	real scale;
-	real get_inverse_scale() const;
+	real inverse_mass;
+	real get_mass() const;
 };
 
 struct s_flag_byte
@@ -102,28 +102,27 @@ s_node *s_node::get_next_event() const
 	return next;
 }
 
-/* Returns one divided by the scale, or zero for a zero scale. The scale is the inverse mass of a body, so
-   this is its mass. It is inline and has the standard calling convention to match the original's code. */
+/* A body with zero inverse mass returns zero. */
 // @retail 0x183dc0 standard
-inline real s_scale_owner::get_inverse_scale() const
+inline real s_mass_owner::get_mass() const
 {
-	real scale = definition->scale;
+	real inverse_mass = definition->inverse_mass;
 
-	return (scale != 0.0f) ? 1.0f / scale : 0.0f;
+	return (inverse_mass != 0.0f) ? 1.0f / inverse_mass : 0.0f;
 }
 
-// The same for an object that holds the scale itself.
+// This object stores its own inverse mass.
 // @retail 0x183df0
-real s_scale_holder::get_inverse_scale() const
+real s_mass_holder::get_mass() const
 {
-	real value = scale;
+	real body_inverse_mass = inverse_mass;
 
-	if (value == k_real_zero)
+	if (body_inverse_mass == k_real_zero)
 	{
 		return k_real_zero;
 	}
 
-	return 1.0f / value;
+	return 1.0f / body_inverse_mass;
 }
 
 // @retail 0x183e20
@@ -165,23 +164,23 @@ void breakable_surface_initialize_for_map()
 	memset(g_breakable_surface_state, 0xff, 0x4201);
 }
 
-// Starts with the body of the first valid node. Only a higher node index at or below maximum_value
-// can replace it, so a first node above the limit always wins. Returns NONE if maximum_value is NONE
+// Starts with the body of the first valid node. Only a higher node index at or below maximum_node_index
+// can replace it, so a first node above the limit always wins. Returns NONE if maximum_node_index is NONE
 // or no body has a valid node.
 // @retail 0x183c60
 long havok_component_find_node_body(
 	long object_index,
-	long maximum_value)
+	long maximum_node_index)
 {
-	long best_value = NONE;
+	long best_node_index = NONE;
 	long best_node = NONE;
 
-	if (maximum_value != NONE)
+	if (maximum_node_index != NONE)
 	{
 		s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xFFFF].object;
 		s_object_definition_data *definition = (s_object_definition_data *)g_tag_instances[object->definition_index & 0xFFFF].data;
 		s_model_data *model = (s_model_data *)g_tag_instances[definition->model_index & 0xFFFF].data;
-		s_graph_data *graph = (s_graph_data *)g_tag_instances[model->graph_index & 0xFFFF].data;
+		s_surface_physics_model_view *physics_model = (s_surface_physics_model_view *)g_tag_instances[model->physics_model_index & 0xFFFF].data;
 		s_manager_entry *entry = &((s_manager_entry *)g_havok_components->data)[object->manager_index & 0xFFFF];
 
 		for (long node_index = 0; node_index < entry->node_count; node_index++)
@@ -190,11 +189,11 @@ long havok_component_find_node_body(
 
 			for (long i = 0; i < node->record_index_count; i++)
 			{
-				s_graph_record *record = &graph->records[node->record_indices[i]];
+				s_surface_rigid_body_view *rigid_body = &physics_model->rigid_bodies[node->record_indices[i]];
 
-				if (record->value != NONE && (best_value == NONE || (record->value <= maximum_value && record->value > best_value)))
+				if (rigid_body->node_index != NONE && (best_node_index == NONE || (rigid_body->node_index <= maximum_node_index && rigid_body->node_index > best_node_index)))
 				{
-					best_value = record->value;
+					best_node_index = rigid_body->node_index;
 					best_node = node_index;
 				}
 			}

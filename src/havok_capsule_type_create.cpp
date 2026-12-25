@@ -8,7 +8,7 @@
 class c_havok_allocated_capsule : public c_havok_rounded_shape_base
 {
 public:
-	REFERENCED_NEW_2D88A0(0x22)
+	HAVOK_REFERENCED_NEW(0x22)
 
 	__m128 first;
 	__m128 second;
@@ -17,10 +17,10 @@ public:
 #if GAME_BUILD
 	/* The PC version declares these 15 methods so they and the virtual destructor occupy the 16 slots
 	   used by the physics code. havok_allocated_capsule.cpp defines the remaining method bodies. */
-	virtual unsigned int v1(char *buffer, unsigned int size);
-	virtual void v2(char const *name);
-	virtual void *v3();
-	virtual void v4(unsigned long value);
+	virtual unsigned int copy_name(char *buffer, unsigned int size);
+	virtual void set_name(char const *name);
+	virtual void *get_type_descriptor();
+	virtual void add_referenced_object(unsigned long value);
 	virtual long shape_kind() const { return 7; }
 	virtual void get_bounds(struct s_havok_shape_transform const &transform, float tolerance, struct s_havok_shape_bounds &out) const;
 	virtual float reach(__m128 const *direction) const;

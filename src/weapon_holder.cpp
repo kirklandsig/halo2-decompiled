@@ -358,7 +358,7 @@ real weapon_trigger_get_charge_fraction(long object_index, short trigger_index)
 		switch (trigger->state)
 		{
 		case 1:
-			result = 1.0f - (real)trigger->timer / tag->triggers[trigger_index].charge_build_time * g_game_time_globals->rate;
+			result = 1.0f - (real)trigger->timer / tag->triggers[trigger_index].charge_build_time * g_game_time_globals->seconds_per_tick;
 			break;
 		case 2:
 			result = 1.0f;

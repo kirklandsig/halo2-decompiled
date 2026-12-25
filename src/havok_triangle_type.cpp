@@ -17,7 +17,7 @@ s_havok_triangle_type g_havok_triangle_type = {
 };
 
 // @retail 0x2fca70
-void *c_triangle_shape::v3()
+void *c_triangle_shape::get_type_descriptor()
 {
     return &g_havok_triangle_type;
 }

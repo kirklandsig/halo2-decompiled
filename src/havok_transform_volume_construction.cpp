@@ -13,20 +13,20 @@ c_contact_query_transform_volume::c_contact_query_transform_volume(c_contact_que
 
 // The result is the full length of the registered name, even if the copy is shorter.
 // An unnamed volume returns zero.
-unsigned int c_contact_query_transform_volume::v1(char *buffer, unsigned int size)
+unsigned int c_contact_query_transform_volume::copy_name(char *buffer, unsigned int size)
 {
-	return ((c_a *)this)->c_a::v1(buffer, size);
+	return ((c_havok_object_base *)this)->c_havok_object_base::copy_name(buffer, size);
 }
 
 // A null name removes the volume from the name registry.
-void c_contact_query_transform_volume::v2(char const *name)
+void c_contact_query_transform_volume::set_name(char const *name)
 {
-	((c_a *)this)->c_a::v2(name);
+	((c_havok_object_base *)this)->c_havok_object_base::set_name(name);
 }
 
-void c_contact_query_transform_volume::v4(unsigned long unused)
+void c_contact_query_transform_volume::add_referenced_object(unsigned long unused)
 {
-	((c_a *)this)->c_a::v4(unused);
+	((c_havok_object_base *)this)->c_havok_object_base::add_referenced_object(unused);
 }
 
 // The two output vectors hold the minimum and maximum corners, expanded by the world's tolerance.

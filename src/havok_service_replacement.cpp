@@ -30,7 +30,7 @@ void __cdecl havok_set_memory_allocator(c_havok_abstract_allocator *replacement)
 {
 	if (g_havok_memory_allocator)
 		((c_havok_abstract_allocator *)g_havok_memory_allocator)->drop_reference();
-	g_havok_memory_allocator = (c_allocator *)replacement;
+	g_havok_memory_allocator = (c_havok_block_release_view *)replacement;
 }
 
 // @retail 0x2d73f0

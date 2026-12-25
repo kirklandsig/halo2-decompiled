@@ -307,7 +307,7 @@ void swarm_refresh_actor_motion(long swarm_handle)
 		memset((byte *)actor + 0x22c, 0, 0xbc);
 		actor->vehicle_index = NONE;
 		actor->weapon_holder_index = NONE;
-		actor->location.sector_index = NONE;
+		actor->path_location.sector_index = NONE;
 		actor->has_cached_location = false;
 		actor_sample_object_motion(swarm->first_creature_index, (s_actor_object_sample *)((byte *)actor + 0x22c));
 	}

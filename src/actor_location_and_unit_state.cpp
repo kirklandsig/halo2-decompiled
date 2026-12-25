@@ -10,13 +10,13 @@
 #include "props.h"
 #include "layout_checks.h"
 
-#include "actors_sse.h"
+#include "actor_location_and_unit_state.h"
 #include "actor_unit_management.h"
 #include "actor_state_and_controls.h"
 #include "dynamic_firing_points.h"
 #include "structure_location.h"
 #include "structure_cluster_portals.h"
-#include "actor_behavior_x87.h"
+#include "actor_behavior_command_script.h"
 #include "simulation_entity_create.h"
 #include "unit_active_camouflage.h"
 #include "swarm.h"
@@ -64,7 +64,7 @@ bool actor_update_bsp_locations(long actor_index)
   point.x = actor->position.x + g_real_math_up3d->i * 0.1f;
   point.y = actor->position.y + g_real_math_up3d->j * 0.1f;
   point.z = actor->position.z + g_real_math_up3d->k * 0.1f;
-  location_find_for_position(&actor->location, &point);
+  location_find_for_position(&actor->object_location, &point);
   long prop_ref_index = actor_get(*index_reference)->first_prop_ref_index;
   struct prop_step
   {
@@ -176,7 +176,7 @@ void actor_request_death(long actor_index, bool flag, bool keep)
 	if (actor->swarm)
 	{
 		if (actor->swarm_index != NONE)
-			swarm_creatures_set_object_flag(actor->swarm_index, flag);
+			swarm_request_creature_deaths(actor->swarm_index, flag);
 	}
 	else
 	{

@@ -358,9 +358,9 @@ void actor_update_idle_animation(long actor_index)
                 real time = (real)g_game_time_globals->ticks_per_second * seconds;
                 long ticks;
                 ticks = real_to_long(time);
-                actor->unknown6c4 = ticks;
+                actor->idle_animation_timer = ticks;
             }
-            if (result && !active && --actor->unknown6c4 <= 0)
+            if (result && !active && --actor->idle_animation_timer <= 0)
             {
                 real delay = random_real_between(&g_random_seeds->deterministic_seed, 0, 0, *(real *)(entry + 4), *(real *)(entry + 8));
                 s_actor_view *current = actor_get(actor_index);
@@ -373,7 +373,7 @@ void actor_update_idle_animation(long actor_index)
                     request.animation_impulse.mode = 2;
                     unit_request_dispatch(current->unit_index, &request);
                 }
-                actor->unknown6c4 = game_time_seconds_to_ticks(delay);
+                actor->idle_animation_timer = game_time_seconds_to_ticks(delay);
             }
         }
     }

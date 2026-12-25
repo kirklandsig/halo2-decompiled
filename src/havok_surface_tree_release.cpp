@@ -10,14 +10,7 @@ public:
 	virtual void free_object(void *object) = 0;
 };
 
-class c_havok_counted_tree
-{
-public:
-	char unknown0[0x24];
-	long reference_count;
-
-	void drop_one_reference();
-};
+#include "havok_counted_tree.h"
 
 // @retail 0x3009c0
 void c_havok_counted_tree::drop_one_reference()

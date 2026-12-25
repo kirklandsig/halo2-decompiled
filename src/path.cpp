@@ -102,7 +102,7 @@ struct s_path_location_entry_view
 {
 	short link_type;
 	short unknown02;
-	long node_index;
+	long edge_or_surface_index;
 };
 
 /* Each set bit excludes its saved link. The bit after the last link lets avoidance retry
@@ -236,7 +236,7 @@ void path_source_assign_origin(s_path_source *source, s_path_node_position const
 // weight keeps the path away. The last parameter also makes the attractor an obstacle to steer around.
 // @retail 0x2705c0
 void path_source_configure_influence(s_path_source *source, point3f const *point,
-	real radius, long object_index, real weight, bool unknown)
+	real radius, long object_index, real weight, bool avoids_attractor)
 {
 	s_path_input_view *input = (s_path_input_view *)source;
 	input->attractor_valid = true;
@@ -244,19 +244,19 @@ void path_source_configure_influence(s_path_source *source, point3f const *point
 	input->attractor_object_index = object_index;
 	input->attractor_radius = radius;
 	input->attractor_weight = weight;
-	input->avoids_attractor = unknown;
+	input->avoids_attractor = avoids_attractor;
 }
 
-// Whether the location leaves out this edge. node_index is an edge index, as path_trace_sectors passes it.
+// Checks whether this edge is excluded from the sector trace.
 // @retail 0x270600
-PRIVATE bool path_location_has_blocked_edge(long node_index, s_path_location const *location)
+PRIVATE bool path_location_has_blocked_edge(long edge_index, s_path_location const *location)
 {
 	s_path_location_view const *view = (s_path_location_view const *)location;
 	bool result = false;
 	for (short i = 0; i < view->entry_count; i++)
 	{
 		if (view->entries[i].link_type == NONE &&
-			view->entries[i].node_index == node_index && (view->exclusion_mask & (1 << i)))
+			view->entries[i].edge_or_surface_index == edge_index && (view->exclusion_mask & (1 << i)))
 		{
 			result = true;
 			break;
@@ -915,7 +915,7 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 				{
 					if ((location->exclusion_mask & (1 << j)) &&
 						link->target.type == location->entries[j].link_type &&
-						link->target.index == location->entries[j].node_index)
+						link->target.index == location->entries[j].edge_or_surface_index)
 					{
 						blocked = true;
 						break;

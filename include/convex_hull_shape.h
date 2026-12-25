@@ -60,7 +60,7 @@ struct c_shape_array_members : c_model_shape
 	c_shape_array_members(void *owner, void *first, void *second)
 		: c_model_shape(owner), vertices(first), planes(second) {}
 
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 	virtual long shape_kind() const { return 8; }
 	virtual void get_bounds(__m128 const *matrix, float tolerance, __m128 *output) const;
 	virtual float reach(__m128 const *direction) const;

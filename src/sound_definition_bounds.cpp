@@ -7,15 +7,14 @@
 #include "sound_class_definitions.h"
 #include "sound_definition_bounds.h"
 
-/* A sound tag, as these functions read it. promotion_index is an index into the sound classes tag,
-   class_index one into the classes of the sound globals. */
+/* A sound tag selects its class and playback bounds independently. */
 struct s_sound_definition_view
 {
 	word flags;
-	char promotion_index;
+	char sound_class_index;
 	byte unknown03[3];
-	short class_index;
-	short first_pitch_range_index;
+	short playback_bounds_index;
+	short pitch_range_base;
 	char pitch_range_count;
 	char playback_index;
 };
@@ -42,7 +41,7 @@ struct s_sound_globals_view
 		real minimum_distance;
 		real maximum_distance;
 		byte unknown08[0x38 - 8];
-	} *classes;
+	} *playback_bounds;
 	byte unknown08[0x24 - 8];
 	s_sound_pitch_range_view *pitch_ranges;
 	byte unknown28[4];
@@ -64,7 +63,7 @@ struct s_sound_globals_playback_view
 };
 
 /* a sound class (sound_class_by_index); the gains are decibels, held as real bits */
-struct s_sound_promotion_view
+struct s_sound_class_view
 {
 	byte unknown00[0x18];
 	real minimum_distance;
@@ -82,23 +81,22 @@ static inline s_sound_definition_view *sound_definition_get(long definition_inde
 real sound_permutation_sample_count(long definition_index, long pitch_range_index, long permutation_index)
 {
 	s_sound_definition_view *definition = sound_definition_get(definition_index);
-	s_sound_pitch_range_view *permutation_set = &((s_sound_globals_view *)g_sound_globals_definition)->pitch_ranges[definition->first_pitch_range_index + pitch_range_index];
+	s_sound_pitch_range_view *permutation_set = &((s_sound_globals_view *)g_sound_globals_definition)->pitch_ranges[definition->pitch_range_base + pitch_range_index];
 
 	return (real)((s_sound_globals_view *)g_sound_globals_definition)->permutations[permutation_set->first_permutation_index + permutation_index].sample_count;
 }
 
 #pragma inline_depth(0)
-// Returns the distance beyond which a sound is not heard: that of its class in the sound classes tag if the
-// definition's flag 0x800 is set, or else that of its class in the sound globals.
+// Flag 0x800 selects the class distance limit in place of the playback maximum.
 // @retail 0x218d30
 real sound_definition_get_audible_radius(long definition_index)
 {
 	s_sound_definition_view *definition = (s_sound_definition_view *)g_tag_instances[definition_index & 0xffff].bytes;
 	if (definition->flags & 0x800)
 	{
-		return ((s_sound_promotion_view *)sound_class_by_index(definition->promotion_index))->maximum_distance;
+		return ((s_sound_class_view *)sound_class_by_index(definition->sound_class_index))->maximum_distance;
 	}
-	return ((s_sound_globals_view *)g_sound_globals_definition)->classes[definition->class_index].maximum_distance;
+	return ((s_sound_globals_view *)g_sound_globals_definition)->playback_bounds[definition->playback_bounds_index].maximum_distance;
 }
 #pragma inline_depth(255)
 
@@ -126,7 +124,7 @@ long sound_definition_gain_lower(s_sound_definition const *definition)
 	s_sound_definition_view const *view = (s_sound_definition_view const *)definition;
 	s_decibels_view gain;
 	long playback_gain;
-	s_decibels_view class_gain = *(s_decibels_view const *)&((s_sound_promotion_view *)sound_class_definition_get(view->promotion_index))->gain_lower;
+	s_decibels_view class_gain = *(s_decibels_view const *)&((s_sound_class_view *)sound_class_definition_get(view->sound_class_index))->gain_lower;
 	playback_gain = ((s_sound_playback_gain_view *)((s_sound_globals_playback_view *)g_sound_globals_definition)->playback_parameters)[view->playback_index].gain_lower;
 	real const *playback_gain_reference = (real const *)&playback_gain;
 	gain = class_gain;
@@ -141,7 +139,7 @@ long sound_definition_gain_upper(s_sound_definition const *definition)
 	s_sound_definition_view const *view = (s_sound_definition_view const *)definition;
 	s_decibels_view gain;
 	long playback_gain;
-	s_decibels_view class_gain = *(s_decibels_view const *)&((s_sound_promotion_view *)sound_class_definition_get(view->promotion_index))->gain_upper;
+	s_decibels_view class_gain = *(s_decibels_view const *)&((s_sound_class_view *)sound_class_definition_get(view->sound_class_index))->gain_upper;
 	playback_gain = ((s_sound_playback_gain_view *)((s_sound_globals_playback_view *)g_sound_globals_definition)->playback_parameters)[view->playback_index].gain_upper;
 	real const *playback_gain_reference = (real const *)&playback_gain;
 	gain = class_gain;

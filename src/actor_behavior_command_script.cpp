@@ -36,13 +36,13 @@ short actor_behavior_find_level(long actor_index, short type)
 }
 
 void __stdcall actor_behavior_command_script_stop(long actor_index, s_slot *slot);
-short __stdcall actor_behavior_command_script_choose(long actor_index, short level, long active);
+short __stdcall actor_behavior_command_script_choose(long actor_index, short level, long candidate_slot);
 
 /* Goes on with the behavior that the script started one level down, as long as that one runs. After that the
    script takes its next step, which may give a new behavior; 2, the idle one, means that the script waits or
    has ended. The volatile read of result matches the original's code. */
 // @retail 0x1b2e80
-short __stdcall actor_behavior_command_script_choose(long actor_index, short level, long active)
+short __stdcall actor_behavior_command_script_choose(long actor_index, short level, long candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 2;
@@ -58,9 +58,9 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 #if GAME_BUILD
 			/* Some evaluators take the address of a slot to fill in here. The PC version passes the argument
 			   whole, because as a bool it could be cut to one byte. */
-			g_actor_behavior_handler_table[type]->evaluate_argument(actor_index, child, active) == g_actor_behavior_result_continue)
+			g_actor_behavior_handler_table[type]->evaluate_argument(actor_index, child, candidate_slot) == g_actor_behavior_result_continue)
 #else
-			g_actor_behavior_handler_table[type]->evaluate(actor_index, child, *(bool *)&active) == g_actor_behavior_result_continue)
+			g_actor_behavior_handler_table[type]->evaluate(actor_index, child, *(bool *)&candidate_slot) == g_actor_behavior_result_continue)
 #endif
 		{
 			result = g_actor_behavior_result_continue;
@@ -70,7 +70,7 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 	}
 	if (!state->child_active)
 	{
-		short status = command_script_step_behavior(actor_index, active, actor->command_script_index, &result);
+		short status = command_script_step_behavior(actor_index, candidate_slot, actor->active_command_script_index, &result);
 		if (status == 1 || status == 2)
 		{
 			state->finished = true;
@@ -93,7 +93,7 @@ short __stdcall actor_behavior_command_script_priority(long actor_index)
 {
 	short result = 0;
 
-	if (actor_get(actor_index)->command_script_index != NONE)
+	if (actor_get(actor_index)->active_command_script_index != NONE)
 		result = 3;
 	return result;
 }
@@ -116,8 +116,8 @@ void __stdcall actor_behavior_command_script_stop(long actor_index, s_slot *slot
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 	s_command_script_behavior_state *state = (s_command_script_behavior_state *)slot;
 
-	if (!state->finished && actor->command_script_index != NONE)
-		command_script_suspend(actor->command_script_index, actor_index);
+	if (!state->finished && actor->active_command_script_index != NONE)
+		command_script_suspend(actor->active_command_script_index, actor_index);
 }
 #pragma inline_depth(255)
 
@@ -128,7 +128,7 @@ short __stdcall actor_behavior_command_script_evaluate(long actor_index, s_slot 
 	s_command_script_behavior_state *state = (s_command_script_behavior_state *)slot;
 	short result = g_actor_behavior_result_continue;
 
-	if (actor_get(actor_index)->command_script_index == NONE)
+	if (actor_get(actor_index)->active_command_script_index == NONE)
 	{
 		state->finished = true;
 		result = g_actor_behavior_result_none;
@@ -150,7 +150,7 @@ s_slot_handler_1 g_actor_behavior_command_script =
 /* The control update of the path recovery (0x81, handler in actor_behavior_path_recovery.cpp): the actor aims
    at its target and may fire when the actor perceives it (prop state 1 or 2). */
 // @retail 0x1c22c0
-void __stdcall actor_behavior_81_update48(long actor_index, long unused)
+void __stdcall actor_behavior_path_recovery_update_controls(long actor_index, long unused)
 {
 	s_actor_view *actor = actor_get(actor_index);
 

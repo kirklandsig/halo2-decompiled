@@ -58,7 +58,7 @@ SWEEPS_MOST = 3             # times a sweep is made for them
 
 SLOTS, PREFERENCES = "g_player_slots", "g_input_gamepad_globals"
 CONTROL, INPUT, PLAYERS = "g_player_control_globals", "g_input_globals", "g_player_records"
-OBJECTS, OPTIONS, VOICE, VOICE_ENGINE = "g_object_headers", "g_current_game_options", "g_voice_globals", "g_voice_xhv"
+OBJECTS, OPTIONS, VOICE, VOICE_ENGINE = "g_object_headers", "g_game_globals", "g_voice_globals", "g_voice_xhv"
 LANGUAGE, MAP_GLOBALS, SCENARIO = "g_game_language", "g_globals_tag", "g_scenario"
 TAGS, ENGINE = "g_tag_instances", "g_multiplayer_match_state"
 MANAGER, EDITED_AT = "g_window_manager", 0xf08                 # the window manager's variant under edit

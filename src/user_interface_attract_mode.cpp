@@ -34,7 +34,7 @@ bool attract_movie_due(void)
 {
 	bool result = false;
 
-	if (game_loop_running() && g_current_game_options->state == 3 && map_copy_is_idle() && !network_session_manager_has_active_party() &&
+	if (game_loop_running() && g_game_globals->game_type == 3 && map_copy_is_idle() && !network_session_manager_has_active_party() &&
 		!bink_playback_has_open_movie())
 	{
 		dword idle_time = g_window_manager_time_ms - (g_attract_mode_idle_start_time > g_window_manager.last_input_time ? g_attract_mode_idle_start_time : g_window_manager.last_input_time);
@@ -55,7 +55,7 @@ bool attract_movie_due(void)
 // @retail 0x223aa8
 bool attract_mode_movie_path(char *path, char const *name)
 {
-	s_file_path_record file;
+	s_file_reference file;
 
 	csprintf_256(path, "d:\\bink\\%s_%d.bik", name, 60);
 	file_ref_exists(file_ref_create(&file, false, path));

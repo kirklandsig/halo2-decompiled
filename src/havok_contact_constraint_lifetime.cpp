@@ -54,7 +54,7 @@ c_havok_default_contact_constraint::c_havok_default_contact_constraint()
 // The constraint joins the world only with its first contact point. A remaining count of 1 makes the first
 // update of the contacts reach the listeners.
 // @retail 0x319110
-c_havok_contact_constraint_manager::c_havok_contact_constraint_manager(c_havok_component_removal_view *owner, hkEntity *first, hkEntity *second)
+c_havok_contact_constraint_manager::c_havok_contact_constraint_manager(c_havok_world_constraint_removal_view *owner, hkEntity *first, hkEntity *second)
 	: c_havok_referenced_object(preserve_reference())
 {
 	world = owner;
@@ -79,5 +79,5 @@ c_havok_contact_constraint_manager *c_havok_contact_constraint_factory::create(s
 {
 	hkEntity *a = (hkEntity *)first->entity;
 	hkEntity *b = (hkEntity *)second->entity;
-	return new c_havok_contact_constraint_manager((c_havok_component_removal_view *)owner, a, b);
+	return new c_havok_contact_constraint_manager((c_havok_world_constraint_removal_view *)owner, a, b);
 }

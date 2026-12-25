@@ -148,7 +148,7 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 		{
 			long swarm_index = actor->swarm_index;
 			if (swarm_index != NONE)
-				swarm_creatures_set_object_flag(swarm_index, true);
+				swarm_request_creature_deaths(swarm_index, true);
 		}
 		else
 		{

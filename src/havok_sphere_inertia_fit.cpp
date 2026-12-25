@@ -15,10 +15,10 @@ void c_havok_sphere_motion::set_inertia(float const *rows)
 	float const largest = havok_sphere_inertia_maximum(havok_sphere_inertia_maximum(rows[0], rows[5]), rows[10]);
 	if (largest > 0.0f)
 	{
-		reciprocal = 1.0f / largest;
+		inverse_inertia = 1.0f / largest;
 	}
 	else
 	{
-		reciprocal = 0.0f;
+		inverse_inertia = 0.0f;
 	}
 }

@@ -43,7 +43,7 @@ struct s_render_model_node_view
 	byte unknown06[0x60 - 6];
 };
 
-struct s_render_model_view
+struct s_physics_model_node_view
 {
 	byte unknown00[0x48];
 	long node_count;
@@ -55,9 +55,9 @@ struct s_render_model_view
 
 struct s_first_person_marker;
 
-PRIVATE inline s_render_model_view *render_model_view_get(long render_model_index)
+PRIVATE inline s_physics_model_node_view *render_model_view_get(long render_model_index)
 {
-	return (s_render_model_view *)g_tag_instances[render_model_index & 0xffff].bytes;
+	return (s_physics_model_node_view *)g_tag_instances[render_model_index & 0xffff].bytes;
 }
 
 /* Gets the index of the render model's marker group with the name, or NONE. */
@@ -68,7 +68,7 @@ long render_model_marker_group_index(long render_model_index, long marker_name)
 
 	if (render_model_index != NONE && marker_name != NONE && marker_name != 0)
 	{
-		s_render_model_view *definition = render_model_view_get(render_model_index);
+		s_physics_model_node_view *definition = render_model_view_get(render_model_index);
 		long i;
 
 		for (i = 0; i < definition->marker_group_count; i++)
@@ -222,7 +222,7 @@ short render_model_get_named_markers(long render_model_index, long marker_name, 
 void render_model_reach_marker_target(long render_model_index, long node_index, transform4x3f *nodes, transform4x3f const *marker_matrix,
 	transform4x3f const *target_matrix, real weight, long node_count)
 {
-	s_render_model_view *definition = render_model_view_get(render_model_index);
+	s_physics_model_node_view *definition = render_model_view_get(render_model_index);
 	short parent_node_index = definition->nodes[node_index].parent_node_index;
 
 	if (parent_node_index != NONE)

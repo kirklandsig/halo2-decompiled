@@ -896,8 +896,8 @@ SESSION_LIVE_STATES = range(3, 9)
 SLOTS = "g_player_slots"
 SLOT_SIZE = 0xc70
 SLOT_SIGNED_IN = 0x10
-# the map the copy has loaded (g_current_game_options, the game's options: its name)
-MAP_OPTIONS = "g_current_game_options"
+# the map the copy has loaded (g_game_globals, the game's options: its name)
+MAP_OPTIONS = "g_game_globals"
 MAP_NAME = 0x24                   # its name
 SESSION_NAMES = {0: "none", 1: "pre-game (the lobby)", 2: "the game's start", 3: "in the game",
                  4: "post-game (the results)", 5: "joining", 6: "matchmaking"}
@@ -3357,7 +3357,7 @@ def summarise_fight(copy):
     options hold, each score as it changed, and how each game ended."""
     out = []
     for k, g in enumerate(copy.fighter.games if copy.fighter else []):
-        out.append("  fight %d: the score to win %s, the time limit %s seconds (g_current_game_options, the game's options); "
+        out.append("  fight %d: the score to win %s, the time limit %s seconds (g_game_globals, the game's options); "
                    "%d deaths, %d frames of fire, %d melee blows, held in place %d times, %d steer lines" % (
                        k + 1, "-" if g["limits"] is None else g["limits"][0],
                        "-" if g["limits"] is None else g["limits"][1], g["deaths"], g["shots"], g["strikes"],

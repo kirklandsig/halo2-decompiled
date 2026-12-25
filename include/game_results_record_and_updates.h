@@ -11,13 +11,13 @@ struct s_game_results_update;
 struct s_address_table;
 union point3f;
 
-/* Adds to statistic b of player a, of team c or of both, held within the limits of that statistic. -1
+/* Adds to a statistic for a player, a team or both, held within the limits of that statistic. -1
    leaves the player or the team out. */
-void __fastcall game_results_add_statistic(long a, long c, long b, long delta);
+void __fastcall game_results_add_statistic(long player_index, long team_index, long statistic_index, long delta);
 
-/* Sets statistic b of player a, of team c or of both, held within the limits of that statistic. -1 leaves
+/* Sets a statistic for a player, a team or both, held within the limits of that statistic. -1 leaves
    the player or the team out. */
-void __fastcall game_results_set_statistic(long a, long c, long b, long value);
+void __fastcall game_results_set_statistic(long player_index, long team_index, long statistic_index, long value);
 
 /* Includes the start time whenever present and the end time when final, even if unchanged. */
 void __stdcall game_results_build_update(
@@ -31,8 +31,8 @@ void __fastcall game_results_list_players_and_teams(
 /* Finds the place of a machine in the results by its address, or -1. */
 long __fastcall game_results_find_machine(s_address_table *table, byte const *address);
 
-/* Gets statistic b of player a or of team c once the results are final, or -1. */
-long __fastcall game_results_get_statistic(long a, long c, long b);
+/* Gets a player or team statistic once the results are final, or -1. */
+long __fastcall game_results_get_statistic(long player_index, long team_index, long statistic_index);
 
 /* Finds the machine in the results that is marked as the host of the game, or -1. */
 long __fastcall game_results_find_host_machine(byte *results);

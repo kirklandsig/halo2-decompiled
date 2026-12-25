@@ -68,7 +68,7 @@ void __stdcall character_physics_compute_flight_velocity(long *ticks, s_motion_a
 	offset.k = desired.k - state->current.k;
 	vector3f normalized = offset;
 	real length = normalize3d(&normalized);
-	real step = g_game_time_globals->rate * state->rate;
+	real step = g_game_time_globals->seconds_per_tick * state->rate;
 	vector3f motion;
 	if (length > step)
 		vector3f_scale(&normalized, step, &motion);
@@ -296,16 +296,15 @@ long pathfinding_get_current_block(void)
 	return result;
 }
 
-/* the movement input of a flying character: normal holds the movement controls, i forward and j
-   to the left */
-struct s_contact
+/* Flight controls use i for forward movement and j for movement to the left. */
+struct s_flight_control_input
 {
 	byte unknown00[0xdc];
-	vector3f normal;
+	vector3f control;
 };
 
 /* the calculated move: orientation is the direction of the movement animation */
-struct s_contact_result
+struct s_flight_direction_result
 {
 	long unknown0;
 	long orientation;
@@ -314,21 +313,21 @@ struct s_contact_result
 // Chooses the direction of the flight animation from the stronger of the two horizontal controls: 1 idle, 2
 // right, 3 left, 4 forward, 5 back.
 // @retail 0x1faeb0
-void character_physics_select_flight_direction(s_contact const *contact, s_contact_result *result)
+void character_physics_select_flight_direction(s_flight_control_input const *input, s_flight_direction_result *result)
 {
 	result->orientation = 1;
-	if (fabs(contact->normal.i) < fabs(contact->normal.j))
+	if (fabs(input->control.i) < fabs(input->control.j))
 	{
-		if (contact->normal.j < -0.0001f)
+		if (input->control.j < -0.0001f)
 			result->orientation = 2;
-		else if (contact->normal.j > 0.0001f)
+		else if (input->control.j > 0.0001f)
 			result->orientation = 3;
 	}
 	else
 	{
-		if (contact->normal.i < -0.0001f)
+		if (input->control.i < -0.0001f)
 			result->orientation = 5;
-		else if (contact->normal.i > 0.0001f)
+		else if (input->control.i > 0.0001f)
 			result->orientation = 4;
 	}
 }
@@ -452,7 +451,7 @@ long pathfinding_find_contact_sector(long structure_index, long surface_index, l
             break;
         case 1:
             {
-                s_slot_entry_list *bsp = g_structure_collision_bsp;
+                s_collision_surface_list *bsp = g_structure_collision_bsp;
                 if (bsp && surface_index != NONE)
                 {
                     long *leaf = pathfinding_get_surface_root((s_tree2d *)table, surface_index, object_index);
@@ -513,12 +512,12 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
     }
     vector3f const *up = (vector3f const *)((byte *)object + 0x7c);
     vector3f *forward = &object->forward;
-    /* Despite its name, left points right. The operand order matches the original's code. */
-    vector3f left;
-    left.i = forward->j * up->k - ((s_object_common_datum *)object)->up.j * forward->k;
-    left.j = up->i * forward->k - up->k * forward->i;
-    left.k = up->j * forward->i - up->i * forward->j;
-    real value = (facing->k * left.k + facing->j * left.j + facing->i * left.i) * 3.3333332538604736f;
+    /* The operand order matches the original's code. */
+    vector3f right;
+    right.i = forward->j * up->k - ((s_object_common_datum *)object)->up.j * forward->k;
+    right.j = up->i * forward->k - up->k * forward->i;
+    right.k = up->j * forward->i - up->i * forward->j;
+    real value = (facing->k * right.k + facing->j * right.j + facing->i * right.i) * 3.3333332538604736f;
     value *= control->i;
     value -= control->j;
     /* Only the right bank target is capped at 1.5 times the configured angle. */
@@ -544,7 +543,7 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
     if (settings[9] == 0.0f)
         *forward = desired;
     else
-        unit_turn_direction_within_limits(NULL, forward, &desired, g_game_time_globals->rate, (vector3f *)object->angular_velocity, limits, settings[8], settings[9]);
+        unit_turn_direction_within_limits(NULL, forward, &desired, g_game_time_globals->seconds_per_tick, (vector3f *)object->angular_velocity, limits, settings[8], settings[9]);
     return true;
 }
 
@@ -562,11 +561,11 @@ void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const 
         byte *settings = *(byte **)(state + 8);
         real limits[4] = { -3.1415927410125732f, 3.1415927410125732f, -3.1415927410125732f, 3.1415927410125732f };
         vector3f *velocity = (vector3f *)(ticks + 1);
-        unit_turn_direction_within_limits(NULL, up, global_up, g_game_time_globals->rate, velocity, limits,
+        unit_turn_direction_within_limits(NULL, up, global_up, g_game_time_globals->seconds_per_tick, velocity, limits,
             *(real *)(settings + 0x88), *(real *)(settings + 0x8c));
         vector3f axis = *velocity;
         real length = vector3f_normalize_get_length(&axis);
-        real angle = length * g_game_time_globals->rate;
+        real angle = length * g_game_time_globals->seconds_per_tick;
         real cosine = (real)cos(angle);
         real sine = (real)sin(angle);
         rotate_direction(up, &axis, sine, cosine);

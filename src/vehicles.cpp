@@ -563,7 +563,7 @@ PRIVATE inline void vehicle_approach(real *value, real const *rates, real bound,
 // @retail 0xeec90
 void vehicle_steer_toward_heading(long vehicle_index, real *steering)
 {
-	real dt = g_game_time_globals->rate;
+	real dt = g_game_time_globals->seconds_per_tick;
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
 	s_vehicle_tag_definition *definition = VEHICLE_DEFINITION_GET(vehicle);
 	vector3f const *forward = &vehicle->forward;
@@ -714,7 +714,7 @@ void vehicle_update_direct_steering(long vehicle_index)
 	real steer = PIN(definition->steering_scale * angle, -0.78539819f, 0.78539819f) * 1.2732395f;
 	real const *rates = (real const *)((byte *)definition + 0x22c);
 	real bound = (0.0f > steer ? rates[1] : rates[0]) * steer;
-	real dt = g_game_time_globals->rate;
+	real dt = g_game_time_globals->seconds_per_tick;
 
 	vehicle_approach(&vehicle->turn, rates, bound, dt);
 	word_flags_set((word *)&vehicle->driving_flags, 9, reversing && input_magnitude_squared > 0.09f);
@@ -831,7 +831,7 @@ void __stdcall vehicle_update_controls(long vehicle_index, real *steering)
 	{
 		s_vehicle *current = VEHICLE_GET(vehicle_index);
 		point3f const *root = (point3f const *)((byte *)current + *(short *)((byte *)current + 0x116) + 0x28);
-		real dt = g_game_time_globals->rate;
+		real dt = g_game_time_globals->seconds_per_tick;
 		real root_input = vehicle->root_throttle;
 		real const *rates = (real const *)((byte *)definition + 0x1f4);
 		real bound = (0.0f > root_input ? rates[1] : rates[0]) *
@@ -898,7 +898,7 @@ bool vehicle_update_flip_recovery(long vehicle_index)
 			axis = vehicle->forward;
 		}
 
-		real rate = up->k / g_game_time_globals->rate * -2.0f;
+		real rate = up->k / g_game_time_globals->seconds_per_tick * -2.0f;
 
 		if (definition->flip_rate.lo > rate)
 			rate = definition->flip_rate.lo;
@@ -954,7 +954,7 @@ PRIVATE inline void vehicle_decay(real *value, real scale)
 void vehicle_decay_controls(long vehicle_index)
 {
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
-	real scale = g_game_time_globals->rate * 10.0f;
+	real scale = g_game_time_globals->seconds_per_tick * 10.0f;
 
 	/* Written this way to match the original's code. */
 	VEHICLE_GET(vehicle_index)->gear = NONE;
@@ -1245,8 +1245,8 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 						real lower = bsp->height_lower;
 						real upper = bsp->height_upper;
 						real radius = bsp->radius;
-						real rate = g_game_time_globals->rate * 6.0f;
-						real damping = (real)pow(0.30000001192092896, (double)g_game_time_globals->rate);
+						real rate = g_game_time_globals->seconds_per_tick * 6.0f;
+						real damping = (real)pow(0.30000001192092896, (double)g_game_time_globals->seconds_per_tick);
 						point3f const *position = &vehicle->position;
 
 						object_root_read_velocities(vehicle_index, &linear_velocity, NULL);
@@ -1278,7 +1278,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 			}
 
 			/* A fast fall can damage vulnerable biped riders. */
-			if (g_current_game_options->mode != 4 && TEST_FIELD_BIT(((s_vehicle_definition_bits const *)&definition->flags)->can_damage_falling_riders))
+			if (g_game_globals->simulation_mode != 4 && TEST_FIELD_BIT(((s_vehicle_definition_bits const *)&definition->flags)->can_damage_falling_riders))
 			{
 				byte *globals = g_globals_tag->falling_damage;
 
@@ -1310,14 +1310,14 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 			{
 				if (1.0f > vehicle->crouch)
 				{
-					vehicle->crouch += definition->crouch_transition_rate * g_game_time_globals->rate;
+					vehicle->crouch += definition->crouch_transition_rate * g_game_time_globals->seconds_per_tick;
 					vehicle->crouch = MIN(vehicle->crouch, 1.0f);
 					changed = true;
 				}
 			}
 			else if (vehicle->crouch > 0.0f)
 			{
-				vehicle->crouch -= definition->crouch_transition_rate * g_game_time_globals->rate;
+				vehicle->crouch -= definition->crouch_transition_rate * g_game_time_globals->seconds_per_tick;
 				vehicle->crouch = MAX(vehicle->crouch, 0.0f);
 				changed = true;
 			}
@@ -1537,7 +1537,7 @@ void __stdcall vehicle_visit_animation_values(long vehicle_index, vehicle_animat
 		}
 
 		{
-			s_graph_iterator3c iterator;
+			s_graph_suspension_iterator iterator;
 			c_animation_channel function_channel;
 
 			while (animation_graph_next_suspension(&iterator, graph_tag_get(state->graph_tag_index)))
@@ -1927,7 +1927,7 @@ short __stdcall vehicle_select_gear(long vehicle_index, real throttle_input)
 	s_game_time_globals *time = g_game_time_globals;
 	volatile bool braking;
 
-	if (vehicle->brake_ticks && (0.5f > vehicle->brake_ticks * time->rate || (vehicle->control_flags & 2)))
+	if (vehicle->brake_ticks && (0.5f > vehicle->brake_ticks * time->seconds_per_tick || (vehicle->control_flags & 2)))
 	{
 		braking = true;
 	}
@@ -1947,7 +1947,7 @@ short __stdcall vehicle_select_gear(long vehicle_index, real throttle_input)
 		if (throttle == 0.0f)
 		{
 			if (definition->maximum_angular_velocity * 0.25f > angular_velocity ||
-				(vehicle->driver_index == NONE && vehicle->time_in_gear_ticks * time->rate > 1.0f))
+				(vehicle->driver_index == NONE && vehicle->time_in_gear_ticks * time->seconds_per_tick > 1.0f))
 			{
 				gear = NONE;
 				goto done;
@@ -1975,7 +1975,7 @@ short __stdcall vehicle_select_gear(long vehicle_index, real throttle_input)
 			{
 				s_vehicle_gear *definition_gear = &definition->gears[current];
 
-				if (vehicle->upshift_ticks * time->rate > definition_gear->min_time_to_upshift && throttle >= ratio &&
+				if (vehicle->upshift_ticks * time->seconds_per_tick > definition_gear->min_time_to_upshift && throttle >= ratio &&
 					ratio > definition_gear->engine_upshift_scale)
 				{
 					long higher = current + 1;
@@ -1989,7 +1989,7 @@ short __stdcall vehicle_select_gear(long vehicle_index, real throttle_input)
 					}
 					gear = (short)higher;
 				}
-				if (vehicle->downshift_ticks * time->rate > definition_gear->min_time_to_downshift &&
+				if (vehicle->downshift_ticks * time->seconds_per_tick > definition_gear->min_time_to_downshift &&
 					definition_gear->engine_downshift_scale > ratio)
 				{
 					if (gear <= 0)
@@ -2042,7 +2042,7 @@ void __stdcall vehicle_update_engine(long vehicle_index, real throttle_input, sh
 
 		bool reversed = new_gear != -2 && (new_gear >= 1) != (vehicle->gear >= 1);
 
-		vehicle->engine_load += (throttle - engine) * (g_game_time_globals->rate * 45.454544f);
+		vehicle->engine_load += (throttle - engine) * (g_game_time_globals->seconds_per_tick * 45.454544f);
 		vehicle->engine_load = PIN(vehicle->engine_load, 0.0f, 1.0f);
 		if (reversed || (vehicle->gear == NONE && new_gear != vehicle->gear))
 		{
@@ -2111,7 +2111,7 @@ void __stdcall vehicle_update_engine(long vehicle_index, real throttle_input, sh
 			/* Wheel load uses the ratio from before the shift, even when the engine now uses the new gear. */
 			real torque = vehicle_get_gear_torque(vehicle_index, vehicle->gear, vehicle->engine_angular_velocity);
 			real angular_velocity = vehicle->engine_angular_velocity +
-				(vehicle->load_torque * gear_ratio + torque) / definition->engine_inertia * g_game_time_globals->rate;
+				(vehicle->load_torque * gear_ratio + torque) / definition->engine_inertia * g_game_time_globals->seconds_per_tick;
 
 			vehicle->engine_angular_velocity = angular_velocity;
 			vehicle->engine_angular_velocity = PIN(angular_velocity, definition->maximum_angular_velocity * 0.05f,
@@ -2152,7 +2152,7 @@ void vehicle_update_idle_timer(long vehicle_index);
 // @retail 0xf1cd0
 void __stdcall vehicle_update_differential_drive(long vehicle_index, s_vehicle_physics_state *state)
 {
-	real dt = g_game_time_globals->rate;
+	real dt = g_game_time_globals->seconds_per_tick;
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
 	s_vehicle_tag_definition *definition = VEHICLE_DEFINITION_GET(vehicle);
 	real magnitude = (real)sqrt(vehicle->throttle * vehicle->throttle + vehicle->steering * vehicle->steering +
@@ -2229,7 +2229,7 @@ PRIVATE inline void vehicle_contact_steer(s_vehicle_physics_state *state, s_vehi
 // @retail 0xf1f80
 void __stdcall vehicle_update_wheel_drive(long vehicle_index, s_vehicle_physics_state *state)
 {
-	real dt = g_game_time_globals->rate;
+	real dt = g_game_time_globals->seconds_per_tick;
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
 	s_vehicle_tag_definition *definition = VEHICLE_DEFINITION_GET(vehicle);
 	real half_angle = vehicle->steering_angle * 0.5f;
@@ -2241,7 +2241,7 @@ void __stdcall vehicle_update_wheel_drive(long vehicle_index, s_vehicle_physics_
 
 	vehicle_update_brake_timer(vehicle_index);
 
-	if (VEHICLE_GET(vehicle_index)->brake_ticks && (0.5f > VEHICLE_GET(vehicle_index)->brake_ticks * g_game_time_globals->rate ||
+	if (VEHICLE_GET(vehicle_index)->brake_ticks && (0.5f > VEHICLE_GET(vehicle_index)->brake_ticks * g_game_time_globals->seconds_per_tick ||
 		(VEHICLE_GET(vehicle_index)->control_flags & 2)))
 	{
 		braking = true;
@@ -2361,7 +2361,7 @@ PRIVATE inline void vehicle_turn_about(vector3f const *axis, real sine, real cos
 // @retail 0xf2360
 void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_state *state)
 {
-	real dt = g_game_time_globals->rate;
+	real dt = g_game_time_globals->seconds_per_tick;
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
 	s_vehicle_tag_definition const *definition = VEHICLE_DEFINITION_GET(vehicle);
 	real traction = definition->traction;
@@ -2821,7 +2821,7 @@ PRIVATE inline real vehicle_flip_duration(long vehicle_index)
 real vehicle_get_trick_progress(long vehicle_index)
 {
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
-	real elapsed = vehicle->trick_ticks * g_game_time_globals->rate;
+	real elapsed = vehicle->trick_ticks * g_game_time_globals->seconds_per_tick;
 	real duration = vehicle_flip_duration(vehicle_index);
 	real result = 0.0f;
 
@@ -2850,7 +2850,7 @@ bool vehicle_is_performing_trick(long vehicle_index)
 
 	if (vehicle->trick)
 	{
-		real elapsed = vehicle->trick_ticks * g_game_time_globals->rate;
+		real elapsed = vehicle->trick_ticks * g_game_time_globals->seconds_per_tick;
 
 		result = vehicle_flip_duration(vehicle_index) > elapsed;
 	}
@@ -3060,7 +3060,7 @@ bool vehicle_is_braking(long vehicle_index)
 {
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
 
-	return vehicle->brake_ticks && (0.5f > vehicle->brake_ticks * g_game_time_globals->rate || (vehicle->control_flags & 2));
+	return vehicle->brake_ticks && (0.5f > vehicle->brake_ticks * g_game_time_globals->seconds_per_tick || (vehicle->control_flags & 2));
 }
 
 /* Returns how firmly the parking brake holds, 0 to 1. It sets in after 0.45 seconds without use and holds
@@ -3077,7 +3077,7 @@ real vehicle_get_parking_brake_strength(long vehicle_index)
 			vehicle->linear_velocity.j * vehicle->linear_velocity.j +
 			vehicle->linear_velocity.k * vehicle->linear_velocity.k))
 	{
-		real brake = ((char)vehicle->idle_ticks * g_game_time_globals->rate - 0.45f) * 1.25f;
+		real brake = ((char)vehicle->idle_ticks * g_game_time_globals->seconds_per_tick - 0.45f) * 1.25f;
 
 		result = PIN(brake, 0.0f, 1.0f);
 	}
@@ -3300,7 +3300,7 @@ void __stdcall vehicle_emit_ground_spray(long vehicle_index)
 }
 
 /* the part of the physics world around a vehicle, in which its rays look for the ground */
-class c_bounded_query_world
+class c_havok_bounds_volume_ray_query
 {
 public:
 	bool havok_bounded_ray_find_nearest(s_vehicle_ray *ray, long ignore_index);
@@ -3321,7 +3321,7 @@ bool __stdcall vehicle_update_suspension(long vehicle_index, bool update)
 	{
 		long permutation_count;
 		long permutations;
-		s_graph_iterator3c iterator;
+		s_graph_suspension_iterator iterator;
 		real largest_change = 0.0f;
 
 		object_get_region_arrays(vehicle_index, &permutation_count, NULL, NULL, &permutations);
@@ -3391,7 +3391,7 @@ bool __stdcall vehicle_update_suspension(long vehicle_index, bool update)
 					}
 					else
 					{
-						c_bounded_query_world *world = NULL;
+						c_havok_bounds_volume_ray_query *world = NULL;
 						s_havok_component *component;
 
 						if (vehicle->havok_component_index != NONE)
@@ -3400,7 +3400,7 @@ bool __stdcall vehicle_update_suspension(long vehicle_index, bool update)
 
 							if (TEST_FIELD_BIT(component->is_in_world))
 							{
-								world = (c_bounded_query_world *)component->query_bounds_volume;
+								world = (c_havok_bounds_volume_ray_query *)component->query_bounds_volume;
 							}
 						}
 

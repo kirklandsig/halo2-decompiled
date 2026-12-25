@@ -19,17 +19,17 @@ void simulation_object_move_at_once(long index, point3f const *position, vector3
 	vector3f const *up, vector3f const *linear, vector3f const *angular);
 
 class c_part;
-struct s_pair_element;
-struct s_single_element;
+struct s_physics_transformed_sphere;
+struct s_physics_capsule_element;
 struct s_part_table
 {
 	byte unknown00[0x20];
 	long pair_a_count;
-	s_pair_element *pairs_a;
+	s_physics_transformed_sphere *pairs_a;
 	long single_count;
-	s_single_element *singles;
+	s_physics_capsule_element *singles;
 	long pair_b_count;
-	s_pair_element *pairs_b;
+	s_physics_transformed_sphere *pairs_b;
 	void construct_shapes();
 	c_part *get_shape(long index);
 };

@@ -108,12 +108,11 @@ struct s_havok_sweep_dispatch
 	c_havok_sweep_leaf_filter *filter;
 };
 
-// The direction field holds the swept box half extents.
 struct s_havok_tree_cast_input
 {
 	__m128 start;
 	__m128 end;
-	__m128 direction;
+	__m128 half_extents;
 	s_havok_sweep_dispatch *dispatcher;
 	void const *swept;
 	s_havok_sweep_target_body const *body;
@@ -173,9 +172,9 @@ public:
 };
 
 // The command stream stores multibyte operands in big-endian order.
-#define READ_2_301A60(p) (((p)[0] << 8) + (p)[1])
-#define READ_3_301A60(p) (((((p)[0] << 8) + (p)[1]) << 8) + (p)[2])
-#define READ_4_301A60(p) (((((((p)[0] << 8) + (p)[1]) << 8) + (p)[2]) << 8) + (p)[3])
+#define HAVOK_GRID_SWEEP_READ_TWO_BYTES(p) (((p)[0] << 8) + (p)[1])
+#define HAVOK_GRID_SWEEP_READ_THREE_BYTES(p) (((((p)[0] << 8) + (p)[1]) << 8) + (p)[2])
+#define HAVOK_GRID_SWEEP_READ_FOUR_BYTES(p) (((((((p)[0] << 8) + (p)[1]) << 8) + (p)[2]) << 8) + (p)[3])
 
 __forceinline long havok_grid_read_be24(unsigned char const *p)
 {
@@ -350,8 +349,8 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			a = segment->start.m128_f32[axis];
 			b = segment->end.m128_f32[axis];
 			commands += 7;
-			first_offset = READ_2_301A60(commands - 4);
-			second_offset = READ_2_301A60(commands - 2);
+			first_offset = HAVOK_GRID_SWEEP_READ_TWO_BYTES(commands - 4);
+			second_offset = HAVOK_GRID_SWEEP_READ_TWO_BYTES(commands - 2);
 			goto split;
 		case 0x10:
 		case 0x11:
@@ -510,10 +509,10 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			commands += commands[1] + 2;
 			continue;
 		case 0x06:
-			commands += READ_2_301A60(commands + 1) + 3;
+			commands += HAVOK_GRID_SWEEP_READ_TWO_BYTES(commands + 1) + 3;
 			continue;
 		case 0x07:
-			commands += READ_3_301A60(commands + 1) + 4;
+			commands += HAVOK_GRID_SWEEP_READ_THREE_BYTES(commands + 1) + 4;
 			continue;
 		// Move the origin to the encoded corner and increase precision by one to four bits.
 		case 0x01:
@@ -552,14 +551,14 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 		}
 		case 0x0a:
 		{
-			long const delta = READ_2_301A60(commands + 1);
+			long const delta = HAVOK_GRID_SWEEP_READ_TWO_BYTES(commands + 1);
 			havok_sweep_get_writable_state(walk, copy)->key_base += delta;
 			commands += 3;
 			continue;
 		}
 		case 0x0b:
 		{
-			long const start = READ_4_301A60(commands + 1);
+			long const start = HAVOK_GRID_SWEEP_READ_FOUR_BYTES(commands + 1);
 			havok_sweep_get_writable_state(walk, copy)->key_base = start;
 			commands += 5;
 			continue;
@@ -580,14 +579,14 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 		case 0x65:
 		case 0x66:
 		case 0x67:
-			copy.values[op - 0x64] = READ_2_301A60(commands + 1);
+			copy.values[op - 0x64] = HAVOK_GRID_SWEEP_READ_TWO_BYTES(commands + 1);
 			commands += 3;
 			goto record_value;
 		case 0x68:
 		case 0x69:
 		case 0x6a:
 		case 0x6b:
-			copy.values[op - 0x68] = READ_4_301A60(commands + 1);
+			copy.values[op - 0x68] = HAVOK_GRID_SWEEP_READ_FOUR_BYTES(commands + 1);
 			commands += 5;
 		record_value:
 			value = copy.values[0];
@@ -598,16 +597,16 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			key = commands[1];
 			goto reached;
 		case 0x51:
-			key = READ_2_301A60(commands + 1);
+			key = HAVOK_GRID_SWEEP_READ_TWO_BYTES(commands + 1);
 			goto reached;
 		case 0x52:
-			key = READ_3_301A60(commands + 1);
+			key = HAVOK_GRID_SWEEP_READ_THREE_BYTES(commands + 1);
 			goto reached;
 		case 0x53:
 		{
 			long &sum = key;
-			sum = READ_2_301A60(commands + 1) << 16;
-			sum += READ_2_301A60(commands + 3);
+			sum = HAVOK_GRID_SWEEP_READ_TWO_BYTES(commands + 1) << 16;
+			sum += HAVOK_GRID_SWEEP_READ_TWO_BYTES(commands + 3);
 			goto reached;
 		}
 		case 0x30: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37:

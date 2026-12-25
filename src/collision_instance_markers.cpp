@@ -20,7 +20,7 @@ public:
 };
 
 // Returns the descriptor of the base type of all shapes.
-void *c_marker_collection::c_marker_object::v3()
+void *c_marker_collection::c_marker_object::get_type_descriptor()
 {
 	return ((c_havok_shape_user_value *)this)->havok_shape_get_base_type();
 }

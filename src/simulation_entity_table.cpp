@@ -838,7 +838,7 @@ void simulation_world_initialize(s_simulation_world_owner *owner, void *definiti
  s_simulation_distribution *distribution, c_simulation_world_state *world)
 {
  world->owner = owner;
- switch (g_current_game_options->mode)
+ switch (g_game_globals->simulation_mode)
  {
  case 1: world->state = 1; break;
  case 3: world->state = 2; break;
@@ -850,7 +850,7 @@ void simulation_world_initialize(s_simulation_world_owner *owner, void *definiti
  world->connection_state = 0;
  world->can_run_ticks = false;
  world->is_catching_up = false;
- world->can_create_views = false;
+ world->views_created = false;
  world->is_out_of_sync = false;
  world->expected_tick_sequence = 0;
  world->save_sync_pending = false;

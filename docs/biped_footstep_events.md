@@ -239,7 +239,7 @@ it. The stack argument is 1 for entering and boarding and 0 for leaving.
 3. The body is the rigid body that `havok_component_last_mapped_body` finds for the biped's
    `parent_node` (`+0x18`) in the vehicle's Havok component (`+0xb4`).
 4. The velocity change is `*g_real_math_down3d` (0, 0, −1) × (definition `+0x274` of the
-   biped / the body's mass, at least 1) × `g_game_time_globals->rate` ×
+   biped / the body's mass, at least 1) × `g_game_time_globals->seconds_per_tick` ×
    `g_physics_globals->gravity` (gravity, as `src/bipeds.cpp:3087` uses it) × the
    factor. `havok_component_rigid_body_point_impulse_apply` applies it at the
    biped's position: multiplied by the mass, or, when the component's `flag1`

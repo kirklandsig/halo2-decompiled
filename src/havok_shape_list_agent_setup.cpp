@@ -16,12 +16,12 @@ c_havok_shape_list_agent::c_havok_shape_list_agent(s_havok_list_parent_body cons
 	children.resize(shape->child_count());
 	for (long i = 0; i < children.size; i++)
 	{
-		child.key = shape->entries[i].key;
-		child.index = i;
+		child.shape = shape->entries[i].shape;
+		child.key = i;
 		if (context->filter->accept(context, other, description, shape, i).value)
 		{
 			s_havok_list_agent_dispatcher *table = context->dispatcher;
-			long first = ((c_havok_child_dispatch_shape *)child.key)->type();
+			long first = ((c_havok_child_dispatch_shape *)child.shape)->type();
 			long second = (*other)->type();
 			s_havok_list_agent_factory handler = table->handlers[first][second];
 			c_havok_list_child_agent **slot = &children.data[i];
@@ -68,9 +68,9 @@ void c_havok_shape_list_agent::cleanup()
 }
 
 // The shared query implementation returns false for the agent that takes the list first.
-void c_havok_shape_list_agent::is_symmetric(bool *result)
+void c_havok_shape_list_agent::is_swapped(bool *result)
 {
-	((c_havok_stream_writer *)this)->c_havok_stream_writer::query(result);
+	((c_havok_stream_writer *)this)->c_havok_stream_writer::seek_supported(result);
 }
 
 void c_havok_shape_list_agent::update_filter(s_havok_shape_list_other_shape **a, s_havok_shape_list_side const *b, s_havok_shape_list_query_input const *context)

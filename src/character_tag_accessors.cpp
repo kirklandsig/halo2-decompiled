@@ -500,7 +500,7 @@ void *actor_get_idle_animation_settings(long actor_index)
 
 /* the firing patterns of the actor's character for a weapon tag, or NULL */
 // @retail 0x1e5300
-void *actor_get_character_weapon_extra(long actor_index, long weapon_tag_index)
+void *actor_get_character_firing_pattern_settings(long actor_index, long weapon_tag_index)
 {
 	void *result = NULL;
 	long character_index = actor_datum_get(actor_index)->character_index;
@@ -634,7 +634,7 @@ s_actor_looking_properties *character_looking_settings_get(long character_index)
    third at alert state 4 or more, the fourth at alert state 1 or less, else the first. An entry that the
    block is too short for is passed over. */
 // @retail 0x1e51a0
-void *actor_get_character_situation_entry(long actor_index)
+void *actor_get_character_perception_settings(long actor_index)
 {
 	s_actor_datum *actor = actor_datum_get(actor_index);
 	long character_index = actor->character_index;
@@ -680,9 +680,9 @@ s_tag_element *actor_get_character_vehicle_entry(long actor_index, long definiti
 		s_character_definition *character = character_definition_get(character_index);
 		short i = 0;
 
-		while (i < character->object_entries.count)
+		while (i < character->vehicle_entries.count)
 		{
-			s_tag_element *element = &((s_tag_element *)character->object_entries.address)[i];
+			s_tag_element *element = &((s_tag_element *)character->vehicle_entries.address)[i];
 			if (element->key == definition_index)
 			{
 				result = element;

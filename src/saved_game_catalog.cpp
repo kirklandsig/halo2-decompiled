@@ -605,8 +605,8 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
                         char path[256];
                         __int64 state;
                     } file;
-                    if (file_ref_create((s_file_path_record *)&file, false, path) &&
-                        file_ref_create_on_disk((s_file_path_record *)&file) &&
+                    if (file_ref_create((s_file_reference *)&file, false, path) &&
+                        file_ref_create_on_disk((s_file_reference *)&file) &&
                         saved_game_file_write_save_image(type, (s_saved_game_file_location *)directory) &&
                         saved_game_storage_add_location(0, (c_location_record const *)&location, &index))
                     {

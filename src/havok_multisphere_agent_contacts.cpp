@@ -16,8 +16,8 @@ void c_havok_multisphere_agent::havok_multisphere_agent_collect_contacts(s_havok
 		__m128 const &point = shape->spheres[entry->sphere_index];
 		__m128 rotated;
 		havok_rotate(rotated, placement.transform, point);
-		havok_set_add(placement.transform.rows[3],
-			((s_havok_transform_agent_placement const *)a->placement)->transform.rows[3], rotated);
+		havok_set_add(placement.transform.columns[3],
+			((s_havok_transform_agent_placement const *)a->placement)->transform.columns[3], rotated);
 		sphere.radius = ((float const *)&point)[3];
 		child.shape = &sphere;
 		child.key = i;

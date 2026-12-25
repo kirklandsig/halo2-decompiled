@@ -8,14 +8,7 @@
 #include <xmmintrin.h>
 #include "havok_transform_agent.h"
 
-// The scale factors of a triangle. Edge i lies opposite corner i. The double area is the length of the cross
-// product of two edges.
-struct s_havok_triangle_measures
-{
-	float inverse_edge_lengths[3];
-	float inverse_double_area;
-	float double_area;
-};
+#include "havok_triangle_measures.h"
 
 void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_havok_triangle_measures *measures);
 
@@ -52,7 +45,7 @@ public:
 	{
 		((c_havok_capsule_triangle_distance *)this)->havok_capsule_triangle_agent_closest(a, b, input, collector);
 	}
-	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
+	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
 	{
 		((c_havok_capsule_triangle_update *)this)->havok_capsule_triangle_agent_update(a, b, input, collector);
 	}
@@ -69,7 +62,7 @@ protected:
 	{
 		c_havok_capsule_triangle_agent::get_closest_points(a, b, input, collector);
 	}
-	void havok_capsule_triangle_agent_update(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
+	void havok_capsule_triangle_agent_update(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
 	{
 		c_havok_capsule_triangle_agent::process_contacts(a, b, input, collector);
 	}
@@ -86,7 +79,7 @@ public:
 	}
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
-	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
+	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector);
 };
 
 CHECK_OFFSET(c_havok_capsule_triangle_agent, measures, 0x14);

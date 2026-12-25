@@ -17,7 +17,7 @@ void s_havok_collision_dispatcher::havok_dispatcher_add_alternate_type(long type
 		for (long i = 0; i < registrations.size; ++i)
 		{
 			s_havok_agent_registration const &entry = registrations[i];
-			checks_overrides = entry.flag;
+			checks_overrides = entry.checks_overrides;
 			havok_agent_table_register_pair(&entry.handlers, entry.first_type, entry.second_type);
 		}
 		checks_overrides = saved_flag;

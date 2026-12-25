@@ -335,8 +335,7 @@ bool dynamic_firing_points_can_attach(long actor_index, long object_index, bool 
 	return result;
 }
 
-/* A firing point. sector is the cluster it is in, owner its pathfinding sector, and direction a yaw and a
-   pitch. Bit 0x80 of flags makes firing_position_get_world_facing return straight up instead of them. */
+/* Direction holds yaw and pitch, with flag 0x80 selecting straight up instead. */
 struct s_location_entry_view
 {
 	union
@@ -349,18 +348,18 @@ struct s_location_entry_view
 		};
 	};
 	short area_index;
-	short sector;
-	long owner;
+	short cluster_index;
+	long sector_index;
 	vector2f direction;
 };
 
-/* The leaves of the level's BSP. sector is the cluster of a leaf. */
-struct s_record_sector_map
+/* Each leaf belongs to one cluster in the loaded structure. */
+struct s_bsp_leaf_clusters_view
 {
 	byte unknown00[0x30];
-	struct s_sector_entry
+	struct s_leaf_cluster_entry
 	{
-		word sector;
+		word cluster_index;
 		byte unknown02[6];
 	} *entries;
 };
@@ -378,10 +377,9 @@ PRIVATE __forceinline void location_entry_activate(dword *bits, long index)
 }
 
 // Puts a firing point into a slot. False if the index is not valid or no cluster is found 0.05 units above
-// the point. A slot in use is left as it is, which counts as success. owner is the pathfinding sector of the
-// point.
+// A slot already in use counts as success.
 // @retail 0x26d9c0
-bool dynamic_firing_points_add_marker(long record_index, s_path_node_position const *point, short entry_index, short type, long owner, vector3f const *direction)
+bool dynamic_firing_points_add_marker(long record_index, s_path_node_position const *point, short entry_index, short type, long sector_index, vector3f const *direction)
 {
 	s_location_record_view *record = (s_location_record_view *)(g_ai_dynamic_firing_points->data + (record_index & 0xffff) * sizeof(s_location_record_view));
 	bool result = false;
@@ -395,14 +393,14 @@ bool dynamic_firing_points_add_marker(long record_index, s_path_node_position co
 			position.x = g_real_math_up3d->i * 0.05f + position.x;
 			position.y = g_real_math_up3d->j * 0.05f + position.y;
 			position.z = g_real_math_up3d->k * 0.05f + position.z;
-			long sector_index = bsp3d_find_leaf((s_bsp3d *)g_structure_collision_bsp, 0, &position);
-			if (sector_index == NONE)
+			long leaf_index = bsp3d_find_leaf((s_bsp3d *)g_structure_collision_bsp, 0, &position);
+			if (leaf_index == NONE)
 				goto done;
-			entry->sector = ((s_record_sector_map *)g_loaded_level_section)->entries[sector_index].sector;
-			if (entry->sector == NONE)
+			entry->cluster_index = ((s_bsp_leaf_clusters_view *)g_loaded_level_section)->entries[leaf_index].cluster_index;
+			if (entry->cluster_index == NONE)
 				goto done;
 			location_entry_activate(record->active, entry_index);
-			entry->owner = owner;
+			entry->sector_index = sector_index;
 			entry->location = *point;
 			entry->flags = 0;
 			entry->area_index = NONE;
@@ -529,16 +527,16 @@ long dynamic_firing_points_generate_rings(long object_index)
 					structure = (s_record_pathfinding_view *)g_loaded_level_section;
 					if (structure->count > 0)
 						saved_pathfinding = structure->pathfinding;
-					entry->owner = path_probe_ground_along_axis(g_real_math_up3d, &world, (long *)&entry->location, (s_collision_test_result *)&collision);
+					entry->sector_index = path_probe_ground_along_axis(g_real_math_up3d, &world, (long *)&entry->location, (s_collision_test_result *)&collision);
 					point3f const &contact = collision.point;
 					vector3f const *up = g_real_math_up3d;
 					point.x = up->i * 0.1f + contact.x;
 					point.y = up->j * 0.1f + contact.y;
 					point.z = up->k * 0.1f + contact.z;
-					long sector = bsp3d_find_leaf((s_bsp3d *)g_structure_collision_bsp, 0, &point);
-					if (sector != NONE)
-						entry->sector = ((s_record_sector_map *)g_loaded_level_section)->entries[sector].sector;
-					if (entry->sector != NONE)
+					long leaf_index = bsp3d_find_leaf((s_bsp3d *)g_structure_collision_bsp, 0, &point);
+					if (leaf_index != NONE)
+						entry->cluster_index = ((s_bsp_leaf_clusters_view *)g_loaded_level_section)->entries[leaf_index].cluster_index;
+					if (entry->cluster_index != NONE)
 					{
 						entry->flags |= 0x40;
 						entry->direction.i = 0.0f;
@@ -600,7 +598,7 @@ void __stdcall dynamic_firing_points_update_actor(long actor_index)
 		if (actor->record_index != NONE)
 			dynamic_firing_points_detach_actor(actor_index);
 		++actor->update_count;
-		if ((real)actor->update_count * g_game_time_globals->rate > 5.0f)
+		if ((real)actor->update_count * g_game_time_globals->seconds_per_tick > 5.0f)
 		{
 			dynamic_firing_points_set_owner(actor_index, NONE);
 			((s_actor_view *)actor)->reassignment_ticks = 0;

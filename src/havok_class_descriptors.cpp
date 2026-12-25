@@ -10,7 +10,7 @@
 #include "havok_class_descriptors.h"
 #include "havok_bsp_surface_keys.h"
 #include "havok_world_object_dispatch.h"
-#include "havok_constraint_aggregate.h"
+#include "havok_contact_constraint_sizes.h"
 #include "havok_multisphere_factory.h"
 #include "havok_multisphere_defaults.h"
 #include "havok_multisphere_description_cleanup.h"
@@ -41,7 +41,7 @@
 #include "havok_type_descriptor_callbacks.h"
 #include "havok_type_description_clear.h"
 #include "havok_swept_shape_create.h"
-#include "havok_sweep_settings_defaults.h"
+#include "havok_swept_shape_defaults.h"
 #include "havok_swept_shape_configure.h"
 #include "havok_mask_filter_factory.h"
 #include "havok_mask_filter_defaults.h"
@@ -76,7 +76,7 @@
 #include "havok_deactivator_factory.h"
 #include "havok_prismatic_description_defaults.h"
 #include "havok_shared_deactivator_lifetime.h"
-#include "havok_constraint_aggregate_placement.h"
+#include "havok_shared_deactivator_defaults.h"
 
 // A property is a key and a 32-bit value, 8 bytes together.
 static char const property_class_name[] = "Property";
@@ -148,7 +148,7 @@ s_havok_object_class_descriptor *__cdecl havok_placed_shape_get_class()
 
 // Returns the type descriptor of an entity.
 // @retail 0x315bd0
-void *c_havok_physics_entity::v3()
+void *c_havok_physics_entity::get_type_descriptor()
 {
 	return &g_havok_entity_type;
 }
@@ -163,7 +163,7 @@ struct c_contact_query_bounds_info;
 class c_contact_query_bounds_volume;
 struct c_contact_query_transform_info;
 class c_contact_query_transform_volume;
-struct c_shape_library_base_a;
+struct c_havok_tree_shape;
 class c_havok_child_shape_wrapper;
 typedef c_havok_child_shape_wrapper c_havok_single_child_shape;
 struct s_havok_tree_shape_description;
@@ -427,7 +427,7 @@ extern descriptor_callback const g_havok_rigid_body_callback_table[6] =
 extern descriptor_callback const g_havok_box_volume_callback_table[6] =
 {
 	(descriptor_callback)havok_box_volume_create,
-	(descriptor_callback)havok_box_description_initialize,
+	(descriptor_callback)havok_box_volume_initialize_description,
 	(descriptor_callback)havok_description_release_properties,
 	(descriptor_callback)havok_box_volume_export,
 	(descriptor_callback)havok_box_volume_import,
@@ -458,9 +458,9 @@ class c_havok_limited_hinge;
 class c_havok_prismatic;
 class c_havok_ragdoll;
 class c_havok_spring;
-struct c_component_joint_snapshot_3;
-struct c_component_joint_snapshot_4;
-struct c_component_joint_snapshot_5;
+struct s_havok_spring_description;
+struct s_havok_ball_socket_description;
+struct s_havok_prismatic_description;
 struct s_havok_joint_factory_descriptor;
 struct s_havok_joint_class_record;
 struct s_havok_hinge_description;
@@ -556,7 +556,7 @@ static c_descriptor_registration<s_havok_joint_factory_descriptor, g_havok_prism
 extern descriptor_callback const g_havok_shared_deactivator_callback_table[6] =
 {
 	(descriptor_callback)havok_deactivator_create_no_sleep,
-	(descriptor_callback)havok_construct_constraint_aggregate,
+	(descriptor_callback)havok_shared_deactivator_init_description,
 	(descriptor_callback)callback_empty,
 	(descriptor_callback)callback_empty,
 	(descriptor_callback)callback_empty,

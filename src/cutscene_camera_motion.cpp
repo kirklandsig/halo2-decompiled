@@ -64,16 +64,16 @@ enum
 /* The state of the point mode. type tells how the camera goes with the object it was placed by:
    0: it moves and turns with the object
    1: it is turned with the object once, then only moves with it
-   2: it is turned with the object once, then follows it only sideways, on the line through offset along left
+   2: it is turned with the object once, then follows it only sideways, on the line through offset along right
    3: it is placed by the object once and then stays there
-   offset is where the object was at the start. left is forward x up, which points to the right of the camera;
+   offset is where the object was at the start. right is forward crossed with up,
    only the line it lies on matters. */
 struct s_camera_point_state
 {
 	short point_index;
 	short type;
 	vector3f offset;
-	vector3f left;
+	vector3f right;
 };
 
 /* The state of the pan mode: where the pan ends, and when it started. It starts from the camera point that
@@ -383,17 +383,17 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 				matrix4x3_turn_and_scale_vector(&matrix, &camera->up, &camera->up);
 				matrix4x3_turn_and_scale_vector(&matrix, (vector3f *)&camera->position, (vector3f *)&camera->position);
 			{
-				/* left directly follows offset in s_camera_point_state. Written this way to match the
+				/* right directly follows offset in s_camera_point_state. Written this way to match the
 				   original's code. */
 				vector3f *offset = &camera->point.offset;
-				vector3f *left;
+				vector3f *right;
 
 				*offset = *(vector3f *)&matrix.position;
-				left = offset + 1;
+				right = offset + 1;
 				vector3f const *up = &camera->up;
 				vector3f const *forward = &camera->forward;
-				camera_cross3f(forward, up, left);
-				vector3f_normalize_get_length(left);
+				camera_cross3f(forward, up, right);
+				vector3f_normalize_get_length(right);
 			}
 				break;
 			default:
@@ -606,7 +606,7 @@ bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_
 		}
 		else
 		{
-			seconds = (real)(g_game_time_globals->game_time - camera_animation->start_time) * g_game_time_globals->rate;
+			seconds = (real)(g_game_time_globals->game_time - camera_animation->start_time) * g_game_time_globals->seconds_per_tick;
 		}
 		*seconds_out = seconds;
 		state.animation_matrix_get(animation_id, seconds, 0, &animation_matrix);
@@ -740,7 +740,7 @@ struct s_observer_command
 
 PRIVATE inline real game_ticks_to_seconds(long ticks)
 {
-	real seconds = (real)ticks * g_game_time_globals->rate;
+	real seconds = (real)ticks * g_game_time_globals->seconds_per_tick;
 
 	return seconds;
 }
@@ -790,9 +790,9 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 						command->object_matrix.forward = *g_real_math_forward3d;
 						command->object_matrix.up = *g_real_math_up3d;
 						command->object_matrix.left = *g_real_math_left3d;
-						plane.n = camera->point.left;
+						plane.n = camera->point.right;
 						plane.d = dot3f((vector3f *)&command->object_matrix.position, &plane.n);
-						length_squared = dot3f(&plane.n, &camera->point.left);
+						length_squared = dot3f(&plane.n, &camera->point.right);
 						if (length_squared != 0.0f)
 						{
 							t = 0.0f - plane_distance_to_point(&plane, (point3f *)&camera->point.offset) / length_squared;
@@ -801,7 +801,7 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 						{
 							t = 0.0f;
 						}
-						vector3f_add_scaled(&camera->point.offset, &camera->point.left, t, (vector3f *)&command->object_matrix.position);
+						vector3f_add_scaled(&camera->point.offset, &camera->point.right, t, (vector3f *)&command->object_matrix.position);
 					}
 					break;
 				case 1:

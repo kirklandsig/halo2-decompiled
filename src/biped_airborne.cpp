@@ -4,7 +4,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 #include "effects.h"
 #include "slot_handler.h"
 #include <math.h>
@@ -79,7 +79,7 @@ c_particle_tag_interface *particle_get_tag_interface(long tag_index)
 bool game_engine_is_opposing_team(short a, short b)
 {
 	bool result = false;
-	c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
+	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 
 	if (engine)
 		result = engine->teams_are_hostile(a, b);

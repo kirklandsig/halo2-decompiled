@@ -10,7 +10,7 @@ struct s_havok_shape_cast_answer
 
 struct s_havok_collected_hit
 {
-	__m128 point;
+	__m128 normal;
 	long shape_key;
 	long hit_fraction;
 };
@@ -47,27 +47,26 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual s_havok_shape_cast_answer find_point(void const *query, __m128 *out) const { s_havok_shape_cast_answer found = { false }; return found; }
+	virtual s_havok_shape_cast_answer cast_ray(void const *query, __m128 *out) const { s_havok_shape_cast_answer found = { false }; return found; }
 
 	void havok_shape_report_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
 };
 
-// The collector's early exit fraction limits the cast. On a hit, find_point writes the normal
-// into hit.point, so only the body's rotation applies.
+// The collector limits the ray fraction and the body rotation takes the hit normal into world space.
 // @retail 0x2df110
 void c_havok_castable_shape::havok_shape_report_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 {
 	s_havok_collected_hit hit;
 	hit.hit_fraction = collector->early_out_fraction;
-	if (find_point(query, &hit.point).value)
+	if (cast_ray(query, &hit.normal).value)
 	{
-		__m128 const point = hit.point;
+		__m128 const local_normal = hit.normal;
 		hit.shape_key = body->shape_key;
 		__m128 const *rotation = body->motion->rotation;
-		hit.point = _mm_add_ps(_mm_add_ps(
-			_mm_mul_ps(rotation[0], _mm_shuffle_ps(point, point, 0)),
-			_mm_mul_ps(rotation[1], _mm_shuffle_ps(point, point, 0x55))),
-			_mm_mul_ps(rotation[2], _mm_shuffle_ps(point, point, 0xaa)));
+		hit.normal = _mm_add_ps(_mm_add_ps(
+			_mm_mul_ps(rotation[0], _mm_shuffle_ps(local_normal, local_normal, 0)),
+			_mm_mul_ps(rotation[1], _mm_shuffle_ps(local_normal, local_normal, 0x55))),
+			_mm_mul_ps(rotation[2], _mm_shuffle_ps(local_normal, local_normal, 0xaa)));
 		collector->add(body, &hit);
 	}
 }

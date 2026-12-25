@@ -11,12 +11,12 @@ struct s_collision_test_result;
 /* Tests the line from start to end, with the query flags of collision_trace_line, and leaves out the two
    objects to ignore (NONE for none). */
 static inline bool collision_test_points(long flags, point3f const *start, point3f const *end,
-	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result)
+	long ignore_object_index, long other_ignored_object_index, s_collision_test_result *result)
 {
 	vector3f vector;
 
 	vector3d_from_points3d(start, end, &vector);
-	return collision_trace_line(flags, start, &vector, ignore_object_index, ignore_unit_index, result);
+	return collision_trace_line(flags, start, &vector, ignore_object_index, other_ignored_object_index, result);
 }
 
 #endif

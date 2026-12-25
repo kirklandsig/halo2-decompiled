@@ -4,16 +4,16 @@
 
 // The solver results initialize before the constructor copies the pivots.
 // @retail 0x314270
-c_havok_ball_socket::c_havok_ball_socket(c_component_joint_snapshot_4 const *description)
-	: havok_rigid_constraint(description)
+c_havok_ball_socket::c_havok_ball_socket(s_havok_ball_socket_description const *description)
+	: c_havok_rigid_constraint(description)
 {
 	pivot_a = description->pivot_a;
 	pivot_b = description->pivot_b;
 }
 
 // @retail 0x314b00
-c_havok_spring::c_havok_spring(c_component_joint_snapshot_3 const *description)
-	: havok_rigid_constraint(description)
+c_havok_spring::c_havok_spring(s_havok_spring_description const *description)
+	: c_havok_rigid_constraint(description)
 {
 	pivot_a = description->pivot_a;
 	pivot_b = description->pivot_b;
@@ -21,15 +21,15 @@ c_havok_spring::c_havok_spring(c_component_joint_snapshot_3 const *description)
 }
 
 // @retail 0x314ef0
-c_havok_prismatic::c_havok_prismatic(c_component_joint_snapshot_5 const *description)
-	: havok_rigid_constraint(description)
+c_havok_prismatic::c_havok_prismatic(s_havok_prismatic_description const *description)
+	: c_havok_rigid_constraint(description)
 {
 	import_fields(description);
 }
 
 // These joints rely on the common constraint base for cleanup.
 // @retail 0x314b40
-havok_rigid_constraint::~havok_rigid_constraint() {}
+c_havok_rigid_constraint::~c_havok_rigid_constraint() {}
 
 // @retail 0x3142c0 deleting c_havok_ball_socket
 // @retail 0x314f90 adjustor c_havok_prismatic 8

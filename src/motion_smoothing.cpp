@@ -109,17 +109,16 @@ static __forceinline void vector3f_add_scaled_by_double(vector3f *position, vect
 	position->k = direction->k * distance + position->k;
 }
 
-// unit_update_aim_and_look passes the angular velocity from one tick to the next in position.
-// The rate is the time step. The max_angle parameter caps turn speed and scale limits acceleration.
+// The caller carries angular velocity from one tick to the next.
 // When both limits are nonpositive, the direction snaps to the target.
 // @retail 0x11f0d0
 void vector3f_turn_with_acceleration(
 	vector3f *forward,
 	vector3f const *target,
-	real rate,
-	vector3f *position,
-	real max_angle,
-	real scale)
+	real time_step,
+	vector3f *angular_velocity,
+	real speed_limit,
+	real acceleration_limit)
 {
 	vector3f axis;
 	vector3f diff;
@@ -129,9 +128,9 @@ void vector3f_turn_with_acceleration(
 	real dist2;
 	real theta;
 
-	if (0.f >= scale && 0.f >= max_angle)
+	if (0.f >= acceleration_limit && 0.f >= speed_limit)
 	{
-		*position = *g_real_math_zero_vector3d;
+		*angular_velocity = *g_real_math_zero_vector3d;
 		*forward = *target;
 		return;
 	}
@@ -139,9 +138,9 @@ void vector3f_turn_with_acceleration(
 	d = forward->i * target->i + (target->j * forward->j + target->k * forward->k);
 	d = d < -1.f ? -1.f : d > 1.f ? 1.f : d;
 	angle = arccosine_clamped(d);
-	angle = angle * scale;
+	angle = angle * acceleration_limit;
 	angle = angle + angle;
-	real limit = angle >= max_angle * max_angle ? max_angle : (real)sqrt(angle);
+	real limit = angle >= speed_limit * speed_limit ? speed_limit : (real)sqrt(angle);
 
 	cross3f(forward, target, &axis);
 	vector3f_normalize_get_length(&axis);
@@ -149,29 +148,29 @@ void vector3f_turn_with_acceleration(
 	axis.i = axis.i * limit;
 	axis.j = axis.j * limit;
 	axis.k = axis.k * limit;
-	diff.i = axis.i - position->i;
-	diff.j = axis.j - position->j;
-	diff.k = axis.k - position->k;
+	diff.i = axis.i - angular_velocity->i;
+	diff.j = axis.j - angular_velocity->j;
+	diff.k = axis.k - angular_velocity->k;
 	dist2 = diff.k * diff.k + diff.j * diff.j + diff.i * diff.i;
-	step = rate * scale;
+	step = time_step * acceleration_limit;
 
 	if (step * step * 5.f > dist2)
 	{
 		if (step > limit)
 		{
-			*position = *g_real_math_zero_vector3d;
+			*angular_velocity = *g_real_math_zero_vector3d;
 			*forward = *target;
 			return;
 		}
-		*position = axis;
+		*angular_velocity = axis;
 	}
 	else
 	{
-		vector3f_add_scaled_by_double(position, &diff, step / sqrt(dist2));
+		vector3f_add_scaled_by_double(angular_velocity, &diff, step / sqrt(dist2));
 	}
 
-	vector3f rotation_axis = *position;
-	theta = vector3f_normalize_get_length(&rotation_axis) * rate;
+	vector3f rotation_axis = *angular_velocity;
+	theta = vector3f_normalize_get_length(&rotation_axis) * time_step;
 	if (theta != 0.f)
 	{
 		real s = (real)sin(theta);

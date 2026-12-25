@@ -12,20 +12,20 @@ long c_motion_dispatch::output_size()
 
 // The third component passes through an integer to match the original's code.
 // @retail 0x31aad0
-void c_havok_diagonal_inertia_motion::inertia(__m128 *rows) const
+void c_havok_diagonal_inertia_motion::inertia(__m128 *columns) const
 {
     float x = 1.0f / diagonal[0];
     float y = 1.0f / diagonal[1];
     float z = 1.0f / diagonal[2];
     int z_bits = *(int *)&z;
-    float *first_row = (float *)&rows[0];
-    float *second_row = (float *)&rows[1];
-    float *third_row = (float *)&rows[2];
+    float *first_column = (float *)&columns[0];
+    float *second_column = (float *)&columns[1];
+    float *third_column = (float *)&columns[2];
     __m128 zero = _mm_setzero_ps();
-    _mm_store_ps((float *)&rows[0], zero);
-    _mm_store_ps((float *)&rows[1], zero);
-    _mm_store_ps((float *)&rows[2], zero);
-    first_row[0] = x;
-    second_row[1] = y;
-    *(float *)&third_row[2] = *(float *)&z_bits;
+    _mm_store_ps((float *)&columns[0], zero);
+    _mm_store_ps((float *)&columns[1], zero);
+    _mm_store_ps((float *)&columns[2], zero);
+    first_column[0] = x;
+    second_column[1] = y;
+    *(float *)&third_column[2] = *(float *)&z_bits;
 }

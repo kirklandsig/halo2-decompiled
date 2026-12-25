@@ -25,7 +25,7 @@ struct s_havok_radius_description : s_havok_convex_description
 
 struct s_havok_sweep_settings : s_havok_radius_description
 {
-	long wrapped_target;
+	long child;
 	float speed_threshold;
 	float speed_reduction;
 
@@ -36,7 +36,7 @@ struct s_havok_sweep_settings : s_havok_radius_description
 // @retail 0x2dc030
 s_havok_sweep_settings::s_havok_sweep_settings()
 {
-	wrapped_target = 0;
+	child = 0;
 	speed_threshold = 20.0f;
 	speed_reduction = 5.0f;
 }
@@ -46,7 +46,7 @@ struct s_havok_swept_shape_description;
 class c_havok_swept_shape : public c_havok_referenced_object
 {
 public:
-	REFERENCED_NEW_2D88A0(0x22)
+	HAVOK_REFERENCED_NEW(0x22)
 
 	char unknown8[0x38];
 

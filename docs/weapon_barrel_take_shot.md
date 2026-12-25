@@ -153,7 +153,7 @@ Only a taken shot gets here; a misfire still does everything except step 6.
 3. shot_pulse becomes 1.0 when barrel definition value_9c is positive and flag4 is
    clear, and barrel `+0x18` becomes 1.0 when `+0xa0` is positive; the update
    lowers both.
-4. The holder: when the game options state (`g_current_game_options +0x8`) is 2, `0x1628f0`
+4. The holder: when the game type (`g_game_globals +0x8`) is 2, `0x1628f0`
    puts the player of the controlling unit (`0x101fb0`) in engine state 1 for
    half a second. A holder with a player gets `0xd0e60`, which takes definition
    `+0x27c` from its `+0x2b0` and limits its `+0x2b8` to `+0x280` (0.25 when

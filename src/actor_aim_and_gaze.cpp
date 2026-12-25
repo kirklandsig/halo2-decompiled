@@ -69,7 +69,7 @@ struct s_actor_looking_view
 	byte unknown088[0x229 - 0x88];
 	bool is_flying;
 	byte unknown22a[2];
-	point3f position;
+	point3f head_position;
 	byte unknown238[0x264 - 0x238];
 	bool is_airborne;
 	byte unknown265;
@@ -79,7 +79,7 @@ struct s_actor_looking_view
 	long vehicle_index;
 	short steering_mode;
 	byte unknown272[0x27c - 0x272];
-	s_location_view location;
+	s_location_view path_location;
 	vector3f forward;
 	byte unknown29c[0x328 - 0x29c];
 	short threat_level;
@@ -120,7 +120,7 @@ struct s_actor_looking_view
 		};
 	};
 	byte unknown5b8[0x5d0 - 0x5b8];
-	bool movement_aiming;
+	bool is_moving;
 	bool movement_aiming_valid;
 	byte unknown5d2[0x5ec - 0x5d2];
 	vector3f waypoint_delta;
@@ -142,7 +142,7 @@ struct s_actor_looking_view
 	byte unknown6c0[0x6ce - 0x6c0];
 	short dialogue_animation_ticks;
 	byte unknown6d0;
-	bool unrestricted_looking;
+	bool can_look_freely;
 	bool attention_selected;
 	byte unknown6d3;
 	vector3f reference_vector;
@@ -284,7 +284,7 @@ PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
 		if (state->has_depleted_body)
 		{
 			short ticks = state->depleted_body_ticks;
-			interest = 7.f > (real)ticks * g_game_time_globals->rate ? 1.8f : 0.4f;
+			interest = 7.f > (real)ticks * g_game_time_globals->seconds_per_tick ? 1.8f : 0.4f;
 		}
 		else
 			interest = prop_get(reference->prop_index)->is_hostile ? 2.f : 1.f;
@@ -482,9 +482,8 @@ PRIVATE long actor_choose_idle_look_duration(long actor_index, bool alternate_ra
 	return result;
 }
 
-// Tells whether the actor is free to glance around: not while its direction is locked, while a biped is in
-// movement state 5, while it aims along its movement at activity state 4 or more, or while an animation
-// blocks new actions.
+// Airborne actors, bipeds in movement state 5, moving actors at activity 4 or above
+// and actors blocked by an animation cannot choose a new idle direction.
 // @retail 0x2982f0
 PRIVATE bool actor_can_choose_idle_direction(long actor_index)
 {
@@ -497,7 +496,7 @@ PRIVATE bool actor_can_choose_idle_direction(long actor_index)
 		s_actor_looking_object *unit = actor_looking_object_get(actor->unit_index);
 		if (unit->type == 0 && unit->movement_state == 5)
 			result = false;
-		else if (actor->activity_state >= 4 && actor->movement_aiming)
+		else if (actor->activity_state >= 4 && actor->is_moving)
 			result = false;
 		else if (unit_animation_blocks_new_action(actor->unit_index))
 			result = false;
@@ -612,7 +611,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 	{
 	case 0:
 	{
-		if (!actor->movement_aiming)
+		if (!actor->is_moving)
 			goto done;
 		*direction = actor->waypoint_delta;
 		/* On foot in activity state 4, aim along the next leg within one unit of the waypoint. */
@@ -759,7 +758,7 @@ aim_at_point:
 			goto output_point;
 		}
 	}
-	vector3d_from_points3d(&actor->position, &point, direction);
+	vector3d_from_points3d(&actor->head_position, &point, direction);
 normalize_direction:
 	result = vector3f_normalize_get_length(direction) > 0.f;
 	if (!result)
@@ -796,14 +795,14 @@ void actor_update_movement_aim(long actor_index)
 }
 
 // Allows yaw and pitch to exceed the character's limits by up to 0.01 radians. Skips the test when
-// unrestricted_looking is set, settings or a direction are missing, or either horizontal vector vanishes.
+// can_look_freely is set, settings or a direction are missing, or either horizontal vector vanishes.
 // @retail 0x297a50
 PRIVATE bool actor_is_within_look_limits(long actor_index, bool aiming, s_actor_direction_specification *specification)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
 	bool result = true;
 	s_actor_looking_properties *properties = character_looking_settings_get(actor->character_definition_index);
-	if (actor->unrestricted_looking)
+	if (actor->can_look_freely)
 		return result;
 	vector3f direction;
 	if (properties && actor_resolve_direction(actor_index, specification, aiming, &direction, NULL, NULL))
@@ -927,7 +926,7 @@ PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direc
 			}
 		}
 		specification->type = 4;
-		result = actor_sample_clear_direction(&actor->position, &base, true,
+		result = actor_sample_clear_direction(&actor->head_position, &base, true,
 			yaw_lower, yaw_upper, pitch_lower, pitch_upper, &specification->vector);
 	}
 	if (!result)
@@ -960,7 +959,7 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 	if (actor->vehicle_index == NONE && !actor->is_flying && !actor->is_airborne)
 	{
 		actor_update_path_location(actor_index);
-		if (actor->location.sector_index != NONE)
+		if (actor->path_location.sector_index != NONE)
 		{
 			vector3f const *facing = &actor->forward;
 			vector3f forward = *facing;
@@ -968,10 +967,10 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 			real length = vector3f_normalize_get_length(&forward);
 			if (length > 0.f)
 			{
-				path_node_vector_from_world(actor->location.point.output_index, &forward, &forward);
-				point3f const *origin = &actor->location.point.point;
+				path_node_vector_from_world(actor->path_location.point.output_index, &forward, &forward);
+				point3f const *origin = &actor->path_location.point.point;
 				s_path_trace_result trace;
-				path_trace_sectors(actor->location.sector_index, NULL, &trace, pathfinding,
+				path_trace_sectors(actor->path_location.sector_index, NULL, &trace, pathfinding,
 					origin, NONE, &forward, 1.25f, 0);
 				/* The first byte of the result tells whether the trace was blocked; the return value is not
 				   used. */
@@ -988,7 +987,7 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 						real fraction = 1.f;
 						real angle = (real)i * 0.785398185f;
 						vector3d_apply_axis_rotation(&directions[i], g_real_math_up3d, (real)sin(angle), (real)cos(angle));
-						path_trace_sectors(actor->location.sector_index, NULL, &trace, pathfinding,
+						path_trace_sectors(actor->path_location.sector_index, NULL, &trace, pathfinding,
 							origin, NONE, &directions[i], 5.f, 0);
 						blocked = *(byte *)&trace.blocked != 0;
 						if (blocked)
@@ -1008,7 +1007,7 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 					{
 						if (0.7f > dot3f(&directions[best_index], &forward))
 						{
-							path_node_vector_to_world(actor->location.point.output_index, &directions[best_index], &directions[best_index]);
+							path_node_vector_to_world(actor->path_location.point.output_index, &directions[best_index], &directions[best_index]);
 							specification->type = 4;
 							specification->vector = directions[best_index];
 							result = true;
@@ -1027,7 +1026,7 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool use_character_bounds, vector3f *direction)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
-	if (use_character_bounds && actor->unrestricted_looking && actor->can_update_path &&
+	if (use_character_bounds && actor->can_look_freely && actor->can_update_path &&
 		actor_find_open_direction(actor_index, ((s_actor_direction_specification *)&actor->idle_aiming_direction_type)))
 	{
 		actor->idle_aiming_timer = actor_choose_idle_look_duration(actor_index, use_character_bounds, true);
@@ -1142,7 +1141,7 @@ void actor_update_looking(long actor_index)
 			switch (actor->aiming_mode)
 			{
 			case 0:
-				if (actor->activity_state >= 4 && actor->movement_aiming)
+				if (actor->activity_state >= 4 && actor->is_moving)
 				{
 					s_actor_direction_specification movement;
 					movement.type = 0;
@@ -1177,7 +1176,7 @@ void actor_update_looking(long actor_index)
 			}
 		}
 
-		if (found && (actor->unrestricted_looking || unrestricted ||
+		if (found && (actor->can_look_freely || unrestricted ||
 			actor_direction_is_within_cone(aiming_cosine, &actor->forward, &direction, actor->is_flying)))
 		{
 			actor->aiming_direction = direction;
@@ -1220,7 +1219,7 @@ void actor_update_looking(long actor_index)
 			case 0:
 			case 1:
 				if (actor->aiming_mode >= 4 || actor->threat_level >= 4 ||
-					(actor->activity_state >= 4 && actor->movement_aiming) ||
+					(actor->activity_state >= 4 && actor->is_moving) ||
 					!actor_can_choose_idle_direction(actor_index) || (idle && actor->alert_state >= 3))
 				{
 					looking = actor->aiming_direction;
@@ -1250,10 +1249,10 @@ void actor_update_looking(long actor_index)
 
 		if (!idle)
 			actor_reset_idle_directions(actor_index);
-		if (actor->unrestricted_looking)
+		if (actor->can_look_freely)
 		{
 			actor->reference_vector = actor->aiming_direction;
-			actor->unrestricted_looking = false;
+			actor->can_look_freely = false;
 		}
 	}
 

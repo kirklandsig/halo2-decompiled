@@ -84,7 +84,7 @@ PRIVATE inline void input_set_gamepad_rumbler_state_inline(short gamepad_index, 
 
 /* The original inlines simulation_is_waiting_to_run here. It tests whether the simulation
    has a world and is waiting to run without being halted. */
-PRIVATE inline bool simulation_world_is_remote(void)
+PRIVATE inline bool simulation_is_waiting_to_run_inlined(void)
 {
 	bool result = false;
 
@@ -128,8 +128,8 @@ void rumble_reset_player_effects(void)
 	{
 		for (long j = 0; j < 8; j++)
 		{
-			data->entries[i].items[j].a = NONE;
-			data->entries[i].items[j].b = NONE;
+			data->entries[i].items[j].definition_index = NONE;
+			data->entries[i].items[j].effect_index = NONE;
 			data->entries[i].items[j].scale = 1.0f;
 		}
 	}
@@ -154,8 +154,8 @@ void rumble_clear_all(void)
 	{
 		for (long j = 0; j < 8; j++)
 		{
-			data->entries[i].items[j].a = NONE;
-			data->entries[i].items[j].b = NONE;
+			data->entries[i].items[j].definition_index = NONE;
+			data->entries[i].items[j].effect_index = NONE;
 			data->entries[i].items[j].scale = 1.0f;
 		}
 	}
@@ -188,8 +188,8 @@ void rumble_player_play_effect(
 			}
 		}
 		entry->items[oldest].scale = scale;
-		entry->items[oldest].a = definition_index;
-		entry->items[oldest].b = effect_index;
+		entry->items[oldest].definition_index = definition_index;
+		entry->items[oldest].effect_index = effect_index;
 		entry->timers[oldest] = 0.0f;
 	}
 }
@@ -223,14 +223,14 @@ s_rumble_state rumble_player_evaluate(
 	{
 		s_active_rumble_effect *item = &entry->items[i];
 
-		if (item->a != NONE && item->b != NONE)
+		if (item->definition_index != NONE && item->effect_index != NONE)
 		{
-			s_rumble_definition *definition = (s_rumble_definition *)g_tag_instances[item->a & 0xffff].bytes;
+			s_rumble_definition *definition = (s_rumble_definition *)g_tag_instances[item->definition_index & 0xffff].bytes;
 			real time = entry->timers[i];
 
-			if (item->b >= 0 && item->b < definition->effect_count)
+			if (item->effect_index >= 0 && item->effect_index < definition->effect_count)
 			{
-				s_rumble_effect *effect = &definition->effects[item->b];
+				s_rumble_effect *effect = &definition->effects[item->effect_index];
 				long motor_index;
 
 				for (motor_index = 0; motor_index < 2; motor_index++)
@@ -270,7 +270,7 @@ void rumble_advance_gamepad_effects(
 	memset(updated, 0, sizeof(updated));
 	long gamepad_index;
 
-	if (!g_main_loop_suspended && !simulation_world_is_remote())
+	if (!g_main_loop_suspended && !simulation_is_waiting_to_run_inlined())
 	{
 		long i = 0;
 		real *second_timer = g_rumble_state->entries[0].timers + 1;

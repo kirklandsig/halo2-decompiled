@@ -50,7 +50,7 @@ struct s_havok_world_constraint_view
 struct s_havok_constraint_world_islands
 {
 	char unknown0[0x2c];
-	c_havok_island_membership *fixed_group;
+	c_havok_island_membership *fixed_island;
 };
 
 // The first body's island takes the constraint unless it is the fixed island. In that case
@@ -62,7 +62,7 @@ void *s_havok_world_constraint_view::havok_world_add_constraint(void *constraint
 	s_havok_world_constraint_link *link = (s_havok_world_constraint_link *)constraint;
 	c_havok_island_membership *first_group = link->first->group;
 	c_havok_island_membership *second_group = link->second->group;
-	if (first_group == ((s_havok_constraint_world_islands *)this)->fixed_group)
+	if (first_group == ((s_havok_constraint_world_islands *)this)->fixed_island)
 	{
 		second_group->havok_island_add_constraint((c_havok_owned_island_constraint *)link);
 		if (!second_group->active)
@@ -72,7 +72,7 @@ void *s_havok_world_constraint_view::havok_world_add_constraint(void *constraint
 	}
 	else
 	{
-		if (second_group != ((s_havok_constraint_world_islands *)this)->fixed_group && first_group != second_group)
+		if (second_group != ((s_havok_constraint_world_islands *)this)->fixed_island && first_group != second_group)
 		{
 			((c_havok_island_merge_queue *)this)->havok_world_queue_island_merge((long)link->first, (long)link->second);
 		}

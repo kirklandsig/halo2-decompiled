@@ -49,8 +49,8 @@ bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 			{
 				s_actor_view *other = actor_get(object->actor_index);
 				actor_update_path_location(object->actor_index);
-				location->sector_index = other->location.sector_index;
-				location->point = other->location.point;
+				location->sector_index = other->path_location.sector_index;
+				location->point = other->path_location.point;
 			}
 			else
 			{

@@ -13,7 +13,7 @@ typedef long (__stdcall *t_bsearch_4byte_compare_function)(long, long, const voi
    entries are enough. */
 enum
 {
-	k_sort_insertion_cutoff = 8,
+	k_sort_selection_cutoff = 8,
 	k_sort_stack_size = 30
 };
 
@@ -78,7 +78,7 @@ void array_quicksort(void *elements, unsigned long count, unsigned long element_
 	for (;;)
 	{
 		unsigned long size = (unsigned long)(hi - lo) / element_size + 1;
-		if (size <= k_sort_insertion_cutoff)
+		if (size <= k_sort_selection_cutoff)
 		{
 			sort_shortsort(lo, hi, element_size, swap_dwords, compare, context);
 		}
@@ -268,7 +268,7 @@ void c_array_sorter::sort_4byte(long *elements, unsigned long count, t_sort_4byt
 	for (;;)
 	{
 		unsigned long size = (hi - lo) + 1;
-		if (size <= k_sort_insertion_cutoff)
+		if (size <= k_sort_selection_cutoff)
 		{
 			shortsort_4byte(lo, hi, compare, context);
 		}
@@ -390,7 +390,7 @@ void c_array_sorter::sort_2byte(word *elements, unsigned long count, t_sort_2byt
 	for (;;)
 	{
 		unsigned long size = (hi - lo) + 1;
-		if (size <= k_sort_insertion_cutoff)
+		if (size <= k_sort_selection_cutoff)
 		{
 			shortsort_2byte(lo, hi, compare, context);
 		}

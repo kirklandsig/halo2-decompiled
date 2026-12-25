@@ -39,7 +39,7 @@ void c_control_replicator::v3(s_replication_event_node *node, long entity_operat
 		simulation_write_player_control(stream, (const s_z_input_packet *)&controls[index]);
 	stream_write_bit(stream, (pending_motion_mask & (1 << index)) != 0);
 	if (pending_motion_mask & (1 << index))
-		simulation_write_player_motion(stream, (const s_z_transform_state *)&motion_states[index]);
+		simulation_write_player_motion(stream, (const s_player_motion_state *)&motion_states[index]);
 	if ((stream->size_in_bytes << 3) - stream->bit_position < reserved_bits)
 		stream->bitstream_pop_saved_position(true);
 	else
@@ -417,7 +417,7 @@ long c_control_replicator::v5(dword key, s_bitstream *stream, long max_blocks, s
    break;
   }
   s_z_input_packet *input = 0;
-  s_z_transform_state *transform = 0;
+  s_player_motion_state *transform = 0;
   bool has_input = stream_read_bit(stream);
   if (has_input)
   {
@@ -431,7 +431,7 @@ long c_control_replicator::v5(dword key, s_bitstream *stream, long max_blocks, s
   bool has_transform = stream_read_bit(stream);
   if (has_transform)
   {
-   transform = (s_z_transform_state *)handle_allocate(0x40);
+   transform = (s_player_motion_state *)handle_allocate(0x40);
    if (transform)
    {
     if (!simulation_read_player_motion(stream, transform)) result = 3;
@@ -524,7 +524,7 @@ bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *acto
   }
  }
  if (actor->time != NONE &&
-  (g_game_time_globals->game_time - actor->time) * g_game_time_globals->rate < g_network_configuration.control_expiry_time)
+  (g_game_time_globals->game_time - actor->time) * g_game_time_globals->seconds_per_tick < g_network_configuration.control_expiry_time)
  {
   *object_index = actor->unit_index;
   memcpy(output, actor->state, sizeof(actor->state));

@@ -121,26 +121,26 @@ struct s_instance_geometry_definition_view
 struct s_structure_instance_view
 {
 	byte unknown00[0x34];
-	short section_index;
+	short definition_index;
 	byte unknown36[0x58 - 0x36];
 };
 
 struct s_structure_instance_lists_view
 {
 	byte unknown000[0x13c];
-	s_instance_geometry_definition_view *sections;
+	s_instance_geometry_definition_view *definitions;
 	byte unknown140[4];
-	s_structure_instance_view *permutations;
+	s_structure_instance_view *instances;
 };
 
 // Requests the instance's geometry and returns true if it was already linked to a cache block.
 // @retail 0x16e770
-bool structure_bsp_request_instance_geometry(long render_model_index, long permutation_index)
+bool structure_bsp_request_instance_geometry(long structure_bsp_index, long instance_index)
 {
-	s_structure_instance_lists_view *render_model = (s_structure_instance_lists_view *)g_tag_instances[render_model_index & 0xffff].bytes;
-	s_instance_geometry_definition_view *section = &render_model->sections[render_model->permutations[permutation_index].section_index];
+	s_structure_instance_lists_view *structure = (s_structure_instance_lists_view *)g_tag_instances[structure_bsp_index & 0xffff].bytes;
+	s_instance_geometry_definition_view *definition = &structure->definitions[structure->instances[instance_index].definition_index];
 
-	return geometry_block_touch_or_request(&section->block);
+	return geometry_block_touch_or_request(&definition->block);
 }
 
 // Requests the object's vertex colors. Missing or mismatched lightmaps count as ready.
@@ -214,7 +214,7 @@ void resource_loading_start_requested_waits(void)
 {
 	if (g_resource_loading_structure_wait_requested)
 	{
-		if (g_current_game_options->state != 2)
+		if (g_game_globals->game_type != 2)
 		{
 			g_geometry_cache_wait_mode = 1;
 			g_geometry_cache_wait_frame_count = 3;
@@ -226,7 +226,7 @@ void resource_loading_start_requested_waits(void)
 	}
 	if (g_resource_loading_full_wait_requested)
 	{
-		if (g_current_game_options->state != 2)
+		if (g_game_globals->game_type != 2)
 		{
 			g_geometry_cache_wait_mode = 0;
 			g_geometry_cache_wait_frame_count = 3;

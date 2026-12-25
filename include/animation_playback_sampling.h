@@ -32,8 +32,8 @@ public:
 	void reset();
 	void clear();
 	c_animation_channel *copy_from(c_animation_channel const *other);
-	bool set(long graph_tag_index, word flags, c_animation_in_graph animation_id, long unknown08, char unknown0c,
-		char unknown0d, char unknown0e);
+	bool set(long graph_tag_index, word flags, c_animation_in_graph animation_id, long set_id, char item_index,
+		char animation_index, char source_kind);
 	s_animation *animation_channel_get_clip() const;
 	void set_frame_last();
 	void set_frame_position(real frame);
@@ -47,9 +47,9 @@ public:
 	real get_frame_ratio() const;
 	__declspec(noinline) real get_duration() const;
 	real get_event_time() const;
-	bool is_unflagged0() const;
-	bool is_unflagged6() const;
-	bool velocity_get(vector3f *delta, vector3f *velocity) const;
+	bool allows_blend_in() const;
+	bool allows_transition_offset() const;
+	bool velocity_get(vector3f *position_out, vector3f *velocity) const;
 	void movement_rate_get(vector3f *vector, real *value) const;
 	void sample_aiming(real yaw, real pitch, real weight, dword const *node_mask, long node_count,
 		real_quaternion_transform *transforms);

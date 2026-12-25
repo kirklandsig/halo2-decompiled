@@ -409,12 +409,12 @@ void __stdcall player_slots_list_local_players(void *c, void *a, void *b)
    map, the host and the local players. */
 struct s_game_options
 {
-	long state;
+	long game_type;
 	byte unknown004[0x10 - 0x4];
 	dword time;
-	long selected_campaign_id;
-	long selected_map_id;
-	char map_name[0x104];
+	long campaign_id;
+	long map_id;
+	char map_path[0x104];
 	byte unknown120[0x12a - 0x120];
 	short selected_difficulty;
 	bool split_screen;
@@ -439,7 +439,7 @@ void campaign_start_selected_map(void)
 	long volatile value18 = g_window_manager.campaign_map_id;
 	long value12a = g_window_manager.selected_challenge_level;
 	long value14 = g_window_manager.campaign_id;
-	s_entry_a *entry = window_manager_get_campaign_map();
+	s_campaign_path_entry *entry = window_manager_get_campaign_map();
 	char const *map_name;
 
 	if (entry && (map_name = (char const *)entry + 8) != NULL && map_location_progress_get(map_name) == 2)
@@ -450,12 +450,12 @@ void campaign_start_selected_map(void)
 
 		game_options_set_defaults(&options);
 		options.selected_difficulty = *(short volatile *)&value12a;
-		options.selected_map_id = value18;
-		options.state = 1;
+		options.map_id = value18;
+		options.game_type = 1;
 		options.single_player = false;
-		options.selected_campaign_id = value14;
-		strncpy(options.map_name, map_name, sizeof(options.map_name));
-		options.map_name[sizeof(options.map_name) - 1] = 0;
+		options.campaign_id = value14;
+		strncpy(options.map_path, map_name, sizeof(options.map_path));
+		options.map_path[sizeof(options.map_path) - 1] = 0;
 		options.time = random_seed_generate();
 		player_slots_list_local_players(options.players, &address, &count);
 		options.has_local_machine = true;
