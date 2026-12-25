@@ -3,8 +3,7 @@
 #ifndef GAME_MAP_END_H
 #define GAME_MAP_END_H
 
-/* Marks the game as no longer running and calls the map end callback of every subsystem that has one, last
-   to first. flag, which game_map_begin sets, is cleared only after all of them. */
+// Callbacks run in reverse startup order with is_running clear and map_active still set.
 void __fastcall game_map_end(void);
 
 #endif

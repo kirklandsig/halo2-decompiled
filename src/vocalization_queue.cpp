@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* The queues in which the lines that units are about to say wait for their time. There are two, one for the
-   side of the player and one for all other teams (ai_team_get_side), and they share one pool of records. */
+// Both sides draw from one pool of lines, but each side schedules its own speakers.
+
 #include "object_kinds.h"
 #include "vocalization_records.h"
 #include "base_definitions.h"
@@ -11,58 +11,43 @@
 #include "vocalization_queue.h"
 #include "vocalization_selection.h"
 #include "record_pool.h"
+#include "object_datum.h"
+#include "unit_record.h"
+#include "ai_team_sides.h"
 
-/* a unit, with the offset of its dialogue state */
-struct s_audio_linked_object
-{
-	byte unknown000[0x138];
-	short team;
-	byte unknown13a[0x342 - 0x13a];
-	short link_offset;
-};
+enum { k_vocalization_record_limit = 15 };
 
-struct s_audio_linked_header
-{
-	byte unknown00[8];
-	s_audio_linked_object *object;
-};
-
-long __declspec(noinline) ai_team_get_side(short team);
 s_vocalization_queue *g_vocalization_queues;
 
 // Allocates the two queues and the pool of 15 records in the game state, which is saved with the game.
 // @retail 0x20b930
 void vocalization_queues_initialize(void)
 {
-	long size = 2 * sizeof(s_vocalization_queue);
+	long queue_bytes = k_ai_side_count * sizeof(s_vocalization_queue);
 	byte *memory = (byte *)game_state_globals.base_address + game_state_globals.cpu_allocation_size;
-	game_state_globals.cpu_allocation_size += size;
-	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
+	game_state_globals.cpu_allocation_size += queue_bytes;
+	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &queue_bytes, sizeof(queue_bytes));
 	g_vocalization_queues = (s_vocalization_queue *)memory;
-	g_vocalization_records = data_new_inlined("vocalization records", 15, sizeof(s_vocalization_record), 0, g_game_state_allocator);
-}
-
-PRIVATE __forceinline s_vocalization_record *vocalization_record_get(long index)
-{
-	return (s_vocalization_record *)(g_vocalization_records->data + (index & 0xffff) * sizeof(s_vocalization_record));
+	g_vocalization_records = data_new_inlined("vocalization records", k_vocalization_record_limit,
+		sizeof(s_vocalization_record), 0, g_game_state_allocator);
 }
 
 // Empties both queues and frees all records for a new map.
 // @retail 0x20b9b0
 void vocalization_queues_initialize_for_map(void)
 {
-	memset(g_vocalization_queues, 0, 2 * sizeof(s_vocalization_queue));
+	memset(g_vocalization_queues, 0, k_ai_side_count * sizeof(s_vocalization_queue));
 	g_vocalization_records->valid = true;
 	record_pool_release_all(g_vocalization_records);
-	long i = 0;
+	long side = 0;
 	do
 	{
-		g_vocalization_queues[i].first = NONE;
-		g_vocalization_queues[i].count = 0;
-		g_vocalization_queues[i].filter_object_index = NONE;
-		i++;
+		g_vocalization_queues[side].first = NONE;
+		g_vocalization_queues[side].count = 0;
+		g_vocalization_queues[side].filter_object_index = NONE;
+		side++;
 	}
-	while (i < 2);
+	while (side < k_ai_side_count);
 }
 
 // Takes a record out of a queue without freeing it. Returns whether it was there.
@@ -87,28 +72,20 @@ bool vocalization_queue_unlink(s_vocalization_queue *queue, long node_index)
 	return result;
 }
 
-// Frees a record. A speaker whose dialogue state still names it forgets it.
+PRIVATE __forceinline void release_audio_queue_node(long node_index);
+
 // @retail 0x20f910
 void vocalization_record_release(long node_index)
 {
-	s_record_pool *pool = g_vocalization_records;
-	s_vocalization_record *node = vocalization_record_get(node_index);
-	// Read as volatile to match the original's code.
-	long object_index = ((s_vocalization_record volatile *)node)->object_index;
-	if (object_index != NONE)
-	{
-		s_audio_linked_object *object = ((s_audio_linked_header *)g_object_headers->data)[object_index & 0xffff].object;
-		s_unit_dialogue_state *link = (s_unit_dialogue_state *)((byte *)object + object->link_offset);
-		if (link->request.record_index == node_index)
-			link->request.record_index = NONE;
-	}
-	record_pool_release(pool, node_index);
+	release_audio_queue_node(node_index);
 }
 
 // @retail 0x210130
 void vocalization_queue_clear(short queue_index)
 {
-	s_vocalization_queue *queue = (s_vocalization_queue *)((byte *)g_vocalization_queues + queue_index * sizeof(s_vocalization_queue));
+	// Keep the byte stride here so the compiler computes the queue address before the walk.
+	s_vocalization_queue *queue =
+		(s_vocalization_queue *)((byte *)g_vocalization_queues + queue_index * sizeof(s_vocalization_queue));
 	for (long index = queue->first; index != NONE; )
 	{
 		s_vocalization_record *node = vocalization_record_get(index);
@@ -124,25 +101,24 @@ void vocalization_queue_remove_record(long object_index, long node_index)
 {
 	if (node_index != NONE)
 	{
-		s_audio_linked_object *object = ((s_audio_linked_header *)g_object_headers->data)[object_index & 0xffff].object;
-		long team = object->team;
+		s_unit_record *speaker = (s_unit_record *)OBJECT_DATUM_AT(object_index);
+		long team = speaker->team;
 		long queue_index = (short)ai_team_get_side(team);
 		if (vocalization_queue_unlink(&g_vocalization_queues[queue_index], node_index))
 			vocalization_record_release(node_index);
 	}
 }
 
-// Clears both queues when a player's unit (value) dies. If the game is going back to its last checkpoint,
-// only lines by this unit or meant for it are let in from then on.
+// During a revert, allow only lines by the dead unit or about it.
 // @retail 0x210180
 void __stdcall vocalization_on_player_death(long unit_index)
 {
-	bool update = g_current_game->is_reverting;
-	for (short i = 0; i < 2; i++)
+	bool filter_for_dead_unit = g_current_game->is_reverting;
+	for (short side = 0; side < k_ai_side_count; side++)
 	{
-		vocalization_queue_clear(i);
-		if (update)
-			g_vocalization_queues[i].filter_object_index = unit_index;
+		vocalization_queue_clear(side);
+		if (filter_for_dead_unit)
+			g_vocalization_queues[side].filter_object_index = unit_index;
 	}
 }
 
@@ -164,18 +140,19 @@ void vocalization_mark_chain_for_release(long node_index)
 	}
 }
 
-/* the same as vocalization_record_release, which the original has in line in the two functions below */
+// Clear the speaker's reference only if it still points to this line.
 PRIVATE __forceinline void release_audio_queue_node(long node_index)
 {
 	s_record_pool *pool = g_vocalization_records;
 	s_vocalization_record *node = vocalization_record_get(node_index);
+	// Volatile keeps the speaker lookup before the pool release.
 	long object_index = ((s_vocalization_record volatile *)node)->object_index;
 	if (object_index != NONE)
 	{
-		s_audio_linked_object *object = ((s_audio_linked_header *)g_object_headers->data)[object_index & 0xffff].object;
-		s_unit_dialogue_state *link = (s_unit_dialogue_state *)((byte *)object + object->link_offset);
-		if (link->request.record_index == node_index)
-			link->request.record_index = NONE;
+		s_unit_record *speaker = (s_unit_record *)OBJECT_DATUM_AT(object_index);
+		s_unit_dialogue_state *dialogue = (s_unit_dialogue_state *)((byte *)speaker + speaker->dialogue_offset);
+		if (dialogue->request.record_index == node_index)
+			dialogue->request.record_index = NONE;
 	}
 	record_pool_release(pool, node_index);
 }
@@ -184,10 +161,10 @@ PRIVATE __forceinline void release_audio_queue_node(long node_index)
 // @retail 0x20ff50
 void vocalization_queue_remove_speaker(long object_index)
 {
-	// The index is read through a pointer to match the original's code, here and in the next function.
+	// Taking the address keeps the object index on the stack during the walk.
 	long const *object_reference = &object_index;
-	s_audio_linked_object *object = ((s_audio_linked_header *)g_object_headers->data)[*object_reference & 0xffff].object;
-	long team = object->team;
+	s_unit_record *speaker = (s_unit_record *)OBJECT_DATUM_AT(*object_reference);
+	long team = speaker->team;
 	short queue_index = ai_team_get_side(team);
 	s_vocalization_queue *queue = &g_vocalization_queues[queue_index];
 	for (long index = queue->first; index != NONE; )
@@ -200,19 +177,19 @@ void vocalization_queue_remove_speaker(long object_index)
 	}
 }
 
-// Removes the lines from both queues that a deleted object was to say or that were meant for it. Only bipeds,
-// vehicles, projectiles and creatures are looked up (types 0, 1, 5 and 12).
+// Removing a subject can invalidate another unit's line on either side.
 // @retail 0x210020
 void vocalization_on_object_deleted(long object_index)
 {
+	// Keep the deleted index on the stack across both queue walks.
 	long const *object_reference = &object_index;
-	byte *header = g_object_headers->data + (*object_reference & 0xffff) * 12;
-	if ((1 << header[3]) & (k_object_unit_mask | k_object_projectile_flag | k_object_creature_flag))
+	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[*object_reference & 0xffff];
+	if ((1 << header->type) & (k_object_unit_mask | k_object_projectile_flag | k_object_creature_flag))
 	{
-		long i = 0;
+		long side = 0;
 		do
 		{
-			s_vocalization_queue *queue = &g_vocalization_queues[i];
+			s_vocalization_queue *queue = &g_vocalization_queues[side];
 			for (long index = queue->first; index != NONE; )
 			{
 				s_vocalization_record *node = vocalization_record_get(index);
@@ -222,7 +199,8 @@ void vocalization_on_object_deleted(long object_index)
 					release_audio_queue_node(index);
 				index = next;
 			}
-			i++;
-		} while (i < 2);
+			side++;
+		}
+		while (side < k_ai_side_count);
 	}
 }

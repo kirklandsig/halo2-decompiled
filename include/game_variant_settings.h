@@ -88,6 +88,6 @@ CHECK_SIZE(s_game_variant_settings, 0xe4);
 s_game_variant_settings *game_variant_settings_table(void);
 s_game_variant_setting_definition *game_variant_settings_find_setting(long setting_index);
 s_game_variant_setting_category *game_variant_settings_find_category(long category_id);
-s_game_variant_setting_option *game_variant_setting_find_option(s_game_variant_setting_definition *setting, long value);
+s_game_variant_setting_option *game_variant_setting_find_option(s_game_variant_setting_definition *setting, long option_value);
 
 #endif

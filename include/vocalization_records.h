@@ -3,6 +3,21 @@
 
 #include "unit_dialogue_state.h"
 #include "layout_checks.h"
+#include "ai_globals_definition.h"
+#include "globals.h"
+
+// A candidate pairs a line and its speaker with a subject, a sound and a weight for the draw.
+struct s_vocalization_selection
+{
+	short type;
+	short unknown02;
+	long speaker_index;
+	long target_index;
+	long sound_tag_index;
+	real weight;
+};
+CHECK_SIZE(s_vocalization_selection, 0x14);
+CHECK_OFFSET(s_vocalization_selection, weight, 0x10);
 
 struct s_vocalization_record
 {
@@ -57,6 +72,11 @@ CHECK_OFFSET(s_vocalization_record, parent, 0x44);
 CHECK_OFFSET(s_vocalization_record, marked_for_release, 0x48);
 CHECK_OFFSET(s_vocalization_record, dialogue_name, 0x4c);
 CHECK_OFFSET(s_vocalization_record, next, 0x50);
+
+static __forceinline s_vocalization_record *vocalization_record_get(long index)
+{
+	return (s_vocalization_record *)(g_vocalization_records->data + (index & 0xffff) * sizeof(s_vocalization_record));
+}
 
 struct s_vocalization_queue
 {
@@ -149,7 +169,8 @@ struct s_vocalization_definition
 	byte unknown00[0x8];
 	short parent_type;
 	short priority;
-	byte unknown0c[0xa];
+	byte unknown0c[0x8];
+	short listener_report;
 	short maximum_alert_state;
 	short animation;
 	short overlap_priority;
@@ -163,7 +184,7 @@ struct s_vocalization_definition
 	real speaker_pause;
 	real target_pause;
 	short playing_channel;
-	byte unknown42[0x2];
+	short response_animation_channel;
 	real player_silence_probability;
 	real silence_probability;
 	byte unknown4c[0x4];
@@ -174,6 +195,8 @@ struct s_vocalization_definition
 CHECK_SIZE(s_vocalization_definition, 0x60);
 CHECK_OFFSET(s_vocalization_definition, parent_type, 0x8);
 CHECK_OFFSET(s_vocalization_definition, priority, 0xa);
+CHECK_OFFSET(s_vocalization_definition, listener_report, 0x14);
+CHECK_OFFSET(s_vocalization_definition, response_animation_channel, 0x42);
 CHECK_OFFSET(s_vocalization_definition, animation, 0x18);
 CHECK_OFFSET(s_vocalization_definition, overlap_priority, 0x1a);
 CHECK_OFFSET(s_vocalization_definition, cooldown_minutes, 0x1c);
@@ -184,6 +207,7 @@ CHECK_OFFSET(s_vocalization_definition, post_playback_delay, 0x2c);
 CHECK_OFFSET(s_vocalization_definition, cooldown_seconds, 0x30);
 CHECK_OFFSET(s_vocalization_definition, weight, 0x34);
 CHECK_OFFSET(s_vocalization_definition, reply_count, 0x50);
+CHECK_OFFSET(s_vocalization_definition, replies, 0x54);
 
 struct s_vocalization_table
 {
@@ -201,5 +225,19 @@ CHECK_OFFSET(s_vocalization_table, entries, 0x4);
 CHECK_OFFSET(s_vocalization_table, rules, 0xc);
 CHECK_OFFSET(s_vocalization_table, group_count, 0x1c);
 CHECK_OFFSET(s_vocalization_table, groups, 0x20);
+
+// The first AI globals block names the dialogue tag shared by all speakers.
+static __forceinline s_vocalization_table *vocalization_get_definitions(void)
+{
+	s_vocalization_table *result = NULL;
+	s_tag_header_globals *globals = g_globals_tag;
+	if (globals && globals->ai_globals_count > 0)
+	{
+		long tag_index = globals->ai_globals->dialogue_tag_index;
+		if (tag_index != NONE)
+			result = (s_vocalization_table *)g_tag_instances[tag_index & 0xffff].bytes;
+	}
+	return result;
+}
 
 #endif

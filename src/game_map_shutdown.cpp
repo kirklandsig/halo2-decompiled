@@ -1,11 +1,11 @@
 // @flags /O2 /Gr
-/* Unloading the current map ends the running game and frees the map resources and memory. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "launch_stack_storage.h"
 #include "game_map_shutdown.h"
 #include "simulation_world_and_updates.h"
+#include "simulation_view_records.h"
 #include "player_lifecycle.h"
 #include "main_map_resources.h"
 #include "scenario_structure_change.h"
@@ -13,52 +13,53 @@
 #include "structure_location.h"
 #include "texture_cache_bitmaps.h"
 
-class c_simulation_world_state;
-
-/* the start of the simulation world; views_created is set by main_start_loaded_map */
-struct s_simulation_map_end_view
+enum
 {
-    byte field_0[0x2f];
-    bool views_created;
+	_main_map_no_heap = 0,
+	_main_map_caches_active = 2,
+	_main_map_unload_state_4 = 4,
+	_main_map_texture_cache_only = 5
 };
 
-// A simulation or map restart skips disposal of the simulation views. For g_main_map_state, 0 skips further
-// cleanup, 2 and 4 release the map and caches, and 5 releases the texture cache used without a map.
-// No code sets state 4. Other states must not reach the switch.
+// A restart keeps the simulation views for the next game.
 // @retail 0x18eb80
 void main_unload_current_map(void)
 {
-    if (g_current_game && g_current_game->is_running)
-    {
-        if (g_simulation_initialized && ((s_simulation_map_end_view *)g_simulation_shared_game)->views_created && !g_simulation_restarting && !g_main_map_restart_in_progress)
-        {
-            s_simulation_map_end_view *world = (s_simulation_map_end_view *)g_simulation_shared_game;
-            simulation_world_dispose_views((c_simulation_world_state *)g_simulation_shared_game);
-            world->views_created = false;
-        }
-        structure_change(NONE, true);
-        game_map_end();
-    }
-    switch (g_main_map_state)
-    {
-    case 0:
-        return;
-    case 2:
-        main_map_unload_caches();
-        scenario_release_and_structure();
-        break;
-    case 4:
-        main_map_unload_caches();
-        scenario_release_and_structure();
-        break;
-    case 5:
-        texture_cache_dispose_from_old_map();
-        g_physical_memory_stages.heap_depth--;
-        g_main_map_state = 0;
-        return;
-    default:
-        __assume(0);
-    }
-    g_physical_memory_stages.heap_depth--;
-    g_main_map_state = 0;
+	if (g_current_game && g_current_game->is_running)
+	{
+		if (g_simulation_initialized && ((c_simulation_world_state *)g_simulation_shared_game)->views_created &&
+			!g_simulation_restarting && !g_main_map_restart_in_progress)
+		{
+			c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
+			simulation_world_dispose_views((c_simulation_world_state *)g_simulation_shared_game);
+			world->views_created = false;
+		}
+		structure_change(NONE, true);
+		game_map_end();
+	}
+
+	// Only a loaded map owns a scenario. The interface can have a texture cache alone.
+	switch (g_main_map_state)
+	{
+	case _main_map_no_heap:
+		return;
+	case _main_map_caches_active:
+		main_map_unload_caches();
+		scenario_release_and_structure();
+		break;
+	// State 4 has the same cleanup, though no map loader selects it.
+	case _main_map_unload_state_4:
+		main_map_unload_caches();
+		scenario_release_and_structure();
+		break;
+	case _main_map_texture_cache_only:
+		texture_cache_dispose_from_old_map();
+		g_physical_memory_stages.heap_depth--;
+		g_main_map_state = _main_map_no_heap;
+		return;
+	default:
+		__assume(0);
+	}
+	g_physical_memory_stages.heap_depth--;
+	g_main_map_state = _main_map_no_heap;
 }

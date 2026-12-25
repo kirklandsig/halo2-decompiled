@@ -1,11 +1,9 @@
 // @flags /O2 /Gr /arch:SSE
-/* What a spoken line does to those who hear it: its message goes out to the actors near the speaker, a reply
-   is looked for, and the unit that the line is meant for looks at the speaker. The structs call a line a
-   cue. */
+
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
-#include "data_array.h"
+#include "vocalization_records.h"
 #include "slot_handler.h"
 #include "ai_dialogue_requests.h"
 #include "vocalization_listeners.h"
@@ -16,126 +14,72 @@
 #include "squad_management.h"
 #include "ai_event_dispatch.h"
 
-/* the game globals (g_globals_tag), whose first block names the dialogue tag */
-struct s_vocalization_globals_view
+enum
 {
-	byte unknown00[0xc8];
-	long count;
-	struct s_vocalization_globals_block
-	{
-		byte unknown00[0x64];
-		long tag_index;
-	} *block;
+	_dialogue_report_speaker = 1,
+	_dialogue_report_target = 2,
+	k_dialogue_look_priority = 0,
+	_dialogue_look_at_object = 6
 };
 
-/* A line of the dialogue tag (0x60 bytes). type tells what the line reports to those who hear it: 1 the
-   speaker, 2 the target of the line. A positive channel is one more than the response animation channel. */
-struct s_vocalization_listener_entry
-{
-	byte unknown00[0x14];
-	short type;
-	byte unknown16[0x42 - 0x16];
-	short channel;
-	byte unknown44[0x60 - 0x44];
-};
+#define k_dialogue_look_seconds 1.5f
+#define k_dialogue_look_extra_seconds 1.0f
 
-struct s_vocalization_listener_table
-{
-	long count;
-	s_vocalization_listener_entry *entries;
-};
-
-/* The listener reads the duration and target of a queued line. */
-struct s_vocalization_listener_record_view
-{
-	byte unknown00[0x1c];
-	short duration;
-	byte unknown1e[0x28 - 0x1e];
-	long target_index;
-	byte unknown2c[0x41 - 0x2c];
-	bool listeners_notified;
-	byte unknown42[0x54 - 0x42];
-};
-
-/* what the caller hands over (source_data): the target of the line and its message */
-struct s_vocalization_source
-{
-	byte unknown00[4];
-	long target_index;
-	s_ai_event_payload data;
-};
-
-/* where an actor looks for the next override_ticks ticks; direction type 6 is an object */
-struct s_vocalization_listener_actor
-{
-	byte unknown000[0x684];
-	short override_priority;
-	short override_ticks;
-	short override_direction_type;
-	byte unknown68a[2];
-	long override_object_index;
-};
-
-struct s_object;
-
-PRIVATE __forceinline s_vocalization_listener_record_view *vocalization_listener_record_get(long index)
-{
-	return (s_vocalization_listener_record_view *)(g_vocalization_records->data + (index & 0xffff) * sizeof(s_vocalization_listener_record_view));
-}
-
-// While AI is active, looks for a reply if the line has a record and sends its message to listeners.
-// A line cut off or dropped can still send a message with both line_type and record_index set to NONE.
+// A line can still deliver its message after playback stops, even without a queue record.
 // @retail 0x20d570
-void __stdcall vocalization_notify_listeners(short line_type, long record_index, long speaker_index, void *source_data)
+void __stdcall vocalization_notify_listeners(short line_type, long record_index, long speaker_index, void *context_data)
 {
 	if (g_ai_shared_state->active)
 	{
-		s_slot_object_view *object = object_get(speaker_index);
-		s_vocalization_source *source = (s_vocalization_source *)source_data;
-		s_vocalization_globals_view *globals = (s_vocalization_globals_view *)g_globals_tag;
-		s_vocalization_listener_table *tag = NULL;
-		long mode = 2;
-		s_vocalization_listener_entry *entry;
-		s_vocalization_listener_record_view *record;
-		s_ai_event_payload data;
+		// Find the line definition, if playback supplied one.
+		s_slot_object_view *speaker = object_get(speaker_index);
+		s_vocalization_context *context = (s_vocalization_context *)context_data;
+		s_tag_header_globals *globals = g_globals_tag;
+		s_vocalization_table *dialogue = NULL;
+		long dispatch_mode = _ai_dispatch_nearby_nonhostile;
+		s_vocalization_definition *definition;
+		s_vocalization_record *record;
+		s_ai_event_payload message;
 
-		if (globals && globals->count > 0 && globals->block->tag_index != NONE)
-			tag = (s_vocalization_listener_table *)g_tag_instances[globals->block->tag_index & 0xffff].bytes;
-		entry = NULL;
-		if (line_type != NONE && tag)
-			entry = &tag->entries[line_type];
+		if (globals && globals->ai_globals_count > 0 && globals->ai_globals->dialogue_tag_index != NONE)
+			dialogue = (s_vocalization_table *)g_tag_instances[globals->ai_globals->dialogue_tag_index & 0xffff].bytes;
+		definition = NULL;
+		if (line_type != NONE && dialogue)
+			definition = &dialogue->entries[line_type];
+
+		// Mark the line before scheduling replies so it cannot notify twice.
 		if (record_index != NONE)
 		{
-			record = vocalization_listener_record_get(record_index);
-			vocalization_listener_record_get(record_index)->listeners_notified = true;
-			vocalization_schedule_reply(speaker_index, record->target_index, record_index, NULL, NULL);
+			record = vocalization_record_get(record_index);
+			vocalization_record_get(record_index)->listeners_notified = true;
+			vocalization_schedule_reply(speaker_index, record->context.target_index, record_index, NULL, NULL);
 		}
-		data.message_type = 0;
-		// Without an explicit message, type 3 reports the speaker or target. A target controlled by
-		// an actor is reported only if the speaker's team is hostile to its team.
-		if (source->data.message_type == 0)
+
+		// Use the supplied message first. Report an actor target only if its team is hostile.
+		message.message_type = _ai_message_none;
+		if (context->listener_event.message_type == _ai_message_none)
 		{
-			if (entry)
+			if (definition)
 			{
-				switch (entry->type)
+				switch (definition->listener_report)
 				{
-				case 1:
-					data.message_type = 3;
-					data.target_index = speaker_index;
-					mode = 3;
+				case _dialogue_report_speaker:
+					message.message_type = _ai_message_report_object;
+					message.target_index = speaker_index;
+					dispatch_mode = _ai_dispatch_nearby_all;
 					break;
-				case 2:
-					if (source->target_index != NONE)
+				case _dialogue_report_target:
+					if (context->target_index != NONE)
 					{
-						s_slot_object_view *target = (s_slot_object_view *)object_try_get(source->target_index, NONE);
+						s_slot_object_view *target = (s_slot_object_view *)object_try_get(context->target_index, NONE);
 
 						if (target)
 						{
 							if (!((1 << target->type) & k_object_unit_mask) || target->actor_index == NONE ||
-								game_is_team_hostile(object->team, target->team))
+								game_is_team_hostile(speaker->team, target->team))
 							{
-								data.message_type = 3;
-								data.target_index = source->target_index;
+								message.message_type = _ai_message_report_object;
+								message.target_index = context->target_index;
 							}
 						}
 					}
@@ -145,43 +89,49 @@ void __stdcall vocalization_notify_listeners(short line_type, long record_index,
 		}
 		else
 		{
-			data = source->data;
+			message = context->listener_event;
 		}
-		if (data.message_type != 0)
+
+		// Apply the hearing test even when the report can reach hostile actors.
+		if (message.message_type != _ai_message_none)
 		{
 			s_ai_unit_event event;
 
-			event.stimulus_kind = 0;
-			event.sound_type = 1;
-			event.data = data;
-			ai_event_dispatch(object->actor_index, speaker_index,
-				mode, 1, &event);
+			event.stimulus_kind = _ai_stimulus_message;
+			event.sound_type = _ai_sound_dialogue;
+			event.data = message;
+			ai_event_dispatch(speaker->actor_index, speaker_index,
+				dispatch_mode, k_apply_hearing_test, &event);
 		}
-		if (source->target_index != NONE && source->target_index != speaker_index)
+
+		// Ask the addressee to look at the speaker through the end of the line.
+		if (context->target_index != NONE && context->target_index != speaker_index)
 		{
-			s_slot_object_view *target = (s_slot_object_view *)object_try_get(source->target_index, NONE);
+			s_slot_object_view *target = (s_slot_object_view *)object_try_get(context->target_index, NONE);
 
 			if (target && ((1 << target->type) & k_object_unit_mask) && target->actor_index != NONE)
 			{
-				s_vocalization_listener_actor *actor = (s_vocalization_listener_actor *)actor_get(target->actor_index);
-				real seconds = 1.5f;
+				s_actor_view *actor = actor_get(target->actor_index);
+				real look_seconds = k_dialogue_look_seconds;
 
 				record = NULL;
 				if (record_index != NONE)
-					record = vocalization_listener_record_get(record_index);
+					record = vocalization_record_get(record_index);
 				if (record)
-					seconds = (real)record->duration * g_game_time_globals->seconds_per_tick + 1.0f;
-				// Unless a higher priority wins, the target looks at the speaker for the recorded
-				// duration plus one second, or for 1.5 seconds without a record.
-				if (actor->override_priority <= 0)
+					look_seconds = (real)record->duration * g_game_time_globals->seconds_per_tick +
+						k_dialogue_look_extra_seconds;
+				if (actor->override_priority <= k_dialogue_look_priority)
 				{
-					actor->override_ticks = (short)game_time_seconds_to_ticks(seconds);
-					actor->override_direction_type = 6;
-					actor->override_object_index = speaker_index;
-					actor->override_priority = 0;
+					actor->override_ticks = (short)game_time_seconds_to_ticks(look_seconds);
+					actor->override_direction_type = _dialogue_look_at_object;
+					actor->override_target_index = speaker_index;
+					actor->override_priority = k_dialogue_look_priority;
 				}
-				if (entry && record && entry->channel > 0)
-					actor_blend_dialogue_animation(target->actor_index, entry->channel - 1, g_game_time_globals->ticks_per_second + record->duration);
+
+				// The tag stores animation channels starting at one. Zero skips the response.
+				if (definition && record && definition->response_animation_channel > 0)
+					actor_blend_dialogue_animation(target->actor_index, definition->response_animation_channel - 1,
+						g_game_time_globals->ticks_per_second + record->duration);
 			}
 		}
 	}

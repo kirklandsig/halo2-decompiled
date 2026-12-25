@@ -17,10 +17,20 @@ enum e_game_loop_state
 	_game_loop_state_main_menu = 3
 };
 
-/* The difficulty in a campaign, from 0 for easy to 3 for legendary; 0 in other games. */
+enum
+{
+	k_first_network_simulation_mode = 2,
+	_simulation_distributed_client = 4,
+	k_last_network_simulation_mode = 5,
+	_game_difficulty_easy = 0,
+	_game_difficulty_legendary = 3,
+	_campaign_modifier_no_cooperative_respawn = 11
+};
+
+/* Outside the campaign, queries return the lowest difficulty. */
 __forceinline short game_options_difficulty(s_current_game const *options)
 {
-	return options->game_type == _game_state_campaign ? options->difficulty : 0;
+	return options->game_type == _game_state_campaign ? options->difficulty : _game_difficulty_easy;
 }
 
 /* What scripts ask the game to keep active besides the surroundings of the players
@@ -116,56 +126,19 @@ struct s_object_location_view
 };
 CHECK_OFFSET(s_object_location_view, location, 0x28);
 
-/* An element of g_object_headers. */
-struct s_object_header_location_view
-{
-	byte unknown00[8];
-	s_object_location_view *object;
-};
-CHECK_SIZE(s_object_header_location_view, 0xc);
-
-/* The input of a tick (s_simulation_block_data), as game_random_seed_stir reads it. controller_mask has a
-   bit for each player with input. x and y are the yaw and pitch that the player faces, from the 0x5c bytes
-   of the player's action. */
-struct s_game_input_view
-{
-	byte unknown00[8];
-	dword controller_mask;
-	byte unknown0c[4];
-	struct
-	{
-		real x;
-		real y;
-		byte unknown08[0x54];
-	} controllers[16];
-};
-CHECK_SIZE(s_game_input_view, 0x10 + 16 * 0x5c);
-
-/* After the frame's ticks, advances contrails, decals and looping sounds by the elapsed game time and
-   reconfigures the graphics device if its settings changed. With zero elapsed time, only
-   effects_advance_frame runs. */
+/* Effects advance even on a frame with no game time. */
 void __fastcall game_loop_frame_update(real seconds);
 
-/* Runs the ticks of a frame. A request to the main loop stops them early; the time of the ticks that did
-   not run is then taken off elapsed_seconds. */
+/* Subtract the time of any ticks skipped for a pending main loop request. */
 void __fastcall game_loop_run_ticks(long tick_count, real *elapsed_seconds);
 
-/* Applies and distributes the tick update even when the first byte after the tick number is zero. */
+/* A paused tick still applies and distributes the simulation update. */
 void __fastcall game_loop_tick(void);
 
-/* Whether this is a cooperative campaign. */
 bool __fastcall game_is_cooperative();
-
-/* Whether the game runs over the network (modes 2 to 5). */
 bool __fastcall game_mode_uses_network();
-
 bool __fastcall game_is_distributed_client();
-
-/* Whether this machine decides the outcome of events: every machine but a client in mode 4. */
 bool __fastcall game_decides_own_outcomes();
-
-/* Whether a dead player may come back while a teammate lives. Not on legendary (3), and not in a campaign
-   with modifier 11 on. */
 bool __fastcall game_allows_cooperative_respawn();
 
 /* Starts or stops the countdown of five seconds to a return to the last checkpoint (main_perform_revert).
@@ -182,9 +155,8 @@ bool __fastcall game_finish_countdown_done();
    map, ends the focus. */
 void __fastcall game_focus_point_set(short point_index);
 
-/* Limits how many fallen bodies move at once: with more than 8 players none may start. Else a body of type
-   0 may start while fewer than three move, and one of type 1 while fewer than two do. */
-bool __fastcall game_can_start_ragdoll(long type);
+/* bipeds.cpp passes !held. Only a held biped can take the last ragdoll slot. */
+bool __fastcall game_can_start_ragdoll(long is_not_held);
 
 /* Skips two whitespace-separated words in d:\launch.txt and the whitespace after them. Wakes the script
    named by the following text up to a tab or line ending, if found. */

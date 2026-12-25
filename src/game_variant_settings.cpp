@@ -1,22 +1,20 @@
 // @flags /O1 /Gr
-/* Lookups in the game variant settings tag: its categories by id, its setting tags by setting index, and a
-   setting's options by value. */
+// The current UI mode supplies a list of categories. Each category refers to individual setting tags.
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "ui_definition.h"
 #include "game_variant_settings.h"
-#include "record_pool.h"
 
-/* Finds the game variant settings tag of the current game mode, or NULL when the mode has none. */
 // @retail 0x236a7f
 s_game_variant_settings *game_variant_settings_table(void)
 {
-	s_game_variant_settings *result = 0;
+	s_game_variant_settings *result = NULL;
 	s_user_interface_shared_globals *shared_globals = ui_mode_definition_get();
 
 	if (shared_globals && shared_globals->game_variant_settings.tag_index != NONE)
-		result = (s_game_variant_settings *)g_tag_instances[shared_globals->game_variant_settings.tag_index & 0xffff].bytes;
+		result = (s_game_variant_settings *)
+			g_tag_instances[shared_globals->game_variant_settings.tag_index & 0xffff].bytes;
 	return result;
 }
 
@@ -24,21 +22,22 @@ s_game_variant_settings *game_variant_settings_table(void)
 // @retail 0x2369b3
 s_game_variant_setting_definition *game_variant_settings_find_setting(long setting_index)
 {
-	s_game_variant_setting_definition *result = 0;
+	s_game_variant_setting_definition *result = NULL;
 	s_game_variant_settings *settings = game_variant_settings_table();
 
 	if (settings)
 	{
-		for (long i = 0; i < settings->num_categories && !result; i++)
+		for (long category_index = 0; category_index < settings->num_categories && !result; category_index++)
 		{
-			s_game_variant_setting_category *category = &settings->categories[i];
-			for (long j = 0; j < category->setting_count && !result; j++)
+			s_game_variant_setting_category *category = &settings->categories[category_index];
+			for (long reference_index = 0; reference_index < category->setting_count && !result; reference_index++)
 			{
-				s_tag_reference_8 *reference = &category->settings[j];
+				s_tag_reference_8 *reference = &category->settings[reference_index];
 
 				if (reference->tag_index != NONE)
 				{
-					s_game_variant_setting_definition *setting = (s_game_variant_setting_definition *)g_tag_instances[reference->tag_index & 0xffff].bytes;
+					s_game_variant_setting_definition *setting = (s_game_variant_setting_definition *)
+						g_tag_instances[reference->tag_index & 0xffff].bytes;
 					if (setting->setting_index == setting_index)
 						result = setting;
 				}
@@ -48,18 +47,17 @@ s_game_variant_setting_definition *game_variant_settings_find_setting(long setti
 	return result;
 }
 
-/* Finds the category with this id, or NULL. */
 // @retail 0x236a3a
 s_game_variant_setting_category *game_variant_settings_find_category(long category_id)
 {
-	s_game_variant_setting_category *result = 0;
+	s_game_variant_setting_category *result = NULL;
 	s_game_variant_settings *settings = game_variant_settings_table();
 
 	if (settings)
 	{
-		for (long i = 0; i < settings->num_categories && !result; i++)
+		for (long category_index = 0; category_index < settings->num_categories && !result; category_index++)
 		{
-			s_game_variant_setting_category *category = &settings->categories[i];
+			s_game_variant_setting_category *category = &settings->categories[category_index];
 
 			if (category->category_id == category_id)
 				result = category;
@@ -68,17 +66,16 @@ s_game_variant_setting_category *game_variant_settings_find_category(long catego
 	return result;
 }
 
-/* Finds the option of a setting that stands for this value, or NULL. */
 // @retail 0x236aa9
-s_game_variant_setting_option *game_variant_setting_find_option(s_game_variant_setting_definition *setting, long value)
+s_game_variant_setting_option *game_variant_setting_find_option(s_game_variant_setting_definition *setting, long option_value)
 {
-	s_game_variant_setting_option *result = 0;
+	s_game_variant_setting_option *result = NULL;
 
-	for (long i = 0; i < setting->option_count && !result; i++)
+	for (long option_index = 0; option_index < setting->option_count && !result; option_index++)
 	{
-		s_game_variant_setting_option *option = &setting->options[i];
+		s_game_variant_setting_option *option = &setting->options[option_index];
 
-		if (option->value == value)
+		if (option->value == option_value)
 			result = option;
 	}
 	return result;

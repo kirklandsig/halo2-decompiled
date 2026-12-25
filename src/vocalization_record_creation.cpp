@@ -1,12 +1,12 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Makes the record of a line that a unit is to say and puts it in the queue of the unit's side. */
+
 #include "vocalization_records.h"
 #include "base_definitions.h"
-#include "ai_globals_definition.h"
+#include "ai_team_sides.h"
+#include "unit_record.h"
+#include "x87_round.h"
 #include "object_datum.h"
 #include "globals.h"
-#include "ai_dialogue_requests.h"
-#include <string.h>
 #include "vocalization_record_creation.h"
 #include "vocalization_queue.h"
 #include "sound_permutations.h"
@@ -16,96 +16,93 @@
 #include "vocalization_selection.h"
 #include "record_pool.h"
 
-struct s_vocalization_queue;
-long __declspec(noinline) ai_team_get_side(short team);
+enum { k_priority_to_keep_repeated_line = 10 };
 
-/* Converts to whole ticks using the current floating-point rounding mode. */
-PRIVATE __forceinline long vocalization_round_ticks(real value)
-{
-    long result;
-    __asm
-    {
-        fld value
-        fistp result
-    }
-    return result;
-}
+#define k_cooldown_seconds_per_minute 60.0f
+#define k_other_side_reply_delay_limit_seconds 0.25f
 
-
-// Chooses a sound permutation and returns the queued record index or NONE. The requested start includes
-// the line's delay. A reply to the other side may start up to a quarter of a second after that time.
+// Choose the sound and reserve a place in the speaker's queue. A rejected line gives back its record.
 // @retail 0x20f2d0
-long vocalization_create_queued_record(short type, long sound_tag_index, long speaker_index, long start_time, long parent_index, s_vocalization_context const *context)
+long vocalization_create_queued_record(short type, long sound_tag_index, long speaker_index,
+	long start_time, long parent_index, s_vocalization_context const *context)
 {
-    // These statements do nothing but match the original's code.
-    (void)&speaker_index;
-    (void)&start_time;
-    (void)&parent_index;
-    (void)&context;
-    long record_index = record_pool_allocate(g_vocalization_records);
-    if (record_index != NONE)
-    {
-        s_vocalization_table *dialogue = NULL;
-        s_tag_header_globals *globals = g_globals_tag;
-        if (globals && globals->ai_globals_count > 0)
-        {
-            long dialogue_tag_index = globals->ai_globals->dialogue_tag_index;
-            if (dialogue_tag_index != NONE)
-                dialogue = (s_vocalization_table *)g_tag_instances[dialogue_tag_index & 0xffff].bytes;
-        }
-        s_vocalization_record *record = (s_vocalization_record *)(g_vocalization_records->data + (record_index & 0xffff) * 0x54);
-        s_vocalization_definition *definition = (s_vocalization_definition *)(*(byte **)((byte *)dialogue + 4) + type * 0x60);
-        byte *speaker = (byte *)OBJECT_DATUM_AT(speaker_index);
-        record->next = NONE;
-        record->object_index = speaker_index;
-        record->type = type;
-        record->sound_tag_index = sound_tag_index;
-        record->reply_to_same_side = false;
-        bool all_used = false;
-        short side = (short)ai_team_get_side(*(short *)(speaker + 0x138));
-        record->side = side;
-        if (parent_index != NONE)
-            record->reply_to_same_side = ((s_vocalization_record *)g_vocalization_records->data)[parent_index & 0xffff].side == side;
-        record->has_started = false;
-        record->listeners_notified = false;
-        record->parent = parent_index;
-        record->marked_for_release = false;
-        record->priority = definition->priority;
-        s_sound_permutation_choice *permutation = &record->permutation;
-        sound_choose_permutation(sound_tag_index, permutation, &all_used);
-        // After the last permutation, convert the cooldown from minutes to seconds. If the history shows
-        // unused permutations, a priority below 10 clears the history and drops the line.
-        if (all_used)
-        {
-            dword used_mask = 0;
-            sound_set_cooldown(sound_tag_index, definition->cooldown_minutes * 60.0f);
-            short permutation_count = sound_permutation_history_get_mask(sound_tag_index, &used_mask);
-            if (((~used_mask) & ((1 << permutation_count) - 1)) && definition->priority < 10)
-            {
-                sound_permutation_history_set_mask(sound_tag_index, 0);
-                goto drop_record;
-            }
-        }
-        record->requested_time = start_time + vocalization_round_ticks(g_game_time_globals->ticks_per_second * definition->start_delay);
-        record->scheduled_time = record->requested_time;
-        record->notification_delay_ticks = (short)vocalization_round_ticks(g_game_time_globals->ticks_per_second * definition->notification_delay);
-        record->post_playback_delay_ticks = (short)vocalization_round_ticks(g_game_time_globals->ticks_per_second * definition->post_playback_delay);
-        record->allowed_delay_ticks = (short)vocalization_round_ticks(g_game_time_globals->ticks_per_second * definition->allowed_delay);
-        record->duration = dialogue_sound_get_duration_ticks(record->sound_tag_index, permutation, record->priority) + record->post_playback_delay_ticks;
-        record->context = *context;
-        if (parent_index != NONE && !record->reply_to_same_side)
-            record->allowed_delay_ticks = (short)vocalization_round_ticks(g_game_time_globals->ticks_per_second * 0.25f);
-        record->dialogue_name = unit_dialogue_get_name(speaker_index);
-        short team = *(short *)(speaker + 0x138);
-        s_vocalization_queue *queue = &g_vocalization_queues[(short)ai_team_get_side(team)];
-        if (vocalization_queue_insert(queue, record_index))
-        {
-            goto done;
-        }
+	// Taking these addresses keeps the arguments on the stack.
+	(void)&speaker_index;
+	(void)&start_time;
+	(void)&parent_index;
+	(void)&context;
+	long record_index = record_pool_allocate(g_vocalization_records);
+	if (record_index != NONE)
+	{
+		// A reply remembers which side spoke first.
+		s_vocalization_table *dialogue = vocalization_get_definitions();
+		s_vocalization_record *record = vocalization_record_get(record_index);
+		// Keep the signed byte stride when indexing the tag block.
+		s_vocalization_definition *definition =
+			(s_vocalization_definition *)((byte *)dialogue->entries + type * (int)sizeof(s_vocalization_definition));
+		s_unit_record *speaker = (s_unit_record *)OBJECT_DATUM_AT(speaker_index);
+		record->next = NONE;
+		record->object_index = speaker_index;
+		record->type = type;
+		record->sound_tag_index = sound_tag_index;
+		record->reply_to_same_side = false;
+		bool all_permutations_used = false;
+		short side = (short)ai_team_get_side(speaker->team);
+		record->side = side;
+		if (parent_index != NONE)
+			record->reply_to_same_side = vocalization_record_get(parent_index)->side == side;
+		record->has_started = false;
+		record->listeners_notified = false;
+		record->parent = parent_index;
+		record->marked_for_release = false;
+		record->priority = definition->priority;
+
+		// Choose a recording and start the sound cooldown after the last permutation.
+		s_sound_permutation_choice *permutation = &record->permutation;
+		sound_choose_permutation(sound_tag_index, permutation, &all_permutations_used);
+		if (all_permutations_used)
+		{
+			dword used_mask = 0;
+			sound_set_cooldown(sound_tag_index, definition->cooldown_minutes * k_cooldown_seconds_per_minute);
+			short permutation_count = sound_permutation_history_get_mask(sound_tag_index, &used_mask);
+			// If the history still has unused entries, drop low priority lines and reset it.
+			if (((~used_mask) & ((1 << permutation_count) - 1)) && definition->priority < k_priority_to_keep_repeated_line)
+			{
+				sound_permutation_history_set_mask(sound_tag_index, 0);
+				goto drop_record;
+			}
+		}
+
+		// The queue can move the start time. The pause after playback counts toward the duration.
+		record->requested_time = start_time + real_to_long(g_game_time_globals->ticks_per_second * definition->start_delay);
+		record->scheduled_time = record->requested_time;
+		record->notification_delay_ticks =
+			(short)real_to_long(g_game_time_globals->ticks_per_second * definition->notification_delay);
+		record->post_playback_delay_ticks =
+			(short)real_to_long(g_game_time_globals->ticks_per_second * definition->post_playback_delay);
+		record->allowed_delay_ticks =
+			(short)real_to_long(g_game_time_globals->ticks_per_second * definition->allowed_delay);
+		record->duration = dialogue_sound_get_duration_ticks(record->sound_tag_index, permutation, record->priority) +
+			record->post_playback_delay_ticks;
+		record->context = *context;
+
+		// A reply across sides has its own limit on how late it may start.
+		if (parent_index != NONE && !record->reply_to_same_side)
+			record->allowed_delay_ticks =
+				(short)real_to_long(g_game_time_globals->ticks_per_second * k_other_side_reply_delay_limit_seconds);
+
+		// Check the speaker's team again before inserting the record.
+		record->dialogue_name = unit_dialogue_get_name(speaker_index);
+		short team = speaker->team;
+		s_vocalization_queue *queue = &g_vocalization_queues[(short)ai_team_get_side(team)];
+		if (vocalization_queue_insert(queue, record_index))
+		{
+			goto done;
+		}
 drop_record:
-        record_pool_release(g_vocalization_records, record_index);
-        record_index = NONE;
-    }
+		record_pool_release(g_vocalization_records, record_index);
+		record_index = NONE;
+	}
 done:
-    return record_index;
+	return record_index;
 }

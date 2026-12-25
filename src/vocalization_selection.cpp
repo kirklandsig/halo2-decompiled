@@ -284,12 +284,6 @@ bool __stdcall vocalization_has_object_type(long object_index, long type, real *
 	return result;
 }
 
-struct s_vocalization_weighted_entry
-{
-	byte unknown00[0x10];
-	real weight;
-};
-
 static inline void vocalization_add_weight(real *sum, real value)
 {
 	*sum += value;
@@ -298,7 +292,7 @@ static inline void vocalization_add_weight(real *sum, real value)
 // Picks a candidate at random by weight and returns its index, or -1 without candidates. Those below 80
 // percent of the highest weight get weight 0 and cannot be chosen.
 // @retail 0x20f0a0
-short vocalization_choose_weighted_candidate(s_vocalization_weighted_entry *entries, short count)
+short vocalization_choose_weighted_candidate(s_vocalization_selection *entries, short count)
 {
 	short result = NONE;
 	if (count == 1)
@@ -2470,17 +2464,6 @@ long vocalization_choose_nearby_speaker(bool same_team, long ai_index, s_vocaliz
     return result;
 }
 
-/* Each candidate pairs a line and speaker with the subject, sound and weight for the random choice. */
-struct s_vocalization_selection
-{
-    short type;
-    short unknown02;
-    long object_index;
-    long target_index;
-    long tag_index;
-    real weight;
-};
-
 static inline real vocalization_distance_squared(point3f const *a, point3f const *b)
 {
 	vector3f v;
@@ -2682,10 +2665,10 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
         real final_weight = distance * weight * base_weight;
         if (chosen != NONE && final_weight > 0.0f)
         {
-            results[*count].object_index = chosen;
+            results[*count].speaker_index = chosen;
             results[*count].target_index = response_target;
             results[*count].type = chosen_type;
-            results[*count].tag_index = tag;
+            results[*count].sound_tag_index = tag;
             results[*count].weight = final_weight;
             ++*count;
         }

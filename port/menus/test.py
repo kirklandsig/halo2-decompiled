@@ -3112,20 +3112,16 @@ def team_bits_from_the_source():
     body = body[:body.index("\n}")]
     assert re.search(r"\(TEST_FIELD_BIT\(session->teams_enabled\)\s*\|\|\s*TEST_FIELD_BIT\(session->allows_no_team\)\)\s*&&\s*"
                      r"TEST_FIELD_BIT\(session->allows_team_switching\)", body), body
-    with open(os.path.join(ROOT, "src", "game_variant_fields.cpp")) as f:
-        settings = f.read()
-    table = settings[settings.index("g_game_variant_fields_table[0x70] ="):]
-    table = re.findall(r"\b[a-z_]\w+|\b0\b", table[table.index("{"):table.index("};")])
+    settings = variant_setting_fields()
     for index, want in ((0x16, 6), (0xd, 5)):
-        name = table[index]
-        # the definition, after the table (the forward declarations come first)
-        body = settings[settings.index("void __stdcall %s(" % name, settings.index("g_game_variant_fields_table[0x70] =")):]
-        body = body[:body.index("\n}")]
-        assert "*offset = 0x%x;" % menus.VARIANT_FLAGS in body and "param->i = %d;" % want in body, (index, body)
+        assert settings[index] == ("bit", menus.VARIANT_FLAGS, want), (index, settings[index])
     with open(os.path.join(ROOT, "include", "game_variant_validation.h")) as f:
         defaults = f.read()
-    assert "result.rule_flags = (result.rule_flags & 0xffff8f9b) | 0xf9a;" in defaults
-    assert 0xffff8f9b & 0x60 == 0 and 0xf9a & 0x60 == 0
+    assert "result.rule_flags = (result.rule_flags & k_variant_default_keep_mask) | k_variant_default_rules;" in defaults
+    keep = int(re.search(r"#define k_variant_default_keep_mask (0x[0-9a-f]+)", defaults).group(1), 16)
+    rules = int(re.search(r"k_variant_default_rules = (0x[0-9a-f]+)", defaults).group(1), 16)
+    assert (keep, rules) == (0xffff8f9b, 0xf9a)
+    assert keep & 0x60 == 0 and rules & 0x60 == 0
     with open(os.path.join(ROOT, "include", "game_loop.h")) as f:
         assert re.search(r"#define k_game_finish_countdown_seconds 7\.0f", f.read())
 
@@ -3148,6 +3144,29 @@ def field_places(header, record, names):
     found = dict((int(i), int(at)) for i, at in re.findall(r"place_(\d+)[^\n]*:\n\s*\.long\s+(\d+)", p.stdout))
     assert len(found) == len(names), p.stdout[-2000:]
     return dict((name, found[i]) for i, name in enumerate(names))
+
+
+def variant_setting_fields():
+    """Resolve the menu callbacks' named bits and offsets using the console record layout."""
+    with open(os.path.join(ROOT, "src", "game_variant_fields.cpp")) as f:
+        text = f.read()
+    constants = dict((name, int(number, 0)) for name, number in re.findall(
+        r"\b(\w*variant_\w+) = (0x[0-9a-f]+|\d+)\b", text))
+    callbacks = re.findall(
+        r"void __stdcall (\w+)\(long \*type, long \*offset, u_variant_field_parameter \*parameter\)\s*"
+        r"\{\s*\*type = (\w+);\s*\*offset = offsetof\(s_game_variant, ([\w.]+)\);\s*"
+        r"parameter->(?:scale = 1\.0f|bit = (\w+));", text)
+    places = field_places("game_variant_validation.h", "s_game_variant", sorted({row[2] for row in callbacks}))
+    if not places:
+        raise Skip("no clang++")
+    kinds = ("bit", "bit", "byte", "byte", "word", "long")
+    fields = {}
+    for name, kind, member, bit in callbacks:
+        fields[name] = (kinds[constants[kind]], places[member]) + ((constants[bit],) if bit else ())
+    table = re.search(r"g_game_variant_fields_table\[k_variant_setting_count\] =\s*\{(.*?)\};", text, re.S).group(1)
+    table = [x.strip() for x in re.sub(r"//[^\n]*", "", table).split(",") if x.strip()]
+    assert len(table) == constants["k_variant_setting_count"] == 0x70, len(table)
+    return [fields[name] if name != "0" else None for name in table]
 
 
 def bit_place(file, name, first="{"):
@@ -6048,18 +6067,9 @@ def the_settings_readings_are_where_the_source_keeps_them():
     def read(*parts):
         with open(os.path.join(ROOT, *parts)) as f:
             return f.read()
-    fields = {}
-    text = read("src", "game_variant_fields.cpp")
-    for m in re.finditer(r"void __stdcall (\w+)\(long \*type, long \*offset, field_param \*param\)\s*"
-                         r"\{\s*\*type = (\d+);\s*\*offset = (0x[0-9a-f]+);\s*param->(?:r = 1\.0f|i = (\d+));", text):
-        kind = {"0": "bit", "1": "bit", "2": "byte", "3": "byte", "4": "word", "5": "long"}[m.group(2)]
-        fields[m.group(1)] = (kind, int(m.group(3), 16)) + ((int(m.group(4)),) if m.group(4) else ())
-    table = re.search(r"g_game_variant_fields_table\[0x70\] =\s*\{(.*?)\};", text, re.S).group(1)
-    table = [x.strip() for x in table.split(",") if x.strip()]
-    assert len(table) == 0x70, len(table)
+    settings = variant_setting_fields()
     for setting, field in measuring.FIELDS.items():
-        assert fields.get(table[setting]) == field, "setting 0x%x is %s, not %s" % (
-            setting, fields.get(table[setting]), field)
+        assert settings[setting] == field, "setting 0x%x is %s, expected %s" % (setting, settings[setting], field)
     offered = set(measuring.EVERY).union(*measuring.OFFERED.values())
     assert len(offered) == 92 and offered <= set(measuring.FIELDS), len(offered)
     text = read("src", "player_slot_state.cpp")
@@ -6403,9 +6413,12 @@ def every_value_put_into_a_variant_is_one_the_game_keeps():
     a value out of range. So each {variant puts} in a script gives a setting its type has, and a value in that range."""
     with open(os.path.join(ROOT, "src", "game_variant_validation.cpp")) as f:
         text = f.read()
-    with open(os.path.join(ROOT, "include", "saved_game_variant_types.h")) as f:
-        engine_numbers = dict(re.findall(r"\b(_match_engine_\w+)\s*=\s*(\d+)\b", f.read()))
-    number = lambda word: int(engine_numbers.get(word, word), 0)
+    constants = text
+    for header in ("saved_game_variant_types.h", "game_variant_validation.h"):
+        with open(os.path.join(ROOT, "include", header)) as f:
+            constants += f.read()
+    bounds = dict(re.findall(r"\b(_match_engine_\w+|k_variant_\w+)\s*=\s*(0x[0-9a-f]+|\d+)\b", constants))
+    number = lambda word: int(bounds.get(word, word), 0)
     body = text[text.index("\nbool game_variant_validate_or_reset("):]
     body = body[:body.index("\n}")]
     ranges, engines = {}, {"": None, "ball.": (3,), "territories.": (8,), "flag.": (9,)}
@@ -6419,9 +6432,10 @@ def every_value_put_into_a_variant_is_one_the_game_keeps():
     for name, part, least, most in pinned:
         for engine in engines[part] or tuple(measuring.OFFERED):
             ranges[engine, places[name]] = number(least), number(most)
-    for engine, most in ((4, 0x7fff), (7, 2)):
-        assert re.search(r"king_settings_verify\(&variant->king, 0x[0-9a-f]+, %s\)" % (hex(most) if most > 9 else most), body)
-        ranges[engine, 0xf4] = 0, most
+    king_limits = re.findall(r"king_settings_verify\(&variant->king, (\w+), (\w+)\)", body)
+    assert [(number(mask), number(limit)) for mask, limit in king_limits] == [(0x1f, 0x7fff), (0x7f, 2)]
+    for engine, (_, limit) in zip((4, 7), king_limits):
+        ranges[engine, 0xf4] = 0, number(limit)
     for name, least, most in of_flag:
         for engine in (1, 9):
             ranges[engine, places["flag." + name]] = number(least), number(most)

@@ -5362,7 +5362,7 @@ void game_engine_close_for_map(void);
 // The start and stop functions of every part of the game, called in this order to start and from the last to
 // the first to stop. A row has the start and end of the program, of a map and of a structure bsp, then the
 // functions for a coming change of the bsp, for new visible clusters and for new active clusters.
-s_subsystem_callbacks const g_game_subsystem_callback_table[68] =
+s_subsystem_callbacks const g_game_subsystem_callback_table[k_game_subsystem_count] =
 {
     { transport_layer_create, transport_dispose, NULL, NULL, NULL, NULL, NULL, NULL, NULL },
     { callback_empty, callback_empty, NULL, NULL, NULL, NULL, NULL, NULL, NULL },
@@ -5391,7 +5391,7 @@ s_subsystem_callbacks const g_game_subsystem_callback_table[68] =
     { callback_empty, callback_empty, level_wind_start_map, level_wind_end_map, NULL, NULL, NULL, NULL, NULL },
     { physics_globals_initialize, physics_globals_dispose, physics_globals_reset_for_map, callback_empty, NULL, NULL, NULL, NULL, NULL },
     { callback_empty, callback_empty, NULL, NULL, NULL, NULL, NULL, NULL, NULL },
-    { objects_system_create, objects_system_shut_down, objects_system_begin_map, objects_system_end_map, objects_enter_structure_bsp, objects_leave_structure_bsp, NULL, NULL, (t_subsystem_440dd8_callback_20)objects_update_active_clusters },
+    { objects_system_create, objects_system_shut_down, objects_system_begin_map, objects_system_end_map, objects_enter_structure_bsp, objects_leave_structure_bsp, NULL, NULL, (t_subsystem_cluster_callback)objects_update_active_clusters },
     { object_carrier_list_initialize, object_carrier_list_dispose, object_carrier_list_initialize_for_new_map, object_carrier_list_dispose_from_old_map, NULL, NULL, NULL, NULL, NULL },
     { object_interpolated_values_initialize, object_interpolated_values_dispose, object_interpolated_values_open, object_interpolated_values_close, NULL, NULL, NULL, NULL, NULL },
     { kill_volumes_initialize, kill_volumes_dispose, kill_volumes_begin_map, kill_volumes_end_map, NULL, NULL, NULL, NULL, NULL },
@@ -5401,7 +5401,7 @@ s_subsystem_callbacks const g_game_subsystem_callback_table[68] =
     { breakable_surface_initialize, callback_empty, breakable_surface_initialize_for_map, callback_empty, breakable_surface_initialize_for_bsp, breakable_surface_dispose_from_bsp, NULL, NULL, NULL },
     { camera_initialize, callback_empty, camera_modes_reset, camera_clear_map_state, NULL, NULL, NULL, NULL, NULL },
     { camera_observer_initialize, callback_empty, camera_observer_cameras_reset_all, callback_empty, camera_observer_cameras_enter_level_part, callback_empty, NULL, NULL, NULL },
-    { decals_allocate_pool, decals_free_vertex_memory, decals_initialize_for_new_map, decals_end_map, decals_update_locations, decals_leave_structure_bsp, NULL, (t_subsystem_440dd8_callback_20)decals_update_clusters, NULL },
+    { decals_allocate_pool, decals_free_vertex_memory, decals_initialize_for_new_map, decals_end_map, decals_update_locations, decals_leave_structure_bsp, NULL, (t_subsystem_cluster_callback)decals_update_clusters, NULL },
     { callback_empty, callback_empty, callback_empty, callback_empty, NULL, NULL, NULL, NULL, NULL },
     { contrails_pools_allocate, contrails_pools_forget, contrails_pools_make_valid, contrails_pools_make_invalid, contrails_update_locations, callback_empty, NULL, NULL, NULL },
     { effects_pools_allocate, effects_dispose, effects_pools_make_valid, effects_dispose_from_old_map, effects_update_locations, callback_empty, NULL, NULL, NULL },
@@ -5421,7 +5421,7 @@ s_subsystem_callbacks const g_game_subsystem_callback_table[68] =
     { hs_init, script_nodes_dispose, hs_map_begin, hs_map_end, NULL, NULL, NULL, NULL, NULL },
     { recorded_animation_allocate_pool, callback_empty, recorded_animation_map_begin, recorded_animation_map_end, NULL, NULL, NULL, NULL, NULL },
     { callback_empty, callback_empty, callback_empty, callback_empty, NULL, NULL, NULL, NULL, NULL },
-    { object_placement_allocate_globals, callback_empty, object_placement_on_map_load, callback_empty, object_placement_on_bsp_load, callback_empty, (t_subsystem_440dd8_callback_18)object_placement_on_bsp_change, NULL, NULL },
+    { object_placement_allocate_globals, callback_empty, object_placement_on_map_load, callback_empty, object_placement_on_bsp_load, callback_empty, (t_subsystem_bsp_change_callback)object_placement_on_bsp_change, NULL, NULL },
     { ai_allocate_game_state, ai_free_position_owner_table, ai_reset_map_state, ai_dispose_from_old_map, ai_reassign_squads_and_flocks, ai_clear_structure_flocks, NULL, NULL, NULL },
     { havok_allocate_simulation_resources, havok_release_simulation_resources, havok_scenery_map_clear, callback_empty, havok_start_structure_simulation, havok_stop_structure_simulation, NULL, NULL, NULL },
     { callback_empty, callback_empty, callback_empty, callback_empty, players_relocate_after_bsp_load, callback_empty, NULL, NULL, NULL },

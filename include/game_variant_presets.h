@@ -7,19 +7,19 @@
 #include "game_variant_settings.h"
 
 /* Each preset names a string in the preset string list and overrides settings in the default variant.
-   game_variant_get_file_type converts engine_index (0 to 6) to a saved file type.
-   Only values of percentage from 0 to 100 replace preset_text_index. */
+   game_variant_get_file_type converts defaults_index (0 to 6) to a saved file type.
+   The variant menu uses text_index to choose a description. */
 struct s_game_variant_preset
 {
 	long name_string;
-	long engine_index;
+	long defaults_index;
 	long setting_count;
 	s_game_variant_default_setting *settings;
-	char percentage;
+	char text_index;
 	byte unknown11[3];
 };
 CHECK_SIZE(s_game_variant_preset, 0x14);
-CHECK_OFFSET(s_game_variant_preset, percentage, 0x10);
+CHECK_OFFSET(s_game_variant_preset, text_index, 0x10);
 CHECK_OFFSET(s_game_variant_settings, presets, 0x2c);
 CHECK_OFFSET(s_game_variant_settings, preset_string_list_index, 0x24);
 
