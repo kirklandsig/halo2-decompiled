@@ -6,7 +6,7 @@
 
 #include "havok_bsp_surface_keys.h"
 #include <xmmintrin.h>
-#include <stddef.h>
+#include "layout_checks.h"
 
 struct s_havok_bounds_transform;
 struct s_contact_body;
@@ -38,7 +38,7 @@ struct c_shape_contact_listener : c_shape_contact_fields
 	virtual void removed(s_contact_body const *a, s_contact_body const *b);
 };
 
-typedef char assert_contact_listener_kind[(offsetof(c_shape_contact_listener, kind) == 8) ? 1 : -1];
-typedef char assert_contact_listener_size[(sizeof(c_shape_contact_listener) == 0xc) ? 1 : -1];
+CHECK_OFFSET(c_shape_contact_listener, kind, 8);
+CHECK_SIZE(c_shape_contact_listener, 0xc);
 
 #endif

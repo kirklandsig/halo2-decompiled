@@ -7,7 +7,7 @@
 
 #include "base_definitions.h"
 #include <xmmintrin.h>
-#include <stddef.h>
+#include "layout_checks.h"
 
 struct s_extent_transform;
 struct s_havok_child_ray;
@@ -159,11 +159,11 @@ struct s_single_element
 	c_part_c c;
 };
 
-typedef char assert_part_child[(offsetof(c_part_b, owner) == 0xc) ? 1 : -1];
-typedef char assert_part_transform[(offsetof(c_part_b, transform) == 0x10) ? 1 : -1];
-typedef char assert_transformed_part_size[(sizeof(c_part_b) == 0x50) ? 1 : -1];
-typedef char assert_part_pair_child[(offsetof(s_pair_element, b) == 0x30) ? 1 : -1];
-typedef char assert_pair_element_size[(sizeof(s_pair_element) == 0x80) ? 1 : -1];
-typedef char assert_single_element_size[(sizeof(s_single_element) == 0x50) ? 1 : -1];
+CHECK_OFFSET(c_part_b, owner, 0xc);
+CHECK_OFFSET(c_part_b, transform, 0x10);
+CHECK_SIZE(c_part_b, 0x50);
+CHECK_OFFSET(s_pair_element, b, 0x30);
+CHECK_SIZE(s_pair_element, 0x80);
+CHECK_SIZE(s_single_element, 0x50);
 
 #endif

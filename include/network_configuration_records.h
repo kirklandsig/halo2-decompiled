@@ -8,6 +8,7 @@
 #include "base_definitions.h"
 #include "network_observer_configuration.h"
 #include <wchar.h>
+#include "layout_checks.h"
 
 // Each new link connection uses the retry and timeout settings in this part of the configuration.
 struct s_connection_config
@@ -76,8 +77,8 @@ struct s_simulation_event_configuration
 	real maximum_priority;
 };
 
-typedef char assert_network_event_record_size[(sizeof(s_network_configuration_entry_d20) == 0x14 &&
-	sizeof(s_simulation_event_configuration) == 0x14) ? 1 : -1];
+CHECK_LAYOUT(sizeof(s_network_configuration_entry_d20) == 0x14 &&
+	sizeof(s_simulation_event_configuration) == 0x14);
 
 // Each entity type has its own creation priority, distance limit and update priorities.
 struct s_network_configuration_entry_f28
@@ -112,8 +113,8 @@ struct s_creation_weight
 	byte update[0x3c];
 };
 
-typedef char assert_creation_weight_size[(sizeof(s_network_configuration_entry_f28) == 0x4c &&
-	sizeof(s_creation_weight) == 0x4c) ? 1 : -1];
+CHECK_LAYOUT(sizeof(s_network_configuration_entry_f28) == 0x4c &&
+	sizeof(s_creation_weight) == 0x4c);
 
 struct s_network_configuration
 {
@@ -330,8 +331,8 @@ struct s_network_configuration
 	long clan_member_refresh_time;
 };
 
-typedef char assert_network_configuration_observer[(offsetof(s_network_configuration, observer) == 0x14a0) ? 1 : -1];
-typedef char assert_network_configuration_size[(sizeof(s_network_configuration) == 0x1730) ? 1 : -1];
+CHECK_OFFSET(s_network_configuration, observer, 0x14a0);
+CHECK_SIZE(s_network_configuration, 0x1730);
 
 // An online file pairs a download buffer with a callback that supplies its default contents.
 struct s_online_file;

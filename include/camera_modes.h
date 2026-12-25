@@ -3,6 +3,7 @@
 #ifndef CAMERA_MODES_H
 #define CAMERA_MODES_H
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 /* first_person_fov is the first field of the update routine's own state, which other routines lay out in
    their way. While the byte at +0x55 is set the player's look input has no effect, and while the one at +0x56
@@ -43,8 +44,8 @@ struct s_camera_mode_globals
     };
 };
 extern s_camera_mode_globals g_camera_modes;
-typedef char assert_entry_155760_size[(sizeof(s_camera_mode_state) == 0x140) ? 1 : -1];
-typedef char assert_storage_4e8c38_size[(sizeof(s_camera_mode_globals) == 0x50c) ? 1 : -1];
+CHECK_SIZE(s_camera_mode_state, 0x140);
+CHECK_SIZE(s_camera_mode_globals, 0x50c);
 
 union point3f;
 union vector3f;

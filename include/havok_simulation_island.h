@@ -3,7 +3,7 @@
 #ifndef HAVOK_SIMULATION_ISLAND_H
 #define HAVOK_SIMULATION_ISLAND_H
 #include "pair_island_recorder.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 class c_havok_indexed_island_entity;
 struct s_havok_island_allocation_header;
@@ -190,16 +190,16 @@ public:
 	char needs_overflow_recovery;
 };
 
-typedef char assert_owner_317280_peak[(offsetof(c_havok_simulation_island, peak) == 0x8) ? 1 : -1];
-typedef char assert_owner_317280_field_18[(offsetof(c_havok_simulation_island, result_count) == 0x18) ? 1 : -1];
-typedef char assert_owner_317280_field_20[(offsetof(c_havok_simulation_island, world) == 0x20) ? 1 : -1];
-typedef char assert_owner_317280_dirty[(offsetof(c_havok_simulation_island, dirty) == 0x28) ? 1 : -1];
-typedef char assert_owner_317280_flag_30[(offsetof(c_havok_simulation_island, can_add_pairs_directly) == 0x30) ? 1 : -1];
-typedef char assert_owner_317280_longs_3c[(offsetof(c_havok_simulation_island, bodies) == 0x3c) ? 1 : -1];
-typedef char assert_owner_317280_ordered[(offsetof(c_havok_simulation_island, ordered) == 0x58) ? 1 : -1];
-typedef char assert_owner_317280_pairs_8c[(offsetof(c_havok_simulation_island, pending_pair_removals) == 0x8c) ? 1 : -1];
-typedef char assert_owner_317280_field_a8[(offsetof(c_havok_simulation_island, contact_flags_time) == 0xa8) ? 1 : -1];
-typedef char assert_owner_317280_flag_ae[(offsetof(c_havok_simulation_island, needs_overflow_recovery) == 0xae) ? 1 : -1];
-typedef char assert_owner_317280_size[(sizeof(c_havok_simulation_island) == 0xb0) ? 1 : -1];
+CHECK_OFFSET(c_havok_simulation_island, peak, 0x8);
+CHECK_OFFSET(c_havok_simulation_island, result_count, 0x18);
+CHECK_OFFSET(c_havok_simulation_island, world, 0x20);
+CHECK_OFFSET(c_havok_simulation_island, dirty, 0x28);
+CHECK_OFFSET(c_havok_simulation_island, can_add_pairs_directly, 0x30);
+CHECK_OFFSET(c_havok_simulation_island, bodies, 0x3c);
+CHECK_OFFSET(c_havok_simulation_island, ordered, 0x58);
+CHECK_OFFSET(c_havok_simulation_island, pending_pair_removals, 0x8c);
+CHECK_OFFSET(c_havok_simulation_island, contact_flags_time, 0xa8);
+CHECK_OFFSET(c_havok_simulation_island, needs_overflow_recovery, 0xae);
+CHECK_SIZE(c_havok_simulation_island, 0xb0);
 
 #endif

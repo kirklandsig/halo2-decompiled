@@ -6,7 +6,7 @@
 #define ACTOR_BEHAVIOR_H
 
 #include "slot_handler.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 /* In behavior 4 the actor runs the script named by its command_script_index. */
 struct s_command_script_behavior_state
@@ -17,7 +17,7 @@ struct s_command_script_behavior_state
 	bool child_active;      /* the script started the behavior one level down */
 	byte unknown13[0x40 - 0x13];
 };
-typedef char assert_command_script_behavior_state_size[(sizeof(s_command_script_behavior_state) == 0x40) ? 1 : -1];
+CHECK_SIZE(s_command_script_behavior_state, 0x40);
 
 /* behavior type 0x3a: the actor retreats to a firing position */
 struct s_actor_behavior_3a_data
@@ -29,8 +29,8 @@ struct s_actor_behavior_3a_data
 	bool reference_flag;    /* copied to the actor's can_reuse_firing_position */
 	byte unknown15[0x40 - 0x15];
 };
-typedef char assert_behavior_3a_state_size[(sizeof(s_actor_behavior_3a_data) == 0x40) ? 1 : -1];
-typedef char assert_behavior_3a_state_reference[(offsetof(s_actor_behavior_3a_data, reference) == 0x10) ? 1 : -1];
+CHECK_SIZE(s_actor_behavior_3a_data, 0x40);
+CHECK_OFFSET(s_actor_behavior_3a_data, reference, 0x10);
 
 /* In behavior 0x64 the actor faces the fallen ally once it is within 2 units of the destination. */
 struct s_actor_behavior_64_data
@@ -47,9 +47,9 @@ struct s_actor_behavior_64_data
 	real radius;            /* movement stops inside it */
 	byte unknown34[0x40 - 0x34];
 };
-typedef char assert_behavior_64_state_size[(sizeof(s_actor_behavior_64_data) == 0x40) ? 1 : -1];
-typedef char assert_behavior_64_state_destination[(offsetof(s_actor_behavior_64_data, destination) == 0x1c) ? 1 : -1];
-typedef char assert_behavior_64_state_radius[(offsetof(s_actor_behavior_64_data, radius) == 0x30) ? 1 : -1];
+CHECK_SIZE(s_actor_behavior_64_data, 0x40);
+CHECK_OFFSET(s_actor_behavior_64_data, destination, 0x1c);
+CHECK_OFFSET(s_actor_behavior_64_data, radius, 0x30);
 
 /* behavior type 0x6c moves the actor from point to point; type 7 waits a random time. Both keep one counter:
    the index of the next point, or the ticks left. */
@@ -59,7 +59,7 @@ struct s_counter_behavior_state
 	short counter;
 	byte unknown0e[0x40 - 0xe];
 };
-typedef char assert_counter_behavior_state_size[(sizeof(s_counter_behavior_state) == 0x40) ? 1 : -1];
+CHECK_SIZE(s_counter_behavior_state, 0x40);
 
 /* behavior type 0x50, boarding a vehicle: look_point holds the direction in which the actor then aims */
 struct s_actor_behavior_50_data
@@ -70,8 +70,8 @@ struct s_actor_behavior_50_data
 	point3f look_point;
 	byte unknown28[0x40 - 0x28];
 };
-typedef char assert_behavior_50_state_size[(sizeof(s_actor_behavior_50_data) == 0x40) ? 1 : -1];
-typedef char assert_behavior_50_state_look_point[(offsetof(s_actor_behavior_50_data, look_point) == 0x1c) ? 1 : -1];
+CHECK_SIZE(s_actor_behavior_50_data, 0x40);
+CHECK_OFFSET(s_actor_behavior_50_data, look_point, 0x1c);
 
 /* behavior type 0x15: the actor keeps its distance from its target */
 struct s_actor_behavior_15_data
@@ -82,7 +82,7 @@ struct s_actor_behavior_15_data
 	bool settled;           /* Stays set once a search is followed by a target distance below 1.25. */
 	byte unknown12[0x40 - 0x12];
 };
-typedef char assert_behavior_15_state_size[(sizeof(s_actor_behavior_15_data) == 0x40) ? 1 : -1];
+CHECK_SIZE(s_actor_behavior_15_data, 0x40);
 
 /* behavior type 0x82 (actor_behavior_deploy_weapon.cpp): value is the object index of the deployed weapon */
 struct s_actor_behavior_82_data
@@ -125,9 +125,9 @@ struct s_actor_move_command
 	long target_object_index;
 	bool is_cover_goal;
 };
-typedef char assert_actor_move_command_destination[(offsetof(s_actor_move_command, destination) == 0xc) ? 1 : -1];
-typedef char assert_actor_move_command_path_index[(offsetof(s_actor_move_command, path_index) == 0x1c) ? 1 : -1];
-typedef char assert_actor_move_command_index38[(offsetof(s_actor_move_command, target_object_index) == 0x38) ? 1 : -1];
+CHECK_OFFSET(s_actor_move_command, destination, 0xc);
+CHECK_OFFSET(s_actor_move_command, path_index, 0x1c);
+CHECK_OFFSET(s_actor_move_command, target_object_index, 0x38);
 
 short __fastcall actor_behavior_get_insert_level(short type, s_slot_owner_entry *owner, short level);
 

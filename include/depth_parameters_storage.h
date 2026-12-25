@@ -3,7 +3,7 @@
 #ifndef DEPTH_PARAMETERS_STORAGE_H
 #define DEPTH_PARAMETERS_STORAGE_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 
 /* mode: 0 the whole range, 1 the part beyond the distance, 2 the part before it */
@@ -15,10 +15,9 @@ struct s_render_depth_layer
 
 extern s_render_depth_layer g_render_current_depth_layer;
 
-typedef char assert_depth_parameters_size[(
-    offsetof(s_render_depth_layer, mode) == 4 &&
+CHECK_LAYOUT(offsetof(s_render_depth_layer, mode) == 4 &&
     offsetof(s_render_depth_layer, distance) == 8 &&
-    sizeof(s_render_depth_layer) == 12) ? 1 : -1];
+    sizeof(s_render_depth_layer) == 12);
 
 /* Stores a depth, clamped to 0 to 16777215, the range of a 24-bit depth buffer. It takes a pointer to match
    the original's code. */

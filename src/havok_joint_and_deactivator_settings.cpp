@@ -3,20 +3,20 @@
 // uses separate strict and relaxed limits to decide when a body can sleep. Joint and contact constraints
 // also report the solver storage they need.
 #include "havok_joint_types.h"
-#include <stddef.h>
+#include "layout_checks.h"
 #include <float.h>
 #include <math.h>
 #include "havok_joint_and_deactivator_settings.h"
 
-typedef char snapshot3_size[(sizeof(c_component_joint_snapshot_3) == 0x40) ? 1 : -1];
-typedef char snapshot4_size[(sizeof(c_component_joint_snapshot_4) == 0x30) ? 1 : -1];
-typedef char snapshot5_size[(sizeof(c_component_joint_snapshot_5) == 0xa0) ? 1 : -1];
-typedef char motion_description_size[(sizeof(s_havok_deactivation_settings) == 0x14) ? 1 : -1];
-typedef char motion_object_size[(sizeof(c_havok_motion_deactivator) == 0x60) ? 1 : -1];
-typedef char motion_distance_offset[(offsetof(c_havok_motion_deactivator, distance_a) == 0x50) ? 1 : -1];
-typedef char ball_results_offset[(offsetof(c_havok_ball_socket, results) == 0x40) ? 1 : -1];
-typedef char spring_results_offset[(offsetof(c_havok_spring, results) == 0x44) ? 1 : -1];
-typedef char prismatic_results_offset[(offsetof(c_havok_prismatic, results) == 0xac) ? 1 : -1];
+CHECK_SIZE(c_component_joint_snapshot_3, 0x40);
+CHECK_SIZE(c_component_joint_snapshot_4, 0x30);
+CHECK_SIZE(c_component_joint_snapshot_5, 0xa0);
+CHECK_SIZE(s_havok_deactivation_settings, 0x14);
+CHECK_SIZE(c_havok_motion_deactivator, 0x60);
+CHECK_OFFSET(c_havok_motion_deactivator, distance_a, 0x50);
+CHECK_OFFSET(c_havok_ball_socket, results, 0x40);
+CHECK_OFFSET(c_havok_spring, results, 0x44);
+CHECK_OFFSET(c_havok_prismatic, results, 0xac);
 
 // The aligned stores clear all vectors before setting the identity frame to match the original's code.
 // @retail 0x314bb0

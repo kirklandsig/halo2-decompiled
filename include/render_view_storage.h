@@ -4,7 +4,7 @@
 /* The view that is being drawn: its camera, its projection, what else is known about it, and the flags of
    the light that is being drawn in it. */
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "camera_storage.h"
 #include "projection_storage.h"
 #include "view_context_storage.h"
@@ -29,13 +29,13 @@ struct s_render_view_storage
 
 extern s_render_view_storage g_render_view_storage;
 
-typedef char assert_render_view_offset_0[(offsetof(s_render_view_storage, camera) == 0x0) ? 1 : -1];
-typedef char assert_render_view_offset_74[(offsetof(s_render_view_storage, projection) == 0x74) ? 1 : -1];
-typedef char assert_render_view_offset_134[(offsetof(s_render_view_storage, view_context) == 0x134) ? 1 : -1];
-typedef char assert_render_view_offset_270[(offsetof(s_render_view_storage, is_interface_scene) == 0x270) ? 1 : -1];
-typedef char assert_render_view_offset_274[(offsetof(s_render_view_storage, flags) == 0x274) ? 1 : -1];
-typedef char assert_render_view_offset_278[(offsetof(s_render_view_storage, is_rendering_light) == 0x278) ? 1 : -1];
-typedef char assert_render_view_offset_279[(offsetof(s_render_view_storage, uses_detail_override) == 0x279) ? 1 : -1];
-typedef char assert_render_view_size[(sizeof(s_render_view_storage) == 0x27c) ? 1 : -1];
+CHECK_OFFSET(s_render_view_storage, camera, 0x0);
+CHECK_OFFSET(s_render_view_storage, projection, 0x74);
+CHECK_OFFSET(s_render_view_storage, view_context, 0x134);
+CHECK_OFFSET(s_render_view_storage, is_interface_scene, 0x270);
+CHECK_OFFSET(s_render_view_storage, flags, 0x274);
+CHECK_OFFSET(s_render_view_storage, is_rendering_light, 0x278);
+CHECK_OFFSET(s_render_view_storage, uses_detail_override, 0x279);
+CHECK_SIZE(s_render_view_storage, 0x27c);
 
 #endif

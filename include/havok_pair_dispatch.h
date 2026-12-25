@@ -5,6 +5,7 @@
 #ifndef HAVOK_PAIR_DISPATCH_H
 #define HAVOK_PAIR_DISPATCH_H
 #include "pair_island_recorder.h"
+#include "layout_checks.h"
 
 void __cdecl havok_pair_dispatch_table_free(void *block);
 
@@ -44,6 +45,6 @@ public:
 	}
 };
 
-typedef char assert_slot_table_allocation[sizeof(c_havok_pair_dispatch_table) == 0x104 ? 1 : -1];
+CHECK_SIZE(c_havok_pair_dispatch_table, 0x104);
 typedef c_havok_pair_dispatch_table c_havok_pair_listener_table;
 #endif

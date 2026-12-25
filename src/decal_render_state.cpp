@@ -16,6 +16,7 @@
 #include "flexible_surface.h"
 #include "render_filters_and_visibility.h"
 #include "bitmap_tag_lookups.h"
+#include "layout_checks.h"
 
 #if GAME_BUILD
 #include <new.h>
@@ -23,7 +24,7 @@
 
 // The start-up code of the original builds the shader cache in place. The PC version does it here, as nothing
 // later would.
-typedef char assert_shader_cache_storage[sizeof(s_shader_cache) == sizeof(g_shader_storage.binding_cache) ? 1 : -1];
+CHECK_SIZE(s_shader_cache, sizeof(g_shader_storage.binding_cache));
 
 struct c_shader_cache_initializer
 {

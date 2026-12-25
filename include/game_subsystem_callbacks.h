@@ -4,6 +4,7 @@
 #ifndef GAME_SUBSYSTEM_CALLBACKS_H
 #define GAME_SUBSYSTEM_CALLBACKS_H
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 typedef void (*t_subsystem_440dd8_callback)();
 typedef void (__stdcall *t_subsystem_440dd8_callback_18)(short);
@@ -29,7 +30,7 @@ struct s_subsystem_callbacks
     t_subsystem_440dd8_callback_20 visible_clusters_changed;
     t_subsystem_440dd8_callback_20 active_clusters_changed;
 };
-typedef char assert_subsystem_440dd8_size[(sizeof(s_subsystem_callbacks) == 0x24) ? 1 : -1];
+CHECK_SIZE(s_subsystem_callbacks, 0x24);
 extern s_subsystem_callbacks const g_game_subsystem_callback_table[68];
 
 /* Fills table slots that require a callback even when the subsystem has nothing to do. */

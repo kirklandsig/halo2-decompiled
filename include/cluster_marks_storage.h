@@ -3,7 +3,7 @@
 #ifndef CLUSTER_MARKS_STORAGE_H
 #define CLUSTER_MARKS_STORAGE_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 
 /* For each kind of walk: a flag that is set while one runs, the stamp of the current walk, which goes up by
@@ -26,13 +26,13 @@ struct s_cluster_marks_storage
 };
 
 extern s_cluster_marks_storage g_cluster_marks_storage;
-typedef char assert_cluster_marks_offset_1[(offsetof(s_cluster_marks_storage, is_cluster_walk_active) == 0x1) ? 1 : -1];
-typedef char assert_cluster_marks_offset_4[(offsetof(s_cluster_marks_storage, current_cluster_stamp) == 0x4) ? 1 : -1];
-typedef char assert_cluster_marks_offset_8[(offsetof(s_cluster_marks_storage, cluster_visit_stamps) == 0x8) ? 1 : -1];
-typedef char assert_cluster_marks_offset_808[(offsetof(s_cluster_marks_storage, is_instance_walk_active) == 0x808) ? 1 : -1];
-typedef char assert_cluster_marks_offset_80c[(offsetof(s_cluster_marks_storage, current_instance_stamp) == 0x80c) ? 1 : -1];
-typedef char assert_cluster_marks_offset_810[(offsetof(s_cluster_marks_storage, instance_visit_stamps) == 0x810) ? 1 : -1];
+CHECK_OFFSET(s_cluster_marks_storage, is_cluster_walk_active, 0x1);
+CHECK_OFFSET(s_cluster_marks_storage, current_cluster_stamp, 0x4);
+CHECK_OFFSET(s_cluster_marks_storage, cluster_visit_stamps, 0x8);
+CHECK_OFFSET(s_cluster_marks_storage, is_instance_walk_active, 0x808);
+CHECK_OFFSET(s_cluster_marks_storage, current_instance_stamp, 0x80c);
+CHECK_OFFSET(s_cluster_marks_storage, instance_visit_stamps, 0x810);
 
-typedef char assert_cluster_marks_size[(sizeof(s_cluster_marks_storage) == 0x1810) ? 1 : -1];
+CHECK_SIZE(s_cluster_marks_storage, 0x1810);
 
 #endif

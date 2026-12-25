@@ -8,6 +8,7 @@
 #include "player_lifecycle.h"
 #include "camera_effects.h"
 #include "sound_play_requests.h"
+#include "layout_checks.h"
 
 /* Modifier 14 has a zero string ID but still triggers the flash and any configured sound. */
 long const g_hud_message_string_ids[15] =
@@ -28,7 +29,7 @@ struct s_hud_message_globals
 	byte unknown000[0x134];
 	s_hud_message_sounds *sounds;
 };
-typedef char assert_hud_message_globals_sounds[(sizeof(s_hud_message_globals) == 0x138) ? 1 : -1];
+CHECK_SIZE(s_hud_message_globals, 0x138);
 
 /* The first request clears all local queues and sends the message to the first active local player.
    The fade from white lasts two thirds of a second (20/30). */

@@ -9,6 +9,7 @@
 #include "screen_widgets.h"
 #include "online_message_entries.h"
 #include "menu_screens.h"
+#include "layout_checks.h"
 
 /* The friends list shows g_online_player_data.friends_list, the players list its clan_members_list. */
 #include "friends_and_clan_lists.h"
@@ -103,7 +104,7 @@ struct s_recent_player
 		};
 	};
 };
-typedef char assert_recent_player_size[(sizeof(s_recent_player) == 0x58) ? 1 : -1];
+CHECK_SIZE(s_recent_player, 0x58);
 
 /* The recent players list (vtable 0x45b4a0). */
 class c_y_menu_recent_players_list : public c_ui_item_list

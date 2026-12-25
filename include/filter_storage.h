@@ -4,6 +4,7 @@
 #ifndef FILTER_STORAGE_H
 #define FILTER_STORAGE_H
 #include "base_definitions.h"
+#include "layout_checks.h"
 union s_transition_scalar
 {
 	real value;
@@ -28,5 +29,5 @@ struct s_transition_state
 };
 struct s_filter_storage { s_transition_state state; };
 extern s_filter_storage g_filter_storage;
-typedef char assert_filter_size[(sizeof(s_filter_storage) == 0x18) ? 1 : -1];
+CHECK_SIZE(s_filter_storage, 0x18);
 #endif

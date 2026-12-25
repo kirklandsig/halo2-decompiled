@@ -2,7 +2,7 @@
 #ifndef FONT_LOADING_STORAGE_H
 #define FONT_LOADING_STORAGE_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include "font_loading.h"
 
@@ -12,8 +12,8 @@ struct s_font_loading_storage
 };
 
 extern s_font_loading_storage g_font_loading_storage;
-typedef char assert_font_loading_offset_0[(offsetof(s_font_loading_storage, entries) == 0x0) ? 1 : -1];
+CHECK_OFFSET(s_font_loading_storage, entries, 0x0);
 
-typedef char assert_font_loading_size[(sizeof(s_font_loading_storage) == 0x1220) ? 1 : -1];
+CHECK_SIZE(s_font_loading_storage, 0x1220);
 
 #endif

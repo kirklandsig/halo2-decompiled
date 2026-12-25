@@ -7,6 +7,7 @@
 #include "convex_shape_queries.h"
 #include "impacts.h"
 #include "havok_tree_shape.h"
+#include "layout_checks.h"
 
 struct s_havok_bounds_transform;
 struct s_havok_local_bounds;
@@ -45,8 +46,8 @@ struct c_physics_model_shape_tree : c_shape_tree_members
 	virtual void query_bounds(s_query_bounds const *bounds, s_surface_key_array *keys);
 };
 
-typedef char assert_tag_tree_child[(offsetof(c_physics_model_shape_tree, child) == 0xc) ? 1 : -1];
-typedef char assert_tag_tree_code[(offsetof(c_physics_model_shape_tree, code) == 0x10) ? 1 : -1];
-typedef char assert_tag_tree_size[(sizeof(c_physics_model_shape_tree) == 0x14) ? 1 : -1];
+CHECK_OFFSET(c_physics_model_shape_tree, child, 0xc);
+CHECK_OFFSET(c_physics_model_shape_tree, code, 0x10);
+CHECK_SIZE(c_physics_model_shape_tree, 0x14);
 
 #endif

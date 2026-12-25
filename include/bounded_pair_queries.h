@@ -6,12 +6,12 @@
 #include "havok_bounded_pair_agent.h"
 #include "pair_symmetry.h"
 #include "havok_agent_queries.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 // The query methods expect the array pointer and count at the same offsets as in c_havok_part_agent_list.
-typedef char assert_bounded_pair_entries[(offsetof(c_havok_bounded_pair_agent, elements) == offsetof(c_havok_part_agent_list, entries)) ? 1 : -1];
-typedef char assert_bounded_pair_count[(offsetof(c_havok_bounded_pair_agent, elements) + offsetof(s_havok_child_agent_array, size) == offsetof(c_havok_part_agent_list, entry_count)) ? 1 : -1];
-typedef char assert_bounded_pair_element[(sizeof(s_havok_child_agent_entry) == sizeof(s_havok_part_agent_entry)) ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_havok_bounded_pair_agent, elements) == offsetof(c_havok_part_agent_list, entries));
+CHECK_LAYOUT(offsetof(c_havok_bounded_pair_agent, elements) + offsetof(s_havok_child_agent_array, size) == offsetof(c_havok_part_agent_list, entry_count));
+CHECK_SIZE(s_havok_child_agent_entry, sizeof(s_havok_part_agent_entry));
 
 // The agent for a pair whose second shape is the tree.
 class __declspec(novtable) c_bounded_pair_queries : public c_havok_bounded_pair_agent

@@ -5,7 +5,7 @@
 #include "counted_reference_objects.h"
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
-#include <stddef.h>
+#include "layout_checks.h"
 
 struct s_havok_swept_shape_type;
 struct s_havok_swept_bounds
@@ -173,9 +173,9 @@ public:
 	c_havok_swept_shape(s_havok_swept_shape_description const &info);
 };
 
-typedef char assert_c_2dbfc0_field_10[(offsetof(c_havok_swept_shape, sweep_offset) == 0x10) ? 1 : -1];
-typedef char assert_c_2dbfc0_child[(offsetof(c_havok_swept_shape, child) == 0x30) ? 1 : -1];
-typedef char assert_c_2dbfc0_field_34[(offsetof(c_havok_swept_shape, owner_body) == 0x34) ? 1 : -1];
-typedef char assert_c_2dbfc0_size[(sizeof(c_havok_swept_shape) == 0x40) ? 1 : -1];
+CHECK_OFFSET(c_havok_swept_shape, sweep_offset, 0x10);
+CHECK_OFFSET(c_havok_swept_shape, child, 0x30);
+CHECK_OFFSET(c_havok_swept_shape, owner_body, 0x34);
+CHECK_SIZE(c_havok_swept_shape, 0x40);
 
 #endif

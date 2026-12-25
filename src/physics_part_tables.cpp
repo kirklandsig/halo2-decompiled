@@ -10,6 +10,7 @@
 #include "convex_shape_queries.h"
 #include "havok_sphere_cast.h"
 #include <new>
+#include "layout_checks.h"
 
 /* The destructors never run, because the shapes lie in tag data. */
 
@@ -129,8 +130,8 @@ public:
 	__m128 *havok_sphere_get_vertices(__m128 *out) const;
 };
 
-typedef char assert_tag_sphere_radius[(offsetof(c_part_a, radius) == offsetof(c_havok_sphere_cast_view, radius)) ? 1 : -1];
-typedef char assert_tag_sphere_size[(sizeof(c_part_a) == sizeof(c_havok_sphere_cast_view)) ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_part_a, radius) == offsetof(c_havok_sphere_cast_view, radius));
+CHECK_SIZE(c_part_a, sizeof(c_havok_sphere_cast_view));
 
 unsigned int c_part_registry::v1(char *buffer, unsigned int size)
 {
@@ -214,9 +215,9 @@ public:
 	s_havok_sphere_cast_answer havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit);
 };
 
-typedef char assert_segment_first_end[(offsetof(c_part_c, endpoint_a) == offsetof(c_havok_capsule_cast_view, vertices)) ? 1 : -1];
-typedef char assert_segment_last_end[(offsetof(c_part_c, endpoint_b) == 0x20) ? 1 : -1];
-typedef char assert_segment_size[(sizeof(c_part_c) == sizeof(c_havok_capsule_cast_view)) ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_part_c, endpoint_a) == offsetof(c_havok_capsule_cast_view, vertices));
+CHECK_OFFSET(c_part_c, endpoint_b, 0x20);
+CHECK_SIZE(c_part_c, sizeof(c_havok_capsule_cast_view));
 
 void *c_part_c::v3()
 {
@@ -267,10 +268,8 @@ public:
 	void havok_transform_shape_get_bounds(s_extent_transform const *transform, long tolerance_bits, long bounds_address);
 };
 
-typedef char assert_transform_query_child[
-	(offsetof(c_havok_transform_shape_view, target) == offsetof(c_part_b, owner)) ? 1 : -1];
-typedef char assert_transform_query_matrix[
-	(offsetof(c_havok_transform_shape_view, rotation_x) == offsetof(c_part_b, transform)) ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_havok_transform_shape_view, target) == offsetof(c_part_b, owner));
+CHECK_LAYOUT(offsetof(c_havok_transform_shape_view, rotation_x) == offsetof(c_part_b, transform));
 
 void *c_part_b::v3()
 {

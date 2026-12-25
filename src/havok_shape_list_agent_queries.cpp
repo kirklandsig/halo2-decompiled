@@ -3,7 +3,7 @@
 // Each child inherits the parent's placement and links back to the parent.
 // The key field holds the child shape pointer. The index identifies the child in the list.
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "havok_empty_agent_singleton.h"
 
 struct s_havok_shape_list_entry
@@ -71,9 +71,9 @@ struct s_havok_shape_list_create_table
 	t_havok_shape_list_child_factory handlers[32][32];
 };
 
-typedef char assert_dispatcher_2edbd0_offset[(offsetof(s_havok_shape_list_create_table, handlers) == 0x18c) ? 1 : -1];
-typedef char assert_dispatcher_2edbd0_row[(sizeof(((s_havok_shape_list_create_table *)0)->handlers[0]) == 0x80) ? 1 : -1];
-typedef char assert_dispatcher_2edbd0_table[(sizeof(((s_havok_shape_list_create_table *)0)->handlers) == 0x1000) ? 1 : -1];
+CHECK_OFFSET(s_havok_shape_list_create_table, handlers, 0x18c);
+CHECK_LAYOUT(sizeof(((s_havok_shape_list_create_table *)0)->handlers[0]) == 0x80);
+CHECK_LAYOUT(sizeof(((s_havok_shape_list_create_table *)0)->handlers) == 0x1000);
 
 struct s_havok_shape_list_filter_result
 {

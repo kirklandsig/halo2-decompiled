@@ -2,6 +2,7 @@
 // Havok gathers convex vertices by byte offset and forwards shape queries to the concrete shape.
 
 #include "convex_shape_queries.h"
+#include "layout_checks.h"
 
 // The reach query calls slot 12 for a support vertex. The ray query calls slot 8 for a hit.
 class c_havok_convex_reach_view
@@ -48,8 +49,7 @@ public:
 	void havok_shape_report_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
 };
 
-typedef char assert_projection_radius[
-	(offsetof(c_havok_convex_reach_view, radius) == offsetof(c_convex_shape, radius)) ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_havok_convex_reach_view, radius) == offsetof(c_convex_shape, radius));
 
 float c_convex_shape::reach(__m128 const *direction) const
 {

@@ -4,7 +4,7 @@
 #ifndef INTERFACE_RECTANGLE_H
 #define INTERFACE_RECTANGLE_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 
 /* Each corner pairs a screen position with texture coordinates and a packed ARGB color. */
@@ -14,21 +14,21 @@ struct s_interface_quad_vertex
 	point2f texture;
 	dword color;
 };
-typedef char assert_interface_quad_vertex_size[(sizeof(s_interface_quad_vertex) == 0x14) ? 1 : -1];
+CHECK_SIZE(s_interface_quad_vertex, 0x14);
 
 /* The rectangle fill skips the first 0x74-byte bitmap and samples the second. */
 struct s_interface_bitmap
 {
 	byte unknown00[0x74];
 };
-typedef char assert_interface_bitmap_size[(sizeof(s_interface_bitmap) == 0x74) ? 1 : -1];
+CHECK_SIZE(s_interface_bitmap, 0x74);
 
 struct s_interface_bitmap_tag
 {
 	byte unknown00[0x48];
 	s_interface_bitmap *bitmaps;
 };
-typedef char assert_interface_bitmap_tag_bitmaps[(offsetof(s_interface_bitmap_tag, bitmaps) == 0x48) ? 1 : -1];
+CHECK_OFFSET(s_interface_bitmap_tag, bitmaps, 0x48);
 
 /* The block at offset 0x108 of g_globals_tag must have a first entry to supply the fill bitmap tag. */
 struct s_interface_rectangle_globals_entry
@@ -37,7 +37,7 @@ struct s_interface_rectangle_globals_entry
 	dword bitmap_group_tag;
 	long bitmap_tag_index;
 };
-typedef char assert_interface_rectangle_globals_entry_tag[(offsetof(s_interface_rectangle_globals_entry, bitmap_tag_index) == 0x64) ? 1 : -1];
+CHECK_OFFSET(s_interface_rectangle_globals_entry, bitmap_tag_index, 0x64);
 
 struct s_interface_rectangle_globals
 {
@@ -45,8 +45,8 @@ struct s_interface_rectangle_globals
 	long entry_count;
 	s_interface_rectangle_globals_entry *entries;
 };
-typedef char assert_interface_rectangle_globals_count[(offsetof(s_interface_rectangle_globals, entry_count) == 0x108) ? 1 : -1];
-typedef char assert_interface_rectangle_globals_entries[(offsetof(s_interface_rectangle_globals, entries) == 0x10c) ? 1 : -1];
+CHECK_OFFSET(s_interface_rectangle_globals, entry_count, 0x108);
+CHECK_OFFSET(s_interface_rectangle_globals, entries, 0x10c);
 
 /* A 0x98-byte request supplies scales, shader constants and a blend mode for up to three
    texture stages. Each stage takes one bitmap. All stages share the choice of point sampling
@@ -67,12 +67,12 @@ struct s_interface_quad_request
 	bool point_sampled;
 	byte unknown97;
 };
-typedef char assert_interface_quad_request_bitmaps[(offsetof(s_interface_quad_request, bitmaps) == 0xc) ? 1 : -1];
-typedef char assert_interface_quad_request_shader_scale[(offsetof(s_interface_quad_request, shader_scale_x) == 0x28) ? 1 : -1];
-typedef char assert_interface_quad_request_transform_scale[(offsetof(s_interface_quad_request, transform_scale_x) == 0x40) ? 1 : -1];
-typedef char assert_interface_quad_request_blend_mode[(offsetof(s_interface_quad_request, blend_mode) == 0x94) ? 1 : -1];
-typedef char assert_interface_quad_request_point_sampled[(offsetof(s_interface_quad_request, point_sampled) == 0x96) ? 1 : -1];
-typedef char assert_interface_quad_request_size[(sizeof(s_interface_quad_request) == 0x98) ? 1 : -1];
+CHECK_OFFSET(s_interface_quad_request, bitmaps, 0xc);
+CHECK_OFFSET(s_interface_quad_request, shader_scale_x, 0x28);
+CHECK_OFFSET(s_interface_quad_request, transform_scale_x, 0x40);
+CHECK_OFFSET(s_interface_quad_request, blend_mode, 0x94);
+CHECK_OFFSET(s_interface_quad_request, point_sampled, 0x96);
+CHECK_SIZE(s_interface_quad_request, 0x98);
 
 struct short_rectangle2d;
 

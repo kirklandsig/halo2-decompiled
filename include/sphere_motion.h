@@ -3,7 +3,7 @@
 // Havok (third-party physics library): the motion of a rigid body that turns equally easily about every axis,
 // so that one number holds its inertia. Two kinds of it take the solver's result differently.
 #include "motion_dispatch.h"
-#include <stddef.h>
+#include "layout_checks.h"
 #include "havok_motion_integration.h"
 
 // a vector that starts as zero
@@ -75,8 +75,8 @@ public:
 	void *write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out);
 };
 
-typedef char assert_sphere_force_offset[(offsetof(c_motion_solver_view, force) == offsetof(c_havok_sphere_motion, push)) ? 1 : -1];
-typedef char assert_sphere_torque_offset[(offsetof(c_motion_solver_view, torque) == offsetof(c_havok_sphere_motion, sum)) ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_motion_solver_view, force) == offsetof(c_havok_sphere_motion, push));
+CHECK_LAYOUT(offsetof(c_motion_solver_view, torque) == offsetof(c_havok_sphere_motion, sum));
 
 // The same motion, but after a step it keeps the scaled velocities that moved it, where the other takes the
 // next velocities from the solver's result. It also places the body from its quaternion instead of its

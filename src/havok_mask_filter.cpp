@@ -2,7 +2,7 @@
 // Bodies, shape children and rays use the same collision rules. Matching nonzero upper 16 bits
 // exclude a pair. Otherwise the low five bits of the first key select a mask, and the low five
 // bits of the second select the bit that allows the pair.
-#include <stddef.h>
+#include "layout_checks.h"
 
 #include "pair_filter_class.h"
 
@@ -82,12 +82,12 @@ struct s_havok_mask_filter_description
 
 // Four interface pointers precede field_18. The 32 masks end at offset 0x9c.
 // These checks cover storage layout only.
-typedef char assert_pair_filter_size[(sizeof(c_havok_collision_group_filter) == 0x9c) ? 1 : -1];
-typedef char assert_pair_filter_field[(offsetof(c_havok_collision_group_filter, field_18) == 0x18) ? 1 : -1];
-typedef char assert_pair_filter_table[(offsetof(c_havok_collision_group_filter, enabled) == 0x1c) ? 1 : -1];
-typedef char assert_pair_reference_size[(sizeof(c_contact_rule_fallback) == 8) ? 1 : -1];
-typedef char assert_pair_allocation_size[(offsetof(c_contact_rule_fallback, flags) == 4) ? 1 : -1];
-typedef char assert_pair_reference_count[(offsetof(c_contact_rule_fallback, reference_count) == 6) ? 1 : -1];
+CHECK_SIZE(c_havok_collision_group_filter, 0x9c);
+CHECK_OFFSET(c_havok_collision_group_filter, field_18, 0x18);
+CHECK_OFFSET(c_havok_collision_group_filter, enabled, 0x1c);
+CHECK_SIZE(c_contact_rule_fallback, 8);
+CHECK_OFFSET(c_contact_rule_fallback, flags, 4);
+CHECK_OFFSET(c_contact_rule_fallback, reference_count, 6);
 
 // @retail 0x2df8a0
 hkBool c_contact_rule_fallback::accepts(long a, long b)

@@ -6,6 +6,7 @@
 #include "player_datum.h"
 #include "unit_record.h"
 #include "projection_storage.h"
+#include "layout_checks.h"
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -415,7 +416,7 @@ struct s_camera_axis_defaults
     real maximum;
     bool enabled;
 };
-typedef char assert_camera_axis_defaults_size[(sizeof(s_camera_axis_defaults) == 0x20) ? 1 : -1];
+CHECK_SIZE(s_camera_axis_defaults, 0x20);
 
 extern real const g_camera_secondary_axis_scale, g_real_math_lowest_float, g_real_math_highest_float;
 s_camera_axis_defaults g_camera_axis_defaults_table[4] = { { { 5, 4, -1 }, 0.15f } };

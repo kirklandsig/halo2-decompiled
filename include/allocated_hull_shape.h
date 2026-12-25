@@ -7,6 +7,7 @@
 #include "allocated_shape_queries.h"
 #include "convex_hull_shape.h"
 #include "havok_growable_array.h"
+#include "layout_checks.h"
 
 void __cdecl havok_shape_block_free(void *block);
 
@@ -154,14 +155,14 @@ struct c_shape_arrays : c_allocated_convex_shape
 	virtual void get_first_vertex(s_havok_first_shape_vertex *out) const;
 };
 
-typedef char assert_allocated_hull_radius[(offsetof(c_shape_arrays, radius) == 0xc) ? 1 : -1];
-typedef char assert_allocated_hull_blocks[(offsetof(c_shape_arrays, blocks) == 0x30) ? 1 : -1];
-typedef char assert_allocated_hull_inline[(offsetof(c_shape_arrays, blocks) + offsetof(s_havok_hull_vertex_array, storage) == 0x40) ? 1 : -1];
-typedef char assert_allocated_hull_count[(offsetof(c_shape_arrays, point_count) == 0xd0) ? 1 : -1];
-typedef char assert_allocated_hull_planes[(offsetof(c_shape_arrays, planes) == 0xd4) ? 1 : -1];
-typedef char assert_allocated_hull_size[(sizeof(c_shape_arrays) == 0xe0) ? 1 : -1];
+CHECK_OFFSET(c_shape_arrays, radius, 0xc);
+CHECK_OFFSET(c_shape_arrays, blocks, 0x30);
+CHECK_LAYOUT(offsetof(c_shape_arrays, blocks) + offsetof(s_havok_hull_vertex_array, storage) == 0x40);
+CHECK_OFFSET(c_shape_arrays, point_count, 0xd0);
+CHECK_OFFSET(c_shape_arrays, planes, 0xd4);
+CHECK_SIZE(c_shape_arrays, 0xe0);
 
-typedef char assert_hull_block_stride[sizeof(s_havok_hull_point_block) == 48 ? 1 : -1];
+CHECK_SIZE(s_havok_hull_point_block, 48);
 
 // Both array destructors are defined inline.
 #include "../src/havok_hull_block_release.cpp"

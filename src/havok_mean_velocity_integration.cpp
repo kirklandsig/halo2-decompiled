@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Havok advances rigid bodies using the mean velocities from the solver.
 #include "havok_diagonal_motion.h"
+#include "layout_checks.h"
 
 // Scale both velocities, rotate angular velocity from body to world space and clear the fourth lanes.
 // The step uses the quaternion to place the body origin. Return the next solver result.
@@ -26,10 +27,9 @@ public:
 	MOTION_STEP_319F70
 };
 
-typedef char assert_diagonal_step_prefix[
-	offsetof(c_havok_diagonal_inertia_motion, saved_40) == offsetof(c_havok_diagonal_motion_step, saved_40) &&
+CHECK_LAYOUT(offsetof(c_havok_diagonal_inertia_motion, saved_40) == offsetof(c_havok_diagonal_motion_step, saved_40) &&
 	offsetof(c_havok_diagonal_inertia_motion, saved_50) == offsetof(c_havok_diagonal_motion_step, saved_50) &&
-	offsetof(c_havok_diagonal_inertia_motion, diagonal) == sizeof(c_havok_diagonal_motion_step) ? 1 : -1];
+	offsetof(c_havok_diagonal_inertia_motion, diagonal) == sizeof(c_havok_diagonal_motion_step));
 
 void c_havok_diagonal_inertia_motion::integrate(s_havok_motion_step const *step)
 {

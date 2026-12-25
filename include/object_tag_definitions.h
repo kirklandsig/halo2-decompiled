@@ -9,7 +9,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "tag_links.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 /* Every object tag starts with the 0xbc bytes of the object definition ('obje'). */
 struct s_object_definition
@@ -64,20 +64,20 @@ struct s_object_definition
 	s_tag_array tint_sets;                          /* 0xac, 0x10-byte elements */
 	s_tag_array preload_list;                    /* 0xb4 */
 };
-typedef char assert_object_definition_object_type[(offsetof(s_object_definition, object_type) == 0x0) ? 1 : -1];
-typedef char assert_object_definition_object_type_low[(offsetof(s_object_definition, object_type_low) == 0x0) ? 1 : -1];
-typedef char assert_object_definition_flags_low[(offsetof(s_object_definition, flags_low) == 0x2) ? 1 : -1];
-typedef char assert_object_definition_acceleration_scale[(offsetof(s_object_definition, acceleration_scale) == 0x14) ? 1 : -1];
-typedef char assert_object_definition_creation_effect_tag_index[(offsetof(s_object_definition, creation_effect.tag_index) == 0x50) ? 1 : -1];
-typedef char assert_object_definition_attachments_address[(offsetof(s_object_definition, attachments.address) == 0x98) ? 1 : -1];
-typedef char assert_object_definition_attachments_count[(offsetof(s_object_definition, attachments.count) == 0x94) ? 1 : -1];
-typedef char assert_object_definition_size[(sizeof(s_object_definition) == 0xbc) ? 1 : -1];
-typedef char assert_object_definition_flags[(offsetof(s_object_definition, flags) == 0x2) ? 1 : -1];
-typedef char assert_object_definition_impact_sound_size[(offsetof(s_object_definition, impact_sound_size) == 0x1a) ? 1 : -1];
-typedef char assert_object_definition_model[(offsetof(s_object_definition, model.tag_index) == 0x38) ? 1 : -1];
-typedef char assert_object_definition_model_tag_index[(offsetof(s_object_definition, model_tag_index) == 0x38) ? 1 : -1];
-typedef char assert_object_definition_footstep_effects[(offsetof(s_object_definition, footstep_effects.tag_index) == 0x58) ? 1 : -1];
-typedef char assert_object_definition_preload_list[(offsetof(s_object_definition, preload_list) == 0xb4) ? 1 : -1];
+CHECK_OFFSET(s_object_definition, object_type, 0x0);
+CHECK_OFFSET(s_object_definition, object_type_low, 0x0);
+CHECK_OFFSET(s_object_definition, flags_low, 0x2);
+CHECK_OFFSET(s_object_definition, acceleration_scale, 0x14);
+CHECK_OFFSET(s_object_definition, creation_effect.tag_index, 0x50);
+CHECK_OFFSET(s_object_definition, attachments.address, 0x98);
+CHECK_OFFSET(s_object_definition, attachments.count, 0x94);
+CHECK_SIZE(s_object_definition, 0xbc);
+CHECK_OFFSET(s_object_definition, flags, 0x2);
+CHECK_OFFSET(s_object_definition, impact_sound_size, 0x1a);
+CHECK_OFFSET(s_object_definition, model.tag_index, 0x38);
+CHECK_OFFSET(s_object_definition, model_tag_index, 0x38);
+CHECK_OFFSET(s_object_definition, footstep_effects.tag_index, 0x58);
+CHECK_OFFSET(s_object_definition, preload_list, 0xb4);
 
 /* ---- unit ('unit', 0x1ec bytes) ---- */
 
@@ -89,7 +89,7 @@ struct s_unit_definition_camera
 	real_bounds vertical_aim_bounds;                            /* +0x0c */
 	s_tag_array camera_tracks;                          /* +0x14, tag references */
 };
-typedef char assert_unit_definition_camera_size[(sizeof(s_unit_definition_camera) == 0x1c) ? 1 : -1];
+CHECK_SIZE(s_unit_definition_camera, 0x1c);
 
 /* how acceleration acts on a unit: a scale for each of its axes (forward, sideways, up), then the limits of
    the scaled acceleration. A seat holds the same data at +0x24 for its rider. */
@@ -99,7 +99,7 @@ struct s_unit_seat_acceleration
 	real acceleration_action_scale;                     /* +0x0c */
 	real acceleration_attach_scale;                     /* +0x10 */
 };
-typedef char assert_unit_seat_acceleration_size[(sizeof(s_unit_seat_acceleration) == 0x14) ? 1 : -1];
+CHECK_SIZE(s_unit_seat_acceleration, 0x14);
 
 /* the damage tags for boarding a vehicle and for melee attacks */
 struct s_unit_boarding_melee
@@ -110,7 +110,7 @@ struct s_unit_boarding_melee
 	s_tag_reference flurry_melee_damage;                /* +0x18 */
 	s_tag_reference obstacle_smash_damage;              /* +0x20 */
 };
-typedef char assert_unit_boarding_melee_size[(sizeof(s_unit_boarding_melee) == 0x28) ? 1 : -1];
+CHECK_SIZE(s_unit_boarding_melee, 0x28);
 
 /* how strong a unit's boost gets and how it builds up and falls off */
 struct s_unit_boost
@@ -121,14 +121,14 @@ struct s_unit_boost
 	real boost_fall_power;                              /* +0x0c */
 	real dead_time;                                     /* +0x10 */
 };
-typedef char assert_unit_boost_size[(sizeof(s_unit_boost) == 0x14) ? 1 : -1];
+CHECK_SIZE(s_unit_boost, 0x14);
 
 struct s_unit_definition_lipsync
 {
 	real attack_weight;                                 /* +0x00 */
 	real decay_weight;                                  /* +0x04 */
 };
-typedef char assert_unit_definition_lipsync_size[(sizeof(s_unit_definition_lipsync) == 0x8) ? 1 : -1];
+CHECK_SIZE(s_unit_definition_lipsync, 0x8);
 
 /* the unit tag's own fields, after the object's */
 struct s_unit_struct_definition
@@ -187,23 +187,23 @@ struct s_unit_definition
 	s_object_definition object;                         /* 0x00 */
 	s_unit_struct_definition unit;                      /* 0xbc */
 };
-typedef char assert_unit_struct_definition_size[(sizeof(s_unit_struct_definition) == 0x1ec - 0xbc) ? 1 : -1];
-typedef char assert_unit_definition_unit_soft_ping_threshold[(offsetof(s_unit_definition, unit.soft_ping_threshold) == 0x104) ? 1 : -1];
-typedef char assert_unit_definition_unit_hard_ping_threshold[(offsetof(s_unit_definition, unit.hard_ping_threshold) == 0x10c) ? 1 : -1];
-typedef char assert_unit_definition_unit_weapons_address[(offsetof(s_unit_definition, unit.weapons.address) == 0x1c4) ? 1 : -1];
-typedef char assert_unit_definition_unit_weapons_count[(offsetof(s_unit_definition, unit.weapons.count) == 0x1c0) ? 1 : -1];
-typedef char assert_unit_definition_unit_hard_death_threshold[(offsetof(s_unit_definition, unit.hard_death_threshold) == 0x114) ? 1 : -1];
-typedef char assert_unit_definition_unit_powered_seats_address[(offsetof(s_unit_definition, unit.powered_seats.address) == 0x1bc) ? 1 : -1];
-typedef char assert_unit_definition_unit_powered_seats_count[(offsetof(s_unit_definition, unit.powered_seats.count) == 0x1b8) ? 1 : -1];
-typedef char assert_unit_definition_unit_boarding_melee_boarding_melee_damage_tag_index[(offsetof(s_unit_definition, unit.boarding_melee.boarding_melee_damage.tag_index) == 0x170) ? 1 : -1];
-typedef char assert_unit_definition_unit_melee_damage_tag_index[(offsetof(s_unit_definition, unit.melee_damage.tag_index) == 0x168) ? 1 : -1];
-typedef char assert_unit_definition_unit_boarding_melee_flurry_melee_damage_tag_index[(offsetof(s_unit_definition, unit.boarding_melee.flurry_melee_damage.tag_index) == 0x188) ? 1 : -1];
-typedef char assert_unit_definition_unit_boarding_melee_landing_melee_damage_tag_index[(offsetof(s_unit_definition, unit.boarding_melee.landing_melee_damage.tag_index) == 0x180) ? 1 : -1];
-typedef char assert_unit_definition_unit_boost_dead_time[(offsetof(s_unit_definition, unit.boost.dead_time) == 0x1e0) ? 1 : -1];
-typedef char assert_unit_definition_unit_boost_boost_fall_power[(offsetof(s_unit_definition, unit.boost.boost_fall_power) == 0x1dc) ? 1 : -1];
-typedef char assert_unit_definition_unit_boost_boost_rise_power[(offsetof(s_unit_definition, unit.boost.boost_rise_power) == 0x1d4) ? 1 : -1];
-typedef char assert_unit_definition_unit_boost_boost_peak_time[(offsetof(s_unit_definition, unit.boost.boost_peak_time) == 0x1d8) ? 1 : -1];
-typedef char assert_unit_definition_size[(sizeof(s_unit_definition) == 0x1ec) ? 1 : -1];
+CHECK_SIZE(s_unit_struct_definition, 0x1ec - 0xbc);
+CHECK_OFFSET(s_unit_definition, unit.soft_ping_threshold, 0x104);
+CHECK_OFFSET(s_unit_definition, unit.hard_ping_threshold, 0x10c);
+CHECK_OFFSET(s_unit_definition, unit.weapons.address, 0x1c4);
+CHECK_OFFSET(s_unit_definition, unit.weapons.count, 0x1c0);
+CHECK_OFFSET(s_unit_definition, unit.hard_death_threshold, 0x114);
+CHECK_OFFSET(s_unit_definition, unit.powered_seats.address, 0x1bc);
+CHECK_OFFSET(s_unit_definition, unit.powered_seats.count, 0x1b8);
+CHECK_OFFSET(s_unit_definition, unit.boarding_melee.boarding_melee_damage.tag_index, 0x170);
+CHECK_OFFSET(s_unit_definition, unit.melee_damage.tag_index, 0x168);
+CHECK_OFFSET(s_unit_definition, unit.boarding_melee.flurry_melee_damage.tag_index, 0x188);
+CHECK_OFFSET(s_unit_definition, unit.boarding_melee.landing_melee_damage.tag_index, 0x180);
+CHECK_OFFSET(s_unit_definition, unit.boost.dead_time, 0x1e0);
+CHECK_OFFSET(s_unit_definition, unit.boost.boost_fall_power, 0x1dc);
+CHECK_OFFSET(s_unit_definition, unit.boost.boost_rise_power, 0x1d4);
+CHECK_OFFSET(s_unit_definition, unit.boost.boost_peak_time, 0x1d8);
+CHECK_SIZE(s_unit_definition, 0x1ec);
 
 /* ---- biped ('bipd', 0x314 bytes) ---- */
 
@@ -212,7 +212,7 @@ struct s_biped_definition_lock_on
 	dword flags;                                        /* +0x00 */
 	real lock_on_distance;                              /* +0x04 */
 };
-typedef char assert_biped_definition_lock_on_size[(sizeof(s_biped_definition_lock_on) == 0x8) ? 1 : -1];
+CHECK_SIZE(s_biped_definition_lock_on, 0x8);
 
 /* The last five fields store the cosine of the maximum slope and the sines of the four slope
    thresholds. The downhill sines are negated. */
@@ -231,7 +231,7 @@ struct s_biped_movement_ground
 	real sine_uphill_falloff_angle;                     /* +0x28 */
 	real sine_uphill_cutoff_angle;                      /* +0x2c */
 };
-typedef char assert_biped_movement_ground_size[(sizeof(s_biped_movement_ground) == 0x30) ? 1 : -1];
+CHECK_SIZE(s_biped_movement_ground, 0x30);
 
 struct s_biped_movement_flying
 {
@@ -247,7 +247,7 @@ struct s_biped_movement_flying
 	real angular_acceleration_maximum;                  /* +0x24 */
 	real crouch_velocity_modifier;                      /* +0x28 */
 };
-typedef char assert_biped_movement_flying_size[(sizeof(s_biped_movement_flying) == 0x2c) ? 1 : -1];
+CHECK_SIZE(s_biped_movement_flying, 0x2c);
 
 /* The biped tag stores the character's shape and movement settings at offset 0x264. */
 struct s_biped_movement
@@ -267,7 +267,7 @@ struct s_biped_movement
 	s_biped_movement_ground ground_physics;  /* +0x38 */
 	s_biped_movement_flying flying_physics;  /* +0x68 */
 };
-typedef char assert_biped_movement_size[(sizeof(s_biped_movement) == 0x94) ? 1 : -1];
+CHECK_SIZE(s_biped_movement, 0x94);
 
 /* the biped tag's own fields, after the unit's */
 struct s_biped_struct_definition
@@ -316,44 +316,44 @@ struct s_biped_definition
 	s_unit_struct_definition unit;                      /* 0xbc */
 	s_biped_struct_definition biped;                    /* 0x1ec */
 };
-typedef char assert_biped_struct_definition_size[(sizeof(s_biped_struct_definition) == 0x314 - 0x1ec) ? 1 : -1];
-typedef char assert_biped_definition_biped_crouch_transition_velocity[(offsetof(s_biped_definition, biped.crouch_transition_velocity) == 0x250) ? 1 : -1];
-typedef char assert_biped_definition_unit_flags[(offsetof(s_biped_definition, unit.flags) == 0xbc) ? 1 : -1];
-typedef char assert_biped_definition_biped_autoaim_width[(offsetof(s_biped_definition, biped.autoaim_width) == 0x23c) ? 1 : -1];
-typedef char assert_biped_definition_biped_head_node_index[(offsetof(s_biped_definition, biped.head_node_index) == 0x256) ? 1 : -1];
-typedef char assert_biped_definition_biped_pelvis_node_index[(offsetof(s_biped_definition, biped.pelvis_node_index) == 0x254) ? 1 : -1];
-typedef char assert_biped_definition_biped_physics_dead_sphere_shapes_address[(offsetof(s_biped_definition, biped.physics.dead_sphere_shapes.address) == 0x288) ? 1 : -1];
-typedef char assert_biped_definition_biped_flags[(offsetof(s_biped_definition, biped.flags) == 0x1f0) ? 1 : -1];
-typedef char assert_biped_definition_biped_maximum_hard_landing_time[(offsetof(s_biped_definition, biped.maximum_hard_landing_time) == 0x200) ? 1 : -1];
-typedef char assert_biped_definition_biped_maximum_soft_landing_time[(offsetof(s_biped_definition, biped.maximum_soft_landing_time) == 0x1fc) ? 1 : -1];
-typedef char assert_biped_definition_biped_minimum_hard_landing_velocity[(offsetof(s_biped_definition, biped.minimum_hard_landing_velocity) == 0x208) ? 1 : -1];
-typedef char assert_biped_definition_size[(sizeof(s_biped_definition) == 0x314) ? 1 : -1];
+CHECK_SIZE(s_biped_struct_definition, 0x314 - 0x1ec);
+CHECK_OFFSET(s_biped_definition, biped.crouch_transition_velocity, 0x250);
+CHECK_OFFSET(s_biped_definition, unit.flags, 0xbc);
+CHECK_OFFSET(s_biped_definition, biped.autoaim_width, 0x23c);
+CHECK_OFFSET(s_biped_definition, biped.head_node_index, 0x256);
+CHECK_OFFSET(s_biped_definition, biped.pelvis_node_index, 0x254);
+CHECK_OFFSET(s_biped_definition, biped.physics.dead_sphere_shapes.address, 0x288);
+CHECK_OFFSET(s_biped_definition, biped.flags, 0x1f0);
+CHECK_OFFSET(s_biped_definition, biped.maximum_hard_landing_time, 0x200);
+CHECK_OFFSET(s_biped_definition, biped.maximum_soft_landing_time, 0x1fc);
+CHECK_OFFSET(s_biped_definition, biped.minimum_hard_landing_velocity, 0x208);
+CHECK_SIZE(s_biped_definition, 0x314);
 
 /* checks that the fields bipeds.cpp reads are at their offsets in the tag */
-typedef char assert_unit_definition_flags[(offsetof(s_unit_definition, unit.flags) == 0xbc) ? 1 : -1];
-typedef char assert_unit_definition_default_team[(offsetof(s_unit_definition, unit.default_team) == 0xc0) ? 1 : -1];
-typedef char assert_unit_definition_seats[(offsetof(s_unit_definition, unit.seats.address) == 0x1cc) ? 1 : -1];
-typedef char assert_unit_definition_boost[(offsetof(s_unit_definition, unit.boost.boost_peak_power) == 0x1d0) ? 1 : -1];
-typedef char assert_biped_definition_moving_turning_speed[(offsetof(s_biped_definition, biped.moving_turning_speed) == 0x1ec) ? 1 : -1];
-typedef char assert_biped_definition_flags[(offsetof(s_biped_definition, biped.flags) == 0x1f0) ? 1 : -1];
-typedef char assert_biped_definition_jump_velocity[(offsetof(s_biped_definition, biped.jump_velocity) == 0x1f8) ? 1 : -1];
-typedef char assert_biped_definition_soft_landing_velocity[(offsetof(s_biped_definition, biped.minimum_soft_landing_velocity) == 0x204) ? 1 : -1];
-typedef char assert_biped_definition_hard_landing_velocity[(offsetof(s_biped_definition, biped.maximum_hard_landing_velocity) == 0x20c) ? 1 : -1];
-typedef char assert_biped_definition_stun_recovery_time[(offsetof(s_biped_definition, biped.stun_recovery_time) == 0x214) ? 1 : -1];
-typedef char assert_biped_definition_standing_camera_height[(offsetof(s_biped_definition, biped.standing_camera_height) == 0x218) ? 1 : -1];
-typedef char assert_biped_definition_crouching_camera_height[(offsetof(s_biped_definition, biped.crouching_camera_height) == 0x21c) ? 1 : -1];
-typedef char assert_biped_definition_cosine_turning[(offsetof(s_biped_definition, biped.cosine_stationary_turning_threshold) == 0x24c) ? 1 : -1];
-typedef char assert_biped_definition_headshot_acceleration_scale[(offsetof(s_biped_definition, biped.headshot_acceleration_scale) == 0x258) ? 1 : -1];
-typedef char assert_biped_definition_physics_flags[(offsetof(s_biped_definition, biped.physics.flags) == 0x264) ? 1 : -1];
-typedef char assert_biped_definition_height_standing[(offsetof(s_biped_definition, biped.physics.height_standing) == 0x268) ? 1 : -1];
-typedef char assert_biped_definition_height_crouching[(offsetof(s_biped_definition, biped.physics.height_crouching) == 0x26c) ? 1 : -1];
-typedef char assert_biped_definition_radius[(offsetof(s_biped_definition, biped.physics.radius) == 0x270) ? 1 : -1];
-typedef char assert_biped_definition_pill_shapes[(offsetof(s_biped_definition, biped.physics.pill_shapes.count) == 0x28c) ? 1 : -1];
-typedef char assert_biped_definition_pill_shapes_address[(offsetof(s_biped_definition, biped.physics.pill_shapes.address) == 0x290) ? 1 : -1];
-typedef char assert_biped_definition_sphere_shapes_address[(offsetof(s_biped_definition, biped.physics.sphere_shapes.address) == 0x298) ? 1 : -1];
-typedef char assert_biped_definition_flying_physics[(offsetof(s_biped_definition, biped.physics.flying_physics) == 0x2cc) ? 1 : -1];
-typedef char assert_biped_definition_contact_points[(offsetof(s_biped_definition, biped.contact_points.count) == 0x2f8) ? 1 : -1];
-typedef char assert_biped_definition_contact_points_address[(offsetof(s_biped_definition, biped.contact_points.address) == 0x2fc) ? 1 : -1];
+CHECK_OFFSET(s_unit_definition, unit.flags, 0xbc);
+CHECK_OFFSET(s_unit_definition, unit.default_team, 0xc0);
+CHECK_OFFSET(s_unit_definition, unit.seats.address, 0x1cc);
+CHECK_OFFSET(s_unit_definition, unit.boost.boost_peak_power, 0x1d0);
+CHECK_OFFSET(s_biped_definition, biped.moving_turning_speed, 0x1ec);
+CHECK_OFFSET(s_biped_definition, biped.flags, 0x1f0);
+CHECK_OFFSET(s_biped_definition, biped.jump_velocity, 0x1f8);
+CHECK_OFFSET(s_biped_definition, biped.minimum_soft_landing_velocity, 0x204);
+CHECK_OFFSET(s_biped_definition, biped.maximum_hard_landing_velocity, 0x20c);
+CHECK_OFFSET(s_biped_definition, biped.stun_recovery_time, 0x214);
+CHECK_OFFSET(s_biped_definition, biped.standing_camera_height, 0x218);
+CHECK_OFFSET(s_biped_definition, biped.crouching_camera_height, 0x21c);
+CHECK_OFFSET(s_biped_definition, biped.cosine_stationary_turning_threshold, 0x24c);
+CHECK_OFFSET(s_biped_definition, biped.headshot_acceleration_scale, 0x258);
+CHECK_OFFSET(s_biped_definition, biped.physics.flags, 0x264);
+CHECK_OFFSET(s_biped_definition, biped.physics.height_standing, 0x268);
+CHECK_OFFSET(s_biped_definition, biped.physics.height_crouching, 0x26c);
+CHECK_OFFSET(s_biped_definition, biped.physics.radius, 0x270);
+CHECK_OFFSET(s_biped_definition, biped.physics.pill_shapes.count, 0x28c);
+CHECK_OFFSET(s_biped_definition, biped.physics.pill_shapes.address, 0x290);
+CHECK_OFFSET(s_biped_definition, biped.physics.sphere_shapes.address, 0x298);
+CHECK_OFFSET(s_biped_definition, biped.physics.flying_physics, 0x2cc);
+CHECK_OFFSET(s_biped_definition, biped.contact_points.count, 0x2f8);
+CHECK_OFFSET(s_biped_definition, biped.contact_points.address, 0x2fc);
 
 struct s_creature_definition
 {
@@ -375,17 +375,17 @@ struct s_creature_definition
 	real maximum_death_time;
 };
 
-typedef char assert_creature_definition_size[(sizeof(s_creature_definition) == 0x180) ? 1 : -1];
-typedef char assert_creature_definition_flags[(offsetof(s_creature_definition, flags) == 0xbc) ? 1 : -1];
-typedef char assert_creature_definition_team[(offsetof(s_creature_definition, team) == 0xc0) ? 1 : -1];
-typedef char assert_creature_definition_max_angle[(offsetof(s_creature_definition, max_angle) == 0xc4) ? 1 : -1];
-typedef char assert_creature_definition_acceleration[(offsetof(s_creature_definition, acceleration) == 0xc8) ? 1 : -1];
-typedef char assert_creature_definition_speed_scale[(offsetof(s_creature_definition, speed_scale) == 0xcc) ? 1 : -1];
-typedef char assert_creature_definition_physics_flags[(offsetof(s_creature_definition, physics_flags) == 0xd4) ? 1 : -1];
-typedef char assert_creature_definition_settings[(offsetof(s_creature_definition, settings) == 0x13c) ? 1 : -1];
-typedef char assert_creature_definition_effect_index[(offsetof(s_creature_definition, effect_index) == 0x16c) ? 1 : -1];
-typedef char assert_creature_definition_alternate_effect_index[(offsetof(s_creature_definition, alternate_effect_index) == 0x174) ? 1 : -1];
-typedef char assert_creature_definition_minimum_death_time[(offsetof(s_creature_definition, minimum_death_time) == 0x178) ? 1 : -1];
-typedef char assert_creature_definition_maximum_death_time[(offsetof(s_creature_definition, maximum_death_time) == 0x17c) ? 1 : -1];
+CHECK_SIZE(s_creature_definition, 0x180);
+CHECK_OFFSET(s_creature_definition, flags, 0xbc);
+CHECK_OFFSET(s_creature_definition, team, 0xc0);
+CHECK_OFFSET(s_creature_definition, max_angle, 0xc4);
+CHECK_OFFSET(s_creature_definition, acceleration, 0xc8);
+CHECK_OFFSET(s_creature_definition, speed_scale, 0xcc);
+CHECK_OFFSET(s_creature_definition, physics_flags, 0xd4);
+CHECK_OFFSET(s_creature_definition, settings, 0x13c);
+CHECK_OFFSET(s_creature_definition, effect_index, 0x16c);
+CHECK_OFFSET(s_creature_definition, alternate_effect_index, 0x174);
+CHECK_OFFSET(s_creature_definition, minimum_death_time, 0x178);
+CHECK_OFFSET(s_creature_definition, maximum_death_time, 0x17c);
 
 #endif

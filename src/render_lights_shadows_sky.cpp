@@ -24,6 +24,7 @@
 #include "orientations_storage.h"
 #include "projection_storage.h"
 #include "view_context_storage.h"
+#include "layout_checks.h"
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -646,7 +647,7 @@ struct s_node_matrix_cache
 	transform4x3f matrices[32];
 };
 extern byte g_sky_render_cache[0x6a8];
-typedef char assert_node_matrix_cache_size[0x20 + sizeof(s_node_matrix_cache) == 0x6a8 ? 1 : -1];
+CHECK_LAYOUT(0x20 + sizeof(s_node_matrix_cache) == 0x6a8);
 
 extern long g_render_main_target_index;
 
@@ -1996,8 +1997,8 @@ struct s_direction_list
     s_direction_entry *entries;
     real heading;
 };
-typedef char assert_direction_entry_size[(sizeof(s_direction_entry) == 0x34) ? 1 : -1];
-typedef char assert_direction_list_size[(sizeof(s_direction_list) == 0x84) ? 1 : -1];
+CHECK_SIZE(s_direction_entry, 0x34);
+CHECK_SIZE(s_direction_list, 0x84);
 
 // Checks the first 64 sky lights for flares and places each flare 1023.875 units from the camera.
 // @retail 0x3eec0
@@ -2526,9 +2527,9 @@ struct s_motion_definition
     s_vector_perturbation wind;
 };
 
-typedef char assert_motion_view_size[(sizeof(s_motion_view) == 0xb8) ? 1 : -1];
-typedef char assert_motion_layers_size[(sizeof(s_motion_layers) == 0x3a8) ? 1 : -1];
-typedef char assert_motion_definition_step[(offsetof(s_motion_definition, wind.step) == 0xa8) ? 1 : -1];
+CHECK_SIZE(s_motion_view, 0xb8);
+CHECK_SIZE(s_motion_layers, 0x3a8);
+CHECK_OFFSET(s_motion_definition, wind.step, 0xa8);
 
 /* Takes a point through a matrix's scale, axes and position, as transform4x3f_apply_point does. */
 static inline void transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)
@@ -3186,7 +3187,7 @@ struct s_light_source_frame
     real shadow_filter_fade;
 };
 
-typedef char frame_size_check[(sizeof(s_light_source_frame) == 0x88) ? 1 : -1];
+CHECK_SIZE(s_light_source_frame, 0x88);
 
 struct s_view_clip_bounds
 {
@@ -3207,7 +3208,7 @@ struct s_view_clip_context
     s_view_clip_bounds view;
 };
 
-typedef char clip_offset_check[(offsetof(s_view_clip_context, view.clip) == 0xa4) ? 1 : -1];
+CHECK_OFFSET(s_view_clip_context, view.clip, 0xa4);
 
 PRIVATE inline real clip_to_screen_x(short_rect const *screen, s_view_clip_context const *context, real x)
 {

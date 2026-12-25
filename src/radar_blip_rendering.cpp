@@ -14,6 +14,7 @@
 #include "selected_source_pass.h"
 #include "render_filters_and_visibility.h"
 #include "new_hud_state_and_layouts.h"
+#include "layout_checks.h"
 
 struct s_bitmap_view;
 void combiner_program_set(D3DPIXELSHADERDEF const *program);
@@ -61,7 +62,7 @@ PRIVATE __forceinline void vertex_color_set_scaled(real scale, color3f const *co
 
 /* The pixel shader definition by the address of its first field. Written this way to match the original's
    code. */
-typedef char assert_254200_offset[(offsetof(D3DPIXELSHADERDEF, PSAlphaInputs) == 0) ? 1 : -1];
+CHECK_OFFSET(D3DPIXELSHADERDEF, PSAlphaInputs, 0);
 #define motion_sensor_blip_shader_base (&g_render_pixel_shader_definition.PSAlphaInputs)
 
 __declspec(noinline) void motion_sensor_begin_blips(void);

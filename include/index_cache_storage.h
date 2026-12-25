@@ -5,6 +5,7 @@
 #define INDEX_CACHE_STORAGE_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 struct s_visible_geometry_entry
 {
@@ -42,7 +43,7 @@ struct s_index_cache_storage
         word indices[32];
     } records;
 };
-typedef char assert_index_cache_storage_size[(sizeof(s_index_cache_storage) == 0x4c8780 - 0x4c62f8) ? 1 : -1];
+CHECK_SIZE(s_index_cache_storage, 0x4c8780 - 0x4c62f8);
 
 // The metadata view starts at the index in block 1. Its eighth entry holds the indices.
 extern s_index_cache_storage g_first_person_light_cache;

@@ -8,6 +8,7 @@
 #include <xtl.h>
 #include <xonline.h>
 #include "online_task_results.h"
+#include "layout_checks.h"
 
 /* Each entry pairs a service result with the string ID for the error dialog. */
 struct s_online_error_string
@@ -15,7 +16,7 @@ struct s_online_error_string
 	dword result;
 	dword string;
 };
-typedef char assert_online_error_string_size[(sizeof(s_online_error_string) == 8) ? 1 : -1];
+CHECK_SIZE(s_online_error_string, 8);
 
 s_online_error_string g_online_error_string_table[40] =
 {

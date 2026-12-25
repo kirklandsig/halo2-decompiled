@@ -4,6 +4,8 @@
 #ifndef CACHE_FILE_TABLE_H
 #define CACHE_FILE_TABLE_H
 
+#include "layout_checks.h"
+
 #define MAXIMUM_CACHE_FILES 6
 #define MAXIMUM_CACHE_COPIES 8
 
@@ -23,8 +25,8 @@ struct s_cache_file_table
 	s_cache_copy copies[MAXIMUM_CACHE_COPIES];
 };
 
-typedef char assert_cache_file_table_current[offsetof(s_cache_file_table, current) == 0x3018 ? 1 : -1];
-typedef char assert_cache_file_table_size[sizeof(s_cache_file_table) == 0x385c ? 1 : -1];
+CHECK_OFFSET(s_cache_file_table, current, 0x3018);
+CHECK_SIZE(s_cache_file_table, 0x385c);
 
 extern s_cache_file_table g_cache_file_table;
 

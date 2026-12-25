@@ -6,7 +6,7 @@
 #ifndef ANIMATION_CHANNEL_DECODERS_H
 #define ANIMATION_CHANNEL_DECODERS_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 
 /* a rotation as four signed words; the decoders turn them into reals and normalize the result */
@@ -17,7 +17,7 @@ struct s_quantized_quaternion
 	short k;
 	short w;
 };
-typedef char assert_quantized_quaternion_size[(sizeof(s_quantized_quaternion) == 0x8) ? 1 : -1];
+CHECK_SIZE(s_quantized_quaternion, 0x8);
 
 /* _uncompressed_static_data_codec stores one value per channel for the whole animation.
    _8byte_quantized_rotation_only_codec and _blend_screen_codec store one value per frame.
@@ -33,9 +33,9 @@ struct s_animation_frame_table
 	long scale_stride;
 	byte rotations[1];
 };
-typedef char assert_frame_table_translation_offset[(offsetof(s_animation_frame_table, translation_offset) == 0xc) ? 1 : -1];
-typedef char assert_frame_table_scale_stride[(offsetof(s_animation_frame_table, scale_stride) == 0x1c) ? 1 : -1];
-typedef char assert_frame_table_rotations[(offsetof(s_animation_frame_table, rotations) == 0x20) ? 1 : -1];
+CHECK_OFFSET(s_animation_frame_table, translation_offset, 0xc);
+CHECK_OFFSET(s_animation_frame_table, scale_stride, 0x1c);
+CHECK_OFFSET(s_animation_frame_table, rotations, 0x20);
 
 /* The data of the keyframe codecs (byte_keyframe_lightly_quantized and its word and reverse forms). For each
    channel of a node there is a key run, which points into a sorted list of frame numbers (bytes or words) and
@@ -56,10 +56,10 @@ struct s_animation_keyframe_table
 	long unknown2c;
 	dword rotation_runs[1];
 };
-typedef char assert_keyframe_table_translation_runs[(offsetof(s_animation_keyframe_table, translation_runs_offset) == 0xc) ? 1 : -1];
-typedef char assert_keyframe_table_rotation_keys[(offsetof(s_animation_keyframe_table, rotation_keys_offset) == 0x20) ? 1 : -1];
-typedef char assert_keyframe_table_scale_keys[(offsetof(s_animation_keyframe_table, scale_keys_offset) == 0x28) ? 1 : -1];
-typedef char assert_keyframe_table_rotation_runs[(offsetof(s_animation_keyframe_table, rotation_runs) == 0x30) ? 1 : -1];
+CHECK_OFFSET(s_animation_keyframe_table, translation_runs_offset, 0xc);
+CHECK_OFFSET(s_animation_keyframe_table, rotation_keys_offset, 0x20);
+CHECK_OFFSET(s_animation_keyframe_table, scale_keys_offset, 0x28);
+CHECK_OFFSET(s_animation_keyframe_table, rotation_runs, 0x30);
 
 /* The low 12 bits of a run give the key count. The upper bits give the starting index in both
    the key array and the frame number array. */

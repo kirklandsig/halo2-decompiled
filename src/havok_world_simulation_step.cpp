@@ -8,6 +8,7 @@
 #include "havok_island_step_events.h"
 #include "havok_world_post_simulation.h"
 #include "game_subsystem_callbacks.h"
+#include "layout_checks.h"
 
 class hkBool
 {
@@ -173,7 +174,7 @@ struct s_havok_collision_step_state : s_havok_step_collision_input
 	s_havok_collision_step_times terms;
 };
 
-typedef char assert_step_size[(sizeof(s_havok_collision_step_state) == 0x68) ? 1 : -1];
+CHECK_SIZE(s_havok_collision_step_state, 0x68);
 
 // The world retains each entity whose lists need compaction until the end of the step.
 class c_havok_step_reference

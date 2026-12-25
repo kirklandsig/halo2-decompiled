@@ -3,12 +3,12 @@
 // and the manager that keeps it.
 #include "havok_constraint_manager.h"
 #include "havok_contact_factories.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
-typedef char contact_storage_size[sizeof(c_havok_default_contact_constraint) == 0x110 ? 1 : -1];
-typedef char contact_inline_offset[offsetof(c_havok_default_contact_constraint, inline_properties) == 0x9c ? 1 : -1];
-typedef char manager_storage_offset[offsetof(c_havok_contact_constraint_manager, constraint) == 0x10 ? 1 : -1];
-typedef char manager_size[sizeof(c_havok_contact_constraint_manager) == 0x120 ? 1 : -1];
+CHECK_SIZE(c_havok_default_contact_constraint, 0x110);
+CHECK_OFFSET(c_havok_default_contact_constraint, inline_properties, 0x9c);
+CHECK_OFFSET(c_havok_contact_constraint_manager, constraint, 0x10);
+CHECK_SIZE(c_havok_contact_constraint_manager, 0x120);
 
 // An array starts in the buffer inside its object, which it does not own, until it grows.
 static __forceinline void initialize_contact_array(s_havok_growable_array *array, void *buffer, long capacity)

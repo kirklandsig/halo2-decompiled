@@ -9,6 +9,7 @@
 #include "network_configuration_records.h"
 #include "network_address_checks.h"
 #include "simulation_event_dispatch_and_controls.h"
+#include "layout_checks.h"
 
 /* Each route stores a connection ID. Removing a route moves the last entry into its place. */
 struct s_link_entry
@@ -148,7 +149,7 @@ struct s_link_connection
 	s_connection_timer timers[k_link_connection_timer_count];
 };
 
-typedef char assert_link_connection_size[(sizeof(s_link_connection) == 0xf8) ? 1 : -1];
+CHECK_SIZE(s_link_connection, 0xf8);
 
 /* In the outgoing fragment window, next is the newest sequence and end is the sequence
    just before the oldest fragment. Their difference gives the number of occupied slots. */

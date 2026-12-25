@@ -15,6 +15,7 @@
 #include <xtl.h>
 #include <string.h>
 #include <math.h>
+#include "layout_checks.h"
 
 #include "liquid_draw.h"
 #include "tag_function.h"
@@ -242,9 +243,9 @@ struct s_liquid_collision
 	byte unknown38[0x5c - 0x38];
 };
 
-typedef char assert_liquid_strip_size[(sizeof(s_liquid_strip) == 0x38) ? 1 : -1];
-typedef char assert_liquid_arc_size[(sizeof(s_liquid_arc) == 0xec) ? 1 : -1];
-typedef char assert_liquid_collision_size[(sizeof(s_liquid_collision) == 0x5c) ? 1 : -1];
+CHECK_SIZE(s_liquid_strip, 0x38);
+CHECK_SIZE(s_liquid_arc, 0xec);
+CHECK_SIZE(s_liquid_collision, 0x5c);
 
 struct s_render_reset_state;
 struct s_collision_test_result;

@@ -7,8 +7,9 @@
 #include "network_socket.h"
 #include <xtl.h>
 #include "transport_endpoint_allocate.h"
+#include "layout_checks.h"
 
-typedef char assert_transport_endpoint_size[(sizeof(s_transport_endpoint) == 8) ? 1 : -1];
+CHECK_SIZE(s_transport_endpoint, 8);
 
 PRIVATE s_transport_endpoint *transport_endpoint_initialize(s_transport_endpoint *endpoint, word type)
 {

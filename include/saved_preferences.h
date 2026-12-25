@@ -7,6 +7,7 @@
 #include "job_queue.h"
 #include <xtl.h>
 #include <stddef.h>
+#include "layout_checks.h"
 
 struct s_global_preferences
 {
@@ -39,10 +40,10 @@ struct s_global_preferences
 	long last_xbox_live_menu_item;
 };
 
-typedef char assert_preferences_samples[(offsetof(s_global_preferences, bandwidth_samples) == 0x17c) ? 1 : -1];
-typedef char assert_preferences_level[(offsetof(s_global_preferences, decaying_level) == 0x1ec) ? 1 : -1];
-typedef char assert_preferences_count[(offsetof(s_global_preferences, decaying_count) == 0x1f0) ? 1 : -1];
-typedef char assert_preferences_size[(sizeof(s_global_preferences) == 0x1fc) ? 1 : -1];
+CHECK_OFFSET(s_global_preferences, bandwidth_samples, 0x17c);
+CHECK_OFFSET(s_global_preferences, decaying_level, 0x1ec);
+CHECK_OFFSET(s_global_preferences, decaying_count, 0x1f0);
+CHECK_SIZE(s_global_preferences, 0x1fc);
 
 /* The saved copy holds the data for an asynchronous write while the menus edit the current copy. */
 struct s_global_preferences_globals
@@ -57,7 +58,7 @@ struct s_global_preferences_globals
 	bool volatile done;
 };
 
-typedef char assert_current_preferences[(offsetof(s_global_preferences_globals, current) == 8) ? 1 : -1];
+CHECK_OFFSET(s_global_preferences_globals, current, 8);
 
 extern s_global_preferences_globals global_preferences_globals;
 

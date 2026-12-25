@@ -4,7 +4,7 @@
 #ifndef MATERIAL_RECORDS_STORAGE_H
 #define MATERIAL_RECORDS_STORAGE_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include "index_cache_storage.h"
 
@@ -52,9 +52,9 @@ struct s_material_records_storage
 };
 
 extern s_material_records_storage g_material_records_storage;
-typedef char assert_material_records_offset_0[(offsetof(s_material_records_storage, visible_geometry_entries) == 0x0) ? 1 : -1];
-typedef char assert_material_records_offset_6a40[(offsetof(s_material_records_storage, positions) == 0x6a40) ? 1 : -1];
+CHECK_OFFSET(s_material_records_storage, visible_geometry_entries, 0x0);
+CHECK_OFFSET(s_material_records_storage, positions, 0x6a40);
 
-typedef char assert_material_records_size[(sizeof(s_material_records_storage) == 0x6a40 + 0xe38) ? 1 : -1];
+CHECK_SIZE(s_material_records_storage, 0x6a40 + 0xe38);
 
 #endif

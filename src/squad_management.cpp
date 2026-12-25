@@ -21,6 +21,7 @@
 #include "vector_magnitudes.h"
 #include "data_iterator.h"
 #include "props.h"
+#include "layout_checks.h"
 
 #include "squad_management.h"
 #include "object_transforms.h"
@@ -738,9 +739,9 @@ struct s_squad_placement_entry
 	short command_script_index;
 	byte unknown62[2];
 };
-typedef char assert_placement_entry_size[(sizeof(s_squad_placement_entry) == 0x64) ? 1 : -1];
-typedef char assert_placement_entry_field2a[(offsetof(s_squad_placement_entry, vehicle_seat_mode) == 0x2a) ? 1 : -1];
-typedef char assert_placement_entry_alignment[(__alignof(s_squad_placement_entry) == 2) ? 1 : -1];
+CHECK_SIZE(s_squad_placement_entry, 0x64);
+CHECK_OFFSET(s_squad_placement_entry, vehicle_seat_mode, 0x2a);
+CHECK_LAYOUT(__alignof(s_squad_placement_entry) == 2);
 
 /* The squad supplies a command script for starting locations without a valid script of their own. */
 struct s_squad_placement_definition

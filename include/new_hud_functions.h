@@ -6,7 +6,7 @@
 /* The hud functions: values that the widgets and shaders of the hud read by name, such as a color or the
    opacity of what is being drawn. src/user_interface_hud_functions.cpp evaluates them. */
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include "player_team_colors.h"
 
@@ -21,8 +21,8 @@ struct s_new_hud_function_inputs
 	short quantity;
 };
 
-typedef char assert_new_hud_player_offset[(offsetof(s_new_hud_function_inputs, player_index) == 0x1b4) ? 1 : -1];
-typedef char assert_new_hud_appearance_offset[(offsetof(s_new_hud_function_inputs, appearance) == 0x1c0) ? 1 : -1];
-typedef char assert_new_hud_quantity_offset[(offsetof(s_new_hud_function_inputs, quantity) == 0x1d0) ? 1 : -1];
+CHECK_OFFSET(s_new_hud_function_inputs, player_index, 0x1b4);
+CHECK_OFFSET(s_new_hud_function_inputs, appearance, 0x1c0);
+CHECK_OFFSET(s_new_hud_function_inputs, quantity, 0x1d0);
 
 #endif

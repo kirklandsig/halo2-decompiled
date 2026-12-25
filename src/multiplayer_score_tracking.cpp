@@ -6,6 +6,7 @@
 #include "view_context_storage.h"
 #include "player_datum.h"
 #include "unit_record.h"
+#include "layout_checks.h"
 
 #include "base_definitions.h"
 #include "camera_storage.h"
@@ -911,7 +912,7 @@ struct s_player_hint_display_state
  long time;
  byte unknown088[0x1b0 - 0x88];
 };
-typedef char assert_local_player_state_1e6fe0_size[(sizeof(s_player_hint_display_state) == 0x1b0) ? 1 : -1];
+CHECK_SIZE(s_player_hint_display_state, 0x1b0);
 
 // The center of the player's view holds one message. A betrayal prompt takes priority over
 // a scripted message, which in turn takes priority over the active hint.

@@ -7,7 +7,7 @@
 #define ANIMATION_CACHE_H
 
 #include "base_definitions.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 /* The resource gives its byte size and location in the cache files. Its block index is NONE until
    allocation and can refer to a block whose read is still in progress. */
@@ -20,8 +20,8 @@ struct s_cache_resource
 	bool streamed;
 	byte unknown11[3];
 };
-typedef char assert_cache_resource_size[(sizeof(s_cache_resource) == 0x14) ? 1 : -1];
-typedef char assert_cache_resource_block_index[(offsetof(s_cache_resource, block_index) == 0xc) ? 1 : -1];
+CHECK_SIZE(s_cache_resource, 0x14);
+CHECK_OFFSET(s_cache_resource, block_index, 0xc);
 
 /* Each block has a load at the same index in g_animation_cache_loads. The done flag records completion.
    The handle is NONE before the read starts and after animation_cache_load_wait clears it. */
@@ -34,7 +34,7 @@ struct s_animation_cache_load
 	long handle;
 	s_cache_resource *resource;
 };
-typedef char assert_animation_cache_load_size[(sizeof(s_animation_cache_load) == 0x10) ? 1 : -1];
+CHECK_SIZE(s_animation_cache_load, 0x10);
 
 /* A queued request holds its priority until it leaves g_animation_cache_requests. */
 struct s_animation_cache_request
@@ -44,7 +44,7 @@ struct s_animation_cache_request
 	long priority;
 	s_cache_resource *resource;
 };
-typedef char assert_animation_cache_request_size[(sizeof(s_animation_cache_request) == 0xc) ? 1 : -1];
+CHECK_SIZE(s_animation_cache_request, 0xc);
 
 /* Priorities 0, 1 and 2 cover immediate, urgent and predicted reads. The cache dates the new block's
    last use back by age ticks. The physical_memory_allocator_reserve function protects existing blocks
@@ -55,7 +55,7 @@ struct s_animation_cache_priority
 	long age;
 	long allocation_limit;
 };
-typedef char assert_animation_cache_priority_size[(sizeof(s_animation_cache_priority) == 0xc) ? 1 : -1];
+CHECK_SIZE(s_animation_cache_priority, 0xc);
 
 /* Initialization creates the arrays. The cache accepts advance requests between animation_cache_activate
    and animation_cache_deactivate. */

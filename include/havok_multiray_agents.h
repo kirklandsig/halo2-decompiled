@@ -7,7 +7,7 @@
 #include "havok_growable_array.h"
 #include "havok_agent_queries.h"
 #include "pair_symmetry.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 struct s_havok_multiray_shape
 {
@@ -112,7 +112,7 @@ public:
 	virtual void is_symmetric(bool *result) { c_havok_pair_symmetry_query::havok_pair_agent_is_symmetric(result); }
 };
 
-typedef char assert_parts_agent_length[(sizeof(c_havok_multiray_convex_agent) == 0x28) ? 1 : -1];
-typedef char assert_parts_agent_entries[(offsetof(c_havok_multiray_convex_agent, parts) == offsetof(c_havok_multiray_update_view, entries)) ? 1 : -1];
-typedef char assert_parts_agent_entry[(sizeof(s_havok_ray_contact_entry) == sizeof(s_havok_multiray_contact_entry)) ? 1 : -1];
+CHECK_SIZE(c_havok_multiray_convex_agent, 0x28);
+CHECK_LAYOUT(offsetof(c_havok_multiray_convex_agent, parts) == offsetof(c_havok_multiray_update_view, entries));
+CHECK_SIZE(s_havok_ray_contact_entry, sizeof(s_havok_multiray_contact_entry));
 #endif

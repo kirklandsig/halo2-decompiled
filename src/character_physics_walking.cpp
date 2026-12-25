@@ -18,6 +18,7 @@
 #include "havok_bsp_surface_keys.h"
 #include "point2f_normalize.h"
 #include "vector2f_products.h"
+#include "layout_checks.h"
 
 #include "fullscreen_passes.h"
 #include "game_time_and_random.h"
@@ -257,11 +258,11 @@ struct s_shape_carrier_contact
 	real acceleration;
 	real direct_acceleration;
 };
-typedef char assert_shape_carrier_contact_normal[(offsetof(s_shape_carrier_contact, normal) == 0x8c) ? 1 : -1];
-typedef char assert_shape_carrier_contact_point[(offsetof(s_shape_carrier_contact, point) == 0xe8) ? 1 : -1];
-typedef char assert_shape_carrier_contact_up[(offsetof(s_shape_carrier_contact, up) == 0x100) ? 1 : -1];
-typedef char assert_shape_carrier_contact_input[(offsetof(s_shape_carrier_contact, input) == 0x138) ? 1 : -1];
-typedef char assert_shape_carrier_contact_direct_acceleration[(offsetof(s_shape_carrier_contact, direct_acceleration) == 0x148) ? 1 : -1];
+CHECK_OFFSET(s_shape_carrier_contact, normal, 0x8c);
+CHECK_OFFSET(s_shape_carrier_contact, point, 0xe8);
+CHECK_OFFSET(s_shape_carrier_contact, up, 0x100);
+CHECK_OFFSET(s_shape_carrier_contact, input, 0x138);
+CHECK_OFFSET(s_shape_carrier_contact, direct_acceleration, 0x148);
 
 /* the start of s_shape_state as the platform code uses it */
 struct s_shape_carrier_state

@@ -11,6 +11,7 @@
 #include "actor_movement_goals.h"
 #include "real_math_types.h"
 #include <math.h>
+#include "layout_checks.h"
 
 #include "actor_behavior_vehicle_flip.h"
 #include "vocalization_selection.h"
@@ -174,7 +175,7 @@ struct s_vehicle_flip_place
     long sector_index;
 };
 
-typedef char assert_1bd610_size[(sizeof(s_vehicle_flip_place) == 0x20) ? 1 : -1];
+CHECK_SIZE(s_vehicle_flip_place, 0x20);
 
 /* The part of the joint state that starts at object_index, with the direction in which all members push. */
 struct s_vehicle_flip_side

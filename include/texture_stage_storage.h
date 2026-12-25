@@ -3,7 +3,7 @@
 #ifndef TEXTURE_STAGE_STORAGE_H
 #define TEXTURE_STAGE_STORAGE_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include "xtl.h"
 
@@ -21,8 +21,8 @@ struct s_texture_stage_storage
 };
 
 extern s_texture_stage_storage g_texture_stage_storage;
-typedef char assert_texture_stage_offset_28[(offsetof(s_texture_stage_storage, unknown28) == 0x28) ? 1 : -1];
-typedef char assert_texture_stage_offset_2c[(offsetof(s_texture_stage_storage, target) == 0x2c) ? 1 : -1];
-typedef char assert_texture_stage_offset_34[(offsetof(s_texture_stage_storage, target_flag) == 0x34) ? 1 : -1];
+CHECK_OFFSET(s_texture_stage_storage, unknown28, 0x28);
+CHECK_OFFSET(s_texture_stage_storage, target, 0x2c);
+CHECK_OFFSET(s_texture_stage_storage, target_flag, 0x34);
 
 #endif

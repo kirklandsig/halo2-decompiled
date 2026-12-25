@@ -3,10 +3,10 @@
 // The child keeps the parent's shape key and both center positions.
 #include "havok_shape_extents.h"
 #include "havok_agent_queries.h"
-#include <stddef.h>
+#include "layout_checks.h"
 #include "havok_transform_child_queries.h"
 
-typedef char assert_2ecc80_widths[(sizeof(void *) == 4 && sizeof(long) == 4) ? 1 : -1];
+CHECK_LAYOUT(sizeof(void *) == 4 && sizeof(long) == 4);
 
 struct s_havok_transform_shape
 {
@@ -70,11 +70,11 @@ public:
 	void havok_transform_agent_linear_cast(s_havok_transform_query_side const *description, long b, long input, long cast_collector, long start);
 };
 
-typedef char assert_description_2ecc80_size[(sizeof(s_havok_transform_query_side) == 0x10) ? 1 : -1];
-typedef char assert_class_2ecc80_collector[(offsetof(c_havok_transform_agent_view, collector) == 0xc) ? 1 : -1];
-typedef char assert_class_2ece10_collector[(offsetof(c_havok_transform_distance_view, collector) == 0xc) ? 1 : -1];
-typedef char assert_class_2ecf20_collector[(offsetof(c_havok_transform_overlap_view, collector) == 0xc) ? 1 : -1];
-typedef char assert_class_2ed030_collector[(offsetof(c_havok_transform_filter_view, collector) == 0xc) ? 1 : -1];
+CHECK_SIZE(s_havok_transform_query_side, 0x10);
+CHECK_OFFSET(c_havok_transform_agent_view, collector, 0xc);
+CHECK_OFFSET(c_havok_transform_distance_view, collector, 0xc);
+CHECK_OFFSET(c_havok_transform_overlap_view, collector, 0xc);
+CHECK_OFFSET(c_havok_transform_filter_view, collector, 0xc);
 
 // Each query reloads the placement pointer after copying both centers to match the original's code.
 // @retail 0x2ecc80
@@ -123,9 +123,9 @@ struct s_havok_transform_cast_table
 	t_havok_transform_cast_query handlers[32][32];
 };
 
-typedef char assert_dispatcher_2ecd80_offset[(offsetof(s_havok_transform_cast_table, handlers) == 0x318c) ? 1 : -1];
-typedef char assert_dispatcher_2ecd80_row[(sizeof(((s_havok_transform_cast_table *)0)->handlers[0]) == 0x80) ? 1 : -1];
-typedef char assert_dispatcher_2ecd80_table[(sizeof(((s_havok_transform_cast_table *)0)->handlers) == 0x1000) ? 1 : -1];
+CHECK_OFFSET(s_havok_transform_cast_table, handlers, 0x318c);
+CHECK_LAYOUT(sizeof(((s_havok_transform_cast_table *)0)->handlers[0]) == 0x80);
+CHECK_LAYOUT(sizeof(((s_havok_transform_cast_table *)0)->handlers) == 0x1000);
 
 // Without a stored agent, the child and the other shape supply the two type indices for the cast handler.
 // @retail 0x2ecd80
@@ -163,9 +163,9 @@ struct s_havok_transform_closest_table
 	handler handlers[32][32];
 };
 
-typedef char assert_dispatcher_2ece90_offset[(offsetof(s_havok_transform_closest_table, handlers) == 0x218c) ? 1 : -1];
-typedef char assert_dispatcher_2ece90_row[(sizeof(((s_havok_transform_closest_table *)0)->handlers[0]) == 0x80) ? 1 : -1];
-typedef char assert_dispatcher_2ece90_table[(sizeof(((s_havok_transform_closest_table *)0)->handlers) == 0x1000) ? 1 : -1];
+CHECK_OFFSET(s_havok_transform_closest_table, handlers, 0x218c);
+CHECK_LAYOUT(sizeof(((s_havok_transform_closest_table *)0)->handlers[0]) == 0x80);
+CHECK_LAYOUT(sizeof(((s_havok_transform_closest_table *)0)->handlers) == 0x1000);
 
 // The closest-point handler depends on the child shape type and the other shape type.
 // @retail 0x2ece90
@@ -206,9 +206,9 @@ struct s_havok_transform_penetration_table
 	handler handlers[32][32];
 };
 
-typedef char assert_dispatcher_2ecfa0_offset[(offsetof(s_havok_transform_penetration_table, handlers) == 0x118c) ? 1 : -1];
-typedef char assert_dispatcher_2ecfa0_row[(sizeof(((s_havok_transform_penetration_table *)0)->handlers[0]) == 0x80) ? 1 : -1];
-typedef char assert_dispatcher_2ecfa0_table[(sizeof(((s_havok_transform_penetration_table *)0)->handlers) == 0x1000) ? 1 : -1];
+CHECK_OFFSET(s_havok_transform_penetration_table, handlers, 0x118c);
+CHECK_LAYOUT(sizeof(((s_havok_transform_penetration_table *)0)->handlers[0]) == 0x80);
+CHECK_LAYOUT(sizeof(((s_havok_transform_penetration_table *)0)->handlers) == 0x1000);
 
 // The overlap test uses the child shape type in place of the wrapper type.
 // @retail 0x2ecfa0

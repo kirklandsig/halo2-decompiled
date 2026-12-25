@@ -3,11 +3,11 @@
 // The constraint releases its arrays in reverse declaration order.
 
 #include "havok_contact_constraints.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
-typedef char contact_ids_offset[offsetof(c_havok_contact_constraint, ids) == 0x20 ? 1 : -1];
-typedef char contact_points_offset[offsetof(c_havok_contact_constraint, points) == 0x34 ? 1 : -1];
-typedef char contact_properties_offset[offsetof(c_havok_contact_constraint, properties) == 0x90 ? 1 : -1];
+CHECK_OFFSET(c_havok_contact_constraint, ids, 0x20);
+CHECK_OFFSET(c_havok_contact_constraint, points, 0x34);
+CHECK_OFFSET(c_havok_contact_constraint, properties, 0x90);
 
 // @retail 0x315510
 c_havok_contact_constraint::~c_havok_contact_constraint() {}

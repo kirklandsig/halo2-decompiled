@@ -4,7 +4,7 @@
 #ifndef PARTICLE_TAG_VIEWS_H
 #define PARTICLE_TAG_VIEWS_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 
 struct s_effect_particle_system_definition;
 
@@ -100,12 +100,12 @@ struct s_particle_model_render_tag
 	long const *shader_reference;
 };
 
-typedef char assert_interface_definition_size[(sizeof(s_interface_definition) == 4) ? 1 : -1];
-typedef char assert_function_header_size[(sizeof(s_function_header) == 0xc) ? 1 : -1];
-typedef char assert_particle_function_offset[(offsetof(s_particle_tag_view, size_curve) == 0x44) ? 1 : -1];
-typedef char assert_particle_names_offset[(offsetof(s_particle_tag_view, name_count) == 0x7c) ? 1 : -1];
-typedef char assert_particle_shaders_offset[(offsetof(s_particle_tag_view, shaders) == 0x90) ? 1 : -1];
-typedef char assert_particle_model_render_offset[(offsetof(s_particle_model_definition, render_tag_index) == 0x1c) ? 1 : -1];
-typedef char assert_particle_model_systems_offset[(offsetof(s_particle_model_definition, system_entries) == 0x7c) ? 1 : -1];
+CHECK_SIZE(s_interface_definition, 4);
+CHECK_SIZE(s_function_header, 0xc);
+CHECK_OFFSET(s_particle_tag_view, size_curve, 0x44);
+CHECK_OFFSET(s_particle_tag_view, name_count, 0x7c);
+CHECK_OFFSET(s_particle_tag_view, shaders, 0x90);
+CHECK_OFFSET(s_particle_model_definition, render_tag_index, 0x1c);
+CHECK_OFFSET(s_particle_model_definition, system_entries, 0x7c);
 
 #endif

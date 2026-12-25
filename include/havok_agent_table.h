@@ -6,6 +6,7 @@
 #include "havok_growable_array.h"
 #include "havok_sized_reference.h"
 #include "physics_allocator.h"
+#include "layout_checks.h"
 
 // a flag in a struct with a copy constructor, passed by value; written this way to match the original's code
 struct s_havok_agent_override_check
@@ -130,6 +131,6 @@ struct s_havok_collision_dispatcher : c_havok_dispatcher_base
 	void havok_dispatcher_add_alternate_type(long type, long alternate);
 };
 
-typedef char assert_dispatcher_2e5fd0_size[sizeof(s_havok_collision_dispatcher) == 0x4da8 ? 1 : -1];
+CHECK_SIZE(s_havok_collision_dispatcher, 0x4da8);
 
 #endif

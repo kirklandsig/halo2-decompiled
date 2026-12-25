@@ -3,7 +3,7 @@
 #ifndef OBJECT_ATTACHMENTS_H
 #define OBJECT_ATTACHMENTS_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 
 /* The child's position is relative to the parent node selected by attached_node_index. */
@@ -32,11 +32,11 @@ struct s_object_attachment_view
 		};
 	};
 };
-typedef char assert_object_attachment_view_next_sibling[(offsetof(s_object_attachment_view, next_sibling_index) == 0xc) ? 1 : -1];
-typedef char assert_object_attachment_view_first_child[(offsetof(s_object_attachment_view, first_child_index) == 0x10) ? 1 : -1];
-typedef char assert_object_attachment_view_parent_node[(offsetof(s_object_attachment_view, attached_node_index) == 0x18) ? 1 : -1];
-typedef char assert_object_attachment_view_position[(offsetof(s_object_attachment_view, position) == 0x64) ? 1 : -1];
-typedef char assert_object_attachment_view_flags[(offsetof(s_object_attachment_view, flags) == 0xc0) ? 1 : -1];
+CHECK_OFFSET(s_object_attachment_view, next_sibling_index, 0xc);
+CHECK_OFFSET(s_object_attachment_view, first_child_index, 0x10);
+CHECK_OFFSET(s_object_attachment_view, attached_node_index, 0x18);
+CHECK_OFFSET(s_object_attachment_view, position, 0x64);
+CHECK_OFFSET(s_object_attachment_view, flags, 0xc0);
 
 /* Each entry in g_object_headers points to its object. */
 struct s_object_attachment_header
@@ -44,7 +44,7 @@ struct s_object_attachment_header
 	byte unknown00[8];
 	s_object_attachment_view *object;
 };
-typedef char assert_object_attachment_header_size[(sizeof(s_object_attachment_header) == 0xc) ? 1 : -1];
+CHECK_SIZE(s_object_attachment_header, 0xc);
 
 /* Detaches every child attached to the node of the marker marker_name and attaches it again, with its own
    marker child_marker_name at the marker parent_marker_name of the same object (script function 874). */

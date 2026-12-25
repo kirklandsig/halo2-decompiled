@@ -4,7 +4,7 @@
 #define TRANSPORT_AND_PLAYER_CACHE_H
 
 #include "base_definitions.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 struct s_record_pool;
 struct s_network_observer;
@@ -63,11 +63,10 @@ struct s_transport_and_bandwidth_globals
 	long player_limit;
 };
 
-typedef char assert_4cf790_layout[(
-    offsetof(s_transport_and_bandwidth_globals, key_registry) == 0x44 &&
+CHECK_LAYOUT(offsetof(s_transport_and_bandwidth_globals, key_registry) == 0x44 &&
     offsetof(s_transport_and_bandwidth_globals, qos_attempts) == 0x148 &&
     offsetof(s_transport_and_bandwidth_globals, estimated_bandwidth) == 0x1d8 &&
-    sizeof(s_transport_and_bandwidth_globals) == 0x1e0) ? 1 : -1];
+    sizeof(s_transport_and_bandwidth_globals) == 0x1e0);
 
 extern s_transport_and_bandwidth_globals g_transport_and_bandwidth_globals;
 
@@ -94,10 +93,9 @@ struct s_recent_players_file
 	byte entries[350 * 104];
 };
 
-typedef char assert_4cf970_layout[(
-    offsetof(s_recent_players_file, entry_count) == 0x8 &&
+CHECK_LAYOUT(offsetof(s_recent_players_file, entry_count) == 0x8 &&
     offsetof(s_recent_players_file, entries) == 0x1c &&
-    sizeof(s_recent_players_file) == 0x8e4c) ? 1 : -1];
+    sizeof(s_recent_players_file) == 0x8e4c);
 
 extern s_recent_players_file g_recent_players_file;
 

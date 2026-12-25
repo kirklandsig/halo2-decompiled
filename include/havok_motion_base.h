@@ -5,6 +5,7 @@
 #define HAVOK_MOTION_BASE_H
 #include "havok_reference_base.h"
 #include "havok_world_object_descriptions.h"
+#include "layout_checks.h"
 
 struct s_havok_motion_allocation;
 void __cdecl havok_motion_free_storage(s_havok_motion_allocation *object);
@@ -184,6 +185,6 @@ public:
 };
 
 typedef c_motion_dispatch c_havok_motion_dispatch_base;
-typedef char assert_motion_state_size[(sizeof(c_motion_dispatch) == 0xc0) ? 1 : -1];
+CHECK_SIZE(c_motion_dispatch, 0xc0);
 
 #endif

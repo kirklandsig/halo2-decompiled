@@ -5,6 +5,7 @@
 // the side it is a part of. The swapped and reversed methods run a query with the two sides the other way
 // round, and those of the welders replace one side by the child of the shape that wraps it.
 #include <xmmintrin.h>
+#include "layout_checks.h"
 
 class c_havok_transform_child_agent;
 
@@ -181,9 +182,9 @@ struct s_havok_multiray_contact_array
 	}
 };
 
-typedef char assert_ray_flag[(sizeof(s_havok_ray_contact_validity) == 1) ? 1 : -1];
-typedef char assert_multiray_entry[(sizeof(s_havok_multiray_contact_entry) == 4) ? 1 : -1];
-typedef char assert_multiray_array[(sizeof(s_havok_multiray_contact_array) == 0xc) ? 1 : -1];
+CHECK_SIZE(s_havok_ray_contact_validity, 1);
+CHECK_SIZE(s_havok_multiray_contact_entry, 4);
+CHECK_SIZE(s_havok_multiray_contact_array, 0xc);
 
 class c_havok_multiray_update_view
 {

@@ -4,7 +4,7 @@
 // either order of the two sides. index is the number of that contact, or -1 when there is none.
 #include "single_contact_pair.h"
 #include "havok_pair_collector.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 struct s_havok_swapped_contact_collector;
 
@@ -47,6 +47,6 @@ public:
 	void havok_capsule_sphere_agent_penetrations(s_havok_sphere_capsule_body const *a, s_havok_sphere_capsule_body const *b, void const *input, c_havok_capsule_overlap_collector *collector);
 };
 
-typedef char assert_sphere_capsule_pair_id[(offsetof(c_havok_sphere_capsule_agent, id) == offsetof(c_havok_single_contact_view, id)) ? 1 : -1];
-typedef char assert_sphere_capsule_pair_size[(sizeof(c_havok_sphere_capsule_agent) == 0x10) ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_havok_sphere_capsule_agent, id) == offsetof(c_havok_single_contact_view, id));
+CHECK_SIZE(c_havok_sphere_capsule_agent, 0x10);
 #endif

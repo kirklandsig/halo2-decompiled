@@ -6,7 +6,7 @@
 #include "base_definitions.h"
 #include "player_team_colors.h"
 #include "new_hud_functions.h"
-#include <stddef.h>
+#include "layout_checks.h"
 #include "user_interface_hud_functions.h"
 #include "hs_game_evaluators.h"
 #include "new_hud_player_style.h"
@@ -30,8 +30,8 @@ struct s_shader_player_values
 
 extern s_shader_player_values g_interface_draw_inputs;
 
-typedef char check_interface_value_view_size[sizeof(s_shader_player_values) == 0x80 ? 1 : -1];
-typedef char check_interface_color_offset[offsetof(s_shader_player_values, color) == 0x30 ? 1 : -1];
+CHECK_SIZE(s_shader_player_values, 0x80);
+CHECK_OFFSET(s_shader_player_values, color, 0x30);
 
 /* The name's string ID selects the local user's HUD style, a draw input, a quantity in 64ths
    or a player appearance value. With no player index, the HUD uses its stored appearance.

@@ -4,7 +4,7 @@
 #include "havok_shape_owner.h"
 #include "havok_world_object.h"
 #include "havok_reference.h"
-#include <stddef.h>
+#include "layout_checks.h"
 #include "havok_bsp_surface_keys.h"
 #include "observed_query_volume.h"
 #include "havok_base_type_descriptor.h"
@@ -68,10 +68,10 @@ c_havok_world_shape_owner::~c_havok_world_shape_owner()
 
 // Both constructors install the five-slot table at 0x413790. Both layouts place the shape pointer
 // at offset 0xc and the array of eight-byte properties at offset 0x30.
-typedef char assert_holder_size[(sizeof(c_havok_world_object) == sizeof(c_havok_world_shape_owner)) ? 1 : -1];
-typedef char assert_holder_shape[(offsetof(c_havok_world_object, body) == offsetof(c_havok_world_shape_owner, collidable)) ? 1 : -1];
-typedef char assert_holder_elements[(offsetof(c_havok_world_object, list) + offsetof(s_havok_world_object_properties, elements) ==
-	offsetof(c_havok_world_shape_owner, collidable) + offsetof(s_havok_world_collidable, elements)) ? 1 : -1];
+CHECK_SIZE(c_havok_world_object, sizeof(c_havok_world_shape_owner));
+CHECK_LAYOUT(offsetof(c_havok_world_object, body) == offsetof(c_havok_world_shape_owner, collidable));
+CHECK_LAYOUT(offsetof(c_havok_world_object, list) + offsetof(s_havok_world_object_properties, elements) ==
+	offsetof(c_havok_world_shape_owner, collidable) + offsetof(s_havok_world_collidable, elements));
 
 void *c_havok_world_shape_owner::v3()
 {

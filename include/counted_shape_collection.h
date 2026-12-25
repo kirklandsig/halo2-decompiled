@@ -4,6 +4,7 @@
 #define COUNTED_SHAPE_COLLECTION_H
 
 #include "havok_shape_collection.h"
+#include "layout_checks.h"
 
 struct c_vertex_shape;
 struct transform4x3f;
@@ -45,7 +46,7 @@ struct bounded_shape_collection : c_havok_shape_collection
 	virtual long first_key() const = 0;
 };
 
-typedef char assert_bounded_shape_extent[sizeof(bounded_shape_collection) == 0x30 ? 1 : -1];
+CHECK_SIZE(bounded_shape_collection, 0x30);
 
 // The collection of the surfaces of a collision BSP, which it keeps at +0xc. The keys of the children are the
 // surface indices. The last surface is left out of the count if bit 4 of its flags is set.

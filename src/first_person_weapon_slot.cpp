@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "first_person_storage.h"
 #include "first_person_weapon_slot.h"
+#include "layout_checks.h"
 
 /* Each key holds the weapon_index of an s_first_person_weapon in first_person_users.cpp. */
 struct s_first_person_slot_view
@@ -19,7 +20,7 @@ struct s_first_person_slots_view
 	byte pad[0x20cc - 0x10 - 2 * 0x1010];
 };
 
-typedef char assert_first_person_group_size[(sizeof(s_first_person_slots_view) == 0x20cc) ? 1 : -1];
+CHECK_SIZE(s_first_person_slots_view, 0x20cc);
 
 void *g_first_person_users;
 

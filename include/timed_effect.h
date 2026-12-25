@@ -7,6 +7,7 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "layout_checks.h"
 
 /* The first part holds the present values, which timed_effect_update works out for each frame. From
    is_enabled on come the settings: most pairs of an initial and a target value have a start and an end
@@ -106,7 +107,7 @@ struct s_render_frame_parameters
     dword unknown10, unknown14;
 };
 
-typedef char assert_frame_parameters_size[(sizeof(s_render_frame_parameters) == 0x18) ? 1 : -1];
+CHECK_SIZE(s_render_frame_parameters, 0x18);
 
 extern s_render_frame_parameters g_frame_parameters;
 

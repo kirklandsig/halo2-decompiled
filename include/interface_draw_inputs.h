@@ -6,6 +6,7 @@
 #define INTERFACE_DRAW_INPUTS_H
 
 #include "real_math_types.h"
+#include "layout_checks.h"
 
 struct s_shader_player_values
 {
@@ -24,6 +25,6 @@ struct s_shader_player_values
 
 extern s_shader_player_values g_interface_draw_inputs;
 
-typedef char assert_interface_draw_inputs_size[(sizeof(s_shader_player_values) == 0x80) ? 1 : -1];
+CHECK_SIZE(s_shader_player_values, 0x80);
 
 #endif

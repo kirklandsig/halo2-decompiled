@@ -13,6 +13,7 @@
 #include "ui_definition.h"
 #include <xtl.h>
 #include <xonline.h>
+#include "layout_checks.h"
 
 #include "window_manager_events.h"
 #include "window_manager.h"
@@ -40,7 +41,7 @@ enum
 	k_ok_dialog_screen_id = 8,
 	k_dialog_screen_id_f0 = 0xf0
 };
-typedef char assert_dialog_screen_dialog_id[(offsetof(c_dialog_screen, dialog_id) == 0x610) ? 1 : -1];
+CHECK_OFFSET(c_dialog_screen, dialog_id, 0x610);
 
 /* Tells whether a channel's window has a screen or one coming. A single window is found at index 4 only. */
 // @retail 0x1490ec
@@ -502,7 +503,7 @@ struct s_player_slot_player_view
 	dword flags;
 	long player_index;
 };
-typedef char assert_player_slot_player_view_size[(sizeof(s_player_slot_player_view) == 0x8) ? 1 : -1];
+CHECK_SIZE(s_player_slot_player_view, 0x8);
 
 /* For a user with a player, button 12 plays a sound if any screen is current or pending. Otherwise it
    opens the shared pause screen unless a cutscene is playing. If the online menu can open, button 3

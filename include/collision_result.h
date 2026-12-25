@@ -3,7 +3,7 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 /* where a point is: the leaf, the cluster and the structure */
 struct s_collision_location
@@ -42,13 +42,13 @@ struct s_collision_test_result
 	short bsp_surface_index;
 };
 
-typedef char assert_collision_location_size[(sizeof(s_collision_location) == 0x8) ? 1 : -1];
-typedef char assert_collision_test_result_size[(sizeof(s_collision_test_result) == 0x5c) ? 1 : -1];
-typedef char assert_collision_test_result_type[(offsetof(s_collision_test_result, type) == 0x0) ? 1 : -1];
-typedef char assert_collision_test_result_point[(offsetof(s_collision_test_result, point) == 0x8) ? 1 : -1];
-typedef char assert_collision_test_result_material_type[(offsetof(s_collision_test_result, material_type) == 0x24) ? 1 : -1];
-typedef char assert_collision_test_result_plane_n[(offsetof(s_collision_test_result, plane.n) == 0x28) ? 1 : -1];
-typedef char assert_collision_test_result_struck_object_index[(offsetof(s_collision_test_result, struck_object_index) == 0x40) ? 1 : -1];
-typedef char assert_collision_test_result_node_index[(offsetof(s_collision_test_result, node_index) == 0x46) ? 1 : -1];
+CHECK_SIZE(s_collision_location, 0x8);
+CHECK_SIZE(s_collision_test_result, 0x5c);
+CHECK_OFFSET(s_collision_test_result, type, 0x0);
+CHECK_OFFSET(s_collision_test_result, point, 0x8);
+CHECK_OFFSET(s_collision_test_result, material_type, 0x24);
+CHECK_OFFSET(s_collision_test_result, plane.n, 0x28);
+CHECK_OFFSET(s_collision_test_result, struck_object_index, 0x40);
+CHECK_OFFSET(s_collision_test_result, node_index, 0x46);
 
 #endif

@@ -4,7 +4,7 @@
 #ifndef LAUNCH_STACK_STORAGE_H
 #define LAUNCH_STACK_STORAGE_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 
 struct s_physical_memory_globals
@@ -21,9 +21,9 @@ struct s_physical_memory_globals
 extern s_physical_memory_globals g_physical_memory_stages;
 typedef s_physical_memory_globals s_launch_stack_storage;
 
-typedef char assert_launch_stack_offset_0[(offsetof(s_launch_stack_storage, heap_depth) == 0x0) ? 1 : -1];
-typedef char assert_launch_stack_offset_c[(offsetof(s_launch_stack_storage, stage_bottoms) == 0xc) ? 1 : -1];
-typedef char assert_launch_stack_offset_20[(offsetof(s_launch_stack_storage, stage_tops) == 0x20) ? 1 : -1];
-typedef char assert_launch_stack_size[(sizeof(s_launch_stack_storage) == 0x34) ? 1 : -1];
+CHECK_OFFSET(s_launch_stack_storage, heap_depth, 0x0);
+CHECK_OFFSET(s_launch_stack_storage, stage_bottoms, 0xc);
+CHECK_OFFSET(s_launch_stack_storage, stage_tops, 0x20);
+CHECK_SIZE(s_launch_stack_storage, 0x34);
 
 #endif

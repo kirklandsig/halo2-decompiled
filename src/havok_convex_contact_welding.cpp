@@ -11,6 +11,7 @@
 #include "havok_empty_agent_singleton.h"
 #include "havok_contact_manifold_insertion.h"
 #include "havok_contact_manifold_refresh.h"
+#include "layout_checks.h"
 
 __forceinline void havok_welder_mark_time(char const *label)
 {
@@ -170,7 +171,7 @@ public:
 	int havok_weld_cull_hidden_contacts(s_havok_welding_surface_ray const *ray, s_havok_weld_range *entries, int first, int end, s_havok_weld_limits const *limits);
 };
 
-typedef char assert_welded_contact_entry[sizeof(s_havok_weld_candidate) == 0x80 ? 1 : -1];
+CHECK_SIZE(s_havok_weld_candidate, 0x80);
 
 // Each manifold point stores a position in each body's frame and a world normal with the distance.
 struct s_havok_retained_contact

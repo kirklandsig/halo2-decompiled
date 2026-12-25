@@ -14,6 +14,7 @@
 #include "sound_playback.h"
 #include "sound_transmission_and_effects.h"
 #include "sound_driver_channels.h"
+#include "layout_checks.h"
 
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 
@@ -258,7 +259,7 @@ struct s_track_effect_view
 	byte unknown10[4];
 };
 
-typedef char check_track_effect_view_size[sizeof(s_track_effect_view) == 0x14 ? 1 : -1];
+CHECK_SIZE(s_track_effect_view, 0x14);
 
 /* the same as sound_track_function_evaluate, for any input */
 static inline real sound_track_function_at_time(s_sound_track_function const *function, real input)

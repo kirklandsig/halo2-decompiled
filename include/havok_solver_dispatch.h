@@ -4,6 +4,7 @@
 #define HAVOK_SOLVER_DISPATCH_H
 #include "havok_solver_rows.h"
 #include "solver_validation_31c540.h"
+#include "layout_checks.h"
 
 struct s_havok_solver_step
 {
@@ -47,7 +48,7 @@ struct s_havok_angular_term_cursor : s_havok_solver_angular_term
 long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigned char *operations,
 	s_havok_solver_velocity_accumulator *bodies, float *impulses);
 
-typedef char solver_velocity_size[sizeof(s_havok_solver_velocity_accumulator) == 0x80 ? 1 : -1];
-typedef char solver_step_size[sizeof(s_havok_solver_step) == 0x20 ? 1 : -1];
-typedef char solver_header_size[sizeof(s_havok_constraint_operation_header) == 0x18 ? 1 : -1];
+CHECK_SIZE(s_havok_solver_velocity_accumulator, 0x80);
+CHECK_SIZE(s_havok_solver_step, 0x20);
+CHECK_SIZE(s_havok_constraint_operation_header, 0x18);
 #endif

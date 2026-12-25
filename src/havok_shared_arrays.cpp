@@ -67,12 +67,12 @@ public:
 	c_havok_text_record_service() : unknown8(0) {}
 };
 
-#include <stddef.h>
+#include "layout_checks.h"
 
-typedef char pointer_storage_size[sizeof(c_havok_pointer_array_service) == 0x14 ? 1 : -1];
-typedef char record_storage_size[sizeof(c_havok_text_record_service) == 0x18 ? 1 : -1];
-typedef char text_record_size[sizeof(s_havok_text_record) == 0xc ? 1 : -1];
-typedef char record_buffer_offset[offsetof(c_havok_text_record_service, records) == 0xc ? 1 : -1];
+CHECK_SIZE(c_havok_pointer_array_service, 0x14);
+CHECK_SIZE(c_havok_text_record_service, 0x18);
+CHECK_SIZE(s_havok_text_record, 0xc);
+CHECK_OFFSET(c_havok_text_record_service, records, 0xc);
 
 // The array releases its storage without deleting the objects it points to.
 // @retail 0x372680

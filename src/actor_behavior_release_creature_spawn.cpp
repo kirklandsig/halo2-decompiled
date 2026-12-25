@@ -26,6 +26,7 @@
 #include "object_velocity_change.h"
 #include "simulation_entity_create.h"
 #include "fullscreen_passes.h"
+#include "layout_checks.h"
 
 /* The constructor in squad_management.cpp supplies the defaults for the creature's starting position. */
 struct s_actor_position_state
@@ -42,9 +43,9 @@ struct s_actor_position_state
 	short creature_count;
 	byte unknown30[0x64 - 0x30];
 };
-typedef char assert_256bd0_placement_size[(sizeof(s_actor_position_state) == 0x64) ? 1 : -1];
-typedef char assert_256bd0_placement_facing[(offsetof(s_actor_position_state, facing) == 0x14) ? 1 : -1];
-typedef char assert_256bd0_placement_field2e[(offsetof(s_actor_position_state, creature_count) == 0x2e) ? 1 : -1];
+CHECK_SIZE(s_actor_position_state, 0x64);
+CHECK_OFFSET(s_actor_position_state, facing, 0x14);
+CHECK_OFFSET(s_actor_position_state, creature_count, 0x2e);
 struct s_swarm_placement;
 struct s_squad_starting_location;
 extern short g_actor_behavior_group_assault_done, g_actor_behavior_group_assault_continue;

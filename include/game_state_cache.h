@@ -5,7 +5,7 @@
 #define GAME_STATE_CACHE_H
 
 #include "job_queue.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 struct s_game_state_cache
 {
@@ -23,8 +23,8 @@ struct s_game_state_cache
 };
 
 extern s_game_state_cache g_game_state_cache;
-typedef char assert_game_state_cache_offset_1c[(offsetof(s_game_state_cache, files) == 0x1c) ? 1 : -1];
-typedef char assert_game_state_cache_size[(sizeof(s_game_state_cache) == 0x24) ? 1 : -1];
+CHECK_OFFSET(s_game_state_cache, files, 0x1c);
+CHECK_SIZE(s_game_state_cache, 0x24);
 
 void __fastcall game_state_cache_files_open(void);
 

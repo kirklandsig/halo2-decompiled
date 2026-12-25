@@ -16,6 +16,7 @@
 #include "sound_driver_static_block.h"
 #include "sound_driver_channels.h"
 #include "sound_driver_voices_and_fades.h"
+#include "layout_checks.h"
 
 struct s_sound_effect_buffers;
 struct s_sound_i3dl2_parameters;
@@ -89,9 +90,9 @@ struct s_sound_driver_counts
 	short voices;
 };
 
-typedef char check_effects_instance_size[sizeof(c_sound_effects) == 0x48 ? 1 : -1];
-typedef char check_codec_view_size[sizeof(s_sound_wma_codec_view) == 0x18 ? 1 : -1];
-typedef char check_driver_voice_count_offset[offsetof(s_sound_driver_counts, voices) == 0xc ? 1 : -1];
+CHECK_SIZE(c_sound_effects, 0x48);
+CHECK_SIZE(s_sound_wma_codec_view, 0x18);
+CHECK_OFFSET(s_sound_driver_counts, voices, 0xc);
 
 bool sound_effects_load_image(LPDIRECTSOUND direct_sound);
 void sound_effects_create_input_voices(LPDIRECTSOUND direct_sound);

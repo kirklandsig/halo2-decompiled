@@ -5,7 +5,7 @@
 
 #include "havok_bsp_surface_keys.h"
 #include <xmmintrin.h>
-#include <stddef.h>
+#include "layout_checks.h"
 
 /* The user value at +8 starts at zero unless the caller supplies an owner. For a physics model
    the owner is the tag element that contains the shape. */
@@ -77,7 +77,7 @@ struct __declspec(novtable) c_convex_shape : c_model_shape
 	virtual long vertex_count() const = 0;
 };
 
-typedef char assert_convex_shape_radius[(offsetof(c_convex_shape, radius) == 0xc) ? 1 : -1];
-typedef char assert_convex_shape_header[(sizeof(c_convex_shape) == 0x10) ? 1 : -1];
+CHECK_OFFSET(c_convex_shape, radius, 0xc);
+CHECK_SIZE(c_convex_shape, 0x10);
 
 #endif

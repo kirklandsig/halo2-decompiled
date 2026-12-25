@@ -6,7 +6,7 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include <string.h>
-#include <stddef.h>
+#include "layout_checks.h"
 #include "new_hud_bitmap_drawing.h"
 #include "hs_game_evaluators.h"
 #include "new_hud_state_and_layouts.h"
@@ -32,8 +32,8 @@ struct s_shader_player_values
 	byte field_64[0xc];
 };
 extern s_shader_player_values g_interface_draw_inputs;
-typedef char check_22aff1_color_offset[offsetof(s_shader_player_values, color) == 0x30 ? 1 : -1];
-typedef char check_22aff1_last_color_offset[offsetof(s_shader_player_values, tertiary_bitmap_color) == 0x58 ? 1 : -1];
+CHECK_OFFSET(s_shader_player_values, color, 0x30);
+CHECK_OFFSET(s_shader_player_values, tertiary_bitmap_color, 0x58);
 
 PRIVATE __forceinline real new_hud_clamp_shield_fraction(real fraction)
 {

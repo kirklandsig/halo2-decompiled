@@ -12,7 +12,7 @@
 #include "network_configuration_records.h"
 #include "input_gamepads.h"
 #include "data_array.h"
-#include <stddef.h>
+#include "layout_checks.h"
 #include <string.h>
 
 /* The clock of the game. rate is the seconds that a tick lasts, and scale the speed of the game, where 1 is
@@ -168,10 +168,10 @@ struct s_game_options_view
 		short focus_cluster_index;
 	};
 };
-typedef char assert_game_options_view_revert_ticks[((long)&((s_game_options_view *)0)->revert_ticks_left == 0x1124) ? 1 : -1];
-typedef char assert_game_options_view_visible_clusters[((long)&((s_game_options_view *)0)->visible_clusters == 0x1138) ? 1 : -1];
-typedef char assert_game_options_view_active_clusters[((long)&((s_game_options_view *)0)->active_clusters == 0x11b8) ? 1 : -1];
-typedef char assert_game_options_view_flag11f8[((long)&((s_game_options_view *)0)->includes_camera_visibility == 0x11f8) ? 1 : -1];
+CHECK_OFFSET(s_game_options_view, revert_ticks_left, 0x1124);
+CHECK_OFFSET(s_game_options_view, visible_clusters, 0x1138);
+CHECK_OFFSET(s_game_options_view, active_clusters, 0x11b8);
+CHECK_OFFSET(s_game_options_view, includes_camera_visibility, 0x11f8);
 
 extern s_game_options_view *g_current_game_options;
 
@@ -243,7 +243,7 @@ struct s_teleporter
 	long recharge_ticks;        /* ticks until the teleporter works again */
 	long blocked_message_ticks; /* ticks until the blocked message shows again */
 };
-typedef char assert_teleporter_size[(sizeof(s_teleporter) == 0x10) ? 1 : -1];
+CHECK_SIZE(s_teleporter, 0x10);
 
 struct s_game_engine_player_points
 {
@@ -266,9 +266,9 @@ struct s_game_engine_scores
 	s_game_engine_team_points teams[8];
 	byte unknown250[0x254 - 0x250];
 };
-typedef char assert_game_engine_player_points_size[(sizeof(s_game_engine_player_points) == 0x1c) ? 1 : -1];
-typedef char assert_game_engine_team_points_size[(sizeof(s_game_engine_team_points) == 0x12) ? 1 : -1];
-typedef char assert_game_engine_scores_size[(sizeof(s_game_engine_scores) == 0x254) ? 1 : -1];
+CHECK_SIZE(s_game_engine_player_points, 0x1c);
+CHECK_SIZE(s_game_engine_team_points, 0x12);
+CHECK_SIZE(s_game_engine_scores, 0x254);
 
 /* The state of the multiplayer game. engine_index selects the engine object in g_game_engine_table. wa, wc
    and we have one bit for each team: the teams that can be chosen, those that play and those that take
@@ -308,10 +308,10 @@ struct s_mp_globals
 	long engine_index;
 	byte unknownc18[0x84];
 };
-typedef char assert_mp_globals_scores[(offsetof(s_mp_globals, scores) == 0x304) ? 1 : -1];
-typedef char assert_mp_globals_players[(offsetof(s_mp_globals, players) == 0x558) ? 1 : -1];
-typedef char assert_mp_globals_teleporters[(offsetof(s_mp_globals, teleporters) == 0xafc) ? 1 : -1];
-typedef char assert_mp_globals_engine_index[(offsetof(s_mp_globals, engine_index) == 0xc14) ? 1 : -1];
+CHECK_OFFSET(s_mp_globals, scores, 0x304);
+CHECK_OFFSET(s_mp_globals, players, 0x558);
+CHECK_OFFSET(s_mp_globals, teleporters, 0xafc);
+CHECK_OFFSET(s_mp_globals, engine_index, 0xc14);
 
 extern s_mp_globals *g_multiplayer_match_state;
 
@@ -553,35 +553,35 @@ struct s_tag_header_globals
 	byte unknown180[0x184 - 0x180];
 	long lighting_parameters_index;
 };
-typedef char assert_tag_header_globals_sound_globals_count[(offsetof(s_tag_header_globals, sound_globals_count) == 0xc0) ? 1 : -1];
-typedef char assert_tag_header_globals_sound_globals[(offsetof(s_tag_header_globals, sound_globals) == 0xc4) ? 1 : -1];
-typedef char assert_tag_header_globals_ai_globals_count[(offsetof(s_tag_header_globals, ai_globals_count) == 0xc8) ? 1 : -1];
-typedef char assert_tag_header_globals_ai_globals[(offsetof(s_tag_header_globals, ai_globals) == 0xcc) ? 1 : -1];
-typedef char assert_tag_header_globals_grenade_type_count[(offsetof(s_tag_header_globals, grenade_type_count) == 0x100) ? 1 : -1];
-typedef char assert_tag_header_globals_action_grenades[(offsetof(s_tag_header_globals, action_grenades) == 0x104) ? 1 : -1];
-typedef char assert_tag_header_globals_size[(sizeof(s_tag_header_globals) == 0x188) ? 1 : -1];
-typedef char assert_tag_header_globals_header[(offsetof(s_tag_header_globals, header) == 0xc0) ? 1 : -1];
-typedef char assert_tag_header_globals_header_alt[(offsetof(s_tag_header_globals, header_alt) == 0xc4) ? 1 : -1];
-typedef char assert_tag_header_globals_damage_table[(offsetof(s_tag_header_globals, damage_table) == 0xd4) ? 1 : -1];
-typedef char assert_tag_header_globals_camera_tracks[(offsetof(s_tag_header_globals, camera_tracks) == 0xec) ? 1 : -1];
-typedef char assert_tag_header_globals_player_control[(offsetof(s_tag_header_globals, player_control) == 0xf4) ? 1 : -1];
-typedef char assert_tag_header_globals_player_control_settings[(offsetof(s_tag_header_globals, player_control_settings) == 0xf4) ? 1 : -1];
-typedef char assert_tag_header_globals_grenade_types_present[(offsetof(s_tag_header_globals, grenade_types_present) == 0x100) ? 1 : -1];
-typedef char assert_tag_header_globals_grenade_types[(offsetof(s_tag_header_globals, grenade_types) == 0x104) ? 1 : -1];
-typedef char assert_tag_header_globals_interface_count[(offsetof(s_tag_header_globals, interface_count) == 0x108) ? 1 : -1];
-typedef char assert_tag_header_globals_interface_settings[(offsetof(s_tag_header_globals, interface_settings) == 0x10c) ? 1 : -1];
-typedef char assert_tag_header_globals_player_information[(offsetof(s_tag_header_globals, player_information) == 0x134) ? 1 : -1];
-typedef char assert_tag_header_globals_zoom_settings[(offsetof(s_tag_header_globals, zoom_settings) == 0x134) ? 1 : -1];
-typedef char assert_tag_header_globals_grenade_throw_settings[(offsetof(s_tag_header_globals, grenade_throw_settings) == 0x134) ? 1 : -1];
-typedef char assert_tag_header_globals_falling_damage[(offsetof(s_tag_header_globals, falling_damage) == 0x144) ? 1 : -1];
-typedef char assert_tag_header_globals_material_count[(offsetof(s_tag_header_globals, material_count) == 0x150) ? 1 : -1];
-typedef char assert_tag_header_globals_materials[(offsetof(s_tag_header_globals, materials) == 0x154) ? 1 : -1];
-typedef char assert_tag_header_globals_index[(offsetof(s_tag_header_globals, index) == 0x16c) ? 1 : -1];
-typedef char assert_tag_header_globals_a_valid[(offsetof(s_tag_header_globals, a_valid) == 0x170) ? 1 : -1];
-typedef char assert_tag_header_globals_a[(offsetof(s_tag_header_globals, a) == 0x174) ? 1 : -1];
-typedef char assert_tag_header_globals_b_valid[(offsetof(s_tag_header_globals, b_valid) == 0x178) ? 1 : -1];
-typedef char assert_tag_header_globals_b[(offsetof(s_tag_header_globals, b) == 0x17c) ? 1 : -1];
-typedef char assert_tag_header_globals_lighting_parameters_index[(offsetof(s_tag_header_globals, lighting_parameters_index) == 0x184) ? 1 : -1];
+CHECK_OFFSET(s_tag_header_globals, sound_globals_count, 0xc0);
+CHECK_OFFSET(s_tag_header_globals, sound_globals, 0xc4);
+CHECK_OFFSET(s_tag_header_globals, ai_globals_count, 0xc8);
+CHECK_OFFSET(s_tag_header_globals, ai_globals, 0xcc);
+CHECK_OFFSET(s_tag_header_globals, grenade_type_count, 0x100);
+CHECK_OFFSET(s_tag_header_globals, action_grenades, 0x104);
+CHECK_SIZE(s_tag_header_globals, 0x188);
+CHECK_OFFSET(s_tag_header_globals, header, 0xc0);
+CHECK_OFFSET(s_tag_header_globals, header_alt, 0xc4);
+CHECK_OFFSET(s_tag_header_globals, damage_table, 0xd4);
+CHECK_OFFSET(s_tag_header_globals, camera_tracks, 0xec);
+CHECK_OFFSET(s_tag_header_globals, player_control, 0xf4);
+CHECK_OFFSET(s_tag_header_globals, player_control_settings, 0xf4);
+CHECK_OFFSET(s_tag_header_globals, grenade_types_present, 0x100);
+CHECK_OFFSET(s_tag_header_globals, grenade_types, 0x104);
+CHECK_OFFSET(s_tag_header_globals, interface_count, 0x108);
+CHECK_OFFSET(s_tag_header_globals, interface_settings, 0x10c);
+CHECK_OFFSET(s_tag_header_globals, player_information, 0x134);
+CHECK_OFFSET(s_tag_header_globals, zoom_settings, 0x134);
+CHECK_OFFSET(s_tag_header_globals, grenade_throw_settings, 0x134);
+CHECK_OFFSET(s_tag_header_globals, falling_damage, 0x144);
+CHECK_OFFSET(s_tag_header_globals, material_count, 0x150);
+CHECK_OFFSET(s_tag_header_globals, materials, 0x154);
+CHECK_OFFSET(s_tag_header_globals, index, 0x16c);
+CHECK_OFFSET(s_tag_header_globals, a_valid, 0x170);
+CHECK_OFFSET(s_tag_header_globals, a, 0x174);
+CHECK_OFFSET(s_tag_header_globals, b_valid, 0x178);
+CHECK_OFFSET(s_tag_header_globals, b, 0x17c);
+CHECK_OFFSET(s_tag_header_globals, lighting_parameters_index, 0x184);
 
 
 extern s_tag_header_globals *g_globals_tag;
@@ -812,64 +812,64 @@ struct s_palette_source_globals
 	long filter_count;
 	byte *filters;
 };
-typedef char assert_palette_source_globals_size[(sizeof(s_palette_source_globals) == 0x3d8) ? 1 : -1];
-typedef char assert_palette_source_globals_type[(offsetof(s_palette_source_globals, type) == 0x10) ? 1 : -1];
-typedef char assert_palette_source_globals_flags[(offsetof(s_palette_source_globals, flags) == 0x12) ? 1 : -1];
-typedef char assert_palette_source_globals_north_angle[(offsetof(s_palette_source_globals, north_angle) == 0x1c) ? 1 : -1];
-typedef char assert_palette_source_globals_object_names[(offsetof(s_palette_source_globals, object_names) == 0x4c) ? 1 : -1];
-typedef char assert_palette_source_globals_vehicle_palette[(offsetof(s_palette_source_globals, vehicle_palette) == 0x7c) ? 1 : -1];
-typedef char assert_palette_source_globals_weapon_palette_count[(offsetof(s_palette_source_globals, weapon_palette_count) == 0x98) ? 1 : -1];
-typedef char assert_palette_source_globals_weapon_palette[(offsetof(s_palette_source_globals, weapon_palette) == 0x9c) ? 1 : -1];
-typedef char assert_palette_source_globals_starting_profile_count[(offsetof(s_palette_source_globals, starting_profile_count) == 0xf8) ? 1 : -1];
-typedef char assert_palette_source_globals_starting_profiles[(offsetof(s_palette_source_globals, starting_profiles) == 0xfc) ? 1 : -1];
-typedef char assert_palette_source_globals_entries[(offsetof(s_palette_source_globals, entries) == 0x10c) ? 1 : -1];
-typedef char assert_palette_source_globals_trigger_volumes[(offsetof(s_palette_source_globals, trigger_volumes) == 0x10c) ? 1 : -1];
-typedef char assert_palette_source_globals_marker_count[(offsetof(s_palette_source_globals, marker_count) == 0x118) ? 1 : -1];
-typedef char assert_palette_source_globals_marker_entries[(offsetof(s_palette_source_globals, marker_entries) == 0x11c) ? 1 : -1];
-typedef char assert_palette_source_globals_equipment_count[(offsetof(s_palette_source_globals, equipment_count) == 0x120) ? 1 : -1];
-typedef char assert_palette_source_globals_equipment_data[(offsetof(s_palette_source_globals, equipment_data) == 0x124) ? 1 : -1];
-typedef char assert_palette_source_globals_equipment[(offsetof(s_palette_source_globals, equipment) == 0x124) ? 1 : -1];
-typedef char assert_palette_source_globals_relocation_count[(offsetof(s_palette_source_globals, relocation_count) == 0x130) ? 1 : -1];
-typedef char assert_palette_source_globals_relocations[(offsetof(s_palette_source_globals, relocations) == 0x134) ? 1 : -1];
-typedef char assert_palette_source_globals_style_count[(offsetof(s_palette_source_globals, style_count) == 0x150) ? 1 : -1];
-typedef char assert_palette_source_globals_styles[(offsetof(s_palette_source_globals, styles) == 0x154) ? 1 : -1];
-typedef char assert_palette_source_globals_group_count[(offsetof(s_palette_source_globals, group_count) == 0x158) ? 1 : -1];
-typedef char assert_palette_source_globals_squad_groups[(offsetof(s_palette_source_globals, squad_groups) == 0x15c) ? 1 : -1];
-typedef char assert_palette_source_globals_groups[(offsetof(s_palette_source_globals, groups) == 0x15c) ? 1 : -1];
-typedef char assert_palette_source_globals_squad_count[(offsetof(s_palette_source_globals, squad_count) == 0x160) ? 1 : -1];
-typedef char assert_palette_source_globals_squad_data[(offsetof(s_palette_source_globals, squad_data) == 0x164) ? 1 : -1];
-typedef char assert_palette_source_globals_squads[(offsetof(s_palette_source_globals, squads) == 0x164) ? 1 : -1];
-typedef char assert_palette_source_globals_squad_tree[(offsetof(s_palette_source_globals, squad_tree) == 0x164) ? 1 : -1];
-typedef char assert_palette_source_globals_zone_count[(offsetof(s_palette_source_globals, zone_count) == 0x168) ? 1 : -1];
-typedef char assert_palette_source_globals_zones[(offsetof(s_palette_source_globals, zones) == 0x16c) ? 1 : -1];
-typedef char assert_palette_source_globals_firing_zones[(offsetof(s_palette_source_globals, firing_zones) == 0x16c) ? 1 : -1];
-typedef char assert_palette_source_globals_candidate_zones[(offsetof(s_palette_source_globals, candidate_zones) == 0x16c) ? 1 : -1];
-typedef char assert_palette_source_globals_position_zones[(offsetof(s_palette_source_globals, position_zones) == 0x16c) ? 1 : -1];
-typedef char assert_palette_source_globals_character_count[(offsetof(s_palette_source_globals, character_count) == 0x178) ? 1 : -1];
-typedef char assert_palette_source_globals_characters[(offsetof(s_palette_source_globals, characters) == 0x17c) ? 1 : -1];
-typedef char assert_palette_source_globals_script_string_size[(offsetof(s_palette_source_globals, script_string_size) == 0x198) ? 1 : -1];
-typedef char assert_palette_source_globals_script_strings[(offsetof(s_palette_source_globals, script_strings) == 0x19c) ? 1 : -1];
-typedef char assert_palette_source_globals_script_count[(offsetof(s_palette_source_globals, script_count) == 0x1b8) ? 1 : -1];
-typedef char assert_palette_source_globals_scripts[(offsetof(s_palette_source_globals, scripts) == 0x1bc) ? 1 : -1];
-typedef char assert_palette_source_globals_script_data[(offsetof(s_palette_source_globals, script_data) == 0x1bc) ? 1 : -1];
-typedef char assert_palette_source_globals_global_count[(offsetof(s_palette_source_globals, global_count) == 0x1c0) ? 1 : -1];
-typedef char assert_palette_source_globals_global_data[(offsetof(s_palette_source_globals, global_data) == 0x1c4) ? 1 : -1];
-typedef char assert_palette_source_globals_globals[(offsetof(s_palette_source_globals, globals) == 0x1c4) ? 1 : -1];
-typedef char assert_palette_source_globals_cutscene_flags[(offsetof(s_palette_source_globals, cutscene_flags) == 0x1e4) ? 1 : -1];
-typedef char assert_palette_source_globals_cutscene_titles[(offsetof(s_palette_source_globals, cutscene_titles) == 0x1f4) ? 1 : -1];
-typedef char assert_palette_source_globals_title_strings_index[(offsetof(s_palette_source_globals, title_strings_index) == 0x204) ? 1 : -1];
-typedef char assert_palette_source_globals_structure_count[(offsetof(s_palette_source_globals, structure_count) == 0x210) ? 1 : -1];
-typedef char assert_palette_source_globals_sources[(offsetof(s_palette_source_globals, sources) == 0x214) ? 1 : -1];
-typedef char assert_palette_source_globals_structures[(offsetof(s_palette_source_globals, structures) == 0x214) ? 1 : -1];
-typedef char assert_palette_source_globals_order_count[(offsetof(s_palette_source_globals, order_count) == 0x240) ? 1 : -1];
-typedef char assert_palette_source_globals_order_data[(offsetof(s_palette_source_globals, order_data) == 0x244) ? 1 : -1];
-typedef char assert_palette_source_globals_orders[(offsetof(s_palette_source_globals, orders) == 0x244) ? 1 : -1];
-typedef char assert_palette_source_globals_subtitle_strings_index[(offsetof(s_palette_source_globals, subtitle_strings_index) == 0x35c) ? 1 : -1];
-typedef char assert_palette_source_globals_reference_count[(offsetof(s_palette_source_globals, reference_count) == 0x378) ? 1 : -1];
-typedef char assert_palette_source_globals_references[(offsetof(s_palette_source_globals, references) == 0x37c) ? 1 : -1];
-typedef char assert_palette_source_globals_reference_words[(offsetof(s_palette_source_globals, reference_words) == 0x37c) ? 1 : -1];
-typedef char assert_palette_source_globals_filter_count[(offsetof(s_palette_source_globals, filter_count) == 0x3d0) ? 1 : -1];
-typedef char assert_palette_source_globals_filters[(offsetof(s_palette_source_globals, filters) == 0x3d4) ? 1 : -1];
+CHECK_SIZE(s_palette_source_globals, 0x3d8);
+CHECK_OFFSET(s_palette_source_globals, type, 0x10);
+CHECK_OFFSET(s_palette_source_globals, flags, 0x12);
+CHECK_OFFSET(s_palette_source_globals, north_angle, 0x1c);
+CHECK_OFFSET(s_palette_source_globals, object_names, 0x4c);
+CHECK_OFFSET(s_palette_source_globals, vehicle_palette, 0x7c);
+CHECK_OFFSET(s_palette_source_globals, weapon_palette_count, 0x98);
+CHECK_OFFSET(s_palette_source_globals, weapon_palette, 0x9c);
+CHECK_OFFSET(s_palette_source_globals, starting_profile_count, 0xf8);
+CHECK_OFFSET(s_palette_source_globals, starting_profiles, 0xfc);
+CHECK_OFFSET(s_palette_source_globals, entries, 0x10c);
+CHECK_OFFSET(s_palette_source_globals, trigger_volumes, 0x10c);
+CHECK_OFFSET(s_palette_source_globals, marker_count, 0x118);
+CHECK_OFFSET(s_palette_source_globals, marker_entries, 0x11c);
+CHECK_OFFSET(s_palette_source_globals, equipment_count, 0x120);
+CHECK_OFFSET(s_palette_source_globals, equipment_data, 0x124);
+CHECK_OFFSET(s_palette_source_globals, equipment, 0x124);
+CHECK_OFFSET(s_palette_source_globals, relocation_count, 0x130);
+CHECK_OFFSET(s_palette_source_globals, relocations, 0x134);
+CHECK_OFFSET(s_palette_source_globals, style_count, 0x150);
+CHECK_OFFSET(s_palette_source_globals, styles, 0x154);
+CHECK_OFFSET(s_palette_source_globals, group_count, 0x158);
+CHECK_OFFSET(s_palette_source_globals, squad_groups, 0x15c);
+CHECK_OFFSET(s_palette_source_globals, groups, 0x15c);
+CHECK_OFFSET(s_palette_source_globals, squad_count, 0x160);
+CHECK_OFFSET(s_palette_source_globals, squad_data, 0x164);
+CHECK_OFFSET(s_palette_source_globals, squads, 0x164);
+CHECK_OFFSET(s_palette_source_globals, squad_tree, 0x164);
+CHECK_OFFSET(s_palette_source_globals, zone_count, 0x168);
+CHECK_OFFSET(s_palette_source_globals, zones, 0x16c);
+CHECK_OFFSET(s_palette_source_globals, firing_zones, 0x16c);
+CHECK_OFFSET(s_palette_source_globals, candidate_zones, 0x16c);
+CHECK_OFFSET(s_palette_source_globals, position_zones, 0x16c);
+CHECK_OFFSET(s_palette_source_globals, character_count, 0x178);
+CHECK_OFFSET(s_palette_source_globals, characters, 0x17c);
+CHECK_OFFSET(s_palette_source_globals, script_string_size, 0x198);
+CHECK_OFFSET(s_palette_source_globals, script_strings, 0x19c);
+CHECK_OFFSET(s_palette_source_globals, script_count, 0x1b8);
+CHECK_OFFSET(s_palette_source_globals, scripts, 0x1bc);
+CHECK_OFFSET(s_palette_source_globals, script_data, 0x1bc);
+CHECK_OFFSET(s_palette_source_globals, global_count, 0x1c0);
+CHECK_OFFSET(s_palette_source_globals, global_data, 0x1c4);
+CHECK_OFFSET(s_palette_source_globals, globals, 0x1c4);
+CHECK_OFFSET(s_palette_source_globals, cutscene_flags, 0x1e4);
+CHECK_OFFSET(s_palette_source_globals, cutscene_titles, 0x1f4);
+CHECK_OFFSET(s_palette_source_globals, title_strings_index, 0x204);
+CHECK_OFFSET(s_palette_source_globals, structure_count, 0x210);
+CHECK_OFFSET(s_palette_source_globals, sources, 0x214);
+CHECK_OFFSET(s_palette_source_globals, structures, 0x214);
+CHECK_OFFSET(s_palette_source_globals, order_count, 0x240);
+CHECK_OFFSET(s_palette_source_globals, order_data, 0x244);
+CHECK_OFFSET(s_palette_source_globals, orders, 0x244);
+CHECK_OFFSET(s_palette_source_globals, subtitle_strings_index, 0x35c);
+CHECK_OFFSET(s_palette_source_globals, reference_count, 0x378);
+CHECK_OFFSET(s_palette_source_globals, references, 0x37c);
+CHECK_OFFSET(s_palette_source_globals, reference_words, 0x37c);
+CHECK_OFFSET(s_palette_source_globals, filter_count, 0x3d0);
+CHECK_OFFSET(s_palette_source_globals, filters, 0x3d4);
 
 
 extern s_palette_source_globals *g_scenario;
@@ -1002,7 +1002,7 @@ struct s_input_device_globals
 	s_input_entry_state entries[16];
 	byte unknowna70[4];
 };
-typedef char assert_input_device_globals_size[(sizeof(s_input_device_globals) == 0xa74) ? 1 : -1];
+CHECK_SIZE(s_input_device_globals, 0xa74);
 
 /* input_gamepad_state_initialize clears the four gamepads' settings and applies their defaults.
    It records which gamepads are connected at offsets 0x1b4 through 0x1b7 and sets byte 0x1b8. */
@@ -1132,7 +1132,7 @@ struct s_player_slots_storage
 	bool reconnect[4];              /* set for a controller that the player must be asked to plug in again */
 	bool menu_input_blocked;
 };
-typedef char player_slots_storage_size[sizeof(s_player_slots_storage) == 0x3208 ? 1 : -1];
+CHECK_SIZE(s_player_slots_storage, 0x3208);
 
 /* In the code g_player_slots means the four slots and not the whole record. A file that defines the record
    has to #undef the name first. */
@@ -1611,8 +1611,8 @@ struct s_local_engine_state
 	short talking_frames[4][16];
 };
 
-typedef char assert_talking_frames_offset[(offsetof(s_local_engine_state, talking_frames) == 0x48) ? 1 : -1];
-typedef char assert_local_engine_state_size[(sizeof(s_local_engine_state) == 0xc8) ? 1 : -1];
+CHECK_OFFSET(s_local_engine_state, talking_frames, 0x48);
+CHECK_SIZE(s_local_engine_state, 0xc8);
 
 extern s_local_engine_state g_game_engine_local_state;
 

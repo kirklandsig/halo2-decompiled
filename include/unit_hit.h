@@ -2,6 +2,7 @@
 #define UNIT_HIT_H
 /* What a unit's melee attack hit, for unit_apply_melee_damage and for the report of a client to the host. */
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 /* object_index is the object that was hit. If it is NONE, the hit is on a breakable surface, which
    shatter_bit_slot, level_instance_slot and bsp_surface_index name. damage_scale goes from 0, the lowest
@@ -24,6 +25,6 @@ struct s_unit_melee_hit
 #endif
 };
 
-typedef char assert_unit_hit_size[(sizeof(s_unit_melee_hit) == 0x1c) ? 1 : -1];
+CHECK_SIZE(s_unit_melee_hit, 0x1c);
 
 #endif

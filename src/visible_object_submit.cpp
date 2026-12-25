@@ -15,6 +15,7 @@
 #include "visibility_query.h"
 #include "object_render_request_submit.h"
 #include "render_visibility_lists.h"
+#include "layout_checks.h"
 
 class c_entry_list;
 
@@ -71,7 +72,7 @@ struct s_object_render_request
 	real group_depth;
 };
 
-typedef char t_object_render_request_size_check[sizeof(s_object_render_request) == 0x1e4 ? 1 : -1];
+CHECK_SIZE(s_object_render_request, 0x1e4);
 
 /* a list of a query (c_entry_list); flags are those of visibility_pack_entry_flags */
 struct s_visible_item_list_view

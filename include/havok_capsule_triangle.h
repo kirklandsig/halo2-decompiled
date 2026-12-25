@@ -4,7 +4,7 @@
 // agent holds the ids of up to three contacts and the measures of the triangle, which are worked out once.
 #include "havok_agent_queries.h"
 #include "shape_pair_queries.h"
-#include <stddef.h>
+#include "layout_checks.h"
 #include <xmmintrin.h>
 #include "havok_transform_agent.h"
 
@@ -89,6 +89,6 @@ public:
 	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
 };
 
-typedef char assert_triangle_measures_offset[(offsetof(c_havok_capsule_triangle_agent, measures) == 0x14) ? 1 : -1];
-typedef char assert_triangle_agent_size[(sizeof(c_havok_capsule_triangle_agent) == 0x28) ? 1 : -1];
+CHECK_OFFSET(c_havok_capsule_triangle_agent, measures, 0x14);
+CHECK_SIZE(c_havok_capsule_triangle_agent, 0x28);
 #endif

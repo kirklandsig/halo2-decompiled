@@ -18,6 +18,7 @@
 #include "sound_get_class.h"
 #include "static_memory_pool.h"
 #include "sound_source_updates.h"
+#include "layout_checks.h"
 
 /* What to do with a looping sound, 0 start, 1 continue or 2 stop, by the mode of sound_effect_play_entries
    and by the playback state of the looping sound that the effect belongs to. */
@@ -670,10 +671,10 @@ struct s_effect_looping_view
 	byte unknown05[0x18 - 5];
 };
 
-typedef char check_sound_effect_size[sizeof(s_sound_effect) == 0x14 ? 1 : -1];
-typedef char check_effect_controller_size[sizeof(s_effect_controller_view) == 0x1c ? 1 : -1];
-typedef char check_effect_looping_size[sizeof(s_effect_looping_view) == 0x18 ? 1 : -1];
-typedef char check_effect_request_gain_offset[offsetof(s_sound_play_state, gain) == 0x94 ? 1 : -1];
+CHECK_SIZE(s_sound_effect, 0x14);
+CHECK_SIZE(s_effect_controller_view, 0x1c);
+CHECK_SIZE(s_effect_looping_view, 0x18);
+CHECK_OFFSET(s_sound_play_state, gain, 0x94);
 
 /* what an effect of type 2 reads from its looping sound */
 struct s_effect_loop_snapshot

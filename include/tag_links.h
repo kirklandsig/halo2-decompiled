@@ -5,6 +5,7 @@
 #define TAG_LINKS_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 /* A reference to another tag: its group and its index. */
 struct s_tag_reference
@@ -21,7 +22,7 @@ struct s_tag_array
 	void *address;
 };
 
-typedef char assert_tag_reference_size[(sizeof(s_tag_reference) == 0x8) ? 1 : -1];
-typedef char assert_tag_array_size[(sizeof(s_tag_array) == 0x8) ? 1 : -1];
+CHECK_SIZE(s_tag_reference, 0x8);
+CHECK_SIZE(s_tag_array, 0x8);
 
 #endif

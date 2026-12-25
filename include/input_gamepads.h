@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include <stddef.h>
+#include "layout_checks.h"
 
 enum
 {
@@ -77,15 +78,15 @@ struct s_input_globals
 	dword memory_unit_change_time;
 };
 
-typedef char assert_input_state_size[(sizeof(s_input_state) == 0x48) ? 1 : -1];
-typedef char assert_input_state_values[(offsetof(s_input_state, values) == 0x10) ? 1 : -1];
-typedef char assert_input_suppressed[(offsetof(s_input_globals, suppressed) == 1) ? 1 : -1];
-typedef char assert_input_globals_size[(sizeof(s_input_globals) == 0x1b0) ? 1 : -1];
-typedef char assert_input_storage_mask[(offsetof(s_input_globals, saved_game_drive) == 8) ? 1 : -1];
-typedef char assert_input_gamepads[(offsetof(s_input_globals, gamepads) == 0x14) ? 1 : -1];
-typedef char assert_input_states[(offsetof(s_input_globals, gamepad_states) == 0x24) ? 1 : -1];
-typedef char assert_input_types[(offsetof(s_input_globals, gamepad_types) == 0x144) ? 1 : -1];
-typedef char assert_input_suppressed_state[(offsetof(s_input_globals, suppressed_gamepad_state) == 0x154) ? 1 : -1];
+CHECK_SIZE(s_input_state, 0x48);
+CHECK_OFFSET(s_input_state, values, 0x10);
+CHECK_OFFSET(s_input_globals, suppressed, 1);
+CHECK_SIZE(s_input_globals, 0x1b0);
+CHECK_OFFSET(s_input_globals, saved_game_drive, 8);
+CHECK_OFFSET(s_input_globals, gamepads, 0x14);
+CHECK_OFFSET(s_input_globals, gamepad_states, 0x24);
+CHECK_OFFSET(s_input_globals, gamepad_types, 0x144);
+CHECK_OFFSET(s_input_globals, suppressed_gamepad_state, 0x154);
 
 extern s_input_globals g_input_globals;
 

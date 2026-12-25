@@ -5,7 +5,7 @@
 #define NETWORK_STREAMS_H
 
 #include "base_definitions.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 struct s_bitstream;
 
@@ -137,15 +137,14 @@ public:
 	long m_backoff;
 };
 
-typedef char assert_sequence_window_size[(sizeof(s_sequence_window) == 0x1c) ? 1 : -1];
-typedef char assert_network_unreliable_stream_size[(sizeof(c_network_unreliable_stream) == 0x2850) ? 1 : -1];
-typedef char assert_network_reliable_stream_size[(sizeof(c_network_reliable_stream) == 0x97c) ? 1 : -1];
-typedef char assert_network_reliable_stream_layout[(
-	offsetof(c_network_reliable_stream, m_message_window) == 0x28 &&
+CHECK_SIZE(s_sequence_window, 0x1c);
+CHECK_SIZE(c_network_unreliable_stream, 0x2850);
+CHECK_SIZE(c_network_reliable_stream, 0x97c);
+CHECK_LAYOUT(offsetof(c_network_reliable_stream, m_message_window) == 0x28 &&
 	offsetof(c_network_reliable_stream, m_next_sequence) == 0x44 &&
 	offsetof(c_network_reliable_stream, m_bytes) == 0x48 &&
 	offsetof(c_network_reliable_stream, m_last_sequence) == 0x94c &&
-	offsetof(c_network_reliable_stream, m_round_trip_minimum) == 0x968) ? 1 : -1];
+	offsetof(c_network_reliable_stream, m_round_trip_minimum) == 0x968);
 
 struct s_network_stream_header;
 

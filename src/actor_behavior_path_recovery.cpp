@@ -21,6 +21,7 @@
 #include "object_scripted_changes.h"
 #include "ai.h"
 #include "ai_path_locations.h"
+#include "layout_checks.h"
 
 /* The behavior's state with its slot header. Bit 0 of flags says that the nearest prop search ran and bit 2
    says the heading scan ran. s_slot_81_data is the same state without the header. */
@@ -39,7 +40,7 @@ struct s_slot_81_data
 	byte unknown05[0x34 - 5];
 };
 
-typedef char assert_slot_81_data_size[(sizeof(s_slot_81_data) == 0x34) ? 1 : -1];
+CHECK_SIZE(s_slot_81_data, 0x34);
 
 struct s_prop_state_point_81
 {

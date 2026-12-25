@@ -6,7 +6,7 @@
 #include "shape_query_base.h"
 #include "havok_reference.h"
 #include "havok_referenced_objects.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 void __cdecl havok_shape_block_free(void *block);
 
@@ -38,8 +38,8 @@ struct c_pair_shape : c_shape_query_base
 	static void *operator new(unsigned int, void *storage) { return storage; }
 };
 
-typedef char assert_shape_pair_first[(offsetof(c_pair_shape, first) == 0xc) ? 1 : -1];
-typedef char assert_shape_pair_second[(offsetof(c_pair_shape, second) == 0x10) ? 1 : -1];
-typedef char assert_shape_pair_size[(sizeof(c_pair_shape) == 0x14) ? 1 : -1];
+CHECK_OFFSET(c_pair_shape, first, 0xc);
+CHECK_OFFSET(c_pair_shape, second, 0x10);
+CHECK_SIZE(c_pair_shape, 0x14);
 
 #endif

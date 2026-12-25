@@ -5,6 +5,7 @@
 #define VEHICLE_RAY_H
 
 #include "real_math_types.h"
+#include "layout_checks.h"
 
 /* The bounded query clamps point and point + vector to the world bounds. On a hit, t is the fraction
    along that clamped segment and normal is the surface normal. On a miss, t is FLT_MAX. */
@@ -15,6 +16,6 @@ struct s_vehicle_ray
 	real t;
 	vector3f normal;
 };
-typedef char assert_s_vehicle_ray_size[(sizeof(s_vehicle_ray) == 0x28) ? 1 : -1];
+CHECK_SIZE(s_vehicle_ray, 0x28);
 
 #endif

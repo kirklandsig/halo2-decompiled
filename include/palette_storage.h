@@ -3,7 +3,7 @@
 // The default device palette, made from g_bitmap_normal_palette_table when the renderer starts and set on all
 // four texture stages. It is put back on a stage that no longer needs a lightmap palette.
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include "xtl.h"
 
@@ -13,8 +13,8 @@ struct s_palette_storage
 };
 
 extern s_palette_storage g_palette_storage;
-typedef char assert_palette_offset_0[(offsetof(s_palette_storage, palette) == 0x0) ? 1 : -1];
+CHECK_OFFSET(s_palette_storage, palette, 0x0);
 
-typedef char assert_palette_size[(sizeof(s_palette_storage) == 0x4) ? 1 : -1];
+CHECK_SIZE(s_palette_storage, 0x4);
 
 #endif

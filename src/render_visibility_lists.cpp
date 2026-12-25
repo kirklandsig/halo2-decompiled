@@ -12,6 +12,7 @@
 #include "shader_storage.h"
 #include "projection_storage.h"
 #include "view_context_storage.h"
+#include "layout_checks.h"
 
 #include "base_definitions.h"
 #include "visible_geometry_frustums.h"
@@ -1233,11 +1234,10 @@ struct s_object_render_batch
     dword flags;
 };
 
-typedef char batch_layout_check[
-    offsetof(s_object_render_batch, sections) == 0x71 &&
+CHECK_LAYOUT(offsetof(s_object_render_batch, sections) == 0x71 &&
     offsetof(s_object_render_batch, count) == 0x162 &&
     offsetof(s_object_render_batch, cached) == 0x168 &&
-    offsetof(s_object_render_batch, flags) == 0x16c ? 1 : -1];
+    offsetof(s_object_render_batch, flags) == 0x16c);
 
 /* Returns NULL if the object has no cache record. */
 PRIVATE inline s_object_batch_cache *batch_cache_get(long object_index)

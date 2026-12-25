@@ -4,7 +4,7 @@
 #include "havok_agent_queries.h"
 #include "havok_transform_agent.h"
 #include "pair_symmetry.h"
-#include <stddef.h>
+#include "layout_checks.h"
 #include "havok_reversed_collectors.h"
 #include "havok_mopp_swapped_overlap.h"
 #include "havok_tree_overlap.h"
@@ -47,8 +47,8 @@ public:
 };
 
 // Cleanup reads the stored child through the single-child owner. Both views must agree on its offset.
-typedef char assert_pair_child_offset[(offsetof(c_havok_transform_agent_swapped, result) ==
-	offsetof(c_havok_single_child_owner, object)) ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_havok_transform_agent_swapped, result) ==
+	offsetof(c_havok_single_child_owner, object));
 
 void c_havok_transform_agent_swapped::get_penetrations(void const *a, void const *b, void const *input, void *collector)
 {

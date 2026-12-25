@@ -3,6 +3,7 @@
 #ifndef HAVOK_TYPE_DESCRIPTOR_H
 #define HAVOK_TYPE_DESCRIPTOR_H
 #include "havok_shared_deactivator.h"
+#include "layout_checks.h"
 
 struct s_havok_type_descriptor_block;
 void __cdecl havok_type_descriptor_free_block(s_havok_type_descriptor_block *block);
@@ -69,6 +70,6 @@ struct s_havok_type_member
 	unsigned short offset;
 };
 
-typedef char assert_descriptor_entry_size[sizeof(s_havok_type_member) == 16 ? 1 : -1];
+CHECK_SIZE(s_havok_type_member, 16);
 
 #endif

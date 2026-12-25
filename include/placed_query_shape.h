@@ -8,6 +8,7 @@
 #include "observed_query_volume.h"
 #include "havok_world_object_descriptions.h"
 #include "havok_stack_arrays.h"
+#include "layout_checks.h"
 
 struct s_havok_query_volume_bounds
 {
@@ -212,9 +213,9 @@ public:
 	void havok_placed_shape_replace(c_havok_query_volume_shape *shape);
 };
 
-typedef char assert_placed_word_array[offsetof(c_havok_placed_query_shape, overlap_listeners) == 0x3c ? 1 : -1];
-typedef char assert_placed_listeners[offsetof(c_havok_placed_query_shape, destruction_listeners) == 0x48 ? 1 : -1];
-typedef char assert_placed_base_size[sizeof(c_havok_placed_query_shape) == 0xc0 ? 1 : -1];
+CHECK_OFFSET(c_havok_placed_query_shape, overlap_listeners, 0x3c);
+CHECK_OFFSET(c_havok_placed_query_shape, destruction_listeners, 0x48);
+CHECK_SIZE(c_havok_placed_query_shape, 0xc0);
 
 // Both corners start at the origin.
 struct c_contact_query_bounds_info : s_havok_query_volume_description
@@ -242,8 +243,8 @@ public:
 	s_havok_volume_pointer_array bodies;
 };
 
-typedef char assert_transform_volume_size[(sizeof(c_contact_query_transform_volume) == 0xd0) ? 1 : -1];
-typedef char assert_transform_volume_bodies[(offsetof(c_contact_query_transform_volume, bodies) == 0xc0) ? 1 : -1];
+CHECK_SIZE(c_contact_query_transform_volume, 0xd0);
+CHECK_OFFSET(c_contact_query_transform_volume, bodies, 0xc0);
 
 // A volume that is only a box: its bounds are set from a description
 // (havok_bounds_volume_apply_description) or directly (havok_bounds_volume_set_corners).

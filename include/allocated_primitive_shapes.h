@@ -6,6 +6,7 @@
 #include "allocated_hull_shape.h"
 #include "box_shape.h"
 #include "sphere_set_shape.h"
+#include "layout_checks.h"
 
 struct s_havok_sphere_set_info : s_havok_shape_description_header
 {
@@ -54,10 +55,10 @@ public:
 	virtual void get_first_vertex(s_havok_first_shape_vertex *out) const;
 };
 
-typedef char assert_allocated_sphere_count[offsetof(c_havok_allocated_sphere_set, count) == offsetof(c_sphere_set_shape, count) ? 1 : -1];
-typedef char assert_allocated_sphere_data[offsetof(c_havok_allocated_sphere_set, points) == offsetof(c_sphere_set_shape, spheres) ? 1 : -1];
-typedef char assert_allocated_sphere_size[sizeof(c_havok_allocated_sphere_set) == 0x90 ? 1 : -1];
-typedef char assert_allocated_box_data[offsetof(c_havok_allocated_box, half_extents) == offsetof(c_box_shape, half_extents) ? 1 : -1];
-typedef char assert_allocated_box_size[sizeof(c_havok_allocated_box) == 0x20 ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_havok_allocated_sphere_set, count) == offsetof(c_sphere_set_shape, count));
+CHECK_LAYOUT(offsetof(c_havok_allocated_sphere_set, points) == offsetof(c_sphere_set_shape, spheres));
+CHECK_SIZE(c_havok_allocated_sphere_set, 0x90);
+CHECK_LAYOUT(offsetof(c_havok_allocated_box, half_extents) == offsetof(c_box_shape, half_extents));
+CHECK_SIZE(c_havok_allocated_box, 0x20);
 
 #endif

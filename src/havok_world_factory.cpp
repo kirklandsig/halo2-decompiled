@@ -3,8 +3,9 @@
 // Havok is the third-party physics library that runs the simulation.
 #include "havok_world.h"
 #include "havok_world_factory.h"
+#include "layout_checks.h"
 
-typedef char assert_world_size[sizeof(c_havok_world) == 0x260 ? 1 : -1];
+CHECK_SIZE(c_havok_world, 0x260);
 
 // The constructor checks the supplied version against 0x4f4c.
 // @retail 0x311140

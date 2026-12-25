@@ -5,7 +5,7 @@
 #define HAVOK_MULTISPHERE_TRIANGLE_H
 #include "havok_agent_queries.h"
 #include "shape_pair_queries.h"
-#include <stddef.h>
+#include "layout_checks.h"
 #include <xmmintrin.h>
 #include "havok_triangle_distance_queries.h"
 
@@ -68,7 +68,7 @@ public:
 	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
 };
 
-typedef char assert_triangle_terms_offset[(offsetof(c_havok_multisphere_triangle_agent, terms) == offsetof(c_havok_multisphere_update_view, terms)) ? 1 : -1];
-typedef char assert_triangle_ids_offset[(offsetof(c_havok_multisphere_triangle_agent, indices) == offsetof(c_havok_multisphere_update_view, ids)) ? 1 : -1];
-typedef char assert_triangle_terms_size[(sizeof(c_havok_multisphere_triangle_agent) == sizeof(c_havok_multisphere_update_view)) ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_havok_multisphere_triangle_agent, terms) == offsetof(c_havok_multisphere_update_view, terms));
+CHECK_LAYOUT(offsetof(c_havok_multisphere_triangle_agent, indices) == offsetof(c_havok_multisphere_update_view, ids));
+CHECK_SIZE(c_havok_multisphere_triangle_agent, sizeof(c_havok_multisphere_update_view));
 #endif

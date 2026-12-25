@@ -21,6 +21,7 @@
 #include "bit_vector.h"
 #include "units.h"
 #include "object_tag_definitions.h"
+#include "layout_checks.h"
 
 #include "actor_firing_update.h"
 #include "vocalization_selection.h"
@@ -153,7 +154,7 @@ struct s_actor_combat_view
 	real second_scale;
 	byte unknown828[0x888 - 0x828];
 };
-typedef char assert_actor_combat_view_size[(sizeof(s_actor_combat_view) == 0x888) ? 1 : -1];
+CHECK_SIZE(s_actor_combat_view, 0x888);
 
 static inline s_actor_combat_view *actor_combat_get(long actor_index)
 {

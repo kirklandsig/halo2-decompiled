@@ -18,6 +18,7 @@
 #include "render_light_setup.h"
 #include "random_fraction.h"
 #include "actor_behavior_flee_projectile.h"
+#include "layout_checks.h"
 
 /* what the joint search keeps in its slot; element_index is the index of the joint */
 struct s_slot_1b
@@ -71,7 +72,7 @@ struct s_joint_1b
 	bool has_requested_closing_line;
 	byte unknown8d[0xbc - 0x8d];
 };
-typedef char assert_s_joint_1b_size[(sizeof(s_joint_1b) == 0xbc) ? 1 : -1];
+CHECK_SIZE(s_joint_1b, 0xbc);
 
 /* the slot of the retreat group (type 0x38), which the triggers fill in for it */
 struct s_slot_38

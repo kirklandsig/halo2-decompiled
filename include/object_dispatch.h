@@ -9,6 +9,7 @@
 #include "globals.h"
 #include "object_tag_definitions.h"
 #include <stddef.h>
+#include "layout_checks.h"
 
 /* The object types, in the order of g_object_type_definition_table. A type's bit in a mask is 1 << type. */
 enum e_object_kind
@@ -83,9 +84,9 @@ struct s_object_type_definition
 	s_object_type_definition *type_hierarchy[16];
 	byte unknownc4[4];
 };
-typedef char assert_object_type_definition_create[(offsetof(s_object_type_definition, create) == 0x2c) ? 1 : -1];
-typedef char assert_object_type_definition_hierarchy[(offsetof(s_object_type_definition, type_hierarchy) == 0x84) ? 1 : -1];
-typedef char assert_object_type_definition_size[(sizeof(s_object_type_definition) == 0xc8) ? 1 : -1];
+CHECK_OFFSET(s_object_type_definition, create, 0x2c);
+CHECK_OFFSET(s_object_type_definition, type_hierarchy, 0x84);
+CHECK_SIZE(s_object_type_definition, 0xc8);
 
 #define OBJECT_TYPE_DEFINITION_FOR(object_index) (g_object_type_definition_table[OBJECT_DATUM_AT(object_index)->type])
 

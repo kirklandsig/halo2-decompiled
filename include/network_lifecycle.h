@@ -14,7 +14,7 @@
 #include "simulation_view_records.h"
 #include "network_message_types.h"
 #include <string.h>
-#include <stddef.h>
+#include "layout_checks.h"
 
 struct s_link_route
 {
@@ -214,18 +214,18 @@ public:
 	s_simulation_definition_registry registry;
 };
 
-typedef char lifecycle_link_size[(sizeof(c_lifecycle_link) == 0x588) ? 1 : -1];
-typedef char lifecycle_collection_size[(sizeof(c_network_message_type_table) == 0x5a0) ? 1 : -1];
-typedef char lifecycle_gateway_size[(sizeof(c_lifecycle_gateway) == 0x660) ? 1 : -1];
-typedef char lifecycle_handler_size[(sizeof(s_network_dispatch_context) == 0x18) ? 1 : -1];
-typedef char lifecycle_gateway_offset[(offsetof(c_lifecycle_network, gateway) == 0xb28) ? 1 : -1];
-typedef char lifecycle_handler_offset[(offsetof(c_lifecycle_network, handler) == 0x1188) ? 1 : -1];
-typedef char lifecycle_observer_offset[(offsetof(c_lifecycle_network, observer) == 0x11a0) ? 1 : -1];
-typedef char lifecycle_session_list_offset[(offsetof(c_lifecycle_network, session_list) == 0x60e8) ? 1 : -1];
-typedef char lifecycle_sessions_offset[(offsetof(c_lifecycle_network, sessions) == 0x60f8) ? 1 : -1];
-typedef char lifecycle_world_offset[(offsetof(c_lifecycle_network, world) == 0x1cb20) ? 1 : -1];
-typedef char lifecycle_watcher_offset[(offsetof(c_lifecycle_network, watcher) == 0x1dd40) ? 1 : -1];
-typedef char lifecycle_registry_offset[(offsetof(c_lifecycle_network, registry) == 0x1e974) ? 1 : -1];
+CHECK_SIZE(c_lifecycle_link, 0x588);
+CHECK_SIZE(c_network_message_type_table, 0x5a0);
+CHECK_SIZE(c_lifecycle_gateway, 0x660);
+CHECK_SIZE(s_network_dispatch_context, 0x18);
+CHECK_OFFSET(c_lifecycle_network, gateway, 0xb28);
+CHECK_OFFSET(c_lifecycle_network, handler, 0x1188);
+CHECK_OFFSET(c_lifecycle_network, observer, 0x11a0);
+CHECK_OFFSET(c_lifecycle_network, session_list, 0x60e8);
+CHECK_OFFSET(c_lifecycle_network, sessions, 0x60f8);
+CHECK_OFFSET(c_lifecycle_network, world, 0x1cb20);
+CHECK_OFFSET(c_lifecycle_network, watcher, 0x1dd40);
+CHECK_OFFSET(c_lifecycle_network, registry, 0x1e974);
 
 extern c_lifecycle_network g_network_runtime_objects;
 

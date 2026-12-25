@@ -20,6 +20,7 @@
 #include "object_baked_lighting.h"
 #include "biped_airborne.h"
 #include "game_allegiances.h"
+#include "layout_checks.h"
 
 /* the start of every behavior's slot; s_slot (slot_owner.h) is the whole slot of 0x40 bytes */
 struct s_slot_header
@@ -245,7 +246,7 @@ struct s_slot_handler_2x_6c
 	short unknown66;
 	real unknown68;
 };
-typedef char assert_slot_handler_2x_6c_size[(sizeof(s_slot_handler_2x_6c) == 0x6c) ? 1 : -1];
+CHECK_SIZE(s_slot_handler_2x_6c, 0x6c);
 
 /* Walks the actor's unexpired invitations to one behavior type, which is in reference.block_or_type.
    reference.entry_index is NONE before the first one. */

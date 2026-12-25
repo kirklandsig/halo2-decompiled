@@ -3,6 +3,7 @@
 // Havok (third-party physics library): the constraint that keeps two touching bodies apart. It holds the
 // contact points of the pair, with a plain form and two modified ones: scaled masses and an added velocity.
 #include "havok_constraint_aggregate.h"
+#include "layout_checks.h"
 
 // Declares an array that frees its storage, with the usage tag 0x12, when it is destroyed. The sign bit of
 // the capacity marks storage that the array does not own and so does not free. A macro and not a template,
@@ -26,7 +27,7 @@ struct name { \
 #include "contact_array_storage.h"
 typedef c_contact_id_storage s_havok_contact_id_slots;
 typedef c_contact_point_storage s_havok_contact_point_array;
-typedef char assert_contact_point_stride[sizeof(s_havok_solver_contact_point) == 0x20 ? 1 : -1];
+CHECK_SIZE(s_havok_solver_contact_point, 0x20);
 #else
 HAVOK_DECLARE_CONTACT_ARRAY(s_havok_contact_id_slots, unsigned char);
 HAVOK_DECLARE_CONTACT_ARRAY(s_havok_contact_point_array, s_havok_solver_contact_point);

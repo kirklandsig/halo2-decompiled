@@ -6,7 +6,7 @@
    alive while the game runs, and online_round_report_results sends the results. */
 
 #include "network_session_records.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 struct s_online_round_state
 {
@@ -43,11 +43,11 @@ struct s_online_round_state
 struct s_search_value_globals;
 extern s_search_value_globals g_matchmaking_statistics;
 
-typedef char assert_online_round_state[(offsetof(s_online_round_state, state) == 4 &&
+CHECK_LAYOUT(offsetof(s_online_round_state, state) == 4 &&
 	offsetof(s_online_round_state, should_end_early) == 8 && offsetof(s_online_round_state, should_skip_statistics) == 9 &&
 	offsetof(s_online_round_state, round_key) == 0xc && offsetof(s_online_round_state, session_id) == 0x14 &&
 	offsetof(s_online_round_state, task) == 0x1c && offsetof(s_online_round_state, extend_time) == 0x20 &&
 	offsetof(s_online_round_state, extend_task) == 0x24 && offsetof(s_online_round_state, unknown_51053c) == 0x28 &&
-	offsetof(s_online_round_state, results_round_id) == 0x2c && sizeof(s_online_round_state) == 0x34) ? 1 : -1];
+	offsetof(s_online_round_state, results_round_id) == 0x2c && sizeof(s_online_round_state) == 0x34);
 
 #endif

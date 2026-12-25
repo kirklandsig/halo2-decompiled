@@ -5,7 +5,7 @@
 // records where its endpoints sit. Optional grid cells at even steps along x list the boxes that reach across
 // them, so a search can start at the preceding grid boundary instead of at the start of the axis.
 #include <xmmintrin.h>
-#include <stddef.h>
+#include "layout_checks.h"
 #include "havok_growable_array.h"
 #include "havok_sized_reference.h"
 
@@ -165,8 +165,8 @@ public:
 	long entry_total() const;
 };
 
-typedef char assert_sweep_element_count[(offsetof(c_havok_axis_sweep, elements.size) == offsetof(c_havok_sweep_size_view, element_count)) ? 1 : -1];
-typedef char assert_sweep_cell_count[(offsetof(c_havok_axis_sweep, cells_used) == offsetof(c_havok_sweep_size_view, cells_used)) ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_havok_axis_sweep, elements.size) == offsetof(c_havok_sweep_size_view, element_count));
+CHECK_LAYOUT(offsetof(c_havok_axis_sweep, cells_used) == offsetof(c_havok_sweep_size_view, cells_used));
 
 // The limits between which a scaled corner is clamped, and the bias that moves the integer part of a value to
 // fixed bits of its float.

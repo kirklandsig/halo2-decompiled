@@ -47,6 +47,7 @@
 #include "effects.h"
 #include "render_view_records.h"
 #include "timed_effect.h"
+#include "layout_checks.h"
 
 #include "flexible_surface.h"
 #include "render_device.h"
@@ -3867,8 +3868,8 @@ struct s_visible_part_info
     real priority;
 };
 
-typedef char assert_45ce0_instance_size[(sizeof(s_structure_geometry_instance) == 0x58) ? 1 : -1];
-typedef char assert_45ce0_result_size[(sizeof(s_visible_part_info) == 0x2c) ? 1 : -1];
+CHECK_SIZE(s_structure_geometry_instance, 0x58);
+CHECK_SIZE(s_visible_part_info, 0x2c);
 
 // Gets a visible part's material, its position and priority for sorting and, if it has one, its sort plane.
 // Writes an s_visible_part_info to out. Returns false for missing geometry or a broken surface.
@@ -5114,7 +5115,7 @@ struct s_placement_block_contents
     s_stream_description stream;
 };
 
-typedef char assert_4e260_stream[(offsetof(s_placement_block_contents, stream) == 0x58) ? 1 : -1];
+CHECK_OFFSET(s_placement_block_contents, stream, 0x58);
 
 struct s_placement_block
 {
@@ -5142,9 +5143,9 @@ struct s_placement_table_view
     s_placement_batch const *placements;
 };
 
-typedef char assert_4e260_vertex[(sizeof(s_placement_instance) == 24) ? 1 : -1];
-typedef char assert_4e260_page[(sizeof(s_placement_block) == 0x2c) ? 1 : -1];
-typedef char assert_4e260_placement[(sizeof(s_placement_batch) == 24) ? 1 : -1];
+CHECK_SIZE(s_placement_instance, 24);
+CHECK_SIZE(s_placement_block, 0x2c);
+CHECK_SIZE(s_placement_batch, 24);
 
 struct s_placement_index_range
 {
@@ -5188,10 +5189,10 @@ struct s_placement_definition
     s_geometry_block_info block;
 };
 
-typedef char assert_4e260_draw[(sizeof(s_placement_index_range) == 8) ? 1 : -1];
-typedef char assert_4e260_setting[(sizeof(s_placement_variant) == 40) ? 1 : -1];
-typedef char assert_4e260_group[(sizeof(s_placement_kind) == 20) ? 1 : -1];
-typedef char assert_4e260_mesh[(sizeof(s_placement_definition) == 0x5c) ? 1 : -1];
+CHECK_SIZE(s_placement_index_range, 8);
+CHECK_SIZE(s_placement_variant, 40);
+CHECK_SIZE(s_placement_kind, 20);
+CHECK_SIZE(s_placement_definition, 0x5c);
 
 struct s_placement_definition_lookup
 {
@@ -5206,7 +5207,7 @@ struct s_structure_placements_view
     s_placement_table_view const *tables;
 };
 
-typedef char assert_4e260_tables[(offsetof(s_structure_placements_view, tables) == 0x238) ? 1 : -1];
+CHECK_OFFSET(s_structure_placements_view, tables, 0x238);
 
 struct s_shader_pass_program_view
 {
@@ -5224,7 +5225,7 @@ struct s_sorted_draw_record_view
     s_shader_pass_program_view const *pass;
 };
 
-typedef char assert_4e260_pass[(offsetof(s_sorted_draw_record_view, pass) == 0x10) ? 1 : -1];
+CHECK_OFFSET(s_sorted_draw_record_view, pass, 0x10);
 
 // Draws placed models one by one. Each placement gives the position, rotation, size and color. Distance
 // determines the fade. The handle holds the visible cell in the low 8 bits, the batch in the next 22 and the

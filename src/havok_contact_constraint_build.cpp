@@ -6,6 +6,7 @@
 #include "havok_contact_constraints.h"
 #include "havok_contact_modifiers.h"
 #include <string.h>
+#include "layout_checks.h"
 
 // @retail 0x31bdf0
 void c_havok_default_contact_constraint::build(s_havok_solver_input const *input, s_havok_solver_output *output)
@@ -38,5 +39,5 @@ public:
 	}
 };
 
-typedef char assert_contact_prototypes_size[sizeof(c_contact_prototypes) == 3 * 0x110 ? 1 : -1];
+CHECK_SIZE(c_contact_prototypes, 3 * 0x110);
 static c_contact_prototypes g_contact_prototypes;

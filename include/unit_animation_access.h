@@ -9,7 +9,7 @@
 #include "base_definitions.h"
 #include "animation_graph_lookups.h"
 #include "animation_playback_sampling.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 struct s_animated_unit
 {
@@ -23,9 +23,9 @@ struct s_animated_unit
 	byte unknown150[0x33e - 0x150];
 	short control_offset;
 };
-typedef char assert_animated_unit_state[(offsetof(s_animated_unit, animation_state_offset) == 0x12a) ? 1 : -1];
-typedef char assert_animated_unit_stance[(offsetof(s_animated_unit, stance_name) == 0x14c) ? 1 : -1];
-typedef char assert_animated_unit_size[(sizeof(s_animated_unit) == 0x340) ? 1 : -1];
+CHECK_OFFSET(s_animated_unit, animation_state_offset, 0x12a);
+CHECK_OFFSET(s_animated_unit, stance_name, 0x14c);
+CHECK_SIZE(s_animated_unit, 0x340);
 
 struct s_animated_unit_header
 {
@@ -46,7 +46,7 @@ struct s_unit_animation_periodic_layer
 	byte unknown14[0x20 - 0x14];
 	signed char blend_weights[12]; /* Each signed weight is in units of 1/128. */
 };
-typedef char assert_unit_animation_periodic_layer_size[(sizeof(s_unit_animation_periodic_layer) == 0x2c) ? 1 : -1];
+CHECK_SIZE(s_unit_animation_periodic_layer, 0x2c);
 
 /* A blend of 13 named channels toward one of them. Each channel has two frames of the animation. */
 struct s_unit_animation_channel_blend
@@ -59,7 +59,7 @@ struct s_unit_animation_channel_blend
 	byte weights[13]; /* 128 for 1 */
 	byte unknown1f;
 };
-typedef char assert_unit_animation_channel_blend_size[(sizeof(s_unit_animation_channel_blend) == 0x20) ? 1 : -1];
+CHECK_SIZE(s_unit_animation_channel_blend, 0x20);
 
 enum
 {
@@ -79,10 +79,10 @@ struct s_unit_animation_control
 	byte unknown7c[0x9c - 0x7c];
 	c_animation_channel channels[3];
 };
-typedef char assert_unit_animation_control_periodic[(offsetof(s_unit_animation_control, periodic_layer) == 0x30) ? 1 : -1];
-typedef char assert_unit_animation_control_blend[(offsetof(s_unit_animation_control, channel_blend) == 0x5c) ? 1 : -1];
-typedef char assert_unit_animation_control_channels[(offsetof(s_unit_animation_control, channels) == 0x9c) ? 1 : -1];
-typedef char assert_unit_animation_control_size[(sizeof(s_unit_animation_control) == 0xfc) ? 1 : -1];
+CHECK_OFFSET(s_unit_animation_control, periodic_layer, 0x30);
+CHECK_OFFSET(s_unit_animation_control, channel_blend, 0x5c);
+CHECK_OFFSET(s_unit_animation_control, channels, 0x9c);
+CHECK_SIZE(s_unit_animation_control, 0xfc);
 
 #define ANIMATED_UNIT_GET(index) (((s_animated_unit_header *)g_object_headers->data)[(index) & 0xffff].unit)
 #define UNIT_ANIMATION_STATE(unit) ((s_animation_state *)((byte *)(unit) + (unit)->animation_state_offset))

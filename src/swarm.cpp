@@ -19,8 +19,9 @@
 #include "actor_props.h"
 #include "object_attachment.h"
 #include "creature_object_type.h"
+#include "layout_checks.h"
 
-typedef char assert_swarm_prop_size[(sizeof(s_ai_prop) == 0xc4) ? 1 : -1];
+CHECK_SIZE(s_ai_prop, 0xc4);
 
 /* Starts a walk over the swarms. While the ai is not active the iterator is left unset. */
 // @retail 0x290c50

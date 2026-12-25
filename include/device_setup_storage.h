@@ -5,7 +5,7 @@
 #ifndef DEVICE_SETUP_STORAGE_H
 #define DEVICE_SETUP_STORAGE_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 
 /* interval: the screen refreshes for each frame, 1 or 2, or 0 to show a frame at once. quality is the level
@@ -27,9 +27,9 @@ struct s_device_setup_storage
 };
 
 extern s_device_setup_storage g_device_setup_storage;
-typedef char assert_device_setup_offset_0[(offsetof(s_device_setup_storage, settings) == 0x0) ? 1 : -1];
+CHECK_OFFSET(s_device_setup_storage, settings, 0x0);
 
-typedef char assert_device_setup_size[(sizeof(s_device_setup_storage) == 0xc) ? 1 : -1];
+CHECK_SIZE(s_device_setup_storage, 0xc);
 
 /* the same settings; the low byte of flags is depth_format and the high byte interval_flag */
 struct s_runtime_device_configuration
@@ -42,6 +42,6 @@ struct s_runtime_device_configuration
     long quality, extra;
 };
 extern s_runtime_device_configuration g_runtime_device_configuration;
-typedef char assert_runtime_device_configuration_size[(sizeof(s_runtime_device_configuration) == 12) ? 1 : -1];
+CHECK_SIZE(s_runtime_device_configuration, 12);
 
 #endif

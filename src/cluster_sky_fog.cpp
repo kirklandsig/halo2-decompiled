@@ -5,6 +5,7 @@
 #include "globals.h"
 #include "cluster_sky_fog.h"
 #include "vector_angle_and_perpendicular.h"
+#include "layout_checks.h"
 
 /* an element of the scenario's list of skies: a tag reference */
 struct s_scenario_palette_entry
@@ -151,9 +152,9 @@ struct s_fog_direction
 	s_fog_sample_set samples[2];
 	byte unknown2c[8];
 };
-typedef char assert_fog_sample_set_size[(sizeof(s_fog_sample_set) == 8) ? 1 : -1];
-typedef char assert_fog_direction_size[(sizeof(s_fog_direction) == 0x34) ? 1 : -1];
-typedef char assert_fog_sample_offset[(offsetof(s_fog_direction, samples) == 0x1c) ? 1 : -1];
+CHECK_SIZE(s_fog_sample_set, 8);
+CHECK_SIZE(s_fog_direction, 0x34);
+CHECK_OFFSET(s_fog_direction, samples, 0x1c);
 struct s_fog_base_layer
 {
 	color3f color;

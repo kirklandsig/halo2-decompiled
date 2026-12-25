@@ -2,7 +2,7 @@
 // Havok (third-party physics library): creating the agent of a shape collection and another shape with the
 // agents of its children, and releasing it.
 #include "havok_collection_agent.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 // The agent as havok_collection_agent_cleanup sees it. slot0 is the deleting destructor.
 struct s_havok_collection_agent_entry;
@@ -17,10 +17,9 @@ public:
 	void havok_collection_agent_cleanup();
 };
 
-typedef char assert_keyed_list_children[
-	offsetof(c_havok_collection_agent, children) + offsetof(s_havok_keyed_agent_array, data) == offsetof(c_havok_keyed_agent_owner, entries) &&
+CHECK_LAYOUT(offsetof(c_havok_collection_agent, children) + offsetof(s_havok_keyed_agent_array, data) == offsetof(c_havok_keyed_agent_owner, entries) &&
 	offsetof(c_havok_collection_agent, children) + offsetof(s_havok_keyed_agent_array, size) == offsetof(c_havok_keyed_agent_owner, count) &&
-	sizeof(s_havok_keyed_child_agent) == 8 ? 1 : -1];
+	sizeof(s_havok_keyed_child_agent) == 8);
 
 // Releases the child agents and destroys this one. The multisphere agents end through the same function.
 void c_havok_collection_agent::cleanup()

@@ -5,7 +5,7 @@
 #ifndef GAME_VARIANT_SETTINGS_H
 #define GAME_VARIANT_SETTINGS_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include "window_channels.h"
 
@@ -18,7 +18,7 @@ struct s_game_variant_setting_option
 	long value;
 	long name_string;
 };
-typedef char assert_game_variant_setting_option_size[(sizeof(s_game_variant_setting_option) == 0xc) ? 1 : -1];
+CHECK_SIZE(s_game_variant_setting_option, 0xc);
 
 /* A setting, which is a tag of its own: the index of the variant field it edits (for
    game_variant_read_menu_option and game_variant_set_setting), its strings and its values. Only the part of
@@ -35,8 +35,8 @@ struct s_game_variant_setting_definition
 	long option_count;
 	s_game_variant_setting_option *options;
 };
-typedef char assert_game_variant_setting_definition_size[(sizeof(s_game_variant_setting_definition) == 0x24) ? 1 : -1];
-typedef char assert_game_variant_setting_definition_options[(offsetof(s_game_variant_setting_definition, option_count) == 0x1c) ? 1 : -1];
+CHECK_SIZE(s_game_variant_setting_definition, 0x24);
+CHECK_OFFSET(s_game_variant_setting_definition, option_count, 0x1c);
 
 /* A category of settings: its id and the setting tags it lists. */
 struct s_game_variant_setting_category
@@ -47,7 +47,7 @@ struct s_game_variant_setting_category
 	s_tag_reference_8 *settings;
 	byte unknown10[8];
 };
-typedef char assert_game_variant_setting_category_size[(sizeof(s_game_variant_setting_category) == 0x18) ? 1 : -1];
+CHECK_SIZE(s_game_variant_setting_category, 0x18);
 
 /* A setting's index and the value that game_variant_set_setting stores for it. */
 struct s_game_variant_default_setting
@@ -55,7 +55,7 @@ struct s_game_variant_default_setting
 	long setting_index;
 	long value;
 };
-typedef char assert_game_variant_default_setting_size[(sizeof(s_game_variant_default_setting) == 0x8) ? 1 : -1];
+CHECK_SIZE(s_game_variant_default_setting, 0x8);
 
 /* These settings override the built-in defaults for one saved variant file type. */
 struct s_game_engine_default_settings
@@ -65,7 +65,7 @@ struct s_game_engine_default_settings
 	s_game_variant_default_setting *settings;
 	byte unknown10[4];
 };
-typedef char assert_game_engine_default_settings_size[(sizeof(s_game_engine_default_settings) == 0x14) ? 1 : -1];
+CHECK_SIZE(s_game_engine_default_settings, 0x14);
 
 /* game_variant_settings_add_presets reads the presets here. To build the defaults for a game type,
    ui_game_variant_build_default indexes engines by saved file type minus one. For example, Slayer uses
@@ -81,9 +81,9 @@ struct s_game_variant_settings
 	s_game_variant_preset *presets;
 	s_game_engine_default_settings engines[9];
 };
-typedef char assert_game_variant_settings_categories[(offsetof(s_game_variant_settings, num_categories) == 0x18) ? 1 : -1];
-typedef char assert_game_variant_settings_engines[(offsetof(s_game_variant_settings, engines) == 0x30) ? 1 : -1];
-typedef char assert_game_variant_settings_size[(sizeof(s_game_variant_settings) == 0xe4) ? 1 : -1];
+CHECK_OFFSET(s_game_variant_settings, num_categories, 0x18);
+CHECK_OFFSET(s_game_variant_settings, engines, 0x30);
+CHECK_SIZE(s_game_variant_settings, 0xe4);
 
 s_game_variant_settings *game_variant_settings_table(void);
 s_game_variant_setting_definition *game_variant_settings_find_setting(long setting_index);

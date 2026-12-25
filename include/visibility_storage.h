@@ -8,6 +8,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "object_queries.h"
+#include "layout_checks.h"
 
 class c_entry_list;
 struct s_masked_list;
@@ -78,8 +79,8 @@ struct s_bit_vector_pool
 /* the query of the view that is being drawn */
 extern s_bit_vector_pool g_visibility_camera_query;
 
-typedef char assert_visibility_size[(sizeof(s_bit_vector_pool) == 0x2ae0) ? 1 : -1];
-typedef char assert_visibility_visible[(offsetof(s_bit_vector_pool, legacy_lists.visible) == 0xc) ? 1 : -1];
-typedef char assert_visibility_filtered[(offsetof(s_bit_vector_pool, legacy_lists.filtered) == 0x10) ? 1 : -1];
-typedef char assert_visibility_flags[(offsetof(s_bit_vector_pool, flags) == 0x21c) ? 1 : -1];
+CHECK_SIZE(s_bit_vector_pool, 0x2ae0);
+CHECK_OFFSET(s_bit_vector_pool, legacy_lists.visible, 0xc);
+CHECK_OFFSET(s_bit_vector_pool, legacy_lists.filtered, 0x10);
+CHECK_OFFSET(s_bit_vector_pool, flags, 0x21c);
 #endif

@@ -2,6 +2,7 @@
 // Fixed bodies supply zero velocities and inverse inertia to the physics solver.
 // Keyframed bodies can copy the sweep of another motion while keeping zero inverse mass.
 #include "havok_motion_accessors.h"
+#include "layout_checks.h"
 
 inline void havok_fixed_motion_clear_rows(__m128 *rows, __m128 zero)
 {
@@ -35,7 +36,7 @@ void *c_havok_fixed_motion::write_state(s_havok_motion_step const *, __m128 cons
 }
 
 // Reading and writing must advance by the same 128 bytes even though no velocity is applied.
-typedef char assert_fixed_motion_result_size[(sizeof(s_havok_motion_output) == 0x80) ? 1 : -1];
+CHECK_SIZE(s_havok_motion_output, 0x80);
 
 void const *c_havok_fixed_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
 {

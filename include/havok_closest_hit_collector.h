@@ -3,6 +3,7 @@
 // Havok (third-party physics library): the collector of a query that keeps only the nearest of the hits it is
 // given.
 #include <xmmintrin.h>
+#include "layout_checks.h"
 
 // The fourth component of position holds the signed separation between the shapes.
 struct s_havok_closest_hit
@@ -31,5 +32,5 @@ public:
 	virtual void add_hit(const s_havok_closest_hit *candidate);
 };
 
-typedef char assert_collector_size[(sizeof(c_havok_hit_collector_base) == 8) ? 1 : -1];
+CHECK_SIZE(c_havok_hit_collector_base, 8);
 #endif
