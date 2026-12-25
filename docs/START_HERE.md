@@ -1,15 +1,12 @@
 # Start here
 
-Every function of the game matches now: all 11,326 of its own and all 1,436 of
-Havok. This page gets you from nothing to a copy that you can build and check
-yourself, for a project of your own or for your first pull request here. Most
-of it is a one-time setup. After that you can work by hand, or paste the prompt
-below into an AI coding agent (Claude Code, Codex, Cursor or similar) and
-review what it does.
+For a fork, [build and check the native port](../port/README.md#first-steps-for-work)
+on Linux with no Xbox SDK or game files. To compare the source with the
+console's own bytes, follow the steps below.
 
 What is left to do here: source that reads better and still matches, the
 [whole-game build](RECOMPILING.md#what-is-needed-now), the
-[native port](../port/README.md), and [playing the test build](https://github.com/kirklandsig/halo2-decompiled/issues/2316),
+[native port](../port/README.md), and [playing the test build](../README.md#play-it),
 which needs none of the setup below. How the last functions were matched is in
 the [post-mortem](POSTMORTEM.md).
 
@@ -23,32 +20,8 @@ README's [community list](../README.md#the-community).
 
 ## 1. Set up (once)
 
-- [ ] **Your own copy of Halo 2** for the original Xbox, which you are legally
-  entitled to use. Extract the executable from your disc image:
-
-  ```
-  python tools/xiso_extract.py "Halo 2.iso" orig default.xbe
-  ```
-
-  Its SHA-256 must be
-  `03215919bb7163259257d361f4c7bf802a7ab12aa85e2689436369b5c427935d` (the
-  retail disc build). Other builds, such as title updates, won't match.
-- [ ] **The development toolchain:** the `xbox` folder of the Xbox SDK (XDK
-  5849, whose `bin/vc71/cl.exe` is version 13.10.3077), at `sdk/xbox` or
-  pointed to by `XDK_DIR`. The project does not distribute it and can't help
-  you obtain it; see the README's [Requirements](../README.md#requirements).
-  Analysis, documentation and review don't need it.
-- [ ] **Python 3**, then `pip install -r requirements-dev.txt`.
-- [ ] **Windows**, Linux with Wine, or macOS on Apple Silicon with Wine.
-  See [Build and check](../README.md#build-and-check) for setup. In Git Bash,
-  also run `export MSYS_NO_PATHCONV=1`.
-- [ ] **Check it works:** run `python tools/check.py`. It builds the whole
-  game and takes several minutes. It ends with a line like
-  `matched N of M game functions`, and both numbers should equal those in the
-  README's [Status](../README.md#status). If they do, you're
-  ready. It still exits with code 1, which is normal: one function of a
-  library, 0x2cb510, has source here and does not match. It is not part of the
-  game's own count.
+Follow [Build and check](../README.md#build-and-check) from the repository root.
+The full check should match all 11,326 game functions and all 1,436 Havok functions.
 
 `orig/`, `sdk/` and `build/` are git-ignored. Never commit anything from them.
 
@@ -82,14 +55,11 @@ Do you want to rewrite something that another person matched lately? Ask on
 their pull request first. If there is no answer within 48 hours, go ahead;
 their credit stays.
 
-## 3. Decompile
+## 3. Improve a function
 
-To work by hand, follow [DECOMPILING.md](DECOMPILING.md). To work with an AI
-agent, open it in your clone of the repository and paste this prompt. It was
-written for matching functions, and it serves for a clean-up as well: the work
-loop is the same, and rule 6 (never lose a match) is then the whole point. Say
-in the task line what you want, for example "clean up src/projectiles.cpp:
-named fields in place of raw offsets, keep every match". Without a task the
+For work by hand, follow [DECOMPILING.md](DECOMPILING.md). For an AI agent,
+paste this prompt in your clone. Replace "none yet" with a task such as
+"Name the fields in src/projectiles.cpp and keep every match". Without a task the
 agent looks for one with you first.
 
 ```text
@@ -101,8 +71,8 @@ First read docs/START_HERE.md, README.md (Build and check), CONTRIBUTING.md, PRO
 
 Setup check. Stop and tell me if any step fails:
 1. `orig/default.xbe` exists (or `RETAIL_XBE` points to it) and its SHA-256 is 03215919bb7163259257d361f4c7bf802a7ab12aa85e2689436369b5c427935d.
-2. `sdk/xbox/bin/vc71/cl.exe` exists (or `XDK_DIR` points to the `xbox` folder).
-3. If `build/report.json` exists, move it to an unused backup name. Run `python tools/check.py` with no addresses. Confirm this run printed its final `address targets in ...` summary and created a new `build/report.json`. Record its "matched N of M game functions" line, copy `config/functions.csv` to `build/baseline.csv`, and copy the new report to `build/baseline-report.json`.
+2. `sdk/xbox/bin/vc71/CL.Exe` exists (or `XDK_DIR` points to the `xbox` folder).
+3. If `build/report.json` exists, move it to an unused backup name. Run `python tools/check.py` with no addresses. Confirm this run printed its final `address targets in ...` summary and created a new `build/report.json`. Expect exit 1 for library function 0x2cb510. Record its "matched N of M game functions" line, copy `config/functions.csv` to `build/baseline.csv`, and copy the new report to `build/baseline-report.json`.
 
 Finding work, if my task above is "none yet":
 1. List the open pull requests with `gh pr list -R kirklandsig/halo2-decompiled`, or ask me to look at them on GitHub, and leave the files they name alone.
@@ -112,12 +82,10 @@ Finding work, if my task above is "none yet":
 Work only on the files my task covers.
 
 Work loop:
-1. Find candidates in my task: the functions `python tools/matching/ready.py` lists, and the near misses `python tools/matching/near.py --list` lists. Start with the smallest.
-2. For each function, read retail's code with `python tools/disasm.py <va>`. Write or tune the C++ in the right `src/` file, with `// @retail 0x<va>` on the line above it, and stub callees that aren't decompiled yet as docs/DECOMPILING.md describes.
+1. List the `@retail` functions in my files. Start with the smallest that fits the task.
+2. Read its source notes and `python tools/disasm.py <va>`. Make one small change and keep the `// @retail` line.
 3. After each change, run `python tools/check.py --fast <va> ...` for the function and its matched callers and callees, in one command. It takes seconds, but only the plain check counts: before you keep a change and before you finish a function, run `python tools/check.py <va> ...` for them, and if a `CAVEAT` line appeared, trust the plain check (docs/DECOMPILING.md, "The fast check").
-4. If what differs is the registers a call's arguments travel in, or retail's `ret N`, check whether that callee matches yet. Under LTCG an unmatched callee's body decides how its arguments travel, so fix the callee first if it is in my task, and tell me if it isn't (docs/DECOMPILING.md, "Calling conventions under LTCG"). Aligned locals (`__declspec(align)`, `__m128`, `_mm_*` stores) stop a function taking arguments in `ebx`; use them only where retail's prologue aligns its frame too.
-5. When a function is down to a few differing instructions and your own edits stop helping, run `python tools/matching/permute.py <va> --fast --anneal --jobs 1 --time-limit 600 --write-only-match`. Then move on; don't spend more than about 20 attempts on one function.
-6. Never keep a change that makes a function that matched before stop matching.
+4. Undo any change that loses a match.
 
 Rules:
 - Provenance: never use or copy anything from leaked source code, PDBs, linker maps, internal or debug builds, or datasets derived from them: no names, strings, comments or code. Don't look up Halo 2 symbol names online. Name things by what they do, or use the `function_<va>` and `unknown_<va>` placeholders.
@@ -139,28 +107,9 @@ Read what the agent did before you push. A function's bytes matching is
 checked automatically, but whether the code reads like the original, and
 follows the provenance rules, is up to you.
 
-The comparison reads two saved reports offline. With `--exit-on-loss`, exit 1
-means a previously matched address differs or disappeared, even if another
-address gained a match. Exit 0 means comparison succeeded (and, with the
-flag, there were no losses). Invalid arguments or input give exit 2.
-`ours` and `size` are compiled and retail lengths in bytes. `null` is a
-saved value, `unrecorded` means the report omitted a field, and `absent`
-means the address has no row in that snapshot.
-
-A failed or interrupted full check can leave an older `build/report.json`
-in place. Moving the old file aside lets you verify that this invocation
-created the report. Its final `address targets in ...` summary confirms
-the checker reached the end of the comparison and wrote the file. A
-completed full check can exit 1 when it finds a difference.
-
-Save both snapshots immediately after those unfiltered full checks. An addressed
-check merges rows into an existing report or creates a report with just the
-requested addresses. The file records neither coverage nor run identity, so
-a partial or mixed-age snapshot can look complete. A reduced-image report
-(`report-fast.json`) carries caveats and is rejected. Target counts describe
-individual rows. For whole-run verification and demotion totals, keep the
-full check's stdout. The report omits the list of byte-equal functions
-demoted for a differing address field.
+Only compare fresh reports from full checks. An addressed check can mix
+old and new rows. [Build and check](../README.md#build-and-check) gives
+the command and exit codes.
 
 ## 4. Open the pull request
 

@@ -7,12 +7,7 @@ This is the procedure for one function, written for a person or a subagent.
 - **Provenance:** follow [PROVENANCE.md](../PROVENANCE.md). Nothing from
   leaked symbols, linker maps or internal builds (names, strings, comments or
   code) may be copied into the repository; name things by what they do.
-- **The toolchain:** the development toolchain's `xbox` folder at `sdk/xbox`,
-  or set `XDK_DIR`. The project does not distribute it; see the README's
-  [Requirements](../README.md#requirements).
-- **The retail XBE:** `orig/default.xbe`. Extract it with
-  `python tools/xiso_extract.py "<your Halo 2 image>" orig default.xbe`.
-- **Python:** `pip install -r requirements-dev.txt`.
+- **Setup:** follow [Start here](START_HERE.md#1-set-up-once).
 - **Pick a function:** every function matches today, so this step is for a
   clean-up (take the function you want to improve) or for a fork with functions
   of its own. There, take one from `python tools/matching/ready.py` (or, for Havok,

@@ -226,6 +226,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -1479,7 +1480,9 @@ def data_refused(data):
     except PermissionError:
         return "%s may not be opened: your account has no right to read it; %s" % (data, must)
     except NotADirectoryError:
-        return "%s is a file, not a folder; %s" % (data, must)
+        image = shlex.quote(os.path.abspath(data))
+        return (f"{must}. To unpack a disc image, run python3 tools/xiso_extract.py {image} copy "
+                "and try again with --data copy.")
     except OSError:
         bare = data.strip(" \t\r\n\"'")
         if bare != data and os.path.isdir(bare):
@@ -2672,7 +2675,8 @@ def main():
         print("  note: %s" % ("the two programs use the same drives, one after the other" if drives is not None else
                               "each of the two programs has a blank console of its own"))
     print("  command: " + " ".join(command))
-    print("the controls (the default map; closing the window or Ctrl+C here ends the run):")
+    print("Close the game window once to save a solo checkpoint or leave System Link. Ctrl+C skips both steps.")
+    print("Default controls")
     print("\n".join("  " + line for line in controls_table()))
     print("\n".join(FIRST_STEPS + OPENING_SCENE))
     if args.dry_run:

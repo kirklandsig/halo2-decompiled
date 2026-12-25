@@ -80,8 +80,8 @@ ROW("which graphics card, by a part of its name, where the PC has more than one"
 SETTING("HALO2_PORT_VULKAN_DEVICE", "*", "")
 
 GROUP("The sound device and the headset", "sound, online")
-ROW("which of the system's ways to the speakers: `auto`, `pulse` or `alsa` (Linux), `auto` or `windows` (Windows); unset: silent. The start files take `auto`")
-SETTING("HALO2_PORT_SOUND_OUTPUT", "auto|pulse|alsa|windows", "")
+ROW("Use `off` for silence. The start files use `auto`. Choose `pulse` or `alsa` on Linux or `windows` on Windows to select a device interface.")
+SETTING("HALO2_PORT_SOUND_OUTPUT", "auto|pulse|alsa|windows|off", "")
 ROW("which device, for `alsa`")
 SETTING("HALO2_PORT_SOUND_ALSA_DEVICE", "*", "")
 ROW("the gamepads that have a headset, `0` to `3` with commas between them; its two ends, `host` for the PC's own sound, or a file")

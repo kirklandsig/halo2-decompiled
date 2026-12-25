@@ -90,12 +90,17 @@ again from the game's own saves.
 
 ## Build
 
-From the repository root on Linux, set `NDK` to the NDK r27d directory.
+From the repository root on Linux, set the paths to your SDK and JDK.
+
+    export ANDROID_HOME=/path/to/sdk
+    export JAVA_HOME=/path/to/jdk-21
+    export NDK="$ANDROID_HOME/ndk/27.3.13750724"
+
 Use the [64-bit ARM prerequisites](../compat/not_x86/README.md#64-bit-arm-with-addresses-of-4-bytes)
 and the PC's LLVM 18. The first command supplies the order and names of
 the objects. Skip it if the PC link is current. No PC game needs to run.
 
-    python3 port/link.py --compiler clang --game-opt 2 --port-opt 3 --tag link
+    python3 port/link.py --game-opt 2 --port-opt 3 --reuse
     python3 port/compat/not_x86/link_arm.py --arm64 --app --android "$NDK"
 
 Use `--pc TAG` for another PC link. After a change to host code alone,
@@ -112,16 +117,15 @@ from a game instruction address before looking it up in `image.elf`.
 
 ### Build and install the app
 
-Set `ANDROID_HOME` to the SDK directory with platform 35, build-tools
-35.0.1 and NDK 27.3.13750724, and `JAVA_HOME` to JDK 21. Set `NDK` as
-above, or let the packager find that version under the SDK. Use a build
-folder outside the repository. With USB debugging enabled on the phone
+Use the [exported paths](#build) above with platform 35, build-tools 35.0.1,
+NDK r27d and JDK 21. Use a build folder outside the repository. With USB debugging enabled on the phone
 and the SDK platform tools installed, run
 
     out="$HOME/halo2-android"
     python3 port/android/build_app.py "$out"
     "$ANDROID_HOME/platform-tools/adb" install -r "$out/halo2.apk"
 
+The packager prints the path to `halo2.apk`. A successful install prints `Success`.
 Or copy the APK to the phone and open it with the system installer.
 Keep `test.p12` in the build folder to install later tries over this one.
 Its password is public. For distribution use your own keystore with
@@ -302,12 +306,12 @@ paths for optional files too.
 
 ## Headless checks
 
-With `JAVA_HOME` set, run the plain Java tests, the bridge against a
+With `JAVA_HOME` exported, run the plain Java tests, the bridge against a
 stand-in game and the renderer checks against a simulated driver.
 
     sh port/android/app/test/run.sh
 
-With `ANDROID_HOME` set, the same suite tests pausing with controllers.
+With `ANDROID_HOME` exported, the same suite tests pausing with controllers.
 When platform 35 includes `data/api-versions.xml`, it also asks the Java
 compiler to resolve the app's methods and constants. It checks them against
 the manifest minimum and direct SDK version guards, including constants
@@ -327,10 +331,11 @@ import table and the outer loader. It starts on an empty drive under
 `qemu-aarch64` with 4 KB and 16 KB pages, compares both disc pictures
 byte for byte with the Linux library, then tests a restart with only the
 folders. Logs and pictures are in `build/port/arm64-android/tests`.
-Use `--devices` to run the stand-ins alone. With `vulkaninfo` and
-llvmpipe's headless surface, these include reading back the swapchain
-and comparing it with the CPU filters. The test enables Khronos
-validation when installed and reports a skip without the driver.
+Use `--devices` to run the stand-ins alone. The surface test compares
+the swapchain with the CPU filters. It needs `vulkaninfo`, llvmpipe's
+headless surface and the 64-bit host development package (`libvulkan-dev`
+on Debian and Ubuntu). It uses Khronos validation when available and
+reports a skip without the driver or `vulkaninfo`.
 
 The tests cover surface ownership and fitting, sound loss and reopening,
 touch layout, simultaneous fingers, drags at 30 and 60 reads per second,

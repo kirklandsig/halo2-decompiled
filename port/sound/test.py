@@ -1907,6 +1907,8 @@ class LinuxOutputs(OutputChecks):
             silent = want == "silence"
             self.said(label, result, result.stderr == [f"sound: auto output: {want}" + (NO_WAY if silent else "")] and
                       (result.value("ACTIVE") == ["0"] if silent else result.frames == numbered(0, 4800)))
+        result = self.attempt(self.driver, ["burst", "480"], "off")
+        self.said("off selects silence", result, not result.stderr and result.value("ACTIVE") == ["0"])
         result = self.attempt(self.driver, ["burst", "480"], "nowhere")
         self.said("unknown output name", result, result.stderr == [
             "sound: no output named nowhere, using silence. HALO2_PORT_SOUND_OUTPUT takes auto, pulse or alsa"])

@@ -17,15 +17,12 @@ built; its calls; its tests; ten minutes for a person at a real PC.
 
 ## One command: the game in a window
 
-    python3 port/window/demo.py --data /path/to/copy --xbe /path/to/executable
+    python3 port/window/demo.py --data /path/to/copy
 
-from the top of the tree, in a terminal of a desktop session, with your own copy
-of the game's data: `--data` names the folder that holds the game's `maps` folder
-(`HALO2_PORT_DRIVE_D` works too), `--xbe` your copy of the game's executable,
-which is only read (`HALO2_PORT_XBE`, or `default.xbe` beside `maps`). Without
-the executable the menus play, and a level ends at its first physics step. The
-disc's films are in its folder `bink`, which goes beside `maps` too; without it the
-game leaves them out.
+Run this from the repository root in a desktop terminal. Give `--data` or
+`HALO2_PORT_DRIVE_D` the folder containing `maps`. For a disc image,
+[unpack it first](../README.md#on-linux). The game looks for `default.xbe`
+beside `maps`. Use `--xbe FILE` or `HALO2_PORT_XBE` if it is elsewhere.
 
 `demo.py` builds the whole game (some minutes the first time, then only what
 changed), says before that whether a window can open and what will draw, and
@@ -39,7 +36,7 @@ short) is said at once and again after the run.
 | `--scale N`, `--fullscreen` | the window's size, or full screen from the start |
 | `--mouse S`, `--walk PART`, `--map-file FILE` | the mouse's sensitivity, the walk key's part of the stick, a map of your own |
 | `--filter nearest\|linear\|sharp`, `--vsync`, `--renderer ...` | how the picture is drawn ("Sharp or smooth pixels", "Waiting for the display's refresh", "Two ways to draw") |
-| `--no-sound`; `--sound auto\|pulse\|alsa\|windows`, `--sound-queue MS` | silent; which way the sound takes, which is on without either, but with a `--driver` that shows nothing; the queue is the output's own where none is given (`port/sound/README.md`) |
+| `--no-sound`; `--sound auto\|pulse\|alsa\|windows`, `--sound-queue MS` | Sound defaults to `auto`. The `dummy` and `offscreen` drivers are silent unless you pass `--sound`. Use `--no-sound` to mute. `--sound-queue` sets the queue length in milliseconds. |
 | `--card NAME`, `--cards`, `--graphics software` | which graphics device draws; the list of them; the path without one |
 | `--root DIR`, `--fresh` | where the console's drives are kept; a blank console that is emptied afterwards |
 | `--seconds N` | ends the run after so long (unset: a day, so when you end it; an hour with a driver that shows nothing) |
@@ -51,7 +48,8 @@ short) is said at once and again after the run.
 | `--unoptimised`, `--tag TAG`, `--no-stand-ins`, and more for `port/link.py` after `--` | for work on the port |
 
 It opens a real window on the display it finds and refuses to start where there is
-none. Ctrl+C in the terminal ends the run as closing the window does. It takes
+none. Ctrl+C skips [saving the checkpoint and leaving the session](#closed-in-a-campaign-level).
+The launcher takes
 a scripted gamepad, the frame file and, in a silent run, the sound's switches
 out of the run's environment; every other setting passes through.
 
@@ -104,10 +102,9 @@ After the run `demo.py` repeats the graphics device's own line on what drew.
 
 ## Kept between runs
 
-The console's writable drives (profile, settings, saved games, the game's cache; up
-to about 1.5 GB) are kept in `build/port/window-drives`, or in `--root DIR`. The
-lines at the start and the end say what is in it. `--fresh` starts from nothing and
-leaves the kept folder alone; to start over for good, delete the folder.
+Allow about 2 GB for saves, settings and caches in `build/port/window-drives`
+or `--root DIR`. Use `--fresh` to try a blank console without losing
+[your saves](../README.md#where-the-saves-are).
 
 - One run at a time: a second one on the same folder is refused, also when the first
   is a game whose `demo.py` is gone.
@@ -117,7 +114,7 @@ leaves the kept folder alone; to start over for good, delete the folder.
 
 ## On a Windows PC
 
-The folder for a player is `port/link/player_folder.py`'s (`port/link/README.md`). For work on the window
+Use a [Git clone](../README.md#on-linux) to make a player folder. For work on the window
 
     python3 port/window/demo.py --windows-folder DIR
 
@@ -786,9 +783,11 @@ and `port_window_system_stand_in`, which puts a stand-in in the place of one of 
 ## Tests
 
     python3 port/window/test.py                              # Linux
-    WINEPREFIX=/a/prefix/of/its/own python3 port/window/test.py --wine      # Windows's own calls too
+    python3 port/window/test.py --wine                       # Windows too
     python3 port/window/test.py --only keys,made-up-room     # these alone, with what they need
     python3 port/window/test.py --frame-file run/frame.bmp --scale 2
+
+For `--wine`, [prepare the prefix](../link/README.md#running-under-wine) first.
 
 Python 3 and clang, from the top of the tree. The script builds the window's C files as
 `port/link.py` does and the test program as a game object, and runs one mode a process. **No

@@ -16,8 +16,8 @@ The project is finished when two things are true:
    own, makes a complete program: every call, table and starting value comes
    from this repository.
 
-The checker tests one function at a time and fills everything around it with
-stand-ins, so the first half can be finished while the second still has gaps.
+The checker compares functions in a linked image with stand-ins.
+The whole-game build tests how the pieces fit together.
 This page tracks the second.
 
 Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
@@ -26,17 +26,14 @@ and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-25)
 
-`python tools/game_build.py` on `main` with the pull requests up to #2381. The
-tables below have no column for it, since every count but these reads as on
-2026-12-24:
+Run `python tools/game_build.py --stubs --data` with the SDK and retail XBE.
+Run `python tools/game_build.py` without options for unresolved symbols.
+Reachability is measured separately.
 
-- **Named globals: 2725 to 2794**, 8 of them still not at retail's value, the
-  same 8. 2695 hold it, and 91 match except for a pointer value that is not
-  verified yet. No pointer is wrong. The tool finds a global by
-  `config/globals.csv` now; since the variables got their names it had compared
-  only the 46 whose name is still an address.
-- **Source files: 1895 to 1838.** The build keeps the inline functions that the
-  game calls out of line by itself, so 4 stub files are left of 62.
+- **Named globals.** Of 2794 globals, 2695 match, 91 match apart from an
+  unverified pointer and 8 differ. No verified pointer is wrong.
+- **Source files.** The 1838 files include 4 stub files. The build keeps
+  the out-of-line copies of inline functions the game calls.
 - `g_sound_driver_channel_silence` still shows as differing. It holds retail's
   value; the comparison takes in 16 bytes after it.
 
@@ -600,16 +597,8 @@ pointers are right (see
     matched functions, `0x40e90` (#2025), `0x33980` (#2026) and `0x1c810`
     (#2029), so that more of the globals they use sit where retail's do.
 
-### Drafts in the game image
-
-Since #1802, `tools/game_build.py` defines `GAME_BUILD=1` and the checker does
-not. A draft that compiles but does not match yet can go behind
-`#if GAME_BUILD`, with its stub in `src/stubs/` behind `#if !GAME_BUILD`. The
-game image then links the draft's code, and the match count is unchanged.
-One unmatched draft is in the image this way: `0xb7430`. `0x195a40` (#1871)
-now has a body in both builds (#2194), still unmatched. Five earlier drafts have matched since they were added: `0x289e0`, `0xb8540`,
-`0x2902b0`, `0x2b5d0` (#2015) and `0x1fbac0` (#2022). So the counts above say which symbols the
-image has, not that all the code behind them matches retail.
+The whole-game build defines `GAME_BUILD=1`. The checker leaves it undefined.
+All game and Havok functions match in the checker.
 
 ## What is needed now
 
@@ -660,19 +649,10 @@ Roughly in order of how much of the game each item brings into the image:
    from initialised data are in the image since #1909, and `0x2c55c4` came in
    with @Roasted-Codes' F2 work (#1966). Every function still left out is
    held out by a read-only table or by other functions left out.
-5. **Unmatched code.** `0xb7430` (a draft) and `0x195a40` are in the image unmatched
-   (`0x2b5d0` matched in #2015 and `0x1fbac0` in #2022). Matching them is ordinary decompiling work, and it makes
-   the image's code retail's.
-6. **Storage objects without a retail address.** Matched code refers to 85
-   storage objects that our source names by what they hold rather than by
-   address, so the full check cannot yet confirm that the references land
-   where retail's do (7,849 references in all). For 65 of these objects every
-   reference agrees on one retail address, so recording that address would
-   let the check verify them; that is a change to the tools, for the
-   maintainer to decide. For the other 20 (487 references) the references
-   disagree, which means the object's layout differs from retail's: that is
-   layout work like item 3.
-7. **Game-build measurements.** Add `--data` to `python tools/game_build.py --stubs`
+5. **Globals without an address.** Run `python tools/address_fields.py --found`
+   after a full check. It prints candidate rows for `config/globals.csv` where
+   the references in matching functions agree. Check each address against retail.
+6. **Game-build measurements.** Add `--data` to `python tools/game_build.py --stubs`
    to write every named global to `build/game/data.tsv` after linking. The summary
    counts each retail address once and gives both globals and bytes for `same`,
    `differs`, `zero` (only retail has nonzero bytes) and `pointer unverified`
@@ -694,8 +674,9 @@ agree on it, and the matching functions whose fields do not. It writes nothing.
 A disagreement in a matching function means the object's layout, or the order
 of the references, differs from retail's; those in unmatched functions are
 only counted, as their fields need not line up. Without a name it lists only
-the symbols with a disagreement in a matching function, leaving out those named
-for their address (`check.py` already verifies those). Symbols that share a
+symbols with a disagreement in a matching function. It skips addresses
+that `check.py` verifies from `config/globals.csv` or a `g_<address>` name.
+Symbols that share a
 name are listed apart, each with its object file. Check a line against retail first: the map gives no sizes, so a
 reference to unnamed data after a symbol also shows as a disagreement.
 
@@ -789,225 +770,10 @@ Of the 1560 named `g_` globals in the game image:
 
 ## Native port
 
-The console build is a correctness check: it shows that the source is the
-whole game. The goal is a native PC build of the same source, with the Xbox
-libraries replaced, so no emulator, console firmware or BIOS is needed.
+The [native port](../port/README.md#what-works-today) builds the same game
+with Clang. It replaces the console's graphics, sound, input and network
+calls with code for the host. Changes the port needs in the game sit behind
+`#if GAME_BUILD`. The checker leaves it undefined.
 
-The game and Havok call about 432 SDK functions directly:
-
-| Library | Functions |
-| --- | --- |
-| Direct3D 8 | 91 |
-| Xbox Live | 84 |
-| system services (files, threads, input, memory) | 68 |
-| C runtime | 55 |
-| DirectSound | 53 |
-| voice chat | 22 |
-| networking | 21 |
-| Bink video | 10 |
-| others | the rest |
-
-The port replaces these with native code: Vulkan for graphics, a native audio
-backend for DirectSound, and the host system for files, threads and input,
-with Xbox Live and voice stubbed at first. The port lives in the
-[`port/`](../port/README.md) folder of this repository. It does not change the
-decompiled game source, which stays byte-matched to retail.
-
-A first measure of the distance to another compiler, taken on 2026-12-07 on
-a copy of the source with Microsoft's inline assembly blocks emptied out
-(GCC cannot read them): GCC in 32-bit mode, told to accept Microsoft's
-language extensions, with
-Microsoft's calling-convention and declaration keywords defined away and
-Microsoft's wide-character and `double` alignment rules. That checks syntax
-and types only, not code generation.
-
-| Step | Source files that compile (of 1,823) |
-| --- | --- |
-| the source as it is | 1,293 |
-| plus a stand-in for the SSE vector type | 1,520 (83%) |
-| plus Microsoft's `__declspec` forms (alignment, `noinline`, `naked`, `noreturn`) mapped to GCC's attributes | 1,522 |
-
-The stand-in gives the vector type the `m128_f32` element access the source
-uses (948 times) and provides the 32 SSE intrinsics the source calls, on
-GCC's own vector type; it would live in `port/`, not in the game source. The
-other 301 files fail mostly on the platform layer: Xbox and Windows types and
-calls (handles, error codes, timers, files), Xbox Live and networking types,
-and the sound and graphics devices, which the port replaces. About 90 fail on
-nothing else, and most of the rest fail on those first and then on what
-follows from them. The SDK's own headers cannot stand in for that layer
-under GCC (they carry Microsoft's inline assembly and declarations GCC
-rejects), so the port's platform layer declares what the game uses itself.
-
-Apart from the platform layer:
-
-- 18 files fail only because code jumps past a variable's initialisation,
-  which Microsoft's compiler accepts and GCC does not.
-- One real layout difference: GCC stores a pointer to a member function in 8
-  bytes, where Microsoft's compiler uses 4 for a class with single
-  inheritance. The screen delegate in `include/screen_widgets.h` holds one,
-  so under GCC it grows by 4 bytes and the lobby screen's size checks fail.
-  The port needs a 4-byte form for those callbacks, or a compiler that
-  follows Microsoft's layout.
-
-### The `port/` folder (2026-12-12)
-
-The port's layers are in [`port/`](../port/README.md), each folder with a
-README:
-
-- `port/compat/` is the compiler layer: what another compiler needs to read
-  the source the way Microsoft's compiler does (keywords, `__declspec` forms,
-  the SSE vector type and its intrinsics, and the few C library calls the
-  source uses under Microsoft's names). Its `msvc_runtime.c` holds the
-  functions clang's code calls by itself (the stack probe, the 64-bit
-  division helpers, `operator new` and `delete`) and the C library's print
-  functions with Microsoft's rules.
-- `port/platform/` is the platform layer: the console's system services
-  (files, threads, memory, input, settings), graphics, sound, networking,
-  Xbox Live and voice, declared the way the game uses them. Every name in it
-  is one the game's source already uses, and its layouts and constants come
-  from the game's own matched functions, named beside each field. Nothing in
-  it comes from the console SDK's headers or documentation.
-- `port/runtime/` is native code behind the system services: the clock,
-  threads and waits, files, memory, the console's settings, saved games and
-  input, with a gamepad backend on the host's input devices.
-- `port/graphics/` is the graphics device, headless by default: it keeps
-  the device's state, its push buffer and its memory the way the game
-  expects, paces frames at the interval the game asks for, and draws the
-  clears and the game's first geometry (its vertex programs and immediate
-  triangles) with a software rasteriser. Behind a switch
-  (`HALO2_PORT_GRAPHICS=vulkan`) a Vulkan backend draws the same frames;
-  without the switch nothing of Vulkan is loaded. No window is opened.
-- `port/sound/` is the sound device and its mixer: silent by default, or
-  written to a WAV file or played through the host's sound server.
-- `port/library/` answers the other library calls: a movie never opens, the
-  compressed blocks are read and written from the public format
-  descriptions, and the network page heap has its own allocator.
-- `port/online/` answers every networking, Xbox Live and voice call the way
-  a console with no network cable would, and replaces those answers with
-  native networking one family at a time.
-- `port/probe.py` compiles every game source file for syntax and types
-  against these headers and groups the failures by their first error.
-- `port/link.py` compiles every file the probe accepts to an object, links
-  the objects with the port's own code into one image, lists every name the
-  image still lacks, and can run it (`port/link/start.cpp` is the port's
-  `main`).
-
-| Compiler | Game source files that compile (of 1,825) |
-| --- | --- |
-| clang 18, Microsoft's layout (`i686-pc-windows-msvc`, or `-msvc-elf` for ELF objects) | 1,825 |
-| clang 18, the host's layout (`i686-linux-gnu`) | 1,821 |
-| GCC 13, the source as it is | 338 |
-| GCC 13, Microsoft's assembly blocks removed first | 1,816 |
-
-The port will use clang with Microsoft's layout. It reads the game's
-assembly blocks, its jumps past initialisations and its other Microsoft forms
-as they are, and it keeps every class at the console build's size, so the
-game's own size and offset checks hold. On the host's layout a pointer to a
-member function takes 8 bytes, and four files fail their size checks for
-it. GCC cannot read the assembly blocks in 149 source files and 10 headers;
-rewriting them would change matched source, which the port does not do.
-
-Two files clang used to reject were questions about the game source
-itself: three `inline` declarations after their functions' definitions
-(`src/looping_sounds.cpp`), and a `FILE *` compared with 0 by `>`
-(`src/havok_stdio_writer.cpp`). Both are fixed in the source (2026-12-12), and
-every function in them still matches, so clang now takes every game file.
-They held the 17 game names the image lacked, among them the controllers the
-sound start-up needs.
-
-With clang and Microsoft's layout, the 1,825 objects link into one 9 MB image
-on the Linux host, with the host's C library. Every file that compiles also
-produces code. Since #2034 the port's own code defines every platform name
-the game's objects call, so the image lacks no platform name. Linked without
-the host's libraries, it lacks only the host's C and C++ library names (the
-host's libraries supply them) and a few small helpers; no game name is
-missing. Run, it creates the graphics device, runs the whole graphics and
-sound start-up, and runs its frame loop at 60 frames a second; it is still
-in the frame loop after 30 s. With the online switch (`--online-native`) the
-same run also starts the game's network transport on the host. To go
-further the game needs its own data files (its fonts and maps). They are
-not in this repository: the port reads them from a folder the user supplies
-from their own copy of the game (`HALO2_PORT_DRIVE_D`, see
-`port/link/README.md`).
-
-With the user's data files on `d:`, the run reads the fonts and the main
-menu's map and shows the loading screen at 60 frames a second. The stops
-after that are questions about the game source, and `port/link/README.md`
-lists each with its owner. The first was the loading text's vertex format:
-the shader program's field at 0x4670f8 was declared as its own global
-instead of a field of the table at 0x4670ec, so the selector read the row
-before its table. The game source declares it as that field since
-2026-12-12, with every function still matched. The furthest stop measured
-is in the Havok memory's restart when the map's physics starts. These
-are the numbers of 2026-12-12; `port/README.md` and `port/link/README.md`
-keep them current.
-
-Since #2058 (2026-12-12) the whole-game run goes further. Its pixel stage
-draws textures, the game's pixel programs, blending and the depth test, and
-the stream draws read the game's vertex streams. In a 30 s headless run with
-the user's data files the game reaches its title screen and waits for START:
-the logo, its text in the game's own font and the 3D scene behind them, about
-2,600 draws and 430,000 triangles by frame 147. The pixel stage still runs in
-software, so a title frame takes a few tenths of a second to seconds, and the
-stencil test, fog and two texture modes are not done yet;
-`port/graphics/README.md` keeps the list.
-
-Since #2072 (2026-12-13) the device also runs the stencil test, cube maps
-and the dot-product texture modes, draws into the game's own render
-targets, and shares large draws between drawing threads
-(`HALO2_PORT_RASTER_THREADS`; the frames are the same with one thread or
-four). In the same 30 s run it draws 167 frames instead of 147. The Vulkan
-backend builds the pixel stage's shaders but does not draw with them yet.
-A scripted gamepad (`link.py --press`, or `HALO2_PORT_GAMEPAD_SCRIPT` for
-unattended runs) presses the buttons, and the run goes from the title
-screen through the profile choice, the main menu and the campaign
-difficulty into the first level's load (86% at 478 s). The next two stops
-are in the game source, in run order: a light shape record passed with the
-wrong size, then the physics step's scratch block, which nothing in the
-source writes yet. The runtime's files, threads, timers
-and memory also build for Windows now, from the same source.
-
-Batch 622 (#2085, 2026-12-13) fixes one more game-source stop that Claude
-lane 7's whole-game run found. The timed effect's target is entry 18 of the
-texture table at 0x4b4b58 (0x98-byte entries), and retail reads that
-entry's data pointer and flag at 0x4b5690 and 0x4b569d. The source declared
-them as two separate globals, so in the game build the loop that releases
-the table's textures never saw the entry emptied and kept waiting. The four
-functions that read them (0x13b90, 0x141c0, 0x1fcd0 and 0x2ab370) now read
-the entry's fields and still match.
-
-Since #2088 (2026-12-13) every draw that needs the pixel stage goes to the
-Vulkan backend, and the pixel test's frame on Vulkan is byte for byte the
-software path's. In a 30 s whole-game run on Vulkan the game draws 182
-frames instead of 159. The opening of the first level plays to its end:
-the player's unit fell through the floor until two matched functions stopped
-keeping a signed corner limit in a bool, which the port's compiler reads by
-its lowest bit. The whole game also links for Windows and runs under Wine,
-and its frame 1,000 is byte for byte the Linux build's. The system link game
-test runs two to four machines through a whole game and back to the lobby.
-
-Since #2097 (2026-12-14) the Windows link misses no names (it missed 152
-before #2088) and has the port's own start-up, and the Windows image ran
-150 s under Wine with the game's data, step for step with the Linux build.
-The device counts the pixels of the game's visibility tests in all three
-modes, draws depth-only and stencil-only passes, and works out the texture
-level of detail at each pixel; the Vulkan backend draws every pixel-stage
-draw itself. Built at optimisation level 3 with the Vulkan backend, the
-second level starts at 376 s (was 571 s). `port/link/README.md` and
-`port/online/README.md` list the open stops; one of them, a shape built in
-a stack buffer that is not declared aligned, is a game-source fix held for
-its owner.
-
-Since #2101 (2026-12-14) the Vulkan backend's frames equal the software
-path's: in the 30 s whole-game check 140 frames are compared, and no pixel
-and no depth buffer is apart (before it, 66 of 146 frames were). The shader
-reads each texel, weighs each pixel's corners and blends in the software
-path's own steps. The online game test's host now does a misaligned
-aligned SSE move itself when one faults, so the held stop passes in the
-test without a game-source change (16 of 16 runs across 6 maps);
-`--no-sse-fixup` brings the fault back. Stop 13, a rare fault at the switch
-to the second level, is traced to the Vulkan backend writing a render
-surface's image back over memory the texture cache had already handed on;
-its fix is the next graphics round. `link.py --stand-in` lets a
-measurement pass one open game-source stop without changing the game
-file.
+See [how the program is put together](../port/link/README.md#how-the-program-is-put-together)
+and [how to check a change](../port/link/README.md#a-change-that-must-change-nothing).
