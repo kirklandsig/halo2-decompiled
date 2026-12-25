@@ -403,7 +403,9 @@ int main(int argc, char **argv)
 	x.v = instruction, y.v = written_out, same_reals(r, x.m128_f32, y.m128_f32, 4)
 		BOTH(__builtin_ia32_minps(p.v, q.v), PORT_MINPS(p.v, q.v));
 		BOTH(__builtin_ia32_maxps(p.v, q.v), PORT_MAXPS(p.v, q.v));
-		BOTH(__builtin_ia32_sqrtss(p.v), PORT_SQRTSS(p.v));
+		x = p;
+		__asm__("sqrtss %0, %0" : "+x"(x.v));     /* (newer versions of clang have no built-in call for it) */
+		BOTH(x.v, PORT_SQRTSS(p.v));
 		BOTH(__builtin_ia32_rsqrtss(p.v), _mm_rsqrt_ss(p).v);
 		BOTH(__builtin_ia32_shufps(p.v, q.v, 0x1b), PORT_SHUFPS(p.v, q.v, 0x1b));
 		BOTH(__builtin_ia32_shufps(p.v, q.v, 0xc6), PORT_SHUFPS(p.v, q.v, 0xc6));

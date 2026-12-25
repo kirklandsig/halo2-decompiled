@@ -50,9 +50,11 @@ static inline __m128 port_m128i(port_v4si v) { return port_m128((port_v4sf)v); }
 #define PORT_MAXPS(a, b) __builtin_ia32_maxps((a), (b))
 #define PORT_CMPLTPS(a, b) __builtin_ia32_cmpltps((a), (b))
 #define PORT_CMPLEPS(a, b) __builtin_ia32_cmpleps((a), (b))
-#define PORT_SQRTSS(a) __builtin_ia32_sqrtss(a)
+#define PORT_SQRTSS(a) port_sqrtss(a)
 #define PORT_MOVMSKPS(a) __builtin_ia32_movmskps(a)
 #define PORT_SHUFPS(a, b, i) __builtin_ia32_shufps((a), (b), (i))
+/* The instruction itself: newer versions of clang have no built-in call for it. It leaves elements 1 to 3. */
+static inline port_v4sf port_sqrtss(port_v4sf a) { __asm__("sqrtss %0, %0" : "+x"(a)); return a; }
 #else
 #include "x86_in_c.h"
 static inline port_v4sf port_pick(port_v4si mask, port_v4sf a, port_v4sf b)
