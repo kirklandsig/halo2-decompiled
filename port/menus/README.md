@@ -28,6 +28,7 @@ The campaign's levels are not here: port/play plays those, and a run that lands 
 | `opening.py` | starts the game on one folder a few times and says whether the menu and its music wait for the opening film ("The opening film") |
 | `saves.py` | judges the player's saves a run left, and copies or damages saves for a test |
 | `pictures.py` | compares the pictures two runs kept of the same screens |
+| `packs.py`, `made_packs.py` | play the game's own map packs, on packs made from the player's own maps ("Map packs") |
 | `films.py` | knows whether a film plays in front of the screens and ends it; for any runner of the game ("Films, for other runners") |
 | `test.py` | runs the checks of all this, without the game's data; they are in `tests/`, a file for each subject |
 | `disk_test_library.c` | goes into a run of the Linux program and notes, keeps or stops each step on the saves' drive |
@@ -338,6 +339,26 @@ main menu, and over no other screen (`attract_movie_due`); none while it still c
 stops before it and comes back after it. Any of ten buttons ends it, and the screen behind it does not
 take that press (`window_manager_dispatch_controller_event`). The seconds are the menus' own, which run
 slower than the clock's on a machine too slow for them. `idle-film` holds the game to all of this.
+
+### Map packs
+
+    python3 port/menus/packs.py                 # every case, on the program that port/link.py made
+    python3 port/menus/packs.py whole faults    # some of them
+    python3 port/menus/packs.py --windows       # on the Windows program
+
+`packs.py` plays the game's own map packs ([port/runtime/README.md](../runtime/README.md), "Map packs"). It makes them
+with `made_packs.py` in a private temporary folder: a copy of one of your own maps under a made-up name, and a
+`patch.lvl` that is made up as a whole. The folder goes at the end, with every copy of a map in it. The logs stay in
+`build/menus/packs`. The scripted gamepad waits for each screen, so a case takes one to four minutes.
+
+| Case | What it plays |
+| --- | --- |
+| `whole` | a good pack beside the maps, in a folder with dots and spaces in its name: its place and its picture in the list, two matches for two players, the way back to the main menu |
+| `replaced` | another map in the place of the pack's between two starts: the game plays the new one, not its copy of the old |
+| `faults` | a pack for each fault, one that the list hides and one a folder deeper: the menu's dialog, a lobby that does not start the map, a match on a map of another build, and the good one |
+| `sixty` | more packs than the menu has places for |
+| `link` | system link with the same pack in folders of different names |
+| `link-lacking` | system link where the guest lacks the pack: no match on it, and then one on a map of the disc |
 
 ## One tap, one move
 

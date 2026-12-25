@@ -109,6 +109,7 @@ the report says that the run failed, and `run.py` exits with 1.
 | 51300 | port/menus: its scripts for one copy |
 | 51500, 51600 | port/menus: its pairs, and two of its three copies |
 | 51700 | port/menus: its third copy |
+| 52100, 52200 | port/menus: the two copies that play a map pack |
 
 ### Settings
 

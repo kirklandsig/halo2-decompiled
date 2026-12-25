@@ -22,6 +22,10 @@ final class Documents implements GameFiles.Tree {
         return new GameFiles(this, DocumentsContract.getTreeDocumentId(tree));
     }
 
+    GameFiles scanPacks() throws IOException {
+        return GameFiles.packs(this, DocumentsContract.getTreeDocumentId(tree));
+    }
+
     public List<GameFiles.Entry> children(String folder) throws IOException {
         Uri uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, folder);
         String[] columns = {Document.COLUMN_DISPLAY_NAME, Document.COLUMN_DOCUMENT_ID,

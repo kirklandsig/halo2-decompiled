@@ -134,6 +134,13 @@ int port_home_path(char *folder, size_t size);
    else errno's number (drives.c) */
 int port_drive_make(char drive, const char *folder);
 
+/* ---- map packs (map_packs.c) ---- */
+
+/* the folder behind a console path in a map pack, which the game has by a name
+   of the port's own ("t:\content\0001117d\x.map"): how many letters of the
+   path FOLDER stands for, 0 for any other path */
+size_t port_map_pack_path(const char *console_path, char *folder, size_t size);
+
 /* ---- the settings (settings.c; host_settings.h has the reading) ---- */
 
 /* the settings file read, its values put into the environment where the

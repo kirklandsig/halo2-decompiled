@@ -17,7 +17,7 @@ Vulkan or the processor for the graphics, the PC's sound, files, clock, threads,
 Where the port fits in the project is in [Native port](../docs/RECOMPILING.md#native-port).
 
 For a player: [What works](#what-works-today), [Getting it and starting
-it](#getting-it-and-starting-it), [Your saves](#where-the-saves-are), [When something
+it](#getting-it-and-starting-it), [Map packs](#map-packs), [Your saves](#where-the-saves-are), [When something
 fails](#when-something-fails), [Settings](#settings). For work on the port: [First steps for
 work](#first-steps-for-work) and all that follows it.
 
@@ -29,6 +29,7 @@ work](#first-steps-for-work) and all that follows it.
 | The campaign | fifteen levels with scenes and saves, alone or in split screen for two (as an experiment for three or four, by a [setting](#settings)). The [driver](play/README.md) finished the first seven on easy. Runs of the last eight used test settings and help with movement |
 | Split screen | up to four players on one PC, a gamepad each or the keyboard for player one |
 | System link | up to four players per copy, sixteen in all (for example, twelve on three PCs). Two Windows PCs have played together. Tests on one PC mix Linux and Windows copies ("System link", below) |
+| Map packs you own | the game's own feature for downloaded maps: put yours into a folder ([Map packs](#map-packs)). Tried with packs made from the disc's maps. Whether the ones that came with the game's later updates run on the disc's version, nobody has tried yet |
 | Sound and music | stereo or six speakers. The music needs a decoder your system has or can install |
 | Keyboard and mouse | they stand for a gamepad, so every control works |
 | Linux and Windows | both programs come from the same source and are made on Linux |
@@ -177,6 +178,39 @@ On Windows `ipconfig` in a command prompt shows it as "IPv4 Address"; on Linux `
 Link work between them. A tester did it with Radmin VPN and no setting: make a room, let every PC join it,
 and the game appears in the list.
 
+### Map packs
+
+The game reads downloaded map packs by itself, and so does the port. The packs are never a part of
+this project: they have to be your own, from your own console.
+
+1. Make a folder named `content` beside your copy's `maps` folder. If you gave the game a disc image,
+   both lie in the folder `d` in [the folder of your saves](#where-the-saves-are).
+2. Put each pack into `content` as a folder of its own, with its `patch.lvl` and its map. The folders
+   may have any names, also the letters and digits that a console gives them. A folder that holds
+   several packs is good too:
+
+       maps/
+       content/
+         first pack/
+           patch.lvl
+           (its map file)
+         more packs/
+           4d2f01/
+             patch.lvl
+             (its map file)
+
+3. Start the game. The maps are in the list of a custom game, on one screen and in system link.
+
+- **In a system link match everybody needs the same pack,** and a version of the port that has this page.
+  While one PC lacks it, no match on its map starts, and that PC's lobby says "You failed to load the map".
+- **The menu says that downloaded content is damaged** when it cannot use one of the folders. The log says
+  which one and why: "port runtime: map packs: ...". Take that folder out, or copy the pack again.
+- **A map is missing in the list** though the log calls its pack good: some maps stay hidden until your profile
+  has reached the campaign's last level, as one of the disc's own does.
+- **The match does not begin, or ends at once:** the map may be made for another version of the game. This is the
+  disc's version, and it loads only maps made for it. The log says so. Please tell [the testers'
+  issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316) how it went, with `report.txt`.
+
 ## Where the saves are
 
 The console's own drives are folders on the PC. All of them lie in one place:
@@ -195,7 +229,7 @@ The console's own drives are folders on the PC. All of them lie in one place:
 | `u` | your profiles and saved games: the folder to keep a copy of. `port~saves.room` in it (4 MB) keeps room for a save should the disk fill up |
 | `z`, `n` | settings and checkpoints. Only the numbered cache files (two in `z`, four in `n`, about 1.5 GB in all) are map copies the game can make again |
 | `d` | the game's files copied from a disc image |
-| `t` and other letters | what the game works with |
+| `t` and other letters | what the game works with. A folder `content` in `t` is looked through for [map packs](#map-packs) too |
 | `log.txt`, `log-before.txt` | on Linux, what the last game said and the one before it |
 | `settings.txt` | what the game has to be told about your PC, for you to change ("Settings") |
 | `data-folder.txt` | where your copy of the game is; delete it to be asked again |
@@ -228,6 +262,7 @@ before you send it. Make it before you play twice more: the words of two games a
 | What you see | What it is |
 | --- | --- |
 | nothing happens at a double click | on Linux the 32-bit libraries are missing: right-click `check-pc.sh`, "Run as a Program". On Windows the ZIP file was not unpacked |
+| the menu says that downloaded content is damaged | one of your [map packs](#map-packs) cannot be used. The log's line "port runtime: map packs: ..." says which and why |
 | a black window and no more | the game cannot use your copy of its files. Its lines, "port link: game data: ...", say which file is missing, cut short or of another build |
 | the menus work and the game stops as a level begins | `default.xbe` is not beside the `maps` folder ("Physics library start-up values were not found") |
 | the picture stands still for some seconds, mostly as a level or a match begins that you have not played on this PC | the graphics driver makes its shaders, once: the next time it has them. The sound goes on, but for scenes. If you want to leave meanwhile, close the window once and wait: closed twice before the picture moves, the game ends without saving the campaign. In a system link game a PC that stands still for more than 22 seconds is out of the match, and can join it again |
@@ -875,6 +910,7 @@ The numbers are the same. Each line says what to do, then what should happen. Th
 - **32. Aiming with the mouse itself.** Put HALO2_PORT_WINDOW_MOUSE_AIM = 1 into settings.txt and play a level with a mouse. The same way on the desk turns the view by the same angle, whether the hand goes slowly or quickly. The view does not jump when a menu closes, a level begins or the window is clicked again, and it is steady while you aim through a scope.
 - **33. The wide picture.** With a wide display, 16:9, take the # away from HALO2_PORT_WIDESCREEN in settings.txt, put 1 behind its =, start the game and press F11. The picture fills the display with no bars. In a level the people and the wheels have their right shape, a scene has no bars above and below, and two players on one screen sit side by side. The menus, the letters and the display over a level are a third wider than usual: so they were on the console.
 - **34. The campaign for four.** This one is an experiment. Take the # away from HALO2_PORT_CAMPAIGN_PLAYERS in settings.txt, put 4 behind its =, and start the game with three gamepads beside the keyboard, or with four. Choose the campaign, there the cooperative game, let each player press A and choose a profile, and play the first level. All four begin together, are still together when the level goes on to its next part, and come back beside each other when they fall. Tell us what went wrong: who was left behind, stuck or without a picture, and what you all did just before.
+- **35. Map packs of your own.** If you own map packs, put them into a folder content beside the maps folder, one folder for each, and start a custom game. Each pack's map is in the list with its name and its picture, and a match on it goes to its end. If one is missing or its match does not begin, make report.txt with check-pc.exe --report and send it: it says what is wrong with which pack.
 
 ## What is not done
 

@@ -422,9 +422,10 @@ static enum map_state look_at_end(int fd, unsigned long long bytes, unsigned lon
 	return MAP_FAULTY;
 }
 
-/* One map file: a faulty one gets a line (say 0: none); of one of another
-   build the build is kept (BUILD_BYTES), and the caller has the line. */
-static enum map_state look_at_map(const char *folder, const char *name, int say, char *build)
+/* One map file, which the lines call SHOWN: a faulty one gets a line (say 0:
+   none); of one of another build the build is kept (BUILD_BYTES), and the
+   caller has the line. */
+static enum map_state look_at_map(const char *folder, const char *name, const char *shown, int say, char *build)
 {
 	unsigned char header[HEADER_BYTES];
 	struct stat status;
@@ -436,13 +437,13 @@ static enum map_state look_at_map(const char *folder, const char *name, int say,
 		return MAP_WHOLE;
 	there = stat(path, &status) == 0;
 	if (there && !S_ISREG(status.st_mode))
-		SAY_IF(say, "%s is no file. Copy it again.\n", name);
+		SAY_IF(say, "%s is no file. Copy it again.\n", shown);
 	else if (!there || (fd = open(path, O_RDONLY | O_CLOEXEC)) < 0 || (used = read_at(fd, 0, header, sizeof(header))) < 0)
-		SAY_IF(say, "%s cannot be read: %s. Copy it again, or give your account the right to read it.\n", name, strerror(errno));
+		SAY_IF(say, "%s cannot be read: %s. Copy it again, or give your account the right to read it.\n", shown, strerror(errno));
 	else if (used < HEADER_BYTES)
-		SAY_IF(say, "%s is cut short: it has only %ld bytes. Copy it again.\n", name, used);
-	else if ((state = look_at_header(header, name, say, build)) == MAP_WHOLE)
-		state = look_at_end(fd, (unsigned long long)status.st_size, word_at(header + 8), name, say);
+		SAY_IF(say, "%s is cut short: it has only %ld bytes. Copy it again.\n", shown, used);
+	else if ((state = look_at_header(header, shown, say, build)) == MAP_WHOLE)
+		state = look_at_end(fd, (unsigned long long)status.st_size, word_at(header + 8), shown, say);
 	if (fd >= 0)
 		close(fd);
 	free(path);
@@ -647,7 +648,7 @@ static int look_through(const char *maps, int menus, struct maps_seen *seen)
 		char build[BUILD_BYTES];
 		if (!is_map_name(entry->d_name) || menus != (needed_place(entry->d_name) < NEEDED))
 			continue;
-		state = look_at_map(maps, entry->d_name, seen->faulty < NAMED_FILES, build);
+		state = look_at_map(maps, entry->d_name, entry->d_name, seen->faulty < NAMED_FILES, build);
 		seen->looked++;
 		seen->faulty += state == MAP_FAULTY;
 		if (state == MAP_OTHER_BUILD && seen->others++ == 0)
@@ -847,20 +848,20 @@ static int look_at_data_folder(void)
 
 #define DISC_WORDS "The game's own words for it are a dirty or damaged disc. "
 
-/* A map that is whole and goes with other shared files than the ones beside
-   it: its header names the time each of them was made, and theirs name their
-   own (s_copy_header_view, include/cache_copy_globals.h; cache_copy_advance
-   compares the two). 1 when there is a line. */
-static int look_at_company(const char *folder, const char *name)
+/* A map that is whole and goes with other shared files than the ones in the
+   maps folder: its header names the time each of them was made, and theirs name
+   their own (s_copy_header_view, include/cache_copy_globals.h;
+   cache_copy_advance compares the two). 1 when they differ, and the caller has
+   the line; the shared file's name is then in OTHER_NAME. */
+static int look_at_company(const char *folder, const char *name, const char *maps, const char **other_name)
 {
 	unsigned char header[HEADER_BYTES], other[HEADER_BYTES];
 	unsigned i;
-	int said = 0;
-	for (i = 0; i <= NEEDED && !said; i++)
+	for (i = 0; i <= NEEDED; i++)
 	{
 		unsigned char *bytes = i ? other : header;
 		const char *file = i ? needed[i - 1].name : name;
-		char *path = !i || header[NEEDS_PLACE + i - 1] ? joined(folder, file) : NULL;
+		char *path = !i || header[NEEDS_PLACE + i - 1] ? joined(i ? maps : folder, file) : NULL;
 		int fd = path ? open(path, O_RDONLY | O_CLOEXEC) : -1;
 		long got = fd >= 0 ? read_at(fd, 0, bytes, HEADER_BYTES) : -1;
 		if (fd >= 0)
@@ -870,20 +871,32 @@ static int look_at_company(const char *folder, const char *name)
 			return 0;
 		if (got == HEADER_BYTES && i && memcmp(header + NEEDED_PLACE + (i - 1) * TIME_BYTES, other + MADE_PLACE, TIME_BYTES) != 0)
 		{
-			SAY("%s and %s are of two different discs and do not go together. " DISC_WORDS "Copy the whole maps folder "
-				"from one disc.\n", name, file);
-			said = 1;
+			*other_name = file;
+			return 1;
 		}
 	}
-	return said;
+	return 0;
+}
+
+/* The map of a map pack (port/runtime/map_packs.c) goes by these words in every
+   line, and no file is named: a report for a helper leaves out the names of
+   files, and the Android app's lets lines through that begin so (Report.java). */
+#define PACK_PLACE "t:\\content\\"
+#define PACK_MAP "the map of a map pack"
+
+static int is_of_pack(const char *path)
+{
+	return strncmp(path, PACK_PLACE, sizeof(PACK_PLACE) - 1) == 0;
 }
 
 /* what is wrong with a map file the game gave up, in a line */
 static void look_at_given_up(const char *path)
 {
-	char folder[4096], build[BUILD_BYTES];
+	char folder[4096], maps[4096], build[BUILD_BYTES];
 	char *whole, *name = NULL, *at;
+	const char *shown, *other;
 	struct stat status;
+	const int pack = is_of_pack(path);
 	int sum = 1;
 	if (port_host_path(path, folder, sizeof(folder)) != 0)
 		return;
@@ -893,17 +906,24 @@ static void look_at_given_up(const char *path)
 	if (!name)
 		return;
 	*name++ = 0;
+	shown = pack ? PACK_MAP : name;
 	whole = joined(folder, name);
 	if (!whole)
 		return;
-	if (stat(whole, &status) != 0 && errno == ENOENT)
+	if (stat(whole, &status) != 0 && errno == ENOENT && pack)
+		SAY(PACK_MAP " is missing, and the game wanted to play it. " DISC_WORDS "Everybody in a system link match needs "
+			"the same pack, in the folder content beside the maps folder.\n");
+	else if (stat(whole, &status) != 0 && errno == ENOENT)
 		SAY("there is no %s in %s, and the game wanted to play it. " DISC_WORDS "Copy the file there.\n", name, folder);
 	else
 		/* one that is cut short, or none at all, gets its line from the look */
-		switch (look_at_map(folder, name, 1, build))
+		switch (look_at_map(folder, name, shown, 1, build))
 		{
 		case MAP_OTHER_BUILD:
-			SAY("%s is of build %s of the game, and this program loads %s alone. " DISC_WORDS "Copy the file of that "
+			if (pack)
+				SAY(PACK_MAP " is of another build of the game, and this program loads only the maps of build %s.\n", game_build);
+			else
+				SAY("%s is of build %s of the game, and this program loads %s alone. " DISC_WORDS "Copy the file of that "
 				"build there.\n", name, build, game_build);
 			break;
 		case MAP_WHOLE:
@@ -911,15 +931,21 @@ static void look_at_given_up(const char *path)
 				sum = port_link_map_sum(whole, SUM_SECONDS);
 			if (sum == 0)
 				SAY("%s is damaged: its contents do not agree with the checksum in it, so the game could not play it. "
-					DISC_WORDS "Copy the file again.\n", name);
+					DISC_WORDS "Copy the file again.\n", shown);
 			else if (sum == 2)
 				SAY("the game could not use %s, and the file is read too slowly to say why. " DISC_WORDS "Copy the file "
-					"again, to a disk of this PC.\n", name);
+					"again, to a disk of this PC.\n", shown);
 			else if (sum < 0)
-				SAY("%s cannot be read to its end: %s. " DISC_WORDS "Copy the file again.\n", name,
+				SAY("%s cannot be read to its end: %s. " DISC_WORDS "Copy the file again.\n", shown,
 					errno ? strerror(errno) : "it ends early");
+			else if (port_host_path("d:\\maps", maps, sizeof(maps)) != 0 || !look_at_company(folder, name, maps, &other))
+				;
+			else if (pack)
+				SAY(PACK_MAP " was made for other shared map files than the ones in your maps folder. " DISC_WORDS "This "
+					"program plays only packs that go with your disc.\n");
 			else
-				look_at_company(folder, name);
+				SAY("%s and %s are of two different discs and do not go together. " DISC_WORDS "Copy the whole maps folder "
+					"from one disc.\n", name, other);
 			break;
 		default:
 			break;
@@ -942,7 +968,7 @@ void port_link_map_given_up(const char *path, int ends)
 	static char known[GIVEN_UP][GIVEN_UP_PATH];
 	static int count;
 	int i;
-	if ((path[0] | 0x20) != 'd' || path[1] != ':')
+	if (((path[0] | 0x20) != 'd' || path[1] != ':') && !is_of_pack(path))
 		return;
 	/* (the program's end waits here for a look that goes on) */
 	pthread_mutex_lock(&one_at_a_time);

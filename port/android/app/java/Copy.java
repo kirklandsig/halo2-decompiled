@@ -87,10 +87,9 @@ final class Copy {
         Files.write(index.toPath(), contents);
     }
 
-    void run(GameFiles source, String location, long available, Progress bar) throws IOException {
+    // Copies the whole selection into "ready", or goes on where the last try ended.
+    private void fetch(GameFiles source, String location, long available, Progress bar) throws IOException {
         checkStop();
-        if (source.missing() != null)
-            throw new IOException();
         installed();
         prepare(source, location);
         long total = 0, left = 0;
@@ -150,12 +149,38 @@ final class Copy {
             move(part, done);
         }
         checkStop();
+    }
+
+    // The game's files in place of the ones that are there. Packs that were
+    // added to those stay, unless the new files bring their own.
+    void run(GameFiles source, String location, long available, Progress bar) throws IOException {
+        if (source.missing() != null)
+            throw new IOException();
+        fetch(source, location, available, bar);
+        File packs = new File(game, GameFiles.content);
+        if (packs.exists() && source.packs() == 0)
+            move(packs, new File(ready, GameFiles.content));
         if (game.exists())
             move(game, old);
         try {
             move(ready, game);
         } finally {
             installed();
+        }
+        remove(incoming);
+    }
+
+    // Map packs beside the maps that are there. One of the same name is replaced.
+    void add(GameFiles source, String location, long available, Progress bar) throws IOException {
+        if (source.packs() == 0 || !game.exists())
+            throw new IOException();
+        fetch(source, location, available, bar);
+        File packs = new File(game, GameFiles.content);
+        Files.createDirectories(packs.toPath());
+        for (String name : source.packFolders()) {
+            File place = new File(packs, name);
+            remove(place);
+            move(new File(new File(ready, GameFiles.content), name), place);
         }
         remove(incoming);
     }

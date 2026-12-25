@@ -12,7 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 
 public final class Main extends Activity {
-    private static final int PICK = 1, PLAY = 2;
+    private static final int PICK = 1, PLAY = 2, PICK_PACKS = 3;
     private static final int READ = Intent.FLAG_GRANT_READ_URI_PERMISSION;
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private SharedPreferences preferences;
@@ -32,10 +32,11 @@ public final class Main extends Activity {
         status = findViewById(R.id.status);
         progress = findViewById(R.id.progress);
         choose = findViewById(R.id.choose);
-        choose.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                .addFlags(READ | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), PICK));
+        choose.setOnClickListener(v -> pick(PICK));
+        findViewById(R.id.packs).setOnClickListener(v -> pick(PICK_PACKS));
         findViewById(R.id.play).setOnClickListener(v -> play());
-        findViewById(R.id.resume).setOnClickListener(v -> copy(Uri.parse(preferences.getString("tree", "")), false));
+        findViewById(R.id.resume).setOnClickListener(v -> copy(Uri.parse(preferences.getString("tree", "")), false,
+                preferences.getBoolean("packs", false)));
         findViewById(R.id.stop).setOnClickListener(v -> copy.stopped = true);
         findViewById(R.id.delete).setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setMessage(R.string.confirm).setNegativeButton(R.string.cancel, null)
@@ -45,6 +46,11 @@ public final class Main extends Activity {
                 .setTitle(R.string.licences).setMessage(getString(R.string.port_licence) + decoder)
                 .setPositiveButton(android.R.string.ok, null).show());
         findViewById(R.id.share).setOnClickListener(v -> share());
+    }
+
+    private void pick(int request) {
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                .addFlags(READ | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), request);
     }
 
     private String decoderTexts() {
@@ -84,6 +90,7 @@ public final class Main extends Activity {
         show(R.id.play, !busy && installed);
         show(R.id.choose, !busy && parent != null);
         choose.setText(installed ? R.string.replace : R.string.choose);
+        show(R.id.packs, !busy && installed);
         show(R.id.resume, !busy && partial && parent != null);
         show(R.id.delete, !busy && parent != null && (partial || new File(parent, "game").exists()));
         show(R.id.share, !busy);
@@ -112,9 +119,12 @@ public final class Main extends Activity {
                 } else {
                     File game = new Copy(parent).installed();
                     if (game.exists()) {
-                        String missing = GameFiles.check(game);
+                        GameFiles files = GameFiles.installed(game);
+                        String missing = files.missing();
                         valid = missing == null;
                         note = valid ? getString(R.string.ready) : missingFile(missing);
+                        if (valid && files.packs() > 0)
+                            note += " " + getString(R.string.packs_ready, files.packs());
                     }
                 }
             } catch (IOException | RuntimeException error) {
@@ -147,15 +157,19 @@ public final class Main extends Activity {
         return path.equals(GameFiles.level) ? getString(R.string.level) : getString(R.string.missing, path);
     }
 
-    private void copy(Uri tree, boolean picked) {
+    // Copies the game's files, or with PACKS map packs beside those that are there.
+    private void copy(Uri tree, boolean picked, boolean packs) {
         copy = new Copy(parent);
         checking();
         worker.execute(() -> {
             String note = null;
             try {
-                GameFiles source = new Documents(getContentResolver(), tree).scan();
-                String missing = source.missing();
-                if (missing != null) {
+                Documents documents = new Documents(getContentResolver(), tree);
+                GameFiles source = packs ? documents.scanPacks() : documents.scan();
+                String missing = packs ? null : source.missing();
+                if (packs && source.packs() == 0) {
+                    note = getString(R.string.no_packs);
+                } else if (missing != null) {
                     note = missingFile(missing);
                 } else {
                     if (picked)
@@ -164,9 +178,14 @@ public final class Main extends Activity {
                         forget();
                         preferences.edit().putString("tree", tree.toString()).commit();
                     }
+                    preferences.edit().putBoolean("packs", packs).commit();
                     // The port keeps working maps and saves on internal storage.
                     long reserve = 2L << 30;
-                    copy.run(source, tree.toString(), parent.getUsableSpace() - reserve, this::progress);
+                    long available = parent.getUsableSpace() - reserve;
+                    if (packs)
+                        copy.add(source, tree.toString(), available, this::progress);
+                    else
+                        copy.run(source, tree.toString(), available, this::progress);
                     forget();
                 }
             } catch (Copy.NoRoom error) {
@@ -220,10 +239,10 @@ public final class Main extends Activity {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null)
             return;
-        if (request == PICK && data.getData() != null) {
+        if ((request == PICK || request == PICK_PACKS) && data.getData() != null) {
             parent = getExternalFilesDir(null);
             if (parent != null)
-                copy(data.getData(), true);
+                copy(data.getData(), true, request == PICK_PACKS);
         }
         if (request == PLAY) {
             last = data.getStringExtra("log");

@@ -18,6 +18,8 @@
         <Button android:id="@+id/resume" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/continue_copy" />
         <Button android:id="@+id/choose" android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <Button android:id="@+id/packs" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/packs" />
         <Button android:id="@+id/delete" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/delete" />
         <Button android:id="@+id/share" android:layout_width="match_parent" android:layout_height="wrap_content"
