@@ -56,6 +56,9 @@
 #include "looping_sound_tag_lookup.h"
 #include "sound_effect_tracks.h"
 #include "player_hint_state.h"
+#if GAME_BUILD // the third and the fourth player of a campaign on one screen
+#include "player_relocation.h"
+#endif
 #include "sound_driver_voices_and_fades.h"
 #include "simulation_entity_create.h"
 #include "object_base_type.h"
@@ -1748,6 +1751,9 @@ void __stdcall hs_evaluate_object_visibility(short function_index, long thread_i
 		long object_index = arguments[0];
 		if (object_index != NONE)
 			object_hide_or_show(object_index, *(bool *)&arguments[1]);
+#if GAME_BUILD /* scripts hide two players for a scene: a third and a fourth are hidden too */
+		campaign_players_hide_with_unit(object_index, *(bool *)&arguments[1]);
+#endif
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -2508,6 +2514,9 @@ void __stdcall hs_evaluate_object_place_at_flag(short function_index, long threa
 	if (arguments)
 	{
 		hs_object_apply_cutscene_flag(arguments[0], *(short *)&arguments[1], true, true);
+#if GAME_BUILD /* scripts place two players: a third and a fourth come along */
+		campaign_players_follow_placed_unit(arguments[0]);
+#endif
 		hs_thread_return_value(thread_index, 0);
 	}
 }

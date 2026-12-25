@@ -10,6 +10,9 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include "session_options.h"
+#if GAME_BUILD // how many players a campaign on one screen takes
+#include "campaign_players.h"
+#endif
 
 #define MAXIMUM_CONTROLLERS 4
 
@@ -99,7 +102,11 @@ bool __stdcall session_options_are_valid(const s_session_options *options)
 			ok = ok && options->selected_difficulty >= 0 && options->selected_difficulty < 4;
 			if (options->is_cooperative)
 			{
+#if GAME_BUILD /* three or four on one screen, where the player asks for them */
+				ok = ok && count > 1 && count <= port_campaign_players();
+#else
 				ok = ok && count > 1 && count <= 2;
+#endif
 			}
 			else
 			{

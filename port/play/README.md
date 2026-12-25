@@ -252,7 +252,7 @@ network the online service and system link end at a message that there is no
 connection, as on a console with no cable. `port/menus/README.md` goes much
 further into the lobbies.
 
-### The campaign for two players on one copy
+### The campaign for two and more players on one copy
 
     python3 port/play/run.py --script split-campaign --drive --difficulty easy \
         --seconds 3600 --every 15 --png --no-trace --data FOLDER --xbe FILE --name two
@@ -261,21 +261,20 @@ The split screen lobby opens on a custom game; the fourth row of its settings sw
 it to the campaign for two, whose first level is the third of the list. With
 `--drive-opt resume=GOAL` the driver chooses that goal's level from the lobby's own
 list, which offers what the first player's profile has come to. It plays the first
-player as in the campaign for one. The second (`driver/second_player.py`) walks after
-it, takes a seat beside it where the game offers one, flies a vehicle of its own after
-it, and never shoots, so a run shows what the game does with somebody who is only there.
-The log tells each time it falls or a script puts it somewhere.
+player as in the campaign for one. The second (`driver/other_player.py`) walks after
+it, takes a seat beside it where the game offers one, flies a vehicle of its own, and
+never shoots, so a run shows what the game does with somebody who is only there. So do a
+third and a fourth (`--drive-opt players=4`), but on foot where the first two fly. The
+log tells each time one falls or a script puts it somewhere.
 
-A player who falls comes back beside the other after some seconds, once no
-enemy is near that one. When both have fallen, on legendary one, the level goes
-back to its last checkpoint. A player left far behind is put beside the other
-where the level goes over to its next structure. Some scripts go on only once
-both stand in one volume (`FOR_BOTH`, and `both` in `levels/later.py`: on the third,
-fourth, sixth, seventh, ninth, tenth and fourteenth level); the first player
-stands there until the second is in, and at the edge of a hole until the second
-is near. Either one's pause screen holds the game for both, and its last entry
-leaves without saving, for the title screen: the game keeps no save of a
-campaign for two. A gamepad pulled out is asked for by its port.
+A player who falls comes back beside another after some seconds, once no enemy is near
+that one. When all have fallen, on legendary one, the level goes back to its last
+checkpoint. A player left far behind is put beside another where the level goes over to
+its next structure. Some scripts go on only once all stand in one volume (`FOR_BOTH`, and
+`both` in `levels/later.py`: on the third, fourth, sixth, seventh, ninth, tenth and
+fourteenth level); the first player stands there until the others are in, and at the edge
+of a hole until they are near. Each one's pause screen holds the game for all; its last
+entry leaves for the title screen without a save. A gamepad pulled out is asked for by its port.
 
 ### System link with two copies
 
@@ -364,7 +363,7 @@ it). What the driver knows of the run is in the dictionary `s`, its options in `
 | `retreat.py`, `set_backs.py` | the shield, and the stand after a set back |
 | `boarding.py`, `driving.py`, `flying.py` | into a vehicle, along a road, through the air |
 | `later_play.py`, `later_steps.py`, `later_rides.py`, `planned_walk.py`, `conditions.py` | the eighth to the fifteenth level: their steps, their vehicles, the walk along the planner's ways, and what a step waits for |
-| `second_player.py`, `two_players.py` | the second player of a campaign for two, who walks after the first |
+| `other_player.py`, `shared_campaign.py` | the second player of a campaign on one copy, and a third and a fourth, who walk after the first; what the driver does for them |
 | `levels/level2.py` to `level7.py`, `level5_platform.py`, `level7_top.py`, `later.py` | one level each: goals, ways, weapons, cover, and the waits that only it has |
 
 ### The driver's rules
@@ -462,6 +461,7 @@ the run. The ones a person may want:
 | --- | --- | --- |
 | `resume` | none | the goal before which a kept save stands, by its number or its name (`cut7`), or a level's first goal to begin it by the level list: 1079 the fourth, 2003 the fifth, 3003 the sixth, 4013 the seventh, and for the later ones the first goal in `levels/later.py`'s lists (5008 the eighth) |
 | `menus` | set by `run.py` | the way through the menus and the difficulty: `new:easy`, `saved`, `levels:easy` |
+| `players` | 2 | how many play the campaign on one copy (`split-campaign`); 3 and 4 set `HALO2_PORT_CAMPAIGN_PLAYERS` |
 | `skip`, `level2` | 1, 1 | the closing scenes skipped with the A button; the second level's tests, lift and volume 3 done by the driver |
 | `save_at`, `save_by` | none | goals before which the driver saves the game and goes on (`--keep-saves` sets it to 2); a second of the run at which it saves |
 | `ways` | none | a file of ways in `port/winplay`'s form in place of the known ones |
@@ -892,7 +892,7 @@ need no game data, clear every data setting first, and can run side by side.
 | `driver_fight.py`, `driver_weapons.py`, `driver_retreat.py` | whom it fights and when, its steps, its aim against the game's sums, its rounds, its cover |
 | `driver_levels.py`, `driver_level4.py`, `driver_level5.py`, `driver_level6.py`, `driver_level7.py`, `driver_level7_top.py`, `driver_vehicles.py` | the third to the seventh level: each one's start, its known ways one after the other, and its waits on made-up readings; riding and tipping over |
 | `driver_later.py` | the eighth to the fifteenth: every goal once, every step and condition a known one; the walk over the planner's answers, its jumps and its wide turns |
-| `driver_menus.py`, `driver_two.py` | the menu presses on made-up screens, each of them lost once; the second player round a wall, over a curb, in a scene, after a fall and a set back, and in a vehicle |
+| `driver_menus.py`, `driver_two.py` | the menu presses on made-up screens, each of them lost once, for one to four players; the second player round a wall, over a curb, in a scene, after a fall and a set back, and in a vehicle |
 | `common.py`, `worlds.py` | no checks: what the others share, and the made-up worlds |
 
 A made-up world is no proof of a level: a rule counts as shown when a run has

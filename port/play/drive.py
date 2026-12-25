@@ -35,9 +35,9 @@ from driver.runs import Runs  # noqa: E402
 from driver.saves import QUIT_LINES, SAVE_GOALS, Saves  # noqa: E402
 from driver.search import Search  # noqa: E402
 from driver.set_backs import SetBacks  # noqa: E402
+from driver.shared_campaign import SharedCampaign  # noqa: E402
 from driver.shooting import Shooting  # noqa: E402
 from driver.steps import Steps  # noqa: E402
-from driver.two_players import TwoPlayers  # noqa: E402
 from driver.view import View  # noqa: E402
 from driver.walk import Walk  # noqa: E402
 from driver.watches import HELD, POOL, WATCHES, charged, magazine_specs, rounds, triple, weapon_specs  # noqa: E402
@@ -54,7 +54,7 @@ from driver.levels.level7_top import Top  # noqa: E402
 
 class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
              Walk, Search, View, Enemies, Fight, Steps, Aim, Shooting, Weapons, Retreat, Runs, Objects, Boarding,
-             Driving, Flying, TwoPlayers, Level2, Level3, Level4, Level5, Platform, Level6, Level7, Top, LaterPlay,
+             Driving, Flying, SharedCampaign, Level2, Level3, Level4, Level5, Platform, Level6, Level7, Top, LaterPlay,
              Conditions, LaterSteps, PlannedWalk, LaterRides):
     """One run's driver. What it knows of the run is in the dict s, and its options are in the dict o (options.py)."""
 
@@ -165,7 +165,7 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         self.status(seconds, tick, count, pos)
         if not self.pass_film(seconds, reads) and self.o["menus"] and not s.get("menus_done"):
             self.menus(seconds, tick, reads)
-        self.lead_other(seconds, tick, reads, pos)
+        self.lead_others(seconds, tick, reads, pos)
         self.tell_game_state(seconds, tick, reads, pos)
         self.first_scenes(seconds, tick, count, pos)
         self.second_level(seconds, tick, count, reads, pos, fw, scripts)

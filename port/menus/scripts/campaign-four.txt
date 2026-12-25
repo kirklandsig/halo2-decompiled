@@ -1,0 +1,64 @@
+# port/menus/scripts/campaign-four.txt: a scripted gamepad (port/runtime's
+# format) for the campaign with four players on one screen, which the setting
+# HALO2_PORT_CAMPAIGN_PLAYERS=4 allows: the campaign options' second entry (the
+# cooperative game), the three other gamepads' sign-in one after the other, the
+# lobby's level and difficulty, the start; past the opening scene into the
+# level's play, each player's pause screen, back to the last save by the fourth
+# player, and quit. Each step's comment names the screen the press is meant
+# for and, in brackets, the screen id the game source gives it, with the row in
+# focus; what stands in braces is a reading the runner makes before the step
+# (port/menus/README.md). Needs the player's executable for the physics
+# library's start-up values.
+# menus: --seconds 2400 --game-start --campaign --cache menus-campaign --ends any
+# menus: --env HALO2_PORT_CAMPAIGN_PLAYERS=4
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+180   pad 2 plug              # [any]: the second gamepad goes into port 2
+185   pad 3 plug              # [any]: the third gamepad goes into port 3
+190   pad 4 plug              # [any]: the fourth gamepad goes into port 4
+202   press a-button 8        # main menu [0x6 1/5]: A on the campaign
+227   tap dpad-down           # campaign options [0xda 1/2]: focus to the second entry (a cooperative game)
+239   press a-button 8        # campaign options [0xda 2/2]: A on it: the sign-in
+264   pad 2 press a-button 8  # sign-in [0x1e]: the second gamepad's A: its own profile choice
+289   pad 2 press a-button 8  # choose profile [0xa 1/2]: the second player's A on the new profile (the first entry)
+314   pad 2 press start-button 8 # profile name keyboard [0xa7 41/47]: the second player's start (the offered name)
+339   pad 2 press b-button 8  # profile edit menu [0x26 1/6]: the second player's B closes its new profile's menu
+364   pad 3 press a-button 8  # sign-in [0x1e]: the third gamepad's A: its own profile choice
+389   pad 3 press a-button 8  # choose profile [0xa 1/2]: the third player's A on the new profile (the first entry)
+414   pad 3 press start-button 8 # profile name keyboard [0xa7 41/47]: the third player's start (the offered name)
+439   pad 3 press b-button 8  # profile edit menu [0x26 1/6]: the third player's B closes its new profile's menu
+464   pad 4 press a-button 8  # sign-in [0x1e]: the fourth gamepad's A: its own profile choice
+489   pad 4 press a-button 8  # choose profile [0xa 1/2]: the fourth player's A on the new profile (the first entry)
+514   pad 4 press start-button 8 # profile name keyboard [0xa7 41/47]: the fourth player's start (the offered name)
+539   pad 4 press b-button 8  # profile edit menu [0x26 1/6]: the fourth player's B closes its new profile's menu
+564   press a-button 8        # sign-in [0x1e]: A goes on (four controllers signed in)
+589   tap dpad-right          # the campaign's lobby [0xe 1/2]: focus right to its second entry (the squad settings)
+601   press a-button 8        # the campaign's lobby [0xe 2/2]: A on the second entry
+626   press a-button 8        # squad settings [0x17 1/3]: A on the level
+651   press a-button 8        # select level [0xb 1/?]: A on the only level offered (back to the lobby)
+676   press a-button 8        # the campaign's lobby [0xe 2/2]: A on the second entry
+701   tap dpad-down           # squad settings [0x17 1/3]: focus to the difficulty
+713   press a-button 8        # squad settings [0x17 2/3]: A on it
+738   tap dpad-up             # choose difficulty [0xc 2/4]: focus to the first
+750   press a-button 8        # choose difficulty [0xc 1/4]: A sets it (back to the lobby)
+775   tap dpad-left           # the campaign's lobby [0xe 2/2]: focus left to the start entry
+787   press a-button 8        # the campaign's lobby [0xe 1/2]: A on the start entry: the countdown
+level mark                    # [any]: the game's level begins (its tick 0)
++60   tap dpad-up             # in the level [any]: a press the level has no use for {campaign plays 0}
++60   tap dpad-up             # in the opening scene [any]: the runner's A presses go past it, to the level's play {campaign skips}
++60   tap start-button        # in the level [any]: the first player's start opens the pause screen
++15   tap a-button            # pause screen [0x12 1/5]: A on resume closes it
++15   pad 2 tap start-button  # in the level [any]: the second player's start opens the pause screen
++15   pad 2 tap a-button      # pause screen [0x12 1/5]: A on resume closes it
++15   pad 3 tap start-button  # in the level [any]: the third player's start opens the pause screen
++15   pad 3 tap a-button      # pause screen [0x12 1/5]: A on resume closes it
++15   pad 4 tap start-button  # in the level [any]: the fourth player's start opens the pause screen {campaign saved}
++15   pad 4 tap dpad-down     # pause screen [0x12 1/5]: the fourth player's focus to the second entry (back to the last save)
++5    pad 4 tap a-button      # pause screen [0x12 2/5]: the fourth player's A: the level goes back to its last save
++15   tap start-button        # in the level [any]: start opens the pause screen {campaign reverted}
++15   tap dpad-up             # pause screen [0x12 1/5]: up from the first entry wraps to the last (quit)
++5    tap a-button            # pause screen [0x12 5/5]: A on quit: its dialog
++15   tap dpad-up             # dialog, quit with several players [0x7 2/2]: focus to the first choice (it opens on the second)
++5    tap a-button            # dialog, quit with several players [0x7 1/2]: A quits
++60   tap dpad-left           # out of the level [any]: where the way out leads

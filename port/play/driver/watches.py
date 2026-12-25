@@ -3,6 +3,7 @@
 link.py's own form: NAME= names a value that later places use, ->OFF follows a pointer, :floatN and :N read N floats
 or an N-byte integer. `reads` below is always the dict {place: value} that link.py gives with a look, a float
 place's value as its bytes."""
+import collections
 import math
 import struct
 
@@ -144,15 +145,22 @@ def switch_spec(i):
     return "g_scenario->0x134->0x%x:6" % (0xe * i)
 
 
-# ---- the second player's unit (a player's record is 0x21c bytes), where it is and looks; what it sits in, the seat,
-# where that is (a seated unit's own place is one in its vehicle) and what that is on, for a gun is a thing of its own;
-# and what the game offers it to use where it stands and looks (player_find_interaction_target)
-INDEX2, OBJECT2 = "unit2=g_player_records->0x44->0x248", "g_object_headers->0x44->8+[unit2&0xffff]*12->"
-PLACE2, FACING2, RIDE2, SEAT2 = OBJECT2 + "0x64:float3", OBJECT2 + "0x18c:float3", "ride2=" + OBJECT2 + "0x14", \
-        OBJECT2 + "0x1fc:2"
-RIDE_PLACE2, RIDE_ON2 = ("g_object_headers->0x44->8+[ride2&0xffff]*12->" + field for field in ("0x64:float3", "0x14"))
-OFFER2 = "g_player_control_globals->0x114"
-READS2 = [INDEX2, PLACE2, FACING2, RIDE2, SEAT2, RIDE_PLACE2, RIDE_ON2, OFFER2]
+# ---- the players after the first: each one's unit, where it is and looks; what it sits in, the seat, where that is (a
+# seated unit's own place is one in its vehicle) and what that is on, for a gun is a thing of its own; and what the game
+# offers it to use where it stands and looks (player_find_interaction_target)
+OtherReads = collections.namedtuple("OtherReads", "index place facing ride seat ride_place ride_on offer")
+OTHER_PADS = 2, 3, 4                                    # their gamepads
+
+
+def other_specs(pad):
+    """The places of the player with that gamepad. A player's record has 0x21c bytes, and its part of the players'
+    controls 0x94."""
+    unit, ride = ("g_object_headers->0x44->8+[%s%d&0xffff]*12->" % (name, pad) for name in ("unit", "ride"))
+    return OtherReads(index="unit%d=g_player_records->0x44->0x%x" % (pad, 0x2c + 0x21c * (pad - 1)),
+                      place=unit + "0x64:float3", facing=unit + "0x18c:float3", ride="ride%d=%s0x14" % (pad, unit),
+                      seat=unit + "0x1fc:2", ride_place=ride + "0x64:float3", ride_on=ride + "0x14",
+                      offer="g_player_control_globals->0x%x" % (0x80 + 0x94 * (pad - 1)))
+
 
 # devices by their script object number: doors, lifts and controls that a goal waits for or the log tells of. 467 is
 # the third level's control
@@ -264,6 +272,7 @@ WATCHES = ([UNIT_INDEX, PLACE, FACING, UNIT + "0x30:float3", VOLUMES,
            + [FLAGS[k] for k in sorted(FLAGS)] + [FLAG_COUNT, SWITCHES]
            + [switch_spec(i) for i in range(SWITCH_RECORDS)] + [DIFFICULTY, CHECKPOINT] + look.READS +
            [GAME_STATE, SCENE] + MENU_READS + list(FILM_READS)
-           + [w for n in DEVICES_WATCHED for w in device_specs(n)] + READS2
+           + [w for n in DEVICES_WATCHED for w in device_specs(n)]
+           + [w for pad in OTHER_PADS for w in other_specs(pad)]
            + [TEAM] + [w for i in range(ACTORS_WATCHED) for w in actor_specs(i)]
            + [w for i in range(ACTORS_WATCHED) for w in sight_specs(i)])

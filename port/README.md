@@ -9,7 +9,8 @@ is in this repository.
 shows and plays the game as the console did: the console's picture, enlarged to your window and no
 finer or wider, 30 pictures a second, the console's rules and menus, and no options the console did
 not have. The few settings there are tell it about your PC: where your files are, a window or the
-full screen, the devices, the keys. Others are welcome to build on it and to add what this port
+full screen, the devices, the keys. One is an experiment, off by itself: a campaign on one screen
+for three or four. Others are welcome to build on it and to add what this port
 leaves out, under the terms of the [LICENSE](../LICENSE).
 
 The game's source is not changed for it. What the console gave the game comes from the folders here:
@@ -26,7 +27,7 @@ work](#first-steps-for-work) and all that follows it.
 | | |
 | --- | --- |
 | The menus | all of them, with profiles, settings, game types and the lobbies |
-| The campaign | fifteen levels with scenes and saves, alone or in split screen for two. The [driver](play/README.md) finished the first seven on easy. Runs of the last eight used test settings and help with movement |
+| The campaign | fifteen levels with scenes and saves, alone or in split screen for two (as an experiment for three or four, by a [setting](#settings)). The [driver](play/README.md) finished the first seven on easy. Runs of the last eight used test settings and help with movement |
 | Split screen | up to four players on one PC, a gamepad each or the keyboard for player one |
 | System link | up to four players per copy, sixteen in all (for example, twelve on three PCs). Two Windows PCs have played together. Tests on one PC mix Linux and Windows copies ("System link", below) |
 | Sound and music | stereo or six speakers. The music needs a decoder your system has or can install |
@@ -198,8 +199,8 @@ The console's own drives are folders on the PC. All of them lie in one place:
 - **Saves of an older version go on**, campaigns too, from Linux to Windows as well: the game makes
   anew, after each load, whatever in a save belongs to one build. The oldest tried are of 2026-12-19.
   Where a version cannot take a campaign, its level begins at the start, and nothing says why.
-- **A campaign for two keeps no place in a level**, as on a console: what stays is how far each of the
-  two has come. A campaign saved alone is still there afterwards.
+- **A campaign for two or more keeps no place in a level**, as on a console: what stays is how far each of
+  them has come. A campaign saved alone is still there afterwards.
 - One game at a time uses a folder. A second one says so and ends. Two on one PC need a folder
   each: `HALO2_PORT_ROOT`, or an empty folder `drives` beside one's program.
 
@@ -309,6 +310,8 @@ below, each switched off by a `#` in front. To change one, open the file with an
 | `HALO2_PORT_GAMEPADS` | `0`: no gamepad of the PC is looked for | `1` |
 | `HALO2_PORT_GAMEPAD_SWAP_XY` | `1`: X and Y the other way round; `0`: never; unset: as each kind of pad needs it |  |
 | `HALO2_PORT_GAMEPAD_MAP`, `HALO2_PORT_GAMEPAD_MAP_FILE` | lines for a pad of another layout, in the form of SDL's list of game controllers; the same in a file |  |
+| **The campaign on one screen (`runtime/`)** | | |
+| `HALO2_PORT_CAMPAIGN_PLAYERS` | Experimental: `3` or `4` players in a campaign on one screen; `2`: the original game. It is for the first cooperative levels: friends played by the computer mostly overlook players three and four, and the later levels were not tried | `2` |
 | **The log (`runtime/`)** | | |
 | `HALO2_PORT_LOG` | `0`: no log on Linux, and no message windows on either system | `1` |
 | `HALO2_PORT_LOG_MB` | how long the log may get, 1 to 2000 MB (`0`: no limit); past it the middle is left out | `8` |
@@ -781,6 +784,7 @@ Wine program beside them. No test makes a Wine folder, brings one up to date or 
 | `python3 port/compat/same_code.py COMMIT` | no test, a comparison for a clean-up of the game's source: whether every function still makes the same code for the port as COMMIT's source does |
 | `python3 port/compat/evaluation_order_test.py` | that no result of the game's source depends on which part of an expression is worked out first, which C++ leaves to the compiler |
 | `python3 port/compat/assembly_carry_test.py` | that a register one of the game's assembly blocks sets reaches the next block, which clang does not promise; run it with a new compiler |
+| `python3 port/compat/campaign_players_test.py` | the campaign for three or four on one screen, on a made-up game: how many players its options may have, beside whom one begins, who follows or is hidden with the players a level's script knows; and that without the setting nothing changes |
 | `python3 port/compat/reciprocal_test.py`, `port/compat/replaced_names_test.py` | the tables of approximate reciprocals, against the processor's own, and the routines the game's assembly blocks call; that the port's function is kept where the game has a body of the same name. `reciprocal_test.py --windows` runs the routines as Windows programs under Wine |
 | `python3 port/compat/x86_in_c_test.py` | that what stands in for x86 on ARM ("Another processor: ARM") answers like the game's `__asm` blocks and the PC's vector instructions, bit for bit, for a million inputs each; `--every` takes all 2^32 floats where a body has one input; `--arm` runs what stands in on ARM too, in an emulator |
 | `python3 port/compat/not_x86/same_answers.py`, `arm64_test.py` there | that 13,029 of the game's functions, called one by one with made-up values, answer on 32-bit and 64-bit ARM (in an emulator) as on a PC; that the game's kind of 64-bit code and ordinary C understand each other's calls |
@@ -866,6 +870,7 @@ The numbers are the same. Each line says what to do, then what should happen. Th
 - **31. The virus scanner.** If Windows says that it found a threat, or halo2-port.exe is gone from the folder, leave the scanner on and take nothing back yet. In a command prompt type certutil -hashfile "%USERPROFILE%\Downloads\NAME.zip" SHA256, with the ZIP file's own name and place, and compare the checksum with the one on the release page. If they differ, delete the ZIP file and the folder. If they are the same, the ZIP file is the one that was put there; that is no promise that it is safe, and the choice is yours. The file is in Windows Security under Protection history, with Restore among its actions. A threat's name that ends in !ml is a guess: send that name with your report.
 - **32. Aiming with the mouse itself.** Put HALO2_PORT_WINDOW_MOUSE_AIM = 1 into settings.txt and play a level with a mouse. The same way on the desk turns the view by the same angle, whether the hand goes slowly or quickly. The view does not jump when a menu closes, a level begins or the window is clicked again, and it is steady while you aim through a scope.
 - **33. The wide picture.** With a wide display, 16:9, take the # away from HALO2_PORT_WIDESCREEN in settings.txt, put 1 behind its =, start the game and press F11. The picture fills the display with no bars. In a level the people and the wheels have their right shape, a scene has no bars above and below, and two players on one screen sit side by side. The menus, the letters and the display over a level are a third wider than usual: so they were on the console.
+- **34. The campaign for four.** This one is an experiment. Take the # away from HALO2_PORT_CAMPAIGN_PLAYERS in settings.txt, put 4 behind its =, and start the game with three gamepads beside the keyboard, or with four. Choose the campaign, there the cooperative game, let each player press A and choose a profile, and play the first level. All four begin together, are still together when the level goes on to its next part, and come back beside each other when they fall. Tell us what went wrong: who was left behind, stuck or without a picture, and what you all did just before.
 
 ## What is not done
 
@@ -886,7 +891,8 @@ The numbers are the same. Each line says what to do, then what should happen. Th
 - **Libraries are replaced, not decompiled.** Where the port's own differs, this page says so.
 - **The port shows and plays what the console did.** What makes the picture finer, the frame rate
   higher or the game another one does not go in. A setting for the player is for what a PC needs
-  and the console did not have. A switch that only a test needs is a variable.
+  and the console did not have. An experiment that the maintainer asks for is off by itself, and its
+  words begin with "Experimental". A switch that only a test needs is a variable.
 - **A setting is one line of `runtime/settings_table.h`.** The player's file, the check of its values
   and the two tables of this page come from there (`settings_test.py --write` puts them here). C code
   reads it with `port_setting` (`runtime/host_settings.h`), Python with `runtime/settings.py`.

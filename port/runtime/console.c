@@ -137,6 +137,14 @@ int port_video_fifty(void)
 	return port_XGetVideoStandard() == 3 && !(port_XGetVideoFlags() & 0x40);
 }
 
+/* how many players one screen's campaign takes: the original's two, or three or four
+   where $HALO2_PORT_CAMPAIGN_PLAYERS asks for them (include/campaign_players.h) */
+long PORT_HOST_CALL port_campaign_players(void)
+{
+	const unsigned long players = port_setting_number("HALO2_PORT_CAMPAIGN_PLAYERS", 2);
+	return players == 3 || players == 4 ? (long)players : 2;
+}
+
 /* the game region: $HALO2_PORT_GAME_REGION, else North America (1) */
 PORT_EXPORT(XGetGameRegion, "_XGetGameRegion@0");
 DWORD WINAPI port_XGetGameRegion(void)

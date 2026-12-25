@@ -1244,6 +1244,11 @@ bool __stdcall player_spawn_unit(long player_index)
 
 			player_get_representation(player_index, &tag_index, &third_person);
 			short location_index = (short)player_choose_spawn_location(player_index, tag_index, true, false);
+#if GAME_BUILD /* a level has two starting places: a third and a fourth player begin beside a teammate */
+			long teammate_unit_index = location_index == NONE ? campaign_find_unit_to_start_beside(player_index) : NONE;
+			if (teammate_unit_index != NONE)
+				location_index = 0;
+#endif
 			if (location_index != NONE && tag_index != NONE)
 			{
 				s_players_globals *globals = players_get_globals();
@@ -1329,6 +1334,13 @@ bool __stdcall player_spawn_unit(long player_index)
 						}
 					}
 					result = true;
+#if GAME_BUILD // from the first starting place, where the unit was made, to the teammate
+					if (teammate_unit_index != NONE)
+					{
+						point3f position = ((s_object_common_datum *)object_get_unchecked(teammate_unit_index))->bounds_center;
+						result = player_teleport_biped(player_index, teammate_unit_index, &position);
+					}
+#endif
 				}
 			}
 		}

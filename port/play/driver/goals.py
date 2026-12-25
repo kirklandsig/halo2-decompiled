@@ -51,7 +51,7 @@ class Goals:
                 or not s.get("restored") and self.board(tick, reads, pos, fw)
                 or self.in_danger(seconds, tick, pos, fw, goal, volume)
                 or self.restored(seconds, tick, pos)
-                or self.waits_for_other(seconds, tick, reads, pos, fw)):
+                or self.waits_for_others(seconds, tick, reads, pos, fw)):
             return
         if s.get("later"):
             self.later_walk(seconds, tick, reads, pos, fw, goal)
@@ -170,8 +170,8 @@ class Goals:
             return False
         return goal != 17 or not any(self.sees(a) and math.dist(a[3], pos) <= 7.0 for a in foes)
 
-    def waits_for_other(self, seconds, tick, reads, pos, fw):
-        """The stand in a volume that waits for both players."""
+    def waits_for_others(self, seconds, tick, reads, pos, fw):
+        """The stand in a volume that waits for both players, as long as another one is not in it."""
         if not self.both(seconds, tick, reads, pos):
             return False
         if self.s.get("later"):

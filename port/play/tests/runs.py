@@ -394,6 +394,12 @@ def driver_dry_run_and_beside():
     assert settings["drive"] == {"opts": ["charge=2", "menus=new"], "held": settings["drive"]["held"], "replaced": 22}
     assert settings["drive"]["held"] > 100
     assert not os.path.exists(followed), "a dry run writes no file"
+    # more than two players: the game's own setting for them, and none of it for two
+    for players in ("2", "3", "4"):
+        _, text = capture(["--script", "split-campaign", "--name", "drv", "--out", out, "--drive", "--drive-opt",
+                           "players=" + players, "--dry-run"])
+        told = "HALO2_PORT_CAMPAIGN_PLAYERS=" + players in line(text, "run environment: ")
+        assert told == (players != "2"), text
     for bad in (["--drive"], ["--script", "campaign", "--drive-opt", "cell=2"],
                 ["--script", "tutorial", "--drive", "--drive-opt", "nothing=1"],
                 ["--script", "tutorial", "--drive", "--link-arg=--sample-module=x.py"]):
@@ -459,7 +465,8 @@ def driver_dry_run_and_beside():
     assert side.made == 3 and side.driver.made_line == 3 and side.driver.o["cell"] == 2.0
     assert side.driver.held == ["+1t stick left 0 0"] and side.driver.s["prev_tick"] == 77, side.driver.s
     side.driver.s["kept"] = 5
-    side.driver.beside_me().trail, side.driver.beside_me().falls = [(1.0, 2.0, 3.0)], 4
+    two = side.driver.beside_me()[0]
+    two.trail, two.falls = [(1.0, 2.0, 3.0)], 4
     first_driver = side.driver
     with open(mine, "a") as f:
         f.write("\nMARK = 1\n")
@@ -467,7 +474,7 @@ def driver_dry_run_and_beside():
     view.errors, view.seconds = [], 2.0
     mod.sample(view)
     assert side.driver is not first_driver and side.driver.s["kept"] == 5 and side.made == 3
-    two, was = side.driver.beside_me(), first_driver.beside_me()
+    two, was = side.driver.second, first_driver.second
     assert two is not was and (two.trail, two.falls) == ([(1.0, 2.0, 3.0)], 4) and \
             two.log == side.driver.log != was.log, vars(two)
     # (the file loaded again adds its watches, once)

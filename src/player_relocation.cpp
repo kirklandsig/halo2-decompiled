@@ -23,6 +23,9 @@
 #include "moving_platform_velocity.h"
 #include "havok_world.h"
 #include "simulation_entity_create.h"
+#if GAME_BUILD // how many players a campaign on one screen takes
+#include "campaign_players.h"
+#endif
 
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect);
 
@@ -47,6 +50,78 @@ bool player_teleport_biped(long player_index, long target_index, point3f const *
 	}
 	return result;
 }
+
+#if GAME_BUILD // a campaign on one screen for three or four, whose levels and scripts are made for two
+static bool campaign_takes_more_than_two_players()
+{
+	return g_current_game_options->state == 1 && port_campaign_players() > 2;
+}
+
+static void players_iterator_begin(s_data_datum_iterator *iterator)
+{
+	iterator->data = g_player_records;
+	iterator->index = NONE;
+	iterator->datum_index = NONE;
+}
+
+static long next_player_unit(s_data_datum_iterator *iterator)
+{
+	while (data_datum_iterator_next(iterator))
+		if (((s_player_datum *)iterator->datum)->unit_index != NONE)
+			return ((s_player_datum *)iterator->datum)->unit_index;
+	return NONE;
+}
+
+/* A level has starting places for two players. For one who finds none free in a campaign of three or four: the
+   unit of the first teammate who has one, or NONE. */
+long campaign_find_unit_to_start_beside(long player_index)
+{
+	if (!campaign_takes_more_than_two_players())
+		return NONE;
+	s_data_datum_iterator iterator;
+	players_iterator_begin(&iterator);
+	long unit_index = next_player_unit(&iterator);
+	return iterator.datum_index == player_index ? next_player_unit(&iterator) : unit_index;
+}
+
+/* Scripts know two players: the first two units in the list of the players' units, which has the last player first
+   (object_list_from_players). Gives the players before those two, if the unit is a player's, and their number. */
+static long campaign_players_unknown_to_scripts(long unit_index, long players[MAXIMUM_CAMPAIGN_PLAYERS])
+{
+	if (!campaign_takes_more_than_two_players())
+		return 0;
+	s_unit_record *unit = (s_unit_record *)object_try_get(unit_index, 3);
+	if (!unit || unit->controlling_player == NONE)
+		return 0;
+	s_data_datum_iterator iterator;
+	long count = 0;
+	players_iterator_begin(&iterator);
+	while (count < MAXIMUM_CAMPAIGN_PLAYERS && next_player_unit(&iterator) != NONE)
+		players[count++] = iterator.datum_index;
+	return count > 2 ? count - 2 : 0;
+}
+
+// Puts the players whom scripts do not know beside a player's unit that a script has put at a place.
+void campaign_players_follow_placed_unit(long unit_index)
+{
+	long players[MAXIMUM_CAMPAIGN_PLAYERS];
+	long count = campaign_players_unknown_to_scripts(unit_index, players);
+	for (long i = 0; i < count; i++)
+	{
+		point3f position = ((s_object_common_datum *)object_try_get(unit_index, 3))->bounds_center;
+		player_teleport_biped(players[i], unit_index, &position);
+	}
+}
+
+// Hides or shows them with a player's unit that a script has hidden for a scene or shown again.
+void campaign_players_hide_with_unit(long unit_index, bool hidden)
+{
+	long players[MAXIMUM_CAMPAIGN_PLAYERS];
+	long count = campaign_players_unknown_to_scripts(unit_index, players);
+	for (long i = 0; i < count; i++)
+		object_hide_or_show(PLAYER_DATUM_AT(players[i])->unit_index, hidden);
+}
+#endif
 
 // After a BSP switch, leaves riders on the target's root object in place. Other riders try the alternate
 // position with an eligible vehicle or request an exit. If placement on foot fails, requests an immediate
