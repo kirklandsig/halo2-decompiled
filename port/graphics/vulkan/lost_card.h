@@ -210,6 +210,9 @@ static void port_vk_release_drawing(void)
 	port_vk_pipeline_table = NULL;
 	port_vk_pipeline_count = 0;
 	PORT_VK_GO(vkDestroySampler, port_vk_the_sampler);
+	for (i = 0; i < port_vk_sampler_count; i++)
+		PORT_VK_GO(vkDestroySampler, port_vk_samplers[i].sampler);
+	port_vk_sampler_count = 0;
 	/* (the kept sets go with their pools) */
 	for (i = 0; i < PORT_VULKAN_SUBMITS; i++)
 		PORT_VK_GO(vkDestroyDescriptorPool, port_vk_descriptor_pools[i]);

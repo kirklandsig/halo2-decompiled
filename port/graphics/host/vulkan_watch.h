@@ -164,7 +164,7 @@ extern int order_on, last_order_on;   /* the ordered read of the target */
 extern uint32_t asked_version;   /* of the instance */
 extern unsigned long serials_given, samplers_live;
 extern double option_memory_mb, option_seen_mb;
-extern uint32_t option_layers;
+extern uint32_t option_layers, option_lanes;
 extern unsigned long calls_failed, allocations_most, allocations_live, allocations_made, submissions_made;
 extern double megabytes_live, megabytes_most;
 extern long seen_buffers;   /* buffers put into the fourth kind of memory */

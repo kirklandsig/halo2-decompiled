@@ -139,9 +139,10 @@ int port_vulkan_clear_depth(struct port_target const *target, DWORD x, DWORD y, 
 			memset(&attachment, 0, sizeof(attachment));
 			attachment.aspectMask = ((aspects & 1) ? VK_IMAGE_ASPECT_DEPTH_BIT : 0) |
 				((aspects & 2) ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
-			attachment.clearValue.depthStencil.depth = port_vulkan_depth_fraction(word >> 8, port_vk_depth_float);
+			attachment.clearValue.depthStencil.depth = port_vk_depth_held(image, word >> 8);
 			attachment.clearValue.depthStencil.stencil = word & 0xffu;
 			port_vk_clear_rectangle(image, &attachment, x, y, width, height);
+			image->clear_depth = word >> 8;
 			if (image->shadow)
 				port_vk_shadow_clear(image, x, y, width, height,
 					((aspects & 1) ? 0xffffff00u : 0) | ((aspects & 2) ? 0xffu : 0), word);

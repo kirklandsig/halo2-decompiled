@@ -182,6 +182,8 @@ struct port_vulkan_image
 {
 	int used;
 	int depth;                           /* the depth and stencil buffer */
+	int over_w;                          /* it holds one over the word (the lighter way: port_vk_depth_kind) */
+	DWORD clear_depth;                   /* the depth word of the clear that waits */
 	int swizzled;                        /* a swizzled colour target: the memory holds the pixels in
 	                                        bitmap_get_swizzled_offsets's order, the image, the buffer and the kept copy in
 	                                        rows of pitch (width * 4) */

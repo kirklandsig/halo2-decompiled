@@ -1,0 +1,139 @@
+/* port/graphics/vulkan/light_reads.h: the lighter way's textures: the card's own samplers, and what makes a
+   filtered texel the game's value */
+
+/* a sampler as a stage's states ask for it. numbers: port_stage_lod_numbers's,
+   from the level bias on */
+struct port_vk_sampler_state
+{
+	uint32_t magnified, minified, between, address[3], border, reads;
+	float bias, least, most;
+};
+#define PORT_VK_SAMPLERS 256             /* (the game's own states make some twenty) */
+static struct
+{
+	struct port_vk_sampler_state state;
+	VkSampler sampler;
+} port_vk_samplers[PORT_VK_SAMPLERS];
+static int port_vk_sampler_count;
+
+static uint32_t port_vk_address_mode(DWORD mode)
+{
+	return mode == 1 ? VK_SAMPLER_ADDRESS_MODE_REPEAT : mode == 2 ? VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT :
+		mode == 4 ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+}
+
+/* the border colours every card has are black, clear or not, and white. (White
+   has one alpha there: the objects' shadows, which lie on the ground within a
+   white border, ask for another and never use it) */
+static uint32_t port_vk_border_colour(DWORD word)
+{
+	if (word & 0xffffffu)
+		return VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
+	return word >> 24 ? VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK : VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+}
+
+/* Whether a read has to be made by hand, as the exact way makes it: a target's
+   bytes under the colour sign (graphics_shader_light.c says why), and a flat
+   texture with a border of another colour than those. It reads level 0. target:
+   the image is a render target's own */
+static int port_vk_light_by_hand(struct port_sampler const *s, int target)
+{
+	DWORD const black = s->border == 0 || s->border == 0xff000000u, white = (s->border & 0xffffffu) == 0xffffffu;
+	if (s->signs & 15)
+		return target;
+	return (s->address_u == 4 || s->address_v == 4) && !black && !white && !s->cube && !s->volume &&
+		s->format != PORT_SHADOW_FORMAT;
+}
+
+/* The levels are the game's rule (port_stage_lod): a stage that reads no level
+   past the first still has two filters, and the card takes the minifying one
+   from a level just above 0 on, so its last one is 0.25 */
+static void port_vk_sampler_state_of(struct port_sampler const *s, DWORD mode, struct port_vk_sampler_state *state)
+{
+	int const cube = mode == 3 || mode == 11 || mode == 12, shadow = s->format == PORT_SHADOW_FORMAT;
+	float numbers[8];
+	port_stage_lod_numbers(s, numbers);
+	memset(state, 0, sizeof(*state));
+	state->magnified = s->mag_filter == D3DTEXF_LINEAR && !shadow ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+	state->minified = s->min_filter == D3DTEXF_LINEAR && !shadow ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+	state->between = numbers[7] > 0.5f ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
+	state->address[0] = cube ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : port_vk_address_mode(s->address_u);
+	state->address[1] = cube ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : port_vk_address_mode(s->address_v);
+	state->address[2] = s->volume ? port_vk_address_mode(s->address_w) : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+	state->border = port_vk_border_colour(s->border);
+	state->reads = port_vk_slants ? port_vk_spread_of(s, mode) : 1;
+	state->bias = numbers[2] < -2.0f ? -2.0f : numbers[2] > 2.0f ? 2.0f : numbers[2];   /* (as much as every card takes) */
+	state->least = numbers[6] > 0.5f ? numbers[4] : 0.0f;
+	state->most = numbers[5] > 0.5f ? numbers[3] : 0.25f;
+	if (state->most < state->least)
+		state->most = state->least;
+}
+
+/* the stage's sampler, made the first time; the plain one where there is none
+   to be had. The one the stage had last is looked at first: most draws have it */
+static VkSampler port_vk_light_sampler(struct port_sampler const *s, DWORD stage, DWORD mode)
+{
+	static int last[PORT_TEXTURE_STAGES];
+	struct port_vk_sampler_state state;
+	VkSamplerCreateInfo info;
+	int i;
+	port_vk_sampler_state_of(s, mode, &state);
+	if (last[stage] < port_vk_sampler_count && !memcmp(&port_vk_samplers[last[stage]].state, &state, sizeof(state)))
+		return port_vk_samplers[last[stage]].sampler;
+	for (i = 0; i < port_vk_sampler_count; i++)
+		if (!memcmp(&port_vk_samplers[i].state, &state, sizeof(state)))
+		{
+			last[stage] = i;
+			return port_vk_samplers[i].sampler;
+		}
+	if (i == PORT_VK_SAMPLERS)
+		return port_vk_the_sampler;
+	memset(&info, 0, sizeof(info));
+	info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+	info.magFilter = state.magnified;
+	info.minFilter = state.minified;
+	info.mipmapMode = state.between;
+	info.addressModeU = state.address[0];
+	info.addressModeV = state.address[1];
+	info.addressModeW = state.address[2];
+	info.mipLodBias = state.bias;
+	info.anisotropyEnable = state.reads > 1;
+	info.maxAnisotropy = (float)state.reads;
+	info.minLod = state.least;
+	info.maxLod = state.most;
+	info.borderColor = state.border;
+	if (vkCreateSampler(port_vk_device, &info, NULL, &port_vk_samplers[i].sampler) != VK_SUCCESS)
+		return port_vk_the_sampler;
+	port_vk_samplers[i].state = state;
+	port_vk_sampler_count++;
+	return port_vk_samplers[i].sampler;
+}
+
+/* The numbers of the lighter way's reads, in the uniform vectors
+   (PORT_U_LIGHT_PLACE and PORT_U_LIGHT_SCALE): what makes a
+   place a fraction of the texture's size, and what makes a channel the card read,
+   a byte over 255, the game's value: k over the format's own divisor, or a
+   signed byte s, held as s + 128 (port_vk_texels_rounded), as twice s over 255.
+   A stage read by hand keeps the exact way's numbers */
+static void port_vk_light_numbers(struct port_pixel_state const *pixel, struct port_shader_key const *shape,
+	struct port_vulkan_texture *const textures[], float *u)
+{
+	int k, c;
+	for (k = 0; k < PORT_TEXTURE_STAGES; k++)
+	{
+		struct port_sampler const *s = &pixel->samplers[k];
+		struct port_vulkan_texture const *texture = textures[k];
+		float *place = u + 4 * PORT_U_LIGHT_PLACE + k, *scale = u + 4 * (PORT_U_LIGHT_SCALE + 2 * k);
+		if (!texture || (shape->fixed[k] & PORT_FIXED_SET))
+			continue;
+		place[0] = s->linear ? 1.0f / (float)s->width : 1.0f;
+		place[4] = s->linear ? 1.0f / (float)s->height : 1.0f;
+		for (c = 0; c < 4; c++)
+		{
+			int const biased = texture->biased & (c == 3 ? 1u : 2u << c);
+			float const divisor = texture->texel_bytes == 4 ? texture->divisors[c] : 255.0f;
+			scale[c] = biased ? 2.0f : 255.0f / divisor;
+			scale[4 + c] = biased ? -256.0f / 255.0f : 0.0f;
+		}
+	}
+}

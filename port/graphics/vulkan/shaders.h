@@ -70,7 +70,7 @@ static int port_vk_pixel_start(void)
 		return port_vk_pixel_ready > 0;
 	port_vk_pixel_ready = -1;
 	port_vk_shaders = calloc(PORT_VULKAN_SHADERS, sizeof(*port_vk_shaders));
-	words = port_shader_vertex(&count);
+	words = port_vk_light ? port_shader_light_vertex(&count) : port_shader_vertex(&count);
 	if (!port_vk_shader(words, count, &port_vk_pixel_vertex) || !port_vk_shaders)
 		return 0;
 	memset(bindings, 0, sizeof(bindings));
@@ -141,6 +141,13 @@ static DWORD port_vk_depth_read_of(struct port_pixel_state const *state, int dep
 static void port_vk_key_of(struct port_pixel_state const *state, int depth_pass, struct port_shader_key *key)
 {
 	port_shader_key_of(state, key);
+	/* (the lighter way's depth is the card's: port_vk_draw_depth) */
+	if (port_vk_light)
+	{
+		key->light = 1;
+		key->depth = 0;
+		return;
+	}
 	key->first_lane = (DWORD)port_vk_first_lane;
 	key->depth_read = port_vk_depth_read_of(state, depth_pass);
 	if (port_vk_blend_reads && state->blend)
@@ -201,12 +208,17 @@ static DWORD port_vk_spread_of(struct port_sampler const *s, DWORD mode)
 	return mode == 1 && s->on && !s->cube && !s->volume && s->format != PORT_SHADOW_FORMAT ? port_sampler_spread(s) : 1;
 }
 
-static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shadow, int bytes, float const *fours)
+static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shadow, int bytes, float const *fours,
+	int by_hand)
 {
 	int cube = mode == 3 || mode == 11 || mode == 12, volume = mode == 2 && !shadow;
 	float numbers[8];
 	DWORD fixed = (port_vk_spread_of(s, mode) - 1u) << PORT_FIXED_SPREAD;
-	if (!port_vk_fixed_state)
+	/* in the lighter way the card's sampler has all of it, but for the one
+	   read by hand */
+	if (port_vk_light && !by_hand)
+		return (DWORD)(s->cube ? PORT_LIGHT_CUBE : s->volume ? PORT_LIGHT_VOLUME : PORT_LIGHT_FLAT) << PORT_FIXED_LIGHT_KIND;
+	if (!port_vk_fixed_state && !port_vk_light)
 		return fixed;
 	fixed |= PORT_FIXED_SET;
 	port_stage_lod_numbers(s, numbers);

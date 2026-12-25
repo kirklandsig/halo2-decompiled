@@ -195,6 +195,40 @@ DWORD port_vulkan_depth_word(float fraction)
 	return steps >= (double)PORT_DEPTH_MAX ? PORT_DEPTH_MAX : (DWORD)steps;
 }
 
+float port_vulkan_depth_over(DWORD depth)
+{
+	depth &= PORT_DEPTH_MAX;
+	return depth == PORT_DEPTH_MAX ? 0.0f : depth ? 1.0f / (float)depth : 1.0f;
+}
+
+/* what an image with a floating-point depth holds for a word, and the word
+   for that */
+static float port_vk_depth_held(struct port_vulkan_image const *image, DWORD depth)
+{
+	return image->over_w ? port_vulkan_depth_over(depth) : port_vulkan_depth_fraction(depth, port_vk_depth_float);
+}
+
+static DWORD port_vk_depth_word_held(struct port_vulkan_image const *image, float held)
+{
+	return port_vulkan_depth_word(!image->over_w ? held : held > 0.0f ? PORT_DEPTH_STEP / held : 1.0f);
+}
+
+/* The kind of depth a depth buffer holds (port_vulkan_depth_over), for a draw
+   that tests on w or on z: the draw's, where the image is about to be filled or
+   cleared whole; else it stays, and the draw's shader writes its depth in that
+   kind (struct port_shader_key's depth in the lighter way) */
+static void port_vk_depth_kind(struct port_vulkan_image *image, int over_w)
+{
+	VkRect2D const *cleared = &image->cleared.rect;
+	int const whole = image->clear_waits && (image->clear.aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT) &&
+		cleared->extent.width == image->width && cleared->extent.height == image->height;
+	if (!port_vk_light || !port_vk_depth_float || image->over_w == over_w || !(image->memory_newer || whole))
+		return;
+	image->over_w = over_w;
+	if (image->clear_waits)
+		image->clear.clearValue.depthStencil.depth = port_vk_depth_held(image, image->clear_depth);
+}
+
 /* the depth buffer's words (rows of line_stride bytes) to its two parts
    in the buffer, and back */
 static void port_vk_depth_to_staging(struct port_vulkan_image *image, unsigned char const *rows, size_t line_stride)
@@ -210,7 +244,7 @@ static void port_vk_depth_to_staging(struct port_vulkan_image *image, unsigned c
 			size_t at = (size_t)row * image->width + column;
 			if (port_vk_depth_float)
 			{
-				float f = port_vulkan_depth_fraction(words[column] >> 8, 1);
+				float f = port_vk_depth_held(image, words[column] >> 8);
 				memcpy(&depths[at], &f, 4);
 			}
 			else
@@ -236,7 +270,7 @@ static void port_vk_depth_from_staging(struct port_vulkan_image const *image, un
 			{
 				float f;
 				memcpy(&f, &depths[at], 4);
-				depth = port_vulkan_depth_word(f);
+				depth = port_vk_depth_word_held(image, f);
 			}
 			else
 				depth = depths[at] & PORT_DEPTH_MAX;

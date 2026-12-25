@@ -233,8 +233,11 @@ EXPORT VkResult vkEnumeratePhysicalDevices(VkInstance i, uint32_t *n, VkPhysical
 
 EXPORT void vkGetPhysicalDeviceProperties2(VkPhysicalDevice p, port_vk_physical_device_properties2 *q)
 {
+	VkPhysicalDeviceSubgroupProperties *subgroups = q->pNext;
 	real_props2(REAL_CARD(p), q);
 	card_shown(p, &q->properties);
+	if (option_lanes && subgroups && subgroups->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES)
+		subgroups->subgroupSize = option_lanes;
 }
 
 EXPORT VkResult vkEnumerateInstanceExtensionProperties(const char *l, uint32_t *n, VkExtensionProperties *p)

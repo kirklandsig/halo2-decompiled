@@ -198,6 +198,7 @@ EXPORT VkResult vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo 
 	/* the results marked as steps of their own, a bit each */
 	uint32_t const names = i->codeSize >= 20 && i->pCode[3] < 0x400000 ? i->pCode[3] : 0;
 	uint32_t *own;
+	int half = 0;                          /* it has marks of half precision: its steps are the driver's to join */
 	FAIL_IF_ASKED(vkCreateShaderModule);
 	own = calloc(names / 32 + 1, sizeof(*own));
 	if (getenv("WATCH_SHADERS"))
@@ -230,7 +231,8 @@ EXPORT VkResult vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo 
 		/* (the decorations come before the first step) */
 		if (own && op == 71 && i->pCode[k + 2] == 42 && i->pCode[k + 1] < names)
 			own[i->pCode[k + 1] / 32] |= 1u << i->pCode[k + 1] % 32;
-		if (own && (op == 129 || op == 131 || op == 133 || op == 136 || op == 142 || op == 148) &&
+		half |= op == 71 && i->pCode[k + 2] == 0;
+		if (own && !half && (op == 129 || op == 131 || op == 133 || op == 136 || op == 142 || op == 148) &&
 			i->pCode[k + 2] < names &&
 			!(own[i->pCode[k + 2] / 32] >> i->pCode[k + 2] % 32 & 1))
 			report("a shader's sum, product or quotient that a card may join with another (instruction %u, stage %u)",

@@ -252,7 +252,20 @@ MADE_BLENDS = ("pixel_test.cpp", "10")       # the frame of every blend: a card 
 MADE_DEVICE = "watch"                        # each of them is called "watch" and its colour
 # (the driver behind these compiles when it first draws, which counts as the card's silence: they may be silent as long
 # as the processor's own may. And that driver divides exactly, which no card promises: they divide by the reciprocal)
-MADE_CARD = {"HALO2_PORT_VULKAN_WAIT": "120", "HALO2_PORT_VULKAN_DIVISION": "reciprocal"}
+# (Exactly the same pictures are the exact way's: LIGHT_RUNS has the lighter one)
+MADE_CARD = {"HALO2_PORT_VULKAN_WAIT": "120", "HALO2_PORT_VULKAN_DIVISION": "reciprocal", "HALO2_PORT_VULKAN_LIGHT": "0"}
+# the lighter way of shading (README.md): the tests that draw plain scenes of every kind, whose pixels then lie a few
+# steps beside the exact ones (pixel_test.cpp's LIGHT_STEPS), asked for by the setting on the software driver and on
+# the made-up phones; and by which cards it is taken unasked
+LIGHT_TESTS = ("pixel_test.cpp", "draw_test.cpp", "twosided_test.cpp", "frame_test.cpp")
+LIGHT_RUNS = {"asked": {}, "power": {"WATCH_CARD": "power"}, "adreno": {"WATCH_CARD": "adreno"}, "mali": {"WATCH_CARD": "mali"}}
+SMALL_CHIP = {"WATCH_CARD": "adreno", "WATCH_LANES": "8"}
+LIGHT_CHOICES = (("a phone's small chip, no 64-bit integers and 8 pixels at once", SMALL_CHIP, True),
+                 ("the same with the setting at 0", dict(SMALL_CHIP, HALO2_PORT_VULKAN_LIGHT="0"), False),
+                 ("a phone's chip that works on 64 pixels at once", dict(SMALL_CHIP, WATCH_LANES="64"), False),
+                 ("a phone's chip that has 64-bit integers", {"WATCH_CARD": "mali", "WATCH_LANES": "8"}, False),
+                 ("a PC's card", {"WATCH_CARD": "green"}, False), ("the software driver", {}, False))
+LIGHT_NOTE = "graphics: the lighter way of shading"
 # what a player is told, and what draws, when the drawing cannot start as asked (TOLD_TEST behind the stand-in): the
 # stand-in's and the port's settings, parts of the lines the log must have, and whether a card draws in the end.
 # "empty": the loader's file is there and is no library, as on a PC with no Vulkan at all. (A card lost while it
@@ -2887,6 +2900,56 @@ def run_made_test(objs, log, report):
     return 1 if wrong else 0
 
 
+def run_light_test(objs, log, report):
+    """LIGHT_TESTS in each of LIGHT_RUNS, and who takes the lighter way unasked (LIGHT_CHOICES); returns 0 when every
+    check passes, the lighter way drew, and the watch reported nothing"""
+    title = "the lighter way of shading"
+    folder = build_watch("light", log, report)
+    built = {test: build_test(test, objs, log) for test in LIGHT_TESTS}
+    if folder is None or None in built.values():
+        report.append("%s: did not build: %s" % (title, ", ".join(t for t, exe in built.items() if exe is None)))
+        return 1
+
+    def one(job):
+        test, name, settings = job
+        kept = folder / ("%s-%s.log" % (test.split(".")[0], re.sub(r"\W", "", name)))
+        kept.unlink(missing_ok=True)
+        env = test_settings.fresh()
+        env.setdefault("LP_NUM_THREADS", "2")
+        env.update(settings, HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_LEVEL_SHAPES="0", HALO2_PORT_GRAPHICS="vulkan",
+                   HALO2_PORT_VULKAN_WAIT="120", WATCH_LOG=str(kept),
+                   HALO2_PORT_VULKAN_DEVICE=MADE_DEVICE if "WATCH_CARD" in settings else SOFTWARE_VULKAN_DEVICE,
+                   LD_LIBRARY_PATH=str(folder) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else ""))
+        result = run_built(built[test], log, env, "light-" + re.sub(r"\W", "", name))
+        found = kept.read_text(errors="replace").splitlines() if kept.exists() else []
+        return dict(result, faults=sorted(set(line for line in found if line.startswith("REPORT "))),
+                    light=LIGHT_NOTE in result["output"])
+    runs = [(test, name, dict(settings, HALO2_PORT_VULKAN_LIGHT="1")) for test in LIGHT_TESTS
+            for name, settings in LIGHT_RUNS.items()]
+    choices = [("twosided_test.cpp", name, settings) for name, settings, _ in LIGHT_CHOICES]
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        got = list(pool.map(one, runs + choices))
+    if not any(line.startswith("backend vulkan") for line in got[0]["output"].splitlines()):
+        report.append("%s: NOT RUN: no Vulkan here" % title)
+        return 0
+    wrong, good = [], 0
+    for (test, name, _), result in zip(runs, got):
+        checks = [check for calls in result["calls"].values() for check in calls]
+        good += sum(1 for state, _ in checks if state == "PASS")
+        wrong += ["%s, %s: %s" % (test, name, what) for state, what in checks if state != "PASS"]
+        wrong += ["%s, %s: %s" % (test, name, line) for line in result["faults"]]
+        if result["status"] != 0 or not result["done"] or not checks or not result["light"]:
+            wrong.append("%s, %s: ended with %s after %d checks%s" % (
+                test, name, result["status"], len(checks), "" if result["light"] else ", not in the lighter way"))
+    for (what, _, wanted), result in zip(LIGHT_CHOICES, got[len(runs):]):
+        if result["light"] != wanted or result["status"] != 0:
+            wrong.append("%s: %s the lighter way" % (what, "takes" if result["light"] else "does not take"))
+    report.append("%s: %d runs, %d checks pass; %d kinds of card choose their way; %d wrong" % (
+        title, len(runs), good, len(LIGHT_CHOICES), len(wrong)))
+    report.extend("  FAIL the lighter way: %s" % line for line in wrong)
+    return 1 if wrong else 0
+
+
 def run_told_test(objs, log, report):
     """TOLD_TEST in each of TOLD_RUNS; returns 0 when the log has each run's lines, the test's own checks pass and
     what draws in the end is what the table says (the processor wherever no card can)"""
@@ -4555,6 +4618,8 @@ def main():
     if run_division_test(objs, log, report):
         status = 1
     if run_made_test(objs, log, report):
+        status = 1
+    if run_light_test(objs, log, report):
         status = 1
     if run_rules_test(log, report):
         status = 1

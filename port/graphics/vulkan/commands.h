@@ -245,6 +245,7 @@ static struct
 {
 	uint32_t first, count;                    /* the held command's corners; count 0: none held */
 	VkImageView views[PORT_TEXTURE_STAGES];   /* its textures (VK_NULL_HANDLE: none on the stage) */
+	VkSampler samplers[PORT_TEXTURE_STAGES];
 } port_vk_held;
 /* draw commands of the pixel stage given, draws added to the one before,
    and their triangles */

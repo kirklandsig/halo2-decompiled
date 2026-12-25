@@ -72,6 +72,7 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 	raster.cullMode = VK_CULL_MODE_NONE;
 	raster.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
 	raster.lineWidth = 1.0f;
+	raster.depthClampEnable = (VkBool32)port_vk_clamps;   /* (vulkan/light_corners.h) */
 	memset(&multisample, 0, sizeof(multisample));
 	multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
 	multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;

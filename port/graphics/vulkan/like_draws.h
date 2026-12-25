@@ -5,7 +5,7 @@
    (port_vk_uniforms_now's) are the same */
 static int port_vk_held_takes(VkPipeline pipeline, VkRect2D const *scissor, float const blend[4],
 	uint32_t const stencil[3], struct port_vulkan_image const *image, struct port_vulkan_image const *depth,
-	struct port_vulkan_texture *const textures[], uint32_t first_vertex)
+	struct port_vulkan_texture *const textures[], VkSampler const samplers[], uint32_t first_vertex)
 {
 	int stage;
 	if (!port_vk_held.count || !port_vk_merging ||
@@ -17,7 +17,8 @@ static int port_vk_held_takes(VkPipeline pipeline, VkRect2D const *scissor, floa
 		memcmp(port_vk_kept_state.stencil, stencil, 3 * sizeof(uint32_t)) != 0)
 		return 0;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-		if (port_vk_held.views[stage] != (textures[stage] ? textures[stage]->view : VK_NULL_HANDLE))
+		if (port_vk_held.views[stage] != (textures[stage] ? textures[stage]->view : VK_NULL_HANDLE) ||
+			port_vk_held.samplers[stage] != samplers[stage])
 			return 0;
 	return memcmp(port_vk_uniforms[0], port_vk_uniforms[1], sizeof(port_vk_uniforms[0])) == 0;
 }
@@ -46,10 +47,12 @@ static int port_vk_mode_reads(DWORD mode)
 
 /* the pipeline's states of a draw, but for its shader. pass: 0 the colour
    image's, 1 with the depth buffer, 2 the depth buffer's alone; write: the
-   colour channels written */
-static void port_vk_states_of(struct port_pixel_state const *pixel, int pass, VkFlags write,
+   colour channels written; over_w: the depth buffer holds one over the word,
+   where the nearer is the larger and less is greater */
+static void port_vk_states_of(struct port_pixel_state const *pixel, int pass, VkFlags write, int over_w,
 	struct port_vulkan_pipeline_key *key)
 {
+	static uint32_t const turned[8] = { 0, 4, 2, 6, 1, 5, 3, 7 };
 	memset(key, 0, sizeof(*key));
 	key->pass = pass;
 	key->write = write;
@@ -67,6 +70,8 @@ static void port_vk_states_of(struct port_pixel_state const *pixel, int pass, Vk
 		key->depth_test = 1;
 		key->depth_write = pixel->writes_depth != 0;
 		key->depth_compare = port_vk_compare(pixel->depth_function);
+		if (over_w)
+			key->depth_compare = turned[key->depth_compare];
 	}
 	if (pixel->stencil)
 	{

@@ -290,6 +290,12 @@ static void port_fragment_stage(struct port_fragment *f, DWORD stage, uint32_t d
 			uint32_t over = port_fragment_over_q(s, coord[3]);
 			if (key->shadow_functions[stage])
 				port_shader_sample_shadow(f, stage, coord, over, t);
+			else if (port_light_filters(f, stage))
+			{
+				uint32_t const place[3] = { port_mul(s, coord[0], over), port_mul(s, coord[1], over),
+					port_mul(s, coord[2], over) };
+				port_light_sample(f, stage, place, PORT_LIGHT_VOLUME, t);
+			}
 			else
 				port_shader_sample_lod(f, stage, 2, port_mul(s, coord[0], over), port_mul(s, coord[1], over),
 					port_mul(s, coord[2], over), t);
@@ -319,7 +325,12 @@ static void port_fragment_stage(struct port_fragment *f, DWORD stage, uint32_t d
 				place[c] = port_add(s, port_mul(s, coord[c], over), port_add(s,
 					port_mul(s, port_uniform(f, PORT_U_PUSH + (int)stage, c), pair[2]),
 					port_mul(s, port_uniform(f, PORT_U_PUSH + (int)stage, 2 + c), pair[1])));
+			/* (its level is that of the place before the push, as the
+			   triangle's planes have it for the exact way) */
+			for (c = 0; c < 2 && key->light; c++)
+				f->level_place[c] = port_mul(s, coord[c], over);
 			port_shader_sample_flat(f, stage, place[0], place[1], t);
+			f->level_place[0] = f->level_place[1] = 0;
 		}
 		break;
 	case 17: case 9: case 11: case 12:
@@ -382,6 +393,7 @@ static void port_fragment_combine(struct port_fragment *f, uint32_t out[4])
 	int unique_c0 = (key->combiners & 0x1000) != 0, unique_c1 = (key->combiners & 0x10000) != 0;
 	uint32_t next[16][4], e[3], ff[3], ef[3], sum[3], a[3], b[3], cc[3], d[3], g[3];
 	unsigned flags = key->final_efg & 0xff;
+	s->relaxed = s->light;
 	if (stages > 8)
 		stages = 8;
 	for (k = 0; k < stages; k++)
@@ -427,6 +439,7 @@ static void port_fragment_combine(struct port_fragment *f, uint32_t out[4])
 		out[c] = port_clamp_between(s, port_add(s, port_add(s, port_mul(s, a[c], b[c]),
 			port_mul(s, port_sub(s, port_const_f(s, 1.0f), a[c]), cc[c])), d[c]), 0.0f, 1.0f);
 	out[3] = port_clamp_between(s, g[0], 0.0f, 1.0f);
+	s->relaxed = 0;
 }
 
 /* the pixel program: the four texture stages, their alpha kill, then the
