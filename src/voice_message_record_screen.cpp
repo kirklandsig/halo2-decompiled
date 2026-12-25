@@ -374,12 +374,12 @@ bool c_voice_message_record_screen::handle_event(s_widget_event *event)
 {
 	bool result = false;
 
-	if (event->type == 5)
+	if (event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{
-		case 1:
-		case 13:
+		case _gamepad_button_b:
+		case _gamepad_button_back:
 			result = leave((s_controller_reference *)event);
 			break;
 		}

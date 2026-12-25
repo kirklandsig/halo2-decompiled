@@ -287,9 +287,9 @@ struct s_hud_globals_definition
 	s_hud_marker_icon_definition *images;
 	s_interface_sound_block sounds;
 	byte unknown420[0xc];
-	long unknown42c;
+	long prompt_sound;
 	byte unknown430[4];
-	long unknown434;
+	long alternate_prompt_sound;
 	long boot_betrayer_prompt;
 	long betrayal_message;
 	byte unknown440[4];
@@ -307,8 +307,8 @@ CHECK_OFFSET(s_hud_globals_definition, labels, 0x40c);
 CHECK_OFFSET(s_hud_globals_definition, image_count, 0x410);
 CHECK_OFFSET(s_hud_globals_definition, images, 0x414);
 CHECK_OFFSET(s_hud_globals_definition, sounds, 0x418);
-CHECK_OFFSET(s_hud_globals_definition, unknown42c, 0x42c);
-CHECK_OFFSET(s_hud_globals_definition, unknown434, 0x434);
+CHECK_OFFSET(s_hud_globals_definition, prompt_sound, 0x42c);
+CHECK_OFFSET(s_hud_globals_definition, alternate_prompt_sound, 0x434);
 CHECK_OFFSET(s_hud_globals_definition, boot_betrayer_prompt, 0x438);
 CHECK_OFFSET(s_hud_globals_definition, betrayal_message, 0x43c);
 CHECK_OFFSET(s_hud_globals_definition, hint_color, 0x444);
@@ -1121,7 +1121,10 @@ extern s_range g_render_clip_distances;
 struct s_camera_observer_view
 {
 	point3f position;
-	byte location[0x50 - 0xc];
+	byte location[0x48 - 0xc];
+	/* how far the shift of the view on the screen moves the point one unit ahead of the camera */
+	real deviation;
+	byte unknown4c[4];
 	real field_of_view_ratio;
 	byte unknown54[0xa0 - 0x54];
 };

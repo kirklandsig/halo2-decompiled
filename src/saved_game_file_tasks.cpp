@@ -69,7 +69,7 @@ struct s_saved_game_file_read_parameters
 inline void saved_game_file_get_root(const s_saved_game_file *file, char *root)
 {
 	char drive_letter;
-	if (memory_unit_get_drive_letter((file->file_index >> 4) & 0xf, &drive_letter))
+	if (memory_unit_get_drive_letter(SAVED_GAME_INDEX_UNIT(file->file_index), &drive_letter))
 	{
 		string_format_bounded(root, 8, "%c:\\", drive_letter);
 	}
@@ -146,7 +146,7 @@ PRIVATE long __stdcall saved_game_file_read_work(s_async_task *task, void *param
 	s_file_location file;
 
 	parameters->task->succeeded = false;
-	parameters->task->state = 4;
+	parameters->task->state = _saved_game_error_failed;
 	file_ref_initialize_path(&file, parameters->task->path);
 	saved_game_file_read(&file, parameters->buffer, parameters->size, parameters->non_roamable, parameters->task);
 	return 1;
@@ -179,7 +179,7 @@ inline s_saved_game_file *saved_game_file_task_get_file(s_saved_game_file_task *
 }
 
 // Returns zero while the copy is pending. Once it succeeds, the same job writes the new save data.
-// A copy error ends the job with state zero even though the success flag stays false.
+// A copy error ends the job with _saved_game_error_none even though the success flag stays false.
 // @retail 0x2acde0
 PRIVATE long __stdcall saved_game_file_copy_work(s_async_task *task, void *parameters_view, long parameters_size)
 {
@@ -196,7 +196,7 @@ PRIVATE long __stdcall saved_game_file_copy_work(s_async_task *task, void *param
 			char path[0x100];
 			s_file_location s_file_location;
 
-			parameters->task->state = 4;
+			parameters->task->state = _saved_game_error_failed;
 			path[0] = 0;
 			saved_game_file_get_path(file, path);
 			file_ref_clear(&s_file_location);
@@ -207,7 +207,7 @@ PRIVATE long __stdcall saved_game_file_copy_work(s_async_task *task, void *param
 	else if (error)
 	{
 		result = 1;
-		parameters->task->state = 0;
+		parameters->task->state = _saved_game_error_none;
 	}
 	return result;
 }
@@ -291,7 +291,7 @@ __forceinline bool saved_game_file_create_directory(const s_saved_game_file *fil
 bool saved_game_file_copy_create(s_saved_game_file *file)
 {
 	bool result = false;
-	long type = file->file_index & 0xf;
+	long type = SAVED_GAME_INDEX_TYPE(file->file_index);
 	long language = get_current_language();
 	char path[0x100] = { 0 };
 	wchar_t name[0x80];
@@ -421,7 +421,7 @@ done:
 // @retail 0x2ad480
 void saved_game_file_copy_finish(s_saved_game_file *file, bool succeeded)
 {
-	long type = file->file_index & 0xf;
+	long type = SAVED_GAME_INDEX_TYPE(file->file_index);
 	char root[8];
 	s_saved_game_name name;
 
@@ -470,22 +470,22 @@ bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 	bool exists;
 	long type;
 
-	*error = 0;
+	*error = _saved_game_error_none;
 	switch (file->copy_state)
 	{
 	case _saved_game_file_copy_create:
 		if (saved_game_file_copy_create(file))
 			file->copy_state = _saved_game_file_copy_write_image;
 		else
-			*error = 2;
+			*error = _saved_game_error_no_space;
 		break;
 
 	case _saved_game_file_copy_write_image:
-		type = file->file_index & 0xf;
+		type = SAVED_GAME_INDEX_TYPE(file->file_index);
 		if (saved_game_file_write_save_image(type, &file->location))
 			file->copy_state = _saved_game_file_copy_open;
 		else
-			*error = 2;
+			*error = _saved_game_error_no_space;
 		break;
 
 	case _saved_game_file_copy_open:
@@ -505,7 +505,7 @@ bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 		}
 		else
 		{
-			*error = 2;
+			*error = _saved_game_error_no_space;
 		}
 		break;
 
@@ -513,7 +513,7 @@ bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 		if (file_copy_read_chunk(file))
 			file->copy_state = _saved_game_file_copy_write;
 		else
-			*error = 4;
+			*error = _saved_game_error_failed;
 		break;
 
 	case _saved_game_file_copy_write:
@@ -531,7 +531,7 @@ bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 		}
 		else
 		{
-			*error = 4;
+			*error = _saved_game_error_failed;
 		}
 		break;
 
@@ -622,7 +622,7 @@ PRIVATE long __stdcall signed_file_read_work(s_async_task *task, void *parameter
 	dword bytes;
 	real total_size = (real)(parameters->header_size + parameters->body_size + sizeof(XCALCSIG_SIGNATURE));
 
-	parameters->task->state = 4;
+	parameters->task->state = _saved_game_error_failed;
 	if (!parameters->task->is_cancellation_requested)
 	{
 		switch (parameters->state)
@@ -724,7 +724,7 @@ bool signed_file_read_begin(const char *path, void *header, dword header_size, v
 	task->is_cancellation_requested = false;
 	task->succeeded = false;
 	task->progress = 0.0f;
-	task->state = 4;
+	task->state = _saved_game_error_failed;
 	string_copy_bounded(task->path, path, sizeof(task->path));
 	parameters.header = header;
 	parameters.header_size = header_size;
@@ -771,7 +771,7 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 	s_signed_file_write_parameters *parameters = (s_signed_file_write_parameters *)parameters_view;
 	long result = 1;
 
-	parameters->task->state = 4;
+	parameters->task->state = _saved_game_error_failed;
 	switch (parameters->state)
 	{
 	case _signed_file_write_reserve_header:
@@ -789,7 +789,7 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 					}
 					else
 					{
-						parameters->task->state = 0;
+						parameters->task->state = _saved_game_error_none;
 						parameters->task->succeeded = true;
 						break;
 					}
@@ -890,7 +890,7 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 			SetFilePointer(parameters->file, position, NULL, FILE_BEGIN) == position &&
 			WriteFile(parameters->file, &signature, sizeof(signature), &bytes, NULL) && bytes == sizeof(signature))
 		{
-			parameters->task->state = 0;
+			parameters->task->state = _saved_game_error_none;
 			parameters->task->succeeded = true;
 		}
 		break;
@@ -923,7 +923,7 @@ bool signed_file_write_begin(const char *path, void *header, dword header_size, 
 	task->is_cancellation_requested = false;
 	task->succeeded = false;
 	task->progress = -1.0f;
-	task->state = 4;
+	task->state = _saved_game_error_failed;
 	string_copy_bounded(task->path, path, sizeof(task->path));
 	parameters.state = _signed_file_write_reserve_header;
 	parameters.header = header;
@@ -946,7 +946,7 @@ void saved_game_file_read(s_file_location *file, void *buffer, dword size, bool 
 
 	if (file_ref_open(file, 0x11, &error))
 	{
-		task->state = 3;
+		task->state = _saved_game_error_damaged;
 		if (file_ref_read_buffer(file, size, true, buffer))
 		{
 			HANDLE signature_handle = XCalculateSignatureBegin(non_roamable ? XCALCSIG_FLAG_NON_ROAMABLE : 0);
@@ -961,7 +961,7 @@ void saved_game_file_read(s_file_location *file, void *buffer, dword size, bool 
 					memcmp(&computed, &stored, sizeof(stored)) == 0)
 				{
 					task->succeeded = true;
-					task->state = 0;
+					task->state = _saved_game_error_none;
 				}
 			}
 		}
@@ -977,7 +977,7 @@ void saved_game_file_write(s_file_location *file, void *buffer, dword size, bool
 
 	if (file_ref_open(file, 2, &error))
 	{
-		task->state = 2;
+		task->state = _saved_game_error_no_space;
 		if (file_ref_write_buffer(file, size, buffer))
 		{
 			HANDLE signature_handle = XCalculateSignatureBegin(non_roamable ? XCALCSIG_FLAG_NON_ROAMABLE : 0);
@@ -990,7 +990,7 @@ void saved_game_file_write(s_file_location *file, void *buffer, dword size, bool
 					file_ref_write_at(file, size, sizeof(signature), &signature))
 				{
 					task->succeeded = true;
-					task->state = 0;
+					task->state = _saved_game_error_none;
 				}
 			}
 		}

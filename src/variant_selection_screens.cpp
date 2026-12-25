@@ -68,7 +68,7 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 	s_variant_item *entry = &((s_variant_item *)data->data)[*item & 0xffff];
 	byte name[0x100];
 	long selected = entry->variant;
-	if (selected != NONE && !(is_edit_mode && (bool)(((dword)entry->variant >> 21) & 1)))
+	if (selected != NONE && !(is_edit_mode && SAVED_GAME_INDEX_IS_BUILTIN(entry->variant)))
 	{
 		if (entry->load_status != NONE)
 		{
@@ -247,8 +247,8 @@ void c_saved_variant_menu::select_last_variant()
 void c_saved_variant_menu::bind_item_row(c_ui_widget *item, long unused)
 {
 	long datum = ((c_ui_list_entry *)item)->datum_index;
-	c_label_widget_base *text = (c_label_widget_base *)item->find_child(6, 0, false);
-	c_ui_widget *icon = item->find_child(8, 2, false);
+	c_label_widget_base *text = (c_label_widget_base *)item->find_child(_ui_widget_label, 0, false);
+	c_ui_widget *icon = item->find_child(_ui_widget_image, 2, false);
 
 	if (datum != NONE)
 	{
@@ -694,7 +694,7 @@ void c_saved_variant_menu::fill()
         item->variant = file_index;
         item->string_handle = 0x0400021c;
         s_game_variant variant;
-        if (game_variant_load(indices[i], &variant) && (bool)(((dword)indices[i] >> 21) & 1))
+        if (game_variant_load(indices[i], &variant) && SAVED_GAME_INDEX_IS_BUILTIN(indices[i]))
         {
             char value = *((char *)&variant + 3);
             long clamped = value < 0 ? 0 : (value > 100 ? 100 : value);
@@ -731,12 +731,12 @@ void c_custom_game_profile_screen::update_variant_info()
         s_variant_item *entry = &((s_variant_item *)data->data)[selected & 0xffff];
         if (entry)
         {
-            c_ui_widget *builtin_widget = find_child(6, 6, false);
-            c_ui_widget *bitmap = find_child(8, 2, false);
-            c_ui_widget *name = find_child(6, 3, false);
-            c_ui_widget *description = find_child(6, 4, false);
+            c_ui_widget *builtin_widget = find_child(_ui_widget_label, 6, false);
+            c_ui_widget *bitmap = find_child(_ui_widget_image, 2, false);
+            c_ui_widget *name = find_child(_ui_widget_label, 3, false);
+            c_ui_widget *description = find_child(_ui_widget_label, 4, false);
             bool is_builtin = false;
-            if (entry->variant != NONE && (bool)(((dword)entry->variant >> 21) & 1))
+            if (entry->variant != NONE && SAVED_GAME_INDEX_IS_BUILTIN(entry->variant))
                 is_builtin = true;
             if (builtin_widget) builtin_widget->is_visible = is_builtin;
             if (bitmap) bitmap->is_visible = false;
@@ -761,9 +761,9 @@ void c_custom_game_profile_screen::update_variant_info()
 // @retail 0x2cad45
 void c_custom_game_profile_screen::update_tree()
 {
-    c_label_widget_base *title = (c_label_widget_base *)find_child(6, 2, false);
-    c_label_widget_base *help = (c_label_widget_base *)find_child(6, 5, false);
-    c_ui_widget *bitmap = find_child(8, 4, false);
+    c_label_widget_base *title = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
+    c_label_widget_base *help = (c_label_widget_base *)find_child(_ui_widget_label, 5, false);
+    c_ui_widget *bitmap = find_child(_ui_widget_image, 4, false);
     if (title) title->is_visible = true;
     if (help) help->is_visible = true;
     if (bitmap) bitmap->is_visible = true;

@@ -5,12 +5,12 @@
 
 void __fastcall hud_allocate_all_state(void);
 
-/* Interface slot 6 supplies the map's HUD settings. The reset marks all four waypoint slots per player as
-   free and clears the previous map's messages and sensor readings. */
+/* Finds the map's HUD settings, marks all waypoint slots as free and clears the previous map's messages and
+   sensor readings. */
 void __fastcall hud_reset_for_map(void);
 
-/* The sequence starts over once per tick for all four local players. Waypoint visibility still updates
-   when the message display is off. */
+/* Runs the HUD of all local players for one tick. Waypoint visibility still updates when the message display is
+   off. */
 void __fastcall hud_tick_all_players(void);
 
 #endif

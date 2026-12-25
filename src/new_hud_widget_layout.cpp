@@ -9,6 +9,7 @@
 #include "real_math_types.h"
 #include "vector2f_products.h"
 #include "globals.h"
+#include "player_datum.h"
 #include <math.h>
 #include "layout_checks.h"
 #include "new_hud_widget_layout.h"
@@ -20,40 +21,47 @@
 #include "text_layout.h"
 #include "tag_function.h"
 
-// Maps a HUD text font selector to the drawing font index or returns -1 for an unknown selector.
+/* The fonts of the HUD, as text_set_style numbers them. */
+enum
+{
+	k_hud_first_font = 6,
+	k_hud_second_font = 8
+};
+
+// Gives the font for a selector of a text widget, or NONE for a selector that is not known.
 // @retail 0x22a85b
 long new_hud_font_from_selector(
-	char type)
+	char selector)
 {
 	long result = NONE;
 
-	switch (type)
+	switch (selector)
 	{
 	case 0:
-		result = 6;
+		result = k_hud_first_font;
 		break;
 	case 1:
-		result = 8;
+		result = k_hud_second_font;
 		break;
 	}
 	return result;
 }
 
-// Selects the layout font. Flag 1 displays a HUD function as an integer. Flag 2 clamps and pads it
-// to two digits, or flag 4 to three. Otherwise flag 8 shows the recent speaker's name, or blank if
-// unavailable. With neither flag 1 nor flag 8, the widget displays a HUD message.
+// Gives the text of a widget and its font for the layout size. The text is a HUD function's value as a whole
+// number, clamped and padded to two or three digits if the widget asks for it, or the name of the player who
+// spoke last, or else a HUD message.
 // @retail 0x22a871
 void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_status const *state,
 	color4f const *widget_inputs, word *text, long *font)
 {
 	if (widget->text && widget->shader_tag_index != NONE)
 	{
-		long mode = new_hud_get_layout_size(widget->mode);
+		long layout_size = new_hud_get_layout_size(widget->anchor);
 		g_interface_draw_inputs.packed_widget_inputs = *widget_inputs;
-		if (widget->flags & 1)
+		if (widget->flags & k_hud_text_shows_number_flag)
 		{
 			long value = (long)new_hud_function_evaluate(NONE, widget->text);
-			if (widget->flags & 2)
+			if (widget->flags & k_hud_text_two_digits_flag)
 			{
 				value = value < 0 ? 0 : value > 99 ? 99 : value;
 				if (value < 10)
@@ -61,7 +69,7 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 				else
 					unicode_string_format(text, (word const *)L"%d", value);
 			}
-			else if (widget->flags & 4)
+			else if (widget->flags & k_hud_text_three_digits_flag)
 			{
 				value = value < 0 ? 0 : value > 999 ? 999 : value;
 				if (value < 10)
@@ -74,14 +82,14 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 			else
 				unicode_string_format(text, (word const *)L"%d", value);
 		}
-		else if (widget->flags & 8)
+		else if (widget->flags & k_hud_text_shows_talker_flag)
 		{
 			long player_index = state->recent_talker;
 			if (state->has_player && player_index != NONE)
 			{
 				byte *player = record_pool_lookup(g_player_records, player_index);
 				if (player)
-					unicode_string_format(text, (word const *)L"%s", player + 0x44);
+					unicode_string_format(text, (word const *)L"%s", player + offsetof(s_player_datum, settings));
 				else
 					unicode_string_format(text, (word const *)L"");
 			}
@@ -94,11 +102,11 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 			parse_text(text);
 		}
 		*font = NONE;
-		switch (mode)
+		switch (layout_size)
 		{
-		case 0: *font = new_hud_font_from_selector(widget->fonts[0]); break;
-		case 1: *font = new_hud_font_from_selector(widget->fonts[1]); break;
-		case 2: *font = new_hud_font_from_selector(widget->fonts[2]); break;
+		case _hud_layout_full_screen: *font = new_hud_font_from_selector(widget->fonts[_hud_layout_full_screen]); break;
+		case _hud_layout_half_screen: *font = new_hud_font_from_selector(widget->fonts[_hud_layout_half_screen]); break;
+		case _hud_layout_quarter_screen: *font = new_hud_font_from_selector(widget->fonts[_hud_layout_quarter_screen]); break;
 		}
 	}
 }
@@ -115,7 +123,7 @@ bool new_hud_text_is_ready(s_text_widget const *widget, long unused,
 	bool result = true;
 	if (widget->text && widget->shader_tag_index != NONE)
 	{
-		word text[256];
+		word text[k_hud_message_text_length];
 		long font;
 		text[0] = 0;
 		new_hud_prepare_widget_text(widget, state, widget_inputs, text, &font);
@@ -165,8 +173,8 @@ static __forceinline void offset_widget_position(point2f *position, point2f cons
 	position->y += y;
 }
 
-// Evaluates the widget's functions to rotate its axes (flag 2), offset its position along the rotated axes
-// (flag 4) and scale the axes (flag 1).
+// Evaluates the widget's functions to rotate its axes, move its position along the rotated axes and scale
+// them. Each step has a flag of its own.
 // @retail 0x22bcaf
 void new_hud_apply_widget_transform(s_widget_transform_block const *block, point2f *position,
 	point2f *axis_x, point2f *axis_y)
@@ -174,7 +182,7 @@ void new_hud_apply_widget_transform(s_widget_transform_block const *block, point
 	if (block->count)
 	{
 		s_widget_transform *transform = block->address;
-		if (transform->flags & 2)
+		if (transform->flags & k_hud_transform_rotation_flag)
 		{
 			real angle = widget_transform_value(&transform->rotation);
 			real sine = (real)sin(angle);
@@ -182,14 +190,14 @@ void new_hud_apply_widget_transform(s_widget_transform_block const *block, point
 			rotate2d(axis_x, sine, cosine);
 			rotate2d(axis_y, sine, cosine);
 		}
-		if (transform->flags & 4)
+		if (transform->flags & k_hud_transform_offset_flag)
 		{
 			real x = widget_transform_value(&transform->offset_x);
 			real y = widget_transform_value(&transform->offset_y);
 			offset_widget_position(position, axis_x, x);
 			offset_widget_position(position, axis_y, y);
 		}
-		if (transform->flags & 1)
+		if (transform->flags & k_hud_transform_scale_flag)
 		{
 			real x = widget_transform_value(&transform->scale_x);
 			real y = widget_transform_value(&transform->scale_y);

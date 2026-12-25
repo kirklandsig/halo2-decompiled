@@ -11,12 +11,12 @@
 // @retail 0x212f10
 bool game_variant_store_async(long file_index, s_game_variant *variant, s_saved_game_file_task *task)
 {
-    (void)&task;
-    bool succeeded = true;
-    if (file_index != NONE)
-    {
-        game_variant_validate_or_reset(variant);
-        succeeded = saved_game_file_write_async(file_index, variant->name, variant, sizeof(*variant), task);
-    }
-    return succeeded;
+	(void)&task;
+	bool succeeded = true;
+	if (file_index != NONE)
+	{
+		game_variant_validate_or_reset(variant);
+		succeeded = saved_game_file_write_async(file_index, variant->name, variant, sizeof(*variant), task);
+	}
+	return succeeded;
 }

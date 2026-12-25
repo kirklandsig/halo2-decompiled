@@ -136,7 +136,7 @@ c_main_menu_list::c_main_menu_list(word user_flags) :
 // @retail 0x230591
 void c_legalese_acceptance_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -194,7 +194,7 @@ bool c_legalese_screen::handle_event(s_widget_event *event)
 // @retail 0x2307c8
 void c_main_menu_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -248,7 +248,7 @@ void main_menu_list_choose_campaign(s_controller_reference **controller)
 		s_screen_parameters parameters;
 
 		parameters.field_c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)campaign_options_dialog_load);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)campaign_options_dialog_load);
 		parameters.load(&parameters);
 		g_window_manager.was_campaign_chosen = true;
 	}
@@ -265,7 +265,7 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 	parameters.field_c = 0;
 	if (player_slots_has_online_user())
 	{
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)signin_screen_load_xbox_live);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_xbox_live);
 		parameters.load(&parameters);
 	}
 	else if (transport_is_started())
@@ -280,7 +280,7 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 		{
 			slot_profile->initialize(reference->controller_index);
 			slot_profile->set_profile_index(profile_index);
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)online_open_account_picker);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)online_open_account_picker);
 			parameters.load(&parameters);
 			screen->pending_live_controller_index = (*controller)->controller_index;
 		}
@@ -315,7 +315,7 @@ void main_menu_list_choose_split_screen(s_controller_reference **controller)
 		}
 		else
 		{
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)signin_screen_load_split_screen);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_split_screen);
 			parameters.load(&parameters);
 		}
 	}
@@ -343,7 +343,7 @@ void main_menu_list_choose_system_link(s_controller_reference **controller)
 		}
 		else if (connected)
 		{
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)signin_screen_load_system_link);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_system_link);
 			parameters.load(&parameters);
 		}
 		else
@@ -359,7 +359,7 @@ void main_menu_list_choose_settings(s_controller_reference **controller)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)settings_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_menu, k_window_channel_shared_window, (long)settings_screen_load);
 	parameters.load(&parameters);
 }
 
@@ -442,9 +442,9 @@ void c_main_menu_screen::update_tree()
 			s_main_menu_selection press;
 			s_main_menu_selection *reference = &press;
 
-			press.type = 5;
+			press.type = _widget_event_button;
 			press.controller_index = controller_index;
-			press.param = 0;
+			press.param = _gamepad_button_a;
 			press.source = 0xff;
 			main_menu_list_choose_xbox_live(&list, (s_controller_reference **)&reference);
 			pending_live_controller_index = NONE;
@@ -462,12 +462,12 @@ void c_main_menu_screen::update_tree()
 bool c_main_menu_screen::handle_event(s_widget_event *event)
 {
 	long controller_index = event->controller_index;
-	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[controller_index].signed_in) && event->type == 5)
+	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[controller_index].signed_in) && event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{
-		case 1:
-		case 13:
+		case _gamepad_button_b:
+		case _gamepad_button_back:
 			((s_player_slot_sign_in_view *)g_player_slots)[controller_index].profile.show_dialog(main_menu_screen_sign_out_done, 0x30);
 			return true;
 		}

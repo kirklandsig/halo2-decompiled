@@ -27,8 +27,14 @@ void __fastcall text_set_shadow_color(color4f const *shadow_color);
 /* Waits for a pending font load and selects the font even if no load has started. */
 void __fastcall text_set_font(long font);
 
-/* Sets the whole style of the text that follows. The justification is 0 for left, 1 for right and 2 for
-   center. Bit 0 of the flags wraps lines at the edge of the bounds. Without a shadow color there is no
+enum e_text_justification
+{
+	_text_justification_left = 0,
+	_text_justification_right,
+	_text_justification_center
+};
+
+/* Sets the whole style of the text that follows. Bit 0 of the flags wraps lines at the edge of the bounds. Without a shadow color there is no
    shadow. */
 void __fastcall text_set_style(
 	long font, long style, long justification, dword flags, color4f const *color, color4f const *shadow_color);

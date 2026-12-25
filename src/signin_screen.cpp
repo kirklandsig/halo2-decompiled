@@ -113,7 +113,7 @@ void c_4way_signin_screen::update_tree()
             break;
         }
         set_child_visible(6, (short)name, signed_in);
-        c_label_widget_base *text = (c_label_widget_base *)find_child(6, (short)connection, false);
+        c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, (short)connection, false);
         if (text)
         {
             if (connected)
@@ -132,7 +132,7 @@ void c_4way_signin_screen::update_tree()
                 text->widget_text_set_from_screen(0x1100028b);
             }
         }
-        text = (c_label_widget_base *)find_child(6, (short)warning, false);
+        text = (c_label_widget_base *)find_child(_ui_widget_label, (short)warning, false);
         if (text)
         {
             if (signed_in)
@@ -146,16 +146,16 @@ void c_4way_signin_screen::update_tree()
         set_child_visible(6, (short)live0, signed_in);
         set_child_visible(6, (short)live1, live);
         set_child_visible(6, (short)live2, live);
-        c_ui_widget *model = find_child(7, (short)model0, false);
+        c_ui_widget *model = find_child(_ui_widget_model, (short)model0, false);
         if (model)
             model_widget_show_player((c_ui_model_view *)model, appearance, 0);
-        model = find_child(7, (short)model1, false);
+        model = find_child(_ui_widget_model, (short)model1, false);
         if (model)
             model_widget_show_player((c_ui_model_view *)model, appearance, 1);
-        c_ui_widget *bitmap = find_child(8, (short)active_bitmap, false);
+        c_ui_widget *bitmap = find_child(_ui_widget_image, (short)active_bitmap, false);
         if (bitmap)
             bitmap->is_visible = signed_in;
-        bitmap = find_child(8, (short)missing_bitmap, false);
+        bitmap = find_child(_ui_widget_image, (short)missing_bitmap, false);
         if (bitmap)
         {
             bitmap->is_visible = !signed_in;
@@ -285,7 +285,7 @@ bool __stdcall signin_screen_back_confirmed(long controller)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, (word)(1 << controller), 5, 4, (long)press_start_screen_open);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, (word)(1 << controller), _window_channel_menu, k_window_channel_shared_window, (long)press_start_screen_open);
 	parameters.load(&parameters);
 	return true;
 }
@@ -298,13 +298,13 @@ bool signin_screen_join_pressed(c_4way_signin_screen *screen, s_widget_event *ev
 {
 	long param = event->param;
 
-	if (param == 0 || param == 12)
+	if (param == _gamepad_button_a || param == _gamepad_button_start)
 	{
 		bool live = online_is_logged_on() || screen->mode == 4;
 
 		player_slot_open_profile_screen(event->controller_index, live);
 	}
-	else if ((param == 1 || param == 13) && player_slot_count_active() == 0)
+	else if ((param == _gamepad_button_b || param == _gamepad_button_back) && player_slot_count_active() == 0)
 	{
 		dialog_choice_show(3, 0x7e, 4, (1 << event->controller_index), signin_screen_back_confirmed, 0, 0);
 	}
@@ -321,12 +321,12 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 	bool result = true;
 	long param = event->param;
 
-	if (param == 0 || param == 12)
+	if (param == _gamepad_button_a || param == _gamepad_button_start)
 	{
 		s_screen_parameters parameters;
 
 		parameters.field_c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, (word)(1 << event->controller_index), 5, 4, 0);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, (word)(1 << event->controller_index), _window_channel_menu, k_window_channel_shared_window, 0);
 		switch (screen->mode)
 		{
 		case 0:
@@ -376,7 +376,7 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 			parameters.load(&parameters);
 		}
 	}
-	else if (param == 1 || param == 13)
+	else if (param == _gamepad_button_b || param == _gamepad_button_back)
 	{
 		if (player_slot_count_active() == 1)
 		{
@@ -423,7 +423,7 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 // @retail 0x252ad7
 bool c_4way_signin_screen::handle_event(s_widget_event *event)
 {
-	if (!window_manager_channel_in_use(1))
+	if (!window_manager_channel_in_use(_window_channel_dialog))
 	{
 		bool handled;
 

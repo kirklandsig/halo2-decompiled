@@ -21,22 +21,22 @@
 void new_hud_get_widget_bitmap(long local_player_index, s_new_hud_bitmap_widget const *widget,
 	long *bitmap_index, long *width, long *height, box2f *bounds)
 {
-	long mode = new_hud_get_layout_size(widget->mode);
+	long layout_size = new_hud_get_layout_size(widget->anchor);
 	*bitmap_index = NONE;
 	if (widget->shader_index != NONE && widget->bitmap_tag != NONE)
 	{
 		s_bitmap_tag const *tag = (s_bitmap_tag const *)g_tag_instances[widget->bitmap_tag & 0xffff].bytes;
 		long sequence_index = 0;
-		switch (mode)
+		switch (layout_size)
 		{
-		case 0:
-			sequence_index = widget->sequences[0];
+		case _hud_layout_full_screen:
+			sequence_index = widget->sequences[_hud_layout_full_screen];
 			break;
-		case 1:
-			sequence_index = widget->sequences[1];
+		case _hud_layout_half_screen:
+			sequence_index = widget->sequences[_hud_layout_half_screen];
 			break;
-		case 2:
-			sequence_index = widget->sequences[2];
+		case _hud_layout_quarter_screen:
+			sequence_index = widget->sequences[_hud_layout_quarter_screen];
 			break;
 		}
 		if (sequence_index >= 0 && sequence_index < tag->sequence_count)
@@ -89,16 +89,17 @@ struct s_interface_sound_reference
 	long tag_index;
 };
 
+/* A warning sound for each hud style. trigger_flags are the bits of the hud's state that start it. */
 struct s_interface_sound_entry
 {
 	s_interface_sound_reference sound;
-	dword flags;
-	real scale;
+	dword trigger_flags;
+	real gain;
 	s_interface_sound_reference alternate;
 };
 
-// Any matching flag starts the entry's sound for the player's HUD style. A 'snd!' sound plays once.
-// When the flags clear, a 'lsnd' loop gets a stop request. A one-shot can finish on its own.
+// Any matching flag starts the entry's sound for the player's HUD style. A simple sound plays once.
+// When the flags clear, a looping sound gets a stop request. A simple one can finish on its own.
 // Each entry has a sound index in `sounds` and a bit in `playing`, cleared together when an index exists.
 // @retail 0x22beb5
 void new_hud_apply_sound_flags(long local_player_index, dword state, s_interface_sound_block const *block,
@@ -113,7 +114,7 @@ void new_hud_apply_sound_flags(long local_player_index, dword state, s_interface
 		else
 			sound = &entry->sound;
 
-		if (entry->flags & state)
+		if (entry->trigger_flags & state)
 		{
 			switch (sound->group)
 			{
@@ -122,12 +123,12 @@ void new_hud_apply_sound_flags(long local_player_index, dword state, s_interface
 				{
 					if (sounds[index] != NONE)
 						sound_playback_fade_out(sounds[index]);
-					sounds[index] = sound_play_nonspatial(entry->scale, sound->tag_index);
+					sounds[index] = sound_play_nonspatial(entry->gain, sound->tag_index);
 				}
 				break;
 			case _tag_code_looping_sound:
 				if (sounds[index] == NONE)
-					sounds[index] = looping_sound_create(sound->tag_index, NONE, entry->scale);
+					sounds[index] = looping_sound_create(sound->tag_index, NONE, entry->gain);
 				break;
 			}
 			*playing |= (word)(1 << index);

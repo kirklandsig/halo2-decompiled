@@ -8,6 +8,7 @@
 #include "async.h"
 #include "saved_preferences.h"
 #include "globals.h"
+#include "game_loop.h"
 #include "game_variant_validation.h"
 #include <xtl.h>
 #include <string.h>
@@ -24,6 +25,16 @@ extern HANDLE g_content_signature_handle;
 #define PREFERENCES_DATA(preferences) (&(preferences)->version)
 #define k_preferences_data_size (sizeof(s_global_preferences) - sizeof(XCALCSIG_SIGNATURE))
 #define k_preferences_version 8
+
+enum
+{
+	/* The eight languages of e_language and index 8, which no console setting selects. */
+	k_preferences_language_count = 9,
+	k_last_playlist_index = 15,
+	k_default_difficulty = 1,
+	/* The first entry of each list of samples is their number. */
+	k_bandwidth_sample_limit = 8
+};
 
 char const *g_global_preferences_path = "z:\\preferences.dat";
 
@@ -48,13 +59,13 @@ struct s_preferences_name_table
 long __stdcall global_preferences_get_game_variant(byte *buffer)
 {
 	long file_index = NONE;
-	if (!game_variant_find_by_name((word const *)global_preferences_globals.current.names[4], (s_game_variant *)buffer, &file_index))
+	if (!game_variant_find_by_name((word const *)global_preferences_globals.current.names[k_preferences_game_variant_name], (s_game_variant *)buffer, &file_index))
 	{
 		// The union aligns the default variant to match the original code.
 		union
 		{
 			s_game_variant value;
-			unsigned __int64 alignment[0x130 / 8];
+			unsigned __int64 alignment[sizeof(s_game_variant) / 8];
 		} defaults;
 		word name[0x100];
 		memset(&defaults.value, 0, sizeof(defaults.value));
@@ -66,39 +77,39 @@ long __stdcall global_preferences_get_game_variant(byte *buffer)
 				localized_text_copy(table->entries->string_index, _variant_default_name_slayer, name);
 		}
 		s_game_variant &result = defaults.value;
-		wcsncpy(result.name, name, 0x1f);
-		result.name[0x1f] = 0;
+		wcsncpy(result.name, name, k_variant_name_limit);
+		result.name[k_variant_name_limit] = 0;
 		result.engine_type = _match_engine_slayer;
 		result.preset_text_index = -1;
-		result.rule_flags &= ~1;
-		result.rule_flags = (result.rule_flags & 0xffff8f9b) | 0xf9a;
-		result.round_limit = 0;
-		result.score_limit = 0x19;
-		result.round_time_limit = 0x1e0;
+		result.rule_flags &= ~k_variant_teams_flag;
+		result.rule_flags = (result.rule_flags & k_variant_default_keep_mask) | k_variant_default_rules;
+		result.round_limit = _variant_single_round;
+		result.score_limit = k_variant_default_slayer_score;
+		result.round_time_limit = k_variant_default_round_seconds;
 		result.unknown58 = 0;
-		result.unknown74 = 0x10;
-		result.living_player_limit = 0x10;
-		result.starting_lives = 0;
-		result.respawn_time = 5;
+		result.unknown74 = k_variant_setting_0f_limit;
+		result.living_player_limit = k_variant_player_limit;
+		result.starting_lives = _variant_unlimited_lives;
+		result.respawn_time = k_variant_default_respawn_seconds;
 		result.suicide_penalty_time = 5;
-		result.shield_mode = 0;
-		result.team_scoring = 0;
-		result.team_respawn_mode = 2;
-		result.betrayal_penalty_time = 10;
+		result.shield_mode = _variant_normal_shields;
+		result.team_scoring = _variant_add_team_points;
+		result.team_respawn_mode = _variant_individual_respawn;
+		result.betrayal_penalty_time = k_variant_default_betrayal_seconds;
 		result.unknownb0 = 0;
-		result.vehicle_respawn_rate = 0;
-		result.first_vehicle_choice = 0;
-		result.second_vehicle_choice = 0;
-		result.third_vehicle_choice = 0;
-		result.fourth_vehicle_choice = 0;
-		result.fifth_vehicle_choice = 0;
-		result.sixth_vehicle_choice = 0;
-		result.seventh_vehicle_choice = 0;
-		result.map_pickup_palette = 0;
-		result.weapon_respawn_rate = 0;
-		result.primary_starting_weapon = 0;
-		result.secondary_starting_weapon = 0;
-		result.engine_flags = (result.engine_flags & ~5) | 2;
+		result.vehicle_respawn_rate = _variant_normal_respawn_rate;
+		result.first_vehicle_choice = _variant_map_vehicle;
+		result.second_vehicle_choice = _variant_map_vehicle;
+		result.third_vehicle_choice = _variant_map_vehicle;
+		result.fourth_vehicle_choice = _variant_map_vehicle;
+		result.fifth_vehicle_choice = _variant_map_vehicle;
+		result.sixth_vehicle_choice = _variant_map_vehicle;
+		result.seventh_vehicle_choice = _variant_map_vehicle;
+		result.map_pickup_palette = _variant_map_pickups;
+		result.weapon_respawn_rate = _variant_normal_respawn_rate;
+		result.primary_starting_weapon = _variant_map_weapon;
+		result.secondary_starting_weapon = _variant_map_weapon;
+		result.engine_flags = (result.engine_flags & ~k_slayer_default_off) | k_slayer_default_on;
 		*(s_game_variant *)buffer = result;
 		return NONE;
 	}
@@ -125,8 +136,8 @@ void global_preferences_set_profile_name(long index, wchar_t const *name)
 {
 	wchar_t *profile_name = global_preferences_globals.current.names[index];
 
-	wcsncpy(profile_name, name, 31);
-	profile_name[31] = 0;
+	wcsncpy(profile_name, name, k_preferences_name_length);
+	profile_name[k_preferences_name_length] = 0;
 	global_preferences_globals.dirty = true;
 }
 
@@ -140,8 +151,8 @@ void global_preferences_get_profile_index(long *profile_index, long controller_i
 // @retail 0x120e40
 void global_preferences_set_game_variant_name(wchar_t const *name)
 {
-	wcsncpy(global_preferences_globals.current.names[4], name, 31);
-	global_preferences_globals.current.names[4][31] = 0;
+	wcsncpy(global_preferences_globals.current.names[k_preferences_game_variant_name], name, k_preferences_name_length);
+	global_preferences_globals.current.names[k_preferences_game_variant_name][k_preferences_name_length] = 0;
 	global_preferences_globals.dirty = true;
 }
 
@@ -156,16 +167,16 @@ void global_preferences_set_playlist(long value)
 	}
 }
 
-// Remembers the difficulty chosen for the solo campaign, kept between 0 and 3.
+// Remembers the difficulty chosen for the solo campaign, kept between easy and legendary.
 // @retail 0x121060
 void global_preferences_set_solo_difficulty(long value)
 {
-	if (value < 0)
-		global_preferences_globals.current.solo_difficulty = 0;
+	if (value < _game_difficulty_easy)
+		global_preferences_globals.current.solo_difficulty = _game_difficulty_easy;
 	else
 	{
-		global_preferences_globals.current.solo_difficulty = 3;
-		if (!(value > 3))
+		global_preferences_globals.current.solo_difficulty = _game_difficulty_legendary;
+		if (!(value > _game_difficulty_legendary))
 			global_preferences_globals.current.solo_difficulty = value;
 	}
 	global_preferences_globals.dirty = true;
@@ -174,20 +185,20 @@ void global_preferences_set_solo_difficulty(long value)
 // @retail 0x1210a0
 void global_preferences_get_solo_difficulty(long *value)
 {
-	*value = global_preferences_globals.current.solo_difficulty < 0 ? 0 :
-		(global_preferences_globals.current.solo_difficulty > 3 ? 3 : global_preferences_globals.current.solo_difficulty);
+	*value = global_preferences_globals.current.solo_difficulty < _game_difficulty_easy ? _game_difficulty_easy :
+		(global_preferences_globals.current.solo_difficulty > _game_difficulty_legendary ? _game_difficulty_legendary : global_preferences_globals.current.solo_difficulty);
 }
 
-// Remembers the campaign difficulty chosen in the lobby, kept between 0 and 3.
+// Remembers the campaign difficulty chosen in the lobby, kept between easy and legendary.
 // @retail 0x1210c0
 void global_preferences_set_lobby_difficulty(long value)
 {
-	if (value < 0)
-		global_preferences_globals.current.lobby_difficulty = 0;
+	if (value < _game_difficulty_easy)
+		global_preferences_globals.current.lobby_difficulty = _game_difficulty_easy;
 	else
 	{
-		global_preferences_globals.current.lobby_difficulty = 3;
-		if (!(value > 3))
+		global_preferences_globals.current.lobby_difficulty = _game_difficulty_legendary;
+		if (!(value > _game_difficulty_legendary))
 			global_preferences_globals.current.lobby_difficulty = value;
 	}
 	global_preferences_globals.dirty = true;
@@ -196,8 +207,8 @@ void global_preferences_set_lobby_difficulty(long value)
 // @retail 0x121100
 void global_preferences_get_lobby_difficulty(long *value)
 {
-	*value = global_preferences_globals.current.lobby_difficulty < 0 ? 0 :
-		(global_preferences_globals.current.lobby_difficulty > 3 ? 3 : global_preferences_globals.current.lobby_difficulty);
+	*value = global_preferences_globals.current.lobby_difficulty < _game_difficulty_easy ? _game_difficulty_easy :
+		(global_preferences_globals.current.lobby_difficulty > _game_difficulty_legendary ? _game_difficulty_legendary : global_preferences_globals.current.lobby_difficulty);
 }
 
 // Only changed data needs a new signature. Once the previous write finishes, the dirty flag
@@ -241,8 +252,8 @@ void global_preferences_set_defaults(void)
 	global_preferences_globals.current.font_cache_language = NONE;
 	global_preferences_globals.current.version = k_preferences_version;
 	global_preferences_globals.current.map_cache_version = 0;
-	global_preferences_globals.current.solo_difficulty = 1;
-	global_preferences_globals.current.lobby_difficulty = 1;
+	global_preferences_globals.current.solo_difficulty = k_default_difficulty;
+	global_preferences_globals.current.lobby_difficulty = k_default_difficulty;
 	memset(PREFERENCES_DATA(&global_preferences_globals.saved), 0, k_preferences_data_size);
 	global_preferences_globals.dirty = true;
 }
@@ -252,19 +263,19 @@ void global_preferences_set_defaults(void)
 // @retail 0x121280
 void global_preferences_verify(s_global_preferences *preferences)
 {
-	preferences->names[4][31] = 0;
-	for (long i = 0; i < 4; i++)
-		global_preferences_globals.current.names[i][31] = 0;
+	preferences->names[k_preferences_game_variant_name][k_preferences_name_length] = 0;
+	for (long i = 0; i < k_preferences_controller_count; i++)
+		global_preferences_globals.current.names[i][k_preferences_name_length] = 0;
 
-	if (preferences->map_cache_language < 0 || preferences->map_cache_language >= 9)
+	if (preferences->map_cache_language < 0 || preferences->map_cache_language >= k_preferences_language_count)
 		preferences->map_cache_language = NONE;
-	if (preferences->font_cache_language < 0 || preferences->font_cache_language >= 9)
+	if (preferences->font_cache_language < 0 || preferences->font_cache_language >= k_preferences_language_count)
 		preferences->font_cache_language = NONE;
-	preferences->last_playlist_selection = preferences->last_playlist_selection < 0 ? 0 : (preferences->last_playlist_selection > 15 ? 15 : preferences->last_playlist_selection);
-	preferences->solo_difficulty = preferences->solo_difficulty < 0 ? 0 : (preferences->solo_difficulty > 3 ? 3 : preferences->solo_difficulty);
-	preferences->lobby_difficulty = preferences->lobby_difficulty < 0 ? 0 : (preferences->lobby_difficulty > 3 ? 3 : preferences->lobby_difficulty);
-	if (preferences->probe_samples[0] < 0 || (dword)preferences->probe_samples[0] > 8 ||
-		preferences->session_bandwidth_samples[0] < 0 || (dword)preferences->session_bandwidth_samples[0] > 8)
+	preferences->last_playlist_selection = preferences->last_playlist_selection < 0 ? 0 : (preferences->last_playlist_selection > k_last_playlist_index ? k_last_playlist_index : preferences->last_playlist_selection);
+	preferences->solo_difficulty = preferences->solo_difficulty < _game_difficulty_easy ? _game_difficulty_easy : (preferences->solo_difficulty > _game_difficulty_legendary ? _game_difficulty_legendary : preferences->solo_difficulty);
+	preferences->lobby_difficulty = preferences->lobby_difficulty < _game_difficulty_easy ? _game_difficulty_easy : (preferences->lobby_difficulty > _game_difficulty_legendary ? _game_difficulty_legendary : preferences->lobby_difficulty);
+	if (preferences->probe_samples[0] < 0 || (dword)preferences->probe_samples[0] > k_bandwidth_sample_limit ||
+		preferences->session_bandwidth_samples[0] < 0 || (dword)preferences->session_bandwidth_samples[0] > k_bandwidth_sample_limit)
 	{
 		memset(preferences->probe_samples, 0, sizeof(preferences->probe_samples) + sizeof(preferences->session_bandwidth_samples));
 	}

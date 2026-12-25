@@ -15,16 +15,15 @@
 
 void *g_saved_game_storage_cache;
 
-/* Bits 22 through 30 hold the cache generation. Bit 21 marks a built-in file.
-   Bits 8 through 20 select the slot. The low byte holds the device above the four type bits.
-   This builds an index for device zero. */
-static inline long saved_game_pack_file_index(long generation, short index, bool flag, long type)
+/* Builds a file index for device 0, the hard disk. */
+static inline long saved_game_pack_file_index(long generation, short slot, bool is_builtin, long type)
 {
-	long handle = ((generation & 0x1ff) << 14) | (index & 0x1fff);
+	long handle = ((generation & k_saved_game_index_generation_mask) << (k_saved_game_index_generation_shift - k_saved_game_index_slot_shift)) |
+		(slot & k_saved_game_index_slot_mask);
 
-	if (flag)
-		handle |= 0x2000;
-	return (handle << 8) | (type & 15);
+	if (is_builtin)
+		handle |= 1 << (k_saved_game_index_builtin_bit - k_saved_game_index_slot_shift);
+	return (handle << k_saved_game_index_slot_shift) | SAVED_GAME_INDEX_TYPE(type);
 }
 
 // After cache disposal, built-in profiles keep their slot and disk profiles must match by type
@@ -47,10 +46,10 @@ long saved_game_refresh_profile_index(long file_index)
 				break;
 			}
 		}
-		long type = file_index & 15;
-		if ((bool)(((dword)file_index >> 21) & 1))
+		long type = SAVED_GAME_INDEX_TYPE(file_index);
+		if (SAVED_GAME_INDEX_IS_BUILTIN(file_index))
 		{
-			result = saved_game_pack_file_index(saved_game_storage_get_cache()->generation, (short)(file_index >> 8), true, type);
+			result = saved_game_pack_file_index(saved_game_storage_get_cache()->generation, (short)(file_index >> k_saved_game_index_slot_shift), true, type);
 		}
 		else
 		{
@@ -69,7 +68,7 @@ long saved_game_refresh_profile_index(long file_index)
 
 					if (location.type != type)
 						continue;
-					if (strncmp((char const *)cached->location, location.name, 20))
+					if (strncmp((char const *)cached->location, location.name, sizeof(location.name)))
 						continue;
 					result = saved_game_pack_file_index(saved_game_storage_get_cache()->generation, (short)current, false, type);
 					break;
@@ -86,10 +85,10 @@ long saved_game_refresh_profile_index(long file_index)
 	else
 	{
 		long generation = saved_game_storage_get_cache()->generation;
-		if (generation == ((file_index >> 22) & 0x1ff))
+		if (generation == ((file_index >> k_saved_game_index_generation_shift) & k_saved_game_index_generation_mask))
 		{
-			if ((bool)(((dword)file_index >> 21) & 1))
-				result = saved_game_pack_file_index(generation, (short)(file_index >> 8), true, file_index);
+			if (SAVED_GAME_INDEX_IS_BUILTIN(file_index))
+				result = saved_game_pack_file_index(generation, (short)(file_index >> k_saved_game_index_slot_shift), true, file_index);
 			else
 				result = file_index;
 		}
@@ -154,11 +153,11 @@ bool saved_game_file_get_location(long file_index, void *location)
 
 	if (files)
 	{
-		if (!((bool)(((dword)file_index >> 21) & 1)))
+		if (!SAVED_GAME_INDEX_IS_BUILTIN(file_index))
 		{
-			long unit = (file_index >> 4) & 0xf;
-			long index = (file_index >> 8) & 0x1fff;
-			s_saved_game_location_table *table = (s_saved_game_location_table *)((byte *)files + 0xbef8) + unit;
+			long unit = SAVED_GAME_INDEX_UNIT(file_index);
+			long index = SAVED_GAME_INDEX_SLOT(file_index);
+			s_saved_game_location_table *table = &((s_saved_game_storage_cache *)files)->locations + unit;
 			long count = table->count;
 			long bounded_index = index < 0 ? 0 : index > count - 1 ? count - 1 : index;
 			if (bounded_index == index)
@@ -199,9 +198,9 @@ bool saved_game_file_set_location(long file_index, s_saved_game_file_location *l
 		void *files = g_saved_game_storage_cache;
 		if (files)
 		{
-			long unit = (*index_reference >> 4) & 0xf;
-			long index = (*index_reference >> 8) & 0x1fff;
-			s_saved_game_location_table *table = (s_saved_game_location_table *)((byte *)files + 0xbef8) + unit;
+			long unit = SAVED_GAME_INDEX_UNIT(*index_reference);
+			long index = SAVED_GAME_INDEX_SLOT(*index_reference);
+			s_saved_game_location_table *table = &((s_saved_game_storage_cache *)files)->locations + unit;
 			long count = table->count;
 			long bounded_index = index < 0 ? 0 : index > count - 1 ? count - 1 : index;
 			if (bounded_index == index)

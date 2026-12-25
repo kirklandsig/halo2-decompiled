@@ -27,10 +27,53 @@ CHECK_OFFSET(s_saved_game_file_location, type, 0x38);
 enum
 {
 	k_saved_game_builtin_file_count = 101,
-	k_saved_game_location_count = 0x1000
+	k_saved_game_location_count = 0x1000,
+
+	/* The cache generation has nine bits in a file index. */
+	k_saved_game_cache_generation_count = 512,
+
+	k_saved_playlist_size = 0x15cb8,
+
+	/* The eight languages of e_language and index 8, whose names are the English ones. */
+	k_saved_game_name_language_count = 9
 };
 
-/* Bit 21 of the file index marks a built-in profile (type 0) or variant held in memory. */
+/* A file index packs the save type into bits 0 to 3, the storage device into bits 4 to 7 (0 is the hard
+   disk), the slot in the device's table into bits 8 to 20 and the cache generation into bits 22 to 30.
+   Bit 21 marks a built-in profile or variant, whose slot is its place among the built-in files. */
+enum
+{
+	k_saved_game_index_type_mask = 0xf,
+	k_saved_game_index_unit_shift = 4,
+	k_saved_game_index_unit_mask = 0xf,
+	k_saved_game_index_slot_shift = 8,
+	k_saved_game_index_slot_mask = 0x1fff,
+	k_saved_game_index_builtin_bit = 21,
+	k_saved_game_index_generation_shift = 22,
+	k_saved_game_index_generation_mask = 0x1ff
+};
+
+#define SAVED_GAME_INDEX_TYPE(file_index) ((file_index) & k_saved_game_index_type_mask)
+#define SAVED_GAME_INDEX_UNIT(file_index) (((file_index) >> k_saved_game_index_unit_shift) & k_saved_game_index_unit_mask)
+#define SAVED_GAME_INDEX_SLOT(file_index) (((file_index) >> k_saved_game_index_slot_shift) & k_saved_game_index_slot_mask)
+#define SAVED_GAME_INDEX_IS_BUILTIN(file_index) ((bool)(((dword)(file_index) >> k_saved_game_index_builtin_bit) & 1))
+
+/* Why the last save or load failed: g_saved_game_storage_globals.last_error and the state of a file task.
+   dialog_show_profile_storage_error and dialog_show_variant_storage_error choose their message by it. */
+enum e_saved_game_error
+{
+	_saved_game_error_none = 0,
+	/* The device holds the most saves that the game can list, or every default name is taken. */
+	_saved_game_error_too_many_files = 1,
+	/* Too few free blocks, or a file that opened could not be written. */
+	_saved_game_error_no_space = 2,
+	/* The file opened, but its data could not be read or its signature does not match. */
+	_saved_game_error_damaged = 3,
+	/* Any other failure. Tasks start with it, so it stays if the file does not open. */
+	_saved_game_error_failed = 4
+};
+
+/* A built-in profile (type 0) or variant held in memory. */
 struct s_saved_game_builtin_file
 {
 	long type;
@@ -121,8 +164,9 @@ struct s_saved_game_storage_globals
 	byte is_memory_active;
 	/* This flag stays set from cache release until player_slots_refresh_profile_indices finishes. */
 	byte has_retained_locations;
-	/* Bit zero requests a fresh list of files on the hard disk. */
+	/* k_saved_game_refresh_disk_flag requests a fresh list of files on the hard disk. */
 	long refresh_flags;
+	/* e_saved_game_error */
 	long last_error;
 	/* NONE means that no map string list supplies the file type names. */
 	long type_names_index;
@@ -137,7 +181,12 @@ CHECK_OFFSET(s_saved_game_storage_globals, table, 0x130);
 CHECK_OFFSET(s_saved_game_storage_globals, file_lock, 0x244);
 extern s_saved_game_storage_globals g_saved_game_storage_globals;
 
-
+enum
+{
+	k_saved_game_refresh_disk_flag = 1,
+	/* A new cache asks for this. Nothing reads the second bit. */
+	k_saved_game_refresh_all_flags = 3
+};
 
 /* Both startup and shutdown clear this record. Startup then sets the initialization flag. */
 struct s_saved_game_initialization_state

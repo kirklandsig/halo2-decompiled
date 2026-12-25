@@ -8,24 +8,29 @@
 #include "base_definitions.h"
 #include "map_marker_lists.h"
 
-/* The forward direction points down for a target inside the view and outward at the edge.
-   The hidden flag marks an edge placement. The alternate flag marks a blocked line of sight. */
+/* The size of an icon on the screen at a scale of 1, in pixels. */
+#define k_marker_icon_size 32.0f
+#define k_marker_icon_half_size 16.0f
+
+/* Where a marker stands on the screen. The forward direction points down for a target inside the view and
+   outward at the edge of the view, where markers go whose target is outside. is_blocked tells that something
+   stands in the line of sight. */
 struct s_hud_marker_icon_placement
 {
 	real forward_i, forward_j;
 	point2f position;
 	real size;
-	bool hidden;
+	bool is_at_edge;
 	byte is_offscreen;
-	bool alternate;
+	bool is_blocked;
 	bool fading;
 	real fade;
 	real camera_distance;
 	real scale;
 };
 
-/* Each image needs a normal sequence. A missing alternate or hidden sequence suppresses
-   the icon when the target is behind an obstacle or outside the view, respectively. */
+/* An icon's bitmap, with a sequence for each state. Without a sequence for a target behind an obstacle, or for
+   one outside the view, the icon does not show then. */
 struct s_hud_marker_icon_definition
 {
 	long unknown00;
@@ -33,16 +38,16 @@ struct s_hud_marker_icon_definition
 	long unknown08;
 	long shader_index;
 	short sequence_index;
-	short alternate_sequence;
-	short hidden_sequence;
+	short blocked_sequence;
+	short edge_sequence;
 	short unknown16;
 };
 CHECK_SIZE(s_hud_marker_icon_definition, 0x18);
 CHECK_OFFSET(s_hud_marker_icon_definition, bitmap_index, 0x4);
 CHECK_OFFSET(s_hud_marker_icon_definition, shader_index, 0xc);
 CHECK_OFFSET(s_hud_marker_icon_definition, sequence_index, 0x10);
-CHECK_OFFSET(s_hud_marker_icon_definition, alternate_sequence, 0x12);
-CHECK_OFFSET(s_hud_marker_icon_definition, hidden_sequence, 0x14);
+CHECK_OFFSET(s_hud_marker_icon_definition, blocked_sequence, 0x12);
+CHECK_OFFSET(s_hud_marker_icon_definition, edge_sequence, 0x14);
 
 struct s_hud_marker_label_definition
 {
@@ -62,11 +67,8 @@ CHECK_OFFSET(s_hud_marker_label_definition, border_bitmap, 0x20);
 
 #include "interface_draw_inputs.h"
 
-struct s_float_rect;
-struct s_widget_quad;
-
-/* The returned count sizes the border. It includes every eligible icon even if its bitmap cannot be found
-   later. Drawing requires one or two eligible icons. */
+/* Draws the icons of a marker above its pointer, whose height is the offset, and returns how many it has. The
+   count includes every icon that can show in this place even if its bitmap cannot be found later. */
 long __stdcall hud_marker_draw_icons(
 	s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset);
 

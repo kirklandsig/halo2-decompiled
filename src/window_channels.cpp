@@ -276,7 +276,7 @@ void c_window_channel::v9()
 		long load = (long)current->get_load_proc();
 		long b = current->get_window_slot();
 		long a = current->get_channel();
-		screen_parameters_initialize((s_screen_parameters *)&request, 0x7fff, 0, users, a, b, load);
+		screen_parameters_initialize((s_screen_parameters *)&request, k_screen_reload_type, 0, users, a, b, load);
 	}
 	dispose();
 }
@@ -418,7 +418,7 @@ void c_menu_background_channel::dispose()
 // @retail 0x234ccd
 void c_menu_background_channel::update()
 {
-	if (g_window_manager_shell_mode == 2 && !current)
+	if (g_window_manager_shell_mode == _shell_mode_main_menu && !current)
 		window_channel_load_menu_background(this);
 
 	c_ui_screen *screen = current;
@@ -507,7 +507,7 @@ void window_channel_load_menu_background(c_window_channel *channel)
 	request.window_slot = 4;
 	memset(&request.id, NONE, sizeof(request.id));
 	request.load = 0;
-	if (g_window_manager_shell_mode == 2)
+	if (g_window_manager_shell_mode == _shell_mode_main_menu)
 	{
 		request.load = main_menu_background_screen_load;
 		if (request.load)
@@ -597,7 +597,7 @@ void c_screen_history_channel::set_next(c_ui_screen *screen, s_screen_parameters
 			screen_load_proc load = active->get_load_proc();
 			long window = active->get_window_slot();
 			long channel = active->get_channel();
-			screen_parameters_initialize((s_screen_parameters *)&previous_request, 2, 0, flags, channel, window, (long)load);
+			screen_parameters_initialize((s_screen_parameters *)&previous_request, k_screen_skips_history_flag, 0, flags, channel, window, (long)load);
 			active->save_focus((s_screen_focus *)&previous_request.id);
 			window_channel_push_request(this, &previous_request, active->screen_id);
 		}
@@ -874,7 +874,7 @@ void c_online_notification_channel::dispose()
 void window_channel_show_online_prompt(c_online_notification_channel *channel)
 {
 	s_screen_request request;
-	screen_parameters_initialize((s_screen_parameters *)&request, 0, 0, player_slots_online_mask(), 4, 4, (long)online_menu_prompt_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&request, 0, 0, player_slots_online_mask(), _window_channel_online_menu, k_window_channel_shared_window, (long)online_menu_prompt_screen_load);
 	c_ui_screen *screen = request.load(&request);
 	channel->online_prompt_screen = screen;
 	if (screen)
@@ -958,7 +958,7 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 // @retail 0x235816
 void c_online_notification_channel::update()
 {
-	if (g_window_manager_shell_mode == 2)
+	if (g_window_manager_shell_mode == _shell_mode_main_menu)
 		window_channel_update_online_prompt(this);
 	window_channel_poll_notifications(this);
 	window_channel_update_notification(this);

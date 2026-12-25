@@ -6,6 +6,7 @@
 #include "player_datum.h"
 #include "base_definitions.h"
 #include "globals.h"
+#include "hud_status.h"
 #include "data_array.h"
 #include "game_state_memory.h"
 #include "hud_scripted_waypoints.h"
@@ -15,46 +16,21 @@
 #include "object_bounds.h"
 #include "hud_nav_point_visibility.h"
 
-/* A target is a cutscene flag (0) or an object (1), with NONE marking a free slot. */
-struct s_nav_point
-{
-	short type;
-	short target_type : 4;
-	short occlusion : 4;
-	short unknown : 8;
-	real vertical_offset;
-	long target_index;
-};
-
-struct s_nav_points
-{
-	s_nav_point points[4];
-};
-
-struct s_nav_point_player
-{
-	byte unknown00[0x28];
-	short user_index;
-	byte unknown2a[0xc0 - 0x2a];
-	char team;
-	byte unknownc1[0x21c - 0xc1];
-};
-
 s_nav_points *g_hud_player_waypoints;
 
-static inline s_nav_point_player *nav_point_player_get(long player_index)
+static inline s_player_datum *nav_point_player_get(long player_index)
 {
-	return (s_nav_point_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_nav_point_player));
+	return (s_player_datum *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_player_datum));
 }
 
 // @retail 0x24d6c7
 void hud_nav_points_initialize()
 {
-	g_hud_player_waypoints = (s_nav_points *)game_state_reserve_block("unknown", "unknown", 4 * sizeof(s_nav_points));
+	g_hud_player_waypoints = (s_nav_points *)game_state_reserve_block("unknown", "unknown", k_hud_user_count * sizeof(s_nav_points));
 }
 
-// An existing target keeps its slot when its type or height changes. A new target takes the
-// last free slot and is ignored if all four slots are full.
+// Marks a target for a player. An existing target keeps its slot when its type or height changes. A new target
+// takes the last free slot and is ignored if all slots are full.
 // @retail 0x24d6d7
 void hud_nav_set_player_waypoint(long player_index, short type, short target_type, long target_index, real vertical_offset)
 {
@@ -68,7 +44,7 @@ void hud_nav_set_player_waypoint(long player_index, short type, short target_typ
 			short free_index = NONE;
 			short i;
 
-			for (i = 0; i < 4; i++)
+			for (i = 0; i < k_nav_points_per_player; i++)
 			{
 				s_nav_point *point = &points->points[i];
 
@@ -95,8 +71,9 @@ void hud_nav_set_player_waypoint(long player_index, short type, short target_typ
 	}
 }
 
+// Marks a target for each local player of a team.
 // @retail 0x24d7ac
-void __stdcall hud_set_team_waypoint(short type, short player_team, short is_object, long target_index, real vertical_offset)
+void __stdcall hud_set_team_waypoint(short type, short player_team, short target_type, long target_index, real vertical_offset)
 {
 	s_data_datum_iterator iterator;
 
@@ -105,10 +82,10 @@ void __stdcall hud_set_team_waypoint(short type, short player_team, short is_obj
 	iterator.datum_index = NONE;
 	while (data_datum_iterator_next(&iterator))
 	{
-		s_nav_point_player *player = (s_nav_point_player *)iterator.datum;
+		s_player_datum *player = (s_player_datum *)iterator.datum;
 
 		if (player->user_index != NONE && player_team == player->team)
-			hud_nav_set_player_waypoint(iterator.datum_index, type, is_object, target_index, vertical_offset);
+			hud_nav_set_player_waypoint(iterator.datum_index, type, target_type, target_index, vertical_offset);
 	}
 }
 
@@ -123,7 +100,7 @@ void hud_nav_remove_player_waypoint(long player_index, short target_type, long t
 		{
 			s_nav_points *points = &g_hud_player_waypoints[user_index];
 
-			for (short i = 0; i < 4; i++)
+			for (short i = 0; i < k_nav_points_per_player; i++)
 			{
 				s_nav_point *point = &points->points[i];
 
@@ -139,8 +116,9 @@ void hud_nav_remove_player_waypoint(long player_index, short target_type, long t
 	}
 }
 
+// Removes the mark of a target for each local player of a team.
 // @retail 0x24d877
-void __stdcall hud_remove_team_waypoint(short player_team, short is_object, long target_index)
+void __stdcall hud_remove_team_waypoint(short player_team, short target_type, long target_index)
 {
 	s_data_datum_iterator iterator;
 
@@ -149,36 +127,23 @@ void __stdcall hud_remove_team_waypoint(short player_team, short is_object, long
 	iterator.datum_index = NONE;
 	while (data_datum_iterator_next(&iterator))
 	{
-		s_nav_point_player *player = (s_nav_point_player *)iterator.datum;
+		s_player_datum *player = (s_player_datum *)iterator.datum;
 
 		if (player->user_index != NONE && player_team == player->team)
-			hud_nav_remove_player_waypoint(iterator.datum_index, is_object, target_index);
+			hud_nav_remove_player_waypoint(iterator.datum_index, target_type, target_index);
 	}
 }
 
-struct s_nav_point_object_view
-{
-	byte field_00[0x10a];
-	word field_10a_0 : 2;
-	word body_depleted : 1;
-	word field_10a_3 : 13;
-};
-
+/* A place that the scenario names for scripts. */
 struct s_nav_point_cutscene_flag
 {
-	byte field_00[0x24];
+	byte unknown00[0x24];
 	point3f position;
-	byte field_30[8];
+	byte unknown30[8];
 };
 
-struct s_nav_point_scenario_view
-{
-	byte field_00[0x1e4];
-	s_nav_point_cutscene_flag *cutscene_flags;
-};
-
-// While the player has a unit, the HUD checks sight lines from its head to each target
-// at the scripted height. A missing object or one with a depleted body frees its slot.
+// While the player has a unit, checks the sight lines from its head to each target at the scripted height. A
+// missing object or one with a depleted body frees its slot.
 // @retail 0x24d8d3
 void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 {
@@ -191,7 +156,7 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 	}
 	else
 		unit_index = NONE;
-	for (long i = 0; i < 4; ++i)
+	for (long i = 0; i < k_nav_points_per_player; ++i)
 	{
 		s_nav_point *point = &points->points[i];
 		if (point->type != NONE && point->target_index != NONE && point->target_type != NONE)
@@ -204,13 +169,13 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 				unit_locate_head(unit_index, &origin);
 				switch (point->target_type)
 				{
-				case 0:
-					destination = ((s_nav_point_scenario_view *)g_scenario)->cutscene_flags[point->target_index].position;
+				case _nav_point_target_cutscene_flag:
+					destination = ((s_nav_point_cutscene_flag *)g_scenario->cutscene_flags)[point->target_index].position;
 					break;
-				case 1:
+				case _nav_point_target_object:
 				{
 					long target_index = point->target_index;
-					s_nav_point_object_view *object = (s_nav_point_object_view *)object_try_get(target_index, NONE);
+					s_object_flags_10a *object = (s_object_flags_10a *)object_try_get(target_index, NONE);
 					ignore_index = target_index;
 					if (!object || TEST_FIELD_BIT(object->body_depleted))
 					{
@@ -235,7 +200,10 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 
 #include "map_marker_lists.h"
 
-// Each point uses the same marker kind and the current view's HUD color.
+/* The label of the HUD globals that every waypoint uses. */
+enum { k_waypoint_label_index = 1 };
+
+// Draws the waypoints of a local player. Each uses the same label and icon and the current view's HUD color.
 // hud_marker_draw_list checks visibility from the camera as needed and ignores the stored occlusion.
 // The position follows the object or flag, with the script's height offset applied.
 // @retail 0x24da7d
@@ -254,7 +222,7 @@ void hud_nav_points_draw(long local_player_index)
 		if (unit_index != NONE && g_hud_tag_settings->unknown120 != NONE)
 		{
 			s_nav_points *waypoints = &g_hud_player_waypoints[local_player_index];
-			for (long point_index = 0; (short)point_index < 4; ++point_index)
+			for (long point_index = 0; (short)point_index < k_nav_points_per_player; ++point_index)
 			{
 				s_nav_point *point = &waypoints->points[(short)point_index];
 				if (point->type != NONE && point->target_index != NONE && point->target_type != NONE)
@@ -263,10 +231,10 @@ void hud_nav_points_draw(long local_player_index)
 					long radius_bits;
 					switch (point->target_type)
 					{
-					case 0:
-						target = ((s_nav_point_scenario_view *)g_scenario)->cutscene_flags[point->target_index].position;
+					case _nav_point_target_cutscene_flag:
+						target = ((s_nav_point_cutscene_flag *)g_scenario->cutscene_flags)[point->target_index].position;
 						break;
-					case 1:
+					case _nav_point_target_object:
 						if (!object_try_get(point->target_index, NONE))
 							continue;
 						object_center_and_radius(point->target_index, &target, &radius_bits);
@@ -278,7 +246,7 @@ void hud_nav_points_draw(long local_player_index)
 					s_marker_list markers;
 					markers.b0 = true;
 					markers.b1 = true;
-					markers.label_index = 1;
+					markers.label_index = k_waypoint_label_index;
 					markers.position = target;
 					markers.base_height = 0.0f;
 					markers.maximum_lift = 0.0f;

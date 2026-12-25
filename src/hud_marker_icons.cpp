@@ -10,11 +10,16 @@
 #include "interface_bitmap_quad.h"
 #include "new_hud_state_and_layouts.h"
 
-// The returned count sizes the border. It includes every eligible icon even if its bitmap
-// cannot be found later. Drawing requires one or two eligible icons.
+/* A marker shows no more icons than this. */
+enum { k_marker_maximum_icon_count = 2 };
+
+// Draws the icons of a marker above its pointer, whose height is the offset, and returns how many it has. The
+// count sizes the border. It includes every icon that can show in this place even if its bitmap cannot be found
+// later.
 // @retail 0x24ecae
 long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset)
 {
+	/* Which icons have a sequence for where the target is. */
 	dword mask = 0;
 	long count = 0;
 	long index;
@@ -25,8 +30,8 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 		{
 			s_hud_marker_icon_definition const *kind = &g_hud_tag_settings->images[kind_index];
 			if (kind->bitmap_index != NONE && kind->shader_index != NONE &&
-				(!placement->hidden || kind->hidden_sequence != NONE) &&
-				(!placement->alternate || kind->alternate_sequence != NONE) &&
+				(!placement->is_at_edge || kind->edge_sequence != NONE) &&
+				(!placement->is_blocked || kind->blocked_sequence != NONE) &&
 				kind->sequence_index != NONE)
 			{
 				mask |= 1UL << index;
@@ -34,15 +39,16 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 			}
 		}
 	}
-	if (count != 0 && count <= 2)
+	if (count != 0 && count <= k_marker_maximum_icon_count)
 	{
 		point2f center = placement->position;
 		long drawn = 0;
-		// At the edge, half the diagonal of a 32-pixel square clears the pointer at any angle.
-		if (placement->hidden)
+		// At the edge, half the diagonal of the icon's square clears the pointer at any angle: the root of twice the
+		// square of half its size.
+		if (placement->is_at_edge)
 			offset = (real)(sqrt(512.0) * placement->scale + offset);
 		else
-			offset = placement->scale * 16.0f + offset + 1.0f;
+			offset = placement->scale * k_marker_icon_half_size + offset + 1.0f;
 		real shift_x = -(placement->forward_i * offset);
 		real shift_y = -(placement->forward_j * offset);
 		center.x += shift_x;
@@ -53,8 +59,10 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 			{
 				s_hud_marker_icon_definition const *kind = &g_hud_tag_settings->images[list->items[index].kind];
 				s_bitmap_tag const *group = (s_bitmap_tag *)g_tag_instances[kind->bitmap_index & 0xffff].bytes;
-				long sequence_index = placement->hidden ? kind->hidden_sequence :
-					placement->alternate ? kind->alternate_sequence : kind->sequence_index;
+				long sequence_index = placement->is_at_edge ? kind->edge_sequence :
+					placement->is_blocked ? kind->blocked_sequence : kind->sequence_index;
+
+				/* The bitmap, its part of the texture and the point of it that lies on the marker. */
 				long bitmap_index;
 				box2f bounds;
 				point2f pivot;
@@ -97,14 +105,16 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 				if (bitmap_index == NONE)
 					continue;
 				s_bitmap_element const *bitmap = &group->bitmaps[bitmap_index];
+
+				/* The place of the icon: two stand side by side over a target. */
 				real alpha = 1.0f;
-				if (placement->fading && kind->hidden_sequence == NONE)
+				if (placement->fading && kind->edge_sequence == NONE)
 					alpha = 1.0f - placement->fade;
 				point2f origin;
-				if (!placement->hidden && count != 1)
+				if (!placement->is_at_edge && count != 1)
 				{
 					real side = drawn != 0 ? 0.5f : -0.5f;
-					origin.x = placement->scale * side * 32.0f + center.x;
+					origin.x = placement->scale * side * k_marker_icon_size + center.x;
 					origin.y = center.y;
 				}
 				else
@@ -130,6 +140,8 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 					points[vertex].x += width * dx;
 					points[vertex].y += height * dy;
 				}
+
+				/* The colors and the timer of the icon. */
 				g_interface_draw_inputs.marker_color = *(color3f const *)&list->items[index].a;
 				g_interface_draw_inputs.secondary_marker_color = *(point3f const *)&list->items[index].b;
 				g_interface_draw_inputs.marker_input = 0.0f;

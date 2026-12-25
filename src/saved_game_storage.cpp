@@ -27,31 +27,31 @@ s_saved_game_initialization_state g_saved_game_storage_initialization;
 // @retail 0x215690
 void saved_game_storage_initialize(void)
 {
-    saved_game_storage_ensure_directory("n:\\sgf");
-    memset(&g_saved_game_storage_globals, 0, sizeof(g_saved_game_storage_globals));
-    // The repeated clears of the retained and active flags follow this order to match the original code.
-    g_saved_game_storage_globals.has_retained_locations = 0;
-    g_saved_game_storage_globals.is_idle = true;
-    memset(&g_saved_game_storage_initialization, 0, sizeof(g_saved_game_storage_initialization));
-    g_saved_game_storage_initialization.is_initialized = true;
-    g_saved_game_storage_globals.is_initialized = true;
-    g_saved_game_storage_globals.file_lock.free = true;
-    g_saved_game_storage_globals.refresh_flags = 3;
-    g_saved_game_storage_globals.type_names_index = NONE;
-    g_saved_game_storage_globals.next_cache_generation = 123;
-    g_saved_game_storage_globals.is_memory_active = 0;
-    g_saved_game_storage_globals.language = get_current_language();
+	saved_game_storage_ensure_directory("n:\\sgf");
+	memset(&g_saved_game_storage_globals, 0, sizeof(g_saved_game_storage_globals));
+	// The repeated clears of the retained and active flags follow this order to match the original code.
+	g_saved_game_storage_globals.has_retained_locations = false;
+	g_saved_game_storage_globals.is_idle = true;
+	memset(&g_saved_game_storage_initialization, 0, sizeof(g_saved_game_storage_initialization));
+	g_saved_game_storage_initialization.is_initialized = true;
+	g_saved_game_storage_globals.is_initialized = true;
+	g_saved_game_storage_globals.file_lock.free = true;
+	g_saved_game_storage_globals.refresh_flags = k_saved_game_refresh_all_flags;
+	g_saved_game_storage_globals.type_names_index = NONE;
+	g_saved_game_storage_globals.next_cache_generation = 123;
+	g_saved_game_storage_globals.is_memory_active = false;
+	g_saved_game_storage_globals.language = get_current_language();
 }
 
 /* A pending refresh waits until the cache is available. Device zero is the hard disk. */
 // @retail 0x215790
 void saved_game_storage_update(void)
 {
-    if (g_saved_game_storage_globals.is_initialized && g_saved_game_storage_cache && (g_saved_game_storage_globals.refresh_flags & 1))
-    {
-        saved_game_storage_list_files(0, (s_saved_game_directory_list *)&saved_game_storage_get_cache()->locations);
-        g_saved_game_storage_globals.refresh_flags &= ~1;
-    }
+	if (g_saved_game_storage_globals.is_initialized && g_saved_game_storage_cache && (g_saved_game_storage_globals.refresh_flags & k_saved_game_refresh_disk_flag))
+	{
+		saved_game_storage_list_files(0, (s_saved_game_directory_list *)&saved_game_storage_get_cache()->locations);
+		g_saved_game_storage_globals.refresh_flags &= ~k_saved_game_refresh_disk_flag;
+	}
 }
 
 /* Queues a write and keeps sound running while it waits.
@@ -59,23 +59,23 @@ void saved_game_storage_update(void)
 // @retail 0x216240
 bool saved_game_file_write_synchronous(long file_index, void *buffer, long size, wchar_t *display_name)
 {
-    bool succeeded = false;
-    s_saved_game_file_task task;
-    if (saved_game_file_write_async(file_index, display_name, buffer, size, &task))
-    {
-        if (!task.done)
-        {
-            while (!task.done)
-            {
-                SwitchToThread();
-                sound_system_update_while_waiting();
-            }
-        }
-        succeeded = task.succeeded;
-        if (!succeeded)
-            g_saved_game_storage_globals.last_error = task.state;
-    }
-    return succeeded;
+	bool succeeded = false;
+	s_saved_game_file_task task;
+	if (saved_game_file_write_async(file_index, display_name, buffer, size, &task))
+	{
+		if (!task.done)
+		{
+			while (!task.done)
+			{
+				SwitchToThread();
+				sound_system_update_while_waiting();
+			}
+		}
+		succeeded = task.succeeded;
+		if (!succeeded)
+			g_saved_game_storage_globals.last_error = task.state;
+	}
+	return succeeded;
 }
 
 // @retail 0x216440

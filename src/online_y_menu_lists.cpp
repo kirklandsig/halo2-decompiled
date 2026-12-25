@@ -30,10 +30,14 @@
 #include "record_pool.h"
 #include "list_widget_navigation.h"
 
+enum { k_recent_players_list_length = 100 };
+
 /* Skips ineligible cache entries and advances past the next player copied into the list. */
 bool player_configuration_cache_next_recent_player(s_recent_player *player, long *iterator);
 
-/* the scenario's type at +0x10 (2 is the main menu) */
+/* The part of the scenario that tells what it is for. */
+enum { _scenario_type_main_menu = 2 };
+
 struct s_scenario_type_view
 {
 	byte unknown00[0x10];
@@ -55,7 +59,7 @@ c_y_menu_list::c_y_menu_list(word user_flags) :
 	c_list_widget_with_items(user_flags),
 	controller_index(NONE)
 {
-	if (g_scenario && ((s_scenario_type_view *)g_scenario)->type != 2)
+	if (g_scenario && ((s_scenario_type_view *)g_scenario)->type != _scenario_type_main_menu)
 	{
 		g_texture_cache_shared_data_preferred = true;
 	}
@@ -113,7 +117,7 @@ void *c_y_menu_friends_list::get_item_data()
 // @retail 0x2b2d7d
 long c_y_menu_friends_list::get_item_count()
 {
-	return 8;
+	return sizeof(items) / sizeof(items[0]);
 }
 
 /* Gets the user's pending online messages, which the menu three levels up holds. */
@@ -137,9 +141,9 @@ void c_y_menu_friends_list::handle_item(s_controller_reference **controller, lon
 	{
 		if (entry->xuid == 0)
 		{
-			window_manager_set_target_player(0, 1);
+			window_manager_set_target_player(0, _target_player_clan_forget);
 			name[0] = 0;
-			virtual_keyboard_open((*controller)->controller_index, 0xc, name, 0x10);
+			virtual_keyboard_open((*controller)->controller_index, _virtual_keyboard_friend_gamertag, name, XONLINE_GAMERTAG_SIZE);
 		}
 		else
 		{
@@ -147,10 +151,10 @@ void c_y_menu_friends_list::handle_item(s_controller_reference **controller, lon
 			s_screen_parameters parameters;
 
 			parameters.field_c = 0;
-			request.type = 2;
+			request.type = _target_player_friend;
 			friend_get_online_friend((s_friend const *)entry, &request.friend_record);
-			window_manager_set_target_player(&request, 1);
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)y_menu_select_friend);
+			window_manager_set_target_player(&request, _target_player_clan_forget);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)y_menu_select_friend);
 			parameters.load(&parameters);
 		}
 	}
@@ -183,17 +187,17 @@ static __forceinline unsigned __int64 *name_request_xuid(s_target_player_selecti
 
 	switch (request->type)
 	{
-	case 1:
+	case _target_player_user:
 		xuid = (unsigned __int64 *)request->player.id;
 		break;
-	case 2:
+	case _target_player_friend:
 		xuid = &request->xuid.qwUserID;
 		break;
 	}
 	return xuid;
 }
 
-/* Fills the list's data with up to 100 players of the player configuration cache, the one met last first. */
+/* Fills the list's data with players of the player configuration cache, the one met last first. */
 // @retail 0x2b393c
 c_y_menu_recent_players_list::c_y_menu_recent_players_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -204,10 +208,10 @@ c_y_menu_recent_players_list::c_y_menu_recent_players_list(word user_flags) :
 	long iterator;
 	long i;
 
-	data = user_interface_data_new("recent players list", 100, sizeof(s_recent_player_datum));
+	data = user_interface_data_new("recent players list", k_recent_players_list_length, sizeof(s_recent_player_datum));
 	record_pool_activate(data);
 	iterator = g_recent_players_file.newest_met_index;
-	for (i = 0; i < 100 && player_configuration_cache_next_recent_player(&player, &iterator); i++)
+	for (i = 0; i < k_recent_players_list_length && player_configuration_cache_next_recent_player(&player, &iterator); i++)
 	{
 		((s_recent_player_datum *)data->data)[record_pool_allocate(data) & 0xffff].player = player;
 	}
@@ -222,8 +226,8 @@ void recent_player_get_name_request(s_recent_player const *player, s_player_name
 {
 	memset(request, 0, sizeof(*request));
 	memcpy(request->id, player->xuid, sizeof(request->id));
-	unicode_string_to_ascii(player->name, request->gamertag, 16);
-	request->gamertag[15] = 0;
+	unicode_string_to_ascii(player->name, request->gamertag, XONLINE_GAMERTAG_SIZE);
+	request->gamertag[XONLINE_GAMERTAG_SIZE - 1] = 0;
 }
 
 /* Selecting a recent player opens a pending game invitation or, if none exists, the player's actions.
@@ -244,13 +248,13 @@ void c_y_menu_recent_players_list::handle_item(s_controller_reference **controll
 			unsigned __int64 *xuid;
 
 			parameters.field_c = 0;
-			request.type = 1;
+			request.type = _target_player_user;
 			recent_player_get_name_request(&datum->player, &request.player);
-			window_manager_set_target_player(&request, 1);
+			window_manager_set_target_player(&request, _target_player_clan_forget);
 			xuid = name_request_xuid(&request);
 			if (xuid && *xuid)
 			{
-				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)y_menu_select_recent_player);
+				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)y_menu_select_recent_player);
 				parameters.load(&parameters);
 			}
 		}

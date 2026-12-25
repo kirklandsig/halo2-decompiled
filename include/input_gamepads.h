@@ -5,6 +5,7 @@
 #define INPUT_GAMEPADS_H
 
 #include "base_definitions.h"
+#include "gamepad_buttons.h"
 #include <stddef.h>
 #include "layout_checks.h"
 

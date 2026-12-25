@@ -5,10 +5,30 @@
 #define CAMERA_DIRECTOR_AND_SPECTATOR_H
 
 #include "base_definitions.h"
+#include "real_math_types.h"
 
 struct s_view_state;
 struct s_observer_command;
-struct s_observer_state;
+
+/* The state of the spectator camera. timer is the time left of the move to a new target and delay the time
+   until the next target, in seconds. fall_ticks counts the camera's updates while the target falls. When it
+   has fallen for long enough, locked_position takes the place of the camera, which stays there. */
+struct s_observer_state
+{
+	point3f position;
+	byte locked_position[0x18 - 0xc];
+	real yaw;
+	real pitch;
+	real distance;
+	real field_of_view;
+	real timer;
+	long player_index;
+	long target_player_index;
+	long target_unit_index;
+	real delay;
+	byte fall_ticks;
+	char local_index;
+};
 struct transform4x3f;
 union point3f;
 

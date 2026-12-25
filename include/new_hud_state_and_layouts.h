@@ -13,17 +13,16 @@ struct s_interface_pulse;
 struct s_hud_weapon_record;
 struct s_hud_player_status;
 
-void __fastcall new_hud_set_opacity(long user_index, real value);
+void __fastcall new_hud_set_opacity(long user_index, real opacity);
 
 /* Gets the opacity of the HUD of a local player, or 1 if the index is not valid. */
 real __fastcall new_hud_get_opacity(long user_index);
 
 /* Clears the HUD status last drawn for a local player, which is drawn again while a new one still loads. */
-void __fastcall new_hud_clear_drawn_status(long index);
+void __fastcall new_hud_clear_drawn_status(long user_index);
 
-/* Bit 1 marks a nonhostile unit. At an aim value of at least 1, marker bits 4 and 8 set 0x10 and 4
-   respectively. At that same threshold, bit 8 marks a trackable target if either weapon with a HUD
-   layout is charging. */
+/* Describes what the unit aims at (e_hud_target_flags): whether it is a unit that is not hostile, and with a
+   full aim the marks of the target on its model and whether a charged weapon can track it. */
 void __fastcall new_hud_status_set_target_flags(long object_index, s_hud_player_status *status);
 
 /* Resets the HUD for a new map: fully opaque, with no warning sounds and no shield level shown yet. */
@@ -42,24 +41,25 @@ void __fastcall new_hud_allocate_state(void);
    status or unknown string handle gives an empty string. */
 void __fastcall new_hud_get_score_text(long string_handle, s_name_buffer *buffer);
 
-/* Tells whether the HUD is drawn in the current view: it is switched on, campaign modifier 6 is not
-   active, and the view is first-person, following or the observer's. */
+/* Tells whether the HUD is drawn in the current view: it is switched on, no campaign modifier takes it away,
+   and the view is first-person, following or the observer's. */
 bool __fastcall new_hud_is_shown();
 
-/* Gets which layout fits the viewport: 0 for full, 1 for half and 2 for quarter screen. The mode is the
-   anchor of a widget: on a wide screen, anchor 3 (bottom right) uses the quarter layout in a half
-   screen too. */
-long __fastcall new_hud_get_layout_size(long mode);
+/* Gets which layout fits the viewport (e_hud_layout_size). On a wide screen, a widget at the bottom right uses
+   the quarter layout in a half screen too. */
+long __fastcall new_hud_get_layout_size(long anchor);
 
-/* With no fade timer both values are 1. During the 0.66-second fade, opacity (for_row_scale false) drops from 1
-   to 0 in the first half. The space in the row (for_row_scale true) closes in the second half.
-   Multiplying the seconds left by 1.5151515 gives the fraction of the 0.66-second fade remaining. */
+/* Gives the opacity of a warning icon, or the space it takes in the row of icons. Both are 1 until the icon
+   fades out. Its opacity drops to 0 in the first half of the fade and its space closes in the second half. */
 real __fastcall new_hud_icon_pulse_fraction(s_interface_pulse const *pulse, bool for_row_scale);
 
 /* When enabled, the icon's space shrinks in the second half of its fade. Otherwise it stays full. */
 real __fastcall new_hud_icon_pulse_scale(s_interface_pulse const *pulse, bool enabled);
 
-/* Copies a localized HUD message into a buffer of 256 UTF-16 code units. */
+/* The room for a HUD message with its terminator, in UTF-16 code units. */
+enum { k_hud_message_text_length = 256 };
+
+/* Copies a localized HUD message into a buffer of k_hud_message_text_length units. */
 void __fastcall hud_get_message_text(long string_handle, word *buffer);
 
 /* Copies the first magazine, trigger and lock state into the HUD and returns the layout tag through

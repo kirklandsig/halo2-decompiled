@@ -31,7 +31,7 @@ void interface_initialize_for_new_map(void)
 	hud_reset_for_map();
 	text_style_reset();
 	first_person_users_reset_all();
-	memset(g_mission_objective_states, 0, 5 * sizeof(long));
+	memset(g_mission_objective_states, 0, k_mission_objective_count * sizeof(long));
 	text_set_style(0, NONE, 0, 0, g_color_argb_white, (color4f const *)g_color_argb_black);
 }
 
@@ -54,7 +54,7 @@ struct s_interface_globals_view
 	s_interface_tag_reference *interface_tags;
 };
 
-// The caller supplies a valid slot in the interface tag list. Slot 6 holds the HUD settings.
+// Gives the tag in a slot of the interface tag list. The caller supplies a valid slot.
 // @retail 0x13e615
 long interface_globals_tag_at(short asset_kind)
 {

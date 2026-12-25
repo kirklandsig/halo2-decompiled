@@ -72,26 +72,26 @@ long saved_game_storage_count_directories(long memory_unit)
 
 struct s_saved_game_directory_list
 {
-    long count;
-    s_saved_game_file_location entries[4096];
+	long count;
+	s_saved_game_file_location entries[k_saved_game_location_count];
 
-    bool full() const { return count == 4096; }
-    long new_index() { return count++; }
-    s_saved_game_file_location *get(long index) { return &entries[index]; }
+	bool full() const { return count == k_saved_game_location_count; }
+	long new_index() { return count++; }
+	s_saved_game_file_location *get(long index) { return &entries[index]; }
 };
 
 struct s_saved_game_list_appender
 {
-    s_saved_game_directory_list *list;
+	s_saved_game_directory_list *list;
 
-    s_saved_game_list_appender(s_saved_game_directory_list *target) : list(target) {}
-    bool add(s_saved_game_file_location const *entry)
-    {
-        bool result = !list->full();
-        if (result)
-            *list->get(list->new_index()) = *entry;
-        return result;
-    }
+	s_saved_game_list_appender(s_saved_game_directory_list *target) : list(target) {}
+	bool add(s_saved_game_file_location const *entry)
+	{
+		bool result = !list->full();
+		if (result)
+			*list->get(list->new_index()) = *entry;
+		return result;
+	}
 };
 
 /* Each directory contributes the first matching file among eleven save types.
@@ -99,72 +99,72 @@ struct s_saved_game_list_appender
 // @retail 0x2164c0
 void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list *list)
 {
-    char drive;
-    if (memory_unit_get_drive_letter(memory_unit, &drive))
-    {
-        s_saved_game_list_appender appender(list);
-        char root[8] = "";
-        saved_game_storage_get_root(memory_unit, root, sizeof(root));
-        XGAME_FIND_DATA data;
-        HANDLE find = XFindFirstSaveGame(root, &data);
-        if (find != INVALID_HANDLE_VALUE)
-        {
-            do
-            {
-                s_saved_game_file_location entry;
-                memset(&entry, 0, sizeof(entry));
-                strncpy(entry.name, data.szSaveGameDirectory, sizeof(entry.name));
-                entry.name[19] = 0;
-                long type;
-                for (type = _saved_game_type_profile; type < k_saved_game_file_type_count; type++)
-                {
-                    char path[256];
-                    path[0] = 0;
-                    saved_game_compose_file_path(entry.name, path, type);
-                    s_storage_file_reference file;
-                    memset(&file, 0, sizeof(file));
-                    file.signature = FILE_REFERENCE_SIGNATURE;
-                    file.location = NONE;
-                    if (file.flags & 1)
-                    {
-                        short length = (short)strlen(file.path);
-                        while (length > 0 && file.path[length] != '\\') length--;
-                        file.path[length] = 0;
-                    }
-                    if (*path)
-                    {
-                        size_t length = strlen(file.path);
-                        char *end = file.path + length;
-                        if (end != file.path && end[-1] != '\\')
-                        {
-                            *end++ = '\\';
-                            *end = 0;
-                            length++;
-                        }
-                        strncpy(end, path, sizeof(file.path) - length);
-                        file.path[255] = 0;
-                    }
-                    file.flags |= 1;
-                    if (file_ref_exists((s_file_location *)&file))
-                        goto found;
-                }
-                {
-                    word description[256];
-                    unicode_string_snprintf(description, 256, L"unrecognized saved game file found by XFindNextSaveGame(): display name= '%s' path= '%hs'", data.szSaveGameName, data.wfd.cFileName);
-                    char text[256];
-                    unicode_string_to_ascii(description, text, 256);
-                }
-                goto next;
+	char drive;
+	if (memory_unit_get_drive_letter(memory_unit, &drive))
+	{
+		s_saved_game_list_appender appender(list);
+		char root[8] = "";
+		saved_game_storage_get_root(memory_unit, root, sizeof(root));
+		XGAME_FIND_DATA data;
+		HANDLE find = XFindFirstSaveGame(root, &data);
+		if (find != INVALID_HANDLE_VALUE)
+		{
+			do
+			{
+				s_saved_game_file_location entry;
+				memset(&entry, 0, sizeof(entry));
+				strncpy(entry.name, data.szSaveGameDirectory, sizeof(entry.name));
+				entry.name[sizeof(entry.name) - 1] = 0;
+				long type;
+				for (type = _saved_game_type_profile; type < k_saved_game_file_type_count; type++)
+				{
+					char path[256];
+					path[0] = 0;
+					saved_game_compose_file_path(entry.name, path, type);
+					s_storage_file_reference file;
+					memset(&file, 0, sizeof(file));
+					file.signature = FILE_REFERENCE_SIGNATURE;
+					file.location = NONE;
+					if (file.flags & 1)
+					{
+						short length = (short)strlen(file.path);
+						while (length > 0 && file.path[length] != '\\') length--;
+						file.path[length] = 0;
+					}
+					if (*path)
+					{
+						size_t length = strlen(file.path);
+						char *end = file.path + length;
+						if (end != file.path && end[-1] != '\\')
+						{
+							*end++ = '\\';
+							*end = 0;
+							length++;
+						}
+						strncpy(end, path, sizeof(file.path) - length);
+						file.path[255] = 0;
+					}
+					file.flags |= 1;
+					if (file_ref_exists((s_file_location *)&file))
+						goto found;
+				}
+				{
+					word description[256];
+					unicode_string_snprintf(description, 256, L"unrecognized saved game file found by XFindNextSaveGame(): display name= '%s' path= '%hs'", data.szSaveGameName, data.wfd.cFileName);
+					char text[256];
+					unicode_string_to_ascii(description, text, 256);
+				}
+				goto next;
 found:
-                {
-                    entry.type = type;
-                    saved_game_parse_display_name(data.szSaveGameName, type, &entry.language, entry.display_name);
-                    if (!appender.add(&entry))
-                        break;
-                }
+				{
+					entry.type = type;
+					saved_game_parse_display_name(data.szSaveGameName, type, &entry.language, entry.display_name);
+					if (!appender.add(&entry))
+						break;
+				}
 next:;
-            } while (XFindNextSaveGame(find, &data));
-            XFindClose(find);
-        }
-    }
+			} while (XFindNextSaveGame(find, &data));
+			XFindClose(find);
+		}
+	}
 }

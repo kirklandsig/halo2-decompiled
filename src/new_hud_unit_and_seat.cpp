@@ -8,7 +8,7 @@
 struct s_new_hud_layout_reference
 {
 	long unknown00;
-	long value;
+	long layout_index;
 };
 
 struct s_new_hud_layout_block
@@ -20,34 +20,35 @@ struct s_new_hud_layout_block
 struct s_new_hud_unit_definition
 {
 	byte unknown000[0x1a0];
-	s_new_hud_layout_block block;
+	s_new_hud_layout_block layouts;
 };
 
 struct s_new_hud_seat_definition
 {
 	byte unknown00[0x7c];
-	s_new_hud_layout_block block;
+	s_new_hud_layout_block layouts;
 	byte unknown84[0xb0 - 0x84];
 };
 
 struct s_new_hud_seat_table
 {
 	byte unknown000[0x1cc];
-	s_new_hud_seat_definition *elements;
+	s_new_hud_seat_definition *seats;
 };
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
-PRIVATE inline long block_entry_value_get(s_new_hud_layout_block const *block, char second)
+/* The second layout if it is asked for and there is one, else the first. */
+PRIVATE inline long new_hud_layout_block_choose(s_new_hud_layout_block const *layouts, char second)
 {
 	short index = second ? 1 : 0;
 
-	index = (short)MIN(index, block->count - 1);
+	index = (short)MIN(index, layouts->count - 1);
 	if (index < 0)
 	{
 		return NONE;
 	}
-	return block->entries[index].value;
+	return layouts->entries[index].layout_index;
 }
 
 // Returns the HUD layout of a unit, preferring the second entry if asked, or -1 if the list is empty.
@@ -56,23 +57,23 @@ long new_hud_get_unit_layout(
 	s_new_hud_unit_definition const *definition,
 	char second)
 {
-	return block_entry_value_get(&definition->block, second);
+	return new_hud_layout_block_choose(&definition->layouts, second);
 }
 
 // Returns the HUD layout of a seat, preferring the second entry if asked, or -1 if the list is empty.
 // @retail 0x22bff0
 long new_hud_get_seat_layout(
 	s_new_hud_seat_table const *definition,
-	short element_index,
+	short seat_index,
 	char second)
 {
-	s_new_hud_seat_definition const *element = &definition->elements[element_index];
+	s_new_hud_seat_definition const *seat = &definition->seats[seat_index];
 	short index = second ? 1 : 0;
 
-	index = (short)MIN(index, element->block.count - 1);
+	index = (short)MIN(index, seat->layouts.count - 1);
 	if (index < 0)
 	{
 		return NONE;
 	}
-	return element->block.entries[index].value;
+	return seat->layouts.entries[index].layout_index;
 }

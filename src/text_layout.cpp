@@ -528,7 +528,7 @@ s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f con
 			if (header)
 			{
 				real kerning = font_get_kerning(iterator->active_font, iterator->previous_character, iterator->character) * scale;
-				real offset = *(short *)header->bearings * scale;
+				real offset = header->bearing_x * scale;
 				real advance = (short)header->advance_width * scale;
 				// The repeated calculation matches the original's code.
 				real edge_advance = (short)header->advance_width * scale;
@@ -614,9 +614,9 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 						real width = header->width;
 						real height = header->height;
 						real kerning = font_get_kerning(iterator.active_font, iterator.previous_character, iterator.character) * scale;
-						real offset = *(short *)header->bearings * scale;
+						real offset = header->bearing_x * scale;
 						real x = position->x + offset + kerning;
-						real y = position->y - *(short *)(header->bearings + 2) * scale;
+						real y = position->y - header->bearing_y * scale;
 						if (x + width > right) width = right - x;
 						if (x < left)
 						{

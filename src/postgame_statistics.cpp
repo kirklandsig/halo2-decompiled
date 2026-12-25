@@ -284,9 +284,9 @@ void c_postgame_team_standings_tab::load(void *parameters)
 	c_label_widget_base *heading2;
 
 	c_ui_widget::initialize();
-	title = (c_label_widget_base *)find_child(6, 0, false);
-	heading1 = (c_label_widget_base *)find_child(6, 1, false);
-	heading2 = (c_label_widget_base *)find_child(6, 2, false);
+	title = (c_label_widget_base *)find_child(_ui_widget_label, 0, false);
+	heading1 = (c_label_widget_base *)find_child(_ui_widget_label, 1, false);
+	heading2 = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
 	if (title)
 	{
 		title->widget_text_set_from_screen(0x4000278);
@@ -313,9 +313,9 @@ void c_postgame_versus_tab::load(void *parameters)
 	c_label_widget_base *heading2;
 
 	c_ui_widget::initialize();
-	title = (c_label_widget_base *)find_child(6, 0, false);
-	heading1 = (c_label_widget_base *)find_child(6, 1, false);
-	heading2 = (c_label_widget_base *)find_child(6, 2, false);
+	title = (c_label_widget_base *)find_child(_ui_widget_label, 0, false);
+	heading1 = (c_label_widget_base *)find_child(_ui_widget_label, 1, false);
+	heading2 = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
 	if (title)
 	{
 		title->widget_text_set_from_screen(0x6000734);
@@ -342,9 +342,9 @@ void c_postgame_medals_tab::load(void *parameters)
 	c_label_widget_base *heading2;
 
 	c_ui_widget::initialize();
-	title = (c_label_widget_base *)find_child(6, 0, false);
-	heading1 = (c_label_widget_base *)find_child(6, 1, false);
-	heading2 = (c_label_widget_base *)find_child(6, 2, false);
+	title = (c_label_widget_base *)find_child(_ui_widget_label, 0, false);
+	heading1 = (c_label_widget_base *)find_child(_ui_widget_label, 1, false);
+	heading2 = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
 	if (title)
 	{
 		title->widget_text_set_from_screen(0x6000734);
@@ -373,11 +373,11 @@ void c_postgame_combat_totals_tab::load(void *parameters)
 	c_label_widget_base *heading4;
 
 	c_ui_widget::initialize();
-	title = (c_label_widget_base *)find_child(6, 0, false);
-	heading1 = (c_label_widget_base *)find_child(6, 1, false);
-	heading2 = (c_label_widget_base *)find_child(6, 2, false);
-	heading3 = (c_label_widget_base *)find_child(6, 3, false);
-	heading4 = (c_label_widget_base *)find_child(6, 4, false);
+	title = (c_label_widget_base *)find_child(_ui_widget_label, 0, false);
+	heading1 = (c_label_widget_base *)find_child(_ui_widget_label, 1, false);
+	heading2 = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
+	heading3 = (c_label_widget_base *)find_child(_ui_widget_label, 3, false);
+	heading4 = (c_label_widget_base *)find_child(_ui_widget_label, 4, false);
 	if (title)
 	{
 		title->widget_text_set_from_screen(0x6000734);
@@ -416,11 +416,11 @@ void c_postgame_accuracy_tab::load(void *parameters)
 	c_label_widget_base *heading4;
 
 	c_ui_widget::initialize();
-	title = (c_label_widget_base *)find_child(6, 0, false);
-	heading1 = (c_label_widget_base *)find_child(6, 1, false);
-	heading2 = (c_label_widget_base *)find_child(6, 2, false);
-	heading3 = (c_label_widget_base *)find_child(6, 3, false);
-	heading4 = (c_label_widget_base *)find_child(6, 4, false);
+	title = (c_label_widget_base *)find_child(_ui_widget_label, 0, false);
+	heading1 = (c_label_widget_base *)find_child(_ui_widget_label, 1, false);
+	heading2 = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
+	heading3 = (c_label_widget_base *)find_child(_ui_widget_label, 3, false);
+	heading4 = (c_label_widget_base *)find_child(_ui_widget_label, 4, false);
 	if (title)
 	{
 		title->widget_text_set_from_screen(0x6000734);
@@ -459,11 +459,11 @@ void c_postgame_player_scores_tab::load(void *parameters)
 	c_label_widget_base *column2;
 
 	c_ui_widget::initialize();
-	title = (c_label_widget_base *)find_child(6, 0, false);
-	heading1 = (c_label_widget_base *)find_child(6, 1, false);
-	heading2 = (c_label_widget_base *)find_child(6, 4, false);
-	column1 = (c_label_widget_base *)find_child(6, 2, false);
-	column2 = (c_label_widget_base *)find_child(6, 3, false);
+	title = (c_label_widget_base *)find_child(_ui_widget_label, 0, false);
+	heading1 = (c_label_widget_base *)find_child(_ui_widget_label, 1, false);
+	heading2 = (c_label_widget_base *)find_child(_ui_widget_label, 4, false);
+	column1 = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
+	column2 = (c_label_widget_base *)find_child(_ui_widget_label, 3, false);
 	if (title)
 	{
 		title->widget_text_set_from_screen(0x6000734);
@@ -731,7 +731,7 @@ void postgame_update_voice_icon(c_postgame_statistics_list *list, long row, c_ui
 {
 	/* The list is not used. Written this way to match the original's code. */
 	c_postgame_statistics_list **list_reference = &list;
-	c_ui_widget *bitmap = item->find_child(8, 0, false);
+	c_ui_widget *bitmap = item->find_child(_ui_widget_image, 0, false);
 
 	if (bitmap)
 	{
@@ -879,10 +879,10 @@ void c_postgame_statistics_list::handle_item(s_controller_reference **controller
 		request.id = g_postgame_players[index].id;
 		unicode_string_to_ascii(g_postgame_players[index].name, request.player.gamertag, 16);
 		request.player.gamertag[15] = 0;
-		window_manager_set_target_player(&request, 1);
+		window_manager_set_target_player(&request, _target_player_clan_forget);
 		if (request.id.b | request.id.a)
 		{
-			screen_parameters_initialize(&message, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)y_menu_select_postgame_player);
+			screen_parameters_initialize(&message, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)y_menu_select_postgame_player);
 			message.load(&message);
 		}
 	}
@@ -902,10 +902,10 @@ void c_postgame_versus_list::handle_item(s_controller_reference **controller, lo
 // @retail 0x23418a
 void c_postgame_team_standings_list::fill_row(c_ui_widget *item, long row)
 {
-	c_ui_widget *name = item->find_child(6, 0, false);
-	c_ui_widget *place = item->find_child(6, 1, false);
-	c_ui_widget *score = item->find_child(6, 2, false);
-	c_ui_widget *bitmap = item->find_child(8, 0, false);
+	c_ui_widget *name = item->find_child(_ui_widget_label, 0, false);
+	c_ui_widget *place = item->find_child(_ui_widget_label, 1, false);
+	c_ui_widget *score = item->find_child(_ui_widget_label, 2, false);
+	c_ui_widget *bitmap = item->find_child(_ui_widget_image, 0, false);
 	color3f bitmap_color = team_get_color(g_postgame_teams[row].color_index);
 	hsv3f hsv;
 
@@ -950,12 +950,12 @@ struct s_string_buffer
 // @retail 0x2342e9
 void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 {
-	c_ui_widget *header = item->find_child(10, 0, false);
-	c_ui_widget *name = header->find_child(6, 0, false);
-	c_ui_widget *standing_label = header->find_child(6, 1, false);
-	c_ui_widget *score_label = header->find_child(6, 4, false);
-	c_ui_widget *score1_text = header->find_child(6, 2, false);
-	c_ui_widget *score2_text = header->find_child(6, 3, false);
+	c_ui_widget *header = item->find_child(_ui_widget_group, 0, false);
+	c_ui_widget *name = header->find_child(_ui_widget_label, 0, false);
+	c_ui_widget *standing_label = header->find_child(_ui_widget_label, 1, false);
+	c_ui_widget *score_label = header->find_child(_ui_widget_label, 4, false);
+	c_ui_widget *score1_text = header->find_child(_ui_widget_label, 2, false);
+	c_ui_widget *score2_text = header->find_child(_ui_widget_label, 3, false);
 
 	show_row(row, item);
 	if (name)
@@ -1044,12 +1044,12 @@ void c_postgame_combat_totals_list::fill_row(c_ui_widget *item, long row)
 	c_ui_widget *text4;
 
 	text[0] = 0;
-	header = item->find_child(10, 0, false);
-	name = header->find_child(6, 0, false);
-	text1 = header->find_child(6, 1, false);
-	text2 = header->find_child(6, 2, false);
-	text3 = header->find_child(6, 3, false);
-	text4 = header->find_child(6, 4, false);
+	header = item->find_child(_ui_widget_group, 0, false);
+	name = header->find_child(_ui_widget_label, 0, false);
+	text1 = header->find_child(_ui_widget_label, 1, false);
+	text2 = header->find_child(_ui_widget_label, 2, false);
+	text3 = header->find_child(_ui_widget_label, 3, false);
+	text4 = header->find_child(_ui_widget_label, 4, false);
 	show_row(row, item);
 	if (name)
 	{
@@ -1090,10 +1090,10 @@ void c_postgame_versus_list::fill_row(c_ui_widget *item, long row)
 	long column;
 
 	text[0] = 0;
-	header = item->find_child(10, 0, false);
-	name = header->find_child(6, 0, false);
-	killed = header->find_child(6, 1, false);
-	killed_by = header->find_child(6, 2, false);
+	header = item->find_child(_ui_widget_group, 0, false);
+	name = header->find_child(_ui_widget_label, 0, false);
+	killed = header->find_child(_ui_widget_label, 1, false);
+	killed_by = header->find_child(_ui_widget_label, 2, false);
 	if (get_focused_datum() != NONE)
 	{
 		column = get_focused_datum() & 0xffff;
@@ -1124,10 +1124,10 @@ void c_postgame_versus_list::fill_row(c_ui_widget *item, long row)
 // @retail 0x23482c
 void c_postgame_medals_list::fill_row(c_ui_widget *item, long row)
 {
-	c_ui_widget *header = item->find_child(10, 0, false);
-	c_ui_widget *name = header->find_child(6, 0, false);
-	c_ui_widget *count_text = header->find_child(6, 1, false);
-	c_ui_widget *medals_text = header->find_child(6, 2, false);
+	c_ui_widget *header = item->find_child(_ui_widget_group, 0, false);
+	c_ui_widget *name = header->find_child(_ui_widget_label, 0, false);
+	c_ui_widget *count_text = header->find_child(_ui_widget_label, 1, false);
+	c_ui_widget *medals_text = header->find_child(_ui_widget_label, 2, false);
 	word text[0x100];
 
 	show_row(row, item);
@@ -1194,12 +1194,12 @@ void c_postgame_accuracy_list::fill_row(c_ui_widget *item, long row)
 	word percent_text[256];
 
 	text.text[0] = 0;
-	c_ui_widget *header = item->find_child(10, 0, false);
-	c_ui_widget *name = header->find_child(6, 0, false);
-	c_ui_widget *score = header->find_child(6, 1, false);
-	c_ui_widget *total = header->find_child(6, 2, false);
-	c_ui_widget *percent = header->find_child(6, 3, false);
-	c_ui_widget *extra = header->find_child(6, 4, false);
+	c_ui_widget *header = item->find_child(_ui_widget_group, 0, false);
+	c_ui_widget *name = header->find_child(_ui_widget_label, 0, false);
+	c_ui_widget *score = header->find_child(_ui_widget_label, 1, false);
+	c_ui_widget *total = header->find_child(_ui_widget_label, 2, false);
+	c_ui_widget *percent = header->find_child(_ui_widget_label, 3, false);
+	c_ui_widget *extra = header->find_child(_ui_widget_label, 4, false);
 	show_row(row, item);
 	if (name)
 	{
@@ -1507,32 +1507,32 @@ void c_postgame_statistics_screen::update_tree()
 		if (tab_is_current(&tab1))
 		{
 			index = can_leave ? 2 : 3;
-			text = tab1.find_child(6, 4, false);
+			text = tab1.find_child(_ui_widget_label, 4, false);
 		}
 		else if (tab_is_current(&tab2))
 		{
 			index = !can_leave;
-			text = tab2.find_child(6, 6, false);
+			text = tab2.find_child(_ui_widget_label, 6, false);
 		}
 		else if (tab_is_current(&tab3))
 		{
 			index = !can_leave;
-			text = tab3.find_child(6, 6, false);
+			text = tab3.find_child(_ui_widget_label, 6, false);
 		}
 		else if (tab_is_current(&tab4))
 		{
 			index = !can_leave;
-			text = tab4.find_child(6, 4, false);
+			text = tab4.find_child(_ui_widget_label, 4, false);
 		}
 		else if (tab_is_current(&tab5))
 		{
 			index = !can_leave;
-			text = tab5.find_child(6, 4, false);
+			text = tab5.find_child(_ui_widget_label, 4, false);
 		}
 		else if (tab_is_current(&tab6))
 		{
 			index = !can_leave;
-			text = tab6.find_child(6, 6, false);
+			text = tab6.find_child(_ui_widget_label, 6, false);
 		}
 		if (!online_is_logged_on() || session_lobby_is_campaign() || session_lobby_is_offline())
 		{
@@ -1567,8 +1567,8 @@ bool c_postgame_statistics_screen::handle_back(s_widget_event *event)
 
 	switch (event->param)
 	{
-	case 1:
-	case 13:
+	case _gamepad_button_b:
+	case _gamepad_button_back:
 		if (is_lobby_review)
 		{
 			start_animation(3);
@@ -1590,7 +1590,7 @@ bool c_postgame_statistics_screen::handle_back(s_widget_event *event)
 // @retail 0x2336ef
 bool c_postgame_statistics_screen::handle_event(s_widget_event *event)
 {
-	if (event->type == 5)
+	if (event->type == _widget_event_button)
 	{
 		handle_back(event);
 	}

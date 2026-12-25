@@ -4,11 +4,20 @@
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include "input_gamepads.h"
+#include "saved_game_storage.h"
+#include "player_profile_storage.h"
 #include <xtl.h>
 #include "screen_widgets.h"
 #include "saved_game_storage_blocks.h"
 #include "string_format_and_virtual_memory.h"
 #include "record_pool.h"
+
+enum
+{
+	k_saved_game_block_shift = 14,
+	k_saved_game_block_size = 1 << k_saved_game_block_shift,
+	k_saved_game_overhead_clusters = 6
+};
 
 /* The engine number in a variant differs from the file type stored in its index. */
 // @retail 0x216a50
@@ -70,7 +79,7 @@ long saved_game_file_size_in_blocks(long size)
 	char root[8];
 
 	saved_game_drive_root(root, sizeof(root));
-	return (size + (long)XGetDiskClusterSize(root) * 6 + 0x3fff) / 0x4000;
+	return (size + (long)XGetDiskClusterSize(root) * k_saved_game_overhead_clusters + k_saved_game_block_size - 1) / k_saved_game_block_size;
 }
 
 /* Type zero selects the profile size, types 1 through 9 use the variant size and higher types
@@ -82,11 +91,11 @@ long saved_game_file_type_size_in_blocks(long type)
 
 	if (type)
 	{
-		size = type > k_saved_game_file_last_variant_type ? 0x15cb8 : 0x130;
+		size = type > k_saved_game_file_last_variant_type ? k_saved_playlist_size : sizeof(s_game_variant);
 	}
 	else
 	{
-		size = 0x1e0;
+		size = sizeof(s_player_profile);
 	}
 	return saved_game_file_size_in_blocks(size);
 }
@@ -95,7 +104,7 @@ long saved_game_file_type_size_in_blocks(long type)
 // @retail 0x216ce0
 bool saved_game_storage_has_free_blocks(long blocks)
 {
-	long bytes = blocks << 14;
+	long bytes = blocks << k_saved_game_block_shift;
 	char root[8];
 	ULARGE_INTEGER available;
 	ULARGE_INTEGER total;

@@ -6,7 +6,7 @@
 
 struct point2f;
 
-/* Anchors 0 to 3 are top right, top left, bottom left and bottom right. */
-void __fastcall new_hud_get_anchor_position(long a, point2f *point);
+/* Gives the point on the screen of an anchor (e_hud_anchor in hud_widgets.h). */
+void __fastcall new_hud_get_anchor_position(long anchor, point2f *point);
 
 #endif

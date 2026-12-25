@@ -121,9 +121,9 @@ bool window_manager_channel_in_use(long channel)
 // @retail 0x149227
 bool window_manager_any_window_in_use(void)
 {
-	if (window_manager_channel_in_use(0) || window_manager_channel_in_use(1) || window_manager_channel_in_use(3) ||
-		window_manager_channel_in_use(5) || window_manager_channel_in_use(6) || window_manager_channel_in_use(4) ||
-		window_manager_channel_in_use(2))
+	if (window_manager_channel_in_use(_window_channel_priority_dialog) || window_manager_channel_in_use(_window_channel_dialog) || window_manager_channel_in_use(_window_channel_3) ||
+		window_manager_channel_in_use(_window_channel_menu) || window_manager_channel_in_use(6) || window_manager_channel_in_use(_window_channel_online_menu) ||
+		window_manager_channel_in_use(_window_channel_2))
 	{
 		return true;
 	}
@@ -200,7 +200,7 @@ bool window_manager_has_listed_dialog(void)
 
 	for (dword i = 0; i < sizeof(dialog_ids) / sizeof(dialog_ids[0]); i++)
 	{
-		if (window_manager_window_has_dialog(1, 4, dialog_ids[i]))
+		if (window_manager_window_has_dialog(_window_channel_dialog, k_window_channel_shared_window, dialog_ids[i]))
 		{
 			result = true;
 		}
@@ -215,7 +215,7 @@ void window_manager_online_menu_open(long user_index)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 6, 0, 1 << user_index, 4, 4, (long)online_y_menu_open);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, k_screen_skips_history_flag | k_screen_clears_history_flag, 0, 1 << user_index, _window_channel_online_menu, k_window_channel_shared_window, (long)online_y_menu_open);
 	parameters.load(&parameters);
 }
 
@@ -225,9 +225,9 @@ void window_manager_online_menu_open(long user_index)
 // @retail 0x1494af
 void window_manager_handle_main_menu_event(s_widget_event const *event)
 {
-	if (event->type == 5 && event->param == 3 && online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[event->controller_index].is_live_user) &&
-		!player_slot_is_guest(event->controller_index) && !window_manager_channel_in_use(4) && !window_manager_channel_in_use(2) &&
-		!window_manager_channel_in_use(0) && !window_manager_channel_in_use(1) && !window_manager_channel_in_use(3) &&
+	if (event->type == _widget_event_button && event->param == _gamepad_button_y && online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[event->controller_index].is_live_user) &&
+		!player_slot_is_guest(event->controller_index) && !window_manager_channel_in_use(_window_channel_online_menu) && !window_manager_channel_in_use(_window_channel_2) &&
+		!window_manager_channel_in_use(_window_channel_priority_dialog) && !window_manager_channel_in_use(_window_channel_dialog) && !window_manager_channel_in_use(_window_channel_3) &&
 		session_matchmaking_get_stage() != 6 && session_matchmaking_get_stage() != 7 && !g_filter_storage.state.changed)
 	{
 		window_manager_online_menu_open(event->controller_index);
@@ -240,7 +240,7 @@ c_ui_screen *window_manager_open_channel_3_screen(word user_flags, long load)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, 3, 4, load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, _window_channel_3, k_window_channel_shared_window, load);
 	return parameters.load(&parameters);
 }
 
@@ -250,7 +250,7 @@ c_ui_screen *window_manager_open_channel_5_screen(short user_flags, long load)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, 5, 4, load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, _window_channel_menu, k_window_channel_shared_window, load);
 	return parameters.load(&parameters);
 }
 
@@ -295,8 +295,8 @@ void window_manager_send_pending_join(void)
 bool window_manager_online_menu_can_open(long user_index)
 {
 	if (online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[user_index].is_live_user) && !player_slot_is_guest(user_index) &&
-		!window_manager_channel_in_use(4) && !window_manager_channel_in_use(2) && !window_manager_channel_in_use(0) &&
-		!window_manager_channel_in_use(1) && !window_manager_channel_in_use(3) && window_manager_channel_in_use(5) &&
+		!window_manager_channel_in_use(_window_channel_online_menu) && !window_manager_channel_in_use(_window_channel_2) && !window_manager_channel_in_use(_window_channel_priority_dialog) &&
+		!window_manager_channel_in_use(_window_channel_dialog) && !window_manager_channel_in_use(_window_channel_3) && window_manager_channel_in_use(_window_channel_menu) &&
 		window_manager_can_accept_input(user_index))
 	{
 		return true;
@@ -511,11 +511,11 @@ CHECK_SIZE(s_player_slot_player_view, 0x8);
 // @retail 0x149366
 void window_manager_handle_campaign_event(s_widget_event const *event)
 {
-	if (event->type == 5)
+	if (event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{
-		case 12:
+		case _gamepad_button_start:
 		{
 			long user = event->controller_index;
 			if (((s_player_slot_player_view *)&g_player_slots[user])->player_index != NONE)
@@ -552,11 +552,11 @@ void window_manager_handle_campaign_event(s_widget_event const *event)
 // @retail 0x1493ef
 void window_manager_handle_multiplayer_event(s_widget_event const *event)
 {
-	if (event->type == 5)
+	if (event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{
-		case 12:
+		case _gamepad_button_start:
 		{
 			long user = event->controller_index;
 			if (((s_player_slot_player_view *)&g_player_slots[user])->player_index != NONE)

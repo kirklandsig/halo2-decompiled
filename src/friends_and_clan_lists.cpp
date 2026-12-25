@@ -332,7 +332,7 @@ c_online_task_screen::~c_online_task_screen()
 // @retail 0x1a2edb
 bool c_online_task_screen::handle_event(s_widget_event *event)
 {
-	if (event->type == 5 && (event->param == 1 || event->param == 13) && cancelled)
+	if (event->type == _widget_event_button && (event->param == _gamepad_button_b || event->param == _gamepad_button_back) && cancelled)
 	{
 		cancelled(this);
 		online_task_screen_finish(this);
@@ -366,7 +366,7 @@ void c_online_task_screen::update_tree()
 // @retail 0x1a2fc5
 void c_online_task_screen::set_title(long string_handle)
 {
-	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 0, false);
 
 	if (text)
 		text->widget_text_set_from_screen(string_handle);
@@ -375,7 +375,7 @@ void c_online_task_screen::set_title(long string_handle)
 // @retail 0x1a2fe4
 void c_online_task_screen::set_description(long string_handle)
 {
-	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 2, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
 
 	if (text)
 		text->widget_text_set_from_screen(string_handle);
@@ -384,7 +384,7 @@ void c_online_task_screen::set_description(long string_handle)
 // @retail 0x1a3003
 void c_online_task_screen::set_title_from_block(long block_index, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 0, false);
 
 	if (text)
 		widget_text_show_block_string(block_index, index, text);
@@ -393,7 +393,7 @@ void c_online_task_screen::set_title_from_block(long block_index, long index)
 // @retail 0x1a301f
 void c_online_task_screen::set_description_from_block(long block_index, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 2, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
 
 	if (text)
 		widget_text_show_block_string(block_index, index, text);

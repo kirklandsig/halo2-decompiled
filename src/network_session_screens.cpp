@@ -74,10 +74,10 @@ void session_lobby_screen_update_leader_buttons(c_session_lobby_screen *screen)
     {
     case 0:
     case 2:
-        text = screen->find_child(6, 45, false);
+        text = screen->find_child(_ui_widget_label, 45, false);
         break;
     case 1:
-        text = screen->find_child(6, 40, false);
+        text = screen->find_child(_ui_widget_label, 40, false);
         break;
     }
     if (connected)
@@ -283,7 +283,7 @@ void postgame_lobby_show_last_game_results(long controller_index)
 		s_screen_parameters parameters;
 
 		parameters.field_c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller_index, 3, 4, (long)postgame_last_game_statistics_screen_load);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller_index, _window_channel_3, k_window_channel_shared_window, (long)postgame_last_game_statistics_screen_load);
 		parameters.load(&parameters);
 	}
 }
@@ -297,7 +297,7 @@ screen_load_proc c_matchmaking_screen::get_load_proc()
 // @retail 0x251963
 void player_list_item_hide_voice_icon(c_ui_widget *item)
 {
-	c_ui_widget *bitmap = item->find_child(8, 0, false);
+	c_ui_widget *bitmap = item->find_child(_ui_widget_image, 0, false);
 
 	if (bitmap)
 	{
@@ -310,7 +310,7 @@ void player_list_item_hide_voice_icon(c_ui_widget *item)
 // @retail 0x251977
 void player_list_item_show_voice_icon(c_ui_widget *item, long player)
 {
-	c_ui_widget *bitmap = item->find_child(8, 0, false);
+	c_ui_widget *bitmap = item->find_child(_ui_widget_image, 0, false);
 
 	if (bitmap && player != NONE)
 	{
@@ -631,8 +631,8 @@ struct s_network_squad_item_view
 // @retail 0x252c6a
 void c_squad_browser_list::bind_item_row(c_ui_widget *item, long unused)
 {
-	c_ui_widget *name_text = item->find_child(6, 0, false);
-	c_ui_widget *game_text = item->find_child(6, 1, false);
+	c_ui_widget *name_text = item->find_child(_ui_widget_label, 0, false);
+	c_ui_widget *game_text = item->find_child(_ui_widget_label, 1, false);
 	long datum_index = widget_item(item)->datum_index;
 
 	if (datum_index != NONE)
@@ -1125,9 +1125,9 @@ void matchmaking_screen_update_gathering(c_matchmaking_screen *screen)
         long unused;
         capacity = session_matchmaking_get_counts((long)&player_count, (long)&unused, (long)&minimum_players);
     }
-    c_label_widget_base *title = (c_label_widget_base *)screen->find_child(6, 2, false);
-    c_label_widget_base *status = (c_label_widget_base *)screen->find_child(6, 5, false);
-    c_label_widget_base *message = (c_label_widget_base *)screen->find_child(6, 7, false);
+    c_label_widget_base *title = (c_label_widget_base *)screen->find_child(_ui_widget_label, 2, false);
+    c_label_widget_base *status = (c_label_widget_base *)screen->find_child(_ui_widget_label, 5, false);
+    c_label_widget_base *message = (c_label_widget_base *)screen->find_child(_ui_widget_label, 7, false);
     if (title)
         title->widget_text_set_from_screen(screen->get_title());
     if (network_clock_elapsed(screen->message_refresh_time) > 15000)
@@ -1431,8 +1431,8 @@ void show_open_slot(c_matchmaking_list *list, c_ui_widget *item)
 {
 	c_matchmaking_list **list_reference = &list;
 
-	c_label_widget_base *text = (c_label_widget_base *)item->find_child(6, 0, false);
-	c_ui_widget *bitmap = item->find_child(10, 0, false)->find_child(8, 1, false);
+	c_label_widget_base *text = (c_label_widget_base *)item->find_child(_ui_widget_label, 0, false);
+	c_ui_widget *bitmap = item->find_child(_ui_widget_group, 0, false)->find_child(_ui_widget_image, 1, false);
 
 	bitmap_widget_set_frame((s_picture_widget_view *)bitmap, 1);
 	text->is_visible = true;
@@ -1449,8 +1449,8 @@ void show_open_slot(c_matchmaking_list *list, c_ui_widget *item)
 void show_empty_slot(c_matchmaking_list *list, c_ui_widget *item)
 {
 	c_matchmaking_list **list_reference = &list;
-	c_ui_widget *text = item->find_child(6, 0, false);
-	c_ui_widget *bitmap = item->find_child(10, 0, false)->find_child(8, 1, false);
+	c_ui_widget *text = item->find_child(_ui_widget_label, 0, false);
+	c_ui_widget *bitmap = item->find_child(_ui_widget_group, 0, false)->find_child(_ui_widget_image, 1, false);
 
 	bitmap_widget_set_frame((s_picture_widget_view *)bitmap, 0);
 	text->is_visible = false;
@@ -1468,11 +1468,11 @@ void show_empty_slot(c_matchmaking_list *list, c_ui_widget *item)
 void show_player(c_matchmaking_list *list, c_ui_widget *item, long player_index)
 {
 	c_matchmaking_list **list_reference = &list;
-	c_ui_widget *text = item->find_child(6, 0, false);
-	c_ui_widget *models = item->find_child(10, 0, false);
-	c_ui_widget *bitmap1 = models->find_child(8, 1, false);
-	c_ui_widget *bitmap2 = models->find_child(8, 2, false);
-	c_ui_widget *bitmap3 = models->find_child(8, 3, false);
+	c_ui_widget *text = item->find_child(_ui_widget_label, 0, false);
+	c_ui_widget *models = item->find_child(_ui_widget_group, 0, false);
+	c_ui_widget *bitmap1 = models->find_child(_ui_widget_image, 1, false);
+	c_ui_widget *bitmap2 = models->find_child(_ui_widget_image, 2, false);
+	c_ui_widget *bitmap3 = models->find_child(_ui_widget_image, 3, false);
 	long mode = matchmaking_screen_get_pane();
 	s_matchmaking_player *player;
 
@@ -1601,7 +1601,7 @@ long c_matchmaking_screen::get_title()
 // @retail 0x251c68
 void matchmaking_screen_update_title(c_matchmaking_screen *screen)
 {
-	c_label_widget_base *text = (c_label_widget_base *)screen->find_child(6, 2, false);
+	c_label_widget_base *text = (c_label_widget_base *)screen->find_child(_ui_widget_label, 2, false);
 
 	if (text)
 	{
@@ -1656,15 +1656,15 @@ void matchmaking_screen_ask_to_leave(c_matchmaking_screen *screen, s_widget_even
 // @retail 0x251afa
 bool c_matchmaking_screen::handle_event(s_widget_event *event)
 {
-	if (event->type == 5)
+	if (event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{
-		case 1:
-		case 13:
+		case _gamepad_button_b:
+		case _gamepad_button_back:
 			matchmaking_screen_ask_to_leave(this, event);
 			return true;
-		case 3:
+		case _gamepad_button_y:
 			if (matchmaking_screen_get_pane() >= 2)
 			{
 				return true;
@@ -1990,7 +1990,7 @@ void c_session_lobby_screen::handle_lobby_choice(s_controller_reference **contro
 				parameters.field_c = 0;
 				session_leader_set_editing(1);
 				session_lobby_stop_countdown((*controller)->controller_index);
-				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)squad_settings_screen_load);
+				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)squad_settings_screen_load);
 				parameters.load(&parameters);
 				break;
 			}
@@ -2007,7 +2007,7 @@ bool c_session_lobby_screen::handle_event(s_widget_event *event)
 {
 	bool result = false;
 
-	if (!network_session_manager_has_active_party() || window_manager_channel_in_use(1))
+	if (!network_session_manager_has_active_party() || window_manager_channel_in_use(_window_channel_dialog))
 	{
 		result = true;
 		goto done;
@@ -2037,8 +2037,8 @@ bool c_session_lobby_screen::handle_event(s_widget_event *event)
 			case 5:
 				switch (event->param)
 				{
-				case 0:
-				case 0xc:
+				case _gamepad_button_a:
+				case _gamepad_button_start:
 					if (teams[controller].valid)
 					{
 						set_team_choice_open(controller, false);
@@ -2049,8 +2049,8 @@ bool c_session_lobby_screen::handle_event(s_widget_event *event)
 						session_lobby_start_countdown(event->controller_index);
 					}
 					break;
-				case 1:
-				case 0xd:
+				case _gamepad_button_b:
+				case _gamepad_button_back:
 					if (teams[controller].valid)
 					{
 						teams[event->controller_index].valid = false;
@@ -2066,7 +2066,7 @@ bool c_session_lobby_screen::handle_event(s_widget_event *event)
 					}
 					result = true;
 					break;
-				case 2:
+				case _gamepad_button_x:
 					if (teams[controller].valid)
 					{
 						result = true;
@@ -2087,7 +2087,7 @@ bool c_session_lobby_screen::handle_event(s_widget_event *event)
 						result = true;
 					}
 					break;
-				case 5:
+				case _gamepad_button_white:
 					postgame_lobby_show_last_game_results(controller);
 					break;
 				}
@@ -2096,7 +2096,7 @@ bool c_session_lobby_screen::handle_event(s_widget_event *event)
 		}
 		else
 		{
-			if (event->type == 5 && (event->param == 0 || event->param == 0xc))
+			if (event->type == _widget_event_button && (event->param == _gamepad_button_a || event->param == _gamepad_button_start))
 			{
 				if (session_party_free_slots() > 0 && !session_lobby_is_starting() && session_lobby_get_menu_state() == 3)
 				{
@@ -2137,8 +2137,8 @@ struct s_session_entry_c_view
 // @retail 0x2503c0
 void session_lobby_screen_update_campaign_info(c_ui_widget *screen)
 {
-	c_ui_widget *text = screen->find_child(6, 0x2a, false);
-	c_ui_widget *bitmap = screen->find_child(8, 4, false);
+	c_ui_widget *text = screen->find_child(_ui_widget_label, 0x2a, false);
+	c_ui_widget *bitmap = screen->find_child(_ui_widget_image, 4, false);
 
 	if (text)
 	{
@@ -2175,7 +2175,7 @@ void session_lobby_screen_update_map_image(c_ui_widget *screen)
 {
 	if (session_lobby_is_matchmaking())
 	{
-		c_ui_widget *bitmap = screen->find_child(8, 2, false);
+		c_ui_widget *bitmap = screen->find_child(_ui_widget_image, 2, false);
 
 		if (bitmap)
 		{
@@ -2212,7 +2212,7 @@ void session_lobby_screen_update_map_image(c_ui_widget *screen)
 				}
 				s_bitmap_tag = entry->s_bitmap_tag;
 			}
-			bitmap = screen->find_child(8, 2, false);
+			bitmap = screen->find_child(_ui_widget_image, 2, false);
 			if (bitmap)
 			{
 				bitmap_widget_set_bitmap((s_picture_widget_view *)bitmap, bitmap_tag_get_bitmap(s_bitmap_tag, 0));
@@ -2511,7 +2511,7 @@ void matchmaking_screen_update_map_image(c_ui_widget *screen)
 		if (entry)
 		{
 			long s_bitmap_tag = *(long const volatile *)&entry->s_bitmap_tag;
-			c_ui_widget *bitmap = screen->find_child(8, 10, false);
+			c_ui_widget *bitmap = screen->find_child(_ui_widget_image, 10, false);
 
 			if (bitmap)
 			{
@@ -2568,12 +2568,12 @@ void c_network_squad_browser_screen::dispose()
 // @retail 0x2536a6
 bool c_network_squad_browser_screen::handle_event(s_widget_event *event)
 {
-	if (event->type == 5)
+	if (event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{
-		case 1:
-		case 13:
+		case _gamepad_button_b:
+		case _gamepad_button_back:
 			long channel = get_channel();
 			long index = get_window_slot();
 
@@ -2582,7 +2582,7 @@ bool c_network_squad_browser_screen::handle_event(s_widget_event *event)
 				s_screen_parameters parameters;
 
 				parameters.field_c = 0;
-				screen_parameters_initialize((s_screen_parameters *)&parameters, 7, 0, 1 << event->controller_index, channel, index, (long)signin_screen_load_system_link);
+				screen_parameters_initialize((s_screen_parameters *)&parameters, k_screen_is_return_flag | k_screen_skips_history_flag | k_screen_clears_history_flag, 0, 1 << event->controller_index, channel, index, (long)signin_screen_load_system_link);
 				parameters.load(&parameters);
 			}
 			return true;
@@ -2690,7 +2690,7 @@ void c_network_squad_browser_screen::update_tree()
 	}
 
 	text = find_text(2);
-	bitmap = find_child(8, 4, false);
+	bitmap = find_child(_ui_widget_image, 4, false);
 	if (text)
 	{
 		long string_handle;
@@ -2799,7 +2799,7 @@ void c_network_squad_browser_screen::update_tree()
 	}
 
 	text = find_text(3);
-	bitmap = find_child(8, 1, false);
+	bitmap = find_child(_ui_widget_image, 1, false);
 	if (text)
 	{
 		if (squad)
@@ -2862,8 +2862,8 @@ void c_network_squad_browser_screen::update_tree()
 	}
 	for (i = 0; i < sizeof(squad->player_names) / sizeof(squad->player_names[0]); i++)
 	{
-		text = find_child(6, (short)(i + 4), false);
-		bitmap = find_child(8, (short)(i + 5), false);
+		text = find_child(_ui_widget_label, (short)(i + 4), false);
+		bitmap = find_child(_ui_widget_image, (short)(i + 5), false);
 		if (text)
 		{
 			if (squad)
@@ -2934,9 +2934,9 @@ void session_lobby_screen_update_variant_info(c_session_lobby_screen *screen, s_
     c_ui_widget *settings[5];
     for (i=0; i<5; ++i)
         settings[i]=screen->find_text(indices[i]);
-    c_ui_widget *title=screen->find_child(6, 3, false);
-    c_label_widget_base *caption=(c_label_widget_base *)screen->find_child(6, 4, false);
-    c_ui_widget *bitmap=screen->find_child(8, 4, false);
+    c_ui_widget *title=screen->find_child(_ui_widget_label, 3, false);
+    c_label_widget_base *caption=(c_label_widget_base *)screen->find_child(_ui_widget_label, 4, false);
+    c_ui_widget *bitmap=screen->find_child(_ui_widget_image, 4, false);
     c_ui_widget *extra_text=screen->find_text((short)extra);
     if (variant)
     {
@@ -2968,16 +2968,16 @@ void matchmaking_screen_update_game_info(c_matchmaking_screen *screen)
         word *data() { return text; }
     };
     byte *variant=network_session_interface_get_game_variant();
-    c_ui_widget *title=screen->find_child(6, 2, false);
-    c_ui_widget *teams=screen->find_child(6, 13, false);
-    c_ui_widget *setting0=screen->find_child(6, 6, false);
-    c_ui_widget *setting1=screen->find_child(6, 7, false);
-    c_ui_widget *setting2=screen->find_child(6, 8, false);
-    c_ui_widget *setting3=screen->find_child(6, 9, false);
-    c_ui_widget *setting4=screen->find_child(6, 10, false);
-    c_ui_widget *setting5=screen->find_child(6, 11, false);
-    c_label_widget_base *caption=(c_label_widget_base *)screen->find_child(6, 4, false);
-    c_ui_widget *bitmap=screen->find_child(8, 12, false);
+    c_ui_widget *title=screen->find_child(_ui_widget_label, 2, false);
+    c_ui_widget *teams=screen->find_child(_ui_widget_label, 13, false);
+    c_ui_widget *setting0=screen->find_child(_ui_widget_label, 6, false);
+    c_ui_widget *setting1=screen->find_child(_ui_widget_label, 7, false);
+    c_ui_widget *setting2=screen->find_child(_ui_widget_label, 8, false);
+    c_ui_widget *setting3=screen->find_child(_ui_widget_label, 9, false);
+    c_ui_widget *setting4=screen->find_child(_ui_widget_label, 10, false);
+    c_ui_widget *setting5=screen->find_child(_ui_widget_label, 11, false);
+    c_label_widget_base *caption=(c_label_widget_base *)screen->find_child(_ui_widget_label, 4, false);
+    c_ui_widget *bitmap=screen->find_child(_ui_widget_image, 12, false);
     if (caption) caption->widget_text_set_from_screen(0xf0001df);
     if (session_hopper_is_team_limited())
     {

@@ -1,6 +1,6 @@
 // @flags /O1 /Gr
-/* The HUD tests the line of sight to an onscreen marker if any icon definition
-   has different normal and alternate sequence indices. */
+/* The HUD tests the line of sight to an onscreen marker only if one of its icons looks different, or does not
+   show, when something is in the way. */
 
 #include "hud_marker_icons.h"
 #include "base_definitions.h"
@@ -8,8 +8,7 @@
 #include "map_marker_lists.h"
 #include "hud_marker_occlusion_check.h"
 
-/* An icon with a normal sequence but no alternate still needs the test.
-   A blocked line of sight hides that icon. */
+/* Tells whether an icon of the marker has another sequence for a blocked line of sight, or none. */
 // @retail 0x24e554
 bool hud_marker_has_occlusion_variant(s_marker_list const *list)
 {
@@ -25,7 +24,7 @@ bool hud_marker_has_occlusion_variant(s_marker_list const *list)
 			if (globals && index >= 0 && index < globals->image_count)
 			{
 				s_hud_marker_icon_definition const *entry = &globals->images[index];
-				if (entry->alternate_sequence != entry->sequence_index)
+				if (entry->blocked_sequence != entry->sequence_index)
 					result = true;
 			}
 			item++;

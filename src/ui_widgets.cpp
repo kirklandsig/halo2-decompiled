@@ -545,12 +545,12 @@ void c_ui_widget::dispose()
 	}
 }
 
-// Tells whether the widget can take the focus: screens (0), lists (1), list items (2), buttons (3) and the
-// types 4 and 5 can; texts (6), models (7), bitmaps (8) and groups (10) cannot.
+// Tells whether the widget can take the focus: screens, lists, list items, buttons and the types 4 and 5 can;
+// labels, models, images, emblems and groups cannot.
 // @retail 0x22e37f
 bool c_ui_widget::has_valid_type()
 {
-	if (type >= 0 && type <= 5)
+	if (type >= _ui_widget_screen && type <= 5)
 	{
 		return true;
 	}
@@ -689,20 +689,20 @@ bool c_ui_widget::handle_event(s_widget_event *event)
 // @retail 0x22ee17
 c_ui_widget *c_ui_widget::find_text(long index)
 {
-	return find_child(6, (short)index, false);
+	return find_child(_ui_widget_label, (short)index, false);
 }
 
 // @retail 0x22ee27
 c_ui_widget *c_ui_widget::find_bitmap(long index)
 {
-	return find_child(8, (short)index, false);
+	return find_child(_ui_widget_image, (short)index, false);
 }
 
 // Finds a group of widgets (type 10). The model widgets have type 7.
 // @retail 0x22ee37
 c_ui_widget *c_ui_widget::find_group(short index)
 {
-	return find_child(10, index, false);
+	return find_child(_ui_widget_group, index, false);
 }
 
 // Shows or hides a child, if the widget has it.
@@ -837,7 +837,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 			animation->target = (long)keys;
 			animation->keyframe_index = direction >= 0 ? 0 : frames - 1;
 		}
-		else if (this->type == 2 && type == 4)
+		else if (this->type == _ui_widget_list_row && type == 4)
 		{
 			/* The list skin supplies idle animation 0 for an item with focus and 2 otherwise. */
 			c_ui_item_list *list = (c_ui_item_list *)parent;
@@ -914,7 +914,7 @@ void c_ui_widget::start_animation(long type)
 	s_ui_transition_state animation;
 
 	build_animation(&animation, animation_index, type);
-	if (this->type == 2)
+	if (this->type == _ui_widget_list_row)
 	{
 		set_subtree_animation((s_widget_event *)&animation);
 	}
@@ -1102,7 +1102,7 @@ void c_user_interface_text_buffer::set_text(word *string)
 
 // @retail 0x253746 abstract
 c_label_widget_base::c_label_widget_base(word user_flags) :
-	c_ui_widget(6, user_flags)
+	c_ui_widget(_ui_widget_label, user_flags)
 {
 	animation_delay_time = 0;
 }
@@ -1110,7 +1110,7 @@ c_label_widget_base::c_label_widget_base(word user_flags) :
 /* Makes a text for the user of one controller, or for no particular user if it is NONE. */
 // @retail 0x25371e abstract
 c_label_widget_base::c_label_widget_base(long controller_index) :
-	c_ui_widget(6, controller_index != NONE ? 1 << controller_index : 0)
+	c_ui_widget(_ui_widget_label, controller_index != NONE ? 1 << controller_index : 0)
 {
 	animation_delay_time = 0;
 }
@@ -1171,7 +1171,7 @@ c_long_label_widget::c_long_label_widget(word user_flags) :
 // ID 0, and its delegate lets a list pick the pane to show.
 // @retail 0x22f5ca
 c_ui_screen::c_ui_screen(long screen_id, long channel, long window_slot, word user_flags) :
-	c_ui_widget(0, user_flags),
+	c_ui_widget(_ui_widget_screen, user_flags),
 	screen_id(screen_id),
 	channel(channel),
 	window_slot(window_slot),
@@ -1195,7 +1195,7 @@ c_ui_screen::c_ui_screen(long screen_id, long channel, long window_slot, word us
 
 // @retail 0x24bb00 abstract
 c_ui_item_list::c_ui_item_list(word user_flags) :
-	c_ui_widget(1, user_flags),
+	c_ui_widget(_ui_widget_list, user_flags),
 	data(0),
 	up_arrow_flash_ticks(0),
 	down_arrow_flash_ticks(0),
@@ -1220,7 +1220,7 @@ c_container_widget::c_container_widget(long type, word user_flags) :
 // A new list item shows no record, so it is not drawn.
 // @retail 0x24abae
 c_ui_list_entry::c_ui_list_entry() :
-	c_container_widget(2, 0),
+	c_container_widget(_ui_widget_list_row, 0),
 	datum_index(NONE),
 	animation_delay_time(0)
 {
@@ -1235,7 +1235,7 @@ c_ui_list_entry::c_ui_list_entry() :
 // @retail 0x24ac05
 bool c_ui_list_entry::handle_event(s_widget_event *event)
 {
-	if (parent->type == 1 && event->type == 5 && (event->param == 0 || event->param == 12))
+	if (parent->type == _ui_widget_list && event->type == _widget_event_button && (event->param == _gamepad_button_a || event->param == _gamepad_button_start))
 	{
 		delegate_broadcast_argument((s_item_list *)&activation_handlers, (long)&event);
 		ui_play_sound(1);
@@ -1289,7 +1289,7 @@ PRIVATE void list_item_update_bitmaps(c_ui_list_entry *item)
 {
 	c_ui_item_list *list = (c_ui_item_list *)item->parent;
 
-	if (list && list->type == 1)
+	if (list && list->type == _ui_widget_list)
 	{
 		short frame;
 
@@ -1303,7 +1303,7 @@ PRIVATE void list_item_update_bitmaps(c_ui_list_entry *item)
 		}
 		for (c_ui_widget *child = item->child; child; child = child->next)
 		{
-			if (child->type == 8 && bitmap_widget_has_focus_frames((s_picture_widget_view *)child))
+			if (child->type == _ui_widget_image && bitmap_widget_has_focus_frames((s_picture_widget_view *)child))
 			{
 				bitmap_widget_set_frame((s_picture_widget_view *)child, frame);
 			}

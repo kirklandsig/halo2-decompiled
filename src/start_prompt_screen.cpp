@@ -198,7 +198,7 @@ void c_press_start_screen::update_tree()
 				s_screen_parameters parameters;
 
 				parameters.field_c = 0;
-				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << user_index, 5, 4, (long)main_menu_open);
+				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << user_index, _window_channel_menu, k_window_channel_shared_window, (long)main_menu_open);
 				parameters.load(&parameters);
 				ui_play_sound(5);
 				break;
@@ -224,7 +224,7 @@ bool __stdcall press_start_join_invite_confirmed(void *data)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, player_slots_signed_in_mask(), 5, 4, (long)signin_screen_load_join_invite);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, player_slots_signed_in_mask(), _window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_join_invite);
 	parameters.load(&parameters);
 	return true;
 }
@@ -259,7 +259,7 @@ void c_press_start_screen::handle_start(s_controller_reference **controller, lon
 			request.type = 2;
 			request.friend_record = invite.InvitingFriend;
 			request.friend_record.gameinviteTime = invite.InviteAcceptTime;
-			window_manager_set_target_player(&request, 1);
+			window_manager_set_target_player(&request, _target_player_clan_forget);
 			dialog_choice_show(3, 0x7d, 4, 1 << (*controller)->controller_index, (dialog_choice_callback)press_start_join_invite_confirmed, 0, 0);
 			return;
 		}

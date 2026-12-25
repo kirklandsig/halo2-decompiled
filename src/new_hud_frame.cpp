@@ -3,6 +3,7 @@
    mode's own display, the warning icons and the hints. */
 
 #include "hud_status.h"
+#include "hud_widgets.h"
 #include "view_context_storage.h"
 #include "base_definitions.h"
 #include "camera_storage.h"
@@ -23,6 +24,9 @@
 #include "new_hud_warning_icons.h"
 #include "multiplayer_score_tracking.h"
 #include "render_filters_and_visibility.h"
+
+/* The render mode in which the HUD is drawn. */
+enum { k_hud_render_mode = 24 };
 
 /* the colors of the nine motion sensor blip types */
 extern color3f const g_motion_sensor_blip_color_table[9] =
@@ -45,48 +49,48 @@ struct s_screen_offset
 	short y;
 };
 
-extern s_screen_offset const g_new_hud_motion_sensor_offset_table[3] = { { 41, -42 }, { 31, -31 }, { 31, -31 } };
+extern s_screen_offset const g_new_hud_motion_sensor_offset_table[k_hud_layout_size_count] = { { 41, -42 }, { 31, -31 }, { 31, -31 } };
 
 #pragma inline_depth(0)
-/* While textures or text are loading, the HUD draws the last fully loaded status for this player.
-   The current zoom step still determines whether to hide the motion sensor.
-   Written this way to match the original's code. */
+/* Written this way to match the original's code: nothing is expanded in place from here on. */
+// While textures or text are loading, the HUD draws the last fully loaded status for this player.
+// The current zoom step still determines whether to hide the motion sensor.
 // @retail 0x13954b standard
 void new_hud_render_current_view(void)
 {
 	if (new_hud_is_shown())
 	{
-		long index = g_render_view_storage.view_context.local_user;
-		long player = player_get_index(index);
-		new_hud_set_opacity(index, game_engine_get_hud_opacity(index) * ((s_new_hud_globals *)g_new_hud_state)->current);
-		render_mode_begin_pass(0x18);
-		if (!game_engine_is_active() || game_engine_can_draw_hud(player))
+		long user_index = g_render_view_storage.view_context.local_user;
+		long player_index = player_get_index(user_index);
+		new_hud_set_opacity(user_index, game_engine_get_hud_opacity(user_index) * ((s_new_hud_globals *)g_new_hud_state)->opacity);
+		render_mode_begin_pass(k_hud_render_mode);
+		if (!game_engine_is_active() || game_engine_can_draw_hud(player_index))
 		{
-			s_hud_player_status hud;
-			hud_player_status_build((byte *)&hud, index);
-			if (new_hud_status_is_loaded(index, (byte *)&hud))
+			s_hud_player_status status;
+			hud_player_status_build((byte *)&status, user_index);
+			if (new_hud_status_is_loaded(user_index, (byte *)&status))
 			{
-				new_hud_status_draw(index, (byte *)&hud);
-				memcpy(&g_new_hud_drawn_statuses[index], &hud, sizeof(hud));
+				new_hud_status_draw(user_index, (byte *)&status);
+				memcpy(&g_new_hud_drawn_statuses[user_index], &status, sizeof(status));
 			}
 			else
 			{
-				new_hud_status_draw(index, (byte *)&g_new_hud_drawn_statuses[index]);
+				new_hud_status_draw(user_index, (byte *)&g_new_hud_drawn_statuses[user_index]);
 			}
-			if (game_engine_player_has_motion_sensor(player) && hud.magnification_step == NONE)
+			if (game_engine_player_has_motion_sensor(player_index) && status.magnification_step == NONE)
 			{
-				long mode = new_hud_get_layout_size(4);
-				point2f point;
-				new_hud_get_anchor_position(2, &point);
+				long layout_size = new_hud_get_layout_size(_hud_anchor_center);
+				point2f corner;
+				new_hud_get_anchor_position(_hud_anchor_bottom_left, &corner);
 				short origin[2];
-				origin[0] = (short)(long)((real)g_new_hud_motion_sensor_offset_table[mode].x + point.x - (real)g_render_view_storage.camera.left);
-				origin[1] = (short)(long)((real)g_new_hud_motion_sensor_offset_table[mode].y + point.y - (real)g_render_view_storage.camera.top);
-				if (index != NONE)
-					motion_sensor_render(index, origin);
+				origin[0] = (short)(long)((real)g_new_hud_motion_sensor_offset_table[layout_size].x + corner.x - (real)g_render_view_storage.camera.left);
+				origin[1] = (short)(long)((real)g_new_hud_motion_sensor_offset_table[layout_size].y + corner.y - (real)g_render_view_storage.camera.top);
+				if (user_index != NONE)
+					motion_sensor_render(user_index, origin);
 			}
-			game_engine_render_hud_for_player(index);
-			new_hud_warning_icons_draw(index);
-			player_hint_draw(index);
+			game_engine_render_hud_for_player(user_index);
+			new_hud_warning_icons_draw(user_index);
+			player_hint_draw(user_index);
 		}
 		game_engine_render_overlay();
 		render_mode_end();

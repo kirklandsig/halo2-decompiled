@@ -19,19 +19,19 @@ struct s_location_storage_table
 {
 	__forceinline s_location_storage_table() : count(0) {}
 	long count;
-	c_location_record entries[0x1000];
+	c_location_record entries[k_saved_game_location_count];
 };
 
+/* s_saved_game_storage_cache as it is built: only the counts and the names of the locations are cleared. */
 struct s_location_storage
 {
 	__forceinline s_location_storage() : count(0) {}
 	long count;
-	byte unknown004[0xbef8 - 4];
-	/* The memory unit selects a table. This build has one table. */
-	// The array is written this way to match the original's code.
+	byte builtin_files[offsetof(s_saved_game_storage_cache, locations) - 4];
+	/* The device selects a table. This build has one, for the hard disk; the original's code needs an array. */
 	s_location_storage_table locations[1];
 	long generation;
-	byte unknown4bf00[0x6bf00 - 0x4bf00];
+	byte copy_buffer[sizeof(s_saved_game_storage_cache) - offsetof(s_saved_game_storage_cache, copy_buffer)];
 };
 
 // The cache takes the current generation before the counter advances. It wraps after 512 generations.
@@ -42,6 +42,6 @@ void saved_game_cache_allocate(void *reference)
 	s_location_storage *storage = buffer ? new (buffer) s_location_storage : NULL;
 	storage->generation = g_saved_game_storage_globals.next_cache_generation;
 	g_saved_game_storage_cache = storage;
-	g_saved_game_storage_globals.next_cache_generation = (g_saved_game_storage_globals.next_cache_generation + 1) % 512;
-	g_saved_game_storage_globals.refresh_flags = 3;
+	g_saved_game_storage_globals.next_cache_generation = (g_saved_game_storage_globals.next_cache_generation + 1) % k_saved_game_cache_generation_count;
+	g_saved_game_storage_globals.refresh_flags = k_saved_game_refresh_all_flags;
 }

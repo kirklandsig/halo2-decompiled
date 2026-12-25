@@ -16,7 +16,9 @@ struct s_font_character_header
 	word pixels_size;
 	short width;
 	short height;
-	byte bearings[4];
+	/* From the pen to the left edge of the picture, and from the line up to its top edge, in pixels. */
+	short bearing_x;
+	short bearing_y;
 	dword pixels_offset;
 };
 

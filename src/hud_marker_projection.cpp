@@ -23,10 +23,6 @@
 #include "hud_marker_pointer.h"
 #include "hud_marker_border.h"
 
-struct s_view;
-struct s_hud_marker_pointer_view;
-struct s_hud_marker_pointer_placement;
-
 /* Returns the root object to ignore in the sight test, or NONE if the viewer has no unit.
    A vehicle carrying the viewer can be the root. */
 static __forceinline long marker_viewer_unit(void)
@@ -45,11 +41,21 @@ static __forceinline long marker_viewer_unit(void)
 	return unit_index;
 }
 
-// Extra lift above the target is limited to 35 percent of the distance from the camera.
-// The pointer sets the offset for the icons and their border.
+/* A marker's lift above its target is at most this part of the distance from the camera. */
+#define k_marker_maximum_lift_fraction 0.35
+
+/* A marker shrinks with the distance from the camera, from 24 to 16 pixels of 32 over the first ten world units.
+   The steps are whole pixels. */
+#define k_marker_near_pixels 24.0f
+#define k_marker_far_pixels 16.0f
+#define k_marker_scale_per_pixel 0.03125f
+#define k_marker_scale_per_world_unit 0.1f
+
+// Draws a marker: its pointer, and above it its icons and their border.
 // @retail 0x24e59f
 void __stdcall hud_marker_draw_list(s_marker_list *list)
 {
+	/* The whole of an s_collision_test_result. Only its material is set before the trace. */
 	struct s_marker_collision_result
 	{
 		byte unknown00[8];
@@ -61,11 +67,13 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 		byte surface_flags[2];
 		short surface_index;
 	};
+
+	/* The point in the world, lifted above the target. */
 	point3f const *position = &list->position;
 	real distance = distance3d(position, &g_render_view_storage.camera.position);
 	real lift = list->maximum_lift;
-	if (lift > distance * 0.35)
-		lift = (real)(distance * 0.35);
+	if (lift > distance * k_marker_maximum_lift_fraction)
+		lift = (real)(distance * k_marker_maximum_lift_fraction);
 
 	vector3f const *up = g_real_math_up3d;
 	real height = list->base_height + lift;
@@ -76,13 +84,14 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 
 	s_hud_marker_icon_placement placement;
 	placement.size = 0.0f;
-	placement.hidden = false;
+	placement.is_at_edge = false;
 	placement.is_offscreen = 0;
 	placement.fading = false;
-	placement.alternate = false;
+	placement.is_blocked = false;
 	placement.camera_distance = distance;
 	placement.fade = 0.0f;
 
+	/* The point on the screen, as an offset from the center of the view in halves of its size. */
 	point3f transformed;
 	transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &point, &transformed);
 	vector3f_normalize_get_length((vector3f *)&transformed);
@@ -105,6 +114,7 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 		on_screen = false;
 	}
 
+	/* The ellipse in the safe area of the view that markers stay inside. */
 	real half_width = (real)(g_render_view_storage.camera.outer.right - g_render_view_storage.camera.outer.left) * 0.5f;
 	real half_height = (real)(g_render_view_storage.camera.outer.bottom - g_render_view_storage.camera.outer.top) * 0.5f;
 	real half_extents = half_height * half_width;
@@ -116,7 +126,7 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	if (!on_screen || half_extents * half_extents <= ey * ey + ex * ex)
 	{
 		placement.size = 1.0f;
-		placement.hidden = true;
+		placement.is_at_edge = true;
 		placement.is_offscreen = 1;
 		real scale = (real)sqrt((double)(half_extents * half_extents) / (ey * ey + ex * ex));
 		offset.x = scale * normalized.x;
@@ -137,27 +147,28 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 			collision.material_type = NONE;
 			long unit_index = marker_viewer_unit();
 			if (collision_trace_between_points(k_collision_sight_line_mask, &g_render_view_storage.camera.position, &point, unit_index, list->ignored_object_index, (s_collision_test_result *)&collision))
-				placement.alternate = true;
+				placement.is_blocked = true;
 		}
 	}
 
+	/* The point in pixels of the screen, and the size there. */
 	offset.x += (real)((g_render_view_storage.camera.right - g_render_view_storage.camera.left) / 2);
 	offset.y += (real)((g_render_view_storage.camera.bottom - g_render_view_storage.camera.top) / 2);
 	placement.position = offset;
 	placement.position.x = (real)g_render_view_storage.camera.left + placement.position.x;
 	placement.position.y = (real)g_render_view_storage.camera.top + placement.position.y;
 
-	// Over the first ten world units the scale drops from 24/32 to 16/32 in steps of 1/32.
-	real t = placement.camera_distance * 0.1f;
-	if (0.0f > t)
-		t = 0.0f;
-	else if (t > 1.0f)
-		t = 1.0f;
-	placement.scale = (real)real_floor((1.0f - t) * 24.0f + t * 16.0f + 0.5f);
-	placement.scale *= 0.03125f;
+	real far_fraction = placement.camera_distance * k_marker_scale_per_world_unit;
+	if (0.0f > far_fraction)
+		far_fraction = 0.0f;
+	else if (far_fraction > 1.0f)
+		far_fraction = 1.0f;
+	placement.scale = (real)real_floor((1.0f - far_fraction) * k_marker_near_pixels + far_fraction * k_marker_far_pixels + 0.5f);
+	placement.scale *= k_marker_scale_per_pixel;
 	placement.position.y -= list->screen_height_offset;
 
-	real marker_offset = hud_marker_draw_pointer((s_hud_marker_pointer_view const *)list, (s_hud_marker_pointer_placement const *)&placement);
-	long count = hud_marker_draw_icons(list, &placement, marker_offset);
-	hud_marker_draw_border(list, &placement, marker_offset, count);
+	/* The height of the pointer sets the offset for the icons and their border. */
+	real pointer_height = hud_marker_draw_pointer((s_hud_marker_pointer_view const *)list, (s_hud_marker_pointer_placement const *)&placement);
+	long count = hud_marker_draw_icons(list, &placement, pointer_height);
+	hud_marker_draw_border(list, &placement, pointer_height, count);
 }

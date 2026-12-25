@@ -49,7 +49,7 @@ void __stdcall progress_screen_show(long window_slot, long user_flags, long stri
 {
 	s_screen_parameters parameters;
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, NULL, (word)user_flags, 1, window_slot, (long)progress_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, NULL, (word)user_flags, _window_channel_dialog, window_slot, (long)progress_screen_load);
 	c_progress_screen *screen = (c_progress_screen *)parameters.load(&parameters);
 	screen->configure(string_handle, (progress_screen_poll)progress, (progress_screen_cleanup)cleanup, context);
 }
@@ -112,8 +112,8 @@ void c_progress_screen::update_tree()
 			finished = true;
 		}
 	}
-	c_ui_image *bitmap = (c_ui_image *)find_child(8, 0, false);
-	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 2, false);
+	c_ui_image *bitmap = (c_ui_image *)find_child(_ui_widget_image, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
 	if (text)
 		text->widget_text_set_from_screen(description);
 	if (bitmap)
@@ -129,7 +129,7 @@ void c_progress_screen::update_tree()
 bool c_progress_screen::handle_event(s_widget_event *event)
 {
 	bool handled_event_flag = false;
-	if (event->type == 5)
+	if (event->type == _widget_event_button)
 		handled_event_flag = true;
 	return handled_event_flag;
 }

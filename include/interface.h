@@ -11,7 +11,7 @@ void interface_initialize_for_new_map(void);
 
 void interface_dispose_from_old_map(void);
 
-/* The caller supplies a valid slot in the interface tag list. Slot 6 holds the HUD settings. */
+/* Gives the tag in a slot of the interface tag list. The caller supplies a valid slot. */
 long __fastcall interface_globals_tag_at(short asset_kind);
 
 #endif

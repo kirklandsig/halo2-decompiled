@@ -217,18 +217,18 @@ screen_load_proc c_settings_screen::get_load_proc()
 // @retail 0x2311b1
 bool c_xbox_live_menu_screen::handle_event(s_widget_event *event)
 {
-	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[event->controller_index].signed_in) && event->type == 5)
+	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[event->controller_index].signed_in) && event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{
-		case 1:
-		case 13:
+		case _gamepad_button_b:
+		case _gamepad_button_back:
 			if (!window_manager_return_to_screen(5, 4, 0x1e))
 			{
 				s_screen_parameters parameters;
 
 				parameters.field_c = 0;
-				screen_parameters_initialize((s_screen_parameters *)&parameters, 7, 0, player_slots_signed_in_mask(), 5, 4, (long)signin_screen_load_xbox_live);
+				screen_parameters_initialize((s_screen_parameters *)&parameters, k_screen_is_return_flag | k_screen_skips_history_flag | k_screen_clears_history_flag, 0, player_slots_signed_in_mask(), _window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_xbox_live);
 				parameters.load(&parameters);
 			}
 			return true;
@@ -265,7 +265,7 @@ void c_xbox_live_menu_list::bind_item_row(c_ui_widget *item, long unused)
 
 	if (datum != NONE)
 	{
-		c_label_widget_base *text = (c_label_widget_base *)item->find_child(6, 0, false);
+		c_label_widget_base *text = (c_label_widget_base *)item->find_child(_ui_widget_label, 0, false);
 		if (text)
 		{
 			long string_handle;
@@ -486,7 +486,7 @@ c_pause_game_list_item::c_pause_game_list_item()
 // @retail 0x231e5c
 bool c_pause_game_list_item::handle_event(s_widget_event *event)
 {
-	if (event->type == 5 && event->param == 12)
+	if (event->type == _widget_event_button && event->param == _gamepad_button_start)
 	{
 		get_screen()->start_animation(3);
 		return true;
@@ -560,12 +560,12 @@ c_mp_controller_settings_screen::c_mp_controller_settings_screen(long channel, l
 // @retail 0x2b51b7
 bool c_mp_controller_settings_screen::handle_event(s_widget_event *event)
 {
-	if (event->type == 5)
+	if (event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{
-		case 1:
-		case 13:
+		case _gamepad_button_b:
+		case _gamepad_button_back:
 			if (g_window_manager.profile_edit.profile_index != NONE)
 				profile_edit_end();
 			break;
@@ -604,12 +604,12 @@ c_mp_player_settings_screen::c_mp_player_settings_screen(long channel, long wind
 /* Player settings and controller settings share the same exit behavior. */
 bool c_mp_player_settings_screen::handle_event(s_widget_event *event)
 {
-	if (event->type == 5)
+	if (event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{
-		case 1:
-		case 13:
+		case _gamepad_button_b:
+		case _gamepad_button_back:
 			if (g_window_manager.profile_edit.profile_index != NONE)
 				profile_edit_end();
 			break;
@@ -761,12 +761,12 @@ c_profile_edit_menu_screen::c_profile_edit_menu_screen(long channel, long window
 // @retail 0x2b7abe
 bool c_profile_edit_menu_screen::handle_event(s_widget_event *event)
 {
-	if (event->type == 5)
+	if (event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{
-		case 1:
-		case 13:
+		case _gamepad_button_b:
+		case _gamepad_button_back:
 			if (is_new_profile)
 			{
 				long controller = event->controller_index;
@@ -806,7 +806,7 @@ c_ui_screen *__stdcall screen_load_none(s_screen_parameters *request)
 // @retail 0x231f6c
 void c_pause_game_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -872,7 +872,7 @@ struct s_objectives_scenario_view
 // @retail 0x23223d
 void pause_game_screen_update_objectives(c_pause_game_screen *screen)
 {
-	c_ui_widget *text = screen->find_child(6, 2, false);
+	c_ui_widget *text = screen->find_child(_ui_widget_label, 2, false);
 
 	s_text_object_view *text_object;
 
@@ -927,7 +927,7 @@ void pause_game_screen_update_objectives(c_pause_game_screen *screen)
 // @retail 0x23212c
 void c_pause_game_screen::update_tree()
 {
-	c_ui_widget *bitmap = find_child(8, 4, false);
+	c_ui_widget *bitmap = find_child(_ui_widget_image, 4, false);
 
 	if (bitmap)
 	{
@@ -948,7 +948,7 @@ bool c_pause_game_screen::handle_event(s_widget_event *event)
 {
 	bool result;
 
-	if (event->type == 5 && (event->param == 13 || event->param == 1))
+	if (event->type == _widget_event_button && (event->param == _gamepad_button_back || event->param == _gamepad_button_b))
 	{
 		start_animation(3);
 		result = true;
@@ -988,7 +988,7 @@ void c_pause_game_screen::load(void *parameters)
 {
 	c_screen_with_menu::load(parameters);
 
-	c_long_label_widget *text = (c_long_label_widget *)find_child(6, 1, false);
+	c_long_label_widget *text = (c_long_label_widget *)find_child(_ui_widget_label, 1, false);
 	if (text && online_is_logged_on() && !player_slot_is_guest(get_controller_index()))
 	{
 		widget_text_set_subtitle(text, 14);
@@ -1001,7 +1001,7 @@ void c_pause_game_screen::load(void *parameters)
 void c_xbox_live_menu_screen::update_tree()
 {
     word buffer[256];
-    c_ui_widget *widget = find_child(6, 5, false);
+    c_ui_widget *widget = find_child(_ui_widget_label, 5, false);
     if (!has_checked_daily_message)
     {
         buffer[0] = 0;

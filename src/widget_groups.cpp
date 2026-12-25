@@ -42,7 +42,7 @@ struct s_bitmap_group_view
 // by the image height because y increases upward. The jumps, small structs and volatile match the original.
 // @retail 0x2b01eb
 c_ui_image::c_ui_image(s_bitmap_block *definition) :
-	c_ui_widget(8, 0),
+	c_ui_widget(_ui_widget_image, 0),
 	definition(definition),
 	start_time(g_window_manager_time_ms),
 	previous_frame_time(0)
@@ -108,7 +108,7 @@ bounds_done:
 
 // @retail 0x2b0b5e
 c_ui_model_view::c_ui_model_view(s_model_block *definition) :
-	c_ui_widget(7, 0),
+	c_ui_widget(_ui_widget_model, 0),
 	definition(definition)
 {
 	animation_index = definition->animation_index - 1;
@@ -119,7 +119,7 @@ c_ui_model_view::c_ui_model_view(s_model_block *definition) :
 // Makes a widget that shows a player's emblem. The appearance is empty until emblem_widget_set_appearance.
 // @retail 0x2b1111
 c_emblem_widget::c_emblem_widget(s_emblem_block *definition) :
-	c_ui_widget(9, 0),
+	c_ui_widget(_ui_widget_emblem, 0),
 	value84(NONE)
 {
 	this->definition = definition;
@@ -136,7 +136,7 @@ c_emblem_widget::c_emblem_widget(s_emblem_block *definition) :
 // Makes the group for one cell of a grid. It has no children until place builds them.
 // @retail 0x2afd97
 c_widget_group::c_widget_group(long index, s_widget_grid_block *definition) :
-	c_container_widget(10, 0),
+	c_container_widget(_ui_widget_group, 0),
 	index(index),
 	definition(definition)
 {
@@ -158,11 +158,11 @@ void widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds)
 	{
 		bool hidden;
 
-		if (child->type == 8)
+		if (child->type == _ui_widget_image)
 		{
 			hidden = bitmap_widget_is_outside_bounds((s_picture_widget_view *)child);
 		}
-		else if (child->type == 9)
+		else if (child->type == _ui_widget_emblem)
 		{
 			hidden = emblem_widget_is_outside_bounds((s_picture_widget_view *)child);
 		}
