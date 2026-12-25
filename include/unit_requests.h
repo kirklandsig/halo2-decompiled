@@ -15,14 +15,55 @@ struct s_unit_request
 	long type;
 	union
 	{
+		struct
+		{
+			bool leave_hand_empty;
+		} drop_weapon;
+		struct
+		{
+			byte unknown04[4];
+			vector3f facing;
+			point3f point;
+		} exit_vertical;
+		// Vaulting, climbing onto an obstacle and landing use the same pose.
+		struct
+		{
+			point3f point;
+			vector3f facing;
+		} positioned_pose;
+		struct
+		{
+			bool immediate;
+		} takeoff;
+		struct
+		{
+			bool has_facing;
+			byte unknown05[3];
+			point2f facing;
+		} prepare_jump;
+		struct
+		{
+			bool immediate;
+			bool silent;
+		} weapon_switch;
+		struct
+		{
+			bool cancel;
+			bool immediate;
+			byte unknown06[2];
+			point3f origin;
+			vector3f direction;
+		} throw_grenade;
 		/* type 0x1a; the variant (0 to 3) picks the strike */
 		struct
 		{
 			short animation_variant;
 			bool has_melee_facing;
+			byte unknown07;
+			vector3f facing;
 		} melee_animation;
 		/* For types 0x17 and 0x18, finish_immediately finishes matching animations on the unit and
-		   its children at once. Types 8, 9 and 0x12 also read a flag here. Type 0x13 ignores it. */
+		   its children at once. Otherwise should_hold_animation pauses the playing channels. */
 		struct
 		{
 			bool finish_immediately;
@@ -51,7 +92,11 @@ struct s_unit_request
 		   An unparented unit turns toward the horizontal direction in target if has_impulse_facing is set. */
 		struct
 		{
-			byte mode;
+			union
+			{
+				byte mode;
+				char blend;
+			};
 			byte unknown5[3];
 			long animation;
 			bool has_impulse_facing;
@@ -156,6 +201,19 @@ struct s_unit_request
 	};
 };
 CHECK_SIZE(s_unit_request, 0x20);
+CHECK_OFFSET(s_unit_request, throw_grenade.origin, 8);
+CHECK_OFFSET(s_unit_request, throw_grenade.direction, 0x14);
+CHECK_OFFSET(s_unit_request, weapon_switch.silent, 5);
+CHECK_OFFSET(s_unit_request, animation_impulse.target, 0x10);
+CHECK_OFFSET(s_unit_request, vehicle_entry.skips_entry_animation, 0xa);
+CHECK_OFFSET(s_unit_request, vehicle_entry.forces_seat_entry, 0xb);
+CHECK_OFFSET(s_unit_request, drop_weapon.leave_hand_empty, 4);
+CHECK_OFFSET(s_unit_request, exit_vertical.facing, 8);
+CHECK_OFFSET(s_unit_request, exit_vertical.point, 0x14);
+CHECK_OFFSET(s_unit_request, positioned_pose.point, 4);
+CHECK_OFFSET(s_unit_request, positioned_pose.facing, 0x10);
+CHECK_OFFSET(s_unit_request, prepare_jump.facing, 8);
+CHECK_OFFSET(s_unit_request, melee_animation.facing, 8);
 CHECK_OFFSET(s_unit_request, weapon_pickup.weapon_index, 0x4);
 CHECK_OFFSET(s_unit_request, weapon_pickup.mode, 0x8);
 CHECK_OFFSET(s_unit_request, weapon_trade.player_index, 0x4);

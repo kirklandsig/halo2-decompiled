@@ -1,16 +1,10 @@
 // @flags /O2 /Gr
-/* Firing position scoring uses the range of the weapon a rider controls, which may belong to
-   the parent or to a unit attached to it. */
-
 #include "object_kinds.h"
-#include "base_definitions.h"
-#include "globals.h"
 #include "unit_weapon_views.h"
 #include "unit_object_type.h"
 
-// If the unit is the gunner of a biped or vehicle (types 0 and 1), search the parent and eligible
-// attached units for a usable weapon.
-// Fall back to the weapon in the unit's first hand, or NONE if empty.
+// A gunner uses the parent's weapon or one on an attached unit. Firing position
+// scoring falls back to the range of the weapon in the rider's first hand.
 // @retail 0xe5280
 long unit_find_controlled_weapon(long unit_index)
 {
@@ -23,7 +17,7 @@ long unit_find_controlled_weapon(long unit_index)
 		char parent_type = parent->type;
 		if (((1 << parent_type) & k_object_unit_mask) && parent->gunner_index == unit_index)
 		{
-			long weapon_index = unit_find_usable_weapon(unit->parent_index, 0);
+			long weapon_index = unit_find_usable_weapon(unit->parent_index, NULL);
 
 			if (weapon_index != NONE)
 			{

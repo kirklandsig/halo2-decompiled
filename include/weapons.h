@@ -16,8 +16,13 @@ enum
 struct s_magazine_state_view
 {
 	short state;
-	byte unknown02[0x10 - 2];
+	byte unknown02[4];
+	short rounds_unloaded;
+	short rounds_loaded;
+	byte unknown0a[6];
 };
+CHECK_OFFSET(s_magazine_state_view, rounds_unloaded, 6);
+CHECK_OFFSET(s_magazine_state_view, rounds_loaded, 8);
 CHECK_SIZE(s_magazine_state_view, 0x10);
 
 struct s_weapon_firing_view
@@ -27,21 +32,54 @@ struct s_weapon_firing_view
 		long definition_index;
 		dword definition_index_bits;
 	};
-	byte unknown04[0x177 - 4];
+	byte unknown04[0x154 - 4];
+	long unit_index;
+	byte unknown158[0x16c - 0x158];
+	union
+	{
+		word status_flags;
+		struct
+		{
+			word : 1;
+			word is_overheated : 1;
+			word has_started_overheat_recovery : 1;
+			word : 13;
+		};
+	};
+	short input_commands;
+	byte unknown170[0x177 - 0x170];
 	union
 	{
 		char target_marker_index;
 		byte target_marker_byte;
 	};
-	byte unknown178[0x194 - 0x178];
+	byte unknown178[4];
+	short state_ticks;
+	short objective_index;
+	real heat;
+	real battery_used_fraction;
+	byte unknown188[0x194 - 0x188];
 	long target_object_index;
-	byte unknown198[0x20c - 0x198];
-	byte primary_trigger_state;
+	byte unknown198[0x19e - 0x198];
+	short draw_delay_ticks;
+	byte unknown1a0[0x20c - 0x1a0];
+	union
+	{
+		byte primary_trigger_state;
+		char primary_trigger_code;
+	};
 	byte unknown20d[0x224 - 0x20d];
 	s_magazine_state_view magazines[k_weapon_magazine_slots];
 	byte unknown244[0x24c - 0x244];
 	long last_target_time;
 };
+CHECK_OFFSET(s_weapon_firing_view, unit_index, 0x154);
+CHECK_OFFSET(s_weapon_firing_view, status_flags, 0x16c);
+CHECK_OFFSET(s_weapon_firing_view, input_commands, 0x16e);
+CHECK_OFFSET(s_weapon_firing_view, state_ticks, 0x17c);
+CHECK_OFFSET(s_weapon_firing_view, objective_index, 0x17e);
+CHECK_OFFSET(s_weapon_firing_view, battery_used_fraction, 0x184);
+CHECK_OFFSET(s_weapon_firing_view, draw_delay_ticks, 0x19e);
 CHECK_OFFSET(s_weapon_firing_view, target_marker_index, 0x177);
 CHECK_OFFSET(s_weapon_firing_view, target_object_index, 0x194);
 CHECK_OFFSET(s_weapon_firing_view, primary_trigger_state, 0x20c);
