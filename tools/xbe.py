@@ -23,7 +23,7 @@ def retail_xbe_path():
 
 
 def xdk_dir():
-    return os.environ.get('XDK_DIR', os.path.join(ROOT, 'sdk', 'xbox'))
+    return os.path.abspath(os.environ.get('XDK_DIR') or os.path.join(ROOT, 'sdk', 'xbox'))
 
 
 # the entry point is stored XORed with one of these, by kind of build

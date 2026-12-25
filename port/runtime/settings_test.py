@@ -399,6 +399,8 @@ def cases():
         Case("each setting with the value the game has by itself", re.sub(r"(?m)^#(?=[A-Z0-9_]+ = .)(?!%s )" % NOT_SEEN, "", first).encode(),
              own_values(groups)),
         Case("the ends of each range of numbers, and what lies past them", ranges.encode(), range_values, past),
+        Case("mute the start file's sound", b"HALO2_PORT_SOUND_OUTPUT = off\n", {"HALO2_PORT_SOUND_OUTPUT": "off"},
+             given={"HALO2_PORT_SOUND_OUTPUT": "auto", "HALO2_PORT_FILE_FIRST": "HALO2_PORT_SOUND_OUTPUT"}),
         Case("an empty file", b""),
         Case("a file that is no text", bytes(range(1, 256)) * 40 + b"\0\n" * 30, wrong=[None]),
         Case("the environment goes first, and the file before a start file's choice",

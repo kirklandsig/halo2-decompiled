@@ -95,7 +95,8 @@ files in it. These are test builds, so expect faults.
 | Linux | build it yourself: [port/README.md](port/README.md) says how | What the port is developed on |
 
 Each release page says what the build needs and how to start it. For the films
-the disc's `bink` folder belongs beside `maps`. **Tell us how it went** in
+put the disc's `bink` folder beside `maps`. The Windows and Android downloads
+have the decoder in them. **Tell us how it went** in
 [the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316).
 
 These are the port's first frames: the game's own menus, drawn on Linux through
@@ -165,9 +166,9 @@ under the terms of the [license](#license).
 
 ## Requirements
 
-To build or check anything, you must supply any original game files you need
-from a copy of Halo 2 that you are legally entitled to use. The project does
-not provide game files.
+You can [build and check a fork](port/README.md#first-steps-for-work) on Linux
+without game files or the Xbox SDK. To play or compare bytes with the original,
+supply the files from your own copy of Halo 2 that you are legally entitled to use.
 
 The project does not distribute the Microsoft Xbox SDK/XDK or any proprietary
 Microsoft development tools. Contributors are responsible for ensuring that
@@ -211,11 +212,9 @@ image already holds the value. The table is under [Recompiling](#recompiling).
 
 ## Recompiling
 
-Matching every function was half of the finish line. The other half is a game
-that builds from this source alone, linked with the SDK's libraries for the
-console or with native replacements for a PC port. `tools/game_build.py`
-compiles every file and links the game. These are some of its measurements on
-`main`:
+With the Xbox SDK, `python tools/game_build.py` lists unresolved symbols.
+Add `--stubs` to link the game. Add `--data` as well to compare starting
+values with the retail XBE. Reachability is measured separately.
 
 | Measured | Objects that compile | Links with the stub files | Symbols unresolved without the stubs | Functions with source not reachable yet | Named globals not at retail's starting value yet |
 | --- | --- | --- | --- | --- | --- |
@@ -306,12 +305,13 @@ So the work runs in stages:
 
 ## Build and check
 
-1. Install the Python dependencies: `pip install -r requirements-dev.txt`.
+1. Run `python -m pip install -r requirements-dev.txt` with Python 3.
+   If your system calls it `python3`, use that throughout.
 2. Point the tools at your local files. The retail XBE from your own copy
-   goes at `orig/default.xbe` (or set `RETAIL_XBE`), and the development
-   toolchain's `xbox` folder at `sdk/xbox` (or set `XDK_DIR` to its absolute
-   path). See [Requirements](#requirements). Both folders are git-ignored
-   and must never be committed.
+   goes at `orig/default.xbe` (or set `RETAIL_XBE`), and the
+   [XDK 5849](#the-target) `xbox` folder at `sdk/xbox` (or set `XDK_DIR` to that folder).
+   See [Requirements](#requirements). Both folders are git-ignored and must
+   never be committed.
 
    To read the XBE out of a disc image of your own copy, run
 
@@ -319,11 +319,15 @@ So the work runs in stages:
    python tools/xiso_extract.py "Halo 2.iso" orig default.xbe
    ```
 
+   Check the printed SHA-256 against [The target](#the-target).
+
 3. Set up your platform for the checker.
 
    - **Windows (Git Bash).** Run `export MSYS_NO_PATHCONV=1` to stop Git Bash
      rewriting the `/`-style arguments (such as `/O2`) that the compiler takes.
-   - **Linux.** The checker runs under Wine.
+   - **Linux.** Put `wine` with 32-bit support on `PATH`. Run `wine --version`.
+     Check the names in `bin/vc71` under the SDK's `xbox` folder. On a case-sensitive
+     disk they must read `CL.Exe`, `Lib.Exe` and `Link.Exe`.
    - **macOS (Apple Silicon).** The checker was tested on macOS 27.0.1 with
      the Intel build of [Wine Devel 11.23](https://github.com/Gcenx/macOS_Wine_builds/releases/tag/11.23).
      This build requires Rosetta and runs the 32-bit XDK tools. Put `wine` on
@@ -341,7 +345,10 @@ So the work runs in stages:
 5. Run `python tools/check.py`. It builds the whole game as one LTCG image,
    compares every decompiled function with the retail bytes, and writes each
    function's status (`matched`, `near` or `todo`) back to
-   `config/functions.csv`. It exits 1 while any function differs.
+   `config/functions.csv`. It exits 1 even on clean `main`. Library function
+   `0x2cb510` differs. Check both `matched` counts against [Status](#status)
+   and look for the final `address targets in` line.
+
    A clean build can compile several sources at once with
    `python tools/check.py --jobs 4`. To check selected addresses against the
    same full image, use e.g. `python tools/check.py --jobs 4 0x1a8080`.
@@ -354,9 +361,15 @@ So the work runs in stages:
    relies on OS file locks that survive the process that started the build.
    Use separate checkouts for simultaneous checking or permutation runs:
    each check updates the checkout's reports and function inventory.
-6. To compare two saved full checks without rebuilding, run
-   `python tools/check.py --compare-reports BEFORE AFTER`. Add `--exit-on-loss`
-   to exit with status 1 if a match was lost.
+6. Before editing, rename the new `build/report.json` to `build/before.json`.
+   After editing, run the full check again, without addresses. When it writes
+   a fresh report, run
+
+   ```
+   python tools/check.py --compare-reports build/before.json build/report.json --exit-on-loss
+   ```
+
+   Exit 0 means you kept every match. Exit 1 means you lost at least one.
 
 For forks with unfinished functions, the [matching tools](tools/matching/README.md)
 list work, investigate differences and search for matches.
@@ -370,11 +383,11 @@ list work, investigate differences and search for matches.
 | `tools/libsig.py` | Recognises library code by byte signature from the SDK's `.lib` files. |
 | `tools/build.py` | Builds the whole game as one LTCG image, with each source file's flags. |
 | `tools/check.py` | Compares our functions with retail and records progress. Needs the SDK and capstone. |
-| `tools/game_build.py` | Compiles every source and links them as one program, the way the game itself is built, and reports what a whole-game build still lacks: sources that fail to compile and symbols nothing defines. `--stubs` also links `src/stubs/`. Needs the SDK. |
+| `tools/game_build.py` | [Whole-game build](#recompiling). With `--stubs --data` it writes `build/game/data.tsv`. |
 | `tools/masked.py` | Lists what `check.py` cannot see because it masks address fields: float constants one step away from the source's literals, strings, and script function definitions that differ from retail. Needs the retail XBE and capstone. |
 | `tools/disasm.py` | Disassembles retail code. |
 | `tools/address_fields.py` | Infers retail addresses for named globals from matched functions. |
-| `tools/d3d_call_audit.py` | Checks direct calls to D3D library functions in a full build. |
+| `tools/d3d_call_audit.py` | Checks direct calls to the console's graphics library in a full build. |
 | `tools/decomp_dev_export.py` | Exports the inventory as an objdiff progress report for ByteMatch. |
 
 ## How to help
@@ -399,8 +412,8 @@ the bytes stay the same.
    requests](https://github.com/kirklandsig/halo2-decompiled/pulls), then say
    what you are taking in a draft of your own, so that two people don't work on
    the same file.
-3. Change it, run `python tools/check.py`, and push when it reports nothing
-   lost. [docs/DECOMPILING.md](docs/DECOMPILING.md) explains the conventions
+3. [Compare full reports](#build-and-check) before and after your edit.
+   Push when the comparison exits 0. [docs/DECOMPILING.md](docs/DECOMPILING.md) explains the conventions
    and the compiler's quirks, and [docs/START_HERE.md](docs/START_HERE.md) has
    a ready-made prompt for AI coding agents.
 

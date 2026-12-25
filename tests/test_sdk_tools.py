@@ -34,6 +34,8 @@ def test_sdk_launchers_pass_paths_and_environment(tmp_path, monkeypatch, platfor
     xdk = tmp_path / 'Xbox SDK'
     for folder in ('include', 'lib'):
         (xdk / folder).mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv('XDK_DIR', xdk.name)
     source = str(tmp_path / 'test source.cpp')
     output = '/tmp/test output.obj'
     args = ['/c', source, '/Fo' + output]
@@ -51,7 +53,7 @@ def test_sdk_launchers_pass_paths_and_environment(tmp_path, monkeypatch, platfor
         assert sdk_tools.run_tool('CL.Exe', args, expected_cwd, str(xdk)) == 'output\n'
     else:
         monkeypatch.setattr(game_build, 'ROOT', expected_cwd)
-        assert game_build.tool('CL.Exe', args, str(xdk)) == (0, 'output\nwarning\n')
+        assert game_build.tool('CL.Exe', args, game_build.xdk_dir()) == (0, 'output\nwarning\n')
 
     def expected_path(path):
         path = str(path)
@@ -59,7 +61,7 @@ def test_sdk_launchers_pass_paths_and_environment(tmp_path, monkeypatch, platfor
             return 'Z:' + path.replace('/', '\\')
         return path
 
-    prefix = ['wine'] if platform == 'darwin' else []
+    prefix = ['wine'] if platform in ('darwin', 'linux') else []
     (command, cwd, env), = calls
     assert command == [*prefix, str(xdk / 'bin' / 'vc71' / 'CL.Exe'), '/nologo', '/c',
                        expected_path(source), '/Fo' + expected_path(output)]

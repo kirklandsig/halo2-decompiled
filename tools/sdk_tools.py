@@ -40,7 +40,7 @@ def sdk_tool_command(tool, args, xdk):
     include, lib = (tool_arg(os.path.join(xdk, d)) for d in ('include', 'lib'))
     env = dict(os.environ, INCLUDE=include, LIB=lib)
     command = [os.path.join(xdk, 'bin', 'vc71', tool), '/nologo', *(tool_arg(a) for a in args)]
-    if sys.platform == 'darwin':
+    if sys.platform in ('darwin', 'linux'):
         command.insert(0, 'wine')
     return command, env
 

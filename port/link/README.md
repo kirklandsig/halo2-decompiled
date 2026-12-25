@@ -22,91 +22,41 @@ A player needs only the first part of this page. The rest is for the port's make
 
 ## Building and running the port
 
-What it gives: the game in a window with its menus, its films, its campaign from the first level, split-screen games,
-System Link and its sound, played with a gamepad or with the keyboard and mouse. It needs your own copy of the game's
-disc: one folder with the disc's `maps` folder, the executable `default.xbe`, and the folder `bink`, which has the films,
-side by side. None of it is part of this repository, and the port only reads it. Without `bink` the game plays and
-leaves its films out. On Linux the films need the music's library; on Windows a decoder of their own
-(`port/library/README.md`, "Movies"), without which they are passed over.
+See [Getting it and starting it](../README.md#getting-it-and-starting-it) for downloads,
+game files and the first start.
 
 | Step | Time on a 32-thread machine | Disk space |
 | --- | --- | --- |
-| the source | seconds, by the network | 64 MB |
-| the first start: the build, then the game | about a minute to the window | 105 MB |
+| the source | seconds, by the network | about 50 MB plus Git history |
+| the first start: the build, then the game | about a minute to the window | about 110 MB |
 | each later start | about 2 seconds to the window | none |
-| the game's drives (its cache, saves and settings) | | 60 to 130 MB after the menus, up to about 1 GB in play |
+| the game's drives (its cache, saves and settings) | | 60 to 130 MB after the menus, allow about 2 GB in play |
 | the folder for a player, for both systems | 2 to 3 minutes | 70 MB, and 7 MB in each folder |
 
-About 1.5 GB of free space is enough, beside the tools and your copy of the data. A player who gives the game a disc
-image needs about 4.5 GB more, for the files copied out of it.
+Allow about 2.5 GB beside the tools and the disc files. If you start from an
+image, allow another 4 to 5 GB for the extracted files.
 
 ### On Linux
 
-1. **Tools** (Debian's and Ubuntu's packages):
+Follow [On Linux](../README.md#on-linux) for packages, compiler versions and the first run.
+A source ZIP works for a local build. To make a player folder, use `git clone`.
+Both `player_folder.py` and `demo.py --windows-folder` record the commit.
+Run `git pull` to update the clone. The next start builds what changed.
 
-       sudo apt install python3 clang lld llvm binutils g++-multilib
+To build and start the program by hand, run
 
-   The port is a 32-bit program, as the console's game is; `g++-multilib` brings the 32-bit C and C++ libraries the
-   build needs. To play, the 32-bit libraries of the window, the graphics card and the sound:
-
-       sudo dpkg --add-architecture i386 && sudo apt update
-       sudo apt install libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386
-       sudo apt install libavcodec60:i386      # the game's music; without it the menus are silent
-
-   A card of Nvidia's needs its own driver's 32-bit package in place of `mesa-vulkan-drivers`. The music's package
-   has its number in its name: 58 on Ubuntu 22.04, 59 on Debian 12, 60 on Ubuntu 24.04 and Mint 22, 61 on
-   Debian 13, 62 on Ubuntu 26.04 (`port/sound/README.md`, "The game's music", has other systems). It is a command
-   of its own, since `apt` installs nothing when one name is unknown.
-
-2. **The source:**
-
-       git clone --depth 1 https://github.com/kirklandsig/halo2-decompiled.git
-       cd halo2-decompiled
-
-   Without `git`, the page's own download as a ZIP file has the same files. For a later version run `git pull` in
-   the folder, then the command below again: it compiles what changed.
-
-3. **The game**, from a terminal of a desktop session:
-
-       python3 port/window/demo.py --data /path/to/copy --sound
-
-   `/path/to/copy` is the folder that holds `maps`, with `default.xbe` and `bink` beside `maps`.
-
-**What you see.** The command first says what the PC or your copy of the data lacks. The first start then builds the
-game: the terminal counts the files, and the window opens when the program is linked. The terminal prints the controls
-and the first steps in the game, and at the end how it ended.
-
-- With the films in the copy the game begins with one, about 19 seconds long, which a press ends. Without them or their
-  decoder it shows its loading screen for some seconds, at every start: it copies the menu's map then, which the film
-  would hide. After three dark seconds the title waits for the start button (Escape on the keyboard).
-- The opening scene of a campaign level is skipped with A (the space bar or Enter), but only once the game has copied the
-  next level to its cache: half a minute at a level's first start, a minute from a USB stick, two from a slow network
-  folder, at once later.
-- The main menu has no line that ends the program: close the window, or press Ctrl+C in the terminal (twice: at once).
-- Your saves, profile and settings are in `build/port/window-drives` and stay for the next start.
-
-`port/window/README.md` ("One command: the game in a window") has the command's options and the keys.
-
-**A later start** builds nothing when nothing has changed, and the window is there in about two seconds. When a source
-file, a header, a tool or an option is another one than at the last start, however it came to be so, the command first
-compiles and links what it must. An update of the compiler builds everything once more.
-
-**By hand**, for a build of your own (take one way or the other; each keeps a whole build):
-
-    python3 port/link.py --compiler clang --check-tools       # lists every tool, builds nothing
-    python3 port/link.py --compiler clang --tag play --jobs 8 --game-opt 2 --port-opt 3
+    python3 port/link.py --check-tools       # lists every tool, builds nothing
+    python3 port/link.py --tag play --jobs 8 --game-opt 2 --port-opt 3
 
     HALO2_PORT_DRIVE_D=/path/to/copy HALO2_PORT_WINDOW=1 HALO2_PORT_GRAPHICS=vulkan \
         HALO2_PORT_SOUND_OUTPUT=auto build/port/play/image-run.elf
 
-`--jobs` is how many files are compiled at once (0: one for each processor; about 150 MB of memory each).
-`--game-opt 2` and `--port-opt 3` build the game's files and the port's own optimised; without them the game's own
-code takes half as long again and the port draws slower. The networking is in the program, as system link is part of the
-game; `--no-online-native` leaves it out. The program is `build/port/play/image-run.elf`, 7 MB. The
-file beside it, `image-run.elf.debug`, is for a debugger and the program does not need it. Started by hand it keeps
-its drives in `~/.local/share/halo2-port`.
+`--jobs 8` compiles eight files at once. Allow about 150 MB per job.
+The two optimisation flags apply to the game and port respectively.
+The debugger uses `image-run.elf.debug`. A direct run stores saves in
+`~/.local/share/halo2-port`.
 
-To be rid of everything, delete the source's folder and `~/.local/share/halo2-port`.
+Keep [your saves](../README.md#where-the-saves-are) when you remove a build.
 
 ### A folder for a player, on Windows and on Linux
 
@@ -120,9 +70,9 @@ game and makes such a folder, for one system or for both:
 This is the one way to make a folder that is handed on. (`port/window/demo.py --windows-folder` has it make one with the
 window's options in it, for work on the window.)
 
-It needs the tools above, and for Windows a folder of 32-bit Windows DLLs, of which only the lists of exported names
-are read: Wine's (`sudo apt install libwine:i386`). Beside the folder it writes the same as one file to hand on,
-`DIR.zip` for Windows and `DIR.tar.gz` for Linux, which keeps the marks of programs.
+Use the [Linux tools](../README.md#on-linux) in a Git clone. For Windows, run
+`sudo apt install libwine:i386` for the DLL export lists. The command writes
+the folder and either `DIR.zip` or `DIR.tar.gz`.
 
 | File | What it is for |
 | --- | --- |
@@ -146,11 +96,11 @@ are read: Wine's (`sudo apt install libwine:i386`). Beside the folder it writes 
   `built-from.txt` names the changed files and says that the build is one to try, not one to hand on.
 - **Its name.** `--build-name "test build 5"` puts that into the window's title, the first line of `log.txt`, the page and
   `built-from.txt`, so a tester's words can be held to one build. On Windows `play.cmd` then starts no other build's program.
-- **The networking is in it**, as in every program of the link's. System Link works without a further option.
+- **System Link** works by default. `--no-online-native` leaves it out.
 - **Settings.** A player's start chooses the largest window that fits, the graphics card and the sound: on Windows the
-  program itself (`port/runtime/launch_windows.c`), on Linux `play.sh`. `--set NAME=VALUE` adds a default; for Windows it
-  is written into the finished program. What a start chose, the game's folder and the saves' among it, it lists in
-  `HALO2_PORT_FILE_FIRST`: the environment comes first, then `settings.txt`, then these.
+  program itself (`port/runtime/launch_windows.c`), on Linux `play.sh`. `--set NAME=VALUE` sets a default for
+  `HALO2_PORT_*` or `PORT_ONLINE_*`. Windows stores it in the program. The environment takes priority
+  over `settings.txt`, which takes priority over the defaults in `HALO2_PORT_FILE_FIRST`.
 - `--jobs N` limits simultaneous compiles. Arguments after `--` go to `port/link.py`.
   `--built TAG` packages existing programs from `build/port/TAG` and takes no link arguments.
 
@@ -200,9 +150,9 @@ what lacks there. The Windows program needs only libraries every Windows has.
 
 Two folders on one PC, the second with a folder `drives` in it, played a System Link match together.
 
-Debian 12's software driver for Vulkan (Mesa 22.3) stops the game at its first picture. It is only used on a PC without
-a graphics card's driver; `HALO2_PORT_GRAPHICS=software` plays there. No hand has yet clicked on the folder on a real
-desktop.
+Debian 12's software Vulkan driver (Mesa 22.3) stops at the first picture.
+Use `HALO2_PORT_GRAPHICS=software` on a PC with that driver.
+The Linux desktop launcher still needs a test on a real PC.
 
 **The saves** and everything else the game writes are the user's, not the folder's. So **a newer version** is a new
 folder, unpacked anywhere: it finds the copy of the game and the saved games, and the old folder can be deleted.
@@ -219,7 +169,7 @@ lines go to the terminal and into the log, 32 MB at most, Ctrl+C stays the game'
 (`port/runtime/README.md`, "Started by a player"). The music needs the decoder that comes with Windows; the editions
 sold without the media player (an N in their name) lack it, and the text window says what to add.
 
-By hand, for Windows, `port/link.py --compiler clang --tag play --windows --jobs 8 --game-opt 2 --port-opt 3` builds
+For Windows, `python3 port/link.py --tag play --windows --jobs 8 --game-opt 2 --port-opt 3` builds
 `build/port/play/windows/image-msvcrt.exe` and `image-ucrtbase.exe`, the same game against either C library of
 Windows. A double click starts either as in a player's folder. With `HALO2_PORT_WINDOW` set in a command prompt it takes
 the settings that are set there alone, the same ones as on Linux.
@@ -318,6 +268,8 @@ level is played, so its line comes before the level ends.
 | is of another build, or was made for other shared files than those beside it | which build; or which two files are of two discs, and to copy the whole folder from one |
 | is read too slowly to be looked at in 8 seconds | to copy it to a disk of this PC |
 | has nothing wrong with it | nothing: its copy could not be written, and the runtime has said why (`port/runtime/README.md`, "When a drive fails") |
+
+On Windows the launcher sets `HALO2_PORT_DATA_SAID=1` so the game skips a second message window.
 
 With `HALO2_PORT_DATA_CHECK=1` the program looks, writes its lines and ends, with status 1 when there was one and 0
 when there was none; a player's start on Windows begins with it. With any other status the game would not start either, and
@@ -645,7 +597,19 @@ made the other way round, as in `memcpy(a(), b(), size)`, which written as two l
 build is looked at for this, since an optimised one moves its code about). Such a function is named, and the output ends
 with `NOT THE SAME GAME ON BOTH SYSTEMS`. The link does not fail for it, since each program is good by itself.
 
-`--windows-run SECONDS` runs the first image under Wine, in a prefix that needs no update. link.py never stops a Wine
+### Running under Wine
+
+For `--windows-run SECONDS` or tests with `--wine`, set up a separate prefix.
+On Debian or Ubuntu with i386 enabled, run
+
+    sudo apt install wine wine32:i386
+    export WINEPREFIX="$HOME/.wine-halo2"
+    wineboot --init
+
+Use the same terminal. The probe checks for `drive_c` and a current prefix.
+After a Wine update, run `wineboot --update` there.
+
+`--windows-run SECONDS` runs the first image. link.py never stops a Wine
 process: the program ends itself at the time limit. `--windows-desktop` gives it a desktop of Wine's own that shows
 nothing anywhere. Settings that name a host path reach it as paths on drive Z:. The run's files are in `windows/`.
 
@@ -773,32 +737,9 @@ game's source, and 9, the physics library's start-up values, by the player's exe
 
 ## The settings
 
-A setting is an environment variable the program reads as it starts. These are the ones a player uses and the ones the
-files of this folder read. `port/README.md` ("Switches") lists every setting of every folder, the devices' measuring
-switches among them.
-
-| Setting | What it does | Without it |
-| --- | --- | --- |
-| `HALO2_PORT_DRIVE_D` | the folder that holds the game's `maps`, with `default.xbe` and the films' folder `bink` beside it; read only. `ask`, `ask:NAME` or the name of a disc image: "The first start" | the folder `d` among the drives, which is empty until an image was copied there |
-| `HALO2_PORT_DRIVE_<LETTER>` | the host folder of another console drive | a folder under the drives' root |
-| `HALO2_PORT_ROOT` | the folder of the console's writable drives; two games at once need one each | `~/.local/share/halo2-port`; `%LOCALAPPDATA%\halo2-port` |
-| `HALO2_PORT_XBE` | the game's executable | `default.xbe` beside `maps` |
-| `HALO2_PORT_WINDOW` | `1`: the game in a window, with the keyboard and mouse as a gamepad (`port/window/README.md` has the window's others) | no window |
-| `HALO2_PORT_GRAPHICS` | `vulkan`: draws on the graphics card | the processor draws, much slower |
-| `HALO2_PORT_SOUND_OUTPUT` | `auto`, `pulse`, `alsa`, or `windows` on Windows | silent |
-| `HALO2_PORT_SOUND_QUEUE_MS` | how much sound is made ahead, for a busy machine | the output's own |
-| `HALO2_PORT_LANGUAGE` | the console's language, 1 to 9 (`port/runtime/README.md`, "Settings", has the console's others) | the system's |
-| `HALO2_PORT_VIDEO_STANDARD` | `3`: the 50 Hz standard | 60 Hz |
-| `HALO2_PORT_GAMEPADS` | `0`: no gamepad of the host's is used | they are; `0` in a run with a scripted gamepad |
-| `HALO2_PORT_GAMEPAD_SCRIPT` | a file of timed presses; `--press` and `--pad-script` set it | none |
-| `HALO2_PORT_LINK_PAD` | the presses for `pad.c`, where the runtime has no scripted gamepad; set by `--press` | none |
-| `HALO2_PORT_DATA_CHECK` | anything: looks at the data's folder and ends, status 1 or 0 | the game starts |
-| `HALO2_PORT_DATA_SAID` | anything, on Windows: the data's lines were shown already, so no message window; a player's start sets it | a message window for the first line |
-| `HALO2_PORT_FRAME_FILE`, `HALO2_PORT_FRAME_NUMBER` | a presented frame is written to that file: the newest, or frame N; `--frame` sets them | none |
-| `HALO2_PORT_FAULT_STACK` | `0`: no signal stack for the threads (Linux) | each has one |
-| `HALO2_PORT_WINDOWS_SECONDS` | the Windows program ends itself after this long, status 5; `--windows-run` sets it | no limit |
-| `HALO2_PORT_WINDOWS_PLACES_FILE` | while that file is there, the Windows program writes where its threads are; `--sample` sets it | none |
-| `HALO2_PORT_WINDOWS_STACK_WORDS` | how many stack words such a list and a crash report give | 256 |
+See [player settings](../README.md#settings) for `settings.txt` and
+[variables for work on the port](../README.md#variables-for-work-on-the-port)
+for the console settings, measurements and test switches.
 
 ### link.py's options
 
@@ -886,9 +827,9 @@ do not fit this program: `-fno-sanitize=function` and `-fno-sanitize-address-glo
 
 ## What the link needs next
 
-1. **A Windows PC.** The Windows program has only run under Wine. The first run on a PC, by `check-pc.exe`, `halo2-port.exe`
-   and `by-hand.txt`, is the largest open question. A build inside the Windows Subsystem for Linux, by the Linux steps
-   and `--windows-dlls`, is untried too.
+1. **More Windows PCs.** Players use Windows 10 and 11. Try the
+   [Windows checklist](../README.md#what-only-a-windows-pc-can-show).
+   A build under Windows Subsystem for Linux with `--windows-dlls` is still untried.
 2. **Speed** is in the port's graphics: with the processor drawing, the game's own code is a small part of a frame. What
    the link can give is in place (the optimised build, SSE2, code at a fixed address).
 3. **`g_light_definition_storage`** (`src/render_lights_shadows_sky.cpp`), the light an object's own shadow is drawn

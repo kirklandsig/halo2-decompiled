@@ -2,7 +2,7 @@
 
 This folder makes Halo 2 a program of your own PC: the game's decompiled source, built with another compiler
 than the console's, and native code in the place of the console's libraries. It needs no emulator, no console
-firmware and no BIOS. It does need your own copy of the game, of which nothing is in this repository.
+firmware and no BIOS. You need your own copy of the game to play.
 
 **This is the original game as it was.** The port is made to preserve it, so on Windows and Linux it
 shows and plays the game as the console did: the console's picture, enlarged to your window and no
@@ -12,9 +12,9 @@ until you ask for them: the wide picture, which the console had among its own se
 mouse itself; and, as an experiment, a campaign on one screen for three or four. Others are welcome to
 build on it and to add what this port leaves out, under the terms of the [LICENSE](../LICENSE).
 
-The game's source is not changed for it. What the console gave the game comes from the folders here:
+The port keeps the [matching build](#rules) intact. What the console gave the game comes from the folders here:
 Vulkan or the processor for the graphics, the PC's sound, files, clock, threads, gamepads and network.
-Where the port fits in the project is in [docs/RECOMPILING.md](../docs/RECOMPILING.md), "Native port".
+Where the port fits in the project is in [Native port](../docs/RECOMPILING.md#native-port).
 
 For a player: [What works](#what-works-today), [Getting it and starting
 it](#getting-it-and-starting-it), [Your saves](#where-the-saves-are), [When something
@@ -33,7 +33,7 @@ work](#first-steps-for-work) and all that follows it.
 | Keyboard and mouse | they stand for a gamepad, so every control works |
 | Linux and Windows | both programs come from the same source and are made on Linux |
 | [Mac](macos/README.md) | Apple Silicon, built on a Mac. It has been played past the first level on one, with sound and a gamepad; no network play yet |
-| [Android](android/README.md) | 64-bit ARM, touch or gamepads. Build with `--decoder` for music and films. It has run on one phone, slowly. Use **Share report** after a slow or interrupted run |
+| [Android](android/README.md) | 64-bit ARM, touch or gamepads. Build with `--decoder` for music and films. It runs at console speed on a Retroid Pocket 6. A slower phone falls behind. Use **Share report** after a slow or interrupted run |
 | The online service | not there: nobody signs in, no matchmaking, no friends |
 | The game's films | play with sound when `bink` is beside `maps` and the decoder is available. Linux uses the system's decoder. On Windows include it when building the folder (below). Otherwise the game skips the films |
 
@@ -51,18 +51,17 @@ issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316) is the place
 
 ## Getting it and starting it
 
-For Windows there is a test build, a ZIP file linked in [the testers'
-issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316), with none of the game's data.
-Unpack the whole of it; the text file in it says how to start. Should a virus scanner take the
-program away, read [this](#when-a-virus-scanner-takes-the-program-away) first.
+[Play it](../README.md#play-it) lists the Windows, Android and Mac downloads.
+On Windows unpack the whole ZIP and open `READ ME FIRST.txt`.
+If the program disappears, see [virus scanners](#when-a-virus-scanner-takes-the-program-away).
 
-Everything else is built from this repository on a 64-bit Linux PC, the program for Windows too; only
-a [Mac](macos/README.md) builds its own.
+Build Linux, Windows and [Android](android/README.md#build) on 64-bit Linux.
+Build for [Mac](macos/README.md) on an Apple Silicon Mac.
 
 You need **your own copy of the game**, in one of two forms:
 
 - the **image of the disc**, one file. The folder for a player, below, takes it and copies the
-  game's files out of it once, about 4 GB;
+  game's files out of it once, about 4 to 5 GB.
 - a **folder with the disc's files**: the `maps` folder, whole, with its map files and the `fonts`
   folder; `default.xbe` beside it, from which the port reads some start-up values of the physics
   (without it the menus work and the game stops as a level begins); and beside both the films'
@@ -79,36 +78,44 @@ The port only reads these files. Its own copies of the maps and your saves take 
        sudo apt install libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386
        sudo apt install libavcodec60:i386
 
-   The port is a 32-bit program, as the game was, so it needs the 32-bit form of each library,
-   which most PCs lack. An NVIDIA card needs its own driver's 32-bit package in place of
-   `mesa-vulkan-drivers`. The last line is for the music and the films; the number in the name
-   differs with each release of the system. Clang 18, LLVM 18, GCC 13 and Python 3.12 are what it
-   was built with; no other clang has been tried. If yours is another (`clang --version`) and the
-   build fails, install `clang-18 lld-18 llvm-18` and put them first for this terminal, with
-   `export PATH=/usr/lib/llvm-18/bin:$PATH`.
+   For a build alone, the first two lines suffice. To play, install the 32-bit
+   libraries too. For NVIDIA, use your driver's 32-bit package in place of
+   `mesa-vulkan-drivers:i386`. The last line adds music and films on Ubuntu 24.04.
+   See [packages for other releases](sound/README.md#the-games-music).
 
-2. Get the source, build the game and play:
+   Check `clang --version`. The tested versions are Clang and LLVM 18, GCC 13
+   and Python 3.12. If another Clang fails and your system offers version 18, run
+
+       sudo apt install clang-18 lld-18 llvm-18
+       export PATH=/usr/lib/llvm-18/bin:$PATH
+
+2. Get the source. For a fork, use its clone URL instead.
 
        git clone https://github.com/kirklandsig/halo2-decompiled.git
        cd halo2-decompiled
-       python3 port/window/demo.py --data /path/to/your/copy --sound
 
-   The source is about 130 MB. The first start builds everything, two minutes on a fast PC and
-   longer on others; later ones build only what changed. It says before the build what the PC
-   lacks and which graphics card will draw, and at the end how the game ended. It wants a desktop
-   to open its window on: over a plain ssh line it says so and ends. `--fullscreen`, `--mouse 1.5`
-   and the other options are in [window/README.md](window/README.md), or `--help`.
+   For a fork, [check the build](#first-steps-for-work) now. Only play needs game files.
 
-   With the films in your copy one plays first, which a key ends. Without them, or without their
-   decoder, each start shows the loading screen for some seconds. Then the title comes: press Escape
-   there. The first time the game wants a profile: Enter makes a new one, and on the screen's
-   keyboard Escape takes the name it offers. Then the main menu is there. A game started by this
-   command ends by itself after the time that `--seconds` gives, a day if you give none; the folder
-   below has no such end.
+3. To play, stay in the repository root in a desktop terminal. If you have a disc image, unpack it first.
+
+       python3 tools/xiso_extract.py "Halo 2.iso" copy
+
+   Each file prints with its SHA-256. Use the folder that contains `maps` for
+   `--data` or `HALO2_PORT_DRIVE_D`. With the folder above, run
+
+       python3 port/window/demo.py --data copy
+
+   The terminal lists missing libraries and the graphics device. The first run
+   builds the game. Later runs build only what changed. See [window options](window/README.md).
+
+   After the film or loading screen, press Escape at the title. Press Enter to
+   create a profile and Escape to accept the suggested name. Choose "Don't Sign In"
+   to reach the main menu. The demo stops after a day unless you set `--seconds`.
+   The player folder has no time limit.
 
 ### A folder for a player, for Linux and for Windows
 
-On Linux, make a standalone folder for either system with one command.
+From a Git clone on Linux, run one of these commands. Each makes a folder and an archive.
 
     python3 port/link/player_folder.py --linux ~/halo2
     python3 port/link/player_folder.py --windows ~/halo2-windows
@@ -148,13 +155,13 @@ The keys stand for a gamepad's controls ([window/README.md](window/README.md) ha
 change them). The keyboard is player one and the first gamepad player two, unless
 `HALO2_PORT_WINDOW_PLAYER=first` gives both to one player. A fourth gamepad is player one's too.
 
-**To leave**, open the menu in the level: its last line in the campaign, its first in a game of
-several players. Close the window in the main menu, which has no line that ends the program. Ctrl+C
-in the terminal does the same as the window's close. A save under way is finished first.
+**To quit**, close the game window once and wait. Leave the text window open. In a solo campaign this saves your last
+checkpoint. In System Link it leaves the session. Ctrl+C skips both steps.
+See [what happens on close](window/README.md#closed-in-a-campaign-level).
 
 ### System link
 
-Every build has the networking in it, but for one made with `--no-online-native`. System Link in the
+Linux and Windows include networking unless built with `--no-online-native`. System Link in the
 main menu finds other PCs that run the port on the same network, but no real consoles: the port has
 its own form of the packets. The steps for everybody, the firewall's too, are in
 [online/README.md](online/README.md#playing-together-on-a-home-network).
@@ -226,9 +233,9 @@ before you send it. Make it before you play twice more: the words of two games a
 | the game says that the disc is dirty or damaged, or that there are too many profiles | the disk is full, or the folder for the saves (`u` for the profiles) cannot be written to. The log says which |
 | the game has run out of blocks and offers the dashboard | the disk of the folder `u` is full. The first choice ends the game, and a message says how much is missing; the other one goes on, and a campaign you have is still saved |
 | after a death the level begins anew, not at its last checkpoint | the disk was full as the game started, so the checkpoint had no place. The log says so. Leaving the level saves it where you are |
-| a gamepad does nothing | Check the log and the PC check. A pad shown through another program may wait for a button press of its own. On Linux check read access (`steam-devices` on many systems). On Windows the game knows Xbox pads and their like, plus the DualShock 4, DualSense and Switch Pro Controller, by cable or wireless, and, without rumble, other makers' pads made like a DualShock 4; on Linux also the pads that the window library SDL has a line for, and two halves (Joy-Con) as one pad, once both are connected. For any other put the controller line the log calls for in `HALO2_PORT_GAMEPAD_MAP` in `settings.txt`, or use a program that presents the pad as an Xbox pad |
+| a gamepad does nothing | See [who controls player one](#the-keys). Check the log and the PC check. A pad shown through another program may wait for a button press of its own. On Linux check read access (`steam-devices` on many systems). On Windows the game knows Xbox pads and their like, plus the DualShock 4, DualSense and Switch Pro Controller, by cable or wireless, and, without rumble, other makers' pads made like a DualShock 4; on Linux also the pads that the window library SDL has a line for, and two halves (Joy-Con) as one pad, once both are connected. For any other put the controller line the log calls for in `HALO2_PORT_GAMEPAD_MAP` in `settings.txt`, or use a program that presents the pad as an Xbox pad |
 | the voices are there and the music is not | the decoder is missing: `check-pc` says so, and what to install |
-| no sound at all | it is off unless `--sound` was given to `demo.py`; `play.sh` turns it on |
+| no sound at all | The start files and `demo.py` use `auto`. Check the log and `check-pc` for a missing library or device. In `demo.py`, remove `--no-sound` or a silent `--driver`. For a direct run set `HALO2_PORT_SOUND_OUTPUT=auto` |
 | the first start asks for your copy again and again | the sentence above the question says what is wrong with the file you chose ([link/README.md](link/README.md), "The first start") |
 | "a fixed place of the program was taken" | another program, often one that draws over games, sits where the game needs its memory. The game starts again by itself and mostly gets it. Where it does not, end that program |
 | "The game's program ... is not the one of ..." | `play.cmd` or `play.sh` and the program are of two builds: one stayed from an older version, or a virus scanner took the new program away. Unpack the whole file into a new folder |
@@ -294,7 +301,7 @@ the file with any editor, take the `#` away, put your value behind the `=` and s
 | `HALO2_PORT_GRAPHICS` | what draws, `vulkan`: the graphics card, which the start files ask for; `software`: the processor, many times slower | `software` |
 | `HALO2_PORT_VULKAN_DEVICE` | which graphics card, by a part of its name, where the PC has more than one |  |
 | **The sound device and the headset (`sound/`, `online/`)** | | |
-| `HALO2_PORT_SOUND_OUTPUT` | which of the system's ways to the speakers: `auto`, `pulse` or `alsa` (Linux), `auto` or `windows` (Windows); unset: silent. The start files take `auto` |  |
+| `HALO2_PORT_SOUND_OUTPUT` | Use `off` for silence. The start files use `auto`. Choose `pulse` or `alsa` on Linux or `windows` on Windows to select a device interface. |  |
 | `HALO2_PORT_SOUND_ALSA_DEVICE` | which device, for `alsa` |  |
 | `PORT_ONLINE_HEADSET`, `PORT_ONLINE_HEADSET_MICROPHONE`, `PORT_ONLINE_HEADSET_EARPIECE` | the gamepads that have a headset, `0` to `3` with commas between them; its two ends, `host` for the PC's own sound, or a file |  |
 | **The network (`online/`)** | | |
@@ -332,22 +339,28 @@ the file with any editor, take the `#` away, put your value behind the `=` and s
 
 ## First steps for work
 
-With the tools of "Getting it and starting it", from the checkout's root. Only the last line needs
-a copy of the game. The times are a PC's with 32 threads that had other work too:
+Follow [On Linux](#on-linux) through step 2. From the repository root, run
 
-    python3 port/probe.py --compiler clang --target msvc-elf --files src/FILE.cpp   # does the port read this file: 4 s
-    python3 port/link.py --compiler clang --tag work --game-opt 2 --port-opt 3 --reuse  # the whole program: 2 min, then 45 s
-    python3 port/library/test.py                      # the tests of the folder you changed ("The tests"): 20 s to 5 min
-    python3 port/window/demo.py --data /path/to/your/copy --sound                   # build what changed, and play
+    python3 port/link.py --check-tools
+    python3 port/link.py --tag work --game-opt 2 --port-opt 3 --reuse --reach --loops
 
-`--reuse` keeps every object whose source and headers did not change. `link.py` writes what it
-finds into `build/port/work/`: `summary.txt` first. The program is `image-run.elf` there. Each
-folder's README, below, begins with what the folder does and how it is tested; the rules that hold
-everywhere are at [the end](#rules).
+The first command should print `every tool this link needs is installed`.
+The second builds `build/port/work/image-run.elf` and writes `summary.txt`
+beside it. Repeat the second command after your edit. Check the lists for
+new problems and run the [tests](#the-tests) for the folder you changed.
+
+For a change that should leave the game code alone, run
+`python3 port/link/same_objects_test.py` before committing. Look for `ok` on both builds. It compares
+[Clang objects with HEAD](link/README.md#a-change-that-must-change-nothing).
+Only the [console checker](../README.md#build-and-check) verifies retail bytes.
+
+To play with the same build and the [unpacked folder](#on-linux) named `copy`, run
+
+    python3 port/window/demo.py --tag work --data copy
 
 ## The folders
 
-Everything the port adds is in `port/`. `src/` and `include/`, the game, are only read.
+The port builds the game from `src/` and `include/`.
 
 | Folder | What it is | Its README |
 | --- | --- | --- |
@@ -876,8 +889,8 @@ The numbers are the same. Each line says what to do, then what should happen. Th
 
 ## Rules
 
-- **The game's source never changes for the port.** `src/` and `include/` stay byte-matched to
-  retail. Where only the source can answer, the question goes to its owner.
+- **Keep the matching build intact.** Change `src/` or `include/` only if the game
+  fails to run or gives a different result. Guard the change with `#if GAME_BUILD`.
 - **The platform layer declares only what the game uses.** Each name, field and number comes from
   the game's own calls or from retail's bytes.
 - **Nothing comes from the console SDK's headers or documents**, copied, paraphrased or remembered.

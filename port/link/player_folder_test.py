@@ -192,8 +192,8 @@ def check_folders(check):
     check("no program for Linux", refused(lambda: maker.linux_files(b"MZ" + bytes(99), {}, COMMIT, ""), "no 32-bit program"))
     check("no program for Windows", refused(lambda: maker.stamped(linux_program(), 1), "is none"))
     check("a file in the folder's place", refused(lambda: maker.write(base / "1" / "halo2 linux.tar.gz", {}, "linux", 1), "not a folder"))
-    check("settings", maker.settings_of(["HALO2_PORT_WINDOW_SCALE=2", "HALO2_PORT_A=50% (b)=c"]) ==
-          {"HALO2_PORT_WINDOW_SCALE": "2", "HALO2_PORT_A": "50% (b)=c"} and
+    check("settings", maker.settings_of(["PORT_ONLINE_ADDRESS=off", "HALO2_PORT_WINDOW_SCALE=2", "HALO2_PORT_A=50% (b)=c"]) ==
+          {"PORT_ONLINE_ADDRESS": "off", "HALO2_PORT_WINDOW_SCALE": "2", "HALO2_PORT_A": "50% (b)=c"} and
           all(refused(lambda word=word: maker.settings_of([word]), "--set takes") for word in
               ("PATH=x", "HALO2_PORT_A", "HALO2_PORT_A=", "HALO2_PORT_A=\"b", "HALO2_PORT_A=$(x)", "HALO2_PORT_A='b", "HALO2_PORT_A=a\nb")))
 

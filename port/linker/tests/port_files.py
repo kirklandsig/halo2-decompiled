@@ -295,6 +295,12 @@ def check_nopic(link, out):
     return 1 if fails else 0
 
 
+def check_compiler(link):
+    if link.read_options([]).compiler != "clang" or link.read_options(["--compiler", "gcc"]).compiler != "gcc":
+        return failed("compiler: expected clang by default and gcc on request")
+    return passed("compiler: clang by default and gcc on request")
+
+
 def check_portopt(link, out):
     """--port-opt: with_port_opt leaves a port C command as it is without a level, and with one gives the command with one -O
     flag (the level asked), every other flag in its order; the software pixel stage's file (port/graphics/graphics_pixel.c)

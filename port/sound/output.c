@@ -48,6 +48,8 @@ void sound_output_open(void)
     if (!getenv("HALO2_PORT_SOUND_OUTPUT")) /* empty means silence, on a phone too */
         name = "auto";
 #endif
+    if (name && !strcmp(name, "off"))
+        name = NULL;
     unsigned asked = channel_setting();
     if (!asked && (path || !name))
         asked = 2;

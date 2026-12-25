@@ -772,9 +772,9 @@ def settings_of(words):
     settings = {}
     for word in words:
         name, _, value = word.partition("=")
-        if not re.fullmatch(r"HALO2_PORT_[A-Z0-9_]+", name) or not re.fullmatch(r"[A-Za-z0-9 .,:;/_+()%#=-]+", value):
-            raise Refused("--set takes HALO2_PORT_NAME=VALUE, the value in letters, digits, spaces and . , : ; / _ + ( ) "
-                          "%% # = - (not %s)." % word)
+        if not re.fullmatch(r"(?:HALO2_PORT|PORT_ONLINE)_[A-Z0-9_]+", name) or not re.fullmatch(r"[A-Za-z0-9 .,:;/_+()%#=-]+", value):
+            raise Refused("--set takes HALO2_PORT_NAME=VALUE or PORT_ONLINE_NAME=VALUE, the value in letters, digits, "
+                          "spaces and . , : ; / _ + ( ) %% # = - (not %s)." % word)
         settings[name] = value
     return settings
 

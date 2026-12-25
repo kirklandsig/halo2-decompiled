@@ -891,6 +891,8 @@ def demo_checks(log, notes):
                    "demo.py refuses to start where there is no display (exit %d)" % p.returncode))
     p = run(dry + ["--driver", "dummy"], log, env=dict(env, DISPLAY=":port-window-test-no-such-display"))
     lines = p.stdout.splitlines()
+    checks.append(("PASS" if "Ctrl+C skips both steps" in p.stdout else "FAIL", "demo",
+                   "demo.py warns that Ctrl+C skips the campaign save and session exit"))
     taken = next((line for line in lines if "taken out of the run's environment" in line), "")
     checks.append(("PASS" if p.returncode == 0 and "  HALO2_PORT_WINDOW=1" in lines and
                    "  HALO2_PORT_WINDOW_SCALE=auto" in lines and "  HALO2_PORT_GRAPHICS=vulkan" in lines else "FAIL",
@@ -1040,6 +1042,9 @@ def demo_checks(log, notes):
             log, env=env)
     checks.append(("PASS" if p.returncode == 2 and "maps folder" in p.stderr else "FAIL", "demo",
                    "demo.py refuses a data folder with no maps folder in it (exit %d)" % p.returncode))
+    refused = demo.data_refused(__file__)
+    checks.append(("PASS" if "tools/xiso_extract.py" in refused and "test.py" in refused and "--data copy" in refused else "FAIL",
+                   "demo", "demo.py tells how to unpack a disc image and use the folder"))
     checks += demo_sound(log, demo, env) + demo_ways_out(log)
     shutil.rmtree(OUT / "demo-library", ignore_errors=True)
     return checks
