@@ -66,6 +66,11 @@ why they were hard, and what went wrong on the way. The technique is in
 [docs/C2_ORDER_RULES.md](docs/C2_ORDER_RULES.md), for every decompilation that
 comes after this one.
 
+They have also made a public benchmark of these functions,
+[halo2-match-bench](https://github.com/andrewnakas/halo2-match-bench). It asks
+how well an AI model can match the hardest ones, with this repository's check as
+the judge, and it holds no game code.
+
 ## Play it
 
 Bring your own Halo 2 for the original Xbox: no download has any of the game's
