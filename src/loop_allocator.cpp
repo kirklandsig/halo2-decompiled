@@ -42,17 +42,6 @@ static inline char *string_copy_bounded(char *destination, char const *source, d
 	return destination;
 }
 
-// Campaign stages 2 and 3 support online sign-in and use a 384 KiB UI pool.
-// @retail 0x18eea0
-bool game_stage_is_connected_campaign(long stage)
-{
-	if (stage > 1 && stage <= 3)
-	{
-		return true;
-	}
-	return false;
-}
-
 // The caller supplies storage for both the header and the pool. Only the pool counts toward size.
 // @retail 0x18e250
 void loop_allocator_initialize(s_loop_allocator *loop, long size, const char *name, c_memory_source *source)

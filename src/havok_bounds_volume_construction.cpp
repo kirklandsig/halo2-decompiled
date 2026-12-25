@@ -3,7 +3,7 @@
 // physics world, and gives access to its name. A new volume has no shape, the corners and the filter of its
 // description, and an empty list of bodies.
 #include "havok_bounds_volume.h"
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 
 // @retail 0x30b480
 c_contact_query_bounds_volume::c_contact_query_bounds_volume(c_contact_query_bounds_info const *info)

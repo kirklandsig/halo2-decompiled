@@ -38,10 +38,6 @@ bool __fastcall render_project_displacement(
    0. */
 real __fastcall vector3f_normalize_get_length(vector3f *v);
 
-/* Gives the center and radius of the object's bounding sphere. out gets the bits of the radius, which is a
-   real. */
-void __fastcall object_center_and_radius(dword handle, point3f *position, long *out);
-
 /* Sets or clears one of the flags that describe the light being drawn. */
 void __fastcall light_pass_flag_set(long bit, bool value);
 

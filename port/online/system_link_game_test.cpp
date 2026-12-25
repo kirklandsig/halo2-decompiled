@@ -164,6 +164,7 @@
 #include "player_profile_storage.h"
 #include "network_lifecycle.h"
 #include "physical_memory.h"
+#include "program_lifecycle.h"
 #include "counters_storage.h"
 #include "player_queries.h"
 #include "data_array.h"
@@ -179,7 +180,6 @@
 /* the start-up (program_run's and main_loop_run_until_exit's own calls) */
 bool render_device_show_blank_frame();
 void physical_memory_reserve_game_range();
-bool program_initialize();
 void main_frame_timing_reset(void);
 void game_start_subsystems(void);
 

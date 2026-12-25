@@ -3,6 +3,7 @@
 // the manifold keeps a spread of points across the contact area and returns unused IDs.
 
 #include <xmmintrin.h>
+#include "single_contact_pair.h"
 #include "havok_contact_manifold.h"
 #include "havok_contact_manifold_insertion.h"
 
@@ -239,5 +240,16 @@ void __cdecl havok_contact_manifold_insert(void const *a, void const *b, void co
 			list[4] = slot;
 			*count = havok_contact_manifold_reduce(list, (void *)a, (void *)b, owner);
 		}
+	}
+}
+
+// Returns saved contact IDs to their owner from last to first and leaves the contact count at zero.
+// @retail 0x3029d0
+void __cdecl havok_contact_manifold_clear(s_havok_contact_manifold_point *entries, int *count, c_havok_single_contact_owner *owner)
+{
+	while (*count != 0)
+	{
+		--*count;
+		owner->release_id(entries[*count].id);
 	}
 }

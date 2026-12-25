@@ -13,11 +13,11 @@
 #include <float.h>
 #include <xmmintrin.h>
 #include "havok_bsp_surface_shapes.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "breakable_surface_groups.h"
 #include "structure_cluster_portals.h"
 #include "havok_contact_properties.h"
-#include "havok_contact_mass_scaling.h"
+#include "structure_surface_velocity.h"
 
 /* The collector base releases eight bytes. The array collector separately releases
    its 48-byte contact entries unless the capacity's high bit marks borrowed storage. */

@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): creates the three-axis sweep with which the world finds overlapping
 // boxes, and destroys it.
-#include "havok_tagged_objects.h"
+#include "havok_axis_sweep.h"
 
 // The sweep covers the space between two corners, given by the addresses of their vectors. `count` is the
 // number of parts to divide the x axis into; it is rounded down to a power of two, and 0 counts as 1.

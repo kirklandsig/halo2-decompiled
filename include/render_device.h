@@ -394,4 +394,7 @@ extern real g_fog_gamma_weight;
 extern real g_fog_gamma;
 extern byte g_object_shadows_rendering;
 
+extern void *g_render_device;
+__declspec(noinline) bool render_device_show_blank_frame();
+
 #endif

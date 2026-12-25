@@ -6,7 +6,7 @@
 #include "bit_vector.h"
 #include <string.h>
 #include "havok_component_model_bodies.h"
-#include "animation_frame_motion.h"
+#include "object_model_transforms.h"
 #include "physics_model_body_groups.h"
 #include "havok_component_body_creation.h"
 #include "havok_growable_array.h"
@@ -185,4 +185,3 @@ void havok_component_select_main_body(s_havok_component *component, s_physics_mo
   component->flags &= ~0x200;
  havok_component_build_constraints(component, model_owner);
 }
-

@@ -1,10 +1,9 @@
 // @flags /O2 /Ob1 /Gr /GL-
-// The game releases its collision filters, broad phase and level shapes when the level closes.
+// The game releases its collision filters and broad phase when the level closes.
 #include "base_definitions.h"
 #include "globals.h"
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include "havok_collision_cleanup.h"
-#include "game_state_module_callbacks.h"
 
 // Frees a shape that places another shape by a transform. Its size is always 0x50.
 // @retail 0x1c2480
@@ -76,26 +75,6 @@ void havok_mask_filter_destroy(c_havok_collision_filter_base *filter)
 	havok_filter_destroy_bases(filter);
 }
 
-#include "havok_reference.h"
-
-struct s_havok_body_observer_list;
-/* havok_bsp_create_structure_shapes sets this when the level has a surface tree. */
-c_havok_reference_counted *g_havok_bsp_surface_shape;
-
-/* Drops the references to the shape of the level's surfaces, if there is one, and to the level's body, and
-   clears both. */
-// @retail 0x1c2890
-void havok_bsp_release_references(void)
-{
-	c_havok_reference_counted *shape = g_havok_bsp_surface_shape;
-	if (shape)
-	{
-		havok_reference_remove(shape);
-		g_havok_bsp_surface_shape = NULL;
-	}
-	havok_reference_remove((c_havok_reference_counted *)g_havok_bsp_rigid_body);
-	g_havok_bsp_rigid_body = NULL;
-}
 
 #include "child_transform.h"
 

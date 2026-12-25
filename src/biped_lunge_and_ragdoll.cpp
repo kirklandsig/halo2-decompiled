@@ -23,11 +23,11 @@
 #include "moving_platform_velocity.h"
 #include "trigger_volumes.h"
 #include "object_transforms.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "object_attachment.h"
 #include "simulation_entity_create.h"
 #include "object_memory_and_update.h"
-#include "http_connection.h"
+#include "havok_component_main_body.h"
 #include "matrix4x3.h"
 #include "matrix_products.h"
 #include "polygon_clip_and_projection.h"
@@ -857,7 +857,7 @@ counters_done:
  else output[1] &= ~1;
 }
 
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include "physics_globals.h"
 #include "havok_components.h"
 #include "vector_magnitudes.h"
@@ -1069,4 +1069,3 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
  if (has_surface_velocity)
   vector3f_add(&((s_ease_output *)output)->velocity, &inherited, &((s_ease_output *)output)->velocity);
 }
-

@@ -3,6 +3,7 @@
 // later. Kinds: 1 chosen by the inertia, 2 sphere, 3 scaled sphere, 4 diagonal inertia, 5 mean velocity, 6
 // keyframed, 7 fixed. Havok is a third-party physics library.
 #include <math.h>
+#include "havok_body_mass.h"
 #include <xmmintrin.h>
 #include "sphere_motion.h"
 #include "havok_body_motion_entity.h"
@@ -220,12 +221,6 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 	friction = description->friction;
 	restitution = description->restitution;
 }
-
-// get_mass converts inverse mass to mass, returning zero for zero inverse mass.
-struct s_mass_holder
-{
-	float get_mass() const;
-};
 
 // Fixed and keyframed motions can retain a dynamic motion for later use.
 struct s_havok_saved_motion_slot

@@ -2,7 +2,7 @@
 #define HAVOK_CONSTRAINT_TYPES_H
 // Havok (third-party physics library): the constraints between two bodies: their common base, and the ragdoll
 // joint, the hinge with limits and the plain hinge, each with the description that it is made from.
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include "havok_named_reference.h"
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>

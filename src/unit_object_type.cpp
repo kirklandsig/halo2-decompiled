@@ -5,6 +5,7 @@
    unit_actions.cpp and unit_animation_control.cpp. */
 
 #include "unit_dialogue_state.h"
+#include "havok_component_main_body.h"
 #include "unit_control_input.h"
 #include "base_definitions.h"
 #include "player_datum.h"

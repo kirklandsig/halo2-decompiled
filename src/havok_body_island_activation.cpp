@@ -3,6 +3,7 @@
 // off an entity's list of listeners. Bodies of one island wake and sleep together. Havok is a third-party
 // physics library.
 #include "havok_referenced_objects.h"
+#include "havok_world_island_transitions.h"
 
 class c_havok_body_group
 {
@@ -20,12 +21,6 @@ public:
 	void havok_world_queue_body_deactivation(void *pending);
 	void havok_world_activate_island(c_havok_body_group *island);
 	void havok_world_queue_entity_compaction(void *pending);
-};
-
-class c_havok_island_deactivation_queue
-{
-public:
-	void havok_world_cancel_body_deactivation(c_havok_referenced_object *entry);
 };
 
 class hkRigidBody

@@ -31,7 +31,6 @@ struct s_tag_iterator;
 struct s_sound_driver_volumes;
 void sound_effect_tracks_restore(void);
 void havok_bsp_remove_body(void);
-void havok_bsp_release_references(void);
 void havok_bsp_create_structure_shapes(void);
 void havok_objects_rebuild(void);
 void __stdcall decal_vertex_cache_on_block_delete(long index);

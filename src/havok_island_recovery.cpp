@@ -3,7 +3,7 @@
 // Cleanup checks both island lists and handles each object only once per island.
 #include "havok_components.h"
 #include "havok_island_recovery.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "havok_collision_listeners.h"
 #include "havok_memory_pools.h"
 #include "havok_component_removal.h"

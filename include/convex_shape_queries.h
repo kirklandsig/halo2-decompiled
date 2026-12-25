@@ -3,7 +3,7 @@
 #ifndef CONVEX_SHAPE_QUERIES_H
 #define CONVEX_SHAPE_QUERIES_H
 
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include <xmmintrin.h>
 #include "layout_checks.h"
 

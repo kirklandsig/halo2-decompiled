@@ -5,7 +5,7 @@
 #include "havok_reference.h"
 #include "havok_shared_deactivator.h"
 #include "havok_referenced_objects.h"
-#include "havok_joint_types.h"
+#include "havok_motion_deactivator.h"
 
 c_havok_shared_deactivator g_havok_shared_deactivator;
 

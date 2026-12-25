@@ -5,7 +5,7 @@
 #define HAVOK_TREE_SHAPE_H
 
 #include "base_definitions.h"
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include "havok_reference.h"
 #include "globals.h"
 #include <xmmintrin.h>

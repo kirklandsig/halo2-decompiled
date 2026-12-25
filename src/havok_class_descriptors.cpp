@@ -3,12 +3,13 @@
 // descriptors use to make objects from descriptions and to write objects back into descriptions. The
 // descriptors here are built at start-up and destroyed at exit.
 #include "havok_tagged_objects.h"
+#include "havok_paired_shape_export.h"
 #include "descriptor_callbacks.h"
 #include <new>
 #include "layout_checks.h"
 
 #include "havok_class_descriptors.h"
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include "havok_world_object_dispatch.h"
 #include "havok_contact_constraint_sizes.h"
 #include "havok_multisphere_factory.h"
@@ -16,9 +17,10 @@
 #include "havok_multisphere_description_cleanup.h"
 #include "havok_multisphere_description_export.h"
 #include "havok_shape_user_value_import.h"
+#include "havok_convex_hull_factory.h"
 #include "havok_hull_description_defaults.h"
 #include "havok_hull_description_cleanup.h"
-#include "havok_triangle_support_vertex.h"
+#include "havok_hull_export.h"
 #include "havok_shape_list_factory.h"
 #include "havok_shape_list_defaults.h"
 #include "havok_shape_list_description_cleanup.h"
@@ -37,7 +39,7 @@
 #include "havok_body_description_and_destruction.h"
 #include "havok_box_volume_factory.h"
 #include "havok_box_volume_defaults.h"
-#include "havok_body_and_volume_descriptions.h"
+#include "havok_box_volume_callbacks.h"
 #include "havok_type_descriptor_callbacks.h"
 #include "havok_type_description_clear.h"
 #include "havok_swept_shape_create.h"
@@ -49,7 +51,7 @@
 #include "havok_child_wrapper_defaults.h"
 #include "havok_child_wrapper_export.h"
 #include "havok_triangle_creation.h"
-#include "havok_multisphere_construction.h"
+#include "havok_triangle_export.h"
 #include "havok_tree_shape_creation.h"
 #include "havok_tree_shape_export.h"
 #include "havok_paired_shape_description.h"
@@ -62,6 +64,7 @@
 #include "havok_capsule_type_set_description.h"
 #include "havok_sphere_type_create.h"
 #include "havok_sphere_type_defaults.h"
+#include "havok_sphere_export.h"
 #include "havok_transform_type_create.h"
 #include "havok_transform_type_get_description.h"
 #include "havok_joint_description_export.h"
@@ -226,7 +229,6 @@ class c_havok_hull_description_storage;
 class c_havok_list_description_storage;
 struct s_havok_type_descriptor_settings;
 
-s_havok_convex_hull_shape *__cdecl havok_hull_type_create(void const *);
 c_havok_single_child_shape *__cdecl havok_child_wrapper_create(s_havok_child_wrapper_info const &);
 s_havok_paired_shape *__cdecl havok_paired_shape_create(s_havok_paired_shape_info const &);
 

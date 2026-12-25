@@ -81,13 +81,13 @@
 #include "damage.h"
 #include "game_allegiances.h"
 #include "vehicle_overturn_test.h"
-#include "http_connection.h"
+#include "havok_component_main_body.h"
 #include "physics_model_shapes.h"
 #include "material_impact_response.h"
 #include "havok_bsp_surface_shapes.h"
 #include "vector_basis_and_quaternion.h"
 #include "character_motion_and_contacts.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "squad_management.h"
 #include "collision_queries.h"
 #include "view_projection_and_weather.h"
@@ -4684,4 +4684,3 @@ void __stdcall weapon_begin_draw(long weapon_index, bool silent, bool immediate)
         *(short *)((byte *)object + 0x17c) = first_person_weapon_animation_ticks(weapon_index, 0x05000024, 1);
     }
 }
-

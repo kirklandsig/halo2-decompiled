@@ -12,7 +12,7 @@
 #include "texture_cache_bitmaps.h"
 #include "xbox_texture_cache_update.h"
 #include "havok_bsp_lifecycle.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "ai.h"
 #include "havok_overflow_usage.h"
 

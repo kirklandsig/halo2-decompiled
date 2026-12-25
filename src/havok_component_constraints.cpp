@@ -14,7 +14,7 @@
 #include "damage.h"
 #include "physics_model_body_groups.h"
 #include "havok_world_body_access.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 
 /* Each node maps to a body index or NONE. The unlisted entry covers bodies without a node. */
 struct s_list_rigid_bodies

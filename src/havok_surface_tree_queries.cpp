@@ -5,7 +5,7 @@
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 #include "havok_text_stream.h"
-#include "havok_convex_search_initialization.h"
+#include "havok_output_streams.h"
 
 struct s_surface_key_array;
 
@@ -83,19 +83,6 @@ class c_havok_tree_box_query : public c_havok_tree_bounds_query
 {
 public:
 	void havok_tree_query_transformed_box(void const *tree, const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys);
-};
-
-// The walk reports unknown commands on the first standard output and flushes it before stopping.
-class c_havok_output_stream_source
-{
-public:
-	virtual void slot_0() {}
-	virtual c_havok_text_stream *slot_1() { return 0; }
-};
-
-struct c_havok_text_stream_flush_view
-{
-	long havok_text_stream_flush_target();
 };
 
 HAVOK_GROWABLE_ARRAY(s_havok_surface_key_list, long);

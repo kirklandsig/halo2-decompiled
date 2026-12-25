@@ -5,9 +5,6 @@
 
 struct s_path_object_counts;
 struct s_record_pool;
-struct s_collision_bsp2d_tree;
-struct point2f;
-
 /* Fills objects with the objects of the scenario's scenery, then of its machines, each in scenario order. */
 long __fastcall path_collect_placed_objects(s_path_object_counts *counts, long *objects, long maximum_count);
 
@@ -36,9 +33,6 @@ bool __fastcall reference_list_has_key(long *head, s_record_pool *pool, long key
 
 /* Releases every pooled reference starting at the supplied list index. */
 void __fastcall reference_list_free(s_record_pool *pool, long index);
-
-/* Returns the surface that holds a point projected onto the tree's plane, or -1. */
-long __fastcall collision_bsp2d_find_surface(s_collision_bsp2d_tree *tree, long index, point2f const *point);
 
 /* Binds placed scenery and machines to the BSP. */
 void __fastcall path_bind_objects_to_bsp(short bsp_index);

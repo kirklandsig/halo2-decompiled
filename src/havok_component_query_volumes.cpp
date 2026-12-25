@@ -6,9 +6,9 @@
 #include "havok_component_query_volumes.h"
 #include <float.h>
 #include <new>
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "havok_component_model_bodies.h"
-#include "havok_contact_mass_scaling.h"
+#include "havok_transform.h"
 #include "vehicles.h"
 #include "vehicle_contact_bounds.h"
 

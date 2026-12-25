@@ -9,7 +9,7 @@
 #include "projection_axis.h"
 #include <xmmintrin.h>
 #include "collision_bsp_queries.h"
-#include "ai_assault_and_references.h"
+#include "collision_bsp2d.h"
 
 struct s_bsp3d;
 

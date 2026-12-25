@@ -4,6 +4,7 @@
    and the objects, as its flags ask. */
 
 #include "object_masks_storage.h"
+#include "collision_model_lookup.h"
 #include "collision_result.h"
 #include "object_datum.h"
 #include "partition_colliding_storage.h"
@@ -34,7 +35,6 @@
 #include "collision_bsp_shapes.h"
 #include "bipeds.h"
 #include "ctf_assault.h"
-#include "character_physics_walking.h"
 #include "collision_shape_tests.h"
 #include "polygon_clip_and_projection.h"
 #include "fullscreen_passes.h"
@@ -264,21 +264,6 @@ word collision_object_flags(long object_index)
 	}
 	return result;
 }
-
-/* The object supplies a permutation for each region and a transform for each node. */
-struct s_collision_model_lookup
-{
-	long object_index;
-	void *model_definition;
-	void *collision_model_definition;
-	void *region_permutations;
-	void *matrices_by_node;
-
-	bool initialize(long object_handle);
-};
-
-struct s_table_holder;
-void *collision_model_object_resolve_bsp_key(s_table_holder *holder, dword position);
 
 // Tells whether a point lies inside the collision model of an object, of its children or of the objects that
 // follow it in the list. skip_test leaves out the tests of the flags and of the bounding sphere, for those
@@ -1642,3 +1627,45 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 }
 
 s_object_masks_storage g_object_masks_storage;
+
+// Tests a sphere against each BSP of an object's collision model, in the frame of the node that the BSP hangs
+// on, and adds shapes for the surfaces, edges and vertices it touches to the collection. True if there are
+// any.
+// @retail 0x1f0230
+bool __stdcall collision_model_gather_sphere_hits(s_collision_model_lookup *lookup, point3f const *point, real radius,
+    real height, real thickness, s_collision_shape_collection *collection)
+{
+    bool result = false;
+    s_collision_model_bsp_iterator iterator;
+    collision_model_bsp_iterator_initialize((dword)lookup->collision_model_definition, (s_mix_output *)&iterator,
+        (s_mix_source *)lookup->model_definition, (signed char *)lookup->region_permutations);
+    while (iterator.advance())
+    {
+        dword position = iterator.bsp_key;
+        transform4x3f const *matrix = (transform4x3f const *)lookup->matrices_by_node + (position & 0xff);
+        transform4x3f inverse;
+        matrix4x3_invert(matrix, &inverse);
+        real scale = inverse.scale;
+        real scaled_x = point->x;
+        real scaled_y = point->y;
+        real scaled_z = point->z;
+        if (scale != 1.0f)
+        {
+            scaled_x *= scale;
+            scaled_y *= scale;
+            scaled_z *= scale;
+        }
+        point3f local;
+        local.x = inverse.up.i * scaled_z + inverse.left.i * scaled_y + inverse.forward.i * scaled_x + inverse.position.x;
+        local.y = inverse.up.j * scaled_z + inverse.left.j * scaled_y + inverse.forward.j * scaled_x + inverse.position.y;
+        local.z = inverse.up.k * scaled_z + inverse.left.k * scaled_y + inverse.forward.k * scaled_x + inverse.position.z;
+        s_bsp_sphere_hits hits;
+        if (collision_bsp_sphere_gather_hits((s_bsp3d *)iterator.current_bsp, 0, NULL, &local, scale * radius, &hits))
+        {
+            collision_bsp_expand_sphere_hits((s_bsp_sphere_hits *)&hits, (s_collision_bsp_geometry *)iterator.current_bsp,
+                matrix, height, thickness, lookup->object_index, position, collection);
+            result = true;
+        }
+    }
+    return result;
+}

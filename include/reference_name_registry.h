@@ -3,7 +3,7 @@
 // The registry stores physics object names separately from the objects themselves.
 // Objects check flag 0x8000 before looking up their names.
 
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include "havok_hash_table.h"
 #include "havok_sized_reference.h"
 

@@ -7,7 +7,7 @@
 #include "data_array.h"
 #include "havok_components.h"
 #include "crates.h"
-#include "animation_frame_motion.h"
+#include "object_model_transforms.h"
 #include "havok_phantom_forces.h"
 #include "machine_object_type.h"
 #include "object_base_type.h"

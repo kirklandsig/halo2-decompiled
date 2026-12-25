@@ -2,12 +2,14 @@
 /* Breaks the breakable surfaces of a level: finds the ones within reach of a damage event, decides from
    damage and resistance whether a surface breaks, and carries out what follows from it. */
 #include "base_definitions.h"
+#include "havok_bsp_references.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "breakable_surface_destruction.h"
 #include "impacts.h"
 #include <xmmintrin.h>
 #include "havok_collision_cleanup.h"
+#include "havok_tree_agent_reuse.h"
 #include "breakable_surface_state.h"
 #include "breakable_surface_groups.h"
 #include "material_impact_response.h"
@@ -15,7 +17,7 @@
 #include "random_fraction.h"
 #include "damage.h"
 #include "simulation_event_senders.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 
 struct s_damage_event;
 

@@ -2,6 +2,7 @@
 // Starts and stops the physics simulation of a structure BSP: the world, its listeners, the pools of impacts
 // and components, and the bodies of the level and of the objects.
 #include "base_definitions.h"
+#include "havok_bsp_references.h"
 #include "globals.h"
 #include "havok_components.h"
 #include "game_state_module_callbacks.h"
@@ -11,7 +12,7 @@
 #include "havok_bsp_lifecycle.h"
 #include "havok_library_startup.h"
 #include "havok_library_shutdown.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "havok_memory_pools.h"
 #include "havok_component_impact_list.h"
 #include "impacts.h"

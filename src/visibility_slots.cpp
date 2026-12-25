@@ -1,25 +1,11 @@
 // @flags /O2 /Gr
-/* Gives back the slots of the visibility tests, which count the visible pixels of lens flares and the water.
-   The file also holds the helper that constructs the elements of an array. */
+/* Gives back the slots of the visibility tests, which count the visible pixels of lens flares and the water. */
 #include "visibility_test_storage.h"
 
 #include "base_definitions.h"
 #include "visibility_slot.h"
 #include <string.h>
 #include "visibility_slots.h"
-
-typedef void *(__fastcall *constructor_proc)(void *);
-
-// @retail 0x20670
-void __stdcall vector_constructor_iterator(void *array, unsigned size, int count, constructor_proc constructor)
-{
-	while (--count >= 0)
-	{
-		constructor(array);
-		array = (char *)array + size;
-	}
-}
-
 
 // Clears a slot and its bits in the sets of the three frames. The clear slot has no linked slot, for which
 // the value is 0x1ff.

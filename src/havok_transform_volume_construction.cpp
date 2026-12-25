@@ -2,7 +2,7 @@
 // A query volume uses a transform to position its collision shape. Its list of overlapping
 // bodies starts empty.
 #include "placed_query_shape.h"
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include "game_subsystem_callbacks.h"
 
 // @retail 0x30bb50

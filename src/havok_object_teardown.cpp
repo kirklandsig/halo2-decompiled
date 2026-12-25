@@ -9,7 +9,7 @@
 #include "havok_memory_pools.h"
 #include "havok_island_recovery.h"
 #include "havok_component_insertion.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "record_pool.h"
 
 // @flags /O2 /arch:SSE /Gr

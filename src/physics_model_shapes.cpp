@@ -2,7 +2,7 @@
 // Constructs the collision shapes that lie inside a physics model's tag data and connects them to each other,
 // finds the material of a rigid body, and reports what enters and leaves the model's phantom shapes.
 #include "base_definitions.h"
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include "havok_tree_shape.h"
 #include "havok_reference.h"
 #include "physics_part_tables.h"

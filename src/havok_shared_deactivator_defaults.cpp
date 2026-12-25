@@ -2,6 +2,7 @@
 // Havok (third-party physics library): building the empty settings of the deactivator that never lets a body
 // sleep.
 #include "havok_contact_constraint_sizes.h"
+#include "havok_deactivator_description.h"
 #include <new>
 #include "havok_shared_deactivator_defaults.h"
 

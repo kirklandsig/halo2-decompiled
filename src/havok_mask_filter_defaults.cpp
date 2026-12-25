@@ -4,7 +4,7 @@
 #include <new>
 #include "havok_growable_array.h"
 #include "havok_mask_filter_defaults.h"
-#include "havok_contact_constraint_removal.h"
+#include "havok_default_construction.h"
 #include "havok_memory_copy.h"
 
 static const unsigned long g_havok_default_collision_mask_table[0x80 / 4] = {0xffffffff};

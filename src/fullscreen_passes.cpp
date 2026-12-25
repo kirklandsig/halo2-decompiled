@@ -4,6 +4,7 @@
    between render targets. It also holds the light that the structure's light samples give to objects. */
 
 #include "bitmap_sequences.h"
+#include "effect_beam_shader.h"
 #include "cluster_mask_storage.h"
 #include "render_globals_definition.h"
 #include "player_datum.h"

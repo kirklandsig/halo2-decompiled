@@ -1,9 +1,8 @@
 // @flags /O2 /GL-
 // An allocated sphere set copies its spheres from a description and uses the same bounds and
-// ray tests as a sphere set in a physics model. This file also provides the triangle description callback.
+// ray tests as a sphere set in a physics model.
 
 #include "allocated_primitive_shapes.h"
-#include "havok_multisphere_construction.h"
 
 // The shape has room for eight spheres. The constructor copies the description's count without checking it.
 // @retail 0x2fca10
@@ -14,21 +13,6 @@ c_havok_allocated_sphere_set::c_havok_allocated_sphere_set(s_havok_sphere_set_in
 	{
 		points[i] = info.points[i];
 	}
-}
-
-struct s_havok_triangle_description;
-
-class c_havok_triangle_description_source
-{
-public:
-	void havok_triangle_export_description(s_havok_triangle_description *out) const;
-};
-
-// The triangle description includes the user value, radius and all three vertices.
-// @retail 0x2fca60
-void __cdecl havok_triangle_type_get_description(c_havok_triangle_description_source const *object, s_havok_triangle_description *out)
-{
-	object->havok_triangle_export_description(out);
 }
 
 void *c_havok_allocated_sphere_set::get_type_descriptor()

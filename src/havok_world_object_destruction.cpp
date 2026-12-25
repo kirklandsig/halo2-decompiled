@@ -5,7 +5,7 @@
 #include "havok_world_object.h"
 #include "havok_reference.h"
 #include "layout_checks.h"
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include "observed_query_volume.h"
 #include "havok_base_type_descriptor.h"
 #include "havok_class_descriptors.h"

@@ -29,7 +29,7 @@
 #include "object_attachment.h"
 #include "object_deletion.h"
 #include "simulation_objects.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "object_queries.h"
 #include "object_transforms.h"
 #include "scenery.h"

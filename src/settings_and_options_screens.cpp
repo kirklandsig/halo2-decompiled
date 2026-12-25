@@ -20,7 +20,7 @@
 #include "player_slot_online_status.h"
 #include "online_y_menu_selected_player.h"
 #include "network_qos.h"
-#include "loop_allocator.h"
+#include "profile_select_screen.h"
 #include "player_slot_sign_in.h"
 
 #include "window_manager.h"

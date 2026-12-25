@@ -14,7 +14,7 @@
 #include "globals.h"
 #include "real_math_types.h"
 #include "data_array.h"
-#include "havok_bsp_surface_keys.h"
+#include "collision_model_lookup.h"
 #include "object_iterator.h"
 #include "matrix_products.h"
 #include "path_point_positions.h"

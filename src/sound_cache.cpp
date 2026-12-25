@@ -9,7 +9,7 @@
 #include "physical_memory_stages.h"
 #include "data_array.h"
 #include "async.h"
-#include "disc_error_overlay.h"
+#include "cache_file_reads.h"
 #include "record_pool.h"
 #include "globals.h"
 

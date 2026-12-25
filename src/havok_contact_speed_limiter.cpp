@@ -3,6 +3,7 @@
 // world destruction so it can remove both subscriptions before the world disappears.
 
 #include "havok_referenced_objects.h"
+#include "havok_body_motion_control.h"
 #include "boundary_overlap_listener.h"
 #include "havok_components.h"
 #include <math.h>
@@ -178,10 +179,6 @@ struct s_havok_contact_event
 	float closing_speed;
 };
 
-struct s_havok_body_motion_control : hkRigidBody
-{
-	void havok_body_set_linear_velocity(hkVector4 const &velocity);
-};
 
 static __forceinline float havok_velocity_length_squared(hkVector4 const &vector)
 {

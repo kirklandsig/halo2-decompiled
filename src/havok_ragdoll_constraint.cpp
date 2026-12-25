@@ -1,6 +1,5 @@
 // @flags /O2 /Ob1 /GL-
-// Ragdoll joints import their pivots, axes and limits from a description. Ragdolls and hinges
-// tell the solver how much space to reserve for operations and results.
+// Ragdoll joints import pivots, axes and limits and report solver storage.
 
 #include "havok_constraint_types.h"
 #include "havok_ragdoll_constraint.h"
@@ -53,28 +52,4 @@ void c_havok_ragdoll::info(s_havok_constraint_info *o) const
 		o->term_bytes = 0x150;
 		o->result_count = 9;
 	}
-}
-
-// @retail 0x313410
-s_havok_solver_result *c_havok_limited_hinge::runtime() { return results; }
-
-// @retail 0x313520
-void c_havok_limited_hinge::info(s_havok_constraint_info *o) const
-{
-	o->maximum_term_bytes = 0;
-	o->operation_bytes = 0x44;
-	o->term_bytes = 0x110;
-	o->result_count = 7;
-}
-
-// @retail 0x313c40
-s_havok_solver_result *c_havok_hinge::runtime() { return results; }
-
-// @retail 0x313c90
-void c_havok_hinge::info(s_havok_constraint_info *o) const
-{
-	o->maximum_term_bytes = 0;
-	o->operation_bytes = 0x2c;
-	o->term_bytes = 0xd0;
-	o->result_count = 5;
 }

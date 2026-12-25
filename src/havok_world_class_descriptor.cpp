@@ -3,7 +3,7 @@
 // read and apply those settings, and collect references to objects in the world.
 #include "descriptor_callbacks.h"
 #include "havok_world.h"
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 
 extern descriptor_callback const g_havok_world_callback_table[6];
 

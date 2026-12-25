@@ -19,7 +19,7 @@
 #include "biped_lunge_and_ragdoll.h"
 #include "character_animation_tracking.h"
 #include "simulation_entity_create.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "pathfinding_surfaces.h"
 #include "fullscreen_passes.h"
 

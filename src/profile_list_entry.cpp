@@ -4,7 +4,7 @@
    c_profile_mode_list. */
 #include "base_definitions.h"
 #include "screen_widgets.h"
-#include "loop_allocator.h"
+#include "profile_select_screen.h"
 #include <string.h>
 #include "record_pool.h"
 

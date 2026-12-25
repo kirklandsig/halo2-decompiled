@@ -5,7 +5,7 @@
 #include "havok_type_descriptor.h"
 #include "havok_world_object_dispatch.h"
 #include "havok_rigid_body_descriptor.h"
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include "havok_class_descriptors.h"
 
 struct s_havok_type_check_result

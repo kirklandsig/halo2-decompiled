@@ -3,7 +3,6 @@
    read, and tells whether the console may sign in online by itself. */
 #include "base_definitions.h"
 #include "window_channels.h"
-#include "loop_allocator.h"
 #include "ui_widget_base.h"
 #include "profile_selection_callbacks.h"
 #include "text_layout.h"

@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok creates a motion deactivator from saved motion limits and a cached squared radius.
 
-#include "havok_joint_types.h"
+#include "havok_motion_deactivator.h"
 #include "havok_deactivator_factory.h"
 
 // @retail 0x314380

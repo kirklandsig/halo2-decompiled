@@ -3,6 +3,7 @@
    slots for sounds that play once, with the time each has left. */
 
 #include "base_definitions.h"
+#include "sound_spatialization.h"
 #include "x87_round.h"
 #include "globals.h"
 #include "bit_vector.h"

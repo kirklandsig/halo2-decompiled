@@ -3,11 +3,13 @@
 // library): how they are made and freed, how the game reads, moves and pushes their bodies, and how it keeps
 // their joints, contacts and phantom overlaps.
 #include "orientations_storage.h"
+#include "havok_body_motion_control.h"
 #include "object_datum.h"
 #include "slot_handler.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
+#include "havok_body_mass.h"
 #include "havok_components.h"
 #include <string.h>
 #include <math.h>
@@ -30,13 +32,13 @@
 #include "havok_component_removal.h"
 #include "havok_component_model_bodies.h"
 #include "havok_component_biped_bodies.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "havok_component_insertion.h"
 #include "havok_contact_properties.h"
 #include "havok_body_drive_to_pose.h"
 #include "matrix4x3.h"
 #include "breakable_surface_groups.h"
-#include "havok_contact_mass_scaling.h"
+#include "structure_surface_velocity.h"
 #include "game_state_module_callbacks.h"
 #include "impacts.h"
 #include "object_memory_and_update.h"
@@ -2745,22 +2747,6 @@ public:
  virtual void havok_contact_manager_cleanup() = 0;
  virtual s_havok_friction *havok_contact_get_properties(word contact_id) = 0;
  virtual s_havok_contact_geometry *havok_contact_get_geometry(word contact_id) = 0;
-};
-struct s_mass_definition
-{
- byte unknown00[0x2c];
- real inverse_mass;
-};
-struct s_mass_owner
-{
- byte unknown00[0x3c];
- s_mass_definition *definition;
- real get_mass() const;
-};
-struct s_havok_body_motion_control : hkRigidBody
-{
- void havok_body_set_linear_velocity(hkVector4 const &velocity);
- void havok_body_apply_point_impulse(hkVector4 const &impulse, hkVector4 const &point);
 };
 
 PRIVATE __forceinline __m128 havok_vector_sum_xyz(__m128 vector)

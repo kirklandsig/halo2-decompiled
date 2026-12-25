@@ -9,7 +9,7 @@
 #include "list_widget_navigation.h"
 #include "record_pool_previous.h"
 #include "record_pool.h"
-#include "camera_scripting_view.h"
+#include "record_pool_last.h"
 #include "ui_drawing_and_resources.h"
 #include "widget_groups.h"
 #include "hud_message_display.h"

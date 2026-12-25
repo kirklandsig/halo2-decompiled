@@ -25,9 +25,9 @@
 #include "havok_box_bounds.h"
 #include "frustum_projection.h"
 #include "breakable_surface_groups.h"
-#include "animation_frame_motion.h"
+#include "object_model_transforms.h"
 #include "havok_scenery_map.h"
-#include "havok_contact_mass_scaling.h"
+#include "havok_transform.h"
 #include "layout_checks.h"
 
 struct c_transformed_point

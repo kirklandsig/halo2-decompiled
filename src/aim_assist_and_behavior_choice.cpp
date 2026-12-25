@@ -3,6 +3,7 @@
    candidate guides the player's turn and can draw shots toward it. AI actors choose a child behavior for
    each group using tables, timers and requests. The running behaviors form a stack in actor_behavior.cpp. */
 #include "object_masks_storage.h"
+#include "bit_vector.h"
 #include "object_tag_definitions.h"
 #include <math.h>
 #include <stdlib.h>

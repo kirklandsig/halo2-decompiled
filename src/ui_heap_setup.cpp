@@ -2,6 +2,7 @@
 // Creates and releases the memory pool that the user interface's screens and widgets are allocated from.
 
 #include "base_definitions.h"
+#include "campaign_memory_stages.h"
 #include "loop_allocator.h"
 #include "ui_heap_setup.h"
 #include "record_pool.h"

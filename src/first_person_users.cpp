@@ -36,7 +36,7 @@
 #include "resource_requests.h"
 #include "weapons.h"
 #include "sound_playback.h"
-#include "http_connection.h"
+#include "animation_channel_state.h"
 #include "fullscreen_passes.h"
 #include "object_baked_lighting.h"
 #include "cutscene_state.h"

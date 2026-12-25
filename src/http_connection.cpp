@@ -13,30 +13,6 @@
 #include "network_address_checks.h"
 #include "http_upload_read.h"
 
-struct s_index_pair
-{
-	long index;
-	byte unknown04[2];
-	short animation_index;
-};
-
-struct s_index_triple
-{
-	long index;
-	byte unknown04[2];
-	short animation_index;
-	byte unknown08[0x60];
-	long graph_tag_index;
-};
-
-struct s_small_index
-{
-	byte unknown00[0x18];
-	signed char index;
-	byte unknown19[0x5b];
-	long count;
-};
-
 // The fixed-size formatters reserve the last byte for a terminator even when the text is too long.
 // @retail 0x000b66c0
 char *csprintf_1024(char *buffer, const char *format, ...)
@@ -68,32 +44,6 @@ unsigned long string_length_255(const char *string)
 			break;
 	}
 	return length;
-}
-
-// A channel needs both a graph and an animation within that graph.
-// @retail 0x000b6760
-inline bool animation_channel_has_animation(const s_index_pair *pair)
-{
-	return pair->index != NONE && pair->animation_index != NONE;
-}
-
-// Only the first channel supplies the base animation. The state also needs its own graph.
-// @retail 0x000b6780
-bool animation_state_has_animation(const s_index_triple *triple)
-{
-	return triple->graph_tag_index != NONE && triple->index != NONE && triple->animation_index != NONE;
-}
-
-__declspec(noinline) short havok_component_main_body_index(const s_small_index *data);
-
-// An index outside the component's rigid body array counts as NONE.
-// @retail 0x000b67a0
-inline short havok_component_main_body_index(const s_small_index *data)
-{
-	signed char index = data->index;
-	if (index >= 0 && index < data->count)
-		return index;
-	return NONE;
 }
 
 // @retail 0xb6190

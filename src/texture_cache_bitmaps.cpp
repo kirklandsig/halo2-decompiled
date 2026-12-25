@@ -19,7 +19,7 @@
 #include "record_pool.h"
 #include "timing_counters_and_fixups.h"
 #include "xbox_texture_cache_update.h"
-#include "disc_error_overlay.h"
+#include "cache_file_reads.h"
 #include "texture_creation.h"
 #include "bitmap_layout.h"
 #include "bitset.h"

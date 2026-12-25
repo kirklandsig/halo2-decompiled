@@ -1,8 +1,8 @@
 va,size,owner,style,evidence,name,object,calls,source,status
-00012000,125,game,unknown,a16,,,00012200 00012560 00120a90 00121350 00121fc0 00123180 00123b30 001248b0 001253d0 002136c0 002d5d0a 003212d6 003312cc,src/render_device.cpp,matched
-00012080,176,game,speed,a16 pad,,,000141c0 00123310 00124920 00125600 00140aa0 00141190 002150f0 002d1f3a 003312fa,src/render_device.cpp,matched
+00012000,125,game,unknown,a16,,,00012200 00012560 00120a90 00121350 00121fc0 00123180 00123b30 001248b0 001253d0 002136c0 002d5d0a 003212d6 003312cc,src/program_lifecycle.cpp,matched
+00012080,176,game,speed,a16 pad,,,000141c0 00123310 00124920 00125600 00140aa0 00141190 002150f0 002d1f3a 003312fa,src/program_lifecycle.cpp,matched
 00012130,93,game,unknown,a16,,,,src/version_compatibility.cpp,matched
-00012190,103,game,speed,a16 pad,,,00012000 00012080 00012420 0012b400 0012b690 002d15ea,src/render_device.cpp,matched
+00012190,103,game,speed,a16 pad,,,00012000 00012080 00012420 0012b400 0012b690 002d15ea,src/program_lifecycle.cpp,matched
 00012200,121,game,speed,a16 pad,,,002d0915 003203e0,src/xmemalloc_overrides.cpp,matched
 00012280,58,game,speed,a16 pad,,,00053290 0012c090 002d09c0,src/xmemalloc_overrides.cpp,matched
 000122c0,67,game,speed,a16 pad,,,000532e0 002d0a60,src/xmemalloc_overrides.cpp,matched
@@ -195,7 +195,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000204b0,64,game,speed,a16 pad,,,,src/timed_effects.cpp,matched
 000204f0,103,game,unknown,a16,,,00020560,src/timed_effect_values.cpp,matched
 00020560,266,game,speed,a16 pad,,,,src/render_filters_and_visibility.cpp,matched
-00020670,48,game,speed,a16 pad,,,,src/visibility_slots.cpp,matched
+00020670,48,game,speed,a16 pad,,,,src/array_construction.cpp,matched
 000206a0,128,game,unknown,a16,,,,src/render_filters_and_visibility.cpp,matched
 00020720,67,game,unknown,a16,,,00020e50,src/render_filters_and_visibility.cpp,matched
 00020770,561,game,speed,a16 pad,,,00020e50 00322b0c 003f8630,src/render_filters_and_visibility.cpp,matched
@@ -328,7 +328,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00030710,277,game,speed,a16 pad,,,,src/render_light_setup.cpp,matched
 00030830,955,game,speed,a16 pad,,,,src/render_light_setup.cpp,matched
 00030bf0,109,game,speed,a16 pad,,,,src/render_light_setup.cpp,matched
-00030c60,55,game,speed,a16 pad,,,,src/render_light_setup.cpp,matched
+00030c60,55,game,speed,a16 pad,,,,src/object_bounds.cpp,matched
 00030ca0,40,game,speed,a16 pad,,,,src/render_light_setup.cpp,matched
 00030cd0,61,game,speed,a16 pad,,,,src/render_light_setup.cpp,matched
 00030d10,129,game,speed,a16 pad,,,,src/render_light_setup.cpp,matched
@@ -2617,9 +2617,9 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000b66c0,34,game,speed,a16 pad,,,00321980,src/http_connection.cpp,matched
 000b66f0,34,game,speed,a16 pad,,,00321980,src/http_connection.cpp,matched
 000b6720,62,game,speed,a16 pad,,,,src/http_connection.cpp,matched
-000b6760,21,game,speed,a16 pad,,,,src/http_connection.cpp,matched
-000b6780,29,game,speed,a16 pad,,,,src/http_connection.cpp,matched
-000b67a0,29,game,speed,a16 pad,,,,src/http_connection.cpp,matched
+000b6760,21,game,speed,a16 pad,,,,src/animation_channel_state.cpp,matched
+000b6780,29,game,speed,a16 pad,,,,src/animation_channel_state.cpp,matched
+000b67a0,29,game,speed,a16 pad,,,,src/havok_component_main_body.cpp,matched
 000b67c0,250,game,speed,a16 pad,,,000bffa0 000d4830 001088e0 00123dd0 00163ba0 0016b570 001cabc0,src/object_lifecycle.cpp,matched
 000b68c0,269,game,speed,a16 pad,,,,src/object_lifecycle.cpp,matched
 000b69d0,215,game,speed,a16 pad,,,000c0040 000d4890 0016b7a0,src/object_lifecycle.cpp,matched
@@ -4788,7 +4788,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001568d0,130,game,speed,a16 pad,,,003e2830 003e2870 003e2e50 003fad50 003fdbc0,src/movie_player.cpp,matched
 00156960,332,game,speed,a16 pad,,,0001e930 00035b90 000363a0,src/bink_frame_display.cpp,matched
 00156ab0,123,game,speed,a16 pad,,,0023e400,src/movie_player.cpp,matched
-00156b30,46,game,speed,a16 pad,,,,src/bink_frame_display.cpp,matched
+00156b30,46,game,speed,a16 pad,,,,src/effect_beam_shader.cpp,matched
 00156b60,685,game,speed,a16 pad,,,0001e2d0 00040e30 00137bd0 0013b390 00142da0 00143070,src/effect_beam_render.cpp,matched
 00156e10,185,game,speed,a16 pad,,,00137bd0 00157020,src/effect_beam_render.cpp,matched
 00156ed0,268,game,speed,a16 pad,,,00137bd0,src/effect_beam_render.cpp,matched
@@ -4965,7 +4965,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00163350,168,game,speed,a16 pad,,,003207ed,src/frustum_projection.cpp,matched
 00163400,200,game,speed,a16 pad,,,0022bbca,src/frustum_projection.cpp,matched
 001634d0,305,game,speed,a16 pad,,,00036880,src/frustum_projection.cpp,matched
-00163610,108,game,speed,a16 pad,,,0019c270 0019c320 0019c440,src/frustum_projection.cpp,matched
+00163610,108,game,speed,a16 pad,,,0019c270 0019c320 0019c440,src/campaign_map_path.cpp,matched
 00163680,409,game,speed,a16 pad,,,000597d0 0005b0d0 00155f60 00163610 001910d9 00191117 00213ef0 00213f10,src/loading.cpp,matched
 00163820,74,game,speed,a16 pad,,,00163680 00213d20 00213f10,src/loading.cpp,matched
 00163870,22,game,speed,a16 pad,,,002148b0,src/loading.cpp,matched
@@ -5064,7 +5064,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0016bb70,65,game,speed,a16 pad,,,0016bc00,src/record_pool.cpp,matched
 0016bbc0,53,game,speed,a16 pad,,,0016bc00,src/record_pool.cpp,matched
 0016bc00,57,game,speed,a16 pad,,,,src/record_pool.cpp,matched
-0016bc40,124,game,speed,a16 pad,,,,src/camera_scripting_view.cpp,matched
+0016bc40,124,game,speed,a16 pad,,,,src/record_pool_last.cpp,matched
 0016bcc0,79,game,speed,a16 pad,,,,src/record_pool_previous.cpp,matched
 0016bd10,313,game,speed,a16 pad,,,,src/cutscene_camera_motion.cpp,matched
 0016be50,284,game,speed,a16 pad,,,,src/cutscene_camera_motion.cpp,matched
@@ -5160,7 +5160,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00173910,481,game,unknown,a16,,,00120850 0023a220,src/camera_observer_motion.cpp,matched
 00173b00,92,game,speed,a16 pad,,,,src/camera_observer_motion.cpp,matched
 00173b60,30,game,speed,a16 pad,,,,src/camera_observer_motion.cpp,matched
-00173b80,11,game,speed,a16 pad,,,,src/camera_observer_motion.cpp,matched
+00173b80,11,game,speed,a16 pad,,,,src/particle_simulation_and_rendering.cpp,matched
 00173b90,11,game,speed,a16 pad,,,,src/particle_simulation_and_rendering.cpp,matched
 00173ba0,98,game,speed,a16 pad,,,00248df0,src/particle_simulation_and_rendering.cpp,matched
 00173c10,30,game,speed,a16 pad,,,00173ba0,src/particle_simulation_and_rendering.cpp,matched
@@ -5327,10 +5327,10 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00181a80,331,game,speed,a16 pad,,,00181cf0,src/physics_model_body_groups.cpp,matched
 00181bd0,277,game,speed,a16 pad,,,,src/physics_model_body_groups.cpp,matched
 00181cf0,192,game,speed,a16 pad,,,,src/physics_model_body_groups.cpp,matched
-00181db0,217,game,unknown,a16,,,000355e0,src/havok_contact_mass_scaling.cpp,matched
+00181db0,217,game,unknown,a16,,,000355e0,src/structure_surface_velocity.cpp,matched
 00181e90,66,game,speed,a16 pad,,,,src/havok_contact_mass_scaling.cpp,matched
 00181ee0,155,game,speed,a16 pad,,,,src/havok_contact_mass_scaling.cpp,matched
-00181f80,154,game,speed,a16 pad ebp,,,,src/havok_contact_mass_scaling.cpp,matched
+00181f80,154,game,speed,a16 pad ebp,,,,src/havok_transform.cpp,matched
 00182020,345,game,speed,a16 pad,,,00141590 00142a60 001d08e0 001d0a20,src/havok_contact_properties.cpp,matched
 00182180,68,game,speed,a16 pad,,,,src/havok_convex_shape_test.cpp,matched
 001821d0,283,game,speed,a16 pad,,,003212c5 003212d6,src/havok_contact_queries.cpp,matched
@@ -5343,13 +5343,13 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00182d90,2265,game,speed,a16 pad ebp,,,00182d90 002da450,src/havok_shape_extents.cpp,matched
 00183670,667,game,speed,a16 pad ebp,,,00053f50 003212c5 003212d6,src/havok_contact_queries.cpp,matched
 00183910,838,game,speed,a16 pad ebp,,,002d7240 002def90 0030b6a0 0030bb50 0030bb90 003212c5 003212d6,src/havok_component_closest_point.cpp,matched
-00183c60,291,game,speed,a16 pad,,,,src/breakable_surface_state.cpp,matched
-00183d90,4,game,speed,a16 pad,,,,src/breakable_surface_state.cpp,matched
+00183c60,291,game,speed,a16 pad,,,,src/havok_component_node_body.cpp,matched
+00183d90,4,game,speed,a16 pad,,,,src/query_node.cpp,matched
 00183da0,26,game,speed,a16 pad,,,,src/havok_query_node_chain.cpp,matched
-00183dc0,43,game,speed,a16 pad,,,,src/breakable_surface_state.cpp,matched
-00183df0,43,game,speed,a16 pad,,,,src/breakable_surface_state.cpp,matched
-00183e20,10,game,speed,a16 pad,,,,src/breakable_surface_state.cpp,matched
-00183e30,11,game,speed,a16 pad,,,,src/breakable_surface_state.cpp,matched
+00183dc0,43,game,speed,a16 pad,,,,src/havok_body_mass.cpp,matched
+00183df0,43,game,speed,a16 pad,,,,src/havok_body_mass.cpp,matched
+00183e20,10,game,speed,a16 pad,,,,src/havok_query_flags.cpp,matched
+00183e30,11,game,speed,a16 pad,,,,src/havok_query_flags.cpp,matched
 00183e40,117,game,speed,a16 pad,,,00163ba0,src/breakable_surface_state.cpp,matched
 00183ec0,20,game,speed,a16 pad,,,,src/breakable_surface_state.cpp,matched
 00183ee0,30,game,speed,a16 pad,,,00185630 00185a30,src/breakable_surface_groups.cpp,matched
@@ -5471,11 +5471,11 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0018d2e0,122,game,speed,a16 pad,,,0018d1c0,src/looping_sound_tag_control.cpp,matched
 0018d360,99,game,speed,a16 pad,,,,src/sound_playback_lookup.cpp,matched
 0018d3d0,217,game,speed,a16 pad,,,0016bc00 0018d2e0 0018d360,src/looping_sound_tag_control.cpp,matched
-0018d4b0,57,game,speed,a16 pad,,,0018d4f0,src/looping_sound_tag_control.cpp,matched
-0018d4f0,188,game,speed,a16 pad,,,000bafb0 00155760,src/looping_sound_tag_control.cpp,matched
+0018d4b0,57,game,speed,a16 pad,,,0018d4f0,src/sound_spatialization.cpp,matched
+0018d4f0,188,game,speed,a16 pad,,,000bafb0 00155760,src/sound_spatialization.cpp,matched
 0018d5b0,126,game,speed,a16 pad,,,0018d630,src/sound_playback_lookup.cpp,matched
 0018d630,57,game,speed,a16 pad,,,,src/sound_playback_lookup.cpp,matched
-0018d670,105,game,speed,a16 pad,,,,src/looping_sound_tag_control.cpp,matched
+0018d670,105,game,speed,a16 pad,,,,src/sound_spatialization.cpp,matched
 0018d6e0,65,game,speed,a16 pad,,,,src/looping_sound_tag_control.cpp,matched
 0018d730,1364,game,speed,a16 pad,,,0013de30 0014b240 002197f0 00249d60,src/sound_portal_paths.cpp,matched
 0018dc90,1363,game,speed,a16 pad,,,0013de30 0014b240 002197f0 00249d60,src/sound_portal_paths.cpp,matched
@@ -5502,7 +5502,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0018ed00,165,game,unknown,a16,,,0011ca80 00122af0 001233f0 0012c290 0012db40 002186f0 0033039a,src/main_map_resources.cpp,matched
 0018edb0,170,game,speed,a16 pad,,,0011ca80 0012c290 0012db40 0013d2b0 002186f0 003203e0 0033039a,src/main_map_resources.cpp,matched
 0018ee60,63,game,speed,a16 pad,,,0012c1e0,src/main_map_resources.cpp,matched
-0018eea0,16,game,speed,a16 pad,,,,src/loop_allocator.cpp,matched
+0018eea0,16,game,speed,a16 pad,,,,src/campaign_memory_stages.cpp,matched
 0018eeb0,78,game,unknown,a16,,,0006cd50,src/main_map_resources.cpp,matched
 0018ef00,152,game,speed,a16 pad,,,0018eeb0,src/main_map_resources.cpp,matched
 0018efa0,82,game,speed,a16 pad,,,0012bf00 0018e8b0 0018eb80 0018ee60 0018f170 00320560,src/main_map_transitions.cpp,matched
@@ -6514,7 +6514,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001c2120,16,game,speed,a16 pad,,,,src/actor_behavior_path_recovery.cpp,matched
 001c2130,391,game,unknown,a16 ebp,,,001c1d50 001c1e70 001caae0 001cab80 001f90f0 001f9240 002605d0 0026c180 00271300 002715a0,src/actor_behavior_path_recovery.cpp,matched
 001c22c0,99,game,speed,a16 pad,,,,src/actor_behavior_command_script.cpp,matched
-001c2330,39,game,speed,a16 pad,,,,src/actor_behavior_command_script.cpp,matched
+001c2330,39,game,speed,a16 pad,,,,src/bit_vector.cpp,matched
 001c2360,7,game,speed,a16 pad,,,,src/physics_part_tables.cpp,matched
 001c2370,7,game,speed,a16 pad,,,,src/physics_part_tables.cpp,matched
 001c2380,7,game,speed,a16 pad,,,,src/physics_part_tables.cpp,matched
@@ -6533,7 +6533,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001c2670,19,game,speed,a16 pad,,,,src/havok_scenery_map.cpp,matched
 001c2690,270,game,speed,a16 pad,,,00146a20 00146b80 0016b7a0 001c2910 001c2a10 001c2d40 001c39c0 00277840 0030be40 003202bb,src/havok_bsp_lifecycle.cpp,matched
 001c27a0,226,game,speed,a16 pad,,,00146ac0 001c2890 001c2b10 001c34a0 001cec80 00278f00 0030bd50 0030f800 00321379,src/havok_bsp_lifecycle.cpp,matched
-001c2890,125,game,speed,a16 pad,,,00279740,src/havok_collision_cleanup.cpp,matched
+001c2890,125,game,speed,a16 pad,,,00279740,src/havok_bsp_references.cpp,matched
 001c2910,188,game,speed,a16 pad,,,001c3b70 001e95d0 001e9650 001edc10 00279740 002df760,src/havok_structure_collision.cpp,matched
 001c29d0,59,game,speed,a16 pad,,,00278f00 0030bd50 0030f800,src/havok_world.cpp,matched
 001c2a10,248,game,speed,a16 pad,,,000baeb0 00146bf0 001c35f0 001c50c0 00278f00,src/havok_world.cpp,matched
@@ -6855,9 +6855,9 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001d8d60,108,game,speed,a16 pad ebp,,,,src/havok_quaternion_normalization.cpp,matched
 001d8dd0,26,game,speed,a16 pad,,,,src/havok_body_deactivation.cpp,matched
 001d8df0,80,game,speed,a16 pad,,,00279740,src/havok_body_deactivation.cpp,matched
-001d8e40,51,game,unknown,a16,,,0030bc40 0030bc60,src/havok_body_deactivation.cpp,matched
+001d8e40,51,game,unknown,a16,,,0030bc40 0030bc60,src/havok_body_motion_control.cpp,matched
 001d8e80,63,game,speed,a16 pad,,,0030bc40 0030bc60,src/havok_components.cpp,matched
-001d8ec0,54,game,speed,a16 pad,,,0030bc40 0030bc60,src/havok_body_deactivation.cpp,matched
+001d8ec0,54,game,speed,a16 pad,,,0030bc40 0030bc60,src/havok_body_motion_control.cpp,matched
 001d8f00,67,game,speed,a16 pad,,,,src/render_model_attachment_transforms.cpp,matched
 001d8f50,349,game,speed,a16 pad,,,00141e10 00142a60,src/render_model_attachment_transforms.cpp,matched
 001d90b0,47,game,speed,a16 pad,,,001d8f00 001d8f50,src/render_model_attachment_transforms.cpp,matched
@@ -7177,7 +7177,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001efd80,56,game,speed,a16 pad,,,,src/havok_bsp_surface_keys.cpp,matched
 001efdc0,371,game,speed,a16 pad,,,0014a280 001efbd0 001efca0,src/collision_object_containment.cpp,matched
 001eff40,747,game,speed,a16 pad,,,00141590 001de6d0 001efbd0 001efca0,src/collision_model_segment_trace.cpp,matched
-001f0230,419,game,speed,a16 pad,,,00141590 001dde10 001efbd0 001efca0 00245aa0 00320560,src/character_physics_walking.cpp,matched
+001f0230,419,game,speed,a16 pad,,,00141590 001dde10 001efbd0 001efca0 00245aa0 00320560,src/collision_queries.cpp,matched
 001f03e0,111,game,speed,a16 pad,,,,src/character_physics_walking.cpp,matched
 001f0450,1043,game,speed,a16 pad,,,001f0870 001f1e50 001f1ee0,src/character_physics_walking.cpp,matched
 001f0870,3047,game,speed,a16 pad,,,0002b400 00030bf0 000a75d0,src/character_physics_walking.cpp,matched
@@ -7444,7 +7444,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0020a7d0,61,game,speed,a16 pad,,,00209290 0020a850,src/hs_scheduler.cpp,matched
 0020a810,60,game,speed,a16 pad,,,,src/hs_node_disposal.cpp,matched
 0020a850,325,game,speed,a16 pad,,,0016ba40 0016bc00,src/hs_scheduler.cpp,matched
-0020a9a0,199,game,speed,a16 pad,,,000ba160,src/animation_frame_motion.cpp,matched
+0020a9a0,199,game,speed,a16 pad,,,000ba160,src/object_model_transforms.cpp,matched
 0020aa70,236,game,speed,a16 pad,,,,src/animation_frame_motion.cpp,matched
 0020ab60,476,game,speed,a16 pad,,,,src/animation_frame_motion.cpp,matched
 0020ad40,170,game,speed,a16 pad,,,,src/animation_frame_motion.cpp,matched
@@ -7553,11 +7553,11 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0021357d,62,game,size,ebp packed,,,00013d50 0012d520,src/disc_error_overlay.cpp,matched
 002135c0,246,game,speed,a16 pad,,,,src/disc_error_overlay.cpp,matched
 002136c0,155,game,speed,a16 pad,,,0011ca80 002138f0 00213970 0033039a,src/map_cache_startup.cpp,matched
-00213760,156,game,speed,a16 pad,,,001a0f10,src/disc_error_overlay.cpp,matched
-00213800,144,game,speed,a16 pad,,,00122870 00214db0 002d1f3a 002d2241 002d2750,src/disc_error_overlay.cpp,matched
+00213760,156,game,speed,a16 pad,,,001a0f10,src/cache_file_reads.cpp,matched
+00213800,144,game,speed,a16 pad,,,00122870 00214db0 002d1f3a 002d2241 002d2750,src/cache_file_reads.cpp,matched
 00213890,90,game,unknown,a16,,,00120b50 002d2084,src/cache_file_cleanup.cpp,matched
 002138f0,124,game,speed,a16 pad,,,0011c9c0 002d1d66 002d6b6b,src/cache_file_cleanup.cpp,matched
-00213970,930,game,speed,a16 pad,,,001208b0 001209c0 001a1050 001a1310 001a1550 001a15f0 00213800 002138f0 002149c0 00214c30 00214cc0 002d2084 00320560 00331598,src/disc_error_overlay.cpp,matched
+00213970,930,game,speed,a16 pad,,,001208b0 001209c0 001a1050 001a1310 001a1550 001a15f0 00213800 002138f0 002149c0 00214c30 00214cc0 002d2084 00320560 00331598,src/cache_file_reads.cpp,matched
 00213d20,261,game,speed,a16 pad,,,00213f10 00214990 00214db0 00214e40 003203e0,src/cache_copy_requests.cpp,matched
 00213e30,90,game,speed,a16 pad,,,0011c920 00214db0,src/cache_copy_requests.cpp,matched
 00213e90,90,game,speed,a16 pad,,,0011c920 00214db0,src/cache_copy_requests.cpp,matched
@@ -7871,10 +7871,10 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00223b60,77,game,speed,a16 pad,,,,src/timing_counters_and_fixups.cpp,matched
 00223bb0,100,game,speed,a16 pad,,,00320bd0 00320d70,src/timing_counters_and_fixups.cpp,matched
 00223c20,69,game,speed,a16 pad,,,,src/timing_counters_and_fixups.cpp,matched
-00223c70,269,game,speed,a16 pad,,,,src/timing_counters_and_fixups.cpp,matched
-00223d80,127,game,speed,a16 pad,,,003fb710,src/timing_counters_and_fixups.cpp,matched
-00223e00,100,game,speed,a16 pad,,,003fad50,src/timing_counters_and_fixups.cpp,matched
-00223e70,87,game,speed,a16 pad,,,,src/timing_counters_and_fixups.cpp,matched
+00223c70,269,game,speed,a16 pad,,,,src/geometry_fixups.cpp,matched
+00223d80,127,game,speed,a16 pad,,,003fb710,src/geometry_fixups.cpp,matched
+00223e00,100,game,speed,a16 pad,,,003fad50,src/geometry_fixups.cpp,matched
+00223e70,87,game,speed,a16 pad,,,,src/s3tc_color.cpp,matched
 00223ed0,362,game,speed,a16 pad,,,00223e70,src/s3tc.cpp,matched
 00224040,53,game,speed,a16 pad,,,00223ed0,src/s3tc.cpp,matched
 00224080,439,game,speed,a16 pad,,,00223ed0,src/s3tc.cpp,matched
@@ -7992,7 +7992,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0022c320,13,game,speed,a16 pad,,,,src/havok_fixed_memory.cpp,matched
 0022c330,92,game,speed,a16 pad,,,,src/havok_fixed_memory.cpp,matched
 0022c390,70,game,speed,a16 pad,,,,src/havok_fixed_memory.cpp,matched
-0022c3e0,829,game,speed,a16 pad,,,002d6fc0,src/havok_fixed_memory.cpp,matched
+0022c3e0,829,game,speed,a16 pad,,,002d6fc0,src/havok_runtime_pool.cpp,matched
 0022c720,21,third:havok,speed,a16 pad,,,002d9000,src/havok_page_pool_allocator.cpp,matched
 0022c740,51,third:havok,speed,a16 pad,,,,src/havok_page_pool_allocator.cpp,matched
 0022c780,35,third:havok,speed,a16 pad,,,,src/havok_page_pool_allocator.cpp,matched
@@ -8001,8 +8001,8 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0022c830,450,third:havok,speed,a16 pad,,,,src/havok_page_pool_allocator.cpp,matched
 0022ca00,103,third:havok,speed,a16 pad,,,,src/havok_page_pool_allocator.cpp,matched
 0022ca70,135,third:havok,speed,a16 pad,,,,src/havok_page_pool_allocator.cpp,matched
-0022cb00,136,game,speed,a16 pad,,,,src/havok_fixed_memory.cpp,matched
-0022cb90,50,game,speed,a16 pad,,,,src/havok_fixed_memory.cpp,matched
+0022cb00,136,game,speed,a16 pad,,,,src/havok_runtime_pool.cpp,matched
+0022cb90,50,game,speed,a16 pad,,,,src/havok_runtime_pool.cpp,matched
 0022cbd0,91,game,speed,a16 pad,,,,src/havok_fixed_memory.cpp,matched
 0022cc30,94,game,speed,a16 pad,,,,src/havok_fixed_memory.cpp,matched
 0022cc8e,95,game,size,packed,,,,src/ui_widgets.cpp,matched
@@ -8757,7 +8757,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00246360,843,game,speed,a16 pad,,,00030bf0,src/collision_shape_tests.cpp,matched
 002466b0,757,game,speed,a16 pad,,,,src/collision_shape_tests.cpp,matched
 002469b0,688,game,speed,a16 pad,,,002461a0 00246360 002466b0,src/collision_shape_tests.cpp,matched
-00246c60,108,game,unknown,a16,,,,src/particle_death_and_bsp_shapes.cpp,matched
+00246c60,108,game,unknown,a16,,,,src/collision_bsp_shape_construction.cpp,matched
 00246cd0,163,game,speed,a16 pad,,,0013b390,src/particle_properties.cpp,matched
 00246d80,213,game,speed,a16 pad,,,00131bb0 0013b390 0013bc00,src/particle_properties.cpp,matched
 00246e60,79,game,speed,a16 pad,,,00246fa0 00247000 00247070,src/particle_effects.cpp,matched
@@ -9798,7 +9798,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00296370,54,game,unknown,a16,,,,src/ai_assault_and_references.cpp,matched
 002963b0,49,game,speed,a16 pad,,,0016ba40,src/ai_assault_and_references.cpp,matched
 002963f0,295,game,speed,a16 pad,,,001dd560,src/ai_assault_and_references.cpp,matched
-00296520,94,game,speed,a16 pad,,,,src/ai_assault_and_references.cpp,matched
+00296520,94,game,speed,a16 pad,,,,src/collision_bsp2d.cpp,matched
 00296580,114,game,speed,a16 pad,,,002967b0,src/actor_aim_and_gaze.cpp,matched
 00296600,421,game,speed,a16 pad,,,0025d690,src/actor_aim_and_gaze.cpp,matched
 002967b0,1444,game,speed,a16 pad,,,00024590 00030bf0 000b8d30 000badc0 000baf80 000caf60 000cafc0 0016bae0 001caa40 001e1f20 001e3b00 001f8660 001fc710 001ffbd0 001ffe00 00210850 00210be0 0025d690,src/actor_aim_and_gaze.cpp,matched
@@ -11821,7 +11821,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 002df310,6,third:havok,speed,a16 pad,,,,src/havok_capsule_type.cpp,matched
 002df320,81,third:havok,speed,a16 pad,,,002de750,src/havok_capsule_type_create.cpp,matched
 002df380,94,third:havok,speed,a16 pad,,,002df1a0,src/havok_capsule_type_defaults.cpp,matched
-002df3e0,15,third:havok,speed,a16 pad,,,002decc0,src/havok_capsule_type_defaults.cpp,matched
+002df3e0,15,third:havok,speed,a16 pad,,,002decc0,src/havok_sphere_export.cpp,matched
 002df3f0,6,third:havok,speed,a16 pad,,,,src/havok_sphere_type.cpp,matched
 002df400,81,third:havok,speed,a16 pad,,,002deff0,src/havok_sphere_type_create.cpp,matched
 002df460,61,third:havok,speed,a16 pad,,,002df1a0,src/havok_sphere_type_defaults.cpp,matched
@@ -11978,9 +11978,9 @@ va,size,owner,style,evidence,name,object,calls,source,status
 002e8fb0,5,third:havok,speed,a16 pad,,,002e8c80,src/havok_multisphere_swapped_agent.cpp,matched
 002e8fc0,109,third:havok,speed,a16 pad,,,002e8a40,src/havok_multisphere_swapped_agent.cpp,matched
 002e9030,109,third:havok,speed,a16 pad,,,002e5d50,src/havok_multisphere_registration.cpp,matched
-002e90a0,10,third:havok,speed,a16 pad,,,,src/havok_multisphere_registration.cpp,matched
+002e90a0,10,third:havok,speed,a16 pad,,,,src/havok_tree_agent_reuse.cpp,matched
 002e90b0,56,third:havok,speed,a16 pad,,,,src/havok_tree_agent_cleanup.cpp,matched
-002e90f0,69,third:havok,speed,a16 pad,,,,src/havok_multisphere_registration.cpp,matched
+002e90f0,69,third:havok,speed,a16 pad,,,,src/havok_agent_queries.cpp,matched
 002e9140,128,third:havok,speed,a16 pad ebp,,,002da4d0 002da730,src/havok_query_side_bounds.cpp,matched
 002e91c0,67,third:havok,unknown,a16 ebp,,,002da4d0,src/havok_query_side_bounds.cpp,matched
 002e9210,324,third:havok,speed,a16 pad ebp,,,00301a40,src/havok_tree_child_refresh.cpp,matched
@@ -12305,7 +12305,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 002fc890,236,third:havok,speed,a16 pad ebp,,,,src/havok_multisphere_bounds.cpp,matched
 002fc980,129,third:havok,speed,a16 pad ebp,,,,src/havok_multisphere_hit_collection.cpp,matched
 002fca10,79,third:havok,speed,a16 pad,,,,src/havok_multisphere_construction.cpp,matched
-002fca60,15,third:havok,speed,a16 pad,,,002fcb70,src/havok_multisphere_construction.cpp,matched
+002fca60,15,third:havok,speed,a16 pad,,,002fcb70,src/havok_triangle_export.cpp,matched
 002fca70,6,third:havok,speed,a16 pad,,,,src/havok_triangle_type.cpp,matched
 002fca80,105,third:havok,speed,a16 pad,,,002df1a0,src/havok_triangle_creation.cpp,matched
 002fcaf0,85,third:havok,speed,a16 pad,,,,src/havok_triangle_creation.cpp,matched
@@ -12315,7 +12315,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 002fcc40,55,third:havok,speed,a16 pad,,,,src/havok_triangle_vertex_copy.cpp,matched
 002fcc80,836,third:havok,speed,a16 pad ebp,,,,src/havok_triangle_raycast.cpp,matched
 002fcfd0,184,third:havok,speed,a16 pad ebp,,,,src/havok_triangle_support_vertex.cpp,matched
-002fd090,15,third:havok,speed,a16 pad,,,002fd8d0,src/havok_triangle_support_vertex.cpp,matched
+002fd090,15,third:havok,speed,a16 pad,,,002fd8d0,src/havok_hull_export.cpp,matched
 002fd0a0,6,third:havok,speed,a16 pad,,,,src/havok_convex_hull_type.cpp,matched
 002fd0b0,84,third:havok,speed,a16 pad,,,002fdcf0,src/havok_convex_hull_factory.cpp,matched
 002fd110,89,third:havok,speed,a16 pad,,,002df1a0,src/havok_hull_description_defaults.cpp,matched
@@ -12344,7 +12344,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 002fdfe0,6,third:havok,speed,a16 pad,,,,src/havok_tree_shape_type.cpp,matched
 002fdff0,81,third:havok,speed,a16 pad,,,002df7d0,src/havok_tree_shape_creation.cpp,matched
 002fe050,73,third:havok,speed,a16 pad,,,002fc500,src/havok_tree_shape_creation.cpp,matched
-002fe0a0,15,third:havok,speed,a16 pad,,,002fe170,src/havok_tree_shape_creation.cpp,matched
+002fe0a0,15,third:havok,speed,a16 pad,,,002fe170,src/havok_paired_shape_export.cpp,matched
 002fe0b0,6,third:havok,speed,a16 pad,,,,src/havok_paired_shape_type.cpp,matched
 002fe0c0,81,third:havok,speed,a16 pad,,,002fe200,src/havok_paired_shape_factory.cpp,matched
 002fe120,80,third:havok,speed,a16 pad,,,002df1e0,src/havok_paired_shape_description.cpp,matched
@@ -12395,7 +12395,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00301a50,16,third:havok,speed,a16 pad,,,,src/havok_empty_pair_agent.cpp,matched
 00301a60,3672,third:havok,unknown,a16 ebp,,,002d9000 002d9060 00301a60,src/havok_grid_sweep_traversal.cpp,matched
 003028c0,268,third:havok,speed,a16 pad ebp,,,00301a60,src/havok_grid_sweep_setup.cpp,matched
-003029d0,57,third:havok,speed,a16 pad,,,,src/havok_grid_sweep_setup.cpp,matched
+003029d0,57,third:havok,speed,a16 pad,,,,src/havok_contact_manifold_insertion.cpp,matched
 00302a10,601,third:havok,speed,a16 pad ebp,,,,src/havok_contact_manifold_insertion.cpp,matched
 00302c70,566,third:havok,speed,a16 pad ebp,,,002da610 00302a10,src/havok_contact_manifold_insertion.cpp,matched
 00302eb0,593,third:havok,speed,a16 pad ebp,,,002d9160,src/havok_contact_manifold_refresh.cpp,matched
@@ -12541,7 +12541,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0030c4b0,23,third:havok,speed,a16 pad,,,,src/havok_contact_threshold_listener_setup.cpp,matched
 0030c4d0,37,third:havok,speed,a16 pad,,,,src/havok_contact_threshold_test.cpp,matched
 0030c500,89,third:havok,speed,a16 pad,,,0030c420,src/havok_world_listener_cleanup.cpp,matched
-0030c560,171,third:havok,speed,a16 pad,,,00279740,src/havok_world_listener_cleanup.cpp,matched
+0030c560,171,third:havok,speed,a16 pad,,,00279740,src/havok_world_island_transitions.cpp,matched
 0030c610,37,third:havok,speed,a16 pad,,,0030c640,src/havok_pair_notifier_destruction.cpp,matched
 0030c640,7,third:havok,speed,a16 pad,,,,src/havok_pair_notifier_destruction.cpp,matched
 0030c650,199,third:havok,speed,a16 pad,,,002d9160,src/havok_world_reference_collection.cpp,matched
@@ -12648,8 +12648,8 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00311e40,770,third:havok,speed,a16 pad ebp,,,00183df0 0030c180 0030f340 0030f380 0030f960 0030fb40 00311940 00311d10 00311da0 003193c0 0031a6b0,src/havok_body_motion_selection.cpp,matched
 00312150,266,third:havok,speed,a16 pad,,,0030bc40 0030bc60 00311690 00311e40,src/havok_body_apply_motion.cpp,matched
 00312260,27,third:havok,speed,a16 pad,,,0030be80 00312150,src/havok_body_and_volume_descriptions.cpp,matched
-00312280,15,third:havok,speed,a16 pad,,,0030afc0,src/havok_body_and_volume_descriptions.cpp,matched
-00312290,15,third:havok,speed,a16 pad,,,0030aff0,src/havok_body_and_volume_descriptions.cpp,matched
+00312280,15,third:havok,speed,a16 pad,,,0030afc0,src/havok_box_volume_callbacks.cpp,matched
+00312290,15,third:havok,speed,a16 pad,,,0030aff0,src/havok_box_volume_callbacks.cpp,matched
 003122a0,6,third:havok,speed,a16 pad,,,,src/havok_box_volume_descriptor.cpp,matched
 003122b0,84,third:havok,speed,a16 pad,,,0030b480,src/havok_box_volume_factory.cpp,matched
 00312310,23,third:havok,speed,a16 pad,,,00315b80,src/havok_box_volume_defaults.cpp,matched
@@ -12689,10 +12689,10 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00313320,73,other:library,speed,a16 pad,,,0031b950,src/havok_joint_description_factories.cpp,matched
 00313370,84,third:havok,speed,a16 pad,,,00313550,src/havok_joint_description_factories.cpp,matched
 003133d0,61,third:havok,speed,a16 pad,,,00313320,src/havok_joint_description_factories.cpp,matched
-00313410,7,third:havok,speed,a16 pad,,,,src/havok_ragdoll_constraint.cpp,matched
+00313410,7,third:havok,speed,a16 pad,,,,src/havok_limited_hinge_import.cpp,matched
 00313420,122,third:havok,speed,a16 pad,,,,src/havok_constraint_field_import.cpp,matched
 003134a0,114,third:havok,speed,a16 pad,,,0031b970,src/havok_joint_description_export.cpp,matched
-00313520,34,third:havok,speed,a16 pad,,,,src/havok_ragdoll_constraint.cpp,matched
+00313520,34,third:havok,speed,a16 pad,,,,src/havok_limited_hinge_import.cpp,matched
 00313550,156,third:havok,speed,a16 pad,,,00313420 0031bbd0,src/havok_hinge_construction.cpp,matched
 003135f0,499,third:havok,speed,a16 pad ebp,,,,src/havok_constraint_validity.cpp,matched
 003137f0,27,third:havok,speed,a16 pad,,,00313420 0031b960,src/havok_limited_hinge_import.cpp,matched
@@ -12703,9 +12703,9 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00313b30,35,third:havok,speed,a16 pad,,,0031b950,src/havok_joint_description_factories.cpp,matched
 00313b60,84,third:havok,speed,a16 pad,,,00313de0,src/havok_joint_description_factories.cpp,matched
 00313bc0,113,third:havok,speed,a16 pad,,,0031b950,src/havok_joint_description_factories.cpp,matched
-00313c40,4,third:havok,speed,a16 pad,,,,src/havok_ragdoll_constraint.cpp,matched
+00313c40,4,third:havok,speed,a16 pad,,,,src/havok_limited_hinge_import.cpp,matched
 00313c50,59,third:havok,speed,a16 pad,,,0031b970,src/havok_joint_description_export.cpp,matched
-00313c90,34,third:havok,speed,a16 pad,,,,src/havok_ragdoll_constraint.cpp,matched
+00313c90,34,third:havok,speed,a16 pad,,,,src/havok_limited_hinge_import.cpp,matched
 00313cc0,281,third:havok,speed,a16 pad ebp,,,,src/havok_constraint_validity.cpp,matched
 00313de0,177,third:havok,speed,a16 pad,,,0031bbd0,src/havok_hinge_construction.cpp,matched
 00313ea0,71,third:havok,speed,a16 pad,,,0031b960,src/havok_constraint_field_import.cpp,matched
@@ -12773,13 +12773,13 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00315440,202,third:havok,speed,a16 pad ebp,,,,src/havok_contact_modifiers.cpp,matched
 00315510,182,third:havok,speed,a16 pad,,,0031b9e0,src/havok_contact_modifier_lifetime.cpp,matched
 003155d0,25,third:havok,speed,a16 pad,,,0031c000,src/havok_contact_modifier_lifetime.cpp,matched
-003155f0,19,third:havok,speed,a16 pad,,,0031bd90,src/havok_joint_and_deactivator_settings.cpp,matched
+003155f0,19,third:havok,speed,a16 pad,,,0031bd90,src/havok_contact_modifier_sizes.cpp,matched
 00315610,8,third:havok,speed,a16 pad,,,003156d0,src/havok_contact_modifier_lifetime.cpp,matched
 00315620,152,third:havok,speed,a16 pad,,,001cf380 0031bdf0 00320290,src/havok_contact_velocity_solver.cpp,matched
 003156c0,5,third:havok,speed,a16 pad,,,00315510,src/havok_contact_modifier_lifetime.cpp,matched
 003156d0,40,third:havok,speed,a16 pad,,,003156c0,src/havok_contact_modifier_lifetime.cpp,matched
 00315700,25,third:havok,speed,a16 pad,,,0031c000,src/havok_contact_modifier_lifetime.cpp,matched
-00315720,22,third:havok,speed,a16 pad,,,0031bd90,src/havok_joint_and_deactivator_settings.cpp,matched
+00315720,22,third:havok,speed,a16 pad,,,0031bd90,src/havok_contact_modifier_sizes.cpp,matched
 00315740,388,third:havok,speed,a16 pad ebp,,,0031bdf0 0031f5e0 00320290,src/havok_contact_mass_solver.cpp,matched
 003158d0,57,third:havok,speed,a16 pad,,,,src/havok_volume_overlap_update.cpp,matched
 00315910,49,third:havok,speed,a16 pad,,,002d91d0,src/havok_volume_overlap_listeners.cpp,matched
@@ -12862,7 +12862,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00318f50,79,third:havok,speed,a16 pad,,,002d91d0,src/havok_contact_id_lookup.cpp,matched
 00318fa0,8,third:havok,speed,a16 pad,,,00318f50,src/havok_contact_id_lookup.cpp,matched
 00318fb0,204,third:havok,speed,a16 pad,,,00315e00 00318440,src/havok_persistent_contact_refresh.cpp,matched
-00319080,24,third:havok,speed,a16 pad,,,,src/havok_pair_motion_filter.cpp,matched
+00319080,24,third:havok,speed,a16 pad,,,,src/havok_contact_factories.cpp,matched
 003190a0,107,third:havok,speed,a16 pad,,,0030ca30 00315510,src/havok_contact_constraint_lifetime.cpp,matched
 00319110,118,third:havok,speed,a16 pad,,,0031bac0 0031bb30 0031c000,src/havok_contact_constraint_lifetime.cpp,matched
 00319190,40,third:havok,speed,a16 pad,,,003190a0,src/havok_contact_constraint_lifetime.cpp,matched
@@ -12950,9 +12950,9 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0031bb30,97,third:havok,speed,a16 pad,,,00279740 0030bcc0 0030bdc0,src/havok_rigid_constraint.cpp,matched
 0031bba0,40,third:havok,speed,a16 pad,,,0031b9e0,src/havok_rigid_constraint.cpp,matched
 0031bbd0,130,third:havok,speed,a16 pad,,,0031bac0 0031bb30,src/havok_rigid_constraint.cpp,matched
-0031bc60,12,third:havok,speed,a16 pad,,,0031bc70,src/havok_contact_constraint_sizes.cpp,matched
-0031bc70,3,third:havok,speed,a16 pad,,,,src/havok_contact_constraint_removal.cpp,matched
-0031bc80,10,third:havok,speed,a16 pad,,,,src/havok_contact_constraint_removal.cpp,matched
+0031bc60,12,third:havok,speed,a16 pad,,,0031bc70,src/havok_deactivator_description.cpp,matched
+0031bc70,3,third:havok,speed,a16 pad,,,,src/havok_default_construction.cpp,matched
+0031bc80,10,third:havok,speed,a16 pad,,,,src/havok_pair_order.cpp,matched
 0031bc90,248,third:havok,speed,a16 pad,,,,src/havok_contact_constraint_removal.cpp,matched
 0031bd90,94,third:havok,speed,a16 pad,,,,src/havok_contact_constraint_sizes.cpp,matched
 0031bdf0,40,third:havok,speed,a16 pad,,,0031f620,src/havok_contact_constraint_build.cpp,matched

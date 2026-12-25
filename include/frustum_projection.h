@@ -21,8 +21,6 @@ struct color4f;
 /* Draws one of two bitmaps from the globals in an icon widget of a score row, at the widget's opacity. */
 void __fastcall score_row_draw_icon(s_text_widget_a const *widget);
 
-char *__fastcall campaign_get_next_map_path();
-
 /* Projects a sphere at unit depth unless it lies wholly behind the eye. */
 bool __fastcall view_project_sphere(const s_view *view, const point3f *point, s_bounds3d *bounds, real radius);
 

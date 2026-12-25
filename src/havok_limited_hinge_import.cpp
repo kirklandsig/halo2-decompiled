@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /GL-
-// These callbacks restore ordinary and limited hinges from saved joint descriptions.
+// Ordinary and limited hinges import settings and report their solver storage.
 #include "havok_constraint_types.h"
 #include "havok_limited_hinge_import.h"
 
@@ -21,4 +21,28 @@ void __cdecl havok_import_limited_hinge(c_havok_limited_hinge *object, s_havok_l
 void __cdecl havok_import_hinge(c_havok_hinge *object, s_havok_hinge_description const *d)
 {
 	object->import_description(d);
+}
+
+// @retail 0x313410
+s_havok_solver_result *c_havok_limited_hinge::runtime() { return results; }
+
+// @retail 0x313520
+void c_havok_limited_hinge::info(s_havok_constraint_info *o) const
+{
+	o->maximum_term_bytes = 0;
+	o->operation_bytes = 0x44;
+	o->term_bytes = 0x110;
+	o->result_count = 7;
+}
+
+// @retail 0x313c40
+s_havok_solver_result *c_havok_hinge::runtime() { return results; }
+
+// @retail 0x313c90
+void c_havok_hinge::info(s_havok_constraint_info *o) const
+{
+	o->maximum_term_bytes = 0;
+	o->operation_bytes = 0x2c;
+	o->term_bytes = 0xd0;
+	o->result_count = 5;
 }

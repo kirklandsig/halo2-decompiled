@@ -3,7 +3,7 @@
    The image's entry point is the host's own start-up code: it prepares the
    C library and runs every game file's static constructors, then calls
    main. main calls the game's own main function, retail 0x12190, the one
-   the console's start-up code enters (src/render_device.cpp). That
+   the console's start-up code enters (src/program_lifecycle.cpp). That
    function never returns on the console: it ends by handing the memory
    back and rebooting. A run under the host stops at the first name the
    image still lacks: port/link.py gives every missing function a stand-in
@@ -98,7 +98,7 @@ extern __typeof__(g_cache_file_table) g_cache_file_table __attribute__((weak));
 extern "C" void __cdecl port_link_map_given_up(char const *path, int ends) __attribute__((weak));
 extern "C" void __cdecl port_link_maps_watch(void (__cdecl *look)(void)) __attribute__((weak));
 
-void program_run();
+#include "program_lifecycle.h"
 
 #ifdef __ELF__
 extern "C" int __cdecl port_link_main(int argc, char **argv) __asm__("main");

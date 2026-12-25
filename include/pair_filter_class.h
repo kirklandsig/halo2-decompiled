@@ -4,7 +4,7 @@
 #ifndef PAIR_FILTER_CLASS_H
 #define PAIR_FILTER_CLASS_H
 #include "collision_instance_markers.h"
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include "havok_components.h"
 #include "physics_allocator.h"
 

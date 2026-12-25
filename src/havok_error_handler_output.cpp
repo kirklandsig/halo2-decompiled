@@ -5,7 +5,7 @@
 #include "havok_text_stream.h"
 #include "havok_default_error_handler.h"
 #include "havok_text_stream_flush_chained.h"
-#include "havok_convex_search_initialization.h"
+#include "havok_output_streams.h"
 
 class c_havok_error_stream_source
 {

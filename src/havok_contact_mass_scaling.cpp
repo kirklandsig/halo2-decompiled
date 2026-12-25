@@ -1,13 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* Contact mass scales limit the effect of extreme mass ratios. The game also converts
-   transforms and shader scroll speeds into the coordinates and velocities used for contacts. */
+/* Contact mass scales limit the effect of extreme mass ratios. */
 
+#include "havok_body_mass.h"
 #include "base_definitions.h"
-#include "real_math_types.h"
 #include "globals.h"
-#include <xmmintrin.h>
 #include "havok_contact_mass_scaling.h"
-#include "render_lights_shadows_sky.h"
 
 // The minimum ratio takes its value at startup.
 real g_havok_minimum_mass_ratio = g_havok_mass_ratio_floor;
@@ -28,13 +25,6 @@ bool havok_mass_ratio_is_extreme(real numerator, real denominator)
 	return false;
 }
 
-struct s_mass_definition;
-struct s_mass_owner
-{
-	byte unknown00[0x3c];
-	s_mass_definition *definition;
-	real get_mass() const;
-};
 
 struct s_havok_motion_mass_view
 {
@@ -80,84 +70,4 @@ void __cdecl havok_contact_compute_mass_scales(s_mass_owner const *a, s_mass_own
 			}
 		}
 	}
-}
-
-struct s_havok_transform
-{
-	__m128 rotation[3];
-	__m128 translation;
-};
-
-// The separate stores match the original's code.
-static __forceinline void havok_vector4_set(__m128 *vector, real x, real y, real z, real w)
-{
-	*(real volatile *)&vector->m128_f32[0] = x;
-	*(real volatile *)&vector->m128_f32[1] = y;
-	*(real volatile *)&vector->m128_f32[2] = z;
-	*(real volatile *)&vector->m128_f32[3] = w;
-}
-
-// Copies the basis and position without applying the game matrix's scale.
-// @retail 0x181f80
-void havok_transform_from_matrix(s_havok_transform *transform, transform4x3f const *matrix)
-{
-	havok_vector4_set(&transform->rotation[0], matrix->forward.i, matrix->forward.j, matrix->forward.k, 0.0f);
-	havok_vector4_set(&transform->rotation[1], matrix->left.i, matrix->left.j, matrix->left.k, 0.0f);
-	havok_vector4_set(&transform->rotation[2], matrix->up.i, matrix->up.j, matrix->up.k, 0.0f);
-	transform->translation = _mm_set_ps(0.0f, matrix->position.z, matrix->position.y, matrix->position.x);
-}
-struct s_motion_entry
-{
-	byte field_0[0xa];
-	short basis_index;
-	byte field_c[4];
-	long tag_index;
-};
-
-struct s_motion_basis
-{
-	vector3f first;
-	vector3f second;
-};
-
-struct s_motion_globals_view
-{
-	byte field_0[0x10];
-	s_motion_entry *entries;
-	byte field_14[0xb4 - 0x14];
-	long basis_count;
-	s_motion_basis *bases;
-};
-
-// The surface moves opposite the shader scroll along each material basis vector.
-// @retail 0x181db0
-bool structure_get_surface_velocity(long index, vector3f *result)
-{
-	s_motion_entry *entry = &((s_motion_globals_view *)g_loaded_level_section)->entries[index];
-	s_motion_globals_view *globals = (s_motion_globals_view *)g_loaded_level_section;
-	bool valid = false;
-	if (entry->basis_index != NONE && globals->basis_count > entry->basis_index)
-	{
-		s_motion_basis *basis = &globals->bases[entry->basis_index];
-		real first, second;
-		valid = shader_get_scroll_speeds(entry->tag_index, 0, &first, &second);
-		if (!valid)
-			valid = shader_get_scroll_speeds(entry->tag_index, 1, &first, &second);
-		if (valid)
-		{
-			first = 0.0f - first;
-			vector3f a, b;
-			a.i = basis->first.i * first;
-			a.j = basis->first.j * first;
-			a.k = basis->first.k * first;
-			second = 0.0f - second;
-			b.i = basis->second.i * second;
-			b.j = basis->second.j * second;
-			b.k = basis->second.k * second;
-			result->i = b.i + a.i;
-			result->j = b.j + a.j;
-			result->k = b.k + a.k;
-		}
-	}
-	return valid;
 }

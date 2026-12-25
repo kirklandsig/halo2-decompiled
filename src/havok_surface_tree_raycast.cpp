@@ -4,24 +4,11 @@
 
 #include <xmmintrin.h>
 #include "havok_text_stream.h"
-#include "havok_convex_search_initialization.h"
+#include "havok_output_streams.h"
 
 struct s_havok_shape_ray;
 struct s_havok_ray_body;
 class c_query_callback;
-
-// The walk reports unknown commands on the first standard output and flushes it before stopping.
-class c_havok_output_stream_source
-{
-public:
-	virtual void slot_0() {}
-	virtual c_havok_text_stream *slot_1() { return 0; }
-};
-
-struct c_havok_text_stream_flush_view
-{
-	long havok_text_stream_flush_target();
-};
 
 static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 

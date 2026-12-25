@@ -3,6 +3,7 @@
    breakable surfaces of the level. */
 
 #include "base_definitions.h"
+#include "array_construction.h"
 #include "globals.h"
 #include "havok_components.h"
 #include "collision_damage_entry.h"
@@ -12,7 +13,7 @@
 #include "damage.h"
 #include "breakable_surface_destruction.h"
 #include "biped_platform_contact.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "impact_damage_events.h"
 #include "fullscreen_passes.h"
 
@@ -72,8 +73,6 @@ struct s_world_collision
 };
 
 struct s_damage_event;
-typedef void *(__fastcall *constructor_proc)(void *);
-void __stdcall vector_constructor_iterator(void *array, unsigned size, int count, constructor_proc constructor);
 
 inline s_collision_object *collision_object_get(long object_index)
 {

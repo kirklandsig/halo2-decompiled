@@ -4,6 +4,7 @@
    also makes the cache that holds the vertices of the decals. */
 
 #include "handles_storage.h"
+#include "havok_bsp_references.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>

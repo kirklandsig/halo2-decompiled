@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* The behavior that carries out a command script (4), the aim of the path recovery (0x81), the lookup of a
-   running behavior on the actor's stack, and the intersection of two sets of behavior types. Unlike the
-   functions in actor_behavior.cpp, these are built without SSE. */
+/* The behavior that carries out a command script (4), the aim of the path recovery (0x81), and the lookup of a
+   running behavior on the actor's stack. These functions are built without SSE, unlike the functions
+   in actor_behavior.cpp. */
 
 #include "base_definitions.h"
 #include "ai_clumps.h"
@@ -164,18 +164,5 @@ void __stdcall actor_behavior_path_recovery_update_controls(long actor_index, lo
 			actor->aiming_direction_type = 2;
 			actor->wants_to_fire = 1;
 		}
-	}
-}
-
-/* Keeps the bits that are set in both a and b. bit_count is rounded up to whole dwords. */
-// @retail 0x1c2330
-void bit_vector_intersect(dword *result, dword *a, dword *b, long bit_count)
-{
-	long count = (bit_count + 31) >> 5;
-	long i;
-
-	for (i = 0; i < count; i++)
-	{
-		result[i] = a[i] & b[i];
 	}
 }

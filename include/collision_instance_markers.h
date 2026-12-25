@@ -3,7 +3,7 @@
 
 #ifndef COLLISION_INSTANCE_MARKERS_H
 #define COLLISION_INSTANCE_MARKERS_H
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 
 /* The base of the shapes in this file. The queries that they do not support stop the program at a breakpoint
    instruction. */

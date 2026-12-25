@@ -13,7 +13,7 @@
 #include "vector_magnitudes.h"
 #include "bit_vector.h"
 #include "marker_search.h"
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include "game_engine_markers.h"
 #include "map_marker_lists.h"
 #include "multiplayer_mode_classes.h"

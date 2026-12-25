@@ -6,11 +6,11 @@
 #include "base_definitions.h"
 #include "bit_vector.h"
 #include "globals.h"
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include "counted_reference_objects.h"
 #include "simulation_object_correction_choice.h"
 #include "simulation_entity_create.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "impacts.h"
 
 // @retail 0xa9f20 deleting c_reference_object

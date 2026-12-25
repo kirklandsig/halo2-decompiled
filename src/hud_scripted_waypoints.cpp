@@ -12,7 +12,7 @@
 #include "local_player_lookup.h"
 #include "unit_object_type.h"
 #include "object_queries.h"
-#include "render_light_setup.h"
+#include "object_bounds.h"
 #include "hud_nav_point_visibility.h"
 
 /* A target is a cutscene flag (0) or an object (1), with NONE marking a free slot. */

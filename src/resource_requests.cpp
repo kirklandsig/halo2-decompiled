@@ -28,7 +28,7 @@
 #include "texture_cache_bitmaps.h"
 #include "resource_requests.h"
 #include "camera_observer_motion.h"
-#include "particle_death_and_bsp_shapes.h"
+#include "collision_bsp_shape_construction.h"
 #include "structure_cluster_portals.h"
 #include "matrix4x3.h"
 #include "matrix_products.h"

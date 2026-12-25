@@ -9,7 +9,7 @@
 #include <xtl.h>
 #include <string.h>
 #include "cache_copy_globals.h"
-#include "disc_error_overlay.h"
+#include "cache_file_reads.h"
 #include "cache_file_cleanup.h"
 #include "cache_file_size_limits.h"
 #include "cache_copy_requests.h"

@@ -57,7 +57,7 @@
 #include "multiplayer_score_tracking.h"
 #include "vector_angle_and_perpendicular.h"
 #include "ai.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "simulation_objects.h"
 #include "object_deletion.h"
 #include "polygon_clip_and_projection.h"

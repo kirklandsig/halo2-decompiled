@@ -1090,3 +1090,18 @@ void __stdcall particle_systems_queue_for_view(bool view_pass)
         index = data_datum_index(systems, record_pool_get_next_used_index(systems, next_index));
     }
 }
+
+struct s_flag_holder
+{
+	byte unknown00[0x16];
+	byte flag16_0 : 1;
+	byte flag16_1 : 1;
+	byte emits_only_when_empty : 1;
+};
+
+// Tells whether an emitter makes no new particles while earlier ones are still alive.
+// @retail 0x173b80
+long particle_definition_emits_only_when_empty(s_flag_holder *holder)
+{
+	return holder->emits_only_when_empty;
+}

@@ -8,7 +8,7 @@
 /* This 0x24-byte record locates a block in the cache file and identifies its owner. cache_block_index
    is NONE until memory is assigned. Bit 2 of flags marks a queued request. Once fixup_group_apply
    has fixed the pointers, runtime_linked is true. The fixup code reads the start of this record as
-   s_fixup_group (timing_counters_and_fixups.h). */
+   s_fixup_group (geometry_fixups.h). */
 struct s_geometry_block_info
 {
 	long block_offset;

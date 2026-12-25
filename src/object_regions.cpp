@@ -15,7 +15,7 @@
 #include "partition_noncolliding_storage.h"
 #include "simulation_entity_create.h"
 #include "effect_instances.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "render_model_nodes_and_permutations.h"
 #include "havok_component_closest_point.h"
 #include "object_render_cache.h"
