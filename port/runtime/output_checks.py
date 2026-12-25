@@ -401,7 +401,7 @@ def gamepad_line_checks(output, errors, mode):
     if (mode or "").startswith("switch"):
         said = [len(re.findall(r"port runtime: gamepads: (?:a|the) Switch Pro Controller \(057e:2009\) " + words, errors)) for words in (
             r"plays in port \d", "is plugged in and does not answer", "takes nothing for its motors", "")]
-        wanted = {"switch": [4, 0, 0, 4], "switch-silent": [5, 1, 1, 7], "switch-end": [2, 0, 0, 2], "switch-crash": [2, 0, 0, 2]}[mode]
+        wanted = {"switch": [4, 0, 0, 4], "switch-open": [1, 0, 0, 2], "switch-silent": [6, 1, 1, 8], "switch-end": [2, 0, 0, 2], "switch-crash": [2, 0, 0, 2]}[mode]
         return [("PASS" if said == wanted else "FAIL", "port_report_pads_search",
                  "what is said of the pads (it plays: %d, it does not answer: %d, its motors are kept: %d, all lines: %d)" % tuple(said))]
     if (mode or "").startswith("halves"):
@@ -413,7 +413,7 @@ def gamepad_line_checks(output, errors, mode):
             r"a Joy-Con \(057e:2006\) is there beside an Xbox pad",
             r"the Joy-Con \(057e:2006\) in port 2 is shown to Windows as an Xbox pad too",
             r"nothing comes from the Joy-Con \(057e:20\w\w\) any more", "")]
-        wanted = {"halves": [9, 7, 0, 0, 0, 0, 2, 18], "halves-grip": [2, 2, 1, 1, 0, 0, 0, 6], "halves-beside": [1, 1, 0, 0, 1, 1, 0, 4]}[mode]
+        wanted = {"halves": [16, 11, 0, 0, 0, 0, 3, 30], "halves-grip": [2, 2, 1, 1, 0, 0, 0, 6], "halves-beside": [1, 1, 0, 0, 1, 1, 0, 4]}[mode]
         return [("PASS" if said == wanted else "FAIL", "port_report_pads_search", "what is said of the halves (one waits: %d, two "
                  "play: %d, a side of the grip is silent: %d, a half is: %d, they may be an Xbox pad: %d, they are one: %d, one fell silent: %d, all lines: %d)"
                  % tuple(said))]
@@ -428,9 +428,9 @@ def gamepad_line_checks(output, errors, mode):
             ("it refuses them", r"the PlayStation gamepad \(054c:(?:09cc|0ce6)\) refuses what its motors are sent"),
             ("it fell silent", r"nothing comes from the PlayStation gamepad \(054c:0ce6\) any more"))]
         wanted = {"playstation": [6, 0, 0, 0, 0, 1, 1, 0], "playstation-beside": [5, 3, 1, 0, 0, 0, 0, 0],
-                  "playstation-form": [1, 0, 0, 1, 0, 0, 0, 0], "playstation-wireless": [5, 0, 0, 0, 0, 0, 0, 1],
+                  "playstation-form": [1, 0, 0, 1, 0, 0, 0, 0], "playstation-wireless": [6, 0, 0, 0, 0, 0, 0, 2],
                   "playstation-crash": [1, 0, 0, 0, 0, 0, 0, 0], "playstation-kept": [1, 0, 0, 0, 0, 0, 0, 0],
-                  "playstation-adapter": [3, 0, 0, 0, 0, 0, 0, 0], "playstation-busy": [3, 0, 0, 0, 0, 0, 1, 0]}[mode]
+                  "playstation-adapter": [3, 0, 0, 0, 0, 0, 0, 0], "playstation-busy": [4, 0, 0, 0, 0, 0, 1, 1]}[mode]
         return [("PASS" if [n for _, n in said] == wanted else "FAIL", "port_report_pads_search",
                  "what is said of the pads (%s)" % ", ".join("%s: %d" % one for one in said))]
     if mode == "others":

@@ -39,8 +39,8 @@ fake_gamepad port_fake_gamepads[4];
 void (__cdecl *port_fake_motor_hook)(unsigned long number, unsigned short left, unsigned short right);
 /* set by the test in its "taps" way: called where a library may take a
    while, before it says that a number has no gamepad (motors 0) and before
-   it takes motor speeds (1) */
-void (__cdecl *port_fake_slow_hook)(int motors);
+   it takes motor speeds (1) or reads a connected pad (2) */
+void (__cdecl *port_fake_slow_hook)(int call);
 
 unsigned long __stdcall port_fake_get_state(unsigned long number, fake_state *state)
 {
@@ -54,6 +54,8 @@ unsigned long __stdcall port_fake_get_state(unsigned long number, fake_state *st
 			port_fake_slow_hook(0);
 		return FAKE_NOT_CONNECTED;
 	}
+	if (port_fake_slow_hook)
+		port_fake_slow_hook(2);
 	/* the packet number never changes: the backend must not need it */
 	state->packet = 0;
 	state->buttons = pad.buttons;
@@ -156,6 +158,12 @@ struct fake_joy_caps
 
 unsigned int __stdcall port_fake_joy_caps(unsigned long id, fake_joy_caps *caps, unsigned int size)
 {
+	if (id < 16 && port_fake_joypads[id].checking)
+	{
+		port_fake_joypads[id].checking = 2;
+		while (port_fake_joypads[id].checking)
+			port_fake_wait_hook();
+	}
 	if (id >= 16 || !port_fake_joypads[id].plugged_in || size != sizeof(*caps) || size != 404)
 		return 165;
 	caps->maker = port_fake_joypads[id].maker;
@@ -309,13 +317,13 @@ static void fake_switch_state(const fake_switch_pad &pad, volatile unsigned char
 
 /* an answer to an order: the pad's state, whether the order was done, the
    order again, and MORE */
-static void fake_switch_answers(fake_switch_pad &pad, unsigned char order, const volatile unsigned char *more, int size)
+static void fake_switch_answers(fake_switch_pad &pad, unsigned char order, const volatile unsigned char *more, int size, bool done = true)
 {
 	for (int i = 0; i < 64; i++)
 		pad.answers[i] = 0;
 	pad.answers[0] = 0x21;
 	fake_switch_state(pad, pad.answers);
-	pad.answers[13] = 0x80;
+	pad.answers[13] = done ? 0x80 : 0;
 	pad.answers[14] = order;
 	for (int i = 0; i < size; i++)
 		pad.answers[15 + i] = more[i];
@@ -372,6 +380,12 @@ static bool fake_switch_order(fake_switch_pad &pad, unsigned char order, unsigne
 		order == 0x03 && (what == 0x30 || (what == 0x3f && pad.wireless));
 	if (pad.mute)
 		return right;
+	if (pad.reject == order)
+	{
+		pad.reject = 0;
+		fake_switch_answers(pad, order, 0, 0, false);
+		return right;
+	}
 	pad.motors_on |= order == 0x48;
 	if (order == 0x30)
 		pad.lamps = what;
@@ -511,6 +525,13 @@ void *__stdcall port_fake_open(const unsigned short *path, unsigned long access,
 		const bool out = access == 0x40000000ul;
 		if (!pad.here || share != 3 || how != 3 || (!out && access != 0x80000000ul) || (out && pad.out_kept))
 			return (void *)-1;
+		if (!out && pad.opening)
+		{
+			pad.opening = 2;
+			while (pad.opening)
+				port_fake_wait_hook();
+			return (void *)-1;
+		}
 		__atomic_add_fetch(out ? &pad.out_opened : &pad.opened, 1, __ATOMIC_SEQ_CST);
 		return (void *)((out ? FAKE_SWITCH_OUT : FAKE_SWITCH) + i);
 	}
@@ -728,6 +749,8 @@ long __stdcall port_fake_value(int kind, unsigned short page, unsigned short gro
 	if (kind || page != 1 || group || (unsigned long)told - FAKE_TOLD >= FAKE_REPORT_PADS ||
 		length != fake_length((int)((unsigned long)told - FAKE_TOLD)))
 		return FAKE_WRONG;
+	if (report[0] == 0x11 && !(report[1] & 0x80))
+		port_fake_report_pads[(unsigned long)told - FAKE_TOLD].sound_lookups++;
 	if (report[0] != 1)
 		return FAKE_OTHER_REPORT;
 	for (int i = 0; i < 7; i++)

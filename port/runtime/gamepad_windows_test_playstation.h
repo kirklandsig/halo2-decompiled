@@ -184,7 +184,7 @@ static void check_report_motors()
 	port_gamepad_away(0);
 	TEST_CHECK("port_gamepad_away", "and run again behind it", report_motors_reach(0, 0xff, 0x40));
 	port_gamepad_stop_rumble();
-	TEST_CHECK("port_gamepad_stop_rumble", "stops them before it returns", one.strong == 0 && one.weak == 0 && one.wrong == 0);
+	TEST_CHECK("port_gamepad_stop_rumble", "stops both motors", report_motors_reach(0, 0, 0) && one.wrong == 0);
 }
 
 /* a PlayStation 4 pad beside it, which takes no reports after a while, and
@@ -558,9 +558,15 @@ static void run_wireless_pad(int number, int port)
 	{
 		set_report(number, 128, 128, 128, 128, 0, 0, 8, 2);
 		reports_pass(number);
+		const long before_sound = one.reads;
 		one.sound_only = 1;
 		set_report(number, 128, 128, 128, 128, 0, 0, 8, 1);
 		reports_pass(number);
+		const DWORD start = GetTickCount();
+		while (one.reads < before_sound + 510 && GetTickCount() - start < 15000)
+			Sleep(10);
+		TEST_CHECK("ReadFile", "over 500 sound reports without asking the library for buttons",
+			one.reads >= before_sound + 510 && !one.sound_lookups);
 		TEST_CHECK("XInputGetState", "a report that has sound alone changes nothing", read_state(pad) && buttons_are(0, 0, 0xff));
 		one.sound_only = 0;
 	}
@@ -606,9 +612,28 @@ static int run_playstation_wireless(const char *, void *library)
 		g_report_pads[0].writes == writes);
 	if (pad)
 		XInputClose(pad);
+	g_report_pads[0].own_form = 0;
 	g_report_pads[0].silent = 0;
 	TEST_CHECK("XGetDeviceChanges", "and has it again with its next report, and its motors are stopped", changes_are(1, 0) && runs &&
 		report_motors_reach(0, 0, 0));
+	/* A pending rumble must be taken back even if the last input came
+	   before the write. */
+	fake_report_pad &one = g_report_pads[0];
+	pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	reports_pass(0);
+	one.silent = 1;
+	one.busy = 1;
+	if (pad)
+		rumble(pad, 0x3000, 0x4000, &feedback);
+	Sleep(150);
+	const bool pending = one.on_its_way != NULL;
+	TEST_CHECK("CancelIoEx", "a second silence takes back a pending rumble", pending && changes_are(0, 1) &&
+		nothing_changes(100) && one.taken_back == 1 && !one.on_its_way);
+	one.busy = 0;
+	one.silent = 0;
+	if (pad)
+		XInputClose(pad);
+	TEST_CHECK("XGetDeviceChanges", "the pad returns again", changes_are(1, 0));
 	/* on a cable a pad need not tell of what stays the same */
 	report_pad_in(1);
 	const bool there = changes_are(4, 0);
@@ -713,6 +738,14 @@ static int run_playstation_busy(const char *, void *library)
 		one.writes == after && one.wrong == 0);
 	reports_pass(0);
 	TEST_CHECK("XInputGetState", "it still plays", read_state(a));
+	one.silent = 1;
+	const bool gone = changes_are(0, 1);
+	one.busy = 0;
+	one.silent = 0;
+	TEST_CHECK("XGetDeviceChanges", "a pad that refused three writes still leaves and returns", gone && changes_are(1, 0));
+	rumble(a, 0x5000, 0x3000, &first);
+	TEST_CHECK("WriteFile", "the returning pad can rumble again", report_motors_reach(0, 0x50, 0x30));
+
 	/* and the end does not wait for one that is busy */
 	rumble(b, 0x6000, 0x3000, &second);
 	report_motors_reach(2, 0x60, 0x30);

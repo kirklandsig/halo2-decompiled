@@ -37,7 +37,7 @@ static bool joypad_buttons(HANDLE pad, int id, const joypad_button *buttons, int
 	for (int i = 0; i < count; i++)
 	{
 		g_joypads[id].buttons = 1ul << buttons[i].number;
-		if (read_state(pad) && buttons_are(buttons[i].digital, buttons[i].analog, 0xff))
+		if (sample_and_read(pad) && buttons_are(buttons[i].digital, buttons[i].analog, 0xff))
 			continue;
 		printf("NOTE wrong for button %d: digital %04x\n", buttons[i].number, g_state.Gamepad.wButtons);
 		right = false;
@@ -46,13 +46,13 @@ static bool joypad_buttons(HANDLE pad, int id, const joypad_button *buttons, int
 	for (int i = 0; i < 8; i++)
 	{
 		g_joypads[id].direction = directions[i].angle;
-		if (read_state(pad) && buttons_are(directions[i].digital, -1, 0))
+		if (sample_and_read(pad) && buttons_are(directions[i].digital, -1, 0))
 			continue;
 		printf("NOTE wrong for the direction %lu: digital %04x\n", directions[i].angle, g_state.Gamepad.wButtons);
 		right = false;
 	}
 	g_joypads[id].direction = 0xffff;
-	return read_state(pad) && buttons_are(0, -1, 0) && right;
+	return sample_and_read(pad) && buttons_are(0, -1, 0) && right;
 }
 
 /* a pad's four stick axes, each alone at every 257th place, which is every
@@ -68,7 +68,7 @@ static bool joypad_sticks(HANDLE pad, int id, const int axes[4])
 			/* down and left are the calls' low ends; the game's up is positive */
 			const long want = i & 1 ? 32767 - raw : raw - 32768;
 			g_joypads[id].axis[axes[i]] = raw;
-			bool good = read_state(pad) && *read[i] == want;
+			bool good = sample_and_read(pad) && *read[i] == want;
 			for (int k = 0; k < 4; k++)
 				good = good && (k == i || *read[k] == 0 || *read[k] == -1);
 			if (!good && right)
@@ -116,7 +116,7 @@ static int run_with_joypads(const char *, void *library)
 	{
 		g_joypads[3].axis[4] = raw;
 		g_joypads[3].axis[5] = 65535 - raw;
-		pulls = pulls && read_state(pad) && g_state.Gamepad.bAnalogButtons[6] == trigger_place(raw / 257) &&
+		pulls = pulls && sample_and_read(pad) && g_state.Gamepad.bAnalogButtons[6] == trigger_place(raw / 257) &&
 			g_state.Gamepad.bAnalogButtons[7] == trigger_place(255 - raw / 257);
 	}
 	g_joypads[3].axis[4] = g_joypads[3].axis[5] = 0;
@@ -158,10 +158,10 @@ static int run_with_joypads(const char *, void *library)
 	static const int other_sticks[] = {0, 1, 2, 5};
 	bool order = pad != NULL && joypad_sticks(pad, 11, other_sticks);
 	g_joypads[11].axis[3] = 65535;
-	order = order && read_state(pad) && buttons_are(0, 6, 0xff);
+	order = order && sample_and_read(pad) && buttons_are(0, 6, 0xff);
 	g_joypads[11].axis[3] = 0;
 	g_joypads[11].axis[4] = 65535;
-	order = order && read_state(pad) && buttons_are(0, 7, 0xff);
+	order = order && sample_and_read(pad) && buttons_are(0, 7, 0xff);
 	g_joypads[11].axis[4] = 0;
 	TEST_CHECK("XInputGetState", "and its stick and triggers are right with the calls' last axes in another order", order);
 
@@ -173,7 +173,7 @@ static int run_with_joypads(const char *, void *library)
 	wait_for_changes(4, 0, 2000, &seen_in, &seen_out);
 	TEST_CHECK("XGetDeviceChanges", "which brings it into the third port", seen_in == 4 && !seen_out);
 	HANDLE third = XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL);
-	TEST_CHECK("XInputGetState", "with that button down", third != NULL && read_state(third) && buttons_are(0, 0, 0xff));
+	TEST_CHECK("XInputGetState", "with that button down", third != NULL && sample_and_read(third) && buttons_are(0, 0, 0xff));
 	set_buttons(0, 0);
 	g_fake[0].plugged_in = 0;
 	wait_for_changes(0, 4, 2000, &seen_in, &seen_out);
@@ -184,6 +184,32 @@ static int run_with_joypads(const char *, void *library)
 	XInputClose(second);
 	XInputClose(pad);
 	port_gamepad_stop_rumble();
+	return test_done();
+}
+
+/* The search has counted one pad and is looking for the other.
+   Unplug and return the first while Windows answers about number 0. */
+static int run_joypad_search(const char *, void *library)
+{
+	if (!joypads_there(library) || !reports_can_be_read(library))
+		return 1;
+	joypad_in(3, 0x054c, 0x0ce6, FAKE_HAS_ALL);
+	*g_listed = FAKE_LIST_DUALSENSE;
+	XInitDevices(3, g_device_types);
+	const bool first = changes_are(1, 0);
+	g_joypads[0].checking = 1;
+	joypad_in(5, 0x057e, 0x2009, FAKE_HAS_U | FAKE_HAS_V | FAKE_HAS_DIRECTION);
+	*g_listed |= FAKE_LIST_SWITCH;
+	const DWORD start = GetTickCount();
+	while (g_joypads[0].checking == 1 && GetTickCount() - start < 5000)
+		Sleep(10);
+	g_joypads[3].plugged_in = 0;
+	const bool gone = changes_are(0, 1);
+	g_joypads[3].plugged_in = 1;
+	g_joypads[0].checking = 0;
+	TEST_CHECK("XGetDeviceChanges", "the search finds the new pad without counting the first twice",
+		first && gone && changes_are(1, 0) && g_joypads[5].state_calls);
+	TEST_CHECK("XGetDeviceChanges", "the next search brings the returning pad in too", changes_are(2, 0));
 	return test_done();
 }
 
@@ -204,7 +230,10 @@ static int run_with_forms(const char *, void *library)
 	g_joypads[6].axis[4] = 65535;
 	for (int i = 1; i < 6; i++)
 		g_joypads[9].axis[i] = 65535; /* the wheel's pedals */
-	*g_listed = FAKE_LIST_OTHER_MAKERS;
+	/* The report reader sees a Switch before the joystick calls are loaded. */
+	if (!reports_can_be_read(library))
+		return 1;
+	*g_listed = FAKE_LIST_OTHER_MAKERS | FAKE_LIST_SWITCH_1;
 	XInitDevices(3, g_device_types);
 	wait_for_changes(3, 0, 3500, &seen_in, &seen_out);
 	TEST_CHECK("XGetDeviceChanges", "of two pads with a PlayStation 4 pad's form and a wheel the pad that rests is in a port", seen_in == 1 && !seen_out);
@@ -215,12 +244,12 @@ static int run_with_forms(const char *, void *library)
 	static const int sticks[] = {0, 1, 2, 3};
 	TEST_CHECK("XInputGetState", "and its sticks", joypad_sticks(pad, 3, sticks));
 	g_joypads[3].axis[4] = 65535;
-	bool pulls = read_state(pad) && buttons_are(0, 6, 0xff);
+	bool pulls = sample_and_read(pad) && buttons_are(0, 6, 0xff);
 	g_joypads[3].axis[4] = 0;
 	g_joypads[3].axis[5] = 65535;
-	pulls = pulls && read_state(pad) && buttons_are(0, 7, 0xff);
+	pulls = pulls && sample_and_read(pad) && buttons_are(0, 7, 0xff);
 	g_joypads[3].axis[5] = 0;
-	TEST_CHECK("XInputGetState", "and its triggers", pulls && read_state(pad) && buttons_are(0, -1, 0));
+	TEST_CHECK("XInputGetState", "and its triggers", pulls && sample_and_read(pad) && buttons_are(0, -1, 0));
 	g_joypads[6].axis[4] = 0;
 	wait_for_changes(2, 0, 4000, &seen_in, &seen_out);
 	TEST_CHECK("XGetDeviceChanges", "the other one is in the next port once its trigger is let go", seen_in == 2 && !seen_out);
@@ -330,7 +359,7 @@ static int run_with_twins(const char *, void *library)
 	wait_for_changes(0, 0, 200, &seen_in, &seen_out);
 	TEST_CHECK("XGetDeviceChanges", "its presses, which come from both, bring no second player", !seen_in && !seen_out);
 	set_buttons(1, FAKE_B);
-	TEST_CHECK("XInputGetState", "the game reads it as the library gives it", pad != NULL && read_state(pad) && buttons_are(0, 1, 0xff));
+	TEST_CHECK("XInputGetState", "the game reads it as the library gives it", pad != NULL && sample_and_read(pad) && buttons_are(0, 1, 0xff));
 	set_buttons(1, 0);
 	/* the program that showed it a second time ends */
 	g_fake[1].plugged_in = 0;
@@ -339,7 +368,7 @@ static int run_with_twins(const char *, void *library)
 	XInputClose(pad);
 	pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
 	g_joypads[3].buttons = 4;
-	TEST_CHECK("XInputGetState", "and plays", pad != NULL && read_state(pad) && buttons_are(0, 1, 0xff));
+	TEST_CHECK("XInputGetState", "and plays", pad != NULL && sample_and_read(pad) && buttons_are(0, 1, 0xff));
 	g_joypads[3].buttons = 0;
 	XInputClose(pad);
 	/* and starts again: the one that comes second is the library's now */
@@ -376,28 +405,28 @@ static int run_with_maps(const char *, void *library)
 	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
 	/* a:b6,b:b1,lefttrigger:+a2,righttrigger:-a2,leftx:a0,lefty:a1~,dpup:-a3,dpdown:+a3,back:h0.1 */
 	g_joypads[0].buttons = 1 << 6;
-	bool right = pad != NULL && read_state(pad) && buttons_are(0, 0, 0xff);
+	bool right = pad != NULL && sample_and_read(pad) && buttons_are(0, 0, 0xff);
 	g_joypads[0].buttons = 1 << 2;
-	right = right && read_state(pad) && buttons_are(0, -1, 0);
+	right = right && sample_and_read(pad) && buttons_are(0, -1, 0);
 	g_joypads[0].buttons = 0;
 	TEST_CHECK("XInputGetState", "its buttons are the line's", right);
 	g_joypads[0].axis[2] = 65535;
-	right = read_state(pad) && buttons_are(0, 6, 0xff);
+	right = sample_and_read(pad) && buttons_are(0, 6, 0xff);
 	g_joypads[0].axis[2] = 0;
-	right = right && read_state(pad) && buttons_are(0, 7, 0xff);
+	right = right && sample_and_read(pad) && buttons_are(0, 7, 0xff);
 	g_joypads[0].axis[2] = 32768;
-	TEST_CHECK("XInputGetState", "two triggers on the halves of one axis", right && read_state(pad) && buttons_are(0, -1, 0));
+	TEST_CHECK("XInputGetState", "two triggers on the halves of one axis", right && sample_and_read(pad) && buttons_are(0, -1, 0));
 	g_joypads[0].axis[3] = 0;
-	right = read_state(pad) && buttons_are(1, -1, 0);
+	right = sample_and_read(pad) && buttons_are(1, -1, 0);
 	g_joypads[0].axis[3] = 65535;
-	right = right && read_state(pad) && buttons_are(2, -1, 0);
+	right = right && sample_and_read(pad) && buttons_are(2, -1, 0);
 	g_joypads[0].axis[3] = 32768;
 	g_joypads[0].direction = 0;
-	right = right && read_state(pad) && buttons_are(0x20, -1, 0);
+	right = right && sample_and_read(pad) && buttons_are(0x20, -1, 0);
 	g_joypads[0].direction = 0xffff;
 	TEST_CHECK("XInputGetState", "a direction pad that is an axis, a button that is a direction", right);
 	g_joypads[0].axis[1] = 0;
-	TEST_CHECK("XInputGetState", "an axis turned round", read_state(pad) && g_state.Gamepad.sThumbLY == -32768);
+	TEST_CHECK("XInputGetState", "an axis turned round", sample_and_read(pad) && g_state.Gamepad.sThumbLY == -32768);
 	XInputClose(pad);
 	joypad_in(1, 0x054c, 0x0ce6, FAKE_HAS_ALL);
 	joypad_in(2, 0x057e, 0x2009, FAKE_HAS_U | FAKE_HAS_V | FAKE_HAS_DIRECTION);
@@ -405,8 +434,17 @@ static int run_with_maps(const char *, void *library)
 	wait_for_changes(0, 0, 3000, &seen_in, &seen_out);
 	TEST_CHECK("XGetDeviceChanges", "a pad that another program keeps for itself is in none", seen_in == 2 && !seen_out);
 	pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
+	g_joypads[1].axis[0] = 65535;
 	g_joypads[1].buttons = 1 << 2;
-	TEST_CHECK("XInputGetState", "a line of the player's goes before the port's own", pad != NULL && read_state(pad) && buttons_are(0, 0, 0xff));
+	TEST_CHECK("XInputGetState", "a line of the player's goes before the port's own", pad != NULL && sample_and_read(pad) && buttons_are(0, 0, 0xff));
+	g_joypads[1].buttons = 0;
+	g_joypads[1].axis[0] = 40959;
+	right = sample_and_read(pad) && buttons_are(0, 6, 191);
+	g_joypads[1].axis[0] = 24576;
+	right = right && sample_and_read(pad) && buttons_are(0, 7, 191);
+	g_joypads[1].axis[0] = 65535;
+	TEST_CHECK("XInputGetState", "each half reversed within its own travel, the other trigger up",
+		right && sample_and_read(pad) && buttons_are(0, -1, 0));
 	XInputClose(pad);
 	port_gamepad_stop_rumble();
 	return test_done();

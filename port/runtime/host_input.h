@@ -78,9 +78,9 @@ void PORT_HOST_CALL port_gamepad_rumble(int port, unsigned short *left, unsigned
    before_read(port) runs just before the game's XInputGetState copies that
    port's state, so the game reads the device as it is at that moment (the
    backend calls port_gamepad_set_state, or port_gamepad_disconnect when it
-   finds the gamepad gone); send_rumble() sends every port's motor speeds
-   to the devices before it returns. Call it before plugging a gamepad
-   in. */
+   finds the gamepad gone). The runtime calls send_rumble() on a change
+   of focus or a stop. On Windows the worker sends the speeds except
+   at exit. Set these calls before plugging a gamepad in. */
 void PORT_HOST_CALL port_gamepad_backend_calls(void (PORT_HOST_CALL *before_read)(int port),
 	void (PORT_HOST_CALL *send_rumble)(void));
 /* A call before a read kept for one port (NULL takes it away), for a
@@ -123,7 +123,8 @@ void PORT_HOST_CALL port_gamepad_away(unsigned ports);
 int PORT_HOST_CALL port_gamepad_lend(int port, unsigned short buttons, const unsigned char analog[8],
 	short left_x, short left_y, short right_x, short right_y);
 /* every motor off: zeroes the speeds the game asked for in all four ports
-   and has the backend send them before the call returns. For the way out
+   and at exit has the backend send them before the call returns.
+   On Windows an earlier stop goes through the worker. For the way out
    of the program: a host may leave a gamepad's motors running after the
    program that started them has ended. The runtime calls it itself when
    the program ends through exit (the first XInitDevices registers it with
@@ -156,8 +157,8 @@ int PORT_HOST_CALL port_evdev_attach(int fd);
    starts with the game's XInitDevices, loads the system's gamepad library
    at run time (HALO2_PORT_GAMEPAD_LIBRARY names another one with the same
    two calls; HALO2_PORT_GAMEPADS=0 turns the backend off), plugs each
-   gamepad the library reports into a free port, reads it when the game
-   does and sends the motor speeds the game asks for. PlayStation pads, the
+   gamepad the library reports into a free port, polls it every 8 ms
+   and sends the motor speeds the game asks for. PlayStation pads, the
    Switch Pro Controller and the Joy-Con, which the library does not report,
    are read by their own reports (gamepad_reports.c), and any other pad that
    the player has a map for through the system's joystick calls

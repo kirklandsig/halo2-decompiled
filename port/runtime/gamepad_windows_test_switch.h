@@ -205,7 +205,7 @@ static void check_switch_motors(HANDLE pad)
 	port_gamepad_away(0);
 	TEST_CHECK("port_gamepad_away", "and run again behind it", switch_motors_reach(0, 0, 100));
 	port_gamepad_stop_rumble();
-	TEST_CHECK("port_gamepad_stop_rumble", "stops them before it returns", one.left_step == 0 && one.right_step == 0 && one.wrong == 0);
+	TEST_CHECK("port_gamepad_stop_rumble", "stops both motors", switch_motors_reach(0, 0, 0) && one.wrong == 0);
 	Sleep(700);
 	const long stops = one.motor_reports;
 	Sleep(400);
@@ -366,6 +366,11 @@ static int run_switch_silent(const char *, void *library)
 		rumble(pad, 0x4000, 0x4000, &feedback);
 	Sleep(100);
 	TEST_CHECK("XInputSetState", "without its motors", one.writes == 0);
+	one.quiet = 1;
+	const bool gone = changes_are(0, 1);
+	one.quiet = 0;
+	TEST_CHECK("XGetDeviceChanges", "even without a writer, silence takes the pad out until its reports resume",
+		gone && changes_are(1, 0) && one.writes == 0);
 	/* a measure that cannot be: the common one too */
 	switch_pad_out(0);
 	wait_for_changes(0, 1, 5000, &seen_in, &seen_out);
@@ -376,6 +381,31 @@ static int run_switch_silent(const char *, void *library)
 		one.makers[i] = 0xff;
 	wait_for_changes(1, 0, 6000, &seen_in, &seen_out);
 	TEST_CHECK("XInputGetState", "and so does one that was never measured", seen_in == 1 && pad && switch_sticks(pad, 0, switch_common));
+	return test_done();
+}
+
+/* A pad goes and comes back at the same path. While Windows is still
+   opening it, the sender must leave it alone. */
+static int run_switch_open(const char *, void *library)
+{
+	if (!switch_pads_there(library))
+		return 1;
+	fake_switch_pad &one = g_switch_pads[0];
+	one.wireless = 1;
+	switch_pad_in(0);
+	XInitDevices(3, g_device_types);
+	const bool played = changes_are(1, 0);
+	switch_pad_out(0);
+	TEST_CHECK("CloseHandle", "the pad went and both handles closed", played && changes_are(0, 1) && one.out_closed == 1);
+	one.opening = 1;
+	switch_pad_in(0);
+	const DWORD start = GetTickCount();
+	while (one.opening == 1 && GetTickCount() - start < 5000)
+		Sleep(10);
+	port_report_pads_send();
+	TEST_CHECK("WriteFile", "no writer for a pad still opening", one.opening == 2 && one.out_opened == 1);
+	one.opening = 0;
+	nothing_changes(100);
 	return test_done();
 }
 
