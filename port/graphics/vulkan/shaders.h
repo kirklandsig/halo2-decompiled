@@ -168,10 +168,10 @@ static void port_vk_key_of(struct port_pixel_state const *state, int depth_pass,
    stage reads an image of bytes; fours: the divisors of the image of fours
    it reads, or NULL. What the read never looks at is left out (one level:
    the mip filter, the bias and the rest; no volume: the third address
-   mode; a volume: whether its sizes are powers of two; a cube map's faces
-   always clamp), so that two draws whose shaders would be the same have
-   the same key. A read under mode 2 is a volume's, all three of its
-   address modes its own, also where the texture is a flat one (one slice).
+   mode; a cube map's faces always clamp), so that two draws whose shaders
+   would be the same have the same key. A read under mode 2 is a volume's, all
+   three of its address modes its own, also where the texture is a flat one
+   (one slice). A volume's depth is always a power of two.
    HALO2_PORT_VULKAN_FIXED_STATE: unset or 1, so; 0, the shaders read all
    of it from the uniform buffer. -1 not read yet */
 static int port_vk_fixed_state = -1;
@@ -239,7 +239,7 @@ static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shad
 	{
 		if (s->linear)
 			fixed |= PORT_FIXED_TEXELS;
-		if (!volume && port_vk_fixed_power(s->width) && port_vk_fixed_power(s->height))
+		if (port_vk_fixed_power(s->width) && port_vk_fixed_power(s->height))
 			fixed |= PORT_FIXED_POWERS;
 		fixed |= port_vk_fixed_address(s->address_u) << PORT_FIXED_ADDRESS_U;
 		fixed |= port_vk_fixed_address(s->address_v) << PORT_FIXED_ADDRESS_V;

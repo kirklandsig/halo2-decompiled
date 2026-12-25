@@ -458,6 +458,16 @@ static DWORD volume_texel(DWORD x, DWORD y, DWORD z)
 	return 0xff000000u | ((x * 60 + 10) << 16) | ((y * 60 + 10) << 8) | (z * 60 + 10);
 }
 
+/* the texel that address mode 1 (wrap) or 2 (mirror) makes of one below 0 on an axis of so many texels: as many whole
+   turns of the pattern further on */
+static DWORD place_below_nought(DWORD mode, int texel, int texels)
+{
+	int const turn = (int)mode * texels;
+	while (texel < 0)
+		texel += turn;
+	return (DWORD)(texel < texels ? texel : turn - 1 - texel);
+}
+
 /* a swizzled volume's order, as the public descriptions of the graphics
    unit give it: a column bit, a row bit and a slice bit in turn from the
    lowest, while each side has bits */
@@ -2844,6 +2854,59 @@ int main()
 					show_difference("volume filter and address modes");
 				TEST_CHECK("pixel", "a volume through the linear filter weighs two slices, and the third address mode "
 					"clamps, wraps, mirrors and gives the border colour", same);
+				/* places below 0, whose remainder a card's own signed
+				   division may give any way it likes: along each axis of the
+				   volume, one below 0 and the others not */
+				for (int i = 0; i < 24; i++)
+				{
+					int const axis = i % 3, texel = -1 - i % 8;
+					DWORD const mode = 1 + i / 12;
+					float place[4][4] = { { 0.375f, 0.375f, 0.375f, 1.0f } };
+					DWORD at_place[3] = { 1, 1, 1 };
+					place[0][axis] = ((float)texel + 0.5f) / 4.0f;
+					at_place[axis] = place_below_nought(mode, texel, 4);
+					sampler_states(0, 1, mode);
+					D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSW, mode);
+					coordinate_quad(100.0f + 10.0f * (float)i, 110, 108.0f + 10.0f * (float)i, 118, place);
+					expect_rectangle(100 + 10 * i, 110, 108 + 10 * i, 118, 0xffffffffu,
+						volume_texel(at_place[0], at_place[1], at_place[2]));
+				}
+				sampler_states(0, 1);
+				D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSW, 3);
+				same = backend_holds_expected();
+				if (!same)
+					show_difference("volume places below 0");
+				TEST_CHECK("pixel", "a volume at places below 0 on each axis is wrapped and mirrored as above 0", same);
+				/* and a flat texture whose sides are no powers of two, read in texels */
+				D3DTexture *odd = D3DDevice_CreateTexture2(5, 3, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+				D3DLOCKED_RECT rows;
+				D3DTexture_LockRect(odd, 0, &rows, NULL, 0);
+				for (DWORD y = 0; y < 3; y++)
+					for (DWORD x = 0; x < 5; x++)
+						((DWORD *)((BYTE *)rows.pBits + y * rows.Pitch))[x] = volume_texel(x, y, 0);
+				D3DTexture_UnlockRect(odd, 0);
+				plain_program(1, 8);
+				D3DDevice_SetTexture(0, (D3DBaseTexture *)odd);
+				for (int i = 0; i < 24; i++)
+				{
+					int const axis = i % 2, texel = -1 - i / 2 % 6;
+					DWORD const mode = 1 + i / 12;
+					float place[4][4] = { { 1.5f, 1.5f, 0.0f, 1.0f } };
+					DWORD at_place[2] = { 1, 1 };
+					place[0][axis] = (float)texel + 0.5f;
+					at_place[axis] = place_below_nought(mode, texel, axis ? 3 : 5);
+					sampler_states(0, 1, mode);
+					coordinate_quad(100.0f + 10.0f * (float)i, 110, 108.0f + 10.0f * (float)i, 118, place);
+					expect_rectangle(100 + 10 * i, 110, 108 + 10 * i, 118, 0xffffffffu, volume_texel(at_place[0], at_place[1], 0));
+				}
+				sampler_states(0, 1);
+				plain_program(2, 8);
+				D3DDevice_SetTexture(0, (D3DBaseTexture *)volume);
+				D3DResource_Release(odd);
+				same = backend_holds_expected();
+				if (!same)
+					show_difference("odd places below 0");
+				TEST_CHECK("pixel", "a flat texture of 5 x 3 texels at places below 0 is wrapped and mirrored as above 0", same);
 				/* a volume on a stage whose mode reads a flat texture: its
 				   first slice; a flat texture on a stage whose mode reads a
 				   volume: one slice (clamped, any third coordinate) */

@@ -326,6 +326,7 @@ RULES = (
      ("group", {"WATCH_LEAST": "1"}, "a compute shader's group of more invocations than this card runs (256)"),
      ("joined", {}, "a shader's sum, product or quotient that a card may join with another (instruction 129, stage 5)"),
      ("own_step", {}, None),
+     ("remainder", {}, "a shader's signed remainder, which a card may answer as it likes below 0 (instruction 139, stage 5)"),
      ("sets", {"WATCH_LEAST": "1"}, "a pipeline layout of more sets than this card binds (5)"),
      ("pushed", {"WATCH_CARD": "red"}, "a pipeline layout of more bytes of push constants than this card takes (132)"),
      ("unbound", {}, "a dispatch with no pipeline bound"),

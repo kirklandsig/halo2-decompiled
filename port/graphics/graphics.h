@@ -1713,7 +1713,7 @@ struct port_shader_key
 #define PORT_FIXED_MIN_LINEAR 4u
 #define PORT_FIXED_TEXELS 8u          /* coordinates in texels */
 #define PORT_FIXED_BYTES 0x10u        /* an image of bytes */
-#define PORT_FIXED_POWERS 0x20u       /* level 0's sizes are powers of two (port_level_ids' test) */
+#define PORT_FIXED_POWERS 0x20u       /* level 0's sizes are powers of two: remainders by the low bits */
 #define PORT_FIXED_MIP_LINEAR 0x40u
 #define PORT_FIXED_MIP_READS 0x80u    /* port_stage_lod_numbers' sixth */
 #define PORT_FIXED_HELD 0x100u        /* and its seventh */
