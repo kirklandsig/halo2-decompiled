@@ -4,6 +4,9 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "device_position_snap.h"
+#include "simulation_entity_create.h"
+#include "devices.h"
 
 /* a device (the object data, as in devices.cpp); power_group_index is the group of its position */
 struct s_device_position_view
@@ -19,9 +22,6 @@ struct s_device_position_header
 	byte unknown00[8];
 	s_device_position_view *device;
 };
-
-void object_wake_with_parents(long object_index);
-void device_group_snap_value(long group_index, real value);
 
 // Snaps the position group to a value clamped to [0, 1]. Even without a group, the device wakes and
 // gets flag 0x80 so its next update can run without a change in position.

@@ -11,7 +11,22 @@
 #include "player_slot_sign_in.h"
 #include "globals.h"
 
-long ui_definition_get_screen_tag(long screen_id);
+#include "signin_screen.h"
+#include "window_manager.h"
+#include "input_gamepads.h"
+#include "settings_and_options_screens.h"
+#include "ui_widgets.h"
+#include "record_pool.h"
+#include "start_prompt_screen.h"
+#include "online_tasks.h"
+#include "player_slot_state.h"
+#include "window_manager_events.h"
+#include "session_lobby_hosting.h"
+#include "session_lobby.h"
+#include "saved_preferences.h"
+#include "online_player_actions.h"
+#include "menu_screens.h"
+#include "network_session_screens.h"
 
 /* The virtual table for screen 0x1e is at 0x45a490 in the original. */
 class c_4way_signin_screen : public c_ui_screen
@@ -34,11 +49,7 @@ struct s_picture_widget_view;
 class c_ui_model_view;
 bool controller_is_connected(short index);
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
-long input_get_gamepad_type(short index);
 long player_slot_iterate_next(long index);
-void model_widget_show_player(c_ui_model_view *widget, dword const *appearance, long type);
-void bitmap_widget_set_frame(s_picture_widget_view *widget, short index);
-void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
 
 /* The pragma keeps all calls separate, including item construction, to match the original's code. */
 #pragma inline_depth(0)
@@ -265,10 +276,7 @@ void c_4way_signin_screen::v18(void *parameters)
 	g_window_manager.has_selected_variant = false;
 }
 
-c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters);
 short player_slot_count_active(void);
-bool online_is_logged_on();
-void player_slot_open_profile_screen(long controller, bool flag);
 
 /* The request to return to Press Start carries only the confirming controller's bit. */
 // @retail 0x252a32
@@ -302,20 +310,6 @@ bool signin_screen_join_pressed(c_4way_signin_screen *screen, s_widget_event *ev
 	}
 	return true;
 }
-
-bool window_manager_channel_in_use(long channel);
-bool window_manager_return_to_screen(long channel, long index, long value);
-void __stdcall window_manager_open_initial_screen(long reason);
-short player_slot_count_guests(long controller);
-bool session_lobby_host_new_game(bool offline, bool system_link);
-void session_lobby_reset_settings(void);
-void session_lobby_initialize_game(long mode);
-void global_preferences_get_lobby_difficulty(long *value);
-void window_manager_set_campaign_difficulty(long value);
-bool session_lobby_set_difficulty(short index);
-void __stdcall online_message_join_invited_game(long controller_index, void *message, unsigned __int64 value);
-c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *parameters);
-c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_parameters *parameters);
 
 
 /* A or Start continues to the selected game or menu. B or Back leaves the screen for the last player.

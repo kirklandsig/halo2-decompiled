@@ -3,6 +3,7 @@
 // The user value starts at zero and the sphere array starts empty.
 
 #include <new>
+#include "havok_multisphere_defaults.h"
 
 struct s_havok_shape_description
 {

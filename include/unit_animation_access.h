@@ -91,4 +91,46 @@ typedef char assert_unit_animation_control_size[(sizeof(s_unit_animation_control
 
 void unit_animation_channel_blend_set_by_name(long unit_index, long name, real weight, real seconds);
 
+/* Requires a periodic animation and either a sound layer weight of at least 0.0001 or a countdown of 1 to
+   6 ticks. At zero weight those ticks show frame 17 if it exists. */
+bool __fastcall unit_animation_periodic_layer_active(long unit_index);
+
+/* Returns the time of the base animation in seconds, or 0 without one. duration, which may be null, gets
+   its length. */
+real __fastcall unit_animation_get_elapsed_time(long unit_index, real *duration);
+
+/* Returns the time in seconds of the base animation's first primary event, or -1 if it has none. */
+real __fastcall unit_animation_get_event_time(long unit_index);
+
+/* Tells whether a flinch is playing on the control's third channel. That channel also plays an overlay of
+   the unit at other times, which does not count. */
+bool __fastcall unit_animation_control_channel_playing(long unit_index);
+
+/* Moves the base animation to a time in seconds from its start, or back from its end with from_end.
+   Returns false if no animation plays. */
+bool __fastcall unit_animation_seek(long unit_index, real time, bool from_end);
+
+/* Tells where the base animation is relative to its primary event (with first) or its secondary one: 2
+   before the event, 1 from its frame on, 0 if there is no animation or no such event. */
+long __fastcall unit_animation_get_event_phase(long unit_index, bool first);
+
+long __fastcall unit_animation_mode_from_stance(long unit_index, bool alternate, bool no_request);
+
+/* Tells whether the unit's graph has an animation for a mode and set with the unit's weapon. */
+bool __fastcall unit_animation_has_action(long unit_index, long mode, long set);
+
+byte __fastcall unit_animation_has_overlay(long unit_index, long mode, long set);
+byte __fastcall unit_animation_supports_weapon(long unit_index, long mode, long weapon_class, long weapon_type);
+
+/* Gets the matrix of the root node at the start of the animation for a mode and set. any_weapon looks it
+   up for the default weapon class instead of the unit's. Returns false if the graph has no such
+   animation. */
+bool __fastcall unit_animation_get_start_matrix(
+	long unit_index, long mode, long set, long lookup_flags, transform4x3f *matrix, bool any_weapon);
+
+/* Tries an overlay if the base lookup fails. */
+bool __fastcall unit_animation_get_timing(
+	long unit_index, long mode, long set, short *event_ticks, real *distance, short *duration_ticks,
+	real *event_distance);
+
 #endif

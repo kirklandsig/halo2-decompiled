@@ -6,6 +6,9 @@
 #include "globals.h"
 #include "vector_angles.h"
 #include <math.h>
+#include "cluster_decals.h"
+#include "decal_records.h"
+#include "decal_placement.h"
 
 /* a cluster of the structure as this file reads it: its range of decal placements */
 struct s_cluster_decal_range
@@ -27,8 +30,6 @@ struct s_structure_decal_tables
 	long entry_count;
 	s_cluster_decal_placement *entries;
 };
-
-void decals_delete_permanent_in_cluster(short cluster_index);
 
 /* deletes the level's decals in every cluster that has placements */
 // @retail 0x23aa70
@@ -71,10 +72,6 @@ struct s_decal_types_view
 	byte unknown00[0x144];
 	s_scenario_decal_reference *types;
 };
-
-struct s_effect_source;
-void decal_place_at_point(point3f const *point, s_effect_source *source, long tag_index,
-	vector3f const *direction, real radius, bool first, long second, long third);
 
 /* a cluster's bit in a mask with one bit per cluster */
 #define CLUSTER_MASK_TEST(mask, index) ((mask)[(index) >> 5] & (1 << ((index) & 0x1f)))

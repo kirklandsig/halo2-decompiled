@@ -5,10 +5,10 @@
 #include "game_subsystem_callbacks.h"
 #include "globals.h"
 #include <float.h>
+#include "game_map_begin.h"
+#include "game_options_defaults.h"
 
 struct s_game_options;
-
-void game_options_apply(s_game_options const *options);
 
 /* An entry of g_game_subsystem_callback_table, seen from its third callback, the one for the start of a
    map. The casts below are written this way to match the original's code. */

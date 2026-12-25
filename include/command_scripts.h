@@ -89,4 +89,65 @@ inline s_command_script *command_script_get(long index)
 	return &((s_command_script *)g_command_scripts->data)[index & 0xffff];
 }
 
+/* Creates the pools: 40 command scripts and 10 joint ones. */
+void __fastcall command_script_pools_initialize(void);
+
+/* Replaces the actor's queue by a new script. If one of the actor's own scripts asks for it, the old ones
+   are only marked, and command_script_update_queue removes them. */
+long __fastcall command_script_replace_queue(long actor_index, short script_index, long thread_index);
+
+/* Puts a new script first in the queue. An order that was being carried out starts again after it. */
+long __fastcall command_script_push(long actor_index, short script_index, long thread_index);
+
+/* Adds a script to the end of the queue and makes it current if the queue was empty. */
+long __fastcall command_script_enqueue(long actor_index, short script_index, long thread_index);
+
+/* Pushes a shared script onto up to ten actors' queues. */
+bool __fastcall joint_command_script_start(
+	short squad_index, short script_index, long *actor_indices, short count);
+
+/* Moves the script to another actor, where it replaces the queue (mode 0) or goes to its front (1) or its
+   end (2). */
+bool __fastcall command_script_transfer(long cs_index, short mode, long actor_index, long new_actor_index);
+
+/* Lets another participant run the shared thread. If its script is gone, the joint script ends and the
+   result is false. A participant_index that is too high changes nothing. */
+bool __fastcall joint_command_script_set_leader(short participant_index, long joint_index);
+
+/* Removes every command script queued for the actor. */
+void __fastcall command_script_clear_queue(long actor_index);
+
+/* Removes finished scripts and runs the first queued script until it starts an order or waits. */
+void __fastcall command_script_update_queue(long actor_index);
+
+/* Updates orders until one needs more time (return 0), the script ends (1) or it has no thread (2). */
+short __fastcall command_script_step_behavior(long actor_index, long unknown, long cs_index, short *result);
+
+/* Stops the current order, which starts again when the script goes on. */
+void __fastcall command_script_suspend(long index, long actor_index);
+
+/* Cancels a pending or active follow order and clears its object, look and aim settings. */
+void __fastcall command_script_clear_follow_target(long cs_index);
+
+/* Removes references to the deleted object from every queued script. Losing a follow target also disables
+   looking and aiming even if those targets refer to something else. */
+void __fastcall command_script_forget_object(long actor_index, long object_index);
+
+/* Reads a positive crouch speed from the first script in state 0 or 1 for a non-swarm actor. Otherwise
+   returns false and leaves value unchanged. */
+bool __fastcall command_script_get_crouch_speed(long actor_index, real *value);
+
+/* Checks that both the point set and the point within it exist in the scenario. */
+bool __fastcall command_script_point_is_valid(long reference);
+
+/* Applies the settings of the actor's script each tick: aiming, looking, firing, movement, following and
+   crouching. */
+void __fastcall command_script_apply_controls(long actor_index);
+
+/* Counts down the three behavior request timers and clears each request that expires. */
+void __fastcall actor_behavior_tick_requests(long actor_index);
+
+extern long g_ai_script_context_actor;
+extern long g_ai_script_context_squad;
+
 #endif

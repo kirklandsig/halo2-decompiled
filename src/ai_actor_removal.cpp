@@ -6,6 +6,7 @@
 #include "globals.h"
 #include "squads.h"
 #include "ai_actor_traversal.h"
+#include "ai_actor_removal.h"
 
 /* The this pointer is the index of the actor: it is a member function to match the original's calling
    convention (actor_lifecycle.cpp). */

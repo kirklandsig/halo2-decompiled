@@ -4,6 +4,13 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "saved_game_progress.h"
+#include "saved_game_request_release.h"
+#include "ui_heap_release_block.h"
+#include "profile_selection_callbacks.h"
+#include "game_loop_status.h"
+#include "player_slot_state.h"
+#include "user_interface_allocator.h"
 
 class c_saved_game_request_group
 {
@@ -16,8 +23,6 @@ public:
 };
 
 void async_wait_until_done(bool volatile *done, bool idle);
-void __stdcall saved_game_request_free(void *pointer);
-void __stdcall user_interface_memory_pool_return_block(void *pointer);
 
 // Waits for outstanding saves and frees the request group when the progress screen closes.
 // @retail 0x215641
@@ -111,10 +116,6 @@ struct s_storage_request
 #if !GAME_BUILD // The game reads this clock from the window manager.
 extern dword g_window_manager_time_ms;
 #endif
-extern long g_saved_game_request_count;
-bool game_loop_running(void);
-long controller_get_window_index(long controller);
-void *__stdcall user_interface_memory_allocate(unsigned int size);
 class c_campaign_options_list;
 typedef bool (__stdcall *storage_progress_callback)(c_campaign_options_list *list, long unused, real *fraction, long *error);
 void __stdcall progress_screen_show(long a, long user_flags, long title, storage_progress_callback progress, long cleanup, c_campaign_options_list *context);

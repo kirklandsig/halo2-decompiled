@@ -10,8 +10,9 @@
 #include "globals.h"
 #include "unit_animation_access.h"
 #include "animation_state.h"
-
-real animation_channel_get_duration(c_animation_channel const *channel);
+#include "unit_animation_layers.h"
+#include "animation_channel_status.h"
+#include "animation_graph_lookups.h"
 
 PRIVATE __forceinline bool channel_valid(c_animation_channel const *channel)
 {
@@ -181,8 +182,6 @@ void unit_animation_channel_blend_reset(long unit_index)
 	control->channel_blend.animation = animation;
 }
 
-bool unit_animation_get_current_names(long object_index, long *first, long *second);
-
 /* Unknown stances keep the mode (0x7000101). For crouching bipeds, alternate maps 0x6000085 and
    0x6000086 to 0x6000087. The first change after reset is immediate. The next four calls requesting
    a different mode preload it and keep the current one. Mode 0x50000cb and no_request bypass the delay. */
@@ -340,8 +339,6 @@ bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long 
 	return result;
 }
 
-bool animation_channel_is_stopped(c_animation_channel const *channel);
-
 /* The same as animation_channel_is_stopped, written out to match the original's code. */
 PRIVATE inline long channel_stopped(c_animation_channel const *channel)
 {
@@ -366,10 +363,6 @@ bool unit_animation_state_finished(s_animation_state *state)
 	}
 	return result;
 }
-
-void animation_measure_travel_distances(s_graph_tag *graph, c_animation_in_graph animation_id, real *event_distance, real *distance);
-
-bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *distance, short *duration_ticks, real *event_distance);
 
 /* Tries an overlay if the base lookup fails. On success, event_ticks gives ticks to the primary event
    (NONE if absent) and duration_ticks gives total ticks. The optional outputs distance and event_distance

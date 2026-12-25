@@ -8,6 +8,13 @@
 #include "object_default_placement.h"
 #include "game_engine_events.h"
 #include <math.h>
+#include "object_attachment.h"
+#include "scenario_object_placement.h"
+#include "object_queries.h"
+#include "vector_angle_and_perpendicular.h"
+#include "matrix4x3.h"
+#include "player_relocation.h"
+#include "player_control_view.h"
 
 struct s_cutscene_flag_pose
 {
@@ -38,15 +45,6 @@ struct s_object_flag_placement_view
 	byte field_168[0x180 - 0x168];
 	vector3f look_goal;
 };
-
-void object_reset_after_teleport(long object_index);
-void object_placement_restore_hidden(long object_index);
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-vector3f *vector3f_get_up_for_forward(vector3f const *forward, vector3f *up);
-void matrix4x3_invert(transform4x3f const *matrix, transform4x3f *inverse);
-bool player_teleport_biped(long player_index, long target_index, point3f const *position);
-void player_control_point_view(long player_index, vector3f const *forward);
 
 // Each row of the inverse transform gives one component of the view direction.
 // The products follow the original's order of evaluation.

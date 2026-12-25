@@ -6,19 +6,18 @@
 #include "slot_handler.h"
 #include "actor_firing_position_request.h"
 #include "firing_position_ownership.h"
+#include "actor_behavior_squad_area.h"
+#include "actor_path_planning.h"
+#include "squad_management.h"
+#include "ai.h"
 
-short __stdcall actor_behavior_squad_area_priority(long actor_index);
 bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot);
-real actor_get_remaining_path_length(long actor_index);
 
 /* walks the areas of a squad (squad_management.cpp) */
 struct s_squad_iterator
 {
 	byte unknown00[0x14];
 };
-
-void squad_begin_area_search(s_squad_iterator *iterator, short encounter_index, short a, short b);
-short squad_find_next_area(s_squad_iterator *iterator);
 
 // Returns 1 when the actor's squad has an area to go to.
 // @retail 0x1bcc90

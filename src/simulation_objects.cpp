@@ -10,7 +10,27 @@
 #include "simulation_world_entities.h"
 #include <string.h>
 
-void scenario_object_name_encode(long object_name, s_bitstream *stream);
+#include "simulation_player_control_encoding.h"
+#include "map_tags_and_load_progress.h"
+#include "euler_vector_conversion.h"
+#include "simulation_entity_create.h"
+#include "object_deletion.h"
+#include "units.h"
+#include "player_lifecycle.h"
+#include "player_interaction.h"
+#include "weapon_holder.h"
+#include "biped_airborne.h"
+#include "unit_object_type.h"
+#include "object_dispatch_sse.h"
+#include "object_transforms.h"
+#include "simulation_position_encoding.h"
+#include "real_math_validity.h"
+#include "orthonormal_vectors.h"
+#include "object_base_type.h"
+#include "bitstream_reading_and_writing.h"
+#include "matrix4x3.h"
+#include "vector_basis_and_quaternion.h"
+#include "simulation_world_and_updates.h"
 
 // Writes what a client needs to create an object: its definition, its placement in the scenario (13 bits),
 // its map item (7 bits, 0 for none) and its emblem settings, which are left out when all three bytes are 0.
@@ -36,8 +56,6 @@ void __stdcall simulation_object_write_creation(s_entity_info const *info, s_bit
 	}
 }
 
-__declspec(noinline) void *cache_tag_get_in_group(long group_tag, long tag_index);
-void angles_get_forward_and_up(vector3f const *rotation, vector3f *forward, vector3f *up);
 struct s_z_initial_placement_type
 {
 	byte unknown00[0xa];
@@ -217,8 +235,6 @@ bool simulation_object_is_client_copy(long index)
 		result = ((s_object_header *)g_object_headers->data)[index & 0xffff].object->network_entity_index != NONE;
 	return result;
 }
-
-void simulation_entity_mark_changed(long index, dword mask);
 
 // The host records pending changes for entities it owns. Bits 0 to 9 of the mask
 // are the parts that simulation_object_write_update writes. Units have more: bit 10 their player and actor
@@ -437,11 +453,6 @@ struct s_z_unit_mapping_world
 	s_z_unit_mapping_entry entries[1];
 };
 
-void __stdcall unit_set_active(long unit_index, bool active);
-void player_set_unit(long player_index, long unit_index);
-void players_update_dead_flags(void);
-long weapon_get_inventory_slot(long object_index);
-
 // Frees the simulation actor slot of a unit, so that the unit is no longer active, and marks the change for
 // sending.
 // @retail 0xa7bc0
@@ -586,9 +597,6 @@ bool simulation_unit_is_local_on_client(long index, long which)
 	return result;
 }
 
-bool biped_is_airborne(long object_index);
-bool unit_is_playing_death_animation(long unit_index);
-
 // Tells whether a biped moves in a way that the host's corrections must not steer: it is dead and not in the
 // air, plays an animation of dying, or was hit on a lethal region (bit 27 of its state flags).
 // @retail 0xaa970
@@ -659,9 +667,6 @@ void vehicle_discount_correction(long index, point3f const *previous_position, v
  }
 }
 
-long simulation_entity_type_from_definition(long tag_index, bool flag);
-void simulation_entity_delete(long identifier, long object_index);
-void object_dispatch_detach_simulation_entity(long object_index);
 struct s_effect_object_placement;
 
 __declspec(noinline)
@@ -726,7 +731,6 @@ struct c_entry_table
 {
  void capture_from_game(dword identifier);
 };
-long simulation_entity_new(long handler_index, long object_index);
 
 // Creates and announces the simulation entity for the globals of the current game engine.
 // @retail 0xa77c0
@@ -767,9 +771,6 @@ void breakable_surface_group_create_entity(long slot)
   }
  }
 }
-
-struct s_effect_owner;
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
 
 // Fills the placement of a new object from the creation info and state received, and clears the flags of the
 // parts it used. state is the address of an s_z_initial_state, and the flags are those of
@@ -816,10 +817,6 @@ bool simulation_object_fill_placement(void *data, s_entity_info *info, long *fla
 }
 
 #include "bitstream_vectors.h"
-void simulation_read_position(s_bitstream *stream, real *position, long bits);
-void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, real lo, real hi, long bits);
-bool vector3f_is_finite(vector3f const *vector);
-bool vectors_are_orthonormal(vector3f const *forward, vector3f const *up);
 
 /* Reads a number of the given bits and spreads it over lo to hi. maximum is the number that stands for hi. */
 PRIVATE inline real z_decode_state_scalar(s_bitstream *stream, long bits, long maximum, real lo, real hi)
@@ -923,9 +920,6 @@ bool simulation_object_read_update(long flags_address, long state_address, s_bit
  return false;
 }
 
-bool simulation_entities_new(long *identifiers, long count, long const *handler_indices, long const *object_indices);
-void object_attach_simulation_entity(long object_index, long value);
-
 // The host creates and announces up to four entities for the object and its variant children together.
 // @retail 0xa7870
 void __stdcall simulation_object_create_entities(long index)
@@ -972,11 +966,6 @@ void __stdcall simulation_object_create_entities(long index)
 }
 
 #include "flags_writer.h"
-void simulation_write_position(s_bitstream *stream, real const *position, long bits, bool keep_inside);
-void bitstream_write_flag(s_bitstream *stream, bool value);
-void bitstream_write_forward_and_up(s_bitstream *stream, vector3f const *up, vector3f const *forward);
-void bitstream_write_direction_and_length(s_bitstream *stream, vector3f const *vector, real lo, real hi, long bits);
-void bitstream_write_number_checked(s_bitstream *stream, dword value, long bits);
 
 PRIVATE inline void z_encode_state_scalar(s_bitstream *stream, real value, real minimum, real multiplier, long bits)
 {
@@ -1051,10 +1040,6 @@ bool simulation_object_write_update(long a, long b, long c, long d, long e, bool
  }
  return result;
 }
-
-quaternionf *quaternion_from_matrix3x3(matrix3x3 const *matrix, quaternionf *out);
-void quaternion_get_angle_and_axis(quaternionf const *q, real *angle, vector3f *axis);
-matrix3x3 *matrix3x3_from_quaternion(matrix3x3 *out, quaternionf const *q);
 
 PRIVATE inline void z_orientation_matrix(vector3f const *forward, vector3f const *up, matrix3x3 *matrix)
 {
@@ -1144,9 +1129,6 @@ void simulation_object_update_smoothing(long index)
   }
  }
 }
-
-class c_simulation_world_state;
-long simulation_world_add_actor(long index, c_simulation_world_state *world, long value);
 
 // Gives a unit without a player the simulation actor slot that the host named, if that slot is free.
 // @retail 0xa9500
@@ -1267,8 +1249,6 @@ bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream, c
         valid = valid && (char)info->map_item_index >= 0 && (char)info->map_item_index < *(long *)(globals + 0x120);
     return valid;
 }
-
-bool __stdcall player_spawn_unit(long player_index);
 
 // Puts a player in control of a unit, whose actor slot is freed first. False if the player has left the game
 // or has a unit already.

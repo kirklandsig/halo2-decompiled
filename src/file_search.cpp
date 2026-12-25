@@ -6,6 +6,7 @@
 #include "globals.h"
 #include <string.h>
 #include <xtl.h>
+#include "file_search.h"
 
 #define MAXIMUM_PATH_SIZE 256
 
@@ -40,10 +41,6 @@ struct s_file_time
 	dword low;
 	dword high;
 };
-
-void file_path_make_absolute(const char *path, char *dest);
-void file_path_append_name(char *path, const char *name);
-void file_path_string_cut_last_part(char *path);
 
 /* These two do the same as file_path_append_name and file_path_string_cut_last_part. Written this way to
    match the original's code, where some of the calls in file_search_next are inlined and others are not. */

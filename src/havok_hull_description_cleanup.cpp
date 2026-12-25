@@ -4,6 +4,7 @@
 
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
+#include "havok_hull_description_cleanup.h"
 
 struct s_havok_hull_vector_array
 {

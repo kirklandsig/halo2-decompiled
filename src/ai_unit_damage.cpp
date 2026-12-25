@@ -4,18 +4,15 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
+#include "ai_unit_damage.h"
+#include "ai.h"
+#include "actor_props.h"
+#include "game_allegiances.h"
+#include "object_queries.h"
+#include "actor_lifecycle.h"
 
 struct s_prop_node;
 struct s_prop_tracking_view;
-struct s_ai_player;
-long ai_resolve_damage_source(long object_index, bool prefers_gunner);
-long actor_find_known_prop(long actor_index, long object_index);
-s_prop_tracking_view *prop_view_get_from_node(s_prop_node *node);
-bool game_is_team_hostile(short team_a, short team_b);
-void game_allegiance_restart_decay(short team_a, short team_b);
-s_ai_player *ai_player_get(long player_index);
-long object_get_controlling_parent(long object_index);
-void __stdcall actor_on_damage(long actor_index, word type, long object_index, real amount, long direction);
 
 // Credit the gunner unless the damage type is 9 or there is no gunner, then the driver or the unit.
 // The victim's actor skips type 1 and delayed reports. Both can still restart the campaign timer

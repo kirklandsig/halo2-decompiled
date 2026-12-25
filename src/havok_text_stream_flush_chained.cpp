@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
 // This flush operation returns the text stream so the caller can continue writing to it.
 
+#include "havok_text_stream_flush_chained.h"
+
 class c_havok_flushed_stream
 {
 public:

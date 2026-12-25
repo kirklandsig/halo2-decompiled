@@ -162,4 +162,25 @@ extern s_record_pool *g_hs_global_values;
 extern s_record_pool *g_hs_expression_nodes;
 extern bool g_hs_scheduler_active;	/* This flag enables the per-tick thread update. */
 
+/* A call from the AI resumes a thread waiting on a command, but respects a timed sleep. The result is 0 if
+   the script finishes, 1 if it yields to the AI again, or 2 if the thread is not due or goes to sleep. */
+short __fastcall hs_thread_run_if_due(long thread_index);
+
+/* The scheduler checks each wake time against the same game tick and skips command scripts, which the AI
+   runs on demand. After the pass it frees object lists with a reference count of zero. */
+void __fastcall hs_scheduler_update(void);
+
+/* The search ignores case and skips threads without a script. It returns NONE if no name matches. */
+long __stdcall hs_thread_for_script_name(char const *name);
+
+/* At map end the runtime clears temporary nodes before detaching the scenario's storage. It then stops the
+   scheduler and invalidates both object list pools. */
+void hs_map_end(void);
+
+/* At map start the node pool uses the scenario's own records. */
+void hs_map_begin(void);
+
+/* The script system creates its pools once and immediately sets up the current map. */
+void hs_init(void);
+
 #endif

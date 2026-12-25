@@ -4,6 +4,7 @@
 #ifndef HUD_MARKER_ICONS_H
 #define HUD_MARKER_ICONS_H
 
+#include "base_definitions.h"
 #include "map_marker_lists.h"
 
 /* The forward direction points down for a target inside the view and outward at the edge.
@@ -95,7 +96,10 @@ struct s_hud_marker_bitmap_group
 
 struct s_float_rect;
 struct s_widget_quad;
-void interface_render_textured_widget(s_widget_quad const *, s_float_rect const *, long, long, long);
-void new_hud_set_colored_player(long);
+
+/* The returned count sizes the border. It includes every eligible icon even if its bitmap cannot be found
+   later. Drawing requires one or two eligible icons. */
+long __stdcall hud_marker_draw_icons(
+	s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset);
 
 #endif

@@ -19,7 +19,35 @@
 #include <math.h>
 #include <string.h>
 #include <stdlib.h>
-static __forceinline long real_to_long(real value);
+
+#include "x87_round.h"
+#include "record_pool.h"
+#include "vocalization_queue.h"
+#include "object_queries.h"
+#include "ai.h"
+#include "unit_weapon_queries.h"
+#include "quaternion_and_segment_math.h"
+#include "ai_assault_and_references.h"
+#include "simulation_entity_create.h"
+#include "render_light_setup.h"
+#include "actor_props.h"
+#include "actor_path_following.h"
+#include "actor_path_maneuvers.h"
+#include "unit_animation_control.h"
+#include "game_time_conversion.h"
+#include "squad_management.h"
+#include "object_baked_lighting.h"
+#include "biped_airborne.h"
+#include "actor_behavior_x87.h"
+#include "aim_assist_and_behavior_choice.h"
+#include "unit_spoken_lines.h"
+#include "actor_character_variants.h"
+#include "game_allegiances.h"
+#include "actor_behavior_vehicle_enter.h"
+#include "actor_leader_types.h"
+#include "actor_lifecycle.h"
+#include "vocalization_conditions.h"
+#include "vocalization_listeners.h"
 
 void machine_portals_apply_initial_flags(void);
 void machine_portals_assign_references(void);
@@ -103,12 +131,7 @@ void vocalization_resolve_overlap(s_audio_priority_record *current, s_audio_prio
 	}
 }
 
-struct s_audio_queue;
-extern s_audio_queue *g_vocalization_queues;
-extern s_record_pool *g_vocalization_records;
 long __declspec(noinline) ai_team_get_side(short team);
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
 
 struct s_audio_object_state
 {
@@ -234,9 +257,6 @@ real vocalization_get_repeat_weight(long object_index, short type)
 	}
 	return result;
 }
-
-long ai_resolve_vehicle_parent(long object_index);
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
 
 // Tells whether the first type entry of the object's tag has this name.
 PRIVATE __forceinline bool audio_object_type_matches(byte *object, long type)
@@ -431,8 +451,6 @@ void vocalization_queue_release_marked(s_node_owner *owner)
 		}
 	}
 }
-
-void vocalization_mark_chain_for_release(long node_index);
 
 // Lines following an insertion are spaced at least 0.2 seconds apart, in ticks.
 PRIVATE inline long audio_queue_delay(void)
@@ -1075,8 +1093,6 @@ static inline real pin_real(real x, real lower, real upper)
 	return x < lower ? lower : (x > upper ? upper : x);
 }
 
-vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *v);
-
 // Advances the wind by one update: moves the noise on and lets the strength, yaw and pitch of each source
 // wander by a small random step within the limits of its tag.
 // @retail 0x2118c0
@@ -1559,9 +1575,6 @@ void path_point_vector_from_world(point3f const *b, s_path_node_position const *
 	}
 }
 
-struct s_path_object_counts;
-long path_collect_placed_objects(s_path_object_counts *counts, long *objects, long maximum_count);
-
 // Clears the node bindings and rebuilds them from the placed objects in the new BSP.
 // @retail 0x210280
 void path_rebuild_node_bindings(void)
@@ -1584,10 +1597,6 @@ void path_rebuild_node_bindings(void)
         }
     }
 }
-
-point3f *object_get_world_position(long object_index, point3f *result);
-real vector3f_normalize_get_length(vector3f *vector);
-long actor_resolve_object_prop(long object_index, long actor_index, bool create);
 
 /* Returns the next player or NULL after the last. */
 static __forceinline byte *vocalization_next_player(s_data_datum_iterator *iterator)
@@ -1697,12 +1706,6 @@ extern long const g_vocalization_animation_table[12] =
     0x0500076a, 0x0500076b, 0x0400076c, 0x0400076d, 0x0700076e, 0x0800076f
 };
 
-bool actor_extend_movement_pause(long actor_index, short value);
-bool actor_request_animation(long actor_index, long animation, long const *target);
-bool __stdcall unit_animation_blocks_new_action(long unit_index);
-long game_time_seconds_to_ticks(real seconds);
-void actor_blend_dialogue_animation(long actor_index, short channel, short value);
-
 PRIVATE inline long audio_response_ticks(real seconds)
 {
     return real_to_long(g_game_time_globals->ticks_per_second * seconds);
@@ -1793,19 +1796,6 @@ void vocalization_on_playback_start(long record_index, long object_index, short 
 }
 
 struct s_game_allegiance_globals;
-extern s_game_allegiance_globals *g_game_allegiance_globals;
-bool bit_vector_has_bit(dword const *flags, long bit);
-bool game_engine_is_opposing_team(short a, short b);
-short actor_behavior_find_level(long owner_index, short type);
-dword actor_behavior_get_state_mask(long owner_index);
-long unit_dialogue_get_name(long unit_index);
-bool unit_dialogue_find_sound(long unit_index, short entry_index, long *tag_index);
-long actor_find_known_prop(long actor_index, long object_index);
-real ai_get_threat_threshold(short index);
-short actor_get_default_variant_index(long actor_index);
-struct s_squad_definition_entry;
-struct s_squad_definition_view;
-s_squad_definition_entry *squad_get_order_definition(s_squad_definition_view const *squad);
 
 // Only perception states 1 and 2 count as knowing the object for dialogue.
 PRIVATE __forceinline bool audio_target_is_known(byte *unit, long object_index)
@@ -2214,7 +2204,6 @@ long vocalization_choose_clump_speaker(s_audio_priority_table *table, byte const
 }
 
 #include "ai_actor_traversal.h"
-bool game_is_team_hostile(short team_a, short team_b);
 
 // Chooses the best speaker among active actors the group's first actor considers hostile.
 // @retail 0x20e580
@@ -2277,8 +2266,6 @@ long vocalization_choose_enemy_speaker(long ai_index, s_audio_priority_table *ta
 
 #include "units.h"
 #include "slot_owner.h"
-long vehicle_get_outermost(long object_index);
-bool actor_can_follow_type(long actor_index, long other_actor_index);
 
 // Chooses the best speaker among the AI units that sit in the target's vehicle and are not hostile to the
 // target, except for the target and the source themselves. The union for the seat count and the weight is
@@ -2446,11 +2433,6 @@ struct s_actor_point_request
     real squared_distance;
 };
 
-struct s_actor_moving;
-void actor_radius_iterator_initialize(s_actor_point_request *request, short mode, point3f const *point, short type, real radius);
-s_actor_moving *actor_find_next_nearby(s_actor_point_request *request);
-point3f *object_get_world_position(long object_index, point3f *result);
-
 // Searches hostile or nonhostile clumps for actors less than 8 units from the target, excluding both event
 // participants. Proximity adds up to 50 percent for ranking only. If the target has an actor, require_related
 // selects its leader type and same_type its own type. Without a target, search the group or its enemies.
@@ -2539,8 +2521,6 @@ long vocalization_choose_nearby_speaker(bool same_team, long ai_index, s_audio_p
     }
     return result;
 }
-
-bool __stdcall vocalization_is_object_match(short condition, long object_index, real *weight);
 
 /* Each candidate pairs a line and speaker with the subject, sound and weight for the random choice. */
 struct s_audio_selection
@@ -2764,8 +2744,6 @@ void vocalization_evaluate_rule(s_audio_priority_table *table, byte const *reque
     }
 }
 
-bool game_allegiance_has_hostile_allies(short team_a, short team_b);
-
 // Collects the lines of all rules of an event type (group_index) that fit the target and the source. The
 // rules are told how the two teams stand: 0 neither has one, 3 not hostile, 4 hostile, 5 allies who have
 // fallen out.
@@ -2828,9 +2806,6 @@ void vocalization_collect_event_candidates(short group_index, s_audio_priority_t
         *count = 0;
 }
 
-void __stdcall vocalization_notify_listeners(short type, long record_index, long speaker_index, void *source);
-void vocalization_mark_chain_for_release(long node_index);
-
 // Removes a line from the queue because its unit stops saying it. If the listeners have not been told yet,
 // its message is sent to them now and the lines that reply to it are removed as well.
 // @retail 0x20fec0
@@ -2862,8 +2837,6 @@ void vocalization_on_dialogue_stop(long speaker_index, long record_index)
         }
     }
 }
-
-void unit_dialogue_start(long unit_index, void const *request);
 
 /* The request links the sound and event details to the queue record for unit_dialogue_start. */
 struct s_unit_dialogue_queued_request

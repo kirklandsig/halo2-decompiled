@@ -15,8 +15,18 @@
 #include <math.h>
 #include <string.h>
 
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-void hud_message_queue_text(long player_index, word const *text);
+#include "simulation_entity_create.h"
+#include "localized_string_tables.h"
+#include "hud_message_display.h"
+#include "player_queries.h"
+#include "fullscreen_passes.h"
+#include "bipeds.h"
+#include "collision_queries.h"
+#include "collision_shape_tests.h"
+#include "simulation_event_senders.h"
+#include "marker_accessors.h"
+#include "render_light_setup.h"
+#include "player_control_view.h"
 
 /* Shows a local player the message that the exit of the teleporter is blocked. */
 // @retail 0x19ca10
@@ -76,9 +86,6 @@ void teleporters_initialize()
 	}
 }
 
-bool player_iterator_next_with_unit(long *iterator);
-real distance_sq3f(point3f const *a, point3f const *b);
-
 /* The entrance radius is half a world unit. Distance tests use its square. */
 real const g_teleporter_entrance_radius_squared = 0.25f;
 
@@ -115,12 +122,6 @@ void teleporter_mark_players_near_entrance(s_teleporter *teleporter)
 }
 
 struct s_shapes;
-struct s_shape_result;
-void __stdcall biped_get_collision_capsule(long object_index, point3f *center, real *height, real *radius);
-bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *position, real extent, real height, real radius,
-	long ignore_object, long ignore_parent, s_shapes *shapes);
-bool collision_find_deepest_penetration(s_shapes const *shapes, point3f const *point, s_shape_result *result);
-void __stdcall game_engine_player_mark_changed(short player_index, dword mask);
 
 /* Tells whether something stands in the exit where the player's unit would appear. If it is the unit of a
    player, that player is flagged as blocking the teleporter, and the flag is sent to the clients. */
@@ -166,11 +167,6 @@ bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 	}
 	return blocked;
 }
-
-void marker_get_position_and_angle(long index, point3f *position, real *angle);
-real vector3f_normalize_get_length(vector3f *vector);
-void player_control_point_view(long player_index, vector3f const *forward);
-void simulation_event_send_teleporter_blocked(long unit_index);
 
 /* Only the nearest player on foot can go through, even if that player is still barred from another trip.
    The turn follows the difference in marker angles. A blocked exit triggers a message on the first tick,

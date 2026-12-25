@@ -10,11 +10,19 @@
 #include "path_point_positions.h"
 #include "actor_path_movement.h"
 #include "slot_handler.h"
+#include "actor_path_following.h"
+#include "ai.h"
+#include "vocalization_selection.h"
+#include "actor_path_planning.h"
+#include "vector_basis_and_quaternion.h"
+#include "character_tag_accessors.h"
+#include "unit_animation_layers.h"
+#include "unit_animation_control.h"
+#include "game_time_conversion.h"
+#include "x87_round.h"
 
-void ai_object_get_position(long object_index, point3f *position);
 /* This call is inline in actor_transform_movement_input to match the original. */
 __forceinline void object_get_forward(long object_index, vector3f *forward);
-bool __stdcall actor_plan_path(long actor_index, long unknown);
 
 /* Starts the actor moving toward its current path point. A flying actor is measured from its vehicle or unit,
    the others from their own position. */
@@ -257,8 +265,6 @@ bool actor_extend_movement_pause(long actor_index, short value)
 	return true;
 }
 
-void axes_from_forward_and_up(vector3f const *in, vector3f const *up, vector3f *forward, vector3f *left, vector3f *out);
-
 // Converts a movement vector from the frame of the controlled object to that of the given forward direction.
 // Both frames use world up as a reference to find the left axis.
 // @retail 0x1f3e40
@@ -296,13 +302,6 @@ void __stdcall actor_transform_movement_input(long object_index, vector3f const 
 
 #include "unit_requests.h"
 #include <string.h>
-void *actor_get_idle_animation_settings(long actor_index);
-bool unit_animation_get_current_names(long object_index, long *first, long *second);
-long unit_animation_is_weapon_raised(long unit_index);
-bool __stdcall unit_animation_base_change(long unit_index, long mode, long weapon_class, long weapon_type, long set, real blend, bool unknown, long flags);
-long game_time_seconds_to_ticks(real seconds);
-
-static __forceinline long real_to_long(real value);
 
 // Requests idle animation 0x600005f outside vehicles at random intervals set in seconds.
 // Starting requires no command script, alert below 6 and permission to idle at rest or in motion.

@@ -7,6 +7,11 @@
 #include "saved_game_storage.h"
 #include <xtl.h>
 #include <string.h>
+#include "saved_game_locations.h"
+#include "saved_game_cache_allocation.h"
+#include "input_gamepads.h"
+#include "saved_game_profile_references.h"
+#include "record_pool.h"
 
 struct s_profile_location_bytes
 {
@@ -20,12 +25,6 @@ struct s_profile_location_table
 };
 
 void *g_saved_game_storage_cache;
-
-void saved_game_cache_allocate(void *ref);
-bool saved_game_file_get_location(long b, void *a);
-
-bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter);
-void saved_game_forget_profile_index(long handle);
 
 /* Bits 22 through 30 hold the cache generation. Bit 21 marks a built-in file.
    Bits 8 through 20 select the slot. The low byte holds the device above the four type bits.

@@ -4,6 +4,7 @@
 #include "havok_shape_extents.h"
 #include "havok_agent_queries.h"
 #include <stddef.h>
+#include "havok_transform_child_queries.h"
 
 typedef char assert_2ecc80_widths[(sizeof(void *) == 4 && sizeof(long) == 4) ? 1 : -1];
 

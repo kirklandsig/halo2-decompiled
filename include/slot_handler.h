@@ -15,6 +15,10 @@
 #include "ai_dialogue_requests.h"
 #include "actor_movement_goals.h"
 #include <math.h>
+#include "actor_props.h"
+#include "object_baked_lighting.h"
+#include "biped_airborne.h"
+#include "game_allegiances.h"
 
 /* the start of every behavior's slot; s_slot (slot_owner.h) is the whole slot of 0x40 bytes */
 struct s_slot_header
@@ -137,8 +141,6 @@ static inline real slot_random_range(real lower, real upper)
 }
 
 #include "x87_round.h"
-
-real magnitude3d(vector3f const *v);
 
 /* The settings of a character for one vehicle (0xb4 bytes). key is the tag index of the vehicle's definition,
    by which actor_get_character_vehicle_entry (character_tag_accessors.cpp) finds them. */
@@ -343,7 +345,6 @@ short __stdcall actor_behavior_priority_high(long actor_index);
    g_prop_trackings). prop_view_get_from_node returns NULL for a prop that is not tracked. */
 struct s_prop_tracking_view;
 struct s_prop_node;
-s_prop_tracking_view *prop_view_get_from_node(s_prop_node *node);
 
 struct s_prop_datum;
 struct s_actor_object_observation;
@@ -410,8 +411,6 @@ struct s_prop_state_view
 	byte unknown40[0x48 - 0x40];
 	s_path_node_position location;
 };
-
-s_prop_tracking_view *prop_view_get_by_index(long index);
 
 inline s_prop_view_fields *prop_view_fields_get(long index)
 {
@@ -519,9 +518,6 @@ inline void object_get_forward(long object_index, vector3f *forward)
 }
 
 /* the relations between teams (game_allegiances.cpp) */
-bool bit_vector_has_bit(const dword *flags, long bit);
-bool game_engine_is_opposing_team(short a, short b);
-bool game_is_team_hostile(short team_a, short team_b);
 
 struct s_game_allegiance_globals;
 extern s_game_allegiance_globals *g_game_allegiance_globals;
@@ -949,10 +945,6 @@ struct s_actor_view
 /* whether two references are the same (compared as one dword) */
 #define REFERENCE_EQUAL(a, b) (*(long *)&(a) == *(long *)&(b))
 
-/* ai_scratch_buffer_get returns NULL when both scratch buffers in ai.cpp are in use. */
-byte *ai_scratch_buffer_get(void);
-void ai_scratch_buffer_release(byte *address);
-
 /* the slot whose state a callback works on, or NULL; written this way to match the original's code */
 inline s_slot *slot_state_get(s_slot *slot)
 {
@@ -1003,11 +995,6 @@ inline void actor_reset_state(long actor_index)
 	movement_actor->route_status = 0;
 }
 
-long unit_seat_find_seated_child(long unit_index, short seat_index);
-bool __stdcall unit_animation_blocks_new_action(long unit_index);
 bool __stdcall actor_set_prop_goal(long actor_index, long prop_index, real distance, bool unknown);
-bool command_script_point_is_valid(long reference);
-void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
-void actor_update_path_location(long actor_index);
 
 #endif

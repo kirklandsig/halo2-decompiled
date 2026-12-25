@@ -22,14 +22,21 @@
 #include "ai_actor_traversal.h"
 #include "object_surface_lighting.h"
 
-void actor_remove_and_adjust_drops(long actor_index);
-void __stdcall object_prepare_for_freeing(long object_index, bool flag);
-void __stdcall object_free_with_children(long object_index, bool flag);
-void __stdcall object_request_deletion(long object_index);
-void __stdcall swarm_delete(long index);
-bool object_is_seen_by_player(long object_index);
-s_object *object_try_get(long object_index, dword type_mask);
-point3f *object_get_world_position(long object_index, point3f *position);
+#include "actor_lifecycle.h"
+#include "object_attachment.h"
+#include "object_deletion.h"
+#include "swarm.h"
+#include "object_queries.h"
+#include "simulation_entity_create.h"
+#include "x87_round.h"
+#include "record_pool.h"
+#include "actor_props.h"
+#include "ai.h"
+#include "actor_unit_management.h"
+#include "object_memory_and_update.h"
+#include "bitset.h"
+#include "character_tag_accessors.h"
+
 void clump_release_group(long clump_index);
 void clump_refresh_activity(long clump_index);
 void clump_recalculate_center(long clump_index);
@@ -38,10 +45,8 @@ __declspec(noinline) void clump_cull_marked_actors();
 void clump_remove_invalid_props(long clump_index);
 void clump_update_prop_list(long clump_index);
 void clump_refresh_prop_states(long clump_index);
-void clump_evaluate_alertness(long clump_index);
 __declspec(noinline) void clump_regroup_all();
 
-static __forceinline long real_to_long(real value);
 PRIVATE __forceinline s_actor_view *clump_next_actor(s_iterator *iterator);
 
 /* a walk over all clumps, which finds none while the ai is inactive; clump_index is the current clump */
@@ -436,8 +441,6 @@ struct s_clump_prop_object_header
 	s_clump_prop_object *object;
 };
 
-s_ai_player *ai_player_get(long player_index);
-
 PRIVATE __forceinline s_clump_node *clump_next_node(s_iterator *iterator)
 {
 	s_clump_node *node = NULL;
@@ -705,8 +708,6 @@ void clump_record_player_contact(long clump_index)
 	clump->last_player_contact_time = g_game_time_globals->game_time;
 }
 
-void actor_on_prop_removed(long actor_index, long object_index);
-
 // Takes a prop reference out of the list of its actor (next at +0x2c, previous at +0x30) and tells the
 // actor.
 // @retail 0x26abd0
@@ -823,8 +824,6 @@ void clump_prop_release_tracked_object(s_clump *clump, long prop_index)
 	record_pool_release(g_props, *prop_reference);
 }
 
-void clump_detach_member(long clump_index, long actor_index);
-
 PRIVATE inline s_clump *clump_get(long clump_index)
 {
 	return (s_clump *)((clump_index & 0xffff) * 0x50 + g_clumps->data);
@@ -890,9 +889,6 @@ void clump_release_group(long clump_index)
 	record_pool_release(g_clumps, *clump_reference);
 }
 
-struct s_object;
-point3f *object_get_world_position(long object_index, point3f *result);
-bool object_mark_once(long object_index);
 bool clump_prop_is_known(long prop_index);
 
 /* an object that may become a prop; prop_index is NONE when the clump has no prop for it yet */
@@ -1228,8 +1224,6 @@ struct s_prop_copy_view
 	s_actor_object_observation observed;
 };
 
-void prop_state_initialize(s_actor_object_observation *state);
-
 // Sets up a prop for an object: its type and priority (value), the actor and the team behind the object and
 // how the clump stands to them. Nothing has been observed yet, but a prop of a type with awareness sharing
 // mode 0 counts as noticed at once.
@@ -1357,8 +1351,6 @@ long clump_create_prop_reference(long prop_index)
 	}
 	return index;
 }
-
-point3f *object_get_world_position(long object_index, point3f *position);
 
 // Puts a prop reference at the head of the actor's list and notes the distance to the object.
 // @retail 0x26aa40
@@ -1825,8 +1817,6 @@ long clump_ensure_actor_prop_reference(long object_index, long actor_index, shor
 	return result;
 }
 
-void clump_enroll_member(long clump_index, long actor_index);
-
 // Puts every active actor into the clump of its team that fits it best, or into a new clump if none is
 // near. The props of the clump that it leaves are copied to the one it joins.
 // @retail 0x2689d0
@@ -2057,9 +2047,6 @@ void clump_on_object_deleted(long object_index)
 	}
 }
 
-struct s_prop_motion_sample;
-bool prop_state_update_from_object(s_actor_object_observation *state, long object_index, short value, s_prop_motion_sample *motion);
-
 // Copies two flags of each unit into its prop: that the ai ignores it and, for hostile units, the target
 // bonus. Also updates the observations of noticed props whose type has kind 0 (4 and up: vehicles and
 // bodies).
@@ -2085,8 +2072,6 @@ void clump_refresh_prop_states(long clump_index)
 }
 
 int __cdecl clump_prop_compare_priority(void const *a, void const *b);
-void bitset_or(dword const *a, dword const *b, dword *destination, long bit_count);
-void *actor_get_character_situation_entry(long actor_index);
 
 // Uses the largest member range or 50 units, whichever is greater. Scores existing props and searches
 // visible clusters and objects without a cluster for bipeds, vehicles, projectiles and creatures.

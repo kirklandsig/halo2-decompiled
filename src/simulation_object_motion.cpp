@@ -4,19 +4,18 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "simulation_object_motion.h"
+#include "simulation_objects.h"
+#include "object_transforms.h"
+#include "object_queries.h"
+#include "simulation_player_control_encoding.h"
+#include "object_velocity_change.h"
+#include "simulation_entity_create.h"
+#include "havok_world.h"
+#include "impacts.h"
 
-bool biped_is_moving_freely(long index);
-transform4x3f *object_compute_world_transform(long index, transform4x3f *matrix);
-void object_root_read_velocities(long index, vector3f *linear, vector3f *angular);
-void object_steer_towards_placement(long index, point3f const *position, vector3f const *forward, vector3f const *up,
-	vector3f const *linear, vector3f const *angular, vector3f *linear_result, vector3f *angular_result);
-void vehicle_discount_correction(long index, point3f const *previous_position, vector3f const *velocity);
-void __stdcall object_change_velocities_and_wake(long index, vector3f const *linear, vector3f const *angular);
 void simulation_object_move_at_once(long index, point3f const *position, vector3f const *forward,
 	vector3f const *up, vector3f const *linear, vector3f const *angular);
-
-point3f *object_get_world_position(long index, point3f *result);
-bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excluded_component, long filter);
 
 class c_part;
 struct s_pair_element;
@@ -46,8 +45,6 @@ public:
 };
 
 #include "counted_reference_objects.h"
-
-extern real g_havok_contact_margin;
 
 // A selection of 0 leaves the object alone, 1 moves it at once and 2 steers it using supplied velocities.
 // Steering skips free-moving bipeds and uses the current values for missing inputs. In mode 2 (motion from
@@ -110,14 +107,6 @@ void simulation_object_correct_motion(long selection, long object_index, vector3
 		break;
 	}
 }
-
-bool simulation_unit_is_local_on_client(long object_index, long flag);
-struct s_location;
-void simulation_object_smooth_from_position(long object_index, vector3f const *position);
-void simulation_object_smooth_from_orientation(long object_index, vector3f const *up, vector3f const *forward);
-void simulation_object_clear_smoothing(long object_index);
-void object_set_position_and_axes(long object_index, point3f const *position, vector3f const *forward,
-    vector3f const *up, s_location const *location, bool unknown);
 
 // Applies the supplied motion at once. All motion pointers are optional. A position correction clears
 // smoothing unless an unattached biped outside local client control moves at most one world unit.

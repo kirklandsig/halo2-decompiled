@@ -8,6 +8,10 @@
 #include "crc.h"
 #include "pending_messages.h"
 #include "online_tasks.h"
+#include "pending_message_queue.h"
+#include "pending_message_requests.h"
+#include "texture_cache_bitmaps.h"
+#include "online_storage.h"
 
 /* The original inlines crc32_begin here. */
 static inline void crc_new_inlined(dword *crc_reference)
@@ -113,13 +117,6 @@ long pending_message_add_received(s_pending_message_header *header, void *data, 
 	return index;
 }
 
-void online_task_close(long task_index);
-void pending_message_request_finish(s_pending_message_header *header, long result);
-void texture_cache_take_back_block(long memory);
-void __stdcall pending_message_request_release_memory(void *allocation, s_pending_message_header *header);
-
-void __stdcall pending_message_finish(long index, long result);
-
 /* cancels a message that is still queued for the request, and gives back the memory that the request
    borrowed. offset counts longs from the start of the table (5 for each message). The pragma matches the
    original's code. */
@@ -182,10 +179,6 @@ void __stdcall pending_message_finish(long index, long result)
  }
 }
 
-struct s_pending_payload_header;
-long pending_message_request_validate(s_pending_message_header *request, const s_pending_payload_header *payload, dword size);
-long online_storage_get_download_sizes(long task_index, dword *size, dword *transferred);
-
 // Finds the message by task index. Status 0 means success, 1 to 6 map to results 2 to 7, and other
 // statuses give result 2. A download to memory (task type 0x2a) must also fit the buffer, be complete
 // and pass pending_message_request_validate.
@@ -234,13 +227,6 @@ void pending_message_transfer_finished(long status, long task_index)
 
 #include <xtl.h>
 #include <xonline.h>
-
-struct s_pending_message_storage;
-bool pending_message_request_allocate(s_pending_message_storage *request, void **output, long *size);
-long online_storage_download_to_file(long kind, long controller, XUID owner, const wchar_t *filename, const char *directory, long *task_out);
-long online_storage_download_to_memory(long kind, long controller, XUID owner, const wchar_t *filename, byte *buffer, dword size, long *task_out);
-long online_storage_upload_from_file(long controller, long kind, XUID owner, const wchar_t *filename, const char *directory, long *task_out);
-long online_storage_upload_from_memory(long kind, long controller, XUID owner, const wchar_t *filename, byte *buffer, dword size, long *task_out);
 
 /* the file of a request: kind says whose file it is (online_storage_build_server_path), and directory is
    where a request of kind 3 keeps it */

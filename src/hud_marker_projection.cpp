@@ -11,26 +11,20 @@
 #include "actor_shared_records.h"
 #include "player_queries.h"
 #include <math.h>
+#include "real_math_types.h"
+#include "matrix_products.h"
+#include "render_light_setup.h"
+#include "view_projection_and_weather.h"
+#include "hud_marker_occlusion_check.h"
+#include "local_player_lookup.h"
+#include "object_queries.h"
+#include "collision_queries.h"
+#include "hud_marker_pointer.h"
+#include "hud_marker_border.h"
 
 struct s_view;
 struct s_hud_marker_pointer_view;
 struct s_hud_marker_pointer_placement;
-
-real distance3d(point3f const *a, point3f const *b);
-point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
-real vector3f_normalize_get_length(vector3f *v);
-bool render_project_point_to_screen(s_camera const *camera, short_rectangle2d const *rect, vector3f const *v, point2f *out, s_view const *view);
-real normalize2d(point2f *v);
-double __cdecl real_floor(real value);
-bool hud_marker_has_occlusion_variant(s_marker_list const *list);
-bool local_player_is_active(long local_player_index);
-long player_get_index(long local_player_index);
-long object_get_root(long object_index);
-bool collision_trace_between_points(long flags, point3f const *point0, point3f const *point1, long ignore_object_index,
-	long ignore_unit_index, s_collision_test_result *result);
-real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_marker_pointer_placement const *placement);
-long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset);
-void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset, long count);
 
 /* Returns the root object to ignore in the sight test, or NONE if the viewer has no unit.
    A vehicle carrying the viewer can be the root. */

@@ -15,6 +15,22 @@
 #include <math.h>
 #include <string.h>
 
+#include "sound_source_updates.h"
+#include "sound_class_definitions.h"
+#include "vector3d_compression.h"
+#include "structure_location.h"
+#include "looping_sound_tag_control.h"
+#include "unit_animation_layer_sampling.h"
+#include "sound_permutations.h"
+#include "hs_game_evaluators.h"
+#include "effects.h"
+#include "game_state_module_callbacks.h"
+#include "impacts.h"
+#include "effect_instances.h"
+#include "object_function_lookup.h"
+#include "object_transforms.h"
+#include "object_looping_sound_lifecycle.h"
+
 /* an object, as the sound source code reads it */
 struct s_sound_object_view
 {
@@ -61,10 +77,6 @@ struct s_sound_tag_class
 
 struct s_unknown_5c;
 s_object *object_try_get(long object_index, dword type_mask);
-s_unknown_5c *sound_class_by_index(short index);
-dword vector3d_compress(vector3f const *vector);
-void location_find_for_position(s_location *location, point3f const *point);
-char sound_get_object_spatialization_mode(long tag_index, char audible, long object_index, long *local_player_index);
 
 static inline s_sound_object_header *sound_object_header(long object_index)
 {
@@ -290,9 +302,6 @@ struct s_sound_class_play_bits
 	word unknown08 : 14;
 };
 
-struct s_vibration_curve_set;
-void unit_animation_apply_sound_curves(long object_index, long tag_index, s_vibration_curve_set *curves, real time);
-
 static inline s_sound_promotion *sound_promotion_get(s_sound_promotion_tag const *sound)
 {
 	short promotion_index = sound->promotion_index;
@@ -384,9 +393,6 @@ void __stdcall sound_source_on_voice_update(long object_index, long unused, long
 	}
 }
 
-/* defined in sound_permutations.cpp */
-real sound_permutation_reference_duration(long definition_index, s_sound_permutation_reference const *reference);
-
 /* The pragma keeps the calls below out of line, to match the original's code. */
 #pragma inline_depth(0)
 // Updates unit animations for active impulse slots. A slot is freed when the unit is gone or more than
@@ -436,7 +442,6 @@ struct s_sound_system_listeners_view
 };
 
 struct s_sound_system_clock_view;
-extern s_sound_system_clock_view *g_sound_system_globals;
 
 /* a bit for each cluster within earshot of a listener */
 dword g_sound_audible_clusters[16];
@@ -467,18 +472,6 @@ void sound_audible_clusters_update(void)
 
 #include "object_markers.h"
 #include "object_queries.h"
-
-extern long const g_sound_source_default_gain;
-extern s_record_pool *g_effects;
-extern s_record_pool *g_impacts;
-struct s_impact;
-struct s_impact_sound_location;
-void impact_sound_location_get(s_impact const *impact, s_impact_sound_location *location, real *scale);
-bool effect_get_looping_sound_position(long effect_index, point3f *point, vector3f *forward, real *scale);
-bool __stdcall object_find_named_value(long object_index, long name, real *value);
-long object_definition_attachment_marker(long object_index, short entry_index);
-short sound_pack_source_angle(real angle);
-void sound_adjust_local_player_spatialization(long object_index, char *audible, long *local_player_index);
 
 /* A looping sound. Its type is 0 for ambient, 1 on an object, 2 on an impact, 3 on an effect and 4 for
    detached. owner is the index of what it follows. An ambient sound keeps its gain there, in decibels as

@@ -1,0 +1,24 @@
+/* A tree collision agent keeps one entry per child that overlaps the other shape's search box. */
+
+#ifndef HAVOK_TREE_AGENT_H
+#define HAVOK_TREE_AGENT_H
+
+class c_havok_bounded_pair_agent;
+class c_havok_reversed_bounded_agent;
+struct s_havok_collision_dispatcher;
+
+/* The dispatcher passes the tree second. The agent saves only the fourth argument, the pair's contact
+   manager, for use when it creates child agents. */
+c_havok_bounded_pair_agent *__cdecl havok_tree_agent_create(long other, long tree, long input, long value);
+
+/* The reversed agent swaps the bodies for each query and turns the results back into the caller's order. */
+c_havok_reversed_bounded_agent *__cdecl havok_tree_agent_create_swapped(
+	long tree, long other, long input, long value);
+
+/* The dispatcher pairs tree type 3 with every shape type in both orders. The wildcard -1 covers types 1
+   through 31. */
+void __cdecl havok_tree_agent_register(s_havok_collision_dispatcher *table);
+
+extern bool g_havok_tree_agent_reuse_enabled;
+
+#endif

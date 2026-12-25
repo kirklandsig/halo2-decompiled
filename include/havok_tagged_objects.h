@@ -6,11 +6,11 @@
 #include "havok_entity_registry.h"
 #include "havok_referenced_objects.h"
 #include "counted_reference_objects.h"
+#include "havok_world_body_access.h"
 
 #include "havok_axis_sweep.h"
 
 struct s_havok_entity_allocation_header;
-void __cdecl havok_entity_free_block(s_havok_entity_allocation_header *block);
 
 // The high bit of capacity tells the destructor to leave the index storage alone.
 struct s_havok_sweep_grid_indices

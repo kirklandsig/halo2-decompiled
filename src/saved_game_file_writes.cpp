@@ -3,16 +3,13 @@
 
 #include "base_definitions.h"
 #include "saved_game_file_tasks.h"
+#include "saved_game_file_writes.h"
+#include "saved_game_storage.h"
+#include "saved_game_locations.h"
+#include "saved_game_catalog.h"
+#include "saved_game_file_lock.h"
 
 struct s_saved_game_file;
-struct s_saved_game_file_location;
-extern void *g_saved_game_storage_cache;
-bool saved_game_file_get_location(long file_index, void *location);
-bool saved_game_has_name_change(long file_index, word const *name);
-void __stdcall saved_game_file_acquire_lock(long file_index, bool **lock);
-s_saved_game_file *saved_game_file_new(s_saved_game_file *file, long flags, s_saved_game_file_location const *location);
-s_saved_game_file *saved_game_file_new_from_id(s_saved_game_file *file, long flags, wchar_t const *display_name, s_saved_game_file_location const *location, void *buffer, bool *done);
-bool saved_game_file_copy_begin(void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task);
 
 struct s_saved_game_write_location
 {

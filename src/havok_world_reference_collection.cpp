@@ -2,6 +2,7 @@
 // The world type descriptor uses this callback to collect the objects a world references.
 // The list holds pointers only. Collecting them leaves their reference counts unchanged.
 #include "havok_growable_array.h"
+#include "havok_world_reference_collection.h"
 
 struct s_havok_object_pointer_array
 {

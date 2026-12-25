@@ -12,25 +12,21 @@
 #include "normalize3d.h"
 #include "vector2f_products.h"
 #include "vector2f_normalize.h"
+#include "havok_phantom_forces.h"
+#include "object_queries.h"
+#include "bipeds.h"
+#include "creature_object_type.h"
+#include "object_transforms.h"
+#include "render_light_setup.h"
+#include "fullscreen_passes.h"
+#include "real_math_validity.h"
+#include "matrix4x3.h"
+#include "vector_basis_and_quaternion.h"
+
 // @flags /O2 /arch:SSE /Gr
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-word *biped_mark_external_force(long biped_index);
-void creature_mark_pushed(long creature_index);
-transform4x3f *object_compute_world_transform(long object_index, transform4x3f *world_transform);
-real vector3f_normalize_get_length(vector3f *vector);
-real magnitude3d(vector3f const *vector);
-bool __stdcall vector3f_limit_length(vector3f *vector, real limit);
-quaternionf *quaternion_from_matrix3x3(matrix3x3 const *rotation, quaternionf *result);
-matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
-void quaternion_get_angle_and_axis(quaternionf const *rotation, real *angle, vector3f *axis);
-void havok_component_rigid_body_angular_velocity_get(s_havok_component *component, long body_index, vector3f *velocity);
-void havok_component_rigid_body_linear_velocity_get(s_havok_component *component, long body_index, vector3f *velocity);
 real havok_component_rigid_body_mass_get(long body_index, s_havok_component *component);
-void havok_component_rigid_body_angular_velocity_set(long body_index, s_havok_component *component, vector3f const *velocity);
-real havok_phantom_compute_velocity_change(bool allow_reverse, bool scale_by_mass, real mass, real target, real acceleration, real velocity, real limit, real position, real exponent, bool force_acceleration, real *ratio);
 
 struct s_havok_phantom_body_pair
 {

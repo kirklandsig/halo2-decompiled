@@ -13,6 +13,12 @@
 #include <xtl.h>
 #include <stdlib.h>
 #include <string.h>
+#include "replication_event_channel.h"
+#include "sequence_window_and_falloff.h"
+#include "session_channel_observer.h"
+#include "message_type_and_size.h"
+#include "crc.h"
+#include "bitstream_vectors.h"
 
 static inline long sequence_window_count(s_sequence_window const *window)
 {
@@ -241,8 +247,6 @@ inline s_stream_fragment *unreliable_stream_get_fragment(c_network_unreliable_st
 		result = &stream->m_fragments[index];
 	return result;
 }
-
-void *network_heap_allocate(long size);
 
 // Out-of-order fragments leave gaps in the window. Duplicates have no effect.
 // The caller passes the final fragment flag in reliable and the bit count in identifier.
@@ -887,8 +891,6 @@ long c_network_reliable_stream::get_next_event(long *sequence, long *size, long 
 	return result;
 }
 
-bool __stdcall reliable_stream_retire_oldest(c_network_reliable_stream *stream, bool force, long *type, long *sequence);
-
 // A new packet must stay within the send window and fit its distance in seven bits.
 // The stream reports an error if retiring the oldest entry cannot make enough room.
 // @retail 0x96510
@@ -925,9 +927,6 @@ long c_network_reliable_stream::allocate_sequence(long time)
 	}
 	return sequence;
 }
-
-void sequence_window_advance_to(s_sequence_window *window, long sequence);
-long network_clock_elapsed(long time);
 
 static __forceinline bool reliable_stream_can_retire_oldest(c_network_reliable_stream *stream, bool force, long *oldest)
 {
@@ -1015,9 +1014,6 @@ void c_network_unreliable_stream::v7(long identifier, bool delivered)
 		sequence_window_advance(&m_message_window, sequence);
 	}
 }
-
-void network_message_write_header(s_bitstream *stream, long type, long size);
-void crc32_add_bytes(dword *crc_reference, void const *buffer, long buffer_size);
 
 // A reserved marker in the first 32 bits signals an error. Otherwise decoding starts at bit zero.
 static inline void stream_begin_payload(s_bitstream *stream)
@@ -1163,8 +1159,6 @@ void __stdcall unreliable_stream_queue_message(void *header, long message_type, 
 	}
 }
 
-bool network_message_read_header(s_bitstream *stream, long *type, c_network_message_type_table const *collection, long *size);
-
 // Wait for every fragment through the first end marker before removing any from the window.
 // An incomplete message returns false. A bad checksum, header or payload also sets the stream error.
 // @retail 0x95840
@@ -1254,8 +1248,6 @@ bool __stdcall unreliable_stream_read_message(s_network_stream_header *header, l
 	}
 	return result;
 }
-
-void bitstream_write_flag(s_bitstream *stream, bool value);
 
 static __forceinline void stream_write_checked_from(s_bitstream *stream, volatile long const *code, long bits)
 {

@@ -6,6 +6,8 @@
 #include "base_definitions.h"
 #include "game_state_memory.h"
 #include <string.h>
+#include "player_request_state.h"
+#include "player_hints.h"
 
 /* The state of a local player (0x1b0 bytes). player_hints.cpp uses the fields that are unknown here. */
 struct s_player_request_state
@@ -54,8 +56,6 @@ void player_request_state_initialize_for_new_map(void)
 	state->scripted_hint_string_id = 0;
 	state->is_hint_overridden = 0;
 }
-
-void __stdcall player_request_state_save_profiles(dword flush);
 
 /* Saves the changed request flags of the players to their profile files. */
 // @retail 0x1e6ae0

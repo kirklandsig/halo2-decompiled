@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
+#include "havok_component_contact_properties.h"
 
 // Returns the body indices within their components for the joint at contact_index. A component
 // index of NONE on the second body gives property_b = NONE for a world joint. A missing property

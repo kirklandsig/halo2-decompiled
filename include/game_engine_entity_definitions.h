@@ -1,0 +1,22 @@
+/* Game engine entity definitions. */
+
+#ifndef GAME_ENGINE_ENTITY_DEFINITIONS_H
+#define GAME_ENGINE_ENTITY_DEFINITIONS_H
+
+class c_slayer_globals_entity_definition;
+class c_ctf_globals_entity_definition;
+class c_oddball_globals_entity_definition;
+class c_king_globals_entity_definition;
+class c_territories_globals_entity_definition;
+class c_juggernaut_globals_entity_definition;
+class c_game_engine_statborg_entity_definition;
+
+extern c_slayer_globals_entity_definition g_simulation_entity_slayer_globals;
+extern c_ctf_globals_entity_definition g_simulation_entity_ctf_globals;
+extern c_oddball_globals_entity_definition g_simulation_entity_oddball_globals;
+extern c_king_globals_entity_definition g_simulation_entity_king_globals;
+extern c_territories_globals_entity_definition g_simulation_entity_territories_globals;
+extern c_juggernaut_globals_entity_definition g_simulation_entity_juggernaut_globals;
+extern c_game_engine_statborg_entity_definition g_simulation_entity_statborg;
+
+#endif

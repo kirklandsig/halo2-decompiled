@@ -11,15 +11,25 @@
 #include "window_channels.h"
 #include "render_view_records.h"
 #include "globals.h"
-struct short_rectangle2d;
-void text_draw_string(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
 
-void unicode_string_copy(word *destination, const word *source, long maximum_count);
-void parse_text_substitutions(word *string, long maximum_length);
-void text_set_font(long font);
-void ui_project_point(point3f *point, short_rectangle2d const *bounds);
-void text_measure_string(word const *text, short_rectangle2d const *bounds,
-	short_rectangle2d *a, short_rectangle2d *b, real scale);
+#include "render_device.h"
+#include "unicode_characters.h"
+#include "user_interface_text_parser.h"
+#include "text_layout.h"
+#include "ui_drawing_and_resources.h"
+#include "ui_heap_release_block.h"
+#include "record_pool.h"
+#include "name_buffer.h"
+#include "shader_pass_parameters.h"
+#include "window_manager.h"
+#include "widget_groups.h"
+#include "hud_message_display.h"
+#include "settings_and_options_screens.h"
+#include "list_widget_navigation.h"
+#include "ui_definition.h"
+#include "unicode_strings.h"
+#include "timed_effects.h"
+#include "frustum_projection.h"
 
 static inline void text_draw_state_set_format(long style, long justification, long flags)
 {
@@ -74,9 +84,6 @@ void widget_text_measure_prefix(c_ui_text_base *text, short_rectangle2d const *b
 extern dword g_window_manager_time_ms;
 #endif
 
-struct s_name_buffer;
-void name_buffer_set(s_name_buffer *buffer, const wchar_t *name);
-
 /* a widget's bounds, to copy them as a whole */
 struct s_screen_bounds
 {
@@ -99,7 +106,6 @@ struct s_display_setup
     byte flag;
     short_rect_pair screen_rectangles;
 };
-extern s_display_setup g_render_display_setup;
 
 // A new widget is visible and white, has no bounds, parent or children, and stands still.
 // @retail 0x22e27b abstract
@@ -150,8 +156,6 @@ void c_ui_widget::v3()
 		widget->v3();
 	}
 }
-
-void window_manager_queue_screen_removal(c_ui_screen *screen);
 
 /* a keyframe of a widget animation: the opacity (scale) and the offset from the widget's own place */
 struct s_widget_animation_key
@@ -464,8 +468,6 @@ bool c_ui_widget::has_screen()
 	return get_screen() != 0;
 }
 
-c_ui_screen *window_manager_get_focused_widget(long channel, long index);
-
 /* Tells whether the focus of the widget's window is on this widget or on one inside it. */
 // @retail 0x22ed7a
 bool c_ui_widget::is_in_window()
@@ -485,8 +487,6 @@ bool c_ui_widget::is_in_window()
 	}
 	return result;
 }
-
-void window_manager_set_focused_widget(long channel, long index, c_ui_screen *screen);
 
 /* Gives the focus of the widget's window to the widget (and calls its v13), or takes it away and gives it to
    the parent. Every widget that had the focus, itself or inside it, and has lost it is told by its v14. */
@@ -939,8 +939,6 @@ bool c_ui_widget::v16()
 	return value6d && is_visible && animation.end_time <= g_window_manager_time_ms;
 }
 
-void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget);
-
 /* Shows count items in the widget's groups, one item in each, and hides the rest of up to 16 groups. */
 // @retail 0x22f042
 void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count)
@@ -1145,8 +1143,6 @@ c_ui_text_base *c_long_label_widget::widget_get_text_buffer()
 	return &text;
 }
 
-void unicode_string_copy(word *destination, const word *source, long maximum_count);
-
 // @retail 0x22f4fa
 inline c_user_interface_text_buffer_32::c_user_interface_text_buffer_32()
 {
@@ -1238,10 +1234,6 @@ c_ui_list_entry::c_ui_list_entry() :
 
 // @retail 0x231e40 deleting c_ui_list_entry
 
-void ui_play_sound(long sound);
-struct s_item_list;
-void delegate_broadcast_argument(s_item_list *list, long a);
-
 // A press (5) of A (0) or start (12) on an item of a list runs the item's own handlers, plays the sound of a
 // press and then lets the list handle the event too.
 // @retail 0x24ac05
@@ -1292,10 +1284,6 @@ public:
 	virtual void invoke() = 0;
 };
 
-struct s_picture_widget_view;
-bool bitmap_widget_has_focus_frames(s_picture_widget_view *widget);
-void bitmap_widget_set_frame(s_picture_widget_view *widget, short index);
-bool list_item_is_before_focus(c_ui_item_list *list, c_ui_widget *item);
 bool widget_is_transitioning(c_widget *widget);
 
 /* Shows by the item's bitmaps where the focus is: frame 0 for the focused item, 1 for an item before it and 2
@@ -1496,16 +1484,6 @@ struct s_text_cursor_settings
 	word character;
 };
 
-struct s_ui_globals_definition;
-s_ui_globals_definition *ui_definition_get(void);
-word *unicode_string_upper(word *string, long maximum_count);
-void text_set_tab_stops(short const *tab_stops, short count);
-void text_set_color(color4f const *color);
-void text_set_shadow_color(color4f const *color);
-bool text_string_is_ready(word const *string, long font);
-void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
-	short_rectangle2d const *screen, color4f const *color);
-
 /* draws a white outline around the bounds of every text; nothing in the game sets it */
 byte g_widget_text_outline_enabled;
 
@@ -1652,10 +1630,6 @@ void __stdcall widget_text_set_if_ready(c_ui_widget *widget, long string_handle)
         }
     }
 }
-
-extern point3f *g_color_rgb_green;
-extern color4f *g_color_argb_green;
-void unicode_string_snprintf(word *buffer, long maximum_count, word const *format, ...);
 
 // Draws the text in the text's color times the widget's, moved by the split screen offset. With the third
 // debug display flag it draws the widget's definition index and a green outline instead.

@@ -11,6 +11,14 @@
 #include "normalize3d.h"
 #include "vector_products.h"
 #include <math.h>
+#include "flock_steering.h"
+#include "creature_object_type.h"
+#include "object_attachment.h"
+#include "simulation_entity_create.h"
+#include "render_light_setup.h"
+#include "vector_angle_and_perpendicular.h"
+#include "flock_avoidance.h"
+#include "ai.h"
 
 struct s_scenario_flock;
 struct s_flock_avoidance_state;
@@ -33,19 +41,6 @@ struct s_creature_control_request
     vector3f forward;
     vector3f up;
 };
-void creature_control_set_defaults(s_creature_control_request *request);
-void creature_set_controlled(long object_index, bool enabled);
-void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
-point3f *object_get_world_position(long object_index, point3f *result);
-real vector3f_normalize_get_length(vector3f *vector);
-vector3f *vector3f_get_up_for_forward(vector3f const *forward, vector3f *up);
-void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f *point,
-    real *strength, vector3f *direction, bool horizontal_only, bool *moved);
-void flock_compute_avoidance(s_flock_avoidance_state const *flock, s_flock_avoidance_settings const *definition,
-    point3f const *member_position, vector3f *direction, real *strength, real *speed);
-void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magnitude,
-    real minimum_time, real maximum_time, vector3f *result);
-extern s_record_pool *g_ai_flock_pool;
 
 struct s_flock_steering_view
 {

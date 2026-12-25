@@ -9,6 +9,7 @@
 #include "data_array.h"
 #include "globals.h"
 #include "object_queries.h"
+#include "biped_airborne.h"
 
 /* a marker an effect is placed at: a point, a direction and the marker's
    name (a string id) */
@@ -429,8 +430,6 @@ public:
 	virtual void initialize(long tag_index) {}
 };
 
-c_particle_tag_interface *particle_get_tag_interface(long tag_index);
-
 class c_particle_interface;
 class c_particle_model_interface;
 
@@ -478,7 +477,6 @@ void particle_system_emit_at_transform(s_particle_system_datum *particle_system,
 
 /* effects (src/effect_instances.cpp) */
 void effect_release(long effect_index);
-void effect_remove_event_slot(long effect_index, long value);
 /* starts an effect on an object; origin is the tint color; the order of the arguments matches the original's
    code */
 long effect_start_at_object_position(long tag_index, s_effect_owner const *owner, long object_index, real scale_a, real scale_b, point3f const *origin, vector3f const *direction);

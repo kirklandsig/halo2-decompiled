@@ -3,6 +3,8 @@
 // a collision radius and a user value.
 #include <new>
 #include "havok_shape_base.h"
+#include "havok_triangle_creation.h"
+
 #if GAME_BUILD
 #include "triangle_shape.h"
 #endif

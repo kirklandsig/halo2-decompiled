@@ -74,4 +74,52 @@ struct s_clump_object
 	byte unknown33c[0x888 - 0x33c];
 };
 
+/* Active clumps drop invalid props each tick. Once a second all clumps regroup. On other tenth-second
+   ticks, the first active clump whose wait count matches the previous maximum updates its props and
+   state. */
+void __fastcall clump_update_all();
+
+/* Updates the activity and the center of each active clump, puts every active actor into the clump that
+   fits it best, then removes marked actors and empty clumps. */
+void __fastcall clump_regroup_all();
+
+/* Works out how many members are at each threat level and changes the clump's state. The highest state
+   whose test passes is entered; if no higher one can be, the update of the current state decides. */
+void __fastcall clump_evaluate_alertness(long clump_index);
+
+void __fastcall clump_wake(long clump_index);
+
+/* Records player contact for clump_cull_marked_actors, delaying cleanup for 10 seconds. A player less than
+   25 units away counts if seen or tracked at threat level 4 or higher. */
+void __fastcall clump_record_player_contact(long clump_index);
+
+/* Notes the time at which a member starts a grenade throw. */
+void __fastcall clump_record_grenade_throw(long clump_index);
+
+/* An actor without a clump may always report finding its target again. Otherwise no other actor on its
+   side may have contact with the target. */
+bool __fastcall clump_can_announce_reacquisition(long clump_index, long actor_index, long prop_index);
+
+/* Takes an actor out of the clump. The actor keeps its prop references, but they no longer belong to the
+   props of the clump. */
+void __fastcall clump_detach_member(long clump_index, long actor_index);
+
+/* available reports hostility. */
+void __fastcall clump_record_enemy_sighting(
+	long prop_index, long clump_index, bool immediate, bool *available, bool *first, bool *notify);
+
+/* Compares the casualties of all clumps on the clump's side with the number of their members. */
+long __fastcall clump_classify_side_losses(long clump_index);
+
+/* Returns the actor's reference to the object or its swarm, or NONE if no reference is available. If the
+   clump lacks the prop, tries to create and share it, setting its priority to type after allocation. */
+long __fastcall clump_ensure_actor_prop_reference(long object_index, long actor_index, short type);
+
+/* Drops unnoticed references and links the remaining ones to matching props, freeing unmatched references. */
+void __fastcall clump_enroll_member(long clump_index, long actor_index);
+
+/* Removes props for the deleted object. If another creature in its swarm remains, that creature replaces
+   it in the prop and its references. Props and tracking records forget a deleted vehicle. */
+void __fastcall clump_on_object_deleted(long object_index);
+
 #endif

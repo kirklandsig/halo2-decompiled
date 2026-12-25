@@ -9,6 +9,8 @@
 #include "game_state_memory.h"
 #include "globals.h"
 #include "real_math_types.h"
+#include "animation_frame_motion.h"
+#include "object_transforms.h"
 
 /* An object's transforms and the tags of its model. owner_indices holds the object's index and that of its
    physics component, model_references the indices of the model and physics model tags and the model tag's
@@ -22,8 +24,6 @@ struct s_physics_node_matrices
 	byte region_permutations[4];
 	transform4x3f *bone_transforms;
 };
-
-transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
 
 // Gets the root transform, node matrices and model references of an object; false when it has no physics
 // model.

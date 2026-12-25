@@ -14,6 +14,30 @@
 #include "object_iterator.h"
 #include "sound_playback.h"
 
+#include "party_and_match_sessions.h"
+#include "simulation_map_dispose.h"
+#include "simulation_world_and_updates.h"
+#include "game_engine_authority_transfer.h"
+#include "sound_effect_playback.h"
+#include "camera_modes.h"
+#include "structure_location.h"
+#include "resource_requests.h"
+#include "looping_sound_tag_lookup.h"
+#include "sound_playback_lookup.h"
+#include "looping_sound_tag_control.h"
+#include "map_tags_and_load_progress.h"
+#include "sound_driver_voices_and_fades.h"
+#include "sound_looping_paths.h"
+#include "havok_object_teardown.h"
+#include "sound_class_definitions.h"
+#include "havok_entity_insertion.h"
+#include "player_hints.h"
+#include "game_engine_defaults.h"
+#include "record_pool.h"
+#include "decal_records.h"
+#include "firing_position_scoring.h"
+#include "hud_messages_after_load.h"
+
 /* an object; the value at +0xcc is its cached render state, or -1 */
 struct s_object
 {
@@ -104,7 +128,6 @@ struct s_tag_iterator
 };
 
 struct s_unknown_5c;
-s_unknown_5c *sound_class_by_index(short index);
 
 byte g_simulation_halt_requested;
 byte g_simulation_halted;
@@ -112,8 +135,6 @@ byte g_simulation_loading_game_state;
 s_sound_system_clock_view *g_sound_system_globals;
 s_record_pool *g_sound_sources;
 s_looping_sound_globals *g_object_looping_sound_globals;
-
-void decal_delete_group(long decal_index);
 
 // The decal vertex cache calls this when it throws a block out: deletes the group of decals drawn with it.
 // @retail 0x43820
@@ -157,11 +178,9 @@ void __stdcall local_cameras_store_clusters(dword flags);
 void __stdcall player_request_state_before_save(dword flags);
 void __stdcall havok_after_save_or_load(dword flags);
 void __stdcall game_state_memory_make_writable(dword flags);
-void __stdcall object_looping_sounds_before_load(dword flags);
 void __stdcall movie_stop_before_load(dword flags);
 void __stdcall simulation_before_load(dword flags);
 void __stdcall game_state_allocator_after_load(dword flags);
-void __stdcall sounds_after_load(dword flags);
 void __stdcall object_looping_sounds_after_load(dword flags);
 void __stdcall local_cameras_after_load(dword flags);
 void __stdcall players_rebind_after_load(dword flags);
@@ -174,7 +193,6 @@ void __stdcall firing_position_owners_after_load(dword flags);
 void __stdcall decal_vertex_cache_restore_owners(dword flags);
 void __stdcall resource_loading_wait_after_load(dword flags);
 void __stdcall checkpoint_sequence_after_load(dword flags);
-void __stdcall hud_messages_after_load(dword flags);
 
 /* The callbacks in the order they run: 0 to 3 before a save, 4 after it, 5 to 9 before a load and 10 to 29
    after it. Sending the state to a machine that joins counts as a save. Each gets the same bits:
@@ -340,8 +358,6 @@ void __stdcall game_state_allocator_after_load(dword flags)
 {
 	new (g_game_state_allocator) c_game_state_allocator;
 }
-
-void sound_system_pause_or_resume(long value);
 
 // Resets the sound clock and stops playback unless flag 0x20 allows it to continue. That flag keeps class
 // 0x20 and, with flag 0x40, class 0x26. Other classes need a 1 at offset 0x4c and playback state 1 to 4.

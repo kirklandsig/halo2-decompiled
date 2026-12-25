@@ -3,6 +3,9 @@
 // done by havok_collection_query_linear_cast with the two sides exchanged and the path reversed, and its hits
 // are turned back.
 #include <xmmintrin.h>
+#include "havok_collection_swapped_cast.h"
+#include "havok_collection_queries.h"
+
 #if GAME_BUILD // the PC version passes hits on through this collector
 #include "havok_flip_collectors.h"
 #endif
@@ -11,8 +14,6 @@ static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {
 
 struct s_havok_collection_query_side;
 struct s_havok_collection_query_input;
-
-void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector, void *start_collector);
 
 // the start of the query's input: the dispatcher, the filter, the tolerance and the settings of casts
 struct s_havok_cast_query_header

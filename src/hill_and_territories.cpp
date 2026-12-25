@@ -19,6 +19,27 @@
 #include "player_team_colors.h"
 #include "view_context_storage.h"
 
+#include "simulation_entity_create.h"
+#include "game_engine_state_queries.h"
+#include "game_engine_shared_rules.h"
+#include "localized_string_tables.h"
+#include "unicode_strings.h"
+#include "player_queries.h"
+#include "player_hud_markers.h"
+#include "game_engine_team_lookup.h"
+#include "object_deletion.h"
+#include "object_transforms.h"
+#include "object_creation.h"
+#include "simulation_objects.h"
+#include "simulation_event_senders.h"
+#include "object_base_type.h"
+#include "game_engine_player_colors.h"
+#include "game_engine_points.h"
+#include "player_spawn_influences.h"
+#include "game_engine_team_color.h"
+#include "game_results_recording.h"
+#include "multiplayer_starting_weapons.h"
+
 /* Each 0x21c-byte record in g_player_records holds the player's hill timer in ticks.
    Team scoring can reset it to one tick while the player is still inside. */
 struct s_hill_player_unit_view
@@ -120,11 +141,6 @@ point3f *g_color_rgb_white = (point3f *)&g_color_opaque_white.red;
 
 #define MAX(a, b) (((a) > (b)) ? (a) : (b))
 #define MIN(a, b) (((a) < (b)) ? (a) : (b))
-
-bool game_engine_is_team_game();
-void game_results_add_player_counter(long player_index, bool by_team, long counter, long delta);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-int unicode_string_vsnprintf(word *buffer, long maximum_count, const word *format, ...);
 
 class c_territories_game_engine : public c_game_engine
 {
@@ -513,10 +529,6 @@ struct s_hill_scoring_iterator
 	long absolute_index;
 };
 
-bool player_iterator_next_with_unit(long *iterator);
-extern color3f *g_color_rgb_gray;
-color3f team_get_color(short team_index);
-
 static inline s_hill_scoring_player *player_get_2be(long index)
 {
 	return (s_hill_scoring_player *)(g_player_records->data + (index & 0xffff) * 0x21c);
@@ -780,12 +792,6 @@ bool c_territories_game_engine::v23()
 	return true;
 }
 
-struct s_team_entry;
-s_team_entry *game_engine_find_team_entry(short team);
-void game_engine_unregister_objective(long object_index);
-void __stdcall object_request_deletion(long a);
-void simulation_entity_mark_changed(long index, dword mask);
-
 /* Territories uses the territory number as the team entry index for its flag. */
 struct s_territory_objective_entry
 {
@@ -806,8 +812,6 @@ struct s_territory_player_iterator
 	long index;
 	long absolute_index;
 };
-
-bool player_iterator_next(long *iterator);
 
 static inline void game_engine_globals_changed_mask_2bf(dword mask)
 {
@@ -1276,18 +1280,6 @@ void c_territories_game_engine::v15(dword *value, long unused, long settings_)
 	*value = result;
 }
 
-struct s_effect_owner;
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall object_new_from_placement(void *creation);
-void __stdcall simulation_object_create_entities(long object_index);
-void __stdcall game_engine_globals_mark_changed(dword mask);
-void __stdcall object_choose_tint_colors(long object_index, dword color_mask, color3f const *colors);
-void game_engine_register_objective(long object_index, short value);
-bool game_engine_get_player_colors(s_player_appearance const *appearance, short team_index, color3f *colors);
-bool game_engine_add_player_score(long delta, long player_index);
-long game_engine_get_player_score(dword player_index);
-void player_announce_points_to_win(long player_index, long score);
-
 /* The territory item uses its holder's four appearance colors. */
 struct s_territory_placement
 {
@@ -1581,9 +1573,6 @@ void c_territories_game_engine::v40()
 	}
 }
 
-struct s_spawn_influence_list;
-void spawn_influence_add_by_type(long type, point3f const *point, s_spawn_influence_list *list);
-
 // Both hill influences use the center, each with its own radii and weight for scoring spawn points.
 // @retail 0x2bdb00
 void c_hill_game_engine::v2(long unused, long list_pointer)
@@ -1605,8 +1594,6 @@ void c_territories_game_engine::v43(long object_index)
 {
 	territory_update_item_colors(object_index);
 }
-
-void game_engine_get_team_color(long team_index, color3f *color);
 
 // Unclaimed territories and views without a player use gray. Claimed territories use the holder's
 // team color in team games and the local marker color otherwise.
@@ -1798,12 +1785,6 @@ void hill_queue_ring(s_hill_polygon *hill)
         hill_on_ring_draw, (void *)NONE, (point3f *)&hill->center_x);
 }
 
-bool game_engine_is_round_active();
-bool game_engine_add_player_score(long delta, long player_index);
-void game_results_record_objective_holder(long player_index, long value14, long value10);
-long game_engine_get_player_score(dword player_index);
-void player_announce_points_to_win(long player_index, long score);
-
 // Each team scores at whole seconds on its shared timer. Individuals use their own time inside.
 // When bit 0 is set, only a single team or a lone player can score. An empty or contested
 // hill then leaves team timers untouched.
@@ -1915,10 +1896,6 @@ void hill_update_scores()
         }
     }
 }
-
-void hill_ring_draw(long tag, long group, long variant, long pass, void *context,
-    point2f const *vertices, long count, point3f const *center, real radius,
-    real perimeter, point3f const *color, real height);
 
 // Each material pass uses the hill color for this view. The band rises 0.8 world units from
 // the hill center regardless of the height range used for scoring.

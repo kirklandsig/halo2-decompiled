@@ -3,6 +3,8 @@
    to select a seasonal value in holiday_get_function_value. */
 
 #include "base_definitions.h"
+#include "holidays.h"
+#include "local_time.h"
 
 struct s_local_time
 {
@@ -13,8 +15,6 @@ struct s_local_time
 	long minute;
 	long second;
 };
-
-void local_time_get(s_local_time *time);
 
 enum
 {

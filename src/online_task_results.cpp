@@ -7,6 +7,7 @@
 #include "online_tasks.h"
 #include <xtl.h>
 #include <xonline.h>
+#include "online_task_results.h"
 
 /* Each entry pairs a service result with the string ID for the error dialog. */
 struct s_online_error_string

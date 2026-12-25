@@ -14,6 +14,11 @@
 #include "session_channel_observer.h"
 #include "network_configuration_records.h"
 #include "pending_messages.h"
+#include "online_logon.h"
+#include "online_mutelist.h"
+#include "pending_message_queue.h"
+#include "player_slot_state.h"
+#include "network_bandwidth_estimate.h"
 
 /* A service that the logon asks for. unknown04 says whether the logon fails without it; connect is set when
    the service was found. */
@@ -69,10 +74,6 @@ void online_get_logon_users(XONLINE_USER *users)
 
 #include "online_presence_clear.h"
 
-void online_mutelist_startup(long controller_index);
-void online_mutelist_dispose(long controller_index);
-void online_mutelist_get(long controller_index);
-
 /* Starts the mute list of each signed in user anew. Guests have none. */
 // @retail 0x6c170
 void online_mutelists_refresh(XONLINE_USER *users)
@@ -92,8 +93,6 @@ void online_mutelists_refresh(XONLINE_USER *users)
 		}
 	}
 }
-
-void online_presence_clear(XONLINE_USER *users);
 
 // Tells how the logon went for its users: 2 if an account needs management, 1 if one has a message, else 0.
 // @retail 0x6c6c0
@@ -285,8 +284,6 @@ void online_connect_to_service_20(void)
 	}
 }
 
-extern bool g_online_logon_message_waiting;
-
 // Signs a user in on a controller: starts a logon (task type 0), or adds the user to the users of the current
 // one (type 1). Returns the task or NONE. Bit 5 of a player slot says that its user, at 0x470, is signed in.
 // @retail 0x6c8b0
@@ -372,10 +369,6 @@ struct s_game_variant_globals
 };
 extern s_pending_message_header g_online_daily_message_request;
 extern s_game_variant_globals g_matchmaking_hopper_request;
-void __stdcall pending_message_finish(long index, long result);
-void online_tasks_dispose_all(void);
-void player_slot_clear_online_user(long index);
-void bandwidth_estimate_recalculate(void);
 
 // With a logon task, cancels pending transfers and disposes of all online tasks. Always clears the slots'
 // online users, stops bandwidth control and runs the transport reset callbacks. Marks the daily message,
@@ -402,8 +395,6 @@ void online_logon_end(void)
  g_matchmaking_hopper_request.request_flags &= (word)~2;
  g_network_configuration_online_file.request_flags &= (word)~2;
 }
-
-void pending_message_transfer_finished(long status, long task_index);
 
 // Turns the result code of an online file task into a status from 0 (success) to 5 and reports it to the
 // request that the task was for.
@@ -436,8 +427,6 @@ void online_file_task_finished(long result, long task_index)
   pending_message_transfer_finished(1, task_index); break;
  }
 }
-
-void player_slot_dispose_online_tasks(long index);
 
 /* Written this way to match the original's code. */
 #pragma inline_depth(0)

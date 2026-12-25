@@ -7,15 +7,12 @@
 #include "network_configuration_records.h"
 #include <xtl.h>
 #include <string.h>
+#include "matchmaking_join.h"
+#include "network_session_host_and_peers.h"
+#include "online_session_search.h"
 
-void network_session_close(c_network_game_session *session);
-bool matchmaking_enter_started_match(c_session_state_matchmaking *context);
-bool network_session_is_leaving(c_network_game_session *session);
-bool network_session_players_match(c_network_game_session *session, c_network_game_session *other);
 long network_clock_elapsed(long start_time);
 struct s_session_search;
-struct s_search_session;
-void session_search_mark_session(s_session_search *search, const s_search_session *session);
 bool __stdcall network_session_join(c_network_game_session *session, long network_mode, long use_lan,
 	const XNKID *session_id, const XNKEY *session_key, const s_session_member_identity *host,
 	long player_count, const dword *identities, const long *levels, const long *ratings,

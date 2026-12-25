@@ -6,10 +6,9 @@
 #include "real_math_types.h"
 #include "havok_contact_queries.h"
 
-struct s_collision_test_result;
-bool collision_trace_instance(long instance_index, dword flags, dword test_flags, point3f const *point,
-	vector3f const *vector, s_collision_test_result *collision);
 #include "instance_marks_storage.h"
+#include "collision_cluster_trace.h"
+#include "collision_queries.h"
 
 /* The callback of the tree walk. fraction, from the base class, is how much of the line is still of interest:
    the walk leaves out what lies beyond it. */

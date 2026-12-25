@@ -3,6 +3,7 @@
 // sleep.
 #include "havok_constraint_aggregate.h"
 #include <new>
+#include "havok_constraint_aggregate_placement.h"
 
 // The shared deactivator registers this callback in src/havok_class_descriptors.cpp to construct
 // its settings in caller-supplied storage.

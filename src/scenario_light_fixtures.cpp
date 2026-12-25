@@ -6,6 +6,9 @@
 #include "globals.h"
 #include "data_array.h"
 #include "real_math_types.h"
+#include "scenario_light_fixtures.h"
+#include "object_base_type.h"
+#include "devices.h"
 
 struct s_light_fixture_object_view
 {
@@ -58,12 +61,6 @@ struct s_light_fixture_type_definition_view
 	void *types[3];
 	byte unknown90[0xc8 - 0x90];
 };
-
-struct s_object_base_type_definition;
-extern s_object_base_type_definition g_object_type_base;
-struct s_device_type_definition;
-extern s_device_type_definition g_object_type_device;
-extern s_light_fixture_type_definition_view g_object_type_light_fixture;
 
 s_light_fixture_type_definition_view g_object_type_light_fixture =
 {

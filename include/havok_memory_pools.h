@@ -168,4 +168,34 @@ public:
 	virtual void method7(long unknown) {}
 };
 
+/* The startup buffer begins immediately after its allocator in the shared block. Only this construction
+   writes the abstract allocator's table pointer, as in the original. */
+void __fastcall havok_memory_pools_initialize(void);
+
+/* Releases any overflow pools, destroys both main allocators and marks Havok memory inactive. */
+void __fastcall havok_memory_pools_dispose(void);
+
+/* Allocates a page-aligned block of virtual memory for the Havok allocators. */
+void __fastcall havok_memory_allocate_block(void);
+
+/* Reserves the AI scratch buffer and builds a fixed overflow pool on its aligned portion. */
+void __fastcall havok_scratch_pool_initialize(void);
+
+/* At pressure level 2 or 3, try fixed and inactive objects before active ones. During the first attempt, a
+   failed eviction triggers a rebuild unless the last was under ten ticks ago. */
+void __fastcall havok_memory_relieve_pressure(void);
+
+/* Destroys the overflow allocators and returns the AI scratch buffer and physical memory. */
+void __fastcall havok_overflow_pools_dispose(void);
+
+/* Borrow 8 MiB from the texture cache for overflow, halving the request on failure down to 1 MiB. If every
+   request fails, the loop still leaves a size of 512 KiB and the pool gets a null buffer. */
+c_havok_abstract_allocator *__fastcall havok_physical_pool_get(void);
+
+extern long g_havok_memory_phase;
+extern c_havok_abstract_allocator *g_havok_startup_pool;
+extern c_havok_abstract_allocator *g_havok_runtime_pool;
+extern bool g_havok_rebuilding_simulation;
+extern bool g_havok_cleanup_in_progress;
+
 #endif

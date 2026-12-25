@@ -7,12 +7,18 @@
 #include "actor_firing_position_request.h"
 #include "firing_position_ownership.h"
 #include <string.h>
+#include "actor_behavior_target_search.h"
+#include "actor_behavior_follow_leader.h"
+#include "character_tag_accessors.h"
+#include "ai_clumps.h"
+#include "actor_props.h"
+#include "aim_assist_and_behavior_choice.h"
+#include "ai.h"
 
 short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, bool active);
 bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument active);
 short __stdcall actor_behavior_after_search_evaluate(long actor_index, s_slot *slot, bool active);
-bool __stdcall actor_behavior_start_reset_movement(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot);
 
 // Priority 3 while the actor tracks a target that is out of sight and whose search is not over.
@@ -55,11 +61,6 @@ struct s_character_search_duration
 	real minimum_time;
 	real maximum_time;
 };
-
-void *actor_get_character_tracking_settings(long actor_index);
-bool clump_can_announce_search(long prop_index, long actor_index, long clump_index);
-
-void prop_search_finish(long prop_ref_index, short type, long actor_index);
 
 // Ends the search once its duration has passed. Any finished search can lead to behavior 0x27.
 // The actor requests a call only on the scheduled tick and with the group's approval.
@@ -302,9 +303,6 @@ bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot)
 
 	return true;
 }
-
-short actor_behavior_choose_looping(long actor_index, long argument, short level);
-void prop_search_finish(long prop_ref_index, short type, long actor_index);
 
 // Chooses the next way to search, going through the children in a loop. Starts over for a new target or when
 // search_flags[2] of its view is set, and finishes the search when nothing is left to do.

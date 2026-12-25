@@ -14,6 +14,15 @@
 #include "online_tasks.h"
 #include "window_channels.h"
 #include "dialog_screens.h"
+#include "session_client_requests.h"
+#include "network_session_membership.h"
+#include "network_session_host_and_peers.h"
+#include "network_session_client.h"
+#include "matchmaking_hopper.h"
+#include "matchmaking_hopper_list.h"
+#include "network_session_codecs.h"
+#include "record_pool.h"
+#include "network_session_leave_query.h"
 
 /* The roster groups players by machine and records when the host added each machine.
    The two player value arrays hold levels and ratings, respectively. */
@@ -34,22 +43,6 @@ struct s_session_summary
 
 struct s_surface_description;
 struct s_session_join_request;
-struct s_matchmaking_ratings;
-long __stdcall session_summary_find_player(void *summary, long user);
-bool network_session_host_set_summary(c_network_game_session *session, const s_session_summary *summary);
-void session_client_remove_request(c_session_client *client, s_session_request *request);
-long network_session_evaluate_join_request(c_network_game_session *session, const s_session_join_request *request);
-bool network_session_reply_join_request(c_network_game_session *session, long address, const s_session_join_request *request, long reason);
-long network_session_find_player(c_network_game_session *session, const dword *identity);
-s_surface_description *matchmaking_hopper_get(long index);
-long matchmaking_hopper_maximum_party_size(s_surface_description *variant);
-bool matchmaking_session_rate_players(c_network_game_session *session, s_matchmaking_ratings *ratings);
-long session_summary_find_machine_user(s_session_summary *summary, const XUID *user);
-bool session_summary_add_machine(s_session_summary *summary, s_session_id *id, const XUID *machine_user,
- long player_count, XUID *players, const long *values288, const long *values248);
-bool __stdcall network_session_admit_machine(c_network_game_session *session, const s_session_member_identity *identity,
- long player_count, const dword *identities, const long *values, bool reserve,
- long timeout, const s_session_id *id, long *reason);
 
 /* The wait for a missing player uses the same network clock, in milliseconds, as the roster. */
 static inline long network_session_time_since(long time)

@@ -5,6 +5,12 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
+#include "biped_physics_reset.h"
+#include "character_motion_and_contacts.h"
+#include "bipeds.h"
+#include "unit_actions.h"
+#include "biped_death_physics.h"
+#include "object_transforms.h"
 
 struct s_biped_movement_header
 {
@@ -13,11 +19,6 @@ struct s_biped_movement_header
 };
 
 #define E57E0_BIPED_GET(index) (((s_biped_movement_header *)g_object_headers->data)[(index) & 0xffff].biped)
-
-void character_physics_set_mode(void *state, long mode);
-long biped_get_default_physics_mode(long object_index);
-void biped_set_flying_physics(long object_index);
-void biped_set_death_physics(long object_index);
 
 /* The default is walking (1), flying (2) or, for a dead biped, the physics of a fallen body. */
 // @retail 0xe5930
@@ -38,9 +39,6 @@ void biped_restore_default_physics(long object_index)
 		break;
 	}
 }
-
-void __stdcall biped_exit_ragdoll(long biped_object_index, bool flag);
-void __stdcall object_physics_add_to_world(long unit_index);
 
 // Ends the ragdoll of a biped that is brought back to life and restores its movement. Bit 6 of the word at
 // +0xc0 tells whether its body is in the physics world; if not, the body is added.

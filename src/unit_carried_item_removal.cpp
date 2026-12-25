@@ -3,6 +3,7 @@
    equipment slot and request deletion of the item. */
 
 #include "unit_equipment.h"
+#include "unit_carried_item_removal.h"
 
 // @retail 0xccd20
 void unit_remove_carried_item(long unit_index)

@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
+#include "local_time.h"
 
 struct s_local_time
 {

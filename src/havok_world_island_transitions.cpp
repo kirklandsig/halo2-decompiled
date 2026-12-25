@@ -3,6 +3,8 @@
 // and sleep. Its queues hold references to bodies and constraints until it can process requests.
 #include "havok_growable_array.h"
 #include "world_pair_filter.h"
+#include "havok_island_activation_events.h"
+#include "havok_reference.h"
 
 class hkBool
 {
@@ -13,10 +15,6 @@ public:
 };
 
 struct s_havok_activation_event_world;
-struct s_havok_activation_event_island;
-void __cdecl havok_island_notify_activation(s_havok_activation_event_world *world, s_havok_activation_event_island *group);
-void __cdecl havok_island_notify_deactivation(s_havok_activation_event_world *world, s_havok_activation_event_island *group);
-bool __cdecl havok_object_is_cache_resident(long value);
 
 class c_havok_queued_world_reference
 {

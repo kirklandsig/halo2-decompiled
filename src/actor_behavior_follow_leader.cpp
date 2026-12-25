@@ -9,6 +9,11 @@
 #include "firing_position_ownership.h"
 #include "actor_firing_position_request.h"
 #include "actor_shared_records.h"
+#include "actor_behavior_follow_leader.h"
+#include "simulation_entity_create.h"
+#include "ai_path_locations.h"
+#include "render_light_setup.h"
+#include "ai.h"
 
 /* The parts used here of a squad (0x98 bytes, in g_squads) and of the scenario's entry that it names (0x7c
    bytes). A squad follows its leader if the entry's flags have 0x10, or 0x20 together with a linked squad. */
@@ -38,12 +43,6 @@ struct s_hs_scenario_strings_view
 
 short __stdcall actor_behavior_follow_priority(long actor_index);
 bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot);
-
-point3f *object_get_world_position(long object_index, point3f *result);
-
-void actor_update_path_location(long actor_index);
-void path_find_root_ground_point(long object_index, long *location_index, s_location_view *location);
-real vector3f_normalize_get_length(vector3f *v);
 
 // Chooses a firing position near the squad's leader, preferring those in its direction of travel, and sends
 // the actor there. The volatile accesses are written this way to match the original's code.

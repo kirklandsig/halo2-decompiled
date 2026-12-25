@@ -4,8 +4,7 @@
 #include "physics_allocator.h"
 #include "havok_referenced_objects.h"
 #include "havok_hash_table.h"
-
-void __cdecl havok_memory_fill_bytes(void *buffer, int value, unsigned long size);
+#include "havok_memory_fill.h"
 
 // @retail 0x2d94b0
 c_havok_hash_table::~c_havok_hash_table()

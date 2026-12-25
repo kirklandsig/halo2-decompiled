@@ -10,11 +10,17 @@
 #include "bit_vector.h"
 #include <math.h>
 #include <string.h>
+#include "actor_flight_paths.h"
+#include "vocalization_selection.h"
+#include "flight_path_reachability.h"
+#include "object_queries.h"
+#include "character_tag_accessors.h"
+#include "path_transitions.h"
+#include "firing_position_approaches.h"
 
 /* access_state is 0 untested, 1 clear and 2 blocked, as seen from the start of the route. */
 struct s_flight_point_reachability { short group_index; short field_2; short access_state; };
 struct s_flight_reachability_cache { s_flight_point_reachability points[30]; short point_count; };
-short path_get_flight_point_access(short cached_index, point3f const *origin, s_flight_reachability_cache *reachability, long ignored_object_index);
 
 struct s_flight_path_group { long point_count; point3f *points; };
 struct s_flight_path_group_table { byte field_0[0x40]; long group_count; s_flight_path_group *groups; };
@@ -228,15 +234,6 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
     }
     return is_found;
 }
-
-long object_get_root(long object_index);
-long character_general_settings_get(long character_index);
-bool path_align_animation_starts(long actor_index, long mode, long set, long target_mode, long target_set,
-    point3f const *position, vector3f const *forward, point3f *out_position,
-    long *location, vector3f *out_forward, long *node_index);
-struct s_flight_point_list;
-void path_collect_area_flight_points(s_flight_point_list *list, short block_index, short range_index);
-bool path_is_flight_segment_clear(point3f const *origin, point3f const *target, long ignored_object_index, long second_ignored_object_index);
 
 struct s_actor_flight_request
 {

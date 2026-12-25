@@ -6,6 +6,7 @@
 #include "globals.h"
 #include "real_math_types.h"
 #include "object_queries.h"
+#include "havok_components.h"
 
 struct s_object_query_view
 {
@@ -93,8 +94,6 @@ struct s_object_query_havok_component
 };
 
 struct s_havok_component;
-void havok_component_rigid_body_linear_velocity_get(s_havok_component *component, long rigid_body_index, vector3f *velocity);
-void havok_component_rigid_body_angular_velocity_get(s_havok_component *component, long rigid_body_index, vector3f *velocity);
 
 // Reads the root object's velocities from its selected rigid body, returning zero if the body is
 // valid and the root is stationary. Without a valid body, the stored velocities apply even at rest.

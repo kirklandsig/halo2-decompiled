@@ -4,13 +4,11 @@
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "real_math_types.h"
-
-void *actor_get_current_grenade_settings(long actor_index);
-bool actor_solve_grenade_trajectory(short type, point3f const *origin, real speed, point3f const *target,
-    real const *limit, bool alternate, vector3f *direction, real *speed_out, real *time,
-    vector3f *velocity, real *gravity);
-bool ai_projectile_path_is_clear(long actor_index, point3f const *origin, vector3f const *velocity,
-    real flight_time, real gravity, long ignored_object_index, bool is_in_vehicle);
+#include "actor_grenade_preparation.h"
+#include "character_tag_accessors.h"
+#include "actor_targeting.h"
+#include "ai_projectile_clearance.h"
+#include "vocalization_selection.h"
 
 // The throw starts at the actor's eye position. The collision test covers the first 90 percent of
 // The throw starts at the actor's look position. The collision test covers the first 90 percent of

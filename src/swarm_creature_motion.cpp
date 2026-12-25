@@ -7,12 +7,16 @@
 #include "ai_object_iterators.h"
 #include "path_point_positions.h"
 #include <string.h>
-
-point3f *object_get_world_position(long object_index, point3f *result);
-bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f const *origin, point3f const *target,
-	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
-	real *speed_out, real *time_out, real *distance, real *vertical_speed, real *horizontal_speed);
-real vector3f_normalize_get_length(vector3f *vector);
+#include "swarm_creature_motion.h"
+#include "simulation_entity_create.h"
+#include "projectiles.h"
+#include "render_light_setup.h"
+#include "object_attachment.h"
+#include "vector_angle_and_perpendicular.h"
+#include "character_tag_accessors.h"
+#include "scenario_flocks.h"
+#include "swarm.h"
+#include "actor_unit_management.h"
 
 // Finds the velocity for a leap to the target. If the first attempt fails and the minimum speed is
 // positive and below maximum_speed, it retries at the minimum plus 0.01. The retry can exceed the limit.
@@ -105,9 +109,6 @@ struct s_swarm_creature_physics
 	vector3f ground_normal;
 };
 
-void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
-vector3f *vector3f_get_up_for_forward(vector3f const *forward, vector3f *up);
-
 // The cross product a x b. All of it is computed before out is written, so out may be an input.
 __forceinline void swarm_orientation_cross_product(vector3f const *a, vector3f const *b, vector3f *out)
 {
@@ -167,11 +168,6 @@ struct s_swarm_wander_settings
 	real low_alert_threshold;
 	real high_alert_threshold;
 };
-
-struct s_ai_wander_state;
-void *actor_get_character_swarm_settings(long actor_index);
-void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magnitude,
-	real minimum_time, real maximum_time, vector3f *result);
 
 __forceinline real real_clamp_signed_unit(real const &value)
 {
@@ -249,9 +245,6 @@ void swarm_creature_apply_wander(long actor_index, long object_index)
 }
 
 struct s_object_ai_data;
-struct s_actor_object_sample;
-void swarm_creature_reset_position(long object_index, s_object_ai_data *creature);
-void actor_sample_object_motion(long object_index, s_actor_object_sample *sample);
 
 // The order of the terms matches the original's code.
 __forceinline void swarm_add_creature_position(point3f const *sum, point3f const *position, point3f *result)

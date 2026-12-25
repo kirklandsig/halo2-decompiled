@@ -5,6 +5,8 @@
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_dialogue_requests.h"
+#include "actor_behavior_retreat_start.h"
+#include "actor_props.h"
 
 /* The slot data after the header can already name the actor to flee and set the minimum retreat time. */
 struct s_slot_3a_data
@@ -28,8 +30,6 @@ struct s_retreat_threat_prop
 	long actor_index;
 	byte unknown20[0xc4 - 0x20];
 };
-
-bool prop_ref_can_be_remembered(s_prop_datum *datum);
 
 // Gives priority 3 while the actor sees its threat and the threat is one that it can keep track of.
 // @retail 0x1afde0

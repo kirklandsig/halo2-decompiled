@@ -117,4 +117,28 @@ static inline long decibels_add(long a, long b)
 	return *(long *)&result;
 }
 
+struct s_sound_permutation;
+struct s_looping_playback_definition;
+
+/* The size in bytes of the first chunk_count chunks of a permutation. The low 30 bits of size_flags are
+   the size of a chunk. */
+long __fastcall sound_permutation_chunks_size(long chunk_count, s_sound_permutation const *permutation);
+
+/* The number of bytes that play for a duration in seconds, rounded down to whole blocks. */
+long __fastcall sound_format_duration_to_bytes(
+	long encoding, long compression, long sample_rate_index, real duration);
+
+/* The time in milliseconds that a permutation plays. The natural pitch cancels out, and a higher pitch
+   makes the time longer, not shorter, as in the original; the only caller gives 0. */
+real __fastcall sound_definition_permutation_duration(
+	long definition_index, long pitch_range_index, long permutation_index, real pitch);
+
+/* The pitch range that a stage of the sound's rate limit plays from, or 0 if it names none. */
+short __fastcall sound_definition_rate_limit_pitch_range(
+	long stage_index, s_sound_definition const *definition);
+
+/* Returns the first nonempty range whose playback bounds contain the pitch. */
+short __fastcall sound_definition_choose_pitch_range(
+	s_looping_playback_definition *playback_definition, short previous, real pitch);
+
 #endif

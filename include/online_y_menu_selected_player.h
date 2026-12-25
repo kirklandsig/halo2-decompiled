@@ -34,4 +34,31 @@ public:
    from, using the selection modes above. */
 c_ui_screen *xbox_live_message_display_screen_open(long user_flags, long value);
 
+/* Opens the selected player screen in its default mode. */
+c_ui_screen *__stdcall y_menu_load_default_actions(s_screen_parameters *parameters);
+
+/* Opens the player action screen directly in friends list mode. */
+c_ui_screen *__stdcall y_menu_load_friend_actions(s_screen_parameters *parameters);
+
+/* Opens the player action screen directly in clan member mode. */
+c_ui_screen *__stdcall y_menu_load_clan_actions(s_screen_parameters *parameters);
+
+/* Opens the player action screen directly in recent players mode. */
+c_ui_screen *__stdcall y_menu_load_recent_actions(s_screen_parameters *parameters);
+
+/* Opens the player action screen directly in postgame statistics mode. */
+c_ui_screen *__stdcall y_menu_load_postgame_actions(s_screen_parameters *parameters);
+
+/* Checks for a message from the chosen friend before opening the friend action screen. */
+c_ui_screen *__stdcall y_menu_select_friend(s_screen_parameters *parameters);
+
+/* Checks for a message from the chosen clan member before opening the member action screen. */
+c_ui_screen *__stdcall y_menu_select_clan_member(s_screen_parameters *parameters);
+
+/* Checks for a message from the chosen recent player before opening the player action screen. */
+c_ui_screen *__stdcall y_menu_select_recent_player(s_screen_parameters *parameters);
+
+/* Checks for a message from the player chosen in postgame statistics before opening player actions. */
+c_ui_screen *__stdcall y_menu_select_postgame_player(s_screen_parameters *parameters);
+
 #endif

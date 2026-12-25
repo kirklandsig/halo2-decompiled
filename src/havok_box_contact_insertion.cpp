@@ -3,6 +3,7 @@
 // eight. A contact pairs a corner with a face or one edge with another. Nearby corners are tried here too.
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
+#include "havok_triangle_distance_queries.h"
 
 struct s_havok_box_contact_transform
 {
@@ -144,8 +145,6 @@ public:
 
 // The flips of a corner that are tried in turn, each a mask of the corner bits 4 to 6. The last one is 0, the
 // corner itself.
-
-extern const unsigned short g_havok_box_corner_flip_table[7];
 
 // Clears the sign bits of a vector's components.
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];

@@ -68,4 +68,42 @@ struct s_sort_globals
 	dword flags;
 };
 
+struct s_aim_target;
+struct s_entry_pair;
+
+/* Marks the handlers of all behaviors the actor runs now with a new stamp. */
+void __fastcall actor_behavior_stamp_running(long owner_index);
+
+/* Builds the children of every behavior group (a handler of kind 1) for each actor type: the group's own
+   children with the extra ones of the actor type merged in. */
+void __fastcall actor_behavior_tables_initialize(void);
+
+/* Returns the bits of the actor's state: one for its alert state, and bit 12 for a passenger, bit 11 for a
+   driver or bit 10 for any other. */
+dword __fastcall actor_behavior_get_state_mask(long owner_index);
+
+/* Starts at the actor root (1) or swarm root (0x72) and follows each group's choice until an action
+   accepts or the search backs out of the root. */
+void __stdcall actor_behavior_run_decision_step(long actor_index);
+
+/* The choice of a group that runs its children in their order: when one ends, the best of those behind it
+   is next, and after the last one the group ends. */
+short __fastcall actor_behavior_choose_sequential(long actor_index, long argument, short level);
+
+/* The choice of a group that runs its children in turn: when one ends, the best of those behind it is
+   next, or else the best of those in front of it. */
+short __fastcall actor_behavior_choose_looping(long actor_index, long argument, short level);
+
+/* Chooses the aim target of a local player in a first person or following view. turn_rates gets the yaw
+   and pitch rates, in radians per second, that keep the view on the moving target, and in k how
+   strongly to apply them. */
+void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target, vector3f *turn_rates);
+
+/* Blends the direction from point to the view ray's hit (128-unit trace) toward the target using the
+   primary or secondary weapon score. */
+bool __fastcall player_adjust_shot_direction(
+	long player_index, s_entry_pair *pair, bool primary, point3f *point, vector3f *direction);
+
+extern s_flag_bits g_actor_behavior_default_types;
+
 #endif

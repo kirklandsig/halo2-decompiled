@@ -7,6 +7,12 @@
 #include "globals.h"
 #include "data_array.h"
 #include "game_state_memory.h"
+#include "hud_scripted_waypoints.h"
+#include "local_player_lookup.h"
+#include "unit_object_type.h"
+#include "object_queries.h"
+#include "render_light_setup.h"
+#include "hud_nav_point_visibility.h"
 
 /* The team field identifies the target kind. It holds 0 for a cutscene flag, 1 for an object
    and NONE for a free slot. The value is a vertical offset in world units. */
@@ -149,15 +155,6 @@ void __stdcall hud_remove_team_waypoint(short player_team, short is_object, long
 			hud_nav_remove_player_waypoint(iterator.datum_index, is_object, object_index);
 	}
 }
-
-bool local_player_is_active(long local_player_index);
-long player_get_index(long local_player_index);
-void unit_locate_head(long unit_index, point3f *position);
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-void object_center_and_radius(dword handle, point3f *position, long *out);
-long hud_nav_point_get_occlusion(point3f const *point0, point3f const *point1,
-	long ignore_unit_index, long local_player_index);
 
 struct s_nav_point_object_view
 {

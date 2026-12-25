@@ -6,11 +6,11 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "object_regions.h"
-
-bool object_dispatch_query_function_value(long object_index, long name, real *value, bool *enabled);
-bool object_interpolated_value_get(long object_index, long name, real *value, long *index);
-real tag_function_evaluate(s_tag_data const *function, real input, real range);
-bool __stdcall object_find_named_value(long object_index, long name, real *value);
+#include "object_function_evaluate.h"
+#include "object_dispatch_sse.h"
+#include "object_interpolated_values.h"
+#include "tag_function.h"
+#include "object_function_lookup.h"
 
 // Written this way to match the original's code.
 #pragma inline_depth(0)

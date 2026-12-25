@@ -3,6 +3,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "cluster_sky_fog.h"
+#include "vector_angle_and_perpendicular.h"
 
 /* an element of the scenario's list of skies: a tag reference */
 struct s_scenario_palette_entry
@@ -174,7 +176,6 @@ struct s_fog_direction_tag
 	long direction_count;
 	s_fog_direction *directions;
 };
-real vector3f_angle_between(vector3f const *a, vector3f const *b);
 __forceinline void fog_direction_from_angles(vector3f *out, s_fog_angles const *a)
 {
 #if GAME_BUILD

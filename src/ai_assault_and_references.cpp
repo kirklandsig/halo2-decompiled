@@ -12,12 +12,16 @@
 #include "ai_actor_traversal.h"
 #include <float.h>
 #include <string.h>
+#include "ai_assault_and_references.h"
+#include "object_transforms.h"
+#include "record_pool.h"
+#include "ai.h"
+#include "string_format_and_virtual_memory.h"
+#include "unit_animation_control.h"
+#include "scenery.h"
 
 /* the string id of "any", the name an animation graph uses for its fallbacks */
 #define ANY_NAME 0x30000d9
-
-struct s_scenario_identifier_ab;
-void *__stdcall scenario_find_placed_object(s_scenario_identifier_ab const *identifier, long *index_out);
 
 /* the scenario's counts of placed scenery and of placed machines */
 struct s_path_object_counts
@@ -180,8 +184,6 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 	return result;
 }
 
-extern void *g_ai_assault_state;
-
 /* Eligible actors share phase 0 while waiting and phase 1 during the assault.
    unseen_ticks counts ticks without a target in sight. indices holds up to three speakers,
    and counts holds each speaker's delay in ticks. */
@@ -219,8 +221,6 @@ void ai_assault_reset(void)
 	}
 	while (i < 3);
 }
-
-char *string_format_bounded(char *buffer, long size, char const *format, ...);
 
 // Creates a pool for reference lists. Each record is a header of 12 bytes (s_reference_list_entry) and size
 // bytes of payload. Records of 32 bytes are also aligned to 32.
@@ -304,7 +304,6 @@ struct s_ai_assault_globals_view
 	s_ai_assault_settings *assault_settings;
 };
 
-bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
 void ai_assault_schedule_dialogue(bool prefer_selected);
 
 // Three counted casualties start an assault. The count expires after more than 10 seconds without
@@ -624,8 +623,6 @@ struct s_path_object_placement
 	s_path_owner_reference *scenery_owners;
 };
 
-struct s_scenery_placement;
-short __fastcall scenery_get_pathfinding_policy(long definition_index, s_scenery_placement *placement);
 inline void object_refresh_cluster_record(long object_index);
 
 // Binds placed scenery and machines to the BSP. Policy 1 sets 0x400000 for a valid owner index.

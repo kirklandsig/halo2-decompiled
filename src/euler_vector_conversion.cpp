@@ -3,8 +3,8 @@
 
 #include "base_definitions.h"
 #include "vector_magnitudes.h"
-
-void matrix4x3_from_euler_angles(real a, real b, real c, transform4x3f *out);
+#include "euler_vector_conversion.h"
+#include "matrix4x3.h"
 
 // The components i, j and k give yaw, pitch and roll in radians.
 // @retail 0x11df60

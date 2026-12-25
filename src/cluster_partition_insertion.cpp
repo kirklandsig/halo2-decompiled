@@ -6,6 +6,9 @@
 #include "data_array.h"
 #include "real_math_types.h"
 #include <string.h>
+#include "cluster_partition_insertion.h"
+#include "structure_cluster_portals.h"
+#include "record_pool.h"
 
 /* A link of a cluster to a thing, or of a thing to a cluster (then data_index is the cluster). The payload
    follows the link of a cluster. */
@@ -36,8 +39,6 @@ struct s_partition_location
 };
 
 #include "cluster_marks_storage.h"
-short structure_clusters_from_bit_vector(dword const *bits, short *count, short maximum_count, short *clusters);
-short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
 
 // Use the cluster mask if supplied. Otherwise follow portals touched by the sphere from the
 // location's cluster, using only that cluster for a nonpositive radius. A missing start gives no links.

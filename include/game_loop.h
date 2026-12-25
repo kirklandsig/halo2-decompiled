@@ -141,4 +141,53 @@ struct s_game_input_view
 };
 typedef char assert_game_input_view_size[(sizeof(s_game_input_view) == 0x10 + 16 * 0x5c) ? 1 : -1];
 
+/* After the frame's ticks, advances contrails, decals and looping sounds by the elapsed game time and
+   reconfigures the graphics device if its settings changed. With zero elapsed time, only
+   effects_advance_frame runs. */
+void __fastcall game_loop_frame_update(real seconds);
+
+/* Runs the ticks of a frame. A request to the main loop stops them early; the time of the ticks that did
+   not run is then taken off elapsed_seconds. */
+void __fastcall game_loop_run_ticks(long tick_count, real *elapsed_seconds);
+
+/* Applies and distributes the tick update even when the first byte after the tick number is zero. */
+void __fastcall game_loop_tick(void);
+
+/* Whether this is a cooperative campaign. */
+bool __fastcall game_has_two_players();
+
+/* Whether the game runs over the network (modes 2 to 5). */
+bool __fastcall game_mode_uses_network();
+
+bool __fastcall game_is_distributed_client();
+
+/* Whether this machine decides the outcome of events: every machine but a client in mode 4. */
+bool __fastcall game_decides_own_outcomes();
+
+/* Whether a dead player may come back while a teammate lives. Not on legendary (3), and not in a campaign
+   with modifier 11 on. */
+bool __fastcall game_allows_cooperative_respawn();
+
+/* Starts or stops the countdown of five seconds to a return to the last checkpoint (main_perform_revert).
+   Does nothing if the countdown is already in that state. */
+void __fastcall game_revert_countdown_set(bool start);
+
+/* Starts the countdown of seven seconds to the end of a multiplayer game, once. */
+void __fastcall game_finish_countdown_start();
+
+/* Whether the countdown to the end of the game has started and run out. */
+bool __fastcall game_finish_countdown_done();
+
+/* Focuses the game on the cluster that holds a camera point of the scenario. NONE, or a point outside the
+   map, ends the focus. */
+void __fastcall game_focus_point_set(short point_index);
+
+/* Limits how many fallen bodies move at once: with more than 8 players none may start. Else a body of type
+   0 may start while fewer than three move, and one of type 1 while fewer than two do. */
+bool __fastcall game_can_start_ragdoll(long type);
+
+/* Skips two whitespace-separated words in d:\launch.txt and the whitespace after them. Wakes the script
+   named by the following text up to a tab or line ending, if found. */
+void __fastcall game_launch_file_wake_script(void);
+
 #endif

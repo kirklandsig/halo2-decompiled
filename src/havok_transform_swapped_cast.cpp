@@ -2,12 +2,12 @@
 // Linear casts with the transform shape second use the same handler as casts with it first.
 
 #include "havok_reversed_cast.h"
+#include "havok_transform_swapped_cast.h"
+#include "havok_transform_child_queries.h"
 
 struct s_havok_transform_query_side;
 class c_havok_typed_shape_view;
 struct s_havok_transform_cast_table;
-
-void __cdecl havok_transform_query_linear_cast(s_havok_transform_query_side const *description, c_havok_typed_shape_view **other, s_havok_transform_cast_table **dispatcher, long collector, long second_collector);
 
 // Swapping shapes reverses the cast direction. Each collector shifts hits along the original
 // direction, reverses the normal and restores the caller's shape order. The second collector is optional.

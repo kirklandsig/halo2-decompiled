@@ -3,8 +3,8 @@
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
 #include "havok_wrapped_shape_queries.h"
-
-void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void const *input, void *collector);
+#include "havok_welder_reverse_overlaps.h"
+#include "havok_tree_overlap.h"
 
 // The tree query expects the unwrapped tree second. The child keeps the wrapper's key and placement,
 // and the collector restores the caller's body order for each overlapping pair.

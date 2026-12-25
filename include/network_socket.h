@@ -55,4 +55,21 @@ __forceinline bool transport_endpoint_set_nonblocking(s_transport_endpoint *endp
 	return result;
 }
 
+/* A read returns the byte count, -2 if it would block or -3 on another error. A zero-byte read clears the
+   connection flags. A stopped transport or disconnected endpoint also returns zero, but leaves the
+   flags alone. */
+short __fastcall transport_endpoint_receive(s_transport_endpoint *endpoint, void *buffer, short length);
+
+/* A send returns the byte count, -2 if it would block, -1 if the host is unreachable or -3 on other
+   errors. A stopped transport or disconnected endpoint returns zero without sending. */
+short __fastcall transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer, short length);
+
+/* A nonblocking connection can still be pending when this returns true. The caller polls
+   transport_endpoint_test_connection to check for completion. */
+bool __fastcall transport_endpoint_begin_connection(
+	s_transport_endpoint *endpoint, s_network_address_and_port const *address);
+
+/* A successful poll with connected still false means the connection is in progress. */
+bool __fastcall transport_endpoint_test_connection(s_transport_endpoint *endpoint, bool *connected);
+
 #endif

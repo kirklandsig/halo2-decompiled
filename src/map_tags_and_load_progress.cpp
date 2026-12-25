@@ -9,6 +9,15 @@
 #include <xtl.h>
 #include <string.h>
 #include "cache_copy_globals.h"
+#include "disc_error_overlay.h"
+#include "cache_file_cleanup.h"
+#include "cache_file_size_limits.h"
+#include "cache_copy_requests.h"
+#include "version_compatibility.h"
+#include "geometry_cache_blocks.h"
+#include "cache_tag_instances.h"
+#include "map_transfer_status.h"
+#include "loading.h"
 
 struct s_cache_tag_instance
 {
@@ -45,9 +54,6 @@ struct s_tag_iterator
 };
 
 long binary_search_elements(const void *key, const void *base, long count, long element_size, long (__stdcall *compare)(const void *, const void *, const void *), const void *context);
-long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long category, long priority);
-void cache_files_wait_for_reads(void);
-long cache_file_get_maximum_size(long type);
 
 s_cache_file_globals cache_file_globals;
 
@@ -83,10 +89,6 @@ struct s_cache_file
 };
 
 #include "cache_file_table.h"
-
-long cache_file_find(char const *map_name);
-bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer);
-bool __stdcall version_is_compatible(char const *version);
 
 #include "saved_preferences.h"
 
@@ -223,8 +225,6 @@ void cache_files_dispose_map(void)
 	cache_file_globals.bsp = NULL;
 }
 
-bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer);
-
 // The BSP and its optional lightmap share one read, rounded up to 512-byte sectors.
 // Once the 'sbsp' signature checks out, their tag entries point into the new block.
 // @retail 0x122b40
@@ -246,8 +246,6 @@ bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
 	}
 	return result;
 }
-
-void geometry_cache_unload_tag_blocks(long tag_index);
 
 static inline void cache_files_unload_tag(long const &tag_index)
 {
@@ -271,8 +269,6 @@ void cache_files_unload_structure_bsp(s_structure_bsp_reference *bsp)
 }
 
 s_cache_tag_group *cache_tag_group_get(long group_tag);
-
-s_cache_tag_instance *cache_tag_instance_get(long tag_index);
 
 static inline bool cache_tag_group_is(s_cache_tag_group const *group, long group_tag)
 {
@@ -366,14 +362,6 @@ bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer
 		result = true;
 	return result;
 }
-
-long map_location_get(char const *map_name);
-bool map_names_equal(char const *map_name, char const *other_map_name);
-bool cache_copy_is_pending(real *progress);
-extern char const *g_map_shared_path;
-extern char const *g_map_campaign_shared_path;
-extern char const *g_map_main_menu_path;
-extern char const *g_map_introduction_path;
 
 // A cached map counts as complete. Only the current copy can contribute partial progress.
 static __forceinline void cache_map_progress(char const *name, real *output)

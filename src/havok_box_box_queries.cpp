@@ -5,6 +5,8 @@
 #include "havok_transform_agent.h"
 #include "havok_timer_marks.h"
 #include "havok_box_manifold.h"
+#include "havok_box_box_queries.h"
+#include "havok_convex_pair_queries.h"
 
 // The fourth component of point holds the contact distance.
 struct s_havok_box_box_contact
@@ -65,8 +67,6 @@ struct s_havok_box_box_shape
 	float radius;
 	__m128 half_extents;
 };
-
-void *__cdecl havok_convex_agent_create(long first_side, long second_side, long collision_input, long value);
 
 // Uses the general convex agent if 1.999 times either box's smallest half extent is at most the
 // collision tolerance. The test excludes the rounding radii. value is the contact manager.

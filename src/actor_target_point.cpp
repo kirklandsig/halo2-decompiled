@@ -6,9 +6,11 @@
 #include "props.h"
 #include "object_markers.h"
 #include "path_point_positions.h"
-
-void __stdcall prop_update_path_location(long prop_index);
-long object_get_root(long object_index);
+#include "actor_target_point.h"
+#include "ai_path_locations.h"
+#include "object_queries.h"
+#include "vocalization_selection.h"
+#include "actor_props.h"
 
 /* finds a marker on the outermost parent of the prop's object */
 PRIVATE __forceinline bool actor_find_prop_marker(s_prop_datum *datum, long marker_name, s_object_marker *marker)

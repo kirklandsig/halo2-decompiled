@@ -2,6 +2,7 @@
 // Havok applies a description to an existing rigid body. The box query volume's type descriptor also
 // uses callbacks here to read and write its bounds and properties.
 #include "havok_motion_description.h"
+#include "havok_body_and_volume_descriptions.h"
 
 // Applies the entity settings before the motion settings. The body's position and rotation stay unchanged.
 // @retail 0x312260

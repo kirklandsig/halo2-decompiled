@@ -43,4 +43,7 @@ struct s_object_lighting_cache
     byte unknowna8[0x58];
 };
 
+/* Higher priority shortens the minimum sampling interval from 61 frames to 4. */
+void __fastcall object_render_state_update_lighting(long cache_index, long object_index, real priority);
+
 #endif

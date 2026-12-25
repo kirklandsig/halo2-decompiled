@@ -7,9 +7,21 @@
 #include "main_globals.h"
 #include "main_messages.h"
 
-bool __stdcall structure_change(short bsp_index, bool unload_previous);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-void main_recover_from_map_failure(void);
+#include "main_quit_and_bsp_switch.h"
+#include "scenario_structure_change.h"
+#include "hud_message_display.h"
+#include "localized_string_tables.h"
+#include "main_map_transitions.h"
+#include "saved_game_progress.h"
+#include "game_state_memory.h"
+#include "player_slot_state.h"
+#include "progress_screen.h"
+#include "main_map_resources.h"
+#include "record_pool.h"
+#include "ui_heap_setup.h"
+#include "loop_allocator.h"
+#include "window_manager.h"
+#include "game_loop.h"
 
 // The first local campaign player gets the same message when a BSP switch finishes or is
 // cancelled. Even a failed switch queues the message before recovery tries the main menu.
@@ -49,14 +61,6 @@ struct s_storage_request;
 #if !GAME_BUILD // The PC version keeps the interface clock in the window manager.
 extern dword g_window_manager_time_ms;
 #endif
-s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *slots, byte option);
-void __stdcall saved_game_batch_on_cleanup(c_saved_game_request_group *slots);
-long __stdcall saved_game_batch_on_poll(c_saved_game_request_group *slots, long *description, real *fraction, long *error);
-void game_state_save_to_profile(s_saved_game_read *request);
-void player_slots_start_saving_profiles(long request_group);
-word player_slots_signed_in_mask(void);
-c_ui_screen *__stdcall progress_screen_load(s_screen_parameters *parameters);
-void __stdcall main_menu_request(long reason);
 
 // The progress screen uses the start time in milliseconds and tracks up to eight save requests.
 struct s_quit_save_slots
@@ -64,13 +68,6 @@ struct s_quit_save_slots
 	dword start_time;
 	long requests[8];
 };
-
-struct s_loop_allocator;
-extern s_loop_allocator *g_ui_heap;
-bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
-void window_manager_release_previous_screens(void);
-
-bool game_has_two_players();
 
 // If the interface heap is full, closing old screens gives the allocation one more chance.
 static inline void *loop_allocate_with_retry(long size)

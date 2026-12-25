@@ -10,6 +10,20 @@
 #include "loop_allocator.h"
 #include <string.h>
 
+#include "scenario_object_placement.h"
+#include "record_pool.h"
+#include "scenario_placement_setup.h"
+#include "object_default_placement.h"
+#include "cutscene_state.h"
+#include "object_lifecycle.h"
+#include "multiplayer_score_tracking.h"
+#include "object_attachment.h"
+#include "object_memory_and_update.h"
+#include "object_transforms.h"
+#include "euler_vector_conversion.h"
+#include "color_conversion.h"
+#include "trigger_volumes.h"
+
 typedef long string_handle;
 
 /* Each type definition gives the offsets of its placement and palette blocks in the scenario. */
@@ -139,17 +153,10 @@ struct s_object_placement_globals
 	short unknown2;
 };
 
-extern s_object_placement_globals *g_object_placement_globals;
 long g_object_placement_limit_table[k_object_type_count] = { 0x80, 0x100, 0x80, 0x100, 0, 0, 0x7d0, 0x190, 0x64, 0x1f4, 0x100, 0x400, 0x80 };
 
 #define OBJECT_TYPE_PLACEMENT(type) ((s_object_type_placement_view *)g_object_type_definition_table[type])
-extern short g_scenario_loaded_structure;
 struct s_object_list;
-extern s_object_list *g_object_globals;
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
-struct s_data_header_40;
-extern s_data_header_40 *g_object_memory;
 
 #define SCENARIO_BLOCK(offset) ((s_scenario_block *)((byte *)g_scenario + (offset)))
 
@@ -162,24 +169,6 @@ extern s_data_header_40 *g_object_memory;
 #ifndef MAX
 #define MAX(a,b) ((a)>(b)?(a):(b))
 #endif
-
-void __stdcall loading_progress_begin(char const *status);
-void loading_progress_end();
-void __stdcall object_add_to_clusters(long object_index, long unknown);
-bool __stdcall object_is_tied_to_player(long object_index);
-struct s_effect_owner;
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-void angles_get_forward_and_up(vector3f const *rotation, vector3f *forward, vector3f *up);
-color3f *unpack_color3f(dword pixel, color3f *color);
-void object_make_inactive(long object_index);
-void __stdcall object_remove_from_clusters(long object_index);
-void __stdcall object_prepare_for_freeing(long object_index, bool a);
-void __stdcall object_free_with_children(long object_index, bool a);
-bool trigger_volume_contains_point(long cluster_index, point3f const *point);
-long object_create_from_scenario(s_scenario_object_placement const *datum, long type, long index, s_scenario_block *palette, bool a, bool b);
-void objects_collect_garbage();
-long object_find_by_identifier(long const *unique_id);
-void loop_compact(s_loop_allocator *loop);
 
 PRIVATE inline s_scenario_block *scenario_get_placement_block(void *scenario, long type, long *datum_size)
 {

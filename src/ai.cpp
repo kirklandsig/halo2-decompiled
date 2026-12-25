@@ -16,9 +16,39 @@
 #include <string.h>
 #include <math.h>
 
-s_ai_player *g_ai_player_records;
+#include "bipeds.h"
+#include "record_pool.h"
+#include "object_queries.h"
+#include "actor_lifecycle.h"
+#include "game_allegiances.h"
+#include "actor_props.h"
+#include "vocalization_selection.h"
+#include "firing_position_scoring.h"
+#include "swarm.h"
+#include "squad_management.h"
+#include "command_scripts.h"
+#include "vocalization_queue.h"
+#include "ai_direction_tables.h"
+#include "aim_assist_and_behavior_choice.h"
+#include "flock_cleanup.h"
+#include "unit_requests.h"
+#include "havok_memory_pools.h"
+#include "array_sort.h"
+#include "unit_eye_position.h"
+#include "unit_object_type.h"
+#include "actor_unit_management.h"
+#include "simulation_entity_create.h"
+#include "x87_round.h"
+#include "character_tag_accessors.h"
+#include "swarm_spawn_request.h"
+#include "fixed_hash_table.h"
+#include "ai_assault_and_references.h"
+#include "ai_object_iterators.h"
+#include "actor_behavior.h"
+#include "quaternion_and_segment_math.h"
+#include "actor_threat_assessment.h"
 
-void __stdcall biped_get_collision_capsule(long object_index, point3f *center, real *height, real *radius);
+s_ai_player *g_ai_player_records;
 
 /* a body that a shot must not hit; active marks one without height, which is tested as a sphere */
 struct s_ai_capsule_view
@@ -174,10 +204,6 @@ void ai_players_unit_deleted(long unit_index)
 	while (i < MAXIMUM_AI_PLAYERS);
 }
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-long object_get_controlling_parent(long object_index);
-
 struct s_ai_object_header
 {
 	short identifier;
@@ -201,8 +227,6 @@ struct s_ai_impulse_unit
 	long actor_index;
 };
 
-void actor_record_impulse(long actor_index, vector3f const *direction, real magnitude);
-
 // Passes the direction and strength of a damage impulse to the actor controlling the unit.
 // @retail 0x1c9e10
 void ai_on_unit_damage_impulse(long unit_index, real shake, vector3f const *direction)
@@ -214,9 +238,6 @@ void ai_on_unit_damage_impulse(long unit_index, real shake, vector3f const *dire
 			actor_record_impulse(unit->actor_index, direction, shake);
 	}
 }
-
-bool game_is_team_hostile(short team_a, short team_b);
-void actor_yield_vehicle_seat(long player_index, long actor_index);
 
 /* Whether the unit is a player's and not hostile to the actor. If it is and notify is set, the actor is
    told to leave its vehicle seat to the player. */
@@ -441,14 +462,9 @@ short g_ai_event_audible_source_cluster;
 
 void actor_storage_initialize(void);
 
-struct s_output_entry;
-extern s_output_entry *g_path_node_bindings;
-struct hash_table;
 __declspec(noinline) hash_table *fixed_hash_table_allocate(char const *name, long data_size, long bucket_count,
 	dword (__stdcall *hash_proc)(void const *), bool (__stdcall *compare_proc)(void const *, void const *),
 	long maximum_count, c_data_allocator *allocator);
-long __stdcall firing_position_hash_owner_key(long key);
-bool __stdcall firing_position_is_same_key(long a, long b);
 
 // Allocates the actors, the path node bindings and the hash table of the firing positions' owners.
 // @retail 0x1dfae0
@@ -460,16 +476,6 @@ void actor_storage_initialize(void)
 		(dword (__stdcall *)(void const *))firing_position_hash_owner_key,
 		(bool (__stdcall *)(void const *, void const *))firing_position_is_same_key, 0x100, g_game_state_allocator);
 }
-void swarm_storage_initialize(void);
-void prop_pools_initialize(void);
-void squad_storage_initialize(void);
-void command_script_pools_initialize(void);
-void vocalization_queues_initialize(void);
-void ai_initialize_direction_tables(void);
-void actor_behavior_tables_initialize(void);
-void swarm_unlink_all_creatures(void);
-void flock_invalidate_map_storage(void);
-void flock_dispose_from_old_bsp(void);
 
 // Allocates everything the ai keeps in the game state.
 // @retail 0x1c7790
@@ -536,9 +542,6 @@ struct s_ai_rider_actor
 	short bsp_index;
 };
 
-long object_get_root(long object_index);
-bool unit_request_by_type(long unit_index, long type);
-
 /* If the player is seated on a vehicle or biped, requests that riders whose actors belong to
    a BSP other than the one specified by value dismount (request 0x1e). */
 // @retail 0x1c7e70
@@ -597,9 +600,6 @@ bool g_ai_scratch_buffers_active;
 long g_ai_scratch_havok_pool_suspended;
 byte *g_visibility_query_buffer;
 bool g_visibility_query_buffer_borrowed;
-
-void havok_overflow_pools_dispose(void);
-void havok_scratch_pool_initialize(void);
 
 inline bool ai_physics_work_list_running(void)
 {
@@ -719,7 +719,6 @@ struct s_ai_importance_squad
 };
 
 typedef bool (__stdcall *t_sort_compare_function)(void const *a, void const *b, void const *context);
-void array_quicksort(void *elements, unsigned long count, unsigned long element_size, t_sort_compare_function compare, void const *context);
 
 // Sorts older times first and, for equal times, actors before squads. True means that a goes after b.
 // @retail 0x1c86d0
@@ -868,9 +867,6 @@ struct s_ai_position_object
 	long havok_component_index;
 };
 
-point3f *object_get_center_of_mass(long object_index, point3f *position);
-void unit_get_body_marker_position(long unit_index, point3f *position);
-
 /* The point where the ai looks at an object: the body marker of a biped, vehicle or creature (types 0, 1
    and 12), the center of mass of a loose physics object, otherwise the center. */
 // @retail 0x1caa40
@@ -960,28 +956,17 @@ struct s_ai_weapon_properties
 };
 
 struct s_prop_node;
-struct s_prop_tracking_view;
-s_prop_tracking_view *prop_view_get_from_node(s_prop_node *node);
-long actor_find_active_weapon(long actor_index);
-point3f *object_get_world_position(long object_index, point3f *result);
-
-static __forceinline long real_to_long(real value);
 
 /* the game ticks in a number of seconds, rounded */
 static inline long ai_seconds_to_ticks(real seconds)
 {
 	return real_to_long(g_game_time_globals->ticks_per_second * seconds);
 }
-void *actor_get_character_weapon_settings(long actor_index, long key);
 
 static inline s_ai_conversation_object *ai_conversation_object_get(long object_index)
 {
 	return (s_ai_conversation_object *)((s_ai_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
-
-long character_general_settings_get(long index);
-void __stdcall swarm_request_effect_spawn(long tag_index, long ticks, long object_index, long node_index, real lower, real upper,
-	transform4x3f const *matrix);
 
 /* Forwards an effect's request to spawn creatures if the AI is active and tag_index defines a swarm. */
 // @retail 0x1ca290
@@ -1148,8 +1133,6 @@ bool ai_is_respawn_blocked(void)
 	return ai_find_actor_threatening_player(true) != NONE;
 }
 
-void actor_on_projectile_impact(long object_index, long target_index);
-
 #pragma optimize("gy", off)
 // Lets the firing actor track shots that fall short of its target.
 // @retail 0x1ca9f0
@@ -1159,14 +1142,6 @@ void __stdcall ai_on_projectile_impact(long object_index, long target_index)
 		actor_on_projectile_impact(object_index, target_index);
 }
 #pragma optimize("gy", on)
-
-void hash_table_initialize(hash_table *table);
-void squad_load_scenario_definitions(void);
-void vocalization_queues_initialize_for_map(void);
-void ai_assault_reset(void);
-extern s_record_pool *g_swarms;
-extern long g_ai_script_context_actor;
-extern long g_ai_script_context_squad;
 
 /* makes a pool valid and empty */
 PRIVATE inline void ai_pool_reset(s_record_pool *pool)
@@ -1237,8 +1212,6 @@ PRIVATE __forceinline s_prop_node_view *actor_next_prop(s_actor_prop_iterator *i
 	}
 	return node;
 }
-
-long actor_resolve_object_prop(long object_index, long actor_index, bool create);
 
 // Counts and records other bipeds on foot in the actor's clump and nonhostile state 1 props on foot
 // that are bipeds with body vitality left. Unless team 1 is an enemy, it also adds player bipeds
@@ -1328,8 +1301,6 @@ struct s_actor_creation_tag
     long count;
     dword *flags;
 };
-
-bool actor_behavior_start_at_level(long index, short type, s_slot *data, short slot);
 
 // Creates an actor of a character with all its fields at their start values and its first behavior running
 // (0x72 for a swarm, 1 for others). Returns its index, or -1. If the character, or else its nearest parent
@@ -1551,8 +1522,6 @@ long __stdcall actor_create(long definition_index)
 	return result;
 }
 
-long segments_are_within_radius(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v, real radius);
-
 // Tells whether a shot from origin along direction (its full length) would pass all friends.
 // excluded_object does not count. blocking_index, if given, gets the prop reference of the friend in the
 // way, or -1.
@@ -1585,9 +1554,6 @@ bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f con
         *blocking_index = blocker;
     return result;
 }
-
-bool game_has_team_alliance(short team_a, short team_b);
-real __stdcall actor_score_target(long actor_index, long prop_index);
 
 /* Updates team, hostility and alliance for each prop known to an active actor.
    Only props with a tracking view get a new target score. */

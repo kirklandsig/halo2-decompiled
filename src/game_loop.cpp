@@ -19,24 +19,53 @@
 #include <stdio.h>
 #include <string.h>
 
-bool game_loop_running();
+#include "game_loop_status.h"
+#include "object_render_cache.h"
+#include "contrail_points.h"
+#include "decal_records.h"
+#include "object_widgets.h"
+#include "sound_frame_sources.h"
+#include "vocalization_selection.h"
+#include "scenario_ramps.h"
+#include "render_device.h"
+#include "render_lights_shadows_sky.h"
+#include "effect_instances.h"
+#include "camera_lifecycle.h"
+#include "simulation_world_and_updates.h"
+#include "player_lifecycle.h"
+#include "ai_tick.h"
+#include "scenario_unit_playback.h"
+#include "sound_permutations.h"
+#include "multiplayer_match_transitions.h"
+#include "game_results_record_and_updates.h"
+#include "hs_scheduler.h"
+#include "object_lifecycle.h"
+#include "havok_world_step.h"
+#include "impacts.h"
+#include "dynamic_lights.h"
+#include "game_allegiances.h"
+#include "checkpoint_sequence.h"
+#include "cutscene_state.h"
+#include "animation_cache.h"
+#include "player_betrayal_limits.h"
+#include "first_person_users.h"
+#include "camera_effects.h"
+#include "hud.h"
+#include "resource_requests.h"
+#include "game_state_lifecycle.h"
+#include "object_looping_sound_lifecycle.h"
+#include "structure_location.h"
+#include "player_queries.h"
+#include "hs_evaluation.h"
+#include "player_interaction.h"
+#include "bitset.h"
+#include "cutscene_camera_motion.h"
+#include "ai.h"
 
 /* ---- the update ---- */
 
 /* The length of the last frame that was not empty, in seconds. */
 real g_game_loop_frame_seconds;
-extern double g_render_time;
-void contrails_advance_frame(real seconds);
-void decals_frame_update(void);
-void __stdcall object_widgets_update_frame(long seconds_bits);
-void __stdcall game_looping_sounds_update(real seconds);
-void particle_direction_cells_update(void);
-void scenario_ramps_update(real seconds);
-void frame_buffers_release(void);
-bool render_device_configure(s_render_device_settings const *settings);
-bool frame_buffers_create(void);
-void __stdcall camera_tumbling_axes_update(real seconds);
-void effects_advance_frame(real seconds);
 
 /* After the frame's ticks, advances contrails, decals and looping sounds by the elapsed game time
    and reconfigures the graphics device if its settings changed. With zero elapsed time, only
@@ -67,7 +96,6 @@ void game_loop_frame_update(real seconds)
 
 /* Whether the main loop has a request waiting that must stop the ticks. */
 bool main_has_pending_request(void);
-void game_loop_tick(void);
 
 /* Runs the ticks of a frame. A request to the main loop stops them early; the time of the ticks that did
    not run is then taken off elapsed_seconds. */
@@ -96,41 +124,10 @@ void game_loop_run_ticks(long tick_count, real *elapsed_seconds)
 	}
 }
 
-struct s_unknown_78;
-extern s_unknown_78 *g_camera_scripting_globals;
-
-void simulation_get_next_tick_update(s_simulation_block_data *block);
-void __stdcall simulation_apply_tick_update(byte *block);
-void simulation_distribute_tick_update(byte *block);
-void __stdcall players_update_spawns_and_actions(byte const *input);
 void game_random_seed_stir(s_game_input_view const *input);
-void ai_run_tick();
-void recorded_animation_update(void);
-void sound_update_cooldowns(void);
-void game_engine_tick_gameplay();
-void game_results_update(void);
-void hs_scheduler_update(void);
 void game_clusters_update(void);
-void objects_run_tick_updates();
-void havok_world_step();
-void objects_update_after_physics();
-void objects_finish_tick();
-void impacts_update(void);
-void effects_advance_tick(void);
-void lights_advance_tick();
-void game_engine_update_round_transitions();
-void players_late_update(void);
-void game_allegiances_update(void);
 void game_revert_countdown_update();
 void game_finish_countdown_update();
-void checkpoint_sequence_update(void);
-void cutscene_update(void);
-void animation_cache_update(void);
-void player_betrayal_limits_update(void);
-void first_person_users_tick_all(void);
-void camera_effects_update(void);
-void hud_tick_all_players(void);
-void resource_loading_start_requested_waits(void);
 
 /* Updates every subsystem for a tick, in a fixed order: input, AI and scripts come before the physics. */
 static __forceinline void game_loop_tick_update(s_simulation_block_data *block)
@@ -193,8 +190,6 @@ void game_loop_tick(void)
 }
 
 /* ---- the game options ---- */
-
-void game_state_rollback_done();
 
 /* Whether this is a cooperative campaign. */
 // @retail 0x138820
@@ -304,8 +299,6 @@ bool game_finish_countdown_done()
 	return g_current_game_options->finish_countdown_started && g_current_game_options->finish_ticks_left == 0;
 }
 
-void sound_classes_fade_on_finish(void);
-
 /* Counts down to the end of the game by a tick. With two seconds left, the sounds begin to fade out. */
 // @retail 0x138eb0
 void game_finish_countdown_update()
@@ -356,11 +349,6 @@ void game_revert_countdown_update()
 }
 
 /* ---- the cluster the game focuses on ---- */
-
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-long object_get_root(long object_index);
-void location_find_for_position(s_location *location, point3f const *point);
 
 /* Focuses the game on the cluster that holds a camera point of the scenario. NONE, or a point outside the
    map, ends the focus. */
@@ -451,8 +439,6 @@ void game_random_seed_stir(s_game_input_view const *input)
 	}
 }
 
-bool player_iterator_next(long *iterator);
-
 /* Limits how many fallen bodies move at once: with more than 8 players none may start. Else a body of type
    0 may start while fewer than three move, and one of type 1 while fewer than two do. */
 // @retail 0x138fa0
@@ -494,9 +480,6 @@ bool game_can_start_ragdoll(long type)
 	return result;
 }
 
-long __stdcall hs_thread_for_script_name(char const *name);
-void __stdcall hs_thread_wake(long index);
-
 /* Skips two whitespace-separated words in d:\launch.txt and the whitespace after them.
    Wakes the script named by the following text up to a tab or line ending, if found. */
 // @retail 0x138f10
@@ -528,10 +511,6 @@ void game_launch_file_wake_script(void)
 }
 
 /* ---- the cluster masks ---- */
-
-void players_add_visible_clusters(dword *bits, bool local_only);
-void bitset_or(dword const *a, dword const *b, dword *destination, long bit_count);
-long camera_scripting_cluster_get(void);
 
 /* No inlining from here on, to match the original's code. */
 #pragma inline_depth(0)
@@ -584,8 +563,6 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 		}
 	}
 }
-
-bool ai_build_actor_cluster_mask(dword *mask, short count);
 
 /* Active clusters include visible clusters, those with actors and those seen from the focus cluster.
    When visibility or activity changes, the corresponding callbacks receive the old and new masks. */

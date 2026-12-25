@@ -6,13 +6,22 @@
 #include "game_state_memory.h"
 #include "globals.h"
 #include "slot_handler.h"
+#include "checkpoint_sequence.h"
+#include "cutscene_state.h"
+#include "items.h"
+#include "effect_instances.h"
+#include "unit_object_type.h"
+#include "ai.h"
+#include "player_lifecycle.h"
+#include "vehicles.h"
+#include "main_requests.h"
+#include "game_time_and_random.h"
 
 /* the tick of the last checkpoint, or -1; it is part of the saved game state */
 long *g_checkpoint_last_save_time;
 
 /* the start of s_cutscene_globals (cutscene_state.cpp); active tells that a cutscene is playing */
 struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
 
 struct s_checkpoint_cutscene_view
 {
@@ -53,16 +62,7 @@ struct s_checkpoint_actor_view
 /* Each tells whether something holds back a checkpoint; where it takes a pointer, it gives the object
    responsible. */
 bool __stdcall projectile_find_first(long *value);
-bool __stdcall items_find_detonating(long *value);
-bool effects_any_near_player(void);
-bool __stdcall units_find_attacking_or_dying(long *value);
-bool ai_has_checkpoint_threat(long *unit_index); /* ai.cpp */
-bool __stdcall players_find_ungrounded_unit(long *value);
-bool __stdcall players_find_shield_depleted_unit(long *value);
-bool __stdcall vehicle_find_moving_near_player(long *value);
-bool __stdcall vehicle_find_wreck_pending_damage(long *value);
 long ai_find_actor_threatening_player(bool unknown); /* ai.cpp; gives an actor, or -1 */
-void main_request_checkpoint_save(void);
 
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 {
@@ -76,8 +76,6 @@ PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 	}
 	return result;
 }
-
-long game_time_clock_tick_count(void);
 
 PRIVATE inline bool checkpoint_cooldown_is_over(void)
 {

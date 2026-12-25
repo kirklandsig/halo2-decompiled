@@ -12,13 +12,15 @@
 #include <xonline.h>
 #include <wchar.h>
 #include "online_result_cache.h"
+#include "online_storage.h"
+#include "http_connection.h"
+#include "online_result_upload.h"
+#include "unicode_strings.h"
+#include "packed_game_results.h"
+#include "zlib_block_compress.h"
 
 struct s_http_connection_ab;
 extern s_http_connection_ab g_online_result_upload_connection;
-
-bool __stdcall http_connection_close(void *block);
-void online_result_registration_clear(void);
-void online_task_close(long task_index);
 
 // Allocates the upload buffer for a memory stage of the program: 40 KB up to stage 1, 1 KB in stages 2 and 3,
 // none after that.
@@ -73,8 +75,6 @@ void online_result_upload_finish(void)
 	g_online_result_cache.valid = false;
 }
 
-void online_result_upload_record_failure(void);
-
 // Gets the total and received size of a finished download to memory, and marks the task as failed if that is
 // not possible. Always returns 0.
 // @retail 0xb45f0
@@ -89,10 +89,8 @@ long online_storage_get_download_sizes(long task_index, dword *total_size, dword
     return 0;
 }
 
-extern bool g_online_is_development_machine;
 extern wchar_t const g_online_storage_test_prefix_literal[] = L"test";
 wchar_t const *g_online_storage_test_prefix = g_online_storage_test_prefix_literal;
-void unicode_string_snprintf(word *buffer, long maximum_count, word const *format, ...);
 
 /* Kind 0 prefixes the game's filename with the decimal build number (0x2651) or "test" on a
    development machine. Kind 1 uses the user's storage. All other kinds use the team named by owner. */
@@ -183,7 +181,6 @@ word g_online_result_upload_port;
 #endif
 extern char const g_online_result_upload_path_literal[] = "/upload_server/stats.ashx";
 char const *g_online_result_upload_path = g_online_result_upload_path_literal;
-bool online_result_get_address(long index, IN_ADDR *address);
 
 // Connects to one of the known upload servers, picked by the number of failed attempts.
 // @retail 0xb40b0
@@ -199,8 +196,6 @@ bool online_result_upload_connect()
     }
     return result;
 }
-
-bool http_connection_update(s_http_connection_ab *connection, bool *complete);
 
 // Connects to an upload server or carries on the transfer, and records a failure or the end of it.
 // @retail 0xb3fc0
@@ -222,9 +217,6 @@ void online_result_upload_advance()
 }
 
 bool g_online_result_service_connected;
-bool online_result_service_connected();
-void online_result_cache_start();
-void online_result_cache_update();
 
 // Looks up servers and advances the pending upload. A timeout counts as a failed attempt.
 // A change in service connectivity clears the server list, connection and attempt count, but
@@ -466,9 +458,6 @@ long online_storage_upload_from_memory(long kind, long controller, struct _XUID 
 
 struct s_grs_source;
 struct s_packed_grs;
-struct s_packed_clc;
-void packed_grs_write(s_grs_source const *source, s_packed_grs *packed);
-bool __stdcall online_result_upload_start(s_packed_clc const *data, long kind, char const *name);
 
 // Queues the packed game results for upload if possible and ignores a failed start.
 // @retail 0xb3e90
@@ -482,8 +471,6 @@ void __stdcall online_result_upload_game_results(byte *results)
 s_upload_storage g_upload_storage;
 
 byte g_online_result_upload_blocked;
-bool zlib_block_compress(byte const *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level);
-bool http_upload_rewind(s_upload_ab *upload);
 
 // Compresses a block into the upload buffer and marks it to be sent within two minutes, if no other upload is
 // waiting. kind is the size of the block in bytes, name the content type. The buffer starts with the total

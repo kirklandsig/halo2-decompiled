@@ -3,11 +3,11 @@
    bitmap, where the bits of its column and row are interleaved, and the number of mipmap levels. */
 
 #include "base_definitions.h"
+#include "bitmap_layout.h"
+#include "bitset.h"
 
 #define MAXIMUM(a, b) ((a) > (b) ? (a) : (b))
 #define IS_POWER_OF_TWO(x) (!((x) & ((x) - 1)))
-
-long log2_floor(dword value);
 
 // Packs the format word of a texture header. format is the number of mipmap levels, and alternate stands for
 // depth instead of color. A swizzled texture stores the smallest exponents of 2 that cover its width

@@ -14,4 +14,6 @@ struct s_player_slot_blockb82
 /* Copies the online status of a slot. Without an online identity it is all zeros and the result is false. */
 bool player_slot_get_online_status(long index, s_player_slot_blockb82 *block);
 
+void __fastcall player_slot_get_online_user(long player, dword *out);
+
 #endif

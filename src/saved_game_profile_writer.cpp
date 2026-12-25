@@ -4,17 +4,15 @@
 #include "base_definitions.h"
 #include "saved_game_file_tasks.h"
 #include <string.h>
+#include "saved_game_profile_writer.h"
+#include "saved_game_progress.h"
+#include "saved_game_request_release.h"
+#include "player_profile_storage.h"
 
 class c_saved_game_request_group;
 struct s_player_profile;
 struct s_player_profile_settings;
 struct s_storage_request;
-
-s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *slots, byte option);
-void __stdcall saved_game_request_free(void *pointer);
-void saved_game_show_progress(long controller, s_storage_request *request, long title);
-bool player_profile_store(long file_index, s_player_profile *profile);
-bool player_profile_store_async(s_player_profile *profile, long file_index, s_saved_game_file_task *task);
 
 // If allocation fails, the game saves synchronously. A standalone save also retries
 // synchronously if the write fails to start. Otherwise its progress screen handles cleanup.

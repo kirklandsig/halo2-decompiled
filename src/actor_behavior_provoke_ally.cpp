@@ -6,6 +6,12 @@
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
 #include "ai_object_iterators.h"
+#include "actor_behavior_provoke_ally.h"
+#include "render_light_setup.h"
+#include "view_projection_and_weather.h"
+#include "actor_movement_goals.h"
+#include "actor_path_maneuvers.h"
+#include "ai_path_locations.h"
 
 /* The behavior's state with its slot header. following is set for the first actor. */
 struct s_slot_7f_state
@@ -50,11 +56,6 @@ struct s_slot_3a_request
 
 short g_actor_behavior_provoke_ally_done = -1;
 short g_actor_behavior_provoke_ally_continue = -2;
-
-real vector3f_normalize_get_length(vector3f *v);
-real normalize2d(point2f *v);
-bool actor_has_joint_invitation(long actor_index, short type);
-bool __stdcall actor_hold_position(long actor_index);
 
 short __stdcall actor_behavior_provoke_ally_priority(long actor_index);
 short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *slot, s_slot *next);
@@ -119,8 +120,6 @@ short __stdcall actor_behavior_provoke_ally_priority(long actor_index)
 	}
 	return result;
 }
-
-bool actor_request_animation(long actor_index, long animation, long const *target);
 
 // Once the second actor faces the first and its gesture request succeeds, the first actor requests
 // a retreat with a three-second timer. The retreat can still end early if no position is found.

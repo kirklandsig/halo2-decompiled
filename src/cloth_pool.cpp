@@ -6,6 +6,9 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
+#include "cloth_pool.h"
+#include "flexible_surface.h"
+#include "record_pool.h"
 
 struct s_cloth_tag_data
 {
@@ -66,10 +69,5 @@ long __stdcall cloth_get_material(long index)
 
 	return ((s_cloth_tag_data *)g_tag_instances[element->tag_index & 0xffff].bytes)->value;
 }
-
-void __stdcall cloths_update(real elapsed);
-long __stdcall cloth_new(long tag_index, long object_index);
-void __stdcall cloth_draw_pass(long, long, long, long, long, long, void *);
-void __stdcall cloth_draw_transparent_layers(void *submission);
 
 PRIVATE void __stdcall surface_callback_empty(long, long) {}

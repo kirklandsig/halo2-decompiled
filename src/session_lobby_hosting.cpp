@@ -4,13 +4,8 @@
 
 #include "base_definitions.h"
 #include <xtl.h>
-
-void network_session_manager_leave_session_a(bool close);
-void network_session_manager_leave_session_b(bool close);
-bool __stdcall network_session_manager_host_session(long mode, const XNKID *kid, const XNKEY *key);
-bool network_session_manager_host_offline(void);
-bool network_session_manager_host_online(void);
-void session_lobby_leave_both(bool close);
+#include "session_lobby_hosting.h"
+#include "party_and_match_sessions.h"
 
 /* The sign-in screen and squad browser pass true for system_link to select Xbox Live (mode 2),
    even when offline is set. With both flags clear, the browser hosts a system link game (mode 1). */

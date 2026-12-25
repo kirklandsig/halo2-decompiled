@@ -120,4 +120,14 @@ struct s_teleporter_globals_definition
 };
 typedef char assert_teleporter_globals_definition_size[(sizeof(s_teleporter_globals_definition) == 0x10) ? 1 : -1];
 
+/* Shows a local player the message that the exit of the teleporter is blocked. */
+void __fastcall teleporter_display_blocked_message(long player_index);
+
+/* Builds the teleporters of the map from the markers of the scenario. */
+void __fastcall teleporters_initialize();
+
+/* A player can teleport again after a tick without a mark from any ready entrance. Check all entrances
+   before moving anyone so a player cannot travel twice in the same tick. */
+void __fastcall teleporters_update(void);
+
 #endif

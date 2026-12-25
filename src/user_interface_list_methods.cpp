@@ -9,6 +9,7 @@
 #include "dialog_screens.h"
 #include "screen_widgets.h"
 #include "user_interface_lists.h"
+#include "record_pool.h"
 
 /* The 44 lists that share this method keep their row widgets at offset 0x88. */
 // @retail 0x19b516

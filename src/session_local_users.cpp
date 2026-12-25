@@ -14,9 +14,22 @@
 #include "online_tasks.h"
 #include "network_configuration_records.h"
 
-struct s_member_quality_collection;
-void network_session_choose_best_host(long current, const s_member_quality_collection *collection,
-	long *selected, long *first, long *second, long *level);
+#include "network_session_codecs.h"
+#include "game_engine_scoreboard.h"
+#include "network_session_host_and_peers.h"
+#include "network_session_leave_query.h"
+#include "render_device.h"
+#include "network_session_leader_query.h"
+#include "online_mutelist.h"
+#include "online_session_and_ratings.h"
+#include "session_local_users.h"
+#include "network_bandwidth_estimate.h"
+#include "matchmaking_hopper_list.h"
+#include "player_team_colors.h"
+#include "cached_language.h"
+#include "network_session_map_status.h"
+#include "network_voice.h"
+#include "recent_players_cache.h"
 
 // The best host candidate's upload rate sets the player limit. Without a party the limit is zero.
 // @retail 0x63ec0
@@ -179,10 +192,6 @@ long network_session_interface_get_value_49a4(void)
 
 struct s_game_variant;
 struct s_session_data4db0;
-struct s_game_variant_type_view;
-long game_variant_get_session_kind(const s_game_variant_type_view *value);
-bool network_session_parameters_set_data4db0(c_network_game_session *session, const s_session_data4db0 *data);
-bool network_session_parameters_set_value4dac(c_network_game_session *session, long value);
 
 static inline bool session_interface_stop_countdown(c_network_game_session *session)
 {
@@ -398,8 +407,6 @@ bool network_session_interface_get_unknown64(byte *data, long *unknown84, long *
 	}
 	return result;
 }
-
-bool network_session_manager_get_active(s_network_session_state_view **out);
 
 /* This lookup uses the party in manager states 1 through 6 and the match in states 7 through 9. */
 static inline bool network_session_get(c_network_game_session **session)
@@ -784,9 +791,6 @@ struct s_network_session_membership
 	s_network_session_player players[16];
 };
 
-s_network_session_membership *network_session_get_membership_block(c_network_game_session *session, long *current_member, long *member_index);
-bool network_session_is_established(c_network_game_session *s);
-
 // The caller can omit any output. The member and player arrays belong to the live session.
 // host_member_index receives this machine's index and local_member_index receives the host's index.
 // The leader's index goes to value50.
@@ -954,10 +958,6 @@ bool network_session_interface_set_value5dd0(short value)
 	return result;
 }
 
-bool network_session_parameters_set_value49c8(c_network_game_session *session, long value);
-void matchmaking_statistics_update(void);
-void network_session_interface_update_session(c_network_game_session *session);
-
 // After the lobby leader requests a hopper, the interface refreshes statistics and local players
 // even if the request fails.
 // @retail 0x641a0
@@ -1026,10 +1026,6 @@ bool network_session_interface_start_countdown(long user_index, bool start, long
 	}
 	return result;
 }
-
-bool network_session_player_add(c_network_game_session *session, long slot, const dword *identity, long unknown18, const byte *properties, long unknownac);
-bool network_session_player_set_properties(c_network_game_session *session, const byte *properties, long slot, long volatile unknown0c, long unknowna0);
-bool network_session_player_remove(c_network_game_session *session, long slot);
 
 static inline long session_interface_time_get(void)
 {
@@ -1104,16 +1100,6 @@ void network_session_interface_update_user(long user_index, c_network_game_sessi
 }
 
 #include "session_channel_observer.h"
-
-long samples_trimmed_mean(const long *samples, long count);
-long game_variant_get_map_status(long index);
-long __stdcall online_round_get_status(long a, long b);
-bool __stdcall player_name_choose_unique(wchar_t *name, long length, const wchar_t *requested, long count, const wchar_t **names);
-long language_get_current(void);
-long network_session_get_language(c_network_game_session *session);
-bool network_session_parameters_set_language(c_network_game_session *session, long language);
-bool network_session_set_local_properties(c_network_game_session *session, const s_session_parameters *properties);
-bool network_session_host_set_player_properties(c_network_game_session *session, long player_index, const byte *properties);
 
 #include "online_round_state.h"
 
@@ -1443,8 +1429,6 @@ void network_session_interface_update_session(c_network_game_session *session)
 	}
 }
 
-void network_session_interface_update_map_status(void);
-
 // @retail 0x63d80
 void network_session_interface_update(void)
 {
@@ -1456,8 +1440,6 @@ void network_session_interface_update(void)
 			network_session_interface_update_session(session);
 	}
 }
-
-dword voice_get_player_flags(long index);
 
 // A voice update preserves the user's other settings while refreshing the controller and voice flags.
 // @retail 0x54fe0
@@ -1477,13 +1459,6 @@ void voice_update_local_properties(long controller_index)
 }
 
 #include "matchmaking_hopper.h"
-
-long game_variant_get_map_status(long index);
-bool matchmaking_statistics_get_value(long player, long group_index, long field, long *value);
-struct s_cached_player_identity;
-struct s_cached_player_source;
-void player_configuration_cache_update_player(const s_cached_player_identity *identity, const s_cached_player_source *source,
- bool local, bool recent);
 
 // Only hoppers of type 2, 4 or 5 with ready maps count toward the highest level. A failed lookup
 // clears that level and stops the scan. The displayed level uses the hopper saved by
@@ -1538,9 +1513,6 @@ void __stdcall network_session_interface_update_ratings(long user_index)
 }
 
 struct s_message_identities;
-struct s_message_identity;
-bool session_players_share_group(const s_message_identities *message, s_message_identity *common, bool *missing, bool *different);
-long matchmaking_hopper_maximum_party_size(s_surface_description *variant);
 
 struct s_session_membership_view
 {

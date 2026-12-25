@@ -4,10 +4,9 @@
 
 #include "descriptor_callbacks.h"
 #include "shape_child_list.h"
+#include "havok_shape_collection_descriptor.h"
 
 extern descriptor_callback const g_havok_shape_list_callback_table[6];
-struct s_havok_shape_collection_descriptor;
-extern s_havok_shape_collection_descriptor g_havok_shape_collection_type;
 
 struct s_havok_shape_list_type
 {

@@ -2,6 +2,7 @@
    distances, the default projectile response and online file flags. */
 
 #include "base_definitions.h"
+#include "view_limits.h"
 
 /* The field of view defaults to 70 degrees and ranges from 1 to 110 degrees, stored in radians.
    The distance limit applies to the distance from the camera to what it follows. */

@@ -6,6 +6,8 @@
 #include "hud_marker_icons.h"
 #include "globals.h"
 #include "view_context_storage.h"
+#include "interface_bitmap_quad.h"
+#include "new_hud_state_and_layouts.h"
 
 // The returned count sizes the border. It includes every eligible icon even if its bitmap
 // cannot be found later. Drawing requires one or two eligible icons.

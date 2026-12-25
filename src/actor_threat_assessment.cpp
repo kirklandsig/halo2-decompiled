@@ -21,13 +21,31 @@
 #include "player_queries.h"
 #include <string.h>
 
+#include "actor_threat_assessment.h"
+#include "simulation_entity_create.h"
+#include "game_time_conversion.h"
+#include "character_tag_accessors.h"
+#include "actor_props.h"
+#include "creature_object_type.h"
+#include "vocalization_selection.h"
+#include "actor_unit_management.h"
+#include "actor_behavior_vehicle_enter.h"
+#include "location_queries.h"
+#include "unit_object_type.h"
+#include "path_sector_traces.h"
+#include "render_light_setup.h"
+#include "actor_behavior.h"
+#include "unit_weapon_queries.h"
+#include "ai.h"
+#include "actor_lifecycle.h"
+#include "ai_clump_iterators.h"
+#include "actor_behavior_x87.h"
+#include "actor_path_movement.h"
+#include "firing_position_ownership.h"
+#include "game_time_and_random.h"
+#include "swarm_perception.h"
+
 __forceinline void object_get_forward(long object_index, vector3f *forward);
-point3f *object_get_world_position(long object_index, point3f *result);
-long game_time_seconds_to_ticks(real seconds);
-long character_get_player_stare_delays(long index);
-long actor_resolve_object_prop(long object_index, long actor_index, bool create);
-void creature_get_head_position(long object_index, point3f *point);
-real vocalization_get_player_weight(long object_index);
 
 /* Other actors look at point, which can differ from the object center. */
 struct s_object_motion_view
@@ -97,12 +115,6 @@ void actor_call_out_attacker(long actor_index)
 		}
 	}
 }
-
-bool prop_is_marked_unreachable(long prop_index);
-bool actor_can_fire(long actor_index);
-void *actor_get_character_melee_settings(long actor_index);
-void *actor_get_current_weapon_settings(long actor_index);
-long vehicle_find_player_rider(long object_index, long *rider_index);
 
 // Scores noticed, hostile props of type 1 or 6 by distance, weapon range, awareness and strength advantage.
 // Ignored props, type 15 objects and props dead for at least five seconds score zero. Priority, current
@@ -212,9 +224,6 @@ real __stdcall actor_score_target(long actor_index, long prop_index)
 	}
 	return ((real)(range_score + state_score) + (real)special_score + direction_bonus) + distance_bonus + view_bonus + current_bonus;
 }
-
-void *actor_get_character_situation_entry(long actor_index);
-bool location_is_hard_to_see_in(s_location const *location);
 
 /* The listener uses this position, facing and cluster to judge a sound. */
 struct s_perception_origin_view
@@ -384,9 +393,6 @@ void actor_get_directional_sight_ranges(long actor_index, vector3f const *direct
 }
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
-short __stdcall unit_get_seat_list(long object_index, s_object_seat *seats, short maximum_count);
-bool line_plane_intersection_parameter(point3f const *point, vector3f const *direction, plane3f const *plane, real *distance);
-real vector3f_normalize_get_length(vector3f *vector);
 
 // Rates sight from 0 (unseen) to 1 (barely visible), 2 (clear) or 3 (clear and closer than 6 units).
 // Mode 0 allows all ratings, mode 1 allows at most 1 and other modes give 0. Only a failed distance
@@ -520,9 +526,6 @@ short g_actor_clump_minimum_alertness_table[4] = { 0, 0, 2, 3 };
 short g_actor_variant_minimum_alertness_table[3] = { 1, 2, 3 };
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
-
-void *actor_get_character_variant(long actor_index);
-bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
 
 // A command script can fix alertness. Otherwise the greatest threat, clump and hazards set the minimum.
 // Below 3, a squad order can raise it. If the order does not, the variant can preserve a level already
@@ -819,11 +822,6 @@ struct s_prop_threshold_table
 	s_prop_thresholds *entries;
 };
 
-long character_general_settings_get(long index);
-
-long actor_find_active_weapon(long actor_index);
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
-
 struct s_object_activity_flags
 {
 	byte unknown00[0x10a];
@@ -971,16 +969,6 @@ done:
 	return (short)result;
 }
 
-short ai_player_index_get(long player_index);
-s_ai_player *ai_player_get(long player_index);
-void unit_get_aim_direction(long unit_index, vector3f *vector);
-bool actor_get_firing_direction(long actor_index, vector3f *direction);
-void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
-real vector3f_normalize_get_length(vector3f *vector);
-
-struct s_node_view;
-s_node_view *actor_advance_contact_walk(s_iterator *iterator);
-
 // Gives the direction in which the unit behind a prop fires, and whether it does or may do so soon. A
 // player does after a shot in the last 2.5 seconds or while aiming within 60 degrees of an enemy that the
 // actor perceives or remembers. Swarms never do.
@@ -1098,15 +1086,6 @@ short actor_get_target_threat_level(s_actor_view *actor)
 	return 0;
 }
 #pragma inline_depth(255)
-
-long character_vitality_settings_get(long index);
-short actor_behavior_find_level(long owner_index, short type);
-struct s_node_view;
-s_node_view *actor_advance_contact_walk(s_iterator *iterator);
-void actor_reset_movement_goal(long actor_index);
-void actor_remember_firing_position(long actor_index, s_reference reference, bool unknown);
-
-long game_time_clock_tick_count(void);
 
 // Uses the highest threat among known props to set felt threat (+0x3d4), factoring in damage at level 12.
 // smoothed_threat follows with half-lives of about 0.25 seconds rising and 1 second falling.
@@ -1482,8 +1461,6 @@ long prop_classify_facing(vector3f const *direction, vector3f const *facing, rea
 	return 4;
 }
 
-void *actor_get_character_situation_entry(long actor_index);
-
 /* How fast a prop is noticed, by detection tier and level of perception: 0 never, 1 to 3 in the time that the
    character's situation settings give, 4 at once. */
 short const g_actor_prop_notice_rate_table[4][4] =
@@ -1832,9 +1809,6 @@ void actor_assess_combat_situation(long actor_index)
 		}
 	}
 }
-
-struct s_actor_object_sample;
-bool swarm_sample_nearest_creature(long perception_index, point3f const *point, s_actor_object_sample *sample);
 
 // Gets the place from which the actor perceives; for a swarm, that of the creature nearest to the given
 // point.

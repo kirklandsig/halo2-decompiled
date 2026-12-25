@@ -4,8 +4,8 @@
 #include "havok_wrapped_shape_queries.h"
 #include "havok_reversed_cast.h"
 #include "havok_flip_collectors.h"
-
-void __cdecl havok_tree_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+#include "havok_welder_reverse_queries.h"
+#include "havok_tree_distance_and_cast.h"
 
 // The value argument points to the caller's collector. Each hit moves along its normal
 // to the opposite body, and the normal reverses. The tree search uses the caller's

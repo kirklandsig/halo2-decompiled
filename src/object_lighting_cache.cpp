@@ -9,8 +9,19 @@
 #include "globals.h"
 #include <string.h>
 
-extern s_record_pool *g_object_lighting_cache_pool;
-extern dword g_render_frame_number;
+#include "object_lighting_cache.h"
+#include "object_render_cache.h"
+#include "fullscreen_passes.h"
+#include "object_queries.h"
+#include "object_base_type.h"
+#include "object_default_placement.h"
+#include "object_surface_lighting.h"
+#include "camera_lifecycle.h"
+#include "camera_modes.h"
+#include "first_person_users.h"
+#include "local_player_lookup.h"
+#include "camera_scripting_view.h"
+#include "record_pool.h"
 
 struct s_object_render_header_view
 {
@@ -18,14 +29,7 @@ struct s_object_render_header_view
 	byte *object;
 };
 
-void object_render_state_update_colors(long object_index, bool force);
-struct s_interface_function_context;
-void render_context_initialize(s_interface_function_context *context);
-void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
-real __stdcall object_get_function_value_or_zero(long object_index, long name);
 struct s_object_list;
-extern s_object_list *g_object_globals;
-long object_get_root(long object_index);
 
 struct s_effect_color_query
 {
@@ -55,25 +59,9 @@ struct s_object_lighting_cache
     s_lighting_record lighting;
     byte unknowna8[0x58];
 };
-long object_lighting_sample_environment(long object_index, bool value, s_effect_color_query *query);
-void object_lighting_build_record(long type, s_effect_color_query const *query, long flag, s_lighting_record *record);
-struct s_object;
-s_object *object_try_get(long object_index, dword mask);
 void object_render_state_update_lighting(long cache_index, long object_index, real priority);
 
-extern s_lighting_record g_object_lighting_uncached_record;
-
 struct s_first_person_model;
-struct s_unknown_78;
-extern s_unknown_78 *g_camera_scripting_globals;
-long camera_get_view_type(long player_index);
-long __stdcall first_person_weapons_get_models(long user_index, long unit_index, long maximum, s_first_person_model *models);
-extern long g_first_person_fallback_unit_index;
-
-long __stdcall object_cached_state_acquire(long object_index);
-
-bool local_player_is_active(long local_player_index);
-long camera_scripting_get_first_person_unit(void);
 
 // Finds the unit through whose eyes the view is drawn and collects its first-person models, four at most. A
 // unit named by the camera script or by g_first_person_fallback_unit_index goes first, without models.

@@ -17,8 +17,23 @@
 #include "havok_bsp_surface_keys.h"
 #include "point2f_normalize.h"
 #include "vector2f_products.h"
-real magnitude3d(vector3f const *v);
-long game_time_clock_tick_count(void);
+
+#include "fullscreen_passes.h"
+#include "game_time_and_random.h"
+#include "matrix4x3.h"
+#include "collision_bsp_queries.h"
+#include "collision_bsp_shapes.h"
+#include "havok_bsp_surface_shapes.h"
+#include "havok_contact_properties.h"
+#include "matrix_products.h"
+#include "vehicles.h"
+#include "render_light_setup.h"
+#include "polygon_clip_and_projection.h"
+#include "physics_globals.h"
+#include "view_projection_and_weather.h"
+#include "real_math_validity.h"
+#include "vector_basis_and_quaternion.h"
+#include "moving_platform_velocity.h"
 
 struct s_table;
 struct s_iterator
@@ -51,14 +66,6 @@ struct s_bsp_sphere_hits
 };
 struct s_collision_bsp_feature_hits;
 struct s_collision_bsp_geometry;
-struct s_collision_shape_buffer;
-void collision_model_bsp_iterator_initialize(dword id, s_mix_output *output, s_mix_source *source, signed char *indices);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-bool collision_bsp_sphere_gather_hits(s_bsp3d const *bsp, short count, dword const *mask,
-    point3f const *point, real radius, s_bsp_sphere_hits *hits);
-void collision_bsp_expand_sphere_hits(s_collision_bsp_feature_hits const *hits, s_collision_bsp_geometry const *source,
-    transform4x3f const *matrix, real height, real thickness,
-    long object_index, long position, s_collision_shape_buffer *collection);
 
 // Tests a sphere against each BSP of an object's collision model, in the frame of the node that the BSP hangs
 // on, and adds shapes for the surfaces, edges and vertices it touches to the collection. True if there are
@@ -126,7 +133,6 @@ struct s_shape_state
 
 transform4x3f *g_real_math_identity_matrix4x3 = (transform4x3f *)&g_matrix4x3_identity_transform;
 extern short g_surface_material_none;
-extern short g_havok_default_material_index;
 
 // Clears support and movement history and restores the default surface normal, material and transform.
 // The volatile stores are written this way to match the original's code.
@@ -264,10 +270,6 @@ struct s_shape_carrier_state
 	transform4x3f matrix;
 };
 
-bool havok_component_sample_point_motion(long component_index, vector3f *previous_velocity, point3f const *point,
-	transform4x3f const *transform, transform4x3f *matrix, vector3f *velocity,
-	vector3f *delta_velocity, matrix3x3 *rotation);
-
 /* The result of a movement step. flags: bit 0 the character slips, bit 3 it moves with a platform.
    carrier_velocity is the velocity of what the character stands on. */
 struct s_shape_carrier_output
@@ -356,10 +358,6 @@ bool character_physics_is_contact_reachable(s_shape_ground const *ground, bool m
 }
 
 struct s_havok_component;
-void havok_component_rigid_body_point_velocity_get(vector3f *velocity, long rigid_body_index, s_havok_component *component, point3f const *point);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-real vehicle_get_parking_brake_strength(long vehicle_index);
 
 // Below the bottom sphere's center, pick the reachable contact whose normal best matches the ground
 // within 30 degrees. Record its support body if present. Return motion only if the support component
@@ -427,9 +425,6 @@ bool character_physics_track_support_body(s_shape_carrier_contact const *contact
     }
     return result;
 }
-
-real vector3f_normalize_get_length(vector3f *v);
-real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback);
 
 PRIVATE inline void contact_cross(vector3f const *a, vector3f const *b, vector3f *out)
 {
@@ -597,11 +592,8 @@ void character_physics_orient_walker(s_shape_state const *ground, vector3f *up_r
 }
 
 struct s_physics_globals;
-extern s_physics_globals *g_physics_globals;
 /* see the end of character_physics_compute_walking_velocity */
 real g_character_walking_accel_margin = 0.5f;
-real normalize2d(point2f *v);
-bool __stdcall vector3f_limit_length(vector3f *vector, real maximum);
 
 /* the dot product; the parentheses are written this way to match the original's code */
 PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b)
@@ -882,9 +874,6 @@ void __stdcall character_physics_step_walker(s_shape_state *history, byte *out, 
     *(byte *)((byte *)history + 0x62) = (byte)(count > 0xfe ? 0xfe : count);
 }
 
-extern vector3f *g_real_math_down3d;
-bool platform_get_velocity(long object_index, vector3f *velocity);
-
 /* the order of the sum is written this way to match the original's code */
 PRIVATE __forceinline real projection_sum(real i, real j, real k)
 {
@@ -1086,9 +1075,6 @@ bool character_physics_find_walkable_support(byte const *request, vector3f const
     }
     return count && out->k > (*(s_biped_movement const *const *)request)->ground_physics.cosine_maximum_slope_angle;
 }
-
-real vector3f_normalize_or_default(vector3f *vector, vector3f const *fallback);
-bool havok_component_any_rigid_body_active(s_havok_component *component);
 
 /* Updates the ground normal and material after physics. In s_biped_physics_result, bit 0 means
    no ground and bit 1 marks a landing. An inactive component always clears bit 0.

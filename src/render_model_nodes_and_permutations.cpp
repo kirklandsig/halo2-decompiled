@@ -8,6 +8,10 @@
 #include "globals.h"
 #include "real_math_types.h"
 #include "effects.h"
+#include "matrix_products.h"
+#include "record_pool.h"
+#include "matrix4x3.h"
+#include "effect_instances.h"
 
 /* A node of a render model: its place in the tree of nodes and its default pose. */
 struct s_render_model_node
@@ -54,8 +58,6 @@ struct s_render_model_definition
 	long named_entry_count;
 	s_render_model_named_entry *named_entries;
 };
-
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
 static inline s_render_model_definition *render_model_get(long render_model_index)
 {
@@ -158,9 +160,6 @@ void *render_model_get_model_definition(long render_model_index)
 {
 	return g_tag_instances[render_model_get(render_model_index)->model_index & 0xffff].bytes;
 }
-
-void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
-void __stdcall matrix4x3_to(transform4x3f *out, rigid_transform_scaled const *orientation);
 
 #define MACRO_D9C4AE 255
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
@@ -526,8 +525,6 @@ void render_model_choose_permutations(long render_model_index, long variant_inde
 }
 
 __declspec(noinline) void effect_parameters_initialize(s_effect_parameters *parameters);
-long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
-void effect_pause_or_finish(long effect_index, bool flag);
 
 /* Returns true if a variant choice matches in the selected region or any region for region_filter
    of NONE. A name of NONE keeps the current damage state. Only force allows a lower state.

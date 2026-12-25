@@ -147,4 +147,26 @@ typedef char assert_network_reliable_stream_layout[(
 	offsetof(c_network_reliable_stream, m_last_sequence) == 0x94c &&
 	offsetof(c_network_reliable_stream, m_round_trip_minimum) == 0x968) ? 1 : -1];
 
+struct s_network_stream_header;
+
+/* Reset releases both the outgoing queue and any fragments waiting for the rest of a message. */
+void __fastcall unreliable_stream_reset(s_network_stream_header *header);
+
+/* The low eight bits of the scaled clock seed the send window. The receive window stays invalid until a
+   packet from the peer establishes its starting sequence. */
+void __fastcall reliable_stream_reset(s_network_stream_header *header);
+
+void __fastcall reliable_stream_set_message_size(c_network_reliable_stream *stream, long sequence, long size);
+
+/* A lost packet can retire on a late acknowledgement or once its age reaches the current timeout plus the
+   extra retention time. Forced retirement skips the wait but still requires the connection to have
+   processed the packet. */
+bool __stdcall reliable_stream_retire_oldest(
+	c_network_reliable_stream *stream, bool force, long *type, long *sequence);
+
+/* Wait for every fragment through the first end marker before removing any from the window. An incomplete
+   message returns false. A bad checksum, header or payload also sets the stream error. */
+bool __stdcall unreliable_stream_read_message(
+	s_network_stream_header *header, long *message_type, long *message_size, void *message_data);
+
 #endif

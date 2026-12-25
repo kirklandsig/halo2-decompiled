@@ -4,13 +4,13 @@
 // use the 16-bit count in the header that also stores the allocation size.
 #include "havok_memory_pools.h"
 #include "havok_sized_reference.h"
+#include "havok_service_replacement.h"
+#include "havok_error_report.h"
+#include "havok_convex_search_initialization.h"
+#include "havok_reference.h"
 
 class c_havok_error_handler_interface;
-class c_havok_output_stream_source;
-extern c_havok_error_handler_interface *g_havok_error_handler;
-extern c_havok_output_stream_source *g_havok_output_streams;
 c_sized_reference_base *g_havok_stream_factory;
-bool __cdecl havok_object_is_cache_resident(long value);
 
 // The game's cache check keeps the last reference to a resident service alive.
 static void release_service(c_sized_reference_base *service)

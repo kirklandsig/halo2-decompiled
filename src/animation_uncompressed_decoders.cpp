@@ -6,6 +6,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "animation_node_decoders.h"
+#include "animation_uncompressed_decoders.h"
 
 /* The head of the codec's data. The offsets count from its start. A stride is the size of one node's
    track, which holds a value for every frame. */

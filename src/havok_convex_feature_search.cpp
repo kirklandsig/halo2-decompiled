@@ -4,6 +4,7 @@
 #include <xmmintrin.h>
 #include <float.h>
 #include <string.h>
+#include "havok_shape_penetration_test.h"
 
 static const signed char g_havok_triangle_corner_cycle[5] = {2, 0, 1, 2, 0};
 
@@ -142,8 +143,6 @@ inline bool search_points_close(__m128 const &first, __m128 const &second, __m12
 	int const bits = _mm_movemask_ps(_mm_cmplt_ps(g_havok_zero_vector, difference));
 	return !(bits & 7);
 }
-struct s_havok_penetration_transform;
-long __cdecl havok_shapes_compute_penetration(long, long, s_havok_penetration_transform const *, long, long, long);
 struct s_havok_penetration_seed { __m128 a[4], b[4]; int count; };
 struct s_havok_convex_penetration_result { __m128 direction, point; float distance, fraction; };
 

@@ -11,6 +11,13 @@
 #include "vector2f_products.h"
 #include <math.h>
 #include "point2f_normalize.h"
+#include "actor_forward_flight.h"
+#include "actor_path_maneuvers.h"
+#include "simulation_entity_create.h"
+#include "render_light_setup.h"
+#include "actor_flight_avoidance.h"
+#include "actor_flight_turning.h"
+#include "ai_path_locations.h"
 
 /* These settings come from the character's entry for this vehicle. */
 struct s_actor_forward_flight_settings
@@ -25,18 +32,6 @@ struct s_actor_forward_flight_settings
 	real full_throttle_speed;
 	real throttle_correction_gain;
 };
-long actor_choose_animation_mode(long actor_index);
-bool actor_has_reached_waypoint(long actor_index, long object_index, point3f const *point, real distance,
-	bool *last_out, bool *direction_valid_out, vector3f *direction_out);
-real actor_get_path_speed_scale(long actor_index, long object_index, point2f const *position,
-	vector2f const *path_direction, vector2f const *facing, vector2f const *desired,
-	vector2f const *next_direction, real distance, bool ignore_facing);
-point3f *object_get_world_position(long object_index, point3f *result);
-real vector3f_normalize_get_length(vector3f *vector);
-bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index, vector3f *direction,
-	vector3f *avoidance_out, real *speed_scale_out, real *urgency_out, bool uses_object_axes);
-void actor_flight_turn_toward(long actor_index, long object_index, vector3f const *current_facing,
-	vector3f const *desired_direction, real turn_scale, vector3f *facing_out);
 
 /* Lengths below 0.0001 count as zero. */
 PRIVATE __forceinline real vector3f_length_or_zero(vector3f vector)

@@ -4,23 +4,18 @@
    the initialize functions with the stage number from game_memory_select_stage (1 to 5). */
 
 #include "base_definitions.h"
+#include "game_memory_stage_callbacks.h"
+#include "network_memory_dispose.h"
+#include "network_memory_initialize.h"
+#include "ui_heap_setup.h"
+#include "saved_game_locations.h"
+#include "online_storage.h"
+#include "sound_wma_memory.h"
+#include "animation_cache.h"
+#include "geometry_cache_memory.h"
 
-void network_memory_dispose(void);
-void __stdcall network_memory_initialize(long stage);
-void user_interface_memory_pool_release(void);
-void __stdcall user_interface_memory_pool_create(long stage);
-void saved_game_memory_dispose(void);
-void __stdcall saved_game_memory_initialize(long stage);
 void voice_memory_dispose(void);
 void __stdcall voice_memory_initialize(long stage);
-void online_result_upload_memory_dispose(void);
-void __stdcall online_result_upload_memory_initialize(long stage);
-void sound_wma_memory_dispose(void);
-void __stdcall sound_wma_memory_initialize(long stage);
-void animation_cache_memory_dispose(void);
-void __stdcall animation_cache_memory_initialize(long stage);
-void geometry_cache_memory_dispose(void);
-void __stdcall geometry_cache_memory_initialize(long stage);
 
 struct s_callback_pair
 {

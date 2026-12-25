@@ -4,6 +4,7 @@
 
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
+#include "havok_contact_manifold_refresh.h"
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 

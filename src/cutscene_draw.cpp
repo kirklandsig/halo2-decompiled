@@ -7,23 +7,18 @@
 #include "render_view_records.h"
 #include "globals.h"
 #include "font_loading.h"
+#include "cutscene_draw.h"
+#include "render_device.h"
+#include "cutscene_state.h"
+#include "display_text.h"
+#include "text_layout.h"
+#include "localized_string_tables.h"
+#include "interface_rectangle.h"
+#include "window_manager.h"
+#include "color_conversion.h"
+#include "x87_round.h"
 
-struct short_rectangle2d;
-void text_draw_string(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
-
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
 struct s_display_text;
-real display_text_get_alpha(s_display_text const *text);
-bool cutscene_subtitles_are_wanted(void);
-void cutscene_letterbox_get_rectangles(short_rectangle2d *screen, short_rectangle2d *top_bar, short_rectangle2d *bottom_bar);
-void text_style_reset(void);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-bool text_string_is_ready(word const *string, long font);
-void text_measure_string(word const *text, short_rectangle2d const *bounds, short_rectangle2d *ink_bounds, short_rectangle2d *end_bounds, real scale);
-void text_set_color(color4f const *color);
-
-long font_table_entry_line_spacing(long font);
 
 // Draws the subtitle, if a player wants it, at the bottom of the area between the letterbox bars, with a
 // black copy of the text behind it as a shadow. The initial bounds stay within x 48 to 592 and y 36 to 444.
@@ -100,11 +95,6 @@ void cutscene_draw_subtitle(void)
 	}
 }
 
-void interface_rectangle_fill(short_rectangle2d const *bounds, dword color);
-bool window_manager_has_any_screen(void);
-color3f *unpack_color3f(dword pixel, color3f *color);
-void text_set_shadow_color(color4f const *color);
-
 /* A title of the scenario. fade_out_start_time counts in seconds from the moment the title appears; the other
    two times are the lengths of its fades, in seconds. */
 struct s_cutscene_title_definition
@@ -121,7 +111,6 @@ struct s_cutscene_title_definition
 };
 
 #include "slot_handler.h"
-static __forceinline long real_to_long(real value);
 
 // Draws the bars, fading titles and subtitle. A current or pending window screen suppresses the bars.
 // Titles waiting to appear have negative ticks and are transparent.

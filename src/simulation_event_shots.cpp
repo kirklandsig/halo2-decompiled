@@ -8,8 +8,13 @@
 #include "game_engine_events.h"
 #include "mouse_aim.h"
 #include <string.h>
-
-void __stdcall simulation_event_send_excluding_player(long a, long type, long b, long c, long size, void const *data, long d);
+#include "simulation_event_shots.h"
+#include "simulation_entity_create.h"
+#include "simulation_objects.h"
+#include "unit_object_type.h"
+#include "weapon_holder.h"
+#include "actor_behavior_vehicle_enter.h"
+#include "game_loop.h"
 
 /* Whether this machine sends the events that only the host sends: not in the client modes 2 and 4. */
 PRIVATE inline bool event_mode_sends(long mode)
@@ -30,9 +35,6 @@ struct s_event_object_header
     byte *object;
 };
 #define EVENT_OBJECT(index) (((s_event_object_header *)g_object_headers->data)[(index) & 0xffff].object)
-
-bool simulation_unit_is_local_on_client(long index, long which);
-long simulation_object_get_owned_entity(long index);
 
 /* The host excludes the controlling player's machine. If the unit has no controlling player of its
    own, the gunner's player is used instead. NONE means no machine is excluded. */
@@ -85,11 +87,6 @@ struct s_object_relevance_result
     long identifier;
 };
 void simulation_aim_target_to_entity(s_object_relevance_source *source, s_object_relevance_result *result);
-void unit_get_aim_direction(long index, vector3f *vector);
-long weapon_get_inventory_slot(long index);
-long vehicle_get_outermost(long index);
-long simulation_object_get_received_entity(long index);
-bool game_is_distributed_client();
 
 /* In a fire event, slot identifies the weapon in the inventory and group selects its barrel.
    relevance holds the aim target. When linked is set, linked_identifier and linked_slot identify

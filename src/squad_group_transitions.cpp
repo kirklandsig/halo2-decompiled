@@ -4,8 +4,8 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "squads.h"
-
-void ai_order_start_script(short order_index, long ai_index);
+#include "squad_group_transitions.h"
+#include "ai_triggers_and_scenes.h"
 
 #pragma inline_depth(0)
 // Sets this group's order without passing it to descendants. is_own_order distinguishes a direct order

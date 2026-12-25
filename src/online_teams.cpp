@@ -10,6 +10,7 @@
 #include "data_array.h"
 #include "globals.h"
 #include "online_tasks.h"
+#include "online_teams.h"
 
 /* This version of online_task_try_get extracts the salt before checking the slot index to match
    the original's code. */

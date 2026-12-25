@@ -8,10 +8,9 @@
 #include <math.h>
 #include <string.h>
 #include <xtl.h>
+#include "render_light_setup.h"
 
 #define k_real_epsilon 0.0001f
-
-real vector3f_normalize_get_length(vector3f *v);
 
 /* For each axis and side (axis * 2 + side, where side is 1 when the plane's normal points along the positive
    axis): the two coordinates that are kept, in order, and the axis that is left out. The order depends on the

@@ -6,6 +6,9 @@
 #include "slot_handler.h"
 #include "actor_shared_records.h"
 #include "vector2f_products.h"
+#include "vehicle_approach.h"
+#include "view_projection_and_weather.h"
+#include "path_sector_traces.h"
 
 /* Only the material type is initialized before the ground probe. */
 struct s_approach_ground_hit
@@ -14,8 +17,6 @@ struct s_approach_ground_hit
     short material_type;
     byte field_26[0x5c - 0x26];
 };
-
-real normalize2d(point2f *vector);
 
 /* Planar helpers for the way around the vehicle. dot_product2d_j_first sums its j term first to match the
    original's code. */

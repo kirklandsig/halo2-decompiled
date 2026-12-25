@@ -5,14 +5,12 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "game_loop.h"
-
-void game_finish_countdown_start();
+#include "main_requests.h"
+#include "campaign_level_completion.h"
 
 /* The arguments are the player slot, the difficulty and the map: the slot's profile keeps the furthest map
    reached on each difficulty. */
 void player_slot_raise_level_reached(long kind, long difficulty, long position);
-void main_request_profile_save(void);
-void campaign_advance_to_next_map(void);
 
 static __forceinline bool game_loop_state_is(long state)
 {

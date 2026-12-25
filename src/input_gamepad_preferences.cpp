@@ -7,6 +7,8 @@
 #include <string.h>
 #include "globals.h"
 #include "data_array.h"
+#include "input_gamepad_preferences.h"
+#include "movie_player.h"
 
 /* Each player's settings take 0x1c bytes. The look speeds are in degrees per second. */
 struct s_gamepad_preferences
@@ -53,8 +55,6 @@ void input_preferences_set_defaults(s_gamepad_preferences *preferences)
 dword g_input_gamepad_change_grace_start_time;
 #endif
 dword g_input_gamepad_first_change_time;
-
-void bink_playback_end(void);
 
 /* input_gamepad_state_initialize enables this movie check. A gamepad change can end a movie
    once two seconds have passed since either the start of the grace period or the first insertion.

@@ -10,6 +10,7 @@
 #include "havok_agent_queries.h"
 #include "havok_relative_bounds.h"
 #include <xmmintrin.h>
+#include "havok_tree_distance_and_cast.h"
 
 // Each mark records the low 32 bits of the time stamp counter while the buffer has room.
 __forceinline void havok_timer_add_mark(char const *label)

@@ -5,8 +5,8 @@
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
-
-void __cdecl havok_capsule_triangle_penetrations(void const *a, void const *b, void const *input, void *collector);
+#include "havok_triangle_capsule_queries.h"
+#include "havok_capsule_triangle_queries.h"
 
 // The agent uses its saved triangle measurements and reports the pair if either contact
 // has negative separation.

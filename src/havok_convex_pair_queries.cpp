@@ -4,6 +4,9 @@
 
 #include "havok_convex_pair.h"
 #include "havok_timer_marks.h"
+#include "havok_convex_pair_queries.h"
+#include "havok_contact_manifold_insertion.h"
+#include "havok_contact_manifold_refresh.h"
 
 // @retail 0x2ee390
 void *__cdecl havok_convex_agent_create(long first_side, long second_side, long collision_input, long value)
@@ -139,10 +142,6 @@ struct s_havok_world_contact_list;
 class c_havok_contact_id_owner;
 typedef s_havok_contact_manifold_point s_3029d0_entry;
 typedef c_havok_single_contact_owner class_3029d0_owner;
-
-void __cdecl havok_contact_manifold_insert(void const *a, void const *b, void const *input, s_havok_contact_candidate const *candidate, c_havok_manifold_contact_owner *owner, s_havok_contact_manifold_point *points, int *count);
-void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *a, s_havok_manifold_body const *b, s_havok_manifold_refresh_input const *input, float minimum,
-	s_havok_manifold_contact *contacts, int *count, s_havok_world_contact_list **out_list, c_havok_contact_id_owner *ids);
 
 // Insert the new contact before refreshing the manifold. A miss clears all stored contacts.
 // @retail 0x2eeb40

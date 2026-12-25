@@ -4,22 +4,14 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "collision_bsp_shapes.h"
+#include "collision_bsp_queries.h"
+#include "structure_cluster_portals.h"
+#include "collision_shape_construction.h"
 
 struct s_bsp3d;
 struct s_collision_bsp_geometry;
 struct s_collision_shape_buffer;
-struct s_line_list;
-short collision_bsp_get_surface_vertices(s_bsp3d const *bsp, long surface_index, point3f *points);
-plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane);
-void collision_add_polygon_prism(real thickness, short count, point3f const *points, plane3f const *plane,
-	real height, long field_00, long field_04, long field_08, byte field_0c,
-	byte field_0d, short field_0e, s_collision_shape_buffer *collection);
-void collision_bsp_build_vertex_capsule(s_collision_bsp_geometry const *source, long index,
-	transform4x3f const *matrix, real height, real radius, long field_00,
-	long field_04, s_line_list *list);
-void collision_bsp_add_edge(s_collision_bsp_geometry const *source, long edge_index,
-	transform4x3f const *matrix, real height, real radius,
-	long object_index, long bsp_position, s_collision_shape_buffer *collection);
 
 /* A surface of the BSP. In plane_index the bit 0x8000 tells that the surface faces against its plane. */
 struct s_collision_bsp_surface_view

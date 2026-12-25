@@ -9,6 +9,11 @@
 #include <string.h>
 #include "map_file_path.h"
 #include "cache_copy_globals.h"
+#include "cache_copy_state_machine.h"
+#include "files.h"
+#include "checksum_mmx.h"
+#include "cache_copy_requests.h"
+#include "cache_file_slots.h"
 
 struct s_cache_file
 {
@@ -23,19 +28,6 @@ s_cache_copy_globals g_cache_copy_globals;
 /* The priority of the file operations and the size of the buffer in bytes, by the priority of the request. */
 long const g_cache_copy_io_priority_table[7] = {0, 2, 2, 2, 2, 2, 2};
 long const g_cache_copy_buffer_size_table[7] = {0x40000, 0x100000, 0x100000, 0x100000, 0x100000, 0x100000, 0x100000};
-
-bool cache_header_verify(s_cache_header const *header);
-void file_ref_clock_time(FILETIME *time);
-dword __stdcall checksum_buffer_mmx(void const *buffer, dword buffer_size);
-bool cache_copy_complete(char const *map_name);
-long map_location_get(char const *map_name);
-long cache_file_slot_from_type(long type);
-long cache_file_choose_slot(short type, dword size);
-void cache_copy_buffer_resize(long size);
-void cache_copy_buffer_release(void);
-void cache_copy_forget(char const *map_name);
-bool map_copy_request(char const *map_name, long priority);
-void __stdcall cache_copy_record_use(char const *map_name);
 
 /* The steps of the copy: 0 takes the waiting request, 1 to 4 open the map and check its header and the
    shared maps it needs, 5 and 6 get its size, 7 to 9 choose a cache file and clear its header, 10 to 12 copy

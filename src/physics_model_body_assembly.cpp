@@ -7,6 +7,12 @@
 #include "simulation_objects.h"
 #include "globals.h"
 #include "havok_components.h"
+#include "physics_model_body_assembly.h"
+#include "damage.h"
+#include "havok_mass_and_inertia.h"
+#include "matrix4x3.h"
+#include "matrix_products.h"
+#include "character_physics_walking.h"
 
 /* a constraint of a link, named by its type (key_a) and its index in that type's block (key_b); flag 1 lets
    it hold the link's nodes together in one body */
@@ -59,8 +65,6 @@ struct s_physics_object_header
 	byte unknown04[4];
 	byte *object;
 };
-
-bool damage_constraint_is_loosened(long object_index, long key_a, long key_b);
 
 /* The volatile read is written this way to match the original's code. */
 PRIVATE __forceinline bool havok_component_is_constraint_loosened(s_havok_component const *component, s_physics_entry_section const *section)
@@ -206,8 +210,6 @@ struct s_physics_body_groups
     long unknown00;
     s_physics_body_group groups[257];
 };
-
-bool damage_constraint_is_broken(long object_index, long key_a, long key_b);
 
 /* physics_model_collect_linked_bodies is a member function to match the original's code. */
 struct s_physics_component_walk : s_havok_component
@@ -389,11 +391,6 @@ class c_physics_shape_list
 public:
     c_physics_shape_list(c_havok_reference_counted **shapes, long count);
 };
-
-long __cdecl havok_parts_sum_mass_and_inertia(s_physics_mass_array const *array, s_physics_mass *result);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *out);
-extern transform4x3f *g_real_math_identity_matrix4x3;
 
 /* Converts a matrix to the physics library's transform; the scale is dropped. */
 PRIVATE __forceinline void physics_mass_frame(transform4x3f const *matrix, hkTransform *out)

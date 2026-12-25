@@ -92,7 +92,6 @@ typedef char assert_session_description_layout[(
 	offsetof(s_session_description, optional_data) == 0x705) ? 1 : -1];
 
 bool session_description_valid(const s_session_description *description);
-void __stdcall session_description_encode(s_bitstream *stream, void *description);
 bool __stdcall session_description_decode(s_bitstream *stream, void *description);
 bool session_description_decode_buffer(long size, const byte *data, void *description);
 

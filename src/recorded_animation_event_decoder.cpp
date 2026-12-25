@@ -6,6 +6,8 @@
 #include "base_definitions.h"
 #include "unit_recording_playback.h"
 #include "real_math_types.h"
+#include "recorded_animation_control_fields.h"
+#include "recorded_animation_version_layouts.h"
 
 /* Angles are in thousandths of half a turn. */
 struct s_recorded_animation_angle_delta
@@ -69,8 +71,6 @@ struct s_recorded_animation_event_header
 {
     byte type_and_time;
 };
-
-void recorded_animation_add_byte_angles(const char *data, short *controller);
 
 // Turns the unit by changes of one byte. The event types 7 to 14 are a mask from 0 to 7: 1 facing, 2 aiming,
 // 4 looking. The first selected direction is turned and the other selected ones become equal to it.
@@ -178,13 +178,6 @@ PRIVATE void __stdcall recorded_animation_on_short_turn(s_recorded_animation_dir
     *cursor += 4;
 }
 
-void __stdcall recorded_animation_on_stance(long a, byte *dest, long c, char **cursor);
-void __stdcall recorded_animation_on_aiming_mode(long a, byte *dest, long c, char **cursor);
-void __stdcall recorded_animation_on_control_flags(long a, byte *dest, long c, long **cursor);
-void __stdcall recorded_animation_on_primary_weapon(long a, byte *dest, long c, byte **cursor);
-void __stdcall recorded_animation_on_secondary_weapon(long a, byte *dest, long c, byte **cursor);
-void __stdcall recorded_animation_on_movement(long a, byte *dest, long c, real **cursor);
-
 typedef void (__stdcall *animation_event_handler)(s_recorded_animation_directions *,
     playback_unit_control_view *, s_recorded_animation_event_header const *, byte const **);
 
@@ -216,9 +209,6 @@ animation_event_handler const g_recorded_animation_event_handlers_table[24] =
     recorded_animation_on_short_turn,
     (animation_event_handler)recorded_animation_on_secondary_weapon
 };
-
-void recorded_animation_read_unit_control(playback_unit_control_view *control,
-    byte const **cursor, byte version);
 
 // Reads the initial controls and three pairs of angles. version selects the layout of the controls
 // independently of the recording's event format.

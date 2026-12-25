@@ -3,6 +3,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "unit_rider_list.h"
+#include "object_list_creation.h"
 
 /* The child list starts at first_object_index and follows next_object_index. */
 struct s_rider_object_view
@@ -21,9 +23,6 @@ struct s_rider_object_header
 	byte unknown00[8];
 	s_rider_object_view *object;
 };
-
-long object_list_create(void);
-void object_list_prepend(long list_index, long object_index);
 
 // Makes a new object list of the units (object types 0 and 1) that sit in the seats of an object. Units that
 // ride on those are not listed. Returns NONE without an object or when no list is free.

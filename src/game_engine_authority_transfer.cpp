@@ -7,6 +7,9 @@
 #include "engine_peer.h"
 #include "game_engine_shared_rules.h"
 #include "simulation_world_entities.h"
+#include "game_engine_authority_transfer.h"
+#include "simulation_objects.h"
+#include "player_queries.h"
 
 /* The new host uses the displayed respawn time in seconds to rebuild the countdown in ticks. */
 struct s_player_respawn_clock_view
@@ -49,13 +52,6 @@ struct c_entry_table
 };
 
 long entity_table_new_entity(c_entry_table *table, long handler_index);
-void game_engine_rebind_map_items(s_netgame_entry_state *entries);
-void game_engine_refresh_teams(void);
-void game_engine_update_player_speeds(void);
-void game_engine_globals_create_entity(void);
-long statborg_get_team_score(long team);
-void game_engine_win_round(long team, bool a);
-bool player_iterator_next(long *iterator);
 
 static inline s_simulation_world_view *simulation_world_view_get(void)
 {

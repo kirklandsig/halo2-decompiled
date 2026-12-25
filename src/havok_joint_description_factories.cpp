@@ -3,6 +3,7 @@
 #include "havok_joint_descriptions.h"
 #include <new>
 #include <stddef.h>
+#include "havok_joint_description_factories.h"
 
 typedef char hinge_description_size[sizeof(c_component_joint_snapshot_0) == 0x60 ? 1 : -1];
 typedef char limited_hinge_description_size[sizeof(c_component_joint_snapshot_1) == 0x90 ? 1 : -1];

@@ -6,6 +6,13 @@
 #include "physical_memory.h"
 #include "loop_allocator.h"
 #include <xtl.h>
+#include "texture_cache_bitmaps.h"
+#include "xbox_texture_cache_update.h"
+#include "timing_counters_and_fixups.h"
+#include "loop_allocator_zlib.h"
+#include "zlib_inflate_streams.h"
+#include "record_pool.h"
+#include "zlib_block_decompress.h"
 
 #define BYTE_SWAP_LONG(v) ((((v) & 0xff0000) | ((v) >> 16)) >> 8 | ((((v) << 16) | ((v) & 0xff00)) << 8))
 
@@ -25,15 +32,8 @@ dword zlib_block_get_unpacked_size(void *data, dword size)
 }
 
 extern s_physical_object *g_texture_cache_physical_memory;
-long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
-void texture_cache_update_frame(void);
-void texture_cache_take_back_block(long address);
-double timing_ticks_to_seconds(__int64 ticks);
-void *__stdcall loop_allocator_zalloc(void *opaque, long count, long size);
-void __stdcall loop_allocator_zfree(void *opaque, void *address);
 typedef void *(__stdcall *block_allocate)(void *, long, long);
 typedef void (__stdcall *block_free)(void *, void *);
-long __stdcall zlib_unpack_buffer(byte *destination, long *destination_size, byte const *source, long source_size, block_allocate allocate, block_free release, void *opaque);
 long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte const *source, long source_size, long level, block_allocate allocate, block_free release, void *opaque);
 
 #include "texture_cache_allocation_retry.h"
@@ -73,8 +73,6 @@ static __forceinline s_loop_allocator *compression_pool_allocate(long size)
     }
     return result;
 }
-
-bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size);
 
 /* Packs source into destination, which has room for capacity bytes. compressed_size gets the packed size with
    the four bytes of the header. Fails without memory for the packing or if the result does not fit. */

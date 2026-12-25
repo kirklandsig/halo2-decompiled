@@ -6,35 +6,28 @@
 #include "real_math_types.h"
 #include "render_view_records.h"
 #include "globals.h"
+#include "new_hud_text_drawing.h"
+#include "user_interface_hud_functions.h"
+#include "shader_external_vector.h"
+#include "interface_draw_inputs.h"
+#include "new_hud_widget_layout.h"
+#include "text_layout.h"
+#include "new_hud_state_and_layouts.h"
+#include "shader_pass_parameters.h"
+#include "render_device.h"
+#include "color_conversion.h"
+#include "new_hud_anchors.h"
 
 struct s_text_widget;
 struct s_text_widget_state;
 struct s_widget_transform_block;
 struct s_interface_function_context;
-struct s_default_color_view;
-extern s_interface_function_context g_new_hud_function_context;
-extern s_default_color_view *g_color_argb_black;
 struct s_shader_player_values;
-extern s_shader_player_values g_interface_draw_inputs;
 class c_text_string
 {
 public:
 	void text_draw_string_keep_states(short_rectangle2d const *, real) const;
 };
-void new_hud_prepare_widget_text(s_text_widget const *, s_text_widget_state const *, color4f const *, word *, long *);
-void text_set_style(long, long, long, dword, color4f const *, color4f const *);
-bool text_string_is_ready(word const *, long);
-long new_hud_get_layout_size(long);
-void shader_inputs_mark_light_changed(void);
-void shader_inputs_set_context(void *);
-void shader_pass_set(long, long, long, long, long, real);
-void texture_stages_apply(void);
-color3f *unpack_color3f(dword, color3f *);
-void new_hud_get_anchor_position(long, point2f *);
-void new_hud_apply_widget_transform(s_widget_transform_block const *, point2f *, point2f *, point2f *);
-void text_measure_string(word const *, short_rectangle2d const *, short_rectangle2d *, short_rectangle2d *, real);
-void text_set_color_unlimited(color4f const *);
-void text_set_shadow_color(color4f const *);
 
 // Draws a text widget at its anchor, moved by the offset for the layout size and by the widget's functions.
 // The word at +0x2c aligns the text: 0 starts at that point, 1 is centered on it, 2 ends there.

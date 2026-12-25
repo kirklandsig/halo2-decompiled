@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "bitstream_vectors.h"
+#include "render_light_setup.h"
 
 // Takes a point from the coordinates of an icosahedron's face to space. out may be the point itself.
 PRIVATE __forceinline void direction_face_point(s_direction_face const *face, vector3f const *point, vector3f *out)

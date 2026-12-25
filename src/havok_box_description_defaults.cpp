@@ -3,6 +3,7 @@
 // g_havok_box_shape_callback_table.
 #include <new>
 #include <xmmintrin.h>
+#include "havok_box_description_defaults.h"
 
 // The settings a box is built with: a user value (field_0), a radius (field_4) and the half extents.
 struct s_havok_shape_description

@@ -7,6 +7,14 @@
 #include "files.h"
 #include <string.h>
 #include "pending_messages.h"
+#include "online_daily_message.h"
+#include "file_search.h"
+#include "name_buffer.h"
+#include "texture_cache_bitmaps.h"
+#include "xbox_texture_cache_update.h"
+#include "timing_counters_and_fixups.h"
+#include "zlib_block_compress.h"
+#include "zlib_block_decompress.h"
 
 /* Bit 1 of the request flags lets the menus try the saved file even if the download failed. */
 struct s_message_of_the_day_definition;
@@ -107,10 +115,6 @@ struct s_name_list
 	s_name_buffer names[32];
 };
 
-s_name_list *name_list_clear(s_name_list *list);
-void name_buffer_set(s_name_buffer *buffer, const wchar_t *name);
-bool file_ref_exists(s_file_path_record *file);
-
 /* Written this way to match the original's code. */
 #pragma inline_depth(0)
 static __forceinline bool message_of_the_day_seek(s_file_path_record *file, dword position, bool silent)
@@ -175,13 +179,6 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 
 
 #include "texture_cache_allocation_retry.h"
-extern s_physical_object *g_texture_cache_physical_memory;
-long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
-void texture_cache_update_frame(void);
-void texture_cache_take_back_block(long memory);
-double timing_ticks_to_seconds(__int64 ticks);
-dword zlib_block_get_unpacked_size(void *data, dword size);
-bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size);
 
 struct s_message_of_the_day_definition
 {

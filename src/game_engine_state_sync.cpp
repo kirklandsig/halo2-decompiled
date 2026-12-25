@@ -9,8 +9,8 @@
 #include "flags_writer.h"
 #include "game_engine_globals_update.h"
 #include <string.h>
-
-unsigned long string_length_limited(char const *string, unsigned long size);
+#include "game_engine_state_sync.h"
+#include "string_length_limited.h"
 
 static inline char *string_copy_bounded(char *destination, char const *source, long size)
 {

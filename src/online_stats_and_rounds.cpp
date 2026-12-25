@@ -7,10 +7,8 @@
 #include "online_tasks.h"
 #include <xtl.h>
 #include <xonline.h>
-
-HRESULT online_task_continue(s_online_operation_record *task);
-long online_task_new_if_logged_on(void);
-void online_task_close(long task_index);
+#include "online_stats_and_rounds.h"
+#include "record_pool.h"
 
 static inline s_online_operation_record *online_task_try_and_get(long task_index)
 {

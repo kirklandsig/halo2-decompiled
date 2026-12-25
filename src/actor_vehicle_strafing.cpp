@@ -12,9 +12,16 @@
 #include "normalize3d.h"
 #include "vector2f_products.h"
 #include <math.h>
-
-real vector3f_normalize_get_length(vector3f *vector);
-real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
+#include "actor_vehicle_strafing.h"
+#include "render_light_setup.h"
+#include "vector_angle_and_perpendicular.h"
+#include "fullscreen_passes.h"
+#include "simulation_entity_create.h"
+#include "ai_path_locations.h"
+#include "actor_path_maneuvers.h"
+#include "actor_path_settings.h"
+#include "actor_vehicle_turns.h"
+#include "actor_state_and_controls.h"
 
 /* The character sets yaw and yaw change per tick in degrees. Nonpositive limits default to 90 degrees
    of yaw and 360 degrees of change. Only a positive scale multiplies the requested yaw. */
@@ -116,27 +123,6 @@ struct s_actor_vehicle_turn
 	short field_18;
 	byte steering_state[0xe];
 };
-
-point3f *object_get_world_position(long object_index, point3f *result);
-void actor_update_path_location(long actor_index);
-bool actor_has_reached_waypoint(long actor_index, long object_index, point3f const *point, real distance,
-	bool *last_out, bool *direction_valid_out, vector3f *direction_out);
-bool actor_build_path_settings(long actor_index, s_path_settings *settings);
-void obstacle_list_group(s_obstacle_list *list, real radius);
-void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path_settings const *settings,
-	s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles, point3f const *position, real radius, vector3f const *direction,
-	vector3f const *previous_direction, long unit_index, long ignore_index);
-real actor_get_turn_adjustment(long actor_index, long object_index, short type, point2f const *target,
-	point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles);
-real actor_get_path_speed_scale(long actor_index, long object_index, point2f const *position, vector2f const *path_direction,
-	vector2f const *facing, vector2f const *desired, vector2f const *next_direction, real distance, bool ignore_facing);
-real vector2f_angle_between(vector2f const *a, vector2f const *b);
-bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s_actor_vehicle_turn_settings const *settings,
-	point3f const *position, vector3f const *facing, vector3f const *left,
-	real turn_radius, s_vehicle_turn_obstacles const *obstacle_list);
-
-void actor_request_jump(long actor_index);
-void actor_set_boost(long actor_index, bool value);
 
 /* the planar vector split into its part along a forward direction (i) and its part to the left of it (j) */
 __forceinline void planar_vector_in_forward_frame(vector3f const *vector, vector3f const *forward, vector3f *result)

@@ -68,7 +68,7 @@ typedef char assert_ui_mode_definition_settings[(offsetof(s_user_interface_share
 s_user_interface_shared_globals *ui_mode_definition_get(void);
 void ui_game_variant_build_default(s_game_variant *variant, long engine_type);
 
-void ui_definition_get_subtitle_text(long subtitle_type, word *buffer);
-long ui_definition_find_range(long value);
+/* Gets the user interface globals tag that the shared globals name, or null. */
+s_ui_globals_definition *__fastcall ui_definition_get(void);
 
 #endif

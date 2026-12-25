@@ -8,6 +8,10 @@
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
 #include "props.h"
+#include "actor_behavior_stalk.h"
+#include "actor_threat_assessment.h"
+#include "object_queries.h"
+#include "actor_props.h"
 
 /* what the behavior keeps in its slot; element_index is the index of the joint */
 struct s_slot_12
@@ -28,7 +32,6 @@ long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_stalk_move(long actor_index, s_slot *slot, long index);
 struct s_invite_data;
 short __stdcall actor_behavior_stalk_invite(long actor_index, long leader_index, s_slot *slot, s_invite_data *data);
-void prop_mark_unreachable(long prop_index, long actor_index, bool unknown);
 
 /* the start of the request that joint_initiate hands to the invite callback */
 struct s_invite_data
@@ -68,12 +71,6 @@ void __stdcall actor_behavior_stalk_release(long actor_index, s_slot *slot, long
 	if (element->target.object_or_leader_index == index)
 		element->target.object_or_leader_index = NONE;
 }
-
-void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-
-bool actor_has_joint_invitation(long actor_index, short type);
-long actor_resolve_object_prop(long object_index, long actor_index, bool create);
-bool prop_is_marked_unreachable(long prop_index);
 
 // Declines invitations until one matches the current target or, below alert state 4, another known
 // object. Uses that invitation's priority. Without invitations, a clump member gets priority 3 for a
@@ -257,9 +254,6 @@ s_slot_handler_2x g_actor_behavior_stalk =
 	1, 10, 1.0f, 0
 };
 static c_slot_mask_initializer actor_stalk_initialize_mask(g_actor_behavior_stalk.base.head.mask, g_actor_behavior_stalk_mask);
-
-void joint_remove_participant(s_joint_behavior_state *behavior);
-void actor_change_combat_focus(long prop_index, long actor_index);
 
 // Accepts an invitation to stalk or starts a joint about the actor's target, with ten seconds to reach it,
 // and returns the index of the joint. An invited actor makes the joint's target its own; when it does not

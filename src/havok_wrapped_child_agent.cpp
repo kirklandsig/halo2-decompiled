@@ -4,6 +4,7 @@
 // If the wrapper comes second, the query swaps the bodies and reports hits in the caller's order.
 
 #include "havok_wrapper_agents.h"
+#include "havok_wrapped_child_agent.h"
 
 // Agent creation sets the parent before the placement to match the original's code.
 struct s_havok_wrapped_child_side : s_havok_child_query_body

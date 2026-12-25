@@ -7,8 +7,14 @@
 #include "slot_handler.h"
 #include "ai_dialogue_requests.h"
 #include "object_surface_lighting.h"
-
-s_ai_player *ai_player_get(long player_index);
+#include "ai_vehicle_events.h"
+#include "ai.h"
+#include "x87_round.h"
+#include "actor_unit_management.h"
+#include "squad_management.h"
+#include "dynamic_firing_points.h"
+#include "vehicle_overturn_test.h"
+#include "actor_state_and_controls.h"
 
 /* a player (0x21c bytes, g_player_records) */
 struct s_ai_event_player
@@ -87,8 +93,6 @@ void ai_player_vehicle_entered(long player_index, long vehicle_index)
 	}
 }
 
-static __forceinline long real_to_long(real value);
-
 // Keeps the seat of a player who has got out for ten seconds, which run only while the player is away from
 // the vehicle, and makes the actors still aboard pay attention to the player for two seconds.
 // @retail 0x1bbcc0
@@ -139,11 +143,6 @@ void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_i
 	}
 }
 
-void actor_reassign_squad_membership(long actor_index, short squad_index);
-real squad_get_nearest_area_distance(long squad_index, long actor_index, short mode);
-void dynamic_firing_points_set_owner(long actor_index, long owner_index);
-__declspec(noinline) bool vehicle_is_overturned(long object_index);
-
 // On exit, remember the seat and vehicle for 15 seconds. Unless the vehicle is an unattached
 // fixed gun (movement class 6), return to the former squad (+0x28) if the character requests it
 // for this vehicle or a squad area is less than 3 world units away.
@@ -193,11 +192,6 @@ void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_ind
         *(dword *)((byte *)actor + 0x810) &= ~1;
     }
 }
-
-void __stdcall actor_release_and_unlink(long actor_index, bool value);
-long __stdcall actor_initialize_unit_controller(long entry_index, long squad_index, long unit_index, bool flag);
-bool actor_change_activation(long actor_index, bool active);
-void actor_assign_allegiance(long actor_index, short team);
 
 // Gives the units mounted on a vehicle, but not its riders, actors on the team of the new driver if their tag
 // names a character (+0x138). Actors of another team are released first. Without a driver (+0x248) all are

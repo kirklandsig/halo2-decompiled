@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "game_state_modules.h"
 
 // Runs the callbacks 5 to 9 of the table, which get the game ready for its state to be overwritten.
 // @retail 0x199520

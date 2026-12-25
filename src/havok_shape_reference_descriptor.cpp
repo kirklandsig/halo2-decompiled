@@ -4,9 +4,8 @@
 
 #include "havok_tree_shape.h"
 #include "havok_type_descriptor.h"
-
-struct s_havok_shape_base_type;
-extern s_havok_shape_base_type g_havok_shape_base_type;
+#include "havok_shape_reference_descriptor.h"
+#include "havok_shape_user_value.h"
 
 struct s_havok_shape_reference_type
 {

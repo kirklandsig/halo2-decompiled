@@ -9,6 +9,21 @@
 #include "object_tag_definitions.h"
 #include <xmmintrin.h>
 
+#include "player_hint_conditions.h"
+#include "player_request_state.h"
+#include "local_player_lookup.h"
+#include "player_hints.h"
+#include "weapons.h"
+#include "simulation_entity_create.h"
+#include "unit_object_type.h"
+#include "unit_weapon_queries.h"
+#include "vehicles.h"
+#include "game_engine_state_queries.h"
+#include "cutscene_state.h"
+#include "radar_blips.h"
+#include "game_engine_scoreboard.h"
+#include "object_queries.h"
+
 /* a player (g_player_records, 0x21c bytes) */
 struct s_player_request_view
 {
@@ -60,9 +75,6 @@ struct s_local_player_state_view
 	byte unknown19c[0x1b0 - 0x19c];
 };
 
-struct s_player_request_globals;
-extern s_player_request_globals *g_player_request_globals;
-
 /* a hint in the HUD settings tag */
 struct s_player_hint_definition
 {
@@ -89,13 +101,6 @@ inline s_player_hint_definition *entry_420_get(long index)
 		result = &table->entries[index];
 	return result;
 }
-
-long player_get_index(long local_player_index);
-s_player_hint_definition *player_hint_get_definition(long index);
-bool player_request_is_recent(s_time_entry *entries, long type, long age_limit);
-bool player_hint_is_complete(long player, long index);
-long player_hint_get_progress(long player, long index);
-bool player_is_driving_vehicle_type(long object_index, long type, bool any_nonzero);
 
 #include "input_gamepads.h"
 #include <math.h>
@@ -128,13 +133,6 @@ struct s_weapon_status
  s_weapon_status_magazine magazines[2];
 };
 
-void weapon_get_status(long weapon_index, s_weapon_status *status);
-point3f *object_get_world_position(long object_index, point3f *result);
-short unit_current_magnification_step(long unit_index);
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
-bool vehicle_is_performing_trick(long vehicle_index);
-bool game_engine_is_team_game(void);
-
 /* the angle turned from the previous one, within half a turn either way */
 PRIVATE __forceinline real request_angle_delta(real angle, real previous)
 {
@@ -144,16 +142,7 @@ PRIVATE __forceinline real request_angle_delta(real angle, real previous)
  return delta;
 }
 
-bool cutscene_is_playing(void);
-bool motion_sensor_enemy_vehicle_ahead(long local_player_index);
-bool motion_sensor_enemy_nearby(long local_player_index);
-long voice_get_recent_talker(long index);
 bool voice_port_can_talk(long port);
-bool weapon_has_ammunition(long weapon_index);
-bool weapon_has_zoom(long weapon_index);
-short weapon_get_next_zoom_level(long weapon_index, short index);
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
 
 struct s_unit_child_iterator
 {
@@ -162,9 +151,6 @@ struct s_unit_child_iterator
  short seat_index;
  long next_index;
 };
-struct s_damage_object;
-void attached_unit_iterator_begin(long object_index, s_unit_child_iterator *iterator);
-s_damage_object *attached_unit_iterator_next(s_unit_child_iterator *iterator);
 
 /* The object of an index. This and request_weapon are macros to match the original's code. */
 #define request_unit(object_index, headers) \

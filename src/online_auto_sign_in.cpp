@@ -5,9 +5,8 @@
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
+#include "profile_selection_callbacks.h"
 
-extern bool g_online_auto_signin_attempted;
-bool online_can_sign_in_automatically();
 DWORD online_get_users(XONLINE_USER *users);
 
 // Copies the last account whose gamertag matches exactly and returns whether a match was found.

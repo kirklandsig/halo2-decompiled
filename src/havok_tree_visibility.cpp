@@ -3,6 +3,7 @@
 // The list named second receives individual leaf indices. For each fully enclosed subtree, the walk
 // appends the first and last leaf indices to the list named first so the renderer can mark the whole range.
 #include <xmmintrin.h>
+#include "havok_tree_visibility.h"
 
 struct s_visibility_query_list;
 

@@ -21,15 +21,14 @@
 #include <xtl.h>
 #include "render_view_records.h"
 #include "floor_to_long.h"
+#include "visible_geometry_add.h"
+#include "visibility_query.h"
+#include "shader_pass_parameters.h"
+#include "render_light_setup.h"
+#include "render_visibility_lists.h"
 
-struct s_bit_vector_pool;
-dword *visibility_allocate_bit_vector(long bit_count, s_bit_vector_pool *data);
-long real_floored_to_long(real value);
-void render_sphere_get_screen_bounds(point3f const *point, s_view const *view, s_camera const *camera, real radius, box2f *bounds);
 extern byte g_visible_geometry_force_unbounded, g_visible_geometry_force_empty_bounds;
 
-void *visible_geometry_get_section_info(short index, bool instance);
-long visible_geometry_get_lightmap_kind(long object_tag, long tag, long index);
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 
 // Returns the entry index or NONE if geometry is NONE, section data is unavailable or all 850 slots are full.

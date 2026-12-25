@@ -8,6 +8,10 @@
 #include "object_queries.h"
 #include "physics_globals.h"
 #include "physics_point_motion.h"
+#include "physics_medium_masses.h"
+#include "vocalization_selection.h"
+#include "collision_queries.h"
+#include "structure_location.h"
 
 /* Flag 2 tests the level and its geometry instances. Flag 4 tests fog planes. Flags 8 and 0x10
    become bits 0 and 1 for particle_direction_sample_cell. Flag 0x20 disables gravity and buoyancy. */
@@ -44,15 +48,6 @@ struct s_collision_test_result
 	plane3f plane;
 	byte unknown38[0x5c - 0x38];
 };
-
-extern real g_physics_water_unit_mass;
-extern real g_physics_air_unit_mass;
-
-void particle_direction_sample_cell(short index, real const *position, byte flags, vector3f *out);
-bool particle_direction_sample_location(byte const *location, real const *position, byte flags, vector3f *out);
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
-void location_find_for_position(s_location *location, point3f const *point);
 
 // Mass scales with the cube of the radius and the drag coefficient with its square. Without flag 1,
 // the point is always in air because particle_direction_sample_location always returns false.

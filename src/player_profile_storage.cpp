@@ -11,6 +11,11 @@
 #include "bit_vector.h"
 #include <string.h>
 #include <wchar.h>
+#include "level_catalog.h"
+#include "saved_game_storage.h"
+#include "player_configuration_checks.h"
+#include "saved_game_catalog.h"
+#include "saved_game_file_writes.h"
 
 /* The table of player colors in the globals tag. */
 struct s_color_table_view
@@ -27,9 +32,6 @@ static inline wchar_t *wide_string_copy(wchar_t *destination, wchar_t const *sou
 	destination[count] = 0;
 	return destination;
 }
-
-struct s_entry_b;
-s_entry_b *level_find_campaign_definition(long key);
 
 /* Returns a color of the globals tag's table, or white when the index is out of range or no scenario is
    loaded. */
@@ -124,10 +126,6 @@ void player_profile_initialize(s_player_profile *profile, long type)
 
 /* saved_game_file_read_synchronous writes the file, in spite of its name, and waits until that is done. */
 bool saved_game_file_read_blocking(long file_index, void *buffer, long size);
-bool saved_game_file_read_synchronous(long file_index, void *buffer, long size, wchar_t *name);
-
-struct s_player_appearance;
-bool player_appearance_is_valid(s_player_appearance *appearance);
 
 /* The type under which the sign-in screens know s_player_profile. */
 struct s_player_profile_settings;
@@ -179,9 +177,6 @@ bool player_profile_store(long file_index, s_player_profile *profile)
 	}
 }
 
-void __stdcall saved_game_list_by_type(long controller, long type, word *capacity, long *indices, bool include_cached);
-word *saved_game_copy_file_title(long file_index, word *name);
-
 /* Finds the profile file with a name, ignoring case, and loads it if the caller wants the settings. An empty
    name succeeds only when settings are requested and gives the guest's profile without a file. */
 // @retail 0x1a0560
@@ -221,9 +216,6 @@ bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings 
 	return result;
 }
 
-long saved_game_file_allocate_disk_slot(long type, wchar_t const *name);
-void __stdcall saved_game_file_remove_from_storage(long file_index);
-
 /* Returns a random number from 0 to below the range and steps the seed in g_random_seeds. */
 PRIVATE inline long player_profile_random(long range)
 {
@@ -261,8 +253,6 @@ long __stdcall player_profile_make(long controller_index, word *name)
 	}
 	return file_index;
 }
-
-bool saved_game_file_write_async(long file_index, wchar_t const *name, void *buffer, dword size, s_saved_game_file_task *task);
 
 /* Starts writing a profile to its saved game file. The task tells when the write is done. */
 // @retail 0x1a0680

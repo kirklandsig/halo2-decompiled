@@ -11,6 +11,8 @@
 #include "physical_memory.h"
 #include "globals.h"
 #include "async.h"
+#include "disc_error_overlay.h"
+#include "record_pool.h"
 
 /* Priority 0 is needed now, 1 is urgent and 2 is predicted. */
 const s_animation_cache_priority g_animation_cache_priorities[3] =
@@ -42,8 +44,6 @@ void animation_cache_load_begin(s_animation_cache_load *load, long name, long pr
 bool animation_cache_load_wait(s_animation_cache_load *load);
 void __stdcall animation_cache_block_delete(long block_index);
 bool __stdcall animation_cache_block_busy(long block_index);
-long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority);
-bool async_task_set_priority(long job, long priority);
 
 /* Allocates the cache's memory, 4 MB up to stage 1 and 3 MB from stage 2 on, and gives the allocator its
    pages of 2 KB. */

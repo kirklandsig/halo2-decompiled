@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "orthonormal_vectors.h"
 
 inline bool vector3f_is_unit_length(vector3f const *vector);
 __declspec(noinline) bool real_is_nearly_equal(real a, real b);

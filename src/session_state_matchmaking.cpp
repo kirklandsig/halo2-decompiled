@@ -5,24 +5,14 @@
 #include "base_definitions.h"
 #include "session_states.h"
 #include <string.h>
-
-struct s_session_search;
-void matchmaking_setup_search(c_session_state_matchmaking *state);
-void matchmaking_update_player_levels(c_session_state_matchmaking *state);
-void matchmaking_check_stop_request(c_session_state_matchmaking *state);
-void matchmaking_update_round_registration(c_session_state_matchmaking *state);
-void session_search_update(s_session_search *search);
-long network_session_check_hopper_eligibility(c_network_game_session *session, long variant_index);
-long network_session_find_member(c_network_game_session *session, const s_session_member_identity *identity);
-bool matchmaking_update_role_choice(c_session_state_matchmaking *state);
-bool matchmaking_update_search(c_session_state_matchmaking *state);
-bool matchmaking_update_joining(c_session_state_matchmaking *state);
-bool matchmaking_update_party_transfer(c_session_state_matchmaking *state);
-bool __stdcall matchmaking_update_joined_wait(c_session_state_matchmaking *state);
-bool matchmaking_update_hosting(c_session_state_matchmaking *state);
-bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state);
-bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *state);
-bool network_session_host_set_value49f8(c_network_game_session *session, long status_code);
+#include "matchmaking_player_levels.h"
+#include "online_session_search.h"
+#include "session_local_users.h"
+#include "network_session_host_and_peers.h"
+#include "matchmaking_search.h"
+#include "matchmaking_join.h"
+#include "matchmaking_gather.h"
+#include "network_session_leave_query.h"
 
 /* Losing the party returns the manager to state 0. Mode 3 runs the current matchmaking step.
    Mode 2 marks a successful search or hosting attempt. Other modes return the party to the lobby.

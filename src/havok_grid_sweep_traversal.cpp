@@ -4,6 +4,7 @@
 // the moving shape and the leaf shape select the collision test.
 #include <xmmintrin.h>
 #include "havok_text_stream.h"
+#include "havok_convex_search_initialization.h"
 
 // Slot 1 supplies the stream for reporting and flushing an unknown command error.
 class c_havok_output_stream_source
@@ -12,8 +13,6 @@ public:
 	virtual void slot_0() {}
 	virtual c_havok_text_stream *slot_1() { return 0; }
 };
-
-extern c_havok_output_stream_source *g_havok_output_streams;
 
 struct c_havok_text_stream_flush_view
 {

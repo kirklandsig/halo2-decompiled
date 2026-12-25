@@ -6,6 +6,7 @@
 #include "screen_widgets.h"
 #include "loop_allocator.h"
 #include <string.h>
+#include "record_pool.h"
 
 // @retail 0x18f35e
 s_profile_list_entry::s_profile_list_entry()

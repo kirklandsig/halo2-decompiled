@@ -7,10 +7,10 @@
 #include "crc.h"
 #include <xtl.h>
 #include <string.h>
+#include "sound_driver_static_block.h"
+#include "xmemalloc_overrides.h"
 
 /* xmemalloc_overrides.cpp */
-extern void *g_sound_driver_static_block;
-extern bool g_sound_driver_static_block_used;
 
 // Takes the block, aligned to 16 bytes, from the static memory pool and marks it free.
 // @retail 0x12c040

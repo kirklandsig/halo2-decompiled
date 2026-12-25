@@ -7,6 +7,9 @@
 #include "data_array.h"
 #include "hs.h"
 #include "script_object_list.h"
+#include "hs_global_values.h"
+#include "hs_scheduler.h"
+#include "hs_script_execution.h"
 
 struct s_hs_global_value
 {
@@ -21,12 +24,6 @@ struct s_hs_external_global
 	byte unknown2[2];
 	void *address;
 };
-
-extern s_record_pool *g_hs_global_values;
-extern s_hs_external_global *g_hs_builtin_global_lookup_table[1053];
-extern char const *g_hs_empty_string_default;
-
-void hs_global_refresh_external(short global_index);
 
 // Bit 15 of the global index selects an external global. Each read refreshes its slot from the engine.
 // @retail 0x209bc0

@@ -6,15 +6,16 @@
 #include "loop_allocator.h"
 #include "texture_cache_allocation_retry.h"
 #include <xtl.h>
+#include "zlib_block_decompress.h"
+#include "texture_cache_bitmaps.h"
+#include "loop_allocator_zlib.h"
+#include "zlib_inflate_streams.h"
+#include "record_pool.h"
 
 __declspec(noinline) dword zlib_block_get_unpacked_size(void *data, dword size);
 
-void texture_cache_take_back_block(long address);
-void *__stdcall loop_allocator_zalloc(void *opaque, long count, long size);
-void __stdcall loop_allocator_zfree(void *opaque, void *address);
 typedef void *(__stdcall *block_allocate)(void *, long, long);
 typedef void (__stdcall *block_free)(void *, void *);
-long __stdcall zlib_unpack_buffer(byte *destination, long *destination_size, byte const *source, long source_size, block_allocate allocate, block_free release, void *opaque);
 
 // Uses the header size as the destination capacity. On success, writes the actual byte count to
 // decompressed_size and returns true. The original passes the whole block size for the data after

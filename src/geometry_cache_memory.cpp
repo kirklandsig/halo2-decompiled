@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "voice_memory.h"
 #include "physical_memory.h"
+#include "geometry_cache_memory.h"
 
 s_physical_object *g_geometry_cache_physical_memory;
 dword g_geometry_cache_memory;

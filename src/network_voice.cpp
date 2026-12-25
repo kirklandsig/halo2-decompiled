@@ -20,9 +20,17 @@
 #include "party_and_match_sessions.h"
 #include "crc.h"
 #include "bit_vector.h"
-
-void unit_get_body_marker_position(long unit_index, point3f *position);
-bool juggernaut_is(short player_index);
+#include "unit_object_type.h"
+#include "juggernaut.h"
+#include "record_pool.h"
+#include "loop_allocator.h"
+#include "player_slot_state.h"
+#include "network_session_host_and_peers.h"
+#include "session_local_users.h"
+#include "simulation_world_and_updates.h"
+#include "game_loop_status.h"
+#include "online_mutelist.h"
+#include "voice_radio_effects.h"
 
 c_voice_xhv g_voice_xhv;
 s_voice_globals g_voice_globals;
@@ -31,9 +39,6 @@ XHV_PROCESSING_MODE g_voice_processing_mode_table[4];
 
 /* Players can use their own voice or disguise it. */
 const XHV_VOICE_MASK g_voice_port_mask_table[2] = { XHV_VOICE_MASK_NONE, XHV_VOICE_MASK_ANONYMOUS };
-
-bool network_session_manager_get_party(c_network_game_session **session);
-bool network_session_manager_get_match(c_network_game_session **session);
 
 static inline bool voice_available(void)
 {
@@ -723,8 +728,6 @@ bool voice_port_flag0_only(long port)
 	return result;
 }
 
-bool network_session_manager_get_session(c_network_game_session **session);
-
 // Finds out which session voice uses: none (0), the party (1) or the match (2).
 // @retail 0x547e0
 void voice_update_session_kind(void)
@@ -828,9 +831,6 @@ void *voice_get_players(void)
 }
 
 /* ---- the memory of the voice engine ---- */
-
-bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
-void loop_free(s_loop_allocator *loop, void **pointer);
 
 #include "texture_cache_memory_source.h"
 
@@ -972,8 +972,6 @@ void voice_reset_talkers(void)
 	memset(g_voice_globals.mute_masks, 0, 0x20);
 	memset(g_voice_globals.player_port_flags, 0, 0x20);
 }
-
-bool player_slot_can_use_voice(long index);
 
 // Tells if the user of a controller can talk: a headset is plugged in, voice is not off and the online
 // account allows it.
@@ -1963,8 +1961,6 @@ struct s_voice_membership
 	s_session_member members[16];
 };
 
-long network_session_find_member(c_network_game_session *session, const s_session_member_identity *identity);
-
 // When voice uses the match, returns a mask of match members who also belong to the party.
 // @retail 0x53c70
 dword voice_get_shared_session_members(void)
@@ -1991,8 +1987,6 @@ dword voice_get_shared_session_members(void)
 	return mask;
 }
 
-byte *network_session_interface_get_data_4db0(void);
-
 // Tells if the session's game variant is juggernaut.
 // @retail 0x53d90
 inline bool voice_game_is_juggernaut(void)
@@ -2015,8 +2009,6 @@ bool voice_game_has_sides(void)
 		return true;
 	return false;
 }
-
-bool simulation_world_player_is_confirmed(c_simulation_world_state *world, long player_index);
 
 // Checks whether the running simulation has a confirmed record for this player.
 // @retail 0x54df0
@@ -2106,9 +2098,6 @@ long voice_player_settings_get_active_value(s_voice_player_settings *settings, l
 	}
 	return result;
 }
-
-bool game_loop_running();
-bool simulation_is_running(void);
 
 // States 3 and 8 use active chat only while both the game loop and simulation run.
 // State 7 and inactive state 8 use team chat if the variant enables teams. Other passive
@@ -2788,8 +2777,6 @@ struct s_online_mutelist_globals
  XONLINE_MUTELISTUSER users[4][MAX_MUTELISTUSERS];
  long user_counts[4];
 };
-extern s_online_mutelist_globals g_online_mutelist_globals;
-void voice_update_local_properties(long controller_index);
 
 // Updates the local port mode and checks the online mute list for remote players.
 // The session receives the player's voice flags and mute mask.
@@ -3079,9 +3066,6 @@ void __stdcall voice_talker_update_active_routes(s_voice_player_settings *settin
 		voice_talker_apply_routes(settings, talker, choices, 16);
 	}
 }
-
-void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer);
-void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer);
 
 // Updates which players hear each other, by the rules of a running game or of the lobby.
 // @retail 0x56b70

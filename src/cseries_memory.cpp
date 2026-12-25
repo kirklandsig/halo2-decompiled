@@ -5,6 +5,7 @@
 
 #include "base_definitions.h"
 #include <string.h>
+#include "cseries_memory.h"
 
 long memory_compare_blocks(void const *a, void const *b, long size)
 {

@@ -2,6 +2,8 @@
 // Havok clears all eight fields of a type description. If the caller then exports a descriptor
 // into this record, the declared item list and count stay zero because the export skips them.
 
+#include "havok_type_description_clear.h"
+
 struct s_havok_type_description_words
 {
 	long values[8];

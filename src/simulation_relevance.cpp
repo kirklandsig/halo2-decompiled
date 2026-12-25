@@ -14,8 +14,8 @@
 #include "network_configuration_records.h"
 #include <float.h>
 #include <xtl.h>
-
-point3f *object_get_world_position(long object_index, point3f *result);
+#include "simulation_relevance.h"
+#include "simulation_entity_create.h"
 
 /* A player of the machine that is sent to: the entity of its unit, where that is and where it looks. type is
    the zoom level of the player, -1 without zoom. */

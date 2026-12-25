@@ -9,29 +9,26 @@
 #include "online_task_screen.h"
 #include "dialog_screens.h"
 
-bool player_profile_load(long profile_index, s_player_profile_settings *settings);
+#include "player_profile_storage.h"
+#include "saved_preferences.h"
+#include "player_slot_state.h"
+#include "window_manager_events.h"
+#include "network_voice.h"
+#include "window_manager.h"
+#include "online_mutelist.h"
+#include "online_logon.h"
+#include "dialog_callbacks.h"
+#include "record_pool.h"
+#include "settings_and_options_screens.h"
+#include "friends_and_clan_lists.h"
+
 void __stdcall player_slot_set_profile(long player, s_player_profile_settings *settings, long profile_index);
-void global_preferences_set_profile_name(long index, wchar_t const *name);
-void player_slot_remember_gamertag(long index, char const *name);
-bool window_manager_channel_in_use(long channel);
-void voice_start_engine(void);
-void voice_stop_engine(void);
 long online_logon_add_user(long player, XONLINE_USER *user);
-void online_task_screen_open(long controller_index, long task_index, long callback, long value, long context);
 void __stdcall player_slot_on_logon_update(c_ui_screen *screen);
 bool online_is_logged_on();
 short player_slot_count_active(void);
-void player_slots_sign_out_all(void);
-void player_slot_clear_profile(long index);
-void player_slot_set_online(long index, bool active);
-void player_slot_sign_out(long index);
-void online_mutelist_dispose(long controller_index);
-long __stdcall online_logon_remove_user(long controller_index);
-void player_slot_sign_out_guests(long controller);
-void player_slot_refresh_clan(long index);
 void player_slot_set_online_user(XONLINE_USER const *user, long index);
 void online_get_logon_users(XONLINE_USER *users);
-bool __stdcall dialog_callback_dashboard_online_menu(long controller_index);
 extern bool g_online_logon_message_waiting;
 bool __stdcall dialog_callback_sign_out_player(long controller_index);
 
@@ -321,8 +318,6 @@ void s_player_slot_profile::show_task_text(c_online_task_screen *screen)
 }
 
 #include "online_tasks.h"
-bool online_logon_update_qos_probe(long task_index, bool *completion);
-void online_task_screen_finish(c_online_task_screen *screen);
 #if !GAME_BUILD // The PC build reads the time from the window manager in globals.h.
 extern dword g_window_manager_time_ms;
 #endif

@@ -17,6 +17,25 @@
 #include "animation_state.h"
 #include <math.h>
 
+#include "devices.h"
+#include "record_pool.h"
+#include "simulation_entity_create.h"
+#include "sound_play_requests.h"
+#include "weapon_target_lock.h"
+#include "object_queries.h"
+#include "game_engine_defaults.h"
+#include "object_base_type.h"
+#include "device_control.h"
+#include "object_memory_and_update.h"
+#include "object_attachment.h"
+#include "matrix4x3.h"
+#include "matrix_products.h"
+#include "render_light_setup.h"
+#include "object_transforms.h"
+#include "machine_object_type.h"
+#include "motion_smoothing.h"
+#include "http_connection.h"
+
 #define DEVICE_TYPE_MASK 0x380
 
 /* A device group (12 bytes, in g_device_groups.groups). desired_value is the value it starts with and is
@@ -154,18 +173,11 @@ static inline bool device_iterator_next(s_device_iterator *iterator)
 #define DEVICE_GET(index) (((s_device_header *)g_object_headers->data)[(index) & 0xffff].device)
 #define DEVICE_GROUP_GET(index) (&((s_device_group *)g_device_groups.groups->data)[(index) & 0xffff])
 
-void object_wake_with_parents(long object_index);
-void simulation_entity_mark_changed(long index, dword mask);
-long sound_play_on_node(long object_index, short value, point3f const *position, vector3f const *direction, real scale, long tag_index);
-void device_groups_initialize();
-void device_groups_dispose();
-
 static inline void data_make_invalid_inlined(s_record_pool *data)
 {
 	data->valid = false;
 }
 
-void __stdcall device_mark_moved(long object_index);
 void device_groups_create_from_scenario(void);
 
 // Opens the table of device groups for a new map and fills it from the scenario.
@@ -513,9 +525,6 @@ struct s_control
 	byte control_flags;
 };
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-
 // Tells whether a control can be used by someone looking that way; some work from one side only.
 // @retail 0x1078f0
 bool control_is_usable_from_direction(long control_index, vector3f const *direction)
@@ -791,11 +800,6 @@ struct s_device_type_definition
 	byte unknown8c[0xc8 - 0x8c];
 };
 
-void __stdcall callback_ignore_argument(dword value);
-struct s_object_base_type_definition;
-extern s_object_base_type_definition g_object_type_base;
-extern s_device_type_definition g_object_type_device;
-
 s_device_type_definition g_object_type_device =
 {
 	"device",
@@ -822,8 +826,6 @@ s_device_type_definition g_object_type_device =
 	callback_ignore_argument,
 	{ &g_object_type_base, &g_object_type_device }
 };
-
-void control_touched_by_unit(long control_index, long unit_index);
 
 // Passes a unit's touch on to the device when it is a control.
 // @retail 0x107840
@@ -1025,22 +1027,6 @@ void device_power_motion_start(long device_index, real target, real duration, re
 
 #include "quaternion_and_segment_math.h"
 
-bool object_has_animation_state(long object_index);
-bool object_stores_pose(long object_index);
-void object_blend_node_orientations(long object_index, real seconds);
-transform4x3f *object_node_transform(long object_index, short node_index);
-void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-void orientation_from_matrix4x3(transform4x3f const *matrix, rigid_transform_scaled *out);
-void quaternion_transform_multiply(real_quaternion_transform const *a, real_quaternion_transform *out,
-	real_quaternion_transform const *b);
-real vector3f_normalize_get_length(vector3f *vector);
-struct s_location;
-void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward,
-	vector3f const *up, s_location const *location, bool unknown);
-void __stdcall object_refresh_nodes_and_bounds(long object_index);
-
 struct s_device_model
 {
 	byte unknown00[4];
@@ -1197,8 +1183,6 @@ bool __stdcall device_change_position_animation(long device_index, long name, re
 	return result;
 }
 
-void __stdcall object_play_animation_event(long user, real frame, s_animation_frame_event const *event);
-
 PRIVATE inline long device_motion_sign(real value)
 {
 	return value != 0.0f ? (value < 0.0f ? -1 : 1) : 0;
@@ -1259,17 +1243,12 @@ bool device_motion_update(long device_index, s_device_motion *motion, s_animatio
 
 bool device_motion_update(long device_index, s_device_motion *motion, s_animation_state *state,
 	c_animation_channel *channel, real position, real *out_position);
-bool real_approach_with_acceleration(real *position, real *velocity, real target, real time_step, real speed,
-	real acceleration, bool wrap, real lower, real upper);
-void __stdcall object_refresh_nodes_and_bounds(long object_index);
-void machine_keyframe_rigid_bodies(long object_index, bool value);
 struct s_index_pair
 {
 	long index;
 	byte field_4[2];
 	short index2;
 };
-bool animation_channel_has_animation(s_index_pair const *pair);
 
 // Returns true while the device needs updates. Group motion uses power to set position speed and
 // acceleration and waits out the opening delay at position zero. A position script suspends both group

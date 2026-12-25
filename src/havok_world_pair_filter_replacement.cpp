@@ -2,7 +2,7 @@
 // When an island wakes, the world consults its body pair filter to decide which pairs
 // need a search for the time of first contact.
 
-bool __cdecl havok_object_is_cache_resident(long value);
+#include "havok_reference.h"
 
 class c_havok_counted_world_filter
 {

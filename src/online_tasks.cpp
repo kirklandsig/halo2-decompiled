@@ -15,6 +15,17 @@
 #include "online_message_entries.h"
 #include "window_channels.h"
 #include "online_presence_cache.h"
+#include "record_pool.h"
+#include "transport_state.h"
+#include "online_presence.h"
+#include "online_messages.h"
+#include "player_slot_state.h"
+#include "network_bandwidth_estimate.h"
+#include "transport.h"
+#include "online_logon.h"
+#include "online_logon_finish.h"
+#include "online_feedback.h"
+#include "online_friends.h"
 
 /* the team names of other users, filled by presence_name_cache_update */
 s_presence_name_cache g_online_presence_name_cache = { { 0 }, NONE, 0 };
@@ -636,9 +647,6 @@ void online_check_development_address(void)
 	g_online_is_development_machine = development;
 }
 
-bool transport_is_started(void);
-void online_presence_task_clear(long task_index);
-
 long g_online_logon_task_index = NONE;
 long g_online_last_logon_status = 10;
 bool g_online_logon_message_waiting;
@@ -862,9 +870,6 @@ void online_set_notification_state(const XNKID *session_id, DWORD user_index, BY
 	}
 }
 
-void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entries, long *count);
-bool player_slot_is_guest(long index);
-
 /* Checks for a notification for a connected, non-guest user. A notification returns true even if
    its message is missing from the list, in which case the message entry stays zeroed. */
 // @retail 0x6d080
@@ -912,11 +917,6 @@ bool online_notification_receive(long controller, s_channel_message *result)
 }
 
 #include "session_channel_observer.h"
-
-void bandwidth_estimate_recalculate(void);
-void transport_reset(void);
-long online_task_get_change_logon_status(s_online_operation_record *task);
-bool __stdcall online_logon_finish(s_online_operation_record *task);
 
 /* A failed logon keeps its error status. Pending or connected becomes generic failure (10). */
 static __forceinline void online_task_logon_failed(s_online_operation_record *task)
@@ -1022,10 +1022,6 @@ bool online_change_logon_task_update(s_online_operation_record *task)
 	return result;
 }
 
-extern bool g_online_offering_has_unseen_downloads;
-long online_friends_startup(void);
-void online_file_task_finished(long result, long task_index);
-
 // Updates each type of request and schedules automatic closure for the update after completion.
 // Only the main logon task can stop the walk by returning false.
 // @retail 0x6c560
@@ -1080,8 +1076,6 @@ bool online_task_update_by_type(s_online_operation_record *task, long task_index
  }
  return result;
 }
-
-void presence_name_cache_update(s_presence_name_cache *cache);
 
 /* Finds the first occupied slot at or after index. Written this way to match the original's code. */
 static __forceinline long online_task_next_absolute_index(s_record_pool *data, long index)

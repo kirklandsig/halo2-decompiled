@@ -4,6 +4,8 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include <string.h>
+#include "object_render_request_submit.h"
+#include "visible_geometry_add.h"
 
 struct s_object_render_request
 {
@@ -55,12 +57,6 @@ struct s_object_render_request
 };
 
 typedef char t_object_render_request_size_check[sizeof(s_object_render_request) == 0x1e4 ? 1 : -1];
-
-short visible_geometry_add(long geometry_index, dword flags,
-	long render_model_index, dword matrix_set_index, long node_count, short instance_index, long region_index, byte *model_cache, short cluster_mask_index, byte distance_opacity,
-	void *instance, long override_material_index, real projected_diameter, long depth_group_index, long depth_group_type,
-	bool is_unbounded, bool has_empty_bounds, bool is_camouflage_pass, real camouflage_strength, real overlay_opacity,
-	real group_depth, word sort_bias, point3f const *bounds_center, real bounds_radius);
 
 // With first_object_only, only models belonging to the first model's object are submitted. For a weapon
 // with a nonzero special kind at definition offset 0x290, a type 1 depth group is removed from a copy

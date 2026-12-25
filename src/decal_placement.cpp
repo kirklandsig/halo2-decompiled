@@ -17,7 +17,23 @@
 #include <math.h>
 
 #include "cluster_marks_storage.h"
-short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
+
+#include "decal_placement.h"
+#include "structure_cluster_portals.h"
+#include "vector_dominant_axis.h"
+#include "new_hud_player_icon.h"
+#include "vector_angle_and_perpendicular.h"
+#include "polygon_clip_and_projection.h"
+#include "polygon2d_geometry.h"
+#include "clamped_arccosine.h"
+#include "decal_quad_creation.h"
+#include "decal_records.h"
+#include "shader_pass_parameters.h"
+#include "decal_frame_geometry.h"
+#include "matrix4x3.h"
+#include "breakable_surface_groups.h"
+#include "render_light_setup.h"
+#include "collision_queries.h"
 
 /* a cluster of the structure as this file reads it: the indices of the instances in it */
 struct s_decal_cluster_instances
@@ -130,10 +146,6 @@ struct s_decal_projection_quad
 	vector2f edges[2];
 	real inverse_determinant;
 };
-
-short vector3f_get_dominant_axis(vector3f const *v);
-
-inline void point2f_set(point2f *point, real x, real y);
 
 /* the corner at (bounds[x], bounds[y]) on the plane of the matrix's forward and left axes */
 PRIVATE inline real *decal_quad_get_corner(transform4x3f const *matrix, real const *bounds, long x, long y, real *point)
@@ -264,11 +276,6 @@ point2f g_decal_clip_polygons[2][12];
 
 struct s_bsp3d;
 struct plane2f { vector2f n; real d; };
-plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane);
-real unit_vector3f_angle_between(vector3f const *a, vector3f const *b);
-real *plane_unproject_point(real const *plane, real const *point, short axis, byte side, real *out);
-short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f const *points,
-	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon);
 
 // Adds the face across an edge to the list of faces to visit, unless it is there already or the edge is out
 // of the reach of the decal.
@@ -500,8 +507,6 @@ PRIVATE __forceinline void decal_mesh_face_get_plane(s_decal_mesh_view const *me
 	else
 		*plane = *source;
 }
-
-real arccosine_clamped(real cosine);
 
 PRIVATE __forceinline real decal_angle_between_normals(vector3f const *a, vector3f const *b)
 {
@@ -737,11 +742,6 @@ struct s_decal_chain_state
 struct s_decal_projection_settings;
 struct s_cluster_query;
 struct s_decal_projected_polygons;
-struct s_decal_chain_fractions;
-long __stdcall decal_create_from_polygons(s_decal_projection_settings const *preparation,
-    transform4x3f const *transform, long tag_index,
-    s_cluster_query const *placement, bool unknown0,
-    s_decal_projected_polygons const *output, s_decal_chain_fractions *state);
 bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
     bool unknown0, short unknown1, long unknown2,
@@ -792,9 +792,6 @@ struct s_decal_recent_placement
     real expires;
     dword frame;
 };
-struct s_decal_globals;
-extern s_decal_globals *g_decal_globals;
-extern __int64 g_render_frame_count;
 /* what decal_place_at_point places on: 0 the level that was hit, 1 the instance that was hit, 2 an instance
    close by, 3 a wall of the level close by */
 long g_decal_placement_pass_kind = NONE;
@@ -829,12 +826,6 @@ struct s_decal_bitmap_view
     long bitmap_count;
     byte *bitmaps;
 };
-struct s_decal_sprite_definition;
-bool decal_compute_frame_rectangles(s_decal_sprite_definition const *definition,
-    short sequence_index, short frame_index, real scale,
-    box2f *texture_bounds, box2f *position_bounds);
-void matrix4x3_on_plane(plane3f const *plane, transform4x3f *out);
-vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 
 PRIVATE __forceinline real decal_get_game_seconds()
 {
@@ -1128,15 +1119,7 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 
 struct s_effect_source;
 struct s_collision_test_result;
-struct s_slot_entry_list;
-extern s_slot_entry_list *g_structure_collision_bsp;
 bool g_decal_placement_enabled = true;
-real vector3f_normalize_get_length(vector3f *vector);
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-    long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
-plane3f *matrix4x3_unapply_plane(transform4x3f const *matrix, plane3f const *plane, plane3f *out);
-int __stdcall matrix4x3_apply_to_point_array(transform4x3f const *matrix, long count,
-    point3f const *source, point3f *destination);
 
 /* a section of the level's geometry (0xc8 bytes), with its collision mesh at +0x70 */
 struct s_decal_mesh_record

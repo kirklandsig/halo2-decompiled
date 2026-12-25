@@ -20,6 +20,13 @@
 #include <string.h>
 #include <xtl.h>
 #include "render_view_records.h"
+#include "visible_geometry_parts.h"
+#include "render_device.h"
+#include "render_queue.h"
+#include "object_nodes_access.h"
+#include "matrix_products.h"
+#include "havok_tree_visibility.h"
+#include "render_visibility_lists.h"
 
 struct s_word_bit_iterator
 {
@@ -29,32 +36,18 @@ struct s_word_bit_iterator
 	dword const *words;
 };
 
-struct s_render_part_context;
-bool visible_part_get_sort_info(short index, byte *out, short part, short transform_index);
-void render_queue_add_visible_part(long index, long part_index, long group, byte weight,
-    s_render_part_context const *context, long material_override, bool force,
-    dword and_mask, dword or_mask);
-
 template<long N> struct s_visibility_query_storage
 {
     s_visibility_query_list list;
     dword indices[N];
 };
 
-transform4x3f *object_nodes_get(long object_index, long *node_count);
-point3f *matrix4x3_unapply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 struct s_visibility_sphere_query
 {
     point3f center;
     real radius;
 };
-void __cdecl havok_tree_collect_in_sphere(void *data, s_visibility_sphere_query const *query,
-    s_visibility_query_list *second, s_visibility_query_list *first);
 
-bool word_bit_iterator_next(s_word_bit_iterator *iterator, long *out);
-void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short section_index);
-void visible_geometry_mark_subparts(short index, bool ranges, s_geometry_visibility_list const *first, s_geometry_visibility_list const *second);
 void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center, real radius);
 
 // Tests entries with flag 0x40 and no visible bit (1). The camera tests its own entries and each light

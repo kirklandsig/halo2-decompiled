@@ -2,6 +2,7 @@
 /* Havok uses this table to look up live scenery objects by their scenario mapping indices. */
 #include "base_definitions.h"
 #include <string.h>
+#include "havok_scenery_map.h"
 
 long *g_havok_scenery_map;
 

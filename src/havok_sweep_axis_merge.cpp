@@ -3,6 +3,8 @@
 // the new positions of its endpoints so later queries can find them directly.
 
 #include "havok_referenced_objects.h"
+#include "havok_growable_array.h"
+#include "havok_sweep_origin_shift.h"
 
 struct s_havok_long_array
 {
@@ -59,13 +61,9 @@ struct s_havok_box_renumbering
 	unsigned short *new_index;
 };
 
-void __cdecl havok_array_set_capacity(void *array, long capacity, long element_size);
-
 struct s_havok_slot_order
 {
 };
-
-void __cdecl havok_sweep_sort_slots(unsigned short *entries, int low, int high, s_havok_slot_order order);
 
 class c_havok_sweep_axis_editor
 {

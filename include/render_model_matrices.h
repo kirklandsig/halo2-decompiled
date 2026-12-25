@@ -1,0 +1,20 @@
+/* The matrices that transform the vertices of a render model. */
+
+#ifndef RENDER_MODEL_MATRICES_H
+#define RENDER_MODEL_MATRICES_H
+
+#include "base_definitions.h"
+
+struct s_node_matrix;
+struct transform4x3f;
+
+/* Counts one base matrix for a model with flag 4, otherwise one per node and blended node at this detail
+   level. */
+long __fastcall render_model_count_matrices(long model_index, long lod, byte const *permutations);
+
+/* Builds the matrix of each node, relative to its default pose and with its scale multiplied in, in the
+   form that vertex shaders read. Returns the number of nodes. */
+long __fastcall render_model_build_vertex_matrices(
+	long model_index, s_node_matrix *matrices, transform4x3f const *nodes);
+
+#endif

@@ -4,15 +4,16 @@
 #include "havok_components.h"
 #include "object_iterator.h"
 #include <float.h>
+#include "havok_object_teardown.h"
+#include "havok_collision_listeners.h"
+#include "havok_memory_pools.h"
+#include "havok_island_recovery.h"
+#include "havok_component_insertion.h"
+#include "havok_world.h"
+#include "record_pool.h"
+
 // @flags /O2 /arch:SSE /Gr
 
-struct s_havok_entity_release_queue;
-void havok_release_queued_entities(s_havok_entity_release_queue *references);
-void havok_memory_relieve_pressure();
-void havok_recover_pending_islands();
-extern byte *g_havok_component_listener;
-extern hkWorld *g_physics_simulation_world;
-extern long *g_havok_object_count;
 struct s_havok_pending_pairs_view
 {
  byte field_0[0x24];

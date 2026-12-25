@@ -3,6 +3,7 @@
 // both of its corners zero.
 #include <new>
 #include "placed_query_shape.h"
+#include "havok_box_volume_defaults.h"
 
 // @retail 0x312310
 c_contact_query_bounds_info::c_contact_query_bounds_info()

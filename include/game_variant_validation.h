@@ -1,5 +1,7 @@
 #ifndef GAME_VARIANT_VALIDATION_H
 #define GAME_VARIANT_VALIDATION_H
+
+#include "localized_string_tables.h"
 /* The game variant that the variant menus, the saved games and the network session pass around: its layout,
    the ranges of its settings, its defaults for each game type and its checks. */
 
@@ -113,8 +115,6 @@ struct s_game_variant
 
 s_game_variant *__stdcall game_variant_initialize_defaults(s_game_variant *variant, long type);
 bool game_variant_is_valid(s_game_variant *variant);
-
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
 /* The multiplayer globals tag that the globals tag refers to. Its first block element holds the string list
    of the default variant names. */
@@ -298,5 +298,8 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 	*variant = result;
 	return variant;
 }
+
+/* Checks the name terminator, flags and setting ranges. */
+bool __fastcall game_variant_validate_or_reset(s_game_variant *variant);
 
 #endif

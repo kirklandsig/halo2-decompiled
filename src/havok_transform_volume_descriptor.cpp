@@ -3,10 +3,9 @@
 // Its type descriptor supplies the callbacks that create a volume and read or apply its settings.
 #include "descriptor_callbacks.h"
 #include "havok_transform_query_volume.h"
+#include "havok_class_descriptors.h"
 
 extern descriptor_callback const g_havok_transform_volume_callback_table[6];
-struct s_havok_object_class_descriptor;
-extern s_havok_object_class_descriptor g_havok_placed_shape_type;
 
 struct s_havok_transform_volume_descriptor
 {

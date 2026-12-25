@@ -4,6 +4,7 @@
 // The key field holds the child shape pointer. The index identifies the child in the list.
 
 #include <stddef.h>
+#include "havok_empty_agent_singleton.h"
 
 struct s_havok_shape_list_entry
 {
@@ -50,9 +51,6 @@ public:
 	virtual void slot_6() {}
 	virtual void update(s_havok_shape_list_child_side const *child, struct s_havok_shape_list_other_shape **other, struct s_havok_shape_list_query_input const *context) {}
 };
-
-struct s_havok_empty_agent_storage;
-s_havok_empty_agent_storage *__cdecl havok_get_empty_pair_agent();
 
 struct s_havok_shape_list_other_shape
 {

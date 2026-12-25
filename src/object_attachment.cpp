@@ -19,6 +19,54 @@
 #include <xmmintrin.h>
 #include <string.h>
 
+#include "record_pool.h"
+#include "items.h"
+#include "render_model_attachment_transforms.h"
+#include "simulation_entity_create.h"
+#include "object_memory_and_update.h"
+#include "object_transforms.h"
+#include "object_default_placement.h"
+#include "havok_world.h"
+#include "havok_object_deactivation.h"
+#include "render_light_setup.h"
+#include "vector_angle_and_perpendicular.h"
+#include "unit_object_type.h"
+#include "object_attachment.h"
+#include "object_deletion.h"
+#include "object_widgets.h"
+#include "havok_memory_pools.h"
+#include "havok_island_recovery.h"
+#include "object_dispatch_sse.h"
+#include "object_velocity_change.h"
+#include "object_cluster_walk.h"
+#include "unit_view_scaling.h"
+#include "object_dispatch.h"
+#include "cluster_reference_lists.h"
+#include "collision_queries.h"
+#include "scenery.h"
+#include "game_engine_shared_rules.h"
+#include "object_list.h"
+#include "object_base_type.h"
+#include "object_value_fades.h"
+#include "matrix_products.h"
+#include "dynamic_lights.h"
+#include "object_type_linking.h"
+#include "structure_location.h"
+#include "cluster_partition_insertion.h"
+#include "object_looping_sound_playback.h"
+#include "effect_instances.h"
+#include "contrail_points.h"
+#include "object_baked_lighting.h"
+#include "havok_object_transform.h"
+#include "object_set_placement.h"
+#include "matrix4x3.h"
+#include "object_regions.h"
+#include "simulation_update_minimum_size.h"
+#include "visibility_slots.h"
+#include "object_creation.h"
+#include "scenario_object_placement.h"
+#include "havok_component_collision_damage.h"
+
 struct s_object_definition_view
 {
 	byte unknown00[2];
@@ -116,16 +164,6 @@ struct s_object_header_view
 #define OBJECT_HEADER_GET(index) (&((s_object_header_view *)g_object_headers->data)[(index) & 0xffff])
 #define OBJECT_GET(index) (OBJECT_HEADER_GET(index)->object)
 #define TAG_DATA(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
-
-bool item_is_held_in_hand(long item_index);
-long render_model_marker_group_index(long render_model_index, long marker_name);
-long render_model_get_group_markers(long marker_group_index, long render_model_index, byte const *region_permutations,
-	long const *node_remapping, transform4x3f const *field_50, bool mirrored, s_object_marker *markers, long count);
-void simulation_entity_mark_changed(long index, dword mask);
-void object_wake_with_parents(long object_index);
-void havok_component_rigid_bodies_activate(s_havok_component *component);
-
-void object_list_unlink(long *list, long object_index);
 
 __declspec(noinline) void object_unlink_from_parent(long object_index);
 
@@ -275,8 +313,6 @@ void __stdcall object_set_physics_at_rest(long object_index, bool disable)
 	}
 }
 
-void __stdcall object_refresh_nodes_and_bounds(long object_index);
-
 /* a node's orientation as the animation state blends it (0x20 bytes) */
 struct s_object_node_orientation
 {
@@ -357,9 +393,6 @@ bool object_root_is_in_clusters(long object_index)
 	return (OBJECT_HEADER_GET(root_index)->flags >> 6) & 1;
 }
 
-void object_refresh_cluster_record(long object_index);
-void __stdcall object_relink_attached_lights(long object_index, long remove, long add, long siblings, bool own_flags);
-
 // Hides or shows an object, and takes its lights out of the map or puts them back.
 // @retail 0xb9c60
 void object_hide_or_show(long object_index, bool flag)
@@ -393,8 +426,6 @@ struct s_object_list_view
 };
 
 struct s_object_list;
-extern s_object_list *g_object_globals;
-void havok_object_on_activation(long object_index);
 
 /* Makes an object without a parent active, so that it is updated, if it is in a cluster of the map. */
 // @retail 0xb7290
@@ -417,8 +448,6 @@ void object_make_active(long object_index)
 	}
 }
 
-void __stdcall havok_object_on_deactivation(long object_index);
-
 __declspec(noinline) void object_make_inactive(long object_index);
 // Makes an active object inactive, so that it is no longer updated.
 // @retail 0xb7300
@@ -435,9 +464,6 @@ void object_make_inactive(long object_index)
 			((s_object_list_view *)g_object_globals)->count--;
 	}
 }
-
-real vector3f_normalize_get_length(vector3f *vector);
-vector3f *vector3f_get_up_for_forward(vector3f const *vector, vector3f *out);
 
 static __forceinline void object_cross_ab(vector3f const *a, vector3f const *b, vector3f *out)
 {
@@ -500,11 +526,6 @@ void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *
     }
 }
 
-void unit_push_off_parent(long object_index);
-void object_detach_from_parent(long object_index);
-
-void __stdcall object_detach_by_type(long object_index);
-
 __declspec(noinline) void __stdcall object_detach_by_type(long object_index);
 // Detaches an object from its parent, if it has one; bipeds and vehicles are pushed off it.
 // @retail 0xb9a50
@@ -521,7 +542,6 @@ void __stdcall object_detach_by_type(long object_index)
 }
 
 extern void (__stdcall *g_object_deletion_callback_table[8])(long object_index);
-void __stdcall object_request_deletion(long object_index);
 
 // Marks an object and its children for deletion and tells the other systems about it. On a client, children
 // that the host replicates are detached instead and stay.
@@ -555,15 +575,6 @@ void __stdcall object_prepare_for_freeing(long object_index, bool unused)
         child = next;
     }
 }
-
-void __stdcall object_remove_from_clusters(long object_index);
-void object_widgets_delete(long object_index);
-dword object_attachments_release(long object_index);
-void havok_memory_relieve_pressure();
-void havok_object_detach(long object_index);
-void havok_recover_pending_islands();
-void object_dispatch_remove(long object_index);
-void __stdcall object_free(long object_index);
 
 // Frees an object and its children, with their widgets, attachments and physics.
 // @retail 0xb8460
@@ -600,11 +611,7 @@ void __stdcall object_free_with_children(long object_index, bool detach)
     object_free(object_index);
 }
 
-void __stdcall object_relink_attached_lights(long object_index, long remove, long add, long siblings, bool own_flags);
 void __stdcall object_place_relative_to_matrix(long object_index, transform4x3f const *matrix);
-void __stdcall object_add_to_clusters(long object_index, long location);
-void __stdcall object_physics_add_to_world(long object_index);
-void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
 
 // Detaches an object from its parent, keeping its place in the world and the velocity of the parent.
 // @retail 0xb9a90
@@ -636,10 +643,6 @@ struct s_object_link_iterator
     s_object_link_owner const *owner;
     long index;
 };
-void unit_locate_head(long unit_index, point3f *position);
-short object_cluster_walk_begin(long object_index, s_object_link_iterator *iterator);
-short object_cluster_walk_advance(s_object_link_iterator *iterator);
-real unit_zoom_level_scale(long unit_index, short field_240);
 
 static __forceinline long object_query_next_ab(s_record_pool *data, long index)
 {
@@ -744,10 +747,6 @@ done:
     return result;
 }
 
-bool __stdcall havok_component_bounding_sphere_get(s_havok_component *component, point3f *center, real *radius);
-void __stdcall object_remove_from_clusters(long object_index);
-void __stdcall object_add_to_clusters(long object_index, long unknown);
-
 static __forceinline transform4x3f const *object_attachment_node_transforms(byte const *object)
 {
     return (transform4x3f const *)(object + *(short const *)(object + 0x116));
@@ -839,9 +838,6 @@ bool __stdcall object_update_bounding_sphere(long object_index)
     return false;
 }
 
-void object_dispatch_physics_detached(long object_index);
-void __stdcall havok_object_attach(long object_index);
-
 // Stops an object that was moved at once and builds its physics again at the new place.
 // @retail 0xb73b0
 void object_reset_after_teleport(long object_index)
@@ -863,8 +859,6 @@ void object_reset_after_teleport(long object_index)
     havok_recover_pending_islands();
     havok_memory_relieve_pressure();
 }
-
-void cluster_partition_remove(s_cluster_partition *partition, long data_index, long *first_cluster_reference);
 
 // Takes an object and its lights out of the clusters of the map.
 // @retail 0xb87b0
@@ -897,12 +891,6 @@ struct s_object_cluster_link
 };
 
 #include "object_queries.h"
-void object_set_position_and_axes(long object_index, point3f const *position, vector3f const *forward,
-    vector3f const *up, s_location const *location, bool unknown);
-
-struct s_collision_test_result;
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-    long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
 
 // A clear path to an object already in a cluster succeeds without moving it. Otherwise the object
 // moves to the trace position if that position has a cluster, or the function returns false.
@@ -930,14 +918,7 @@ bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, 
 }
 
 bool object_or_parent_hidden(long object_index);
-void object_refresh_cluster_record(long object_index);
-void __stdcall scenery_unregister(long object_index);
-void object_release_scenario_name(long object_index);
-void game_engine_release_map_item(long object_index, long slot);
-void __stdcall object_list_erase(long object_index);
-void object_list_update(long object_index, bool add, long delta);
 void simulation_object_release_entity(long object_index);
-void object_interpolated_values_clear_all(long object_index);
 
 #include "unit_hit.h"
 struct s_melee_damage_message
@@ -950,7 +931,6 @@ struct s_melee_damage_message
     byte unknown19[3];
 };
 bool simulation_unit_is_local_on_client(long object_index, long flag);
-void __stdcall simulation_event_send_excluding_player(long player, long type, long count, long objects, long size, void const *data, long timeout);
 
 // Reports to the host, from a client, what the melee attack of a local player hit.
 // @retail 0xa9260
@@ -976,8 +956,6 @@ void __stdcall simulation_event_request_melee_damage(long unit_index, s_unit_mel
     event.kind = hit->damage_reporting_type;
     simulation_event_send_excluding_player(NONE, _simulation_event_melee_damage, 2, (long)objects, sizeof(event), &event, g_network_configuration.simulation_event_settings[_simulation_event_melee_damage].send_timeout);
 }
-
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
 static __forceinline void b98e0_basis(transform4x3f *out, vector3f const *forward, vector3f const *up)
 {
@@ -1029,9 +1007,6 @@ void __stdcall object_place_relative_to_matrix(long object_index, transform4x3f 
 #include "object_queries.h"
 #include <string.h>
 struct s_object_list;
-extern s_object_list *g_object_globals;
-void lights_disconnect_unattached();
-void object_dispatch_structure_unloading(long object_index);
 
 // Makes all objects inactive and takes them out of the clusters before the structure is unloaded.
 // @retail 0xb6c50
@@ -1089,15 +1064,7 @@ struct s_object_partition_record_ab
     point3f centre;
     real radius;
 };
-void object_build_cluster_record(long object_index, s_object_partition_record_ab *record);
-void location_find_for_position(s_location *location, point3f const *point);
-void cluster_partition_add(dword const *bits, s_cluster_partition *partition, long data_index,
-    long *first_cluster_reference, point3f const *point, real radius, s_partition_location const *location,
-    long payload_size, void const *payload, bool *overflow);
-bool object_is_in_clusters(long object_index, dword const *clusters);
 bool simulation_object_is_client_copy(long object_index);
-void __stdcall object_request_deletion(long object_index);
-void __stdcall havok_object_attach_recursive(long parent_index, long object_index);
 
 // Links the object to clusters reached by its sphere (all clusters for bit 21) and updates activity.
 // Outside active clusters, bit 17 requests deletion unless this is a client copy.
@@ -1159,11 +1126,6 @@ void __stdcall object_add_to_clusters(long object_index, long supplied_location)
     }
 }
 
-long __stdcall light_create_for_attachment(long tag_index, long object_index, short node_index, long name, short value);
-long looping_sound_new_attached(long tag_index, long object_index, short marker_index, long value);
-long effect_new_as_object_attachment(long object_index, long tag_index, long unknown34, long unknown38, short unknown3c);
-long contrail_create_for_attachment(long object_index, short marker_index, long tag_index);
-
 // Creates the lights, looping sounds, effects and contrails that the definition attaches to an object. The
 // tag groups tested are 'MGS2', 'lens' and 'tdtl' (kind 5, for which nothing is created here), 'effe',
 // 'cont', 'lsnd' and 'ligh'.
@@ -1213,12 +1175,6 @@ void __stdcall object_start_attachments(long object_index)
     }
 }
 
-bool object_find_location(long object_index, s_location *location);
-void object_dispatch_structure_loaded(long object_index);
-void objects_match_baked_lighting();
-void lights_connect_unattached();
-void havok_object_sync_body_placement(long object_index, bool position_unchanged, bool force);
-
 // Adds parentless objects to the new structure's clusters unless their placement is hidden.
 // Restores baked lighting and reconnects unattached lights after notifying the objects.
 // @retail 0xb6bb0
@@ -1259,13 +1215,7 @@ void objects_enter_structure_bsp()
     lights_connect_unattached();
 }
 
-bool __stdcall object_set_placement(long object_index, point3f const *position, vector3f const *forward,
-    vector3f const *up, s_location const *location, bool update, bool physics, bool force, bool keep_partition);
-
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-
 __declspec(noinline) void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 
 // Moves and turns the object so its marker matches the target position and orientation.
 // @retail 0xb92d0
@@ -1286,29 +1236,9 @@ void object_move_by_marker(long object_index, s_object_marker const *old_parent,
 
 #include "animation_state.h"
 #include "effects.h"
-void object_dispatch_adjust_placement(long *placement);
-long __stdcall object_allocate(short size);
-void __stdcall object_free(long index);
-bool object_memory_append(long index, long field, short size, long alignment);
 // The last output receives the animation tag index when both tags exist.
 bool object_get_lightmap_models(long index, long *render_model, long *arg_0e6cbc_2);
-void object_refresh_cluster_record(long index);
-bool object_dispatch_create(long index, long placement, long failed);
-void object_dispatch_finish_creation(long index);
-void object_dispatch_remove(long index);
 void object_set_variant(long index, string_handle name);
-void __stdcall object_choose_permutations(long index, dword mask);
-void __stdcall object_choose_tint_colors(long index, dword colors, color3f const *values);
-long object_get_damage_info(long index);
-bool __stdcall object_update_tint_colors(long index);
-void object_cancel_pose_blend(long index);
-void object_adjust_node_matrices(long index);
-void __stdcall object_physics_add_to_world(long index);
-void object_widgets_and_attachments_new(long index);
-void visibility_slots_release_object(long index);
-void object_list_insert(long index);
-long objects_are_connected_to_map();
-bool havok_object_type_can_have_component(long tag);
 
 struct s_entity_info
 {
@@ -1326,23 +1256,13 @@ struct s_entity_info
 		byte vehicle_data[0x20];
 	};
 };
-void object_release_scenario_name(long index);
-void object_store_velocities(long index, vector3f const *linear, vector3f const *angular, bool skip_update);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 #include "object_markers.h"
 struct s_scenario_object_placement;
 struct s_scenario_block;
 struct s_object_placement_data;
 struct s_effect_object_placement;
-long __stdcall object_new_from_placement(void *creation);
-extern long *g_object_indices_by_name;
-bool object_placement_build_from_scenario(s_scenario_block *palette, long type, long index,
-    s_scenario_object_placement const *datum, bool enabled, s_object_placement_data *data);
 bool simulation_object_can_create_here(s_effect_object_placement *data);
-void object_dispatch_place(long index, long datum);
-void object_claim_scenario_name(long object_index, short name_index);
 void __stdcall simulation_object_create_entities(long index);
-long object_find_by_identifier(long const *unique_id);
 void simulation_object_delete_keep_entity(long index);
 
 // Creates the object of a scenario placement, unless its name is in use, and replicates it.
@@ -1452,12 +1372,6 @@ long __stdcall simulation_object_create_from_scenario(s_entity_info *info)
 }
 
 struct s_havok_component;
-bool havok_component_any_rigid_body_active(s_havok_component *component);
-bool havok_component_main_rigid_body_movable(s_havok_component *component);
-void havok_component_object_matrix_get(s_havok_component *component, transform4x3f *result);
-void havok_component_rigid_body_linear_velocity_get(s_havok_component *component, long body, vector3f *velocity);
-void havok_component_rigid_body_angular_velocity_get(s_havok_component *component, long body, vector3f *velocity);
-void havok_component_apply_collision_damage(long index);
 
 // Copies position, orientation and velocity from the rigid body of an object, and notes whether it rests. An
 // object without active physics rests when its parent does, or always if it has none.
@@ -1537,12 +1451,6 @@ PRIVATE __forceinline void object_attachment_point(transform4x3f const *matrix, 
     result->y = matrix->forward.j * x + matrix->left.j * y + matrix->up.j * z + matrix->position.y;
     result->z = matrix->forward.k * x + matrix->left.k * y + matrix->up.k * z + matrix->position.z;
 }
-void object_physics_remove_from_world(long index);
-long object_get_root(long index);
-void object_request_late_update(long index);
-
-transform4x3f *object_node_transform(long object_index, short node_index);
-void dword_flag_set(dword *flags, long bit, bool value);
 
 // Attaches an object to a node of a parent, keeping its place in the world. It does nothing if the object has
 // a parent already, is held by another unit, or would become its own ancestor.
@@ -1608,8 +1516,6 @@ void __stdcall object_link_to_parent_node(long parent_index, long index, short n
     }
 }
 
-void object_move_by_marker(long index, s_object_marker const *old_parent, transform4x3f const *new_parent);
-
 // Attaches an object to a parent so that its marker meets the marker of the parent. Without a name for the
 // object's own marker, its origin goes there.
 // @retail 0xb8ee0
@@ -1637,9 +1543,6 @@ void __stdcall object_attach_by_markers(long parent_index, long parent_marker_na
     }
     object_link_to_parent_node(parent_index, index, (short)parent_marker.node_index);
 }
-
-void object_placement_set_defaults(void *data, long tag, long object, s_effect_owner const *owner);
-point3f *object_get_world_position(long object, point3f *result);
 
 // Creates the children listed by the model variant and attaches them at their markers.
 // Each new child gets bit 26, which object_detach_from_parent clears.

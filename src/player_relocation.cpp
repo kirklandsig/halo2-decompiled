@@ -5,13 +5,24 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-long object_get_root(long object_index);
-bool unit_request_by_type(long unit_index, long type);
-bool vehicle_can_relocate_with_player(long unit_index);
+#include "player_relocation.h"
+#include "object_queries.h"
+#include "unit_requests.h"
+#include "vehicles.h"
+#include "trigger_volumes.h"
+#include "radar_blips.h"
+#include "player_lifecycle.h"
+#include "player_interaction.h"
+#include "object_attachment.h"
+#include "object_memory_and_update.h"
+#include "object_transforms.h"
+#include "unit_object_type.h"
+#include "render_light_setup.h"
+#include "moving_platform_velocity.h"
+#include "havok_world.h"
+#include "simulation_entity_create.h"
+
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool detach);
-bool trigger_volume_contains_object(long object_index, long trigger_volume_index);
 
 // Requests an immediate exit if the biped has a parent. Tries to place the biped around the target's
 // root object or just above the supplied position. Returns false if there is no biped or placement fails.
@@ -76,9 +87,6 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long target_inde
 
 #include <math.h>
 
-struct s_motion_sensor_globals;
-extern s_motion_sensor_globals *g_motion_sensor_globals;
-
 /* The nine directions around a target object in which a place for the player is tried, in this order. */
 extern vector3f const g_player_teleport_offset_table[9] = {
     {1,0,0}, {0,1,0}, {0,-1,0},
@@ -90,25 +98,8 @@ extern vector3f const g_player_teleport_offset_table[9] = {
     {0.5773502588272095f,-0.5773502588272095f,-0.5773502588272095f}
 };
 
-void player_set_unit(long player_index, long unit_index);
-void players_update_dead_flags(void);
-void object_make_inactive(long unit_index);
-bool object_root_is_in_clusters(long object_index);
-void __stdcall object_relink_attached_lights(long object_index, long remove, long add, long siblings, bool flags);
-void object_refresh_cluster_record(long object_index);
-void __stdcall object_detach_by_type(long object_index);
-bool __stdcall object_move_to_clear_spot(long object_index, long ignore_index, point3f const *position,
-    point3f *result, real unknown, real radius, bool mode);
-real vector3f_normalize_get_length(vector3f *vector);
 __declspec(noinline) void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position,
     vector3f const *forward, vector3f const *up);
-bool object_get_platform_velocity(long object_index, vector3f *velocity, bool definition_flag_required);
-void object_store_velocities(long object_index, vector3f const *linear, vector3f const *angular, bool skip);
-void havok_object_set_velocity(long object_index, void *linear, void *angular, bool force);
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-void object_wake_with_parents(long object_index);
-void object_request_late_update(long object_index);
-void object_hide_or_show(long object_index, bool flag);
 
 static inline byte *attachment_object(long index)
 {

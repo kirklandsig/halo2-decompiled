@@ -6,6 +6,12 @@
 #include "havok_tree_shape.h"
 #include "havok_reference.h"
 #include <new>
+#include "havok_memory_pools.h"
+#include "havok_collision_cleanup.h"
+#include "multiplayer_score_tracking.h"
+#include "havok_scenery_map_setup.h"
+#include "havok_bsp_rigid_body.h"
+
 // @flags /O2 /arch:SSE /Gr
 
 struct s_havok_bsp_collection_base : c_havok_shape_collection
@@ -36,12 +42,6 @@ public:
  // This allocator slot takes a block size in bytes and a tag.
  virtual void *havok_shape_create_swept_child(long size, long tag) = 0;
 };
-extern bool g_havok_rebuilding_simulation;
-extern c_havok_reference_counted *g_havok_bsp_surface_shape;
-void __stdcall loading_progress_begin(char const *message);
-void loading_progress_end();
-void havok_scenery_map_rebuild();
-void havok_bsp_create_fixed_body();
 
 PRIVATE __forceinline long havok_bsp_get_surface_tree()
 {

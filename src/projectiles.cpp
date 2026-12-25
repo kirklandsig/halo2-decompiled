@@ -24,6 +24,46 @@
 #include <math.h>
 #include <string.h>
 
+#include "projectiles.h"
+#include "record_pool.h"
+#include "game_difficulty_table.h"
+#include "object_attachment.h"
+#include "moving_platforms.h"
+#include "vector_basis_and_quaternion.h"
+#include "effect_instances.h"
+#include "material_impact_response.h"
+#include "sound_play_requests.h"
+#include "structure_location.h"
+#include "vector3d_compression.h"
+#include "object_transforms.h"
+#include "object_velocity_change.h"
+#include "game_time_and_random.h"
+#include "actor_lifecycle.h"
+#include "simulation_event_senders.h"
+#include "render_light_setup.h"
+#include "collision_queries.h"
+#include "curve_tables.h"
+#include "fullscreen_passes.h"
+#include "object_memory_and_update.h"
+#include "ai_projectile_events.h"
+#include "simulation_entity_create.h"
+#include "random_fraction.h"
+#include "contrail_points.h"
+#include "object_widgets.h"
+#include "damage.h"
+#include "object_queries.h"
+#include "multiplayer_score_tracking.h"
+#include "vector_angle_and_perpendicular.h"
+#include "ai.h"
+#include "havok_world.h"
+#include "simulation_objects.h"
+#include "object_deletion.h"
+#include "polygon_clip_and_projection.h"
+#include "breakable_surface_destruction.h"
+#include "simulation_event_shots.h"
+#include "game_subsystem_callbacks.h"
+#include "object_base_type.h"
+
 #ifndef NUMBEROF
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 #endif
@@ -272,10 +312,7 @@ struct s_projectile_header
 #define PROJECTILE_DEFINITION_GET(tag) ((s_projectile_definition *)g_tag_instances[(tag) & 0xffff].bytes)
 
 #include "physics_globals.h"
-real game_lookup_difficulty_modifier(short column, short row);
-void object_detach_from_parent(long object_index);
 void projectile_advance_flight(long projectile_index, vector3f *displacement);
-bool object_move_with_platform(long projectile_index, vector3f *delta, bool unknown, vector3f *velocity);
 
 /* Row 10 of the difficulty table, which scales the speed of projectiles. Outside a campaign the second
    difficulty counts. */
@@ -716,25 +753,7 @@ s_projectile_material_response *__stdcall projectile_get_material_response(s_pro
 	return result;
 }
 
-extern vector3f *g_real_math_down3d;
-extern vector3f *g_real_math_zero_vector3d;
 extern short g_surface_material_none;
-long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-void material_effects_select_tags(long tag_index, bool ignore_distance, point3f const *point, c_surface_material_index element_index, c_surface_material_index entry_element_index,
-	long index, long variant, long *first_value04, long *second_value04, long *first_value, long *second_value,
-	long *first_value0c, long *second_value0c);
-long sound_play_at_position(s_sound_position const *position, real scale, long tag_index);
-void location_find_for_position(s_location *location, point3f const *point);
-dword vector3d_compress(vector3f const *vector);
-void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
-	s_location const *location, bool unknown);
-void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
-void __stdcall object_link_to_parent_node(long parent_index, long object_index, short node_index);
-vector3f *random_unit_vector(dword *seed, vector3f *result);
-void __stdcall actor_on_projectile_attached(long object_index, long actor_index);
-void simulation_event_send_projectile_attached(long object_index, long parent_index, point3f const *point, short node_index,
-	vector3f const *forward);
 
 /* The defaults of a new effect: no owner, object or tag, scales of 1 and gray tints. */
 PRIVATE inline void projectile_effect_parameters_initialize(s_effect_parameters *parameters)
@@ -1009,8 +1028,6 @@ void projectile_attach_at_impact(long projectile_index, long object_index, short
 	simulation_event_send_projectile_attached(projectile_index, object_index, point, node_index, location);
 }
 
-real vector3f_normalize_get_length(vector3f *v);
-
 /* Solves the high or low arc. If no arc works at the chosen speed, returns false with the minimum-speed
    arc. Only direction is required. Falls back to straight aim without positive gravity or for a target
    directly below. The repeated terms and their order match the original's code. */
@@ -1207,11 +1224,6 @@ struct s_collision_test_result
 	short surface_material_index;
 };
 
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
-real vector3f_normalize_get_length(vector3f *v);
-extern vector3f *g_real_math_left3d;
-
 /* Tests the center line first. If it misses and a player fired the projectile with a radius of at least
    0.0001 (+0xc8), tests parallel lines one radius to either side with different flags, stopping at a hit. */
 // @retail 0xfc030
@@ -1271,10 +1283,6 @@ bool projectile_path_has_collision(long projectile_index, point3f const *point, 
 		return false;
 	}
 }
-
-void effect_markers_from_impact(point3f const *point, vector3f const *direction, s_effect_marker *markers,
-	vector3f const *normal);
-long sound_play_request(s_sound_request const *request, long tag_index);
 
 /* Plays the effects and sounds of a projectile that detonates at a point on a material. effects_index is the
    projectile definition, index the material. */
@@ -1432,7 +1440,6 @@ void projectile_play_impact_effects(long definition_index, real scale_a, real sc
 }
 
 struct s_match_globals;
-extern s_match_globals *g_loaded_level_section;
 
 PRIVATE __forceinline real projectile_random_range(real lower, real upper)
 {
@@ -1578,10 +1585,6 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *data, lo
 	return true;
 }
 
-real curve_evaluate_periodic(short function_type, real input);
-real game_time_get_seconds(void);
-real magnitude3d(vector3f const *v);
-
 struct s_projectile_aim_angles
 {
 	real yaw;
@@ -1697,18 +1700,6 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 	*aim_point = aim_position;
 }
 
-void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
-bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, long ignore_unit_index);
-struct s_damage_owner;
-void object_get_owner(long object_index, s_damage_owner *owner);
-void __stdcall simulation_event_send_projectile_effect(long projectile_index, short *material_index, vector3f const *vector, dword flags);
-void __stdcall ai_report_projectile_event(long object_index, void const *data, short a, short b, long c);
-point3f *object_get_world_position(long object_index, point3f *result);
-real random_draw_fraction(dword *seed);
-void contrail_update(long contrail_index, bool detach, real dt);
-void object_widgets_new(long object_index);
-extern point3f *g_real_math_origin3d;
-
 /* The damage event of damage.cpp and its owner, with the fields that are used here. */
 struct s_damage_owner
 {
@@ -1738,11 +1729,6 @@ struct s_damage_event
 	byte attack_category;
 	byte unknown85[3];
 };
-
-void damage_event_initialize(s_damage_event *data, long definition_index);
-void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short hit_region_index, short region_entry_index,
-	vector3f const *impact_normal);
-long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_index);
 
 /* Detonations probe only downward for a surface. */
 vector3f const g_projectile_detonation_probe_table[1] = { { 0.0f, 0.0f, -1.0f } };
@@ -2006,25 +1992,6 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_c
 	ai_report_projectile_event(projectile_index, &position, 3, *(word *)(definition_bytes + 0xe4), 1);
 }
 
-void contrail_delete_points(long contrail_index);
-extern s_record_pool *g_contrails;
-s_object *object_try_get(long object_index, dword type_mask);
-real game_get_campaign_modifier(short row);
-real magnitude3d(vector3f const *v);
-vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
-bool sound_play_projectile_flyby(long local_player_index, long unit_index, long tag_index, s_location const *location,
-	point3f const *origin, vector3f const *direction);
-void __stdcall ai_on_projectile_impact(long object_index, long unknown);
-void object_store_velocities(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity,
-	bool unknown);
-void havok_object_set_velocity(long object_index, void *a, void *b, bool c);
-void object_wake_with_parents(long object_index);
-void object_request_late_update(long object_index);
-bool simulation_object_is_client_copy(long object_index);
-bool object_root_is_in_clusters(long object_index);
-void __stdcall object_relink_attached_lights(long object_index, long a, long b, long c, bool d);
-void object_refresh_cluster_record(long object_index);
-void __stdcall object_request_deletion(long object_index);
 void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_collision_test_result const *collision,
 	point3f *end_point, vector3f *displacement, long collision_count);
 
@@ -2374,15 +2341,6 @@ void projectile_advance_flight(long projectile_index, vector3f *displacement)
 		break;
 	}
 }
-
-real vector3f_angle_between(vector3f const *a, vector3f const *b);
-real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback);
-void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
-struct s_globals_element;
-s_globals_element *global_material_get_by_index(c_surface_material_index index);
-void breakable_surface_try_shatter(long unknown3c, long unknown59, s_damage_event *data, long unknown50);
-void simulation_event_send_projectile_impact(long projectile_index, vector3f const *direction, s_collision_test_result const *collision,
-	bool unknown, real scale_a, real scale_b);
 
 #define COLLIDED_OBJECT_TYPE(index) (((s_projectile_header *)g_object_headers->data)[(index) & 0xffff].object_type)
 
@@ -2838,11 +2796,6 @@ struct s_object_type_definition_view
 	void *self;
 	byte unknown8c[0xc8 - 0x8c];
 };
-
-void callback_empty();
-struct s_object_base_type_definition;
-extern s_object_base_type_definition g_object_type_base;
-extern s_object_type_definition_view g_object_type_projectile;
 
 /* The projectile object type: its name, tag group and size, its callbacks, then its base type and itself. */
 s_object_type_definition_view g_object_type_projectile =

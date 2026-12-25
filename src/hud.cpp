@@ -5,15 +5,14 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
-
-void *game_state_reserve_block(char const *name, char const *type, long size);
-void hud_state_allocate(void);
-void hud_nav_points_initialize();
-void motion_sensor_initialize(void);
-void new_hud_allocate_state(void);
-
-struct s_view_globals;
-extern s_view_globals *g_hud_visibility_flags;
+#include "hud.h"
+#include "game_state_memory.h"
+#include "hud_state_allocation.h"
+#include "hud_scripted_waypoints.h"
+#include "radar_blips.h"
+#include "new_hud_state_and_layouts.h"
+#include "hud_message_display.h"
+#include "interface.h"
 
 bool g_hud_tutorial_messages_disabled;
 bool g_4ee4c1;
@@ -29,13 +28,6 @@ struct s_hud_flags
 
 struct s_hud_state;
 struct s_nav_points;
-struct s_motion_sensor_globals;
-extern s_hud_state *g_hud_state;
-extern s_nav_points *g_hud_player_waypoints;
-extern s_motion_sensor_globals *g_motion_sensor_globals;
-
-long interface_globals_tag_at(short index);
-void new_hud_initialize_for_new_map(void);
 
 // @retail 0x19170f
 void hud_allocate_all_state(void)
@@ -66,11 +58,6 @@ void hud_reset_for_map(void)
 	memset(g_motion_sensor_globals, 0, 0xbc8);
 	new_hud_initialize_for_new_map();
 }
-
-void motion_sensor_sample_players(void);
-void new_hud_update(void);
-void __stdcall hud_nav_refresh_waypoint_visibility(long player_index);
-void hud_messages_update(long player_index);
 
 /* Messages and timed events share a sequence counter to order entries within a tick. */
 struct s_hud_state_view

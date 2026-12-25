@@ -7,6 +7,13 @@
 #include "data_array.h"
 #include "slot_handler.h"
 #include "ai_dialogue_requests.h"
+#include "vocalization_listeners.h"
+#include "object_queries.h"
+#include "game_time_conversion.h"
+#include "game_allegiances.h"
+#include "vocalization_requests.h"
+#include "squad_management.h"
+#include "ai_event_dispatch.h"
 
 /* the game globals (g_globals_tag), whose first block names the dialogue tag */
 struct s_cue_globals_view
@@ -69,13 +76,6 @@ struct s_cue_actor_view
 };
 
 struct s_object;
-struct s_audio_selection;
-s_object *object_try_get(long object_index, dword type_mask);
-long game_time_seconds_to_ticks(real seconds);
-bool game_is_team_hostile(short team_a, short team_b);
-bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_index, long record_index, s_audio_selection *selection_out, long *reply_record_index_out);
-void actor_blend_dialogue_animation(long actor_index, short channel, short value);
-void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, bool filter, s_ai_unit_event *event);
 
 PRIVATE __forceinline s_cue_record *cue_record_get(long index)
 {

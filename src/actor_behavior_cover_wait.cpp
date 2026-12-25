@@ -11,6 +11,21 @@
 #include "path_point_positions.h"
 #include "unit_weapon_views.h"
 
+#include "actor_behavior_cover_wait.h"
+#include "vocalization_selection.h"
+#include "actor_behavior_x87.h"
+#include "actor_behavior_suppressive_fire.h"
+#include "actor_behavior_deploy_weapon.h"
+#include "character_tag_accessors.h"
+#include "actor_path_movement.h"
+#include "actor_path_planning.h"
+#include "actor_threat_assessment.h"
+#include "unit_actions.h"
+#include "game_time_conversion.h"
+#include "actor_unit_management.h"
+#include "x87_round.h"
+#include "ai.h"
+
 /* The state of the wait on a perch (0xa). */
 struct s_slot_0a
 {
@@ -40,14 +55,10 @@ struct s_slot_0b
 	byte unknown14[0x40 - 0x14];
 };
 
-short actor_behavior_find_level(long owner_index, short type);
-short __stdcall actor_behavior_suppress_priority(long actor_index);
-
 short __stdcall actor_behavior_cover_wait_priority(long actor_index);
 short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slot, bool active);
 bool __stdcall actor_behavior_cover_wait_move(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_support_ally_start(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_release_object(long actor_index, s_slot *slot, long index);
 void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slot);
 
 /* The cover settings of the actor's character, as actor_get_character_cover_settings returns them. */
@@ -57,20 +68,12 @@ struct s_character_cover_thresholds
 	real proximity_distance;
 };
 
-void *actor_get_character_cover_settings(long actor_index);
-void actor_reset_movement_goal(long index);
-bool actor_has_arrived(long index);
-
-short actor_get_target_threat_level(s_actor_view *actor);
-
 /* A unit's pose mode, returned by value as a struct to match the original's code. */
 struct s_unit_action_state
 {
 	short value;
 	s_unit_action_state(short state) : value(state) {}
 };
-s_unit_action_state unit_action_get_pose_mode(long unit_index);
-long game_time_seconds_to_ticks(real seconds);
 
 // Arrival outside pose mode 5 ends the wait. In that pose, after a delay of up to half a second, threat
 // level 10 or higher makes the actor give up the perch and redraw both timers. Otherwise the 3 to 5 second
@@ -138,8 +141,6 @@ short __stdcall actor_behavior_cover_wait_priority(long actor_index)
 	}
 	return result;
 }
-
-static __forceinline long real_to_long(real value);
 
 // Resets the actor's movement and draws the times of the wait: 3 to 5 seconds, after a first delay of up to
 // half a second.

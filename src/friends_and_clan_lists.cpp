@@ -24,6 +24,22 @@
 #include "online_task_screen.h"
 #include "player_slot_sign_in.h"
 
+#include "record_pool.h"
+#include "player_slot_state.h"
+#include "session_local_users.h"
+#include "online_task_results.h"
+#include "unicode_characters.h"
+#include "window_manager.h"
+#include "widget_buttons_and_text.h"
+#include "online_presence.h"
+#include "online_messages.h"
+#include "online_message_entry.h"
+#include "unicode_strings.h"
+#include "player_slots.h"
+#include "online_teams.h"
+#include "recent_players_cache.h"
+#include "array_sort.h"
+
 /* This holds the user's clan record (see s_friend_request_data). */
 struct s_friend_request
 {
@@ -128,16 +144,7 @@ s_online_player_data_globals g_online_player_data =
 	NONE, NULL, NULL, NULL, NULL, NULL, NONE, NONE, NONE, 0, NONE, NONE, NONE
 };
 
-void player_slot_send_session_record(long gamepad_index);
-void player_slot_refresh_clan(long index);
-void player_slot_on_task_close(void *a);
-bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
 void online_get_title_name(DWORD title_id, WCHAR *name, long name_length);
-HRESULT online_task_continue(s_online_operation_record *task);
-void online_task_close(long task_index);
-bool online_is_logged_on();
-dword online_result_get_error_string(dword key);
-void unicode_string_copy(word *destination, const word *source, long maximum_count);
 c_ui_screen *__stdcall online_task_screen_load(s_screen_parameters *parameters);
 void clan_identity_cache_clear();
 
@@ -261,8 +268,6 @@ void __stdcall online_task_screen_end_clan_edit(c_online_task_screen *screen)
 	clan_identity_cache_clear();
 }
 
-long ui_definition_get_screen_tag(long screen_id);
-
 /* Builds the screen. The tag of its definition is looked up and not used, to match the original's code. */
 void c_online_task_screen::v18(void *parameters)
 {
@@ -380,8 +385,6 @@ void c_online_task_screen::set_description(long string_handle)
 	if (text)
 		text->widget_text_set_from_screen(string_handle);
 }
-
-void widget_text_show_block_string(long block_index, long index, c_label_widget_base *widget);
 
 // @retail 0x1a3003
 void c_online_task_screen::set_title_from_block(long block_index, long index)
@@ -743,8 +746,6 @@ void clan_rank_get_name(long state, word *buffer)
 	ui_definition_get_string(string_handle, buffer);
 }
 
-DWORD online_friend_flags_get_state(dword flags);
-
 /* Turns an entry of the friends or the clan members list back into a friend of the online service. */
 // @retail 0x1a3555
 void friend_get_online_friend(s_friend const *player, XONLINE_FRIEND *result)
@@ -828,11 +829,6 @@ void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *is_pl
 }
 
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
-
-long online_presence_task_new(DWORD controller_index);
-void online_presence_add(long task_index, DWORD group_id, DWORD user_count, XUID *users);
-void online_presence_submit(long task_index);
-void online_presence_task_clear(long task_index);
 
 /* Asks the online service for the presence of everyone on the two lists, the friends as the group 'frnd' and
    the clan members as the group 'clan'. */
@@ -943,11 +939,6 @@ void friends_lists_request_presence()
 
 struct s_named_entry;
 
-void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entries, long *count);
-const char *online_message_get_sender(s_named_entry *entry);
-void ascii_string_to_unicode(const char *source, word *destination, long maximum_count);
-void unicode_string_snprintf(word *buffer, long maximum_count, const word *format, ...);
-
 static inline XUID *message_entry_get_xuid(s_entry *entry)
 {
 	XUID *xuid = NULL;
@@ -1016,8 +1007,6 @@ long players_list_add_message_senders(XUID const *excluded, long excluded_count)
 	}
 	return added_count;
 }
-
-short online_friends_get_latest(long task_index, XONLINE_FRIEND *friends);
 
 static inline XUID const *online_friend_get_xuid(XONLINE_FRIEND const *friend_record)
 {
@@ -1109,11 +1098,7 @@ void friends_list_update()
 }
 
 struct s_player_identity;
-bool player_slot_get_identity(long index, s_player_identity *identity);
-long online_friends_enumerate(DWORD controller_index);
-long online_team_members_enumerate(long controller_index, XUID const *team);
 long network_clock_now(void);
-bool player_configuration_cache_next_recent_player(s_recent_player *player, long *iterator);
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_window_manager_time_ms;
 #endif
@@ -1197,7 +1182,6 @@ void friends_lists_create(long controller_index)
 }
 
 typedef bool (__stdcall *t_compare_function)(const void *, const void *, const void *);
-void array_quicksort(void *elements, unsigned long count, unsigned long element_size, t_compare_function compare, const void *context);
 
 static inline s_friend_player *clan_member_reference_get_player(void const *reference)
 {
@@ -1332,10 +1316,7 @@ void clan_members_sort()
 	}
 }
 
-void player_slot_get_online_user(long player, dword *out);
-bool player_slot_live_tasks_pending(long index);
 long network_clock_elapsed(long time);
-void online_team_members_enumerate_get_results(long task_index, DWORD *count, XUID *members);
 void online_team_member_get_details(long task_index, XUID const *user_id, XONLINE_TEAM_MEMBER *member);
 
 /* Lists other clan members and invitation senders. Once the slot's tasks finish, a missing clan record
@@ -1458,8 +1439,6 @@ void clan_members_update()
 	if (g_online_player_data.clan_members_list->actual_count != previous_count)
 		friends_lists_request_presence();
 }
-
-void online_presence_get_latest(long task_index, DWORD group_id, DWORD count, XONLINE_PRESENCE *presences);
 
 /* Shared entries use the friend's session, title, state data and flags plus clan flag bits 5 and 8 to 31.
    For a user on only one list, a friend request (0x30) on the friends list or a clan invitation (0xc00)

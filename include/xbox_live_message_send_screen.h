@@ -101,12 +101,6 @@ typedef char assert_message_send_screen_list[(offsetof(c_xbox_live_message_send_
 typedef char assert_message_send_screen_opener[(offsetof(c_xbox_live_message_send_screen, opener) == 0xa50) ? 1 : -1];
 
 c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, long type, bool to_gamertag);
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type1(s_screen_parameters *parameters);
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type2(s_screen_parameters *parameters);
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type1_to_gamertag(s_screen_parameters *parameters);
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type2_to_gamertag(s_screen_parameters *parameters);
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type3(s_screen_parameters *parameters);
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type4(s_screen_parameters *parameters);
 void xbox_live_message_send_record_voice(s_controller_reference **controller);
 
 #endif

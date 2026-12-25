@@ -5,9 +5,12 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "bitmap_sequences.h"
-
-long new_hud_get_layout_size(long mode);
-bool new_hud_is_alternate_style(long local_player_index);
+#include "new_hud_bitmap_and_sound.h"
+#include "new_hud_state_and_layouts.h"
+#include "new_hud_player_style.h"
+#include "sound_playback.h"
+#include "sound_play_requests.h"
+#include "object_looping_sound_playback.h"
 
 struct s_new_hud_bitmap_widget
 {
@@ -88,11 +91,6 @@ void new_hud_get_widget_bitmap(long local_player_index, s_new_hud_bitmap_widget 
 		}
 	}
 }
-
-void sound_playback_fade_out(long sound_index);
-long sound_play_nonspatial(real scale, long tag_index);
-long looping_sound_create(long tag_index, long object_index, real value);
-word *object_looping_sound_request_stop(long datum_index);
 
 struct s_interface_sound_reference
 {

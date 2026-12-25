@@ -6,6 +6,7 @@
 #include "globals.h"
 #include "ui_definition.h"
 #include "game_variant_settings.h"
+#include "record_pool.h"
 
 /* Finds the game variant settings tag of the current game mode, or NULL when the mode has none. */
 // @retail 0x236a7f

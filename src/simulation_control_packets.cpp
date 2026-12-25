@@ -8,6 +8,20 @@
 #include "mouse_aim.h"
 #include <string.h>
 
+#include "simulation_control_packets.h"
+#include "unit_weapon_queries.h"
+#include "unit_object_type.h"
+#include "simulation_entity_create.h"
+#include "object_attachment.h"
+#include "object_queries.h"
+#include "simulation_objects.h"
+#include "radar_blips.h"
+#include "simulation_control_from_actor.h"
+#include "player_lifecycle.h"
+#include "simulation_entity_object.h"
+#include "simulation_object_correction_choice.h"
+#include "simulation_object_motion.h"
+
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 /* For a vehicle, occupant is the unit that steers and driver is the unit that controls the weapons. */
@@ -43,8 +57,6 @@ static inline s_control_unit_view *control_unit_get(long object_index)
 	return ((s_control_unit_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
-
 /* Follow the attachments to the root unit. Only its gunner gets the root's two weapons.
    For any other rider the caller's weapon slots stay unchanged. */
 // @retail 0x82b70
@@ -70,8 +82,6 @@ void gunner_get_vehicle_weapons(long object_index, long *weapons)
 		}
 	}
 }
-
-long unit_get_last_gunner(long unit_index);
 
 static __forceinline long object_query_weapon(s_control_unit_view *unit, short slot)
 {
@@ -112,11 +122,6 @@ void __stdcall gunner_get_mounted_turret_weapons(long object_index, long *weapon
 		}
 	}
 }
-
-point3f *object_get_world_position(long object_index, point3f *result);
-void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
-void object_root_read_velocities(long object_index, vector3f *linear, vector3f *angular);
-long simulation_object_get_received_entity(long index);
 
 struct s_player_object_motion
 {
@@ -298,8 +303,6 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
   simulation_aim_target_to_entity(source, &result->relevance);
 }
 
-bool motion_sensor_object_moving(long object_index);
-
 // The unit supplies the current weapon slots and zoom unless the player requests a change.
 // A weapon choice must match the unit's weapon set, and the two hands cannot use the same slot.
 // @retail 0x823d0
@@ -341,15 +344,7 @@ void simulation_control_from_player_action(s_weapon_activity_result *output, con
 
 #include <math.h>
 
-void simulation_control_from_actor_state(const byte *input, s_weapon_activity_result *output, long object_index);
-
-struct s_player_action;
-void player_action_initialize(s_player_action *action);
 void simulation_aim_target_to_object(const s_object_relevance_result *source, s_object_relevance_source *result);
-
-struct s_unit_control_input;
-void unit_control_state_set_defaults(s_unit_control_input *state);
-long simulation_entity_get_object(long index);
 
 // The actor uses the same transmitted direction for facing, aiming and looking.
 // The packet carries no vertical throttle, so the unit receives zero on that axis.
@@ -403,10 +398,6 @@ void simulation_control_to_actor_state(const s_weapon_activity_result *input, s_
   }
  }
 }
-
-long __stdcall simulation_object_choose_correction(long object_index, long mode, const point3f *position);
-void simulation_object_correct_motion(long selection, long object_index, const vector3f *linear, long mode,
- const point3f *position, const vector3f *forward, const vector3f *up, const vector3f *angular);
 
 // The update applies to the player's living unit or the vehicle it drives. The object must have
 // no parent. Mode 2 identifies motion from the player's machine and rejects large position errors.

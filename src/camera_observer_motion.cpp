@@ -16,14 +16,23 @@
 #include "vector_magnitudes.h"
 #include "matrix_transform.h"
 #include "axis_rotation.h"
-real magnitude3d(vector3f const *v);
 
-extern real g_camera_default_fov;
-extern real g_camera_minimum_fov;
-extern real g_camera_maximum_fov;
-extern real g_camera_maximum_distance;
-
-extern real g_camera_observer_time_step;
+#include "fullscreen_passes.h"
+#include "view_limits.h"
+#include "resource_requests.h"
+#include "matrix4x3.h"
+#include "orthonormal_vectors.h"
+#include "real_math_validity.h"
+#include "polygon2d_geometry.h"
+#include "frustum_projection.h"
+#include "visibility_query.h"
+#include "structure_location.h"
+#include "vector_dominant_axis.h"
+#include "matrix_products.h"
+#include "polygon_clip_and_projection.h"
+#include "motion_smoothing.h"
+#include "collision_queries.h"
+#include "render_visibility_lists.h"
 
 /* The view moves in six channels: position, offset, screen offset, distance, field of view and orientation.
    The first table has the number of values of each channel in the curves, the second in the state, where the
@@ -172,8 +181,6 @@ void camera_observer_step_velocity(long player_index)
 		++channel;
 	}
 }
-
-vector3f *matrix4x3_rotation_between(transform4x3f const *a, transform4x3f const *b, vector3f *out);
 
 PRIVATE inline void camera_basis_cross_product(vector3f const *a, vector3f const *b, vector3f *result)
 {
@@ -382,9 +389,6 @@ bool camera_transition_time_is_valid(real value)
 	return false;
 }
 
-bool vectors_are_orthonormal(vector3f const *forward, vector3f const *up);
-bool vector3f_is_finite(vector3f const *vector);
-
 /* an s_observer_command, as the checks read it */
 struct s_checked_camera_command
 {
@@ -416,8 +420,6 @@ bool camera_command_is_valid(s_checked_camera_command const *placement)
 }
 
 struct s_observer_command;
-struct s_camera_command_defaults_view;
-void camera_command_set_defaults(s_camera_command_defaults_view *state);
 
 #define CAMERA_PLACEMENT_CLAMP(value, minimum, maximum) \
 	((value) = (value) < (minimum) ? (minimum) : (value) > (maximum) ? (maximum) : (value))
@@ -585,9 +587,6 @@ struct s_visibility_window_outline
 	point2f *points;
 };
 
-short polygon2d_clip_to_polygon(short count, point2f const *points, short clip_count,
-	point2f const *clip, short capacity, point2f *output, real epsilon);
-
 // Clips a portal's outline to a window and tells whether at least three corners are left. The branch for NONE
 // never runs, as polygon2d_clip_to_polygon does not return it.
 // @retail 0x173380
@@ -743,10 +742,6 @@ struct s_visible_cluster_collection
 
 struct s_view_frustum;
 struct s_frustum_camera_view;
-struct s_cluster_visibility_bits_view;
-bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identifier, box2f const *rectangle, s_view_frustum *result);
-void cluster_get_visible_clusters(short index, s_cluster_visibility_bits_view const *table, dword *output);
-bool __stdcall visibility_cluster_sort_compare(long a, long b, void const *context);
 #include "array_sort.h"
 
 // Lists all clusters that may be seen from a cluster, by the visibility bits stored with the level, each with
@@ -1022,8 +1017,6 @@ void camera_view_update_projection(s_view_setup *view)
 	view->deviation = magnitude3d(&difference);
 }
 
-void location_find_for_position(s_location *location, point3f const *point);
-
 // Fills a view from a position and axes, with the default field of view and a 4 to 3 screen.
 // @retail 0x1726d0
 void camera_view_build_from_axes(s_view_setup *view, point3f const *position, vector3f const *forward, vector3f const *up)
@@ -1061,9 +1054,6 @@ struct s_portal_view_context
 		point3f position;
 	} *origin;
 };
-
-short vector3f_get_dominant_axis(vector3f const *v);
-bool polygon2d_is_point_inside(point2f const *points, short count, point2f const *point, real epsilon);
 
 // Tells whether the view's origin, moved straight onto a portal's plane, lies inside the portal. The test
 // leaves out the axis that the plane faces most. The side is computed this way to match the original's code.
@@ -1193,8 +1183,6 @@ struct c_empty_bounds_initializer
 };
 static c_empty_bounds_initializer initialize_empty_bounds;
 #endif
-int __stdcall matrix4x3_apply_to_point_array(transform4x3f const *matrix, long count, point3f const *source, point3f *destination);
-long polygon_clip_to_plane(plane3f const *plane, bool keep_inside, real tolerance, long point_count, point3f const *points, long maximum_count, point3f *out);
 
 struct s_portal_point_pool
 {
@@ -1309,8 +1297,6 @@ struct s_cluster_portal_list_view
 	short const *portals;
 	byte unknown94[0xb0 - 0x94];
 };
-
-void box2f_include_points(box2f *bounds, point2f const *points, long count);
 
 /* the end of s_pool as visibility_flood_through_portals reads it: the used count and the points after it */
 struct s_window_point_storage
@@ -1487,9 +1473,6 @@ struct s_segment_collision
     short material;
     byte field_26[0x5c - 0x26];
 };
-struct s_collision_test_result;
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-    long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 
 // Writes the clear fraction on a hit and returns false on a miss. The narrow test skips fog planes
 // when the starting point is inside fog.
@@ -1659,7 +1642,6 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 	*distance *= fraction;
 }
 
-void cluster_predict_adjacent_resources(long cluster_index);
 double g_camera_height_adjustment_guard = -3.4028234663852886e+38;
 
 /* The point or vector is scaled by the matrix's scale, when that is not 1, and turned by its axes; the point

@@ -6,6 +6,7 @@
 #include "globals.h"
 #include "network_socket.h"
 #include <xtl.h>
+#include "transport_endpoint_allocate.h"
 
 typedef char assert_transport_endpoint_size[(sizeof(s_transport_endpoint) == 8) ? 1 : -1];
 

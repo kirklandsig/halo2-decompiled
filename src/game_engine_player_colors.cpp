@@ -5,6 +5,7 @@
 #include "globals.h"
 #include "game_engine_shared_rules.h"
 #include "player_team_colors.h"
+#include "game_engine_player_colors.h"
 
 // Fills all four colors even if the unit will not use them. Teams 0 through 7 supply the first color in
 // team games. With team_index set to NONE, the first two colors are white.

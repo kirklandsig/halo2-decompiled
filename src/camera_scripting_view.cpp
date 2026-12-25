@@ -8,6 +8,12 @@
 #include "real_math_types.h"
 
 #include <string.h>
+#include "camera_scripting_view.h"
+#include "object_queries.h"
+#include "camera_lifecycle.h"
+#include "character_physics_walking.h"
+#include "cutscene_state.h"
+#include "view_limits.h"
 
 // Finds the next occupied slot, starting at the first for NONE. The high half of the returned index
 // comes from the record so it identifies the current occupant of the slot.
@@ -59,9 +65,6 @@ long data_last_index(s_record_pool *data)
 	return result;
 }
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-
 /* the part of the scripted camera's state that camera_scripting_get_first_person_unit reads; mode 4 is the
    view through the eyes of a unit */
 struct s_camera_scripting_object_view
@@ -72,9 +75,6 @@ struct s_camera_scripting_object_view
 	byte unknown04[0x3c - 0x4];
 	long object_index;
 };
-
-struct s_unknown_78;
-extern s_unknown_78 *g_camera_scripting_globals;
 
 // Returns the unit through whose eyes the scripted camera looks, or NONE.
 // @retail 0x16c2b0
@@ -87,8 +87,6 @@ long camera_scripting_get_first_person_unit(void)
 		result = state->object_index;
 	return result;
 }
-
-extern transform4x3f *g_real_math_identity_matrix4x3;
 
 /* the field of an object that tells how far its node matrices are from its start */
 struct s_object_matrix_offset_view
@@ -135,12 +133,6 @@ struct s_cutscene_active_view
 	byte unknown0[5];
 	bool active;
 };
-
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
-extern real g_camera_default_fov;
-extern real g_camera_minimum_fov;
-extern real g_camera_maximum_fov;
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 

@@ -2,10 +2,9 @@
 // Havok (third-party physics library): the type descriptor of capsule shapes. It names the descriptor it
 // derives from, the callbacks for capsule descriptions, and the size of such a description, 0x30 bytes.
 #include "havok_type_descriptor.h"
+#include "havok_rounded_shape_types.h"
 
 extern descriptor_callback const g_havok_capsule_callback_table[6];
-struct s_havok_rounded_shape_type;
-extern s_havok_rounded_shape_type g_havok_rounded_shape_type;
 
 struct s_havok_capsule_type
 {

@@ -3,6 +3,11 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "map_physics_shapes.h"
+#include "map_tags_and_load_progress.h"
+#include "collision_model_shapes.h"
+#include "vehicle_sphere_shapes.h"
+#include "physics_model_shapes.h"
 
 struct s_tag_iterator
 {
@@ -28,11 +33,6 @@ struct s_part_table
     void construct_shapes();
     c_part *get_shape(long index);
 };
-
-long cache_list_find_next(s_tag_iterator *iterator);
-void collision_model_construct_shapes(long tag_index);
-void vehicle_construct_sphere_shapes(void *vehicle_physics);
-void physics_model_construct_shapes(long tag_index, bool restore);
 
 // Biped and creature tags store the same sphere and capsule tables at different offsets.
 // Collision models, physics models and vehicles each have their own shape layout.

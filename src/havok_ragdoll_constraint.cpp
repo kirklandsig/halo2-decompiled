@@ -3,6 +3,7 @@
 // tell the solver how much space to reserve for operations and results.
 
 #include "havok_constraint_types.h"
+#include "havok_ragdoll_constraint.h"
 
 // The import callback in g_havok_ragdoll_callback_table updates an existing joint.
 // @retail 0x3128e0

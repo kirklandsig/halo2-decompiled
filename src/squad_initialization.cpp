@@ -5,13 +5,9 @@
 #include "globals.h"
 #include "squads.h"
 #include <string.h>
-
-void __stdcall squad_group_initialize_orders(long group_index, dword *handled_groups);
-void __stdcall squad_set_orders(long squad_index, short order_index, long is_own_order);
-bool squad_can_activate(long squad_index);
-void squad_update_statistics(long squad_index);
-void squad_update_activation(void);
-void clump_regroup_all(void);
+#include "squad_initialization.h"
+#include "squad_management.h"
+#include "ai_clumps.h"
 
 // On the first call (flag 4), initializes the group first. A valid scenario order takes precedence.
 // Only a squad still without orders inherits the group's order here. Each call sets or clears the binding

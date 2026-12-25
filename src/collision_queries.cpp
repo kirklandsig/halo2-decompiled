@@ -14,6 +14,29 @@
 #include "vector_products.h"
 #include "normalize3d.h"
 
+#include "collision_object_containment.h"
+#include "object_queries.h"
+#include "breakable_surface_groups.h"
+#include "structure_cluster_portals.h"
+#include "matrix_products.h"
+#include "collision_bsp_queries.h"
+#include "collision_cluster_trace.h"
+#include "object_transforms.h"
+#include "collision_model_segment_trace.h"
+#include "damage.h"
+#include "structure_location.h"
+#include "breakable_surface_state.h"
+#include "collision_queries.h"
+#include "render_light_setup.h"
+#include "matrix4x3.h"
+#include "collision_bsp_shapes.h"
+#include "bipeds.h"
+#include "ctf_assault.h"
+#include "character_physics_walking.h"
+#include "collision_shape_tests.h"
+#include "polygon_clip_and_projection.h"
+#include "fullscreen_passes.h"
+
 #define FLAG(bit) (1 << (bit))
 #define TEST_FLAG(flags, bit) (((flags) & FLAG(bit)) != 0)
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
@@ -257,9 +280,6 @@ struct s_lookup
 struct s_table_holder;
 void *collision_model_object_resolve_bsp_key(s_table_holder *holder, dword position);
 
-bool collision_model_is_point_inside(s_lookup *lookup, point3f const *point);
-bool object_or_parent_hidden(long object_index);
-
 // Tells whether a point lies inside the collision model of an object, of its children or of the objects that
 // follow it in the list. skip_test leaves out the tests of the flags and of the bounding sphere, for those
 // that follow too.
@@ -303,9 +323,6 @@ bool __stdcall collision_point_inside_objects(long object_index, bool skip_test,
 	} while (object_index != NONE);
 	return false;
 }
-
-struct s_slot_entry_list;
-extern s_slot_entry_list *g_structure_collision_bsp;
 
 /* the part of a collision result that tells which BSP was hit; position is the packed key of an object's
    BSP */
@@ -372,10 +389,6 @@ inline void *collision_reference_get_data(s_collision_reference const *reference
 	}
 	return result;
 }
-
-struct s_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
-point3f *matrix4x3_unapply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
 
 struct s_collision_geometry_instance;
 struct s_collision_instances_view
@@ -627,12 +640,6 @@ struct s_object_cluster_iterator
 struct s_bsp3d;
 inline dword collision_flags_to_test_flags(dword flags);
 word collision_flags_to_object_flags(dword flags);
-bool collision_bsp_trace_segment(dword test_flags, s_slot_entry_list *bsp, s_collision_bsp_test_vector_result *result, real maximum_t,
-	long maximum_leaf_count, byte const *intact_surface_mask, point3f const *point, vector3f const *vector);
-bool collision_trace_cluster_instances(long cluster_index, point3f const *point, vector3f const *vector, dword flags,
-	dword test_flags, s_collision_test_result *result);
-long cluster_first_collidable_object(long cluster_index, s_object_cluster_reference **reference, s_object_cluster_iterator *iterator);
-long cluster_next_collidable_object(s_object_cluster_reference **reference, s_object_cluster_iterator *iterator);
 bool __stdcall collision_trace_object_chain(long object_index, bool a, dword flags, dword test_flags, point3f const *point,
 	vector3f const *vector, long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 
@@ -655,10 +662,6 @@ struct s_lookup_ray_result
 	short item;
 	s_lookup_ray_hit_ad hit;
 };
-
-bool collision_model_trace_segment(s_lookup *lookup, long flags, point3f const *point,
-	vector3f const *direction, s_lookup_ray_result *result);
-short *object_lookup_model_material(long object_index, long region_index, short *material);
 
 // Tests a line against an object, its children and the objects that follow it in the list, and changes the
 // result for each nearer hit. The material comes from the object's model. When a is true, the whole list
@@ -714,9 +717,6 @@ done:
 }
 
 struct s_biped_ground_collision;
-struct s_location;
-extern short g_scenario_loaded_structure;
-void location_find_for_position(s_location *location, point3f const *point);
 
 PRIVATE inline void collision_location_set_none(s_collision_location *location)
 {
@@ -759,15 +759,9 @@ bool collision_trace_single_object(long flags, s_biped_ground_collision *output,
 	return found;
 }
 
-struct s_location;
-void location_find_for_position(s_location *location, point3f const *point);
-
-extern short g_scenario_loaded_structure;
 extern short g_surface_material_none;
-extern byte *g_breakable_surface_state;
 #include "cluster_marks_storage.h"
 #include "instance_marks_storage.h"
-extern s_bsp3d *g_structure_bsp3d;
 
 static inline long collision_leaf_cluster(long leaf_index)
 {
@@ -1163,9 +1157,6 @@ done:
 	return result;
 }
 
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
-
 /* Written this way to match the original's code. */
 __declspec(noinline) bool collision_trace_between_points(long flags, point3f const *point0, point3f const *point1, long ignore_object_index,
 	long ignore_unit_index, s_collision_test_result *result);
@@ -1182,9 +1173,6 @@ bool collision_trace_between_points(long flags, point3f const *point0, point3f c
 	vector.k = point1->z - point0->z;
 	return collision_trace_line(flags, point0, &vector, ignore_object_index, ignore_unit_index, result);
 }
-
-bool collision_trace_instance(long object_index, dword flags, dword test_flags, point3f const *point, vector3f const *vector,
-	s_collision_test_result *collision);
 
 /* Written this way to match the original's code. */
 __declspec(noinline) bool collision_test_vector_object(dword flags, s_collision_test_result *collision,
@@ -1213,8 +1201,6 @@ bool collision_test_vector_object(dword flags, s_collision_test_result *collisio
 	location_find_for_position((s_location *)&collision->end_location, &collision->point);
 	return found;
 }
-
-real vector3f_normalize_get_length(vector3f *v);
 
 /* Moves a point toward another until something is in the way, and stops 0.01 units before that. Returns
    false, without a result, if the place of the hit is in no cluster. The query leaves out bipeds whose body
@@ -1256,22 +1242,12 @@ bool collision_move_point_until_blocked(point3f const *from, point3f const *to, 
 	return moved;
 }
 
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-byte *breakable_surface_intact_mask(long index);
 /* what a sphere touches in a BSP: surfaces, edges, vertices and leaves, at most 256 of each */
 struct s_bsp_index_list { long count; long indices[256]; };
 struct s_bsp_sphere_hits
 {
     s_bsp_index_list field_0, field_404, field_808, touched_leaves;
 };
-bool collision_bsp_sphere_gather_hits(s_bsp3d const *bsp, short count, dword const *mask,
-    point3f const *point, real radius, s_bsp_sphere_hits *hits);
-struct s_collision_bsp_feature_hits;
-struct s_collision_bsp_geometry;
-struct s_collision_shape_buffer;
-void collision_bsp_expand_sphere_hits(s_collision_bsp_feature_hits const *hits, s_collision_bsp_geometry const *source,
-    transform4x3f const *matrix, real height, real thickness,
-    long object_index, long position, s_collision_shape_buffer *collection);
 
 PRIVATE __forceinline void sweep_transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
@@ -1395,13 +1371,6 @@ bool collision_trace_instance(long instance_index, dword flags, dword test_flags
     }
     return found;
 }
-
-void __stdcall biped_get_collision_capsule(long object_index, point3f *center, real *height, real *radius);
-struct s_line_list;
-void collision_add_vertical_capsule(real height, real radius, s_line_list *list, long a, long b, long c,
-    byte d, byte e, point3f const *position, short f);
-bool __stdcall collision_model_gather_sphere_hits(s_lookup *lookup, point3f const *point, real radius,
-    real height, real thickness, s_collision_shape_buffer *collection);
 
 // Adds the shapes of an object, of its children and of the objects that follow it in the list, as far as they
 // lie within a sphere. A biped gives its capsule; a vehicle, scenery, machine, control or crate gives its
@@ -1601,11 +1570,6 @@ struct s_collision_shape_collection
 	byte field_8[0x4c00];
 	s_prism prisms[256];
 };
-bool collision_trace_shapes(s_shapes const *shapes, point3f const *start,
-	vector3f const *direction, s_ray_shape_result *result);
-
-real *plane_unproject_point(real const *plane, real const *point, short axis, byte side, real *out);
-real magnitude3d(vector3f const *v);
 
 // Fits a sphere by tracing from its center against nearby shapes. The new center is the average of the
 // free segments' midpoints and the radius is half the shortest segment. A nonpositive radius or no

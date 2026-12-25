@@ -11,6 +11,22 @@
 #include "object_tag_definitions.h"
 #include "axis_rotation.h"
 
+#include "actor_behavior_flee_projectile.h"
+#include "vocalization_selection.h"
+#include "render_light_setup.h"
+#include "ai_clump_iterators.h"
+#include "pathfinding_surfaces.h"
+#include "unit_object_type.h"
+#include "unit_requests.h"
+#include "simulation_entity_create.h"
+#include "view_projection_and_weather.h"
+#include "unit_animation_access.h"
+#include "character_tag_accessors.h"
+#include "actor_targeting.h"
+#include "actor_grenade_preparation.h"
+#include "ai_path_locations.h"
+#include "unit_animation_control.h"
+
 /* The state of the behavior: the ticks left, and the direction to run in (point). */
 struct s_slot_0c_state
 {
@@ -27,12 +43,6 @@ struct s_unit_0c_view
 	byte unknown000[0x346];
 	short actions_offset;
 };
-
-real vector3f_normalize_get_length(vector3f *v);
-bool path_can_use_ground_contact(long object_index);
-long pathfinding_get_current_block(void);
-void unit_begin_wandering(long unit_index);
-bool unit_request_by_type(long unit_index, long type);
 
 short g_actor_behavior_flee_projectile_done = -1;
 short g_actor_behavior_flee_projectile_continue = -2;
@@ -249,8 +259,6 @@ struct s_clump_member_view
 	long first_actor_index;
 };
 
-point3f *object_get_world_position(long object_index, point3f *result);
-
 /* Walks the clumps, which are the groups of actors, only while the ai is active. */
 struct s_clump_datum_walk
 {
@@ -406,12 +414,6 @@ struct s_actor_grenade_plan_view
 	long prop_index;
 };
 
-real normalize2d(point2f *v);
-bool unit_animation_has_action(long unit_index, long mode, long set);
-void *actor_get_current_grenade_settings(long actor_index);
-bool actor_is_grenade_target_valid(long actor_index, long prop_index, point3f const *point, long *target);
-bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_point, long actor_index, long prop_index, long target_vehicle, bool tracks_target);
-
 // Requires a clump and a throw animation. A point directly to either side is allowed, but one behind
 // the actor or at the same horizontal position is not. Checks range, target validity and nearby friends
 // before preparing the throw.
@@ -474,9 +476,6 @@ bool actor_refresh_grenade_throw(long actor_index)
 	return result;
 }
 
-long character_movement_settings_get(long character_index);
-void path_find_root_ground_point(long object_index, long *location_index, s_location_view *location);
-bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *distance, short *duration_ticks, real *event_distance);
 short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *slot);
 
 s_slot_handler_0 g_actor_behavior_smash_obstacle = {8, 0, 0, -2, 0, actor_behavior_smash_obstacle_trigger};

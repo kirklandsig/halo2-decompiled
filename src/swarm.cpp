@@ -11,6 +11,14 @@
 #include "props.h"
 #include "swarm.h"
 #include <string.h>
+#include "simulation_entity_create.h"
+#include "record_pool.h"
+#include "ai_clumps.h"
+#include "object_deletion.h"
+#include "actor_unit_management.h"
+#include "actor_props.h"
+#include "object_attachment.h"
+#include "creature_object_type.h"
 
 typedef char assert_swarm_prop_size[(sizeof(s_ai_prop) == 0xc4) ? 1 : -1];
 
@@ -45,8 +53,6 @@ void swarm_creature_initialize(s_object_ai_data *creature)
 	creature->wander_duration = NONE;
 	creature->wander_previous = *g_real_math_origin3d;
 }
-
-point3f *object_get_world_position(long object_index, point3f *result);
 
 /* Takes a creature's position from its object, and whether it is attached to a parent. */
 // @retail 0x28f890
@@ -142,8 +148,6 @@ void swarm_forget_prop(long swarm_handle, long prop_index)
 	}
 }
 
-void object_wake_with_parents(long object_index);
-
 /* Marks each creature of a swarm to be killed, without a reaction if flag6 is set, else in the normal way. */
 // @retail 0x28e2b0
 void swarm_creatures_set_object_flag(long swarm_handle, bool flag6)
@@ -181,10 +185,6 @@ bool swarm_creature_get_pending_velocity(long object_index, point3f *velocity)
 }
 
 s_swarm_spawn_slot *g_swarm_spawn_slots;
-
-void clump_on_object_deleted(long object_index);
-void __stdcall object_request_deletion(long object_index);
-void __stdcall actor_release_and_unlink(long actor_index, bool value);
 
 /* Deletes a swarm and its creatures. The actor and the spawn slots that name the swarm let go of it. */
 // @retail 0x28e200
@@ -397,8 +397,6 @@ void swarm_unlink_all_creatures(void)
 	g_swarms->valid = false;
 }
 
-void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
-
 /* Gives a creature the default request, as creature_control_set_defaults makes it, but facing the way it
    faces now, and stops it from following requests. */
 // @retail 0x28ff90
@@ -471,8 +469,6 @@ bool swarm_target_get_location(long target_index, short target_type, long *objec
 	return result;
 }
 
-void creature_apply_impulse(long object_index, vector3f const *impulse);
-
 // @retail 0x2901e0
 void swarm_apply_impulse(long swarm_handle, vector3f const *impulse)
 {
@@ -508,9 +504,6 @@ void swarm_creature_dispose(long object_index)
 		}
 	}
 }
-
-struct s_creature_control_request;
-void creature_control_set_defaults(s_creature_control_request *request);
 
 /* Hands the facing, movement, leap and pending animation that the swarm code chose for a creature to its
    object as a request. */

@@ -8,6 +8,10 @@
 #include "matrix_products.h"
 #include "vector_products.h"
 #include <math.h>
+#include "vehicle_physics_step.h"
+#include "vehicle_ground_forces.h"
+#include "object_queries.h"
+#include "object_velocity_change.h"
 
 struct s_vehicle_physics_state;
 
@@ -74,11 +78,6 @@ public:
 	virtual void slot0c(void) {}
 	virtual void inverse_inertia_local(hkRotation &inertia) const {}
 };
-
-bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vector3f *linear, vector3f *angular);
-void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
-matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
 
 /* Shortens a vector to the given length when it is longer. The double scale is not kept in a local, which
    matches the original's code. */

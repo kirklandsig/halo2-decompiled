@@ -9,6 +9,7 @@
 #include <string.h>
 #include <wchar.h>
 #include <xtl.h>
+#include "unicode_strings.h"
 
 /* a range of characters, both ends included */
 struct unicode_range

@@ -1,21 +1,19 @@
 // @flags /O2 /GL-
 // The collision dispatcher handles spheres (type 4) and triangles (type 5) in either order.
 #include "havok_agent_table.h"
+#include "havok_sphere_triangle_registration.h"
+#include "havok_sphere_triangle_creation.h"
+#include "havok_triangle_sphere_queries.h"
+#include "havok_triangle_sphere_cast.h"
+#include "havok_sphere_triangle_penetrations.h"
+#include "havok_sphere_triangle_closest.h"
+#include "havok_pair_linear_cast.h"
 
 struct s_havok_transform_agent_side;
 struct s_havok_transform_factory_table;
 class c_havok_triangle_sphere_agent;
 struct s_havok_sphere_query_triangle;
 class c_havok_sphere_triangle_agent;
-class c_havok_transform_type_view;
-c_havok_triangle_sphere_agent *__cdecl havok_triangle_sphere_agent_create(s_havok_sphere_query_triangle const **description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long contact_owner);
-void __cdecl havok_triangle_sphere_penetrations(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_triangle_sphere_closest_points(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_triangle_sphere_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-c_havok_sphere_triangle_agent *__cdecl havok_sphere_triangle_agent_create(s_havok_transform_agent_side const *description, s_havok_sphere_query_triangle const **other, s_havok_transform_factory_table **dispatcher, long contact_owner);
-void __cdecl havok_sphere_triangle_penetrations(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_sphere_triangle_closest_points(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
 // @retail 0x2f1ab0
 void __cdecl havok_sphere_triangle_agent_register(s_havok_collision_dispatcher *table)

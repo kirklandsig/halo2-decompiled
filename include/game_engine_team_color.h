@@ -1,0 +1,11 @@
+/* The color of a team in a multiplayer game. */
+
+#ifndef GAME_ENGINE_TEAM_COLOR_H
+#define GAME_ENGINE_TEAM_COLOR_H
+
+struct color3f;
+
+/* Uses pink if the multiplayer globals tag index is NONE or the team falls outside its color table. */
+void __fastcall game_engine_get_team_color(long team_index, color3f *color);
+
+#endif

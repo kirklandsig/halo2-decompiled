@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
+#include "physics_model_body_groups.h"
 
 /* The permutation data has 10 bytes for each region. Its first bytes, one for each region, are the active
    permutations (0xff for none). */

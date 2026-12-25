@@ -18,6 +18,23 @@
 #include <math.h>
 #include <string.h>
 
+#include "record_pool.h"
+#include "http_connection.h"
+#include "simulation_entity_create.h"
+#include "render_light_setup.h"
+#include "havok_component_contact_properties.h"
+#include "matrix4x3.h"
+#include "game_time_and_random.h"
+#include "object_looping_sound_playback.h"
+#include "vector3d_compression.h"
+#include "sound_play_requests.h"
+#include "material_impact_response.h"
+#include "structure_location.h"
+#include "location_queries.h"
+#include "effect_instances.h"
+#include "havok_component_impacts.h"
+#include "polygon_clip_and_projection.h"
+
 class c_impact_material_comparator
 {
 public:
@@ -140,14 +157,6 @@ real g_impact_matching_normal_cosine = (real)cos(45.0);
 real g_impact_matching_normal_cosine = 0.52532196f;
 #endif
 
-struct s_small_index;
-short havok_component_main_body_index(const s_small_index *data);
-point3f *object_get_world_position(long object_index, point3f *result);
-real vector3f_normalize_get_length(vector3f *v);
-
-void havok_component_contact_properties_get(s_havok_component const *component, long contact_index, long *property_a, long *property_b);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
@@ -165,8 +174,6 @@ PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 	return result;
 }
 
-long game_time_clock_tick_count(void);
-
 PRIVATE inline s_player_state *local_player_state(long local_index)
 {
 	s_player_state *result = NULL;
@@ -178,10 +185,6 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 	}
 	return result;
 }
-
-word *object_looping_sound_request_stop(long datum_index);
-long looping_sound_attach_to_impact(long tag_index, long value);
-void object_looping_sound_set_alternate(long datum_index, bool set);
 
 struct s_sound_position
 {
@@ -198,13 +201,6 @@ struct s_sound_label_play
 	real scale;
 	char const *variant;
 };
-
-dword vector3d_compress(vector3f const *vector);
-long sound_play_position_with_label(s_sound_position const *position, s_sound_label_play const *play);
-void material_effects_select_tags(long tag_index, bool ignore_distance, point3f const *point, c_surface_material_index element_index, c_surface_material_index entry_element_index, long index, long variant,
-	long *first_value04, long *second_value04, long *first_value, long *second_value, long *first_value0c, long *second_value0c);
-void location_find_for_position(s_location *location, point3f const *point);
-bool location_point_is_submerged(s_location const *location, point3f const *point, short *material);
 
 /* Effects start at the contact point and face along the contact normal. */
 struct s_impact_effect_location
@@ -242,18 +238,7 @@ struct s_effect_new_data
 	long visibility_origin;
 };
 
-struct s_effect_parameters;
-long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
-bool effect_sustain_with_motion(long effect_index, vector3f const *velocity, real scale_a, real scale_b, transform4x3f const *matrix, real const *values);
-void effect_pause_or_finish(long effect_index, bool unknown);
-
-struct s_havok_impact_contact;
-long havok_component_impact_find(s_havok_component *component, s_havok_impact_contact const *contact, bool check_position);
-bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *component, real strength);
-bool havok_component_any_rigid_body_active(s_havok_component *component);
 real havok_component_rigid_body_mass_get(long rigid_body_index, s_havok_component *component);
-void havok_component_rigid_body_point_velocity_get(vector3f *velocity, long rigid_body_index, s_havok_component *component, point3f const *point);
-void havok_component_rigid_body_linear_velocity_get(s_havok_component *component, long rigid_body_index, vector3f *velocity);
 void havok_component_impact_add(s_havok_component *component, long impact_index);
 
 /* A physics model material pairs two global materials and lists the shapes that use them. */
@@ -277,15 +262,10 @@ struct s_physics_model_material
 
 #include "array_sort.h"
 void impact_type_update(long impact_index, long rigid_body_index_a, long rigid_body_index_b, s_impact *impact);
-long impact_new(s_impact_data const *data, long type);
 long __stdcall impact_sort_compare(long impact_index_a, long impact_index_b, void *context);
 
-real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback);
-
-void impact_delete(long impact_index);
 void impact_update_sounds_and_effects(long impact_index, long rigid_body_index_a, long rigid_body_index_b, s_impact *impact);
 void impact_update(long impact_index, s_impact *impact);
-void impact_bind_shape_contacts(long component_index);
 void impacts_merge_nearby(void);
 void impacts_sort_by_priority(void);
 long impact_get_physics_type(long unknown, long component_b, long component_a);
@@ -293,10 +273,7 @@ void impact_rigid_body_indices_get(s_impact const *impact, long impact_index, lo
 void impact_local_positions_update(s_impact *impact, long rigid_body_index_a, long rigid_body_index_b);
 void impact_set_peak(s_impact *impact, real value);
 bool impact_has_sounds_or_effects(s_impact *impact);
-real impact_distance_squared_to_nearest_player(point3f const *point, long type);
 bool impact_component_b_is_faster(long component_a, long component_b);
-bool impact_components_valid(long component_a, long component_b);
-bool impact_matches_data(s_impact *impact, s_impact_data const *data, bool check_position);
 void impact_orientation_get(s_impact const *impact, long impact_index, long rigid_body_index, point3f *position,
 	vector3f *up, vector3f *forward, vector3f *left, real *half_width, real *half_length, bool unknown);
 
@@ -2419,8 +2396,6 @@ void impacts_update(void)
 	impacts_merge_nearby();
 	impacts_sort_by_priority();
 }
-
-extern vector3f *g_real_math_zero_vector3d;
 
 struct s_impact_sound_location
 {

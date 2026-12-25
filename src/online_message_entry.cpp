@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include <string.h>
 #include "online_message_entries.h"
+#include "online_message_entry.h"
 
 /* the part of a message record up to the sender's name */
 struct s_named_entry

@@ -10,11 +10,20 @@
 #include "ui_widget_base.h"
 #include "settings_and_options_screens.h"
 
-void profile_edit_end();
-long console_get_region();
-void ui_play_sound(long sound);
+#include "online_account_picker.h"
+#include "window_manager.h"
+#include "quaternion_and_segment_math.h"
+#include "ui_drawing_and_resources.h"
+#include "record_pool.h"
+#include "list_widget_navigation.h"
+#include "player_slot_online_status.h"
+#include "unicode_characters.h"
+#include "unicode_strings.h"
+#include "player_slot_state.h"
+#include "string_length_limited.h"
+#include "session_local_users.h"
+
 bool online_user_requires_passcode(const XONLINE_USER *user);
-c_ui_screen *__stdcall passcode_screen_load(s_screen_parameters *parameters);
 bool __stdcall dialog_callback_dashboard_account_signup(long controller_index);
 /* starts the console's system menu, so it never returns */
 void xbox_open_system_menu(long page, dword context, dword parameter1, dword parameter2);
@@ -123,13 +132,7 @@ void c_gamertag_select_list::handle_item(s_controller_reference **controller, lo
 
 #pragma intrinsic(memset, memcpy)
 
-void list_detach_children(c_ui_item_list *list);
 DWORD online_get_users(XONLINE_USER *users);
-void player_slot_get_online_user(long player, dword *out);
-void unicode_string_copy(word *destination, const word *source, long maximum_count);
-void unicode_string_snprintf(word *buffer, long maximum_count, const word *format, ...);
-void ui_definition_get_string(long string_handle, word *buffer);
-bool player_slots_has_online_user(void);
 word online_user_find_guest_number(XONLINE_USER const *user, XONLINE_USER const *users);
 #include "input_gamepads.h"
 
@@ -259,9 +262,7 @@ void c_gamertag_select_list::v20(c_ui_widget *widget, long index)
 	}
 }
 
-unsigned long string_length_limited(char const *string, unsigned long size);
 bool player_profile_load(long file_index, s_player_profile_settings *settings);
-bool gamertag_is_equal(char const *a, char const *b);
 
 /* Moves the focus to the gamertag that the controller's profile last signed in with. */
 // @retail 0x24b1fb
@@ -308,8 +309,6 @@ void c_gamertag_select_list::focus_signed_in_gamertag()
 		}
 	}
 }
-
-c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameters);
 
 /* Opens the screen anew when a memory unit was put in or taken out, since accounts can be stored on one. */
 // @retail 0x24b1bf
@@ -411,8 +410,6 @@ bool __stdcall dialog_callback_dashboard_account_signup(long controller_index)
 	xbox_open_system_menu(3, 0, 0, 0);
 	return true;
 }
-
-bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
 
 /* an account's identifier (NULL for no account) */
 inline XUID const *online_user_get_xuid(XONLINE_USER const *user)

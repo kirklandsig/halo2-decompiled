@@ -15,9 +15,13 @@
 #include "network_session_records.h"
 #include "party_and_match_sessions.h"
 #include "dialog_screens.h"
-
-void online_message_entry_from_summary(s_entry_source *source, s_entry *entry);
-long online_message_get_details_tag(long state);
+#include "online_messages.h"
+#include "online_message_entry.h"
+#include "record_pool.h"
+#include "ui_heap_setup.h"
+#include "session_local_users.h"
+#include "player_slots.h"
+#include "window_manager.h"
 
 #define k_maximum_messages 125
 
@@ -315,8 +319,6 @@ void online_message_block_set_property(s_state_block *block, long property, cons
 		XOnlineMessageSetProperty((XONLINE_MSG_HANDLE)block->outgoing_message, (WORD)tag, size, value, 0);
 }
 
-extern s_loop_allocator *g_ui_heap;
-
 /* loop_free and user_interface_memory_pool_return_block, written out here as the original inlines them */
 static inline void loop_free_inline(s_loop_allocator *loop, void **pointer)
 {
@@ -390,22 +392,10 @@ struct s_message_task_screen
 
 struct s_player_identity;
 
-s_long_pair *network_session_interface_get_data_4999(void);
-
-HRESULT online_task_continue(s_online_operation_record *task);
-
 /* Maps an online result to the string ID for the error dialog. */
 dword online_result_get_error_string(dword key);
 
-bool player_slot_get_identity(long index, s_player_identity *identity);
-
-void online_task_screen_open(long controller_index, long task_index, long callback, long value, long context);
-
-void dialog_ok_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback chosen, dialog_closed_callback closed);
-
 #include "friends_and_clan_lists.h"
-
-void online_task_screen_dispose_task(c_online_task_screen *screen);
 
 /* clan_identity_cache_clear and online_task_screen_finish, written out here as the original inlines them */
 static inline void friend_request_clear(void)

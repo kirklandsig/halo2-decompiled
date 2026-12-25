@@ -4,6 +4,12 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "simulation_view_records.h"
+#include "game_players_setup.h"
+#include "player_lifecycle.h"
+#include "player_creation.h"
+#include "simulation_session_tracking.h"
+#include "player_hints.h"
+#include "game_state_module_callbacks.h"
 
 struct s_player_creation_record;
 
@@ -32,15 +38,6 @@ struct s_game_globals_players_view
 	byte unknown00[8];
 	s_game_options_players_view options;
 };
-
-void players_set_machines(dword valid_mask, s_machine_address const *addresses);
-void players_set_local_machine(s_machine_address const *machine_address);
-long player_create(long player_index, s_player_creation_record const *record);
-void simulation_watcher_rebuild_players(s_simulation_world_owner *watcher);
-void player_request_state_load_profiles();
-
-extern bool g_main_map_restart_in_progress;
-extern byte g_simulation_loading_game_state;
 
 #define GAME_GLOBALS ((s_game_globals_players_view *)g_current_game_options)
 

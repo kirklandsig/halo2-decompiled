@@ -4,8 +4,8 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include <math.h>
-
-real real_inverse_lerp_clamped(real a, real b, real c, bool flag);
+#include "sound_speaker_gains.h"
+#include "biped_airborne.h"
 
 // For a positive minimum a and a maximum b at least 0.0001 higher, gain is 1 up to a and 0 from b on.
 // Between them the linear fade is multiplied by a / c, where c is the distance.

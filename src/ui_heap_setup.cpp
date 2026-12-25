@@ -3,6 +3,8 @@
 
 #include "base_definitions.h"
 #include "loop_allocator.h"
+#include "ui_heap_setup.h"
+#include "record_pool.h"
 
 c_physical_memory_source g_ui_physical_memory_source;
 s_loop_allocator *g_ui_heap;

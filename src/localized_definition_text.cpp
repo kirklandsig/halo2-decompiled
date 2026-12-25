@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include <xtl.h>
 #include "language.h"
+#include "localized_definition_text.h"
 
 enum
 {

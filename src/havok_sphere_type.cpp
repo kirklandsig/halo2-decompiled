@@ -2,10 +2,9 @@
 // The sphere type descriptor links spheres to their rounded shape base and supplies
 // the callbacks for working with sphere descriptions.
 #include "havok_type_descriptor.h"
+#include "havok_rounded_shape_types.h"
 
 extern descriptor_callback const g_havok_sphere_callback_table[6];
-struct s_havok_rounded_shape_type;
-extern s_havok_rounded_shape_type g_havok_rounded_shape_type;
 
 struct s_havok_sphere_type
 {

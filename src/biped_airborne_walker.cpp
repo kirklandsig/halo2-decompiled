@@ -3,6 +3,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "biped_airborne_walker.h"
+#include "biped_airborne.h"
 
 struct s_biped_physics_mode_view
 {
@@ -15,8 +17,6 @@ struct s_biped_mode_header
     byte unknown00[8];
     s_biped_physics_mode_view *object;
 };
-
-bool biped_is_airborne(long object_index);
 
 // Holds only in the walking physics mode (1). biped_is_airborne alone also accepts a fallen body (mode 3).
 // @retail 0xe5240

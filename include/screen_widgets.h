@@ -11,6 +11,7 @@
 #include "real_math_types.h"
 #include "game_variant_validation.h"
 #include "tag_links.h"
+#include "user_interface_allocator.h"
 
 class __single_inheritance c_ui_screen;
 struct s_screen_parameters;
@@ -63,22 +64,10 @@ struct s_profile_edit
    supplies no variant, screen text uses the edited copy. */
 #include "game_variant_edit.h"
 
-/* Channel 5 follows the window's history. Channels 2 and 3 close the current screen. */
-void window_manager_go_back(long channel, long index);
-
-/* Returns true only when channel 5 finds the requested screen ID in the window's history.
-   Channels 2 and 3 close the current screen and return false. */
-bool window_manager_return_to_screen(long channel, long index, long value);
-
 void profile_edit_begin(long player, s_player_profile_settings *settings, long profile_index);
 void profile_edit_save();
 
-/* Ending the edit calls profile_edit_save and clears the working copy even if no profile is saved. */
-void profile_edit_end();
-
 /* Widgets and their record pools use the user interface heap. */
-void *__stdcall user_interface_memory_allocate(unsigned int size);
-void __stdcall user_interface_memory_pool_return_block(void *pointer);
 
 typedef c_ui_screen *(__stdcall *screen_load_proc)(s_screen_parameters *parameters);
 

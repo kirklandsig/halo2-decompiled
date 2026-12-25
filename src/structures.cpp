@@ -6,13 +6,16 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "geometry_cache.h"
-
-struct s_collision_test_result;
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-    long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
-short scenery_get_lightmap_policy(long object_index);
-bool object_get_lightmap_models(long object_index, long *render_index, long *animation_index);
-extern vector3f *g_real_math_down3d;
+#include "structures.h"
+#include "collision_queries.h"
+#include "scenery.h"
+#include "object_baked_lighting.h"
+#include "vector_basis_and_quaternion.h"
+#include "resource_requests.h"
+#include "matrix_products.h"
+#include "quaternion_and_segment_math.h"
+#include "object_queries.h"
+#include "cluster_decals.h"
 
 /* A collision identifies a range of triangles in a cluster. The range covers count entries in
    triangle_references starting at first. */
@@ -154,8 +157,6 @@ struct s_structure_lightmap_triangle
 	real v;
 };
 
-bool structure_get_lightmap_triangle(s_structure_collision_result const *collision,
-    s_structure_lightmap_triangle *triangle);
 bool __stdcall render_model_get_lightmap_triangle(s_structure_collision_result const *collision,
     long model_index, s_structure_lightmap_triangle *triangle);
 
@@ -223,10 +224,6 @@ struct s_geometry_part_list
 	long count;
 	s_geometry_part_range *ranges;
 };
-
-void geometry_part_list_find_index(long value, s_geometry_part_list const *list, long *unknown, long *range_index, long *offset);
-point3f *matrix4x3_unapply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
-bool point_is_on_triangle(point3f const *p, point3f const *a, point3f const *b, point3f const *c, real *u, real *v);
 
 /* Copies a vertex position from the first block if the vertex array exists and the index is in range. */
 static inline bool structure_section_get_vertex(s_structure_section const *section, long index, point3f *point)
@@ -369,11 +366,6 @@ bool structure_get_lightmap_triangle(s_structure_collision_result const *collisi
 
 struct s_mesh_vertex_source;
 struct s_vertex_position_bounds;
-struct s_table_holder;
-void *collision_model_object_resolve_bsp_key(s_table_holder *holder, dword position);
-void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
-void render_model_read_vertex_position(s_mesh_vertex_source const *source, long index,
-	s_vertex_position_bounds const *bounds, point3f *point, long *node);
 
 /* the object that was hit, read anew at each use to match the original's code */
 #define COLLISION_OBJECT_14A8E0 (*(long *)((byte const *)collision + 0x40))

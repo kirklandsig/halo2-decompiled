@@ -9,6 +9,10 @@
 #include "data_array.h"
 #include "slot_handler.h"
 #include "firing_position_ownership.h"
+#include "dynamic_firing_points.h"
+#include "actor_movement_goals.h"
+#include "fixed_hash_table.h"
+#include "squad_management.h"
 
 /* Each area occupies a contiguous range of positions in its zone, starting at index first. */
 struct s_reference_range_view
@@ -34,11 +38,6 @@ struct s_scenario_firing_zones
 	byte unknown000[0x16c];
 	s_firing_position_zone *blocks;
 };
-
-s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_reference reference);
-bool __stdcall actor_hold_position(long actor_index);
-bool __stdcall actor_set_firing_position_goal(long actor_index, short type, s_reference reference, byte *scratch, bool unknown2);
-void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
 
 // Stops the supplied owner before claiming the position. With unknown3 the actor drops the claim if it
 // cannot set a goal of type 6 for a perch, 4 for standing or 5 for flight. Passing g_firing_position_none
@@ -210,8 +209,6 @@ struct hash_table
 	hash_node *buckets[1];
 };
 
-hash_node *hash_table_lookup_node(hash_table *table, void *key);
-
 PRIVATE inline bool reference_table_find(hash_table *table, void *key, void *data)
 {
 	hash_node *node = hash_table_lookup_node(table, key);
@@ -246,9 +243,6 @@ struct s_squad_iterator
 	void *definition;
 };
 
-void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, short flags, short mode);
-short squad_find_next_area(s_squad_iterator *iterator);
-
 // Tells whether the position lies in one of the areas that the actor's squad may use now. unknown is passed
 // on to the area search as its flag 1, inverted. It is read through a pointer to match the original's code.
 // @retail 0x262590
@@ -275,9 +269,6 @@ bool squad_has_firing_position(long actor_index, s_reference reference, bool unk
 	}
 	return result;
 }
-
-bool hash_table_remove(hash_table *table, void *key);
-bool hash_table_insert_copy(hash_table *table, void *key, void const *data);
 
 PRIVATE inline void reference_table_replace(hash_table *table, void *key, void const *data)
 {

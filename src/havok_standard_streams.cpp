@@ -3,10 +3,9 @@
 #include "havok_sized_reference.h"
 #include "havok_text_stream.h"
 
-bool __cdecl havok_object_is_cache_resident(long value);
-extern c_sized_reference_base *g_havok_stream_factory;
-
 #include "havok_stream_services.h"
+#include "havok_reference.h"
+#include "havok_service_replacement.h"
 
 // Streams in the cache keep one reference when the last user releases them.
 static void release_stream_reference(c_havok_referenced_object *stream)

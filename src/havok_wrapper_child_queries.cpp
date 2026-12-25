@@ -4,8 +4,8 @@
 
 #include "havok_agent_queries.h"
 #include "havok_wrapped_shape_queries.h"
-
-void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void const *input, void *collector);
+#include "havok_wrapper_child_queries.h"
+#include "havok_tree_overlap.h"
 
 // @retail 0x2fab30
 void c_havok_tree_penetration_query::havok_welder_agent_penetrations(void const *a, void const *b, void const *input, void *collector)

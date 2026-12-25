@@ -63,9 +63,6 @@ typedef char assert_interpolator_globals_size[(sizeof(s_interpolator_globals) ==
 
 extern s_interpolator_globals *g_interpolator_globals;
 
-void scenario_ramps_initialize(void);
-void scenario_ramps_dispose(void);
-void scenario_ramps_reset_for_map(void);
 void scenario_ramps_update(real delta);
 void scenario_ramps_stop_all(void);
 void scenario_ramps_resume_all(void);

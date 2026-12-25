@@ -11,6 +11,13 @@
 #include "slot_handler.h"
 #include <xmmintrin.h>
 #include <math.h>
+#include "havok_collision_listeners.h"
+#include "havok_growable_array.h"
+#include "simulation_entity_create.h"
+#include "impacts.h"
+#include "havok_overflow_usage.h"
+#include "havok_contact_mass_scaling.h"
+#include "havok_contact_creation.h"
 
 struct s_havok_overlap_removal_event;
 struct s_havok_overlap_body;
@@ -51,8 +58,6 @@ c_havok_entity_activity_listener::~c_havok_entity_activity_listener()
 c_havok_island_listener::~c_havok_island_listener()
 {
 }
-
-void __cdecl havok_array_double_capacity(void *array, long element_size);
 
 // The bodies that fell asleep during a step, each with a reference held. The slot of the allocator that is
 // named allocate releases a block.
@@ -134,9 +139,6 @@ struct s_havok_contact_removal_event
 	hkEntity *receiving_entity;
 };
 
-void havok_contact_remove_by_id(hkEntity const *entity_a, hkEntity const *entity_b,
-	s_havok_component *component, short const *contact_id);
-
 // Takes a contact that ended out of the contact list of the receiving body's component. Property 0x2001 of a
 // body is the index of its component, and the event starts with the contact's id. Only a component with flag
 // 1 keeps contacts; the flag is read as a byte to match the original's code.
@@ -204,9 +206,6 @@ c_havok_component_listener::c_havok_component_listener()
 	havok_release_queued_entities((s_havok_entity_release_queue *)this);
 }
 
-void object_wake_with_parents(long object_index);
-void impact_bind_shape_contacts(long component_index);
-
 // A body woke: clears the component's flag 8, wakes the object with its parents and links the component's
 // joints to impacts again.
 // @retail 0x277990
@@ -221,9 +220,6 @@ void c_havok_component_listener::slot2(hkEntity *entity)
 		impact_bind_shape_contacts(index);
 	}
 }
-
-void __cdecl havok_array_double_capacity(void *array, long element_size);
-void havok_component_rigid_body_state_update(long index, s_havok_component *component);
 
 // The index of the component that a body belongs to, 0 when the body has no such property.
 __forceinline long havok_entity_lookup_component(hkEntity const *entity)
@@ -628,7 +624,6 @@ void c_havok_island_listener::slot1(s_havok_island_collision_view *group)
 	}
 }
 
-long havok_overflow_bytes_used(void);
 void *g_havok_narrow_phase_island;
 void *g_havok_merging_island;
 long g_havok_narrow_phase_start_overflow_bytes;
@@ -776,8 +771,6 @@ public:
 	virtual long type() { return 0; }
 };
 
-long havok_entity_component_index_get(hkEntity const *entity);
-
 // Allows a first-contact time search for two rigid bodies if either is fixed or keyframed (kind 6).
 // Otherwise both need components, and only the first object's type matters. A vehicle (type 1)
 // in that position rules out the search.
@@ -851,12 +844,7 @@ struct s_havok_contact_added_event
 	byte field_14[0xc];
 	long is_rejected;
 };
-bool havok_mass_ratio_is_extreme(real numerator, real denominator);
-void __cdecl havok_contact_compute_mass_scales(s_scale_owner const *body_a, s_scale_owner const *body_b, real *scale_a, real *scale_b);
 void __cdecl havok_contact_set_mass_scales(void *contact_manager, hkEntity *body_a, hkEntity *body_b, real scale_a, real scale_b);
-long __stdcall havok_component_record_contact_and_impact(void *listener, bool is_second_body, real mass_scale,
-	c_havok_contact_manager_view *contact_manager, short contact_id, s_havok_material_body *own_side, s_havok_material_body *other_side,
-	hkEntity *own_body, hkEntity *other_body, c_havok_impact_shape_view **other_shape);
 
 // The rigid body that a side of a contact belongs to, null when it belongs to something else.
 PRIVATE __forceinline hkEntity *havok_contact_get_root_entity(s_havok_contact_body_link *side)
@@ -912,10 +900,6 @@ struct s_havok_pair_update_event
     byte field_c[4];
     hkEntity *receiving_entity;
 };
-struct s_havok_contact_update_event;
-void havok_component_refresh_pair_contacts(s_havok_contact_update_event *event, s_havok_component *component, long component_index,
-    long other_component_index, long rigid_body_index, long other_rigid_body_index);
-long havok_entity_property_2002_get(hkEntity const *entity);
 
 // The contacts of a pair were updated: refreshes them in the component of the receiving body, if that
 // component keeps contacts (flag 1). Property 0x2002 of a body is its place in its component.

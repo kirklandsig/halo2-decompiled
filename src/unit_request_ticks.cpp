@@ -3,6 +3,8 @@
 // that start them and their handlers.
 #include "base_definitions.h"
 #include "globals.h"
+#include "unit_request_ticks.h"
+#include "unit_request_dispatch.h"
 
 struct s_unit_request;
 typedef bool (__stdcall *t_unit_request_proc)(long unit_index, s_unit_request *request);
@@ -17,7 +19,6 @@ struct s_unit_request_definition
     t_unit_request_end_proc finished;
     t_unit_request_end_proc interrupted;
 };
-extern s_unit_request_definition *g_unit_request_definition_table[60];
 
 struct s_request_owner_object_slot
 {

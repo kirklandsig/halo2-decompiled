@@ -5,6 +5,10 @@
 #include "havok_buffered_reader.h"
 #include "havok_stdio_writer.h"
 #include "havok_memory_pools.h"
+#include "havok_library_startup.h"
+#include "havok_library_shutdown.h"
+#include "game_havok_memory.h"
+#include "havok_service_replacement.h"
 
 static __forceinline void initialize_service_array(s_havok_growable_array *array)
 {
@@ -27,14 +31,6 @@ public:
 
 // Service registration supplies the object that finishes startup.
 c_havok_startup_service *g_havok_startup_service;
-extern unsigned char g_havok_library_started;
-class c_havok_output_stream_source;
-class c_havok_error_handler_interface;
-c_havok_abstract_allocator *__fastcall havok_get_game_allocator();
-void __cdecl havok_set_memory_allocator(c_havok_abstract_allocator *);
-void __cdecl havok_set_stream_factory(c_sized_reference_base *);
-void __cdecl havok_set_output_streams(c_havok_output_stream_source *);
-void __cdecl havok_set_error_handler(c_havok_error_handler_interface *);
 void __cdecl havok_registered_services_create();
 
 // The implicit error handler destructor releases the silenced IDs before the location counts.

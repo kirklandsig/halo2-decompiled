@@ -7,6 +7,7 @@
 #include "network_session_records.h"
 #include "network_configuration_records.h"
 #include <math.h>
+#include "network_session_host_choice.h"
 
 inline long count_bits(dword value);
 

@@ -5,10 +5,9 @@
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
-
-void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-
-void __cdecl havok_capsule_triangle_closest_points(void const *a, void const *b, void const *input, void *collector);
+#include "havok_triangle_capsule_cast.h"
+#include "havok_pair_linear_cast.h"
+#include "havok_capsule_triangle_queries.h"
 
 // The collector moves the closest point from the triangle to the capsule along the contact normal.
 // @retail 0x2f78b0

@@ -26,4 +26,13 @@ inline real physics_gravity_get(void)
 	return g_physics_globals->gravity;
 }
 
+/* Allocates the settings in the game state and sets the default values. */
+void physics_globals_initialize(void);
+
+/* Forgets the settings at shutdown; their memory belongs to the game state. */
+void physics_globals_dispose(void);
+
+/* Sets the default values again for a new map. */
+void physics_globals_reset_for_map(void);
+
 #endif

@@ -8,6 +8,10 @@
 #include <math.h>
 #include "normalize3d.h"
 #include "vector_products.h"
+#include "actor_flight_avoidance.h"
+#include "collision_queries.h"
+#include "render_light_setup.h"
+#include "biped_lunge_and_ragdoll.h"
 
 /* The character's vehicle settings give the maximum turn angle in degrees. */
 struct s_actor_flight_avoidance_settings
@@ -33,9 +37,6 @@ struct s_collision_test_result
 };
 typedef char assert_collision_result_2922b0_size[(sizeof(s_collision_test_result) == 0x5c) ? 1 : -1];
 
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
-real vector3f_normalize_get_length(vector3f *vector);
 extern real const g_real_math_highest_float;
 
 PRIVATE __forceinline real actor_flight_clamp_value(real value, real minimum, real maximum)
@@ -54,8 +55,6 @@ PRIVATE __forceinline real actor_flight_compute_avoidance_angle(real hit_distanc
 	*strength_out = (real)sqrt((double)(0.0f > 1.0f - hit_distance / lookahead ? 0.0f : 1.0f - hit_distance / lookahead));
 	return actor_flight_clamp_value(maximum_angle * *strength_out, 0.0f, maximum_angle);
 }
-
-void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine);
 
 // Turns the direction in place about a unit axis.
 PRIVATE __forceinline void actor_flight_rotate_direction(vector3f *direction, vector3f const *axis, real angle)

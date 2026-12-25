@@ -6,8 +6,8 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include <xmmintrin.h>
-
-extern real const g_havok_mass_ratio_floor;
+#include "havok_contact_mass_scaling.h"
+#include "render_lights_shadows_sky.h"
 
 // The minimum ratio takes its value at startup.
 real g_havok_minimum_mass_ratio = g_havok_mass_ratio_floor;
@@ -130,8 +130,6 @@ struct s_motion_globals_view
 	long basis_count;
 	s_motion_basis *bases;
 };
-
-bool shader_get_scroll_speeds(long tag, long index, real *first, real *second);
 
 // The surface moves opposite the shader scroll along each material basis vector.
 // @retail 0x181db0

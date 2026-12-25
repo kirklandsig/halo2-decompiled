@@ -4,6 +4,7 @@
 #include "havok_growable_array.h"
 #include "havok_timing_buffer.h"
 #include "havok_string_operations.h"
+#include "havok_memory_copy.h"
 
 struct s_havok_kept_label
 {

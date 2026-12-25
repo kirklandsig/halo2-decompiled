@@ -5,8 +5,8 @@
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
-
-void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void const *input, void *collector);
+#include "havok_tree_swapped_overlap.h"
+#include "havok_tree_overlap.h"
 
 // The agent reuses the collision agents it keeps for nearby children.
 // @retail 0x2eb170

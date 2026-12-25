@@ -13,9 +13,16 @@
 #include "simulation_view_records.h"
 #include "network_configuration_records.h"
 #include "link_connection.h"
-
-struct s_sender;
-void replication_event_channel_clear(s_sender *self);
+#include "simulation_remote_machine_view.h"
+#include "replication_entity_channel.h"
+#include "game_results_record_and_updates.h"
+#include "replication_packet_client.h"
+#include "replication_entity_table.h"
+#include "simulation_world_and_updates.h"
+#include "zlib_block_compress.h"
+#include "texture_cache_bitmaps.h"
+#include "xbox_texture_cache_update.h"
+#include "timing_counters_and_fixups.h"
 
 struct s_view_distribution_senders
 {
@@ -89,7 +96,6 @@ struct s_simulation_view_establishment
 
 /* A creation remains pending until the peer acknowledges it. */
 class c_replication_entity_channel;
-long replication_entity_next_uncreated(long handle, c_replication_entity_channel *self);
 
 /* gives memory back to the texture cache */
 void texture_cache_take_back_block(long a);
@@ -515,7 +521,6 @@ struct s_simulation_input_update_message
 
 /* the game results (game_results_record_and_updates.cpp) */
 void game_results_take_snapshot(s_input_record *record);
-void __stdcall game_results_build_update(const s_input_record *baseline, const s_input_record *record, s_input_update *update);
 
 // Sends the game results that have changed since the last message and remembers what was sent. After the
 // final results nothing more is sent.
@@ -692,7 +697,6 @@ bool c_simulation_view::join_data_receive(long offset, const void *data, long si
 
 /* the game results (game_results_record_and_updates.cpp) */
 void game_results_apply_update(s_input_record *record, s_input_update *update);
-void game_results_load_snapshot(s_input_record *record);
 
 /* Ignores older view ids successfully and rejects newer ones. While receiving results for this view,
    sequence zero always starts a new sequence. Any other unexpected number marks the results stale
@@ -726,10 +730,6 @@ bool c_simulation_view::baseline_update(long id, long sequence, const s_input_up
 	return result;
 }
 
-long network_observer_attach_channel(s_network_observer *observer, long owner_index, const XNADDR *address);
-void replication_entity_channel_initialize(s_handle_peers *peers, long index, c_replication_entity_channel *table);
-void replication_table_attach_sender(s_handle_peers *peers, long index, c_replication_entity_channel *table);
-void __stdcall simulation_view_connection_closed(c_simulation_view *view);
 void link_connection_callback_initialize(s_connection_callback *callback, c_connection_client *const *clients,
  void *context, void (__stdcall *function)(void *), long count, const dword *types, bool active);
 
@@ -866,7 +866,6 @@ static inline void view_buffer_read(c_simulation_view *view, long count, void *d
  buffer->read_wrapped(buffer->start, count, destination);
  view_buffer_advance(view, count);
 }
-bool zlib_block_compress(const byte *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level);
 
 // Compresses the game state and writes it to the ring buffer of the view in chunks of up to 1024 bytes. Each
 // has a header of kind 1 with its size and offset; one of size 0 ends the state and has the total size as
@@ -927,11 +926,6 @@ bool simulation_view_queue_game_state(dword capacity, c_simulation_view *view, d
 }
 
 #include "texture_cache_allocation_retry.h"
-extern s_physical_object *g_texture_cache_physical_memory;
-long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
-void texture_cache_update_frame(void);
-double timing_ticks_to_seconds(__int64 ticks);
-void simulation_world_prepare_join_data(c_simulation_world_state *world, long *size);
 
 static __forceinline byte *view_allocate_buffer(long size, long owner, long release)
 {
@@ -987,8 +981,6 @@ bool simulation_view_start_sending_state(c_simulation_view *view)
  return result;
 }
 
-bool simulation_update_write_to_buffer(long capacity, byte *destination, void *block, long *size);
-
 // Encodes a tick update and writes it to the ring buffer of the view, behind the game state, with a header of
 // kind 2.
 // @retail 0x869a0
@@ -1014,8 +1006,6 @@ bool simulation_view_queue_update(c_simulation_view *view, void *block)
  }
  return result;
 }
-
-bool simulation_update_read_from_buffer(void *block, byte *source, long size);
 
 // Sends chunks from the ring buffer of the view as messages while the connection has room for them. The
 // stream holds 512 pieces of 32 bytes, and 0x600 bytes of it must be free for a chunk.

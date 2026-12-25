@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "network_session_records.h"
+#include "network_session_channel.h"
 
 // @retail 0x5f670
 long network_session_find_member_by_channel(c_network_game_session *session, long channel_index)

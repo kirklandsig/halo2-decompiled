@@ -11,6 +11,29 @@
 #include "animation_graph_lookups.h"
 #include "animation_state.h"
 
+#include "cutscene_camera_motion.h"
+#include "camera_lifecycle.h"
+#include "matrix4x3.h"
+#include "matrix_products.h"
+#include "vector_angle_and_perpendicular.h"
+#include "euler_vector_conversion.h"
+#include "render_light_setup.h"
+#include "object_queries.h"
+#include "unit_script_functions.h"
+#include "camera_scripting_view.h"
+#include "view_projection_and_weather.h"
+#include "camera_modes.h"
+#include "resource_requests.h"
+#include "x87_round.h"
+#include "camera_observer_motion.h"
+#include "structure_cluster_portals.h"
+#include "structure_cluster_lookup.h"
+#include "structure_location.h"
+#include "unit_cameras.h"
+#include "view_limits.h"
+#include "quaternion_and_segment_math.h"
+#include "cutscene_state.h"
+
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 /* The speed of a camera pan over its time: it changes evenly from the start rate to the peak, holds that,
@@ -95,8 +118,6 @@ struct s_camera_scripting_state
 	};
 };
 
-struct s_unknown_78;
-extern s_unknown_78 *g_camera_scripting_globals;
 #define camera_scripting_state ((s_camera_scripting_state *)g_camera_scripting_globals)
 
 /* Each scenario camera point stores three orientation angles and a type as in s_camera_point_state. */
@@ -128,29 +149,7 @@ struct s_camera_scenario_view
 
 #define camera_scenario ((s_camera_scenario_view *)g_scenario)
 
-void matrix4x3_from_euler_angles(real a, real b, real c, transform4x3f *out);
-quaternionf *quaternion_from_matrix3x3(matrix3x3 const *matrix, quaternionf *out);
-point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
-vector3f *matrix4x3_turn_and_scale_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *out);
-void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward,
-	vector3f const *up);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-vector3f *vector3f_get_up_for_forward(vector3f const *v, vector3f *out);
-void angles_get_forward_and_up(vector3f const *rotation, vector3f *forward, vector3f *up);
-real vector3f_normalize_get_length(vector3f *v);
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-bool unit_is_playing_scripted_animation(long unit_index);
-void object_get_root_matrix(long object_index, transform4x3f *matrix);
-long camera_scripting_get_first_person_unit(void);
-s_animation *animation_graph_resolve_and_request(s_graph_tag *graph, c_animation_in_graph animation_id);
-extern point3f *g_real_math_origin3d;
-void camera_request_visible_resources(transform4x3f const *matrix);
-void camera_modes_update(real elapsed);
-void __stdcall camera_observer_update_all(real dt);
-
 #include "slot_handler.h"
-static __forceinline long real_to_long(real value);
 
 static inline long camera_seconds_to_ticks_round(real seconds)
 {
@@ -565,8 +564,6 @@ struct s_camera_unit_header
 	s_camera_unit *unit;
 };
 
-bool point3f_is_in_world_bounds(point3f const *point);
-
 // Returns how many seconds a unit is into its animation, or 0 if it plays none.
 static inline real camera_unit_animation_seconds(s_camera_unit_animation const *unit_animation)
 {
@@ -637,12 +634,6 @@ bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_
 
 	return result;
 }
-
-struct s_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
-long structure_leaf_cluster_get(long leaf_index);
-extern s_bsp3d *g_structure_bsp3d;
-void camera_get_first_person_view(long object_index, point3f *position, vector3f *forward);
 
 struct s_camera_leaf
 {
@@ -745,15 +736,6 @@ struct s_observer_command
 	byte unknown91[0xa4 - 0x91];
 	real fov_timer;
 };
-
-extern real g_camera_default_fov;
-
-matrix3x3 *matrix3x3_from_axes(matrix3x3 *out, vector3f const *forward, vector3f const *up);
-void quaternion_blend_spherical(quaternionf const *a, quaternionf const *b, quaternionf *out, real t);
-matrix3x3 *matrix3x3_from_quaternion(matrix3x3 *out, quaternionf const *q);
-void camera_build_unit_view_command(long object_index, s_observer_command *command);
-void camera_command_make_valid(s_observer_command *command);
-bool cutscene_is_playing(void);
 
 PRIVATE inline real game_ticks_to_seconds(long ticks)
 {

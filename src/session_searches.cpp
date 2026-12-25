@@ -5,8 +5,7 @@
 #include "base_definitions.h"
 #include "session_states.h"
 #include "session_searches.h"
-
-void online_task_close(long task_index);
+#include "online_tasks.h"
 
 s_session_searches g_session_searches;
 

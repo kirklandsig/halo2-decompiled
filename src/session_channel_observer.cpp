@@ -15,6 +15,16 @@
 #include <xtl.h>
 #include <string.h>
 #include <float.h>
+#include "network_session_codecs.h"
+#include "session_message_dispatch.h"
+#include "record_pool.h"
+#include "out_of_band_packets.h"
+#include "link_connection.h"
+#include "network_qos.h"
+#include "link_endpoints_and_routes.h"
+#include "main_frame_timing.h"
+#include "string_format_and_virtual_memory.h"
+#include "x87_round.h"
 
 struct s_session_machine_address
 {
@@ -22,7 +32,6 @@ struct s_session_machine_address
 };
 
 bool transport_security_find_address(long key_index, long local, word port, const XNADDR *xnaddr, s_network_address_and_port *address);
-bool transport_security_connect(const s_network_address_and_port *address);
 
 // During a network update the sessions and the observer share one timestamp in milliseconds.
 // Between updates the clock follows the system tick count.
@@ -47,7 +56,6 @@ long network_clock_elapsed(long time)
 
 struct s_network_session_list;
 s_network_session_list *g_session_channel_session_list;
-c_network_game_session *network_session_manager_find_session(s_network_session_list *manager, const s_session_id *session_id);
 
 /* Clock synchronization uses the live tick count plus the session offset, even when
    network time is fixed. The result is milliseconds since the session started, or zero
@@ -374,8 +382,6 @@ static inline long observer_time_since(long time)
 	return observer_time_get() - time;
 }
 
-long link_connection_send_capacity(s_link_connection *connection);
-
 /* An unused channel can drain queued messages until its idle time runs out. The observer
    closes the connection once all 16 KiB of the send window are free. It gives up on the
    channel if the address disappears or the channel stays blocked too long. */
@@ -428,8 +434,6 @@ finish_stall_check:
 	return stalled;
 }
 
-long transport_security_get_connect_status(const s_network_address_and_port *address);
-
 /* An unset address returns zero. Status 1 means the connection is pending and 2 means it is ready. */
 // @retail 0x78580
 long network_observer_channel_connect_status(s_network_observer *observer, long channel_index)
@@ -449,9 +453,6 @@ long network_observer_scaled_size(s_network_observer *observer, bool flag, real 
 	long count = flag ? observer->configuration->callback_payload_bytes : observer->configuration->standard_payload_bytes;
 	return real_to_long((real)(count * 8 + 0x168) * scale);
 }
-
-struct s_network_message_gateway;
-void network_message_gateway_send_pending_messages_to_address(s_network_message_gateway *gateway, s_network_address_and_port const *address);
 
 /* The observer closes the connection and flushes pending messages before clearing the address.
    Marking the owner excludes it from address searches until the channel clears its owner flags. */
@@ -478,8 +479,6 @@ void network_observer_channel_forget_address(s_network_observer *observer, long 
 		memset(address, 0, sizeof(*address));
 	}
 }
-
-void qos_release(long handle);
 
 /* Both the connection and any outstanding probe must be released before the slot is reused. */
 // @retail 0x76ef0
@@ -633,8 +632,6 @@ void s_network_observer::packet_received(long connection_index, long size, long 
 }
 
 void network_observer_channel_record_outcome(s_network_observer *observer, long index, bool received);
-struct s_network_samples;
-void network_samples_add(s_network_samples *samples, long value);
 
 // The loss window counts missing packets. The congestion window also counts late replies.
 // Only loss feeds the channel's immediate decision to back off.
@@ -648,12 +645,6 @@ void s_network_observer::connection_v03(long connection_index, bool received, bo
 	if (channel->active)
 		network_observer_channel_record_outcome(this, channel_index, received);
 }
-
-bool network_session_manager_get_party(c_network_game_session **session);
-bool network_session_manager_get_match(c_network_game_session **session);
-bool voice_member_is_route_target(long member);
-bool voice_player_has_channel(long player);
-long voice_player_get_bandwidth(long player);
 
 static inline bool observer_voice_enabled(void)
 {
@@ -732,11 +723,6 @@ bool network_observer_channel_has_host(s_network_observer *observer, long channe
 finish_host_check:
 	return result;
 }
-
-extern short g_video_refresh_rate;
-
-extern s_connection_counter g_main_time_last_frame_vblank_count;
-void network_samples_reset(s_network_samples *samples);
 
 static inline void observer_statistics_reset(s_network_statistics *statistics);
 
@@ -851,10 +837,6 @@ void network_observer_update_connection(s_network_observer *observer, long chann
 		}
 	}
 }
-
-char *string_format_bounded(char *buffer, long maximum_count, const char *format, ...);
-char *string_append_formatted(char *buffer, long maximum_count, const char *format, ...);
-long link_connection_allocate(long unused_owner, dword flags);
 
 static inline void observer_statistics_initialize(s_network_statistics *statistics, long interval)
 {
@@ -1182,9 +1164,6 @@ struct s_qos_target
 	XNADDR xna;
 };
 
-long qos_lookup(long kind, long count, long bits_per_second, s_qos_target *targets);
-bool qos_is_complete(long handle);
-
 /* The first owner with session credentials supplies them for a single quality of service
    probe. Bit 3 records completion and bit 4 marks valid measurements. The channel discards
    the reply data before releasing the probe. */
@@ -1338,8 +1317,6 @@ void network_observer_reduce_busiest_channel(s_network_observer *observer, long 
 void network_observer_channel_set_rate(s_network_observer *observer, long index, long budget, long burst, real rate);
 void network_observer_channel_reset_probe(s_network_observer *observer, long index);
 void network_observer_channel_undo_probe(s_network_observer *observer, long index);
-
-static __forceinline long real_to_long(real value);
 
 static __forceinline long observer_round(real value)
 {
@@ -2491,9 +2468,6 @@ void __stdcall network_observer_dispose_connections(void *p)
 	}
 }
 
-void link_connection_connect(s_network_address_and_port const *address, s_link_connection *connection, bool initiator);
-long network_clock_elapsed(long time);
-
 // Address lookup, the first handshake and reconnection have separate retry schedules
 // in milliseconds. When a schedule runs out, the channel closes until the retry delay
 // expires or an owner requests the channel again.
@@ -2600,8 +2574,6 @@ void s_network_observer::channel_advance_connection(long channel_index)
 }
 
 bool transport_security_resolve_address(const s_network_address_and_port *address, long local, long *index_out, XNKID *kid_out, XNKEY *key_out, XNADDR *xnaddr_out);
-bool link_connection_flags_valid(dword flags);
-void link_connection_establish(s_link_connection *connection, long remote_sequence);
 
 static __forceinline bool transport_address_is_own_machine(const s_network_address_and_port *address)
 {

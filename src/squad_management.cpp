@@ -16,8 +16,38 @@
 #include "data_iterator.h"
 #include "props.h"
 
-struct s_scenario_identifier_ab;
-void *__stdcall scenario_find_placed_object(s_scenario_identifier_ab const *identifier, long *index_out);
+#include "squad_management.h"
+#include "object_transforms.h"
+#include "vocalization_selection.h"
+#include "character_tag_accessors.h"
+#include "record_pool.h"
+#include "actor_props.h"
+#include "unit_animation_layers.h"
+#include "actor_state_and_controls.h"
+#include "command_scripts.h"
+#include "actor_unit_management.h"
+#include "game_allegiances.h"
+#include "player_request_state.h"
+#include "character_motion_and_contacts.h"
+#include "simulation_entity_create.h"
+#include "unit_seat_filters.h"
+#include "unit_request_dispatch.h"
+#include "actor_behavior_target_search.h"
+#include "firing_position_ownership.h"
+#include "ai_object_iterators.h"
+#include "actors_sse.h"
+#include "structure_location.h"
+#include "dynamic_firing_points.h"
+#include "ai_triggers_and_scenes.h"
+#include "squad_group_transitions.h"
+#include "ai_clumps.h"
+#include "ai_dialogue_requests.h"
+#include "x87_round.h"
+#include "object_creation.h"
+#include "simulation_objects.h"
+#include "euler_vector_conversion.h"
+#include "squad_actor_placement.h"
+#include "squad_initialization.h"
 
 // Finds the vehicle made from the given vehicle placement of the scenario, or returns NONE.
 // @retail 0x201330
@@ -46,9 +76,6 @@ long squad_find_placed_vehicle(short placement_index)
 	return result;
 }
 
-extern s_flag_bits g_actor_behavior_default_types;
-
-long character_general_settings_get(long index);
 /* The team for each type of character (+4 of its general settings), for a squad that gets none from its
    definition or its unit. actor_initialize_unit_controller reads this table too. */
 extern __declspec(align(8)) short const g_actor_default_team_table[20] =
@@ -124,7 +151,6 @@ void squad_create_from_definition(byte const *definition)
 	}
 }
 
-void record_pool_release_all(s_record_pool *data);
 void squad_build_group_hierarchy(void);
 
 // Empties both pools, creates the squads and groups that the scenario defines and links them into their
@@ -417,8 +443,6 @@ struct s_actor_channel_view
 	byte unknown6d0[0x888 - 0x6d0];
 };
 
-void unit_animation_channel_blend_set(long object_index, short channel, real value, real time);
-
 // Blends the actor's unit into one of the 13 animation channels for dialogue over half a second. value is the
 // time in ticks that the animation goes on for.
 // @retail 0x20d870
@@ -468,8 +492,6 @@ struct s_squad_iterator
 	byte unknown0d[3];
 	s_squad_definition_entry *definition;
 };
-
-s_squad_definition_entry *squad_get_order_definition(s_squad_definition_view const *squad);
 
 /* An area that an order names: its list (palette_index) and its index there. type is matched with the flags
    of a search. */
@@ -637,8 +659,6 @@ PRIVATE __forceinline s_actor_datum *squad_actor_next_inline(s_squad_actor_itera
 	}
 	return actor;
 }
-
-bool actor_can_activate(long actor_index);
 
 PRIVATE inline s_actor_datum *squad_activation_next_actor(s_squad_actor_iterator *iterator)
 {
@@ -937,8 +957,6 @@ short squad_find_next_area(s_squad_iterator *iterator)
 	return result;
 }
 
-long command_script_replace_queue(long actor_index, short script_index, long thread_index);
-
 /* Requires a nonempty placement or squad script name and an index for a command script (type 5).
    The name need not match the indexed script. */
 PRIVATE __forceinline short squad_valid_command_script(s_squad_placement_table *scenario, short const &index, char const *name)
@@ -1077,8 +1095,6 @@ void squad_remove_actor(long actor_index, bool keep_count)
 	}
 }
 
-void actor_release_position_claims(long actor_index, bool conditional);
-
 // Puts the actor on the unassigned list, notes the time and gives up its firing positions.
 // @retail 0x203f60
 void actor_add_to_unassigned_list(long actor_index)
@@ -1093,8 +1109,6 @@ void actor_add_to_unassigned_list(long actor_index)
 		actor_release_position_claims(actor_index, false);
 	}
 }
-
-bool actor_is_in_active_clusters(long actor_index, dword const *clusters);
 
 // Checks whether any actor of the squad that can be active is in one of the given clusters. cluster_count is
 // not used; its address is taken to match the original's code.
@@ -1441,7 +1455,6 @@ struct s_squad_difficulty_values
 	real mode_two_substitution_chances[4];
 };
 
-long character_get_difficulty_values(long index);
 #include "hud_messages.h"
 
 // If enabled is set, value gives the chance for mode 1, 2 or the default (0). Otherwise forced decides.
@@ -1498,10 +1511,6 @@ void squad_get_character_substitution_chance(long definition_index, short mode, 
 		*forced = true;
 	}
 }
-
-bool game_is_team_hostile(short team_a, short team_b);
-
-bool path_node_point_to_world(short output_index, point3f const *point, point3f *out);
 
 /* This function and the next do what path_point_get_world_position and path_point_world_distance do. They are
    written out here to match the original's code. */
@@ -1624,12 +1633,7 @@ long actor_find_nearby_squad(long actor_index, short mode)
 #include "unit_requests.h"
 
 struct s_time_entry;
-struct s_player_request_globals;
-extern s_player_request_globals *g_player_request_globals;
-void player_request_history_record(s_time_entry *entries, short type, byte result);
-void object_wake_with_parents(long object_index);
 long object_get_controlling_parent(long object_index);
-short squad_find_available_seat(long object_index, short mode, long *selected_object, short *occupied_count);
 
 typedef bool (__stdcall *t_unit_request_proc)(long, s_unit_request *);
 typedef bool (__stdcall *t_unit_request_update_proc)(long, long);
@@ -1641,7 +1645,6 @@ struct s_unit_request_definition
     t_unit_request_end_proc finished;
     t_unit_request_end_proc interrupted;
 };
-extern s_unit_request_definition *g_unit_request_definition_table[60];
 
 PRIVATE inline byte *squad_transfer_object(long index)
 {
@@ -1751,9 +1754,6 @@ void squad_board_transport_vehicles(long squad_index, long other_squad_index)
 }
 
 #include "path_point_positions.h"
-extern s_reference g_ai_area_reference_none;
-point3f *object_get_world_position(long object_index, point3f *point);
-void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
 
 /* Keeps the first ten areas whose center is closer to the target than the radius plus the order's
    reach (+0x50). If none qualify, uses the nearest center. Actors give up firing positions outside
@@ -1893,8 +1893,6 @@ void squad_select_target_areas(long definition_index, long squad_index)
     *(long *)(squad + 0x5c) = g_game_time_globals->game_time;
 }
 
-bool actor_change_activation(long actor_index, bool active);
-
 /* Wakes a squad that is bound to the loaded structure bsp and returns whether it is active. Actors that
    cannot be active go to the unassigned list and remember the squad. The pointer to the flags and the call
    that is not inlined match the original's code. */
@@ -1928,10 +1926,6 @@ bool squad_wake_members(long squad_index)
     }
     return (bool)((((dword)*flags) >> 7) & 1);
 }
-
-extern s_record_pool *g_swarms;
-bool actor_is_engaged_in_combat(long actor_index);
-bool game_has_team_alliance(short team_a, short team_b);
 
 // Recounts units and combatants and averages health by actor. Only actors tracking a prop contribute
 // to peak alertness and set the combat flag (0x10) at alert level 7 or higher. Orders that follow a
@@ -2029,8 +2023,6 @@ void squad_update_statistics(long squad_index)
     }
 }
 
-void actor_assign_allegiance(long actor_index, short team);
-
 // An actor that can activate binds the squad to the loaded structure BSP. Only a change of binding
 // sends the old members to the unassigned list. The new member takes the squad's team unless keep_team
 // is set, and an active member that can activate wakes a sleeping squad.
@@ -2076,7 +2068,6 @@ void squad_add_actor(long actor_index, short squad_index, bool keep_team)
 }
 
 #include "object_queries.h"
-void location_find_for_position(s_location *location, point3f const *point);
 
 struct s_squad_datum_walk
 {
@@ -2240,9 +2231,6 @@ void squad_update_pending_statistics(void)
     }
 }
 
-void actor_reassign_squad_membership(long actor_index, short squad_index);
-void dynamic_firing_points_set_owner(long actor_index, long owner_index);
-
 // Counts down the wait (+0x2c) of an actor that is looking for a squad (+0x3c) and then moves it to one
 // nearby. If there is none it tries again in three seconds.
 // @retail 0x204ca0
@@ -2269,14 +2257,6 @@ void actor_update_squad_reassignment(long actor_index)
         }
     }
 }
-
-void ai_order_start_script(short order_index, long ai_index);
-
-void squad_group_set_orders(short order_index, long group_index, byte is_own_order);
-
-struct s_actor_options;
-void actor_apply_squad_orders(long actor_index, s_actor_options const *options);
-void clump_evaluate_alertness(long clump_index);
 
 // Sets a direct order (is_own_order, flag 0x40) or an inherited one. NONE clears the order. Even a
 // repeated order resets the start time, cancels pending changes and restores the first area list.
@@ -2354,8 +2334,6 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
     }
 }
 
-void squad_spawn(short actor_count, long squad_index, short location_index, bool from_vehicle, bool collect_garbage);
-
 /* Returns the next squad of a walk over the pool, or NULL. */
 PRIVATE __forceinline s_squad_datum *squad_advance_pool_cursor(s_squad_record_iterator *iterator)
 {
@@ -2412,8 +2390,6 @@ void squad_spawn_on_map_start(void)
             squad_spawn(NONE, candidate_index, NONE, 0, 0);
     }
 }
-
-void __stdcall squad_group_propagate_orders(long group_index, short order_index, long is_own_order);
 
 // Initializes parents before applying the group's scenario order. The flag at +0x23 marks initialization and
 // handled_groups records completed groups by bit. Without a valid scenario order, the group takes its
@@ -2499,10 +2475,6 @@ void __stdcall squad_group_propagate_orders(long group_index, short order_index,
         squad_index = *(short *)(squad + 0x74);
     }
 }
-
-short ai_order_choose_transition(short order_index, long squad_index, long group_index, short *delay_ticks, short *dialogue_type);
-bool ai_trigger_is_true(short trigger_index, long squad_index, long group_index);
-bool ai_dialogue_request_squad_line(long squad_index, short type);
 
 // A new group order supersedes the squad's own order unless it has flag 1 (0x100 in the word at +0x23).
 // With no group change (NONE) or a protected order, the squad can follow its own triggers immediately
@@ -2590,7 +2562,6 @@ void squad_evaluate_orders(long group_order_index, long squad_index)
 }
 
 struct s_ai_event_payload;
-bool __stdcall vocalization_request(short type, long unit_index, long target_index, long ai_index, short detail, s_ai_event_payload const *data);
 
 /* Evaluates this group and its following siblings. Each accepts a parent change unless its own order
    has flag 1, or checks its own transitions instead. Descendants receive the change or NONE.
@@ -2664,8 +2635,6 @@ void __stdcall squad_group_evaluate_orders(long group_index, long parent_order_i
         group_index = *(long *)(current_group + 0xc);
     }
 }
-
-static __forceinline long real_to_long(real value);
 
 // Counts down the delays of waiting changes of orders, then evaluates the orders of all groups from the top
 // down and those of the squads without a group. It runs every two seconds and takes as much off each time.
@@ -2756,15 +2725,6 @@ void squad_update_all(void)
     }
     squad_update_pending_statistics();
 }
-
-struct s_effect_owner;
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall object_new_from_placement(void *creation);
-void __stdcall simulation_object_create_entities(long object_index);
-void yaw_pitch_get_forward_and_up(vector3f *forward, vector3f *up, vector2f const *rotation);
-long squad_spawn_actor_at_location(long vehicle_index, short location_index, short squad_index, bool collect_garbage);
-long squad_choose_vehicle_for_seat(long object_index, short type_index, short mode, short *seat_index);
-void squad_initialize_orders_and_activity(long squad_index);
 
 // Spawns a squad using the difficulty count for actor_count NONE. A specific location overrides the
 // count with one attempt. A placed vehicle can defer spawning until it calls back with from_vehicle set.

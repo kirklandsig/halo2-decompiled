@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include <math.h>
+#include "ai_direction_tables.h"
 
 struct s_ai_direction_sample
 {

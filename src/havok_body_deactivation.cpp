@@ -8,6 +8,8 @@
 #include "havok_components.h"
 #include "havok_bsp_surface_keys.h"
 #include "havok_joint_types.h"
+#include "vehicles.h"
+#include "biped_airborne_walker.h"
 
 struct s_havok_deactivator_allocation
 {
@@ -101,9 +103,6 @@ struct s_havok_deactivation_object_header
  long field_4;
  byte *owner_datum;
 };
-
-bool vehicle_has_active_controls(long vehicle_index);
-bool biped_walker_is_airborne(long object_index);
 
 // A moving surface keeps the body awake only without other support (surface_velocity_mode 1 at 0x44).
 // An airborne walker or a vehicle with active controls also stays awake. A biped in ragdoll state 1

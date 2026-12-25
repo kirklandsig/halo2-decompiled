@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
+#include "game_engine_event_responses.h"
 
 /* An event has a cause and an effect, each a player and a team, or NONE. Type 0 covers general events and
    type 1 includes multiple kills and streaks. The other types are 2 for Slayer, 3 for Capture the Flag,
@@ -84,9 +85,6 @@ inline void game_engine_event_send_inline(s_event *event)
 	}
 }
 
-s_event *game_engine_event_initialize(long type, long subtype, s_event *event);
-void game_engine_event_set_cause_player(long player_index, s_event *event);
 void game_engine_event_set_effect_player(s_event *event, long player_index);
-void game_engine_event_send(s_event *event);
 
 #endif

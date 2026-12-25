@@ -3,6 +3,8 @@
    and recorded_animation_start needs the index. */
 
 #include "base_definitions.h"
+#include "recorded_animation_lookup.h"
+#include "string_compare_ignore_case.h"
 
 /* Each scenario recording occupies 0x34 bytes. Only its name is read here. */
 struct s_named_entry
@@ -18,8 +20,6 @@ struct s_named_entry_owner
 	long count;
 	s_named_entry *entries;
 };
-
-int string_compare_ignore_case(char const *s1, char const *s2);
 
 // Returns the index of the first entry with the name, or NONE. Upper and lower case count as the same.
 // @retail 0x2c0bf0

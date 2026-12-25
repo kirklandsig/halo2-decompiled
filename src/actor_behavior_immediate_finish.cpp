@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "slot_handler.h"
+#include "actor_behavior_immediate_finish.h"
 
 // Always reports that the current behavior has finished. The rally group uses it as well.
 // @retail 0x1b2d90

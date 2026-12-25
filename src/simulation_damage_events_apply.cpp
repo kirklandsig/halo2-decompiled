@@ -9,11 +9,21 @@
 #include "event_definitions.h"
 #include <string.h>
 
-__declspec(noinline) void *cache_tag_get_in_group(long group_tag, long tag_index);
-void damage_apply_remote_permutation(long region_index, long object_index, long permutation_index, long mode);
-struct s_surface_shatter_event;
-void __stdcall breakable_surface_play_effects(long index, long breakable_index, s_surface_shatter_event const *input, long surface_index);
-extern byte *g_breakable_surface_state;
+#include "map_tags_and_load_progress.h"
+#include "damage.h"
+#include "breakable_surface_effects.h"
+#include "breakable_surface_state.h"
+#include "unit_object_type.h"
+#include "breakable_surface_groups.h"
+#include "simulation_entity_object.h"
+#include "simulation_entity_create.h"
+#include "bipeds.h"
+#include "object_queries.h"
+#include "hud_prompts_and_item_messages.h"
+#include "equipment.h"
+#include "sound_play_requests.h"
+#include "player_lifecycle.h"
+#include "teleporters.h"
 
 static __forceinline long long_clamp_to_range(long value, long minimum, long maximum)
 {
@@ -139,9 +149,6 @@ struct s_melee_attacker_view
     } vitality_state;
 };
 
-struct s_unit_melee_hit;
-void __stdcall unit_apply_melee_damage(long unit_index, long definition_index, s_unit_melee_hit const *hit);
-bool breakable_surface_has_slot(long owner_index, long entry_index, long slot);
 extern short g_surface_material_none;
 
 /* Applies a client's melee hit only if the attacker is a biped with body vitality left and the hit
@@ -193,12 +200,6 @@ bool c_unit_melee_damage_event_definition::v11(long entity_count, long const *en
     }
     return false;
 }
-
-struct s_damage_report;
-point3f *object_get_world_position(long object_index, point3f *result);
-void object_mark_shield_depleted(long object_index);
-void damage_apply_aftermath(s_damage_report const *report, long object_index);
-void __stdcall biped_on_death(long biped_object_index, long object_index, point3f const *point, bool knocked);
 
 /* The report that damage_apply_aftermath reads, with the layout of s_damage_report. */
 struct s_damage_aftermath_report
@@ -308,18 +309,6 @@ bool c_damage_aftermath_event_definition::v11(long entity_count, long const *ent
     }
     return result;
 }
-
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-void __stdcall hud_message_show_item_pickup(long definition_index, long player_index);
-void __stdcall hud_message_item_announce_single(long definition_index, long player_index);
-void __stdcall hud_message_item_announce_quantity(long player_index, long definition_index, short count);
-void equipment_play_tag_pickup_sound(long equipment_definition_index);
-long sound_play_nonspatial(real scale, long tag_index);
-void player_request_shield_overcharge_flash(long player_index);
-void player_request_camouflage_flash(long player_index);
-void player_request_healing_flash(long player_index);
-void teleporter_display_blocked_message(long player_index);
 
 /* Shows a local player a weapon (0), ammunition (1), grenade (2) or powerup (3) pickup, or a blocked
    teleporter message (4). The item tag is at +4 and the round count at +8. Only shield overcharge,

@@ -14,4 +14,11 @@ struct s_havok_tree_reuse_flag
 
 void __cdecl havok_set_tree_agent_reuse(s_havok_tree_reuse_flag reuse);
 
+struct s_damage_event;
+
+/* For positive resistance, the usual break chance is scaled damage times the armor multiplier divided by
+   resistance. */
+void __fastcall breakable_surface_try_shatter(
+	long index, long bit, s_damage_event *input_data, long surface_index);
+
 #endif

@@ -14,6 +14,25 @@
 #include <wchar.h>
 #include <string.h>
 
+#include "profile_select_screen.h"
+#include "player_slots.h"
+#include "window_manager.h"
+#include "record_pool.h"
+#include "party_and_match_sessions.h"
+#include "widget_buttons_and_text.h"
+#include "unicode_characters.h"
+#include "unicode_strings.h"
+#include "profile_selection_callbacks.h"
+#include "ui_widgets.h"
+#include "game_engine_scoreboard.h"
+#include "saved_game_catalog.h"
+#include "list_widget_navigation.h"
+#include "transport_state.h"
+#include "saved_preferences.h"
+#include "online_account_picker.h"
+#include "level_catalog.h"
+#include "localized_definition_text.h"
+
 /* A saved profile as the list keeps it while an item shows it: the profile's file index, a copy of its
    settings (0x1e0 bytes from byte 4 on) and the name as it is displayed. */
 struct s_profile_list_cached_entry
@@ -26,9 +45,6 @@ struct s_profile_list_cached_entry
 	byte appearance[0x1e4 - 0x11c];
 	word display_name[50];
 };
-
-short player_slot_count_active(void);
-bool profile_edit_prompt_new_name(long controller, long type);
 
 // Opens the keyboard to name a new profile. In edit mode, type 0 assigns it to the controller and opens
 // its settings. Otherwise, type 1 starts sign-in if no player is active, and type 2 opens settings without
@@ -89,9 +105,6 @@ s_profile_list_cached_entry *profile_list_get_focused_entry(c_profile_selection_
 	return result;
 }
 
-bool network_session_manager_session_unready(void);
-void widget_text_show_block_string(long block_index, long index, c_label_widget_base *widget);
-
 // Shows the second heading while in a party and the first once the machine starts leaving or has no party.
 // @retail 0x24a7bf
 void c_profile_mode_screen::v19()
@@ -127,12 +140,6 @@ s_profile_list_cached_entry *c_profile_select_screen::profile_select_get_current
 		result = (s_profile_list_cached_entry *)&selected;
 	return result;
 }
-
-void unicode_string_copy(word *destination, word const *source, long maximum_count);
-void ascii_string_to_unicode(char const *source, word *destination, long maximum_count);
-
-bool online_can_sign_in_automatically();
-void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
 
 // Shows a profile's name, colors and emblem in its item, or the text of the row for a new profile.
 // @retail 0x24a09b
@@ -201,9 +208,7 @@ word const *c_profile_selection_list_base::profile_list_get_display_name(long in
 	return result;
 }
 
-void array_fill_sixteen_longs(long *values, long value);
 bool player_profile_load(long file_index, s_player_profile_settings *settings);
-word *saved_game_copy_file_title(long file_index, word *name);
 
 // Brings the cached profiles in line with the rows on show. Entries of rows that are gone are freed, and the
 // profiles of new rows are read into free ones. The profile being edited is copied from the edit each time. A
@@ -282,10 +287,6 @@ c_profile_selection_list_base::c_profile_selection_list_base(word user_flags) :
 	delegate_register(&item_handlers, &selection_callback);
 }
 
-void list_detach_children(c_ui_item_list *list);
-void __stdcall saved_game_list_by_type(long controller, long type, word *capacity, long *indices, bool include_cached);
-bool player_slot_profile_in_use(long profile_index);
-
 // Rebuilds the rows and clears the profile cache. Sign-in includes built-in profiles and skips those in use.
 // The first row offers to create a profile unless the machine is in a party it has not begun to leave.
 // @retail 0x24a190
@@ -334,14 +335,8 @@ void profile_list_rebuild(void *profile_list)
 }
 
 extern long g_profile_pending_delete_index;
-bool transport_is_started();
-void global_preferences_set_profile_name(long index, wchar_t const *name);
 bool __stdcall online_find_automatic_signin_user(long controller, XONLINE_USER *user, char const *name);
 bool online_user_requires_passcode(XONLINE_USER const *user);
-c_ui_screen *__stdcall actions_screen_load_profile(s_screen_parameters *parameters);
-c_ui_screen *__stdcall passcode_screen_load(s_screen_parameters *parameters);
-c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameters);
-bool __stdcall dialog_callback_delete_unreadable_profile(long controller_index);
 
 // Prompts for a new name, opens profile actions in edit mode or signs in with the selected profile.
 // Online sign-in may require an account or passcode and stops if the network is down.
@@ -427,8 +422,6 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 	}
 }
 
-void global_preferences_get_profile_index(long *profile_index, long controller_index);
-
 // Focuses the profile that this controller used last, if the list has it.
 // @retail 0x249fcc
 void profile_list_focus_preferred(c_profile_selection_list_base *profile_list)
@@ -461,8 +454,6 @@ void c_profile_select_screen::v25(s_screen_focus *focus)
 	profile_list_focus_preferred(&profile_choices);
 }
 
-void model_widget_show_player(c_ui_model_view *widget, dword const *appearance, long type);
-
 // Shows only the matching model with the profile's colors and emblem. The new profile row hides both models.
 // @retail 0x24a7ec
 void profile_select_update_model(dword const *appearance, c_ui_model_view *widget, long model_index, bool is_new_entry)
@@ -480,11 +471,6 @@ struct s_player_profile;
 struct s_entry_b;
 struct s_localized_name;
 void player_profile_get_highest_key(s_player_profile *profile, long *best_key, long *best_index);
-long level_last_campaign_map(long campaign_id);
-long level_next_campaign_map(long campaign_id, long map_id);
-s_entry_b *level_find_campaign_definition(long map_id);
-wchar_t *localized_name_get(s_localized_name *definition);
-s_text_block *widget_text_get_definition(c_ui_widget *widget);
 
 // Shows the profile's name, model, colors, thumbstick layout (byte 0x105) and button layout (byte 0x104).
 // Shows the difficulty of the furthest completed map and the next map's name, or the last map at the end.

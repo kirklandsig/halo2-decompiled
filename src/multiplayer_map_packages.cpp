@@ -9,6 +9,11 @@
 #include "crc.h"
 #include "files.h"
 #include <string.h>
+#include "multiplayer_map_packages.h"
+#include "file_search.h"
+#include "level_catalog.h"
+#include "render_device.h"
+#include "texture_cache_bitmaps.h"
 
 // Entry 13 of g_game_subsystem_callback_table manages both pools across map loads.
 // @retail 0x19bcd0
@@ -109,13 +114,6 @@ struct s_bitmap_data;
 struct s_bitmap_view;
 struct D3DTexture;
 struct s_level_path { char string[0x104]; };
-s_entry_c *level_find_multiplayer_map(long map_id);
-D3DTexture *bitmap_get_full_texture(s_bitmap_view *bitmap);
-void *bitmap_lock_pixels(s_bitmap_view *bitmap, long wait, long *pitch);
-bool texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap);
-char *level_path_print(s_level_path *path, char const *format, ...);
-s_file_path_record *file_ref_create(s_file_path_record *file, bool replace, const char *name);
-bool file_ref_exists(s_file_path_record *file);
 
 // A valid package of kind 1 replaces the entry with the same map ID or takes a free slot.
 // The slot keeps its tag references. If the bitmap lock fails, the old preview stays and the patch succeeds.

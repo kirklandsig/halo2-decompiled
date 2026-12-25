@@ -12,6 +12,13 @@
 #include "physical_memory.h"
 #include <string.h>
 #include <xtl.h>
+#include "decal_records.h"
+#include "crc.h"
+#include "game_state_module_callbacks.h"
+#include "cluster_decals.h"
+#include "structure_location.h"
+#include "structure_cluster_portals.h"
+#include "record_pool.h"
 
 D3DResource *g_decal_vertex_buffer;
 
@@ -72,17 +79,9 @@ struct s_decal_globals
 
 s_decal_globals *g_decal_globals;
 
-void crc32_add_bytes(dword *crc_reference, void const *buffer, long buffer_size);
-void decal_vertex_cache_initialize(void);
 __declspec(noinline) void decal_vertex_cache_new_frame(void);
-void decals_clear_structure_clusters(void);
-void __stdcall decals_update_active_clusters(long a, long b, long c);
 void decals_clear_kept_marks(bool permanent);
 void decal_unlink_and_release(long decal_index);
-
-struct s_bsp3d;
-extern s_bsp3d *g_structure_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
 struct s_decal_structure_leaf
 {

@@ -199,4 +199,104 @@ inline void session_state_dispose(s_session_state_view *state)
 /* src/network_session_client.cpp */
 void session_state_joining_initialize(c_session_state_joining *state_, s_session_owner *owner);
 
+struct s_session_property_value;
+
+/* Gets the number of players in the match session, its maximum and its minimum, in that order, through a,
+   b and c, which hold pointers. */
+bool __stdcall network_session_manager_player_counts(long a, long b, long c);
+
+/* Gets the party's session, if there is one. */
+bool __fastcall network_session_manager_get_party(c_network_game_session **session);
+
+/* Gets the match session that matchmaking joined or hosts, if there is one. */
+bool __fastcall network_session_manager_get_match(c_network_game_session **session);
+
+bool __fastcall network_session_manager_is_joining(void);
+
+/* Asks the joining state to cancel a join under way, if this machine leads the party or has none. */
+void __fastcall network_session_manager_check_joining_leader(void);
+
+/* Returns whether there is a party session that this machine has not begun to leave. */
+bool __fastcall network_session_manager_session_unready(void);
+
+/* Makes the online round end early if it belongs to this session, which is about to be left. */
+void __fastcall network_session_check_tracking(c_network_game_session *session);
+
+void __fastcall network_session_manager_update(void);
+
+/* Leaves the party's session. With close it ends at once, without it the session is left in the regular
+   way. */
+void __fastcall network_session_manager_leave_session_a(bool close);
+
+/* Leaves the match session. With close it ends at once, without it the session is left in the regular way. */
+void __fastcall network_session_manager_leave_session_b(bool close);
+
+/* Closes both sessions and goes to the state without a session at once, not with the next update. */
+void __fastcall network_session_manager_reset(void);
+
+/* Returns whether the party's session is live and offline (network type 0). */
+bool __fastcall network_session_manager_session_a_established(void);
+
+/* After matchmaking requests start-match or post-match, mode 2 redirects the lookup to start-match. */
+long __fastcall network_session_manager_get_match_mode(void);
+
+/* Returns the status that the party's session reports to the lobby, or 1 when there is no live session. */
+long __fastcall network_session_manager_get_value49f8(void);
+
+/* Clears the status that the party's session reports, if this machine leads the party. value is not used. */
+void __fastcall network_session_manager_set_value49f8(long value);
+
+/* Returns the seconds left before the match starts, or NONE when no countdown runs. */
+long __fastcall network_session_manager_get_value49ac(void);
+
+/* Asks the party's session to stop matchmaking, which also ends the online round early. */
+void __fastcall network_session_manager_request_mode_acknowledge(void);
+
+/* Returns true for anyone already in the pre-game lobby. Otherwise only the leader of a live party can
+   request lobby mode 1, and the request can succeed before the host applies it. */
+bool __fastcall network_session_manager_set_mode(void);
+
+/* Uses the party through joining and the match from start-match through post-match. During matchmaking the
+   match takes precedence only if it exists and the selected hopper is valid and does not limit the
+   party. */
+bool __fastcall network_session_manager_get_session(c_network_game_session **session);
+
+/* Gets the match session or, if there is none, the party's. */
+bool __fastcall network_session_manager_get_any_session(c_network_game_session **session);
+
+/* Gets the party's session if this machine hosts it over System Link (network type 1). */
+bool __fastcall network_session_manager_get_hosted_session(c_network_game_session **session);
+
+void __fastcall session_property_value_set_kind2(s_session_property_value *value, long value14);
+void __fastcall session_property_value_set_kind3(s_session_property_value *value, long value18);
+void __fastcall session_property_value_set_kind1(
+	s_session_property_value *value, long value04, long value08, long value0c, long value10);
+void __fastcall session_property_value_set_kind4(s_session_property_value *value);
+
+/* Sets up the client, the owner, the ten states and the searches. The first argument supplies the sender,
+   unknown44 the channel monitor and unknown2c the session list. */
+bool __fastcall network_session_manager_initialize(
+	long out_of_band_sender, long unknown44, void *unknown2c, c_network_game_session *session_a,
+	c_network_game_session *session_c, c_network_game_session *session_b);
+
+/* Takes down all that network_session_manager_initialize set up and answers the join requests that still
+   wait. */
+void __fastcall network_session_manager_dispose(void);
+
+/* Starts to join a session by its target, with the given users. An online round ends early. */
+void __fastcall network_session_manager_join(const void *target, long count, const void *entries, bool flag);
+
+/* Starts to join a session that a search found, with the given users. An online round ends early. */
+void __fastcall network_session_manager_join_description(
+	const s_session_description *description, long count, const void *entries);
+
+/* Hosts a new party session if there is none. Mode 0 is offline, 1 is System Link and 2 is online.
+   Networked sessions reuse the supplied ID and key when both are present and create new ones otherwise. */
+bool __stdcall network_session_manager_host_session(long mode, const XNKID *kid, const XNKEY *key);
+
+bool __fastcall network_session_manager_host_offline(void);
+
+/* Despite its name, this starts a System Link session. */
+bool __fastcall network_session_manager_host_online(void);
+
 #endif

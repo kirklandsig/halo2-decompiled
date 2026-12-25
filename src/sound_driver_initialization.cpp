@@ -11,6 +11,11 @@
 #include <float.h>
 #include <stddef.h>
 #include <string.h>
+#include "sound_driver_initialization.h"
+#include "sound_stream_codecs.h"
+#include "sound_driver_static_block.h"
+#include "sound_driver_channels.h"
+#include "sound_driver_voices_and_fades.h"
 
 struct s_sound_effect_buffers;
 struct s_sound_i3dl2_parameters;
@@ -65,9 +70,6 @@ struct s_sound_wma_codec_view
 	void *decoded_samples;
 };
 
-class c_wma_codec;
-extern c_wma_codec g_sound_stream_wma_codec;
-
 struct s_sound_listener_environment;
 struct s_sound_listener
 {
@@ -93,12 +95,6 @@ typedef char check_driver_voice_count_offset[offsetof(s_sound_driver_counts, voi
 
 bool sound_effects_load_image(LPDIRECTSOUND direct_sound);
 void sound_effects_create_input_voices(LPDIRECTSOUND direct_sound);
-void sound_driver_static_block_initialize(void);
-void sound_driver_dispose(void);
-void sound_driver_set_effects(c_sound_driver_effects *effects);
-bool sound_driver_create_channel(long channel_index, long type);
-void sound_driver_set_listener(s_sound_listener const *listener);
-bool sound_driver_voice_create_buffer(long voice_index);
 void sound_driver_create_impulse_buffer(LPDIRECTSOUNDBUFFER *buffer_reference);
 
 // Returns false if the speaker configuration cannot be read. On success, records surround output

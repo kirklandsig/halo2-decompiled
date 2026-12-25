@@ -9,6 +9,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <wchar.h>
+#include "session_options.h"
 
 #define MAXIMUM_CONTROLLERS 4
 

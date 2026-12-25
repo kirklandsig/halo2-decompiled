@@ -9,11 +9,14 @@
 #include "bitmap_sequences.h"
 #include "globals.h"
 #include <xtl.h>
+#include "interface_bitmap_quad.h"
+#include "user_interface_hud_functions.h"
+#include "shader_pass_parameters.h"
+#include "render_device.h"
+#include "record_pool.h"
 
 struct s_widget_quad;
 
-struct s_interface_function_context;
-extern s_interface_function_context g_new_hud_function_context;
 struct s_shader_player_values
 {
 	byte field_0[0x28];
@@ -21,12 +24,6 @@ struct s_shader_player_values
 	byte field_30[0x50];
 };
 extern s_shader_player_values g_interface_draw_inputs;
-void shader_inputs_mark_light_changed(void);
-void shader_inputs_set_context(void *);
-void shader_pass_set(long, long, long, long, long, real);
-void texture_stages_apply(void);
-dword vertex_shader_select_global(long);
-void vertex_shader_apply_current(void);
 
 struct s_widget_bitmap_corner
 {

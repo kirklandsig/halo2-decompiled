@@ -5,6 +5,12 @@
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "prop_tracking_samples.h"
+#include "actor_behavior_shoot_object.h"
+#include "actor_movement_goals.h"
+#include "simulation_entity_create.h"
+#include "ai_visibility_probes.h"
+#include "actor_props.h"
+#include "firing_position_ownership.h"
 
 /* what the behavior against an obstacle keeps in its slot */
 struct s_slot_09
@@ -32,7 +38,6 @@ struct s_object_tag_view
 bool __stdcall actor_behavior_shoot_obstacle_start(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_shoot_obstacle_move(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_shoot_blocker_control(long actor_index, s_slot *slot);
-bool __stdcall actor_hold_position(long actor_index);
 
 // Gives priority 3 while an object that the path planner wants shot (obstacle action 6) blocks the way and
 // has vitality left.
@@ -66,10 +71,6 @@ short __stdcall actor_behavior_shoot_obstacle_evaluate(long actor_index, s_slot 
 		result = g_actor_behavior_result_continue;
 	return result;
 }
-
-point3f *object_get_world_position(long object_index, point3f *result);
-short __stdcall ai_rate_line_of_sight(short type, point3f const *origin, point3f const *point, short team,
-	long object_index, long count, bool unknown, bool unknown2, bool unknown3, long *blocking_object_index);
 
 // On a path update, checks for a clear shot at the obstacle and returns false if there is no longer
 // an obstacle marked for shooting. Between updates the previous clear shot result stands.

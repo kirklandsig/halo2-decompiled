@@ -4,10 +4,8 @@
 // listeners about the volume.
 #include "placed_query_shape.h"
 #include "havok_event_listeners.h"
-
-bool __cdecl havok_object_is_cache_resident(long value);
-void __cdecl havok_world_notify_volume_inserted(s_havok_event_listener_groups *world, void *event);
-void __cdecl havok_world_notify_volume_removed(s_havok_event_listener_groups *world, void *event);
+#include "havok_reference.h"
+#include "havok_world_membership_events.h"
 
 class c_havok_volume_disposer
 {

@@ -6,9 +6,13 @@
 #include "globals.h"
 #include "props.h"
 #include "swarm.h"
-
-void __stdcall swarm_creature_update_steering(long actor_index, long object_index);
-void swarm_creature_apply_wander(long actor_index, long object_index);
+#include "swarm_sse.h"
+#include "swarm_creature_steering.h"
+#include "swarm_creature_motion.h"
+#include "actor_swarm_conversion.h"
+#include "ai_clumps.h"
+#include "actor_object_knowledge.h"
+#include "actor_props.h"
 
 __forceinline s_object_ai_data *swarm_creature_data_get(s_handler_object_view *object)
 {
@@ -63,11 +67,6 @@ void __stdcall swarm_update(long actor_index)
 		swarm_creature_apply_orientation(object_index);
 	}
 }
-
-long actor_initialize_parent(short team, long unit_index, short request_value, short squad_index);
-void clump_enroll_member(long clump_index, long actor_index);
-bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long type, long prop_ref_argument,
-	long reference_actor_index, long reference_index);
 
 /* Revives the dead biped (type 0) the creature rides and tries to give it an actor in the same squad.
    The new actor joins the swarm leader's clump if present and then learns of its target if known.

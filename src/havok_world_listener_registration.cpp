@@ -4,6 +4,7 @@
 #include "contact_threshold_listener.h"
 #include "havok_growable_array.h"
 #include "havok_event_listeners.h"
+#include "havok_world_membership_events.h"
 
 class hkBool
 {
@@ -12,8 +13,6 @@ public:
 
 	char m_bool;
 };
-
-void __cdecl havok_world_notify_constraint_removed(s_havok_event_listener_groups *world, void *event);
 
 ELEMENTS_2D91D0(s_havok_world_pointer_list, void *);
 

@@ -15,6 +15,9 @@
 #include "convex_hull_shape.h"
 #include "box_shape.h"
 #include <new>
+#include "physics_model_shapes.h"
+#include "material_impact_response.h"
+#include "physics_model_blocks.h"
 
 // The six shapes stored in tag data below must never be destroyed individually.
 
@@ -152,11 +155,6 @@ c_pair_shape::~c_pair_shape()
 
 #include "havok_components.h"
 
-long havok_entity_component_index_get(hkEntity const *entity);
-long havok_entity_property_2002_get(hkEntity const *entity);
-void havok_component_remove_phantom_overlap(hkEntity const *entity, s_havok_component *component,
- long component_index, long kind, long shape_index);
-
 // one side of a contact; kind 1 is a rigid body
 struct s_contact_body
 {
@@ -216,9 +214,6 @@ struct c_material_shape
 #endif
 };
 
-struct s_globals_element;
-s_globals_element *global_material_get_by_key(long key);
-
 // Returns the body's global material key, or zero if the material index at +4 is NONE. The second key
 // takes precedence if it names a global material. material_index receives the separate short at +6.
 // @retail 0x1eb020
@@ -265,8 +260,6 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
  return result;
 }
 
-void havok_component_add_phantom_overlap(long component_index, s_havok_component *component, hkEntity const *entity, long kind, long shape_index);
-
 // Tells the component of the first body that the second has entered one of its phantom shapes.
 // @retail 0x1eb220
 void c_shape_contact_listener::added(s_contact_body const *a, s_contact_body const *b, void *contact)
@@ -284,9 +277,6 @@ void c_shape_contact_listener::added(s_contact_body const *a, s_contact_body con
   }
  }
 }
-
-struct s_shape_block_table;
-void *physics_model_resolve_shape_key(short type, s_shape_block_table *table, short index);
 
 /* Builds collision shapes in tag memory and replaces body and child keys with shape pointers.
    With restore set, constructors run again without resolving keys. They can still reset fields,

@@ -5,10 +5,9 @@
 #include "base_definitions.h"
 #include <xtl.h>
 #include "files.h"
+#include "file_search.h"
 
 #define MAXIMUM_PATH_SIZE 256
-
-void file_path_make_absolute(const char *path, char *dest); /* file_search.cpp */
 
 /* Makes a reference to a file, or to a directory, by its path. The flags are clear when they are tested, so
    nothing is ever cut off. Written this way to match the original's code. */

@@ -2,6 +2,7 @@
 // Havok (third-party physics library): setting a capsule from a description. It is one of the callbacks in
 // g_havok_capsule_callback_table.
 #include <xmmintrin.h>
+#include "havok_capsule_type_set_description.h"
 
 // the description of a capsule: its user value, its radius and, from field_10 on, its two end points
 struct s_havok_capsule_input

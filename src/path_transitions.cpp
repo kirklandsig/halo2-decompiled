@@ -8,16 +8,14 @@
 #include "normalize3d.h"
 #include "dot_product_jki.h"
 #include <float.h>
-
-real vector3f_normalize_get_length(vector3f *v);
-long character_movement_settings_get(long index);
-bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long flags, transform4x3f *matrix, bool any_weapon);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f const *origin, point3f const *target,
-    real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc,
-    vector3f *direction, real *speed_out, real *time_out, real *distance, real *vertical_speed, real *horizontal_speed);
+#include "path_transitions.h"
+#include "render_light_setup.h"
+#include "character_tag_accessors.h"
+#include "unit_animation_access.h"
+#include "matrix4x3.h"
+#include "matrix_products.h"
+#include "projectiles.h"
+#include "path_sector_traces.h"
 
 /* The movement limits in the globals tag: a launch speed and a greatest drop (0 for no limit) for each of the
    six jump types, the height ranges of the climb types and those of the two vault types. */

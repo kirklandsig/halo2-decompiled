@@ -90,10 +90,5 @@ struct s_character_weapon
 };
 
 long unit_find_controlled_weapon(long unit_index);
-long actor_find_active_weapon(long actor_index);
-
-/* Looks up the weapon tag key in the actor's character and its parents. Returns the matching
-   s_character_weapon or null. */
-void *actor_get_character_weapon_settings(long actor_index, long key);
 
 #endif

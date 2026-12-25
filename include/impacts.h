@@ -68,4 +68,59 @@ void impact_data_set(s_impact_data *data, bool unknown00, long component_a, long
 /* Here the key selects a joint block. The caller uses element_size to locate the joint. */
 s_impact_tag_block *physics_model_shape_block_get(byte *physics_model, s_physics_model_shape_key const *key, long *element_size);
 
+struct s_impact;
+struct s_impact_sound_location;
+struct s_impact_component_iterator;
+
+void __fastcall impacts_initialize(void);
+void __fastcall impacts_dispose(void);
+
+/* Returns the last slot as it stood on entry. If it was empty, the scan moves the cursor for the next call
+   and this call still returns NONE. */
+long __fastcall impacts_last_sorted(void);
+
+/* Priority uses the squared distance to the nearest local camera. The limit is the square of 5,000 world
+   units and also applies when there are no local players. */
+real __fastcall impact_distance_squared_to_nearest_player(point3f const *point, long type);
+
+/* A biped can contribute to an impact only while it uses its physics model. */
+bool __fastcall impact_components_valid(long component_a, long component_b);
+
+void __fastcall impact_set_contact(
+	s_impact *impact, s_impact_data const *data, vector3f const *vector, real unknown44, bool unknownf);
+
+/* A shared sound follows the vehicle as a whole. At rest it uses the vehicle's forward direction. */
+void __fastcall impact_set_contact_from_component(s_impact *impact);
+
+/* With position checking enabled, contacts closer than half a world unit need no normal test. From there
+   to just under four units, their normals must also pass the alignment test. */
+bool __fastcall impact_matches_data(s_impact *impact, s_impact_data const *data, bool check_position);
+
+/* The last contact gives a brief impact a chance to play its peak before releasing it. */
+void __fastcall impact_release(long impact_index, s_impact *impact);
+
+/* Stops sounds and effects, unlinks the impact from its contacts and component, and frees its record. */
+void __fastcall impact_delete(long impact_index);
+
+/* Starts an impact with the smaller of the two sound sizes. The caller links the new record to the first
+   component and adds a reference for the contact. */
+long __fastcall impact_new(s_impact_data const *data, long type);
+
+/* Links each active component's joints to impacts using the material in the physics model. Bit 1 in the
+   material's entry for a joint suppresses its impact. */
+void __fastcall impact_bind_shape_contacts(long component_index);
+
+/* Updates active impacts, merges nearby contacts and ranks the survivors. Inactive impacts can linger for
+   up to 0.2 seconds after losing their last contact or going to sleep. */
+void __fastcall impacts_update(void);
+
+/* Shared vehicle sounds follow a marker or the vehicle's position. Other loops start at the impact point
+   and use a body's center of mass when available. The sound level ranges from 0 to 1. */
+void __fastcall impact_sound_location_get(
+	s_impact const *impact, s_impact_sound_location *source_location, real *scale);
+
+extern long g_impact_lowest_sorted_position;
+extern real g_havok_contact_margin;
+extern s_impact_component_iterator g_impact_component_iterator;
+
 #endif

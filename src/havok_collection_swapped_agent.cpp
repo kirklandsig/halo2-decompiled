@@ -7,6 +7,10 @@
 #include <xmmintrin.h>
 #include "havok_collection_agent.h"
 #include "havok_agent_table.h"
+#include "havok_collection_swapped_agent.h"
+#include "havok_collection_queries.h"
+#include "havok_collection_swapped_cast.h"
+
 #if GAME_BUILD // the PC version passes pairs and hits on through these collectors
 #include "havok_flip_collectors.h"
 #endif
@@ -237,13 +241,6 @@ c_havok_collection_agent_swapped *__cdecl havok_collection_agent_create_swapped(
 }
 
 struct s_havok_collection_query_input;
-struct s_havok_cast_query;
-void __cdecl havok_collection_query_penetrations_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector);
-void __cdecl havok_collection_query_closest_points_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_collection_query_input const *input, void *collector);
-void __cdecl havok_collection_query_linear_cast_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_cast_query const *query, void *collector, void *second_collector);
-void __cdecl havok_collection_query_penetrations(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector);
-void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector);
-void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector, void *start_collector);
 
 // Registers the collection type (2) against any type (-1) in both orders. The four handlers create
 // the agent, look for penetrations, find closest points and cast.

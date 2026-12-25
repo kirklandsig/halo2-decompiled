@@ -10,6 +10,17 @@
 #include "vector_products.h"
 #include <math.h>
 #include <string.h>
+#include "vocalization_selection.h"
+#include "sound_level_constants.h"
+#include "new_hud_player_icon.h"
+#include "render_light_setup.h"
+#include "simulation_entity_create.h"
+#include "object_transforms.h"
+#include "structure_location.h"
+#include "path_transitions.h"
+#include "actor_props.h"
+#include "fullscreen_passes.h"
+#include "vector_angle_and_perpendicular.h"
 
 // @flags /O2 /arch:SSE /Gr
 
@@ -22,23 +33,6 @@
 #include "matrix_products.h"
 #include "havok_components.h"
 #include "scenario_flocks.h"
-
-extern real const g_math_real_one;
-
-inline void point2f_set(point2f *point, real x, real y);
-
-real vector3f_normalize_get_length(vector3f *vector);
-point3f *object_get_world_position(long object_index, point3f *result);
-bool object_or_parent_hidden(long object_index);
-transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
-void location_find_for_position(s_location *location, point3f const *point);
-short __stdcall objects_search_by_radius(long mask, dword type_mask, void const *location,
-    point3f const *position, real radius, long *objects, short maximum_count);
-short path_collect_vault_markers(long object_index, s_object_marker *markers, short capacity, word flags);
-short path_collect_leap_markers(long object_index, s_object_marker *markers, short capacity, word flags);
-short path_collect_climb_markers(long object_index, s_object_marker *markers, short capacity, word flags);
-bool path_marker_is_upright(s_object_marker const *marker);
-long actor_resolve_object_prop(long object_index, long actor_index, bool create);
 
 /* The bits of an object's, a unit's and an object definition's flags that keep an object from being an
    obstacle. With restricted_spheres only the spheres with bit 2 of their flags count. */
@@ -240,10 +234,6 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 	obstacle->radius = radius;
 	return true;
 }
-
-void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path_settings const *settings,
-    s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles, point3f const *position, real radius,
-    vector3f const *direction, vector3f const *previous_direction, long unit_index, long ignore_index);
 
 /* These object fields determine which physics spheres count as obstacles and how large they are. */
 struct s_obstacle_object_view
@@ -1089,8 +1079,6 @@ next_edge:;
 
 __declspec(noinline) real normalize2d(point2f *v);
 
-real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
-
 /* Chooses the first corner if origin and endpoint coincide. Otherwise compares turns when the corners
    lie on the same side of the line from origin to endpoint or either lies on it. For opposite sides,
    compares distances from the current path point (target) through each corner to the endpoint. */
@@ -1202,13 +1190,6 @@ struct s_avoidance_trace
     short obstacle;
     short group;
 };
-bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles,
-    short ignored_obstacle, point2f const *origin, long sector, long target_sector, point2f const *direction,
-    real radius, real distance, bool first, bool stop_at_goal, bool ignore_flagged,
-    s_path_location const *location, s_avoidance_trace *trace);
-bool path_trace_horizontal_segment(s_pathfinding_data *pathfinding, s_path_node_position const *start, long sector_index,
-    s_path_node_position const *end, long target_sector_index, long location, s_path_trace_result *trace);
-long pathfinding_get_current_block(void);
 
 /* Skips intermediate walking steps where a straight path is clear and preserves special links.
    Accepts a corner waypoint if both legs trace clear. Stops at four steps or after

@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
 // The swept shape type descriptor uses this callback to apply settings to an existing shape.
 
+#include "havok_swept_shape_configure.h"
+
 struct s_havok_sweep_settings
 {
 	long field_0;

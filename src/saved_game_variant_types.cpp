@@ -3,6 +3,7 @@
 // skip profiles, Race and Headhunter and follow a different order on disk.
 
 #include "base_definitions.h"
+#include "saved_game_variant_types.h"
 
 // @retail 0x216ab0
 long game_variant_get_file_type(long index)

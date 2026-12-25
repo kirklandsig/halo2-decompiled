@@ -4,8 +4,7 @@
    unit_animation_layers.cpp. */
 
 #include "base_definitions.h"
-
-void unit_animation_channel_blend_set(long object_index, short channel, real value, real time);
+#include "unit_animation_layers.h"
 
 /* the string ids that name the 13 channels, in channel order */
 long const g_unit_animation_blend_channel_names[13] = { 0x06000084, 0x070001a4, 0x050001a5, 0x0b0001a6, 0x080001a7, 0x0c0001a8, 0x070001a9, 0x060001aa, 0x080001ab, 0x070001ac, 0x050001ad, 0x070001ae, 0x040001af };

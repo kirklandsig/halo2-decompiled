@@ -3,8 +3,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-
-void collision_bsp_construct_shapes(long storage, void *bsp);
+#include "collision_model_shapes.h"
+#include "particle_death_and_bsp_shapes.h"
 
 /* A permutation of a region: its BSPs (0x44 bytes each, the BSP itself at +4), and for each BSP 0x70 bytes in
    bsp_trees, where its shapes are built. */

@@ -5,8 +5,9 @@
 #include "input_gamepads.h"
 #include <xtl.h>
 #include "screen_widgets.h"
-
-char *string_format_bounded(char *buffer, long maximum_count, const char *format, ...);
+#include "saved_game_storage_blocks.h"
+#include "string_format_and_virtual_memory.h"
+#include "record_pool.h"
 
 /* The engine number in a variant differs from the file type stored in its index. */
 // @retail 0x216a50

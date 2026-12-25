@@ -5,12 +5,11 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "unit_weapon_views.h"
-
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-bool weapon_can_zoom(long weapon_index);
-long sound_play_nonspatial(real scale, long tag_index);
-long unit_get_player_index(long unit_index);
+#include "unit_weapon_zoom.h"
+#include "object_queries.h"
+#include "weapons.h"
+#include "sound_play_requests.h"
+#include "player_lifecycle.h"
 
 /* A zoom level of NONE means the unit is not zoomed in. */
 struct s_zoom_unit

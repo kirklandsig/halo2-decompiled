@@ -145,4 +145,34 @@ struct s_path_search_state
 void path_search_initialize(s_path_search_state *state, s_path_location const *location, s_path_settings const *settings,
 	s_path_source const *source, long flags);
 
+struct s_path_node_position;
+struct s_path_result_view;
+
+void __fastcall path_source_assign_origin(
+	s_path_source *source, s_path_node_position const *point, long node_index);
+
+/* Sets the attractor. Inside its radius a segment costs up to 1 + weight times its length, so a positive
+   weight keeps the path away. The last parameter also makes the attractor an obstacle to steer around. */
+void __fastcall path_source_configure_influence(
+	s_path_source *source, point3f const *point, real radius, long object_index, real weight,
+	bool unknown);
+
+bool __fastcall path_location_has_blocked_edge(long node_index, s_path_location const *location);
+bool __fastcall path_find_approach_point(
+	s_path_search_state *state, s_path_node_position const *point, long node_index, bool *is_path_start,
+	s_path_node_position *out);
+
+/* Smooths the route to the goal or to the closest point strictly inside its radius. */
+bool __fastcall path_finalize_actor_route(
+	long actor_index, s_path_search_state *state, s_path_result_view *result);
+
+/* If the goal sector is unreachable, the search accepts a point at or inside the radius. Finalizing the
+   route requires that fallback point to be strictly inside. */
+void __fastcall path_set_destination(
+	s_path_search_state *state, s_path_node_position const *point, long node_index, real radius);
+
+/* Runs the search from the start. A failure moves the exclusion mask on: from 0 to 32, which leaves out
+   nothing, from 32 back to 0, and any other value to the next one. */
+bool __fastcall path_search_run(byte *buffer);
+
 #endif

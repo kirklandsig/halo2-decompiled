@@ -12,6 +12,9 @@
 #include "network_message_types.h"
 #include "session_states.h"
 #include "network_configuration_records.h"
+#include "network_session_player_add.h"
+#include "network_session_channel.h"
+#include "network_session_host_and_peers.h"
 
 struct s_network_message_player_add
 {
@@ -29,9 +32,6 @@ struct s_network_message_player_refuse
 	long slot;
 	dword identity[3];
 };
-
-long network_session_find_member_by_channel(c_network_game_session *session, long channel_index);
-long network_session_add_local_player(c_network_game_session *session, long member_index, long slot, const dword *identity);
 
 // A true result means the host handled the request, even if it refused the player.
 // The only caller, handle_player_add, passes all three arguments on the stack to match the original's code.

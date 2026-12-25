@@ -2,6 +2,7 @@
 // Hinge and ragdoll joints export their current pivots, axes and limits for the game to save.
 #include "havok_joint_descriptions.h"
 #include "havok_constraint_aggregate.h"
+#include "havok_joint_description_export.h"
 
 // Each joint type has a mutable, zero-initialized registration record. Records are 0x28 bytes apart.
 struct s_havok_joint_class_record { unsigned char opaque[0x28]; };

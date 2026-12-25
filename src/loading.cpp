@@ -9,14 +9,21 @@
 #include <xtl.h>
 #include "cache_copy_globals.h"
 
-long map_location_get(char const *map_name);
-long cache_copy_current_priority(char const *map_name);
-long cache_copy_queued_priority(char const *map_name);
-long cache_copy_priority(char const *map_name);
-bool map_copy_request(char const *map_name, long priority);
-bool map_names_equal(char const *map_name, char const *other_map_name);
-bool cache_copy_advance(void);
-bool cache_copy_is_pending(real *progress);
+#include "cache_copy_requests.h"
+#include "cache_copy_state_machine.h"
+#include "map_transfer_status.h"
+#include "render_device.h"
+#include "player_slot_state.h"
+#include "frustum_projection.h"
+#include "movie_player.h"
+#include "user_interface_attract_mode.h"
+#include "input_gamepads.h"
+#include "main_frame_timing.h"
+#include "link_endpoints_and_routes.h"
+#include "network_frame.h"
+#include "render_frame_views.h"
+#include "loading_progress_frame.h"
+#include "link_connection.h"
 
 /* map_location_get returns _map_location_open when the cache holds the map.
    The value _map_location_copied means the map has failed three copy attempts. */
@@ -54,29 +61,6 @@ public:
 	bool get_values_4d08(long *a, long *b, byte **c);
 };
 
-bool network_session_manager_get_active(s_network_session_state_view **out);
-long player_slots_get_campaign_level(void);
-char const *player_slots_campaign_level_path(void);
-char *campaign_get_next_map_path();
-bool bink_playback_has_open_movie(void);
-void bink_playback_poll_frame_and_skip(bool synchronous);
-void bink_playback_open_movie(char const *name, dword flags);
-bool attract_mode_movie_path(char *path, char const *name);
-void input_update_all(void);
-void input_update_device_changes(void);
-void main_time_wait_for_vblank(void);
-class c_packet_link;
-void network_link_receive(c_packet_link *link);
-void network_update_services(void);
-void network_send_frame_updates(void);
-void render_draw_interface_only(void);
-void back_buffer_swap(long a, long b);
-void loading_progress_frame_draw(real progress);
-
-extern char const g_map_introduction_path_literal[];
-extern char const g_map_campaign_shared_path_literal[];
-extern char const g_map_shared_path_literal[];
-
 char const *g_map_shared_path = g_map_shared_path_literal;
 char const *g_map_campaign_shared_path = g_map_campaign_shared_path_literal;
 char const *g_map_main_menu_path = "scenarios\\ui\\mainmenu\\mainmenu";
@@ -84,8 +68,6 @@ char const *g_map_introduction_path = g_map_introduction_path_literal;
 
 char const *g_loading_awaited_map_name;
 
-extern bool g_network_subsystems_running;
-extern c_packet_link *g_network_packet_transport;
 #if !GAME_BUILD
 // The PC version stores this timer in the gamepad record so input_gamepad_state_initialize
 // clears both together.

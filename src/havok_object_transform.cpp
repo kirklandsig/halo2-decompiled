@@ -2,9 +2,11 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
+#include "havok_object_transform.h"
+#include "havok_component_reposition.h"
+
 // @flags /O2 /Gr
 
-void __stdcall havok_component_reposition_bodies(long component_index, s_havok_component *component);
 struct s_havok_transform_flags
 {
  long field_0;

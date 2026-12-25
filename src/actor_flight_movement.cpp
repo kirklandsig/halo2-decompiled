@@ -11,6 +11,20 @@
 #include "vector2f_products.h"
 #include <math.h>
 
+#include "actor_flight_movement.h"
+#include "actor_path_maneuvers.h"
+#include "simulation_entity_create.h"
+#include "render_light_setup.h"
+#include "view_projection_and_weather.h"
+#include "actor_flight_avoidance.h"
+#include "actor_flight_turning.h"
+#include "actor_path_planning.h"
+#include "actor_path_following.h"
+#include "unit_animation_control.h"
+#include "object_queries.h"
+#include "actor_state_and_controls.h"
+#include "ai_path_locations.h"
+
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
@@ -34,26 +48,6 @@ struct s_actor_flight_settings
 	real reference_speed;
 	real throttle_correction_gain;
 };
-long actor_choose_animation_mode(long actor_index);
-bool actor_has_reached_waypoint(long actor_index, long object_index, point3f const *point, real distance,
-	bool *last_out, bool *direction_valid_out, vector3f *direction_out);
-real actor_get_path_speed_scale(long actor_index, long object_index, point2f const *position,
-	vector2f const *path_direction, vector2f const *facing, vector2f const *desired,
-	vector2f const *next_direction, real distance, bool ignore_facing);
-point3f *object_get_world_position(long object_index, point3f *result);
-real vector3f_normalize_get_length(vector3f *vector);
-real normalize2d(point2f *vector);
-bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index, vector3f *direction,
-	vector3f *avoidance_out, real *speed_scale_out, real *urgency_out, bool uses_object_axes);
-void actor_flight_turn_toward(long actor_index, long object_index, vector3f const *current_facing,
-	vector3f const *desired_direction, real turn_scale, vector3f *facing_out);
-void actor_flight_choose_facing(long actor_index, long object_index, vector3f const *current_facing,
-	vector3f const *fallback_direction, vector3f *facing_out);
-void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f const *vector, vector3f const *forward, vector3f *direction_out);
-void __stdcall actor_transform_movement_input(long object_index, vector3f const *forward, vector3f *vector);
-bool __stdcall unit_animation_blocks_new_action(long unit_index);
-void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-void actor_set_boost(long actor_index, bool value);
 
 PRIVATE __forceinline real actor_flight_clamp(real value, real minimum, real maximum)
 {

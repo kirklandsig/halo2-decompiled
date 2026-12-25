@@ -7,6 +7,13 @@
 #include "simulation_event_dispatch_and_controls.h"
 #include "replication_entity_channel.h"
 #include "network_configuration_records.h"
+#include "simulation_player_control_encoding.h"
+#include "object_queries.h"
+#include "simulation_objects.h"
+#include "replication_event_channel.h"
+#include "simulation_entity_object.h"
+#include "simulation_world_and_updates.h"
+#include "simulation_control_packets.h"
 
 // @retail 0x81590
 c_replication_view_storage::c_replication_view_storage()
@@ -14,9 +21,6 @@ c_replication_view_storage::c_replication_view_storage()
 }
 
 struct s_z_input_packet;
-struct s_z_transform_state;
-void simulation_write_player_control(s_bitstream *stream, s_z_input_packet const *state);
-void simulation_write_player_motion(s_bitstream *stream, s_z_transform_state const *state);
 
 // Writes the control and the motion that wait to be sent for one index: a set bit, the index in 5 bits, and
 // each part behind a bit that tells whether it is there. node holds the index. If fewer than reserved_bits
@@ -45,11 +49,6 @@ void c_control_replicator::v3(s_replication_event_node *node, long entity_operat
 		times[index] = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	}
 }
-
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-long simulation_object_get_owned_entity(long index);
-long simulation_object_get_received_entity(long index);
 
 struct s_object_relevance_source
 {
@@ -403,9 +402,6 @@ void c_control_replicator::set_data720(long index, s_dword40 const *data)
 	pending_motion_mask |= 1 << index;
 }
 
-bool simulation_read_player_control(s_bitstream *stream, s_z_input_packet *state);
-bool simulation_read_player_motion(s_bitstream *stream, s_z_transform_state *state);
-
 static __forceinline void release_input_block(void *block, long *size)
 {
  if (!g_network_heap.allocator->allocator->get_info(block, size))
@@ -485,8 +481,6 @@ long c_control_replicator::v5(dword key, s_bitstream *stream, long max_blocks, s
  return result;
 }
 
-long simulation_entity_get_object(long index);
-
 // Copies a received aim target, with its entity replaced by the object it stands for.
 // @retail 0x82b30
 void simulation_aim_target_to_object(const s_object_relevance_result *source, s_object_relevance_source *result)
@@ -516,10 +510,6 @@ struct s_view_iterator
  dword mask;
  long index;
 };
-bool world_next_view(c_simulation_world_state *world, s_view_iterator *iterator, c_simulation_view **view);
-struct s_weapon_activity_result;
-struct s_unit_control_input;
-void simulation_control_to_actor_state(const s_weapon_activity_result *input, s_unit_control_input *state);
 
 // Takes any new control from the authority and caches it for the actor's unit. Returns false if no
 // control has arrived or its age in seconds reaches g_network_configuration.control_expiry_time.

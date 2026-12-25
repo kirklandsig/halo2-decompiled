@@ -2,8 +2,7 @@
 // Havok (third-party physics library): making and destroying a buffered reader, and the way in which readers
 // without a buffer skip bytes.
 #include "havok_buffered_reader.h"
-
-bool __cdecl havok_object_is_cache_resident(long value);
+#include "havok_reference.h"
 
 // The first virtual slot destroys the source. Passing 1 also frees its memory.
 class c_havok_stream_deletion_view

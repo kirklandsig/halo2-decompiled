@@ -11,9 +11,15 @@
 #include "slot_handler.h"
 #include "normalize3d.h"
 #include "vector_products.h"
-
-void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine);
-void axes_from_forward_and_up(vector3f const *in, vector3f const *up, vector3f *forward, vector3f *left, vector3f *out);
+#include "biped_lunge_and_ragdoll.h"
+#include "vector_basis_and_quaternion.h"
+#include "breakable_surface_groups.h"
+#include "structure_cluster_portals.h"
+#include "vector_dominant_axis.h"
+#include "polygon_clip_and_projection.h"
+#include "ai_assault_and_references.h"
+#include "render_light_setup.h"
+#include "unit_object_type.h"
 
 /* the movement input of a flying character (s_biped_physics_output in character_motion_and_contacts.cpp), as
    read here: target is the wanted velocity along forward, left and up, and rate the acceleration */
@@ -202,8 +208,6 @@ struct s_structure_pathfinding_view
 	long first;
 };
 
-byte *breakable_surface_intact_mask(long index);
-
 // Checks whether the breakable surface that a sector lies on is broken. Only the first entry of type 7 (a
 // breakable surface) in the chain of the sector counts.
 // @retail 0x1fa6b0
@@ -377,12 +381,6 @@ struct s_contact_surface_table
 };
 
 struct s_bsp3d;
-struct s_slot_entry_list;
-extern s_slot_entry_list *g_structure_collision_bsp;
-plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane);
-short vector3f_get_dominant_axis(vector3f const *v);
-real *point3f_project_along_axis(real const *point, short axis, byte side, real *out);
-short path_get_object_owner_index(long object_index);
 
 // Finds the sector at a collision hit, or NONE. For an object part (node_index) or structure instance
 // (structure_index), the surface index is an offset from its first sector. For the structure itself,
@@ -478,12 +476,8 @@ long pathfinding_find_contact_sector(long structure_index, long surface_index, l
     return result;
 }
 
-extern real const g_character_flight_rest_threshold;
 // The angular velocity below which a flying character counts as at rest: 2 degrees a second, in radians.
 real g_character_physics_flight_rest_turn_rate = g_character_flight_rest_threshold;
-real vector3f_normalize_get_length(vector3f *v);
-void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate,
-    vector3f *velocity, real const *limits, real max_speed, real acceleration);
 
 /* Turns a flying biped or creature toward the requested facing, adjusted for vertical input.
    At near rest with negligible input, it keeps its heading if the facing dot product exceeds threshold.

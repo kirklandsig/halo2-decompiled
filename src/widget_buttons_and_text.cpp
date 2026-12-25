@@ -9,23 +9,27 @@
 #include "globals.h"
 #include "render_view_records.h"
 #include "slot_handler.h"
-static __forceinline long real_to_long(real value);
 
-bool text_string_is_ready(word const *text, long font);
-extern color3f *g_color_rgb_blue;
+#include "widget_buttons_and_text.h"
+#include "x87_round.h"
+#include "text_layout.h"
+#include "player_hud_markers.h"
+#include "unicode_strings.h"
+#include "ui_widgets.h"
+#include "ui_drawing_and_resources.h"
+#include "ui_definition_lookups.h"
+#include "record_pool.h"
+#include "hud_message_display.h"
+#include "screen_widget_core.h"
+#include "ui_definition.h"
+
 color4f const *g_color_argb_blue = &g_color_opaque_blue;
-void unicode_string_snprintf(word *buffer, long maximum_count, word const *format, ...);
-void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
-    short_rectangle2d const *clip, real depth, real alpha, short_rectangle2d const *screen);
-void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
-    short_rectangle2d const *screen, color4f const *color);
 
 struct s_button_bitmap_group
 {
 	byte unknown00[0x44];
 	long bitmap_count;
 };
-void ui_definition_get_subtitle_text(long type, word *buffer);
 
 // @retail 0x253c8b
 c_menu_push_button::c_menu_push_button(short valuef8, word user_flags) :
@@ -303,9 +307,6 @@ long c_menu_push_button::v6()
 	return definition ? definition->intro_delay : 0;
 }
 
-void delegate_broadcast_widget_activation(void *list, s_event **event, long *key);
-void ui_play_sound(long sound);
-
 // While the button or a child has focus, the text uses the title colour, defaulting to red.
 // Otherwise it uses the button's own colour, defaulting to white.
 // @retail 0x253e24
@@ -453,8 +454,6 @@ s_text_block *widget_text_get_definition(c_ui_widget *text)
 	}
 	return result;
 }
-
-s_screen_definition *screen_get_definition(c_ui_screen *screen);
 
 /* Each value in the block is a handle into the screen's string list. */
 // @retail 0x253c3a

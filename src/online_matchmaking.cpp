@@ -8,9 +8,8 @@
 #include <string.h>
 #include "online_tasks.h"
 #include "online_attributes.h"
-
-long online_match_search_build_parameters(s_entry_pair *out, const s_range_input *in);
-long online_match_session_build_attributes(long count, s_property_entry *out, const s_property_input *in);
+#include "online_matchmaking.h"
+#include "online_match_attributes.h"
 
 /* The playlist cache and download share a filename. The descriptions use a separate path. */
 extern char const g_matchmaking_hopper_cache_filename[] = "multiplayer_hopper.dat";
@@ -44,7 +43,6 @@ struct s_long7
 {
 	long values[7];
 };
-void online_match_properties_from_attributes(s_long7 *out, const __int64 *in);
 
 /* one session that a search found */
 struct s_online_match_result
@@ -268,8 +266,6 @@ bool online_task_get_finished(long task_index, bool *succeeded)
 	*succeeded = success;
 	return result;
 }
-
-HRESULT online_task_continue(s_online_operation_record *task);
 
 // Continues a task and tells whether it failed, except with the error 0x80155100, which is let pass.
 // @retail 0x8ffc0

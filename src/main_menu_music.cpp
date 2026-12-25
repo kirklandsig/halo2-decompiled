@@ -8,13 +8,11 @@
 #include "main_menu_music.h"
 #include "ui_definition.h"
 #include "level_catalog.h"
-
-long window_manager_focused_screen_id();
-long looping_sound_create(long tag_index, long object_index, real value);
-word *object_looping_sound_request_stop(long datum_index);
-long map_location_progress_get(char const *map_name);
-long map_load_get_remaining_time(long mode, char const *map_name);
-s_entry_a *window_manager_get_campaign_map();
+#include "window_manager.h"
+#include "object_looping_sound_playback.h"
+#include "loading.h"
+#include "map_tags_and_load_progress.h"
+#include "record_pool.h"
 
 /* The idle timer clears this flag one silence interval before the attract movie is due. */
 extern bool g_attract_mode_music_allowed;

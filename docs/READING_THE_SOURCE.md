@@ -7,6 +7,13 @@ subsystem: `actor_...`, `sound_...`, `network_...`, `object_...`, `simulation_..
 `havok_...` is the physics library. `include/` has the records and the declarations that
 several files share.
 
+What `src/weapons.cpp` offers to other files is declared in `include/weapons.h`, or in the
+header of its subject where there is one. The headers at the top of a file say what it
+depends on. A prototype in a `.cpp` file is for that file alone, or it stands there because
+the header's types would clash with a view of the file's own. Only
+`src/main_map_resources.cpp` declares all that it uses itself: with the headers in it, the
+original compiler makes other code in the network sessions.
+
 Most functions have a line above them that says what they do. Two files list everything:
 
 | File | What it lists |

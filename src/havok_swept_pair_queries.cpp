@@ -5,6 +5,12 @@
 #include "havok_agent_table.h"
 #include "havok_convex_pair.h"
 #include "havok_timer_marks.h"
+#include "havok_swept_pair_queries.h"
+#include "havok_swept_pair_create.h"
+#include "havok_dispatcher_convex_test.h"
+#include "havok_convex_pair_queries.h"
+#include "havok_pair_linear_cast.h"
+#include "havok_collision_listeners.h"
 
 struct s_havok_pair_test_result
 {
@@ -15,15 +21,11 @@ struct s_havok_pair_test_result
 
 typedef void *(__cdecl *t_havok_pair_create_callback)(long first_side, long second_side, long collision_input, long value);
 
-void *__cdecl havok_swept_pair_agent_create(long first_side, long second_side, long collision_input, long value);
-
 struct s_havok_pair_create_table
 {
 	char unknown0[0x18c];
 	t_havok_pair_create_callback functions[32][32];
 };
-
-s_havok_pair_test_result __cdecl havok_dispatcher_uses_convex_agent(s_havok_pair_create_table const *dispatcher, long first, long second);
 
 // Registration extends the convex pair test to recognize the swept agent as well.
 typedef s_havok_pair_test_result (__cdecl *t_havok_pair_test_callback)(s_havok_pair_create_table const *dispatcher, long first, long second);
@@ -39,10 +41,6 @@ s_havok_pair_test_result __cdecl havok_shape_kinds_use_convex_pair(s_havok_pair_
 	return havok_dispatcher_uses_convex_agent(dispatcher, first, second);
 }
 
-void __cdecl havok_convex_query_penetrations(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_convex_query_closest_points(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-
 // Shape kind 23 can sweep against kind 1 in either order or against another swept shape.
 // @retail 0x2daf00
 void __cdecl havok_swept_pair_register(s_havok_collision_dispatcher *table)
@@ -57,9 +55,6 @@ void __cdecl havok_swept_pair_register(s_havok_collision_dispatcher *table)
 	table->havok_agent_table_register_pair(&handlers, 23, 23);
 	g_havok_convex_pair_test_callback = havok_shape_kinds_use_convex_pair;
 }
-
-class hkEntity;
-bool __cdecl havok_can_apply_shape_velocity(hkEntity *entity);
 
 struct s_havok_swept_motion_view
 {

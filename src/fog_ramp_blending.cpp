@@ -6,6 +6,7 @@
 #include "globals.h"
 #include "scenario_ramps.h"
 #include <string.h>
+#include "fog_ramp_blending.h"
 
 /* A cluster near the viewer. previous_index is the place of its changed fog in the output, or NONE. */
 struct s_fog_cluster_distance

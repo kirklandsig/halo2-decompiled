@@ -10,6 +10,14 @@
 #include "dialog_screens.h"
 #include "ui_widget_base.h"
 #include "mp_pause_game.h"
+#include "widget_buttons_and_text.h"
+#include "record_pool.h"
+#include "session_lobby.h"
+#include "player_slot_state.h"
+#include "network_session_leader_query.h"
+#include "online_tasks.h"
+#include "session_local_users.h"
+#include "menu_screens.h"
 
 class c_mp_pause_game_screen : public c_screen_with_menu
 {
@@ -64,8 +72,6 @@ bool c_mp_pause_game_screen::v10(s_widget_event *event)
 	return result;
 }
 
-void widget_text_set_subtitle(c_long_label_widget *widget, long subtitle_type);
-
 /* Both pause screens use subtitle 14 for non-guests when the online service is connected. */
 void c_mp_pause_game_screen::v18(void *parameters)
 {
@@ -105,30 +111,6 @@ void c_mp_pause_game_list::v20(c_ui_widget *item, long unused)
 	table[5].string_handle = 0x80001bd;
 	list_item_set_table_text(this, item, table, 0, 6);
 }
-
-long session_party_player_count(void);
-long session_party_machine_count(void);
-bool session_lobby_is_online(void);
-bool player_slot_is_guest(long index);
-short player_slots_count_online_accounts(void);
-short player_slot_count_guests(long controller);
-bool session_lobby_is_matchmaking(void);
-bool session_hopper_has_party_limits(void);
-long session_lobby_get_mode(void);
-void session_lobby_begin_leave(long controller);
-long session_party_local_player_count(void);
-bool player_slot_can_use_voice(long index);
-bool session_lobby_is_custom_game(void);
-bool session_party_request_game_end(void);
-bool network_session_manager_is_leader(void);
-bool online_is_logged_on();
-bool session_lobby_is_offline(void);
-byte *network_session_interface_get_data_4db0(void);
-c_ui_screen *__stdcall mp_controller_settings_screen_load(s_screen_parameters *parameters);
-c_ui_screen *__stdcall mp_player_settings_screen_load(s_screen_parameters *parameters);
-c_ui_screen *__stdcall handicap_settings_screen_load(s_screen_parameters *parameters);
-c_ui_screen *__stdcall mp_change_teams_screen_load(s_screen_parameters *parameters);
-c_ui_screen *__stdcall squad_privacy_screen_load(s_screen_parameters *parameters);
 
 /* A non-guest starts leaving the session for this machine when playing alone locally or using
    the only active non-guest account. Otherwise the menu requests sign-out for the selected profile. */

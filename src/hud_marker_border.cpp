@@ -6,6 +6,8 @@
 #include "hud_marker_icons.h"
 #include "globals.h"
 #include "view_context_storage.h"
+#include "hud_marker_border.h"
+#include "interface_bitmap_quad.h"
 
 // The b1 flag requests a border and b0 keeps it from fading. Only onscreen markers get a border.
 // The pointer height supplies the vertical offset. The icon area is 32 scaled pixels wide for

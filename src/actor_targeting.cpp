@@ -13,12 +13,24 @@
 #include "object_markers.h"
 #include "effects.h"
 
-void *actor_get_current_grenade_settings(long actor_index);
-void *actor_get_character_weapon_settings(long actor_index, long key);
-bool prop_has_unchecked_position(s_prop_datum *datum);
-
-bool weapon_barrel_aim(long weapon_index, short barrel_index, point3f const *origin, point3f const *target,
-	real const *unknown3, bool unknown5, vector3f *direction, real *time, real *distance, real *speed_out, bool *linear);
+#include "actor_targeting.h"
+#include "character_tag_accessors.h"
+#include "actor_props.h"
+#include "vocalization_selection.h"
+#include "weapons.h"
+#include "record_pool.h"
+#include "projectiles.h"
+#include "actor_lifecycle.h"
+#include "actor_unit_management.h"
+#include "simulation_entity_create.h"
+#include "character_animation_tracking.h"
+#include "render_light_setup.h"
+#include "vector_angle_and_perpendicular.h"
+#include "ai_projectile_clearance.h"
+#include "view_projection_and_weather.h"
+#include "ai_path_locations.h"
+#include "actor_firing_patterns.h"
+#include "globals.h"
 
 struct s_weapon_aim_ranges
 {
@@ -97,11 +109,6 @@ bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_i
 	}
 	return result;
 }
-
-real projectile_get_gravity(long definition_index);
-bool projectile_solve_launch_trajectory(long definition_index, real const *speed_override, point3f const *origin, point3f const *target,
-	real *unknown2, real const *unknown3, real const *unknown4, bool unknown5, vector3f *direction, real *speed_out,
-	real *time, real *distance, bool *linear);
 
 /* the grenade types in the globals, each with its projectile */
 struct s_projectile_choice
@@ -276,9 +283,6 @@ struct s_actor_point_request
 	real squared_distance;
 };
 
-void actor_radius_iterator_initialize(s_actor_point_request *request, short mode, point3f const *point, short type, real radius);
-s_actor_moving *actor_find_next_nearby(s_actor_point_request *request);
-
 // Rejects a nonhostile actor or player inside friendly_radius. All players count as team 1 here.
 // count_out optionally receives the enemy count inside enemy_radius, including the whole swarm for
 // each nearby swarm actor. The count can be incomplete on failure.
@@ -352,13 +356,6 @@ bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy
 		*count_out = count;
 	return result;
 }
-
-long actor_find_active_weapon(long actor_index);
-void *actor_get_current_weapon_settings(long actor_index);
-point3f *object_get_world_position(long object_index, point3f *result);
-void actor_get_aim_origin(long actor_index, point3f *position);
-real vector3f_normalize_get_length(vector3f *v);
-real vector3f_angle_between(vector3f const *a, vector3f const *b);
 
 /* The state of one region of an object. The object holds the size of the list at +0x120 and its offset at
    +0x122. A region with damage level 0xff is gone. */
@@ -458,10 +455,6 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
     return result;
 }
 
-bool ai_projectile_path_is_clear(long actor_index, point3f const *origin, vector3f const *velocity,
-    real flight_time, real gravity, long ignored_object_index, bool is_in_vehicle);
-real normalize2d(point2f *v);
-
 // Recomputes the throw from the release point. Replaces the prepared direction and speed only if
 // the horizontal direction is within 30 degrees of the actor's facing and the path is clear.
 // @retail 0x1ff010
@@ -521,9 +514,6 @@ done:
 #include "vector2f_normalize.h"
 #include "axis_rotation.h"
 
-void __stdcall prop_update_path_location(long prop_index);
-bool actor_try_set_grenade_target(s_path_node_position const *target, long actor_index);
-extern vector3f *g_real_math_up3d;
 /* The cosine of a quarter turn. It is a named constant to match the original's code. */
 static real const k_quarter_turn_cosine = 0.0f;
 

@@ -114,4 +114,41 @@ typedef char assert_loaded_header_offset[(offsetof(s_cache_file_globals, header)
 
 extern s_cache_file_globals cache_file_globals;
 
+struct s_structure_bsp_reference;
+struct s_tag_iterator;
+
+/* The cache accepts format version 8. The loader checks the build version separately before reading tags. */
+bool __fastcall cache_header_verify(s_cache_header const *header);
+
+/* The map must already have a cache slot. */
+bool __fastcall cache_files_load_map(char const *map_name);
+
+/* Pending reads finish before the slot becomes available again. The caller owns the map's memory stage. */
+void __fastcall cache_files_dispose_map(void);
+
+/* The BSP and its optional lightmap share one read, rounded up to 512-byte sectors. Once the 'sbsp'
+   signature checks out, their tag entries point into the new block. */
+bool __fastcall cache_files_load_structure_bsp(s_structure_bsp_reference *bsp);
+
+/* The geometry cache must release each tag's streamed blocks before its address is cleared. */
+void __fastcall cache_files_unload_structure_bsp(s_structure_bsp_reference *bsp);
+
+/* The full tag index must match the entry in the slot selected by its low 16 bits. The tag's own group and
+   either parent group qualify. A failed lookup returns NULL. */
+__declspec(noinline) void *__fastcall cache_tag_get_in_group(long group_tag, long tag_index);
+
+/* A group of NONE accepts every occupied slot. A specific group also matches its descendants. The iterator
+   returns the full tag index on a match and NONE at the end of the table. */
+long __fastcall cache_list_find_next(s_tag_iterator *iterator);
+
+/* The read queue uses only the offset half of the location. A short read counts as failure. */
+bool __fastcall cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer);
+
+/* Mode 0 reports the fraction copied from 0 to 1. Mode 1 reports the weighted work left. A dependency that
+   fails three times counts as complete. If the requested map fails three times, both modes return zero. */
+real __stdcall map_load_get_progress(byte *map_name, long mode, long type);
+
+/* The estimate allows four units of work per second and returns whole seconds in milliseconds. */
+long __fastcall map_load_get_remaining_time(long type, char const *map_name);
+
 #endif

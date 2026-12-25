@@ -142,8 +142,6 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session);
 bool __stdcall session_description_decode(s_bitstream *stream, void *session);
 
 /* Membership messages carry 0x90-byte player properties. The decoder reports whether they are valid. */
-void player_properties_encode(s_bitstream *stream, void const *source);
-byte player_properties_decode(s_bitstream *stream, void *destination);
 
 /* The session summary starts at offset 0x3c in a parameter request and 0x8c in an update.
    The corresponding game variant offsets are 0x3dc and 0x444. */
@@ -155,8 +153,6 @@ bool game_variant_decode(s_bitstream *stream, void *part);
 void player_action_encode(s_bitstream *stream, s_player_action *action);
 byte player_action_decode(s_bitstream *stream, s_player_action *action);
 bool player_action_copy_if_close(s_player_action *a, s_player_action *b);
-void simulation_update_encode(s_bitstream *stream, void *message);
-bool simulation_update_decode(s_bitstream *stream, void *message);
 bool simulation_update_actions_are_close(void *a, void *b);
 
 void game_results_update_encode(s_bitstream *stream, void *results);

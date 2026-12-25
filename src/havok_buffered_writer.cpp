@@ -2,8 +2,7 @@
 // Havok (third-party physics library): making a buffered writer over another stream, and destroying buffered
 // writers of either kind.
 #include "havok_buffered_writer.h"
-
-bool __cdecl havok_object_is_cache_resident(long value);
+#include "havok_reference.h"
 
 // Tries to flush once before releasing the stream and freeing any buffer the writer owns.
 // Any unwritten bytes in that buffer are lost. A stream in the cache file keeps its last reference.

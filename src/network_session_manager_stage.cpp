@@ -7,8 +7,7 @@
 #include "network_session_records.h"
 #include "session_states.h"
 #include "party_and_match_sessions.h"
-
-long matchmaking_get_stage(c_session_state_matchmaking *state);
+#include "network_session_manager_stage.h"
 
 // Stages 1 through 3 cover searching, gathering players and joining.
 // In party modes 11 through 13, a live match with a round ID reports stage 4 even during registration.

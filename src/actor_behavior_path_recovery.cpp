@@ -10,6 +10,17 @@
 #include "ai_clumps.h"
 #include "vector_products.h"
 #include <string.h>
+#include "actor_behavior_path_recovery.h"
+#include "render_light_setup.h"
+#include "vector_basis_and_quaternion.h"
+#include "actor_behavior_x87.h"
+#include "x87_round.h"
+#include "path.h"
+#include "path_sector_traces.h"
+#include "ai_clump_iterators.h"
+#include "object_scripted_changes.h"
+#include "ai.h"
+#include "ai_path_locations.h"
 
 /* The behavior's state with its slot header. Bit 0 of flags says that the nearest prop search ran and bit 2
    says the heading scan ran. s_slot_81_data is the same state without the header. */
@@ -50,12 +61,6 @@ struct s_collision_trace_buffer
 };
 
 short g_actor_path_recovery_priority = 3;
-
-real vector3f_normalize_get_length(vector3f *v);
-extern vector3f *g_real_math_down3d;
-void __stdcall actor_behavior_81_update48(long object_index, long unused);
-
-static __forceinline long real_to_long(real value);
 
 static inline void actor_recovery_get_probe_point(point3f const *point, vector3f const *vector, real t, point3f *result)
 {
@@ -144,10 +149,6 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 	return result;
 }
 
-struct s_node_view;
-void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
-s_node_view *actor_advance_contact_walk(s_iterator *iterator);
-
 // Tries a move toward the nearest prop with a visibility of at least 2. Returns whether there is such a prop,
 // even if no move started.
 // @retail 0x1c1d50
@@ -185,8 +186,6 @@ bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_s
 	}
 	return result;
 }
-
-void scripted_vector_scale(vector3f const *vector, real scale, vector3f *result);
 
 // Tries up to eight headings from front to back until one starts a move. Always returns true.
 // @retail 0x1c1e70

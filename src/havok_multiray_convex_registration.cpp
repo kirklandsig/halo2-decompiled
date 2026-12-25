@@ -2,6 +2,11 @@
 // The collision dispatcher handles both orders of a convex shape (type 1) and a multiray shape (type 12).
 #include "havok_multiray_agents.h"
 #include "havok_agent_table.h"
+#include "havok_multiray_convex_registration.h"
+#include "game_subsystem_callbacks.h"
+#include "havok_multiray_convex_queries.h"
+#include "havok_multiray_convex_creation.h"
+#include "havok_pair_linear_cast.h"
 
 // @retail 0x2f9660
 c_havok_multiray_convex_agent *__cdecl havok_convex_multiray_agent_create(c_havok_transform_type_view **other, s_havok_multiray_body const *description, s_havok_transform_factory_table **dispatcher, long manager)
@@ -14,12 +19,6 @@ struct s_havok_multiray_body;
 class c_havok_transform_agent_base;
 class c_havok_transform_type_view;
 c_havok_multiray_convex_agent *__cdecl havok_convex_multiray_agent_create(c_havok_transform_type_view **other, s_havok_multiray_body const *description, s_havok_transform_factory_table **dispatcher, long manager);
-void callback_empty();
-void __cdecl havok_convex_multiray_closest_points(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_convex_multiray_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-c_havok_multiray_convex_agent *__cdecl havok_multiray_convex_agent_create(s_havok_multiray_body const *description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long manager);
-void __cdecl havok_multiray_convex_closest_points(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
 // Both orders leave the penetration query empty. Only the convex-first order needs to reverse the cast.
 // @retail 0x2f96d0

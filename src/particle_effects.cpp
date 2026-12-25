@@ -4,6 +4,15 @@
 
 #include "effects.h"
 #include "sound_sources.h"
+#include "particle_effects.h"
+#include "vector_basis_and_quaternion.h"
+#include "polygon_clip_and_projection.h"
+#include "effect_instances.h"
+#include "vector3d_compression.h"
+#include "structure_location.h"
+#include "sound_play_requests.h"
+#include "record_pool.h"
+#include "material_impact_response.h"
 
 /* a particle, as far as its velocity; its position is at 0x1c */
 struct s_particle_velocity_view
@@ -22,13 +31,7 @@ struct s_particle_impact
 	short index;
 };
 
-extern vector3f *g_real_math_down3d;
-real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback);
-void effect_markers_from_impact(point3f const *point, vector3f const *direction, s_effect_marker *markers, vector3f const *normal);
 real particle_get_effect_scale(s_particle_velocity_view const *object);
-dword vector3d_compress(vector3f const *vector);
-void location_find_for_position(s_location *location, point3f const *point);
-long sound_play_at_position(s_sound_position const *position, real scale, long tag_index);
 
 // The strength of what the particle starts: 0 up to a speed of 0.5 units a second, then rising to 1 at a
 // speed of 1.5.
@@ -78,9 +81,6 @@ void particle_play_sound(s_particle_velocity_view const *particle, volatile long
 	sound_play_at_position(&position, scale, tag_index);
 }
 
-void effect_parameters_set_markers(s_effect_parameters *parameters, long tag_index, long marker_count, s_effect_marker *markers, long mode);
-long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
-
 // Written this way to match the original's code.
 #pragma inline_depth(0)
 
@@ -122,8 +122,6 @@ public:
 };
 
 #include "impacts.h"
-void material_effects_play(long tag_index, long object_index, long index, long variant, c_surface_material_index material,
-	point3f const *point, vector3f const *forward, long effect_value, s_location const *location, real scale);
 
 // Response 10 uses the supplied surface material and the particle's speed. The location lookup uses
 // the particle's position even when the impact point differs. Without an impact no response plays.

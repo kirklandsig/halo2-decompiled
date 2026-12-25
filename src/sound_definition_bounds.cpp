@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "sound_class_definitions.h"
+#include "sound_definition_bounds.h"
 
 /* A sound tag, as these functions read it. promotion_index is an index into the sound classes tag,
    class_index one into the classes of the sound globals. */

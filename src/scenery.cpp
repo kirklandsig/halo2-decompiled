@@ -11,6 +11,20 @@
 #include "animation_state.h"
 #include "breakable_surface_destruction.h"
 
+#include "scenery.h"
+#include "object_queries.h"
+#include "lightmap_object_lookup.h"
+#include "object_transforms.h"
+#include "object_base_type.h"
+#include "scenery_animation.h"
+#include "havok_scenery_map.h"
+#include "havok_bsp_surface_shapes.h"
+#include "havok_world.h"
+#include "object_attachment.h"
+#include "object_memory_and_update.h"
+#include "machine_object_type.h"
+#include "animation_frame_motion.h"
+
 struct s_scenery_definition
 {
 	byte unknown000[0x38];
@@ -125,14 +139,6 @@ s_structure_bsp_globals *g_level_baked_lighting;
 #define SCENERY_GET(index) (((s_scenery_header *)g_object_headers->data)[(index) & 0xffff].scenery)
 #define TAG_DATA(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-
-long lightmap_find_object_entry(s_scenery_location *location, long value);
-
-short scenery_get_lightmap_policy(long scenery_index);
-
 /* Match the placement and render model checksum to a lightmap entry. Despite its name,
    collision_model_index here reads the render model reference. Store NONE if no entry applies. */
 // @retail 0x10a820
@@ -195,8 +201,6 @@ short scenery_get_lightmap_policy(long scenery_index)
 {
 	return TAG_DATA(s_scenery_definition, SCENERY_GET(scenery_index)->definition_index)->lightmap_policy;
 }
-
-void object_refresh_cluster_record(long object_index);
 
 static inline void flags_set_bit(dword *flags, long bit, bool value)
 {
@@ -316,10 +320,6 @@ struct s_scenery_type_definition
 	byte unknown8c[0xc8 - 0x8c];
 };
 
-struct s_object_base_type_definition;
-extern s_object_base_type_definition g_object_type_base;
-extern s_scenery_type_definition g_object_type_scenery;
-
 s_scenery_type_definition g_object_type_scenery =
 {
 	"scenery",
@@ -341,8 +341,6 @@ s_scenery_type_definition g_object_type_scenery =
 	{ 0 },
 	{ &g_object_type_base, &g_object_type_scenery }
 };
-
-bool scenery_animation_begin(long object_index, long animation_name, short frame, long attached_object_index, bool interpolate, bool loop, long animation_graph_index);
 
 /* Bit 0 records whether the default loop started successfully. */
 // @retail 0x10a3f0
@@ -375,14 +373,6 @@ struct s_scenery_scenario_view
 	byte unknown00[0x54];
 	s_scenery_placement_entry *entries;
 };
-
-extern long *g_havok_scenery_map;
-struct c_shape_global_owner;
-extern c_shape_global_owner *g_havok_bsp_shape_collection;
-void havok_object_wake_neighbors(long object_index);
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-void object_request_late_update(long object_index);
-void __stdcall object_play_animation_event(long user, real frame, s_animation_frame_event const *event);
 
 /* Register the scenery for surface lookups using the placement's one-based name index. Creation clears
    the flags even after starting the default loop. */
@@ -500,9 +490,6 @@ struct s_scenery_graph_view
 	byte unknown00[0x20];
 	s_scenery_graph_region *regions;
 };
-
-struct s_physics_node_matrices;
-bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
 
 /* Scenery in a cluster qualifies immediately if it has a physics model. Otherwise at least one
    indexed model region must have parts, and every part in each such region must map to exactly one

@@ -198,4 +198,32 @@ struct s_firing_position_search_context
 	long flight_point_cache;
 };
 
+struct firing_position_post_evaluator;
+
+/* Hashes a reference for g_firing_position_owners: four times its low byte, which fits the 0x400 buckets. */
+long __stdcall firing_position_hash_owner_key(long key);
+
+bool __stdcall firing_position_is_same_key(long a, long b);
+
+/* Applies the first table of rules. a is the actor, b the number of candidates and position the first of
+   them. */
+void __fastcall firing_position_score_candidates(
+	long a, short b, s_firing_position_search_context *context, s_firing_position_candidate *position);
+
+/* Applies the second table of rules to one candidate, up to the first rule that rejects it. a is the
+   actor. */
+bool __fastcall firing_position_finalize_candidate(
+	long a, s_firing_position_search_context *context, s_firing_position_candidate *position);
+
+/* The order for sorting: true when candidate a comes after b. Valid ones come first, then those without a
+   flag, then those with the higher score. a and b are indices in g_firing_position_candidate_table. */
+bool __stdcall firing_position_is_ranked_lower(long a, long b, void *unused);
+
+/* Rates the view from the candidate to the target. */
+void __stdcall firing_position_classify_visibility(
+	long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *candidate);
+
+extern s_firing_position_candidate *g_firing_position_candidate_table;
+extern firing_position_post_evaluator g_firing_position_post_evaluator_table[];
+
 #endif

@@ -6,6 +6,7 @@
 #include "havok_timer_marks.h"
 #include <math.h>
 #include <xmmintrin.h>
+#include "havok_capsule_capsule_queries.h"
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 

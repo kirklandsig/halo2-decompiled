@@ -13,11 +13,21 @@
 #include "party_and_match_sessions.h"
 #include "session_channel_observer.h"
 
-extern char const *g_loading_awaited_map_name;
-long map_location_get(char const *map_name);
-
-extern bool g_network_subsystems_running;
-bool network_session_manager_get_any_session(c_network_game_session **session);
+#include "simulation_session_tracking.h"
+#include "loading.h"
+#include "cache_copy_requests.h"
+#include "link_connection.h"
+#include "record_pool.h"
+#include "simulation_player_updates.h"
+#include "simulation_world_and_updates.h"
+#include "network_session_host_and_peers.h"
+#include "player_lifecycle.h"
+#include "network_memory_dispose.h"
+#include "simulation_remote_machine_view.h"
+#include "texture_cache_bitmaps.h"
+#include "network_session_leader_query.h"
+#include "online_mutelist.h"
+#include "network_session_leave_query.h"
 
 /* The watcher registers here in the session channel monitor. */
 struct s_watcher_session_link
@@ -389,11 +399,6 @@ bool simulation_watcher_player_valid(long player_index, const s_simulation_world
 	return result;
 }
 
-void simulation_player_collection_clear(s_simulation_player_collection *collection);
-void simulation_player_collection_build(s_simulation_player_collection *collection);
-
-void simulation_world_unconfirm_players(c_simulation_world_state *world);
-
 /* Starts the watcher over, without machines and players. */
 // @retail 0x82fa0
 void simulation_watcher_reset(s_simulation_world_owner *watcher)
@@ -479,11 +484,6 @@ bool simulation_watcher_changed(s_simulation_world_owner *watcher)
 	return result;
 }
 
-bool network_session_channel_has_member(c_network_game_session *session, long channel_index);
-bool simulation_world_has_authority(c_simulation_world_state *world);
-c_simulation_view *simulation_world_get_authority_view(c_simulation_world_state *world);
-c_simulation_view *simulation_world_find_view_by_address(c_simulation_world_state *world, const s_machine_address *address);
-void __stdcall simulation_world_create_view(short type, const s_machine_address *address, long value, long unused);
 void simulation_view_open_channel(c_simulation_view *view, s_network_observer *observer, const XNADDR *address, long channel_index);
 
 // Creates a view of a machine and attaches it to its channel, if that is established. value is the index of
@@ -536,7 +536,6 @@ struct s_view_iterator
  dword mask;
  long index;
 };
-bool world_next_view(c_simulation_world_state *world, s_view_iterator *iterator, c_simulation_view **out);
 
 // A client disconnects if the host view is missing or has failed. Mask 10 selects view types 1 and 3.
 // Connection state 1 returns false. Otherwise the watcher tries to open a missing view and returns
@@ -572,8 +571,6 @@ bool simulation_watcher_update_authority_view(s_simulation_world_owner *watcher)
  }
  return false;
 }
-
-void simulation_player_collection_swap(s_simulation_player_collection *collection, long player_index, s_simulation_player_update *update, long other_index);
 
 /* Fills a player update of the given type: 0 and 2 carry the key of a player of the watcher, 3 and 4 the key
    and configuration of a player of the session, and 3 the machine and controller as well. */
@@ -703,9 +700,6 @@ void __stdcall simulation_watcher_collect_player_updates(s_simulation_world_owne
  }
 }
 
-void players_set_machines(dword valid_mask, const s_machine_address *addresses);
-void players_set_local_machine(const s_machine_address *address);
-
 // After a game state is loaded, finds the local machine among those of the state and rebuilds the players.
 // With bit 2 of the flags set the local machine becomes the only one in the game.
 // @retail 0x83370
@@ -758,10 +752,6 @@ inline c_control_replicator::~c_control_replicator() {}
 inline c_replication_event_channel::~c_replication_event_channel() {}
 inline c_replication_entity_channel::~c_replication_entity_channel() {}
 inline c_replication_packet_client::~c_replication_packet_client() {}
-struct s_flagged;
-extern s_flagged *g_simulation_views;
-extern s_flagged *g_simulation_distributed_views;
-void simulation_view_close_channel(c_simulation_view *view);
 
 // The host releases failed views and tries to open missing views for other members. Only connection
 // state 1 returns false. The current view pointer reuses the space for the unused current_member
@@ -825,7 +815,6 @@ static __forceinline long watcher_find_current_machine(dword mask, const s_machi
   if ((mask & (1 << i)) && !memcmp(&machines[i], &address, sizeof(address))) return i;
  return NONE;
 }
-void texture_cache_take_back_block(long address);
 
 // For a new change count (update), rejects a list missing the local machine. If accepted, updates
 // view indices, releases departed machines' views and invalidates their confirmed players on the host.
@@ -915,15 +904,6 @@ bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *wat
 done:
  return result;
 }
-
-struct s_network_session_membership;
-s_network_session_membership *network_session_get_membership_block(c_network_game_session *session, long *current_member, long *member_index);
-bool network_session_is_established(c_network_game_session *session);
-bool network_session_has_begun_leaving(c_network_game_session *session);
-bool simulation_world_become_client(c_simulation_world_state *world);
-bool simulation_world_become_authority(c_simulation_world_state *world);
-void simulation_world_suspend_authority(c_simulation_world_state *world);
-void simulation_world_suspend_client(c_simulation_world_state *world);
 
 // Matches the world role, machines and views to the live session. A local game needs no session.
 // A missing or inactive session fails the update. An active session that is not yet live disconnects

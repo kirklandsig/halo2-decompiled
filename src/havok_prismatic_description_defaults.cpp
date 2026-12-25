@@ -2,6 +2,7 @@
 // The prismatic joint description table uses this initializer to build a description in supplied storage.
 #include "havok_joint_types.h"
 #include <new>
+#include "havok_prismatic_description_defaults.h"
 
 // The slide axes start at zero, with travel limits of -FLT_MAX and FLT_MAX and no friction.
 // @retail 0x314c80

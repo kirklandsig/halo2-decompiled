@@ -3,16 +3,14 @@
 // The sphere-first entry uses the shared linear cast.
 #include "havok_agent_table.h"
 #include "havok_pair_collector.h"
+#include "havok_sphere_capsule_registration.h"
+#include "havok_sphere_capsule_creation.h"
+#include "havok_capsule_sphere_cast.h"
+#include "havok_sphere_capsule_queries.h"
+#include "havok_pair_linear_cast.h"
 
 class c_havok_sphere_capsule_agent;
-class c_havok_capsule_sphere_agent;
-c_havok_capsule_sphere_agent *__cdecl havok_capsule_sphere_agent_create(long body_a, long body_b, long input, long value);
 void __cdecl havok_capsule_sphere_penetrations(s_havok_sphere_capsule_body const *capsule_body, s_havok_sphere_capsule_body const *sphere_body, void const *input, c_havok_capsule_overlap_collector *collector);
-void __cdecl havok_capsule_sphere_closest_points(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_capsule_sphere_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-c_havok_sphere_capsule_agent *__cdecl havok_sphere_capsule_agent_create(long body_a, long body_b, long input, long value);
-void __cdecl havok_sphere_capsule_closest_points(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
 // @retail 0x2f0e00
 void __cdecl havok_sphere_capsule_agent_register(s_havok_collision_dispatcher *table)

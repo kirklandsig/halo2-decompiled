@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "map_marker_lists.h"
+#include "hud_marker_occlusion_check.h"
 
 struct s_marker_kind_entry
 {

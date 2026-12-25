@@ -97,4 +97,27 @@ __forceinline void animation_scale_interpolate(real current, real next, real rec
 	*result = (next - current) * (reciprocal * offset) + current;
 }
 
+void __fastcall animation_codec_static_translation_sample();
+void __fastcall animation_codec_static_scale_sample();
+void __fastcall animation_codec_blend_screen_rotation_interpolate();
+void __fastcall animation_codec_blend_screen_translation_interpolate();
+void __fastcall animation_codec_scale_interpolate();
+void __fastcall animation_codec_blend_screen_rotation_sample();
+void __fastcall animation_codec_translation_sample();
+void __fastcall animation_codec_quantized_rotation_interpolate();
+void __fastcall animation_codec_quantized_translation_interpolate();
+void __fastcall animation_codec_quantized_rotation_sample();
+
+/* Byte keyframe codecs: finds the last rotation key of the node at or before the frame and blends it
+   toward the next key by the exact frame, fraction included. */
+void __fastcall animation_codec_byte_keyframe_rotation_interpolate();
+
+/* Finds the translation key at or before the frame and blends toward the next key by the fraction of the
+   interval elapsed. The last key holds its value. */
+void __fastcall animation_codec_byte_keyframe_translation_interpolate();
+
+/* Blends between scale keys using the elapsed fraction of their frame interval, or holds the last scale.
+   The local weight is unused because animation_scale_interpolate computes it again. */
+void __fastcall animation_codec_byte_keyframe_scale_interpolate();
+
 #endif

@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include <wchar.h>
+#include "name_buffer.h"
 
 struct s_name_buffer
 {

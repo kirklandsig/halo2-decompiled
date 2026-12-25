@@ -6,6 +6,9 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include <math.h>
+#include "decal_cluster_spread.h"
+#include "structure_cluster_portals.h"
+#include "decal_records.h"
 
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
@@ -42,9 +45,6 @@ struct s_cluster_reference
 };
 
 #include "cluster_marks_storage.h"
-
-short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
-long __stdcall decal_copy_to_cluster(long cluster_index, long datum_index);
 
 // The portal search lists up to 512 clusters including the starting cluster. Chains a copy of the decal
 // into each other cluster reached by the sphere, stopping when no more records are available.

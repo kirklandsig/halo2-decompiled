@@ -61,4 +61,28 @@ struct s_path_node_position;
 bool path_trace_horizontal_segment(s_pathfinding_data *pathfinding, s_path_node_position const *start, long sector_index,
 	s_path_node_position const *end, long target_sector_index, long location, s_path_trace_result *trace);
 
+struct s_obstacle_list;
+struct s_avoidance_trace;
+struct s_collision_test_result;
+
+/* Returns false if the absolute dot product with the plane normal is at most 0.01. */
+bool __fastcall line_plane_intersection_parameter(
+	point3f const *point, vector3f const *direction, plane3f const *plane, real *distance);
+
+/* Finds the nearest blocking edge or obstacle across the width of the route. */
+bool __stdcall avoidance_trace_clearance(
+	s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles, short ignored_obstacle,
+	point2f const *origin, long sector, long target_sector, point2f const *direction, real radius,
+	real distance, bool first, bool stop_at_goal, bool ignore_flagged, s_path_location const *location,
+	s_avoidance_trace *trace);
+
+/* Whether nothing is in the way to the target along the ground plane. output_sector then gets the sector
+   that the way ends in. */
+bool __fastcall path_find_reachable_sector(
+	point3f const *origin, point3f const *target, long sector_index, long *output_sector);
+
+long __fastcall path_probe_ground_along_axis(
+	vector3f const *up, point3f const *point, long *unknown, s_collision_test_result *collision);
+long __stdcall path_find_sector_below(point3f const *point, s_path_node_position *output, long unused);
+
 #endif

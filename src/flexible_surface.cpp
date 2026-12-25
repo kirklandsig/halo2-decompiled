@@ -17,6 +17,19 @@
 #include <math.h>
 #include <xtl.h>
 
+#include "flexible_surface.h"
+#include "shader_pass_parameters.h"
+#include "render_device.h"
+#include "record_pool.h"
+#include "object_queries.h"
+#include "render_light_setup.h"
+#include "camera_modes.h"
+#include "local_player_lookup.h"
+#include "object_widgets.h"
+#include "object_render_cache.h"
+#include "game_time_and_random.h"
+#include "object_lighting_cache.h"
+
 // The change from previous to position supplies the vertex motion for the next step.
 struct s_surface_vertex { point3f position, previous; vector3f normal; };
 struct s_surface_attachment { short vertex, marker, unknown4; };
@@ -87,12 +100,6 @@ static inline real surface_normalize_horizontal(vector3f *v)
 	return length;
 }
 
-void object_root_read_velocities(long, vector3f *, vector3f *);
-real vector3f_normalize_get_length(vector3f *);
-long camera_get_view_type(long);
-long player_get_index(long local_player_index);
-void object_widget_delete(long, long);
-extern dword g_render_frame_number;
 long g_cloth_wind_last_frame;
 bool g_cloth_wind_direction_initialized;
 real g_cloth_wind_strength;
@@ -393,9 +400,6 @@ void vector3f_limit_steepness(vector3f const *input, vector3f *output, real angl
 	output->j *= horizontal;
 }
 
-vector3f *random_unit_vector(dword *seed, vector3f *result);
-long game_time_clock_tick_count(void);
-
 // All cloths share a wind direction that turns by up to 0.15 radians about a random axis once per
 // render frame. Each turn keeps it at least 20 degrees from vertical. Each call adjusts the shared
 // strength with a time wave and scales the result for this cloth.
@@ -510,9 +514,6 @@ void __stdcall cloth_reset_to_rest_shape(long index)
 
 #include "flexible_surface_calls.h"
 #include "shader_cache.h"
-extern s_record_pool *g_object_lighting_cache_pool;
-long __stdcall object_cached_state_acquire(long);
-void texture_stages_apply();
 byte *g_render_globals_definition;
 
 /* c_particle_tag_interface (effects.h), of which only particle_get_material_parameters is used here. It gives

@@ -6,12 +6,9 @@
 #include "game_variant_validation.h"
 #include <string.h>
 #include <wchar.h>
-
-long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name);
-void __stdcall saved_game_file_remove_from_storage(long file_index);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-bool game_variant_validate_or_reset(s_game_variant *variant);
-bool game_variant_store(s_game_variant *variant, long file_index);
+#include "game_variant_creation.h"
+#include "saved_game_catalog.h"
+#include "localized_string_tables.h"
 
 // Creates a file on the hard disk for a variant with this name and the defaults of its game type, and returns
 // the index of the file. If the variant cannot be saved, the file is removed again and the result is -1. The

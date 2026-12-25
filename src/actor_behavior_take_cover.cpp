@@ -11,6 +11,28 @@
 #include "firing_position_ownership.h"
 #include "vector_products.h"
 
+#include "actor_behavior_take_cover.h"
+#include "vocalization_selection.h"
+#include "actor_state_and_controls.h"
+#include "character_tag_accessors.h"
+#include "actor_path_movement.h"
+#include "actor_props.h"
+#include "ai_joint_behaviors.h"
+#include "dynamic_firing_points.h"
+#include "actor_path_planning.h"
+#include "actor_threat_assessment.h"
+#include "ai_path_locations.h"
+#include "render_light_setup.h"
+#include "path_point_positions.h"
+#include "object_attachment.h"
+#include "vehicle_trick_start.h"
+#include "ai.h"
+#include "simulation_entity_create.h"
+#include "object_transforms.h"
+#include "unit_animation_control.h"
+#include "actor_movement_goals.h"
+#include "firing_position_search.h"
+
 /* Cover and peek share a slot layout. A peek carries the slot back into cover only if the unit
    accepts the cover request after a hit. The timer counts ticks left in the current behavior. */
 struct s_slot_2c
@@ -103,11 +125,6 @@ struct s_character_2b
 	real exit_shield_threshold;
 };
 
-void *actor_get_character_cover_settings(long actor_index);
-void actor_reset_movement_goal(long index);
-bool prop_is_marked_unreachable(long prop_index);
-bool actor_has_joint_invitation(long actor_index, short type);
-
 /* The same as random_real_between. The random value goes into a local first to match the original's code. */
 static inline real random_range(real lower, real upper)
 {
@@ -116,9 +133,6 @@ static inline real random_range(real lower, real upper)
 	return lower + (upper - lower) * random;
 }
 
-bool unit_request_by_type(long unit_index, long type);
-void dynamic_firing_points_set_owner(long actor_index, long owner_index = NONE);
-bool actor_has_arrived(long index);
 short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_slot *next);
 bool __stdcall actor_behavior_cover_move(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot);
@@ -185,8 +199,6 @@ bool __stdcall actor_behavior_peek_start(long actor_index, s_slot *slot)
 	state->should_keep_pose = false;
 	return true;
 }
-
-void actor_clear_recent_attacker_flags(long actor_index);
 
 // A hit in a pose adds two to four seconds to the timer. If the unit accepts the cover request,
 // it carries that timer into cover. Losing the pose starts cover afresh. If the peek expires
@@ -631,10 +643,6 @@ short __stdcall actor_behavior_vehicle_reposition_evaluate(long actor_index, s_s
 	return result;
 }
 
-void actor_update_path_location(long actor_index);
-real vector3f_normalize_get_length(vector3f *v);
-void path_point_vector_between(s_path_node_position const *a, s_path_node_position const *b, vector3f *out);
-
 // Allows fire and asks for a boost when the next point of the route lies almost straight ahead and farther
 // away than the settings' minimum, 4 units by default.
 // @retail 0x1ada70
@@ -706,10 +714,6 @@ s_slot_handler_2 g_actor_behavior_vehicle_reposition =
 	(t_slot_proc)actor_behavior_vehicle_reposition_move, 0, actor_behavior_vehicle_reposition_control
 };
 static c_slot_mask_initializer actor_vehicle_reposition_initialize_mask(g_actor_behavior_vehicle_reposition.head.mask, g_actor_behavior_vehicle_reposition_mask);
-
-void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
-bool vehicle_start_trick(long unit_index, long trick);
-bool actor_is_following_path(long actor_index);
 
 // The search sets a minimum target distance of the configured range (default 20) and prefers 10 more.
 // For its first destination, a vehicle in steering mode 4 tries a trick if a flying target is nearly
@@ -806,21 +810,6 @@ done:
 
 #include "object_markers.h"
 #include "object_dispatch.h"
-
-struct s_record_motion_view;
-point3f *object_get_world_position(long object_index, point3f *result);
-short __stdcall objects_search_by_radius(long mask, dword type_mask, void const *location,
-	point3f const *position, real radius, long *objects, short maximum_count);
-bool dynamic_firing_points_can_attach(long actor_index, long object_index, bool ignore_speed);
-short __stdcall dynamic_firing_points_collect_markers(long object_index, s_object_marker *markers, short *types, short capacity);
-long dynamic_firing_points_find(long owner, short type);
-long dynamic_firing_points_create_cover(long object_index);
-void dynamic_firing_points_attach_actor(long record_index, long actor_index);
-void dynamic_firing_points_detach_actor(long actor_index);
-bool dynamic_firing_points_project_marker(long record_index, s_record_motion_view const *motion, short mode,
-	point3f *reported_point, s_path_node_position *output, long *output_sector);
-bool dynamic_firing_points_add_marker(long record_index, s_path_node_position const *point, short entry_index,
-	short type, long owner, vector3f const *direction);
 
 struct s_cover_object_definition
 {
@@ -954,10 +943,6 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 }
 
 struct s_actor_cover_pose;
-struct s_actor_cover_marker;
-bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_index, s_reference reference, s_actor_cover_marker const *source,
-	bool alternate, s_path_node_position *pose_point_out, vector3f *direction_out,
-	signed char *type_out, bool *available_out);
 
 /* s_slot_2c without the slot header, as the functions that choose the position read it */
 struct s_actor_cover_destination
@@ -1102,7 +1087,6 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_slot *state)
 }
 
 #include "actor_shared_records.h"
-bool firing_position_is_suitable(long actor_index, s_reference reference, s_prop_search *search);
 bool __stdcall actor_find_and_enter_cover(long actor_index, s_slot *state);
 
 // Looks for new cover when the actor lacks a position or is exposed. An unsuitable position on the

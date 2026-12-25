@@ -4,6 +4,8 @@
 #include "loop_allocator.h"
 #include "saved_game_storage.h"
 #include <new>
+#include "saved_game_cache_allocation.h"
+#include "record_pool.h"
 
 // @flags /O2 /Gr
 
@@ -33,8 +35,6 @@ struct s_location_storage
 	long generation;
 	byte unknown4bf00[0x6bf00 - 0x4bf00];
 };
-
-extern void *g_saved_game_storage_cache;
 
 // The cache takes the current generation before the counter advances. It wraps after 512 generations.
 // @retail 0x215880

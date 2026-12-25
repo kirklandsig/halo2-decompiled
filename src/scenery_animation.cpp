@@ -7,8 +7,8 @@
 #include "animation_state.h"
 #include "object_default_placement.h"
 #include "scenery_animation.h"
-
-void animation_channel_set_time(c_animation_channel *channel, real seconds);
+#include "object_attachment.h"
+#include "object_memory_and_update.h"
 
 /* The starting frame uses 30 frames per second. When following another object, detach the scenery and
    reset its transform before refreshing the model nodes. */

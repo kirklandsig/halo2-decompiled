@@ -5,6 +5,13 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
+#include "biped_airborne_and_motion.h"
+#include "object_attachment.h"
+#include "object_transforms.h"
+#include "character_motion_and_contacts.h"
+#include "bipeds.h"
+#include "unit_actions.h"
+#include "biped_death_physics.h"
 
 struct s_biped_movement_header
 {
@@ -13,14 +20,6 @@ struct s_biped_movement_header
 };
 
 #define E57E0_BIPED_GET(index) (((s_biped_movement_header *)g_object_headers->data)[(index) & 0xffff].biped)
-
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
-	struct s_location const *location, bool unknown);
-void character_physics_set_mode(void *state, long mode);
-long biped_get_default_physics_mode(long object_index);
-void biped_set_flying_physics(long object_index);
-void biped_set_death_physics(long object_index);
 
 /* Rounds to an integer in the processor's current rounding mode. */
 __forceinline long e57e0_round(real value)

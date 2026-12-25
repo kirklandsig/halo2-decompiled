@@ -3,6 +3,8 @@
    async_file_tasks.cpp open it. */
 
 #include "base_definitions.h"
+#include "file_reference_path.h"
+#include "file_search.h"
 
 /* A file reference, as in file_search.cpp. files.h has the same bytes as s_file_path_record. */
 struct file_reference_data
@@ -14,11 +16,6 @@ struct file_reference_data
 	char path[256];
 	byte unknown108[8];
 };
-
-void file_path_make_absolute(const char *path, char *dest);
-void file_path_string_separate_parts(char *path, char **a, char **b, char **c, char **d, bool flag);
-void file_path_append_name(char *path, const char *name);
-void file_path_append_extension(char *path, const char *extension);
 
 /* Writes the path to path, which must hold 256 characters, and returns it. The path is taken apart into
    directory, name and extension and put together again. */

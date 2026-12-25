@@ -4,10 +4,10 @@
 #include "havok_constraint_manager.h"
 #include "havok_motion_accessors.h"
 #include <math.h>
+#include "havok_world_contact_events.h"
+#include "havok_entity_contact_events.h"
 
 struct s_havok_world_constraint_view { void *havok_world_add_constraint(void *); };
-void __cdecl havok_world_notify_contact_created(s_havok_contact_event_world *, s_havok_contact_event_header *);
-void __cdecl havok_entity_body_report_new_contact(s_havok_event_listener_groups *, s_havok_contact_event_header *);
 
 // Listeners can reject a new contact by setting rejected to 1.
 struct s_havok_constraint_contact_event

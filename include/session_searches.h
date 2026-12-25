@@ -121,4 +121,9 @@ struct s_session_searches
 
 extern s_session_searches g_session_searches;
 
+struct s_session_owner;
+
+void __fastcall session_searches_initialize(s_session_owner *owner, c_session_state_matchmaking *matchmaking);
+void __fastcall session_searches_dispose(void);
+
 #endif

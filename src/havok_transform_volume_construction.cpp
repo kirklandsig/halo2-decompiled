@@ -3,6 +3,7 @@
 // bodies starts empty.
 #include "placed_query_shape.h"
 #include "havok_bsp_surface_keys.h"
+#include "game_subsystem_callbacks.h"
 
 // @retail 0x30bb50
 c_contact_query_transform_volume::c_contact_query_transform_volume(c_contact_query_transform_info const *info)
@@ -33,8 +34,6 @@ void c_contact_query_transform_volume::get_bounds(__m128 *out) const
 {
 	c_havok_placed_query_shape::havok_query_shape_get_bounds((s_havok_query_volume_bounds *)out);
 }
-
-void callback_empty();
 
 void c_contact_query_transform_volume::slot_9()
 {

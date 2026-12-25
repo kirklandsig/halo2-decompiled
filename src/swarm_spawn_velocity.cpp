@@ -4,6 +4,12 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
+#include "swarm_spawn_velocity.h"
+#include "object_transforms.h"
+#include "havok_world.h"
+#include "object_attachment.h"
+#include "simulation_entity_create.h"
+#include "object_memory_and_update.h"
 
 struct s_swarm_spawn_slot;
 extern s_swarm_spawn_slot *g_swarm_spawn_slots;
@@ -33,12 +39,6 @@ struct s_swarm_launch_object_header
 	byte field_0[8];
 	s_swarm_launch_object *instance;
 };
-
-void object_store_velocities(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity, bool skip_update);
-void havok_object_set_velocity(long object_index, void *linear, void *angular, bool force);
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-void object_wake_with_parents(long object_index);
-void object_request_late_update(long object_index);
 
 // Turns a direction by the rotation of a matrix, without its scale.
 __forceinline void swarm_rotate_launch_direction(transform4x3f const *matrix, vector3f const *direction, vector3f *result)

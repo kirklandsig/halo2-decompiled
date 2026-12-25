@@ -11,8 +11,9 @@
 #include "slot_handler.h"
 #include <math.h>
 
-static __forceinline long real_to_long(real value);
 #include <string.h>
+#include "x87_round.h"
+#include "bitstream_reading_and_writing.h"
 
 /* The 20 faces of an icosahedron, in the order of g_icosahedron_face_planes_table: a scale, the two axes in
    the face, its normal, and one of its corners. */

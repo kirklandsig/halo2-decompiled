@@ -12,6 +12,9 @@
 #include "party_and_match_sessions.h"
 #include "online_tasks.h"
 #include "online_friends.h"
+#include "online_presence.h"
+#include "window_manager.h"
+#include "friends_and_clan_lists.h"
 
 // Starts the online task (type 2) that the friends list needs, or starts it again if it has finished or
 // failed. Returns the task or NONE.
@@ -135,7 +138,6 @@ void online_friends_answer_request(DWORD controller_index, const XONLINE_FRIEND 
 }
 
 dword online_friend_state_get_flags(DWORD state, DWORD title_id);
-bool online_title_is_this_title(DWORD title_id);
 
 // @retail 0x8ceb0
 dword online_friend_get_flags(const XONLINE_FRIEND *friend_)
@@ -312,8 +314,6 @@ struct s_online_game_invite
 
 /* the screens that wait for an online task */
 class c_online_task_screen;
-void online_task_screen_open(long controller_index, long task_index, long callback, long value, long context);
-void __stdcall online_task_screen_end_with_error(c_online_task_screen *screen);
 
 /* Answers a game invite, also of someone who is no friend, through an online task (type 37) that a screen
    waits for: 0 yes, 1 no, 2 never again. */

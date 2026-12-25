@@ -10,6 +10,8 @@
 #include "link_endpoints_and_routes.h"
 #include <string.h>
 #include "network_message_types.h"
+#include "out_of_band_packets.h"
+#include "message_type_and_size.h"
 
 class c_session_message_dispatcher
 {
@@ -70,9 +72,6 @@ void network_message_gateway_send_pending_messages_to_address(s_network_message_
 			network_message_gateway_send_pending_messages(gateway);
 	}
 }
-
-bool network_message_read_header(s_bitstream *stream, long *type, c_network_message_type_table const *collection, long *size);
-void network_message_write_header(s_bitstream *stream, long type, long size);
 
 /* Starts writing a stream. The tests of the mode always find 1 here; they are written this way to match the
    original's code. A stream that is read (mode 3 or 4) fails when it starts with 'debg'. */

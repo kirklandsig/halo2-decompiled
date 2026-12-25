@@ -5,8 +5,8 @@
 #include "havok_multisphere_triangle.h"
 #include "havok_agent_queries.h"
 #include "havok_triangle_distance.h"
-
-void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out);
+#include "havok_multisphere_triangle_penetrations.h"
+#include "havok_triangle_distance_queries.h"
 
 struct s_havok_multisphere_overlap_triangle
 {

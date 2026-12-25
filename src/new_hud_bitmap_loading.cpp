@@ -5,6 +5,8 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "bitmap_texture_fetch.h"
+#include "new_hud_bitmap_loading.h"
+#include "new_hud_bitmap_and_sound.h"
 
 struct s_new_hud_bitmap_widget
 {
@@ -16,9 +18,6 @@ struct s_new_hud_bitmap_widget
 	long shader_index;
 	char sequences[3];
 };
-
-void new_hud_get_widget_bitmap(long local_player_index, s_new_hud_bitmap_widget const *widget,
-	long *bitmap_index, long *width, long *height, box2f *bounds);
 
 // Requests the texture a bitmap widget shows in the current layout size and player style; false only when
 // that texture is not loaded yet. `index` comes in as the local player and is used again for the bitmap.

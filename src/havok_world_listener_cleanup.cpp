@@ -2,8 +2,7 @@
 // Disabling the contact threshold frees the world's listener. Waking a body cancels sleep
 // requests for that body. Requests from other bodies in the same island remain queued.
 #include "havok_referenced_objects.h"
-
-bool __cdecl havok_object_is_cache_resident(long value);
+#include "havok_reference.h"
 
 class c_havok_world_contact_listener
 {

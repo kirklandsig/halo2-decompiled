@@ -22,6 +22,37 @@
 
 #include "view_context_storage.h"
 
+#include "ctf_assault.h"
+#include "simulation_entity_create.h"
+#include "game_time_and_random.h"
+#include "game_results_record_and_updates.h"
+#include "game_results_recording.h"
+#include "game_engine_event_responses.h"
+#include "game_engine_team_lookup.h"
+#include "game_engine_state_queries.h"
+#include "weapon_objective_type.h"
+#include "unit_weapon_queries.h"
+#include "game_engine_shared_rules.h"
+#include "simulation_event_senders.h"
+#include "simulation_objects.h"
+#include "object_transforms.h"
+#include "object_creation.h"
+#include "object_deletion.h"
+#include "player_team_colors.h"
+#include "ctf_goal_lookup.h"
+#include "vector_basis_and_quaternion.h"
+#include "effect_instances.h"
+#include "damage.h"
+#include "object_memory_and_update.h"
+#include "record_pool.h"
+#include "items.h"
+#include "game_engine_scoreboard.h"
+#include "player_lifecycle.h"
+#include "new_hud_warning_pulses.h"
+#include "multiplayer_starting_weapons.h"
+#include "player_hud_markers.h"
+#include "local_player_lookup.h"
+
 /* game_engine_find_team_designator maps teams to bases. A base can have a spawn marker (a), up to
    two goals (b and c) and their bounds. Item slots 0 to 7 belong to teams and slot 8 is neutral.
    d counts seconds to return or detonation, times counts ticks left in the second and e counts bomb
@@ -126,9 +157,6 @@ static inline s_player_view *ctf_player_get(long player_index)
 	return (s_player_view *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_player_view));
 }
 
-void simulation_entity_mark_changed(long index, dword mask);
-long game_time_clock_tick_count(void);
-
 /* Marks parts of the game's state as changed, so that the clients get them: 0x20 the defending team, 0x80 the
    timers, 0x100 the charge of the bombs, 0x200 the flags of the slots, 0x400 the players who planted the
    bombs. */
@@ -149,36 +177,10 @@ struct s_team_entry
 
 long player_find_unit_item_of_type(long, long);
 bool player_iterator_next(long *iterator);
-void game_results_add_statistic(long a, long c, long b, long delta);
-void game_results_add_medal(long b, long a, long delta);
-void game_results_record_flag_score(long player_index, long value14, long value10);
-s_event *game_engine_event_initialize(long type, long subtype, s_event *event);
-void game_engine_event_set_cause_player(long player_index, s_event *event);
-point3f *object_get_world_position(long object_index, point3f *result);
-s_team_entry *game_engine_find_team_entry(short team);
-bool game_engine_team_has_players(long team);
-long game_engine_next_playing_team(long team);
-bool game_engine_is_round_active();
-short weapon_get_special_kind(long object_index);
-long unit_inventory_weapon_index(long object_index, short index);
 
-short game_engine_find_team_designator(long team);
-void __stdcall game_engine_globals_mark_changed(dword mask);
-void __stdcall simulation_object_create_entities(long object_index);
-struct s_effect_owner;
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall object_new_from_placement(void *data);
-void game_engine_register_objective(long object_index, short value);
-void game_engine_unregister_objective(long object_index);
-void __stdcall object_request_deletion(long a);
-void game_engine_assign_team_designators();
-void game_engine_delete_all_objectives();
-color3f team_get_color(short team_index);
 bool object_change_color_store(long object_index, long index, point3f const *point);
 bool game_decides_own_outcomes();
 bool game_is_distributed_client();
-void player_weaken_camouflage(long player_index);
-void game_engine_win_round(long team, bool a);
 
 struct s_marker_update;
 
@@ -269,8 +271,6 @@ real assault_bomb_charge_fraction(long object_index)
 
 	return result;
 }
-
-long ctf_goal_get_team(long value);
 
 // Copies the parts of the state that flags asks for into a client's update, and leaves in flags the parts
 // that were different. Bits 0 to 4 cover general rules. See ctf_globals_changed for the other bits.
@@ -783,15 +783,12 @@ void ctf_slot_spawn_objective(long slot);
 bool ctf_reconcile_objective_slots();
 long assault_get_bomb_target_team(long object_index);
 struct s_ctf_goal_query { point3f const *carrier_position; };
-long ctf_find_nearby_goal(s_ctf_goal_query query, long team);
-void ctf_warn_action_blocked(long player_index, bool flag);
 void ctf_update_overtime_eligibility();
 void ctf_announce_defending_team(long player_index);
 void ctf_set_defending_team(long team);
 void ctf_apply_team_color(long object_index);
 bool ctf_slot_is_active(long slot);
 bool ctf_has_eligible_player_nearby(long object_index, long *player_index);
-bool assault_is_in_arming_zone(long team, long unit_index);
 bool ctf_validate_objective_state();
 
 // Returns the number of the game type: 1 for Capture the Flag, 9 for Assault.
@@ -1456,8 +1453,6 @@ long assault_get_bomb_target_team(long object_index)
 	return result;
 }
 
-extern vector3f *g_real_math_down3d;
-
 struct s_location
 {
 	long leaf_index;
@@ -1511,15 +1506,7 @@ struct s_assault_bomb_effects
 	long return_effect_index;
 };
 
-void effect_new_at_markers(s_effect_owner const *owner, long marker_count, s_effect_marker *markers, long mode, long tag_index);
-void simulation_event_send_weapon_effect(long index, long value, point3f const *position);
-void damage_event_initialize(s_damage_event *data, long definition_index);
-void object_get_owner(long object_index, s_damage_owner *owner);
 s_location *object_get_root_location(long object_index, s_location *location);
-long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_index);
-void game_engine_return_objective(point3f const *point, long object_index);
-byte *record_pool_lookup(s_record_pool *data, long datum_index);
-void ctf_award_objective_point(long player_index, long team);
 
 // Resets the timer and charge and returns the item if it has a spawn marker. Before the game ends,
 // a planted bomb detonates unless skips_detonation is set. A valid planter scores at a target goal.
@@ -2046,8 +2033,6 @@ static inline s_ctf_player_score *ctf_player_scores()
 }
 
 long object_get_root(long object_index);
-bool game_engine_add_player_score(long delta, long player_index);
-void item_get_carried_position(long object_index, point3f *position);
 
 PRIVATE __forceinline long ctf_engine_player_points(long player_index, s_mp_globals const *globals)
 {
@@ -2089,13 +2074,6 @@ void ctf_slot_select_top_scorer(long object_index)
 	if (slot >= 0 && slot < 9)
 		g_ctf_objective_table->objects[slot] = best_player_index;
 }
-
-void game_results_record_objective_holder(long player_index, long value14, long value10);
-bool item_is_below_kill_plane(long item_index);
-long players_first_active_local_player(void);
-long players_next_active_local_player(long index);
-void new_hud_flash_warning_icon(long user_index, long icon_index, long flash_count, long cancelled_icon);
-void ctf_return_objective_home(long object_index, bool skips_detonation);
 
 /* A timed return requires the object to be registered in the clusters. */
 struct s_ctf_object_placement_view
@@ -2489,8 +2467,6 @@ bool c_game_engine_markers::v16(dword flags, long, long update_)
 	return result;
 }
 
-void game_engine_return_objective(point3f const *point, long object_index);
-
 // Puts a bomb on a goal marker, notes the player who planted it, starts the fuse (10 seconds if the options
 // have none) and announces it. The bomb then belongs to nobody.
 // @retail 0x242ba0
@@ -2551,9 +2527,6 @@ void assault_plant_bomb(long marker_index, long object_index, long player_index)
 
 #include "flexible_surface_calls.h"
 
-void hill_ring_draw(long tag, long group, long variant, long pass, void *context,
-	point2f const *vertices, long count, point3f const *center, real radius,
-	real perimeter, point3f const *color, real height);
 struct s_sort_record;
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
 void render_queue_add_surface(short group, long tag, long kind, real distance, t_record_fill fill,
@@ -2682,9 +2655,6 @@ PRIVATE inline bool ctf_team_is_enemy(short team, short other_team)
 	c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	return engine && engine->p27(team, other_team);
 }
-
-extern color3f *g_color_rgb_gray;
-long player_get_index(long local_player_index);
 
 // Carriers and teammates in their vehicle see scoring goals. Items carried by teammates appear
 // on player markers. Other teams' flags and the local team's bomb always qualify for separate

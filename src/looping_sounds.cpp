@@ -18,6 +18,24 @@
 #include <string.h>
 #include <math.h>
 
+#include "record_pool.h"
+#include "static_memory_pool.h"
+#include "game_time_and_random.h"
+#include "player_lifecycle.h"
+#include "sound_driver_channels.h"
+#include "structure_location.h"
+#include "sound_gain_curves.h"
+#include "vector3d_compression.h"
+#include "sound_permutation_selection.h"
+#include "biped_airborne.h"
+#include "sound_transmission_and_effects.h"
+#include "movie_player.h"
+#include "looping_sounds.h"
+#include "sound_driver_channel_properties.h"
+#include "sound_speaker_gains.h"
+#include "matrix_products.h"
+#include "render_light_setup.h"
+
 class c_synchronized_sound_group
 {
 public:
@@ -55,8 +73,6 @@ struct s_looping_sound_instance
 
 /* The playback system keeps the fallback controller outside the pool of 64 controllers. */
 extern void *g_looping_sound_controllers;
-extern void *g_sound_playback_fallback_controller;
-extern void *g_looping_sounds;
 
 #define CONTROLLERS ((s_record_pool *)g_looping_sound_controllers)
 #define LOOPING_SOUNDS ((s_record_pool *)g_looping_sounds)
@@ -192,8 +208,6 @@ void c_synchronized_sound_group::add_unstarted_sounds(long count)
 		synch_count += count;
 }
 
-s_record_pool *record_pool_new_in_static_memory(long maximum_count, const char *name, long size);
-
 // The playback pool holds up to 128 active loops across all sources.
 // @retail 0x21a0c0
 bool looping_sounds_initialize(void)
@@ -229,12 +243,6 @@ void looping_sounds_delete_all(void)
 		}
 	}
 }
-
-dword random_seed_generate(void);
-long players_first_active_local_player(void);
-long players_next_active_local_player(long index);
-real sound_listener_get_doppler_pitch(long listener_index, s_sound_position const *position);
-void __stdcall sound_driver_synchronize_controller_streams(long controller_index);
 
 // Loops with the same owner share one controller. Only the first user seeds its random sequence.
 // @retail 0x219a90
@@ -343,8 +351,6 @@ void looping_sound_controllers_synchronize(bool initial_playback)
 		index = data_datum_index(CONTROLLERS, data_next_absolute_index_inlined(CONTROLLERS, start));
 	}
 }
-
-void location_find_for_position(s_location *location, point3f const *point);
 
 // When the loaded structure changes, look up the new leaf and cluster for each spatial loop.
 // @retail 0x21a100
@@ -724,9 +730,7 @@ struct s_looping_spatialization
 	long listener_gains[4]; /* Each speaker gain holds the bits of a floating-point decibel value. */
 };
 
-long sound_gain_to_decibels(real gain);
 inline long sound_definition_get_gain(void const *definition, long gain_bits, real scale);
-dword vector3d_compress(vector3f const *vector);
 
 // Voice assignment counts sounds on the track except those fading out.
 // @retail 0x21ac30
@@ -931,10 +935,6 @@ struct s_looping_sound_tables
 	s_looping_pitch_modifier *pitch_modifiers;
 };
 
-dword sound_permutation_get_used_mask(s_animation_ref *ref, s_packed_value *value);
-void sound_permutation_set_used_mask(s_packed_value *value, s_animation_ref *ref, dword data);
-short sound_get_previous_permutation(s_animation_state *state, s_animation_ref *ref);
-
 // With a controller, flags 0x10 and 0x20 each give the track its own mask of used permutations.
 // @retail 0x21cb90
 dword looping_sound_get_permutations(s_looping_playback_definition *playback, s_looping_sound_instance *sound, looping_sound_definition *definition, long track_index, short permutation_set, bool clear)
@@ -973,14 +973,6 @@ long looping_sound_get_previous_permutation(looping_sound_definition *definition
 		return (short)sound_get_previous_permutation((s_animation_state *)&g_sound_globals_definition->sets[playback->pitch_range_base + permutation_set], (s_animation_ref *)playback);
 	return NONE;
 }
-
-long sound_definition_can_play(long definition_index);
-real sound_get_maximum_distance(s_sound const *sound, long definition_index);
-long __stdcall sound_source_find_listener(s_sound_source_location const *source, real maximum_distance, real *distance);
-short sound_definition_choose_pitch_range(s_looping_playback_definition *definition, short previous, real pitch);
-short sound_choose_unused_permutation(s_set_ref *ref, short offset, dword *used_mask, short previous, dword *seed, bool *all_used, bool mirror);
-void sound_playback_set_chunk(long sound_index, long definition_index, short pitch_range_index, short permutation_index, short chunk_index);
-long __stdcall sound_playback_request_chunk(s_looping_track_sound *sound);
 
 // Find a listener, choose a permutation and request its first chunk before linking the sound to the track.
 // @retail 0x21b940
@@ -1087,9 +1079,6 @@ struct s_looping_pitch_tables
 	s_looping_pitch_bounds *bounds;
 };
 
-real real_inverse_lerp_clamped(real a, real b, real c, bool flag);
-long __stdcall sound_gain_from_silence(long curve, real gain, real scale);
-long sound_playback_get_fade_gain(long sound_index);
 real g_looping_sound_pitch_fade_gain = 0.0f;
 
 // Overlapping pitch ranges taper from full gain at the natural limits to silence at the outer limits.
@@ -1125,8 +1114,6 @@ struct s_looping_promotion_table
 	long count;
 	s_looping_promotion *entries;
 };
-
-void sound_playbacks_crossfade(short curve, long new_sound, long old_sound, real duration);
 
 /* Fade times are in seconds. Every sound on a track can fade out, but only loops in state 2 fade in. */
 // @retail 0x21bd00
@@ -1252,7 +1239,6 @@ bool looping_sound_prepare_detail(s_looping_detail_definition const *detail, lon
 }
 
 bool g_looping_sound_range_debug_enabled;
-real sound_get_minimum_distance(s_sound const *sound, long definition_index);
 
 /* The range check always examines the first track and discards the maximum distance.
    The repeated test and separate distance calls match the original's code. */
@@ -1300,8 +1286,6 @@ struct s_looping_voice_counts
 };
 
 struct s_sound_playback;
-struct s_sound_voice;
-extern s_sound_voice *g_sound_voices;
 
 struct s_looping_voice_view
 {
@@ -1311,10 +1295,7 @@ struct s_looping_voice_view
 	byte unknown0e[0x24 - 0xe];
 };
 
-void sound_playback_release_reference(s_sound_playback *sound);
 __declspec(noinline) void __stdcall sound_playback_stop(long datum, long count);
-void sound_playback_count_matching_voices(long sound_index, s_looping_voice_counts *counts);
-short sound_playback_choose_preempted_voice(long sound_index, short count, short const *voice_indices);
 
 /* The original inlines these helpers when a track advances and calls them when a sound starts.
    The PC build omits these declarations because Clang rejects them after the definitions. */
@@ -1379,8 +1360,6 @@ bool looping_sound_track_advance_state(s_looping_sound_instance *sound, s_loopin
 	track->playback_phase = track->next_state;
 	return result;
 }
-
-long sound_playback_start(long definition_index, s_looping_detail_request *request, long *reason);
 
 // Gain and detail sounds follow the sound clock. Only a source update drops stale loops
 // and selects new pitch ranges.
@@ -1582,8 +1561,6 @@ struct s_effect_inputs
 	real values[4];
 	vector3f direction;
 };
-struct s_sound_playback_effects;
-void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs const *inputs, s_sound_playback_effects *effects);
 void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_impulse_parameters *parameters);
 
 struct s_channel_class_flags
@@ -1707,16 +1684,6 @@ struct s_unknown_5c;
 struct s_sound_permutation;
 struct s_permutation_group;
 struct s_bink_sound_settings;
-extern s_bink_sound_settings *g_sound_driver_globals;
-
-s_unknown_5c *sound_class_by_index(short index);
-long sound_permutation_next_chunk(s_permutation_group *group, short index);
-void sound_voice_mark_last_chunk(short voice_index);
-void sound_voice_queue_chunk(short voice_index, s_sound_permutation const *permutation, short chunk_index);
-void sound_voice_build_channel_properties(short voice_index, s_looping_track_sound *sound, s_looping_channel_spatialization const *spatialization, s_looping_channel_properties *properties);
-void sound_driver_channel_prepare(long channel_index, s_looping_channel_properties const *properties, s_looping_effect_playback const *effects);
-void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *parameters);
-void sound_driver_channel_update(long channel_index, s_looping_channel_properties const *properties, s_looping_effect_playback const *effects, bool force);
 
 /* Feed a track's voice one chunk at a time and update its pitch, gain and effects.
    The primary sound drives phase changes. Other sounds on the track can finish their
@@ -1888,13 +1855,6 @@ prepare_chunk:
 		playing->loop.permutations = track->permutations;
 	}
 }
-
-struct s_sound_location_source;
-void sound_source_get_position(s_sound_location_source const *source, long listener_index, point3f *position);
-real sound_distance_get_gain(real minimum, real maximum, real distance);
-point3f *matrix4x3_unapply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
-real vector3f_normalize_get_length(vector3f *vector);
-void sound_get_four_speaker_gains(point3f const *direction, real *gains, bool linear);
 
 struct s_looping_tag_reference
 {

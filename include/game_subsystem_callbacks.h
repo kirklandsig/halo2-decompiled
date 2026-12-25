@@ -32,4 +32,7 @@ struct s_subsystem_callbacks
 typedef char assert_subsystem_440dd8_size[(sizeof(s_subsystem_callbacks) == 0x24) ? 1 : -1];
 extern s_subsystem_callbacks const g_game_subsystem_callback_table[68];
 
+/* Fills table slots that require a callback even when the subsystem has nothing to do. */
+void callback_empty();
+
 #endif

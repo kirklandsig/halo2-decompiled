@@ -6,12 +6,9 @@
 #include <xtl.h>
 #include <xonline.h>
 #include "files.h"
-
-s_file_path_record *file_ref_create(s_file_path_record *file, bool replace, const char *name);
-bool file_ref_exists(s_file_path_record *file);
-
-void main_finish_background_work(void);
-void online_logon_end(void);
+#include "xbox_image_launch.h"
+#include "main_requests.h"
+#include "online_logon.h"
 
 /* Each disc program has a flag for its pending check and another for the result. */
 bool g_xbox_disc_demos_unchecked = true;

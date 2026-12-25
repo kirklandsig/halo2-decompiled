@@ -7,6 +7,7 @@
 #include <xmmintrin.h>
 
 #include "sphere_pair_agent.h"
+#include "havok_sphere_sphere_closest.h"
 
 // The agent stores the contact owner's address from value and starts with contact index -1.
 // @retail 0x2ef970

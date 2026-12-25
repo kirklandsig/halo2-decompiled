@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
+#include "scenario_placement_setup.h"
 
 struct s_object_placement_globals
 {

@@ -6,8 +6,9 @@
 #include "globals.h"
 #include "window_channels.h"
 #include "ui_definition.h"
-
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
+#include "ui_definition_lookups.h"
+#include "localized_string_tables.h"
+#include "record_pool.h"
 
 /* Each subtitle type maps to a handle in the subtitle string list. */
 struct s_subtitle_string

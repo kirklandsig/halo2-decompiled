@@ -35,4 +35,19 @@ void unit_end_scripted_animation(long unit_index, long field_7c);
 real unit_scripted_animation_get_time_left(long unit_index);
 bool unit_is_playing_scripted_animation(long unit_index);
 
+/* Converts absolute health and shield values to fractions of their maxima, capped at 1. */
+void __fastcall object_set_health_and_shield(long object_index, real body_vitality, real shield_vitality);
+
+void __fastcall object_list_set_health_and_shield(long list_index, real body_vitality, real shield_vitality);
+
+/* Plays a scripted animation on every unit in a list. When one fails, the units after it are left out and
+   the result is false. */
+bool __fastcall unit_list_play_scripted_animation(
+	long list_index, long animation_graph_index, long animation_name, bool interpolate);
+
+/* Requests a starting frame at 30 frames per second. Success means playback started, even if the channel
+   lacks the graph or animation needed to set the frame. */
+bool __fastcall unit_start_scripted_animation_at_frame(
+	long unit_index, long animation_graph_index, long animation_name, bool interpolate, short frame);
+
 #endif

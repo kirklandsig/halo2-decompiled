@@ -40,4 +40,21 @@ struct s_object_function_ab
     long scale_name;
 };
 
+union point3f;
+
+/* Stops the blend from an object's last animation pose, so that the new pose shows at once. */
+void __fastcall object_cancel_pose_blend(long object_index);
+
+/* Picks and saves each region's permutation and updates effects and physics. With a model, regions marked
+   in fixed_region_mask get NONE. Without a model, every region gets permutation zero. */
+void __stdcall object_choose_permutations(long object_index, dword fixed_region_mask);
+
+bool __fastcall object_is_descendant_of(long ancestor_index, long object_index);
+
+/* Sets one of an object's tint colors, both the base and the current one. */
+bool __fastcall object_change_color_store(long object_index, long index, point3f const *point);
+
+void __stdcall object_set_region_state_flag(
+	long object_index, long region_index, long bit_index, long bit_mask);
+
 #endif

@@ -35,4 +35,40 @@ struct s_obstacle_list
 
 short obstacle_list_find_containing(s_obstacle_list const *list, short ignore_index, point2f const *point, real radius);
 
+struct s_path_settings;
+struct s_obstacle_hit;
+struct s_path_search_state;
+struct s_path_step_view;
+
+/* The directions from the point that pass the obstacle, grown by the radius and 1/256, on either side. At
+   the obstacle's center they are fixed: along -y and y, with a tangent length of 0. */
+void __fastcall obstacle_tangent_directions(
+	point2f const *point, s_obstacle_list const *list, short index, real radius, point2f *left,
+	point2f *right, real *tangent_length);
+
+/* Adds an ungrouped obstacle and counts flags at insertion. Returns false if the list is full. */
+bool __fastcall obstacle_list_add(
+	s_obstacle_list *list, word flags, point2f const *center, long object_index, real radius);
+
+/* Collects nearby physics spheres that pass the object, team and path filters. */
+void __stdcall obstacle_list_collect_nearby(
+	long actor_index, byte flags, s_path_settings const *settings, s_obstacle_list *obstacles,
+	s_obstacle_list *blocking_obstacles, point3f const *position, real radius, vector3f const *direction,
+	vector3f const *previous_direction, long unit_index, long ignore_index);
+
+/* Finds the nearest hit strictly before maximum_distance after expanding each circle by radius. */
+bool __fastcall obstacle_list_cast_ray(
+	s_obstacle_list const *list, short ignore_index, point2f const *origin, point2f const *direction,
+	real radius, real maximum_distance, bool ignore_flagged, s_obstacle_hit *hit);
+
+/* Numbers the groups of obstacles that overlap when each is grown by the radius. */
+void __fastcall obstacle_list_group(s_obstacle_list *list, real radius);
+
+/* Skips intermediate walking steps where a straight path is clear and preserves special links. Accepts a
+   corner waypoint if both legs trace clear. Stops at four steps or after emitting a step more than 20
+   units from the start. */
+void __stdcall path_smooth_steps(
+	s_path_search_state *query, short count, s_path_step_view const *points, short *result_count,
+	s_path_step_view *result, bool *complete);
+
 #endif

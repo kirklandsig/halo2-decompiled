@@ -4,8 +4,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-
-long player_get_index(long local_player_index);
+#include "new_hud_player_style.h"
+#include "local_player_lookup.h"
 
 /* the parts of a player record read here */
 struct s_new_hud_player_type

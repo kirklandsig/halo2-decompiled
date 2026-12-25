@@ -5,21 +5,23 @@
 #include "window_channels.h"
 #include "loop_allocator.h"
 #include "ui_widget_base.h"
+#include "profile_selection_callbacks.h"
+#include "text_layout.h"
+#include "profile_select_screen.h"
+#include "profile_list_refresh.h"
+#include "record_pool.h"
+#include "transport_state.h"
+#include "window_manager.h"
 
 /* Each update asks the font cache for these characters before a name or gamertag needs them. */
 word const g_profile_list_uppercase_letters[28] = { 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 0 };
 word const g_profile_list_lowercase_letters[28] = { 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z', 0 };
 word const *const g_gamertag_allowed_digits = L"0123456789";
 
-bool text_string_is_ready(word const *string, long font);
 /* This index identifies the unreadable profile while the player decides whether to delete it. */
 long g_profile_pending_delete_index = NONE;
 /* The list waits for outstanding saved game requests before refreshing its cache. */
 long g_saved_game_request_count;
-
-void profile_list_rebuild(void *p);
-void profile_list_focus_preferred(c_profile_selection_list_base *p);
-void profile_list_refresh_keep_focus(void *p);
 
 // @retail 0x18f3d4 deleting c_profile_mode_list
 
@@ -67,8 +69,6 @@ void c_profile_selection_list_base::v3()
 /* online_find_automatic_signin_user sets this flag to prevent a second attempt. */
 bool g_online_auto_signin_attempted;
 
-bool transport_is_started(void);
-void __stdcall saved_game_delete_and_reindex(long index);
 extern "C" unsigned long __stdcall XGetAutoLogonFlag(void);
 
 // Deletes the profile that could not be read, once the player has agreed to it.

@@ -9,8 +9,6 @@
 #include <math.h>
 #include <string.h>
 
-extern real const g_unit_animation_weight_scale;
-
 // The weights of both layers are stored as bytes in which 128 stands for 1. These scales, 1/128, are set when
 // the game starts.
 real g_unit_animation_periodic_weight_scale = g_unit_animation_weight_scale;

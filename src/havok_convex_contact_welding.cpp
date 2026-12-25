@@ -8,6 +8,9 @@
 #include "havok_referenced_objects.h"
 #include "havok_timer_marks.h"
 #include <xmmintrin.h>
+#include "havok_empty_agent_singleton.h"
+#include "havok_contact_manifold_insertion.h"
+#include "havok_contact_manifold_refresh.h"
 
 __forceinline void havok_welder_mark_time(char const *label)
 {
@@ -236,7 +239,6 @@ public:
 
 // The shared empty agent marks parts to skip.
 struct s_havok_empty_agent_storage;
-s_havok_empty_agent_storage *__cdecl havok_get_empty_pair_agent();
 
 struct s_havok_contact_candidate;
 struct s_havok_contact_manifold_point;
@@ -245,10 +247,6 @@ struct s_havok_manifold_refresh_input;
 struct s_havok_manifold_contact;
 struct s_havok_world_contact_list;
 class c_havok_contact_id_owner;
-
-void __cdecl havok_contact_manifold_insert(void const *a, void const *b, void const *input, s_havok_contact_candidate const *candidate, c_havok_manifold_contact_owner *owner, s_havok_contact_manifold_point *points, int *count);
-void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *a, s_havok_manifold_body const *b, s_havok_manifold_refresh_input const *input, float minimum,
-	s_havok_manifold_contact *contacts, int *count, s_havok_world_contact_list **out_list, c_havok_contact_id_owner *ids);
 
 inline void havok_weld_swap_candidates(s_havok_weld_candidate &first, s_havok_weld_candidate &second)
 {

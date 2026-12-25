@@ -2,6 +2,7 @@
 // Clears outstanding packets and queued events for every attached event sender.
 
 #include "base_definitions.h"
+#include "replication_sender_reset.h"
 
 struct s_sender;
 void replication_event_channel_clear(s_sender *self);

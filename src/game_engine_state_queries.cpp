@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "game_engine_standings.h"
 
 /* The part of the match state that these functions read. The round states are 1 while a round is played, 2
    after it and 3 before the next one. */
@@ -56,8 +57,6 @@ struct s_score_display
     short player_count;
     short team_count;
 };
-
-void game_engine_build_standings(s_score_display *display, long mode, bool fallback);
 
 /* Whether the game has teams. The volatile copy is written this way to match the original's code. */
 PRIVATE __forceinline byte sweep_score_teams()

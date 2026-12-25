@@ -7,6 +7,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <xtl.h>
+#include "string_format_and_virtual_memory.h"
+#include "game_engine_defaults.h"
 
 // Formats text into a buffer of the given size and always ends it with a zero.
 // @retail 0x11c9c0
@@ -62,8 +64,6 @@ long __stdcall callback_return_zero(long unused)
 {
 	return 0;
 }
-
-void __stdcall callback_ignore_argument(dword value);
 
 struct s_memory_callbacks
 {

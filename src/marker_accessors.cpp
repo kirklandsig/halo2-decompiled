@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "marker_accessors.h"
 
 // Only the start of the 0x34-byte record passed by player_spawn_unit is needed here.
 struct s_marker_position_angle

@@ -18,34 +18,38 @@
 #include "online_y_menu.h"
 #include "postgame_statistics_storage.h"
 
-bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
+#include "postgame_statistics.h"
+#include "session_local_users.h"
+#include "network_session_leader_query.h"
+#include "session_lobby_hosting.h"
+#include "session_lobby.h"
+#include "online_tasks.h"
+#include "player_slot_state.h"
+#include "player_slot_online_status.h"
+#include "window_manager.h"
+#include "unicode_strings.h"
+#include "user_interface_allocator.h"
+#include "network_voice.h"
+#include "settings_and_options_screens.h"
+#include "menu_screens.h"
+#include "network_session_screens.h"
+#include "widget_item_range.h"
+#include "ui_widgets.h"
+#include "record_pool.h"
+#include "unicode_string_format.h"
+#include "game_engine_shared_rules.h"
+#include "game_engine_state_queries.h"
+#include "game_results_record_and_updates.h"
+#include "game_results_queries.h"
+#include "unicode_characters.h"
+#include "game_engine_standing_text.h"
+#include "game_results_recording.h"
+#include "player_team_colors.h"
+#include "color_conversion.h"
+#include "online_y_menu_selected_player.h"
+
 long network_clock_now(void);
 long network_clock_elapsed(long time);
-bool network_session_manager_is_leader(void);
-void session_lobby_leave_both(bool close);
-void session_party_return_to_lobby(void);
-bool session_lobby_is_campaign(void);
-bool session_lobby_is_offline(void);
-bool online_is_logged_on();
-bool player_slot_is_guest(long player);
-void player_slot_get_online_user(long player, dword *out);
-long ui_definition_get_screen_tag(long screen_id);
-void unicode_string_to_ascii(const word *source, char *destination, long maximum_count);
-void *__stdcall user_interface_memory_allocate(unsigned int size);
-long session_active_find_xuid(XUID const *xuid);
-bool voice_port_flag0_only(long port);
-bool voice_player_is_speaking(long player_index);
-struct s_picture_widget_view;
-void bitmap_widget_set_frame(s_picture_widget_view *widget, short index);
-c_ui_screen *__stdcall screen_load_none(s_screen_parameters *parameters);
-c_ui_screen *__stdcall postgame_create_match_report(s_screen_parameters *parameters);
-void player_list_item_hide_voice_icon(c_ui_widget *item);
-word *unicode_string_append(word *destination, const word *source, long maximum_count);
-bool network_session_interface_has_user(const XUID *xuid);
-long session_party_find_xuid(XUID const *xuid);
-bool session_party_player_is_local(long player_index);
-void widget_item_set_value_range(long value, s_widget_item *item);
-void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
 
 /* The player that window_manager_set_target_player takes; type 1 is a player given by id and name. */
 struct s_name_request
@@ -55,8 +59,6 @@ struct s_name_request
 	char name[16];
 	byte unknown20[0x78 - 0x20];
 };
-
-void __stdcall window_manager_set_target_player(s_name_request *request, long flag);
 
 struct s_player_ref
 {
@@ -536,33 +538,12 @@ s_postgame_team::s_postgame_team()
 	place[0] = 0;
 }
 
-bool game_engine_is_active();
-bool game_engine_is_team_game();
-void game_results_list_players_and_teams(long *devices, long *device_count, long *entry_count, long *entries);
-long game_results_get_game_type();
 struct s_event_name_buffer
 {
 	word text[0x100];
 	void game_engine_event_player_name(long player_index);
 	void game_engine_event_team_name(long team);
 };
-void unicode_string_copy(word *destination, word const *source, long maximum_count);
-long game_results_get_team_score(long index);
-void game_engine_score_to_text(long value, word *text);
-long game_results_get_team_standing(long index);
-void game_engine_get_standing_text(long index, word *buffer);
-long game_results_get_player_versus_statistic(long a, long b, long c);
-long game_results_get_player_medal_count(long a, long b);
-void *game_results_get_player_name(long index);
-long game_results_get_player_score(long index);
-long game_results_get_statistic(long a, long c, long b);
-long game_results_get_player_standing(long index);
-long game_results_get_player_team(long index);
-bool session_hopper_has_party_limits();
-long game_results_get_player_level(long index);
-void game_results_get_player_appearance(long index, s_input_vector *out);
-void *game_results_get_player_identifier(long index);
-long game_results_get_player_category_statistic(long a, long b, long c);
 
 // Copies the final results of a multiplayer game into the rows of the statistics screen.
 // @retail 0x232d77
@@ -712,10 +693,6 @@ void postgame_statistics_build_rows()
 		}
 	}
 }
-
-color3f team_get_color(short team_index);
-hsv3f *red_green_blue_to_hue(const color3f *rgb, hsv3f *hsv);
-color3f *hue_to_red_green_blue(const hsv3f *hsv, color3f *rgb);
 
 /* Shows the player's name, emblem, level and team color. The row is gray if the player is absent
    from the current live session. The original checks whether the player is local and ignores the result. */
@@ -879,8 +856,6 @@ c_postgame_accuracy_list::c_postgame_accuracy_list(bool value8a0, word user_flag
 	c_postgame_statistics_list(value8a0 || session_lobby_is_campaign() || session_lobby_is_offline(), g_postgame_player_count, 0, user_flags)
 {
 }
-
-c_ui_screen *__stdcall y_menu_select_postgame_player(s_screen_parameters *parameters);
 
 /* Opens the online actions for the chosen player. It does nothing when the user is a guest or is not logged
    on, in the campaign and in an offline lobby, and for the user's own row and the row of a guest. */

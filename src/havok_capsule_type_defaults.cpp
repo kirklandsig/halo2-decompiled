@@ -3,6 +3,7 @@
 // sphere out. The two are callbacks in g_havok_capsule_callback_table and g_havok_sphere_callback_table.
 #include <new>
 #include <xmmintrin.h>
+#include "havok_capsule_type_defaults.h"
 
 // The settings a capsule is built with: a user value (field_0), a radius (field_4) and the two ends of its
 // segment.

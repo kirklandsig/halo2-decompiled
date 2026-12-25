@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "game_engine_team_lookup.h"
 
 /* An objective item that the engine keeps track of, a flag or bomb for example. l0 is its object index. */
 struct s_team_entry

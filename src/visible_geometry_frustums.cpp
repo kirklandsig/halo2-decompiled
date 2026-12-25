@@ -3,8 +3,8 @@
    visibility query. */
 #include "visible_geometry_frustums.h"
 #include "normalize3d.h"
-
-plane3f *matrix4x3_unapply_plane(transform4x3f const *matrix, plane3f const *plane, plane3f *out);
+#include "matrix_products.h"
+#include "frustum_set.h"
 
 /* the bounding sphere of a part, in the space of the model node transform_index */
 struct s_visibility_bound_record

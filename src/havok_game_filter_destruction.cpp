@@ -3,9 +3,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "contact_rule_filter.h"
-
-class c_havok_collision_filter_base;
-void havok_filter_destroy_bases(c_havok_collision_filter_base *filter);
+#include "havok_collision_cleanup.h"
 
 class c_havok_game_filter_view;
 

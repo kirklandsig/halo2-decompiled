@@ -2,6 +2,15 @@
 // A change in overflow memory use during collision detection or an island merge marks an island for recovery.
 // Cleanup checks both island lists and handles each object only once per island.
 #include "havok_components.h"
+#include "havok_island_recovery.h"
+#include "havok_world.h"
+#include "havok_collision_listeners.h"
+#include "havok_memory_pools.h"
+#include "havok_component_removal.h"
+#include "object_deletion.h"
+#include "object_transforms.h"
+#include "simulation_objects.h"
+#include "record_pool.h"
 
 struct s_havok_pending_island
 {
@@ -37,17 +46,6 @@ struct s_havok_object_recovery_flags
 	byte field_c2[0x12];
 	long field_d4;
 };
-
-extern hkWorld *g_physics_simulation_world;
-extern bool g_havok_island_recovery_pending;
-extern bool g_havok_cleanup_in_progress;
-void __stdcall havok_object_rebuild_component(long object_index, dword flags);
-void havok_memory_relieve_pressure();
-void havok_component_remove_from_world(s_havok_component *component);
-void __stdcall object_request_deletion(long object_index);
-void __stdcall object_physics_add_to_world(long object_index);
-
-bool simulation_object_is_client_copy(long object_index);
 
 // Cleanup fixes the motion of client copies and requests deletion of other selected objects.
 // It returns any objects set aside for reinsertion to the physics world.

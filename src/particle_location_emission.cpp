@@ -4,14 +4,15 @@
 
 #include "base_definitions.h"
 #include "effects.h"
+#include "particle_location_emission.h"
+#include "fullscreen_passes.h"
+#include "cutscene_state.h"
+#include "record_pool.h"
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-real magnitude3d(vector3f const *vector);
 struct s_particle_spawn_inputs;
 struct s_particle_emitter_offsets;
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
 
 /* a particle location; uses_view_transform is set for one on a first person model */
 struct s_particle_emission_location

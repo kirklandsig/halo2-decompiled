@@ -2,6 +2,7 @@
 // Havok (third-party physics library): gives the bounds and the corners of a box shape. A corner is named by
 // a tag of three bits.
 #include "box_shape.h"
+#include "havok_box_transformed_bounds.h"
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
@@ -16,8 +17,6 @@ static __declspec(align(16)) const float g_havok_box_vertex_sign_table[8][4] = {
 	{1.0f, 1.0f, 1.0f, 1.0f}, {-1.0f, 1.0f, 1.0f, 1.0f}, {1.0f, -1.0f, 1.0f, 1.0f}, {-1.0f, -1.0f, 1.0f, 1.0f},
 	{1.0f, 1.0f, -1.0f, 1.0f}, {-1.0f, 1.0f, -1.0f, 1.0f}, {1.0f, -1.0f, -1.0f, 1.0f}, {-1.0f, -1.0f, -1.0f, 1.0f},
 };
-
-void __cdecl havok_box_compute_transformed_bounds(void const *query, const __m128 *half_extents, float tolerance, void *out);
 
 // The first vertex is the corner on the positive side of every axis, which is the half extents themselves.
 // @retail 0x2fe410

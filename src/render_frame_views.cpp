@@ -8,6 +8,16 @@
 #include "local_players.h"
 #include <string.h>
 #include <math.h>
+#include "render_frame_views.h"
+#include "cutscene_state.h"
+#include "shader_pass_parameters.h"
+#include "view_projection_and_weather.h"
+#include "render_single_views.h"
+#include "fullscreen_passes.h"
+#include "loading_text_and_views.h"
+#include "simulation_world_and_updates.h"
+#include "main_frame_timing.h"
+#include "render_device.h"
 
 struct short_rect
 {
@@ -44,16 +54,12 @@ struct s_local_player_camera_slot
 {
 	byte observer_state[0x358];
 };
-extern s_cutscene_globals *g_cutscene_globals;
 struct s_display_setup
 {
     byte flag;
     short_rect_pair screen_rectangles;
 };
-extern s_display_setup g_render_display_setup;
 extern long g_texture_cache_wait_frame_count, g_geometry_cache_wait_frame_count;
-extern byte g_video_widescreen_enabled;
-extern real g_view_default_horizontal_fov;
 typedef char assert_render_view_size[(sizeof(s_render_frame_view) == 0x118) ? 1 : -1];
 
 #define INITIAL_RENDER_VIEW { 0, 0, 0, {0}, {0}, {0}, {0}, {0}, \
@@ -65,14 +71,6 @@ s_render_frame_view g_render_game_frame_views[5] =
 	INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW
 };
 #undef INITIAL_RENDER_VIEW
-
-void view_camera_from_placement(s_view_camera_fields *, s_camera_placement const *, s_view_grid_size const *, s_view_grid_size const *);
-void __stdcall render_interface_frame(byte const *);
-void draw_all_views(long mode, long count, long players, long layout, s_render_frame_view const *source);
-void render_view_initialize(long, long, long, s_render_view_setup *, long, long, s_render_camera_source const *);
-bool simulation_is_waiting_to_run(void);
-void main_time_wait_for_vblank(void);
-void back_buffer_swap(long, long);
 
 // Builds a single full screen view and renders the interface without player views.
 // @retail 0x2232a0

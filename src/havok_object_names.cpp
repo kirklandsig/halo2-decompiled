@@ -3,8 +3,7 @@
 #include "reference_name_registry.h"
 #include "havok_string_operations.h"
 #include "havok_memory_pools.h"
-
-char *__cdecl havok_string_allocate_copy(char const *string);
+#include "havok_string_duplicate.h"
 
 c_reference_name_registry *g_havok_object_name_registry;
 

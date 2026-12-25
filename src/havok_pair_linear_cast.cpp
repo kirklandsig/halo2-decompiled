@@ -6,6 +6,7 @@
 #include <xmmintrin.h>
 #include "havok_agent_queries.h"
 #include "havok_closest_hit_collector.h"
+#include "havok_pair_linear_cast.h"
 
 // The cast copies all six vectors one at a time and changes only the translation in the last row.
 struct s_havok_placement_vectors

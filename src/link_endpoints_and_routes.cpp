@@ -12,6 +12,7 @@
 #include "network_socket.h"
 #include <xtl.h>
 #include <string.h>
+#include "transport_endpoint_allocate.h"
 
 #define MAXIMUM_LINK_ROUTES 16
 
@@ -24,7 +25,6 @@ static inline dword network_time_now(void)
 }
 
 struct s_block_header;
-s_transport_endpoint *transport_endpoint_allocate(word tag);
 
 static inline void transport_endpoint_free(s_transport_endpoint *endpoint)
 {
@@ -372,8 +372,6 @@ void network_link_close_connections(c_packet_link *link)
 	link->m_route_count = 0;
 }
 
-void __stdcall link_connection_update(s_link_connection *connection);
-
 /* After each update, a pending route closes the still-open connection with reason 9.
    If the update itself closes the connection, the pending check reads the same slot,
    which may now hold the last route. The loop then skips that replacement. */
@@ -621,7 +619,6 @@ done:
 		*size_out = result;
 }
 
-bool link_connection_read_packet(s_link_connection *connection, s_bitstream *stream, long packet_size, bool out_of_band);
 void __stdcall voice_receive_packet(void const *data, long size);
 
 static inline void stream_set_data(s_bitstream *stream, void const *data, long size)

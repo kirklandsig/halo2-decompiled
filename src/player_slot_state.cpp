@@ -16,6 +16,32 @@
 #include "ui_widget_base.h"
 #include "player_slot_sign_in.h"
 
+#include "player_slot_state.h"
+#include "record_pool.h"
+#include "online_tasks.h"
+#include "session_local_users.h"
+#include "unicode_characters.h"
+#include "unicode_strings.h"
+#include "player_configuration_checks.h"
+#include "network_voice.h"
+#include "ui_drawing_and_resources.h"
+#include "saved_game_profile_writer.h"
+#include "window_manager.h"
+#include "online_teams_enumerate.h"
+#include "saved_game_profile_references.h"
+#include "transport_state.h"
+#include "window_manager_events.h"
+#include "profile_mode_screen.h"
+#include "online_account_picker.h"
+#include "online_logon.h"
+#include "session_lobby_hosting.h"
+#include "input_gamepad_preferences.h"
+#include "level_catalog.h"
+#include "controller_reconnect_dialog.h"
+#include "game_time_and_random.h"
+#include "sound_playback.h"
+#include "session_lobby.h"
+
 #define MAXIMUM_CONTROLLERS 4
 
 /* This view of s_player_profile_settings exposes the fields used here in the 0x1e0-byte profile. */
@@ -179,13 +205,7 @@ struct s_controller_input_globals
 s_controller_input_globals g_controller_menu_directions;
 
 long player_slot_iterate_next(long value);
-void online_task_close(long task_index);
-void network_session_interface_clear_user(long index);
 void online_get_logon_users(XONLINE_USER *users);
-bool online_is_logged_on();
-void online_set_notification_state(const XNKID *session_id, DWORD user_index, BYTE *state_data, DWORD state_flags);
-void unicode_string_copy(word *destination, const word *source, long maximum_count);
-void unicode_string_snprintf(word *buffer, long maximum_count, const word *format, ...);
 
 /* The network session keeps this record for each local player. */
 struct s_profile_record
@@ -206,14 +226,6 @@ struct s_profile_record
 	short value8a;
 	long value8c;
 };
-
-void player_configuration_reset(s_profile_record *record);
-bool network_session_interface_get_user_properties(long index, long *unknown10, byte *properties, long *unknowna4);
-void network_session_interface_set_user_properties(long index, long unknown10, const byte *properties, long unknowna4);
-void network_session_interface_set_user_xuid(long index, const XUID *xuid);
-dword voice_get_player_flags(long unknown14);
-void ui_definition_get_string(long string_handle, word *buffer);
-long __stdcall network_session_interface_allocate_user(dword *xuid);
 
 /* Either output may be NULL. The record starts with the session's current properties or defaults.
    The slot supplies the name, appearance, clan, handicap, betrayal limit flag and user level.
@@ -290,15 +302,9 @@ void player_slot_get_profile(long index, s_player_profile *profile, long *profil
 
 /* screen_widgets.h describes the same profile bytes as s_player_profile_settings. */
 struct s_player_profile_settings;
-void __stdcall player_game_store_profile(long player, long profile_index, s_player_profile_settings *settings, long flags);
 
 void __stdcall player_slot_change_profile(long controller, s_player_profile *profile, long profile_index);
-void window_manager_dispatch_controller_event(s_controller_event *event);
-bool __stdcall window_manager_is_controller_required(long controller);
 bool player_profile_store(long profile_index, s_player_profile *profile);
-long online_teams_enumerate(long index, XUID const *xuid);
-
-void saved_game_forget_profile_index(long handle);
 
 /* Releases the profile's file index and clears the signed-in flag without removing the session user. */
 // @retail 0x18fc08
@@ -461,8 +467,6 @@ short player_slot_count_guests(long controller)
 	}
 	return count;
 }
-
-void player_slot_sign_out(long controller);
 
 // For an account holder, signs out every other online slot with the same user ID.
 // @retail 0x190186
@@ -758,11 +762,6 @@ long player_slots_get_furthest_level(void)
 	return best;
 }
 
-bool transport_is_started(void);
-c_ui_screen *window_manager_open_channel_3_screen(word user_flags, long load);
-c_ui_screen *__stdcall profile_mode_screen_load(s_screen_parameters *parameters);
-c_ui_screen *__stdcall profile_mode_screen_load_online(s_screen_parameters *parameters);
-
 // Opens the screen where the player chooses a profile, or a dialog when online play is required and the
 // network is not running. With flag set, the chosen profile is signed in online too.
 // @retail 0x1905bf
@@ -780,8 +779,6 @@ void player_slot_open_profile_screen(long controller, bool flag)
 
 short player_slot_count_active(void);
 bool player_profile_load(long file_index, s_player_profile_settings *settings);
-void global_preferences_set_profile_name(long index, wchar_t const *name);
-c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameters);
 
 /* Loads the saved profile and opens the account picker if already logged on or if the network
    is running and no slot is signed in. Otherwise the slot signs in locally. */
@@ -828,9 +825,6 @@ __forceinline bool logon_user_voice_allowed(long index)
 	}
 	return false;
 }
-
-void online_logon_end(void);
-void session_lobby_leave_both(bool close);
 
 /* Ends the logon, signs every slot out and leaves both network sessions. */
 // @retail 0x1906b4
@@ -1270,8 +1264,6 @@ struct s_gamepad_preferences
 	bool is_flight_look_inverted;
 };
 
-void input_preferences_set_defaults(s_gamepad_preferences *preferences);
-
 /* The input users' gamepad preferences start at the beginning of this array. */
 extern byte g_input_gamepad_globals[];
 
@@ -1426,10 +1418,6 @@ bool __stdcall controller_reconnect_dialog_closed(c_ui_screen *screen, long dial
 	return false;
 }
 
-char const *level_get_scenario_path(long campaign_id, long map_id);
-
-bool window_manager_window_has_dialog(long channel, long index, long dialog_id);
-
 // @retail 0x18f973
 bool controller_reconnect_dialog_is_shown(void)
 {
@@ -1449,10 +1437,6 @@ struct s_scenario_type_view
 	byte unknown00[0x10];
 	short type;
 };
-
-bool controller_reconnect_dialog_allowed(void);
-long game_time_is_paused(void);
-void sound_system_pause_or_resume(long value);
 
 /* Only the first required missing controller can open a reconnect dialog. Opening it pauses
    the campaign and its sound if game time is running. */
@@ -1498,11 +1482,6 @@ char const *player_slots_campaign_level_path(void)
 
 	return "";
 }
-
-struct s_long_pair;
-s_long_pair *network_session_interface_get_data_4999(void);
-bool voice_port_can_talk(long port);
-bool session_party_can_add_player(void);
 
 /* Sends status changes to friends for logged-on non-guests. A session is required for the
    playing and joinable flags. The online and voice flags are independent of the session. */

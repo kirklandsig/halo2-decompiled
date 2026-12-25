@@ -7,6 +7,7 @@
 #include "real_math_types.h"
 #include <float.h>
 #include <string.h>
+#include "polygon2d_geometry.h"
 
 #define k_real_epsilon 0.0001f
 #define MAXIMUM_POLYGON_POINTS 48

@@ -8,10 +8,8 @@
 #include "object_markers.h"
 #include "object_attachments.h"
 #include <math.h>
-
-short object_find_markers(long object_index, long marker_name, s_object_marker *markers, short count, bool flag);
-void object_detach_from_parent(long object_index);
-void __stdcall object_attach_by_markers(long parent_index, long parent_marker_name, long index, long child_marker_name);
+#include "object_attachment.h"
+#include "havok_world.h"
 
 /* Detaches every child attached to the node of the marker marker_name and attaches it again, with its own
    marker child_marker_name at the marker parent_marker_name of the same object (script function 874). The
@@ -45,8 +43,6 @@ void object_children_reattach(long object_index, long marker_name, long parent_m
 }
 
 #define OBJECT_ATTACHMENT_GET(index) (((s_object_attachment_header *)g_object_headers->data)[(index) & 0xffff].object)
-
-void __stdcall havok_object_rebuild_component(long object_index, dword flags);
 
 /* Sets or clears the physics flag of an object and rebuilds its physics component when the flag changes
    (script function 63). */

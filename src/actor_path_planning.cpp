@@ -12,6 +12,17 @@
 #include "actor_path_settings.h"
 #include <math.h>
 #include <string.h>
+#include "vocalization_selection.h"
+#include "character_tag_accessors.h"
+#include "path.h"
+#include "render_light_setup.h"
+#include "vector_basis_and_quaternion.h"
+#include "unit_actions.h"
+#include "ai_path_locations.h"
+#include "actor_path_maneuvers.h"
+#include "ai.h"
+#include "object_queries.h"
+#include "actor_flight_paths.h"
 
 #define OWNER_STATE(index) ((s_slot_owner_entry *)(g_actors->data + ((index) & 0xffff) * sizeof(s_slot_owner_entry)))
 
@@ -93,9 +104,6 @@ struct s_moving_unit_request
 		} turn;
 	};
 };
-
-bool squad_has_firing_position(long actor_index, s_reference reference, bool unknown);
-long character_general_settings_get(long index);
 
 /* Marks arrival. Cover goals count as reached, as do squad firing positions within the radius plus 0.2.
    With unknown set, a flying biped requests a perch (goal 6) or, if allowed, a landing (goal 4,
@@ -236,8 +244,6 @@ struct s_path_radius_element
 	real radius;
 };
 
-long character_movement_settings_get(long index);
-
 static inline void path_source_set_point(s_path_source *source, s_path_point const *point, long unknown24)
 {
 	source->has_point = true;
@@ -286,9 +292,6 @@ void actor_initialize_path_source(long actor_index, s_path_source *source)
 		path_source_set_point(source, &actor->location, actor->sector_index);
 	}
 }
-
-real vector3f_normalize_get_length(vector3f *v);
-void axes_from_forward_and_up(vector3f const *in, vector3f const *up, vector3f *forward, vector3f *left, vector3f *out);
 
 /* Writes a unit vector with the direction of vector in the frame of forward: i along it, j to the left, k up.
    Without full_frame only the horizontal parts count and k is 0. */
@@ -355,20 +358,6 @@ struct s_unit_action_state
 	short value;
 	s_unit_action_state(short state) : value(state) {}
 };
-s_unit_action_state unit_action_get_pose_mode(long unit_index);
-long character_movement_settings_get(long character_index);
-void __stdcall prop_update_path_location(long prop_index);
-bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_actor_move_request *request);
-bool actor_can_approach_perch_directly(long actor_index, s_reference reference);
-void ai_object_get_position(long object_index, point3f *position);
-long object_get_root(long object_index);
-bool __stdcall path_build_flight_route(s_actor_flight_request *request, long actor_index, point3f const *position,
-    s_path_node_position const *target, s_reference reference, s_flight_reachability_cache *context,
-    long root_index, s_flight_path_result *result);
-void path_set_destination(s_path_search_state *state, s_path_node_position const *point, long node_index, real radius);
-bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_path_result_view *result);
-void path_source_configure_influence(s_path_source *source, point3f const *point, real radius,
-    long object_index, real weight, bool unknown);
 
 struct s_actor_path_plan_view
 {

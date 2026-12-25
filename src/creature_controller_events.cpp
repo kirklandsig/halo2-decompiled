@@ -4,11 +4,11 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "creature_controller_events.h"
+#include "scenario_flocks.h"
+#include "swarm_creature_death.h"
 
-void flock_on_member_death(long object_index);
-void swarm_on_creature_death(long object_index, word damage_type, long attacker_index);
 void swarm_creature_dispose(long object_index);
-void flock_on_object_deleted(long object_index);
 
 // Tells the swarm or the flock of a creature that it died. Only a swarm uses the damage type and the
 // attacker. The damage type is read through a pointer to match the original's code.

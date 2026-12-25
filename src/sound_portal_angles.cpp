@@ -5,6 +5,9 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include <math.h>
+#include "sound_portal_angles.h"
+#include "structure_cluster_portals.h"
+#include "clamped_arccosine.h"
 
 /* A portal between two clusters: a disk around the opening. */
 struct s_sound_portal
@@ -40,9 +43,6 @@ struct s_sound_portal_angles
 };
 
 struct s_structure_bsp_planes_view;
-struct s_bsp3d_disk;
-real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point);
-real arccosine_clamped(real cosine);
 
 // Finds the azimuth range and the scales in the listener's axes. With reverse set, the listener is inside
 // the environment and the portal leads out of it. Without a portal, or with the portal at least radius away,

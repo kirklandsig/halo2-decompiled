@@ -4,6 +4,9 @@
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
 #include "online_y_menu.h"
+#include "player_configuration_cache_written.h"
+#include "recent_players_cache.h"
+#include "record_pool.h"
 
 // Flag 1 marks a cached player with changes to write.
 struct s_player_configuration_cache_entry
@@ -37,8 +40,6 @@ struct s_cache_property_record
 	long count;
 	s_cache_property *properties;
 };
-
-long __stdcall player_configuration_cache_find(const void *identity, long *position);
 
 // After a successful write, clear the changed flag for cached players whose records match the format
 // from player_configuration_cache_build_write_requests. Type 0x61 requires a name and three numbers.

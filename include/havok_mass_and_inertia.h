@@ -1,0 +1,12 @@
+/* Havok combines the volume, mass, centre of mass and inertia of parts in a common frame. */
+
+#ifndef HAVOK_MASS_AND_INERTIA_H
+#define HAVOK_MASS_AND_INERTIA_H
+
+struct s_physics_mass_array;
+struct s_physics_mass;
+
+/* Find the mass-weighted centre, then rotate each tensor and shift it to that centre. */
+long __cdecl havok_parts_sum_mass_and_inertia(s_physics_mass_array const *array, s_physics_mass *result);
+
+#endif

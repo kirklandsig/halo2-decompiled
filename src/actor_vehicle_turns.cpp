@@ -13,6 +13,19 @@
 #include "path_obstacles_and_smoothing.h"
 #include <math.h>
 
+#include "actor_vehicle_turns.h"
+#include "vocalization_selection.h"
+#include "clamped_arccosine.h"
+#include "new_hud_player_icon.h"
+#include "vector_angle_and_perpendicular.h"
+#include "actor_behavior_formation.h"
+#include "render_light_setup.h"
+#include "view_projection_and_weather.h"
+#include "simulation_entity_create.h"
+#include "ai_path_locations.h"
+#include "actor_path_maneuvers.h"
+#include "actor_path_settings.h"
+
 /* These character settings determine the turning radius and when to use a quarter turn. */
 struct s_actor_vehicle_turn_settings
 {
@@ -85,9 +98,7 @@ __forceinline real vector2f_normalize_in_place(point2f *vector)
 	return length;
 }
 
-real arccosine_clamped(real cosine);
 __forceinline void point2f_offset_along_vector(point2f const *point, real distance, point2f const *direction, point2f *result);
-inline void point2f_set(point2f *point, real x, real y);
 
 /* The distance calculation mixes precisions to match the original's code. */
 static __forceinline real point2d_distance(point2f const *a, point2f const *b)
@@ -249,8 +260,6 @@ struct s_vehicle_turn_obstacles
 	byte field_4[8];
 	s_vehicle_turn_obstacle obstacles[64]; // obstacle_list_add stops at 64.
 };
-
-short path_get_sector_node_index(long sector_index);
 
 // Returns the pathfinding data of the loaded structure bsp, or null when it has none.
 __forceinline s_pathfinding_data *pathfinding_get_active_table()
@@ -512,25 +521,6 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 	}
 	return true;
 }
-
-union vector2f;
-real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
-extern vector2f *g_real_math_unit_i2d;
-real vector3f_normalize_get_length(vector3f *vector);
-real normalize2d(point2f *vector);
-point3f *object_get_world_position(long object_index, point3f *result);
-void actor_update_path_location(long actor_index);
-bool actor_has_reached_waypoint(long actor_index, long object_index, point3f const *point, real distance,
-	bool *last_out, bool *direction_valid_out, vector3f *direction_out);
-bool actor_build_path_settings(long actor_index, s_path_settings *settings);
-void obstacle_list_group(s_obstacle_list *list, real radius);
-void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path_settings const *settings,
-	s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles, point3f const *position, real radius, vector3f const *direction,
-	vector3f const *previous_direction, long unit_index, long ignore_index);
-real actor_get_turn_adjustment(long actor_index, long object_index, short type, point2f const *target,
-	point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles);
-real actor_get_path_speed_scale(long actor_index, long object_index, point2f const *position, vector2f const *path_direction,
-	vector2f const *facing, vector2f const *desired, vector2f const *next_direction, real distance, bool ignore_facing);
 
 // Flattens a direction onto the ground plane and makes it unit length, unless it is shorter than 0.0001
 // there.

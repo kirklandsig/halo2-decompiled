@@ -15,6 +15,26 @@
 #include "vector_products.h"
 #include "squads.h"
 
+#include "actor_behavior_x87.h"
+#include "bipeds.h"
+#include "actor_behavior.h"
+#include "command_scripts.h"
+#include "object_queries.h"
+#include "simulation_entity_create.h"
+#include "biped_airborne.h"
+#include "moving_platform_velocity.h"
+#include "sequence_window_and_falloff.h"
+#include "clamped_arccosine.h"
+#include "render_light_setup.h"
+#include "weapons.h"
+#include "unit_object_type.h"
+#include "game_allegiances.h"
+#include "structure_cluster_portals.h"
+#include "collision_queries.h"
+#include "structure_location.h"
+#include "camera_modes.h"
+#include "vector_basis_and_quaternion.h"
+
 /* Records of the game, with only the fields that this file uses. */
 
 struct s_object_view
@@ -88,8 +108,6 @@ struct s_sort_element
 
 #define OBJECT_HEADER(index) (&((s_object_header *)g_object_headers->data)[(index) & 0xffff])
 
-void bit_vector_intersect(dword *result, dword *a, dword *b, long bit_count);
-
 /* The behaviors requested for each group in this decision step: up to three rows with one entry for each
    group, how many of them a group has, and one bit for each group that has any. */
 s_candidate_table g_actor_behavior_requests[3];
@@ -126,7 +144,6 @@ bool aim_assist_object_can_be_target(long object_index)
 	return false;
 }
 
-void __stdcall biped_get_autoaim_capsule(point3f *bottom, vector3f *axis, long object_index, real *radius);
 void capsule_find_point_nearest_line(vector3f const *b, vector3f const *a, point3f *out, point3f const *c, point3f const *p, real radius);
 
 /* Finds the point in the biped's aim capsule nearest the line from origin along direction.
@@ -814,10 +831,6 @@ void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 	}
 }
 
-short actor_behavior_get_insert_level(short type, s_slot_owner_entry *entry, short slot);
-bool actor_behavior_start_at_level(long index, short type, s_slot *data, short slot);
-void actor_behavior_tick_requests(long actor_index);
-
 // Starts at the actor root (1) or swarm root (0x72) and follows each group's choice until an action
 // accepts or the search backs out of the root. A failed choice disables that behavior for this step
 // so its parent can try again. Blocking retreat disables group 0x38 from the start.
@@ -1160,14 +1173,6 @@ struct s_surface_support_view
 	long component_index;
 };
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-point3f *object_get_world_position(long object_index, point3f *result);
-void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-bool biped_is_airborne(long object_index);
-bool object_get_platform_velocity(long object_index, vector3f *velocity, bool definition_flag_required);
-void havok_component_rigid_body_point_velocity_get(vector3f *velocity, long rigid_body_index, s_havok_component *component, point3f const *point);
-
 PRIVATE __forceinline void vector3f_multiply_scalar(vector3f const *vector, real scalar, vector3f *result)
 {
     result->i = vector->i * scalar;
@@ -1250,9 +1255,6 @@ struct s_target_marker_table
 	long count;
 	s_target_marker *markers;
 };
-
-struct s_object;
-s_object *object_try_get_bounded(long object_index, dword type_mask);
 
 /* Finds the object and marker of a stored aim target, and the marker's one or two transforms. A target
    without a marker (NONE) is the object itself, and the definition and transforms stay unset. */
@@ -1343,10 +1345,6 @@ struct s_sort_weight_view
 	real maximum_distance;
 };
 
-real aim_assist_get_falloff(real distance, real maximum_distance, real angle, real maximum_angle);
-real arccosine_clamped(real cosine);
-real vector3f_normalize_get_length(vector3f *vector);
-
 struct s_weight_unit_view
 {
 	byte unknown00[0x212];
@@ -1369,10 +1367,6 @@ struct s_weight_weapon_definition
 	byte unknown21c[0x294 - 0x21c];
 	short mode;
 };
-
-real weapon_zoom_level_to_scale(long weapon_index, short zoom);
-bool weapon_is_tracking_target(long weapon_index);
-bool weapon_is_ready_to_track(long weapon_index);
 
 #define WEIGHT_MAX(a, b) ((a) > (b) ? (a) : (b))
 
@@ -1487,10 +1481,6 @@ struct s_target_seats_definition
 	byte unknown00[0x1cc];
 	s_target_seat_view *seats;
 };
-
-struct s_damage_object;
-s_damage_object *attached_unit_iterator_next(s_unit_child_iterator *iterator);
-bool game_is_team_hostile(short team_a, short team_b);
 
 struct s_target_link_view
 {
@@ -1901,8 +1891,6 @@ long __stdcall aim_assist_add_object_tree(s_sort_weight_view const *weights, lon
 	return count;
 }
 
-short structure_flood_from_cone(short cluster_index, real cosine, point3f const *point, vector3f const *direction,
-	real maximum_distance, real scale, short maximum_count, short *clusters, short *count);
 short objects_find_in_clusters(long mask, short cluster_count, short const *clusters, short maximum, long *objects);
 
 // Searches clusters reached by the cone from the origin's cluster (cluster_index). Also searches each
@@ -1967,10 +1955,6 @@ long __stdcall aim_assist_collect_candidates(s_sort_weight_view const *weights, 
 	return candidate_count;
 }
 
-struct s_collision_test_result;
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
-
 struct s_sight_line_collision
 {
 	byte field_0[0x24];
@@ -2002,10 +1986,6 @@ byte aim_assist_line_is_clear(real radius, point3f const *origin, point3f const 
 	vector3d_from_points3d(origin, target_point, &sight_line);
 	return !collision_trace_line(0x16808c2d, origin, &sight_line, excluded_root_index, target_root_index, (s_collision_test_result *)&collision);
 }
-
-struct s_bsp3d;
-extern s_bsp3d *g_structure_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
 struct s_leaf_cluster_view
 {
@@ -2118,11 +2098,6 @@ struct s_target_player_view
 	byte field_0[0x13c];
 	long player_index;
 };
-
-long camera_get_view_type(long index);
-long unit_get_aiming_object(long unit_index);
-bool unit_seat_transform_look_vector(long unit_index, vector3f *vector);
-long object_get_controlling_parent(long object_index);
 
 /* Chooses the aim target of a local player in a first person or following view. turn_rates gets the yaw and
    pitch rates, in radians per second, that keep the view on the moving target, and in k how strongly to apply
@@ -2238,9 +2213,6 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 
 struct s_entry_pair;
 #include "vector_magnitudes.h"
-bool vector3f_limit_to_cone(vector3f const *a, vector3f *out, vector3f const *b, real sine, real cosine);
-short camera_compute_pose(long unit_index, point3f *position, vector3f *forward);
-long object_get_root(long object_index);
 
 static inline void vector3f_interpolate(vector3f const *a, vector3f const *b, real t, vector3f *result)
 {

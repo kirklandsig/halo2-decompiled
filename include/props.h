@@ -11,6 +11,7 @@
 #include "data_array.h"
 #include "slot_handler.h"
 #include "object_queries.h"
+#include "actor_props.h"
 
 /* What is known about a prop's object at the last look: where it is, how it moves and what it is doing. */
 struct s_actor_object_observation
@@ -235,7 +236,5 @@ inline s_actor_prop_view *actor_prop_view_get(long actor_index)
 }
 
 s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *datum);
-s_prop_tracking_view *prop_view_get_by_index(long index);
-s_prop_tracking_view *prop_view_get_from_node(s_prop_node *node);
 
 #endif

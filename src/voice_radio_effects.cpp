@@ -13,6 +13,13 @@
 #include "local_cameras.h"
 #include "matrix_products.h"
 #include <math.h>
+#include "voice_radio_effects.h"
+#include "sound_play_requests.h"
+#include "player_slot_state.h"
+#include "record_pool.h"
+#include "window_manager.h"
+#include "render_light_setup.h"
+#include "sound_speaker_gains.h"
 
 /* a sound to play with a label, which is a string handle */
 struct s_sound_label_play
@@ -23,13 +30,8 @@ struct s_sound_label_play
 	char const *variant;
 };
 
-long sound_play_nonspatial_with_label(s_sound_label_play const *play);
-long sound_play_nonspatial(real scale, long tag_index);
-
 /* the controller of a session player, or NONE */
 long voice_get_player_unknown14(long index);
-
-bool player_slot_can_use_voice(long index);
 
 /* The multiplayer globals supply sound 0 for the start of a transmission, 1 for the end and 2 for
    a transmission cut short by death. */
@@ -159,9 +161,6 @@ bool voice_observer_talked_recently(c_voice_observer *observer, long player_inde
 	return false;
 }
 
-bool voice_player_is_alive(long player_index);
-bool voice_player_is_speaking(long player);
-
 // Either button starts a transmission. Holding it or speaking resets the silence timer.
 // Silence, the time limit or a failed voice_player_is_alive check ends the transmission.
 // At the time limit the player must release both buttons before starting again.
@@ -209,12 +208,6 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 	}
 }
 
-void *voice_get_membership(void);
-dword voice_get_local_player_mask(void);
-bool voice_player_is_in_world(long player_index);
-bool voice_players_on_same_side(long player, long other);
-bool voice_test_mute_mask(long port, long bit);
-
 // When voice chat considers a remote player dead, play the cutoff sound for local players on the
 // same side if the last radio request was less than 0.3 seconds ago. A mute in either direction
 // suppresses the sound. The test also accepts a cleared timestamp in the first 0.3 seconds of play.
@@ -248,9 +241,6 @@ void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer)
 }
 
 #include <string.h>
-
-byte *voice_get_world_player(long player_index);
-bool session_user_has_ui_focus(long controller_id);
 
 // Updates the radio talk of each local player and finds the remote players on the same side who receive it.
 // Nobody receives the talk of a player who is in the user interface, and the talk buttons are not read then.
@@ -312,10 +302,6 @@ void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer)
 		}
 	}
 }
-
-byte *voice_get_world_player(long player_index);
-real vector3f_normalize_get_length(vector3f *vector);
-void sound_get_five_speaker_gains(point3f const *direction, real *gains, bool linear);
 
 // Gets how far voices carry in the world: the range of the motion sensor, or 8 units without its settings.
 static __forceinline real voice_get_proximity_range(void)

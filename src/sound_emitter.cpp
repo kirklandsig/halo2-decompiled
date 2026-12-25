@@ -2,6 +2,8 @@
 /* The sound scenery object type: its definition and the callbacks that create and place an object. */
 
 #include "sound_emitter.h"
+#include "game_engine_defaults.h"
+#include "object_base_type.h"
 
 /* the object casts no shadow; garbage.cpp and equipment.cpp name the bit shadowless */
 enum
@@ -53,11 +55,6 @@ struct s_sound_emitter_type_definition
 	void *types[2];
 	byte unknown8c[0xc8 - 0x8c];
 };
-
-void __stdcall callback_ignore_argument(dword value);
-struct s_object_base_type_definition;
-extern s_object_base_type_definition g_object_type_base;
-extern s_sound_emitter_type_definition g_object_type_sound_scenery;
 
 s_sound_emitter_type_definition g_object_type_sound_scenery =
 {

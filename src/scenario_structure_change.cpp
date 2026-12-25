@@ -7,20 +7,17 @@
 #include "globals.h"
 #include "link_connection.h"
 #include "counters_storage.h"
+#include "scenario_structure_change.h"
+#include "structure_location.h"
+#include "breakable_surface_groups.h"
+#include "scenario_object_placement.h"
+#include "game_bsp_end.h"
+#include "game_bsp_begin.h"
+#include "map_tags_and_load_progress.h"
+#include "resource_requests.h"
 
 struct s_structure_bsp_reference;
 struct s_bsp3d;
-struct s_slot_entry_list;
-extern s_bsp3d *g_structure_bsp3d;
-extern s_slot_entry_list *g_structure_collision_bsp;
-extern s_connection_counter g_main_time_last_frame_vblank_count;
-
-void __stdcall object_placement_on_bsp_change(short bsp_index);
-void game_bsp_end();
-void game_bsp_begin();
-bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp);
-void cache_files_unload_structure_bsp(s_structure_bsp_reference *bsp);
-void structure_bsp_build_instance_shapes(long tag_index);
 
 /* Pass NONE to leave the current BSP. The game index can change during game_bsp_end, so read it again
    before deciding whether to start the requested BSP. */

@@ -5,8 +5,8 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "geometry_cache.h"
-
-bool geometry_block_touch_or_request(s_geometry_block_info *block);
+#include "lightmap_color_request.h"
+#include "geometry_cache_blocks.h"
 
 struct s_lightmap_color_block_view
 {

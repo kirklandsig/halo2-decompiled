@@ -5,6 +5,8 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_list.h"
+#include "moving_platform_velocity.h"
+#include "simulation_entity_create.h"
 
 struct s_platform_definition_flags
 {
@@ -35,8 +37,6 @@ struct s_platform_rider_header
 };
 
 #define PLATFORM_GET_OBJECT(index) (((s_platform_rider_header *)g_object_headers->data)[(index) & 0xffff].object)
-
-point3f *object_get_world_position(long object_index, point3f *result);
 
 static inline long object_get_root_parent(long object_index)
 {

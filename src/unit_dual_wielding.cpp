@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "unit_dual_wielding.h"
 
 /* The unit fields read here. weapon_slots holds the weapon slot that each of the two hands uses, or NONE. */
 struct s_unit_slots_view

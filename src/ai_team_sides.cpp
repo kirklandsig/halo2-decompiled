@@ -4,9 +4,8 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "ai_team_sides.h"
-
-bool bit_vector_has_bit(const dword *flags, long bit);
-bool game_engine_is_opposing_team(short a, short b);
+#include "object_baked_lighting.h"
+#include "biped_airborne.h"
 
 struct s_game_allegiance_globals;
 extern s_game_allegiance_globals *g_game_allegiance_globals;

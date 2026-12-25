@@ -4,9 +4,6 @@
 #define HAVOK_ISLAND_GROUPS_H
 #include "havok_growable_array.h"
 
-// The empty union-find destructor shares this function's code.
-void callback_empty();
-
 // During export, written counts the indices already filled out of the group's full size.
 struct s_havok_island_group_members
 {

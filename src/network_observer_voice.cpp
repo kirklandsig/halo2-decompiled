@@ -4,11 +4,9 @@
 #include "base_definitions.h"
 #include "network_session_records.h"
 #include "network_voice.h"
-
-bool network_session_manager_get_party(c_network_game_session **session);
-bool network_session_manager_get_match(c_network_game_session **session);
-bool voice_is_enabled(void);
-long __stdcall voice_write_packet(long player, byte *output, long capacity);
+#include "network_observer_voice.h"
+#include "party_and_match_sessions.h"
+#include "record_pool.h"
 
 // The active voice session determines which member the channel reaches. The result is the
 // number of bytes written. The voice packet writer needs at least 15 bytes of space.

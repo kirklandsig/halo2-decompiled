@@ -6,17 +6,15 @@
 #include "globals.h"
 #include "real_math_types.h"
 #include "object_queries.h"
-
-struct s_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
+#include "structure_location.h"
+#include "structure_cluster_portals.h"
+#include "breakable_surface_groups.h"
+#include "map_tags_and_load_progress.h"
 
 /* the collision bsp of the loaded structure; g_structure_collision_bsp points at the same one */
 s_bsp3d *g_structure_bsp3d;
 
-struct s_slot_entry_list;
-extern s_slot_entry_list *g_structure_collision_bsp;
 extern long g_loaded_scenario_datum;
-void cache_files_dispose_map(void);
 
 // Disposes of the loaded map and clears what pointed into it: the scenario, the globals and the structure.
 // @retail 0x11be50

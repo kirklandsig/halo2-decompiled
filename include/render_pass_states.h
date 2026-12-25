@@ -4,6 +4,7 @@
 #ifndef RENDER_PASS_STATES_H
 #define RENDER_PASS_STATES_H
 
+#include "base_definitions.h"
 #include "real_math_types.h"
 
 /* The size of a light of type 0, which shines in all directions. */
@@ -96,5 +97,45 @@ struct s_view_result
 	real secondary_green;
 	real secondary_blue;
 };
+
+/* Selects the main render target and turns stippling on before the depth sorted records are drawn. It also
+   has the processor's cache written back if that was asked for. */
+void __fastcall sorted_records_draw_begin(void);
+
+/* Sets source, destination and operation of alpha blending for a blend mode, or turns it off for mode 10. */
+void __fastcall render_state_set_blend_mode(short mode);
+
+/* Writes the color of the vertices that follow, given as alpha, red, green, blue. */
+void __fastcall immediate_vertex_set_color(real const *color);
+
+/* Stretches a window of the view over the whole shadow map and sets the map to its full size of 512 by
+   512. */
+void __fastcall shadow_map_fit_window(real const *window, real const *bounds);
+
+/* Sets the depth clip, multisample and polygon offset states for drawing into the shadow map. Bit 4 of the
+   view's flags stands for the shadow of a single object. */
+void __fastcall shadow_map_states_begin(void);
+
+/* Turns the depth clip, polygon offset, multisample and depth bias states of the shadow map off again. */
+void __fastcall shadow_map_states_end(void);
+
+/* Sets the shadow comparison, depth clip and culling for drawing surfaces lit through the shadow map. */
+void __fastcall shadow_compare_states_begin(void);
+
+/* Turns the shadow comparison off again and lets all color channels be written. */
+void __fastcall shadow_compare_states_end(void);
+
+/* Converts screen size to a fraction of view height for material_choose_detail_pass. Levels 1 and 2 give
+   zero and level 5 skips the comparison. Level 6 doubles the fraction during a cutscene. */
+void __fastcall material_detail_update_scales(void);
+
+void __fastcall texture_stage_set_sampler_flags(short stage, byte flags);
+
+/* Requests a type 0 bitmap from the tag, using a fallback for an empty tag or a different type. */
+bool __fastcall texture_stage_set_bitmap(long tag, short stage, short index, byte flags);
+
+extern dword g_render_cull_mode;
+extern real g_shadow_map_vertex_constants[36];
+extern real g_material_detail_scales[7];
 
 #endif

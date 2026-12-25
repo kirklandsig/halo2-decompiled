@@ -6,6 +6,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
+#include "packed_game_results.h"
 
 struct s_block40
 {

@@ -5,14 +5,13 @@
 #include "game_variant_validation.h"
 #include "saved_game_file_tasks.h"
 #include <string.h>
+#include "saved_game_variant_writer.h"
+#include "saved_game_progress.h"
+#include "saved_game_request_release.h"
+#include "saved_game_variant_task.h"
+#include "saved_game_catalog.h"
 
 class c_saved_game_request_group;
-struct s_storage_request;
-s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *slots, byte option);
-void __stdcall saved_game_request_free(void *pointer);
-void saved_game_show_progress(long controller, s_storage_request *request, long title);
-bool game_variant_store_async(long file_index, s_game_variant *variant, s_saved_game_file_task *task);
-bool game_variant_store(s_game_variant *variant, long file_index);
 
 // If allocation fails, the game saves synchronously. A standalone save also retries
 // synchronously if the write fails to start. Otherwise its progress screen handles cleanup.

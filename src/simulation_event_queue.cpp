@@ -9,6 +9,13 @@
 #include "simulation_view_records.h"
 #include "network_message_types.h"
 #include <string.h>
+#include "simulation_event_queue.h"
+#include "player_lifecycle.h"
+#include "simulation_world_and_updates.h"
+#include "simulation_control_from_actor.h"
+#include "simulation_control_packets.h"
+#include "bitstream_reading_and_writing.h"
+#include "simulation_control_to_action.h"
 
 /* This is the controller view of s_simulation_world_player. Local players use control_mode 0 except
    on distributed clients, where they use 1. Remote players use 3 in synchronous games, 4 on a
@@ -28,8 +35,6 @@ struct s_simulation_controller
 	long state_time;
 	s_player_action action;
 };
-
-void player_action_initialize(s_player_action *action);
 
 static inline bool controller_world_is_authority(c_simulation_world_state *world)
 {
@@ -257,7 +262,6 @@ struct s_view_iterator
 	dword mask;
 	long index;
 };
-bool world_next_view(c_simulation_world_state *world, s_view_iterator *iterator, c_simulation_view **out);
 
 /* The event dispatcher, with the world, the queue, the definitions and the entities it works with. */
 struct s_event_distribution
@@ -345,8 +349,6 @@ struct s_weapon_activity_result
  s_object_relevance_result relevance;
  bool consumed[2];
 };
-void simulation_control_from_actor_state(const byte *input, s_weapon_activity_result *output, long object_index);
-void simulation_control_from_player_action(s_weapon_activity_result *output, const byte *input, long object_index);
 
 // Hands the controls of the actors in the mask to the views of all clients of a distributed game. input has
 // a control state of 0x7c bytes for each actor. In a view, the actors come after the 16 players.
@@ -425,8 +427,6 @@ struct s_player_object_motion
  vector3f linear;
  vector3f angular;
 };
-bool simulation_player_get_motion(long player_index, s_player_object_motion *result);
-void bitstream_begin_reading(s_bitstream *stream);
 
 // Modes 1 and 2 store the original action and queue its controls if an authority view exists.
 // Mode 1 also queues the unit's motion when available. Other modes encode and decode the action
@@ -482,8 +482,3 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
   }
  }
 }
-
-c_simulation_view *simulation_world_get_authority_view(c_simulation_world_state *world);
-c_simulation_view *simulation_world_find_view_by_address(c_simulation_world_state *world, const s_machine_address *address);
-void simulation_control_to_player_action(const s_weapon_activity_result *input, s_player_action *action);
-bool player_action_input_has_valid_values(const s_player_action *action);

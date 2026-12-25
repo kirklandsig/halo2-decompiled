@@ -83,4 +83,16 @@ long async_size_queue_task(s_file_handle file, long category, long priority, dwo
 long async_flush_file(s_file_handle file, long category, long priority, bool volatile *done);
 void async_flush_file_blocking(s_file_handle file, long category);
 
+/* Takes a task node from the free list, waiting until there is one. */
+s_job_node *__fastcall async_task_node_allocate(void);
+
+/* Sets up the task lists, mutexes and semaphore and starts the worker thread. */
+void __fastcall async_queue_start(void);
+
+/* The count includes a running task because it stays on the list until its callback finishes. */
+long __fastcall async_count_pending_tasks(void);
+
+/* Changes the priority of a queued task and moves it to its new place. False if the task is gone. */
+bool __fastcall async_task_set_priority(long job, long priority);
+
 #endif

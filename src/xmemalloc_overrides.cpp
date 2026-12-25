@@ -5,8 +5,8 @@
 #include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
-
-extern char g_launch_argument_string[8];
+#include "xmemalloc_overrides.h"
+#include "main_requests.h"
 
 // Appends the word xdemo to the launch string when the demo disc's menu started the game. The result is
 // always true.

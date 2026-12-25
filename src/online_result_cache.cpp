@@ -8,6 +8,7 @@
 #include <xtl.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include "sound_permutations.h"
 
 /* the online service's query calls, declared with plain types */
 extern "C" long __stdcall XOnlineQuerySearch(dword procedure, dword query,
@@ -38,12 +39,10 @@ struct s_online_result_text
 s_online_result_cache g_online_result_cache;
 
 long online_result_query_start(void);
-void online_result_registration_clear(void);
 void online_result_query_finish(s_online_operation_record *task);
 bool online_result_register(s_online_cached_result *record, IN_ADDR *address);
 void online_result_shuffle(dword count, s_online_cached_result *records);
 void online_result_describe(s_online_result_text *text, const s_online_cached_result *record);
-long sound_random_range(short lower, short upper);
 char *online_result_format(char *text, const char *format, ...);
 char *online_result_append(char *text, const char *format, ...);
 dword online_result_text_length(const char *text);

@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include <xtl.h>
+#include "biped_airborne.h"
 
 struct s_mixbin_list;
 
@@ -88,8 +89,6 @@ struct s_sound_class_fade
 };
 
 extern s_sound_class_fade *g_sound_class_fades;
-
-real real_inverse_lerp_clamped(real a, real b, real c, bool flag);
 
 /* A level from -64 to 0 decibels as a volume in hundredths of a decibel, -6400 to 0. */
 inline long sound_decibels_to_volume(s_decibels decibels)

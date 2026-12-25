@@ -3,6 +3,7 @@
 // It also holds a reference to each response object in its table.
 
 #include "havok_agent_table.h"
+#include "havok_dispatcher_type_hierarchy.h"
 
 // Each occupied slot releases one reference, even when several slots share an object.
 // @retail 0x2e6160 deleting

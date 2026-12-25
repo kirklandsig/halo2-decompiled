@@ -16,4 +16,15 @@ struct s_object_interpolated_value_globals
 
 extern s_object_interpolated_value_globals *g_object_interpolated_values;
 
+/* Allocates the table of 32 blended object values and marks it as not in use. */
+void object_interpolated_values_initialize(void);
+
+void object_interpolated_values_dispose(void);
+
+/* Frees all 32 blended object values for a new map and marks the table as in use. */
+void object_interpolated_values_open(void);
+
+/* Marks the table of blended object values as not in use when a map ends. */
+void object_interpolated_values_close(void);
+
 #endif

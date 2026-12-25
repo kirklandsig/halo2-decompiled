@@ -3,9 +3,9 @@
 // It lives in the data section and its callbacks work with 32-byte description records.
 #include "havok_type_descriptor.h"
 #include "descriptor_callbacks.h"
+#include "havok_bsp_surface_keys.h"
 
 extern descriptor_callback const g_havok_type_descriptor_callback_table[6];
-extern c_havok_type_descriptor g_havok_base_type_descriptor;
 
 struct s_havok_descriptor_own_type
 {

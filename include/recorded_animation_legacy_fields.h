@@ -1,0 +1,43 @@
+/* Legacy animation events start with a four-byte header giving the type and delay. */
+
+#ifndef RECORDED_ANIMATION_LEGACY_FIELDS_H
+#define RECORDED_ANIMATION_LEGACY_FIELDS_H
+
+#include "base_definitions.h"
+
+/* Sets the unit stance identifier from the signed byte in a six-byte legacy event. */
+void __stdcall recorded_animation_on_legacy_stance(byte *dest, byte *src, byte **cursor);
+
+/* Sets the aiming mode from the signed byte in a six-byte legacy event. */
+void __stdcall recorded_animation_on_legacy_aiming(byte *dest, byte *src, byte **cursor);
+
+/* Replaces the unit control flags with the 16 bits of the event; the upper 16 become 0. */
+void __stdcall recorded_animation_on_legacy_flags(byte *dest, byte *src, byte **cursor);
+
+/* Reads the requested primary weapon slot from a six-byte legacy event. */
+void __stdcall recorded_animation_on_legacy_primary(byte *dest, byte *src, byte **cursor);
+
+/* Reads the requested secondary weapon slot from a six-byte legacy event. */
+void __stdcall recorded_animation_on_legacy_secondary(byte *dest, byte *src, byte **cursor);
+
+/* Reads horizontal movement from a legacy event and clears the vertical component. */
+void __stdcall recorded_animation_on_legacy_movement(byte *dest, real *src, byte **cursor);
+
+/* Copies the three components of a legacy facing vector into the unit controls. */
+void __stdcall recorded_animation_on_facing_vector(byte *dest, byte *src, byte **cursor);
+
+/* Copies the three components of a legacy aiming vector into the unit controls. */
+void __stdcall recorded_animation_on_aim_vector(byte *dest, byte *src, byte **cursor);
+
+/* Copies the three components of a legacy look vector into the unit controls. */
+void __stdcall recorded_animation_on_look_vector(byte *dest, byte *src, byte **cursor);
+
+/* Turns a yaw and a pitch, in radians, into a vector and copies it to the facing, aim and look directions.
+   Event type 0x15 leaves out facing, 0x14 aim and 0x13 look. */
+void __stdcall recorded_animation_on_shared_angles(byte *dest, word *src, byte **cursor);
+
+/* Copies one vector to the facing, aim and look directions. Event type 0xe leaves out facing, 0xd aim and
+   0xc look. */
+void __stdcall recorded_animation_on_shared_vector(byte *dest, word *src, byte **cursor);
+
+#endif

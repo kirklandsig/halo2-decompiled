@@ -9,6 +9,21 @@
 #include "object_iterator.h"
 #include <math.h>
 
+#include "radar_blips.h"
+#include "new_hud_frame.h"
+#include "game_state_memory.h"
+#include "object_queries.h"
+#include "fullscreen_passes.h"
+#include "simulation_entity_create.h"
+#include "game_allegiances.h"
+#include "camera_modes.h"
+#include "render_light_setup.h"
+#include "local_player_lookup.h"
+#include "unit_grenade_state.h"
+#include "unit_eye_position.h"
+#include "game_time_conversion.h"
+#include "radar_blip_rendering.h"
+
 /* A blip at a point of the sensor's image, which is 64 by 64 with the player in the middle. The types are: 0
    none, 1 the player, 2 an ally, 3 an enemy, 4 an allied vehicle, 5 an enemy vehicle, 6 no object
    (it pulses), 7 an ally who speaks, 8 an enemy who speaks. height is a class of size, not a height: 0
@@ -151,25 +166,7 @@ real g_motion_sensor_pulse_decay_scale = 1.1f;
 /* What the size class of a blip adds to its size. */
 real g_motion_sensor_blip_height_offset_table[3] = { 0.0f, -0.75f, 1.0f };
 
-extern color3f const g_motion_sensor_blip_color_table[9];
-
-void *game_state_reserve_block(char const *name, char const *type_name, long size);
-void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-real magnitude3d(vector3f const *v);
-s_object *object_try_get(long object_index, dword type_mask);
-point3f *object_get_world_position(long object_index, point3f *result);
-bool game_is_team_hostile(short team_a, short team_b);
-long camera_get_view_type(long index);
-real vector3f_normalize_get_length(vector3f *v);
-bool local_player_is_active(long local_player_index);
-long player_get_index(long local_player_index);
-long unit_action_get_grenade_state(long unit_index);
 bool voice_player_is_speaking(long index);
-void unit_get_eye_position(long unit_index, point3f *position);
-long game_time_seconds_to_ticks(real seconds);
-void motion_sensor_begin_blips(void);
-void __stdcall motion_sensor_draw_blip_quad(point2f const *point, real scale, real alpha, color3f const *color, bool pulse);
-void __stdcall motion_sensor_finish_and_composite(point2f const *center, real scale);
 
 #define SENSOR_OBJECT(index) (((s_sensor_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 #define SENSOR_PLAYER(index) (&((s_sensor_player *)g_player_records->data)[(index) & 0xffff])

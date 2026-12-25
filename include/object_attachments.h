@@ -46,4 +46,17 @@ struct s_object_attachment_header
 };
 typedef char assert_object_attachment_header_size[(sizeof(s_object_attachment_header) == 0xc) ? 1 : -1];
 
+/* Detaches every child attached to the node of the marker marker_name and attaches it again, with its own
+   marker child_marker_name at the marker parent_marker_name of the same object (script function 874). */
+void __fastcall object_children_reattach(
+	long object_index, long marker_name, long parent_marker_name, long child_marker_name);
+
+/* Sets or clears the physics flag of an object and rebuilds its physics component when the flag changes
+   (script function 63). */
+void __fastcall object_physics_flag_set(long object_index, bool enable);
+
+/* Script function 75 returns the first child on the marker's node less than one unit from the marker in
+   node coordinates, or NONE. A missing marker still tests the origin of node zero. */
+long __fastcall object_find_child_at_marker(long object_index, long marker_name);
+
 #endif

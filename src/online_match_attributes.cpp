@@ -8,6 +8,7 @@
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
+#include "online_match_attributes.h"
 
 /* the types of the attributes in a search result: seven 64-bit integers */
 const XONLINE_ATTRIBUTE_SPEC g_online_match_attribute_spec_table[7] =

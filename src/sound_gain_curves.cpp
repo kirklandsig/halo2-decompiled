@@ -6,6 +6,7 @@
 #include "base_definitions.h"
 #include <math.h>
 #include "sound_mixbins.h"
+#include "sound_gain_curves.h"
 
 /* limits decibels to -64 to 0 */
 static inline long decibels_pin_bits(real decibels)

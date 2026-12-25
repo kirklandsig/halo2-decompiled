@@ -10,11 +10,10 @@
 #include "object_types_21_2.h"
 #include <string.h>
 #include <xmmintrin.h>
-
-__declspec(noinline) void *cache_tag_get_in_group(long group_tag, long tag_index);
-void projectile_play_impact_effects(long definition_index, real scale_a, real scale_b, vector3f const *direction,
-    point3f const *point, vector3f const *normal, word index, bool attached, long object_index,
-    long node_index, bool alternate);
+#include "map_tags_and_load_progress.h"
+#include "projectiles.h"
+#include "record_pool.h"
+#include "simulation_entity_object.h"
 
 // Plays the hit on the first entity's node (+0x38) using the direction, point and normal (+0xc, +0x18,
 // +0x24) and material (+0x30). The flag at +0x34 selects the alternate effect for a slow or sticking hit

@@ -3,6 +3,7 @@
 // collidables so that each phantom receives the same pair when the overlap ends.
 #include "havok_referenced_objects.h"
 #include "havok_agent_table.h"
+#include "havok_phantom_agent.h"
 
 class c_havok_phantom_overlap_listener
 {

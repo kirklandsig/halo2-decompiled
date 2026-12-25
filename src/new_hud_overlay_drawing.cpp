@@ -7,6 +7,11 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "bitmap_sequences.h"
+#include "new_hud_overlay_drawing.h"
+#include "new_hud_state_and_layouts.h"
+#include "new_hud_player_style.h"
+#include "new_hud_anchors.h"
+#include "render_device.h"
 
 struct s_shader_player_values
 {
@@ -34,11 +39,6 @@ struct s_new_hud_overlay_widget
 	byte field_43;
 	short anchor_offsets[6];
 };
-
-long new_hud_get_layout_size(long);
-bool new_hud_is_alternate_style(long);
-void new_hud_get_anchor_position(long, point2f *);
-void screen_effect_draw(long, real const *, long, long, s_filter_vector const *);
 
 // Draws the screen effect of an overlay widget for the current layout size, with the image of the player's
 // hud style. The effect covers the view with a grid of three by three points; the middle one is the widget's

@@ -6,6 +6,11 @@
 #include "slot_handler.h"
 #include "real_math_types.h"
 #include "ai_dialogue_requests.h"
+#include "actor_behavior_retreat_group.h"
+#include "actor_behavior_cover_triggers.h"
+#include "actor_behavior_deploy_weapon.h"
+#include "actor_behavior_x87.h"
+#include "actor_behavior.h"
 
 /* What the group keeps in its slot. The triggers in actor_behavior_search_and_retreat.cpp fill it in when
    they request a retreat; callout_type is the line that the actor then says, or NONE for the usual one. */
@@ -19,11 +24,7 @@ struct s_slot_38
 	byte unknown16[0x40 - 0x16];
 };
 
-short __stdcall actor_behavior_priority_zero(long actor_index);
 bool __stdcall actor_behavior_retreat_group_start(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_release_object(long actor_index, s_slot *slot, long index);
-short actor_behavior_find_level(long owner_index, short type);
-bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
 
 // Restores the actor's threat from the slot when it was cleared, and ends the retreat when both are gone.
 // @retail 0x1b56b0

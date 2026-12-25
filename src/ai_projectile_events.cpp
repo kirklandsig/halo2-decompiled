@@ -4,6 +4,11 @@
 #include "real_math_types.h"
 #include "ai_dialogue_requests.h"
 #include "globals.h"
+#include "ai_projectile_events.h"
+#include "game_time_and_random.h"
+#include "game_time_conversion.h"
+#include "fullscreen_passes.h"
+#include "ai_event_dispatch.h"
 
 // The dispatcher reads the start of this record as an s_ai_unit_event.
 struct s_ai_projectile_event
@@ -24,11 +29,6 @@ struct s_ai_projectile_event_history
  short tail_index;
  s_ai_projectile_event events[32];
 };
-
-long game_time_clock_tick_count();
-long game_time_seconds_to_ticks(real seconds);
-real distance_sq3f(point3f const *a, point3f const *b);
-void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, bool filter, s_ai_unit_event *event);
 
 struct s_ai_projectile_event_search
 {

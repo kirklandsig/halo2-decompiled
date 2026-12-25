@@ -4,6 +4,17 @@
 #include "slot_handler.h"
 #include "ai_actor_traversal.h"
 #include "globals.h"
+#include "ai_object_deletion.h"
+#include "ai_clumps.h"
+#include "simulation_objects.h"
+#include "actor_unit_management.h"
+#include "squad_management.h"
+#include "creature_controller_events.h"
+#include "vocalization_queue.h"
+#include "path_machine_removal.h"
+#include "ai_joint_behaviors.h"
+#include "swarm.h"
+#include "ai.h"
 
 // The object that is being deleted. Bit 1 of ai_flags is set once a clump has made a prop of the object.
 struct s_ai_cleanup_unit
@@ -36,20 +47,6 @@ struct s_ai_tracked_vehicle
  bool is_gunner;
  bool drives_hazardous_vehicle;
 };
-
-void clump_on_object_deleted(long object_index);
-void simulation_unit_release_actor_slot(long index);
-void __stdcall actor_release_and_unlink(long actor_index, bool value);
-void squad_unlink_vehicle_member(long squad_index, long object_index);
-void __stdcall squad_on_object_deleted(long group_index);
-void creature_controller_on_object_deleted(long object_index);
-void vocalization_on_object_deleted(long object_index);
-void path_on_machine_deleted(long object_index);
-void joint_clear_references(long joint_index);
-void actor_on_object_deleted(long actor_index, long object_index);
-void swarm_spawn_slots_clear_object(long key);
-void ai_players_unit_deleted(long unit_index);
-extern s_record_pool *g_prop_trackings;
 
 // Bipeds (0), vehicles (1), creatures (12) and objects marked as props need clump and dialogue cleanup.
 // Only unmarked projectiles (5) skip actor and swarm notifications. Every deletion checks seat reservations.

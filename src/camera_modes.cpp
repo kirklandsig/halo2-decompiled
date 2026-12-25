@@ -9,15 +9,15 @@
 #include "globals.h"
 #include "local_players.h"
 #include <string.h>
+#include "unit_cameras.h"
+#include "cutscene_camera_motion.h"
+#include "camera_director_and_spectator.h"
+#include "object_queries.h"
+#include "unit_seat_entry_animation.h"
+#include "unit_animation_control.h"
+#include "camera_lifecycle.h"
 
 byte g_camera_director_scripting_enabled;
-
-struct s_observer_command;
-void __stdcall camera_apply_player_look(void *state, void *input, s_observer_command *command);
-void __stdcall camera_follow_update(void *state, void *input, s_observer_command *command);
-void __stdcall camera_scripting_on_director_update(long user_index, long unused, s_observer_command *command);
-void __stdcall camera_director_on_update(void *state, void *input, s_observer_command *command);
-void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_command *command);
 
 void camera_update_player_mode(long local_index, bool reset);
 
@@ -157,11 +157,6 @@ struct s_camera_player
 	byte unknown30[0x21c - 0x30];
 };
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-bool unit_animation_is_seat_entry(long object_index);
-long unit_animation_get_name(long object_index);
-
 // Returns the view that suits a unit: 0 first person, 1 following. mode gets the seat phase: 0 not in a seat,
 // 1 getting in, 2 seated, 3 getting out. The phases 1 and 3 exist only for seats with a transition camera,
 // and both use the following view.
@@ -285,9 +280,6 @@ void camera_update_seat_view(long local_index, bool force)
 	}
 }
 
-struct s_unknown_78;
-extern s_unknown_78 *g_camera_scripting_globals;
-
 // Gives all local cameras to the scripted camera, or gives each player the view that suits its unit again.
 // The second byte of the scripted camera's state marks a new command.
 // @retail 0x155a30
@@ -315,9 +307,6 @@ void __stdcall camera_scripting_set_enabled(byte value)
 }
 
 struct s_view_state;
-struct s_observer_state;
-void camera_director_initialize(s_view_state *state, long local_index);
-void camera_spectator_initialize(s_observer_state *observer, long local_index, long target);
 
 // Gives a local player the camera of the camera director. Sets it up if it was not in use, or with force.
 // @retail 0x155d80
@@ -645,9 +634,6 @@ void camera_modes_update(real elapsed)
         }
     }
 }
-
-void camera_get_first_person_view(long unit_index, point3f *position, vector3f *forward);
-void camera_get_follow_view(long unit_index, point3f *position, vector3f *forward);
 
 // Gets where the camera of a unit is and which way it looks, for the view that suits the unit. Returns that
 // view as camera_choose_unit_view does.

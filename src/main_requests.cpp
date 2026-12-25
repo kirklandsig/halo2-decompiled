@@ -12,6 +12,17 @@
 #include "main_messages.h"
 #include "cache_copy_globals.h"
 #include "saved_game_storage.h"
+#include "hud_message_display.h"
+#include "cutscene_state.h"
+#include "loading.h"
+#include "main_map_transitions.h"
+#include "local_player_lookup.h"
+#include "game_state_memory.h"
+#include "sound_play_requests.h"
+#include "player_slot_state.h"
+#include "string_compare_ignore_case.h"
+#include "user_interface_attract_mode.h"
+#include "movie_player.h"
 
 extern long g_geometry_cache_wait_frame_count;
 
@@ -21,8 +32,6 @@ bool g_main_map_change_pending;
 bool g_main_map_unload_requested;
 dword g_main_map_change_request_time;
 long g_texture_cache_wait_frame_count;
-
-void network_session_manager_reset(void);
 
 // The tick loop checks this before each tick. Pending game requests and frames reserved
 // for loading textures or geometry stop the remaining ticks for this frame.
@@ -42,9 +51,6 @@ bool main_has_pending_request(void)
 	return result;
 }
 
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
-
 /* The cutscene script sets revert_requested to allow a player revert.
    Setting revert_checked also requires the loop to check the next map. */
 struct s_hs_cutscene_state
@@ -54,9 +60,6 @@ struct s_hs_cutscene_state
 	byte unknown07[0x22 - 7];
 	bool revert_checked;
 };
-
-bool campaign_next_map_is_pending(void);
-void main_restart_current_map(void);
 
 __declspec(noinline) void main_perform_level_restart(void);
 
@@ -130,11 +133,6 @@ void main_finish_background_work(void)
 	}
 	async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
 }
-
-bool local_player_is_active(long local_player_index);
-void game_state_write_next_copy(void);
-long sound_play_nonspatial(real scale, long tag_index);
-void player_slots_save_changed_profiles(void);
 
 struct s_hud_globals_save_view
 {
@@ -248,9 +246,6 @@ void main_perform_profile_save(void)
 	}
 }
 
-int string_compare_ignore_case(char const *s1, char const *s2);
-bool attract_mode_movie_path(char *path, char const *name);
-void bink_playback_open_movie(char const *name, dword flags);
 #if !GAME_BUILD // The PC version keeps the grace period start time with the gamepad state.
 extern dword g_input_gamepad_change_grace_start_time;
 #endif

@@ -8,8 +8,9 @@
 #include "vector_products.h"
 #include "box_points.h"
 #include <math.h>
-
-real vector3f_normalize_get_length(vector3f *v);
+#include "motion_smoothing.h"
+#include "render_light_setup.h"
+#include "clamped_arccosine.h"
 
 // With wrapping enabled, the shorter distance around the interval sets the desired velocity.
 // A snap returns true, clamps the target to the interval and sets velocity to zero.
@@ -99,8 +100,6 @@ bool real_approach_with_acceleration(
 	*position = newp;
 	return reached;
 }
-
-real arccosine_clamped(real cosine);
 
 /* This helper keeps the step length in double precision to match the original's code. */
 static __forceinline void vector3f_add_scaled_by_double(vector3f *position, vector3f const *direction, double distance)

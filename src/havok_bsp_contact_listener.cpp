@@ -55,7 +55,6 @@ public:
 	virtual void havok_bsp_on_contact(s_havok_bsp_contact_event *event);
 };
 
-long havok_entity_component_index_get(hkEntity const *entity);
 void __cdecl havok_contact_set_velocity(void *manager, void *body, void const *velocity);
 
 // Follows the parents to the root and returns its entity, or NULL if that is not a rigid body. next is a

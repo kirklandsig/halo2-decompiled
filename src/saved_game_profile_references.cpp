@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "saved_game_storage.h"
 #include <string.h>
+#include "saved_game_profile_references.h"
 
 // @retail 0x2172a0
 void saved_game_forget_profile_index(long handle)

@@ -6,6 +6,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_lifecycle.h"
+#include "object_type_linking.h"
 
 /* the event functions of an object type that this file calls; each may be NULL */
 struct s_object_type_structure_callbacks

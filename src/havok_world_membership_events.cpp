@@ -2,6 +2,7 @@
 // The world reports membership changes to the corresponding listener list from last to first.
 // Listeners can clear their slots during a callback. The world closes the gaps after each event.
 #include "havok_event_listeners.h"
+#include "havok_world_membership_events.h"
 
 // The action already belongs to the world, though its island merges may still be pending.
 // @retail 0x318010

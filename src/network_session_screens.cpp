@@ -17,18 +17,45 @@
 #include "player_team_colors.h"
 #include "globals.h"
 
+#include "network_session_screens.h"
+#include "session_lobby.h"
+#include "session_lobby_screen.h"
+#include "network_session_leader_query.h"
+#include "session_local_users.h"
+#include "window_manager.h"
+#include "record_pool.h"
+#include "game_variant_settings.h"
+#include "game_variant_fields.h"
+#include "localized_string_tables.h"
+#include "saved_game_localized_names.h"
+#include "unicode_string_format.h"
+#include "postgame_statistics.h"
+#include "network_voice.h"
+#include "online_tasks.h"
+#include "session_lobby_hosting.h"
+#include "player_slot_state.h"
+#include "ui_drawing_and_resources.h"
+#include "party_and_match_sessions.h"
+#include "player_slots.h"
+#include "window_manager_events.h"
+#include "level_catalog.h"
+#include "online_daily_message.h"
+#include "name_buffer.h"
+#include "list_widget_navigation.h"
+#include "widget_item_range.h"
+#include "ui_definition_lookups.h"
+#include "ui_widgets.h"
+#include "unicode_strings.h"
+#include "screen_widget_core.h"
+#include "squad_settings_screen.h"
+#include "bitmap_tag_lookups.h"
+#include "widget_buttons_and_text.h"
+#include "signin_screen.h"
+#include "localized_definition_text.h"
+
 #pragma intrinsic(memset, memcpy, memcmp)
 
-bool session_lobby_is_offline(void);
-long session_lobby_get_privacy(void);
-
 #include "session_lobby_screen_forward.h"
-
-struct s_session_screen_state;
-long session_lobby_screen_any_team_valid(s_session_screen_state const *screen);
-bool network_session_manager_is_leader(void);
-bool session_lobby_is_starting(void);
-bool network_session_interface_local_machine_is_host(void);
 
 // Only the leader sees Start and Settings. They regain focus when the leader is also the host,
 // no local player is choosing a team and the game is not starting.
@@ -89,11 +116,6 @@ void session_lobby_screen_update_leader_buttons(c_session_lobby_screen *screen)
 struct s_game_variant_setting_category;
 struct s_game_variant_setting_definition;
 struct s_game_variant_setting_option;
-s_game_variant_setting_category *game_variant_settings_find_category(long category_id);
-s_game_variant_setting_option *game_variant_setting_find_option(s_game_variant_setting_definition *setting, long value);
-long game_variant_read_menu_option(void *base, long index);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-dword unicode_string_length_bounded(word const *text);
 
 struct s_setting_reference_list_view
 {
@@ -222,7 +244,6 @@ void c_matchmaking_list::v1()
 // @retail 0x251497 deleting c_matchmaking_list
 // @retail 0x2514b5 destructor c_matchmaking_list
 
-c_ui_screen *__stdcall matchmaking_screen_load(s_screen_parameters *parameters);
 long network_clock_now(void);
 
 bool g_matchmaking_leave_confirmed;
@@ -251,9 +272,6 @@ public:
 	c_matchmaking_list list;
 };
 
-c_ui_screen *__stdcall postgame_film_statistics_screen_load(s_screen_parameters *parameters);
-extern long g_postgame_player_count;
-
 /* The lobby offers the last game's results only if the statistics include at least one player. */
 // @retail 0x2510aa
 void postgame_lobby_show_last_game_results(long controller_index)
@@ -273,11 +291,6 @@ screen_load_proc c_matchmaking_screen::get_load_proc()
 {
 	return matchmaking_screen_load;
 }
-
-struct s_picture_widget_view;
-void bitmap_widget_set_frame(s_picture_widget_view *widget, short index);
-bool voice_port_flag0_only(long port);
-bool voice_player_is_speaking(long player_index);
 
 // @retail 0x251963
 void player_list_item_hide_voice_icon(c_ui_widget *item)
@@ -388,13 +401,6 @@ public:
 };
 
 void __stdcall network_squad_browser_rebuild_items(c_squad_browser_list *list);
-bool session_lobby_host_new_game(bool offline, bool system_link);
-void session_lobby_initialize_game(long mode);
-void session_search_menu_join(long index);
-bool session_search_menu_has_result(long index);
-byte *session_search_menu_get_description(long index);
-word player_slots_signed_in_mask(void);
-void ui_play_sound(long sound);
 
 /* Only rows for existing squads have an index into the current search. */
 struct s_network_squad_datum
@@ -495,8 +501,6 @@ void c_squad_browser_list::v3()
 	((c_widget *)this)->c_widget::v11();
 }
 
-long session_search_menu_next(long start);
-void session_search_menu_set_running(bool start);
 struct s_session_search_result
 {
 	byte unknown00[0x44];
@@ -775,7 +779,6 @@ void c_squad_browser_list::v2()
 	((c_widget *)this)->c_widget::v10();
 }
 
-c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_parameters *parameters);
 c_ui_screen *__stdcall network_squad_browser_screen_load_online(s_screen_parameters *parameters);
 
 // @retail 0x253185
@@ -818,8 +821,6 @@ screen_load_proc c_network_squad_browser_screen::get_load_proc()
 	return alternate ? network_squad_browser_screen_load_online : network_squad_browser_screen_load_system_link;
 }
 
-long ui_definition_get_screen_tag(long screen_id);
-
 // The player list occupies the first pane when the matchmaking screen opens.
 // @retail 0x251aa6
 void c_matchmaking_screen::v18(void *parameters)
@@ -838,10 +839,6 @@ void c_matchmaking_screen::v18(void *parameters)
 	c_ui_widget::v1();
 }
 
-bool network_session_manager_is_leader(void);
-byte session_leader_is_in_settings(void);
-bool session_leader_set_editing(byte value);
-
 /* The leader's editing flag stays set until the last screen in channel 3, window 4 closes. */
 // @retail 0x2507dc
 void session_lobby_clear_leader_in_settings(void)
@@ -852,33 +849,12 @@ void session_lobby_clear_leader_in_settings(void)
 	}
 }
 
-byte *network_session_interface_get_data_4db0(void);
-bool session_lobby_get_map(long *a, long *b);
-long session_lobby_get_mode(void);
-void session_lobby_restore_custom_game(void);
-bool session_lobby_is_custom_game(void);
-long session_matchmaking_get_stage(void);
-long network_session_manager_get_value49ac(void);
-short player_slot_count_signed_in_non_guests(void);
-short player_slot_count_active(void);
-bool player_slot_is_guest(long player);
-void session_lobby_begin_leave(long controller);
-short player_slot_count_guests(long controller);
-long session_party_machine_count(void);
-bool session_party_transfer_leadership(long player_index);
-bool session_lobby_interrupt_countdown(long controller, long value);
-c_ui_screen *window_manager_open_channel_3_screen(word user_flags, long load);
-c_ui_screen *__stdcall squad_leader_screen_load(s_screen_parameters *parameters);
-
 /* The map stores a separate team limit for each game type. */
 struct s_session_entry_view
 {
 	byte unknown00[0xc54];
 	byte counts[16];
 };
-
-struct s_entry_c;
-s_entry_c *level_find_multiplayer_map(long key);
 
 /* The lobby needs both a map and variant data. If the map has no campaign ID,
    the variant must specify a game type from 1 through 9. */
@@ -1137,10 +1113,6 @@ long session_lobby_is_team_game(s_session_player_view *player)
 	return 0;
 }
 
-struct s_name_buffer;
-bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output);
-void name_buffer_set(s_name_buffer *buffer, wchar_t const *name);
-bool session_matchmaking_get_counts(long a, long b, long c);
 long network_clock_elapsed(long time);
 
 // The status shows how many players are needed to reach the minimum for a match.
@@ -1232,21 +1204,6 @@ long matchmaking_screen_get_pane(void)
 	return result;
 }
 
-bool session_matchmaking_get_counts(long a, long b, long c);
-long session_party_player_count(void);
-long session_match_player_count(void);
-bool session_hopper_has_party_limits(void);
-bool session_hopper_has_teams(void);
-bool session_party_has_player(long player_index);
-bool session_match_has_player(long player_index);
-byte *session_party_get_player_properties(long player_index);
-byte *session_match_get_player_properties(long player_index);
-void list_assign_initial_records(c_widget *widget);
-void widget_item_set_value_range(long value, s_widget_item *item);
-void widget_item_set_range(s_widget_item *item, short value);
-long ui_definition_find_range(long value);
-void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
-
 struct s_matchmaking_player
 {
 	byte unknown00[0x40];
@@ -1265,10 +1222,6 @@ struct s_matchmaking_datum
 	short salt;
 	short player;
 };
-
-word *unicode_string_append(word *destination, const word *source, long maximum_count);
-s_screen_definition *screen_get_definition(c_ui_screen *screen);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
 /* The first player on each team supplies its name. The screen supplies the separator between names. */
 // @retail 0x251c91
@@ -1618,9 +1571,6 @@ void c_matchmaking_list::v20(c_ui_widget *item, long unused)
 }
 
 long network_clock_elapsed(long time);
-long session_party_local_player_count(void);
-void network_session_manager_request_mode_acknowledge(void);
-void session_party_return_to_lobby(void);
 
 /* Stages 6 and 7 share a title even though the countdown can change the pane. */
 // @retail 0x251bff
@@ -1727,14 +1677,6 @@ bool c_matchmaking_screen::v10(s_widget_event *event)
 	return c_ui_screen::v10(event);
 }
 
-long window_manager_is_current_screen(long channel, long index, long screen_id);
-void window_manager_close_screen(long channel, long index, long screen_id);
-bool session_lobby_is_starting(void);
-long player_slot_get_team(long index);
-long player_slot_iterate_next(long value);
-long session_party_find_controller_player(long value);
-void player_slot_send_session_record(long index);
-
 struct s_player_slot_team_view
 {
 	byte unknown000[0x1fc];
@@ -1840,8 +1782,6 @@ void c_session_lobby_screen::set_team_choice_open(long index, bool update)
 	}
 }
 
-long session_lobby_get_maximum_teams(void);
-
 struct s_session_flags_view
 {
 	byte unknown00[0x48];
@@ -1912,9 +1852,6 @@ void c_session_lobby_screen::reset_teams_on_game_change(byte *data)
 	was_team_game = (byte)session_lobby_is_team_game((s_session_player_view *)data);
 }
 
-long network_session_manager_get_value49f8(void);
-void network_session_manager_set_value49f8(long value);
-bool network_session_manager_is_leader(void);
 #if !GAME_BUILD // In the PC game, globals.h maps this clock to the window manager's time field.
 extern dword g_window_manager_time_ms;
 #endif
@@ -1967,10 +1904,6 @@ void c_session_lobby_screen::show_session_state()
 		network_session_manager_set_value49f8(0);
 	}
 }
-
-long session_lobby_countdown_seconds(void);
-long session_lobby_get_status(real *progress);
-bool session_lobby_advance_countdown(long controller, long countdown, long minimum);
 
 /* The countdown sounds once at each change from three seconds down to zero.
    Outside lobby states 4, 9 and 10, the leader tries to stop it through the first local session user. */
@@ -2033,10 +1966,6 @@ void session_lobby_start_countdown(long controller)
 	}
 }
 
-bool network_session_manager_session_unready(void);
-bool network_session_interface_local_machine_is_host(void);
-c_ui_screen *__stdcall squad_settings_screen_load(s_screen_parameters *parameters);
-
 // The leader must also host the session to start a game or open settings.
 // Opening settings interrupts the countdown and tells the other players the leader is editing.
 // @retail 0x250fb3
@@ -2071,11 +2000,6 @@ void c_session_lobby_screen::handle_lobby_choice(s_controller_reference **contro
 		}
 	}
 }
-
-bool window_manager_channel_in_use(long channel);
-long session_party_free_slots(void);
-long session_lobby_get_menu_state(void);
-void player_slot_open_profile_screen(long controller, bool flag);
 
 // B or Back cancels a pending team choice before it can stop the countdown or leave the lobby.
 // In menu state 3, A or Start on a free controller opens sign-in if the party has room
@@ -2197,18 +2121,6 @@ bool c_session_lobby_screen::v10(s_widget_event *event)
 done:
 	return result;
 }
-
-short network_session_interface_get_value_5dd0(void);
-bool session_lobby_is_matchmaking(void);
-bool session_lobby_is_campaign(void);
-bool session_network_is_xbox_live(void);
-struct s_entry_b;
-s_entry_b *level_find_campaign_definition(long key);
-struct s_bitmap_element;
-struct s_bitmap_element *bitmap_tag_get_bitmap(long group_index, short bitmap_index);
-void bitmap_widget_set_bitmap(s_picture_widget_view *widget, s_bitmap_element *bitmap);
-void bitmap_widget_set_screen_bitmap(long index, s_picture_widget_view *widget, long bitmap_index);
-void widget_text_show_block_string(long block_index, long index, c_label_widget_base *widget);
 
 /* Campaign and multiplayer map entries store their preview images at different offsets. */
 struct s_session_entry_b_view
@@ -2611,8 +2523,6 @@ void matchmaking_screen_update_map_image(c_ui_widget *screen)
 	}
 }
 
-void session_search_menu_close(void);
-
 /* The first row and any results that disappeared during the search have no squad to preview. */
 // @retail 0x2530a4
 byte *network_squad_list_get_focused(c_squad_browser_list *list)
@@ -2656,8 +2566,6 @@ void c_network_squad_browser_screen::v2()
 	c_ui_widget::v2();
 }
 
-c_ui_screen *__stdcall signin_screen_load_system_link(s_screen_parameters *parameters);
-
 // B or Back returns to the four-player sign-in screen, reopening it in system link mode if necessary.
 // @retail 0x2536a6
 bool c_network_squad_browser_screen::v10(s_widget_event *event)
@@ -2684,12 +2592,6 @@ bool c_network_squad_browser_screen::v10(s_widget_event *event)
 	}
 	return c_ui_screen::v10(event);
 }
-
-void session_search_menu_open(bool flag);
-s_record_pool *level_get_multiplayer_list();
-struct s_entry_c;
-s_entry_c *level_find_multiplayer_map(long key);
-void ui_preload_bitmap_group(long tag_index);
 
 /* Each item in the multiplayer map list supplies the key for looking up the map's preview image. */
 struct s_map_item_view
@@ -2732,13 +2634,6 @@ void c_network_squad_browser_screen::v19()
 	}
 	c_ui_screen::v19();
 }
-
-bool network_session_manager_session_unready(void);
-bool network_session_manager_is_joining(void);
-struct s_localized_name;
-struct s_localized_short_name;
-wchar_t *localized_name_get(s_localized_name *definition);
-wchar_t *localized_short_name_get(s_localized_short_name *definition);
 
 /* Each flag tells the row which player details the search supplied. */
 PRIVATE inline void squad_item_set_name(s_widget_item *item, word const *name)
@@ -3012,9 +2907,6 @@ void c_network_squad_browser_screen::v3()
 	c_ui_widget::v3();
 }
 
-long screen_definition_get_block_value(s_screen_definition *definition, long block_index, long index);
-bool session_hopper_is_team_limited(void);
-
 // The lobby shows the variant's game type icon and up to five settings.
 // @retail 0x2501c0
 void session_lobby_screen_update_variant_info(c_session_lobby_screen *screen, s_game_variant *variant)
@@ -3117,8 +3009,6 @@ void matchmaking_screen_update_game_info(c_matchmaking_screen *screen)
     if (title) title->is_visible=network_session_manager_get_value49ac()!=NONE;
     matchmaking_screen_update_map_image(screen);
 }
-
-void window_manager_online_menu_close(void);
 
 // A pane change restarts the timer for leaving. The screen closes the online menu as the search
 // advances and plays a sound when the game details appear.

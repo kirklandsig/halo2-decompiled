@@ -49,9 +49,6 @@ public:
 	s_network_statistics m_wire_received;
 };
 
-void network_link_close_connections(c_packet_link *link);
-void network_link_close(c_packet_link *link);
-
 class c_lifecycle_link : public c_packet_link
 {
 public:

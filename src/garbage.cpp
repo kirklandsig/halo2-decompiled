@@ -7,6 +7,9 @@
 #include "data_array.h"
 #include "real_math_types.h"
 #include "game_time_delay.h"
+#include "garbage.h"
+#include "object_base_type.h"
+#include "items.h"
 
 /* The part of a garbage object used here; expiration_tick is a game time in ticks. */
 struct s_garbage_object_view
@@ -32,8 +35,6 @@ struct s_garbage_header_view
 	byte unknown00[8];
 	s_garbage_object_view *object;
 };
-
-void object_list_update(long object_index, bool add, long delta);
 
 /* Adds the object to the garbage list unless it is exempt from cleanup. Sets deleted_when_deactivated
    and shadowless and schedules expiration 10 to 20 seconds from now, rounded to the nearest tick.
@@ -69,12 +70,6 @@ struct s_garbage_type_definition_view
 	void *types[3];
 	byte unknown90[0xc8 - 0x90];
 };
-
-struct s_object_base_type_definition;
-extern s_object_base_type_definition g_object_type_base;
-struct s_item_type_definition;
-extern s_item_type_definition g_object_type_item;
-extern s_garbage_type_definition_view g_object_type_garbage;
 
 s_garbage_type_definition_view g_object_type_garbage =
 {

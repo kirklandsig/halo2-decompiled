@@ -8,6 +8,8 @@
 #include "globals.h"
 #include "data_array.h"
 #include <string.h>
+#include "weapon_target_lock.h"
+#include "object_queries.h"
 
 struct s_object_header
 {
@@ -91,9 +93,6 @@ struct s_entry_view
 	byte unknown08[0x10];
 	short hold_action;
 };
-
-s_object *object_try_get_bounded(long object_index, dword type_mask);
-s_object *object_try_get(long object_index, dword type_mask);
 
 #define OBJECT(index) (((s_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 #define TAG_DATA(index) (g_tag_instances[(index) & 0xffff].bytes)

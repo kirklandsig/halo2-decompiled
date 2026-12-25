@@ -18,6 +18,50 @@
 #include "matrix_transform.h"
 #include "vector_products.h"
 
+#include "object_queries.h"
+#include "simulation_entity_create.h"
+#include "record_pool.h"
+#include "object_looping_sound_playback.h"
+#include "structure_location.h"
+#include "liquids.h"
+#include "real_math_types.h"
+#include "matrix_products.h"
+#include "first_person_weapon_lookup.h"
+#include "first_person_users.h"
+#include "object_surface_lighting.h"
+#include "location_queries.h"
+#include "cluster_in_sky.h"
+#include "render_lights_shadows_sky.h"
+#include "object_lighting_cache.h"
+#include "object_function_lookup.h"
+#include "camera_modes.h"
+#include "vector_angle_and_perpendicular.h"
+#include "object_render_cache.h"
+#include "cutscene_state.h"
+#include "structure_cluster_portals.h"
+#include "effect_instances.h"
+#include "game_time_and_random.h"
+#include "game_time_conversion.h"
+#include "camera_observer_motion.h"
+#include "random_fraction.h"
+#include "vector3d_compression.h"
+#include "sound_play_requests.h"
+#include "object_base_type.h"
+#include "object_creation.h"
+#include "ai.h"
+#include "damage.h"
+#include "object_transforms.h"
+#include "simulation_objects.h"
+#include "dynamic_lights.h"
+#include "collision_queries.h"
+#include "particle_simulation_and_rendering.h"
+#include "effect_beam_render.h"
+#include "particle_emitter_transforms.h"
+#include "decal_placement.h"
+#include "render_visibility_lists.h"
+#include "render_device.h"
+#include "curve_tables.h"
+
 s_record_pool *g_particle_location_pool;
 s_record_pool *g_particle_emitter_pool;
 s_record_pool *g_particle_pool;
@@ -32,19 +76,6 @@ extern vector3f *g_real_math_down3d;
 s_effect_source *g_effect_current_source;
 /* lets effects on bipeds that are long dead use their other set of parts; scripts can set it */
 bool g_effect_dead_biped_parts_enabled;
-
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-bool object_or_parent_hidden(long object_index);
-point3f *object_get_world_position(long object_index, point3f *result);
-byte *record_pool_lookup(s_record_pool *data, long datum_index);
-long looping_sound_attach_to_effect(long tag_index, long value);
-void location_find_for_position(s_location *location, point3f const *point);
-void liquid_set_opacity_on_object(long tag_index, long object_index, real value);
-real random_real_between(dword *seed, char const *file, long line, real lower_bound, real upper_bound);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-transform4x3f *first_person_node_matrix_pointer(long group_index, long key, short node_index);
-void first_person_node_matrix_to_world(long group_index, long key, short node_index, transform4x3f *out);
 
 /* the parts of an object and its header that the effects read; bit 0 of the header's flags: active */
 struct s_effect_object_header
@@ -129,7 +160,6 @@ struct s_effect_object_marker
 
 /* a marker of a first person weapon has the same layout as s_effect_object_marker */
 struct s_first_person_marker;
-short first_person_weapon_get_markers_internal(long weapon_index, long marker_name, s_first_person_marker *markers, short marker_count);
 
 /* The zones of the structure. The low 7 bits of a cluster's zone byte select its zone, 0xff is none. With the
    top bit set only the part of the cluster below the zone's plane belongs to the zone. */
@@ -166,28 +196,13 @@ struct s_effect_color_query
 	dword color_b;
 };
 
-long surface_lighting_sample_collision(void *source, s_effect_color_query *query);
-long __stdcall surface_lighting_trace_rays(long a, long b, bool c, s_effect_color_query *query, long d, point3f const *point);
 __declspec(noinline) bool location_is_locally_visible(s_location const *location);
 __declspec(noinline) bool location_is_visible_to_players(s_location const *location);
-bool location_point_is_submerged(s_location const *location, point3f const *point, short *zone_index);
-bool cluster_is_in_current_sky(long cluster_index);
-bool __stdcall sky_transform_matrices(vector3f const *offset, transform4x3f const *matrices, transform4x3f *out, long count);
-long __stdcall object_cached_state_acquire(long object_index);
-bool __stdcall object_find_named_value(long object_index, long name, real *value);
-bool object_get_tint_color(long object_index, long index, point3f *out);
-long object_get_root(long object_index);
-long camera_get_view_type(long index);
 __declspec(noinline) bool game_engine_is_large_match(void);
-long first_person_find_user_of_weapon(long key);
 __declspec(noinline) bool first_person_user_has_weapon(long group_index, long key);
 __declspec(noinline) s_player_state *camera_observer_player_get_view_state(long index);
-vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 void effect_apply_accelerations(s_effect_datum *effect);
 void __stdcall effect_create_event_parts(s_effect_datum *effect);
-extern s_record_pool *g_object_lighting_cache_pool;
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
 
 #define OBJECT_GET(index) ((s_effect_object *)((s_effect_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 /* a location's node index without its top bit, which marks a node of a first person weapon; NONE stays */
@@ -243,10 +258,6 @@ static inline s_effect_datum *effect_try_and_get(long effect_index)
 	}
 	return result;
 }
-
-struct s_bsp3d;
-extern s_bsp3d *g_structure_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
 struct s_effect_structure_leaf
 {
@@ -315,7 +326,6 @@ static inline void effect_parameters_initialize_inline(s_effect_parameters *para
 	parameters->source = 0;
 }
 
-long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
 bool effect_source_is_in_range(s_effect_parameters *parameters);
 long effect_create_empty(long tag_index, s_effect_owner const *owner, bool force);
 void effect_set_scales_and_color(point3f const *origin, vector3f const *direction, s_effect_datum *effect, real scale_a, real scale_b);
@@ -327,7 +337,6 @@ void effect_emit_particle_system(real scale, s_effect_datum *effect, s_particle_
 bool effect_can_create_in_environment(short placement, point3f const *point, s_location const *location);
 __declspec(noinline) bool effect_particle_system_is_allowed(s_effect_datum *effect, short const *values, long mode);
 void effect_node_matrix_for_drawing(bool field_b4, short node_index, s_effect_datum *effect, transform4x3f *matrix);
-void effect_pause_or_finish(long effect_index, bool flag);
 __declspec(noinline) bool effect_object_is_shown(long object_index, long other_object_index);
 void effect_emit_event_particles(long effect_index, real scale, real unknown);
 long effect_choose_next_event(s_effect_datum *effect);
@@ -346,14 +355,12 @@ void effect_hide_liquids(s_effect_datum *effect);
 void effect_delete_locations(long effect_index);
 void effect_delete_particle_systems(s_effect_datum *effect);
 void effect_detach_from_object(long effect_index);
-bool effect_finish(long effect_index);
 dword *effect_choose_random_stream(long tag_index);
 bool effects_delete_one_cosmetic(void);
 void effect_clear_event_slots(s_effect_datum *effect);
 void effect_start_event(long effect_index, short event_index);
 void effect_switch_particle_systems(s_effect_datum *effect);
 __declspec(noinline) s_effect_location_datum *__stdcall effect_location_next(s_effect_datum *effect, long *location_index, short mode);
-void effect_parameters_set_markers(s_effect_parameters *parameters, long tag_index, long marker_count, s_effect_marker *markers, long mode);
 void effect_markers_set_vertical(point3f const *point, s_effect_marker *markers);
 
 /* the object tags (only the field the effects read) */
@@ -397,33 +404,9 @@ struct s_effect_object_placement
 /* The first unrecognized part type sets this flag. Later encounters leave it set. */
 bool g_effect_unknown_part_type_seen;
 
-void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
-long object_get_controlling_parent(long object_index);
-long game_time_seconds_to_ticks(real seconds);
-bool camera_observer_is_near_point(long mode, point3f const *point, real radius);
-real random_draw_fraction(dword *seed);
-dword vector3d_compress(vector3f const *vector);
-long sound_play_on_node(long object_index, short value, point3f const *position, vector3f const *direction, real scale, long tag_index);
-long sound_play_at_position(s_sound_position const *position, real scale, long tag_index);
-void object_list_update(long object_index, bool add, long delta);
-long __stdcall object_new_from_placement(void *creation);
-void ai_spawn_swarm_from_effect(long tag_index, long ticks, long object_index, long node_index, real lower, real upper, transform4x3f const *matrix);
-struct s_damage_event;
-void damage_event_initialize(s_damage_event *data, long definition_index); /* damage.cpp */
-long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_index); /* damage.cpp */
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-bool simulation_object_can_create_here(s_effect_object_placement *data);
-void __stdcall simulation_object_create_entities(long object_index);
-long light_create_for_effect(long tag_index, long object_index, long node_index, point3f const *position, vector3f const *forward, vector3f const *up, real scale);
-bool __stdcall collision_fit_sphere_in_free_space(long name, point3f const *point, real radius, long object_index, long unknown, point3f *origin, real *radius_reference);
 void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effect_index);
 void __stdcall effect_submit_beams(s_effect_datum *effect);
 long __stdcall effect_move_particle_system(long particle_system_index, long effect_index);
-void __stdcall particle_systems_advance_roots(real dt);
-void effect_beam_queue_draw(s_effect_beam *beam, real progress, transform4x3f const *matrix);
-void particle_location_move_emitters(s_particle_location_datum *particle_location, s_particle_system_datum *particle_system, transform4x3f const *matrix, bool field_b4);
-void decal_place_at_point(point3f const *point, s_effect_source *source, long tag_index, vector3f const *vector, real radius, bool unknown0, long unknown1, long unknown2);
-void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point, vector3f const *impulse, vector3f const *angular_impulse);
 
 /* turns a vector by the axes of a matrix, without its scale and position; not used */
 static inline vector3f *effect_matrix_transform_normal(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
@@ -2875,12 +2858,6 @@ done:
 	return result;
 }
 
-bool object_is_in_first_person_view(long object_index);
-bool lens_flare_queue_for_view(long tag, bool alternate, long c, long d, long e, point3f const *position, vector3f const *direction, color3f const *color, real alpha, real amount, real scale);
-void light_beam_queue_draw(long a, long b, point3f const *position, vector3f const *first,
-	vector3f const *second, real scale, real width, vector3f const *third);
-real curve_evaluate_transition(real x, short curve);
-
 /* the part of the current event's duration that is left, from 0 to 1 */
 PRIVATE inline real effect_event_fraction_remaining(s_effect_datum const *effect)
 {
@@ -3392,8 +3369,6 @@ struct s_effect_menu_screen
 typedef char assert_effect_preview_focus[
     (offsetof(c_window_manager, windows_5) + 4 * sizeof(c_menu_window_channel)
      + offsetof(c_window_channel, focus) == 0x1c8) ? 1 : -1];
-
-void __stdcall particle_system_queue_tree(long system_index, bool view_pass, bool camera_relative, bool force_visible);
 
 PRIVATE __forceinline long effect_pool_datum_index(s_record_pool *array, long index)
 {

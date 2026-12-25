@@ -3,6 +3,8 @@
 
 #include "base_definitions.h"
 #include "slot_handler.h"
+#include "actor_leader_types.h"
+#include "actor_props.h"
 
 struct s_actor_type_definition
 {
@@ -10,8 +12,6 @@ struct s_actor_type_definition
 	short unknown4;
 	short leader_type;
 };
-
-extern s_actor_type_definition *g_actor_types_table[];
 
 // Tells whether the second actor is of the type that leads the type of the first.
 // @retail 0x277790

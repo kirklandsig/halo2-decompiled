@@ -6,6 +6,12 @@
 #include "ai_actor.h"
 #include "unit_requests.h"
 #include <string.h>
+#include "actor_props.h"
+#include "object_queries.h"
+#include "ai_clumps.h"
+#include "actors_sse.h"
+#include "firing_position_ownership.h"
+#include "dynamic_firing_points.h"
 
 /* The timers of an actor. The last vehicle (reference) and seat are remembered for vehicle_memory_ticks. */
 struct s_actor_timers_x
@@ -105,9 +111,6 @@ inline void actor_set_boost(long actor_index, bool value)
 		actor->unit_action_requests &= ~0x800;
 	}
 }
-
-void actor_end_prop_searches(long actor_index);
-void actor_forget_remembered_props(long actor_index);
 
 // Resets the alert timer and sets the state unless mode exceeds 3. At 0 or 1 the actor forgets props
 // it only remembers. At 2 it ends the searches for them.
@@ -218,8 +221,6 @@ PRIVATE inline bool actor_query_enabled(long index)
 	return !((bool)((object->flags >> 18) & 1)) && !((bool)((object->flags >> 7) & 1));
 }
 
-long object_get_root(long object_index);
-
 // Checks whether the unit or at least one swarm member has an enabled root object.
 // @retail 0x1e13f0
 bool actor_can_activate(long actor_index)
@@ -250,8 +251,6 @@ bool actor_can_activate(long actor_index)
 	}
 	return result;
 }
-
-void clump_wake(long clump_index);
 
 // Activates or deactivates the actor, which wakes a sleeping clump or saves the time, and keeps the count of
 // active actors. Returns false only for an actor that cannot be activated.
@@ -324,10 +323,6 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
  }
  return result;
 }
-
-bool actor_toggle_unit_cloaking(long actor_index, bool flag);
-void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
-void dynamic_firing_points_set_owner(long actor_index, long owner_index);
 
 /* An order of the scenario, as far as a single actor carries it out. mode is an alert state plus one, or 0.
    */

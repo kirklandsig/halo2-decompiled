@@ -2,6 +2,7 @@
 // Havok (third-party physics library): creating a capsule on the heap from its description. It is one of the
 // callbacks in g_havok_capsule_callback_table.
 #include "havok_shape_base.h"
+#include "havok_capsule_type_create.h"
 
 // a capsule: the radius of its base and the two ends of its segment
 class c_havok_allocated_capsule : public c_havok_rounded_shape_base

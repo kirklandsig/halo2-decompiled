@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "unit_action_status.h"
 
 /* the start of a unit's action state: one bit for each action type that is active */
 struct s_unit_actions

@@ -6,6 +6,8 @@
 #include "globals.h"
 #include <string.h>
 #include <math.h>
+#include "simulation_control_from_actor.h"
+#include "simulation_control_packets.h"
 
 struct s_control_unit_view
 {
@@ -76,8 +78,6 @@ struct s_weapon_definition_view
  long barrel_count;
  byte *barrels;
 };
-
-void simulation_control_read_weapon_triggers(long object_index, s_object_relevance_source *source, s_weapon_activity_result *result);
 
 // The packet stores the target direction as yaw and pitch in radians. Yaw wraps into the range
 // from 0 to 2 pi. Only the two horizontal components of the actor's throttle go into the packet.

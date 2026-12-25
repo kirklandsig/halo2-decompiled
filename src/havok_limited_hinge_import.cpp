@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /GL-
 // These callbacks restore ordinary and limited hinges from saved joint descriptions.
 #include "havok_constraint_types.h"
+#include "havok_limited_hinge_import.h"
 
 // Import resets the previous angle to zero. The solver uses it to detect crossings of plus or minus pi.
 // @retail 0x3137f0

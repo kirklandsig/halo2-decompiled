@@ -8,6 +8,12 @@
 #include "havok_agent_queries.h"
 #include "havok_relative_bounds.h"
 #include "havok_growable_array.h"
+#include "havok_tree_agent.h"
+#include "havok_empty_agent_singleton.h"
+#include "havok_tree_swapped_overlap.h"
+#include "havok_tree_swapped_distance_and_cast.h"
+#include "havok_tree_overlap.h"
+#include "havok_tree_distance_and_cast.h"
 
 // @retail 0x2e9530
 c_havok_bounded_pair_agent::~c_havok_bounded_pair_agent()
@@ -488,15 +494,6 @@ c_havok_reversed_bounded_agent *__cdecl havok_tree_agent_create_swapped(long tre
 struct s_havok_child_query_body;
 class c_havok_bounded_pair_agent;
 class c_havok_reversed_bounded_agent;
-struct s_havok_distance_query_input;
-c_havok_reversed_bounded_agent *__cdecl havok_tree_agent_create_swapped(long tree, long other, long input, long value);
-void __cdecl havok_tree_query_penetrations_swapped(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_tree_query_closest_points_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, long value);
-void __cdecl havok_tree_query_linear_cast_swapped(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-c_havok_bounded_pair_agent *__cdecl havok_tree_agent_create(long other, long tree, long input, long value);
-void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_tree_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
-void __cdecl havok_tree_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
 // The dispatcher pairs tree type 3 with every shape type in both orders. The wildcard -1 covers
 // types 1 through 31.

@@ -7,6 +7,7 @@
 #include "loop_allocator.h"
 #include <xtl.h>
 #include <string.h>
+#include "record_pool.h"
 
 #define LOOP_SIGNATURE 0x706f6f6c
 #define LOOP_BLOCK_SIGNATURE 0x68656164

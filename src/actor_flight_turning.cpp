@@ -13,9 +13,9 @@
 #include "vector_products.h"
 #include "effects.h"
 #include "object_dispatch.h"
-
-real vector3f_angle_between(vector3f const *a, vector3f const *b);
-real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
+#include "actor_flight_turning.h"
+#include "vector_angle_and_perpendicular.h"
+#include "record_pool.h"
 
 /* The part of those settings that limits turns; the angles are in degrees. */
 struct s_actor_flight_turn_limits

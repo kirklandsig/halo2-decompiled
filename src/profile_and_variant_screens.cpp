@@ -17,7 +17,49 @@
 #include "saved_preferences.h"
 #include "saved_game_storage.h"
 
-c_ui_screen *__stdcall message_display_screen_load(s_screen_parameters *parameters);
+#include "profile_and_variant_screens.h"
+#include "squad_settings_screen.h"
+#include "window_manager.h"
+#include "screen_parameters.h"
+#include "record_pool.h"
+#include "game_variant_settings.h"
+#include "list_widget_navigation.h"
+#include "network_voice.h"
+#include "online_tasks.h"
+#include "session_lobby.h"
+#include "online_presence.h"
+#include "online_messages.h"
+#include "online_player_actions.h"
+#include "player_slot_state.h"
+#include "user_interface_text_parser.h"
+#include "widget_buttons_and_text.h"
+#include "screen_widget_core.h"
+#include "ui_drawing_and_resources.h"
+#include "online_y_menu_selected_player.h"
+#include "session_local_users.h"
+#include "array_sort.h"
+#include "localized_string_tables.h"
+#include "game_variant_fields.h"
+#include "player_configuration_checks.h"
+#include "object_baked_lighting.h"
+#include "level_catalog.h"
+#include "localized_definition_text.h"
+#include "data_array.h"
+#include "network_session_leader_query.h"
+#include "game_state_profile_file.h"
+#include "loading.h"
+#include "bitmap_tag_lookups.h"
+#include "saved_game_file_names.h"
+#include "game_variant_creation.h"
+#include "saved_game_catalog.h"
+#include "screen_text_entry.h"
+#include "variant_selection_screens.h"
+#include "player_appearance_names.h"
+#include "player_model_names.h"
+#include "render_lights_shadows_sky.h"
+#include "party_and_match_sessions.h"
+#include "main_map_resources.h"
+
 c_ui_screen *__stdcall variant_category_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall variant_category_screen_load_session(s_screen_parameters *parameters);
 c_ui_screen *__stdcall variant_setting_screen_load(s_screen_parameters *parameters);
@@ -29,12 +71,8 @@ c_ui_screen *__stdcall player_color_screen_load_second(s_screen_parameters *para
 c_ui_screen *__stdcall player_color_screen_load_third(s_screen_parameters *parameters);
 c_ui_screen *__stdcall player_color_screen_load_fourth(s_screen_parameters *parameters);
 c_ui_screen *__stdcall player_model_screen_load(s_screen_parameters *parameters);
-c_ui_screen *__stdcall squad_settings_screen_load(s_screen_parameters *parameters);
 
 /* ---- opening screens ---- */
-
-struct s_message;
-void screen_parameters_initialize(s_message *message, word a, dword *id, short b, long c, long d, long e);
 
 /* the fields that the two functions below set in the screen they open: setting_index in one that shows a
    setting's values, category_id in one that lists a category's settings */
@@ -205,7 +243,6 @@ struct s_option_reference_list
 };
 
 struct s_game_variant_setting_category;
-s_game_variant_setting_category *game_variant_settings_find_category(long category_id);
 
 /* Makes a row for each setting of the category. A category without settings gets one empty row. */
 // @retail 0x2c7b7d
@@ -342,10 +379,6 @@ public:
 	bool is_return_pending;
 };
 
-void voice_mail_stop(long port);
-void voice_set_port_mode(long port, long mode);
-void online_task_close(long task_index);
-
 /* the list whose question a dialog is asking, or null once the list is gone */
 c_xbox_live_message_list *g_online_message_confirmation_list;
 
@@ -404,9 +437,6 @@ void c_xbox_live_message_list::v20(c_ui_widget *item, long unused)
 	table[13].string_handle = 0x100002ad;
 	list_item_set_table_text(this, item, table, 0, 14);
 }
-
-bool session_party_has_xuid(XUID const *xuid);
-bool online_title_is_this_title(DWORD title_id);
 
 // Items 0 to 2 accept, decline or block friend requests. Items 3 to 5 do the same for clan invitations.
 // Items 6 and 7 accept and decline game invitations for another title, 8 and 9 for this one.
@@ -488,11 +518,6 @@ void c_xbox_live_message_list::set_message(s_online_message_view *message)
 	v7(child);
 }
 
-void online_message_delete(unsigned long controller_index, unsigned long message_id, bool block_sender);
-void online_message_open_composer(long controller_index, long type);
-void online_friend_request_decline(long controller_index);
-void online_friend_request_block(long controller_index);
-
 /* opens the composer for a reply and deletes the message at once */
 // @retail 0x2c6ea7
 void __stdcall message_list_reply(c_xbox_live_message_list *list, s_controller_reference **controller)
@@ -532,8 +557,6 @@ void message_list_ask_block_friend(c_xbox_live_message_list *list, s_controller_
 
 /* The invitation's context identifies the clan to which the window manager sends the answer. */
 #define g_clan_invite_sender (*(s_clan_task_target *)g_window_manager.clan_invite_sender)
-void __stdcall clan_invite_decline(long controller_index);
-void __stdcall clan_invite_block(long controller_index);
 
 // @retail 0x2c7089
 void message_list_decline_clan_invite(c_xbox_live_message_list *list, s_controller_reference **controller)
@@ -633,22 +656,7 @@ screen_load_proc c_xbox_live_message_display_screen::get_load_proc()
 	return message_display_screen_load;
 }
 
-long online_task_poll(long task_index);
-bool online_message_details_get_property(long task_index, long property, void *buffer, DWORD size, bool *too_small, DWORD *required_size);
-long online_message_download_attachment(long details_task_index, long property, void *buffer, DWORD size);
 bool online_message_download_get_results(long task_index, DWORD *received_size, BYTE **data, DWORD *total_size);
-bool online_title_is_this_title(DWORD title_id);
-bool player_slot_can_use_voice(long index);
-void parse_replace_missing_characters(word *string, long count);
-void widget_text_set_subtitle(c_long_label_widget *widget, long subtitle_type);
-bool screen_lower_channel_window_in_use(c_ui_screen *screen);
-void voice_play_voice_mail(long port, const long *data, long size);
-void ui_play_sound(long sound);
-c_ui_screen *__stdcall y_menu_load_default_actions(s_screen_parameters *parameters);
-c_ui_screen *__stdcall y_menu_load_friend_actions(s_screen_parameters *parameters);
-c_ui_screen *__stdcall y_menu_load_clan_actions(s_screen_parameters *parameters);
-c_ui_screen *__stdcall y_menu_load_recent_actions(s_screen_parameters *parameters);
-c_ui_screen *__stdcall y_menu_load_postgame_actions(s_screen_parameters *parameters);
 
 /* the local time at which the shown message was sent; a field of the window manager */
 #define g_online_message_local_time (*(SYSTEMTIME *)g_window_manager.message_local_time)
@@ -860,10 +868,6 @@ void c_xbox_live_message_display_screen::play_voice_mail(long controller_index)
 	}
 }
 
-bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
-long online_message_details(DWORD controller_index, const s_entry *entry);
-void window_manager_get_target_player(s_window_manager_target_player *settings);
-
 /* the selected player as window_manager_get_target_player copies it: the kind of selection and the user id */
 struct s_screen_settings_view
 {
@@ -964,9 +968,6 @@ void message_list_show_next(c_xbox_live_message_list *list)
 	((c_xbox_live_message_display_screen *)list->get_screen())->show_next_message();
 }
 
-void online_friend_request_accept(long controller_index);
-void clan_invite_begin_acceptance(long controller_index);
-
 // @retail 0x2c6fcf
 void message_list_accept_friend_request(s_controller_reference **controller, c_xbox_live_message_list *list)
 {
@@ -984,10 +985,6 @@ void message_list_accept_clan_invite(c_xbox_live_message_list *list, s_controlle
 	clan_invite_begin_acceptance((*controller)->controller_index);
 	message_list_show_next(list);
 }
-
-void __stdcall online_message_join_invited_game(long controller_index, void *message, unsigned __int64 value);
-void __stdcall online_message_decline_game_invite(void *message, long controller_index, unsigned __int64 value);
-void live_feedback_open_for_message(long controller_index);
 
 // @retail 0x2c7142
 void message_list_join_game(c_xbox_live_message_list *list, long controller_index)
@@ -1162,10 +1159,7 @@ bool __stdcall message_compare(const void *a, const void *b, const void *context
 	return result;
 }
 
-void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entries, long *count);
 typedef bool (__stdcall *t_compare_function)(const void *, const void *, const void *);
-void array_quicksort(void *elements, unsigned long count, unsigned long element_size, t_compare_function compare, const void *context);
-long voice_get_port_mode(long port);
 
 // @retail 0x2c7346
 void c_xbox_live_message_display_screen::v19()
@@ -1312,15 +1306,8 @@ screen_load_proc c_variant_category_options_screen::get_load_proc()
 
 /* ---- the values that one setting of a variant can take ---- */
 
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
 struct s_game_variant_setting_definition;
-s_game_variant_setting_definition *game_variant_settings_find_setting(long setting_index);
 struct s_game_variant_setting_option;
-s_game_variant_setting_option *game_variant_setting_find_option(s_game_variant_setting_definition *setting, long value);
-long game_variant_read_menu_option(void *base, long index);
-void game_variant_set_setting(long index, void *base, long value);
-bool __stdcall session_lobby_set_variant(s_game_variant *variant);
-byte *network_session_interface_get_data_4db0(void);
 
 struct s_list_item_iterator
 {
@@ -1678,8 +1665,6 @@ screen_load_proc c_variant_parameter_setting_screen::get_load_proc()
 {
 	return list.alternate ? variant_setting_screen_load_session : variant_setting_screen_load;
 }
-
-bool player_model_is_valid(byte *model);
 
 /* ---- the player's appearance ---- */
 
@@ -2308,10 +2293,6 @@ void c_multiplayer_settings_edit_list::handle_item(s_controller_reference **cont
 
 /* ---- the settings edit lists: each item sets one of the edited profile's settings, then the list's window
    goes back; with saves_on_selection the profile is saved at once ---- */
-
-void voice_apply_player_voice_mask(long voice_mask, long controller_index);
-void voice_set_port_state(long controller_index, long voice_through_tv);
-bool player_model_is_valid(byte *model);
 
 // @retail 0x2c5dca deleting c_voice_mask_list
 
@@ -3008,8 +2989,6 @@ void c_subtitle_setting_list::handle_item(s_controller_reference **controller, l
 
 // @retail 0x2b4bd2 deleting c_choose_player_color_list
 
-bool bit_vector_has_bit(const dword *flags, long bit);
-
 // Lists the emblems that can be chosen, each with its own number as its index.
 // @retail 0x2cb018
 c_choose_emblem_list::c_choose_emblem_list(word user_flags, long mode) :
@@ -3053,17 +3032,6 @@ void c_choose_emblem_list::handle_item(s_controller_reference **controller, long
 }
 
 /* ---- the custom game maps list ---- */
-
-s_record_pool *level_get_multiplayer_list();
-long level_last_campaign_map(long key0);
-long player_slots_get_furthest_level();
-struct s_entry_c;
-s_entry_c *level_find_multiplayer_map(long key);
-struct s_localized_short_name;
-wchar_t *localized_short_name_get(s_localized_short_name *definition);
-void ui_preload_bitmap_group(long tag_index);
-bool session_lobby_set_map(long campaign_id, long map_id);
-bool data_datum_iterator_next(s_data_datum_iterator *iterator);
 
 /* an entry of the level catalog's lists: a map's id and whether it is downloaded content */
 struct s_map_entry
@@ -3218,10 +3186,6 @@ c_difficulty_list::c_difficulty_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-void global_preferences_get_lobby_difficulty(long *value);
-void global_preferences_get_solo_difficulty(long *value);
-void list_move_selection(c_widget *widget, char direction);
-
 /* Focuses the difficulty chosen last, in the squad's lobby (alternate) or for the solo campaign, by moving
    down from the first item. */
 // @retail 0x2c9cad
@@ -3272,12 +3236,7 @@ void c_difficulty_list::v20(c_ui_widget *widget, long index)
 	text->widget_text_set_from_screen(string_handle);
 }
 
-void window_manager_set_campaign_difficulty(long value);
-bool session_lobby_set_difficulty(short index);
-void global_preferences_set_lobby_difficulty(long value);
-void global_preferences_set_solo_difficulty(long value);
 c_ui_screen *__stdcall campaign_loading_screen_load(s_screen_parameters *parameters);
-bool network_session_manager_is_leader(void);
 
 /* the campaign loading screen, whose mode the list below sets */
 struct s_campaign_load_screen_view
@@ -3375,23 +3334,9 @@ void c_choose_model_list::handle_item(s_controller_reference **controller, long 
 /* ---- the campaign level select screen and its list ---- */
 
 struct s_entry_b;
-struct s_entry_a;
-s_entry_b *level_find_campaign_definition(long key);
-s_record_pool *level_get_campaign_list();
-s_entry_a *level_find_campaign_scenario(long key0, long key1);
-long player_slots_get_campaign_level(void);
 long player_slot_get_single_profile_index(void);
-bool game_state_profile_reserve_file(long profile_index);
-bool network_session_manager_is_leader(void);
-void player_slots_set_campaign_level(long value);
-bool __stdcall map_request_and_wait(char const *field_8_5, long a);
 c_ui_screen *__stdcall difficulty_screen_load_campaign(s_screen_parameters *parameters);
 struct s_localized_name;
-struct s_localized_description;
-wchar_t *localized_name_get(s_localized_name *definition);
-wchar_t *localized_description_get(s_localized_description *definition);
-struct s_bitmap_element;
-s_bitmap_element *bitmap_tag_get_bitmap(long group_index, short bitmap_index);
 struct s_picture_widget_view;
 void bitmap_widget_set_bitmap(s_picture_widget_view *widget, s_bitmap_element *bitmap);
 
@@ -3580,34 +3525,6 @@ void c_level_select_screen::v3()
 }
 
 /* ---- the game engine variant category list ---- */
-
-long __stdcall global_preferences_get_game_variant(byte *buffer);
-bool __stdcall saved_game_find_free_name(long game_type, byte *buffer);
-long game_variant_create_saved_file(long game_type, long controller_index, byte *buffer);
-bool game_variant_load(long file_index, s_game_variant *variant);
-void dialog_show_variant_storage_error(long error, word controller_flags);
-void virtual_keyboard_open(long controller, long type, word *name, long maximum_count);
-c_ui_screen *__stdcall variant_slayer_screen_load_edit(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_slayer_screen_load_squad(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_slayer_screen_load_maps(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_hill_screen_load_edit(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_hill_screen_load_squad(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_hill_screen_load_maps(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_oddball_screen_load_edit(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_oddball_screen_load_squad(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_oddball_screen_load_maps(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_juggernaut_screen_load_edit(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_juggernaut_screen_load_squad(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_juggernaut_screen_load_maps(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_ctf_screen_load_edit(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_ctf_screen_load_squad(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_ctf_screen_load_maps(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_assault_screen_load_edit(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_assault_screen_load_squad(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_assault_screen_load_maps(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_territories_screen_load_edit(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_territories_screen_load_squad(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_territories_screen_load_maps(s_screen_parameters *parameters);
 
 // Lists the game types: 0 slayer, 1 king of the hill, 3 oddball, 4 juggernaut, 6 capture the flag, 7 assault
 // and 8 territories. Juggernaut and territories are left out when online play is required.
@@ -3879,9 +3796,6 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 /* ---- the clan member privileges list ---- */
 
 struct s_window_manager_754;
-struct s_window_manager_df6;
-void window_manager_get_target_clan(s_window_manager_754 *a, s_window_manager_df6 *b);
-void __stdcall clan_member_change_rank(long controller, long privilege);
 
 /* the list whose question a dialog is asking, or null once the list is gone */
 c_clan_member_privileges_list *g_clan_member_privileges_list;
@@ -4004,8 +3918,6 @@ struct s_player_color
 	char index;
 };
 
-long player_color_get_string_id(s_player_color color);
-
 /* shows the color's name */
 // @retail 0x2cb2d5
 void c_choose_player_color_list::v20(c_ui_widget *widget, long index)
@@ -4020,9 +3932,6 @@ void c_choose_player_color_list::v20(c_ui_widget *widget, long index)
 		text->widget_text_set_from_screen(player_color_get_string_id(color));
 	}
 }
-
-long player_emblem_list_get_string_id(byte index);
-long player_model_get_string_id(long model);
 
 // @retail 0x2cb0d3
 void c_choose_emblem_list::v20(c_ui_widget *widget, long index)
@@ -4169,9 +4078,6 @@ void c_controller_settings_edit_list::v20(c_ui_widget *widget, long index)
 	}
 }
 
-long player_emblem_foreground_get_string_id(byte index);
-long player_emblem_background_get_string_id(byte index);
-
 /* shows the setting's name and the edited profile's value of it */
 // @retail 0x2c8bf5
 void c_multiplayer_settings_edit_list::v20(c_ui_widget *widget, long index)
@@ -4215,10 +4121,6 @@ void c_multiplayer_settings_edit_list::v20(c_ui_widget *widget, long index)
 	}
 }
 
-char *window_manager_campaign_map_name();
-long map_location_progress_get(char const *map_name);
-void screen_transition_reset();
-
 // In loading mode 0, a queued or active map copy gets another request without a wait.
 // All modes reset the screen transition on exit.
 // @retail 0x2c52af
@@ -4233,11 +4135,6 @@ void c_campaign_options_screen::v2()
     c_ui_widget::v2();
     screen_transition_reset();
 }
-
-void network_session_manager_leave_session_a(bool close);
-void network_session_manager_leave_session_b(bool close);
-void player_slots_sign_out_all();
-void __stdcall main_menu_request(long reason);
 
 // Leaves both sessions after a load failure. If the menu cannot be reached through the window history,
 // signs out all players and requests the main menu.

@@ -16,14 +16,22 @@
 #include "havok_swept_shape.h"
 #include "tag_shape_tree.h"
 #include "physics_part_tables.h"
+#include "havok_bsp_surface_shapes.h"
+#include "havok_point_array_bounds.h"
+#include "vector_dominant_axis.h"
+#include "polygon2d_geometry.h"
+#include "havok_box_bounds.h"
+#include "frustum_projection.h"
+#include "breakable_surface_groups.h"
+#include "animation_frame_motion.h"
+#include "havok_scenery_map.h"
+#include "havok_contact_mass_scaling.h"
 
 struct c_transformed_point
 {
 	__m128 value;
 	void transform(const void *matrix, const __m128 *point);
 };
-
-void __cdecl havok_compute_strided_point_bounds(const void *points, long count, long stride, void *output);
 
 /* A collision BSP (s_shape_source) with its surfaces, edges and vertices. A surface knows the first of its
    edges. An edge lies between two surfaces, and each of its arrays has one element for either side. */
@@ -187,9 +195,6 @@ c_vertex_shape::c_vertex_shape(s_shape_source *source, byte type, long data, lon
 	flags = surface->flags;
 	user_value = user_data;
 }
-
-short vector3f_get_dominant_axis(const vector3f *vector);
-bool polygon2d_is_point_inside(const point2f *points, short count, const point2f *point, real epsilon);
 
 // Returns the fraction along the ray at the plane crossing. The vector along runs from start to end,
 // and offset points from the plane to the start. Parallel rays return zero even off the plane,
@@ -375,9 +380,6 @@ short *havok_surface_get_material_index(const s_lookup_source *source, short *re
     return result;
 }
 
-void __cdecl havok_box_compute_bounds(const __m128 *matrix, const __m128 *extent,
-	const __m128 *center, real expansion, __m128 *output);
-
 inline void havok_box_compute_bounds(__m128 const *matrix, __m128 const *extent,
 	__m128 const *center, real expansion, s_havok_shape_collection_bounds *output)
 {
@@ -495,9 +497,6 @@ c_shape_owner::~c_shape_owner()
 c_shape_global_owner *g_havok_bsp_shape_collection;
 
 struct s_bounds3d;
-struct s_slot_entry_list;
-extern s_bounds3d *g_real_math_empty_bounds3d;
-extern s_slot_entry_list *g_structure_collision_bsp;
 
 struct s_bounds_vertex
 {
@@ -544,9 +543,6 @@ c_shape_global_owner::~c_shape_global_owner()
 {
 	g_havok_bsp_shape_collection = 0;
 }
-
-void havok_bsp_filter_surface_keys(s_surface_key_array *array, void *owner);
-bool havok_surface_key_is_active(void const *owner, dword key);
 
 /* The sphere query takes the center with the radius in the fourth component. */
 struct c_sphere_probe
@@ -771,9 +767,6 @@ struct s_physics_node_matrices
  transform4x3f *bone_transforms;
 };
 
-bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
-extern long *g_havok_scenery_map;
-
 /* This shape applies a transform to its child. See child_transform.h for the full definition. */
 struct c_child_transform : c_havok_reference_counted
 {
@@ -841,10 +834,6 @@ c_child_transform *havok_scenery_make_shape(dword key, void *storage)
   return result;
  }
 }
-
-struct s_havok_transform;
-void havok_transform_from_matrix(s_havok_transform *transform, const transform4x3f *matrix);
-c_a *surface_empty_shape(void *storage);
 
 // Builds the child shape that a key names in the caller's storage. A key that is not active gives the empty
 // shape.

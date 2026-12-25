@@ -2,6 +2,7 @@
 // The world class descriptor uses this factory to build a physics world from its settings.
 // Havok is the third-party physics library that runs the simulation.
 #include "havok_world.h"
+#include "havok_world_factory.h"
 
 typedef char assert_world_size[sizeof(c_havok_world) == 0x260 ? 1 : -1];
 

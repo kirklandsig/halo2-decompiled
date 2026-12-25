@@ -5,6 +5,10 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
+#include "unit_request_dispatch.h"
+#include "unit_actions.h"
+#include "simulation_entity_create.h"
+#include "player_hints.h"
 
 /* the handlers of a request type; the first takes the request, the others only its type */
 typedef bool (__stdcall *t_unit_request_proc)(long unit_index, s_unit_request *request);
@@ -28,73 +32,6 @@ struct s_unit_request_definition
 
 /* the handlers, in unit_actions.cpp */
 bool __stdcall unit_action_weapon_reload(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_weapon_reload_update(long unit_index, long type);
-void __stdcall unit_action_weapon_reload_interrupted(long unit_index, long type);
-bool __stdcall unit_action_play_weapon_animation(long unit_index, s_unit_request *request);
-bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_throw_grenade_update(long unit_index, long type);
-void __stdcall unit_action_throw_grenade_interrupted(long unit_index, long type);
-bool __stdcall unit_action_weapon_switch(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_advance_weapon_change(long unit_index, long type);
-void __stdcall unit_action_weapon_switch_interrupted(long unit_index, long type);
-void __stdcall unit_action_weapon_switch_finished(long unit_index, long type);
-bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_pickup_weapon(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_trade_weapons(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_play_rise(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_play_fall(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_melee(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_melee_attack_update(long unit_index, long type);
-void __stdcall unit_action_melee_attack_interrupted(long unit_index, long type);
-void __stdcall unit_action_finalize_seat_occupancy(long unit_index, long type);
-bool __stdcall unit_action_vehicle_entry_update(long unit_index, long type);
-bool __stdcall unit_action_vehicle_entry(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_vehicle_exit(long unit_index, s_unit_request *request);
-void __stdcall unit_action_complete_dismount(long unit_index, long type);
-bool __stdcall unit_action_vehicle_exit_immediate(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_vehicle_exit_update(long unit_index, long type);
-bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *request);
-void __stdcall unit_action_complete_boarding_transfer(long unit_index, long type);
-bool __stdcall unit_action_vehicle_board_update(long unit_index, long type);
-bool __stdcall unit_action_vehicle_ejection(long unit_index, s_unit_request *request);
-void __stdcall unit_action_finish_forced_dismount(long unit_index, long type);
-bool __stdcall unit_action_vehicle_ejection_update(long unit_index, long type);
-bool __stdcall unit_action_vehicle_flip(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_enter_vertical_movement(long unit_index, s_unit_request *request);
-void __stdcall unit_action_vertical_entry_finished(long unit_index, long type);
-bool __stdcall unit_action_exit_vertical_movement(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_take_cover(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_peek_from_cover(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_play_named_pose(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_exit_pose(long unit_index, s_unit_request *request);
-void __stdcall unit_action_pose_exit_finished(long unit_index, long type);
-bool __stdcall unit_action_resume_flight(long unit_index, s_unit_request *request);
-void __stdcall unit_action_resume_flight_finished(long unit_index, long type);
-bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_smash_obstacle_update(long unit_index, long type);
-bool __stdcall unit_action_vault_obstacle(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_climb_onto_obstacle(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_takeoff(long unit_index, s_unit_request *request);
-void __stdcall unit_action_enable_hover_after_takeoff(long unit_index, long type);
-bool __stdcall unit_action_land(long unit_index, s_unit_request *request);
-void __stdcall unit_action_restore_walking_after_flight(long unit_index, long type);
-bool __stdcall unit_action_set_perch_pose(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_leap_from_pose(long unit_index, s_unit_request *request);
-void __stdcall unit_action_leap_on_exit(long unit_index, long type);
-bool __stdcall unit_action_prepare_jump(long unit_index, s_unit_request *request);
-void __stdcall unit_action_jump_preparation_finished(long unit_index, long type);
-bool __stdcall unit_action_ledge_hoist(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_ledge_hoist_update(long unit_index, long type);
-bool __stdcall unit_action_begin_squad_spawn(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_squad_spawn_update(long unit_index, long type);
-bool __stdcall unit_action_start_flinch(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_resolve_weapon_loss(long unit_index, long type);
-bool __stdcall unit_action_melee_flurry(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_plant_weapon(long unit_index, s_unit_request *request);
-bool __stdcall unit_action_plant_weapon_update(long unit_index, long type);
-void __stdcall unit_action_plant_weapon_finished(long unit_index, long type);
 
 /* An empty handler. In the original it shares its code with other empty functions of two arguments. */
 static void __stdcall unit_request_ignore(long unit_index, long type)
@@ -155,9 +92,6 @@ s_unit_request_definition *g_unit_request_definition_table[60] =
 	&g_unit_request_prepare_jump, &g_unit_request_ledge_hoist, &g_unit_request_squad_spawn, &g_unit_request_flinch, &g_unit_request_melee_flurry, &g_unit_request_plant_weapon,
 	&g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation
 };
-
-void object_wake_with_parents(long object_index);
-void player_request_record_unit_action(long player_index, long type, byte result);
 
 // Wakes the unit and performs the request; returns whether it could. If a local player controls the unit, the
 // request and its result go into that player's history.

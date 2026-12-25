@@ -5,19 +5,16 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include <xtl.h>
-
-class c_packet_link;
-void network_link_receive(c_packet_link *link);
-void network_update_services(void);
-void network_send_frame_updates(void);
-void main_time_wait_for_vblank(void);
-void back_buffer_swap(long a, long b);
-extern bool g_network_subsystems_running;
-extern c_packet_link *g_network_packet_transport;
+#include "loading_progress_frame.h"
+#include "link_endpoints_and_routes.h"
+#include "network_frame.h"
+#include "main_frame_timing.h"
+#include "render_device.h"
+#include "link_connection.h"
+#include "loading_progress_text.h"
 
 typedef void (__stdcall *t_aux_view_callback)(void *context);
 void render_frame_with_callback(point3f const *position, t_aux_view_callback callback, void *context);
-void __stdcall loading_progress_on_frame_draw(real const *progress);
 
 static __forceinline void draw_progress_frame(point3f const *color, real progress)
 {

@@ -17,7 +17,56 @@
 #include "ai_actor_traversal.h"
 #include "ai_clumps.h"
 
-long character_movement_settings_get(long index);
+#include "actor_lifecycle.h"
+#include "character_tag_accessors.h"
+#include "game_allegiances.h"
+#include "actor_props.h"
+#include "render_light_setup.h"
+#include "actor_behavior_x87.h"
+#include "ai_path_locations.h"
+#include "unit_object_type.h"
+#include "units.h"
+#include "simulation_world_and_updates.h"
+#include "actor_unit_management.h"
+#include "swarm_creature_motion.h"
+#include "object_queries.h"
+#include "creature_object_type.h"
+#include "view_projection_and_weather.h"
+#include "actor_threat_assessment.h"
+#include "ai.h"
+#include "unit_animation_layers.h"
+#include "actor_behavior.h"
+#include "damage.h"
+#include "object_transforms.h"
+#include "object_creation.h"
+#include "object_deletion.h"
+#include "swarm_placement.h"
+#include "squad_management.h"
+#include "vocalization_selection.h"
+#include "euler_vector_conversion.h"
+#include "object_attachment.h"
+#include "simulation_entity_create.h"
+#include "unit_weapon_queries.h"
+#include "unit_requests.h"
+#include "simulation_objects.h"
+#include "swarm.h"
+#include "actor_object_knowledge.h"
+#include "aim_assist_and_behavior_choice.h"
+#include "prop_tracking_and_hazards.h"
+#include "dynamic_firing_points.h"
+#include "actor_state_and_controls.h"
+#include "command_scripts.h"
+#include "swarm_sse.h"
+#include "actor_movement.h"
+#include "actor_aim_and_gaze.h"
+#include "actor_firing_update.h"
+#include "ai_assault_and_references.h"
+#include "biped_platform_contact.h"
+#include "moving_platform_velocity.h"
+#include "actors_sse.h"
+#include "random_fraction.h"
+#include "game_time_conversion.h"
+#include "weapons.h"
 
 /* The actor faces along a, aims along b and looks along c. */
 struct s_actor_reset_view_x
@@ -144,8 +193,6 @@ struct s_actor_point_group
 	byte field_1c[0x50 - 0x1c];
 };
 
-bool game_is_team_hostile(short first, short second);
-
 // Moves the search on to the next clump. Returns NULL after the last one and while the AI is not active.
 PRIVATE __forceinline s_actor_point_group *actor_point_next_group(s_actor_point_request *request)
 {
@@ -257,9 +304,6 @@ void actor_radius_iterator_initialize(s_actor_point_request *request, short mode
 	request->index = NONE;
 }
 
-long character_vitality_settings_get(long index);
-real vector3f_normalize_get_length(vector3f *vector);
-
 struct s_actor_impulse_view
 {
 	byte field_0[0x18];
@@ -330,8 +374,6 @@ done:
 	return result;
 }
 
-short actor_behavior_find_level(long owner_index, short type);
-
 // Reports a nonzero aim direction only with a firing target, a tracked prop at threat level 7 or
 // higher and an active combat group (type 14). The helpers stay out of line here to match the
 // original's code.
@@ -381,8 +423,6 @@ struct s_ai_periodic_view
 	short second_maximum;
 	bool second_used;
 };
-
-bool actor_can_update_path_location(long actor_index);
 
 // Each update goes to at most one actor per tick. Its wait must exceed half a second and the longest
 // eligible wait left over from the previous tick. While actor_can_update_path_location is false,
@@ -516,11 +556,6 @@ struct s_unit_control_view
 };
 
 struct s_unit_control_input;
-class c_simulation_world_state;
-void unit_control_state_set_defaults(s_unit_control_input *state);
-void unit_apply_control_state(long object_index, void *control);
-void __stdcall unit_set_active(long unit_index, bool active);
-void simulation_world_set_actor_control(c_simulation_world_state *world, long actor_index, const dword *state);
 
 // A player-controlled unit takes actor controls only if the local player assignments allow it.
 // The simulation also gets the controls if the unit has an entry, simulation is running and the
@@ -567,17 +602,6 @@ struct s_actor_object_sample
 	dword location[2];
 	vector3f velocity;
 };
-
-long character_general_settings_get(long index);
-void actor_sample_object_motion(long object_index, s_actor_object_sample *sample);
-void swarm_refresh_actor_motion(long index);
-void unit_get_body_marker_position(long unit_index, point3f *position);
-long object_get_controlling_parent(long object_index);
-long __stdcall unit_find_usable_weapon(long object_index, long *holder_index);
-void *actor_get_character_weapon_settings(long actor_index, long key);
-void object_get_facing_vector(long object_index, vector3f *forward);
-real normalize2d(point2f *vector);
-real unit_get_combat_strength(long object_index);
 
 
 /* Caches the unit's motion, body marker zone test, vehicle role, flight and airborne states,
@@ -744,14 +768,6 @@ struct s_actor_child_limit_view
 	short limit;
 };
 
-long actor_resolve_object_prop(long object_index, long actor_index, bool create);
-long prop_tracking_ensure(long actor_index, long prop_ref_index, short mode);
-void actor_force_prop_update(long actor_index, long prop_ref_index);
-void actor_react_to_attacker(long actor_index, long prop_ref_index, vector3f const *direction);
-short ai_player_index_get(long player_index);
-void unit_animation_channel_blend_set(long object_index, short channel, real value, real time);
-bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
-
 // The actor tracks damage by attacker, counting one fifth of player damage and all other damage.
 // Positive damage adds to the actor's total. Requests for line 3 must be more than a second apart.
 // Damage type 11 can make the actor flee from attached projectiles.
@@ -900,39 +916,7 @@ void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long pl
   vocalization_request(0xbe, actor_get(actor_index)->unit_index, *(long *)(player + 0x2c), NONE, NONE, 0);
 }
 
-long character_vitality_settings_get(long character_index);
-long character_general_settings_get(long character_index);
-void object_set_vitality_limits(long unit_index, real *body, real *shield);
-void __stdcall unit_strip_weapons(long unit_index);
-bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode);
-short unit_give_grenades(long unit_index, short type, short count);
-struct s_effect_owner;
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall object_new_from_placement(void *creation);
-void __stdcall object_request_deletion(long object_index);
-void *character_grenade_settings_get(long character_index, short key);
-struct s_squad_starting_location;
-union vector2f;
-struct s_swarm_placement;
-struct s_path_node_position;
 struct s_unit_request;
-long __stdcall swarm_create_from_placement(long character_index, s_swarm_placement const *placement);
-void squad_get_character_substitution_chance(long character_index, short mode, bool *enabled, bool *forced, real *value);
-bool squad_roll_character_substitution(short squad_index, real probability);
-long __stdcall actor_create_with_swarm_support(long entry_index, long squad_index, long unit_index, long perception_index, bool flag);
-long __stdcall actor_initialize_unit_controller(long entry_index, long squad_index, long unit_index, bool flag);
-long actor_choose_character_variant(long tag_index);
-point3f *path_point_get_world_position(s_path_node_position const *point, point3f *out);
-void yaw_pitch_get_forward_and_up(vector3f *forward, vector3f *up, vector2f const *rotation);
-void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
-real vector3f_normalize_get_length(vector3f *vector);
-point3f *object_get_world_position(long object_index, point3f *position);
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
-void object_hide_or_show(long object_index, bool flag);
-bool unit_request_dispatch(long unit_index, s_unit_request *request);
-void simulation_unit_begin_actor(long index);
-void __stdcall swarm_delete(long perception_index);
-void actor_initialize_unit_loadout(long primary_tag, long character_index, long unit_index, long secondary_tag, short grenade_type);
 
 // Returns the actor index for a new unit or swarm, or NONE. With substitute set, the squad can
 // follow a chain of character replacements. Placement weapons and grenades override squad defaults.
@@ -1158,33 +1142,11 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 	}
 }
 
-bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long type,
-	long prop_index, long unknown, long reference_index);
-
 extern long g_ai_current_actor_index;
-void actor_behavior_stamp_running(long actor_index);
 void actor_schedule_periodic_updates(long actor_index);
-void actor_refresh_sight_and_memory(long actor_index);
-void actor_update_squad_reassignment(long actor_index);
-void __stdcall dynamic_firing_points_update_actor(long actor_index);
-void actor_assess_combat_situation(long actor_index);
-void actor_assess_friendly_fire_risk(long actor_index);
-void actor_update_timers(long actor_index);
-void command_script_update_queue(long actor_index);
-void __stdcall actor_behavior_run_decision_step(long actor_index);
-void actor_behavior_current_update44(long actor_index);
 void actor_reset_unit_controls(long actor_index);
-void actor_behavior_current_update48(long actor_index);
-void __stdcall swarm_update(long actor_index);
-void command_script_apply_controls(long actor_index);
-void actor_update_movement(long actor_index);
-void actor_update_looking(long actor_index);
-void __stdcall actor_update_weapon_fire(long actor_index);
 void actor_apply_unit_controls(long actor_index);
-void ai_assault_update();
-void actor_remove_and_adjust_drops(long actor_index);
 bool actor_can_update(long actor_index);
-void actor_refresh_movement_state(long actor_index);
 
 // Runs one actor for a tick: what it knows, its decisions and its behaviors, then its swarm, or the movement,
 // aim and fire of its unit. An actor that actor_can_update has turned down (+0x6) does nothing.
@@ -1336,10 +1298,6 @@ struct s_actor_position_state
 	byte unknown41[0x60 - 0x41];
 	short field60;
 };
-bool actor_change_activation(long actor_index, bool active);
-bool biped_has_stable_support(long unit_index);
-bool object_get_platform_velocity(long object_index, vector3f *velocity, bool required);
-void swarm_apply_impulse(long perception_index, vector3f const *velocity);
 
 // Spawns an actor at the given point in the dead unit's squad and activates it immediately if unsquadded.
 // For swarms, mode requests a creature count (default 3 for nonpositive values). If the dead biped
@@ -1402,15 +1360,6 @@ void __stdcall actor_on_projectile_attached(long object_index, long actor_index)
 	if (*(real *)(g_tag_instances[object->definition_index & 0xffff].bytes + 0xd0) > 0.0f)
 		actor_update_object_knowledge(*actor_reference, object_index, 4, NONE, NONE, NONE);
 }
-
-void __stdcall object_prepare_for_freeing(long object_index, bool flag);
-void __stdcall object_free_with_children(long object_index, bool flag);
-void __stdcall object_request_deletion(long object_index);
-void __stdcall swarm_delete(long index);
-void actor_remove_and_adjust_drops(long actor_index);
-bool actor_update_bsp_locations(long actor_index);
-void squad_remove_actor(long actor_index, bool keep_count);
-void actor_add_to_unassigned_list(long actor_index);
 
 // Decides whether the actor is updated this tick and keeps the answer at +0x6. A swarm actor whose swarm is
 // gone is removed. An actor that has no place in the structure BSP now loaded leaves its squad for the list
@@ -1489,16 +1438,6 @@ void c_actor_removal::actor_remove_with_objects(bool preserve)
 }
 
 #include "actor_shared_records.h"
-real random_draw_fraction(dword *seed);
-long game_time_seconds_to_ticks(real seconds);
-void *character_grenade_settings_get(long character_index, short key);
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
-void __stdcall unit_force_buttons_for_ticks(long unit_index, long ticks, long flags);
-void weapon_set_ammunition_fraction(long weapon_index, real fraction);
-void weapon_assign_ammunition_per_magazine(long weapon_index, short const *rounds);
-void __stdcall actor_release_and_unlink(long actor_index, bool value);
-long actor_find_active_weapon(long actor_index);
-void *actor_get_current_weapon_settings(long actor_index);
 
 /* Adjusts weapon and grenade drops before unlinking the actor and counts a casualty in its clump.
    A dying unit with a weapon drop timer running may keep both primary triggers down (0x210000)

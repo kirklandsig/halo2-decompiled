@@ -3,6 +3,7 @@
 // reference-counted base and the two filter interfaces that have destructors.
 #include "counted_reference_objects.h"
 #include "pair_filter_class.h"
+#include "havok_collision_filter_destruction.h"
 
 class c_havok_referenced_query_filter : public c_reference_object
 {

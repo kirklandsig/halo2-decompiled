@@ -9,12 +9,11 @@
 #include "main_globals.h"
 #include "party_and_match_sessions.h"
 #include <string.h>
-
-extern bool g_fonts_loaded;
-extern bool g_disc_error_active;
-extern bool g_main_map_unload_requested;
-extern bool g_main_map_change_pending;
-extern dword g_main_map_change_request_time;
+#include "font_table_startup.h"
+#include "disc_error_overlay.h"
+#include "main_requests.h"
+#include "string_append.h"
+#include "font_character_loading.h"
 
 struct s_font_directories
 {
@@ -28,14 +27,6 @@ char const *g_font_cache_directory = g_font_disc_and_cache_directories.cache;
 char const *g_font_disc_directory = g_font_disc_and_cache_directories.disc;
 /* The table language is NONE until font_table_get_name checks the disc. Zero selects the default table. */
 long g_font_active_locale = NONE;
-
-bool fonts_copy_to_utility_drive(void);
-char *font_table_get_name(char *buffer, long buffer_size);
-char *string_append_suffix(char *string, char const *suffix);
-void font_header_load(long font_index, char const *name, bool wait);
-void font_cache_initialize(void);
-void font_cache_pixels_initialize(void);
-void network_session_manager_reset(void);
 
 /* Gets the next token of a string and ends it in place, or NULL if there is none. next is set to the text
    after it. */

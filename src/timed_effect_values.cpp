@@ -5,8 +5,8 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "timed_effect.h"
-
-real timed_effect_get_value(long index);
+#include "timed_effect_values.h"
+#include "render_filters_and_visibility.h"
 
 /* Moves a timed value from where it is now to a new value over duration seconds. With a duration of 0 the
    start value is set as well, because timed_effect_get_value uses it when the times are equal.

@@ -3,10 +3,9 @@
 
 #include "descriptor_callbacks.h"
 #include "convex_hull_shape.h"
+#include "havok_rounded_shape_types.h"
 
 extern descriptor_callback const g_havok_convex_hull_callback_table[6];
-struct s_havok_rounded_shape_type;
-extern s_havok_rounded_shape_type g_havok_rounded_shape_type;
 
 struct s_havok_convex_hull_type
 {

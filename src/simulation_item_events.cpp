@@ -14,6 +14,29 @@
 #include <string.h>
 #include <xmmintrin.h>
 
+#include "simulation_item_events.h"
+#include "record_pool.h"
+#include "simulation_entity_object.h"
+#include "simulation_relevance.h"
+#include "string_format_and_virtual_memory.h"
+#include "simulation_position_encoding.h"
+#include "simulation_player_control_encoding.h"
+#include "bitstream_reading_and_writing.h"
+#include "bitstream_vectors.h"
+#include "map_tags_and_load_progress.h"
+#include "projectiles.h"
+#include "game_engine_scoreboard.h"
+#include "simulation_entity_identifier.h"
+#include "simulation_event_senders.h"
+#include "devices.h"
+#include "unit_object_type.h"
+#include "object_surface_lighting.h"
+#include "weapons.h"
+#include "object_nodes_access.h"
+#include "matrix_products.h"
+#include "effect_instances.h"
+#include "vector_basis_and_quaternion.h"
+
 /* The one object of each entity type and event kind. simulation_definitions_register gives them their
    numbers. */
 c_item_type g_simulation_entity_item;
@@ -764,10 +787,6 @@ void c_weapon_type::v11(long a, long b, long c)
 	*(long *)c = result;
 }
 
-void simulation_write_position(s_bitstream *stream, real const *position, long bits, bool keep_inside);
-void simulation_read_position(s_bitstream *stream, real *position, long bits);
-void scenario_object_name_encode(long object_name, s_bitstream *stream);
-
 /* For an Assault bomb, kind selects the detonation effect (0) or return effect (1) from the
    multiplayer globals. */
 struct s_weapon_effect_payload
@@ -948,7 +967,6 @@ struct s_z_projectile_effect_payload
  real secondary_direction[3];
  word material_index;
 };
-void bitstream_write_direction(s_bitstream *stream, vector3f const *direction);
 
 // @retail 0xa1670
 void c_projectile_effect_event::v9(long a, void const *data, s_bitstream *stream)
@@ -997,7 +1015,6 @@ bool c_game_engine_event::v10(long a, void *data, s_bitstream *stream)
  return true;
 }
 
-real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction);
 extern short g_surface_material_none;
 
 // Without flag 4 the material is none and the normal points up.
@@ -1024,14 +1041,6 @@ bool c_projectile_effect_event::v10(long a, void *data, s_bitstream *stream)
  return true;
 }
 
-struct s_effect_owner;
-__declspec(noinline) void *cache_tag_get_in_group(long group_tag, long tag_index);
-void projectile_spawn_detonation_effect(long definition_index, point3f const *point, vector3f const *normal,
- s_effect_owner const *owner, bool attached, bool airburst);
-void projectile_play_detonation_sound(long definition_index, point3f const *point, vector3f const *forward);
-void projectile_play_material_effects(long effects_index, point3f const *point, vector3f const *direction,
- s_effect_owner const *owner, short index, vector3f const *normal);
-
 // Plays the effects and sounds that the flags ask for, unless the definition is not a projectile (group tag
 // 0x70726f6a). Always returns true.
 // @retail 0xa17d0
@@ -1051,8 +1060,6 @@ bool c_projectile_effect_event::v11(long a, long const *entities, long c, void c
  }
  return true;
 }
-
-void game_engine_boot_player(long player_index);
 
 /* Gives the full index, with the salt, of the player at an absolute index. The result is false when the
    index is out of range or no player is there. */
@@ -1172,8 +1179,6 @@ bool c_game_engine_event::v11(long a, long const *entities, long c, void const *
  return result;
 }
 
-real simulation_position_get_relevance(s_relevance_observers const *observers, point3f const *position, real maximum_distance);
-
 // Rates the event by the position in its data (+4), as it has no entities.
 // @retail 0xa1600
 real c_projectile_effect_event::v7(long a, long b, long c)
@@ -1216,11 +1221,6 @@ struct s_z_fire_payload
  long identifier;
  long attachment;
 };
-void simulation_write_relative_position(s_bitstream *stream, long bits, real const *position);
-void simulation_read_relative_position(s_bitstream *stream, long bits, real *position);
-void simulation_write_aim_target(s_z_blend_state const *state, s_bitstream *stream);
-bool simulation_read_aim_target(s_bitstream *stream, s_z_blend_state *state);
-void simulation_write_entity_identifier(long identifier, s_bitstream *stream);
 
 // A slot of NONE identifies a shot from the weapon itself. The node and relative position describe
 // an immediate attachment. The weapon can also have a lock target separate from the unit's aim.
@@ -1279,17 +1279,6 @@ bool c_weapon_fire_event::v10(long a, void *data, s_bitstream *stream)
  }
  return result;
 }
-
-bool unit_request_by_type(long unit_index, long type);
-void simulation_event_send_weapon_reload(long unit_index);
-void device_touched_by_unit(long device_index, long unit_index);
-bool __stdcall unit_put_away_hand_weapon(long unit_index, short hand, bool flag);
-__declspec(noinline) void *cache_tag_get_in_group(long group_tag, long tag_index);
-void projectile_play_impact_effects(long definition_index, real scale_a, real scale_b, vector3f const *direction,
-    point3f const *point, vector3f const *normal, word index, bool attached, long object_index,
-    long node_index, bool alternate);
-void projectile_attach_at_impact(long projectile_index, long object_index, short node_index,
-    point3f const *point, vector3f const *forward);
 
 /* The event checks the object type before reading the data through this header. */
 struct s_z_event_header
@@ -1450,16 +1439,6 @@ bool c_weapon_drop_event::v11(long a, long const *entities, long c, void const *
     return false;
 }
 
-bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index, bool *modes);
-void unit_set_aim_and_look(long unit_index, vector3f *direction);
-void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel);
-void weapon_barrel_begin_recovery(long weapon_index, short barrel);
-void __stdcall weapon_fire_pending_barrels(long weapon_index);
-transform4x3f *object_nodes_get(long object_index, long *count);
-point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *result);
-long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
-extern vector3f *g_real_math_up3d;
-extern vector3f *g_real_math_down3d;
 /* The unit stores an object index for its aim target. The event carries an entity identifier instead. */
 struct s_object_relevance_source
 {

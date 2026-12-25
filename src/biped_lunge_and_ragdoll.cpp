@@ -14,6 +14,21 @@
 #include <math.h>
 #include <string.h>
 
+#include "render_light_setup.h"
+#include "fullscreen_passes.h"
+#include "moving_platform_velocity.h"
+#include "trigger_volumes.h"
+#include "object_transforms.h"
+#include "havok_world.h"
+#include "object_attachment.h"
+#include "simulation_entity_create.h"
+#include "object_memory_and_update.h"
+#include "http_connection.h"
+#include "matrix4x3.h"
+#include "matrix_products.h"
+#include "polygon_clip_and_projection.h"
+#include "impacts.h"
+
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
@@ -76,9 +91,6 @@ struct s_ease_output
 	byte unknown04[8];
 	vector3f position;
 };
-
-real vector3f_normalize_get_length(vector3f *v);
-real magnitude3d(vector3f const *v);
 
 /* In this view of s_biped_physics_output, direction is the support normal. */
 struct s_direction_rotation_input
@@ -160,7 +172,6 @@ struct s_ease_input
 	vector3f reference_velocity;
 };
 
-bool platform_get_velocity(long object_index, vector3f *velocity);
 void biped_lunge_step(s_ease_state *s, bool update, vector3f *a, point3f *b,
 	s_ease_output *out, real dt, vector3f *d, vector3f *q, point3f *pos);
 
@@ -600,7 +611,6 @@ struct s_volume_list_view
  long count;
  short *volumes;
 };
-bool trigger_volume_contains_object(long object_index, long trigger_volume_index);
 
 // Tests an object against one kill volume per tick, so a result of false says nothing about the others. The
 // tick and the object's index choose the volume. Volumes that are switched off are skipped.
@@ -628,13 +638,6 @@ bool kill_volume_is_object_inside(long object_index)
 
 struct s_havok_component;
 void havok_component_rigid_bodies_activate(s_havok_component *component);
-bool object_get_platform_velocity(long object_index, vector3f *velocity, bool definition_flag_required);
-void object_store_velocities(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity, bool skip_update);
-void havok_object_set_velocity(long object_index, void *linear, void *angular, bool force);
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-void object_wake_with_parents(long object_index);
-void object_request_late_update(long object_index);
-void __stdcall object_physics_add_to_world(long object_index);
 
 // Releases a fallen biped from its platform. If its body left the physics world for the ride, it
 // returns with the platform's velocity at the biped's position when that velocity is available.
@@ -684,14 +687,6 @@ void __stdcall biped_ragdoll_detach_platform(void *physics, long object_index)
 #include "object_default_placement.h"
 #include "object_queries.h"
 #include <float.h>
-struct s_small_index;
-short havok_component_main_body_index(s_small_index const *data);
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
-void matrix4x3_invert(transform4x3f const *matrix, transform4x3f *inverse);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-real vector3f_normalize_or_default(vector3f *vector, vector3f const *fallback);
 bool havok_component_any_rigid_body_active(s_havok_component *component);
 
 /* In this view of s_havok_component_element48, direction is the contact normal. */
@@ -870,10 +865,6 @@ counters_done:
 #include "havok_components.h"
 #include "vector_magnitudes.h"
 #include <xmmintrin.h>
-extern real g_havok_contact_margin;
-void havok_component_rigid_body_point_velocity_get(vector3f *velocity, long rigid_body_index, s_havok_component *component, point3f const *point);
-void __stdcall havok_object_rebuild_component(long object_index, dword flags);
-bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excluded_component, long filter);
 
 class c_havok_sphere_shape : public c_a
 {

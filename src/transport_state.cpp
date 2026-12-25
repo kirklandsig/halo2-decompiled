@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "transport_state.h"
 
 // Tells whether the transport layer is set up and its network libraries are running.
 // @retail 0x8d7c0

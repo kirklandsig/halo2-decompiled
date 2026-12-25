@@ -6,6 +6,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "simulation_objects.h"
+#include "simulation_update_minimum_size.h"
 
 class c_game_engine_entity_definition;
 

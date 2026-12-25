@@ -11,15 +11,13 @@
 #include "vector2f_products.h"
 #include <math.h>
 #include <xtl.h>
+#include "vector_basis_and_quaternion.h"
+#include "vector_dominant_axis.h"
 
 inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out);
 
 /* The cached region is NONE until the first query. */
 long g_console_cached_region = -1;
-
-void quaternion_make_unit(quaternionf *q);
-void quaternion_product(quaternionf const *a, quaternionf const *b, quaternionf *out);
-short vector3f_get_dominant_axis(vector3f const *v);
 
 // Returns the short letter code of a language (1 to 8), or an empty string for any other number.
 // @retail 0x11cb00

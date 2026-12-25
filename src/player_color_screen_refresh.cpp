@@ -12,8 +12,8 @@
 #include "user_interface_lists.h"
 #include "ui_widget_base.h"
 #include "window_channels.h"
-
-void model_widget_show_player(c_ui_model_view *widget, dword const *appearance, long type);
+#include "settings_and_options_screens.h"
+#include "record_pool.h"
 
 /* A screen that edits the profile settings. It keeps a copy of them to restore. */
 class c_profile_setting_screen : public c_screen_with_menu

@@ -8,6 +8,7 @@
 #include "network_qos.h"
 #include <xtl.h>
 #include <string.h>
+#include "record_pool.h"
 
 /* Each entry in g_transport_and_bandwidth_globals.qos_attempts occupies eight bytes. The transport sets
    g_transport_and_bandwidth_globals.are_qos_attempts_available once the pool is ready. */

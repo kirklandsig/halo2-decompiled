@@ -2,9 +2,7 @@
 // The hull uses its local bounding box to compute transformed bounds. The hull radius and
 // the collision tolerance both expand the resulting box.
 #include "convex_hull_shape.h"
-
-void __cdecl havok_box_compute_bounds(const __m128 *matrix, const __m128 *extent,
-	const __m128 *center, float expansion, __m128 *output);
+#include "havok_box_bounds.h"
 
 // @retail 0x2fd8a0
 void c_shape_array_members::get_bounds(const __m128 *matrix, float tolerance, __m128 *output) const

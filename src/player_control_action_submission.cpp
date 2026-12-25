@@ -4,6 +4,10 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "network_message_types.h"
+#include "player_control_action_submission.h"
+#include "player_control_action_builder.h"
+#include "simulation_world_and_updates.h"
+#include "local_player_lookup.h"
 
 class c_simulation_world_state;
 struct s_1870a0
@@ -16,9 +20,6 @@ struct s_player_control_world_view
     byte field_0[8];
     long state;
 };
-void __stdcall player_control_build_action(long acting_player_index, real frame_seconds, real elapsed_seconds, s_player_action *action);
-void simulation_world_submit_local_actions(c_simulation_world_state *world, s_player_action *actions, dword mask);
-long player_get_index(long local_player_index);
 
 // Each mask bit marks a user with an action. Actions are still built when the simulation is halted
 // or the world state is zero, but neither case allows submission. frame_seconds measures real time

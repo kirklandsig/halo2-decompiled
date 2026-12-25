@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
+#include "main_requests.h"
 
 struct s_player_profile;
 struct s_player_profile_controller_view
@@ -30,7 +31,6 @@ struct s_player_slot_profile_view
 };
 
 void __stdcall player_slot_change_profile(long index, s_player_profile *profile, long profile_index);
-void main_request_profile_save(void);
 
 #pragma inline_depth(0)
 // Turns inverted look on or off in the profile of the first local player and asks for the profile to be

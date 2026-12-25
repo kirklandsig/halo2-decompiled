@@ -75,4 +75,10 @@ void sound_stream_set_envelope(s_sound_stream *stream, real attack, real release
 void sound_stream_update(s_sound_stream *stream);
 void sound_stream_release_chunks(s_sound_stream *stream);
 
+class c_wma_codec;
+class c_pcm_codec;
+
+extern c_wma_codec g_sound_stream_wma_codec;
+extern c_pcm_codec g_sound_stream_pcm_codec;
+
 #endif

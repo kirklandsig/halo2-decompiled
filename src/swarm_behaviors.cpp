@@ -9,6 +9,13 @@
 #include "ai_object_iterators.h"
 #include "actor_shared_records.h"
 #include "ai_clumps.h"
+#include "swarm_behaviors.h"
+#include "character_tag_accessors.h"
+#include "actor_behavior_x87.h"
+#include "actor_props.h"
+#include "actor_behavior_take_cover.h"
+#include "simulation_entity_create.h"
+#include "ai_clump_iterators.h"
 
 /* What the scatter behavior keeps in its slot. started is set once all creatures have got away; from then on
    timer counts the ticks. */
@@ -35,11 +42,6 @@ s_record_pool *g_swarms;
 
 short g_actor_behavior_swarm_done = -1;
 short g_actor_behavior_swarm_continue = -2;
-
-void *actor_get_character_swarm_settings(long actor_index);
-short actor_behavior_find_level(long owner_index, short type);
-s_actor_object_observation *prop_state_get_by_index(long prop_ref_index);
-short __stdcall actor_behavior_target_priority(long actor_index);
 
 short __stdcall actor_behavior_swarm_scatter_priority(long actor_index);
 short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *slot, bool active);
@@ -383,8 +385,6 @@ struct s_swarm_creature_body_claim
 	short body_marker_side;
 };
 
-point3f *object_get_world_position(long object_index, point3f *result);
-
 // Finds the one of a body's two markers that points up. facing is set if it is the first, 0xf0005b4. Returns
 // false if neither does.
 // @retail 0x2566c0
@@ -459,10 +459,6 @@ bool prop_ref_is_usable_body(long prop_ref_index)
 	}
 	return result;
 }
-
-struct s_node_view;
-void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
-s_node_view *actor_advance_contact_walk(s_iterator *iterator);
 
 // With AI active and at most 13 active actors, chooses the unclaimed usable body whose upward marker
 // is closest to the actor. It assigns the free creature nearest the body's origin and returns done

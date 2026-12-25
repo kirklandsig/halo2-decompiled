@@ -13,27 +13,20 @@
 #include "online_message_entries.h"
 #include "xbox_live_message_send_screen.h"
 
-struct s_message;
-void screen_parameters_initialize(s_message *message, word a, dword *id, short b, long c, long d, long e);
-void window_manager_get_target_player(s_window_manager_target_player *settings);
-struct s_window_manager_text;
-const char *window_manager_get_target_gamertag(s_window_manager_text *text);
-void ui_play_sound(long sound);
-void virtual_keyboard_open(long controller, long type, word *name, long maximum_count);
-void unicode_string_copy(word *destination, const word *source, long maximum_count);
-void parse_text_substitutions(word *string, long maximum_length);
-bool online_is_logged_on();
-bool player_slot_can_use_voice(long index);
-bool voice_data_is_wave(const long *data, long size);
-bool voice_port_can_talk(long port);
-long online_task_poll(long task_index);
-void online_message_block_initialize(s_state_block *block);
-void online_message_block_set_text(s_state_block *block, const wchar_t *text);
-void online_message_block_set_values(s_state_block *block, long value210, long value214, long value20c);
-void online_message_block_free(s_state_block *block);
-long online_message_send_to_users(s_state_block *block, long controller_index, XUID const *recipients, long recipient_count);
-long online_message_send_to_gamertag(s_state_block *block, long controller_index, const char *gamertag);
-c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *parameters);
+#include "menu_screens.h"
+#include "screen_parameters.h"
+#include "window_manager.h"
+#include "ui_drawing_and_resources.h"
+#include "screen_text_entry.h"
+#include "unicode_characters.h"
+#include "user_interface_text_parser.h"
+#include "online_tasks.h"
+#include "player_slot_state.h"
+#include "network_voice.h"
+#include "online_message_entry.h"
+#include "online_messages.h"
+#include "voice_message_record_screen.h"
+#include "record_pool.h"
 
 /* the voice message being recorded: its size in bytes, its data and its length in milliseconds, which the
    voice recording screen fills in */

@@ -7,6 +7,13 @@
 #include "havok_components.h"
 #include "havok_reference.h"
 #include <new>
+#include "havok_world_creation.h"
+#include "havok_collision_dispatch.h"
+#include "havok_component_insertion.h"
+#include "impacts.h"
+#include "havok_world_body_access.h"
+#include "havok_growable_array.h"
+#include "havok_contact_speed_limiter.h"
 
 class c_havok_world_allocator
 {
@@ -67,8 +74,6 @@ struct s_havok_axis_sweep_arrays
  s_havok_array boxes;
  s_havok_array axis_endpoints[3];
 };
-struct s_havok_collision_dispatcher;
-void havok_register_collision_agents(s_havok_collision_dispatcher *dispatcher);
 struct s_havok_island_collision_view;
 class c_havok_island_listener
 {
@@ -101,15 +106,9 @@ public:
 extern hkWorld *g_physics_simulation_world;
 extern c_havok_reference_counted *g_havok_island_listener;
 extern c_havok_reference_counted *g_havok_overlap_listener;
-extern byte *g_havok_component_listener;
-extern byte g_havok_swept_collision_enabled;
-extern real g_havok_contact_margin;
 byte g_havok_contact_threshold_enabled = 1;
 byte g_havok_island_listener_enabled = 1;
 real g_havok_contact_penetration_limit = -0.009840000420808792f;
-byte *__fastcall havok_world_get_fixed_body(hkWorld *world);
-void __cdecl havok_array_set_capacity(void *array, long capacity, long element_size);
-void __cdecl havok_contact_speed_limiter_create(hkWorld *world);
 
 PRIVATE __forceinline void havok_array_reserve(s_havok_array *array, long required, long element_size)
 {

@@ -9,6 +9,16 @@
 #include "simulation_event_dispatch_and_controls.h"
 #include <xtl.h>
 #include <string.h>
+#include "matchmaking_gather.h"
+#include "matchmaking_join.h"
+#include "matchmaking_hopper.h"
+#include "matchmaking_hopper_list.h"
+#include "network_session_codecs.h"
+#include "network_session_host_and_peers.h"
+#include "network_session_client.h"
+#include "online_session_and_ratings.h"
+#include "party_and_match_sessions.h"
+#include "team_balancing.h"
 
 struct s_surface_description;
 struct s_match_player_list;
@@ -64,35 +74,6 @@ struct s_session_variant
 	byte unknown000[0x59c];
 	long maximum_wait;
 };
-
-void matchmaking_follow_leader(c_session_state *state);
-s_surface_description *matchmaking_hopper_get(long index);
-long matchmaking_hopper_get_maximum_imbalance(s_surface_description *hopper);
-long matchmaking_hopper_get_start_delay(s_surface_description *hopper, long player_count);
-bool matchmaking_hopper_has_teams(s_surface_description *hopper);
-long matchmaking_hopper_maximum_party_team(s_surface_description *hopper);
-long matchmaking_hopper_minimum_party_team(s_surface_description *hopper);
-bool matchmaking_hopper_has_party_teams(s_surface_description *hopper);
-long matchmaking_hopper_maximum_team_size(s_surface_description *hopper);
-long matchmaking_hopper_get_team_count(s_surface_description *hopper);
-bool matchmaking_hopper_is_party_limited(s_surface_description *hopper);
-bool matchmaking_session_rate_players(c_network_game_session *session, s_matchmaking_ratings *ratings);
-bool network_session_players_match(c_network_game_session *party, c_network_game_session *match);
-long network_session_get_maximum_players(c_network_game_session *session);
-long network_session_find_player(c_network_game_session *session, const dword *identity);
-bool network_session_members_ready(c_network_game_session *session, dword *unready_mask);
-bool online_round_create_id(unsigned __int64 *round_id);
-bool network_session_host_set_id49f0(c_network_game_session *session, const s_session_id *round_id);
-bool network_session_host_set_data49cc(c_network_game_session *session, const dword *progress);
-void session_property_value_set_kind2(s_session_property_value *property, long seconds_left);
-void session_property_value_set_kind3(s_session_property_value *property, long seconds_left);
-bool matchmaking_is_round_registered(c_session_state_matchmaking *state);
-bool balance_teams_by_count(long team_count, long team_limit, bool flag_parties, long flag_min, long flag_max,
-	bool by_party, long player_count, long const *groups, long *imbalance);
-bool balance_teams(long team_count, long team_limit, bool flag_parties, long flag_min, long flag_max,
-	bool by_party, long player_count, long const *groups, long const *levels, bool optimize, long *teams);
-void matchmaking_assign_teams(c_session_state_matchmaking *state, long hopper_index,
-	const s_match_player_list *players, const long *team_indices);
 
 /* The network clock measures both waits in milliseconds. */
 static inline long network_session_time_since(long time)

@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok sends plain error messages to the error handler installed by the game.
 #include "havok_text_stream.h"
+#include "havok_error_report.h"
 
 class c_havok_error_handler_interface
 {

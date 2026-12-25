@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "visibility_object_lists.h"
 
 /* A list of found items. In the flags, 0x1000 lets the light shine on the item and 0x2000 lets the item cast
    a shadow (visibility_pack_entry_flags). One place of the list always stays free. */

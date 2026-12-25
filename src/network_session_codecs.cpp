@@ -14,6 +14,14 @@
 #include "player_team_colors.h"
 #include <xtl.h>
 #include <string.h>
+#include "network_qos.h"
+#include "transport_random.h"
+#include "bitstream_reading_and_writing.h"
+#include "player_configuration_checks.h"
+#include "matchmaking_hopper_list.h"
+#include "network_session_host_and_peers.h"
+#include "team_balancing.h"
+#include "network_session_membership.h"
 
 struct s_xnet_registry_entry
 {
@@ -25,9 +33,6 @@ struct s_xnet_registry_entry
 
 /* A random identifier must differ from the first eight zero bytes of g_network_empty_identifier. */
 const byte *g_transport_zero_identifier = g_network_empty_identifier;
-
-void qos_release(long handle);
-void transport_get_random_bytes(long count, byte *buffer);
 
 /* The probe pool and the online task list share this virtual memory allocator. */
 extern const void *g_virtual_memory_allocator;
@@ -380,8 +385,6 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *part)
 		}
 	}
 }
-
-bool player_appearance_is_valid(s_player_appearance *appearance);
 
 // A zero color or model code decodes to NONE. The emblem indices and flags use their stored values.
 // @retail 0x7efa0
@@ -807,7 +810,6 @@ void matchmaking_session_encode(s_bitstream *stream, const s_session_description
 }
 
 #include "game_variant_validation.h"
-bool game_variant_validate_or_reset(s_game_variant *variant);
 
 #define SESSION_READ_RANGE(destination, type, maximum) \
 	{ \
@@ -962,26 +964,6 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 #include "network_session_records.h"
 #include "session_states.h"
 #include "matchmaking_hopper.h"
-
-long matchmaking_hopper_lowest_matched_rating(long count, s_surface_description *variant);
-long matchmaking_hopper_maximum_party_size(s_surface_description *variant);
-long matchmaking_hopper_get_minimum_players(s_surface_description *variant);
-long matchmaking_hopper_get_player_capacity(s_surface_description *variant);
-bool matchmaking_hopper_is_party_limited(s_surface_description *variant);
-long matchmaking_hopper_get_maximum_imbalance(s_surface_description *variant);
-long network_session_get_maximum_players(c_network_game_session *session);
-bool balance_teams_by_count(long team_count, long maximum_team_size, bool flag_parties, long minimum,
-	long maximum, bool use_parties, long player_count, const long *parties, long *imbalance);
-bool balance_teams_can_add(long extra_count, long team_count, long maximum_team_size, bool flag_parties,
-	long minimum, long maximum, bool use_parties, long maximum_imbalance, long player_count, const long *parties);
-
-struct s_session_summary;
-long session_summary_get_machine_highest_value(s_session_summary *summary, long machine_index);
-long matchmaking_hopper_get_team_count(s_surface_description *variant);
-long matchmaking_hopper_minimum_party_team(s_surface_description *variant);
-long matchmaking_hopper_maximum_party_team(s_surface_description *variant);
-bool matchmaking_hopper_has_teams(s_surface_description *variant);
-bool matchmaking_hopper_has_party_teams(s_surface_description *variant);
 
 struct s_ratings_summary
 {

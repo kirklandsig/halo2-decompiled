@@ -5,6 +5,8 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
+#include "weapon_holder.h"
+#include "object_queries.h"
 
 /* A barrel of a weapon. state: 0 idle, 1 firing, 2 recovering, 3 in the last part of the recovery. timer
    counts the ticks since the last shot, time the shots of the burst, and rate is the firing level from 0 to 1.
@@ -195,8 +197,6 @@ long weapon_get_inventory_slot(long object_index)
 	}
 	return result;
 }
-
-s_object *object_try_get(long object_index, dword type_mask);
 
 // Gets the unit that controls the weapon, or -1: the gunner of the unit that carries it, or that unit itself.
 // If the carrier passes the control on, the unit that it is attached to takes its place. The volatile read

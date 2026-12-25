@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "saved_game_storage.h"
 #include <xtl.h>
+#include "saved_game_file_lock.h"
 
 void sound_system_update_while_waiting(void);
 

@@ -6,8 +6,13 @@
 #include "data_array.h"
 #include "screen_widgets.h"
 #include "ui_widget_base.h"
-
-long record_pool_previous_used(s_record_pool *data, long datum_index);
+#include "list_widget_navigation.h"
+#include "record_pool_previous.h"
+#include "record_pool.h"
+#include "camera_scripting_view.h"
+#include "ui_drawing_and_resources.h"
+#include "widget_groups.h"
+#include "hud_message_display.h"
 
 typedef long (__stdcall *datum_step_proc)(s_record_pool *data, long datum_index);
 
@@ -276,9 +281,6 @@ long __stdcall datum_previous(s_record_pool *data, long datum_index)
 	}
 	return result;
 }
-
-long data_last_index(s_record_pool *data);
-void ui_play_sound(long sound);
 
 static inline c_ui_widget *list_item_step(c_ui_widget *item, long step)
 {
@@ -558,10 +560,6 @@ bool list_item_set_table_text(c_ui_item_list *list, c_ui_widget *item, s_list_it
 	return result;
 }
 
-struct s_widget_group_definition;
-void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition *group, s_widget_point *point);
-void widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds);
-
 /* Removing a row resets the remaining rows to the first records in the pool.
    The focus test runs after removal, so a detached list entry has no screen and fails the test.
    This skips the transfer of focus to the next row, the previous row or the list itself. */
@@ -692,9 +690,6 @@ bool list_item_is_before_focus(c_ui_item_list *list, c_ui_widget *item)
 	}
 	return result;
 }
-
-struct s_item_list;
-void delegate_broadcast_argument(s_item_list *list, long a);
 
 /* Focus handlers receive a pointer to a temporary copy of the item's datum index.
    Empty rows send no notification. */

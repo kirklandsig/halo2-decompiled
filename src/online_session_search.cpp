@@ -14,12 +14,16 @@
 #include <xonline.h>
 #include <string.h>
 #include <stdlib.h>
+#include "online_session_search.h"
+#include "network_session_codecs.h"
+#include "array_sort.h"
+#include "online_match_attributes.h"
+#include "online_matchmaking.h"
+#include "session_channel_observer.h"
+#include "matchmaking_hopper.h"
+#include "matchmaking_hopper_list.h"
 
 #define MAXIMUM_SEARCH_RESULTS 50
-
-void online_task_close(long task_index);
-long online_task_new_if_logged_on(void);
-void qos_release(long handle);
 
 /* This block belongs to the network heap. */
 static inline void free_block(void *block)
@@ -131,15 +135,12 @@ struct s_search_session
 	long value;
 };
 
-bool transport_title_address_update(void);
-
 #define FLOOR(n, floor) ((n) < (floor) ? (floor) : (n))
 #define CEILING(n, ceiling) ((n) > (ceiling) ? (ceiling) : (n))
 #define SEARCH_LONG(object, offset) (*(long *)((byte *)(object) + (offset)))
 #define SEARCH_FLAG(object, offset) (*(bool *)((byte *)(object) + (offset)))
 
 typedef bool (__stdcall *t_search_compare)(void const *, void const *, void const *);
-void array_quicksort(void *elements, unsigned long count, unsigned long element_size, t_search_compare compare, void const *context);
 
 struct s_long7
 {
@@ -157,9 +158,6 @@ struct s_match_result_data
 	DWORD private_open;
 	s_long7 properties;
 };
-
-void online_match_properties_from_attributes(s_long7 *out, const __int64 *in);
-long online_match_search(s_range_input const *input);
 
 // A lookup returns the first session and its slot counts even if the seven properties cannot be read.
 // @retail 0x90160
@@ -249,8 +247,6 @@ struct s_qos_target
 	XNKEY key;
 	XNADDR xna;
 };
-
-long qos_lookup(long kind, long count, long bits_per_second, s_qos_target *targets);
 
 struct s_match_session_id_view
 {
@@ -378,9 +374,6 @@ bool session_search_seen(s_session_search *search, XNKID const *id)
 	return seen;
 }
 
-struct s_online_match_result;
-void online_match_search_get_results(long task_index, s_online_match_result *output, word *capacity);
-
 // Sessions seen in earlier queries still count toward the total but cannot become candidates.
 // @retail 0x902b0
 void session_search_collect_results(s_session_search *search)
@@ -444,12 +437,6 @@ void session_search_mark_seen(s_session_search *search, s_search_result *result)
 		}
 	}
 }
-
-struct s_session_message_values;
-bool matchmaking_session_decode_buffer(byte const *data, long size, s_session_message_values *values);
-long network_clock_now(void);
-bool qos_is_complete(long handle);
-long qos_target_status(long handle, long index);
 
 // A failed probe or unreadable reply marks the session as seen. When the batch finishes,
 // the search clears any outstanding target indices so those candidates can be probed again.
@@ -884,11 +871,6 @@ start_query:
 end_search:
 	search->state = 0;
 }
-
-struct s_surface_description;
-s_surface_description *matchmaking_hopper_get(long index);
-long matchmaking_hopper_maximum_party_size(s_surface_description *variant);
-long matchmaking_hopper_lowest_matched_rating(long count, s_surface_description *variant);
 
 /* The search reads these fields of s_surface_description from matchmaking_hopper.h. */
 struct s_matchmaking_hopper_view

@@ -2,10 +2,9 @@
 // Swept shapes share a type descriptor derived from the rounded shape descriptor.
 #include "descriptor_callbacks.h"
 #include "havok_swept_shape.h"
+#include "havok_rounded_shape_types.h"
 
 extern descriptor_callback const g_havok_swept_shape_callback_table[6];
-struct s_havok_rounded_shape_type;
-extern s_havok_rounded_shape_type g_havok_rounded_shape_type;
 
 struct s_havok_swept_shape_type
 {

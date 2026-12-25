@@ -5,6 +5,12 @@
 #include "havok_components.h"
 #include "bit_vector.h"
 #include <string.h>
+#include "havok_component_model_bodies.h"
+#include "animation_frame_motion.h"
+#include "physics_model_body_groups.h"
+#include "havok_component_body_creation.h"
+#include "havok_growable_array.h"
+#include "havok_component_constraints.h"
 
 struct s_physics_node_matrices;
 struct s_section_lists;
@@ -55,12 +61,6 @@ struct s_havok_node_body_groups
  struct { char field_0[64]; long field_40; } field_4[257];
 };
 
-bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
-s_section_lists *physics_model_build_node_section_lists(s_section_lists *lists, long object_index, bool all_sections);
-bool havok_component_build_model_body(s_havok_component *component, s_physics_model_owner *owner, char const *motion_kinds,
- bool uses_sweep, long node_index, long *highest_level, dword *visited_nodes, s_physics_body_groups *body_groups, s_havok_model_body_result *result);
-void __cdecl havok_array_set_capacity(void *array, long capacity, long element_size);
-void havok_component_rigid_body_add(hkRigidBody *body, s_havok_component *component, byte const *body_indices, long body_count, bool records_impacts);
 void havok_component_select_main_body(s_havok_component *component, s_physics_model_owner *owner);
 
 /* Lists bodies by node for the object's active region permutations only. */
@@ -147,8 +147,6 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
  }
  return highest_level;
 }
-
-void __stdcall havok_component_build_constraints(s_havok_component *component, s_physics_model_owner *owner);
 
 /* Uses the first model body in each group to pick the main body. A group without a node wins,
    otherwise the lowest node index wins. A lone body without a node sets is_single_root_body

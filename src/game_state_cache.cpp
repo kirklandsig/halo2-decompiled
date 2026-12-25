@@ -10,13 +10,10 @@
 #include "game_state_cache.h"
 #include <xtl.h>
 #include <string.h>
-
-extern char const g_game_state_cache_path_template[];
-
-char *string_format_bounded(char *buffer, long size, const char *format, ...);
-long texture_cache_borrow_memory_with_timeout(long type, long size, long user_data, long update, long release);
-void texture_cache_take_back_block(long address);
-void sound_system_update_while_waiting(void);
+#include "version_compatibility.h"
+#include "string_format_and_virtual_memory.h"
+#include "texture_cache_bitmaps.h"
+#include "sound_playback.h"
 
 /* the path of a cache file, with the number of its slot */
 char const *g_game_state_cache_path_format = g_game_state_cache_path_template;

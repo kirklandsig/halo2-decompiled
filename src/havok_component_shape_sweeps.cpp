@@ -6,6 +6,11 @@
 #include "havok_components.h"
 #include "havok_reference.h"
 #include <new>
+#include "havok_component_shape_sweeps.h"
+#include "havok_convex_shape_test.h"
+#include "havok_swept_shape_creation.h"
+#include "impacts.h"
+#include "havok_collision_dispatch.h"
 
 struct s_extent_bounds
 {
@@ -57,11 +62,6 @@ public:
  c_physics_shape_list(c_havok_reference_counted **shapes, long count);
 };
 class hkShape;
-class c_havok_swept_shape;
-bool havok_shape_is_convex(hkShape const *shape);
-real __stdcall havok_shape_get_dimensions(c_extent_shape *shape, real *minimum, real *maximum);
-c_havok_swept_shape *havok_shape_create_swept_child(long wrapped_shape, void *owner_body, real speed_threshold);
-extern real g_havok_contact_margin;
 
 struct s_havok_transformed_child
 {
@@ -156,8 +156,6 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
   result = (c_extent_shape *)havok_shape_create_swept_child((long)shape, owner_body, speed_threshold);
  return result;
 }
-
-extern byte g_havok_swept_collision_enabled;
 
 struct s_havok_sweep_body_view
 {

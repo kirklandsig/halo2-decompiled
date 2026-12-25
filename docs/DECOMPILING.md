@@ -512,6 +512,11 @@ must still match.
   `typedef char assert_x[(cond) ? 1 : -1];` (the compiler has no
   `static_assert`). Name a member `unknownNN` (its hex offset) only when
   nothing reads it.
+- **Declarations:** what other files use is declared once, in the header of
+  the file that defines it (`src/foo.cpp` has `include/foo.h`), with its
+  calling convention written out. Include that header where you use it. A
+  header brings the types it needs (`<stddef.h>` for `wchar_t`: this compiler
+  has none of its own) and names a type that it only passes on.
 - **Files:** group a subsystem's functions in one file named after it, and
   move a function only into a file with the same `@flags`. The checker finds
   each function by its `@retail` marker, so a function moves with its marker.

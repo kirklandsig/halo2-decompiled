@@ -33,6 +33,81 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "unit_object_type.h"
+#include "unit_animation_control.h"
+#include "unit_seat_entry_animation.h"
+#include "object_transforms.h"
+#include "object_base_type.h"
+#include "damage.h"
+#include "biped_physics_reset.h"
+#include "object_deletion.h"
+#include "biped_airborne.h"
+#include "simulation_entity_create.h"
+#include "unit_actions.h"
+#include "simulation_objects.h"
+#include "weapons.h"
+#include "object_creation.h"
+#include "items.h"
+#include "unit_animation_layers.h"
+#include "character_tag_accessors.h"
+#include "player_interaction.h"
+#include "actor_lifecycle.h"
+#include "ai_unit_damage.h"
+#include "unit_script_queries.h"
+#include "unit_action_status.h"
+#include "unit_animation_access.h"
+#include "weapon_magazine_busy.h"
+#include "object_memory_and_update.h"
+#include "player_hints.h"
+#include "simulation_event_senders.h"
+#include "player_lifecycle.h"
+#include "equipment.h"
+#include "hud_messages.h"
+#include "object_baked_lighting.h"
+#include "player_request_state.h"
+#include "character_motion_and_contacts.h"
+#include "unit_request_dispatch.h"
+#include "http_connection.h"
+#include "collision_queries.h"
+#include "matrix_products.h"
+#include "camera_effects.h"
+#include "device_position_snap.h"
+#include "breakable_surface_destruction.h"
+#include "unit_eye_position.h"
+#include "vector_angle_and_perpendicular.h"
+#include "object_attachment.h"
+#include "location_queries.h"
+#include "object_velocity_change.h"
+#include "render_light_setup.h"
+#include "bipeds.h"
+#include "vehicles.h"
+#include "matrix4x3.h"
+#include "vector_basis_and_quaternion.h"
+#include "game_time_and_random.h"
+#include "hs_game_evaluators.h"
+#include "ai_vehicle_events.h"
+#include "havok_component_insertion.h"
+#include "animation_state.h"
+#include "ai.h"
+#include "game_allegiances.h"
+#include "game_loop.h"
+#include "unit_weapon_queries.h"
+#include "material_impact_response.h"
+#include "unit_spoken_lines.h"
+#include "view_projection_and_weather.h"
+#include "unit_active_camouflage.h"
+#include "juggernaut.h"
+#include "polygon_clip_and_projection.h"
+#include "motion_smoothing.h"
+#include "unit_weapon_zoom.h"
+#include "ai_unit_death.h"
+#include "sound_play_requests.h"
+#include "quaternion_and_segment_math.h"
+#include "biped_lunge_and_ragdoll.h"
+#include "clamped_arccosine.h"
+#include "direction_quantization.h"
+#include "game_engine_defaults.h"
+
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
 /* what a unit's aim is locked on, and how strongly for each hand: the end of its control input
@@ -337,67 +412,23 @@ struct s_unit_child_iterator
 struct s_damage_object;
 
 void unit_create_starting_weapons(long unit_index);
-void __stdcall vehicle_update_driver_and_gunner(long vehicle_index);
 bool unit_rides_third_person_seat(long unit_index);
 bool __stdcall unit_update_control_input(long unit_index);
 bool __stdcall unit_update_weapon_control(long unit_index);
 bool __stdcall unit_update_aim_and_look(long unit_index);
 bool unit_fade_rider_presence(long unit_index);
 bool unit_update_damage_timers(long unit_index);
-void unit_dialogue_spoken_line_advance(long unit_index);
 void unit_update_team(long unit_index);
 void unit_camouflage_update(long unit_index);
 void unit_update_light_toggle(long unit_index);
-bool unit_animation_is_seat_entry(long unit_index);
-void object_refresh_cluster_record(long object_index);
-void object_list_update(long object_index, bool add, long delta);
-void object_restore_damage_state(long object_index);
-void biped_on_reanimation(long arg_159e6d_2);
-void __stdcall object_request_deletion(long object_index);
-void unit_remove_weapon_from_slot(long unit_index, long slot_index, long mode, bool flag);
-bool biped_is_airborne(long object_index);
-bool unit_request_dispatch(long unit_index, s_unit_request *request);
 void unit_empty_weapon_slots(long unit_index);
-void simulation_entity_mark_changed(long index, dword mask);
 void unit_find_best_seat(long unit_index, long vehicle_index, long *object_index, short *seat_index, short *priority,
 	real *distance, bool *flag);
 bool unit_get_acceleration_frame(long unit_index, transform4x3f *matrix, s_unit_camera_data *camera);
-void unit_action_interrupt(long unit_index, long type);
-void unit_animation_stop_overlays(long unit_index);
-void simulation_unit_remove_player(long unit_index);
-bool simulation_unit_set_player(long unit_index, long player_index);
-void simulation_unit_release_actor_slot(long unit_index);
-bool simulation_unit_assign_actor_slot(long unit_index, long index);
-bool weapon_can_dual_wield(long weapon_index);
-bool unit_request_by_type(long unit_index, long type);
-struct s_effect_owner;
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall object_new_from_placement(void *data);
-void weapon_magazine_set_rounds(long weapon_index, short rounds_loaded, short magazine_index, short rounds_total);
-void item_take_out_of_inventory(long object_index);
-void item_set_owner_unit(long object_index, long a);
 void unit_toss_object(long unit_index, long name, long object_index, real scale);
-short weapon_get_next_zoom_level(long weapon_index, short field_240);
-bool weapon_has_zoom(long weapon_index);
-bool unit_animation_get_current_names(long object_index, long *first, long *second);
-void object_wake_with_parents(long object_index);
 bool vehicle_seat_accepts_approach(long vehicle_index, long unit_index, short seat_index, point3f const *position,
 	vector3f const *forward);
-long character_vitality_settings_get(long index);
 void unit_camouflage_switch(long unit_index, bool start);
-void player_reset_weapon_selection(long player_index);
-short __stdcall unit_find_next_weapon_slot(long unit_index, long state_name, short slot, short direction);
-bool weapon_has_ammunition(long weapon_index);
-bool actor_get_movement_direction(long actor_index, void *unknown);
-void item_attach_to_unit_marker(long weapon_index, long unit_index, long parent_marker_name, long marker_name);
-void ai_on_unit_damaged(long object_index, long unknown2d0, word unknown2c8, real unknown2cc, long a, bool b);
-bool unit_has_weapon_definition(long unit_index, long definition_index);
-bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode);
-void item_put_in_inventory(long weapon_index);
-bool unit_action_active(long unit_index, long action_type);
-byte unit_animation_supports_weapon(long unit_index, long unknown, long state_name, long action_name);
-bool weapon_magazine_is_busy(long weapon_index, long magazine_index);
-bool unit_animation_seek(long object_index, real time, bool from_end);
 
 /* who is responsible for damage */
 struct s_damage_owner
@@ -469,25 +500,9 @@ struct s_damage_report
 	long reaction_type;
 };
 
-extern s_damage_owner const *g_damage_owner_none;
-void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const *owner, bool notify_parent, bool unknown);
-void object_mark_shield_depleted(long object_index);
 void __stdcall unit_on_death(long unit_index, long object_index, point3f const *point, bool knocked, bool force);
-void __stdcall object_refresh_nodes_and_bounds(long object_index);
 bool __stdcall unit_play_damage_reaction(long unit_index, long type, short value, point2f const *direction);
-void player_hint_on_grenade_pickup(long player_index);
-void simulation_object_mark_changed(long object_index, dword mask);
-void simulation_event_send_pickup_grenade(long unit_index, long definition_index);
-long unit_get_player_index(long unit_index);
-void equipment_play_object_pickup_sound(long equipment_index);
-extern bool g_campaign_modifiers_active[16];
 struct s_game_allegiance_globals;
-extern s_game_allegiance_globals *g_game_allegiance_globals;
-bool bit_vector_has_bit(const dword *flags, long bit);
-struct s_time_entry;
-struct s_player_request_globals;
-extern s_player_request_globals *g_player_request_globals;
-void player_request_history_record(s_time_entry *entries, short a, byte b);
 
 /* The handlers of a type of request to a unit; g_unit_request_definition_table holds them by type. The types
    used here are, for the first and the second hand: 0, 1 and 0xa, 0xb reload, 2 to 7 and 0xc to 0x11 play an
@@ -506,53 +521,8 @@ struct s_unit_request_definition
 	t_unit_request_end_proc interrupted;
 };
 
-extern s_unit_request_definition *g_unit_request_definition_table[60];
-point3f *object_get_world_position(long object_index, point3f *result);
-struct s_small_index;
-short havok_component_main_body_index(const s_small_index *data);
 bool havok_component_rigid_body_keyframed(long rigid_body_index, s_havok_component *component);
-struct s_vehicle_ray;
-bool __stdcall collision_point_is_inside_solid(long flags, s_vehicle_ray const *ray, long ignore_object_index, long ignore_unit_index);
-extern const long g_unit_seat_entry_animation_table[5];
-bool unit_animation_get_start_matrix(long unit_index, long state_name, long action_name, long a, transform4x3f *matrix, bool flag);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-void game_engine_register_objective(long object_index, short value);
-void __stdcall camera_effects_on_damage(long team, long definition_index, void *a, void *b, long c, real d, real e, bool f);
-void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner);
-void device_snap_position(long device_index, real value);
-void breakable_surface_try_shatter(long unknown3c, long unknown59, s_damage_event *data, long unknown50);
-void unit_get_eye_position(long unit_index, point3f *position);
-real unit_vector3f_angle_between(vector3f const *a, vector3f const *b);
-void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-void object_detach_from_parent(long object_index);
-long point_raise_into_structure(long object_index, point3f *point);
-void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
-	s_location const *location, bool unknown);
-void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
-bool object_root_is_in_clusters(long object_index);
-void __stdcall object_relink_attached_lights(long object_index, long a, long b, long c, bool d);
-real vector3f_normalize_get_length(vector3f *v);
-void __stdcall biped_get_aim_origin(point3f *point, long arg_159e6d_2, short mode, point3f const *origin,
-	vector3f const *forward, real const *offsets);
-void vehicle_get_ground_location(long vehicle_index, long *location, long *unknown3c0, point3f *point, long *unknown3c8,
-	long *unknown3cc);
-bool weapon_barrel_get_position(long weapon_index, short barrel_index, point3f *point);
 void unit_update_ride_acceleration(long unit_index);
-struct s_damage_report;
-bool unit_animation_has_action(long unit_index, long mode, long set);
-void biped_start_stun(long arg_159e6d_2);
-real unit_get_boost_fraction(long object_index);
-bool __stdcall weapon_get_function_value(long weapon_index, long name, real *value, bool *active);
-void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
-void matrix4x3_from_forward_and_up(transform4x3f *out, vector3f const *forward, vector3f const *up);
-extern vector3f *g_real_math_right3d;
-extern vector3f *g_real_math_down3d;
-void __stdcall object_attach_by_markers(long parent_index, long marker_name, long object_index, long a);
-void item_stand_upright(long object_index);
-void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
-void item_apply_impulse(vector3f const *impulse, long item_index, bool flag);
-point3f *object_get_center_of_mass(long object_index, point3f *result);
-bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, long ignore_unit_index);
 
 /* While is_switched_on is set, the end of the grace period alone cannot turn off a flashlight. */
 struct s_light_globals
@@ -563,48 +533,9 @@ struct s_light_globals
 	bool flag8;
 };
 
-extern s_light_globals *g_light_globals;
-void ai_vehicle_driver_changed(long vehicle_index);
-long havok_component_new(long object_index);
-void havok_component_delete(long component_index);
-void havok_component_build_for_object(long component_index);
-void havok_component_add_to_world(s_havok_component *component);
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 bool havok_component_find_clear_position(point3f *clear_position, s_havok_component *component, long rigid_body_index, long type, point3f const *target,
 	vector3f const *offset, s_location *location, real minimum_radius, real radius, bool allow_downward, point3f const *root_point,
 	long root_index);
-void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
-vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
-long object_get_controlling_parent(long object_index);
-bool collision_move_point_until_blocked(point3f const *from, point3f const *to, long ignore_object_index, long ignore_unit_index,
-	point3f *result);
-bool animation_can_request_mode(void *data, long mode);
-bool ai_unit_is_friendly_player(long unit_index, long actor_index, bool notify);
-bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, short seat_index, long *a, bool *b);
-bool game_is_team_hostile(short team_a, short team_b);
-bool game_is_distributed_client();
-void *actor_get_current_weapon_settings(long actor_index);
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
-struct s_collision_test_result;
-bool collision_trace_between_points(long flags, point3f const *point0, point3f const *point1, long ignore_object_index,
-	long ignore_unit_index, s_collision_test_result *result);
-s_location *object_get_root_location(long object_index, s_location *location);
-long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_index);
-short *object_resolve_damage_material(long object_index, short *material_type);
-struct s_globals_element;
-class c_surface_material_index;
-s_globals_element *global_material_get_by_index(c_surface_material_index index);
-bool weapon_prevents_driver_seat(long weapon_index);
-bool weapon_prevents_gunner_seat(long weapon_index);
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector, long ignore_object_index,
-	long ignore_unit_index, s_collision_test_result *result);
-bool object_memory_append(long object_index, long block_offset, short size, long a);
-void __stdcall unit_animation_reset(long unit_index);
-void unit_dialogue_choose_definition(long unit_index, long a);
-bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index, bool *modes);
-void simulation_event_send_pickup_weapon(long unit_index, long definition_index);
-real normalize2d(point2f *v);
-real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
 
 /* the result of unit_action_get_pose_mode, a struct to match the original's code */
 struct s_unit_action_state
@@ -612,70 +543,16 @@ struct s_unit_action_state
 	short value;
 	s_unit_action_state(short state) : value(state) {}
 };
-s_unit_action_state unit_action_get_pose_mode(long unit_index);
-bool unit_animation_play_hit_reaction(long unit_index, long type, short side, short value, bool *flag, short *side_out, short *value_out);
-void object_blend_node_orientations(long object_index, real seconds);
-bool weapon_cannot_be_put_away(long weapon_index);
-real unit_animation_get_event_time(long object_index);
-real unit_animation_get_elapsed_time(long object_index, real *duration);
-bool simulation_object_is_client_copy(long object_index);
-void __stdcall damage_destroy_object(long object_index);
-void unit_action_set_horizontal_facing(long unit_index, point2f const *facing);
-void __stdcall biped_on_death(long arg_159e6d_2, long object_index, point3f const *point, bool knocked);
-void player_set_unit(long player_index, long unit_index);
-void players_update_dead_flags(void);
-void actor_remove_and_adjust_drops(long actor_index);
-void unit_end_active_camouflage(long unit_index, real rate);
-void unit_dialogue_stop(long unit_index);
 
 /* the commands of a unit to a weapon it holds: the bits of input_commands in weapons.cpp */
 struct s_weapon_control_flags
 {
 	word bits;
 };
-void weapon_set_control_input(long weapon_index, s_weapon_control_flags value, real amount);
-bool weapon_has_infinite_ammunition(long weapon_index);
-long weapon_get_reserve_rounds(long magazine_index, long weapon_index, bool weapon_only);
-bool game_engine_player_has_infinite_ammunition(long player_index);
-bool game_engine_is_active(void);
-bool weapon_uses_heat(long weapon_index);
-void player_restrict_weapon_pickup_options(long player_index, long weapon_index, bool *modes);
-void weapon_request_animations(long weapon_index, long unit_index);
-struct s_juggernaut_globals;
-extern s_juggernaut_globals *g_juggernaut_globals;
-long unit_animation_is_weapon_raised(long unit_index);
-void unit_animation_raise_weapon(long unit_index, real time);
-long unit_animation_is_weapon_lowered(long unit_index);
-void unit_animation_lower_weapon(long unit_index, real time);
-bool __stdcall unit_animation_blocks_new_action(long unit_index);
-real vector3f_angle_between(vector3f const *a, vector3f const *b);
-real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback);
-void vector3f_turn_with_acceleration(vector3f *forward, vector3f const *target, real rate, vector3f *position, real max_angle, real scale);
-void object_request_late_update(long object_index);
 long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b,
 	point3f const *origin, vector3f const *direction);
-void game_engine_player_take_hit(long attacker_index, long player_index, bool flags);
-bool unit_dialogue_react_to_damage(long unit_index, bool a, real b, real c, long definition_index, bool hard);
-void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom);
-void ai_on_unit_killed(long unit_index, long attacker_index, short type, real amount);
-void ai_on_unit_damage_impulse(long unit_index, real shake, vector3f const *direction);
-void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
-	real const *limits, real arg_3097c5_2, real pitch_rate);
-bool __stdcall unit_animation_base_change(long unit_index, long mode, long weapon_class, long weapon_type, long set, real blend,
-	bool force, long flags);
-bool weapon_is_melee_weapon(long weapon_index);
-long object_get_root(long object_index);
-struct s_location;
 #include "impacts.h"
-void material_effects_play(long tag_index, long object_index, long index, long variant, c_surface_material_index material,
-	point3f const *point, vector3f const *forward, long effect_value, s_location const *location, real scale);
-long sound_play_on_node(long object_index, short value, point3f const *position, vector3f const *direction, real scale,
-	long tag_index);
 
-
-void damage_event_initialize(s_damage_event *data, long definition_index);
-void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short hit_region_index, short region_entry_index,
-	vector3f const *impact_normal);
 
 struct s_sound_label_play
 {
@@ -684,8 +561,6 @@ struct s_sound_label_play
 	real scale;
 	char const *variant;
 };
-
-long sound_play_at_marker_position(long object_index, s_sound_label_play const *play, long marker_name);
 
 /* Gives a new unit its starting weapons, requests the selected primary weapon (request 8) and finds
    its driver and gunner. */
@@ -4506,7 +4381,6 @@ static void unit_direction_from_angles(vector3f *direction, double yaw, double p
 #else
 static void unit_direction_from_angles(vector3f *direction, real yaw, real pitch);
 #endif
-vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *v);
 static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, vector3f const *v);
 static void unit_vector_to_frame(vector3f *out, transform4x3f const *frame, vector3f const *v);
 
@@ -4672,9 +4546,6 @@ void __stdcall unit_get_aim_origin(long unit_index, point3f *point, vector3f *ai
 	}
 	object_root_read_velocities(root_index, velocity, 0);
 }
-
-/* defined in biped_lunge_and_ragdoll.cpp */
-void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine);
 
 /* Rotates the actor's movement direction or the world's forward direction by wander_angle. Random changes
    to the turn rate favor turning back near 45 degrees from the actor's heading or slowing down near one
@@ -6549,8 +6420,6 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 	out->k = frame->up.k * v->k + frame->left.k * v->j + frame->forward.k * v->i;
 }
 
-real arccosine_clamped(real cosine);
-
 /* Turns a direction toward a desired one for one tick (rate, in seconds) within limits: the lowest and
    highest yaw, then pitch, in the frame if there is one. velocity is the axis times the speed and is kept
    from tick to tick. A yaw range of a full turn wraps around. */
@@ -6966,12 +6835,6 @@ typedef char unit_motion_position_check[offsetof(s_unit_motion, position) == 0x4
 typedef char unit_damage_size_check[sizeof(s_damage_event) == 0x88 ? 1 : -1];
 typedef char unit_damage_report_check[offsetof(s_damage_report, reaction_type) == 0x50 ? 1 : -1];
 
-long unit_animation_get_name(long object_index);
-long unit_animation_get_event_phase(long object_index, bool first);
-bool vehicle_is_performing_trick(long vehicle_index);
-bool unit_animation_allows_gunner(long unit_index);
-bool simulation_unit_is_local_on_client(long unit_index, long flag);
-void __stdcall simulation_event_request_melee_damage(long unit_index, struct s_unit_melee_hit const *hit, long damage_index);
 extern short g_surface_material_none;
 
 /* Updates controls and boost. When animations allow, the driver supplies movement and button bits 0 to 15.
@@ -7225,9 +7088,6 @@ struct s_unit_melee_collision
 	byte bsp_surface_flags[2];
 	short bsp_surface_index;
 };
-
-/* defined in direction_quantization.cpp */
-void direction_scale(vector3f const *vector, real scale, vector3f *out);
 
 /* The melee data of a weapon tag, at +0x1b0: the size of the box that a strike covers and, for each of four
    attacks, the damage to the victim (damage) and to the striker (response). The low 6 bits of seat_group are
@@ -7494,22 +7354,11 @@ struct s_unit_type_definition_view
 	byte unknown8c[0xc8 - 0x8c];
 };
 
-void __stdcall unit_clear_replicated_assignments(long object_index);
-void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_mask, long node_count,
-	real_quaternion_transform *transforms);
-void __stdcall unit_adjust_root_matrix(long unit_index, transform4x3f *matrix);
-void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, transform4x3f *nodes);
-void __stdcall unit_dialogue_adopt_sound(long unit_index, long definition_index, long playing_sound_index);
-void __stdcall callback_ignore_argument(dword value);
-struct s_object_base_type_definition;
-extern s_object_base_type_definition g_object_type_base;
-
 /* The unit type leaves this callback empty. */
 void __stdcall callback_ignore_three_arguments(long first_input, long second_input, long third_input)
 {
 }
 
-extern s_unit_type_definition_view g_object_type_unit;
 s_unit_type_definition_view g_object_type_unit =
 {
 	"unit",

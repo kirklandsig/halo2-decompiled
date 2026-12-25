@@ -10,15 +10,26 @@
 #include "window_channels.h"
 #include "online_y_menu_selected_player.h"
 
-void player_slot_get_online_user(long player, dword *out);
-void window_manager_set_menu_user(s_window_manager_e94 *value);
-bool window_manager_channel_window_in_use(long channel, long index);
-void friends_lists_create(long controller_index);
-void window_manager_get_target_player(s_window_manager_target_player *settings);
-void online_task_close(long task_index);
+#include "player_slot_online_status.h"
+#include "window_manager.h"
+#include "window_manager_events.h"
+#include "friends_and_clan_lists.h"
+#include "online_tasks.h"
+#include "online_messages.h"
+#include "record_pool.h"
+#include "unicode_string_format.h"
+#include "online_friends.h"
+#include "saved_game_localized_names.h"
+#include "unicode_strings.h"
+#include "online_presence.h"
+#include "online_session_search.h"
+#include "session_local_users.h"
+#include "party_and_match_sessions.h"
+#include "session_lobby.h"
+#include "level_catalog.h"
+#include "localized_definition_text.h"
+
 void qos_release(long handle);
-void friends_list_reset(bool dispose);
-bool online_messages_find_from(const XUID *sender, DWORD controller_index, long kind);
 
 /* The window manager's selected player, a player (type 1) or a friend (type 2);
    window_manager_get_target_player copies it out. */
@@ -52,8 +63,6 @@ static inline XUID *selection_get_xuid(s_name_request *selection)
 	return result;
 }
 
-void __stdcall window_manager_set_target_player(s_name_request *request, long mode);
-
 /* friends_lists_get_user combines the friend flags from online_friend_state_get_flags with clan
    invitation flags in bits 10 and 11. */
 struct s_friend_user_flags
@@ -67,8 +76,6 @@ struct s_friend_user_flags
 	dword has_outgoing_clan_invite : 1;
 	dword bits12 : 20;
 };
-
-void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *friend_record);
 
 struct s_friend_session_status;
 
@@ -102,12 +109,6 @@ public:
 	bool in_session;
 	long mode;
 };
-
-c_ui_screen *__stdcall y_menu_load_default_actions(s_screen_parameters *parameters);
-c_ui_screen *__stdcall y_menu_select_friend(s_screen_parameters *parameters);
-c_ui_screen *__stdcall y_menu_select_clan_member(s_screen_parameters *parameters);
-c_ui_screen *__stdcall y_menu_select_recent_player(s_screen_parameters *parameters);
-c_ui_screen *__stdcall y_menu_select_postgame_player(s_screen_parameters *parameters);
 
 /* The screen creates the friends and clan members lists itself, and disposes of them in its destructor,
    unless the window of channel 4 is in use. */
@@ -386,8 +387,6 @@ struct s_time_left
 	short session_seconds;
 };
 
-word *unicode_string_format(word *buffer, const word *format, ...);
-
 /* Formats a positive duration as hours and minutes. The local minutes holds hours and seconds holds
    the remaining minutes. Returns false if neither duration is positive. */
 // @retail 0x2b6db1
@@ -422,10 +421,6 @@ bool y_menu_format_time_left(s_time_left *time, c_widget *screen, word *result_s
 	return result;
 }
 
-dword online_friend_get_flags(XONLINE_FRIEND const *friend_);
-void online_friend_get_title_name(XONLINE_FRIEND const *friend_, wchar_t *name, short name_length);
-dword unicode_string_length_bounded(word const *text);
-
 // Shows the game title reported for a friend or a fallback status when no title is available.
 // @retail 0x2b635f
 void y_menu_show_friend_title(XONLINE_FRIEND const *friend_, c_widget *screen)
@@ -459,8 +454,6 @@ void y_menu_show_friend_title(XONLINE_FRIEND const *friend_, c_widget *screen)
     }
 }
 
-word *unicode_string_append(word *destination, word const *source, long maximum_count);
-
 /* online_friend_get_presence_status fills this layout. The type identifies the activity, including
    1 for menus and 5 for campaign. The state holds the lobby privacy setting plus one, or zero when
    unavailable. Both time fields use minutes. */
@@ -488,19 +481,7 @@ extern s_presence_name_cache g_online_presence_name_cache; /* online_presence_ca
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_window_manager_time_ms;
 #endif
-bool __stdcall presence_name_cache_find_team(void *, long, unsigned __int64 *, void *, unsigned __int64 *);
-void friends_lists_update();
-struct s_window_manager_text;
-const char *window_manager_get_target_gamertag(s_window_manager_text *);
-void ascii_string_to_unicode(const char *, word *, long);
-long online_task_poll(long);
-bool online_match_get_found_session(long, s_match_result_data *);
-long qos_lookup(long, long, long, s_qos_target *);
-bool qos_is_complete(long);
 bool session_description_decode_buffer(long, byte const *, void *);
-struct s_friend_presence_status;
-bool online_friend_get_presence_status(XONLINE_FRIEND const *, s_friend_presence_status *);
-bool online_title_is_this_title(DWORD);
 
 /* Shows the player's name, with the clan's name when it is known, and the detail rows. The details come in
    two steps: the task finds the friend's session, then a probe of its host (qos_handle) brings the
@@ -722,21 +703,7 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_window_manager_time_ms;
 #endif
-bool network_session_interface_has_user(XUID const *xuid);
-bool network_session_manager_session_unready();
-bool session_party_has_xuid(XUID const *xuid);
-long session_party_find_xuid(XUID const *xuid);
-bool session_leader_has_player(long player_index);
 long online_match_session_find(XNKID const *session_id);
-bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
-struct s_entry_b;
-struct s_entry_c;
-struct s_localized_name;
-struct s_localized_short_name;
-s_entry_b *level_find_campaign_definition(long key);
-s_entry_c *level_find_multiplayer_map(long key);
-wchar_t *localized_name_get(s_localized_name *definition);
-wchar_t *localized_short_name_get(s_localized_short_name *definition);
 
 PRIVATE __forceinline void show_friend_detail(c_label_widget_base **widgets, unsigned &row, word *text)
 {

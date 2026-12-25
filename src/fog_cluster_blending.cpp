@@ -7,6 +7,12 @@
 #include "vector_products.h"
 #include "globals.h"
 #include <string.h>
+#include "fog_cluster_blending.h"
+#include "scenario_fog_clusters.h"
+#include "fog_ramp_blending.h"
+#include "cluster_sky_fog.h"
+#include "color_conversion.h"
+#include "sound_level_constants.h"
 
 /* A cluster near the viewer and the fog it brings. source_kind is 0 for a fog too far away to count, 1 for no
    fog, 2 for a fog entry and 3 for a sky; source_index is the number of the entry or of the sky. If ramps
@@ -84,14 +90,6 @@ struct s_fog_cluster_blend_result
 	real bloom_and_gamma[4];
 	long flags;
 };
-
-long scenario_fog_clusters_find(long cluster_index, point3f const *point, s_fog_cluster_distance *clusters);
-long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fog_entry *output);
-long cluster_choose_fog_sky(s_palette_owner const *owner, long *palette_index);
-void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction, s_fog_accumulator *first, s_fog_accumulator *second, s_fog_accumulator *third);
-void fog_accumulate_layer_settings(real const *a, real const *b, real c0, real c1, real c2, real c3, real t, s_weighted_accumulator *acc);
-
-extern real const g_math_real_one;
 
 // The distance over which a fog fades if it sets none of its own, in world units.
 real g_fog_default_blend_distance = g_math_real_one;

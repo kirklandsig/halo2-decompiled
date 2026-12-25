@@ -6,6 +6,9 @@
 #include "slot_handler.h"
 #include "actor_firing_position_request.h"
 #include "firing_position_ownership.h"
+#include "actor_behavior_hold_position.h"
+#include "actor_path_movement.h"
+#include "ai.h"
 
 /* The state of the behavior. The start sets position mode 3 unless custom settings were given. */
 struct s_slot_05
@@ -158,11 +161,6 @@ s_slot_handler_1 g_actor_behavior_standby =
 	actor_behavior_choose_prioritized, 5, g_actor_behavior_standby_child_table
 };
 static c_slot_mask_initializer actor_standby_initialize_mask(g_actor_behavior_standby.head.mask, g_actor_behavior_standby_mask);
-
-bool squad_has_firing_position(long actor_index, s_reference reference, bool unknown);
-bool firing_position_is_in_history(long actor_index, s_reference reference);
-bool actor_is_following_path(long actor_index);
-real actor_get_arrival_radius(long actor_index);
 
 /* The same state without the header, as actor_behavior_hold_position_move reads it. */
 struct s_slot_05_data

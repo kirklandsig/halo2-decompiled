@@ -5,6 +5,11 @@
 #include <math.h>
 #include "base_definitions.h"
 #include "globals.h"
+#include "biped_object_callbacks.h"
+#include "render_light_setup.h"
+#include "game_subsystem_callbacks.h"
+#include "game_engine_defaults.h"
+#include "bipeds.h"
 
 struct s_dc_object
 {
@@ -72,8 +77,6 @@ struct s_dc_options
 	byte unknown00[0x1130];
 	long active_ragdoll_count;
 };
-
-real vector3f_normalize_get_length(vector3f *v);
 
 static inline s_dc_object *dc_object_get(long index)
 {
@@ -214,11 +217,3 @@ void __stdcall biped_stay_upright_on_move(long index, long unused, vector3f *a, 
 		}
 	}
 }
-
-void callback_empty();
-void __stdcall callback_ignore_argument(dword value);
-bool __stdcall biped_on_create(long biped_object_index, long a, long b);
-void __stdcall biped_place(long biped_object_index, byte const *placement);
-bool __stdcall biped_tick_movement_and_animation(long biped_object_index);
-void __stdcall biped_late_update(long biped_object_index);
-void __stdcall biped_on_physics_detached(long biped_object_index);

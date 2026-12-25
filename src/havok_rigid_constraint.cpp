@@ -3,7 +3,7 @@
 // Each setter registers the new body before releasing the old one.
 #include "havok_constraint_aggregate.h"
 #include "havok_constraint_entities.h"
-bool __cdecl havok_object_is_cache_resident(long value);
+#include "havok_reference.h"
 
 // A cached entity keeps its last reference.
 inline void havok_release_entity(void *entity)

@@ -7,6 +7,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "object_deletion.h"
 
 struct s_unit_equipment_view
 {
@@ -19,8 +20,6 @@ struct s_unit_equipment_header
 	byte unknown00[8];
 	s_unit_equipment_view *unit;
 };
-
-void __stdcall object_request_deletion(long object_index);
 
 static inline void carried_equipment_delete(long unit_index)
 {

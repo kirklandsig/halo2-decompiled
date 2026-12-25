@@ -7,6 +7,7 @@
 #include "network_voice.h"
 #include "physical_memory_stages.h"
 #include <string.h>
+#include "record_pool.h"
 
 c_physical_memory_source g_voice_physical_memory_source;
 
@@ -16,11 +17,6 @@ void *c_physical_memory_source::allocate(long size)
 {
 	return physical_memory_malloc_fixed(size, PAGE_READWRITE);
 }
-
-void voice_xhv_reset_masks(c_voice_xhv *xhv);
-void voice_xhv_reset_port_modes(c_voice_xhv *xhv);
-bool voice_xhv_create(c_voice_xhv *xhv);
-void voice_xhv_dispose(c_voice_xhv *xhv);
 
 // Picks the voice mode of a game stage: none for an offline campaign (stages 4 and 5), voice mail only for a
 // campaign while online (2 and 3), and the full voice chat otherwise (1). The full mode also gets a pool of

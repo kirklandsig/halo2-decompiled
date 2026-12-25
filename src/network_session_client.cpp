@@ -14,6 +14,17 @@
 #include "online_tasks.h"
 #include "window_channels.h"
 #include "dialog_screens.h"
+#include "network_session_membership.h"
+#include "network_session_host_and_peers.h"
+#include "record_pool.h"
+#include "network_session_leave_query.h"
+#include "session_channel_observer.h"
+#include "window_manager.h"
+#include "window_manager_events.h"
+#include "dialog_callbacks.h"
+#include "pause_game.h"
+#include "session_lobby.h"
+#include "online_session_search.h"
 
 #define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
 
@@ -31,12 +42,7 @@ struct s_session_summary
 
 	bool remove_machine(s_session_id *id);
 };
-long __stdcall session_summary_find_player(void *summary, long user);
-long session_summary_get_player_value(s_session_summary *summary, long player_index, long variant_index);
-long network_session_find_member(c_network_game_session *session, const s_session_member_identity *identity);
-void network_session_disband_member(c_network_game_session *session, long member_index);
 __declspec(noinline) long network_session_cancel_reservations(c_network_game_session *session, const s_session_id *id);
-bool network_session_host_set_summary(c_network_game_session *session, const s_session_summary *summary);
 
 /* Disbanding a member can shift indices, so the client looks up each remote member again by identity.
    States 6 through 8 skip disbanding. The client still cancels the machine's reservations and
@@ -296,7 +302,6 @@ void session_state_joining_check_target(c_session_state_joining *state_)
 	}
 }
 
-void online_task_close(long task_index);
 void qos_release(long handle);
 
 static inline void session_state_joining_reset(s_session_state_joining_view *state)
@@ -493,12 +498,6 @@ static inline long session_time_get(void)
 	return time;
 }
 
-void network_session_set_mode(c_network_game_session *session, long mode);
-bool network_session_parameters_set_mode(c_network_game_session *session, long mode);
-bool network_session_parameters_set_data5ddc(c_network_game_session *session, const s_parameters_part *data);
-bool network_session_id_differs(c_network_game_session *session, const s_parameters_part *part);
-long network_clock_elapsed(long time);
-
 // Once the target session is live, the host gives the party the signal to transfer and starts the timer.
 // @retail 0x6f9d0
 void session_state_joining_request_host_mode(c_session_state_joining *state_)
@@ -665,14 +664,6 @@ bool network_session_build_game_roster(c_network_game_session *session)
 	return result;
 }
 
-void window_manager_sign_out();
-void window_manager_reset_all_windows();
-bool __stdcall dialog_callback_dashboard_network_configuration(long controller);
-bool __stdcall dialog_callback_sign_out_to_main_menu(long controller);
-bool __stdcall pause_game_quit_confirmed(long controller);
-void network_session_check_tracking(c_network_game_session *session);
-void network_session_close(c_network_game_session *session);
-
 static inline bool session_dialog_is(c_ui_screen *screen, long id)
 {
  bool result = false;
@@ -720,10 +711,6 @@ void online_connection_lost_leave_sessions(void)
  }
 }
 
-struct s_session_join_request;
-long network_session_evaluate_join_request(c_network_game_session *session, const s_session_join_request *request);
-bool network_session_reply_join_request(c_network_game_session *session, long address, const s_session_join_request *request, long reason);
-
 // A nonzero reason rejects every waiting request. With zero, the session evaluates each request
 // separately. The client removes each request after sending its reply.
 // @retail 0x6dc60 standard
@@ -743,8 +730,6 @@ void __stdcall session_client_answer_all_requests(c_session_client *client, long
   request = next;
  }
 }
-
-long session_lobby_get_mode(void);
 
 // A lost link follows the online sign-out path when a logon task exists. During a system link
 // multiplayer game, it closes the party and match and shows a separate warning.
@@ -791,10 +776,7 @@ struct s_qos_target
  XNADDR xna;
 };
 #include "network_qos.h"
-bool online_match_get_found_session(long task_index, s_match_result_data *result);
 long online_match_session_find(XNKID const *session_id);
-long qos_lookup(long kind, long count, long bits_per_second, s_qos_target *targets);
-bool qos_is_complete(long handle);
 bool session_description_decode_buffer(long size, const byte *data, void *description);
 
 PRIVATE __forceinline bool qos_result_decode_description(const s_qos_result *qos, s_session_description *out)
@@ -985,8 +967,6 @@ void session_state_joining_reserve_for_party(c_session_state_joining *self)
   volatile long unused = value;
  }
 }
-
-bool network_session_players_match(c_network_game_session *session, c_network_game_session *other);
 
 // Each peer joins with its own local players. The host waits for every party player to appear
 // in the target session and fails the join if the transfer takes too long.

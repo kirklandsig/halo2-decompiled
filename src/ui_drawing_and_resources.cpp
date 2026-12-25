@@ -12,6 +12,22 @@
 #include "dialog_screens.h"
 #include <string.h>
 
+#include "ui_definition.h"
+#include "localized_string_tables.h"
+#include "render_device.h"
+#include "cached_language.h"
+#include "sound_permutation_playback.h"
+#include "sound_play_requests.h"
+#include "record_pool.h"
+#include "bitmap_tag_lookups.h"
+#include "player_slot_state.h"
+#include "window_manager.h"
+#include "loading.h"
+#include "game_options_defaults.h"
+#include "game_time_and_random.h"
+#include "main_map_resources.h"
+#include "render_filters_and_visibility.h"
+
 #pragma intrinsic(memset)
 
 /* Each UI sound slot references a sound tag. */
@@ -63,10 +79,6 @@ struct s_sound_play
 	byte *set;
 };
 
-struct s_ui_globals_definition;
-s_ui_globals_definition *ui_definition_get(void);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-
 /* The UI globals reference the string list used by ui_definition_get_string. */
 struct s_user_interface_globals_strings
 {
@@ -89,13 +101,6 @@ struct s_bitmap_group_view
 };
 
 struct D3DTexture;
-D3DTexture *bitmap_request_texture(s_bitmap_view *bitmap, real priority);
-long language_get_current(void);
-struct s_sound_definition;
-short sound_pitch_range_next_permutation(short set_index, s_sound_definition const *definition);
-struct s_sound_label_play;
-long sound_play_nonspatial_with_label(s_sound_label_play const *play);
-long sound_play_nonspatial(real scale, long tag_index);
 
 /* Copies a string from the user interface globals' string list; the buffer gets an empty string if there is
    none. */
@@ -205,9 +210,6 @@ void ui_play_sound(long sound)
 		}
 	}
 }
-
-struct s_bitmap_element;
-s_bitmap_element *bitmap_tag_get_sequence_bitmap(long group_index, short sequence_index, short frame_index);
 
 /* The UI globals supply the cursor bitmap tag. */
 struct s_user_interface_globals_cursor
@@ -357,9 +359,6 @@ struct s_machine_address
 	byte bytes[6];
 };
 
-struct s_profile_record;
-void player_slot_get_session_record(long index, dword *xuid, s_profile_record *record);
-
 /* Each signed-in local player occupies 0xe4 bytes in the session player array. */
 struct s_local_player_entry
 {
@@ -429,13 +428,6 @@ struct s_game_options
 	s_local_player_entry players[16];
 	byte unknown_end[0x1118 - 0x2d4 - 16 * sizeof(s_local_player_entry)];
 };
-
-struct s_entry_a;
-s_entry_a *window_manager_get_campaign_map();
-long map_location_progress_get(char const *map_name);
-void game_options_set_defaults(s_game_options *options);
-dword random_seed_generate(void);
-void main_request_map_change(s_game_options const *options);
 
 /* Starts the campaign map chosen in the menus with the players signed in on this machine, on a split screen
    if there are more than one. Does nothing until the map is in the cache (map_location_progress_get returns
@@ -604,9 +596,6 @@ void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 }
 
 struct s_screen_point { short x, y; };
-void immediate_draw_begin_screen();
-void immediate_draw_line_strip(color4f const *color, s_screen_point const *points, short count);
-void immediate_draw_finish();
 
 // Projects the corners of a rectangle at one depth and draws its outline.
 // @retail 0x235d69
@@ -670,8 +659,6 @@ struct s_interface_draw_request
 	short mode;
 	byte unknown96[2];
 };
-
-void __stdcall interface_quad_draw(void const *request, void const *vertices);
 
 /* Draws a part of an image in a rectangle of the screen, if the image's texture is loaded. The scales are 1,
    so the texture coordinates are used as they are. */
