@@ -19,7 +19,8 @@ from measures.words import measurement_faults
 from runner import ROOT
 from runner.facts import TAGS
 from runner.screens import POOL_DATA
-from tests.common import check, read_file, replaced
+from runner.source_numbers import source_in_numbers
+from tests.common import check, place_read, read_file, replaced
 from tests.made_up import PlayedGame, walking_sticks
 
 
@@ -243,17 +244,16 @@ def the_seat_a_player_is_offered_is_read():
 
     def text(*path):
         return read_file(os.path.join(ROOT, *path))
-    code = text("src", "player_control_action_builder.cpp")
-    assert (re.search(
-            r"byte aim_target\[0x24\];\s*bool has_aim_assist;\s*byte field_69\[3\];\s*byte interaction_targets\[0xc\];",
-            code)
-            and OFFER == 0x69 + 3)
-    assert re.search(r"player_find_interaction_target\(\w+, \w+->interaction_targets\);", code)
-    code = text("src", "player_interaction.cpp")
-    assert sorted(int(n) for n in re.findall(r"case [123]: candidate\.priority = (\d);", code)) == list(OFFERS_SEAT)
-    assert re.search(r"struct s_target_candidate\s*\{\s*short priority;\s*byte flags;\s*byte \w+;\s*long object_index;",
-                     code)
-    assert "*(short *)&candidate.flags = (short)seat_index;" in code
+    builder, interaction = "src/player_control_action_builder.cpp", "src/player_interaction.cpp"
+    offer = re.search(r"player_find_interaction_target\(\w+, &?(\w+->\w+)\);", source_in_numbers(builder)).group(1)
+    assert place_read(builder, offer, "s_player_control_action_state") == OFFER, offer
+    code = source_in_numbers(interaction)
+    assert re.findall(r"case ([123]):\s*candidate\.priority = (\d);", code) == [
+        (str(rank), str(kind)) for rank, kind in enumerate(OFFERS_SEAT, 1)]
+    # (the record is read as two shorts and a long: the kind of offer, the seat, the thing)
+    seat = re.search(r"(?:\*\(short \*\)&)?(candidate\.\w+) = \(short\)seat_index;", code).group(1)
+    assert [place_read(interaction, words, "s_target_candidate")
+            for words in ("candidate.priority", seat, "candidate.object_index")] == [0, 2, 4], seat
     code = text("include", "units.h")
     assert (re.search(r"struct s_seat_definition_flags\s*\{\s*dword \w+ : 2;\s*dword can_steer : 1;", code)
             and STEERS == 1 << 2)

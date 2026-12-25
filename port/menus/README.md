@@ -45,6 +45,7 @@ The parts of `run.py` are in `runner/`, those of a path in this order:
 | `pictures_drawn.py`, `press_times.py`, `saves_folders.py` | the frames drawn; what the frames after a press went on; the folders of kept saves |
 | `run_report.py`, `presses.py`, `path_faults.py` | the harness's report; each press with what came of it; whether the path went as written |
 | `tables.py`, `table_text.py`, `screen_names.py` | the three files of a table; the one to read; the source's name for each screen |
+| `source_numbers.py` | the game's source with its named numbers written out, so that a rule reads the same whether its numbers have names or not |
 
 What a step measures in a running game is in `measures/`: `steps.py` finds what a step's comment asks
 for, and the other files have a subject each (`gamepad.py` and `profile.py` a player's settings,
@@ -888,7 +889,10 @@ like the game stand in for it. They hold, among other things:
   makes, every group to the order its steps need, and every screen the source names to a path or to
   the list above;
 - **the readings** to the source: each offset under the console's layout, the rules of teams, leader
-  and countdown, and each value out of a stand-in's memory;
+  and countdown, and each value out of a stand-in's memory. A new check looks for its rule by numbers,
+  not by names, so that it stands when a number or a field gets a name and fails when the rule changes:
+  `source_in_numbers` writes out enumerators and macros, and `place_read` and `bit_place`
+  (`tests/common.py`) tell where a field or a bit is, whatever it is called;
 - **the runner**: ten runs side by side of which only the good one is called good; presses that
   wait; the guard's stops; no game left running after an error or by a harness that will not stop;
   the commands for both programs;

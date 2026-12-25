@@ -16,6 +16,7 @@ from runner import MENUS, ROOT
 from runner.facts import GAME_OPTIONS
 from runner.ready import ReadyClock
 from runner.screens import MANAGER
+from runner.source_numbers import source_in_numbers
 from runner.step_driver import StepDriver
 from tests.common import check, read_file, written
 from tests.made_up import FakeMemory
@@ -211,7 +212,7 @@ def the_opening_is_read_from_the_games_memory():
     assert opening.look(mem, at) == {"film": True, "menu": True, "title": True, "music": True, "since": 2000}
     put(options + opening.STATE, 1)         # a level
     assert opening.look(mem, at) == {"film": True, "menu": False, "title": False, "music": False, "since": 0}
-    source = read_file(os.path.join(ROOT, "src", "window_manager.cpp"))
+    source = source_in_numbers("src/window_manager.cpp")
     assert "elapsed <= %d)" % opening.BLACK in source and "elapsed <= %d)" % opening.FADED in source
 
 

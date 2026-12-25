@@ -12,6 +12,9 @@
 #include "simulation_entity_create.h"
 #include "render_light_setup.h"
 
+#define k_vector_normalize_epsilon 0.0001f
+#define k_flock_default_avoidance_radius 3.0f
+
 /* A flock, as read here. nearby_player_mask has a bit for each player near the flock's volume. */
 struct s_flock_avoidance_state
 {
@@ -42,7 +45,7 @@ __forceinline real vector3f_magnitude(vector3f const *vector)
 __forceinline real vector3f_normalize_with_length(vector3f *vector)
 {
 	real length = vector3f_magnitude(vector);
-	if (!(fabs(length) < 0.0001f))
+	if (!(fabs(length) < k_vector_normalize_epsilon))
 		vector3f_scale(vector, 1.0f / length, vector);
 	else
 		length = 0.0f;
@@ -67,7 +70,7 @@ void flock_compute_avoidance(s_flock_avoidance_state const *flock, s_flock_avoid
 	*direction = *g_real_math_zero_vector3d;
 	real strongest = 0.0f;
 	// Players have full effect inside the radius (3 units by default), fading to zero at twice it.
-	real avoidance_radius = 3.0f;
+	real avoidance_radius = k_flock_default_avoidance_radius;
 	if (definition->proximity_radius > 0.0f)
 		avoidance_radius = definition->proximity_radius;
 	// A positive mask enables all players. Bit 15 makes the signed mask negative and skips them all.

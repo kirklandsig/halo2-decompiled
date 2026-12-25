@@ -6,6 +6,8 @@
 #include "bitstream.h"
 #include "flags_writer.h"
 
+#define k_bits_per_byte_shift 3
+
 /* Starts a field and saves the stream's position before it. If the field was requested this writes its bit,
    1, and returns true, and the caller then writes the field. flags_writer_end must follow in both cases. */
 // @retail 0xb56e0
@@ -42,7 +44,7 @@ void flags_writer_end(s_flags_writer *writer)
 		{
 			rewind = true;
 		}
-		else if ((writer->stream->size_in_bytes << 3) - writer->stream->bit_position < writer->reserve)
+		else if ((writer->stream->size_in_bytes << k_bits_per_byte_shift) - writer->stream->bit_position < writer->reserve)
 		{
 			writer->truncated |= bit;
 			rewind = true;
@@ -61,5 +63,5 @@ void flags_writer_end(s_flags_writer *writer)
 		writer->stream->bit_position++;
 	writer->reserve--;
 	writer->index = NONE;
-	writer->name = 0;
+	writer->name = NULL;
 }

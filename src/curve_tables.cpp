@@ -6,11 +6,27 @@
 #include "x87_round.h"
 #include <math.h>
 
+#define k_periodic_samples_per_unit 36.57143f
+#define k_curve_sample_mask 0x3ff
+#define k_curve_sample_maximum 255.0f
+#define k_periodic_ramp_curve_mask 0xc0
+#define k_curve_last_sample_real 1023.0f
+
+enum
+{
+	k_periodic_curve_count = 12,
+	k_transition_curve_count = 8,
+	k_curve_sample_count = 1024,
+	k_curve_last_sample_index = k_curve_sample_count - 1,
+	_periodic_curve_one = 0,
+	_transition_curve_linear = 0
+};
+
 /* The periodic curves. A table spans 28 units of input, and a regular curve has one cycle in a unit: 0 always
    1, 1 always 0, 2 cosine, 3 cosine of varying period, 4 triangle, 5 triangle of varying period, 6 rising
    ramp, 7 rising ramp of varying period, 8 to 10 noise from rough to smooth, 11 a rise that gets faster and
    drops to 0 at irregular times. */
-byte g_curve_periodic_sample_table[12][1024] =
+byte g_curve_periodic_sample_table[k_periodic_curve_count][k_curve_sample_count] =
 {
 	{
 		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
@@ -424,7 +440,7 @@ byte g_curve_periodic_sample_table[12][1024] =
 
 /* The transition curves: 0 linear, 1 square root, 2 fourth root, 3 square, 4 fourth power, 5 cosine (slow at
    both ends), 6 always 1, 7 always 0. */
-byte g_curve_transition_sample_table[8][1024] =
+byte g_curve_transition_sample_table[k_transition_curve_count][k_curve_sample_count] =
 {
 	{
 		0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x01, 0x01, 0x02, 0x02, 0x02, 0x02, 0x03, 0x03, 0x03, 0x03, 0x04, 0x04, 0x04, 0x04, 0x05, 0x05, 0x05, 0x05, 0x06, 0x06, 0x06, 0x06, 0x07, 0x07, 0x07,
@@ -677,66 +693,66 @@ __declspec(noinline) real curve_evaluate_periodic(short function_type, real inpu
 // @retail 0x17c900
 real curve_evaluate_periodic(short function_type, real input)
 {
-	if (function_type == 0)
+	if (function_type == _periodic_curve_one)
 		return 1.0f;
 
-	real scaled = input * 36.57143f;
+	real scaled = input * k_periodic_samples_per_unit;
 	real fraction = fmod(scaled, 1.0f);
 	scaled -= fraction;
 
-	long index = real_to_long(scaled) & 0x3ff;
+	long index = real_to_long(scaled) & k_curve_sample_mask;
 	byte const *table = g_curve_periodic_sample_table[function_type];
-	real a = table[index] * (1.0f / 255.0f);
-	real b = table[(index + 1) & 0x3ff] * (1.0f / 255.0f);
+	real first_sample = table[index] * (1.0f / k_curve_sample_maximum);
+	real next_sample = table[(index + 1) & k_curve_sample_mask] * (1.0f / k_curve_sample_maximum);
 
-	if ((1 << function_type) & 0xc0)
+	if ((1 << function_type) & k_periodic_ramp_curve_mask)
 	{
-		if (a > 0.75f && 0.25f > b)
-			b += 1.0f;
+		if (first_sample > 0.75f && 0.25f > next_sample)
+			next_sample += 1.0f;
 
-		real result = (1.0f - fraction) * a + b * fraction;
+		real result = (1.0f - fraction) * first_sample + next_sample * fraction;
 		if (result > 1.0f)
 			result -= 1.0f;
 
 		return result;
 	}
 
-	return (1.0f - fraction) * a + b * fraction;
+	return (1.0f - fraction) * first_sample + next_sample * fraction;
 }
 
-// Clamps x to [0, 1]. Curve 0 returns the clamped value. Rounding the scaled position minus 0.1
+// Clamps the input to [0, 1]. Curve 0 returns the clamped value. Rounding the scaled position minus 0.1
 // starts interpolation one sample ahead for fractions above 0.6, using the original fraction.
 // At index 1023 the last sample is used alone.
 // @retail 0x17ca10
-real curve_evaluate_transition(real x, short curve)
+real curve_evaluate_transition(real value, short curve)
 {
-	if (0.0f > x)
-		x = 0.0f;
-	else if (x > 1.0f)
-		x = 1.0f;
+	if (0.0f > value)
+		value = 0.0f;
+	else if (value > 1.0f)
+		value = 1.0f;
 
-	if (curve)
+	if (curve != _transition_curve_linear)
 	{
 		byte const *table = g_curve_transition_sample_table[curve];
-		real scaled = x * 1023.0f;
+		real scaled = value * k_curve_last_sample_real;
 		real fraction = fmod(scaled, 1.0f);
-		short i = (short)real_to_long(scaled - 0.1f);
+		short index = (short)real_to_long(scaled - 0.1f);
 
-		if (i == 0x3ff)
-			x = table[0x3ff] * (1.0f / 255.0f);
+		if (index == k_curve_last_sample_index)
+			value = table[k_curve_last_sample_index] * (1.0f / k_curve_sample_maximum);
 		else
 		{
-			real a = table[i] * (1.0f / 255.0f);
-			real b = table[i + 1] * (1.0f / 255.0f);
+			real first_sample = table[index] * (1.0f / k_curve_sample_maximum);
+			real next_sample = table[index + 1] * (1.0f / k_curve_sample_maximum);
 
-			x = a * (1.0f - fraction) + b * fraction;
+			value = first_sample * (1.0f - fraction) + next_sample * fraction;
 		}
 
-		if (0.0f > x)
-			x = 0.0f;
-		else if (x > 1.0f)
-			x = 1.0f;
+		if (0.0f > value)
+			value = 0.0f;
+		else if (value > 1.0f)
+			value = 1.0f;
 	}
 
-	return x;
+	return value;
 }

@@ -9,17 +9,24 @@
 #include "texture_cache_bitmaps.h"
 #include "loading.h"
 
-// Mode 2 keeps the loading screen and network active until the map is available
-// on the utility drive. Three failed copy attempts make the request return false.
+enum
+{
+	_main_map_no_heap = 0,
+	_main_map_texture_cache_only = 5,
+	_map_request_wait_required = 2
+};
+
+// Keeps the loading screen and network active until the map is available on the
+// utility drive. Three failed copy attempts make the request return false.
 // @retail 0x18f100
 bool __stdcall main_wait_for_map_copy(char const *map_name)
 {
 	physical_memory_begin_nested_heap();
 	texture_cache_initialize_for_new_map();
-	g_main_map_state = 5;
-	bool result = map_request_and_wait(map_name, 2);
+	g_main_map_state = _main_map_texture_cache_only;
+	bool result = map_request_and_wait(map_name, _map_request_wait_required);
 	texture_cache_dispose_from_old_map();
 	g_physical_memory_stages.heap_depth--;
-	g_main_map_state = 0;
+	g_main_map_state = _main_map_no_heap;
 	return result;
 }

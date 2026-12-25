@@ -21,15 +21,12 @@ from measures.words import measurement_faults
 from runner import ROOT
 from runner.gamepads import BUTTONS
 from runner.screens import POOL_DATA
-from tests.common import check, field_places, read_file, replaced
+from runner.source_numbers import source_in_numbers
+from tests.common import bit_place, check, field_places, place_read, read_file, replaced
 from tests.made_up import PlayedGame, walking_sticks
 
-
-def bit_place(file, name, first="{"):
-    """the place of the bit NAME in the last record of FILE that has it: the widths of the bits before it, summed"""
-    text = read_file(os.path.join(ROOT, file))
-    text = text[:text.rindex(" %s : 1;" % name)]
-    return sum(int(width) for width in re.findall(r":\s*(\d+)\s*;", text[text.rindex(first):]))
+# the source of the rules of flags and bombs
+CARRYING = "src/ctf_assault.cpp"
 
 
 @check
@@ -103,14 +100,16 @@ def a_flag_that_lies_about_goes_home_by_its_settings():
                                   drop, holds)
             assert results and found == wrong, (drop, asks, does, touch, holds, results)
             assert not drop or holds or where["fell"] - 0.1 >= IN_THE_OPEN, where
-    code = read_file(os.path.join(ROOT, "src", "ctf_assault.cpp"))
-    assert ("g->d[slot] = ctf_options()->return_time;" in code
-            and "*(dword const *)((byte const *)ctf_options() + 0x%x)" % (VARIANT_AT + FIELDS[0x36][1]) in code)
-    assert re.search(r"->cannot_be_stowed\)\)\s*\{[^}]*if \(action->buttons & 0x4010000\)\s*"
-                     r"player_drop_hand_weapon\(player_index, true\);",
-                     read_file(os.path.join(ROOT, "src", "player_lifecycle.cpp")))
-    assert re.search(r"SET_FLAG\(\w+->action_buttons, 16, \w+\[7\] != 0\);",
-                     read_file(os.path.join(ROOT, "src", "player_control_gamepad_input.cpp")))
+    code, lies_for = source_in_numbers(CARRYING), VARIANT_AT + FIELDS[0x36][1]
+    seconds, setting = re.search(r"(\w+->\w+)\[slot\] = (ctf_options\(\)->\w+);", code).groups()
+    assert (place_read(CARRYING, seconds, "s_slot_table") == FLAG_SECONDS
+            and place_read(CARRYING, setting, "s_ctf_options") == lies_for), (seconds, setting)
+    assert "*(dword const *)((byte const *)ctf_options() + %d)" % lies_for in code
+    assert re.search(r"->cannot_be_stowed\)\)\s*\{[^}]*if \(action->buttons & %d\)\s*"
+                     r"player_drop_hand_weapon\(player_index, true\);" % 0x4010000,
+                     source_in_numbers("src/player_lifecycle.cpp"))
+    assert re.search(r"SET_FLAG\(\w+->action_buttons, 16,\s*\w+\[7\] != 0\);",
+                     source_in_numbers("src/player_control_gamepad_input.cpp"))
 
 
 class MadeUpField:
@@ -269,9 +268,9 @@ def a_carrier_scores_by_where_its_own_flag_is():
                             {0: 1, 1: 0} if own_away else {0: 1}, wrong)
         found, got = field.play(bring_home, 4)
         assert found == wants, (on, own_away, wrong, got)
-    code = read_file(os.path.join(ROOT, "src", "ctf_carrier_scoring.cpp"))
-    assert re.search(r"if \(\(g_current_game->engine_flags & 8\) && [^\n]*->team_mode != 1 && "
-                     r"[^\n]*->team_mode != 2 && [^\n]*engine_index != _match_engine_assault\)", code)
+    assert re.search(r"if \(\(g_current_game->engine_flags & %d\) &&\s+\S+->team_mode != 1 &&\s+"
+                     r"\S+->team_mode != 2 &&\s+\S+->engine_index != %d\)" % (1 << FIELDS[0x35][2], ASSAULT),
+                     source_in_numbers("src/ctf_carrier_scoring.cpp"))
     assert "CHECK_OFFSET(s_current_game, team_mode, 0x240);" in read_file(os.path.join(ROOT, "include", "globals.h"))
     assert [FIELDS[n] for n in (0x35, 0x32, 0x3f)] == [("bit", 0xf0, 3), ("long", 0x240 - VARIANT_AT),
                                                        ("word", 0x244 - VARIANT_AT)]
@@ -312,8 +311,9 @@ def a_bomb_is_armed_and_let_fall_by_its_settings():
     found, got = field.play(lambda probe, n: arm_bomb(probe, n, True), 1)
     assert found == [], got
     assert [FIELDS[n] for n in (0x61, 0x5c, 0x3d)] == [("bit", 0xf0, 5), ("bit", 0xf0, 2), ("long", 0xf4)]
-    code = read_file(os.path.join(ROOT, "src", "ctf_assault.cpp"))
-    assert "else if (!(ctf_options()->objective_flags.flags & 0x20))\n\t\t\t\t\t\tg->e[slot] = NONE;" in code
+    charge = re.search(r"else if \(!\(ctf_options\(\)->objective_flags\.flags & %d\)\)\s*(\w+->\w+)\[slot\] = -1;" %
+                       (1 << FIELDS[0x61][2]), source_in_numbers(CARRYING))
+    assert charge and place_read(CARRYING, charge.group(1), "s_slot_table") == CHARGE_AT
 
 
 @check
@@ -348,9 +348,8 @@ def a_round_goes_on_while_somebody_has_a_flag():
                 assert abs(extra * 30 + 1800 - field.over) <= 6 and (extra > 13.5 if on else extra == 0), (
                         extra, field.over)
     assert [FIELDS[n] for n in (0x33, 0x3c)] == [("bit", 0xf0, 1)] * 2
-    code = read_file(os.path.join(ROOT, "src", "ctf_assault.cpp"))
-    extra = "g->overtime_ticks = real_to_long((real)g_game_time_globals->ticks_per_second * %d.0f);" % EXTRA_SECONDS
-    assert extra in code
+    assert ("->overtime_ticks = real_to_long((real)g_game_time_globals->ticks_per_second * %d.0f);" % EXTRA_SECONDS
+            in source_in_numbers(CARRYING))
     assert re.search(r"byte unknownc8\[0x%x - 0xc8\];\s*real pickup_radius;" % REACH,
                      read_file(os.path.join(ROOT, "include", "engine_object_definition.h")))
 
@@ -439,7 +438,7 @@ def a_marker_is_found_where_its_setting_wants_one():
              "ffc10000-ffc38000 rw-p 00000000 00:00 0 [stack]",
              "7ffe00000000-7ffe00021000 rw-p 00000000 00:00 0 [stack]"]
     assert stack_ends(lines, lambda at, size: bytes(pages[at][:size])) == [0x240000, 0xffc38000]
-    code = read_file(os.path.join(ROOT, "src", "ctf_assault.cpp"))
+    code = source_in_numbers(CARRYING)
     built = code[code.index("bool ctf_build_objective_marker("):][:900]
     assert re.findall(r"list->base_height = ([\d.]+)f;", built) == ["%g" % MARK_HEIGHT[ASSAULT],
                                                                     "%g" % MARK_HEIGHT[CTF]]
@@ -457,12 +456,11 @@ def who_carries_a_thing_is_held_to_the_types_settings():
     bits = {}
     for engines, name, own in (((CTF, ASSAULT), "ctf_assault", "c_game_engine_markers"),
                                ((ODDBALL,), "team_ball_scoring", "c_ball_possession_engine")):
-        body = read_file(os.path.join(ROOT, "src", name + ".cpp")).split("bool %s::player_has_bonus(" % own)[1].split(
-            "\n}")[0]
+        body = source_in_numbers("src/%s.cpp" % name).split("bool %s::player_has_bonus(" % own)[1].split("\n}")[0]
         asks = dict((int(kind), what) for kind, what in re.findall(r"type == (\d)\)\s*result = ([^;]*);", body))
-        declared = "src/ctf_assault.cpp" if name == "ctf_assault" else "include/globals.h"
-        bits.update((e, tuple(bit_place(declared, re.search(r"(\w+)$", asks[kind]).group(1)) for kind in (1, 3)))
-                    for e in engines)
+        declared = CARRYING if name == "ctf_assault" else "include/globals.h"
+        bits.update((e, tuple(bit_place(declared, *re.search(r"(\w+)\.(\w+)$", asks[kind]).groups())
+                              for kind in (1, 3))) for e in engines)
         assert asks[2].endswith("== 0"), asks
     for engine, (speed, hides, harm, takes) in CARRIERS.items():
         assert (FIELDS[hides], FIELDS[takes]) == (("bit", 0xf0, bits[engine][0]),
@@ -470,7 +468,7 @@ def who_carries_a_thing_is_held_to_the_types_settings():
         assert {speed, hides, harm, takes} <= set(OFFERED[engine]), engine
     for name, way in (("game_engine_defaults", "c_ball_possession_engine::get_player_speed_multiplier("),
                       ("ctf_assault", "c_game_engine_markers::get_player_speed_multiplier(")):
-        body = read_file(os.path.join(ROOT, "src", name + ".cpp")).split(way)[1].split("\n}")[0]
+        body = source_in_numbers("src/%s.cpp" % name).split(way)[1].split("\n}")[0]
         assert ([float(x) for x in re.findall(r"result = ([\d.]+)f;", body)] ==
                 [1.0] + [CARRIER_SPEEDS[n] for n in (1, 2, 0)]), way
     for way, may in (((3, -1, 0), True), ((1, 0, 0), False), ((1, 1, 0), True), ((1, 8, 0), True),

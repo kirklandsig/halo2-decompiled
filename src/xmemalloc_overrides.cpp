@@ -8,24 +8,36 @@
 #include "xmemalloc_overrides.h"
 #include "main_requests.h"
 
-// Appends the word xdemo to the launch string when the demo disc's menu started the game. The result is
+/* Allocator IDs intercepted by XMemAlloc and XMemFree. */
+enum
+{
+	_xmem_allocator_sound_driver = 0x82,
+	_xmem_allocator_voice_89 = 0x89,
+	_xmem_allocator_voice_8a = 0x8a
+};
+
+// Appends "xdemo " to the launch string when the demo disc's menu started the game. The result is
 // always true.
 // @retail 0x12200
 bool launch_data_check_demo(void)
 {
-    DWORD type;
-    LAUNCH_DATA launch_payload_blob;
-    if (XGetLaunchInfo(&type, &launch_payload_blob) == ERROR_SUCCESS && type == LDT_TITLE &&
-        strcmp((char const *)&launch_payload_blob, "XDEMOS") == 0)
-    {
-        char const *cursor = g_launch_argument_string;
-        unsigned long length = 0;
-        while (length < 8 && *cursor++)
-            ++length;
-        strncpy(g_launch_argument_string + length, "xdemo ", 8 - length);
-        g_launch_argument_string[7] = 0;
-    }
-    return true;
+	DWORD type;
+	LAUNCH_DATA launch_payload_blob;
+
+	if (XGetLaunchInfo(&type, &launch_payload_blob) == ERROR_SUCCESS && type == LDT_TITLE &&
+		strcmp((char const *)&launch_payload_blob, "XDEMOS") == 0)
+	{
+		char const *cursor = g_launch_argument_string;
+		unsigned long length = 0;
+
+		while (length < sizeof(g_launch_argument_string) && *cursor++)
+		{
+			++length;
+		}
+		strncpy(g_launch_argument_string + length, "xdemo ", sizeof(g_launch_argument_string) - length);
+		g_launch_argument_string[sizeof(g_launch_argument_string) - 1] = 0;
+	}
+	return true;
 }
 
 void *voice_allocate(long size, long attributes);
@@ -33,7 +45,7 @@ void voice_free(void *pointer, long attributes);
 
 LPVOID WINAPI sound_driver_static_block_allocate(SIZE_T size, DWORD attributes);
 
-/* Allocator 0x82 reuses this block for type 1 objects. */
+/* The sound driver allocator reuses this block for type 1 objects. */
 void *g_sound_driver_static_block;
 bool g_sound_driver_static_block_used;
 
@@ -41,17 +53,17 @@ bool g_sound_driver_static_block_used;
 __forceinline LPVOID __stdcall XMemAlloc(SIZE_T dwSize, DWORD dwAllocAttributes);
 #endif
 
-// Allocators 0x89 and 0x8a use the voice pools. Only type 1 objects from allocator 0x82 use the static
-// block. All other requests use the default allocator.
+// Voice allocators use the voice pools. Only type 1 objects from the sound driver allocator use the
+// static block. All other requests use the default allocator.
 // @retail 0x12280
 LPVOID __stdcall XMemAlloc(SIZE_T dwSize, DWORD dwAllocAttributes)
 {
 	switch (((XALLOC_ATTRIBUTES *)&dwAllocAttributes)->dwAllocatorId)
 	{
-	case 0x82:
+	case _xmem_allocator_sound_driver:
 		return sound_driver_static_block_allocate(dwSize, dwAllocAttributes);
-	case 0x89:
-	case 0x8a:
+	case _xmem_allocator_voice_89:
+	case _xmem_allocator_voice_8a:
 		return voice_allocate(dwSize, dwAllocAttributes);
 	default:
 		return XMemAllocDefault(dwSize, dwAllocAttributes);
@@ -62,13 +74,14 @@ LPVOID __stdcall XMemAlloc(SIZE_T dwSize, DWORD dwAllocAttributes)
 __forceinline void __stdcall XMemFree(PVOID pAddress, DWORD dwAllocAttributes);
 #endif
 
-// Freeing the static block only marks it available. Other objects from 0x82 use the default release.
+// Freeing the static block only marks it available. Other objects from the sound driver allocator
+// use the default release.
 // @retail 0x122c0
 void __stdcall XMemFree(PVOID pAddress, DWORD dwAllocAttributes)
 {
 	switch (((XALLOC_ATTRIBUTES *)&dwAllocAttributes)->dwAllocatorId)
 	{
-	case 0x82:
+	case _xmem_allocator_sound_driver:
 		if (g_sound_driver_static_block == pAddress)
 		{
 			g_sound_driver_static_block_used = false;
@@ -76,8 +89,8 @@ void __stdcall XMemFree(PVOID pAddress, DWORD dwAllocAttributes)
 		}
 		XMemFreeDefault(pAddress, dwAllocAttributes);
 		return;
-	case 0x89:
-	case 0x8a:
+	case _xmem_allocator_voice_89:
+	case _xmem_allocator_voice_8a:
 		voice_free(pAddress, dwAllocAttributes);
 		return;
 	}

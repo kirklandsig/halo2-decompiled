@@ -12,61 +12,80 @@
 #include "game_results_recording.h"
 #include "ctf_assault.h"
 #include "game_engine_event_responses.h"
+#include "weapons.h"
+#include "game_engine_shared_rules.h"
+
+#define k_ctf_touch_return_flag 4
+#define k_ctf_slot_away_from_home_flag 1
+#define k_engine_at_least_seven_players_bit 1
+
+enum
+{
+	_objective_slot_neutral = 8,
+	_simulation_distributed_client = 4,
+	_statistic_ctf_flag_returns = 0x11,
+	_statistic_ctf_bomb_returns = 0x16,
+	_medal_ctf_flag_returned = 0x14,
+	_event_type_capture_the_flag = 3,
+	_event_type_assault = 10,
+	_objective_event_returned_by_player = 3
+};
 
 /* the team that an event names: none for the neutral slot 8 */
 static __forceinline long event_team(short team)
 {
-	return team == 8 ? NONE : team;
+	return team == _objective_slot_neutral ? NONE : team;
 }
 
-/* Touching an away flag of the player's team or an opposing bomb returns it if bit 2 allows it.
-   Otherwise the player gets a warning. Neutral items are ignored. Only the host or local game returns
-   items before the finish countdown. Both returns count toward statistics, but only flags earn a medal. */
+/* Touching an away flag of the player's team or an opposing bomb returns it if the touch-return option
+   is set. Otherwise the player gets a warning. Neutral items are ignored. Only the host or local game
+   returns items before the finish countdown. Both returns count toward statistics, but only flags earn a
+   medal. */
 // @retail 0x241620 standard
 void c_game_engine_markers::on_player_at_objective(long player_index, long objective_object_index)
 {
 	s_event_player *player = event_player_get(player_index);
 	long absolute_index = player_index & 0xffff;
-	byte *objective_object = (byte *)OBJECT_DATUM_AT(objective_object_index);
-	long team = *(short *)(objective_object + 0x17e);
-	if (team == NONE || team == 8)
+	s_weapon_firing_view *objective_object = (s_weapon_firing_view *)OBJECT_DATUM_AT(objective_object_index);
+	long team = objective_object->objective_index;
+	if (team == NONE || team == _objective_slot_neutral)
 		return;
 	s_current_game *options = g_current_game;
 	if ((options->engine_index != _match_engine_assault && team == player->team) || (options->engine_index == _match_engine_assault && team != player->team))
 	{
-		if (options->engine_flags & 4)
+		if (options->engine_flags & k_ctf_touch_return_flag)
 		{
-			if (options->simulation_mode != 4 && !options->finish_countdown_started && (g_ctf_objective_table->flags[team] & 1))
+			if (options->simulation_mode != _simulation_distributed_client && !options->finish_countdown_started && (g_ctf_objective_table->flags[team] & k_ctf_slot_away_from_home_flag))
 			{
 				if (options->engine_index == _match_engine_assault)
-					game_results_add_statistic(absolute_index, player->team, 0x16, 1);
+					game_results_add_statistic(absolute_index, player->team, _statistic_ctf_bomb_returns, 1);
 				else
 				{
-					game_results_add_statistic(absolute_index, player->team, 0x11, 1);
-					game_results_add_medal(absolute_index, 0x14, 1);
+					game_results_add_statistic(absolute_index, player->team, _statistic_ctf_flag_returns, 1);
+					game_results_add_medal(absolute_index, _medal_ctf_flag_returned, 1);
 				}
 				s_event event;
-				game_engine_event_set_cause_player(player_index, game_engine_event_initialize(options->engine_index == _match_engine_assault ? 10 : 3, 3, &event));
+				game_engine_event_set_cause_player(player_index, game_engine_event_initialize(options->engine_index == _match_engine_assault ? _event_type_assault : _event_type_capture_the_flag, _objective_event_returned_by_player, &event));
 				event.effect_team = (short)event_team((short)team);
 				game_engine_event_send(&event);
 				ctf_return_objective_home(objective_object_index, false);
 			}
 		}
-		else if (g_ctf_objective_table->flags[team] & 1)
+		else if (g_ctf_objective_table->flags[team] & k_ctf_slot_away_from_home_flag)
 			ctf_warn_action_blocked(player_index, false);
 	}
 }
 
-/* With respect_engine set, bit 1 of the active multiplayer engine's state disables dynamic lights.
-   This function stays here to match the original's code. */
+/* With respect_engine set, dynamic lights are disabled in multiplayer games that started with at
+   least seven players. This function stays here to match the original's code. */
 bool lights_engine_enabled(bool respect_engine)
 {
 	bool enabled = true;
 	if (respect_engine)
 	{
-		s_multiplayer_match_state *globals = g_multiplayer_match_state;
+		s_game_engine_globals *globals = (s_game_engine_globals *)g_multiplayer_match_state;
 		if (g_game_engine_table[globals->engine_index])
-			enabled = !(bool)((*(dword *)globals >> 1) & 1);
+			enabled = !(bool)((globals->flags >> k_engine_at_least_seven_players_bit) & 1);
 	}
 	return enabled;
 }

@@ -18,6 +18,13 @@ struct s_xnet_registry_entry
 	XNKEY key;
 };
 
+enum
+{
+	k_xnet_registry_entry_count = 8
+};
+
+/* Keeps the low four bits of kid.ab[0] when setting the key type flags in the upper bits. */
+#define k_xnkid_low_bits_mask 0xf
 #define BYTE_SWAP_LONG(v) ((((v) & 0xff0000) | ((v) >> 16)) >> 8 | ((((v) << 16) | ((v) & 0xff00)) << 8))
 
 // Puts a session's key into an entry of the registry, in place of the key it held. A session with local
@@ -30,9 +37,9 @@ bool transport_security_register_key(long index, long local, bool host, const XN
 	const volatile long *local_reference = &local;
 	const XNKID *const *kid_reference = &kid;
 	const XNKID *key_id = *kid_reference;
-	s_xnet_registry_entry *entry = &(*(s_xnet_registry_entry (*)[8])g_transport_and_bandwidth_globals.key_registry)[index];
+	s_xnet_registry_entry *entry = &(*(s_xnet_registry_entry (*)[k_xnet_registry_entry_count])g_transport_and_bandwidth_globals.key_registry)[index];
 
-	if (entry->valid && (*(s_xnet_registry_entry (*)[8])g_transport_and_bandwidth_globals.key_registry)[index].valid)
+	if (entry->valid && (*(s_xnet_registry_entry (*)[k_xnet_registry_entry_count])g_transport_and_bandwidth_globals.key_registry)[index].valid)
 	{
 		XNetUnregisterKey(&entry->kid);
 		entry->valid = is_registered;
@@ -64,10 +71,12 @@ bool transport_security_create_key(long local, long index, bool online)
 	}
 	else if (XNetCreateKey(&kid, &key) == 0)
 	{
-		kid.ab[0] = (kid.ab[0] & 0xf) | (online ? XNET_XNKID_ONLINE_PEER : XNET_XNKID_SYSTEM_LINK);
+		kid.ab[0] = (kid.ab[0] & k_xnkid_low_bits_mask) | (online ? XNET_XNKID_ONLINE_PEER : XNET_XNKID_SYSTEM_LINK);
 	}
 	if (transport_security_register_key(index, local, true, &kid, &key))
+	{
 		return true;
+	}
 	return false;
 }
 
@@ -76,7 +85,7 @@ bool transport_security_create_key(long local, long index, bool online)
 // @retail 0x7adf0
 bool transport_security_get_address(long key_index, long local, const XNADDR *xnaddr, word port, s_network_address_and_port *address)
 {
-	s_xnet_registry_entry *entry = &(*(s_xnet_registry_entry (*)[8])g_transport_and_bandwidth_globals.key_registry)[key_index];
+	s_xnet_registry_entry *entry = &(*(s_xnet_registry_entry (*)[k_xnet_registry_entry_count])g_transport_and_bandwidth_globals.key_registry)[key_index];
 	bool result = false;
 
 	if (!local && entry->valid && !entry->local)
@@ -101,10 +110,12 @@ bool transport_security_find_address(long key_index, long local, word port, cons
 {
 	if (key_index == NONE)
 	{
-		for (long i = 0; i < 8; i++)
+		for (long i = 0; i < k_xnet_registry_entry_count; i++)
 		{
 			if (transport_security_get_address(i, local, xnaddr, port, address))
+			{
 				return true;
+			}
 		}
 		return false;
 	}

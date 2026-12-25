@@ -202,6 +202,27 @@ def field_places(header, record, names):
     return dict((name, found[i]) for i, name in enumerate(names))
 
 
+def place_read(file, words, record=None):
+    """The place that WORDS, an expression in FILE, reads: the N of ((byte *)x)[N] or of *((char *)x + N), or else that
+    of a field, by the compiler, in the record that x is cast to or in RECORD."""
+    raw = re.fullmatch(r"\(\((?:byte|char) \*\)\w+\)\[(\d+)\]|\*\(\((?:byte|char) \*\)\w+ \+ (\d+)\)", words)
+    if raw:
+        return int(raw.group(1) or raw.group(2))
+    named = re.fullmatch(r"(?:\(\((\w+) \*\)\w+\)|\w+(?:\(\))?)(?:\[[^\]]*\])?(?:->|\.)(\w+)", words)
+    assert named, "%s: what does %s read?" % (file, words)
+    cast, field = named.groups()
+    return field_places(os.path.join(ROOT, file), cast or record, [field])[field]
+
+
+def bit_place(file, record, name):
+    """The place of the bit NAME in the bit-fields that FILE calls RECORD: the widths of the bits before it, summed."""
+    text = read_file(os.path.join(ROOT, file))
+    fields = text[:text.index("} %s;" % record)]
+    fields = fields[fields.rindex("{"):]
+    before = fields[:re.search(r"\b%s : 1;" % name, fields).start()]
+    return sum(int(width) for width in re.findall(r":\s*(\d+)\s*;", before))
+
+
 def variant_setting_fields():
     """The place of each of a variant's settings, by its number: (its kind, its offset, its bit). The source names
     them (game_variant_fields.cpp), and the compiler says where they are under the console's layout."""

@@ -22,35 +22,37 @@ enum
 { \
 	if (swap_dwords) \
 	{ \
-		int n = (element_size) >> 2; \
-		char *a = (element_a); \
-		char *b = (element_b); \
+		int remaining = (element_size) >> 2; \
+		char *first = (element_a); \
+		char *second = (element_b); \
 		do \
 		{ \
-			long t = *(long *)b; \
-			long u = *(long *)a; \
-			*(long *)a = t; \
-			a += 4; \
-			*(long *)b = u; \
-			b += 4; \
-			n--; \
-		} while (n > 0); \
+			long second_value = *(long *)second; \
+			long first_value = *(long *)first; \
+			*(long *)first = second_value; \
+			first += 4; \
+			*(long *)second = first_value; \
+			second += 4; \
+			remaining--; \
+		} \
+		while (remaining > 0); \
 	} \
 	else \
 	{ \
-		int n = (element_size); \
-		char *a = (element_a); \
-		char *b = (element_b); \
+		int remaining = (element_size); \
+		char *first = (element_a); \
+		char *second = (element_b); \
 		do \
 		{ \
-			char t = *b; \
-			char u = *a; \
-			*a = t; \
-			a++; \
-			*b = u; \
-			b++; \
-			n--; \
-		} while (n > 0); \
+			char second_value = *second; \
+			char first_value = *first; \
+			*first = second_value; \
+			first++; \
+			*second = first_value; \
+			second++; \
+			remaining--; \
+		} \
+		while (remaining > 0); \
 	} \
 }
 
@@ -84,58 +86,64 @@ void array_quicksort(void *elements, unsigned long count, unsigned long element_
 		}
 		else
 		{
+			// Move the middle element to lo to use as the pivot.
 			char *middle = lo + (size / 2) * element_size;
 			SWAP_ELEMENTS(middle, lo, element_size, swap_dwords);
 
-			char *lo_guy = lo;
-			char *hi_guy = hi + element_size;
+			// Scan inward from both ends and swap elements on the wrong side of the pivot.
+			char *lo_scan = lo;
+			char *hi_scan = hi + element_size;
 			for (;;)
 			{
 				do
 				{
-					lo_guy += element_size;
-				} while (lo_guy <= hi && !compare(lo_guy, lo, context));
+					lo_scan += element_size;
+				}
+				while (lo_scan <= hi && !compare(lo_scan, lo, context));
 
 				do
 				{
-					hi_guy -= element_size;
-				} while (hi_guy > lo && !compare(lo, hi_guy, context));
+					hi_scan -= element_size;
+				}
+				while (hi_scan > lo && !compare(lo, hi_scan, context));
 
-				if (hi_guy < lo_guy)
+				if (hi_scan < lo_scan)
 				{
 					break;
 				}
 
-				SWAP_ELEMENTS(lo_guy, hi_guy, element_size, swap_dwords);
+				SWAP_ELEMENTS(lo_scan, hi_scan, element_size, swap_dwords);
 			}
 
-			SWAP_ELEMENTS(lo, hi_guy, element_size, swap_dwords);
+			// Place the pivot between the two partitions.
+			SWAP_ELEMENTS(lo, hi_scan, element_size, swap_dwords);
 
-			if (hi_guy - 1 - lo >= hi - lo_guy)
+			// Stack the larger sub-partition and continue with the smaller one.
+			if (hi_scan - 1 - lo >= hi - lo_scan)
 			{
-				if (lo + element_size < hi_guy)
+				if (lo + element_size < hi_scan)
 				{
 					lo_stack[stack_index] = lo;
-					hi_stack[stack_index] = hi_guy - element_size;
+					hi_stack[stack_index] = hi_scan - element_size;
 					stack_index++;
 				}
-				if (lo_guy < hi)
+				if (lo_scan < hi)
 				{
-					lo = lo_guy;
+					lo = lo_scan;
 					continue;
 				}
 			}
 			else
 			{
-				if (lo_guy < hi)
+				if (lo_scan < hi)
 				{
-					lo_stack[stack_index] = lo_guy;
+					lo_stack[stack_index] = lo_scan;
 					hi_stack[stack_index] = hi;
 					stack_index++;
 				}
-				if (lo + element_size < hi_guy)
+				if (lo + element_size < hi_scan)
 				{
-					hi = hi_guy - element_size;
+					hi = hi_scan - element_size;
 					continue;
 				}
 			}
@@ -158,11 +166,11 @@ void sort_shortsort(char *lo, char *hi, unsigned int element_size, bool swap_dwo
 	while (hi > lo)
 	{
 		char *max = lo;
-		char *p = lo + element_size;
-		while (p <= hi)
+		char *element = lo + element_size;
+		while (element <= hi)
 		{
-			max = compare(p, max, context) ? p : max;
-			p += element_size;
+			max = compare(element, max, context) ? element : max;
+			element += element_size;
 		}
 
 		if (swap_dwords)
@@ -178,51 +186,51 @@ void sort_shortsort(char *lo, char *hi, unsigned int element_size, bool swap_dwo
 	}
 }
 
-/* Returns the index of a key in a sorted array of 4-byte values, or -1. compare(key, element, context) is
+/* Returns the index of a key in a sorted array of 4-byte values, or NONE. compare(key, element, context) is
    positive when the key lies after the element and 0 when they are equal. */
 // @retail 0x13dd70
 long binary_search_4byte(long key, const long *base, long count, t_bsearch_4byte_compare_function compare, const long *context)
 {
-    const long *start = base;
-    while (count != 0)
-    {
-        const long *middle = start + (count >> 1);
-        long result = compare(key, *middle, context);
-        if (result == 0)
-        {
-            return middle - base;
-        }
-        if (result > 0)
-        {
-            start = middle + 1;
-            count--;
-        }
-        count >>= 1;
-    }
-    return -1;
+	const long *start = base;
+	while (count != 0)
+	{
+		const long *middle = start + (count >> 1);
+		long result = compare(key, *middle, context);
+		if (result == 0)
+		{
+			return middle - base;
+		}
+		if (result > 0)
+		{
+			start = middle + 1;
+			count--;
+		}
+		count >>= 1;
+	}
+	return NONE;
 }
 
-// Returns the matching index or -1. The comparison takes pointers to the key and the array element.
+// Returns the matching index or NONE. The comparison takes pointers to the key and the array element.
 // @retail 0x13ddd0
 long binary_search_elements(const void *key, const void *base, long count, long element_size, t_bsearch_compare_function compare, const void *context)
 {
-    const char *start = (const char *)base;
-    while (count != 0)
-    {
-        const char *middle = start + (count >> 1) * element_size;
-        long result = compare(key, middle, context);
-        if (result == 0)
-        {
-            return (middle - (const char *)base) / element_size;
-        }
-        if (result > 0)
-        {
-            start = middle + element_size;
-            count--;
-        }
-        count >>= 1;
-    }
-    return -1;
+	const char *start = (const char *)base;
+	while (count != 0)
+	{
+		const char *middle = start + (count >> 1) * element_size;
+		long result = compare(key, middle, context);
+		if (result == 0)
+		{
+			return (middle - (const char *)base) / element_size;
+		}
+		if (result > 0)
+		{
+			start = middle + element_size;
+			count--;
+		}
+		count >>= 1;
+	}
+	return NONE;
 }
 
 // For small partitions, sort_4byte repeatedly moves the largest remaining value to the end.
@@ -232,11 +240,11 @@ void c_array_sorter::shortsort_4byte(long *lo, long *hi, t_sort_4byte_compare_fu
 	while (hi > lo)
 	{
 		long *max = lo;
-		for (long *p = lo + 1; p <= hi; p++)
+		for (long *element = lo + 1; element <= hi; element++)
 		{
-			if (compare(*p, *max, context))
+			if (compare(*element, *max, context))
 			{
-				max = p;
+				max = element;
 			}
 		}
 
@@ -274,64 +282,70 @@ void c_array_sorter::sort_4byte(long *elements, unsigned long count, t_sort_4byt
 		}
 		else
 		{
+			// Move the middle element to lo to use as the pivot.
 			long *middle = lo + (size / 2);
 			long swap = *middle;
 			*middle = *lo;
 			*lo = swap;
 
-			long *lo_guy = lo;
-			long *hi_guy = hi + 1;
+			// Scan inward from both ends and swap elements on the wrong side of the pivot.
+			long *lo_scan = lo;
+			long *hi_scan = hi + 1;
 			for (;;)
 			{
 				do
 				{
-					lo_guy++;
-				} while (lo_guy <= hi && !compare(*lo_guy, *lo, context));
+					lo_scan++;
+				}
+				while (lo_scan <= hi && !compare(*lo_scan, *lo, context));
 
 				do
 				{
-					hi_guy--;
-				} while (hi_guy > lo && !compare(*lo, *hi_guy, context));
+					hi_scan--;
+				}
+				while (hi_scan > lo && !compare(*lo, *hi_scan, context));
 
-				if (hi_guy < lo_guy)
+				if (hi_scan < lo_scan)
 				{
 					break;
 				}
 
-				swap = *lo_guy;
-				*lo_guy = *hi_guy;
-				*hi_guy = swap;
+				swap = *lo_scan;
+				*lo_scan = *hi_scan;
+				*hi_scan = swap;
 			}
 
+			// Place the pivot between the two partitions.
 			swap = *lo;
-			*lo = *hi_guy;
-			*hi_guy = swap;
+			*lo = *hi_scan;
+			*hi_scan = swap;
 
-			if (hi_guy - 1 - lo >= hi - lo_guy)
+			// Stack the larger sub-partition and continue with the smaller one.
+			if (hi_scan - 1 - lo >= hi - lo_scan)
 			{
-				if (lo + 1 < hi_guy)
+				if (lo + 1 < hi_scan)
 				{
 					lo_stack[stack_index] = lo;
-					hi_stack[stack_index] = hi_guy - 1;
+					hi_stack[stack_index] = hi_scan - 1;
 					stack_index++;
 				}
-				if (lo_guy < hi)
+				if (lo_scan < hi)
 				{
-					lo = lo_guy;
+					lo = lo_scan;
 					continue;
 				}
 			}
 			else
 			{
-				if (lo_guy < hi)
+				if (lo_scan < hi)
 				{
-					lo_stack[stack_index] = lo_guy;
+					lo_stack[stack_index] = lo_scan;
 					hi_stack[stack_index] = hi;
 					stack_index++;
 				}
-				if (lo + 1 < hi_guy)
+				if (lo + 1 < hi_scan)
 				{
-					hi = hi_guy - 1;
+					hi = hi_scan - 1;
 					continue;
 				}
 			}
@@ -354,11 +368,11 @@ void c_array_sorter::shortsort_2byte(word *lo, word *hi, t_sort_2byte_compare_fu
 	while (hi > lo)
 	{
 		word *max = lo;
-		for (word *p = lo + 1; p <= hi; p++)
+		for (word *element = lo + 1; element <= hi; element++)
 		{
-			if (compare(*p, *max, context))
+			if (compare(*element, *max, context))
 			{
-				max = p;
+				max = element;
 			}
 		}
 
@@ -396,64 +410,70 @@ void c_array_sorter::sort_2byte(word *elements, unsigned long count, t_sort_2byt
 		}
 		else
 		{
+			// Move the middle element to lo to use as the pivot.
 			word *middle = lo + (size / 2);
 			word swap = *middle;
 			*middle = *lo;
 			*lo = swap;
 
-			word *lo_guy = lo;
-			word *hi_guy = hi + 1;
+			// Scan inward from both ends and swap elements on the wrong side of the pivot.
+			word *lo_scan = lo;
+			word *hi_scan = hi + 1;
 			for (;;)
 			{
 				do
 				{
-					lo_guy++;
-				} while (lo_guy <= hi && !compare(*lo_guy, *lo, context));
+					lo_scan++;
+				}
+				while (lo_scan <= hi && !compare(*lo_scan, *lo, context));
 
 				do
 				{
-					hi_guy--;
-				} while (hi_guy > lo && !compare(*lo, *hi_guy, context));
+					hi_scan--;
+				}
+				while (hi_scan > lo && !compare(*lo, *hi_scan, context));
 
-				if (hi_guy < lo_guy)
+				if (hi_scan < lo_scan)
 				{
 					break;
 				}
 
-				swap = *lo_guy;
-				*lo_guy = *hi_guy;
-				*hi_guy = swap;
+				swap = *lo_scan;
+				*lo_scan = *hi_scan;
+				*hi_scan = swap;
 			}
 
+			// Place the pivot between the two partitions.
 			swap = *lo;
-			*lo = *hi_guy;
-			*hi_guy = swap;
+			*lo = *hi_scan;
+			*hi_scan = swap;
 
-			if (hi_guy - 1 - lo >= hi - lo_guy)
+			// Stack the larger sub-partition and continue with the smaller one.
+			if (hi_scan - 1 - lo >= hi - lo_scan)
 			{
-				if (lo + 1 < hi_guy)
+				if (lo + 1 < hi_scan)
 				{
 					lo_stack[stack_index] = lo;
-					hi_stack[stack_index] = hi_guy - 1;
+					hi_stack[stack_index] = hi_scan - 1;
 					stack_index++;
 				}
-				if (lo_guy < hi)
+				if (lo_scan < hi)
 				{
-					lo = lo_guy;
+					lo = lo_scan;
 					continue;
 				}
 			}
 			else
 			{
-				if (lo_guy < hi)
+				if (lo_scan < hi)
 				{
-					lo_stack[stack_index] = lo_guy;
+					lo_stack[stack_index] = lo_scan;
 					hi_stack[stack_index] = hi;
 					stack_index++;
 				}
-				if (lo + 1 < hi_guy)
+				if (lo + 1 < hi_scan)
 				{
-					hi = hi_guy - 1;
+					hi = hi_scan - 1;
 					continue;
 				}
 			}

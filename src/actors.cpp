@@ -8,24 +8,26 @@
 #include "ai_actor_traversal.h"
 #include "actors.h"
 
-/* Turns aggressive pursuit on or off. For an actor with a unit (not a swarm), flag 0x20 of the unit mirrors
-   it, and each change clears has_triggered_pursuit. */
+#define k_unit_aggressive_pursuit_flag 0x20
+
+/* Turns aggressive pursuit on or off. For an actor with a unit (not a swarm), the unit's aggressive pursuit
+   flag mirrors it, and each change clears has_triggered_pursuit. */
 // @retail 0x1e4650
-void actor_set_aggressive_pursuit(long actor_index, bool value)
+void actor_set_aggressive_pursuit(long actor_index, bool enabled)
 {
 	s_actor_datum *actor = actor_datum_get(actor_index);
 
-	if (value != actor->is_aggressive_pursuit)
+	if (enabled != actor->is_aggressive_pursuit)
 	{
-		actor->is_aggressive_pursuit = value;
+		actor->is_aggressive_pursuit = enabled;
 		if (!actor->swarm)
 		{
 			s_ai_object *unit = ai_object_get(actor->unit_index);
 			dword *flags = &unit->unit_flags;
-			if (value)
-				*flags |= 0x20;
+			if (enabled)
+				*flags |= k_unit_aggressive_pursuit_flag;
 			else
-				*flags &= ~0x20;
+				*flags &= ~k_unit_aggressive_pursuit_flag;
 			actor->has_triggered_pursuit = false;
 		}
 	}
@@ -37,7 +39,7 @@ static inline bool actor_data_iterator_next(s_actor_iterator *iterator)
 	byte *datum = data_iterator_next_inlined(&iterator->iterator);
 
 	iterator->actor = datum;
-	return datum != 0;
+	return datum != NULL;
 }
 
 /* Returns the next actor, passing over the ones that are not active if the iterator asks for that, or NULL

@@ -15,6 +15,18 @@
 #include "movie_player.h"
 #include "window_manager_events.h"
 
+enum
+{
+	_game_loop_state_main_menu = 3,
+	k_minimum_vblank_interval = 2,
+	k_default_video_refresh_rate = 60
+};
+
+#define k_vblank_history_count 15
+#define k_tick_count_high_mask 0xffffffff00000000
+#define k_tick_count_wrap 0x100000000
+#define k_maximum_frame_seconds 10.0f
+
 /* The high half counts wraps of the 32-bit millisecond clock. */
 union u_tick_count
 {
@@ -32,7 +44,7 @@ u_tick_count g_main_time_last_tick_count;
 struct s_vblank_history
 {
 	short next;
-	short counts[15];
+	short counts[k_vblank_history_count];
 };
 
 struct s_frame_timing
@@ -48,14 +60,14 @@ s_frame_timing g_frame_timing;
 
 // The display calls this on every vertical blank. Only a new buffer swap adds a sample.
 // @retail 0x12b2a0
-void __cdecl main_vblank_callback(D3DVBLANKDATA *data)
+void __cdecl main_vblank_callback(D3DVBLANKDATA *vblank_data)
 {
-	long count = render_device_count_vblanks(data);
+	long count = render_device_count_vblanks(vblank_data);
 
 	if (count > 0)
 	{
 		g_frame_timing.history.counts[g_frame_timing.history.next] = (short)count;
-		g_frame_timing.history.next = (g_frame_timing.history.next + 1) % 15;
+		g_frame_timing.history.next = (g_frame_timing.history.next + 1) % k_vblank_history_count;
 	}
 }
 
@@ -167,25 +179,25 @@ real main_time_advance_frame(void)
 	{
 		g_frame_timing.requested_interval = g_runtime_device_configuration.interval;
 		// Gameplay, the main menu and the Press Start screen all require at least two blanks.
-		if (g_current_game->is_running && (g_current_game->game_type != 3 || window_manager_main_menu_focused()))
-			g_frame_timing.requested_interval = g_frame_timing.requested_interval > 2 ? g_frame_timing.requested_interval : 2;
+		if (g_current_game->is_running && (g_current_game->game_type != _game_loop_state_main_menu || window_manager_main_menu_focused()))
+			g_frame_timing.requested_interval = g_frame_timing.requested_interval > k_minimum_vblank_interval ? g_frame_timing.requested_interval : k_minimum_vblank_interval;
 		g_frame_timing.frame_interval = g_frame_timing.requested_interval;
 		next = target + g_frame_timing.frame_interval;
 	}
 	now = GetTickCount();
 	ticks = now;
-	ticks |= g_main_time_last_tick_count.value & 0xffffffff00000000;
+	ticks |= g_main_time_last_tick_count.value & k_tick_count_high_mask;
 	if (ticks < g_main_time_last_tick_count.value)
-		ticks += 0x100000000;
+		ticks += k_tick_count_wrap;
 	if (VBLANK_COUNT > next)
 		next = VBLANK_COUNT;
 	rate = g_video_refresh_rate;
 	// The display runs at 50 or 60 Hz. An unknown rate defaults to 60 Hz.
 	if (rate <= 0)
-		rate = 60;
+		rate = k_default_video_refresh_rate;
 	real frequency = rate;
 	elapsed = (real)(next - LAST_FRAME_VBLANK_COUNT) / frequency;
-	frame_seconds = 0.0f > elapsed ? 0.0f : (elapsed > 10.0f ? 10.0f : elapsed);
+	frame_seconds = 0.0f > elapsed ? 0.0f : (elapsed > k_maximum_frame_seconds ? k_maximum_frame_seconds : elapsed);
 	g_main_time_last_game_time = game_time;
 	LAST_FRAME_VBLANK_COUNT = next;
 	g_main_time_last_tick_count.value = ticks;

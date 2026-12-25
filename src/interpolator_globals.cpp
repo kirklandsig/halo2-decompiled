@@ -19,7 +19,7 @@ void interpolators_initialize(void)
 // @retail 0x134dd0
 void interpolators_dispose(void)
 {
-	g_interpolator_globals = 0;
+	g_interpolator_globals = NULL;
 }
 
 // @retail 0x134de0

@@ -21,34 +21,43 @@
 
 #include "async.h"
 #include <float.h>
+#include "game_startup.h"
 
-// Mounts the utility drive and allocates the game state block. Returns false if the launch data check
+enum
+{
+	k_static_memory_pool_size = 0x23000
+};
+
+/* Base virtual address of the game's physical memory range (0x61000 with the high bit set). */
+#define k_physical_memory_virtual_base 0x80061000
+
+// Mounts the utility drive and allocates the static memory pool. Returns false if the launch data check
 // fails or the renderer leaves no device. Input and sound start only once a device exists.
 // @retail 0x12000
 bool program_initialize()
 {
-    bool result = false;
-    XMountSecondaryUtilityDrive();
-    g_game_state_block.base = (dword)VirtualAlloc(0, 0x23000, MEM_COMMIT, PAGE_READWRITE);
-    g_game_state_block.size = 0;
-    if (launch_data_check_demo())
-    {
-    _control87(0x9001f, 0xfffff);
-    async_queue_start();
-    global_preferences_initialize();
-    fonts_initialize();
-    cache_files_reset_and_open();
-    animation_cache_initialize();
-    game_state_allocate_storage();
-    render_device_initialize();
-    if (g_render_device)
-    {
-        input_open_devices();
-        sound_system_initialize();
-        result = true;
-    }
-    }
-    return result;
+	bool result = false;
+	XMountSecondaryUtilityDrive();
+	g_game_state_block.base = (dword)VirtualAlloc(0, k_static_memory_pool_size, MEM_COMMIT, PAGE_READWRITE);
+	g_game_state_block.size = 0;
+	if (launch_data_check_demo())
+	{
+		_control87(k_game_x87_control, k_game_x87_control_mask);
+		async_queue_start();
+		global_preferences_initialize();
+		fonts_initialize();
+		cache_files_reset_and_open();
+		animation_cache_initialize();
+		game_state_allocate_storage();
+		render_device_initialize();
+		if (g_render_device)
+		{
+			input_open_devices();
+			sound_system_initialize();
+			result = true;
+		}
+	}
+	return result;
 }
 
 #include "allocator_storage.h"
@@ -68,28 +77,28 @@ HANDLE g_async_worker_handle, g_async_unused_task_lock, g_async_queued_task_lock
 // @retail 0x12080
 void program_dispose()
 {
-    if (*(byte *)&g_allocator_storage.state)
-    {
-        g_game_state_cache_allocated = 0;
-        game_state_cache_files_close();
-        memset(&g_allocator_storage.state, 0, 0x2540);
-    }
-    sound_system_dispose();
-    input_close_all();
-    render_device_dispose();
-    animation_cache_dispose();
-    font_cache_pixels_dispose();
-    font_cache_dispose();
-    memset(&g_font_loading_storage.entries, 0, 0x1220);
-    CloseHandle(g_async_worker_handle);
-    CloseHandle(g_async_work_semaphore);
-    CloseHandle(g_async_queued_task_lock);
-    CloseHandle(g_async_unused_task_lock);
-    if (g_game_state_block.base)
-    {
-        VirtualFree((void *)g_game_state_block.base, 0, MEM_RELEASE);
-        memset(&g_game_state_block, 0, sizeof(g_game_state_block));
-    }
+	if (g_allocator_storage.state.initialized)
+	{
+		g_game_state_cache_allocated = false;
+		game_state_cache_files_close();
+		memset(&g_allocator_storage.state, 0, sizeof(g_allocator_storage.state));
+	}
+	sound_system_dispose();
+	input_close_all();
+	render_device_dispose();
+	animation_cache_dispose();
+	font_cache_pixels_dispose();
+	font_cache_dispose();
+	memset(&g_font_loading_storage.entries, 0, sizeof(g_font_loading_storage.entries));
+	CloseHandle(g_async_worker_handle);
+	CloseHandle(g_async_work_semaphore);
+	CloseHandle(g_async_queued_task_lock);
+	CloseHandle(g_async_unused_task_lock);
+	if (g_game_state_block.base)
+	{
+		VirtualFree((void *)g_game_state_block.base, 0, MEM_RELEASE);
+		memset(&g_game_state_block, 0, sizeof(g_game_state_block));
+	}
 }
 
 #include "launch_stack_storage.h"
@@ -101,20 +110,21 @@ extern "C" void __stdcall MmFreeContiguousMemory(void *base);
 // @retail 0x12190
 void program_run()
 {
-    render_device_show_blank_frame();
-    physical_memory_reserve_game_range();
-    int depth = g_physical_memory_stages.heap_depth;
-    long next = depth + 1;
-    g_physical_memory_stages.stage_bottoms[depth + 1] = g_physical_memory_stages.stage_bottoms[depth];
-    long later = *(long const *)&g_physical_memory_stages.heap_depth;
-    g_physical_memory_stages.stage_tops[later + 1] = g_physical_memory_stages.stage_tops[later];
-    g_physical_memory_stages.heap_depth = next;
-    if (program_initialize())
-    {
-        main_loop_run_until_exit();
-        program_dispose();
-    }
-    memset(&g_physical_memory_stages.heap_depth, 0, 0x34);
-    MmFreeContiguousMemory((void *)0x80061000);
-    __assume(0);
+	render_device_show_blank_frame();
+	physical_memory_reserve_game_range();
+	int depth = g_physical_memory_stages.heap_depth;
+	long next_depth = depth + 1;
+	g_physical_memory_stages.stage_bottoms[depth + 1] = g_physical_memory_stages.stage_bottoms[depth];
+	// Reload heap_depth to match the original's code.
+	long reloaded_depth = *(long const *)&g_physical_memory_stages.heap_depth;
+	g_physical_memory_stages.stage_tops[reloaded_depth + 1] = g_physical_memory_stages.stage_tops[reloaded_depth];
+	g_physical_memory_stages.heap_depth = next_depth;
+	if (program_initialize())
+	{
+		main_loop_run_until_exit();
+		program_dispose();
+	}
+	memset(&g_physical_memory_stages.heap_depth, 0, sizeof(g_physical_memory_stages));
+	MmFreeContiguousMemory((void *)k_physical_memory_virtual_base);
+	__assume(0);
 }

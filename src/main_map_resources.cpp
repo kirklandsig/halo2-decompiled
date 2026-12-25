@@ -22,15 +22,44 @@ extern s_record_pool *g_animation_cache_requests;
 extern bool g_animation_cache_initialized;
 extern bool g_animation_cache_active;
 
-// State 0 has no map heap. Loading (1) leads to an active map (2), then closed caches (3).
-// The unloaded state (5) has a texture cache even though no map is loaded.
+enum
+{
+	_main_map_no_heap = 0,
+	_main_map_loading = 1,
+	_main_map_caches_active = 2,
+	_main_map_caches_closed = 3,
+	_main_map_texture_cache_only = 5,
+
+	k_map_path_length = 0x104,
+	k_game_memory_stage_callback_count = 8,
+	k_texture_cache_initial_frame_index = 4,
+
+	_game_state_campaign = 1,
+	_game_loop_state_main_menu = 3,
+	_simulation_distributed_client = 4,
+	_simulation_distributed_authority = 5,
+
+	_game_memory_stage_none = 0,
+	_game_memory_stage_default = 1,
+
+	_session_state_in_game = 3,
+	_session_state_in_match = 8,
+
+	k_first_session_menu_reason = 2,
+	k_last_session_menu_reason = 6
+};
+
+#define _game_memory_stage_campaign_online 2
+#define _game_memory_stage_campaign_offline 4
+
+// Tracks the map heap and its caches. The unloaded state keeps a texture cache for the interface.
 long g_main_map_state;
 
 // A load that reuses the map heap also keeps its caches in main_map_activate_caches.
 // @retail 0x18ec20
 void main_map_enter_loading_state(bool keep)
 {
-	g_main_map_state = 1;
+	g_main_map_state = _main_map_loading;
 	if (!keep)
 	{
 		physical_memory_begin_nested_heap();
@@ -45,7 +74,7 @@ void main_map_enter_unloaded_state(void)
 {
 	physical_memory_begin_nested_heap();
 	texture_cache_initialize_for_new_map();
-	g_main_map_state = 5;
+	g_main_map_state = _main_map_texture_cache_only;
 }
 
 /* The globals tag has one 0x1c-byte string table per language. */
@@ -136,11 +165,11 @@ void main_map_release_memory_stage(bool unload)
 		g_structure_bsp3d = NULL;
 	}
 	g_physical_memory_stages.heap_depth--;
-	g_main_map_state = 0;
+	g_main_map_state = _main_map_no_heap;
 }
 #pragma inline_depth(255)
 
-char g_main_active_map_path[0x104];
+char g_main_active_map_path[k_map_path_length];
 
 static inline char *string_copy_bounded(char *destination, char const *source, dword size)
 {
@@ -180,7 +209,7 @@ void main_map_unload_caches(void)
 			g_animation_cache_requests->valid = false;
 		g_animation_cache_active = false;
 	}
-	g_main_map_state = 3;
+	g_main_map_state = _main_map_caches_closed;
 	strncpy(g_main_active_map_path, "", sizeof(g_main_active_map_path));
 	g_main_active_map_path[sizeof(g_main_active_map_path) - 1] = 0;
 }
@@ -193,7 +222,7 @@ struct s_game_options
 	char simulation_mode;
 	bool has_network_session;
 	byte unknown06[0x1c - 6];
-	char map_path[0x104];
+	char map_path[k_map_path_length];
 	byte unknown120[0x12c - 0x120];
 	bool is_cooperative;
 	byte unknown12d[0x264 - 0x12d];
@@ -201,22 +230,22 @@ struct s_game_options
 	byte unknown268[0x1118 - 0x268];
 };
 
-// Campaigns outside simulation modes 4 and 5 use stages 2 and 3 online or 4 and 5 offline.
-// The higher stage in each pair is for cooperative play. All other cases use stage 1.
+// Non-distributed campaigns use stages 2 and 3 online or 4 and 5 offline, with the
+// higher stage in each pair for cooperative play. All other cases use the default stage.
 // @retail 0x18eeb0
 long game_memory_select_stage(s_game_options const *options)
 {
-	long result = 1;
+	long result = _game_memory_stage_default;
 
-	if (options && options->game_type == 1 && !(options->simulation_mode >= 4 && options->simulation_mode <= 5))
+	if (options && options->game_type == _game_state_campaign && !(options->simulation_mode >= _simulation_distributed_client && options->simulation_mode <= _simulation_distributed_authority))
 	{
 		if (online_logon_connected())
 		{
-			result = (options->is_cooperative != 0) + 2;
+			result = (options->is_cooperative != 0) + _game_memory_stage_campaign_online;
 		}
 		else
 		{
-			result = (options->is_cooperative != 0) + 4;
+			result = (options->is_cooperative != 0) + _game_memory_stage_campaign_offline;
 		}
 	}
 	return result;
@@ -228,7 +257,7 @@ struct s_callback_pair
 	void (__stdcall *initialize)(long stage);
 };
 
-extern s_callback_pair g_game_memory_stage_callback_table[8];
+extern s_callback_pair g_game_memory_stage_callback_table[k_game_memory_stage_callback_count];
 long g_game_memory_stage;
 
 // Maps that use the same stage share the subsystem allocations. A change of stage
@@ -242,7 +271,7 @@ void game_memory_switch_stage(s_game_options const *options)
 	{
 		long i;
 
-		if (g_game_memory_stage > 0)
+		if (g_game_memory_stage > _game_memory_stage_none)
 		{
 			for (i = 0; i < sizeof(g_game_memory_stage_callback_table) / sizeof(g_game_memory_stage_callback_table[0]); i++)
 			{
@@ -279,10 +308,10 @@ void main_request_map_change(s_game_options const *options);
 void __stdcall main_menu_request(long reason)
 {
 	s_game_options options;
-	if (!g_current_game || !g_current_game->is_running || g_current_game->game_type != 3)
+	if (!g_current_game || !g_current_game->is_running || g_current_game->game_type != _game_loop_state_main_menu)
 	{
 		game_options_set_defaults(&options);
-		options.game_type = 3;
+		options.game_type = _game_loop_state_main_menu;
 		strncpy(options.map_path, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options.map_path));
 		options.map_path[sizeof(options.map_path) - 1] = 0;
 		options.menu_reason = reason;
@@ -305,7 +334,7 @@ void network_session_manager_reset(void);
 
 // The request keeps a copy of the options for the main loop. Null options request an unload.
 // A running game or match keeps its session for another network game or for menu reasons
-// 2 through 6, which lead to the lobby or the postgame statistics.
+// that open the lobby or the postgame statistics.
 // @retail 0x18e790
 void main_request_map_change(s_game_options const *options)
 {
@@ -317,7 +346,7 @@ void main_request_map_change(s_game_options const *options)
 	g_main_map_change_pending = true;
 	g_main_map_change_request_time = GetTickCount();
 
-	if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == 3 || g_session_lifecycle_state.state == 8))
+	if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == _session_state_in_game || g_session_lifecycle_state.state == _session_state_in_match))
 	{
 		if (options)
 		{
@@ -325,7 +354,7 @@ void main_request_map_change(s_game_options const *options)
 			{
 				return;
 			}
-			if (options->game_type == 3 && options->menu_reason >= 2 && options->menu_reason <= 6)
+			if (options->game_type == _game_loop_state_main_menu && options->menu_reason >= k_first_session_menu_reason && options->menu_reason <= k_last_session_menu_reason)
 			{
 				return;
 			}
@@ -341,12 +370,12 @@ void __stdcall window_manager_open_initial_screen(long value);
 
 // Map failure recovery uses these options to enter the main menu with one local player.
 // @retail 0x18f170
-void main_menu_build_game_options(s_game_options *options, long value)
+void main_menu_build_game_options(s_game_options *options, long reason)
 {
 	game_options_set_defaults(options);
-	options->game_type = 3;
+	options->game_type = _game_loop_state_main_menu;
 	string_copy_bounded(options->map_path, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options->map_path));
-	options->menu_reason = value;
+	options->menu_reason = reason;
 	session_options_add_local_players(1, (s_session_options *)options);
 }
 
@@ -374,14 +403,14 @@ void main_map_activate_caches(bool keep, char const *map_name)
 		g_texture_cache_shared_data_preferred = false;
 		g_texture_cache_map_is_closing = false;
 		g_texture_cache_wait_frame_count = 0;
-		g_texture_cache_frame_index = 4;
+		g_texture_cache_frame_index = k_texture_cache_initial_frame_index;
 		texture_cache_load_shared_data();
 		texture_cache_initialize_for_new_map();
-		s_record_pool *data = g_sound_cache_entries;
-		data->valid = true;
-		record_pool_release_all(data);
+		s_record_pool *entries = g_sound_cache_entries;
+		entries->valid = true;
+		record_pool_release_all(entries);
 	}
-	g_main_map_state = 2;
+	g_main_map_state = _main_map_caches_active;
 	string_copy_bounded(g_main_active_map_path, map_name, sizeof(g_main_active_map_path));
 }
 

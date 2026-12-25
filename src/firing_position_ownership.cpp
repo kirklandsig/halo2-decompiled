@@ -14,6 +14,21 @@
 #include "fixed_hash_table.h"
 #include "squad_management.h"
 
+enum
+{
+	_movement_goal_firing_position = 4,
+	_movement_goal_direct_firing_position = 5,
+	_movement_goal_perch = 6
+};
+
+#define k_firing_position_perch_flag 0x20
+#define k_firing_position_standing_flag 0x40
+#define k_dynamic_firing_position_flag 0x8000
+#define k_firing_position_history_count 4
+#define k_squad_area_default_flag 1
+#define k_squad_area_search_flag 2
+#define k_squad_area_preferred_flag 4
+
 /* Each area occupies a contiguous range of positions in its zone, starting at index first. */
 struct s_reference_range_view
 {
@@ -72,17 +87,17 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 
 	if (set_movement_goal)
 	{
-		s_firing_position_definition_view *result = firing_position_resolve_reference(reference);
+		s_firing_position_definition_view *definition = firing_position_resolve_reference(reference);
 		bool started;
 
-		if (result)
+		if (definition)
 		{
-			if (result->flags & 0x20)
-				started = actor_set_firing_position_goal(actor_index, 6, reference, has_valid_search_path ? scratch : NULL, false);
-			else if (!(result->flags & 0x40))
-				started = actor_set_firing_position_goal(actor_index, 5, reference, has_valid_search_path ? scratch : NULL, true);
+			if (definition->flags & k_firing_position_perch_flag)
+				started = actor_set_firing_position_goal(actor_index, _movement_goal_perch, reference, has_valid_search_path ? scratch : NULL, false);
+			else if (!(definition->flags & k_firing_position_standing_flag))
+				started = actor_set_firing_position_goal(actor_index, _movement_goal_direct_firing_position, reference, has_valid_search_path ? scratch : NULL, true);
 			else
-				started = actor_set_firing_position_goal(actor_index, 4, reference, has_valid_search_path ? scratch : NULL, false);
+				started = actor_set_firing_position_goal(actor_index, _movement_goal_firing_position, reference, has_valid_search_path ? scratch : NULL, false);
 
 			if (started)
 				return actor->claimed_firing_position;
@@ -115,11 +130,11 @@ void actor_remember_firing_position(long actor_index, s_reference reference, boo
 			}
 			i++;
 		}
-		while (i < 4);
+		while (i < k_firing_position_history_count);
 
 		if (not_found)
 		{
-			actor->position_history_index = (actor->position_history_index + 1) % 4;
+			actor->position_history_index = (actor->position_history_index + 1) % k_firing_position_history_count;
 			entries[actor->position_history_index].is_marked = is_marked;
 			entries[actor->position_history_index].reference = reference;
 		}
@@ -137,7 +152,7 @@ s_firing_position_definition_view *firing_position_resolve_reference(s_reference
 	{
 		word block_index = reference.block_or_type;
 
-		if (block_index & 0x8000)
+		if (block_index & k_dynamic_firing_position_flag)
 		{
 			result = dynamic_firing_points_get_entry(reference);
 		}
@@ -160,7 +175,7 @@ bool firing_position_is_in_history(long actor_index, s_reference reference)
 	bool result = false;
 	if (!REFERENCE_EQUAL(reference, g_firing_position_none))
 	{
-		for (short i = 0; i < 4; i++)
+		for (short i = 0; i < k_firing_position_history_count; i++)
 		{
 			if (REFERENCE_EQUAL(reference, actor->firing_position_history[i].reference))
 			{
@@ -178,7 +193,7 @@ bool firing_position_is_in_history(long actor_index, s_reference reference)
 bool firing_position_is_in_area(short block_index, short range_index, s_reference reference)
 {
 	bool result = false;
-	if (!(reference.block_or_type & 0x8000) && block_index != NONE && range_index != NONE && block_index == reference.block_or_type)
+	if (!(reference.block_or_type & k_dynamic_firing_position_flag) && block_index != NONE && range_index != NONE && block_index == reference.block_or_type)
 	{
 		s_firing_position_zone *block = &((s_scenario_firing_zones *)g_scenario)->blocks[(word)block_index];
 		s_reference_range_view *range = &block->ranges[range_index];
@@ -242,7 +257,8 @@ struct s_squad_iterator
 	void *definition;
 };
 
-// Tests squad area membership, passing the inverted exclusion flag through a pointer to match the original code.
+// Tests whether the position belongs to one of the actor's squad areas. Reading exclude_default_areas
+// through a pointer matches the original's code.
 // @retail 0x262590
 bool squad_has_firing_position(long actor_index, s_reference reference, bool exclude_default_areas)
 {
@@ -251,11 +267,11 @@ bool squad_has_firing_position(long actor_index, s_reference reference, bool exc
 	bool result = false;
 	if (actor->squad_index != NONE)
 	{
-		short flags = 4;
+		short flags = k_squad_area_preferred_flag;
 		if (!*exclude_default_areas_reference)
-			flags = 5;
+			flags = k_squad_area_preferred_flag | k_squad_area_default_flag;
 		if (actor->uses_search_areas)
-			flags |= 2;
+			flags |= k_squad_area_search_flag;
 		s_squad_iterator iterator;
 		squad_begin_area_search(&iterator, (short)actor->squad_index, flags, actor->vehicle_index != NONE);
 		while (squad_find_next_area(&iterator) != NONE)
@@ -310,7 +326,7 @@ void __stdcall actor_claim_firing_position(long actor_index, s_reference referen
 // @retail 0x2631f0 standard
 int __cdecl prop_tracking_compare_priority(void const *first, void const *second)
 {
-    short first_value = *(short const *)((byte const *)first + 4);
-    short second_value = *(short const *)((byte const *)second + 4);
-    return first_value < second_value ? 1 : -1;
+	short first_priority = *(short const *)((byte const *)first + 4);
+	short second_priority = *(short const *)((byte const *)second + 4);
+	return first_priority < second_priority ? 1 : -1;
 }

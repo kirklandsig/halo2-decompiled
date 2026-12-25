@@ -12,7 +12,8 @@ from measures.profile import SUBTITLES_AT
 from measures.words import measurement_faults
 from runner import ROOT
 from runner.session import PLAYER_SLOTS, SLOT_SIZE
-from tests.common import check, read_file, replaced
+from runner.source_numbers import source_in_numbers
+from tests.common import check, place_read, read_file, replaced
 from tests.made_up import PlayedGame, walking_sticks
 
 
@@ -28,8 +29,10 @@ def a_scenes_lines_are_held_to_the_profiles():
     assert min(colour) > most       # (then text_set_color darkens it to that)
     colour = [x * most / min(colour) for x in colour]
     assert "(byte *)g_cutscene_globals + 0x%x;" % LINE_AT in code
-    assert "((byte *)g_cutscene_globals)[%d]" % SCENE_AT in read_file(os.path.join(
-            ROOT, "src", "player_control_gamepad_input.cpp"))
+    controls = "src/player_control_gamepad_input.cpp"
+    playing = re.search(r"g_cutscene_globals && (\(\(\w+ \*\)g_cutscene_globals\)(?:\[\d+\]|->\w+))",
+                        source_in_numbers(controls)).group(1)
+    assert place_read(controls, playing) == SCENE_AT, playing
 
     def said(choices, drawn, language=0, spoken=0, lines=(5, 6, 7)):
         game = PlayedGame(2, {})

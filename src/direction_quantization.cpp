@@ -6,8 +6,18 @@
 #include "bitstream_vectors.h"
 #include "icosahedron_faces.h"
 
+enum
+{
+	k_icosahedron_face_count = 20
+};
+
+#define k_direction_coordinate_bits 6
+#define k_direction_coordinate_mask 0x3f
+#define k_direction_grid_max 63.f
+#define k_direction_face_inverse_edge_length 0.5f
+
 /* The planes of the faces, in the order of g_icosahedron_face_frames_table. */
-extern plane3f g_icosahedron_face_planes_table[20];
+extern plane3f g_icosahedron_face_planes_table[k_icosahedron_face_count];
 
 /* Measures the point from the face origin along two perpendicular axes in the face and its normal.
    A face of scale 0 gives zeros. */
@@ -51,12 +61,12 @@ PRIVATE __forceinline void direction_scale(vector3f const *vector, real scale, v
 long __fastcall direction_pack_unit_vector(vector3f const *direction)
 {
 	real cosine;
-	long index = icosahedron_nearest_face(direction, &cosine);
+	long face_index = icosahedron_nearest_face(direction, &cosine);
 	vector3f point;
-	real scale = g_icosahedron_face_planes_table[index].d / cosine;
+	real scale = g_icosahedron_face_planes_table[face_index].d / cosine;
 	direction_scale(direction, scale, &point);
-	direction_face_inverse(&g_icosahedron_face_frames_table[index], &point, &point);
-	direction_scale(&point, 0.5f, &point);
-	return (((index << 6) | ((long)(point.j * 63.f) & 0x3f)) << 6) |
-		((long)(point.i * 63.f) & 0x3f);
+	direction_face_inverse(&g_icosahedron_face_frames_table[face_index], &point, &point);
+	direction_scale(&point, k_direction_face_inverse_edge_length, &point);
+	return (((face_index << k_direction_coordinate_bits) | ((long)(point.j * k_direction_grid_max) & k_direction_coordinate_mask)) << k_direction_coordinate_bits) |
+		((long)(point.i * k_direction_grid_max) & k_direction_coordinate_mask);
 }

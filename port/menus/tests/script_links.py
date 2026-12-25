@@ -4,6 +4,7 @@ import re
 
 from runner import ROOT
 from runner.scripts import GAME_START, expected_screen, level_offsets, script_settings
+from runner.source_numbers import source_in_numbers
 from tests.common import PLAY, check, presses, read_file, script_header, scripts, steps_of
 
 
@@ -390,10 +391,10 @@ def second_games_from_one_lobby():
     paths = scripts_by_name()
     for name in ("game-split-screen-again", "game-link-again-host", "game-link-again-guest"):
         assert name in paths, "%s.txt is not a script here" % name
-    source = read_file(os.path.join(ROOT, "src", "postgame_statistics.cpp"))
+    source = source_in_numbers("src/postgame_statistics.cpp")
     m = re.search(r"\nbool c_postgame_statistics_screen::handle_back\(.*?\n\{(.*?)\n\}", source, re.S)
     returns = (r"else if \(is_leader\)\s*\{\s*session_party_return_to_lobby\(\);\s*\}\s*"
-               r"else\s*\{\s*dialog_choice_show\(3, 0x98,")
+               r"else\s*\{\s*dialog_choice_show\(3, %d," % 0x98)
     assert (m and "bool is_leader = network_session_manager_is_leader();" in m.group(1)
             and re.search(returns, m.group(1))), "the post-game statistics' B is not the leader's way back alone"
     source = read_file(os.path.join(ROOT, "src", "session_lobby.cpp"))
@@ -520,7 +521,7 @@ def a_lobby_back_from_a_game_takes_a_guest_or_a_new_type():
     m = re.search(r"\nvoid c_session_lobby_screen::handle_lobby_choice\(.*?\n\{(.*?)\n\}", source, re.S)
     assert m and re.search(r"signed_in\) && network_session_manager_is_leader\(\)\)",
                            m.group(1)), "the lobby's entries are not the leader's"
-    source = read_file(os.path.join(ROOT, "src", "mp_pause_game.cpp"))
+    source = source_in_numbers("src/mp_pause_game.cpp")
     m = re.search(r"\nc_mp_pause_game_list::c_mp_pause_game_list\(.*?\n\{(.*?)\n\}", source, re.S)
     items = re.findall(r"\.item = (\d+);", m.group(1))
     assert items == ["0", "1", "2", "3", "4", "5"] and re.search(

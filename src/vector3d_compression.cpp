@@ -7,6 +7,13 @@
 #include "vector3d_compression.h"
 #include "render_light_setup.h"
 
+#define k_compressed_vector_ij_bits 11
+#define k_compressed_vector_j_shift 11
+#define k_compressed_vector_k_shift 22
+#define k_compressed_vector_ij_mask 0x7ff
+#define k_compressed_vector_ij_maximum 0x7ff
+#define k_compressed_vector_k_maximum 0x3ff
+
 /* Uses the current floating point rounding mode. A cast always rounds toward zero. */
 static __forceinline long float_to_int_nearest(real value)
 {
@@ -49,30 +56,34 @@ dword vector3d_compress(vector3f const *vector)
 	real k = PIN(vector->k, -1.0f, 1.0f);
 	real j = PIN(vector->j, -1.0f, 1.0f);
 	real i = PIN(vector->i, -1.0f, 1.0f);
-	long qk = quantize_real(k, -1.0f, 1.0f, 0x3ff);
-	long qj = quantize_real(j, -1.0f, 1.0f, 0x7ff);
-	long qi = quantize_real(i, -1.0f, 1.0f, 0x7ff);
+	long quantized_k = quantize_real(k, -1.0f, 1.0f, k_compressed_vector_k_maximum);
+	long quantized_j = quantize_real(j, -1.0f, 1.0f, k_compressed_vector_ij_maximum);
+	long quantized_i = quantize_real(i, -1.0f, 1.0f, k_compressed_vector_ij_maximum);
 
-	return (((qk << 11) | qj) << 11) | qi;
+	return (((quantized_k << k_compressed_vector_ij_bits) | quantized_j) << k_compressed_vector_ij_bits) | quantized_i;
 }
 
 /* This version of dequantize_real uses a single return to match the original's code. */
 __forceinline real vector3d_dequantize_component(long value, real minimum, real maximum, long maximum_value)
 {
-    real result;
-    if (value == 0) result = minimum;
-    else if (value >= maximum_value) result = maximum;
-    else result = ((real)value * maximum + (real)(maximum_value - value) * minimum) * (1.0f / maximum_value);
-    return result;
+	real result;
+
+	if (value == 0)
+		result = minimum;
+	else if (value >= maximum_value)
+		result = maximum;
+	else
+		result = ((real)value * maximum + (real)(maximum_value - value) * minimum) * (1.0f / maximum_value);
+	return result;
 }
 
 // Unpacks a vector and makes it unit length again, because the rounding changes its length.
 // @retail 0x188ea0
 vector3f *vector3d_decompress(dword compressed, vector3f *vector)
 {
-	vector->i = vector3d_dequantize_component(compressed & 0x7ff, -1.0f, 1.0f, 0x7ff);
-	vector->j = vector3d_dequantize_component((compressed >> 11) & 0x7ff, -1.0f, 1.0f, 0x7ff);
-	vector->k = vector3d_dequantize_component(compressed >> 22, -1.0f, 1.0f, 0x3ff);
+	vector->i = vector3d_dequantize_component(compressed & k_compressed_vector_ij_mask, -1.0f, 1.0f, k_compressed_vector_ij_maximum);
+	vector->j = vector3d_dequantize_component((compressed >> k_compressed_vector_j_shift) & k_compressed_vector_ij_mask, -1.0f, 1.0f, k_compressed_vector_ij_maximum);
+	vector->k = vector3d_dequantize_component(compressed >> k_compressed_vector_k_shift, -1.0f, 1.0f, k_compressed_vector_k_maximum);
 	vector3f_normalize_get_length(vector);
 	return vector;
 }

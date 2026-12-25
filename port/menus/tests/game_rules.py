@@ -31,7 +31,8 @@ from runner import ROOT
 from runner.facts import FINISH_FLAG
 from runner.memory import read_word
 from runner.screens import POOL_DATA
-from tests.common import check, deed, hold_places, read_file, replaced
+from runner.source_numbers import source_in_numbers
+from tests.common import check, deed, hold_places, place_read, read_file, replaced
 from tests.made_up import FakeMemory, PlayedGame, walking_sticks
 
 
@@ -51,7 +52,20 @@ def the_games_readings_are_where_the_source_keeps_them():
     shield = shield[shield.index("else\n\t\t{\n\t\t\tswitch (engine_options()->shield_mode)"):]
     scales = [float(x) for x in re.findall(r"result \*?= ([\d.]+)f;", shield)]
     assert scales == [SHIELDS[n] for n in range(3)] + [HANDICAPS[n] for n in range(4)], scales
+    # (what is held below has its names out of the code that reads it: the rules' list of weapons, the variant's two
+    # weapons of a player, the report's tabs in their order)
+    weapons = function("long game_engine_find_swappable_weapon(")
+    listed = re.search(r"(\w+) \*(\w+) = ", weapons).group(1)
+    count, elements = re.search(r"if \(\w+->(\w+) > 0\).*?tag_index == \w+->(\w+)\[i\]", weapons, re.S).groups()
+    starting = "src/multiplayer_starting_weapons.cpp"
+    first, second = re.search(
+        r"weapons\[0\] = multiplayer_weapon_from_setting\(weapons\[0\],\s*([^,]+), -1\);\s*"
+        r"weapons\[1\] = multiplayer_weapon_from_setting\(weapons\[1\],\s*([^,]+), weapons\[0\]\);",
+        source_in_numbers(starting)).groups()
+    for words, setting in ((first, 0x59), (second, 0x5e)):
+        assert place_read(starting, words, "s_current_game") == VARIANT_AT + FIELDS[setting][1], words
     page = "c_postgame_statistics_screen"
+    tabs = re.findall(r"\btab = &(\w+);", read_file(os.path.join(ROOT, "src", "postgame_statistics.cpp")))[:len(PAGES)]
     records = {"game_engine_shared_rules": [
         ("offsetof(s_current_game, game_type)", STATE_AT), ("offsetof(s_current_game, simulation_mode)", MODE_AT),
         ("offsetof(s_current_game, difficulty)", DIFFICULTY), ("offsetof(s_current_game, map_path)", MAP_NAME),
@@ -69,11 +83,12 @@ def the_games_readings_are_where_the_source_keeps_them():
         ("offsetof(s_engine_player, handicap)", PLAYER_HANDICAP),
         ("offsetof(s_engine_player, respawn_ticks)", PLAYER_WAIT),
         ("offsetof(s_engine_player, remaining_life_count)", PLAYER_LIVES), ("sizeof(s_engine_player)", PLAYER_SIZE),
-        ("offsetof(s_multiplayer_globals_blocks, count)", WEAPONS_LISTED),
+        ("offsetof(%s, %s)" % (listed, count), WEAPONS_LISTED),
+        ("offsetof(%s, %s)" % (listed, elements), WEAPONS_LISTED + 4),
         ("offsetof(s_multiplayer_globals_data, paired_pickups)", EXTRAS[0]),
         ("offsetof(s_multiplayer_globals_data, individual_pickup_references)", EXTRAS[1])],
                "postgame_statistics": [("offsetof(%s, tab_bar.focused)" % page, PAGE_AT)] +
-                                      [("offsetof(%s, tab%d)" % (page, i + 1), at) for i, at in enumerate(PAGES)],
+                                      [("offsetof(%s, %s)" % (page, tab), at) for tab, at in zip(tabs, PAGES)],
                "hill_game_engine": [("offsetof(s_hill_move_state, hill_index)", HILL_AT),
                                     ("offsetof(s_hill_move_state, time_to_move)", HILL_AT + 4)],
                "hill_and_territories": [("offsetof(s_territories_state, neutralization_ticks)", TERRITORIES_AT),
@@ -293,6 +308,7 @@ def a_vehicle_driven_away_is_replaced_by_the_games_rule():
     for at, seat in ((0x248, "driver_index"), (0x24c, "gunner_index")):
         assert re.search(r"if \((\*\(long \*\)\(\w+ \+ 0x%x\)|\w+->%s) == actor->unit_index\)" % (at, seat), crew), seat
     code = read_file(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"))
+    code += read_file(os.path.join(ROOT, "include", "multiplayer_starting_weapons.h"))
     for record, field, offset in (("s_map_item_constants", "vehicle_protection_radius", NEAR_BY),
                                   ("s_multiplayer_globals_data", "constants", NEAR_RULES),
                                   ("s_scenario_netgame_equipment", "abandonment_seconds", PLACE_LEFT),

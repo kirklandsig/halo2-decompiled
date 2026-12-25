@@ -66,6 +66,79 @@
    0x20000000  try to move the hit point into open space if its leaf differs from the expected leaf
    0x40000000  only objects with lightmap models */
 
+/* What a collision query hit, stored in s_collision_test_result::type. */
+enum e_collision_result_type
+{
+	_collision_result_none = 0,
+	_collision_result_level = 1,
+	_collision_result_fog_plane = 2,
+	_collision_result_instance = 3,
+	_collision_result_object = 4
+};
+
+/* The three shape arrays in s_collision_shape_collection, in the order of its counts. */
+enum e_collision_shape_type
+{
+	_collision_shape_sphere = 0,
+	_collision_shape_cylinder = 1,
+	_collision_shape_prism = 2,
+	k_collision_shape_type_count = 3
+};
+
+/* Slots of s_collision_test_result::bsp_surface_reference and bsp_surface_flags. */
+enum
+{
+	_collision_bsp_ref_leaf = 0,
+	_collision_bsp_ref_surface = 1,
+	_collision_bsp_ref_plane = 2,
+	_collision_bsp_flags_surface = 0,
+	_collision_bsp_flags_breakable_index = 1
+};
+
+enum
+{
+	k_structure_breakable_surface_limit = 256,
+	k_instance_breakable_surface_limit = 8,
+	k_breakable_surface_none = 0xff
+};
+
+/* Bit indices for the single-BSP test flags built by collision_flags_to_test_flags. */
+#define k_collision_test_entering_solid_bit 0
+#define k_collision_test_leaving_solid_bit 1
+#define k_collision_test_skip_two_sided_bit 2
+#define k_collision_test_skip_surface_mask_2_bit 3
+#define k_collision_test_skip_breakable_bit 4
+#define k_collision_test_any_hit_bit 5
+
+/* Bit indices for the per-object exclusion mask built by collision_object_flags. */
+#define k_collision_object_hidden_or_deleting_bit 0
+#define k_collision_object_excluded_bit 1
+#define k_collision_object_no_pathfinding_bit 2
+#define k_collision_object_no_lightmap_bit 3
+#define k_collision_object_depleted_biped_bit 4
+#define k_collision_object_marked_biped_bit 5
+#define k_collision_object_marked_crate_bit 6
+
+#define k_datum_index_mask 0xffff
+#define k_bsp_key_node_index_mask 0xff
+#define k_object_header_pending_deletion_flag 0x10
+#define k_object_hidden_flag 1
+#define k_collision_surface_non_collidable_flag 0x10
+#define k_bsp_plane_flipped_flag 0x8000
+#define k_fog_reference_plane_flag 0x80
+#define k_fog_reference_index_mask 0x7f
+#define k_pathfinding_instance_stride 2
+#define k_instance_section_collision_bsp_offset 0x70
+#define k_structure_breakable_surface_mask_bytes 0x20
+#define k_breakable_surface_state_masks_offset 1
+
+#define k_real_max 3.4028234663852886e+38f
+#define k_real_epsilon 0.0001f
+#define k_collision_hit_point_nudge_distance 0.000244140625f
+#define k_collision_hit_point_parallel_step 0.03125f
+#define k_collision_blocked_point_clearance 0.01f
+#define k_collision_sphere_query_padding 0.0625f
+
 /* the surfaces of a collision BSP; the byte flags of a surface are the lowest byte of flags */
 struct s_collision_surface_entry
 {
@@ -97,13 +170,14 @@ struct s_structure_collision_pathfinding_view
 	s_collision_index_block *blocks;
 };
 
-// A section needs a collidable last surface and flag 0x40000 also requires an instance pathfinding entry.
+// A section needs a collidable last surface and k_collision_require_pathfinding_flag also requires an
+// instance pathfinding entry.
 // @retail 0x1689b0
 bool collision_instance_passes_filter(s_instance_collision_section_view const *section, long instance_index, dword flags)
 {
 	bool valid = true;
 
-	if (section->surface_count <= 0 || (section->surfaces[section->surface_count - 1].flags & 0x10))
+	if (section->surface_count <= 0 || (section->surfaces[section->surface_count - 1].flags & k_collision_surface_non_collidable_flag))
 	{
 		valid = false;
 	}
@@ -115,7 +189,7 @@ bool collision_instance_passes_filter(s_instance_collision_section_view const *s
 		{
 			s_collision_index_block *block = structure->blocks;
 
-			if (instance_index < 0 || instance_index >= block->count || block->indices[instance_index * 2] == NONE)
+			if (instance_index < 0 || instance_index >= block->count || block->indices[instance_index * k_pathfinding_instance_stride] == NONE)
 			{
 				valid = false;
 			}
@@ -131,12 +205,12 @@ inline dword collision_flags_to_test_flags(dword flags)
 {
 	dword result = 0;
 
-	SET_FLAG(result, 0, TEST_FLAG(flags, k_collision_entering_solid_bit));
-	SET_FLAG(result, 1, TEST_FLAG(flags, k_collision_leaving_solid_bit));
-	SET_FLAG(result, 2, TEST_FLAG(flags, k_collision_skip_two_sided_bit));
-	SET_FLAG(result, 3, TEST_FLAG(flags, k_collision_skip_surface_mask_2_bit));
-	SET_FLAG(result, 4, TEST_FLAG(flags, k_collision_skip_breakable_bit));
-	SET_FLAG(result, 5, TEST_FLAG(flags, k_collision_any_hit_bit));
+	SET_FLAG(result, k_collision_test_entering_solid_bit, TEST_FLAG(flags, k_collision_entering_solid_bit));
+	SET_FLAG(result, k_collision_test_leaving_solid_bit, TEST_FLAG(flags, k_collision_leaving_solid_bit));
+	SET_FLAG(result, k_collision_test_skip_two_sided_bit, TEST_FLAG(flags, k_collision_skip_two_sided_bit));
+	SET_FLAG(result, k_collision_test_skip_surface_mask_2_bit, TEST_FLAG(flags, k_collision_skip_surface_mask_2_bit));
+	SET_FLAG(result, k_collision_test_skip_breakable_bit, TEST_FLAG(flags, k_collision_skip_breakable_bit));
+	SET_FLAG(result, k_collision_test_any_hit_bit, TEST_FLAG(flags, k_collision_any_hit_bit));
 	return result;
 }
 
@@ -146,13 +220,13 @@ word collision_flags_to_object_flags(dword flags)
 {
 	word result = 0;
 
-	SET_FLAG(result, 0, true);
-	SET_FLAG(result, 1, TEST_FLAG(flags, k_collision_skip_excluded_bit));
-	SET_FLAG(result, 2, TEST_FLAG(flags, k_collision_require_pathfinding_bit));
-	SET_FLAG(result, 3, TEST_FLAG(flags, k_collision_require_lightmap_bit));
-	SET_FLAG(result, 4, TEST_FLAG(flags, k_collision_skip_depleted_bipeds_bit));
-	SET_FLAG(result, 5, TEST_FLAG(flags, k_collision_skip_marked_bipeds_bit));
-	SET_FLAG(result, 6, TEST_FLAG(flags, k_collision_skip_marked_crates_bit));
+	SET_FLAG(result, k_collision_object_hidden_or_deleting_bit, true);
+	SET_FLAG(result, k_collision_object_excluded_bit, TEST_FLAG(flags, k_collision_skip_excluded_bit));
+	SET_FLAG(result, k_collision_object_no_pathfinding_bit, TEST_FLAG(flags, k_collision_require_pathfinding_bit));
+	SET_FLAG(result, k_collision_object_no_lightmap_bit, TEST_FLAG(flags, k_collision_require_lightmap_bit));
+	SET_FLAG(result, k_collision_object_depleted_biped_bit, TEST_FLAG(flags, k_collision_skip_depleted_bipeds_bit));
+	SET_FLAG(result, k_collision_object_marked_biped_bit, TEST_FLAG(flags, k_collision_skip_marked_bipeds_bit));
+	SET_FLAG(result, k_collision_object_marked_crate_bit, TEST_FLAG(flags, k_collision_skip_marked_crates_bit));
 	return result;
 }
 
@@ -207,8 +281,9 @@ bool collision_object_test(long object_index, s_collision_object_header const *h
 	bool result = false;
 	s_collision_object const volatile *observed = object;
 
-	if (object_index != ignore_object_index && object_index != other_ignored_object_index && !(header->flags & 0x10) &&
-		!(((s_object_common_datum *)object)->object_flags & 1))
+	if (object_index != ignore_object_index && object_index != other_ignored_object_index &&
+		!(header->flags & k_object_header_pending_deletion_flag) &&
+		!(((s_object_common_datum *)object)->object_flags & k_object_hidden_flag))
 	{
 		word type = header->type;
 
@@ -219,7 +294,8 @@ bool collision_object_test(long object_index, s_collision_object_header const *h
 		{
 			if (type == _object_kind_biped)
 			{
-				if (!((flags & k_collision_skip_depleted_bipeds_flag) && TEST_FIELD_BIT(object->body_depleted)) && !((flags & k_collision_skip_marked_bipeds_flag) && TEST_FIELD_BIT(object->bit348_3)))
+				if (!((flags & k_collision_skip_depleted_bipeds_flag) && TEST_FIELD_BIT(object->body_depleted)) &&
+					!((flags & k_collision_skip_marked_bipeds_flag) && TEST_FIELD_BIT(object->bit348_3)))
 				{
 					result = true;
 				}
@@ -236,33 +312,35 @@ bool collision_object_test(long object_index, s_collision_object_header const *h
 // Returns the reasons for which queries leave an object out. They are kept with the object in each cluster,
 // to be compared with collision_flags_to_object_flags. Bit 0 is hidden or about to be deleted, 1 marked by
 // object_set_collision_exclusion, 2 without pathfinding, 3 without lightmap models, 4 a biped whose body is
-// depleted, 5 and 6 the bipeds and the crates that query flags 0x400000 and 0x200000 leave out.
+// depleted, 5 and 6 the bipeds and the crates that k_collision_skip_marked_bipeds_flag and
+// k_collision_skip_marked_crates_flag leave out.
 // @retail 0x16b430
 word collision_object_flags(long object_index)
 {
-	s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & 0xffff];
+	s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & k_datum_index_mask];
 	s_collision_object *object = header->object;
 	long type = object->type;
 	word result = 0;
 
-	if ((header->flags & 0x10) || (((s_object_common_datum *)object)->object_flags & 1))
+	if ((header->flags & k_object_header_pending_deletion_flag) ||
+		(((s_object_common_datum *)object)->object_flags & k_object_hidden_flag))
 	{
-		result = 1;
+		result = FLAG(k_collision_object_hidden_or_deleting_bit);
 	}
-	SET_FLAG(result, 1, TEST_FIELD_BIT(object->is_excluded));
-	SET_FLAG(result, 2, !TEST_FIELD_BIT(object->has_pathfinding));
+	SET_FLAG(result, k_collision_object_excluded_bit, TEST_FIELD_BIT(object->is_excluded));
+	SET_FLAG(result, k_collision_object_no_pathfinding_bit, !TEST_FIELD_BIT(object->has_pathfinding));
 	if (!TEST_FIELD_BIT(object->has_lightmap_models))
 	{
-		result |= FLAG(3);
+		result |= FLAG(k_collision_object_no_lightmap_bit);
 	}
 	if (type == _object_kind_biped)
 	{
-		SET_FLAG(result, 4, TEST_FIELD_BIT(object->body_depleted));
-		SET_FLAG(result, 5, TEST_FIELD_BIT(object->bit348_3));
+		SET_FLAG(result, k_collision_object_depleted_biped_bit, TEST_FIELD_BIT(object->body_depleted));
+		SET_FLAG(result, k_collision_object_marked_biped_bit, TEST_FIELD_BIT(object->bit348_3));
 	}
 	else if (type == _object_kind_crate)
 	{
-		SET_FLAG(result, 6, TEST_FIELD_BIT(object->bit12c_1));
+		SET_FLAG(result, k_collision_object_marked_crate_bit, TEST_FIELD_BIT(object->bit12c_1));
 	}
 	return result;
 }
@@ -276,7 +354,7 @@ bool __stdcall collision_point_inside_objects(long object_index, bool skip_test,
 {
 	do
 	{
-		s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & 0xffff];
+		s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & k_datum_index_mask];
 		s_collision_object *object = header->object;
 		if (!skip_test)
 		{
@@ -307,7 +385,8 @@ bool __stdcall collision_point_inside_objects(long object_index, bool skip_test,
 		}
 	next:
 		object_index = object->next_object;
-	} while (object_index != NONE);
+	}
+	while (object_index != NONE);
 	return false;
 }
 
@@ -344,8 +423,8 @@ struct s_structure_instance_sections_view
 	s_structure_instance_section_index *instances;
 };
 
-// Returns the collision BSP that a result refers to: that of the level (type 1), of an instance's section (3)
-// or of an object's collision model (4). It is null for the other types.
+// Returns the collision BSP that a result refers to: the level, an instance's section, or an object's
+// collision model. It is null for the other result types.
 // @retail 0x168ce0
 inline void *collision_reference_get_data(s_collision_reference const *reference)
 {
@@ -353,17 +432,17 @@ inline void *collision_reference_get_data(s_collision_reference const *reference
 
 	switch (reference->type)
 	{
-	case 1:
+	case _collision_result_level:
 		result = g_structure_collision_bsp;
 		break;
-	case 3:
+	case _collision_result_instance:
 	{
 		s_structure_instance_sections_view *bsp = (s_structure_instance_sections_view *)g_loaded_level_section;
 
 		result = bsp->sections[bsp->instances[reference->geometry_instance_index].section_index].data;
 		break;
 	}
-	case 4:
+	case _collision_result_object:
 	{
 		s_collision_model_lookup lookup;
 
@@ -404,7 +483,7 @@ bool collision_point_inside_instance(long instance_index, point3f const *point, 
 	bool result = false;
 	s_collision_instances_view *bsp = (s_collision_instances_view *)g_loaded_level_section;
 	s_collision_geometry_instance *instance = &bsp->instances[instance_index];
-	byte *section = bsp->sections + instance->section_index * 0xc8;
+	byte *section = bsp->sections + instance->section_index * (long)sizeof(s_structure_section_bsp_view);
 
 	if (collision_instance_passes_filter((s_instance_collision_section_view const *)section, instance_index, flags))
 	{
@@ -416,7 +495,7 @@ bool collision_point_inside_instance(long instance_index, point3f const *point, 
 			point3f local_point;
 
 			matrix4x3_unapply_point(&instance->matrix, point, &local_point);
-			if (bsp3d_find_leaf((s_bsp3d *)(section + 0x70), 0, &local_point) == NONE)
+			if (bsp3d_find_leaf((s_bsp3d *)(section + k_instance_section_collision_bsp_offset), 0, &local_point) == NONE)
 				result = true;
 		}
 	}
@@ -492,12 +571,12 @@ void collision_result_set_surface(s_collision_result_surface_view *result, s_col
 		distance += position->y * result->plane.j;
 		distance += result->plane.i * position->x;
 		result->plane.d = distance;
-		if (surface->flags & 0x8000)
+		if (surface->flags & k_bsp_plane_flipped_flag)
 		{
 			plane_flip(&result->plane, &result->plane);
 		}
 	}
-	else if (surface->flags & 0x8000)
+	else if (surface->flags & k_bsp_plane_flipped_flag)
 	{
 		plane3f const *plane = surface->plane;
 
@@ -605,42 +684,45 @@ bool __stdcall collision_trace_object_chain(long object_index, bool skip_test, d
 	short material[2];
 	do
 	{
-		s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & 0xffff];
+		s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & k_datum_index_mask];
 		s_collision_object *object = header->object;
 		s_collision_object *saved_object = object;
 		if (skip_test || (collision_object_test(object_index, header, object, flags, ignore_object_index, other_ignored_object_index) &&
-			segment_intersects_sphere(point, vector, (point3f const *)((byte *)object + 0x40), ((s_object_common_datum *)object)->world_bounding_sphere_radius)))
+			segment_intersects_sphere(point, vector, &((s_object_common_datum *)object)->world_bounding_sphere_center, ((s_object_common_datum *)object)->world_bounding_sphere_radius)))
 		{
 			s_collision_model_lookup *lookup_pointer = &lookup;
 			if (lookup_pointer->initialize(object_index) && collision_model_trace_segment(lookup_pointer, test_flags, point, vector, &hit) && result->t > hit.hit.fraction)
 			{
-				result->type = 4;
+				result->type = _collision_result_object;
 				short *material_type = (short *)&result->material_type;
 				*material_type = *object_lookup_model_material(lookup.object_index, hit.hit.material_index, &material[1]);
 				result->fog_plane_index = NONE;
 				result->geometry_instance_index = NONE;
-				*(short *)result->hit_region_index = hit.region_index;
-				*(short *)(result->hit_region_index + 2) = hit.node_index;
+				result->region_index = hit.region_index;
+				result->node_index = hit.node_index;
 				*(dword *)(result->hit_region_index + 4) = hit.bsp_key;
 				result->struck_object_index = object_index;
 				collision_result_set_surface((s_collision_result_surface_view *)result, (s_collision_surface_hit const *)&hit.hit,
 					(transform4x3f const *)lookup.matrices_by_node + hit.node_index);
 				found = true;
-				if (flags & k_collision_any_hit_flag) goto done;
+				if (flags & k_collision_any_hit_flag)
+					goto done;
 			}
 			if (!(flags & k_collision_skip_children_flag))
 			{
-				long child_index = *(long *)((byte *)saved_object + 0x10);
+				long child_index = ((s_object_common_datum *)saved_object)->first_child_index;
 				if (child_index != NONE && collision_trace_object_chain(child_index, false, flags, test_flags, point, vector,
 					ignore_object_index, other_ignored_object_index, result))
 				{
 					found = true;
-					if (flags & k_collision_any_hit_flag) goto done;
+					if (flags & k_collision_any_hit_flag)
+						goto done;
 				}
 			}
 		}
-		object_index = *(long *)((byte *)saved_object + 0xc);
-	} while (object_index != NONE);
+		object_index = ((s_object_common_datum *)saved_object)->next_sibling_index;
+	}
+	while (object_index != NONE);
 done:
 	return found;
 }
@@ -670,7 +752,7 @@ bool collision_trace_single_object(long flags, s_biped_ground_collision *output,
 	/* Written this way to match the original's code. */
 	point3f const *const *point_reference = &point;
 	s_collision_test_result *collision = (s_collision_test_result *)output;
-	collision->type = 0;
+	collision->type = _collision_result_none;
 	collision->t = 1.0f;
 	collision_location_set_none(&collision->start_location);
 	collision_location_set_none(&collision->end_location);
@@ -678,7 +760,8 @@ bool collision_trace_single_object(long flags, s_biped_ground_collision *output,
 	collision->fog_plane_index = NONE;
 	collision->geometry_instance_index = NONE;
 	collision->struck_object_index = NONE;
-	if ((flags & k_collision_with_objects_flag) && !(flags & k_collision_object_types_mask)) flags |= k_collision_object_types_mask;
+	if ((flags & k_collision_with_objects_flag) && !(flags & k_collision_object_types_mask))
+		flags |= k_collision_object_types_mask;
 	if (!object_or_parent_hidden(object_index) &&
 		collision_trace_object_chain(object_index, false, flags, collision_flags_to_test_flags(flags),
 			*point_reference, vector, ignore_object_index, other_ignored_object_index, collision))
@@ -743,20 +826,20 @@ inline bool __stdcall collision_point_is_inside_solid(long flags, s_vehicle_ray 
 			if (cluster->fog_plane_reference != NONE)
 			{
 				char reference = cluster->fog_plane_reference;
-				if (reference & 0x80)
+				if (reference & k_fog_reference_plane_flag)
 				{
-					s_level_fog_plane_material *entry = &bsp->fog_planes[reference & 0x7f];
-					if (entry->material_type != NONE)
+					s_level_fog_plane_material *fog_plane = &bsp->fog_planes[reference & k_fog_reference_index_mask];
+					if (fog_plane->material_type != NONE)
 					{
-						real distance = entry->plane.k * point->z;
-						distance += entry->plane.j * point->y;
-						distance += entry->plane.i * point->x;
-						distance -= entry->plane.d;
+						real distance = fog_plane->plane.k * point->z;
+						distance += fog_plane->plane.j * point->y;
+						distance += fog_plane->plane.i * point->x;
+						distance -= fog_plane->plane.d;
 						if (0.0f > distance)
 							result = true;
 					}
 				}
-				else if (((s_scenario_fog_palette_view *)g_scenario)->materials[reference & 0x7f].material != NONE)
+				else if (((s_scenario_fog_palette_view *)g_scenario)->materials[reference & k_fog_reference_index_mask].material != NONE)
 					result = true;
 			}
 		}
@@ -804,13 +887,14 @@ inline bool __stdcall collision_point_is_inside_solid(long flags, s_vehicle_ray 
 	return result;
 }
 
-// Traces the full displacement vector and returns the nearest hit, or any hit with 0x10000000.
-// The result point is the hit point or the segment end. If neither bit in 0x1800000 is set, both apply.
-// Object queries default to all types when the type mask is empty.
+// Traces the full displacement vector and returns the nearest hit, or any hit with k_collision_any_hit_flag.
+// The result point is the hit point or the segment end. If neither bit in k_collision_both_directions_mask is
+// set, both apply. Object queries default to all types when the type mask is empty.
 // @retail 0x1697c0
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
 	long ignore_object_index, long other_ignored_object_index, s_collision_test_result *collision)
 {
+	/* Written this way to match the original's code. */
 	vector3f const * *vector_reference = &vector;
 	point3f const * *point_reference = &point;
 	s_structure_collision_view *bsp;
@@ -824,20 +908,21 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 		flags |= k_collision_both_directions_mask;
 	}
 	collision->t = 1.0f;
-	collision->type = 0;
+	collision->type = _collision_result_none;
 	collision_location_set_none(&collision->start_location);
 	collision_location_set_none(&collision->end_location);
 	collision->fog_plane_index = NONE;
 	collision->geometry_instance_index = NONE;
 	collision->struck_object_index = NONE;
 	test_flags = collision_flags_to_test_flags(flags);
-	if (collision_bsp_trace_segment(test_flags, g_structure_collision_bsp, &bsp_result, 3.4028235e38f, 0x100, g_breakable_surface_state + g_scenario_loaded_structure * 0x20 + 1, (*point_reference),
-		(*vector_reference)) && (flags & k_collision_level_flag))
+	if (collision_bsp_trace_segment(test_flags, g_structure_collision_bsp, &bsp_result, k_real_max, k_structure_breakable_surface_limit,
+		g_breakable_surface_state + g_scenario_loaded_structure * k_structure_breakable_surface_mask_bytes + k_breakable_surface_state_masks_offset,
+		(*point_reference), (*vector_reference)) && (flags & k_collision_level_flag))
 	{
 		short material_index = bsp_result.material_index;
 		short const *material_type;
 
-		collision->type = 1;
+		collision->type = _collision_result_level;
 		if (material_index != NONE)
 		{
 			material_type = &bsp->materials[material_index].material_type;
@@ -851,7 +936,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 		collision->geometry_instance_index = NONE;
 		collision->struck_object_index = NONE;
 		collision->t = bsp_result.fraction;
-		if (bsp_result.plane_index & 0x8000)
+		if (bsp_result.plane_index & k_bsp_plane_flipped_flag)
 		{
 			collision->plane.i = 0.0f - bsp_result.plane->i;
 			collision->plane.j = 0.0f - bsp_result.plane->j;
@@ -862,11 +947,11 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 		{
 			collision->plane = *bsp_result.plane;
 		}
-		collision->bsp_surface_reference[0] = bsp_result.leaf_index;
-		collision->bsp_surface_reference[1] = bsp_result.surface_index;
-		collision->bsp_surface_reference[2] = bsp_result.plane_index;
-		collision->bsp_surface_flags[0] = bsp_result.surface_flags;
-		collision->bsp_surface_flags[1] = bsp_result.breakable_index;
+		collision->bsp_surface_reference[_collision_bsp_ref_leaf] = bsp_result.leaf_index;
+		collision->bsp_surface_reference[_collision_bsp_ref_surface] = bsp_result.surface_index;
+		collision->bsp_surface_reference[_collision_bsp_ref_plane] = bsp_result.plane_index;
+		collision->bsp_surface_flags[_collision_bsp_flags_surface] = bsp_result.surface_flags;
+		collision->bsp_surface_flags[_collision_bsp_flags_breakable_index] = bsp_result.breakable_index;
 		collision->bsp_material_index = material_index;
 		result = true;
 	}
@@ -922,9 +1007,9 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 				{
 					long reference = cluster->fog_plane_reference;
 
-					if ((char)reference != NONE && (reference & 0x80))
+					if ((char)reference != NONE && (reference & k_fog_reference_plane_flag))
 					{
-						long plane_index = cluster->fog_plane_reference & 0x7f;
+						long plane_index = cluster->fog_plane_reference & k_fog_reference_index_mask;
 						s_level_fog_plane_material *fog_plane = &bsp->fog_planes[plane_index];
 
 						if (fog_plane->material_type != NONE)
@@ -934,9 +1019,9 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 
 							if ((point_distance > 0.0f) != (vector_distance > 0.0f))
 							{
-								real vector_length = (real)fabs(vector_distance);
+								real abs_vector_distance = (real)fabs(vector_distance);
 
-								if (vector_length > (real)fabs(point_distance) && vector_length >= 0.0001f)
+								if (abs_vector_distance > (real)fabs(point_distance) && abs_vector_distance >= k_real_epsilon)
 								{
 									real t = 0.0f - point_distance / vector_distance;
 
@@ -944,7 +1029,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 									{
 										bool behind = 0.0f > point_distance;
 
-										collision->type = 2;
+										collision->type = _collision_result_fog_plane;
 										collision->t = t;
 										collision->material_type = fog_plane->material_type;
 										collision->plane = fog_plane->plane;
@@ -988,7 +1073,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 					for (object_index = cluster_first_collidable_object(cluster_index, &reference, &iterator); object_index != NONE;
 						object_index = cluster_next_collidable_object(&reference, &iterator))
 					{
-						long object_mark_index = object_index & 0xffff;
+						long object_mark_index = object_index & k_datum_index_mask;
 
 						if (g_object_masks_storage.marks[object_mark_index] == g_object_masks_storage.stamp)
 						{
@@ -1031,7 +1116,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 	{
 		s_bsp3d *surface_bsp;
 
-		if (collision->type != 1)
+		if (collision->type != _collision_result_level)
 		{
 			surface_bsp = (s_bsp3d *)collision_reference_get_data((s_collision_reference const *)collision);
 		}
@@ -1045,13 +1130,13 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 		   The instance or object BSP is searched with the world point, without a transform. */
 		if ((collision->end_location.leaf_index == NONE ||
 			bsp3d_find_leaf(g_structure_bsp3d, 0, &collision->point) == collision->end_location.leaf_index) &&
-			(!surface_bsp || collision->bsp_surface_reference[0] == NONE ||
-			bsp3d_find_leaf(surface_bsp, 0, &collision->point) == collision->bsp_surface_reference[0]))
+			(!surface_bsp || collision->bsp_surface_reference[_collision_bsp_ref_leaf] == NONE ||
+			bsp3d_find_leaf(surface_bsp, 0, &collision->point) == collision->bsp_surface_reference[_collision_bsp_ref_leaf]))
 		{
 			goto done;
 		}
 
-		point_at_line_fraction(&collision->point, (vector3f const *)&collision->plane, 0.000244140625f, &collision->point);
+		point_at_line_fraction(&collision->point, (vector3f const *)&collision->plane, k_collision_hit_point_nudge_distance, &collision->point);
 		location_find_for_position((s_location *)&collision->end_location, &collision->point);
 		if (collision->end_location.leaf_index == NONE ||
 			surface_bsp && bsp3d_find_leaf(surface_bsp, 0, &collision->point) == NONE)
@@ -1063,11 +1148,11 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 
 			if (normal_speed != 0.0f)
 			{
-				step = 0.000244140625f / (real)fabs(normal_speed);
+				step = k_collision_hit_point_nudge_distance / (real)fabs(normal_speed);
 			}
 			else
 			{
-				step = 0.03125f;
+				step = k_collision_hit_point_parallel_step;
 			}
 			do
 			{
@@ -1115,7 +1200,7 @@ bool collision_trace_single_instance(dword flags, s_collision_test_result *colli
 {
 	/* Written this way to match the original's code. */
 	point3f const *const *point_reference = &point;
-	collision->type = 0;
+	collision->type = _collision_result_none;
 	collision->t = 1.0f;
 	collision_location_set_none(&collision->start_location);
 	collision_location_set_none(&collision->end_location);
@@ -1123,7 +1208,8 @@ bool collision_trace_single_instance(dword flags, s_collision_test_result *colli
 	collision->fog_plane_index = NONE;
 	collision->geometry_instance_index = NONE;
 	collision->struck_object_index = NONE;
-	if ((flags & k_collision_with_objects_flag) && !(flags & k_collision_object_types_mask)) flags |= k_collision_object_types_mask;
+	if ((flags & k_collision_with_objects_flag) && !(flags & k_collision_object_types_mask))
+		flags |= k_collision_object_types_mask;
 	if (collision_trace_instance(instance_index, flags, collision_flags_to_test_flags(flags), *point_reference, vector, collision))
 		found = true;
 	point_at_line_fraction(*point_reference, vector, collision->t, &collision->point);
@@ -1157,9 +1243,9 @@ bool collision_move_point_until_blocked(point3f const *from, point3f const *to, 
 			direction.j = from->y - collision.point.y;
 			direction.k = from->z - collision.point.z;
 			vector3f_normalize_get_length(&direction);
-			result->x = direction.i * 0.01f + collision.point.x;
-			result->y = direction.j * 0.01f + collision.point.y;
-			result->z = direction.k * 0.01f + collision.point.z;
+			result->x = direction.i * k_collision_blocked_point_clearance + collision.point.x;
+			result->y = direction.j * k_collision_blocked_point_clearance + collision.point.y;
+			result->z = direction.k * k_collision_blocked_point_clearance + collision.point.z;
 			moved = true;
 		}
 	}
@@ -1173,31 +1259,35 @@ bool collision_move_point_until_blocked(point3f const *from, point3f const *to, 
 
 PRIVATE __forceinline void sweep_transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
-    real x = point->x, y = point->y, z = point->z;
-    if (matrix->scale != 1.0f)
-    {
-        x *= matrix->scale;
-        y *= matrix->scale;
-        z *= matrix->scale;
-    }
-    out->x = matrix->up.i * z + matrix->left.i * y + matrix->forward.i * x + matrix->position.x;
-    out->y = matrix->up.j * z + matrix->left.j * y + matrix->forward.j * x + matrix->position.y;
-    out->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
+	real x = point->x;
+	real y = point->y;
+	real z = point->z;
+	if (matrix->scale != 1.0f)
+	{
+		x *= matrix->scale;
+		y *= matrix->scale;
+		z *= matrix->scale;
+	}
+	out->x = matrix->up.i * z + matrix->left.i * y + matrix->forward.i * x + matrix->position.x;
+	out->y = matrix->up.j * z + matrix->left.j * y + matrix->forward.j * x + matrix->position.y;
+	out->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
 /* Translation affects the start of the sweep but leaves its displacement unchanged. */
 PRIVATE __forceinline void sweep_transform_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
 {
-    real x = vector->i, y = vector->j, z = vector->k;
-    if (matrix->scale != 1.0f)
-    {
-        x *= matrix->scale;
-        y *= matrix->scale;
-        z *= matrix->scale;
-    }
-    out->i = matrix->up.i * z + matrix->left.i * y + matrix->forward.i * x;
-    out->j = matrix->up.j * z + matrix->left.j * y + matrix->forward.j * x;
-    out->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
+	real x = vector->i;
+	real y = vector->j;
+	real z = vector->k;
+	if (matrix->scale != 1.0f)
+	{
+		x *= matrix->scale;
+		y *= matrix->scale;
+		z *= matrix->scale;
+	}
+	out->i = matrix->up.i * z + matrix->left.i * y + matrix->forward.i * x;
+	out->j = matrix->up.j * z + matrix->left.j * y + matrix->forward.j * x;
+	out->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
 
 // Adds the shapes of the surfaces, edges and vertices of an instance that lie within a sphere (point and
@@ -1205,93 +1295,97 @@ PRIVATE __forceinline void sweep_transform_vector(transform4x3f const *matrix, v
 // against them. query_radius is there to match the original's code.
 // @retail 0x16a0a0
 void collision_gather_instance_shapes(long instance_index, dword flags, point3f const *point, real radius,
-    real height, real thickness, s_collision_shape_collection *collection)
+	real height, real thickness, s_collision_shape_collection *collection)
 {
-    real const &query_radius = radius;
-    s_collision_instances_view *bsp = (s_collision_instances_view *)g_loaded_level_section;
-    s_collision_geometry_instance *instance = &bsp->instances[instance_index];
-    byte *section = bsp->sections + instance->section_index * 0xc8;
-    if (collision_instance_passes_filter((s_instance_collision_section_view const *)section, instance_index, flags))
-    {
-        real extent = instance->radius + query_radius;
-        real dx = instance->center.x - point->x;
-        real dy = instance->center.y - point->y;
-        real dz = instance->center.z - point->z;
-        real distance_squared = dz * dz;
-        distance_squared += dx * dx;
-        distance_squared += dy * dy;
-        if (distance_squared <= extent * extent)
-        {
-            transform4x3f inverse;
-            matrix4x3_invert(&instance->matrix, &inverse);
-            point3f local_point;
-            real scale = inverse.scale;
-            real x = point->x, y = point->y, z = point->z;
-            if (scale != 1.0f)
-            {
-                x *= scale; y *= scale; z *= scale;
-            }
-            local_point.x = inverse.forward.i * x;
-            local_point.x += inverse.left.i * y;
-            local_point.x += inverse.up.i * z;
-            local_point.x += inverse.position.x;
-            local_point.y = inverse.forward.j * x;
-            local_point.y += inverse.left.j * y;
-            local_point.y += inverse.up.j * z;
-            local_point.y += inverse.position.y;
-            local_point.z = inverse.forward.k * x;
-            local_point.z += inverse.left.k * y;
-            local_point.z += inverse.up.k * z;
-            local_point.z += inverse.position.z;
-            s_bsp_sphere_hits hits;
-            s_bsp3d const *geometry = (s_bsp3d const *)(section + 0x70);
-            if (collision_bsp_sphere_gather_hits(geometry, 8, (dword const *)breakable_surface_intact_mask(instance_index),
-                &local_point, scale * query_radius, &hits))
-                collision_bsp_expand_sphere_hits((s_bsp_sphere_hits const *)&hits, (s_collision_bsp_geometry const *)geometry,
-                    &instance->matrix, height, thickness, NONE, NONE, collection);
-        }
-    }
+	real const &query_radius = radius;
+	s_collision_instances_view *bsp = (s_collision_instances_view *)g_loaded_level_section;
+	s_collision_geometry_instance *instance = &bsp->instances[instance_index];
+	byte *section = bsp->sections + instance->section_index * (long)sizeof(s_structure_section_bsp_view);
+	if (collision_instance_passes_filter((s_instance_collision_section_view const *)section, instance_index, flags))
+	{
+		real extent = instance->radius + query_radius;
+		real dx = instance->center.x - point->x;
+		real dy = instance->center.y - point->y;
+		real dz = instance->center.z - point->z;
+		real distance_squared = dz * dz;
+		distance_squared += dx * dx;
+		distance_squared += dy * dy;
+		if (distance_squared <= extent * extent)
+		{
+			transform4x3f inverse;
+			matrix4x3_invert(&instance->matrix, &inverse);
+			point3f local_point;
+			real scale = inverse.scale;
+			real x = point->x;
+			real y = point->y;
+			real z = point->z;
+			if (scale != 1.0f)
+			{
+				x *= scale;
+				y *= scale;
+				z *= scale;
+			}
+			local_point.x = inverse.forward.i * x;
+			local_point.x += inverse.left.i * y;
+			local_point.x += inverse.up.i * z;
+			local_point.x += inverse.position.x;
+			local_point.y = inverse.forward.j * x;
+			local_point.y += inverse.left.j * y;
+			local_point.y += inverse.up.j * z;
+			local_point.y += inverse.position.y;
+			local_point.z = inverse.forward.k * x;
+			local_point.z += inverse.left.k * y;
+			local_point.z += inverse.up.k * z;
+			local_point.z += inverse.position.z;
+			s_bsp_sphere_hits hits;
+			s_bsp3d const *geometry = (s_bsp3d const *)(section + k_instance_section_collision_bsp_offset);
+			if (collision_bsp_sphere_gather_hits(geometry, k_instance_breakable_surface_limit, (dword const *)breakable_surface_intact_mask(instance_index),
+				&local_point, scale * query_radius, &hits))
+				collision_bsp_expand_sphere_hits((s_bsp_sphere_hits const *)&hits, (s_collision_bsp_geometry const *)geometry,
+					&instance->matrix, height, thickness, NONE, NONE, collection);
+		}
+	}
 }
 
 // Tests a line against one instance of the level's geometry and changes the result only for a hit nearer than
 // the one it holds. The instance's broken surfaces are left out.
 // @retail 0x1691a0
 bool collision_trace_instance(long instance_index, dword flags, dword test_flags, point3f const *point,
-    vector3f const *vector, s_collision_test_result *collision)
+	vector3f const *vector, s_collision_test_result *collision)
 {
-    bool found = false;
-    s_collision_instances_view *bsp = (s_collision_instances_view *)g_loaded_level_section;
-    s_collision_geometry_instance *instance = &bsp->instances[instance_index];
-    byte *section = bsp->sections + instance->section_index * 0xc8;
-    if (collision_instance_passes_filter((s_instance_collision_section_view const *)section, instance_index, flags) &&
-        segment_intersects_sphere(point, vector, &instance->center, instance->radius))
-    {
-        transform4x3f inverse;
-        matrix4x3_invert(&instance->matrix, &inverse);
-        point3f local_point;
-        vector3f local_vector;
-        sweep_transform_point(&inverse, point, &local_point);
-        sweep_transform_vector(&inverse, vector, &local_vector);
-        s_bsp_trace_result hit;
-        if (collision_bsp_trace_segment(test_flags, (s_collision_surface_list *)(section + 0x70), &hit, collision->t,
-            8, breakable_surface_intact_mask(instance_index), &local_point, &local_vector))
-        {
-            collision->type = 3;
-            short material_index = hit.material_index;
-            short const *material_type;
-            if (material_index != NONE)
-                material_type = &((s_structure_collision_view *)g_loaded_level_section)->materials[material_index].material_type;
-            else
-                material_type = &g_surface_material_none;
-            collision->material_type = *material_type;
-            collision->fog_plane_index = NONE;
-            collision->geometry_instance_index = instance_index;
-            collision->struck_object_index = NONE;
-            collision_result_set_surface((s_collision_result_surface_view *)collision, (s_collision_surface_hit const *)&hit, &instance->matrix);
-            found = true;
-        }
-    }
-    return found;
+	bool found = false;
+	s_collision_instances_view *bsp = (s_collision_instances_view *)g_loaded_level_section;
+	s_collision_geometry_instance *instance = &bsp->instances[instance_index];
+	byte *section = bsp->sections + instance->section_index * (long)sizeof(s_structure_section_bsp_view);
+	if (collision_instance_passes_filter((s_instance_collision_section_view const *)section, instance_index, flags) &&
+		segment_intersects_sphere(point, vector, &instance->center, instance->radius))
+	{
+		transform4x3f inverse;
+		matrix4x3_invert(&instance->matrix, &inverse);
+		point3f local_point;
+		vector3f local_vector;
+		sweep_transform_point(&inverse, point, &local_point);
+		sweep_transform_vector(&inverse, vector, &local_vector);
+		s_bsp_trace_result hit;
+		if (collision_bsp_trace_segment(test_flags, (s_collision_surface_list *)(section + k_instance_section_collision_bsp_offset), &hit, collision->t,
+			k_instance_breakable_surface_limit, breakable_surface_intact_mask(instance_index), &local_point, &local_vector))
+		{
+			collision->type = _collision_result_instance;
+			short material_index = hit.material_index;
+			short const *material_type;
+			if (material_index != NONE)
+				material_type = &((s_structure_collision_view *)g_loaded_level_section)->materials[material_index].material_type;
+			else
+				material_type = &g_surface_material_none;
+			collision->material_type = *material_type;
+			collision->fog_plane_index = NONE;
+			collision->geometry_instance_index = instance_index;
+			collision->struck_object_index = NONE;
+			collision_result_set_surface((s_collision_result_surface_view *)collision, (s_collision_surface_hit const *)&hit, &instance->matrix);
+			found = true;
+		}
+	}
+	return found;
 }
 
 // Adds the shapes of an object, of its children and of the objects that follow it in the list, as far as they
@@ -1299,66 +1393,67 @@ bool collision_trace_instance(long instance_index, dword flags, dword test_flags
 // collision model; other types give nothing. height and thickness are as in collision_gather_instance_shapes.
 // @retail 0x16a280
 void __stdcall collision_gather_object_shapes(long object_index, dword flags, point3f const *point,
-    real radius, real height, real thickness, long ignore_object_index, long other_ignored_object_index,
-    s_collision_shape_collection *collection)
+	real radius, real height, real thickness, long ignore_object_index, long other_ignored_object_index,
+	s_collision_shape_collection *collection)
 {
-    do
-    {
-        s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & 0xffff];
-        s_collision_object *object = header->object;
-        if (collision_object_test(object_index, header, object, flags, ignore_object_index, other_ignored_object_index))
-        {
-            real extent = object->radius + radius;
-            real dx = object->center.x - point->x;
-            real dy = object->center.y - point->y;
-            real dz = object->center.z - point->z;
-            real distance_squared = dx * dx;
-            distance_squared += dy * dy;
-            distance_squared += dz * dz;
-            if (distance_squared <= extent * extent)
-            {
-                switch (object->type)
-                {
-                case _object_kind_biped:
-                {
-                    point3f center;
-                    real object_height, object_radius;
-                    biped_get_collision_capsule(object_index, &center, &object_height, &object_radius);
-                    center.z += object_height;
-                    collision_add_vertical_capsule(object_height + height, object_radius + thickness,
-                        (s_line_list *)collection, object_index, NONE, NONE, 0, 0xff, &center, NONE);
-                    break;
-                }
-                case _object_kind_vehicle:
-                case _object_kind_scenery:
-                case _object_kind_machine:
-                case _object_kind_control:
-                case _object_kind_crate:
-                {
-                    s_collision_model_lookup lookup;
-                    s_collision_model_lookup *lookup_pointer = &lookup;
-                    if (lookup_pointer->initialize(object_index))
-                        collision_model_gather_sphere_hits(lookup_pointer, point, radius, height, thickness, collection);
-                    break;
-                }
-                default:
-                    break;
-                }
-                if (!(flags & k_collision_skip_children_flag) && object->first_child_index != NONE)
-                    collision_gather_object_shapes(object->first_child_index, flags, point, radius, height, thickness,
-                        ignore_object_index, other_ignored_object_index, collection);
-            }
-        }
-        object_index = object->next_object;
-    }
-    while (object_index != NONE);
+	do
+	{
+		s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & k_datum_index_mask];
+		s_collision_object *object = header->object;
+		if (collision_object_test(object_index, header, object, flags, ignore_object_index, other_ignored_object_index))
+		{
+			real extent = object->radius + radius;
+			real dx = object->center.x - point->x;
+			real dy = object->center.y - point->y;
+			real dz = object->center.z - point->z;
+			real distance_squared = dx * dx;
+			distance_squared += dy * dy;
+			distance_squared += dz * dz;
+			if (distance_squared <= extent * extent)
+			{
+				switch (object->type)
+				{
+				case _object_kind_biped:
+				{
+					point3f center;
+					real object_height;
+					real object_radius;
+					biped_get_collision_capsule(object_index, &center, &object_height, &object_radius);
+					center.z += object_height;
+					collision_add_vertical_capsule(object_height + height, object_radius + thickness,
+						(s_line_list *)collection, object_index, NONE, NONE, 0, k_breakable_surface_none, &center, NONE);
+					break;
+				}
+				case _object_kind_vehicle:
+				case _object_kind_scenery:
+				case _object_kind_machine:
+				case _object_kind_control:
+				case _object_kind_crate:
+				{
+					s_collision_model_lookup lookup;
+					s_collision_model_lookup *lookup_pointer = &lookup;
+					if (lookup_pointer->initialize(object_index))
+						collision_model_gather_sphere_hits(lookup_pointer, point, radius, height, thickness, collection);
+					break;
+				}
+				default:
+					break;
+				}
+				if (!(flags & k_collision_skip_children_flag) && object->first_child_index != NONE)
+					collision_gather_object_shapes(object->first_child_index, flags, point, radius, height, thickness,
+						ignore_object_index, other_ignored_object_index, collection);
+			}
+		}
+		object_index = object->next_object;
+	}
+	while (object_index != NONE);
 }
 
 struct s_collision_shape_collection;
 /* the start of a shape collection: the numbers of its spheres, cylinders and prisms */
 struct s_shape_counts
 {
-    short count[3];
+	short count[k_collision_shape_type_count];
 };
 
 #include <xmmintrin.h>
@@ -1368,93 +1463,105 @@ struct s_shape_counts
    the end. It fetches the following entry into the cache ahead of time. */
 PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 {
-    long result;
-    if (*next != NONE)
-    {
-        long size = pool->size;
-        byte *data = pool->data;
-        byte *entry = data + (*next & 0xffff) * size;
-        long following = *(long *)(entry + 8);
-        if (following != NONE)
-            _mm_prefetch((char const *)(data + (following & 0xffff) * size), _MM_HINT_T0);
-        *next = following;
-        result = *(long *)(entry + 4);
-    }
-    else
-        result = NONE;
-    return result;
+	long result;
+	if (*next != NONE)
+	{
+		long size = pool->size;
+		byte *data = pool->data;
+		byte *entry = data + (*next & k_datum_index_mask) * size;
+		long following = *(long *)(entry + 8);
+		if (following != NONE)
+			_mm_prefetch((char const *)(data + (following & k_datum_index_mask) * size), _MM_HINT_T0);
+		*next = following;
+		result = *(long *)(entry + 4);
+	}
+	else
+		result = NONE;
+	return result;
 }
 
-// Collects the shapes of the level (0x1), the instances (0x4) and the objects (0x8) that lie within a sphere
-// around position; extent is its radius, to which 1/16 is added. height and radius are the length and the
-// radius of the upright capsule that is to be tested against the shapes. Returns false if there are none.
+// Collects the shapes of the level (k_collision_level_flag), the instances (k_collision_instances_flag)
+// and the objects (k_collision_with_objects_flag) that lie within a sphere around position; extent is its
+// radius, to which 1/16 is added. height and radius are the length and the radius of the upright capsule
+// that is to be tested against the shapes. Returns false if there are none.
 // @retail 0x16a440
 bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *position, real extent, real height,
-    real radius, long ignore_object_index, long other_ignored_object_index, s_collision_shape_collection *shapes)
+	real radius, long ignore_object_index, long other_ignored_object_index, s_collision_shape_collection *shapes)
 {
-    s_shape_counts *counts = (s_shape_counts *)shapes;
-    *counts = s_shape_counts();
-    dword test_world = flags & k_collision_level_flag;
-    byte query_requested = test_world;
-    query_requested = query_requested || (flags & k_collision_instances_and_objects_mask);
-    if (query_requested)
-    {
-        s_bsp_sphere_hits hits;
-        extent += 0.0625f;
-        bool found = collision_bsp_sphere_gather_hits((s_bsp3d *)g_structure_collision_bsp, 256,
-            (dword const *)(g_breakable_surface_state + g_scenario_loaded_structure * 32 + 1), position, extent, &hits);
-        if (found && test_world)
-            collision_bsp_expand_sphere_hits((s_bsp_sphere_hits const *)&hits, (s_collision_bsp_geometry const *)g_structure_collision_bsp,
-                0, height, radius, NONE, NONE, (s_collision_shape_collection *)shapes);
-        if ((hits.touched_leaves.count > 0 && (flags & k_collision_instances_flag)) || (flags & k_collision_with_objects_flag))
-        {
-            ++g_cluster_marks_storage.current_cluster_stamp;
-            g_cluster_marks_storage.is_cluster_walk_active = true;
-            if (flags & k_collision_instances_flag) { ++g_cluster_marks_storage.current_instance_stamp; g_cluster_marks_storage.is_instance_walk_active = true; }
-            if (flags & k_collision_with_objects_flag)
-            {
-                ++g_object_masks_storage.stamp;
-                g_object_masks_storage.active = true;
-                if (!(flags & k_collision_object_types_mask)) flags |= k_collision_object_types_mask;
-            }
-            s_structure_collision_view *bsp = (s_structure_collision_view *)g_loaded_level_section;
-            for (long leaf = 0; leaf < hits.touched_leaves.count; ++leaf)
-            {
-                long cluster = collision_leaf_cluster(hits.touched_leaves.indices[leaf]);
-                if (g_cluster_marks_storage.cluster_visit_stamps[(short)cluster] == g_cluster_marks_storage.current_cluster_stamp) continue;
-                g_cluster_marks_storage.cluster_visit_stamps[(short)cluster] = g_cluster_marks_storage.current_cluster_stamp;
-                if (flags & k_collision_instances_flag)
-                {
-                    s_collision_cluster_view *entry = &bsp->clusters[cluster];
-                    for (long i = 0; i < entry->instance_count; i++)
-                    {
-                        long instance = entry->instances[i];
-                        if (g_cluster_marks_storage.instance_visit_stamps[(short)instance] == g_cluster_marks_storage.current_instance_stamp) continue;
-                        g_cluster_marks_storage.instance_visit_stamps[(short)instance] = g_cluster_marks_storage.current_instance_stamp;
-                        collision_gather_instance_shapes(instance, flags, position, extent, height, radius,
-                            (s_collision_shape_collection *)shapes);
-                    }
-                }
-                if (flags & k_collision_with_objects_flag)
-                {
-                    long next = ((long *)g_partition_colliding_storage.cluster_first_data_references)[(short)cluster];
-                    for (long object = shape_cluster_next((s_record_pool *)g_partition_colliding_storage.data_references, &next); object != NONE;
-                        object = shape_cluster_next((s_record_pool *)g_partition_colliding_storage.data_references, &next))
-                    {
-                        long index = object & 0xffff;
-                        if (g_object_masks_storage.marks[index] == g_object_masks_storage.stamp) continue;
-                        g_object_masks_storage.marks[index] = g_object_masks_storage.stamp;
-                        collision_gather_object_shapes(object, flags, position, extent, height, radius,
-                            ignore_object_index, other_ignored_object_index, (s_collision_shape_collection *)shapes);
-                    }
-                }
-            }
-            if (flags & k_collision_with_objects_flag) g_object_masks_storage.active = false;
-            if (flags & k_collision_instances_flag) g_cluster_marks_storage.is_instance_walk_active = false;
-            g_cluster_marks_storage.is_cluster_walk_active = false;
-        }
-    }
-    return counts->count[0] != 0 || counts->count[1] != 0 || counts->count[2] != 0;
+	s_shape_counts *counts = (s_shape_counts *)shapes;
+	*counts = s_shape_counts();
+	dword test_world = flags & k_collision_level_flag;
+	byte query_requested = test_world;
+	query_requested = query_requested || (flags & k_collision_instances_and_objects_mask);
+	if (query_requested)
+	{
+		s_bsp_sphere_hits hits;
+		extent += k_collision_sphere_query_padding;
+		bool found = collision_bsp_sphere_gather_hits((s_bsp3d *)g_structure_collision_bsp, k_structure_breakable_surface_limit,
+			(dword const *)(g_breakable_surface_state + g_scenario_loaded_structure * k_structure_breakable_surface_mask_bytes + k_breakable_surface_state_masks_offset),
+			position, extent, &hits);
+		if (found && test_world)
+			collision_bsp_expand_sphere_hits((s_bsp_sphere_hits const *)&hits, (s_collision_bsp_geometry const *)g_structure_collision_bsp,
+				NULL, height, radius, NONE, NONE, (s_collision_shape_collection *)shapes);
+		if ((hits.touched_leaves.count > 0 && (flags & k_collision_instances_flag)) || (flags & k_collision_with_objects_flag))
+		{
+			++g_cluster_marks_storage.current_cluster_stamp;
+			g_cluster_marks_storage.is_cluster_walk_active = true;
+			if (flags & k_collision_instances_flag)
+			{
+				++g_cluster_marks_storage.current_instance_stamp;
+				g_cluster_marks_storage.is_instance_walk_active = true;
+			}
+			if (flags & k_collision_with_objects_flag)
+			{
+				++g_object_masks_storage.stamp;
+				g_object_masks_storage.active = true;
+				if (!(flags & k_collision_object_types_mask))
+					flags |= k_collision_object_types_mask;
+			}
+			s_structure_collision_view *bsp = (s_structure_collision_view *)g_loaded_level_section;
+			for (long leaf = 0; leaf < hits.touched_leaves.count; ++leaf)
+			{
+				long cluster = collision_leaf_cluster(hits.touched_leaves.indices[leaf]);
+				if (g_cluster_marks_storage.cluster_visit_stamps[(short)cluster] == g_cluster_marks_storage.current_cluster_stamp)
+					continue;
+				g_cluster_marks_storage.cluster_visit_stamps[(short)cluster] = g_cluster_marks_storage.current_cluster_stamp;
+				if (flags & k_collision_instances_flag)
+				{
+					s_collision_cluster_view *cluster_view = &bsp->clusters[cluster];
+					for (long i = 0; i < cluster_view->instance_count; i++)
+					{
+						long instance = cluster_view->instances[i];
+						if (g_cluster_marks_storage.instance_visit_stamps[(short)instance] == g_cluster_marks_storage.current_instance_stamp)
+							continue;
+						g_cluster_marks_storage.instance_visit_stamps[(short)instance] = g_cluster_marks_storage.current_instance_stamp;
+						collision_gather_instance_shapes(instance, flags, position, extent, height, radius,
+							(s_collision_shape_collection *)shapes);
+					}
+				}
+				if (flags & k_collision_with_objects_flag)
+				{
+					long next = ((long *)g_partition_colliding_storage.cluster_first_data_references)[(short)cluster];
+					for (long object = shape_cluster_next((s_record_pool *)g_partition_colliding_storage.data_references, &next); object != NONE;
+						object = shape_cluster_next((s_record_pool *)g_partition_colliding_storage.data_references, &next))
+					{
+						long object_mark_index = object & k_datum_index_mask;
+						if (g_object_masks_storage.marks[object_mark_index] == g_object_masks_storage.stamp)
+							continue;
+						g_object_masks_storage.marks[object_mark_index] = g_object_masks_storage.stamp;
+						collision_gather_object_shapes(object, flags, position, extent, height, radius,
+							ignore_object_index, other_ignored_object_index, (s_collision_shape_collection *)shapes);
+					}
+				}
+			}
+			if (flags & k_collision_with_objects_flag)
+				g_object_masks_storage.active = false;
+			if (flags & k_collision_instances_flag)
+				g_cluster_marks_storage.is_instance_walk_active = false;
+			g_cluster_marks_storage.is_cluster_walk_active = false;
+		}
+	}
+	return counts->count[_collision_shape_sphere] != 0 || counts->count[_collision_shape_cylinder] != 0 || counts->count[_collision_shape_prism] != 0;
 }
 
 // Fits a sphere by tracing from its center against nearby shapes. The new center is the average of the
@@ -1635,39 +1742,39 @@ s_object_masks_storage g_object_masks_storage;
 // any.
 // @retail 0x1f0230
 bool __stdcall collision_model_gather_sphere_hits(s_collision_model_lookup *lookup, point3f const *point, real radius,
-    real height, real thickness, s_collision_shape_collection *collection)
+	real height, real thickness, s_collision_shape_collection *collection)
 {
-    bool result = false;
-    s_collision_model_walk iterator;
-    collision_model_bsp_iterator_initialize((dword)lookup->collision_model_definition, (s_mix_output *)&iterator,
-        (s_mix_source *)lookup->model_tag_data, (signed char *)lookup->region_permutations);
-    while (iterator.advance())
-    {
-        dword position = iterator.bsp_key;
-        transform4x3f const *matrix = (transform4x3f const *)lookup->matrices_by_node + (position & 0xff);
-        transform4x3f inverse;
-        matrix4x3_invert(matrix, &inverse);
-        real scale = inverse.scale;
-        real scaled_x = point->x;
-        real scaled_y = point->y;
-        real scaled_z = point->z;
-        if (scale != 1.0f)
-        {
-            scaled_x *= scale;
-            scaled_y *= scale;
-            scaled_z *= scale;
-        }
-        point3f local;
-        local.x = inverse.up.i * scaled_z + inverse.left.i * scaled_y + inverse.forward.i * scaled_x + inverse.position.x;
-        local.y = inverse.up.j * scaled_z + inverse.left.j * scaled_y + inverse.forward.j * scaled_x + inverse.position.y;
-        local.z = inverse.up.k * scaled_z + inverse.left.k * scaled_y + inverse.forward.k * scaled_x + inverse.position.z;
-        s_bsp_sphere_hits hits;
-        if (collision_bsp_sphere_gather_hits((s_bsp3d *)iterator.current_bsp, 0, NULL, &local, scale * radius, &hits))
-        {
-            collision_bsp_expand_sphere_hits((s_bsp_sphere_hits *)&hits, (s_collision_bsp_geometry *)iterator.current_bsp,
-                matrix, height, thickness, lookup->object_index, position, collection);
-            result = true;
-        }
-    }
-    return result;
+	bool result = false;
+	s_collision_model_walk iterator;
+	collision_model_bsp_iterator_initialize((dword)lookup->collision_model_definition, (s_mix_output *)&iterator,
+		(s_mix_source *)lookup->model_tag_data, (signed char *)lookup->region_permutations);
+	while (iterator.advance())
+	{
+		dword position = iterator.bsp_key;
+		transform4x3f const *matrix = (transform4x3f const *)lookup->matrices_by_node + (position & k_bsp_key_node_index_mask);
+		transform4x3f inverse;
+		matrix4x3_invert(matrix, &inverse);
+		real scale = inverse.scale;
+		real scaled_x = point->x;
+		real scaled_y = point->y;
+		real scaled_z = point->z;
+		if (scale != 1.0f)
+		{
+			scaled_x *= scale;
+			scaled_y *= scale;
+			scaled_z *= scale;
+		}
+		point3f local;
+		local.x = inverse.up.i * scaled_z + inverse.left.i * scaled_y + inverse.forward.i * scaled_x + inverse.position.x;
+		local.y = inverse.up.j * scaled_z + inverse.left.j * scaled_y + inverse.forward.j * scaled_x + inverse.position.y;
+		local.z = inverse.up.k * scaled_z + inverse.left.k * scaled_y + inverse.forward.k * scaled_x + inverse.position.z;
+		s_bsp_sphere_hits hits;
+		if (collision_bsp_sphere_gather_hits((s_bsp3d *)iterator.current_bsp, 0, NULL, &local, scale * radius, &hits))
+		{
+			collision_bsp_expand_sphere_hits((s_bsp_sphere_hits *)&hits, (s_collision_bsp_geometry *)iterator.current_bsp,
+				matrix, height, thickness, lookup->object_index, position, collection);
+			result = true;
+		}
+	}
+	return result;
 }

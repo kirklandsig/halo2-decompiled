@@ -12,6 +12,15 @@
 #include "object_transforms.h"
 #include "object_creation.h"
 #include "object_deletion.h"
+#include "object_tag_definitions.h"
+
+enum e_creature_controller_type
+{
+	_creature_controller_flock = 1
+};
+
+#define k_random_maximum_value 65535.0f
+#define k_creature_physics_flying_bit 4
 
 /* A flock. active_spawn_mask has a bit for each spawn point that lies in an active cluster. */
 struct s_flock_spawn_state
@@ -55,8 +64,6 @@ struct s_scenario_flock_spawn_view
 	s_flock_spawn_definition *flocks;
 };
 
-/* The placement of a new creature. controller_type 1 makes it a member of a flock, and controller_size is the
-   size of the data that the flock keeps in it (s_flock_member_initial_state). */
 struct s_ai_wander_state
 {
 	short duration;
@@ -65,6 +72,7 @@ struct s_ai_wander_state
 	vector3f previous;
 };
 
+/* The flock data stored inside a creature placed with _creature_controller_flock. */
 struct s_flock_member_initial_state
 {
 	long flock_index;
@@ -119,9 +127,9 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 	s_object_placement_data placement;
 	long flock_absolute_index = flock_datum_index & 0xffff;
 	s_flock_spawn_state *flock = &((s_flock_spawn_state *)g_ai_flock_pool->data)[flock_absolute_index];
-	s_scenario_flock_spawn_view *definition = (s_scenario_flock_spawn_view *)g_scenario;
-	short source_index = flock->definition_index;
-	s_flock_spawn_definition *flock_definition = &definition->flocks[source_index];
+	s_scenario_flock_spawn_view *scenario = (s_scenario_flock_spawn_view *)g_scenario;
+	short flock_definition_index = flock->definition_index;
+	s_flock_spawn_definition *flock_definition = &scenario->flocks[flock_definition_index];
 	long object_index = NONE;
 	if (flock_definition->creature_definition_index != NONE && flock_definition->source_count > 0 && flock->active_spawn_mask > 0)
 	{
@@ -135,21 +143,21 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 		{
 			if (flock->active_spawn_mask & (1 << spawn_point_index))
 			{
-				s_flock_spawn_point *entry = &flock_definition->sources[spawn_point_index];
-				total_weight += entry->weight;
+				s_flock_spawn_point *spawn_source = &flock_definition->sources[spawn_point_index];
+				total_weight += spawn_source->weight;
 				active_source_count++;
 			}
 		}
 		if (total_weight > 0.0f)
 		{
-			real random_fraction = _random(&g_random_seeds->deterministic_seed, NULL, 0) * (1.0f / 65535.0f);
+			real random_fraction = _random(&g_random_seeds->deterministic_seed, NULL, 0) * (1.0f / k_random_maximum_value);
 			real selection_weight = total_weight * random_fraction;
 			for (spawn_point_index = 0; spawn_point_index < flock_definition->source_count; spawn_point_index++)
 			{
 				if (flock->active_spawn_mask & (1 << spawn_point_index))
 				{
-					s_flock_spawn_point *entry = &flock_definition->sources[spawn_point_index];
-					accumulated_weight += entry->weight;
+					s_flock_spawn_point *spawn_source = &flock_definition->sources[spawn_point_index];
+					accumulated_weight += spawn_source->weight;
 					if (accumulated_weight >= selection_weight)
 					{
 						chosen_point_index = spawn_point_index;
@@ -179,12 +187,12 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 		{
 			s_flock_spawn_point *spawn_point = &flock_definition->sources[chosen_point_index];
 			long tag_absolute_index = flock_definition->creature_definition_index & 0xffff;
-			byte *tag = g_tag_instances[tag_absolute_index].bytes;
-			dword tag_flags = *(dword *)(tag + 0xd4);
-			bool is_ground_creature = !((tag_flags >> 4) & 1);
+			s_creature_definition *creature_definition = (s_creature_definition *)g_tag_instances[tag_absolute_index].bytes;
+			dword creature_physics_flags = creature_definition->physics_flags;
+			bool is_ground_creature = !((creature_physics_flags >> k_creature_physics_flying_bit) & 1);
 			object_placement_set_defaults(&placement, flock_definition->creature_definition_index, NONE, NULL);
-			placement.controller_type = 1;
-			placement.controller_size = 0x34;
+			placement.controller_type = _creature_controller_flock;
+			placement.controller_size = sizeof(s_flock_member_initial_state);
 			if (flock_definition->minimum_scale > 0.0f && flock_definition->maximum_scale > 0.0f)
 			{
 				real scale = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, flock_definition->minimum_scale, flock_definition->maximum_scale);

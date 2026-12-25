@@ -38,6 +38,63 @@
 #include "structure_location.h"
 #include "structure_cluster_portals.h"
 
+enum
+{
+	_firing_position_search_combat = 0,
+	_firing_position_search_retreat = 1,
+	_firing_position_search_cover = 2,
+	_firing_position_search_inspection = 3,
+	_firing_position_search_squad_area = 4,
+	_firing_position_search_search = 5,
+	_firing_position_search_avoid_hazard = 6,
+	_firing_position_search_reposition = 7,
+	_firing_position_search_after_search = 8
+};
+
+enum
+{
+	_area_type_default = 0,
+	_area_type_search = 1,
+	_area_type_preferred = 2
+};
+
+enum
+{
+	_dynamic_firing_points_cover = 1,
+	_aim_origin_standing = 1,
+	_steering_mode_unit = 0,
+	_steering_mode_forward_flight = 4,
+	k_alert_firing_line_minimum = 5,
+	k_maximum_firing_lines = 32,
+	_firing_line_clump_ally = 0,
+	_firing_line_friendly_player = 1
+};
+
+#define k_dynamic_firing_position_flag 0x8000
+#define k_dynamic_firing_position_index_mask 0x7fff
+#define k_dynamic_firing_points_record_size 0x484
+#define k_firing_position_perch_bit 5
+#define k_firing_position_standing_bit 6
+#define k_firing_position_perch_flag 0x20
+#define k_firing_position_perch_or_standing_mask 0x60
+#define k_area_vehicle_flag 1
+#define k_area_perch_bit 1
+#define k_order_target_player_flag 0x10
+#define k_order_use_squad_areas_flag 0x20
+#define k_all_area_types_mask 15
+#define k_movement_perch_bit 4
+#define k_movement_flight_flag 0x20
+#define k_character_flying_flag 2
+#define k_target_path_distance_limit_squared 400.0f
+#define k_claim_takeover_minimum_distance 1.0f
+#define k_claim_takeover_distance_ratio 2.0f
+#define k_flight_access_probe_height 0.10000000149011612f
+#define k_vehicle_driver_travel_score_range 80.0f
+#define k_flying_travel_score_range 30.0f
+#define k_ground_travel_score_range 15.0f
+#define k_minimum_aim_offset_squared 0.0001f
+#define k_hazard_clearance_margin 3.0f
+
 bool firing_position_candidate_initialize(s_reference reference, s_firing_position_candidate_view *entry);
 __declspec(noinline) bool firing_position_evaluate_fallback(long actor_index, s_firing_position_search *search, s_firing_position_candidate_view *entry);
 struct s_reference_filter_view;
@@ -57,26 +114,30 @@ bool firing_position_is_suitable(long actor_index, s_reference reference, s_firi
 		firing_position_search_prepare(actor_index, request);
 		if (firing_position_is_eligible((s_reference_filter_view const *)request, actor_index, actor, reference))
 		{
-			struct { s_firing_position_candidate_view entry; byte output[0x78]; } evaluation;
+			struct
+			{
+				s_firing_position_candidate_view entry;
+				byte output[sizeof(s_firing_position_candidate_view)];
+			} evaluation;
 			s_firing_position_candidate_view &entry = evaluation.entry;
 			if (firing_position_candidate_initialize(reference, &entry))
 			{
 				byte *candidate = (byte *)&entry;
-				if (reference.block_or_type & 0x8000)
-					*(short *)(candidate + 0x5c) = *(short *)(g_ai_dynamic_firing_points->data +
-						(reference.block_or_type & 0x7fff) * 0x484 + reference.entry_index * 2 + 0x444);
+				if (reference.block_or_type & k_dynamic_firing_position_flag)
+					entry.cover_side = *(short *)(g_ai_dynamic_firing_points->data +
+						(reference.block_or_type & k_dynamic_firing_position_index_mask) * k_dynamic_firing_points_record_size + reference.entry_index * 2 + 0x444);
 				else
 				{
 					dword flags = (dword)(long)(short)definition->flags;
 					candidate[0x5a] = 1;
-					candidate[0x58] = (byte)((flags >> 5) & 1);
-					candidate[0x59] = (byte)(~(flags >> 6) & 1);
+					candidate[0x58] = (byte)((flags >> k_firing_position_perch_bit) & 1);
+					candidate[0x59] = (byte)(~(flags >> k_firing_position_standing_bit) & 1);
 				}
 				byte *scratch = ai_scratch_buffer_get();
-				long reported_entry;
+				long reported_owner;
 				bool path_found;
 				s_reference selected = firing_position_select_best_candidate(actor_index, request, &entry, 1,
-					(s_firing_position_candidate_view *)evaluation.output, &reported_entry, scratch, &path_found);
+					(s_firing_position_candidate_view *)evaluation.output, &reported_owner, scratch, &path_found);
 				if (REFERENCE_EQUAL(selected, reference))
 					result = true;
 				ai_scratch_buffer_release(scratch);
@@ -228,7 +289,7 @@ void firing_position_measure_target_offset(s_reference_candidate_view *entry, s_
 {
 	vector3f delta;
 	vector3d_from_points3d(&request->point, &entry->point, &delta);
-	if (length_sq3f(&delta) < 400.0f)
+	if (length_sq3f(&delta) < k_target_path_distance_limit_squared)
 	{
 		entry->target_distance = vector3f_normalize_get_length(&delta);
 		if (request->has_direction)
@@ -257,15 +318,15 @@ bool firing_position_is_eligible(s_reference_filter_view const *filter, long act
 	{
 		s_firing_position_source_record *entry = (s_firing_position_source_record *)firing_position_resolve_reference(reference);
 		if (entry && (filter->uses_flight_paths || filter->can_fly_without_landing ||
-			(entry->sector_index != NONE && (entry->usage_flags & 0x60))))
+			(entry->sector_index != NONE && (entry->usage_flags & k_firing_position_perch_or_standing_mask))))
 		{
-			bool flag = (entry->usage_flags & 0x20) != 0;
+			bool is_perch = (entry->usage_flags & k_firing_position_perch_flag) != 0;
 			if (filter->requires_perch)
-				result = flag;
+				result = is_perch;
 			else if (filter->allows_perches)
 				result = true;
 			else
-				result = !flag;
+				result = !is_perch;
 		}
 		else
 			result = false;
@@ -279,8 +340,8 @@ bool firing_position_is_eligible(s_reference_filter_view const *filter, long act
 				{
 					point3f point;
 					path_point_get_world_position((s_path_node_position *)entry, &point);
-					real distance = distance3d((point3f *)((byte *)other + 0x238), &point);
-					if (distance < 1.0f || distance3d((point3f *)((byte *)actor + 0x238), &point) * 2.0f > distance)
+					real distance = distance3d(&other->position, &point);
+					if (distance < k_claim_takeover_minimum_distance || distance3d(&actor->position, &point) * k_claim_takeover_distance_ratio > distance)
 						result = false;
 				}
 				else
@@ -291,75 +352,77 @@ bool firing_position_is_eligible(s_reference_filter_view const *filter, long act
 	return result;
 }
 
-/* Bit 0 marks a vehicle area. With a search context, bit 1 limits the area to actors outside vehicles
-   whose search requires or allows perches. */
-/* a zone of the scenario (0x38 bytes) */
 // Adds eligible positions from a matching area in the loaded structure and returns the new total.
-// Order type 1 marks search areas and type 2 marks preferred areas. Searches that use flight paths
-// also collect the area's flight points.
+// Area flag bit 0 marks a vehicle area; with a search context, bit 1 limits the area to actors
+// outside vehicles whose search requires or allows perches. Searches that use flight paths also
+// collect the area's flight points.
 // @retail 0x262180
 short __stdcall firing_position_add_area_candidates(long actor_index, long block_index, long range_index,
-    s_firing_position_candidate_view *entries, short *count, long maximum_count, s_firing_position_search *search, short type)
+	s_firing_position_candidate_view *entries, short *count, long maximum_count, s_firing_position_search *search, short area_type)
 {
-    s_actor_view *actor = actor_get(actor_index);
-    bool special = actor->vehicle_index != NONE;
-    if (block_index != NONE && range_index != NONE)
-    {
-        s_firing_position_search_context *context = (s_firing_position_search_context *)search;
-        if (!context || !context->restricts_to_area ||
-            (block_index == context->required_zone_index && range_index == context->required_area_index))
-        {
-            s_candidate_block *block = &(g_scenario->candidate_zones)[block_index & 0xffff];
-            if (block->structure_index == g_scenario_loaded_structure)
-            {
-                s_candidate_range *range = &block->ranges[range_index];
-                dword flags = range->flags;
-                if (special == ((flags & 1) != 0))
-                {
-                    bool allowed = (bool)((flags >> 1) & 1);
-                    bool searchable = true;
-                    if (context)
-                    {
-                        if (special)
-                            searchable = !allowed;
-                        else if (context->requires_perch)
-                            searchable = allowed;
-                        else if (!context->allows_perches)
-                            searchable = !allowed;
-                    }
-                    if (searchable)
-                    {
-                        for (short index = range->first; *count < maximum_count && index < range->first + range->count; ++index)
-                        {
-                            s_reference reference;
-                            reference.entry_index = index;
-                            reference.block_or_type = (short)block_index;
-                            if (firing_position_is_eligible((s_reference_filter_view const *)context, actor_index, actor, reference))
-                            {
-                                s_reference_candidate_view *entry = (s_reference_candidate_view *)&entries[*count];
-                                if (firing_position_candidate_initialize(reference, (s_firing_position_candidate_view *)entry))
-                                {
-                                    switch (type)
-                                    {
-                                    case 2: ((s_reference_candidate_view *)&entries[*count])->is_preferred = true; break;
-                                    case 1: ((s_reference_candidate_view *)&entries[*count])->is_in_search_area = true; break;
-                                    }
-                                    ((s_reference_candidate_view *)&entries[*count])->is_perch =
-                                        (bool)(((dword)*(char *)((byte *)((s_reference_candidate_view *)&entries[*count])->location + 0xe) >> 5) & 1);
-                                    ((s_reference_candidate_view *)&entries[*count])->is_aerial =
-                                        !(bool)(((dword)*(char *)((byte *)((s_reference_candidate_view *)&entries[*count])->location + 0xe) >> 6) & 1);
-                                    ++*count;
-                                }
-                            }
-                        }
-                        if (context && context->uses_flight_paths)
-                            path_collect_area_flight_points((s_flight_point_list *)((byte *)context + 0x6a0), (short)block_index, (short)range_index);
-                    }
-                }
-            }
-        }
-    }
-    return *count;
+	s_actor_view *actor = actor_get(actor_index);
+	bool in_vehicle = actor->vehicle_index != NONE;
+	if (block_index != NONE && range_index != NONE)
+	{
+		s_firing_position_search_context *context = (s_firing_position_search_context *)search;
+		if (!context || !context->restricts_to_area ||
+			(block_index == context->required_zone_index && range_index == context->required_area_index))
+		{
+			s_candidate_block *block = &(g_scenario->candidate_zones)[block_index & 0xffff];
+			if (block->structure_index == g_scenario_loaded_structure)
+			{
+				s_candidate_range *range = &block->ranges[range_index];
+				dword flags = range->flags;
+				if (in_vehicle == ((flags & k_area_vehicle_flag) != 0))
+				{
+					bool is_perch_area = (bool)((flags >> k_area_perch_bit) & 1);
+					bool searchable = true;
+					if (context)
+					{
+						if (in_vehicle)
+							searchable = !is_perch_area;
+						else if (context->requires_perch)
+							searchable = is_perch_area;
+						else if (!context->allows_perches)
+							searchable = !is_perch_area;
+					}
+					if (searchable)
+					{
+						for (short index = range->first; *count < maximum_count && index < range->first + range->count; ++index)
+						{
+							s_reference reference;
+							reference.entry_index = index;
+							reference.block_or_type = (short)block_index;
+							if (firing_position_is_eligible((s_reference_filter_view const *)context, actor_index, actor, reference))
+							{
+								s_reference_candidate_view *entry = (s_reference_candidate_view *)&entries[*count];
+								if (firing_position_candidate_initialize(reference, (s_firing_position_candidate_view *)entry))
+								{
+									switch (area_type)
+									{
+									case _area_type_preferred:
+										((s_reference_candidate_view *)&entries[*count])->is_preferred = true;
+										break;
+									case _area_type_search:
+										((s_reference_candidate_view *)&entries[*count])->is_in_search_area = true;
+										break;
+									}
+									((s_reference_candidate_view *)&entries[*count])->is_perch =
+										(bool)(((dword)*(char *)((byte *)((s_reference_candidate_view *)&entries[*count])->location + 0xe) >> k_firing_position_perch_bit) & 1);
+									((s_reference_candidate_view *)&entries[*count])->is_aerial =
+										!(bool)(((dword)*(char *)((byte *)((s_reference_candidate_view *)&entries[*count])->location + 0xe) >> k_firing_position_standing_bit) & 1);
+									++*count;
+								}
+							}
+						}
+						if (context && context->uses_flight_paths)
+							path_collect_area_flight_points(&((s_firing_position_request *)context)->flight_point_cache, (short)block_index, (short)range_index);
+					}
+				}
+			}
+		}
+	}
+	return *count;
 }
 
 // Scores a single fallback without comparing it with others. A position outside the pathfinding
@@ -367,148 +430,147 @@ short __stdcall firing_position_add_area_candidates(long actor_index, long block
 // @retail 0x260160
 bool firing_position_evaluate_fallback(long actor_index, s_firing_position_search *search, s_firing_position_candidate_view *entry)
 {
-    s_firing_position_candidate *position = (s_firing_position_candidate *)entry;
-    s_firing_position_search_context *context = (s_firing_position_search_context *)search;
-    byte *header = (byte *)g_loaded_level_section;
-    long count = *(long *)(header + 0xc4);
-    long *data = NULL;
-    if (count > 0)
-        data = *(long **)(header + 0xc8);
-    position->score = 0.0f;
-    position->score_before_finalization = 0.0f;
-    position->is_valid = true;
-    position->is_flagged = false;
-    if (!context->uses_flight_paths && (!data || position->definition->sector_index < 0 || position->definition->sector_index >= *data))
-    {
-        position->is_valid = false;
-        position->is_flagged = true;
-    }
-    if (position->is_valid)
-    {
-        firing_position_score_candidates(actor_index, 1, context, position);
-        if (position->is_valid)
-        {
-            if (context->has_point)
-                firing_position_classify_visibility(actor_index, context, position);
-            position->score_before_finalization = position->score;
-            position->is_valid = firing_position_finalize_candidate(actor_index, context, position);
-        }
-    }
-    return position->is_valid;
+	s_firing_position_candidate *position = (s_firing_position_candidate *)entry;
+	s_firing_position_search_context *context = (s_firing_position_search_context *)search;
+	byte *structure_bsp = (byte *)g_loaded_level_section;
+	long pathfinding_count = *(long *)(structure_bsp + 0xc4);
+	long *pathfinding_data = NULL;
+	if (pathfinding_count > 0)
+		pathfinding_data = *(long **)(structure_bsp + 0xc8);
+	position->score = 0.0f;
+	position->score_before_finalization = 0.0f;
+	position->is_valid = true;
+	position->is_flagged = false;
+	if (!context->uses_flight_paths && (!pathfinding_data || position->definition->sector_index < 0 || position->definition->sector_index >= *pathfinding_data))
+	{
+		position->is_valid = false;
+		position->is_flagged = true;
+	}
+	if (position->is_valid)
+	{
+		firing_position_score_candidates(actor_index, 1, context, position);
+		if (position->is_valid)
+		{
+			if (context->has_point)
+				firing_position_classify_visibility(actor_index, context, position);
+			position->score_before_finalization = position->score;
+			position->is_valid = firing_position_finalize_candidate(actor_index, context, position);
+		}
+	}
+	return position->is_valid;
 }
 
 struct s_squad_iterator
 {
-    short squad_index;
-    short current;
-    short next;
-    short palette_index;
-    word flags;
-    bool flag_a;
-    bool flag_b;
-    bool flag_c;
-    byte unknown0d[3];
-    void *definition;
+	short squad_index;
+	short current;
+	short next;
+	short palette_index;
+	word flags;
+	bool flag_a;
+	bool flag_b;
+	bool flag_c;
+	byte unknown0d[3];
+	void *definition;
 };
 
-/* a firing position of a zone (0x20 bytes) */
 // Tells whether the areas of the actor's squad hold a firing position within radius of the point. If
 // path_distance is above 0, the path there must be shorter than that. For a flying actor there must be a
 // clear flight instead, from 0.1 units above the point.
 // @retail 0x2601f0
 bool squad_has_nearby_firing_position(long actor_index, s_path_node_position const *point, long sector, real radius, real path_distance)
 {
-    s_actor_view *actor = actor_get(actor_index);
-    long *pathfinding = NULL;
-    if (*(long *)((byte *)g_loaded_level_section + 0xc4) > 0)
-        pathfinding = *(long **)((byte *)g_loaded_level_section + 0xc8);
-    bool result = false;
-    if (actor->squad_index != NONE &&
-        ((sector >= 0 && sector < *pathfinding) || *((bool *)actor + 0x229)))
-    {
-        byte *buffer = ai_scratch_buffer_get();
-        if (!*((bool *)actor + 0x229) && path_distance > 0.0f)
-        {
-            s_path_source source;
-            memset(&source, 0, sizeof(source));
-            source.radius = *(real *)((byte *)character_movement_settings_get(actor->character_index) + 4);
-            source.can_cross_broken_surfaces = true;
-            source.object_index = NONE;
-            source.ignored_object_index = NONE;
-            source.link_penalty = 0.0f;
-            path_source_assign_origin(&source, point, sector);
-            source.distance_limit_valid = true;
-            source.distance_limit = path_distance;
-            s_path_settings settings;
-            actor_build_path_settings(actor_index, &settings);
-            path_search_initialize((s_path_search_state *)buffer, NULL, &settings, &source, 0);
-            path_search_run(buffer);
-        }
-        s_squad_iterator iterator;
-        squad_begin_area_search(&iterator, (short)actor->squad_index, 15, actor->vehicle_index != NONE);
-        while (!result && squad_find_next_area(&iterator) != NONE)
-        {
-            s_candidate_block *block = &(g_scenario->candidate_zones)[(word)iterator.palette_index];
-            s_candidate_range *range = &block->ranges[iterator.current];
-            for (short index = range->first; index < range->first + range->count; ++index)
-            {
-                if (index >= 0 && index < block->count)
-                {
-                    s_candidate_position *candidate = &block->positions[index];
-                    real distance_squared;
-                    if (point->output_index == candidate->point.output_index)
-                    {
-                        vector3f delta;
-                        vector3d_from_points3d(&point->point, &candidate->point.point, &delta);
-                        distance_squared = (delta.j * delta.j + delta.k * delta.k) + delta.i * delta.i;
-                    }
-                    else
-                    {
-                        point3f start, end;
-                        vector3f delta;
-                        path_point_get_world_position(point, &start);
-                        path_point_get_world_position(&candidate->point, &end);
-                        vector3d_from_points3d(&start, &end, &delta);
-                        distance_squared = (delta.j * delta.j + delta.k * delta.k) + delta.i * delta.i;
-                    }
-                    if (distance_squared < radius * radius)
-                    {
-                        if (*((bool *)actor + 0x229))
-                        {
-                            point3f raised;
-                            path_point_get_world_position(point, &raised);
-                            raised.z += 0.10000000149011612f;
-                            if (firing_position_has_flight_access((byte *)&raised, actor->unit_index, (s_firing_position_source_record *)candidate, g_firing_position_none, NULL))
-                            {
-                                result = true;
-                                break;
-                            }
-                        }
-                        else if (path_distance > 0.0f)
-                        {
-                            real distance;
-                            path_estimate_distance(buffer, candidate->sector, (s_actor_point_target *)candidate, &distance, 0, 0);
-                            if (path_distance > distance)
-                            {
-                                result = true;
-                                break;
-                            }
-                        }
-                        else
-                        {
-                            result = true;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        ai_scratch_buffer_release(buffer);
-    }
-    return result;
+	s_actor_view *actor = actor_get(actor_index);
+	long *pathfinding = NULL;
+	if (*(long *)((byte *)g_loaded_level_section + 0xc4) > 0)
+		pathfinding = *(long **)((byte *)g_loaded_level_section + 0xc8);
+	bool result = false;
+	if (actor->squad_index != NONE &&
+		((sector >= 0 && sector < *pathfinding) || actor->flying))
+	{
+		byte *buffer = ai_scratch_buffer_get();
+		// For a grounded actor with a path limit, run a path search from the point once.
+		if (!actor->flying && path_distance > 0.0f)
+		{
+			s_path_source source;
+			memset(&source, 0, sizeof(source));
+			source.radius = ((s_path_radius_block *)character_movement_settings_get(actor->character_index))->radius;
+			source.can_cross_broken_surfaces = true;
+			source.object_index = NONE;
+			source.ignored_object_index = NONE;
+			source.link_penalty = 0.0f;
+			path_source_assign_origin(&source, point, sector);
+			source.distance_limit_valid = true;
+			source.distance_limit = path_distance;
+			s_path_settings settings;
+			actor_build_path_settings(actor_index, &settings);
+			path_search_initialize((s_path_search_state *)buffer, NULL, &settings, &source, 0);
+			path_search_run(buffer);
+		}
+		s_squad_iterator iterator;
+		squad_begin_area_search(&iterator, (short)actor->squad_index, k_all_area_types_mask, actor->vehicle_index != NONE);
+		while (!result && squad_find_next_area(&iterator) != NONE)
+		{
+			s_candidate_block *block = &(g_scenario->candidate_zones)[(word)iterator.palette_index];
+			s_candidate_range *range = &block->ranges[iterator.current];
+			for (short index = range->first; index < range->first + range->count; ++index)
+			{
+				if (index >= 0 && index < block->count)
+				{
+					s_candidate_position *candidate = &block->positions[index];
+					real distance_squared;
+					if (point->output_index == candidate->point.output_index)
+					{
+						vector3f delta;
+						vector3d_from_points3d(&point->point, &candidate->point.point, &delta);
+						distance_squared = (delta.j * delta.j + delta.k * delta.k) + delta.i * delta.i;
+					}
+					else
+					{
+						point3f start, end;
+						vector3f delta;
+						path_point_get_world_position(point, &start);
+						path_point_get_world_position(&candidate->point, &end);
+						vector3d_from_points3d(&start, &end, &delta);
+						distance_squared = (delta.j * delta.j + delta.k * delta.k) + delta.i * delta.i;
+					}
+					if (distance_squared < radius * radius)
+					{
+						if (actor->flying)
+						{
+							point3f raised;
+							path_point_get_world_position(point, &raised);
+							raised.z += k_flight_access_probe_height;
+							if (firing_position_has_flight_access((byte *)&raised, actor->unit_index, (s_firing_position_source_record *)candidate, g_firing_position_none, NULL))
+							{
+								result = true;
+								break;
+							}
+						}
+						else if (path_distance > 0.0f)
+						{
+							real distance;
+							path_estimate_distance(buffer, candidate->sector, (s_actor_point_target *)candidate, &distance, 0, 0);
+							if (path_distance > distance)
+							{
+								result = true;
+								break;
+							}
+						}
+						else
+						{
+							result = true;
+							break;
+						}
+					}
+				}
+			}
+		}
+		ai_scratch_buffer_release(buffer);
+	}
+	return result;
 }
 
-/* an area that the squad's orders name */
 // Uses the squad's target areas, or follows its orders, which can refer to another squad.
 // Without a target or orders, it tries the starting zone and returns false even if it adds positions.
 // The parameters are read through pointers to match the original's code.
@@ -600,46 +662,46 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
 #include "actor_firing_position_request.h"
 
 // Lists the positions the actor may use: those of its squad's areas, then those of its dynamic firing points.
-// A search of type 4 can leave the dynamic points out when the squad has a target and its areas gave some.
+// A squad-area search can leave the dynamic points out when the squad has a target and its areas gave some.
 // @retail 0x261d20
 short __stdcall firing_position_collect_candidates(long actor_index, s_firing_position_candidate_view *entries, long maximum_count,
-    s_firing_position_request const *request)
+	s_firing_position_request const *request)
 {
-    s_actor_view *actor = actor_get(actor_index);
-    long count = 0;
-    if (actor->squad_index != NONE)
-        firing_position_collect_squad_candidates(actor_index, actor->squad_index, entries, (short *)&count, maximum_count, (s_firing_position_search *)request);
-    long list_index = actor->location_record_index;
-    if (list_index != NONE)
-    {
-        if (request && *(short const *)request == 4 && actor->squad_index != NONE && (short)count > 0)
-        {
-            s_squad_datum *squad = squad_get(actor->squad_index);
-            short order_index = squad->order_index;
-            if (order_index != NONE && !*((bool *)actor + 0x3c))
-            {
-                s_scenario_order *definition = (s_scenario_order *)(g_scenario->order_data + order_index * 0x7c);
-                dword flags = definition->flags;
-                if (((flags & 0x10) || ((flags & 0x20) && definition->area_squad_index != NONE)) &&
-                    squad->target_object_index != NONE)
-                    goto done;
-            }
-        }
-        byte *list = g_ai_dynamic_firing_points->data + (list_index & 0xffff) * 0x484;
-        for (short index = 0; index < *(short *)(list + 8) && (short)count < maximum_count; ++index)
-        {
-            s_reference reference = { index, (word)(list_index | 0x8000) };
-            if (firing_position_is_eligible((s_reference_filter_view const *)request, actor_index, actor, reference) &&
-                firing_position_candidate_initialize(reference, &entries[(short)count]))
-            {
-                if (*(short *)(list + 2) == 1)
-                    entries[(short)count].cover_side = ((short *)(list + 0x444))[index];
-                ++count;
-            }
-        }
-    }
+	s_actor_view *actor = actor_get(actor_index);
+	long count = 0;
+	if (actor->squad_index != NONE)
+		firing_position_collect_squad_candidates(actor_index, actor->squad_index, entries, (short *)&count, maximum_count, (s_firing_position_search *)request);
+	long list_index = actor->location_record_index;
+	if (list_index != NONE)
+	{
+		if (request && request->type == _firing_position_search_squad_area && actor->squad_index != NONE && (short)count > 0)
+		{
+			s_squad_datum *squad = squad_get(actor->squad_index);
+			short order_index = squad->order_index;
+			if (order_index != NONE && !actor->is_awaiting_squad)
+			{
+				s_scenario_order *definition = (s_scenario_order *)(g_scenario->order_data + order_index * (long)sizeof(s_scenario_order));
+				dword flags = definition->flags;
+				if (((flags & k_order_target_player_flag) || ((flags & k_order_use_squad_areas_flag) && definition->area_squad_index != NONE)) &&
+					squad->target_object_index != NONE)
+					goto done;
+			}
+		}
+		byte *list = g_ai_dynamic_firing_points->data + (list_index & 0xffff) * k_dynamic_firing_points_record_size;
+		for (short index = 0; index < *(short *)(list + 8) && (short)count < maximum_count; ++index)
+		{
+			s_reference reference = { index, (word)(list_index | k_dynamic_firing_position_flag) };
+			if (firing_position_is_eligible((s_reference_filter_view const *)request, actor_index, actor, reference) &&
+				firing_position_candidate_initialize(reference, &entries[(short)count]))
+			{
+				if (*(short *)(list + 2) == _dynamic_firing_points_cover)
+					entries[(short)count].cover_side = ((short *)(list + 0x444))[index];
+				++count;
+			}
+		}
+	}
 done:
-    return count;
+	return count;
 }
 
 #include "props.h"
@@ -652,7 +714,7 @@ struct s_unit_action_state
 
 // Sets up the target, movement limits and lines of fire used to score positions. The default travel
 // limit is 80 units for positive steering modes, 30 for flying actors and 15 otherwise.
-// Type 4 has no target. Otherwise an explicit point takes priority over the threat (type 1) or target.
+// A squad-area search has no target; otherwise an explicit point takes priority over the threat (for retreat) or target.
 // @retail 0x261510
 void __stdcall firing_position_search_prepare(long actor_index, s_firing_position_request const *request)
 {
@@ -660,22 +722,31 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 	s_firing_position_request *parameters = (s_firing_position_request *)request;
 	s_firing_position_search_context *context = (s_firing_position_search_context *)request;
 
-	if (actor->steering_mode > 0) context->travel_score_range = 80.0f;
-	else if (actor->is_flying) context->travel_score_range = 30.0f;
-	else context->travel_score_range = 15.0f;
-	if (parameters->maximum_distance == 0.0f) parameters->maximum_distance = context->travel_score_range;
+	if (actor->steering_mode > _steering_mode_unit)
+		context->travel_score_range = k_vehicle_driver_travel_score_range;
+	else if (actor->is_flying)
+		context->travel_score_range = k_flying_travel_score_range;
+	else
+		context->travel_score_range = k_ground_travel_score_range;
+	if (parameters->maximum_distance == 0.0f)
+		parameters->maximum_distance = context->travel_score_range;
 
 	point3f *origin = (point3f *)context->flight_origin;
 	long unit_index = actor->vehicle_index;
-	if (unit_index == NONE) unit_index = actor->unit_index;
+	if (unit_index == NONE)
+		unit_index = actor->unit_index;
 	ai_object_get_position(unit_index, origin);
-	parameters->needs_target_path = parameters->type == 5 || parameters->type == 8 || parameters->type == 3;
+
+	parameters->needs_target_path = parameters->type == _firing_position_search_search ||
+		parameters->type == _firing_position_search_after_search ||
+		parameters->type == _firing_position_search_inspection;
 	parameters->has_point = false;
-	if (parameters->type == 4) parameters->has_point = false;
+	if (parameters->type == _firing_position_search_squad_area)
+		parameters->has_point = false;
 	else if (parameters->explicit_point_flag)
 	{
 		parameters->point = parameters->explicit_point;
-		memcpy(parameters->location, &parameters->explicit_location.point, 0x10);
+		memcpy(parameters->location, &parameters->explicit_location.point, sizeof(s_path_node_position));
 		parameters->node_index = parameters->explicit_location.sector_index;
 		parameters->has_point = true;
 		parameters->target_cluster_index = parameters->explicit_cluster_index;
@@ -685,14 +756,16 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 		parameters->target_root_index = NONE;
 		context->character_minimum_range = 0.0f;
 		context->target_distance = magnitude3d(&delta);
-		actor_predict_aim_origin(actor->unit_index, 1, &parameters->point, NULL, NULL, &parameters->target_aim_origin);
+		actor_predict_aim_origin(actor->unit_index, _aim_origin_standing, &parameters->point, NULL, NULL, &parameters->target_aim_origin);
 		parameters->visibility_point = parameters->target_aim_origin;
 	}
 	else
 	{
 		long prop_ref_index;
-		if (parameters->type == 1) prop_ref_index = actor->threat_prop_ref_index;
-		else prop_ref_index = actor->prop_ref_index;
+		if (parameters->type == _firing_position_search_retreat)
+			prop_ref_index = actor->threat_prop_ref_index;
+		else
+			prop_ref_index = actor->prop_ref_index;
 		if (prop_ref_index != NONE)
 		{
 			s_prop_node *node = (s_prop_node *)prop_node_get(prop_ref_index);
@@ -704,7 +777,7 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 			prop_update_path_location(prop_ref_index);
 			parameters->has_point = true;
 			parameters->point = state->position;
-			memcpy(parameters->location, &state->path_point, 0x10);
+			memcpy(parameters->location, &state->path_point, sizeof(s_path_node_position));
 			parameters->node_index = state->sector_index;
 			parameters->target_cluster_index = state->location.cluster_index;
 			context->target_distance = node->distance;
@@ -712,37 +785,43 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 			parameters->target_aim_origin = state->sight_point;
 			parameters->target_root_index = NONE;
 			long root;
-			if (object->type || (root = object->parent_index) == NONE) root = node->object_index;
+			if (object->type != _object_kind_biped || (root = object->parent_index) == NONE)
+				root = node->object_index;
 			parameters->target_root_index = object_get_root(root);
-			// For an unseen biped or vehicle, type 2 can test visibility at its last known location.
+			// For an unseen biped or vehicle, cover searches can test visibility at its last known location.
 			// The search point itself stays at the observed position.
-			if (parameters->type == 2 && ((1 << object->type) & k_object_unit_mask) && node->visual_detection_level < 1 && tracking && tracking->last_seen_time >= 0)
+			if (parameters->type == _firing_position_search_cover && ((1 << object->type) & k_object_unit_mask) && node->visual_detection_level < _detection_faint && tracking && tracking->last_seen_time >= 0)
 			{
 				point3f point;
 				path_point_get_world_position((s_path_node_position *)tracking->last_seen_position, &point);
-				actor_predict_aim_origin(node->object_index, 1, &point, NULL, NULL, &parameters->visibility_point);
+				actor_predict_aim_origin(node->object_index, _aim_origin_standing, &point, NULL, NULL, &parameters->visibility_point);
 				long leaf = bsp3d_find_leaf(g_structure_bsp3d, 0, &parameters->visibility_point);
-				if (leaf != NONE) parameters->target_cluster_index = *(short *)(*(byte **)((byte *)g_loaded_level_section + 0x30) + leaf * 8);
+				if (leaf != NONE)
+					parameters->target_cluster_index = *(short *)(*(byte **)((byte *)g_loaded_level_section + 0x30) + leaf * 8);
 			}
-			else parameters->visibility_point = state->torso_marker_point;
+			else
+				parameters->visibility_point = state->torso_marker_point;
 			s_character_vitality_settings *definition = (s_character_vitality_settings *)character_vitality_settings_get(actor->character_index);
 			context->character_minimum_range = 0.0f;
-			if (definition) context->character_minimum_range = definition->minimum_range;
-			if (node->state >= 3 && !context->has_preferred_direction)
+			if (definition)
+				context->character_minimum_range = definition->minimum_range;
+			if (node->state >= _prop_remembered && !context->has_preferred_direction)
 			{
 				context->has_preferred_direction = true;
 				context->preferred_direction = tracking->search_direction;
 			}
-			context->allows_blocked_views = parameters->type == 4 || parameters->type == 6;
+			context->allows_blocked_views = parameters->type == _firing_position_search_squad_area || parameters->type == _firing_position_search_avoid_hazard;
 		}
 	}
-	if (parameters->has_point && (parameters->type == 0 || parameters->type == 3 || parameters->type == 2 || parameters->type == 6)) parameters->needs_direct_target_direction = true;
+	if (parameters->has_point && (parameters->type == _firing_position_search_combat || parameters->type == _firing_position_search_inspection ||
+		parameters->type == _firing_position_search_cover || parameters->type == _firing_position_search_avoid_hazard))
+		parameters->needs_direct_target_direction = true;
 
 	byte *weapon = (byte *)actor_get_current_weapon_settings(actor_index);
 	if (weapon)
 	{
 		vector3f *direction = (vector3f *)(weapon + 0x60);
-		if (length_sq3f(direction) > 0.0001f)
+		if (length_sq3f(direction) > k_minimum_aim_offset_squared)
 		{
 			context->weapon_aim_offset[0] = 1;
 			*(vector3f *)((byte *)parameters + 0x600) = *direction;
@@ -755,54 +834,70 @@ weapon_done:
 	if (actor->hazard_type > 0)
 	{
 		s_prop_node_view *node = prop_node_get(actor->hazard_prop_ref_index);
-		if (node->state >= 1 && actor->hazard_bounds_radius + 3.0f > actor->hazard_distance) parameters->checks_hazard_clearance = true;
+		if (node->state >= _prop_perceived && actor->hazard_bounds_radius + k_hazard_clearance_margin > actor->hazard_distance)
+			parameters->checks_hazard_clearance = true;
 	}
-	if (actor->steering_mode == 4) { parameters->prefers_forward_positions = true; context->requires_forward_approach = true; }
+	if (actor->steering_mode == _steering_mode_forward_flight)
+	{
+		parameters->prefers_forward_positions = true;
+		context->requires_forward_approach = true;
+	}
 	((byte *)parameters)[0x56] |= actor->is_flying;
 	byte *movement = (byte *)character_movement_settings_get(actor->character_index);
 	if (movement)
 	{
 		dword flags = *(dword *)movement;
-		if (flags & 0x20)
+		if (flags & k_movement_flight_flag)
 		{
-			parameters->allows_perches &= (byte)((flags >> 4) & 1);
-			if (parameters->allows_perches) parameters->checks_perch_flight = true;
+			parameters->allows_perches &= (byte)((flags >> k_movement_perch_bit) & 1);
+			if (parameters->allows_perches)
+				parameters->checks_perch_flight = true;
 			parameters->can_fly_without_landing = true;
 		}
-		else parameters->allows_perches = 0;
+		else
+			parameters->allows_perches = 0;
 		if (unit_action_get_pose_mode(actor->unit_index).value == _unit_pose_perch)
 		{
 			byte *definition = (byte *)character_general_settings_get(actor->character_index);
-			if (definition && !(definition[0] & 2) && (movement[0] & 0x20)) ((byte *)parameters)[0x56] = 1;
+			if (definition && !(definition[0] & k_character_flying_flag) && (movement[0] & k_movement_flight_flag))
+				((byte *)parameters)[0x56] = 1;
 		}
 	}
-	else { parameters->allows_perches = 0; parameters->can_fly_without_landing = false; parameters->checks_perch_flight = false; }
+	else
+	{
+		parameters->allows_perches = 0;
+		parameters->can_fly_without_landing = false;
+		parameters->checks_perch_flight = false;
+	}
 
 	context->line_count = 0;
 	context->firing_line_count = 0;
 	context->clearance_line_count = 0;
 	// At alert state 5 or higher, these searches in a clump of two or more can avoid up to 32
-	// lines of fire from friendly players (type 1) and other clump members (type 0).
-	bool group = false;
-	if (actor->alert_state >= 5 && actor->clump_index != NONE &&
+	// lines of fire from friendly players and other clump members.
+	bool avoids_firing_lines = false;
+	if (actor->alert_state >= k_alert_firing_line_minimum && actor->clump_index != NONE &&
 		clump_get_by_index(actor->clump_index)->member_count > 1)
-		group = true;
+		avoids_firing_lines = true;
 	switch (parameters->type)
 	{
-	case 0: case 2: case 3: case 6:
-		if (group)
+	case _firing_position_search_combat:
+	case _firing_position_search_cover:
+	case _firing_position_search_inspection:
+	case _firing_position_search_avoid_hazard:
+		if (avoids_firing_lines)
 		{
 			s_iterator iterator;
 			s_prop_node *node;
 			actor_prop_iterator_begin(actor_index, &iterator);
-			while (context->line_count < 32 && (node = (s_prop_node *)actor_advance_contact_walk(&iterator)) != NULL)
+			while (context->line_count < k_maximum_firing_lines && (node = (s_prop_node *)actor_advance_contact_walk(&iterator)) != NULL)
 			{
 				s_actor_object_observation *state = prop_state_get_from_ref(node);
 				s_ai_prop *prop = prop_get(node->prop_index);
 				vector3f direction;
-				if (node->state >= 1 && !state->has_depleted_body && !prop->is_hostile && prop->is_player_controlled && prop_get_firing_direction(actor_index, iterator.index, &direction))
+				if (node->state >= _prop_perceived && !state->has_depleted_body && !prop->is_hostile && prop->is_player_controlled && prop_get_firing_direction(actor_index, iterator.index, &direction))
 				{
-					context->lines[context->line_count].type = 1;
+					context->lines[context->line_count].type = _firing_line_friendly_player;
 					context->lines[context->line_count].point = state->position;
 					context->lines[context->line_count].direction = direction;
 					++context->line_count;
@@ -816,12 +911,12 @@ weapon_done:
 				s_actor_view *member;
 				members.next_index = clump_get_by_index(group_index)->first_actor_index;
 				members.index = NONE;
-				while (context->line_count < 32 && (member = clump_next_member(&members)) != NULL)
+				while (context->line_count < k_maximum_firing_lines && (member = clump_next_member(&members)) != NULL)
 				{
 					vector3f direction;
 					if (member != actor && actor_get_firing_direction(members.index, &direction))
 					{
-						context->lines[context->line_count].type = 0;
+						context->lines[context->line_count].type = _firing_line_clump_ally;
 						context->lines[context->line_count].point = member->position;
 						context->lines[context->line_count].direction = direction;
 						++context->line_count;

@@ -11,18 +11,31 @@
 #include "render_light_setup.h"
 
 #define k_real_epsilon 0.0001f
+#define k_two_bone_maximum_reach_fraction 0.98f
+
+enum
+{
+	_axis_x = 0,
+	_axis_y = 1,
+	_axis_z = 2
+};
+
+enum
+{
+	_plane_distance = 3
+};
 
 /* For each axis and side (axis * 2 + side, where side is 1 when the plane's normal points along the positive
    axis): the two coordinates that are kept, in order, and the axis that is left out. The order depends on the
    side, so that a polygon that is counterclockwise around its normal stays so in the two coordinates. */
 extern short const g_projection_axis_order_table[6][3] =
 {
-	{ 2, 1, 0 },
-	{ 1, 2, 0 },
-	{ 0, 2, 1 },
-	{ 2, 0, 1 },
-	{ 1, 0, 2 },
-	{ 0, 1, 2 },
+	{ _axis_z, _axis_y, _axis_x },
+	{ _axis_y, _axis_z, _axis_x },
+	{ _axis_x, _axis_z, _axis_y },
+	{ _axis_z, _axis_x, _axis_y },
+	{ _axis_y, _axis_x, _axis_z },
+	{ _axis_x, _axis_y, _axis_z },
 };
 
 /* Moves a point along a vector times a scale. The steps are written this way to match the original's code. */
@@ -127,33 +140,36 @@ void two_bone_chain_reach_target(
 		real end_mid = (real)sqrt(end_mid_squared);
 		real root_target = (real)sqrt(root_target_squared);
 
+		/* Build directions in the bend plane: from root to target, and perpendicular toward the old joint. */
 		vector3f to_mid;
 		to_mid.i = mid->position.x - root->position.x;
 		to_mid.j = mid->position.y - root->position.y;
 		to_mid.k = mid->position.z - root->position.z;
 
 		real inverse = 1.f / root_target;
-		vector3f u;
-		u.i = (target->position.x - root->position.x) * inverse;
-		u.j = (target->position.y - root->position.y) * inverse;
-		u.k = (target->position.z - root->position.z) * inverse;
+		vector3f target_direction;
+		target_direction.i = (target->position.x - root->position.x) * inverse;
+		target_direction.j = (target->position.y - root->position.y) * inverse;
+		target_direction.k = (target->position.z - root->position.z) * inverse;
 
-		vector3f normal;
-		cross3f_staged(&u, &to_mid, &normal);
-		vector3f_normalize_get_length(&normal);
+		vector3f plane_normal;
+		cross3f_staged(&target_direction, &to_mid, &plane_normal);
+		vector3f_normalize_get_length(&plane_normal);
 
-		vector3f e;
-		cross3f_staged(&normal, &u, &e);
+		vector3f bend_direction;
+		cross3f_staged(&plane_normal, &target_direction, &bend_direction);
 
-		real limit = (end_mid + mid_root) * 0.98f;
+		/* Pull the target inside the combined bone length so the chain keeps a bend. */
+		real limit = (end_mid + mid_root) * k_two_bone_maximum_reach_fraction;
 		if (root_target > limit)
 		{
-			target->position.x = limit * u.i + root->position.x;
-			target->position.y = limit * u.j + root->position.y;
-			target->position.z = limit * u.k + root->position.z;
+			target->position.x = limit * target_direction.i + root->position.x;
+			target->position.y = limit * target_direction.j + root->position.y;
+			target->position.z = limit * target_direction.k + root->position.z;
 			root_target = limit;
 		}
 
+		/* Solve the bone triangle for the middle joint's distance along and perpendicular to the target line. */
 		real along = (root_target * root_target + mid_root * mid_root - end_mid * end_mid) / (root_target * 2.f);
 		real remaining = root_target - along;
 		real height_squared = mid_root * mid_root - along * along;
@@ -163,14 +179,15 @@ void two_bone_chain_reach_target(
 		else
 			height = 0.f;
 
+		/* Aim the root bone at the solved middle joint and place the joint at its end. */
 		vector3f *mid_left = &mid->left;
 		vector3f *root_forward = &root->forward;
 		vector3f *root_left = &root->left;
 		vector3f *root_up = &root->up;
 
-		root_forward->i = along * u.i + e.i * height;
-		root_forward->j = along * u.j + e.j * height;
-		root_forward->k = along * u.k + e.k * height;
+		root_forward->i = along * target_direction.i + bend_direction.i * height;
+		root_forward->j = along * target_direction.j + bend_direction.j * height;
+		root_forward->k = along * target_direction.k + bend_direction.k * height;
 		vector3f_normalize_get_length(root_forward);
 
 		cross3f_staged(root_forward, root_left, &root->up);
@@ -186,12 +203,13 @@ void two_bone_chain_reach_target(
 		new_mid.z = root->position.z;
 		new_mid.z += root_forward->k * mid_root;
 
+		/* Aim the second bone from the new middle joint to the target, then commit both joints. */
 		vector3f *mid_up = &mid->up;
 		vector3f *mid_forward = &mid->forward;
 
-		mid_forward->i = remaining * u.i - e.i * height;
-		mid_forward->j = remaining * u.j - e.j * height;
-		mid_forward->k = remaining * u.k - e.k * height;
+		mid_forward->i = remaining * target_direction.i - bend_direction.i * height;
+		mid_forward->j = remaining * target_direction.j - bend_direction.j * height;
+		mid_forward->k = remaining * target_direction.k - bend_direction.k * height;
 		vector3f_normalize_get_length(mid_forward);
 
 		cross3f_staged(mid_forward, mid_left, &mid->up);
@@ -207,18 +225,18 @@ void two_bone_chain_reach_target(
 // Scales a vector to length 1 and returns its old length, or makes it the fallback and returns 0 when it is
 // too short.
 // @retail 0x1201a0
-real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback)
+real vector3f_normalize_or_default(vector3f *vector, vector3f const *fallback)
 {
-	real m = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k);
-	if (!(fabs(m) < k_real_epsilon))
+	real length = (real)sqrt(vector->i * vector->i + vector->j * vector->j + vector->k * vector->k);
+	if (!(fabs(length) < k_real_epsilon))
 	{
-		real inv = 1.f / m;
-		v->i = v->i * inv;
-		v->j = inv * v->j;
-		v->k = inv * v->k;
-		return m;
+		real inverse_length = 1.f / length;
+		vector->i = vector->i * inverse_length;
+		vector->j = inverse_length * vector->j;
+		vector->k = inverse_length * vector->k;
+		return length;
 	}
-	*v = *fallback;
+	*vector = *fallback;
 	return 0.f;
 }
 
@@ -227,12 +245,12 @@ real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback)
 // @retail 0x120790
 inline real *plane_unproject_point(real const *plane, real const *point, short axis, byte side, real *out)
 {
-	short a = g_projection_axis_order_table[side + axis * 2][0];
-	short b = g_projection_axis_order_table[side + axis * 2][1];
+	short first_axis = g_projection_axis_order_table[side + axis * 2][0];
+	short second_axis = g_projection_axis_order_table[side + axis * 2][1];
 
-	out[a] = point[0];
-	out[b] = point[1];
-	out[axis] = fabs(plane[axis]) < k_real_epsilon ? 0.f : (plane[3] - plane[a] * point[0] - plane[b] * point[1]) / plane[axis];
+	out[first_axis] = point[0];
+	out[second_axis] = point[1];
+	out[axis] = fabs(plane[axis]) < k_real_epsilon ? 0.f : (plane[_plane_distance] - plane[first_axis] * point[0] - plane[second_axis] * point[1]) / plane[axis];
 	return out;
 }
 

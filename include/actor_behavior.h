@@ -12,6 +12,8 @@
 enum
 {
 	_behavior_top = 0x1,
+	_behavior_at_rest = 0x2,
+	_behavior_immediate_finish = 0x3,
 	_behavior_command_script = 0x4,
 	_behavior_hold_position = 0x5,
 	_behavior_wait = 0x7,

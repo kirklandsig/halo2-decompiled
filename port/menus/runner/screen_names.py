@@ -4,42 +4,49 @@ import os
 import re
 
 from runner import GAME_SOURCE
+from runner.source_numbers import source_in_numbers
 
 # the screen bases: each takes the screen id first; a class whose own constructor takes `long screen_id` first and
 # passes it on first to a screen base is one too (the profile settings screens' c_profile_setting_screen)
 SCREEN_BASES = ("c_ui_screen", "c_screen_with_menu", "c_dialog_screen")
 SCREEN_CTOR_RE = re.compile(r"\b(\w+)::\1\s*\(([^)]*)\)\s*:\s*(\w+)\s*\(\s*([^,()]+(?:\([^()]*\))?)\s*,", re.S)
+# a file that makes a screen has one of these words; only such files are read with their numbers written out, since that
+# takes its time
+SCREEN_WORDS = SCREEN_BASES + ("screen_id", "parameters->channel")
 # a load procedure that passes a number to the constructor after the parameters: the id only when that constructor's
 # fourth parameter is the screen id (the maps and game types screens'; the playlist and emblem screens take a mode
 # there)
 SCREEN_NEW_RE = re.compile(
     r"new\s+(\w+)\s*\(\s*parameters->channel\s*,\s*parameters->window_slot\s*,\s*parameters->user_flags\s*,"
-    r"\s*(0x[0-9a-fA-F]+|\d+)\s*[,)]")
+    r"\s*(\d+)\s*[,)]")
 # a load procedure that passes the id first (the custom game profile screen's: new c_custom_game_profile_screen(0xf,
 # parameters->channel, ...))
-SCREEN_NEW_FIRST_RE = re.compile(r"new\s+(\w+)\s*\(\s*(0x[0-9a-fA-F]+|\d+)\s*,\s*parameters->channel\s*,"
+SCREEN_NEW_FIRST_RE = re.compile(r"new\s+(\w+)\s*\(\s*(\d+)\s*,\s*parameters->channel\s*,"
                                  r"\s*parameters->window_slot\s*,")
 # a load procedure that sets the id after the constructor (the variant category options screen's: new
 # c_variant_category_options_screen(...), then screen->screen_id = 0xde), in the same procedure
 SCREEN_SET_RE = re.compile(r"\b(\w+)\s*\*\s*screen\s*=\s*new\s+\1\s*\([^;]*;(?:(?!\n\}).)*?"
-                           r"screen->screen_id\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;", re.S)
+                           r"screen->screen_id\s*=\s*(\d+)\s*;", re.S)
 # a constructor that gives its screen another id for another window
-SCREEN_OWN_RE = re.compile(r"\n(\w+)::\1\([^{;]*\{(?:(?!\n\}).)*?\n\t+set_screen_id\((0x[0-9a-fA-F]+)\);", re.S)
+SCREEN_OWN_RE = re.compile(r"\n(\w+)::\1\([^{;]*\{(?:(?!\n\}).)*?\n\t+set_screen_id\((\d+)\);", re.S)
 # a constructor that passes the base an inline function of its mode (the emblem screens': emblem_screen_id(mode)); that
 # function's cases give the ids, read from its body (`screen_id = 0x31;` ...)
 SCREEN_ID_FUNC_RE = r"\b(?:long|int)\s+%s\s*\([^)]*\)\s*\{(.*?)\n\}"
-SCREEN_ID_SET_RE = re.compile(r"\bscreen_id\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;")
+SCREEN_ID_SET_RE = re.compile(r"\bscreen_id\s*=\s*(\d+)\s*;")
 NUMBER_RE = re.compile(r"^(0x[0-9a-fA-F]+|\d+)$")
 
 
 def screen_names(src=GAME_SOURCE):
     """Screen id -> the game source's class names for it: each screen's constructor passes its id to a screen base (or
     an inline function of its mode that gives it), or its load procedure passes the id to the constructor (after the
-    parameters where the constructor takes the screen id there, or first), or sets it on the screen it made."""
+    parameters where the constructor takes the screen id there, or first), or sets it on the screen it made. An id may
+    be a number there or have a name."""
     texts = []
     for path in sorted(glob.glob(os.path.join(src, "*.cpp"))):
         with open(path, errors="replace") as f:
-            texts.append(f.read())
+            text = f.read()
+        if any(word in text for word in SCREEN_WORDS):
+            texts.append(source_in_numbers(path))
     ctors = []
     for text in texts:
         for m in SCREEN_CTOR_RE.finditer(text):
@@ -59,7 +66,7 @@ def screen_names(src=GAME_SOURCE):
     names = {}
 
     def add(sid, cls):
-        names.setdefault(int(sid, 0), set()).add(cls)
+        names.setdefault(int(sid), set()).add(cls)
     for cls, params, base, first, text in ctors:
         if base not in bases:
             continue
@@ -84,7 +91,7 @@ def screen_names(src=GAME_SOURCE):
             for m in SCREEN_SET_RE.finditer(text):
                 add(m.group(2), m.group(1))
         # a constructor that gives itself another id in another window (the pause screen's stick and button layouts)
-        if "\tset_screen_id(0x" in text:
+        if "\tset_screen_id(" in text:
             for m in SCREEN_OWN_RE.finditer(text):
                 add(m.group(2), m.group(1))
     return dict((k, "/".join(sorted(v))) for k, v in names.items())

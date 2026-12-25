@@ -36,6 +36,43 @@
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
 #endif
 
+enum
+{
+	k_object_has_pathfinding_bit = 22,
+	k_device_position_flag = 0x400,
+	_simulation_distributed_client = 4,
+	k_object_search_collidable_flag = 1,
+	_marker_machine_one_sided = 0x7000686,
+	_havok_motion_keyframed = 6,
+	_animation_event_sound = 1,
+	_animation_event_effect = 2
+};
+
+#define k_scenario_machine_not_automatic_flag 1
+#define k_scenario_machine_one_sided_flag 2
+#define k_scenario_machine_one_sided_for_player_flag 0x10
+#define k_scenario_machine_never_closes_flag 0x20
+
+#define k_machine_not_automatic_flag 1
+#define k_machine_never_closes_flag 2
+#define k_machine_one_sided_flag 4
+#define k_machine_one_sided_for_player_flag 8
+#define k_machine_keyframed_bodies_flag 0x40
+
+#define k_object_dynamic_lighting_flag 0x800
+#define k_physical_state_phantom_minimum_power_bit 10
+#define k_physical_state_phantom_or_replacement_bit 12
+#define k_machine_door_check_tick_mask 3
+#define k_vehicle_opens_automatic_doors_bit 20
+#define k_unit_vitality_body_depleted_bit 2
+#define k_unit_excludes_automatic_doors_bit 14
+#define k_device_power_allows_motion_flag 0x100
+#define k_machine_portal_scale_maximum 65535.0f
+#define k_device_moved_bit 2
+#define k_device_moved_flag 4
+#define k_object_header_post_physics_update_flag 4
+#define k_animation_event_play_for_player_flag 1
+
 /* Device position runs from 0 for a closed door to 1 for a fully open door. */
 struct s_machine
 {
@@ -116,7 +153,7 @@ struct s_machine_definition
 	short pathfinding_policy;
 };
 
-/* The door checks both the object and unit flags to decide which units can open it. */
+/* The door checks unit flags at 0xbc and vehicle flags at 0x1ec to decide which units can open it. */
 struct s_machine_unit_definition_view
 {
 	byte unknown000[0xbc];
@@ -125,7 +162,7 @@ struct s_machine_unit_definition_view
 	dword unit_flags;
 };
 
-/* A scenario placement can name a separate pathfinding portal for each structure BSP. */
+/* A scenario placement can name a separate pathfinding object for each structure BSP. */
 struct s_scenario_machine_placement
 {
 	byte unknown00[0x3c];
@@ -223,26 +260,26 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool snap_immedia
 PRIVATE void machine_release_rigid_bodies(long machine_index);
 
 // Translate the scenario flags to machine flags. Pathfinding policy 1 also looks up the
-// current structure's portal and binds the machine to its pathfinding nodes when required.
+// current structure's pathfinding object and binds the machine to its nodes when required.
 // @retail 0x115020
 void __stdcall machine_place(long machine_index, s_scenario_machine_placement *scenario_machine)
 {
 	s_machine *machine = MACHINE_GET(machine_index);
 
-	if (scenario_machine->flags & 1)
-		machine->flags |= 1;
-	if (scenario_machine->flags & 0x20)
-		machine->flags |= 2;
-	if (scenario_machine->flags & 2)
-		machine->flags |= 4;
-	if (scenario_machine->flags & 0x10)
-		machine->flags |= 8;
+	if (scenario_machine->flags & k_scenario_machine_not_automatic_flag)
+		machine->flags |= k_machine_not_automatic_flag;
+	if (scenario_machine->flags & k_scenario_machine_never_closes_flag)
+		machine->flags |= k_machine_never_closes_flag;
+	if (scenario_machine->flags & k_scenario_machine_one_sided_flag)
+		machine->flags |= k_machine_one_sided_flag;
+	if (scenario_machine->flags & k_scenario_machine_one_sided_for_player_flag)
+		machine->flags |= k_machine_one_sided_for_player_flag;
 	if (scenario_machine->flags & 4)
 		machine->flags |= 0x10;
 	if (scenario_machine->flags & 8)
 		machine->flags |= 0x20;
 	machine->placement_index = NONE;
-	flags_set_bit(&machine->object_flags.value, 22, false);
+	flags_set_bit(&machine->object_flags.value, k_object_has_pathfinding_bit, false);
 	flags_set_bit(&machine->object_flags.value, 23, false);
 
 	short policy = 3;
@@ -276,7 +313,7 @@ void __stdcall machine_place(long machine_index, s_scenario_machine_placement *s
 			machine->placement_index = portal->portal_index;
 			if (portal->portal_index != NONE)
 			{
-				flags_set_bit(&machine->object_flags.value, 22, true);
+				flags_set_bit(&machine->object_flags.value, k_object_has_pathfinding_bit, true);
 
 				long table = pathfinding_get_current_block();
 
@@ -292,7 +329,7 @@ void __stdcall machine_place(long machine_index, s_scenario_machine_placement *s
 				}
 			}
 		}
-		// Policy 1 falls through to set bit 23 even when it finds no portal.
+		// Policy 1 falls through to set bit 23 even when it finds no pathfinding object.
 	case 0:
 	case 3:
 		flags_set_bit(&machine->object_flags.value, 23, true);
@@ -313,13 +350,13 @@ struct s_machine_lighting_flags_view
 
 PRIVATE inline void machine_set_dynamic_lighting(dword *object_flags)
 {
-	*object_flags |= 0x800;
+	*object_flags |= k_object_dynamic_lighting_flag;
 }
 
 // Every machine uses dynamic lighting. One tag bit enables both static lighting flags.
 // The repeated test matches the original's code.
 // @retail 0x115190
-bool __stdcall machine_new(long machine_index, void const *data, long unused)
+bool __stdcall machine_new(long machine_index, void const *placement, long unused)
 {
 	s_machine *machine = MACHINE_GET(machine_index);
 	s_machine_definition *definition = MACHINE_DEFINITION_GET(machine->definition_index);
@@ -374,13 +411,13 @@ bool __stdcall machine_tick(long machine_index)
 	bool animated = false;
 	bool changed = false;
 
-	if (TEST_FIELD_BIT((machine->physical_state_flags >> 12) & 1))
+	if (TEST_FIELD_BIT((machine->physical_state_flags >> k_physical_state_phantom_or_replacement_bit) & 1))
 	{
-		if ((!(0.0001f > (real)fabs(machine->power)) || TEST_FIELD_BIT((machine->physical_state_flags >> 10) & 1)) &&
+		if ((!(0.0001f > (real)fabs(machine->power)) || TEST_FIELD_BIT((machine->physical_state_flags >> k_physical_state_phantom_minimum_power_bit) & 1)) &&
 			machine->havok_component_index != NONE)
 		{
 			s_havok_component *component = havok_component_get(machine->havok_component_index);
-			real minimum = TEST_FIELD_BIT((machine->physical_state_flags >> 10) & 1) ? 1.0f : 0.0f;
+			real minimum = TEST_FIELD_BIT((machine->physical_state_flags >> k_physical_state_phantom_minimum_power_bit) & 1) ? 1.0f : 0.0f;
 
 			havok_component_apply_phantom_forces(component, machine->power > minimum ? machine->power : minimum);
 			changed = true;
@@ -421,7 +458,7 @@ bool __stdcall machine_tick(long machine_index)
 			s_machine *current = MACHINE_GET(machine_index);
 
 			if (current->replication_target_index != NONE)
-				simulation_entity_mark_changed(current->replication_target_index, 0x400);
+				simulation_entity_mark_changed(current->replication_target_index, k_device_position_flag);
 			device_mark_moved(machine_index);
 			if (animated)
 				machine->channels[0].set_frame_ratio_and_advance(machine->position, state, object_play_animation_event, machine_index);
@@ -431,18 +468,18 @@ bool __stdcall machine_tick(long machine_index)
 		}
 	}
 
-	if (!(machine->flags & 1) && definition->type == _machine_door)
+	if (!(machine->flags & k_machine_not_automatic_flag) && definition->type == _machine_door)
 	{
 		changed = true;
 		// Each automatic door checks up to 16 units every fourth tick.
 		// Distributed clients leave this check to the host.
-		if (!((g_game_time_globals->game_time + machine_index) & 3) && g_current_game->simulation_mode != 4)
+		if (!((g_game_time_globals->game_time + machine_index) & k_machine_door_check_tick_mask) && g_current_game->simulation_mode != _simulation_distributed_client)
 		{
 			bool open = false;
 			real radius = 0.0001f > definition->automatic_activation_radius ? machine->radius :
 				definition->automatic_activation_radius;
 			long object_indices[MAXIMUM_OBJECTS_OPENING_MACHINE];
-			long object_count = objects_search_by_radius(1, k_object_unit_mask, &machine->location, &machine->center, radius, object_indices,
+			long object_count = objects_search_by_radius(k_object_search_collidable_flag, k_object_unit_mask, &machine->location, &machine->center, radius, object_indices,
 				MAXIMUM_OBJECTS_OPENING_MACHINE);
 
 			for (long i = 0; i < object_count; i++)
@@ -453,23 +490,22 @@ bool __stdcall machine_tick(long machine_index)
 					(s_machine_unit_definition_view *)g_tag_instances[unit->definition_index & 0xffff].bytes;
 				bool can_open = true;
 
-				// Vehicles need unit bit 20. Object bit 14 excludes any unit.
-				if (((1 << header->type) & k_object_vehicle_flag) && !(TEST_FIELD_BIT((unit_tag->unit_flags >> 20) & 1)))
+				// Vehicles need vehicle flag bit 20. Unit flag bit 14 excludes any unit.
+				if (((1 << header->type) & k_object_vehicle_flag) && !(TEST_FIELD_BIT((unit_tag->unit_flags >> k_vehicle_opens_automatic_doors_bit) & 1)))
 					can_open = false;
-				else if (TEST_FIELD_BIT((unit->vitality_flags >> 2) & 1))
+				else if (TEST_FIELD_BIT((unit->vitality_flags >> k_unit_vitality_body_depleted_bit) & 1))
 					continue;
-				if ((TEST_FIELD_BIT((unit_tag->object_flags >> 14) & 1)) || !can_open)
+				if ((TEST_FIELD_BIT((unit_tag->object_flags >> k_unit_excludes_automatic_doors_bit) & 1)) || !can_open)
 					continue;
-				// A closed door can restrict which side triggers it. Bit 2 applies to all
-				// units and bit 3 applies to units controlled by players.
-				if ((machine->flags & 4) || (machine->flags & 8) && ((s_unit_record *)unit)->controlling_player != NONE)
+				// A closed door can restrict which side triggers it for all units or for player-controlled units.
+				if ((machine->flags & k_machine_one_sided_flag) || (machine->flags & k_machine_one_sided_for_player_flag) && ((s_unit_record *)unit)->controlling_player != NONE)
 				{
 					if (machine->position == 0.0f)
 					{
 						s_object_marker marker;
 						vector3f direction;
 
-						if (object_find_markers(machine_index, 0x7000686, &marker, 1, false) <= 0)
+						if (object_find_markers(machine_index, _marker_machine_one_sided, &marker, 1, false) <= 0)
 						{
 							marker.matrix.position = machine->center;
 							object_get_facing_in_world(machine_index, &marker.matrix.forward, NULL);
@@ -501,7 +537,7 @@ bool __stdcall machine_tick(long machine_index)
 
 		if (machine->position_group_index != NONE)
 		{
-			portal_open = (machine->device_flags & 0x100) && MACHINE_DEVICE_GROUP_GET(machine->position_group_index)->value != 0.0f ||
+			portal_open = (machine->device_flags & k_device_power_allows_motion_flag) && MACHINE_DEVICE_GROUP_GET(machine->position_group_index)->value != 0.0f ||
 				machine->position != 0.0f;
 		}
 
@@ -517,11 +553,11 @@ bool __stdcall machine_tick(long machine_index)
 				MACHINE_PORTAL_BITS[portal_index >> 5] |= 1 << (portal_index & 0x1f);
 			else
 				MACHINE_PORTAL_BITS[portal_index >> 5] &= ~(1 << (portal_index & 0x1f));
-			MACHINE_PORTAL_SCALES[i] = machine_round(PIN(obstruction, 0.0f, 1.0f) * 65535.0f);
+			MACHINE_PORTAL_SCALES[i] = machine_round(PIN(obstruction, 0.0f, 1.0f) * k_machine_portal_scale_maximum);
 		}
 
 		// The close timer runs only while the door is fully open.
-		if (machine->position == 1.0f && !(machine->flags & 2) && g_current_game->simulation_mode != 4)
+		if (machine->position == 1.0f && !(machine->flags & k_machine_never_closes_flag) && g_current_game->simulation_mode != _simulation_distributed_client)
 		{
 			if ((real)++machine->door_open_ticks * g_game_time_globals->seconds_per_tick > definition->door_open_seconds &&
 				machine->position_group_index != NONE)
@@ -536,13 +572,13 @@ bool __stdcall machine_tick(long machine_index)
 		}
 	}
 
-	bool moved = TEST_FIELD_BIT((machine->device_flags >> 2) & 1);
+	bool moved = TEST_FIELD_BIT((machine->device_flags >> k_device_moved_bit) & 1);
 
 	if (moved)
 	{
 		changed = true;
 		object_refresh_nodes_and_bounds(machine_index);
-		machine->device_flags &= ~4;
+		machine->device_flags &= ~k_device_moved_flag;
 	}
 	// A moving parent can carry the machine even when its own position stays fixed.
 	for (long parent_index = machine->parent_object_index; !moved && parent_index != NONE; )
@@ -550,7 +586,7 @@ bool __stdcall machine_tick(long machine_index)
 		s_machine_header *header = MACHINE_HEADER_GET(parent_index);
 		s_machine *parent = header->machine;
 
-		if (header->flags & 4)
+		if (header->flags & k_object_header_post_physics_update_flag)
 			moved = true;
 		parent_index = parent->parent_object_index;
 	}
@@ -611,7 +647,7 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool snap_immedia
 
 	for (long i = 0; i < component->rigid_bodies.size; i++)
 	{
-		if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() == 6 &&
+		if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() == _havok_motion_keyframed &&
 			component->rigid_bodies[i].node_count > 0)
 		{
 			byte *physics = (byte *)matrices.node_indices;
@@ -635,30 +671,30 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool snap_immedia
 		}
 	}
 	if (!snap_immediately)
-		machine->flags |= 0x40;
+		machine->flags |= k_machine_keyframed_bodies_flag;
 	else
-		machine->flags &= ~0x40;
+		machine->flags &= ~k_machine_keyframed_bodies_flag;
 }
 
-/* Bit 6 records that the last update set velocities. Clear them once the machine stops. */
+/* Clear velocities set by the last keyframed update once the machine stops. */
 // @retail 0x115c70
 PRIVATE void machine_release_rigid_bodies(long machine_index)
 {
 	s_machine *machine = MACHINE_GET(machine_index);
 
-	if ((machine->flags & 0x40) && machine->havok_component_index != NONE)
+	if ((machine->flags & k_machine_keyframed_bodies_flag) && machine->havok_component_index != NONE)
 	{
 		s_havok_component *component = havok_component_get(machine->havok_component_index);
 
 		for (long i = 0; i < component->rigid_bodies.size; i++)
 		{
-			if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() == 6)
+			if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() == _havok_motion_keyframed)
 			{
 				havok_component_rigid_body_linear_velocity_set(i, component, g_real_math_zero_vector3d);
 				havok_component_rigid_body_angular_velocity_set(i, component, g_real_math_zero_vector3d);
 			}
 		}
-		machine->flags &= ~0x40;
+		machine->flags &= ~k_machine_keyframed_bodies_flag;
 	}
 }
 
@@ -681,7 +717,7 @@ bool __stdcall machine_query_function_value(long object_index, long key, long va
 	bool result = false;
 	if (machine->havok_component_index != NONE)
 	{
-		s_component_property_view *component = (s_component_property_view *)((byte *)g_havok_components->data + (machine->havok_component_index & 0xffff) * 0xa0);
+		s_component_property_view *component = (s_component_property_view *)((byte *)g_havok_components->data + (machine->havok_component_index & 0xffff) * (long)sizeof(s_havok_component));
 		if (component->havok_component_query_phantom_activity(key, (bool *)positive, (real *)value))
 			result = true;
 	}
@@ -716,7 +752,7 @@ s_machine_type_definition g_object_type_machine =
 {
 	"machine",
 	'mach',
-	0x1e0,
+	sizeof(s_machine),
 	0xa8,
 	0x4800b0,
 	{ 0, 0, 0, 0, 0, 0, 0 },
@@ -736,43 +772,45 @@ s_machine_type_definition g_object_type_machine =
 
 #include "effects.h"
 
-// The animation supplies the object index in user. Bit 0 allows sound events on player-controlled
-// units. Other events can start an effect or pass a footstep to a biped.
+// Plays a sound, starts an effect or forwards a footstep event for an animated object.
+// Sound events skip player-controlled units unless allowed by their flags.
 // @retail 0xbf600
-void __stdcall object_play_animation_event(long user, real frame, s_animation_frame_event const *event)
+void __stdcall object_play_animation_event(long object_index, real frame, s_animation_frame_event const *event)
 {
-    if (event->category == 1 && event->tag_index != NONE)
-    {
-        byte *header = g_object_headers->data + (user & 0xffff) * 12;
-        byte *object = *(byte **)(header + 8);
-        dword type_mask = 1u << object[0xaa];
-        long player = NONE;
-        if (type_mask & k_object_unit_mask)
-        {
-            s_unit_record *unit = (s_unit_record *)object_try_get(user, k_object_unit_mask);
-            player = NONE;
-            if (unit) player = unit->controlling_player;
-        }
-        if ((event->flags & 1) || player == NONE)
-        {
-            // An absent or unresolved marker places the sound at the origin of node zero.
-            s_object_marker marker;
-            if (event->marker_name == NONE || event->marker_name == _marker_unspecified
-                || !object_find_markers(user, event->marker_name, &marker, 1, false))
-            {
-                marker.node_index = 0;
-                marker.node_matrix.position = *g_real_math_origin3d;
-                marker.node_matrix.forward = *g_real_math_forward3d;
-            }
-            sound_play_on_node(user, marker.node_index, &marker.node_matrix.position, &marker.node_matrix.forward,
-                1.0f, event->tag_index);
-        }
-    }
-    else if (event->category == 2 && event->tag_index != NONE)
-        effect_start_at_object_position(user, 0, 0.0f, event->tag_index, 0.0f, 0, 0);
-    else
-    {
-        byte *header = g_object_headers->data + (user & 0xffff) * 12;
-        if (!header[3]) biped_on_footstep_event(user, event);
-    }
+	if (event->category == _animation_event_sound && event->tag_index != NONE)
+	{
+		s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & 0xffff);
+		s_object_common_datum *object = header->object;
+		dword type_mask = 1u << object->object_type;
+		long player = NONE;
+		if (type_mask & k_object_unit_mask)
+		{
+			s_unit_record *unit = (s_unit_record *)object_try_get(object_index, k_object_unit_mask);
+			player = NONE;
+			if (unit)
+				player = unit->controlling_player;
+		}
+		if ((event->flags & k_animation_event_play_for_player_flag) || player == NONE)
+		{
+			// An absent or unresolved marker places the sound at the origin of node zero.
+			s_object_marker marker;
+			if (event->marker_name == NONE || event->marker_name == _marker_unspecified
+				|| !object_find_markers(object_index, event->marker_name, &marker, 1, false))
+			{
+				marker.node_index = 0;
+				marker.node_matrix.position = *g_real_math_origin3d;
+				marker.node_matrix.forward = *g_real_math_forward3d;
+			}
+			sound_play_on_node(object_index, marker.node_index, &marker.node_matrix.position, &marker.node_matrix.forward,
+				1.0f, event->tag_index);
+		}
+	}
+	else if (event->category == _animation_event_effect && event->tag_index != NONE)
+		effect_start_at_object_position(object_index, NULL, 0.0f, event->tag_index, 0.0f, NULL, NULL);
+	else
+	{
+		s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & 0xffff);
+		if (header->type == _object_kind_biped)
+			biped_on_footstep_event(object_index, event);
+	}
 }

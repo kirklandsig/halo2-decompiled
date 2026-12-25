@@ -15,6 +15,56 @@
 #include "hs_game_evaluators.h"
 #include "object_scripted_changes.h"
 
+#define k_move_heading_forward_limit_degrees 45.0f
+#define k_vehicle_throttle_speed_threshold 1.5f
+
+// Order types stored in s_command_script::type (carried out by command_scripts.cpp).
+enum
+{
+	_command_script_order_wait = 0,
+	_command_script_order_move_by_heading = 4,
+	_command_script_order_formation = 0x12,
+	_command_script_order_follow = 0x14
+};
+
+// Target kinds stored in s_command_script::look_target_type and aim_target_type.
+enum
+{
+	_command_script_target_object = 1,
+	_command_script_target_point = 2
+};
+
+// Facing axes copied into actor->axis_override by order 4 (unit_facing_axes.h).
+enum
+{
+	_facing_axis_forward = 0,
+	_facing_axis_back = 1,
+	_facing_axis_left = 2,
+	_facing_axis_right = 3
+};
+
+// Animation mode string handles used in g_command_script_animation_mode_table.
+enum
+{
+	_unit_mode_ignores_facing = 0x06000084,
+	_animation_mode_retreat = 0x04000089,
+	_animation_mode_death_delay = 0x07000039,
+	_animation_mode_impulse_reaction = 0x070000c9
+};
+
+enum
+{
+	k_command_script_animation_mode_count = 7,
+	k_command_script_formation_count = 6
+};
+
+// Steering modes read from s_actor_vehicle_speed_view::steering_mode (actor_lifecycle.cpp).
+enum
+{
+	_actor_steer_strafing_vehicle = 3,
+	_actor_steer_by_arc = 5
+};
+
 /* Starts following the nearest player within the acquisition radius and resumes the script on finding one. */
 // @retail 0x276d50
 void command_script_start_player_follow(real stop_distance, real acquisition_radius, real follow_radius)
@@ -23,7 +73,7 @@ void command_script_start_player_follow(real stop_distance, real acquisition_rad
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		script->type = 0x14;
+		script->type = _command_script_order_follow;
 		script->is_follow_pending = true;
 		script->waits_for_arrival = false;
 		script->follow_target_index = NONE;
@@ -58,9 +108,9 @@ inline void command_script_set_look(bool enable, short type, long index)
 	}
 }
 
-// Looks and aims at the object and resumes within the acquisition radius. NONE selects the nearest
-// player. The volatile writes match
-// the original's code.
+// Starts following the object, turns to face it with weapon lowered, and resumes once within the
+// acquisition radius. NONE follows the nearest player instead. The volatile writes match the
+// original's code.
 // @retail 0x276c00
 void command_script_start_object_follow(long object_index, real stop_distance, real acquisition_radius, real follow_radius)
 {
@@ -68,7 +118,7 @@ void command_script_start_object_follow(long object_index, real stop_distance, r
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		script->type = 0x14;
+		script->type = _command_script_order_follow;
 		script->is_follow_pending = true;
 		script->waits_for_arrival = false;
 		script->follow_target_index = object_index;
@@ -81,11 +131,11 @@ void command_script_start_object_follow(long object_index, real stop_distance, r
 			aim_script->has_aim_target = true;
 			*(volatile bool *)&aim_script->has_look_target = false;
 			*(volatile bool *)&aim_script->lowers_weapon = false;
-			aim_script->aim_target_type = 1;
+			aim_script->aim_target_type = _command_script_target_object;
 			aim_script->aim_target_index = object_index;
 			s_command_script *look_script = command_script_get(script_index);
 			look_script->has_look_target = true;
-			look_script->look_target_type = 1;
+			look_script->look_target_type = _command_script_target_object;
 			look_script->look_target_index = object_index;
 			aim_script->should_face_target = true;
 			aim_script->lowers_weapon = true;
@@ -99,8 +149,8 @@ void command_script_target_point(bool enable, long point_index)
 {
 	if (g_command_script_current_index != NONE)
 	{
-		command_script_set_aim(enable, 2, point_index);
-		command_script_set_look(enable, 2, point_index);
+		command_script_set_aim(enable, _command_script_target_point, point_index);
+		command_script_set_look(enable, _command_script_target_point, point_index);
 	}
 }
 
@@ -112,7 +162,7 @@ inline void command_script_set_aim_at_object(bool enable, long object_index)
 	if (enable)
 	{
 		script->has_look_target = false;
-		script->aim_target_type = 1;
+		script->aim_target_type = _command_script_target_object;
 		script->aim_target_index = object_index;
 		script->lowers_weapon = false;
 	}
@@ -135,31 +185,32 @@ void command_script_target_player(bool enable)
 	{
 		s_record_pool *scripts = g_command_scripts;
 		s_command_script *script = command_script_pool_get(scripts, script_index);
-		bool looking = false;
+		/* Kept in a local to match the original's code. */
+		bool off = false;
 		if (enable)
 		{
 			long object_index = actor_find_player_to_watch(g_command_script_current_actor_index);
 			if (object_index != NONE)
 			{
 				script->has_aim_target = true;
-				script->aim_target_type = 1;
+				script->aim_target_type = _command_script_target_object;
 				script->aim_target_index = object_index;
 				s_command_script *look_script = command_script_pool_get(scripts, script_index);
 				look_script->has_look_target = true;
-				look_script->look_target_type = 1;
+				look_script->look_target_type = _command_script_target_object;
 				look_script->look_target_index = object_index;
-				script->lowers_weapon = looking;
+				script->lowers_weapon = off;
 			}
 			else
 			{
-				script->has_aim_target = looking;
-				command_script_pool_get(scripts, script_index)->has_look_target = looking;
+				script->has_aim_target = off;
+				command_script_pool_get(scripts, script_index)->has_look_target = off;
 			}
 		}
 		else
 		{
-			script->has_aim_target = looking;
-			command_script_pool_get(scripts, script_index)->has_look_target = looking;
+			script->has_aim_target = off;
+			command_script_pool_get(scripts, script_index)->has_look_target = off;
 		}
 	}
 }
@@ -178,7 +229,7 @@ void command_script_look_at_player(bool enable)
 			if (object_index != NONE)
 			{
 				script->has_look_target = true;
-				script->look_target_type = 1;
+				script->look_target_type = _command_script_target_object;
 				script->look_target_index = object_index;
 				return;
 			}
@@ -194,7 +245,7 @@ void command_script_target_object(bool enable, long object_index)
 	if (g_command_script_current_index != NONE)
 	{
 		command_script_set_aim_at_object(enable, object_index);
-		command_script_set_look(enable, 1, object_index);
+		command_script_set_look(enable, _command_script_target_object, object_index);
 	}
 }
 
@@ -208,17 +259,17 @@ void command_script_move_by_heading(real heading_degrees, real distance, real fa
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->primary_argument = distance;
-		script->type = 4;
+		script->type = _command_script_order_move_by_heading;
 		script->reference = NONE;
 		script->secondary_argument = heading_degrees;
-		if (fabs(facing_degrees) <= 45.0f)
-			script->value_short = 0;
+		if (fabs(facing_degrees) <= k_move_heading_forward_limit_degrees)
+			script->value_short = _facing_axis_forward;
 		else if (facing_degrees > 0.0f && facing_degrees < 135.0f)
-			script->value_short = 1;
+			script->value_short = _facing_axis_back;
 		else if (facing_degrees < 0.0f && facing_degrees > -135.0f)
-			script->value_short = 2;
+			script->value_short = _facing_axis_left;
 		else if (fabs(facing_degrees) >= 135.0f)
-			script->value_short = 3;
+			script->value_short = _facing_axis_right;
 	}
 }
 
@@ -235,7 +286,7 @@ void command_script_fire_at_object(bool enable, long object_index)
 		if (enable && object_index != NONE)
 		{
 			script->has_aim_target = true;
-			script->aim_target_type = 1;
+			script->aim_target_type = _command_script_target_object;
 			script->aim_target_index = object_index;
 			script->has_look_target = false;
 		}
@@ -250,7 +301,7 @@ void command_script_wait_seconds(real seconds)
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		script->type = 0;
+		script->type = _command_script_order_wait;
 		script->primary_argument = (real)real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
 	}
 }
@@ -268,7 +319,7 @@ void command_script_fire_at_point(bool enable, long point_index)
 		if (enable && point_index != NONE)
 		{
 			script->has_aim_target = true;
-			script->aim_target_type = 2;
+			script->aim_target_type = _command_script_target_point;
 			script->aim_target_index = point_index;
 			script->has_look_target = false;
 		}
@@ -276,7 +327,16 @@ void command_script_fire_at_point(bool enable, long point_index)
 }
 
 /* These string handles name the animation modes offered by command_script_set_animation_mode. */
-long g_command_script_animation_mode_table[7] = { _animation_mode_after_script, 0x06000084, _animation_mode_default, 0x04000089, 0x07000039, 0x070000c9, _animation_flinch };
+long g_command_script_animation_mode_table[k_command_script_animation_mode_count] =
+{
+	_animation_mode_after_script,
+	_unit_mode_ignores_facing,
+	_animation_mode_default,
+	_animation_mode_retreat,
+	_animation_mode_death_delay,
+	_animation_mode_impulse_reaction,
+	_animation_flinch
+};
 
 // Selects one of seven animation modes by index or clears the override for an invalid index.
 // @retail 0x2775d0
@@ -286,27 +346,27 @@ void command_script_set_animation_mode(short index)
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		if (index >= 0 && index < 7)
+		if (index >= 0 && index < k_command_script_animation_mode_count)
 			script->animation_mode_name = g_command_script_animation_mode_table[index];
 		else
 			script->animation_mode_name = NONE;
 	}
 }
 
-// Selects one of six formations for the group index_a and sets the script's crouch flag.
-// The formation runs from script point index_b to script point index_c.
+// Selects one of six formations for ai_index and sets the script's crouch flag.
+// The formation runs from start_point_index to end_point_index.
 // @retail 0x277620
-void command_script_set_formation(short value, long index_a, long index_b, long index_c)
+void command_script_set_formation(short formation_mode, long ai_index, long start_point_index, long end_point_index)
 {
 	long script_index = g_command_script_current_index;
-	if (script_index != NONE && value >= 0 && value < 6)
+	if (script_index != NONE && formation_mode >= 0 && formation_mode < k_command_script_formation_count)
 	{
 		s_command_script *script = command_script_get(script_index);
-		script->value_short = value;
-		*(long *)&script->primary_argument = index_a;
-		script->type = 0x12;
-		script->reference = index_b;
-		script->second_reference = index_c;
+		script->value_short = formation_mode;
+		*(long *)&script->primary_argument = ai_index;
+		script->type = _command_script_order_formation;
+		script->reference = start_point_index;
+		script->second_reference = end_point_index;
 		script->should_crouch = true;
 	}
 }
@@ -338,8 +398,8 @@ struct s_vehicle_speed_object_header
 };
 
 /* Sets the vehicle's velocity along its forward axis and saves the signed speed as the script override.
-   Steering modes 3 and 5 remember full forward or reverse throttle, or zero for speeds below 1.5 in
-   either direction. */
+   For strafing and arc-steering vehicles, writes full forward or reverse throttle, or zero below 1.5
+   in either direction, into the saved previous throttle. */
 // @retail 0x277680
 void __stdcall command_script_set_vehicle_speed(real value)
 {
@@ -350,22 +410,22 @@ void __stdcall command_script_set_vehicle_speed(real value)
 		if (actor->is_driver)
 		{
 			long object_index = actor->vehicle_index;
-			s_unit_forward_speed_view *unit = ((s_vehicle_speed_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+			s_unit_forward_speed_view *vehicle = ((s_vehicle_speed_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 			object_set_velocity_along_axes(object_index, value, 0.0f, 0.0f);
-			unit->speed = value;
+			vehicle->speed = value;
 			script->has_speed_override = true;
 			script->speed_override = value;
 			real direction;
-			if (fabs(value) < 1.5f)
+			if (fabs(value) < k_vehicle_throttle_speed_threshold)
 				direction = 0.0f;
 			else
 				direction = value > 0.0f ? 1.0 : -1.0;
 			switch (actor->steering_mode)
 			{
-			case 3:
+			case _actor_steer_strafing_vehicle:
 				actor->previous_strafing_throttle = direction;
 				break;
-			case 5:
+			case _actor_steer_by_arc:
 				actor->previous_arc_throttle = direction;
 				break;
 			}
