@@ -17,13 +17,8 @@
 enum
 {
 	_dialogue_report_speaker = 1,
-	_dialogue_report_target = 2,
-	k_dialogue_look_priority = 0,
-	_dialogue_look_at_object = 6
+	_dialogue_report_target = 2
 };
-
-#define k_dialogue_look_seconds 1.5f
-#define k_dialogue_look_extra_seconds 1.0f
 
 // A line can still deliver its message after playback stops, even without a queue record.
 // @retail 0x20d570

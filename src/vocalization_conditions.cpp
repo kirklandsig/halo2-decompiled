@@ -8,6 +8,7 @@
 #include "simulation_objects.h"
 #include "globals.h"
 #include "vocalization_conditions.h"
+#include "vocalization_records.h"
 #include "ai.h"
 #include "ai_clumps.h"
 #include "actor_threat_assessment.h"
@@ -53,13 +54,10 @@ enum e_vocalization_object_condition
 enum
 {
 	k_turret_vehicle_type = 6,
-	k_dialogue_seat_limit = 64,
 	k_dialogue_voice_flag = 1,
 	_clump_postcombat = 1,
 	_clump_light_losses = 1,
 	_clump_heavy_losses = 2,
-	k_first_player_representation = 0,
-	k_second_player_representation = 1,
 	k_dialogue_actor_team_6 = 6,
 	k_projectile_report_21 = 0x15,
 	k_projectile_report_22 = 0x16

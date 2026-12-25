@@ -7,6 +7,9 @@
 #include "path_point_positions.h"
 #include "layout_checks.h"
 
+// Alertness 7 counts as combat both for the actor and for its squad.
+enum { k_actor_combat_alertness = 7 };
+
 /* an invitation to a joint behavior (memory in s_actor_view, s_joint_invitation in slot_owner.h); time is the
    game time at which it expires */
 struct s_slot_memory_entry

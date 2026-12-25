@@ -20,10 +20,8 @@
 enum
 {
 	k_vocalization_candidate_limit = 100,
-	k_immediate_dialogue_priority = 13,
 	k_reply_uses_listener_event_flag = 2,
-	_vocalization_any = 0,
-	_vocalization_subject_target = 0
+	_vocalization_any = 0
 };
 
 #define k_vocalization_reply_gap_seconds 0.2f
@@ -36,15 +34,6 @@ enum e_reply_speaker
 	_reply_listener = 2,
 	_reply_joint_partner = 3,
 	_reply_nearby_nonenemy_of_same_type = 4
-};
-
-enum e_vocalization_speaker
-{
-	_speaker_source = 1,
-	_speaker_nearby_nonenemy = 2,
-	_speaker_nearby_enemy = 4,
-	_speaker_joint_partner = 6,
-	_speaker_nearby_nonenemy_of_same_type = 11
 };
 
 // Immediate lines go straight to the unit and have no queue record.
@@ -130,9 +119,6 @@ bool __stdcall vocalization_request(short event_type, long unit_index, long targ
 	}
 	return submitted;
 }
-
-// These reads need byte addressing to keep the compiler's register allocation for the reply loop.
-#define VOCALIZATION_FIELD(line, type, member) (*(type *)((byte *)(line) + offsetof(s_vocalization_definition, member)))
 
 // Try the most specific line first. Only consult its parent if none of its replies fit.
 // @retail 0x20cdc0

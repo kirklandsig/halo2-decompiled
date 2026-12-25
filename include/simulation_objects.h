@@ -98,6 +98,9 @@ struct s_entity_state
 	long variant_or_parent_index;
 };
 
+CHECK_SIZE(s_entity_state, 0x14);
+CHECK_OFFSET(s_entity_state, variant_or_parent_index, 0x10);
+
 /* v10 uses definition_index as the entity type number to look up the creation weight. */
 struct s_creation_request
 {
@@ -120,34 +123,34 @@ public:
 	virtual long v5();
 	virtual bool v6(s_simulation_entity *entity);
 	virtual bool v7(s_simulation_entity *entity);
-	virtual bool v8(long a, long b);
-	virtual void v9(long a, long b, long *size);
-	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer) {}
-	virtual void v11(long a, long b, long c);
-	virtual void v12(long a, s_entity_info *info, long c, s_bitstream *stream);
-	virtual bool v13(long a, s_entity_info *info, s_bitstream *stream);
+	virtual bool v8(long entity, long observers);
+	virtual void v9(long entity, long observers, long *bits);
+	virtual void v10(s_creation_request *request, long observers, long size, char *buffer) {}
+	virtual void v11(long entity, long pending_update, long bits);
+	virtual void v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
+	virtual bool v13(long data_size, s_entity_info *info, s_bitstream *stream);
 	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
-	virtual bool v15(long a, long b, long c, long d, s_bitstream *stream);
-	virtual bool v16(long a, long b, long c);
-	virtual bool v17(long a, long b, long c);
-	virtual void v18(s_simulation_entity *entity, long b, s_entity_state *state);
-	virtual bool v19(long a, long b, long c, s_entity_data *data);
-	virtual bool v20(s_simulation_entity *entity, long *index, long c, long d);
+	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
+	virtual bool v16(long first_state, long second_state, long unused);
+	virtual bool v17(long unused_first, long unused_second, long unused_third);
+	virtual void v18(s_simulation_entity *entity, long data_size, s_entity_state *state);
+	virtual bool v19(long data_size, long info, long state_size, s_entity_data *state);
+	virtual bool v20(s_simulation_entity *entity, long *flags, long state_size, long state);
 	virtual void v21(s_simulation_entity *entity);
-	virtual bool v22(s_simulation_entity *entity, long b, s_entity_info *info, long d, long e, long f);
-	virtual bool v23(s_simulation_entity *entity, long b, long c, long d);
+	virtual bool v22(s_simulation_entity *entity, long data_size, s_entity_info *info, long flags, long state_size, long state);
+	virtual bool v23(s_simulation_entity *entity, long flags, long state_size, long state);
 	virtual bool v24(s_simulation_entity *entity);
 	virtual bool v25(s_simulation_entity *entity);
-	virtual void v26(long index, long b, s_entity_state *state);
-	virtual long v27(long a, long b, long c, long d);
-	virtual bool v28(long index);
-	virtual long v29(long a, s_entity_info *info, long *c, long d, long e);
-	virtual bool v30(long index);
-	virtual void v31(long a, long b, long c, long d);
-	virtual bool v32(long a);
+	virtual void v26(long object_index, long data_size, s_entity_state *state);
+	virtual long v27(long object_index, long requested_flags, long state_size, long state);
+	virtual bool v28(long object_index);
+	virtual long v29(long data_size, s_entity_info *info, long *flags, long state_size, long state);
+	virtual bool v30(long object_index);
+	virtual void v31(long object_index, long flags, long state_size, long state);
+	virtual bool v32(long object_index);
 	virtual bool v33();
-	virtual bool v34(long a, s_entity_data *source, long *block);
-	virtual void v35(long a, s_entity_data *data, long *block);
+	virtual bool v34(long state_size, s_entity_data *source, long *block);
+	virtual void v35(long state_size, s_entity_data *state, long *block);
 };
 
 /* v29 finds the turret among the children of its mount. v30 keeps the turret as long as it is mounted.
@@ -157,14 +160,14 @@ class c_turret_entity_definition : public c_object_type_definition
 public:
 	virtual long v0();
 	virtual const char *v1();
-	virtual void v9(long a, long b, long *size);
-	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
-	virtual void v12(long a, s_entity_info *info, long c, s_bitstream *stream);
-	virtual bool v13(long a, s_entity_info *info, s_bitstream *stream);
+	virtual void v9(long entity, long observers, long *bits);
+	virtual void v10(s_creation_request *request, long observers, long size, char *buffer);
+	virtual void v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
+	virtual bool v13(long data_size, s_entity_info *info, s_bitstream *stream);
 	virtual void v21(s_simulation_entity *entity);
-	virtual void v26(long index, long b, s_entity_state *state);
-	virtual long v29(long a, s_entity_info *info, long *c, long d, long e);
-	virtual bool v30(long index);
+	virtual void v26(long object_index, long data_size, s_entity_state *state);
+	virtual long v29(long data_size, s_entity_info *info, long *flags, long state_size, long state);
+	virtual bool v30(long object_index);
 };
 
 /* Vehicles share the base creation and update formats. The vehicle vtable is at 0x4520f0. */

@@ -1,5 +1,4 @@
 // @flags /O2 /Ob1 /Gr
-// Gives an order to a squad group.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,21 +7,21 @@
 #include "ai_triggers_and_scenes.h"
 
 #pragma inline_depth(0)
-// Sets this group's order without passing it to descendants. is_own_order distinguishes a direct order
-// from an inherited one. Records the start time, cancels any pending change and starts the script unless
-// NONE clears the order. The reference to is_own_order matches the original's code.
+// Replace this group's order and cancel any delayed change. Descendants
+// receive the order separately, after checking whether they can inherit it.
 // @retail 0x202e30
 void squad_group_set_orders(short order_index, long group_index, byte is_own_order)
 {
-    byte const *own_order_reference = &is_own_order;
-    group_index &= 0xffff;
-    byte *group = g_squad_groups->data + group_index * 0x38;
-    group[0x16] = *own_order_reference;
-    *(short *)(group + 0x14) = order_index;
-    *(long *)(group + 0x18) = g_game_time_globals->game_time;
-    *(short *)(group + 0x1c) = NONE;
-    *(short *)(group + 0x1e) = NONE;
-    if (order_index != NONE)
-        ai_order_start_script(order_index, group_index | 0x40000000);
+	// Keep the ownership byte on the stack.
+	byte const *own_order_reference = &is_own_order;
+	group_index &= 0xffff;
+	s_squad_group_datum *group = (s_squad_group_datum *)(g_squad_groups->data + group_index * sizeof(s_squad_group_datum));
+	group->has_own_order = *own_order_reference;
+	group->order_index = order_index;
+	group->order_start_time = g_game_time_globals->game_time;
+	group->pending_order_index = NONE;
+	group->order_delay_ticks = NONE;
+	if (order_index != NONE)
+		ai_order_start_script(order_index, group_index | k_squad_group_reference_flag);
 }
 #pragma inline_depth(255)

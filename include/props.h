@@ -14,6 +14,28 @@
 #include "actor_props.h"
 #include "layout_checks.h"
 
+// Indices in g_ai_prop_types_table.
+enum
+{
+	_prop_enemy = 1,
+	_prop_ally = 2,
+	_prop_projectile = 3,
+	_prop_vehicle_without_actor = 4,
+	_prop_kind_5 = 5,
+	_prop_enemy_body = 6,
+	_prop_ally_body = 7,
+	_prop_kind_8 = 8
+};
+
+enum
+{
+	_prop_unnoticed = 0,
+	_prop_perceived = 1,
+	_prop_just_lost = 2,
+	_prop_remembered = 3,
+	_prop_being_reacquired = 4
+};
+
 /* What is known about a prop's object at the last look: where it is, how it moves and what it is doing. */
 struct s_actor_object_observation
 {

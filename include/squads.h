@@ -59,6 +59,21 @@ CHECK_OFFSET(s_squad_group_datum, combatant_count, 0x2c);
 CHECK_OFFSET(s_squad_group_datum, average_vitality, 0x30);
 CHECK_OFFSET(s_squad_group_datum, maximum_alertness, 0x34);
 
+enum
+{
+	k_maximum_squad_groups = 100,
+	k_squad_group_reference_flag = 0x40000000,
+	k_maximum_squad_target_areas = 10,
+	k_squad_orders_initialized_flag = 4,
+	k_squad_in_combat_flag = 0x10,
+	k_squad_own_order_bit = 6,
+	k_squad_own_order_flag = 1 << k_squad_own_order_bit,
+	k_squad_active_bit = 7,
+	k_squad_active_flag = 1 << k_squad_active_bit,
+	k_squad_update_statistics_flag = 0x100,
+	k_squad_always_active_bit = 9
+};
+
 /* Each record in g_squads takes 0x98 bytes. A swarm counts as one actor in actor_count, but each
    creature contributes to both unit_count and swarm_creature_count. */
 struct s_squad_datum
@@ -69,6 +84,7 @@ struct s_squad_datum
 		word flags;
 		short signed_flags;
 		byte flags_low;
+		struct { byte unknown02; byte flags_high; };
 		signed char signed_flags_low;
 		struct
 		{
@@ -79,7 +95,7 @@ struct s_squad_datum
 			word : 6;
 		};
 	};
-	byte substitution_balance[4];
+	real substitution_balance;
 	short actor_count;
 	short unit_count;
 	short swarm_creature_count;
@@ -96,7 +112,7 @@ struct s_squad_datum
 	long order_start_time;
 	union { byte target_area_count; signed char signed_area_count; char area_count; };
 	byte unknown31;
-	s_reference target_areas[10];
+	s_reference target_areas[k_maximum_squad_target_areas];
 	byte unknown5a[2];
 	long target_area_update_time;
 	union { bool uses_alternate_areas; byte alternate_areas; };
@@ -123,6 +139,8 @@ CHECK_OFFSET(s_squad_datum, flags, 0x2);
 CHECK_OFFSET(s_squad_datum, signed_flags, 0x2);
 CHECK_OFFSET(s_squad_datum, signed_flags_low, 0x2);
 CHECK_OFFSET(s_squad_datum, flags_low, 0x2);
+CHECK_OFFSET(s_squad_datum, flags_high, 0x3);
+CHECK_OFFSET(s_squad_datum, substitution_balance, 0x4);
 CHECK_OFFSET(s_squad_datum, unit_count, 0xa);
 CHECK_OFFSET(s_squad_datum, position, 0x18);
 CHECK_OFFSET(s_squad_datum, spawn_count, 0x24);
@@ -215,6 +233,7 @@ struct s_actor_datum
 	long active_command_script_index;
 	byte unknown860[0x888 - 0x860];
 };
+CHECK_OFFSET(s_actor_datum, starting_location_name, 0x38);
 CHECK_OFFSET(s_actor_datum, previous_squad_index, 0x34);
 CHECK_SIZE(s_squad_group_datum, 0x38);
 CHECK_SIZE(s_actor_datum, 0x888);

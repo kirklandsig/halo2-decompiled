@@ -8,6 +8,17 @@
 #include "slot_handler.h"
 #include "layout_checks.h"
 
+// Indices in g_actor_behavior_handler_table used when an actor assesses danger.
+enum
+{
+	_behavior_top = 1,
+	_behavior_wait = 7,
+	_behavior_melee = 0x10,
+	_behavior_leap_melee = 0x11,
+	_behavior_cover_group = 0x2a,
+	_behavior_retreat_group = 0x38
+};
+
 /* Handler masks allow alert states in bits 0 through 9, foot movement in bit 10,
    driving in bit 11 and riding as a passenger in bit 12. */
 /* In behavior 4 the actor runs the script named by its active_command_script_index. */

@@ -10,8 +10,8 @@
 // @retail 0xb5650
 void simulation_write_entity_identifier(long identifier, s_bitstream *stream)
 {
-	long index = identifier & 0x3ff;
-	byte salt = (dword)identifier >> 28;
-	stream_write_checked(stream, index, 10);
-	stream_write_checked(stream, (byte)salt, 4);
+	long index = identifier & k_entity_index_mask;
+	byte salt = (dword)identifier >> k_entity_salt_shift;
+	stream_write_checked(stream, index, k_entity_index_bits);
+	stream_write_checked(stream, (byte)salt, k_entity_salt_bits);
 }

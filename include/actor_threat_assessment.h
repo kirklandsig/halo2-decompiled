@@ -6,6 +6,26 @@
 
 #include "base_definitions.h"
 
+// In increasing order of danger. The same levels select the minimum alert state
+// and the weights for felt threat in the AI globals.
+enum e_prop_threat_level
+{
+	_threat_none = 0,
+	_threat_dead,
+	_threat_search_complete,
+	_threat_position_checked,
+	_threat_remembered,
+	_threat_recently_seen,
+	_threat_perceived,
+	_threat_nearby,
+	_threat_facing,
+	_threat_off_axis_fire,
+	_threat_aimed_fire,
+	_threat_point_blank,
+	_threat_recent_hit,
+	k_prop_threat_level_count
+};
+
 struct s_object_motion_view;
 struct s_perception_origin_view;
 union point3f;
@@ -18,7 +38,7 @@ struct s_prop_datum;
    velocity of its outermost parent. */
 void __fastcall prop_sample_object_motion(long object_index, s_object_motion_view *result);
 
-/* Scores noticed, hostile props of type 1 or 6 by distance, weapon range, awareness and strength
+/* Scores enemies and enemy bodies by distance, weapon range, awareness and strength
    advantage. */
 real __stdcall actor_score_target(long actor_index, long prop_ref_index);
 
@@ -49,7 +69,7 @@ real __fastcall unit_get_combat_strength(long object_index);
 /* Within 30 horizontal degrees of the firing direction, rates the offset from the line. */
 short __fastcall ai_rate_firing_line_proximity(
 	point3f const *point, vector3f const *direction, point3f const *position, real *distance,
-	vector3f *unknown);
+	vector3f *offset_to_line);
 
 /* Gives the direction in which the unit behind a prop fires, and whether it does or may do so soon. */
 bool __fastcall prop_get_firing_direction(long actor_index, long prop_ref_index, vector3f *direction);
@@ -81,7 +101,7 @@ bool __fastcall object_has_pending_region_damage(long object_index, short *remai
 long __fastcall prop_classify_facing(vector3f const *direction, vector3f const *facing, real distance);
 
 /* Returns the increase in notice progress per tick. */
-real __fastcall actor_get_prop_notice_increment(long actor_index, long node_index, short type);
+real __fastcall actor_get_prop_notice_increment(long actor_index, long node_index, short perception_level);
 
 /* Counts enemies and nearby allies, records the greatest threat and picks the highest positive target
    score independently. */
