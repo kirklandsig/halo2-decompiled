@@ -16,9 +16,14 @@
 
 enum
 {
+	_replication_read_success = 0,
+	_replication_allocation_failed = 2,
+	_replication_invalid_data = 3,
 	k_replication_payload_capacity = 8,
 	_payload_control = 9,
 	_payload_motion = 10,
+	_payload_entity_creation = 0xc,
+	_payload_entity_state = 0xd,
 	_payload_event = 0xe
 };
 
@@ -332,9 +337,9 @@ class c_replication_event_channel;
 /* The queue of the events that wait to be sent, shared by the views of all machines. */
 struct s_replication_event_queue
 {
-	byte unknown00[4];
+	struct s_handle_peers *peers;
 	c_replication_event_dispatch *manager;
-	byte unknown08[4];
+	dword sender_mask;
 	c_replication_event_channel *senders[k_event_channel_count];
 	long count;
 	s_replication_event_node *head;

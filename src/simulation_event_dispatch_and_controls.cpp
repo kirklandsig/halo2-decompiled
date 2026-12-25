@@ -24,9 +24,6 @@
 
 enum
 {
-	_replication_read_success = 0,
-	_replication_allocation_failed = 2,
-	_replication_invalid_data = 3,
 	k_control_index_bits = 5,
 	k_control_header_bits = 7,
 	k_control_header_and_input_bits = 0x39,

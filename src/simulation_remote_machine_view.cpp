@@ -468,7 +468,7 @@ bool c_simulation_view::handle_player_update(bool is_out_of_sync, long a, long b
 }
 
 // When entity sending is enabled, checks for required creations still queued or awaiting
-// acknowledgement. Each entity definition decides through v6 whether the join must wait for it.
+// acknowledgement. Each entity definition decides whether the join must wait for it.
 // @retail 0x86ad0
 bool c_simulation_view::has_pending_entity(void)
 {
@@ -484,8 +484,8 @@ bool c_simulation_view::has_pending_entity(void)
 			handle = replication_entity_next_uncreated(handle, (c_replication_entity_channel *)data->handles);
 			if (handle == NONE)
 				break;
-			s_simulation_entity *entity = &database->entries[handle & 0x3ff];
-			if (database->handlers->handlers[entity->handler_index]->v6(entity))
+			s_simulation_entity *entity = &database->entries[handle & k_entity_index_mask];
+			if (database->handlers->handlers[entity->handler_index]->required_for_join(entity))
 				result = true;
 		} while (!result);
 	}

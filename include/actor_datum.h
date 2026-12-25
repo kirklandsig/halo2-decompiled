@@ -45,6 +45,9 @@ enum
 
 enum
 {
+	k_alert_inactive = 0,
+	k_alert_baseline = 1,
+	k_alert_hazard = 2,
 	k_alert_fast_notice = 3,
 	k_actor_combat_alertness = 7 // Combat for both the actor and its squad.
 };
@@ -198,7 +201,7 @@ struct s_actor_view
 	union { bool can_share_sightings; byte share_sightings_flag; };
 	byte is_retreat_blocked;
 	union { bool is_close_approach_enabled; byte close_approach_flag; };
-	byte avoids_vehicles;
+	union { byte avoids_vehicles; bool should_avoid_vehicles; };
 	union { bool is_pursuing_aggressively; byte pursuit_flag; };
 	union { bool has_handled_pursuit_action; byte pursuit_action_flag; };
 	union { bool has_reached_firing_position; byte reached_firing_position_flag; };
@@ -530,7 +533,7 @@ struct s_actor_view
 	union { bool requires_facing_alignment; byte requires_facing_alignment_byte; };
 	byte unknown6cd;
 	short dialogue_animation_ticks;
-	byte is_weapon_lowered;
+	union { byte is_weapon_lowered; bool weapon_lowered; };
 	union { bool can_look_freely; byte can_look_freely_byte; };
 	bool requires_precise_facing;
 	byte unknown6d3;

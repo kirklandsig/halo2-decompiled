@@ -22,9 +22,6 @@
 
 enum
 {
-	k_motion_position_bits = 16,
-	k_linear_speed_bits = 10,
-	k_angular_speed_bits = 8,
 	k_aim_strength_bits = 4,
 	k_aim_strength_maximum = 15,
 	k_aim_marker_bits = 5,
@@ -38,10 +35,7 @@ enum
 	k_control_zoom_bits = 2
 };
 
-#define k_motion_minimum_speed 0.03f
-#define k_motion_maximum_speed 350.0f
 #define k_motion_maximum_speed_squared 122500.0f
-#define k_motion_maximum_angular_speed 30.0f
 #define k_aim_strength_scale 15.0f
 #define k_aim_half_step 0.5f
 #define k_control_yaw_limit 6.2831854820251465f

@@ -154,17 +154,6 @@ enum
 	_equipment_grenade = 6
 };
 
-struct s_pickup_equipment_tag
-{
-	byte unknown00[0x12c];
-	short kind;
-	short grenade_type;
-	real duration_seconds;
-};
-CHECK_OFFSET(s_pickup_equipment_tag, kind, 0x12c);
-CHECK_OFFSET(s_pickup_equipment_tag, grenade_type, 0x12e);
-CHECK_OFFSET(s_pickup_equipment_tag, duration_seconds, 0x130);
-
 struct s_player_census
 {
 	byte unknown00[4];

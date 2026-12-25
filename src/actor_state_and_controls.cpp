@@ -1,6 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* The state and the simple controls of an actor: its timers, its requests to lower the weapon, jump, boost or
-   throw a grenade, its alert state, whether it is active, and the orders of its squad. */
+// Actor timers, control requests, alertness and activation in the current BSP.
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -16,29 +15,27 @@
 #include "firing_position_ownership.h"
 #include "dynamic_firing_points.h"
 
-/* The timers of an actor. The last vehicle and seat are remembered for vehicle_memory_ticks. */
-struct s_actor_timers_x
+#include "actor_state_and_controls.h"
+#include "swarm.h"
+#include "scenario_squads.h"
+#include "simulation_control.h"
+#include <limits.h>
+
+enum
 {
-	byte field_000[0x2e8];
-	long last_vehicle_index;
-	short last_seat_index;
-	short vehicle_memory_ticks;
-	bool was_vehicle_overturned;
-	byte field_2f1;
-	short seat_reentry_delay_ticks;
-	short vehicle_exit_delay_ticks;
-	byte field_2f6[0xa];
-	long transition_object_index;
-	short transition_memory_ticks;
-	short combat_inactivity_ticks;
+	k_actor_lower_weapon_request = 0x08000000,
+	_object_placement_hidden_bit = 7,
+	_object_outside_structure_bit = 18,
+	_order_camouflage_bit = 6,
+	_order_close_approach_bit = 7,
+	_order_avoid_vehicles_bit = 8
 };
 
-// Counts down the actor's timers, clears the references that expire and counts the ticks without combat up to
-// 32767.
+// Expire vehicle and transition memories. The inactivity counter saturates at the largest signed short.
 // @retail 0x1e36d0
 void actor_update_timers(long actor_index)
 {
-	s_actor_timers_x *actor = (s_actor_timers_x *)actor_get(actor_index);
+	s_actor_view *actor = actor_get(actor_index);
 	if (actor->last_vehicle_index != NONE)
 	{
 		actor->vehicle_memory_ticks--;
@@ -60,7 +57,7 @@ void actor_update_timers(long actor_index)
 		if (actor->transition_memory_ticks == 0)
 			actor->transition_object_index = NONE;
 	}
-	if (actor->combat_inactivity_ticks >= 0 && actor->combat_inactivity_ticks < 32767)
+	if (actor->combat_inactivity_ticks >= 0 && actor->combat_inactivity_ticks < SHRT_MAX)
 		actor->combat_inactivity_ticks++;
 }
 
@@ -69,11 +66,11 @@ void actor_update_timers(long actor_index)
 inline void actor_set_weapon_lowered(long actor_index, bool enabled)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	*((bool *)actor + 0x6d0) = enabled;
+	actor->weapon_lowered = enabled;
 	if (enabled)
-		actor->unit_action_requests |= 0x08000000;
+		actor->unit_action_requests |= k_actor_lower_weapon_request;
 	else
-		actor->unit_action_requests &= ~0x08000000;
+		actor->unit_action_requests &= ~k_actor_lower_weapon_request;
 }
 
 // Requests a jump through the unit controls for this tick.
@@ -82,63 +79,63 @@ inline void actor_request_jump(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	dword flags = actor->unit_action_requests;
-	actor->unit_action_requests = flags | 2;
+	actor->unit_action_requests = flags | k_control_jump;
 }
 
 // Sets or clears the boost request. An actor in a vehicle that does not fly cannot ask for a boost while the
-// vehicle is in the air; the request then stays as it is.
+// vehicle is in the air. The request then stays as it is.
 // @retail 0x1e4290
-inline void actor_set_boost(long actor_index, bool value)
+inline void actor_set_boost(long actor_index, bool enabled)
 {
-	bool *enable = &value;
+	// The original compiler keeps the request on the stack through this pointer.
+	bool *enable = &enabled;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (*enable)
 	{
 		byte is_flying = actor->is_flying;
 		if (!is_flying)
+		{
+			long vehicle_index = actor->vehicle_index;
+			if (NONE != vehicle_index)
 			{
-			long target_index = actor->vehicle_index;
-			if (NONE != target_index)
-			{
-	   bool allowed = 0 >= *(byte *)&ai_object_get(target_index)->airborne_ticks;
-	   *enable = allowed;
-	   if (!(bool)allowed) return;
-	  }
+				bool allowed = 0 >= ai_object_get(vehicle_index)->airborne_ticks;
+				*enable = allowed;
+				if (!allowed)
+					return;
+			}
 		}
 		dword flags = actor->unit_action_requests;
-		actor->unit_action_requests = flags | 0x800;
+		actor->unit_action_requests = flags | k_control_boost;
 	}
 	else
 	{
-		actor->unit_action_requests &= ~0x800;
+		actor->unit_action_requests &= ~k_control_boost;
 	}
 }
 
-// Resets the alert timer and sets the state unless mode exceeds 3. At 0 or 1 the actor forgets props
-// it only remembers. At 2 it ends the searches for them.
+// Orders can set the lower alert states. At the two lowest levels the actor forgets remembered props.
 // @retail 0x1e4500
-void actor_set_alert_state(long actor_index, short mode)
+void actor_set_alert_state(long actor_index, short alert_state)
 {
-	if (mode <= 3)
+	if (alert_state <= k_alert_fast_notice)
 	{
 		s_actor_view *actor = actor_get(actor_index);
-		switch (mode)
+		switch (alert_state)
 		{
-		case 0:
-		case 1:
+		case k_alert_inactive:
+		case k_alert_baseline:
 			actor_forget_remembered_props(actor_index);
 			break;
-		case 2:
+		case k_alert_hazard:
 			actor_end_prop_searches(actor_index);
 			break;
 		}
-		actor->alert_state = mode;
+		actor->alert_state = alert_state;
 		actor->alert_decay_ticks = 0;
 	}
 }
 
-/* sends the unit a request without arguments */
 static __forceinline bool unit_request_simple(long type, long unit_index)
 {
 	s_unit_request request;
@@ -166,6 +163,7 @@ bool actor_request_grenade_throw(long actor_index)
 void actor_on_actor_removed(long actor_index, long removed_actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
+	// Keep the removed index on the stack across behavior callbacks.
 	const long *removed_actor_reference = &removed_actor_index;
 	if (actor->support_ally_index == *removed_actor_reference)
 		actor->support_ally_index = NONE;
@@ -174,37 +172,21 @@ void actor_on_actor_removed(long actor_index, long removed_actor_index)
 		s_slot *slot = &actor->slots[i];
 		t_slot_release callback = g_actor_behavior_handler_table[slot->type]->on_actor_removed;
 		if (callback)
-			callback(actor_index, i < 4 ? &actor->slots[i] : NULL, *removed_actor_reference);
+			callback(actor_index, i < k_actor_behavior_depth ? &actor->slots[i] : NULL, *removed_actor_reference);
 	}
 }
 
-#include "ai_object_iterators.h"
+// Swarm members keep the link to the next creature in their AI block.
+CHECK_OFFSET(s_handler_object_view, unit_flags, 0x134);
+CHECK_OFFSET(s_handler_object_view, ai_offset, 0x13a);
+CHECK_OFFSET(s_object_ai_data, next_creature_index, 0xc);
 
-/* the object fields that the tests for activation read */
-struct s_actor_object_query
+PRIVATE inline s_object_common_datum *actor_query_object(long index)
 {
-	long definition_index;
-	dword flags;
-	byte field_8[0x14 - 8];
-	long parent_index;
-	byte field_18[0x28 - 0x18];
-	dword location[2];
-	byte field_30[0x70 - 0x30];
-	vector3f direction;
-	byte field_7c[0xaa - 0x7c];
-	byte type;
-	byte field_ab[0x134 - 0xab];
-	dword controller_type;
-	byte field_138[2];
-	short link_offset;
-};
-
-PRIVATE inline s_actor_object_query *actor_query_object(long index)
-{
-	return (s_actor_object_query *)ai_object_get(index);
+	return (s_object_common_datum *)ai_object_get(index);
 }
 
-/* the outermost parent of an object */
+// Follow parent links to the object that determines the cluster for the whole group.
 PRIVATE inline long actor_query_root(long index)
 {
 	long result = NONE;
@@ -216,11 +198,12 @@ PRIVATE inline long actor_query_root(long index)
 	return result;
 }
 
-/* whether bits 7 and 18 of the object's flags are both clear */
+// Only a visible placement inside the structure can activate an actor.
 PRIVATE inline bool actor_query_enabled(long index)
 {
-	s_actor_object_query *object = actor_query_object(index);
-	return !((bool)((object->flags >> 18) & 1)) && !((bool)((object->flags >> 7) & 1));
+	s_object_common_datum *object = actor_query_object(index);
+	return !((bool)((object->object_flags >> (long)_object_outside_structure_bit) & 1)) &&
+		!((bool)((object->object_flags >> (long)_object_placement_hidden_bit) & 1));
 }
 
 // Checks whether the unit or at least one swarm member has an enabled root object.
@@ -242,11 +225,12 @@ bool actor_can_activate(long actor_index)
 			long object_index = swarm_get(swarm_index)->first_creature_index;
 			while (!result && object_index != NONE)
 			{
-				s_actor_object_query *object = actor_query_object(object_index);
-				long current = object_index;
-				byte *links = object->controller_type == 0 ? (byte *)object + object->link_offset : NULL;
-				object_index = links ? *(long *)(links + 0xc) : NONE;
-				if (actor_query_enabled(actor_query_root(current)))
+				s_handler_object_view *object = (s_handler_object_view *)actor_query_object(object_index);
+				long creature_index = object_index;
+				s_object_ai_data *links = object->unit_flags == 0 ?
+					(s_object_ai_data *)((byte *)object + object->ai_offset) : NULL;
+				object_index = links ? links->next_creature_index : NONE;
+				if (actor_query_enabled(actor_query_root(creature_index)))
 					result = true;
 			}
 		}
@@ -259,30 +243,31 @@ bool actor_can_activate(long actor_index)
 // @retail 0x1e11b0
 bool actor_change_activation(long actor_index, bool active)
 {
- s_actor_view *actor = actor_get(actor_index);
- bool result = true;
- if (actor->is_awake != active)
- {
-  if (active)
-  {
-   if (actor_can_activate(actor_index))
-   {
-    long clump_index = actor->clump_index;
-    if (clump_index != NONE && !*(bool *)(g_clumps->data + (clump_index & 0xffff) * 0x50 + 0x1c))
-     clump_wake(clump_index);
-    actor->is_awake = true;
-    ++*(short *)((byte *)g_ai_shared_state + 0x36a);
-   }
-   else result = false;
-  }
-  else
-  {
-   actor->is_awake = false;
-   actor->deactivation_time = g_game_time_globals->game_time;
-   --*(short *)((byte *)g_ai_shared_state + 0x36a);
-  }
- }
- return result;
+	s_actor_view *actor = actor_get(actor_index);
+	bool result = true;
+	if (actor->is_awake != active)
+	{
+		if (active)
+		{
+			if (actor_can_activate(actor_index))
+			{
+				long clump_index = actor->clump_index;
+				if (clump_index != NONE && !((s_clump *)g_clumps->data)[clump_index & 0xffff].active)
+					clump_wake(clump_index);
+				actor->is_awake = true;
+				++g_ai_shared_state->awake_actor_count;
+			}
+			else
+				result = false;
+		}
+		else
+		{
+			actor->is_awake = false;
+			actor->deactivation_time = g_game_time_globals->game_time;
+			--g_ai_shared_state->awake_actor_count;
+		}
+	}
+	return result;
 }
 
 // Checks whether an actor that can be activated has its unit, or a creature of its swarm, in one of the
@@ -290,78 +275,73 @@ bool actor_change_activation(long actor_index, bool active)
 // @retail 0x1e12b0
 bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
 {
- s_actor_view *actor = actor_get(actor_index);
- bool result = false;
- if (actor_can_activate(actor_index))
- {
-  if (actor->is_swarm)
-  {
-   long swarm_index = actor->swarm_index;
-   if (swarm_index != NONE)
-   {
-    long object_index = swarm_get(swarm_index)->first_creature_index;
-    while (object_index != NONE)
-    {
-     s_actor_object_query *object = actor_query_object(object_index);
-     long current = object_index;
-     byte *links = object->controller_type == 0 ? (byte *)object + object->link_offset : NULL;
-     object_index = links ? *(long *)(links + 0xc) : NONE;
-     long cluster = ((s_object_common_datum *)actor_query_object(actor_query_root(current)))->location.cluster_index;
-     if (cluster == NONE)
-      continue;
-     result = (clusters[cluster >> 5] & (1 << (cluster & 31))) != 0;
-     if (!result)
-      continue;
-     break;
-    }
-   }
-  }
-  else
-  {
-   long cluster = ((s_object_common_datum *)actor_query_object(object_get_root(actor->unit_index)))->location.cluster_index;
-   if (cluster != NONE)
-    result = (clusters[cluster >> 5] & (1 << (cluster & 31))) != 0;
-  }
- }
- return result;
+	s_actor_view *actor = actor_get(actor_index);
+	bool result = false;
+	if (actor_can_activate(actor_index))
+	{
+		if (actor->is_swarm)
+		{
+			long swarm_index = actor->swarm_index;
+			if (swarm_index != NONE)
+			{
+				long object_index = swarm_get(swarm_index)->first_creature_index;
+				while (object_index != NONE)
+				{
+					s_handler_object_view *object = (s_handler_object_view *)actor_query_object(object_index);
+					long creature_index = object_index;
+					s_object_ai_data *links = object->unit_flags == 0 ?
+						(s_object_ai_data *)((byte *)object + object->ai_offset) : NULL;
+					object_index = links ? links->next_creature_index : NONE;
+					long cluster = actor_query_object(actor_query_root(creature_index))->location.cluster_index;
+					if (cluster == NONE)
+						continue;
+					result = (clusters[cluster >> (long)k_cluster_word_shift] &
+						(1 << (cluster & (long)k_cluster_bit_mask))) != 0;
+					if (!result)
+						continue;
+					break;
+				}
+			}
+		}
+		else
+		{
+			long cluster = actor_query_object(object_get_root(actor->unit_index))->location.cluster_index;
+			if (cluster != NONE)
+				result = (clusters[cluster >> (long)k_cluster_word_shift] &
+					(1 << (cluster & (long)k_cluster_bit_mask))) != 0;
+		}
+	}
+	return result;
 }
 
-/* An order of the scenario, as far as a single actor carries it out. mode is an alert state plus one, or 0.
-   */
-struct s_actor_options
-{
- byte field_0[0x24];
- dword flags;
- short mode;
-};
-
-// The actor gives up its firing position and dynamic firing points. Order bits 6, 7 and 8 request
-// camouflage, close approach and vehicle avoidance. With bit 8 the actor asks to exit unless running
-// a command script. Null options clear all three settings and leave the alert state alone.
+// A new order releases the old firing positions. Units avoiding vehicles request a
+// vehicle exit unless a command script controls it. Clearing the order leaves alertness unchanged.
 // @retail 0x1e4570
-void actor_apply_squad_orders(long actor_index, const s_actor_options *options)
+void actor_apply_squad_orders(long actor_index, s_scenario_order const *order)
 {
- const long *index_reference = &actor_index;
- s_actor_view *actor = actor_get(*index_reference);
- bool enables_close_approach = false;
- bool requests_camouflage = enables_close_approach;
- bool avoids_vehicles = enables_close_approach;
- actor_claim_firing_position(*index_reference, g_firing_position_none);
- *((bool *)actor + 0x227) = false;
- if (options)
- {
-  requests_camouflage = (bool)((options->flags >> 6) & 1);
-  enables_close_approach = (bool)((options->flags >> 7) & 1);
-  avoids_vehicles = (bool)((options->flags >> 8) & 1);
-  if (options->mode > 0)
-   actor_set_alert_state(*index_reference, options->mode - 1);
- }
- *((bool *)actor + 0x224) = avoids_vehicles;
- *((bool *)actor + 0x223) = enables_close_approach;
- actor_toggle_unit_cloaking(*index_reference, requests_camouflage);
- if (*((bool *)actor + 0x224) && actor->vehicle_index != NONE &&
-  actor->unit_index != NONE && actor->first_command_script_index == NONE)
-  unit_request_by_type(actor->unit_index, _unit_request_vehicle_exit);
- if (actor->location_record_index != NONE)
-  dynamic_firing_points_set_owner(*index_reference, NONE);
+	// Keep the actor index on the stack while releasing its firing position.
+	const long *index_reference = &actor_index;
+	s_actor_view *actor = actor_get(*index_reference);
+	bool enables_close_approach = false;
+	bool requests_camouflage = enables_close_approach;
+	bool avoids_vehicles = enables_close_approach;
+	actor_claim_firing_position(*index_reference, g_firing_position_none);
+	actor->has_reached_firing_position = false;
+	if (order)
+	{
+		requests_camouflage = (bool)((order->flags >> (long)_order_camouflage_bit) & 1);
+		enables_close_approach = (bool)((order->flags >> (long)_order_close_approach_bit) & 1);
+		avoids_vehicles = (bool)((order->flags >> (long)_order_avoid_vehicles_bit) & 1);
+		// Zero leaves alertness alone. The scenario stores each other value one above its state.
+		if (order->minimum_alertness > 0)
+			actor_set_alert_state(*index_reference, order->minimum_alertness - 1);
+	}
+	actor->should_avoid_vehicles = avoids_vehicles;
+	actor->is_close_approach_enabled = enables_close_approach;
+	actor_toggle_unit_cloaking(*index_reference, requests_camouflage);
+	if (actor->should_avoid_vehicles && actor->vehicle_index != NONE &&
+		actor->unit_index != NONE && actor->first_command_script_index == NONE)
+		unit_request_by_type(actor->unit_index, _unit_request_vehicle_exit);
+	if (actor->location_record_index != NONE)
+		dynamic_firing_points_set_owner(*index_reference, NONE);
 }

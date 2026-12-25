@@ -10,7 +10,17 @@ struct s_simulation_control_packet;
 union point3f;
 union vector3f;
 
-enum { k_scenario_object_name_bits = 9 };
+enum
+{
+	k_scenario_object_name_bits = 9,
+	k_motion_position_bits = 16,
+	k_linear_speed_bits = 10,
+	k_angular_speed_bits = 8
+};
+
+#define k_motion_minimum_speed 0.03f
+#define k_motion_maximum_speed 350.0f
+#define k_motion_maximum_angular_speed 30.0f
 
 /* The scenario's sorted list of the definitions that messages can name. */
 struct s_object_name_scenario_view

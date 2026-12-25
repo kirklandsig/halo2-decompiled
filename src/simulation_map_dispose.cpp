@@ -9,6 +9,10 @@
 #include "player_lifecycle.h"
 #include "game_results_record_and_updates.h"
 #include "simulation_world_and_updates.h"
+#include "session_channel_observer.h"
+
+CHECK_OFFSET(s_network_observer, owners, 0x14);
+CHECK_SIZE(s_network_observer_owner, 0x24);
 
 // A map restart keeps the watcher, world and results intact. Otherwise the watcher disconnects from
 // the network observer, session and world before the world is disposed of and incomplete results are closed.
@@ -19,12 +23,11 @@ void simulation_leave_map(void)
 	if (!g_main_map_restart_in_progress)
 	{
 		s_simulation_world_owner *watcher = (s_simulation_world_owner *)g_simulation_session_tracker;
-		byte **link = (byte **)((s_simulation_world_owner *)g_simulation_session_tracker)->observer;
-		if (*link)
+		s_network_observer **monitor = &((s_simulation_world_owner *)g_simulation_session_tracker)->channel_monitor;
+		if (*monitor)
 		{
-			// Clear the observer's pointer back to the watcher.
-			*(long *)(*link + 0x80) = 0;
-			*link = 0;
+			(*monitor)->owners[_simulation_channel_owner].active = 0;
+			*monitor = 0;
 		}
 		watcher->session = 0;
 		watcher->world = 0;

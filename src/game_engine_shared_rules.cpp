@@ -6059,8 +6059,8 @@ void game_engine_start_game(void)
 					game_engine_multiplayer_state()->slots[(short)i] = handle;
 					s_simulation_entity *entry = &table->entries[handle & k_entity_index_mask];
 					c_simulation_entity_definition *handler = table->handlers->handlers[entry->handler_index];
-					handler->v18(entry, entry->data_size, entry->data);
-					handler->build_creation_state(entry->data_size, (long)entry->data, entry->state_size, entry->state);
+					handler->capture_creation_data(entry, entry->creation_data_size, entry->creation_data);
+					handler->build_creation_state(entry->creation_data_size, (long)entry->creation_data, entry->state_size, entry->state);
 					entry->has_game_entity = true;
 					entry->dirty_fields = (1 << handler->get_bit_count()) - 1;
 				}

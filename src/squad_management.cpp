@@ -2228,7 +2228,7 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
 		squad_actors_begin(&iterator, squad_index);
 		s_actor_datum *actor;
 		while ((actor = squad_actors_next(&iterator)) != NULL)
-			actor_apply_squad_orders(iterator.actor_index, (s_actor_options const *)order);
+			actor_apply_squad_orders(iterator.actor_index, order);
 		if (order)
 		{
 			if (order->low_flags & k_order_target_player_flag)
@@ -2494,7 +2494,7 @@ void squad_evaluate_orders(long group_order_index, long squad_index)
 						squad->alternate_areas = true;
 						squad_begin_member_walk(&iterator, squad_index);
 						while (squad_actor_next_inline(&iterator) != NULL)
-							actor_apply_squad_orders(iterator.actor_index, (s_actor_options const *)order);
+							actor_apply_squad_orders(iterator.actor_index, order);
 						if (switch_dialogue_type != NONE)
 							ai_dialogue_request_squad_line(squad_index, switch_dialogue_type);
 						break;
@@ -2820,7 +2820,7 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
 					{
 						++SQUAD_FIELD(squad, short, spawn_count);
 						if (options)
-							actor_apply_squad_orders(spawned, (s_actor_options const *)options);
+							actor_apply_squad_orders(spawned, options);
 						if (vehicle_index != NONE && seat != NONE)
 						{
 							s_actor_view *actor_view = actor_get(spawned);

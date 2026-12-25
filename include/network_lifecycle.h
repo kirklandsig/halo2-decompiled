@@ -157,8 +157,8 @@ public:
 	// The first two slots share the original code for message_of_the_day_skip_retry.
 	virtual bool slot0(long) { return true; }
 	virtual bool slot1(long) { return true; }
-	// The third slot always returns false.
-	virtual bool slot2(long a, long b);
+	// The watcher never authorizes a send on its own.
+	virtual bool channel_may_send(long channel_index, long force);
 	virtual void slot3(long, long, long) {}
 	virtual void slot4(long) {}
 	virtual long slot5(long) { return NONE; }

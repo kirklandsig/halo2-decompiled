@@ -72,7 +72,8 @@ struct s_model_damage_materials_view
 	real maximum_shield_vitality;
 	byte unknown90[0xbc - 0x90];
 	long region_count;
-	byte unknownc0[0xcc - 0xc0];
+	void *regions;
+	byte unknownc4[0xcc - 0xc4];
 	short shield_material_index;
 	short default_material_index;
 	byte unknownd0[0xe0 - 0xd0];
@@ -92,6 +93,7 @@ CHECK_OFFSET(s_model_damage_materials_view, first_person_shield_hit_material, 0x
 CHECK_OFFSET(s_model_damage_materials_view, shield_hit_material, 0x88);
 CHECK_OFFSET(s_model_damage_materials_view, maximum_shield_vitality, 0x8c);
 CHECK_OFFSET(s_model_damage_materials_view, region_count, 0xbc);
+CHECK_OFFSET(s_model_damage_materials_view, regions, 0xc0);
 CHECK_OFFSET(s_model_damage_materials_view, shield_material_index, 0xcc);
 CHECK_OFFSET(s_model_damage_materials_view, default_material_index, 0xce);
 CHECK_OFFSET(s_model_damage_materials_view, joint_count, 0xe0);
