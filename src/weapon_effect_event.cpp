@@ -17,8 +17,7 @@ enum
 {
 	_objective_flag_or_bomb = 1,
 	_bomb_detonation = 0,
-	_bomb_return = 1,
-	k_force_effect_creation = 4
+	_bomb_return = 1
 };
 
 enum e_bomb_marker
@@ -30,17 +29,6 @@ enum e_bomb_marker
 	_bomb_node_zero,
 	k_bomb_marker_count
 };
-
-enum e_bomb_marker_name
-{
-	_marker_effect_direction = 0x700054c,
-	_marker_effect_down = 0x70000c0,
-	_marker_effect_up = 0x20000ca,
-	_marker_effect_reverse = 0x8000550,
-	_marker_effect_node_zero_fallback = 0x400054f
-};
-
-#define k_default_effect_color 0xff808080
 
 // The sender supplies the kind and position. Each machine selects its own effect tag.
 struct s_bomb_effect_event

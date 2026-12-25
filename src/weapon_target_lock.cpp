@@ -23,8 +23,6 @@ enum
 	k_biped_tracks_with_shield = 2,
 	k_biped_tracks_always = 4,
 	k_no_target_marker = 0xff,
-	_trigger_behavior_press_and_hold = 2,
-	_trigger_hold_charge = 1,
 	k_device_group_capacity = 0x400
 };
 
@@ -34,24 +32,6 @@ enum
 CHECK_OFFSET(s_biped_definition, biped.lock_on_data.flags, 0x240);
 CHECK_OFFSET(s_weapon_definition, trigger_count, 0x2c8);
 CHECK_OFFSET(s_weapon_definition, triggers, 0x2cc);
-
-struct s_weapon_target_reference
-{
-	long object_index;
-	long entry_index; // Index in the model's target array.
-};
-CHECK_SIZE(s_weapon_target_reference, 8);
-
-// The first trigger decides whether holding the button charges a shot.
-struct s_charge_trigger_view
-{
-	byte unknown00[6];
-	short behavior;
-	byte unknown08[0x10];
-	short hold_action;
-};
-CHECK_OFFSET(s_charge_trigger_view, hold_action, 0x18);
-CHECK_SIZE(s_charge_trigger_view, 0x1a);
 
 // Gets the object and target marker the unit aims at, if that marker allows a lock on.
 // @retail 0x1061c0
@@ -165,11 +145,11 @@ bool weapon_has_charged_shot(long object_index, bool ignore_charge_state)
 
 	if (definition->trigger_count > 0)
 	{
-		s_charge_trigger_view *trigger = (s_charge_trigger_view *)definition->triggers;
+		s_weapon_trigger_definition *trigger = definition->triggers;
 
 		if (ignore_charge_state || weapon->primary_trigger_state == _trigger_charged)
 		{
-			if (trigger->behavior == _trigger_behavior_press_and_hold && trigger->hold_action == _trigger_hold_charge)
+			if (trigger->behavior == _trigger_behavior_press_and_hold && trigger->hold_action == _trigger_action_charge)
 				result = true;
 		}
 	}

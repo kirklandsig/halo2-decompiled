@@ -14,6 +14,16 @@
 #include "biped_airborne.h"
 #include "particle_locations.h"
 
+// Defaults for effects created at an impact or detonation.
+#define k_default_effect_color 0xff808080
+enum
+{
+	_effect_attached_bit = 0,
+	_effect_forces_creation_bit = 2,
+	k_attach_effect = 1 << _effect_attached_bit,
+	k_force_effect_creation = 1 << _effect_forces_creation_bit
+};
+
 /* a marker an effect is placed at: a point, a direction and the marker's
    name (a string id) */
 struct s_effect_marker

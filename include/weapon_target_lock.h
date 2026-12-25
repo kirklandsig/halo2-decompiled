@@ -5,8 +5,16 @@
 #define WEAPON_TARGET_LOCK_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
-struct s_weapon_target_reference;
+/* What a weapon aims at. A projectile takes only the low short of the index, by its own record
+   (s_projectile_target). No union here: it would change the original's code. */
+struct s_weapon_target_reference
+{
+	long object_index;
+	long entry_index; // Index in the model's target array.
+};
+CHECK_SIZE(s_weapon_target_reference, 8);
 
 /* Gets the object and target marker the unit aims at, if that marker allows a lock on. */
 bool __fastcall unit_get_lock_on_target(long object_index, long *out_object_index, byte *out_marker_index);

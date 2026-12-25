@@ -10,7 +10,9 @@
 // The magazine state is the first short of each s_weapon_magazine in weapons.cpp.
 enum
 {
-	k_weapon_magazine_slots = 2
+	k_weapon_magazine_slots = 2,
+	k_weapon_barrel_slots = 2,
+	k_weapon_trigger_slots = 2
 };
 
 struct s_magazine_state_view
@@ -135,7 +137,53 @@ enum e_barrel_states
 	_barrel_late_recovery = 3
 };
 
-struct s_weapon_control_flags;
+// Each hand sends the same command word. Holding back input alone does not wake the weapon.
+struct s_weapon_control_flags
+{
+	word bits;
+};
+CHECK_SIZE(s_weapon_control_flags, 2);
+
+enum
+{
+	_weapon_control_switch_bit = 0,
+	_weapon_control_primary_bit = 1,
+	_weapon_control_secondary_bit = 2,
+	_weapon_control_replicated_primary_bit = 3,
+	_weapon_control_replicated_secondary_bit = 4,
+	_weapon_control_held_bit = 5,
+	_weapon_control_zoom_bit = 6,
+	_weapon_control_dry_fire_bit = 7,
+	_weapon_control_third_bit = 8
+};
+
+enum
+{
+	k_weapon_control_switch = 1 << _weapon_control_switch_bit,
+	k_weapon_control_primary = 1 << _weapon_control_primary_bit,
+	k_weapon_control_secondary = 1 << _weapon_control_secondary_bit,
+	k_weapon_control_replicated_primary = 1 << _weapon_control_replicated_primary_bit,
+	k_weapon_control_replicated_secondary = 1 << _weapon_control_replicated_secondary_bit,
+	k_weapon_control_held = 1 << _weapon_control_held_bit,
+	k_weapon_control_zoom = 1 << _weapon_control_zoom_bit,
+	k_weapon_control_dry_fire = 1 << _weapon_control_dry_fire_bit,
+	k_weapon_control_third = 1 << _weapon_control_third_bit
+};
+
+enum
+{
+	k_weapon_wake_commands = k_weapon_control_switch | k_weapon_control_primary | k_weapon_control_secondary |
+		k_weapon_control_replicated_primary | k_weapon_control_replicated_secondary | k_weapon_control_zoom |
+		k_weapon_control_dry_fire | k_weapon_control_third
+};
+
+// A unit passes these model queries on to its current weapon.
+enum
+{
+	_unit_function_shot_or_charge = 0xc000569,
+	_unit_function_barrel_accumulator = 0xb0005a9
+};
+
 union point3f;
 union vector3f;
 struct s_weapon_status;
@@ -205,7 +253,7 @@ bool __fastcall weapon_is_starting_staged_reload(long weapon_index, short magazi
 void __fastcall weapon_merge_ammunition(long weapon_index, long other_index);
 
 /* Makes a trigger act as held down, or stops it, at the request of a script. */
-void __fastcall weapon_trigger_set_forced_down(long weapon_index, long trigger_index, bool flag);
+void __fastcall weapon_trigger_set_forced_down(long weapon_index, long trigger_index, bool forced_down);
 
 /* Tells whether the holding player has unlimited ammunition by the rules of the multiplayer game. */
 bool __fastcall weapon_has_infinite_ammunition(long weapon_index);
@@ -221,9 +269,9 @@ long __fastcall weapon_get_total_rounds(long magazine_index, long weapon_index, 
 /* Starts the recovery after a burst, during which the barrel cannot fire. */
 void __fastcall weapon_barrel_begin_recovery(long weapon_index, short barrel_index);
 
-/* Records the holder's controls and trigger pull. For a player's first trigger with behavior 5, the weapon
-   updates its target and timestamp only until the trigger locks on. */
-void __fastcall weapon_set_control_input(long weapon_index, s_weapon_control_flags value, real amount);
+/* Records the holder's controls and trigger pull. A player's lock-on trigger refreshes
+   the stored target until it locks. */
+void __fastcall weapon_set_control_input(long weapon_index, s_weapon_control_flags commands, real trigger_pull);
 
 /* Averages up to 64 matching marker positions and returns false if there are none. */
 bool __fastcall weapon_barrel_get_position(long weapon_index, short barrel_index, point3f *point);
@@ -288,7 +336,7 @@ bool __stdcall weapon_get_function_value(long weapon_index, long name, real *val
 
 /* Fills reserves from a matching weapon or a conversion entry. */
 bool __stdcall weapon_take_ammunition_from_object(
-	long weapon_index, long other_index, long player_index, long event_index, short *rounds);
+	long weapon_index, long other_index, long unit_index, long local_player_index, short *rounds);
 
 /* Accounts for one or more shots, applies heat and recoil and queues successful shots for
    weapon_barrel_create_projectiles. */

@@ -60,17 +60,16 @@ bool __fastcall projectile_solve_launch_trajectory(
 	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
 	real *speed_out, real *time, real *distance, bool *linear);
 
-/* Plays the effects and sounds of a projectile that detonates at a point on a material. effects_index is
-   the projectile definition, index the material. */
+/* Plays the projectile definition's detonation effects and sounds for a surface material. */
 void __fastcall projectile_play_material_effects(
-	long effects_index, point3f const *point, vector3f const *direction, s_effect_owner const *owner,
-	short index, vector3f const *normal);
+	long definition_index, point3f const *point, vector3f const *direction, s_effect_owner const *owner,
+	short material_index, vector3f const *normal);
 
-/* Plays impact effects and sounds for material index. The attached flag binds the effects to an object
-   node. If alternate is set and the effect at +0xec exists, it replaces all other effects and sounds. */
+/* Plays impact effects and sounds for the hit material. The attached flag binds the effects to an object
+   node. If alternate is set and the attached effect exists, it replaces all other effects and sounds. */
 void __fastcall projectile_play_impact_effects(
 	long definition_index, real scale_a, real scale_b, vector3f const *direction, point3f const *point,
-	vector3f const *normal, word index, bool attached, long object_index, long node_index, bool alternate);
+	vector3f const *normal, word material_index, bool attached, long object_index, long node_index, bool alternate);
 
 extern s_object_type_definition_view g_object_type_projectile;
 

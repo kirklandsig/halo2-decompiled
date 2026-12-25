@@ -8,6 +8,14 @@ enum string_handle
 {
 	_string_id_none = 0,
 
+	/* Aim points and the directions passed to detonation effects. */
+	_marker_unit_body = 0x40000bd,
+	_marker_effect_direction = 0x700054c,
+	_marker_effect_down = 0x70000c0,
+	_marker_effect_up = 0x20000ca,
+	_marker_effect_reverse = 0x8000550,
+	_marker_effect_node_zero_fallback = 0x400054f,
+
 	/* Animation graph lookups and the defaults in s_animation_state::names_resolve. */
 	_string_id_current = 0x7000101,
 	_string_id_default = 0x7000001,

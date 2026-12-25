@@ -6,6 +6,16 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
+// Flags and attack category bits written by weapons and projectiles.
+enum
+{
+	_damage_scale_for_actor_bit = 3,
+	k_damage_scale_for_actor = 1 << _damage_scale_for_actor_bit,
+	k_damage_to_projectile_host = 0x1000,
+	k_damage_reporting_mask = 0x3f,
+	k_damage_from_behind_or_attachment = 0x80
+};
+
 struct s_damage_event;
 struct s_damage_owner;
 struct s_damage_report;

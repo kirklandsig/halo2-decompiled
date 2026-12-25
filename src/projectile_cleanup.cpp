@@ -6,11 +6,7 @@
 #include "globals.h"
 #include "projectile_cleanup.h"
 #include "object_deletion.h"
-
-enum
-{
-	_simulation_network_client = 4
-};
+#include "game_loop.h"
 
 struct s_projectile_cleanup_iterator
 {
@@ -22,7 +18,7 @@ struct s_projectile_cleanup_iterator
 // @retail 0xf8190
 void projectile_delete_all(void)
 {
-	if (g_current_game->simulation_mode != _simulation_network_client)
+	if (g_current_game->simulation_mode != _simulation_distributed_client)
 	{
 		s_projectile_cleanup_iterator iterator;
 		object_iterator_new(&iterator.iterator, k_object_projectile_flag, 0);
