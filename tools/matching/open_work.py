@@ -1,33 +1,19 @@
 """Lists work a contributor can claim, from a saved copy of issue #9.
 
-The maintainers' automated lanes cover the whole game, but they yield to
-contributors: a contributor may claim one source file, or an address range of
-up to 0x2000 bytes, inside any maintainer lane, and the lanes then leave it
-alone. Only a person's claim (an "@user" row of the Active claims table) is
-off limits. This tool lists:
-
-- source files with unmatched functions, none of them in a person's claim,
-  fewest unmatched bytes first, with the claim text to put in a draft pull
-  request;
-- functions not decompiled yet whose callees are all done (as tools/ready.py
-  lists them), outside every person's claim.
-
-A function whose draft is disabled in the source (inside an `#if 0` block, see
-tools/drafts.py) is not open work: it is left out of both lists.
-
-    python tools/open_work.py --claims claims.md [N]
-
-claims.md is a saved copy of issue #9's body (for example
-`gh issue view 9 -R kirklandsig/halo2-decompiled --json body -q .body > claims.md`).
-The tool does not read GitHub itself.
+Run python tools/matching/open_work.py --claims FILE [N] to print source
+files and ready functions outside personal claims. Disabled drafts are omitted.
 """
 import argparse
 import collections
 import sys
+from pathlib import Path
 
-from drafts import disabled_addresses
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from inventory import read_rows
-from ready import claim_rows, covers, read_claims_file, ready, _merge
+from matching.drafts import disabled_addresses
+from matching.ready import claim_rows, covers, read_claims_file, ready, merge_spans
 from xbe import FUNCTIONS_CSV
 
 REPO_CLAIMS = 'https://github.com/kirklandsig/halo2-decompiled/issues/9'
@@ -35,7 +21,7 @@ REPO_CLAIMS = 'https://github.com/kirklandsig/halo2-decompiled/issues/9'
 
 def person_claims(text, warn=None):
     """Merged spans of the rows a person holds ("@user"), not a maintainer lane."""
-    return _merge([s for who, spans in claim_rows(text, warn)
+    return merge_spans([s for who, spans in claim_rows(text, warn)
                    if who.startswith('@') and 'maintainer' not in who.lower() for s in spans])
 
 
@@ -85,7 +71,7 @@ def main():
     disabled = disabled_addresses()
     hidden = sum(1 for va in disabled if rows.get(va) and rows[va]['status'] != 'matched')
     if hidden:
-        print(f'{hidden} disabled drafts are not offered (see tools/drafts.py)', file=sys.stderr)
+        print(f'{hidden} disabled drafts are not offered (see tools/matching/drafts.py)', file=sys.stderr)
 
     files = open_files(rows, claimed, disabled)
     print(f'Open source files: {len(files)} with unmatched functions outside every person\'s claim.')

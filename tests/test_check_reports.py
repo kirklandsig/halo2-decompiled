@@ -7,6 +7,7 @@ import pytest
 
 import check
 from linkmap import LinkMap
+from standins import Marked
 
 
 def row(status='matched', **fields):
@@ -114,7 +115,7 @@ def test_saved_status_and_only_per_row_target_counts(tmp_path, monkeypatch, caps
 
 
 def test_compare_checker_generated_rows(tmp_path, monkeypatch, capsys):
-    marker = check.build.Marked('src/a.cpp', 0x1000, 'sample', 'void', [])
+    marker = Marked('src/a.cpp', 0x1000, 'sample', 'void', [])
     # A one-byte ret in both images. The second map omits the symbol.
     image = SimpleNamespace(read=lambda va, size: b'\xc3', fixups=(), base=0x1000,
                             sections=[SimpleNamespace(va=0x1000, vsize=1)])

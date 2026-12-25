@@ -1,37 +1,23 @@
-"""Probes a function's frame and register allocation by inserting small dead
-locals at the top of its body, or (with --widths) by narrowing/widening one of
-its simple local declarations, and scores each variant with tools/check.py.
+"""Probe register allocation by changing the stack frame of one function.
 
-Register allocation and frame size are decided together: a 4-byte local moves
-the stack arguments by four and can change which register a value gets, the
-same lever that made 0x685f0 match with an unused array. The probe reports
-which insertion changes the target's score, so the next search starts from a
-frame that acts like retail's. The source is always restored.
-
-    python tools/frame_probe.py 0x251f8d [--widths] [--full] [--dry-run]
-
---fast (the default) scores a reduced image; --full builds the whole image for
-each probe and is much slower. Every probe is a diagnostic: a dead local or a
-probe width only shows where the frame differs. It is not a form to commit; the
-body still needs a real local with real uses.
-
-The file must have no uncommitted changes before probing: a hard stop (SIGKILL
-or an outside timeout) skips the restore, and this keeps a probe from being
-left in a source unnoticed. The probes are listed first so one can also be put
-back by hand.
+Run python tools/matching/frame_probe.py VA [--widths] [--dry-run] to print
+scores. The probe restores the clean file unless interrupted by a hard kill.
 """
 import argparse
 import os
 import re
-import subprocess
 import sys
+from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from inventory import read_rows
+from matching import probes
 from reduced import find_body
 from xbe import FUNCTIONS_CSV, ROOT
 
-RESULT = re.compile(r'^(MATCH|DIFF)\s+(?P<va>[0-9a-f]{8})\b')
-SCORE = re.compile(r'score (\d+)')
+DESCRIPTION = """Probes a function's frame and register allocation by inserting small dead"""
 
 DEFAULT_DECLS = (
     ('4 bytes', 'byte probe[4];'),
@@ -51,29 +37,8 @@ WIDEN = {'short': 'long', 'word': 'dword', 'byte': 'short', 'char': 'short', 'bo
 
 
 def parse_result(output):
-    """(MATCH|DIFF, score) from a tools/check.py output, or None."""
-    for line in output.splitlines():
-        m = RESULT.match(line)
-        if m:
-            score = SCORE.search(line)
-            return m.group(1), int(score.group(1)) if score else 0
-    return None
-
-
-def failure(output):
-    """A short reason a probe did not build."""
-    for line in output.splitlines():
-        if 'error C' in line or 'fatal error' in line or 'CL.Exe failed' in line:
-            return line.strip()[:110]
-    return 'no result'
-
-
-def dirty(path):
-    """Whether git reports uncommitted changes to path: a probe must start from
-    a clean file so a hard stop cannot leave one behind."""
-    done = subprocess.run(['git', 'status', '--porcelain', '--', path],
-                          cwd=ROOT, capture_output=True, text=True)
-    return bool(done.stdout.strip())
+    """Take the first checker result for this single-function probe."""
+    return next((result for _, result in probes.result_lines(output)), None)
 
 
 def dead_probes(text, va, decls=DEFAULT_DECLS):
@@ -102,39 +67,26 @@ def width_probes(text, va, lines=30):
 
 
 def probe(path, va, variants, full, timeout, stream=sys.stdout):
-    """Run every variant, restoring the source after each. Returns
-    [(label, (status, score) or a failure string)]."""
-    original = open(path, encoding='utf-8', newline='').read()
-    check = os.path.join(ROOT, 'tools', 'check.py')
+    """Score each variant, restoring the source between probes."""
+    original = probes.read_source(path)
     rows = []
     for label, text in variants:
-        open(path, 'w', encoding='utf-8', newline='').write(text)
-        try:
-            command = [sys.executable, check] + ([] if full else ['--fast']) + [f'{va:08x}']
-            try:
-                done = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
-                output = done.stdout + done.stderr
-            except subprocess.TimeoutExpired:
-                rows.append((label, 'timed out'))
-                stream.write(f'{label:44}  timed out\n')
-                stream.flush()
-                continue
-            result = parse_result(output)
+        with probes.restore_source(path, original):
+            probes.write_source(path, text)
+            output = probes.run_check([va], full, timeout)
+            result = parse_result(output or '')
             if result is None:
-                reason = failure(output)
-                rows.append((label, reason))
-                stream.write(f'{label:44}  {reason}\n')
+                message = probes.failure(output, 110)
+                rows.append((label, message))
             else:
                 rows.append((label, result))
-                stream.write(f'{label:44}  {result[0]} {result[1]}\n')
-            stream.flush()
-        finally:
-            open(path, 'w', encoding='utf-8', newline='').write(original)
+                message = f'{result[0]} {result[1]}'
+            probes.progress(stream, label, message)
     return rows
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=DESCRIPTION)
     ap.add_argument('address', help='the function\'s retail address')
     ap.add_argument('--widths', action='store_true', help='also probe simple local widths (semantic)')
     ap.add_argument('--full', action='store_true', help='build the whole image for each probe (slow)')
@@ -148,10 +100,10 @@ def main():
         raise SystemExit('no source file for that address in config/functions.csv')
     path = os.path.join(ROOT, source)
     relative = os.path.relpath(path, ROOT)
-    if dirty(relative):
+    if probes.dirty(relative):
         raise SystemExit(f'{path} has uncommitted changes: commit or restore it '
                          'before probing, so a hard stop cannot leave a probe behind')
-    original = open(path, encoding='utf-8', newline='').read()
+    original = probes.read_source(path)
     variants = [('baseline', original)] + dead_probes(original, va)
     if args.widths:
         variants += width_probes(original, va)

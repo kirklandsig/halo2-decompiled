@@ -8,6 +8,15 @@ import bisect
 import re
 from dataclasses import dataclass
 
+# the compiler's literal-pool constants: a string literal, narrow (_0) or wide
+# (_1), then its size in bytes; a floating-point constant, then its bytes in hex
+STRING_LITERAL = re.compile(r'\?\?_C@_[01](\d|[A-P]+@)')
+FLOAT_LITERAL = re.compile(r'__real@([0-9a-f]+)')
+# a variable of scalar type: its storage class, type code and qualifier end its
+# decorated name. A pointer's code (P, Q) also stands for an array, so its size is unknown.
+SCALAR = re.compile(r'@[0-4](_N|[CDEFGHIJKMN])[A-D]$')
+SCALAR_SIZES = {'C': 1, 'D': 1, 'E': 1, '_N': 1, 'F': 2, 'G': 2, 'H': 4, 'I': 4, 'J': 4, 'K': 4, 'M': 4, 'N': 8}
+
 SYMBOL = re.compile(r'^\s*([0-9a-f]{4}):([0-9a-f]{8})\s+(\S+)\s+([0-9a-f]{8})\b')
 SECTION = re.compile(r'^\s*([0-9a-f]{4}):([0-9a-f]{8})\s+([0-9a-f]{8})H\s+\S+\s+\S+\s*$')
 BASE = re.compile(r'Preferred load address is ([0-9a-f]{8})')
@@ -27,7 +36,7 @@ class MapSymbol:
     function: bool = False  # the map's 'f' flag: code, not data
 
 
-def _number(encoded):
+def decode_number(encoded):
     """An MSVC-encoded number: a digit d is d + 1, else hex digits A-P ended by '@'."""
     if encoded.isdigit():
         return int(encoded) + 1
@@ -42,9 +51,9 @@ def plain_name(decorated):
     if decorated.startswith('?') and not decorated.startswith('??_9'):
         rest = decorated.split('@@', 1)[1] if '@@' in decorated else ''
         if m := ADJUSTOR.match(rest):
-            return plain_name(decorated[:-len(rest)] + 'U' + rest[m.end(1):]) + adjustor_suffix(_number(m.group(1)))
+            return plain_name(decorated[:-len(rest)] + 'U' + rest[m.end(1):]) + adjustor_suffix(decode_number(m.group(1)))
     if m := VCALL.match(decorated):
-        return f"`vcall'{{{_number(m.group(1)):#x}}}"
+        return f"`vcall'{{{decode_number(m.group(1)):#x}}}"
     if decorated[:4] in ('??_G', '??_E'):  # scalar or vector deleting destructor
         parts = decorated[4:].split('@@', 1)[0].split('@')
         return '::'.join(reversed(parts)) + "::`deleting destructor'"

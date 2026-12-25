@@ -1,38 +1,18 @@
-"""Prints where the address fields that refer to a global imply it starts in
-retail, and which of those disagree. For an object named for no single
-address (a struct the sources give a name such as g_frame_storage), a
-disagreement in a function whose bytes match means our object's layout, or
-the order of the references, differs from retail's there.
+"""Infer retail addresses for globals from the last full checker build.
 
-Each field of a marked function that points into one of our g_* symbols at
-some offset implies the base retail's value less that offset. The base most
-fields imply (those in functions whose bytes match, if any) is taken as the
-object's; the rest disagree. In a function whose bytes differ, our fields need
-not line up with retail's, so those are counted apart and mean nothing on
-their own.
-
-The map gives no sizes and leaves static data unnamed, so a symbol can seem to
-run on over what follows it: a reference there, or a pointer just past an
-object's end, shows as a disagreement though nothing is wrong. Read a line
-against retail before acting on it, above all in the listing of every symbol.
-
-Reads the retail XBE (orig/default.xbe or RETAIL_XBE) and the last full build
-(build/halo2.exe and build/halo2.map); writes nothing.
-
-    python tools/address_fields.py [g_name ...]
-
-Without names it lists every g_* symbol with a disagreement in a matching
-function, leaving out those whose address config/globals.csv or their own name
-(g_<hex>) gives: check.py already verifies their fields against that address.
-
-    python tools/address_fields.py --found
-
-prints a config/globals.csv row for each g_* symbol without an address whose
-matching functions all imply the same one."""
+Run python tools/address_fields.py [g_name ...] to print disagreements or
+--found to print unambiguous config/globals.csv rows. No files are changed.
+"""
 import argparse
 import os
 import sys
 from collections import Counter
+
+DESCRIPTION = """Prints where the address fields that refer to a global imply it starts in
+retail, and which of those disagree. For an object named for no single
+address (a struct the sources give a name such as g_frame_storage), a
+disagreement in a function whose bytes match means our object's layout, or
+the order of the references, differs from retail's there."""
 
 sys.dont_write_bytecode = True
 
@@ -40,9 +20,9 @@ import build
 import check
 import reduced
 from global_names import global_address, read_globals
-from inventory import check_retail, read_rows
+from inventory import read_rows
 from linkmap import plain_name
-from xbe import FUNCTIONS_CSV, ROOT, Xbe, retail_xbe_path
+from xbe import FUNCTIONS_CSV, ROOT, Xbe
 
 
 class Recorder(check.Targets):
@@ -112,10 +92,7 @@ def collect():
     exe_path = os.path.join(ROOT, 'build', build.EXE_NAME)
     if not os.path.exists(map_path) or not os.path.exists(exe_path):
         raise SystemExit('no full build (build/halo2.exe and build/halo2.map): run python tools/check.py first')
-    retail_path = retail_xbe_path()
-    if not os.path.exists(retail_path):
-        raise SystemExit(f'retail XBE not found at {retail_path}: put it at orig/default.xbe or set RETAIL_XBE')
-    check_retail(retail_path)
+    retail_path = check.verified_retail_path()
     ours, retail = reduced.Image.read(map_path, exe_path), Xbe(retail_path)
     rows = read_rows(FUNCTIONS_CSV)
     marked, stubs = build.marked_sources(), build.stub_sources()
@@ -132,8 +109,8 @@ def collect():
         theirs = retail.read(m.retail, int(row['size']))
         window = (start - 3, end)
         code = ours.image.read(start, end - start)
-        absolute = check._within(ours.absolute, *window)
-        relative = check._within(ours.relative, *window)
+        absolute = reduced.fields_within(ours.absolute, *window)
+        relative = reduced.fields_within(ours.relative, *window)
         first = check.check_function(code, start, theirs, m.retail, absolute, relative, low, high, identity)[1]
         recorder.found = []
         check.function_targets(code, start, theirs, m.retail, absolute, relative, recorder)
@@ -143,7 +120,7 @@ def collect():
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap = argparse.ArgumentParser(description=DESCRIPTION)
     ap.add_argument('names', nargs='*', help='g_* symbols (default: those without a known address, with a disagreement in a matching function)')
     ap.add_argument('--found', action='store_true', help='print a config/globals.csv row for each symbol whose address is found')
     args = ap.parse_args()

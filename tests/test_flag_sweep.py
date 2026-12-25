@@ -1,4 +1,4 @@
-import flag_sweep
+from matching import flag_sweep
 
 
 def test_parse_flags_reads_the_line():
@@ -41,11 +41,5 @@ def test_results_reads_match_and_diff_lines():
     assert flag_sweep.results(output) == {0xa6430: ('DIFF', 14), 0x11e5e0: ('MATCH', 0)}
 
 
-def test_dirty_reads_git_status(monkeypatch):
-    class Done:
-        stdout = ' M src/x.cpp\n'
-
-    monkeypatch.setattr(flag_sweep.subprocess, 'run', lambda *a, **k: Done())
-    assert flag_sweep.dirty('src/x.cpp')
-    Done.stdout = ''
-    assert not flag_sweep.dirty('src/x.cpp')
+def test_dirty_reads_git_status(check_probe_status):
+    check_probe_status(flag_sweep)

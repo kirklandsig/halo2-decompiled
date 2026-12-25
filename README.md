@@ -160,10 +160,9 @@ constraints to ragdolls and file streams.
 Every function is checked again before anything lands, so a match stays a match.
 [docs/PROGRESS.md](docs/PROGRESS.md) is the record of how it went.
 
-The whole-game build is tracked too. On 2026-12-24, with every function matched
-(batch r1645), every object compiles and the game links with the stub files; 5
-functions with source are not reachable yet, and 8 of 2725 named globals are
-not at retail's starting value yet. Seven of them are the physics library's
+The whole-game build is tracked too. On 2026-12-25 every object compiles and the
+game links with the stub files; 5 functions with source are not reachable yet,
+and 8 of 2794 named globals are not at retail's starting value yet. Seven of them are the physics library's
 license data, left out on purpose. The eighth is a constant of 2 pi: retail's
 image leaves it at zero and its startup code sets it, while the game build's
 image already holds the value. The table is under [Recompiling](#recompiling).
@@ -187,6 +186,7 @@ compiles every file and links the game. These are some of its measurements on
 | 2026-12-21, after batches 686 and 687 (#2218, #2219), #2199, #2220 and #2221 (r1577) | all 1890 | yes | 17 | 8 | 15 of 2739 |
 | 2026-12-23, after batches 688 to 696 and 698 to 702, the contributors' pull requests up to #2296 and the port merges up to #2295 (r1625) | all 1892 | yes | 17 | 5 | 8 of 2723 |
 | 2026-12-24, with every function matched, after the pull requests up to #2330 (r1645) | all 1895 | yes | 18 | 5 | 8 of 2725 |
+| 2026-12-25, after the pull requests up to #2381 | all 1838 | yes | 18 | 5 | 8 of 2794 |
 
 The goal is 0 in the last three columns, apart from library code: the 18 symbols
 still unresolved are all library code, which the console build takes from the
@@ -311,31 +311,28 @@ So the work runs in stages:
    relies on OS file locks that survive the process that started the build.
    Use separate checkouts for simultaneous checking or permutation runs:
    each check updates the checkout's reports and function inventory.
-6. Pick work with `python tools/ready.py`, following
-   [docs/DECOMPILING.md](docs/DECOMPILING.md). `--claims` takes a saved copy
-   of the [Active claims](https://github.com/kirklandsig/halo2-decompiled/issues/9)
-   table so the list skips ranges someone already has.
+6. To compare two saved full checks without rebuilding, run
+   `python tools/check.py --compare-reports BEFORE AFTER`. Add `--exit-on-loss`
+   to exit with status 1 if a match was lost.
+
+For forks with unfinished functions, the [matching tools](tools/matching/README.md)
+list work, investigate differences and search for matches.
 
 | Tool | Use |
 | --- | --- |
 | `tools/xiso_extract.py` | Lists or extracts the files of an Xbox disc image. |
 | `tools/xbe.py` | Summarises an XBE: sections, linked libraries, certificate. |
-| `tools/ltcg_probe.py` | Counts the functions that take arguments in registers (the LTCG evidence above). Needs capstone. |
 | `tools/inventory.py` | Finds every function in the XBE and writes `config/functions.csv`, naming library functions by their signatures. |
 | `tools/functions.py` | Function discovery that the inventory uses. |
 | `tools/libsig.py` | Recognises library code by byte signature from the SDK's `.lib` files. |
 | `tools/build.py` | Builds the whole game as one LTCG image, with each source file's flags. |
 | `tools/check.py` | Compares our functions with retail and records progress. Needs the SDK and capstone. |
 | `tools/game_build.py` | Compiles every source and links them as one program, the way the game itself is built, and reports what a whole-game build still lacks: sources that fail to compile and symbols nothing defines. `--stubs` also links `src/stubs/`. Needs the SDK. |
-| `tools/ready.py` | Lists the functions that are ready to decompile next. `--claims` drops addresses from a saved copy of the Active claims table; `--owner third:havok` lists Havok functions instead of the game's. |
-| `tools/open_work.py` | Lists work a contributor can claim (source files with functions left, and functions ready to write) outside every person's claim, with the claim line to use. Takes a saved copy of issue #9. |
-| `tools/permute.py` | Searches variants of a source function for ones that turn a near-miss into a match. |
-| `tools/near.py` | Counts the near-misses in the csv by source file (functions, bytes). No XBE. `--list` prints each function. |
-| `tools/retail_inlines.py` | Ranks the functions whose bodies retail may have expanded inline inside a target, from the retail bytes. Needs the retail XBE and capstone. |
-| `tools/steer_lint.py` | A first pass over a change to decompiled functions: finds the text patterns listed in docs/MATCHING_WITH_LANES.md in each hunk and classes each function as content (fine in a score gain of 8 or more), control: check the listing, match only (kept only with a byte match) or banned. Text only; other forms still need the reviewer. |
 | `tools/masked.py` | Lists what `check.py` cannot see because it masks address fields: float constants one step away from the source's literals, strings, and script function definitions that differ from retail. Needs the retail XBE and capstone. |
 | `tools/disasm.py` | Disassembles retail code. |
-| `tools/match.py` | The spike's one-file matcher, kept for reference. Replaced by `check.py`. |
+| `tools/address_fields.py` | Infers retail addresses for named globals from matched functions. |
+| `tools/d3d_call_audit.py` | Checks direct calls to D3D library functions in a full build. |
+| `tools/decomp_dev_export.py` | Exports the inventory as an objdiff progress report for ByteMatch. |
 
 ## How to help
 
@@ -441,8 +438,8 @@ maintainers' lanes.
     register ties and stack frame slots (`docs/C2_ORDER_RULES.md`), and the
     finding that retail was built with a lower inlining limit than ours
     (#2255), which explains many workarounds in the source.
-  - **Tools and guides.** New permuter mutations and `permute.py --batch`,
-    `tools/retail_inlines.py`, `tools/steer_lint.py`, and a guide to matching
+  - **Tools and guides.** New permuter mutations and `tools/matching/permute.py --batch`,
+    `tools/matching/retail_inlines.py`, `tools/matching/steer_lint.py`, and a guide to matching
     near misses with an agent and parallel lanes
     (`docs/MATCHING_WITH_LANES.md`).
   - **Everything around it.** The inventory fixes that took library data
@@ -460,7 +457,7 @@ maintainers' lanes.
   game, and code in more than 400 functions that match today, among them
   object damage and its owner, online tasks and the upload connection, and big
   score cuts in dozens of near misses; much of the tooling (the permuter's
-  mutations, `masked.py`, the near-miss report, claim-aware `ready.py`, the
+  mutations, `masked.py`, the near-miss report, claim-aware `tools/matching/ready.py`, the
   ByteMatch report (then decomp.dev) and the hardening of the disc and XBE
   readers); analysis documents for the object core, weapons, surface lighting,
   Havok, the Xbox Live logon and more; and, for the whole-game build, the UI

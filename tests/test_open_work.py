@@ -1,14 +1,11 @@
-import os
 import sys
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools'))
-
-import open_work  # noqa: E402
-import ready  # noqa: E402
-from open_work import claim_text, open_files, person_claims  # noqa: E402
-from ready import claim_rows, parse_claims  # noqa: E402
+from matching import open_work
+from matching import ready
+from matching.open_work import claim_text, open_files, person_claims
+from matching.ready import claim_rows, parse_claims
 
 TABLE = """## Active claims
 
@@ -76,7 +73,7 @@ def test_claim_text_range_or_list():
         'Retail range claimed: `0x2100` (the unmatched functions of src/b.cpp)'
 
 
-@pytest.mark.parametrize('command', [open_work, ready])
+@pytest.mark.parametrize('command', [open_work, ready], ids=['open_work', 'ready'])
 def test_cli_accepts_powershell_redirected_claims(command, tmp_path, monkeypatch, capsys):
     rows = {0x1100: row(0x1100, 8, 'todo', 'src/claimed.cpp'),
             0x2100: row(0x2100, 10, 'todo', 'src/open.cpp'),

@@ -1,39 +1,23 @@
 """Sweeps a source file's "// @flags" variants and reports each target's score.
 
-Most unmatched functions keep a few compiler decisions that a different
-translation-unit flag set changes: the register allocation, the inlining
-budget, the frame pointer, or SSE. This tool rewrites the file's
-"// @flags ..." line, runs tools/check.py on the target addresses, and
-restores the source. It varies one flag axis at a time from the file's
-current flags (plus a few combinations), so the result says which decision
-the remaining differences depend on.
-
-    python tools/flag_sweep.py 0xa6430 [0xa6440 ...] [--full] [--dry-run]
-
-The addresses must share one source file. It reads config/functions.csv for
-the file, and runs in the current environment (set XDK_DIR as for
-tools/check.py). --fast sweeps a reduced image (the default); --full runs the
-whole image for each variant and is much slower.
-
-The file must have no uncommitted changes before a sweep: a hard stop (SIGKILL
-or an outside timeout) skips the restore, and this keeps a source from being
-left with a variant's flags unnoticed. The current flags line is printed first
-so it can also be put back by hand.
+Run python tools/matching/flag_sweep.py VA [VA ...] [--full] [--dry-run].
+The sweep restores the clean source unless interrupted by a hard kill.
 """
 import argparse
 import os
 import re
-import subprocess
 import sys
+from pathlib import Path
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from build import FLAGS_LINES
 from inventory import read_rows
+from matching import probes
 from xbe import FUNCTIONS_CSV, ROOT
 
 FLAGS_LINE = re.compile(r'^(?P<pre>\s*//\s*@flags\s+)(?P<flags>.*?)(?P<post>\s*)$')
-RESULT = re.compile(r'^(MATCH|DIFF)\s+(?P<va>[0-9a-f]{8})\b')
-SCORE = re.compile(r'score (\d+)')
-FLAGS_LINES = 30  # tools/build.py reads the line among the first 30
-
 # flag axis: (name, the tokens it owns, the spellings to try)
 AXES = (
     ('optimization', re.compile(r'^/O[012dx]$'), ('/Od', '/O1', '/O2', '/Ox')),
@@ -81,12 +65,6 @@ def with_flags(text, flags):
     return '// @flags ' + ' '.join(flags) + '\n' + text
 
 
-def _has(flags, token):
-    """Whether an axis token matching token's axis is already present."""
-    axis = next((pattern for name, pattern, options in AXES if token in options), None)
-    return axis is not None and any(axis.match(t) for t in flags)
-
-
 def _with(flags, token):
     """flags with token in place of its axis's token, or appended."""
     axis = next((pattern for name, pattern, options in AXES if token in options), None)
@@ -124,67 +102,30 @@ def variants(flags):
 
 
 def results(output):
-    """{va: (MATCH|DIFF, score)} from a tools/check.py run."""
-    found = {}
-    for line in output.splitlines():
-        m = RESULT.match(line)
-        if m:
-            score = SCORE.search(line)
-            found[int(m.group('va'), 16)] = (m.group(1), int(score.group(1)) if score else 0)
-    return found
-
-
-def _failure(output):
-    """A short reason a variant did not build, for the report."""
-    for line in output.splitlines():
-        if 'error C' in line or 'fatal error' in line or 'CL.Exe failed' in line:
-            return line.strip()[:120]
-    return 'no result'
-
-
-def dirty(path):
-    """Whether git reports uncommitted changes to path: a sweep must start from
-    a clean file so a hard stop cannot leave a variant's flags behind."""
-    done = subprocess.run(['git', 'status', '--porcelain', '--', path],
-                          cwd=ROOT, capture_output=True, text=True)
-    return bool(done.stdout.strip())
+    """Keep the last result for each address."""
+    return dict(probes.result_lines(output))
 
 
 def sweep(path, targets, flag_sets, full, timeout, dry, stream=sys.stdout):
-    """Run every flag set against the targets, restoring the file each time.
-    Returns [(flags, {va: (status, score)} or a failure string)]."""
-    original = open(path, encoding='utf-8', newline='').read()
-    check = os.path.join(ROOT, 'tools', 'check.py')
+    """Score each flag set and restore the file when the sweep ends."""
+    original = probes.read_source(path)
     rows = []
-    try:
+    with probes.restore_source(path, original):
         for flags in flag_sets:
+            label = ' '.join(flags)
             if dry:
-                stream.write('would run: ' + ' '.join(flags) + '\n')
+                stream.write('would run: ' + label + '\n')
                 continue
-            open(path, 'w', encoding='utf-8', newline='').write(with_flags(original, flags))
-            command = [sys.executable, check] + ([] if full else ['--fast'])
-            command += [f'{va:08x}' for va in targets]
-            try:
-                done = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
-                output = done.stdout + done.stderr
-            except subprocess.TimeoutExpired:
-                rows.append((flags, 'timed out'))
-                stream.write(f'{" ".join(flags):44}  timed out\n')
-                stream.flush()
-                continue
-            found = results(output)
-            missing = [va for va in targets if va not in found]
-            if missing:
-                reason = _failure(output)
-                rows.append((flags, reason))
-                stream.write(f'{" ".join(flags):44}  {reason}\n')
+            probes.write_source(path, with_flags(original, flags))
+            output = probes.run_check(targets, full, timeout)
+            found = results(output or '')
+            if output is None or any(va not in found for va in targets):
+                message = probes.failure(output, 120)
+                rows.append((flags, message))
             else:
                 rows.append((flags, found))
-                stream.write(f'{" ".join(flags):44}  ' + '  '.join(
-                    f'{va:08x} {found[va][0]} {found[va][1]}' for va in targets) + '\n')
-            stream.flush()
-    finally:
-        open(path, 'w', encoding='utf-8', newline='').write(original)
+                message = '  '.join(f'{va:08x} {found[va][0]} {found[va][1]}' for va in targets)
+            probes.progress(stream, label, message)
     return rows
 
 
@@ -195,16 +136,16 @@ def main():
     ap.add_argument('--timeout', type=int, default=600, help='seconds for one check (default 600)')
     ap.add_argument('--dry-run', action='store_true', help='print the flag sets without running them')
     args = ap.parse_args()
-    wanted = [int(a, 16) if a.lower().startswith('0x') else int(a, 16) for a in args.addresses]
+    wanted = [int(a, 16) for a in args.addresses]
     rows = read_rows(FUNCTIONS_CSV)
     paths = {rows[va].get('source') for va in wanted if va in rows}
     if len(paths) != 1 or None in paths:
         raise SystemExit('the addresses must all be in one source file recorded in config/functions.csv')
     path = os.path.join(ROOT, paths.pop())
-    if dirty(os.path.relpath(path, ROOT)):
+    if probes.dirty(os.path.relpath(path, ROOT)):
         raise SystemExit(f'{path} has uncommitted changes: commit or restore it '
                          'before a sweep, so a hard stop cannot leave variant flags behind')
-    current = parse_flags(open(path, encoding='utf-8', newline='').read())
+    current = parse_flags(probes.read_source(path))
     print(f'{path}: current flags {" ".join(current) or "(default)"}')
     print(f'  restore with: git checkout -- {os.path.relpath(path, ROOT)}')
     flag_sets = variants(current)

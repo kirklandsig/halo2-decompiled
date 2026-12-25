@@ -2,8 +2,8 @@ import subprocess
 
 import pytest
 
-import build
 import game_build
+import sdk_tools
 from game_build import unresolved
 
 LINK = '''object_surface_lighting.obj : error LNK2001: unresolved external symbol "void __fastcall depth_range_apply_parameters(void)" (?depth_range_apply_parameters@@YIXXZ)
@@ -31,7 +31,7 @@ def test_tool_returns_failed_status_and_output(tmp_path, monkeypatch):
         calls.append(command)
         return 2, 'link output\n', 'link error\n'
 
-    monkeypatch.setattr(build, '_run_tool_once', fake_once)
+    monkeypatch.setattr(sdk_tools, 'run_once', fake_once)
     assert game_build.tool('Link.Exe', [], str(tmp_path)) == (2, 'link output\nlink error\n')
     assert len(calls) == 1
 
@@ -41,9 +41,9 @@ def test_tool_propagates_timeout_without_retrying(tmp_path, monkeypatch):
 
     def fake_once(command, cwd, env):
         calls.append(command)
-        raise subprocess.TimeoutExpired(command, build.TOOL_TIMEOUT)
+        raise subprocess.TimeoutExpired(command, sdk_tools.TOOL_TIMEOUT)
 
-    monkeypatch.setattr(build, '_run_tool_once', fake_once)
+    monkeypatch.setattr(sdk_tools, 'run_once', fake_once)
     with pytest.raises(subprocess.TimeoutExpired):
         game_build.tool('Link.Exe', [], str(tmp_path))
     assert len(calls) == 1

@@ -420,7 +420,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @andrewnakas's #2227: tools only: `tools/permute.py --batch` sieves its variants before building: repeats and variants that do not compile are scored without a build, and `tools/build.py` gains small helpers for a unit's inputs and link arguments, with tests; no source change.
+- @andrewnakas's #2227: tools only: `tools/matching/permute.py --batch` sieves its variants before building: repeats and variants that do not compile are scored without a build, and `tools/build.py` gains small helpers for a unit's inputs and link arguments, with tests; no source change.
 
 ## 2026-12-21: 11241 functions match
 
@@ -430,7 +430,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @andrewnakas's #2226: tools only: `tools/steer_lint.py` is a first pass over a change to decompiled functions: it classes each hunk from the text alone as content, control: check the listing, match only or banned, by the rules in docs/MATCHING_WITH_LANES.md (with `--base` measured from the merge base), with tests and a README row; no source change.
+- @andrewnakas's #2226: tools only: `tools/matching/steer_lint.py` is a first pass over a change to decompiled functions: it classes each hunk from the text alone as content, control: check the listing, match only or banned, by the rules in docs/MATCHING_WITH_LANES.md (with `--base` measured from the merge base), with tests and a README row; no source change.
 
 ## 2026-12-21: 11241 functions match
 
@@ -440,7 +440,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @andrewnakas's #2224: tools only: `tools/retail_inlines.py` ranks the game functions retail's link may have expanded inline inside a target, from the retail bytes alone (read-only), with tests and a README row; no source change.
+- @andrewnakas's #2224: tools only: `tools/matching/retail_inlines.py` ranks the game functions retail's link may have expanded inline inside a target, from the retail bytes alone (read-only), with tests and a README row; no source change.
 
 ## 2026-12-21: 11241 functions match
 
@@ -13783,7 +13783,7 @@ matched 5127 of 11321 game functions (503104 of 2785198 bytes, 18.06%)
 
 **Contributor pull requests**, merged after independent review:
 - @Banshee64: bipeds (#28), Euler-vector helpers (#38), vehicle SSE tuning (#40) and the cached language getter (#42);
-- @coldspear: a decomp.dev objdiff export (#30), `tools/near.py` (#32) and follow-ups to earlier tooling (#41);
+- @coldspear: a decomp.dev objdiff export (#30), `tools/matching/near.py` (#32) and follow-ups to earlier tooling (#41);
 - @BirchWoodGod: an analysis of the network bandwidth controller (#44).
 
 **Lane S**, round 4: weapons, devices, scenery and items.
@@ -13856,7 +13856,7 @@ matched 5062 of 11321 game functions (496330 of 2785198 bytes, 17.82%)
 **Tooling from @coldspear:**
 - safer disc-image extraction and XBE parsing;
 - jump tables shown as data in the disassembler;
-- `ready.py --claims` to skip claimed ranges;
+- `tools/matching/ready.py --claims` to skip claimed ranges;
 - fixes to the LTCG probe and the permuter.
 
 ## 2026-10-04: 5004 functions match
@@ -14912,10 +14912,10 @@ Havok physics code.
   the same retail address or the same name.
 - Stand-in callers are generated inside each source file's own translation
   unit.
-- `tools/permute.py` searches variants of a source function for near-misses.
+- `tools/matching/permute.py` searches variants of a source function for near-misses.
 
 **Next.** Fix the near-misses, then continue up from the leaf functions with
-`tools/ready.py`.
+`tools/matching/ready.py`.
 
 ## 2026-10-01: project set-up: inventory, whole-game build, checker
 
@@ -14957,7 +14957,7 @@ Only `game` functions are ours to decompile. "In scope" is everything except
 `eh`, Havok and Bink (19,509 less 586, 1,034 and 290 is 17,599).
 
 **What changed from the spike's tool.** `tools/check.py` replaces
-`tools/match.py`:
+`tools/matching/match.py`:
 - Exact extents. Ours come from the linker map and retail's from the
   inventory. When the rest of our function is `0xCC` fill, retail's size is
   compared.
@@ -14992,7 +14992,7 @@ callers in other files can reach static functions.
 would shadow Python's standard-library `dis` module.
 
 **Next.** Decompile from the leaf functions up, picking work with
-`tools/ready.py`.
+`tools/matching/ready.py`.
 
 ## 2026-10-01: the spike's answer: the LTCG build can be matched
 
@@ -15037,7 +15037,7 @@ these two out of line is not yet known.
 - **SSE.** Retail uses `movss`, `ucomiss`, `xorps` and `fcomi` in some float
   code. We have not reproduced that in a test yet.
 
-**The tool.** `tools/match.py` now takes several source files, each with its
+**The tool.** `tools/matching/match.py` now takes several source files, each with its
 own flags, and links them into one image. It masks only the bytes that the
 test image relocates; before, it guessed from values.
 
@@ -15074,7 +15074,7 @@ compiler and these flags reproduce Bungie's LTCG output. The next tests use
 harder cases: floating point, C++ member functions, and functions whose
 callees were inlined.
 
-Reproduce it with `tools/match.py`; the command is at the top of
+Reproduce it with `tools/matching/match.py`; the command is at the top of
 `spike/crc.cpp`.
 
 ## 2026-10-01: the target, the toolchain, and LTCG
@@ -15097,7 +15097,7 @@ Reproduce it with `tools/match.py`; the command is at the top of
 
 **LTCG.** The retail game code was compiled with link-time code generation:
 
-- `tools/ltcg_probe.py` finds 9,954 direct call targets in `.text`.
+- `tools/matching/ltcg_probe.py` finds 9,954 direct call targets in `.text`.
 - 4,232 of them (42.5%) read `eax`, `ebx`, `esi` or `edi` at entry before
   writing them. MSVC's standard conventions never pass arguments in those
   registers.

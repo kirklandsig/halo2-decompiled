@@ -2,7 +2,7 @@ import subprocess
 
 import pytest
 
-import steer_lint
+from matching import steer_lint
 
 BEFORE = '''#include "a.h"
 
@@ -110,7 +110,7 @@ def test_report_and_exit_status(tmp_path, monkeypatch, capsys):
     old, new = tmp_path / 'old.cpp', tmp_path / 'new.cpp'
     old.write_text(BEFORE)
     new.write_text(edit('total + thing->size', 'thing->size + total'))
-    monkeypatch.setattr(steer_lint.sys, 'argv', ['steer_lint.py', '--old', str(old), '--new', str(new)])
+    monkeypatch.setattr(steer_lint.sys, 'argv', ['tools/matching/steer_lint.py', '--old', str(old), '--new', str(new)])
     with pytest.raises(SystemExit) as exit_:
         steer_lint.main()
     assert exit_.value.code == 1
@@ -174,7 +174,7 @@ def test_a_guard_fails_the_exit_status_and_is_counted(tmp_path, monkeypatch, cap
     old, new = tmp_path / 'old.cpp', tmp_path / 'new.cpp'
     old.write_text(BEFORE)
     new.write_text(edit('\tfor (i = 0;', '\tif (count == 0)\n\t\treturn 0;\n\tfor (i = 0;'))
-    monkeypatch.setattr(steer_lint.sys, 'argv', ['steer_lint.py', '--old', str(old), '--new', str(new)])
+    monkeypatch.setattr(steer_lint.sys, 'argv', ['tools/matching/steer_lint.py', '--old', str(old), '--new', str(new)])
     with pytest.raises(SystemExit) as exit_:
         steer_lint.main()
     assert exit_.value.code == 1
@@ -206,7 +206,7 @@ def test_base_is_compared_from_where_the_branch_left_it(tmp_path, monkeypatch, c
     source.write_text(edit('total + thing->size', 'thing->size + total'))
     monkeypatch.setattr(steer_lint, 'ROOT', str(repo))
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(steer_lint.sys, 'argv', ['steer_lint.py', '--base', 'main'])
+    monkeypatch.setattr(steer_lint.sys, 'argv', ['tools/matching/steer_lint.py', '--base', 'main'])
     with pytest.raises(SystemExit):
         steer_lint.main()
     out = capsys.readouterr().out

@@ -1,23 +1,19 @@
-"""Finds draft bodies that are disabled in the source, so ready.py and
-open_work.py do not offer them as unwritten work.
+"""Find disabled drafts that the work queues should skip.
 
-A disabled draft is inside an `#if 0` block and says so in one of three ways:
-a `// Retail 0x...` marker (not `// @retail`, which the build would compile),
-a `// Disabled implementation for 0x...` comment, or a function definition
-named `function_<va>`. This module walks src/ and returns those addresses.
-
-    python tools/drafts.py [--root src]
-
-The scan reads preprocessor conditionals only: a draft is disabled when its
-marker line sits inside an `#if 0` branch, including a nested one. `#elif`
-after an `#if 0` is a new branch and is enabled unless it is itself `#elif 0`.
+Run python tools/matching/drafts.py [--root src] to list their addresses.
 """
 import argparse
 import os
 import re
 import sys
+from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from xbe import ROOT
+
+DESCRIPTION = """Finds draft bodies that are disabled in the source, so ready.py and"""
 
 MARKER = re.compile(r'^\s*//\s*(?:@retail|retail)\s+(0x[0-9a-fA-F]+)\b', re.IGNORECASE)
 DISABLED_COMMENT = re.compile(r'//\s*disabled implementation for\s+(0x[0-9a-fA-F]+)', re.IGNORECASE)
@@ -84,7 +80,7 @@ def disabled_addresses(root=os.path.join(ROOT, 'src')):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=DESCRIPTION)
     ap.add_argument('--root', default=os.path.join(ROOT, 'src'),
                     help='source tree to scan (default: src)')
     args = ap.parse_args(argv)

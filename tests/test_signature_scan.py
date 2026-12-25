@@ -1,6 +1,6 @@
 from capstone import CS_ARCH_X86, CS_MODE_32, Cs
 
-import signature_scan
+from matching import signature_scan
 
 MD = Cs(CS_ARCH_X86, CS_MODE_32)
 MD.detail = True

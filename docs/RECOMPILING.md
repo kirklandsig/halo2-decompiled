@@ -24,11 +24,25 @@ Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
 Bink and the rest of the SDK. A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
-## Latest whole-game build (2026-12-24)
+## Latest whole-game build (2026-12-25)
 
-`python tools/game_build.py` on `main` at `7b0b4a2f4` (batch r1645, the first
-one with every function matched: the pull requests up to #2330). The 2026-12-24
-column is this measurement. Since the 2026-12-23 column, measured at batch
+`python tools/game_build.py` on `main` with the pull requests up to #2381. The
+tables below have no column for it, since every count but these reads as on
+2026-12-24:
+
+- **Named globals: 2725 to 2794**, 8 of them still not at retail's value, the
+  same 8. 2695 hold it, and 91 match except for a pointer value that is not
+  verified yet. No pointer is wrong. The tool finds a global by
+  `config/globals.csv` now; since the variables got their names it had compared
+  only the 46 whose name is still an address.
+- **Source files: 1895 to 1838.** The build keeps the inline functions that the
+  game calls out of line by itself, so 4 stub files are left of 62.
+- `g_sound_driver_channel_silence` still shows as differing. It holds retail's
+  value; the comparison takes in 16 bytes after it.
+
+On 2026-12-24, on `main` at `7b0b4a2f4` (batch r1645, the first one with every
+function matched: the pull requests up to #2330). The 2026-12-24 column is this
+measurement. Since the 2026-12-23 column, measured at batch
 r1625:
 
 - **Unresolved symbols: 17 to 18.** The library's block writer, `0x2cb510`,

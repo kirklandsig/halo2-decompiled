@@ -1,14 +1,7 @@
-"""Writes config/functions.csv: every function in the retail XBE's code, with
-who owns it (game, an Xbox SDK library, or third-party code), how it was
-compiled (for speed or for size), and what it calls. Rerunning keeps each
-row's source and status, and seeds function discovery with the existing rows,
-so their start addresses stay.
+"""Build the function inventory from the retail image and library signatures.
 
-    python tools/inventory.py [--xbe orig/default.xbe] [--xdk sdk/xbox] [--out config/functions.csv]
-
-A library function's name comes from its signature in the contributor's own
-SDK libraries (tools/libsig.py); other rows have no name. The object column is
-kept empty.
+Run python tools/inventory.py to write config/functions.csv. Existing rows
+seed discovery and keep their source paths and match statuses.
 """
 import argparse
 import csv
@@ -23,6 +16,8 @@ from capstone import CS_ARCH_X86, CS_MODE_32, Cs
 import libsig
 from functions import discover
 from xbe import FUNCTIONS_CSV, ROOT, Xbe, retail_xbe_path, xdk_dir
+
+DESCRIPTION = """Writes config/functions.csv: every function in the retail XBE's code, with"""
 
 RETAIL_SHA256 = '03215919bb7163259257d361f4c7bf802a7ab12aa85e2689436369b5c427935d'
 OWNERS_JSON = os.path.join(ROOT, 'config', 'owners.json')
@@ -267,17 +262,7 @@ def merge(new_rows, old_rows):
     return new_rows
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument('--xbe', default=retail_xbe_path())
-    ap.add_argument('--xdk', default=xdk_dir())
-    ap.add_argument('--out', default=FUNCTIONS_CSV)
-    ap.add_argument('--owners', default=OWNERS_JSON)
-    args = ap.parse_args()
-
-    check_retail(args.xbe)
-    image = Xbe(args.xbe)
-    old_rows = read_rows(args.out)
+def discover_rows(args, image, old_rows):
     libraries = [os.path.join(args.xdk, 'lib', name + '.lib') for name in libsig.COFF_LIBRARIES]
     if not any(os.path.exists(p) for p in libraries):
         raise SystemExit(f'no Xbox SDK libraries found (looked for {libraries[0]} and others); '
@@ -322,6 +307,21 @@ def main():
     fill_from_neighbours(rows)
     text = image.section('.text')
     apply_owners(rows, owners, (text.va, text.va + text.vsize))
+    return rows, handlers
+
+
+def main():
+    ap = argparse.ArgumentParser(description=DESCRIPTION)
+    ap.add_argument('--xbe', default=retail_xbe_path())
+    ap.add_argument('--xdk', default=xdk_dir())
+    ap.add_argument('--out', default=FUNCTIONS_CSV)
+    ap.add_argument('--owners', default=OWNERS_JSON)
+    args = ap.parse_args()
+
+    check_retail(args.xbe)
+    image = Xbe(args.xbe)
+    old_rows = read_rows(args.out)
+    rows, handlers = discover_rows(args, image, old_rows)
     write_rows(args.out, merge(rows, old_rows))
     counts = Counter(r['owner'] for r in rows)
     print('frame handlers:', ' '.join(f'{h:08x}' for h in sorted(handlers)))

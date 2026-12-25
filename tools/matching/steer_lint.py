@@ -1,69 +1,7 @@
-"""Classes each change to a decompiled function by the rules of
-docs/MATCHING_WITH_LANES.md ("Real source or a score steer?"), to help an
-author or a reviewer read a diff that lowers a score: is it source a person
-would write, a form kept only inside a byte match, or a form never kept?
+"""Review edits to marked functions using docs/MATCHING_WITH_LANES.md.
 
-It compares two versions of each changed source in src/: by default the
-working tree against HEAD (--base names another commit, such as
-upstream/main; the comparison is then with the point this branch started
-from, git merge-base, so what the base changed since is not counted), or two
-files (--old and --new). Inside each function marked
-"// @retail 0x..." whose text changed, it splits the change into hunks (lines
-compared without indentation or comments) and classes each:
-
-  content: fine in a change that does not match, when it lowers the score by
-  8 or more
-    helper       an existing helper, accessor or macro is called where the old
-                 text spelled its work out
-    type         only type words changed: a declared width or signedness (still
-                 needs evidence that it is the field's or parameter's type)
-    control      a loop or selection kind changed with the same work (for and
-                 while, if and ?:, an early return and an else), or a hunk that
-                 is part of one such restructure
-    include      an #include added outside the functions, for a helper
-  control: check the listing: real source only when retail makes the test
-    guard        a new if that brings no new call: an early return, or a store
-                 (or call) skipped under a test the old text did not make.
-                 Picked by score it is a steer; it is content only when
-                 retail's listing has the test
-  match only: kept only in a change that makes the function match retail
-    order        the same tokens in another order: statement, operand or
-                 declaration order
-    moved        lines moved, unchanged
-    declaration  a declaration split from or merged with its first assignment,
-                 or a bare declaration added, dropped or moved
-    spelling     only an increment or compound-assignment spelling, or how a
-                 test against zero is spelled (!x, x == 0, x <= 0), changed
-    cast         only casts or parentheses changed
-    inlined local
-                 a local removed and its value written where it was read
-    written out  a helper call replaced by its body written out
-    one-use local, reference local, flag local
-                 a new local read once, a new reference local, or a new bool
-                 that carries a test's result
-    re-lookup    a lookup (a *_get function or *_GET macro) called more often
-                 than before
-    mixed helper a helper used at one site while the same operation stays
-                 spelled out at another
-    volatile     a volatile access on a parameter, a local or data reached
-                 through a pointer: docs/DECOMPILING.md allows it only with a
-                 comment saying why (comments are not read here: check it)
-    other        anything else: read it (also a hunk outside any function)
-  banned: never kept
-    banned       volatile on a global (or on what cannot be told from one),
-                 noinline, #pragma, __assume, a (void) read, a dead store (a
-                 value written and written again before any read), an unused
-                 local, or identical arms (if and else, or ?:)
-
-Each function gets the verdict of its worst hunk, best first: content,
-control: check the listing, match only, banned; a last line counts the
-functions of each. The classes come from the text alone and cover only the
-patterns above: a first pass, which does not replace reading the listing or
-the review. Exit status 0 when every changed function is content, 1 otherwise
-(a guard too, until the listing shows retail's test).
-
-    python tools/steer_lint.py [--base REV] [src/<file>.cpp ...]
-    python tools/steer_lint.py --old OLD.cpp --new NEW.cpp [--address 0x...]
+Run python tools/matching/steer_lint.py [--base REV] or --old OLD --new NEW
+to print a classification for each changed function and its hunks.
 """
 import argparse
 import difflib
@@ -72,9 +10,15 @@ import re
 import subprocess
 import sys
 from collections import Counter
+from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from reduced import find_body, match_brace
 from xbe import ROOT
+
+DESCRIPTION = """Classes each change to a decompiled function by the rules of"""
 
 TOKEN = re.compile(r'0x[0-9a-fA-F]+[uUlL]*|\d+\.\d*(?:e[+-]?\d+)?f?|\d+[uUlLf]*|[A-Za-z_]\w*|->|\+\+|--|<<=|>>='
                    r'|<<|>>|[-+*/%&|^!=<>]=|&&|\|\||::|\S')
@@ -214,13 +158,7 @@ def volatile_target(line, names):
     return 'global', line.strip()
 
 
-def classify(old, new, old_body, new_body, known, moved):
-    """(class, why) of one hunk: old lines replaced by new lines, inside a
-    function whose whole old and new bodies are old_body and new_body (lines).
-    moved holds the normal() lines both deleted and added somewhere."""
-    old_tokens = [t for line in old for t in tokens(line)]
-    new_tokens = [t for line in new for t in tokens(line)]
-    old_text, new_text = ' '.join(old), ' '.join(new)
+def _screen_lines(old, new, old_text, new_text, new_body, moved):
     if BANNED.search(new_text) and not BANNED.search(old_text):
         return 'banned', BANNED.search(new_text).group(0).strip()
     fresh = [line for line in new if VOLATILE.search(line) and normal(line) not in moved
@@ -240,6 +178,25 @@ def classify(old, new, old_body, new_body, known, moved):
     lines = [normal(line) for line in old + new if normal(line)]
     if lines and all(line in moved for line in lines):
         return 'moved', 'lines moved unchanged'
+    return None
+
+
+def _spelling(ts):
+    text = re.sub(r'(?:^|(?<=; ))((?:\w+ (?:-> |\. ))*\w+) = \1 ([-+*/&|^]|<<|>>) ', r'\1 \2= ', ' '.join(ts))
+    text = text.replace('+= 1', '++').replace('-= 1', '--')
+    return re.sub(r'(\w+) \+\+|\+\+ (\w+)', r'INC_\1\2', re.sub(r'(\w+) --|-- (\w+)', r'DEC_\1\2', text))
+
+
+def classify(old, new, old_body, new_body, known, moved):
+    """(class, why) of one hunk: old lines replaced by new lines, inside a
+    function whose whole old and new bodies are old_body and new_body (lines).
+    moved holds the normal() lines both deleted and added somewhere."""
+    old_tokens = [t for line in old for t in tokens(line)]
+    new_tokens = [t for line in new for t in tokens(line)]
+    old_text, new_text = ' '.join(old), ' '.join(new)
+    verdict = _screen_lines(old, new, old_text, new_text, new_body, moved)
+    if verdict:
+        return verdict
     if old_tokens and sorted(old_tokens) == sorted(new_tokens):
         return 'order', 'the same tokens in another order'
     plain_old = [t for t in old_tokens if t not in TYPE_WORDS]
@@ -249,18 +206,7 @@ def classify(old, new, old_body, new_body, known, moved):
                                                          ' '.join(t for t in new_tokens if t in TYPE_WORDS))
     if all(BARE_DECLARATION.match(line) or not line.strip() for line in old + new):
         return 'declaration', 'a bare declaration added, dropped or moved'
-    plain_old = [t for t in old_tokens if t not in TYPE_WORDS]
-    plain_new = [t for t in new_tokens if t not in TYPE_WORDS]
-    if len(old) == len(new) == 1 and plain_old == plain_new and abs(len(old_tokens) - len(new_tokens)) == 1:
-        longer = old[0] if len(old_tokens) > len(new_tokens) else new[0]
-        if re.match(r'^\s*(?:const\s+)?[A-Za-z_]\w*\s+[A-Za-z_]\w*\s*=', longer):
-            return 'declaration', 'a declaration split from or merged with its assignment'
-
-    def spelled(ts):
-        text = re.sub(r'(?:^|(?<=; ))((?:\w+ (?:-> |\. ))*\w+) = \1 ([-+*/&|^]|<<|>>) ', r'\1 \2= ', ' '.join(ts))
-        text = text.replace('+= 1', '++').replace('-= 1', '--')
-        return re.sub(r'(\w+) \+\+|\+\+ (\w+)', r'INC_\1\2', re.sub(r'(\w+) --|-- (\w+)', r'DEC_\1\2', text))
-    if spelled(old_tokens) == spelled(new_tokens):
+    if _spelling(old_tokens) == _spelling(new_tokens):
         return 'spelling', 'increment or compound-assignment spelling'
     changed = (Counter(old_tokens) - Counter(new_tokens)) + (Counter(new_tokens) - Counter(old_tokens))
     if changed and set(changed) <= ZERO_TEST_TOKENS and '!' in changed:
@@ -290,6 +236,10 @@ def classify(old, new, old_body, new_body, known, moved):
     if control(old_tokens) != control(new_tokens) and not added and not gone:
         return 'control', 'control kind {} -> {}'.format(' '.join(control(old_tokens)) or '-',
                                                          ' '.join(control(new_tokens)) or '-')
+    return _classify_additions(old, new, old_body, new_body, added, gone, known)
+
+
+def _classify_additions(old, new, old_body, new_body, added, gone, known):
     old_names = set(_plain_names(old_body))
     for line in new:
         m = NEW_LOCAL.match(line)
@@ -502,7 +452,7 @@ def _git(*args):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=DESCRIPTION)
     ap.add_argument('paths', nargs='*', help='sources to compare (default: every changed src/*.cpp)')
     ap.add_argument('--base', default='HEAD', help='compare the working tree with the point HEAD left this commit '
                     '(git merge-base REV HEAD; default HEAD)')

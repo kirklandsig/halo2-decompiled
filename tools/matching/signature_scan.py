@@ -1,35 +1,13 @@
-"""Compares the calling signature of each unmatched decompiled function with
-retail's: the stack bytes its `ret` pops and which of EAX, ECX, EDX, EBX, ESI,
-EDI and XMM0-XMM7 it reads before writing.
+"""Compare the arguments of unmatched functions with their retail counterparts.
 
-A different total of stack bytes plus register arguments means the source's
-parameter list is wrong. The same total split differently between registers and
-the stack is only how LTCG passes the arguments: the callers decide it, not the
-function's own source.
-
-Registers are followed from the entry to the first `ret`, and the usual
-zeroing and constant idioms are not counted as reads; an argument can be read
-late, after a long set-up.
-
-One shape it cannot see: a struct returned by value passes a hidden result
-pointer as a stack argument, so its total matches retail's when retail takes the
-result pointer as an explicit parameter (0x319230: a `const` method returning
-one byte against retail's free function taking the result pointer, both three
-words). Read the source at any row whose total differs; a byte match still
-needs review.
-
-It reads the last full build (build/halo2.exe and build/halo2.map) and
-config/functions.csv, and uses build/report.json for the scores when present.
-
-    python tools/signature_scan.py [<retail va> ...] [--all]
-
-Without addresses it scans every marked function that does not match and is
-owned by game or Havok. --all prints the split-only differences too.
+Run python tools/matching/signature_scan.py [VA ...] after a full check.
+Prints differences in argument counts. --all includes register changes too.
 """
 import argparse
 import json
 import os
 import sys
+from pathlib import Path
 
 from capstone import CS_ARCH_X86, CS_MODE_32, Cs
 from capstone.x86 import (
@@ -42,17 +20,22 @@ from capstone.x86 import (
     X86_REG_XMM4, X86_REG_XMM5, X86_REG_XMM6, X86_REG_XMM7,
 )
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import build
 import check
-from inventory import check_retail, read_rows
+from inventory import read_rows
 from linkmap import LinkMap
 from pe import Pe
-from xbe import FUNCTIONS_CSV, ROOT, Xbe, retail_xbe_path
+from xbe import FUNCTIONS_CSV, ROOT, Xbe
 
 # LTCG passes float arguments in XMM registers as readily as integer ones in
 # EAX/ECX/EDX, and callee-saved registers as well (0x1d0cf0 gets its component
 # in EBX). A push of a callee-saved register is its save, not a read of an
 # incoming value, so pushes are excluded for those three.
+DESCRIPTION = """Compares the calling signature of each unmatched decompiled function with"""
+
 REGISTERS = (X86_REG_EAX, X86_REG_ECX, X86_REG_EDX,
              X86_REG_EBX, X86_REG_ESI, X86_REG_EDI,
              X86_REG_XMM0, X86_REG_XMM1, X86_REG_XMM2, X86_REG_XMM3,
@@ -143,8 +126,7 @@ def describe(ret, registers):
 
 
 def scan(md, marked, rows, report, image, linkmap, retail, standin_calls, wanted):
-    """Yield (marked, retail signature, our signature) for each function whose
-    signature differs, or whose total differs when all is False."""
+    """Yield the marker, inventory row, report entry and both signatures for each difference."""
     for m in marked:
         if m.stub or (wanted and m.retail not in wanted):
             continue
@@ -165,20 +147,20 @@ def scan(md, marked, rows, report, image, linkmap, retail, standin_calls, wanted
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=DESCRIPTION)
     ap.add_argument('addresses', nargs='*', help='retail addresses to scan (default: every unmatched game and Havok function)')
     ap.add_argument('--all', action='store_true', help='print signatures that differ only in how arguments split between registers and the stack')
     args = ap.parse_args()
-    retail_path = retail_xbe_path()
-    if not os.path.exists(retail_path):
-        raise SystemExit(f'retail XBE not found at {retail_path}: put it at orig/default.xbe or set RETAIL_XBE')
-    check_retail(retail_path)
+    retail_path = check.verified_retail_path()
     md = Cs(CS_ARCH_X86, CS_MODE_32)
     md.detail = True
-    wanted = set(check.parse_addresses(args.addresses))
+    wanted = check.parse_addresses(args.addresses)
     marked = build.marked_sources() + build.stub_sources()
     rows = read_rows(FUNCTIONS_CSV)
-    report = json.load(open(REPORT)) if os.path.exists(REPORT) else {}
+    report = {}
+    if os.path.exists(REPORT):
+        with open(REPORT) as f:
+            report = json.load(f)
     image = Pe(os.path.join(ROOT, 'build', build.EXE_NAME))
     linkmap = LinkMap.read(os.path.join(ROOT, 'build', build.MAP_NAME))
     retail = Xbe(retail_path)

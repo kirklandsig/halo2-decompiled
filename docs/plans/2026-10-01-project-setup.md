@@ -10,7 +10,7 @@
 - `inventory.py` writes `config/functions.csv`.
 - `build.py` compiles `src/` with per-file flags into one LTCG image, with generated stand-in callers.
 - `check.py` compares that image with retail, function by function, using exact extents and exact address masks.
-- `ready.py` lists the functions whose callees all match.
+- `tools/matching/ready.py` lists the functions whose callees all match.
 
 **Tech Stack:**
 - Python 3.10+ with capstone 5.x and pytest.
@@ -47,7 +47,7 @@
 
 **Files:**
 - Create: `requirements-dev.txt`, `pytest.ini`, `tests/conftest.py`, `tools/linkmap.py`, `tools/pe.py`, `tests/test_linkmap.py`, `tests/test_pe.py`
-- Modify: `tools/match.py` (use `pe.Pe` instead of its own class)
+- Modify: `tools/matching/match.py` (use `pe.Pe` instead of its own class)
 
 **Interfaces:**
 - Produces:
@@ -306,10 +306,10 @@ def test_pe_reads_base_relocations(xdk_dir, tmp_path):
 ```
 Run: `python -m pytest tests/test_pe.py -v` → FAIL (`No module named 'pe'`).
 
-Then create `tools/pe.py` with the `Pe` class exactly as it is in `tools/match.py` today (header parse, `Section('', base + va, vs, ra, rs, 0)`, base relocation parse into `self.fixups`, `read = Xbe.read`). Its docstring: `"""Reads a linked test image (PE): sections and base relocations."""`. In `tools/match.py`, delete the class and add `from pe import Pe`.
+Then create `tools/pe.py` with the `Pe` class exactly as it is in `tools/matching/match.py` today (header parse, `Section('', base + va, vs, ra, rs, 0)`, base relocation parse into `self.fixups`, `read = Xbe.read`). Its docstring: `"""Reads a linked test image (PE): sections and base relocations."""`. In `tools/matching/match.py`, delete the class and add `from pe import Pe`.
 
 Run: `python -m pytest tests -v` → all pass (the sdk test runs on this machine).
-Run: `python tools/match.py "/O2 /Gr" spike/crc.cpp spike/crc_test.cpp -- "?crc32_build_table@@YIXPAK@Z=163c00" "?crc32_add_bytes@@YIXPAKPBXJ@Z=163ba0"` → `2/2 match`.
+Run: `python tools/matching/match.py "/O2 /Gr" spike/crc.cpp spike/crc_test.cpp -- "?crc32_build_table@@YIXPAK@Z=163c00" "?crc32_add_bytes@@YIXPAKPBXJ@Z=163ba0"` → `2/2 match`.
 
 - [ ] **Step 8: Hand back.** Report the files changed and the test output. Do not commit.
 
@@ -666,7 +666,7 @@ Expected:
 - the summary prints more than 9,954 functions and finds jump tables;
 - the run takes under 5 minutes.
 
-If a retail assertion fails, disassemble the address with `python -c "..."` (as in `tools/match.py`), and fix the rule at fault, not the test. Record any retail-specific rule you added in a comment.
+If a retail assertion fails, disassemble the address with `python -c "..."` (as in `tools/matching/match.py`), and fix the rule at fault, not the test. Record any retail-specific rule you added in a comment.
 
 - [ ] **Step 6: Hand back.** Report the files, the test output, the summary line, and the run time. Do not commit.
 
@@ -1501,7 +1501,7 @@ Delete `src/crc.cpp` afterwards: Task 7 adds it properly.
 
 **Files:**
 - Create: `tools/check.py`, `tests/test_check.py`
-- Modify: `tools/match.py` (its docstring points to `check.py` for project work)
+- Modify: `tools/matching/match.py` (its docstring points to `check.py` for project work)
 
 **Interfaces:**
 - Consumes:
@@ -1741,9 +1741,9 @@ if __name__ == '__main__':
 Run: `python -m pytest tests/test_check.py -v`
 Expected: 7 passed
 
-- [ ] **Step 5: Point `match.py` at `check.py`**
+- [ ] **Step 5: Point `tools/matching/match.py` at `check.py`**
 
-In `tools/match.py`'s docstring, add after the first paragraph:
+In `tools/matching/match.py`'s docstring, add after the first paragraph:
 `For project work, use tools/check.py, which builds src/ and checks every marked function. This script is for quick experiments like spike/.`
 
 - [ ] **Step 6: Hand back.** Report the files and the test output. Do not commit.
@@ -1791,7 +1791,7 @@ Run: `python tools/check.py`
 Expected: `MATCH` for `00163ba0`, `00163c00`, `00123d40`, `001edbc0`, `0024c819`, `00165cc3`, `0003ea30` and `000259d0`, and `DIFF` for `00123d80` with the single `lea` line. The process exits 1 because of that DIFF.
 
 If a function that matched in the spike now differs, the build differs from the spike. The likely causes are:
-- **a stand-in changed a calling convention:** compare against the spike's `tools/match.py` command;
+- **a stand-in changed a calling convention:** compare against the spike's `tools/matching/match.py` command;
 - **`PRIVATE`** (external linkage) changed `crc32_build_table`. If so, record it in `docs/PROGRESS.md`, and change `build.py` to compile each source's stand-ins inside that source's translation unit (`#include` the generated stand-in file at the end of the source) instead of relying on `PRIVATE`.
 
 Fix the build, not the expectation.
@@ -1808,20 +1808,20 @@ Expected: all pass.
 ### Task 8: The ready queue and the worker procedure
 
 **Files:**
-- Create: `tools/ready.py`, `tests/test_ready.py`, `tools/dis.py`, `docs/DECOMPILING.md`
+- Create: `tools/matching/ready.py`, `tests/test_ready.py`, `tools/dis.py`, `docs/DECOMPILING.md`
 
 **Interfaces:**
 - Consumes: `inventory.read_rows`
 - Produces:
   - `ready.components(graph: dict[int, set[int]]) -> list[set[int]]` (Tarjan's algorithm).
   - `ready.ready(rows: dict[int, dict]) -> list[dict]`: game rows not yet matched whose callees, outside their own component, are all matched or not `game`. Smallest first.
-  - The command `python tools/ready.py [N]`, which prints the first N (default 20) as `va size name calls`.
+  - The command `python tools/matching/ready.py [N]`, which prints the first N (default 20) as `va size name calls`.
 
 - [ ] **Step 1: Write the failing tests**
 
 `tests/test_ready.py`:
 ```python
-from ready import components, ready
+from matching.ready import components, ready
 
 
 def row(va, calls='', owner='game', status='todo', size=10, name=''):
@@ -1856,14 +1856,14 @@ def test_ready_treats_recursion_as_one_unit():
 
 Run: `python -m pytest tests/test_ready.py -v` → FAIL (`No module named 'ready'`).
 
-- [ ] **Step 3: Write `tools/ready.py`**
+- [ ] **Step 3: Write `tools/matching/ready.py`**
 
 ```python
 """Lists the game functions ready to decompile: not yet matched, and every
 function they call is matched, belongs to a library, or is part of the same
 mutual recursion. Smallest first.
 
-    python tools/ready.py [N]
+    python tools/matching/ready.py [N]
 """
 import os
 import sys
@@ -1938,7 +1938,7 @@ if __name__ == '__main__':
 - [ ] **Step 4: Run the tests until they pass**
 
 Run: `python -m pytest tests/test_ready.py -v` → 3 passed.
-Run: `python tools/ready.py 10` → prints ten ready functions. The list must not include the eight matched spike functions.
+Run: `python tools/matching/ready.py 10` → prints ten ready functions. The list must not include the eight matched spike functions.
 
 - [ ] **Step 5: Write `tools/dis.py`**
 
@@ -1997,7 +1997,7 @@ This is the procedure for one function, written for a person or a subagent.
 - **The retail XBE:** `orig/default.xbe`. Extract it with
   `python tools/xiso_extract.py "<your Halo 2 image>" orig default.xbe`.
 - **Python:** `pip install -r requirements-dev.txt`.
-- **Pick a function:** take one from `python tools/ready.py`. Every function
+- **Pick a function:** take one from `python tools/matching/ready.py`. Every function
   it calls is already matched, so its callers' code is the only unknown.
 
 ## Steps
@@ -2057,9 +2057,9 @@ Replace it with "Build and check":
 2. Supply the SDK and the XBE.
 3. Run `python tools/inventory.py` (only when the inventory is regenerated).
 4. Run `python tools/check.py`.
-5. Pick work with `python tools/ready.py`, following `docs/DECOMPILING.md`.
+5. Pick work with `python tools/matching/ready.py`, following `docs/DECOMPILING.md`.
 
-Keep the table of tools, adding `inventory.py`, `functions.py`, `libsig.py`, `build.py`, `check.py` and `ready.py`. Replace the status paragraph with the checker's summary line.
+Keep the table of tools, adding `inventory.py`, `functions.py`, `libsig.py`, `build.py`, `check.py` and `tools/matching/ready.py`. Replace the status paragraph with the checker's summary line.
 
 - [ ] **Step 2: Add a dated entry to `docs/PROGRESS.md`**
 

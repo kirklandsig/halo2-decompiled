@@ -2,7 +2,7 @@
 import struct
 import sys
 
-from ltcg_probe import main
+from matching.ltcg_probe import main
 
 BASE = 0x10000
 OFF_NAME = 0x180
@@ -37,7 +37,7 @@ def write_xbe(path, code):
 def test_no_direct_calls_prints_zero_percent(tmp_path, monkeypatch, capsys):
     # call eax; ret — a call, but not a direct one, so the target set is empty
     path = write_xbe(tmp_path / 'nocalls.xbe', bytes.fromhex('ffd0c3'))
-    monkeypatch.setattr(sys, 'argv', ['ltcg_probe.py', str(path)])
+    monkeypatch.setattr(sys, 'argv', ['tools/matching/ltcg_probe.py', str(path)])
     main()
     out = capsys.readouterr().out
     assert 'direct call targets in .text: 0\n' in out
@@ -47,7 +47,7 @@ def test_no_direct_calls_prints_zero_percent(tmp_path, monkeypatch, capsys):
 def test_direct_call_still_reports_a_register_argument(tmp_path, monkeypatch, capsys):
     # 11000: call 11006; nop; 11006: mov eax, ebx; ret
     path = write_xbe(tmp_path / 'onecall.xbe', bytes.fromhex('e801000000908bc3c3'))
-    monkeypatch.setattr(sys, 'argv', ['ltcg_probe.py', str(path)])
+    monkeypatch.setattr(sys, 'argv', ['tools/matching/ltcg_probe.py', str(path)])
     main()
     out = capsys.readouterr().out
     assert 'direct call targets in .text: 1\n' in out

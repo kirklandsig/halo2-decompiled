@@ -1,25 +1,7 @@
-"""Lists what tools/check.py cannot see: values behind the address fields it
-masks, and data that src/ defines at retail addresses.
+"""Audit constants, strings and script definitions against retail.
 
-check.py compares code byte for byte apart from address fields, so a float
-constant, a string or a table entry with a different value still matches.
-This reads the retail XBE and src/, builds nothing, and reports:
-
-- constants: a float that a function's retail code loads from .rdata, which
-  no literal in its source gives while one comes within 1e-5 of it (the
-  source writes 0.01f where retail has 0.1f * 0.1f, one float step above);
-- strings: a C string of four or more characters that retail's code refers
-  to, which is not a string literal in src/ or include/ and not a
-  global at that address (config/globals.csv, or a name g_<address>);
-- scripts: the fields of every s_hs_builtin_signature initializer whose address is known (a
-  script function definition) against retail's data at that address.
-
-A function's source is the text from its @retail marker to the first line
-that is a lone closing brace. Numbers are read from that text and from the
-#define macros it names; a string counts when it is a literal anywhere in
-src/ or include/. Exit status 1 when something is listed.
-
-    python tools/masked.py [--constants] [--strings] [--scripts] [va ...]
+Run python tools/masked.py [VA ...] to list differences and return 1 if
+any are found. The audit reads source and the inventory without building.
 """
 import argparse
 import glob
@@ -33,6 +15,8 @@ from capstone import CS_ARCH_X86, CS_MODE_32, Cs, x86
 from global_names import global_address, read_globals
 from inventory import read_rows
 from xbe import FUNCTIONS_CSV, ROOT, load, retail_xbe_path
+
+DESCRIPTION = """Lists what tools/check.py cannot see: values behind the address fields it"""
 
 _MARKER = re.compile(r'//\s*@retail\s+0x([0-9a-fA-F]+)')
 _DEFINE = re.compile(r'^\s*#define\s+(\w+)(?:\([^)]*\))?\s+(.+?)\s*$', re.M)
@@ -280,8 +264,45 @@ def script_differences(fields, va, image, types, functions):
     return found
 
 
+def list_constants(image, va, size, lo, hi, row, path, line, body, macros):
+    listed = 0
+    literals = numbers(body, macros)
+    literals |= {-v for v in literals}
+    done = set()
+    for at, const, value in float_loads(image, va, size, lo, hi):
+        near = near_miss(value, literals)
+        if near is None or const in done:
+            continue
+        done.add(const)
+        bits = struct.pack('<f', value)[::-1].hex()
+        ours = struct.pack('<f', f32(near))[::-1].hex()
+        how = explain(value, literals)
+        print(f'constant {va:#x} {row["status"]} {path}:{line}: '
+              f'{const:#x} is 0x{bits} ({value!r}); the source has {near!r} (0x{ours})'
+              + (f"; {how} gives retail's" if how else ''))
+        listed += 1
+    return listed
+
+
+def list_scripts(image, paths, texts, table):
+    listed = 0
+    types = hs_types(texts[os.path.join(ROOT, 'include', 'hs.h')])
+    functions = marked_functions(texts.values())
+    for p in paths:
+        rel = os.path.relpath(p, ROOT).replace(os.sep, '/')
+        for m in _SCRIPT.finditer(texts[p]):
+            fields, at = split_top(m.group(2)), global_address(m.group(1), table)
+            if len(fields) < 5 or at is None:
+                continue
+            for field, source, retail in script_differences(fields, at, image, types, functions):
+                line = texts[p].count('\n', 0, m.start()) + 1
+                print(f'script {m.group(1)} {rel}:{line}: {field}: the source has {source}, retail {retail}')
+                listed += 1
+    return listed
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=DESCRIPTION)
     ap.add_argument('va', nargs='*', help='limit the constants and strings to these functions (hex)')
     ap.add_argument('--constants', action='store_true', help='only the float constants')
     ap.add_argument('--strings', action='store_true', help='only the strings')
@@ -313,21 +334,7 @@ def main(argv=None):
             continue
         size = int(row['size'])
         if every or args.constants:
-            literals = numbers(body, macros)
-            literals |= {-v for v in literals}
-            done = set()
-            for at, const, value in float_loads(image, va, size, lo, hi):
-                near = near_miss(value, literals)
-                if near is None or const in done:
-                    continue
-                done.add(const)
-                bits = struct.pack('<f', value)[::-1].hex()
-                ours = struct.pack('<f', f32(near))[::-1].hex()
-                how = explain(value, literals)
-                print(f'constant {va:#x} {row["status"]} {path}:{line}: '
-                      f'{const:#x} is 0x{bits} ({value!r}); the source has {near!r} (0x{ours})'
-                      + (f"; {how} gives retail's" if how else ''))
-                listed += 1
+            listed += list_constants(image, va, size, lo, hi, row, path, line, body, macros)
         if every or args.strings:
             done = set()
             for at, where, text in string_refs(image, va, size, lo, hi):
@@ -338,18 +345,7 @@ def main(argv=None):
                       'which is not a string literal in src/ or include/')
                 listed += 1
     if every or args.scripts:
-        types = hs_types(texts[os.path.join(ROOT, 'include', 'hs.h')])
-        functions = marked_functions(texts.values())
-        for p in paths:
-            rel = os.path.relpath(p, ROOT).replace(os.sep, '/')
-            for m in _SCRIPT.finditer(texts[p]):
-                fields, at = split_top(m.group(2)), global_address(m.group(1), table)
-                if len(fields) < 5 or at is None:
-                    continue
-                for field, source, retail in script_differences(fields, at, image, types, functions):
-                    line = texts[p].count('\n', 0, m.start()) + 1
-                    print(f'script {m.group(1)} {rel}:{line}: {field}: the source has {source}, retail {retail}')
-                    listed += 1
+        listed += list_scripts(image, paths, texts, table)
     print(f'{listed} listed')
     return 1 if listed else 0
 

@@ -1,7 +1,7 @@
 import csv
 
-from near import format_report, inventory, main, near_rows
 from inventory import read_rows
+from matching.near import format_report, inventory, main, near_rows
 from xbe import FUNCTIONS_CSV
 
 

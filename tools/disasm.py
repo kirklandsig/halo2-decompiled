@@ -10,7 +10,7 @@ import sys
 from capstone import CS_ARCH_X86, CS_MODE_32, Cs
 from capstone import x86
 
-from functions import MAX_BODY, switch_tables
+from functions import MAX_BODY, is_switch_jump, switch_tables
 from inventory import check_retail, read_rows
 from xbe import FUNCTIONS_CSV, load, retail_xbe_path
 
@@ -61,6 +61,15 @@ def _note(rows, va):
     return f"   ; {callee['name'] or callee['va']} [{callee['status']}]"
 
 
+def _table_entry(data, addr, off, hit, rows):
+    start, width = hit
+    note = '   ; jump table' if addr == start else ''
+    if width == 4 and (addr - start) % 4 == 0 and off + 4 <= len(data):
+        value, = struct.unpack_from('<I', data, off)
+        return f'  {addr:08x}  dd 0x{value:x}{note}{_note(rows, value)}', 4
+    return f'  {addr:08x}  db 0x{data[off]:02x}{note}', 1
+
+
 def listing(data, va, rows):
     """Lines of the disassembly of ``data``, which begins at ``va``.
 
@@ -78,18 +87,9 @@ def listing(data, va, rows):
         addr = va + off
         hit = _cover(tables, addr)
         if hit:
-            start, width = hit
-            rel = addr - start
-            if width == 4 and rel % 4 == 0 and off + 4 <= len(data):
-                value, = struct.unpack_from('<I', data, off)
-                note = '   ; jump table' if addr == start else ''
-                note += _note(rows, value)
-                lines.append(f'  {addr:08x}  dd 0x{value:x}{note}')
-                off += 4
-            else:
-                note = '   ; jump table' if addr == start else ''
-                lines.append(f'  {addr:08x}  db 0x{data[off]:02x}{note}')
-                off += 1
+            line, size = _table_entry(data, addr, off, hit, rows)
+            lines.append(line)
+            off += size
             block = []
             continue
         ins = next(md.disasm(data[off:off + 16], addr), None)
@@ -103,9 +103,7 @@ def listing(data, va, rows):
         op = ins.operands[0] if ins.operands else None
         if ins.mnemonic in ('call', 'jmp') and op is not None and op.type == x86.X86_OP_IMM:
             note = _note(rows, op.imm)
-        if (ins.mnemonic == 'jmp' and op is not None and op.type == x86.X86_OP_MEM
-                and op.mem.base == 0 and op.mem.index != 0 and op.mem.scale == 4
-                and code.inside(op.mem.disp)):
+        if ins.mnemonic == 'jmp' and op is not None and is_switch_jump(code, op):
             # the same rule as functions._descend: the straight-line block
             # still holds the cmp/ja bound check and a movzx of the index table
             valid = lambda t, start=va: code.inside(t) and 0 <= t - start <= MAX_BODY

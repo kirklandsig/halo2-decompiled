@@ -1,20 +1,7 @@
-"""Finds the functions of an XBE's code: where each starts and ends, what it
-calls, and the jump tables inside it.
+"""Discover XBE function boundaries, calls, jump tables and compiler style.
 
-Starting points are the entry point, direct call targets, seeds (e.g. the
-rows of an existing inventory), and pointers into the code from data and from
-code immediates that land on a function boundary. Each is disassembled recursively. A switch's
-case labels and jump tables belong to the function whose jump reads them.
-Code that nothing reaches is picked up from the gaps between functions, and
-again after each function is cut at the next one's start. A guessed start
-(a pointer, an immediate, a gap) that lies inside an instruction another
-trace decoded is dropped. A code address pushed as the same argument of the
-same callee as a known function is a function too. A function none of whose
-paths leaves (a ret, an indirect jump, a tail jump to a function that
-returns, or a path the trace cannot follow) never returns, and a call to it
-ends its caller, after the pops that follow the call.
-
-    python tools/functions.py <default.xbe>      print a summary
+inventory.py uses discover(image). Run python tools/functions.py FILE to
+print the number of functions found.
 """
 import bisect
 import struct
@@ -207,7 +194,7 @@ def _trace(code, start, starts):
         return (any(seen.get(a, 0) > va - a for a in range(va - 15, va + 1))
                 and not (seen.get(va) == 1 and code.byte(va) == 0xCC))
     while work:
-        _descend(code, start, fn, seen, work, near, tail, padded)
+        _descend(code, fn, seen, work, near, tail, padded)
         # 0xCC also occurs inside instructions ([ebp - 0x34]): a target whose
         # 0xCC this trace decoded as part of an instruction is the function's own
         for target in [t for t in padded if own_byte(t - 1)]:
@@ -227,7 +214,41 @@ def body_calls(data, va):
             if kind == 'call' and fn.code[site] == 5 and data[site - va] == 0xe8}
 
 
-def _descend(code, start, fn, seen, work, near, tail, padded):
+def is_switch_jump(code, op):
+    """Does this jump index a table of code addresses?"""
+    return (op.type == x86.X86_OP_MEM and op.mem.base == 0 and op.mem.index != 0
+            and op.mem.scale == 4 and code.inside(op.mem.disp))
+
+
+def _follow_jump(code, fn, work, near, tail, padded, block):
+    ins = block[-1]
+    va, op = ins.address, ins.operands[0]
+    if op.type == x86.X86_OP_IMM:
+        # Padding and frame prologues identify otherwise unknown tail calls.
+        leaves = tail(op.imm)
+        if leaves:
+            fn.tail_jumps.add(op.imm)
+            fn.sites.append((va, op.imm, 'tail'))
+            if leaves == 'padded':
+                padded.add(op.imm)
+        elif code.inside(op.imm):
+            work.append(op.imm)
+        else:
+            fn.exits = True
+    elif is_switch_jump(code, op) and (tables := switch_tables(code, block, ins, near)):
+        # a switch: its labels are this function's code and its
+        # tables this function's data (an entry outside the
+        # function is not one of its labels)
+        for table, width, count in tables:
+            fn.tables.append((table, width, count))
+            fn.end = max(fn.end, table + width * count)
+            if width == 4:
+                work.extend(t for k in range(count) if (t := code.dword(table + 4 * k)))
+    else:
+        fn.exits = True  # an indirect jump
+
+
+def _descend(code, fn, seen, work, near, tail, padded):
     """The descent of _trace, until its work list is empty."""
     while work:
         va = work.pop()
@@ -249,38 +270,7 @@ def _descend(code, start, fn, seen, work, near, tail, padded):
                     _restores(code, va + ins.size, seen, fn)
                     break
             elif m == 'jmp':
-                if op.type == x86.X86_OP_IMM:
-                    # Retail-specific: a tail call to a function nothing else
-                    # references has no known start, so following it would pull
-                    # that whole function into this one. int3 only occurs as
-                    # padding between functions, so a target right after one,
-                    # before this function, or farther than any function body
-                    # is another function (size-optimized code has no padding);
-                    # so is a target that sets up a frame (push ebp ; mov ebp,
-                    # esp), which no jump inside a function reaches.
-                    leaves = tail(op.imm)
-                    if leaves:
-                        fn.tail_jumps.add(op.imm)
-                        fn.sites.append((va, op.imm, 'tail'))
-                        if leaves == 'padded':
-                            padded.add(op.imm)
-                    elif code.inside(op.imm):
-                        work.append(op.imm)
-                    else:
-                        fn.exits = True
-                elif (op.type == x86.X86_OP_MEM and op.mem.base == 0 and op.mem.index != 0
-                      and op.mem.scale == 4 and code.inside(op.mem.disp)
-                      and (tables := switch_tables(code, block, ins, near))):
-                    # a switch: its labels are this function's code and its
-                    # tables this function's data (an entry outside the
-                    # function is not one of its labels)
-                    for table, width, count in tables:
-                        fn.tables.append((table, width, count))
-                        fn.end = max(fn.end, table + width * count)
-                        if width == 4:
-                            work.extend(t for k in range(count) if (t := code.dword(table + 4 * k)))
-                else:
-                    fn.exits = True  # an indirect jump
+                _follow_jump(code, fn, work, near, tail, padded, block)
                 break
             elif m.startswith('j') or m.startswith('loop'):
                 if op.type == x86.X86_OP_IMM and near(op.imm):
@@ -519,22 +509,7 @@ def _real(code, starts):
     return {s for s in starts if (ins := code.at(s)) is not None and not is_filler(ins)}
 
 
-def discover(image, seeds=(), text='.text', not_starts=frozenset()):
-    """{start: Function} for the code section text (a name or a Section).
-    seeds are known starts; not_starts are addresses that are never taken
-    for starts, whatever points at them or seeds them."""
-    section = text if isinstance(text, Section) else image.section(text)
-    code = _Code(section, image.section_bytes(section))
-    # Strong starts are certain; weak ones are guesses (a 16-aligned value in
-    # data or an immediate), and are dropped when they fall inside a function
-    # traced from a strong start, which is how mid-instruction bytes show up.
-    calls, immediates, pushes = _sweep_starts(code)
-    rejected = set(not_starts)  # guesses found not to be code, never guessed again
-    # padding is not code: no start may begin at filler, except the entry and the seeds
-    strong = ({s for s in {image.entry} | set(seeds) if code.inside(s)} | _real(code, calls)) - rejected
-    weak = _real(code, immediates | _pointer_starts(image, code)) - rejected
-    starts, functions = set(), {}
-    _trace_all(code, set(strong), starts, functions, rejected)
+def _trace_guesses(code, weak, pushes, starts, functions, rejected):
     weak = sorted(weak - functions.keys())
     inside_strong = _inside_any(functions, weak)
     live, groups = [], {}  # guessed start -> the starts its tracing turned up
@@ -580,6 +555,26 @@ def discover(image, seeds=(), text='.text', not_starts=frozenset()):
         for start in sorted(found - functions.keys()):
             guess(start)
         fill_gaps()
+    return gap_memo
+
+
+def discover(image, seeds=(), text='.text', not_starts=frozenset()):
+    """{start: Function} for the code section text (a name or a Section).
+    seeds are known starts; not_starts are addresses that are never taken
+    for starts, whatever points at them or seeds them."""
+    section = text if isinstance(text, Section) else image.section(text)
+    code = _Code(section, image.section_bytes(section))
+    # Strong starts are certain; weak ones are guesses (a 16-aligned value in
+    # data or an immediate), and are dropped when they fall inside a function
+    # traced from a strong start, which is how mid-instruction bytes show up.
+    calls, immediates, pushes = _sweep_starts(code)
+    rejected = set(not_starts)  # guesses found not to be code, never guessed again
+    # padding is not code: no start may begin at filler, except the entry and the seeds
+    strong = ({s for s in {image.entry} | set(seeds) if code.inside(s)} | _real(code, calls)) - rejected
+    weak = _real(code, immediates | _pointer_starts(image, code)) - rejected
+    starts, functions = set(), {}
+    _trace_all(code, set(strong), starts, functions, rejected)
+    gap_memo = _trace_guesses(code, weak, pushes, starts, functions, rejected)
     functions = dict(sorted(functions.items()))
     _clamp(functions)
     # a jump that a trace followed past the next function's start reaches code

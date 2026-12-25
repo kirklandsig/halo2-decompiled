@@ -1,17 +1,14 @@
 """Summarises functions whose status is near in config/functions.csv.
 
-No XBE and no SDK: the report is the csv alone. One summary line, then one
-line per source file (how many near functions, how many bytes), largest
-first. --list adds each function under its file, smallest first. A function
-is near only after it was built and compared, so it has a source file; a row
-without one is grouped under "-".
-
-Only the va, size, status and source columns are read.
-
-    python tools/near.py [--list] [--csv config/functions.csv]
+Run python tools/matching/near.py [--list] to print totals by source file
+and optionally each function. No build or retail image is needed.
 """
 import argparse
 import sys
+from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from inventory import read_rows
 from xbe import FUNCTIONS_CSV
@@ -44,7 +41,7 @@ def _n(n, word):
 
 
 def format_report(found, groups, list_functions=False):
-    """The text near.py prints. Ends with a newline."""
+    """The text tools/matching/near.py prints. Ends with a newline."""
     nbytes = sum(int(r['size']) for r in found)
     lines = [f'near {_n(len(found), "function")}, {nbytes} bytes, {_n(len(groups), "source file")}']
     for source, size, group in groups:

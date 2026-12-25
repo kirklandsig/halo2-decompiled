@@ -1,12 +1,7 @@
-"""Where the game's variables are in the retail image.
+"""Resolve retail addresses of globals for the checker and port linker.
 
-config/globals.csv has a row for each variable whose address is known and whose
-name in src/ does not say it: address (hex), name and, where somebody wrote it
-down, what the variable holds, lowest address first. A
-variable nobody has named yet is called g_<address> in src/ and needs no row.
-check.py reads the addresses to verify the fields of a matching function that
-refer to a variable; the port's link tools read them to find what lies beside
-what in the console's image."""
+read_globals reads config/globals.csv. global_address also recognizes g_<hex>.
+"""
 import csv
 import os
 import re

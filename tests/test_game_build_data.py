@@ -1,7 +1,7 @@
 import csv
 import struct
 
-from game_build import GameData, PointerResult, compare_global
+from game_build_data import GameData, PointerResult, compare_global
 from linkmap import LinkMap
 from pe import Pe
 from xbe import Section
@@ -36,7 +36,7 @@ def test_pointer_uses_the_named_offset_or_the_whole_literal():
     literal = 'ab\0'.encode('utf-16le')
     ours = image(0x400000, bytes(16) + literal + bytes(10))
     retail = image(0x10000, bytes(8) + literal + 'xb\0'.encode('utf-16le'))
-    data = GameData(ours, symbols, retail, set(), [])
+    data = GameData(ours, symbols, retail, set(), [], {})
     assert data.pointer(0x400002, 0x10002) == ('name', 'right')
     assert data.pointer(0x400002, 0x10003) == ('name', 'wrong')
     assert data.pointer(0x400005, 0x10005) == ('unknown', 'unverified')
@@ -55,7 +55,7 @@ def test_vtable_checks_folded_slot_targets_and_keeps_unplaced_slots_unverified()
     ours = image(0x400000, bytearray(struct.pack('<II', 0x400010, 0x400010)) + bytes(24),
                  [0x400000, 0x400004])
     retail = image(0x10000, struct.pack('<IIII', 0x10100, 0x10110, 0x10100, 0))
-    data = GameData(ours, symbols, retail, {0x10100, 0x10110}, [])
+    data = GameData(ours, symbols, retail, {0x10100, 0x10110}, [], {})
     assert data.pointer(0x400000, 0x10000) == ('vtable followed by function', 'right')
     assert data.pointer(0x400004, 0x10008) == ('vtable', 'right')
     assert data.pointer(0x400000, 0x10008) == ('vtable', 'wrong')
@@ -70,7 +70,7 @@ def test_report_measures_extra_copies_and_counts_each_retail_address_once(tmp_pa
  0001:00000004 ?g_10000@@3EA 00400004 b.obj
  0001:00000008 ?g_10008@@3AAEA 00400008 b.obj
 ''')
-    data = GameData(image(0x400000, b'abcd' + bytes(12)), symbols, image(0x10000, b'a' + bytes(15)), set(), [])
+    data = GameData(image(0x400000, b'abcd' + bytes(12)), symbols, image(0x10000, b'a' + bytes(15)), set(), [], {})
     path = tmp_path / 'data.tsv'
     summary = data.write_report(path)
     assert '1 globals, same=1 (1 B)' in summary
@@ -78,3 +78,15 @@ def test_report_measures_extra_copies_and_counts_each_retail_address_once(tmp_pa
     with path.open() as f:
         rows = list(csv.DictReader(f, delimiter='\t'))
     assert [(r['starting value'], r['extra copy']) for r in rows] == [('same', '0'), ('zero', '1'), ('reference', '0')]
+
+
+def test_report_finds_a_named_global_by_the_table(tmp_path):
+    symbols = LinkMap('''
+ 0001:00000000 00000010H .data DATA
+ 0001:00000000 ?g_player_count@@3JA 00400000 a.obj
+ 0001:00000004 ?g_not_in_the_table@@3JA 00400004 a.obj
+''')
+    data = GameData(image(0x400000, b'abcd' + bytes(12)), symbols, image(0x10000, b'abce' + bytes(12)), set(), [],
+                    {'g_player_count': 0x10000})
+    assert data.addresses == {'?g_player_count@@3JA': 0x10000}
+    assert '1 globals, same=0 (0 B), differs=1 (4 B)' in data.write_report(tmp_path / 'data.tsv')

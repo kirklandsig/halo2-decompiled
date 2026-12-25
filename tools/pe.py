@@ -1,3 +1,7 @@
+"""Read a linked PE image with Pe(path).
+
+The checker and game build use its virtual addresses, sections and relocations.
+"""
 import struct
 
 from xbe import Section, Xbe

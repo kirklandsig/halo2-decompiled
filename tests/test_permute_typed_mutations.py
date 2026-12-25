@@ -1,0 +1,252 @@
+import random
+
+import pytest
+
+import build
+from matching.permute import context, helpers, mutations, typed_mutations
+from permute_samples import HEADER, PARAMS, body, outputs, parses, rng, sample_context
+
+
+def test_mutate_favours_the_edits_that_worked_before():
+    body = '\n\tlong a = 1;\n\tlong b = 2;\n\tx = a + b;\n\tf(a, b);\n'
+    firsts = [typed_mutations.mutate(body, random.Random(s), count=1) for s in range(300)]
+    swapped = sum(1 for out in firsts if out is not None and 'f(b, a);' in out)
+    assert swapped > 300 * 0.25
+
+
+def test_mutate_is_deterministic_and_valid_looking():
+    b = body()
+    first = [typed_mutations.mutate(b, random.Random(7)) for _ in range(3)]
+    assert first[0] == first[1] == first[2] and first[0] != b
+    for seed in range(30):
+        out = typed_mutations.mutate(b, random.Random(seed))
+        # A parenthesised expression replaced by a temporary drops its brackets
+        # (mut_introduce_temp): the code's brackets need only balance, and a
+        # brace in a comment or string is not a bracket.
+        if out is not None:
+            code = mutations._code_only(out)
+            assert code.count('{') == code.count('}') and code.count('(') == code.count(')')
+
+
+# (mutation, body, the results it must give): each body is valid C++ in
+# long f(s_thing *thing, long index, short count) after HEADER, and so is each result
+CASES = [
+    (typed_mutations.mut_reorder_fields, '\n\tthing->value = 0;\n\tthing->count = 1;\n\treturn 0;\n',
+     {'\n\tthing->count = 1;\n\tthing->value = 0;\n\treturn 0;\n'}),
+    (typed_mutations.mut_move_statement, '\n\tthing->value = 0;\n\tthing->count = 1;\n\tindex = 2;\n\treturn 0;\n',
+     {'\n\tthing->count = 1;\n\tindex = 2;\n\tthing->value = 0;\n\treturn 0;\n',
+      '\n\tindex = 2;\n\tthing->value = 0;\n\tthing->count = 1;\n\treturn 0;\n'}),
+    (typed_mutations.mut_hoist_argument, '\n\tstore(thing->value, index != 0);\n\treturn 0;\n',
+     {'\n\tlong tmp0 = thing->value;\n\tstore(tmp0, index != 0);\n\treturn 0;\n',
+      '\n\tbool tmp0 = index != 0;\n\tstore(thing->value, tmp0);\n\treturn 0;\n'}),
+    (typed_mutations.mut_hoist_argument, '\n\tif (index)\n\t\tstore(helper(index, count), true);\n\treturn 0;\n',
+     {'\n\tif (index)\n\t{\n\t\tlong tmp0 = helper(index, count);\n\t\tstore(tmp0, true);\n\t}\n\treturn 0;\n'}),
+    (typed_mutations.mut_inline_local, '\n\tshort s = thing->count;\n\tstore(s, true);\n\treturn 0;\n',
+     {'\n\tstore(thing->count, true);\n\treturn 0;\n'}),
+    (typed_mutations.mut_inline_local, '\n\tshort s = thing->value;\n\tstore(s, true);\n\treturn 0;\n',
+     {'\n\tstore((short)thing->value, true);\n\treturn 0;\n'}),
+    (typed_mutations.mut_cache_field,
+     '\n\tstore(thing->value, true);\n\tstore(thing->value + 1, false);\n\tthing->value = 0;\n\treturn thing->value;\n',
+     {'\n\tlong tmp0 = thing->value;\n\tstore(tmp0, true);\n\tstore(tmp0 + 1, false);\n\tthing->value = 0;\n'
+      '\treturn thing->value;\n'}),
+    (typed_mutations.mut_uncache_field, '\n\tword flags = thing->flags;\n\tif (flags & 1)\n\t\tstore(index, (flags & 2) != 0);\n'
+                                '\treturn 0;\n',
+     {'\n\tif (thing->flags & 1)\n\t\tstore(index, (thing->flags & 2) != 0);\n\treturn 0;\n'}),
+    (typed_mutations.mut_zero_compare, '\n\tif (index && !count)\n\t\treturn 1;\n\treturn 0;\n',
+     {'\n\tif (index != 0 && !count)\n\t\treturn 1;\n\treturn 0;\n',
+      '\n\tif (index && count == 0)\n\t\treturn 1;\n\treturn 0;\n'}),
+    (typed_mutations.mut_zero_compare, '\n\tif (index != 0 || (count & 3) == 0)\n\t\treturn 1;\n\treturn 0;\n',
+     {'\n\tif (index || (count & 3) == 0)\n\t\treturn 1;\n\treturn 0;\n',
+      '\n\tif (index != 0 || !(count & 3))\n\t\treturn 1;\n\treturn 0;\n'}),
+    (typed_mutations.mut_zero_compare, '\n\tbool ok = test(index);\n\tthing->ready = test(count) != 0;\n\treturn ok;\n',
+     {'\n\tbool ok = test(index) != 0;\n\tthing->ready = test(count) != 0;\n\treturn ok;\n',
+      '\n\tbool ok = test(index);\n\tthing->ready = test(count);\n\treturn ok;\n'}),
+    (typed_mutations.mut_early_return, '\n\tlong result = 0;\n\tif (index)\n\t{\n\t\tresult = 1;\n\t}\n\treturn result;\n',
+     {'\n\tlong result = 0;\n\tif (index)\n\t{\n\t\treturn 1;\n\t}\n\treturn result;\n'}),
+    (typed_mutations.mut_early_return, '\n\tlong result;\n\tif (index)\n\t{\n\t\tresult = 1;\n\t\tgoto done;\n\t}\n\tresult = 2;\n'
+                               'done:\n\treturn result;\n',
+     {'\n\tlong result;\n\tif (index)\n\t{\n\t\treturn 1;\n\t}\n\tresult = 2;\ndone:\n\treturn result;\n',
+      '\n\tlong result;\n\tif (index)\n\t{\n\t\tresult = 1;\n\t\tgoto done;\n\t}\n\treturn 2;\ndone:\n\treturn result;\n'}),
+    (typed_mutations.mut_early_return, '\n\tlong result = 0;\n\tif (index)\n\t{\n\t\treturn 1;\n\t}\n\tresult = 2;\n\treturn result;\n',
+     {'\n\tlong result = 0;\n\tif (index)\n\t{\n\t\tresult = 1;\n\t}\n\telse\n\t{\n\t\tresult = 2;\n\t}\n'
+      '\treturn result;\n',
+      '\n\tlong result = 0;\n\tif (index)\n\t{\n\t\treturn 1;\n\t}\n\treturn 2;\n\treturn result;\n'}),
+    (typed_mutations.mut_volatile_local, '\n\tlong a = index;\n\ts_point *p = thing->point;\n\treturn a + p->x;\n',
+     {'\n\tvolatile long a = index;\n\ts_point *p = thing->point;\n\treturn a + p->x;\n',
+      '\n\tlong a = index;\n\ts_point *volatile p = thing->point;\n\treturn a + p->x;\n'}),
+    # the local's own qualifier comes off; what a pointer points to stays volatile (mut_volatile_pointer's)
+    (typed_mutations.mut_volatile_local, '\n\tvolatile long a = index;\n\ts_point volatile *volatile p = 0;\n\treturn a;\n',
+     {'\n\tlong a = index;\n\ts_point volatile *volatile p = 0;\n\treturn a;\n',
+      '\n\tvolatile long a = index;\n\ts_point volatile *p = 0;\n\treturn a;\n'}),
+    (typed_mutations.mut_retype_wide, '\n\tshort s = count;\n\treturn s;\n',
+     {'\n\tword s = count;\n\treturn s;\n', '\n\tchar s = count;\n\treturn s;\n'}),
+    (typed_mutations.mut_retype_wide, '\n\tword w = count;\n\treturn w;\n',
+     {'\n\tshort w = count;\n\treturn w;\n', '\n\tbyte w = count;\n\treturn w;\n', '\n\tdword w = count;\n\treturn w;\n'}),
+    (typed_mutations.mut_recast, '\n\treturn *(short *)&index;\n',
+     {'\n\treturn *(word *)&index;\n', '\n\treturn *(char *)&index;\n', '\n\treturn *(long *)&index;\n'}),
+    (typed_mutations.mut_redundant_cast, '\n\tstore((long)index, true);\n\treturn 0;\n', {'\n\tstore(index, true);\n\treturn 0;\n'}),
+    (typed_mutations.mut_redundant_cast, '\n\tstore(index, true);\n\treturn 0;\n', {'\n\tstore((long)index, true);\n\treturn 0;\n'}),
+    (typed_mutations.mut_do_while, '\n\twhile (index > 0)\n\t{\n\t\tindex--;\n\t}\n\treturn index;\n',
+     {'\n\tif (index > 0)\n\t{\n\t\tdo\n\t\t{\n\t\t\tindex--;\n\t\t} while (index > 0);\n\t}\n\treturn index;\n'}),
+    (typed_mutations.mut_single_exit, '\n\tif (index)\n\t\treturn 1;\n\treturn index + 2;\n',
+     {'\n\tlong result;\n\tif (index)\n\t\treturn 1;\n\tresult = index + 2;\n\treturn result;\n'}),
+    (helpers.mut_inline_helper, '\n\treturn doubled(index) + has_flags(thing, 4);\n',
+     {'\n\treturn ((long)(((long)index) + ((long)index))) + has_flags(thing, 4);\n',
+      '\n\treturn doubled(index) + ((bool)((((s_thing *)thing)->flags & ((word)4)) != 0));\n'}),
+    # the argument keeps the conversion to the parameter's type (here the truncation to short)
+    (helpers.mut_inline_helper, '\n\treturn twice(index);\n', {'\n\treturn ((long)(((short)index) + ((short)index)));\n'}),
+    # a parameter named like a member: only the parameter is replaced, not '->flags'
+    (helpers.mut_inline_helper, '\n\treturn any_flags(thing, 4);\n',
+     {'\n\treturn ((bool)((((s_thing *)thing)->flags & ((word)4)) != 0));\n'}),
+    # an unused parameter whose argument is a name: nothing is lost
+    (helpers.mut_inline_helper, '\n\treturn first(index, count);\n', {'\n\treturn ((long)(((long)index)));\n'}),
+    # a PRIVATE helper (file-local, defined empty) is inlined too
+    (helpers.mut_inline_helper, '\n\treturn halved(index);\n', {'\n\treturn ((real)(((real)index) * 0.5f));\n'}),
+    # 'v>limit' reads limit (once), though '>' comes right before it
+    (helpers.mut_inline_helper, '\n\treturn above(index, helper(index, count));\n',
+     {'\n\treturn ((bool)(((long)index)>((long)(helper(index, count)))));\n'}),
+    # a pointer alias of a parameter, read through '*'; a reference to a field; a pointer to a field, passed on
+    (typed_mutations.mut_remove_alias, '\n\tlong const *reference = &index;\n\tif (*reference != NONE)\n\t\treturn helper(*reference, count);\n\treturn 0;\n',
+     {'\n\tif (index != NONE)\n\t\treturn helper(index, count);\n\treturn 0;\n'}),
+    (typed_mutations.mut_remove_alias, '\n\ts_thing *const *reference = &thing;\n\treturn helper((*reference)->value, count);\n',
+     {'\n\treturn helper(thing->value, count);\n'}),
+    # 'if (*value)': the if's own parentheses stay
+    (typed_mutations.mut_remove_alias, '\n\tlong *value = &thing->value;\n\tif (*value)\n\t\treturn 1;\n\treturn 0;\n',
+     {'\n\tif (thing->value)\n\t\treturn 1;\n\treturn 0;\n'}),
+    # a subscript on a field is a load, so the call blocks; the reference case stays
+    (typed_mutations.mut_remove_alias, '\n\ts_point &point = thing->point[0];\n\tstore(point.x, true);\n\treturn point.y;\n',
+     set()),
+    (typed_mutations.mut_remove_alias, '\n\tlong *value = &thing->value;\n\tstore(*value, true);\n\treturn helper(*value, 0);\n',
+     {'\n\tstore(thing->value, true);\n\treturn helper(thing->value, 0);\n'}),
+    # an existing helper's expression, in its operand order -> the helper; a macro both ways
+    (helpers.mut_existing_helper, '\n\tvector3f v;\n\treal d = v.i * v.i + v.j * v.j + v.k * v.k;\n\treturn (long)d;\n',
+     {'\n\tvector3f v;\n\treal d = dot3f(&v, &v);\n\treturn (long)d;\n'}),
+    (helpers.mut_existing_helper, '\n\treturn ((s_entry *)g_pool->data)[index & 0xffff].thing->value;\n',
+     {'\n\treturn ENTRY_GET(index)->value;\n'}),
+    (helpers.mut_existing_helper, '\n\treturn ENTRY_GET(index)->value;\n',
+     {'\n\treturn ((s_entry *)g_pool->data)[index & 0xffff].thing->value;\n'}),
+    # an existing helper's stores through its pointer parameters <-> the call
+    (helpers.mut_existing_helper, '\n\tvector3f v;\n\treal s = 2.0f;\n\tv.i = s * v.i;\n\tv.j = s * v.j;\n\tv.k = s * v.k;\n\treturn 0;\n',
+     {'\n\tvector3f v;\n\treal s = 2.0f;\n\tvector3f_scale(&v, s, &v);\n\treturn 0;\n'}),
+    (helpers.mut_existing_helper, '\n\tvector3f v;\n\tvector3f w;\n\treal s = 2.0f;\n\tvector3f_scale(&v, s, &w);\n\treturn 0;\n',
+     {'\n\tvector3f v;\n\tvector3f w;\n\treal s = 2.0f;\n\tw.i = s * v.i;\n\tw.j = s * v.j;\n\tw.k = s * v.k;\n\treturn 0;\n'}),
+    (typed_mutations.mut_test_field_bit, '\n\tif (thing->ready && !g_thing->ready)\n\t\treturn 1;\n\treturn 0;\n',
+     {'\n\tif (TEST_FIELD_BIT(thing->ready) && !g_thing->ready)\n\t\treturn 1;\n\treturn 0;\n',
+      '\n\tif (thing->ready && !TEST_FIELD_BIT(g_thing->ready))\n\t\treturn 1;\n\treturn 0;\n'}),
+    (typed_mutations.mut_test_field_bit, '\n\twhile (TEST_FIELD_BIT(thing->ready))\n\t\tindex++;\n\treturn index;\n',
+     {'\n\twhile (thing->ready)\n\t\tindex++;\n\treturn index;\n'}),
+    (typed_mutations.mut_name_test, '\n\tif (index > 0 && thing)\n\t\treturn 1;\n\treturn 0;\n',
+     {'\n\tbool test0 = index > 0 && thing;\n\tif (test0)\n\t\treturn 1;\n\treturn 0;\n'}),
+    (typed_mutations.mut_name_test, '\n\tbool test0 = index > 0;\n\tif (test0)\n\t{\n\t\treturn 1;\n\t}\n\treturn 0;\n',
+     {'\n\tif (index > 0)\n\t{\n\t\treturn 1;\n\t}\n\treturn 0;\n'}),
+    (typed_mutations.mut_narrow_scope, '\n\tlong total = 0;\n\tif (thing)\n\t{\n\t\ttotal = thing->value;\n\t\tindex = total;\n'
+     '\t}\n\treturn index;\n',
+     {'\n\tif (thing)\n\t{\n\t\tlong total = 0;\n\t\ttotal = thing->value;\n\t\tindex = total;\n\t}\n\treturn index;\n'}),
+]
+
+
+@pytest.mark.parametrize('mut, body, expected', CASES, ids=[f'{c[0].__name__}-{k}' for k, c in enumerate(CASES)])
+def test_typed_mutation_gives_the_intended_rewrites(mut, body, expected):
+    assert parses(body)
+    assert outputs(mut, body) == expected
+
+
+def test_typed_mutations_cover_every_one():
+    assert {c[0] for c in CASES} == set(typed_mutations.TYPED_MUTATIONS)
+    assert not set(typed_mutations.TYPED_MUTATIONS) & set(mutations.MUTATIONS)
+
+
+def test_do_while_round_trip():
+    body = '\n\twhile (index > 0)\n\t{\n\t\tindex--;\n\t}\n\treturn index;\n'
+    there = typed_mutations.mut_do_while(body, rng(), sample_context())
+    assert typed_mutations.mut_do_while(there, rng(), sample_context()) == body
+
+
+def test_typed_mutations_leave_alone_what_they_must():
+    ctx = sample_context()
+    # reads the field the other writes; two calls; pairs mut_reorder already takes
+    assert typed_mutations.mut_reorder_fields('\n\tthing->value = 0;\n\tindex = thing->value;\n', rng(), ctx) is None
+    assert typed_mutations.mut_reorder_fields('\n\tstore(thing->value, true);\n\tstore(thing->value, false);\n', rng(),
+                                      ctx) is None
+    assert typed_mutations.mut_reorder_fields('\n\tlong a = 1;\n\tlong b = 2;\n', rng(), ctx) is None
+    # the middle statement reads what the first writes, so neither end can pass it; two calls
+    assert typed_mutations.mut_move_statement('\n\tindex = 1;\n\tthing->value = index;\n\tindex = 2;\n', rng(), ctx) is None
+    assert typed_mutations.mut_move_statement('\n\tstore(index, true);\n\tthing->value = 0;\n\tstore(index, false);\n', rng(),
+                                      ctx) is None
+    # an argument whose type nothing declares, and trivial ones
+    assert typed_mutations.mut_hoist_argument('\n\tstore(unknown->field, true);\n', rng(), ctx) is None
+    assert typed_mutations.mut_hoist_argument('\n\tstore(index, true);\n', rng(), ctx) is None
+    # mut_inline_temp's own types
+    assert typed_mutations.mut_inline_local('\n\tlong t = index + 1;\n\treturn t;\n', rng(), ctx) is None
+    # a loop between the assignment and the return
+    assert typed_mutations.mut_early_return('\n\tlong result = 0;\n\twhile (index)\n\t{\n\t\tresult = 1;\n\t}\n'
+                                    '\treturn result;\n', rng(), ctx) is None
+    # a loop between the declaration and its uses would start the value again each time round; a use outside
+    assert typed_mutations.mut_narrow_scope('\n\tlong total = 0;\n\twhile (thing)\n\t{\n\t\ttotal += 1;\n\t}\n\treturn 0;\n',
+                                    rng(), ctx) is None
+    assert typed_mutations.mut_narrow_scope('\n\tlong total = 0;\n\tif (thing)\n\t{\n\t\ttotal = 1;\n\t}\n\treturn total;\n',
+                                    rng(), ctx) is None
+    # the one-statement body of an if: a declaration cannot go before it
+    assert typed_mutations.mut_name_test('\n\tif (thing)\n\t\tif (index > 0)\n\t\t\treturn 1;\n\treturn 0;\n', rng(),
+                                 ctx) is None
+    # a's address is taken, so only p can be volatile
+    assert typed_mutations.mut_volatile_local('\n\tlong a = 0;\n\tlong *p = &a;\n', rng(), ctx) == \
+        '\n\tlong a = 0;\n\tlong *volatile p = &a;\n'
+    # a local read once is the inline mutations' business
+    assert typed_mutations.mut_uncache_field('\n\tword flags = thing->flags;\n\treturn flags;\n', rng(), ctx) is None
+    # one exit already; the last return is a local (mut_early_return's case); a void function
+    assert typed_mutations.mut_single_exit('\n\treturn index + 2;\n', rng(), ctx) is None
+    assert typed_mutations.mut_single_exit('\n\tlong r = 0;\n\tif (index)\n\t\treturn 1;\n\treturn r;\n', rng(), ctx) is None
+    assert typed_mutations.mut_single_exit('\n\tif (index)\n\t\treturn 1;\n\treturn 2;\n', rng(),
+                                   context.Context(PARAMS, 'void', HEADER)) is None
+    # the last return the unbraced body of a while or an if: two statements would go there
+    assert typed_mutations.mut_single_exit('\n\tif (index)\n\t\treturn 1;\n\twhile (thing)\n\t\treturn thing->value;\n',
+                                   rng(), ctx) is None
+    assert typed_mutations.mut_single_exit('\n\tif (index)\n\t\treturn 1;\n\tif (thing)\n\t\treturn thing->value;\n',
+                                   rng(), ctx) is None
+    # no TEST_FIELD_BIT in the file, or a field that is not the whole condition
+    assert typed_mutations.mut_test_field_bit('\n\tif (thing->ready)\n\t\treturn 1;\n\treturn 0;\n', rng(),
+                                      context.Context(PARAMS, 'long', '')) is None
+    assert typed_mutations.mut_test_field_bit('\n\tif (thing->value > 2)\n\t\treturn 1;\n\treturn 0;\n', rng(), ctx) is None
+    # the macro is undone only where it is tested, not where its bool is stored
+    assert typed_mutations.mut_test_field_bit('\n\tlong n = TEST_FIELD_BIT(thing->count);\n\treturn n;\n', rng(), ctx) is None
+    # an alias stays when what it points at could move: its root or index written, the pointer itself moved,
+    # its address taken, a call between and a pointer loaded from memory in the chain; or when a const
+    # reference binds a converted copy, or the name is declared twice
+    assert typed_mutations.mut_remove_alias('\n\tlong *value = &thing->value;\n\tthing = g_thing;\n\treturn *value;\n', rng(), ctx) is None
+    # a subscript on a pointer field is a memory load: a call or a store in the range blocks it
+    assert typed_mutations.mut_remove_alias('\n\tlong *value = &thing->point[index].x;\n\tstore(1, true);\n\treturn *value;\n', rng(),
+                                    ctx) is None
+    assert typed_mutations.mut_remove_alias('\n\tlong *value = &thing->point[index].x;\n\tthing->point = g_thing->point;\n\treturn *value;\n',
+                                    rng(), ctx) is None
+    assert typed_mutations.mut_remove_alias('\n\tlong *value = &thing->point[index].x;\n\tindex++;\n\treturn *value;\n', rng(),
+                                    ctx) is None
+    assert typed_mutations.mut_remove_alias('\n\tlong *value = &thing->value;\n\tvalue++;\n\treturn *value;\n', rng(), ctx) is None
+    assert typed_mutations.mut_remove_alias('\n\tlong *value = &index;\n\tlong **at = &value;\n\treturn *value;\n', rng(), ctx) is None
+    assert typed_mutations.mut_remove_alias('\n\tlong *x = &thing->point->x;\n\tstore(1, true);\n\treturn *x;\n', rng(), ctx) is None
+    assert typed_mutations.mut_remove_alias('\n\tlong const &value = thing->count;\n\treturn value;\n', rng(), ctx) is None
+    assert typed_mutations.mut_remove_alias('\n\t{\n\t\tlong *v = &index;\n\t\tstore(*v, 1);\n\t}\n\tlong *v = &thing->value;\n'
+                                    '\treturn *v;\n', rng(), ctx) is None
+
+
+def test_a_declaration_in_a_switch_gets_braces():
+    body = '\n\tswitch (index)\n\t{\n\tcase 1:\n\t\tstore(thing->value, true);\n\t\tbreak;\n\t}\n\treturn 0;\n'
+    out = typed_mutations.mut_hoist_argument(body, rng(), sample_context())
+    assert out == ('\n\tswitch (index)\n\t{\n\tcase 1:\n\t{\n\t\tlong tmp0 = thing->value;\n\t\tstore(tmp0, true);\n'
+                   '\t}\n\t\tbreak;\n\t}\n\treturn 0;\n')
+
+
+def test_mutate_survives_bodies_the_typed_mutations_cannot_parse():
+    body = '\n\twhile (x) {\n\t\ty = (z;\n\tif (q) {\n'  # unbalanced
+    for seed in range(20):
+        typed_mutations.mutate(body, random.Random(seed), mutations=typed_mutations.TYPED_MUTATIONS, context=sample_context())
+
+
+@pytest.mark.sdk
+def test_typed_mutation_results_compile(xdk_dir, tmp_path):
+    """Every body and result in CASES compiles (cl /Zs) as a function after HEADER."""
+    bodies = {b for _, b, expected in CASES for b in [b, *expected]}
+    source = HEADER + ''.join(f'long f{k}({PARAMS})\n{{{b}}}\n\n' for k, b in enumerate(sorted(bodies)))
+    path = tmp_path / 'typed.cpp'
+    path.write_text(source)
+    build.run_tool('CL.Exe', ['/Zs', '/TP', str(path)], str(tmp_path), xdk_dir)

@@ -1,16 +1,7 @@
 """Find suspect D3D8 call targets in otherwise matched game functions.
 
-Run after a full tools/check.py build. --root selects the checkout containing
-the source, inventory and build outputs. RETAIL_XBE or --xbe selects the disc
-executable. Reads these inputs; never builds or changes the inventory.
-
-D3D8 is an LTCG library: its linked function bodies are available even where
-there is no COFF library signature. Compare a retail target's entire body to
-all compatible linked function extents, ignoring linked address fixups. Report
-only a unique linked address with at least 32 fixed bytes that differs from the
-actual destination; count independent matching source files as corroboration.
-This is candidate evidence: unmarked/folded functions,
-unidentified fixups and build-dependent code limit what it can establish.
+Run python tools/d3d_call_audit.py after a full check. Prints calls whose
+retail target uniquely matches a different linked body after masking fixups.
 """
 import argparse
 import json

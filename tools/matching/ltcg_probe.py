@@ -1,18 +1,17 @@
 """Measures link-time code generation (LTCG) in an XBE's .text.
 
-    python tools/ltcg_probe.py <default.xbe>
-
-Counts the direct call targets whose first instructions read eax, ebx, esi or
-edi (as data, not by saving them with push) before writing them. MSVC's
-standard conventions (cdecl, stdcall, fastcall, thiscall) never pass
-arguments in those registers; LTCG's custom conventions for internal
-functions do.
+Run python tools/matching/ltcg_probe.py FILE to count direct call targets
+that read nonstandard argument registers on entry.
 """
 import collections
 import sys
+from pathlib import Path
 
 from capstone import CS_ARCH_X86, CS_MODE_32, Cs
 from capstone import x86
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from xbe import load
 
@@ -43,7 +42,7 @@ def entry_register_args(md, code, va):
 
 def main():
     if len(sys.argv) != 2:
-        sys.exit('usage: python tools/ltcg_probe.py <default.xbe>')
+        sys.exit('usage: python tools/matching/ltcg_probe.py <default.xbe>')
     xbe = load(sys.argv[1])
     text = xbe.section('.text')
     code = xbe.section_bytes(text)
