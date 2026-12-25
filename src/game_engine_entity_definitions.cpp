@@ -7,7 +7,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "engine_peer.h"
-#include "object_types_21_1.h"
+#include "unit_player_and_surface_entities.h"
 #include "bitstream.h"
 #include "flags_writer.h"
 #include "game_engine_globals_update.h"
@@ -207,16 +207,14 @@ struct s_king_globals_update
 	word players_in_hill;
 };
 
-/* Territories: the number of the player who holds each territory, or -1. In spite of their names,
-   player_teams has the territory that each player stands in, or -1, and player_counts the player's progress
-   there, 0 to 63. */
+/* Each territory has an owner and each player has a territory and six bits of capture progress. */
 struct s_territories_globals_update
 {
 	s_game_engine_globals_update globals;
 	word unknown22;
-	long controller_indices[8];
-	char player_teams[16];
-	byte player_counts[16];
+	long owner_indices[8];
+	char player_territory_indices[16];
+	byte capture_progress[16];
 };
 
 /* Juggernaut: a bit for each player who is a juggernaut */
@@ -643,15 +641,15 @@ bool c_territories_globals_entity_definition::v14(long is_creation, long request
 			if (flags_writer_begin(&writer, 5, "territory-controller-indices-exist"))
 			{
 				for (long k = 0; k < 8; k++)
-					stream_write_checked(stream, update->controller_indices[k] + 1, 5);
+					stream_write_checked(stream, update->owner_indices[k] + 1, 5);
 			}
 			flags_writer_end(&writer);
 			for (long i = 0; i < 16; i++)
 			{
 				if (flags_writer_begin(&writer, i + 6, "territory-player-exist"))
 				{
-					stream_write_checked(stream, update->player_teams[i] + 1, 4);
-					stream_write_checked(stream, update->player_counts[i], 6);
+					stream_write_checked(stream, update->player_territory_indices[i] + 1, 4);
+					stream_write_checked(stream, update->capture_progress[i], 6);
 				}
 				flags_writer_end(&writer);
 			}
@@ -675,7 +673,7 @@ bool c_territories_globals_entity_definition::v15(long a, dword *flags, long c, 
 		long k = 0;
 		do
 		{
-			update->controller_indices[k] = bitstream_read_number(stream, 5) - 1;
+			update->owner_indices[k] = bitstream_read_number(stream, 5) - 1;
 			k++;
 		}
 		while (k < 8);
@@ -685,8 +683,8 @@ bool c_territories_globals_entity_definition::v15(long a, dword *flags, long c, 
 	{
 		if (stream_read_bit(stream))
 		{
-			update->player_teams[i] = (char)(bitstream_read_number(stream, 4) - 1);
-			update->player_counts[i] = (byte)bitstream_read_number(stream, 6);
+			update->player_territory_indices[i] = (char)(bitstream_read_number(stream, 4) - 1);
+			update->capture_progress[i] = (byte)bitstream_read_number(stream, 6);
 			read |= 1 << (i + 6);
 		}
 	}
@@ -885,7 +883,7 @@ void c_game_engine_statborg_entity_definition::v21(s_entity_slot *entity)
 // @retail 0x9ba90
 bool c_game_engine_statborg_entity_definition::v22(s_entity_slot *entity, long b, long c, long d, long e, long f)
 {
-	s_mp_globals *globals = g_multiplayer_match_state;
+	s_multiplayer_match_state *globals = g_multiplayer_match_state;
 	long id = NONE;
 	if (g_game_engine_table[globals->engine_index])
 		id = globals->statborg_entity_index;
@@ -1019,8 +1017,7 @@ bool c_game_engine_statborg_entity_definition::v15(long a, dword *flags, long c,
 	return result;
 }
 
-/* The rest serves the six game types. Most of it acts only while the match plays the game type of the
-   definition, which is when get_current_id of the current engine gives the definition's type. */
+/* Most callbacks run only when the active engine's simulation entity type matches this definition. */
 
 // Fills in the state that a new match starts with; c is its size.
 // @retail 0xa45e0
@@ -1030,10 +1027,10 @@ bool c_game_engine_entity_definition::v19(long a, long b, long c, void *data)
 	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long id = NONE;
 	if (manager)
-		id = manager->get_current_id();
+		id = manager->get_simulation_entity_type();
 	if (v0() == id)
 	{
-		g_game_engine_table[g_multiplayer_match_state->engine_index]->p44(c, (long)data);
+		g_game_engine_table[g_multiplayer_match_state->engine_index]->initialize_mode_state(c, (long)data);
 		peer_dispatch_done = true;
 	}
 	return peer_dispatch_done;
@@ -1047,10 +1044,10 @@ bool c_game_engine_entity_definition::v20(s_entity_slot *entity, long b, long c,
 	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long id = NONE;
 	if (manager)
-		id = manager->get_current_id();
+		id = manager->get_simulation_entity_type();
 	if (v0() == id)
 	{
-		g_game_engine_table[g_multiplayer_match_state->engine_index]->p45(b, c, (long)data);
+		g_game_engine_table[g_multiplayer_match_state->engine_index]->build_mode_update(b, c, (long)data);
 		result = true;
 	}
 	return result;
@@ -1063,7 +1060,7 @@ void c_game_engine_entity_definition::v21(s_entity_slot *entity)
 	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long id = NONE;
 	if (manager)
-		id = manager->get_current_id();
+		id = manager->get_simulation_entity_type();
 	if (v0() == id)
 	{
 		if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->globals_entity_index != NONE)
@@ -1082,9 +1079,9 @@ bool c_game_engine_entity_definition::v23(s_entity_slot *entity, long b, long c,
 	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long id = NONE;
 	if (manager)
-		id = manager->get_current_id();
+		id = manager->get_simulation_entity_type();
 	if (v0() == id)
-		result = g_game_engine_table[g_multiplayer_match_state->engine_index]->p46(b, c, (long)data);
+		result = g_game_engine_table[g_multiplayer_match_state->engine_index]->apply_mode_update(b, c, (long)data);
 	return result;
 }
 
@@ -1096,7 +1093,7 @@ bool c_game_engine_entity_definition::v25(s_entity_slot *entity)
 	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long id = NONE;
 	if (manager)
-		id = manager->get_current_id();
+		id = manager->get_simulation_entity_type();
 	if (v0() == id)
 	{
 		g_multiplayer_match_state->globals_entity_index = entity->id;
@@ -1127,7 +1124,7 @@ bool c_game_engine_entity_definition::v22(s_entity_slot *entity, long b, long c,
   identifier = g_multiplayer_match_state->globals_entity_index;
  long type = NONE;
  if (manager)
-  type = manager->get_current_id();
+  type = manager->get_simulation_entity_type();
  bool result = false;
  if (*(short *)entity->definition_index == type)
  {
@@ -1135,7 +1132,7 @@ bool c_game_engine_entity_definition::v22(s_entity_slot *entity, long b, long c,
    g_multiplayer_match_state->globals_entity_index = NONE;
   g_multiplayer_match_state->globals_entity_index = entity->id;
   if (d)
-   g_game_engine_table[g_multiplayer_match_state->engine_index]->p46(d, e, f);
+   g_game_engine_table[g_multiplayer_match_state->engine_index]->apply_mode_update(d, e, f);
   result = true;
  }
  return result;

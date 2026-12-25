@@ -51,7 +51,7 @@ long c_replication_entity_channel::v1(long observers, long max_count, void *outp
 								long item_size;
 								s_handle_peers *chain_peers = table;
 
-								chain_peers->owner->v3(handles[i], entries[handles[i] & 0x3ff].dirty_fields, observers, &item_priority, &item_size);
+								chain_peers->owner->creation_relevance(handles[i], entries[handles[i] & 0x3ff].dirty_fields, observers, &item_priority, &item_size);
 								if (item_priority > 0.0f)
 									priority = priority > item_priority ? priority : item_priority;
 								else
@@ -67,7 +67,7 @@ long c_replication_entity_channel::v1(long observers, long max_count, void *outp
 								continue;
 							type = 1;
 							handles_count = 1;
-							peers->owner->v3(handle, entries[index].dirty_fields, observers, &priority, &size);
+							peers->owner->creation_relevance(handle, entries[index].dirty_fields, observers, &priority, &size);
 						}
 					}
 					else if (entries[index].state == 3)
@@ -87,7 +87,7 @@ long c_replication_entity_channel::v1(long observers, long max_count, void *outp
 									real item_priority;
 									s_handle_peers *chain_peers = table;
 
-									chain_peers->owner->v9(handles[i], observers, &item_priority);
+									chain_peers->owner->deletion_relevance(handles[i], observers, &item_priority);
 									if (item_priority > 0.0f)
 										priority = priority > item_priority ? priority : item_priority;
 									else
@@ -102,7 +102,7 @@ long c_replication_entity_channel::v1(long observers, long max_count, void *outp
 									continue;
 								type = 2;
 								handles_count = 1;
-								peers->owner->v9(handle, observers, &priority);
+								peers->owner->deletion_relevance(handle, observers, &priority);
 								size = 0;
 							}
 						}
@@ -112,7 +112,7 @@ long c_replication_entity_channel::v1(long observers, long max_count, void *outp
 								continue;
 							type = 5;
 							handles_count = 1;
-							peers->owner->v8(handle, entries[index].dirty_fields, entries[index].last_send_time, observers, &priority,
+							peers->owner->update_relevance(handle, entries[index].dirty_fields, entries[index].last_send_time, observers, &priority,
 								&size);
 						}
 					}
@@ -152,7 +152,7 @@ bool replication_entity_replace_older(c_replication_entity_channel *self, long h
 			difference -= 16;
 		if ((difference >= 0 && difference < 4) || difference <= -4)
 		{
-			self->table->owner->v11(old_handle, handle, size, data);
+			self->table->owner->on_entity_replaced(old_handle, handle, size, data);
 			s_handle_peers *peers = self->table;
 			byte flags = peers->peers[old_handle & 0x3ff].flags;
 			if ((bool)((flags >> 3) & 1) || (flags & 0x10))
@@ -371,7 +371,7 @@ struct s_sender_request
 struct s_sender
 {
 	byte unknown00[0xc];
-	long player;
+	long view_index;
 	s_sender_request *requests;
 	long request_count;
 	s_sender_owner *owner;
@@ -410,7 +410,7 @@ void replication_event_channel_clear(s_sender *self)
 				{
 					s_sender_node *node = link->node;
 					s_sender_link *next = link->next;
-					node->done_mask &= ~(1 << self->player);
+					node->done_mask &= ~(1 << self->view_index);
 					free_block(link);
 					link = next;
 				}
@@ -428,7 +428,7 @@ void replication_event_channel_clear(s_sender *self)
 		do
 		{
 			s_sender_node *next = node->next;
-			dword mask = 1 << self->player;
+			dword mask = 1 << self->view_index;
 			if (node->active_mask & mask)
 			{
 				s_sender_owner *owner = self->owner;
@@ -711,7 +711,7 @@ void c_replication_entity_channel::v8(long handle, bool flag)
 						s_handle_peers *peers = table;
 						if (((s_handle_peer *)((byte *)peers->peers + offset))->mask == 0)
 						{
-							peers->owner->v12(item_handle);
+							peers->owner->free_entry(item_handle);
 							byte *flags = (byte *)peers->peers + offset;
 							*flags &= 0xfe;
 						}
@@ -796,7 +796,7 @@ long c_replication_entity_channel::v5(dword key, s_bitstream *stream, long max_b
 				{
 				case 1:
 				case 3:
-					error = table->owner->v1(item, &info.b[i], &info.c[i], 8, &produced, data.v, stream);
+					error = table->owner->read_creation(item, &info.b[i], &info.c[i], 8, &produced, data.v, stream);
 					break;
 				case 2:
 				case 4:
@@ -805,7 +805,7 @@ long c_replication_entity_channel::v5(dword key, s_bitstream *stream, long max_b
 					if (entries[index].handle == (long)item && entries[index].state == 3)
 					{
 						s_handle_peers *peers = table;
-						error = peers->owner->v6(item, info.c, 8, &produced, data.v, stream);
+						error = peers->owner->read_update(item, info.c, 8, &produced, data.v, stream);
 					}
 					else
 						error = 2;

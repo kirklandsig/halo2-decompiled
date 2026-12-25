@@ -22,20 +22,37 @@ CHECK_SIZE(s_player_profile_appearance, 0x10);
 /* A player profile (0x1e0 bytes). */
 struct s_player_profile
 {
-	byte unknown00[4];
-	dword flags;             /* bit 0 is set in default profiles and clear in a profile a player makes */
-	wchar_t name[32];
-	byte unknown48[0xec - 0x48];
-	long keys[4];            /* campaign map identifiers, NONE when empty */
-	dword type_flags;        /* bit 0 inverts the look; default type 1 sets it */
-	byte button_layout;
-	byte thumbstick_layout;
-	byte look_sensitivity;           /* 3 by default */
-	byte unknown103[0x118 - 0x103];
-	s_player_profile_appearance appearance;
-	byte unknown128[0x151 - 0x128];
-	byte subtitles;           /* 0 to 2; a larger value read from a file becomes 0 */
-	byte unknown152[0x1e0 - 0x152];
+	union
+	{
+		dword data[0x78];
+		struct
+		{
+			byte unknown00[4];
+			union
+			{
+				dword flags;
+				struct { dword is_default : 1; dword has_saved_campaign : 1; };
+			};
+			union { wchar_t name[32]; word name_words[32]; };
+			char short_name[16];
+			byte unknown058[0x5c - 0x58];
+			long last_campaign_level;
+			byte unknown060[0xe4 - 0x60];
+			long last_playlist_index;
+			byte unknown0e8[0xec - 0xe8];
+			long keys[4];            /* campaign map identifiers, NONE when empty */
+			dword type_flags;        /* bit 0 inverts the look; default type 1 sets it */
+			byte button_layout;
+			byte thumbstick_layout;
+			byte look_sensitivity;           /* 3 by default */
+			byte unknown103[0x118 - 0x103];
+			union { s_player_profile_appearance appearance; dword appearance_words[4]; };
+			byte unknown128[0x150 - 0x128];
+			bool appear_offline;
+			byte subtitles;           /* 0 to 2; a larger value read from a file becomes 0 */
+			byte unknown152[0x1e0 - 0x152];
+		};
+	};
 };
 CHECK_OFFSET(s_player_profile, name, 0x8);
 CHECK_OFFSET(s_player_profile, keys, 0xec);

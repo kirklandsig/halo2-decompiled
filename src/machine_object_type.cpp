@@ -34,9 +34,7 @@
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
 #endif
 
-/* The device fields end at offset 0x1cc, where the machine's own flags begin.
-   The position fields hold the device's power. The power fields hold its position,
-   from 0 for a closed door to 1 for a fully open door. */
+/* Device position runs from 0 for a closed door to 1 for a fully open door. */
 struct s_machine
 {
 	long definition_index;
@@ -72,12 +70,12 @@ struct s_machine
 	byte unknown10c[0x12a - 0x10c];
 	short animation_state_offset;
 	dword device_flags;
-	long position_group_index;
-	real position;
-	real position_velocity;
 	long power_group_index;
 	real power;
 	real power_velocity;
+	long position_group_index;
+	real position;
+	real position_velocity;
 	byte unknown148[0x18c - 0x148];
 	c_animation_channel channels[2];
 	dword flags;
@@ -219,7 +217,7 @@ static inline void flags_set_bit(dword *flags, long bit, bool value)
 		*flags &= ~(1 << bit);
 }
 
-PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool keyframed);
+PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool snap_immediately);
 PRIVATE void machine_release_rigid_bodies(long machine_index);
 
 // Translate the scenario flags to machine flags. Pathfinding policy 1 also looks up the
@@ -376,13 +374,13 @@ bool __stdcall machine_tick(long machine_index)
 
 	if (TEST_FIELD_BIT((machine->physical_state_flags >> 12) & 1))
 	{
-		if ((!(0.0001f > (real)fabs(machine->position)) || TEST_FIELD_BIT((machine->physical_state_flags >> 10) & 1)) &&
+		if ((!(0.0001f > (real)fabs(machine->power)) || TEST_FIELD_BIT((machine->physical_state_flags >> 10) & 1)) &&
 			machine->havok_component_index != NONE)
 		{
 			s_havok_component *component = havok_component_get(machine->havok_component_index);
 			real minimum = TEST_FIELD_BIT((machine->physical_state_flags >> 10) & 1) ? 1.0f : 0.0f;
 
-			havok_component_apply_phantom_forces(component, machine->position > minimum ? machine->position : minimum);
+			havok_component_apply_phantom_forces(component, machine->power > minimum ? machine->power : minimum);
 			changed = true;
 		}
 	}
@@ -398,19 +396,19 @@ bool __stdcall machine_tick(long machine_index)
 	{
 		// The gear's speed varies with the power supply. Each animation cycle runs from 0 to 1.
 		if (animated)
-			machine->channels[0].set_frame_ratio(machine->power);
-		machine->power_velocity = 0.0f;
+			machine->channels[0].set_frame_ratio(machine->position);
+		machine->position_velocity = 0.0f;
 
-		real velocity = (1.0f - machine->position) * definition->depowered_velocity +
-			definition->powered_velocity * machine->position;
+		real velocity = (1.0f - machine->power) * definition->depowered_velocity +
+			definition->powered_velocity * machine->power;
 
 		if (fabs(velocity) > 0.0001f)
 		{
-			machine->power += g_game_time_globals->rate * velocity;
-			if (machine->power >= 1.0f)
+			machine->position += g_game_time_globals->rate * velocity;
+			if (machine->position >= 1.0f)
 			{
 				// Finish the old cycle first so its last animation events still fire.
-				machine->power -= 1.0f;
+				machine->position -= 1.0f;
 				if (animated)
 				{
 					machine->channels[0].set_frame_ratio_and_advance(1.0f, state, object_play_animation_event, machine_index);
@@ -424,9 +422,9 @@ bool __stdcall machine_tick(long machine_index)
 				simulation_entity_mark_changed(current->replication_target_index, 0x400);
 			device_mark_moved(machine_index);
 			if (animated)
-				machine->channels[0].set_frame_ratio_and_advance(machine->power, state, object_play_animation_event, machine_index);
-			if (machine->power_group_index != NONE)
-				MACHINE_DEVICE_GROUP_GET(machine->power_group_index)->value = machine->power;
+				machine->channels[0].set_frame_ratio_and_advance(machine->position, state, object_play_animation_event, machine_index);
+			if (machine->position_group_index != NONE)
+				MACHINE_DEVICE_GROUP_GET(machine->position_group_index)->value = machine->position;
 			changed = true;
 		}
 	}
@@ -464,7 +462,7 @@ bool __stdcall machine_tick(long machine_index)
 				// units and bit 3 applies to units controlled by players.
 				if ((machine->flags & 4) || (machine->flags & 8) && ((s_unit_record *)unit)->controlling_player != NONE)
 				{
-					if (machine->power == 0.0f)
+					if (machine->position == 0.0f)
 					{
 						s_object_marker marker;
 						vector3f direction;
@@ -487,8 +485,8 @@ bool __stdcall machine_tick(long machine_index)
 
 			if (open)
 			{
-				if (machine->power_group_index != NONE)
-					device_group_request_value(machine->power_group_index, 1.0f);
+				if (machine->position_group_index != NONE)
+					device_group_request_value(machine->position_group_index, 1.0f);
 				// The -3 start offsets the three ticks between proximity checks.
 				machine->door_open_ticks = MACHINE_DOOR_OPEN_TICKS_DELAY;
 			}
@@ -497,13 +495,12 @@ bool __stdcall machine_tick(long machine_index)
 
 	if (definition->type == _machine_door)
 	{
-		// Despite its name, closed is true when the portals should be open.
-		bool closed = false;
+		bool portal_open = false;
 
-		if (machine->power_group_index != NONE)
+		if (machine->position_group_index != NONE)
 		{
-			closed = (machine->device_flags & 0x100) && MACHINE_DEVICE_GROUP_GET(machine->power_group_index)->value != 0.0f ||
-				machine->power != 0.0f;
+			portal_open = (machine->device_flags & 0x100) && MACHINE_DEVICE_GROUP_GET(machine->position_group_index)->value != 0.0f ||
+				machine->position != 0.0f;
 		}
 
 		// The open bit belongs to the portal. Each reference has its own sound obstruction
@@ -512,9 +509,9 @@ bool __stdcall machine_tick(long machine_index)
 		{
 			long portal_index = MACHINE_STRUCTURE_BSP->portal_references->portal_indices[(word)i];
 			real lower_bound = definition->obstruction_lower_bound;
-			real obstruction = (definition->obstruction_upper_bound - lower_bound) * machine->power + lower_bound;
+			real obstruction = (definition->obstruction_upper_bound - lower_bound) * machine->position + lower_bound;
 
-			if (closed)
+			if (portal_open)
 				MACHINE_PORTAL_BITS[portal_index >> 5] |= 1 << (portal_index & 0x1f);
 			else
 				MACHINE_PORTAL_BITS[portal_index >> 5] &= ~(1 << (portal_index & 0x1f));
@@ -522,12 +519,12 @@ bool __stdcall machine_tick(long machine_index)
 		}
 
 		// The close timer runs only while the door is fully open.
-		if (machine->power == 1.0f && !(machine->flags & 2) && g_current_game_options->mode != 4)
+		if (machine->position == 1.0f && !(machine->flags & 2) && g_current_game_options->mode != 4)
 		{
 			if ((real)++machine->door_open_ticks * g_game_time_globals->rate > definition->door_open_seconds &&
-				machine->power_group_index != NONE)
+				machine->position_group_index != NONE)
 			{
-				device_group_request_value(machine->power_group_index, 0.0f);
+				device_group_request_value(machine->position_group_index, 0.0f);
 			}
 			changed = true;
 		}
@@ -598,10 +595,9 @@ bool __stdcall machine_test_cluster_visibility(long machine_index, dword const *
 	return result;
 }
 
-/* Each keyframed body follows its first node. With keyframed set, the body stops and takes
-   the node's transform immediately. Otherwise its velocities carry it there in one tick. */
+/* Each body snaps to its first node or reaches it by velocity in one tick. */
 // @retail 0x115b10
-PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool keyframed)
+PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool snap_immediately)
 {
 	s_machine *machine = MACHINE_GET(machine_index);
 	s_physics_node_matrices matrices;
@@ -620,7 +616,7 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool keyframed)
 			short const *node_mapping =
 				(short const *)(*(byte **)(physics + 0x3c) + component->rigid_bodies[i].nodes[0] * 0x90);
 
-			if (keyframed)
+			if (snap_immediately)
 			{
 				havok_component_rigid_body_linear_velocity_set(i, component, g_real_math_zero_vector3d);
 				havok_component_rigid_body_angular_velocity_set(i, component, g_real_math_zero_vector3d);
@@ -636,7 +632,7 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool keyframed)
 			}
 		}
 	}
-	if (!keyframed)
+	if (!snap_immediately)
 		machine->flags |= 0x40;
 	else
 		machine->flags &= ~0x40;

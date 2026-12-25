@@ -41,7 +41,7 @@ struct s_hill_game_options_view
 short g_hill_available_count;
 short g_hill_available_indices[8];
 
-/* The original hill engine table starts at 0x45c878. Its first 29 slots correspond to v22 through v50. */
+/* The original hill engine table starts at 0x45c878. */
 c_hill_game_engine g_hill_engine;
 /* Startup puts this pointer in slot 4 of g_game_engine_table. */
 c_game_engine *g_game_engine_hill = &g_hill_engine;
@@ -78,7 +78,7 @@ long hill_choose_next(long excluded)
 // Clears the hill state at offset 0xfc in the match. Marker types 11 through 18 map to hill
 // indices 0 through 7. Each index enters the list once, in order of first appearance.
 // @retail 0x2bd140
-bool c_hill_game_engine::v23()
+bool c_hill_game_engine::initialize_for_map()
 {
 	s_palette_source_globals *globals = g_scenario;
 	byte *state = (byte *)g_multiplayer_match_state + 0xfc;
@@ -123,7 +123,7 @@ struct s_hill_move_state
 
 // Each round starts at hill zero. The move interval is in seconds, with zero for a fixed hill.
 // @retail 0x2bd200
-bool c_hill_game_engine::v25()
+bool c_hill_game_engine::prepare_round()
 {
 	s_hill_move_state *state = (s_hill_move_state *)g_hill_game_state;
 
@@ -135,7 +135,7 @@ bool c_hill_game_engine::v25()
 
 // Sends the opening announcement only to the player whose machine just became ready.
 // @retail 0x2bd260
-void c_hill_game_engine::v28(long a)
+void c_hill_game_engine::on_player_ready(long a)
 {
 	s_event event;
 
@@ -153,22 +153,21 @@ struct s_hill_player_iterator
 	long absolute_index;
 };
 
-/* Despite the helper's name, p27 returns true for enemies. */
-static inline bool game_engine_teams_friendly_2bd0(short team, short other_team)
+static inline bool hill_teams_are_hostile(short team, short other_team)
 {
 	bool result = false;
 	c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 
 	if (engine)
 	{
-		result = engine->p27(team, other_team);
+		result = engine->teams_are_hostile(team, other_team);
 	}
 	return result;
 }
 
 /* Draws the hill marker for this view. A local player with a unit also sees teammate markers. */
 // @retail 0x2bd820
-void c_hill_game_engine::v36(long local_player)
+void c_hill_game_engine::draw_player_hud(long local_player)
 {
 	long player_index = NONE;
 
@@ -192,7 +191,7 @@ void c_hill_game_engine::v36(long local_player)
 			{
 				long other = iterator.index;
 
-				if (other != player_index && !game_engine_teams_friendly_2bd0(iterator.player->team, player->team))
+				if (other != player_index && !hill_teams_are_hostile(iterator.player->team, player->team))
 				{
 					s_marker_list list;
 
@@ -209,7 +208,7 @@ void c_hill_game_engine::v36(long local_player)
 // The timer advances inside the hill and resets to zero outside it or when the game ends.
 // Clients (mode 4) keep it at zero and get the occupant mask from the host.
 // @retail 0x2bd2c0
-void c_hill_game_engine::v37(long player_index)
+void c_hill_game_engine::update_player(long player_index)
 {
 	s_hill_player_view *player = player_get_2bd0(player_index);
 
@@ -320,7 +319,7 @@ void hill_announce_control_change(long before_players, long after_players)
 
 // Only complete pairs of markers can form the closed ring, with at least two pairs required.
 // @retail 0x2bd240
-void c_hill_game_engine::v35(long unused)
+void c_hill_game_engine::draw_objective_markers(long unused)
 {
     long count = *(long *)((byte *)g_hill_game_state + 0x60);
     if (count >= 4 && !(count & 1))
@@ -330,7 +329,7 @@ void c_hill_game_engine::v35(long unused)
 // Scores the current occupants before moving the hill. The host marks changes to the player mask
 // with 0x40 and requests a hill update with 0x20 even if the timer finds no other hill.
 // @retail 0x2bd680
-void c_hill_game_engine::v40()
+void c_hill_game_engine::update()
 {
     if (!((s_hill_game_options_view *)g_current_game_options)->is_game_ending && g_current_game_options->mode != 4)
     {

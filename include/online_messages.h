@@ -6,12 +6,12 @@
 #include <xtl.h>
 #include <xonline.h>
 
-struct s_entry;
+struct s_online_message_entry;
 struct s_state_block;
 
 /* Copies all of the user's received messages into entries, which must have room for k_maximum_messages.
    The count that comes in is not looked at; it comes back as the number of messages, 0 without a logon. */
-void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entries, long *count);
+void __stdcall online_messages_enumerate(DWORD controller_index, s_online_message_entry *entries, long *count);
 
 /* Kind 1 accepts any message from the sender except a clan invitation. Kind 2 accepts any except a friend
    request. Kinds 3 and 4 both require a game invitation. */
@@ -25,7 +25,7 @@ void __fastcall online_message_delete(DWORD controller_index, DWORD message_id, 
 
 /* Starts reading the contents of a message, which also marks it as read. Returns the task (type 38), or
    NONE. */
-long __fastcall online_message_details(DWORD controller_index, const s_entry *entry);
+long __fastcall online_message_details(DWORD controller_index, const s_online_message_entry *entry);
 
 /* Reads one property of a message from its finished details task; online_message_get_details_tag lists the
    properties. If buffer is too small, too_small is set and required_size receives the size needed. */
@@ -42,8 +42,8 @@ void __fastcall online_message_block_set_text(s_state_block *block, const wchar_
 
 /* Attaches a voice recording: value210 is its size in bytes, value214 its address and value20c its
    duration in milliseconds. Recordings of 0x499a bytes or more are ignored. */
-void __fastcall online_message_block_set_values(
-	s_state_block *block, long value210, long value214, long value20c);
+void __fastcall online_message_block_set_voice(
+	s_state_block *block, long voice_size, long voice_recording, long voice_duration);
 
 /* Resets a message block and returns it to the user interface's heap, where it was allocated. */
 void __fastcall online_message_block_free(s_state_block *block);

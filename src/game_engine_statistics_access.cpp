@@ -16,7 +16,7 @@ bool game_engine_team_is_active(long team)
 
 	if (game_engine_is_team_variant() && team >= 0 && team < 8)
 	{
-		result = (game_engine_multiplayer_state()->team_mask & (1 << team)) != 0;
+		result = (game_engine_multiplayer_state()->participating_teams & (1 << team)) != 0;
 	}
 	return result;
 }

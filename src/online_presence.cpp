@@ -10,7 +10,7 @@
 #include "globals.h"
 #include "network_configuration_records.h"
 #include <wchar.h>
-#include "online_presence_cache.h"
+#include "online_clan_name_cache.h"
 #include "online_teams.h"
 #include "online_teams_enumerate.h"
 #include "player_slots.h"
@@ -26,7 +26,7 @@ void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *de
 // Reads the first clan as soon as the task is running or has succeeded, then tries the next queued user.
 // A failed task or an empty list leaves a cached answer with an empty name and a clan id of zero.
 // @retail 0x8bf70
-void presence_name_cache_update(s_presence_name_cache *cache)
+void clan_name_cache_update(s_clan_name_cache *cache)
 {
 	if (cache->task_index != NONE)
 	{
@@ -101,18 +101,18 @@ void presence_name_cache_update(s_presence_name_cache *cache)
 // lookup is queued. Otherwise an expired answer is queued for refresh, and a new user takes the oldest
 // free or completed entry if one is available. Queued and pending lookups return false.
 // @retail 0x8c150
-bool __stdcall presence_name_cache_find_team(void *cache, long allow_stale, unsigned __int64 *user_id,
+bool __stdcall clan_name_cache_find_team(void *cache, long allow_stale, unsigned __int64 *user_id,
 	void *name, unsigned __int64 *team_id)
 {
-	s_presence_name_cache_entry *entries = (s_presence_name_cache_entry *)cache;
+	s_clan_name_cache_entry *entries = (s_clan_name_cache_entry *)cache;
 	bool found = false;
 	bool result = false;
-	s_presence_name_cache_entry *oldest = 0;
+	s_clan_name_cache_entry *oldest = 0;
 	*(wchar_t *)name = 0;
 	long i = 0;
 	do
 	{
-		s_presence_name_cache_entry *entry = &entries[i];
+		s_clan_name_cache_entry *entry = &entries[i];
 		if ((!oldest || entry->time < oldest->time) && (entry->state == 3 || entry->state == 0))
 			oldest = entry;
 		if (user_id && *user_id == entry->user.qwUserID)

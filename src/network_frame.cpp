@@ -61,7 +61,7 @@ void __stdcall network_link_on_transport_shutdown(long unused)
 #include "simulation_view_records.h"
 
 struct s_network_message_gateway;
-struct c_entry_table;
+struct c_simulation_entity_database;
 s_network_message_gateway *g_network_out_of_band_sender;
 c_network_game_session *g_network_game_sessions;
 
@@ -83,7 +83,7 @@ void network_send_frame_updates(void)
    long state = world->state;
    // The overlapping tests for world state 4 match the original code.
    if (state && g_current_game_options && g_current_game_options->is_running && (state == 4 || state == 5) && state != 3 && state != 5)
-    entry_table_flush_updates((c_entry_table *)&world->distribution->replicated_entries);
+    entry_table_flush_updates((c_simulation_entity_database *)&world->distribution->replicated_entries);
   }
   network_link_update_connections(g_network_packet_transport);
   network_message_gateway_send_pending_messages(g_network_out_of_band_sender);

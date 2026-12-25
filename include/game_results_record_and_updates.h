@@ -6,8 +6,8 @@
 
 #include "base_definitions.h"
 
-struct s_input_record;
-struct s_input_update;
+struct s_game_results_snapshot;
+struct s_game_results_update;
 struct s_address_table;
 union point3f;
 
@@ -21,12 +21,12 @@ void __fastcall game_results_set_statistic(long a, long c, long b, long value);
 
 /* Includes the start time whenever present and the end time when final, even if unchanged. */
 void __stdcall game_results_build_update(
-	s_input_record const *previous, s_input_record const *current, s_input_update *update);
+	s_game_results_snapshot const *previous, s_game_results_snapshot const *current, s_game_results_update *update);
 
 /* Lists the players and the teams that took part, each best first. Both lists are empty until the results
    are final. */
 void __fastcall game_results_list_players_and_teams(
-	long *devices, long *device_count, long *entry_count, long *entries);
+	long *player_indices, long *player_count, long *team_count, long *team_indices);
 
 /* Finds the place of a machine in the results by its address, or -1. */
 long __fastcall game_results_find_machine(s_address_table *table, byte const *address);
@@ -49,7 +49,7 @@ void __fastcall game_results_finish_incomplete(void);
 
 /* Takes over a record received from the host as the results of this machine, and closes them once the
    host's are final. Final results are not changed any more. */
-void __fastcall game_results_load_snapshot(s_input_record *record);
+void __fastcall game_results_load_snapshot(s_game_results_snapshot *record);
 
 /* Stores the end time. If there is no host, the local machine becomes host if it is in the results. */
 void __fastcall game_results_set_end_time(void);

@@ -4,6 +4,9 @@
 // flares, sprites, light beams, placed models and quads, screen effects, interface quads and text, and it
 // holds the start and the end of the whole program.
 
+#include "shader_pass_state.h"
+#include "interface_rectangle.h"
+#include "bitmap_sequences.h"
 #include "filter_storage.h"
 #include "render_globals_definition.h"
 #include "x87_round.h"
@@ -417,25 +420,6 @@ bool texture_build_cubemap(long edge, short format, long levels, long usage_inde
 bool texture_build_volume(long usage_index, short format, long width, long height, long depth,
 	long levels, D3DVolumeTexture **out);
 
-/* A bitmap can come from a tag or be created at run time. */
-struct s_bitmap_element
-{
-	dword signature;
-	short width;
-	short height;
-	char depth;
-	byte more_flags;
-	short type;
-	short format;
-	word flags;
-	short registration_point[2];
-	short mipmap_count;
-	byte unknown16[0x50 - 0x16];
-	D3DResource *resource;
-	void *base_address;
-	byte unknown58[0x74 - 0x58];
-};
-
 // Creates an empty device texture for a bitmap: flat, volume or cube. Without a device it makes none and
 // still returns true.
 // @retail 0x1d000
@@ -725,8 +709,8 @@ bool texture_stage_bind_bitmap(short stage, s_bitmap_element *bitmap, real prior
     {
         long slot = stage;
         g_texture_stage_storage.textures[1][slot] = bitmap_get_texture_wait((s_bitmap_view *)bitmap, priority);
-        long width = *(short *)((byte *)bitmap + 4);
-        long height = *(short *)((byte *)bitmap + 6);
+        long width = bitmap->width;
+        long height = bitmap->height;
         g_texture_stage_dimensions.width[slot] = width;
         g_texture_stage_dimensions.height[slot] = height;
     }
@@ -769,7 +753,7 @@ void texture_stage_bind_typed_bitmap(short stage, long fallback, long tag, short
         if (*(long *)(group + 0x44) > 0)
         {
             s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, (short)(index % *(long *)(group + 0x44)));
-            if ((long)*(short *)((byte *)bitmap + 0xa) == fallback)
+            if ((long)bitmap->type == fallback)
             {
                 texture_stage_bind_bitmap(stage, bitmap, priority);
                 return;
@@ -802,11 +786,11 @@ bool texture_stage_try_typed_bitmap(short stage, long tag, long fallback, short 
             bitmap = bitmap_tag_get_bitmap(tag, (short)(index % *(long *)(group + 0x44)));
             if (bitmap_request_texture((s_bitmap_view *)bitmap, 0.0f))
             {
-                if (*(short *)((byte *)bitmap + 0xa) == fallback)
+                if (bitmap->type == fallback)
                 {
                     texture_stage_bind_bitmap(stage, bitmap, 0.0f);
-                    g_texture_stage_bitmap_width = *(short *)((byte *)bitmap + 4);
-                    g_texture_stage_bitmap_height = *(short *)((byte *)bitmap + 6);
+                    g_texture_stage_bitmap_width = bitmap->width;
+                    g_texture_stage_bitmap_height = bitmap->height;
                     goto done;
                 }
             }
@@ -824,8 +808,8 @@ bool texture_stage_try_typed_bitmap(short stage, long tag, long fallback, short 
         if (bitmap)
         {
             texture_stage_bind_bitmap(stage, bitmap, 0.0f);
-            g_texture_stage_bitmap_width = *(short *)((byte *)bitmap + 4);
-            g_texture_stage_bitmap_height = *(short *)((byte *)bitmap + 6);
+            g_texture_stage_bitmap_width = bitmap->width;
+            g_texture_stage_bitmap_height = bitmap->height;
         }
     }
 done:
@@ -876,12 +860,12 @@ bool texture_stage_bind_tag_bitmap(long tag, short index, short stage, real prio
         }
         if (group && *(long *)(group + 0x44) > 0)
         {
-            byte *bitmap = (byte *)bitmap_tag_get_bitmap(tag, index);
+            s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, index);
             if (bitmap)
             {
                 g_texture_stage_storage.textures[1][slot] = bitmap_get_texture_wait((s_bitmap_view *)bitmap, priority);
-                g_texture_stage_dimensions.width[slot] = *(short *)(bitmap + 4);
-                g_texture_stage_dimensions.height[slot] = *(short *)(bitmap + 6);
+                g_texture_stage_dimensions.width[slot] = bitmap->width;
+                g_texture_stage_dimensions.height[slot] = bitmap->height;
                 result = true;
             }
         }
@@ -1099,19 +1083,12 @@ dword *opacity_mask_for_value(real value)
 	return g_reset_storage.texture_masks[index];
 }
 
-struct s_shader_pixel_program_view
-{
-	byte field_0000[0x1424];
-	D3DPIXELSHADERDEF program;
-	bool changed;
-};
-
 // Sends the shader state's pixel program to the device and clears its changed mark.
 // @retail 0x1b050
-void shader_state_apply_pixel_program(s_shader_pixel_program_view *state)
+void shader_state_apply_pixel_program(s_render_reset_state *state)
 {
 	D3DDevice_SetPixelShaderProgram(&state->program);
-	state->changed = false;
+	state->program_changed = false;
 }
 
 // @retail 0x15180
@@ -2116,27 +2093,11 @@ void transparent_queue_add_object_callback(long first, long second, point3f cons
 }
 
 
-struct s_shader_constant_state
-{
-    byte unknown00[0x1630];
-    real constants[16][4];
-    long unknown1730;
-    dword changed;
-};
-
-struct s_shader_vertex_attributes_view
-{
-	byte unknown00[0x1530];
-	real values[16][4];
-	byte unknown1630[0x100];
-	dword changed;
-};
-
 // Sends the shader state's changed vertex attribute values to the device.
 // @retail 0x18d70
-void shader_state_apply_vertex_attributes(s_shader_vertex_attributes_view *state)
+void shader_state_apply_vertex_attributes(s_render_reset_state *state)
 {
-	dword remaining = state->changed;
+	dword remaining = state->changed_attributes;
 	while (remaining)
 	{
 		long index;
@@ -2148,15 +2109,15 @@ void shader_state_apply_vertex_attributes(s_shader_vertex_attributes_view *state
 		D3DDevice_SetVertexData4f(index, state->values[index][0], state->values[index][1],
 			state->values[index][2], state->values[index][3]);
 		remaining &= ~(1 << index);
-		state->changed &= ~(1 << index);
+		state->changed_attributes &= ~(1 << index);
 	}
 }
 
 // Sends the shader state's changed vertex constants to the device.
 // @retail 0x18e80
-void shader_state_apply_vertex_constants(s_shader_constant_state *state)
+void shader_state_apply_vertex_constants(s_render_reset_state *state)
 {
-    dword remaining = state->changed;
+    dword remaining = state->changed_constants;
     while (remaining)
     {
         long index;
@@ -2167,7 +2128,7 @@ void shader_state_apply_vertex_constants(s_shader_constant_state *state)
         }
         D3DDevice_SetVertexShaderConstantFast(index - 78, state->constants[index], 1);
         remaining &= ~(1 << index);
-        state->changed &= ~(1 << index);
+        state->changed_constants &= ~(1 << index);
     }
 }
 
@@ -3727,17 +3688,17 @@ void lens_flares_test_visibility()
 // @retail 0x13f10
 void back_buffer_swap(long bitmap_value, long front_value)
 {
-    byte *bitmap = (byte *)bitmap_value;
-    if (bitmap && *(void **)(bitmap + 0x54))
+    s_bitmap_element *bitmap = (s_bitmap_element *)bitmap_value;
+    if (bitmap && bitmap->base_address)
     {
         short_rectangle2d bounds = *(short_rectangle2d const *)&g_render_display_setup.screen_rectangles.a;
-        bounds.right = bounds.right > bounds.left + *(short *)(bitmap + 4) ?
-            bounds.left + *(short *)(bitmap + 4) : bounds.right;
-        bounds.bottom = bounds.bottom > bounds.top + *(short *)(bitmap + 6) ?
-            bounds.top + *(short *)(bitmap + 6) : bounds.bottom;
+        bounds.right = bounds.right > bounds.left + bitmap->width ?
+            bounds.left + bitmap->width : bounds.right;
+        bounds.bottom = bounds.bottom > bounds.top + bitmap->height ?
+            bounds.top + bitmap->height : bounds.bottom;
         long width = bounds.right - bounds.left;
         long height = bounds.bottom - bounds.top;
-        if ((*(short *)(bitmap + 0xc) == 11 || *(short *)(bitmap + 0xc) == 10) && *(short *)(bitmap + 0x14) == 0)
+        if ((bitmap->format == 11 || bitmap->format == 10) && bitmap->mipmap_count == 0)
         {
             D3DSurface *surface;
             if ((byte)front_value != 0)
@@ -3753,9 +3714,9 @@ void back_buffer_swap(long bitmap_value, long front_value)
                 byte *source = (byte *)((dword)locked.pBits | 0xf0000000);
                 if (source)
                 {
-                    long size = bitmap_format_bit_count(*(short *)(bitmap + 0xc)) * width / 8;
+                    long size = bitmap_format_bit_count(bitmap->format) * width / 8;
                     for (long y = 0; y < height; ++y)
-                        memcpy(bitmap_locate_pixel((s_bitmap_element *)bitmap, 0, 0, (short)y), source + y * locked.Pitch, size);
+                        memcpy(bitmap_locate_pixel(bitmap, 0, 0, (short)y), source + y * locked.Pitch, size);
                 }
             }
             if (surface) D3DResource_Release(surface);
@@ -5463,7 +5424,7 @@ __declspec(noinline) void immediate_primitive_end(void);
 // @retail 0x35b90
 void __stdcall interface_quad_set_material(void *material)
 {
-    byte *source = (byte *)material;
+    s_interface_quad_request *source = (s_interface_quad_request *)material;
     if (g_immediate_draw_active)
     {
         D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
@@ -5472,25 +5433,25 @@ void __stdcall interface_quad_set_material(void *material)
         g_immediate_draw_interrupted = true;
     }
     else g_immediate_draw_interrupted = false;
-    if (!source[0x97])
+    if (!source->preserve)
     {
         g_render_shader_state_dirty = true;
         shader_state_reset((s_render_reset_state *)g_reset_storage.data);
     }
     g_4c1a19 = false;
     if (g_frame_storage.mode != 0) return;
-    if (!source[0x97])
+    if (!source->preserve)
     {
         device_state_write_cached(D3DRS_COLORWRITEENABLE, 0x10101);
         device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
         device_state_write_cached(D3DRS_ZENABLE, 0);
         device_state_write_cached(D3DRS_ZBIAS, 0);
         device_state_write_cached(D3DRS_CULLMODE, 0x901);
-        render_state_set_blend_mode(*(short *)(source + 0x94));
+        render_state_set_blend_mode(source->blend_mode);
     }
     short width = (short)(g_frame_storage.right - g_frame_storage.left);
     short height = (short)(g_frame_storage.bottom - g_frame_storage.top);
-    real *offset = *(real **)(source + 4);
+    real *offset = source->offset;
     real x = offset ? offset[0] * 2.0f / width : 0.0f;
     real y = offset ? offset[1] * -2.0f / height : 0.0f;
     real inverse_x = 1.0f / width;
@@ -5512,42 +5473,42 @@ void __stdcall interface_quad_set_material(void *material)
     transform[13] = 0.0f;
     transform[14] = 0.0f;
     transform[15] = 1.0f;
-    transform[16] = *(real *)(source + 0x40);
-    transform[17] = *(real *)(source + 0x44);
+    transform[16] = source->transform_scale_x;
+    transform[17] = source->transform_scale_y;
     transform[18] = 0.0f;
     transform[19] = 1.0f;
     real constants[24];
-    constants[0] = *(real *)(source + 0x48);
-    constants[1] = *(real *)(source + 0x4c);
-    constants[2] = *(real *)(source + 0x50);
-    constants[3] = *(real *)(source + 0x54);
-    constants[4] = source[8] ? 1.0f : 0.0f;
-    constants[5] = source[8] ? 0.0f : 1.0f;
-    constants[6] = source[9] ? 1.0f : 0.0f;
-    constants[7] = source[9] ? 0.0f : 1.0f;
-    constants[8] = source[0xa] ? 1.0f : 0.0f;
-    constants[9] = source[0xa] ? 0.0f : 1.0f;
+    constants[0] = source->unknown48[0];
+    constants[1] = source->unknown48[1];
+    constants[2] = source->unknown48[2];
+    constants[3] = source->unknown48[3];
+    constants[4] = ((byte *)source)[8] ? 1.0f : 0.0f;
+    constants[5] = source->unknown08[0] ? 0.0f : 1.0f;
+    constants[6] = source->unknown08[1] ? 1.0f : 0.0f;
+    constants[7] = source->unknown08[1] ? 0.0f : 1.0f;
+    constants[8] = source->unknown08[2] ? 1.0f : 0.0f;
+    constants[9] = source->unknown08[2] ? 0.0f : 1.0f;
     {
-        real *coordinates = *(real **)(source + 0x1c);
+        real *coordinates = source->coordinates[0];
         constants[10] = coordinates ? coordinates[0] : 0.0f;
         constants[11] = coordinates ? coordinates[1] : 0.0f;
     }
     {
-        real *coordinates = *(real **)(source + 0x20);
+        real *coordinates = source->coordinates[1];
         constants[12] = coordinates ? coordinates[0] : 0.0f;
         constants[13] = coordinates ? coordinates[1] : 0.0f;
     }
     {
-        real *coordinates = *(real **)(source + 0x24);
+        real *coordinates = source->coordinates[2];
         constants[14] = coordinates ? coordinates[0] : 0.0f;
         constants[15] = coordinates ? coordinates[1] : 0.0f;
     }
-    constants[16] = *(real *)(source + 0x28);
-    constants[17] = *(real *)(source + 0x2c);
-    constants[18] = *(real *)(source + 0x30);
-    constants[19] = *(real *)(source + 0x34);
-    constants[20] = *(real *)(source + 0x38);
-    constants[21] = *(real *)(source + 0x3c);
+    constants[16] = source->shader_scale_x;
+    constants[17] = source->shader_scale_y;
+    constants[18] = source->unknown30[0];
+    constants[19] = source->unknown30[1];
+    constants[20] = source->unknown30[2];
+    constants[21] = source->unknown30[3];
     constants[22] = 0.0f;
     constants[23] = 0.0f;
     D3DDevice_SetVertexShaderConstant(81, transform, 5);
@@ -5555,18 +5516,18 @@ void __stdcall interface_quad_set_material(void *material)
     short stage = 0;
     do
     {
-        byte *bitmap = *(byte **)(source + 0xc + stage * 4);
+        s_bitmap_element *bitmap = source->bitmaps[stage];
         if (!bitmap) break;
         g_texture_stage_storage.textures[1][stage] = bitmap_get_texture_wait((s_bitmap_view *)bitmap, 0.0f);
-        int texture_width = *(short *)(bitmap + 4);
-        int texture_height = *(short *)(bitmap + 6);
+        int texture_width = bitmap->width;
+        int texture_height = bitmap->height;
         g_texture_stage_dimensions.width[stage] = texture_width;
         g_texture_stage_dimensions.height[stage] = texture_height;
-        sampler_state_write(stage, D3DTSS_ADDRESSU, source[0x18 + stage] ? 1 : 3);
-        sampler_state_write(stage, D3DTSS_ADDRESSV, source[0x18 + stage] ? 1 : 3);
-        sampler_state_write(stage, D3DTSS_MAGFILTER, source[0x96] ? 1 : 2);
-        sampler_state_write(stage, D3DTSS_MINFILTER, source[0x96] ? 1 : 2);
-        sampler_state_write(stage, D3DTSS_MIPFILTER, source[0x96] ? 1 : 2);
+        sampler_state_write(stage, D3DTSS_ADDRESSU, source->wrap[stage] ? 1 : 3);
+        sampler_state_write(stage, D3DTSS_ADDRESSV, source->wrap[stage] ? 1 : 3);
+        sampler_state_write(stage, D3DTSS_MAGFILTER, source->point_sampling ? 1 : 2);
+        sampler_state_write(stage, D3DTSS_MINFILTER, source->point_sampling ? 1 : 2);
+        sampler_state_write(stage, D3DTSS_MIPFILTER, source->point_sampling ? 1 : 2);
         sampler_state_write(stage, D3DTSS_MAXANISOTROPY, 0);
         sampler_state_write(stage, D3DTSS_MIPMAPLODBIAS, 0);
         sampler_state_write(stage, D3DTSS_MAXMIPLEVEL, 0);
@@ -5574,30 +5535,30 @@ void __stdcall interface_quad_set_material(void *material)
         sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
         ++stage;
     } while (stage < 3);
-    if (*(void **)(source + 0xc) && !source[0x97])
+    if (source->bitmaps[0] && !source->preserve)
     {
         memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
-        g_render_pixel_shader_definition.PSTextureModes = (((*(void **)(source + 0x14) != 0) << 5) |
-            (*(void **)(source + 0x10) != 0)) << 5 | (*(void **)(source + 0xc) != 0);
+        g_render_pixel_shader_definition.PSTextureModes = (((source->bitmaps[2] != 0) << 5) |
+            (source->bitmaps[1] != 0)) << 5 | (source->bitmaps[0] != 0);
         color4f colors[3];
         for (long i = 0; i < 3; ++i)
         {
-            color3f const *color = *(color3f **)(source + 0x58 + i * 8);
+            color3f const *color = source->colors[i].color;
             *(color3f *)&colors[i].red = color ? *color : *(color3f *)g_color_rgb_white;
         }
-        real *alpha = *(real **)(source + 0x84);
+        real *alpha = source->alphas[0];
         colors[0].alpha = alpha ? *alpha : 1.0f;
-        alpha = *(real **)(source + 0x88);
+        alpha = source->alphas[1];
         colors[1].alpha = alpha ? *alpha : 1.0f;
-        alpha = *(real **)(source + 0x8c);
+        alpha = source->alphas[2];
         colors[2].alpha = alpha ? *alpha : 1.0f;
         g_render_pixel_shader_definition.PSConstant0[0] = pack_color4f(&colors[0]);
         g_render_pixel_shader_definition.PSConstant1[0] = pack_color4f(&colors[1]);
         g_render_pixel_shader_definition.PSConstant0[1] = pack_color4f(&colors[2]);
-        g_render_pixel_shader_definition.PSConstant0[4] = pack_color4f((color4f *)(source + 0x70));
-        g_render_pixel_shader_definition.PSConstant0[5] = pack_color4f((color4f *)(source + 0x70));
-        g_render_pixel_shader_definition.PSConstant0[6] = pack_color4f((color4f *)(source + 0x70));
-        g_render_pixel_shader_definition.PSConstant0[7] = pack_color4f((color4f *)(source + 0x70));
+        g_render_pixel_shader_definition.PSConstant0[4] = pack_color4f((color4f *)&source->constant_color);
+        g_render_pixel_shader_definition.PSConstant0[5] = pack_color4f((color4f *)&source->constant_color);
+        g_render_pixel_shader_definition.PSConstant0[6] = pack_color4f((color4f *)&source->constant_color);
+        g_render_pixel_shader_definition.PSConstant0[7] = pack_color4f((color4f *)&source->constant_color);
         g_render_pixel_shader_definition.PSRGBOutputs[0] = 0x89;
         g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0x89;
         g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8010902;
@@ -5671,28 +5632,29 @@ void text_draw_characters(short_rectangle2d const *bounds, short_rectangle2d con
         wanted_clip.right = (short)right;
         wanted_clip.bottom = (short)bottom;
     }
-    byte material[0x98];
-    memset(material, 0, sizeof(material));
-    if (*((byte *)bitmap + 0xe) & 0x10)
+    s_bitmap_element *image = (s_bitmap_element *)bitmap;
+    s_interface_quad_request material;
+    memset(&material, 0, sizeof(material));
+    if (image->low_flags & 0x10)
     {
-        *(real *)(material + 0x40) = 1.0f;
-        *(real *)(material + 0x44) = 1.0f;
+        material.transform_scale_x = 1.0f;
+        material.transform_scale_y = 1.0f;
     }
     else
     {
-        *(real *)(material + 0x40) = 1.0f / *(short *)((byte *)bitmap + 4);
-        *(real *)(material + 0x44) = 1.0f / *(short *)((byte *)bitmap + 6);
+        material.transform_scale_x = 1.0f / image->width;
+        material.transform_scale_y = 1.0f / image->height;
     }
-    *(s_bitmap_view **)(material + 0xc) = bitmap;
-    *(real *)(material + 0x2c) = 1.0f;
-    *(real *)(material + 0x28) = 1.0f;
-    *(long *)(material + 0) = 0;
-    material[0x96] = 0;
-    *(word *)(material + 0x94) = 0;
-    material[0x97] = preserve;
-    if (color) *(void const **)(material + 0x58) = color;
-    if (shadow) *(void const **)(material + 0x5c) = shadow;
-    interface_quad_set_material(material);
+    material.bitmaps[0] = (s_bitmap_element *)bitmap;
+    material.shader_scale_y = 1.0f;
+    material.shader_scale_x = 1.0f;
+    material.signed_flags = 0;
+    material.point_sampling = 0;
+    material.unsigned_blend_mode = 0;
+    material.preserve = preserve;
+    if (color) material.colors[0].color = (color3f const *)color;
+    if (shadow) material.colors[0].shadow = shadow;
+    interface_quad_set_material(&material);
     text_layout_lines(text_draw_with_shadow, &wanted_bounds, position, &wanted_clip,
         (short)line_gap, scale, text);
     immediate_draw_resume();
@@ -6727,6 +6689,7 @@ PRIVATE __forceinline void interface_quad_set_render_states()
 // @retail 0x52040
 void __stdcall interface_quad_draw(void const *request, void const *vertices)
 {
+    s_interface_quad_request const *quad = (s_interface_quad_request const *)request;
     byte const *source = (byte const *)request;
     if (g_frame_storage.mode != 0) return;
     interface_quad_set_render_states();
@@ -6800,17 +6763,17 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
     short stage = 0;
     do
     {
-        byte *bitmap = *(byte **)(source + 0xc + stage * 4);
+        s_bitmap_element *bitmap = quad->bitmaps[stage];
         if (!bitmap) break;
         g_texture_stage_storage.textures[1][stage] = bitmap_get_texture_wait((s_bitmap_view *)bitmap, 0.0f);
-        int texture_height = *(short *)(bitmap + 6);
-        g_texture_stage_dimensions.width[stage] = *(short *)(bitmap + 4);
+        int texture_height = bitmap->height;
+        g_texture_stage_dimensions.width[stage] = bitmap->width;
         g_texture_stage_dimensions.height[stage] = texture_height;
-        sampler_state_write(stage, D3DTSS_ADDRESSU, source[0x18 + stage] ? 1 : 3);
-        sampler_state_write(stage, D3DTSS_ADDRESSV, source[0x18 + stage] ? 1 : 3);
-        sampler_state_write(stage, D3DTSS_MAGFILTER, source[0x96] ? 1 : 2);
-        sampler_state_write(stage, D3DTSS_MINFILTER, source[0x96] ? 1 : 2);
-        sampler_state_write(stage, D3DTSS_MIPFILTER, source[0x96] ? 1 : 2);
+        sampler_state_write(stage, D3DTSS_ADDRESSU, quad->wrap[stage] ? 1 : 3);
+        sampler_state_write(stage, D3DTSS_ADDRESSV, quad->wrap[stage] ? 1 : 3);
+        sampler_state_write(stage, D3DTSS_MAGFILTER, quad->point_sampling ? 1 : 2);
+        sampler_state_write(stage, D3DTSS_MINFILTER, quad->point_sampling ? 1 : 2);
+        sampler_state_write(stage, D3DTSS_MIPFILTER, quad->point_sampling ? 1 : 2);
         sampler_state_write(stage, D3DTSS_MAXANISOTROPY, 0);
         sampler_state_write(stage, D3DTSS_MIPMAPLODBIAS, 0);
         sampler_state_write(stage, D3DTSS_MAXMIPLEVEL, 0);

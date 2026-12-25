@@ -65,13 +65,12 @@ inline bool __stdcall vector3f_limit_length(vector3f *vector, real maximum)
 	return false;
 }
 
-// simulation_read_player_motion stores the forward axis in up and the up axis in forward.
 struct s_z_transform_state
 {
 	long identifier;
 	vector3f position;
-	vector3f up;
 	vector3f forward;
+	vector3f up;
 	vector3f linear_velocity;
 	vector3f angular_velocity;
 };
@@ -87,7 +86,7 @@ bool motion_state_is_valid(s_z_transform_state const *state)
 	{
 		if (vector3f_is_finite(&state->position))
 		{
-			if (vectors_are_orthonormal(&state->up, &state->forward))
+			if (vectors_are_orthonormal(&state->forward, &state->up))
 			{
 				if (vector3f_is_finite(&state->linear_velocity))
 				{

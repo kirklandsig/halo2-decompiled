@@ -15,9 +15,9 @@
 // @retail 0x24f0fc
 void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset, long count)
 {
-	if (!g_hud_tag_settings || list->label_index < 0 || list->label_index >= ((s_hud_marker_definitions *)g_hud_tag_settings)->label_count || !list->b1)
+	if (!g_hud_tag_settings || list->label_index < 0 || list->label_index >= g_hud_tag_settings->label_count || !list->b1)
 		return;
-	s_hud_marker_label_definition const *kind = &((s_hud_marker_definitions *)g_hud_tag_settings)->labels[list->label_index];
+	s_hud_marker_label_definition const *kind = &g_hud_tag_settings->labels[list->label_index];
 	if (kind->bitmap_index == NONE || kind->shader_index == NONE || kind->border_bitmap == NONE ||
 		placement->hidden || count == 0)
 		return;
@@ -34,7 +34,7 @@ void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placeme
 	rect.y1 = center.y + (placement->scale * 16.0f + 1.0f);
 	g_interface_draw_inputs.marker_color = *(color3f const *)&list->primary_color;
 	g_interface_draw_inputs.secondary_marker_color = *(point3f const *)&list->secondary_color;
-	g_interface_draw_inputs.value18 = 0.0f;
+	g_interface_draw_inputs.marker_input = 0.0f;
 	g_interface_draw_inputs.marker_fill_fraction = list->fill_fraction;
 	// The repeated test of hidden matches the original's code.
 	if (list->b0)

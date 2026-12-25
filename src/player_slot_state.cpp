@@ -44,53 +44,26 @@
 
 #define MAXIMUM_CONTROLLERS 4
 
-/* This view of s_player_profile_settings exposes the fields used here in the 0x1e0-byte profile. */
-struct s_player_profile
-{
-	dword flags;
-	dword is_default : 1;
-	dword has_saved_campaign : 1;
-	word name[32];
-	char short_name[16];
-	byte unknown058[0x5c - 0x58];
-	long last_campaign_level;
-	byte unknown060[0xe4 - 0x60];
-	long last_playlist_index;
-	byte unknown0e8[0xec - 0xe8];
-	long keys[4]; /* Each difficulty records the furthest level reached or NONE. */
-	byte unknown0fc[0x118 - 0xfc];
-	dword appearance[4];
-	byte unknown128[0x150 - 0x128];
-	bool appear_offline;
-	byte unknown151[0x1e0 - 0x151];
-};
+#include "player_profile_storage.h"
 
 /* The profile's controller settings start at slot offset 0x114. The rumble code treats flag1 as
-   disabling vibration. The invert and look_mode fields select the button and stick layouts. */
+   disabling vibration. */
 struct s_controller_settings
 {
 	dword invert_look : 1;
 	dword flag1 : 1;
 	dword invert_flight_controls : 1;
-	byte invert;
-	byte look_mode;
+	byte button_layout;
+	byte thumbstick_layout;
 	byte sensitivity;
 	byte unknown007;
 };
 
-/* The clan record occupies 0x6a2 bytes at offset 0x4e0. A zero user ID in xuid means no clan. */
-#pragma pack(push, 2)
-struct s_controller_identity
-{
-	XUID xuid;
-	byte data[0x20];
-	byte unknown2c[0x6a2 - 0x2c];
-};
-#pragma pack(pop)
+#include "local_clan_info.h"
 
 /* In each slot of g_player_slots, player_slots_update sets flag0 for a connected controller,
    flag1 and flag2 for its two memory units and flag3 when the player can talk. The active bit marks
-   online users and flag6 marks unsaved changes during play. The clan membership is in team_roster_entry. */
+   online users and flag6 marks unsaved changes during play. The clan membership is in clan_roster_entry. */
 struct s_controller
 {
 	dword flag0 : 1;
@@ -113,8 +86,8 @@ struct s_controller
 	bool has_new_messages;
 	byte unknown46e[2];
 	XONLINE_USER user;
-	s_controller_identity identity;
-	byte team_roster_entry[0xc14 - 0xb82];
+	s_local_clan_info clan;
+	byte clan_roster_entry[0xc14 - 0xb82];
 	long team_task;
 	long member_task;
 	word name[32];
@@ -212,14 +185,14 @@ struct s_profile_record
 {
 	word name[0x20];
 	dword appearance[4];
-	byte identity_data[0x20];
-	XUID identity_xuid;
+	byte clan_data[0x20];
+	XUID clan_xuid;
 	char team;
 	char handicap;
 	char value7e;
 	char value7f;
 	char has_reached_betrayal_limit;
-	char voice_setting;
+	char bungienet_user_level;
 	byte unknown82[2];
 	long value84;
 	short value88;
@@ -252,20 +225,20 @@ void player_slot_get_session_record(long index, dword *xuid, s_profile_record *r
 			player_configuration_reset(record);
 		}
 		unicode_string_copy(record->name, controller->name, 0x20);
-		memcpy(record->appearance, controller->profile.appearance, sizeof(record->appearance));
-		if (controller->identity.xuid.qwUserID != 0)
+		memcpy(record->appearance, controller->profile.appearance_words, sizeof(record->appearance));
+		if (controller->clan.xuid.qwUserID != 0)
 		{
-			record->identity_xuid = controller->identity.xuid;
-			memcpy(record->identity_data, controller->identity.data, sizeof(record->identity_data));
+			record->clan_xuid = controller->clan.xuid;
+			memcpy(record->clan_data, controller->clan.data, sizeof(record->clan_data));
 		}
 		else
 		{
-			memset(&record->identity_xuid, 0, sizeof(record->identity_xuid));
-			memset(record->identity_data, 0, sizeof(record->identity_data));
+			memset(&record->clan_xuid, 0, sizeof(record->clan_xuid));
+			memset(record->clan_data, 0, sizeof(record->clan_data));
 		}
 		record->handicap = (char)controller->handicap;
 		record->has_reached_betrayal_limit = controller->betrayal_limit_reached;
-		record->voice_setting = (char)controller->bungienet_user_level;
+		record->bungienet_user_level = (char)controller->bungienet_user_level;
 		team = controller->team;
 		if (team == NONE)
 		{
@@ -294,7 +267,7 @@ void player_slot_send_session_record(long index)
 		dword xuid[3];
 
 		player_slot_get_session_record(index, xuid, &record);
-		network_session_interface_set_user_properties(controller->session_user, index, (byte *)&record, voice_get_player_flags(index));
+		network_session_interface_set_user_properties(controller->session_user, index, (byte *)&record, voice_get_controller_voice_state(index));
 	}
 }
 
@@ -350,7 +323,7 @@ void player_slot_update_name(long index)
 	}
 	else if (TEST_FIELD_BIT(controller_get(index)->signed_in))
 	{
-		unicode_string_copy(controller->name, controller->profile.name, 0x20);
+		unicode_string_copy(controller->name, controller->profile.name_words, 0x20);
 	}
 	else
 	{
@@ -590,11 +563,9 @@ void player_slot_set_last_playlist(long index, long value)
 	}
 }
 
-// Builds what friends are told the slot's player is doing, and marks it to be sent if it changed. unknown08
-// is the multiplayer mode and unknown04 the lobby privacy of s_online_presence_source, which lists the
-// states.
+// Builds the presence update for friends and marks it for sending if it changed.
 // @retail 0x19034d
-void player_slot_set_presence(long index, long state, long unknown08, long unknown04, short minutes_a, short minutes_b)
+void player_slot_set_presence(long index, long state, long multiplayer_mode, long lobby_privacy, short minutes_a, short minutes_b)
 {
 	s_controller *controller = controller_get(index);
 
@@ -608,8 +579,8 @@ void player_slot_set_presence(long index, long state, long unknown08, long unkno
 		source.state = state;
 		source.minutes_a = minutes_a;
 		source.minutes_b = minutes_b;
-		source.multiplayer_mode = unknown08;
-		source.lobby_privacy = unknown04;
+		source.multiplayer_mode = multiplayer_mode;
+		source.lobby_privacy = lobby_privacy;
 		online_presence_build(built, &source);
 		if (memcmp(&controller->presence, built, sizeof(controller->presence)) != 0)
 		{
@@ -803,7 +774,7 @@ void player_slot_sign_in_profile(long controller, long profile_index)
 		s_screen_parameters parameters;
 
 		parameters.field_c = 0;
-		screen_parameters_initialize((s_message *)&parameters, 6, 0, 1 << controller, 3, 4, (long)online_open_account_picker);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 6, 0, 1 << controller, 3, 4, (long)online_open_account_picker);
 		parameters.load(&parameters);
 	}
 	else
@@ -877,8 +848,8 @@ void player_slot_refresh_clan(long index)
 		online_task_close(controller->member_task);
 		controller->member_task = NONE;
 	}
-	memset(&controller->identity, 0, sizeof(controller->identity));
-	memset(controller->team_roster_entry, 0, sizeof(controller->team_roster_entry));
+	memset(&controller->clan, 0, sizeof(controller->clan));
+	memset(controller->clan_roster_entry, 0, sizeof(controller->clan_roster_entry));
 	if (TEST_FIELD_BIT(controller_get(index)->active) && !player_slot_is_guest(index))
 	{
 		controller->team_task = online_teams_enumerate(index, online_user_get_xuid(&controller->user));
@@ -1186,14 +1157,14 @@ void player_slot_clear_online_user(long index)
 	controller->betrayal_limit_reached = false;
 	controller->has_new_messages = false;
 	memset(&controller->user, 0, sizeof(controller->user));
-	memset(&controller->identity, 0, sizeof(controller->identity));
-	memset(controller->team_roster_entry, 0, sizeof(controller->team_roster_entry));
+	memset(&controller->clan, 0, sizeof(controller->clan));
+	memset(controller->clan_roster_entry, 0, sizeof(controller->clan_roster_entry));
 	player_slot_dispose_online_tasks(index);
 	controller->notification_dirty = false;
 	memset(&controller->presence, 0, sizeof(controller->presence));
 	controller->has_session = false;
 	memset(controller->session_id, 0, sizeof(controller->session_id));
-	memcpy(controller->name, controller->profile.name, sizeof(controller->name));
+	memcpy(controller->name, controller->profile.name_words, sizeof(controller->name));
 }
 
 // Signs the slot out: clears its online user, session user, profile and name.
@@ -1289,8 +1260,8 @@ void player_slot_apply_gamepad_settings(long index)
 	horizontal_index = PIN(settings->sensitivity, 1, 10) - 1;
 	preferences.look_sensitivity_vertical = g_player_slot_vertical_sensitivity_table[vertical_index];
 	preferences.look_sensitivity_horizontal = g_player_slot_horizontal_sensitivity_table[horizontal_index];
-	preferences.stick_layout = settings->look_mode > 3 ? 3 : settings->look_mode;
-	switch (settings->invert)
+	preferences.stick_layout = settings->thumbstick_layout > 3 ? 3 : settings->thumbstick_layout;
+	switch (settings->button_layout)
 	{
 	case 1:
 		preferences.button_map[6] = 7;
@@ -1491,7 +1462,7 @@ void player_slot_update_friends_status(long index)
 	if (!player_slot_is_guest(index) && online_is_logged_on())
 	{
 		s_controller *controller = controller_get(index);
-		XNKID const *session_id = (XNKID const *)network_session_interface_get_data_4999();
+		XNKID const *session_id = (XNKID const *)network_session_interface_get_listing_id();
 		dword flags = !controller->profile.appear_offline;
 
 		if (!session_id)

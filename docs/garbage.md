@@ -60,7 +60,7 @@ Validation against upstream `c1bcd3c`:
 - No game runtime tests were run.
 
 The draft range claim was published before source. Only `src/garbage.cpp`
-and this document change. Upstream `object_list_update(long, bool, long)` is
+and this document change. Upstream `object_garbage_update(long, bool, long)` is
 reused unchanged; there are no new stubs, shared-header edits, changes to
 other files' flags, or committed inventory changes.
 

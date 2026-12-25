@@ -29,25 +29,25 @@ long g_saved_game_request_count;
 
 /* Fills the list and focuses the profile this controller used last. */
 // @retail 0x249fa3
-void c_profile_selection_list_base::v1()
+void c_profile_selection_list_base::initialize()
 {
 	g_profile_pending_delete_index = NONE;
 	profile_list_rebuild(this);
-	((c_widget *)this)->c_widget::v9();
+	((c_widget *)this)->c_widget::initialize();
 	profile_list_focus_preferred(this);
 }
 
 // @retail 0x249fc0
-void c_profile_selection_list_base::v2()
+void c_profile_selection_list_base::dispose()
 {
 	g_profile_pending_delete_index = NONE;
-	((c_widget *)this)->c_widget::v10();
+	((c_widget *)this)->c_widget::dispose();
 }
 
 /* Once saved game requests finish, refreshes the cached profiles. Rebuilds the list without losing
    focus when editing ends or the pending deletion clears. */
 // @retail 0x24a01f
-void c_profile_selection_list_base::v3()
+void c_profile_selection_list_base::update_tree()
 {
 	text_string_is_ready(g_profile_list_lowercase_letters, 1);
 	text_string_is_ready(g_gamertag_allowed_digits, 1);
@@ -63,7 +63,7 @@ void c_profile_selection_list_base::v3()
 		previous_edit_index = g_window_manager.profile_edit.profile_index;
 		v24();
 	}
-	((c_widget *)this)->c_widget::v11();
+	((c_widget *)this)->c_widget::update_tree();
 }
 
 /* online_find_automatic_signin_user sets this flag to prevent a second attempt. */

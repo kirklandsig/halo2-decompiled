@@ -6,7 +6,7 @@
 
 #include "base_definitions.h"
 
-struct s_dc_object;
+struct s_biped_creation_data;
 union vector3f;
 
 /* Forgets the last ground probe and the ground it found, because the structure is about to be unloaded. */
@@ -15,7 +15,7 @@ void __stdcall biped_on_bsp_unload(long index);
 /* Raises the spawn point by the collision radius along the up vector, for a biped that does not fly and
    whose origin is at the center of its collision shape instead of its bottom (bit 0 of the physics
    flags). */
-void __stdcall biped_offset_spawn_by_radius(s_dc_object *object);
+void __stdcall biped_offset_spawn_by_radius(s_biped_creation_data *creation_data);
 
 /* Takes the biped out of the count of active ragdolls. A ragdoll_state of 1 is a ragdoll that is still
    awake. */

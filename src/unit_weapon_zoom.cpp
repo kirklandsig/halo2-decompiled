@@ -18,7 +18,7 @@ struct s_zoom_unit
 	byte unknown000[0x13c];
 	long player_index;
 	byte unknown140[0x212 - 0x140];
-	char current_weapon_slot;
+	char current_weapon_index;
 	byte unknown213[0x218 - 0x213];
 	long weapon_indices[4];
 	byte unknown228[0x240 - 0x228];

@@ -226,7 +226,7 @@ void network_observer_send_message(s_network_observer *observer, long owner, lon
 			unsigned __int64 bit = (unsigned __int64)1 << message_type;
 			if (channel->message_mask & bit)
 				channel->message_mask &= ~bit;
-			unreliable_stream_queue_message(network_stream_get(connection->stream_index), message_type, message_size, message);
+			message_stream_queue_message(network_message_stream_get(connection->message_stream_index), message_type, message_size, message);
 		}
 	}
 }
@@ -234,7 +234,7 @@ void network_observer_send_message(s_network_observer *observer, long owner, lon
 // A true result tells the caller to defer the message. On an established connection,
 // a new message waits below 4 KiB of free space and a marked one waits below 12 KiB.
 // @retail 0x768b0
-bool network_observer_channel_ready(s_network_observer *observer, long owner, long channel_index, long message_type)
+bool network_observer_channel_must_wait(s_network_observer *observer, long owner, long channel_index, long message_type)
 {
 	s_network_observer_channel *channel = &observer->channels[channel_index];
 	bool result = false;
@@ -298,7 +298,7 @@ void network_observer_set_channel_state(s_network_observer *observer, long state
 // The bandwidth estimate needs both the peak and smoothed rates in bits per second.
 // The ratio is the fraction of completed measurement periods that were unconstrained.
 // @retail 0x75c80
-bool network_observer_get_bandwidth(s_network_observer *observer, long *value4e08, real *ratio, long *value4e0c)
+bool network_observer_get_bandwidth(s_network_observer *observer, long *peak_bandwidth, real *ratio, long *smoothed_bandwidth)
 {
 	bool result = false;
 	if (observer->peak_bandwidth != NONE && observer->smoothed_bandwidth != NONE)
@@ -307,9 +307,9 @@ bool network_observer_get_bandwidth(s_network_observer *observer, long *value4e0
 		if (observer->unconstrained_period_count + count > 0)
 		{
 			real fraction = (real)observer->unconstrained_period_count / (real)(observer->unconstrained_period_count + count);
-			*value4e08 = observer->peak_bandwidth;
+			*peak_bandwidth = observer->peak_bandwidth;
 			*ratio = fraction;
-			*value4e0c = observer->smoothed_bandwidth;
+			*smoothed_bandwidth = observer->smoothed_bandwidth;
 			result = true;
 		}
 	}
@@ -319,7 +319,7 @@ bool network_observer_get_bandwidth(s_network_observer *observer, long *value4e0
 // A false result lets a peer consider a new host. The test returns false if the connection
 // is not established or if reliable sends are recent but acknowledgements are overdue.
 // @retail 0x769a0
-bool network_observer_channel_timed_out(s_network_observer *observer, long owner, long channel_index)
+bool network_observer_channel_is_responsive(s_network_observer *observer, long owner, long channel_index)
 {
 	s_network_observer *const *observer_reference = &observer;
 	s_network_observer_channel *channel = &(*observer_reference)->channels[channel_index];
@@ -626,7 +626,7 @@ void s_network_observer::packet_received(long connection_index, long size, long 
 	{
 		long stream_delay = 0;
 		if (connection->state == 5 && (connection->flags & 8))
-			stream_delay = *(long *)((byte *)network_reliable_stream_get(connection->reliable_stream_index) + 0x96c);
+			stream_delay = *(long *)((byte *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index) + 0x96c);
 		network_observer_channel_receive_sample(this, channel_index, size, delay, stream_delay);
 	}
 }
@@ -681,10 +681,10 @@ bool network_observer_channel_has_voice(long channel_index, bool target, long *b
 		{
 			if (target)
 				result = voice_member_is_route_target(member);
-			else if (voice_player_has_channel(member))
+			else if (voice_member_has_channel(member))
 			{
 				result = true;
-				*bandwidth = voice_player_get_bandwidth(member);
+				*bandwidth = voice_member_get_bandwidth(member);
 			}
 		}
 	}
@@ -1466,7 +1466,7 @@ void network_observer_channel_start_bandwidth(s_network_observer *observer, long
 	channel->probe_state = 0;
 	long delay = 0;
 	if (connection->state == 5 && (connection->flags & 8))
-		delay = *(long *)((byte *)network_reliable_stream_get(connection->reliable_stream_index) + 0x96c);
+		delay = *(long *)((byte *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index) + 0x96c);
 	channel->baseline_delay = delay;
 	long minimum_delay = observer->configuration->initial_delay_floor_time;
 	if (delay > minimum_delay) minimum_delay = delay;
@@ -2429,10 +2429,10 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 			{
 				long delay = 0;
 				if (connection->state == 5 && (connection->flags & 8))
-					delay = *(long *)((byte *)network_reliable_stream_get(connection->reliable_stream_index) + 0x96c);
+					delay = *(long *)((byte *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index) + 0x96c);
 				long interval = 0;
 				if (connection->state == 5 && (connection->flags & 8))
-					interval = *(long *)((byte *)network_reliable_stream_get(connection->reliable_stream_index) + 0x970);
+					interval = *(long *)((byte *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index) + 0x970);
 				/* The burst covers the average round trip plus twice its deviation.
 				   Dividing by 8,000 converts milliseconds times bits per second to bytes. */
 				long burst = (delay + 2 * interval) * budget / 8000;
@@ -2589,7 +2589,7 @@ static __forceinline bool transport_address_is_own_machine(const s_network_addre
 void __stdcall network_observer_answer_connect_request(void *unknown10, s_network_address_and_port const *address, void const *message)
 {
 	// The session ID and the refusal share storage to match the original's code.
-	union { XNKID motion_sample; long refusal_message[2]; } outcome;
+	union { XNKID session_id; long refusal_message[2]; } outcome;
 	s_network_observer *observer = (s_network_observer *)unknown10;
 	const long *request = (const long *)message;
 	long failure;
@@ -2621,7 +2621,7 @@ invalid_request:
 		long key_index;
 		XNKEY key;
 		XNADDR remote;
-		if (transport_security_resolve_address(address, false, &key_index, &outcome.motion_sample, &key, &remote))
+		if (transport_security_resolve_address(address, false, &key_index, &outcome.session_id, &key, &remote))
 		{
 			for (long index = 0; index < MAXIMUM_OBSERVER_CHANNELS; index++)
 			{
@@ -2652,7 +2652,7 @@ invalid_request:
 						transport_security_connect(address);
 						channel->address = *address;
 						channel->key_index = key_index;
-						channel->id = *(s_network_session_id *)&outcome.motion_sample;
+						channel->id = *(s_network_session_id *)&outcome.session_id;
 						channel->key = key;
 						channel->owner_index = NONE;
 						link_connection_connect(address, connection, false);

@@ -25,7 +25,7 @@ void havok_component_build_biped_bodies(s_havok_component *component)
 	// Unit flag bit 23 or a fast melee lunge can select the crouched shape.
 	// The pragmas keep the call out of line to match the original's code.
 #pragma inline_depth(0)
-	is_crouched = (bool)((*(dword *)((byte *)object + 0x134) >> 23) & 1) || biped_is_grabbing(object_index);
+	is_crouched = (bool)((*(dword *)((byte *)object + 0x134) >> 23) & 1) || biped_is_lunge_crouched(object_index);
 #pragma inline_depth()
 	byte *state = (byte *)object + 0x3dc;
 	bool is_fallen = *state == 3;

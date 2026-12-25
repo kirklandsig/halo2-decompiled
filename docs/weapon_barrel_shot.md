@@ -138,7 +138,7 @@ without checking that there is a barrel 1), n is multiplied by `+0x1a2`, and
 `+0x1a2` is cleared. A non-zero weapon barrel `+0x2c` multiplies n by `+0x2c`
 plus one and is cleared. `0x102fb0` stores that count there; it also subtracts
 it from barrel `+0x24` (the float `0x102100` accumulates;
-s_object_link.accumulator in `src/weapon_holder.cpp`) and adds it, plus 1, to
+s_weapon_barrel_view.accumulator in `src/weapon_holder.cpp`) and adds it, plus 1, to
 burst_shot_count (`+0x6`). The first marker to reach this point clears both counters, so
 later markers use the plain n. With no projectile definition, or n not
 positive, the marker goes straight to its damage. For each projectile:
@@ -206,8 +206,8 @@ code from barrel definition `+0x88`; `0xd6c80` then damages every object in its
 radius except the holder. After the last marker, a sent shot goes to `0xa7d50`
 with the barrel index and the hit object, node and point.
 
-The function writes neither heat (`+0x184`, `src/weapons.cpp`) nor the `+0x180`
-float, and nothing in the unit, the triggers or the magazines. Its only writes
+The function writes neither battery_used_fraction (`+0x184`) nor heat (`+0x180`).
+It leaves the unit, triggers and magazines unchanged. Its only writes
 outside its frame are weapon barrel `+0xe` and `+0x2c`, weapon `+0x1a2` and the
 new projectiles' fields. Its callees do more: `0xb7b40` creates the projectile
 and, when its definition names one, an effect ([part 1](object_transforms.md));

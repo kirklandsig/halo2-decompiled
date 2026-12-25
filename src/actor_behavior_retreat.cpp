@@ -228,7 +228,7 @@ void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
             --*(short *)((byte *)slot + 0x22);
         else
         {
-            unit_submit_entry_request(0xc, NONE, unit_index, 0xd, 0);
+            unit_dialogue_submit_fallback_then_entry(0xc, NONE, unit_index, 0xd, 0);
             dword *seed = &g_random_seeds->deterministic_seed;
             *seed = 1664525 * *seed + 1013904223;
             real random_fraction = (real)(*seed >> 16) * (1.f / 65535.f);

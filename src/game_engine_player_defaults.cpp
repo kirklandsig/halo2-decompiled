@@ -9,7 +9,7 @@
 
 // The speed factor of a player: 1 is the normal speed.
 // @retail 0x24dd50
-real c_game_engine::v41(long)
+real c_game_engine::get_player_speed_multiplier(long)
 {
 	return 1.0f;
 }
@@ -31,7 +31,7 @@ struct s_game_engine_strings_view
 // Treats buffer as the address of the score column label to fill in. If the multiplayer globals tag
 // or its string list is missing, the text stays unchanged.
 // @retail 0x24ddf0
-void c_game_engine::v50(long buffer)
+void c_game_engine::format_score_column_label(long buffer)
 {
 	s_tag_header_globals *view = g_globals_tag;
 	if (view && view->index != NONE)

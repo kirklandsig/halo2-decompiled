@@ -19,8 +19,8 @@
 #include "packed_game_results.h"
 #include "zlib_block_compress.h"
 
-struct s_http_connection_ab;
-extern s_http_connection_ab g_online_result_upload_connection;
+struct s_http_connection;
+extern s_http_connection g_online_result_upload_connection;
 
 // Allocates the upload buffer for a memory stage of the program: 40 KB up to stage 1, 1 KB in stages 2 and 3,
 // none after that.
@@ -143,7 +143,7 @@ bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t con
 
 #include "network_socket.h"
 
-struct s_http_connection_ab
+struct s_http_connection
 {
     s_network_address_and_port address;
     char hostname[16];
@@ -162,7 +162,7 @@ struct s_http_connection_ab
     long response_length;
     long attempt_count;
     long state;
-    s_http_connection_ab();
+    s_http_connection();
     bool connect(long address, word port, char const *path, bool flag);
     bool receive(bool *complete);
     bool send();
@@ -170,7 +170,7 @@ struct s_http_connection_ab
 
 /* Startup constructs the game results connection and clears the following 0x1c bytes,
    which include g_upload_storage. */
-s_http_connection_ab g_online_result_upload_connection;
+s_http_connection g_online_result_upload_connection;
 
 #if GAME_BUILD
 /* The original sets the upload port from zero to 1000 in network byte order at startup.
@@ -260,7 +260,7 @@ void online_result_upload_update()
 }
 
 /* The service uses 4 for game storage, 5 for user storage and 3 for team storage. */
-static inline long storage_facility_ab(long kind)
+static inline long storage_facility(long kind)
 {
     switch (kind)
     {
@@ -272,7 +272,7 @@ static inline long storage_facility_ab(long kind)
 
 /* A transfer that fails to start gives the pending message a result from 2 to 5 for known
    errors and 1 for other errors. */
-static __forceinline long storage_error_ab(HRESULT error)
+static __forceinline long storage_error(HRESULT error)
 {
     switch (error)
     {
@@ -306,7 +306,7 @@ long online_storage_download_to_file(long kind, long controller, struct _XUID ow
     (void)&controller;
     *task_out = NONE;
     long result = 1;
-    long facility = storage_facility_ab(kind);
+    long facility = storage_facility(kind);
     wchar_t path[0x100];
     dword path_size = 0x100;
     if (online_storage_build_server_path(kind, owner, filename, path, &path_size))
@@ -325,7 +325,7 @@ long online_storage_download_to_file(long kind, long controller, struct _XUID ow
                 task->controller_index = controller;
                 goto done;
             }
-            result = storage_error_ab(status);
+            result = storage_error(status);
             online_task_close(task_index);
         }
     }
@@ -340,7 +340,7 @@ long online_storage_download_to_memory(long kind, long controller, struct _XUID 
     (void)&controller;
     *task_out = NONE;
     long result = 1;
-    long facility = storage_facility_ab(kind);
+    long facility = storage_facility(kind);
     wchar_t path[0x100];
     dword path_size = 0x100;
     if (online_storage_build_server_path(kind, owner, filename, path, &path_size))
@@ -359,7 +359,7 @@ long online_storage_download_to_memory(long kind, long controller, struct _XUID 
                 task->controller_index = controller;
                 goto done;
             }
-            result = storage_error_ab(status);
+            result = storage_error(status);
             online_task_close(task_index);
         }
     }
@@ -376,7 +376,7 @@ long online_storage_upload_from_file(long controller, long kind, struct _XUID ow
     (void)&controller;
     *task_out = NONE;
     long result = 1;
-    long facility = storage_facility_ab(kind);
+    long facility = storage_facility(kind);
     wchar_t path[0x100];
     dword path_size = 0x100;
     if (online_storage_build_server_path(kind, owner, filename, path, &path_size))
@@ -398,7 +398,7 @@ long online_storage_upload_from_file(long controller, long kind, struct _XUID ow
             }
             else
             {
-                result = storage_error_ab(status);
+                result = storage_error(status);
                 online_task_close(task_index);
             }
         }
@@ -413,7 +413,7 @@ long online_storage_upload_from_memory(long kind, long controller, struct _XUID 
 {
     long result = 1;
     *task_out = NONE;
-    long facility = storage_facility_ab(kind);
+    long facility = storage_facility(kind);
     wchar_t path[0x100];
     dword path_size = 0x100;
     if (online_storage_build_server_path(kind, owner, filename, path, &path_size))
@@ -476,12 +476,12 @@ byte g_online_result_upload_blocked;
 // waiting. kind is the size of the block in bytes, name the content type. The buffer starts with the total
 // size and the number 1.
 // @retail 0xb3ed0
-bool __stdcall online_result_upload_start(s_packed_clc const *data, long kind, char const *name)
+bool __stdcall online_result_upload_start(s_packed_clc const *data, long size_in_bytes, char const *content_type)
 {
     bool result = false;
     if (g_upload_storage.buffer && !g_upload_storage.upload_pending && !g_online_result_upload_blocked)
     {
-        if (zlib_block_compress((byte const *)data, (dword)kind, (byte *)(g_upload_storage.buffer + 8), &g_upload_storage.bytes_written, g_upload_storage.capacity - 8, 3))
+        if (zlib_block_compress((byte const *)data, (dword)size_in_bytes, (byte *)(g_upload_storage.buffer + 8), &g_upload_storage.bytes_written, g_upload_storage.capacity - 8, 3))
         {
             long *header = (long *)g_upload_storage.buffer;
             header[0] = g_upload_storage.bytes_written + 8;
@@ -490,8 +490,8 @@ bool __stdcall online_result_upload_start(s_packed_clc const *data, long kind, c
             ((s_transaction_storage *)((byte *)&g_online_result_upload_connection + 0x30))->state.kind = 1;
             ((s_transaction_storage *)((byte *)&g_online_result_upload_connection + 0x30))->state.memory = (byte *)g_upload_storage.buffer;
             ((s_transaction_storage *)((byte *)&g_online_result_upload_connection + 0x30))->state.file_length = g_upload_storage.bytes_written;
-            http_upload_rewind((s_upload_ab *)&((s_transaction_storage *)((byte *)&g_online_result_upload_connection + 0x30))->state.kind);
-            strncpy(((s_transaction_storage *)((byte *)&g_online_result_upload_connection + 0x30))->state.content_type, name, 32);
+            http_upload_rewind((s_http_upload *)&((s_transaction_storage *)((byte *)&g_online_result_upload_connection + 0x30))->state.kind);
+            strncpy(((s_transaction_storage *)((byte *)&g_online_result_upload_connection + 0x30))->state.content_type, content_type, 32);
             ((s_transaction_storage *)((byte *)&g_online_result_upload_connection + 0x30))->state.content_type[31] = 0;
             g_upload_storage.attempt_count = 0;
             g_upload_storage.expires = GetTickCount() + 120000;

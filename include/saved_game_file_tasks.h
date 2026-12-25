@@ -31,11 +31,11 @@ bool __fastcall saved_game_file_copy_begin(
 
 /* An unchanged name lets the write task skip the copy and use the existing location. */
 s_saved_game_file *__fastcall saved_game_file_new(
-	s_saved_game_file *file, long flags, const s_saved_game_file_location *location);
+	s_saved_game_file *file, long file_index, const s_saved_game_file_location *location);
 
 /* A rename keeps the old directory in the file ID while the location changes to the new directory. */
 s_saved_game_file *__fastcall saved_game_file_new_from_id(
-	s_saved_game_file *file, long flags, const wchar_t *display_name,
+	s_saved_game_file *file, long file_index, const wchar_t *display_name,
 	const s_saved_game_file_location *location, void *buffer, bool *done);
 
 /* Queues a signed read. A null body pointer lets the caller keep just the verified header. */

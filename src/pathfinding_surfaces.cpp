@@ -22,7 +22,7 @@
 #include "render_light_setup.h"
 #include "unit_object_type.h"
 
-/* the movement input of a flying character (s_biped_physics_output in character_motion_and_contacts.cpp), as
+/* the movement input of a flying character (s_biped_movement_input in character_motion_and_contacts.cpp), as
    read here: target is the wanted velocity along forward, left and up, and rate the acceleration */
 struct s_motion_adjustment
 {

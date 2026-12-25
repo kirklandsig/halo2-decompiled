@@ -3,6 +3,8 @@
    squads change their orders and scripts make decisions by them. A scene is a command script for several
    actors: the code here finds the best actors for its roles and starts it. */
 
+#include "hs_scheduler.h"
+#include "scenario_squads.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "unit_record.h"
@@ -47,40 +49,19 @@ struct s_scenario_ai_triggers_view
 /* Only triggers with flag 1 set their bit when they first hold. */
 extern void *g_ai_trigger_latched_flags;
 
-struct s_ai_order_script_reference
-{
-	byte field_0[0x4c];
-	short script_index;
-	byte field_4e[0x7c - 0x4e];
-};
-
-struct s_ai_trigger_script_entry
-{
-	byte field_0[0x24];
-	long root_expression_index;
-};
-
-struct s_scenario_ai_order_scripts
-{
-	byte field_0[0x1bc];
-	s_ai_trigger_script_entry *scripts;
-	byte field_1c0[0x244 - 0x1c0];
-	s_ai_order_script_reference *orders;
-};
-
 // Starts the script of an order, if it has one, for the squad or squad group of the ai index.
 // @retail 0x291740
 void ai_order_start_script(short order_index, long ai_index)
 {
-	s_scenario_ai_order_scripts *scenario = (s_scenario_ai_order_scripts *)g_scenario;
-	s_ai_order_script_reference *order = &scenario->orders[order_index];
+	s_palette_source_globals *scenario = g_scenario;
+	s_scenario_order *order = &scenario->orders[order_index];
 	switch (order->script_index)
 	{
 	case NONE:
 		break;
 	default:
 		g_ai_script_context_squad = ai_index;
-		hs_start_expression_thread(scenario->scripts[order->script_index].root_expression_index, false);
+		hs_start_expression_thread(scenario->scripts[order->script_index].root_node_index, false);
 		break;
 	}
 }
@@ -197,25 +178,6 @@ done:
 	return score;
 }
 
-struct s_ai_order_trigger_reference
-{
-	long inverted : 1;
-	dword others : 31;
-	short trigger_index;
-	short unknown06;
-};
-
-struct s_ai_order_transition
-{
-	short result;
-	short combine_mode;
-	real delay;
-	short value;
-	short unknown0a;
-	long count;
-	s_ai_order_trigger_reference *entries;
-};
-
 // Tests whether the triggers for a change of orders hold: any of them with combine_mode 0, else all. Each
 // trigger may be inverted.
 // @retail 0x290d90
@@ -241,28 +203,15 @@ bool ai_order_transition_is_triggered(s_ai_order_transition *group, long squad_i
 	return count >= needed;
 }
 
-struct s_ai_order_transition_list
-{
-	byte unknown00[0x74];
-	long count;
-	s_ai_order_transition *groups;
-};
-
-struct s_scenario_ai_order_table
-{
-	byte unknown00[0x244];
-	s_ai_order_transition_list *orders;
-};
-
 // The last matching transition supplies the order and delay in ticks. Its dialogue value becomes
 // NONE for zero or the value plus 0x6e otherwise. With no match the function returns NONE and
 // leaves both outputs untouched.
 // @retail 0x290cd0
 short ai_order_choose_transition(short index, long squad_index, long squad_group_index, short *ticks, short *value)
 {
-	s_ai_order_transition_list *definition = &((s_scenario_ai_order_table *)g_scenario)->orders[index];
+	s_scenario_order *definition = &g_scenario->orders[index];
 	long result = NONE;
-	for (short i = 0; i < definition->count; i++)
+	for (short i = 0; i < definition->transition_count; i++)
 	{
 		s_ai_order_transition *group = &definition->groups[i];
 		if (ai_order_transition_is_triggered(group, squad_index, squad_group_index))
@@ -780,9 +729,9 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_sq
 	case 7:
 		if (squad && parameters->script_index != NONE)
 		{
-			s_ai_trigger_script_entry *script = &((s_scenario_ai_order_scripts *)g_scenario)->scripts[parameters->script_index];
+			s_hs_script *script = &g_scenario->scripts[parameters->script_index];
 			g_ai_script_context_squad = tested_squad_index & 0xffff;
-			long script_result = hs_evaluate_expression_immediately(script->root_expression_index);
+			long script_result = hs_evaluate_expression_immediately(script->root_node_index);
 			is_met = *(bool *)&script_result;
 		}
 		else
@@ -791,9 +740,9 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_sq
 	case 8:
 		if (squad && parameters->script_index != NONE)
 		{
-			s_ai_trigger_script_entry *script = &((s_scenario_ai_order_scripts *)g_scenario)->scripts[parameters->script_index];
+			s_hs_script *script = &g_scenario->scripts[parameters->script_index];
 			g_ai_script_context_squad = tested_squad_index & 0xffff;
-			long script_result = hs_evaluate_expression_immediately(script->root_expression_index);
+			long script_result = hs_evaluate_expression_immediately(script->root_node_index);
 			is_met = !*(bool *)&script_result;
 		}
 		else
@@ -917,9 +866,9 @@ bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long
 	case 7:
 		if (parameters->script_index != NONE)
 		{
-			s_ai_trigger_script_entry *script = &((s_scenario_ai_order_scripts *)g_scenario)->scripts[parameters->script_index];
+			s_hs_script *script = &g_scenario->scripts[parameters->script_index];
 			g_ai_script_context_squad = (group_index & 0xffff) | 0x40000000;
-			long true_test_result = hs_evaluate_expression_immediately(script->root_expression_index);
+			long true_test_result = hs_evaluate_expression_immediately(script->root_node_index);
 			is_met = *(bool *)&true_test_result;
 		}
 		else
@@ -928,9 +877,9 @@ bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long
 	case 8:
 		if (parameters->script_index != NONE)
 		{
-			s_ai_trigger_script_entry *script = &((s_scenario_ai_order_scripts *)g_scenario)->scripts[parameters->script_index];
+			s_hs_script *script = &g_scenario->scripts[parameters->script_index];
 			g_ai_script_context_squad = (group_index & 0xffff) | 0x40000000;
-			long false_test_result = hs_evaluate_expression_immediately(script->root_expression_index);
+			long false_test_result = hs_evaluate_expression_immediately(script->root_node_index);
 			is_met = !*(bool *)&false_test_result;
 		}
 		else

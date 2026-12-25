@@ -48,10 +48,10 @@ public:
 	c_gamertag_select_list(word user_flags);
 
 	/* fills the list with the gamertags to choose from */
-	virtual void v1();
+	virtual void initialize();
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 4; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 	void reload_if_changed();
@@ -118,7 +118,7 @@ void c_gamertag_select_list::handle_item(s_controller_reference **controller, lo
 				s_screen_parameters parameters;
 
 				parameters.field_c = 0;
-				screen_parameters_initialize((s_message *)&parameters, 6, 0, 1 << (*controller)->controller_index, 3, 4, (long)passcode_screen_load);
+				screen_parameters_initialize((s_screen_parameters *)&parameters, 6, 0, 1 << (*controller)->controller_index, 3, 4, (long)passcode_screen_load);
 				parameters.load(&parameters);
 			}
 			else
@@ -158,11 +158,11 @@ inline char const *online_user_get_gamertag(XONLINE_USER const *user)
 /* Offers offline play when no slot has an online user. Lists each available account, using a guest entry
    if the account is in use and has a free guest number. The last entry offers to create an account. */
 // @retail 0x24af1a
-void c_gamertag_select_list::v1()
+void c_gamertag_select_list::initialize()
 {
 	c_ui_screen *screen = get_screen();
-	word new_profile[0x100];
-	word sign_in[0x100];
+	word play_offline[0x100];
+	word create_account[0x100];
 	word guest_format[0x100];
 	XONLINE_USER users[0x10];
 	XONLINE_USER signed_in_users[4];
@@ -173,15 +173,15 @@ void c_gamertag_select_list::v1()
 	long i;
 	long user_count;
 
-	new_profile[0] = 0;
-	sign_in[0] = 0;
-	((c_widget *)screen)->screen_get_string(0x1200022f, sign_in);
-	((c_widget *)screen)->screen_get_string(0xd000230, new_profile);
+	play_offline[0] = 0;
+	create_account[0] = 0;
+	((c_widget *)screen)->screen_get_string(0x1200022f, create_account);
+	((c_widget *)screen)->screen_get_string(0xd000230, play_offline);
 	list_detach_children(this);
 	count = 0;
 	if (!player_slots_has_online_user())
 	{
-		unicode_string_copy(gamertags[0], new_profile, 0x40);
+		unicode_string_copy(gamertags[0], play_offline, 0x40);
 		datum_index = record_pool_allocate(data);
 		datum = &((s_gamertag_datum *)data->data)[datum_index & 0xffff];
 		datum->type = 0x1023;
@@ -234,7 +234,7 @@ void c_gamertag_select_list::v1()
 		}
 		count++;
 	}
-	unicode_string_copy(gamertags[count], sign_in, 0x40);
+	unicode_string_copy(gamertags[count], create_account, 0x40);
 	datum_index = record_pool_allocate(data);
 	datum = &((s_gamertag_datum *)data->data)[datum_index & 0xffff];
 	memset(&datum->user, 0, sizeof(datum->user));
@@ -244,13 +244,13 @@ void c_gamertag_select_list::v1()
 		add_child(&items[count]);
 	}
 	memory_unit_change_time = g_input_globals.memory_unit_change_time;
-	((c_widget *)this)->c_widget::v9();
+	((c_widget *)this)->c_widget::initialize();
 	focus_signed_in_gamertag();
 }
 
 /* Sets the text of a row to the gamertag of its entry. */
 // @retail 0x24b2ac
-void c_gamertag_select_list::v20(c_ui_widget *widget, long index)
+void c_gamertag_select_list::bind_item_row(c_ui_widget *widget, long index)
 {
 	c_ui_widget *text = widget->find_child(6, 0, false);
 
@@ -319,7 +319,7 @@ void c_gamertag_select_list::reload_if_changed()
 		s_screen_parameters parameters;
 
 		parameters.field_c = 0;
-		screen_parameters_initialize((s_message *)&parameters, 6, 0, (short)user_flags, 3, 4, (long)online_open_account_picker);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 6, 0, (short)user_flags, 3, 4, (long)online_open_account_picker);
 		parameters.load(&parameters);
 	}
 }
@@ -328,10 +328,10 @@ void c_gamertag_select_list::reload_if_changed()
 class c_gamertag_select_screen : public c_screen_with_menu
 {
 public:
-	c_gamertag_select_screen(long a, long b, word user_flags);
+	c_gamertag_select_screen(long channel, long window_slot, word user_flags);
 
-	virtual void v3();
-	virtual bool v10(s_widget_event *event);
+	virtual void update_tree();
+	virtual bool handle_event(s_widget_event *event);
 	virtual screen_load_proc get_load_proc();
 
 	c_gamertag_select_list list;
@@ -341,7 +341,7 @@ public:
 // @retail 0x24b4a9
 c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameters)
 {
-	c_gamertag_select_screen *screen = new c_gamertag_select_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_gamertag_select_screen *screen = new c_gamertag_select_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -349,8 +349,8 @@ c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameter
 }
 
 // @retail 0x24b4e7
-c_gamertag_select_screen::c_gamertag_select_screen(long a, long b, word user_flags) :
-	c_screen_with_menu(0x14, a, b, user_flags, &list),
+c_gamertag_select_screen::c_gamertag_select_screen(long channel, long window_slot, word user_flags) :
+	c_screen_with_menu(0x14, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -360,7 +360,7 @@ c_gamertag_select_screen::c_gamertag_select_screen(long a, long b, word user_fla
 
 /* Closes the screen on the back buttons, and ends the editing of a profile if one was under way. */
 // @retail 0x24b54c
-bool c_gamertag_select_screen::v10(s_widget_event *event)
+bool c_gamertag_select_screen::handle_event(s_widget_event *event)
 {
 	bool result;
 
@@ -375,14 +375,14 @@ bool c_gamertag_select_screen::v10(s_widget_event *event)
 	}
 	else
 	{
-		result = c_ui_screen::v10(event);
+		result = c_ui_screen::handle_event(event);
 	}
 	return result;
 }
 
 /* Shows the third text widget only for region 0, which includes North America and unknown regions. */
 // @retail 0x24b584
-void c_gamertag_select_screen::v3()
+void c_gamertag_select_screen::update_tree()
 {
 	long region;
 	c_ui_widget *text;
@@ -394,7 +394,7 @@ void c_gamertag_select_screen::v3()
 	{
 		text->is_visible = region == 0;
 	}
-	c_ui_widget::v3();
+	c_ui_widget::update_tree();
 }
 
 // @retail 0x24ae45

@@ -19,9 +19,9 @@
 class c_profile_setting_screen : public c_screen_with_menu
 {
 public:
-	c_profile_setting_screen(long screen_id, long a, long b, word user_flags, void *list);
+	c_profile_setting_screen(long screen_id, long channel, long window_slot, word user_flags, void *list);
 
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 	virtual screen_load_proc get_load_proc() = 0;
 
 	bool changed;
@@ -33,11 +33,11 @@ public:
 class c_player_color_screen : public c_profile_setting_screen
 {
 public:
-	c_player_color_screen(long a, long b, word user_flags);
-	virtual void v3();
+	c_player_color_screen(long channel, long window_slot, word user_flags);
+	virtual void update_tree();
 
 	/* The first profile color must be in range before the list selects the color being edited. */
-	virtual void v19();
+	virtual void on_loaded();
 	virtual screen_load_proc get_load_proc();
 
 	c_choose_player_color_list list;
@@ -47,7 +47,7 @@ public:
 // Puts the focused color into the edited profile, unless the screen is closing, and shows the profile's
 // colors on the two player models. A value outside -1 to 17 leaves the color as it was.
 // @retail 0x2cb350
-void c_player_color_screen::v3()
+void c_player_color_screen::update_tree()
 {
 	if (!ANIMATION_FLAG(animation, 1))
 	{
@@ -65,5 +65,5 @@ void c_player_color_screen::v3()
 	model = (c_ui_model_view *)find_child(7, 1, false);
 	if (model)
 		model_widget_show_player(model, (dword const *)g_window_manager.profile_edit.settings.colors, 1);
-	c_ui_widget::v3();
+	c_ui_widget::update_tree();
 }

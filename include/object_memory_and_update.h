@@ -47,7 +47,7 @@ bool __fastcall object_mark_once(long object_index);
 void __fastcall object_claim_scenario_name(long object_index, short name_index);
 
 /* Takes an object out of a chain of siblings that starts at the given link. */
-void __fastcall object_list_unlink(long *list, long object_index);
+void __fastcall object_sibling_list_unlink(long *list, long object_index);
 
 /* Takes the scenario object name away from an object. */
 void __fastcall object_release_scenario_name(long object_index);

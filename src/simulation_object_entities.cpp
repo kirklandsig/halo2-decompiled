@@ -2,14 +2,14 @@
 /* How objects are created, updated and removed over the network: the methods of the common base of the
    entity types and those of turrets, generic objects, items, projectiles, weapons and devices. Most of the
    events of projectile impacts are here too. What the numbered methods do is explained in
-   object_types_21_1.h. */
+   unit_player_and_surface_entities.h. */
 
 #include "base_definitions.h"
 #include "projectile_datum.h"
 #include "object_datum.h"
 #include "globals.h"
 #include "simulation_objects.h"
-#include "object_types_21_2.h"
+#include "item_and_device_entities.h"
 #include "simulation_world_entities.h"
 #include <string.h>
 
@@ -77,7 +77,7 @@ long c_object_type_definition::v5()
 }
 
 // @retail 0xa59d0
-bool c_object_type_definition::v6(s_entity *entity)
+bool c_object_type_definition::v6(s_simulation_entity *entity)
 {
 	bool result = false;
 	if (entity->object_index != NONE)
@@ -88,9 +88,9 @@ bool c_object_type_definition::v6(s_entity *entity)
 }
 
 // @retail 0xa5bb0
-bool c_object_type_definition::v7(s_entity *entity)
+bool c_object_type_definition::v7(s_simulation_entity *entity)
 {
-	if (entity->object_index != NONE && entity->has_live_object)
+	if (entity->object_index != NONE && entity->has_game_entity)
 	{
 		return true;
 	}
@@ -202,7 +202,7 @@ bool c_object_type_definition::v17(long a, long b, long c)
 }
 
 // @retail 0xa59f0
-void c_object_type_definition::v18(s_entity *entity, long b, s_entity_state *state)
+void c_object_type_definition::v18(s_simulation_entity *entity, long b, s_entity_state *state)
 {
 	v26(entity->object_index, b, state);
 }
@@ -220,9 +220,9 @@ bool c_object_type_definition::v19(long a, long b, long c, s_entity_data *data)
 }
 
 // For an existing object, replaces the mask at index with the fields v27 selects for transmission.
-// Vehicles use only the ten common object flags. Weapons can report unchanged ammunition and heat.
+// Vehicles use only the ten common object flags. Weapons can report unchanged ammunition and battery use.
 // @retail 0xa5a00
-bool c_object_type_definition::v20(s_entity *entity, long *index, long c, long d)
+bool c_object_type_definition::v20(s_simulation_entity *entity, long *index, long c, long d)
 {
 	bool result = false;
 	if (entity->object_index != NONE)
@@ -239,14 +239,14 @@ bool c_object_type_definition::v20(s_entity *entity, long *index, long c, long d
 }
 
 // Gives the object the entity's new identifier. All identifiers get their next salt at the same time (see
-// c_entry_table::advance_identifiers), so that of the entity it is mounted on is moved to its next salt too.
+// c_simulation_entity_database::advance_identifiers), so that of the entity it is mounted on is moved to its next salt too.
 // @retail 0xa3c70
-void c_turret_entity_definition::v21(s_entity *entity)
+void c_turret_entity_definition::v21(s_simulation_entity *entity)
 {
-	s_entity_info *info = entity->info;
+	s_entity_info *info = entity->object_creation_data;
 	if (entity->object_index != NONE)
 	{
-		OBJECT(entity->object_index)->network_entity_index = entity->entity_index;
+		OBJECT(entity->object_index)->network_entity_index = entity->identifier;
 	}
 	if (info->identifier != NONE)
 	{
@@ -259,7 +259,7 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // Creates or finds the object of an entity and links the two. v29 clears the flags of the parts of the state
 // that it has used, and the rest is applied as an update.
 // @retail 0xa5a60
-bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
+bool c_object_type_definition::v22(s_simulation_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
     long value = d;
     bool result = false;
@@ -270,7 +270,7 @@ bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info
         if (!(((s_object_header *)((s_record_pool volatile *)g_object_headers)->data)[entity->object_index & 0xFFFF].flags & 0x10))
         {
             extern void object_attach_simulation_entity(long object_index, long value);
-            object_attach_simulation_entity(entity->object_index, entity->entity_index);
+            object_attach_simulation_entity(entity->object_index, entity->identifier);
             result = true;
             if (value)
             {
@@ -286,7 +286,7 @@ bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info
 }
 
 // @retail 0xa5b10
-bool c_object_type_definition::v23(s_entity *entity, long b, long c, long d)
+bool c_object_type_definition::v23(s_simulation_entity *entity, long b, long c, long d)
 {
 	bool result = false;
 	if (entity->object_index != NONE)
@@ -299,7 +299,7 @@ bool c_object_type_definition::v23(s_entity *entity, long b, long c, long d)
 
 // Deletes the object of an entity, unless v30 keeps it.
 // @retail 0xa5b40
-bool c_object_type_definition::v24(s_entity *entity)
+bool c_object_type_definition::v24(s_simulation_entity *entity)
 {
 	bool result = false;
 	if (entity->object_index != NONE)
@@ -316,7 +316,7 @@ bool c_object_type_definition::v24(s_entity *entity)
 }
 
 // @retail 0xa5b80
-bool c_object_type_definition::v25(s_entity *entity)
+bool c_object_type_definition::v25(s_simulation_entity *entity)
 {
 	long index = entity->object_index;
 	bool result = false;
@@ -354,7 +354,7 @@ bool c_object_type_definition::v28(long index)
 {
 	s_object_view *object = OBJECT(index);
 	bool result = false;
-	if (object->placement_source != 2 || !TEST_FIELD_BIT(object->is_body_depleted))
+	if (object->placement_source != 2 || !TEST_FIELD_BIT(object->body_depleted))
 	{
 		result = true;
 	}
@@ -436,7 +436,7 @@ void c_object_type_definition::v35(long a, s_entity_data *data, long *block)
 	memcpy(data->block, block, sizeof(data->block));
 }
 
-#include "object_types_21_2.h"
+#include "item_and_device_entities.h"
 
 /* Objects without a type of their own: crates, and scenery whose model has damage regions or joints. The
    creation data and the state are those of the base. */
@@ -464,7 +464,7 @@ bool c_generic_type::v28(long index)
 {
 	s_object_view *object = OBJECT(index);
 	bool result = false;
-	if (object->placement_source != 2 || (((1 << object->type) & 2) && !TEST_FIELD_BIT(object->is_body_depleted)))
+	if (object->placement_source != 2 || (((1 << object->type) & 2) && !TEST_FIELD_BIT(object->body_depleted)))
 		result = true;
 	return result;
 }
@@ -524,21 +524,22 @@ void c_device_type::v10(s_creation_request *request, long parameter, long size, 
    devices                       +0x90 the position (0x400), +0x94 the value of the position group (0x800)
    weapons                       +0x94 four flags (0x800), +0x96 the team or place of an objective, or NONE
                                  (0x1000), +0x98 the loaded rounds, +0x9a the rounds in reserve and +0x9c the
-                                 heat (0x2000)
+                                 battery use (0x2000)
    The flags below 0x400 are those of s_object_state in simulation_object_changes.cpp. */
 
 // Checks the requested item fields and adds bit 10 if the physics rest state changed.
 // @retail 0xa02e0
 long c_item_type::v27(long a, long b, long c, long d)
 {
+ s_simulation_item_state *update = (s_simulation_item_state *)d;
  byte *object = (byte *)OBJECT(a);
  long result = simulation_object_collect_changes(a, b & 0x3ff, d, this);
  if (b & 0x400)
  {
   bool flag = (object[0xc1] & 1) != 0;
-  if (flag != *(bool *)(d + 0x90))
+  if (flag != update->at_rest)
   {
-   *(bool *)(d + 0x90) = flag;
+   update->at_rest = flag;
    result |= 0x400;
   }
  }
@@ -549,14 +550,15 @@ long c_item_type::v27(long a, long b, long c, long d)
 // @retail 0xa0be0
 long c_projectile_type::v27(long a, long b, long c, long d)
 {
+ s_simulation_item_state *update = (s_simulation_item_state *)d;
  long result = simulation_object_collect_changes(a, b & 0x3ff, d, this);
  if (b & 0x400)
  {
   byte *object = (byte *)OBJECT(a);
   bool flag = (object[0xc1] & 1) != 0;
-  if (flag != *(bool *)(d + 0x90))
+  if (flag != update->at_rest)
   {
-   *(bool *)(d + 0x90) = flag;
+   update->at_rest = flag;
    result |= 0x400;
   }
  }
@@ -584,11 +586,12 @@ bool c_projectile_type::v8(long a, long b)
 // @retail 0xa3df0
 long c_device_type::v27(long a, long b, long c, long d)
 {
+ s_simulation_device_state *update = (s_simulation_device_state *)d;
  byte *object = (byte *)OBJECT(a);
  long result = simulation_object_collect_changes(a, b & 0x3ff, d, this);
- if ((b & 0x400) && *(real *)(d + 0x90) != *(real *)(object + 0x140))
+ if ((b & 0x400) && update->position_value != *(real *)(object + 0x140))
  {
-  *(real *)(d + 0x90) = *(real *)(object + 0x140);
+  update->position_value = *(real *)(object + 0x140);
   result |= 0x400;
  }
  if (b & 0x800)
@@ -597,9 +600,9 @@ long c_device_type::v27(long a, long b, long c, long d)
   if (index != NONE)
   {
    byte *entry = g_device_groups.groups->data + (index & 0xffff) * 12;
-   if (*(real *)(d + 0x94) != *(real *)(entry + 4))
+   if (update->group_position != *(real *)(entry + 4))
    {
-    *(real *)(d + 0x94) = *(real *)(entry + 4);
+    update->group_position = *(real *)(entry + 4);
     result |= 0x800;
    }
   }
@@ -777,11 +780,12 @@ bool c_projectile_impact_effect_event::v11(long a, long const *entities, long c,
 }
 
 // Only objective weapons (nonzero kind at +0x290) report bits 8 to 11 at +0x16c and the objective slot.
-// When 0x2000 is requested, heat of at least 1 forces an update even if nothing changed. So does an
+// When 0x2000 is requested, battery use of at least 1 forces an update even if nothing changed. So does an
 // empty first magazine with positive capacity and no reserve.
 // @retail 0xa1f70
 long c_weapon_type::v27(long a, long b, long c, long d)
 {
+ s_simulation_weapon_state *update = (s_simulation_weapon_state *)d;
  long object_offset = (a & 0xffff) * 12;
  s_object_common_datum *object = (s_object_common_datum *)(*(byte **)(object_offset + g_object_headers->data + 8));
  long result = ((c_item_type *)this)->c_item_type::v27(a, b & 0x7ff, 0x94, d);
@@ -797,15 +801,15 @@ long c_weapon_type::v27(long a, long b, long c, long d)
    if (source_flags & 0x200) flags |= 2; else flags &= ~2;
    if (source_flags & 0x400) flags |= 4; else flags &= ~4;
    if (source_flags & 0x800) flags |= 8; else flags &= ~8;
-   if (*(byte *)(d + 0x94) != flags)
+   if (update->weapon_flags != flags)
    {
     *(byte *)(d + 0x94) = flags;
     result |= 0x800;
    }
   }
-  if ((requested & 0x1000) && *(short *)(d + 0x96) != *(short *)((byte *)object + 0x17e))
+  if ((requested & 0x1000) && update->objective_slot != *(short *)((byte *)object + 0x17e))
   {
-   *(short *)(d + 0x96) = *(short *)((byte *)object + 0x17e);
+   update->objective_slot = *(short *)((byte *)object + 0x17e);
    result |= 0x1000;
   }
  }
@@ -814,19 +818,19 @@ long c_weapon_type::v27(long a, long b, long c, long d)
   definition = g_tag_instances[object->definition_index & 0xffff].bytes;
   bool changed = false;
   bool force = !weapon_has_ammunition(a);
-  if (*(real *)(d + 0x9c) != *(real *)((byte *)object + 0x184) || force)
+  if (update->battery_used_fraction != *(real *)((byte *)object + 0x184) || force)
   {
-   *(real *)(d + 0x9c) = *(real *)((byte *)object + 0x184);
+   update->battery_used_fraction = *(real *)((byte *)object + 0x184);
    result |= 0x2000;
    changed = true;
   }
   if (*(long *)(definition + 0x2c0) > 0 &&
-   (*(short *)(d + 0x98) != *(short *)((byte *)object + 0x22c) ||
-    *(short *)(d + 0x9a) != *(short *)((byte *)object + 0x22a) || changed || force))
+   (update->loaded_round_count != *(short *)((byte *)object + 0x22c) ||
+    update->reserve_round_count != *(short *)((byte *)object + 0x22a) || changed || force))
   {
-   *(real *)(d + 0x9c) = *(real *)((byte *)object + 0x184);
-   *(short *)(d + 0x98) = *(short *)((byte *)object + 0x22c);
-   *(short *)(d + 0x9a) = *(short *)((byte *)object + 0x22a);
+   update->battery_used_fraction = *(real *)((byte *)object + 0x184);
+   update->loaded_round_count = *(short *)((byte *)object + 0x22c);
+   update->reserve_round_count = *(short *)((byte *)object + 0x22a);
    result |= 0x2000;
   }
  }
@@ -840,12 +844,13 @@ __declspec(noinline) bool item_type_read_update(c_object_type_definition *defini
 // @retail 0xa0640
 bool item_type_read_update(c_object_type_definition *definition, long a, long *flags, long state, s_bitstream *stream)
 {
+ s_simulation_item_state *update = (s_simulation_item_state *)state;
  long const *a_reference = &a;
  (void)*a_reference;
  bool result = simulation_object_read_update((long)flags, state, stream, definition);
  if (bitstream_read_flag(stream))
  {
-  *(bool *)(state + 0x90) = bitstream_read_flag(stream);
+  update->at_rest = bitstream_read_flag(stream);
   *flags |= 0x400;
  }
  if (result && stream->bit_position <= (stream->size_in_bytes << 3)) return true;
@@ -861,10 +866,11 @@ bool c_item_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 // @retail 0xa1350
 bool c_projectile_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 {
+ s_simulation_item_state *update = (s_simulation_item_state *)d;
  bool result = simulation_object_read_update(b, d, stream, this);
  if (bitstream_read_flag(stream))
  {
-  *(bool *)(d + 0x90) = bitstream_read_flag(stream);
+  update->at_rest = bitstream_read_flag(stream);
   *(long *)b |= 0x400;
  }
  if (result && stream->bit_position <= (stream->size_in_bytes << 3)) return true;
@@ -886,44 +892,46 @@ PRIVATE inline real z_read_object_fraction(s_bitstream *stream, long bits, long 
 // @retail 0xa4320
 bool c_device_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 {
+ s_simulation_device_state *update = (s_simulation_device_state *)d;
  bool result = simulation_object_read_update(b, d, stream, this);
  if (bitstream_read_flag(stream))
  {
-  *(real *)(d + 0x90) = z_read_object_fraction(stream, 14, 16383);
+  update->position_value = z_read_object_fraction(stream, 14, 16383);
   *(long *)b |= 0x400;
  }
  if (bitstream_read_flag(stream))
  {
-  *(real *)(d + 0x94) = z_read_object_fraction(stream, 14, 16383);
+  update->group_position = z_read_object_fraction(stream, 14, 16383);
   *(long *)b |= 0x800;
  }
  if (result && stream->bit_position <= (stream->size_in_bytes << 3)) return true;
  return false;
 }
 
-// Reads the item update and any weapon flags, objective slot, round counts and heat that follow.
+// Reads the item update and any weapon flags, objective slot, round counts and battery use that follow.
 // The slot is sent as its value plus one and must decode to NONE or 0 to 8.
 // @retail 0xa26d0
 bool c_weapon_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 {
+ s_simulation_weapon_state *update = (s_simulation_weapon_state *)d;
  bool result = item_type_read_update(this, a, (long *)b, d, stream) != false;
  if (bitstream_read_flag(stream))
  {
-  *(byte *)(d + 0x94) = (byte)bitstream_read_number(stream, 4);
+  update->weapon_flags = (byte)bitstream_read_number(stream, 4);
   *(long *)b |= 0x800;
  }
  if (bitstream_read_flag(stream))
  {
-  *(short *)(d + 0x96) = (short)(bitstream_read_number(stream, 5) - 1);
+  update->objective_slot = (short)(bitstream_read_number(stream, 5) - 1);
   *(long *)b |= 0x1000;
-  if (*(short *)(d + 0x96) != NONE)
-   result = result && *(short *)(d + 0x96) >= 0 && *(short *)(d + 0x96) < 9;
+  if (update->objective_slot != NONE)
+   result = result && update->objective_slot >= 0 && update->objective_slot < 9;
  }
  if (bitstream_read_flag(stream))
  {
-  *(word *)(d + 0x98) = (word)bitstream_read_number(stream, 8);
-  *(word *)(d + 0x9a) = (word)bitstream_read_number(stream, 11);
-  *(real *)(d + 0x9c) = z_read_object_fraction(stream, 7, 126);
+  update->unsigned_loaded_round_count = (word)bitstream_read_number(stream, 8);
+  update->unsigned_reserve_round_count = (word)bitstream_read_number(stream, 11);
+  update->battery_used_fraction = z_read_object_fraction(stream, 7, 126);
   *(long *)b |= 0x2000;
  }
  if (result && stream->bit_position <= (stream->size_in_bytes << 3)) return true;
@@ -937,6 +945,7 @@ bool c_weapon_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 // @retail 0xa0540
 bool item_type_write_update(c_object_type_definition *definition, long a, long requested, long *written, long state, s_bitstream *stream, long reserve)
 {
+ s_simulation_item_state const *update = (s_simulation_item_state const *)state;
  bool result = false;
  long const *reserve_reference = &reserve;
  long total_reserve = reserve + 1;
@@ -947,7 +956,7 @@ bool item_type_write_update(c_object_type_definition *definition, long a, long r
   if (writer.space)
   {
    if (flags_writer_begin(&writer, 10, "at-rest-exists"))
-    bitstream_write_flag(stream, *(bool const *)(state + 0x90));
+    bitstream_write_flag(stream, update->at_rest);
    flags_writer_end(&writer);
    *written |= writer.written;
    result = true;
@@ -960,6 +969,7 @@ bool item_type_write_update(c_object_type_definition *definition, long a, long r
 // @retail 0xa1250
 bool c_projectile_type::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
+ s_simulation_item_state const *update = (s_simulation_item_state const *)state;
  bool result = false;
  long const *reserve_reference = &reserved_bits;
  long reserve = reserved_bits + 1;
@@ -971,7 +981,7 @@ bool c_projectile_type::v14(long is_creation, long requested_flags, long written
   if (writer.space)
   {
    if (flags_writer_begin(&writer, 10, "at-rest-exists"))
-    bitstream_write_flag(stream, *(bool const *)(state + 0x90));
+    bitstream_write_flag(stream, update->at_rest);
    flags_writer_end(&writer);
    *(long *)written_flags |= writer.written;
    result = true;
@@ -990,6 +1000,7 @@ PRIVATE inline void z_write_device_fraction(s_bitstream *stream, real value)
 // @retail 0xa41b0
 bool c_device_type::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
+ s_simulation_device_state const *update = (s_simulation_device_state const *)state;
  bool result = false;
  long const *reserve_reference = &reserved_bits;
  long reserve = reserved_bits + 2;
@@ -1001,10 +1012,10 @@ bool c_device_type::v14(long is_creation, long requested_flags, long written_fla
   if (writer.space)
   {
    if (flags_writer_begin(&writer, 10, "position-exists"))
-    z_write_device_fraction(stream, *(real const *)(state + 0x90));
+    z_write_device_fraction(stream, update->position_value);
    flags_writer_end(&writer);
    if (flags_writer_begin(&writer, 11, "position-group-position-exists"))
-    z_write_device_fraction(stream, *(real const *)(state + 0x94));
+    z_write_device_fraction(stream, update->group_position);
    flags_writer_end(&writer);
    *(long *)written_flags |= writer.written;
    result = true;
@@ -1045,10 +1056,11 @@ PRIVATE inline void z_write_weapon_fraction(s_bitstream *stream, real value)
  bitstream_write_number(stream, real_to_long(value * 126.0f), 7);
 }
 
-// Reserves three presence bits after the item update. The two round counts and heat travel together.
+// Reserves three presence bits after the item update. The two round counts and battery use travel together.
 // @retail 0xa2470
 bool c_weapon_type::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
+ s_simulation_weapon_state const *update = (s_simulation_weapon_state const *)state;
  bool result = false;
  long const *reserve_reference = &reserved_bits;
  long reserve = reserved_bits + 3;
@@ -1060,16 +1072,16 @@ bool c_weapon_type::v14(long is_creation, long requested_flags, long written_fla
   if (writer.space)
   {
    if (flags_writer_begin(&writer, 11, "multiplayer-state-exists"))
-    stream_write_checked(stream, *(byte const *)(state + 0x94), 4);
+    stream_write_checked(stream, update->weapon_flags, 4);
    flags_writer_end(&writer);
    if (flags_writer_begin(&writer, 12, "multiplayer-team-exists"))
-    stream_write_checked(stream, *(short const *)(state + 0x96) + 1, 5);
+    stream_write_checked(stream, update->objective_slot + 1, 5);
    flags_writer_end(&writer);
    if (flags_writer_begin(&writer, 13, "weapon-ammo-exists"))
    {
-    stream_write_checked(stream, *(short const *)(state + 0x98), 8);
-    stream_write_checked(stream, *(short const *)(state + 0x9a), 11);
-    z_write_weapon_fraction(stream, *(real const *)(state + 0x9c));
+    stream_write_checked(stream, update->loaded_round_count, 8);
+    stream_write_checked(stream, update->reserve_round_count, 11);
+    z_write_weapon_fraction(stream, update->battery_used_fraction);
    }
    flags_writer_end(&writer);
    *(long *)written_flags |= writer.written;
@@ -1082,8 +1094,9 @@ bool c_weapon_type::v14(long is_creation, long requested_flags, long written_fla
 // @retail 0xa03d0
 void c_item_type::v31(long a, long b, long c, long d)
 {
+ s_simulation_item_state const *update = (s_simulation_item_state const *)d;
  if (b & 0x400)
-  object_set_physics_at_rest(a, *(bool const *)(d + 0x90));
+  object_set_physics_at_rest(a, update->at_rest);
  long mask = b & 0x3ff;
  if (mask)
   simulation_object_state_take_over(this, mask, a, d);
@@ -1092,20 +1105,22 @@ void c_item_type::v31(long a, long b, long c, long d)
 // @retail 0xa0e10
 void c_projectile_type::v31(long a, long b, long c, long d)
 {
+ s_simulation_item_state const *update = (s_simulation_item_state const *)d;
  long mask = b & 0x3ff;
  if (mask)
   simulation_object_state_take_over(this, mask, a, d);
  if (b & 0x400)
-  object_set_physics_at_rest(a, *(bool const *)(d + 0x90));
+  object_set_physics_at_rest(a, update->at_rest);
 }
 
-// Compares the heat as well, which must differ by less than one step of 1/126, and clears it.
+// Compares the battery use as well, which must differ by less than one step of 1/126, and clears it.
 // @retail 0xa27f0
 bool c_weapon_type::v16(long a, long b, long c)
 {
+ s_simulation_weapon_state *second = (s_simulation_weapon_state *)b;
  bool result = simulation_object_states_match(a, b, this) &&
   fabs(*(real const *)(b + 0x9c) - *(real const *)(a + 0x9c)) < 0.007936508394777775f;
- *(real *)(b + 0x9c) = 0.0f;
+ second->battery_used_fraction = 0.0f;
  *(real *)(a + 0x9c) = 0.0f;
  return result;
 }
@@ -1113,12 +1128,13 @@ bool c_weapon_type::v16(long a, long b, long c)
 // @retail 0xa3f70
 void c_device_type::v31(long a, long b, long c, long d)
 {
+ s_simulation_device_state const *update = (s_simulation_device_state const *)d;
  long mask = b & 0x3ff;
  if (mask)
   simulation_object_state_take_over(this, mask, a, d);
  if (b & 0xc00)
-  device_apply_network_values(a, false, (bool)(((dword)b >> 10) & 1), *(real const *)(d + 0x90),
-   (bool)(((dword)b >> 11) & 1), *(real const *)(d + 0x94));
+  device_apply_network_values(a, false, (bool)(((dword)b >> 10) & 1), update->position_value,
+   (bool)(((dword)b >> 11) & 1), update->group_position);
 }
 
 // Compares the position and the group's value as well, which must differ by less than one step of 1/16383,
@@ -1126,14 +1142,16 @@ void c_device_type::v31(long a, long b, long c, long d)
 // @retail 0xa4410
 bool c_device_type::v16(long a, long b, long c)
 {
+ s_simulation_device_state *first = (s_simulation_device_state *)a;
+ s_simulation_device_state *second = (s_simulation_device_state *)b;
  bool result = simulation_object_states_match(a, b, this) &&
-  fabs(*(real const *)(b + 0x90) - *(real const *)(a + 0x90)) < 6.103888154029846e-05f;
- *(real *)(b + 0x90) = 0.0f;
- *(real *)(a + 0x90) = 0.0f;
+  fabs(second->position_value - first->position_value) < 6.103888154029846e-05f;
+ second->position_value = 0.0f;
+ first->position_value = 0.0f;
  result = result &&
-  fabs(*(real const *)(b + 0x94) - *(real const *)(a + 0x94)) < 6.103888154029846e-05f;
- *(real *)(b + 0x94) = 0.0f;
- *(real *)(a + 0x94) = 0.0f;
+  fabs(second->group_position - first->group_position) < 6.103888154029846e-05f;
+ second->group_position = 0.0f;
+ first->group_position = 0.0f;
  return result;
 }
 
@@ -1161,24 +1179,25 @@ struct s_z_weapon_update_object
  byte unknown16e[0x17e - 0x16e];
  short objective_slot;
  byte unknown180[4];
- long heat;
+ long battery_used_fraction;
  byte unknown188[0x22a - 0x188];
  short reserve_round_count;
  short loaded_round_count;
 };
 
 // For objective weapons, changing slots removes the old registration. NONE leaves the weapon unregistered.
-// An ammunition update always sets heat, but sets both round counts only if the first magazine exists
+// An ammunition update always sets battery use, but sets both round counts only if the first magazine exists
 // and neither count exceeds its limit.
 // @retail 0xa2140
 void c_weapon_type::v31(long a, long b, long c, long d)
 {
+ s_simulation_weapon_state const *update = (s_simulation_weapon_state const *)d;
  s_z_weapon_update_object *object = (s_z_weapon_update_object *)OBJECT(a);
  word mask = b & 0x7ff;
  if (mask)
  {
   if (mask & 0x400)
-   object_set_physics_at_rest(a, *(bool const *)(d + 0x90));
+   object_set_physics_at_rest(a, update->at_rest);
   long low_mask = mask & 0x3ff;
   if (low_mask)
    simulation_object_state_take_over(this, low_mask, a, d);
@@ -1191,20 +1210,20 @@ void c_weapon_type::v31(long a, long b, long c, long d)
   {
    if (state_mask)
    {
-    if (*(byte const *)(d + 0x94) & 1) object->flag8 = true;
+    if (update->weapon_flags & 1) object->flag8 = true;
     else object->flag8 = false;
-    if (*(byte const *)(d + 0x94) & 2) object->flag9 = true;
+    if (update->weapon_flags & 2) object->flag9 = true;
     else object->flag9 = false;
-    if (*(byte const *)(d + 0x94) & 4) object->flag10 = true;
+    if (update->weapon_flags & 4) object->flag10 = true;
     else object->flag10 = false;
-    if (*(byte const *)(d + 0x94) & 8) object->flag11 = true;
+    if (update->weapon_flags & 8) object->flag11 = true;
     else object->flag11 = false;
    }
-   if ((b & 0x1000) && object->objective_slot != *(short const *)(d + 0x96))
+   if ((b & 0x1000) && object->objective_slot != update->objective_slot)
    {
     if (TEST_FIELD_BIT(object->is_registered_objective))
      game_engine_unregister_objective(a);
-    word value = *(word const *)(d + 0x96);
+    word value = update->unsigned_objective_slot;
     if (value != 0xffff)
      game_engine_register_objective(a, value);
    }
@@ -1213,16 +1232,16 @@ void c_weapon_type::v31(long a, long b, long c, long d)
  if (b & 0x2000)
  {
   byte *tag = *(byte **)((byte *)g_tag_instances + (object->definition_index & 0xffff) * 16 + 8);
-  object->heat = *(long const *)(d + 0x9c);
+  object->battery_used_fraction = update->battery_used_fraction_bits;
   if (*(long const *)(tag + 0x2c0) > 0)
   {
    byte *entry = *(byte **)(tag + 0x2c4);
-   short first = *(short const *)(d + 0x98);
-   short second = *(short const *)(d + 0x9a);
+   short first = update->loaded_round_count;
+   short second = update->reserve_round_count;
    if (first <= *(short const *)(entry + 0xa) && second <= *(short const *)(entry + 0xc))
    {
     object->loaded_round_count = first;
-    object->reserve_round_count = *(short const *)(d + 0x9a);
+    object->reserve_round_count = update->reserve_round_count;
    }
   }
  }
@@ -1234,7 +1253,7 @@ void c_weapon_type::v31(long a, long b, long c, long d)
 bool c_projectile_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
     bool valid = (unsigned char)simulation_object_read_creation(info, stream, this) != 0;
-    long *fields = (long *)info->vehicle_data;
+    long *fields = (long *)info->subtype_data;
     if (bitstream_read_flag(stream))
     {
         fields[0] = bitstream_read_number(stream, 4);
@@ -1257,14 +1276,13 @@ bool c_projectile_type::v13(long a, s_entity_info *info, s_bitstream *stream)
         fields[1] = NONE;
         fields[2] = NONE;
     }
-    info->vehicle_data[12] = bitstream_read_flag(stream);
-    info->vehicle_data[13] = bitstream_read_flag(stream);
+    info->subtype_data[12] = bitstream_read_flag(stream);
+    info->subtype_data[13] = bitstream_read_flag(stream);
     if (valid && stream->bit_position <= (stream->size_in_bytes << 3))
         return true;
     return false;
 }
 
-struct s_z_initial_state;
 // @retail 0xa3db0
 bool c_device_type::v19(long a, long info, long c, s_entity_data *data)
 {
@@ -1277,11 +1295,12 @@ bool c_device_type::v19(long a, long info, long c, s_entity_data *data)
 // @retail 0xa02a0
 bool c_item_type::v19(long a, long info, long c, s_entity_data *data)
 {
+    s_simulation_item_state *update = (s_simulation_item_state *)data;
     memset(data, 0, 0x94);
     bool result = false;
     if (simulation_object_build_initial_state((s_entity_info *)info, (s_z_initial_state *)data, this))
     {
-        ((byte *)data)[0x90] = 0;
+        update->at_rest_byte = 0;
         result = true;
     }
     return result;
@@ -1291,14 +1310,15 @@ bool c_item_type::v19(long a, long info, long c, s_entity_data *data)
 // @retail 0xa1f10
 bool c_weapon_type::v19(long a, long info, long c, s_entity_data *data)
 {
+    s_simulation_weapon_state *update = (s_simulation_weapon_state *)data;
     memset(data, 0, 0xa0);
     memset(data, 0, 0x94);
     bool result = false;
     if (simulation_object_build_initial_state((s_entity_info *)info, (s_z_initial_state *)data, this))
     {
-        ((byte *)data)[0x90] = 0;
-        ((byte *)data)[0x94] = 0;
-        *(short *)((byte *)data + 0x96) = NONE;
+        update->at_rest_byte = 0;
+        update->weapon_flags = 0;
+        update->objective_slot = NONE;
         result = true;
     }
     return result;
@@ -1351,6 +1371,7 @@ long c_item_type::v29(long a, s_entity_info *info, long *flags, long size, long 
 // @retail 0xa3eb0
 long c_device_type::v29(long a, s_entity_info *info, long *flags, long size, long state)
 {
+    s_simulation_device_state const *update = (s_simulation_device_state const *)state;
     byte creation[0xc4];
     simulation_object_fill_placement(creation, info, flags, state, this);
     long index;
@@ -1361,8 +1382,8 @@ long c_device_type::v29(long a, s_entity_info *info, long *flags, long size, lon
         ((byte *)((s_object_header *)g_object_headers->data)[index & 0xffff].object)[0xaf] = info->map_item_index;
         if (*flags & 0xc00)
         {
-            device_apply_network_values(index, true, (*flags & 0x400) != 0, *(real *)(state + 0x90),
-                (*flags & 0x800) != 0, *(real *)(state + 0x94));
+            device_apply_network_values(index, true, (*flags & 0x400) != 0, update->position_value,
+                (*flags & 0x800) != 0, update->group_position);
             *flags &= ~0xc00;
         }
     }

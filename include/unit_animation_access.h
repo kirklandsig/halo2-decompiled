@@ -40,9 +40,9 @@ struct s_unit_animation_periodic_layer
 {
 	c_animation_in_graph triggered_animation;
 	c_animation_in_graph periodic_animation;
-	long trigger; /* the tag index of the sound; the weight rises while this is set and falls while it is NONE */
+	long sound_tag_index;
 	byte unknown0c[4];
-	real weight;
+	real layer_weight;
 	byte unknown14[0x20 - 0x14];
 	signed char blend_weights[12]; /* Each signed weight is in units of 1/128. */
 };
@@ -104,7 +104,7 @@ real __fastcall unit_animation_get_event_time(long unit_index);
 
 /* Tells whether a flinch is playing on the control's third channel. That channel also plays an overlay of
    the unit at other times, which does not count. */
-bool __fastcall unit_animation_control_channel_playing(long unit_index);
+bool __fastcall unit_is_playing_hit_reaction(long unit_index);
 
 /* Moves the base animation to a time in seconds from its start, or back from its end with from_end.
    Returns false if no animation plays. */
@@ -130,7 +130,7 @@ bool __fastcall unit_animation_get_start_matrix(
 
 /* Tries an overlay if the base lookup fails. */
 bool __fastcall unit_animation_get_timing(
-	long unit_index, long mode, long set, short *event_ticks, real *distance, short *duration_ticks,
-	real *event_distance);
+	long unit_index, long mode, long set, short *event_ticks, real *event_distance, short *duration_ticks,
+	real *total_distance);
 
 #endif

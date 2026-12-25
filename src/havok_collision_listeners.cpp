@@ -7,7 +7,7 @@
 #include "boundary_overlap_listener.h"
 #include "havok_sized_reference.h"
 #include "havok_components.h"
-#include "object_list.h"
+#include "object_carrier_list.h"
 #include "slot_handler.h"
 #include <xmmintrin.h>
 #include <math.h>

@@ -77,41 +77,40 @@ struct s_slot_table
 
 extern s_slot_table *g_ctf_objective_table;
 
-/* The rules, of which g_ctf_assault_engine is the only object. In engine_peer.h, v22 through v50 occupy
-   slots 0 through 28 and v0 through v20 occupy slots 30 through 50. */
+/* The rules shared by Capture the Flag and Assault. */
 class c_game_engine_markers : public c_game_engine
 {
 public:
-	virtual long v22();
-	virtual bool v23();
-	virtual bool v26(long index);
-	virtual void v28(long player_index);
-	virtual void v34();
-	virtual void v35(long player_index);
-	virtual void v36(long local_player_index);
-	virtual void v37(long player_index);
-	virtual bool v38(long player_index, long object_index);
-	virtual void v39(long player_index, long unit_index);
-	virtual void v40();
-	virtual real v41(long player_index);
-	virtual long v42(long object_index);
-	virtual void v43(long object_index);
-	virtual void v45(long object_index, long unit_index);
-	virtual void v46(long object_index, long unit_index);
-	virtual long v47(long ticks, bool a, bool b);
-	virtual long v48();
-	virtual void v0(long killer, long victim, bool suicide, long);
-	virtual long v1(long killer, long victim, bool suicide);
-	virtual bool v3(long player_index, long query);
+	virtual long get_type();
+	virtual bool initialize_for_map();
+	virtual bool can_use_team(long index);
+	virtual void on_player_ready(long player_index);
+	virtual void on_game_started();
+	virtual void draw_objective_markers(long player_index);
+	virtual void draw_player_hud(long local_player_index);
+	virtual void update_player(long player_index);
+	virtual bool can_pick_up_objective(long player_index, long object_index);
+	virtual void on_player_at_objective(long player_index, long unit_index);
+	virtual void update();
+	virtual real get_player_speed_multiplier(long player_index);
+	virtual long get_objective_top_scorer(long object_index);
+	virtual void on_objective_registered(long object_index);
+	virtual void on_objective_picked_up(long object_index, long unit_index);
+	virtual void on_objective_dropped(long object_index, long unit_index);
+	virtual long get_round_ticks_remaining(long ticks, bool a, bool b);
+	virtual long get_first_team();
+	virtual void on_player_kill(long killer, long victim, bool suicide, long);
+	virtual long get_kill_event(long killer, long victim, bool suicide);
+	virtual bool meets_objective_conditions(long player_index, long query);
 	virtual bool v4(long value);
-	virtual bool v5(long player_index, long type);
-	virtual void v6(long value);
-	virtual long v7(long player_index, byte *flag);
-	virtual long v9() { return 1; }
-	virtual void v10();
-	virtual void v14(long, s_stats *update);
-	virtual void v15(dword *flags, long, long update);
-	virtual bool v16(dword flags, long, long update);
+	virtual bool player_has_bonus(long player_index, long type);
+	virtual void on_round_state_changed(long value);
+	virtual long get_player_status_message(long player_index, byte *flag);
+	virtual long get_simulation_entity_type() { return 1; }
+	virtual void on_authority_transfer();
+	virtual void initialize_mode_state(long, s_stats *update);
+	virtual void build_mode_update(dword *flags, long, long update);
+	virtual bool apply_mode_update(dword flags, long, long update);
 };
 
 #endif

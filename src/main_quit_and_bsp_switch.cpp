@@ -117,8 +117,8 @@ void main_perform_quit(void)
 	#pragma inline_depth(0)
 	parameters.user_flags = player_slots_signed_in_mask();
 	#pragma inline_depth()
-	parameters.a = 1;
-	parameters.b = 4;
+	parameters.channel = 1;
+	parameters.window_slot = 4;
 	memset(parameters.id, 0xff, sizeof(parameters.id));
 	parameters.load = progress_screen_load;
 	#pragma inline_depth(0)

@@ -9,7 +9,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
-#include "object_list.h"
+#include "object_carrier_list.h"
 #include "effects.h"
 #include "object_lifecycle.h"
 #include <string.h>
@@ -189,7 +189,7 @@ bool object_is_in_clusters(long object_index, dword const *clusters)
     return result;
 }
 
-struct s_object_list;
+struct s_object_globals;
 
 // Empties the objects, their names and their partitions and resets the object globals for a new map.
 // @retail 0xb69d0
@@ -498,7 +498,7 @@ void objects_system_create()
     byte *state = (byte *)game_state_reserve_block(NULL, NULL, 0x84);
     memset(state, 0, 0x84);
     memset(&g_object_masks_storage, 0, sizeof(g_object_masks_storage));
-    g_object_globals = (s_object_list *)state;
+    g_object_globals = (s_object_globals *)state;
     g_object_indices_by_name = (long *)game_state_reserve_block(NULL, NULL, 0xa00);
     cluster_partition_initialize(&g_partition_colliding_storage, "collideable object", 0x14);
     cluster_partition_initialize(&g_partition_noncolliding_storage, "noncollideable object", 0x14);

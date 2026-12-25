@@ -107,7 +107,7 @@ struct s_player_control_unit_view
     real field_170;
     byte field_174[0x212 - 0x174];
     char current_weapon_index;
-    char offhand_slot;
+    char secondary_weapon_index;
     short weapon_set_identifier;
     byte field_216[0x23d - 0x216];
     char next_grenade_index;
@@ -210,7 +210,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
         /* Here control_input requests a weapon switch unless the other hand is occupied. */
         bool control_input = (request_flags & 1) != 0;
         char search_slot = control_state->main_hand_slot;
-        if (action_data->offhand_slot != NONE)
+        if (action_data->secondary_weapon_index != NONE)
             control_input = false;
         if (search_slot == NONE)
             search_slot = action_data->current_weapon_index;

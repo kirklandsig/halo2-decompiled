@@ -55,7 +55,7 @@
 #include "game_state_module_callbacks.h"
 #include "looping_sound_tag_lookup.h"
 #include "sound_effect_tracks.h"
-#include "player_request_state.h"
+#include "player_hint_state.h"
 #include "sound_driver_voices_and_fades.h"
 #include "simulation_entity_create.h"
 #include "object_base_type.h"
@@ -149,7 +149,7 @@ struct s_object
 		struct
 		{
 			word : 2;
-			word is_body_depleted : 1;
+			word body_depleted : 1;
 			word : 13;
 		};
 	};
@@ -185,8 +185,8 @@ struct s_unit
 	byte unknown1fe[0x23e - 0x1fe];
 	char throwable_count[2];
 	byte unknown240[0x248 - 0x240];
-	long vehicle_driver_index;
-	long vehicle_gunner_index;
+	long driver_index;
+	long gunner_index;
 	byte unknown250[0x33e - 0x250];
 	short animation_control_block_offset;
 };
@@ -220,7 +220,7 @@ struct s_object_list_datum
 s_record_pool *g_object_list_headers;
 
 /* Scripts share the lighting, animation and cleanup settings in g_object_globals. */
-struct s_object_list;
+struct s_object_globals;
 
 struct s_object_globals_view
 {
@@ -476,15 +476,7 @@ struct s_hud_script_flags
 };
 
 /* Scripts can override the text that appears when the player gets a hint. */
-struct s_player_request_globals;
-
-struct s_player_hint_script_view
-{
-	byte unknown000[0x6c0];
-	long override_text_id;
-	bool override_enabled;
-	bool hints_enabled;
-};
+struct s_player_hint_globals;
 
 /* Vehicle fields use offsets from the start of the object, including the common object and unit data. */
 struct s_vehicle
@@ -1944,7 +1936,7 @@ inline real object_get_body_vitality(long object_index)
 	if (object)
 	{
 		result = 0.0f;
-		if (!TEST_FIELD_BIT(object->is_body_depleted))
+		if (!TEST_FIELD_BIT(object->body_depleted))
 			result = object->body_vitality;
 	}
 	return result;
@@ -1974,7 +1966,7 @@ inline real object_get_shield_vitality(long object_index)
 	if (object)
 	{
 		result = 0.0f;
-		if (!TEST_FIELD_BIT(object->is_body_depleted))
+		if (!TEST_FIELD_BIT(object->body_depleted))
 			result = object->shield_vitality;
 	}
 	return result;
@@ -3195,34 +3187,34 @@ void __stdcall hs_unit_fade_camouflage(short function_index, long thread_index, 
 
 extern s_hs_builtin_signature const g_hs_unit_fade_camouflage_signature = { _hs_type_void, 0, hs_unit_fade_camouflage, NULL, 3, { _hs_type_unit, _hs_type_boolean, _hs_type_real } };
 
-/* [194, 195] Parking and unparking play separate animations on the unit. */
+/* [194, 195] Open or close a unit. */
 // @retail 0x2a32a0
-void __stdcall hs_unit_unpark(short function_index, long thread_index, bool initialize)
+void __stdcall hs_unit_open(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		unit_play_unparking_animation(arguments[0]);
+		unit_open(arguments[0]);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_unit_unpark_signature = { _hs_type_void, 0, hs_unit_unpark, NULL, 1, { _hs_type_unit } };
+extern s_hs_builtin_signature const g_hs_unit_open_signature = { _hs_type_void, 0, hs_unit_open, NULL, 1, { _hs_type_unit } };
 
 // @retail 0x2a32e0
-void __stdcall hs_unit_park(short function_index, long thread_index, bool initialize)
+void __stdcall hs_unit_close(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		unit_play_parking_animation(arguments[0]);
+		unit_close(arguments[0]);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_unit_park_signature = { _hs_type_void, 0, hs_unit_park, NULL, 1, { _hs_type_unit } };
+extern s_hs_builtin_signature const g_hs_unit_close_signature = { _hs_type_void, 0, hs_unit_close, NULL, 1, { _hs_type_unit } };
 
 /* [196, 197] Bit 5 requests a normal kill and bit 6 suppresses the death reaction.
    Both wake the unit and its parents to process the request. */
@@ -3268,21 +3260,21 @@ void __stdcall hs_unit_kill_without_reaction(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_unit_reactionless_kill_signature = { _hs_type_void, 0, hs_unit_kill_without_reaction, NULL, 1, { _hs_type_unit } };
 
-/* [198] Only a living unit performing the surprise action passes this test. */
+/* [198] Tests whether a living unit is spawning a squad member. */
 // @retail 0x2a3400
-void __stdcall hs_unit_is_surprised(short function_index, long thread_index, bool initialize)
+void __stdcall hs_unit_is_spawning_squad(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		*(bool *)&result = unit_is_surprised(arguments[0]);
+		*(bool *)&result = unit_is_spawning_squad(arguments[0]);
 		hs_thread_return_value(thread_index, result);
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_unit_is_surprised_signature = { _hs_type_boolean, 0, hs_unit_is_surprised, NULL, 1, { _hs_type_unit } };
+extern s_hs_builtin_signature const g_hs_unit_is_spawning_squad_signature = { _hs_type_boolean, 0, hs_unit_is_spawning_squad, NULL, 1, { _hs_type_unit } };
 
 /* [199] Converts the remaining seconds to ticks at 30 per second, then subtracts two ticks.
    It clamps negative counts to zero before narrowing the result to a signed 16-bit value. */
@@ -3803,7 +3795,7 @@ void __stdcall hs_unit_set_health_limits(short function_index, long thread_index
 		real shield_vitality = *(real *)&arguments[2];
 		real body_vitality = *(real *)&arguments[1];
 		long unit_index = arguments[0];
-		if (unit_index != NONE && !TEST_FIELD_BIT(((s_object *)object_get(unit_index))->is_body_depleted))
+		if (unit_index != NONE && !TEST_FIELD_BIT(((s_object *)object_get(unit_index))->body_depleted))
 			object_set_vitality_limits(unit_index, &body_vitality, &shield_vitality);
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -3907,12 +3899,12 @@ void __stdcall hs_unit_set_animation_mode(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_unit_animation_mode_signature = { _hs_type_void, 0, hs_unit_set_animation_mode, NULL, 2, { _hs_type_unit, _hs_type_string_id } };
 
-inline long unit_get_index_248(long unit_index)
+inline long unit_get_driver_index(long unit_index)
 {
 	s_unit *unit = (s_unit *)object_try_get(unit_index, 3);
 	long result = NONE;
 	if (unit)
-		result = unit->vehicle_driver_index;
+		result = unit->driver_index;
 	return result;
 }
 
@@ -3945,17 +3937,17 @@ void __stdcall hs_evaluate_vehicle_driver(short function_index, long thread_inde
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
-		hs_thread_return_value(thread_index, unit_get_index_248(arguments[0]));
+		hs_thread_return_value(thread_index, unit_get_driver_index(arguments[0]));
 }
 
 extern s_hs_builtin_signature const g_hs_vehicle_driver_signature = { _hs_type_unit, 0, hs_evaluate_vehicle_driver, NULL, 1, { _hs_type_unit } };
 
-inline long unit_get_index_24c(long unit_index)
+inline long unit_get_gunner_index(long unit_index)
 {
 	s_unit *unit = (s_unit *)object_try_get(unit_index, 3);
 	long result = NONE;
 	if (unit)
-		result = unit->vehicle_gunner_index;
+		result = unit->gunner_index;
 	return result;
 }
 
@@ -3965,7 +3957,7 @@ void __stdcall hs_evaluate_vehicle_gunner(short function_index, long thread_inde
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
-		hs_thread_return_value(thread_index, unit_get_index_24c(arguments[0]));
+		hs_thread_return_value(thread_index, unit_get_gunner_index(arguments[0]));
 }
 
 extern s_hs_builtin_signature const g_hs_vehicle_gunner_signature = { _hs_type_unit, 0, hs_evaluate_vehicle_gunner, NULL, 1, { _hs_type_unit } };
@@ -4014,32 +4006,32 @@ extern s_hs_builtin_signature const g_hs_unit_weapon_equipped_signature = { _hs_
 /* [244, 245] These blend toward the second or first aiming
    animation over the supplied number of ticks at 30 per second. */
 // @retail 0x2a4440
-void __stdcall hs_unit_use_second_aim(short function_index, long thread_index, bool initialize)
+void __stdcall hs_unit_lower_weapon(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		unit_aim_blend_to_second_screen(arguments[0], *(short *)&arguments[1]);
+		unit_aim_lower_weapon(arguments[0], *(short *)&arguments[1]);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_unit_second_aim_signature = { _hs_type_void, 0, hs_unit_use_second_aim, NULL, 2, { _hs_type_unit, _hs_type_short_integer } };
+extern s_hs_builtin_signature const g_hs_unit_lower_weapon_signature = { _hs_type_void, 0, hs_unit_lower_weapon, NULL, 2, { _hs_type_unit, _hs_type_short_integer } };
 
 // @retail 0x2a4490
-void __stdcall hs_unit_use_first_aim(short function_index, long thread_index, bool initialize)
+void __stdcall hs_unit_raise_weapon(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		unit_aim_blend_to_first_screen(arguments[0], *(short *)&arguments[1]);
+		unit_aim_raise_weapon(arguments[0], *(short *)&arguments[1]);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_unit_first_aim_signature = { _hs_type_void, 0, hs_unit_use_first_aim, NULL, 2, { _hs_type_unit, _hs_type_short_integer } };
+extern s_hs_builtin_signature const g_hs_unit_raise_weapon_signature = { _hs_type_void, 0, hs_unit_raise_weapon, NULL, 2, { _hs_type_unit, _hs_type_short_integer } };
 
 /* [247] Marks units so weapons and grenades disappear when dropped. The script cannot undo the mark here. */
 // @retail 0x2a44e0
@@ -8787,7 +8779,7 @@ void __stdcall hs_hud_override_hint(short function_index, long thread_index, boo
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_player_hint_script_view *)g_player_request_globals)->override_enabled = *(bool *)&arguments[0];
+		g_player_hint_globals->override_enabled = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -8801,7 +8793,7 @@ void __stdcall hs_hud_set_hint_text(short function_index, long thread_index, boo
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_player_hint_script_view *)g_player_request_globals)->override_text_id = arguments[0];
+		g_player_hint_globals->scripted_hint_string_id = arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -8815,7 +8807,7 @@ void __stdcall hs_hud_enable_hints(short function_index, long thread_index, bool
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_player_hint_script_view *)g_player_request_globals)->hints_enabled = *(bool *)&arguments[0];
+		g_player_hint_globals->show_hints = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -8824,7 +8816,7 @@ extern s_hs_builtin_signature const g_hs_hud_enable_hints_signature = { _hs_type
 
 inline void point_timer_set_point(real x, real y, real z)
 {
-	s_game_speed *state = g_camera_effects_globals;
+	s_camera_effects_globals *state = g_camera_effects_globals;
 	state->point.x = x;
 	state->point.y = y;
 	state->point.z = z;
@@ -8863,18 +8855,18 @@ extern s_hs_builtin_signature const g_hs_hud_priority_hint_signature = { _hs_typ
 long unit_get_player_index(long unit_index);
 
 /* Waypoints for units appear on the controlling player's HUD. */
-inline void unit_activate_nav_point(short type, long unit_index, short is_object, long object_index, real value)
+inline void unit_activate_nav_point(short type, long unit_index, short is_object, long target_index, real vertical_offset)
 {
 	long player_index = unit_get_player_index(unit_index);
 	if (player_index != NONE)
-		hud_nav_set_player_waypoint(player_index, type, is_object, object_index, value);
+		hud_nav_set_player_waypoint(player_index, type, is_object, target_index, vertical_offset);
 }
 
-inline void unit_deactivate_nav_point(long unit_index, short is_object, long object_index)
+inline void unit_deactivate_nav_point(long unit_index, short is_object, long target_index)
 {
 	long player_index = unit_get_player_index(unit_index);
 	if (player_index != NONE)
-		hud_nav_remove_player_waypoint(player_index, is_object, object_index);
+		hud_nav_remove_player_waypoint(player_index, is_object, target_index);
 }
 
 /* [636-639] A player or team can mark a cutscene flag or an object. The last value sets the height.
@@ -8886,13 +8878,13 @@ void __stdcall hs_player_mark_flag(short function_index, long thread_index, bool
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		real value = *(real *)&arguments[3];
+		real vertical_offset = *(real *)&arguments[3];
 		short cutscene_flag_index = *(short *)&arguments[2];
 		short type = *(short *)&arguments[0];
 		long unit_index = arguments[1];
 		long player_index = unit_get_player_index(unit_index);
 		if (player_index != NONE)
-			hud_nav_set_player_waypoint(player_index, type, false, cutscene_flag_index, value);
+			hud_nav_set_player_waypoint(player_index, type, false, cutscene_flag_index, vertical_offset);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -9094,7 +9086,7 @@ void __stdcall hs_camera_shake_fade_out(short function_index, long thread_index,
 	if (arguments)
 	{
 		short ticks = (short)game_seconds_to_ticks_round(*(real *)&arguments[0]);
-		s_game_speed *state = g_camera_effects_globals;
+		s_camera_effects_globals *state = g_camera_effects_globals;
 		state->remaining_fade_ticks = ticks;
 		state->fade_duration_ticks = ticks;
 		state->flags |= FLAG(1);

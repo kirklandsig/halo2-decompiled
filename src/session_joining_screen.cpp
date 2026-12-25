@@ -20,13 +20,13 @@
 class c_session_joining_screen : public c_ui_screen
 {
 public:
-	c_session_joining_screen(long a, long b, word user_flags);
+	c_session_joining_screen(long channel, long window_slot, word user_flags);
 	~c_session_joining_screen();
 
-	virtual void v3();
+	virtual void update_tree();
 	/* The screen consumes input so the player cannot back out while the simulation waits. */
-	virtual bool v10(s_widget_event *event) { return true; }
-	virtual void v18(void *parameters);
+	virtual bool handle_event(s_widget_event *event) { return true; }
+	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 };
 
@@ -43,15 +43,15 @@ c_ui_screen *__stdcall session_joining_screen_load(s_screen_parameters *paramete
 	c_session_joining_screen *screen;
 
 	parameters->type_bit2 = true;
-	screen = new c_session_joining_screen(parameters->a, parameters->b, parameters->user_flags);
+	screen = new c_session_joining_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
 // @retail 0x252237
-c_session_joining_screen::c_session_joining_screen(long a, long b, word user_flags) :
-	c_ui_screen(0xe7, a, b, user_flags)
+c_session_joining_screen::c_session_joining_screen(long channel, long window_slot, word user_flags) :
+	c_ui_screen(0xe7, channel, window_slot, user_flags)
 {
 	if (g_current_game_options->state == _game_state_multiplayer)
 	{
@@ -79,7 +79,7 @@ c_session_joining_screen::~c_session_joining_screen()
 /* The progress, join status, online task and online menu prompt screens use this same layout.
    The unused definition lookup matches the original's code. */
 // @retail 0x2522d7
-void c_session_joining_screen::v18(void *parameters)
+void c_session_joining_screen::load(void *parameters)
 {
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
@@ -92,13 +92,13 @@ void c_session_joining_screen::v18(void *parameters)
 	};
 
 	build(&layout);
-	c_ui_widget::v1();
+	c_ui_widget::initialize();
 }
 
 /* The label follows the connection stage. The progress bar stays empty because
    session_join_get_progress reports zero at every stage. */
 // @retail 0x252325
-void c_session_joining_screen::v3()
+void c_session_joining_screen::update_tree()
 {
 	if (!widget_is_transitioning((c_widget *)this))
 	{
@@ -124,5 +124,5 @@ void c_session_joining_screen::v3()
 			start_animation(3);
 		}
 	}
-	c_ui_widget::v3();
+	c_ui_widget::update_tree();
 }

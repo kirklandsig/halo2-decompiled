@@ -2,6 +2,7 @@
 /* Works with the pixels of bitmaps in memory: the sizes of formats and mipmap levels, the address of a pixel,
    reading a pixel as a 32-bit color or a palette index, and allocating bitmaps at run time. */
 
+#include "bitmap_sequences.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "font_prediction_argument.h"
@@ -12,27 +13,6 @@
 #include "color_packing.h"
 #include "s3tc.h"
 #include "bitmap_layout.h"
-
-/* One bitmap. Its flags: 1 both sides are powers of two, 2 compressed in blocks of 4 by 4 pixels, 4
-   palettized (format 17), 8 swizzled, 0x100 allocated at run time, 0x800 allocated without memory for its
-   pixels. mipmap_count does not count the full size level. */
-struct s_bitmap_element
-{
-	dword signature;
-	short width;
-	short height;
-	char depth;
-	byte more_flags;
-	short type;
-	short format;
-	word flags;
-	short registration_point[2];
-	short mipmap_count;
-	byte unknown16[0x50 - 0x16];
-	D3DResource *resource;
-	void *base_address;
-	byte unknown58[0x74 - 0x58];
-};
 
 enum
 {

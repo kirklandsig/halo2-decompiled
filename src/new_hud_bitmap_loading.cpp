@@ -1,23 +1,13 @@
 // @flags /O1 /arch:SSE /Gr
 /* Asks for the texture of a hud bitmap widget before it is drawn. */
 
+#include "hud_widgets.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include "bitmap_texture_fetch.h"
 #include "new_hud_bitmap_loading.h"
 #include "new_hud_bitmap_and_sound.h"
-
-struct s_new_hud_bitmap_widget
-{
-	byte unknown00[0x1c];
-	word mode;
-	byte unknown1e[6];
-	long bitmap_tag;
-	byte unknown28[4];
-	long shader_index;
-	char sequences[3];
-};
 
 // Requests the texture a bitmap widget shows in the current layout size and player style; false only when
 // that texture is not loaded yet. `index` comes in as the local player and is used again for the bitmap.

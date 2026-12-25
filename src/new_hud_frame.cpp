@@ -2,6 +2,7 @@
 /* Draws the hud of the local player whose view is being rendered: the widgets, the motion sensor, the game
    mode's own display, the warning icons and the hints. */
 
+#include "hud_status.h"
 #include "view_context_storage.h"
 #include "base_definitions.h"
 #include "camera_storage.h"
@@ -22,30 +23,6 @@
 #include "new_hud_warning_icons.h"
 #include "multiplayer_score_tracking.h"
 #include "render_filters_and_visibility.h"
-
-/* the parts of the new hud's game state (g_new_hud_state) read here */
-struct s_new_hud_scale_view
-{
-	byte unknown000[0x1bc];
-	dword current_status;
-	byte unknown1c0[0x1d8 - 0x1c0];
-	real scale;
-};
-
-/* what the hud shows for a local player at the moment, filled in by hud_player_status_build */
-struct s_hud_player_status
-{
-	byte unknown000[0x3c];
-	short magnification_step;
-	byte unknown03e[0x270 - 0x3e];
-};
-
-/* the status last drawn completely, kept for each local player (new_hud_state_and_layouts.cpp) */
-struct s_new_hud_drawn_status
-{
-	long indices[7];
-	byte unknown1c[0x270 - 0x1c];
-};
 
 /* the colors of the nine motion sensor blip types */
 extern color3f const g_motion_sensor_blip_color_table[9] =
@@ -81,7 +58,7 @@ void new_hud_render_current_view(void)
 	{
 		long index = g_render_view_storage.view_context.local_user;
 		long player = player_get_index(index);
-		new_hud_set_opacity(index, game_engine_get_hud_opacity(index) * ((s_new_hud_scale_view *)g_new_hud_state)->scale);
+		new_hud_set_opacity(index, game_engine_get_hud_opacity(index) * ((s_new_hud_globals *)g_new_hud_state)->current);
 		render_mode_begin_pass(0x18);
 		if (!game_engine_is_active() || game_engine_can_draw_hud(player))
 		{
@@ -113,7 +90,7 @@ void new_hud_render_current_view(void)
 		}
 		game_engine_render_overlay();
 		render_mode_end();
-		((s_new_hud_scale_view *)g_new_hud_state)->current_status = 0;
+		((s_new_hud_globals *)g_new_hud_state)->status_address = 0;
 	}
 	else
 	{

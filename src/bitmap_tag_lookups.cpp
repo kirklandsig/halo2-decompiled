@@ -1,33 +1,10 @@
 // @flags /O2 /Ob1 /Gr
 /* Finds an image of a bitmap tag, by its index or by a frame of one of the tag's sequences. */
 
+#include "bitmap_sequences.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "bitmap_tag_lookups.h"
-
-struct s_bitmap_element
-{
-	byte unknown00[0x74];
-};
-
-struct bitmap_sequence
-{
-	byte unknown00[0x20];
-	short first_bitmap_index;
-	short bitmap_count;
-	byte unknown24[0x10];
-	long frame_count;
-	byte *frames; /* 32 bytes each, starting with the index of the image as a short */
-};
-
-struct s_bitmap_tag
-{
-	byte unknown00[0x3c];
-	long sequence_count;
-	bitmap_sequence *sequences;
-	long bitmap_count;
-	s_bitmap_element *bitmaps;
-};
 
 // Gets an image of a bitmap tag by its index, or null if the index is out of range.
 // @retail 0x137550
@@ -56,14 +33,14 @@ long bitmap_tag_get_sequence_bitmap_index(long group_index, short frame_index, s
 		{
 			if (group->sequence_count > 0)
 			{
-				bitmap_sequence *sequence = &group->sequences[sequence_index % group->sequence_count];
+				s_bitmap_sequence *sequence = &group->sequences[sequence_index % group->sequence_count];
 				if (sequence->bitmap_count > 0)
 				{
-					result = frame_index % sequence->bitmap_count + sequence->first_bitmap_index;
+					result = frame_index % sequence->bitmap_count + sequence->first_bitmap;
 				}
-				else if (sequence->frame_count)
+				else if (sequence->sprite_count)
 				{
-					result = *(short *)(sequence->frames + (frame_index << 5));
+					result = sequence->sprites[frame_index].bitmap_index;
 				}
 				if (result == NONE)
 				{

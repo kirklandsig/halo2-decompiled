@@ -271,7 +271,7 @@ void __stdcall unit_give_starting_weapons(long unit_index, long *first_count, lo
         long type = NONE;
         c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
         if (engine)
-            type = engine->p0();
+            type = engine->get_type();
         if (game_engine_type_list_find(type, 4, rule->types) != NONE)
         {
             unit_strip_weapons(unit_index);
@@ -347,7 +347,7 @@ void __stdcall unit_give_starting_weapons(long unit_index, long *first_count, lo
 #include "effects.h"
 #include "flexible_surface_calls.h"
 
-class c_polygon_material_reference_19f
+class c_polygon_material_reference
 {
 public:
     virtual void slot0() = 0;
@@ -363,23 +363,23 @@ public:
     virtual byte *reference() = 0;
 };
 
-PRIVATE inline byte *polygon_tag_19f(long index)
+PRIVATE inline byte *polygon_tag(long index)
 {
     return g_tag_instances[index & 0xffff].bytes;
 }
 
-PRIVATE inline byte *polygon_pointer_19f(byte *base, long offset)
+PRIVATE inline byte *polygon_pointer(byte *base, long offset)
 {
     return *(byte **)(base + offset);
 }
 
-PRIVATE inline real polygon_distance_19f(real x, real y)
+PRIVATE inline real polygon_distance(real x, real y)
 {
     return (real)sqrt(x * x + y * y);
 }
 
-PRIVATE __forceinline long polygon_round_19f(real value);
-PRIVATE inline long polygon_round_19f(real value)
+PRIVATE __forceinline long polygon_round(real value);
+PRIVATE inline long polygon_round(real value)
 {
     long result;
     __asm
@@ -394,7 +394,7 @@ PRIVATE inline long polygon_round_19f(real value)
 real g_hill_ring_fade_radius_scale = 1.5f;
 
 #include "shader_storage.h"
-PRIVATE inline real planar_distance_19f(point2f const *a, point2f const *b)
+PRIVATE inline real planar_distance(point2f const *a, point2f const *b)
 {
     double x = (double)a->x - (double)b->x;
     double y = (double)a->y - (double)b->y;
@@ -409,7 +409,7 @@ void hill_ring_draw(long tag, long group, long variant, long pass, void *context
     real perimeter, point3f const *color, real height)
 {
     real inner_radius = radius - 0.0001f;
-    real fade = planar_distance_19f((point2f const *)center, (point2f const *)&g_render_view_storage.camera.position) - radius;
+    real fade = planar_distance((point2f const *)center, (point2f const *)&g_render_view_storage.camera.position) - radius;
     if (fade < 0.0f)
         fade = 0.0f;
     else if (fade > g_hill_ring_fade_radius_scale * radius)
@@ -426,15 +426,15 @@ void hill_ring_draw(long tag, long group, long variant, long pass, void *context
         byte *reference;
         dword kind = *(dword *)&g_tag_instances[(short)material];
         if (kind == 0x5052544d || kind == 0x70727433)
-            reference = ((c_polygon_material_reference_19f *)particle_get_tag_interface(material))->reference();
+            reference = ((c_polygon_material_reference *)particle_get_tag_interface(material))->reference();
         else
-            reference = polygon_pointer_19f(polygon_tag_19f(material), 0x24);
-        byte *groups = polygon_pointer_19f(polygon_tag_19f(*(long *)reference), 0x5c);
-        long group_offset = *(word *)(polygon_pointer_19f(groups, 4) + group * 10) & 0x1ff;
-        long variant_offset = *(word *)(polygon_pointer_19f(groups, 0xc) + (group_offset + variant) * 2) & 0x1ff;
-        long shader = *(long *)(polygon_pointer_19f(groups, 0x14) + (variant_offset + pass) * 10 + 4);
-        byte *attributes = polygon_pointer_19f(polygon_tag_19f(*(long *)(polygon_pointer_19f(
-            polygon_pointer_19f(polygon_tag_19f(shader), 0x20), 4) + 0x100)), 8);
+            reference = polygon_pointer(polygon_tag(material), 0x24);
+        byte *groups = polygon_pointer(polygon_tag(*(long *)reference), 0x5c);
+        long group_offset = *(word *)(polygon_pointer(groups, 4) + group * 10) & 0x1ff;
+        long variant_offset = *(word *)(polygon_pointer(groups, 0xc) + (group_offset + variant) * 2) & 0x1ff;
+        long shader = *(long *)(polygon_pointer(groups, 0x14) + (variant_offset + pass) * 10 + 4);
+        byte *attributes = polygon_pointer(polygon_tag(*(long *)(polygon_pointer(
+            polygon_pointer(polygon_tag(shader), 0x20), 4) + 0x100)), 8);
         long attribute_count = *(long *)(attributes + 4);
         long uv = NONE;
         for (long i = 0; i < attribute_count; ++i)
@@ -461,14 +461,14 @@ void hill_ring_draw(long tag, long group, long variant, long pass, void *context
         D3DDevice_Begin(D3DPT_TRIANGLESTRIP);
         // A whole number of repeats closes the texture at the seam. It scrolls one repeat every two seconds.
         real repetitions = perimeter / (height * 1.2f);
-        long rounded = polygon_round_19f(repetitions);
-        real texture_scale = (real)(rounded < 2 ? 2 : polygon_round_19f(repetitions)) / perimeter;
+        long rounded = polygon_round(repetitions);
+        real texture_scale = (real)(rounded < 2 ? 2 : polygon_round(repetitions)) / perimeter;
         long period = g_game_time_globals->ticks_per_second * 2;
         real texture_position = (real)(g_game_time_globals->game_time % period) / (real)period;
         for (long step = 0; step <= count; ++step)
         {
             long index = step == count ? 0 : step;
-            real alpha = (maximum_distance - planar_distance_19f(&vertices[index], (point2f const *)&g_render_view_storage.camera.position)) /
+            real alpha = (maximum_distance - planar_distance(&vertices[index], (point2f const *)&g_render_view_storage.camera.position)) /
                 (maximum_distance - spread);
             if (alpha < 0.0f)
                 alpha = 0.0f;

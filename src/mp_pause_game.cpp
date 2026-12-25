@@ -22,11 +22,11 @@
 class c_mp_pause_game_screen : public c_screen_with_menu
 {
 public:
-	c_mp_pause_game_screen(long a, long b, word user_flags);
+	c_mp_pause_game_screen(long channel, long window_slot, word user_flags);
 
-	virtual void v3();
-	virtual bool v10(s_widget_event *event);
-	virtual void v18(void *parameters);
+	virtual void update_tree();
+	virtual bool handle_event(s_widget_event *event);
+	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
 	c_mp_pause_game_list list;
@@ -35,7 +35,7 @@ public:
 // @retail 0x1475c7
 c_ui_screen *__stdcall mp_pause_game_open(s_screen_parameters *parameters)
 {
-	c_mp_pause_game_screen *screen = new c_mp_pause_game_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_mp_pause_game_screen *screen = new c_mp_pause_game_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -43,8 +43,8 @@ c_ui_screen *__stdcall mp_pause_game_open(s_screen_parameters *parameters)
 }
 
 // @retail 0x147605
-c_mp_pause_game_screen::c_mp_pause_game_screen(long a, long b, word user_flags) :
-	c_screen_with_menu(0xc3, a, b, user_flags, &list),
+c_mp_pause_game_screen::c_mp_pause_game_screen(long channel, long window_slot, word user_flags) :
+	c_screen_with_menu(0xc3, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -56,7 +56,7 @@ screen_load_proc c_mp_pause_game_screen::get_load_proc()
 }
 
 /* B or Back closes the screen, just as on the campaign pause screen. */
-bool c_mp_pause_game_screen::v10(s_widget_event *event)
+bool c_mp_pause_game_screen::handle_event(s_widget_event *event)
 {
 	bool result;
 
@@ -67,15 +67,15 @@ bool c_mp_pause_game_screen::v10(s_widget_event *event)
 	}
 	else
 	{
-		result = c_ui_screen::v10(event);
+		result = c_ui_screen::handle_event(event);
 	}
 	return result;
 }
 
 /* Both pause screens use subtitle 14 for non-guests when the online service is connected. */
-void c_mp_pause_game_screen::v18(void *parameters)
+void c_mp_pause_game_screen::load(void *parameters)
 {
-	c_screen_with_menu::v18(parameters);
+	c_screen_with_menu::load(parameters);
 
 	c_long_label_widget *text = (c_long_label_widget *)find_child(6, 1, false);
 	if (text && online_is_logged_on() && !player_slot_is_guest(get_controller_index()))
@@ -93,7 +93,7 @@ void c_mp_pause_game_screen::v18(void *parameters)
 
 /* The item number selects the label even when other menu choices are hidden. */
 // @retail 0x23284e
-void c_mp_pause_game_list::v20(c_ui_widget *item, long unused)
+void c_mp_pause_game_list::bind_item_row(c_ui_widget *item, long unused)
 {
 	s_list_item_text table[6];
 
@@ -164,7 +164,7 @@ void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference 
 		{
 			if (player_slot_count_guests(controller_index) > 0)
 			{
-				dialog_ok_show(screen->v20(), 0x88, screen->v21(), 1 << controller_index, 0, 0);
+				dialog_ok_show(screen->get_channel(), 0x88, screen->get_window_slot(), 1 << controller_index, 0, 0);
 				return;
 			}
 			dialog_id = 7;
@@ -208,7 +208,7 @@ void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference 
 	{
 		dialog_id = live ? 0xa1 : 0x37;
 	}
-	dialog_choice_show_default(screen->v20(), screen->v21(), 1 << (*controller)->controller_index, mp_pause_game_quit_confirmed, dialog_id);
+	dialog_choice_show_default(screen->get_channel(), screen->get_window_slot(), 1 << (*controller)->controller_index, mp_pause_game_quit_confirmed, dialog_id);
 	screen->start_animation(3);
 }
 
@@ -245,15 +245,15 @@ void mp_pause_game_list_choose_settings(c_ui_screen *screen, s_controller_refere
 	parameters.field_c = 0;
 	if (mp_pause_game_controller_settings_only((*controller)->controller_index))
 	{
-		window = screen->v21();
-		channel = screen->v20();
-		screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)mp_controller_settings_screen_load);
+		window = screen->get_window_slot();
+		channel = screen->get_channel();
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)mp_controller_settings_screen_load);
 	}
 	else
 	{
-		window = screen->v21();
-		channel = screen->v20();
-		screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)mp_player_settings_screen_load);
+		window = screen->get_window_slot();
+		channel = screen->get_channel();
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)mp_player_settings_screen_load);
 	}
 	parameters.load(&parameters);
 }
@@ -267,9 +267,9 @@ void mp_pause_game_list_choose_handicap(c_ui_screen *screen, s_controller_refere
 
 	screen->start_animation(3);
 	parameters.field_c = 0;
-	window = screen->v21();
-	channel = screen->v20();
-	screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)handicap_settings_screen_load);
+	window = screen->get_window_slot();
+	channel = screen->get_channel();
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)handicap_settings_screen_load);
 	parameters.load(&parameters);
 }
 
@@ -278,7 +278,7 @@ void mp_pause_game_list_choose_handicap(c_ui_screen *screen, s_controller_refere
 bool mp_pause_game_can_change_teams()
 {
 	bool result = false;
-	s_mp_pause_session_view *session = (s_mp_pause_session_view *)network_session_interface_get_data_4db0();
+	s_mp_pause_session_view *session = (s_mp_pause_session_view *)network_session_interface_get_game_variant();
 
 	if (session && session_lobby_is_custom_game())
 	{
@@ -301,9 +301,9 @@ void mp_pause_game_list_choose_change_teams(c_ui_screen *screen, s_controller_re
 		long channel;
 
 		parameters.field_c = 0;
-		window = screen->v21();
-		channel = screen->v20();
-		screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)mp_change_teams_screen_load);
+		window = screen->get_window_slot();
+		channel = screen->get_channel();
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)mp_change_teams_screen_load);
 		parameters.load(&parameters);
 	}
 }
@@ -316,9 +316,9 @@ void mp_pause_game_list_choose_squad_privacy(c_ui_screen *screen, s_controller_r
 	long channel;
 
 	parameters.field_c = 0;
-	window = screen->v21();
-	channel = screen->v20();
-	screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)squad_privacy_screen_load);
+	window = screen->get_window_slot();
+	channel = screen->get_channel();
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)squad_privacy_screen_load);
 	parameters.load(&parameters);
 }
 
@@ -330,7 +330,7 @@ void mp_pause_game_list_choose_end_game(c_ui_screen *screen, s_controller_refere
 
 	if (network_session_manager_is_leader() && state != 6)
 	{
-		dialog_choice_show_default(screen->v20(), screen->v21(), 1 << (*controller)->controller_index, mp_pause_game_end_game_confirmed, 0xaf);
+		dialog_choice_show_default(screen->get_channel(), screen->get_window_slot(), 1 << (*controller)->controller_index, mp_pause_game_end_game_confirmed, 0xaf);
 		screen->start_animation(3);
 	}
 }
@@ -342,14 +342,14 @@ c_mp_pause_game_list_item::c_mp_pause_game_list_item()
 
 /* While a list item has focus, Start closes the menu as well as B and Back. */
 // @retail 0x2326ce
-bool c_mp_pause_game_list_item::v10(s_widget_event *event)
+bool c_mp_pause_game_list_item::handle_event(s_widget_event *event)
 {
 	if (event->type == 5 && (event->param == 0xc || event->param == 0xd || event->param == 1))
 	{
 		get_screen()->start_animation(3);
 		return true;
 	}
-	return c_ui_list_entry::v10(event);
+	return c_ui_list_entry::handle_event(event);
 }
 
 /* Quit, Settings and Handicap always appear. The session rules can add Change Teams.
@@ -420,7 +420,7 @@ void c_mp_pause_game_list::handle_item(s_controller_reference **controller, long
 
 /* Each player's pause screen shows bitmap 4 when that player's messages change. */
 // @retail 0x23296e
-void c_mp_pause_game_screen::v3()
+void c_mp_pause_game_screen::update_tree()
 {
 	c_ui_widget *bitmap = find_child(8, 4, false);
 
@@ -433,5 +433,5 @@ void c_mp_pause_game_screen::v3()
 			bitmap->is_visible = ((s_player_slot_pause_view *)g_player_slots)[controller].bitmap_shown;
 		}
 	}
-	c_ui_widget::v3();
+	c_ui_widget::update_tree();
 }

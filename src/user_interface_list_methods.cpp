@@ -34,7 +34,7 @@ long c_matchmaking_list::get_item_count()
 
 /* Five lists use the base class for navigation and selection. */
 // @retail 0x230f31
-bool c_xbox_live_menu_list::v10(s_widget_event *event)
+bool c_xbox_live_menu_list::handle_event(s_widget_event *event)
 {
-	return c_ui_item_list::v10(event);
+	return c_ui_item_list::handle_event(event);
 }

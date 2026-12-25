@@ -178,7 +178,7 @@ void c_replication_entity_channel::release_all_entities()
 				s_handle_peers *t = table;
 				if (t->peers[handle & 0x3ff].mask == 0)
 				{
-					t->owner->v12(handle);
+					t->owner->free_entry(handle);
 					byte *peer_flags = &t->peers[handle & 0x3ff].flags;
 					*peer_flags &= 0xfe;
 				}

@@ -60,7 +60,7 @@ struct s_world
 	long state;
 };
 
-struct c_entry_table;
+struct c_simulation_entity_database;
 
 // On the distributed host, creates an entity and returns its identifier or NONE on failure.
 // object_index is the group number for breakable surfaces and NONE for game engine globals.
@@ -76,7 +76,7 @@ long simulation_entity_new(long handler_index, long object_index)
 		if (state != 3 && state != 5)
 		{
 			s_world_pool *pool = &world->data->pool;
-			result = entity_table_new_entity((c_entry_table *)pool, handler_index);
+			result = entity_table_new_entity((c_simulation_entity_database *)pool, handler_index);
 			if (result != NONE)
 				*(long *)((byte *)&pool->slots[result & 0x3ff] + 8) = object_index;
 		}
@@ -97,7 +97,7 @@ bool simulation_entities_new(long *identifiers, long count, long const *handler_
 		if (state != 3 && state != 5)
 		{
 			s_world_pool *pool = &world->data->pool;
-			if (entity_table_new_entities(identifiers, (c_entry_table *)pool, count, handler_indices))
+			if (entity_table_new_entities(identifiers, (c_simulation_entity_database *)pool, count, handler_indices))
 			{
 				for (long i = 0; i < count; i++)
 					*(long *)((byte *)&pool->slots[identifiers[i] & 0x3ff] + 8) = object_indices[i];
@@ -130,9 +130,9 @@ void simulation_entity_delete(long identifier, long object_index)
 			s_world_state *peers = pool->state;
 			byte current_flags = *(byte *)&peers->entries[index];
 			if (current_flags & 8)
-				replication_table_update_chain((s_handle_peers *)peers, identifier);
+				replication_table_queue_deletion_chain((s_handle_peers *)peers, identifier);
 			else if (!(current_flags & 0x10))
-				replication_table_update((s_handle_peers *)peers, identifier);
+				replication_table_queue_deletion((s_handle_peers *)peers, identifier);
 		}
 	}
 }

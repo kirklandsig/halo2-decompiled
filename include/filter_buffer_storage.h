@@ -17,24 +17,51 @@ struct s_filter_buffer_state
     byte is_distortion_enabled;
     byte pad_02[2];
     color3f color;
-    real blend_red;
-    real blend_green;
-    real blend_blue;
+    union
+    {
+        struct { real blend_red, blend_green, blend_blue; };
+        color3f blend;
+    };
     real zoom_step_x;
     real zoom_step_y;
     real distortion_scale_x;
     real distortion_scale_y;
     real final_fade;
     real initial_fade;
-    long primary_target_index;
-    long alternate_target_index;
+    union { long primary_target_index; short primary_target; };
+    union { long alternate_target_index; short alternate_target; };
     real zoom_strength;
     byte field_40;
     byte uses_warp_coordinates;
     byte pad_42[2];
-    long output_target_index;
+    union { long output_target_index; short output_target; };
     real progress;
 };
+
+CHECK_SIZE(s_filter_buffer_state, 0x4c);
+CHECK_OFFSET(s_filter_buffer_state, is_blur_enabled, 0x0);
+CHECK_OFFSET(s_filter_buffer_state, is_distortion_enabled, 0x1);
+CHECK_OFFSET(s_filter_buffer_state, color, 0x4);
+CHECK_OFFSET(s_filter_buffer_state, blend, 0x10);
+CHECK_OFFSET(s_filter_buffer_state, blend_red, 0x10);
+CHECK_OFFSET(s_filter_buffer_state, blend_green, 0x14);
+CHECK_OFFSET(s_filter_buffer_state, blend_blue, 0x18);
+CHECK_OFFSET(s_filter_buffer_state, zoom_step_x, 0x1c);
+CHECK_OFFSET(s_filter_buffer_state, zoom_step_y, 0x20);
+CHECK_OFFSET(s_filter_buffer_state, distortion_scale_x, 0x24);
+CHECK_OFFSET(s_filter_buffer_state, distortion_scale_y, 0x28);
+CHECK_OFFSET(s_filter_buffer_state, final_fade, 0x2c);
+CHECK_OFFSET(s_filter_buffer_state, initial_fade, 0x30);
+CHECK_OFFSET(s_filter_buffer_state, primary_target, 0x34);
+CHECK_OFFSET(s_filter_buffer_state, primary_target_index, 0x34);
+CHECK_OFFSET(s_filter_buffer_state, alternate_target, 0x38);
+CHECK_OFFSET(s_filter_buffer_state, alternate_target_index, 0x38);
+CHECK_OFFSET(s_filter_buffer_state, zoom_strength, 0x3c);
+CHECK_OFFSET(s_filter_buffer_state, field_40, 0x40);
+CHECK_OFFSET(s_filter_buffer_state, uses_warp_coordinates, 0x41);
+CHECK_OFFSET(s_filter_buffer_state, output_target, 0x44);
+CHECK_OFFSET(s_filter_buffer_state, output_target_index, 0x44);
+CHECK_OFFSET(s_filter_buffer_state, progress, 0x48);
 
 struct s_filter_buffer_storage
 {
@@ -47,6 +74,7 @@ struct s_filter_buffer_storage
 
 extern s_filter_buffer_storage g_filter_buffer_storage;
 CHECK_OFFSET(s_filter_buffer_storage, data, 0x0);
+CHECK_OFFSET(s_filter_buffer_storage, state, 0x0);
 
 CHECK_SIZE(s_filter_buffer_storage, 0x4c);
 

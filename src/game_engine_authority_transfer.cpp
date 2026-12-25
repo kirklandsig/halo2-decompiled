@@ -44,28 +44,22 @@ struct s_round_start_time_view
 	long round_start_time;
 };
 
-/* The table of the simulation world's entities, the things that are sent to the other machines
-   (simulation_entity_table.cpp). */
-struct c_entry_table
-{
-	void capture_from_game(dword identifier);
-};
 
-long entity_table_new_entity(c_entry_table *table, long handler_index);
+long entity_table_new_entity(c_simulation_entity_database *table, long handler_index);
 
 static inline s_simulation_world_view *simulation_world_view_get(void)
 {
 	return (s_simulation_world_view *)g_simulation_shared_game;
 }
 
-static inline bool simulation_world_is_authority(void)
+static inline bool simulation_world_is_distributed(void)
 {
 	long state = *(long *)((byte *)simulation_world_view_get() + 8);
 
 	return state == 4 || state == 5;
 }
 
-static inline bool simulation_world_is_playing(void)
+static inline bool simulation_world_has_local_authority(void)
 {
 	long state = *(long *)((byte *)simulation_world_view_get() + 8);
 
@@ -73,7 +67,7 @@ static inline bool simulation_world_is_playing(void)
 }
 
 /* Stores the identifier of a new entity and fills in its state from the game. */
-static inline void simulation_entity_activate(c_entry_table *table, long *identifier_reference, long identifier)
+static inline void simulation_entity_activate(c_simulation_entity_database *table, long *identifier_reference, long identifier)
 {
 	*identifier_reference = identifier;
 	table->capture_from_game(identifier);
@@ -85,14 +79,14 @@ static inline long simulation_entity_create(s_simulation_world_view *world, long
 {
 	long identifier = NONE;
 
-	if (simulation_world_is_authority() && simulation_world_is_playing())
+	if (simulation_world_is_distributed() && simulation_world_has_local_authority())
 	{
-		s_simulation_entity_table *table = &world->database->table;
+		c_simulation_entity_database *table = &world->database->table;
 
-		identifier = entity_table_new_entity((c_entry_table *)table, type);
+		identifier = entity_table_new_entity((c_simulation_entity_database *)table, type);
 		if (identifier != NONE)
 		{
-			table->entities[identifier & 0x3ff].object_index = NONE;
+			table->entries[identifier & 0x3ff].object_index = NONE;
 		}
 	}
 	return identifier;
@@ -140,7 +134,7 @@ void __stdcall game_engine_on_authority_change(void *engine)
 	game_engine_rebind_map_items(game_engine_multiplayer_state()->netgame_entries);
 	game_engine_refresh_teams();
 	game_engine_update_player_speeds();
-	game_engine_get()->p40();
+	game_engine_get()->on_authority_transfer();
 	if (!game_engine_get() || game_engine_multiplayer_state()->globals_entity_index == NONE)
 	{
 		game_engine_globals_create_entity();
@@ -155,7 +149,7 @@ void __stdcall game_engine_on_authority_change(void *engine)
 
 			if (identifier != NONE)
 			{
-				simulation_entity_activate((c_entry_table *)&world->database->table,
+				simulation_entity_activate((c_simulation_entity_database *)&world->database->table,
 					&game_engine_multiplayer_state()->slots[(short)slot_index], identifier);
 			}
 		}
@@ -166,22 +160,21 @@ void __stdcall game_engine_on_authority_change(void *engine)
 
 		if (identifier != NONE)
 		{
-			simulation_entity_activate((c_entry_table *)&simulation_world_view_get()->database->table,
+			simulation_entity_activate((c_simulation_entity_database *)&simulation_world_view_get()->database->table,
 				&game_engine_multiplayer_state()->statborg_entity_index, identifier);
 		}
 	}
 
 	if (game_engine_round_in_progress() && ((s_round_time_limit_view *)g_current_game_options)->time_limit)
 	{
-		// For a timed round, round_time holds the seconds left. Despite its name, minutes counts
-		// elapsed seconds, with a minimum of one, to reconstruct the start tick.
-		long minutes = ((s_round_time_limit_view *)g_current_game_options)->time_limit - game_engine_multiplayer_state()->round_time;
+		// In a timed round the clock counts down from the time limit.
+		long elapsed_seconds = ((s_round_time_limit_view *)g_current_game_options)->time_limit - game_engine_multiplayer_state()->round_time;
 
-		if (minutes < 1)
+		if (elapsed_seconds < 1)
 		{
-			minutes = 1;
+			elapsed_seconds = 1;
 		}
-		((s_round_start_time_view *)game_engine_multiplayer_state())->round_start_time = g_game_time_globals->game_time - g_game_time_globals->ticks_per_second * minutes;
+		((s_round_start_time_view *)game_engine_multiplayer_state())->round_start_time = g_game_time_globals->game_time - g_game_time_globals->ticks_per_second * elapsed_seconds;
 	}
 	if (game_engine_round_in_progress())
 	{
@@ -232,7 +225,7 @@ void __stdcall game_engine_on_authority_change(void *engine)
 					long score = 0;
 					s_statborg *statborg = game_engine_statborg_inline();
 					if (statborg)
-						score = statborg->players[iterator.datum_index & 0xffff].score;
+						score = statborg->players[iterator.datum_index & 0xffff].round_score;
 
 					if (score >= score_to_win)
 					{

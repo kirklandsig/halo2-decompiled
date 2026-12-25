@@ -41,19 +41,19 @@ PRIVATE __forceinline real footstep_blend_fraction(real blend)
 	return PIN(fraction, 0.0f, 1.0f);
 }
 
-/* For the biped indexed by arg_159e6d_4, events 2 and 3 select foot markers 0 and 1.
+/* For the biped indexed by biped_index, events 2 and 3 select foot markers 0 and 1.
    Events 9 and 10 play effects 3 and 7 at marker 2. The movement blend on a valid second channel
    reduces the strength saved in footstep_scale in 127ths for biped_play_pivot_effect. */
 // @retail 0xe5040
-void __stdcall biped_on_footstep_event(long arg_159e6d_4, s_animation_frame_event const *event)
+void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event const *event)
 {
-	s_footstep_biped *local_biped = FOOTSTEP_BIPED_GET(arg_159e6d_4);
+	s_footstep_biped *local_biped = FOOTSTEP_BIPED_GET(biped_index);
 	/* The unused header matches the original's code. */
-	s_footstep_biped_header *local_header = &((s_footstep_biped_header *)g_object_headers->data)[arg_159e6d_4 & 0xffff];
+	s_footstep_biped_header *local_header = &((s_footstep_biped_header *)g_object_headers->data)[biped_index & 0xffff];
 
 	if (local_biped->animation_state_offset != NONE)
 	{
-		s_footstep_biped *biped = FOOTSTEP_BIPED_GET(arg_159e6d_4);
+		s_footstep_biped *biped = FOOTSTEP_BIPED_GET(biped_index);
 		vector3f const *velocity = &biped->linear_velocity;
 		s_animation_state *state = (s_animation_state *)((byte *)biped + biped->animation_state_offset);
 		bool slow = velocity->i * velocity->i + velocity->j * velocity->j + velocity->k * velocity->k <= 2.25f;
@@ -85,16 +85,16 @@ void __stdcall biped_on_footstep_event(long arg_159e6d_4, s_animation_frame_even
 		switch (event->type)
 		{
 		case 2:
-			biped_play_footstep_effect(arg_159e6d_4, kind, scale, 0);
+			biped_play_footstep_effect(biped_index, kind, scale, 0);
 			break;
 		case 3:
-			biped_play_footstep_effect(arg_159e6d_4, kind, scale, 1);
+			biped_play_footstep_effect(biped_index, kind, scale, 1);
 			break;
 		case 9:
-			biped_play_footstep_effect(arg_159e6d_4, 3, scale, 2);
+			biped_play_footstep_effect(biped_index, 3, scale, 2);
 			break;
 		case 10:
-			biped_play_footstep_effect(arg_159e6d_4, 7, scale, 2);
+			biped_play_footstep_effect(biped_index, 7, scale, 2);
 			break;
 		}
 	}

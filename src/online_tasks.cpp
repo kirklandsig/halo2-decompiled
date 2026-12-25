@@ -14,7 +14,7 @@
 #include "online_tasks.h"
 #include "online_message_entries.h"
 #include "window_channels.h"
-#include "online_presence_cache.h"
+#include "online_clan_name_cache.h"
 #include "record_pool.h"
 #include "transport_state.h"
 #include "online_presence.h"
@@ -27,8 +27,8 @@
 #include "online_feedback.h"
 #include "online_friends.h"
 
-/* the team names of other users, filled by presence_name_cache_update */
-s_presence_name_cache g_online_presence_name_cache = { { 0 }, NONE, 0 };
+/* the team names of other users, filled by clan_name_cache_update */
+s_clan_name_cache g_online_clan_name_cache = { { 0 }, NONE, 0 };
 
 /* the network addresses of the two machines that count as development machines */
 const s_online_address g_online_development_address_table[2] =
@@ -45,8 +45,8 @@ void online_tasks_initialize(void)
 	g_online_tasks->valid = true;
 	record_pool_release_all(g_online_tasks);
 	online_check_development_address();
-	memset(g_online_presence_name_cache.entries, 0, sizeof(g_online_presence_name_cache.entries));
-	g_online_presence_name_cache.task_index = NONE;
+	memset(g_online_clan_name_cache.entries, 0, sizeof(g_online_clan_name_cache.entries));
+	g_online_clan_name_cache.task_index = NONE;
 }
 
 // Gets the status of a task: 0 started, 1 running with results already there, 2 finished, 3 failed, 4 not
@@ -307,10 +307,10 @@ void online_tasks_dispose(void)
 {
 	online_tasks_dispose_all();
 	data_dispose(g_online_tasks);
-	if (g_online_presence_name_cache.task_index != NONE)
+	if (g_online_clan_name_cache.task_index != NONE)
 	{
-		online_task_close(g_online_presence_name_cache.task_index);
-		g_online_presence_name_cache.task_index = NONE;
+		online_task_close(g_online_clan_name_cache.task_index);
+		g_online_clan_name_cache.task_index = NONE;
 	}
 }
 
@@ -900,7 +900,7 @@ bool online_notification_receive(long controller, s_channel_message *result)
 			result->flags[1] = (notification.dwNotifyFlags & 4) != 0;
 			result->flags[2] = (notification.dwNotifyFlags & 0x100) != 0;
 			result->flags[3] = (notification.dwNotifyFlags & 0xff000000) != 0;
-			s_entry entries[125];
+			s_online_message_entry entries[125];
 			long count = 125;
 			online_messages_enumerate(controller, entries, &count);
 			for (long i = 0; i < count; i++)
@@ -1136,7 +1136,7 @@ void online_tasks_update(void)
     if (!online_task_update_by_type(task, iterator.datum_index))
      break;
    }
-   presence_name_cache_update(&g_online_presence_name_cache);
+   clan_name_cache_update(&g_online_clan_name_cache);
   }
  }
 }

@@ -3,6 +3,7 @@
    bitmap from the shared interface inputs. */
 
 #include "base_definitions.h"
+#include "interface_draw_inputs.h"
 #include "real_math_types.h"
 #include "bitmap_texture_fetch.h"
 #include "ui_widget_base.h"
@@ -17,14 +18,6 @@
 
 struct s_widget_quad;
 
-struct s_shader_player_values
-{
-	byte field_0[0x28];
-	long bitmap_tag, bitmap_index;
-	byte field_30[0x50];
-};
-extern s_shader_player_values g_interface_draw_inputs;
-
 struct s_widget_bitmap_corner
 {
 	real screen_x, screen_y, depth, position_w;
@@ -32,15 +25,14 @@ struct s_widget_bitmap_corner
 	dword vertex_color;
 };
 
-// Draw only when the texture is ready. The sequence selects a bitmap within the tag and color
-// selects the shader tag. Bitmap flag 0x10 converts the supplied texture coordinates to pixels.
+// Bitmap flag 0x10 converts the supplied texture coordinates to pixels.
 // @retail 0x22a664
 void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect const *coordinates,
-	long bitmap_index, long sequence, long color)
+	long bitmap_tag_index, long bitmap_index, long shader_tag_index)
 {
 	s_widget_bitmap_corner vertices[4];
-	s_bitmap_sequence_tag_view *tag = (s_bitmap_sequence_tag_view *)g_tag_instances[bitmap_index & 0xffff].bytes;
-	s_bitmap_dimensions *bitmap = &tag->bitmaps[sequence];
+	s_bitmap_tag *tag = (s_bitmap_tag *)g_tag_instances[bitmap_tag_index & 0xffff].bytes;
+	s_bitmap_element *bitmap = &tag->bitmaps[bitmap_index];
 	if (bitmap_predict_texture((s_bitmap_data *)bitmap))
 	{
 		real width = (((s_bitmap_predict_view *)bitmap)->flags & 0x10) ? (real)bitmap->width : 1.0f;
@@ -65,26 +57,27 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
 		vertices[2].texture_v = coordinates->y1 * height;
 		vertices[3].texture_u = vertices[0].texture_u;
 		vertices[3].texture_v = vertices[2].texture_v;
-		g_interface_draw_inputs.bitmap_tag = bitmap_index;
-		g_interface_draw_inputs.bitmap_index = sequence;
+		g_interface_draw_inputs.bitmap_tag = bitmap_tag_index;
+		g_interface_draw_inputs.bitmap_index = bitmap_index;
 		shader_inputs_mark_light_changed();
 		shader_inputs_set_context(0);
 		shader_inputs_set_context(&g_new_hud_function_context);
-		shader_pass_set(color, 0, 1, 0, 0, 100.0f);
+		shader_pass_set(shader_tag_index, 0, 1, 0, 0, 100.0f);
 		texture_stages_apply();
 		vertex_shader_select_global(20);
 		vertex_shader_apply_current();
 		D3DDevice_Begin(D3DPT_TRIANGLEFAN);
 		D3DDevice_SetVertexDataColor(9, 0xffffffff);
 		s_widget_bitmap_corner const *vertex = vertices;
-		bitmap_index = 4;
+		// The tag index now counts down the four vertices.
+		bitmap_tag_index = 4;
 		do
 		{
 			D3DDevice_SetVertexData2f(3, vertex->texture_u, vertex->texture_v);
 			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, vertex->screen_x,
 				vertex->screen_y, vertex->depth, vertex->position_w);
 			++vertex;
-		} while (--bitmap_index);
+		} while (--bitmap_tag_index);
 
 		D3DDevice_End();
 	}

@@ -1500,7 +1500,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @Scarlet-Noble's #1986: the `c_helper_b` vtable at `g_session_searches` + 0x4 brought to retail for the whole-game build: slot 8 (`0x73750`) moves to `c_helper_update`, so `c_helper_b` has retail's 8 slots (no new match, nothing lost).
+- @Scarlet-Noble's #1986: the `c_match_listing` vtable at `g_session_listings` + 0x4 brought to retail for the whole-game build: slot 8 (`0x73750`) moves to `c_party_listing`, so `c_match_listing` has retail's 8 slots (no new match, nothing lost).
 
 ## 2026-12-08: 11163 functions match
 
@@ -1540,7 +1540,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @Roasted-Codes's #1966: - #1966 (Roasted-Codes): game build, the class of three members of table `0x45aea8`. `0x2c52af` and `0x2c5224` move from `c_level_select_screen` to `c_campaign_options_screen` (v2 and v18), and `0x2c542b` moves from a stand-in class to `c_campaign_options_screen::v3`, its two members read through the class's existing `value610` and `value614`. The class declaration moves to `include/user_interface_lists.h`; the stand-in class is removed. No body's code changed; 0 lost. In the game build with `--stubs`: still 0 compile failures and 0 unresolved symbols, and functions with source absent from the map go from 46 to 38.
+- @Roasted-Codes's #1966: - #1966 (Roasted-Codes): game build, the class of three members of table `0x45aea8`. `0x2c52af` and `0x2c5224` move from `c_level_select_screen` to `c_campaign_options_screen` (dispose and load), and `0x2c542b` moves from a stand-in class to `c_campaign_options_screen::update_tree`, its two members read through the class's existing `value610` and `value614`. The class declaration moves to `include/user_interface_lists.h`; the stand-in class is removed. No body's code changed; 0 lost. In the game build with `--stubs`: still 0 compile failures and 0 unresolved symbols, and functions with source absent from the map go from 46 to 38.
 
 ## 2026-12-08: 11164 functions match
 

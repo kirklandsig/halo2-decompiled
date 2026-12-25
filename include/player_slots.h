@@ -18,22 +18,9 @@
 /* Iteration starts at slot 0 after NONE and returns NONE after the last slot. */
 long player_slot_iterate_next(long index);
 
-/* The slot stores the 0x1e0 bytes of s_player_profile_settings as raw words for copying and comparison. */
-struct s_player_profile
-{
-	dword data[0x78];
-};
-CHECK_SIZE(s_player_profile, 0x1e0);
+#include "player_profile_storage.h"
 
-/* The clan record occupies 0x6a2 bytes at offset 0x4e0. A zero xuid means no clan. */
-#pragma pack(push, 2)
-struct s_player_identity
-{
-	unsigned __int64 xuid;
-	byte data[0x6a2 - 8];
-};
-#pragma pack(pop)
-CHECK_SIZE(s_player_identity, 0x6a2);
+#include "local_clan_info.h"
 
 /* These masks select bits in s_player_slot_view::flags at offset zero. */
 enum e_player_slot_flags
@@ -81,9 +68,9 @@ struct s_player_slot_view
 	s_player_slot_profile sign_in_profile;
 	byte unknown46c[0x470 - 0x46c];
 	XONLINE_USER user;
-	s_player_identity identity;
+	s_local_clan_info clan;
 	/* This record holds the user's membership details for the clan above. */
-	s_player_slot_blockb82 online_status;
+	s_player_clan_roster_entry clan_roster_entry;
 	/* The first task looks up the clan and the second looks up its members. Each is NONE when idle. */
 	long live_task;
 	long live_task2;
@@ -95,8 +82,8 @@ CHECK_OFFSET(s_player_slot_view, profile_index, 0x1f8);
 CHECK_OFFSET(s_player_slot_view, team, 0x1fc);
 CHECK_OFFSET(s_player_slot_view, sign_in_profile, 0x208);
 CHECK_OFFSET(s_player_slot_view, user, 0x470);
-CHECK_OFFSET(s_player_slot_view, identity, 0x4e0);
-CHECK_OFFSET(s_player_slot_view, online_status, 0xb82);
+CHECK_OFFSET(s_player_slot_view, clan, 0x4e0);
+CHECK_OFFSET(s_player_slot_view, clan_roster_entry, 0xb82);
 CHECK_OFFSET(s_player_slot_view, live_task, 0xc14);
 
 /* Counts every slot with a signed-in profile, including offline players and guests. */
@@ -119,6 +106,6 @@ long __fastcall player_slot_get_team(long index);
 bool __fastcall player_slot_live_tasks_pending(long index);
 
 /* Copies the clan record. A zero clan ID clears the output and returns false. */
-bool __fastcall player_slot_get_identity(long index, s_player_identity *identity);
+bool __fastcall player_slot_get_clan(long index, s_local_clan_info *clan);
 
 #endif

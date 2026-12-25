@@ -12,14 +12,14 @@
 /* If the caller supplies an ID buffer, copy the existing screen ID out to it. Otherwise set every part
    of the screen ID to NONE. */
 // @retail 0x149f49
-void screen_parameters_initialize(s_message *message, word type, dword *id, short user_flags, long channel, long window_slot, long load_proc)
+void screen_parameters_initialize(s_screen_parameters *message, word type, dword *id, short user_flags, long channel, long window_slot, long load_proc)
 {
 	s_screen_parameters *parameters = (s_screen_parameters *)message;
 
 	parameters->type = type;
 	parameters->user_flags = user_flags;
-	parameters->a = channel;
-	parameters->b = window_slot;
+	parameters->channel = channel;
+	parameters->window_slot = window_slot;
 
 	if (id)
 	{

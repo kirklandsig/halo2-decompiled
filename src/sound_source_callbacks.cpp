@@ -36,10 +36,10 @@ void __stdcall sound_impulse_slot_release_on_completion(long object_index, long 
 
 	for (long i = 0; i < 16; i++)
 	{
-		s_looping_sound_slot *slot = &g_object_looping_sound_globals->slots[i];
+		s_impulse_sound_slot *slot = &g_object_looping_sound_globals->slots[i];
 		if (slot->source_index == source_index)
 		{
-			slot->datum_index = NONE;
+			slot->tag_index = NONE;
 			slot->source_index = NONE;
 			return;
 		}

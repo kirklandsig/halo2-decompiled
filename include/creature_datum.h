@@ -5,7 +5,7 @@
 #include "layout_checks.h"
 
 /* Bit 0 at +0x12c tells the creature to follow its control request. */
-struct s_forward_flags
+struct s_creature_flags
 {
 	union
 	{
@@ -39,7 +39,7 @@ struct s_creature_control_request
 
 struct s_creature_datum : s_object_common_datum
 {
-	s_forward_flags flags;
+	s_creature_flags flags;
 	short team;
 	byte airborne_ticks;
 	byte ground_ticks;
@@ -65,9 +65,9 @@ struct s_creature_datum : s_object_common_datum
 	short destruction_ticks;
 };
 
-CHECK_SIZE(s_forward_flags, 0x2);
-CHECK_OFFSET(s_forward_flags, low, 0x0);
-CHECK_OFFSET(s_forward_flags, value, 0x0);
+CHECK_SIZE(s_creature_flags, 0x2);
+CHECK_OFFSET(s_creature_flags, low, 0x0);
+CHECK_OFFSET(s_creature_flags, value, 0x0);
 CHECK_SIZE(s_creature_control_request, 0x30);
 CHECK_OFFSET(s_creature_control_request, animation_mode, 0x0);
 CHECK_OFFSET(s_creature_control_request, animation_name, 0x4);

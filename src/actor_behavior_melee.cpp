@@ -618,7 +618,7 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 				}
 				if (unit_request_dispatch(actor->unit_index, &request))
 				{
-					unit_submit_entry_request(0x12, NONE, actor->unit_index, 0xd, NULL);
+					unit_dialogue_submit_fallback_then_entry(0x12, NONE, actor->unit_index, 0xd, NULL);
 					state->has_started_strike = true;
 				}
 			}
@@ -818,7 +818,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					}
 					if (unit_request_dispatch(actor->unit_index, &request))
 					{
-						unit_submit_entry_request(0x13, NONE, actor->unit_index, 0xd, NULL);
+						unit_dialogue_submit_fallback_then_entry(0x13, NONE, actor->unit_index, 0xd, NULL);
 						data->has_started_strike = true;
 					}
 				}

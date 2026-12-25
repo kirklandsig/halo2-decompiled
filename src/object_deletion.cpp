@@ -11,7 +11,7 @@
 #include "object_transforms.h"
 #include "scenery.h"
 #include "game_engine_shared_rules.h"
-#include "object_list.h"
+#include "object_carrier_list.h"
 #include "object_base_type.h"
 #include "simulation_objects.h"
 #include "object_value_fades.h"
@@ -68,8 +68,8 @@ void __stdcall object_request_deletion(long object_index)
 	object_identifier_clear(&object->identifier);
 	if (object->map_item_index != -1)
 		game_engine_release_map_item(object_index, object->map_item_index);
-	object_list_erase(object_index);
-	object_list_update(object_index, false, -1);
+	object_carrier_list_erase(object_index);
+	object_garbage_update(object_index, false, -1);
 	simulation_object_release_entity(object_index);
 	object_interpolated_values_clear_all(object_index);
 }

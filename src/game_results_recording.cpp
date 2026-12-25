@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "input_record.h"
+#include "game_results_snapshot.h"
 #include <string.h>
 #include <time.h>
 #include "game_results_recording.h"
@@ -31,11 +31,11 @@ long game_results_get_player_team(long index)
 
 // Copies the model, colors and emblem of a player from the final results, or clears them.
 // @retail 0x196d50
-void game_results_get_player_appearance(long index, s_input_vector *out)
+void game_results_get_player_appearance(long index, s_game_results_appearance *out)
 {
 	if (g_game_results.final && index != NONE && g_game_results_player_records.entries[index].active)
 	{
-		*out = g_game_results_player_records.entries[index].vector;
+		*out = g_game_results_player_records.entries[index].appearance;
 		return;
 	}
 	memset(out, 0, sizeof(*out));
@@ -59,7 +59,7 @@ void game_results_add_versus_statistic(long b, long a, long c, long delta)
 	if (g_game_results.enabled && !g_game_results.locked)
 	{
 		long i = a + (b * 16 + c) * 2;
-		s_input_counter *counter = &(&g_game_results.counters.pairs[0][0][0])[i];
+		s_game_results_counter *counter = &(&g_game_results.counters.pairs[0][0][0])[i];
 		long minimum = g_game_results_statistic_table[52 + a].minimum;
 		long maximum = g_game_results_statistic_table[52 + a].maximum;
 		counter->value = PIN(counter->value + delta, minimum, maximum);
@@ -74,7 +74,7 @@ void game_results_add_category_statistic(long b, long a, long c, long delta)
 	if (g_game_results.enabled && !g_game_results.locked)
 	{
 		long i = b * 0x1b5 + a + c * 8;
-		s_input_counter *counter = &(&g_game_results.counters.groups[0][0x4e])[i];
+		s_game_results_counter *counter = &(&g_game_results.counters.groups[0][0x4e])[i];
 		long minimum = g_game_results_statistic_table[45 + a].minimum;
 		long maximum = g_game_results_statistic_table[45 + a].maximum;
 		counter->value = PIN(counter->value + delta, minimum, maximum);
@@ -141,7 +141,7 @@ void game_results_add_medal(long b, long a, long delta)
 	if (g_game_results.enabled && !g_game_results.locked)
 	{
 		long i = b * 0x1b5 + a;
-		s_input_counter *counter = &(&g_game_results.counters.groups[0][0x2d])[i];
+		s_game_results_counter *counter = &(&g_game_results.counters.groups[0][0x2d])[i];
 		long minimum = g_game_results_statistic_table[54 + a].minimum;
 		long maximum = g_game_results_statistic_table[54 + a].maximum;
 		counter->value = PIN(counter->value + delta, minimum, maximum);

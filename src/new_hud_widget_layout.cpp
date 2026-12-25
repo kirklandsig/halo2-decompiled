@@ -2,7 +2,10 @@
 /* Prepares HUD widgets for drawing: the text of a text widget and its font, and the rotation, offset and
    scale that a widget's functions give it. */
 
+#include "hud_status.h"
+#include "hud_widgets.h"
 #include "base_definitions.h"
+#include "interface_draw_inputs.h"
 #include "real_math_types.h"
 #include "vector2f_products.h"
 #include "globals.h"
@@ -36,49 +39,17 @@ long new_hud_font_from_selector(
 	return result;
 }
 
-struct s_shader_player_values
-{
-	byte unknown00[0x30];
-	color4f color;
-	byte unknown40[0x40];
-};
-
-CHECK_OFFSET(s_shader_player_values, color, 0x30);
-CHECK_SIZE(s_shader_player_values, 0x80);
-
-extern s_shader_player_values g_interface_draw_inputs;
-
-struct s_text_widget
-{
-	byte unknown00[0x1c];
-	word mode;
-	word flags;
-	byte unknown20[4];
-	long font_tag;
-	long text;
-	byte unknown2c[4];
-	char fonts[3];
-};
-
-struct s_text_widget_state
-{
-	byte unknown00[0x224];
-	bool has_player;
-	byte unknown225[3];
-	long player_index;
-};
-
 // Selects the layout font. Flag 1 displays a HUD function as an integer. Flag 2 clamps and pads it
 // to two digits, or flag 4 to three. Otherwise flag 8 shows the recent speaker's name, or blank if
 // unavailable. With neither flag 1 nor flag 8, the widget displays a HUD message.
 // @retail 0x22a871
-void new_hud_prepare_widget_text(s_text_widget const *widget, s_text_widget_state const *state,
-	color4f const *color, word *text, long *font)
+void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_status const *state,
+	color4f const *widget_inputs, word *text, long *font)
 {
-	if (widget->text && widget->font_tag != NONE)
+	if (widget->text && widget->shader_tag_index != NONE)
 	{
 		long mode = new_hud_get_layout_size(widget->mode);
-		g_interface_draw_inputs.color = *color;
+		g_interface_draw_inputs.packed_widget_inputs = *widget_inputs;
 		if (widget->flags & 1)
 		{
 			long value = (long)new_hud_function_evaluate(NONE, widget->text);
@@ -105,7 +76,7 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_text_widget_stat
 		}
 		else if (widget->flags & 8)
 		{
-			long player_index = state->player_index;
+			long player_index = state->recent_talker;
 			if (state->has_player && player_index != NONE)
 			{
 				byte *player = record_pool_lookup(g_player_records, player_index);
@@ -136,18 +107,18 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_text_widget_stat
 // that is set at the time, not in the one selected for the widget.
 // @retail 0x22a9bc
 bool new_hud_text_is_ready(s_text_widget const *widget, long unused,
-	s_text_widget_state const *state, color4f const *color)
+	s_hud_player_status const *state, color4f const *widget_inputs)
 {
 	/* Written this way to match the original's code. */
 	long const *unused_reference = &unused;
 	(void)unused_reference;
 	bool result = true;
-	if (widget->text && widget->font_tag != NONE)
+	if (widget->text && widget->shader_tag_index != NONE)
 	{
 		word text[256];
 		long font;
 		text[0] = 0;
-		new_hud_prepare_widget_text(widget, state, color, text, &font);
+		new_hud_prepare_widget_text(widget, state, widget_inputs, text, &font);
 		if (!text_string_is_ready(text, g_text_draw_state.font))
 			result = false;
 	}
@@ -177,15 +148,8 @@ struct s_widget_transform
 	s_widget_transform_function offset_y;
 };
 
-struct s_widget_transform_block
-{
-	long count;
-	s_widget_transform *address;
-};
-
 CHECK_SIZE(s_widget_transform_function, 0x14);
 CHECK_OFFSET(s_widget_transform, rotation, 0x2c);
-CHECK_OFFSET(s_text_widget, fonts, 0x30);
 
 static __forceinline real widget_transform_value(s_widget_transform_function const *transform)
 {

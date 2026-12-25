@@ -56,11 +56,9 @@ long __fastcall player_slot_get_last_playlist(long index);
 /* Remembers the chosen matchmaking playlist in the slot's profile. */
 void __fastcall player_slot_set_last_playlist(long index, long value);
 
-/* Builds what friends are told the slot's player is doing, and marks it to be sent if it changed.
-   unknown08 is the multiplayer mode and unknown04 the lobby privacy of s_online_presence_source, which
-   lists the states. */
+/* Builds the presence update for friends and marks it for sending if it changed. */
 void __fastcall player_slot_set_presence(
-	long index, long state, long unknown08, long unknown04, short minutes_a, short minutes_b);
+	long index, long state, long multiplayer_mode, long lobby_privacy, short minutes_a, short minutes_b);
 
 /* The global preference stores even NONE. Only indexed profiles receive a non-NONE level. */
 void __fastcall player_slots_set_campaign_level(long value);

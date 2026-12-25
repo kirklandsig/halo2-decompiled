@@ -48,6 +48,6 @@ void __stdcall online_result_upload_game_results(byte *results);
 
 /* Compresses a block into the upload buffer and marks it to be sent within two minutes, if no other upload
    is waiting. kind is the size of the block in bytes, name the content type. */
-bool __stdcall online_result_upload_start(s_packed_clc const *data, long kind, char const *name);
+bool __stdcall online_result_upload_start(s_packed_clc const *data, long size_in_bytes, char const *content_type);
 
 #endif

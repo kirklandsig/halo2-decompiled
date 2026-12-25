@@ -136,19 +136,19 @@ bool unit_get_lock_on_target(long object_index, long *out_index, byte *out_entry
 // @retail 0x106280
 bool weapon_get_recent_target(long object_index, long *out_index, byte *out_entry)
 {
-	s_object *unit = (s_object *)OBJECT(object_index);
+	s_object *weapon = (s_object *)OBJECT(object_index);
 	s_game_time_globals *time = g_game_time_globals;
 	long now = time->game_time;
 	bool result = false;
 	long ticks = real_to_long((real)time->ticks_per_second);
-	if (now - unit->time < ticks)
+	if (now - weapon->time < ticks)
 	{
-		long other = unit->target_object_index;
+		long other = weapon->target_object_index;
 
 		if (other != NONE && object_try_get_bounded(other, NONE))
 		{
 			*out_index = other;
-			*out_entry = unit->target_marker_index;
+			*out_entry = weapon->target_marker_index;
 			result = true;
 		}
 	}
@@ -200,15 +200,15 @@ bool weapon_charged_shot_can_track(s_entry_pair *pair)
 // @retail 0x106400
 bool weapon_has_charged_shot(long object_index, bool flag)
 {
-	s_object *unit = (s_object *)OBJECT(object_index);
-	s_parent_tag_data *parent = (s_parent_tag_data *)TAG_DATA(unit->tag_index);
+	s_object *weapon = (s_object *)OBJECT(object_index);
+	s_parent_tag_data *parent = (s_parent_tag_data *)TAG_DATA(weapon->tag_index);
 	bool result = false;
 
 	if (parent->count > 0)
 	{
 		s_entry_view *entries = (s_entry_view *)parent->entries;
 
-		if (flag || unit->primary_trigger_state == 2)
+		if (flag || weapon->primary_trigger_state == 2)
 		{
 			if (entries->behavior == 2 && entries->hold_action == 1)
 				result = true;

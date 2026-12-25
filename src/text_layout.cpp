@@ -13,6 +13,7 @@
 #include <string.h>
 #include "text_layout.h"
 #include "font_character_loading.h"
+#include "font_cache_characters.h"
 #include "unicode_strings.h"
 
 s_draw_string_globals g_text_draw_state;
@@ -163,12 +164,12 @@ void text_set_color_unlimited(color4f const *color)
 
 // Sets the shadow color of text, or turns the shadow off when none is given.
 // @retail 0x13ed50
-void text_set_shadow_color(color4f const *field_24)
+void text_set_shadow_color(color4f const *shadow_color)
 {
-	if (field_24)
+	if (shadow_color)
 	{
 		g_text_draw_state.shadow = true;
-		g_text_draw_state.drop_shadow_tint = *field_24;
+		g_text_draw_state.drop_shadow_tint = *shadow_color;
 	}
 	else
 	{
@@ -188,15 +189,15 @@ void text_set_font(long font)
 // center. Bit 0 of the flags wraps lines at the edge of the bounds. Without a shadow color there is no
 // shadow.
 // @retail 0x13edb0
-void text_set_style(long font, long style, long justification, dword flags, color4f const *color, color4f const *field_24)
+void text_set_style(long font, long style, long justification, dword flags, color4f const *color, color4f const *shadow_color)
 {
 	font_get(g_font_index_table[font]);
 	g_text_draw_state.font = font;
 	text_set_color(color);
-	if (field_24)
+	if (shadow_color)
 	{
 		g_text_draw_state.shadow = true;
-		g_text_draw_state.drop_shadow_tint = *field_24;
+		g_text_draw_state.drop_shadow_tint = *shadow_color;
 	}
 	else
 	{
@@ -261,7 +262,7 @@ static __forceinline dword alpha_rgb_to_pixel32(real alpha, real const *rgb)
 // Starts a walk over decoded characters. The shadow is never more opaque than the text. Returns false if the
 // font is not loaded.
 // @retail 0x13f470
-bool text_iterator_initialize(s_text_iterator *iterator, long font, short justification, dword const *string, short style, color4f const *color, bool const *shadow, color4f const *field_24)
+bool text_iterator_initialize(s_text_iterator *iterator, long font, short justification, dword const *string, short style, color4f const *color, bool const *shadow, color4f const *shadow_color)
 {
 	memset(iterator, 0, sizeof(*iterator));
 	iterator->string = string;
@@ -274,8 +275,8 @@ bool text_iterator_initialize(s_text_iterator *iterator, long font, short justif
 	iterator->color = alpha_rgb_to_pixel32(color->alpha, &color->red);
 	if (*shadow)
 	{
-		real alpha = field_24->alpha > color->alpha ? color->alpha : field_24->alpha;
-		iterator->shadow_tint = alpha_rgb_to_pixel32(alpha, &field_24->red);
+		real alpha = shadow_color->alpha > color->alpha ? color->alpha : shadow_color->alpha;
+		iterator->shadow_tint = alpha_rgb_to_pixel32(alpha, &shadow_color->red);
 	}
 	else
 	{
@@ -490,27 +491,6 @@ bool text_character_is_colored_icon(utf32 codepoint)
 
 	return result;
 }
-
-/* the size of a character in pixels, how far it moves the text on, its offset from the place where it is
-   drawn (bearings, two shorts) and where its pixels are in the font file */
-struct s_font_character_header
-{
-	word advance_width;
-	word pixels_size;
-	short width;
-	short height;
-	byte bearings[4];
-	dword pixels_offset;
-};
-
-struct s_text_cached_character
-{
-	byte unknown00[0x10];
-	long state;
-	byte unknown14[8];
-	s_font_character_header header;
-	byte unknown2c[0xc];
-};
 
 extern s_record_pool *g_font_glyph_records;
 struct s_font_cache_flags

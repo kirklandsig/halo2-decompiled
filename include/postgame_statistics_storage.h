@@ -12,8 +12,7 @@ struct s_postgame_player
 {
 	s_postgame_player();
 	word name[0x20];
-	/* Despite its name, this field holds the player's score as text. */
-	word team_name[0x10];
+	word score_text[0x10];
 	long kills;
 	long times_killed;
 	long assisted_kills;
@@ -34,11 +33,11 @@ struct s_postgame_player
 	dword medals;
 	/* The next three fields total shots fired, shots that hit and headshots, respectively,
 	   across damage categories 5 through 38. */
-	long count;
-	long value;
+	long shots_fired;
+	long shots_hit;
 	long head_hits;
 	/* Each entry counts this player's kills against the player at that row in the sorted list. */
-	long values[0x10];
+	long kills_against_player[0x10];
 	/* The row uses the player's emblem and colors. */
 	dword appearance[4];
 	word standing_text[0x10];

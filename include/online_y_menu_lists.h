@@ -31,33 +31,6 @@ struct s_recent_player_datum
 };
 CHECK_SIZE(s_recent_player_datum, 0x5c);
 
-/* A player's id (the XUID and its flags) and gamertag in ASCII, as a name request holds them. */
-struct s_player_name_request
-{
-	dword id[3];
-	char name[16];
-	byte unknown1c[0x70 - 0x1c];
-};
-CHECK_SIZE(s_player_name_request, 0x70);
-
-/* What window_manager_set_target_player takes to select the player the online screens act on: a player
-   (type 1) or a friend (type 2). friend_xuid is the start of friend_. */
-#pragma pack(push, 4)
-struct s_name_request
-{
-	long type;
-	union
-	{
-		s_player_name_request player;
-		XONLINE_FRIEND friend_;
-		unsigned __int64 friend_xuid;
-	};
-	byte unknown74[4];
-};
-#pragma pack(pop)
-CHECK_SIZE(s_name_request, 0x78);
-CHECK_OFFSET(s_name_request, friend_, 4);
-
 /* Gets the game's flags of the friend with this id (see online_friend_state_get_flags), or 0 for anyone
    else. */
 dword friend_get_flags(XUID const *xuid);

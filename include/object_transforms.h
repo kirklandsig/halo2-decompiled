@@ -85,7 +85,7 @@ void __fastcall object_orientations_from_matrices(long object_index, long node_m
 /* Applies an impulse through the root of the attachment chain. */
 void __stdcall object_apply_impulse(
 	long object_index, long node_index, point3f const *point, vector3f const *impulse,
-	vector3f const *angular_impulse);
+	vector3f const *linear_velocity_change);
 
 /* A NULL point keeps the position. */
 void __fastcall object_set_position_and_axes(
@@ -94,7 +94,7 @@ void __fastcall object_set_position_and_axes(
 
 /* Returns the node matrices for drawing. */
 transform4x3f const *__stdcall object_nodes_complete_for_rendering(
-	long object_index, byte const *nodes, transform4x3f const *input_matrices);
+	long object_index, byte const *region_sections, transform4x3f const *input_matrices);
 
 void __fastcall vector3f_negate(vector3f const *vector, vector3f *result);
 

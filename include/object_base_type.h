@@ -18,7 +18,7 @@ void __fastcall object_attach_simulation_entity(long object_index, long value);
 void __fastcall objects_notify_player_removed(long a);
 
 /* Puts an object on the garbage list or takes it off. */
-void __fastcall object_list_update(long object_index, bool add, long delta);
+void __fastcall object_garbage_update(long object_index, bool add, long delta);
 
 /* Takes the tints selected by color_mask from colors. */
 void __stdcall object_choose_tint_colors(long object_index, dword color_mask, color3f const *colors);

@@ -3,6 +3,7 @@
    creating and ending the entity of an object, writing and reading an object's creation and state, smoothing
    the motion that a client shows, and giving units their players and actor slots. */
 
+#include "object_placement_data.h"
 #include "base_definitions.h"
 #include "object_tag_definitions.h"
 #include "player_datum.h"
@@ -81,24 +82,6 @@ struct s_z_initial_placement
 	real scale;
 };
 
-struct s_z_initial_state
-{
-	point3f position;
-	vector3f forward;
-	vector3f up;
-	real scale;
-	byte unknown28[0x40 - 0x28];
-	real body_vitality;
-	byte can_recharge_body;
-	byte unknown45[3];
-	real shield_vitality;
-	byte can_recharge_shield;
-	byte unknown4d[3];
-	byte region_count;
-	byte unknown51[0x61 - 0x51];
-	byte joint_count;
-};
-
 // Fills the state an object starts with, from its definition and its placement in the scenario. Without a
 // placement it stands at the origin with scale 1. False if the definition is not that of an object.
 // @retail 0xa5bd0
@@ -156,11 +139,11 @@ bool simulation_object_build_initial_state(s_entity_info const *info, s_z_initia
 
 /* Finds the entity that an index stands for, or null when the index is stale: the entry then holds another
    entity. */
-s_simulation_entity *simulation_entity_try_get(s_simulation_entity_table *table, long entity_index)
+s_simulation_entity *simulation_entity_try_get(c_simulation_entity_database *table, long entity_index)
 {
 	s_simulation_entity *result = 0;
-	if (table->entities[entity_index & 0x3ff].identifier == entity_index)
-		result = &table->entities[entity_index & 0x3ff];
+	if (table->entries[entity_index & 0x3ff].identifier == entity_index)
+		result = &table->entries[entity_index & 0x3ff];
 	return result;
 }
 
@@ -251,22 +234,10 @@ void simulation_object_mark_changed(long index, dword mask)
 }
 
 
-struct s_z_entity_record
-{
-	long identifier;
-	short type;
-	bool active;
-	byte unknown07;
-	long object_index;
-	byte unknown0c[0xc];
-	long size;
-	s_entity_data *data;
-};
-
 struct s_z_state_database
 {
 	byte unknown0000[0x20ac];
-	s_z_entity_record entities[0x400];
+	s_simulation_entity entities[0x400];
 };
 
 struct s_z_state_world
@@ -287,12 +258,12 @@ bool simulation_object_get_smoothing(long *block, long index)
 		s_object_view *object = ((s_object_header *)g_object_headers->data)[index & 0xffff].object;
 		if (object->network_entity_index != NONE)
 		{
-			s_z_entity_record *entity = &((s_z_state_world *)g_simulation_shared_game)->database->entities[object->network_entity_index & 0x3ff];
-			if (entity->active)
+			s_simulation_entity *entity = &((s_z_state_world *)g_simulation_shared_game)->database->entities[object->network_entity_index & 0x3ff];
+			if (entity->has_game_entity)
 			{
-				long type = entity->type;
+				long type = entity->handler_index;
 				s_entity_definitions *definitions = (s_entity_definitions *)g_simulation_definition_registry;
-				if (definitions->definitions[type]->v34(entity->size, entity->data, block))
+				if (definitions->definitions[type]->v34(entity->state_size, entity->object_state, block))
 					result = true;
 			}
 		}
@@ -309,12 +280,12 @@ void simulation_object_set_smoothing(long index, long *block)
 		s_object_view *object = ((s_object_header *)g_object_headers->data)[index & 0xffff].object;
 		if (object->network_entity_index != NONE)
 		{
-			s_z_entity_record *entity = &((s_z_state_world *)g_simulation_shared_game)->database->entities[object->network_entity_index & 0x3ff];
-			if (entity->active)
+			s_simulation_entity *entity = &((s_z_state_world *)g_simulation_shared_game)->database->entities[object->network_entity_index & 0x3ff];
+			if (entity->has_game_entity)
 			{
-				long type = entity->type;
+				long type = entity->handler_index;
 				s_entity_definitions *definitions = (s_entity_definitions *)g_simulation_definition_registry;
-				definitions->definitions[type]->v35(entity->size, entity->data, block);
+				definitions->definitions[type]->v35(entity->state_size, entity->object_state, block);
 			}
 		}
 	}
@@ -324,14 +295,13 @@ void simulation_object_set_smoothing(long index, long *block)
 #include <string.h>
 
 /* The motion that an object is shown with while a correction is smoothed out. Bit 0 of the flags is set while
-   the position is smoothed, bit 1 while the axes are. The names of the axes are swapped, here and in the
-   functions below: up holds the forward axis and forward the up axis. */
+   the position is smoothed and bit 1 while the axes are smoothed. */
 struct s_z_copy_state
 {
 	dword flags;
 	vector3f position;
-	vector3f forward;
 	vector3f up;
+	vector3f forward;
 };
 
 PRIVATE inline void z_copy_state_clear(s_z_copy_state *state)
@@ -372,10 +342,9 @@ void simulation_object_smooth_from_position(long index, vector3f const *position
 	}
 }
 
-// Starts smoothing the turning of an object from the given axes. The caller passes the forward axis as up and
-// the up axis as forward.
+// Starts smoothing the turn from the supplied axes.
 // @retail 0xa9770
-void simulation_object_smooth_from_orientation(long index, vector3f const *up, vector3f const *forward)
+void simulation_object_smooth_from_orientation(long index, vector3f const *forward, vector3f const *up)
 {
 	s_z_copy_state state;
 	z_copy_state_clear(&state);
@@ -384,8 +353,8 @@ void simulation_object_smooth_from_orientation(long index, vector3f const *up, v
 		byte *flags = &((s_object_header *)g_object_headers->data)[index & 0xffff].object->smoothing_flags;
 		*flags |= 1;
 		state.flags |= 2;
-		state.up = *up;
 		state.forward = *forward;
+		state.up = *up;
 		simulation_object_set_smoothing(index, (long *)&state);
 	}
 }
@@ -410,10 +379,9 @@ bool simulation_object_get_smoothed_position(long index, vector3f *position)
 	return result;
 }
 
-// Gets the axes to show an object with while it is smoothed; false when its own are to be used, as for every
-// object with a parent. The forward axis is stored in up and the up axis in forward.
+// Returns the smoothed axes if the object has a rotation correction and no parent.
 // @retail 0xa9940
-bool simulation_object_get_smoothed_orientation(long index, vector3f *up, vector3f *forward)
+bool simulation_object_get_smoothed_orientation(long index, vector3f *forward, vector3f *up)
 {
 	s_object_view *object = ((s_object_header *)g_object_headers->data)[index & 0xffff].object;
 	bool result = false;
@@ -423,8 +391,8 @@ bool simulation_object_get_smoothed_orientation(long index, vector3f *up, vector
 		z_copy_state_clear(&state);
 		if (simulation_object_get_smoothing((long *)&state, index) && (state.flags & 2))
 		{
-			*up = state.up;
 			*forward = state.forward;
+			*up = state.up;
 			result = true;
 		}
 	}
@@ -610,7 +578,7 @@ bool biped_is_moving_freely(long index)
  if (!header->type_and_cluster[0])
  {
   s_object_view *object = header->object;
-  if ((TEST_FIELD_BIT(object->is_body_depleted) && !biped_is_airborne(index)) || unit_is_playing_death_animation(index) ||
+  if ((TEST_FIELD_BIT(object->body_depleted) && !biped_is_airborne(index)) || unit_is_playing_death_animation(index) ||
    (bool)((((s_unit_record *)object)->state_flags >> 27) & 1))
    result = true;
  }
@@ -621,11 +589,9 @@ bool biped_is_moving_freely(long index)
 #include "real_math_types.h"
 #include "vector_products.h"
 
-// Adjusts the positions used to measure ride acceleration (+0x270). Despite its name, previous_position
-// is the incoming position. The vehicle adds its current position minus that input. Riders add one tick
-// of the velocity change and get extra acceleration smoothing for the next update (state bit 28).
+// Discounts the incoming position correction from ride acceleration and smooths the next rider update.
 // @retail 0xaa9e0
-void vehicle_discount_correction(long index, point3f const *previous_position, vector3f const *velocity)
+void vehicle_discount_correction(long index, point3f const *incoming_position, vector3f const *velocity)
 {
  s_object_header *header = &((s_object_header *)g_object_headers->data)[index & 0xffff];
  if (header->type_and_cluster[0] == 1)
@@ -636,11 +602,11 @@ void vehicle_discount_correction(long index, point3f const *previous_position, v
   vector3f velocity_change;
   s_object_child_iterator iterator;
 
-  if (previous_position)
+  if (incoming_position)
   {
    vector3f displacement;
 
-   vector3d_from_points3d(previous_position, (point3f const *)((byte *)object + 0x64), &displacement);
+   vector3d_from_points3d(incoming_position, (point3f const *)((byte *)object + 0x64), &displacement);
    /* The place is written once as a pointer and once in full to match the original's code. */
    vector3f *accumulated = (vector3f *)((byte *)object + 0x270);
    vector3f_add(accumulated, &displacement, (vector3f *)((byte *)object + 0x270));
@@ -670,14 +636,14 @@ void vehicle_discount_correction(long index, point3f const *previous_position, v
  }
 }
 
-struct s_effect_object_placement;
+struct s_object_placement_data;
 
 __declspec(noinline)
 // Tells whether this machine may create the object itself; a client may not if the host replicates its kind.
 // @retail 0xa7640
-bool simulation_object_can_create_here(s_effect_object_placement *data)
+bool simulation_object_can_create_here(s_object_placement_data *data)
 {
- long tag_index = *(long *)data;
+ long tag_index = data->tag_index;
  if (tag_index == NONE) return false;
  if (g_current_game_options->mode == 4)
  {
@@ -730,10 +696,6 @@ void __stdcall simulation_object_gather_entity_types(long index, bool flag, long
 }
 
 #include "engine_peer.h"
-struct c_entry_table
-{
- void capture_from_game(dword identifier);
-};
 
 // Creates and announces the simulation entity for the globals of the current game engine.
 // @retail 0xa77c0
@@ -742,14 +704,14 @@ void game_engine_globals_create_entity()
  c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
  if (engine)
  {
-  long type = engine->get_current_id();
+  long type = engine->get_simulation_entity_type();
   if (type != NONE)
   {
    long identifier = simulation_entity_new(type, NONE);
    if (identifier != NONE)
    {
     s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;
-    c_entry_table *table = (c_entry_table *)&world->database->table;
+    c_simulation_entity_database *table = (c_simulation_entity_database *)&world->database->table;
     g_multiplayer_match_state->globals_entity_index = identifier;
     table->capture_from_game(identifier);
    }
@@ -769,7 +731,7 @@ void breakable_surface_group_create_entity(long slot)
   if (identifier != NONE)
   {
    s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;
-   ((c_entry_table *)&world->database->table)->capture_from_game(identifier);
+   ((c_simulation_entity_database *)&world->database->table)->capture_from_game(identifier);
    if (slot >= 0 && slot < 8) g_breakable_surface_slot_tables.slot_identifiers[slot] = identifier;
   }
  }
@@ -782,36 +744,36 @@ void breakable_surface_group_create_entity(long slot)
 bool simulation_object_fill_placement(void *data, s_entity_info *info, long *flags, long state, c_object_type_definition const *definition)
 {
  bool result = false;
- byte *creation = (byte *)data;
+ s_object_placement_data *creation = (s_object_placement_data *)data;
  if (info->placement_index == NONE)
  {
   object_placement_set_defaults(data, info->definition_index, NONE, 0);
-  *(dword *)(creation + 0x18) |= 0x12;
-  *(long *)(creation + 0xa8) = *(long *)((byte *)info + 0xc);
+  creation->flags |= 0x12;
+  creation->emblem_settings = *(long *)((byte *)info + 0xc);
   if (*flags & 2)
   {
-   *(point3f *)(creation + 0x1c) = *(point3f *)state;
+   creation->position = *(point3f *)state;
    *flags &= ~2;
   }
   if (*flags & 4)
   {
-   *(vector3f *)(creation + 0x28) = *(vector3f *)(state + 0xc);
-   *(vector3f *)(creation + 0x34) = *(vector3f *)(state + 0x18);
+   creation->forward = *(vector3f *)(state + 0xc);
+   creation->up = *(vector3f *)(state + 0x18);
    *flags &= ~4;
   }
   if (*flags & 8)
   {
-   *(real *)(creation + 0x58) = *(real *)(state + 0x24);
+   creation->scale = *(real *)(state + 0x24);
    *flags &= ~8;
   }
   if (*flags & 0x10)
   {
-   *(vector3f *)(creation + 0x40) = *(vector3f *)(state + 0x28);
+   creation->linear_velocity = *(vector3f *)(state + 0x28);
    *flags &= ~0x10;
   }
   if (*flags & 0x20)
   {
-   *(vector3f *)(creation + 0x4c) = *(vector3f *)(state + 0x34);
+   creation->angular_velocity = *(vector3f *)(state + 0x34);
    *flags &= ~0x20;
   }
   result = true;
@@ -946,7 +908,7 @@ void __stdcall simulation_object_create_entities(long index)
      if (identifier != NONE)
      {
       s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;
-      c_entry_table *table = (c_entry_table *)&world->database->table;
+      c_simulation_entity_database *table = (c_simulation_entity_database *)&world->database->table;
       object_attach_simulation_entity(objects[0], identifier);
       table->capture_from_game(identifier);
      }
@@ -954,7 +916,7 @@ void __stdcall simulation_object_create_entities(long index)
     else if (count > 1 && simulation_entities_new(identifiers, count, types, objects))
     {
      s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;
-     c_entry_table *table = (c_entry_table *)&world->database->table;
+     c_simulation_entity_database *table = (c_simulation_entity_database *)&world->database->table;
      for (long i = 0; i < count; ++i)
      {
       long identifier = identifiers[i];
@@ -1066,7 +1028,7 @@ void simulation_object_blend_orientation(long index, s_z_copy_state *state)
  matrix3x3 saved_matrix, current_matrix;
  quaternionf saved_rotation, current_rotation, blended;
  vector3f saved_axis, current_axis;
- z_orientation_matrix(&state->up, &state->forward, &saved_matrix);
+ z_orientation_matrix(&state->forward, &state->up, &saved_matrix);
  vector3f const *current_up = (vector3f const *)(object + 0x7c);
  z_orientation_matrix((vector3f const *)(object + 0x70), current_up, &current_matrix);
  vector3f const *current_forward = (vector3f const *)(object + 0x70);
@@ -1086,13 +1048,13 @@ void simulation_object_blend_orientation(long index, s_z_copy_state *state)
   blended.w = current_rotation.w * weight + saved_rotation.w * 0.65f;
   quaternion_unit_or_identity(&blended);
   matrix3x3_from_quaternion(&current_matrix, &blended);
-  state->up = current_matrix.forward;
-  state->forward = current_matrix.up;
+  state->forward = current_matrix.forward;
+  state->up = current_matrix.up;
  }
  else
  {
-  state->up = *current_forward;
-  state->forward = *current_up;
+  state->forward = *current_forward;
+  state->up = *current_up;
   state->flags &= ~2;
  }
 }
@@ -1198,8 +1160,8 @@ void simulation_object_delete_keep_entity(long index)
   s_z_state_world *world = (s_z_state_world *)g_simulation_shared_game;
   if (state == 4 || state == 5)
   {
-   s_z_entity_record *entity = &world->database->entities[identifier & 0x3ff];
-   entity->active = false;
+   s_simulation_entity *entity = &world->database->entities[identifier & 0x3ff];
+   entity->has_game_entity = false;
    entity->object_index = NONE;
   }
   object_request_deletion(index);

@@ -1,6 +1,6 @@
 /* The data that the multiplayer teleporters (src/teleporters.cpp) read. A teleporter is a pair of scenario
    markers with the same key: an entrance (marker type 7) and an exit (marker type 8). The pairs are kept in
-   the state of the match (the teleporters of s_mp_globals, globals.h). */
+   the state of the match (the teleporters of s_multiplayer_match_state, globals.h). */
 
 #ifndef TELEPORTERS_H
 #define TELEPORTERS_H

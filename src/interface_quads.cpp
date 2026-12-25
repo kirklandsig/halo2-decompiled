@@ -2,6 +2,7 @@
 // The interface uses screen rectangles to divide player views and textured quads to place
 // bitmaps such as teammate markers around a fixed point on the screen.
 
+#include "interface_rectangle.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include <string.h>
@@ -98,21 +99,6 @@ struct s_bitmap_quad_vertex
 	dword color;
 };
 
-struct s_bitmap_quad_request
-{
-	dword pixel_shader_parameters;
-	byte field_4[8];
-	byte *first_bitmap;
-	byte field_10[0x18];
-	real shader_scale_x;
-	real shader_scale_y;
-	byte field_30[0x10];
-	real transform_scale_x;
-	real transform_scale_y;
-	byte field_48[0x48];
-	__int64 field_90;
-};
-
 // Place the bitmap's registration point at screen_position and rotate about it by angle in radians.
 // The bounds are fractions of the original bitmap. Null bounds draw the whole bitmap.
 // The alpha value ranges from 0 for transparent to 1 for opaque.
@@ -145,16 +131,16 @@ void bitmap_draw_about_origin(byte const *bitmap, s_bitmap_screen_position const
 		vertices[corner].texture.y = v;
 		vertices[corner].color = vertex_color;
 	}
-	s_bitmap_quad_request request;
+	s_interface_quad_request request;
 	memset(&request, 0, sizeof(request));
 	// The request stores the blend mode at offset 0x94 and the point sampling flag at 0x96.
-	request.pixel_shader_parameters = 0;
-	*((byte *)&request + 0x96) = false;
+	request.flags = 0;
+	request.point_sampling = false;
 	request.transform_scale_y = 1.0f;
 	request.transform_scale_x = 1.0f;
 	request.shader_scale_y = 1.0f;
 	request.shader_scale_x = 1.0f;
-	*(word *)((byte *)&request + 0x94) = 7;
-	request.first_bitmap = (byte *)bitmap;
+	request.unsigned_blend_mode = 7;
+	request.bitmaps[0] = (s_bitmap_element *)bitmap;
 	interface_quad_draw(&request, vertices);
 }

@@ -108,14 +108,14 @@ static void port_test(void)
 }
 
 #elif PORT_FORM_TEST == 2
-static s_game_speed port_speed;
-static s_speed_table port_table;
+static s_camera_effects_globals port_speed;
+static s_rumble_globals port_table;
 static s_random_globals port_random;
 static transform4x3f port_identity;
 static real port_angles[3];
 static point3f port_offset;
-s_game_speed *g_camera_effects_globals = &port_speed;
-s_speed_table *g_rumble_state = &port_table;
+s_camera_effects_globals *g_camera_effects_globals = &port_speed;
+s_rumble_globals *g_rumble_state = &port_table;
 s_random_globals *g_random_seeds = &port_random;
 transform4x3f *g_real_math_identity_matrix4x3 = &port_identity;
 

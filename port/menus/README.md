@@ -743,7 +743,7 @@ What `{game holds NAME}` reads, and what the game's code asks for:
 | who stands in the hill: harm 0x29, resistance 0x2a, camouflage 0x65; a juggernaut's harm 0x45, resistance 0x6c | the types' `v5` | what one of its shots takes (1.5 times as much), and one at it (half); how far it is hidden |
 | a flag's way home 0x34 0x36 | the types' `v39`, `ctf_objective_update` | whether a touch of its own side sends it home; the seconds it lies until it goes by itself |
 | a carrier that drives 0x2e 0x39 0x42 | `weapon_prevents_driver_seat`, `weapon_prevents_gunner_seat` | which seats it gets into, and that it still has what it carries |
-| balls 0x2b; flags 0x32; bombs 0x3b | `game_engine_find_team_entry`, `ctf_slot_is_active` | how many are in the level, and whose: each side's, one side's or nobody's |
+| balls 0x2b; flags 0x32; bombs 0x3b | `game_engine_find_objective_entry`, `ctf_slot_is_active` | how many are in the level, and whose: each side's, one side's or nobody's |
 | a juggernaut's speed 0x60 and ammunition 0x46 | `function_1924c0`, `game_engine_player_has_infinite_ammunition` | how far it runs in a third of a second; what its weapon has left over once it is loaded again, and that one with 0x46 is loaded with nothing left over |
 | hills 0x28; territories 0x4a 0x62 0x63; a juggernaut's own 0x47 0x48 0x49 | each type's own code | the hill's time and how long each hill stood; the territories' counts; the juggernaut's shields, camouflage and motion sensor |
 

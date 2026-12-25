@@ -18,6 +18,7 @@
 #include "friends_and_clan_lists.h"
 #include "online_y_menu_selected_player.h"
 #include "window_manager.h"
+#include "window_channels.h"
 #include "record_pool.h"
 #include "online_tasks.h"
 #include "settings_and_options_screens.h"
@@ -27,23 +28,7 @@
 
 bool player_slot_live_tasks_pending(long index);
 
-#pragma pack(push, 2)
-struct s_player_identity
-{
-	unsigned __int64 id;
-	byte data[0x6a2 - 8];
-};
-#pragma pack(pop)
-
-bool player_slot_get_identity(long index, s_player_identity *identity);
-
-/* The window manager uses this request to select the target player. */
-struct s_name_request
-{
-	long type;
-	XONLINE_FRIEND target_friend;
-	byte unknown[0x78 - 4 - sizeof(XONLINE_FRIEND)];
-};
+bool player_slot_get_clan(long index, s_local_clan_info *identity);
 
 #pragma pack(push, 4)
 struct s_friend_view
@@ -67,27 +52,27 @@ struct s_player_status_view
 };
 
 // @retail 0x2b3f15
-c_y_menu_players_list::c_y_menu_players_list(word user_flags) :
+c_y_menu_clan_list::c_y_menu_clan_list(word user_flags) :
 	c_y_menu_list(user_flags),
 	item_count(NONE),
-	handler(this, (list_item_method)&c_y_menu_players_list::handle_item)
+	handler(this, (list_item_method)&c_y_menu_clan_list::handle_item)
 {
 	delegate_register(&item_handlers, &handler);
 }
 
 /* The list borrows the online record pool and leaves its lifetime to the owner. */
 // @retail 0x2b3f78
-void c_y_menu_players_list::v1()
+void c_y_menu_clan_list::initialize()
 {
 	data = g_online_player_data.clan_members_list;
 	item_count = NONE;
 	((c_widget *)this)->owns_record_pool = 0;
-	((c_widget *)this)->c_widget::v9();
+	((c_widget *)this)->c_widget::initialize();
 }
 
 /* Reassign rows when the number of clan members changes. */
 // @retail 0x2b3f90
-void c_y_menu_players_list::v3()
+void c_y_menu_clan_list::update_tree()
 {
 	data = g_online_player_data.clan_members_list;
 	if (g_online_player_data.clan_members_list)
@@ -102,13 +87,13 @@ void c_y_menu_players_list::v3()
 	{
 		item_count = NONE;
 	}
-	((c_widget *)this)->c_widget::v11();
+	((c_widget *)this)->c_widget::update_tree();
 }
 
 /* Selecting a member opens that player's screen. A zero player ID marks the empty row, where the user's
    identity and clan rank determine whether to prompt for a gamertag. */
 // @retail 0x2b4059
-void c_y_menu_players_list::handle_item(s_controller_reference **controller, long *item)
+void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *item)
 {
 	if (*item != NONE && online_is_logged_on())
 	{
@@ -128,19 +113,19 @@ void c_y_menu_players_list::handle_item(s_controller_reference **controller, lon
 				player = (s_friend_view *)record_pool_lookup(players, reference->player_index);
 			}
 		}
-		screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, 0);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, 0);
 		if (player)
 		{
 			if (player->xuid == 0)
 			{
 				long controller_index = (*controller)->controller_index;
-				s_player_identity identity;
+				s_local_clan_info identity;
 
-				if (player_slot_get_identity(controller_index, &identity))
+				if (player_slot_get_clan(controller_index, &identity))
 				{
-					s_player_slot_blockb82 block;
+					s_player_clan_roster_entry block;
 
-					if (player_slot_get_online_status(controller_index, &block) && ((s_player_status_view *)&block)->clan_rank >= 1)
+					if (player_slot_get_clan_roster_entry(controller_index, &block) && ((s_player_status_view *)&block)->clan_rank >= 1)
 					{
 						window_manager_set_target_player(0, 1);
 						name[0] = 0;
@@ -158,10 +143,10 @@ void c_y_menu_players_list::handle_item(s_controller_reference **controller, lon
 			}
 			else
 			{
-				s_name_request request;
+				s_target_player_selection request;
 
 				request.type = 2;
-				friend_get_online_friend((s_friend const *)player, &request.target_friend);
+				friend_get_online_friend((s_friend const *)player, &request.friend_record);
 				window_manager_set_target_player(&request, 0);
 				parameters.load = y_menu_select_clan_member;
 				parameters.load(&parameters);
@@ -181,7 +166,7 @@ c_y_menu_tab_bar::c_y_menu_tab_bar(word user_flags) :
 
 /* Focus the first child before assigning widget IDs. */
 // @retail 0x2b41db
-void c_y_menu_tab_bar::v1()
+void c_y_menu_tab_bar::initialize()
 {
 	if (child)
 		focused = child;
@@ -190,7 +175,7 @@ void c_y_menu_tab_bar::v1()
 
 /* Left and right skip hidden tabs and wrap at the ends. */
 // @retail 0x2b41ea
-bool c_y_menu_tab_bar::v10(s_widget_event *event)
+bool c_y_menu_tab_bar::handle_event(s_widget_event *event)
 {
 	bool result = false;
 
@@ -217,7 +202,7 @@ bool c_y_menu_tab_bar::v10(s_widget_event *event)
 			} while (tab && !tab->is_visible);
 			if (tab && tab != focused)
 			{
-				v7(tab);
+				focus_first_child(tab);
 				focused = tab;
 			}
 		}
@@ -245,7 +230,7 @@ bool c_y_menu_tab_bar::v10(s_widget_event *event)
 			} while (tab && !tab->is_visible);
 			if (tab && tab != focused)
 			{
-				v7(tab);
+				focus_first_child(tab);
 				focused = tab;
 			}
 		}
@@ -254,12 +239,12 @@ bool c_y_menu_tab_bar::v10(s_widget_event *event)
 		break;
 	}
 	if (!result)
-		result = c_ui_widget::v10(event);
+		result = c_ui_widget::handle_event(event);
 	return result;
 }
 
 /* The menu three levels above the list holds the user's pending online messages. */
-void *c_y_menu_players_list::get_items(long *count)
+void *c_y_menu_clan_list::get_items(long *count)
 {
 	c_online_y_menu_screen *screen = (c_online_y_menu_screen *)parent->parent->parent;
 
@@ -269,9 +254,9 @@ void *c_y_menu_players_list::get_items(long *count)
 
 /* Only the current tab fills its rows. Clear the row if its player reference no longer resolves. */
 // @retail 0x2b3fca
-void c_y_menu_players_list::v20(c_ui_widget *item, long unused)
+void c_y_menu_clan_list::bind_item_row(c_ui_widget *item, long unused)
 {
-    if ((byte)y_menu_players_list_is_current((s_y_menu_players_screen_view *)parent->parent->parent))
+    if ((byte)y_menu_clan_list_is_current((s_y_menu_clan_screen_view *)parent->parent->parent))
     {
         long index = online_is_logged_on() ? widget_item(item)->datum_index : NONE;
         s_friend *entry = 0;

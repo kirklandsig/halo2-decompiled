@@ -23,6 +23,7 @@ struct s_tag_array
 };
 
 CHECK_SIZE(s_tag_reference, 0x8);
+CHECK_OFFSET(s_tag_reference, tag_index, 0x4);
 CHECK_SIZE(s_tag_array, 0x8);
 
 #endif

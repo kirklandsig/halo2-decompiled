@@ -22,12 +22,12 @@ void interface_rectangle_fill(short_rectangle2d const *bounds, dword color)
 	{
 		s_interface_rectangle_globals *globals = (s_interface_rectangle_globals *)g_globals_tag;
 		s_interface_rectangle_globals_entry *entry = globals->entry_count ? globals->entries : NULL;
-		s_interface_bitmap_tag *bitmap_tag = (s_interface_bitmap_tag *)g_tag_instances[entry->bitmap_tag_index & 0xffff].bytes;
+		s_bitmap_tag *bitmap_tag = g_tag_instances[entry->bitmap_tag_index & 0xffff].group;
 		real left = (real)bounds->left;
 		long top = bounds->top;
 		/* The barrier keeps these reads in the original order. */
 		_ReadWriteBarrier();
-		s_interface_bitmap *bitmaps = bitmap_tag->bitmaps;
+		s_bitmap_element *bitmaps = bitmap_tag->bitmaps;
 		point2f corners[4];
 		corners[0].x = left;
 		corners[0].y = top;

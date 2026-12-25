@@ -178,7 +178,7 @@ s_button_block *widget_button_get_definition(c_menu_push_button *button)
 /* Draws the button: the sprite of its definition, offset from its bounds, and then its text. While
    debug_display_flags[2] of g_window_manager is set, its index inside an outline takes the text's place. */
 // @retail 0x253ea8
-void c_menu_push_button::v4(long screen_rect_address)
+void c_menu_push_button::render(long screen_rect_address)
 {
     short_rectangle2d const *screen = (short_rectangle2d const *)screen_rect_address;
     s_button_block *definition = widget_button_get_definition(this);
@@ -300,7 +300,7 @@ void widget_button_apply_definition(c_menu_push_button *button)
 
 /* Returns the intro delay, or zero if the button has no definition. */
 // @retail 0x2540d3
-long c_menu_push_button::v6()
+long c_menu_push_button::get_intro_delay()
 {
 	s_button_block *definition = widget_button_get_definition(this);
 
@@ -310,11 +310,11 @@ long c_menu_push_button::v6()
 // While the button or a child has focus, the text uses the title colour, defaulting to red.
 // Otherwise it uses the button's own colour, defaulting to white.
 // @retail 0x253e24
-void c_menu_push_button::v3()
+void c_menu_push_button::update_tree()
 {
 	color3f color;
 
-	if (is_in_window())
+	if (has_focus_in_subtree())
 	{
 		s_ui_globals_definition *globals = ui_definition_get();
 
@@ -345,20 +345,20 @@ void c_menu_push_button::v3()
 		}
 	}
 	widget_get_text_buffer()->color = color;
-	c_ui_widget::v3();
+	c_ui_widget::update_tree();
 }
 
 // Button 0 or 12 activates the button. Directions 1 and 2 move focus to the previous eligible sibling
 // and 3 and 4 to the next, wrapping at either end. Bit 0 of navigation_block_flags blocks 1 and 3,
 // and bit 1 blocks 2 and 4. Blocked directions and other unhandled events go to the parent.
 // @retail 0x2540e8
-bool c_menu_push_button::v10(s_widget_event *event)
+bool c_menu_push_button::handle_event(s_widget_event *event)
 {
 	long sound;
 
 	if (event->type == 5 && (event->param == 0 || event->param == 12))
 	{
-		delegate_broadcast_widget_activation(&handlers, (s_event **)&event, (long *)&button_index);
+		delegate_broadcast_widget_activation(&handlers, (s_widget_event **)&event, (long *)&button_index);
 		sound = 1;
 	}
 	else if (event->type == 3)
@@ -367,7 +367,7 @@ bool c_menu_push_button::v10(s_widget_event *event)
 		{
 			goto not_handled;
 		}
-		v8();
+		focus_next_sibling();
 		sound = 0;
 	}
 	else if (event->type == 1)
@@ -376,7 +376,7 @@ bool c_menu_push_button::v10(s_widget_event *event)
 		{
 			goto not_handled;
 		}
-		v9();
+		focus_previous_sibling();
 		sound = 0;
 	}
 	else if (event->type == 4)
@@ -385,7 +385,7 @@ bool c_menu_push_button::v10(s_widget_event *event)
 		{
 			goto not_handled;
 		}
-		v8();
+		focus_next_sibling();
 		sound = 0;
 	}
 	else if (event->type == 2)
@@ -394,14 +394,14 @@ bool c_menu_push_button::v10(s_widget_event *event)
 		{
 			goto not_handled;
 		}
-		v9();
+		focus_previous_sibling();
 		ui_play_sound(0);
 		return true;
 	}
 	else
 	{
 	not_handled:
-		return c_ui_widget::v10(event);
+		return c_ui_widget::handle_event(event);
 	}
 	ui_play_sound(sound);
 	return true;
@@ -418,7 +418,7 @@ long c_menu_push_button::v17()
 		s_button_bitmap_group *bitmaps = (s_button_bitmap_group *)g_tag_instances[definition->bitmap_tag_index & 0xffff].bytes;
 		long count = bitmaps->bitmap_count;
 
-		if (is_in_window() && count > 1)
+		if (has_focus_in_subtree() && count > 1)
 		{
 			return 1;
 		}

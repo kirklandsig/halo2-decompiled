@@ -13,8 +13,8 @@ struct s_network_message_mode_acknowledge;
 struct s_session_id;
 struct s_session_parameters;
 struct s_session_summary;
-struct s_session_data4db0;
-struct s_parameters_part;
+struct s_session_game_variant;
+struct s_session_join_destination;
 struct s_network_message_countdown_timer;
 struct s_network_message_player_refuse;
 struct s_network_message_player_remove;
@@ -57,7 +57,7 @@ s_session_id *__fastcall network_session_get_id(c_network_game_session *session)
 bool __fastcall network_session_channel_has_member(c_network_game_session *session, long channel_index);
 
 /* Any member can ask to stop matchmaking. The host records the request for the party. */
-bool __fastcall network_session_request_mode_acknowledge(c_network_game_session *session);
+bool __fastcall network_session_request_matchmaking_stop(c_network_game_session *session);
 
 /* The host updates its own roster entry directly. A peer sends its machine's properties to the host. */
 bool __fastcall network_session_set_local_properties(
@@ -102,43 +102,43 @@ long __fastcall network_session_get_maximum_players(c_network_game_session *sess
 bool __fastcall network_session_parameters_set_mode(c_network_game_session *session, long mode);
 
 /* The leader selects the matchmaking playlist by index. */
-bool __fastcall network_session_parameters_set_value49c8(c_network_game_session *session, long value);
+bool __fastcall network_session_parameters_set_hopper_index(c_network_game_session *session, long value);
 
 /* The leader can clear the lobby status. The supplied value is ignored. */
-bool __fastcall network_session_parameters_set_value49f8(c_network_game_session *session, long unused_value);
+bool __fastcall network_session_parameters_clear_lobby_status_code(c_network_game_session *session, long unused_value);
 
 /* The leader can publish a validated matchmaking roster or pass a null summary to clear it. */
 bool __fastcall network_session_parameters_set_summary(
 	c_network_game_session *session, const s_session_summary *summary);
 
 /* The simulation kind determines which simulation mode each machine uses when the game starts. */
-bool __fastcall network_session_parameters_set_value4dac(c_network_game_session *session, long value);
+bool __fastcall network_session_parameters_set_simulation_kind(c_network_game_session *session, long value);
 
 /* A missing ruleset or a game type of zero clears the multiplayer rules. */
-bool __fastcall network_session_parameters_set_data4db0(
-	c_network_game_session *session, const s_session_data4db0 *data);
+bool __fastcall network_session_parameters_set_game_variant(
+	c_network_game_session *session, const s_session_game_variant *data);
 
 /* The leader can set zero locally as host, but the host ignores zero in a peer's language request. */
 bool __fastcall network_session_parameters_set_language(c_network_game_session *session, long language);
 
-bool __fastcall network_session_id_differs(c_network_game_session *session, const s_parameters_part *part);
+bool __fastcall network_session_id_differs(c_network_game_session *session, const s_session_join_destination *part);
 
 /* The leader can direct the party to another session or clear the destination with a null pointer. The
    current session cannot be its own destination. */
-bool __fastcall network_session_parameters_set_data5ddc(
-	c_network_game_session *session, const s_parameters_part *data);
+bool __fastcall network_session_parameters_set_join_destination(
+	c_network_game_session *session, const s_session_join_destination *data);
 
 /* A null ID clears the host's record of the online round. */
-bool __fastcall network_session_host_set_id49f0(c_network_game_session *session, const s_session_id *id);
+bool __fastcall network_session_host_set_round_id(c_network_game_session *session, const s_session_id *id);
 
 /* The host clears the previous stop request when setting up a matchmaking search. */
-bool __fastcall network_session_host_clear_flag49fc(c_network_game_session *session);
+bool __fastcall network_session_host_clear_matchmaking_stop_request(c_network_game_session *session);
 
 /* The host advances the settings version only when the lobby status code changes. */
-bool __fastcall network_session_host_set_value49f8(c_network_game_session *session, long value);
+bool __fastcall network_session_host_set_lobby_status_code(c_network_game_session *session, long value);
 
 /* The host publishes the progress of the search or the wait for more players. */
-bool __fastcall network_session_host_set_data49cc(c_network_game_session *session, const dword *data);
+bool __fastcall network_session_host_set_matchmaking_progress(c_network_game_session *session, const dword *data);
 
 /* The host can publish a valid roster summary or clear it with a null pointer even when another peer
    leads. */

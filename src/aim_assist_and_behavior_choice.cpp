@@ -1346,8 +1346,8 @@ struct s_aim_assist_weapon_limits
 struct s_aim_assist_unit_weapons
 {
 	byte unknown00[0x212];
-	char primary_slot;
-	char secondary_slot;
+	char current_weapon_index;
+	char secondary_weapon_index;
 	byte unknown214[4];
 	long weapons[4];
 };
@@ -1381,7 +1381,7 @@ bool aim_assist_get_weapon_limits(long unit_index, short zoom, s_aim_assist_weap
 	if (unit_index != NONE)
 	{
 		s_aim_assist_unit_weapons *unit = (s_aim_assist_unit_weapons *)WEIGHT_OBJECT_HEADER(unit_index)->object;
-		short primary_slot = unit->primary_slot;
+		short primary_slot = unit->current_weapon_index;
 		if (primary_slot != NONE)
 		{
 			long weapon_index = unit->weapons[primary_slot];
@@ -1422,7 +1422,7 @@ bool aim_assist_get_weapon_limits(long unit_index, short zoom, s_aim_assist_weap
 						}
 					}
 					unit = (s_aim_assist_unit_weapons *)WEIGHT_OBJECT_HEADER(unit_index)->object;
-					short secondary_slot = unit->secondary_slot;
+					short secondary_slot = unit->secondary_weapon_index;
 					if (secondary_slot != NONE && unit->weapons[secondary_slot] != NONE)
 					{
 						long secondary_index = unit->weapons[secondary_slot];

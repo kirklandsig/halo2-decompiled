@@ -7,7 +7,7 @@
 
 // The game checks this flag for an end request from the party leader.
 // @retail 0x5b040
-byte c_network_game_session::get_value_49c4()
+byte c_network_game_session::has_end_request()
 {
 	byte result = 0;
 
@@ -21,7 +21,7 @@ byte c_network_game_session::get_value_49c4()
 
 // The matchmaking list index selects the playlist for the game. NONE means no selection.
 // @retail 0x5b060
-long c_network_game_session::get_value_49c8()
+long c_network_game_session::get_hopper_index()
 {
 	long result = NONE;
 
@@ -35,7 +35,7 @@ long c_network_game_session::get_value_49c8()
 
 // The voice relay is a member index, or NONE when the host has selected no relay.
 // @retail 0x5b0b0
-long c_network_game_session::get_value_5e20()
+long c_network_game_session::get_voice_relay_index()
 {
 	long result = NONE;
 
@@ -50,7 +50,7 @@ long c_network_game_session::get_value_5e20()
 // On success the caller gets the campaign ID, map ID and a pointer to the session's scenario path.
 // A missing map ID or empty path leaves all three outputs untouched.
 // @retail 0x5b0d0
-bool c_network_game_session::get_values_4d08(long *a, long *b, byte **c)
+bool c_network_game_session::get_map_selection(long *a, long *b, byte **c)
 {
 	bool result = false;
 
@@ -70,7 +70,7 @@ bool c_network_game_session::get_values_4d08(long *a, long *b, byte **c)
 
 /* The two halves of the game ID travel as one 64-bit result to match the original's code. */
 // @retail 0x5b120
-__int64 c_network_game_session::get_values_4da0()
+__int64 c_network_game_session::get_game_id()
 {
 	__int64 values = NONE;
 

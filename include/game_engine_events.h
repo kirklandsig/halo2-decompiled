@@ -27,8 +27,7 @@ struct s_event
 	short g;
 };
 
-/* A player, as the events see it. local_index is NONE for a player of another machine. respawn_ticks holds
-   seconds, in spite of its name. */
+/* The local index is NONE for a player on another machine. */
 struct s_event_player
 {
 	short unknown00;
@@ -40,7 +39,7 @@ struct s_event_player
 	byte unknown64[0xc0 - 0x64];
 	char team;
 	byte unknownc1[0x170 - 0xc1];
-	long respawn_ticks;
+	long respawn_seconds;
 	byte unknown174[0x1ac - 0x174];
 	short lives;
 	byte unknown1ae[0x21c - 0x1ae];

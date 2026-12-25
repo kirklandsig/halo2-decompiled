@@ -2,6 +2,7 @@
 /* How an actor judges its situation: how well it hears and sees, how threatening each prop is and which one
    it targets, how alert it is, and whether it stands in a friend's line of fire. */
 
+#include "scenario_squads.h"
 #include "base_definitions.h"
 #include "vehicle_tag_definition.h"
 #include "squads.h"
@@ -572,15 +573,15 @@ void actor_update_alert_state(long actor_index)
 			actor->alert_decay_ticks = 0;
 		}
 		{
-			byte *definition = NULL;
+			s_scenario_order *definition = NULL;
 			if (actor->squad_index != NONE)
 			{
 				s_squad_datum *squad = squad_get(actor->squad_index);
 				definition = squad->order_index != NONE ?
-					g_scenario->order_data + squad->order_index * 0x7c : NULL;
+					(s_scenario_order *)(g_scenario->order_data + squad->order_index * 0x7c) : NULL;
 			}
-			if (definition && desired < *(short *)(definition + 0x28) - 1)
-				desired = *(short *)(definition + 0x28) - 1;
+			if (definition && desired < definition->minimum_alertness - 1)
+				desired = definition->minimum_alertness - 1;
 			else
 			{
 				byte *style = (byte *)actor_get_style(*actor_reference);
@@ -829,7 +830,7 @@ struct s_object_activity_flags
 	byte unknown00[0x10a];
 	word flag0 : 1;
 	word flag1 : 1;
-	word is_body_depleted : 1;
+	word body_depleted : 1;
 	word unused : 13;
 };
 
@@ -846,7 +847,7 @@ real unit_get_combat_strength(long object_index)
 		byte *settings = NULL;
 		if (((s_prop_threshold_table *)g_globals_tag)->count > 0)
 			settings = (byte *)((s_prop_threshold_table *)g_globals_tag)->entries;
-		if (!((bool)((s_object_activity_flags *)object)->is_body_depleted) && ((1 << object->type) & 3))
+		if (!((bool)((s_object_activity_flags *)object)->body_depleted) && ((1 << object->type) & 3))
 		{
 			s_actor_view *actor = NULL;
 			long actor_index = object->actor_index;
@@ -864,7 +865,7 @@ real unit_get_combat_strength(long object_index)
 				if (object->player_index != NONE && settings)
 					result = *(real *)(settings + 0x160);
 			}
-			long second = unit_inventory_weapon_index(object_index, ((s_unit_record *)object)->next_weapon_index);
+			long second = unit_inventory_weapon_index(object_index, ((s_unit_record *)object)->secondary_weapon_index);
 			if (object->parent_index != NONE)
 			{
 				s_slot_object_view *parent = object_get(object->parent_index);
@@ -1377,7 +1378,7 @@ struct s_prop_object_links_view
 {
 	byte unknown00[0x10a];
 	word unknown10a_0 : 2;
-	word is_body_depleted : 1;
+	word body_depleted : 1;
 	word unknown10a_3 : 13;
 	byte unknown10c[0x120 - 0x10c];
 	short size;
@@ -1407,7 +1408,7 @@ bool object_has_pending_region_damage(long object_index, short *output_index)
 	s_prop_object_links_view *object = (s_prop_object_links_view *)((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 	bool result = false;
 	short index = NONE;
-	if (TEST_FIELD_BIT(object->is_body_depleted))
+	if (TEST_FIELD_BIT(object->body_depleted))
 	{
 		long count = (dword)(long)object->size >> 3;
 		s_prop_object_link *links = (s_prop_object_link *)((byte *)object + object->offset);

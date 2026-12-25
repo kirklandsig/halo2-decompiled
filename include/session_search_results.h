@@ -9,13 +9,27 @@
 #include <xtl.h>
 #include "layout_checks.h"
 
-/* session_search_result_initialize copies only the first three fields of this 0x68-byte result. */
+#include "online_attributes.h"
+
+struct s_session_listing_properties
+{
+	long public_filled_count;
+	long public_open_count;
+	long private_filled_count;
+	long private_open_count;
+	union
+	{
+		s_property_input properties;
+		s_long7 received_properties;
+	};
+};
+
 struct s_online_match_session_info
 {
 	XNKEY key;
 	XNKID session_id;
 	XNADDR address;
-	byte unknown3c[0x68 - 0x3c];
+	s_session_listing_properties output;
 };
 CHECK_SIZE(s_online_match_session_info, 0x68);
 

@@ -4,6 +4,7 @@
 #ifndef INTERFACE_RECTANGLE_H
 #define INTERFACE_RECTANGLE_H
 
+#include "bitmap_sequences.h"
 #include "layout_checks.h"
 #include "base_definitions.h"
 
@@ -15,20 +16,6 @@ struct s_interface_quad_vertex
 	dword color;
 };
 CHECK_SIZE(s_interface_quad_vertex, 0x14);
-
-/* The rectangle fill skips the first 0x74-byte bitmap and samples the second. */
-struct s_interface_bitmap
-{
-	byte unknown00[0x74];
-};
-CHECK_SIZE(s_interface_bitmap, 0x74);
-
-struct s_interface_bitmap_tag
-{
-	byte unknown00[0x48];
-	s_interface_bitmap *bitmaps;
-};
-CHECK_OFFSET(s_interface_bitmap_tag, bitmaps, 0x48);
 
 /* The block at offset 0x108 of g_globals_tag must have a first entry to supply the fill bitmap tag. */
 struct s_interface_rectangle_globals_entry
@@ -48,31 +35,79 @@ struct s_interface_rectangle_globals
 CHECK_OFFSET(s_interface_rectangle_globals, entry_count, 0x108);
 CHECK_OFFSET(s_interface_rectangle_globals, entries, 0x10c);
 
+struct s_quad_color
+{
+	color3f const *color;
+	void const *shadow;
+};
+CHECK_SIZE(s_quad_color, 0x8);
+CHECK_OFFSET(s_quad_color, color, 0x0);
+CHECK_OFFSET(s_quad_color, shadow, 0x4);
+
 /* A 0x98-byte request supplies scales, shader constants and a blend mode for up to three
    texture stages. Each stage takes one bitmap. All stages share the choice of point sampling
    or linear filtering. */
 struct s_interface_quad_request
 {
-	dword flags;
-	byte unknown04[8];
-	s_interface_bitmap *bitmaps[3];
-	byte unknown18[0x10];
+	union
+	{
+		dword flags;
+		long signed_flags;
+	};
+	real *offset;
+	byte unknown08[3];
+	byte unknown0b[0x1];
+	s_bitmap_element *bitmaps[3];
+	byte wrap[3];
+	byte unknown1b[0x1];
+	real *coordinates[3];
 	real shader_scale_x;
 	real shader_scale_y;
-	byte unknown30[0x10];
+	real unknown30[4];
 	real transform_scale_x;
 	real transform_scale_y;
-	byte unknown48[0x4c];
-	short blend_mode;
-	bool point_sampled;
-	byte unknown97;
+	real unknown48[4];
+	s_quad_color colors[3];
+	color4f constant_color;
+	byte unknown80;
+	byte unknown81[0x3];
+	real *alphas[3];
+	short second_stage_mode;
+	short third_stage_mode;
+	union
+	{
+		short blend_mode;
+		word unsigned_blend_mode;
+	};
+	union
+	{
+		bool point_sampled;
+		byte point_sampling;
+	};
+	byte preserve;
 };
-CHECK_OFFSET(s_interface_quad_request, bitmaps, 0xc);
-CHECK_OFFSET(s_interface_quad_request, shader_scale_x, 0x28);
-CHECK_OFFSET(s_interface_quad_request, transform_scale_x, 0x40);
-CHECK_OFFSET(s_interface_quad_request, blend_mode, 0x94);
-CHECK_OFFSET(s_interface_quad_request, point_sampled, 0x96);
 CHECK_SIZE(s_interface_quad_request, 0x98);
+CHECK_OFFSET(s_interface_quad_request, flags, 0x0);
+CHECK_OFFSET(s_interface_quad_request, signed_flags, 0x0);
+CHECK_OFFSET(s_interface_quad_request, offset, 0x4);
+CHECK_OFFSET(s_interface_quad_request, unknown08, 0x8);
+CHECK_OFFSET(s_interface_quad_request, bitmaps, 0xc);
+CHECK_OFFSET(s_interface_quad_request, wrap, 0x18);
+CHECK_OFFSET(s_interface_quad_request, coordinates, 0x1c);
+CHECK_OFFSET(s_interface_quad_request, shader_scale_x, 0x28);
+CHECK_OFFSET(s_interface_quad_request, shader_scale_y, 0x2c);
+CHECK_OFFSET(s_interface_quad_request, unknown30, 0x30);
+CHECK_OFFSET(s_interface_quad_request, transform_scale_x, 0x40);
+CHECK_OFFSET(s_interface_quad_request, transform_scale_y, 0x44);
+CHECK_OFFSET(s_interface_quad_request, unknown48, 0x48);
+CHECK_OFFSET(s_interface_quad_request, colors, 0x58);
+CHECK_OFFSET(s_interface_quad_request, constant_color, 0x70);
+CHECK_OFFSET(s_interface_quad_request, alphas, 0x84);
+CHECK_OFFSET(s_interface_quad_request, blend_mode, 0x94);
+CHECK_OFFSET(s_interface_quad_request, unsigned_blend_mode, 0x94);
+CHECK_OFFSET(s_interface_quad_request, point_sampled, 0x96);
+CHECK_OFFSET(s_interface_quad_request, point_sampling, 0x96);
+CHECK_OFFSET(s_interface_quad_request, preserve, 0x97);
 
 struct short_rectangle2d;
 

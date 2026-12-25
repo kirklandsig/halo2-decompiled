@@ -28,8 +28,8 @@ struct s_online_mutelist_globals
 	long user_counts[4];
 };
 extern s_online_mutelist_globals g_online_mutelist_globals;
-bool voice_test_mute_mask(long port, long bit);
-dword voice_get_port_flags(long port);
+bool voice_player_is_muted(long port, long bit);
+dword voice_get_session_player_flags(long port);
 void voice_set_port_state(long controller_index, long voice_through_tv);
 long voice_get_member_index(void);
 void *voice_get_players(void);
@@ -49,14 +49,14 @@ static long muted_in_the_map = NONE;	/* on the first client: the host's player *
 /* whether one of the two muted the other, as this copy's game has it */
 static bool muted_pair(long a, long b)
 {
-	return voice_test_mute_mask(a, b) || voice_test_mute_mask(b, a);
+	return voice_player_is_muted(a, b) || voice_player_is_muted(b, a);
 }
 
 /* the player's voice output is off, as this copy's game has it (what
-   voice_port_flag1 0x53b90 reads) */
+   voice_player_has_disabled_voice 0x53b90 reads) */
 static bool voice_is_off(long player)
 {
-	return (voice_get_port_flags(player) >> 1 & 1) != 0;
+	return (voice_get_session_player_flags(player) >> 1 & 1) != 0;
 }
 
 /* the list of a controller's account: the player, or nobody. The
@@ -172,7 +172,7 @@ static void voice_muting_in_the_lobby(const char *directory)
 		for (long i = 0; i < SAMPLED_PLAYERS; i++)
 			if (all & (1 << i))
 			{
-				if (i != host_player && voice_test_mute_mask(i, host_player))
+				if (i != host_player && voice_player_is_muted(i, host_player))
 				{
 					who_muted = i;
 					muters++;

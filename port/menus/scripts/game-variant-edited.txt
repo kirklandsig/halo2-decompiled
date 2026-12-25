@@ -7,7 +7,7 @@
 # is setting 0x16 (team changes): its values, one down and A switch them off
 # (the runner reads the variant under edit: the bit is cleared with the A). B
 # saves the variant and B, B, B go back to the main menu, which keeps its focus
-# on the settings (c_main_menu_screen::v19 selects the last choice): two ups to
+# on the settings (c_main_menu_screen::on_loaded selects the last choice): two ups to
 # split screen, the sign-in, the lobby's squad settings, the game types, three
 # ups to the fifth type, and A on its first variant: the saved one (a type's
 # saved variants sort before its built-in ones, saved_game_compare_file_indices). One left to

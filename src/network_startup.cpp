@@ -51,7 +51,7 @@ struct s_online_search_globals
 	void *entries;
 	long start_time;
 };
-struct s_search_value_globals;
+struct s_hopper_statistics_globals;
 struct s_session_search_result;
 struct s_network_link_consumer_view
 {
@@ -81,7 +81,7 @@ struct s_network_gateway_setup
 };
 
 s_network_session_list *g_network_session_list;
-extern s_search_value_globals g_matchmaking_statistics;
+extern s_hopper_statistics_globals g_matchmaking_statistics;
 #include "online_round_state.h"
 
 void transport_register_transition_functions(transport_transition_function startup, transport_transition_function shutdown,

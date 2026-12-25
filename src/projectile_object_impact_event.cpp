@@ -7,7 +7,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "simulation_objects.h"
-#include "object_types_21_2.h"
+#include "item_and_device_entities.h"
 #include <string.h>
 #include <xmmintrin.h>
 #include "map_tags_and_load_progress.h"

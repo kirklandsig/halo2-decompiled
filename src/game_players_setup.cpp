@@ -62,5 +62,5 @@ void game_add_from_options(void)
 	}
 	if (g_simulation_initialized && !g_simulation_loading_game_state)
 		simulation_watcher_rebuild_players((s_simulation_world_owner *)g_simulation_session_tracker);
-	player_request_state_load_profiles();
+	player_hint_state_load_profiles();
 }

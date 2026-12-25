@@ -118,19 +118,18 @@ long g_lightmap_active_palette_index = NONE;
 long g_lightmap_palette_count;
 dword **g_407488;
 
-// Creates an empty flat texture and tells whether it worked. b is the bitmap format, a is 1 for a linear
-// texture, and levels is the number of mipmap levels below the full size.
+// For a flat texture, levels counts the mipmaps below the full size.
 // @retail 0x158f0
 bool texture_create_2d(
-	short b,
-	byte a,
+	short format,
+	byte is_linear,
 	long width,
 	long height,
 	long levels,
 	long usage_index,
 	D3DTexture **out)
 {
-	D3DTexture *texture = D3DDevice_CreateTexture2(width, height, 1, levels + 1, g_texture_usage_flags_table[usage_index], (D3DFORMAT)g_texture_hardware_format_table[a][b], D3DRTYPE_TEXTURE);
+	D3DTexture *texture = D3DDevice_CreateTexture2(width, height, 1, levels + 1, g_texture_usage_flags_table[usage_index], (D3DFORMAT)g_texture_hardware_format_table[is_linear][format], D3DRTYPE_TEXTURE);
 	D3DTexture *result;
 	bool created;
 	if (texture == NULL)
@@ -147,16 +146,16 @@ bool texture_create_2d(
 	return created;
 }
 
-// Creates an empty cube texture in the bitmap format b and tells whether it worked.
+// Creates an empty cube texture in the requested format and tells whether it worked.
 // @retail 0x159b0
 bool texture_build_cubemap(
 	long edge,
-	short b,
+	short format,
 	long levels,
 	long usage_index,
 	D3DCubeTexture **out)
 {
-	D3DCubeTexture *texture = (D3DCubeTexture *)D3DDevice_CreateTexture2(edge, edge, 1, levels + 1, g_texture_usage_flags_table[usage_index], (D3DFORMAT)g_texture_hardware_format_table[0][b], D3DRTYPE_CUBETEXTURE);
+	D3DCubeTexture *texture = (D3DCubeTexture *)D3DDevice_CreateTexture2(edge, edge, 1, levels + 1, g_texture_usage_flags_table[usage_index], (D3DFORMAT)g_texture_hardware_format_table[0][format], D3DRTYPE_CUBETEXTURE);
 	D3DCubeTexture *result;
 	bool created;
 	if (texture == NULL)
@@ -173,18 +172,18 @@ bool texture_build_cubemap(
 	return created;
 }
 
-// Creates an empty volume texture in the bitmap format a and tells whether it worked.
+// Creates an empty volume texture in the requested format and tells whether it worked.
 // @retail 0x15a60
 bool texture_build_volume(
 	long usage_index,
-	short a,
+	short format,
 	long width,
 	long height,
 	long depth,
 	long levels,
 	D3DVolumeTexture **out)
 {
-	D3DVolumeTexture *texture = (D3DVolumeTexture *)D3DDevice_CreateTexture2(width, height, depth, levels + 1, g_texture_usage_flags_table[usage_index], (D3DFORMAT)g_texture_hardware_format_table[0][a], D3DRTYPE_VOLUMETEXTURE);
+	D3DVolumeTexture *texture = (D3DVolumeTexture *)D3DDevice_CreateTexture2(width, height, depth, levels + 1, g_texture_usage_flags_table[usage_index], (D3DFORMAT)g_texture_hardware_format_table[0][format], D3DRTYPE_VOLUMETEXTURE);
 	D3DVolumeTexture *result;
 	bool created;
 	if (texture == NULL)
@@ -236,7 +235,7 @@ void lightmap_palettes_load(void)
 {
 	long stage;
 	long group_index;
-	s_palette_tag_data *field_4_7;
+	s_palette_tag_data *lightmap_tag;
 
 	for (stage = 0; stage < 4; stage++)
 	{
@@ -249,10 +248,10 @@ void lightmap_palettes_load(void)
 	g_lightmap_palette_count = 0;
 	if (tag_index != NONE)
 	{
-		field_4_7 = g_tag_instances[tag_index & 0xffff].palette;
-		for (group_index = 0; group_index < field_4_7->group_count; group_index++)
+		lightmap_tag = g_tag_instances[tag_index & 0xffff].palette;
+		for (group_index = 0; group_index < lightmap_tag->group_count; group_index++)
 		{
-			s_palette_group *group = &field_4_7->groups[group_index];
+			s_palette_group *group = &lightmap_tag->groups[group_index];
 			for (long i = 0; i < group->palette_count; i++)
 			{
 				if (g_lightmap_palette_count >= 0 && g_lightmap_palette_count < 32)

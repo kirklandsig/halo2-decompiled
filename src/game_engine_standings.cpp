@@ -265,7 +265,7 @@ PRIVATE inline const byte *score_criteria(long mode)
 	return criteria;
 }
 
-// Returns the rank of a team among all eight: twice the number of teams ahead, plus 1 for a tie.
+// A rank is (zero_based_place << 1) | is_tied, so 0 is first, 1 tied first, 2 second and 3 tied second.
 // @retail 0x23f360
 long game_engine_get_team_rank(long team, long mode)
 {
@@ -405,7 +405,7 @@ PRIVATE inline bool score_team_present(long team)
 {
 	bool result = false;
 	if (score_has_teams() && team >= 0 && team < 8)
-		result = (g_multiplayer_match_state->we & (1 << team)) != 0;
+		result = (g_multiplayer_match_state->participating_teams & (1 << team)) != 0;
 	return result;
 }
 
@@ -572,7 +572,7 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 void game_engine_refresh_round_leaders()
 {
 	s_score_display display;
-	s_mp_globals *globals = g_multiplayer_match_state;
+	s_multiplayer_match_state *globals = g_multiplayer_match_state;
 	if (g_game_engine_table[globals->engine_index] && globals->round_state == 1 &&
 		(g_current_game_options->mode == 4 || globals->requested_round_state == 1) && (*(dword *)globals & 0x20))
 	{

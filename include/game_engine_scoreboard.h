@@ -40,11 +40,11 @@ void __fastcall player_marker_update(long player_index);
 
 /* Keeps the teammate who betrayed a player, for the prompt, and tells the clients. Only the first one
    counts until the player lives again. */
-void __fastcall game_engine_record_betrayer(long player_index, long spectated_player_index);
+void __fastcall game_engine_record_betrayer(long player_index, long betrayer_player_index);
 
-/* Returns the betrayer's index through spectated_player_index for ten seconds while the victim is dead and
+/* Returns the betrayer's index through betrayer_player_index for ten seconds while the victim is dead and
    the betrayer is active, still in the game and on another machine. */
-bool __fastcall game_engine_has_betrayal_prompt(long player_index, long *spectated_player_index);
+bool __fastcall game_engine_has_betrayal_prompt(long player_index, long *betrayer_player_index);
 
 /* Returns the player with the shortest uninterrupted run of audible speech for this local user. Only runs
    of 4 through 32766 ticks qualify. Returns NONE if no player qualifies. */

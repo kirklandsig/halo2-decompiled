@@ -7,8 +7,8 @@
 #include "base_definitions.h"
 
 struct s_player_hint_definition;
-struct s_time_entry;
-struct s_request_source;
+struct s_player_request_history_entry;
+struct s_player_action;
 
 /* Notes for one second that a player used a device, which fulfils the hint for it. */
 void __fastcall player_hint_on_device_use(long player_index);
@@ -27,7 +27,7 @@ void __fastcall player_request_record_unit_action(long player_index, long type, 
 
 /* Tells whether one of the four recorded requests has the given type and is younger than the limit in
    ticks. */
-bool __fastcall player_request_is_recent(s_time_entry *entries, long type, long age_limit);
+bool __fastcall player_request_is_recent(s_player_request_history_entry *entries, long type, long age_limit);
 
 /* Tells whether a local player has completed a hint, so that it is not shown again. */
 bool __fastcall player_hint_is_complete(long player, long index);
@@ -37,7 +37,7 @@ long __fastcall player_hint_get_progress(long player, long index);
 
 /* Saves the last two actions and tracks interaction attempts. Outside a seat, each action requesting a
    different main hand slot counts as a switch. Two seconds without another request reset the count. */
-void __fastcall player_hint_record_action(long player_index, s_request_source *source);
+void __fastcall player_hint_record_action(long player_index, s_player_action *source);
 
 /* Tells whether a unit sits in the driver's seat of a vehicle of the given type or, with any_nonzero, of
    any type but 0. */
@@ -45,12 +45,12 @@ bool __fastcall player_is_driving_vehicle_type(long object_index, long type, boo
 
 /* Skips players without a controller. For each remaining player, load hint progress from the profile or
    clear it if no profile is available. Completed hints start in state 5 and the rest in state 0. */
-void __fastcall player_request_state_load_profiles();
+void __fastcall player_hint_state_load_profiles();
 
 /* Updates enabled hints except on campaign difficulties 2 and 3. */
 void __fastcall player_hint_update(long player_index);
 
 /* Saves hint progress only if the same profile is still in the slot. */
-void __stdcall player_request_state_save_profiles(dword flush);
+void __stdcall player_hint_state_save_profiles(dword flush);
 
 #endif

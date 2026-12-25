@@ -171,8 +171,8 @@ static inline void projectile_update_range_for_medium(long projectile_index)
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(projectile->tag_index);
 
-	projectile->speed = TEST_FIELD_BIT(projectile->object_flags.is_attached) ? definition->final_speed :
-		definition->initial_speed;
+	projectile->damage_range = TEST_FIELD_BIT(projectile->object_flags.is_underwater) ? definition->water_damage_range :
+		definition->air_damage_range;
 }
 
 /* Returns the index of a projectile's contrail, or NONE when it has none. */
@@ -749,7 +749,7 @@ void projectile_select_collision_effects(long object_index, long *effect0, long 
    the attachment event. */
 // @retail 0xfd560
 void projectile_attach_at_impact(long projectile_index, long object_index, short node_index, point3f const *point,
-	vector3f const *location)
+	s_world_location const *location)
 {
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(projectile->tag_index);
@@ -944,11 +944,10 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
 }
 
 /* Uses the supplied speed or the difficulty-adjusted launch speed. The linear output is false when
-   the ballistic solver is called, even if it falls back to straight aim. Arguments unknown2 through
-   unknown5 pass its minimum_speed, time_scale, forced_speed and high_arc respectively. */
+   the ballistic solver is called, even if it falls back to straight aim. */
 // @retail 0xfa6a0
 bool projectile_solve_launch_trajectory(long definition_index, real const *speed_override, point3f const *origin, point3f const *target,
-	real *unknown2, real const *unknown3, real const *unknown4, bool unknown5, vector3f *direction, real *speed_out,
+	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction, real *speed_out,
 	real *time, real *distance, bool *linear)
 {
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(definition_index);
@@ -968,8 +967,8 @@ bool projectile_solve_launch_trajectory(long definition_index, real const *speed
 
 	if (TEST_FIELD_BIT(definition->flag_bits.gravity) && definition->gravity_scale > 0.0f)
 	{
-		result = projectile_solve_ballistic_arc(speed, definition->gravity_scale, origin, target, unknown2, unknown3, unknown4,
-			unknown5, direction, speed_out, time, distance, NULL, NULL);
+		result = projectile_solve_ballistic_arc(speed, definition->gravity_scale, origin, target, minimum_speed, time_scale, forced_speed,
+			high_arc, direction, speed_out, time, distance, NULL, NULL);
 		if (linear)
 			*linear = false;
 		return result;
@@ -1547,7 +1546,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_c
 		byte *parent = (byte *)PROJECTILE_GET(projectile->parent_object_index);
 		long stuck_count = 0;
 
-		if (!(TEST_FIELD_BIT(((s_object_flags_10a const *)parent)->has_died)))
+		if (!(TEST_FIELD_BIT(((s_object_flags_10a const *)parent)->body_depleted)))
 		{
 			for (long child_index = *(long *)(parent + 0x10); child_index != NONE; )
 			{
@@ -1937,7 +1936,7 @@ void projectile_advance_flight(long projectile_index, vector3f *displacement)
 
 					average_speed = (new_magnitude + speed) * 0.5f;
 					if (definition->maximum_range == 0.0f && definition->maximum_fuse_time == 0.0f &&
-						projectile->distance_traveled >= projectile->speed)
+						projectile->distance_traveled >= projectile->damage_range)
 					{
 						projectile_request_end_action(projectile_index, 2);
 					}
@@ -2186,7 +2185,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		vector3f offset;
 
 		vector3d_from_points3d(&projectile->position, &collision->point, &offset);
-		damage_scale = 1.0f - ((real)sqrt(basis_dot_xzy(&offset, &offset)) + projectile->projectile.distance_traveled) / projectile->projectile.speed;
+		damage_scale = 1.0f - ((real)sqrt(basis_dot_xzy(&offset, &offset)) + projectile->projectile.distance_traveled) / projectile->projectile.damage_range;
 		damage_scale = PIN(projectile->projectile.damage_scale * damage_scale, 0.0f, 1.0f);
 	}
 	else
@@ -2566,7 +2565,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	case 3:
 		if (!projectile_object_predicted(projectile_index))
 			projectile_attach_at_impact(projectile_index, collision->type == 4 ? collision->object_index : NONE, collision->node_index, end_point,
-				(vector3f const *)&collision->location);
+				(s_world_location const *)&collision->location);
 		break;
 	}
 }

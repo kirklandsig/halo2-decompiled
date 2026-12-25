@@ -26,13 +26,13 @@ union s_session_options_storage
 // @retail 0x6ec80
 bool network_session_start_game(c_network_game_session *session, bool require_playlist)
 {
-    s_unknown_108 *machines;
+    s_game_roster_machines *machines;
     short difficulty;
     byte *stored_data;
     byte *name;
     long session_kind;
     long second_id;
-    s_unknown_3648 *players;
+    s_game_roster_players *players;
     long first_id;
     long value_49c8;
     long value_4da8;
@@ -47,7 +47,7 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
     value_4da8 = NONE;
     if (session_state_is_live(session))
         value_4da8 = session->initial_random_state;
-    value_4da0 = session->get_values_4da0();
+    value_4da0 = session->get_game_id();
     stored_data = 0;
     if (session_state_is_live(session))
         stored_data = session->multiplayer_rules;
@@ -59,7 +59,7 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
         session_kind = session->simulation_kind;
     value_49c8 = NONE;
     value_18 = session->network_type;
-    session->get_values_4d08(&first_id, &second_id, &name);
+    session->get_map_selection(&first_id, &second_id, &name);
     machines = 0;
     players = 0;
     if (session_state_is_live(session) && session->has_game_roster)
@@ -69,7 +69,7 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
     }
     if (require_playlist)
     {
-        value_49c8 = session->get_value_49c8();
+        value_49c8 = session->get_hopper_index();
         if (value_49c8 == NONE)
             can_start = false;
     }
@@ -97,11 +97,11 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
         can_start = false;
     if (session_kind >= 0 && session_kind < 3 && can_start)
     {
-        long current_member = session->current_member;
-        long member_index = session->member_index;
-        bool is_host = current_member == member_index;
+        long local_member_index = session->local_member_index;
+        long host_member_index = session->host_member_index;
+        bool is_host = local_member_index == host_member_index;
         long total_players = session->player_count;
-        const s_session_member *member = &session->members[current_member];
+        const s_session_member *member = &session->members[local_member_index];
         long machine_count = session->member_count;
         machine = *(const s_session_machine *)((const byte *)member + 0xa);
         if (difficulty != NONE)

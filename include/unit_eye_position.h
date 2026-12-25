@@ -6,7 +6,7 @@
 union point3f;
 
 /* Tests for a fast melee lunge (physics mode 6) that has crouched the biped. */
-bool __fastcall biped_is_grabbing(long unit_index);
+bool __fastcall biped_is_lunge_crouched(long unit_index);
 
 /* Gets the center of the main physics body of an object's topmost parent. If there is no such body, the
    result is the position of the object itself, not of the parent. */

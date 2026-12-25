@@ -1,25 +1,9 @@
 #ifndef UNIT_RECORD_H
 #define UNIT_RECORD_H
 
+#include "unit_aim_target.h"
 #include "object_datum.h"
 #include "layout_checks.h"
-
-/* what a unit's aim is locked on, and how strongly for each hand: the end of its control input
-   (s_unit_control_input) */
-struct s_unit_state_tail
-{
-	long target_object_index;
-	long target_marker_index;
-	long aimed_player_index;
-	byte unknown0c[0x18 - 0xc];
-	short aim_flags;
-	byte unknown1a[2];
-	real primary_aim_strength;
-	real secondary_aim_strength;
-};
-CHECK_SIZE(s_unit_state_tail, 0x24);
-CHECK_OFFSET(s_unit_state_tail, primary_aim_strength, 0x1c);
-CHECK_OFFSET(s_unit_state_tail, secondary_aim_strength, 0x20);
 
 /* A unit, the data of the object. Weapons, grenades and other objects are read through this struct too, for
    the fields that all objects have. type: 0 a biped, 1 a vehicle, 2 a weapon, 7 a machine.
@@ -31,7 +15,7 @@ CHECK_OFFSET(s_unit_state_tail, secondary_aim_strength, 0x20);
    bit 28 the acceleration is smoothed more for one tick, bit 29 the flashlight is on.
    camouflage_state is for the camouflage that a player switches on: 0 ready, 1 on, 2 recovering, with the
    ticks left in camouflage_ticks. weapon_object_indices are the four weapon slots; current_weapon_index and
-   next_weapon_index are the slots of the weapons in the first and second hand, and the two desired slots are
+   secondary_weapon_index are the slots of the weapons in the first and second hand, and the two desired slots are
    those that the hands are to change to. */
 struct s_unit_record : s_object_common_datum
 {
@@ -94,7 +78,7 @@ struct s_unit_record : s_object_common_datum
 			short weapon_set_version;
 			union
 			{
-				struct { char current_weapon_index, next_weapon_index; };
+				struct { char current_weapon_index, secondary_weapon_index; };
 				signed char weapon_slots[2];
 			};
 		};
@@ -115,7 +99,7 @@ struct s_unit_record : s_object_common_datum
 	union { char current_grenade_index; signed char grenade_type; };
 	char next_grenade_index;
 	union { char grenade_counts[2]; short both_grenade_counts; };
-	union { char current_magnification_step; signed char zoom_level; };
+	union { char current_zoom_level; signed char zoom_level; };
 	char desired_zoom_level;
 	byte unknown242;
 	byte aim_speed_fraction;
@@ -214,10 +198,11 @@ CHECK_OFFSET(s_unit_record, weapon_set, 0x210);
 CHECK_OFFSET(s_unit_record, weapon_set_version, 0x210);
 CHECK_OFFSET(s_unit_record, current_weapon_index, 0x212);
 CHECK_OFFSET(s_unit_record, weapon_slots, 0x212);
-CHECK_OFFSET(s_unit_record, next_weapon_index, 0x213);
+CHECK_OFFSET(s_unit_record, secondary_weapon_index, 0x213);
 CHECK_OFFSET(s_unit_record, desired_weapon_set, 0x214);
 CHECK_OFFSET(s_unit_record, weapon_selection_version, 0x214);
 CHECK_OFFSET(s_unit_record, weapon_object_indices, 0x218);
+CHECK_OFFSET(s_unit_record, last_weapon_ready_time, 0x228);
 CHECK_OFFSET(s_unit_record, grenade_type, 0x23c);
 CHECK_OFFSET(s_unit_record, both_grenade_counts, 0x23e);
 CHECK_OFFSET(s_unit_record, zoom_level, 0x240);

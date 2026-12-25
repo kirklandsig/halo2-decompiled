@@ -68,7 +68,7 @@ struct s_search_result_details
 	byte unknown6c[0x150 - 0x6c];
 };
 
-/* The online query supplies s_match_result_data in search_result. A seen session has already been
+/* The online query supplies s_online_match_session_info in search_result. A seen session has already been
    tried or rejected. Only candidates remain eligible for selection. Probe kind 1 requests the first
    reply and kind 0 measures connection quality. */
 struct s_search_result
@@ -142,26 +142,11 @@ struct s_search_session
 
 typedef bool (__stdcall *t_search_compare)(void const *, void const *, void const *);
 
-struct s_long7
-{
-	long v[7];
-};
-
-struct s_match_result_data
-{
-	XNKEY key;
-	XNKID id;
-	XNADDR address;
-	DWORD public_filled;
-	DWORD public_open;
-	DWORD private_filled;
-	DWORD private_open;
-	s_long7 properties;
-};
+#include "session_search_results.h"
 
 // A lookup returns the first session and its slot counts even if the seven properties cannot be read.
 // @retail 0x90160
-bool online_match_get_found_session(long task_index, s_match_result_data *result)
+bool online_match_get_found_session(long task_index, s_online_match_session_info *result)
 {
 	s_online_operation_record *task = online_task_try_and_get(task_index);
 	bool success = false;
@@ -174,17 +159,17 @@ bool online_match_get_found_session(long task_index, s_match_result_data *result
 			memset(result, 0, sizeof(*result));
 			result->address = results[0]->HostAddress;
 			result->key = results[0]->KeyExchangeKey;
-			result->id = results[0]->SessionID;
-			result->public_filled = results[0]->dwPublicFilled;
-			result->public_open = results[0]->dwPublicOpen;
-			result->private_filled = results[0]->dwPrivateFilled;
-			result->private_open = results[0]->dwPrivateOpen;
+			result->session_id = results[0]->SessionID;
+			result->output.public_filled_count = results[0]->dwPublicFilled;
+			result->output.public_open_count = results[0]->dwPublicOpen;
+			result->output.private_filled_count = results[0]->dwPrivateFilled;
+			result->output.private_open_count = results[0]->dwPrivateOpen;
 			success = true;
 			if (results[0]->dwNumAttributes == 7)
 			{
 				__int64 properties[7];
 				if (SUCCEEDED(XOnlineMatchSearchParse(results[0], results[0]->dwNumAttributes, g_online_match_attribute_spec_table, properties)))
-					online_match_properties_from_attributes(&result->properties, properties);
+					online_match_properties_from_attributes(&result->output.received_properties, properties);
 			}
 		}
 	}
@@ -224,16 +209,16 @@ void session_search_start_query(s_session_search *search)
 	session_search_set_minimum_score(search);
 	s_range_input input;
 	memset(&input, 0, sizeof(input));
-	input.x = SEARCH_LONG(search, 0x10);
-	input.y = SEARCH_LONG(search, 0x4c);
-	input.count = SEARCH_LONG(search, 0x38);
-	input.has_max = SEARCH_FLAG(search, 0x24);
-	input.max = SEARCH_LONG(search, 0x28);
-	input.has_min = SEARCH_FLAG(search, 0x2c);
-	input.min = SEARCH_LONG(search, 0x30);
+	input.hopper_identifier = SEARCH_LONG(search, 0x10);
+	input.average_level = SEARCH_LONG(search, 0x4c);
+	input.party_size = SEARCH_LONG(search, 0x38);
+	input.has_maximum_level = SEARCH_FLAG(search, 0x24);
+	input.maximum_level = SEARCH_LONG(search, 0x28);
+	input.has_minimum_level = SEARCH_FLAG(search, 0x2c);
+	input.minimum_level = SEARCH_LONG(search, 0x30);
 	memset(search->results, 0, search->result_buffer_size);
 	memset(search->previous_results, 0, search->result_buffer_size);
-	input.has_count = true;
+	input.has_party_size = true;
 	search->task_index = online_match_search(&input);
 	if (search->task_index == NONE)
 		search->state = 4;
@@ -378,7 +363,7 @@ bool session_search_seen(s_session_search *search, XNKID const *id)
 // @retail 0x902b0
 void session_search_collect_results(s_session_search *search)
 {
-	s_match_result_data found_sessions[50];
+	s_online_match_session_info found_sessions[50];
 	long query_task = search->task_index;
 	if (query_task != NONE)
 	{
@@ -390,13 +375,13 @@ void session_search_collect_results(s_session_search *search)
 		if (status == 2)
 		{
 			word found_count = 50;
-			online_match_search_get_results(query_task, (s_online_match_result *)found_sessions, &found_count);
+			online_match_search_get_results(query_task, (s_online_match_session_info *)found_sessions, &found_count);
 			search->result_count = found_count;
 			long result_index = 0;
 			for (; result_index < search->result_count; result_index++)
 			{
 				search->results[result_index].valid = true;
-				search->results[result_index].seen = session_search_seen(search, &found_sessions[result_index].id);
+				search->results[result_index].seen = session_search_seen(search, &found_sessions[result_index].session_id);
 				search->results[result_index].is_candidate = !search->results[result_index].seen;
 				search->results[result_index].unknown08 = true;
 				search->results[result_index].original_index = result_index;
@@ -471,7 +456,7 @@ void __stdcall session_search_read_probes(s_session_search *search, long kind)
 							else
 							{
 								dword values[0x53];
-								if (matchmaking_session_decode_buffer(entry->qos.data, entry->qos.data_size, (s_session_message_values *)values))
+								if (matchmaking_session_decode_buffer(entry->qos.data, entry->qos.data_size, (s_session_description_payload *)values))
 								{
 									memcpy((byte *)entry + 0xa8, values, sizeof(values));
 									SEARCH_FLAG(entry, 0xa4) = true;
@@ -569,7 +554,7 @@ void session_search_get_progress(s_session_search *search, long *first, long *la
 /* The comparison returns true when a belongs after b. Higher scores come first. Ties favor shorter
    round trips when a has a measurement, then closer average levels and fewer open slots. */
 // @retail 0x90f10
-bool __stdcall session_search_result_precedes(void const *a, void const *b, void const *context)
+bool __stdcall session_search_result_follows(void const *a, void const *b, void const *context)
 {
 	s_search_result const *first = (s_search_result const *)a;
 	s_search_result const *second = (s_search_result const *)b;
@@ -730,7 +715,7 @@ void __stdcall session_search_score_and_sort(s_session_search *search)
 			}
 		}
 	}
-	array_quicksort(search->results, MAXIMUM_SEARCH_RESULTS, sizeof(s_search_result), session_search_result_precedes, 0);
+	array_quicksort(search->results, MAXIMUM_SEARCH_RESULTS, sizeof(s_search_result), session_search_result_follows, 0);
 	memcpy(search->previous_results, search->results, search->result_buffer_size);
 }
 
@@ -872,7 +857,7 @@ end_search:
 	search->state = 0;
 }
 
-/* The search reads these fields of s_surface_description from matchmaking_hopper.h. */
+/* The search reads these fields of s_matchmaking_hopper from matchmaking_hopper.h. */
 struct s_matchmaking_hopper_view
 {
 	long party_rule;
@@ -900,7 +885,7 @@ PRIVATE inline void *session_search_allocate_block(long size)
 	return block;
 }
 
-static __forceinline long session_search_get_lowest_level(s_surface_description *description, long limit)
+static __forceinline long session_search_get_lowest_level(s_matchmaking_hopper *description, long limit)
 {
 	return matchmaking_hopper_lowest_matched_rating(limit, description);
 }
@@ -913,7 +898,7 @@ static __forceinline long session_search_get_lowest_level(s_surface_description 
 // @retail 0x90880
 bool session_search_start(s_session_search *search, long hopper_index, long party_size, long average_level, long maximum_level, long minimum_level, long downstream_bandwidth, long upstream_bandwidth, s_search_team_identity const *team_identity, long language)
 {
-	s_surface_description *hopper = matchmaking_hopper_get(hopper_index);
+	s_matchmaking_hopper *hopper = matchmaking_hopper_get(hopper_index);
 	_ReadWriteBarrier();
 	search->result_buffer_size = 50 * sizeof(s_search_result);
 	{
@@ -972,13 +957,13 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 		SEARCH_FLAG(search, 0x15) = hopper_view->party_rule == 5;
 		SEARCH_LONG(search, 0x18) = matchmaking_hopper_maximum_party_size(hopper);
 		long lowest = session_search_get_lowest_level(hopper, maximum_level);
-		long highest = lowest;
+		long clamped_minimum = lowest;
 		if (minimum_level >= lowest)
-			highest = minimum_level;
+			clamped_minimum = minimum_level;
 		SEARCH_LONG(search, 0x60) = lowest;
-		SEARCH_LONG(search, 0x68) = highest;
-		long rating = hopper_view->highest_matched_rating[highest];
-		long steps_down = highest - lowest;
+		SEARCH_LONG(search, 0x68) = clamped_minimum;
+		long rating = hopper_view->highest_matched_rating[clamped_minimum];
+		long steps_down = clamped_minimum - lowest;
 		long steps_up = rating - maximum_level;
 		long span = steps_up;
 		if (steps_down > steps_up)

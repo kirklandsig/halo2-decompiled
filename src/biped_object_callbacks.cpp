@@ -11,12 +11,10 @@
 #include "game_engine_defaults.h"
 #include "bipeds.h"
 
-struct s_dc_object
+struct s_biped_creation_data
 {
 	long definition_index;
-	byte unknown04[0x14 - 4];
-	long parent_object_index;
-	byte unknown18[4];
+	byte unknown04[0x1c - 4];
 	real spawn_x;
 	real spawn_y;
 	real spawn_z;
@@ -24,6 +22,14 @@ struct s_dc_object
 	real up_x;
 	real up_y;
 	real up_z;
+};
+
+struct s_biped_callback_view
+{
+	long definition_index;
+	byte unknown04[0x14 - 4];
+	long parent_object_index;
+	byte unknown18[0x40 - 0x18];
 	byte unknown40[0x88 - 0x40];
 	real vx;
 	real vy;
@@ -45,13 +51,13 @@ struct s_dc_object
 	byte physics_mode;
 };
 
-struct s_dc_header
+struct s_biped_callback_header
 {
 	byte unknown00[8];
-	s_dc_object *object;
+	s_biped_callback_view *object;
 };
 
-struct s_dc_tag
+struct s_biped_callback_definition
 {
 	byte unknown00[0x264];
 	union
@@ -72,27 +78,27 @@ struct s_dc_tag
 	real flying_max_velocity;
 };
 
-struct s_dc_options
+struct s_biped_ragdoll_count_view
 {
 	byte unknown00[0x1130];
 	long active_ragdoll_count;
 };
 
-static inline s_dc_object *dc_object_get(long index)
+static inline s_biped_callback_view *biped_callback_object_get(long index)
 {
-	return ((s_dc_header *)g_object_headers->data)[index & 0xffff].object;
+	return ((s_biped_callback_header *)g_object_headers->data)[index & 0xffff].object;
 }
 
-static inline s_dc_tag *dc_tag_get(s_dc_object *object)
+static inline s_biped_callback_definition *biped_callback_definition_get(s_biped_callback_view *object)
 {
-	return (s_dc_tag *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	return (s_biped_callback_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 }
 
 // Forgets the last ground probe and the ground it found, because the structure is about to be unloaded.
 // @retail 0xdc450
 void __stdcall biped_on_bsp_unload(long index)
 {
-	s_dc_object *object = dc_object_get(index);
+	s_biped_callback_view *object = biped_callback_object_get(index);
 
 	object->ground_surface_index = NONE;
 	object->ground_sector_index = NONE;
@@ -105,17 +111,17 @@ void __stdcall biped_on_bsp_unload(long index)
 // Raises the spawn point by the collision radius along the up vector, for a biped that does not fly and whose
 // origin is at the center of its collision shape instead of its bottom (bit 0 of the physics flags).
 // @retail 0xdc4c0
-void __stdcall biped_offset_spawn_by_radius(s_dc_object *object)
+void __stdcall biped_offset_spawn_by_radius(s_biped_creation_data *creation_data)
 {
-	s_dc_tag *tag = dc_tag_get(object);
+	s_biped_callback_definition *tag = biped_callback_definition_get((s_biped_callback_view *)creation_data);
 
 	if ((tag->flags_byte & 1) && !TEST_FIELD_BIT(tag->is_flying))
 	{
 		real scale = tag->radius;
 
-		object->spawn_x = object->up_x * scale + object->spawn_x;
-		object->spawn_y = object->up_y * scale + object->spawn_y;
-		object->spawn_z = object->up_z * scale + object->spawn_z;
+		creation_data->spawn_x = creation_data->up_x * scale + creation_data->spawn_x;
+		creation_data->spawn_y = creation_data->up_y * scale + creation_data->spawn_y;
+		creation_data->spawn_z = creation_data->up_z * scale + creation_data->spawn_z;
 	}
 }
 
@@ -123,17 +129,17 @@ void __stdcall biped_offset_spawn_by_radius(s_dc_object *object)
 // @retail 0xdc550
 void __stdcall biped_on_remove(long index)
 {
-	s_dc_object *object = dc_object_get(index);
+	s_biped_callback_view *object = biped_callback_object_get(index);
 
 	if (object->ragdoll_state == 1)
-		((s_dc_options *)g_current_game_options)->active_ragdoll_count--;
+		((s_biped_ragdoll_count_view *)g_current_game_options)->active_ragdoll_count--;
 }
 
 // Drops the melee target when that object (value) is removed.
 // @retail 0xdc580
 void __stdcall biped_on_object_removed(long index, long value)
 {
-	s_dc_object *object = dc_object_get(index);
+	s_biped_callback_view *object = biped_callback_object_get(index);
 
 	if (object->melee_target_index == value)
 		object->melee_target_index = NONE;
@@ -145,8 +151,8 @@ void __stdcall biped_on_object_removed(long index, long value)
 // @retail 0xde3b0
 bool __stdcall biped_query_function_value(long index, long code, real *out, bool *flag)
 {
-	s_dc_object *object = dc_object_get(index);
-	s_dc_tag *tag = dc_tag_get(object);
+	s_biped_callback_view *object = biped_callback_object_get(index);
+	s_biped_callback_definition *tag = biped_callback_definition_get(object);
 	bool result = false;
 	real value = 0.0f;
 	real clamped;
@@ -192,11 +198,11 @@ store:
 // @retail 0xdffa0
 void __stdcall biped_stay_upright_on_move(long index, long unused, vector3f *a, vector3f *b)
 {
-	s_dc_object *object = dc_object_get(index);
+	s_biped_callback_view *object = biped_callback_object_get(index);
 
 	if (object->parent_object_index == NONE)
 	{
-		s_dc_tag *tag = dc_tag_get(object);
+		s_biped_callback_definition *tag = biped_callback_definition_get(object);
 
 		if (!TEST_FIELD_BIT(tag->can_follow_surfaces) && object->physics_mode != 3)
 		{

@@ -17,34 +17,18 @@ struct s_entity_definitions
 	c_object_type_definition *definitions[1];
 };
 
-/* Each entry takes 0x20 bytes. The low 10 bits of the identifier select the slot in the table.
-   object_index is its object in the game, or NONE. */
-struct s_simulation_entity
-{
-	long identifier;
-	short type;
-	bool field_6;
-	byte unknown07;
-	long object_index;
-	byte unknown0c[0x14];
-};
+#include "simulation_entity_table.h"
 
-struct s_simulation_entity_table
-{
-	byte unknown00[0x14];
-	s_simulation_entity entities[0x400];
-};
-
-struct s_simulation_entity_database
+struct s_simulation_distribution_view
 {
 	byte unknown00[0x2098];
-	s_simulation_entity_table table;
+	c_simulation_entity_database table;
 };
 
 struct s_simulation_world_view
 {
 	byte unknown00[4];
-	s_simulation_entity_database *database;
+	s_simulation_distribution_view *database;
 };
 
 #endif

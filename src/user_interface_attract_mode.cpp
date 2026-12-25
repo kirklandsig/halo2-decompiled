@@ -34,7 +34,7 @@ bool attract_movie_due(void)
 {
 	bool result = false;
 
-	if (game_loop_running() && g_current_game_options->state == 3 && map_copy_is_idle() && !network_session_manager_session_unready() &&
+	if (game_loop_running() && g_current_game_options->state == 3 && map_copy_is_idle() && !network_session_manager_has_active_party() &&
 		!bink_playback_has_open_movie())
 	{
 		dword idle_time = g_window_manager_time_ms - (g_attract_mode_idle_start_time > g_window_manager.last_input_time ? g_attract_mode_idle_start_time : g_window_manager.last_input_time);

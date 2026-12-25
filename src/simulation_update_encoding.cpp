@@ -11,49 +11,34 @@
 #include "player_lifecycle.h"
 #include "simulation_position_encoding.h"
 
-/* These action fields lose precision in transit, so the comparison allows for rounding. */
-struct s_simulation_quantized_state
-{
-	long unknown00;
-	real facing_yaw;
-	real facing_pitch;
-	real move_forward;
-	real move_left;
-	real main_fire_pressure;
-	real offhand_fire_pressure;
-	byte unknown1c[0x50 - 0x1c];
-	real primary_score;
-	real secondary_score;
-};
-
 // Compares the angles, movement, trigger pressures and targeting scores of two actions. If each differs by
 // less than one step of its encoding (see player_action_encode), action takes the values of new_action. The
 // yaw is also compared across the full turn. Other fields, such as the buttons, are not looked at.
 // @retail 0x87830
 bool player_action_copy_if_close(s_player_action *new_action, s_player_action *action)
 {
-	s_simulation_quantized_state *state = (s_simulation_quantized_state *)action;
-	s_simulation_quantized_state const *update = (s_simulation_quantized_state const *)new_action;
+	s_player_action *state = action;
+	s_player_action const *update = new_action;
 	bool result;
 	real difference = (real)fabs(state->facing_yaw - update->facing_yaw);
 	if ((0.00076708407f > difference || 0.00076708407f > (real)fabs(difference - 6.2831855f)) &&
 		0.0015343555f > (real)fabs(state->facing_pitch - update->facing_pitch) &&
-		0.06666667f > (real)fabs(state->move_forward - update->move_forward) &&
-		0.06666667f > (real)fabs(state->move_left - update->move_left) &&
-		0.032258064f > (real)fabs(state->main_fire_pressure - update->main_fire_pressure) &&
-		0.032258064f > (real)fabs(state->offhand_fire_pressure - update->offhand_fire_pressure) &&
-		0.06666667f > (real)fabs(state->primary_score - update->primary_score) &&
-		0.06666667f > (real)fabs(state->secondary_score - update->secondary_score))
+		0.06666667f > (real)fabs(state->throttle_i - update->throttle_i) &&
+		0.06666667f > (real)fabs(state->throttle_j - update->throttle_j) &&
+		0.032258064f > (real)fabs(state->main_weapon_pressure - update->main_weapon_pressure) &&
+		0.032258064f > (real)fabs(state->offhand_weapon_pressure - update->offhand_weapon_pressure) &&
+		0.06666667f > (real)fabs(state->targeting_weights.primary_score - update->targeting_weights.primary_score) &&
+		0.06666667f > (real)fabs(state->targeting_weights.secondary_score - update->targeting_weights.secondary_score))
 	{
 		result = true;
 		state->facing_yaw = update->facing_yaw;
 		state->facing_pitch = update->facing_pitch;
-		state->move_forward = update->move_forward;
-		state->move_left = update->move_left;
-		state->main_fire_pressure = update->main_fire_pressure;
-		state->offhand_fire_pressure = update->offhand_fire_pressure;
-		state->primary_score = update->primary_score;
-		state->secondary_score = update->secondary_score;
+		state->throttle_i = update->throttle_i;
+		state->throttle_j = update->throttle_j;
+		state->main_weapon_pressure = update->main_weapon_pressure;
+		state->offhand_weapon_pressure = update->offhand_weapon_pressure;
+		state->targeting_weights.primary_score = update->targeting_weights.primary_score;
+		state->targeting_weights.secondary_score = update->targeting_weights.secondary_score;
 	}
 	else
 	{
@@ -143,35 +128,6 @@ done:
 
 #include "globals.h"
 
-/* In this view of s_player_action, first and second are trigger pressures. The weapon choice (index),
-   hand slots (weapon and grenade), grenade type (slot) and zoom (seat) use -1 for no change.
-   A nonzero target_type identifies the interaction target kind and target gives its index. Types 4 to 6
-   add a five-bit slot and types 1 and 7 add four bits. The aim fields link scores to an object and marker. */
-struct s_action_codec_view
-{
- dword control;
- real yaw, pitch;
- real forward, strafe, first, second;
- word flags;
- short index;
- signed char weapon, grenade;
- short slot, seat;
- byte unknown26[2];
- short target_type;
- union { short target_slot; byte target_byte; };
- long target;
- long melee_target_index;
- long aim_target_index;
- long aim_marker_index;
- long player;
- byte unknown40[12];
- short aim_target_flags;
- byte unknown4e[2];
- real primary_aim_strength;
- real secondary_aim_strength;
- byte unknown58[4];
-};
-
 /* Codes from 0 to maximum are spaced evenly from low to high. Larger codes also decode to high. */
 static __forceinline real action_decode_real(long value, long maximum, real low, real high)
 {
@@ -198,48 +154,48 @@ static __forceinline void player_action_clear_before_decode(s_player_action *act
 // @retail 0x874c0
 byte player_action_decode(s_bitstream *stream, s_player_action *action)
 {
- s_action_codec_view *result = (s_action_codec_view *)action;
+ s_player_action *result = action;
  player_action_clear_before_decode(action);
- result->control = bitstream_read_number(stream, 32);
+ result->buttons = bitstream_read_number(stream, 32);
  result->flags = (word)bitstream_read_number(stream, 9);
- result->yaw = action_decode_real(bitstream_read_number(stream, 13), 8191, 0.0f, 6.2831855f);
- result->pitch = action_decode_real(bitstream_read_number(stream, 12), 4095, -3.1415927f, 3.1415927f);
- result->forward = action_decode_real(bitstream_read_number(stream, 5), 30, -1.0f, 1.0f);
- result->strafe = action_decode_real(bitstream_read_number(stream, 5), 30, -1.0f, 1.0f);
- result->first = action_decode_real(bitstream_read_number(stream, 5), 31, 0.0f, 1.0f);
- result->second = action_decode_real(bitstream_read_number(stream, 5), 31, 0.0f, 1.0f);
- result->index = (short)(bitstream_read_number(stream, 5) - 1);
- result->weapon = (signed char)(bitstream_read_number(stream, 3) - 1);
- result->grenade = (signed char)(bitstream_read_number(stream, 3) - 1);
- result->slot = (short)(bitstream_read_number(stream, 2) - 1);
- result->seat = (short)(bitstream_read_number(stream, 2) - 1);
- result->target_type = (short)bitstream_read_number(stream, 4);
- if (result->target_type)
+ result->facing_yaw = action_decode_real(bitstream_read_number(stream, 13), 8191, 0.0f, 6.2831855f);
+ result->facing_pitch = action_decode_real(bitstream_read_number(stream, 12), 4095, -3.1415927f, 3.1415927f);
+ result->throttle_i = action_decode_real(bitstream_read_number(stream, 5), 30, -1.0f, 1.0f);
+ result->throttle_j = action_decode_real(bitstream_read_number(stream, 5), 30, -1.0f, 1.0f);
+ result->main_weapon_pressure = action_decode_real(bitstream_read_number(stream, 5), 31, 0.0f, 1.0f);
+ result->offhand_weapon_pressure = action_decode_real(bitstream_read_number(stream, 5), 31, 0.0f, 1.0f);
+ result->weapon_set_identifier = (short)(bitstream_read_number(stream, 5) - 1);
+ result->signed_weapon_index = (signed char)(bitstream_read_number(stream, 3) - 1);
+ result->signed_offhand_index = (signed char)(bitstream_read_number(stream, 3) - 1);
+ result->next_grenade_index = (short)(bitstream_read_number(stream, 2) - 1);
+ result->desired_zoom_level = (short)(bitstream_read_number(stream, 2) - 1);
+ result->target.reference.kind = (short)bitstream_read_number(stream, 4);
+ if (result->target.reference.kind)
  {
-  result->target = bitstream_read_number(stream, 32);
-  switch (result->target_type)
+  result->target.reference.index = bitstream_read_number(stream, 32);
+  switch (result->target.reference.kind)
   {
   case 4:
   case 5:
-  case 6: result->target_slot = (short)bitstream_read_number(stream, 5); break;
+  case 6: result->target.reference.slot = (short)bitstream_read_number(stream, 5); break;
   case 1:
-  case 7: result->target_byte = (byte)bitstream_read_number(stream, 4); break;
+  case 7: result->target.reference.value = (byte)bitstream_read_number(stream, 4); break;
   }
  }
  else
-  result->target = NONE;
+  result->target.reference.index = NONE;
  if (bitstream_read_flag(stream))
-  result->melee_target_index = bitstream_read_number(stream, 32);
+  result->target.melee_target_index = bitstream_read_number(stream, 32);
  else
-  result->melee_target_index = NONE;
+  result->target.melee_target_index = NONE;
  if (bitstream_read_flag(stream))
  {
-  result->primary_aim_strength = action_decode_real(bitstream_read_number(stream, 4), 15, 0.0f, 1.0f);
-  result->secondary_aim_strength = action_decode_real(bitstream_read_number(stream, 4), 15, 0.0f, 1.0f);
-  result->aim_target_flags = (short)bitstream_read_number(stream, 2);
-  result->aim_target_index = bitstream_read_number(stream, 32);
-  if (result->aim_target_index != NONE && bitstream_read_flag(stream))
-   result->aim_marker_index = bitstream_read_number(stream, 5);
+  result->targeting_weights.primary_score = action_decode_real(bitstream_read_number(stream, 4), 15, 0.0f, 1.0f);
+  result->targeting_weights.secondary_score = action_decode_real(bitstream_read_number(stream, 4), 15, 0.0f, 1.0f);
+  result->targeting_weights.signed_flags = (short)bitstream_read_number(stream, 2);
+  result->target_object_index = bitstream_read_number(stream, 32);
+  if (result->target_object_index != NONE && bitstream_read_flag(stream))
+   result->target_marker_index = bitstream_read_number(stream, 5);
  }
  if (bitstream_read_flag(stream))
  {
@@ -247,7 +203,7 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
   long player = NONE;
   if (index != NONE)
    player = (*(short *)(g_player_records->data + g_player_records->size * index) << 16) | index;
-  result->player = player;
+  result->aimed_player_index = player;
  }
  return player_action_input_has_valid_values(action) != false;
 }
@@ -277,57 +233,57 @@ static __forceinline void stream_write_range_checked(s_bitstream *stream, dword 
 // @retail 0x86f90
 void player_action_encode(s_bitstream *stream, s_player_action *action)
 {
- s_action_codec_view *input = (s_action_codec_view *)action;
- bitstream_write_number(stream, input->control, 32);
+ s_player_action *input = action;
+ bitstream_write_number(stream, input->buttons, 32);
  stream_write_checked(stream, input->flags, 9);
- bitstream_write_number(stream, action_round(input->yaw * 1303.6380615234375f), 13);
- bitstream_write_number(stream, action_round((input->pitch - -3.1415927f) * 651.739501953125f), 12);
- bitstream_write_number(stream, action_round((input->forward - -1.0f) * 15.0f), 5);
- bitstream_write_number(stream, action_round((input->strafe - -1.0f) * 15.0f), 5);
- bitstream_write_number(stream, action_round(input->first * 31.0f), 5);
- bitstream_write_number(stream, action_round(input->second * 31.0f), 5);
- stream_write_checked(stream, input->index + 1, 5);
- stream_write_checked(stream, input->weapon + 1, 3);
- stream_write_checked(stream, input->grenade + 1, 3);
- stream_write_checked(stream, input->slot + 1, 2);
- stream_write_checked(stream, input->seat + 1, 2);
- stream_write_range_checked(stream, input->target_type, 4);
- if (input->target_type)
+ bitstream_write_number(stream, action_round(input->facing_yaw * 1303.6380615234375f), 13);
+ bitstream_write_number(stream, action_round((input->facing_pitch - -3.1415927f) * 651.739501953125f), 12);
+ bitstream_write_number(stream, action_round((input->throttle_i - -1.0f) * 15.0f), 5);
+ bitstream_write_number(stream, action_round((input->throttle_j - -1.0f) * 15.0f), 5);
+ bitstream_write_number(stream, action_round(input->main_weapon_pressure * 31.0f), 5);
+ bitstream_write_number(stream, action_round(input->offhand_weapon_pressure * 31.0f), 5);
+ stream_write_checked(stream, input->weapon_set_identifier + 1, 5);
+ stream_write_checked(stream, input->signed_weapon_index + 1, 3);
+ stream_write_checked(stream, input->signed_offhand_index + 1, 3);
+ stream_write_checked(stream, input->next_grenade_index + 1, 2);
+ stream_write_checked(stream, input->desired_zoom_level + 1, 2);
+ stream_write_range_checked(stream, input->target.reference.kind, 4);
+ if (input->target.reference.kind)
  {
-  bitstream_write_number(stream, input->target, 32);
-  switch (input->target_type)
+  bitstream_write_number(stream, input->target.reference.index, 32);
+  switch (input->target.reference.kind)
   {
   case 4:
   case 5:
-  case 6: stream_write_range_checked(stream, input->target_slot, 5); break;
+  case 6: stream_write_range_checked(stream, input->target.reference.slot, 5); break;
   case 1:
-  case 7: stream_write_range_checked(stream, input->target_byte, 4); break;
+  case 7: stream_write_range_checked(stream, input->target.reference.value, 4); break;
   }
  }
- stream_write_bit(stream, input->melee_target_index != NONE);
- if (input->melee_target_index != NONE)
-  bitstream_write_number(stream, input->melee_target_index, 32);
- if (input->primary_aim_strength > 0.0f || input->secondary_aim_strength > 0.0f || (input->aim_target_flags & 1) || input->aim_target_index != NONE)
+ stream_write_bit(stream, input->target.melee_target_index != NONE);
+ if (input->target.melee_target_index != NONE)
+  bitstream_write_number(stream, input->target.melee_target_index, 32);
+ if (input->targeting_weights.primary_score > 0.0f || input->targeting_weights.secondary_score > 0.0f || (input->targeting_weights.signed_flags & 1) || input->target_object_index != NONE)
  {
   stream_write_bit(stream, true);
-  real first = input->primary_aim_strength > 0.0f ? input->primary_aim_strength : 0.0f;
-  real second = input->secondary_aim_strength > 0.0f ? input->secondary_aim_strength : 0.0f;
+  real first = input->targeting_weights.primary_score > 0.0f ? input->targeting_weights.primary_score : 0.0f;
+  real second = input->targeting_weights.secondary_score > 0.0f ? input->targeting_weights.secondary_score : 0.0f;
   bitstream_write_number(stream, action_round(first * 15.0f), 4);
   bitstream_write_number(stream, action_round(second * 15.0f), 4);
-  stream_write_checked(stream, input->aim_target_flags, 2);
-  bitstream_write_number(stream, input->aim_target_index, 32);
-  if (input->aim_target_index != NONE)
+  stream_write_checked(stream, input->targeting_weights.signed_flags, 2);
+  bitstream_write_number(stream, input->target_object_index, 32);
+  if (input->target_object_index != NONE)
   {
-   stream_write_bit(stream, input->aim_marker_index != NONE);
-   if (input->aim_marker_index != NONE)
-    stream_write_checked(stream, input->aim_marker_index, 5);
+   stream_write_bit(stream, input->target_marker_index != NONE);
+   if (input->target_marker_index != NONE)
+    stream_write_checked(stream, input->target_marker_index, 5);
   }
  }
  else
   stream_write_bit(stream, false);
- stream_write_bit(stream, input->player != NONE);
- if (input->player != NONE)
-  stream_write_checked(stream, input->player & 0xffff, 4);
+ stream_write_bit(stream, input->aimed_player_index != NONE);
+ if (input->aimed_player_index != NONE)
+  stream_write_checked(stream, input->aimed_player_index & 0xffff, 4);
 }
 
 

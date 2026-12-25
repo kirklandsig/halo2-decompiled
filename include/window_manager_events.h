@@ -7,7 +7,7 @@
 #include "base_definitions.h"
 
 class c_ui_screen;
-struct s_event;
+struct s_widget_event;
 
 /* Tells whether a channel's window has a screen or one coming. A single window is found at index 4 only. */
 bool __fastcall window_manager_channel_window_in_use(long channel, long index);
@@ -54,6 +54,6 @@ bool __fastcall window_manager_main_menu_music_silence_done(void);
 /* Reports a failed logon. While the logon is in progress (0) or connected (1), updates the clan lookups. */
 void __fastcall window_manager_update_online(void);
 
-void __fastcall window_manager_handle_event(s_event const *event);
+void __fastcall window_manager_handle_event(s_widget_event const *event);
 
 #endif

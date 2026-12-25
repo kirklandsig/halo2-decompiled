@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The effects that change what a player sees: the fade of the whole screen to or from a color, the flash of
    color, the kick and the shake of the camera with damage, and the shake that scripts start, with their
-   rumble. The global s_game_speed holds one s_speed_slot per local player. */
+   rumble. The global s_camera_effects_globals holds one s_player_camera_effects per local player. */
 
 #include "projection_storage.h"
 #include "player_datum.h"
@@ -34,19 +34,19 @@
 #include "matrix4x3.h"
 #include "matrix_products.h"
 
-/* The settings of a kick (s_speed_bounds) in kick_parameters: 0 is the curve of the fade, 1 the angle and 2
+/* The settings of a kick (s_camera_kick_settings) in kick_parameters: 0 is the curve of the fade, 1 the angle and 2
    the distance along the direction of the kick; lower and upper are the bounds of the random offset to the
-   side. The settings of a shake (s_speed_values): value 0 is the duration in seconds, 1 the curve of the
+   side. The settings of a shake (s_camera_shake_settings): value 0 is the duration in seconds, 1 the curve of the
    fade, 2 the distance, 3 the angle, 4 the curve of the wave, 5 the period of the wave in seconds and 6 the
    share of the wave in the strength. The damage indicators (decay): 0 above, 1 left, 2 below, 3 right. */
 
 /* The color that lies over the screen now. amount is its strength from 0 to 1, and shake the color: scale is
    alpha and vector red, green and blue. */
-struct s_speed_result
+struct s_screen_fade_result
 {
 	long type;
 	real amount;
-	s_speed_shake shake;
+	s_screen_flash_color shake;
 };
 
 byte g_screen_fade_uses_scenario_color;
@@ -101,7 +101,7 @@ static __forceinline bool local_player_present(long index)
 // @retail 0x153950
 void camera_effects_update(void)
 {
-	s_game_speed *speed = g_camera_effects_globals;
+	s_camera_effects_globals *speed = g_camera_effects_globals;
 	long index;
 
 	if (speed->duration != NONE && g_game_time_globals->game_time - speed->start_time > speed->duration && !speed->reverse)
@@ -127,7 +127,7 @@ void camera_effects_update(void)
 	{
 		if (local_player_present(index))
 		{
-			s_speed_slot *slot = speed->slots + index;
+			s_player_camera_effects *slot = speed->slots + index;
 			long decay = 255 / real_to_long((real)g_game_time_globals->ticks_per_second * 0.25f);
 			long i;
 
@@ -175,8 +175,8 @@ void camera_effects_update(void)
 		{
 			long i;
 
-			memset(&speed->slots[index], 0, sizeof(s_speed_slot));
-			memset(&g_rumble_state->entries[index], 0, sizeof(s_speed_table_entry));
+			memset(&speed->slots[index], 0, sizeof(s_player_camera_effects));
+			memset(&g_rumble_state->entries[index], 0, sizeof(s_player_rumble_state));
 			for (i = 0; i < 8; i++)
 			{
 				g_rumble_state->entries[index].items[i].a = NONE;
@@ -194,7 +194,7 @@ void screen_fade_to_color(short seconds, real x, real y, real z);
 // @retail 0x1538b0
 void camera_effects_initialize(void)
 {
-	s_game_speed *speed = g_camera_effects_globals;
+	s_camera_effects_globals *speed = g_camera_effects_globals;
 
 	memset(speed, 0, sizeof(*speed));
 	speed->duration = NONE;
@@ -220,15 +220,15 @@ void camera_effects_clear_flash(long index)
 {
 	if (index != NONE)
 	{
-		s_speed_slot *slot = (g_camera_effects_globals)->slots + index;
+		s_player_camera_effects *slot = (g_camera_effects_globals)->slots + index;
 
-		memset(&slot->request, 0, sizeof(s_speed_request));
+		memset(&slot->request, 0, sizeof(s_screen_flash_request));
 		slot->flash_ticks = 0;
 		slot->has_new_flash = 0;
 	}
 }
 
-void camera_effects_request_shake(s_speed_values *values, s_speed_slot *slot, real priority);
+void camera_effects_request_shake(s_camera_shake_settings *values, s_player_camera_effects *slot, real priority);
 
 // Warns a player who blocks a teleporter, before the damage that follows after three seconds: a white flash,
 // a shake and rumble that grow with scale, the part of that time that has passed. It is called each tick.
@@ -237,9 +237,9 @@ void camera_effects_warn_of_damage(long index, real scale)
 {
 	if (index != NONE)
 	{
-		s_speed_slot *slot = &g_camera_effects_globals->slots[index];
-		s_speed_request request;
-		s_speed_values values;
+		s_player_camera_effects *slot = &g_camera_effects_globals->slots[index];
+		s_screen_flash_request request;
+		s_camera_shake_settings values;
 
 		memset(&request, 0, sizeof(request));
 		memset(&values, 0, sizeof(values));
@@ -251,8 +251,8 @@ void camera_effects_warn_of_damage(long index, real scale)
 		request.priority = 2;
 		request.duration = 1.0f;
 		request.amount = scale;
-		request.shake = *(s_speed_shake const *)g_color_argb_white;
-		s_speed_table_entry *entry = &g_rumble_state->entries[index];
+		request.shake = *(s_screen_flash_color const *)g_color_argb_white;
+		s_player_rumble_state *entry = &g_rumble_state->entries[index];
 		entry->base_left_motor = scale;
 		entry->base_right_motor = scale;
 		camera_effects_request_flash(&request, slot, scale);
@@ -268,7 +268,7 @@ void rumble_reset_motor_levels(long player_index)
 
 	if (index != NONE)
 	{
-		s_speed_table_entry *entry = g_rumble_state->entries + index;
+		s_player_rumble_state *entry = g_rumble_state->entries + index;
 
 		entry->base_left_motor = 0.0f;
 		entry->base_right_motor = 0.0f;
@@ -281,7 +281,7 @@ void rumble_reset_motor_levels(long player_index)
 void screen_fade_from_color(real x, short seconds, real y, real z)
 {
 	s_game_time_globals *time = g_game_time_globals;
-	s_game_speed *speed;
+	s_camera_effects_globals *speed;
 	real scaled;
 
 	g_screen_fade_color.x = x;
@@ -303,7 +303,7 @@ void screen_fade_from_color(real x, short seconds, real y, real z)
 void screen_fade_to_color(short seconds, real x, real y, real z)
 {
 	s_game_time_globals *time = g_game_time_globals;
-	s_game_speed *speed;
+	s_camera_effects_globals *speed;
 	real scaled;
 
 	g_screen_fade_color.x = x;
@@ -321,9 +321,9 @@ void screen_fade_to_color(short seconds, real x, real y, real z)
 // Gets the color over the screen of a local player and its strength. The fade of the whole screen goes before
 // the flash of the player.
 // @retail 0x154310
-void screen_fade_evaluate(long index, s_speed_result *result)
+void screen_fade_evaluate(long index, s_screen_fade_result *result)
 {
-	s_game_speed *speed = g_camera_effects_globals;
+	s_camera_effects_globals *speed = g_camera_effects_globals;
 
 	result->amount = 0.0f;
 	if (speed->duration != NONE)
@@ -369,7 +369,7 @@ void screen_fade_evaluate(long index, s_speed_result *result)
 	}
 	else if (index != NONE)
 	{
-		s_speed_slot *slot = speed->slots + index;
+		s_player_camera_effects *slot = speed->slots + index;
 
 		if (slot->flash_ticks > 0 || (slot->flags & 1))
 		{
@@ -443,7 +443,7 @@ void camera_shake_randomize_transform(transform4x3f *matrix, real distance, real
 // Starts a screen flash for a local player, with its strength multiplied by scale. It does nothing for type
 // 0, or while a flash of higher priority has more time left than the new one lasts.
 // @retail 0x154d70
-void camera_effects_request_flash(s_speed_request *request, s_speed_slot *slot, real scale)
+void camera_effects_request_flash(s_screen_flash_request *request, s_player_camera_effects *slot, real scale)
 {
 	s_game_time_globals *time = g_game_time_globals;
 
@@ -466,7 +466,7 @@ void camera_effects_request_flash(s_speed_request *request, s_speed_slot *slot, 
 // offset. Higher priority wins, as does a longer duration at equal priority. The first test also accepts
 // any duration in seconds greater than the remaining tick count, as in the original.
 // @retail 0x154df0
-void camera_effects_request_kick(long index, s_speed_bounds *bounds, s_speed_slot *slot, vector3f *direction, real priority)
+void camera_effects_request_kick(long index, s_camera_kick_settings *bounds, s_player_camera_effects *slot, vector3f *direction, real priority)
 {
 	real timer = (real)slot->kick_ticks;
 
@@ -514,7 +514,7 @@ void camera_effects_request_kick(long index, s_speed_bounds *bounds, s_speed_slo
 // Replaces the shake if the new one lasts longer than the time left or has higher priority.
 // The duration test repeats to match the original's code.
 // @retail 0x155240
-void camera_effects_request_shake(s_speed_values *values, s_speed_slot *slot, real priority)
+void camera_effects_request_shake(s_camera_shake_settings *values, s_player_camera_effects *slot, real priority)
 {
 	s_game_time_globals *time = g_game_time_globals;
 
@@ -535,7 +535,7 @@ struct s_damage_screen_response
 {
     short type;
     short unknown02;
-    s_speed_request request;
+    s_screen_flash_request request;
     byte unknown24[0x4c - 0x24];
 };
 /* the damage effect tag: its screen responses, camera kick, camera shake and sound */
@@ -546,8 +546,8 @@ struct s_damage_feedback_definition
     byte unknown18[0x6c - 0x18];
     long count;
     s_damage_screen_response *effects;
-    s_speed_bounds bounds;
-    s_speed_values values;
+    s_camera_kick_settings bounds;
+    s_camera_shake_settings values;
     byte unknowna8[4];
     long sound_index;
 };
@@ -569,7 +569,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
     if (local_index == NONE)
         return;
     s_damage_feedback_definition *definition = (s_damage_feedback_definition *)g_tag_instances[tag_index & 0xffff].bytes;
-    s_speed_slot *slot = &g_camera_effects_globals->slots[local_index];
+    s_player_camera_effects *slot = &g_camera_effects_globals->slots[local_index];
     if (local_player_is_active(local_index))
     {
         long player_index = player_get_index(local_index);
@@ -585,7 +585,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
                 {
                     if (effect->request.duration > 0.05f && effect->request.amount > 0.05f)
                     {
-                        s_speed_request request = effect->request;
+                        s_screen_flash_request request = effect->request;
                         if (active)
                         {
                             request.shake.scale = 1.0f;
@@ -774,7 +774,7 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
 {
     if (local_index == NONE)
         return;
-    s_game_speed *speed = g_camera_effects_globals;
+    s_camera_effects_globals *speed = g_camera_effects_globals;
     dword flags = speed->flags;
     if (flags & 1)
     {
@@ -822,10 +822,10 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
     }
     else
     {
-        s_speed_slot *slot = &speed->slots[local_index];
+        s_player_camera_effects *slot = &speed->slots[local_index];
         if (slot->kick_ticks > 0 || (slot->flags & 2))
         {
-            s_speed_bounds *bounds = &slot->bounds;
+            s_camera_kick_settings *bounds = &slot->bounds;
             real amount;
             if (slot->flags & 2)
                 amount = 1.0f;
@@ -882,7 +882,7 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
                 angle += slot->rumble_and_shake[3] * fade;
                 real value80 = slot->rumble_and_shake[0];
                 real value84 = slot->rumble_and_shake[1];
-                s_speed_table_entry *entry = &g_rumble_state->entries[local_index];
+                s_player_rumble_state *entry = &g_rumble_state->entries[local_index];
                 entry->base_left_motor = value80;
                 entry->base_right_motor = value84;
             }

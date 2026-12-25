@@ -69,25 +69,14 @@ long saved_game_storage_count_directories(long memory_unit)
 	return count;
 }
 
-struct s_saved_game_directory_entry
-{
-    char directory[20];
-    word name[17];
-    byte unknown36[2];
-    long type;
-    byte unknown3c;
-    char language;
-    byte unknown3e[2];
-};
-
 struct s_saved_game_directory_list
 {
     long count;
-    s_saved_game_directory_entry entries[4096];
+    s_saved_game_file_location entries[4096];
 
     bool full() const { return count == 4096; }
     long new_index() { return count++; }
-    s_saved_game_directory_entry *get(long index) { return &entries[index]; }
+    s_saved_game_file_location *get(long index) { return &entries[index]; }
 };
 
 struct s_saved_game_list_appender
@@ -95,7 +84,7 @@ struct s_saved_game_list_appender
     s_saved_game_directory_list *list;
 
     s_saved_game_list_appender(s_saved_game_directory_list *target) : list(target) {}
-    bool add(s_saved_game_directory_entry const *entry)
+    bool add(s_saved_game_file_location const *entry)
     {
         bool result = !list->full();
         if (result)
@@ -121,16 +110,16 @@ void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list
         {
             do
             {
-                s_saved_game_directory_entry entry;
+                s_saved_game_file_location entry;
                 memset(&entry, 0, sizeof(entry));
-                strncpy(entry.directory, data.szSaveGameDirectory, sizeof(entry.directory));
-                entry.directory[19] = 0;
+                strncpy(entry.name, data.szSaveGameDirectory, sizeof(entry.name));
+                entry.name[19] = 0;
                 long type;
                 for (type = 0; type < 11; type++)
                 {
                     char path[256];
                     path[0] = 0;
-                    saved_game_compose_file_path(entry.directory, path, type);
+                    saved_game_compose_file_path(entry.name, path, type);
                     s_storage_file_reference file;
                     memset(&file, 0, sizeof(file));
                     file.signature = FILE_REFERENCE_SIGNATURE;
@@ -168,7 +157,7 @@ void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list
 found:
                 {
                     entry.type = type;
-                    saved_game_parse_display_name(data.szSaveGameName, type, &entry.language, entry.name);
+                    saved_game_parse_display_name(data.szSaveGameName, type, &entry.language, entry.display_name);
                     if (!appender.add(&entry))
                         break;
                 }

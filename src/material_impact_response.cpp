@@ -555,7 +555,7 @@ struct s_unit_material_object
 	byte unknown04[0x10a - 4];
 	word flag0 : 1;
 	word flag1 : 1;
-	word is_body_depleted : 1;
+	word body_depleted : 1;
 	word unknown10a : 13;
 };
 
@@ -598,7 +598,7 @@ short *object_resolve_damage_material(long object_index, short *material_type)
 
 	if (object_try_get(object_index, 1))
 	{
-		if (TEST_FIELD_BIT(object->is_body_depleted))
+		if (TEST_FIELD_BIT(object->body_depleted))
 		{
 			resolved.material_index = definition->alternate_material_type;
 		}

@@ -24,7 +24,7 @@
 #include "havok_world.h"
 #include "simulation_entity_create.h"
 
-bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool detach);
+bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect);
 
 // Requests an immediate exit if the biped has a parent. Tries to place the biped around the target's
 // root object or just above the supplied position. Returns false if there is no biped or placement fails.
@@ -154,10 +154,10 @@ static inline void transform_offset_point(transform4x3f const *frame, real scale
 }
 
 /* Moves the player's root object near the target or supplied position. A move into a switch volume for
-   the current BSP counts as failure. Failure reserves the unit for respawn. On success, detach sets player
+   the current BSP counts as failure. Failure reserves the unit for respawn. On success, play_effect sets player
    flag bit 13 so players_late_update can start an effect at the unit. */
 // @retail 0x14e200
-bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool detach)
+bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect)
 {
     s_record_pool volatile const *objects = g_object_headers;
     s_player_datum *player = PLAYER_DATUM_AT(player_index);
@@ -309,7 +309,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
                 }
             }
         }
-        if (detach)
+        if (play_effect)
             player->flags_word |= 0x2000;
     }
     else

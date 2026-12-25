@@ -1259,8 +1259,8 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00072b00,76,game,speed,a16 pad,,,00068750 003314b0,src/session_states.cpp,matched
 00072b50,287,game,speed,a16 pad,,,00058d20 0005a400 0005a620 0005b1a0 0005c3f0 0006dfa0,src/session_states.cpp,matched
 00072c70,3,game,speed,a16 pad,,,,src/game_engine_defaults.cpp,matched
-00072c80,161,game,speed,a16 pad,,,,src/session_searches.cpp,matched
-00072d30,114,game,speed,a16 pad,,,0006b640,src/session_searches.cpp,matched
+00072c80,161,game,speed,a16 pad,,,,src/session_listings.cpp,matched
+00072d30,114,game,speed,a16 pad,,,0006b640,src/session_listings.cpp,matched
 00072db0,53,game,speed,a16 pad,,,,src/online_session_and_ratings.cpp,matched
 00072df0,65,game,speed,a16 pad,,,0006b640 003cd0e1,src/online_session_and_ratings.cpp,matched
 00072e40,185,game,speed,a16 pad,,,0006b640 00072df0 0008fcc0 003314b0,src/online_session_and_ratings.cpp,matched
@@ -3555,12 +3555,12 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001091b0,101,game,speed,a16 pad,,,,src/object_dispatch.cpp,matched
 00109220,110,game,speed,a16 pad,,,,src/object_dispatch.cpp,matched
 00109290,100,game,speed,a16 pad,,,,src/object_dispatch.cpp,matched
-00109300,75,game,speed,a16 pad,,,00163ba0,src/object_list.cpp,matched
-00109350,11,game,speed,a16 pad,,,,src/object_list.cpp,matched
-00109360,27,game,speed,a16 pad,,,,src/object_list.cpp,matched
-00109380,13,game,speed,a16 pad,,,,src/object_list.cpp,matched
-00109390,99,game,speed,a16 pad,,,,src/object_list.cpp,matched
-00109400,375,game,speed,a16 pad,,,000b7360 000b9b90 000e4c10,src/object_list.cpp,matched
+00109300,75,game,speed,a16 pad,,,00163ba0,src/object_carrier_list.cpp,matched
+00109350,11,game,speed,a16 pad,,,,src/object_carrier_list.cpp,matched
+00109360,27,game,speed,a16 pad,,,,src/object_carrier_list.cpp,matched
+00109380,13,game,speed,a16 pad,,,,src/object_carrier_list.cpp,matched
+00109390,99,game,speed,a16 pad,,,,src/object_carrier_list.cpp,matched
+00109400,375,game,speed,a16 pad,,,000b7360 000b9b90 000e4c10,src/object_carrier_list.cpp,matched
 00109580,210,game,speed,a16 pad,,,000b7360 000bb050 000bba20 00320560,src/moving_platforms.cpp,matched
 00109660,925,game,speed,a16 pad,,,00030bf0 00141590 00142a60 001d08e0,src/moving_platforms.cpp,matched
 00109a00,1012,game,speed,a16 pad,,,000b67a0 000b75a0 000ba160 00142570 00142640 00142a60,src/moving_platforms.cpp,matched
@@ -3800,8 +3800,8 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0011bce0,121,game,speed,a16 pad,,,001d24a0,src/crates.cpp,matched
 0011bd60,92,game,speed,a16 pad,,,001d3550,src/machine_object_type.cpp,matched
 0011bdc0,88,game,speed,a16 pad,,,,src/scenario_light_fixtures.cpp,matched
-0011be20,28,game,speed,a16 pad,,,00211cc0,src/particle_direction_cells_lifecycle.cpp,matched
-0011be40,8,game,speed,a16 pad,,,,src/particle_direction_cells_lifecycle.cpp,matched
+0011be20,28,game,speed,a16 pad,,,00211cc0,src/level_wind_lifecycle.cpp,matched
+0011be40,8,game,speed,a16 pad,,,,src/level_wind_lifecycle.cpp,matched
 0011be50,54,game,speed,a16 pad,,,00122af0,src/structure_location.cpp,matched
 0011be90,55,game,speed,a16 pad,,,,src/structure_location.cpp,matched
 0011bed0,86,game,speed,a16 pad,,,0014a280,src/structure_location.cpp,matched
@@ -4585,7 +4585,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00148ca8,84,game,size,packed,,,0019b5af,src/window_manager.cpp,matched
 00148cfc,17,game,size,packed,,,00121040,src/window_manager.cpp,matched
 00148d0d,35,game,size,packed,,,00148c9d 00216c40,src/window_manager.cpp,matched
-00148d30,18,game,unknown,a16,,,,src/window_manager_game_variant.cpp,matched
+00148d30,18,game,unknown,a16,,,,src/window_manager_hopper.cpp,matched
 00148d42,31,game,size,packed,,,,src/window_manager.cpp,matched
 00148d61,18,game,size,packed,,,0019c270,src/window_manager.cpp,matched
 00148d73,30,game,size,packed,,,00148d61,src/window_manager.cpp,matched
@@ -7047,9 +7047,9 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001e6980,80,game,speed,a16 pad,,,,src/character_motion_and_contacts.cpp,matched
 001e69d0,48,game,unknown,a16,,,,src/player_hints.cpp,matched
 001e6a00,59,game,unknown,a16,,,,src/player_hints.cpp,matched
-001e6a40,64,game,speed,a16 pad,,,00163ba0,src/player_request_state.cpp,matched
-001e6a80,92,game,unknown,a16,,,,src/player_request_state.cpp,matched
-001e6ae0,8,game,speed,a16 pad,,,001e75d0,src/player_request_state.cpp,matched
+001e6a40,64,game,speed,a16 pad,,,00163ba0,src/player_hint_state.cpp,matched
+001e6a80,92,game,unknown,a16,,,,src/player_hint_state.cpp,matched
+001e6ae0,8,game,speed,a16 pad,,,001e75d0,src/player_hint_state.cpp,matched
 001e6af0,13,game,speed,a16 pad,,,001e75d0,src/game_state_module_callbacks.cpp,matched
 001e6b00,195,game,speed,a16 pad,,,001e8ce0,src/player_hints.cpp,matched
 001e6bd0,1036,game,speed,a16 pad,,,001469f0 001e7ab0 001e83c0 001e8d80,src/player_hints.cpp,matched
@@ -9475,10 +9475,10 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00272700,57,game,unknown,a16,,,,src/path.cpp,matched
 00272740,206,game,speed,a16 pad,,,,src/path.cpp,matched
 00272810,402,game,speed,a16 pad,,,00210690,src/path.cpp,matched
-002729b0,68,game,speed,a16 pad,,,,src/actor_character_variants.cpp,matched
-00272a00,175,game,speed,a16 pad,,,002729b0,src/actor_character_variants.cpp,matched
-00272ab0,23,game,speed,a16 pad,,,00272a00,src/actor_character_variants.cpp,matched
-00272ad0,17,game,speed,a16 pad,,,,src/actor_character_variants.cpp,matched
+002729b0,68,game,speed,a16 pad,,,,src/actor_styles.cpp,matched
+00272a00,175,game,speed,a16 pad,,,002729b0,src/actor_styles.cpp,matched
+00272ab0,23,game,speed,a16 pad,,,00272a00,src/actor_styles.cpp,matched
+00272ad0,17,game,speed,a16 pad,,,,src/actor_styles.cpp,matched
 00272af0,117,game,speed,a16 pad,,,0014a280,src/structure_point_cluster.cpp,matched
 00272b70,205,game,speed,a16 pad,,,00204d30 00204d70,src/ai_script_commands.cpp,matched
 00272c40,68,game,speed,a16 pad,,,002052d0,src/ai_script_commands.cpp,matched
@@ -10674,15 +10674,15 @@ va,size,owner,style,evidence,name,object,calls,source,status
 002b3e4d,168,game,size,packed,,,00148893 00149f49 002b3e26,src/online_y_menu_lists.cpp,matched
 002b3ef5,7,game,size,packed,,,,src/online_y_menu_lists.cpp,matched
 002b3efc,25,game,size,packed,,,,src/settings_and_options_screens.cpp,matched
-002b3f15,99,game,size,packed,,,00020670 0022f4cd 002b2e6b,src/screen_online_y_menu_players_list.cpp,matched
-002b3f78,24,game,size,packed,,,0024bb9c,src/screen_online_y_menu_players_list.cpp,matched
-002b3f90,58,game,unknown,a16,,,0024bd61 0024c0c4,src/screen_online_y_menu_players_list.cpp,matched
-002b3fca,143,game,size,ebp packed,,,0006c7e0 0016bae0 0022f042 002b2ed4 002b3efc,src/screen_online_y_menu_players_list.cpp,matched
-002b4059,326,game,size,packed,,,0006c7e0 00148893 00149f49 0016bae0 0018ff64 0018ff88 0018ffc3 0019b527 001a3555 00236299 00238c21 002b7201,src/screen_online_y_menu_players_list.cpp,matched
+002b3f15,99,game,size,packed,,,00020670 0022f4cd 002b2e6b,src/screen_online_y_menu_clan_list.cpp,matched
+002b3f78,24,game,size,packed,,,0024bb9c,src/screen_online_y_menu_clan_list.cpp,matched
+002b3f90,58,game,unknown,a16,,,0024bd61 0024c0c4,src/screen_online_y_menu_clan_list.cpp,matched
+002b3fca,143,game,size,ebp packed,,,0006c7e0 0016bae0 0022f042 002b2ed4 002b3efc,src/screen_online_y_menu_clan_list.cpp,matched
+002b4059,326,game,size,packed,,,0006c7e0 00148893 00149f49 0016bae0 0018ff64 0018ff88 0018ffc3 0019b527 001a3555 00236299 00238c21 002b7201,src/screen_online_y_menu_clan_list.cpp,matched
 002b419f,29,game,size,packed,,,,src/online_y_menu_lists.cpp,matched
-002b41bc,31,game,size,packed,,,0022e27b,src/screen_online_y_menu_players_list.cpp,matched
-002b41db,15,game,size,packed,,,0022e315,src/screen_online_y_menu_players_list.cpp,matched
-002b41ea,138,game,size,packed,,,0022ec73 00236299,src/screen_online_y_menu_players_list.cpp,matched
+002b41bc,31,game,size,packed,,,0022e27b,src/screen_online_y_menu_clan_list.cpp,matched
+002b41db,15,game,size,packed,,,0022e315,src/screen_online_y_menu_clan_list.cpp,matched
+002b41ea,138,game,size,packed,,,0022ec73 00236299,src/screen_online_y_menu_clan_list.cpp,matched
 002b4274,66,game,size,packed,,,00147f6d 001a47fd 002b42ff,src/settings_and_options_screens.cpp,matched
 002b42b6,73,game,size,packed,,,00147f6d 001a47fd 002b42ff,src/settings_and_options_screens.cpp,matched
 002b42ff,77,game,size,ebp packed,,,00230154 00230451 002c602e,src/settings_and_options_screens.cpp,matched

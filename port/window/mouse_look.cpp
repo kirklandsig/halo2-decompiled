@@ -26,20 +26,20 @@ struct s_mouse_look_player
 /* A picture's input, as player_control_read_gamepad fills it. The turn is in
    radians, left and up positive; the last field is the way the hand went, for
    a player who has up and down turned round. */
-struct s_player_action
+struct s_player_input_sample_view
 {
 	byte unknown00[0x10];
-	real left;
-	real up;
+	real yaw_delta;
+	real pitch_delta;
 	byte unknown18[0x24 - 0x18];
-	real hand_up;
+	real uninverted_pitch;
 };
 /* how long the start and back buttons have been down */
-struct s_player_action_triggers
+struct s_player_menu_buttons
 {
 	byte unknown00[0xa];
 };
-void player_control_update_action_flags(s_player_action *action, s_player_action_triggers const *triggers);
+void player_control_update_action_flags(s_player_input_sample_view *action, s_player_menu_buttons const *triggers);
 real unit_zoom_level_scale(long unit_index, short zoom_level);
 bool input_is_using_flight_controls(long gamepad_index);
 
@@ -95,20 +95,20 @@ void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta)
 		return;
 
 	real scale = mouse_look_turn_scale(player);
-	s_player_action look;
+	s_player_input_sample_view look;
 	memset(&look, 0, sizeof(look));
-	look.left = -right * scale;
-	look.hand_up = -down * scale;
-	look.up = mouse_look_is_inverted(player->gamepad_index) ? -look.hand_up : look.hand_up;
+	look.yaw_delta = -right * scale;
+	look.uninverted_pitch = -down * scale;
+	look.pitch_delta = mouse_look_is_inverted(player->gamepad_index) ? -look.uninverted_pitch : look.uninverted_pitch;
 
 	/* The scripts' part: a lesson waits until the player has looked up, and
 	   a scene may allow one direction alone. The buttons it waits to be let
 	   go of stay as they were, as this input has none. */
-	s_player_action_triggers const no_buttons = {{0}};
+	s_player_menu_buttons const no_buttons = {{0}};
 	dword waiting = g_player_control_globals->input_lock_mask;
 	player_control_update_action_flags(&look, &no_buttons);
 	g_player_control_globals->input_lock_mask = waiting;
 
-	*yaw_delta += look.left;
-	*pitch_delta += look.up;
+	*yaw_delta += look.yaw_delta;
+	*pitch_delta += look.pitch_delta;
 }

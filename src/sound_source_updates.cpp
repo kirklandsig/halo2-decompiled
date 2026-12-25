@@ -351,7 +351,7 @@ void __stdcall sound_permutation_apply_unit_curves(long object_index, long tag_i
 
 		curves.data = data->samples + entry->data_offset;
 		curves.count = count;
-		unit_animation_apply_sound_curves(object_index, tag_index, (s_vibration_curve_set *)&curves, scale);
+		unit_animation_apply_sound_curves(object_index, tag_index, (s_sound_animation_curve_set *)&curves, scale);
 	}
 }
 
@@ -397,28 +397,27 @@ void __stdcall sound_source_on_voice_update(long object_index, long unused, long
 #pragma inline_depth(0)
 // Updates unit animations for active impulse slots. A slot is freed when the unit is gone or more than
 // ten ticks have passed since the sound ended. In an active slot, source_index identifies the unit and
-// end_time holds the tick at which the sound began.
 // @retail 0x18bf90
 void sound_impulse_update_unit_animations(void)
 {
 	for (long i = 0; i < 16; i++)
 	{
-		s_looping_sound_slot *slot = &g_object_looping_sound_globals->slots[i];
+		s_impulse_sound_slot *slot = &g_object_looping_sound_globals->slots[i];
 
 		if (slot->active)
 		{
 			if (object_try_get(slot->source_index, 3))
 			{
-				real elapsed = (real)(g_game_time_globals->game_time - slot->end_time) * g_game_time_globals->rate;
-				real duration = sound_permutation_reference_duration(slot->datum_index, &slot->permutation);
+				real elapsed = (real)(g_game_time_globals->game_time - slot->start_time) * g_game_time_globals->rate;
+				real duration = sound_permutation_reference_duration(slot->tag_index, &slot->permutation);
 
-				sound_animation_follow_time(slot->datum_index, slot->source_index, slot->permutation.pitch_range_index, slot->permutation.permutation_index, elapsed);
+				sound_animation_follow_time(slot->tag_index, slot->source_index, slot->permutation.pitch_range_index, slot->permutation.permutation_index, elapsed);
 				if (!(elapsed > g_game_time_globals->rate * 10.0f + duration))
 				{
 					continue;
 				}
 			}
-			slot->datum_index = NONE;
+			slot->tag_index = NONE;
 			slot->active = false;
 			slot->source_index = NONE;
 		}

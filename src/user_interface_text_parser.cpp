@@ -52,12 +52,9 @@ struct s_entry_b;
 struct s_localized_name;
 struct s_localized_description;
 
-struct s_player_profile
-{
-	dword data[0x78];
-};
+#include "player_profile_storage.h"
 
-struct s_player_slot_blockb82;
+struct s_player_clan_roster_entry;
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
 
 real __stdcall map_load_get_progress(byte *map_name, long mode, long type = 0);
@@ -137,7 +134,7 @@ struct s_emoticon
 /* Falls back to the variant being edited when the session has none. */
 static inline s_game_variant *get_game_variant()
 {
-	s_game_variant *variant = (s_game_variant *)network_session_interface_get_data_4db0();
+	s_game_variant *variant = (s_game_variant *)network_session_interface_get_game_variant();
 
 	if (!variant)
 	{
@@ -235,7 +232,7 @@ void __stdcall parse_gametype(long string_handle, word *buffer)
 
 	if (globals)
 	{
-		s_game_variant *variant = (s_game_variant *)network_session_interface_get_data_4db0();
+		s_game_variant *variant = (s_game_variant *)network_session_interface_get_game_variant();
 		long tag_index = *(long *)((byte *)globals + 0x14c);
 		if (!variant)
 			variant = &g_window_manager.edited_variant;
@@ -288,13 +285,13 @@ void __stdcall parse_variant(long string_handle, word *buffer)
 void __stdcall parse_hopper_name(long string_handle, word *buffer)
 {
 	word name[0x10];
-	long hopper = network_session_interface_get_value_49c8();
+	long hopper = network_session_interface_get_hopper_index();
 
 	if (hopper != NONE)
 	{
 		g_parse_last_hopper_index = hopper;
 	}
-	if (game_variant_get_name(g_parse_last_hopper_index, name))
+	if (matchmaking_hopper_get_name(g_parse_last_hopper_index, name))
 	{
 		parse_copy(buffer, name);
 	}
@@ -305,13 +302,13 @@ void __stdcall parse_hopper_name(long string_handle, word *buffer)
 void __stdcall parse_hopper_description(long string_handle, word *buffer)
 {
 	word description[0x80];
-	long hopper = network_session_interface_get_value_49c8();
+	long hopper = network_session_interface_get_hopper_index();
 
 	if (hopper != NONE)
 	{
 		g_parse_last_hopper_index = hopper;
 	}
-	if (game_variant_get_description(g_parse_last_hopper_index, description))
+	if (matchmaking_hopper_get_description(g_parse_last_hopper_index, description))
 	{
 		parse_copy(buffer, description);
 	}
@@ -322,7 +319,7 @@ void __stdcall parse_hopper_description(long string_handle, word *buffer)
 // @retail 0x22d62b
 void __stdcall parse_motion_sensor_enabled(long string_handle, word *volatile buffer)
 {
-	s_game_variant *variant = (s_game_variant *)network_session_interface_get_data_4db0();
+	s_game_variant *variant = (s_game_variant *)network_session_interface_get_game_variant();
 	word *output = buffer;
 
 	if (variant && TEST_FIELD_BIT(variant->motion_sensor_enabled))
@@ -338,7 +335,7 @@ void __stdcall parse_motion_sensor_enabled(long string_handle, word *volatile bu
 // @retail 0x22d655
 void __stdcall parse_teams_enabled(long string_handle, word *volatile buffer)
 {
-	s_game_variant *variant = (s_game_variant *)network_session_interface_get_data_4db0();
+	s_game_variant *variant = (s_game_variant *)network_session_interface_get_game_variant();
 	word *output = buffer;
 
 	if (variant && TEST_FIELD_BIT(variant->teams_enabled))
@@ -446,7 +443,7 @@ void __stdcall parse_countdown(long string_handle, word *buffer)
 // @retail 0x22d775
 void __stdcall parse_matchmaking_countdown(long string_handle, word *buffer)
 {
-	long seconds = network_session_manager_get_value49ac();
+	long seconds = network_session_manager_get_countdown_seconds();
 
 	if (seconds != NONE)
 	{
@@ -490,7 +487,7 @@ void __stdcall parse_map_load_percent(long string_handle, word *buffer)
 // @retail 0x22d80b
 void __stdcall parse_name_of_last_person_to_delay_countdown(long string_handle, word *buffer)
 {
-	long player_index = network_session_interface_find_player_49b8();
+	long player_index = network_session_interface_find_delaying_player();
 
 	if (player_index != NONE)
 	{
@@ -542,7 +539,7 @@ void __stdcall parse_qos(long string_handle, word *buffer)
 	long value = 0;
 	real kilobits;
 
-	if (network_session_interface_get_unknown64((byte *)&qos, &nat_type, &estimated_bandwidth, &maximum_machines))
+	if (network_session_interface_get_connection_probe((byte *)&qos, &nat_type, &estimated_bandwidth, &maximum_machines))
 	{
 		switch (string_handle)
 		{
@@ -642,7 +639,7 @@ void __stdcall parse_live_ui_driver_clan_name(long string_handle, word *buffer)
 {
 	byte clan[0x6a4];
 
-	if (friend_request_get((s_friend_request *)clan))
+	if (local_clan_get((s_local_clan_info *)clan))
 	{
 		parse_copy(buffer, (wchar_t *)&clan[0xc]);
 	}
@@ -706,11 +703,11 @@ void __stdcall parse_ge_round_time_left(long string_handle, word *buffer)
 // @retail 0x22daa5
 void __stdcall parse_target_player_gamertag(long string_handle, word *buffer)
 {
-	s_window_manager_target_player settings;
+	s_target_player_selection selection;
 	const char *gamertag;
 
-	window_manager_get_target_player(&settings);
-	gamertag = window_manager_get_target_gamertag((s_window_manager_text *)&settings);
+	window_manager_get_target_player(&selection);
+	gamertag = window_manager_get_target_gamertag((s_target_player_selection *)&selection);
 	if (gamertag)
 	{
 		ascii_string_to_unicode(gamertag, buffer, k_parse_buffer_length);
@@ -803,7 +800,7 @@ void __stdcall parse_coop_difficulty(long string_handle, word *buffer)
 {
 	long name_id;
 
-	switch (network_session_interface_get_value_5dd0())
+	switch (network_session_interface_get_campaign_difficulty())
 	{
 	case 0:
 		name_id = 0x400028e;
@@ -1125,14 +1122,6 @@ void __stdcall parse_stick(long string_handle, word *buffer)
 }
 
 #pragma pack(push, 4)
-/* The window manager stores a 0x78-byte target record. Type 1 selects a player and 2 a friend. */
-struct s_target_player
-{
-	long type;
-	unsigned __int64 xuid;
-	byte unknown0c[0x78 - 0xc];
-};
-
 /* The target player's 0x6a2-byte clan record has a zero xuid when there is no clan. */
 #pragma pack(push, 2)
 struct s_player_identity_view
@@ -1157,16 +1146,16 @@ struct s_clan_view
 // @retail 0x22dfa9
 void __stdcall parse_target_player_clan_name(long string_handle, word *buffer)
 {
-	s_target_player target;
+	s_target_player_selection target;
 
-	window_manager_get_target_player((s_window_manager_target_player *)&target);
+	window_manager_get_target_player((s_target_player_selection *)&target);
 	switch (target.type)
 	{
 	case 1:
-		if (target.xuid) goto selected;
+		if (target.xuid.qwUserID) goto selected;
 		return;
 	case 2:
-		if (target.xuid) goto selected;
+		if (target.xuid.qwUserID) goto selected;
 		return;
 	default:
 		return;
@@ -1190,25 +1179,25 @@ void __stdcall parse_target_player_game_title_name(long string_handle, word *buf
 {
 	DWORD title_id;
 	bool online;
-	bool joinable;
+	bool on_clan_members_list;
 	bool playing;
 	dword state;
 	{
-		s_target_player target;
-		window_manager_get_target_player((s_window_manager_target_player *)&target);
+		s_target_player_selection target;
+		window_manager_get_target_player((s_target_player_selection *)&target);
 		switch (target.type)
 		{
 		case 1:
-			if (target.xuid) goto selected;
+			if (target.xuid.qwUserID) goto selected;
 			return;
 		case 2:
-			if (target.xuid) goto selected;
+			if (target.xuid.qwUserID) goto selected;
 			return;
 		default:
 			return;
 		}
 selected:
-		friends_lists_get_user((XUID const *)&target.xuid, &online, &joinable,
+		friends_lists_get_user((XUID const *)&target.xuid, &online, &on_clan_members_list,
 			&state, &title_id, &playing, 0);
 	}
 	if (title_id)
@@ -1256,7 +1245,7 @@ void __stdcall parse_live_ui_driver_clan_level(long string_handle, word *buffer)
 	s_clan_view clan;
 	long name_id = 0;
 
-	if (player_slot_get_online_status(g_online_player_data.controller_index, (s_player_slot_blockb82 *)&clan) && clan.clan_id)
+	if (player_slot_get_clan_roster_entry(g_online_player_data.controller_index, (s_player_clan_roster_entry *)&clan) && clan.clan_id)
 	{
 		switch (clan.level)
 		{

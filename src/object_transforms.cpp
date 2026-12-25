@@ -3,6 +3,7 @@
    Cluster records let the game find nearby objects. This file also sets initial placement values,
    updates velocities and configures the two scripted lights. */
 
+#include "object_placement_data.h"
 #include "object_lifecycle.h"
 #include "object_datum.h"
 #include "object_tag_definitions.h"
@@ -149,7 +150,7 @@ void object_store_velocities(long object_index, vector3f const *linear_velocity,
 	}
 }
 
-struct s_object_list;
+struct s_object_globals;
 
 // Checks whether the object globals exist and objects are at present connected to the map.
 // @retail 0xb8820
@@ -388,34 +389,6 @@ long cluster_first_noncollidable_object(long cluster_index, s_object_cluster_ref
 	return object_cluster_next_ab((s_record_pool *)g_partition_noncolliding_storage.data_references, iterator, record);
 }
 
-/* the data an object is created from (0xc4 bytes) */
-struct s_placement_defaults_ab
-{
-	long tag_index;
-	s_scenario_identifier_ab identifier;
-	long model_variant_override;
-	long scenario_index;
-	byte bsp_policy;
-	byte unknown15[3];
-	dword flags;
-	point3f position;
-	vector3f forward;
-	vector3f up;
-	vector3f linear_velocity;
-	vector3f angular_velocity;
-	real scale;
-	long player_index;
-	long object_index;
-	long team;
-	s_effect_owner owner;
-	long change_color_mask;
-	byte unknown78[0xb4 - 0x78];
-	short creature_ai_type;
-	byte unknownb6[2];
-	byte has_location;
-	byte unknownb9[0xc4 - 0xb9];
-};
-
 struct s_placement_source_ab
 {
 	byte unknown00[0xaa];
@@ -436,7 +409,7 @@ struct s_placement_source_ab
 // @retail 0xb7930
 void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner)
 {
-	s_placement_defaults_ab *placement = (s_placement_defaults_ab *)data;
+	s_object_placement_data *placement = (s_object_placement_data *)data;
 	memset(placement, 0, sizeof(*placement));
 	placement->tag_index = tag_index;
 	placement->model_variant_override = 0;
@@ -860,15 +833,14 @@ void object_sample_animation_pose(long object_index, s_render_model_default_node
 
 
 // Applies an impulse through the root of the attachment chain. Only a hit on the main body causes
-// this function to wake the owner and store both velocities. Despite its name, angular_impulse adds
-// linear velocity when the body can rotate.
+// this function to wake the owner and store both velocities.
 // @retail 0xb7880
 void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point,
-    vector3f const *impulse, vector3f const *angular_impulse)
+    vector3f const *impulse, vector3f const *linear_velocity_change)
 {
     long result_object;
     vector3f linear, angular;
-    if (havok_object_apply_impulse(object_index, node_index, point, impulse, angular_impulse,
+    if (havok_object_apply_impulse(object_index, node_index, point, impulse, linear_velocity_change,
         &result_object, &linear, &angular))
     {
         s_velocity_object *object = ((s_velocity_object_header *)g_object_headers->data)[result_object & 0xffff].object;
@@ -925,11 +897,11 @@ inline void object_set_position_and_axes(long object_index, point3f const *point
 
 
 
-// Returns the node matrices for drawing. Each byte of nodes selects a section for one model region
+// Returns the node matrices for drawing. Each byte of region_sections selects a section for one model region
 // (0xff for none). If a selected section needs deferred nodes, the whole deferred set is sampled.
 // Unit overlays use a copy in g_matrices_storage. Without overlays, updates go into input_matrices.
 // @retail 0xbd610
-transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_index, byte const *nodes,
+transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_index, byte const *region_sections,
 	transform4x3f const *input_matrices)
 {
 	transform4x3f const *result = input_matrices;
@@ -959,7 +931,7 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 			{
 				for (long node = 0; !sample && node < *(long *)(render_model + 0x1c); ++node)
 				{
-					byte index = nodes[node];
+					byte index = region_sections[node];
 					if (index != 0xff && bit_vector_has_bit((dword const *)(model + 0xc4), index))
 						sample = true;
 				}
@@ -1097,7 +1069,7 @@ void object_dispatch_adjust_root_matrix(long object_index, long matrices);
 
 void __stdcall matrix4x3_to(transform4x3f *out, rigid_transform_scaled const *orientation);
 bool simulation_object_get_smoothed_position(long index, vector3f *position);
-bool simulation_object_get_smoothed_orientation(long index, vector3f *up, vector3f *forward);
+bool simulation_object_get_smoothed_orientation(long index, vector3f *forward, vector3f *up);
 
 // Builds node matrices from the pose, placement and parent. Physics supplies the matrices for nodes
 // it controls. A biped whose ragdoll has come to rest (2 at +0x34b) keeps all its matrices.
@@ -1193,8 +1165,6 @@ void __stdcall object_nodes_build_from_pose(long object_index)
                     point3f position_result;
                     if (simulation_object_get_smoothed_position(object_index, (vector3f *)&position_result)) position = position_result;
                     vector3f forward_result, up_result;
-                    // The function calls its first result up and its second forward, but the first is used as
-                    // the forward axis here.
                     if (simulation_object_get_smoothed_orientation(object_index, &forward_result, &up_result))
                     {
                         forward = forward_result;

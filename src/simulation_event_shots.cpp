@@ -2,6 +2,7 @@
 /* Sends the shots of weapons and the hits of projectiles to the other machines of a distributed network
    game. */
 
+#include "simulation_aim_target.h"
 #include "base_definitions.h"
 #include "collision_result.h"
 #include "unit_record.h"
@@ -76,34 +77,7 @@ struct s_collision_target_event_data : s_collision_event_data
 };
 
 struct s_object_relevance_source;
-struct s_object_relevance_result
-{
-    real first;
-    real second;
-    long object_index;
-    long identifier;
-};
-void simulation_aim_target_to_entity(s_object_relevance_source *source, s_object_relevance_result *result);
-
-/* In a fire event, slot identifies the weapon in the inventory and group selects its barrel.
-   relevance holds the aim target. When linked is set, linked_identifier and linked_slot identify
-   the weapon's target entity and the marker on it. */
-struct s_action_event_data
-{
-    long slot;
-    long definition;
-    long group;
-    bool has_relative_position;
-    byte unknown0d;
-    short node;
-    point3f point;
-    vector3f direction;
-    s_object_relevance_result relevance;
-    bool linked;
-    byte unknown39[3];
-    long linked_identifier;
-    long linked_slot;
-};
+void simulation_aim_target_to_entity(s_object_relevance_source *source, s_aim_target_result *result);
 
 // The host or the firing player's client reports a shot. index identifies the weapon and group the barrel.
 // A barrel setting of 1 at +0x34 uses local projectiles without an event. For an immediate attachment,
@@ -158,22 +132,22 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
                 }
                 if (send)
                 {
-                    s_action_event_data data;
+                    s_weapon_fire_event_data data;
                     memset(&data, 0, sizeof(data));
                     data.slot = slot;
-                    data.definition = object->definition_index;
-                    data.group = group;
-                    data.relevance.first = 0;
-                    data.relevance.second = 0;
-                    data.relevance.object_index = NONE;
-                    data.relevance.identifier = NONE;
+                    data.definition_index = object->definition_index;
+                    data.barrel = group;
+                    data.relevance.primary_strength = 0;
+                    data.relevance.secondary_strength = 0;
+                    data.relevance.entity_identifier = NONE;
+                    data.relevance.marker_index = NONE;
                     data.direction = *g_real_math_forward3d;
                     if (target != NONE)
                     {
                         objects[1] = target;
                         data.node = (short)node;
                         data.point = *point;
-                        data.has_relative_position = true;
+                        data.has_relative_aim_point = true;
                     }
                     if (source != NONE)
                     {
@@ -191,9 +165,9 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
                             long identifier = game_is_distributed_client() ? simulation_object_get_received_entity(linked) : simulation_object_get_owned_entity(linked);
                             if (identifier != NONE)
                             {
-                                data.linked_identifier = identifier;
-                                data.linked_slot = *(signed char *)((byte *)object + 0x177);
-                                data.linked = true;
+                                data.target_entity_index = identifier;
+                                data.target_marker_index = *(signed char *)((byte *)object + 0x177);
+                                data.has_lock_target = true;
                             }
                         }
                     }

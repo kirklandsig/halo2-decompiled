@@ -67,24 +67,24 @@ void game_results_add_statistic(long a, long c, long b, long delta);
 class c_juggernaut_engine : public c_game_engine
 {
 public:
-	virtual long v22() { return 7; }
-	virtual bool v23();
-	virtual void v27(long player_index);
-	virtual void v28(long a);
-	virtual void v29(long player_index);
+	virtual long get_type() { return 7; }
+	virtual bool initialize_for_map();
+	virtual void on_player_joined(long player_index);
+	virtual void on_player_ready(long a);
+	virtual void on_player_left(long player_index);
 	virtual bool v4(long a);
-	virtual void v36(long local_index);
-	virtual void v37(long player_index);
-	virtual void v40();
-	virtual real v41(long player_index);
-	virtual bool v49(short team_a, short team_b);
-	virtual void v0(long killer, long victim, bool, long);
-	virtual bool v5(long player_index, long type);
-	virtual long v7(long player_index, byte *flag);
-	virtual long v9() { return 5; }
-	virtual void v14(long, s_stats *update);
-	virtual void v15(dword *flags, long, long update);
-	virtual bool v16(dword flags, long, long update);
+	virtual void draw_player_hud(long local_index);
+	virtual void update_player(long player_index);
+	virtual void update();
+	virtual real get_player_speed_multiplier(long player_index);
+	virtual bool teams_are_hostile(short team_a, short team_b);
+	virtual void on_player_kill(long killer, long victim, bool, long);
+	virtual bool player_has_bonus(long player_index, long type);
+	virtual long get_player_status_message(long player_index, byte *flag);
+	virtual long get_simulation_entity_type() { return 5; }
+	virtual void initialize_mode_state(long, s_stats *update);
+	virtual void build_mode_update(dword *flags, long, long update);
+	virtual bool apply_mode_update(dword flags, long, long update);
 };
 
 /* At startup, c_engine_table_initializer registers this engine at index 7 in g_game_engine_table. */
@@ -104,7 +104,7 @@ static inline void juggernaut_globals_changed()
 
 void juggernaut_choose_random(long excluded_player_index);
 
-// The team mask lets v49 test whether two teams are enemies without scanning the players again.
+// The team mask lets teams_are_hostile test whether two teams are enemies without scanning the players again.
 // @retail 0x192b20
 void juggernaut_update_teams()
 {
@@ -194,9 +194,9 @@ void juggernaut_choose_random(long excluded_player_index)
 		juggernaut_set(candidates[(long)_random(&g_random_seeds->deterministic_seed, __FILE__, __LINE__) % count], true);
 }
 
-// Both masks start empty in the space reserved for the game mode at offset 0xfc of s_mp_globals.
+// Both masks start empty in the space reserved for the game mode at offset 0xfc of s_multiplayer_match_state.
 // @retail 0x1921d0
-bool c_juggernaut_engine::v23()
+bool c_juggernaut_engine::initialize_for_map()
 {
 	g_juggernaut_globals = (s_juggernaut_globals *)&g_multiplayer_match_state->stats;
 	memset(g_juggernaut_globals, 0, sizeof(s_juggernaut_globals));
@@ -205,7 +205,7 @@ bool c_juggernaut_engine::v23()
 
 // A player who joins starts without the role, even if a juggernaut used this slot before.
 // @retail 0x1921f0
-void c_juggernaut_engine::v27(long player_index_)
+void c_juggernaut_engine::on_player_joined(long player_index_)
 {
 	short player_index = (short)player_index_;
 
@@ -218,7 +218,7 @@ void c_juggernaut_engine::v27(long player_index_)
 }
 
 /* Leaving the game clears the same bit as joining. Slots 7 and 5 share this code in the original. */
-void c_juggernaut_engine::v29(long player_index_)
+void c_juggernaut_engine::on_player_left(long player_index_)
 {
 	short player_index = (short)player_index_;
 
@@ -246,7 +246,7 @@ bool c_juggernaut_engine::v4(long a)
 
 // The opening Juggernaut event goes only to the player whose machine has just become ready.
 // @retail 0x192240
-void c_juggernaut_engine::v28(long a)
+void c_juggernaut_engine::on_player_ready(long a)
 {
 	if (g_current_game_options->mode != 4)
 	{
@@ -269,7 +269,7 @@ void c_juggernaut_engine::v28(long a)
 
 // Once per second of an active round, a juggernaut with a unit earns one second of control time.
 // @retail 0x192420
-void c_juggernaut_engine::v37(long player_index)
+void c_juggernaut_engine::update_player(long player_index)
 {
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->round_state == 1 &&
 		(g_current_game_options->mode == 4 || g_multiplayer_match_state->requested_round_state == 1) &&
@@ -288,7 +288,7 @@ void c_juggernaut_engine::v37(long player_index)
 // Each tick, the host clears the bits of players who left and of ready players queued to
 // respawn or out of lives. If the mask is empty, the host tries to fill the role again.
 // @retail 0x192530
-void c_juggernaut_engine::v40()
+void c_juggernaut_engine::update()
 {
 	if (g_current_game_options->mode != 4)
 	{
@@ -335,7 +335,7 @@ void c_juggernaut_engine::v40()
 
 // Juggernaut speed settings 0, 1 and 2 give 75%, 100% and 150% of normal movement speed.
 // @retail 0x1924c0
-real c_juggernaut_engine::v41(long player_index_)
+real c_juggernaut_engine::get_player_speed_multiplier(long player_index_)
 {
 	short player_index = (short)player_index_;
 
@@ -363,7 +363,7 @@ real c_juggernaut_engine::v41(long player_index_)
 // While a juggernaut is in play, teams without one are allies. With no juggernaut
 // on any team, every pair of different teams counts as enemies.
 // @retail 0x192670
-bool c_juggernaut_engine::v49(short team_a, short team_b)
+bool c_juggernaut_engine::teams_are_hostile(short team_a, short team_b)
 {
 	if (team_a == team_b)
 		return false;
@@ -381,7 +381,7 @@ bool c_juggernaut_engine::v49(short team_a, short team_b)
 // Variant bit 3 costs the killer one point if neither player is a juggernaut.
 // A juggernaut's suicide triggers an immediate draw that excludes the victim.
 // @retail 0x1922a0
-void c_juggernaut_engine::v0(long killer, long victim, bool, long)
+void c_juggernaut_engine::on_player_kill(long killer, long victim, bool, long)
 {
 	if (g_current_game_options->mode != 4)
 	{
@@ -402,7 +402,7 @@ void c_juggernaut_engine::v0(long killer, long victim, bool, long)
 			event.effect_player_index = victim;
 			game_engine_event_send(&event);
 			juggernaut_set(victim, false);
-			// With no killer, v40 handles the vacancy on the regular update.
+			// With no killer, update handles the vacancy on the regular update.
 			if (killer != NONE)
 			{
 				juggernaut_set(killer, true);
@@ -431,7 +431,7 @@ void c_juggernaut_engine::v0(long killer, long victim, bool, long)
 // Types 1, 2 and 3 check the variant settings for camouflage, increased damage and damage resistance.
 // Players without the role use the shared rules.
 // @retail 0x1926c0
-bool c_juggernaut_engine::v5(long player_index, long type)
+bool c_juggernaut_engine::player_has_bonus(long player_index, long type)
 {
 	bool result = false;
 
@@ -446,7 +446,7 @@ bool c_juggernaut_engine::v5(long player_index, long type)
 	}
 	else
 	{
-		result = ((c_game_engine *)this)->c_game_engine::v5(player_index, type);
+		result = ((c_game_engine *)this)->c_game_engine::player_has_bonus(player_index, type);
 	}
 
 	return result;
@@ -455,7 +455,7 @@ bool c_juggernaut_engine::v5(long player_index, long type)
 // Status 15 identifies a juggernaut. The flag lets game_engine_choose_status_message
 // replace it with a message about the player or the round.
 // @retail 0x192750
-long c_juggernaut_engine::v7(long player_index_, byte *flag)
+long c_juggernaut_engine::get_player_status_message(long player_index_, byte *flag)
 {
 	short player_index = (short)player_index_;
 
@@ -470,25 +470,25 @@ long c_juggernaut_engine::v7(long player_index_, byte *flag)
 
 // A new simulation update starts with the shared defaults and an empty player mask.
 // @retail 0x192870
-void c_juggernaut_engine::v14(long, s_stats *update_)
+void c_juggernaut_engine::initialize_mode_state(long, s_stats *update_)
 {
 	s_juggernaut_update *update = (s_juggernaut_update *)update_;
 
 	memset(update, 0, sizeof(s_juggernaut_update));
-	((c_engine_peer *)this)->p41(update_);
+	((c_engine_peer *)this)->initialize_shared_settings(update_);
 }
 
 // Bits 0 through 4 select shared settings and bit 5 selects the player mask.
 // Only bits for fields that actually changed remain set on return.
 // @retail 0x1928b0
-void c_juggernaut_engine::v15(dword *flags, long, long update_)
+void c_juggernaut_engine::build_mode_update(dword *flags, long, long update_)
 {
 	s_juggernaut_update *update = (s_juggernaut_update *)update_;
 	dword changed = 0;
 	dword mask = *flags & 0x1f;
 
 	if (mask)
-		((c_engine_peer *)this)->p42(mask, (long *)&changed, update_);
+		((c_engine_peer *)this)->build_shared_settings(mask, (long *)&changed, update_);
 
 	if (*flags & 0x20)
 	{
@@ -506,14 +506,14 @@ void c_juggernaut_engine::v15(dword *flags, long, long update_)
 
 // The client applies the host's player mask even if the shared update fails.
 // @retail 0x192900
-bool c_juggernaut_engine::v16(dword flags, long, long update_)
+bool c_juggernaut_engine::apply_mode_update(dword flags, long, long update_)
 {
 	s_juggernaut_update *update = (s_juggernaut_update *)update_;
 	bool result = true;
 	dword mask = flags & 0x1f;
 
 	if (mask)
-		result = ((c_engine_peer *)this)->p43(mask, update_) != false;
+		result = ((c_engine_peer *)this)->apply_shared_settings(mask, update_) != false;
 
 	if (flags & 0x20)
 	{
@@ -533,12 +533,12 @@ static inline bool game_engine_teams_p27(short team_a, short team_b)
 {
 	c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 
-	return engine && engine->p27(team_a, team_b);
+	return engine && engine->teams_are_hostile(team_a, team_b);
 }
 
 // Only players hunting the juggernaut see these HUD markers for allies.
 // @retail 0x192780
-void c_juggernaut_engine::v36(long local_index)
+void c_juggernaut_engine::draw_player_hud(long local_index)
 {
 	if (local_index != NONE)
 	{

@@ -32,14 +32,14 @@ PRIVATE __forceinline bool hud_marker_team_is_enemy(short first_team, short seco
 	bool is_enemy = false;
 	c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	if (engine)
-		is_enemy = engine->p27(first_team, second_team);
+		is_enemy = engine->teams_are_hostile(first_team, second_team);
 	return is_enemy;
 }
 
 // While the local player has a unit, draws available markers for other players whose teams the
 // engine does not consider enemies.
 // @retail 0x24dc60
-void c_kill_scoring_engine::v36(long local_player_index)
+void c_kill_scoring_engine::draw_player_hud(long local_player_index)
 {
 	if (local_player_index != NONE)
 	{

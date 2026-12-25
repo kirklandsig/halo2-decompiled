@@ -4,10 +4,10 @@
 #ifndef GAME_ENGINE_TEAM_LOOKUP_H
 #define GAME_ENGINE_TEAM_LOOKUP_H
 
-struct s_team_entry;
+struct s_game_engine_object_entry;
 
 /* Finds the first objective item of a team, or returns null if it has none. Team 8 is the neutral one. */
-s_team_entry *__fastcall game_engine_find_team_entry(short team);
+s_game_engine_object_entry *__fastcall game_engine_find_objective_entry(short objective_slot);
 
 /* Tells whether a team has a player who has not left. False in a game without teams. */
 bool __fastcall game_engine_team_has_players(long team);

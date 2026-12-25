@@ -8,13 +8,12 @@
 #include "simulation_entity_create.h"
 #include "devices.h"
 
-/* a device (the object data, as in devices.cpp); power_group_index is the group of its position */
 struct s_device_position_view
 {
 	byte unknown000[0x12c];
 	dword flags;
 	byte unknown130[0x13c - 0x130];
-	long power_group_index;
+	long position_group_index;
 };
 
 struct s_device_position_header
@@ -31,8 +30,8 @@ void device_snap_position(long device_index, real value)
 	if (device_index != NONE)
 	{
 		s_device_position_view *device = ((s_device_position_header *)g_object_headers->data)[device_index & 0xffff].device;
-		if (device->power_group_index != NONE)
-			device_group_snap_value(device->power_group_index, value);
+		if (device->position_group_index != NONE)
+			device_group_snap_value(device->position_group_index, value);
 		device->flags |= 0x80;
 		object_wake_with_parents(device_index);
 	}

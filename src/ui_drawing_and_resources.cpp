@@ -3,6 +3,7 @@
    onto the screen. Also looks up the strings, sounds, cursors and dialogs that the user interface globals tag
    names, and starts the campaign map that the player has chosen. */
 
+#include "interface_rectangle.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include <math.h>
@@ -467,13 +468,13 @@ void campaign_start_selected_map(void)
 	}
 }
 
-/* Zero text handles and a zero choice count inherit the group defaults. */
+/* A zero text handle or default choice inherits the group setting. */
 struct s_dialog_entry
 {
 	long dialog_id;
 	byte flags;
 	byte unknown05;
-	char choices;
+	char default_choice;
 	byte unknown07;
 	long title;
 	long message;
@@ -487,7 +488,7 @@ struct s_dialog_group
 	byte unknown00[4];
 	byte flags;
 	byte unknown05;
-	char choices;
+	char default_choice;
 	byte unknown07[5];
 	long string_list_index;
 	long title;
@@ -506,7 +507,7 @@ struct s_dialog_globals_view
 	s_dialog_group *groups;
 };
 
-/* Uses the first matching dialog and inherits missing text and choice count from its group.
+/* Uses the first matching dialog and inherits missing text and initial focus from its group.
    Bit 0 in either set of flags selects screen 0xf0 instead of 7. A failed lookup retries with
    dialog 1. If that also fails, the result keeps ID 1, screen 7 and no string list. */
 // @retail 0x23661f
@@ -570,10 +571,10 @@ void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 					{
 						definition->second_choice = group->second_choice;
 					}
-					definition->choices = group->choices;
-					if (entry->choices)
+					definition->default_choice = group->default_choice;
+					if (entry->default_choice)
 					{
-						definition->choices = entry->choices;
+						definition->default_choice = entry->default_choice;
 					}
 					long screen_id;
 					if ((group->flags & 1) || (entry->flags & 1))
@@ -643,23 +644,6 @@ struct s_interface_draw_vertex
 	dword color;
 };
 
-/* This request supplies the bitmap, scales and drawing mode to interface_quad_draw. */
-struct s_interface_draw_request
-{
-	dword flags;
-	byte unknown04[8];
-	s_bitmap_view *bitmap;
-	byte unknown10[0x18];
-	real shader_scale_x;
-	real shader_scale_y;
-	byte unknown30[0x10];
-	real transform_scale_x;
-	real transform_scale_y;
-	byte unknown48[0x4c];
-	short mode;
-	byte unknown96[2];
-};
-
 /* Draws a part of an image in a rectangle of the screen, if the image's texture is loaded. The scales are 1,
    so the texture coordinates are used as they are. */
 // @retail 0x23675a
@@ -685,14 +669,14 @@ void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *tex
 		vertices[i].texture.y = i > 1 ? texture->bottom : texture->top;
 		vertices[i].position = corners[i];
 	}
-	s_interface_draw_request request;
+	s_interface_quad_request request;
 	memset(&request, 0, sizeof(request));
-	request.mode = mode;
+	request.blend_mode = mode;
 	request.transform_scale_y = 1.0f;
 	request.transform_scale_x = 1.0f;
 	request.shader_scale_y = 1.0f;
 	request.shader_scale_x = 1.0f;
-	request.bitmap = bitmap;
+	request.bitmaps[0] = (s_bitmap_element *)bitmap;
 	if (bitmap_request_texture(bitmap, 0.0f))
 	{
 		interface_quad_draw(&request, vertices);

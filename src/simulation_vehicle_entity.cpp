@@ -57,12 +57,12 @@ void c_object_type_definition::v9(long a, long b, long *result)
 
 // Stores the identifier of the entity in its object, if there is one.
 // @retail 0xa0930
-void c_object_type_definition::v21(s_entity *link)
+void c_object_type_definition::v21(s_simulation_entity *link)
 {
 	if (link->object_index != NONE)
 	{
 		s_object_common_datum *object = (s_object_common_datum *)OBJECT_FROM_INDEX(link->object_index);
-		object->replication_entity_index = link->entity_index;
+		object->replication_entity_index = link->identifier;
 	}
 }
 
@@ -123,7 +123,7 @@ long c_object_type_definition::v29(long a, s_entity_info *info, long *c, long d,
 void c_object_type_definition::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 {
 	simulation_object_write_creation(info, stream, this);
-	bitstream_write_buffer(stream, info->vehicle_data, 0x20);
+	bitstream_write_buffer(stream, info->subtype_data, 0x20);
 }
 
 // Reads the creation data. Returns false if the shared part is not valid or the stream ended early.
@@ -132,7 +132,7 @@ bool c_object_type_definition::v13(long a, s_entity_info *info, s_bitstream *str
 {
 	bool ok = simulation_object_read_creation(info, stream, this);
 
-	bitstream_read_buffer(stream, info->vehicle_data, 0x20);
+	bitstream_read_buffer(stream, info->subtype_data, 0x20);
 	if (stream->bit_position <= (stream->size_in_bytes << 3) && ok)
     {
         return true;

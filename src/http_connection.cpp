@@ -186,7 +186,7 @@ struct s_upload_file_ab
 
 // A new upload has a default file name and content type but no data source yet.
 // @retail 0xb62b0
-s_upload_ab *http_upload_initialize(s_upload_ab *upload)
+s_http_upload *http_upload_initialize(s_http_upload *upload)
 {
     char *content_type = upload->content_type;
     char *filename = upload->filename;
@@ -222,7 +222,7 @@ static __forceinline bool upload_seek_ab(s_upload_file_ab *file)
 
 // The request position resets even if the file fails to rewind. A failed seek returns false.
 // @retail 0xb6570
-bool http_upload_rewind(s_upload_ab *upload)
+bool http_upload_rewind(s_http_upload *upload)
 {
     bool result = true;
     if (upload->kind == 2)
@@ -241,7 +241,7 @@ bool http_upload_rewind(s_upload_ab *upload)
 // Content-Length covers the part header, the data and the closing boundary.
 // The request header itself counts only toward the total bytes to send.
 // @retail 0xb65f0
-void http_upload_build_headers(s_upload_ab *upload)
+void http_upload_build_headers(s_http_upload *upload)
 {
     upload_copy_ab(upload->ending, "\r\n--BUNGIEr0x0rz--\r\n", sizeof(upload->ending));
     unsigned long length = 0;
@@ -298,7 +298,7 @@ bool http_response_check_done(char const *response, bool *complete)
 
 /* The upload starts at byte 48 of the connection. The result uploader fills that same
    storage through g_online_result_upload_connection before opening the connection. */
-struct s_http_connection_ab
+struct s_http_connection
 {
     s_network_address_and_port address;
     char hostname[16];
@@ -317,7 +317,7 @@ struct s_http_connection_ab
     long response_length;
     long attempt_count;
     long state;
-    s_http_connection_ab();
+    s_http_connection();
     bool connect(long address, word port, char const *path, bool flag);
     bool receive(bool *complete);
     bool send();
@@ -327,9 +327,9 @@ struct s_http_connection_ab
    attempt and saves the path as soon as the connection starts, even when it is still pending.
    The optional flag asks the transport to apply option 5 before connecting. */
 // @retail 0xb5d40
-bool s_http_connection_ab::connect(long address, word port, char const *path, bool flag)
+bool s_http_connection::connect(long address, word port, char const *path, bool flag)
 {
-    s_http_connection_ab *connection = this;
+    s_http_connection *connection = this;
     connection->address.address_length = 4;
     connection->address.ipv4_address = htonl(address);
     connection->address.port = htons(port);
@@ -362,11 +362,11 @@ bool s_http_connection_ab::connect(long address, word port, char const *path, bo
 // @retail 0xb5e40
 bool __stdcall http_connection_close(void *block)
 {
-    s_http_connection_ab *connection = (s_http_connection_ab *)block;
+    s_http_connection *connection = (s_http_connection *)block;
     bool result = true;
     if (connection->state)
     {
-        if (!http_upload_rewind((s_upload_ab *)((byte *)connection + 0x30)))
+        if (!http_upload_rewind((s_http_upload *)((byte *)connection + 0x30)))
             result = false;
         transport_endpoint_close(connection->endpoint);
         connection->attempt_count--;
@@ -386,10 +386,10 @@ void transport_register_transition_functions(transport_transition_function start
 /* At startup g_online_result_upload_connection registers a shutdown callback so the
    transport can close an unfinished upload. The connection starts idle. */
 // @retail 0xb5cd0
-s_http_connection_ab::s_http_connection_ab()
+s_http_connection::s_http_connection()
 {
     hostname[0] = 0;
-    http_upload_initialize((s_upload_ab *)((byte *)this + 0x30));
+    http_upload_initialize((s_http_upload *)((byte *)this + 0x30));
     memset(&internal_endpoint, 0, sizeof(internal_endpoint));
     endpoint = &internal_endpoint;
     state = 0;
@@ -399,7 +399,7 @@ s_http_connection_ab::s_http_connection_ab()
 // A read that would block (-2) leaves the upload pending. The response can grow to 511 bytes.
 // The upload fails if the body differs from DONE or the buffer fills before the body is complete.
 // @retail 0xb60e0
-bool s_http_connection_ab::receive(bool *complete)
+bool s_http_connection::receive(bool *complete)
 {
     bool result = false;
     char *buffer = response + response_length;
@@ -430,7 +430,7 @@ bool s_http_connection_ab::receive(bool *complete)
    the sender restores the buffer's starting position and returns true so the next update retries it.
    Only a complete request moves the connection on to the response. */
 // @retail 0xb6000
-bool s_http_connection_ab::send()
+bool s_http_connection::send()
 {
     bool result;
     byte buffer[0x518];
@@ -440,7 +440,7 @@ bool s_http_connection_ab::send()
         position = upload_position;
         long written = 0;
         result = false;
-        if (!http_upload_read_next((s_upload_ab *)((byte *)this + 0x30), buffer, sizeof(buffer), &written))
+        if (!http_upload_read_next((s_http_upload *)((byte *)this + 0x30), buffer, sizeof(buffer), &written))
             goto return_exit;
         short sent;
         if (!written)
@@ -475,7 +475,7 @@ return_exit:
 // Each update handles one phase of the upload. A true return with complete still false
 // means the caller should poll again. Failure and a DONE reply both close the connection.
 // @retail 0xb5e90
-bool http_connection_update(s_http_connection_ab *connection, bool *complete)
+bool http_connection_update(s_http_connection *connection, bool *complete)
 {
     bool result = false;
     *complete = false;

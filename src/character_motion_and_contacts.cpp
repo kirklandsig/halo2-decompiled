@@ -3,6 +3,10 @@
    vertically), 6 lunging. The functions here change the mode, call the code of the current mode, and fill in
    the input of the contact test and of the next move. character_physics_move.cpp computes the move. */
 
+#include "havok_components.h"
+#include "character_physics_records.h"
+#include "object_tag_definitions.h"
+#include "player_hint_state.h"
 #include "base_definitions.h"
 #include "bit_vector.h"
 #include "globals.h"
@@ -29,15 +33,8 @@ struct s_tracking_target;
 struct s_unknown_object;
 struct s_unknown_output;
 
-struct s_biped_physics_output;
+struct s_biped_movement_input;
 struct s_biped_physics_input;
-struct s_biped_physics_result
-{
-	long object_index;
-	dword flags;
-	long contact_index;
-	long other_index;
-};
 struct s_shape_state;
 
 /* Changes the physics mode of a character. The state starts with the mode, has the object at +4 and the
@@ -129,7 +126,7 @@ void character_physics_update_contacts(void *physics, s_biped_physics_result *re
 {
 	byte *state = (byte *)physics;
 	result->contact_index = NONE;
-	result->other_index = NONE;
+	result->supporting_object_index = NONE;
 	result->object_index = NONE;
 	result->flags = 1;
 	switch (*state)
@@ -138,7 +135,7 @@ void character_physics_update_contacts(void *physics, s_biped_physics_result *re
 	case 2: break;
 	case 3: biped_ragdoll_update_support((s_biped_ragdoll_state *)(state + 0x10), (dword *)result, (byte const *)input); break;
 	case 4:
-	case 5: *(vector3f *)(state + 0x10) = *(vector3f const *)((byte const *)input + 0x4c); break;
+	case 5: *(vector3f *)(state + 0x10) = input->offset; break;
 	case 6: break;
 	default: __assume(0);
 	}
@@ -150,11 +147,6 @@ void character_physics_update_contacts(void *physics, s_biped_physics_result *re
 		*(long *)(state + 0xc) = old_index;
 }
 
-struct s_physics_movement_definition
-{
-	dword flags;
-};
-
 /* the state of a walking character, as the input takes it over */
 struct s_physics_movement_input
 {
@@ -164,34 +156,6 @@ struct s_physics_movement_input
 	transform4x3f matrix;
 	byte field_68[0xc];
 	vector3f vector;
-};
-
-/* s_biped_physics_output, as the walking and flight input fill it */
-struct s_physics_movement_output
-{
-	long field_0;
-	bool enabled;
-	byte field_5[3];
-	s_physics_movement_definition *definition;
-	byte field_c[8];
-	dword flags;
-	byte field_18[0x54 - 0x18];
-	long index;
-	transform4x3f matrix;
-	vector3f vector;
-	real rate;
-	vector3f direction;
-	bool has_external_force;
-	byte field_a9[0xdc - 0xa9];
-	vector3f control;
-	byte field_e8[0xc];
-	vector3f default_direction;
-	byte field_100[0xc];
-	vector3f active_direction;
-	byte field_118[0x138 - 0x118];
-	vector3f velocity;
-	real speed;
-	long airborne_acceleration;
 };
 
 /* how fast a player's character walks and crouches, from the globals tag */
@@ -221,18 +185,18 @@ struct s_physics_movement_globals
 // standing to crouching (crouch from 0 to 1). Movement flag bit 2 forces standing speeds.
 // The limited setting scales only positive forward input by limited_speed. mode sets has_external_force.
 // @retail 0x1e6120
-void character_physics_set_walking_input(s_biped_physics_output *output, void *physics,
+void character_physics_set_walking_input(s_biped_movement_input *movement_input, void *physics,
 	bool airborne, bool limited, bool mode, real rate, real crouch)
 {
-	s_physics_movement_output *state = (s_physics_movement_output *)output;
+	s_biped_movement_input *state = movement_input;
 	bool is_limited = limited;
 	s_physics_movement_input *input = (s_physics_movement_input *)physics;
-	state->index = input->index;
+	state->support_component_index = input->index;
 	state->matrix = input->matrix;
-	state->vector = input->vector;
+	state->support_normal = input->vector;
 	state->rate = rate;
 	state->has_external_force = mode;
-	state->direction = state->default_direction;
+	state->direction = state->forward;
 	state->enabled = true;
 	real blend = (state->flags & 4) ? 0.0f : crouch;
 	if ((bool)((state->definition->flags >> 2) & 1) && !airborne)
@@ -264,7 +228,7 @@ void character_physics_set_walking_input(s_biped_physics_output *output, void *p
 		}
 		state->velocity.i *= control.i;
 		state->velocity.j *= control.j;
-		state->direction = state->active_direction;
+		state->direction = state->facing_goal;
 	}
 	else if (!(state->flags & 8) && !(state->flags & 4))
 		state->speed = 3.4028234663852886e+38f;
@@ -334,36 +298,12 @@ struct s_character_physics_motion_input
 	real lunge_distance;
 };
 
-struct s_character_physics_update_input_datum_a
-{
-	long movement_settings;
-	long support_object_index;
-	long carrier_object_index;
-	long platform_object_index;
-	long physics_mode;
-	byte is_valid;
-	byte unknown15[3];
-	unsigned long flags;
-	point3f position;
-	point3f facing;
-	point3f control;
-	long havok_component_index;
-};
-
 struct s_source_a
 {
 	byte mode;
 	byte unknown01[7];
 	long support_object_index;
 	long carrier_object_index;
-};
-
-/* a request of a player: the game time in ticks, the type (a) and the result (b) */
-struct s_time_entry
-{
-	long time;
-	short a;
-	short b;
 };
 
 // Uses the ragdoll's support direction on static ground and world up otherwise.
@@ -426,15 +366,15 @@ void character_physics_initialize_contact_input(s_character_physics_update_input
 	if (b2) datum->flags |= 4; else datum->flags &= ~4;
 	if (b3) datum->flags |= 8; else datum->flags &= ~8;
 	if (b4) datum->flags |= 16; else datum->flags &= ~16;
-	datum->position = *p1;
-	datum->facing = *p2;
-	datum->control = *p3;
+	datum->body_position = *p1;
+	datum->facing_point = *p2;
+	datum->control_point = *p3;
 }
 
-// Records the request type (a) and result (b) at the current tick in the oldest of four slots.
+// Records the request type and result at the current tick in the oldest of four slots.
 // Ties go to the first slot with that time.
 // @retail 0x1e6980
-void player_request_history_record(s_time_entry *entries, short a, byte b)
+void player_request_history_record(s_player_request_history_entry *entries, short request_type, byte result)
 {
 	long index = 0;
 	long oldest = entries[0].time;
@@ -453,8 +393,8 @@ void player_request_history_record(s_time_entry *entries, short a, byte b)
 		index = 3;
 	}
 	entries[index].time = g_game_time_globals->game_time;
-	entries[index].a = a;
-	entries[index].b = b;
+	entries[index].request_type = request_type;
+	entries[index].result = result;
 }
 
 #include "animation_state.h"
@@ -470,28 +410,28 @@ bool g_character_flight_jitter_enabled;
 // blends deceleration at zero input into acceleration at full input. When enabled, animation motion
 // replaces the velocity component along its direction. The rate parameter is the bank angle.
 // @retail 0x1e6360
-void character_physics_set_flight_input(s_biped_physics_output *output, real rate, long object_index, real blend)
+void character_physics_set_flight_input(s_biped_movement_input *movement_input, real rate, long object_index, real blend)
 {
- s_physics_movement_output *state = (s_physics_movement_output *)output;
- *(real *)((byte *)state + 0x28) = rate;
+ s_biped_movement_input *state = movement_input;
+ state->height = rate;
  state->enabled = true;
- byte *definition = (byte *)state->definition;
+ s_biped_movement const *definition = state->definition;
  real input_fraction = 1.0f - (magnitude3d(&state->control) < 1.0f ? magnitude3d(&state->control) : 1.0f);
  real factor = 1.0f;
- if (*(real *)(definition + 0x90) > 0.0f)
+ if (definition->flying_physics.crouch_velocity_modifier > 0.0f)
  {
-  if (blend == 1.0f) factor = *(real *)(definition + 0x90);
-  else if (blend > 0.0f) factor = (*(real *)(definition + 0x90) - 1.0f) * blend + 1.0f;
+  if (blend == 1.0f) factor = definition->flying_physics.crouch_velocity_modifier;
+  else if (blend > 0.0f) factor = (definition->flying_physics.crouch_velocity_modifier - 1.0f) * blend + 1.0f;
  }
- factor *= *(real *)((byte *)state + 0x134);
+ factor *= state->boost;
  vector3f limits;
- limits.i = (*(real *)(definition + 0x78) * *(real *)((byte *)state + 0x20)) * factor;
- limits.j = (*(real *)(definition + 0x7c) * *(real *)((byte *)state + 0x20)) * factor;
- limits.k = (*(real *)(definition + 0x7c) * *(real *)((byte *)state + 0x20)) * factor;
- state->speed = ((1.0f - input_fraction) * *(real *)(definition + 0x80) +
-  *(real *)(definition + 0x84) * input_fraction) * *(real *)((byte *)state + 0x20) * factor;
+ limits.i = (definition->flying_physics.max_velocity * state->scale) * factor;
+ limits.j = (definition->flying_physics.max_sidestep_velocity * state->scale) * factor;
+ limits.k = (definition->flying_physics.max_sidestep_velocity * state->scale) * factor;
+ state->speed = ((1.0f - input_fraction) * definition->flying_physics.acceleration +
+  definition->flying_physics.deceleration * input_fraction) * state->scale * factor;
  /* The separate factors and the read back from speed match the original's code. */
- *(real *)&state->airborne_acceleration = state->speed;
+ state->direct_acceleration = state->speed;
  state->velocity.i = state->control.i * limits.i;
  state->velocity.j = state->control.j * limits.j;
  state->velocity.k = state->control.k * limits.k;
@@ -499,8 +439,8 @@ void character_physics_set_flight_input(s_biped_physics_output *output, real rat
  {
   vector3f movement;
   real angular;
-  ((s_animation_state *)*(long *)((byte *)state + 0x1c))->movement_rate_get(object_index, &movement, &angular);
-  real scale = *(real *)((byte *)state + 0x20);
+  state->animation->movement_rate_get(object_index, &movement, &angular);
+  real scale = state->scale;
   movement.i *= scale;
   movement.j *= scale;
   movement.k *= scale;
@@ -517,7 +457,7 @@ void character_physics_set_flight_input(s_biped_physics_output *output, real rat
  if (g_character_flight_jitter_enabled)
  {
   /* The tick and component index select a signed offset of 0, 10 or 20 percent of each axis limit. */
-  long bits = g_game_time_globals->game_time * *(long *)((byte *)state + 0x18);
+  long bits = g_game_time_globals->game_time * state->component_index;
   vector3f offset;
   offset.i = (bits & 1) ? 1.0f : 0.0f;
   offset.j = (bits & 2) ? 1.0f : 0.0f;
@@ -544,55 +484,23 @@ void character_physics_set_flight_input(s_biped_physics_output *output, real rat
  }
 }
 
-/* The input of a character's next move. Bits of flags: 2 the character is airborne, 4 a biped is stunned, 5
-   the turn has reached the facing goal. */
-struct s_biped_physics_output
-{
- long mode;
- bool enabled;
- byte field_5[3];
- const void *definition;
- long physics8;
- long physicsc;
- dword flags;
- long component_index;
- s_animation_state *animation;
- real scale;
- long value;
- real height;
- byte field_2c[0xdc - 0x2c];
- vector3f control;
- point3f position;
- vector3f forward;
- vector3f up;
- vector3f facing_goal;
- vector3f facing;
- vector3f ground_velocity;
- real gravity;
- real boost;
- vector3f velocity;
- real speed;
- real direct_acceleration;
- long material;
-};
-
 // Sets up movement for all modes. The grounded parameter marks an airborne character, and landing
 // suppresses animation motion. When c and turning are set, a turn near the facing goal can snap to it
 // and set flag bit 5. The copies with memcpy match the original's code.
 // @retail 0x1e5bb0
-void character_physics_initialize_movement_input(s_biped_physics_output *state, void *physics, void *animation_state, real speed_scale,
+void character_physics_initialize_movement_input(s_biped_movement_input *state, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
  bool c, bool landing, bool d, bool grounded, bool e, bool f, real gravity, real boost,
  vector3f const *control, point3f const *position, vector3f const *forward, vector3f const *up,
  vector3f const *facing_goal, vector3f const *facing, vector3f const *ground_velocity, long material)
 {
  s_animation_state *animation = (s_animation_state *)animation_state;
- byte *component = g_havok_components->data + (component_index & 0xffff) * 0xa0;
+ s_havok_component *component = (s_havok_component *)(g_havok_components->data + (component_index & 0xffff) * 0xa0);
  state->mode = *(byte *)physics;
- state->definition = definition;
+ state->definition = (s_biped_movement const *)definition;
  state->component_index = component_index;
- state->physics8 = *(long *)((byte *)physics + 8);
- state->physicsc = *(long *)((byte *)physics + 0xc);
+ state->support_object_index = *(long *)((byte *)physics + 8);
+ state->carrier_object_index = *(long *)((byte *)physics + 0xc);
  state->value = value;
  state->flags = 0;
  state->animation = animation;
@@ -602,7 +510,7 @@ void character_physics_initialize_movement_input(s_biped_physics_output *state, 
  bit_vector_set(&state->flags, 2, grounded);
  bit_vector_set(&state->flags, 3, e);
  bit_vector_set(&state->flags, 4, f);
- if (!((bool)((*(dword *)(component + 4) >> 1) & 1))) state->flags |= 64;
+ if (!((bool)((component->flags >> 1) & 1))) state->flags |= 64;
  else state->flags &= ~64;
  state->gravity = gravity;
  state->boost = boost;
@@ -613,7 +521,7 @@ void character_physics_initialize_movement_input(s_biped_physics_output *state, 
  memcpy(&state->facing, facing, sizeof(vector3f));
  memcpy(&state->facing_goal, facing_goal, sizeof(vector3f));
  memcpy(&state->ground_velocity, ground_velocity, sizeof(vector3f));
- state->material = material;
+ state->requested_shape = (c_z_shape_view *)material;
  memcpy(&state->velocity, g_real_math_zero_vector3d, sizeof(vector3f));
  state->speed = 4.8f;
  state->direct_acceleration = 0.0f;
@@ -663,13 +571,13 @@ struct s_shape_carrier_contact;
 /* Turns the forward and up vectors of a character for its mode, and writes them in spite of the const. The
    modes 4 to 6 leave them alone. The order of the parameters matches the calls in the original. */
 // @retail 0x1e5af0
-void character_physics_update_orientation(void *physics, vector3f const *forward, vector3f const *up, s_biped_physics_output *output)
+void character_physics_update_orientation(void *physics, vector3f const *forward, vector3f const *up, s_biped_movement_input *movement_input)
 {
  switch (*(byte *)physics)
  {
- case 1: character_physics_orient_walker((s_shape_state *)((byte *)physics + 0x10), (vector3f *)up, (vector3f *)forward, (s_shape_carrier_contact *)output); break;
- case 2: character_physics_orient_flyer((vector3f *)forward, (vector3f *)up, (byte *)output, (long *)((byte *)physics + 0x10)); break;
- case 3: biped_ragdoll_align_to_ground((vector3f *)forward, (vector3f *)up, (s_direction_rotation_input *)output); break;
+ case 1: character_physics_orient_walker((s_shape_state *)((byte *)physics + 0x10), (vector3f *)up, (vector3f *)forward, (s_shape_carrier_contact *)movement_input); break;
+ case 2: character_physics_orient_flyer((vector3f *)forward, (vector3f *)up, (byte *)movement_input, (long *)((byte *)physics + 0x10)); break;
+ case 3: biped_ragdoll_align_to_ground((vector3f *)forward, (vector3f *)up, (s_direction_rotation_input *)movement_input); break;
  case 4: break;
  case 5: break;
  case 6: break;

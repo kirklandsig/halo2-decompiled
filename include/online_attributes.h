@@ -12,50 +12,55 @@ struct _XONLINE_ATTRIBUTE_SPEC;
 /* the types of the seven attributes of a search result, all integers */
 extern _XONLINE_ATTRIBUTE_SPEC const g_online_match_attribute_spec_table[7];
 
-/* One search parameter, as the online library expects it. attribute_id holds its type: integer, or null for a
-   parameter that is left out. */
-struct s_entry_pair
+/* An omitted search parameter has the null data type. */
+struct s_online_search_parameter
 {
-	long attribute_id;
+	long data_type;
 	long changed;
 	__int64 value;
 };
-CHECK_SIZE(s_entry_pair, 0x10);
+CHECK_SIZE(s_online_search_parameter, 0x10);
 
 /* A search always gives the playlist and the party's average level. It can also limit the lowest and
    highest levels and specify party size. Sizes 1 to 7 each have a flag and larger parties share one. */
 struct s_range_input
 {
-	long x;
-	long y;
-	bool has_min;
-	long min;
-	bool has_max;
-	long max;
-	bool has_count;
-	long count;
+	long hopper_identifier;
+	long average_level;
+	bool has_minimum_level;
+	long minimum_level;
+	bool has_maximum_level;
+	long maximum_level;
+	bool has_party_size;
+	long party_size;
 };
 
 /* one session attribute, as the online library expects it: its number and an integer */
-struct s_property_entry
+struct s_online_session_attribute
 {
 	long attribute_id;
 	long changed;
 	__int64 value;
 };
-CHECK_SIZE(s_property_entry, 0x10);
+CHECK_SIZE(s_online_session_attribute, 0x10);
 
 /* The flags mask says which party sizes fit in the session. The service gets both the full mask and
    eight separate attributes to match the search, one per low bit through bit 6 and one for any higher bit. */
 struct s_property_input
 {
-	long v0;
-	long v1;
-	long v2;
-	long v3;
-	long maximum_rating;
+	long hopper_identifier;
+	long average_level;
+	long available_slot_count;
+	long adjusted_minimum_level;
+	long maximum_level;
 	long session_age;
-	dword flags;
+	dword party_size_mask;
+};
+
+/* the seven properties of a found session */
+struct s_long7
+{
+	long v[7];
 };
 
 #endif

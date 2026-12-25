@@ -100,7 +100,7 @@ class c_link_connection_listener
 public:
 	virtual void packet_sent(long connection_index, long size, bool flag) {}
 	virtual void connection_updated(long connection_index, long value) {}
-	virtual void packet_received(long connection_index, long a, long size) {}
+	virtual void packet_received(long connection_index, long size, long delay) {}
 	virtual void connection_v03(long connection_index, bool a, bool b) {}
 	virtual void connection_v04(long connection_index) {}
 
@@ -195,12 +195,12 @@ void network_observer_send_message(s_network_observer *observer, long owner, lon
 
 /* A true result tells the sender to wait. On an established connection, the sender
    waits below 4 KiB of free stream space, or below 12 KiB for a marked message type. */
-bool network_observer_channel_ready(s_network_observer *observer, long owner, long channel_index, long message_type);
+bool network_observer_channel_must_wait(s_network_observer *observer, long owner, long channel_index, long message_type);
 void network_observer_mark_message(s_network_observer *observer, long owner, long channel_index, long message_type);
 
 /* A false result lets a peer accept a new host. It means the connection is not established
    or the last reliable send is recent and the acknowledgement timer has expired. */
-bool network_observer_channel_timed_out(s_network_observer *observer, long owner, long channel_index);
+bool network_observer_channel_is_responsive(s_network_observer *observer, long owner, long channel_index);
 
 struct s_network_session_list;
 
@@ -209,7 +209,7 @@ bool __fastcall link_connection_owner_active(s_link_connection *connection);
 /* The bandwidth estimate needs both the peak and smoothed rates in bits per second. The ratio is the
    fraction of completed measurement periods that were unconstrained. */
 bool __fastcall network_observer_get_bandwidth(
-	s_network_observer *observer, long *value4e08, real *ratio, long *value4e0c);
+	s_network_observer *observer, long *peak_bandwidth, real *ratio, long *smoothed_bandwidth);
 
 /* An unset address returns zero. Status 1 means the connection is pending and 2 means it is ready. */
 long __fastcall network_observer_channel_connect_status(s_network_observer *observer, long channel_index);

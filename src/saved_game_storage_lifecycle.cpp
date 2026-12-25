@@ -18,10 +18,10 @@ void saved_game_on_map_unload(void)
 
 // Sets the type name string list if supplied and resets the built-in files to the default profile.
 // @retail 0x2157c0
-void saved_game_initialize_for_menu(long selection)
+void saved_game_initialize_for_menu(long saved_game_type_strings)
 {
-	if (selection != NONE)
-		g_saved_game_storage_globals.type_names_index = selection;
+	if (saved_game_type_strings != NONE)
+		g_saved_game_storage_globals.type_names_index = saved_game_type_strings;
 	if (g_saved_game_storage_cache)
 	{
 		*(long *)g_saved_game_storage_cache = 0;

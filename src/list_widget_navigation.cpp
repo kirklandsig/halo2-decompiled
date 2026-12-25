@@ -51,7 +51,7 @@ void list_assign_initial_records(c_widget *widget)
 
 /* The current screen pane supplies the first list definition, or null if it has no lists. */
 // @retail 0x24bbf3
-s_list_definition *c_ui_item_list::particle_system_lookup_source_block()
+s_list_definition *c_ui_item_list::get_list_definition()
 {
 	c_ui_screen *screen = (c_ui_screen *)parent;
 	s_list_definition *result = 0;
@@ -70,7 +70,7 @@ s_list_definition *c_ui_item_list::particle_system_lookup_source_block()
 // @retail 0x24c0b3
 long c_ui_item_list::get_skin_index()
 {
-	s_list_definition *definition = particle_system_lookup_source_block();
+	s_list_definition *definition = get_list_definition();
 
 	if (definition)
 	{
@@ -83,7 +83,7 @@ long c_ui_item_list::get_skin_index()
 // @retail 0x24bd3b
 void *c_ui_item_list::get_item_animation(long index)
 {
-	s_list_definition *definition = particle_system_lookup_source_block();
+	s_list_definition *definition = get_list_definition();
 	s_sprite_placement *skin;
 
 	if (definition)
@@ -172,7 +172,7 @@ c_ui_widget *c_ui_item_list::get_focused_item()
 
 	for (widget = child; widget; widget = widget->next)
 	{
-		if (widget->is_in_window())
+		if (widget->has_focus_in_subtree())
 		{
 			break;
 		}
@@ -316,7 +316,7 @@ void list_move_selection(c_widget *widget, char direction)
 						focused = list->child;
 						if (((c_ui_list_entry *)focused)->v17())
 						{
-							list->v7(focused);
+							list->focus_first_child(focused);
 							moved = true;
 						}
 					}
@@ -327,7 +327,7 @@ void list_move_selection(c_widget *widget, char direction)
 				}
 				else
 				{
-					list->v7(list_item_step(focused, step));
+					list->focus_first_child(list_item_step(focused, step));
 					moved = true;
 				}
 			}
@@ -338,7 +338,7 @@ void list_move_selection(c_widget *widget, char direction)
 				if (datum != NONE && record_pool_next_used(list->data, datum) == NONE && list->can_wrap_focus)
 				{
 					focused = list->child;
-					list->v7(focused);
+					list->focus_first_child(focused);
 					list_assign_initial_records(widget);
 					moved = true;
 				}
@@ -358,7 +358,7 @@ void list_move_selection(c_widget *widget, char direction)
 				}
 				else
 				{
-					list->v7(list_item_step(focused, step));
+					list->focus_first_child(list_item_step(focused, step));
 					moved = true;
 				}
 			}
@@ -374,7 +374,7 @@ void list_move_selection(c_widget *widget, char direction)
 					{
 						/* Upward wrapping starts at the last filled row. */
 						focused = list->get_child(count - 1);
-						list->v7(focused);
+						list->focus_first_child(focused);
 						datum = data_last_index(list->data);
 						if (datum != NONE)
 						{
@@ -506,7 +506,7 @@ void c_ui_item_list::select_datum(long datum)
 			return;
 		}
 	}
-	v7(item);
+	focus_first_child(item);
 	assign_items(datum);
 }
 
@@ -571,21 +571,21 @@ void list_remove_item(c_ui_item_list *list, c_ui_widget *item)
 
 	list->remove_child(item);
 	list_assign_initial_records((c_widget *)list);
-	if (item->is_in_window())
+	if (item->has_focus_in_subtree())
 	{
 		if (next)
 		{
-			list->v7(next);
+			list->focus_first_child(next);
 			list_notify_focus(next, (c_widget *)list);
 		}
 		else if (previous)
 		{
-			list->v7(previous);
+			list->focus_first_child(previous);
 			list_notify_focus(previous, (c_widget *)list);
 		}
 		else
 		{
-			list->parent->v7(list);
+			list->parent->focus_first_child(list);
 		}
 	}
 }
@@ -599,8 +599,8 @@ void list_layout_items(c_ui_item_list *list, bool remove_extra)
 	s_list_definition *definition;
 	c_ui_widget *item;
 
-	list->v17();
-	definition = list->particle_system_lookup_source_block();
+	list->attach_items();
+	definition = list->get_list_definition();
 	item = list->child;
 	list->can_wrap_focus = (bool)(definition ? (definition->flags & 1) : 0);
 	list->animation_index = definition ? definition->animation_index - 1 : 0;
@@ -659,7 +659,7 @@ void list_detach_children(c_ui_item_list *list)
 
 /* The list uses this test to tell whether an item has focus. */
 // @retail 0x24c3f8
-bool c_ui_item_list::v21(c_ui_widget *item)
+bool c_ui_item_list::focus_is_on_item(c_ui_widget *item)
 {
 	return get_focused_item() == item;
 }
@@ -670,7 +670,7 @@ bool list_item_is_before_focus(c_ui_item_list *list, c_ui_widget *item)
 {
 	bool result = false;
 
-	if (!list->v21(item))
+	if (!list->focus_is_on_item(item))
 	{
 		c_ui_widget *widget = list->child;
 		c_ui_widget *focused = list->get_focused_item();

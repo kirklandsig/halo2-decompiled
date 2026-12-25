@@ -190,7 +190,7 @@ static bool objective_waits(const s_objective_thing *things, long count, long wh
 }
 
 /* whether the kind's rules let the player take the thing (the flag game's
-   v38, 0x241520): any ball, another team's flag, its own team's bomb while
+   can_pick_up_objective, 0x241520): any ball, another team's flag, its own team's bomb while
    it is not planted; the ninth slot's is everybody's */
 static bool objective_may_take(long player, const s_objective_thing *thing)
 {
@@ -214,7 +214,7 @@ static bool objective_goal(long player, real *place, bool another)
 		for (long i = 0; i < 8; i++)
 		{
 			long team = (short)g_multiplayer_match_state->name.c[i];
-			if (i != own && team != NONE && (g_multiplayer_match_state->wc >> team & 1) && objective_marker(g_ctf_objective_table->b[i], place))
+			if (i != own && team != NONE && (g_multiplayer_match_state->playing_teams >> team & 1) && objective_marker(g_ctf_objective_table->b[i], place))
 				return true;
 		}
 	return false;
@@ -222,7 +222,7 @@ static bool objective_goal(long player, real *place, bool another)
 
 /* the game's (or the round's) last seconds. A flag or a bomb that is
    carried, fought over or armed holds the clock at its last five seconds
-   (ctf_update_overtime_eligibility 0x2431a0, the flag game's v47 0x241320), and it is fought
+   (ctf_update_overtime_eligibility 0x2431a0, get_round_ticks_remaining 0x241320), and it is fought
    over while a player who could take it is near, at its home too
    (ctf_has_eligible_player_nearby 0x244300; how near is in the map's own table). So nobody
    takes one any more, who has one drops it, all stand still, and the host
@@ -649,10 +649,10 @@ static void objective_frame(void)
 			objective_members[objective_team(i)]++;
 	for (long i = 0; i < PLAYERS; i++)
 		if (datum_get_absolute_inlined(g_player_records, i))
-			objective_note(NOTE_PLAYER_SCORE + i, g_multiplayer_match_state->scores.players[i].score);
+			objective_note(NOTE_PLAYER_SCORE + i, g_multiplayer_match_state->score_view.players[i].round_score);
 	for (long i = 0; objective_teams && i < 8; i++)
-		if (g_multiplayer_match_state->wc >> i & 1)
-			objective_note(NOTE_TEAM_SCORE + i, g_multiplayer_match_state->scores.teams[i].score);
+		if (g_multiplayer_match_state->playing_teams >> i & 1)
+			objective_note(NOTE_TEAM_SCORE + i, g_multiplayer_match_state->score_view.teams[i].round_score);
 	if (objective_carries_things())
 	{
 		s_objective_thing *things;
@@ -706,7 +706,7 @@ static void objective_frame(void)
 static void objective_take_teams(void)
 {
 	static bool done;
-	byte *data = network_session_interface_get_data_4db0();
+	byte *data = network_session_interface_get_game_variant();
 	if (done || !objective_teams || !data || !(data[0x48] & 1))
 		return;
 	done = true;

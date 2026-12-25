@@ -70,7 +70,7 @@ c_ui_widget *widget_add_model(c_ui_widget *parent, s_model_block *definition)
 
 // Each copy of a group shares the same definition. Its index selects a cell in the group's grid.
 // @retail 0x22fa7d
-c_widget_group *screen_add_widget_group(c_ui_screen *screen, long index, s_widget_block_18 *definition)
+c_widget_group *screen_add_widget_group(c_ui_screen *screen, long index, s_widget_grid_block *definition)
 {
 	c_widget_group *widget = new c_widget_group(index, definition);
 
@@ -103,7 +103,7 @@ void screen_remove_pane_widgets(c_ui_screen *screen)
 			(widget->type != 6 || widget != &screen->title && widget != &screen->subtitle))
 		{
 			screen->remove_child(widget);
-			widget->v2();
+			widget->dispose();
 			if (widget->is_heap_allocated)
 			{
 				widget->~c_ui_widget();
@@ -139,9 +139,9 @@ void __stdcall screen_build_pane_widgets(c_ui_screen *screen)
 				bitmap->definition_index = (short)i;
 			}
 		}
-		for (i = 0; i < pane->block_24_count; i++)
+		for (i = 0; i < pane->emblem_count; i++)
 		{
-			c_ui_widget *widget = widget_add_emblem(screen, &pane->blocks_24[i]);
+			c_ui_widget *widget = widget_add_emblem(screen, &pane->emblems[i]);
 
 			if (widget)
 			{
@@ -152,9 +152,9 @@ void __stdcall screen_build_pane_widgets(c_ui_screen *screen)
 				widget->definition_index = (short)i;
 			}
 		}
-		for (i = 0; i < pane->block_18_count; i++)
+		for (i = 0; i < pane->widget_grid_count; i++)
 		{
-			s_widget_block_18 *block = &pane->blocks_18[i];
+			s_widget_grid_block *block = &pane->widget_grids[i];
 			long j;
 
 			for (j = 0; j < block->count; j++)
@@ -446,7 +446,7 @@ void c_ui_screen::build(s_screen_layout *layout)
 		/* A count of NONE tells the builder to use the pane definitions for the control counts. */
 		bool rebuild = layout->count == NONE;
 
-		ignores_overlying_windows = TEST_FIELD_BIT(definition->ignores_overlying_windows);
+		ignores_underlying_windows = TEST_FIELD_BIT(definition->ignores_underlying_windows);
 		if (definition->pane_count > 0)
 		{
 			s_screen_pane *first_pane = definition->panes;

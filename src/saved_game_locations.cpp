@@ -13,17 +13,6 @@
 #include "saved_game_profile_references.h"
 #include "record_pool.h"
 
-struct s_profile_location_bytes
-{
-	byte data[0x40];
-};
-
-struct s_profile_location_table
-{
-	long count;
-	s_profile_location_bytes entries[0x1000];
-};
-
 void *g_saved_game_storage_cache;
 
 /* Bits 22 through 30 hold the cache generation. Bit 21 marks a built-in file.
@@ -169,12 +158,12 @@ bool saved_game_file_get_location(long file_index, void *location)
 		{
 			long unit = (file_index >> 4) & 0xf;
 			long index = (file_index >> 8) & 0x1fff;
-			s_profile_location_table *table = (s_profile_location_table *)((byte *)files + 0xbef8) + unit;
+			s_saved_game_location_table *table = (s_saved_game_location_table *)((byte *)files + 0xbef8) + unit;
 			long count = table->count;
 			long bounded_index = index < 0 ? 0 : index > count - 1 ? count - 1 : index;
 			if (bounded_index == index)
 			{
-				*(s_profile_location_bytes *)location = table->entries[index];
+				*(s_saved_game_file_location *)location = table->entries[index];
 				result = true;
 			}
 		}
@@ -187,7 +176,7 @@ bool saved_game_file_get_location(long file_index, void *location)
 			long cached_index = (long)g_saved_game_storage_globals.table.entries[i].file_index;
 			if (cached_index != NONE && cached_index == file_index)
 			{
-				*(s_profile_location_bytes *)location = *(s_profile_location_bytes *)g_saved_game_storage_globals.table.entries[i].location;
+				*(s_saved_game_file_location *)location = *(s_saved_game_file_location *)g_saved_game_storage_globals.table.entries[i].location;
 				result = true;
 				break;
 			}
@@ -196,7 +185,6 @@ bool saved_game_file_get_location(long file_index, void *location)
 	return result;
 }
 
-struct s_saved_game_file_location;
 
 // While a file is locked, only a different thread can update its location, and other files are blocked.
 // Updating a retained location leaves the return value false.
@@ -213,12 +201,12 @@ bool saved_game_file_set_location(long file_index, s_saved_game_file_location *l
 		{
 			long unit = (*index_reference >> 4) & 0xf;
 			long index = (*index_reference >> 8) & 0x1fff;
-			s_profile_location_table *table = (s_profile_location_table *)((byte *)files + 0xbef8) + unit;
+			s_saved_game_location_table *table = (s_saved_game_location_table *)((byte *)files + 0xbef8) + unit;
 			long count = table->count;
 			long bounded_index = index < 0 ? 0 : index > count - 1 ? count - 1 : index;
 			if (bounded_index == index)
 			{
-				table->entries[index] = *(s_profile_location_bytes const *)location;
+				table->entries[index] = *(s_saved_game_file_location const *)location;
 				result = true;
 			}
 		}
@@ -230,7 +218,7 @@ bool saved_game_file_set_location(long file_index, s_saved_game_file_location *l
 				long cached_index = (long)g_saved_game_storage_globals.table.entries[i].file_index;
 				if (cached_index != NONE && cached_index == *index_reference)
 				{
-					*(s_profile_location_bytes *)g_saved_game_storage_globals.table.entries[i].location = *(s_profile_location_bytes const *)location;
+					*(s_saved_game_file_location *)g_saved_game_storage_globals.table.entries[i].location = *(s_saved_game_file_location const *)location;
 					break;
 				}
 			}

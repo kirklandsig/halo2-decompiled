@@ -14,13 +14,13 @@ class c_y_menu_player_selected_list : public c_ui_item_list
 public:
 	c_y_menu_player_selected_list(word user_flags);
 
-	virtual void v1();
-	virtual void v3();
+	virtual void initialize();
+	virtual void update_tree();
 	/* the original shares the code of c_legalese_acceptance_list here */
 	virtual void *get_item_data() { return items; }
 	/* the original shares the code of c_profile_select_list here */
 	virtual long get_item_count() { return 6; }
-	virtual void v20(c_ui_widget *item, long unused);
+	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 

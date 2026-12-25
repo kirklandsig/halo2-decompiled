@@ -58,10 +58,10 @@ struct s_matchmaking_hopper_teams
 
 /* The user interface reads the current language's text for hopper_name and hopper_description.
    The description path is multiplayer\matchmaking_hopper_descriptions. */
-struct s_surface_description
+struct s_matchmaking_hopper
 {
 	long type;
-	/* In game_variant_get_map_status, 0 means unchecked or no hopper selected (NONE).
+	/* In matchmaking_hopper_get_map_status, 0 means unchecked or no hopper selected (NONE).
 	   A result of 1 means all maps are present, 2 means a map is missing or the list is unreadable
 	   and 3 means the hopper is invalid. */
 	long map_status;
@@ -70,8 +70,8 @@ struct s_surface_description
 	char descriptions[k_matchmaking_hopper_language_count][0x80];
 	/* Each rating from 0 to 127 indexes the highest rating it can match. */
 	char highest_matched_rating[k_matchmaking_hopper_rating_count];
-	long field_59c; /* The host adds extra time to this gathering limit in milliseconds. */
-	long field_5a0; /* Built-in hoppers scale their start delays from this maximum in milliseconds. */
+	long gather_time_limit_milliseconds; /* The host adds extra time to this gathering limit in milliseconds. */
+	long maximum_start_delay_milliseconds; /* Built-in hoppers scale their start delays from this maximum in milliseconds. */
 	/* Entry zero is the delay in milliseconds for one player. A full game has no delay.
 	   A delay of 0x7fffffff rules out a start with that many players. */
 	long start_delays[k_matchmaking_hopper_maximum_players];
@@ -85,7 +85,6 @@ struct s_surface_description
 		s_matchmaking_hopper_teams teams;
 	};
 };
-typedef s_surface_description s_matchmaking_hopper;
 
 CHECK_SIZE(s_matchmaking_hopper_players, 0x8);
 CHECK_SIZE(s_matchmaking_hopper_teams, 0x28);
@@ -96,7 +95,7 @@ CHECK_OFFSET(s_matchmaking_hopper, required_level, 0x5e4);
 
 /* Sign-in starts the hopper file request. The fields through size occupy the first 0x2c bytes
    of s_pending_message_header. Here count holds the request kind and flag 0x2 marks the hoppers as loaded. */
-struct s_game_variant_globals
+struct s_matchmaking_hopper_request
 {
 	dword unknown0;
 	dword flags;
@@ -111,11 +110,11 @@ struct s_game_variant_globals
 	long capacity;
 };
 
-extern s_game_variant_globals g_matchmaking_hopper_request;
-extern s_surface_description g_matchmaking_hoppers[16];
+extern s_matchmaking_hopper_request g_matchmaking_hopper_request;
+extern s_matchmaking_hopper g_matchmaking_hoppers[16];
 
-s_surface_description *matchmaking_hopper_get(long index);
-bool matchmaking_hopper_is_valid(s_surface_description *hopper);
+s_matchmaking_hopper *matchmaking_hopper_get(long index);
+bool matchmaking_hopper_is_valid(s_matchmaking_hopper *hopper);
 
 static inline bool matchmaking_hoppers_available(void)
 {
@@ -136,9 +135,9 @@ static inline bool matchmaking_hopper_valid(long index)
 /* Rating updates, statistics and identifier searches use this inline form of matchmaking_hopper_get.
    The player level calculation in matchmaking_session_rate_players uses it for the same lookup
    as session_summary_get_player_value. */
-static inline s_surface_description *matchmaking_hopper_at(long index)
+static inline s_matchmaking_hopper *matchmaking_hopper_at(long index)
 {
-	s_surface_description *result = NULL;
+	s_matchmaking_hopper *result = NULL;
 
 	if (matchmaking_hopper_valid(index))
 	{

@@ -9,12 +9,10 @@
 
 // @flags /O2 /Gr
 
-class c_location_record
+class c_location_record : public s_saved_game_file_location
 {
 public:
 	c_location_record();
-	char path[0x14];
-	word name[0x16];
 };
 
 struct s_location_storage_table

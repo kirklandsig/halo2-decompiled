@@ -1,0 +1,186 @@
+#ifndef WEATHER_PARTICLES_H
+#define WEATHER_PARTICLES_H
+
+#include "base_definitions.h"
+#include "layout_checks.h"
+#include "real_math_types.h"
+#include "geometry_cache.h"
+
+/* A weather particle has a vertex, which is drawn, and a motion. lifetime is not a time: the force on a
+   particle is divided by it, as by a mass. age is in seconds, or -1 for a particle that is not in use. The
+   jitters run from -1 to 1 and vary the wind. */
+struct s_weather_particle_vertex
+{
+    point3f position;
+    real size;
+    dword color;
+};
+CHECK_SIZE(s_weather_particle_vertex, 0x14);
+CHECK_OFFSET(s_weather_particle_vertex, position, 0x0);
+CHECK_OFFSET(s_weather_particle_vertex, size, 0xc);
+CHECK_OFFSET(s_weather_particle_vertex, color, 0x10);
+
+struct s_weather_particle_motion
+{
+    vector3f velocity;
+    real jitter_x, jitter_y, jitter_z;
+    real lifetime, age;
+};
+CHECK_SIZE(s_weather_particle_motion, 0x20);
+CHECK_OFFSET(s_weather_particle_motion, velocity, 0x0);
+CHECK_OFFSET(s_weather_particle_motion, jitter_x, 0xc);
+CHECK_OFFSET(s_weather_particle_motion, jitter_y, 0x10);
+CHECK_OFFSET(s_weather_particle_motion, jitter_z, 0x14);
+CHECK_OFFSET(s_weather_particle_motion, lifetime, 0x18);
+CHECK_OFFSET(s_weather_particle_motion, age, 0x1c);
+
+struct s_weather_particle_block
+{
+    long count;
+    s_weather_particle_vertex *vertices;
+    long unknown08;
+    s_weather_particle_motion *particles;
+};
+CHECK_SIZE(s_weather_particle_block, 0x10);
+CHECK_OFFSET(s_weather_particle_block, count, 0x0);
+CHECK_OFFSET(s_weather_particle_block, vertices, 0x4);
+CHECK_OFFSET(s_weather_particle_block, particles, 0xc);
+
+struct s_weather_particle_extent
+{
+	real width;
+	real height;
+	real depth;
+	real exclusion;
+};
+CHECK_SIZE(s_weather_particle_extent, 0x10);
+CHECK_OFFSET(s_weather_particle_extent, width, 0x0);
+CHECK_OFFSET(s_weather_particle_extent, height, 0x4);
+CHECK_OFFSET(s_weather_particle_extent, depth, 0x8);
+CHECK_OFFSET(s_weather_particle_extent, exclusion, 0xc);
+
+struct s_weather_particle_volume
+{
+	byte unknown00[0x4];
+	long bitmap_index;
+	s_weather_particle_extent extent;
+	real maximum_speed;
+	real minimum_lifetime;
+	real maximum_lifetime;
+	real minimum_size;
+	real maximum_size;
+	byte unknown2c[0x4];
+	vector3f initial_velocity;
+	byte unknown3c[0x4];
+	s_geometry_block_info geometry;
+	long block_count;
+	s_weather_particle_block *blocks;
+	short type;
+	byte unknown6e[0x2];
+	real first_alpha;
+	real second_alpha;
+	real trail_length;
+	real width;
+	real elapsed;
+	byte unknown84[0x2];
+	byte initialized;
+	byte unknown87[0x1];
+	real unknown88;
+};
+CHECK_SIZE(s_weather_particle_volume, 0x8c);
+CHECK_OFFSET(s_weather_particle_volume, bitmap_index, 0x4);
+CHECK_OFFSET(s_weather_particle_volume, extent, 0x8);
+CHECK_OFFSET(s_weather_particle_volume, maximum_speed, 0x18);
+CHECK_OFFSET(s_weather_particle_volume, minimum_lifetime, 0x1c);
+CHECK_OFFSET(s_weather_particle_volume, maximum_lifetime, 0x20);
+CHECK_OFFSET(s_weather_particle_volume, minimum_size, 0x24);
+CHECK_OFFSET(s_weather_particle_volume, maximum_size, 0x28);
+CHECK_OFFSET(s_weather_particle_volume, initial_velocity, 0x30);
+CHECK_OFFSET(s_weather_particle_volume, geometry, 0x40);
+CHECK_OFFSET(s_weather_particle_volume, block_count, 0x64);
+CHECK_OFFSET(s_weather_particle_volume, blocks, 0x68);
+CHECK_OFFSET(s_weather_particle_volume, type, 0x6c);
+CHECK_OFFSET(s_weather_particle_volume, first_alpha, 0x70);
+CHECK_OFFSET(s_weather_particle_volume, second_alpha, 0x74);
+CHECK_OFFSET(s_weather_particle_volume, trail_length, 0x78);
+CHECK_OFFSET(s_weather_particle_volume, width, 0x7c);
+CHECK_OFFSET(s_weather_particle_volume, elapsed, 0x80);
+CHECK_OFFSET(s_weather_particle_volume, initialized, 0x86);
+CHECK_OFFSET(s_weather_particle_volume, unknown88, 0x88);
+
+struct s_motion_state_groups
+{
+	long count;
+	byte *entries;
+	long large_count;
+	byte *large_entries;
+};
+CHECK_SIZE(s_motion_state_groups, 0x10);
+CHECK_OFFSET(s_motion_state_groups, count, 0x0);
+CHECK_OFFSET(s_motion_state_groups, entries, 0x4);
+CHECK_OFFSET(s_motion_state_groups, large_count, 0x8);
+CHECK_OFFSET(s_motion_state_groups, large_entries, 0xc);
+
+struct s_vector_perturbation
+{
+	dword unknown00;
+	vector3f direction;
+	real speed_spread;
+	real speed_minimum;
+	real speed_maximum;
+	real speed_fraction;
+	vector3f velocity;
+	vector3f base_direction;
+	real direction_spread;
+	real magnitude_spread;
+	dword unknown40;
+	real magnitude;
+	real direction_scale;
+	real first_fraction;
+	real second_fraction;
+	real magnitude_fraction;
+	vector3f first_axis;
+	vector3f second_axis;
+	vector3f perturbation;
+	real step_scale;
+	vector3f jitter_force;
+	real gravity;
+	byte unknown90[8];
+	real step;
+};
+CHECK_SIZE(s_vector_perturbation, 0x9c);
+CHECK_OFFSET(s_vector_perturbation, direction, 0x4);
+CHECK_OFFSET(s_vector_perturbation, speed_spread, 0x10);
+CHECK_OFFSET(s_vector_perturbation, speed_minimum, 0x14);
+CHECK_OFFSET(s_vector_perturbation, speed_maximum, 0x18);
+CHECK_OFFSET(s_vector_perturbation, speed_fraction, 0x1c);
+CHECK_OFFSET(s_vector_perturbation, velocity, 0x20);
+CHECK_OFFSET(s_vector_perturbation, base_direction, 0x2c);
+CHECK_OFFSET(s_vector_perturbation, direction_spread, 0x38);
+CHECK_OFFSET(s_vector_perturbation, magnitude_spread, 0x3c);
+CHECK_OFFSET(s_vector_perturbation, magnitude, 0x44);
+CHECK_OFFSET(s_vector_perturbation, direction_scale, 0x48);
+CHECK_OFFSET(s_vector_perturbation, first_fraction, 0x4c);
+CHECK_OFFSET(s_vector_perturbation, second_fraction, 0x50);
+CHECK_OFFSET(s_vector_perturbation, magnitude_fraction, 0x54);
+CHECK_OFFSET(s_vector_perturbation, first_axis, 0x58);
+CHECK_OFFSET(s_vector_perturbation, second_axis, 0x64);
+CHECK_OFFSET(s_vector_perturbation, perturbation, 0x70);
+CHECK_OFFSET(s_vector_perturbation, step_scale, 0x7c);
+CHECK_OFFSET(s_vector_perturbation, jitter_force, 0x80);
+CHECK_OFFSET(s_vector_perturbation, gravity, 0x8c);
+CHECK_OFFSET(s_vector_perturbation, step, 0x98);
+
+/* A weather definition groups particle volumes and fog layers with the wind that moves them. */
+struct s_motion_definition
+{
+    s_motion_state_groups groups;
+    s_vector_perturbation wind;
+    real fade_distance;
+};
+CHECK_SIZE(s_motion_definition, 0xb0);
+CHECK_OFFSET(s_motion_definition, groups, 0x0);
+CHECK_OFFSET(s_motion_definition, wind, 0x10);
+CHECK_OFFSET(s_motion_definition, fade_distance, 0xac);
+
+#endif

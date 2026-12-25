@@ -78,7 +78,7 @@ struct s_sensor_object
 	byte unknownc2[0x10a - 0xc2];
 	word flags10a_0 : 1;
 	word flags10a_1 : 1;
-	word is_body_depleted : 1;
+	word body_depleted : 1;
 	word : 13;
 	byte unknown10c[0x12c - 0x10c];
 	union
@@ -442,7 +442,7 @@ bool motion_sensor_object_valid(long object_index)
 		if (TEST_FIELD_BIT(SENSOR_DEFINITION(object->definition_index)->is_hidden_from_sensor))
 			goto done;
 	}
-	if (!TEST_FIELD_BIT(object->is_body_depleted))
+	if (!TEST_FIELD_BIT(object->body_depleted))
 		result = true;
 done:
 	return result;

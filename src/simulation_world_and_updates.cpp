@@ -146,7 +146,7 @@ long simulation_get_connection_stage(void)
 
 struct s_simulation_controller;
 void simulation_controller_initialize(s_simulation_controller *controller, c_simulation_world_state *world,
-	long field_00, long field_04, long field_08, const t_player_key *key, const s_machine_address *machine);
+	long player_index, long game_player_index, long control_mode, const t_player_key *key, const s_machine_address *machine);
 
 // Gets the delay, packet rate, received rate and loss measured on the channel of the view, in the units of
 // s_player_connection_statistics.
@@ -374,6 +374,7 @@ void simulation_world_remove_player(c_simulation_world_state *world, long player
 
 	s_view_iterator iterator;
 	c_simulation_view *view;
+	// Types 1 and 2 are synchronous and 3 and 4 distributed, with clients 1 and 3 (0xa) and hosts 2 and 4 (0x14).
 	iterator.mask = 0x14;
 	iterator.index = 0;
 	while (world_next_view(world, &iterator, &view))
@@ -576,7 +577,7 @@ bool simulation_world_update_queue_push(c_simulation_world_state *world, const s
 		world->block_count++;
 		world->last_block = block;
 		block->data = *data;
-		world->last_queued_update = data->size;
+		world->last_queued_update = data->tick_sequence;
 		result = true;
 	}
 	return result;
@@ -651,7 +652,7 @@ c_simulation_view *simulation_world_find_view_by_address(c_simulation_world_stat
 
 // Looks up a view by its link connection index. The observer channel has a separate index.
 // @retail 0x6adc0
-c_simulation_view *simulation_world_find_view_by_channel(c_simulation_world_state *world, long value)
+c_simulation_view *simulation_world_find_view_by_connection(c_simulation_world_state *world, long connection_index)
 {
 	s_view_iterator iterator;
 	c_simulation_view *view;
@@ -660,7 +661,7 @@ c_simulation_view *simulation_world_find_view_by_channel(c_simulation_world_stat
 	c_simulation_view *result = 0;
 	while (world_next_view(world, &iterator, &view))
 	{
-		if (view->connection_index == value)
+		if (view->connection_index == connection_index)
 		{
 			result = view;
 			break;
@@ -1209,7 +1210,7 @@ long simulation_world_ticks_until_stall(c_simulation_world_state *world)
 		iterator.mask = 4;
 		iterator.index = 0;
 		while (world_next_view(world, &iterator, &view))
-			view->set_unknown88(view == stalled);
+			view->set_stalling(view == stalled);
 	}
 	return result;
 }
@@ -1397,9 +1398,9 @@ bool simulation_world_queue_block(c_simulation_world_state *world, const s_simul
 
 	if (world_receiving_join_data(world))
 		goto invalid;
-	if (expected > data->size)
+	if (expected > data->tick_sequence)
 		goto done;
-	if (data->size != expected)
+	if (data->tick_sequence != expected)
 		goto invalid;
 	if (world->connection_state == 4 || world->is_catching_up)
 		goto valid;
@@ -1870,10 +1871,7 @@ void simulation_distribute_tick_update(byte *block)
  SIMULATION_WORLD->expected_tick_sequence = *(long *)block + 1;
 }
 
-struct c_entry_table
-{
- void reset_entries();
-};
+#include "simulation_entity_table.h"
 
 struct s_world_disposal_state
 {
@@ -1923,7 +1921,7 @@ void __stdcall simulation_world_dispose(c_simulation_world_state *world)
   messages->definitions = 0;
   messages->initialized = false;
   s_world_disposal_state *entities = (s_world_disposal_state *)((byte *)world->distribution + 0x2098);
-  ((c_entry_table *)entities)->reset_entries();
+  ((c_simulation_entity_database *)entities)->reset_entries();
   *(long *)entities->owner = 0;
   entities->initialized = false;
   entities->world = 0;
@@ -2214,7 +2212,7 @@ void simulation_world_fill_tick_update(c_simulation_world_state *world, s_simula
 	byte *data = (byte *)block;
 	if (world->state != 3)
 	{
-		block->size = world->expected_tick_sequence;
+		block->tick_sequence = world->expected_tick_sequence;
 		*(long *)(data + 0x4040) = g_game_time_globals->game_time;
 		bool *valid = (bool *)(data + 0xdd0);
 		s_simulation_watcher_state *state = (s_simulation_watcher_state *)(data + 0xdd4);
@@ -2249,7 +2247,7 @@ void simulation_get_next_tick_update(s_simulation_block_data *block)
 		!((world->state == 3 || world->state == 5) && world->is_out_of_sync))
 	{
 		byte *data = (byte *)block;
-		if (block->size != world->expected_tick_sequence || *(long *)(data + 0x4040) != g_game_time_globals->game_time ||
+		if (block->tick_sequence != world->expected_tick_sequence || *(long *)(data + 0x4040) != g_game_time_globals->game_time ||
 			*(dword *)(data + 0x4044) != g_random_seeds->deterministic_seed)
 			world->is_out_of_sync = true;
 	}

@@ -36,9 +36,9 @@ const char *online_message_get_sender(s_named_entry *entry)
 // Fills the game's record of a message from the service's summary. The nine low flags are copied as they are,
 // any of the top eight sets bit 9, and the type of the message becomes one of the bits 10 to 16.
 // @retail 0x8ebd0
-void online_message_entry_from_summary(s_entry_source *source, s_entry *entry)
+void online_message_entry_from_summary(s_online_message_service_summary *source, s_online_message_entry *entry)
 {
-	memset(entry, 0, sizeof(s_entry));
+	memset(entry, 0, sizeof(s_online_message_entry));
 	*(s_entry_header *)entry = *(s_entry_header *)source;
 	char *name = entry->name;
 	strncpy(name, source->name, 0x10);

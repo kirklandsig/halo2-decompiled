@@ -44,7 +44,7 @@ bool __stdcall garbage_create(long object_index, long creation_argument1, long c
 {
 	s_garbage_object_view *garbage =
 		((s_garbage_header_view *)g_object_headers->data)[object_index & 0xffff].object;
-	object_list_update(object_index, true, 0);
+	object_garbage_update(object_index, true, 0);
 	dword *flags = &garbage->object_flag_bits;
 	*flags |= 0x20000;
 	real sample = random_next_real(&g_random_seeds->deterministic_seed, NULL, 0);

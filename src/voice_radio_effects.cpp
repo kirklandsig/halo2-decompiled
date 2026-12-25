@@ -32,7 +32,7 @@ struct s_sound_label_play
 };
 
 /* the controller of a session player, or NONE */
-long voice_get_player_unknown14(long index);
+long voice_get_player_controller_index(long index);
 
 /* The multiplayer globals supply sound 0 for the start of a transmission, 1 for the end and 2 for
    a transmission cut short by death. */
@@ -82,7 +82,7 @@ static inline bool voice_available(void)
 // @retail 0x57530
 void c_voice_observer::play_sound(long player_index, long tag_index)
 {
-	long controller_index = voice_get_player_unknown14(player_index);
+	long controller_index = voice_get_player_controller_index(player_index);
 
 	if (controller_index != NONE)
 	{
@@ -97,7 +97,7 @@ void c_voice_observer::play_sound(long player_index, long tag_index)
 			if (state != 1 && (mask & (1 << player_index)))
 			{
 				long label;
-				long index = voice_get_player_unknown14(player_index);
+				long index = voice_get_player_controller_index(player_index);
 				if (index == NONE)
 					return;
 				switch (index)
@@ -233,7 +233,7 @@ void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer)
 			{
 				if ((mask & (1 << local)) && (local_mask & (1 << local)) &&
 					voice_player_is_in_world(local) && voice_players_on_same_side(local, player) &&
-					!voice_test_mute_mask(local, player) && !voice_test_mute_mask(player, local))
+					!voice_player_is_muted(local, player) && !voice_player_is_muted(player, local))
 					observer->play_radio_effect(local, 2);
 			}
 			observer->recent_times[player] = 0;

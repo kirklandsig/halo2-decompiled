@@ -3,6 +3,7 @@
    areas and of the dynamic sets are candidates, and the fallback to the position the actor already has.
    firing_position_selection.cpp chooses among the candidates. */
 
+#include "scenario_squads.h"
 #include "base_definitions.h"
 #include "squads.h"
 #include "actor_datum.h"
@@ -291,25 +292,7 @@ bool firing_position_is_eligible(s_reference_filter_view const *filter, long act
 
 /* Bit 0 marks a vehicle area. With a search context, bit 1 limits the area to actors outside vehicles
    whose search requires or allows perches. */
-struct s_candidate_range
-{
-    byte unknown00[0x20];
-    dword flags;
-    byte unknown24[0x38 - 0x24];
-    short first;
-    short count;
-    byte unknown3c[0x88 - 0x3c];
-};
-
 /* a zone of the scenario (0x38 bytes) */
-struct s_candidate_block
-{
-    byte unknown00[0x24];
-    short structure_index;
-    byte unknown26[0xe];
-    s_candidate_range *ranges;
-};
-
 // Adds eligible positions from a matching area in the loaded structure and returns the new total.
 // Order type 1 marks search areas and type 2 marks preferred areas. Searches that use flight paths
 // also collect the area's flight points.
@@ -428,24 +411,6 @@ struct s_squad_iterator
 };
 
 /* a firing position of a zone (0x20 bytes) */
-struct s_candidate_position
-{
-    s_path_node_position point;
-    byte unknown10[4];
-    long sector;
-    byte unknown18[8];
-};
-
-/* the same zone as s_candidate_block, with its positions */
-struct s_candidate_positions_block
-{
-    byte unknown00[0x28];
-    long count;
-    s_candidate_position *positions;
-    long range_count;
-    s_candidate_range *ranges;
-};
-
 // Tells whether the areas of the actor's squad hold a firing position within radius of the point. If
 // path_distance is above 0, the path there must be shorter than that. For a flying actor there must be a
 // clear flight instead, from 0.1 units above the point.
@@ -482,7 +447,7 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
         squad_begin_area_search(&iterator, (short)actor->squad_index, 15, actor->vehicle_index != NONE);
         while (!result && squad_find_next_area(&iterator) != NONE)
         {
-            s_candidate_positions_block *block = &(g_scenario->position_zones)[(word)iterator.palette_index];
+            s_candidate_block *block = &(g_scenario->candidate_zones)[(word)iterator.palette_index];
             s_candidate_range *range = &block->ranges[iterator.current];
             for (short index = range->first; index < range->first + range->count; ++index)
             {
@@ -543,20 +508,6 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
 }
 
 /* an area that the squad's orders name */
-struct s_candidate_range_reference
-{
-    word type;
-    word unknown02;
-    short block_index;
-    short range_index;
-};
-
-struct s_candidate_range_list
-{
-    long count;
-    s_candidate_range_reference *entries;
-};
-
 // Uses the squad's target areas, or follows its orders, which can refer to another squad.
 // Without a target or orders, it tries the starting zone and returns false even if it adds positions.
 // The parameters are read through pointers to match the original's code.
@@ -585,17 +536,17 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
     }
     else if (squad->order_index != NONE)
     {
-        byte *definition = g_scenario->order_data + squad->order_index * 0x7c;
-        if ((*(byte *)(definition + 0x24) & 0x20) && *(short *)(definition + 0x4e) != NONE)
+        s_scenario_order *definition = (s_scenario_order *)(g_scenario->order_data + squad->order_index * 0x7c);
+        if ((definition->low_flags & 0x20) && definition->area_squad_index != NONE)
         {
-            result = firing_position_collect_squad_candidates(*actor_reference, *(short *)(definition + 0x4e),
+            result = firing_position_collect_squad_candidates(*actor_reference, definition->area_squad_index,
                 *entries_reference, *count_reference, *maximum_reference, *search_reference);
         }
         else
         {
             s_actor_view *actor = actor_get(*actor_reference);
-            s_candidate_range_list *list = squad->alternate_areas ? (s_candidate_range_list *)(definition + 0x5c) :
-                (s_candidate_range_list *)(definition + 0x54);
+            s_candidate_range_list *list = squad->alternate_areas ? (s_candidate_range_list *)((byte *)definition + 0x5c) :
+                (s_candidate_range_list *)((byte *)definition + 0x54);
             result = true;
             // Always include preferred areas (2). Include search areas (1) while the actor uses them.
             // Only omit default areas (0) if requested and the list contains a preferred area.
@@ -607,10 +558,10 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
                 bool found = false;
                 for (short index = 0; index < list->count; ++index)
                 {
-                    s_candidate_range_reference *reference = !squad->alternate_areas ?
-                        &((s_candidate_range_list *)(definition + 0x54))->entries[index] :
-                        &((s_candidate_range_list *)(definition + 0x5c))->entries[index];
-                    if (reference->type == 2)
+                    s_squad_selection *reference = !squad->alternate_areas ?
+                        &definition->areas.entries[index] :
+                        &definition->alternate_areas.entries[index];
+                    if (reference->unsigned_type == 2)
                     {
                         found = true;
                         break;
@@ -621,20 +572,19 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
             if (*search_reference) *(short *)((byte *)*search_reference + 0x69e) = flags;
             for (short index = 0; index < list->count; ++index)
             {
-                s_candidate_range_reference *reference = !squad->alternate_areas ?
-                    &((s_candidate_range_list *)(definition + 0x54))->entries[index] :
-                    &((s_candidate_range_list *)(definition + 0x5c))->entries[index];
-                word type = reference->type;
+                s_squad_selection *reference = !squad->alternate_areas ?
+                    &definition->areas.entries[index] :
+                    &definition->alternate_areas.entries[index];
+                word type = reference->unsigned_type;
                 if (flags & (1 << type))
-                    firing_position_add_area_candidates(*actor_reference, reference->block_index, reference->range_index,
+                    firing_position_add_area_candidates(*actor_reference, reference->palette_index, reference->entry_index,
                         *entries_reference, *count_reference, *maximum_reference, *search_reference, (short)type);
             }
         }
     }
     else
     {
-        short block_index = *(short *)(g_scenario->squad_data +
-            (*squad_reference & 0xffff) * 0x74 + 0x38);
+        short block_index = g_scenario->squads[*squad_reference & 0xffff].starting_zone;
         if (block_index != NONE)
         {
             s_candidate_block *block = &(g_scenario->candidate_zones)[(word)block_index];
@@ -667,9 +617,9 @@ short __stdcall firing_position_collect_candidates(long actor_index, s_firing_po
             short order_index = squad->order_index;
             if (order_index != NONE && !*((bool *)actor + 0x3c))
             {
-                byte *definition = g_scenario->order_data + order_index * 0x7c;
-                dword flags = *(dword *)(definition + 0x24);
-                if (((flags & 0x10) || ((flags & 0x20) && *(short *)(definition + 0x4e) != NONE)) &&
+                s_scenario_order *definition = (s_scenario_order *)(g_scenario->order_data + order_index * 0x7c);
+                dword flags = definition->flags;
+                if (((flags & 0x10) || ((flags & 0x20) && definition->area_squad_index != NONE)) &&
                     squad->target_object_index != NONE)
                     goto done;
             }

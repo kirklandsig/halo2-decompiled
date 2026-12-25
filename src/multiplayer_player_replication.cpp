@@ -18,7 +18,7 @@ struct s_replicated_player_state
 	byte field_19;
 	short remaining_life_count;
 	long betrayer_slot_index;
-	word respawn_time;
+	word respawn_seconds;
 	bool has_vehicle_entry_ban;
 	bool is_active_in_game;
 	bool is_sitting_out;
@@ -37,20 +37,20 @@ struct s_player_update_source
 	word : 1;
 	byte field_4[0x16c - 4];
 	long teleporter_block_ticks;
-	long respawn_time;
+	long respawn_seconds;
 	byte field_174[0x19c - 0x174];
 	real speed_scale;
 	byte field_1a0[0x1ac - 0x1a0];
 	short remaining_life_count;
 	byte field_1ae[2];
-	long last_betrayer_index;
+	long betrayer_player_index;
 };
 
 // The mask selects fields to check and returns the fields written. An empty slot clears it.
 // Bit 0 always includes the death marker when requested, even if its values are unchanged.
-// On receipt, v19 restarts the marker timer on the client.
+// On receipt, apply_player_update restarts the marker timer on the client.
 // @retail 0x24de80
-void c_game_engine::v18(short player_slot, dword *mask, long state_size, s_replicated_player_state *state)
+void c_game_engine::build_player_update(short player_slot, dword *mask, long state_size, s_replicated_player_state *state)
 {
 	long slot = player_slot;
 	s_player_update_source *player = 0;
@@ -65,13 +65,13 @@ void c_game_engine::v18(short player_slot, dword *mask, long state_size, s_repli
 	{
 		long player_index = data_datum_index(g_player_records, slot);
 		real speed_multiplier = player->speed_scale;
-		byte marker_action = g_multiplayer_match_state->players[slot].marker_state;
+		byte marker_action = g_multiplayer_match_state->players[slot].waypoint_action;
 		long marker_ticks = (short)g_multiplayer_match_state->players[slot].death_marker_duration_ticks;
-		point3f marker_position = g_multiplayer_match_state->players[slot].v;
+		point3f marker_position = g_multiplayer_match_state->players[slot].death_position;
 		bool blocks_teleporter = player->teleporter_block_ticks > 0;
 		short lives_left = player->remaining_life_count;
 		// Only the slot travels with the update. The client supplies its own record identifier.
-		long betrayer_slot = player->last_betrayer_index == NONE ? NONE : player->last_betrayer_index & 0xffff;
+		long betrayer_slot = player->betrayer_player_index == NONE ? NONE : player->betrayer_player_index & 0xffff;
 		if (*mask & 1)
 		{
 			state->respawn_ticks = marker_ticks;
@@ -113,9 +113,9 @@ void c_game_engine::v18(short player_slot, dword *mask, long state_size, s_repli
 			state->betrayer_slot_index = betrayer_slot;
 			written_mask |= 0x40;
 		}
-		if ((*mask & 0x80) && state->respawn_time != player->respawn_time)
+		if ((*mask & 0x80) && state->respawn_seconds != player->respawn_seconds)
 		{
-			state->respawn_time = (word)player->respawn_time;
+			state->respawn_seconds = (word)player->respawn_seconds;
 			written_mask |= 0x80;
 		}
 		if ((*mask & 0x100) && state->has_vehicle_entry_ban != player->has_vehicle_entry_ban)

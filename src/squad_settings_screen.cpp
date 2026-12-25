@@ -53,10 +53,10 @@ public:
 	c_squad_setting_list(word user_flags);
 
 	/* An event of type 6 opens the matchmaking playlists. */
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
-	virtual void v20(c_ui_widget *item, long unused);
+	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -67,13 +67,13 @@ public:
 class c_squad_settings_screen : public c_ui_screen
 {
 public:
-	c_squad_settings_screen(long a, long b, word user_flags);
+	c_squad_settings_screen(long channel, long window_slot, word user_flags);
 
 	/* Shows the name, description, value and picture of the setting in focus. */
-	virtual void v3();
+	virtual void update_tree();
 	/* A press of X (button 2) opens the privacy setting unless the lobby is offline. */
-	virtual bool v10(s_widget_event *event);
-	virtual void v18(void *parameters);
+	virtual bool handle_event(s_widget_event *event);
+	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
 	c_squad_setting_list list;
@@ -85,7 +85,7 @@ long squad_settings_get_focused_item(c_squad_setting_list *list);
 // @retail 0x2bbacb
 c_ui_screen *__stdcall squad_settings_screen_load(s_screen_parameters *parameters)
 {
-	c_squad_settings_screen *screen = new c_squad_settings_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_squad_settings_screen *screen = new c_squad_settings_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -93,8 +93,8 @@ c_ui_screen *__stdcall squad_settings_screen_load(s_screen_parameters *parameter
 }
 
 // @retail 0x2bbb07
-c_squad_settings_screen::c_squad_settings_screen(long a, long b, word user_flags) :
-	c_ui_screen(0x17, a, b, user_flags),
+c_squad_settings_screen::c_squad_settings_screen(long channel, long window_slot, word user_flags) :
+	c_ui_screen(0x17, channel, window_slot, user_flags),
 	list(user_flags)
 {
 }
@@ -105,7 +105,7 @@ c_squad_settings_screen::c_squad_settings_screen(long a, long b, word user_flags
 /* Builds the screen around its list. Text 1 depends on whether the lobby is offline. The unused
    definition_index is there to match the original's code. */
 // @retail 0x2bbb6d
-void c_squad_settings_screen::v18(void *parameters)
+void c_squad_settings_screen::load(void *parameters)
 {
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
@@ -119,8 +119,8 @@ void c_squad_settings_screen::v18(void *parameters)
 	c_label_widget_base *text;
 
 	build(&layout);
-	v7(&list);
-	c_ui_widget::v1();
+	focus_first_child(&list);
+	c_ui_widget::initialize();
 	text = (c_label_widget_base *)find_child(6, 1, false);
 	if (text)
 	{
@@ -145,7 +145,7 @@ screen_load_proc c_squad_settings_screen::get_load_proc()
    The picture of a map or level comes from its definition; the others are frames of the screen's own bitmaps.
    */
 // @retail 0x2bbbf6
-void c_squad_settings_screen::v3()
+void c_squad_settings_screen::update_tree()
 {
 	long setting = squad_settings_get_focused_item(&list);
 	c_label_widget_base *name_text = (c_label_widget_base *)find_child(6, 2, false);
@@ -187,7 +187,7 @@ void c_squad_settings_screen::v3()
 		name = 0x130005e1;
 		description = 0xf0005ed;
 		value = 0x700055d;
-		variant = (s_game_variant *)network_session_interface_get_data_4db0();
+		variant = (s_game_variant *)network_session_interface_get_game_variant();
 		if (bitmap && variant && variant->engine_type)
 		{
 			long index;
@@ -244,7 +244,7 @@ void c_squad_settings_screen::v3()
 		name = 0x160005e3;
 		description = 0x120005ef;
 		value = 0xa0005f6;
-		privacy = network_session_interface_get_value_5dd0();
+		privacy = network_session_interface_get_campaign_difficulty();
 		if (bitmap)
 		{
 			long index;
@@ -324,18 +324,18 @@ done:
 	{
 		bitmap_widget_set_frame(bitmap, (short)bitmap_index);
 	}
-	c_ui_widget::v3();
+	c_ui_widget::update_tree();
 }
 
 // @retail 0x2bbed0
-bool c_squad_settings_screen::v10(s_widget_event *event)
+bool c_squad_settings_screen::handle_event(s_widget_event *event)
 {
 	if (event->type == 5 && event->param == 2 && !session_lobby_is_offline())
 	{
 		squad_settings_open_privacy((s_controller_reference **)&event);
 		return true;
 	}
-	return c_ui_screen::v10(event);
+	return c_ui_screen::handle_event(event);
 }
 
 /* Returns the setting (see c_squad_setting_list) that is in focus in the list, or NONE. */
@@ -407,7 +407,7 @@ long c_squad_setting_list::get_item_count()
 
 /* Sets the text of an entry of the list. */
 // @retail 0x2bb74f
-void c_squad_setting_list::v20(c_ui_widget *item, long unused)
+void c_squad_setting_list::bind_item_row(c_ui_widget *item, long unused)
 {
 	s_list_item_text table[9];
 
@@ -436,7 +436,7 @@ void c_squad_setting_list::v20(c_ui_widget *item, long unused)
 // @retail 0x2bb978
 void squad_settings_open_variant_rules(s_controller_reference **controller)
 {
-	s_game_variant *variant = (s_game_variant *)network_session_interface_get_data_4db0();
+	s_game_variant *variant = (s_game_variant *)network_session_interface_get_game_variant();
 	long type;
 
 	switch (variant->engine_type)
@@ -518,13 +518,13 @@ void __stdcall squad_settings_change_playlist(c_squad_setting_list *list, s_cont
 }
 
 // @retail 0x2bb7dd
-bool c_squad_setting_list::v10(s_widget_event *event)
+bool c_squad_setting_list::handle_event(s_widget_event *event)
 {
 	if (event->type == 6)
 	{
 		squad_settings_open_matchmaking(this, (s_controller_reference **)&event);
 	}
-	return ((c_widget *)this)->c_widget::v18((s_event *)event);
+	return ((c_widget *)this)->c_widget::handle_event((s_widget_event *)event);
 }
 
 /* The low 16 bits of the selection identify a list record. Its item number selects the setting or mode. */

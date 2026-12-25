@@ -113,8 +113,8 @@ public:
 	virtual void v6(s_replication_receive_block *block);
 
 	void reset(c_control_relevance_source *new_source);
-	bool take_data18(long index, s_dword34 *data);
-	void set_data720(long index, s_dword40 const *data);
+	bool take_received_control(long index, s_dword34 *data);
+	void set_pending_motion(long index, s_dword40 const *data);
 
 	long child_index;
 	bool initialized;
@@ -227,27 +227,13 @@ struct s_simulation_event_definitions
 	c_simulation_event_definition *handlers[1];
 };
 
-/* The counter here is pending_event_count in s_entry. It counts references from queued events
-   whose definition allows delivery during deletion (v4). These events delay sending the deletion
-   until they leave the queue. */
-struct s_simulation_event_entity
-{
-	long handle;
-	byte unknown04[3];
-	byte counter;
-	byte unknown08[0x18];
-};
+#include "simulation_entity_table.h"
 
-struct s_simulation_event_entity_table
-{
-	byte unknown00[0x14];
-	s_simulation_event_entity data[0x400];
-};
-
+/* Pending events that can arrive during deletion keep the entity alive until they leave the queue. */
 // Callers skip NONE. The full handle must match, including the salt.
-inline s_simulation_event_entity *simulation_event_entity_try_get(s_simulation_event_entity_table *datums, long handle)
+inline s_simulation_entity *simulation_event_entity_try_get(c_simulation_entity_database *datums, long handle)
 {
-	return datums->data[handle & 0x3ff].handle == handle ? &datums->data[handle & 0x3ff] : 0;
+	return datums->entries[handle & 0x3ff].identifier == handle ? &datums->entries[handle & 0x3ff] : 0;
 }
 
 /* The dispatcher uses each event's definition to read its data (v0), apply it and free its data (v1)
@@ -265,7 +251,7 @@ public:
 
 	byte world_binding[0xc];
 	s_simulation_event_definitions *handlers;
-	s_simulation_event_entity_table *datums;
+	c_simulation_entity_database *datums;
 };
 
 /* The network time in milliseconds. It stands still while a frame sends its packets. */
@@ -346,7 +332,7 @@ struct s_replication_packet_events
 	s_replication_packet_events *next;
 };
 
-/* The channel of the events. It sends events from the shared queue to one machine; player is the number of
+/* The channel of the events. It sends events from the shared queue to one machine; view_index is the number of
    its view, the bit in the masks of the events. pending counts the events to be sent, in_flight_event_count
    those under way in a packet. */
 class c_replication_event_channel : public c_view_replicator
@@ -368,7 +354,7 @@ public:
 	byte is_initialized;
 	byte has_allocation_error;
 	byte unknown0a[2];
-	long player;
+	long view_index;
 	s_replication_packet_events *requests;
 	long request_count;
 	s_replication_event_queue *owner;

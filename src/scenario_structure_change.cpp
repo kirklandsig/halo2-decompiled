@@ -68,7 +68,7 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
                 structure_bsp_build_instance_shapes(*(long *)(reference + 0x14));
                 long lightmap_index = *(long *)(reference + 0x1c);
                 if (lightmap_index != NONE)
-                    g_level_baked_lighting = (s_structure_bsp_globals *)g_tag_instances[lightmap_index & 0xffff].bytes;
+                    g_level_baked_lighting = (s_lightmap_tag_view *)g_tag_instances[lightmap_index & 0xffff].bytes;
                 else
                     g_level_baked_lighting = NULL;
                 g_loaded_level_section = (s_match_globals *)g_tag_instances[*(long *)(reference + 0x14) & 0xffff].bytes;

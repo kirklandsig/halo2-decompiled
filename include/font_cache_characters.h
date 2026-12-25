@@ -12,11 +12,11 @@
    of the stored pixels is in bytes. */
 struct s_font_character_header
 {
-	word unknown00;
+	word advance_width;
 	word pixels_size;
 	short width;
 	short height;
-	byte unknown08[4];
+	byte bearings[4];
 	dword pixels_offset;
 };
 

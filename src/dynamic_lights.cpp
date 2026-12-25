@@ -1308,7 +1308,7 @@ void lights_create_from_scenario(long mode)
     }
 }
 
-struct s_object_list;
+struct s_object_globals;
 
 // An object function or a lifetime curve blends the light's colors and intensity. Otherwise it uses
 // the second colors and intensity, with scale still controlling the radius blend. Root unit camouflage

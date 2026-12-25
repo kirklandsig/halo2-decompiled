@@ -92,7 +92,7 @@ void __stdcall swarm_creature_convert_parent_unit(long object_index)
 					actor = swarm_leader_get(creature->actor_index);
 					squad_index = (short)actor->squad_index;
 				}
-				if (TEST_FIELD_BIT(parent->convertible))
+				if (TEST_FIELD_BIT(parent->body_depleted))
 				{
 					long created_actor_index = actor_initialize_parent(((s_swarm_object *)object)->team, parent_index, creature->target_state, (short)squad_index);
 					if (actor)

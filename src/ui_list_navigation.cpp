@@ -24,7 +24,7 @@ dword g_window_manager_time_ms;
 
 /* Gives the list's items the user flags of the list and makes them its children. */
 // @retail 0x24bb60
-void c_ui_item_list::v17()
+void c_ui_item_list::attach_items()
 {
 	c_list_view *list = (c_list_view *)this;
 	c_ui_list_entry *items = (c_ui_list_entry *)list->get_first();
@@ -43,20 +43,20 @@ void c_ui_item_list::v17()
 /* Gives the list and its items their IDs and fills the items with the first records. Unless the focus is in
    the list already, the first item takes it and the list's focus handlers are told. */
 // @retail 0x24bb9c
-void c_ui_item_list::v1()
+void c_ui_item_list::initialize()
 {
-	c_ui_widget::v1();
+	c_ui_widget::initialize();
 	list_assign_initial_records((c_widget *)(void *)this);
-	if (!is_in_window() && child)
+	if (!has_focus_in_subtree() && child)
 	{
-		v7(child);
+		focus_first_child(child);
 		list_notify_focus(child, (c_widget *)(void *)this);
 	}
 }
 
 /* Frees the records, if they belong to the list, and lets the children release theirs. */
 // @retail 0x24bbd0
-void c_ui_item_list::v2()
+void c_ui_item_list::dispose()
 {
 	if (owns_record_pool)
 	{
@@ -67,13 +67,13 @@ void c_ui_item_list::v2()
 			data = 0;
 		}
 	}
-	c_ui_widget::v2();
+	c_ui_widget::dispose();
 }
 
 /* list_move_selection sets the arrow timer for the requested direction to five updates, even on a
    blocked move. Each timer counts down only while there are records in that direction. */
 // @retail 0x24bd61
-void c_ui_item_list::v3()
+void c_ui_item_list::update_tree()
 {
 	if (list_has_items_above((c_widget *)(void *)this))
 	{
@@ -91,39 +91,39 @@ void c_ui_item_list::v3()
 			down_arrow_flash_ticks = value - 1;
 		}
 	}
-	c_ui_widget::v3();
+	c_ui_widget::update_tree();
 }
 
 /* Sets the same animation on the widget and everything in it. The event is an s_ui_transition_state. */
 // @retail 0x22e930
-void c_ui_widget::v5(s_widget_event *event)
+void c_ui_widget::set_subtree_animation(s_widget_event *event)
 {
 	set_animation((s_ui_transition_state *)event);
 	for (c_ui_widget *widget = child; widget; widget = widget->next)
 	{
-		widget->v5(event);
+		widget->set_subtree_animation(event);
 	}
 }
 
 /* build_animation uses this delay in milliseconds for animation types 0 and 1. */
 // @retail 0x230130
-long c_ui_item_list::v6()
+long c_ui_item_list::get_intro_delay()
 {
 	return animation_delay_time;
 }
 
 /* Gives the focus to a widget, then to its first child that can take it, and so on down the tree. */
 // @retail 0x22eb8c
-void c_ui_widget::v7(c_ui_widget *widget)
+void c_ui_widget::focus_first_child(c_ui_widget *widget)
 {
 	if (widget)
 	{
-		widget->function_22ecb4_2(true);
+		widget->set_focus(true);
 		for (c_ui_widget *item = widget->child; item; item = item->next)
 		{
 			if (item->has_valid_type())
 			{
-				widget->v7(item);
+				widget->focus_first_child(item);
 				break;
 			}
 		}
@@ -132,15 +132,15 @@ void c_ui_widget::v7(c_ui_widget *widget)
 
 /* Moves the focus to the next sibling that can take it, from the last one round to the first. */
 // @retail 0x22ebc3
-void c_ui_widget::v8()
+void c_ui_widget::focus_next_sibling()
 {
 	c_ui_widget *widget = next_wrapped();
 	while (widget)
 	{
 		if (widget->has_valid_type())
 		{
-			function_22ecb4_2(false);
-			widget->function_22ecb4_2(true);
+			set_focus(false);
+			widget->set_focus(true);
 			return;
 		}
 		widget = widget->next_wrapped();
@@ -149,15 +149,15 @@ void c_ui_widget::v8()
 
 /* Moves the focus to the previous sibling that can take it, from the first one round to the last. */
 // @retail 0x22ec1b
-void c_ui_widget::v9()
+void c_ui_widget::focus_previous_sibling()
 {
 	c_ui_widget *widget = previous_wrapped();
 	while (widget)
 	{
 		if (widget->has_valid_type())
 		{
-			function_22ecb4_2(false);
-			widget->function_22ecb4_2(true);
+			set_focus(false);
+			widget->set_focus(true);
 			return;
 		}
 		widget = widget->previous_wrapped();
@@ -172,9 +172,9 @@ bool c_widget::widget_has_overlying_window()
 {
 	bool result;
 	c_ui_screen *screen = (c_ui_screen *)widget_get_screen();
-	long index = screen->v21();
+	long index = screen->get_window_slot();
 
-	switch (screen->v20())
+	switch (screen->get_channel())
 	{
 	case 3:
 		result = window_manager_channel_window_in_use(1, index) || g_window_manager.window_0.current || g_window_manager.window_0.next ||
@@ -210,7 +210,7 @@ bool c_widget::widget_has_overlying_window()
    counts as handled even without a focused item. If present, its record goes to the item handlers.
    Other events go to the parent. The two stores to key match the original's code. */
 // @retail 0x24c024
-bool c_ui_item_list::v10(s_widget_event *event)
+bool c_ui_item_list::handle_event(s_widget_event *event)
 {
 	bool handled = false;
 	switch (event->type)
@@ -235,7 +235,7 @@ bool c_ui_item_list::v10(s_widget_event *event)
 					long datum = *(long *)((byte *)item + 0x70);
 					volatile long key = type;
 					key = datum;
-					delegate_broadcast_widget_activation(&item_handlers, (s_event **)&event, (long *)&key);
+					delegate_broadcast_widget_activation(&item_handlers, (s_widget_event **)&event, (long *)&key);
 				}
 				handled = true;
 			}
@@ -243,35 +243,35 @@ bool c_ui_item_list::v10(s_widget_event *event)
 		}
 	}
 	if (!handled)
-		handled = c_ui_widget::v10(event);
+		handled = c_ui_widget::handle_event(event);
 	return handled;
 }
 
 /* The channel of the window that the widget's screen is in. */
 // @retail 0x22ec90
-long c_ui_widget::v11()
+long c_ui_widget::get_screen_channel()
 {
-	return get_screen()->v20();
+	return get_screen()->get_channel();
 }
 
 /* The index of that window in its channel; without a screen it is 4, the window that all controllers
    share. */
 // @retail 0x22ec9e
-long c_ui_widget::v12()
+long c_ui_widget::get_screen_window_slot()
 {
 	c_ui_screen *screen = get_screen();
 	if (screen)
 	{
-		return screen->v21();
+		return screen->get_window_slot();
 	}
 	return 4;
 }
 
 /* A list that gets the focus passes it on to its first item and tells its focus handlers. */
 // @retail 0x24c09d
-void c_ui_item_list::v13()
+void c_ui_item_list::on_focus()
 {
-	v7(child);
+	focus_first_child(child);
 	list_notify_focus(child, (c_widget *)(void *)this);
 }
 
@@ -307,11 +307,11 @@ static __forceinline void ui_list_draw_scroll_indicator(s_sprite_element *elemen
    Each arrow is half transparent unless its flash timer is nonzero. Then it is opaque.
    The argument is the address of the window's rectangle. */
 // @retail 0x24bda2
-void c_ui_item_list::v4(long a)
+void c_ui_item_list::render(long a)
 {
 	short x;
 	short y;
-	s_bounds bounds;
+	s_widget_bounds bounds;
 
 	ui_get_split_screen_offset((short_rectangle2d const *)a, &x, &y);
 	if (widget_is_transitioning((c_widget *)(void *)this))
@@ -326,7 +326,7 @@ void c_ui_item_list::v4(long a)
 	long tag_index = placement->tag_index;
 	s_sprite_tag *tag = (s_sprite_tag *)g_tag_instances[tag_index & 0xffff].flags;
 	real scale = get_depth();
-	get_bounds((s_widget_bounds *)&bounds.a);
+	get_bounds((s_widget_bounds *)&bounds.top);
 	if (tag_index == NONE)
 	{
 		return;
@@ -341,7 +341,7 @@ void c_ui_item_list::v4(long a)
 		s_sprite_element *element = &tag->sprite->main;
 		if (tag->sprite)
 		{
-			ui_list_draw_scroll_indicator(element, placement->main_x + bounds.b, placement->main_y + bounds.c, x, y, scale, opacity,
+			ui_list_draw_scroll_indicator(element, placement->main_x + bounds.left, placement->main_y + bounds.bottom, x, y, scale, opacity,
 				(short_rectangle2d const *)a);
 		}
 	}
@@ -357,7 +357,7 @@ void c_ui_item_list::v4(long a)
 		s_sprite_element *element = &tag->sprite->second;
 		if (element)
 		{
-			ui_list_draw_scroll_indicator(element, placement->second_x + bounds.b, placement->second_y + bounds.c, x, y, scale, opacity,
+			ui_list_draw_scroll_indicator(element, placement->second_x + bounds.left, placement->second_y + bounds.bottom, x, y, scale, opacity,
 				(short_rectangle2d const *)a);
 		}
 	}

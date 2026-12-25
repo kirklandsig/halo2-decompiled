@@ -230,14 +230,14 @@ void __stdcall object_choose_permutations(long object_index, dword fixed_region_
 __declspec(noinline) bool object_get_tint_color(long object_index, long index, point3f *out);
 
 // Reads one of an object's current tint colors; returns false when it has no such color. The object holds its
-// base colors followed by as many current ones, at markers_offset.
+// base colors followed by as many current ones, at change_colors_offset.
 // @retail 0xbad50
 bool object_get_tint_color(long object_index, long index, point3f *out)
 {
 	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-	byte *base = object->markers_offset + (byte *)object;
+	byte *base = object->change_colors_offset + (byte *)object;
 	bool result = false;
-	long count = (long)((dword)(long)object->markers_size / 12) / 2;
+	long count = (long)((dword)(long)object->change_colors_size / 12) / 2;
 
 	if (index >= 0 && index < count)
 	{
@@ -405,8 +405,8 @@ bool object_change_color_store(long object_index, long index, point3f const *poi
 {
     bool result = false;
     s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-    point3f *points = (point3f *)((byte *)object + object->markers_offset);
-    long count = (long)((dword)(long)object->markers_size / 12) / 2;
+    point3f *points = (point3f *)((byte *)object + object->change_colors_offset);
+    long count = (long)((dword)(long)object->change_colors_size / 12) / 2;
     if (index >= 0 && index < count)
     {
         points[index] = *point;

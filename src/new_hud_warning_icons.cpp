@@ -1,8 +1,11 @@
 // @flags /O1 /Oi /Oy- /arch:SSE /Gr
 /* Draws the warning icons of the HUD, such as those for low ammunition, in a row below the view's center. */
 
+#include "bitmap_sequences.h"
+#include "hud_status.h"
 #include "view_context_storage.h"
 #include "base_definitions.h"
+#include "interface_draw_inputs.h"
 #include "real_math_types.h"
 #include "map_marker_lists.h"
 #include "globals.h"
@@ -14,28 +17,6 @@
 #include "new_hud_anchors.h"
 #include "new_hud_state_and_layouts.h"
 #include "interface_bitmap_quad.h"
-
-struct s_shader_player_values
-{
-    s_color_bits marker_color;
-    point3f secondary_marker_color;
-    real value18;
-    real marker_opacity;
-    real icon_timer_fraction;
-    real value24;
-    byte unknown28[0x70 - 0x28];
-    real user_values[4];
-};
-extern s_shader_player_values g_interface_draw_inputs;
-
-/* a warning icon: ticks left of the current flash, ticks left of its fade out, and flashes left */
-struct s_interface_pulse
-{
-    char delay;
-    char ticks;
-    char repeats;
-    byte unknown03;
-};
 
 struct s_float_rect
 {
@@ -51,38 +32,38 @@ struct s_float_rect
 // @retail 0x200462
 void new_hud_warning_icons_draw(long user_index)
 {
-    byte *user_state = (byte *)g_new_hud_state + user_index * 0x6c;
+    s_new_hud_user *user_state = &((s_new_hud_globals *)g_new_hud_state)->users[user_index];
     real total_width = 0.0f;
     dword shown_icons = 0;
     long entry_index;
     for (entry_index = 0; entry_index < 9; entry_index++)
     {
-        s_interface_pulse *pulse = (s_interface_pulse *)(user_state + 0x2c) + entry_index;
-        byte *icon = *(byte **)((byte *)g_hud_tag_settings + 0x404) + entry_index * 0x1c;
-        if (*(long *)(icon + 4) == NONE || *(long *)(icon + 0xc) == NONE ||
+        s_interface_pulse *pulse = user_state->pulses + entry_index;
+        s_hud_warning_icon_definition *icon = &g_hud_tag_settings->warning_icons[entry_index];
+        if (icon->bitmap_index == NONE || icon->shader_index == NONE ||
             (!pulse->delay && !pulse->ticks))
             continue;
-        byte *bitmap_tag = g_tag_instances[*(long *)(icon + 4) & 0xffff].bytes;
+        s_bitmap_tag *bitmap_tag = g_tag_instances[icon->bitmap_index & 0xffff].group;
         long sprite_index = NONE;
         real width_fraction = 1.0f;
-        if (*(short *)(icon + 0x10) >= 0 && *(short *)(icon + 0x10) < *(long *)(bitmap_tag + 0x3c))
+        if (icon->sequence_index >= 0 && icon->sequence_index < bitmap_tag->sequence_count)
         {
-            byte *sequence = *(byte **)(bitmap_tag + 0x40) + *(short *)(icon + 0x10) * 0x3c;
-            sprite_index = *(short *)(sequence + 0x20);
-            if (*(long *)(sequence + 0x34) > 0)
+            s_bitmap_sequence *sequence = &bitmap_tag->sequences[icon->sequence_index];
+            sprite_index = sequence->first_bitmap;
+            if (sequence->sprite_count > 0)
             {
-                byte *first_sprite = *(byte **)(sequence + 0x38);
-                width_fraction = *(real *)(first_sprite + 0xc) - *(real *)(first_sprite + 8);
+                s_bitmap_sprite *first_sprite = sequence->sprites;
+                width_fraction = first_sprite->bounds.x1 - first_sprite->bounds.x0;
             }
         }
-        else if (*(short *)(icon + 0x10) == 0 && *(long *)(bitmap_tag + 0x3c) == 0 && *(long *)(bitmap_tag + 0x44) > 0)
+        else if (icon->sequence_index == 0 && bitmap_tag->sequence_count == 0 && bitmap_tag->bitmap_count > 0)
             sprite_index = 0;
         if (sprite_index != NONE)
         {
             shown_icons |= 1 << entry_index;
             real icon_scale = new_hud_icon_pulse_scale(pulse, true);
-            byte *bitmap = *(byte **)(bitmap_tag + 0x48) + sprite_index * 0x74;
-            total_width += icon_scale * ((real)*(short *)(bitmap + 4) * width_fraction);
+            s_bitmap_element *bitmap = &bitmap_tag->bitmaps[sprite_index];
+            total_width += icon_scale * ((real)bitmap->width * width_fraction);
         }
     }
     point2f position;
@@ -91,32 +72,32 @@ void new_hud_warning_icons_draw(long user_index)
     position.y += 50.0f;
     for (entry_index = 0; entry_index < 9; entry_index++)
     {
-        byte *shown_icon = *(byte **)((byte *)g_hud_tag_settings + 0x404) + entry_index * 0x1c;
+        s_hud_warning_icon_definition *shown_icon = &g_hud_tag_settings->warning_icons[entry_index];
         if (!(shown_icons & (1 << entry_index)))
             continue;
-        byte *shown_bitmap_tag = g_tag_instances[*(long *)(shown_icon + 4) & 0xffff].bytes;
-        short sequence_index = *(short *)(shown_icon + 0x10);
+        s_bitmap_tag *shown_bitmap_tag = (s_bitmap_tag *)(g_tag_instances[*(long *)((byte *)shown_icon + 4) & 0xffff].bytes);
+        short sequence_index = shown_icon->sequence_index;
         long bitmap_index = NONE;
         s_float_rect texture_bounds = {0.0f, 1.0f, 0.0f, 1.0f};
-        if (sequence_index >= 0 && sequence_index < *(long *)(shown_bitmap_tag + 0x3c))
+        if (sequence_index >= 0 && sequence_index < *(long *)((byte *)shown_bitmap_tag + 0x3c))
         {
-            byte *shown_sequence = *(byte **)(shown_bitmap_tag + 0x40) + sequence_index * 0x3c;
-            bitmap_index = *(short *)(shown_sequence + 0x20);
-            if (*(long *)(shown_sequence + 0x34) > 0)
+            s_bitmap_sequence *shown_sequence = &shown_bitmap_tag->sequences[sequence_index];
+            bitmap_index = shown_sequence->first_bitmap;
+            if (shown_sequence->sprite_count > 0)
             {
-                byte *sprite = *(byte **)(shown_sequence + 0x38);
-                texture_bounds = *(s_float_rect *)(sprite + 8);
+                s_bitmap_sprite *sprite = shown_sequence->sprites;
+                texture_bounds = *(s_float_rect *)&sprite->bounds;
             }
         }
-        else if (sequence_index == 0 && *(long *)(shown_bitmap_tag + 0x3c) == 0 && *(long *)(shown_bitmap_tag + 0x44) > 0)
+        else if (sequence_index == 0 && shown_bitmap_tag->sequence_count == 0 && shown_bitmap_tag->bitmap_count > 0)
             bitmap_index = 0;
         if (bitmap_index == NONE)
             continue;
-        byte *shown_bitmap = *(byte **)(shown_bitmap_tag + 0x48) + bitmap_index * 0x74;
-        s_interface_pulse *shown_pulse = (s_interface_pulse *)(user_state + 0x2c) + entry_index;
+        s_bitmap_element *shown_bitmap = (s_bitmap_element *)(*(byte **)((byte *)shown_bitmap_tag + 0x48) + bitmap_index * 0x74);
+        s_interface_pulse *shown_pulse = user_state->pulses + entry_index;
         real row_scale = new_hud_icon_pulse_scale(shown_pulse, true);
-        real half_width = (texture_bounds.x1 - texture_bounds.x0) * (real)*(short *)(shown_bitmap + 4) * 0.5f;
-        real half_height = (texture_bounds.y1 - texture_bounds.y0) * (real)*(short *)(shown_bitmap + 6) * 0.5f;
+        real half_width = (texture_bounds.x1 - texture_bounds.x0) * (real)shown_bitmap->width * 0.5f;
+        real half_height = (texture_bounds.y1 - texture_bounds.y0) * (real)shown_bitmap->height * 0.5f;
         position.x += half_width * row_scale;
         point2f corners[4];
         corners[0].x = position.x - half_width;
@@ -127,13 +108,13 @@ void new_hud_warning_icons_draw(long user_index)
         corners[2].y = position.y + half_height;
         corners[3].x = position.x - half_width;
         corners[3].y = position.y + half_height;
-        g_interface_draw_inputs.marker_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
+        g_interface_draw_inputs.marker_color = *(color3f const *)player_get_marker_color(g_render_view_storage.view_context.local_user);
         g_interface_draw_inputs.secondary_marker_color = *g_color_rgb_green;
-        g_interface_draw_inputs.value18 = 0.0f;
+        g_interface_draw_inputs.marker_input = 0.0f;
         g_interface_draw_inputs.icon_timer_fraction = (real)shown_pulse->delay * g_game_time_globals->rate * g_hud_warning_flash_timer_scale;
         g_interface_draw_inputs.marker_opacity = new_hud_icon_pulse_fraction(shown_pulse, false) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user];
         interface_render_textured_widget((s_widget_quad const *)corners, &texture_bounds,
-            *(long *)(shown_icon + 4), bitmap_index, *(long *)(shown_icon + 0xc));
+            *(long *)((byte *)shown_icon + 4), bitmap_index, *(long *)((byte *)shown_icon + 0xc));
         position.x += half_width * row_scale;
     }
 }

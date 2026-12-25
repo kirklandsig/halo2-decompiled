@@ -31,7 +31,7 @@ struct s_object_detail_flags
 struct s_object_distance_flags
 {
     word : 2;
-    word is_body_depleted : 1;
+    word body_depleted : 1;
     word : 13;
 };
 
@@ -96,7 +96,7 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
                     if (g_render_view_storage.uses_detail_override) distance *= 0.3f;
                     if (!fixed_level)
                     {
-                        if (TEST_FIELD_BIT(((s_object_distance_flags const *)((byte *)object + 0x10a))->is_body_depleted)) distance *= 1.7f;
+                        if (TEST_FIELD_BIT(((s_object_distance_flags const *)((byte *)object + 0x10a))->body_depleted)) distance *= 1.7f;
                         real fraction;
                         *level = (signed char)object_choose_detail_level(object_index, distance, (real const *)(level_definition + 0x28), &fraction);
                         long maximum = (*(dword *)(output + 0x16c) & 0x40) ? 4 : g_render_object_detail_level_limit;

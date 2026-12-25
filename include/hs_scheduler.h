@@ -129,6 +129,7 @@ struct s_hs_script
 	long root_node_index;
 };
 CHECK_SIZE(s_hs_script, 0x28);
+CHECK_OFFSET(s_hs_script, root_node_index, 0x24);
 
 struct s_hs_global
 {

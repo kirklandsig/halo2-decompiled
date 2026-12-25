@@ -116,7 +116,7 @@ void network_session_interface_update_map_status(void)
 		long first_id;
 		long second_id;
 		byte *name;
-		if (session->get_values_4d08(&first_id, &second_id, &name) &&
+		if (session->get_map_selection(&first_id, &second_id, &name) &&
 			second_id != NONE && name[0])
 		{
 			if (game_loop_running() && g_current_game_options->position_a == first_id &&

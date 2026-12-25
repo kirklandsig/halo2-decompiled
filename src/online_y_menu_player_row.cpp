@@ -35,24 +35,11 @@
 #include "widget_item_range.h"
 #include "ui_widgets.h"
 
-struct s_friend_request { byte data[0x6a2]; };
-
-/* online_friend_get_presence_status decodes the friend's activity. The privacy code is zero outside
-   a party or while leaving one. Otherwise it is the lobby privacy setting plus one. */
-struct s_friend_presence_status
-{
-    long state;
-    dword lobby_privacy;
-    dword multiplayer_mode;
-    word time0c;
-    word time0e;
-};
-
 /* Returns the party player index or NONE. A party that has begun leaving counts as inactive. */
 PRIVATE __forceinline long y_menu_find_party_player(XUID const *xuid, bool *active)
 {
  long result;
- if (network_session_manager_session_unready() && session_party_has_xuid(xuid))
+ if (network_session_manager_has_active_party() && session_party_has_xuid(xuid))
  {
   *active = true;
   result = session_party_find_xuid(xuid);
@@ -87,15 +74,15 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
     display_name.text[0] = 0;
     long invitations = 0;
     bool online, voice_enabled, pending, outgoing;
-    bool player_pending, player_outgoing, received, sent, declined;
+    bool player_pending, player_outgoing, received, has_waiting_message, has_pending_sent_invite;
     bool in_session, voice_available, voice_disabled, muted;
-    bool active, joinable, self;
+    bool active, is_on_leader_machine, self;
     if (empty)
     {
-        s_friend_request request;
+        s_local_clan_info request;
         if (friends)
             display_name.load((c_widget *)list->get_screen(), 0x1600029e);
-        else if (friend_request_get(&request))
+        else if (local_clan_get(&request))
             display_name.load((c_widget *)list->get_screen(), 0x180002a2);
         else
             display_name.load((c_widget *)list->get_screen(), 0xb0002e7);
@@ -104,7 +91,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
         pending = false;
         outgoing = false;
         received = false;
-        sent = false;
+        has_waiting_message = false;
         player_pending = false;
         player_outgoing = false;
         in_session = false;
@@ -112,9 +99,9 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
         voice_disabled = false;
         muted = false;
         active = false;
-        joinable = false;
+        is_on_leader_machine = false;
         self = false;
-        declined = false;
+        has_pending_sent_invite = false;
     }
     else
     {
@@ -128,10 +115,10 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
             /* Counts the messages from the player: all but clan invitations for a friend, all but friend
                requests for a clan member. */
             long count;
-            s_entry *items = (s_entry *)list->get_items(&count);
+            s_online_message_entry *items = (s_online_message_entry *)list->get_items(&count);
             for (long i = 0; i < count; ++i)
             {
-                s_entry *entry = &items[i];
+                s_online_message_entry *entry = &items[i];
                 XUID const *other = NULL;
                 if (entry) other = (XUID const *)entry;
                 if (xuid_equal(xuid, other, false))
@@ -147,9 +134,9 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
             }
         }
         name_buffer_set((s_name_buffer *)display_name.text, (wchar_t *)((byte *)datum + 0x3c));
-        /* pending and outgoing mark received and sent friend requests. player_pending and player_outgoing
-           do the same for clan invitations. sent means a message is waiting (0x200). received marks an
-           incoming game invitation and declined marks a sent invitation that has not been rejected. */
+        /* pending and outgoing mark received and sent friend requests. player_pending and
+           player_outgoing do the same for clan invitations. A waiting message uses 0x200,
+           a received game invitation 0x80 and a sent invitation still pending 0x100. */
         pending = (bool)((flags >> 4) & 1);
         outgoing = (bool)((flags >> 5) & 1);
         player_pending = (bool)((flags >> 10) & 1);
@@ -157,17 +144,17 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
         in_session = network_session_interface_has_user(xuid);
         long player = in_session ? session_active_find_xuid(xuid) : NONE;
         long local = voice_find_player(list->controller_index);
-        voice_available = player != NONE ? voice_port_flag0_only(player) : false;
-        voice_disabled = !voice_available || (player != NONE ? voice_port_flag1(player) : false);
-        muted = player != NONE && local != NONE ? voice_test_mute_mask(local, player) : false;
+        voice_available = player != NONE ? voice_player_can_talk(player) : false;
+        voice_disabled = !voice_available || (player != NONE ? voice_player_has_disabled_voice(player) : false);
+        muted = player != NONE && local != NONE ? voice_player_is_muted(local, player) : false;
         long active_player = y_menu_find_party_player(xuid, &active);
-        joinable = active_player != NONE && active && session_leader_has_player(active_player);
+        is_on_leader_machine = active_player != NONE && active && session_leader_has_player(active_player);
         bool allowed = friends ? !outgoing && !pending : !player_outgoing && !player_pending;
         online = allowed && (flags & 1);
         voice_enabled = online && (flags & 2);
         received = online && (flags & 0x80);
-        sent = allowed && (flags & 0x200);
-        declined = allowed && (flags & 0x100);
+        has_waiting_message = allowed && (flags & 0x200);
+        has_pending_sent_invite = allowed && (flags & 0x100);
     }
     if (name) name->widget_get_text_buffer()->set_text(display_name.text);
     if (status)
@@ -203,7 +190,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
                 XNKID zero = {0};
                 bool can_join = memcmp(&friend_.sessionID, &zero, sizeof(zero)) != 0 &&
                     (*(dword *)((byte *)datum + 0x20) & 8) && !active;
-                if (joinable) message.load((c_widget *)list->get_screen(), 0x18000250);
+                if (is_on_leader_machine) message.load((c_widget *)list->get_screen(), 0x18000250);
                 else if (active) message.load((c_widget *)list->get_screen(), 0x14000251);
                 else if (in_session) message.load((c_widget *)list->get_screen(), 0x13000252);
                 else if (presence.state == 1)
@@ -374,7 +361,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
             invite->is_visible = true;
             bitmap_widget_set_frame((s_picture_widget_view *)invite, 18);
         }
-        else if (sent)
+        else if (has_waiting_message)
         {
             invite->is_visible = true;
             bitmap_widget_set_frame((s_picture_widget_view *)invite, 6);
@@ -384,7 +371,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
             invite->is_visible = true;
             bitmap_widget_set_frame((s_picture_widget_view *)invite, 2);
         }
-        else if (declined)
+        else if (has_pending_sent_invite)
         {
             invite->is_visible = true;
             bitmap_widget_set_frame((s_picture_widget_view *)invite, 7);
@@ -397,7 +384,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
         if (online)
         {
             session->is_visible = true;
-            if (joinable) bitmap_widget_set_frame((s_picture_widget_view *)session, 29);
+            if (is_on_leader_machine) bitmap_widget_set_frame((s_picture_widget_view *)session, 29);
             else if (active) bitmap_widget_set_frame((s_picture_widget_view *)session, 19);
             else bitmap_widget_set_frame((s_picture_widget_view *)session, 0);
         }

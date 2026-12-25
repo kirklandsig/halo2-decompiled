@@ -93,10 +93,10 @@ static c_default_response_initializer initialize_default_response;
 
 /* All four online file requests start with bit 0 set. */
 struct s_online_file;
-struct s_game_variant_globals;
+struct s_matchmaking_hopper_request;
 extern s_online_file g_network_configuration_online_file;
 extern s_pending_message_header g_bungienet_user_settings_request, g_online_daily_message_request;
-extern s_game_variant_globals g_matchmaking_hopper_request;
+extern s_matchmaking_hopper_request g_matchmaking_hopper_request;
 struct c_online_files_initializer
 {
 	c_online_files_initializer()

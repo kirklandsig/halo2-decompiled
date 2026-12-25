@@ -76,10 +76,10 @@ void __stdcall player_slot_store_profile(long player, s_player_profile_settings 
 // @retail 0x147f6d
 void c_ui_screen::screen_queue_in_window(s_screen_parameters *parameters)
 {
-	long index = v21();
+	long index = get_window_slot();
 	c_window_channel *window;
 
-	switch (parameters->a)
+	switch (parameters->channel)
 	{
 	case 0:
 		window = index == 4 ? &g_window_manager.window_0 : 0;
@@ -228,6 +228,7 @@ inline bool window_channel_has_screen(c_window_channel *window)
 }
 
 /* Tells whether any window has a screen or one coming. */
+// window_manager_any_window_in_use tests the same windows at a separate retail entry point.
 // @retail 0x147d13
 bool window_manager_has_any_screen()
 {
@@ -396,7 +397,7 @@ void dialog_show_online_logon_error(long error, bool keep)
 // @retail 0x148148
 void window_manager_remove_screen(c_ui_screen *screen)
 {
-	c_window_channel *window = window_manager_get_channel_window(screen->v20(), screen->v21());
+	c_window_channel *window = window_manager_get_channel_window(screen->get_channel(), screen->get_window_slot());
 	bool active;
 
 	window->remove(screen);
@@ -422,11 +423,11 @@ void window_manager_remove_screen(c_ui_screen *screen)
 
 // Copies the selected online player record to the caller if a destination is supplied.
 // @retail 0x14887e
-void window_manager_get_target_player(s_window_manager_target_player *settings)
+void window_manager_get_target_player(s_target_player_selection *selection)
 {
-	if (settings)
+	if (selection)
 	{
-		*settings = g_window_manager.settings;
+		*selection = g_window_manager.target_player;
 	}
 }
 
@@ -485,10 +486,10 @@ void window_manager_go_back(long channel, long index)
 	ui_play_sound(4);
 }
 
-// Goes back in channel 5 to the screen whose ID is value, if the window's history holds it; only then the
+// Goes back in channel 5 to the screen with the requested ID, if the window's history holds it; only then the
 // result is true. In channels 2 and 3 it closes the current screen.
 // @retail 0x148044
-bool window_manager_return_to_screen(long channel, long index, long value)
+bool window_manager_return_to_screen(long channel, long index, long screen_id)
 {
 	bool result = false;
 	c_window_channel *window;
@@ -502,7 +503,7 @@ bool window_manager_return_to_screen(long channel, long index, long value)
 		((c_window_channel *)&g_window_manager.windows_3[index])->v7();
 		break;
 	case 5:
-		result = ((c_screen_history_channel *)&g_window_manager.windows_5[index])->v12(value) > 0;
+		result = ((c_screen_history_channel *)&g_window_manager.windows_5[index])->v12(screen_id) > 0;
 		break;
 	}
 	if (result)
@@ -569,30 +570,22 @@ void window_manager_close_screen(long channel, long index, long screen_id)
 	}
 }
 
-/* Users (type 1) and friends (2) share a gamertag field. Typed names (3) use a separate field. */
-struct s_window_manager_text
-{
-	long type;
-	char typed_gamertag[0xc];
-	char player_gamertag[1];
-};
-
 // Returns the gamertag from a user, friend or typed name selection, or an empty string.
 // @retail 0x148956
-const char *window_manager_get_target_gamertag(s_window_manager_text *text)
+const char *window_manager_get_target_gamertag(s_target_player_selection *selection)
 {
 	const char *result = "";
 
-	switch (text->type)
+	switch (selection->type)
 	{
 	case 1:
-		result = text->player_gamertag;
+		result = selection->player.gamertag;
 		break;
 	case 2:
-		result = text->player_gamertag;
+		result = selection->player.gamertag;
 		break;
 	case 3:
-		result = text->typed_gamertag;
+		result = selection->typed_gamertag;
 		break;
 	}
 	return result;
@@ -767,11 +760,11 @@ void global_preferences_set_playlist(long value);
 
 // Stores the index of the chosen matchmaking hopper and updates the playlist preference unless it is -1.
 // @retail 0x148cfc
-void window_manager_set_variant_index(long value)
+void window_manager_set_hopper_index(long hopper_index)
 {
-	g_window_manager.has_selected_variant = true;
-	g_window_manager.selected_variant_index = value;
-	global_preferences_set_playlist(value);
+	g_window_manager.has_selected_hopper = true;
+	g_window_manager.selected_hopper_index = hopper_index;
+	global_preferences_set_playlist(hopper_index);
 }
 
 // Clamps the selected campaign difficulty to the range from zero to three and stores it.
@@ -872,7 +865,7 @@ void online_task_screen_open(long controller_index, long task_index, long callba
 	s_online_task_screen_view *screen;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_message *)&parameters, 0, 0, controller_index < 4 ? 1 << controller_index : 0xff, 1, 4, (long)online_task_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_index < 4 ? 1 << controller_index : 0xff, 1, 4, (long)online_task_screen_load);
 	screen = (s_online_task_screen_view *)parameters.load(&parameters);
 	screen->task_index = task_index;
 	screen->callback = callback;
@@ -880,39 +873,18 @@ void online_task_screen_open(long controller_index, long task_index, long callba
 	screen->context = context;
 }
 
-/* The selected player as the online screens pass it, kept in the window manager's settings: a user (type 1)
-   or a friend (type 2), each starting with the player's ID. */
-#pragma pack(push, 4)
-struct s_selection_xuid
-{
-	unsigned __int64 id;
-	dword flags;
-};
-
-struct s_name_request
-{
-	long type;
-	union
-	{
-		s_selection_xuid user_xuid;
-		s_selection_xuid friend_xuid;
-	};
-	byte unknown10[0x78 - 0x10];
-};
-#pragma pack(pop)
-
 /* Returns the selected player's ID, or null for any other type. */
-static inline s_selection_xuid *selection_get_xuid(s_name_request *selection)
+static inline XUID *selection_get_xuid(s_target_player_selection *selection)
 {
-	s_selection_xuid *result = NULL;
+	XUID *result = NULL;
 
 	switch (selection->type)
 	{
 	case 1:
-		result = &selection->user_xuid;
+		result = &selection->xuid;
 		break;
 	case 2:
-		result = &selection->friend_xuid;
+		result = &selection->xuid;
 		break;
 	}
 	return result;
@@ -925,7 +897,7 @@ long player_slot_find_signed_in(long mode);
    results are dropped unless mode is 2. Mode 0 requests the player's clans for a nonzero user or friend
    ID with both low flag bits clear, provided a signed-in controller is available that is not a guest. */
 // @retail 0x148893
-void __stdcall window_manager_set_target_player(s_name_request *request, long mode)
+void __stdcall window_manager_set_target_player(s_target_player_selection *request, long mode)
 {
 	if (mode != 2)
 	{
@@ -944,14 +916,14 @@ void __stdcall window_manager_set_target_player(s_name_request *request, long mo
 	}
 	if (request)
 	{
-		s_name_request *selection = (s_name_request *)&g_window_manager.settings;
+		s_target_player_selection *selection = (s_target_player_selection *)&g_window_manager.target_player;
 
-		g_window_manager.settings = *(s_window_manager_target_player *)request;
+		g_window_manager.target_player = *(s_target_player_selection *)request;
 		if (!mode)
 		{
-			s_selection_xuid *xuid = selection_get_xuid(selection);
+			XUID *xuid = selection_get_xuid(selection);
 
-			if (xuid && xuid->id && !(xuid->flags & 3))
+			if (xuid && xuid->qwUserID && !(xuid->dwUserFlags & 3))
 			{
 				long controller_index = player_slot_find_signed_in(1);
 
@@ -964,7 +936,7 @@ void __stdcall window_manager_set_target_player(s_name_request *request, long mo
 	}
 	else
 	{
-		memset(&g_window_manager.settings, 0, sizeof(g_window_manager.settings));
+		memset(&g_window_manager.target_player, 0, sizeof(g_window_manager.target_player));
 	}
 }
 
@@ -1057,7 +1029,7 @@ void window_manager_open_postgame_statistics(void)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_message *)&parameters, 4, 0, player_slots_signed_in_mask(), 5, 4, (long)postgame_create_match_report);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 4, 0, player_slots_signed_in_mask(), 5, 4, (long)postgame_create_match_report);
 	parameters.load(&parameters);
 }
 
@@ -1283,7 +1255,7 @@ extern dword g_window_manager_time_ms;
 // @retail 0x147dbe
 void window_manager_dispatch_controller_event(s_controller_event *event)
 {
-	s_event *message = (s_event *)event;
+	s_widget_event *message = (s_widget_event *)event;
 
 	if (bink_playback_has_open_movie())
 	{
@@ -1366,9 +1338,9 @@ void __stdcall window_manager_open_initial_screen(long reason)
 		parameters.field_c = 0;
 		/* Written this way to match the original's code. */
 		*(short *)&parameters.user_flags = NONE;
-		parameters.a = 5;
+		parameters.channel = 5;
 		parameters.type = 4;
-		parameters.b = 4;
+		parameters.window_slot = 4;
 		memset(parameters.id, NONE, sizeof(parameters.id));
 		parameters.load = press_start_screen_open;
 		if (count == 0)
@@ -1445,13 +1417,13 @@ void window_manager_initialize()
         }
     }
     player_slots_initialize();
-    memset(&g_window_manager.settings, 0, sizeof(g_window_manager.settings));
+    memset(&g_window_manager.target_player, 0, sizeof(g_window_manager.target_player));
     g_window_manager.team_task = NONE;
     g_window_manager.team_members_task = NONE;
     memset(&g_window_manager.team_details, 0, sizeof(g_window_manager.team_details));
     memset(&g_window_manager.team_member_details, 0, sizeof(g_window_manager.team_member_details));
     memset(g_window_manager.clan_invite_sender, 0, sizeof(g_window_manager.clan_invite_sender));
-    g_window_manager.has_selected_variant = false;
+    g_window_manager.has_selected_hopper = false;
     g_window_manager.is_campaign_resume_requested = false;
     g_window_manager.last_menu_focus_time = 0;
     memset(&g_session_lobby_state, 0, sizeof(g_session_lobby_state));
@@ -1459,7 +1431,7 @@ void window_manager_initialize()
     g_window_manager.edited_variant_file_index = NONE;
     g_window_manager.profile_edit.player = NONE;
     g_window_manager.profile_edit.profile_index = NONE;
-    g_window_manager.selected_variant_index = NONE;
+    g_window_manager.selected_hopper_index = NONE;
     g_window_manager.campaign_id = NONE;
     g_window_manager.campaign_map_id = NONE;
     g_window_manager.selected_challenge_level = NONE;
@@ -1662,16 +1634,10 @@ struct s_scenario_ui_type
     short type;
 };
 
-struct s_ui_initial_selection
+struct s_ui_saved_game_strings_view
 {
     byte unknown00[0x11c];
-    long selection;
-};
-
-struct s_ui_initial_screen
-{
-    byte unknown00[0x14];
-    long tag_index;
+    long saved_game_type_strings;
 };
 
 // Sets the shell mode from the scenario's type and prepares the windows for a new map. In the main menu it
@@ -1694,12 +1660,12 @@ void window_manager_initialize_for_map()
     }
     if (g_window_manager_shell_mode == 2)
     {
-        s_ui_initial_selection *globals = (s_ui_initial_selection *)ui_definition_get();
+        s_ui_saved_game_strings_view *globals = (s_ui_saved_game_strings_view *)ui_definition_get();
         if (globals)
-            saved_game_initialize_for_menu(globals->selection);
-        s_ui_initial_screen *screen = (s_ui_initial_screen *)ui_mode_definition_get();
-        if (screen && screen->tag_index != NONE)
-            game_variant_settings_add_presets(g_tag_instances[screen->tag_index & 0xffff].bytes);
+            saved_game_initialize_for_menu(globals->saved_game_type_strings);
+        s_user_interface_shared_globals *screen = (s_user_interface_shared_globals *)ui_mode_definition_get();
+        if (screen && screen->game_variant_settings.tag_index != NONE)
+            game_variant_settings_add_presets(g_tag_instances[screen->game_variant_settings.tag_index & 0xffff].bytes);
     }
     g_session_lobby_state.leave_was_chosen = false;
     g_session_lobby_state.session_booted = false;

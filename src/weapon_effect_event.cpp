@@ -5,7 +5,7 @@
 #include "effects.h"
 #include "globals.h"
 #include "simulation_objects.h"
-#include "object_types_21_2.h"
+#include "item_and_device_entities.h"
 #include <string.h>
 #include "vector_basis_and_quaternion.h"
 #include "effect_instances.h"

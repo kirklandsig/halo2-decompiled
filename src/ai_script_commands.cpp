@@ -3,6 +3,8 @@
    order or question the squads and actors that it names. Others put actors into vehicles, run command
    scripts, and move or animate the actor whose command script is running. */
 
+#include "tag_links.h"
+#include "scenario_squads.h"
 #include "base_definitions.h"
 #include "object_datum.h"
 #include "globals.h"
@@ -61,31 +63,6 @@
 /* the actor whose command script is running, or NONE */
 extern long g_command_script_current_actor_index;
 
-/* the scenario's squads (g_scenario, globals.h), 0x74 bytes each, and their
-   starting locations, 0x64 bytes each */
-struct s_scenario_starting_location
-{
-	long name;
-	byte unknown04[0x64 - 4];
-};
-
-struct s_scenario_squad
-{
-	byte unknown00[0x48];
-	long starting_location_count;
-	s_scenario_starting_location *starting_locations;
-	byte unknown50[0x74 - 0x50];
-};
-
-struct s_scenario_squads_view
-{
-	byte unknown000[0x158];
-	long squad_group_count;
-	void *squad_groups;
-	long squad_count;
-	s_scenario_squad *squads;
-};
-
 /* the vitality fields of an object */
 struct s_ai_script_object
 {
@@ -122,18 +99,18 @@ long ai_index_resolve_actor(long ai_index)
 	{
 		short squad_index = (short)((ai_index >> 16) & 0x3fff);
 		short starting_location_index = (short)ai_index;
-		if (squad_index >= 0 && squad_index < ((s_scenario_squads_view *)g_scenario)->squad_count)
+		if (squad_index >= 0 && squad_index < g_scenario->squad_count)
 		{
-			s_scenario_squad *squad = &((s_scenario_squads_view *)g_scenario)->squads[(word)squad_index];
-			if (starting_location_index >= 0 && starting_location_index < squad->starting_location_count)
+			s_squad_placement_definition *squad = &g_scenario->squads[(word)squad_index];
+			if (starting_location_index >= 0 && starting_location_index < squad->count)
 			{
-				s_scenario_starting_location *starting_location = &squad->starting_locations[starting_location_index];
+				s_squad_starting_location *starting_location = &squad->entries[starting_location_index];
 				s_squad_actor_iterator iterator;
 				squad_begin_member_walk(&iterator, squad_index);
 				s_actor_datum *actor;
 				while ((actor = squad_advance_member_cursor(&iterator)) != NULL)
 				{
-					if (actor->starting_location_name == starting_location->name)
+					if (actor->starting_location_name == starting_location->location_name)
 					{
 						actor_index = iterator.actor_index;
 						break;
@@ -154,17 +131,17 @@ long ai_find_starting_location_vehicle(long ai_index)
 	{
 		short squad_index = (short)((ai_index >> 16) & 0x3fff);
 		short starting_location_index = (short)ai_index;
-		if (squad_index >= 0 && squad_index < ((s_scenario_squads_view *)g_scenario)->squad_count)
+		if (squad_index >= 0 && squad_index < g_scenario->squad_count)
 		{
-			s_scenario_squad *squad = &((s_scenario_squads_view *)g_scenario)->squads[(word)squad_index];
-			if (starting_location_index >= 0 && starting_location_index < squad->starting_location_count)
+			s_squad_placement_definition *squad = &g_scenario->squads[(word)squad_index];
+			if (starting_location_index >= 0 && starting_location_index < squad->count)
 			{
-				s_scenario_starting_location *starting_location = &squad->starting_locations[starting_location_index];
+				s_squad_starting_location *starting_location = &squad->entries[starting_location_index];
 				long object_index = squad_get((word)squad_index)->first_vehicle_index;
 				while (object_index != NONE)
 				{
 					s_ai_script_squad_vehicle *vehicle = (s_ai_script_squad_vehicle *)ai_script_object_get(object_index);
-					if (vehicle->starting_location_name == starting_location->name)
+					if (vehicle->starting_location_name == starting_location->location_name)
 					{
 						result = object_index;
 						break;
@@ -765,9 +742,9 @@ void ai_spawn_selection(long ai_index)
 		{
 			short squad_index = (short)((ai_index >> 16) & 0x3fff);
 			short starting_location_index = (short)ai_index;
-			if (squad_index >= 0 && squad_index < ((s_scenario_squads_view *)g_scenario)->squad_count &&
+			if (squad_index >= 0 && squad_index < g_scenario->squad_count &&
 				starting_location_index >= 0 &&
-				starting_location_index < ((s_scenario_squads_view *)g_scenario)->squads[(word)squad_index].starting_location_count)
+				starting_location_index < g_scenario->squads[(word)squad_index].count)
 			{
 				squad_spawn(1, squad_index, ai_index, 0, 1);
 				g_ai_shared_state->last_spawned_index = (word)squad_index;
@@ -917,14 +894,14 @@ short ai_get_combatant_count(long ai_index)
 	case _ai_index_type_squad:
 	{
 		long squad_index = ai_index & 0xffff;
-		if (squad_index >= 0 && squad_index < ((s_scenario_squads_view *)g_scenario)->squad_count)
+		if (squad_index >= 0 && squad_index < g_scenario->squad_count)
 			result = squad_get(squad_index)->combatant_count;
 		break;
 	}
 	case _ai_index_type_squad_group:
 	{
 		long squad_group_index = ai_index & 0xffff;
-		if (squad_group_index >= 0 && squad_group_index < ((s_scenario_squads_view *)g_scenario)->squad_group_count)
+		if (squad_group_index >= 0 && squad_group_index < g_scenario->group_count)
 			result = squad_group_get(squad_group_index)->combatant_count;
 		break;
 	}
@@ -1045,47 +1022,22 @@ void ai_assign_orders(long ai_index, short index)
 	}
 }
 
-/* the scenario's squads and the list of characters that their entry_index picks from */
-struct s_squad_character_assignment
-{
-	byte unknown00[0x20];
-	dword flags;
-	byte unknown24[0x36 - 0x24];
-	short entry_index;
-	byte unknown38[0x74 - 0x38];
-};
-
-struct s_scenario_character_reference
-{
-	long unknown0;
-	long index;
-};
-
-struct s_scenario_squad_characters
-{
-	byte unknown000[0x160];
-	long squad_count;
-	s_squad_character_assignment *squads;
-	byte unknown168[0x17c - 0x168];
-	s_scenario_character_reference *entries;
-};
-
 /* Gives a unit an actor of the squad's character and puts that actor into the squad. */
 // @retail 0x273040
 void ai_attach_unit_to_squad(long unit_index, long squad_index)
 {
-	s_scenario_squad_characters *scenario = (s_scenario_squad_characters *)g_scenario;
+	s_palette_source_globals *scenario = g_scenario;
 
 	if (g_ai_shared_state->active && unit_index != NONE && squad_index != NONE)
 	{
 		long index = squad_index & 0xffff;
 		if (index >= 0 && index < scenario->squad_count)
 		{
-			s_squad_character_assignment *squad = &scenario->squads[index & 0xffff];
-			if (squad->entry_index != NONE)
+			s_squad_placement_definition *squad = &scenario->squads[index & 0xffff];
+			if (squad->character_type_index != NONE)
 			{
-				s_scenario_character_reference const *const &entry = &scenario->entries[squad->entry_index];
-				long entry_index = entry->index;
+				s_tag_reference const *const &entry = &scenario->character_references[squad->character_type_index];
+				long entry_index = entry->tag_index;
 				if (entry_index != NONE)
 				{
 					actor_initialize_unit_controller(entry_index, index, unit_index, (bool)((squad->flags >> 10) & 1));

@@ -40,8 +40,8 @@ struct s_online_round_state
 
 /* The round state is the end (0x34 bytes) of the 0x70f8 bytes at g_matchmaking_statistics, which
    network_create_subsystems and network_shut_down_subsystems clear as one block. */
-struct s_search_value_globals;
-extern s_search_value_globals g_matchmaking_statistics;
+struct s_hopper_statistics_globals;
+extern s_hopper_statistics_globals g_matchmaking_statistics;
 
 CHECK_LAYOUT(offsetof(s_online_round_state, state) == 4 &&
 	offsetof(s_online_round_state, should_end_early) == 8 && offsetof(s_online_round_state, should_skip_statistics) == 9 &&

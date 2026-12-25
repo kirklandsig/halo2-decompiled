@@ -73,7 +73,7 @@ void __stdcall biped_ragdoll_detach_platform(void *physics, long object_index);
 /* Tracks support for a fallen biped using s_character_physics_update_input_datum_a. */
 void __fastcall biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, byte const *input);
 
-/* Converts s_biped_physics_output into the fallen biped's velocity in s_biped_physics_move. */
+/* Converts s_biped_movement_input into the fallen biped's velocity in s_biped_physics_move. */
 void __fastcall biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state *state, byte *output);
 
 #endif

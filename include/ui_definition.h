@@ -64,7 +64,7 @@ struct s_user_interface_shared_globals
 CHECK_SIZE(s_user_interface_shared_globals, 0x20);
 CHECK_OFFSET(s_user_interface_shared_globals, game_variant_settings.tag_index, 0x14);
 
-/* window_channels.h declares ui_definition_get and ui_widget_base.h declares ui_definition_get_skin. */
+/* Gets the shared globals for the current shell mode. */
 s_user_interface_shared_globals *ui_mode_definition_get(void);
 void ui_game_variant_build_default(s_game_variant *variant, long engine_type);
 

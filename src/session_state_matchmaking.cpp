@@ -68,7 +68,7 @@ bool c_session_state_matchmaking::update()
 	matchmaking_update_round_registration(this);
 	if (mode == 3)
 	{
-		switch (party->type)
+		switch (party->session_mode)
 		{
 		case 6: update_again = matchmaking_update_role_choice(this); break;
 		case 7: update_again = matchmaking_update_search(this); break;
@@ -83,7 +83,7 @@ bool c_session_state_matchmaking::update()
 	}
 	/* The step can change the party type. The search stays open while searching, joining,
 	   transferring the party or waiting after joining. */
-	party_phase = party->type;
+	party_phase = party->session_mode;
 	if (party_phase != 7 && party_phase != 8 && party_phase != 9 && party_phase != 13 && is_search_active)
 		session_search_stop(&is_search_active);
 	if (mode != 3 && mode != 2)
@@ -94,7 +94,7 @@ bool c_session_state_matchmaking::update()
 		update_again = true;
 	}
 	if (party->is_session_host())
-		network_session_host_set_value49f8(party, mode);
+		network_session_host_set_lobby_status_code(party, mode);
 local_done:
 	return update_again;
 }

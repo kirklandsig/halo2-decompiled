@@ -38,7 +38,7 @@ dword g_voice_message_length;
 // @retail 0x2b8045
 c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, long type, bool to_gamertag)
 {
-	c_xbox_live_message_send_screen *screen = new c_xbox_live_message_send_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_xbox_live_message_send_screen *screen = new c_xbox_live_message_send_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	if (screen)
 	{
@@ -113,8 +113,8 @@ screen_load_proc c_xbox_live_message_send_screen::get_load_proc()
 }
 
 // @retail 0x2b8143
-c_xbox_live_message_send_screen::c_xbox_live_message_send_screen(long a, long b, word user_flags) :
-	c_screen_with_menu(0xd7, a, b, user_flags, &list),
+c_xbox_live_message_send_screen::c_xbox_live_message_send_screen(long channel, long window_slot, word user_flags) :
+	c_screen_with_menu(0xd7, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 	opener = 0;
@@ -126,17 +126,17 @@ c_xbox_live_message_send_screen::c_xbox_live_message_send_screen(long a, long b,
 
 /* Blocks input as soon as the screen is marked sent, even while the task is running. */
 // @retail 0x2b81b9
-bool c_xbox_live_message_send_screen::v10(s_widget_event *event)
+bool c_xbox_live_message_send_screen::handle_event(s_widget_event *event)
 {
 	if (sent)
 		return sent;
-	return c_ui_screen::v10(event);
+	return c_ui_screen::handle_event(event);
 }
 
 /* Updates the title, the text and the recording's meter, which is full at 15 seconds. After a send attempt,
    only task states 0 and 1 delay the closing animation. A missing or failed task allows it to start. */
 // @retail 0x2b81cb
-void c_xbox_live_message_send_screen::v3()
+void c_xbox_live_message_send_screen::update_tree()
 {
 	c_ui_widget *text = find_child(6, 2, false);
 	c_ui_image *meter = (c_ui_image *)find_child(8, 6, false);
@@ -182,7 +182,7 @@ void c_xbox_live_message_send_screen::v3()
 		else
 			length_text->widget_text_set_from_screen(0x110002e2);
 	}
-	c_ui_widget::v3();
+	c_ui_widget::update_tree();
 	if (sent && !ANIMATION_FLAG(animation, 1))
 	{
 		if (list.task_index != NONE)
@@ -246,7 +246,7 @@ c_xbox_live_message_send_list::~c_xbox_live_message_send_list()
 
 /* Makes the message block when the list is loaded. */
 // @retail 0x2b7cd8
-void c_xbox_live_message_send_list::v1()
+void c_xbox_live_message_send_list::initialize()
 {
 	s_state_block *memory = (s_state_block *)user_interface_memory_allocate(sizeof(s_state_block));
 	s_state_block *allocated_block;
@@ -261,12 +261,12 @@ void c_xbox_live_message_send_list::v1()
 		allocated_block = 0;
 	}
 	block = allocated_block;
-	((c_widget *)this)->c_widget::v9();
+	((c_widget *)this)->c_widget::initialize();
 }
 
 /* Sets an item's text. */
 // @retail 0x2b7d00
-void c_xbox_live_message_send_list::v20(c_ui_widget *widget, long index)
+void c_xbox_live_message_send_list::bind_item_row(c_ui_widget *widget, long index)
 {
 	s_list_item_text table[3];
 
@@ -334,7 +334,7 @@ void xbox_live_message_send_record_voice(s_controller_reference **controller)
 		s_voice_record_screen_view *screen;
 
 		parameters.field_c = 0;
-		screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 1, 4, (long)voice_message_record_screen_load);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 1, 4, (long)voice_message_record_screen_load);
 		screen = (s_voice_record_screen_view *)parameters.load(&parameters);
 		g_voice_message_size = 0;
 		g_voice_message_length = 0;
@@ -361,8 +361,8 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 	XUID const *message_recipients;
 	long count;
 	bool voice;
-	s_message_send_selection selection;
-	s_window_manager_target_player settings;
+	s_target_player_selection selection;
+	s_target_player_selection gamertag_selection;
 
 	if (recipients && recipient_count > 0)
 	{
@@ -373,7 +373,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 	{
 		XUID *xuid;
 
-		window_manager_get_target_player((s_window_manager_target_player *)&selection);
+		window_manager_get_target_player((s_target_player_selection *)&selection);
 		xuid = 0;
 		switch (selection.type)
 		{
@@ -381,7 +381,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 			xuid = &selection.user.xuid;
 			break;
 		case 2:
-			xuid = &selection.friend_.xuid;
+			xuid = &selection.friend_record.xuid;
 			break;
 		}
 		message_recipients = xuid;
@@ -407,7 +407,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 		online_message_block_set_text(block, (const wchar_t *)text);
 		if (voice)
 		{
-			online_message_block_set_values(block, (long)g_voice_message_size, (long)g_voice_message_data, g_voice_message_length);
+			online_message_block_set_voice(block, (long)g_voice_message_size, (long)g_voice_message_data, g_voice_message_length);
 		}
 		block->message_kind = type;
 		if (!to_gamertag)
@@ -416,8 +416,8 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 		}
 		else
 		{
-			window_manager_get_target_player(&settings);
-			task = online_message_send_to_gamertag(block, (*controller)->controller_index, window_manager_get_target_gamertag((s_window_manager_text *)&settings));
+			window_manager_get_target_player(&gamertag_selection);
+			task = online_message_send_to_gamertag(block, (*controller)->controller_index, window_manager_get_target_gamertag((s_target_player_selection *)&gamertag_selection));
 		}
 		block = 0;
 		task_index = task;

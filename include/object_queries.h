@@ -24,8 +24,8 @@ struct s_object;
    permutations saved by object_choose_permutations and b holds 8-byte change records. */
 void __fastcall object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
 
-/* Reads one of an object's current tint colors; returns false when it has no such color. The object holds
-   its base colors followed by as many current ones, at markers_offset. */
+/* Reads one of an object's current tint colors. Returns false when it has no such color.
+   At change_colors_offset the object holds its base colors followed by as many current ones. */
 bool __fastcall object_get_tint_color(long object_index, long index, point3f *out);
 
 /* Returns an object if its index is still valid and its type is in the mask, or NULL. */

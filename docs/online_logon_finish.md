@@ -355,7 +355,7 @@ slot from `player_slot_find_online_user`.
     lines up with the header (`unknown8` the `kind` and `state`, `message_id`
     the `pending_index`, `buffer` and `buffer_size` the `data` and `size`) and
     adds `unknown2c`;
-  - `g_matchmaking_hopper_request` as `s_game_variant_globals` (`src/matchmaking_hopper_list.cpp:41`, and
+  - `g_matchmaking_hopper_request` as `s_matchmaking_hopper_request` (`src/matchmaking_hopper_list.cpp:41`, and
     copies in `src/online_logon.cpp:343` and `src/session_local_users.cpp:1462`):
     its `flags` is the header's `+4`, `count` its `kind` and `state` its
     `state`. The file is `multiplayer_hopper.dat`. The repo half knows this

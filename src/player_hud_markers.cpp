@@ -71,7 +71,7 @@ bool player_marker_build(long player_index, s_marker_list *list)
 {
 	long absolute_index = player_index & 0xffff;
 	s_marker_player *player = marker_player_get(player_index);
-	s_player_info *info = &g_multiplayer_match_state->players[absolute_index];
+	s_game_engine_player_state *info = &g_multiplayer_match_state->players[absolute_index];
 	bool result = true;
 	short height = (short)player_marker_get_font_height(g_render_player_view_count > 1 ? 5 : 6);
 
@@ -95,7 +95,7 @@ bool player_marker_build(long player_index, s_marker_list *list)
 	{
 		s_object_marker marker;
 
-		list->b0 = info->marker_state != 0;
+		list->b0 = info->waypoint_action != 0;
 		object_find_markers(player->unit_index, 0x4000095, &marker, 1, false);
 		list->position = marker.matrix.position;
 
@@ -121,7 +121,7 @@ bool player_marker_build(long player_index, s_marker_list *list)
 		}
 		else
 		{
-			switch ((char)info->marker_state)
+			switch ((char)info->waypoint_action)
 			{
 			case 0:
 				list->secondary_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
@@ -153,9 +153,9 @@ bool player_marker_build(long player_index, s_marker_list *list)
 			}
 		}
 	}
-	else if (info->b0 && info->death_marker_duration_ticks)
+	else if (info->has_death_marker && info->death_marker_duration_ticks)
 	{
-		list->position = info->v;
+		list->position = info->death_position;
 		list->primary_color = *(s_color_bits *)g_color_rgb_red;
 		list->secondary_color = *(s_color_bits *)g_color_rgb_red;
 		list->fill_fraction = 1.0f - (real)(short)info->death_marker_remaining_ticks / (real)(short)info->death_marker_duration_ticks;

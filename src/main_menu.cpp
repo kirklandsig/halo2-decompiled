@@ -31,9 +31,9 @@
 class c_legalese_screen : public c_screen_with_menu
 {
 public:
-	c_legalese_screen(long a, long b, word user_flags);
+	c_legalese_screen(long channel, long window_slot, word user_flags);
 
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 	virtual screen_load_proc get_load_proc();
 
 	c_legalese_acceptance_list list;
@@ -44,11 +44,11 @@ public:
 class c_main_menu_screen : public c_screen_with_menu
 {
 public:
-	c_main_menu_screen(long a, long b, word user_flags);
+	c_main_menu_screen(long channel, long window_slot, word user_flags);
 
-	virtual void v3();
-	virtual bool v10(s_widget_event *event);
-	virtual void v19();
+	virtual void update_tree();
+	virtual bool handle_event(s_widget_event *event);
+	virtual void on_loaded();
 	virtual screen_load_proc get_load_proc();
 
 	c_main_menu_list list;
@@ -59,7 +59,7 @@ public:
 // @retail 0x14741b
 c_ui_screen *__stdcall legalese_open(s_screen_parameters *parameters)
 {
-	c_legalese_screen *screen = new c_legalese_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_legalese_screen *screen = new c_legalese_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -67,8 +67,8 @@ c_ui_screen *__stdcall legalese_open(s_screen_parameters *parameters)
 }
 
 // @retail 0x147459
-c_legalese_screen::c_legalese_screen(long a, long b, word user_flags) :
-	c_screen_with_menu(0xcb, a, b, user_flags, &list),
+c_legalese_screen::c_legalese_screen(long channel, long window_slot, word user_flags) :
+	c_screen_with_menu(0xcb, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -82,7 +82,7 @@ screen_load_proc c_legalese_screen::get_load_proc()
 // @retail 0x14752c
 c_ui_screen *__stdcall main_menu_open(s_screen_parameters *parameters)
 {
-	c_main_menu_screen *screen = new c_main_menu_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_main_menu_screen *screen = new c_main_menu_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -90,8 +90,8 @@ c_ui_screen *__stdcall main_menu_open(s_screen_parameters *parameters)
 }
 
 // @retail 0x14756a
-c_main_menu_screen::c_main_menu_screen(long a, long b, word user_flags) :
-	c_screen_with_menu(6, a, b, user_flags, &list),
+c_main_menu_screen::c_main_menu_screen(long channel, long window_slot, word user_flags) :
+	c_screen_with_menu(6, channel, window_slot, user_flags, &list),
 	list(user_flags),
 	pending_live_controller_index(NONE)
 {
@@ -134,7 +134,7 @@ c_main_menu_list::c_main_menu_list(word user_flags) :
 
 /* The list shows Decline first and Accept second. */
 // @retail 0x230591
-void c_legalese_acceptance_list::v20(c_ui_widget *widget, long index)
+void c_legalese_acceptance_list::bind_item_row(c_ui_widget *widget, long index)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
 
@@ -175,7 +175,7 @@ void c_legalese_acceptance_list::handle_item(s_controller_reference **controller
 
 /* Event 6 also accepts the notice without going through the list. */
 // @retail 0x2305f5
-bool c_legalese_screen::v10(s_widget_event *event)
+bool c_legalese_screen::handle_event(s_widget_event *event)
 {
 	bool event_consumed_flag;
 	if (event->type == 6)
@@ -185,14 +185,14 @@ bool c_legalese_screen::v10(s_widget_event *event)
 	}
 	else
 	{
-		event_consumed_flag = c_ui_screen::v10(event);
+		event_consumed_flag = c_ui_screen::handle_event(event);
 	}
 	return event_consumed_flag;
 }
 
 /* The low half of the item handle selects the label. Its index must agree with handle_item. */
 // @retail 0x2307c8
-void c_main_menu_list::v20(c_ui_widget *widget, long index)
+void c_main_menu_list::bind_item_row(c_ui_widget *widget, long index)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
 
@@ -225,10 +225,7 @@ void c_main_menu_list::v20(c_ui_widget *widget, long index)
 	}
 }
 
-struct s_player_profile
-{
-	dword data[0x78];
-};
+#include "player_profile_storage.h"
 
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
 
@@ -251,7 +248,7 @@ void main_menu_list_choose_campaign(s_controller_reference **controller)
 		s_screen_parameters parameters;
 
 		parameters.field_c = 0;
-		screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)campaign_options_dialog_load);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)campaign_options_dialog_load);
 		parameters.load(&parameters);
 		g_window_manager.was_campaign_chosen = true;
 	}
@@ -268,7 +265,7 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 	parameters.field_c = 0;
 	if (player_slots_has_online_user())
 	{
-		screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)signin_screen_load_xbox_live);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)signin_screen_load_xbox_live);
 		parameters.load(&parameters);
 	}
 	else if (transport_is_started())
@@ -283,7 +280,7 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 		{
 			slot_profile->initialize(reference->controller_index);
 			slot_profile->set_profile_index(profile_index);
-			screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)online_open_account_picker);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)online_open_account_picker);
 			parameters.load(&parameters);
 			screen->pending_live_controller_index = (*controller)->controller_index;
 		}
@@ -318,7 +315,7 @@ void main_menu_list_choose_split_screen(s_controller_reference **controller)
 		}
 		else
 		{
-			screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)signin_screen_load_split_screen);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)signin_screen_load_split_screen);
 			parameters.load(&parameters);
 		}
 	}
@@ -346,7 +343,7 @@ void main_menu_list_choose_system_link(s_controller_reference **controller)
 		}
 		else if (connected)
 		{
-			screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)signin_screen_load_system_link);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)signin_screen_load_system_link);
 			parameters.load(&parameters);
 		}
 		else
@@ -362,7 +359,7 @@ void main_menu_list_choose_settings(s_controller_reference **controller)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)settings_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)settings_screen_load);
 	parameters.load(&parameters);
 }
 
@@ -408,7 +405,7 @@ short player_slot_count_active(void);
 /* Returning to the menu ends profile editing, resets the lobby and restores the last choice.
    If there is no longer exactly one active player, the menu starts sign-in over. */
 // @retail 0x230b32
-void c_main_menu_screen::v19()
+void c_main_menu_screen::on_loaded()
 {
 	if (g_window_manager.profile_edit.profile_index != NONE)
 		profile_edit_end();
@@ -416,7 +413,7 @@ void c_main_menu_screen::v19()
 	g_window_manager.campaign_id = NONE;
 	g_window_manager.campaign_map_id = NONE;
 	set_user_flags(player_slots_signed_in_mask());
-	c_ui_screen::v19();
+	c_ui_screen::on_loaded();
 	if (player_slot_count_active() != 1)
 	{
 		window_manager_sign_out();
@@ -430,9 +427,9 @@ void c_main_menu_screen::v19()
 /* Once a user signs in, the menu repeats the Xbox Live choice for the original controller.
    A lost connection cancels the choice. Each pending content error appears only once. */
 // @retail 0x230ba6
-void c_main_menu_screen::v3()
+void c_main_menu_screen::update_tree()
 {
-	c_ui_widget::v3();
+	c_ui_widget::update_tree();
 	long controller_index = pending_live_controller_index;
 	if (controller_index != NONE)
 	{
@@ -462,7 +459,7 @@ void c_main_menu_screen::v3()
 
 /* Pressing B or Back asks a signed-in player whether to sign out. */
 // @retail 0x230c2b
-bool c_main_menu_screen::v10(s_widget_event *event)
+bool c_main_menu_screen::handle_event(s_widget_event *event)
 {
 	long controller_index = event->controller_index;
 	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[controller_index].signed_in) && event->type == 5)
@@ -475,5 +472,5 @@ bool c_main_menu_screen::v10(s_widget_event *event)
 			return true;
 		}
 	}
-	return c_ui_screen::v10(event);
+	return c_ui_screen::handle_event(event);
 }

@@ -37,22 +37,22 @@ struct s_biped_interaction_object
 	long actor_index;
 };
 
-#define E5300_OBJECT_HEADER_GET(index) (&((s_biped_interaction_header *)g_object_headers->data)[(index) & 0xffff])
-#define E5300_OBJECT_GET(index) ((s_biped_interaction_object *)E5300_OBJECT_HEADER_GET(index)->object)
+#define BIPED_INTERACTION_HEADER_GET(index) (&((s_biped_interaction_header *)g_object_headers->data)[(index) & 0xffff])
+#define BIPED_INTERACTION_OBJECT_GET(index) ((s_biped_interaction_object *)BIPED_INTERACTION_HEADER_GET(index)->object)
 
 real havok_component_rigid_body_mass_get(long rigid_body_index, s_havok_component *component);
 
-/* The biped at arg_159e6d_4 pushes down at its position for one tick only if the vehicle itself has a parent.
-   The impulse uses the rider's mass (+0x274) and a positive factor from the vehicle definition
-   (local_a2a045_2). Entry and boarding (1) use +0x274. Exit (0) uses +0x278. */
+/* The biped at biped_index pushes down at its position for one tick only if the vehicle itself has a parent.
+   The impulse uses the rider's mass (+0x274) and a positive factor from the vehicle definition.
+   Entry and boarding (1) use +0x274. Exit (0) uses +0x278. */
 // @retail 0xe5300
-void biped_apply_vehicle_seat_impulse(long arg_159e6d_4, long entering)
+void biped_apply_vehicle_seat_impulse(long biped_index, long entering)
 {
-	s_biped_interaction_object *biped = E5300_OBJECT_GET(arg_159e6d_4);
+	s_biped_interaction_object *biped = BIPED_INTERACTION_OBJECT_GET(biped_index);
 
 	if (biped->parent_index != NONE)
 	{
-		s_biped_interaction_header *vehicle_header = E5300_OBJECT_HEADER_GET(biped->parent_index);
+		s_biped_interaction_header *vehicle_header = BIPED_INTERACTION_HEADER_GET(biped->parent_index);
 
 		if ((1 << vehicle_header->type) & 2)
 		{
@@ -61,18 +61,18 @@ void biped_apply_vehicle_seat_impulse(long arg_159e6d_4, long entering)
 
 			if (vehicle->parent_index != NONE)
 			{
-				byte *local_a2a045_2 = g_tag_instances[vehicle->definition_index & 0xffff].bytes;
+				byte *vehicle_definition = g_tag_instances[vehicle->definition_index & 0xffff].bytes;
 				point3f position;
 				real factor;
 
-				object_get_world_position(arg_159e6d_4, &position);
+				object_get_world_position(biped_index, &position);
 				switch (entering)
 				{
 				case 0:
-					factor = *(real *)(local_a2a045_2 + 0x278);
+					factor = *(real *)(vehicle_definition + 0x278);
 					break;
 				case 1:
-					factor = *(real *)(local_a2a045_2 + 0x274);
+					factor = *(real *)(vehicle_definition + 0x274);
 					break;
 				default:
 					__assume(0);
@@ -111,19 +111,19 @@ struct s_weapon_trade_player
 /* The unused local_header matches the original's code. */
 PRIVATE inline s_biped_interaction_object *e5470_object_get(long object_index)
 {
-	s_biped_interaction_object *object = E5300_OBJECT_GET(object_index);
-	s_biped_interaction_header *local_header = E5300_OBJECT_HEADER_GET(object_index);
+	s_biped_interaction_object *object = BIPED_INTERACTION_OBJECT_GET(object_index);
+	s_biped_interaction_header *local_header = BIPED_INTERACTION_HEADER_GET(object_index);
 
 	return object;
 }
 
 /* This reads the held weapon as unit_get_current_weapon does. The repeated evaluation of the unit index
    and unused local_header match the original's code. */
-#define E5470_UNIT_CURRENT_WEAPON(unit_index_expr, out_weapon) \
+#define BIPED_INTERACTION_CURRENT_WEAPON(unit_index_expr, out_weapon) \
 	do \
 	{ \
-		s_unit_weapon_view *local_unit = (s_unit_weapon_view *)E5300_OBJECT_GET(unit_index_expr); \
-		s_biped_interaction_header *local_header = E5300_OBJECT_HEADER_GET(unit_index_expr); \
+		s_unit_weapon_view *local_unit = (s_unit_weapon_view *)BIPED_INTERACTION_OBJECT_GET(unit_index_expr); \
+		s_biped_interaction_header *local_header = BIPED_INTERACTION_HEADER_GET(unit_index_expr); \
 		(out_weapon) = unit_weapon_in_slot(local_unit, local_unit->current_weapon_index); \
 	} while (0)
 
@@ -141,8 +141,8 @@ bool __stdcall player_can_trade_weapons(long player_index, long unit_index)
 		long unit_weapon_index;
 		long player_weapon_index;
 
-		E5470_UNIT_CURRENT_WEAPON(unit_index, unit_weapon_index);
-		E5470_UNIT_CURRENT_WEAPON(player->unit_index, player_weapon_index);
+		BIPED_INTERACTION_CURRENT_WEAPON(unit_index, unit_weapon_index);
+		BIPED_INTERACTION_CURRENT_WEAPON(player->unit_index, player_weapon_index);
 
 		if (unit_weapon_index != NONE && player_weapon_index != NONE)
 		{

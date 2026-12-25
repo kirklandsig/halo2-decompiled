@@ -66,9 +66,9 @@ void pause_game_list_choose_settings(c_ui_screen *screen, s_controller_reference
 
 	screen->start_animation(3);
 	parameters.field_c = 0;
-	window = screen->v21();
-	channel = screen->v20();
-	screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)mp_controller_settings_screen_load);
+	window = screen->get_window_slot();
+	channel = screen->get_channel();
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)mp_controller_settings_screen_load);
 	parameters.load(&parameters);
 }
 

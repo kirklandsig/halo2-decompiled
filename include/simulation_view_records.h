@@ -7,7 +7,7 @@
 
 #include "base_definitions.h"
 #include "machine_address.h"
-#include "input_record.h"
+#include "game_results_snapshot.h"
 
 /* A 12-byte key identifies a player across slot changes. */
 typedef dword t_player_key[3];
@@ -26,7 +26,7 @@ struct s_simulation_view_baseline
 	bool is_receiving_results;
 	byte unknown07;
 	long sequence;
-	s_input_record state;
+	s_game_results_snapshot state;
 	long time;
 };
 
@@ -52,6 +52,7 @@ class c_simulation_view
 {
 public:
 	word unknown00;
+	// Types 1 and 2 are synchronous and 3 and 4 distributed, with clients 1 and 3 (0xa) and hosts 2 and 4 (0x14).
 	short type;
 	long datum_index;
 	s_simulation_view_data *data;
@@ -90,23 +91,23 @@ public:
 	long next_action_sequence;
 
 	void initialize(long unknown04, short type, s_simulation_view_data *data, const s_machine_address *address, long unknown1c);
-	bool channel_ready(void);
+	bool channel_is_backed_up(void);
 	void set_state(long state, long id);
 	void fail(long reason);
 	void update_established(void);
 	void release_buffer(void);
 	void detach(void);
-	void set_unknown88(bool value);
+	void set_stalling(bool value);
 	bool has_pending_entity(void);
 	bool join_data_is_delivered(void);
 	void update_baseline(void);
 	bool update_player_mask(dword player_mask, dword valid_mask, const t_player_key *keys);
 	void send_player_update(dword controller_mask, const struct s_simulation_player_state *states);
-	bool handle_player_update(bool failed, long a, long b, dword controller_mask, const struct s_simulation_player_state *states);
+	bool handle_player_update(bool is_out_of_sync, long a, long b, dword controller_mask, const struct s_simulation_player_state *states);
 	bool handle_establishment(long new_state, long new_id);
 	bool join_data_begin(long field_0_4);
 	bool join_data_receive(long offset, const void *data, long size);
-	bool baseline_update(long id, long sequence, const struct s_input_update *update);
+	bool baseline_update(long id, long sequence, const struct s_game_results_update *update);
 
 	bool established(void) const
 	{
@@ -147,11 +148,10 @@ struct s_simulation_world_actor
 	dword state[0x1f];
 };
 
-/* A tick update in the queue of a synchronous client. size is the number of the tick. The layout of the bytes
-   is explained in simulation_world_and_updates.cpp. */
+/* A queued synchronous tick has the layout described in simulation_world_and_updates.cpp. */
 struct s_simulation_block_data
 {
-	long size;
+	long tick_sequence;
 	byte bytes[0x4048 - 4];
 };
 
@@ -211,7 +211,7 @@ struct s_simulation_world_owner
 	byte observer[4];
 	c_network_game_session *session;
 	long machine_update_number;
-	long host_member_index;
+	long membership_version;
 	long player_update_number;
 	long machine_mask;
 	long local_member_index;
@@ -242,39 +242,7 @@ void simulation_view_baseline_update(s_simulation_view_baseline *baseline);
 void __stdcall simulation_view_buffer_disposed(byte *buffer, c_simulation_view *view);
 void simulation_world_disconnect(c_simulation_world_state *world);
 
-/* In each 0x20-byte entity record, type indexes the table of entity definitions. */
-struct s_simulation_entity
-{
-	long handle;
-	short type;
-	byte unknown06[0x20 - 6];
-};
-
-class c_simulation_entity_definition
-{
-public:
-	virtual void v0() = 0;
-	virtual void v1() = 0;
-	virtual void v2() = 0;
-	virtual void v3() = 0;
-	virtual void v4() = 0;
-	virtual void v5() = 0;
-	virtual bool v6(s_simulation_entity *entity) = 0;
-};
-
-struct s_simulation_entity_definitions
-{
-	long count;
-	c_simulation_entity_definition *definitions[1];
-};
-
-/* The world has room for 0x400 replicated entities. */
-struct s_simulation_entity_database
-{
-	byte unknown00[0x10];
-	s_simulation_entity_definitions *definitions;
-	s_simulation_entity entities[0x400];
-};
+#include "simulation_entity_table.h"
 
 /* A distributed world tracks event senders and replicated entities. The peers table records which
    machines know each entity (see s_handle_peers in replication_entity_channel.h). */
@@ -282,7 +250,7 @@ struct s_simulation_distribution
 {
 	byte peers[0x2048];
 	byte event_senders[0x2098 - 0x2048];
-	s_simulation_entity_database replicated_entries;
+	c_simulation_entity_database replicated_entries;
 };
 
 /* The simulation world. state is 0 for none, 1 for a game on this machine alone, 2 and 3 for the authority

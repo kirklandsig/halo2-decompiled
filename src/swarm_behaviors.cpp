@@ -424,7 +424,7 @@ struct s_prop_body_object_view
 	byte unknownab[0x10a - 0xab];
 	word bit0 : 1;
 	word bit1 : 1;
-	word is_body_depleted : 1;
+	word body_depleted : 1;
 	word unknown10a : 13;
 };
 
@@ -435,7 +435,7 @@ PRIVATE __forceinline s_prop_datum *prop_ref_get_unchecked(long prop_ref_index)
 
 PRIVATE __forceinline bool object_body_is_depleted(s_prop_body_object_view *object)
 {
-	return TEST_FIELD_BIT(object->is_body_depleted);
+	return TEST_FIELD_BIT(object->body_depleted);
 }
 
 // Tells whether a prop is a body that a swarm creature can take over: a dead biped of an ally (prop type 7)

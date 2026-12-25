@@ -4,6 +4,7 @@
    light samples give at a point, and the filters that work on a whole view (blur, bloom, depth of field,
    fade). */
 
+#include "shader_pass_state.h"
 #include "palette_storage.h"
 #include "render_globals_definition.h"
 #include "shader_storage.h"
@@ -161,34 +162,15 @@ struct s_packed_render_states
 	byte *data;
 };
 
-struct s_render_state_source
-{
-	byte field_00[0x20];
-	s_packed_render_states *states;
-};
-
 // Writes a range of the render states of a shader pass to the device. A range holds the first entry in its
 // low 9 bits and the count above them; an entry is 5 bytes, the number of the state and its value.
 // @retail 0x18900
-void __stdcall shader_state_apply_render_states(s_render_state_source const *source, word const *range)
+void __stdcall shader_state_apply_render_states(s_render_reset_state const *source, word const *range)
 {
 	byte const *entry = source->states->data + (*range & 0x1ff) * 5;
 	for (long i = 0; i < (*range >> 9); entry += 5, i++)
 		D3DDevice_SetRenderStateNotInline((D3DRENDERSTATETYPE)entry[0], *(dword const *)(entry + 1));
 }
-
-struct s_render_reset_state
-{
-    long index;
-    byte unknown04[8];
-    long fields[5];
-    s_packed_render_states *states;
-    byte *block;
-    byte unknown28[0x40 - 0x28];
-    long dirty_switch_mask;
-    byte unknown44[0x1320 - 0x44];
-    struct { long index; byte unknown04[12]; real value; byte unknown14[0x2c]; } slots[4];
-};
 
 // Puts back the render states that the current shader pass changed and forgets the pass and its textures. The
 // level 3 is coarser than any real one, so the next use of a stage binds its bitmap.
@@ -196,7 +178,7 @@ struct s_render_reset_state
 void shader_state_reset(s_render_reset_state *state)
 {
     if (state->block)
-        shader_state_apply_render_states((s_render_state_source const *)state, (word const *)(state->block + 0x11c));
+        shader_state_apply_render_states(state, (word const *)(state->block + 0x11c));
     state->fields[0] = 0;
     state->fields[1] = 0;
     state->fields[2] = 0;

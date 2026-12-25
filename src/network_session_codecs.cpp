@@ -484,11 +484,11 @@ byte player_properties_decode(s_bitstream *stream, void *destination)
 	return false;
 }
 
-struct s_session_message_values
+struct s_session_description_payload
 {
 	short version;
-	short type;
-	long mode;
+	short uses_local_transport;
+	long protocol;
 	long build;
 	long compatible_build;
 	long language;
@@ -513,13 +513,12 @@ struct s_session_message_values
 	dword identities[16][3];
 };
 
-// The type field holds the local transport flag and mode holds the protocol number.
 // Each build number may be NONE, and each player or slot count can be at most 16.
 // @retail 0x7da60
-bool matchmaking_session_is_valid(const s_session_message_values *values)
+bool matchmaking_session_is_valid(const s_session_description_payload *values)
 {
-	if (values && values->type >= 0 && values->type < 2 &&
-		values->mode >= 0 && values->mode < 5 &&
+	if (values && values->uses_local_transport >= 0 && values->uses_local_transport < 2 &&
+		values->protocol >= 0 && values->protocol < 5 &&
 		(values->build == NONE || (values->build > 0 && values->build <= 0xfffe)) &&
 		(values->compatible_build == NONE || (values->compatible_build > 0 && values->compatible_build <= 0xfffe)) &&
 		values->public_player_count >= 0 && values->public_player_count <= 16 &&
@@ -535,11 +534,11 @@ bool matchmaking_session_is_valid(const s_session_message_values *values)
 // Matchmaking reads the host's bandwidth, open slots and player levels from the probe reply.
 // The four-bit group count selects the identities that follow. Unused entries are cleared.
 // @retail 0x7df00
-bool matchmaking_session_decode(s_bitstream *stream, s_session_message_values *values)
+bool matchmaking_session_decode(s_bitstream *stream, s_session_description_payload *values)
 {
 	values->version = (short)bitstream_read_number(stream, 8);
-	values->type = (short)bitstream_read_number(stream, 2);
-	values->mode = bitstream_read_number(stream, 3);
+	values->uses_local_transport = (short)bitstream_read_number(stream, 2);
+	values->protocol = bitstream_read_number(stream, 3);
 	values->build = bitstream_read_number(stream, 16) - 1;
 	values->compatible_build = bitstream_read_number(stream, 16) - 1;
 	values->language = bitstream_read_number(stream, 4);
@@ -575,7 +574,7 @@ bool matchmaking_session_decode(s_bitstream *stream, s_session_message_values *v
 
 // A probe supplies the reply size in bytes. An empty or truncated reply fails the search check.
 // @retail 0x7e080
-bool matchmaking_session_decode_buffer(const byte *data, long size, s_session_message_values *values)
+bool matchmaking_session_decode_buffer(const byte *data, long size, s_session_description_payload *values)
 {
 	bool result = false;
 	if (size > 0 && data)
@@ -747,35 +746,6 @@ void network_session_choose_best_host(long current, const s_member_quality_colle
 		*level = quality;
 }
 
-struct s_session_description_payload
-{
-	short version;
-	short uses_local_transport;
-	long protocol;
-	long build;
-	long compatible_build;
-	long language;
-	byte session_id[8];
-	byte session_key[16];
-	byte host_address[36];
-	long host_downstream_bandwidth;
-	long host_upstream_bandwidth;
-	long public_player_count;
-	long private_player_count;
-	long open_public_slot_count;
-	long available_slot_count;
-	long party_size_mask;
-	long team_size_mask;
-	long matchmaking_list_index;
-	long elapsed_time;
-	long average_level;
-	long maximum_level;
-	long minimum_level;
-	long adjusted_minimum_level;
-	long count;
-	byte identities[16][12];
-};
-
 // The host advertises the party and team sizes it can accept. Bit zero in either mask
 // represents one player. The session age is in seconds.
 // @retail 0x7db10
@@ -804,8 +774,8 @@ void matchmaking_session_encode(s_bitstream *stream, const s_session_description
 	stream_write_checked(stream, message->maximum_level, 7);
 	stream_write_checked(stream, message->minimum_level, 7);
 	stream_write_checked(stream, message->adjusted_minimum_level, 7);
-	stream_write_checked(stream, message->count, 4);
-	for (long i = 0; i < message->count; i++)
+	stream_write_checked(stream, message->group_count, 4);
+	for (long i = 0; i < message->group_count; i++)
 		bitstream_write_buffer(stream, message->identities[i], 96);
 }
 
@@ -973,7 +943,7 @@ struct s_ratings_summary
 	long machine_times[16];
 	long player_count;
 	s_message_identity players[16];
-	long first[16], second[16], groups[16];
+	long hopper_levels[16], hopper_ratings[16], machine_indices[16];
 };
 /* Each party has a machine index in the summary. The two masks advertise sizes that can
    join the session and sizes that can form a team of their own. */
@@ -981,7 +951,7 @@ struct s_matchmaking_ratings
 {
 	long average, maximum, minimum, player_count, rated_count;
 	s_message_identity identities[16];
-	long first[16], second[16], adjusted[16], groups[16];
+	long hopper_levels[16], hopper_ratings[16], adjusted_levels[16], machine_indices[16];
 	long group_count;
 	long rated_counts[16], total_counts[16], averages[16];
 	s_message_identity group_identities[16];
@@ -989,7 +959,7 @@ struct s_matchmaking_ratings
 	dword add_mask, group_mask;
 };
 
-static inline long ratings_party_spread(s_surface_description *variant)
+static inline long ratings_party_spread(s_matchmaking_hopper *variant)
 {
 	long result = 0;
 	if (variant->type == 5)
@@ -1009,14 +979,14 @@ static inline long ratings_party_spread(s_surface_description *variant)
 static inline long summary_get_player_value(s_session_summary *summary, long player_index, long variant_index)
 {
 	const s_ratings_summary *ratings = (const s_ratings_summary *)summary;
-	long value = ratings->first[player_index];
+	long value = ratings->hopper_levels[player_index];
 	long result = value;
 	if (value != NONE)
 	{
-		s_surface_description *variant = matchmaking_hopper_at(variant_index);
+		s_matchmaking_hopper *variant = matchmaking_hopper_at(variant_index);
 		if (variant_index)
 		{
-			long highest = session_summary_get_machine_highest_value(summary, ratings->groups[player_index]);
+			long highest = session_summary_get_machine_highest_value(summary, ratings->machine_indices[player_index]);
 			if (highest != NONE)
 				// The repeated lookup matches the original code.
 				result = value > matchmaking_hopper_lowest_matched_rating(highest, variant) ? value : matchmaking_hopper_lowest_matched_rating(highest, variant);
@@ -1030,9 +1000,9 @@ static inline long summary_get_player_value(s_session_summary *summary, long pla
 // @retail 0x7e210
 bool matchmaking_session_rate_players(c_network_game_session *session, s_matchmaking_ratings *out)
 {
-	long variant_index = session->get_value_49c8();
-	s_surface_description *variant = matchmaking_hopper_get(variant_index);
-	const s_ratings_summary *summary = (const s_ratings_summary *)session_get_data_4a00(session);
+	long variant_index = session->get_hopper_index();
+	s_matchmaking_hopper *variant = matchmaking_hopper_get(variant_index);
+	const s_ratings_summary *summary = (const s_ratings_summary *)session_get_roster_summary(session);
 	long capacity = network_session_get_maximum_players(session);
 	bool result = true;
 	memset(out, 0, sizeof(*out));
@@ -1071,12 +1041,12 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 			out->average = 0;
 			for (long i = 0; i < out->player_count; i++)
 			{
-				long value = summary->first[i];
+				long value = summary->hopper_levels[i];
 				out->identities[i] = summary->players[i];
-				out->groups[i] = summary->groups[i];
-				out->first[i] = value;
-				out->second[i] = summary->second[i];
-				out->adjusted[i] = summary_get_player_value((s_session_summary *)summary, i, variant_index);
+				out->machine_indices[i] = summary->machine_indices[i];
+				out->hopper_levels[i] = value;
+				out->hopper_ratings[i] = summary->hopper_ratings[i];
+				out->adjusted_levels[i] = summary_get_player_value((s_session_summary *)summary, i, variant_index);
 				// The low two bits give the guest number. Guests take slots
 				// but do not affect the level averages.
 				if (!(out->identities[i].words[2] & 3))
@@ -1100,9 +1070,9 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 				out->group_identities[j] = summary->machine_users[j];
 				for (long k = 0; k < out->player_count; k++)
 				{
-					if (out->groups[k] == j)
+					if (out->machine_indices[k] == j)
 					{
-						long value = out->first[k];
+						long value = out->hopper_levels[k];
 						if (!(out->identities[k].words[2] & 3))
 						{
 							out->averages[j] += value;
@@ -1175,7 +1145,7 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 			{
 				bool use_parties = matchmaking_hopper_is_party_limited(variant);
 				if (!balance_teams_by_count(team_count, team_size, matchmaking_hopper_has_party_teams(variant), matchmaking_hopper_minimum_party_team(variant),
-					matchmaking_hopper_maximum_party_team(variant), use_parties, out->player_count, out->groups, &out->imbalance))
+					matchmaking_hopper_maximum_party_team(variant), use_parties, out->player_count, out->machine_indices, &out->imbalance))
 					result = false;
 			}
 			else
@@ -1199,7 +1169,7 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 						for (long size = minimum; size <= maximum; size++)
 						{
 							if (size <= available && balance_teams_can_add(size, team_count, team_size, matchmaking_hopper_has_party_teams(variant),
-								matchmaking_hopper_minimum_party_team(variant), matchmaking_hopper_maximum_party_team(variant), true, matchmaking_hopper_get_maximum_imbalance(variant), out->player_count, out->groups))
+								matchmaking_hopper_minimum_party_team(variant), matchmaking_hopper_maximum_party_team(variant), true, matchmaking_hopper_get_maximum_imbalance(variant), out->player_count, out->machine_indices))
 								out->add_mask |= 1 << (size - 1);
 						}
 					}

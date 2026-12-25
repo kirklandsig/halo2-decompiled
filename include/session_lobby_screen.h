@@ -32,7 +32,7 @@ public:
 	session_choice_method method;
 };
 
-/* The lobby reads these fields from the variant returned by network_session_interface_get_data_4db0. */
+/* The lobby reads these fields from the variant returned by network_session_interface_get_game_variant. */
 struct s_session_lobby_session_view
 {
 	byte unknown00[0x44];
@@ -56,11 +56,11 @@ CHECK_OFFSET(s_session_lobby_player_properties, team, 0x7c);
 class c_session_lobby_screen : public c_ui_screen
 {
 public:
-	c_session_lobby_screen(long a, long b, word user_flags);
+	c_session_lobby_screen(long channel, long window_slot, word user_flags);
 	virtual screen_load_proc get_load_proc();
-	virtual void v18(void *parameters);
-	virtual void v2();
-	virtual void v3();
+	virtual void load(void *parameters);
+	virtual void dispose();
+	virtual void update_tree();
 	void update_privacy_text();
 	void close_settings_screens();
 	void set_team_choice_open(long index, bool update);
@@ -73,7 +73,7 @@ public:
 
 	/* Before the countdown, A or Start on a free controller opens sign-in in the lobby
 	   if fewer than 16 party slots are occupied. */
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 
 	c_menu_push_button button0;
 	c_menu_push_button button1;

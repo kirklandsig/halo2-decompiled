@@ -46,7 +46,7 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 		if (slot_index != NONE)
 		{
 			long sound_index;
-			s_looping_sound_slot *slot = &g_object_looping_sound_globals->slots[slot_index];
+			s_impulse_sound_slot *slot = &g_object_looping_sound_globals->slots[slot_index];
 			if (duration)
 			{
 				*duration = sound_permutation_reference_duration(tag_index, &slot->permutation);

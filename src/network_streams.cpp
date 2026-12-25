@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* A connection numbers packets so the two machines can report which ones arrived.
-   The reliable stream tracks acknowledgements and timeouts. The unreliable stream
+   The acknowledgement stream tracks acknowledgements and timeouts. The message stream
    uses those reports to resend missing fragments and rebuild messages in order. */
 
 #include "base_definitions.h"
@@ -78,10 +78,10 @@ static inline void sequence_window_advance(s_sequence_window *window, long seque
 	}
 }
 
-// An active stream error asks the connection to close. Reason 11 identifies the reliable stream
-// and reason 12 identifies the unreliable stream.
+// An active stream error asks the connection to close. Reason 11 identifies the acknowledgement stream
+// and reason 12 identifies the message stream.
 // @retail 0x81410
-bool c_network_reliable_stream::v1(long *reason)
+bool c_network_acknowledgement_stream::v1(long *reason)
 {
 	bool result = false;
 	if (m_active && has_error)
@@ -94,7 +94,7 @@ bool c_network_reliable_stream::v1(long *reason)
 }
 
 // @retail 0x814c0
-bool c_network_unreliable_stream::v1(long *reason)
+bool c_network_message_stream::v1(long *reason)
 {
 	bool result = false;
 	if (m_active && has_error)
@@ -150,9 +150,9 @@ static __forceinline void sequence_window_restart(s_sequence_window *window)
 
 // Reset releases both the outgoing queue and any fragments waiting for the rest of a message.
 // @retail 0x94bf0
-void unreliable_stream_reset(s_network_stream_header *header)
+void message_stream_reset(s_network_stream_header *header)
 {
-	c_network_unreliable_stream *stream = (c_network_unreliable_stream *)header;
+	c_network_message_stream *stream = (c_network_message_stream *)header;
 	if (stream->m_active)
 	{
 		if (sequence_window_count(&stream->m_message_window))
@@ -206,7 +206,7 @@ void unreliable_stream_reset(s_network_stream_header *header)
 
 // Queued fragments need a numbered packet so the stream can track their delivery.
 // @retail 0x94df0
-bool c_network_unreliable_stream::v2(bool *pending)
+bool c_network_message_stream::v2(bool *pending)
 {
 	bool result = false;
 	if (sequence_window_count(&m_message_window))
@@ -232,13 +232,13 @@ bool c_network_unreliable_stream::v2(bool *pending)
 
 // Even an empty fragment list needs two bits for its end marker.
 // @retail 0x94e80
-long c_network_unreliable_stream::v3(long a, long b)
+long c_network_message_stream::v3(long a, long b)
 {
 	return 2;
 }
 
 // @retail 0x95b70
-inline s_stream_fragment *unreliable_stream_get_fragment(c_network_unreliable_stream *stream, long sequence)
+inline s_stream_fragment *message_stream_get_fragment(c_network_message_stream *stream, long sequence)
 {
 	s_stream_fragment *result;
 	long index = sequence_window_index(&stream->m_fragment_window, sequence);
@@ -249,9 +249,8 @@ inline s_stream_fragment *unreliable_stream_get_fragment(c_network_unreliable_st
 }
 
 // Out-of-order fragments leave gaps in the window. Duplicates have no effect.
-// The caller passes the final fragment flag in reliable and the bit count in identifier.
 // @retail 0x95bc0
-bool unreliable_stream_add_fragment(c_network_unreliable_stream *stream, long sequence, bool reliable, word identifier, void const *data, long size)
+bool message_stream_add_fragment(c_network_message_stream *stream, long sequence, bool is_final_fragment, word bit_count, void const *data, long size)
 {
 	if (sequence <= stream->m_fragment_window.oldest)
 		return true;
@@ -267,7 +266,7 @@ bool unreliable_stream_add_fragment(c_network_unreliable_stream *stream, long se
 			fragment = &stream->m_fragments[index];
 		memset(fragment, 0, sizeof(*fragment));
 	}
-	s_stream_fragment *fragment = unreliable_stream_get_fragment(stream, sequence);
+	s_stream_fragment *fragment = message_stream_get_fragment(stream, sequence);
 	if (fragment)
 	{
 		if (!(fragment->flags & 1))
@@ -276,12 +275,12 @@ bool unreliable_stream_add_fragment(c_network_unreliable_stream *stream, long se
 			if (!block)
 				return false;
 			fragment->flags |= 1;
-			if (reliable)
+			if (is_final_fragment)
 				fragment->flags |= 2;
 			else
 				fragment->flags &= ~2;
 			fragment->data = block;
-			fragment->bit_count = identifier;
+			fragment->bit_count = bit_count;
 			fragment->size = (byte)size;
 			memcpy(block, data, size);
 			stream->m_fragment_bytes += size;
@@ -294,7 +293,7 @@ bool unreliable_stream_add_fragment(c_network_unreliable_stream *stream, long se
 // A numbered packet carries as many queued fragments as fit before the other clients' reserved bits.
 // A true result means a fragment had to be put back. If even the first one fails, the stream has an error.
 // @retail 0x94e90
-bool c_network_unreliable_stream::v4(long identifier, s_bitstream *stream, long unused, long reserved_bits)
+bool c_network_message_stream::v4(long identifier, s_bitstream *stream, long unused, long reserved_bits)
 {
 	bool result = false;
 	if (identifier != NONE)
@@ -366,7 +365,7 @@ bool c_network_unreliable_stream::v4(long identifier, s_bitstream *stream, long 
 // The first fragment gives a ten-bit sequence number. Later fragments can refer to the previous one.
 // A pair of zero bits ends the list. Mode 4 reads the list without storing fragments.
 // @retail 0x951c0
-long c_network_unreliable_stream::v5(long const *identifier, s_bitstream *stream)
+long c_network_message_stream::v5(long const *identifier, s_bitstream *stream)
 {
 	long return_value = 0;
 	long result = return_value;
@@ -435,13 +434,13 @@ long c_network_unreliable_stream::v5(long const *identifier, s_bitstream *stream
 			long partial_capacity = stream->size_in_bytes;
 			partial_capacity <<= 3;
 			long partial_position = stream->bit_position;
-			bool partial = false;
+			bool is_final_fragment = false;
 			if (partial_position <= partial_capacity)
-				partial = (stream->data[partial_position / 8] & (1 << (partial_position % 8))) != 0;
+				is_final_fragment = (stream->data[partial_position / 8] & (1 << (partial_position % 8))) != 0;
 			stream->bit_position = partial_position + 1;
 			long bits;
 			long size;
-			if (partial)
+			if (is_final_fragment)
 			{
 				bits = bitstream_read_number(stream, 8) + 1;
 				size = (bits + 7) / 8;
@@ -453,7 +452,7 @@ long c_network_unreliable_stream::v5(long const *identifier, s_bitstream *stream
 			}
 			byte data[32];
 			bitstream_read_buffer(stream, data, bits);
-			if (stream->mode != 4 && !unreliable_stream_add_fragment(this, sequence, partial, (word)bits, data, size))
+			if (stream->mode != 4 && !message_stream_add_fragment(this, sequence, is_final_fragment, (word)bits, data, size))
 			{
 				result = 2;
 				break;
@@ -467,9 +466,9 @@ long c_network_unreliable_stream::v5(long const *identifier, s_bitstream *stream
 // The low eight bits of the scaled clock seed the send window. The receive window stays invalid
 // until a packet from the peer establishes its starting sequence.
 // @retail 0x95cf0
-void reliable_stream_reset(s_network_stream_header *header)
+void acknowledgement_stream_reset(s_network_stream_header *header)
 {
-	c_network_reliable_stream *stream = (c_network_reliable_stream *)header;
+	c_network_acknowledgement_stream *stream = (c_network_acknowledgement_stream *)header;
 	stream->has_error = false;
 	long sequence = (dword)(g_network_configuration.sequence_clock_rate * network_time_now()) / 1000 & 0xff;
 	// The order of these writes matches the original's code.
@@ -499,7 +498,7 @@ void reliable_stream_reset(s_network_stream_header *header)
 
 // Acknowledgements alone can trigger a packet without requesting a new sequence number.
 // @retail 0x95dc0
-bool c_network_reliable_stream::v2(bool *pending)
+bool c_network_acknowledgement_stream::v2(bool *pending)
 {
 	bool result = false;
 	if (m_acknowledgement_window.valid &&
@@ -514,7 +513,7 @@ bool c_network_reliable_stream::v2(bool *pending)
 
 // The window advances past received packets until it reaches the first gap.
 // @retail 0x96c50
-void c_network_reliable_stream::advance_acknowledgements()
+void c_network_acknowledgement_stream::advance_acknowledgements()
 {
 	if (m_acknowledgement_window.valid && sequence_window_count(&m_acknowledgement_window))
 	{
@@ -538,7 +537,7 @@ void c_network_reliable_stream::advance_acknowledgements()
 // A window of up to nine packets needs at most eight bits to mark gaps before the newest packet.
 // The actual header length varies with the gap format and includes an eight-bit acknowledgement number.
 // @retail 0x95df0
-long c_network_reliable_stream::v3(long a, long b)
+long c_network_acknowledgement_stream::v3(long a, long b)
 {
 	advance_acknowledgements();
 	if (m_acknowledgement_window.valid)
@@ -553,9 +552,9 @@ long c_network_reliable_stream::v3(long a, long b)
 }
 
 // @retail 0x966d0
-inline s_reliable_message *reliable_stream_get_message(c_network_reliable_stream *stream, long sequence)
+inline s_sent_packet *acknowledgement_stream_get_message(c_network_acknowledgement_stream *stream, long sequence)
 {
-	s_reliable_message *result;
+	s_sent_packet *result;
 	long index = sequence_window_index(&stream->m_message_window, sequence);
 	result = 0;
 	if (index != NONE)
@@ -564,9 +563,9 @@ inline s_reliable_message *reliable_stream_get_message(c_network_reliable_stream
 }
 
 // @retail 0x96810
-void reliable_stream_set_message_size(c_network_reliable_stream *stream, long sequence, long size)
+void acknowledgement_stream_set_message_size(c_network_acknowledgement_stream *stream, long sequence, long size)
 {
-	s_reliable_message *message;
+	s_sent_packet *message;
 	long index = sequence_window_index(&stream->m_message_window, sequence);
 	message = 0;
 	if (index != NONE)
@@ -578,7 +577,7 @@ void reliable_stream_set_message_size(c_network_reliable_stream *stream, long se
 // Expand the peer's eight-bit sequence around the newest received packet. The distance tells
 // how far back the peer still tracks delivery, even when this packet carries no new sequence.
 // @retail 0x96710
-long c_network_reliable_stream::read_acknowledgement(long *message_sequence, long sequence, bool valid, long distance)
+long c_network_acknowledgement_stream::read_acknowledgement(long *message_sequence, long sequence, bool valid, long distance)
 {
 	long const *peer_distance = &distance;
 	if (!m_acknowledgement_window.valid)
@@ -619,7 +618,7 @@ long c_network_reliable_stream::read_acknowledgement(long *message_sequence, lon
 // Leave skipped packets unmarked so the next acknowledgement reports them as missing.
 // A packet that arrives out of order fills its own gap.
 // @retail 0x96860
-void c_network_reliable_stream::mark_received(long sequence)
+void c_network_acknowledgement_stream::mark_received(long sequence)
 {
 	if (sequence != NONE)
 	{
@@ -646,14 +645,14 @@ void c_network_reliable_stream::mark_received(long sequence)
 // The peer acknowledges the newest packet explicitly. Set bits mark missing packets,
 // starting with the packet immediately before it. Each new receipt supplies a round trip time.
 // @retail 0x96910
-long c_network_reliable_stream::apply_acknowledgements(long sequence, long bit_count, dword const *bits, bool complete)
+long c_network_acknowledgement_stream::apply_acknowledgements(long sequence, long bit_count, dword const *bits, bool complete)
 {
 	long result = 0;
 	long delta = (m_message_window.newest & 0xff) - sequence;
 	if (delta < 0)
 		delta += 0x100;
 	long acknowledged = m_message_window.newest - delta;
-	s_reliable_message *message = reliable_stream_get_message(this, acknowledged);
+	s_sent_packet *message = acknowledgement_stream_get_message(this, acknowledged);
 	long previous;
 	if (message)
 		previous = acknowledged - message->distance;
@@ -671,7 +670,7 @@ long c_network_reliable_stream::apply_acknowledgements(long sequence, long bit_c
 		for (long current = acknowledged; current > m_message_window.oldest; current--)
 		{
 			long bit = newest_bit - current;
-			s_reliable_message *entry = reliable_stream_get_message(this, current);
+			s_sent_packet *entry = acknowledgement_stream_get_message(this, current);
 			if (!(entry->flags & 1))
 			{
 				bool delivered;
@@ -708,7 +707,7 @@ long c_network_reliable_stream::apply_acknowledgements(long sequence, long bit_c
 // Read the peer's sequence for the other packet readers, then apply its report on outgoing packets.
 // Mode 4 consumes the fields without moving either window.
 // @retail 0x96360
-long c_network_reliable_stream::v5(long const *identifier, s_bitstream *stream)
+long c_network_acknowledgement_stream::v5(long const *identifier, s_bitstream *stream)
 {
 	long *sequence_out = (long *)identifier;
 	long result = 0;
@@ -778,7 +777,7 @@ long c_network_reliable_stream::v5(long const *identifier, s_bitstream *stream)
 // The timeout follows the average round trip time plus a margin for variation, all in milliseconds.
 // Losses increase the extra wait and acknowledgements reduce it.
 // @retail 0x96d80
-void c_network_reliable_stream::update_round_trip(long type, long round_trip_time, long sequence, long time)
+void c_network_acknowledgement_stream::update_round_trip(long type, long round_trip_time, long sequence, long time)
 {
 	if (type == 1 || type == 4 || type == 5)
 	{
@@ -807,11 +806,11 @@ void c_network_reliable_stream::update_round_trip(long type, long round_trip_tim
 // The next packet in send order counts as lost on timeout or when an acknowledgement is far enough
 // ahead of it. Reporting the outcome removes the packet's bytes from the outstanding total.
 // @retail 0x96b00
-bool c_network_reliable_stream::get_next_send(long *type, long *sequence, long *size, long *time)
+bool c_network_acknowledgement_stream::get_next_send(long *type, long *sequence, long *size, long *time)
 {
 	long *const *type_reference = &type;
 	long next = m_next_sequence + 1;
-	s_reliable_message *message;
+	s_sent_packet *message;
 	long index = sequence_window_index(&m_message_window, next);
 	message = 0;
 	if (index != NONE)
@@ -864,7 +863,7 @@ bool c_network_reliable_stream::get_next_send(long *type, long *sequence, long *
    a later delivery can be reported early as event 4. It then produces event 2 on its turn.
    The scan for early deliveries skips the newest packet. */
 // @retail 0x965e0
-long c_network_reliable_stream::get_next_event(long *sequence, long *size, long *time)
+long c_network_acknowledgement_stream::get_next_event(long *sequence, long *size, long *time)
 {
 	long type = 0;
 	bool sent = get_next_send(&type, sequence, size, time);
@@ -875,7 +874,7 @@ long c_network_reliable_stream::get_next_event(long *sequence, long *size, long 
 		result = type;
 		for (long next = m_next_sequence + 1; next < m_message_window.newest; next++)
 		{
-			s_reliable_message *message = reliable_stream_get_message(this, next);
+			s_sent_packet *message = acknowledgement_stream_get_message(this, next);
 			word flags = message->flags;
 			if ((flags & 1) && !(flags & 2))
 			{
@@ -894,7 +893,7 @@ long c_network_reliable_stream::get_next_event(long *sequence, long *size, long 
 // A new packet must stay within the send window and fit its distance in seven bits.
 // The stream reports an error if retiring the oldest entry cannot make enough room.
 // @retail 0x96510
-long c_network_reliable_stream::allocate_sequence(long time)
+long c_network_acknowledgement_stream::allocate_sequence(long time)
 {
 	long sequence = NONE;
 	if (!v1(0))
@@ -903,7 +902,7 @@ long c_network_reliable_stream::allocate_sequence(long time)
 		{
 			long type;
 			long dropped;
-			reliable_stream_retire_oldest(this, true, &type, &dropped);
+			acknowledgement_stream_retire_oldest(this, true, &type, &dropped);
 		}
 		long newest = m_message_window.newest;
 		if (m_last_sequence - newest + 0x80 > 0 &&
@@ -914,7 +913,7 @@ long c_network_reliable_stream::allocate_sequence(long time)
 			sequence_window_extend(&m_message_window, sequence);
 			long distance = sequence - m_next_sequence;
 			is_send_window_clear = false;
-			s_reliable_message *message = reliable_stream_get_message(this, sequence);
+			s_sent_packet *message = acknowledgement_stream_get_message(this, sequence);
 			memset(message, 0, sizeof(*message));
 			message->distance = (word)distance;
 			message->time = time;
@@ -928,7 +927,7 @@ long c_network_reliable_stream::allocate_sequence(long time)
 	return sequence;
 }
 
-static __forceinline bool reliable_stream_can_retire_oldest(c_network_reliable_stream *stream, bool force, long *oldest)
+static __forceinline bool acknowledgement_stream_can_retire_oldest(c_network_acknowledgement_stream *stream, bool force, long *oldest)
 {
 	bool result = false;
 	if (sequence_window_count(&stream->m_message_window))
@@ -936,7 +935,7 @@ static __forceinline bool reliable_stream_can_retire_oldest(c_network_reliable_s
 		long first = stream->m_message_window.oldest + 1;
 		if (first <= stream->m_next_sequence)
 		{
-			s_reliable_message *message = reliable_stream_get_message(stream, first);
+			s_sent_packet *message = acknowledgement_stream_get_message(stream, first);
 			word flags = message->flags;
 			if ((flags & 4) || force || (flags & 1) ||
 				network_clock_elapsed(message->time) >= stream->m_timeout + g_network_configuration.extra_message_retention_time)
@@ -953,15 +952,15 @@ static __forceinline bool reliable_stream_can_retire_oldest(c_network_reliable_s
 // plus the extra retention time.
 // Forced retirement skips the wait but still requires the connection to have processed the packet.
 // @retail 0x96ce0
-bool __stdcall reliable_stream_retire_oldest(c_network_reliable_stream *stream, bool force, long *type, long *sequence)
+bool __stdcall acknowledgement_stream_retire_oldest(c_network_acknowledgement_stream *stream, bool force, long *type, long *sequence)
 {
-	c_network_reliable_stream *const *stream_reference = &stream;
+	c_network_acknowledgement_stream *const *stream_reference = &stream;
 	long *volatile *type_reference = &type;
 	bool result = false;
 	**type_reference = 0;
 	s_sequence_window *window = &(*stream_reference)->m_message_window;
 	long oldest;
-	if (reliable_stream_can_retire_oldest(stream, force, &oldest))
+	if (acknowledgement_stream_can_retire_oldest(stream, force, &oldest))
 	{
 		**type_reference = 6;
 		result = true;
@@ -974,7 +973,7 @@ bool __stdcall reliable_stream_retire_oldest(c_network_reliable_stream *stream, 
 // A packet's outcome applies to every fragment it carried. Lost fragments go back on the queue.
 // Delivered fragments are freed in order so a gap keeps its place in the window.
 // @retail 0x95410
-void c_network_unreliable_stream::v7(long identifier, bool delivered)
+void c_network_message_stream::v7(long identifier, bool delivered)
 {
 	s_stream_message *message;
 	if (sequence_window_count(&m_message_window))
@@ -1071,7 +1070,7 @@ static __forceinline void stream_begin_writing(s_bitstream *stream, void *buffer
 // Queue the checksum, header and encoded message in fragments of up to 32 bytes.
 // The final fragment carries its exact bit count even if it fills all 32 bytes.
 // @retail 0x95580
-void __stdcall unreliable_stream_queue_message(void *header, long message_type, long message_size, void const *message_data)
+void __stdcall message_stream_queue_message(void *header, long message_type, long message_size, void const *message_data)
 {
 	struct
 	{
@@ -1080,7 +1079,7 @@ void __stdcall unreliable_stream_queue_message(void *header, long message_type, 
 	} payload;
 	s_bitstream stream;
 	stream_begin_writing(&stream, payload.data, sizeof(payload.data));
-	c_network_unreliable_stream *self = (c_network_unreliable_stream *)header;
+	c_network_message_stream *self = (c_network_message_stream *)header;
 	c_network_message_type_table *types = (c_network_message_type_table *)self->codec_table;
 	network_message_write_header(&stream, message_type, message_size);
 	types->m_types[message_type].encode(&stream, message_size, (void *)message_data);
@@ -1162,15 +1161,15 @@ void __stdcall unreliable_stream_queue_message(void *header, long message_type, 
 // Wait for every fragment through the first end marker before removing any from the window.
 // An incomplete message returns false. A bad checksum, header or payload also sets the stream error.
 // @retail 0x95840
-bool __stdcall unreliable_stream_read_message(s_network_stream_header *header, long *message_type, long *message_size, void *message_data)
+bool __stdcall message_stream_read_message(s_network_stream_header *header, long *message_type, long *message_size, void *message_data)
 {
-	c_network_unreliable_stream *self = (c_network_unreliable_stream *)header;
+	c_network_message_stream *self = (c_network_message_stream *)header;
 	bool result = false;
 	if (sequence_window_count(&self->m_fragment_window))
 	{
 		for (long sequence = self->m_fragment_window.oldest + 1; sequence <= self->m_fragment_window.newest; sequence++)
 		{
-			s_stream_fragment *fragment = unreliable_stream_get_fragment(self, sequence);
+			s_stream_fragment *fragment = message_stream_get_fragment(self, sequence);
 			if (!fragment || !(fragment->flags & 1))
 				break;
 			if (fragment->flags & 2)
@@ -1267,7 +1266,7 @@ static __forceinline void stream_write_checked_from(s_bitstream *stream, volatil
 // The header carries the latest sequence and the distance back to the last packet processed in order.
 // The acknowledgement names the newest packet received and reports any gaps before it.
 // @retail 0x95e40
-bool c_network_reliable_stream::v4(long identifier, s_bitstream *stream, long stream_bits, long reserved_bits)
+bool c_network_acknowledgement_stream::v4(long identifier, s_bitstream *stream, long stream_bits, long reserved_bits)
 {
 	long send_sequence = m_message_window.newest;
 	long send_distance = send_sequence - m_next_sequence;

@@ -69,9 +69,9 @@ struct s_screen_group_view
 /* Drawing requires both value6d and is_visible to be set and the animation delay to have elapsed.
    A group (type 5) shows only its current screen. */
 // @retail 0x22f6ab
-bool c_ui_screen::v16()
+bool c_ui_screen::can_render()
 {
-	bool result = c_ui_widget::v16();
+	bool result = c_ui_widget::can_render();
 
 	if (result && parent && parent->type == 5)
 	{
@@ -82,7 +82,7 @@ bool c_ui_screen::v16()
 
 /* Locks the screen ID and requests the textures of all bitmap groups in the screen definition. */
 // @retail 0x22f672
-void c_ui_screen::v19()
+void c_ui_screen::on_loaded()
 {
 	is_loaded = true;
 	s_screen_definition *definition = screen_get_definition(this);
@@ -99,11 +99,11 @@ void c_ui_screen::v19()
 	}
 }
 
-/* Bit 5 of the screen definition tells screen_higher_channel_window_in_use to ignore other windows. */
+/* Bit 5 of the screen definition tells screen_has_underlying_window to ignore other windows. */
 // @retail 0x1473c9
-bool c_ui_screen::v27()
+bool c_ui_screen::skips_underlying_windows()
 {
-	return ignores_overlying_windows;
+	return ignores_underlying_windows;
 }
 
 /* The title and subtitle use the first pane's animation index, or zero if there is no pane. */
@@ -120,14 +120,14 @@ short c_ui_screen::get_first_pane_value()
 	return result;
 }
 
-/* Returns the window channel. The window index comes from v21. */
+/* Returns the window channel. The window index comes from get_window_slot. */
 // @retail 0x23012c
-long c_ui_screen::v20()
+long c_ui_screen::get_channel()
 {
-	return a;
+	return channel;
 }
 
-/* The screen can switch definitions only until v19 starts loading the bitmaps. */
+/* The screen can switch definitions only until on_loaded starts loading the bitmaps. */
 // @retail 0x230154
 bool c_ui_screen::set_screen_id(long id)
 {
@@ -178,9 +178,9 @@ long c_ui_screen::get_definition_value(long block_index, long index)
 
 /* Saves the focused widget's ID and the first focused list record for the window's screen history. */
 // @retail 0x2301c3
-void c_ui_screen::v24(s_screen_focus *focus)
+void c_ui_screen::save_focus(s_screen_focus *focus)
 {
-	c_ui_screen *screen = find_window_screen();
+	c_ui_screen *focused_widget = find_focused_descendant();
 	long datum = NONE;
 	c_ui_widget *widget = child;
 	c_ui_widget *next = widget ? widget->next : 0;
@@ -197,14 +197,14 @@ void c_ui_screen::v24(s_screen_focus *focus)
 		next = next ? next->next : 0;
 	}
 	focus->unknown00 = 0;
-	focus->widget_id = screen ? screen->unique_id : NONE;
+	focus->widget_id = focused_widget ? focused_widget->unique_id : NONE;
 	focus->datum = datum;
 }
 
 /* A list row can show a different record after a rebuild. On return, the screen selects the saved
    record in the first list. It uses the widget ID only when there is no saved record. */
 // @retail 0x23021e
-void c_ui_screen::v25(s_screen_focus *focus)
+void c_ui_screen::restore_focus(s_screen_focus *focus)
 {
 	if (focus->datum != NONE)
 	{
@@ -221,7 +221,7 @@ void c_ui_screen::v25(s_screen_focus *focus)
 	}
 	else if (focus->widget_id != NONE)
 	{
-		v7(find_by_id(focus->widget_id));
+		focus_first_child(find_by_id(focus->widget_id));
 	}
 }
 
@@ -229,7 +229,7 @@ void c_ui_screen::v25(s_screen_focus *focus)
    return to the previous screen if one is saved. With no history, the window closes the screen
    only if closes_when_history_empty is set. */
 // @retail 0x2300ea
-bool c_ui_screen::v10(s_widget_event *event)
+bool c_ui_screen::handle_event(s_widget_event *event)
 {
 	if (event->type == 5)
 	{
@@ -237,11 +237,11 @@ bool c_ui_screen::v10(s_widget_event *event)
 		{
 		case 1:
 		case 13:
-			window_manager_go_back(v20(), v21());
+			window_manager_go_back(get_channel(), get_window_slot());
 			return true;
 		}
 	}
-	return c_ui_widget::v10(event);
+	return c_ui_widget::handle_event(event);
 }
 
 /* Copies a localized string from the screen's string list. A handle of NONE gives an empty string. */
@@ -265,8 +265,8 @@ extern dword g_window_manager_time_ms;
 // @retail 0x230265
 bool screen_lower_channel_window_in_use(c_ui_screen *screen)
 {
-	long index = screen->v21();
-	long channel = screen->v20();
+	long index = screen->get_window_slot();
+	long channel = screen->get_channel();
 	bool result = false;
 
 	while (--channel >= 0)
@@ -283,13 +283,13 @@ bool screen_lower_channel_window_in_use(c_ui_screen *screen)
 /* For the background tint, the window checks channels after its own in the order 0, 1, 3, 2, 4, 5.
    Only windows with the same index count. */
 // @retail 0x23029a
-bool screen_higher_channel_window_in_use(c_ui_screen *screen)
+bool screen_has_underlying_window(c_ui_screen *screen)
 {
-	long index = screen->v21();
-	long channel = screen->v20();
+	long index = screen->get_window_slot();
+	long channel = screen->get_channel();
 	bool result = false;
 
-	if (!screen->v27())
+	if (!screen->skips_underlying_windows())
 	{
 		switch (channel)
 		{
@@ -390,7 +390,7 @@ c_screen_with_menu::c_screen_with_menu(long screen_id, long channel, long window
 
 /* Builds a single pane around the menu list and assigns IDs to the screen and its widgets. */
 // @retail 0x23047e
-void c_screen_with_menu::v18(void *parameters)
+void c_screen_with_menu::load(void *parameters)
 {
 	/* The lookup records missing screen IDs. The unused result matches the original's code. */
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
@@ -404,5 +404,5 @@ void c_screen_with_menu::v18(void *parameters)
 	};
 
 	build(&layout);
-	c_ui_widget::v1();
+	c_ui_widget::initialize();
 }

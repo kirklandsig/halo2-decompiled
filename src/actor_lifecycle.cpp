@@ -3,6 +3,7 @@
    tick and its removal. Also what it caches about its unit, its reactions to damage, impulses and weapon
    trades, its arrival radius and the search for actors near a point. */
 
+#include "scenario_squads.h"
 #include "base_definitions.h"
 #include "vehicle_tag_definition.h"
 #include "player_datum.h"
@@ -933,7 +934,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 		byte *definition = g_tag_instances[character_index & 0xffff].bytes;
 		long unit_index = NONE, swarm_index = NONE;
 		byte *flags = (byte *)character_general_settings_get(character_index);
-		byte *squad = squad_index == NONE ? NULL : g_scenario->squad_data + (squad_index & 0xffff) * 0x74;
+		s_squad_placement_definition *squad = squad_index == NONE ? NULL : (s_squad_placement_definition *)(g_scenario->squad_data + ((squad_index & 0xffff)) * 0x74);
 		if (substitute && squad && squad_index != NONE)
 		{
 			bool replace = true;
@@ -942,7 +943,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 				bool enabled = false;
 				real probability = 0.0f;
 				bool forced = false;
-				squad_get_character_substitution_chance(character_index, *(short *)(squad + 0x30), &enabled, &forced, &probability);
+				squad_get_character_substitution_chance(character_index, squad->substitution_mode, &enabled, &forced, &probability);
 				replace = enabled ? squad_roll_character_substitution((short)squad_index, probability) : forced;
 				if (replace)
 				{
@@ -955,7 +956,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 		if (flags)
 		{
 			bool flag = false;
-			if (squad) flag = (*(dword *)(squad + 0x20) >> 10) & 1;
+			if (squad) flag = (squad->flags >> 10) & 1;
 			byte const *data = (byte const *)placement;
 			if (*flags & 1)
 			{
@@ -965,11 +966,11 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 			{
 				byte creation[0xc4];
 				object_placement_set_defaults(creation, *(long *)(definition + 0x10), NONE, 0);
-				path_point_get_world_position((s_path_node_position const *)(data + 4), (point3f *)(creation + 0x1c));
-				long variant = *(long *)(data + 0x30);
+				path_point_get_world_position(&placement->position, (point3f *)(creation + 0x1c));
+				long variant = placement->variant;
 				if (!variant) variant = actor_choose_character_variant(character_index);
 				*(long *)(creation + 0xc) = variant;
-				yaw_pitch_get_forward_and_up((vector3f *)(creation + 0x28), (vector3f *)(creation + 0x34), (vector2f const *)(data + 0x14));
+				yaw_pitch_get_forward_and_up((vector3f *)(creation + 0x28), (vector3f *)(creation + 0x34), &placement->facing);
 				unit_index = object_new_from_placement(creation);
 				if (unit_index != NONE)
 				{
@@ -977,16 +978,16 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 					short grenade = NONE;
 					s_palette_source_globals *scenario = g_scenario;
 					long primary_index = NONE;
-					if (*(short *)(data + 0x22) != NONE) primary_index = *(short *)(data + 0x22);
-					else if (squad && *(short *)(squad + 0x3c) != NONE) primary_index = *(short *)(squad + 0x3c);
+					if (placement->primary_weapon_index != NONE) primary_index = placement->primary_weapon_index;
+					else if (squad && squad->primary_weapon_index != NONE) primary_index = squad->primary_weapon_index;
 					if (primary_index >= 0 && primary_index < scenario->weapon_palette_count) primary = *(long *)(scenario->weapon_palette + primary_index * 0x28 + 4);
 					long secondary_index = NONE;
-					if (*(short *)(data + 0x24) != NONE) secondary_index = *(short *)(data + 0x24);
-					else if (squad && *(short *)(squad + 0x3e) != NONE) secondary_index = *(short *)(squad + 0x3e);
+					if (placement->secondary_weapon_index != NONE) secondary_index = placement->secondary_weapon_index;
+					else if (squad && squad->secondary_weapon_index != NONE) secondary_index = squad->secondary_weapon_index;
 					if (secondary_index >= 0 && secondary_index < scenario->weapon_palette_count) secondary = *(long *)(scenario->weapon_palette + secondary_index * 0x28 + 4);
-					short grenade_index = *(short *)(data + 0x2c);
+					short grenade_index = placement->grenade_type;
 					if (grenade_index - 1 != NONE) grenade = grenade_index - 1;
-					else if (squad && *(short *)(squad + 0x40) - 1 != NONE) grenade = *(short *)(squad + 0x40) - 1;
+					else if (squad && *(short *)((byte *)squad + 0x40) - 1 != NONE) grenade = *(short *)((byte *)squad + 0x40) - 1;
 					actor_initialize_unit_loadout(primary, character_index, unit_index, secondary, grenade);
 					actor_index = actor_initialize_unit_controller(character_index, squad_index, unit_index, flag);
 				}
@@ -996,22 +997,22 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 			if (actor_index != NONE)
 			{
 				s_actor_view *actor = actor_get(actor_index);
-				if (data[0x1c] & 1) actor->alert_state = 0;
+				if (placement->flags & 1) actor->alert_state = 0;
 				/* A positive distance sends the actor straight ahead from its starting position. */
-				if (*(real *)(data + 0x38) > 0.0f)
+				if (placement->movement_distance > 0.0f)
 				{
 					point3f position;
-					path_point_get_world_position((s_path_node_position const *)(data + 4), &position);
+					path_point_get_world_position(&placement->position, &position);
 					vector3f direction;
-					direction.i = (real)(cos(*(real *)(data + 0x14)) * cos(*(real *)(data + 0x18)));
-					direction.j = (real)(sin(*(real *)(data + 0x14)) * cos(*(real *)(data + 0x18)));
-					direction.k = (real)sin(*(real *)(data + 0x18));
-					actor_start_directional_move(actor_index, &position, &direction, *(real *)(data + 0x38), NONE);
+					direction.i = (real)(cos(placement->facing.i) * cos(placement->facing.j));
+					direction.j = (real)(sin(placement->facing.i) * cos(placement->facing.j));
+					direction.k = (real)sin(placement->facing.j);
+					actor_start_directional_move(actor_index, &position, &direction, placement->movement_distance, NONE);
 				}
 				if (actor->unit_index != NONE)
 				{
 					/* Mode 2 requests flight if allowed. Mode 1 requests vertical movement facing backward. */
-					switch (*(short *)(data + 0x3e))
+					switch (placement->movement_mode)
 					{
 					case 2:
 					{
@@ -1051,7 +1052,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 						*(long *)(g_tag_instances[ai_object_get(weapon)->definition_index & 0xffff].bytes + 0x2f4) != NONE)
 						actor->has_deployable_weapon = true;
 				}
-				if (actor->unit_index != NONE && (data[0x1c] & 0x10))
+				if (actor->unit_index != NONE && (placement->flags & 0x10))
 					object_hide_or_show(actor->unit_index, true);
 				simulation_unit_begin_actor(unit_index);
 			}

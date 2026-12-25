@@ -1,6 +1,6 @@
 /* A menu screen builds a tree of widgets from its pane definitions. Unhandled input
    travels up from the focused widget, and animations reach down to its children.
-   The numbered methods follow the virtual table slots. A base widget has 17 slots,
+   The virtual table of a base widget has 17 slots,
    a screen has 28 and a menu list starts with 22. */
 
 #ifndef SCREEN_WIDGETS_H
@@ -28,7 +28,7 @@ struct s_player_profile_settings
 	struct
 	{
 		dword invert_look : 1;
-		dword vibration : 1;
+		dword vibration_disabled : 1;
 		dword bit2 : 1;
 		dword auto_level : 1;
 		dword bits4 : 28;
@@ -71,9 +71,8 @@ void profile_edit_save();
 
 typedef c_ui_screen *(__stdcall *screen_load_proc)(s_screen_parameters *parameters);
 
-/* Window channels queue these 0x20-byte requests. The helper screen_parameters_initialize
-   takes the request as an s_message. The load procedure passes the controller mask,
-   window channel (a) and window index (b) to the screen constructor. */
+/* Window channels queue these 0x20-byte requests. The load procedure passes the
+   controller mask, window channel and window slot to the screen constructor. */
 struct s_screen_parameters
 {
 	/* Bit 0 marks a return, bit 1 keeps the outgoing screen out of history and bit 2 clears history. */
@@ -88,8 +87,8 @@ struct s_screen_parameters
 		};
 	};
 	word user_flags;
-	long a;
-	long b;
+	long channel;
+	long window_slot;
 	dword field_c;
 	dword id[3];
 	screen_load_proc load;
@@ -134,7 +133,7 @@ struct s_widget_bounds
 };
 
 /* Each pane label uses a 0x2c-byte definition. Bit 0 aligns text to the left. If it is clear,
-   bit 1 centers the text and the default is right alignment. Bit 2 makes the text pulse.
+   bit 1 aligns it to the right and the default is centered. Bit 2 makes the text pulse.
    Bit 3 reveals the text one character at a time. Bit 4 selects a 32-character buffer. */
 struct s_text_block
 {
@@ -174,10 +173,10 @@ struct s_button_block
 
 struct s_bitmap_block;
 struct s_model_block;
-struct s_widget_block_24;
+struct s_emblem_block;
 
 /* Each cell in the grid displays a copy of the widget group named by tag_index. */
-struct s_widget_block_18
+struct s_widget_grid_block
 {
 	byte unknown00[8];
 	long tag_index;
@@ -200,10 +199,10 @@ struct s_widget_group_definition
 	s_text_block *texts;
 	long bitmap_count;
 	s_bitmap_block *bitmaps;
-	long block_24_count;
-	s_widget_block_24 *blocks_24;
-	long block_18_count;
-	s_widget_block_18 *blocks_18;
+	long emblem_count;
+	s_emblem_block *emblems;
+	long widget_grid_count;
+	s_widget_grid_block *widget_grids;
 };
 
 struct s_widget_point
@@ -229,10 +228,10 @@ struct s_screen_pane
 	long model_count;
 	s_model_block *models;
 	byte unknown34[0x3c - 0x34];
-	long block_24_count;
-	s_widget_block_24 *blocks_24;
-	long block_18_count;
-	s_widget_block_18 *blocks_18;
+	long emblem_count;
+	s_emblem_block *emblems;
+	long widget_grid_count;
+	s_widget_grid_block *widget_grids;
 };
 
 /* Bits 0, 3 and 4 select the title font and bounds in that order of priority.
@@ -250,7 +249,7 @@ struct s_screen_definition
 			dword no_title : 1;
 			dword flag3 : 1;
 			dword flag4 : 1;
-			dword ignores_overlying_windows : 1;
+			dword ignores_underlying_windows : 1;
 		};
 	};
 	short screen_id;
@@ -270,14 +269,15 @@ struct s_screen_definition
 };
 
 /* Like s_lobby_text_buffer, this buffer starts empty and holds 256 characters including the terminator. */
-struct s_text_256
+struct s_ui_string_buffer
 {
-	s_text_256()
+	s_ui_string_buffer()
 	{
 		text[0] = 0;
 	}
 
 	word text[0x100];
+	void load(long string_handle);
 };
 
 /* An activation handler reads the controller index at offset 4 of the input event. */
@@ -426,7 +426,7 @@ public:
 	virtual void set_text(word *text);
 	virtual word *widget_get_text_buffer();
 
-	s_text_256 buffer;
+	s_ui_string_buffer buffer;
 };
 
 /* Buttons and short labels use the 32-character buffer. Both buffer sizes keep the
@@ -456,46 +456,46 @@ public:
 	virtual ~c_ui_widget();
 
 	/* The screen assigns new IDs to this widget and its descendants. */
-	virtual void v1();
+	virtual void initialize();
 
 	/* Lets the children release their resources, including any list records they own. */
-	virtual void v2();
+	virtual void dispose();
 
 	/* Advances the animations of this widget and its descendants to the current time. */
-	virtual void v3();
+	virtual void update_tree();
 
 	/* The window passes the address of its rectangle to each widget it draws. */
-	virtual void v4(long) {}
+	virtual void render(long) {}
 
 	/* The event pointer carries an s_ui_transition_state. Every widget in the subtree
 	   receives the same animation. */
-	virtual void v5(s_widget_event *event);
+	virtual void set_subtree_animation(s_widget_event *event);
 
 	/* Returns the delay in milliseconds before the opening animation starts. */
-	virtual long v6() { return 0; }
+	virtual long get_intro_delay() { return 0; }
 
 	/* Focus starts at widget and follows the first child that can take it at each level. */
-	virtual void v7(c_ui_widget *widget);
+	virtual void focus_first_child(c_ui_widget *widget);
 
 	/* The next and previous steps skip siblings that cannot take focus and wrap at either end. */
-	virtual void v8();
-	virtual void v9();
+	virtual void focus_next_sibling();
+	virtual void focus_previous_sibling();
 
 	/* Passes unhandled input to the parent. */
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 
 	/* Slots 11 and 12 return the screen's window channel and index. Without a screen,
 	   slot 12 returns 4, the window shared by all controllers. */
-	virtual long v11();
-	virtual long v12();
+	virtual long get_screen_channel();
+	virtual long get_screen_window_slot();
 
-	/* The widget receives a call to v13 when it gains focus and to v14 when focus leaves its subtree. */
-	virtual void v13() {}
-	virtual void v14() {}
+	/* The widget receives a call to on_focus when it gains focus and to on_focus_lost when focus leaves its subtree. */
+	virtual void on_focus() {}
+	virtual void on_focus_lost() {}
 	virtual c_ui_text_base *widget_get_text_buffer() = 0;
 
 	/* Drawing requires both value6d and is_visible to be set and the animation delay to have elapsed. */
-	virtual bool v16();
+	virtual bool can_render();
 
 	static void *operator new(unsigned int size)
 	{
@@ -517,11 +517,11 @@ public:
 	bool has_screen();
 
 	/* Returns true when this widget or one of its descendants has the window's focus. */
-	bool is_in_window();
+	bool has_focus_in_subtree();
 
 	/* Gives this widget focus or returns it to its parent. The previous widget and
-	   any ancestors that lose focus receive a call to v14. */
-	void function_22ecb4_2(bool focus);
+	   any ancestors that lose focus receive a call to on_focus_lost. */
+	void set_focus(bool focus);
 
 	/* Only widget types 0 through 5 can take focus. */
 	bool has_valid_type();
@@ -536,15 +536,15 @@ public:
 	c_ui_widget *find_bitmap(long index);
 
 	/* This lookup selects a group (type 10). A model view has type 7. */
-	c_ui_widget *find_model(short index);
+	c_ui_widget *find_group(short index);
 
 	/* Shows or hides the child if it exists. */
-	void set_child_value6e(long type, short index, bool value);
+	void set_child_visible(long type, short index, bool value);
 	c_ui_widget *find_by_id(long id);
 	void set_user_flags(short user_flags);
 
 	/* Searches all five windows in the channel for a focused descendant of this widget. */
-	c_ui_screen *find_window_screen();
+	c_ui_screen *find_focused_descendant();
 	long new_widget_id();
 
 	/* Returns the lowest controller index set in user_flags, or NONE if bits 0 through 3 are clear. */
@@ -620,8 +620,8 @@ public:
 	c_label_widget_base(long controller_index);
 
 	virtual c_ui_text_base *widget_get_text_buffer() = 0;
-	virtual void v4(long screen_rect_address);
-	virtual long v6();
+	virtual void render(long screen_rect_address);
+	virtual long get_intro_delay();
 
 	/* Looks up the handle in the screen's string list. NONE leaves the text unchanged. */
 	void widget_text_set_from_screen(long string_handle);
@@ -661,13 +661,13 @@ public:
 	c_menu_push_button(short valuef8, word user_flags);
 
 	/* The focused button uses the title color. Other buttons use their definition's color. */
-	virtual void v3();
-	virtual void v4(long screen_rect_address);
-	virtual long v6();
+	virtual void update_tree();
+	virtual void render(long screen_rect_address);
+	virtual long get_intro_delay();
 
 	/* A or Start runs the handlers. Unless blocked, directions 1 and 2 move focus to
 	   the previous widget and 3 and 4 move it to the next one. */
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 	virtual c_ui_text_base *widget_get_text_buffer();
 
 	/* Returns frame 1 when the button has focus and a second frame exists, otherwise 0. */
@@ -706,43 +706,43 @@ public:
 class c_ui_screen : public c_ui_widget
 {
 public:
-	c_ui_screen(long screen_id, long a, long b, word user_flags);
+	c_ui_screen(long screen_id, long channel, long window_slot, word user_flags);
 
 	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
 
 	/* B and Back (buttons 1 and 13) ask the window to go back. */
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 
 	/* In a group of screens, only the current one can be drawn. */
-	virtual bool v16();
+	virtual bool can_render();
 
-	/* The window calls v17 before giving the screen focus, then passes the load
-	   request to v18 to build the contents. */
-	virtual void v17() {}
-	virtual void v18(void *parameters) {}
+	/* The window calls before_load before giving the screen focus, then passes the load
+	   request to load to build the contents. */
+	virtual void before_load() {}
+	virtual void load(void *parameters) {}
 
 	/* Preloads the definition's bitmaps and fixes the screen ID for the rest of its lifetime. */
-	virtual void v19();
+	virtual void on_loaded();
 
-	/* Slots 20 and 21 return the window channel (a) and its index in that channel (b). */
-	virtual long v20();
-	virtual long v21() { return b; }
+	/* Slots 20 and 21 return the channel and the slot in that channel. */
+	virtual long get_channel();
+	virtual long get_window_slot() { return window_slot; }
 
 	/* The window calls these before and after drawing the widgets in depth order. */
-	virtual void v22(void *window) {}
-	virtual void v23(void *window) {}
+	virtual void before_render(void *window) {}
+	virtual void after_render(void *window) {}
 
-	/* Screen history uses v24 to save the focused widget and list record. On return,
-	   v25 selects that record or falls back to the widget ID if no record was saved. */
-	virtual void v24(s_screen_focus *focus);
-	virtual void v25(s_screen_focus *focus);
+	/* Screen history uses save_focus to save the focused widget and list record. On return,
+	   restore_focus selects that record or falls back to the widget ID if no record was saved. */
+	virtual void save_focus(s_screen_focus *focus);
+	virtual void restore_focus(s_screen_focus *focus);
 
 	/* History keeps the procedure that allocates and constructs the screen so it can rebuild it. */
 	virtual screen_load_proc get_load_proc() { return 0; }
 
 	/* Returns bit 5 of the definition, stored at offset 0x5f4. When set, it tells
-	   screen_higher_channel_window_in_use to ignore windows above this screen. */
-	virtual bool v27();
+	   screen_has_underlying_window to ignore windows behind this screen. */
+	virtual bool skips_underlying_windows();
 
 	s_screen_pane *get_current_pane();
 	s_screen_pane *get_first_pane();
@@ -764,8 +764,8 @@ public:
 	void select_pane(short *pane_offset);
 
 	long screen_id;
-	long a;
-	long b;
+	long channel;
+	long window_slot;
 	long next_widget_id;
 	c_long_label_widget title;
 	c_long_label_widget subtitle;
@@ -773,7 +773,7 @@ public:
 	short current_pane_index;
 	bool is_loaded;
 	char first_pane_index;
-	bool ignores_overlying_windows;
+	bool ignores_underlying_windows;
 	byte unknown5f5[3];
 	c_screen_delegate delegate;
 };
@@ -785,7 +785,7 @@ public:
 	c_screen_with_menu(long screen_id, long channel, long window_slot, word user_flags, void *list);
 
 	/* Builds the pane around the list, then assigns IDs to the widget tree. */
-	virtual void v18(void *parameters);
+	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc() = 0;
 
 	void *list;
@@ -824,40 +824,40 @@ public:
 
 	/* Assigns IDs, fills the rows with the first records and gives the first row focus
 	   if focus is outside the list. */
-	virtual void v1();
+	virtual void initialize();
 
 	/* Releases the record pool only if the list owns it. */
-	virtual void v2();
+	virtual void dispose();
 
 	/* Counts down the five updates for which a scroll arrow stays bright after a move. */
-	virtual void v3();
+	virtual void update_tree();
 
 	/* Draws arrows for records above or below the visible rows. An arrow dims to half
 	   opacity when its counter reaches zero. Neither appears during transitions. */
-	virtual void v4(long screen_rect_address);
-	virtual long v6();
+	virtual void render(long screen_rect_address);
+	virtual long get_intro_delay();
 
 	/* Up and Down change the selection. A and Start activate the focused record
 	   unless another window is in front. */
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 
 	/* Passes focus to the first row and notifies the list's focus handlers. */
-	virtual void v13();
+	virtual void on_focus();
 
 	/* Slot 17 attaches the rows as children and gives them the list's controller mask.
 	   Slots 18 and 19 supply the array of row widgets and its length. */
-	virtual void v17();
+	virtual void attach_items();
 	virtual void *get_item_data() = 0;
 	virtual long get_item_count() = 0;
 
 	/* Each row passes itself and the skin index here to display its current record. */
-	virtual void v20(c_ui_widget *, long) = 0;
+	virtual void bind_item_row(c_ui_widget *, long) = 0;
 
 	/* A row counts as focused when any widget in it has focus. */
-	virtual bool v21(c_ui_widget *item);
+	virtual bool focus_is_on_item(c_ui_widget *item);
 
 	/* Returns the first list definition in the current pane, or null if there is none. */
-	s_list_definition *particle_system_lookup_source_block();
+	s_list_definition *get_list_definition();
 	long get_skin_index();
 
 	/* The skin uses animation 0 for focus, 1 for loss of focus and 2 for other rows. */
@@ -929,12 +929,12 @@ public:
 
 	/* Advances the bitmap and its scroll offsets, or sets the width of the progress
 	   bar from fill_fraction clamped to the range 0 to 1. */
-	virtual void v3();
-	virtual void v4(long frame);
+	virtual void update_tree();
+	virtual void render(long frame);
 
 	/* Images, models and emblems share this method in the original. All three
 	   definitions store the opening delay at offset 6. */
-	virtual long v6();
+	virtual long get_intro_delay();
 
 	s_bitmap_block *definition;
 	long start_time;
@@ -968,9 +968,9 @@ public:
 	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
 
 	/* Assigning the widget IDs also starts the model's animation. */
-	virtual void v1();
-	virtual void v4(long frame);
-	virtual long v6()
+	virtual void initialize();
+	virtual void render(long frame);
+	virtual long get_intro_delay()
 	{
 		if (definition)
 			return definition->intro_delay;
@@ -981,7 +981,7 @@ public:
 };
 
 /* The 0x24-byte emblem definition supplies the bitmap tag and the bounds of the emblem. */
-struct s_widget_block_24
+struct s_emblem_block
 {
 	byte unknown00[4];
 	short animation_index;
@@ -998,38 +998,38 @@ struct s_widget_block_24
 class c_emblem_widget : public c_ui_widget
 {
 public:
-	c_emblem_widget(s_widget_block_24 *definition);
+	c_emblem_widget(s_emblem_block *definition);
 	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
 
 	/* Requests the images needed to draw the emblem while the widget updates. */
-	virtual void v3();
-	virtual void v4(long frame);
-	virtual long v6()
+	virtual void update_tree();
+	virtual void render(long frame);
+	virtual long get_intro_delay()
 	{
 		if (definition)
 			return definition->intro_delay;
 		return 0;
 	}
 
-	s_widget_block_24 *definition;
+	s_emblem_block *definition;
 	dword appearance[4];
 	short value84;
 	byte sequence[2];
 };
 
 /* Each grid cell uses a 0x78-byte group widget (type 10). The group starts hidden
-   when v1 assigns IDs to it and its children. */
+   when initialize assigns IDs to it and its children. */
 class c_widget_group : public c_container_widget
 {
 public:
-	c_widget_group(long index, s_widget_block_18 *definition);
-	virtual void v1();
+	c_widget_group(long index, s_widget_grid_block *definition);
+	virtual void initialize();
 
 	/* Builds the children relative to origin. An index outside the grid leaves the cell empty. */
 	void place(s_widget_point *origin);
 
 	long index;
-	s_widget_block_18 *definition;
+	s_widget_grid_block *definition;
 };
 
 /* A row widget (type 2) takes 0x80 bytes. Lists that share the same get_item_data
@@ -1041,23 +1041,23 @@ public:
 
 	/* Asks the list to fill the row, then selects bitmap frame 0 for the focused row,
 	   1 for rows before it and 2 for rows after it. */
-	virtual void v3();
+	virtual void update_tree();
 
 	/* The delay occupies the same offset as the screen's channel, so this accessor
-	   shares its code with c_ui_screen::v20 in the original. */
-	virtual long v6() { return animation_delay_time; }
+	   shares its code with c_ui_screen::get_channel in the original. */
+	virtual long get_intro_delay() { return animation_delay_time; }
 
 	/* A or Start runs the row's handlers before passing the press to the list. */
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 
 	/* Focus changes leave opening and closing animations alone. Otherwise the row plays
 	   the skin's focus animation. On losing focus, the first row gets an empty animation
 	   if the current time is at most one millisecond past its animation's end_time. */
-	virtual void v13();
-	virtual void v14();
+	virtual void on_focus();
+	virtual void on_focus_lost();
 
 	/* Slot 16 skips empty rows. Slot 17 tests whether the row has a record. */
-	virtual bool v16();
+	virtual bool can_render();
 	virtual bool v17();
 
 	long datum_index;
@@ -1107,10 +1107,10 @@ class c_matchmaking_list : public c_ui_item_list
 public:
 	c_matchmaking_list(word user_flags);
 
-	virtual void v1();
+	virtual void initialize();
 
 	/* Rebuilds the roster. The last pane can sort by team, matchmaking level or both. */
-	virtual void v3();
+	virtual void update_tree();
 
 	/* The original shares the row accessor with c_legalese_acceptance_list and the
 	   count with the other lists that have sixteen rows. */
@@ -1119,7 +1119,7 @@ public:
 
 	/* Player indices 0 through 15 identify players, 16 marks an open slot and NONE
 	   leaves the slot blank. */
-	virtual void v20(c_ui_widget *item, long unused);
+	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	c_ui_list_entry items[16];
 };
@@ -1170,15 +1170,15 @@ struct s_widget_item
 		dword flags;
 		struct
 		{
-			dword has_value4 : 1;
+			dword has_display_text : 1;
 			dword has_appearance : 1;
-			dword has_value5c : 1;
-			dword has_value58 : 1;
+			dword has_team_index : 1;
+			dword has_text_string_id : 1;
 			dword has_inline_text : 1;
-			dword has_value5e : 1;
-			dword has_value60 : 1;
-			dword has_value5f : 1;
-			dword has_value64 : 1;
+			dword has_placeholder_flag : 1;
+			dword has_range_index : 1;
+			dword has_default_colors_flag : 1;
+			dword has_color_icon_frame : 1;
 			dword has_color : 1;
 			dword unknown_bits : 22;
 		};

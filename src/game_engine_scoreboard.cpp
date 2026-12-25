@@ -292,8 +292,6 @@ void game_engine_format_time(long seconds, word *text)
 	unicode_string_format(text, (const word *)L"%s:%s", minutes_text, seconds_text);
 }
 
-/* A player, as the betrayal prompt reads it. respawn_time is the time when the prompt appeared, and
-   spectated_player_index the teammate who betrayed the player. */
 struct s_game_engine_respawn_player
 {
 	byte unknown000[2];
@@ -303,9 +301,9 @@ struct s_game_engine_respawn_player
 	byte unknown02a[2];
 	long unit_index;
 	byte unknown030[0x190 - 0x30];
-	long respawn_time;
+	long betrayal_prompt_start_time;
 	byte unknown194[0x1b0 - 0x194];
-	long spectated_player_index;
+	long betrayer_player_index;
 	byte unknown1b4[0xc4 + 0x100 - 0x1b4];
 };
 
@@ -325,17 +323,17 @@ static inline s_game_engine_respawn_player *game_engine_player_get(long player_i
 	return (s_game_engine_respawn_player *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 }
 
-/* The death marker stays at position for timer ticks while timer_active is set. Activity on the
+/* The death marker stays at the death position until its timer expires. Activity on the
    player's marker is 0 for none, 1 for shots, 3 for hits, 4 for button mask 0x100 and 5 for 0x80.
    The queued activity in next_state waits for state_ticks to reach zero. */
 struct s_game_engine_player_info
 {
-	bool active;
+	bool has_death_marker;
 	byte unknown01[3];
-	point3f position;
-	short timer_active;
-	short timer;
-	char state;
+	point3f death_position;
+	short death_marker_duration_ticks;
+	short death_marker_remaining_ticks;
+	char waypoint_action;
 	byte state_ticks;
 	char next_state;
 	byte unknown17;
@@ -351,23 +349,23 @@ void player_marker_update(long player_index)
 
 	if (g_current_game_options->mode != 4)
 	{
-		long previous = info->state;
+		long previous = info->waypoint_action;
 
 		if (info->state_ticks != 0 && --info->state_ticks == 0)
 		{
 			if (info->next_state != 0)
 			{
-				info->state = info->next_state;
+				info->waypoint_action = info->next_state;
 				info->state_ticks = (byte)real_to_long(g_game_time_globals->ticks_per_second * 0.5f);
 				info->next_state = 0;
 			}
 			else
 			{
-				info->state = 0;
+				info->waypoint_action = 0;
 				info->state_ticks = 0;
 			}
 		}
-		if (previous != info->state && game_engine_get())
+		if (previous != info->waypoint_action && game_engine_get())
 		{
 			long slot = g_multiplayer_match_state->slots[(short)index];
 
@@ -377,17 +375,17 @@ void player_marker_update(long player_index)
 			}
 		}
 	}
-	if (info->timer_active != 0)
+	if (info->death_marker_duration_ticks != 0)
 	{
-		long time = info->timer - 1;
+		long time = info->death_marker_remaining_ticks - 1;
 
 		time = time > 0 ? time : 0;
-		info->timer = (short)time;
+		info->death_marker_remaining_ticks = (short)time;
 		if ((short)time == 0)
 		{
-			info->active = false;
-			info->timer_active = 0;
-			info->timer = 0;
+			info->has_death_marker = false;
+			info->death_marker_duration_ticks = 0;
+			info->death_marker_remaining_ticks = 0;
 		}
 	}
 }
@@ -395,13 +393,13 @@ void player_marker_update(long player_index)
 // Keeps the teammate who betrayed a player, for the prompt, and tells the clients. Only the first one counts
 // until the player lives again.
 // @retail 0x162bf0
-void game_engine_record_betrayer(long player_index, long spectated_player_index)
+void game_engine_record_betrayer(long player_index, long betrayer_player_index)
 {
 	s_game_engine_respawn_player *player = game_engine_player_get(player_index);
 
-	if (player->spectated_player_index == NONE)
+	if (player->betrayer_player_index == NONE)
 	{
-		player->spectated_player_index = spectated_player_index;
+		player->betrayer_player_index = betrayer_player_index;
 		if (game_engine_get())
 		{
 			long slot = g_multiplayer_match_state->slots[(short)player_index];
@@ -414,18 +412,18 @@ void game_engine_record_betrayer(long player_index, long spectated_player_index)
 	}
 }
 
-// Returns the betrayer's index through spectated_player_index for ten seconds while the victim is dead
+// Returns the betrayer's index through betrayer_player_index for ten seconds while the victim is dead
 // and the betrayer is active, still in the game and on another machine. Flag 0x1000 records that the
 // timer started. It stays set after timeout until one of those conditions fails.
 // @retail 0x162c50
-bool game_engine_has_betrayal_prompt(long player_index, long *spectated_player_index)
+bool game_engine_has_betrayal_prompt(long player_index, long *betrayer_player_index)
 {
 	bool result = false;
 	s_game_engine_respawn_player *player = game_engine_player_get(player_index);
 
 	if (player->unit_index == NONE)
 	{
-		long other_index = player->spectated_player_index;
+		long other_index = player->betrayer_player_index;
 
 		if (other_index != NONE)
 		{
@@ -438,11 +436,11 @@ bool game_engine_has_betrayal_prompt(long player_index, long *spectated_player_i
 				if (!(player->flags & 0x1000))
 				{
 					player->flags |= 0x1000;
-					player->respawn_time = g_game_time_globals->game_time;
+					player->betrayal_prompt_start_time = g_game_time_globals->game_time;
 				}
-				if (g_game_time_globals->game_time - player->respawn_time < ticks)
+				if (g_game_time_globals->game_time - player->betrayal_prompt_start_time < ticks)
 				{
-					*spectated_player_index = other_index;
+					*betrayer_player_index = other_index;
 					result = true;
 				}
 				goto done;
@@ -450,7 +448,7 @@ bool game_engine_has_betrayal_prompt(long player_index, long *spectated_player_i
 		}
 	}
 	player->flags &= ~0x1000;
-	player->respawn_time = 0;
+	player->betrayal_prompt_start_time = 0;
 	done:
 	return result;
 }
@@ -511,19 +509,18 @@ static inline long voice_next_local_user(long user_index)
 	return result;
 }
 
-/* Either audio route counts. Despite its name, muted holds the mask of talkers on the speakers. */
 static inline bool voice_listener_has_talker_route(long listener_index, long talker_index)
 {
-	dword muted = 0;
+	dword speaker_mask = 0;
 
 	if (g_voice_routing.settings.initialized)
-		muted = g_voice_routing.settings.speaker_talker_masks[listener_index];
+		speaker_mask = g_voice_routing.settings.speaker_talker_masks[listener_index];
 
 	dword heard = 0;
 
 	if (g_voice_routing.settings.initialized)
 		heard = g_voice_routing.settings.headset_talker_masks[listener_index];
-	return ((muted | heard) & (1 << talker_index)) != 0;
+	return ((speaker_mask | heard) & (1 << talker_index)) != 0;
 }
 
 static inline bool voice_is_talker_audible(long listener_index, long talker_index)
@@ -624,7 +621,7 @@ long game_engine_round_ticks_remaining(bool flag)
 	long time_left = FLOOR(g_game_time_globals->ticks_per_second * time_limit - elapsed, 0);
 	long previous_time_left = time_left;
 
-	time_left = g_game_engine_table[g_multiplayer_match_state->engine_index]->p25(time_left, flag, true);
+	time_left = g_game_engine_table[g_multiplayer_match_state->engine_index]->get_round_ticks_remaining(time_left, flag, true);
 	if (flag)
 	{
 		if (time_left != previous_time_left)
@@ -762,20 +759,20 @@ void player_marker_set_activity(long player_index, char state)
 
 	if (g_current_game_options->mode != 4)
 	{
-		long previous = info->state;
+		long previous = info->waypoint_action;
 
 		if (state == 0)
 		{
-			info->state = 0;
+			info->waypoint_action = 0;
 			info->state_ticks = 0;
 			info->next_state = 0;
 		}
-		else if (info->state == 0)
+		else if (info->waypoint_action == 0)
 		{
-			info->state = state;
+			info->waypoint_action = state;
 			info->state_ticks = (byte)real_to_long(g_game_time_globals->ticks_per_second * 0.5f);
 		}
-		else if (state != info->state)
+		else if (state != info->waypoint_action)
 		{
 			if (state != info->next_state)
 			{
@@ -785,9 +782,9 @@ void player_marker_set_activity(long player_index, char state)
 				}
 				else
 				{
-					if (info->state != 3)
+					if (info->waypoint_action != 3)
 					{
-						info->state = info->next_state;
+						info->waypoint_action = info->next_state;
 						info->state_ticks = (byte)real_to_long(g_game_time_globals->ticks_per_second * 0.5f);
 					}
 					info->next_state = state;
@@ -798,7 +795,7 @@ void player_marker_set_activity(long player_index, char state)
 		{
 			info->state_ticks = (byte)real_to_long(g_game_time_globals->ticks_per_second * 0.5f);
 		}
-		if (previous != info->state && game_engine_get())
+		if (previous != info->waypoint_action && game_engine_get())
 		{
 			long slot = g_multiplayer_match_state->slots[(short)index];
 
@@ -886,21 +883,20 @@ bool item_is_below_kill_plane(long item_index)
 
 #include "text_drawing_buffer.h"
 
-/* A team's row of the scoreboard. The cell called time has the score, which some game types count as a time,
-   and the one called score the rounds won. The header and the rows of the players use these names alike. */
+/* The score column shows points or time, depending on the game. */
 struct s_game_engine_score_row
 {
 	s_text_widget_a place;
 	s_text_widget_b name;
-	s_text_widget_a score;
-	s_text_widget_a time;
+	s_text_widget_a rounds_won;
+	s_text_widget_a score_value;
 };
 
 /* which of the two columns are shown; the start of s_game_engine_scoreboard */
 struct s_score_row_columns
 {
-	bool time;
-	bool score;
+	bool score_value;
+	bool rounds_won;
 };
 
 /* the game options, down to the number of the game type */
@@ -910,27 +906,27 @@ struct s_scoreboard_game_options
 	long mode;
 };
 
-/* A team row is 0x105 wide by 0x14 high at (x, y). Place takes 0x19, rounds won (score) take 0x32,
-   points or time (seconds) take 0x36 and the name fills the rest. The team color gives the background
+/* A team row is 0x105 wide by 0x14 high at (x, y). Place takes 0x19, rounds won take 0x32,
+   points or time take 0x36 and the name fills the rest. The team color gives the background
    at quarter opacity and a lighter text color. dim darkens the text for teams with no players left. */
 // @retail 0x1600f0
 void game_engine_score_row_build(short const *position, s_score_row_columns const *columns, color3f const *color, real alpha,
-	word const *name, long place, long score, long seconds, bool dim, s_game_engine_score_row *row)
+	word const *name, long place, long rounds_won, long score_value, bool dim, s_game_engine_score_row *row)
 {
+	long rounds_won_width;
 	long score_width;
-	long time_width;
 	long name_width;
 	color4f row_background;
 	color4f field_24;
 	s_short_rectangle bounds;
 	s_text_buffer buffer;
-	word time_text[0x100];
+	word score_text[0x100];
 
 	buffer.text[0] = 0;
-	time_text[0] = 0;
-	score_width = columns->score ? 0x32 : 0;
-	time_width = columns->time ? 0x36 : 0;
-	name_width = 0xec - time_width - score_width;
+	score_text[0] = 0;
+	rounds_won_width = columns->rounds_won ? 0x32 : 0;
+	score_width = columns->score_value ? 0x36 : 0;
+	name_width = 0xec - score_width - rounds_won_width;
 	row_background.alpha = alpha * 0.25f;
 	row_background.red = color->red;
 	row_background.green = color->green;
@@ -959,41 +955,41 @@ void game_engine_score_row_build(short const *position, s_score_row_columns cons
 	bounds.bottom = bounds.top + 0x14;
 	row->name.initialize(&bounds, &row_background, &field_24, name, 0x14, false);
 
-	if (score_width)
+	if (rounds_won_width)
 	{
-		text_buffer_format(&buffer, (const word *)L"%d", score);
+		text_buffer_format(&buffer, (const word *)L"%d", rounds_won);
 		bounds.left = position[0] + (short)name_width + 0x19;
 		bounds.top = position[1];
-		bounds.right = bounds.left + (short)score_width;
+		bounds.right = bounds.left + (short)rounds_won_width;
 		bounds.bottom = bounds.top + 0x14;
-		row->score.initialize(&bounds, &row_background, &field_24, buffer.text, 6, true);
+		row->rounds_won.initialize(&bounds, &row_background, &field_24, buffer.text, 6, true);
 	}
 	else
 	{
-		row->score.valid = false;
+		row->rounds_won.valid = false;
 	}
 
-	if (time_width)
+	if (score_width)
 	{
 		long mode = ((s_scoreboard_game_options *)g_current_game_options)->mode;
 
 		if (mode >= 3 && (mode <= 4 || mode == 8))
 		{
-			game_engine_format_time(seconds, time_text);
+			game_engine_format_time(score_value, score_text);
 		}
 		else
 		{
-			unicode_string_format(time_text, (const word *)L"%d", seconds);
+			unicode_string_format(score_text, (const word *)L"%d", score_value);
 		}
-		bounds.left = position[0] + (short)score_width + (short)name_width + 0x19;
+		bounds.left = position[0] + (short)rounds_won_width + (short)name_width + 0x19;
 		bounds.top = position[1];
-		bounds.right = bounds.left + (short)time_width;
+		bounds.right = bounds.left + (short)score_width;
 		bounds.bottom = bounds.top + 0x14;
-		row->time.initialize(&bounds, &row_background, &field_24, time_text, 6, true);
+		row->score_value.initialize(&bounds, &row_background, &field_24, score_text, 6, true);
 	}
 	else
 	{
-		row->time.valid = false;
+		row->score_value.valid = false;
 	}
 }
 
@@ -1003,23 +999,22 @@ struct s_game_engine_player_row
 	s_text_widget_a place;
 	s_text_widget_a icon;
 	s_text_widget_b name;
-	s_text_widget_a score;
-	s_text_widget_a time;
+	s_text_widget_a rounds_won;
+	s_text_widget_a score_value;
 	s_text_widget_c connection;
 };
 
-/* Which columns are shown in a player's row; the start of s_game_engine_scoreboard, where score is
-   alternate_score. */
+/* The third switch controls rounds won in individual player rows. */
 struct s_player_row_columns
 {
-	bool time;
+	bool score_value;
 	byte unknown01;
-	bool score;
+	bool player_rounds_won;
 };
 
 #include <wchar.h>
 
-void game_engine_score_to_text(long seconds, word *buffer);
+void game_engine_score_to_text(long score_value, word *buffer);
 
 struct s_player_connection_statistics
 {
@@ -1027,7 +1022,7 @@ struct s_player_connection_statistics
 };
 
 /* the multiplayer globals, with the connection statistics of each player */
-struct s_game_engine_globals_connections_view
+struct s_multiplayer_match_state_connections_view
 {
 	byte unknown000[0x6dc];
 	s_player_connection_statistics connections[16];
@@ -1038,11 +1033,11 @@ struct s_game_engine_globals_connections_view
    during a round, 2 for none). hide_place leaves the name and any available connection indicator. */
 // @retail 0x1603f0
 void game_engine_player_row_build(short const *position, real alpha, long player_index, word const *name, long place,
-	long score, long seconds, bool hide_connection, bool show_icon, bool hide_place, color3f const *color, bool dim,
+	long rounds_won, long score_value, bool hide_connection, bool show_icon, bool hide_place, color3f const *color, bool dim,
 	s_game_engine_player_row *row, s_player_row_columns const *columns)
 {
+	long rounds_won_width;
 	long score_width;
-	long time_width;
 	long name_width;
 	long quality;
 	color4f row_background;
@@ -1051,13 +1046,13 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	s_text_buffer buffer;
 	word name_text[0x100];
 	word parsed_name[0x100];
-	word time_text[0x100];
+	word score_text[0x100];
 
 	buffer.text[0] = 0;
-	time_text[0] = 0;
-	score_width = columns->score ? 0x32 : 0;
-	time_width = columns->time ? 0x36 : 0;
-	name_width = 0xd8 - time_width - score_width;
+	score_text[0] = 0;
+	rounds_won_width = columns->player_rounds_won ? 0x32 : 0;
+	score_width = columns->score_value ? 0x36 : 0;
+	name_width = 0xd8 - score_width - rounds_won_width;
 	row_background.alpha = alpha * 0.25f;
 	row_background.red = color->red;
 	row_background.green = color->green;
@@ -1117,42 +1112,42 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	bounds.bottom = bounds.top + 0x14;
 	row->name.initialize(&bounds, &row_background, &field_24, name_text, 0x14, false);
 
+	if (rounds_won_width && !hide_place)
+	{
+		text_buffer_format(&buffer, (const word *)L"%d", rounds_won);
+		bounds.left = position[0] + name_width + 0x2d;
+		bounds.top = position[1];
+		bounds.right = bounds.left + (short)rounds_won_width;
+		bounds.bottom = bounds.top + 0x14;
+		row->rounds_won.initialize(&bounds, &row_background, &field_24, buffer.text, 6, true);
+	}
+	else
+	{
+		row->rounds_won.valid = false;
+	}
+
 	if (score_width && !hide_place)
 	{
-		text_buffer_format(&buffer, (const word *)L"%d", score);
-		bounds.left = position[0] + name_width + 0x2d;
+		game_engine_score_to_text(score_value, score_text);
+		bounds.left = position[0] + (short)name_width + (short)rounds_won_width + 0x2d;
 		bounds.top = position[1];
 		bounds.right = bounds.left + (short)score_width;
 		bounds.bottom = bounds.top + 0x14;
-		row->score.initialize(&bounds, &row_background, &field_24, buffer.text, 6, true);
+		row->score_value.initialize(&bounds, &row_background, &field_24, score_text, 6, true);
 	}
 	else
 	{
-		row->score.valid = false;
-	}
-
-	if (time_width && !hide_place)
-	{
-		game_engine_score_to_text(seconds, time_text);
-		bounds.left = position[0] + (short)name_width + (short)score_width + 0x2d;
-		bounds.top = position[1];
-		bounds.right = bounds.left + (short)time_width;
-		bounds.bottom = bounds.top + 0x14;
-		row->time.initialize(&bounds, &row_background, &field_24, time_text, 6, true);
-	}
-	else
-	{
-		row->time.valid = false;
+		row->score_value.valid = false;
 	}
 
 	row->connection.valid = false;
 	if (!hide_connection)
 	{
 		quality = 1;
-		if (simulation_connection_get_quality(&((s_game_engine_globals_connections_view *)g_multiplayer_match_state)->connections[player_index & 0xffff],
+		if (simulation_connection_get_quality(&((s_multiplayer_match_state_connections_view *)g_multiplayer_match_state)->connections[player_index & 0xffff],
 			&quality))
 		{
-			bounds.left = position[0] + (short)time_width + (short)name_width + (short)score_width + 0x2d;
+			bounds.left = position[0] + (short)score_width + (short)name_width + (short)rounds_won_width + 0x2d;
 			bounds.top = position[1];
 			bounds.right = bounds.left + 7;
 			bounds.bottom = bounds.top + 0x14;
@@ -1211,19 +1206,18 @@ struct s_scoreboard_player_entry
 	bool selected;
 	byte field_1c5[3];
 };
-/* The whole scoreboard. The first three tell which columns are shown: time the score, score the rounds won in
-   the header and the rows of the teams, alternate_score the rounds won in the rows of the players. */
+/* Team and player rows have separate switches for the rounds won column. */
 struct s_game_engine_scoreboard
 {
-	bool time;
-	bool score;
-	bool alternate_score;
+	bool score_value;
+	bool rounds_won;
+	bool player_rounds_won;
 	byte field_3;
 	s_text_widget_d title;
 	s_text_widget_b place;
 	s_text_widget_b name;
-	s_text_widget_b score_label;
-	s_text_widget_b time_label;
+	s_text_widget_b rounds_won_label;
+	s_text_widget_b score_value_label;
 	s_text_widget_b unused_header_cell;
 	s_game_engine_score_row teams[8];
 	long team_count;
@@ -1242,13 +1236,13 @@ PRIVATE __forceinline void score_panel_set_score_columns(s_game_engine_scoreboar
 {
 	if (*(long *)((byte *)g_current_game_options + 0x188))
 	{
-		panel->score = true;
-		panel->alternate_score = !game_engine_is_team_game();
+		panel->rounds_won = true;
+		panel->player_rounds_won = !game_engine_is_team_game();
 	}
 	else
 	{
-		panel->score = false;
-		panel->alternate_score = false;
+		panel->rounds_won = false;
+		panel->player_rounds_won = false;
 	}
 }
 
@@ -1270,12 +1264,12 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		(display.team_count + display.player_count) * 0x14 + 0x2c;
 	if (g_current_game_options->finish_countdown_started)
 	{
-		panel->time = true;
+		panel->score_value = true;
 		score_panel_set_score_columns(panel);
 	}
 	else
 	{
-		panel->time = g_current_game_options->score_to_win != 1;
+		panel->score_value = g_current_game_options->score_to_win != 1;
 		score_panel_set_score_columns(panel);
 	}
 	short width = (short)(g_render_view_storage.camera.outer.right - g_render_view_storage.camera.outer.left);
@@ -1325,9 +1319,9 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		header_fg.red = 1.0f;
 		header_fg.green = 1.0f;
 		header_fg.blue = 1.0f;
-		long name_width = 0xec - (panel->score || panel->alternate_score ? 0x32 : 0) - (panel->time ? 0x36 : 0);
-		long time_width = panel->time ? 0x36 : 0;
-		long score_width = panel->score || panel->alternate_score ? 0x32 : 0;
+		long name_width = 0xec - (panel->rounds_won || panel->player_rounds_won ? 0x32 : 0) - (panel->score_value ? 0x36 : 0);
+		long score_width = panel->score_value ? 0x36 : 0;
+		long rounds_won_width = panel->rounds_won || panel->player_rounds_won ? 0x32 : 0;
 		text[0] = 0;
 		s_short_rectangle bounds;
 		bounds.left = row_position.x;
@@ -1341,28 +1335,28 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		bounds.bottom = bounds.top + 0x14;
 		game_engine_get_localized_text(0x7000105, text);
 		panel->name.initialize(&bounds, &header_bg, &header_fg, text, 0x14, false);
-		if (score_width)
+		if (rounds_won_width)
 		{
 			bounds.left = row_position.x + (short)name_width + 0x19;
 			bounds.top = row_position.y;
-			bounds.right = bounds.left + (short)score_width;
+			bounds.right = bounds.left + (short)rounds_won_width;
 			bounds.bottom = bounds.top + 0x14;
 			game_engine_get_localized_text(0x70000fd, text);
-			panel->score_label.initialize(&bounds, &header_bg, &header_fg, text, 0x14, true);
+			panel->rounds_won_label.initialize(&bounds, &header_bg, &header_fg, text, 0x14, true);
 		}
 		else
-			panel->score_label.valid = false;
-		if (time_width)
+			panel->rounds_won_label.valid = false;
+		if (score_width)
 		{
-			bounds.left = row_position.x + (short)score_width + (short)name_width + 0x19;
+			bounds.left = row_position.x + (short)rounds_won_width + (short)name_width + 0x19;
 			bounds.top = row_position.y;
-			bounds.right = bounds.left + (short)time_width;
+			bounds.right = bounds.left + (short)score_width;
 			bounds.bottom = bounds.top + 0x14;
 			game_engine_get_localized_text(0x8000102, text);
-			panel->time_label.initialize(&bounds, &header_bg, &header_fg, text, 0x14, true);
+			panel->score_value_label.initialize(&bounds, &header_bg, &header_fg, text, 0x14, true);
 		}
 		else
-			panel->time_label.valid = false;
+			panel->score_value_label.valid = false;
 	}
 	panel->unused_header_cell.valid = false;
 	for (long team_row = 0; team_row < display.team_count; ++team_row)
@@ -1377,16 +1371,16 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		row_position.y += 0x14;
 		color3f color;
 		color = team_get_color((short)team);
-		short seconds;
+		short score_value;
 		if (g_current_game_options->finish_countdown_started)
-			seconds = *(short *)(scores + team * 0x12 + 0x1c6);
+			score_value = *(short *)(scores + team * 0x12 + 0x1c6);
 		else
-			seconds = *(short *)(scores + team * 0x12 + 0x1c4);
+			score_value = *(short *)(scores + team * 0x12 + 0x1c4);
 		bool active = false;
 		if (game_engine_is_team_game() && team >= 0 && team < 8)
-			active = (g_multiplayer_match_state->wc & (1 << team)) != 0;
+			active = (g_multiplayer_match_state->playing_teams & (1 << team)) != 0;
 		game_engine_score_row_build(&row_position.x, (s_score_row_columns const *)panel, &color, row_alpha, name.text,
-			display.team_ranks[team_row] / 2 + 1, *(short *)(scores + team * 0x12 + 0x1d2), seconds,
+			display.team_ranks[team_row] / 2 + 1, *(short *)(scores + team * 0x12 + 0x1d2), score_value,
 			!active, &panel->teams[team_row]);
 	}
 	panel->team_count = display.team_count;
@@ -1481,8 +1475,8 @@ scoreboard_draw_cell_background(data + 0x270, 0x60);
     {
         scoreboard_draw_cell_background((byte const *)&panel.teams[team].place, 0x44);
         scoreboard_draw_cell_background((byte const *)&panel.teams[team].name, 0x60);
-        scoreboard_draw_cell_background((byte const *)&panel.teams[team].score, 0x44);
-        scoreboard_draw_cell_background((byte const *)&panel.teams[team].time, 0x44);
+        scoreboard_draw_cell_background((byte const *)&panel.teams[team].rounds_won, 0x44);
+        scoreboard_draw_cell_background((byte const *)&panel.teams[team].score_value, 0x44);
     }
     for (long player = 0; player < panel.player_count; ++player)
     {
@@ -1519,15 +1513,15 @@ scoreboard_draw_cell_text(data + 0x20c, 0x60);
     {
         scoreboard_draw_cell_text((byte const *)&panel.teams[team].place, 0x44);
         scoreboard_draw_cell_text((byte const *)&panel.teams[team].name, 0x60);
-        scoreboard_draw_cell_text((byte const *)&panel.teams[team].score, 0x44);
-        scoreboard_draw_cell_text((byte const *)&panel.teams[team].time, 0x44);
+        scoreboard_draw_cell_text((byte const *)&panel.teams[team].rounds_won, 0x44);
+        scoreboard_draw_cell_text((byte const *)&panel.teams[team].score_value, 0x44);
     }
     for (long player = 0; player < panel.player_count; ++player)
     {
         scoreboard_draw_cell_text((byte const *)&panel.players[player].row.place, 0x44);
         scoreboard_draw_cell_text((byte const *)&panel.players[player].row.name, 0x60);
-        scoreboard_draw_cell_text((byte const *)&panel.players[player].row.score, 0x44);
-        scoreboard_draw_cell_text((byte const *)&panel.players[player].row.time, 0x44);
+        scoreboard_draw_cell_text((byte const *)&panel.players[player].row.rounds_won, 0x44);
+        scoreboard_draw_cell_text((byte const *)&panel.players[player].row.score_value, 0x44);
         scoreboard_draw_cell_text((byte const *)&panel.players[player].row.connection, 0x3c);
     }
 }

@@ -4,7 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "object_list.h"
+#include "object_carrier_list.h"
 #include "moving_platform_velocity.h"
 #include "simulation_entity_create.h"
 
@@ -68,7 +68,7 @@ bool object_get_platform_velocity(long object_index, vector3f *velocity, bool de
 			if (g_object_carrier_list->object_indices[i] == platform_index &&
 				(!definition_flag_required || TEST_FIELD_BIT(((s_platform_definition_flags *)g_tag_instances[PLATFORM_GET_OBJECT(platform_index)->definition_index & 0xffff].bytes)->rotates_riders)))
 			{
-				s_object_list_entry *entry = &g_object_carrier_list->entries[i];
+				s_object_carrier_list_entry *entry = &g_object_carrier_list->entries[i];
 
 				if (entry->active)
 				{
@@ -98,7 +98,7 @@ bool platform_get_velocity(long object_index, vector3f *velocity)
 		{
 			if (g_object_carrier_list->object_indices[i] == (*object_index_reference))
 			{
-				s_object_list_entry const *entry = g_object_carrier_list->entries + i;
+				s_object_carrier_list_entry const *entry = g_object_carrier_list->entries + i;
 				*velocity = entry->linear_velocity;
 				result = true;
 				break;

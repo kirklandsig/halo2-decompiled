@@ -25,11 +25,11 @@ struct s_unit_weapon_view
 	byte type;
 	byte unknown0ab[0x212 - 0xab];
 	char current_weapon_index;
-	char next_weapon_index;
+	char secondary_weapon_index;
 	byte unknown214[0x218 - 0x214];
 	long weapon_indices[4];
 	byte unknown228[0x24c - 0x228];
-	long driver_index;
+	long gunner_index;
 };
 
 inline s_unit_weapon_view *unit_weapon_view_get(long object_index)

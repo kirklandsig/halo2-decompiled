@@ -175,7 +175,7 @@ inline s_saved_game_storage_cache *saved_game_storage_get_cache(void)
 
 void saved_game_storage_initialize(void);
 void saved_game_storage_update(void);
-bool saved_game_file_read_synchronous(long file_index, void *buffer, long size, wchar_t *display_name);
+bool saved_game_file_write_synchronous(long file_index, void *buffer, long size, wchar_t *display_name);
 bool __stdcall saved_game_storage_ensure_directory(char const *path);
 void saved_game_storage_remove_location(long file_index);
 const char *saved_game_type_get_storage_name(long type);

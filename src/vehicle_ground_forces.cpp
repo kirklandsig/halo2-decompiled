@@ -125,7 +125,7 @@ struct s_hover_point
 	real side;
 	byte unknown8c[4];
 	vector3f lift;
-	real mass;
+	real driver_power_scale;
 	real wobble;
 	real compression;
 };
@@ -158,7 +158,7 @@ struct s_friction_point
 CHECK_SIZE(s_friction_point, 0xd8);
 
 /* The vehicle's physics state, which vehicle_prepare_physics_state fills. lean is the sideways control input,
-   steering an angle in radians, and wheel_speed the load that the ground puts on the engine. */
+   steering an angle in radians, and engine_load_torque the load that the ground puts on the engine. */
 struct s_vehicle_physics_state
 {
 	long object_index;
@@ -167,7 +167,7 @@ struct s_vehicle_physics_state
 	byte unknown3c[0x60 - 0x3c];
 	point3f mass_center;
 	real mass;
-	real wheel_speed;
+	real engine_load_torque;
 	real throttle;
 	real lean;
 	byte unknown7c[0x8c - 0x7c];
@@ -419,7 +419,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 						}
 						real compression = distance > 0.0f ? 1.0f - distance / height : 1.0f;
 						real force = (physics_gravity_get() * compression * compression - point_definition->damping * dot3f_kj_i(&point->base.velocity, &ray.normal)) *
-							point->mass * point_definition->strength * state->mass * tilt;
+							point->driver_power_scale * point_definition->strength * state->mass * tilt;
 						/* Noise weakens the lift. The division is one of whole numbers, as in the original:
 						   it gives 1 for the last point and 0 for all others. */
 						if (point->wobble > 0.0f)
@@ -603,7 +603,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 			contact_add(linear, &contact->base.force, linear);
 			contact_add(angular, &contact->base.torque, angular);
 
-			/* Forward friction reduces wheel_speed and backward friction increases it. */
+			/* Forward friction reduces engine_load_torque and backward friction increases it. */
 			if (powered && contact->touching)
 			{
 				vector3f side;
@@ -613,9 +613,9 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 				real drive_force = magnitude3d(&drive);
 				bool driving = contact_dot(&contact->base.matrix.forward, &friction) > g_math_real_zero;
 				if (driving)
-					state->wheel_speed -= drive_force;
+					state->engine_load_torque -= drive_force;
 				else
-					state->wheel_speed += drive_force;
+					state->engine_load_torque += drive_force;
 			}
 		}
 		else

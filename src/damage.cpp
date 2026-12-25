@@ -55,7 +55,7 @@ struct s_damage_table
 };
 
 /* object_advance_timers clears all three kill requests and applies them outside client mode.
-   shield_double_charged marks a shield charging to triple strength. defers_vehicle_death delays death
+   shield_is_overcharging marks a shield charging to triple strength. defers_vehicle_death delays death
    while riders remain. last_rider_died triggers it on a later tick. In damage_apply_to_body, cannot_die
    keeps body vitality at or above 0.0001. */
 struct s_damage_object_flags
@@ -64,7 +64,7 @@ struct s_damage_object_flags
 	word shield_damaged : 1;
 	word body_depleted : 1;
 	word shield_depleted : 1;
-	word shield_double_charged : 1;
+	word shield_is_overcharging : 1;
 	word kill_requested : 1;
 	word reactionless_kill_requested : 1;
 	word is_invulnerable : 1;
@@ -82,7 +82,7 @@ enum e_damage_object_flag
 {
 	_damage_object_flag_shield_damaged_bit = 1,
 	_damage_object_flag_shield_depleted_bit = 3,
-	_damage_object_flag_shield_double_charged_bit = 4,
+	_damage_object_flag_shield_is_overcharging_bit = 4,
 	_damage_object_flag_unknown5_bit = 5,
 	_damage_object_flag_unknown6_bit = 6,
 	_damage_object_flag_body_recharging_bit = 8,
@@ -118,7 +118,7 @@ struct s_damage_object
 	byte unknown40[0xaa - 0x40];
 	byte type;
 	byte unknownab[0xb4 - 0xab];
-	long node_index;
+	long havok_component_index;
 	byte unknownb8[0xc2 - 0xb8];
 	short owner_team;
 	long owner_player_index;
@@ -126,8 +126,8 @@ struct s_damage_object
 	byte unknowncc[0xd4 - 0xcc];
 	long replication_index;
 	byte unknownd8[0xe0 - 0xd8];
-	word severed_joint_mask;
-	word released_joint_mask;
+	word broken_constraint_mask;
+	word loosened_constraint_mask;
 	real maximum_body_vitality;
 	real maximum_shield_vitality;
 	real body_vitality;
@@ -516,7 +516,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 void damage_start_permutation_effect(long object_index, long marker_name, long effect_index, s_damage_owner const *owner,
 	bool at_marker);
 void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
-void simulation_event_send_section_damage(long object_index, long region_index, long permutation_index, long a);
+void simulation_event_send_section_damage(long object_index, long region_index, long permutation_index, long delay_effect_only);
 void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short hit_region_index, short region_entry_index,
 	vector3f const *impact_normal);
 struct s_damage_report;
@@ -531,7 +531,7 @@ real vector3f_normalize_get_length(vector3f *v);
 void object_find_surface_point(long object_index, point3f const *origin, point3f *surface_point, vector3f *normal);
 bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_event const *data);
 long unit_get_player_index(long unit_index);
-void __stdcall camera_effects_on_damage(long team, long definition_index, void *a, void *b, long c, real d, real e, bool f);
+void __stdcall camera_effects_on_damage(long user_index, long definition_index, void *a, void *b, long c, real d, real e, bool f);
 bool havok_component_has_fixed_body(byte const *owner);
 
 void __stdcall breakable_surface_apply_area_damage(s_damage_event const *data);
@@ -689,7 +689,7 @@ bool object_start_shield_overcharge(long object_index)
 
 	if (result)
 	{
-		object->damage_flags.shield_double_charged = true;
+		object->damage_flags.shield_is_overcharging = true;
 		if (object->shield_vitality == 0.0f)
 			object->shield_vitality = 0.01f;
 		object->shield_stun_ticks = 0;
@@ -1138,17 +1138,17 @@ void __stdcall damage_apply_area_to_object(s_damage_event *data, long object_ind
 		vector3d_from_points3d(origin, &surface_point, direction);
 		data->distance = vector3f_normalize_get_length(direction);
 
-		if (object->node_index == NONE)
+		if (object->havok_component_index == NONE)
 		{
 			data->node_direction = data->direction;
 		}
 		else
 		{
-			byte *node = g_havok_components->data + (object->node_index & 0xffff) * 0xa0;
+			byte *component = g_havok_components->data + (object->havok_component_index & 0xffff) * 0xa0;
 			point3f node_center;
-			if (node && *(long *)(node + 0x74) && !havok_component_has_fixed_body(node))
+			if (component && *(long *)(component + 0x74) && !havok_component_has_fixed_body(component))
 			{
-				point3f *body_center = (point3f *)(*(byte **)(*(byte **)(*(byte **)(node + 0x70) + 0x40) + 0x3c) + 0x70);
+				point3f *body_center = (point3f *)(*(byte **)(*(byte **)(*(byte **)(component + 0x70) + 0x40) + 0x3c) + 0x70);
 
 				real_point3d_set(&node_center, body_center->x, body_center->y, body_center->z);
 			}
@@ -1260,9 +1260,9 @@ void __stdcall damage_apply_area_to_object(s_damage_event *data, long object_ind
 					if (unit_get_player_index(object_index) != NONE)
 					{
 						long player_index = unit_get_player_index(object_index);
-						long team = PLAYER_DATUM_AT(player_index)->user_index;
+						long user_index = PLAYER_DATUM_AT(player_index)->user_index;
 
-						if (team != NONE)
+						if (user_index != NONE)
 						{
 							s_damage_owner owner = { NONE, NONE, NONE };
 							vector3f unit_direction = { 0.0f };
@@ -1270,7 +1270,7 @@ void __stdcall damage_apply_area_to_object(s_damage_event *data, long object_ind
 							unit_direction.i = 0.0f - unit->aim_direction.i;
 							unit_direction.j = 0.0f - unit->aim_direction.j;
 							unit_direction.k = 0.0f - unit->aim_direction.k;
-							camera_effects_on_damage(team, data->definition_index, &owner, &unit_direction, 0, 1.0f, 1.0f, 0);
+							camera_effects_on_damage(user_index, data->definition_index, &owner, &unit_direction, 0, 1.0f, 1.0f, 0);
 						}
 					}
 				}
@@ -1703,7 +1703,7 @@ void damage_apply_to_shield(long object_index, s_damage_effect_definition const 
 	if (vitality == 0.0f)
 		shield_damage = 0.0f;
 
-	if (TEST_FIELD_BIT(object->damage_flags.shield_double_charged))
+	if (TEST_FIELD_BIT(object->damage_flags.shield_is_overcharging))
 	{
 		body_damage = 0.0f;
 	}
@@ -2216,10 +2216,10 @@ void item_start_detonation(long object_index);
 void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_contrail, real contrail_time);
 void damage_choose_weighted_constraint(byte const *owner, byte const *target, word mask, word *bits);
 void damage_select_constraint_group(byte const *owner, byte const *target, word mask, word *bits);
-struct s_time_entry;
-void player_request_history_record(s_time_entry *entries, short a, byte b);
-struct s_player_request_globals;
-extern s_player_request_globals *g_player_request_globals;
+struct s_player_request_history_entry;
+void player_request_history_record(s_player_request_history_entry *entries, short request_type, byte result);
+struct s_player_hint_globals;
+extern s_player_hint_globals *g_player_hint_globals;
 
 struct s_unit_event_handler
 {
@@ -2462,16 +2462,16 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 			case 0:
 				break;
 			case 2:
-				damage_select_constraint_group((byte const *)info, (byte const *)permutation, object->severed_joint_mask, (word *)&accumulator->constraints_to_break);
+				damage_select_constraint_group((byte const *)info, (byte const *)permutation, object->broken_constraint_mask, (word *)&accumulator->constraints_to_break);
 				break;
 			case 4:
-				damage_select_constraint_group((byte const *)info, (byte const *)permutation, object->released_joint_mask, (word *)&accumulator->constraints_to_loosen);
+				damage_select_constraint_group((byte const *)info, (byte const *)permutation, object->loosened_constraint_mask, (word *)&accumulator->constraints_to_loosen);
 				break;
 			case 1:
-				damage_choose_weighted_constraint((byte const *)info, (byte const *)permutation, object->severed_joint_mask, (word *)&accumulator->constraints_to_break);
+				damage_choose_weighted_constraint((byte const *)info, (byte const *)permutation, object->broken_constraint_mask, (word *)&accumulator->constraints_to_break);
 				break;
 			case 3:
-				damage_choose_weighted_constraint((byte const *)info, (byte const *)permutation, object->released_joint_mask, (word *)&accumulator->constraints_to_loosen);
+				damage_choose_weighted_constraint((byte const *)info, (byte const *)permutation, object->loosened_constraint_mask, (word *)&accumulator->constraints_to_loosen);
 				break;
 			default:
 				__assume(0);
@@ -2542,10 +2542,10 @@ PRIVATE inline bool damage_teams_hostile(short team_a, short team_b)
 }
 
 /* Interpolates between minimum and randomly rolled damage, then applies event, actor and game modifiers.
-   In campaign, *friendly marks damage from a team hostile to team 1 that receives the difficulty factor.
+   In campaign, *is_campaign_enemy_attacker marks damage from a team hostile to team 1 that receives the difficulty factor.
    The definition pointer starts at +0x10 in the damage tag. */
 // @retail 0xd9b60
-real damage_calculate_base_amount(s_damage_event *data, byte const *definition, long object_index, bool *friendly)
+real damage_calculate_base_amount(s_damage_event *data, byte const *definition, long object_index, bool *is_campaign_enemy_attacker)
 {
 	real amount = *(real const *)(definition + 0x10);
 
@@ -2596,7 +2596,7 @@ real damage_calculate_base_amount(s_damage_event *data, byte const *definition, 
 		if (team != NONE && g_current_game_options->state == 1 && damage_teams_hostile(team, 1))
 		{
 			damage = game_get_campaign_modifier(0) * damage;
-			*friendly = true;
+			*is_campaign_enemy_attacker = true;
 		}
 	}
 	return damage;
@@ -2724,9 +2724,9 @@ void damage_build_object_report(s_damage_event const *data, s_damage_region_accu
 }
 
 long unit_inventory_weapon_index(long unit_index, short equipped_slot_index);
-void weapon_add_heat_from_hit(long weapon_index, long unit_index);
+void weapon_drain_battery_on_hit(long weapon_index, long unit_index);
 void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point, vector3f const *impulse,
-	vector3f const *angular_impulse);
+	vector3f const *linear_velocity_change);
 void projectile_apply_impulse(long projectile_index, vector3f const *impulse);
 void item_apply_impulse(vector3f const *impulse, long item_index, bool flag);
 void __stdcall biped_apply_damage_impulse(long biped_object_index, vector3f const *impulse);
@@ -2741,7 +2741,7 @@ void simulation_event_send_damage_aftermath(long object_index, s_damage_report c
 #include "hud_messages.h"
 
 /* Records recent damage, applies impulses, scores deaths, triggers unit reactions and sends the report.
-   With an equipped weapon, a kill of kind 0x14 adds heat. In campaign with g_campaign_modifiers_active[8],
+   With an equipped weapon, a kill of kind 0x14 drains the battery. In campaign with g_campaign_modifiers_active[8],
    an armed player's melee kill (kind 3) adds one full shield, capped at triple strength. */
 // @retail 0xd9640
 void damage_apply_aftermath(s_damage_report const *report, long object_index)
@@ -2775,7 +2775,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 
 				if (kind == 0x14)
 				{
-					weapon_add_heat_from_hit(weapon_index, object_index);
+					weapon_drain_battery_on_hit(weapon_index, object_index);
 				}
 				else if (owner->player_index != NONE && g_current_game_options->state == 1 && g_campaign_modifiers_active[8] && kind == 3)
 				{
@@ -2969,8 +2969,8 @@ void __stdcall damage_distribute_across_markers(s_damage_event *data, real damag
 
 		if (marker_count > 0)
 		{
-			bool friendly = false;
-			real amount = damage_calculate_base_amount(data, (byte const *)definition, object_index, &friendly);
+			bool is_campaign_enemy_attacker = false;
+			real amount = damage_calculate_base_amount(data, (byte const *)definition, object_index, &is_campaign_enemy_attacker);
 
 			if (global_material_get(data->material_index.m_index))
 			{
@@ -2981,7 +2981,7 @@ void __stdcall damage_distribute_across_markers(s_damage_event *data, real damag
 			if (amount > 0.0f)
 			{
 				real total = 0.0f;
-				real maximum_body = object_body_capacity(object_index, friendly);
+				real maximum_body = object_body_capacity(object_index, is_campaign_enemy_attacker);
 				real scale = (maximum_body > 0.0f ? 1.0f / maximum_body : 0.0f) * amount;
 				long i;
 
@@ -3045,10 +3045,10 @@ void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, s
 {
 	bool body_children = true;
 	bool shield_children = true;
-	bool friendly = false;
+	bool is_campaign_enemy_attacker = false;
 	s_damage_effect_tag *tag = (s_damage_effect_tag *)g_tag_instances[data->definition_index & 0xffff].bytes;
 	s_damage_effect_definition *definition = &tag->definition;
-	real amount = damage_calculate_base_amount(data, (byte const *)&tag->definition, object_index, &friendly);
+	real amount = damage_calculate_base_amount(data, (byte const *)&tag->definition, object_index, &is_campaign_enemy_attacker);
 	real damage = amount;
 	long objects[k_maximum_damage_parents];
 	long object_count = 0;
@@ -3158,7 +3158,7 @@ void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, s
 				current->owner_object_index = data->owner.object_index;
 				current->owner_player_index = data->owner.player_index;
 				current->owner_team = data->owner.team;
-				if (friendly)
+				if (is_campaign_enemy_attacker)
 					accumulator.flags |= 0x20;
 				if (data->owner.team != NONE && ((1 << object->type) & 3) &&
 					!game_is_team_hostile(object->team, data->owner.team))
@@ -3230,7 +3230,7 @@ void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, s
 			}
 		}
 
-		if (object->node_index != NONE && (accumulator.constraints_to_break || accumulator.constraints_to_loosen))
+		if (object->havok_component_index != NONE && (accumulator.constraints_to_break || accumulator.constraints_to_loosen))
 			damage_apply_constraint_changes(object_index, accumulator.constraints_to_break, accumulator.constraints_to_loosen);
 
 		s_damage_report report;
@@ -3595,7 +3595,7 @@ bool damage_constraint_is_broken(long object_index, long key_a, long key_b)
 
 			if (*(short *)(section + 0x12) == key_b && *(short *)(section + 0x10) == key_a)
 			{
-				result = (object->severed_joint_mask & (1 << i)) != 0;
+				result = (object->broken_constraint_mask & (1 << i)) != 0;
 				break;
 			}
 		}
@@ -3619,7 +3619,7 @@ bool damage_constraint_is_loosened(long object_index, long key_a, long key_b)
 
 			if (*(short *)(section + 0x12) == key_b && *(short *)(section + 0x10) == key_a)
 			{
-				result = (object->released_joint_mask & (1 << i)) != 0;
+				result = (object->loosened_constraint_mask & (1 << i)) != 0;
 				break;
 			}
 		}
@@ -3819,13 +3819,13 @@ bool object_advance_timers(long object_index)
 		if (!TEST_FIELD_BIT(object->damage_flags.body_depleted) && object->maximum_shield_vitality > 0.0f)
 		{
 			// Overcharge adds one full shield per second up to three. Multiplayer drains two in 90 seconds.
-			if (TEST_FIELD_BIT(object->damage_flags.shield_double_charged))
+			if (TEST_FIELD_BIT(object->damage_flags.shield_is_overcharging))
 			{
 				object->shield_vitality += 2.0f / (g_game_time_globals->ticks_per_second * 2.0f);
 				if (object->shield_vitality >= 3.0f)
 				{
 					object->shield_vitality = 3.0f;
-					word_flags_set(&object->damage_flags_word, _damage_object_flag_shield_double_charged_bit, false);
+					word_flags_set(&object->damage_flags_word, _damage_object_flag_shield_is_overcharging_bit, false);
 					word_flags_set(&object->damage_flags_word, _damage_object_flag_shield_recharging_bit, false);
 				}
 				else
@@ -4082,13 +4082,13 @@ PRIVATE inline long model_find_physics_node(long model_index, short physics_node
 }
 
 /* Returns the mask of the model regions that are still joined to a region, itself included, by constraints
-   that damage has not broken. What the names call a node here is a region of the model. The walk over the
+   that damage has not broken. The walk over the
    constraints is repeated until it finds no more. */
 // @retail 0xdb810
-dword damage_get_connected_nodes(long object_index, long node_index)
+dword damage_get_connected_regions(long object_index, long region_index)
 {
 	s_object_definition *object_definition = (s_object_definition *)g_tag_instances[DAMAGE_OBJECT(object_index)->tag_index & 0xffff].bytes;
-	dword node_mask = 1 << node_index;
+	dword region_mask = 1 << region_index;
 	long model_index = object_definition->model_tag_index;
 
 	if (model_index != NONE)
@@ -4103,7 +4103,7 @@ dword damage_get_connected_nodes(long object_index, long node_index)
 
 			physics_model_build_node_section_lists(&lists, object_index, true);
 			physics = g_tag_instances[*(long *)(model + 0x24) & 0xffff].bytes;
-			node_mask |= 1 << node_index;
+			region_mask |= 1 << region_index;
 			do
 			{
 				s_physics_constraint_iterator iterator;
@@ -4147,9 +4147,9 @@ dword damage_get_connected_nodes(long object_index, long node_index)
 												dword bit_b = 1 << node_b;
 												dword bit_a = 1 << node_a;
 
-												if (((node_mask & bit_a) != 0) ^ ((node_mask & bit_b) != 0))
+												if (((region_mask & bit_a) != 0) ^ ((region_mask & bit_b) != 0))
 												{
-													node_mask |= bit_a | bit_b;
+													region_mask |= bit_a | bit_b;
 													changed = true;
 												}
 											}
@@ -4164,13 +4164,13 @@ dword damage_get_connected_nodes(long object_index, long node_index)
 			} while (changed);
 		}
 	}
-	return node_mask;
+	return region_mask;
 }
 
 /* Chooses the model region of the lowest numbered physics node among the component's rigid bodies.
    This region stays with the object. Returns 0x7fffffff if no node is visited, or NONE for no mapping. */
 // @retail 0xdbb40
-long damage_find_physics_root_node(long object_index)
+long damage_find_physics_root_region(long object_index)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	long result = 0x7fffffff;
@@ -4180,14 +4180,14 @@ long damage_find_physics_root_node(long object_index)
 	byte *const &kept = pointer;
 	long model_index = *(long *)(kept + 0x38);
 
-	if (model_index != NONE && object->node_index != NONE)
+	if (model_index != NONE && object->havok_component_index != NONE)
 	{
 		long physics_index = *(long *)(g_tag_instances[model_index & 0xffff].bytes + 0x24);
 
 		if (physics_index != NONE)
 		{
 			byte *physics = g_tag_instances[physics_index & 0xffff].bytes;
-			byte *component = g_havok_components->data + (object->node_index & 0xffff) * 0xa0;
+			byte *component = g_havok_components->data + (object->havok_component_index & 0xffff) * 0xa0;
 			long rigid_body_count = *(long *)(component + 0x74);
 
 			if (rigid_body_count > 0)
@@ -4243,7 +4243,7 @@ void __stdcall havok_object_rebuild_component(long object_index, dword flags);
 extern s_record_pool *g_havok_components;
 
 /* The settings for a new object, which object_placement_set_defaults fills in and object_new_from_placement
-   reads. node_mask has the model regions to leave out; section_mask_a and section_mask_b are the constraints
+   reads. region_mask has the model regions to leave out; section_mask_a and section_mask_b are the constraints
    that are broken and loosened from the start. */
 struct s_damage_object_creation
 {
@@ -4254,7 +4254,7 @@ struct s_damage_object_creation
 	vector3f linear_velocity;
 	vector3f angular_velocity;
 	byte unknown58[0xac - 0x58];
-	dword node_mask;
+	dword region_mask;
 	word section_mask_a;
 	word section_mask_b;
 	byte unknownb4[4];
@@ -4281,66 +4281,66 @@ void __stdcall damage_apply_constraint_changes(long object_index, short section_
 		for (long i = 0; i < section_count; i++)
 		{
 			if ((1 << i) & (word)section_mask_a)
-				object->severed_joint_mask |= 1 << i;
+				object->broken_constraint_mask |= 1 << i;
 			if ((1 << i) & *(word const volatile *)&section_mask_b)
-				object->released_joint_mask |= 1 << i;
+				object->loosened_constraint_mask |= 1 << i;
 		}
 	}
 
-	dword attached_nodes = damage_get_connected_nodes(object_index, damage_find_physics_root_node(object_index));
+	dword attached_regions = damage_get_connected_regions(object_index, damage_find_physics_root_region(object_index));
 
-	if (object_definition->model_tag_index != NONE && object->node_index != NONE)
+	if (object_definition->model_tag_index != NONE && object->havok_component_index != NONE)
 	{
-		s_havok_component *component = (s_havok_component *)(g_havok_components->data + (object->node_index & 0xffff) * 0xa0);
+		s_havok_component *component = (s_havok_component *)(g_havok_components->data + (object->havok_component_index & 0xffff) * 0xa0);
 		s_havok_node_states states;
 
 		havok_component_node_states_get(component, &states);
 		if (section_mask_a)
 		{
-			char *node_states;
-			long node_count;
-			long node_records;
+			char *region_states;
+			long region_count;
+			long region_records;
 			long i;
-			long detached_nodes = 0;
+			long detached_regions = 0;
 
-			object_get_region_arrays(object_index, &node_count, (byte **)&node_states, NULL, &node_records);
+			object_get_region_arrays(object_index, &region_count, (byte **)&region_states, NULL, &region_records);
 
-			for (i = 0; i < node_count; i++)
+			for (i = 0; i < region_count; i++)
 			{
-				if (node_states[i] != NONE)
+				if (region_states[i] != NONE)
 				{
-					if (!(attached_nodes & (1 << i)))
+					if (!(attached_regions & (1 << i)))
 					{
-						char *node = (char *)node_records + i * 8;
+						char *region = (char *)region_records + i * 8;
 
-						node_states[i] = NONE;
-						node[0] = NONE;
-						node[1] = 0;
-						node[2] = 0;
-						*(long *)(node + 4) = NONE;
-						detached_nodes |= 1 << i;
+						region_states[i] = NONE;
+						region[0] = NONE;
+						region[1] = 0;
+						region[2] = 0;
+						*(long *)(region + 4) = NONE;
+						detached_regions |= 1 << i;
 					}
 				}
 			}
-			if (detached_nodes > 0 && object_definition->crate_object.tag_index != NONE)
+			if (detached_regions > 0 && object_definition->crate_object.tag_index != NONE)
 			{
-				while (detached_nodes != 0)
+				while (detached_regions != 0)
 				{
-					long first_node = NONE;
+					long first_region = NONE;
 					s_damage_object_creation creation;
 
-					for (i = 0; i < node_count; i++)
+					for (i = 0; i < region_count; i++)
 					{
-						if (detached_nodes & (1 << i))
+						if (detached_regions & (1 << i))
 						{
-							first_node = i;
+							first_region = i;
 							break;
 						}
 					}
 
-					dword piece_nodes = damage_get_connected_nodes(object_index, first_node);
+					dword piece_regions = damage_get_connected_regions(object_index, first_region);
 
-					detached_nodes &= ~piece_nodes;
+					detached_regions &= ~piece_regions;
 					object_placement_set_defaults(&creation, object_definition->crate_object.tag_index, object_index, 0);
 					creation.leaf_index = ((s_object_common_datum *)object)->leaf_index;
 					creation.cluster_and_bsp_indices = ((s_object_common_datum *)object)->cluster_and_bsp;
@@ -4349,9 +4349,9 @@ void __stdcall damage_apply_constraint_changes(long object_index, short section_
 					creation.up = ((s_object_common_datum *)object)->up;
 					creation.forward = ((s_object_common_datum *)object)->forward;
 					object_root_read_velocities(object_index, &creation.linear_velocity, &creation.angular_velocity);
-					creation.node_mask = ~piece_nodes;
-					creation.section_mask_a = object->severed_joint_mask;
-					creation.section_mask_b = object->released_joint_mask;
+					creation.region_mask = ~piece_regions;
+					creation.section_mask_a = object->broken_constraint_mask;
+					creation.section_mask_b = object->loosened_constraint_mask;
 
 					long piece_index = object_new_from_placement(&creation);
 
@@ -4359,10 +4359,10 @@ void __stdcall damage_apply_constraint_changes(long object_index, short section_
 					{
 						s_damage_object *piece = DAMAGE_OBJECT(piece_index);
 
-						if (piece->node_index != NONE)
+						if (piece->havok_component_index != NONE)
 						{
 							havok_component_node_states_set(
-								(s_havok_component *)(g_havok_components->data + (piece->node_index & 0xffff) * 0xa0), &states);
+								(s_havok_component *)(g_havok_components->data + (piece->havok_component_index & 0xffff) * 0xa0), &states);
 						}
 					}
 				}

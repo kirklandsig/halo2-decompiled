@@ -9,6 +9,6 @@
    functions. The word at +0x2c aligns the text: 0 starts at that point, 1 is centered on it, 2 ends
    there. */
 void __stdcall new_hud_draw_text_widget(
-	long user_index, byte const *status, byte const *widget, real const *input_values);
+	long user_index, byte const *status_data, byte const *widget_data, real const *input_values);
 
 #endif

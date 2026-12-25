@@ -31,11 +31,16 @@
    requested wait for a level. */
 struct s_bitmap_data
 {
-	byte unknown00[0xa];
+	dword signature;
+	short width;
+	short height;
+	char depth;
+	byte more_flags;
 	short type;
-	byte unknown0c[2];
+	short format;
 	word flags;
-	byte unknown10[6];
+	short registration_point[2];
+	short mipmap_count;
 	byte level_bias; /* added to the scale, in hundredths */
 	byte cache_format;
 	byte unknown18[4];
@@ -56,8 +61,8 @@ struct s_bitmap_data
 		dword hardware_format;
 		struct
 		{
-			short format;
-			short width;
+			short shared_format;
+			short shared_width;
 		};
 	};
 	union
@@ -65,24 +70,24 @@ struct s_bitmap_data
 		dword hardware_size;
 		struct
 		{
-			short height;
-			short depth;
+			short shared_height;
+			short shared_depth;
 		};
 	};
 	long last_valid_frame;
 };
 
 /* An entry of the texture cache. The flags: 1 the block is lent out and holds no texture, 2 the level stays
-   until the map closes. resident is set when the pixels have been read. pending is the level, 0 to 2, and
-   hardware_format is the task that reads it, or NONE. */
+   until the map closes. resident is set when the pixels have been read. read_task_index is NONE
+   when there is no queued read. */
 struct s_texture_cache_entry
 {
 	byte unknown00[2];
 	byte flags;
 	bool resident;
-	long pending;
+	long level;
 	byte read_priority[4];
-	long hardware_format;
+	long read_task_index;
 	s_bitmap_data *bitmap;
 	D3DResource resource;
 	byte unknown20[8];
@@ -323,7 +328,7 @@ byte __stdcall texture_cache_entry_state(long datum_index)
 
 	if (entry->flags & 1)
 		return 0x10;
-	if (entry->pending)
+	if (entry->level)
 		result = 0x20;
 	return result;
 }
@@ -339,7 +344,7 @@ bool __stdcall texture_cache_entry_busy(long datum_index)
 		return true;
 	if ((entry->flags & 2) && !g_texture_cache_map_is_closing)
 		return true;
-	if (entry->hardware_format == NONE)
+	if (entry->read_task_index == NONE)
 		return false;
 	else if (entry->resident && !D3DResource_IsBusy(&entry->resource))
 		return false;
@@ -364,9 +369,9 @@ void __stdcall texture_cache_block_delete(long datum_index)
 				D3DResource_BlockUntilNotBusy(&entry->resource);
 			}
 		}
-		entry->bitmap->block_indices[entry->pending] = NONE;
-		entry->bitmap->level_addresses[entry->pending] = 0;
-		if (entry->pending == 0)
+		entry->bitmap->block_indices[entry->level] = NONE;
+		entry->bitmap->level_addresses[entry->level] = 0;
+		if (entry->level == 0)
 		{
 			entry->bitmap->base_address = 0;
 			entry->bitmap->texture = NULL;
@@ -641,7 +646,7 @@ void texture_cache_bitmap_build_texture(s_bitmap_data *bitmap)
 {
 	D3DTexture *texture = (D3DTexture *)&bitmap->hardware_common;
 	dword data = bitmap->hardware_data + g_texture_cache_shared_data;
-	short format = bitmap->format;
+	short format = bitmap->shared_format;
 	long hardware_format = g_texture_hardware_format_table[0][format];
 	long levels;
 
@@ -649,9 +654,9 @@ void texture_cache_bitmap_build_texture(s_bitmap_data *bitmap)
 	{
 		hardware_format = 0x33;
 	}
-	short depth = bitmap->depth;
-	short height = bitmap->height;
-	short width = bitmap->width;
+	short depth = bitmap->shared_depth;
+	short height = bitmap->shared_height;
+	short width = bitmap->shared_width;
 	levels = bitmap_get_mipmap_count(width, height, depth, format, (bitmap->flags >> 4) & 1, 0);
 	/* The wider copies match the original's code. */
 	dword texture_width = width;
@@ -890,27 +895,10 @@ void texture_cache_take_back_block(long address)
 	g_texture_cache_physical_memory->block_delete(lock->block_index);
 }
 
-/* the same bitmap as s_bitmap_data, with the fields that a texture header is built from */
-struct s_bitmap_texture_view
-{
-	dword signature;
-	short width;
-	short height;
-	char depth;
-	byte unknown09;
-	short type;
-	short format;
-	word flags;
-	byte unknown10[4];
-	short mipmap_count;
-	byte unknown16[0x40 - 0x16];
-	dword level_addresses[3];
-};
-
 // Builds the texture header for a level and points it at the cached pixels. Each step halves the
 // dimensions except for linear bitmaps, which keep their original dimensions and row length.
 // @retail 0x12d6d0
-void __stdcall texture_cache_level_build_texture(s_bitmap_texture_view const *bitmap, long level, D3DTexture *texture)
+void __stdcall texture_cache_level_build_texture(s_bitmap_data const *bitmap, long level, D3DTexture *texture)
 {
 	texture->Data = 0;
 	texture->Lock = 0;
@@ -964,21 +952,21 @@ bool texture_cache_level_begin_load(s_bitmap_data *bitmap_data, long level, bool
 		s_texture_cache_entry *entry = texture_cache_entry_get(block_index);
 		entry->resident = false;
 		*(word *)&entry->flags &= ~1; /* a whole word is changed to match the original's code */
-		entry->pending = level;
+		entry->level = level;
 		entry->bitmap = bitmap_data;
 		memset(&entry->resource, 0, sizeof(D3DTexture));
 		bitmap_data->block_indices[level] = block_index;
 		bitmap_data->level_addresses[level] = address;
 		if (!level)
 			bitmap_data->base_address = address;
-		texture_cache_level_build_texture((s_bitmap_texture_view *)bitmap_data, level, (D3DTexture *)&entry->resource);
+		texture_cache_level_build_texture((s_bitmap_data *)bitmap_data, level, (D3DTexture *)&entry->resource);
 		long read_size = bitmap_data->level_sizes[level];
 		if (read_size & 0x1ff)
 			read_size = (read_size | 0x1ff) + 1;
 		long data_offset = bitmap_data->data_offsets[level];
 		/* This value is not used. It is read to match the original's code. */
 		volatile long unused_value = bitmap_data->level_addresses[3];
-		entry->hardware_format = cache_file_queue_location_read(data_offset, read_size, (void *)address, NULL, &entry->resident, 3, priority);
+		entry->read_task_index = cache_file_queue_location_read(data_offset, read_size, (void *)address, NULL, &entry->resident, 3, priority);
 		*(long *)entry->read_priority = priority;
 		g_texture_cache_frame_load_count++;
 		return true;
@@ -1012,13 +1000,13 @@ D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *bitmap, long level,
 					if (wait)
 					{
 						*waited = true;
-						async_task_set_priority(entry->hardware_format, 7);
+						async_task_set_priority(entry->read_task_index, 7);
 						async_wait_until_done(&entry->resident, true);
 					}
 					else if (priority > *(long *)entry->read_priority)
 					{
 						*(long *)entry->read_priority = priority;
-						async_task_set_priority(entry->hardware_format, priority);
+						async_task_set_priority(entry->read_task_index, priority);
 					}
 				}
 				if (entry->resident)
@@ -1139,7 +1127,7 @@ D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flag
         scale += bias;
         scale += g_texture_cache_level_bias;
     }
-    bool restricted = false;
+    bool urgent = false;
     bool failed = false;
     if (g_texture_cache_full_detail_forced)
         scale = 0.0f;
@@ -1159,7 +1147,7 @@ D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flag
             long mode = g_texture_cache_wait_mode;
             if (mode == 0 || (mode == 1 && bitmap->cache_format == 3))
             {
-                restricted = true;
+                urgent = true;
                 wait = g_texture_cache_wait_frame_count == 1;
             }
             else if (result && !(bitmap->flags & 0x80))
@@ -1175,7 +1163,7 @@ D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flag
 
     long level = unscaled ? 0 : texture_cache_bitmap_level(bitmap, scale);
     long priority = 2;
-    if (restricted)
+    if (urgent)
         priority = 2;
     else if (wait)
         priority = 7;
@@ -1185,7 +1173,7 @@ D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flag
         priority = 1;
     bool waited;
     D3DTexture *loaded = texture_cache_level_fetch_texture(bitmap, level, request, wait,
-        restricted, priority, &waited, &failed);
+        urgent, priority, &waited, &failed);
     if (loaded)
         result = loaded;
     else if (!unscaled)

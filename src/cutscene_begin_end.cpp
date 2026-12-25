@@ -12,7 +12,7 @@
 #include "hs_game_evaluators.h"
 #include "projectile_cleanup.h"
 
-struct s_object_list;
+struct s_object_globals;
 struct s_cutscene_globals;
 byte *g_bloom_settings;
 

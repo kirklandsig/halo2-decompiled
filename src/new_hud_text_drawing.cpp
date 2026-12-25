@@ -1,6 +1,8 @@
 // @flags /O1 /arch:SSE /Gr
 /* Draws the text widgets of the HUD layouts: numbers, player names and messages. */
 
+#include "hud_status.h"
+#include "hud_widgets.h"
 #include "base_definitions.h"
 #include "camera_storage.h"
 #include "real_math_types.h"
@@ -19,7 +21,6 @@
 #include "new_hud_anchors.h"
 
 struct s_text_widget;
-struct s_text_widget_state;
 struct s_widget_transform_block;
 struct s_interface_function_context;
 struct s_shader_player_values;
@@ -32,22 +33,24 @@ public:
 // Draws a text widget at its anchor, moved by the offset for the layout size and by the widget's functions.
 // The word at +0x2c aligns the text: 0 starts at that point, 1 is centered on it, 2 ends there.
 // @retail 0x22aa16 standard
-void __stdcall new_hud_draw_text_widget(long user_index, byte const *status, byte const *widget, real const *input_values)
+void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data, byte const *widget_data, real const *input_values)
 {
+	s_hud_player_status const *status = (s_hud_player_status const *)status_data;
+	s_text_widget const *widget = (s_text_widget const *)widget_data;
 	/* Written this way to match the original's code. */
 	(void)&user_index; (void)&status; (void)&widget; (void)&input_values;
-	if (*(long const *)(widget + 0x28) && *(long const *)(widget + 0x24) != NONE)
+	if (widget->text && widget->shader_tag_index != NONE)
 	{
-		long string_index = NONE;
+		long font = NONE;
 		word text[256];
 
 		text[0] = 0;
-		new_hud_prepare_widget_text((s_text_widget const *)widget, (s_text_widget_state const *)status,
-			(color4f const *)input_values, text, &string_index);
-		text_set_style(string_index, NONE, 0, 0, g_color_argb_white, (color4f const *)g_color_argb_black);
+		new_hud_prepare_widget_text(widget, status,
+			(color4f const *)input_values, text, &font);
+		text_set_style(font, NONE, 0, 0, g_color_argb_white, (color4f const *)g_color_argb_black);
 		if (text_string_is_ready(text, g_text_draw_state.font))
 		{
-			long layout_size = new_hud_get_layout_size(*(word const *)(widget + 0x1c));
+			long layout_size = new_hud_get_layout_size(widget->mode);
 			point2f forward;
 			point2f up;
 			point2f origin;
@@ -58,8 +61,8 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status, byt
 			shader_inputs_mark_light_changed();
 			shader_inputs_set_context(0);
 			shader_inputs_set_context(&g_new_hud_function_context);
-			unpack_color3f(*(dword const *)((byte const *)g_hud_tag_settings + 0xa4), (color3f *)&g_interface_draw_inputs);
-			shader_pass_set(*(long const *)(widget + 0x24), 0, 1, 0, 0, 100.0f);
+			unpack_color3f(g_hud_tag_settings->message_color, (color3f *)&g_interface_draw_inputs);
+			shader_pass_set(widget->shader_tag_index, 0, 1, 0, 0, 100.0f);
 			texture_stages_apply();
 			g_text_draw_state.first_line_indent = 0;
 			g_text_draw_state.hanging_indent = 0;
@@ -68,23 +71,23 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status, byt
 			forward.y = 0.0f;
 			up.x = 0.0f;
 			up.y = 1.0f;
-			new_hud_get_anchor_position(*(word const *)(widget + 0x1c), &origin);
+			new_hud_get_anchor_position(widget->mode, &origin);
 			switch (layout_size)
 			{
 			case 0:
-				origin.x += *(short const *)(widget + 0x40);
-				origin.y += *(short const *)(widget + 0x42);
+				origin.x += *(short const *)(widget_data + 0x40);
+				origin.y += *(short const *)(widget_data + 0x42);
 				break;
 			case 1:
-				origin.x += *(short const *)(widget + 0x44);
-				origin.y += *(short const *)(widget + 0x46);
+				origin.x += *(short const *)(widget_data + 0x44);
+				origin.y += *(short const *)(widget_data + 0x46);
 				break;
 			case 2:
-				origin.x += *(short const *)(widget + 0x48);
-				origin.y += *(short const *)(widget + 0x4a);
+				origin.x += *(short const *)(widget_data + 0x48);
+				origin.y += *(short const *)(widget_data + 0x4a);
 				break;
 			}
-			new_hud_apply_widget_transform((s_widget_transform_block const *)(widget + 0x4c), &origin, &forward, &up);
+			new_hud_apply_widget_transform(&widget->transform, &origin, &forward, &up);
 			origin.x -= g_render_view_storage.camera.left;
 			origin.y -= g_render_view_storage.camera.top;
 			clip.left = 0;
@@ -97,7 +100,7 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status, byt
 			long height = (short)(text_bounds.bottom - text_bounds.top);
 			text_set_color_unlimited(g_color_argb_white);
 			text_set_shadow_color((color4f const *)g_color_argb_black);
-			switch (*(word const *)(widget + 0x2c))
+			switch (widget->alignment)
 			{
 			case 0:
 				clip.left = (short)origin.x;

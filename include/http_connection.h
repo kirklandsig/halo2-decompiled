@@ -6,8 +6,8 @@
 struct s_index_pair;
 struct s_index_triple;
 struct s_small_index;
-struct s_upload_ab;
-struct s_http_connection_ab;
+struct s_http_upload;
+struct s_http_connection;
 
 /* The fixed-size formatters reserve the last byte for a terminator even when the text is too long. */
 char *__cdecl csprintf_1024(char *buffer, const char *format, ...);
@@ -24,17 +24,17 @@ bool __fastcall animation_state_has_animation(const s_index_triple *triple);
 short __fastcall havok_component_main_body_index(const s_small_index *data);
 
 /* The request position resets even if the file fails to rewind. A failed seek returns false. */
-bool __fastcall http_upload_rewind(s_upload_ab *upload);
+bool __fastcall http_upload_rewind(s_http_upload *upload);
 
 /* Content-Length covers the part header, the data and the closing boundary. The request header itself
    counts only toward the total bytes to send. */
-void __fastcall http_upload_build_headers(s_upload_ab *upload);
+void __fastcall http_upload_build_headers(s_http_upload *upload);
 
 /* Closing prepares the upload for a retry. The connection closes even if the rewind fails. */
 bool __stdcall http_connection_close(void *block);
 
 /* Each update handles one phase of the upload. A true return with complete still false means the caller
    should poll again. Failure and a DONE reply both close the connection. */
-bool __fastcall http_connection_update(s_http_connection_ab *connection, bool *complete);
+bool __fastcall http_connection_update(s_http_connection *connection, bool *complete);
 
 #endif

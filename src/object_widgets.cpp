@@ -36,10 +36,7 @@ typedef void (__stdcall *t_41490_callback)(void *);
 void render_queue_add_surface(short group, long tag, long kind, real distance, t_record_fill fill,
 	dword value, t_41490_callback callback, void *context, point3f const *position);
 
-/* A widget type: its tag group (key) and its functions. Some fields hold something else than their names say:
-   unknown14 disposes of the type, advance_simulation takes the elapsed seconds, tag_index is the function
-   that draws one pass of a surface (0 when the type does not use the render queue), callback draws the
-   surface when it is sorted by depth, and get_kind returns the material. */
+/* A widget type pairs its tag group with the routines that update and draw its instances. */
 struct s_widget_type
 {
 	long key;
@@ -47,14 +44,14 @@ struct s_widget_type
 	void (*initialize)(void);
 	void (*activate)(void);
 	void (*deactivate)(void);
-	void *unknown14;
+	void *dispose_type;
 	long (__stdcall *create)(long arg, long object_index);
 	void (__stdcall *dispose)(long handle);
-	void (__stdcall *advance_simulation)(long object_index);
-	long unknown24;
-	long tag_index;
+	void (__stdcall *advance_simulation)(long elapsed_seconds_bits);
+	long catch_up;
+	long draw_pass_function;
 	t_41490_callback callback;
-	long (__stdcall *get_kind)(long handle);
+	long (__stdcall *get_material)(long handle);
 	void (__stdcall *draw)(short group, long handle);
 };
 
@@ -213,18 +210,17 @@ void object_widgets_on_map_unload(void)
 	g_object_widgets->valid = 0;
 }
 
-// Moves the widgets of all objects on by a frame. The parameter is not an object: it holds the elapsed
-// seconds, a real passed as a long. It is read through a pointer to match the original's code.
+// Advances all widget types by the elapsed frame time.
 // @retail 0xd4db0
-void __stdcall object_widgets_update_frame(long object_index)
+void __stdcall object_widgets_update_frame(long elapsed_seconds_bits)
 {
-	long const *index_reference = &object_index;
+	long const *elapsed_seconds_reference = &elapsed_seconds_bits;
 	s_widget_type *entry = g_object_widget_type_table;
 
 	for (long remaining = 3; remaining != 0; --remaining, ++entry)
 	{
 		if (entry->advance_simulation)
-			entry->advance_simulation(*index_reference);
+			entry->advance_simulation(*elapsed_seconds_reference);
 	}
 }
 
@@ -235,14 +231,14 @@ void object_widgets_new(long object_index)
 {
 	s_widget_object_header *header = (s_widget_object_header *)(g_object_headers->data + (object_index & 0xffff) * 12);
 	s_widget_object *object = (s_widget_object *)header->object;
-	s_widget_object_tag_data *field_4_7 = (s_widget_object_tag_data *)g_tag_instances[object->tag_index & 0xffff].bytes;
+	s_widget_object_tag_data *widget_definition = (s_widget_object_tag_data *)g_tag_instances[object->tag_index & 0xffff].bytes;
 	short i;
 
 	object->widget_head = NONE;
 
-	for (i = 0; i < field_4_7->count; i++)
+	for (i = 0; i < widget_definition->count; i++)
 	{
-		s_widget_reference *reference = &field_4_7->references[i];
+		s_widget_reference *reference = &widget_definition->references[i];
 		short type = widget_type_find(reference->key);
 
 		if (type != NONE && reference->arg != NONE)
@@ -408,10 +404,10 @@ void __stdcall object_widgets_submit_for_draw(long object_index, short group, dw
         if ((group != 2 || (*flags_reference & 0x2000)) &&
             (group != 1 || (*flags_reference & 0x1000)))
         {
-            if (type->tag_index)
+            if (type->draw_pass_function)
             {
-                render_queue_add_surface(group, type->get_kind(widget->handle), NONE, 640.0f,
-                    (t_record_fill)render_queue_fill_surface_record, type->tag_index, type->callback,
+                render_queue_add_surface(group, type->get_material(widget->handle), NONE, 640.0f,
+                    (t_record_fill)render_queue_fill_surface_record, type->draw_pass_function, type->callback,
                     (void *)widget->handle, (point3f const *)((byte *)object + 0x30));
             }
             if (type->draw)

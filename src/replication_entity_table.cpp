@@ -133,8 +133,8 @@ void replication_table_release(s_handle_peers *peers, long handle)
 	s_handle_peer *peer = &peers->peers[HANDLE_INDEX(handle)];
 	peer->is_marked_for_deletion = true;
 	peer->mask = 0;
-	peers->owner->v10(handle);
-	peers->owner->v12(handle);
+	peers->owner->remove_from_game(handle);
+	peers->owner->free_entry(handle);
 	peer->flags &= 0xfe;
 }
 
@@ -185,11 +185,11 @@ void replication_table_initialize(s_handle_peers *peers)
 /* Queues deletion on every attached channel. The owner can release the slot immediately
    if no channel needs to send the deletion. */
 // @retail 0x89500
-void replication_table_update(s_handle_peers *peers, long handle)
+void replication_table_queue_deletion(s_handle_peers *peers, long handle)
 {
 	s_handle_peer *peer = &peers->peers[HANDLE_INDEX(handle)];
 	peer->is_marked_for_deletion = true;
-	peers->owner->v10(handle);
+	peers->owner->remove_from_game(handle);
 	if (peers->table_mask)
 	{
 		for (long i = 0; i < 15; i++)
@@ -200,14 +200,14 @@ void replication_table_update(s_handle_peers *peers, long handle)
 	}
 	if (peer->mask == 0)
 	{
-		peers->owner->v12(handle);
+		peers->owner->free_entry(handle);
 		peer->flags &= 0xfe;
 	}
 }
 
 /* Queues deletions from tail to head. An empty head mask lets the whole chain be released at once. */
 // @retail 0x89570
-void replication_table_update_chain(s_handle_peers *peers, long handle)
+void replication_table_queue_deletion_chain(s_handle_peers *peers, long handle)
 {
 	s_handle_peer *head = &peers->peers[HANDLE_INDEX(handle)];
 	long handles[4];
@@ -216,7 +216,7 @@ void replication_table_update_chain(s_handle_peers *peers, long handle)
 	for (i = count - 1; i >= 0; i--)
 	{
 		peers->peers[HANDLE_INDEX(handles[i])].is_marked_for_deletion = true;
-		peers->owner->v10(handles[i]);
+		peers->owner->remove_from_game(handles[i]);
 	}
 	if (peers->table_mask)
 	{
@@ -234,7 +234,7 @@ void replication_table_update_chain(s_handle_peers *peers, long handle)
 		for (i = count - 1; i >= 0; i--)
 		{
 			s_handle_peer *peer = &peers->peers[HANDLE_INDEX(handles[i])];
-			peers->owner->v12(handles[i]);
+			peers->owner->free_entry(handles[i]);
 			peer->flags &= 0xfe;
 		}
 	}
@@ -262,9 +262,9 @@ void replication_table_mark(s_handle_peers *peers, long handle, dword mask)
 class c_handle_owner_with_mask : public c_handle_owner
 {
 public:
-	virtual bool slot13(long handle) = 0;
-	virtual void slot14() = 0;
-	virtual dword get_pending_mask(long handle) = 0;
+	virtual bool is_entity_valid(long handle) = 0;
+	virtual void advance_identifiers() = 0;
+	virtual dword get_initial_update_mask(long handle) = 0;
 };
 
 // Takes ownership of remote entities and queues rejected entities or chains for deletion.
@@ -288,9 +288,9 @@ void replication_table_take_ownership(s_handle_peers *peers)
 				for (long j = 0; j < count; j++)
 				{
 					peers->peers[HANDLE_INDEX(handles[j])].flags |= 4;
-					if (!((c_handle_owner_with_mask *)peers->owner)->slot13(handles[j]))
+					if (!((c_handle_owner_with_mask *)peers->owner)->is_entity_valid(handles[j]))
 					{
-						replication_table_update_chain(peers, handle);
+						replication_table_queue_deletion_chain(peers, handle);
 						break;
 					}
 				}
@@ -299,8 +299,8 @@ void replication_table_take_ownership(s_handle_peers *peers)
 			{
 				long handle = (peer->sequence << 28) | i;
 				peer->flags |= 4;
-				if (!((c_handle_owner_with_mask *)peers->owner)->slot13(handle))
-					replication_table_update(peers, handle);
+				if (!((c_handle_owner_with_mask *)peers->owner)->is_entity_valid(handle))
+					replication_table_queue_deletion(peers, handle);
 			}
 		}
 	}
@@ -318,7 +318,7 @@ void replication_table_take_ownership(s_handle_peers *peers)
 			}
 		}
 	}
-	((c_handle_owner_with_mask *)peers->owner)->slot14();
+	((c_handle_owner_with_mask *)peers->owner)->advance_identifiers();
 }
 
 // Queues existing local entities and their pending fields for a new sender, skipping pending deletions.
@@ -334,7 +334,7 @@ void replication_table_attach_sender(s_handle_peers *peers, long index, c_replic
 		{
 			long handle = (peer->sequence << 28) | i;
 			replication_entity_set_state(peers->tables[index], handle, 1);
-			dword mask = ((c_handle_owner_with_mask *)peers->owner)->get_pending_mask(handle);
+			dword mask = ((c_handle_owner_with_mask *)peers->owner)->get_initial_update_mask(handle);
 			if (mask)
 				peers->tables[index]->mark_entity_changed(handle, mask);
 		}
@@ -367,5 +367,5 @@ void replication_table_add_chain(s_handle_peers *peers, long count, const long *
 		peer->next_entity_index = i + 1 < count ? handles[i + 1] : NONE;
 	}
 	for (i = 0; i < count; i++)
-		peers->owner->v2(handles[i], values[i], others[i], 2, &blocks[i]);
+		peers->owner->create(handles[i], values[i], others[i], 2, &blocks[i]);
 }

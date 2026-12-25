@@ -12,6 +12,7 @@
 #include "network_configuration_records.h"
 #include "input_gamepads.h"
 #include "data_array.h"
+#include "sound_permutation_reference.h"
 #include "layout_checks.h"
 #include <string.h>
 
@@ -46,7 +47,7 @@ struct s_object_flags_10a
 	byte unknown000[0x10a];
 	word bit0 : 1;
 	word bit1 : 1;
-	word has_died : 1;
+	word body_depleted : 1;
 	word : 13;
 };
 
@@ -184,13 +185,42 @@ struct s_hud_timed_message_definition
 	short fade_ticks;
 };
 
+struct s_hud_warning_icon_definition
+{
+	byte unknown00[0x4];
+	long bitmap_index;
+	byte unknown08[0x4];
+	long shader_index;
+	short sequence_index;
+	byte unknown12[0x6];
+	long sound_index;
+};
+CHECK_SIZE(s_hud_warning_icon_definition, 0x1c);
+CHECK_OFFSET(s_hud_warning_icon_definition, bitmap_index, 0x4);
+CHECK_OFFSET(s_hud_warning_icon_definition, shader_index, 0xc);
+CHECK_OFFSET(s_hud_warning_icon_definition, sequence_index, 0x10);
+CHECK_OFFSET(s_hud_warning_icon_definition, sound_index, 0x18);
+
+struct s_hud_marker_label_definition;
+struct s_hud_marker_icon_definition;
+struct s_interface_sound_entry;
+
+struct s_interface_sound_block
+{
+	long count;
+	s_interface_sound_entry const *entries;
+};
+CHECK_SIZE(s_interface_sound_block, 0x8);
+CHECK_OFFSET(s_interface_sound_block, count, 0x0);
+CHECK_OFFSET(s_interface_sound_block, entries, 0x4);
+
 /* The HUD globals tag of the current map: the timing and the colors of messages, the range of the motion
    sensor, and the tag with the strings of the HUD. */
 struct s_hud_globals_definition
 {
 	byte unknown00[0x58];
-	real fade_time;
 	real display_time;
+	real fade_time;
 	byte unknown60[0x80 - 0x60];
 	real line_spacing;
 	byte unknown84[0xa4 - 0x84];
@@ -200,12 +230,46 @@ struct s_hud_globals_definition
 	byte tutorial_color_flags;
 	byte unknownb7[0xcc - 0xb7];
 	s_hud_timed_message_definition timed_message;
-	byte unknownec[0x290 - 0xec];
+	byte unknownec[0x120 - 0xec];
+	long unknown120;
+	byte unknown124[0x290 - 0x124];
 	real motion_sensor_range;
 	real motion_sensor_minimum_speed;
 	byte unknown298[0x3fc - 0x298];
 	long string_list;
+	long warning_icon_count;
+	s_hud_warning_icon_definition *warning_icons;
+	long label_count;
+	s_hud_marker_label_definition *labels;
+	long image_count;
+	s_hud_marker_icon_definition *images;
+	s_interface_sound_block sounds;
+	byte unknown420[0xc];
+	long unknown42c;
+	byte unknown430[4];
+	long unknown434;
+	long boot_betrayer_prompt;
+	long betrayal_message;
+	byte unknown440[4];
+	long hint_color;
+	byte unknown448[0x40];
 };
+CHECK_SIZE(s_hud_globals_definition, 0x488);
+CHECK_OFFSET(s_hud_globals_definition, message_color, 0xa4);
+CHECK_OFFSET(s_hud_globals_definition, unknown120, 0x120);
+CHECK_OFFSET(s_hud_globals_definition, string_list, 0x3fc);
+CHECK_OFFSET(s_hud_globals_definition, warning_icon_count, 0x400);
+CHECK_OFFSET(s_hud_globals_definition, warning_icons, 0x404);
+CHECK_OFFSET(s_hud_globals_definition, label_count, 0x408);
+CHECK_OFFSET(s_hud_globals_definition, labels, 0x40c);
+CHECK_OFFSET(s_hud_globals_definition, image_count, 0x410);
+CHECK_OFFSET(s_hud_globals_definition, images, 0x414);
+CHECK_OFFSET(s_hud_globals_definition, sounds, 0x418);
+CHECK_OFFSET(s_hud_globals_definition, unknown42c, 0x42c);
+CHECK_OFFSET(s_hud_globals_definition, unknown434, 0x434);
+CHECK_OFFSET(s_hud_globals_definition, boot_betrayer_prompt, 0x438);
+CHECK_OFFSET(s_hud_globals_definition, betrayal_message, 0x43c);
+CHECK_OFFSET(s_hud_globals_definition, hint_color, 0x444);
 
 extern s_hud_globals_definition *g_hud_tag_settings;
 
@@ -215,16 +279,15 @@ struct s_name18
 	word c[9];
 };
 
-/* What the marker of a player shows. While b0 is set, v is the place where the player died, and the two
-   counts are the whole time until the respawn and what is left of it. */
-struct s_player_info
+/* A death marker lasts until the player respawns. */
+struct s_game_engine_player_state
 {
-	byte b0;
+	byte has_death_marker;
 	byte unknown01[3];
-	point3f v;
+	point3f death_position;
 	word death_marker_duration_ticks;
 	word death_marker_remaining_ticks;
-	byte marker_state;
+	byte waypoint_action;
 	byte unknown15[3];
 };
 
@@ -245,58 +308,101 @@ struct s_teleporter
 };
 CHECK_SIZE(s_teleporter, 0x10);
 
-struct s_game_engine_player_points
+/* The score lookup steps from the table header in row-sized strides, then reads four bytes ahead. */
+struct s_player_score_view
 {
 	byte unknown00[4];
-	short score;
+	short round_score;
 	byte unknown06[0x1c - 0x6];
 };
 
-struct s_game_engine_team_points
+struct s_team_score_view
 {
 	byte unknown00[4];
-	short score;
+	short round_score;
 	byte unknown06[0x12 - 0x6];
 };
 
 /* the scores of the 16 players and the 8 teams */
-struct s_game_engine_scores
+struct s_statborg_score_view
 {
-	s_game_engine_player_points players[16];
-	s_game_engine_team_points teams[8];
+	s_player_score_view players[16];
+	s_team_score_view teams[8];
 	byte unknown250[0x254 - 0x250];
 };
-CHECK_SIZE(s_game_engine_player_points, 0x1c);
-CHECK_SIZE(s_game_engine_team_points, 0x12);
-CHECK_SIZE(s_game_engine_scores, 0x254);
+CHECK_SIZE(s_player_score_view, 0x1c);
+CHECK_SIZE(s_team_score_view, 0x12);
+CHECK_SIZE(s_statborg_score_view, 0x254);
 
-/* The state of the multiplayer game. engine_index selects the engine object in g_game_engine_table. wa, wc
-   and we have one bit for each team: the teams that can be chosen, those that play and those that take
-   part. slots holds the simulation entity of each player. players and connection_statistics have an entry
-   for each of the 16 players, of which only the first is declared. */
-struct s_mp_globals
+/* The statistics of the match: nine shorts of a team, and the same nine at the start of a player's record.
+   Each row starts with the round score. */
+struct s_statborg_player
+{
+	short round_score;
+	byte unknown02[0x1c - 2];
+};
+
+struct s_statborg_team
+{
+	short round_score;
+	byte unknown02[0x12 - 2];
+};
+
+struct s_statborg
+{
+	bool valid;
+	byte unknown01[3];
+	s_statborg_player players[16];
+	s_statborg_team teams[8];
+};
+CHECK_SIZE(s_statborg_player, 0x1c);
+CHECK_SIZE(s_statborg_team, 0x12);
+CHECK_SIZE(s_statborg, 0x254);
+CHECK_OFFSET(s_statborg, players, 4);
+CHECK_OFFSET(s_statborg, teams, 0x1c4);
+
+/* a multiplayer item that the scenario places on the map */
+struct s_netgame_entry_state
+{
+	long index;
+	short respawn_time;
+	short abandoned_time;
+};
+
+/* an objective item of the match, such as a flag, a bomb or a ball */
+struct s_game_engine_object_entry
+{
+	long object_index;
+	short objective_slot;
+	byte unknown06[2];
+	long carrier_unit_index;
+	long carrier_player_index;
+};
+
+/* The replicated view reads the round clock as an unsigned word and looks up scores from the header. */
+struct s_multiplayer_match_state
 {
 	byte unknown00[6];
 	word teams_in_play;
 	word assigned_teams;
-	word wa;
-	word wc;
-	word we;
+	word selectable_teams;
+	word playing_teams;
+	word participating_teams;
 	s_name18 name;
 	byte unknown22[2];
 	dword globals_entity_index;
-	long statborg_entity_index;              /* the entity that sends the scores to the other machines */
+	long statborg_entity_index;              /* the entity that sends scores to the other machines */
 	long slots[16];
 	short round_state;
-	word current_round;
+	word current_round_index;
 	byte unknown70[0xe0 - 0x70];
 	word round_time;
 	byte unknowne2[0xfc - 0xe2];
 	s_stats stats;
 	byte unknown120[0x304 - 0x120];
-	s_game_engine_scores scores;
-	s_player_info players[1];
-	byte unknown570[0x6dc - 0x570];
+	s_statborg_score_view score_view;
+	s_game_engine_player_state players[16];
+	long update_time;
 	long connection_statistics[4];
 	byte unknown6ec[0xafc - 0x6ec];
 	s_teleporter teleporters[16];
@@ -308,12 +414,13 @@ struct s_mp_globals
 	long engine_index;
 	byte unknownc18[0x84];
 };
-CHECK_OFFSET(s_mp_globals, scores, 0x304);
-CHECK_OFFSET(s_mp_globals, players, 0x558);
-CHECK_OFFSET(s_mp_globals, teleporters, 0xafc);
-CHECK_OFFSET(s_mp_globals, engine_index, 0xc14);
+CHECK_SIZE(s_multiplayer_match_state, 0xc9c);
+CHECK_OFFSET(s_multiplayer_match_state, score_view, 0x304);
+CHECK_OFFSET(s_multiplayer_match_state, players, 0x558);
+CHECK_OFFSET(s_multiplayer_match_state, teleporters, 0xafc);
+CHECK_OFFSET(s_multiplayer_match_state, engine_index, 0xc14);
 
-extern s_mp_globals *g_multiplayer_match_state;
+extern s_multiplayer_match_state *g_multiplayer_match_state;
 
 /* the engine object of each multiplayer game type by engine index (engine_peer.h), or null */
 class c_engine_peer;
@@ -372,10 +479,10 @@ struct s_sequence_globals
 extern s_sequence_globals g_checkpoint_sequence_globals;
 
 struct s_simulation_world;
-struct s_havok_body_observer_list;
+struct s_simulation_world_owner;
 extern byte g_simulation_initialized;
 extern s_simulation_world *g_simulation_shared_game;
-extern s_havok_body_observer_list *g_simulation_session_tracker;
+extern s_simulation_world_owner *g_simulation_session_tracker;
 extern byte *g_camera_scripting_enabled;
 extern long *g_camera_observer_saved_clusters;
 extern s_record_pool *g_object_looping_sounds;
@@ -383,20 +490,12 @@ extern s_record_pool *g_decals;
 extern s_record_pool *g_level_multiplayer_handles;
 extern s_record_pool *g_level_campaign_handles;
 
-/* a permutation of a sound: the pitch range, and the permutation in it */
-struct s_sound_permutation_reference
+/* An impulse sound on the object source_index. The slot remembers the sound tag, its permutation
+   and the tick when playback began so sound_impulse_update_unit_animations can move the object. */
+struct s_impulse_sound_slot
 {
-	char pitch_range_index;
-	char permutation_index;
-};
-
-/* An impulse sound that plays on an object and moves its animation (sound_impulse_update_unit_animations).
-   datum_index is the tag of the sound, end_time the tick at which it started, and source_index the
-   object. */
-struct s_looping_sound_slot
-{
-	long datum_index;
-	long end_time;
+	long tag_index;
+	long start_time;
 	long source_index;
 	s_sound_permutation_reference permutation;
 	bool active;
@@ -412,7 +511,7 @@ struct s_looping_sound_globals
 	long latest_sound_end_time;
 	long ducking_end_time;
 	word scales[0x80];
-	s_looping_sound_slot slots[16];
+	s_impulse_sound_slot slots[16];
 	real gains[4];
 	long filter_frequency;
 	real filter_gain;
@@ -782,7 +881,7 @@ struct s_palette_source_globals
 	union { byte *zones; s_firing_zone_area_table *firing_zones; s_candidate_block *candidate_zones; s_candidate_positions_block *position_zones; };
 	byte unknown170[0x178 - 0x170];
 	long character_count;
-	byte *characters;
+	union { byte *characters; s_tag_reference *character_references; };
 	byte unknown180[0x198 - 0x180];
 	long script_string_size;
 	char *script_strings;
@@ -847,6 +946,7 @@ CHECK_OFFSET(s_palette_source_globals, candidate_zones, 0x16c);
 CHECK_OFFSET(s_palette_source_globals, position_zones, 0x16c);
 CHECK_OFFSET(s_palette_source_globals, character_count, 0x178);
 CHECK_OFFSET(s_palette_source_globals, characters, 0x17c);
+CHECK_OFFSET(s_palette_source_globals, character_references, 0x17c);
 CHECK_OFFSET(s_palette_source_globals, script_string_size, 0x198);
 CHECK_OFFSET(s_palette_source_globals, script_strings, 0x19c);
 CHECK_OFFSET(s_palette_source_globals, script_count, 0x1b8);
@@ -939,20 +1039,19 @@ struct s_camera_observer_state_view
 
 extern s_camera_observer_state_view g_camera_observer_cameras[4];
 
-/* These types with the s_input prefix hold game results for 16 players. In game_results_object.h,
-   input_device() returns an s_input_device_view starting four bytes into a player record.
-   The view extends four bytes past the end of that record. */
-struct s_input_vector
+/* Game results for 16 players. In game_results_object.h, game_results_get_player_view returns
+   a view starting four bytes into a player record and extending four bytes past its end. */
+struct s_game_results_appearance
 {
 	dword v[4];
 };
 
-struct s_input_entry_state
+struct s_game_results_player_record
 {
 	byte unknown00[4];
 	byte active;
 	byte unknown05[0x4f];
-	s_input_vector vector;
+	s_game_results_appearance appearance;
 	byte unknown64[0x2c];
 	char team_index;
 	byte unknown91[0xb];
@@ -960,49 +1059,49 @@ struct s_input_entry_state
 	byte unknown9e[6];
 };
 
-struct s_input_counter
+struct s_game_results_counter
 {
 	word value : 15;
 	word flag : 1;
 };
 
-struct s_input_device_view
+struct s_game_results_player_view
 {
 	byte active;
 	byte unknown01;
 	byte participant_identity[0xe];
 	byte data[0x7c];
-	char slot;
+	char team_index;
 	byte unknown8d[0x13];
-	char button;
+	char standing;
 	byte unknownA1;
-	short axis;
+	short score;
 };
 
 /* Every counted statistic of the game results. groups has 0x1b5 counters for each player: 45 statistics,
    the medals from 0x2d on, and from 0x4e on 8 for each category of damage. pairs counts how often each
    player killed and was killed by each other one, and counters has the 45 statistics of each team. */
-struct s_input_counters
+struct s_game_results_counters
 {
 	union
 	{
-		s_input_counter all[0x2020];
+		s_game_results_counter all[0x2020];
 		struct
 		{
-			s_input_counter groups[16][0x1b5];
-			s_input_counter pairs[16][16][2];
-			s_input_counter counters[16][0x2d];
+			s_game_results_counter groups[16][0x1b5];
+			s_game_results_counter pairs[16][16][2];
+			s_game_results_counter counters[16][0x2d];
 		};
 	};
 };
 
-struct s_input_device_globals
+struct s_game_results_player_records
 {
 	byte match_header[0x30];
-	s_input_entry_state entries[16];
+	s_game_results_player_record entries[16];
 	byte unknowna70[4];
 };
-CHECK_SIZE(s_input_device_globals, 0xa74);
+CHECK_SIZE(s_game_results_player_records, 0xa74);
 
 /* input_gamepad_state_initialize clears the four gamepads' settings and applies their defaults.
    It records which gamepads are connected at offsets 0x1b4 through 0x1b7 and sets byte 0x1b8. */
@@ -1303,16 +1402,15 @@ extern s_transport_globals g_transport_globals;
 struct s_network_session_state_view;
 
 /* The effects that change what a player sees and feels: the fade of the screen, the flash of color, the
-   kick and the shake of the camera, and the rumble (camera_effects.cpp, gamepad_rumble.cpp). s_game_speed
-   and the types with the s_speed prefix store these effects. */
-struct s_speed_shake
+   kick and the shake of the camera, and the rumble (camera_effects.cpp, gamepad_rumble.cpp). */
+struct s_screen_flash_color
 {
 	real scale;
 	vector3f vector;
 };
 
 /* a flash of the screen; shake is its color, with alpha in scale and red, green and blue in vector */
-struct s_speed_request
+struct s_screen_flash_request
 {
 	short type;
 	short priority;
@@ -1320,12 +1418,12 @@ struct s_speed_request
 	short curve;
 	byte unknown0a[2];
 	real amount;
-	s_speed_shake shake;
+	s_screen_flash_color shake;
 };
 
 /* A kick of the camera. The parameters are the curve of its fade, its angle, and its distance along the
    direction of the kick; lower and upper are the bounds of the random offset to the side. */
-struct s_speed_bounds
+struct s_camera_kick_settings
 {
 	real duration;
 	real kick_parameters[3];
@@ -1335,20 +1433,20 @@ struct s_speed_bounds
 
 /* A shake of the camera: its duration in seconds, the curve of its fade, its distance, its angle, the curve
    of its wave, the period of the wave in seconds, and the share of the wave in the strength. */
-struct s_speed_values
+struct s_camera_shake_settings
 {
 	real value[7];
 };
 
 /* The effects of one local player. decay is the strength of the damage indicators above, left, below and
    right, which go dark in a quarter of a second. */
-struct s_speed_slot
+struct s_player_camera_effects
 {
 	vector3f forward;
 	vector3f vector;
-	s_speed_request request;
-	s_speed_bounds bounds;
-	s_speed_values shake_settings;
+	s_screen_flash_request request;
+	s_camera_kick_settings bounds;
+	s_camera_shake_settings shake_settings;
 	real rumble_and_shake[4];
 	short shake_fade_ticks;
 	short flash_ticks;
@@ -1373,7 +1471,7 @@ struct s_speed_slot
 
 /* The fade of the whole screen and the shake that scripts start. duration is in ticks, NONE when there is
    no fade. reverse is set for a fade to the color, and not for one back from it. */
-struct s_game_speed
+struct s_camera_effects_globals
 {
 	long start_time;
 	short duration;
@@ -1395,36 +1493,36 @@ struct s_game_speed
 		};
 	};
 	long time2c;
-	s_speed_slot slots[4];
+	s_player_camera_effects slots[4];
 };
 
 /* a rumble effect that plays: the tag (a) and the effect in it (b), both NONE when the entry is free */
-struct s_speed_table_item
+struct s_active_rumble_effect
 {
 	long a;
 	long b;
 	real scale;
 };
 
-struct s_speed_table_entry
+struct s_player_rumble_state
 {
-	s_speed_table_item items[8];
+	s_active_rumble_effect items[8];
 	real timers[8];
 	real base_left_motor;
 	real base_right_motor;
 };
 
 /* the rumble of each local player, and the motor levels of the shake that all of them feel */
-struct s_speed_table
+struct s_rumble_globals
 {
-	s_speed_table_entry entries[4];
+	s_player_rumble_state entries[4];
 	real shake_left_motor;
 	real shake_right_motor;
 	real shake_scale;
 };
 
-extern s_game_speed *g_camera_effects_globals;
-extern s_speed_table *g_rumble_state;
+extern s_camera_effects_globals *g_camera_effects_globals;
+extern s_rumble_globals *g_rumble_state;
 /* The color of the screen fade. While g_screen_fade_uses_scenario_color is set, the fade is white or black
    instead, by a flag of the scenario. */
 extern point3f g_screen_fade_color;
@@ -1571,7 +1669,7 @@ extern s_draw_string_globals g_text_draw_state;
    its array through a type of its own. */
 struct s_bsp_locations;
 struct s_lightmap_resources_view;
-struct s_structure_bsp_globals
+struct s_lightmap_tag_view
 {
 	byte unknown00[0x80];
 	long count;
@@ -1582,7 +1680,7 @@ struct s_structure_bsp_globals
 	};
 };
 
-extern s_structure_bsp_globals *g_level_baked_lighting;
+extern s_lightmap_tag_view *g_level_baked_lighting;
 
 /* the status message that a local user sees: its type (index), and its definition in the multiplayer
    globals or NONE */

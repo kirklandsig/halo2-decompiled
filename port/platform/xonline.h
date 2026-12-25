@@ -65,7 +65,7 @@ typedef struct port_xonline_user
 	XUID xuid;                                /* +0 */
 	char szGamertag[XONLINE_GAMERTAG_SIZE];   /* +0xc */
 	DWORD dwUserOptions;                      /* +0x1c, online_user_requires_passcode 0x6c830 */
-	BYTE passcode[4];                         /* +0x20, c_passcode_screen::v10 0x2ba531 compares it as a dword */
+	BYTE passcode[4];                         /* +0x20, c_passcode_screen::handle_event 0x2ba531 compares it as a dword */
 	BYTE port_unused24[0x6c - 0x24];
 	HRESULT hr;                               /* +0x6c, online_mutelists_refresh 0x6c170 */
 } XONLINE_USER;
@@ -298,7 +298,7 @@ typedef struct port_xonline_msg *XONLINE_MSG_HANDLE;
 
 /* a message's summary: 0x40 bytes (online_messages_enumerate 0x8e750
    reserves 0x1f40 for 125). The game reads it through its own
-   s_entry_source (include/online_message_entries.h), which is the layout a
+   s_online_message_service_summary (include/online_message_entries.h), which is the layout a
    native implementation fills. */
 typedef struct port_xonline_msg_summary
 {
@@ -327,7 +327,7 @@ typedef struct port_xonline_team_properties
    clears 0x1a8 dwords and a word; the window manager's g_window_manager holds one
    at +0x754 and a member right after it at +0xdf6; s_player_slot_view's
    copy runs from +0x4e0 to +0xb82), its description at +0xc
-   (presence_name_cache_update 0x8bf70) */
+   (clan_name_cache_update 0x8bf70) */
 typedef struct port_xonline_team
 {
 	BYTE port_unused00[0xc];
@@ -377,7 +377,7 @@ typedef struct _XONLINE_ATTRIBUTE_SPEC
 #define X_ATTRIBUTE_DATATYPE_INTEGER 0x00000000
 #define X_ATTRIBUTE_DATATYPE_NULL 0x00f00000
 
-/* the attributes the game passes are its own s_entry_pair array, cast */
+/* the attributes the game passes are its own s_online_search_parameter array, cast */
 typedef struct port_xonline_attribute *PXONLINE_ATTRIBUTE;
 
 /* a search result (online_match_search_get_results 0x8fb30): the session at +4, the host

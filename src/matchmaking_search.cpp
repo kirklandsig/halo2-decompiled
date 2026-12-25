@@ -2,6 +2,7 @@
 // The party host searches for a match using the party's levels and bandwidth.
 // It shares the search progress and the chosen destination with the rest of the party.
 
+#include "session_property_value.h"
 #include "base_definitions.h"
 #include "session_states.h"
 #include "party_and_match_sessions.h"
@@ -16,16 +17,6 @@
 
 struct s_session_search;
 struct s_search_team_identity;
-struct s_session_property_value
-{
-	long kind;
-	long value04;
-	long value08;
-	long value0c;
-	long value10;
-	long value14;
-	long value18;
-};
 struct s_search_session
 {
 	long kind;
@@ -68,7 +59,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 	matchmaking_leave_match_session(state);
 	if (session->is_session_host())
 	{
-		if (session->type != 7)
+		if (session->session_mode != 7)
 			goto done;
 		s_matchmaking_player_values const *players = (s_matchmaking_player_values const *)state;
 		s_session_search *search = (s_session_search *)&state->is_search_active;
@@ -90,13 +81,13 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 			s_search_session *selected = (s_search_session *)((byte *)state + 0xa20);
 			if (session_search_select(search, selected))
 			{
-				s_session_snapshot snapshot;
-				snapshot.uses_lan_transport = selected->kind;
+				s_session_join_destination snapshot;
+				snapshot.uses_local_key = selected->kind;
 				memcpy(snapshot.session_id, (byte *)state + 0xa24, sizeof(selected->id));
 				memcpy(snapshot.session_key, (byte *)state + 0xa2c, sizeof(selected->key));
-				memcpy(snapshot.words, (byte *)state + 0xa3c, sizeof(selected->address));
+				memcpy(snapshot.host_address, (byte *)state + 0xa3c, sizeof(selected->address));
 				snapshot.network_mode = 2;
-				if (network_session_host_set_data5ddc(session, (const s_parameters_part *)&snapshot))
+				if (network_session_host_set_join_destination(session, (const s_session_join_destination *)&snapshot))
 				{
 					s_matchmaking_join_details data;
 					memset(&data, 0, sizeof(data));
@@ -111,9 +102,9 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 					data.search_time = (long)time(NULL) - state->search_epoch_time;
 					memcpy(data.common_group_id, players->common, sizeof(data.common_group_id));
 					s_session_id id = *network_session_get_id(session);
-					if (network_session_join(other, 2, snapshot.uses_lan_transport,
+					if (network_session_join(other, 2, snapshot.uses_local_key,
 						(const XNKID *)snapshot.session_id, (const XNKEY *)snapshot.session_key,
-						(const s_session_member_identity *)snapshot.words,
+						(const s_session_member_identity *)snapshot.host_address,
 						players->player_count, (const dword *)players->player_identities,
 						players->ranks, players->values,
 						true, NONE, &id, &data))
@@ -136,7 +127,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 			}
 		}
 	}
-	if (session->type == 7)
+	if (session->session_mode == 7)
 	{
 		if (session->is_session_host())
 		{
@@ -153,7 +144,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 				&step, &step_limit, &matches, &public_players);
 			s_session_property_value property;
 			session_property_value_set_kind1(&property, step, step_limit, matches, public_players);
-			network_session_host_set_data49cc(session, (const dword *)&property);
+			network_session_host_set_matchmaking_progress(session, (const dword *)&property);
 		}
 	}
 done:

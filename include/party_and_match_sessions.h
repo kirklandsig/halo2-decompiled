@@ -8,30 +8,12 @@
 #include <xtl.h>
 #include "session_states.h"
 #include "network_message_types.h"
+#include "network_session_description.h"
 
-/* a session that a search found; only the fields that the joining state reads are named */
-struct s_session_description
-{
-	short unknown00;
-	short unlisted;
-	long protocol;
-	long build;
-	long compatible_build;
-	short network_kind;
-	byte unknown12[2];
-	short mode;
-	byte unknown16[0x58 - 0x16];
-	XNKID kid;
-	XNKEY key;
-	XNADDR address;
-	short public_open_count;
-	short private_open_count;
-	byte unknown98[6];
-	short state;
-};
-
-/* The session manager from its field state on. The states point to this as their owner. The three sessions
-   are the party's (session_a), the match's (session_b) and the one being joined (session_c). */
+/* Each state points to this part of the manager as its owner. mode selects manager state 0 through 9.
+   The sessions are the party (session_a), the match (session_b) and the one being joined (session_c).
+   Each session's state tracks the link (3 peer, 5 host) and session_mode tracks play (1 lobby, 4 game,
+   6 to 13 matchmaking, 15 to 18 joining). */
 struct s_session_owner_view
 {
 	long mode;
@@ -45,9 +27,9 @@ struct s_session_owner_view
 	long channel_monitor;
 	bool is_changing_state;
 	bool is_updating_state;
-	bool failed;
+	bool state_change_pending;
 	byte unknown4b;
-	long error_code;
+	long requested_state;
 	long data_size;
 	byte data[1];
 };
@@ -66,7 +48,7 @@ struct s_session_state_joining_view
 	byte target[0x56];
 	bool has_target_parameters;
 	byte unknown69[3];
-	s_parameters_part part;
+	s_session_join_destination part;
 	long entry_count;
 	byte entries[0x30];
 	long last_target_send_time;
@@ -155,9 +137,9 @@ struct s_session_states
 	long channel_monitor;
 	bool is_changing_state;
 	bool is_updating_state;
-	bool failed;
+	bool state_change_pending;
 	byte unknown4f;
-	long error_code;
+	long requested_state;
 	long data_size;
 	byte data58[4];
 	c_session_state_none state_none;
@@ -217,7 +199,7 @@ bool __fastcall network_session_manager_is_joining(void);
 void __fastcall network_session_manager_check_joining_leader(void);
 
 /* Returns whether there is a party session that this machine has not begun to leave. */
-bool __fastcall network_session_manager_session_unready(void);
+bool __fastcall network_session_manager_has_active_party(void);
 
 /* Makes the online round end early if it belongs to this session, which is about to be left. */
 void __fastcall network_session_check_tracking(c_network_game_session *session);
@@ -235,22 +217,22 @@ void __fastcall network_session_manager_leave_session_b(bool close);
 void __fastcall network_session_manager_reset(void);
 
 /* Returns whether the party's session is live and offline (network type 0). */
-bool __fastcall network_session_manager_session_a_established(void);
+bool __fastcall network_session_manager_party_is_offline(void);
 
 /* After matchmaking requests start-match or post-match, mode 2 redirects the lookup to start-match. */
 long __fastcall network_session_manager_get_match_mode(void);
 
 /* Returns the status that the party's session reports to the lobby, or 1 when there is no live session. */
-long __fastcall network_session_manager_get_value49f8(void);
+long __fastcall network_session_manager_get_lobby_status_code(void);
 
 /* Clears the status that the party's session reports, if this machine leads the party. value is not used. */
-void __fastcall network_session_manager_set_value49f8(long value);
+void __fastcall network_session_manager_clear_lobby_status_code(long value);
 
 /* Returns the seconds left before the match starts, or NONE when no countdown runs. */
-long __fastcall network_session_manager_get_value49ac(void);
+long __fastcall network_session_manager_get_countdown_seconds(void);
 
 /* Asks the party's session to stop matchmaking, which also ends the online round early. */
-void __fastcall network_session_manager_request_mode_acknowledge(void);
+void __fastcall network_session_manager_request_matchmaking_stop(void);
 
 /* Returns true for anyone already in the pre-game lobby. Otherwise only the leader of a live party can
    request lobby mode 1, and the request can succeed before the host applies it. */
@@ -296,7 +278,6 @@ bool __stdcall network_session_manager_host_session(long mode, const XNKID *kid,
 
 bool __fastcall network_session_manager_host_offline(void);
 
-/* Despite its name, this starts a System Link session. */
-bool __fastcall network_session_manager_host_online(void);
+bool __fastcall network_session_manager_host_system_link(void);
 
 #endif

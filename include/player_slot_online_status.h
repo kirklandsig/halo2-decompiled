@@ -5,14 +5,14 @@
 
 #include "base_definitions.h"
 
-/* The online status of a player (0x92 bytes, at +0xb82 of a slot). */
-struct s_player_slot_blockb82
+/* The clan roster entry occupies 0x92 bytes at slot offset 0xb82. */
+struct s_player_clan_roster_entry
 {
 	byte data[0x92];
 };
 
-/* Copies the online status of a slot. Without an online identity it is all zeros and the result is false. */
-bool player_slot_get_online_status(long index, s_player_slot_blockb82 *block);
+/* Copies the membership record or clears it and returns false if the player has no clan. */
+bool player_slot_get_clan_roster_entry(long index, s_player_clan_roster_entry *block);
 
 void __fastcall player_slot_get_online_user(long player, dword *out);
 

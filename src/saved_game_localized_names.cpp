@@ -7,7 +7,6 @@
 
 // The length stops at 255 even if the text has no terminator.
 // The inline declaration matches the original code in matchmaking_screen_update_gathering.
-// Credit goes to andrewnakas for this declaration.
 // @retail 0x217b70
 inline dword unicode_string_length_bounded(word const *text)
 {
@@ -22,10 +21,10 @@ inline dword unicode_string_length_bounded(word const *text)
 
 // Copies the localized default profile name or save type label, leaving an empty string for an unknown ID.
 // @retail 0x217a80
-void saved_game_get_localized_name(long string_handle_2, long language, word *buffer)
+void saved_game_get_localized_name(long string_handle, long language, word *buffer)
 {
 	const word *text = L"";
-	switch (string_handle_2)
+	switch (string_handle)
 	{
 	case 0x1b0006e8: text = saved_game_storage_get_default_profile_name(language); break;
 	case 0x1b0006e9: text = saved_game_type_get_profile_name(language); break;

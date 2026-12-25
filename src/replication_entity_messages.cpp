@@ -32,7 +32,7 @@ bool replication_entity_write_creation(c_replication_entity_channel *self, s_bit
 	bitstream_write_number(stream, 1, 3);
 	simulation_write_entity_identifier(handle, stream);
 	dword pending_fields = self->entries[index].dirty_fields;
-	if (self->table->owner->v0(handle, pending_fields, observers, stream, reserved_bits, &released) &&
+	if (self->table->owner->write_creation(handle, pending_fields, observers, stream, reserved_bits, &released) &&
 		(stream->size_in_bytes << 3) - stream->bit_position >= reserved_bits)
 	{
 		stream->checkpoint_count--;
@@ -95,7 +95,7 @@ bool replication_entity_write_chain_creation(c_replication_entity_channel *self,
 		{
 			dword value = self->entries[handle & 0x3ff].dirty_fields;
 			s_handle_peers *table = self->table;
-			if (table->owner->v0(handle, value, observers, stream, reserved_bits, &released[i]))
+			if (table->owner->write_creation(handle, value, observers, stream, reserved_bits, &released[i]))
 			{
 				result = true;
 				continue;
@@ -164,7 +164,7 @@ bool replication_entity_write_update(c_replication_entity_channel *self, long in
 	bitstream_write_number(stream, 5, 3);
 	simulation_write_entity_identifier(handle, stream);
 	dword pending_fields = *(volatile dword *)&self->entries[index].dirty_fields;
-	if (self->table->owner->v5(handle, pending_fields, observers, stream, reserved_bits, &released) &&
+	if (self->table->owner->write_update(handle, pending_fields, observers, stream, reserved_bits, &released) &&
 		(stream->size_in_bytes << 3) - stream->bit_position >= reserved_bits)
 	{
 		stream->checkpoint_count--;
@@ -298,7 +298,7 @@ void c_replication_entity_channel::v6(s_replication_entity_request *request)
 			peer_table->peers[slot].flags = 1;
 			peer_table->peers[slot].sequence = (byte)((dword)entity_handle >> 28);
 			peer_table->peers[slot].mask = 0;
-			peer_table->owner->v2(entity_handle, creation_size, update_value, item_count, &block->data);
+			peer_table->owner->create(entity_handle, creation_size, update_value, item_count, &block->data);
 		}
 		else
 			replication_table_add_chain(table, block->info.count, (long const *)block->info.items, (long const *)block->info.b, (long const *)block->info.c, (s_handle_creation *)&block->data);

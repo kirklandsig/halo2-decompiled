@@ -21,12 +21,11 @@ struct s_vehicle_step_definition
 	long contact_count;
 };
 
-/* vehicle_compute_ground_forces sets touching for ground contact and lifted for sliding. */
 struct s_vehicle_step_contact
 {
 	byte unknown00[0x80];
 	bool touching;
-	bool lifted;
+	bool sliding;
 	byte unknown82[0xd8 - 0x82];
 };
 
@@ -155,16 +154,16 @@ void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_
 	matrix3x3_concatenate(&rotation, &inverse_inertia, &inverse_inertia);
 	matrix3x3_concatenate(&inverse_inertia, matrix3x3_swap_rows_and_columns(&rotation, &rotation), &inverse_inertia);
 
-	vector3f local_461a4b_2; /* This holds the angular acceleration. */
+	vector3f angular_acceleration;
 	long axis = 0;
 	while (axis < 3)
 	{
-		local_461a4b_2.n[axis] = inverse_inertia.up.n[axis] * angular_change.k +
+		angular_acceleration.n[axis] = inverse_inertia.up.n[axis] * angular_change.k +
 			inverse_inertia.left.n[axis] * angular_change.j + inverse_inertia.forward.n[axis] * angular_change.i;
 		axis++;
 	}
 	vector3f_add_scaled(&linear_velocity, &linear_change, dt, &linear_velocity);
-	vector3f_add_scaled(&angular_velocity, &local_461a4b_2, dt, &angular_velocity);
+	vector3f_add_scaled(&angular_velocity, &angular_acceleration, dt, &angular_velocity);
 	if (braking > 0.0f)
 	{
 		real scale = -(braking / dt);
@@ -189,7 +188,7 @@ void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_
 		/* With at most 16 contacts this test never succeeds. It matches the original's code. */
 		if (i >= 0x10000)
 			break;
-		if (!step->contacts[i].lifted && step->contacts[i].touching)
+		if (!step->contacts[i].sliding && step->contacts[i].touching)
 			vehicle->contact_flags &= ~(1 << i);
 		else
 			vehicle->contact_flags |= 1 << i;

@@ -155,7 +155,7 @@ struct s_weapon_barrel_definition
 	byte unknown94[0x9c - 0x94];
 	real shot_pulse_setting;
 	byte unknowna0[0xa8 - 0xa0];
-	real heat_per_shot;
+	real battery_cost_per_shot;
 	byte unknownac[0xe4 - 0xac];
 	long firing_effect_count;
 	struct s_weapon_firing_effect *firing_effects;
@@ -192,7 +192,7 @@ struct s_weapon_definition
 	dword flag8 : 1;
 	dword flag9 : 1;
 	dword detonates_when_loose : 1;
-	dword stops_at_full_heat : 1;
+	dword stops_when_depleted : 1;
 	dword flag12 : 1;
 	dword flag13 : 1;
 	dword flag14 : 1;
@@ -207,7 +207,7 @@ struct s_weapon_definition
 	dword is_offhand_only : 1;
 	dword is_melee_weapon : 1;
 	dword blocks_on_parent_death : 1;
-	dword heats_on_hit : 1;
+	dword drains_on_hit : 1;
 	dword uses_dual_wield_spread : 1;
 	dword has_alternate_melee_input : 1;
 	dword flag29 : 1;
@@ -220,7 +220,7 @@ struct s_weapon_definition
 	byte unknown208[0x288 - 0x208];
 	long animation_weapon_class;
 	long animation_weapon_type;
-	short value_290;
+	short objective_type;
 	short reload_style;
 	short tracking_mode;
 	byte unknown296[0x2a8 - 0x296];
@@ -234,9 +234,9 @@ struct s_weapon_definition
 	long barrel_count;
 	s_weapon_barrel_definition *barrels;
 	byte unknown2d8[0x2fc - 0x2d8];
-	long overheated_effect;
+	long depletion_effect;
 	byte unknown300[4];
-	long overheated_definition_index;
+	long depleted_definition_index;
 };
 
 /* Barrel states are 0 idle, 1 firing, 2 recovering and 3 in late recovery. During a burst, timer counts
@@ -311,8 +311,7 @@ struct s_weapon_magazine
    In status_flags, bit 0 marks a pending shot and bit 1 marks overheating. Bit 2 records that the view
    has begun the end of the overheat animation. Bit 3 records a shot from the second barrel for reload
    style 3. Bit 4 prevents repeating the switch effect and bit 5 marks the end of the draw delay.
-   The heat field measures the fraction used up, from 0 to 1. It does not decay. The separate value at
-   0x180 can rise with each shot and cools over time. It controls temporary overheating. */
+   Heat at 0x180 cools over time, while battery use accumulates until the weapon is empty. */
 struct s_weapon
 {
 	long definition_index;
@@ -365,7 +364,7 @@ struct s_weapon
 	long state;
 	short state_ticks;
 	byte unknown17e[0x184 - 0x17e];
-	real heat;
+	real battery_used_fraction;
 	byte unknown188[0x194 - 0x188];
 	long target_object_index;
 	byte unknown198[0x1a4 - 0x198];
@@ -400,8 +399,8 @@ struct s_weapon_unit
 	byte unknown12c[0x13c - 0x12c];
 	long player_index;
 	byte unknown140[0x212 - 0x140];
-	char current_weapon_slot;
-	char other_weapon_slot;
+	char current_weapon_index;
+	char secondary_weapon_index;
 	byte unknown214[0x218 - 0x214];
 	long weapon_indices[4];
 };
@@ -458,7 +457,7 @@ bool weapon_barrel_set_damaged(long weapon_index, long barrel_index)
 	return result;
 }
 
-// Full heat always counts as empty. Otherwise only the first magazine matters, and only if it can
+// A depleted battery always counts as empty. Otherwise only the first magazine matters, and only if it can
 // hold rounds. Either loaded rounds or this weapon's own reserve suffice.
 // @retail 0x100f00
 bool weapon_has_ammunition(long weapon_index)
@@ -467,7 +466,7 @@ bool weapon_has_ammunition(long weapon_index)
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 	bool result = true;
 
-	if (weapon->heat >= 1.0f)
+	if (weapon->battery_used_fraction >= 1.0f)
 	{
 		result = false;
 	}
@@ -482,23 +481,23 @@ bool weapon_has_ammunition(long weapon_index)
 // Gets the zoom level after the given one: the first after -1, which is no zoom, and -1 after the last.
 // The level stays as it is while a magazine is busy.
 // @retail 0x101010
-short weapon_get_next_zoom_level(long weapon_index, short field_240)
+short weapon_get_next_zoom_level(long weapon_index, short zoom_level)
 {
 	s_weapon *weapon = WEAPON_GET(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 
 	if (!weapon_magazine_is_busy(weapon_index, NONE))
 	{
-		if (field_240 >= 0 && field_240 < definition->zoom_level_count - 1)
+		if (zoom_level >= 0 && zoom_level < definition->zoom_level_count - 1)
 		{
-			field_240++;
+			zoom_level++;
 		}
 		else
 		{
-			field_240 = field_240 == definition->zoom_level_count - 1 ? NONE : 0;
+			zoom_level = zoom_level == definition->zoom_level_count - 1 ? NONE : 0;
 		}
 	}
-	return field_240;
+	return zoom_level;
 }
 
 // Tells whether the weapon has a zoom level to go to and no magazine is busy.
@@ -520,20 +519,20 @@ bool weapon_has_zoom(long weapon_index)
 
 // Gets the magnification of a zoom level, spaced evenly in ratio from the least to the greatest.
 // @retail 0x101090
-real weapon_zoom_level_to_scale(long weapon_index, short field_240)
+real weapon_zoom_level_to_scale(long weapon_index, short zoom_level)
 {
 	s_weapon *weapon = WEAPON_GET(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 	real result = 1.0f;
 
-	if (field_240 >= 0 && field_240 < definition->zoom_level_count)
+	if (zoom_level >= 0 && zoom_level < definition->zoom_level_count)
 	{
 		real fraction;
 		real minimum;
 		real maximum;
 
 		if (definition->zoom_level_count > 1)
-			fraction = (real)field_240 / (real)(definition->zoom_level_count - 1);
+			fraction = (real)zoom_level / (real)(definition->zoom_level_count - 1);
 		else
 			fraction = 0.0f;
 		if (definition->zoom_magnification_minimum > 0.0f)
@@ -738,9 +737,9 @@ long weapon_barrel_get_marker_name(long weapon_index, long barrel_index)
 	return result;
 }
 
-// Tells whether the weapon has no magazines or a barrel that adds heat with each shot.
+// Tells whether the weapon has no magazines or a barrel that uses charge with each shot.
 // @retail 0x101d20
-bool weapon_uses_heat(long weapon_index)
+bool weapon_uses_battery(long weapon_index)
 {
 	bool result = false;
 	s_weapon *weapon = WEAPON_GET(weapon_index);
@@ -759,7 +758,7 @@ bool weapon_uses_heat(long weapon_index)
 			s_weapon_barrel_definition *barrels = definition->barrels;
 			do
 			{
-				if (barrels[i].heat_per_shot > 0.0f)
+				if (barrels[i].battery_cost_per_shot > 0.0f)
 				{
 					result = true;
 					break;
@@ -832,7 +831,7 @@ void weapon_barrel_clear_dry_fire(long weapon_index, short barrel_index)
 	}
 }
 
-// Charging requires heat below 1 and an idle primary_barrel if the trigger has one.
+// Charging requires remaining charge and an idle primary_barrel if the trigger has one.
 // @retail 0x103a90
 bool weapon_trigger_can_charge(long weapon_index, short trigger_index)
 {
@@ -848,13 +847,13 @@ bool weapon_trigger_can_charge(long weapon_index, short trigger_index)
 		if (barrel_index < definition->barrel_count && weapon->barrels[barrel_index].state)
 			result = false;
 	}
-	if (weapon->heat >= 1.0f)
+	if (weapon->battery_used_fraction >= 1.0f)
 		result = false;
 	return result;
 }
 
 // Moves the rounds of a second weapon of the same kind into the reserve, as far as there is room, and swaps
-// the heat of the two if the second one has less.
+// the battery fractions of the two if the second one has less.
 // @retail 0x101740
 void weapon_merge_ammunition(long weapon_index, long other_index)
 {
@@ -888,11 +887,11 @@ void weapon_merge_ammunition(long weapon_index, long other_index)
 				other_magazine->rounds_loaded -= count;
 			}
 		}
-		if (weapon->heat > other->heat)
+		if (weapon->battery_used_fraction > other->battery_used_fraction)
 		{
-			real heat = weapon->heat;
-			weapon->heat = other->heat;
-			other->heat = heat;
+			real battery_used_fraction = weapon->battery_used_fraction;
+			weapon->battery_used_fraction = other->battery_used_fraction;
+			other->battery_used_fraction = battery_used_fraction;
 		}
 	}
 }
@@ -1385,7 +1384,7 @@ void weapon_notify_player_view(long weapon_index, long state)
 	if (unit_index != NONE)
 	{
 		s_weapon_unit *unit = WEAPON_UNIT_GET(unit_index);
-		short slot = unit->current_weapon_slot;
+		short slot = unit->current_weapon_index;
 		long current_weapon_index = NONE;
 
 		if (slot != NONE)
@@ -1405,8 +1404,8 @@ bool weapon_is_dual_wielded(long weapon_index)
 	if (weapon->parent_index != NONE && ((1 << WEAPON_UNIT_GET(weapon->parent_index)->object_type) & 3))
 	{
 		if (unit_is_dual_wielding(weapon->parent_index) &&
-			(weapon_index == unit_inventory_weapon_index(weapon->parent_index, WEAPON_UNIT_GET(weapon->parent_index)->current_weapon_slot) ||
-			weapon_index == unit_inventory_weapon_index(weapon->parent_index, WEAPON_UNIT_GET(weapon->parent_index)->other_weapon_slot)))
+			(weapon_index == unit_inventory_weapon_index(weapon->parent_index, WEAPON_UNIT_GET(weapon->parent_index)->current_weapon_index) ||
+			weapon_index == unit_inventory_weapon_index(weapon->parent_index, WEAPON_UNIT_GET(weapon->parent_index)->secondary_weapon_index)))
 			result = true;
 		else
 			result = false;
@@ -1416,11 +1415,10 @@ bool weapon_is_dual_wielded(long weapon_index)
 
 /* Finds the direction in which a barrel hits a target from an origin: along the path of its projectile, or in
    a straight line at speed 1 for a barrel without one. With a projectile the result is true even if no path
-   was found. unknown3 is the time_scale and unknown5 the high_arc of projectile_solve_ballistic_arc. The
-   order of the last parameters matches the original's code. */
+   was found. */
 // @retail 0x100dd0
 bool weapon_barrel_aim(long weapon_index, short barrel_index, point3f const *origin, point3f const *target,
-	real const *unknown3, bool unknown5, vector3f *direction, real *time, real *distance, real *speed_out, bool *linear)
+	real const *time_scale, bool high_arc, vector3f *direction, real *time, real *distance, real *speed_out, bool *linear)
 {
 	bool result = false;
 	s_weapon *weapon = WEAPON_GET(weapon_index);
@@ -1432,7 +1430,7 @@ bool weapon_barrel_aim(long weapon_index, short barrel_index, point3f const *ori
 
 		if (barrel->projectile_definition_index != NONE)
 		{
-			projectile_solve_launch_trajectory(barrel->projectile_definition_index, NULL, origin, target, NULL, unknown3, NULL, unknown5,
+			projectile_solve_launch_trajectory(barrel->projectile_definition_index, NULL, origin, target, NULL, time_scale, NULL, high_arc,
 				direction, speed_out, time, distance, linear);
 			result = true;
 		}
@@ -1520,14 +1518,14 @@ struct s_weapon_item_flags_view
 
 static inline long weapon_get_owner_unit_index(long weapon_index);
 
-// Only player-held weapons without unlimited ammunition accumulate heat here. At full heat the weapon
-// plays its overheated effect and switches definitions if a replacement is set.
+// Only player-held weapons without unlimited ammunition drain the battery here. At full depletion the weapon
+// plays its depletion effect and switches definitions if a replacement is set.
 // @retail 0x101db0
-void weapon_add_heat(long weapon_index, real heat)
+void weapon_drain_battery(long weapon_index, real amount)
 {
 	s_weapon *weapon = WEAPON_GET(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
-	bool overheat_disabled = false;
+	bool has_unlimited_ammunition = false;
 	long unit_index = weapon_get_owner_unit_index(weapon_index);
 
 	if (unit_index != NONE)
@@ -1535,17 +1533,17 @@ void weapon_add_heat(long weapon_index, real heat)
 		s_weapon_unit *unit = WEAPON_UNIT_GET(unit_index);
 
 		if (unit->player_index != NONE)
-			overheat_disabled = game_engine_player_has_infinite_ammunition(unit->player_index);
+			has_unlimited_ammunition = game_engine_player_has_infinite_ammunition(unit->player_index);
 	}
-	if (TEST_FIELD_BIT(((s_weapon_item_flags_view *)weapon)->is_held_by_player) && weapon->heat < 1.0f && !overheat_disabled)
+	if (TEST_FIELD_BIT(((s_weapon_item_flags_view *)weapon)->is_held_by_player) && weapon->battery_used_fraction < 1.0f && !has_unlimited_ammunition)
 	{
-		weapon->heat = heat + weapon->heat;
-		if (weapon->heat >= 1.0f)
+		weapon->battery_used_fraction = amount + weapon->battery_used_fraction;
+		if (weapon->battery_used_fraction >= 1.0f)
 		{
-			weapon->heat = 1.0f;
-			weapon_play_effect(weapon_index, definition->overheated_effect, NONE, 0.0f, 0.0f);
-			if (definition->overheated_definition_index != NONE)
-				weapon->definition_index = definition->overheated_definition_index;
+			weapon->battery_used_fraction = 1.0f;
+			weapon_play_effect(weapon_index, definition->depletion_effect, NONE, 0.0f, 0.0f);
+			if (definition->depleted_definition_index != NONE)
+				weapon->definition_index = definition->depleted_definition_index;
 		}
 	}
 }
@@ -1691,28 +1689,28 @@ void __stdcall weapon_clear_triggers_and_magazines(long weapon_index)
 struct s_weapon_unit_definition
 {
 	byte unknown000[0xc0];
-	short metagame_type;
+	short default_team;
 };
 
-// Adds a tenth of the full heat to a weapon that wears by hitting units, in the campaign only. A victim of
+// Drains a tenth of the battery of a weapon that wears by hitting units, in the campaign only. A victim of
 // metagame type 4 or 5 costs a quarter of that.
 // @retail 0x101c80
-void weapon_add_heat_from_hit(long weapon_index, long unit_index)
+void weapon_drain_battery_on_hit(long weapon_index, long unit_index)
 {
 	s_weapon_definition *definition = WEAPON_DEFINITION(WEAPON_GET(weapon_index));
 
-	if (TEST_FIELD_BIT(definition->heats_on_hit) && g_current_game_options->state == 1)
+	if (TEST_FIELD_BIT(definition->drains_on_hit) && g_current_game_options->state == 1)
 	{
 		long *unit = (long *)object_try_get(unit_index, 3);
 
 		if (unit)
 		{
 			real scale = 1.0f;
-			long type = ((s_weapon_unit_definition *)g_tag_instances[*unit & 0xffff].bytes)->metagame_type;
+			long type = ((s_weapon_unit_definition *)g_tag_instances[*unit & 0xffff].bytes)->default_team;
 
 			if (type >= 4 && type <= 5)
 				scale = 0.25f;
-			weapon_add_heat(weapon_index, scale * 0.1f);
+			weapon_drain_battery(weapon_index, scale * 0.1f);
 		}
 	}
 }
@@ -1992,7 +1990,7 @@ static inline bool unit_dual_wielding(long unit_index)
 {
 	s_weapon_unit *unit = WEAPON_UNIT_GET(unit_index);
 
-	return unit->current_weapon_slot != NONE && unit->other_weapon_slot != NONE;
+	return unit->current_weapon_index != NONE && unit->secondary_weapon_index != NONE;
 }
 
 // Resets triggers and starts barrel recovery even if the state then refuses to stow. immediate bypasses
@@ -2033,8 +2031,8 @@ bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 			if (TEST_FIELD_BIT(animated->in_inventory) && animated->unit_index != NONE)
 				unit_index = animated->unit_index;
 			if (unit_index != NONE &&
-				((s_weapon_unit_header *)objects->data)[unit_index & 0xffff].unit->current_weapon_slot != NONE &&
-				((s_weapon_unit_header *)objects->data)[unit_index & 0xffff].unit->other_weapon_slot != NONE)
+				((s_weapon_unit_header *)objects->data)[unit_index & 0xffff].unit->current_weapon_index != NONE &&
+				((s_weapon_unit_header *)objects->data)[unit_index & 0xffff].unit->secondary_weapon_index != NONE)
 				weapon_class = 0x400054b;
 			if (animation->animation_set(0x7000101, weapon_class, 0x7000001, 0x8000025, 0x82, 0x3f))
 			{
@@ -2052,7 +2050,7 @@ bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 
 		if (TEST_FIELD_BIT(put_away->in_inventory) && put_away->unit_index != NONE)
 		{
-			short slot = ((s_weapon_unit_header *)units->data)[put_away->unit_index & 0xffff].unit->current_weapon_slot;
+			short slot = ((s_weapon_unit_header *)units->data)[put_away->unit_index & 0xffff].unit->current_weapon_index;
 			long current_weapon_index = NONE;
 
 			if (slot != NONE)
@@ -2224,17 +2222,17 @@ void weapon_assign_ammunition_per_magazine(long weapon_index, short const *round
 	object_wake_with_parents(weapon_index);
 }
 
-// Clamps the fraction remaining to 0 through 1. Heat is one minus that fraction. For other weapons it
+// Clamps the fraction remaining to 0 through 1. Battery use is one minus that fraction. For other weapons it
 // sets the first magazine's loaded fraction and adjusts the reserve within its limits.
 // @retail 0x101a10
 void weapon_set_ammunition_fraction(long weapon_index, real fraction)
 {
 	s_weapon *weapon = WEAPON_GET(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
-	bool heat = weapon_uses_heat(weapon_index);
+	bool uses_battery = weapon_uses_battery(weapon_index);
 	fraction = fraction < 0.0f ? 0.0f : (fraction > 1.0f ? 1.0f : fraction);
-	if (heat)
-		weapon->heat = 1.0f - fraction;
+	if (uses_battery)
+		weapon->battery_used_fraction = 1.0f - fraction;
 	else if (definition->magazine_count > 0)
 	{
 		s_weapon_magazine_definition *magazine_definition = &definition->magazines[0];
@@ -2434,7 +2432,7 @@ bool weapon_barrel_can_fire(long weapon_index, short barrel_index, bool ignore_m
 		long unit_index = NONE;
 		if (weapon->item_flags & 1)
 			unit_index = weapon->unit_index;
-		if (TEST_FIELD_BIT(definition->stops_at_full_heat) && weapon->heat >= 1.0f && barrel->has_dry_fired && !weapon_has_infinite_ammunition(weapon_index))
+		if (TEST_FIELD_BIT(definition->stops_when_depleted) && weapon->battery_used_fraction >= 1.0f && barrel->has_dry_fired && !weapon_has_infinite_ammunition(weapon_index))
 			goto done;
 		if (TEST_FIELD_BIT(definition->blocks_on_parent_death) && weapon->parent_index != NONE &&
 			TEST_FIELD_BIT(((s_weapon_status_bits *)WEAPON_GET(weapon->parent_index))->body_depleted))
@@ -2483,16 +2481,16 @@ struct s_weapon_status_magazine
 {
 	bool active;
 	bool idle;
-	short loaded;
-	short loaded_maximum;
-	short unloaded;
-	short total_maximum;
+	short loaded_round_count;
+	short magazine_capacity;
+	short reserve_round_count;
+	short reserve_capacity;
 };
 
 struct s_weapon_status
 {
-	real value;
 	real heat;
+	real battery_used_fraction;
 	bool is_overheated;
 	bool is_trigger_pressed;
 	byte unknown0a[2];
@@ -2527,8 +2525,8 @@ void weapon_get_status(long weapon_index, s_weapon_status *status)
 	s_weapon *weapon = WEAPON_GET(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 	memset(status, 0, sizeof(*status));
-	status->value = *(real *)((byte *)weapon + 0x180);
-	status->heat = weapon->heat;
+	status->heat = *(real *)((byte *)weapon + 0x180);
+	status->battery_used_fraction = weapon->battery_used_fraction;
 	status->fraction = (real)*((byte *)weapon + 0x175) * (1.0f / 255.0f);
 	status->is_overheated = (bool)((*((byte *)weapon + 0x16c) >> 1) & 1);
 	status->is_trigger_pressed = (bool)((((byte)weapon->input_commands) >> 1) & 1);
@@ -2543,10 +2541,10 @@ void weapon_get_status(long weapon_index, s_weapon_status *status)
 			active = true;
 		status->magazines[i].active = active;
 		status->magazines[i].idle = current_magazine->state == 0;
-		status->magazines[i].loaded = WEAPON_GET(weapon_index)->magazines[i].rounds_loaded;
-		status->magazines[i].loaded_maximum = magazine->rounds_loaded_maximum;
-		status->magazines[i].unloaded = (short)weapon_get_reserve_rounds(i, weapon_index, false);
-		status->magazines[i].total_maximum = magazine->rounds_total_maximum;
+		status->magazines[i].loaded_round_count = WEAPON_GET(weapon_index)->magazines[i].rounds_loaded;
+		status->magazines[i].magazine_capacity = magazine->rounds_loaded_maximum;
+		status->magazines[i].reserve_round_count = (short)weapon_get_reserve_rounds(i, weapon_index, false);
+		status->magazines[i].reserve_capacity = magazine->rounds_total_maximum;
 	}
 	if (definition->trigger_count > 0 && definition->triggers[0].behavior == 5 && weapon->magazines[0].rounds_loaded > 0)
 	{
@@ -2705,13 +2703,13 @@ bool __stdcall weapon_request_unit_reload(long weapon_index, short magazine_inde
     if (unit_index != NONE)
     {
         s_weapon_unit *unit = ((s_weapon_unit_header *)*headers)[unit_index & 0xffff].unit;
-        short current_slot = unit->current_weapon_slot;
+        short current_slot = unit->current_weapon_index;
         long current_weapon = NONE;
         if (current_slot != NONE)
             current_weapon = unit->weapon_indices[current_slot];
         bool current = weapon_index == current_weapon;
         unit = ((s_weapon_unit_header *)*headers)[unit_index & 0xffff].unit;
-        short other_slot = unit->other_weapon_slot;
+        short other_slot = unit->secondary_weapon_index;
         long other_weapon = NONE;
         if (other_slot != NONE)
             other_weapon = unit->weapon_indices[other_slot];
@@ -2813,7 +2811,7 @@ bool __stdcall weapon_magazine_update(long weapon_index, long magazine_index)
     return result;
 }
 
-struct s_object_list;
+struct s_object_globals;
 bool __stdcall weapon_tick(long weapon_index);
 
 // Gets a value of the weapon by its name, a string id, held between 0 and 1. active tells whether it is above
@@ -2858,7 +2856,7 @@ bool __stdcall weapon_get_function_value(long weapon_index, long name, real *val
 		if (!(result > candidate)) result = candidate;
 		break;
 	}
-	case 0x03000577: result = weapon->heat; break;
+	case 0x03000577: result = weapon->battery_used_fraction; break;
 	case 0x04000567: result = *(real *)((byte *)weapon + 0x180); break;
 	case 0x05000024:
 		if (item_is_held_in_hand(weapon_index))
@@ -2868,7 +2866,7 @@ bool __stdcall weapon_get_function_value(long weapon_index, long name, real *val
 	case 0x09000568:
 		if (!item_is_held_in_hand(weapon_index) || ((bool)(((dword)*(word *)((byte *)weapon + 0x16c) >> 5) & 1)))
 		{
-			if (weapon->heat < 1.0f)
+			if (weapon->battery_used_fraction < 1.0f)
 				result = 1.0f;
 		}
 		break;
@@ -3219,7 +3217,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
             rounds = barrel_definition->rounds_minimum;
         }
         if ((magazine->rounds_loaded >= rounds || TEST_FIELD_BIT(barrel_definition->allows_partial_shots)) &&
-            (!TEST_FIELD_BIT(definition->stops_at_full_heat) || !(weapon->heat >= 1.0f) ||
+            (!TEST_FIELD_BIT(definition->stops_when_depleted) || !(weapon->battery_used_fraction >= 1.0f) ||
                 weapon_has_infinite_ammunition(weapon_index)) && magazine->rounds_loaded >= barrel_definition->rounds_per_shot &&
             (!TEST_FIELD_BIT(definition->blocks_fire_while_boosting) || unit_index == NONE ||
                 !(((1 << ((byte *)g_object_headers->data)[(unit_index & 0xffff) * 12 + 3]) & 2)) ||
@@ -3233,7 +3231,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
             fired = true;
         }
     }
-    else if (!TEST_FIELD_BIT(definition->stops_at_full_heat) || !(weapon->heat >= 1.0f))
+    else if (!TEST_FIELD_BIT(definition->stops_when_depleted) || !(weapon->battery_used_fraction >= 1.0f))
     {
         fired = true;
     }
@@ -3271,10 +3269,10 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
         }
         --WEAPON_SHORT_AT(barrel, 0xc);
         byte *entry = (byte *)((byte *)barrel_definition->firing_effects + WEAPON_SHORT_AT(barrel, 0xa) * 0x34);
-        /* A failure from heat prevents projectile creation without refunding any rounds spent. */
-        if (WEAPON_REAL_AT(definition, 0x25c) > 0.0f && WEAPON_REAL_AT(definition, 0x25c) < 1.0f && weapon->heat > WEAPON_REAL_AT(definition, 0x25c))
+        /* A failure from battery use prevents projectile creation without refunding any rounds spent. */
+        if (WEAPON_REAL_AT(definition, 0x25c) > 0.0f && WEAPON_REAL_AT(definition, 0x25c) < 1.0f && weapon->battery_used_fraction > WEAPON_REAL_AT(definition, 0x25c))
         {
-            real chance = (weapon->heat - WEAPON_REAL_AT(definition, 0x25c)) * WEAPON_REAL_AT(definition, 0x260) / (1.0f - WEAPON_REAL_AT(definition, 0x25c));
+            real chance = (weapon->battery_used_fraction - WEAPON_REAL_AT(definition, 0x25c)) * WEAPON_REAL_AT(definition, 0x260) / (1.0f - WEAPON_REAL_AT(definition, 0x25c));
             if (chance > random_next_real(&g_random_seeds->deterministic_seed, NULL, 0))
                 failure = true;
         }
@@ -3332,8 +3330,8 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
             WEAPON_REAL_AT(weapon, 0x180) = WEAPON_REAL_AT(definition, 0x154);
         else if (WEAPON_REAL_AT(weapon, 0x180) > 1.0f)
             WEAPON_REAL_AT(weapon, 0x180) = 1.0f;
-        if (!TEST_FIELD_BIT(definition->heats_on_hit))
-            weapon_add_heat(weapon_index, barrel_definition->heat_per_shot);
+        if (!TEST_FIELD_BIT(definition->drains_on_hit))
+            weapon_drain_battery(weapon_index, barrel_definition->battery_cost_per_shot);
         weapon_change_state_and_animation(weapon_index, barrel_index ? 2 : 1, false);
         if (!failure)
         {
@@ -3521,7 +3519,7 @@ bool __stdcall weapon_tick(long weapon_index)
             if (overheated && WEAPON_REAL_AT(definition, 0x168) > 0.0f) rate = WEAPON_REAL_AT(definition, 0x168);
             else rate = WEAPON_REAL_AT(definition, 0x160);
             real delta = g_game_time_globals->rate * rate;
-            if (WEAPON_REAL_AT(definition, 0x254) > 0.0f) delta *= 1.0f - weapon->heat * WEAPON_REAL_AT(definition, 0x254);
+            if (WEAPON_REAL_AT(definition, 0x254) > 0.0f) delta *= 1.0f - weapon->battery_used_fraction * WEAPON_REAL_AT(definition, 0x254);
             WEAPON_REAL_AT(weapon, 0x180) -= delta;
             if (WEAPON_REAL_AT(weapon, 0x180) < 0.0f) WEAPON_REAL_AT(weapon, 0x180) = 0.0f;
             if (overheated && !(bool)((weapon->status_flags >> 2) & 1))
@@ -3560,13 +3558,13 @@ bool __stdcall weapon_tick(long weapon_index)
     }
     WEAPON_REAL_AT(weapon, 0x188) = 0.0f;
     if (weapon->state_ticks > 0) { --weapon->state_ticks; result = true; }
-    bool pressed[3], released[3];
-    released[0] = (bool)(((word)weapon->input_commands >> 3) & 1);
-    released[1] = (bool)(((word)weapon->input_commands >> 4) & 1);
+    bool pressed[3], replicated_inputs[3];
+    replicated_inputs[0] = (bool)(((word)weapon->input_commands >> 3) & 1);
+    replicated_inputs[1] = (bool)(((word)weapon->input_commands >> 4) & 1);
     pressed[0] = (bool)(((word)weapon->input_commands >> 1) & 1);
     pressed[1] = (bool)(((word)weapon->input_commands >> 2) & 1);
     pressed[2] = (bool)(((word)weapon->input_commands >> 8) & 1);
-    released[2] = false;
+    replicated_inputs[2] = false;
     s_weapon *updated = WEAPON_GET(weapon_index);
     if ((bool)(((word)updated->input_commands >> 5) & 1) || updated->state_ticks > 0 || (bool)((updated->status_flags >> 1) & 1))
     { weapon->trigger_hold_ticks = 0; blocked = true; result = true; }
@@ -3576,13 +3574,13 @@ bool __stdcall weapon_tick(long weapon_index)
         s_weapon_trigger *trigger = &weapon->triggers[i];
         s_weapon_trigger_definition *trigger_entry = &definition->triggers[i];
         bool down = false;
-        bool up = false;
+        bool replicated_down = false;
         if (trigger->timer > 0) { --trigger->timer; result = true; }
         if (!blocked)
         {
             long input = WEAPON_SHORT_AT(trigger_entry, 4);
             down = pressed[input];
-            up = released[input];
+            replicated_down = replicated_inputs[input];
             if (trigger->is_forced_down) down = true;
         }
         switch (trigger->state)
@@ -3591,10 +3589,10 @@ bool __stdcall weapon_tick(long weapon_index)
             switch (trigger_entry->behavior)
             {
             case 0:
-                if ((down || up) && WEAPON_SHORT_AT(trigger_entry, 8) != NONE && weapon_barrel_can_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8), false))
+                if ((down || replicated_down) && WEAPON_SHORT_AT(trigger_entry, 8) != NONE && weapon_barrel_can_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8), false))
                 { trigger->is_requesting_fire = true; weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); }
                 else trigger->is_requesting_fire = false;
-                if (!down || up) weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8));
+                if (!down || replicated_down) weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8));
                 break;
             case 1:
                 if (down)
@@ -3679,7 +3677,7 @@ bool __stdcall weapon_tick(long weapon_index)
                     }
                     else
                     {
-                        if (up)
+                        if (replicated_down)
                         {
                             if (WEAPON_SHORT_AT(trigger_entry, 0x18) == 1 && weapon_trigger_can_charge(weapon_index, i))
                             { weapon_trigger_begin_charging(weapon_index, i); trigger->is_replicated_charge = true; }
@@ -3691,8 +3689,8 @@ bool __stdcall weapon_tick(long weapon_index)
                 else { weapon->previous_trigger_pull = 0; weapon->trigger_pull = 0; weapon->pull_direction = 0; }
                 break;
             case 3:
-                if ((down || up) && weapon_trigger_can_charge(weapon_index, i))
-                { if (up) trigger->is_replicated_charge = true; weapon_trigger_begin_charging(weapon_index, i); }
+                if ((down || replicated_down) && weapon_trigger_can_charge(weapon_index, i))
+                { if (replicated_down) trigger->is_replicated_charge = true; weapon_trigger_begin_charging(weapon_index, i); }
                 else weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8));
                 break;
             }
@@ -3700,7 +3698,7 @@ bool __stdcall weapon_tick(long weapon_index)
         case 1:
             if (trigger->timer)
             {
-                if (!down && !up)
+                if (!down && !replicated_down)
                 {
                     if (trigger->is_replicated_charge) trigger->is_replicated_charge = false;
                     else if (WEAPON_SHORT_AT(trigger_entry, 8) != NONE) weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8));
@@ -3716,7 +3714,7 @@ bool __stdcall weapon_tick(long weapon_index)
                 if (!down && !blocked) weapon_trigger_fire_charged_shot(weapon_index, i);
                 if (!trigger->timer) weapon_trigger_charge_expired(weapon_index, i);
             }
-            else if (!up)
+            else if (!replicated_down)
             {
                 weapon_clear_trigger(weapon_index, i);
                 if (trigger->effect_index != NONE) { effect_pause_or_finish(trigger->effect_index, true); trigger->effect_index = NONE; }
@@ -3769,7 +3767,7 @@ bool __stdcall weapon_tick(long weapon_index)
             break;
         case 4: break;
         }
-        if (trigger->state || down || up) result = true;
+        if (trigger->state || down || replicated_down) result = true;
     }
     for (short i = 0; i < definition->barrel_count; ++i)
     {
@@ -4007,17 +4005,17 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
                 long active_index = unit_index;
                 bool use_aim = true;
                 if (player_index != NONE) player_controlled = true;
-                /* a unit with a driver (+0x24c) is aimed by that driver */
+                /* A gunner aims the weapon for the unit. */
                 byte *holder = unit;
-                long const *parent = (long const *)(unit + 0x24c);
+                long const *gunner_index = (long const *)(unit + 0x24c);
                 while (WEAPON_LONG_AT(holder, 0x24c) != NONE)
                 {
-                    active_index = *parent;
+                    active_index = *gunner_index;
                     holder = (byte *)WEAPON_GET(active_index);
                     actor_index = WEAPON_LONG_AT(holder, 0x12c);
                     player_index = WEAPON_LONG_AT(holder, 0x13c);
                     aim = (s_entry_pair *)(holder + 0x1c8);
-                    parent = (long const *)(holder + 0x24c);
+                    gunner_index = (long const *)(holder + 0x24c);
                 }
                 if (actor_index != NONE)
                 {

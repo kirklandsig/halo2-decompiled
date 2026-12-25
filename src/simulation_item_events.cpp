@@ -2,8 +2,9 @@
 /* How items, projectiles, weapons and devices are described to the other machines of a network game, and the
    events that are sent beside them: projectiles that hit, stick or go off, weapons that are fired, reloaded,
    picked up, dropped or put away, touched devices, and the events of the multiplayer rules. What the numbered
-   methods do is explained in object_types_21_1.h (entities) and event_definitions.h (events). */
+   methods do is explained in unit_player_and_surface_entities.h (entities) and event_definitions.h (events). */
 
+#include "simulation_event_shots.h"
 #include "unit_requests.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -12,7 +13,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "simulation_objects.h"
-#include "object_types_21_2.h"
+#include "item_and_device_entities.h"
 #include <string.h>
 #include <xmmintrin.h>
 
@@ -139,17 +140,6 @@ struct s_projectile_entity_info
 	long target_node_index;
 };
 
-/* The projectile entity points to its creation data through info. */
-struct s_projectile_entity
-{
-	long field0;
-	byte unknown04[4];
-	long object_index;
-	long field8;
-	byte unknown10[4];
-	s_projectile_entity_info *info;
-};
-
 /* Only the creation data pointer is needed to estimate the size in c_projectile_type::v9. */
 struct s_projectile_creation
 {
@@ -185,19 +175,10 @@ struct s_event_mask
 	dword mask;
 };
 
-/* These two flags determine the size estimate for a weapon fire event. */
-struct s_boot_event_data
-{
-	byte unknown00[0xc];
-	bool has_relative_position;
-	byte unknownd[0x38 - 0xd];
-	bool has_linked_entity;
-};
-
-struct s_boot_event_holder
+struct s_weapon_fire_event_holder
 {
 	byte unknown00[0x18];
-	s_boot_event_data *data;
+	s_weapon_fire_event_data *data;
 };
 
 /* The size estimate needs only the low byte of the projectile effect flags. */
@@ -289,14 +270,14 @@ void c_projectile_type::v9(long a, long b, long *size)
 }
 
 // Gives the object the entity's new identifier. All identifiers get their next salt at the same time (see
-// c_entry_table::advance_identifiers), so the identifier of the target is moved to its next salt as well.
+// c_simulation_entity_database::advance_identifiers), so the identifier of the target is moved to its next salt as well.
 // @retail 0xa11f0
-void c_projectile_type::v21(s_entity *entity)
+void c_projectile_type::v21(s_simulation_entity *entity)
 {
-	s_projectile_entity_info *info = ((s_projectile_entity *)entity)->info;
+	s_projectile_entity_info *info = ((s_simulation_entity *)entity)->projectile_creation_data;
 	if (entity->object_index != NONE)
 	{
-		((s_projectile_object *)OBJECT_FROM_INDEX(entity->object_index))->replicated_object_index = entity->entity_index;
+		((s_projectile_object *)OBJECT_FROM_INDEX(entity->object_index))->replicated_object_index = entity->identifier;
 	}
 	if (info->identifier != NONE)
 	{
@@ -493,11 +474,11 @@ long c_weapon_fire_event::v2()
 // @retail 0xa2870
 void c_weapon_fire_event::v6(void *a, long b, long *size)
 {
-	s_boot_event_data *data = ((s_boot_event_holder *)a)->data;
+	s_weapon_fire_event_data *data = ((s_weapon_fire_event_holder *)a)->data;
 	*size = 0xf;
-	if (data->has_relative_position)
+	if (data->has_relative_aim_point)
 		*size = 0x3b;
-	if (data->has_linked_entity)
+	if (data->has_lock_target)
 		*size += 0x13;
 }
 
@@ -770,7 +751,7 @@ void c_device_type::v11(long a, long b, long c)
 }
 
 // Adds 3 bits to the item estimate. Pending changes cap the result at 18 bits for the multiplayer
-// flags (0x800), 19 for the objective slot (0x1000) and 40 for ammunition and heat (0x2000).
+// flags (0x800), 19 for the objective slot (0x1000) and 40 for ammunition and battery use (0x2000).
 // @retail 0xa23f0
 void c_weapon_type::v11(long a, long b, long c)
 {
@@ -1197,87 +1178,60 @@ real c_projectile_impact_event::v7(long a, long b, long c)
  return simulation_position_get_relevance((s_relevance_observers const *)b, (point3f const *)(payload + 0x18), *(real *)&c);
 }
 
-/* The aim target includes two strengths, an entity identifier and a marker index or NONE. */
-struct s_z_blend_state
-{
- real first;
- real second;
- long identifier;
- long slot;
-};
-/* A shot. slot is the weapon's place among the unit's four, or NONE; object_name is the weapon's definition
-   and mode its barrel (0 or 1). With relative set, position is relative to a node of the event's second
-   entity. With attached set, identifier is the simulation entity that the weapon has locked on to and
-   attachment the marker on it. */
-struct s_z_fire_payload
-{
- long slot;
- long object_name;
- long mode;
- bool relative;
- short node;
- real position[3];
- vector3f direction;
- s_z_blend_state blend;
- bool attached;
- long identifier;
- long attachment;
-};
-
 // A slot of NONE identifies a shot from the weapon itself. The node and relative position describe
-// an immediate attachment. The weapon can also have a lock target separate from the unit's aim.
+// an immediate target. The weapon can also have a lock target separate from the unit's aim.
 // @retail 0xa28e0
 void c_weapon_fire_event::v9(long a, void const *data, s_bitstream *stream)
 {
- s_z_fire_payload const *event = (s_z_fire_payload const *)data;
+ s_weapon_fire_event_data const *event = (s_weapon_fire_event_data const *)data;
  stream_write_checked(stream, event->slot + 1, 3);
- scenario_object_name_encode(event->object_name, stream);
- stream_write_checked(stream, event->mode, 1);
- stream_write_bit(stream, event->relative);
- if (event->relative)
+ scenario_object_name_encode(event->definition_index, stream);
+ stream_write_checked(stream, event->barrel, 1);
+ stream_write_bit(stream, event->has_relative_aim_point);
+ if (event->has_relative_aim_point)
  {
   stream_write_checked(stream, event->node, 8);
   simulation_write_relative_position(stream, 12, event->position);
  }
- simulation_write_aim_target(&event->blend, stream);
+ simulation_write_aim_target(&event->relevance, stream);
  bitstream_write_direction(stream, &event->direction);
- stream_write_bit(stream, event->attached);
- if (event->attached)
+ stream_write_bit(stream, event->has_lock_target);
+ if (event->has_lock_target)
  {
-  stream_write_checked(stream, event->attachment, 5);
-  simulation_write_entity_identifier(event->identifier, stream);
+  stream_write_checked(stream, event->target_marker_index, 5);
+  simulation_write_entity_identifier(event->target_entity_index, stream);
  }
 }
 
 // Accepts slots 0 to 3 or NONE and checks the barrel and aim target. For a lock target, the
-// identifier stores the index in bits 0 to 9 and the salt in bits 28 to 31.
+// target_entity_index stores the index in bits 0 to 9 and the salt in bits 28 to 31.
 // @retail 0xa2a80
 bool c_weapon_fire_event::v10(long a, void *data, s_bitstream *stream)
 {
  bool result = true;
- s_z_fire_payload *event = (s_z_fire_payload *)data;
+ s_weapon_fire_event_data *event = (s_weapon_fire_event_data *)data;
  event->slot = bitstream_read_number(stream, 3) - 1;
  if (event->slot != NONE) result = event->slot >= 0 && event->slot < 4;
- event->object_name = z_event_read_object_name(stream);
- event->mode = bitstream_read_number(stream, 1);
- result = result && event->mode >= 0 && event->mode < 2;
- event->relative = bitstream_read_flag(stream);
- if (event->relative)
+ event->definition_index = z_event_read_object_name(stream);
+ event->barrel = bitstream_read_number(stream, 1);
+ result = result && event->barrel >= 0 && event->barrel < 2;
+ event->has_relative_aim_point = bitstream_read_flag(stream);
+ if (event->has_relative_aim_point)
  {
   event->node = (short)bitstream_read_number(stream, 8);
   simulation_read_relative_position(stream, 12, event->position);
  }
- bool blend_valid = simulation_read_aim_target(stream, &event->blend);
+ bool blend_valid = simulation_read_aim_target(stream, &event->relevance);
  result = result && blend_valid;
  long direction = bitstream_read_number(stream, 17);
  direction_unpack_unit_vector(direction, &event->direction);
- event->attached = bitstream_read_flag(stream);
- if (event->attached)
+ event->has_lock_target = bitstream_read_flag(stream);
+ if (event->has_lock_target)
  {
-  event->attachment = bitstream_read_number(stream, 5);
+  event->target_marker_index = bitstream_read_number(stream, 5);
   long index = bitstream_read_number(stream, 10);
   byte salt = (byte)bitstream_read_number(stream, 4);
-  event->identifier = index | ((dword)salt << 28);
+  event->target_entity_index = index | ((dword)salt << 28);
  }
  return result;
 }
@@ -1302,7 +1256,7 @@ bool c_weapon_reload_event::v11(long a, long const *entities, long c, void const
     {
         byte unknown000[0x10a];
         word unknown0 : 2;
-        word suppressed : 1;
+        word body_depleted : 1;
         word unknown3 : 13;
     };
     bool result = false;
@@ -1310,7 +1264,7 @@ bool c_weapon_reload_event::v11(long a, long const *entities, long c, void const
     if (index != NONE)
     {
         s_z_event_header *header = (s_z_event_header *)g_object_headers->data + (index & 0xffff);
-        if (((1 << header->type) & 3) && !((bool)((s_unit_flags *)header->object)->suppressed))
+        if (((1 << header->type) & 3) && !((bool)((s_unit_flags *)header->object)->body_depleted))
         {
             unit_request_by_type(index, 0);
             unit_request_by_type(index, 10);
@@ -1329,7 +1283,7 @@ bool c_device_touch_event::v11(long a, long const *entities, long c, void const 
     {
         byte unknown000[0x10a];
         word unknown0 : 2;
-        word suppressed : 1;
+        word body_depleted : 1;
         word unknown3 : 13;
     };
     long device = simulation_entity_get_object(entities[0]);
@@ -1343,7 +1297,7 @@ bool c_device_touch_event::v11(long a, long const *entities, long c, void const 
             if ((1 << ((s_z_event_header *)pool->data)[unit & 0xffff].type) & 3)
             {
                 byte *unit_object = ((s_z_event_header *)g_object_headers->data)[unit & 0xffff].object;
-                if (!((bool)((s_unit_flags *)unit_object)->suppressed))
+                if (!((bool)((s_unit_flags *)unit_object)->body_depleted))
                     device_touched_by_unit(device, unit);
             }
         }
@@ -1365,11 +1319,11 @@ bool c_projectile_attached_event::v11(long a, long const *entities, long c, void
         if (header->type == 5 && *(long *)(header->object + 0x14) == NONE)
         {
             byte const *event = (byte const *)data;
-            vector3f const *forward = (vector3f const *)(event + 0x10);
-            if (*(short const *)(event + 0x14) == NONE && *(long const *)(event + 0x10) == NONE) forward = 0;
+            s_world_location const *location = (s_world_location const *)(event + 0x10);
+            if (*(short const *)(event + 0x14) == NONE && *(long const *)(event + 0x10) == NONE) location = 0;
             if ((event[0] && *(short const *)(event + 2) != NONE) || (!event[0] && *(short const *)(event + 2) == NONE))
             {
-                projectile_attach_at_impact(projectile, target, *(short const *)(event + 2), (point3f const *)(event + 4), forward);
+                projectile_attach_at_impact(projectile, target, *(short const *)(event + 2), (point3f const *)(event + 4), location);
                 result = true;
             }
         }
@@ -1386,7 +1340,7 @@ bool c_weapon_put_away_event::v11(long a, long const *entities, long c, void con
     {
         byte unknown000[0x10a];
         word unknown0 : 2;
-        word suppressed : 1;
+        word body_depleted : 1;
         word unknown3 : 13;
     };
     long unit = simulation_entity_get_object(entities[0]);
@@ -1394,7 +1348,7 @@ bool c_weapon_put_away_event::v11(long a, long const *entities, long c, void con
     {
         s_z_event_header *headers = (s_z_event_header *)g_object_headers->data;
         s_z_event_header *header = headers + (unit & 0xffff);
-        if (((1 << header->type) & 3) && !((bool)((s_unit_flags *)header->object)->suppressed))
+        if (((1 << header->type) & 3) && !((bool)((s_unit_flags *)header->object)->body_depleted))
         {
             byte const *event = (byte const *)data;
             short hand = *(short const *)event, slot = *(short const *)(event + 2);
@@ -1418,7 +1372,7 @@ bool c_weapon_drop_event::v11(long a, long const *entities, long c, void const *
     {
         byte unknown000[0x10a];
         word unknown0 : 2;
-        word suppressed : 1;
+        word body_depleted : 1;
         word unknown3 : 13;
     };
     long unit = simulation_entity_get_object(entities[0]);
@@ -1426,7 +1380,7 @@ bool c_weapon_drop_event::v11(long a, long const *entities, long c, void const *
     {
         s_z_event_header *headers = (s_z_event_header *)g_object_headers->data;
         s_z_event_header *header = headers + (unit & 0xffff);
-        if (((1 << header->type) & 3) && !((bool)((s_unit_flags *)header->object)->suppressed))
+        if (((1 << header->type) & 3) && !((bool)((s_unit_flags *)header->object)->body_depleted))
         {
             byte const *event = (byte const *)data;
             short hand = *(short const *)event, slot = *(short const *)(event + 2);
@@ -1442,18 +1396,7 @@ bool c_weapon_drop_event::v11(long a, long const *entities, long c, void const *
 }
 
 /* The unit stores an object index for its aim target. The event carries an entity identifier instead. */
-struct s_object_relevance_source
-{
-    long object_index, identifier;
-    byte unknown08[0x1c - 8];
-    real first, second;
-};
-struct s_object_relevance_result
-{
-    real first, second;
-    long object_index, identifier;
-};
-void simulation_aim_target_to_object(s_object_relevance_result const *source, s_object_relevance_source *result);
+void simulation_aim_target_to_object(s_aim_target_result const *source, s_object_relevance_source *result);
 
 // Requests a pickup for a living unit if the weapon is uncarried and does not ignore the unit (+0x14c).
 // The weapon set revision and both hand slots (+0x210) must match the event, and
@@ -1465,7 +1408,7 @@ bool c_weapon_pickup_event::v11(long a, long const *entities, long c, void const
     {
         byte unknown000[0x10a];
         word unknown0 : 2;
-        word suppressed : 1;
+        word body_depleted : 1;
         word unknown3 : 13;
     };
     bool result = false;
@@ -1478,7 +1421,7 @@ bool c_weapon_pickup_event::v11(long a, long const *entities, long c, void const
         {
             s_unit_record *unit_object = (s_unit_record *)((s_z_event_header *)g_object_headers->data)[unit & 0xffff].object;
             byte *weapon_object = ((s_z_event_header *)g_object_headers->data)[weapon & 0xffff].object;
-            if (!((bool)((s_unit_flags *)unit_object)->suppressed) && *(long *)(weapon_object + 0x14c) != unit &&
+            if (!((bool)((s_unit_flags *)unit_object)->body_depleted) && *(long *)(weapon_object + 0x14c) != unit &&
                 !(weapon_object[0x12c] & 1))
             {
                 // Read through a volatile pointer to match the original's code.

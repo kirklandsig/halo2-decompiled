@@ -7,7 +7,6 @@ class c_session_lobby_screen;
 class c_ui_widget;
 class c_ui_screen;
 struct s_screen_parameters;
-struct s_session_player_view;
 struct s_session_flags_view;
 struct s_game_variant;
 
@@ -37,7 +36,7 @@ long __fastcall session_lobby_get_maximum_teams(void);
 bool __fastcall session_state_text_is_pulsing(long value);
 
 /* The low bit of the variant flags enables team selection in custom games. */
-long __fastcall session_lobby_is_team_game(s_session_player_view *player);
+long __fastcall session_lobby_is_team_game(s_game_variant *variant);
 
 /* The campaign lobby shows the selected difficulty and offers results if the last game has players. */
 void __fastcall session_lobby_screen_update_campaign_info(c_ui_widget *screen);

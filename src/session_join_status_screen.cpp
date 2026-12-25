@@ -20,17 +20,17 @@ bool network_session_manager_is_joining(void);
 class c_session_join_status_screen : public c_ui_screen
 {
 public:
-	c_session_join_status_screen(long a, long b, word user_flags);
+	c_session_join_status_screen(long channel, long window_slot, word user_flags);
 
-	virtual void v3();
-	virtual bool v10(s_widget_event *event) { return true; }
-	virtual void v18(void *parameters);
+	virtual void update_tree();
+	virtual bool handle_event(s_widget_event *event) { return true; }
+	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 };
 
 /* This screen uses the same single pane as c_session_joining_screen.
    The unused definition lookup matches the original's code. */
-void c_session_join_status_screen::v18(void *parameters)
+void c_session_join_status_screen::load(void *parameters)
 {
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
@@ -43,7 +43,7 @@ void c_session_join_status_screen::v18(void *parameters)
 	};
 
 	build(&layout);
-	c_ui_widget::v1();
+	c_ui_widget::initialize();
 }
 
 // @retail 0x24f8c0
@@ -55,7 +55,7 @@ screen_load_proc c_session_join_status_screen::get_load_proc()
 // @retail 0x24f8c6
 c_ui_screen *__stdcall session_join_status_screen_load(s_screen_parameters *parameters)
 {
-	c_session_join_status_screen *screen = new c_session_join_status_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_session_join_status_screen *screen = new c_session_join_status_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -63,15 +63,15 @@ c_ui_screen *__stdcall session_join_status_screen_load(s_screen_parameters *para
 }
 
 // @retail 0x24f902
-c_session_join_status_screen::c_session_join_status_screen(long a, long b, word user_flags) :
-	c_ui_screen(0xcc, a, b, user_flags)
+c_session_join_status_screen::c_session_join_status_screen(long channel, long window_slot, word user_flags) :
+	c_ui_screen(0xcc, channel, window_slot, user_flags)
 {
 }
 
 /* The screen shows a dialog for a cancelled join (2) but stays silent on success (3).
    In either case it waits for the session manager to leave the joining state before closing. */
 // @retail 0x24f927
-void c_session_join_status_screen::v3()
+void c_session_join_status_screen::update_tree()
 {
 	if (!widget_is_transitioning((c_widget *)this))
 	{
@@ -145,8 +145,8 @@ void session_join_status_screen_open()
 	parameters.field_c = 0;
 	parameters.type = 0;
 	parameters.user_flags = 0;
-	parameters.a = 3;
-	parameters.b = 4;
+	parameters.channel = 3;
+	parameters.window_slot = 4;
 	memset(parameters.id, NONE, sizeof(parameters.id));
 	parameters.load = session_join_status_screen_load;
 	session_join_status_screen_load(&parameters);

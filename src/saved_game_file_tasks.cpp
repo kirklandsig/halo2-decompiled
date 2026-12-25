@@ -28,15 +28,15 @@ enum
 	_saved_game_file_copy_open,
 	_saved_game_file_copy_read,
 	_saved_game_file_copy_write,
-	_saved_game_file_copy_finish,
-	_saved_game_file_copy_failed,
+	_saved_game_file_copy_write_image,
+	_saved_game_file_copy_commit,
 	_saved_game_file_copy_done
 };
 
 /* A copy task keeps this 0xa0-byte record between transfers of up to 128 KiB each. */
 struct s_saved_game_file
 {
-	long flags;
+	long file_index;
 	s_saved_game_file_location location;
 	wchar_t display_name[0x11];
 	s_saved_game_file_id id;
@@ -69,7 +69,7 @@ struct s_saved_game_file_read_parameters
 inline void saved_game_file_get_root(const s_saved_game_file *file, char *root)
 {
 	char drive_letter;
-	if (memory_unit_get_drive_letter((file->flags >> 4) & 0xf, &drive_letter))
+	if (memory_unit_get_drive_letter((file->file_index >> 4) & 0xf, &drive_letter))
 	{
 		string_format_bounded(root, 8, "%c:\\", drive_letter);
 	}
@@ -229,9 +229,9 @@ bool saved_game_file_copy_begin(void *buffer, dword size, bool non_roamable, s_s
 
 // An unchanged name lets the write task skip the copy and use the existing location.
 // @retail 0x2acf40
-s_saved_game_file *saved_game_file_new(s_saved_game_file *file, long flags, const s_saved_game_file_location *location)
+s_saved_game_file *saved_game_file_new(s_saved_game_file *file, long file_index, const s_saved_game_file_location *location)
 {
-	file->flags = flags;
+	file->file_index = file_index;
 	s_saved_game_file_location *file_location = &file->location;
 	file_location->name[0] = 0;
 	file_location->display_name[0] = 0;
@@ -255,10 +255,10 @@ __forceinline void saved_game_file_copy_display_name(wchar_t *destination, wchar
 
 // A rename keeps the old directory in the file ID while the location changes to the new directory.
 // @retail 0x2acf80
-s_saved_game_file *saved_game_file_new_from_id(s_saved_game_file *file, long flags, const wchar_t *display_name, const s_saved_game_file_location *location, void *buffer, bool *done)
+s_saved_game_file *saved_game_file_new_from_id(s_saved_game_file *file, long file_index, const wchar_t *display_name, const s_saved_game_file_location *location, void *buffer, bool *done)
 {
 	const s_saved_game_file_location *const *location_reference = &location;
-	file->flags = flags;
+	file->file_index = file_index;
 	s_saved_game_file_location *file_location = &file->location;
 	memset(file_location->name, 0, sizeof(file_location->name[0]));
 	memset(file_location->display_name, 0, sizeof(file_location->display_name[0]));
@@ -291,7 +291,7 @@ __forceinline bool saved_game_file_create_directory(const s_saved_game_file *fil
 bool saved_game_file_copy_create(s_saved_game_file *file)
 {
 	bool result = false;
-	long type = file->flags & 0xf;
+	long type = file->file_index & 0xf;
 	long language = get_current_language();
 	char path[0x100] = { 0 };
 	wchar_t name[0x80];
@@ -409,6 +409,7 @@ bool file_copy_open(s_saved_game_file *copy, bool *exists)
 	if (copy->destination != INVALID_HANDLE_VALUE)
 	{
 		CloseHandle(copy->destination);
+		// The original clears the source handle again after closing the destination.
 		copy->destination = INVALID_HANDLE_VALUE;
 	}
 done:
@@ -420,7 +421,7 @@ done:
 // @retail 0x2ad480
 void saved_game_file_copy_finish(s_saved_game_file *file, bool succeeded)
 {
-	long type = file->flags & 0xf;
+	long type = file->file_index & 0xf;
 	char root[8];
 	s_saved_game_name name;
 
@@ -434,7 +435,7 @@ void saved_game_file_copy_finish(s_saved_game_file *file, bool succeeded)
 		// The store through a pointer preserves the original order of the write and the flags read.
 		char *language = &file->location.language;
 		*language = (char)get_current_language();
-		saved_game_file_set_location(file->flags, &file->location);
+		saved_game_file_set_location(file->file_index, &file->location);
 	}
 	else
 	{
@@ -456,12 +457,12 @@ void file_copy_close(s_saved_game_file *copy)
 	if (copy->destination)
 	{
 		CloseHandle(copy->destination);
+		// The original clears the source handle again after closing the destination.
 		copy->source = INVALID_HANDLE_VALUE;
 	}
 }
 
-// Each call advances one copy step. Despite its name, _saved_game_file_copy_failed commits a successful
-// rename. Errors instead discard the new directory and release the lock immediately.
+// Each call advances one copy step unless an error discards the new directory and releases the lock.
 // @retail 0x2ad5f0
 bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 {
@@ -474,13 +475,13 @@ bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 	{
 	case _saved_game_file_copy_create:
 		if (saved_game_file_copy_create(file))
-			file->copy_state = _saved_game_file_copy_finish;
+			file->copy_state = _saved_game_file_copy_write_image;
 		else
 			*error = 2;
 		break;
 
-	case _saved_game_file_copy_finish:
-		type = file->flags & 0xf;
+	case _saved_game_file_copy_write_image:
+		type = file->file_index & 0xf;
 		if (saved_game_file_write_save_image(type, &file->location))
 			file->copy_state = _saved_game_file_copy_open;
 		else
@@ -499,7 +500,7 @@ bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 			}
 			else
 			{
-				file->copy_state = _saved_game_file_copy_failed;
+				file->copy_state = _saved_game_file_copy_commit;
 			}
 		}
 		else
@@ -525,7 +526,7 @@ bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 			else
 			{
 				file_copy_close(file);
-				file->copy_state = _saved_game_file_copy_failed;
+				file->copy_state = _saved_game_file_copy_commit;
 			}
 		}
 		else
@@ -534,7 +535,7 @@ bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 		}
 		break;
 
-	case _saved_game_file_copy_failed:
+	case _saved_game_file_copy_commit:
 		saved_game_file_copy_finish(file, true);
 		file->copy_state = _saved_game_file_copy_done;
 		break;
@@ -740,9 +741,9 @@ bool signed_file_read_begin(const char *path, void *header, dword header_size, v
 
 enum
 {
-	_signed_file_write_header = 0,
-	_signed_file_write_extend,
+	_signed_file_write_reserve_header = 0,
 	_signed_file_write_body,
+	_signed_file_write_header,
 	_signed_file_write_signature
 };
 
@@ -773,7 +774,7 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 	parameters->task->state = 4;
 	switch (parameters->state)
 	{
-	case _signed_file_write_header:
+	case _signed_file_write_reserve_header:
 		parameters->file = CreateFileA(parameters->task->path, GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0, NULL);
 		if (parameters->file != INVALID_HANDLE_VALUE)
 		{
@@ -784,7 +785,7 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 				{
 					if (file_size < parameters->body_size + parameters->header_size + sizeof(XCALCSIG_SIGNATURE))
 					{
-						parameters->state = _signed_file_write_extend;
+						parameters->state = _signed_file_write_body;
 					}
 					else
 					{
@@ -800,12 +801,13 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 				if (parameters->signature_handle != INVALID_HANDLE_VALUE &&
 					XCalculateSignatureUpdate(parameters->signature_handle, (const BYTE *)parameters->header, parameters->header_size) == ERROR_SUCCESS)
 				{
-					parameters->state = _signed_file_write_extend;
+					parameters->state = _signed_file_write_body;
 				}
 			}
 
 			byte *buffer = job_thread_buffer_claim(task);
 			dword buffer_size = job_thread_buffer_size();
+			// job_thread_buffer_claim returned this same scratch buffer for the write.
 			memset(g_async_scratch_buffer.buffer, 0, MIN(g_async_scratch_buffer.size, parameters->header_size));
 
 			bool success = true;
@@ -823,7 +825,7 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 		}
 		break;
 
-	case _signed_file_write_extend:
+	case _signed_file_write_body:
 		if (parameters->no_header)
 		{
 			byte *buffer = job_thread_buffer_claim(task);
@@ -836,7 +838,7 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 			if (SetFilePointer(parameters->file, offset, NULL, FILE_BEGIN) == offset &&
 				WriteFile(parameters->file, buffer, size, &bytes, NULL) && size == bytes)
 			{
-				parameters->state = _signed_file_write_body;
+				parameters->state = _signed_file_write_header;
 				result = 0;
 			}
 		}
@@ -850,13 +852,13 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 				WriteFile(parameters->file, body, body_size, &bytes, NULL) && bytes == body_size &&
 				XCalculateSignatureUpdate(parameters->signature_handle, body, bytes) == ERROR_SUCCESS)
 			{
-				parameters->state = _signed_file_write_body;
+				parameters->state = _signed_file_write_header;
 				result = 0;
 			}
 		}
 		break;
 
-	case _signed_file_write_body:
+	case _signed_file_write_header:
 	{
 		dword bytes;
 		if (parameters->no_header ||
@@ -923,7 +925,7 @@ bool signed_file_write_begin(const char *path, void *header, dword header_size, 
 	task->progress = -1.0f;
 	task->state = 4;
 	string_copy_bounded(task->path, path, sizeof(task->path));
-	parameters.state = _signed_file_write_header;
+	parameters.state = _signed_file_write_reserve_header;
 	parameters.header = header;
 	parameters.header_size = header_size;
 	parameters.body = body;

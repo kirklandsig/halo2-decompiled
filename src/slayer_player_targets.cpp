@@ -39,7 +39,7 @@ static inline s_slayer_player_view *player_get_2bbf(long player_index)
 
 // Clears the Slayer state for the new map.
 // @retail 0x2bbf50
-bool c_kill_scoring_engine::v23()
+bool c_kill_scoring_engine::initialize_for_map()
 {
 	s_slayer_state *state = (s_slayer_state *)&g_multiplayer_match_state->stats;
 
@@ -53,7 +53,7 @@ bool c_kill_scoring_engine::v23()
 
 // A player who joins has no target.
 // @retail 0x2bbf70
-void c_kill_scoring_engine::v27(long player_index)
+void c_kill_scoring_engine::on_player_joined(long player_index)
 {
 	player_get_2bbf(player_index)->target_player_index = NONE;
 }
@@ -61,7 +61,7 @@ void c_kill_scoring_engine::v27(long player_index)
 // Sends the opening announcement to the player whose machine just became ready. A client in mode 4 leaves
 // this to the host.
 // @retail 0x2bbfa0
-void c_kill_scoring_engine::v28(long a)
+void c_kill_scoring_engine::on_player_ready(long a)
 {
 	if (g_current_game_options->mode != 4)
 	{
@@ -83,7 +83,7 @@ void c_kill_scoring_engine::v28(long a)
 
 // When a player moves to another player index, the players who have that player as their target follow.
 // @retail 0x2bc110
-void c_kill_scoring_engine::v31(long old_player_index, long new_player_index)
+void c_kill_scoring_engine::on_player_index_changed(long old_player_index, long new_player_index)
 {
 	s_record_pool_iterator iterator;
 

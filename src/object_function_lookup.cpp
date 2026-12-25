@@ -28,8 +28,8 @@ struct s_object
 	byte unknown18[0xc0 - 0x18];
     word physics_and_script_flags;
     byte unknownc2[0x124 - 0xc2];
-	short markers_size;
-	short markers_offset;
+	short change_colors_size;
+	short change_colors_offset;
 };
 
 struct s_object_header

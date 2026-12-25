@@ -76,8 +76,8 @@ struct s_built_variant
 	char names[9][0x10];
 	char descriptions[9][0x80];
 	char highest_matched_rating[128];
-	long maximum_wait_time;
-	long maximum_start_wait_time;
+	long gather_time_limit_milliseconds;
+	long maximum_start_delay_milliseconds;
 	long points[16];
 	byte unknown5e4[8];
 	union
@@ -160,7 +160,7 @@ __forceinline void variant_string_get(long tag_index, long string_handle, word *
    The upper rating limit starts five levels above the player's level. The gap grows in steps
    to ten levels, with a ceiling of 127. */
 // @retail 0x1936e0
-void matchmaking_hopper_build_common(s_built_variant *variant, long type, s_variant_field_8 field_8, long description_string, long field_5a0, long const *points, long field_59c, long name_string)
+void matchmaking_hopper_build_common(s_built_variant *variant, long type, s_variant_field_8 field_8, long description_string, long maximum_start_delay_milliseconds, long const *points, long gather_time_limit_milliseconds, long name_string)
 {
 	word text[0x100];
 	s_variant_strings_view *strings;
@@ -198,8 +198,8 @@ void matchmaking_hopper_build_common(s_built_variant *variant, long type, s_vari
 		variant->highest_matched_rating[i] = PIN(i + 9, i, 127);
 	for (i = 36; i <= 127; i++)
 		variant->highest_matched_rating[i] = PIN(i + 10, i, 127);
-	variant->maximum_wait_time = field_59c;
-	variant->maximum_start_wait_time = field_5a0;
+	variant->gather_time_limit_milliseconds = gather_time_limit_milliseconds;
+	variant->maximum_start_delay_milliseconds = maximum_start_delay_milliseconds;
 	long const *point_input = points;
 	for (i = 0; i < 16; i++)
 	{
@@ -210,49 +210,49 @@ void matchmaking_hopper_build_common(s_built_variant *variant, long type, s_vari
 
 /* Type 4 limits party sizes. The scale sets the longest start delay in milliseconds. */
 // @retail 0x193ac0
-void matchmaking_hopper_build_limited_teams(s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, long scale, s_variant_type4_settings const *settings, long field_59c)
+void matchmaking_hopper_build_limited_teams(s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, long scale, s_variant_type4_settings const *settings, long gather_time_limit_milliseconds)
 {
 	long points[16];
 
 	matchmaking_hopper_build_team_start_delays(points, settings->team_size, settings->last_team, settings->first_team, scale);
-	matchmaking_hopper_build_common(variant, 4, field_8, description_string, scale, points, field_59c, name_string);
+	matchmaking_hopper_build_common(variant, 4, field_8, description_string, scale, points, gather_time_limit_milliseconds, name_string);
 	variant->settings.party_limited_teams = *settings;
 }
 
 /* Type 3 accepts any party that fits in the match, even if it must split across teams. */
 // @retail 0x193b30
-void matchmaking_hopper_build_teams(s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, long scale, s_variant_team_settings const *settings, long field_59c)
+void matchmaking_hopper_build_teams(s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, long scale, s_variant_team_settings const *settings, long gather_time_limit_milliseconds)
 {
 	long points[16];
 
 	matchmaking_hopper_build_team_start_delays(points, settings->team_size, settings->last_team, settings->first_team, scale);
-	matchmaking_hopper_build_common(variant, 3, field_8, description_string, scale, points, field_59c, name_string);
+	matchmaking_hopper_build_common(variant, 3, field_8, description_string, scale, points, gather_time_limit_milliseconds, name_string);
 	variant->settings.team = *settings;
 }
 
 /* The flag selects solo entry (type 2). Otherwise any party that fits can join (type 1). */
 // @retail 0x193ba0
-void matchmaking_hopper_build_players(bool flag, s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, s_variant_place_settings const *settings, long field_59c, long scale)
+void matchmaking_hopper_build_players(bool flag, s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, s_variant_place_settings const *settings, long gather_time_limit_milliseconds, long scale)
 {
 	long points[16];
 
 	matchmaking_hopper_build_player_start_delays(scale, settings->first, settings->last, points);
-	matchmaking_hopper_build_common(variant, flag ? 2 : 1, field_8, description_string, scale, points, field_59c, name_string);
+	matchmaking_hopper_build_common(variant, flag ? 2 : 1, field_8, description_string, scale, points, gather_time_limit_milliseconds, name_string);
 	variant->settings.place = *settings;
 }
 
 /* Type 5 has no start delay at any permitted player count. */
 // @retail 0x193c00
-void matchmaking_hopper_build_whole_teams(s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, s_variant_type5_settings const *settings, long field_59c)
+void matchmaking_hopper_build_whole_teams(s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, s_variant_type5_settings const *settings, long gather_time_limit_milliseconds)
 {
 	long points[16];
 
 	matchmaking_hopper_build_team_start_delays(points, settings->team_size, settings->last_team, settings->first_team, 0);
-	matchmaking_hopper_build_common(variant, 5, field_8, description_string, 0, points, field_59c, name_string);
+	matchmaking_hopper_build_common(variant, 5, field_8, description_string, 0, points, gather_time_limit_milliseconds, name_string);
 	variant->settings.whole_teams = *settings;
 }
 
-/* game_variants_file_initialize visits all 16 slots. Only indices 0 through 6 have defaults.
+/* matchmaking_hopper_file_initialize visits all 16 slots. Only indices 0 through 6 have defaults.
    The remaining slots stay empty and fail the hopper validity check. */
 // @retail 0x193c70
 void matchmaking_hopper_build_default(s_built_variant *variant, long index)

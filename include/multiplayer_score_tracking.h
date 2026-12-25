@@ -6,7 +6,7 @@
 #include "base_definitions.h"
 
 struct s_statborg;
-struct s_object_values;
+struct s_statborg_columns;
 
 /* AI and damage calculations use the selected difficulty during a campaign and Normal elsewhere. */
 real __fastcall game_get_campaign_modifier(short row);
@@ -16,15 +16,15 @@ real __fastcall game_get_campaign_modifier(short row);
 void __fastcall game_engine_add_player_statistic(
 	long player_index, long counter, s_statborg *statistics, long field, long delta, bool by_team);
 
-/* Here object_index identifies a player. Clearing one field marks the entire row for replication. */
-void __fastcall game_engine_clear_player_statistic(long object_index, long column, s_object_values *table);
+/* Clearing one field marks the entire row for replication. */
+void __fastcall game_engine_clear_player_statistic(long player_index, long column, s_statborg_columns *table);
 
 /* A full reset also clears the streaks and last kill time outside the replicated part of the row. */
-void __fastcall game_engine_reset_player_statistics(long object_index, s_object_values *table);
+void __fastcall game_engine_reset_player_statistics(long player_index, s_statborg_columns *table);
 
 /* Round scores carry into the totals and player streaks start over. During the finish countdown the last
    round's scores stay in the table. */
-void __fastcall game_engine_accumulate_round_scores(s_object_values *table);
+void __fastcall game_engine_accumulate_round_scores(s_statborg_columns *table);
 
 /* Bits 0 through 15 select players and bits 16 through 23 select teams. On return the mask identifies only
    the rows that changed in the packet. */
@@ -43,7 +43,7 @@ void __stdcall loading_progress_begin(const char *text);
 
 /* Swapping two players marks both rows for replication. A distributed client in mode 4 leaves the swap to
    the host. */
-void __fastcall game_engine_swap_player_statistics(long first, s_object_values *table, long second);
+void __fastcall game_engine_swap_player_statistics(long first, s_statborg_columns *table, long second);
 
 /* Friendly teams in the campaign use their alternate row at the selected difficulty. Without an alternate
    they use the original row at Normal difficulty. */

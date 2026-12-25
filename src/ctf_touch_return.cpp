@@ -22,7 +22,7 @@ static __forceinline long event_team(short team)
    Otherwise the player gets a warning. Neutral items are ignored. Only the host or local game returns
    items before the finish countdown. Both returns count toward statistics, but only flags earn a medal. */
 // @retail 0x241620 standard
-void c_game_engine_markers::v39(long player_index, long unit_index)
+void c_game_engine_markers::on_player_at_objective(long player_index, long unit_index)
 {
 	s_event_player *player = event_player_get(player_index);
 	long absolute_index = player_index & 0xffff;
@@ -63,7 +63,7 @@ bool lights_engine_enabled(bool respect_engine)
 	bool enabled = true;
 	if (respect_engine)
 	{
-		s_mp_globals *globals = g_multiplayer_match_state;
+		s_multiplayer_match_state *globals = g_multiplayer_match_state;
 		if (g_game_engine_table[globals->engine_index])
 			enabled = !(bool)((*(dword *)globals >> 1) & 1);
 	}

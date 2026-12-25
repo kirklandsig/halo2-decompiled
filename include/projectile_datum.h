@@ -13,12 +13,11 @@ struct s_projectile_target
 	byte unknown06[2];
 };
 
-/* Projectile fields start at +0x12c. Object flag bit 3 (is_attached) marks underwater travel.
+/* Projectile fields start at +0x12c.
    Flag unknown2 records a hit with an upward normal component above 0.3 and unknown4 a speed below
    0.3 after impact. A failed penetration that becomes an attachment sets both flags too.
    unknown5 marks a running timer, unknown11 any hit and unknown13 a recorded stuck_to target.
-   At tick end, action 0 does nothing, 1 requests detonation and 2 requests deletion.
-   The speed field holds the damage range. */
+   At tick end, action 0 does nothing, 1 requests detonation and 2 requests deletion. */
 struct s_projectile
 {
 	long tag_index;
@@ -30,7 +29,7 @@ struct s_projectile
 			{
 				dword unknown0 : 1;
 				dword unknown1 : 2;
-				dword is_attached : 1;
+				dword is_underwater : 1;
 				dword : 28;
 			} object_flags;
 			byte unknown08[0x14 - 0x8];
@@ -114,7 +113,7 @@ struct s_projectile
 			real arming_step;
 			real distance_traveled;
 			real speed_scale;
-			real speed;
+			real damage_range;
 			vector3f rotation_axis;
 			real rotation_sine;
 			real rotation_cosine;
@@ -140,7 +139,7 @@ struct s_projectile
 			byte unknown158[0x168 - 0x158];
 			real distance_traveled;
 			real unknown16c;
-			real speed;
+			real damage_range;
 			byte unknown174[0x188 - 0x174];
 			real damage_scale;
 			byte unknown18c[0x1a8 - 0x18c];
@@ -153,8 +152,7 @@ struct s_projectile
    reduces impact damage with distance. The drifts flag advances flight one tick on launch. During guidance,
    unknown6 faces the aim point and unknown8 allows steering toward a target behind the projectile.
    The timer_start_condition values start the timer immediately (0), on a floor hit (1), near rest (2)
-   or on any hit (3). Attachment also starts it. The fields initial_speed and final_speed give the
-   damage ranges in air and water respectively. */
+   or on any hit (3). Attachment also starts it. */
 struct s_projectile_definition
 {
 	s_object_definition object;
@@ -226,10 +224,10 @@ struct s_projectile_definition
 			long seat_grenade_direct_damage_index;
 			real gravity_scale;
 			byte unknown168[4];
-			real initial_speed;
+			real air_damage_range;
 			real underwater_gravity_scale;
 			byte unknown174[0x178 - 0x174];
-			real final_speed;
+			real water_damage_range;
 			real launch_speed;
 			real terminal_speed;
 			real minimum_guidance_angular_speed;

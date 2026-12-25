@@ -67,7 +67,7 @@ static inline s_render_model_definition *render_model_get(long render_model_inde
 /* Kept out of line to match the original's code. */
 __declspec(noinline) long render_model_find_marker_group(long render_model_index, long index);
 
-/* Returns the region of a model that carries the given index, or NONE. damage_find_physics_root_node looks
+/* Returns the region of a model that carries the given index, or NONE. damage_find_physics_root_region looks
    for the index that a physics node names. */
 // @retail 0x16d890
 long render_model_find_marker_group(long render_model_index, long index)

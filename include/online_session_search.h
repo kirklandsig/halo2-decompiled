@@ -3,13 +3,13 @@
 #ifndef ONLINE_SESSION_SEARCH_H
 #define ONLINE_SESSION_SEARCH_H
 
-struct s_match_result_data;
+struct s_online_match_session_info;
 struct s_search_session;
 struct s_session_search;
 struct s_search_team_identity;
 
 /* A lookup returns the first session and its slot counts even if the seven properties cannot be read. */
-bool __fastcall online_match_get_found_session(long task_index, s_match_result_data *result);
+bool __fastcall online_match_get_found_session(long task_index, s_online_match_session_info *result);
 
 long __fastcall online_match_session_delete(s_search_session const *session, bool *unavailable);
 

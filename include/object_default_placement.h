@@ -14,8 +14,8 @@
 
 struct s_location;
 
-struct s_object_list;
-extern s_object_list *g_object_globals;
+struct s_object_globals;
+extern s_object_globals *g_object_globals;
 
 /* The field named hidden here is bit 7. object_or_parent_hidden tests bit 0. */
 struct s_object_default_placement_view

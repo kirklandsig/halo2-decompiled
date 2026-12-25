@@ -160,7 +160,7 @@ struct XHVEngine
    game sets voice_mail_active (voice_xhv_play_voice_mail 0x554c0,
    voice_xhv_record_voice_mail 0x55520), which only the VoiceMailStopped
    and VoiceMailDataReady callbacks clear, and the voice message screen
-   (c_voice_message_record_screen::v3 0x2c93ca) waits for it to clear
+   (c_voice_message_record_screen::update_tree 0x2c93ca) waits for it to clear
    before it leaves its playing state.
 
    Natively (PORT_ONLINE_NATIVE), from the same callers and the ones that

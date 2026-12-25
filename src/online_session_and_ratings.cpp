@@ -12,7 +12,7 @@
 #include <xtl.h>
 #include <xonline.h>
 
-#include "session_searches.h"
+#include "session_listings.h"
 #include "online_tasks.h"
 
 #include "online_session_and_ratings.h"
@@ -30,15 +30,14 @@
 #include "online_stats_and_rounds.h"
 #include "player_slot_state.h"
 
-/* In the listing classes, ba means the listing has a registered key. lc holds the creation task. */
 
 // Starts without a listing. Parameter a points to the session owner and b selects the key registry slot.
 // @retail 0x72db0
-void c_helper_a::v0(long a, long b)
+void c_session_listing::initialize(long a, long b)
 {
-	source = (s_helper_source *)a;
-	ba = 0;
-	lc = NONE;
+	source = (s_listing_owner_view *)a;
+	is_active = 0;
+	create_task_index = NONE;
 	update_task_index = NONE;
 	delete_task_index = NONE;
 	last_create_time = 0;
@@ -50,13 +49,13 @@ void c_helper_a::v0(long a, long b)
 	is_initialized = 1;
 }
 
-// Sets up the party listing as in c_helper_a::v0, using key registry slot 3.
+// Sets up the party listing as in c_session_listing::initialize, using key registry slot 3.
 // @retail 0x73750
-void c_helper_update::v8(long a)
+void c_party_listing::initialize_party_listing(long a)
 {
-	source = (s_helper_source *)a;
-	ba = 0;
-	lc = NONE;
+	source = (s_listing_owner_view *)a;
+	is_active = 0;
+	create_task_index = NONE;
 	last_create_time = 0;
 	update_task_index = NONE;
 	properties_sent_ticks = 0;
@@ -70,7 +69,7 @@ void c_helper_update::v8(long a)
 
 // Gets the milliseconds between two updates of the listed properties.
 // @retail 0x73790
-long c_helper_a::v4()
+long c_session_listing::get_update_interval()
 {
 	return 60000;
 }
@@ -78,17 +77,17 @@ long c_helper_a::v4()
 // The party can be listed when signed in with a nonzero owner state, host mode (5 through 8)
 // and a nonzero network type. The unused copy of the mode matches the original's code.
 // @retail 0x73820
-bool c_helper_a::v7()
+bool c_session_listing::should_advertise()
 {
 	bool result = false;
 
 	if (is_online)
 	{
-		if (source->type != 0)
+		if (source->mode != 0)
 		{
-			s_helper_game *game = source->game;
+			s_listing_session_view *game = source->session_a;
 
-			long mode = game->mode;
+			long mode = game->state;
 
 			if (mode == 5 || mode == 6 || mode == 7 || mode == 8)
 			{
@@ -107,31 +106,31 @@ bool c_helper_a::v7()
 // Advertises free places and a bit for each party size that fits, without a hopper or levels.
 // Modes 3 through 8 use the session's player limit. Other modes use 16.
 // @retail 0x73860
-void c_helper_a::v3(s_helper_output *out)
+void c_session_listing::fill_properties(s_session_listing_properties *out)
 {
-	s_helper_game *game = source->game;
+	s_listing_session_view *game = source->session_a;
 
-	memset(out, 0, sizeof(s_helper_output));
-	out->public_filled_count = out->public_open_count = out->private_filled_count = out->lc = 0;
-	out->playlist_slot = NONE;
-	out->average_level = NONE;
+	memset(out, 0, sizeof(s_session_listing_properties));
+	out->public_filled_count = out->public_open_count = out->private_filled_count = out->private_open_count = 0;
+	out->properties.hopper_identifier = NONE;
+	out->properties.average_level = NONE;
 	long bits = 16;
-	if (game->mode > 2 && game->mode <= 8)
+	if (game->state > 2 && game->state <= 8)
 		bits = game->max_player_count;
 	bits -= game->player_count;
-	out->session_age = 0;
-	out->adjusted_minimum_level = NONE;
-	out->maximum_level = NONE;
-	out->available_slot_count = bits;
-	out->party_size_mask = (1 << bits) - 1;
+	out->properties.session_age = 0;
+	out->properties.adjusted_minimum_level = NONE;
+	out->properties.maximum_level = NONE;
+	out->properties.available_slot_count = bits;
+	out->properties.party_size_mask = (1 << bits) - 1;
 }
 
 // Gets the bandwidth for probe replies, which differs while the owner is in state 3 or 8.
 // @retail 0x738d0
-long c_helper_a::v6()
+long c_session_listing::get_probe_bandwidth()
 {
 	long result = g_network_configuration.party_reply_bandwidth;
-	long type = source->type;
+	long type = source->mode;
 
 	if (type == 3 || type == 8)
 		result = g_network_configuration.gameplay_reply_bandwidth;
@@ -140,14 +139,14 @@ long c_helper_a::v6()
 
 // Gets the milliseconds between two updates of the listed properties of a match session.
 // @retail 0x73350
-long c_helper_b::v4()
+long c_match_listing::get_update_interval()
 {
 	return g_network_configuration.match_listing_update_time;
 }
 
 // Gets the bandwidth for probe replies of a match session.
 // @retail 0x73470
-long c_helper_b::v6()
+long c_match_listing::get_probe_bandwidth()
 {
 	return g_network_configuration.match_reply_bandwidth;
 }
@@ -162,9 +161,9 @@ struct s_xnet_registry_entry
 
 // Drops the pending update of the listing and unregisters the key of the listed session.
 // @retail 0x72df0
-void session_listing_unregister(c_helper_a *helper)
+void session_listing_unregister(c_session_listing *helper)
 {
-	if (helper->ba)
+	if (helper->is_active)
 	{
 		if (helper->update_task_index != NONE)
 		{
@@ -177,7 +176,7 @@ void session_listing_unregister(c_helper_a *helper)
 			XNetUnregisterKey(&entry->kid);
 			entry->valid = false;
 		}
-		helper->ba = false;
+		helper->is_active = false;
 	}
 }
 
@@ -185,15 +184,15 @@ void session_listing_unregister(c_helper_a *helper)
 // Starts listing the session online with its present properties, not more often than allowed. A listing that
 // is still known to the service must be removed first.
 // @retail 0x72e40
-void session_listing_create(c_helper_a *helper)
+void session_listing_create(c_session_listing *helper)
 {
 	long last = helper->last_create_time;
 	if (!last || (long)(g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount()) - last >= g_network_configuration.listing_creation_retry_time)
 	{
-		if (helper->lc != NONE)
+		if (helper->create_task_index != NONE)
 		{
-			online_task_close(helper->lc);
-			helper->lc = NONE;
+			online_task_close(helper->create_task_index);
+			helper->create_task_index = NONE;
 		}
 		if (helper->update_task_index != NONE)
 		{
@@ -204,9 +203,9 @@ void session_listing_create(c_helper_a *helper)
 		if (!helper->has_remote_listing)
 		{
 			memset(&helper->info, 0, sizeof(helper->info));
-			helper->v3(&helper->info.output);
-			helper->lc = online_match_session_create((const s_online_match_session *)&helper->info);
-			if (helper->lc == NONE) memset(&helper->info, 0, sizeof(helper->info));
+			helper->fill_properties(&helper->info.output);
+			helper->create_task_index = online_match_session_create((const s_online_match_session_info *)&helper->info);
+			if (helper->create_task_index == NONE) memset(&helper->info, 0, sizeof(helper->info));
 			helper->last_create_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 		}
 	}
@@ -215,12 +214,12 @@ void session_listing_create(c_helper_a *helper)
 
 // Closes the tasks that create and update the listing. A removal that is under way is left alone.
 // @retail 0x73310
-void c_helper_a::v1()
+void c_session_listing::close_tasks()
 {
-	if (lc != NONE)
+	if (create_task_index != NONE)
 	{
-		online_task_close(lc);
-		lc = NONE;
+		online_task_close(create_task_index);
+		create_task_index = NONE;
 	}
 	if (update_task_index != NONE)
 	{
@@ -239,52 +238,52 @@ struct s_session_id_bits
 
 // Takes the id and key of the new online listing and registers the key with the transport.
 // @retail 0x72f00
-void session_listing_finish_create(c_helper_a *helper)
+void session_listing_finish_create(c_session_listing *helper)
 {
-	if (helper->lc != NONE && online_match_session_get_info(helper->lc, &helper->info))
+	if (helper->create_task_index != NONE && online_match_session_get_info(helper->create_task_index, &helper->info))
 	{
 		const s_long_pair *id = (const s_long_pair *)&helper->info.session_id;
 		if (((const s_session_id_bits *)id)->session_id != 0 && *(long *)&helper->info.key != 0)
 		{
-			helper->ba = true;
+			helper->is_active = true;
 			helper->has_remote_listing = true;
 			if (!transport_security_register_key(helper->security_key_index, 0, false, &helper->info.session_id, &helper->info.key))
-				helper->ba = false;
+				helper->is_active = false;
 		}
-		if (helper->lc != NONE)
+		if (helper->create_task_index != NONE)
 		{
-			online_task_close(helper->lc);
-			helper->lc = NONE;
+			online_task_close(helper->create_task_index);
+			helper->create_task_index = NONE;
 		}
 	}
 }
 
 // Gives the session the id of its online listing, or none, when it has changed.
 // @retail 0x737b0
-void session_listing_store_id(c_helper_a *helper)
+void session_listing_store_id(c_session_listing *helper)
 {
-	if (helper->v7())
+	if (helper->should_advertise())
 	{
-		c_network_game_session *game = (c_network_game_session *)helper->source->game;
+		c_network_game_session *game = (c_network_game_session *)helper->source->session_a;
 		const s_long_pair *previous = NULL;
 		if (game->state > 2 && game->state <= 8 && game->has_listing_id)
 			previous = &game->listing_id;
 		const s_long_pair *current = NULL;
-		if (helper->ba)
+		if (helper->is_active)
 			current = (const s_long_pair *)&helper->info.session_id;
 		if (current != previous && (!current || !previous || memcmp(current, previous, sizeof(*current)) != 0))
-			game->set_data_4999(current);
+			game->set_listing_id(current);
 	}
 }
 
 // Gets the points won from or lost to one opponent. first and second are the places of the player and the
-// opponent (NONE is behind all others), current and previous their levels. Equal places give 0. The points
+// opponent (NONE is behind all others), player_level and opponent_level their levels. Equal places give 0. The points
 // depend on the difference in level, and a percentage and an adjustment on the player's own level.
 // @retail 0x746b0
-long matchmaking_rating_change_against(long first, long second, long current, long previous)
+long matchmaking_rating_change_against(long first, long second, long player_level, long opponent_level)
 {
 	long result = 0;
-	long difference = current - previous + 127;
+	long difference = player_level - opponent_level + 127;
 	short *scale = NULL;
 	short *offset;
 	byte *weight;
@@ -301,7 +300,7 @@ long matchmaking_rating_change_against(long first, long second, long current, lo
 		weight = (byte *)g_network_configuration.loss_percentages;
 	}
 	if (scale)
-		result = scale[difference] * weight[current] / 100 + offset[current];
+		result = scale[difference] * weight[player_level] / 100 + offset[player_level];
 	return result;
 }
 
@@ -314,7 +313,7 @@ bool __stdcall matchmaking_hopper_find_by_identifier(dword identifier, long *ind
 	bool result = false;
 	for (long i = 0; i < 16 && !result; i++)
 	{
-		s_surface_description *variant = matchmaking_hopper_at(i);
+		s_matchmaking_hopper *variant = matchmaking_hopper_at(i);
 		if (variant && variant->identifier == identifier)
 		{
 			*index = i;
@@ -327,19 +326,19 @@ bool __stdcall matchmaking_hopper_find_by_identifier(dword identifier, long *ind
 // In owner state 6, the signed-in host can list a match if it also hosts the party, the party is
 // gathering players (type 11) and the match's player limit fits the hopper's capacity.
 // @retail 0x73360
-bool c_helper_b::v7()
+bool c_match_listing::should_advertise()
 {
 	bool result = false;
-	if (is_online && source->type == 6)
+	if (is_online && source->mode == 6)
 	{
-		c_network_game_session *game = (c_network_game_session *)source->game;
-		if (game->is_session_host() && game->type == 11)
+		c_network_game_session *game = (c_network_game_session *)source->session_a;
+		if (game->is_session_host() && game->session_mode == 11)
 		{
-			c_network_game_session *other = source->other_game;
+			c_network_game_session *other = source->session_b;
 			if (other->is_session_host())
 			{
-				long index = other->get_value_49c8();
-				s_surface_description *variant = matchmaking_hopper_get(index);
+				long index = other->get_hopper_index();
+				s_matchmaking_hopper *variant = matchmaking_hopper_get(index);
 				if (index != NONE && variant && network_session_get_maximum_players(other) <= matchmaking_hopper_get_player_capacity(variant))
 					result = true;
 			}
@@ -572,13 +571,13 @@ long __stdcall online_round_get_status(long a, long b)
 	return result;
 }
 
-long online_round_register(bool free_for_all, XNKID const *session_id, ULONGLONG const *round_key, long seconds);
+long online_round_register(bool teams_enabled, XNKID const *session_id, ULONGLONG const *round_key, long seconds);
 
 // Ends any earlier online round and registers a new one for the session. A game's results belong to the round
 // when they carry the same game_round_id.
 // @retail 0x73bc0
 void online_round_begin(const s_session_id *session_id, const s_session_id *round_key,
-	__int64 game_round_id, bool free_for_all)
+	__int64 game_round_id, bool teams_enabled)
 {
 	if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state)
 	{
@@ -590,7 +589,7 @@ void online_round_begin(const s_session_id *session_id, const s_session_id *roun
 		((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state = 0;
 		((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->end_reason = 4;
 	}
-	long task = online_round_register(free_for_all, (const XNKID *)session_id,
+	long task = online_round_register(teams_enabled, (const XNKID *)session_id,
 		(const ULONGLONG *)round_key, g_network_configuration.round_registration_time);
 	((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->session_id = *session_id;
 	memcpy(&((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->round_key, round_key, sizeof(((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->round_key));
@@ -613,19 +612,19 @@ void online_round_begin(const s_session_id *session_id, const s_session_id *roun
 // Sends the first update immediately, as well as changes to the party size mask or level bounds.
 // Other changes wait for the update interval.
 // @retail 0x73100
-void session_listing_update_properties(c_helper_a *helper)
+void session_listing_update_properties(c_session_listing *helper)
 {
-	s_helper_output output;
+	s_session_listing_properties output;
 	bool changed = false;
-	helper->v3(&output);
+	helper->fill_properties(&output);
 	long last = helper->properties_sent_ticks;
-	if (!last || output.party_size_mask != helper->info.output.party_size_mask || output.adjusted_minimum_level != helper->info.output.adjusted_minimum_level || output.maximum_level != helper->info.output.maximum_level)
+	if (!last || output.properties.party_size_mask != helper->info.output.properties.party_size_mask || output.properties.adjusted_minimum_level != helper->info.output.properties.adjusted_minimum_level || output.properties.maximum_level != helper->info.output.properties.maximum_level)
 		changed = true;
 	long now = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
-	if ((now - last >= helper->v4() && memcmp(&helper->info.output, &output, sizeof(output)) != 0) || changed)
+	if ((now - last >= helper->get_update_interval() && memcmp(&helper->info.output, &output, sizeof(output)) != 0) || changed)
 	{
 		helper->info.output = output;
-		helper->update_task_index = online_match_session_update((const s_online_match_session *)&helper->info);
+		helper->update_task_index = online_match_session_update((const s_online_match_session_info *)&helper->info);
 		helper->properties_sent_ticks = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	}
 }
@@ -633,7 +632,7 @@ void session_listing_update_properties(c_helper_a *helper)
 // Retries removal of an inactive listing at intervals of at least three seconds while online.
 // Success and service error 0x80155100 both let the host forget the listing.
 // @retail 0x72f60
-void session_listing_update_delete(c_helper_a *helper)
+void session_listing_update_delete(c_session_listing *helper)
 {
 	if (helper->delete_task_index != NONE)
 	{
@@ -673,7 +672,7 @@ void session_listing_update_delete(c_helper_a *helper)
 			helper->has_remote_listing = false;
 		}
 	}
-	if (!helper->ba && helper->has_remote_listing && helper->delete_task_index == NONE && helper->is_online &&
+	if (!helper->is_active && helper->has_remote_listing && helper->delete_task_index == NONE && helper->is_online &&
 		(!helper->last_delete_time || network_clock_elapsed(helper->last_delete_time) >= 3000))
 	{
 		bool unavailable;
@@ -687,29 +686,29 @@ void session_listing_update_delete(c_helper_a *helper)
 	}
 }
 
-struct s_search_value
+struct s_hopper_statistic
 {
 	bool valid;
 	byte unknown01[3];
 	long value;
 };
 
-struct s_search_player_values
+struct s_hopper_statistics
 {
 	/* 0 unused, 1 to be read, 2 being read, 3 known, 4 known but to be read again, 5 being read again */
 	long state;
 	long time;
-	s_search_value values[6];
+	s_hopper_statistic values[6];
 	byte unknown38[0x98 - 0x38];
 };
 
 /* Each local user has one entry per hopper. Type 5 hoppers store the team's statistics. */
-struct s_search_value_group
+struct s_user_hopper_statistics
 {
 	byte unknown00[4];
 	XUID owner;
 	XUID team;
-	s_search_player_values players[16];
+	s_hopper_statistics hoppers[16];
 };
 
 struct s_cache_property
@@ -731,11 +730,11 @@ struct s_cache_property_record
 /* This block holds cached statistics and the requests that read them and update player settings.
    The last 0x34 bytes hold s_online_round_state. Both network_create_subsystems and
    network_shut_down_subsystems clear the whole block. */
-struct s_search_value_globals
+struct s_hopper_statistics_globals
 {
 	bool initialized;
 	byte unknown01[3];
-	s_search_value_group groups[5];
+	s_user_hopper_statistics users[5];
 	long read_failures;
 	long read_state;
 	long read_time;
@@ -757,7 +756,7 @@ struct s_search_value_globals
 	byte write_buffers[2048];
 	byte unknown70c4[0x70f8 - 0x70c4];
 };
-s_search_value_globals g_matchmaking_statistics;
+s_hopper_statistics_globals g_matchmaking_statistics;
 #pragma pack(push, 1)
 struct s_session_interface_user
 {
@@ -807,23 +806,22 @@ struct s_session_interface_globals
 };
 
 // Only returns a value for the current user while the cached statistics are in state 3.
-// Marking them stale hides them until the next successful read. player indexes the hopper
-// and group_index selects the local user.
+// Marking them stale hides them until the next successful read.
 // @retail 0x73a10
-bool matchmaking_statistics_get_value(long player, long group_index, long field, long *value)
+bool matchmaking_statistics_get_value(long hopper_index, long local_user_index, long field, long *value)
 {
 	bool result = false;
-	s_search_value_group *group = &g_matchmaking_statistics.groups[group_index];
-	if (matchmaking_hopper_valid(player))
+	s_user_hopper_statistics *user_statistics = &g_matchmaking_statistics.users[local_user_index];
+	if (matchmaking_hopper_valid(hopper_index))
 	{
-		s_search_player_values *values = &group->players[player];
+		s_hopper_statistics *values = &user_statistics->hoppers[hopper_index];
 		if (values->state == 3)
 		{
 			XUID xuid;
-			if (g_network_session_interface_globals.users[group_index].valid)
+			if (g_network_session_interface_globals.users[local_user_index].valid)
 			{
-				xuid = g_network_session_interface_globals.users[group_index].xuid;
-				if (memcmp(&group->owner, &xuid, sizeof(xuid)) == 0)
+				xuid = g_network_session_interface_globals.users[local_user_index].xuid;
+				if (memcmp(&user_statistics->owner, &xuid, sizeof(xuid)) == 0)
 				{
 					result = true;
 					*value = values->values[field].value;
@@ -860,42 +858,41 @@ long matchmaking_rating_get_level(long value, long previous)
 	return level;
 }
 
-// Stores a statistic, held within its limits. In this function and the next ones, group is the local user,
-// player the hopper and index the statistic.
+// Clamp the statistic to its permitted range.
 // @retail 0x749b0
-void matchmaking_statistics_set_value(long group, long player, long index, long value)
+void matchmaking_statistics_set_value(long local_user_index, long hopper_index, long index, long value)
 {
 	if (value < g_matchmaking_statistic_bounds_table[index][0])
 		value = g_matchmaking_statistic_bounds_table[index][0];
 	else if (value > g_matchmaking_statistic_bounds_table[index][1])
 		value = g_matchmaking_statistic_bounds_table[index][1];
-	if (!g_matchmaking_statistics.groups[group].players[player].values[index].valid || value != g_matchmaking_statistics.groups[group].players[player].values[index].value)
+	if (!g_matchmaking_statistics.users[local_user_index].hoppers[hopper_index].values[index].valid || value != g_matchmaking_statistics.users[local_user_index].hoppers[hopper_index].values[index].value)
 	{
-		g_matchmaking_statistics.groups[group].players[player].values[index].value = value;
-		g_matchmaking_statistics.groups[group].players[player].values[index].valid = true;
+		g_matchmaking_statistics.users[local_user_index].hoppers[hopper_index].values[index].value = value;
+		g_matchmaking_statistics.users[local_user_index].hoppers[hopper_index].values[index].valid = true;
 	}
 }
 
 // Adds an amount to a statistic that is known, held within its limits.
 // @retail 0x74a00
-void matchmaking_statistics_add_value(long group, long player, long index, long amount)
+void matchmaking_statistics_add_value(long local_user_index, long hopper_index, long index, long amount)
 {
-	if (g_matchmaking_statistics.groups[group].players[player].values[index].valid && amount)
+	if (g_matchmaking_statistics.users[local_user_index].hoppers[hopper_index].values[index].valid && amount)
 	{
-		long value = g_matchmaking_statistics.groups[group].players[player].values[index].value + amount;
+		long value = g_matchmaking_statistics.users[local_user_index].hoppers[hopper_index].values[index].value + amount;
 		if (value < g_matchmaking_statistic_bounds_table[index][0])
 			value = g_matchmaking_statistic_bounds_table[index][0];
 		else if (value > g_matchmaking_statistic_bounds_table[index][1])
 			value = g_matchmaking_statistic_bounds_table[index][1];
-		g_matchmaking_statistics.groups[group].players[player].values[index].value = value;
+		g_matchmaking_statistics.users[local_user_index].hoppers[hopper_index].values[index].value = value;
 	}
 }
 
 // Raises a statistic that is known to a value, if that is higher.
 // @retail 0x74a60
-void matchmaking_statistics_raise_value(long group, long player, long index, long value)
+void matchmaking_statistics_raise_value(long local_user_index, long hopper_index, long index, long value)
 {
-	if (g_matchmaking_statistics.groups[group].players[player].values[index].valid)
+	if (g_matchmaking_statistics.users[local_user_index].hoppers[hopper_index].values[index].valid)
 	{
 		long bounded = g_matchmaking_statistic_bounds_table[index][0];
 		if (value >= bounded)
@@ -904,21 +901,21 @@ void matchmaking_statistics_raise_value(long group, long player, long index, lon
 			if (value <= bounded)
 				bounded = value;
 		}
-		if (bounded > g_matchmaking_statistics.groups[group].players[player].values[index].value)
-			g_matchmaking_statistics.groups[group].players[player].values[index].value = bounded;
+		if (bounded > g_matchmaking_statistics.users[local_user_index].hoppers[hopper_index].values[index].value)
+			g_matchmaking_statistics.users[local_user_index].hoppers[hopper_index].values[index].value = bounded;
 	}
 }
 
 // Marks the known statistics of a hopper, of one local user or of all (NONE), to be read again after a while.
 // @retail 0x739a0
-void matchmaking_statistics_mark_stale(long group, long player)
+void matchmaking_statistics_mark_stale(long local_user_index, long hopper_index)
 {
 	for (long i = 0; i < 5; i++)
 	{
-		if ((group == NONE || group == i) && g_matchmaking_statistics.groups[i].players[player].state == 3)
+		if ((local_user_index == NONE || local_user_index == i) && g_matchmaking_statistics.users[i].hoppers[hopper_index].state == 3)
 		{
-			g_matchmaking_statistics.groups[i].players[player].state = 4;
-			g_matchmaking_statistics.groups[i].players[player].time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
+			g_matchmaking_statistics.users[i].hoppers[hopper_index].state = 4;
+			g_matchmaking_statistics.users[i].hoppers[hopper_index].time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 		}
 	}
 }
@@ -926,16 +923,16 @@ void matchmaking_statistics_mark_stale(long group, long player)
 // Starts or stops answering probes for the listed session. While it answers, the reply data and the bandwidth
 // for replies are set again after each interval.
 // @retail 0x731d0
-void session_listing_update_probe_reply(c_helper_a *helper)
+void session_listing_update_probe_reply(c_session_listing *helper)
 {
 	byte data[0x3fc];
-	if (helper->listening && !helper->ba)
+	if (helper->listening && !helper->is_active)
 	{
 		if (g_transport_and_bandwidth_globals.are_qos_attempts_available)
 			XNetQosListen(&helper->info.session_id, NULL, 0, 0, 16);
 		helper->listening = false;
 	}
-	if (helper->ba)
+	if (helper->is_active)
 	{
 		if (!helper->listening)
 		{
@@ -952,10 +949,10 @@ void session_listing_update_probe_reply(c_helper_a *helper)
 		long last = helper->listen_time;
 		if (!last || (long)(g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount()) - last >= g_network_configuration.probe_reply_update_time)
 		{
-			long size = helper->v5(sizeof(data), data);
+			long size = helper->write_probe_reply(sizeof(data), data);
 			if (g_transport_and_bandwidth_globals.are_qos_attempts_available)
 				XNetQosListen(&helper->info.session_id, size > 0 ? data : NULL, size, 0, 5);
-			long rate = helper->v6();
+			long rate = helper->get_probe_bandwidth();
 			if (g_transport_and_bandwidth_globals.are_qos_attempts_available)
 				XNetQosListen(&helper->info.session_id, NULL, 0, rate, 9);
 			helper->listen_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
@@ -1069,16 +1066,16 @@ void online_statistics_batch_add_player(long lower, s_query_batch *batch, const 
 
 // Updates the listing and gives the session the id of it.
 // @retail 0x737a0
-void c_helper_update::v2()
+void c_party_listing::update()
 {
-	c_helper_a::v2();
+	c_session_listing::update();
 	session_listing_store_id(this);
 }
 
 // Updates the listing: creates it when the session should be listed, follows the running tasks, sends changed
 // properties, and drops it when an update failed or the session should no longer be listed.
 // @retail 0x73040
-void c_helper_a::v2()
+void c_session_listing::update()
 {
 	bool connected = false;
 	if (g_online_logon_task_index != NONE)
@@ -1089,8 +1086,8 @@ void c_helper_a::v2()
 		}
 	}
 	is_online = connected;
-	bool active = v7();
-	if (!ba && lc == NONE && active)
+	bool active = should_advertise();
+	if (!is_active && create_task_index == NONE && active)
 		session_listing_create(this);
 	session_listing_finish_create(this);
 	if (update_task_index != NONE)
@@ -1107,10 +1104,10 @@ void c_helper_a::v2()
 		}
 	}
 	session_listing_update_delete(this);
-	if (ba)
+	if (is_active)
 	{
 		if (!active) session_listing_unregister(this);
-		if (ba && update_task_index == NONE) session_listing_update_properties(this);
+		if (is_active && update_task_index == NONE) session_listing_update_properties(this);
 	}
 	session_listing_update_probe_reply(this);
 }
@@ -1124,14 +1121,14 @@ struct s_matchmaking_ratings;
 // id and key, the host's address and bandwidth, the players and free slots, the hopper and the levels.
 // 0x2651 is the build number.
 // @retail 0x73530
-void matchmaking_session_build_description(c_helper_a *helper, void *description)
+void matchmaking_session_build_description(c_session_listing *helper, void *description)
 {
-	c_network_game_session *session = helper->source->other_game;
+	c_network_game_session *session = helper->source->session_b;
 	long member = *(long *)((byte *)session + 0x40);
 	long variant_index = NONE;
 	if (session->state > 2 && session->state <= 8)
 		variant_index = *(long *)((byte *)session + 0x49c8);
-	s_surface_description *variant = matchmaking_hopper_get(variant_index);
+	s_matchmaking_hopper *variant = matchmaking_hopper_get(variant_index);
 	byte *output = (byte *)description;
 	memset(output, 0, 0x14c);
 	*(word *)(output + 2) = 0;
@@ -1202,35 +1199,35 @@ void matchmaking_session_build_description(c_helper_a *helper, void *description
 
 // Gets the properties to list for a match session from its description.
 // @retail 0x733f0
-void c_helper_b::v3(s_helper_output *out)
+void c_match_listing::fill_properties(s_session_listing_properties *out)
 {
 	long description[0x14c / 4];
-	matchmaking_session_build_description((c_helper_a *)this, description);
+	matchmaking_session_build_description((c_session_listing *)this, description);
 	memset(out, 0, sizeof(*out));
-	out->lc = 0;
+	out->private_open_count = 0;
 	out->public_open_count = description[0x60 / 4];
 	out->private_filled_count = description[0x5c / 4];
 	out->public_filled_count = description[0x58 / 4];
-	out->playlist_slot = description[0x70 / 4];
-	out->party_size_mask = description[0x68 / 4];
-	out->available_slot_count = description[0x64 / 4];
-	out->average_level = description[0x78 / 4];
-	out->maximum_level = description[0x7c / 4];
-	out->adjusted_minimum_level = description[0x84 / 4];
-	out->session_age = description[0x74 / 4];
+	out->properties.hopper_identifier = description[0x70 / 4];
+	out->properties.party_size_mask = description[0x68 / 4];
+	out->properties.available_slot_count = description[0x64 / 4];
+	out->properties.average_level = description[0x78 / 4];
+	out->properties.maximum_level = description[0x7c / 4];
+	out->properties.adjusted_minimum_level = description[0x84 / 4];
+	out->properties.session_age = description[0x74 / 4];
 }
 
 // Writes the match session's description as the data of a probe reply. Returns its size in bytes, or 0 when
 // it does not fit.
 // @retail 0x73480
-long c_helper_b::v5(long size, void *data)
+long c_match_listing::write_probe_reply(long size, void *data)
 {
 	long description[0x14c / 4];
 	s_bitstream stream;
 	stream.data = (byte *)data;
 	stream.size_in_bytes = size;
 	long result = 0;
-	matchmaking_session_build_description((c_helper_a *)this, description);
+	matchmaking_session_build_description((c_session_listing *)this, description);
 	stream.byte_alignment = 1;
 	stream.mode = 1;
 	memset(data, 0, size);
@@ -1262,10 +1259,10 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
 {
     long value, change, level, lower;
     long key = collection->key;
-    s_surface_description *variant = matchmaking_hopper_get(key);
+    s_matchmaking_hopper *variant = matchmaking_hopper_get(key);
     batch->attribute_count = 0;
     batch->operation_count = 0;
-    long players[3] = { variant->identifier, variant->identifier + 32, variant->identifier + 64 };
+    long leaderboard_ids[3] = { variant->identifier, variant->identifier + 32, variant->identifier + 64 };
     if (variant->type != 5)
     {
         for (long i = 0; i < 16; ++i)
@@ -1284,18 +1281,18 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
                 long third = collection->player_counters[i].third;
                 long first = collection->player_counters[i].first;
                 long second = collection->player_counters[i].second;
-                for (long group = 0; group < 5; group++)
+                for (long local_user_index = 0; local_user_index < 5; local_user_index++)
                 {
-                    if (g_matchmaking_statistics.groups[group].players[key].state == 3 &&
-                        memcmp((const byte *)&g_matchmaking_statistics.groups[group] + 4, (const byte *)player + 2, 12) == 0)
+                    if (g_matchmaking_statistics.users[local_user_index].hoppers[key].state == 3 &&
+                        memcmp((const byte *)&g_matchmaking_statistics.users[local_user_index] + 4, (const byte *)player + 2, 12) == 0)
                     {
-                        matchmaking_statistics_add_value(group, key, 0, change);
-                        matchmaking_statistics_set_value(group, key, 1, level);
-                        if (first) matchmaking_statistics_add_value(group, key, 3, first);
-                        if (second) matchmaking_statistics_add_value(group, key, 4, second);
-                        if (third) matchmaking_statistics_add_value(group, key, 5, third);
-                        matchmaking_statistics_raise_value(group, key, 2, level);
-                        matchmaking_statistics_mark_stale(group, key);
+                        matchmaking_statistics_add_value(local_user_index, key, 0, change);
+                        matchmaking_statistics_set_value(local_user_index, key, 1, level);
+                        if (first) matchmaking_statistics_add_value(local_user_index, key, 3, first);
+                        if (second) matchmaking_statistics_add_value(local_user_index, key, 4, second);
+                        if (third) matchmaking_statistics_add_value(local_user_index, key, 5, third);
+                        matchmaking_statistics_raise_value(local_user_index, key, 2, level);
+                        matchmaking_statistics_mark_stale(local_user_index, key);
                     }
                 }
                 s_rating_summary summary = { 0 };
@@ -1332,7 +1329,7 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
                 summary.values[11] = player->team;
                 summary.values[12] = collection->teams[player->team].score;
                 summary.values[13] = collection->teams[player->team].rank;
-                online_statistics_batch_add_player(lower, batch, identity, change, first, second, third, level, 3, players);
+                online_statistics_batch_add_player(lower, batch, identity, change, first, second, third, level, 3, leaderboard_ids);
             }
         }
     }
@@ -1367,7 +1364,7 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
                         lower = adjusted >= 0 ? matchmaking_rating_get_level(adjusted, 0) : 0;
                         const s_rating_counters_team *stats = &collection->team_counters[i];
                         online_statistics_batch_add_player(lower, batch, (const XUID *)team->team_identity, change,
-                            stats->first, stats->second, stats->third, level, 3, players);
+                            stats->first, stats->second, stats->third, level, 3, leaderboard_ids);
                     }
                 }
             }
@@ -1409,7 +1406,7 @@ static inline long query_time_since(long time)
 }
 
 /* the identifier of a hopper, or NONE without one */
-static inline long variant_get_identifier(const s_surface_description *variant)
+static inline long variant_get_identifier(const s_matchmaking_hopper *variant)
 {
 	long result = NONE;
 	if (variant)
@@ -1420,10 +1417,10 @@ static inline long variant_get_identifier(const s_surface_description *variant)
 /* A failed read puts both initial requests and requests for fresh values back in the queue. */
 static __forceinline void query_restore_pending()
 {
-    for (long group = 0; group < 5; group++)
-        for (long player = 0; player < 16; player++)
+    for (long local_user_index = 0; local_user_index < 5; local_user_index++)
+        for (long hopper_index = 0; hopper_index < 16; hopper_index++)
         {
-            long *state = &g_matchmaking_statistics.groups[group].players[player].state;
+            long *state = &g_matchmaking_statistics.users[local_user_index].hoppers[hopper_index].state;
             if (*state == 2) *state = 1;
             else if (*state == 5) *state = 4;
         }
@@ -1440,7 +1437,7 @@ void matchmaking_statistics_update(void)
 	{
 		for (long user_index = 0; user_index < 4; user_index++)
 		{
-			s_search_value_group *group = &g_matchmaking_statistics.groups[user_index];
+			s_user_hopper_statistics *user_statistics = &g_matchmaking_statistics.users[user_index];
 			XUID xuid;
 			long controller_index;
 			s_user_properties properties;
@@ -1453,34 +1450,34 @@ void matchmaking_statistics_update(void)
 				{
 					valid = true;
 					bool has_team = memcmp(&properties.team, g_network_empty_identifier, sizeof(properties.team)) != 0;
-					if (memcmp(&group->owner, &xuid, sizeof(xuid)) != 0 ||
-						memcmp(&group->team, &properties.team, sizeof(properties.team)) != 0)
+					if (memcmp(&user_statistics->owner, &xuid, sizeof(xuid)) != 0 ||
+						memcmp(&user_statistics->team, &properties.team, sizeof(properties.team)) != 0)
 					{
-						group->owner = xuid;
-						group->team = properties.team;
+						user_statistics->owner = xuid;
+						user_statistics->team = properties.team;
 						for (i = 0; i < 16; i++)
-							group->players[i].state = 0;
+							user_statistics->hoppers[i].state = 0;
 					}
-					for (dword player = 0; player < 16; player++)
+					for (dword hopper_index = 0; hopper_index < 16; hopper_index++)
 					{
-						s_surface_description *variant = matchmaking_hopper_at(player);
+						s_matchmaking_hopper *variant = matchmaking_hopper_at(hopper_index);
 						if (variant)
 						{
 							if (variant->type != 5 || has_team)
 							{
-								if (group->players[player].state == 0)
-									group->players[player].state = 1;
+								if (user_statistics->hoppers[hopper_index].state == 0)
+									user_statistics->hoppers[hopper_index].state = 1;
 							}
 						}
 						else
-							group->players[player].state = 0;
+							user_statistics->hoppers[hopper_index].state = 0;
 					}
 				}
 			}
 			if (!valid)
 			{
 				for (i = 0; i < 16; i++)
-					group->players[i].state = 0;
+					user_statistics->hoppers[i].state = 0;
 			}
 		}
 		long interval;
@@ -1494,27 +1491,27 @@ void matchmaking_statistics_update(void)
 			long record_count, property_count;
 			property_count = record_count = 0;
 			long now = query_time_get();
-			for (long group_index = 0; group_index < 5; group_index++)
+			for (long local_user_index = 0; local_user_index < 5; local_user_index++)
 			{
-				s_search_value_group *group = &g_matchmaking_statistics.groups[group_index];
+				s_user_hopper_statistics *user_statistics = &g_matchmaking_statistics.users[local_user_index];
 				long added = 0;
-				for (long player = 0; player < 16 && added < 4; player++)
+				for (long hopper_index = 0; hopper_index < 16 && added < 4; hopper_index++)
 				{
 					bool due = false;
-					if (group->players[player].state == 1)
+					if (user_statistics->hoppers[hopper_index].state == 1)
 						due = true;
-					if (group->players[player].state == 4 && now - group->players[player].time >= g_network_configuration.statistics_reread_time)
+					if (user_statistics->hoppers[hopper_index].state == 4 && now - user_statistics->hoppers[hopper_index].time >= g_network_configuration.statistics_reread_time)
 						due = true;
 					if (due)
 					{
-						s_surface_description *variant = matchmaking_hopper_at(player);
+						s_matchmaking_hopper *variant = matchmaking_hopper_at(hopper_index);
 						if (variant)
 						{
 							XUID identity;
 							bool duplicate = false;
 							if (variant->type == 5)
 							{
-								identity = group->team;
+								identity = user_statistics->team;
 								for (long i = 0; i < record_count; i++)
 								{
 									const s_cache_property_record *record = &g_matchmaking_statistics.read_records[i];
@@ -1526,7 +1523,7 @@ void matchmaking_statistics_update(void)
 								}
 							}
 							else
-								identity = group->owner;
+								identity = user_statistics->owner;
 							if (!duplicate)
 							{
 								s_cache_property_record *record = &g_matchmaking_statistics.read_records[record_count];
@@ -1543,7 +1540,7 @@ void matchmaking_statistics_update(void)
 									property_count++;
 								}
 								added++;
-								group->players[player].state = group->players[player].state == 1 ? 2 : 5;
+								user_statistics->hoppers[hopper_index].state = user_statistics->hoppers[hopper_index].state == 1 ? 2 : 5;
 							}
 						}
 					}
@@ -1592,21 +1589,21 @@ void matchmaking_statistics_update(void)
 					if (online_stats_read_result(g_matchmaking_statistics.read_task, (XONLINE_STAT_SPEC *)g_matchmaking_statistics.read_records,
 						(word)g_matchmaking_statistics.read_record_count, g_matchmaking_statistics.read_buffers, sizeof(g_matchmaking_statistics.read_buffers)))
 					{
-						for (long group_index = 0; group_index < 5; group_index++)
+						for (long local_user_index = 0; local_user_index < 5; local_user_index++)
 						{
-							s_search_value_group *group = &g_matchmaking_statistics.groups[group_index];
-							for (long player = 0; player < 16; player++)
+							s_user_hopper_statistics *user_statistics = &g_matchmaking_statistics.users[local_user_index];
+							for (long hopper_index = 0; hopper_index < 16; hopper_index++)
 							{
-								if (group->players[player].state == 2 || group->players[player].state == 5)
+								if (user_statistics->hoppers[hopper_index].state == 2 || user_statistics->hoppers[hopper_index].state == 5)
 								{
-									s_surface_description *variant = matchmaking_hopper_at(player);
+									s_matchmaking_hopper *variant = matchmaking_hopper_at(hopper_index);
 									if (variant)
 									{
 										long received = 0;
 										for (i = 0; i < g_matchmaking_statistics.read_record_count; i++)
 										{
 											s_cache_property_record *record = &g_matchmaking_statistics.read_records[i];
-											const XUID *identity = variant->type == 5 ? &group->team : &group->owner;
+											const XUID *identity = variant->type == 5 ? &user_statistics->team : &user_statistics->owner;
 											if (memcmp(identity, &record->identity, sizeof(*identity)) == 0 && record->type == variant_get_identifier(variant))
 											{
 												for (dword j = 0; j < record->count; j++)
@@ -1615,24 +1612,24 @@ void matchmaking_statistics_update(void)
 													long value = property->type == 0 ? 0 : property->value;
 													long index;
 													if (matchmaking_hopper_find_by_identifier(record->type, &index))
-														matchmaking_statistics_set_value(group_index, index, property->id - 1, value);
+														matchmaking_statistics_set_value(local_user_index, index, property->id - 1, value);
 													received++;
 												}
 											}
 										}
 										if (received == 6)
-											group->players[player].state = 3;
+											user_statistics->hoppers[hopper_index].state = 3;
 										else
 										{
-											if (group->players[player].state == 2)
-												group->players[player].state = 1;
-											else if (group->players[player].state == 5)
-												group->players[player].state = 4;
+											if (user_statistics->hoppers[hopper_index].state == 2)
+												user_statistics->hoppers[hopper_index].state = 1;
+											else if (user_statistics->hoppers[hopper_index].state == 5)
+												user_statistics->hoppers[hopper_index].state = 4;
 											failed = true;
 										}
 									}
 									else
-										group->players[player].state = 1;
+										user_statistics->hoppers[hopper_index].state = 1;
 								}
 							}
 						}
@@ -1710,9 +1707,9 @@ void matchmaking_statistics_update(void)
 	}
 	else
 	{
-		for (long group_index = 0; group_index < 5; group_index++)
+		for (long local_user_index = 0; local_user_index < 5; local_user_index++)
 			for (i = 0; i < 16; i++)
-				g_matchmaking_statistics.groups[group_index].players[i].state = 0;
+				g_matchmaking_statistics.users[local_user_index].hoppers[i].state = 0;
 		if (g_matchmaking_statistics.read_state == 1)
 		{
 			online_task_close(g_matchmaking_statistics.read_task);
@@ -1729,7 +1726,7 @@ void matchmaking_statistics_update(void)
 }
 
 long online_round_report(XNKID const *session_id, ULONGLONG const *round_key,
-    long count, XONLINE_STAT_PROC const *procedures, bool flag0, bool flag1);
+    long count, XONLINE_STAT_PROC const *procedures, bool is_local_host, bool skip_statistics);
 
 // Sends an empty report if results are missing, the hopper is unknown, the round ID differs or
 // this machine is absent from the results. Failure to start the report ends the round.
@@ -1741,7 +1738,7 @@ void online_round_report_results(byte *results)
     bool local_host = false;
     if (results)
     {
-        s_surface_description *variant = matchmaking_hopper_get(*(long *)(results + 4));
+        s_matchmaking_hopper *variant = matchmaking_hopper_get(*(long *)(results + 4));
         if (!variant || ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->results_round_id.a != *(long *)(results + 0x130) ||
             ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->results_round_id.b != *(long *)(results + 0x134))
             valid = false;

@@ -67,7 +67,7 @@ static inline signed char real_to_signed_byte(real x)
 /* The animation control with the fields of its two layers (unit_animation_access.h describes them). The
    sound layer reaches from periodic_animation_index to blend_weights, the channel blend from animation to
    weights. */
-struct s_vibration_state
+struct s_unit_animation_layers_view
 {
 	byte flags;
 	byte unknown01;
@@ -75,9 +75,9 @@ struct s_vibration_state
 	byte unknown03;
 	byte unknown04[0x32];
 	short periodic_animation_index;
-	long trigger;
+	long sound_tag_index;
 	byte unknown3c[4];
-	real weight;
+	real layer_weight;
 	byte unknown44[0xc];
 	signed char blend_weights[12];
 	s_datum animation;
@@ -105,11 +105,11 @@ struct s_object_header
 };
 
 #define OBJECT_FROM_INDEX(index) (((s_object_header *)g_object_headers->data)[(index) & 0xFFFF].object)
-#define VIBRATION_STATE(object) ((s_vibration_state *)((byte *)(object) + (object)->animation_control_offset))
+#define ANIMATION_LAYERS(object) ((s_unit_animation_layers_view *)((byte *)(object) + (object)->animation_control_offset))
 
-static inline s_vibration_state *vibration_state(long object_index)
+static inline s_unit_animation_layers_view *unit_animation_layers_get(long object_index)
 {
-	return VIBRATION_STATE(OBJECT_FROM_INDEX(object_index));
+	return ANIMATION_LAYERS(OBJECT_FROM_INDEX(object_index));
 }
 
 // From zero, a sound adds 0.000033 per tick for four ticks, then 0.15 per tick up to a weight of 1.
@@ -119,40 +119,40 @@ static inline s_vibration_state *vibration_state(long object_index)
 bool unit_animation_periodic_layer_update(long object_index)
 {
 	s_object *object = OBJECT_FROM_INDEX(object_index);
-	s_vibration_state *state = VIBRATION_STATE(object);
+	s_unit_animation_layers_view *state = ANIMATION_LAYERS(object);
 	s_unit_sound_layer_decay *tag = (s_unit_sound_layer_decay *)g_tag_instances[object->tag_index & 0xFFFF].bytes;
 	bool result = false;
 
-	if (vibration_state(object_index)->trigger != NONE)
+	if (unit_animation_layers_get(object_index)->sound_tag_index != NONE)
 	{
-		if (state->weight < 0.0001f)
+		if (state->layer_weight < 0.0001f)
 		{
-			real value = state->weight + 0.000033f;
+			real value = state->layer_weight + 0.000033f;
 			if (!(value > 0.0f))
 			{
 				value = 0.0f;
 			}
-			state->weight = value;
+			state->layer_weight = value;
 		}
 		else
 		{
-			real value = state->weight + 0.15f;
+			real value = state->layer_weight + 0.15f;
 			if (value > 1.0f)
 			{
 				value = 1.0f;
 			}
-			state->weight = value;
+			state->layer_weight = value;
 		}
 		result = true;
 	}
 	else
 	{
-		real value = state->weight - 0.075f;
+		real value = state->layer_weight - 0.075f;
 		if (!(value > 0.0f))
 		{
 			value = 0.0f;
 		}
-		state->weight = value;
+		state->layer_weight = value;
 		for (long i = 0; i < 12; i++)
 		{
 			real scale = 0.9f;
@@ -167,11 +167,11 @@ bool unit_animation_periodic_layer_update(long object_index)
 				result = true;
 			}
 		}
-		/* Fade-out holds the countdown at 255. At zero weight it counts down to zero,
+		/* Fade-out holds the countdown at 255. At zero layer weight it counts down to zero,
 		   then restarts at a random 30 to 254 ticks. */
-		if (vibration_state(object_index)->periodic_animation_index != NONE)
+		if (unit_animation_layers_get(object_index)->periodic_animation_index != NONE)
 		{
-			if (state->weight != 0.0f)
+			if (state->layer_weight != 0.0f)
 			{
 				state->countdown = 0xFF;
 			}
@@ -190,14 +190,14 @@ bool unit_animation_periodic_layer_update(long object_index)
 }
 
 /* Each curve counts its keys and gives the offset of its first key in the shared array, in keys. */
-struct s_vibration_channel
+struct s_sound_animation_channel
 {
 	short key_count;
 	short key_offset;
 };
 
 /* Multiply time by time_scale for seconds and value by 0.0001 for the curve weight. */
-struct s_vibration_key
+struct s_sound_animation_key
 {
 	short time;
 	short value;
@@ -205,25 +205,25 @@ struct s_vibration_key
 
 /* The curves of a sound, one for each frame of the periodic animation. The keys of all curves follow the last
    channel. */
-struct s_vibration_curves
+struct s_sound_animation_curves
 {
 	short channel_count;
 	short version;
 	byte unknown04[8];
 	real time_scale;
-	s_vibration_channel channels[1];
+	s_sound_animation_channel channels[1];
 };
 
 /* The set gives the size of the sound curve data in bytes. */
-struct s_vibration_curve_set
+struct s_sound_animation_curve_set
 {
 	dword size;
-	s_vibration_curves *curves;
+	s_sound_animation_curves *curves;
 };
 
 /* The sound layer stores the playback time and up to twelve frame indices with signed weights
    in units of 1/128. */
-struct s_vibration_output
+struct s_sound_animation_output
 {
 	byte unknown00[0xc];
 	real time;
@@ -235,12 +235,12 @@ struct s_vibration_output
 inline real smoothstep(real t);
 
 /* Only this version of the curve data is read. */
-#define VIBRATION_VERSION 0x96c
+#define SOUND_ANIMATION_CURVE_VERSION 0x96c
 
 /* Reads the time in seconds and the value of a key. Data of another version leaves both as they are. */
-static inline void vibration_key_read(s_vibration_curves const *curves, s_vibration_key const *key, real *time, real *value)
+static inline void sound_animation_key_read(s_sound_animation_curves const *curves, s_sound_animation_key const *key, real *time, real *value)
 {
-	if (curves->version == VIBRATION_VERSION)
+	if (curves->version == SOUND_ANIMATION_CURVE_VERSION)
 	{
 		*time = (real)key->time * curves->time_scale;
 		*value = (real)key->value * 0.0001f;
@@ -251,13 +251,13 @@ static inline void vibration_key_read(s_vibration_curves const *curves, s_vibrat
    with the largest absolute values. Setting skip_special omits curves 18 through 20.
    The original assumes at most 24 curves when reading previous weights. */
 // @retail 0x10de40
-void unit_animation_sound_curves_blend(s_vibration_curve_set *set, s_vibration_output *output, real time, real blend, bool skip_special)
+void unit_animation_sound_curves_blend(s_sound_animation_curve_set *set, s_sound_animation_output *output, real time, real blend, bool skip_special)
 {
 	output->time = time;
 	if (set->size > 0x10)
 	{
-		s_vibration_curves *curves = set->curves;
-		if (curves && curves->version == VIBRATION_VERSION)
+		s_sound_animation_curves *curves = set->curves;
+		if (curves && curves->version == SOUND_ANIMATION_CURVE_VERSION)
 		{
 			long used = 0;
 			real previous[24];
@@ -279,22 +279,22 @@ void unit_animation_sound_curves_blend(s_vibration_curve_set *set, s_vibration_o
 			memset(output->values, 0, sizeof(output->values));
 
 			long channel_count = curves->channel_count;
-			s_vibration_channel *channels = curves->channels;
-			s_vibration_key *keys_base = (s_vibration_key *)(channels + channel_count);
+			s_sound_animation_channel *channels = curves->channels;
+			s_sound_animation_key *keys_base = (s_sound_animation_key *)(channels + channel_count);
 			real t_first, v_first, t_last, v_last, t_key, t0, left_value, t1, right_value;
 			for (long c = 0; c < channel_count; c++)
 			{
-				s_vibration_channel *channel = &channels[c];
+				s_sound_animation_channel *channel = &channels[c];
 				real *prior = &previous[c];
-				s_vibration_key *keys = keys_base + channel->key_offset;
+				s_sound_animation_key *keys = keys_base + channel->key_offset;
 				real result = 0.0f;
 				bool skip = skip_special && (c == 0x12 || c == 0x13 || c == 0x14);
 				short key_count = channel->key_count;
 				if (key_count > 0 && !skip)
 				{
-					s_vibration_key *last = key_count > 1 ? keys + key_count - 1 : keys;
-					vibration_key_read(curves, keys, &t_first, &v_first);
-					vibration_key_read(curves, last, &t_last, &v_last);
+					s_sound_animation_key *last = key_count > 1 ? keys + key_count - 1 : keys;
+					sound_animation_key_read(curves, keys, &t_first, &v_first);
+					sound_animation_key_read(curves, last, &t_last, &v_last);
 					if (t_first >= time || key_count == 1)
 					{
 						result = v_first;
@@ -306,10 +306,10 @@ void unit_animation_sound_curves_blend(s_vibration_curve_set *set, s_vibration_o
 					else
 					{
 						long prev = NONE;
-						s_vibration_key *key = keys;
+						s_sound_animation_key *key = keys;
 						for (long k = 0; k < key_count; k++)
 						{
-							if (curves->version == VIBRATION_VERSION)
+							if (curves->version == SOUND_ANIMATION_CURVE_VERSION)
 							{
 								t_key = (real)key->time * curves->time_scale;
 							}
@@ -322,7 +322,7 @@ void unit_animation_sound_curves_blend(s_vibration_curve_set *set, s_vibration_o
 						}
 						if (prev >= 0)
 						{
-							if (curves->version == VIBRATION_VERSION)
+							if (curves->version == SOUND_ANIMATION_CURVE_VERSION)
 							{
 								t0 = (real)keys[prev].time * curves->time_scale;
 								left_value = (real)keys[prev].value * 0.0001f;
@@ -405,7 +405,7 @@ inline real smoothstep(real t)
 // @retail 0x10e9f0
 void unit_animation_channel_blend_set(long object_index, short channel, real value, real time)
 {
-	s_vibration_state *state = VIBRATION_STATE(OBJECT_FROM_INDEX(object_index));
+	s_unit_animation_layers_view *state = ANIMATION_LAYERS(OBJECT_FROM_INDEX(object_index));
 	if (datum_is_valid(state->animation))
 	{
 		if (channel != NONE && channel < 13)
@@ -443,7 +443,7 @@ void unit_animation_channel_blend_set(long object_index, short channel, real val
 // @retail 0x10eaf0
 bool unit_animation_channel_blend_update(long object_index)
 {
-	s_vibration_state *state = VIBRATION_STATE(OBJECT_FROM_INDEX(object_index));
+	s_unit_animation_layers_view *state = ANIMATION_LAYERS(OBJECT_FROM_INDEX(object_index));
 	bool result = false;
 
 	if (state->rate > 0.0f)
@@ -488,7 +488,7 @@ bool unit_animation_channel_blend_update(long object_index)
 // @retail 0x10edd0
 bool unit_animation_channel_blend_active(long object_index)
 {
-	s_vibration_state *state = VIBRATION_STATE(OBJECT_FROM_INDEX(object_index));
+	s_unit_animation_layers_view *state = ANIMATION_LAYERS(OBJECT_FROM_INDEX(object_index));
 	bool result = false;
 
 	if (datum_is_valid(state->animation))
@@ -528,7 +528,7 @@ bool s_animation_data::has_animated_position(short bit)
 }
 
 /* See c_animation_channel in animation_playback_sampling.h for the fields of this channel. */
-struct s_trigger_state
+struct s_overlay_channel_view
 {
 	long graph_tag_index;
 	short inherited_graph_index;
@@ -556,11 +556,11 @@ struct s_short_pair
 	short b;
 };
 
-/* The three channels in triggers play the unit's actions, off-hand weapon actions, and flinches or
+/* The three channels in overlay_channels play the unit's actions, off-hand weapon actions, and flinches or
    the default overlay, in that order. While dual wielding, weapon_class holds the first weapon's
    previous class and weapon_type holds the second weapon's type. unit_animation_find_overlays fills
    cached_animations and overlays. */
-struct s_weapon_state
+struct s_unit_animation_control_view
 {
 	struct
 	{
@@ -572,49 +572,49 @@ struct s_weapon_state
 	byte unknown04[0x90];
 	long weapon_class;
 	long weapon_type;
-	s_trigger_state triggers[3];
+	s_overlay_channel_view overlay_channels[3];
 	s_short_pair cached_animations[7];
 	s_short_pair overlays[3];
 };
 
-#define WEAPON_STATE(object) ((s_weapon_state *)((byte *)(object) + (object)->animation_control_offset))
+#define OVERLAY_CONTROL(object) ((s_unit_animation_control_view *)((byte *)(object) + (object)->animation_control_offset))
 
-static inline void trigger_head_initialize(s_trigger_state *trigger)
+static inline void overlay_channel_clear_animation(s_overlay_channel_view *channel)
 {
-	trigger->graph_tag_index = NONE;
-	trigger->inherited_graph_index = NONE;
-	trigger->animation_index = NONE;
+	channel->graph_tag_index = NONE;
+	channel->inherited_graph_index = NONE;
+	channel->animation_index = NONE;
 }
 
-static inline void trigger_body_initialize(s_trigger_state *trigger)
+static inline void overlay_channel_reset_playback(s_overlay_channel_view *channel)
 {
-	trigger->frame_position = 0.0f;
-	trigger->rate = 1.0f;
-	trigger->action_identifier = NONE;
-	trigger->item_index = NONE;
-	trigger->entry_index = NONE;
-	trigger->lookup_kind = NONE;
-	trigger->start_delay_ticks = 0;
-	trigger->playback_status = 0;
-	*(word *)&trigger->flags = 0;
-	trigger->triggered_events = 0;
-	trigger->remaining_events = 0;
+	channel->frame_position = 0.0f;
+	channel->rate = 1.0f;
+	channel->action_identifier = NONE;
+	channel->item_index = NONE;
+	channel->entry_index = NONE;
+	channel->lookup_kind = NONE;
+	channel->start_delay_ticks = 0;
+	channel->playback_status = 0;
+	*(word *)&channel->flags = 0;
+	channel->triggered_events = 0;
+	channel->remaining_events = 0;
 }
 
 // Clears the unit's three overlay channels, the stored weapon names and the animations that were looked up.
 // @retail 0x10f040
 void unit_animation_overlay_channels_reset(long object_index)
 {
-	s_weapon_state *state = WEAPON_STATE(OBJECT_FROM_INDEX(object_index));
+	s_unit_animation_control_view *state = OVERLAY_CONTROL(OBJECT_FROM_INDEX(object_index));
 
 	state->weapon_type = NONE;
 	state->weapon_class = NONE;
-	trigger_head_initialize(&state->triggers[0]);
-	trigger_body_initialize(&state->triggers[0]);
-	trigger_head_initialize(&state->triggers[1]);
-	trigger_body_initialize(&state->triggers[1]);
-	trigger_head_initialize(&state->triggers[2]);
-	trigger_body_initialize(&state->triggers[2]);
+	overlay_channel_clear_animation(&state->overlay_channels[0]);
+	overlay_channel_reset_playback(&state->overlay_channels[0]);
+	overlay_channel_clear_animation(&state->overlay_channels[1]);
+	overlay_channel_reset_playback(&state->overlay_channels[1]);
+	overlay_channel_clear_animation(&state->overlay_channels[2]);
+	overlay_channel_reset_playback(&state->overlay_channels[2]);
 	state->stance_request_delay = 0;
 	s_short_pair *pair = &state->cached_animations[0];
 	for (long i = 0; i < 7; i++)
@@ -638,7 +638,7 @@ void unit_animation_overlay_channels_reset(long object_index)
 
 /* The animation state (animation_state.h): the base animation, the graph, and the mode and the set that the
    base animation was looked up by. */
-struct s_weapon_handles
+struct s_animation_state_view
 {
 	long channel_graph_tag_index;
 	short unknown04;
@@ -651,25 +651,25 @@ struct s_weapon_handles
 	long action_name;
 };
 
-#define WEAPON_HANDLES(object) ((s_weapon_handles *)((byte *)(object) + (object)->animation_state_offset))
+#define BASE_ANIMATION_STATE(object) ((s_animation_state_view *)((byte *)(object) + (object)->animation_state_offset))
 
 // Gets the mode and the set of the unit's base animation. Returns false, with NONE for both, when none plays.
 // @retail 0x10f630
-bool unit_animation_get_current_names(long object_index, long *first, long *second)
+bool unit_animation_get_current_names(long object_index, long *mode_name, long *action_name)
 {
-	s_weapon_handles *handles = WEAPON_HANDLES(OBJECT_FROM_INDEX(object_index));
+	s_animation_state_view *state = BASE_ANIMATION_STATE(OBJECT_FROM_INDEX(object_index));
 	bool result = false;
 
-	if (handles->graph_tag_index != NONE && handles->channel_graph_tag_index != NONE && handles->channel_animation_index != NONE)
+	if (state->graph_tag_index != NONE && state->channel_graph_tag_index != NONE && state->channel_animation_index != NONE)
 	{
-		*first = handles->stance_identifier;
-		*second = handles->action_name;
+		*mode_name = state->stance_identifier;
+		*action_name = state->action_name;
 		result = true;
 	}
 	else
 	{
-		*first = NONE;
-		*second = NONE;
+		*mode_name = NONE;
+		*action_name = NONE;
 	}
 	return result;
 }
@@ -678,13 +678,13 @@ bool unit_animation_get_current_names(long object_index, long *first, long *seco
 // @retail 0x10f820
 bool unit_animation_overlay_is_playing(long object_index)
 {
-	s_weapon_state *state = WEAPON_STATE(OBJECT_FROM_INDEX(object_index));
-	s_trigger_state *trigger0 = &state->triggers[0];
-	s_trigger_state *trigger1 = &state->triggers[1];
+	s_unit_animation_control_view *state = OVERLAY_CONTROL(OBJECT_FROM_INDEX(object_index));
+	s_overlay_channel_view *action_channel = &state->overlay_channels[0];
+	s_overlay_channel_view *offhand_channel = &state->overlay_channels[1];
 	bool result = false;
 
-	if ((trigger0->graph_tag_index != NONE && trigger0->animation_index != NONE && TEST_FIELD_BIT(trigger0->flags.is_advancing) && !(trigger0->playback_status & 9)) ||
-		(trigger1->graph_tag_index != NONE && trigger1->animation_index != NONE && TEST_FIELD_BIT(trigger1->flags.is_advancing) && !(trigger1->playback_status & 9)))
+	if ((action_channel->graph_tag_index != NONE && action_channel->animation_index != NONE && TEST_FIELD_BIT(action_channel->flags.is_advancing) && !(action_channel->playback_status & 9)) ||
+		(offhand_channel->graph_tag_index != NONE && offhand_channel->animation_index != NONE && TEST_FIELD_BIT(offhand_channel->flags.is_advancing) && !(offhand_channel->playback_status & 9)))
 	{
 		result = true;
 	}

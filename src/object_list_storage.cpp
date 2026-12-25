@@ -70,7 +70,7 @@ struct s_counted_object
 {
 	byte unknown000[0x10a];
 	word unknown10a_0 : 2;
-	word excluded : 1;
+	word body_depleted : 1;
 	word unknown10a_3 : 13;
 };
 
@@ -93,7 +93,7 @@ short object_list_get_survivor_count(long list_index)
 		while (object_index != NONE)
 		{
 			s_counted_object *object = ((s_counted_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-			if (!TEST_FIELD_BIT(object->excluded))
+			if (!TEST_FIELD_BIT(object->body_depleted))
 				count++;
 			object_index = object_list_next_inlined(&state.reference);
 		}

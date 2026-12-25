@@ -11,6 +11,8 @@
 #include "ui_widget_base.h"
 #include "online_message_entries.h"
 #include "layout_checks.h"
+#include <xtl.h>
+#include <xonline.h>
 
 /* What a screen is loaded with, as the channels keep it. Bit 0 of the type marks a return to an earlier
    screen, bit 1 keeps the screen that is replaced out of the history, and bit 2 clears the history. The type
@@ -22,11 +24,11 @@ struct s_screen_request : s_screen_parameters
 		field_c = 0;
 	}
 
-	/* The channel is a and the window slot is b. A non-null id receives the request's saved focus.
+	/* A non-null id receives the request's saved focus.
 	   A null id clears the saved focus to NONE. */
-	void build(word type, dword *id, short user_flags, long a, long b, long load)
+	void build(word type, dword *id, short user_flags, long channel, long window_slot, long load)
 	{
-		screen_parameters_initialize((s_message *)this, type, id, user_flags, a, b, load);
+		screen_parameters_initialize((s_screen_parameters *)this, type, id, user_flags, channel, window_slot, load);
 	}
 };
 
@@ -103,12 +105,12 @@ public:
 	long state;
 };
 
-/* Each history entry keeps the reload request and stores the screen ID in window. */
+/* Each history entry keeps the reload request and stores the screen ID. */
 struct s_queued_request
 {
 	s_queued_request *next;
 	s_screen_request request;
-	long window;
+	long screen_id;
 };
 
 /* a channel that remembers its earlier screens, the last one first, so that the user can go back to them */
@@ -125,7 +127,7 @@ public:
 	/* goes back this many screens */
 	virtual void v11(short count);
 	/* goes back to the screen with this ID; returns how many screens back it was, or 0 if it is not there */
-	virtual short v12(long window);
+	virtual short v12(long screen_id);
 
 	s_queued_request *queue;
 	bool closes_when_history_empty;
@@ -158,7 +160,7 @@ struct s_channel_message
 {
 	long type;
 	long id;
-	s_entry entry;
+	s_online_message_entry entry;
 	bool flags[4];
 	byte unknown4c[4];
 };
@@ -172,7 +174,7 @@ struct s_channel_slot
 	byte unknown04[4];
 	s_channel_message message;
 	/* An incoming message sets this flag. Starting the display timer clears it. */
-	bool shown;
+	bool has_pending_message;
 	byte unknown59[7];
 };
 
@@ -199,11 +201,39 @@ public:
 	c_dialog_window_channel();
 };
 
-/* the player that the online screens act on */
-struct s_window_manager_target_player
+/* The recent players list copies the identity and gamertag at the start of a user record. */
+struct s_player_name_request
 {
-	dword data[0x1e];
+	dword id[3];
+	char gamertag[16];
+	byte unknown1c[0x70 - 0x1c];
 };
+CHECK_SIZE(s_player_name_request, 0x70);
+
+/* Type 1 selects a user, 2 a friend and 3 a typed gamertag. Both online records start with the same ID. */
+#pragma pack(push, 4)
+struct s_target_player_selection
+{
+	long type;
+	union
+	{
+		XONLINE_USER user;
+		XONLINE_FRIEND friend_record;
+		char typed_gamertag[16];
+		s_player_name_request player;
+		s_id_triplet id;
+		XUID xuid;
+	};
+	/* A pending join can be reported even when the friend is playing a different title. */
+	bool join_pending;
+	byte unknown75[3];
+};
+#pragma pack(pop)
+CHECK_SIZE(s_target_player_selection, 0x78);
+CHECK_OFFSET(s_target_player_selection, xuid, 4);
+CHECK_OFFSET(s_target_player_selection, user.szGamertag, 0x10);
+CHECK_OFFSET(s_target_player_selection, friend_record.szGamertag, 0x10);
+CHECK_OFFSET(s_target_player_selection, join_pending, 0x74);
 
 /* the clan of that player */
 struct s_window_manager_754
@@ -268,7 +298,7 @@ public:
 	/* the near, reference and far depth of the widgets drawn, in this order */
 	color3f depth_range;
 	/* the manager's clock, in milliseconds; the times below and the widgets' animations use it */
-	long m20;
+	long time_milliseconds;
 	/* Records the UI time of the last controller event or initial screen opening for attract mode */
 	dword last_input_time;
 	long opening_fade_start_time;
@@ -283,7 +313,7 @@ public:
 	c_window_channel window_2;
 	/* the screens that the next update frees */
 	c_ui_screen *screens[0x23];
-	s_window_manager_target_player settings;
+	s_target_player_selection target_player;
 	/* the online tasks that look up the selected player's clans (window_manager_set_target_player) */
 	long team_task;
 	long team_members_task;
@@ -301,11 +331,11 @@ public:
 	};
 	/* The settings screens edit a working copy of the player profile here. */
 	s_profile_edit profile_edit;
-	/* The session menus keep their variant and campaign selections in the window manager. */
-	bool has_selected_variant;
+	/* The session menus keep their hopper and campaign selections in the window manager. */
+	bool has_selected_hopper;
 	byte unknown1221[3];
-	/* Stores the selected game variant index used to set the lobby playlist */
-	long selected_variant_index;
+	/* The lobby uses this hopper for matchmaking. */
+	long selected_hopper_index;
 	/* Identifies the campaign used with the map ID to look up the selected scenario */
 	long campaign_id;
 	/* Stores the map ID used to display and start the selected campaign level */
@@ -335,7 +365,7 @@ extern c_window_manager g_window_manager;
 /* globals.h finds the fields by their addresses in the original; this checks them against the class */
 #include "globals.h"
 CHECK_LAYOUT(offsetof(c_window_manager, requires_online_play) == 0x54d5a0 - 0x54d598 && offsetof(c_window_manager, shell_mode) == 0x54d5a8 - 0x54d598 &&
-	offsetof(c_window_manager, depth_range) == 0x54d5ac - 0x54d598 && offsetof(c_window_manager, m20) == 0x54d5b8 - 0x54d598 &&
+	offsetof(c_window_manager, depth_range) == 0x54d5ac - 0x54d598 && offsetof(c_window_manager, time_milliseconds) == 0x54d5b8 - 0x54d598 &&
 	offsetof(c_window_manager, profile_edit) == 0x54e5d0 - 0x54d598 && offsetof(c_window_manager, is_campaign_resume_requested) == 0x54e7cc - 0x54d598 &&
 	offsetof(c_window_manager, was_campaign_chosen) == 0x54e7cd - 0x54d598 && offsetof(c_window_manager, music_and_content_status) == 0x54e7f4 - 0x54d598);
 #endif
@@ -447,7 +477,7 @@ public:
 
 /* Passes an event to the focused widget or its nearest ancestor that takes the user's input, and tells
    whether it was handled. While the window cannot accept input, every event counts as handled. */
-bool __fastcall window_channel_dispatch_event(c_window_channel *channel, s_event *event);
+bool __fastcall window_channel_dispatch_event(c_window_channel *channel, s_widget_event *event);
 
 /* Checks that the focus is in the current screen and that this screen is neither opening nor closing. */
 bool __fastcall window_channel_can_accept_input(c_window_channel *channel);

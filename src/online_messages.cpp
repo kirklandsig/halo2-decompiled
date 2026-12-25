@@ -28,7 +28,7 @@
 // Copies all of the user's received messages into entries, which must have room for k_maximum_messages.
 // The count that comes in is not looked at; it comes back as the number of messages, 0 without a logon.
 // @retail 0x8e750 standard
-void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entries, long *count)
+void __stdcall online_messages_enumerate(DWORD controller_index, s_online_message_entry *entries, long *count)
 {
 	XONLINE_MSG_SUMMARY summaries[k_maximum_messages];
 	DWORD summary_count;
@@ -37,7 +37,7 @@ void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entrie
 	if (online_logon_connected() && SUCCEEDED(XOnlineMessageEnumerate(controller_index, summaries, &summary_count)))
 	{
 		for (DWORD i = 0; i < summary_count; i++)
-			online_message_entry_from_summary((s_entry_source *)&summaries[i], &entries[i]);
+			online_message_entry_from_summary((s_online_message_service_summary *)&summaries[i], &entries[i]);
 		*count = summary_count;
 	}
 }
@@ -48,13 +48,13 @@ void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entrie
 bool online_messages_find_from(const XUID *sender, DWORD controller_index, long kind)
 {
 	bool result = false;
-	s_entry entries[k_maximum_messages];
+	s_online_message_entry entries[k_maximum_messages];
 	long count = k_maximum_messages;
 
 	online_messages_enumerate(controller_index, entries, &count);
 	for (long i = 0; i < count; i++)
 	{
-		s_entry *entry = &entries[i];
+		s_online_message_entry *entry = &entries[i];
 		if (*(ULONGLONG *)entry == sender->qwUserID &&
 			(kind == 1 || !TEST_FIELD_BIT(entry->flag_bits.is_friend_request)) &&
 			(kind == 2 || !TEST_FIELD_BIT(entry->flag_bits.is_clan_invite)) &&
@@ -72,7 +72,7 @@ bool online_messages_find_from(const XUID *sender, DWORD controller_index, long 
 bool online_messages_find_flagged_from(const XUID *sender, DWORD controller_index)
 {
 	bool result = false;
-	s_entry entries[k_maximum_messages];
+	s_online_message_entry entries[k_maximum_messages];
 	long count = k_maximum_messages;
 
 	online_messages_enumerate(controller_index, entries, &count);
@@ -97,7 +97,7 @@ void online_message_delete(DWORD controller_index, DWORD message_id, bool block_
 
 // Starts reading the contents of a message, which also marks it as read. Returns the task (type 38), or NONE.
 // @retail 0x8e950
-long online_message_details(DWORD controller_index, const s_entry *entry)
+long online_message_details(DWORD controller_index, const s_online_message_entry *entry)
 {
 	long task_index = online_task_new_if_logged_on();
 
@@ -232,13 +232,13 @@ void online_message_block_set_text(s_state_block *block, const wchar_t *text)
 // Attaches a voice recording: value210 is its size in bytes, value214 its address and value20c
 // its duration in milliseconds. Recordings of 0x499a bytes or more are ignored.
 // @retail 0x8ef60
-void online_message_block_set_values(s_state_block *block, long value210, long value214, long value20c)
+void online_message_block_set_voice(s_state_block *block, long voice_size, long voice_recording, long voice_duration)
 {
- if (0x499a > value210)
+ if (0x499a > voice_size)
  {
-  block->voice_recording = (long)value214;
-  block->voice_size = value210;
-  *(long *)block->voice_duration = value20c;
+  block->voice_recording = (long)voice_recording;
+  block->voice_size = voice_size;
+  *(long *)block->voice_duration = voice_duration;
  }
 }
 
@@ -360,20 +360,13 @@ void online_message_block_free(s_state_block *block)
 /* Sending a message block has three steps: create the service's message, set its properties, and send it as a
    friend request (kind 1), a clan invitation (2), a game invitation (3) or a plain message (4). */
 
-/* the clan of a player slot, which starts with the clan's id and name */
-#pragma pack(push, 2)
-struct s_message_team_identity
-{
-	XUID xuid;
-	wchar_t name[(0x6a2 - sizeof(XUID)) / sizeof(wchar_t)];
-};
-#pragma pack(pop)
+#include "local_clan_info.h"
 
 /* the part of a player slot (g_player_slots) that sending needs */
 struct s_message_player_slot
 {
 	byte unknown000[0x4e0];
-	s_message_team_identity identity;
+	s_local_clan_info identity;
 	byte unknownb82[0xc70 - 0xb82];
 };
 
@@ -390,7 +383,6 @@ struct s_message_task_screen
 	long task_index;
 };
 
-struct s_player_identity;
 
 /* Maps an online result to the string ID for the error dialog. */
 dword online_result_get_error_string(dword key);
@@ -398,10 +390,10 @@ dword online_result_get_error_string(dword key);
 #include "friends_and_clan_lists.h"
 
 /* clan_identity_cache_clear and online_task_screen_finish, written out here as the original inlines them */
-static inline void friend_request_clear(void)
+static inline void local_clan_clear(void)
 {
-	g_online_player_data.friend_request.valid = false;
-	memset(&g_online_player_data.friend_request.request, 0, sizeof(g_online_player_data.friend_request.request));
+	g_online_player_data.local_clan.valid = false;
+	memset(&g_online_player_data.local_clan.info, 0, sizeof(g_online_player_data.local_clan.info));
 }
 
 static inline void online_task_screen_finish_inline(c_online_task_screen *screen)
@@ -426,7 +418,7 @@ ULONGLONG online_message_block_get_context(long controller_index, s_state_block 
 		s_message_player_slot *slot = &message_player_slots()[controller_index];
 		if (slot->identity.xuid.qwUserID != 0)
 		{
-			s_message_team_identity identity = slot->identity;
+			s_local_clan_info identity = slot->identity;
 			context = identity.xuid.qwUserID;
 		}
 	}
@@ -493,7 +485,7 @@ void online_message_block_create(s_state_block *block, long controller_index)
 }
 
 /* The same lookup in several forms: the session id under which the online service lists the current session,
-   or null if it has none. network_session_interface_get_data_4999 does the same. Written this way to match
+   or null if it has none. network_session_interface_get_listing_id does the same. Written this way to match
    the original's code. */
 static inline s_long_pair *network_session_interface_get_data_4999_inline(void)
 {
@@ -576,7 +568,7 @@ void online_message_block_set_properties(s_state_block *block, long controller_i
 {
 	wchar_t *text = (wchar_t *)&block->message_text;
 	DWORD value;
-	s_message_team_identity identity;
+	s_local_clan_info identity;
 
 	if (wcslen(text) > 0)
 	{
@@ -604,7 +596,7 @@ void online_message_block_set_properties(s_state_block *block, long controller_i
 	}
 	else if (block->message_kind == 2)
 	{
-		if (player_slot_get_identity(controller_index, (s_player_identity *)&identity))
+		if (player_slot_get_clan(controller_index, (s_local_clan_info *)&identity))
 		{
 			long name_length = wcslen(identity.name);
 			long name_size = (name_length + 1) * sizeof(wchar_t);
@@ -670,7 +662,7 @@ HRESULT online_message_block_send_team_recruit(s_state_block *block, long contro
 		s_message_player_slot *slot = &message_player_slots()[controller_index];
 		if (slot->identity.xuid.qwUserID != 0)
 		{
-			s_message_team_identity identity = slot->identity;
+			s_local_clan_info identity = slot->identity;
 			bool by_xuid = true;
 			XONLINE_TEAM_MEMBER_PROPERTIES properties;
 
@@ -787,7 +779,7 @@ void __stdcall online_message_block_send_finished(c_online_task_screen *screen)
 	}
 	s_state_block *block = view->block;
 	if (block && block->message_kind == 2)
-		friend_request_clear();
+		local_clan_clear();
 	online_message_block_free(block);
 	online_task_screen_finish_inline((c_online_task_screen *)view);
 	if (has_failed && error != 0x90)
@@ -808,7 +800,7 @@ void online_message_block_send(s_state_block *block, long controller_index, cons
 		break;
 	case 3:
 		{
-			s_long_pair *session_id = network_session_interface_get_data_4999();
+			s_long_pair *session_id = network_session_interface_get_listing_id();
 			result = online_message_block_send_game_invite(controller_index, session_id, block, recipients, recipient_count);
 		}
 		break;
