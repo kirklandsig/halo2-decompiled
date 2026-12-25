@@ -5,7 +5,9 @@
    test's state and compare (the rasteriser weighs the depth,
    graphics_raster.c) and the blend with the target's pixel. This is the plain
    way: graphics_plan.c does the same for several pixels at once, and is held
-   against it.
+   against it. A draw the drawing backend does not take comes here too
+   (graphics_target.c), and the backend's shaders do the same arithmetic
+   (graphics_shader_*.c).
 
    What the game's code shows:
    - The loading text (text_draw_characters through interface_quad_set_material) sets its font
@@ -91,7 +93,7 @@ struct port_pixel_unread port_pixel_unread;
 
 /* ---- the same numbers in fewer steps ---- */
 
-/* (the largest whole number not above x is graphics.h's port_floorf) */
+/* (the largest whole number not above x is graphics_pixel.h's port_floorf) */
 
 /* a channel of n + 1 steps to its value: the division by n, once for
    each step (the same single-precision division, so the same values) */
@@ -224,14 +226,12 @@ DWORD port_swizzle3(DWORD x, DWORD y, DWORD z, DWORD width, DWORD height, DWORD 
    public block formats give it */
 static void port_block_texel(struct port_sampler const *s, DWORD x, DWORD y, float out[4])
 {
-	DWORD blocks_across = (s->width + 3) / 4;
 	DWORD block_bytes = s->kind == PORT_TEXEL_DXT1 ? 8 : 16;
 	BYTE const *block = s->bits + (y / 4) * s->pitch + (x / 4) * block_bytes;
 	BYTE const *colors = s->kind == PORT_TEXEL_DXT1 ? block : block + 8;
 	unsigned c0 = colors[0] | (colors[1] << 8), c1 = colors[2] | (colors[3] << 8);
 	unsigned index = (colors[4 + (y & 3)] >> (2 * (x & 3))) & 3;
 	unsigned a[3], b[3], rgb[3], alpha = 255, i;
-	(void)blocks_across;
 	port_565(c0, a);
 	port_565(c1, b);
 	for (i = 0; i < 3; i++)
@@ -692,15 +692,11 @@ static struct port_level_chain const *port_level_chain_of(struct D3DPixelContain
    here takes the same steps: one pixel (port_spread_of: port_pixel_shade
    and the plan's reads), and four or eight side by side (PORT_W(lods),
    PORT_W(spread)). port/speed/host/spread_test.c holds them against the
-   rule in double. HALO2_PORT_PIXEL_SPREAD=0: one read (for a comparison).
-
-   graphics.h's sampler has no field for the count: it goes in the word of
-   the shadow compare, which nothing reads for a texture that is no depth
-   texture (port_sampler_most is the one place that knows). */
+   rule in double. HALO2_PORT_PIXEL_SPREAD=0: one read (for a comparison). */
 #define PORT_FILTER_SPREAD 3
 
 /* read I's place along the step for a count of N ([I][N]), and one over it */
-float const __attribute__((aligned(32))) port_spread_at[PORT_SPREAD_MOST][8] = {
+float const __attribute__((aligned(32))) port_spread_at[PORT_SPREAD_READS][8] = {
 	{ 0.0f, 0.0f, -1.0f / 6.0f, -0.25f, -0.3f, 0.0f, 0.0f, 0.0f },
 	{ 0.0f, 0.0f, 1.0f / 6.0f, 0.0f, -0.1f, 0.0f, 0.0f, 0.0f },
 	{ 0.0f, 0.0f, 0.0f, 0.25f, 0.1f, 0.0f, 0.0f, 0.0f },
@@ -729,7 +725,7 @@ int port_pixel_spread_together(void)
 	return port_pixel_together_value;
 }
 
-static void port_sampler_most_set(struct port_sampler *s, DWORD most)
+static void port_sampler_spread_set(struct port_sampler *s, DWORD most)
 {
 	if (port_pixel_spread_value < 0)
 	{
@@ -737,7 +733,7 @@ static void port_sampler_most_set(struct port_sampler *s, DWORD most)
 		port_pixel_spread_value = !(asked && strcmp(asked, "0") == 0);
 	}
 	if (s->kind != PORT_TEXEL_DEPTH24 && port_pixel_spread_value)
-		s->shadow_function = most < PORT_SPREAD_MOST ? most : PORT_SPREAD_MOST;
+		s->spread = most < PORT_SPREAD_READS ? most : PORT_SPREAD_READS;
 }
 
 /* the stages (a bit each) whose pixels may take several reads: flat
@@ -749,7 +745,7 @@ unsigned port_pixel_spreads(struct port_pixel_state const *state)
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
 		struct port_sampler const *s = &state->samplers[stage];
-		if (state->texture_modes[stage] == 1 && s->on && !s->cube && !s->volume && port_sampler_most(s) > 1)
+		if (state->texture_modes[stage] == 1 && s->on && !s->cube && !s->volume && port_sampler_spread(s) > 1)
 			spreads |= 1u << stage;
 	}
 	return spreads;
@@ -836,7 +832,7 @@ static void port_sampler_setup_filters(struct port_sampler *s, DWORD stage, unsi
 	if (s->min_filter > D3DTEXF_LINEAR)
 	{
 		if (s->min_filter == PORT_FILTER_SPREAD)
-			port_sampler_most_set(s, D3D__TextureState[stage][D3DTSS_MAXANISOTROPY]);
+			port_sampler_spread_set(s, D3D__TextureState[stage][D3DTSS_MAXANISOTROPY]);
 		s->min_filter = D3DTEXF_LINEAR;
 	}
 	s->border = D3D__TextureState[stage][D3DTSS_BORDERCOLOR];
@@ -1162,29 +1158,6 @@ void port_pixel_kind_counts(unsigned long counts[7])
 	counts[4] = port_pixel_counts.volume_as_cube;
 	counts[5] = port_pixel_counts.shadow_draws;
 	counts[6] = port_pixel_counts.shadow_lookups;
-}
-
-int port_pixel_mode_looks_up(DWORD mode)
-{
-	return mode == 3 || mode == 9 || mode == 11 || mode == 12;
-}
-
-DWORD port_pixel_lookup_needs(DWORD const modes[PORT_TEXTURE_STAGES], DWORD reads)
-{
-	DWORD needs = 0, stage;
-	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-	{
-		if (!(reads & (1u << stage)))
-			continue;
-		switch (modes[stage])
-		{
-		case 3: needs |= 1u << stage; break;
-		case 9: needs |= 6u; break;
-		case 11: case 12: needs |= 14u; break;
-		default: break;
-		}
-	}
-	return needs;
 }
 
 /* ---- the draw's state ---- */
@@ -2016,7 +1989,7 @@ void port_sample_volume(struct port_pixel_state const *state, struct port_sample
 /* a cube map at a direction, as the public cube map rules give it: the
    face is the direction's largest part and its sign (the faces in the
    order +x, -x, +y, -y, +z, -z, D3DCUBEMAP_FACES' numbers 0 to 5:
-   function_1d7d0's face loop locks them in that order); the other two
+   placeholder_textures_create's face loop locks them in that order); the other two
    parts over the largest give the place on the face, from -1 to 1, which
    becomes 0 to 1 across the face (graphics_lod.h's cube_place, which the
    drawing backend's shader takes too). Within a face the texels are read
@@ -2250,7 +2223,7 @@ void port_sample_flat(struct port_pixel_state const *state, struct port_sampler 
 	float v, float out[4])
 {
 	float numbers[8], lod, step[2], sum[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, next[4];
-	DWORD most = s->cube || s->volume ? 1 : port_sampler_most(s);
+	DWORD most = s->cube || s->volume ? 1 : port_sampler_spread(s);
 	unsigned count, i;
 	int c;
 	if (most < 2)
@@ -2703,7 +2676,7 @@ float port_log2(float x)
 	exponent = (float)((int32_t)((bits >> 23) & 0xffu) - 127);
 	mantissa_bits = (bits & 0x7fffffu) | 0x3f800000u;
 	memcpy(&m, &mantissa_bits, sizeof(m));
-	/* log2(m) for m in [1, 2), by the polynomial (graphics.h) */
+	/* log2(m) for m in [1, 2), by the polynomial (graphics_pixel.h) */
 	x1 = m - 1.0f;
 	p = PORT_LOG2_P6;
 	p = p * x1 + PORT_LOG2_P5;

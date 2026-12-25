@@ -721,10 +721,43 @@ static void port_path_put(struct port_text *text, const char *value)
 	port_text_put(text, value);
 }
 
-/* one NAME = value line */
+/* the log's line about a setting: its name and WORDS */
+static void port_complain_of(int number, const char *name, const char *words)
+{
+	struct port_text text = {NULL, 0, 0, 0};
+	port_text_put(&text, name);
+	port_text_put(&text, words);
+	if (!text.failed)
+		port_complain(number, text.data);
+	free(text.data);
+}
+
+/* the same for a value that the setting does not take: what it takes, and what
+   counts now */
+static void port_complain_of_value(int number, const char *name, const struct port_setting_row *row, const struct port_text *value)
+{
+	struct port_text words = {NULL, 0, 0, 0};
+	/* (an address with a slip in it is still the player's: a report would not
+	   know it for one) */
+	if (!port_takes_address(row))
+	{
+		port_text_put(&words, " = ");
+		port_text_add(&words, value->data, value->length > 200 ? 200 : value->length);
+	}
+	port_text_put(&words, " cannot be used: it takes ");
+	port_takes_words(&words, row->takes);
+	port_text_put(&words, *row->usual ? ". The game's own value counts, " : ". The game's own choice counts");
+	port_text_put(&words, row->usual);
+	if (!words.failed)
+		port_complain_of(number, name, words.data);
+	free(words.data);
+}
+
+/* one NAME = value line. One whose value cannot be used counts as well, with
+   no value: an earlier line of that name does not come back */
 static void port_setting_take(const struct port_line *line, int number)
 {
-	struct port_text value = {NULL, 0, 0, 0}, words = {NULL, 0, 0, 0}, whole = {NULL, 0, 0, 0};
+	struct port_text value = {NULL, 0, 0, 0}, whole = {NULL, 0, 0, 0};
 	const struct port_setting_row *row = NULL;
 	struct port_setting_value *entry;
 	char name[64], *letters = NULL;
@@ -734,38 +767,18 @@ static void port_setting_take(const struct port_line *line, int number)
 		row = port_setting_row(name, &in_file);
 	if (!row || !in_file)
 	{
-		port_text_put(&words, name);
-		port_text_put(&words, row ? " is for work on the port and counts in the environment alone, not in this file" :
+		port_complain_of(number, name, row ? " is for work on the port and counts in the environment alone, not in this file" :
 			" is no setting of this version of the game: mend the name, or take the line out");
-		if (!words.failed)
-			port_complain(number, words.data);
-		free(words.data);
 		return;
 	}
 	port_text_add(&value, line->value, line->value_length);
 	if (value.failed)
 		return;
 	if (value.length)
-		good = port_takes(row->takes, value.data);
-	if (value.length && !good)
 	{
-		port_text_put(&words, name);
-		/* (an address with a slip in it is still the player's: a report
-		   would not know it for one) */
-		if (!port_takes_address(row))
-		{
-			port_text_put(&words, " = ");
-			port_text_add(&words, value.data, value.length > 200 ? 200 : value.length);
-		}
-		port_text_put(&words, " cannot be used: it takes ");
-		port_takes_words(&words, row->takes);
-		if (*row->usual)
-		{
-			port_text_put(&words, ". The game's own value counts, ");
-			port_text_put(&words, row->usual);
-		}
-		else
-			port_text_put(&words, ". The game's own choice counts");
+		good = port_takes(row->takes, value.data);
+		if (!good)
+			port_complain_of_value(number, name, row, &value);
 	}
 	if (good == 2)
 		port_path_put(&whole, value.data);
@@ -777,15 +790,12 @@ static void port_setting_take(const struct port_line *line, int number)
 	if (good && !whole.failed && !(letters = port_host_from_utf8(whole.data)))
 	{
 		good = 0;
-		port_text_put(&words, name);
-		port_text_put(&words, " has letters that cannot be read: the file has to be saved as UTF-8");
+		port_complain_of(number, name, " has letters that cannot be read: the file has to be saved as UTF-8");
 	}
 #else
 	if (good && !whole.failed)
 		letters = strdup(whole.data);
 #endif
-	if (words.length && !words.failed)
-		port_complain(number, words.data);
 	entry = port_value_new(name, strlen(name), good ? letters : NULL);
 	if (entry)
 	{
@@ -795,7 +805,6 @@ static void port_setting_take(const struct port_line *line, int number)
 	free(letters);
 	free(value.data);
 	free(whole.data);
-	free(words.data);
 }
 
 /* every line's setting; the last line of a name is the first in the list */

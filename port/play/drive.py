@@ -40,7 +40,7 @@ from driver.shooting import Shooting  # noqa: E402
 from driver.steps import Steps  # noqa: E402
 from driver.view import View  # noqa: E402
 from driver.walk import Walk  # noqa: E402
-from driver.watches import HELD, POOL, WATCHES, charged, magazine_specs, rounds, triple, weapon_specs  # noqa: E402
+from driver.watches import HELD, POOL, VOLUMES, WATCHES, charged, magazine_specs, rounds, triple, weapon_specs  # noqa: E402
 from driver.weapons import Weapons  # noqa: E402
 from driver.levels.level2 import Level2  # noqa: E402
 from driver.levels.level3 import Level3  # noqa: E402
@@ -144,7 +144,7 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
             return None
 
     def rounds_now(self, reads, blade):
-        """watches.rounds, looked up here: port/winplay/arms.py puts a count of its own in its place."""
+        """watches.rounds, looked up here: port/winplay's rule for the weapons puts a count of its own in its place."""
         return rounds(reads, blade)
 
     def menus(self, seconds, tick, reads):
@@ -161,7 +161,7 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         s["seat"] = self.seated(reads)
         if s["seat"]:
             pos = s["seat"]["place"]        # (a seated unit's own place is one in its vehicle)
-        count = reads.get(watches.VOLUMES)
+        count = reads.get(VOLUMES)
         self.status(seconds, tick, count, pos)
         if not self.pass_film(seconds, reads) and self.o["menus"] and not s.get("menus_done"):
             self.menus(seconds, tick, reads)

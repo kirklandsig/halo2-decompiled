@@ -260,6 +260,11 @@ class WindowsLink:
                 "with %d (%s goes on)" % (len(self.lacking), plural(len(self.lacking)), ", ".join(
                     bare_name(plain.get(l.name, l.name)) for l in self.lacking), MISSING_STATUS, MISSING_FLAG)
 
+    def why_not_made(self, image):
+        """A program the linker did not make, with the names that stand in its way."""
+        twice = [bare_name(self.plain.get(name, name)) for name in sorted(image.twice)]
+        return image.file.name + (" (defined twice: %s)" % ", ".join(twice[:3]) if twice else "")
+
     def image_words(self, image):
         counts = collections.Counter(r.group for r, libraries in self.rows if image.library in libraries)
         yield "  %s.dll: %s; %d names missing (%s); %d defined twice%s; %s" % (
@@ -332,11 +337,13 @@ def link_windows(link):
         for stale in (link.out / "windows").glob("image-*.exe"):
             stale.unlink()
         link.tell("windows", "windows link: not made: " + refused)
+        link.windows_not_made = ["any Windows program"]
         return
     windows = None
     try:
         windows = WindowsLink(link)
         windows.make()
+        link.windows_not_made = [windows.why_not_made(image) for image in windows.images if not image.file.exists()]
         link.tell("windows", *windows.words())
         link.tell("windows", *("  " + line for line in compare_programs(link, windows.files.pairs)))
         if link.args.windows_run:
@@ -344,6 +351,7 @@ def link_windows(link):
             link.tell("windows", *(["  windows run: not made: " + why_not] if why_not else run_windows_program(windows)))
     except NotMade as e:
         link.tell("windows", *e.lines)
+        link.windows_not_made = ["any Windows program"]
     finally:
         if windows is not None and windows.out.exists():
             windows.files.write_log()

@@ -8,7 +8,7 @@
    - its textures as images: every level of each, a cube map as six flat layers, a volume's slices as
      layers. The texels are the ones the software path's reader gives (port_sampler_decode);
    - one sampler for every stage (the nearest texel, the edges clamped): the shader fetches each texel
-     whole and does the filter, the address modes and the border colour itself (graphics_shader.c). It
+     whole and does the filter, the address modes and the border colour itself (graphics_shader_texture.c). It
      reads at the level of detail the software path works out, not at the card's own;
    - its constants (the program's, the fog colour, the coordinate scales, the alpha reference, the depth
      clip planes) in a uniform slot of its own;
@@ -32,7 +32,7 @@
 #define PORT_VULKAN_TEXTURE_BYTES_PROCESSOR (384u << 20)
 #define PORT_VULKAN_STAGING_BYTES (32u << 20)    /* the ring the textures' texels pass through */
 #define PORT_VULKAN_UNIFORM_SLOTS 4096           /* draws between two waits for the host device (with the corners' room) */
-#define PORT_VULKAN_UNIFORM_SLOT 1024            /* 54 vectors of four floats (graphics_shader.c) and 8 of the
+#define PORT_VULKAN_UNIFORM_SLOT 1024            /* 51 vectors of four floats (graphics_shader.h) and 8 of the
                                                     stipple pattern's rows, rounded up to 256 bytes, the
                                                     largest alignment a host may ask of a slot */
 #define PORT_VULKAN_PIPELINES 4096
@@ -44,7 +44,7 @@
 #define PORT_VULKAN_TRIANGLE_FLOATS PORT_PIXEL_TRIANGLE_FLOATS
 #if PORT_PIXEL_CORNER_FLOATS % 4 || PORT_PIXEL_RECORD_FLOATS % 4 || \
 	PORT_PIXEL_RECORD_Z_PLANE + 4 > PORT_PIXEL_RECORD_FLOATS
-#error "a pixel stage triangle's floats are not graphics.h's"
+#error "a pixel stage triangle's floats are not graphics_shader.h's"
 #endif
 
 struct port_vulkan_texture
@@ -191,7 +191,7 @@ static size_t port_vk_texture_staging_used;
    once the card has finished the commands that read the slot before. The two buffers' descriptors
    never change for a slot and are written when the set is made; the textures and the attachments a
    draw reads are written at every draw. A binding a draw does not write keeps what an earlier draw
-   wrote, and no shader reads one: graphics_shader.c declares a sampler for the stages a shape reads
+   wrote, and no shader reads one: graphics_shader_fragment.c declares a sampler for the stages a shape reads
    alone */
 static VkDescriptorSet port_vk_slot_sets[PORT_VULKAN_SUBMITS][PORT_VULKAN_UNIFORM_SLOTS];
 

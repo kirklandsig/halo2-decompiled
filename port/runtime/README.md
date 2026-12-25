@@ -64,7 +64,7 @@ test's own. To start a test by hand, put a file named `a test may write here.txt
 | Test | What it tries |
 | --- | --- |
 | `clock_threads_test.cpp`, `times_test.cpp`, `time_stamp_test.cpp` | the clock, threads, mutexes, semaphores, waits; the file times; the processor's counter as the game reads it |
-| `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, two handles on one file, the flushes and the length of a map's copy, times to 100 ns; a user Windows names no folder for; the game's file code |
+| `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, names in another case, two handles on one file, the flushes and the length of a map's copy, times to 100 ns; a user Windows names no folder for; the game's file code |
 | `memory_test.cpp` | blocks, the physical memory, one block at two addresses, written code |
 | `places_test.cpp` | something put into a fixed place before the program's first instruction |
 | `console_test.cpp` | settings, saved games, two copies at one save, signatures, launching |
@@ -77,8 +77,9 @@ test's own. To start a test by hand, put a file named `a test may write here.txt
 | `player_test.cpp` | Linux: a start with no terminal, the log, the messages, the folder of the saves |
 | `input_test.cpp`, `game_input_test.cpp` | the four ports, taps between two reads, rumble; the game's input code |
 | `gamepad_test.cpp`, `gamepad_map_test.cpp`, `gamepad_twice_test.cpp` | stand-in Linux devices, maps, ports and a pad that a program shows twice |
-| `gamepad_kinds_test.cpp` | Linux: every button, stick and trigger of nine kinds of pad, most with numbers of their own; a pad that has not spoken yet; a keyboard that claims a pad's button |
-| `gamepad_windows_test.cpp` | stand-ins for the Windows library, joystick maps, pads of other makers and a wheel, and the reports of PlayStation pads, their adapter and the Switch Pro Controller: its start, silent, busy and duplicate pads, stick and trigger ranges, and stopping the motors |
+| `gamepad_halves_test.cpp` | Linux: a gamepad in two halves: each button and stick, one half alone, one that goes and comes back, two such gamepads |
+| `gamepad_kinds_test.cpp` | Linux: every button, stick and trigger of thirteen kinds of pad, most with numbers of their own, some with a line in a made-up window library; a pad that has not spoken yet; a keyboard that claims a pad's button |
+| `gamepad_windows_test.cpp` | stand-ins for the Windows library, joystick maps, pads of other makers and a wheel, and the reports of PlayStation pads, their adapter and the Switch Pro Controller: its start and its lamps, silent, busy and duplicate pads, stick and trigger ranges, and stopping the motors. Its parts are the `gamepad_windows_test_*.h` beside it |
 | `gamepad_range_test.cpp` | Linux: five kinds of pad at every place of their sticks and triggers, through the game's own dead zone and stick shaping, held against the console's pad |
 | `gamepad_script_test.cpp` | the scripted gamepad |
 | `sse_fixup_test.cpp`, `linux/sse_refused_test.c` | every form of an aligned move, every packed instruction against the processor's own; a stack overflow; the interrupt, and an end that never finishes; a system that refuses the calls the fix-up reads memory with |
@@ -133,7 +134,8 @@ Files with no game name of their own:
 
 | File | What it is |
 | --- | --- |
-| `gamepad_evdev.c`, `gamepad_windows.c`, `gamepad_windows_maps.c`, `gamepad_maps.h` | the gamepad backends of Linux and Windows, and their maps |
+| `gamepad_evdev.c` and the files whose names begin with it | the gamepad backend of Linux; the comment at its top says which file does what |
+| `gamepad_windows.c`, `gamepad_windows_maps.c`, `gamepad_maps.h` | the gamepad backend of Windows, the pads it reads by a map, and how both systems read a map's line |
 | `gamepad_reports.c`, `gamepad_playstation.c`, `gamepad_nintendo.c` | Windows: the pads read by their own reports, and what each kind's say |
 | `gamepad_script.c` | the scripted gamepad |
 | `drives.c` | what is wrong with the drives' folders, in words; the lock against a second copy |
@@ -251,8 +253,7 @@ closes files and searches alike.
 
 ## Console paths
 
-The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `t:\`, `n:\sgf`,
-`u:\` for saves):
+The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `t:\`, `n:\sgf`, `u:\` for saves):
 
 | Console path | Host path |
 | --- | --- |
@@ -261,88 +262,87 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `
 | drive `X:` | `<root>/x`, or `$HALO2_PORT_DRIVE_X` |
 | a path with no drive | on `d:`, the title's own drive |
 | `\`, `.` and `..` | `/`; dropped; one level up, never above the drive's folder |
-| a name that is not there as it is written | the name in that folder that matches it without regard to case |
+| a name that is not there as it is written | on Linux the name in that folder that matches it without regard to case; the folder's list serves for a second, since the game asks for 28 missing names in a row at each start. Windows finds it itself |
 | an empty path | nothing: a path that is not found |
 
 - `linux/play.sh` and `linux/check-pc.sh` have the same rule for the root; change all three.
-- A folder that cannot be listed (no right to read it, no room for another open file) fails with
-  that error, and not as a missing file.
-- A drive's folder is made the first time a path on it is used, but for two: one that
-  `HALO2_PORT_DRIVE_D` names, which is the player's own copy of the game, and one that was there
-  while the program ran and has gone (its disk was pulled out).
-- **The copies of the maps stay from start to start**, but for two kinds, which lose their header (with another
-  length the game would delete the copies after it too). The menu's (`port_menu_copy_empty`), as a real console's
-  opening shows: with no copy, menu and music fade in after the film; with one, unseen behind it. And one whose
-  header is not that of the player's own map (`port_copies_compare`): the game knows a copy by its path alone, and
-  after a change to another language's files would call the disc dirty. Whether a console keeps any is not known.
+- A folder that cannot be listed (no right to read it, no room for another open file) fails with that error, and not
+  as a missing file.
+- A drive's folder is made the first time a path on it is used, but for two: one that `HALO2_PORT_DRIVE_D` names,
+  which is the player's own copy of the game, and one that was there while the program ran and has gone (its disk was
+  pulled out).
+- **The copies of the maps stay from start to start**, but for two kinds, which lose their header (with another length
+  the game would delete the copies after it too). The menu's (`port_menu_copy_empty`), as a real console's opening
+  shows: with no copy, menu and music fade in after the film; with one, unseen behind it. And one whose header is not
+  that of the player's own map (`port_copies_compare`): the game knows a copy by its path alone, and after a change to
+  another language's files would call the disc dirty. Whether a console keeps any is not known.
 - **The copies' full length**, 1.5 GB in all, is given before the first picture. A FAT stick writes it out as zeros,
-  and Windows takes its room at once. On such a stick, and on Windows with less room than that, the runtime keeps
-  the length itself (`port_copy_promise` in `files.c`): each file is as long as what was written to it.
-- **The copies go to the disk as they are written**, as on the console: a thread of the runtime's
-  (`port_flusher` in `files.c`) flushes a file the game opened unbuffered, 4 MB and more at a time. The
-  game has one thread for files, textures and sounds alike. It waits 0.15 s at most for such a flush, and
-  not for the next four where that was too short: another program keeps the disk busy. It waits for the
-  disk at a copy's end and from 32 MB behind. A flush that fails is a later write's failure, so no copy
-  with a lost piece gets the header that calls it whole, and one cut off, also by the power, is made again.
+  and Windows takes its room at once. On such a stick, and on Windows with less room than that, the runtime keeps the
+  length itself (`port_copy_promise` in `files.c`): each file is as long as what was written to it.
+- **The copies go to the disk as they are written**, as on the console: a thread of the runtime's (`port_flusher` in
+  `files.c`) flushes a file the game opened unbuffered, 4 MB and more at a time. The game has one thread for files,
+  textures and sounds alike. It waits 0.15 s at most for such a flush, and not for the next four where that was too
+  short: another program keeps the disk busy. It waits for the disk at a copy's end and from 32 MB behind. A flush
+  that fails is a later write's failure, so no copy with a lost piece gets the header that calls it whole, and one cut
+  off, also by the power, is made again.
 
 ## Saved games
 
-A save is a folder of `u:` named by 8 hex digits, with its display name in `savename.port` beside
-the game's own files. A new save takes the first free number, and a search gives them in the order
-of their folders' names, so the game lists the profiles in one order on every system.
+A save is a folder of `u:` named by 8 hex digits, with its display name in `savename.port` beside the game's own
+files. A new save takes the first free number, and a search gives them in the order of their folders' names, so the
+game lists the profiles in one order on every system.
 
-- **Whole or not at all.** The game writes a save's file over the old one. The runtime gives it a file beside
-  that (`NAME.port-new-NUMBER`), puts it on the disk as the game closes it, and renames it to `NAME.port-whole`,
-  from where on it is the save, and then to `NAME`. So a crash, a program ended in the task list or a power cut
-  leaves the save before or the new one, and once the game was told that a save is done, that one. A name another
-  program holds is tried again for a second. Then the file is copied over the old one, and stays beside it until
-  that is on the disk: a copy that was cut off is made again at the next start.
-- **A new name.** The game makes a new save, deletes the old one, and only then writes the new one's file. The
-  runtime keeps the old one, without its name (`savename.old-` and the new folder's number), until the new file
-  is whole. After an end in between the old save has its name back at the next start.
-- **A new save that cannot be made** (a full disk, no room for another open file) leaves nothing, and the game
-  says so. A delete takes the name first and finishes at the next start when it was cut off.
-- **A full disk.** The game does not say when a campaign could not be saved: its screen shows the same words. So
-  the runtime keeps the room for one more campaign beside the saves (`port~saves.room`, 4 MB) and gives it up
-  when a save finds none. The old save's room then takes its place. It never takes the 4.6 MB that the game
-  wants to find free as a player signs in, so a disk with 4.6 to 8.8 MB free has none. Where there is none and
-  the disk is full, a save is written over the old one in place: gathered in memory, and in one go as the game
-  closes it. Only an end in that write costs the save.
+- **Whole or not at all.** The game writes a save's file over the old one. The runtime gives it a file beside that
+  (`NAME.port-new-NUMBER`), puts it on the disk as the game closes it, and renames it to `NAME.port-whole`, from where
+  on it is the save, and then to `NAME`. So a crash, a program ended in the task list or a power cut leaves the save
+  before or the new one, and once the game was told that a save is done, that one. A name another program holds is
+  tried again for a second. Then the file is copied over the old one, and stays beside it until that is on the disk: a
+  copy that was cut off is made again at the next start.
+- **A new name.** The game makes a new save, deletes the old one, and only then writes the new one's file. The runtime
+  keeps the old one, without its name (`savename.old-` and the new folder's number), until the new file is whole.
+  After an end in between the old save has its name back at the next start.
+- **A new save that cannot be made** (a full disk, no room for another open file) leaves nothing, and the game says
+  so. A delete takes the name first and finishes at the next start when it was cut off.
+- **A full disk.** The game does not say when a campaign could not be saved: its screen shows the same words. So the
+  runtime keeps the room for one more campaign beside the saves (`port~saves.room`, 4 MB) and gives it up when a save
+  finds none. The old save's room then takes its place. It never takes the 4.6 MB that the game wants to find free as
+  a player signs in, so a disk with 4.6 to 8.8 MB free has none. Where there is none and the disk is full, a save is
+  written over the old one in place: gathered in memory, and in one go as the game closes it. Only an end in that
+  write costs the save.
 - **One call at a time.** Making, deleting and searching lock the folder against the program's other threads and
   against other programs. A lock held for longer than two seconds is not waited for any further.
-- **Leftovers.** A save that a program ended in the middle of making is not listed, and its name is free. The
-  start takes away each folder of `u:` that is named as a save, has not changed for a day and holds nothing of
-  the player's: a name, a picture, files that are empty or all zeros, or a new name's copy of another save's
-  campaign. (A day, since a folder kept the same on two PCs may get a save's name long before its files.)
-- **Downloaded content** is found, not downloaded: each folder in `content` on `t:` is one package
-  (a map pack: its maps with their `patch.lvl`), and its display name is the folder's name.
+- **Leftovers.** A save that a program ended in the middle of making is not listed, and its name is free. The start
+  takes away each folder of `u:` that is named as a save, has not changed for a day and holds nothing of the player's:
+  a name, a picture, files that are empty or all zeros, or a new name's copy of another save's campaign. (A day, since
+  a folder kept the same on two PCs may get a save's name long before its files.)
+- **Downloaded content** is found, not downloaded: each folder in `content` on `t:` is one package (a map pack: its
+  maps with their `patch.lvl`), and its display name is the folder's name.
 - **Signatures** are SHA-1 of a fixed prefix, the non-roamable flag and the data.
 
-A save whose bytes the disk itself has spoiled is listed, and the game calls it damaged and offers
-to delete it. One whose name is spoiled is not listed, and its files stay.
+A save whose bytes the disk itself has spoiled is listed, and the game calls it damaged and offers to delete it. One
+whose name is spoiled is not listed, and its files stay.
 
 ## The program's end
 
-- **A save under way is waited for** (`port_files_finish` in `files.c`): until no call that writes
-  one is running and none has ended in the last 250 ms. After one second no other thread may begin
-  a new one; after three the program ends whatever is under way, since Windows gives five after
-  its text window was closed, and the save before stays ("Saved games"). That holds for the
-  window's close, Ctrl+C and the game's own end.
+- **A save under way is waited for** (`port_files_finish` in `files.c`): until no call that writes one is running and
+  none has ended in the last 250 ms. After one second no other thread may begin a new one; after three the program
+  ends whatever is under way, since Windows gives five after its text window was closed, and the save before stays
+  ("Saved games"). That holds for the window's close, Ctrl+C and the game's own end.
 - **The motors stop**, on every way out ("Rumble").
-- **An end has 15 seconds.** A library that waits for a thread of its own would keep the program,
-  unseen, and with it its folders. So on Windows no library is told of the end (`port_end_process`
-  in `windows/start.c`). On Linux the program's own `exit` (`port/link/time_limit.c`) begins the limit, so
-  each end that goes through it has it, a closed terminal too. Past it the process ends and says so.
-- **The dashboard.** The port has none. When the game asks for it the program ends with status 0,
-  as the game does not go on after that call. One line says which page it wanted, and a second,
-  in a message too, tells the player what for and what to do instead (room for saves: next part).
+- **An end has 15 seconds.** A library that waits for a thread of its own would keep the program, unseen, and with it
+  its folders. So on Windows no library is told of the end (`port_end_process` in `windows/start.c`). On Linux the
+  program's own `exit` (`port/link/time_limit.c`) begins the limit, so each end that goes through it has it, a closed
+  terminal too. Past it the process ends and says so.
+- **The dashboard.** The port has none. When the game asks for it the program ends with status 0, as the game does not
+  go on after that call. One line says which page it wanted, and a second, in a message too, tells the player what for
+  and what to do instead (room for saves: next part).
 
 Exit statuses are in [port/README.md](../README.md), "When something fails".
 
 ## When a drive fails
 
-The game can mistake a full disk for a bad disc. `drives.c` gives the cause on lines beginning
-`port runtime: drives: `, in the Windows terminal or a Linux message when nobody reads the log.
+The game can mistake a full disk for a bad disc. `drives.c` gives the cause on lines beginning `port runtime: drives:`,
+in the Windows terminal or a Linux message when nobody reads the log.
 
 | What happens | What the game shows | The line says |
 | --- | --- | --- |
@@ -354,27 +354,25 @@ The game can mistake a full disk for a bad disc. `drives.c` gives the cause on l
 | the same page, for as many saves as the game can list (4,096) | the same | their number, and how to get rid of some |
 | another copy of the game has one of the folders | nothing: this copy ends with status 2 | which folder, and which setting gives this copy another one |
 
-Each reason is said once for the game's files (`d:`), once for the copies of the maps and the
-settings (`z:`, `n:`), and once for the rest, with what to do. A missing file is no fault.
-Reporting a failed file call leaves its result unchanged.
+Each reason is said once for the game's files (`d:`), once for the copies of the maps and the settings (`z:`, `n:`),
+and once for the rest, with what to do. A missing file is no fault. Reporting a failed file call leaves its result
+unchanged.
 
-**Room for the checkpoints.** The two files for a level's checkpoints have their room (4.2 MB each)
-from the game's start, as on the console, so a disk that fills up later costs none. The copies of
-the maps take theirs as they are written.
+**Room for the checkpoints.** The two files for a level's checkpoints have their room (4.2 MB each) from the game's
+start, as on the console, so a disk that fills up later costs none. The copies of the maps take theirs as they are
+written.
 
-**One copy per folder.** To protect maps and saves the game locks `z:`, `n:` and `u:` until exit.
-Linux locks the folder, Windows a hidden `port~saves.lock` file. A second copy waits three seconds
-for the first to finish, then ends. Give each copy its own `HALO2_PORT_ROOT`. A disk without
-folder locking cannot keep a second copy out.
+**One copy per folder.** To protect maps and saves the game locks `z:`, `n:` and `u:` until exit. Linux locks the
+folder, Windows a hidden `port~saves.lock` file. A second copy waits three seconds for the first to finish, then ends.
+Give each copy its own `HALO2_PORT_ROOT`. A disk without folder locking cannot keep a second copy out.
 
-At the start `port_drives_start` also writes a small file in each of the three and takes it away
-again. With `HALO2_PORT_DATA_CHECK` set the look is made before the one at the player's files, and
-makes no folder.
+At the start `port_drives_start` also writes a small file in each of the three and takes it away again. With
+`HALO2_PORT_DATA_CHECK` set the look is made before the one at the player's files, and makes no folder.
 
 ## The fixed places
 
-The port needs three ranges at addresses it cannot choose, since the game's own code has them
-(`host_memory.h`). Everything else goes where the host puts it.
+The port needs three ranges at addresses it cannot choose, since the game's own code has them (`host_memory.h`).
+Everything else goes where the host puts it.
 
 | What | Linux | Windows (64 KB units) |
 | --- | --- | --- |
@@ -382,57 +380,52 @@ The port needs three ranges at addresses it cannot choose, since the game's own 
 | the graphics memory | 0x83145000 to 0x84000000 | 0x83140000 to 0x84000000, with the game's last 0x5000 bytes |
 | the graphics memory's second view | 0xf3145000 to 0xf4000000 | 0xf3140000 to 0xf4000000 |
 
-The runtime holds them, with nothing behind them, before the program runs. A library
-may sit in one already (about 1 start in 14 on Linux and 1 in 11 under Wine). Nothing can move it,
-so **the program starts again by itself**, 20 times at most:
+The runtime holds them, with nothing behind them, before the program runs. A library may sit in one already (about 1
+start in 14 on Linux and 1 in 11 under Wine). Nothing can move it, so **the program starts again by itself**, 20 times
+at most:
 
-- **Linux** (`places_linux.c`): the same process runs the program anew, first with the address
-  randomisation off, then with a new layout each time. Nothing is said.
-- **Windows** (`places_windows.c`): a new process of the same program is made stopped, its places
-  are reserved from outside, and only then it goes on. The first process waits and ends with the
-  second one's status; to Ctrl+C, the text window's close and whoever started them the two are one
-  program. One line says what sat there.
+- **Linux** (`places_linux.c`): the same process runs the program anew, first with the address randomisation off, then
+  with a new layout each time. Nothing is said.
+- **Windows** (`places_windows.c`): a new process of the same program is made stopped, its places are reserved from
+  outside, and only then it goes on. The first process waits and ends with the second one's status; to Ctrl+C, the
+  text window's close and whoever started them the two are one program. One line says what sat there.
 
-**When no start helps** the program goes on, since a test may not need the place; the game's first
-call for its memory then says what sits there and ends with status 2. In 5,000 starts on Linux and
-1,200 under Wine that never happened. A 32-bit Windows has no such addresses, and the runtime says
-so. `check-pc.exe` makes ten of these starts; what else only a real Windows PC can show of them is
-in [port/README.md](../README.md), "What only a Windows PC can show".
+**When no start helps** the program goes on, since a test may not need the place; the game's first call for its memory
+then says what sits there and ends with status 2. In 5,000 starts on Linux and 1,200 under Wine that never happened. A
+32-bit Windows has no such addresses, and the runtime says so. `check-pc.exe` makes ten of these starts; what else
+only a real Windows PC can show of them is in [port/README.md](../README.md), "What only a Windows PC can show".
 
 ## Memory the game asks for without an address
 
-`VirtualAlloc` with no address gives memory below 0x80000000 while there is room. The game counts
-on it: the allocator of its caches (`src/physical_memory.cpp`) compares an address as a signed
-number, so with a higher one every request of its highest kind was refused, and no animation was
-loaded ahead. Windows gives low addresses by itself. On Linux `port_pages_low` picks the place,
-from the top down to 0x10000000 and then from the top again.
+`VirtualAlloc` with no address gives memory below 0x80000000 while there is room. The game counts on it: the allocator
+of its caches (`src/physical_memory.cpp`) compares an address as a signed number, so with a higher one every request
+of its highest kind was refused, and no animation was loaded ahead. Windows gives low addresses by itself. On Linux
+`port_pages_low` picks the place, from the top down to 0x10000000 and then from the top again.
 
 ## One block at two addresses (the graphics memory)
 
-The game reads a graphics resource at its physical address | 0x80000000 and locked bits at |
-0xf0000000, so one block must be seen at 0x83145000 and at 0xf3145000. The graphics folder calls
-`port_host_map_twin` from a start-up function, after the runtime has the places (constructor
-priority 101) and before the game's constructors (102).
+The game reads a graphics resource at its physical address | 0x80000000 and locked bits at | 0xf0000000, so one block
+must be seen at 0x83145000 and at 0xf3145000. The graphics folder calls `port_host_map_twin` from a start-up function,
+after the runtime has the places (constructor priority 101) and before the game's constructors (102).
 
 - **Linux:** an in-memory file, mapped shared at each address.
-- **Windows:** a section of the page file's memory and two views. A view starts at a multiple of
-  64 KB, so the block begins at 0x83140000 and takes the game's last 0x5000 bytes with it: they
-  have no access until the game's XPhysicalAlloc makes them its own. For that the runtime reserves
-  the game's memory in two parts there.
+- **Windows:** a section of the page file's memory and two views. A view starts at a multiple of 64 KB, so the block
+  begins at 0x83140000 and takes the game's last 0x5000 bytes with it: they have no access until the game's
+  XPhysicalAlloc makes them its own. For that the runtime reserves the game's memory in two parts there.
 
 ## Memory for instructions written at run time
 
-The graphics folder writes some of its work as the processor's own instructions while the game
-runs. Two calls give it memory for them, at an address the host picks, 32 blocks at most:
+The graphics folder writes some of its work as the processor's own instructions while the game runs. Two calls give it
+memory for them, at an address the host picks, 32 blocks at most:
 
-- `port_host_code_pages`: written first, then made runnable by `port_host_code_pages_run`, never
-  both at once, which a virus scanner may take for a bad sign. For code written once and run often.
-- `port_host_code_memory`: read, written and run at once, for code the drawing on the processor
-  writes anew for each draw.
+- `port_host_code_pages`: written first, then made runnable by `port_host_code_pages_run`, never both at once, which a
+  virus scanner may take for a bad sign. For code written once and run often.
+- `port_host_code_memory`: read, written and run at once, for code the drawing on the processor writes anew for each
+  draw.
 
-Both give NULL with `errno` where the host has none or forbids it, and the callers go on without. A
-crash's report names the block the address was in. On Linux the port's C code calls with the stack
-on a 16-byte boundary, on Windows on a 4-byte one: written code aligns it itself where it must.
+Both give NULL with `errno` where the host has none or forbids it, and the callers go on without. A crash's report
+names the block the address was in. On Linux the port's C code calls with the stack on a 16-byte boundary, on Windows
+on a 4-byte one: written code aligns it itself where it must.
 
 ## SSE instructions at addresses that are not aligned (the fix-up)
 
@@ -635,15 +628,13 @@ openSUSE (only Ubuntu's names were looked up in its own lists), and leaves the s
 
 ## On a Linux desktop
 
-**`linux/play.sh`** passes on its argument, else `HALO2_PORT_DRIVE_D`, else its own folder if it
-contains `maps`. Otherwise the program uses the last copy or asks. The script sets defaults for
-window, graphics and sound and uses a neighbouring `drives` folder when present. `sh play.sh --menu`
-adds a desktop entry. A start from a new location repairs an entry whose file has gone. A failed
-start, missing window or missing SDL 3 behind SDL 2 can bring up `check-pc.sh`. `linux/folder.py
-FOLDER PROGRAM` makes a test folder. See [the player
-folder](../link/README.md#a-folder-for-a-player-on-windows-and-on-linux) for the distribution.
-Unless `HALO2_PORT_DRIVE_D` is set, a double click on the program runs the neighbouring `play.sh`
-(`start_beside.c`).
+**`linux/play.sh`** passes on its argument, else `HALO2_PORT_DRIVE_D`, else its own folder if it contains `maps`.
+Otherwise the program uses the last copy or asks. The script sets defaults for window, graphics and sound and uses a
+neighbouring `drives` folder when present. `sh play.sh --menu` adds a desktop entry. A start from a new location
+repairs an entry whose file has gone. A failed start, missing window or missing SDL 3 behind SDL 2 can bring up
+`check-pc.sh`. `linux/folder.py FOLDER PROGRAM` makes a test folder. See [the player
+folder](../link/README.md#a-folder-for-a-player-on-windows-and-on-linux) for the distribution. Unless
+`HALO2_PORT_DRIVE_D` is set, a double click on the program runs the neighbouring `play.sh` (`start_beside.c`).
 
 **The log** (`player.c`). Where nobody reads the standard error (the null device, the system's own log, the file
 in which older desktops collect every program's lines), the lines go to `log.txt` in the folder of the saves.
@@ -668,36 +659,36 @@ failing line of the two checks: their tests refuse one that does not.
 **No window to open.** Where nobody reads the lines, or with `HALO2_PORT_WINDOW_NEEDED=1`, the player
 gets the reason in a message and the program ends with status 4. Otherwise it goes on without one.
 
-**Older Linux systems.** The headers of glibc 2.38 and later give the calls that read numbers
-(`strtol`, `sscanf`, `fscanf` and their like) names of 2.38. `older_linux.c` supplies all of them but
-those for wide text. `linux/test.py` checks the 2.34 ceiling. The folder maker allows 2.35 and makes no
-folder above it.
+**Older Linux systems.** The headers of glibc 2.38 and later give the calls that read numbers (`strtol`, `sscanf`,
+`fscanf` and their like) names of 2.38. `older_linux.c` supplies all of them but those for wide text. `linux/test.py`
+checks the 2.34 ceiling. The folder maker allows 2.35 and makes no folder above it.
 
 ## Gamepads
 
-`gamepad_evdev.c` reads the kernel's event devices in `$HALO2_PORT_INPUT_DIR` (default `/dev/input`), whichever window
-has the focus. It starts as the game starts its devices, looks for a new pad as soon as the folder changes, and every
-second in any case. A device that reports `BTN_A` and a stick or a direction pad, or has a map's line (below), is
-a gamepad; some keyboards claim the button alone. The user needs the right to read it (the group `input`, or the
-desktop's access list). The log names unreadable pads. `HALO2_PORT_GAMEPADS=0` disables both backends. Until a device
-first tells of its sticks the kernel says 0 for them, on many pads the far left and up: such a pad counts as at rest.
+On Linux the port reads the kernel's event devices in `$HALO2_PORT_INPUT_DIR` (default `/dev/input`), whichever window
+has the focus. It looks for a new pad as soon as the folder changes, and every second in any case. A device that reports
+`BTN_A` and a stick or a direction pad, or has a map's line (below), is a gamepad; some keyboards claim the button alone.
+The user needs the right to read it (the group `input`, or the desktop's access list); the log names a pad without it.
+`HALO2_PORT_GAMEPADS=0` disables both backends. Until a device first tells of its sticks the kernel says 0 for them, on
+many pads the far left and up: such a pad counts as at rest.
 
-**Which port a pad gets.** Linux takes pads in connection order, lowest free port first. A returning pad gets its old
-port if free, matched by number and socket, then by number alone. Pads with the same or no number and the same
-reported socket can trade places.
+**Which port a pad gets.** The first one connected gets the lowest free port. A returning pad gets its old port if free:
+Linux knows it by its number and socket, then by its number alone, and two pads that report the same of both can trade
+places. Windows tells only which of four places a pad has. One that went alone comes back into its own; of several, the
+first one back may get the lowest free one. If players have changed places, plug all pads in anew in the right order.
 
-**A pad shown twice.** While a real pad plays, a Linux pad made by a program waits for a press no real pad shares. It
-can take a silent pad's port. With no real pad it plays at once. If a real pad then shares twelve presses in a row
-with nearly constant delay, it takes the copy's port. The log explains the wait.
+**A gamepad in two halves.** The kernel shows each half of a pair of Nintendo's Joy-Con as a device of its own. The
+port makes one gamepad of a left and a right half, in the order they come. One alone waits without a port, and the log
+says so. When one of the two goes, the game sees its gamepad go, as with a cable pulled out. The two small buttons on
+each half's edge do nothing.
 
-On Windows the system's library tells nothing of a pad but its number, 1 to 4, and a pad gets the port its number had.
-One that went alone comes back under its own. Of several that are out the first one back may get the lowest free
-number, and then players have changed places: take all of them out and put them back in the players' order.
+**A pad shown twice.** On Linux a program's pad beside a real one waits for a press that the real one does not share, and
+the log says so. It can take a silent pad's port. With no real pad it plays at once, until one shares twelve presses in
+a row with it at a nearly constant delay: that one gets its port. A real pad that the program has closed is no fault.
 
-When three pads have the other ports, a fourth can share the keyboard's (`port_gamepad_lend`). The game reads both and
-sends rumble to the pad. Losing an active pad brings up the game's reconnect dialog when allowed. Campaign play
-pauses, a shared match continues. The keyboard can answer for its player with the next key. After the grace period a
-device change can end the idle film.
+**A pad that goes** brings up the game's own dialog, which pauses the campaign and not a shared match. The keyboard can
+answer for its player with the next key. When three pads have the other ports, a fourth can share the keyboard's
+(`port_gamepad_lend`): the game reads both and sends rumble to the pad.
 
 | Game button | Where the game reads it | Linux | Windows |
 | --- | --- | --- | --- |
@@ -726,16 +717,14 @@ are the game's own code. The port adds none, takes none away:
 
 ### Rumble
 
-The backend sends the game's two motor speeds when they change: on Linux as one rumble effect of the
-device (left is the strong motor), sent again every 30 seconds, on Windows through the gamepad library or
-a pad's own reports. The motors stop when the program ends: through `exit` by the runtime, on Windows at
-a crash, a time limit and a closed text window by the start-up, on Linux when the kernel closes the device file.
+The game's two motor speeds are sent when they change: on Linux as one effect of the device (left is the strong motor),
+again every 30 seconds, on Windows through the gamepad library or a pad's own reports. The motors stop when the program
+ends: by the runtime at `exit`, by the start-up at any other end on Windows, and by the kernel on Linux.
 
 ### A quick tap between two reads
 
-The console's game reads its gamepads once a picture, 33.4 ms (40 with the 50 Hz standard), and sees what is
-down at that moment. A real gamepad is read just so. The read takes what the pad has said up to then, and in a
-picture that takes longer the runtime (`input.c`) looks at the pad where the console would have:
+The console's game reads its gamepads once a picture, 33.4 ms (40 with the 50 Hz standard), and sees what is down at that
+moment. A real gamepad is read just so, and in a picture that takes longer `input.c` looks where the console would have:
 
 | What the player did | What the game's reads give, as on the console |
 | --- | --- |
@@ -746,43 +735,41 @@ picture that takes longer the runtime (`input.c`) looks at the pad where the con
 | two taps in one long picture, each down at a look | down, up, down, up at the next reads; of more taps two are kept |
 | pressed and let go while the game read nothing for a second or more, as when a level loads | nothing |
 
-Scripts, programs and the window's keyboard bypass these looks. Two presses between reads are kept,
-one across a gap of a second. A keyboard sharing a port tracks presses separately
-(`port_gamepad_beside`).
+For scripts and the window's keyboard two presses between reads are kept, and one across a gap of a second.
 
-While another program is in front of the game's window (`port_gamepad_away`, for the window to
-call) a pad reads as plugged in with nothing held, and its motors stand still. Back in the game a
-stick counts at once, and a button held since then when it is next pressed.
-
-The runtime forgets released buttons at film start (`port_gamepad_film`) and after a gap
-of over a second between reads during the film. A held button still counts when the film takes input.
-A trigger that reads 30 of 255 or less is let go. After each map's start the game takes any value above
-0 for a pull until the trigger was well down once, and a PC's gamepad may rest a little above 0.
+While another program is in front of the game's window (`port_gamepad_away`, for the window to call) a pad reads as
+plugged in with nothing held, and its motors stand still. Back in the game a stick counts at once, and a button held
+since then when it is next pressed. A film forgets what was pressed and let go before it (`port_gamepad_film`).
+A trigger that reads 30 of 255 or less is let go: after each map's start the game takes any value above 0 for a pull
+until the trigger was well down once, and a PC's gamepad may rest a little above 0.
 
 ### Maps for pads with another layout
 
-The kernel has drivers for a few makers' pads. Of any other it numbers the buttons from `BTN_A` on, whatever
-is written on them, so the codes a pad has tell its order. The port has maps for three:
+The kernel has drivers for the pads of a few makers. Of any other it only counts the buttons, whatever is written on
+them: from `BTN_A` on, or from `BTN_JOYSTICK` on where the pad calls itself a joystick, as many older ones do. The
+port on Linux finds out which is which, in this order:
 
-- **13 or 14 buttons from `BTN_A` on with none left out, and two sticks:** other makers' pads for the PlayStation 3 and
-  4 and the Switch. The order is the PlayStation pads', by place: left, bottom, right, top, the bumpers, the triggers,
-  back, start, the stick presses. With six axes the triggers are on the fourth and fifth, and Windows's reader knows
-  such a pad too. In SDL's list all 25 models of that kind have this order, 22 of 32 with four axes. None was tried.
-- **As many, by Nintendo:** the Switch Pro Controller by radio, on a kernel before 5.16, which has no driver for it.
-- **10 or 11, by Microsoft:** an Xbox One pad by radio with its first program. A, B, X, Y, the bumpers, back, start,
-  the stick presses.
+1. **The player's own line** for the pad, or a launcher's (below).
+2. **The maker's habit,** for two pads by radio: Nintendo's Switch Pro Controller on a kernel before 5.16, and an Xbox
+   One pad with its first program.
+3. **The window library's list.** SDL, which opens the game's window, has lines for some 250 kinds of pad among the
+   constants of its file. The port reads them there, since SDL itself would open every gamepad a second time. Of a pad
+   with Nintendo's letters the line that goes by the places counts.
+4. **The likely order:** 13 or 14 buttons from `BTN_A` on and two sticks are read as a PlayStation pad's. In SDL's
+   list all 25 models of that kind with six axes have this order, which the port on Windows knows too, and 22 of the
+   32 with four axes.
 
-On Linux any other pad that does not follow the kernel's layout is read through a line in the form of SDL's game
-controller mappings, whose community has lines for most pads:
+None of these pads was tried: the tests answer as the kernel would. One that is still unknown needs a line in the form
+of SDL's game controller mappings:
 
     GUID,name,a:b2,b:b1,x:b3,y:b0,leftx:a0,lefty:a1,dpup:h0.1,...,platform:Linux,
 
-The backend reads `SDL_GAMECONTROLLERCONFIG_FILE`, `SDL_GAMECONTROLLERCONFIG`,
-`HALO2_PORT_GAMEPAD_MAP_FILE` and `HALO2_PORT_GAMEPAD_MAP` once, in that order. A later equivalent
-line wins. A map overrides the kernel layout too. `SDL_GAMECONTROLLER_IGNORE_DEVICES`
-(`0x045e/0x028e,...`) leaves devices out, and `SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT` all others,
-on Windows too. While no gamepad plays, the log names one that needs a line, with the digits to look
-for in the list, and says why the port's own two have none.
+The backend reads `SDL_GAMECONTROLLERCONFIG_FILE`, `SDL_GAMECONTROLLERCONFIG`, `HALO2_PORT_GAMEPAD_MAP_FILE` and
+`HALO2_PORT_GAMEPAD_MAP` once, in that order; of equal lines the last wins, also over the kernel's names.
+`SDL_GAMECONTROLLER_IGNORE_DEVICES` (`0x045e/0x028e,...`) leaves devices out, and
+`SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT` all others, on Windows too. While no gamepad plays, the log names one that
+needs a line, with the digits to look for in SDL's list. A line fits by the bus, the vendor and the product, or the name;
+one with the same version goes first, then one with a check of the pad's name. The log names the map used.
 
 | In a line | On the device |
 | --- | --- |
@@ -792,9 +779,6 @@ for in the list, and says why the port's own two have none.
 | `leftshoulder`, `rightshoulder` | the game's white and black |
 | `guide`, `misc1`, `paddle1` to `paddle4`, `touchpad` | nothing: the console's pad has none |
 
-A line fits by the bus, the vendor and the product, or the name; one with the same version goes
-first, then one with the name's check. The log names the map used.
-
 ### Gamepads on Windows
 
 `gamepad_windows.c` loads the system's gamepad library as it runs (`xinput1_4.dll`, then `xinput1_3.dll`, then
@@ -803,18 +787,18 @@ own. One thread polls library and mapped pads every 8 ms. The game also polls th
 checks for new pads once a second, for returning ones four times a second, and sends motor speeds.
 
 **Pads read by their own reports.** The library leaves out PlayStation 4 and 5 pads and the Switch Pro Controller.
-`gamepad_reports.c` reads them, wired or wireless, and drives their motors, with `gamepad_playstation.c` and
-`gamepad_nintendo.c` for what each kind's reports say. The forms are those of open drivers; no real pad was tried on
-Windows. A pad takes a port with its first readable report. Nothing waits for a pad to take a report, so one out of
-reach does not hold up the others; after three it refuses or keeps for two seconds it is sent no more.
+`gamepad_reports.c` reads them, wired or wireless, and drives their motors; `gamepad_playstation.c` and
+`gamepad_nintendo.c` know each kind's reports, in the forms of open drivers. No real pad was tried on Windows. A pad
+takes a port with its first readable report. No report to a pad is waited for, so one out of reach does not hold up
+the others; after three that it refuses or keeps for two seconds it is sent no more.
 
 - **PlayStation.** A wireless pad changes to a longer form with the first motor report from any program, and is read
   in both. The game sends none before its first rumble, and repeats held speeds every two seconds. The PlayStation 4
   pad's wireless adapter has no port while no pad is at its other end.
-- **Switch.** On a cable the pad is silent until the runtime has greeted it, which it tries for as long as it takes.
-  Then it is asked for the measures of its sticks and for full reports. A wireless one that does not answer is read by
-  its short reports, without measures, and as the program ends each goes back to those. Held speeds are repeated 20
-  times a second, since the pad stops by itself.
+- **Switch.** On a cable the pad is silent until the runtime has greeted it, however long that takes. Then it is
+  asked for the measures of its sticks and for full reports. A wireless one that does not answer is read by its short
+  reports, without measures, and as the program ends each goes back to those. Held speeds are repeated 20 times a
+  second. One to four of its lamps show its port, as on a Linux PC; left alone, a wireless one's blink on.
 - **Shown twice.** If an Xbox pad already plays, such a pad waits for a press of its own, unless it had a port before
   and the Xbox pad stayed while it was away. If the Xbox pad comes later, the reader compares press times and sticks.
   After twelve matching presses in a row at nearly constant delay, at least four with a stick pushed, the Xbox copy
@@ -829,9 +813,8 @@ returning pad with a previous port skips this wait.
 
 ### A scripted gamepad
 
-For a run with no input device `HALO2_PORT_GAMEPAD_SCRIPT` names a text file of timed steps. As
-the game starts its devices, a gamepad is plugged into the first port and the file replayed, on
-both systems; no other pads are looked for. One step a line, `#` starts a comment:
+For a run with no input device `HALO2_PORT_GAMEPAD_SCRIPT` names a text file of timed steps for a gamepad in the first
+port, on both systems; no other pads are looked for. One step a line, `#` starts a comment:
 
     # seconds after the game's input start-up
     8     press start-button 6     # down at 8 s, up 6 s later (0.5 where no time is given)
@@ -866,29 +849,23 @@ Buttons: `a-button`, `b-button`, `x-button`, `y-button`, `black-button`, `white-
 | `players:N` | after the line before, the first read with N players in the game's session |
 | `now`, `now+N` | from the moment the line was read, on any of the three clocks |
 
-- **Steps** run in time order on each clock. Steps at one time reach the game as one state. Each is
-  written to the standard error as it is made; a line that cannot be read is reported and left out.
-- **`tap`** is down until the game has read it once, so it is never missed and never seen twice.
-  Taps on one pad wait for each other.
+- **Steps** at one time reach the game as one state. The log has each as it is made, and each line that cannot be read.
+- **`tap`** is down for exactly one of the game's reads. Taps on one pad wait for each other.
 - **`focus ROW`** taps the direction pad up or down until the focus is on that row, waits for a row that
   is not there yet, and goes back when the game moves the focus, until the pad's next step.
 - **A screen** counts by the game's own rule: not while it opens or closes, nor behind a dialog or a
   film. A line that has waited for half a minute says what is in front instead.
-- **`drop`** takes away the pad's steps from earlier lines that are not made yet. The release of a
-  press already made stays.
+- **`drop`** takes away the pad's earlier steps that are not made yet, but not the end of a press.
 - **`mark`** changes nothing: a time for the next line to count from.
 - **`pad N`** (1 to 4) gives a step to another port. Its first step plugs that pad in.
 - **A level** counts as begun when the game's tick count is set up again or goes back into a
   level's first 30 ticks. So a level with an opening scene counts twice: at the opening, and where
   the play begins. A save restored further on is no new level, and the log says so.
-- **A film or a slow frame** can put timed presses on the wrong screen. Wait for a screen, read,
-  tick or level.
-- **A followed script** (`HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1`): lines added while the game runs
-  become steps, so a program that watches the game can press the next button. A line waits for its
-  end. Of lines read together the first `+TIME` counts from the read; begin each lot with a `now`
-  line.
-- **Its ports** are the script's from the program's start, so the window's keyboard takes the next
-  one. With a file that cannot be opened no port is kept.
+- **A film or a slow frame** can put timed presses on the wrong screen. Wait for a screen, read, tick or level.
+- **A followed script** (`HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1`): lines added while the game runs become steps, so a
+  program that watches the game can press the next button. Of lines read together the first `+TIME` counts from the
+  read; begin each lot with a `now` line.
+- **Its ports** are the script's from the program's start, so the window's keyboard takes the next one.
 
 ## Choices where the game's code shows no value
 

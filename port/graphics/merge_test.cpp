@@ -1,24 +1,21 @@
-/* port/graphics/merge_test.cpp: draws next to each other with the same state made as one
-   (vulkan/like_draws.h's port_vk_held_takes). A scene of many small quads, each blended over
-   what is under it, so the order they are drawn in shows. Between two draws the state stays
-   as it is (two times in three), or one part of it changes: the viewport, the texture, its
-   filter, the pixel program's constant, the blend's factors, its constant colour, the depth
-   test, the stencil test and its reference, the colour write mask; or something else comes
-   between them: a clear of a small rectangle, of all channels or of some, a draw into each of
-   two textures of one size, or a draw a visibility test counts. Each scene is drawn with the
-   merging and again with every draw its own command: the two pictures, the two depth and
-   stencil buffers, the textures' pixels and the tests' counts must be the same, and the draws
-   added to the one before them must be exactly those that follow a draw of the same state
-   (counted here as they are given), none with the merging off. Last, more textures than the
-   backend keeps images for, each read by one draw: the ones let go to make room must still be
-   there for the draws that read them; one picture of 96 squares whose texel reads all differ,
-   for the shaders that hold those as constants; one of small triangles whose texels
-   change with the last bits of their edges; and how many render passes the backend takes for
-   clears, draws and textures that come in between, with what each left. test.py runs it on the Vulkan backend and there
-   with the backend's check, where the memory's twin of each draw is the software path's own
-   and each presented frame is compared. */
+/* port/graphics/merge_test.cpp: draws next to each other with the same state made as one (vulkan/like_draws.h's
+   port_vk_held_takes). A scene of many small quads, each blended over what is under it, so the order they are
+   drawn in shows. Between two draws the state stays as it is (two times in three), or one part of it changes:
+   the viewport, the texture, its filter, the pixel program's constant, the blend's factors, its constant
+   colour, the depth test, the stencil test and its reference, the colour write mask; or something else comes
+   between them: a clear of a small rectangle, of all channels or of some, a draw into each of two textures of
+   one size, or a draw a visibility test counts. Each scene is drawn with the merging and again with every draw
+   its own command: the two pictures, the two depth and stencil buffers, the textures' pixels and the tests'
+   counts must be the same, and the draws added to the one before them must be exactly those that follow a draw
+   of the same state (counted here as they are given), none with the merging off. Last, more textures than the
+   backend keeps images for, each read by one draw: the ones let go to make room must still be there for the
+   draws that read them; one picture of 96 squares whose texel reads all differ, for the shaders that hold those
+   as constants; one of small triangles whose texels change with the last bits of their edges; and how many
+   render passes the backend takes for clears, draws and textures that come in between, with what each left.
+   test.py runs it on the Vulkan backend and there with the backend's check, where the memory's twin of each
+   draw is the software path's own and each presented frame is compared. */
 
-#include "test.h"
+#include "test_drawing.h"
 
 enum
 {
@@ -27,75 +24,6 @@ enum
 	PARTS = 10,          /* the parts of the state that change */
 	SMALL = 64           /* the texture drawn into */
 };
-
-static D3DPRESENT_PARAMETERS present_parameters(void)
-{
-	D3DPRESENT_PARAMETERS parameters;
-	unsigned char *bytes = (unsigned char *)&parameters;
-	for (unsigned i = 0; i < sizeof(parameters); i++)
-		bytes[i] = 0;
-	parameters.FullScreen_RefreshRateInHz = 60;
-	parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-	parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-	parameters.EnableAutoDepthStencil = true;
-	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
-	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-	parameters.BackBufferWidth = WIDTH;
-	parameters.BackBufferHeight = HEIGHT;
-	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-	return parameters;
-}
-
-/* outside_test.cpp's program that ends as the game's do, with one move
-   more before it: v2 to the first texture coordinate output (9) */
-static void use_own_program(void)
-{
-	static DWORD own[1 + 4 * 5];
-	DWORD *words = own + 1;
-	float constants[48];
-	own[0] = 5u << 16;
-	words[0] = 0;
-	words[1] = (1u << 21) | (2u << 9) | 0x1bu;
-	words[2] = 2u << 26;
-	words[3] = (0xfu << 12) | (1u << 11) | (9u << 3);
-	words += 4;
-	words[0] = 0;
-	words[1] = (1u << 21) | (9u << 9) | 0x1bu;
-	words[2] = 2u << 26;
-	words[3] = (0xfu << 12) | (1u << 11) | (3u << 3);
-	words[4] = 0;
-	words[5] = (1u << 21) | (0u << 9) | 0x1bu;
-	words[6] = 2u << 26;
-	words[7] = (0xfu << 24) | (12u << 20);
-	words[8] = 0;
-	words[9] = (3u << 25) | (2u << 21) | (10u << 13) | 0x1bu;
-	words[10] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
-	words[11] = (1u << 28) | (1u << 16) | (0xeu << 12) | (1u << 11) | (0u << 3);
-	words[12] = 0;
-	words[13] = (4u << 21) | (11u << 13) | 0x1bu;
-	words[14] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17) | (0x1bu << 2);
-	words[15] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
-	D3DDevice_LoadVertexShaderProgram(own, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
-	for (int i = 0; i < 48; i++)
-		constants[i] = 0.0f;
-	constants[40] = WIDTH * 0.5f;
-	constants[41] = HEIGHT * -0.5f;
-	constants[42] = 16777215.0f;
-	constants[44] = WIDTH * 0.5f + 0.5f;
-	constants[45] = HEIGHT * 0.5f + 0.5f;
-	D3DDevice_SetVertexShaderConstant(-96, constants, 12);
-}
-
-static DWORD seed;
-
-static DWORD next(void)
-{
-	seed ^= seed << 13;
-	seed ^= seed >> 17;
-	seed ^= seed << 5;
-	return seed;
-}
 
 /* a quad of the window's places, blended by its colour's alpha */
 static void quad(float x0, float y0, float x1, float y1, float z, DWORD color)
@@ -240,7 +168,8 @@ static int scene(DWORD number, DWORD *counted)
 	D3DDevice_SetRenderTarget(back, depth);
 	D3DDevice_SetViewport(&whole);
 	D3DDevice_Clear(0, NULL, 0xf3, 0xff203040, 1.0f, 0);
-	use_own_program();
+	load_own_program(texture_program, 1);
+	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
 	D3DDevice_SetRenderState(D3DRS_BLENDOP, 32774);
@@ -376,15 +305,14 @@ static bool many_textures(int target, int first, int count, int frame)
 }
 
 /* 96 squares, each with its own texel reads: every pair of the first two
-   address modes four times, on a texture of four levels (three times in
-   four; its filters, mip filter, level bias and largest level taken in
-   turn) and on one of rows whose sizes are no powers of two, then twice
-   more on a volume of four levels with a third address mode in turn; most
-   lean into the depth, so that the level changes from pixel to pixel and
-   the shader works it out. Every texel has a colour of its own, and every
-   coordinate goes past both edges. Presented, so
-   that the backend's check compares the picture with the software path's;
-   whether each square shows more than a few colours */
+   address modes four times, on a texture of four levels (three times in four;
+   its filters, mip filter, level bias and largest level taken in turn) and on
+   one of rows whose sizes are no powers of two, then twice more on a volume of
+   four levels with a third address mode in turn; most lean into the depth, so
+   that the level changes from pixel to pixel and the shader works it out. Every
+   texel has a colour of its own, and every coordinate goes past both edges.
+   Presented, so that the backend's check compares the picture with the software
+   path's; whether each square shows more than a few colours */
 static bool sampled_squares(void)
 {
 	enum { SQUARES = 96, SIZE = 46, ACROSS = 13, LEVELS = 4 };
@@ -490,13 +418,13 @@ static bool sampled_squares(void)
 	return right;
 }
 
-/* 3,072 triangles of a few pixels, each corner at a w of its
-   own, with coordinates that cross a texture of 64 by 64 random texels
-   over a hundred times, read unfiltered. A pixel's texel is right only
-   where the shader's edges are right to their last bits: on a triangle of
-   three pixels the lowest eight bits of an edge move the place by a texel
-   and more. Presented, so that the backend's check compares the picture
-   with the software path's; whether most triangles drew something */
+/* 3,072 triangles of a few pixels, each corner at a w of its own, with
+   coordinates that cross a texture of 64 by 64 random texels over a hundred
+   times, read unfiltered. A pixel's texel is right only where the shader's
+   edges are right to their last bits: on a triangle of three pixels the lowest
+   eight bits of an edge move the place by a texel and more. Presented, so that
+   the backend's check compares the picture with the software path's; whether
+   most triangles drew something */
 static bool small_triangles(void)
 {
 	enum { ACROSS = 64, DOWN = 48, CELL = 10, TEXELS = 64 };
@@ -733,7 +661,7 @@ static void clears_and_passes(void)
 
 int main()
 {
-	D3DPRESENT_PARAMETERS parameters = present_parameters();
+	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	void *device = NULL;
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
 		(D3DDevice **)&device);

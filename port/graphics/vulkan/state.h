@@ -3,10 +3,10 @@
 static pthread_mutex_t port_vulkan_lock = PTHREAD_MUTEX_INITIALIZER;
 static int port_vulkan_state;            /* 0 not tried yet, 1 on, -1 off */
 static int port_vulkan_check;            /* HALO2_PORT_GRAPHICS_CHECK: the memory kept alongside and compared */
-/* a copy of a size fixed when compiled, made in line where
-   the compiler can promise it (a copy the triangle loop makes for every
-   triangle, which the compiler would otherwise leave to the C library's
-   call above 128 bytes); the same bytes as memcpy's */
+/* a copy of a size fixed when compiled, made in line where the compiler can
+   promise it (a copy the triangle loop makes for every triangle, which the
+   compiler would otherwise leave to the C library's call above 128 bytes); the
+   same bytes as memcpy's */
 #if defined(__has_builtin)
 #if __has_builtin(__builtin_memcpy_inline)
 #define PORT_VK_COPY_INLINE(to, from, size) __builtin_memcpy_inline((to), (from), (size))
@@ -23,19 +23,18 @@ static void *port_vulkan_library;
 static char port_vulkan_name[256];
 
 static VkInstance port_vk_instance;
-/* HALO2_PORT_VULKAN_FIRST_LANE: unset or 1, the pixel stage's
-   shaders read the triangle's flat numbers (its place in the corners'
-   buffer among them) from their subgroup's first lane (port_shader_key's
-   first_lane), on a host device that shades one triangle's pixels alone
-   in a subgroup: llvmpipe, which calls its fragment shader for one
-   triangle's block of pixels at a time (on another device a subgroup may
-   hold pixels of several triangles, so none there); the instance asks for
-   Vulkan 1.1 where the loader has it, and the device must give 1.1 too
-   (SPIR-V 1.3's subgroup reads). 0: never, and the instance at 1.0 as
-   before. port_vk_first_lane: set when the shaders do (and
-   where the device's subgroup properties have the reads in the fragment
-   stage); port_vk_subgroup_size: the subgroup's lanes the device gives
-   then (for the notes) */
+/* HALO2_PORT_VULKAN_FIRST_LANE: unset or 1, the pixel stage's shaders read the
+   triangle's flat numbers (its place in the corners' buffer among them) from
+   their subgroup's first lane (port_shader_key's first_lane), on a host device
+   that shades one triangle's pixels alone in a subgroup: llvmpipe, which calls
+   its fragment shader for one triangle's block of pixels at a time (on another
+   device a subgroup may hold pixels of several triangles, so none there); the
+   instance asks for Vulkan 1.1 where the loader has it, and the device must
+   give 1.1 too (SPIR-V 1.3's subgroup reads). 0: never, and the instance stays
+   at 1.0. port_vk_first_lane: set when the shaders do (and where the device's
+   subgroup properties have the reads in the fragment stage);
+   port_vk_subgroup_size: the subgroup's lanes the device gives then (for the
+   notes) */
 static int port_vk_first_lane, port_vk_instance_11;
 static uint32_t port_vk_subgroup_size;
 static VkPhysicalDevice port_vk_physical;
@@ -47,9 +46,9 @@ static VkPhysicalDevice port_vk_physical;
 #define PORT_VULKAN_QUERIES 256
 #define PORT_VULKAN_QUERIES_AHEAD 64      /* more than a frame's tests draw */
 /* a pixel stage corner's vectors of four floats the vertex shader passes
-   on (graphics_shader.c's PORT_CORNER_VECTORS: the place and 23 the
-   fragment shader takes; Read from the corners' buffer, no
-   vertex inputs) */
+   on (graphics_shader_internal.h's PORT_CORNER_VECTORS: the place, and 23 the
+   fragment shader takes). They are read from the corners' buffer: there are
+   no vertex inputs */
 #define PORT_VULKAN_CORNER_VECTORS 24
 static int port_vk_query_precise;         /* the host device counts exactly */
 static int port_vk_query_state;           /* 0 no pool yet, 1 made, -1 refused */
@@ -217,20 +216,18 @@ struct port_vulkan_image
 	   image's view when it was made */
 	VkFramebuffer both_framebuffer;
 	VkImageView both_depth_view;
-	/* a stamp taken anew (from port_vk_change_clock) whenever
-	   the image may be written: it is moved to any layout but the two that
-	   are only read (port_vk_layout), and so at its making. A copy made
-	   from the image on the host device (a shadow map's raw depths,
-	   port_vk_depth_colour) holds while the stamp it was made at is the
-	   image's */
+	/* a stamp taken anew (from port_vk_change_clock) whenever the image may be
+	   written: it is moved to any layout but the two that are only read
+	   (port_vk_layout), and so at its making. A copy made from the image on the
+	   host device (a shadow map's raw depths, port_vk_depth_colour) holds while
+	   the stamp it was made at is the image's */
 	unsigned long changes;
 };
 static unsigned long port_vk_change_clock;
-/* 8 are enough: two runs side by side with 8 and 32 found no
-   image retired for room on the levels (every one retired for another
-   target over its memory), and the same frames a second. 24,
-   as the images of targets that share memory are now kept, one per
-   shape (the second level has six shapes over one block) */
+/* 8 are enough: two runs side by side with 8 and 32 found no image retired for
+   room on the levels (every one retired for another target over its memory),
+   and the same frames a second. 24, as the images of targets that share memory
+   are now kept, one per shape (the second level has six shapes over one block) */
 #define PORT_VULKAN_IMAGES 24
 static struct port_vulkan_image port_vulkan_images[PORT_VULKAN_IMAGES];
 static uint64_t port_vulkan_clock;

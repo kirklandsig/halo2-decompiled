@@ -1,54 +1,47 @@
 #!/usr/bin/env python3
-"""port/winplay/games.py: games of two people on the Windows image, each
-played to its own end: from the pause screen, by its score and by its time
-limit, with the results screen after it and the next game begun from the same
-lobby. Either one program with the screen split for two, or two programs that
-meet over the network, the host and its guest.
+"""port/winplay/games.py: games of two people on the Windows image, each played to its own end: from the pause screen, by its
+score and by its time limit, with the results screen after it and the next game begun from the same lobby. Either one program
+with the screen split for two, or two programs that meet over the network, the host and its guest.
 
-Driving a copy through the menus, walking and fighting in the map, and reading
-the session and the results are port/online's: this file loads
-port/online/menu_run.py and menu_fight.py and gives them the plans below, and
-takes the rows of the lobby's game options from port/menus/run.py. What is
-here is the plans, the step that sets the score and the time limit in the
-lobby, and the account of each game's end. The Wine prefix is the harness's
-own (run.py's).
+Driving a copy through the menus, walking and fighting in the map, and reading the session and the results are port/online's:
+this file loads port/online/menu_run.py and menu_fight.py and gives them the plans below, and takes the rows of the lobby's
+game options from port/menus/run.py. What is here is the plans, the step that sets the score and the time limit in the lobby,
+and the account of each game's end. The Wine prefix is the harness's own (run.py's).
 
     python3 port/winplay/games.py --tag T --data DIR --xbe FILE --players split
     python3 port/winplay/games.py --tag T --data DIR --xbe FILE --players network --library ucrtbase
 
-T is a link's tag (port/link.py --windows --online-native). The first run of a
-name fills the copy's map cache and is slow to come into its first game;
---keep and --drives-from hand the filled drives on. What a run leaves is
-build/winplay/NAME/: games.txt (this file's account, no name of a player or a
-map in it), summary.txt and a folder for each copy (menu_run.py's, with the
-names the game shows).
+T is a link's tag (port/link.py --windows --online-native). The first run of a name fills the copy's map cache and is slow to
+come into its first game; --keep and --drives-from hand the filled drives on. What a run leaves is build/winplay/NAME/:
+games.txt (this file's account, no name of a player or a map in it), summary.txt and a folder for each copy (menu_run.py's,
+with the names the game shows).
 
-Python 3, standard library only.
-"""
+Python 3, standard library only."""
 
 import argparse
-import importlib.util
 import os
 import struct
 import sys
 import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
-OUT = os.path.join(ROOT, "build", "winplay")
-LIBRARIES = ("msvcrt", "ucrtbase")
+PORT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if PORT not in sys.path:
+    sys.path.append(PORT)
+
+from winplay.image import LIBRARIES  # noqa: E402
+from winplay.paths import OUT, ROOT, load_script  # noqa: E402
+from winplay.wine import default_prefix, ensure_prefix, prefix_problem, wine_environment  # noqa: E402
 
 # how a game may end, in the order they are played when nothing else is asked
 ENDS = ("pause", "score", "time")
-# the settings of a game's variant (port/menus/settings.py's numbers): the
-# score to win by the kind of game (the setting's number is the kind's own),
-# and the time limit; with their places in the variant (game_variant_set_setting)
+# the settings of a game's variant (port/menus/settings.py's numbers): the score to win by the kind of game (the setting's
+# number is the kind's own), and the time limit; with their places in the variant (game_variant_set_setting)
 SCORE_AT, TIME_SETTING, TIME_AT, KIND_AT = 0x50, 0xa, 0x54, 0x44
 SCREEN_LOBBY, SCREEN_SQUAD, SCREEN_OPTIONS, SCREEN_VALUES = 0xe, 0x17, 0xde, 0xdf
 SCREEN_MAIN_MENU = 0x6
 SQUAD_OPTIONS_ROW = 3           # the squad settings' third entry opens the game options
-# the values' screen (c_variant_parameter_setting_screen): its setting's
-# definition, and in that the values a player can choose from
+# the values' screen (c_variant_parameter_setting_screen): its setting's definition, and in that the values a player can
+# choose from
 VALUES_DEFINITION, DEFINITION_COUNT, DEFINITION_VALUES, VALUE_SIZE, VALUE_AT = 0x9b8, 0x1c, 0x20, 12, 4
 TAP_EVERY = 2.0                 # seconds between two taps in these lists: a screen takes no press while it slides in
 OPTION_SECONDS = 180            # and the most they may take
@@ -56,33 +49,20 @@ OPTION_SECONDS = 180            # and the most they may take
 LOBBY, STARTING, PLAYING, RESULTS = 1, 2, 3, 4
 
 
-def load(name, path):
-    """A script of another folder as a module; nothing is written beside it."""
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    was, sys.dont_write_bytecode = sys.dont_write_bytecode, True
-    try:
-        spec.loader.exec_module(module)
-    finally:
-        sys.dont_write_bytecode = was
-    return module
-
-
 def folder(name, file):
-    return load("games_%s" % name, os.path.join(ROOT, "port", name, file))
+    return load_script("games_%s" % name, os.path.join(ROOT, "port", name, file))
 
 
 # ---- the plans
 
 def game_limits(end, score, seconds):
-    """The score to win and the time limit (0: none) for a game that is to
-    end so: the other limit is out of the way."""
+    """The score to win and the time limit (0: none) for a game that is to end so: the other limit is out of the way."""
     return {"pause": (None, None), "score": (score, 0), "time": (0, seconds)}[end]
 
 
 def lead_steps(mr, ends, score, seconds, peers):
-    """The games of the copy that leads: for each, the limits set in the
-    lobby, the start, the play to that end, the results and the lobby."""
+    """The games of the copy that leads: for each, the limits set in the lobby, the start, the play to that end, the results
+    and the lobby."""
     steps = []
     for end in ends:
         if peers:
@@ -126,8 +106,8 @@ def plans(mr, ends, score, seconds):
 # ---- the lobby's game options
 
 def nearest(values, wanted):
-    """The value to choose for WANTED out of those a setting offers, by its
-    place: the value itself, else the nearest that is a limit too."""
+    """The value to choose for WANTED out of those a setting offers, by its place: the value itself, else the nearest that is
+    a limit too."""
     if wanted in values:
         return values.index(wanted)
     limits = [i for i, v in enumerate(values) if v > 0]
@@ -135,11 +115,9 @@ def nearest(values, wanted):
 
 
 def options_tap(top, row, rows, wrong, value_row):
-    """The button to tap in the lobby's lists, or None once all is set and
-    the lobby's start entry has the focus again. TOP: the screen on top; ROW:
-    the row in focus; ROWS: the settings of the options' rows; WRONG: the
-    settings that still have another value; VALUE_ROW: the row of the value
-    wanted on the values' screen, None when that screen offers none."""
+    """The button to tap in the lobby's lists, or None once all is set and the lobby's start entry has the focus again. TOP:
+    the screen on top; ROW: the row in focus; ROWS: the settings of the options' rows; WRONG: the settings that still have
+    another value; VALUE_ROW: the row of the value wanted on the values' screen, None when that screen offers none."""
     if top == SCREEN_LOBBY:
         if wrong:
             return "a-button" if row == 2 else "dpad-right"
@@ -173,8 +151,7 @@ class Lobby:
         self.session_at, self.session_object = self.at[mr.SESSION_MANAGER], mr.SESSION_OBJECT
 
     def variant(self, mem, moved):
-        """(the kind of game, the score to win, the time limit) of the
-        session's variant, or None."""
+        """(the kind of game, the score to win, the time limit) of the session's variant, or None."""
         word = self.menus.read_word
         session = word(mem, self.session_at + moved + self.session_object)
         if not session:
@@ -194,8 +171,8 @@ class Lobby:
         return [] if None in got else [v - (1 << 32) if v >> 31 else v for v in got]
 
     def main_menu(self, copy):
-        """The main menu's item in focus, from 0, or None: a profile that has
-        been used opens the menu on the item it chose last."""
+        """The main menu's item in focus, from 0, or None: a profile that has been used opens the menu on the item it chose
+        last."""
         where = copy.memory()
         if where is None:
             return None
@@ -207,8 +184,7 @@ class Lobby:
         return focus[2] - 1 if focus and focus[1] == SCREEN_MAIN_MENU and focus[2] else None
 
     def read(self, copy):
-        """{"top", "row", "rows", "variant", "setting", "values"}, or None
-        while the screens change."""
+        """{"top", "row", "rows", "variant", "setting", "values"}, or None while the screens change."""
         where = copy.memory()
         if where is None:
             return None
@@ -236,14 +212,12 @@ class Lobby:
 
 
 def with_options(mr, menus, seen):
-    """menu_run.py's Planner with one more step, ("options", SCORE, TIME):
-    in the leader's lobby, the running variant's score to win and time limit
-    set through the squad settings' game options, every move checked in the
-    copy's memory. SEEN: the lobby readers by image, one for all copies."""
+    """menu_run.py's Planner with one more step, ("options", SCORE, TIME): in the leader's lobby, the running variant's score
+    to win and time limit set through the squad settings' game options, every move checked in the copy's memory. SEEN: the
+    lobby readers by image, one for all copies."""
 
     class Planner(mr.Planner):
-        options = None          # [since, the last tap's second, settings given up]
-
+        options = None          # while they are set: [since, the last tap's second, settings given up]
         menu_read = False       # whether the main menu's focus has been read
 
         def lobby(self):
@@ -254,14 +228,19 @@ def with_options(mr, menus, seen):
 
         def step(self, t, screens, history):
             waits = screens is None or self.index >= len(self.steps) or t < self.wait_until
-            if waits or self.steps[self.index][0] != "options":
-                if not waits and self.steps[self.index][0] == "menu" and not self.menu_read:
-                    item = self.lobby().main_menu(self.copy)
-                    if item is None:
-                        return
-                    self.menu_read, self.focus = True, item
-                super().step(t, screens, history)
+            word = None if waits else self.steps[self.index][0]
+            if word == "options":
+                self.set_options(t, screens)
                 return
+            if word == "menu" and not self.menu_read:
+                item = self.lobby().main_menu(self.copy)
+                if item is None:
+                    return
+                self.menu_read, self.focus = True, item
+            super().step(t, screens, history)
+
+        def set_options(self, t, screens):
+            """One look at the lobby's lists, and the next tap in them."""
             if screens != self.shown:
                 self.shown, self.since = screens, t
                 self.note(t, "screens: " + (", ".join(screens) or "none"))
@@ -270,9 +249,7 @@ def with_options(mr, menus, seen):
                     return
                 self.options = [t, t, set()]
             since, last, given_up = self.options
-            if t - last < TAP_EVERY:
-                return
-            view = self.lobby().read(self.copy)
+            view = self.lobby().read(self.copy) if t - last >= TAP_EVERY else None
             if view is None:
                 return
             kind, points, limit = view["variant"]
@@ -281,26 +258,29 @@ def with_options(mr, menus, seen):
             wrong = [s for s in wanted if s not in given_up and now[s] != wanted[s]]
             value_row = None
             if view["top"] == SCREEN_VALUES and view["setting"] in wanted:
-                at = nearest(view["values"], wanted[view["setting"]])
-                if at is None or view["values"][at] != wanted[view["setting"]]:
-                    self.note(t, "setting 0x%x offers %s: %s" % (
-                        view["setting"], view["values"], "left as it is" if at is None else view["values"][at]))
-                    given_up.add(view["setting"])
-                value_row = None if at is None else at + 1
+                value_row = self.value_row(t, view, wanted[view["setting"]], given_up)
             button = options_tap(view["top"], view["row"], view["rows"], wrong, value_row)
             if button is None:
                 self.note(t, "the game's options: a score of %d to win, a time limit of %d s" % (points, limit))
                 self.options = None
                 self.wait_until = t + mr.MOVE_WAIT
                 self.index += 1
-                return
-            if t - since > OPTION_SECONDS:
+            elif t - since > OPTION_SECONDS:
                 self.note(t, "the game's options were not set in %d s: the plan stops at step %d" % (
                     OPTION_SECONDS, self.index + 1))
                 self.halt()
-                return
-            self.tap(t, button, "step %d, the options, screen 0x%x, row %s" % (self.index + 1, view["top"], view["row"]))
-            self.options[1] = t
+            else:
+                self.tap(t, button, "step %d, the options, screen 0x%x, row %s" % (self.index + 1, view["top"], view["row"]))
+                self.options[1] = t
+
+        def value_row(self, t, view, value, given_up):
+            """The row of the value wanted, or the nearest one's, for which the setting then counts as set; None for none."""
+            at = nearest(view["values"], value)
+            if at is None or view["values"][at] != value:
+                self.note(t, "setting 0x%x offers %s: %s" % (
+                    view["setting"], view["values"], "left as it is" if at is None else view["values"][at]))
+                given_up.add(view["setting"])
+            return None if at is None else at + 1
 
     return Planner
 
@@ -308,9 +288,8 @@ def with_options(mr, menus, seen):
 # ---- what came of it
 
 def games_seen(states):
-    """The games of a copy by its session's states [(second, state), ...]:
-    for each the seconds it began, its results came and the lobby was back
-    (None for what did not come)."""
+    """The games of a copy by its session's states [(second, state), ...]: for each the seconds it began, its results came
+    and the lobby was back (None for what did not come)."""
     games = []
     for second, state in states:
         if state == PLAYING:
@@ -323,8 +302,8 @@ def games_seen(states):
 
 
 def verdict(ends, copies):
-    """(the account's lines, whether every copy played every game to its end
-    and was in the lobby again). COPIES: menu_run.py's, after the run."""
+    """(the account's lines, whether every copy played every game to its end and was in the lobby again). COPIES:
+    menu_run.py's, after the run."""
     lines, whole = [], True
     for c in copies:
         games = games_seen(c.state_log)
@@ -358,14 +337,10 @@ def verdict(ends, copies):
 
 
 def play(args, library, prefix):
-    """One run of the plans with one C library in the Wine prefix PREFIX;
-    whether it went whole."""
-    mr = folder("online", "menu_run.py")
-    menus = folder("menus", "run.py")
-    winplay = load("games_winplay", os.path.join(HERE, "run.py"))
-    copies, own = [], mr.Copy
+    """One run of the plans with one C library in the Wine prefix PREFIX; whether it went whole."""
+    mr, menus, copies = folder("online", "menu_run.py"), folder("menus", "run.py"), []
 
-    class Copy(own):
+    class Copy(mr.Copy):
         def __init__(self, *rest):
             super().__init__(*rest)
             copies.append(self)
@@ -374,17 +349,7 @@ def play(args, library, prefix):
     mr.PLANS.update(plans(mr, args.ends, args.score, args.time_limit))
     name = args.name if len(args.libraries) == 1 else "%s-%s" % (args.name, library)
     out = os.path.join(OUT, name)
-    argv = ["menu_run.py", "--tag", args.tag, "--windows", "--windows-library", library, "--drive-d", args.data,
-            "--out", out, "--taps", "--seconds", str(args.seconds), "--game-seconds", str(args.game_seconds),
-            "--frame-every", str(args.frame_every)]
-    argv += ["--copy=split=winplay-split", "--make-guests=1", "--guests=1"] if args.players == "split" else \
-        ["--copy=host=winplay-host", "--copy=guest=winplay-guest"]
-    if args.drives_from:
-        argv.append("--root-from=" + args.drives_from)
-    if args.keep:
-        argv.append("--keep")
-    for e in ["HALO2_PORT_DRAW_FRAMES=%s" % args.draw_frames, "HALO2_PORT_XBE=" + os.path.abspath(args.xbe)] + args.env:
-        argv += ["--env", e]
+    argv = menu_run_words(args, library, out)
     if args.dry_run:
         print(" ".join(argv))
         for plan, steps in sorted(mr.PLANS.items()):
@@ -393,18 +358,46 @@ def play(args, library, prefix):
                 for step in steps:
                     print("  " + " ".join(str(word) for word in step))
         return True
-    problem = winplay.prefix_problem(prefix)
     os.makedirs(OUT, exist_ok=True)
-    problem = problem or winplay.ensure_prefix(args.wine, prefix, os.path.join(OUT, "%s-prefix.log" % name))
+    problem = prefix_problem(prefix) or ensure_prefix(args.wine, prefix, os.path.join(OUT, "%s-prefix.log" % name))
     if problem:
         print("games.py: %s" % problem, file=sys.stderr)
         return False
-    for key, value in winplay.wine_environment(prefix).items():
-        os.environ[key] = value
+    began = time.time()
+    run_menu_run(mr, argv, prefix)
+    lines, whole = verdict(args.ends, copies)
+    whole = bool(copies) and whole
+    lines.insert(0, "%s, %s.dll, %s, ends %s: %s, %.0f s" % (
+        name, library, "one program, the screen split for two" if args.players == "split" else "two programs, host and "
+        "guest", ", ".join(args.ends), "WHOLE" if whole else "NOT WHOLE", time.time() - began))
+    with open(os.path.join(out, "games.txt"), "w") as f:
+        f.write("\n".join(lines) + "\n")
+    print("\n".join(lines))
+    return whole
+
+
+def menu_run_words(args, library, out):
+    """The words menu_run.py is started with."""
+    words = ["menu_run.py", "--tag", args.tag, "--windows", "--windows-library", library, "--drive-d", args.data,
+             "--out", out, "--taps", "--seconds", str(args.seconds), "--game-seconds", str(args.game_seconds),
+             "--frame-every", str(args.frame_every)]
+    words += ["--copy=split=winplay-split", "--make-guests=1", "--guests=1"] if args.players == "split" else \
+        ["--copy=host=winplay-host", "--copy=guest=winplay-guest"]
+    if args.drives_from:
+        words.append("--root-from=" + args.drives_from)
+    if args.keep:
+        words.append("--keep")
+    for e in ["HALO2_PORT_DRAW_FRAMES=%s" % args.draw_frames, "HALO2_PORT_XBE=" + os.path.abspath(args.xbe)] + args.env:
+        words += ["--env", e]
+    return words
+
+
+def run_menu_run(mr, argv, prefix):
+    """menu_run.py's own main(), with these words, Wine's settings for the prefix, and no other setting of the port's."""
+    os.environ.update(wine_environment(prefix))
     for key in [k for k in os.environ if k in ("DISPLAY", "WAYLAND_DISPLAY") or k.startswith("HALO2_PORT_")]:
         del os.environ[key]
     was, sys.argv = sys.argv, argv
-    began = time.time()
     try:
         mr.main()
     except SystemExit as e:
@@ -412,14 +405,6 @@ def play(args, library, prefix):
             print("games.py: port/online/menu_run.py ended with %s" % e.code, file=sys.stderr)
     finally:
         sys.argv = was
-    lines, whole = verdict(args.ends, copies)
-    lines.insert(0, "%s, %s.dll, %s, ends %s: %s, %.0f s" % (
-        name, library, "one program, the screen split for two" if args.players == "split" else "two programs, host and "
-        "guest", ", ".join(args.ends), "WHOLE" if copies and whole else "NOT WHOLE", time.time() - began))
-    with open(os.path.join(out, "games.txt"), "w") as f:
-        f.write("\n".join(lines) + "\n")
-    print("\n".join(lines))
-    return bool(copies) and whole
 
 
 def main():
@@ -452,7 +437,7 @@ def main():
         ap.error("--data and --xbe: a level needs both")
     args.data = os.path.abspath(args.data)
     args.libraries = LIBRARIES if args.library == "both" else (args.library,)
-    prefix = load("games_winplay", os.path.join(HERE, "run.py")).default_prefix()
+    prefix = default_prefix()
     return 0 if all([play(args, library, prefix) for library in args.libraries]) else 1
 
 

@@ -28,7 +28,9 @@ form, between its optimiser and its code writer, and the game's source stays as 
   bottom on every way and does not count, nor does an arm that gives the variable another value. A step right behind the store that
   begins with the value still finds it unrounded. A function defined in a class or marked inline is no call, its lines stand
   in the caller's;
+- what is made of a call's result cannot wait on the unit while another call runs: it is stored;
 - in a file with SSE a variable that the arms of a branch set is in memory where they meet, so each arm rounds what it sets;
+  and behind a branch the float unit reads a field that the function has stored from memory, where a variable is SSE's;
 - a choice between two floats, and the truth of a comparison that is kept or is one part of a condition, are branches on the
   console, though clang folds them: a stretch ends there;
 - a field that a value read through another pointer was added to (field += *step) is read back from memory, but for the step
@@ -52,9 +54,9 @@ unit, so callers that know nothing of this, the port's C files among them, read 
 float_order.py puts sums of three products in the console's order, in files that the console builds with SSE. For that
 clang's first run is two: up to its optimiser, and the optimiser.
 
-Without optimisation (-O0), for another purpose than an object, with clang's checks of memory, which each of the two runs
-would put in, or with -DPORT_PLAIN_FLOATS among its words (port/link.py's --flag gives a whole game that), the command runs
-as it is."""
+The command runs as it is without optimisation (-O0), for another purpose than an object, with clang's run-time checks
+(each run would put those of memory in, and the branches of the others cut the code into other stretches), and with
+-DPORT_PLAIN_FLOATS among its words (port/link.py's --flag gives a whole game that)."""
 
 import os
 import re
@@ -94,9 +96,9 @@ FLOAT_RESULT = re.compile(r'^((?:define|declare) [^@]*?)\bfloat (@(?:"[^"]*"|[-\
 ANY_CALL = re.compile(r'^  (?:%s = )?(?:tail |notail |musttail )?(?:call|invoke) ' % NAME)
 CALLEE = re.compile(r'@("[^"]*"|[-\w$.]+)\(')
 # these the console's compiler writes in place, or hands values over to on the float unit: nothing is stored for them
-IN_PLACE = {"sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "fabs", "exp", "log", "log10", "pow", "fmod"}
+MATHEMATICAL = ("sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "fabs", "exp", "log", "log10", "pow", "fmod")
 # (and by the names compat/math.h gives them, which clang writes as they are where it adds no underscore of its own)
-IN_PLACE |= {mark + "port_x87_" + name for name in sorted(IN_PLACE) for mark in ("", "\\01", "\\01_")}
+IN_PLACE = {before + name for name in MATHEMATICAL for before in ("", "port_x87_", "\\01port_x87_", "\\01_port_x87_")}
 
 
 def written_in_place(lines):
@@ -222,6 +224,11 @@ class Function:
                     seen.add(d)
                     todo.append(d)
         return False
+
+    def from_call(self, i):
+        """Is the value of line i made of what a call has returned in the same stretch"""
+        return any(self.steps[d][0] == "call" or len(self.uses[x]) == 1 and self.from_call(d)
+                   for x in self.operands(i) for d in [self.defined.get(x)] if d in self.steps and self.stretch[d] == self.stretch[i])
 
     def sink(self):
         """A root, a sine or a step that one other stretch alone uses, once, the console works out there, a step only if a way
@@ -399,7 +406,12 @@ class Beside:
 
     def once(self, i):
         reads, f = self.f.reads(i), self.f
-        return len(reads) == 1 and f.here(i, reads[0]) and f.steps[i][1].group(1) not in f.divisors
+        return len(reads) == 1 and f.here(i, reads[0]) and f.steps[i][1].group(1) not in f.divisors and \
+            not self.put_away(i, reads[0])
+
+    def put_away(self, i, use):
+        """whether the value of line i is stored ahead of its use: it is made of what a call returned, and another call follows"""
+        return any(self.f.stores[i + 1:use]) and self.f.from_call(i)
 
     def arithmetic(self, i):
         return (self.f.of_the_source(i) or self.f.steps.get(i, ("",))[0] == "from") and i not in self.sources
@@ -470,7 +482,7 @@ class Beside:
                 for x in f.operands(i):
                     d = f.defined.get(x)
                     if d is not None and d not in lines and self.arithmetic(d) and f.stretch[d] == f.stretch[root] and \
-                            all(u in lines for u in f.uses[x]):
+                            all(u in lines for u in f.uses[x]) and not self.put_away(d, i):
                         lines.add(d)
                         more = True
         starts = set()
@@ -481,6 +493,9 @@ class Beside:
                     continue
                 if d in self.unit and f.stretch[d] == f.stretch[root]:
                     starts.add("fresh" if d in self.sources and self.once(d) and reaches(f, d, i) else "float unit")
+                elif f.stretch[d] != f.stretch[root] and self.with_field(i):
+                    # (a field that the function has stored ahead of a branch: the float unit reads it from memory)
+                    continue
                 elif (self.arithmetic(d) or self.joined(d)) and d not in self.on or (
                         self.arithmetic(d) or d in self.sources or d in self.shared) and (
                         f.stretch[d] == f.stretch[root] or f.stretch[root] in f.loops(f.stretch[d], False)):
@@ -488,6 +503,12 @@ class Beside:
                     # but for a loop)
                     starts.add("sse")
         return lines, starts
+
+    def with_field(self, i):
+        """whether line i is a step of what the float unit has at hand with a field (float_order.py marks those)"""
+        f, (kind, m) = self.f, self.f.steps[i]
+        return kind == "binary" and float_order.READS_FIELD in m.group(3) and any(
+            f.defined.get(x) in self.unit for x in f.operands(i))
 
     def settle(self, i, ends):
         """An expression that ends at line i: on the float unit or in SSE."""
@@ -722,8 +743,9 @@ def reaches(function, i, use):
     if not any(f.stores[i + 1:use]):
         return True
     # the console's compiler works a value that is used once out where it is used, behind the call, unless the call could
-    # change a number that it starts from
-    return f.steps[i][0] != "call" and len(f.uses.get(f.steps[i][1].group(1), ())) == 1 and not f.from_memory(i)
+    # change a number that it starts from, or it is made of what an earlier call returned
+    return f.steps[i][0] != "call" and len(f.uses.get(f.steps[i][1].group(1), ())) == 1 and not f.from_memory(i) and \
+        not f.from_call(i)
 
 
 def lasting(function, on):
@@ -806,8 +828,8 @@ PLACE = re.compile(r"^  (%s) = getelementptr [^,]*, ptr (%s)," % (NAME, NAME))
 STORE = re.compile(r'^  store float (%s), ptr ((?:%s|@(?:"[^"]*"|[-\w$.]+))),' % (NAME, NAME))
 WIDENED = re.compile(r"^  (%s) = fpext (?:%s)float (%s) to double" % (NAME, FLAG, NAME))
 RESULT = re.compile(r"^  (%s) = " % NAME)
-MATHS = re.compile(r"^  %s = (?:tail |notail )?call [^@]*\bdouble @\"?(?:llvm\.|(?:\\01_?)?port_x87_)?"
-                   r"(?:sqrt|sin|cos|tan|asin|acos|atan|atan2|exp|log|log10|pow|fmod|fabs)(?:\.f64)?\"?\(" % NAME)
+MATHS = re.compile(r'^  %s = (?:tail |notail )?call [^@]*\bdouble @"?(?:llvm\.|(?:\\01_?)?port_x87_)?(?:%s)(?:\.f64)?"?\(' % (
+    NAME, "|".join(MATHEMATICAL)))
 PLAIN = re.compile(r"^  %s = (?:fpext|fptrunc|fadd|fsub|fmul|fdiv|fneg|"
                    r"(?:tail )?call [^@]*(?:float|double) @llvm\.fabs\.) ?" % NAME)
 IN_DOUBLE = re.compile(r"^  (%s) = (fadd|fsub|fmul|fdiv|fneg) (%s)double (%s)(?:, (%s))?(.*)$" % (NAME, FLAG, VALUE, VALUE))
@@ -1349,7 +1371,7 @@ AS_CALLS = "-fno-builtin-fabs"
 PLAIN_FLOATS = "-DPORT_PLAIN_FLOATS"
 # (clang takes more words from this setting of its own, each with a + in front: port/checks/run.py asks for its checks so)
 OVERRIDES = os.environ.get("CCC_OVERRIDE_OPTIONS", "").split()
-CHECKED = re.compile(r"\+?-fsanitize=.*\b(?:address|memory|thread)\b")
+CHECKED = re.compile(r"\+?-fsanitize=")
 CONSOLE_FLAGS = re.compile(r"^\s*//\s*@flags\s+(.+?)\s*$")
 INCLUDED = re.compile(r'^#include "([^"]*/src/[^"/]+\.cpp)"', re.M)
 
@@ -1448,7 +1470,7 @@ def main():
             if done.returncode:
                 return done.returncode
             rewritten(middle, float_order.after)
-        rewritten(middle, lambda text: free_to_inline(convert(text, whole)[0]))
+        rewritten(middle, lambda text: float_order.without_marks(free_to_inline(convert(text, whole)[0])))
         return subprocess.run(second + ["-x", "ir", middle, "-o", target]).returncode
     finally:
         if os.path.exists(middle):      # clang takes it away itself when the file does not compile

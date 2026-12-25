@@ -76,7 +76,7 @@ FILE_STAGES = [("port/graphics/graphics_" + name, "%s (graphics_%s)" % (stage, n
     # (each a part of the file that takes it in)
     ("port/graphics/graphics_pixel_lanes.h", "software pixel stage (graphics_plan.c)"),
     ("port/graphics/graphics_raster_lanes.h", "software raster stage (graphics_raster.c)"),
-    ("port/graphics/graphics_shader.c", "shader words (graphics_shader.c)"),
+    ("port/graphics/graphics_shader_", "shader words (graphics_shader_*.c)"),
     ("port/graphics/graphics_program.c", "vertex stage (graphics_program.c)"),
     ("port/graphics/graphics_vulkan.c", "Vulkan backend (graphics_vulkan.c)"),
     ("port/graphics/", "graphics device, other files"),

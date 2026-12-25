@@ -1,0 +1,230 @@
+"""port/winplay/player/choosing.py: which wait of the level the player goes for next.
+
+A wait is (script, volume): a script of the level that goes on once the player is in a trigger volume, or out of it. The
+level's table of structure changes gives more of them: volumes that change which part of the level is loaded. Several are
+open at a time, and most lead nowhere yet. They go in this order: the one the way file holds; the way file's goals by their
+order, where it has any; those with a way near the unit; the nearest box."""
+
+import collections
+
+from winplay.geometry import box_centre, box_parts, flat
+from winplay.player.common import VOLUME_NONE, WAY_ELSE
+
+ROW_AFTER = 30.0        # seconds after a passed wait in which no structure change is gone for: the scripts' next waits come first
+WAY_AGAIN = 3           # a wait left alone is gone for again so often, when the way file has a way to it
+LOADED = 0.95           # a weapon with less than this part of its most loaded is loaded before the game is saved
+
+# RANK: the order among the waits (a structure change that a script waits for comes first, any other after the waits); ROW: the
+# row of the table of structure changes, or None
+Wanted = collections.namedtuple("Wanted", "rank script volume row")
+# NO_WAY: 1 when the way file has no way near; NO_BOX: whether its box cannot be read; FAR: to the box's middle, flat
+Choice = collections.namedtuple("Choice", "no_way rank no_box far script volume box row")
+
+
+class Choosing:
+    """The next wait chosen, and begun."""
+
+    def fresh(self):
+        self.went = {}                          # the volumes passed in this level: the game's tick then
+        self.again = {}                         # how often a wait left alone was gone for again
+        self.way_firsts = set()                 # the waits that went before a nearer one, for the report
+        self.distances = {}                     # each wait's box from the unit when first read, for the report
+        self.hop = None                         # the note of the wait gone for now
+        self.gone = 0                           # new reads of the scripts in a row in which nobody waits for it
+        Choosing.anew(self)
+
+    def anew(self):
+        """What is kept only until the level is set back."""
+        self.passed, self.left = [], set()      # the waits passed since the last set back; those left alone
+
+    def waiting(self, wait):
+        return wait not in self.passed and wait not in self.left
+
+    def held_wait(self, waits, tests, second):
+        """The wait the way file holds, whatever other wait is nearer: held from the read that first shows it."""
+        if self.hold is not None and self.hold["to"] is None:
+            wait = (self.hold["script"], self.hold["volume"])
+            if wait in tests:
+                return wait
+            self.hold["to"], self.hold["why"] = round(second, 1), "script %d no longer waits for volume %d" % wait
+            self._row(second, "the hold on volume %d ends: %s" % (wait[1], self.hold["why"]), None)
+            self.hold = None
+        if self.ways and not self.ways_off:
+            for wait in waits:
+                if wait[1] in self.ways["holds"] and wait not in self.held_done and self.waiting(wait) and \
+                        self.ways_here(self.read_box(wait[1]).get("volume count")):
+                    return wait
+        return None
+
+    def wanted(self, waits, tests, threads, second, held):
+        """Every wait that could be gone for now."""
+        goals = self.goals()
+        if held is not None:
+            return [Wanted(1, held[0], held[1], None)]
+        if goals:
+            got = [Wanted(1 + self.goal_rank(vol), script, vol, None) for script, vol in self.goal_waits(tests)]
+            change = self.goal_change(threads)
+            return got + ([Wanted(1 + change[0], *change[1:])] if change is not None else [])
+        if tests is None:
+            return []                   # (the scripts have not been read)
+        got = [Wanted(1, script, vol, None) for script, vol in waits]
+        # (a row that leads away from the index waited for comes after the others)
+        got += [Wanted((0 if first else 2) + 0.5 * row["away"], script, vol, row)
+                for script, vol, row, first in self.structure_waits(threads, second)]
+        if self.hop is not None and self.hop.get("passed at") is not None and second - self.hop["passed at"] < ROW_AFTER:
+            got = [w for w in got if w.row is None or w.rank < 2]
+        return got
+
+    def not_too_early(self, wanted, second, r):
+        """(WANTED without what the way file says it is too early for, those that are too early). What comes after such a
+        wait is too early as well: a later goal, or a structure change whose way leads through its box."""
+        late = [w for w in wanted if w.row is None and self.too_early(w.script, w.volume, second)]
+        wanted = [w for w in wanted if w not in late]
+        if late and self.goals():
+            wanted = [w for w in wanted if w.rank < min(v.rank for v in late)]
+        elif late:
+            wanted = [w for w in wanted if w.row is None or w.rank < 2 or not any(
+                self.way_through(w.volume, v.volume, r["unit centre"]) for v in late)]
+        return wanted, late
+
+    def choice(self, w, r):
+        """A wanted wait with what decides its turn."""
+        box = self.read_box(w.volume)
+        far = flat(r["unit centre"], box_centre(box)) if box_parts(box) else None
+        if far is not None and w.row is None:
+            self.distances.setdefault((w.script, w.volume), round(far, 2))
+        near = self.way_near(w.volume, box.get("volume count"), r["unit centre"]) is not None
+        return Choice(0 if near or self.goals() else 1, w.rank, far is None, far or 0.0, w.script, w.volume, box, w.row)
+
+    def left_alone_again(self, wanted, second, r):
+        """With no other wait near, one left alone that the way file has a way to is gone for once more."""
+        for w in wanted:
+            wait = (w.script, w.volume)
+            if wait not in self.left or wait in self.passed or self.again.get(wait, 0) >= WAY_AGAIN or \
+                    not self.ways or self.ways_off or w.volume not in self.ways["ways"]:
+                continue
+            box = self.read_box(w.volume)
+            if not self.ways_here(box.get("volume count")) or box.get("volume position") is None:
+                continue
+            self.again[wait] = self.again.get(wait, 0) + 1
+            self.left.discard(wait)
+            self._row(second, "script %d's volume %d gone for again (%d of %d times): the way file has a way to it, and no "
+                              "other wait is within %g" % (wait + (self.again[wait], WAY_AGAIN, WAY_ELSE)), None)
+            return [Choice(0, w.rank, False, flat(r["unit centre"], box_centre(box)), w.script, w.volume, box, w.row)]
+        return None
+
+    def in_turn(self, choices, second):
+        """CHOICES in the order they are tried. One whose way leads through another's box goes after that one."""
+        near = [c.volume for c in choices if c.no_way == 0]
+
+        def through(c):
+            return sum(v in self.linked_way(c.volume, self.ways)[1][1:] for v in near) \
+                if c.no_way == 0 and not self.goals() else 0
+        choices = sorted(choices, key=lambda c: (c.no_way, through(c), c.rank, c.no_box, c.far))
+        if choices and choices[0].no_way == 0:
+            first = choices[0]
+            wait = (first.script, first.volume)
+            if wait not in self.way_firsts and any(
+                    c.no_way and (c.rank, c.no_box, c.far) < (first.rank, first.no_box, first.far) for c in choices[1:]):
+                self.way_firsts.add(wait)
+                self._row(second, "script %d's wait for volume %d goes first: the way file has a way to it near the unit, and "
+                                  "none to the nearer wait%s" % (wait + ("s" if len(choices) > 2 else "",)), None)
+        return choices
+
+    def cannot_be(self, c, second):
+        """Whether a choice's box cannot be gone for; it is left alone then."""
+        count, thing = c.box.get("volume count"), c.box.get("volume object")
+        if not box_parts(c.box) or count is not None and not 0 <= c.volume < count:
+            why = "which cannot be read (of %s volumes)" % count
+        elif thing is not None and thing != VOLUME_NONE and c.box.get("carried by") is None:
+            why = "placed on an object (its object name %d)" % thing
+        else:
+            return False
+        self.left.add((c.script, c.volume))
+        self._row(second, "script %d tests volume %d, %s: left alone" % (c.script, c.volume, why), None)
+        return True
+
+    def choose(self, view, pad, now, second, r, threads, tests, own):
+        """The next wait begun, or what is done while there is none; True when one was begun. TESTS: the waits in the scripts
+        as last read (None: not read yet); OWN: those of the script whose wait passed last, once its stand has ended."""
+        self.reread_ways(second)
+        self.ways_here(self.volume_total())     # (the level's own file, before its goals are asked for)
+        if self.hold is not None and self.hold["to"] is None and tests is None:
+            return False
+        held = self.held_wait(own or tests or [], tests or [], second)
+        self.tell_goals(second)
+        wanted, late = self.not_too_early(self.wanted(own or tests or [], tests, threads, second, held), second, r)
+        choices = [self.choice(w, r) for w in wanted if self.waiting((w.script, w.volume))]
+        if not any(c.no_way == 0 or not c.no_box and c.far <= WAY_ELSE for c in choices):
+            choices = self.left_alone_again(wanted, second, r) or choices
+        if held is None and own is None and self.squad_first(threads, choices, second, r):
+            return False
+        for c in self.in_turn(choices, second):
+            if self.cannot_be(c, second):
+                continue
+            if self.held(c.script, c.volume, c.box.get("volume count"), second):
+                return False
+            if c.row is None and self.save_due(c.volume):
+                if not self.load_step(view, pad, now, second, r, LOADED):
+                    self.begin_save(view, pad, now, second, c.volume, r)
+                return False
+            self.begin_wait(c, second, r)
+            return True
+        self.nothing_to_go_for(view, pad, now, second, r, threads, tests, choices, late)
+        return False
+
+    def begin_wait(self, c, second, r):
+        """The wait C is gone for from here on."""
+        wait, box, extents = (c.script, c.volume), c.box, list(c.box["volume extents"])
+        self.end_hunt("a wait is gone for", second)
+        self.target, self.index, self.box, self.gone = wait, c.volume, box, 0
+        self.forget_search()
+        self.change, self.kept, self.out_since, self.out_there = None, None, None, False
+        self.centre, self.extents = box_centre(box), extents
+        size = [round(e, 2) for e in extents]
+        self.facts = {"count": box.get("volume count"), "extents": size,
+                      "centre to the player": round(flat(r["point"], self.centre), 2)}
+        self.hop = {"script": c.script, "index": c.volume, "read at": round(second, 1), "view at": None, "began": None,
+                    "inside at": None, "passed at": None, "nearest": None, "extents": size,
+                    "distance": round(flat(r["unit centre"], self.centre), 2)}
+        self.hops.append(self.hop)
+        self.state, self.chained, self.nothing = "scene", None, None
+        if c.no_way and c.rank >= 1:
+            self.hop["no way near"] = True
+        box_text = "its box %s, %.2f away, flat" % (" by ".join("%.2f" % e for e in extents), self.hop["distance"])
+        if c.row is not None:
+            self.begin_change(c, second)
+            self._row(second, "script %d waits on the level's structure index (now %d%s): row %d of the level's table changes "
+                              "it to %d in volume %d (%s)" % (
+                                  c.script, c.row["from"], "" if c.row.get("wanted") is None else
+                                  ", compared with %d" % c.row["wanted"], c.row["row"], c.row["to"], c.volume, box_text), None)
+            return
+        out = wait in self.outs
+        self._row(second, "script %d waits for volume %d (%s)%s" % (
+            wait + (box_text, ": the player is to be out of it" if out else "")), None)
+        if out:
+            self.hop["out"] = True
+
+    def nothing_to_go_for(self, view, pad, now, second, r, threads, tests, choices, late):
+        """No wait can be gone for: the way walked on, a squad's end stood for, or the unit kept where it is safe."""
+        if choices:
+            return
+        if self.kept is not None and "through" in self.kept and self.follow_through(view, pad, now, second, r):
+            return
+        if late:
+            # as in a stand for a squad's end: the enemies in reach are gone for
+            if self.count_saved(threads, tests, second, r):
+                return
+            if self.hunt is None:
+                self.begin_hunt(second, r["unit centre"])
+            if self.edge_stand(view, pad, now, second, r) or self.retreat_step(view, pad, now, second, r) or \
+                    self.kept is not None and "through" not in self.kept and self.follow_way(view, pad, now, second, r) or \
+                    self.sally_step(view, pad, now, second, r) or self.hunt_step(view, pad, now, second, r) or \
+                    self.look_there(view, pad, now, second, r, [w.volume for w in late]):
+                return
+            self.look_round(view, pad, now, second, r, self.hunt["since"])
+            return
+        if self.passed and self.edge_stand(view, pad, now, second, r) or self.retreat_step(view, pad, now, second, r):
+            return
+        if tests is not None and not self.count_saved(threads, tests, second, r) and not self.way_on_again(tests, second, r):
+            self.stand_for_living(threads, second, r)

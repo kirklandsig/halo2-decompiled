@@ -10,6 +10,7 @@ for the port. No graphics driver, window system or sound output is needed.
 """
 
 import argparse
+import functools
 import hashlib
 import os
 import re
@@ -30,6 +31,325 @@ FAMILIES = {
     "sound": ["startup", "frame", "buffer", "stream", "decoder", "effects", "sources", "mixer", "game", "processing"],
     "link": ["start"],
 }
+# the line that ends a family's test when it went well, where there is one beside its checks
+ENDS = {"window": "done 0", "library": "DONE", "sound": "DONE", "graphics": "done 0 failures"}
+# --app's small programs, each by app_NAME_test.c with these files of the runtime, built as the app has them
+APP_PARTS = {
+    "files": ("files", "handles", "saves", "errors"),
+    "protect": ("memory", "errors"),
+    "evdev": (),
+    "faults": ("arm_faults",),
+}
+
+
+class Program:
+    """What a test program is made of beside the C library, the functions that the linker puts the test's in front of,
+    and its runs: the settings of all, and the words of each."""
+
+    def __init__(self, objects, wraps=(), settings=(), cases=((),)):
+        self.objects, self.wraps, self.settings, self.cases = list(objects), list(wraps), list(settings), cases
+
+
+class FamilyTests:
+    """The tests on one link's objects."""
+
+    def __init__(self, args):
+        self.args = args
+        self.base = ROOT / "build/port" / args.tag
+        self.out = self.base / "tests"
+        self.out.mkdir(exist_ok=True)
+        # A previous link may have had the same file at another number.
+        self.linked = [Path(line) for line in (self.base / "objects.rsp").read_text().splitlines()]
+        self.probe, self.library = load("probe", "port/probe.py"), load("library", "port/library/test.py")
+        answers = load("answers", HERE + "/same_answers.py")
+        self.target, self.cc, self.flags, start = answers.KINDS["arm64-32"]
+        self.start = answers.one_processor() + start
+        self.env = dict(PATH=os.environ["PATH"], HOME=str(self.out), HALO2_PORT_ROOT=str(self.out), HALO2_PORT_GAMEPADS="0",
+                        HALO2_PORT_GRAPHICS="software", HALO2_PORT_WINDOW="0", SDL_VIDEODRIVER="dummy", LC_ALL="C")
+        self.page_delete = self.library.MICROSOFT_SCALAR_DELETE.replace("@", "~")
+
+    # ---- building ----
+
+    def run(self, cmd, cwd=ROOT):
+        done = subprocess.run(cmd, capture_output=True, cwd=cwd, env=self.env, timeout=240, text=True, errors="replace")
+        if done.returncode:
+            raise RuntimeError(done.stdout + done.stderr + "\nstatus %d" % done.returncode)
+        return done.stdout
+
+    def names(self, obj, *options):
+        return sorted({line.split()[0] for line in self.run([tool("llvm-nm"), "-P", *options, obj]).splitlines()})
+
+    def rename(self, obj, pairs, more=()):
+        """gives an object's names new ones: [(the old, the new)]"""
+        listed = obj.with_suffix(".names")
+        listed.write_text("".join("%s %s\n" % pair for pair in pairs))
+        self.run([tool("llvm-objcopy"), "--redefine-syms=" + str(listed), *more, obj])
+
+    def build(self, source, defines=()):
+        """a test, or a game file it needs, as an object with the names of the link's"""
+        obj = self.out / (Path(source).stem + ".o")
+        if source.endswith(".cpp"):
+            settings = argparse.Namespace(compiler="clang", target=self.target, std="gnu++11", cc="cdecl", compat="port/compat",
+                                          platform="port/platform", host_dirs=[], game_build=True, no_game_build=False)
+            words = [w for w in self.probe.command(settings, source, self.out) if w != "-fsyntax-only"]
+            cmd = words[:-1] + ["-Isrc", "-I" + str(self.out), "-ffunction-sections", "-O1"] + list(defines) + [words[-1]]
+            done = self.probe.arm_object(cmd, obj, self.env)
+            if done.returncode:
+                raise RuntimeError(done.stderr)
+        else:
+            self.run(["clang"] + self.cc + ["-Iport/platform", "-fms-extensions", "-O2", "-w", "-c", source, "-o", obj] +
+                     list(defines))
+        more = GAME_COPY[:] if source.endswith(".cpp") else []
+        if obj.stem == "pages_test":
+            more += ["--redefine-sym=observe_page_delete=__wrap_" + self.page_delete,
+                     "--redefine-sym=real_page_delete=__real_" + self.page_delete]
+        self.rename(obj, [(name, name.replace("@", "~")) for name in self.names(obj) if "@" in name], more)
+        return obj
+
+    def own(self, *patterns):
+        """the link's objects of those names"""
+        found = []
+        for pattern in patterns:
+            objects = [obj for obj in self.linked if obj.match("?????_" + pattern + ".o")]
+            if not objects:
+                raise RuntimeError("no objects for " + pattern)
+            found += objects
+        return found
+
+    def runtime(self):
+        """what every test but the window's stands on"""
+        return self.own("low_memory", "port__link__thread_start", "port__compat__msvc_runtime", "port__runtime__*")
+
+    # ---- each family's programs ----
+
+    def window_program(self, test):
+        # Only the cases that do not try to exhaust a PC's address space.
+        return Program([self.build("port/window/window_test_room.c")] + self.own("port__window__window_room"),
+                       cases=[(case, "") for case in ("ticks", "close-others", "close-lobby", "close-alone", "close-deaf")])
+
+    def online_program(self, test):
+        defines = ["-DPORT_ONLINE_NATIVE"]
+        online = self.own("port__online__*") + [self.build("port/online/voice_speakers_test_stand_in.c", defines)]
+        if test == "qos":
+            calls = ("socket", "close", "set_nonblocking", "set_option", "bind", "place", "random", "milliseconds")
+            return Program([self.build(HERE + "/qos_test.cpp", defines), self.build(HERE + "/qos_test_host.c", defines)] +
+                           self.runtime() + online,
+                           ["sendmsg", "recvmsg", "pthread_create"] + ["port_net_" + name for name in calls],
+                           ["PORT_ONLINE_ADDRESS=127.0.0.1", "PORT_ONLINE_PORT_BASE=30000"])
+        made = Program([self.build("port/online/%s_test.cpp" % test, defines)] + self.runtime() + online,
+                       ["pthread_create"])
+        if test == "online_native":
+            made.objects.append(self.build("port/online/online_native_test_host.c", defines))
+            self.run(["clang"] + self.cc + self.flags + defines + ["-shared", "-fPIC", "-O2", "-w",
+                      "port/online/online_native_test_server.c", "-o", self.out / "libpulse-simple.so.0"])
+            made.settings.append("LD_LIBRARY_PATH=" + str(self.out))
+        return made
+
+    def library_program(self, test):
+        made = Program([self.build("port/library/%s_test.cpp" % test)] + self.runtime(), ["pthread_create"])
+        made.objects += [self.own("port__library__" + name)[0] for name in self.library.SOURCES[test]]
+        sources = list(self.library.CALLERS[test])
+        if test == "compression":
+            sources += ["loop_allocator", "loop_allocator_zlib"]
+        if test == "pages":
+            sources.remove("network_memory_initialize")
+            made.objects.append(self.build("port/library/pages_test_factory.cpp"))
+            made.wraps.append(self.page_delete)
+        made.objects += [self.build("src/" + name + ".cpp") for name in sources]
+        return made
+
+    @functools.cached_property
+    def graphics(self):
+        """port/graphics/test.py, with the game's vertex program written out for its tests"""
+        graphics = load("graphics", "port/graphics/test.py")
+        graphics.OUT = self.out
+        if not graphics.write_game_program():
+            sys.exit("the game's vertex program was not found")
+        return graphics
+
+    def check_draw_marks(self):
+        """the draw queue and those who wait for it use different locks, so the first draw's mark has to be atomic"""
+        text = self.run(["clang", *self.cc, "-O2", "-S", "-emit-llvm", "-fms-extensions", "-Iport/platform", "-I" + HERE,
+                         "-include", HERE + "/x86_names.h", "port/graphics/graphics_threads.c", "-o", "-"])
+        for step in ("load", "store"):
+            if not re.search(step + r" atomic i64.*@port_pipe_device_first", text):
+                raise RuntimeError("missing atomic " + step + " of the first device draw")
+
+    def graphics_program(self, test):
+        graphics = self.graphics
+        if test == "program":
+            self.check_draw_marks()
+        own = self.build("port/graphics/host/program_test.c", ["-Dmain=port_low_main"]) if test == "program" else \
+            self.build("port/graphics/%s_test.cpp" % test)
+        # Match the shared software draws of graphics/test.py on
+        # machines of any size. Leave the whole game's choice alone.
+        made = Program([own] + self.runtime() + self.own("port__graphics__*"), ["pthread_create"], ["HALO2_PORT_RASTER_THREADS=4"])
+        if test == "game_graphics":
+            made.objects += [self.build(source) for source in graphics.GAME_TESTS["game_graphics_test.cpp"]]
+        made.objects += self.own("port__window__*")
+        if test != "program":
+            # Only game objects have four-byte longs. The program test is host C.
+            counters = self.build(HERE + "/counts_test.c")
+            self.rename(own, [(name[len("test_"):], name) for name in self.names(counters, "--defined-only")
+                              if name.startswith("test_port_")])
+            made.objects.append(counters)
+        return made
+
+    def sound_program(self, test):
+        # waits_game.cpp calls the whole game; waits.c does without it
+        sound = [obj for obj in self.own("port__sound__*") if "waits_game" not in obj.name]
+        made = Program([self.build("port/sound/%s_test.cpp" % test)] + self.runtime() + sound +
+                       [self.build("port/sound/observe_test.c")], ["pthread_create", "free", "dlopen", "sound_now"])
+        if test in ("game", "processing"):
+            made.objects += self.sound_callers(test)
+        if test == "game":
+            made.wraps.append("?sound_effects_reload_image~~YAXXZ")
+        return made
+
+    def sound_callers(self, test):
+        # Use the same inline definitions and float constants as sound/test.py.
+        sound = load("sound", "port/sound/test.py")
+        sound.OUT = self.out
+        sound.compile_one = lambda command, source, prefix, log: self.build(str(source.relative_to(ROOT)), command)
+        names = ["sound_driver_initialization", "sound_driver_voices_and_fades", "sound_effects_image",
+                 "sound_stream_flush", *sound.GAME_SUPPORT, "sound_stream_codecs"]
+        names += ["sound_driver_channels"] if test == "game" else \
+            ["sound_random_parameters", "sound_gain_curves", "sound_level_constants"]
+        objects = [sound.game_support([], name, None) for name in names]
+        if test == "processing":
+            objects += [self.build("port/sound/parameters_test.cpp"), self.build("port/sound/velocity_test.cpp"),
+                        sound.startup_constants([], None)]
+        return objects
+
+    def test_program(self, folder, test):
+        """builds a family's test and makes its runs: what they print"""
+        make = {"window": self.window_program, "qos": self.online_program, "online": self.online_program,
+                "library": self.library_program, "graphics": self.graphics_program, "sound": self.sound_program}[folder]
+        made, binary = make(test), self.out / (folder + "-" + test)
+        self.run(["clang", self.cc[0]] + self.flags + ["-no-pie", "-Wl,--gc-sections", "-o", binary] +
+                 ["-Wl,--wrap=" + name for name in made.wraps] + made.objects + ["-lpthread", "-lgcc_s", "-lm", "-ldl"])
+        command = self.start + [word for setting in made.settings for word in ("-E", setting)] + [binary]
+        return "".join(self.run(command + list(case), self.out) for case in made.cases)
+
+    # ---- the whole game, started ----
+
+    def app_memory(self):
+        """the image's own callback, stream and pointer checks, in a small program with no other object of the port's"""
+        program = self.out / "app-memory"
+        self.run(["clang"] + self.cc + self.flags + [IMAGE_PAGES, "-O2", "-Wall", "-Wextra", "-no-pie", HERE + "/app_memory_test.c",
+                 *self.own("app_image", "app_threads", "low_memory"), "-pthread", "-lgcc_s", "-lm", "-o", program])
+        return "".join(self.run(self.start + pages + [program, *words]) for pages in ([], ["-p", "16384"])
+                       for words in ([], ["primary"]))
+
+    def app_part(self, test):
+        """one part of the runtime as the app has it, in a small program of its own, on the larger pages"""
+        program = self.out / ("app-" + test)
+        mode = "-DPORT_LOW_IMAGE" if test == "protect" else "-DPORT_APP"
+        self.run(["clang", *self.cc, *self.flags, IMAGE_PAGES, "-O2", mode, "-DPORT_LOW_LINK", "-Iport/platform",
+                  "-fms-extensions", "-Wno-ignored-attributes", "-ffunction-sections", "-Wl,--gc-sections",
+                  HERE + "/app_" + test + "_test.c", *("port/runtime/" + name + ".c" for name in APP_PARTS[test]), "-o", program])
+        with tempfile.TemporaryDirectory(dir=self.out) as folder:
+            return self.run(self.start + ["-p", "16384", program], folder)
+
+    def app_driver(self):
+        """an ordinary program with no object of the port's that loads the library as an app does"""
+        driver = self.out / "app-test"
+        self.run(["clang"] + self.cc + self.flags + [IMAGE_PAGES, "-O2", "-Wall", "-Wextra", "-fPIE", "-pie", HERE + "/app_test.c",
+                                                     "-pthread", "-ldl", "-o", driver])
+        exports = self.run([tool("llvm-nm"), "-D", "--defined-only", self.base / "libgame.so"])
+        if {row.split()[-1] for row in exports.splitlines()} != {"port_" + n for n in
+                ("start", "status", "pause", "resume", "stop", "last")}:
+            raise RuntimeError("unexpected exports\n" + exports)
+        return driver
+
+    def play(self, test, app, root, frame):
+        """starts the game on an empty drive below root: (what it printed, its exit status)"""
+        settings = dict(self.env, HOME=str(root), HALO2_PORT_ROOT=str(root), HALO2_PORT_DRIVE_D=str(root / "d"),
+                        HALO2_PORT_INPUT_DIR=str(root / "input"), HALO2_PORT_FRAME_FILE=str(frame))
+        command = self.start.copy()
+        if self.args.loader or self.args.app:
+            # Keep both runs on the same small set of drawing threads.
+            settings.update(HALO2_PORT_RASTER_THREADS="4", PORT_ONLINE_ADDRESS="off", PORT_ONLINE_PORT_BASE="30000")
+        if test == "moved":
+            settings["HALO2_PORT_TEST_OCCUPY"] = "1"
+            command += ["-p", "16384"]
+        if app:
+            settings.update(HALO2_PORT_FRAME_FILE_SECONDS="0.15", HALO2_PORT_SOUND_WAV=str(root / "silence.wav"))
+            command += [self.app_driver(), self.base / "libgame.so"] + [k + "=" + v for k, v in settings.items()]
+            settings = dict(PATH=os.environ["PATH"], LC_ALL="C")
+        else:
+            # The game keeps drawing the error screen until stopped.
+            program = self.base.parent / "arm64/game-arm.elf" if self.args.app else \
+                self.base / ("game-pie.elf" if self.args.loader else "game-arm.elf")
+            command = ["timeout", "-k", "3", "60"] + command + [program]
+        done = subprocess.run(command, cwd=root, env=settings, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, errors="replace", timeout=120)
+        return done.stdout + "status %d\n" % done.returncode, done.returncode
+
+    def start_game(self, test):
+        """the whole game on an empty drive, so that the player's files make no difference: it says which maps are
+        missing and draws its error screen"""
+        app = self.args.app and test != "plain"
+        with tempfile.TemporaryDirectory(dir=self.out) as folder:
+            root = Path(folder)
+            (root / "d").mkdir()
+            (root / "input").mkdir()
+            frame, notes = root / "frame.bmp", root / "frame.bmp.txt"
+            text, status = self.play(test, app, root, frame)
+            # The error picture can precede the last background map
+            # request. Compare the pixels themselves on the short runs.
+            for name in ("mainmenu",) if app else ("mainmenu", "shared", "single_player_shared"):
+                if "there is no %s.map " % name not in text:
+                    raise RuntimeError(text + "missing request for %s.map" % name)
+            if status != (0 if app else 124) or "the game crashed" in text or not frame.is_file():
+                raise RuntimeError(text + "missing frame, crash or unexpected status")
+            if not notes.is_file() or "backend\theadless" not in notes.read_text():
+                raise RuntimeError(text + "missing headless frame notes")
+            if self.args.loader or app:
+                slide = re.search(r"port loader: .* slide (0x[0-9a-f]+|0),", text)
+                if not slide or (test == "moved" and int(slide[1], 0) == 0):
+                    raise RuntimeError(text + "missing loader handoff or relocation")
+            if app:
+                if frame.read_bytes() != (self.out / "link-plain.bmp").read_bytes():
+                    raise RuntimeError(text + "different from the fixed link's picture")
+                text += "PASS same BMP sha256 " + hashlib.sha256(frame.read_bytes()).hexdigest() + "\n"
+            frame.replace(self.out / ("link-" + test + ".bmp"))
+            notes.replace(self.out / ("link-" + test + ".bmp.txt"))
+        return text + "PASS empty drive, headless frame and missing map diagnostic\n"
+
+    # ---- the tests, one after another ----
+
+    def check(self, folder, test):
+        """makes one test and says how it went: whether well"""
+        name = folder + "-" + test
+        try:
+            if folder != "link":
+                text = self.test_program(folder, test)
+            else:
+                text = self.app_part(test) if test in APP_PARTS else self.app_memory() if test == "memory" else self.start_game(test)
+            passed = re.search(r"(\d+) of (\d+) checks pass", text)
+            count = len(re.findall(r"^PASS ", text, re.M))
+            if folder in ("online", "qos") and passed and passed[1] == passed[2]:
+                count = int(passed[1])
+            good = count and "FAIL" not in text and (folder not in ENDS or ENDS[folder] in text.splitlines())
+            if not good:
+                raise RuntimeError(text or "no test output")
+            print(name, "passes,", count, "checks" if count != 1 else "check")
+        except (RuntimeError, subprocess.TimeoutExpired) as error:
+            text, good = str(error), False
+            if isinstance(error, subprocess.TimeoutExpired):
+                text += "\n" + ((error.stdout or b"") + (error.stderr or b"")).decode(errors="replace")
+            total = re.search(r"\d+ of \d+ checks pass", text)
+            print(name, "FAILS", total[0] if total else text.splitlines()[0][:150], "(see %s.log)" % name)
+        (self.out / (name + ".log")).write_text(text)
+        return good
+
+    def tests(self, folder):
+        if folder == "link" and self.args.app:
+            return [*APP_PARTS, "memory", "plain", "start", "moved"]
+        if folder == "link" and self.args.loader:
+            return ["start", "moved"]
+        return [test for test in FAMILIES[folder] if not (self.args.no_sockets and test == "online_native")]
 
 
 def main():
@@ -45,284 +365,16 @@ def main():
         if args.families and args.families != ["link"]:
             ap.error("--loader or --app checks the full link alone")
         args.families = ["link"]
-    args.tag = args.tag or ("arm64-app" if args.app else "arm64-loader" if args.loader else "arm64")
-    os.chdir(ROOT)
-    base = ROOT / "build/port" / args.tag
-    out = base / "tests"
-    if not (base / "objects.rsp").is_file():
-        ap.error("no link in %s (run link_arm.py --arm64 first)" % base)
-    # A previous link may have had the same file at another number.
-    linked = [Path(line) for line in (base / "objects.rsp").read_text().splitlines()]
-    out.mkdir(exist_ok=True)
-    probe = load("probe", "port/probe.py")
-    answers = load("answers", HERE + "/same_answers.py")
-    target, cc, flags, start = answers.KINDS["arm64-32"]
-    start = answers.one_processor() + start
-    settings = argparse.Namespace(compiler="clang", target=target, std="gnu++11", cc="cdecl", compat="port/compat",
-                                  platform="port/platform", host_dirs=[], game_build=True, no_game_build=False)
-    library = load("library", "port/library/test.py")
-    env = dict(PATH=os.environ["PATH"], HOME=str(out), HALO2_PORT_ROOT=str(out), HALO2_PORT_GAMEPADS="0",
-               HALO2_PORT_GRAPHICS="software", HALO2_PORT_WINDOW="0", SDL_VIDEODRIVER="dummy", LC_ALL="C")
-    page_delete = library.MICROSOFT_SCALAR_DELETE.replace("@", "~")
-
-    def run(cmd, cwd=ROOT):
-        done = subprocess.run(cmd, capture_output=True, cwd=cwd, env=env, timeout=240, text=True, errors="replace")
-        if done.returncode:
-            raise RuntimeError(done.stdout + done.stderr + "\nstatus %d" % done.returncode)
-        return done.stdout
-
-    def build(source, defines=()):
-        obj = out / (Path(source).stem + ".o")
-        if source.endswith(".cpp"):
-            words = [w for w in probe.command(settings, source, out) if w != "-fsyntax-only"]
-            cmd = words[:-1] + ["-Isrc", "-I" + str(out), "-ffunction-sections", "-O1"] + list(defines) + [words[-1]]
-            done = probe.arm_object(cmd, obj, env)
-            if done.returncode:
-                raise RuntimeError(done.stderr)
-        else:
-            run(["clang"] + cc + ["-Iport/platform", "-fms-extensions", "-O2", "-w", "-c", source,
-                                  "-o", obj] + list(defines))
-        names = run([tool("llvm-nm"), "-P", obj])
-        pairs = obj.with_suffix(".names")
-        pairs.write_text("".join("%s %s\n" % (n, n.replace("@", "~")) for n in
-                                 sorted({row.split()[0] for row in names.splitlines()}) if "@" in n))
-        more = GAME_COPY[:] if source.endswith(".cpp") else []
-        if obj.stem == "pages_test":
-            more += ["--redefine-sym=observe_page_delete=__wrap_" + page_delete,
-                     "--redefine-sym=real_page_delete=__real_" + page_delete]
-        run([tool("llvm-objcopy"), "--redefine-syms=" + str(pairs)] + more + [obj])
-        return obj
-
-    def own(pattern):
-        found = [obj for obj in linked if obj.match("?????_" + pattern + ".o")]
-        if not found:
-            raise RuntimeError("no objects for " + pattern)
-        return found
-
-    def sound_callers(test):
-        # Use the same inline definitions and float constants as sound/test.py.
-        sound = load("sound", "port/sound/test.py")
-        sound.OUT = out
-        sound.compile_one = lambda command, source, prefix, log: build(str(source.relative_to(ROOT)), command)
-        names = ["sound_driver_initialization", "sound_driver_voices_and_fades", "sound_effects_image",
-                 "sound_stream_flush", *sound.GAME_SUPPORT, "sound_stream_codecs"]
-        if test == "game":
-            names.append("sound_driver_channels")
-        else:
-            names += ["sound_random_parameters", "sound_gain_curves", "sound_level_constants"]
-        objects = [sound.game_support([], name, None) for name in names]
-        if test == "processing":
-            objects += [build("port/sound/parameters_test.cpp"), build("port/sound/velocity_test.cpp"),
-                        sound.startup_constants([], None)]
-        return objects
-
-    fixtures = {
-        "files": ("files", "handles", "saves", "errors"),
-        "protect": ("memory", "errors"),
-        "evdev": (),
-        "faults": ("arm_faults",),
-    }
-
-    def app_driver(test):
-        # One ordinary PIE with no port objects and a small link exercising
-        # the image's own callback, stream and pointer checks.
-        if test in fixtures:
-            program = out / ("app-" + test)
-            sources = ["port/runtime/" + name + ".c" for name in fixtures[test]]
-            mode = "-DPORT_LOW_IMAGE" if test == "protect" else "-DPORT_APP"
-            run(["clang", *cc, *flags, IMAGE_PAGES, "-O2", mode, "-DPORT_LOW_LINK", "-Iport/platform",
-                 "-fms-extensions", "-Wno-ignored-attributes", "-ffunction-sections", "-Wl,--gc-sections",
-                 HERE + "/app_" + test + "_test.c", *sources, "-o", program])
-            with tempfile.TemporaryDirectory(dir=out) as folder:
-                return run(start + ["-p", "16384", program], folder)
-        if test == "memory":
-            program = out / "app-memory"
-            run(["clang"] + cc + flags + [IMAGE_PAGES, "-O2", "-Wall", "-Wextra", "-no-pie", HERE + "/app_memory_test.c",
-                *own("app_image"), *own("app_threads"), *own("low_memory"), "-pthread", "-lgcc_s", "-lm", "-o", program])
-            log = ""
-            for pages in ([], ["-p", "16384"]):
-                log += run(start + pages + [program])
-                log += run(start + pages + [program, "primary"])
-            return log
-        driver = out / "app-test"
-        run(["clang"] + cc + flags + [IMAGE_PAGES, "-O2", "-Wall", "-Wextra", "-fPIE", "-pie", HERE + "/app_test.c",
-                                     "-pthread", "-ldl", "-o", driver])
-        exports = run([tool("llvm-nm"), "-D", "--defined-only", base / "libgame.so"])
-        if {row.split()[-1] for row in exports.splitlines()} != {"port_" + n for n in
-                ("start", "status", "pause", "resume", "stop", "last")}:
-            raise RuntimeError("unexpected exports\n" + exports)
-        return driver
-
-    def start_game(test):
-        # A fresh drive makes this check independent of the player's files.
-        # The game keeps drawing the error screen until stopped.
-        with tempfile.TemporaryDirectory(dir=out) as folder:
-            root = Path(folder)
-            (root / "d").mkdir()
-            (root / "input").mkdir()
-            frame = root / "frame.bmp"
-            settings = dict(env, HOME=folder, HALO2_PORT_ROOT=folder, HALO2_PORT_DRIVE_D=str(root / "d"),
-                            HALO2_PORT_INPUT_DIR=str(root / "input"), HALO2_PORT_FRAME_FILE=str(frame))
-            command = start.copy()
-            if args.loader or args.app:
-                # Keep both runs on the same small set of drawing threads.
-                settings.update(HALO2_PORT_RASTER_THREADS="4", PORT_ONLINE_ADDRESS="off", PORT_ONLINE_PORT_BASE="30000")
-            if test == "moved":
-                settings["HALO2_PORT_TEST_OCCUPY"] = "1"
-                command += ["-p", "16384"]
-            app = args.app and test != "plain"
-            if app:
-                settings.update(HALO2_PORT_FRAME_FILE_SECONDS="0.15", HALO2_PORT_SOUND_WAV=str(root / "silence.wav"))
-                cmd = command + [app_driver(test), base / "libgame.so"] + [k + "=" + v for k, v in settings.items()]
-                settings = dict(PATH=os.environ["PATH"], LC_ALL="C")
-            else:
-                program = base / ("game-pie.elf" if args.loader else "game-arm.elf")
-                if args.app:
-                    program = base.parent / "arm64/game-arm.elf"
-                cmd = ["timeout", "-k", "3", "60"] + command + [program]
-            done = subprocess.run(cmd, cwd=root, env=settings, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                  text=True, errors="replace", timeout=120)
-            text = done.stdout + "status %d\n" % done.returncode
-            # The error picture can precede the last background map
-            # request. Compare the pixels themselves on the short runs.
-            names = ("mainmenu",) if app else ("mainmenu", "shared", "single_player_shared")
-            for name in names:
-                if "there is no %s.map " % name not in text:
-                    raise RuntimeError(text + "missing request for %s.map" % name)
-            if done.returncode != (0 if app else 124) or "the game crashed" in text or not frame.is_file():
-                raise RuntimeError(text + "missing frame, crash or unexpected status")
-            notes = root / "frame.bmp.txt"
-            if not notes.is_file() or "backend\theadless" not in notes.read_text():
-                raise RuntimeError(text + "missing headless frame notes")
-            if args.loader or app:
-                slide = re.search(r"port loader: .* slide (0x[0-9a-f]+|0),", text)
-                if not slide or (test == "moved" and int(slide[1], 0) == 0):
-                    raise RuntimeError(text + "missing loader handoff or relocation")
-            if app:
-                if frame.read_bytes() != (out / "link-plain.bmp").read_bytes():
-                    raise RuntimeError(text + "different from the fixed link's picture")
-                text += "PASS same BMP sha256 " + hashlib.sha256(frame.read_bytes()).hexdigest() + "\n"
-            frame.replace(out / ("link-" + test + ".bmp"))
-            notes.replace(out / ("link-" + test + ".bmp.txt"))
-            return text + "PASS empty drive, headless frame and missing map diagnostic\n"
-
-    def check(folder, test):
-        if folder == "qos":
-            folder = "online"
-        if folder == "link":
-            if args.app and (test in fixtures or test == "memory"):
-                return app_driver(test)
-            return start_game(test)
-        binary = out / (folder + "-" + test)
-        runner = start.copy()
-        wraps = []
-        cases = [()]
-        if folder == "window":
-            # Only the cases that do not try to exhaust a PC's address space.
-            objects = [build("port/window/window_test_room.c")] + own("port__window__window_room")
-            cases = [(case, "") for case in ("ticks", "close-others", "close-lobby", "close-alone", "close-deaf")]
-        else:
-            defines = ["-DPORT_ONLINE_NATIVE"] if folder == "online" else []
-            if test == "program":
-                # The draw queue and the waiters use different locks.
-                ir = run(["clang", *cc, "-O2", "-S", "-emit-llvm", "-fms-extensions", "-Iport/platform",
-                          "-I" + HERE, "-include", HERE + "/x86_names.h", "port/graphics/graphics_threads.c", "-o", "-"])
-                for op in ("load", "store"):
-                    if not re.search(op + r" atomic i64.*@port_pipe_device_first", ir):
-                        raise RuntimeError("missing atomic " + op + " of the first device draw")
-                objects = [build("port/graphics/host/program_test.c", ["-Dmain=port_low_main"])]
-            elif test == "qos":
-                objects = [build(HERE + "/qos_test.cpp", defines), build(HERE + "/qos_test_host.c", defines)]
-                wraps += ["sendmsg", "recvmsg"] + ["port_net_" + name for name in
-                          ("socket", "close", "set_nonblocking", "set_option", "bind", "place", "random", "milliseconds")]
-                runner.extend(["-E", "PORT_ONLINE_ADDRESS=127.0.0.1", "-E", "PORT_ONLINE_PORT_BASE=30000"])
-            else:
-                objects = [build("port/%s/%s_test.cpp" % (folder, test), defines)]
-            objects += own("low_memory") + own("port__link__thread_start")
-            objects += own("port__compat__msvc_runtime") + own("port__runtime__*")
-            wraps.append("pthread_create")
-            if folder == "library":
-                objects += [own("port__library__" + name)[0] for name in library.SOURCES[test]]
-                sources = list(library.CALLERS[test])
-                if test == "compression":
-                    sources += ["loop_allocator", "loop_allocator_zlib"]
-                if test == "pages":
-                    sources.remove("network_memory_initialize")
-                    objects.append(build("port/library/pages_test_factory.cpp"))
-                    wraps.append(page_delete)
-                objects += [build("src/" + name + ".cpp") for name in sources]
-            else:
-                # waits_game.cpp calls the whole game; waits.c does without it
-                objects += [path for path in own("port__" + folder + "__*") if "waits_game" not in str(path)]
-                if folder == "graphics":
-                    # Match the shared software draws of graphics/test.py on
-                    # machines of any size. Leave the whole game's choice alone.
-                    runner.extend(["-E", "HALO2_PORT_RASTER_THREADS=4"])
-                    if test == "game_graphics":
-                        objects += [build(source) for source in graphics.GAME_TESTS["game_graphics_test.cpp"]]
-                    objects += own("port__window__*")
-                    # Only game objects have four-byte longs. The program test is host C.
-                    if test != "program":
-                        counters = build(HERE + "/counts_test.c")
-                        names = run([tool("llvm-nm"), "-P", "--defined-only", counters])
-                        pairs = out / "counts.names"
-                        pairs.write_text("".join("%s %s\n" % (n[5:], n) for n in
-                                                 (line.split()[0] for line in names.splitlines()) if n.startswith("test_port_")))
-                        run([tool("llvm-objcopy"), "--redefine-syms=" + str(pairs), objects[0]])
-                        objects.append(counters)
-                if folder == "online":
-                    objects.append(build("port/online/voice_speakers_test_stand_in.c", defines))
-                    if test == "online_native":
-                        objects.append(build("port/online/online_native_test_host.c", defines))
-                        run(["clang"] + cc + flags + defines + ["-shared", "-fPIC", "-O2", "-w",
-                             "port/online/online_native_test_server.c", "-o", out / "libpulse-simple.so.0"])
-                        runner.extend(["-E", "LD_LIBRARY_PATH=" + str(out)])
-                if folder == "sound":
-                    objects.append(build("port/sound/observe_test.c"))
-                    wraps += ["free", "dlopen", "sound_now"]
-                    if test in ("game", "processing"):
-                        objects += sound_callers(test)
-                    if test == "game":
-                        wraps.append("?sound_effects_reload_image~~YAXXZ")
-        run(["clang", cc[0]] + flags + ["-no-pie", "-Wl,--gc-sections", "-o", binary] +
-            ["-Wl,--wrap=" + name for name in wraps] + objects + ["-lpthread", "-lgcc_s", "-lm", "-ldl"])
-        return "".join(run(runner + [binary] + list(case), out) for case in cases)
-
-    status = 0
-    for folder in args.families or FAMILIES:
+    for folder in args.families:
         if folder not in FAMILIES:
             ap.error("no such family: " + folder)
-        if folder == "graphics":
-            graphics = load("graphics", "port/graphics/test.py")
-            graphics.OUT = out
-            if not graphics.write_game_program():
-                sys.exit("the game's vertex program was not found")
-        tests = ["start", "moved"] if args.loader else FAMILIES[folder]
-        if args.app:
-            tests = [*fixtures, "memory", "plain", "start", "moved"]
-        for test in tests:
-            if args.no_sockets and test == "online_native":
-                continue
-            name = folder + "-" + test
-            try:
-                text = check(folder, test)
-                end = {"window": "done 0", "library": "DONE", "sound": "DONE", "graphics": "done 0 failures"}
-                passed = re.search(r"(\d+) of (\d+) checks pass", text)
-                count = len(re.findall(r"^PASS ", text, re.M))
-                if folder in ("online", "qos") and passed and passed[1] == passed[2]:
-                    count = int(passed[1])
-                if not count or "FAIL" in text or (folder in end and end[folder] not in text.splitlines()):
-                    raise RuntimeError(text or "no test output")
-                print(name, "passes,", count, "checks" if count != 1 else "check")
-            except (RuntimeError, subprocess.TimeoutExpired) as error:
-                text = str(error)
-                if isinstance(error, subprocess.TimeoutExpired):
-                    text += "\n" + ((error.stdout or b"") + (error.stderr or b"")).decode(errors="replace")
-                total = re.search(r"\d+ of \d+ checks pass", text)
-                print(name, "FAILS", total[0] if total else text.splitlines()[0][:150], "(see %s.log)" % name)
-                status = 1
-            (out / (name + ".log")).write_text(text)
-    return status
+    args.tag = args.tag or ("arm64-app" if args.app else "arm64-loader" if args.loader else "arm64")
+    os.chdir(ROOT)
+    if not (ROOT / "build/port" / args.tag / "objects.rsp").is_file():
+        ap.error("no link in build/port/%s (run link_arm.py --arm64 first)" % args.tag)
+    family = FamilyTests(args)
+    results = [family.check(folder, test) for folder in args.families or FAMILIES for test in family.tests(folder)]
+    return 0 if all(results) else 1
 
 
 if __name__ == "__main__":

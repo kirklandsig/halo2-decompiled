@@ -27,27 +27,6 @@
 
 /* ---- assembling ---- */
 
-static void port_triangle_of(struct port_triangle *out, struct port_vertex_out const *a, struct port_vertex_out const *b,
-	struct port_vertex_out const *c)
-{
-	struct port_vertex_out const *corner[3];
-	int i;
-	corner[0] = a;
-	corner[1] = b;
-	corner[2] = c;
-	for (i = 0; i < 3; i++)
-	{
-		out->x[i] = corner[i]->x;
-		out->y[i] = corner[i]->y;
-		out->z[i] = corner[i]->z;
-		out->w[i] = corner[i]->w;
-		memcpy(out->color[i], corner[i]->color, sizeof(out->color[i]));
-		memcpy(out->specular[i], corner[i]->specular, sizeof(out->specular[i]));
-		memcpy(out->texture[i], corner[i]->texture, sizeof(out->texture[i]));
-		out->fog[i] = corner[i]->fog;
-	}
-}
-
 /* the cull mode: the game draws its text and its screen rectangles with
    0x901 (interface_quad_set_material, render_visibility_lists.cpp) as quads and fans whose corners
    go round clockwise on the screen (text_draw_glyph_quad: top left, top right,

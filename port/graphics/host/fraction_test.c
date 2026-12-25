@@ -17,7 +17,7 @@
    written before (the count of words it got wrong is printed: it is why
    they are written as they are).
 
-   The inverse in exact steps (graphics_shader.c's port_inverse_ids, the
+   The inverse in exact steps (graphics_shader_spirv.c's port_nearest_inverse, the
    same steps here in C) takes any quotient within some steps of the true
    one and gives the nearest float to it, from whole numbers alone. It is
    held against the processor's own division for each of the 8,388,608
@@ -25,16 +25,17 @@
    steps below the true one and four above it, and with that of a card's
    reciprocal which is a step up at times (the shaders' own test,
    port_card_over); then for random numbers of all sizes and both signs.
-   The square root (port_root_ids) is held against the processor's for the
+   The square root (port_nearest_root) is held against the processor's for the
    same fractions at an odd and an even exponent, from ten steps below to ten
    above, then for random numbers of all sizes.
 
    A whole number over one of the constants a texel's bytes, bits or
    halves are divided by (255, 63, 31, 15, 127, 127.5, 65535, 32767) is
    made the depth buffer's way, of two products and their sum
-   (graphics.h's PORT_OVER_ pairs); every such number is held here against
+   (graphics_shader.h's PORT_OVER_ pairs); every such number is held here against
    the plain division. */
 
+#define _GNU_SOURCE
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -42,13 +43,8 @@
 
 #include "../graphics.h"
 
-static int failures;
-
-static void check(char const *what, int passed)
-{
-	printf("%s fraction %s\n", passed ? "PASS" : "FAIL", what);
-	failures += !passed;
-}
+#define TEST_NAME "fraction"
+#include "host_test.h"
 
 static uint32_t bits_of(float f)
 {
@@ -65,7 +61,7 @@ static float float_of(uint32_t bits)
 }
 
 /* the compute shader's whole-number steps for a floating-point depth
-   (vulkan/card_words.h's port_spirv_depth_words): the float's bits to the
+   (graphics_shader_fixed.c's port_shader_depth_words): the float's bits to the
    24 bits of the word */
 static uint32_t word_of_bits(uint32_t bits)
 {
@@ -76,7 +72,7 @@ static uint32_t word_of_bits(uint32_t bits)
 	return e >= 127 ? 0xffffffu : depth;
 }
 
-/* graphics_shader.c's port_inverse_ids, step for step: one over b from any
+/* graphics_shader_spirv.c's port_nearest_inverse, step for step: one over b from any
    quotient near it */
 static inline float inverse(float b, float near)
 {
@@ -98,7 +94,7 @@ static inline float inverse(float b, float near)
 	return whole ? float_of((uint32_t)made | (bits & 0x80000000u)) : near;
 }
 
-/* graphics_shader.c's port_root_ids, step for step: the square root of x
+/* graphics_shader_spirv.c's port_nearest_root, step for step: the square root of x
    from any number near it */
 static inline float root(float x, float near)
 {
@@ -115,16 +111,6 @@ static inline float root(float x, float near)
 			steps = t;
 	}
 	return float_of(start + (steps - 0x800000u));
-}
-
-static uint32_t seed = 0x2545f491u;
-
-static uint32_t next(void)
-{
-	seed ^= seed << 13;
-	seed ^= seed >> 17;
-	seed ^= seed << 5;
-	return seed;
 }
 
 int main(void)
@@ -164,11 +150,11 @@ int main(void)
 		wrong_back, wrong_shift, wrong_read, wrong_fixed);
 	printf("fraction a card that multiplies by the reciprocal, on the word over the largest: %lu floats not the processor's, "
 		"%lu words back wrong from a floating-point depth, %lu from a 24-bit one\n", card_float, card_float_back, card_fixed);
-	check("a floating-point depth holds every word times 2 to the -24, and gives it back", !wrong_float && !wrong_back);
-	check("the compute shader's shift gives every word back", !wrong_shift);
-	check("the shader's read of a floating-point depth is the word", !wrong_read);
-	check("a 24-bit depth's float from two products and a sum is the division's, for every word", !wrong_fixed);
-	check("the division it replaces does go wrong on a card that multiplies by the reciprocal",
+	test_check("a floating-point depth holds every word times 2 to the -24, and gives it back", !wrong_float && !wrong_back);
+	test_check("the compute shader's shift gives every word back", !wrong_shift);
+	test_check("the shader's read of a floating-point depth is the word", !wrong_read);
+	test_check("a 24-bit depth's float from two products and a sum is the division's, for every word", !wrong_fixed);
+	test_check("the division it replaces does go wrong on a card that multiplies by the reciprocal",
 		card_float > 1000000 && card_float_back > 1000000 && card_fixed > 1000000);
 
 	/* floats that are no word's fraction: the shift against the rounding
@@ -185,7 +171,7 @@ int main(void)
 		wrong += word_of_bits(0x80000001u) != port_vulkan_depth_word(float_of(0x80000001u));
 		wrong += word_of_bits(0xbf800000u) != port_vulkan_depth_word(-1.0f);
 		printf("fraction other floats %lu, %lu wrong\n", tried, wrong);
-		check("the shift and the processor agree on floats that are no word's fraction", !wrong);
+		test_check("the shift and the processor agree on floats that are no word's fraction", !wrong);
 	}
 
 	/* the inverse in exact steps, for every fraction, at one exponent */
@@ -207,12 +193,12 @@ int main(void)
 		}
 		printf("fraction inverses %lu of every fraction, of them %lu from a first quotient that was not the true one, %lu wrong\n",
 			tried, moved, wrong);
-		check("the inverse in exact steps is the processor's for every fraction, from three steps below to four above", !wrong);
+		test_check("the inverse in exact steps is the processor's for every fraction, from three steps below to four above", !wrong);
 		tried = wrong = 0;
 		for (i = 0; i < 2000000; i++)
 		{
 			/* (every exponent the steps take, both signs) */
-			float const b = float_of((next() & 0x807fffffu) | ((1 + next() % 252) << 23)), q = 1.0f / b;
+			float const b = float_of((test_next() & 0x807fffffu) | ((1 + test_next() % 252) << 23)), q = 1.0f / b;
 			for (k = -3; k <= 4; k++)
 			{
 				tried++;
@@ -220,9 +206,9 @@ int main(void)
 			}
 		}
 		printf("fraction inverses %lu of numbers of all sizes, %lu wrong\n", tried, wrong);
-		check("and for numbers of all sizes and both signs", !wrong);
+		test_check("and for numbers of all sizes and both signs", !wrong);
 		/* numbers the steps leave to the first quotient */
-		check("one over nothing, infinity, no number or a number of no whole bits is left as it came",
+		test_check("one over nothing, infinity, no number or a number of no whole bits is left as it came",
 			isinf(inverse(0.0f, INFINITY)) && inverse(INFINITY, 0.0f) == 0.0f && isnan(inverse(NAN, NAN)) &&
 			inverse(1.0e-40f, INFINITY) == INFINITY && inverse(2.0e38f, 5.0e-39f) == 5.0e-39f);
 	}
@@ -244,12 +230,12 @@ int main(void)
 		}
 		for (i = 0; i < 2000000; i++)
 		{
-			float const x = float_of((next() & 0x7fffffu) | ((1 + next() % 254) << 23)), r = sqrtf(x);
+			float const x = float_of((test_next() & 0x7fffffu) | ((1 + test_next() % 254) << 23)), r = sqrtf(x);
 			tried++;
-			wrong += bits_of(root(x, float_of(bits_of(r) + next() % 21 - 10))) != bits_of(r);
+			wrong += bits_of(root(x, float_of(bits_of(r) + test_next() % 21 - 10))) != bits_of(r);
 		}
 		printf("fraction roots %lu, %lu wrong\n", tried, wrong);
-		check("the square root in exact steps is the processor's for every fraction and for numbers of all sizes", !wrong);
+		test_check("the square root in exact steps is the processor's for every fraction and for numbers of all sizes", !wrong);
 	}
 	/* whole numbers over a constant, times its inverse in two parts */
 	{
@@ -274,9 +260,8 @@ int main(void)
 			}
 		}
 		printf("fraction numbers over a constant %lu, %lu wrong, %lu first products rounded\n", tried, wrong, inexact);
-		check("a whole number times a constant's inverse in two parts is the division's own number, for each the shaders have",
+		test_check("a whole number times a constant's inverse in two parts is the division's own number, for each the shaders have",
 			tried > 131000 && !wrong && !inexact);
 	}
-	printf("done %d failures\n", failures);
-	return failures != 0;
+	return test_done();
 }

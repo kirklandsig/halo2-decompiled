@@ -4,6 +4,7 @@ checkers, and what they find sorted against a list of what is known.
 
     python3 port/checks/run.py --address --undefined -- --script title --seconds 150 --data DIR
     python3 port/checks/run.py --address --build-only          # the program alone
+    python3 port/checks/run.py --address --command -- python3 port/runtime/test.py
     python3 port/checks/run.py --sort LOG ...                  # sort reports that are there
 
 Each checker is an option, and with none the program is the port's own, built
@@ -34,6 +35,10 @@ globals (link.py joins and places them by their sizes), for the overflow
 check sums that do not wrap silently, and the first optimisation level with
 every function kept as a function of its own (CHECKED_GAME_FLAGS says why).
 
+With --command what follows "--" is another command of the port's, such as
+the test of one of its folders: each of its compiler calls gets the
+checkers, and the reports of all its programs are sorted.
+
 What a run leaves, in build/checks/NAME/: the checkers' own reports
 (log.PID), findings.tsv with one row for each place, and summary.txt. The exit
 status is 0 when every finding is in the list of known ones, 1 when one is
@@ -46,6 +51,7 @@ reason.
 """
 
 import argparse
+import bisect
 import collections
 import os
 import re
@@ -85,6 +91,12 @@ UNDEFINED = collections.OrderedDict([
 UNDEFINED_DEFAULT = ("shift", "overflow", "divide", "null", "bounds", "float", "bool", "promises")
 PROMISES_DEFINE = "PORT_CHECKS_PROMISES"
 
+# The checker's smallest form, for a Windows program (states.py --checked --windows; undefined.c has its functions). It
+# tells a finding's kind and address and nothing else, so a float without its value cannot be told from the many that
+# fit 32 bits, and the promises are asked on Linux, where the same source is played.
+MINIMAL = ("shift", "overflow", "divide", "null", "bounds", "bool")
+MINIMAL_DEFINE = "PORT_CHECKS_MINIMAL"
+
 # the place of the checker's map of the memory in the host's library, for
 # the game's files (built for a system whose map lies elsewhere), and no
 # padding round the game's own globals
@@ -101,6 +113,12 @@ CHECKED_GAME_FLAGS = ["-fno-inline"]
 # one of two class tables would be kept wrong by the linker without it
 ADDRESS_DRIVER_WORDS = ["-fno-sanitize-address-globals-dead-stripping"]
 OVERRIDE_SETTING = "CCC_OVERRIDE_OPTIONS"
+# --command. The checker makes frames larger, and not every test has the function that a frame of more than 4 KB calls;
+# and the runtime brings functions of its own for three kinds of finding, whose reports would not be the checker's
+COMMAND_WORDS = ["-mstack-probe-size=8000000", "-Wl,--allow-multiple-definition", "-Wno-unused-command-line-argument"]
+COMMAND_LEAVES_OUT = ("float", "bool", "promises")
+# (some tests have a program stopped by a signal, and look at what the port makes of it)
+COMMAND_RUN = ":handle_segv=0:handle_sigbus=0:handle_sigfpe=0:handle_sigill=0"
 
 # what a checked program starts with when the environment says nothing
 # (checks.c has the same for a start by hand); a run adds the log's place
@@ -128,6 +146,12 @@ def undefined_words(text):
     if unknown:
         raise ValueError("--undefined: %s is none of %s" % (", ".join(unknown), ", ".join(UNDEFINED)))
     return [w for w in UNDEFINED if w in words]
+
+
+def minimal_words():
+    """The compiler's words for the checker's smallest form, whose functions undefined.c has."""
+    return ["-fsanitize=" + ",".join(UNDEFINED[kind][0] for kind in MINIMAL), "-fsanitize-minimal-runtime",
+            "-fsanitize-recover=all", "-fno-sanitize-link-runtime"]
 
 
 def settings(address=False, undefined=None, pools=True, game_opt=None):
@@ -166,6 +190,8 @@ def settings(address=False, undefined=None, pools=True, game_opt=None):
 
 # ---------------------------------------------------------------- the reports
 
+MINIMAL_LINE = re.compile(r"^(\w+) at 0x([0-9a-f]+)$")
+MAP_LINE = re.compile(r"^\s*0001:[0-9a-f]+\s+(\S+)\s+([0-9a-f]+)\s.*?(\S+)$")
 UB_LINE = re.compile(r"^(\S+?):(\d+):(\d+): runtime error: (.*)$")
 ASAN_LINE = re.compile(r"^==\d+==ERROR: AddressSanitizer: (.+?)(?: on (?:unknown )?address (0x[0-9a-f]+).*| \(.*)?$")
 FRAME_LINE = re.compile(r"^\s+#(\d+) 0x[0-9a-f]+ (?:in (\S.*?) )?\((.*?)\+0x([0-9a-f]+)\)")
@@ -311,6 +337,37 @@ def findings(text):
             found[key]["types"].setdefault("%s (%s)" % (odd.group(3), odd.group(4)), odd.group(2))
         i = max(j, i + 1)
     return list(found.values())
+
+
+def map_functions(path):
+    """The functions of a Windows program by its map, in the order of their addresses: [(address, name, source file)]."""
+    rows = []
+    for line in open(path, errors="replace"):
+        m = MAP_LINE.match(line)
+        if m:
+            source = m.group(3).rpartition(".")[0].replace("__", "/")
+            if source.startswith("port/"):
+                source += ".c" if (ROOT / (source + ".c")).exists() else ".cpp"
+            else:
+                source = "src/%s.cpp" % source
+            rows.append((int(m.group(2), 16), plain_function(m.group(1)), source))
+    return sorted(rows)
+
+
+def minimal_findings(text, functions):
+    """The lines of undefined.c as findings. A kind in a function is one finding, which names each of its places there."""
+    places = collections.OrderedDict()
+    addresses = [row[0] for row in functions]
+    for line in text.splitlines():
+        m = MINIMAL_LINE.match(line)
+        if m:
+            at = int(m.group(2), 16)
+            i = bisect.bisect_right(addresses, at) - 1
+            start, function, source = functions[i] if i >= 0 else (0, "?", "?")
+            places.setdefault((m.group(1), function, source), []).append("+0x%x" % (at - start))
+    return [{"checker": "undefined", "kind": kind, "where": source, "file": source, "function": function,
+             "details": ["at " + ", ".join(at)], "count": len(at), "callers": [],
+             "acts": collections.Counter(), "types": {}} for (kind, function, source), at in places.items()]
 
 
 def read_known(path=KNOWN):
@@ -515,11 +572,12 @@ def read_logs(paths):
     return "\n".join(text), len(text)
 
 
-def report(folder, logs, known_path=KNOWN, say=print):
+def report(folder, logs, known_path=KNOWN, say=print, program_map=None):
     """Sorts the reports of logs, writes findings.tsv and summary.txt into
-    folder, says the summary; the number of new findings."""
+    folder, says the summary; the number of new findings. A Windows
+    program's reports need its map."""
     text, count = read_logs(logs)
-    found = findings(text)
+    found = minimal_findings(text, map_functions(program_map)) if program_map else findings(text)
     known = read_known(known_path)
     lines, new = summary_lines(found, known, count)
     folder = Path(folder)
@@ -549,6 +607,17 @@ def play_command(args, found, folder, rest):
     return cmd + list(rest), name
 
 
+def command_environment(address, undefined, folder):
+    """The environment that puts the checkers into every compiler call of a command, and their reports into the folder."""
+    kinds = [w for w in undefined or () if w not in COMMAND_LEAVES_OUT]
+    found = settings(address, kinds, pools=False)
+    words = found["override"].split()[1:] + ["+" + w for w in (ADDRESS_GAME_FLAGS if address else []) + COMMAND_WORDS]
+    env = dict(os.environ, **{OVERRIDE_SETTING: "# " + " ".join(words)})
+    for setting, value in found["run"].items():
+        env[setting] = "%s%s:log_path=%s" % (value, COMMAND_RUN, folder / "log")
+    return env
+
+
 def link_command(args, found):
     tag = args.tag or "checks-" + found["tag"]
     cmd = [sys.executable, str(LINK), "--compiler", "clang", "--tag", tag, "--jobs", str(args.jobs), "--reuse",
@@ -569,6 +638,8 @@ def main(argv=None):
     ap.add_argument("--name", help="the run's folder under build/checks and build/play (unset: the tag)")
     ap.add_argument("--jobs", type=int, default=6, help="files compiled at once (6)")
     ap.add_argument("--known", default=str(KNOWN), help="the list of known findings (port/checks/known.tsv)")
+    ap.add_argument("--command", action="store_true", help="what follows -- is another command of the port's, such as a "
+                    "folder's own test, and runs with the checkers in each of its compiler calls")
     ap.add_argument("--build-only", action="store_true", help="build the program with port/link.py and run nothing")
     ap.add_argument("--sort", nargs="+", metavar="LOG", help="sort the reports in these files and do nothing else")
     ap.add_argument("--dry-run", action="store_true", help="say the commands and the settings; build and run nothing")
@@ -584,18 +655,23 @@ def main(argv=None):
         undefined = undefined_words(args.undefined)
     except ValueError as e:
         ap.error(str(e))
+    if args.command and not (rest and (args.address or undefined)):
+        ap.error("--command needs a checker, and the command behind --")
     found = settings(args.address, undefined, not args.no_pools, args.game_opt)
     env = dict(os.environ)
     if found["override"]:
         env[OVERRIDE_SETTING] = found["override"]
-    if args.build_only:
+    if args.command:
+        folder, cmd = OUT / (args.name or "command"), rest
+        env = command_environment(args.address, undefined, folder)
+    elif args.build_only:
         cmd, name = link_command(args, found)
         folder = OUT / (args.name or name)
     else:
         folder = OUT / (args.name or args.tag or "checks-" + found["tag"])
         cmd, name = play_command(args, found, folder, rest)
     if args.dry_run:
-        print("%s=%s" % (OVERRIDE_SETTING, found["override"] or "(unset)"))
+        print("%s=%s" % (OVERRIDE_SETTING, env.get(OVERRIDE_SETTING, "(unset)")))
         print(" ".join(shlex.quote(c) for c in cmd))
         return 0
     folder.mkdir(parents=True, exist_ok=True)
@@ -605,6 +681,10 @@ def main(argv=None):
     if args.build_only or not found["run"]:
         return status
     new = report(folder, sorted(folder.glob("log.*")), args.known)
+    if args.command and status:
+        # (it takes address space, and moves what a test may look for: a test's own answer counts without it only)
+        print("checks: the command ended with status %d, which may be the checker's doing" % status)
+        status = 0
     return status or (1 if new else 0)
 
 

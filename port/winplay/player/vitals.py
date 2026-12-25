@@ -1,0 +1,226 @@
+"""port/winplay/player/vitals.py: the player's unit and the units near it, as the game holds them: bodies, shields, teams and
+places, who struck the unit, where it has been, and what killed it.
+
+Counts, distances and places only go to the report: no name."""
+
+import struct
+
+from winplay.geometry import flat
+from winplay.memory import UNIT_CENTRE
+from winplay.player.common import (
+    LEVEL_SHIELD_FULL, LEVEL_TRACK_GAP, LEVEL_VITALS_EVERY, MOVER_EVERY, MOVER_FAR, MOVER_FAST, OBJECT_PARENT, OBJECT_TEAM,
+    OBJECT_VITALITY, PLAYER_UNIT_HANDLE, TEAMS, TEAMS_AT_PEACE, TEAMS_AT_PEACE_AT)
+
+FIGHT_EVERY, AIM_EVERY = 0.4, 0.1   # seconds between two reads of the units in a fight, and while the aim follows one
+LEVEL_NEAR_UNITS, NEAR_KEPT = 25.0, 6   # the enemies a read keeps the places of: this near, so many
+HIT_DROP = 0.1                  # a shield that fell by so much more is a hit for the report
+ROWS_KEPT, HITS_KEPT, RECENT_KEPT = 800, 400, 6     # the reads and the hits the report keeps; the reads kept for a death's record
+# the game keeps the last four that hurt a unit in the unit itself: the game time, how much in all, the object, the player.
+# They are read once more after the player has lost it, for so many seconds, by the handle it had
+UNIT_STRIKES, UNIT_STRIKE_SIZE, STRIKE_AFTER = 0x2f0, 16, 6.0
+TRACK_STEP, TRACK_KEPT = 0.5, 240   # the places of the unit's track: this far apart, so many
+TRACK_DROP = 0.6                # a fall this high between two of them: nothing before it can be walked back to
+VEHICLE_NEAR, VEHICLES_KEPT, VEHICLE_SIZE = 40.0, 200, 0x138   # and the bytes of a vehicle that are read
+
+
+def strike_words(strike):
+    """Who hurt a unit last (Vitals.read_strikes), in words."""
+    if not strike or not strike["by"]:
+        return ""
+    return "; hurt last by " + ", ".join("%s%s%s %.2f in all%s" % (
+        "itself or its fall" if q["itself"] else "nobody known" if q["index"] is None else
+        "%s %d (definition %s)" % ("a vehicle" if q["kind"] == 1 else "a biped" if q["kind"] == 0 else "object", q["index"],
+                                   "-" if q["definition"] is None else "0x%x" % q["definition"]),
+        "" if q["away"] is None else " %.1f away" % q["away"], " of its own side" if q["peace"] else "", q["amount"],
+        "" if not q["ago"] else " %.1f s before" % (q["ago"] / 30.0)) for q in strike["by"][:4]) + (
+            " (body %.2f, shield %.2f then)" % (strike["body"], strike["shield"]))
+
+
+
+class Vitals:
+    """What is read of the player's unit and the others."""
+
+    def fresh(self):
+        self.vital, self.vital_at = None, None  # the newest read of the unit, and when that was
+        self.vital_rows, self.vital_recent = [], []     # those the report keeps; the last few
+        self.others = []                        # the units near at that read
+        self.hits, self.deaths = [], []
+        self.unit_was = None                    # its handle, and when it was read
+        self.strike = None                      # who struck it last
+        self.vehicles = {}                      # each vehicle that was near, as first read
+        Vitals.anew(self)
+
+    def anew(self):
+        """What is kept only until the level is set back."""
+        self.hit_at = None                      # when its shield or body last fell
+        self.track = []                         # its places, TRACK_STEP apart: {"at", "full", "second"}
+
+    def read_vitals(self, second):
+        """The units read again, when it is time."""
+        w = self.watcher
+        if w is None or getattr(w, "mem", None) is None or not hasattr(w, "objects") or \
+                self.vital_at is not None and second - self.vital_at < self.vitals_every():
+            return
+        self.vital_at = second
+        handle = self.watch_value(PLAYER_UNIT_HANDLE)
+        me = w.object_address(handle) if handle not in (None, -1) else None
+        if not me:
+            if self.unit_was is not None and second - self.unit_was[1] <= STRIKE_AFTER:
+                self.read_strikes(w, w.object_address(self.unit_was[0]), second, True)
+            return
+        raw, at, team = w.read_at(me + OBJECT_VITALITY, 16), w.read_at(me + UNIT_CENTRE, 12), w.read_at(me + OBJECT_TEAM, 2)
+        if raw is None or at is None:
+            return
+        most_body, most_shield, body, shield = struct.unpack("<4f", raw)
+        centre, team = list(struct.unpack("<3f", at)), struct.unpack("<h", team)[0] if team else None
+        self.read_arms(me, second)
+        self.others = self.read_others(w, handle & 0xffff, centre, team)
+        self.note_movers(second)
+        self.note_vehicles(w, second)
+        self.unit_was = (handle, second)
+        self.read_strikes(w, me, second, False)
+        foes, friends = [o for o in self.others if not o["peace"]], [o for o in self.others if o["peace"]]
+        before, v = self.vital, {
+            "second": round(second, 1), "game time": self.scripts.game_time(), "body": round(body, 3),
+            "shield": round(shield, 3), "max body": round(most_body, 2), "max shield": round(most_shield, 2), "team": team,
+            "place": self.frame_place(centre), "centre": centre,
+            "others within": [sum(1 for o in foes if o["distance"] <= d) for d in (5.0, 10.0, 20.0)],
+            "team within": [sum(1 for o in friends if o["distance"] <= d) for d in (5.0, 10.0, 20.0)],
+            "units": len(self.others) + 1,
+            "nearest": [[round(o["distance"], 2), o["kind"], round(o["height"], 2), self.frame_place(o["at"]),
+                         round(o["body"], 2), round(o["shield"], 2)]
+                        for o in foes if o["distance"] <= LEVEL_NEAR_UNITS][:NEAR_KEPT]}
+        self.vital = v
+        self.vital_recent = (self.vital_recent + [v])[-RECENT_KEPT:]
+        self.note_read(before, v, second)
+        self.note_track(centre, shield >= LEVEL_SHIELD_FULL, most_shield <= 0.0, v["second"])
+
+    def vitals_every(self):
+        if any(m["speed"] >= MOVER_FAST and m["away"] <= MOVER_FAR for m in self.movers.values()):
+            return MOVER_EVERY
+        return LEVEL_VITALS_EVERY if self.fight is None else AIM_EVERY if self.tracked else FIGHT_EVERY
+
+    def read_others(self, w, mine, centre, team):
+        """Every other unit with something left of its body, the nearest first. With no table of the teams at peace read, a
+        unit of another team is taken for an enemy."""
+        peace = self.watch_value(TEAMS_AT_PEACE % (TEAMS_AT_PEACE_AT + 2 * team)) \
+            if team is not None and 0 <= team < TEAMS else None
+        others = []
+        for index, kind, obj in w.objects():
+            if index == mine:
+                continue
+            at, vitality = w.read_at(obj + UNIT_CENTRE, 12), w.read_at(obj + OBJECT_VITALITY, 16)
+            if at is None or vitality is None:
+                continue
+            at, (_, _, body, shield) = list(struct.unpack("<3f", at)), struct.unpack("<4f", vitality)
+            if not body > 0.0 and index not in self.finish:
+                continue
+            of = w.read_at(obj + OBJECT_TEAM, 2)
+            of = struct.unpack("<h", of)[0] if of else None
+            held = w.read_at(obj + OBJECT_PARENT, 4) if kind == 0 else None
+            same = of is not None and of == team
+            others.append({"distance": flat(centre, at), "kind": kind, "same team": same, "index": index, "team": of,
+                           "rides": held is not None and struct.unpack("<i", held)[0] != -1,
+                           "peace": same or of is None or of < 0 or
+                           peace is not None and of < TEAMS and bool(peace >> of & 1),
+                           "height": at[2] - centre[2], "at": at, "body": body, "shield": shield})
+        return sorted(others, key=lambda o: o["distance"])
+
+    def note_read(self, before, v, second):
+        """The read kept for the report when it is another than the one BEFORE, and as a hit when the unit lost something."""
+        lost = (before["body"] - v["body"], before["shield"] - v["shield"]) if before is not None else (0.0, 0.0)
+        if (before is None or abs(lost[0]) >= 0.01 or abs(lost[1]) >= 0.05 or
+                before["others within"] != v["others within"]) and len(self.vital_rows) < ROWS_KEPT:
+            self.vital_rows.append([v["second"], v["game time"], v["body"], v["shield"], v["place"], v["others within"],
+                                    v["nearest"][0][0] if v["nearest"] else None])
+        if (lost[1] >= HIT_DROP or lost[0] >= 0.01) and len(self.hits) < HITS_KEPT:
+            self.hits.append(dict(((k, v[k]) for k in ("game time", "body", "shield", "place", "others within", "nearest")),
+                                  **dict(self.doing(), fell=[round(x, 3) for x in lost], **{"run second": v["second"]})))
+        if lost[1] >= 0.02 or lost[0] >= 0.01:
+            self.hit_at = second
+
+    def doing(self):
+        """What the unit was at, for a note of a hit or a death."""
+        return {"answering": None if self.target is None else list(self.target), "state": self.state,
+                "way place": None if self.kept is None else [self.kept["volume"], self.kept["at"] + 1]}
+
+    def note_track(self, centre, full, no_shield, second):
+        """The unit's own track, which a retreat goes back by."""
+        last = self.track[-1] if self.track else None
+        if last and (centre[2] < last["at"][2] - TRACK_DROP or flat(last["at"], centre) > LEVEL_TRACK_GAP):
+            self.track, last = [], None
+        if last is None or flat(last["at"], centre) >= TRACK_STEP:
+            self.track = (self.track + [{"at": centre, "full": full or no_shield, "second": second}])[-TRACK_KEPT:]
+        elif full:
+            last["full"] = True
+
+    def note_vehicles(self, w, second):
+        """For the report, which part of a level has a vehicle that could be driven: each one near the unit once, as it was
+        first read there, whether the game lets anybody in, and whether one sat in it."""
+        for o in self.others:
+            if o["kind"] != 1 or o["distance"] > VEHICLE_NEAR or o["index"] in self.vehicles or \
+                    len(self.vehicles) >= VEHICLES_KEPT:
+                continue
+            obj = next((a for i, _, a in w.objects((1,)) if i == o["index"]), None)
+            raw = w.read_at(obj, VEHICLE_SIZE) if obj else None
+            if raw is None:
+                continue
+            child, parent = (h & 0xffff for h in struct.unpack_from("<II", raw, 0x10))
+            sits, n = 0, 0
+            while child != 0xffff and n < 16:
+                inner = w.object_address(child)
+                link = w.read_at(inner + 0xc, 4) if inner else None
+                if link is None:
+                    break
+                sits += any(i == child for i, _, _ in w.objects((0,)))
+                child, n = struct.unpack("<I", link)[0] & 0xffff, n + 1
+            m = self.movers.get(o["index"]) or {}
+            self.vehicles[o["index"]] = {
+                "run second": round(second, 1), "place": self.frame_place(o["at"]), "away": round(o["distance"], 1),
+                "height": round(o["height"], 1), "kind": struct.unpack_from("<I", raw)[0] & 0xffff, "sit in it": sits,
+                "carried": parent != 0xffff, "wreck": bool(raw[0x10a] & 4), "closed": bool(raw[0x135] & 0x10),
+                "upright": round(struct.unpack_from("<f", raw, 0x84)[0], 2), "peace": o["peace"],
+                "speed": round(m.get("speed", 0.0), 1), "after": self.passed[-1][1] if self.passed else None}
+
+    def read_strikes(self, w, me, second, after):
+        """The last that hurt the unit at ME, by the game's own record; AFTER: the player has no unit any more."""
+        raw, vitality = (w.read_at(me + UNIT_STRIKES, 4 * UNIT_STRIKE_SIZE), w.read_at(me + OBJECT_VITALITY, 16)) \
+            if me else (None, None)
+        if raw is None or vitality is None:
+            return
+        got = [struct.unpack_from("<ifii", raw, UNIT_STRIKE_SIZE * k) for k in range(4)]
+        got = sorted((q for q in got if q[0] > 0 and q[1] == q[1] and 0.0 < q[1] < 1e6), reverse=True)
+        known, by = dict((o["index"], o) for o in self.others), []
+        for time, amount, handle, _ in got:
+            index = None if handle == -1 else handle & 0xffff
+            o, tag = known.get(handle & 0xffff), None if index is None else w.read_at(w.object_address(handle) or 0, 4)
+            by.append({"ago": got[0][0] - time, "amount": round(amount, 2), "index": index,
+                       "itself": self.unit_was is not None and handle == self.unit_was[0],
+                       "definition": None if tag is None else struct.unpack("<I", tag)[0] & 0xffff,
+                       "kind": o and o["kind"], "away": o and round(o["distance"], 2), "peace": o and o["peace"]})
+        if by or after:
+            body, shield = struct.unpack("<4f", vitality)[2:]
+            self.strike = {"second": round(second, 1), "body": round(body, 3), "shield": round(shield, 3), "after": after,
+                           "by": by}
+
+    def note_death(self, second, gt):
+        """The level was set back after the unit's reads: a death, kept with the last reads before it. A read made after the
+        level was loaded again is of the checkpoint, though the game time is still the old one until the scripts are read."""
+        cut = self.fresh_before
+        before = [r for r in self.vital_recent if cut is None or r["second"] <= cut + 0.05]
+        if not before:
+            self.vital_recent = []
+            return
+        lowest = min(r["body"] for r in before)
+        last = [r for r in before if r["body"] <= lowest + 0.01][-1]
+        struck = self.strike if self.strike is not None and second - self.strike["second"] <= 15.0 else None
+        self.deaths.append(dict(self.doing(), **{
+            "run second": round(second, 1), "game time": [self.time_high, gt],
+            "last read": {k: last[k] for k in ("second", "body", "shield", "place", "others within", "team within", "nearest")},
+            "lowest body read": round(lowest, 3),
+            "hits in the last 30 s": sum(1 for h in self.hits if h["run second"] >= second - 30.0),
+            "retreating": self.retreat is not None, "struck": struck}))
+        words = strike_words(struck)
+        if words:
+            self._row(second, "the unit was lost" + words, None)
+        self.vital_recent, self.strike, self.unit_was = [], None, None

@@ -291,9 +291,9 @@ static void test_draw(void)
 		s->mip_reads = s->mip_levels > 1 && test_next(4);
 		s->mip_filter = s->mip_reads ? 1 + test_next(2) : 0;
 		s->lod_bias = test_next(3) ? 0.0f : 3.0f * test_part() - 0.5f;
-		/* (the reads a pixel takes at most: port_sampler_most) */
-		s->shadow_function = test_next(2) ? 1 + test_next(4) : 0;
-		if (s->shadow_function > 1)
+		/* (the reads a pixel takes at most: port_sampler_spread) */
+		s->spread = test_next(2) ? 1 + test_next(4) : 0;
+		if (s->spread > 1)
 			s->mag_filter = s->min_filter = 2;
 		test_pixel.texture_modes[stage] = test_next(12) ? 1 : 4;
 	}

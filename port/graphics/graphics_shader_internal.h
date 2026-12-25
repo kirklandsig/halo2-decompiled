@@ -1,0 +1,401 @@
+/* port/graphics/graphics_shader_internal.h: what the files that write the backend's shaders share
+   (graphics_shader_*.c): a module's words as they grow, the operation codes, the single steps every
+   part is made of, and what a fragment shader keeps while its parts are written.
+
+   A step's function writes its instruction into the module and returns the id of its result. */
+
+#ifndef GRAPHICS_SHADER_INTERNAL_H
+#define GRAPHICS_SHADER_INTERNAL_H
+
+#include "graphics.h"
+
+struct port_words
+{
+	uint32_t *words;
+	size_t count, room;
+};
+
+/* the small integer constants kept by value (the uniform block's
+   vectors, PORT_U_VECTORS, are fewer) */
+#define PORT_U_VECTORS_ROOM 64
+
+struct port_spirv
+{
+	struct port_words head, notes, globals, code;
+	uint32_t next;                 /* the next id */
+	int failed;
+	/* ids made once */
+	uint32_t glsl, t_void, t_function, t_float, t_vec2, t_vec3, t_vec4, t_bool, t_int;
+	uint32_t p_in_vec4, p_out_vec4, p_out_float, p_uniform_vec4;
+	/* constants: their bits and ids */
+	uint32_t constant_bits[176], constant_ids[176];
+	int constants;
+	int reciprocal;                /* the host device's quotients made a step off at times (port_card_inverse; a test's) */
+	int steps;                     /* the host device's quotient is not the nearest one: port_inverse corrects it */
+	uint32_t int_ids[PORT_U_VECTORS_ROOM];
+	/* other integer constants: their values and ids */
+	uint32_t int_values[48], int_value_ids[48];
+	int ints;
+	uint32_t true_id;
+	uint32_t t_int_pair;           /* a structure of two 32-bit integers (a wide product), made when first needed */
+	uint32_t t_uint;               /* a 32-bit integer without a sign (port_shader_remainder), made when first needed */
+	int input_attachment;          /* the module reads an input attachment (its capability) */
+	int first_lane;                /* the module reads a value of its subgroup's first lane (SPIR-V
+	                                  1.3 and its two capabilities) */
+};
+
+int port_words_more(struct port_spirv *s, struct port_words *w, size_t n);
+
+static inline void port_words_put(struct port_spirv *s, struct port_words *w, uint32_t word)
+{
+	if (w->count == w->room && !port_words_more(s, w, 1))
+		return;
+	w->words[w->count++] = word;
+}
+
+/* an instruction: its operation and operands (the word count is put first).
+   A level's shaders are some millions of words, written while the game
+   waits */
+static inline void port_words_op(struct port_spirv *s, struct port_words *w, uint32_t code, int n,
+	uint32_t const *operands)
+{
+	uint32_t *to;
+	int i;
+	if (w->room - w->count < (size_t)n + 1 && !port_words_more(s, w, (size_t)n + 1))
+		return;
+	to = w->words + w->count;
+	to[0] = ((uint32_t)(n + 1) << 16) | code;
+	for (i = 0; i < n; i++)
+		to[i + 1] = operands[i];
+	w->count += (size_t)n + 1;
+}
+
+#define PORT_OP(s, w, code, ...) \
+	do { uint32_t const port_operands_[] = { __VA_ARGS__ }; \
+		port_words_op((s), (w), (code), (int)(sizeof(port_operands_) / sizeof(uint32_t)), port_operands_); } while (0)
+
+static inline uint32_t port_new_id(struct port_spirv *s)
+{
+	return s->next++;
+}
+
+/* the specification's numbers for what the shaders use: operations, */
+enum
+{
+	OP_EXT_IMPORT = 11, OP_EXT = 12, OP_MEMORY_MODEL = 14, OP_ENTRY = 15, OP_MODE = 16, OP_CAPABILITY = 17,
+	/* types, constants, variables */
+	OP_VOID = 19, OP_BOOL = 20, OP_INT = 21, OP_FLOAT = 22, OP_VECTOR = 23, OP_IMAGE = 25, OP_SAMPLED_IMAGE = 27,
+	OP_ARRAY = 28, OP_RUNTIME_ARRAY = 29, OP_STRUCT = 30, OP_POINTER = 32, OP_FUNCTION_TYPE = 33, OP_TRUE = 41,
+	OP_CONSTANT = 43, OP_CONSTANT_COMPOSITE = 44, OP_FUNCTION = 54, OP_FUNCTION_END = 56, OP_VARIABLE = 59, OP_LOAD = 61,
+	OP_STORE = 62, OP_ACCESS = 65, OP_DECORATE = 71, OP_MEMBER_DECORATE = 72, OP_CONSTRUCT = 80, OP_EXTRACT = 81,
+	/* images */
+	OP_IMAGE_FETCH = 95, OP_IMAGE_READ = 98, OP_IMAGE_OF = 100,
+	/* conversions and arithmetic */
+	OP_CONVERT_S_TO_F = 111, OP_BITCAST = 124, OP_FNEGATE = 127, OP_IADD = 128, OP_FADD = 129, OP_ISUB = 130,
+	OP_FSUB = 131, OP_IMUL = 132, OP_FMUL = 133, OP_SDIV = 135, OP_FDIV = 136, OP_UMOD = 137,
+	OP_VECTOR_TIMES_SCALAR = 142, OP_SMUL_EXTENDED = 152,
+	/* conditions and whole numbers' bits */
+	OP_OR = 166, OP_AND = 167, OP_NOT = 168, OP_SELECT = 169, OP_IEQUAL = 170, OP_INOTEQUAL = 171, OP_UGREATER = 172,
+	OP_UGREATEREQUAL = 174, OP_SGREATEREQUAL = 175, OP_ULESS = 176, OP_SLESS = 177, OP_ULESSEQUAL = 178, OP_FEQUAL = 180,
+	OP_FNOTEQUAL = 182, OP_UNORDERED_NOTEQUAL = 183, OP_FLESS = 184, OP_FGREATER = 186, OP_FLESSEQUAL = 188,
+	OP_FGREATEREQUAL = 190, OP_SHIFT_RIGHT_LOGICAL = 194, OP_SHIFT_RIGHT_ARITHMETIC = 195,
+	OP_SHIFT_LEFT_LOGICAL = 196, OP_BITWISE_OR = 197, OP_BITWISE_XOR = 198, OP_BITWISE_AND = 199,
+	/* the flow */
+	OP_PHI = 245, OP_MERGE = 247, OP_LABEL = 248, OP_BRANCH = 249, OP_BRANCH_IF = 250, OP_KILL = 252, OP_RETURN = 253,
+	OP_BROADCAST_FIRST = 338       /* a value of the subgroup's first lane */
+};
+/* the GLSL450 extended instructions, */
+enum
+{
+	GLSL_ROUND_EVEN = 2, GLSL_FABS = 4, GLSL_FLOOR = 8, GLSL_SQRT = 31, GLSL_FCLAMP = 43, GLSL_SCLAMP = 45
+};
+/* what a decoration says, */
+enum
+{
+	DECORATION_BLOCK = 2, DECORATION_BUFFER_BLOCK = 3, DECORATION_ARRAY_STRIDE = 6, DECORATION_BUILT_IN = 11,
+	DECORATION_NO_PERSPECTIVE = 13, DECORATION_FLAT = 14, DECORATION_NON_WRITABLE = 24, DECORATION_LOCATION = 30,
+	DECORATION_BINDING = 33, DECORATION_SET = 34, DECORATION_OFFSET = 35, DECORATION_NO_CONTRACTION = 42,
+	DECORATION_INPUT_ATTACHMENT = 43
+};
+/* the built-in variables, */
+enum
+{
+	BUILT_IN_POSITION = 0, BUILT_IN_FRAG_COORD = 15, BUILT_IN_FRAG_DEPTH = 22, BUILT_IN_INVOCATION = 28,
+	BUILT_IN_VERTEX_INDEX = 42
+};
+/* where a variable lies (RESOURCE: an image, bound to the set), and the kinds of shader */
+enum { STORAGE_RESOURCE = 0, STORAGE_INPUT = 1, STORAGE_UNIFORM = 2, STORAGE_OUTPUT = 3, STORAGE_PUSH = 9 };
+enum { SHADER_VERTEX = 0, SHADER_FRAGMENT = 4, SHADER_COMPUTE = 5 };
+
+/* ---- a module, its constants and its variables (graphics_shader_spirv.c) ---- */
+
+void port_spirv_start(struct port_spirv *s);
+uint32_t port_const_f(struct port_spirv *s, float value);
+uint32_t port_const_index(struct port_spirv *s, int value);
+uint32_t port_const_i(struct port_spirv *s, uint32_t value);
+uint32_t *port_spirv_finish(struct port_spirv *s, size_t *count);
+void port_spirv_head(struct port_spirv *s, uint32_t model, uint32_t function, uint32_t const *interface, int n);
+uint32_t port_discard_if(struct port_spirv *s, uint32_t condition);
+void port_shader_division_of(struct port_shader_key const *key, struct port_spirv *s);
+
+/* ---- single steps ---- */
+
+/* an operation of one operand */
+static inline uint32_t port_unary(struct port_spirv *s, uint32_t code, uint32_t type, uint32_t a)
+{
+	uint32_t id = port_new_id(s);
+	PORT_OP(s, &s->code, code, type, id, a);
+	return id;
+}
+
+static inline uint32_t port_binary(struct port_spirv *s, uint32_t code, uint32_t type, uint32_t a, uint32_t b)
+{
+	uint32_t id = port_new_id(s);
+	PORT_OP(s, &s->code, code, type, id, a, b);
+	return id;
+}
+
+/* a result no later step may be joined with (decoration 42, NoContraction): the
+   host device's compiler then does each multiply and add as written. Every sum,
+   difference, product and quotient of the shaders is marked: with the
+   combiners' left to it, a compiler took A x B + (1 - A) x C in another order,
+   and about one pixel in a million came out a step from the software path's
+   (combine_test.cpp) */
+static inline uint32_t port_uncontracted(struct port_spirv *s, uint32_t id)
+{
+	PORT_OP(s, &s->notes, OP_DECORATE, id, DECORATION_NO_CONTRACTION);
+	return id;
+}
+
+static inline uint32_t port_add(struct port_spirv *s, uint32_t a,
+	uint32_t b) { return port_uncontracted(s, port_binary(s, OP_FADD, s->t_float, a, b)); }
+static inline uint32_t port_sub(struct port_spirv *s, uint32_t a,
+	uint32_t b) { return port_uncontracted(s, port_binary(s, OP_FSUB, s->t_float, a, b)); }
+static inline uint32_t port_mul(struct port_spirv *s, uint32_t a,
+	uint32_t b) { return port_uncontracted(s, port_binary(s, OP_FMUL, s->t_float, a, b)); }
+
+static inline uint32_t port_relation(struct port_spirv *s, uint32_t code, uint32_t a,
+	uint32_t b) { return port_binary(s, code, s->t_bool, a, b); }
+
+static inline uint32_t port_negate(struct port_spirv *s, uint32_t a)
+{
+	uint32_t id = port_new_id(s);
+	PORT_OP(s, &s->code, OP_FNEGATE, s->t_float, id, a);
+	return id;
+}
+
+static inline uint32_t port_select(struct port_spirv *s, uint32_t condition, uint32_t a, uint32_t b)
+{
+	uint32_t id = port_new_id(s);
+	PORT_OP(s, &s->code, OP_SELECT, s->t_float, id, condition, a, b);
+	return id;
+}
+
+static inline uint32_t port_glsl1(struct port_spirv *s, uint32_t which, uint32_t a)
+{
+	uint32_t id = port_new_id(s);
+	PORT_OP(s, &s->code, OP_EXT, s->t_float, id, s->glsl, which, a);
+	return id;
+}
+
+static inline uint32_t port_glsl3(struct port_spirv *s, uint32_t which, uint32_t a, uint32_t b, uint32_t c)
+{
+	uint32_t id = port_new_id(s);
+	PORT_OP(s, &s->code, OP_EXT, s->t_float, id, s->glsl, which, a, b, c);
+	return id;
+}
+
+/* within low and high, as graphics_pixel.c's port_clamp (a value below
+   low gives low, above high gives high) */
+static inline uint32_t port_clamp_between(struct port_spirv *s, uint32_t a, float low, float high)
+{
+	return port_glsl3(s, GLSL_FCLAMP, a, port_const_f(s, low), port_const_f(s, high));
+}
+
+static inline uint32_t port_extract(struct port_spirv *s, uint32_t vector, int part)
+{
+	uint32_t id = port_new_id(s);
+	PORT_OP(s, &s->code, OP_EXTRACT, s->t_float, id, vector, (uint32_t)part);
+	return id;
+}
+
+static inline uint32_t port_load(struct port_spirv *s, uint32_t type, uint32_t pointer)
+{
+	uint32_t id = port_new_id(s);
+	PORT_OP(s, &s->code, OP_LOAD, type, id, pointer);
+	return id;
+}
+
+/* a variable: its pointer type and storage class (in the declarations) */
+static inline uint32_t port_declare(struct port_spirv *s, uint32_t pointer_type, uint32_t storage)
+{
+	uint32_t id = port_new_id(s);
+	PORT_OP(s, &s->globals, OP_VARIABLE, pointer_type, id, storage);
+	return id;
+}
+
+static inline uint32_t port_binary_bool(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
+{
+	return port_binary(s, code, s->t_bool, a, b);
+}
+
+static inline uint32_t port_binary_int(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
+{
+	return port_binary(s, code, s->t_int, a, b);
+}
+
+static inline uint32_t port_select_int(struct port_spirv *s, uint32_t condition, uint32_t a, uint32_t b)
+{
+	uint32_t id = port_new_id(s);
+	PORT_OP(s, &s->code, OP_SELECT, s->t_int, id, condition, a, b);
+	return id;
+}
+
+/* the constant true, made once */
+static inline uint32_t port_const_true(struct port_spirv *s)
+{
+	if (!s->true_id)
+	{
+		s->true_id = port_new_id(s);
+		PORT_OP(s, &s->globals, OP_TRUE, s->t_bool, s->true_id);
+	}
+	return s->true_id;
+}
+
+static inline uint32_t port_not(struct port_spirv *s, uint32_t a)
+{
+	uint32_t id = port_new_id(s);
+	PORT_OP(s, &s->code, OP_NOT, s->t_bool, id, a);
+	return id;
+}
+
+/* an operation on the four parts of a texel at once, kept apart */
+static inline uint32_t port_texel_binary(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
+{
+	return port_uncontracted(s, port_binary(s, code, s->t_vec4, a, b));
+}
+
+static inline uint32_t port_texel_scale(struct port_spirv *s, uint32_t vector, uint32_t scalar)
+{
+	return port_uncontracted(s, port_binary(s, OP_VECTOR_TIMES_SCALAR, s->t_vec4, vector, scalar));
+}
+
+/* ---- steps every card and the processor give the same answer for (graphics_shader_spirv.c) ---- */
+
+uint32_t port_inverse(struct port_spirv *s, uint32_t b);
+uint32_t port_root(struct port_spirv *s, uint32_t x);
+uint32_t port_over_constant(struct port_spirv *s, uint32_t k, float first, float rest);
+uint32_t port_to_whole(struct port_spirv *s, uint32_t x);
+uint32_t port_to_whole_small(struct port_spirv *s, uint32_t x);
+uint32_t port_to_whole_far(struct port_spirv *s, uint32_t x);
+
+/* ---- what the vertex shader passes to the fragment shader (graphics_shader_vertex.c) ---- */
+
+/* what the vertex shader passes on, by row: row 0 the place (already
+   given the way the device puts the window: graphics_vulkan.c), rows 1
+   to 6 the colour, the specular colour and the four texture coordinates,
+   row 7 the triangle's level of detail on the four stages and rows 8 and
+   9 its depth plane or its plane of 1/w, with the triangle's first float
+   in the buffer, its flag and one over its area (flat), row 10
+   the fog factor in its first part (then one over the corner's
+   w and its x and y as the software path takes them), rows 11 to 22 its
+   planes of each coordinate over w on the four stages (flat;
+   port_lod_planes's numbers in order), row 23 the window z's
+   plane with the depth on z (flat: port_triangle_z_plane's first three
+   numbers); rows 1 to 23 are the fragment shader's inputs 0 to 22.
+   The shader reads the rows from the corners' buffer
+   (graphics_shader.h's PORT_PIXEL_TRIANGLE_FLOATS): the place, the colours, the
+   coordinates and the fog row from its corner, the rest from its
+   triangle's record */
+#define PORT_CORNER_VECTORS 24
+/* what the fragment shader takes of them: all but the place */
+#define PORT_FRAGMENT_INPUTS (PORT_CORNER_VECTORS - 1)
+
+/* the location of that number: the first flat row's */
+#define PORT_FEW_LOCATION 6
+
+extern int port_shader_few;
+int port_corner_row(int r, int *in_record);
+
+/* ---- a fragment shader as its parts are written ---- */
+
+typedef char port_check_uniform_room[PORT_U_STIPPLE + PORT_U_STIPPLE_VECTORS <= PORT_U_VECTORS_ROOM ? 1 : -1];
+
+struct port_fragment
+{
+	struct port_spirv s;
+	struct port_shader_key const *key;
+	uint32_t uniform;            /* the uniform buffer's variable */
+	uint32_t w;                  /* with the depth on w, one over the plane of 1/w at the pixel (port_inverse) */
+	uint32_t samplers[PORT_TEXTURE_STAGES];
+	uint32_t sampled_types[2];   /* a flat texture's, a cube map's (six flat layers) or a volume's (its
+	                                slices as layers) */
+	uint32_t image_types[2];     /* the images in them, which the texel reads fetch from */
+	uint32_t four_sampled_types[2], four_image_types[2];   /* the same of images of fours: whole numbers */
+	uint32_t t_ivec4;
+	uint32_t p_uniform_int;      /* a pointer to a whole number of the uniform buffer (with key->stipple) */
+	uint32_t t_ivec2, t_ivec3, t_bvec4, half4;   /* three types and a constant of the texel reads */
+	uint32_t one4, zero4;        /* a texel that passes the shadow compare, and one that fails it */
+	/* the read being made through the shadow compare: its
+	   function (0 none: every other read) and the reference's id */
+	DWORD shadow_function;
+	uint32_t shadow_reference;
+	/* the corners' buffer: the variable, a pointer to a vector of four floats
+	   in it; and the corners' vectors read in the block the code is in
+	   (port_shader_corner_vector), 0 for one not read there */
+	uint32_t corners, p_corner_vector;
+	uint32_t corner_vectors[3][PORT_PIXEL_CORNER_FLOATS / 4];
+	/* the target's colour image as an input attachment (with key->blend):
+	   the variable and its type */
+	uint32_t target, t_subpass;
+	/* the depth buffer's depth part as an input attachment (with
+	   key->depth_read): the variable */
+	uint32_t depth_target;
+	uint32_t lods[PORT_TEXTURE_STAGES];   /* the level of detail of each stage's read */
+	/* each stage's four coordinates at the pixel and their changes across
+	   one pixel in x and in y, from the triangle's planes, for the stages
+	   a cube map or dot-product read needs (port_pixel_lods_at's point) */
+	uint32_t point[PORT_TEXTURE_STAGES][3][4];
+	uint32_t regs[16][4];
+	/* the variables of the interface: the vertex shader's outputs (0: read
+	   from the corners' buffer), the triangle's number in place of them, the
+	   colour, the depth and the pixel's place; and the inputs' numbers */
+	uint32_t inputs[PORT_FRAGMENT_INPUTS], number, output, depth_output, frag_coord;
+	uint32_t loaded[PORT_FRAGMENT_INPUTS][4];
+};
+
+/* a where the condition holds, else b, for four parts (version 1.0 wants
+   a condition for each part) */
+static inline uint32_t port_texel_select(struct port_fragment *f, uint32_t condition, uint32_t a, uint32_t b)
+{
+	struct port_spirv *s = &f->s;
+	uint32_t conditions = port_new_id(s), id = port_new_id(s);
+	PORT_OP(s, &s->code, OP_CONSTRUCT, f->t_bvec4, conditions, condition, condition, condition, condition);
+	PORT_OP(s, &s->code, OP_SELECT, s->t_vec4, id, conditions, a, b);
+	return id;
+}
+
+/* graphics_shader_fragment.c */
+uint32_t port_uniform(struct port_fragment *f, int index, int part);
+uint32_t port_uniform_vector(struct port_fragment *f, int index);
+
+/* graphics_shader_weigh.c */
+uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMENT_INPUTS][4], uint32_t frag_coord);
+
+/* graphics_shader_texture.c */
+void port_shader_sample_lod(struct port_fragment *f, DWORD stage, int cube, uint32_t u, uint32_t v, uint32_t face,
+	uint32_t out[4]);
+void port_shader_sample_flat(struct port_fragment *f, DWORD stage, uint32_t u, uint32_t v, uint32_t out[4]);
+void port_shader_sample_shadow(struct port_fragment *f, DWORD stage, uint32_t const coord[4], uint32_t over,
+	uint32_t out[4]);
+void port_shader_sample_cube(struct port_fragment *f, DWORD stage, uint32_t const direction[3], uint32_t out[4]);
+uint32_t port_shader_lookup_lod(struct port_fragment *f, DWORD stage, DWORD mode,
+	uint32_t const vectors[PORT_TEXTURE_STAGES][3]);
+void port_fragment_lods(struct port_fragment *f, uint32_t entry);
+
+/* graphics_shader_combine.c */
+void port_shader_blend(struct port_fragment *f, uint32_t out[4]);
+void port_fragment_program(struct port_fragment *f, uint32_t out[4]);
+void port_fragment_alpha_test(struct port_fragment *f, uint32_t alpha);
+
+#endif

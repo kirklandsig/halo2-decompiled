@@ -505,10 +505,10 @@ typedef struct port_xonline_feedback_params
    again, so every call is __stdcall (the game's own declaration of
    XOnlineQuerySearch in online_result_cache.cpp says the same).
 
-   Natively so far (port/online/online_native.cpp): XOnlineStartup
+   Natively (port/online/online_native.cpp): XOnlineStartup
    returns S_OK, so transport_start_network_libraries 0x8d840 starts the transport when the
    link is up, and XOnlineCleanup S_OK. The accounts and
-   sign-in are native too (XOnlineGetUsers, XOnlineLogon,
+   sign-in are native too (online_accounts.cpp: XOnlineGetUsers, XOnlineLogon,
    XOnlineLogonTaskGetResults, XOnlineTaskContinue, XOnlineTaskClose):
    the machine's accounts are the port's setting (PORT_ONLINE_ACCOUNTS,
    port/online/online_host.h), and with none every answer is the offline

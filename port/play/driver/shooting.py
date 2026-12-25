@@ -133,25 +133,30 @@ class Shooting:
         """Whether the weapon in hand is known to fire once a pull of the trigger."""
         return self.s.get("weapon") is not None and self.s.get("pulled", {}).get(self.s["weapon"], 0) >= 2
 
+    def pull_ticks(self):
+        """(ticks from pull to pull of a weapon that fires once a pull, and of each with the trigger down);
+        port/winplay's rule for the weapons gives those of the weapon in hand."""
+        return PULL, PULL_ON
+
     def trigger(self, f, tick, fire):
-        """The trigger held from fire ticks on, or pulled every PULL ticks where the weapon in hand fires once a
-        pull."""
+        """The trigger held from fire ticks on, or pulled again and again (pull_ticks) where the weapon in hand fires
+        once a pull."""
         s, held = self.s, self.s.get("trigger")
         s["trigger"] = True
         if not self.single():
             self.weigh_pull(f, tick, fire, held)
             return [(fire, "down right-trigger"), (fire + HOLD, "up right-trigger")]
-        first = f.get("tap")
+        first, (pull, pull_on) = f.get("tap"), self.pull_ticks()
         if first is None or not held or not -40 <= first - tick <= 20:
             first = tick + fire
-        while first + PULL <= tick:
-            first += PULL
+        while first + pull <= tick:
+            first += pull
         f["tap"] = first
-        lines = [] if tick < first + PULL_ON else [(0, "up right-trigger")]
+        lines = [] if tick < first + pull_on else [(0, "up right-trigger")]
         for k in range(3):
-            down = first + k * PULL - tick
-            if down + PULL_ON > 0:
-                lines += [(max(0, down), "down right-trigger"), (down + PULL_ON, "up right-trigger")]
+            down = first + k * pull - tick
+            if down + pull_on > 0:
+                lines += [(max(0, down), "down right-trigger"), (down + pull_on, "up right-trigger")]
         return lines
 
     def weigh_pull(self, f, tick, fire, held):

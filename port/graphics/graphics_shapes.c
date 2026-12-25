@@ -37,7 +37,7 @@
 #include "graphics.h"
 
 #define PORT_SHAPES_NAME "halo2 port shapes\n"
-#define PORT_SHAPES_VERSION 1u           /* one more when a key's numbers change their meaning */
+#define PORT_SHAPES_VERSION 2u           /* one more when a key's numbers change their meaning */
 #define PORT_SHAPES_BYTES 1024           /* a record's at most */
 
 struct port_shapes_head
@@ -61,12 +61,7 @@ static uint32_t port_shapes_run;         /* this run's number */
 
 static uint32_t port_shapes_hash(uint32_t run, void const *record, size_t size)
 {
-	unsigned char const *bytes = record;
-	uint32_t hash = (2166136261u ^ run) * 16777619u;
-	size_t i;
-	for (i = 0; i < size; i++)
-		hash = (hash ^ bytes[i]) * 16777619u;
-	return hash;
+	return port_hash32((PORT_HASH32 ^ run) * 16777619u, record, size);
 }
 
 int port_shapes_wanted(void)
@@ -78,30 +73,12 @@ int port_shapes_wanted(void)
 /* the file's name; 0 for no list */
 static int port_shapes_named(void)
 {
-	char const *value = getenv("HALO2_PORT_SHAPES"), *folder = "";
-	int length = -1;
+	char const *value = getenv("HALO2_PORT_SHAPES");
 	if (!port_shapes_wanted())
 		return 0;
 	if (value && *value)
-		length = snprintf(port_shapes_path, sizeof(port_shapes_path), "%s", value);
-	else if ((value = getenv("HALO2_PORT_ROOT")) != NULL && *value)
-		length = snprintf(port_shapes_path, sizeof(port_shapes_path), "%s/shapes.bin", value);
-	else
-	{
-#ifdef _WIN32
-		value = getenv("LOCALAPPDATA");
-#else
-		value = getenv("XDG_DATA_HOME");
-		if (!value || !*value)
-		{
-			value = getenv("HOME");
-			folder = "/.local/share";
-		}
-#endif
-		if (value && *value)
-			length = snprintf(port_shapes_path, sizeof(port_shapes_path), "%s%s/halo2-port/shapes.bin", value, folder);
-	}
-	return length > 0 && (size_t)length < sizeof(port_shapes_path);
+		return (size_t)snprintf(port_shapes_path, sizeof(port_shapes_path), "%s", value) < sizeof(port_shapes_path);
+	return port_own_file(port_shapes_path, sizeof(port_shapes_path), "shapes.bin");
 }
 
 /* the entries read, for their order */
@@ -297,9 +274,9 @@ int port_shapes_open(size_t size, int room)
 			put = port_shapes_put(file, places[i].run, kept + (size_t)i * size);
 		if (file && fclose(file) != 0)
 			put = 0;
-		if (put && rename(beside, port_shapes_path) == 0)
+		if (put && port_file_replace(beside, port_shapes_path))
 			port_shapes_file = fopen(port_shapes_path, "ab");
-		else if (file)
+		else if (file && !put)
 			remove(beside);
 	}
 	free(bytes);

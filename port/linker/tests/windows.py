@@ -8,6 +8,7 @@ import struct
 import subprocess
 import sys
 import time
+import types
 
 import version_resource
 
@@ -122,6 +123,21 @@ def check_windows_names(link, probe, out, jobs):
                   "log of a link that keeps the objects still has the command that built each")
 
 
+def not_made_fails(link):
+    """What is wrong with the status of a link whose --windows made no program, though no name is missing (link.py's
+    NOT_MADE_STATUS); a missing name's own status comes first."""
+    fails = []
+    for not_made, missing, wanted in (([], [], 0), (["image-msvcrt.exe"], [], link.NOT_MADE_STATUS),
+                                      (["image-msvcrt.exe"], ["_tls_index"], link.MISSING_STATUS)):
+        ended = types.SimpleNamespace(args=argparse.Namespace(allow_missing=False, allow_apart=False), joined=[], not_joined=[],
+                                      lack_refused=False, doubled_wrong=[], windows_missing=missing, windows_lacking=[],
+                                      must_be_whole=True, windows_not_made=not_made)
+        got = link.end_status(ended, False)[1]
+        if got != wanted:
+            fails.append("programs not made %s, names missing %s: status %s, not %d" % (not_made, missing, got, wanted))
+    return fails
+
+
 def check_windows_missing(link, out):
     """A name the port's own files refer to that a Windows image lacks gets a line of its own under the image's line
     (windows_port_missing, on made-up rows of windows/undefined.tsv) and fails the Windows step unless --allow-missing
@@ -150,11 +166,13 @@ def check_windows_missing(link, out):
         fails.append("windows_missing_line, allowed: %r" % allowed)
     if link.MISSING_STATUS in (0, link.LEFT_OUT_STATUS, link.INTERRUPT_STATUS, link.TIME_STATUS):
         fails.append("MISSING_STATUS %d is another status's" % link.MISSING_STATUS)
+    fails += not_made_fails(link)
     if fails:
         return failed("winmissing: " + "; ".join(fails))
     return passed("winmissing: of 3 names an image lacks, the 2 a port file refers to each on a line of its own (the "
                   "game file's own referrer left out of the line); the step's line says failed and link.py's status %d "
-                  "without %s, and only names them with it" % (link.MISSING_STATUS, link.MISSING_FLAG))
+                  "without %s, and only names them with it; a program not made for another reason ends it with %d" % (
+                      link.MISSING_STATUS, link.MISSING_FLAG, link.NOT_MADE_STATUS))
 
 
 def check_windows(link, probe, out):

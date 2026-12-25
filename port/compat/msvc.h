@@ -22,10 +22,13 @@ typedef __WCHAR_TYPE__ wchar_t;
    uses __forceinline as a hint. */
 #define __forceinline inline
 
-/* Keep the register and stack conventions the assembly expects. */
+/* Keep the register and stack conventions the assembly expects. The game's
+   own functions are __fastcall whether a declaration says so or not. GCC has
+   no option for that default and would take a declaration that says so and
+   one that does not for two functions, so here none says it. */
 #define __cdecl __attribute__((cdecl))
 #define __stdcall __attribute__((stdcall))
-#define __fastcall __attribute__((fastcall))
+#define __fastcall
 
 #define __int64 long long
 

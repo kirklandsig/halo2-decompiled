@@ -27,9 +27,10 @@ type offers must have changed), and {variant plays NAME} the variant of the
 running game, which must be the kept one, value for value, in this run or in
 a later one on the same saves. {variant places NAME} watches the places a map
 has for vehicles and weapon stations: what stands at each must be what the
-running variant's setting for that kind of place asks (function_15a4d0 and
-the choosers it calls), and an empty one's wait for the next must be as long
-as its setting makes it (game_engine_update_map_items).
+running variant's setting for that kind of place asks
+(c_engine_equipment::choose and the choosers it calls), and an empty one's
+wait for the next must be as long as its setting makes it
+(game_engine_update_map_items).
 
 The game knows values that no menu offers. {variant puts SETTING-VALUE} (the
 setting's number in hexadecimal) is the one step here that writes: it puts the
@@ -48,11 +49,12 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 PROBE_RE = re.compile(r"\{(?:probe ([a-z0-9-]+)|(variant (?:begins|kept|plays|places|puts) [a-z0-9-]+(?: [0-9a-f]+-[0-9a-f]+)*|"
-                      r"game (?:ends|holds|near|places) [a-z0-9-]+|game (?:dies|kills|spares|hits|fires|runs|takes|stands|drives|boards|drops|returns|round) \d+|page [1-6]|"
+                      r"game (?:ends|holds|near|places) [a-z0-9-]+|game (?:dies|kills|spares|hits|fires|runs|takes|stands|drives|boards|drops|returns|strikes|spites|scores|primes|arms|extends|marks|round) \d+|page [1-6]|"
                       r"session \d+(?: host| guest)?|film (?:comes|(?:ends|stays) [a-z0-9-]+)|program stops|campaign [a-z]+(?: [0-3])?))\}")
 TICKLESS = ("variant ", "page ", "game ends", "game places", "game near over", "session ", "film ")   # what is read with no level running, too
 KEPT_FILE = "settings.json"  # in a folder of kept saves: the profile as the last run left it
-PROBE_MOST = 240.0          # seconds a measurement may take before the step is made without it
+PROBE_MOST = 600.0          # seconds a measurement may take before the step is made without it
+WALK_MOST = 900.0           # and one that takes something across a map nobody of the run has walked yet
 VIEWS_LEAST = 12            # new views a sweep of the look or the turn needs for a speed (15 to 90 on a machine that keeps up)
 SWEEPS_MOST = 3             # times a sweep is made for them
 
@@ -90,7 +92,7 @@ MAP_LANGUAGE = 0xac
 # the map's places for what comes back in a game (the scenario's, 0x90 bytes
 # each), the engine's state of each (s_netgame_entry_state: the object, the
 # seconds until the next, the seconds it was left alone) and the multiplayer
-# globals' vehicles and weapon stations (function_15a100)
+# globals' vehicles and weapon stations (c_engine_equipment::choose)
 PLACES, PLACE_SIZE, STATES_AT, STATE_SIZE = 0x120, 0x90, 0x7dc, 8
 PLACE_SECONDS, PLACE_KIND, PLACE_GROUP, PLACE_TAG = 0xe, 0x14, 0x58, 0x5c
 RULES_TAG, RULES_DATA, RULES_OBJECTS = 0x16c, 0xc, 0x74
@@ -268,11 +270,12 @@ class Probe:
     script the game follows, ADDRESS gives a global's place and SESSION the
     session's in the memory given; PUT writes bytes at an address, MEMBERS
     says who is in the session (games.session), SHARED is what the copies of
-    one game tell each other, and FRONT gives the screen on top and its row
-    with the focus."""
+    one game tell each other, FRONT gives the screen on top and its row
+    with the focus, and CLOCK the level's tick at the moment it is asked."""
 
-    def __init__(self, add, address, session, pad=0, put=None, page=None, members=None, shared=None, front=None):
-        self.front = front
+    def __init__(self, add, address, session, pad=0, put=None, page=None, members=None, shared=None, front=None,
+                 clock=None):
+        self.front, self.clock = front, clock or (lambda: self.tick)
         self.add, self.address, self.session, self.pad, self.put = add, address, session, pad, put
         self.members, self.shared = members, {} if shared is None else shared
         self.page, self.rules, self.kept = page, games.Rules(address), {}

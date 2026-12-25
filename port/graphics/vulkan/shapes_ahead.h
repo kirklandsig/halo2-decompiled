@@ -89,8 +89,7 @@ static int port_vk_shapes_fits(struct port_shader_key const *shape)
 	for (stage = 0; port_vk_open_only && stage < PORT_TEXTURE_STAGES; stage++)
 		if ((shape->fixed[stage] & PORT_FIXED_SET) && !(shape->fixed[stage] & PORT_FIXED_LEVELS_OPEN))
 			return 0;
-	return shape->wide_integers == port_vk_wide_integers &&
-		shape->first_lane == (DWORD)port_vk_first_lane && (!shape->blend || port_vk_blend_reads) &&
+	return shape->first_lane == (DWORD)port_vk_first_lane && (!shape->blend || port_vk_blend_reads) &&
 		(!shape->depth_read || port_vk_depth_reads);
 }
 

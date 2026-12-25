@@ -394,8 +394,9 @@ def load_probe():
     if _PROBE is None:
         sys.dont_write_bytecode = True
         spec = importlib.util.spec_from_file_location("port_probe", ROOT / "port" / "probe.py")
-        _PROBE = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(_PROBE)
+        probe = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(probe)
+        _PROBE = probe      # (once it is whole: pc_check_test.py builds in two threads)
     return _PROBE
 
 

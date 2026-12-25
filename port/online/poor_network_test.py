@@ -65,6 +65,8 @@ import network_away_test as away                  # noqa: E402  (the private net
 ROOT = away.ROOT
 NAMES = ("host", "client") + tuple("client%d" % k for k in range(2, 16))
 ADDRESS = "203.0.113.%d"                          # 11 and up
+HOME = "198.51.100.%d"                            # in_homes: 11 and up, a home's own network, the same in each
+VPN_MOST = 1280                                   # and the longest datagram their VPN carries
 START_SECONDS = 150                               # from the start to the map, at most
 END_SECONDS = 150                                 # from the last frame in the map to the end
 SWAP_SECONDS = 0.05
@@ -136,7 +138,8 @@ def relay(args, names, out):
                 homes[frame[6:12]] = source
                 everybody = frame[0] & 1
                 datagram = protocol == b"\x08\x00" and frame[23] == 17
-                if datagram:
+                # (of one that is sent in pieces the first has the header, and the others are data from there on)
+                if datagram and not struct.unpack("!H", frame[20:22])[0] & 0x1fff:
                     at = 14 + (frame[14] & 15) * 4
                     size = struct.unpack("!H", frame[at + 4:at + 6])[0] - 8
                     # no check sum: the system leaves it to the card, and there is none
@@ -230,10 +233,21 @@ def behind(mine, theirs):
 
 # ---- a run ----
 
-def network(args, names, work, run):
+def in_homes(number, count):
+    """The commands for a PC at a home of its own, whose card to the relay is a
+    VPN's that joins the PCs one by one: an address alone in its network, a way to
+    each other PC's, and no broadcast. The homes' own networks look alike."""
+    return "; ".join(["ip link add home0 type dummy; ip addr add %s/24 brd + dev home0; ip link set home0 up; "
+                      "ip route add default dev home0; ip addr add %s/32 dev card0; ip link set card0 mtu %d up" % (
+                          HOME % (11 + number), ADDRESS % (11 + number), VPN_MOST)] +
+                     ["ip route add %s/32 dev card0" % (ADDRESS % (11 + other)) for other in range(count) if other != number])
+
+
+def network(args, names, work, run, vpn=False):
     """A network for each of the names, the relay between them (args.delay,
     spread, loss, swap and seed), and run() with each one's holder and the
-    relay's process; the relay's account in work/relay.json."""
+    relay's process; the relay's account in work/relay.json. With vpn each
+    name is at a home of its own (in_homes)."""
     away.sh("ip link set lo up")
     holders, between = {}, None
     try:
@@ -243,8 +257,9 @@ def network(args, names, work, run):
             holders[name].stdout.readline()
             away.sh("ip link add %s-end type veth peer name %s-card; ip link set %s-end up promisc on; ip link set %s-card netns %d"
                     % (name, name, name, name, holders[name].pid))
-            away.sh("ip link set lo up; ip link set %s-card name card0; ip addr add %s/26 brd 203.0.113.63 dev card0; "
-                    "ip link set card0 up" % (name, ADDRESS % (11 + number)), holders[name])
+            away.sh("ip link set lo up; ip link set %s-card name card0; " % name + (
+                in_homes(number, len(names)) if vpn else
+                "ip addr add %s/26 brd 203.0.113.63 dev card0; ip link set card0 up" % (ADDRESS % (11 + number))), holders[name])
         between = subprocess.Popen(
             [sys.executable, os.path.abspath(__file__), "--relay", os.path.join(work, "relay.json"), "--copies", str(len(names)),
              "--delay", str(args.delay), "--spread", str(args.spread), "--loss", str(args.loss), "--swap", str(args.swap)] +

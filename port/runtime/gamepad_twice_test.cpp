@@ -6,7 +6,11 @@
    calls (test.py links it with the linker's --wrap for the name the
    backend's object calls, HOST_IOCTL). The events carry times of the
    test's own choosing, as a real device's carry the kernel's, so nothing
-   here hangs on how busy the PC is. */
+   here hangs on how busy the PC is.
+
+   A second run ("taken", HALO2_PORT_TEST_MODE) has a program's pad and the
+   real one that the program has closed to everybody else. test.py reads that
+   the log does not send the player to mend that. */
 
 #include "test.h"
 #include "test_root.h"
@@ -31,6 +35,8 @@ typedef long host_time;
 extern "C" int __cdecl clock_gettime(int clock, host_time time[2]);
 extern "C" int __cdecl unlockpt(int fd);
 extern "C" int __cdecl ptsname_r(int fd, char *buffer, unsigned long size);
+extern "C" int __cdecl creat(const char *path, unsigned int mode);
+extern "C" int __cdecl access(const char *path, int mode);
 
 enum { EV_SYN = 0, EV_KEY = 1, EV_ABS = 3, BTN_A = 0x130, BTN_B = 0x131, ABS_X = 0, ABS_HAT0Y = 0x11, WAITS = -2 };
 
@@ -183,6 +189,35 @@ static void both(stand_in *pad, stand_in *copy, long when, long later)
 
 static const char *const g_call = "port_evdev_attach";
 
+/* the folders of the devices and of the kernel's list of them; the first is
+   the one that is searched */
+static void made_folders(const char *root)
+{
+	static const char *const folders[] = {"/dev", "/dev/input", "/sys", "/sys/class", "/sys/class/input"};
+	char path[300];
+	for (int k = 0; k < 5; k++)
+	{
+		snprintf(path, sizeof(path), "%s%s", root, folders[k]);
+		mkdir(path, 0755);
+	}
+	snprintf(path, sizeof(path), "%s/dev/input", root);
+	setenv("HALO2_PORT_INPUT_DIR", path, 1);
+}
+
+/* a pad among the devices, a pty: its name there, and its PLACE by the
+   kernel's list */
+static void lay_down(const char *root, stand_in *pad, const char *name, const char *place)
+{
+	char path[300];
+	pad->end = open("/dev/ptmx", 0402);
+	unlockpt(pad->end);
+	ptsname_r(pad->end, pad->file, sizeof(pad->file));
+	snprintf(path, sizeof(path), "%s/sys/class/input/%s", root, name);
+	symlink(place, path);
+	snprintf(path, sizeof(path), "%s/dev/input/%s", root, name);
+	symlink(pad->file, path);
+}
+
 /* the search finds a program's device by the kernel's list, and takes it
    after the real ones whatever their numbers */
 static void searched(const char *root)
@@ -192,31 +227,57 @@ static void searched(const char *root)
 		{"event5", "../../devices/pci0000:00/usb1/1-1/input/input5/event5"},
 		{"event7", "../../devices/virtual/misc/uhid/0005:054C:0CE6.0001/input/input7/event7"},
 	};
-	char path[300], input[300];
-	static const char *const folders[] = {"/dev", "/dev/input", "/sys", "/sys/class", "/sys/class/input"};
-	for (int k = 0; k < 5; k++)
-	{
-		snprintf(path, sizeof(path), "%s%s", root, folders[k]);
-		mkdir(path, 0755);
-	}
+	made_folders(root);
+	for (int k = 0; k < 3; k++)
+		lay_down(root, make(0x045e, (unsigned short)(0x1000 + k)), kinds[k].name, kinds[k].place);
+}
+
+/* event5 as a gamepad that this user may not read, by a device that no plain
+   user may; whether there is one */
+static bool closed(const char *root)
+{
+	static const char *const parts[] = {"", "/device", "/device/capabilities"};
+	static const struct { const char *name, *text; } told[2] = {
+		{"key", sizeof(host_time) == 8 ? "7cdb000000000000 0 0 0 0\n" : "7cdb0000 0 0 0 0 0 0 0 0 0\n"}, {"abs", "3003f\n"}};
+	char path[300];
+	if (access("/dev/mem", 0) != 0 || access("/dev/mem", 4) == 0)
+		return false;
 	for (int k = 0; k < 3; k++)
 	{
-		stand_in *pad = make(0x045e, (unsigned short)(0x1000 + k));
-		pad->end = open("/dev/ptmx", 0402);
-		unlockpt(pad->end);
-		ptsname_r(pad->end, pad->file, sizeof(pad->file));
-		snprintf(path, sizeof(path), "%s/sys/class/input/%s", root, kinds[k].name);
-		symlink(kinds[k].place, path);
-		snprintf(path, sizeof(path), "%s/dev/input/%s", root, kinds[k].name);
-		symlink(pad->file, path);
+		snprintf(path, sizeof(path), "%s/sys/class/input/event5%s", root, parts[k]);
+		mkdir(path, 0755);
 	}
-	snprintf(input, sizeof(input), "%s/dev/input", root);
-	setenv("HALO2_PORT_INPUT_DIR", input, 1);
+	for (int k = 0; k < 2; k++)
+	{
+		snprintf(path, sizeof(path), "%s/sys/class/input/event5/device/capabilities/%s", root, told[k].name);
+		const int file = creat(path, 0644);
+		write(file, told[k].text, (unsigned int)test_length(told[k].text));
+		close(file);
+	}
+	snprintf(path, sizeof(path), "%s/dev/input/event5", root);
+	symlink("/dev/mem", path);
+	return true;
+}
+
+static int run_taken(const char *root)
+{
+	made_folders(root);
+	lay_down(root, make(0x045e, 0x1000), "event3", "../../devices/virtual/input/input9/event3");
+	if (!closed(root))
+		printf("NOTE unreadable: not tried, the host has no device that this user may not read\n");
+	XInitDevices(0, NULL);
+	TEST_CHECK(g_call, "a program's pad plays beside the real one that it has closed", told(1, 0, 6000));
+	Sleep(5000);
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
 }
 
 int main()
 {
+	const char *mode = getenv("HALO2_PORT_TEST_MODE");
 	test_own_root();
+	if (mode && test_same(mode, "taken"))
+		return run_taken(getenv("HALO2_PORT_ROOT"));
 	searched(getenv("HALO2_PORT_ROOT"));
 	XInitDevices(0, NULL);
 	TEST_CHECK(g_call, "of three pads the search finds, the two real ones play, a wired one and one without a cable", told(3, 0, 6000));

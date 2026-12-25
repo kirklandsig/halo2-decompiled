@@ -25,91 +25,12 @@
 
    Each check prints a line of test.h's; a line "note ..." has the counts. */
 
-#include "test.h"
-
-extern "C" void *__cdecl memset(void *block, int value, unsigned int size);
-extern "C" int __cdecl strcmp(const char *a, const char *b);
-/* graphics_queue.c, for this test: the draws' numbers start at NUMBER
-   (asked before the first draw); the bytes of triangles the queue's places
-   have room for, and the most they had */
-extern "C" void __cdecl port_raster_number_from(unsigned long number);
-extern "C" void __cdecl port_raster_lists_bytes(unsigned long bytes[2]);
+#include "test_drawing.h"
 
 enum
 {
 	WIDTH = 640, HEIGHT = 480
 };
-
-static D3DPRESENT_PARAMETERS present_parameters(void)
-{
-	D3DPRESENT_PARAMETERS parameters;
-	memset(&parameters, 0, sizeof(parameters));
-	parameters.FullScreen_RefreshRateInHz = 60;
-	parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-	parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-	parameters.EnableAutoDepthStencil = true;
-	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
-	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-	parameters.BackBufferWidth = WIDTH;
-	parameters.BackBufferHeight = HEIGHT;
-	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-	return parameters;
-}
-
-/* outside_test.cpp's program that ends as the game's do, with one move
-   more before it: v2 to the first texture coordinate output (9) */
-static void use_own_program(void)
-{
-	static DWORD own[1 + 4 * 5];
-	DWORD *words = own + 1;
-	float constants[48];
-	own[0] = 5u << 16;
-	words[0] = 0;
-	words[1] = (1u << 21) | (2u << 9) | 0x1bu;
-	words[2] = 2u << 26;
-	words[3] = (0xfu << 12) | (1u << 11) | (9u << 3);
-	words += 4;
-	words[0] = 0;
-	words[1] = (1u << 21) | (9u << 9) | 0x1bu;
-	words[2] = 2u << 26;
-	words[3] = (0xfu << 12) | (1u << 11) | (3u << 3);
-	words[4] = 0;
-	words[5] = (1u << 21) | (0u << 9) | 0x1bu;
-	words[6] = 2u << 26;
-	words[7] = (0xfu << 24) | (12u << 20);
-	words[8] = 0;
-	words[9] = (3u << 25) | (2u << 21) | (10u << 13) | 0x1bu;
-	words[10] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
-	words[11] = (1u << 28) | (1u << 16) | (0xeu << 12) | (1u << 11) | (0u << 3);
-	words[12] = 0;
-	words[13] = (4u << 21) | (11u << 13) | 0x1bu;
-	words[14] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17) | (0x1bu << 2);
-	words[15] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
-	D3DDevice_LoadVertexShaderProgram(own, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
-	memset(constants, 0, sizeof(constants));
-	constants[40] = WIDTH * 0.5f;
-	constants[41] = HEIGHT * -0.5f;
-	constants[42] = 16777215.0f;
-	constants[44] = WIDTH * 0.5f + 0.5f;
-	constants[45] = HEIGHT * 0.5f + 0.5f;
-	D3DDevice_SetVertexShaderConstant(-96, constants, 12);
-}
-
-static DWORD seed;
-
-static DWORD next(void)
-{
-	seed ^= seed << 13;
-	seed ^= seed >> 17;
-	seed ^= seed << 5;
-	return seed;
-}
-
-static float between(float low, float high)
-{
-	return low + (high - low) * (float)(next() & 0xffff) / 65535.0f;
-}
 
 /* a corner at a window place (its w 1), its colour and its first stage's
    coordinates */
@@ -137,7 +58,7 @@ static D3DPIXELSHADERDEF g_def;
 
 static int start(void)
 {
-	D3DPRESENT_PARAMETERS parameters = present_parameters();
+	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	void *device = 0;
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters, (D3DDevice **)&device);
 	if (!device)
@@ -148,7 +69,8 @@ static int start(void)
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_GetDepthStencilSurface(&depth);
 	D3DDevice_SetRenderTarget(back, depth);
-	use_own_program();
+	load_own_program(texture_program, 1);
+	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
@@ -158,15 +80,9 @@ static int start(void)
 	return 1;
 }
 
-static void viewport(DWORD w, DWORD h)
-{
-	D3DVIEWPORT8 v = { 0, 0, w, h, 0.0f, 1.0f };
-	D3DDevice_SetViewport(&v);
-}
-
 static void clear_all(DWORD color)
 {
-	viewport(WIDTH, HEIGHT);
+	set_viewport(0, 0, WIDTH, HEIGHT);
 	D3DDevice_Clear(0, NULL, 0xf3, color, 1.0f, 0);
 }
 
@@ -181,31 +97,6 @@ static void depth_states(DWORD test, DWORD function, DWORD write, DWORD control)
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, function);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, write);
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, control);
-}
-
-static void stage_states(DWORD filter, DWORD address)
-{
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, address);
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, address);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MAGFILTER, filter);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MINFILTER, filter);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MIPFILTER, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MAXANISOTROPY, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MIPMAPLODBIAS, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MAXMIPLEVEL, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
-}
-
-/* one register's colour and alpha as the pixel's (final combiner D and G) */
-static void one_register(DWORD modes, DWORD reg)
-{
-	memset(&g_def, 0, sizeof(g_def));
-	g_def.PSTextureModes = modes;
-	g_def.PSCombinerCount = 0x11100;
-	g_def.PSFinalCombinerInputsABCD = reg;
-	g_def.PSFinalCombinerInputsEFG = (0x10 | reg) << 8;
-	D3DDevice_SetPixelShaderProgram(&g_def);
 }
 
 /* a texture of rows of 32-bit texels, and its texels written */
@@ -242,7 +133,7 @@ static void filter_part(void)
 		clear_all(0xff000000);
 		stage_states(filter, 3);
 		D3DDevice_SetTextureStageState(0, D3DTSS_MAXANISOTROPY, filter == 3 ? 4 : 0);
-		one_register(1, 8);
+		show_register(&g_def, 1, 8);
 		D3DDevice_SetTexture(0, t);
 		sheet(100, 100, 420, 420, 0.5f, 0xffffffff, 0.5f, 0.5f, 15.5f, 15.5f);
 		read_back();
@@ -292,7 +183,7 @@ static void kill_part(void)
 			clear_all(0xff102030);
 			stage_states(D3DTEXF_POINT, 3);
 			D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, on ? 4 : 0);
-			one_register(1, 8);
+			show_register(&g_def, 1, 8);
 			D3DDevice_SetTexture(0, t);
 			sheet(100, 100, 164, 164, 0.5f, 0xffffffff, 0, 0, 64, 64);
 			read_back();
@@ -334,7 +225,7 @@ static void caster_part(void)
 		clear_all(0xff000000);
 		stage_states(D3DTEXF_POINT, 3);
 		D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, kill ? 4 : 0);
-		one_register(1, 8);
+		show_register(&g_def, 1, 8);
 		D3DDevice_SetTexture(0, t);
 		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
 		depth_states(1, 0x203, 1, 1);
@@ -379,7 +270,7 @@ static void room_part(void)
 {
 	unsigned long after[2], again[2];
 	long wrong = 0;
-	one_register(0, 4);
+	show_register(&g_def, 0, 4);
 	clear_all(0xff000000);
 	/* more long draws than the queue has places, in a row */
 	for (int d = 0; d < 280; d++)
@@ -423,7 +314,7 @@ static DWORD blended_frames(void)
 static void wrap_part(void)
 {
 	DWORD across, after;
-	one_register(0, 4);
+	show_register(&g_def, 0, 4);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
 	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x302);
 	D3DDevice_SetRenderState(D3DRS_DESTBLEND, 0x303);
@@ -439,7 +330,7 @@ static void wrap_part(void)
 static void sliver_part(void)
 {
 	static DWORD words[WIDTH * HEIGHT];
-	one_register(0, 4);
+	show_register(&g_def, 0, 4);
 	seed = 2463534242u;
 	for (int ws = 1; ws <= 2; ws++)
 	{
@@ -495,7 +386,7 @@ static void sliver_part(void)
    each pixel's centre from its corners before the division */
 static void zcut_part(void)
 {
-	one_register(0, 4);
+	show_register(&g_def, 0, 4);
 	depth_states(1, 0x207, 1, 1);
 	for (int behind = 0; behind < 2; behind++)
 	{
@@ -566,7 +457,7 @@ static void zcut_part(void)
 static void range_part(void)
 {
 	static DWORD const values[] = { 1, 0x10, 0 };
-	one_register(0, 4);
+	show_register(&g_def, 0, 4);
 	for (int k = 0; k < 3; k++)
 	{
 		long in = 0, out = 0;
@@ -738,7 +629,7 @@ static void nowhere_part(void)
 		{ 0xff800000u, "infinite, below 0" } };
 	D3DTexture *t = texture_of(16);
 	fill(t, 16, dark_texel);
-	one_register(1, 8);
+	show_register(&g_def, 1, 8);
 	D3DDevice_SetTexture(0, t);
 	/* the picture times the texel, as the game darkens a floor with a shadow */
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
@@ -788,9 +679,9 @@ static void self_part(void)
 			long bad = 0, other = 0;
 			fill(t, SIDE, row_texel);
 			D3DDevice_SetRenderTarget(level, NULL);
-			viewport(SIDE, SIDE);
+			set_viewport(0, 0, SIDE, SIDE);
 			stage_states(D3DTEXF_POINT, 3);
-			one_register(1, 8);
+			show_register(&g_def, 1, 8);
 			D3DDevice_SetTexture(0, t);
 			sheet(48, 48, 208, 208, 0.5f, 0xffffffff, 48, 48.0f + shifts[s], 208, 208.0f + shifts[s]);
 			D3DDevice_SetTexture(0, NULL);
@@ -853,7 +744,7 @@ static void busy_part(void)
 		fill(t, SMALL, busy_texel);
 		clear_all(0xff000000);
 		stage_states(D3DTEXF_LINEAR, 3);
-		one_register(1, 8);
+		show_register(&g_def, 1, 8);
 		D3DDevice_SetTexture(0, t);
 		for (int i = 0; i < 12; i++)
 			sheet(0, 0, WIDTH, HEIGHT, 0.5f, 0xffffffff, 0, 0, SMALL, SMALL);
@@ -879,12 +770,12 @@ static void busy_part(void)
 		for (int k = 0; k < 6; k++)
 		{
 			D3DDevice_SetRenderTarget(level, NULL);
-			viewport(SMALL, SMALL);
-			one_register(0, 4);
+			set_viewport(0, 0, SMALL, SMALL);
+			show_register(&g_def, 0, 4);
 			sheet(0, 0, SMALL, SMALL, 0.5f, a + k * 0x010203, 0, 0, 0, 0);
 			D3DDevice_SetRenderTarget(back, depth);
-			viewport(WIDTH, HEIGHT);
-			one_register(1, 8);
+			set_viewport(0, 0, WIDTH, HEIGHT);
+			show_register(&g_def, 1, 8);
 			D3DDevice_SetTexture(0, again);
 			sheet(k * 100.0f, 0, k * 100.0f + 100, HEIGHT, 0.5f, 0xffffffff, 0, 0, SMALL, SMALL);
 			D3DDevice_SetTexture(0, NULL);
@@ -896,7 +787,7 @@ static void busy_part(void)
 				n += g_pixels[y * WIDTH + x] != a + (x / 100) * 0x010203;
 		bad[2] += n != 0;
 		/* 3: a clear between draws of one target */
-		one_register(0, 4);
+		show_register(&g_def, 0, 4);
 		for (int k = 0; k < 8; k++)
 		{
 			clear_all(0xff000000 | k);
@@ -943,7 +834,7 @@ static void wall(float x0, float y0, float x1, float y1, float nearer, DWORD col
 static void bias_part(void)
 {
 	long lost[2] = { 0, 0 }, all = 0, through = 0;
-	one_register(0, 4);
+	show_register(&g_def, 0, 4);
 	for (int bias = 0; bias < 2; bias++)
 		for (int n = 0; n < 40; n++)
 		{
@@ -998,7 +889,6 @@ static void use_tint_program(void)
 		words[2] = (2u << 26) | (3u << 11) | (0x1bu << 17);
 		words[3] = ((8u >> part) << 24) | (12u << 20);
 	}
-	/* and the end of the game's programs, as in use_own_program */
 	words[0] = 0;
 	words[1] = (3u << 25) | (2u << 21) | (10u << 13) | 0x1bu;
 	words[2] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
@@ -1030,7 +920,7 @@ static void tint_part(void)
 		long in = 0, out = 0;
 		clear_all(0xff000000);
 		use_tint_program();
-		viewport(width, height);
+		set_viewport(0, 0, width, height);
 		D3DDevice_SetVertexShaderConstant(-86, scale, 2);
 		D3DDevice_SetVertexShaderConstant(81, constants, 5);
 		memset(&g_def, 0, sizeof(g_def));
@@ -1053,7 +943,8 @@ static void tint_part(void)
 		printf("note a view of %d x %d: %ld of its pixels tinted, %ld outside it\n", width, height, in, out);
 		TEST_CHECK("tint", "the whole of the view is tinted, to its corners, and nothing beside it", in == (long)width * height && out == 0);
 	}
-	use_own_program();
+	load_own_program(texture_program, 1);
+	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 }
 
 /* ---- strips ---- */
@@ -1123,7 +1014,8 @@ static void strips_part(void)
 		{
 			long apart = 0;
 			clear_all(0xff000000);
-			use_own_program();
+			load_own_program(texture_program, 1);
+			set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 			D3DDevice_SetPixelShaderProgram(&g_def);
 			if (way == 0)
 			{

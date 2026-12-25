@@ -1,0 +1,29 @@
+# port/checks/host/split_screen.txt: a gamepad script (port/runtime's format) for states.py --split-screen: from start-up through
+# the menus to the lobby of a game of four players on one screen, each with a new profile. states.py puts
+# split_screen_game.txt behind it, once for each game. Each press is made as its screen comes.
+screen:0x9     tap start-button         # title screen: start
+screen:0xa     focus 1                  # choose profile: to the new profile (the first entry)
+screen:0xa:1   tap a-button             # choose profile: A on it
+screen:0xa7    tap start-button         # profile name keyboard: start (ends it with the offered name)
+maybe:0x14     tap a-button             # online sign-in offer (a build with the network has it): A on the first option (no sign-in)
+screen:0x6     focus 3                  # main menu: to its third entry (split screen)
+screen:0x6:3   tap a-button             # main menu: A on it
+screen:0x1e    pad 2 plug               # sign-in: the second gamepad goes in
++1             pad 2 tap a-button       # sign-in: its A
+screen:0xa     pad 2 focus 1            # choose profile: to the new profile
+screen:0xa:1   pad 2 tap a-button       # choose profile: A on it
+screen:0xa7    pad 2 tap start-button   # profile name keyboard: start
+screen:0x26    pad 2 tap b-button       # the new profile: B, back to the sign-in
+screen:0x1e    pad 3 plug               # sign-in: the third gamepad goes in
++1             pad 3 tap a-button       # sign-in: its A
+screen:0xa     pad 3 focus 1            # choose profile: to the new profile
+screen:0xa:1   pad 3 tap a-button       # choose profile: A on it
+screen:0xa7    pad 3 tap start-button   # profile name keyboard: start
+screen:0x26    pad 3 tap b-button       # the new profile: B, back to the sign-in
+screen:0x1e    pad 4 plug               # sign-in: the fourth gamepad goes in
++1             pad 4 tap a-button       # sign-in: its A
+screen:0xa     pad 4 focus 1            # choose profile: to the new profile
+screen:0xa:1   pad 4 tap a-button       # choose profile: A on it
+screen:0xa7    pad 4 tap start-button   # profile name keyboard: start
+screen:0x26    pad 4 tap b-button       # the new profile: B, back to the sign-in
+screen:0x1e    tap a-button             # sign-in: A (the four go to the lobby)

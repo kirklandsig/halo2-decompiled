@@ -367,11 +367,10 @@ int port_net_host_is_datagram(int s)
 
 /* ---- the interfaces ---- */
 
-/* a datagram socket pointed at 192.0.2.1 (set aside for documents;
-   pointing it sends nothing) is given the address */
-int port_net_host_way_out(unsigned char *address)
+/* a datagram socket pointed at the other address, which sends nothing, is
+   given its own */
+int port_net_host_way_to(const unsigned char *to, unsigned char *from)
 {
-	static const unsigned char far_address[4] = { 192, 0, 2, 1 };
 	struct sockaddr_in host;
 	socklen_t length = sizeof(host);
 	int s = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0), result = -1;
@@ -380,11 +379,11 @@ int port_net_host_way_out(unsigned char *address)
 	memset(&host, 0, sizeof(host));
 	host.sin_family = AF_INET;
 	host.sin_port = htons(9);
-	memcpy(&host.sin_addr, far_address, 4);
+	memcpy(&host.sin_addr, to, 4);
 	if (!connect(s, (const struct sockaddr *)&host, sizeof(host)) &&
 		!getsockname(s, (struct sockaddr *)&host, &length) && host.sin_family == AF_INET)
 	{
-		memcpy(address, &host.sin_addr, 4);
+		memcpy(from, &host.sin_addr, 4);
 		result = 0;
 	}
 	close(s);

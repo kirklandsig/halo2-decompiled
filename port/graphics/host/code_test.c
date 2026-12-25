@@ -22,15 +22,11 @@
 
 #include "../graphics.h"
 
-static char root[600], path[700], beside[720], folder[700];
-static int test_failures;
-static unsigned long tries;
+#define TEST_NAME "code"
+#include "host_test.h"
 
-static void check(int good, char const *what)
-{
-	test_failures += !good;
-	printf("%s code %s\n", good ? "PASS" : "FAIL", what);
-}
+static char root[600], path[700], beside[720], folder[700];
+static unsigned long tries;
 
 static struct port_code_card const card = { 0x10de, 0x2684, 0x1234567, { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 } };
 
@@ -78,12 +74,12 @@ static void file_checks(void)
 	struct stat full;
 	long whole, i, wrong;
 	FILE *file;
-	check(reads(&card, NULL, 0) && size_of(path) < 0, "no file: nothing, and none is made");
+	test_check("no file: nothing, and none is made", reads(&card, NULL, 0) && size_of(path) < 0);
 	bytes_of(small, sizeof(small), &card, 1);
 	bytes_of(other, sizeof(other), &card, 77);
-	check(port_code_write(&card, small, sizeof(small)) && reads(&card, small, sizeof(small)) && reads(&card, small, sizeof(small)) &&
-		size_of(beside) < 0, "what was written comes back, twice, and nothing lies beside it");
-	check(port_code_write(&card, other, 900) && reads(&card, other, 900), "a new one takes the old one's place");
+	test_check("what was written comes back, twice, and nothing lies beside it", port_code_write(&card, small, sizeof(small)) && reads(&card, small, sizeof(small)) && reads(&card, small, sizeof(small)) &&
+		size_of(beside) < 0);
+	test_check("a new one takes the old one's place", port_code_write(&card, other, 900) && reads(&card, other, 900));
 	whole = size_of(path);
 	file = fopen(path, "rb");
 	fread(kept, 1, sizeof(kept), file);
@@ -95,15 +91,15 @@ static void file_checks(void)
 		put(turned, whole);
 		wrong += !reads(&card, NULL, 0) || size_of(path) >= 0;
 	}
-	check(!wrong, "with any one of its bytes turned it gives nothing and is gone");
+	test_check("with any one of its bytes turned it gives nothing and is gone", !wrong);
 	for (i = wrong = 0; i < whole; i++)
 	{
 		put(kept, i);
 		wrong += !reads(&card, NULL, 0) || size_of(path) >= 0;
 	}
-	check(!wrong, "cut off at any length it gives nothing and is gone");
+	test_check("cut off at any length it gives nothing and is gone", !wrong);
 	put(kept, whole + 1);
-	check(reads(&card, NULL, 0) && size_of(path) < 0, "nor does one with a byte too many");
+	test_check("nor does one with a byte too many", reads(&card, NULL, 0) && size_of(path) < 0);
 	for (i = wrong = 0; i < 4; i++)
 	{
 		second = card;
@@ -113,43 +109,41 @@ static void file_checks(void)
 		if (i == 3) second.mark[15]++;
 		wrong += !port_code_write(&card, small, sizeof(small)) || !reads(&second, NULL, 0) || size_of(path) >= 0;
 	}
-	check(!wrong, "another maker, card, driver version or driver's mark gets nothing");
+	test_check("another maker, card, driver version or driver's mark gets nothing", !wrong);
 	/* bytes that are no driver's */
 	port_code_write(&card, small, sizeof(small));
 	bytes_of(other, sizeof(other), &second, 5);
 	wrong = port_code_write(&card, other, sizeof(other)) || port_code_write(&card, small, PORT_CODE_DRIVER_HEAD) ||
 		port_code_write(&card, small, 7) || port_code_write(&card, small, 0);
-	check(!wrong && reads(&card, small, sizeof(small)), "another card's bytes, a head alone and less are not written");
+	test_check("another card's bytes, a head alone and less are not written", !wrong && reads(&card, small, sizeof(small)));
 	large = malloc(PORT_CODE_BYTES + 1);
 	bytes_of(large, PORT_CODE_BYTES + 1, &card, 9);
-	check(!port_code_write(&card, large, PORT_CODE_BYTES + 1) && reads(&card, small, sizeof(small)) &&
-		port_code_write(&card, large, PORT_CODE_BYTES) && reads(&card, large, PORT_CODE_BYTES), "the most is written, one more is not");
+	test_check("the most is written, one more is not", !port_code_write(&card, large, PORT_CODE_BYTES + 1) && reads(&card, small, sizeof(small)) &&
+		port_code_write(&card, large, PORT_CODE_BYTES) && reads(&card, large, PORT_CODE_BYTES));
 	free(large);
 	/* a disk that is full: each write beside the old one fails there */
 	port_code_write(&card, small, sizeof(small));
 	bytes_of(kept, 1000, &card, 11);
 	wrong = symlink("/dev/full", beside);
-	check(!wrong && !port_code_write(&card, kept, 1000) && reads(&card, small, sizeof(small)) && lstat(beside, &full) != 0,
-		"on a full disk the old one stays, and nothing beside it");
+	test_check("on a full disk the old one stays, and nothing beside it", !wrong && !port_code_write(&card, kept, 1000) && reads(&card, small, sizeof(small)) && lstat(beside, &full) != 0);
 	/* the new file's place is taken by a folder */
 	mkdir(beside, 0700);
-	check(!port_code_write(&card, large = NULL, 0) && !port_code_write(&card, kept, 1000) &&
-		reads(&card, small, sizeof(small)), "the old one stays when a new one cannot be written");
+	test_check("the old one stays when a new one cannot be written", !port_code_write(&card, large = NULL, 0) && !port_code_write(&card, kept, 1000) &&
+		reads(&card, small, sizeof(small)));
 	rmdir(beside);
 	setenv("HALO2_PORT_DRIVER_CODE", "0", 1);
 	bytes_of(other, sizeof(other), &card, 5);
 	i = reads(&card, NULL, 0) && !port_code_write(&card, other, sizeof(other));
 	port_code_forget();
 	unsetenv("HALO2_PORT_DRIVER_CODE");
-	check(i && reads(&card, small, sizeof(small)), "with the setting at 0 nothing is read, written or deleted");
+	test_check("with the setting at 0 nothing is read, written or deleted", i && reads(&card, small, sizeof(small)));
 	port_code_forget();
-	check(size_of(path) < 0, "one that is forgotten is gone");
+	test_check("one that is forgotten is gone", size_of(path) < 0);
 	/* (a folder with something in it, which no deleting takes) */
 	mkdir(path, 0700);
 	snprintf(inside, sizeof(inside), "%s/kept", path);
 	mkdir(inside, 0700);
-	check(reads(&card, NULL, 0) && !port_code_write(&card, small, sizeof(small)) && size_of(inside) >= 0 && size_of(beside) < 0,
-		"a folder in its place: nothing, and nothing left beside it");
+	test_check("a folder in its place: nothing, and nothing left beside it", reads(&card, NULL, 0) && !port_code_write(&card, small, sizeof(small)) && size_of(inside) >= 0 && size_of(beside) < 0);
 	rmdir(inside);
 	rmdir(path);
 }
@@ -211,23 +205,23 @@ static void folder_checks(void)
 		{ "MESA_GLSL_CACHE_DIR", "/nowhere" }, { "MESA_GLSL_CACHE_MAX_SIZE", "3G" }, { "MESA_GLSL_CACHE_DISABLE", "1" }
 	};
 	int i, wrong = 0;
-	check(told("HALO2_PORT_DRIVER_CODE", "0", 0) == 0 && size_of(folder) < 0, "with the setting at 0 no folder is made or named");
+	test_check("with the setting at 0 no folder is made or named", told("HALO2_PORT_DRIVER_CODE", "0", 0) == 0 && size_of(folder) < 0);
 	for (i = 0; i < 6; i++)
 		wrong += told(own[i][0], own[i][1], 0) != 0 || size_of(folder) >= 0;
-	check(!wrong, "nor where the player has a word on the driver's store");
-	check(told("HALO2_PORT_ROOT", "/nowhere/at/all", 0) == 0 && access("/nowhere", F_OK) != 0, "nor where the port has no folder");
-	check(told("HALO2_PORT_ROOT", ".", 0) == 0, "nor under a folder that has no whole path");
-	check(told(NULL, NULL, 0) == 1 && size_of(folder) >= 0, "else the driver's folder is made and named");
-	check(told(NULL, NULL, 0) == 1, "and named again at the next start");
+	test_check("nor where the player has a word on the driver's store", !wrong);
+	test_check("nor where the port has no folder", told("HALO2_PORT_ROOT", "/nowhere/at/all", 0) == 0 && access("/nowhere", F_OK) != 0);
+	test_check("nor under a folder that has no whole path", told("HALO2_PORT_ROOT", ".", 0) == 0);
+	test_check("else the driver's folder is made and named", told(NULL, NULL, 0) == 1 && size_of(folder) >= 0);
+	test_check("and named again at the next start", told(NULL, NULL, 0) == 1);
 	for (i = wrong = 0; i < 10; i++)
 		wrong += told(NULL, NULL, 4) != 1;
-	check(!wrong, "other threads read the environment meanwhile and miss nothing");
+	test_check("other threads read the environment meanwhile and miss nothing", !wrong);
 	chmod(folder, 0500);
-	check(geteuid() == 0 || told(NULL, NULL, 0) == 0, "not named where it cannot be written in");
+	test_check("not named where it cannot be written in", geteuid() == 0 || told(NULL, NULL, 0) == 0);
 	chmod(folder, 0700);
 	rmdir(folder);
 	fclose(fopen(folder, "wb"));
-	check(told(NULL, NULL, 0) == 0, "nor where a file has its name");
+	test_check("nor where a file has its name", told(NULL, NULL, 0) == 0);
 	remove(folder);
 }
 
@@ -253,6 +247,5 @@ int main(void)
 	file_checks();
 	folder_checks();
 	printf("code tries %lu\n", tries);
-	printf("done %d failures\n", test_failures);
-	return test_failures != 0;
+	return test_done();
 }

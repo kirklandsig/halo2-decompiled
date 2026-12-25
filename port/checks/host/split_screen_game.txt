@@ -1,0 +1,19 @@
+# port/checks/host/split_screen_game.txt: the presses for one game of several players, from the lobby or from the results of the
+# game before to its start (states.py --split-screen). states.py writes the rows of the lobby's lists in the place of MAP and TYPE.
+maybe:0x10     tap b-button             # the last game's results: B, back to the lobby
+screen:0xe     tap dpad-right           # the lobby: to its second entry (the settings)
+screen:0xe:2   tap a-button             # the lobby: A on it
+screen:0x17    focus 1                  # the settings: to the first entry (the map)
+screen:0x17:1  tap a-button             # the settings: A on it
+screen:0xce    focus MAP                # the maps: to one
+screen:0xce:MAP tap a-button            # the maps: A; the lobby comes back
+screen:0xe:2   tap a-button             # the lobby: the settings again
+screen:0x17    focus 2                  # the settings: to the second entry (the type of game)
+screen:0x17:2  tap a-button             # the settings: A on it
+screen:0xcf    focus TYPE               # the types: to one
+screen:0xcf:TYPE tap a-button           # the types: A
+screen:0xd0    focus 1                  # the type's variants: to the first
+screen:0xd0:1  tap a-button             # the type's variants: A; the lobby comes back
+screen:0xe:2   tap dpad-left            # the lobby: to its first entry (the start)
+screen:0xe:1   tap a-button             # the lobby: A on it; the game follows after a count of some seconds
+level mark                              # the game begins

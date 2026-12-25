@@ -15,32 +15,34 @@ which door is shut) it reads from the running process.
 
 ## The files
 
-| File | What it is for |
+Four of them are commands: `run.py`, `games.py`, `driven.py` and `test.py`; `plan.py` is one too, for its `--check`. The
+others are parts of these, each with a first line that says what it is for.
+
+| Files | What they are for |
 | --- | --- |
-| `run.py` | the harness: builds the Windows image or takes one that is there, runs it under Wine, plays it, and writes a report |
+| `run.py`; `options.py`, `dry_run.py`, `session.py` | the harness: builds the Windows image or takes one that is there, runs it under Wine, plays it, and writes a report. Its options and which of them go together, a run's commands without the run, and one run from its files to its report |
+| `image.py`, `wine.py`, `drives.py`, `paths.py` | the link and what an image says of itself; Wine's prefix and the program's environment; the folders it sees as drives, and the saves; where everything lies |
+| `memory.py`, `watched.py`, `elf.py`, `room.py`, `script_threads.py`, `carriers.py` | what is read of the running program: values by their names in the source, the room left for its addresses, the level's scripts, the objects that carry a box or a floor |
+| `faults.py`, `fault_places.py`, `fault_record.py`, `files_opened.py` | why a run stopped: the program's own account of a crash, the host's record of a signal, the files the program asked for |
+| `pad_scripts.py`, `pad_notes.py`, `title_times.py`, `follow_pad.py`, `live_pad.py`, `pad_library.py` | the gamepad: the script a run reads and when it begins, what the program says of each step, and the two ways of playing it while the run goes |
+| `player/` | the player: the look tests and the first two levels (`view.py`, `device.py`, `guide.py`, `volume.py`), and every level after them (`level.py`, put together from a file for each thing it does: what is waited for, ways and walking, fights, doors, switches, flights) |
+| `plan.py`, `planning/` | ways through a level over its collision mesh, in a process beside the harness; `--check` tries a way file with no game running |
+| `report.py`, `report_words.py`, `player_report.py`, `level_report.py`, `run_summary.py`, `frame_compare.py` | the report, and two runs compared |
+| `geometry.py` | the few sums on places and angles that all of these share |
 | `games.py` | games of two people, one screen split for two or two programs over a network, each played to its own end: from the pause screen, by the score, by the time |
-| `driven.py` | the same image played by port/play's driver, and what the program holds of memory and handles written down as it goes |
-| `flight.py` | the last level's flight over its shore, its last hall and its last fight, for that driver, whose ways go over floors only |
-| `arms.py` | for that driver: how the weapon in hand is fired, by the game's own definition of it; and on the later levels which loaded weapons lie near, which enemies are armoured, and how to stand on what moves |
-| `boarding.py` | for that driver at the ninth level's last fight, which is won by boarding the opponent's car: the car before its guards, and blows alone once on it; and where on the levels after it the unit runs, and where it waits |
-| `checkpoint.py` | for that driver on the later levels: it stops, or steps back out of sight, while the game waits to make a checkpoint |
-| `plan.py` | plans ways through a level over its collision mesh, in a process beside the harness; checks a way file with no game running (`--check`) |
-| `test.py` | the checks: no game data, no Windows image and no Wine needed |
+| `driven.py`, `driver_rules/` | the same image played by port/play's driver, and what the program holds of memory and handles written down as it goes; the rules that the driver gets here on top of its own |
+| `test.py`, `tests/` | the checks: no game data, no Windows image and no Wine needed |
 | `starts/resume.txt` | the menus' presses from start-up into the campaign's saved game |
 | `scripts/walk.txt`, `scripts/look-walk.txt` | a second gamepad script for `--then`: sticks only, a round of 60 s and one of 20 s |
-| `ways/level-way.txt` | the campaign's third level (52 trigger volumes): the ways the player is led by |
-| `ways/level-way-2.txt` | the fourth level (132 trigger volumes) |
-| `ways/level-way-3.txt` | the fifth level (117 trigger volumes) |
-| `ways/level-way-4.txt` | the sixth level (123 trigger volumes) |
-| `ways/level-way-5.txt` | the seventh level (130 trigger volumes) |
-| `ways/level-way-12.txt` | the campaign's last level (81 trigger volumes) |
+| `ways/level-way.txt`, `-2`, `-3`, `-4`, `-5`, `-12` | the ways the player is led by on the campaign's third to seventh level and on its last. A level is known by its count of trigger volumes: 52, 132, 117, 123, 130 and 81 |
 
-It reads other folders of the port and never changes them: `port/link.py` builds the image and reads its running program;
-`port/play` has the gamepad scripts for the menus, the script reader, the frame keeper, the letters maps are called by and
-the driver of `driven.py`; `port/online/menu_fight.py` has the classes that read a level's mesh and the players of
-`games.py`, `port/online/menu_run.py` its walk through the menus, and `port/menus/run.py` the readers of the lists. Maps
-are named by letters everywhere, in the reports too: map A is the menus' map, map B the common resources, map C the first
-campaign level, map D the campaign's common resources. The key to the letters stays under `build/`.
+It reads other folders of the port and never changes them: `port/link.py` builds the image and reads its running
+program; `port/play` has the gamepad scripts for the menus, the script reader, the frame keeper, the copying of saves,
+the letters maps are called by and the driver of `driven.py`; `port/online/menu_fight.py` has the classes that read a
+level's mesh and the players of `games.py`, `port/online/menu_run.py` its walk through the menus, and
+`port/menus/run.py` the readers of the lists. Maps are named by letters everywhere, in the reports too: map A is the
+menus' map, map B the common resources, map C the first campaign level, map D the campaign's common resources. The key
+to the letters stays under `build/`.
 
 ## How a person runs it
 
@@ -122,83 +124,35 @@ the menus, whether to sign in; `driven.py` answers it with no.
 The last of the three is the campaign for two on one split screen: the driver makes the presses of both gamepads through the
 split screen lobby, plays the first player as in the campaign for one, and walks the second one after it.
 
-**The flight.** The driver plans its ways to the later levels' volumes over floors, and on the last level there are none
-between volume 45 and a landing in volume 64: two of the volumes its scripts wait for lie over the water. `flight.py` gives
-the driver one goal for that stretch. The unit goes to a flying vehicle that nobody sits in and is on its feet and still,
-takes the seat from one side of it after the other, and flies along six places with the stick ahead and the view on the
-way 9 in front of it. The places were found by a search through the air over the level's mesh with 2 kept clear on every
-side. A flying vehicle climbs a little by itself, so the view is held lower by what it has been over its way for a while.
-Over the landing the unit gets out. A driver without those goals, or with a flight of its own, is left as it is.
+**What it adds to the driver.** The files of `driver_rules/` have the rules that the driver gets on the later levels. A rule is
+left out where the driver lacks what it goes by. `flight.py` and `last_fight.py` leave a driver that has a flight of its own as
+it is, and port/play's has one now.
 
-**The last hall and the last fight** are in the same file. A shut door is waited for with the guards of the hall behind it
-beaten first. Out of the crawl space under the hall's walkway leads a jump at one place. From the ledge at its end the unit
-jumps a gap of 3.7 to the round floor, at a run and with its legs drawn up. There the last opponent can be hurt only while
-one of the level's global numbers counts down, two to three seconds in every seven or so, and each of its blows is the end
-of the unit. So the unit walks round the floor's outer ring, away from it, over the four blocks that lie on the ring, waits
-at one of the ring's openings while it is far, and fires only in those seconds, from no nearer than 4.5. Held by a crate it
-jumps, and after two jumps goes the other way round. An opponent that stands still for ten seconds is drawn out. The friends
-that fight there do most of the harm.
-
-**The weapon in hand.** `arms.py` reads the game's own definition of each weapon the unit carries: whether it fires as long
-as the trigger is held or once for each pull, how soon it can fire again, whether it fires from a charge or has rounds, or
-is a blade and fires nothing. The driver by itself holds the trigger and learns the difference from the rounds that go, anew
-for each weapon it picks up. So it fired one shot in 45 ticks with a weapon that gives one for each pull, and with one whose
-shot grows while the trigger is held it spent 15 hundredths of the charge on each. Now such a trigger is pulled again as
-soon as the weapon can fire. A weapon that fires from a charge is counted by its charge alone, for the game keeps a count of
-rounds for it too, which can hold any number; a blade counts as empty.
-
-**Weapons that lie about.** With both its weapons dry the driver goes to where an enemy it beat has fallen, and on the later
-levels there is often nothing there to fire. `arms.py` reads the game's own list of objects instead: every weapon that nobody
-carries, how far it is, and what is left in it. With 24 rounds or fewer the unit gets the nearest one within 12 that has more
-in it than it has left. It walks straight only where the floor is known to go on, else over a planned way, and never to one
-more than 0.9 below, for there may be no way back up. One within 4 is fetched before the fight goes on, one gone to is left
-alone for a minute, and a straight walk that comes no nearer for 90 ticks is given up: there is a rim between. After four in
-a minute that left it with nothing in hand the unit goes on without. With 12 rounds or fewer it does not wait until they are
-gone: it fetches one where nobody is near, and one within 4 in the middle of a fight. Until then it fires only from within
-4.5, for from 7 away each round took a fiftieth of an enemy's strength, and goes up for a blow after the first burst. For a
-checkpoint keeps what is in hand, and one made with 11 rounds gives each life after it no more. There the unit also walks on
-as soon as its shield is whole. The driver by itself stands for ten seconds at a checkpoint that it comes back to again, and
-on the thirteenth level two guards with full weapons are taken away in that time. On the third and the fourth level the
-driver has a rule of its own for this, a walk to where an enemy fell. With nothing in hand it is told there which of the
-places within 7 have something to fire.
-
-**Armoured enemies.** Some enemies come in pairs and take no harm from blows, and one of their own ends the unit in two or
-three. After five blows at arm's length that took nothing the squad counts as armoured for the rest of the level: the unit
-steps back from it, farther than from others, and fires, and with nothing in hand it runs on past. Shots from the front take
-next to nothing, some 0.003 of its strength each. A grenade takes 0.15 to 0.35. So the unit throws one every 60 ticks from 3
-to 8 away, and with no more than one left it first fetches those that lie about: it takes them up as it walks over them. A
-squad of more than two, or one that comes to harm from blows, loses the mark again.
-
-**On what moves.** Where a level holds the unit still, on a ship or a lift, it fires as far as 14, for it cannot go to cover.
-There an enemy is where its body is, and not where the game last noted it, as the driver has it elsewhere: on a car that
-climbs six a second the note lies two behind, and a unit emptied two weapons under one enemy's feet.
-It never goes back along its own trail there: by then those places lie over the water.
-
-**The ninth level's last fight** is won on the opponent's car, which floats round the hall. The level's script looks for
-150 ticks after a player has boarded it: if the opponent has no strength left by then but what it cannot lose, the fight is
-over; if not, the player is thrown off and a new opponent comes, whole again. Its guards come without an end. So
-`boarding.py` puts the car first. As long as it is within 9 and no more than 2.4 above the unit, the unit goes to it with a
-falling shield and past its guards, and strikes only at one at arm's length; on the car it strikes every 14 ticks and does
-nothing else. A car it has not come upon in 400 ticks it leaves alone for 200. While the car is away it fights as elsewhere,
-and with both weapons dry it fetches one that lies about. On the way there it beats everybody near it twice, at the foot of
-the ramp and before the volume from which on the guards have no end, for the level makes a checkpoint once nobody is left;
-the rest of the way it runs, and fights only what holds it up and a pair with blades that no run gets past.
-
-**Where it runs, and where it waits.** The same file has a few places of the later levels. On the eleventh guns that are far
-out of reach fire at whoever stands in volume 42: the unit runs in and back, and the game makes the checkpoint its script asks
-for once the unit has been in cover for a while. On the thirteenth it beats everybody at the hall's door before it goes in,
-and runs the yard before volume 33; on the fourteenth it runs the last room, which is over once a player is through it. In
-the twelfth's last hall each volume brings the next group, so there it waits for the one before it a step back, 1,800 ticks
-at the most: most units get past the first step so, and hardly one that waits twice as long under their fire.
-
-**Checkpoints.** A level's script asks for one once, mostly as the player comes into a room, and the game then has eight
-seconds to make it: three looks in a row, a third of a second apart, must find the player safe. An enemy within 4 is in the
-way, one within 12 that saw the player in the last three seconds, and one within 15 that is after the player. After that the
-request is gone, and a unit that walked on into the room begins each of its lives before it. So `checkpoint.py` reads the
-request, and while it is there the unit stands still, or, with somebody in the way, goes back by the places it came by to the
-one farthest from everybody that it can reach in time. The game's own record of the object that held it back at its last
-look tells it of one that the unit does not see. It does not stop on a ship, in a lift, in a tube or a seat, or with its
-shield low, and an enemy at arm's length comes first.
+- `arms.py`, **the weapon in hand**: the game's own definition of a weapon says whether it fires as long as the trigger is
+  held or once for each pull, how soon it can fire again, and whether it has rounds, a charge or neither. The trigger is
+  pulled by that, and a blade counts as empty.
+- `arms.py`, **weapons that lie about**: with 24 rounds or fewer the unit looks through the game's own list of objects for the
+  nearest weapon within 12 that has more in it than it has left. It walks straight only where the floor is known to go on,
+  else by a planned way, and never to one more than 0.9 below, for there may be no way back up. One within 4 is fetched
+  before the fight goes on. With 12 rounds or fewer it fetches one while nobody is near, and fires only from within 4.5.
+  After four in a minute that left it with nothing in hand it goes on without.
+- `arms.py`, **armoured enemies**: a squad of two at most, from whose units five blows took nothing. The unit steps back from them,
+  farther than from others, fires, and throws a grenade every 60 ticks from 3 to 8 away; with nothing in hand it runs on past.
+- `arms.py`, **on what moves**: where a level holds the unit still, on a ship or a lift, it fires as far as 14 and never goes
+  back along its own trail. An enemy there is where its body is, and not where the game last noted it.
+- `flight.py`: the last level's volumes that lie over water give way to one goal. The unit goes to a flying vehicle that
+  nobody sits in, takes the seat, flies along six places with the view held a little ahead, and gets out over the landing.
+- `last_fight.py`: the last level's hall, whose far door opens once its guards are beaten; the jump from its ledge to the round
+  floor; and the last opponent, who can be hurt only while one of the level's numbers counts down, two to three seconds in
+  every seven or so. Between these times the unit walks round the floor's outer ring, away from the opponent, whose blows it
+  does not survive.
+- `boarding.py`: the ninth level's last fight, which is won on the opponent's car. The level's script looks for 150 ticks
+  after a player has boarded it; if the opponent has any strength left by then, the player is thrown off and the next one comes
+  whole. So the car goes before its guards while it is in reach, and on it the unit does nothing but strike. The same file has
+  the places before which the unit beats everybody near it, and the stretches that it runs.
+- `checkpoint.py`: a script asks for a checkpoint once, and the game then has eight seconds to find the player safe three times
+  in a row. While it waits the unit stands still, or goes back by the places it came by, out of the sight of whoever is in the
+  way. A unit that walks on begins each of its lives before that room.
 
 `held.tsv` gets a row every ten minutes (`--record`): the program's memory, resident and its own; the addresses taken below
 4 GB and the largest free piece; the host's open files, threads and mapped pieces; and the open files of Wine's server, which
@@ -372,9 +326,9 @@ that a group keeps shut, for 900 s at one door. Three times in a row from one ch
 
 ### Fights
 
-- **Who is an enemy**: a biped whose team is not at peace with the player's, by the game's own table of teams. On the sixth
-  level the player's friends are others than before, and the table knows. With a planner, only one that a free line reaches
-  counts, checked every 0.4 s; without one, everybody near does.
+- **Who is an enemy**: a biped whose team is not at peace with the player's, by the game's own table of teams. On the
+  sixth level the player's friends are others than on the levels before it, and the table knows. With a planner, only
+  one that a free line reaches counts, checked every 0.4 s; without one, everybody near does.
 - **When**: with one within 4.0, or within 6.5 after a hit, 7.0 for one with a shield. The walk stops. A way that is run
   does not stop for a fight unless it is blocked.
 - **The aim** is by the game's own rule for the look stick (dead zone, curve, speed, the help near an enemy), read from
@@ -609,14 +563,12 @@ between 373 and 492 MB of memory, up and down with the level that is loaded.
 on the fifth level's walk in the open from 70 to 0 and in its last fight, which was won in three of the eight lives fought to
 an end there. On the sixth level more go over edges than in fights: under the roof, down the two shafts of the lowest floor,
 and off the two platforms a vehicle lands on. The `edges` and `hole` lines are there for that. On the seventh the lift of
-volume 17 has no rail, and squads board it; most lives go over the gaps at the core's top. On the last level the room at
-volume 53, two squads and more that come in by its doors, to be met one after the other on the way through and not waited
-for; the ledge behind it; the hall with seven guards, where rounds run out; and most of all the last fight: 24 lives of an
-ordinary unit that fought the last opponent all the time. On the ninth 42 went in one sitting before `arms.py` threw grenades
-at the armoured pairs and `boarding.py` boarded the car, most of them at volume 82 and on the first ship, and eight with
-them; on the tenth volume 35's checkpoint 7 of 12; on the eleventh volume 42 took 7 of 13; on the twelfth its round room 6 of
-15, and its last hall one after the other; on the thirteenth the slope behind volume 33, all 23 of the run that came
-furthest, and volume 20, 7 of 17 in another; on the fourteenth the ring behind its first door and the rooms after it.
+volume 17 has no rail, and squads board it; most lives go over the gaps at the core's top. On the ninth, volume 82 and the
+first ship; on the tenth volume 35's checkpoint, 7 of 12; on the eleventh volume 42, 7 of 13; on the twelfth its round room,
+6 of 15, and its last hall one after the other; on the thirteenth volume 20 and the slope behind volume 33; on the fourteenth
+the ring behind its first door and the rooms after it. On the last level the room at volume 53, whose squads are to be met one
+after the other on the way through and not waited for; the ledge behind it; the hall with seven guards, where rounds run out;
+and the last fight.
 
 **Games of two people.** With one screen split for two and with two programs over the network, host and guest: a game ended
 by its score, one by its time limit and one from the pause screen, in one sitting. Each time the results screen came up
@@ -682,11 +634,11 @@ changes. The music is silent under Wine, which has no decoder for it; Windows ha
    needed some twenty lives for the last stretch.
 11. **The eleventh level's volume 42**, where guns far out of reach took seven of thirteen lives before the unit ran in and back
    and waited in cover, and the ride over the gap, which took two, one of them with both weapons dry just before the landing.
-12. **The twelfth level's last hall.** The groups before volume 18 stop most units. The first two are beaten now by a unit
-   that waits for them a step back; the seven that come with volume 75 after them end most lives. Then the last fight: ten
-   enemies in two groups; the best try of an ordinary unit had four of them left when its time ran out. The weapons it comes
-   with are mostly spent, and what lies there is on two floors. Before that two bridges of the level are narrow, without a
-   rail and over a great depth; the unit walks them now, not safely.
+12. **The twelfth level's last hall.** The groups before volume 18 stop most units. The first two are beaten by a unit
+   that waits for them a step back; the seven that come with volume 75 after them end most lives. Then the last fight:
+   ten enemies in two groups; the best try of an ordinary unit had four of them left when its time ran out. The weapons
+   it comes with are mostly spent, and what lies there is on two floors. Before that two bridges of the level are
+   narrow, without a rail and over a great depth; the unit walks them, not safely.
 13. **The thirteenth level's slope behind volume 33.** Six enemies of three squads hold it, and the checkpoint before them is
    made with next to nothing in hand, for the unit has run the yard. It took 23 lives of an ordinary unit, one after the
    other. A unit helped up it won the rest of the level without help. Before that, volume 20 can take many lives
@@ -710,35 +662,19 @@ changes. The music is silent under Wine, which has no decoder for it; Windows ha
 
     python3 port/winplay/test.py
 
-Standard library only; no game data, no Windows image, no Wine and no network. Every `HALO2_PORT_` setting of the caller's
-is cleared first. A check whose file of another folder is not there is skipped with a word about it. There are 117 checks.
-They keep real time, since the harness does, so one after the other they take about seven minutes; each is a function of its
-own in the list `CHECKS`, and twelve processes that share the list out are through in two.
+One check, or a few, by a part of the name: `test.py -k level_door`. No game data, no Windows image, no Wine and no network is
+needed; every `HALO2_PORT_` setting of the caller's is cleared first, and a check whose file of another folder is not there is
+skipped with a word about it. There are 125 checks. They keep real time, since the harness does, so one after the other they
+take about seven minutes; each is a function of its own, and processes that share them out are through in two.
 
-- **The run**: the commands and the environment of a dry run; the prefix's rules, with a stand-in for Wine; a whole run
-  against stand-ins for the link and for Wine, to its time limit, with its report, frames and clean-up; the title's time and
-  the delay made of it; a first press that is lost; the second script; the executable never named; a link that refuses; the
-  crash report read by a map; the host's fault record; the addresses' count.
-- **What is read**: the lines and exit statuses the harness knows are what port/runtime writes; the watches, their steps and
-  tables; the script threads, by a memory made up for the check.
-- **The first levels' answers**: the look tests, the control, the guide and the volumes, each against a small level written
-  into the check, with walls, blocked pushes, an inverted stick, slow frames and a revert.
-- **The later levels**: about forty small worlds, each with the thing its rule is about: a stair, a gap, a floor that
-  moves, a loose crate, a shut door, a door by chance, a squad behind a wall, an enemy with a shield, a weapon that heats,
-  a vehicle that comes, a switch, a flight, things that only a blade cuts, a hole in the floor, a door that an enemy or the
-  unit itself holds open, an object with a crew, a checkpoint in the enemies' fire. Most play the same world once with the
-  rule and once without it, and the second has to fail.
-- **Games of two people**: the plans for each kind of end; the score and the time limit set in a made-up lobby that is
-  shown with another screen under it, and one that takes no press; the main menu's focus read before it is moved; what the
-  account makes of a game whose results or lobby never come.
-- **port/play's driver on the Windows program**: the driver still has what `driven.py` uses of it, the press for the sign-in
-  question reaches the copy of it that plays, and the rows of what a program holds; the flight over a made-up shore, past
-  the vehicles that cannot be taken, by a vehicle that climbs, and from half way after a fall; and the last fight on a
-  made-up round floor, against one that runs after the unit; the look for weapons in a made-up list of objects,
-  and how each is fired by its definition; the car that is boarded before its guards are fought; and a corridor with an enemy
-  round the corner, where the unit that steps back gets its checkpoint and the one that walks on does not.
-- **The planner**: ways over a small mesh written byte for byte as the game keeps one, on a level and on an object that
-  moves; the check of a way file.
+`tests/` has a file for each part of the harness: whole runs, the image, Wine, faults, memory, script threads, the gamepad, the
+first two levels, and for the later ones waits, ways, searches, doors, things to use, hunts, weapons, fights and saves; the
+planner, the games of two people, the join to port/play's driver and each of the rules it gets. What the checks share is in
+`support.py`. `stage.py` stands in for the link and for Wine, so that a whole run can be made against it, with its report,
+frames and clean-up. `worlds.py`, `level_worlds.py` and `fight_worlds.py` have the small levels the player is let loose in, some
+seventy with those that a check makes for itself, each with the thing its rule is about: a stair, a gap, a floor that moves, a
+shut door, a squad behind a wall, an enemy in its own fire. Most checks play the same world once with the rule and once without
+it, and the second has to fail.
 
-What the tests cannot show: that a way file's places are right in the real level, that a real enemy does what a stand-in
+What the checks cannot show: that a way file's places are right in the real level, that a real enemy does what a stand-in
 does, and anything about Wine itself. Those come from the runs.

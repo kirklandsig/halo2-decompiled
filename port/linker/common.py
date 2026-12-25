@@ -108,7 +108,8 @@ def find_tool(name):
 
 
 # The statuses link.py ends with when a step fails, after its lists, and the options that let it go on. Where two meet, the
-# first of 130 (Ctrl+C, run_endings.py), 3, 4, 6 counts.
+# first of 130 (Ctrl+C, run_endings.py), 3, 4, 6, 7 counts.
 LEFT_OUT_STATUS, LEFT_OUT_FLAG = 3, "--allow-left-out"      # a port file does not compile, so the program would lack it
 MISSING_STATUS, MISSING_FLAG = 4, "--allow-missing"         # a name the program can come to is defined nowhere
 APART_STATUS, APART_FLAG = 6, "--allow-apart"               # a global that lies in another's record could not be put there
+NOT_MADE_STATUS = 7                                         # --windows made no program, for a reason that is none of these

@@ -36,6 +36,7 @@ struct port_switch_pad
 	int answered;      /* 1 more than the last step that was answered */
 	int speaks;        /* the pad reports by itself */
 	int full;          /* and did so in full before it was asked to */
+	int lamps, lamps_shown; /* the port its lamps were set for, from 1 on, and the one it has answered for */
 	unsigned char turn; /* its reports are numbered */
 	unsigned char measures[2][22], measured[2]; /* what it told of its sticks: the maker's and the player's */
 	int ends[4][3];    /* and from that each axis's least, middle and most */
@@ -56,10 +57,10 @@ struct port_report_kind
 	unsigned long (*motors)(struct port_report_pad *pad, unsigned speeds, unsigned char *report);
 	int held_ms; /* speeds that are held are sent again so often, */
 	int stops;   /* and a stop as often, so many times in all where that is more than once */
-	/* NULL, or a pad that has to be spoken to before it plays: its next
-	   report, 0 while there is none to send, and -1 once that is over. REPORT
-	   as above */
-	long (*begin)(struct port_report_pad *pad, long long now, unsigned char *report);
+	/* NULL, or a pad that has to be spoken to before it plays, and once it
+	   does: its next report, 0 while there is none to send, and -1 when its
+	   motors may be sent theirs. PORT: the game's, or -1. REPORT as above */
+	long (*begin)(struct port_report_pad *pad, int port, long long now, unsigned char *report);
 	/* NULL, or the report that leaves the pad to other programs as it was found, or 0 */
 	unsigned long (*leave)(struct port_report_pad *pad, unsigned char *report);
 };

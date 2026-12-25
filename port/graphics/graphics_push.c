@@ -1,22 +1,17 @@
-/* port/graphics/graphics_push.c: the headless device's push buffer: the
-   device pointer the game writes through, the buffer's size and segment
-   size, the space requests, fences, callbacks and kicks (the visibility
-   tests are graphics_visibility.c's). Before each space request the
-   words the game wrote are run (the ones that draw and the visibility
-   tests' pixel count; graphics_draw.c, port_push_run), and the reading goes
-   on from the room handed out; what is not run is dropped when the
-   buffer wraps, as if the graphics unit had read it at once.
-   With the push recorder on (graphics_record.c, HALO2_PORT_PUSH_RECORD),
-   the three space requests go through it instead, with the address the
-   game called from.
+/* port/graphics/graphics_push.c: the push buffer: the device pointer the game writes through, the
+   buffer's size and segment size, the space requests, fences, callbacks and kicks.
 
-   Each call says above it what its callers rely on. */
+   Before each space request the words the game wrote are run (port_push_run: those that draw, and the
+   visibility tests' pixel count), and the reading goes on from the room handed out. What is not run is
+   dropped when the buffer wraps, as if the graphics unit had read it at once. With the push recorder on
+   (graphics_record.c, HALO2_PORT_PUSH_RECORD) the three space requests go through it instead, with the
+   address the game called from. Each call says above it what its callers rely on. */
 
 #define _GNU_SOURCE
 #include <stdlib.h>
 #include <string.h>
 
-#include "graphics.h"
+#include "graphics_draw_internal.h"
 
 /* the device pointer: the game reads the push pointer +0 and the limit +4 and the flag
    word +8 through it (immediate_primitive_end, immediate_draw_line_strip,
@@ -251,7 +246,243 @@ void WINAPI port_D3DDevice_InsertCallback(port_d3dcallbacktype type, D3DCALLBACK
 #else
 		callback(context);
 #endif
-		/* the callback may have written the memory (graphics.h) */
+		/* the callback may have written the memory (graphics_target.h) */
 		port_memory_changes();
 	}
+}
+
+/* ---- the push words the game writes itself ---- */
+
+/* The words: a method word (the method's address in bits 2 to 12, its
+   count of value words from bit 18, bit 30 when every value goes to the
+   one address; graphics_push.h), then its values; a zero word does
+   nothing. What the game writes (push_buffer_draw_vertices, effect_sprite_draw_quad,
+   immediate_primitive_end):
+   - 0x17fc, begin and end: a primitive's kind begins it (push_buffer_draw_vertices
+     writes g_push_buffer_primitive_code_table's 1, 2, 5, 8 and 6, the numbers the platform layer
+     gives D3DPT_POINTLIST, LINELIST, TRIANGLELIST, QUADLIST and
+     TRIANGLESTRIP), 0 ends it (immediate_primitive_end).
+   - 0x1818, the inline vertex array (with bit 30): vertices one after
+     another, each its registers' values in register order, for each
+     register the attribute table gives a size (the table is the one
+     vertex_shader_build_inputs fills and vertex_shader_apply passes to
+     D3DDevice_SelectVertexShaderDirect: 16 entries of 16 bytes, the
+     third word the format, vertex_element_get_device_type's codes: the type in the low
+     four bits, 2 a float, 0 a colour word's bytes, 4 bytes in order, 1
+     and 5 shorts, 6 three packed parts; the count of parts above it).
+     The public descriptions of the graphics unit give that order and
+     those types; each register's values take a whole number of words.
+   - 0x1a00 + register * 16 (four floats, effect_sprite_draw_quad's constant
+     inputs), 0x1880 + register * 8 (two floats), 0x1940 + register * 4
+     (four bytes in one word, the first the lowest): a register's values,
+     as D3DDevice_SetVertexData4f, 2f and 4ub; register 0's last value
+     ends a vertex. */
+
+/* where the reading goes on */
+DWORD *port_push_read;
+
+struct port_attribute_entry const *port_attributes;
+static DWORD port_inline_words[64];              /* the vertex being read from an inline array */
+static unsigned port_inline_count;
+static unsigned long port_push_words_read, port_push_words_passed;
+
+void port_inline_attributes(void const *table)
+{
+	if (table)
+		port_attributes = table;
+}
+
+/* the words an attribute takes in an inline array: a whole number of them; 0 for a type the device does
+   not know */
+static unsigned port_inline_words_of(DWORD type, DWORD count)
+{
+	switch (type)
+	{
+	case PORT_ATTRIBUTE_FLOATS: return count;
+	case PORT_ATTRIBUTE_COLOR: case PORT_ATTRIBUTE_BYTES: return (count + 3) / 4;
+	case PORT_ATTRIBUTE_SIGNED: case PORT_ATTRIBUTE_SHORTS: return (count + 1) / 2;
+	case PORT_ATTRIBUTE_PACKED: return 1;
+	default: return 0;
+	}
+}
+
+/* the words one vertex of an inline array takes (0 when there is no table
+   or a type the device does not know) */
+static unsigned port_inline_size(void)
+{
+	unsigned words = 0, i;
+	if (!port_attributes)
+		return 0;
+	for (i = 0; i < 16; i++)
+	{
+		DWORD const format = (DWORD)port_attributes[i].format, count = PORT_ATTRIBUTE_COUNT(format);
+		unsigned const more = port_inline_words_of(PORT_ATTRIBUTE_TYPE(format), count);
+		if (count && !more)
+			return 0;
+		words += count ? more : 0;
+	}
+	return words <= 64 ? words : 0;
+}
+
+/* the vertex read from an inline array: its registers, then the vertex
+   stage */
+static void port_inline_vertex(void)
+{
+	DWORD const *word = port_inline_words;
+	unsigned i;
+	for (i = 0; i < 16; i++)
+	{
+		DWORD const format = (DWORD)port_attributes[i].format, count = PORT_ATTRIBUTE_COUNT(format);
+		if (!count)
+			continue;
+		port_attribute_read(PORT_ATTRIBUTE_TYPE(format), count, (BYTE const *)word, port_graphics.vertex_registers[i]);
+		word += port_inline_words_of(PORT_ATTRIBUTE_TYPE(format), count);
+	}
+	port_graphics.vertices++;
+	port_vertex_end();
+}
+
+static void port_push_method(DWORD method, DWORD value)
+{
+	float f;
+	memcpy(&f, &value, sizeof(f));
+	if (method == D3DPUSH_SET_BEGIN_END)
+	{
+		if (value)
+			port_draw_begin((D3DPRIMITIVETYPE)value);
+		else
+			port_draw_end();
+		port_inline_count = 0;
+	}
+	else if (method == D3DPUSH_INLINE_ARRAY)
+	{
+		unsigned size = port_inline_size();
+		if (!size)
+		{
+			port_graphics_note("graphics: an inline vertex array with no attribute table the device can read: passed over");
+			port_push_words_passed++;
+			return;
+		}
+		port_inline_words[port_inline_count++] = value;
+		if (port_inline_count >= size)
+		{
+			port_inline_vertex();
+			port_inline_count = 0;
+		}
+	}
+	else if (method >= 0x1a00 && method < 0x1b00)
+	{
+		DWORD slot = (method - 0x1a00) / 16, part = ((method - 0x1a00) / 4) & 3;
+		port_graphics.vertex_registers[slot][part] = f;
+		if (slot == 0 && part == 3)
+		{
+			port_graphics.vertices++;
+			port_vertex_end();
+		}
+	}
+	else if (method >= 0x1880 && method < 0x1900)
+	{
+		DWORD slot = (method - 0x1880) / 8, part = ((method - 0x1880) / 4) & 1;
+		port_graphics.vertex_registers[slot][part] = f;
+		if (part == 1)
+		{
+			port_graphics.vertex_registers[slot][2] = 0.0f;
+			port_graphics.vertex_registers[slot][3] = 1.0f;
+			if (slot == 0)
+			{
+				port_graphics.vertices++;
+				port_vertex_end();
+			}
+		}
+	}
+	else if (method >= 0x1940 && method < 0x1980)
+	{
+		/* (the sixteen words from 0x1940 on, so the low bits are the slot:
+		   less 0x1940 the compiler would name a place 21,316 bytes before
+		   the device's state) */
+		DWORD slot = method / 4 & 15, k;
+		for (k = 0; k < 4; k++)
+			port_graphics.vertex_registers[slot][k] = (float)((value >> (8 * k)) & 0xff) / 255.0f;
+		if (slot == 0)
+		{
+			port_graphics.vertices++;
+			port_vertex_end();
+		}
+	}
+	/* the visibility tests' pair (visibility_slots_draw): the pixel count cleared,
+	   then counted (graphics_visibility.c) */
+	else if (method == PORT_PUSH_REPORT_CLEAR)
+		port_visibility_clear(value);
+	else if (method == PORT_PUSH_PIXEL_COUNT)
+		port_visibility_enable(value);
+	else
+	{
+		port_graphics_note("graphics: push words of methods the device does not run yet were passed over: counted");
+		port_push_words_passed++;
+	}
+}
+
+void port_push_run(void)
+{
+	struct port_device_words *device = port_device_words();
+	DWORD *word, *end;
+	static int running;
+	/* the window takes its waiting events within a long frame
+	   (graphics_target.c) */
+	port_target_window_answer();
+	if (!device || !port_graphics.push_start || running)
+		return;
+	end = PORT_LOAD(DWORD *, device->push);
+	word = port_push_read;
+	/* only words inside the buffer, after where the reading stopped */
+	if (!word || word < port_graphics.push_start || end > port_graphics.push_start + port_graphics.push_words ||
+		end < word)
+	{
+		port_push_read = end;
+		return;
+	}
+	running = 1;
+	/* the push words' own time (their draws take theirs out) */
+	port_time_enter(PORT_TIME_PUSH);
+	while (word < end)
+	{
+		DWORD header = *word++, method, count, i;
+		int same;
+		port_push_words_read++;
+		if (!header)
+			continue;
+		/* a jump or a call (the low two bits, or bit 29): the game writes
+		   none; the rest of the block is passed over */
+		if ((header & 3) || (header & 0xa0000000u))
+		{
+			port_graphics_note("graphics: a push word the device does not follow (a jump) ended a block: counted");
+			port_push_words_passed += (unsigned long)(end - word) + 1;
+			break;
+		}
+		method = header & 0x1ffcu;
+		count = (header >> 18) & 0x7ffu;
+		same = (header & D3DPUSH_NOINCREMENT_FLAG) != 0;
+		if (count > (DWORD)(end - word))
+			count = (DWORD)(end - word);
+		for (i = 0; i < count; i++)
+			port_push_method(same ? method : method + 4 * i, word[i]);
+		port_push_words_read += count;
+		word += count;
+	}
+	port_time_leave();
+	running = 0;
+	port_push_read = end;
+}
+
+void port_push_resync(void)
+{
+	struct port_device_words *device = port_device_words();
+	port_push_read = device ? PORT_LOAD(DWORD *, device->push) : NULL;
+	port_inline_count = 0;
+}
+
+void port_push_counts(unsigned long *read, unsigned long *passed)
+{
+	*read = port_push_words_read;
+	*passed = port_push_words_passed;
 }

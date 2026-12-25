@@ -453,7 +453,7 @@ static void port_plan_texture_begin(struct port_pixel_plan *plan, struct port_pi
 	int const own = state->program && s->on && s->kind != PORT_TEXEL_DEPTH24 && s->mip_levels >= 1;
 	DWORD level, face;
 	port_stage_lod_numbers(s, t->numbers);
-	t->most = spreads ? port_sampler_most(s) : 1;
+	t->most = spreads ? port_sampler_spread(s) : 1;
 	if (mode == 3 || mode == 9 || mode == 11 || mode == 12 || mode == 17)
 		plan->looks_up = 1;
 	if (mode == 3 && s->on)
@@ -2221,9 +2221,8 @@ void port_plan_last_report(void)
 			port_code_totals[1]);
 }
 
-void port_pixel_plan_bytes(struct port_pixel_plan *plan, unsigned band, int same)
+void port_pixel_plan_bytes(unsigned band, int same)
 {
-	(void)plan;   /* (the band's part is not the plan's) */
 	port_plan_bands[band].bytes_compared++;
 	if (!same)
 		port_plan_bands[band].bytes_different++;
@@ -2551,7 +2550,6 @@ void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, uns
 	port_vec (*s)[4] = b->s, parts[4], pixels[4];
 	unsigned k, lane;
 	int part;
-	(void)state;
 	/* the lanes past the span's pixels take its first pixel's inputs */
 	for (lane = lanes; lane < PORT_SPAN; lane++)
 		for (k = 0; k < PORT_SPAN_INPUTS; k++)
@@ -2729,13 +2727,12 @@ static inline __attribute__((always_inline)) port_vec port_vlog2(port_vec x)
    pixels (port_pixel_plan_lods_at has its own written out): the
    interpreter's steps (port_pixel_lods_at) on its own copy of the state,
    compared bit for bit with what the plan left */
-static void port_plan_lods_check(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
+static void port_plan_lods_check(unsigned band, struct port_pixel_state const *state,
 	struct port_lod_planes const *planes, float column, float row, float const lods[PORT_TEXTURE_STAGES])
 {
 	struct port_plan_band *bb = &port_plan_bands[band];
 	DWORD stage;
 	int differs = 0;
-	(void)plan;   /* (the band's part is not the plan's) */
 	port_pixel_lods_at(&bb->shadow, planes, column, row, bb->shadow.lods);
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		if ((planes->stages & (1u << stage)) && memcmp(&bb->shadow.lods[stage], &lods[stage], sizeof(float)) != 0)
@@ -2989,11 +2986,10 @@ static inline __attribute__((always_inline)) port_vec port_stage_vlod(port_vec r
 	return port_vselect(minified, port_vselect(nearest >= port_vsplat(1.0f), nearest, quarter), zero);
 }
 
-void port_pixel_plan_span_wait(struct port_pixel_plan *plan, unsigned band, unsigned lane, float const diffuse[4],
-	float const specular[4], float const texture[4][4], float fog)
+void port_pixel_plan_span_wait(unsigned band, unsigned lane, float const diffuse[4], float const specular[4],
+	float const texture[4][4], float fog)
 {
 	struct port_plan_wait *w = &port_plan_waits[band];
-	(void)plan;
 	memcpy(w->diffuse[lane], diffuse, sizeof(w->diffuse[lane]));
 	memcpy(w->specular[lane], specular, sizeof(w->specular[lane]));
 	memcpy(w->texture[lane], texture, sizeof(w->texture[lane]));
@@ -3175,7 +3171,7 @@ void port_pixel_plan_span_lods(struct port_pixel_plan *plan, unsigned band, unsi
 			state->point_set = 1;
 		}
 		if (plan->check)
-			port_plan_lods_check(plan, band, state, planes, (float)columns[lane], (float)row, state->lods);
+			port_plan_lods_check(band, state, planes, (float)columns[lane], (float)row, state->lods);
 		port_pixel_plan_span_pixel(plan, band, lane, state, w->diffuse[lane], w->specular[lane],
 			(float const (*)[4])w->texture[lane], w->fog[lane]);
 	}

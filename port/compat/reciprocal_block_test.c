@@ -167,71 +167,99 @@ static int same_unit(const unsigned char *a, const unsigned char *b)
 	return !memcmp(a, b, 12) && !memcmp(a + 28, b + 28, 80);
 }
 
+#define CALLS 20000 /* of each routine, with the table and without */
+#define UNUSED_STACK 0x5a5a5a5a /* what the harness writes below the caller's stack */
+
+static const struct routine { const char *name; void (*code)(void); int from, reciprocal; } routines[] =
+{
+	{ "the root of four reals in a register", port_rsqrtps_xmm0, 0, 0 },
+	{ "the root of a register's first real", port_rsqrtss_xmm0, 0, 0 },
+	{ "the root of a real in memory", port_rsqrtss_xmm0_from, 1, 0 },
+	{ "the reciprocal of a register's first real, into another register", port_rcpss_xmm1_xmm0, 0, 1 },
+	{ "the reciprocal of a real in memory", port_rcpss_xmm0_from, 1, 1 }
+};
+#define ROUTINES ((int)(sizeof(routines) / sizeof(routines[0])))
+
+/* over all calls: those that changed the result's register, and those whose
+   word from the table is not this processor's */
+static unsigned long long changed, table_words;
+
+/* what a routine gives for one real */
+static unsigned int word_for(const struct routine *routine, int table, unsigned int argument)
+{
+	if (!table)
+		return routine->reciprocal ? processor_reciprocal(argument) : processor_root(argument);
+	return port_reciprocal_bits(routine->reciprocal ? port_reciprocal(port_reciprocal_real(argument)) :
+		port_reciprocal_root(port_reciprocal_real(argument)));
+}
+
+/* chance registers for one call, with its four reals in the first vector
+   register, or the first of them in memory */
+static void fill(struct registers *in, unsigned int arguments[4], const struct routine *routine, int call)
+{
+	static const unsigned int controls[4] = { 0x1f80, 0x9fc0, 0x3f80, 0x7f80 };
+	for (unsigned int i = 0; i < sizeof(*in) / 4; i++)
+		((unsigned int *)in)[i] = next();
+	in->flags = 0x202 | (next() & 0x8d5) | (call % 7 == 3 ? 0x400 : 0);
+	in->control = controls[call & 3];
+	for (int lane = 0; lane < 4; lane++)
+	{
+		arguments[lane] = call < 64 ? special[(call + lane * 5) & 15] : call & 1 ? 0x3c000000 + next() % 0x08000000 : next();
+		in->xmm[0][lane] = arguments[lane];
+	}
+	if (routine->from)
+		in->pushed = arguments[0], in->xmm[0][0] = next();
+}
+
+/* whether a call left every register, flag and the stack as a call of an
+   empty routine does */
+static int leaves_the_rest(const struct registers *in, const struct registers *none, const struct registers *real)
+{
+	return none->mark == UNUSED_STACK && none->flags == in->flags && none->control == in->control &&
+		!memcmp(none->general, real->general, sizeof(real->general)) && none->stack == real->stack &&
+		none->flags == real->flags && none->control == real->control && same_unit(none->unit, real->unit);
+}
+
+/* whether all calls of one routine give the right words and nothing else */
+static int test_routine(const struct routine *routine, int table)
+{
+	static struct registers in, none, real;
+	int wrong = 0, wrong_result = 0, below = 0, good;
+	for (int call = 0; call < CALLS; call++)
+	{
+		unsigned int arguments[4], expected[8][4];
+
+		fill(&in, arguments, routine, call);
+		port_reciprocal_by_table = 0;
+		harness(&in, &none, routine->from ? nothing_from : nothing, routine->from);
+		port_reciprocal_by_table = table;
+		harness(&in, &real, routine->code, routine->from);
+		port_reciprocal_by_table = 0;
+
+		memcpy(expected, none.xmm, sizeof(expected));
+		for (int lane = 0; lane < (routine->code == port_rsqrtps_xmm0 ? 4 : 1); lane++)
+			expected[routine->code == port_rcpss_xmm1_xmm0][lane] = word_for(routine, table, arguments[lane]);
+		changed += memcmp(expected, none.xmm, sizeof(expected)) != 0;
+		table_words += table && word_for(routine, 1, arguments[0]) != word_for(routine, 0, arguments[0]);
+		wrong_result += memcmp(expected, real.xmm, sizeof(expected)) != 0;
+		wrong += !leaves_the_rest(&in, &none, &real);
+		below += real.mark != UNUSED_STACK; /* only the way through the table uses stack */
+	}
+	good = !wrong && !wrong_result && below == table * CALLS;
+	printf("%s: %s, %s: of %d calls %d give another result, %d leave another register, flag or stack, and %d went through the table\n",
+		good ? "ok" : "FAIL", routine->name, table ? "the table's word" : "the processor's instruction", CALLS, wrong_result, wrong, below);
+	return good;
+}
+
 int main(void)
 {
-	static const struct { const char *name; void (*routine)(void); int from; } routines[5] =
-	{
-		{ "the root of four reals in a register", port_rsqrtps_xmm0, 0 },
-		{ "the root of a register's first real", port_rsqrtss_xmm0, 0 },
-		{ "the root of a real in memory", port_rsqrtss_xmm0_from, 1 },
-		{ "the reciprocal of a register's first real, into another register", port_rcpss_xmm1_xmm0, 0 },
-		{ "the reciprocal of a real in memory", port_rcpss_xmm0_from, 1 }
-	};
-	static const unsigned int controls[4] = { 0x1f80, 0x9fc0, 0x3f80, 0x7f80 };
-	static struct registers in, none, real, expected;
-	int failed = 0, calls = 20000;
-	unsigned long long changed = 0, table_words = 0;
-
+	int failed = 0;
 	for (int table = 0; table < 2; table++)
-		for (int which = 0; which < 5; which++)
-		{
-			int wrong = 0, wrong_result = 0, below = 0;
-
-			for (int call = 0; call < calls; call++)
-			{
-				unsigned int arguments[4], results[4];
-
-				for (unsigned int i = 0; i < sizeof(in) / 4; i++)
-					((unsigned int *)&in)[i] = next();
-				in.flags = 0x202 | (next() & 0x8d5) | (call % 7 == 3 ? 0x400 : 0);
-				in.control = controls[call & 3];
-				for (int lane = 0; lane < 4; lane++)
-				{
-					arguments[lane] = call < 64 ? special[(call + lane * 5) & 15] : call & 1 ? 0x3c000000 + next() % 0x08000000 : next();
-					in.xmm[0][lane] = arguments[lane];
-				}
-				if (routines[which].from)
-					in.pushed = arguments[0], in.xmm[0][0] = next();
-				port_reciprocal_by_table = 0;
-				harness(&in, &none, routines[which].from ? nothing_from : nothing, routines[which].from);
-				port_reciprocal_by_table = table;
-				harness(&in, &real, routines[which].routine, routines[which].from);
-				port_reciprocal_by_table = 0;
-
-				expected = none;
-				for (int lane = 0; lane < 4; lane++)
-					results[lane] = which >= 3 ? (table ? port_reciprocal_bits(port_reciprocal(port_reciprocal_real(arguments[lane]))) : processor_reciprocal(arguments[lane]))
-						: (table ? port_reciprocal_bits(port_reciprocal_root(port_reciprocal_real(arguments[lane]))) : processor_root(arguments[lane]));
-				if (which == 0)
-					memcpy(expected.xmm[0], results, 16);
-				else
-					expected.xmm[which == 3][0] = results[0];
-				changed += memcmp(expected.xmm, none.xmm, sizeof(none.xmm)) != 0;
-				table_words += table && results[0] != (which >= 3 ? processor_reciprocal(arguments[0]) : processor_root(arguments[0]));
-				wrong_result += memcmp(expected.xmm, real.xmm, sizeof(real.xmm)) != 0;
-				below += real.mark != 0x5a5a5a5a;
-				wrong += none.mark != 0x5a5a5a5a;
-				wrong += memcmp(expected.general, real.general, sizeof(real.general)) || expected.stack != real.stack ||
-					expected.flags != real.flags || expected.control != real.control || !same_unit(expected.unit, real.unit) ||
-					none.flags != in.flags || none.control != in.control;
-			}
-			printf("%s: %s, %s: of %d calls %d give another result, %d leave another register, flag or stack, and %d went through the table\n",
-				wrong || wrong_result || below != table * calls ? "FAIL" : "ok", routines[which].name,
-				table ? "the table's word" : "the processor's instruction", calls, wrong_result, wrong, below);
-			failed += wrong || wrong_result || below != table * calls;
-		}
-	printf("%llu of %d calls changed the result's register; in %llu the table's word is not this processor's\n", changed, 10 * calls, table_words);
-	if (changed < 9ull * calls)
+		for (int which = 0; which < ROUTINES; which++)
+			failed += !test_routine(&routines[which], table);
+	printf("%llu of %d calls changed the result's register; in %llu the table's word is not this processor's\n", changed,
+		2 * ROUTINES * CALLS, table_words);
+	if (changed < 9ull * CALLS)
 	{
 		printf("FAIL: the calls did not change their results\n");
 		failed++;

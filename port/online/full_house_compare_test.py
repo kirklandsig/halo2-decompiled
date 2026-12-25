@@ -193,24 +193,24 @@ def meetings(change=lambda name, number, row: row):
         fires, at = number % 2, 10000 * number
         for name, late in (("host", 0), ("client", 90)):
             shot = at + (90 if fires and name == "host" else 0)
-            row = [fires, 1 - fires, 0, at, shot, at + 150 + late, at + 1900 + late, 20, 12, 2.5, 1, 0]
+            row = [fires, 1 - fires, 0, at, shot, at + 150 + late, at + 1900 + late, 20, 12, 2.5, 1, 0, 0]
             row = change(name, number, row)
             text[name] += " ".join(map(str, [number] + row)) + "\n" if row else ""
     return text
 
 
 def without_a_hit(which):
-    return lambda name, number, row: row[:5] + [0, 0, 20, 0, 2.5, 1, 0] if name == which and number == 3 else row
+    return lambda name, number, row: row[:5] + [0, 0, 20, 0, 2.5, 1, 0, 0] if name == which and number == 3 else row
 
 
-def aimed_beside(hits):
+def aimed_beside(hits, scope=0):
     """The client's player aims beside the other with the mouse, and the host's
     with a gamepad: only the game's help brings the shots to the other. So many
-    of the mouse's 20 rounds hit all the same."""
+    of the mouse's 20 rounds hit all the same. Both look through a scope, or not."""
     def change(name, number, row):
         if row[0] == 0:
-            return row
-        return row[:5] + [row[5] if hits else 0, 0, 20, hits, 2.5, 1, int(name == "client")]
+            return row[:-1] + [scope]
+        return row[:5] + [row[5] if hits else 0, 0, 20, hits, 2.5, 1, int(name == "client"), scope]
     return meetings(change)
 
 
@@ -220,10 +220,14 @@ MEETINGS = (
     ("a hit that never counted on the host", False, meetings(without_a_hit("host"))),
     ("a death the client never saw", False, meetings(lambda name, number, row: row[:6] + [0] + row[7:] if name == "client" and number == 2 else row)),
     ("a meeting the client heard of too late", True, meetings(lambda name, number, row: None if name == "client" and number == 4 else row)),
-    ("nobody hit in any", False, meetings(lambda name, number, row: row[:5] + [0, 0, 20, 0, 2.5, 1, 0])),
+    ("nobody hit in any", False, meetings(lambda name, number, row: row[:5] + [0, 0, 20, 0, 2.5, 1, 0, 0])),
     ("shots beside that hit by a gamepad and miss by the mouse", True, aimed_beside(0), "beside"),
     ("one round of the mouse's that hit by the rifle's spread", True, aimed_beside(1), "beside"),
     ("the mouse's shots beside that were bent", False, aimed_beside(11), "beside"),
+    ("the same through a scope", False, aimed_beside(11, scope=1), "scope"),
+    ("nobody found the scope", False, aimed_beside(0), "scope"),
+    ("the mouse's needles, which fly after the other", True, aimed_beside(20), "needles"),
+    ("the mouse's needles that flew straight on", False, aimed_beside(0), "needles"),
 )
 
 

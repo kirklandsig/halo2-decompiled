@@ -18,8 +18,7 @@ says of every press whether it came to the screen and the row the script names, 
 whole path went as written. Nothing here changes the port, and only one measurement puts anything
 into the running game (`{variant puts ...}`, below).
 
-The campaign's levels are not here: port/play plays those. A run of any path but the campaign menus'
-that lands on a campaign screen is stopped at once.
+The campaign's levels are not here: port/play plays those, and a run that lands there is stopped.
 
 | File | What it is for |
 | --- | --- |
@@ -70,9 +69,7 @@ about two.
     python3 port/menus/run.py settings --dry-run    # the harness's command, no run
     python3 port/menus/run.py settings --table-only # the table again from the last run
     python3 port/menus/set.py --list                # the groups in the order they are tried
-    python3 port/menus/set.py --table               # the last set's table as far as it went
     python3 port/menus/run.py --clean               # delete kept pictures, scratch folders and map copies
-    python3 port/menus/test.py                      # the checks; no game data needed
 
 `run.py` ends with status 0 only when every path it was given went as written. Ctrl+C or a
 termination request to `set.py`, and a termination request to `run.py`, end the runs that are going,
@@ -99,13 +96,11 @@ with `# menus:`; the script's value goes before the command line's.
 | `--relink`, `--no-relink` | run.py, set.py | run.py: link the Windows images again and end; set.py: play on the ones that are there |
 | `--times` | run.py | counts the frames from each press to its finished screen and what they went on (needs `--ready` and every frame drawn) |
 | `--pictures FOLDER` | run.py, set.py | keeps one picture of each screen a press came to (run.py needs `--ready`) |
-| `--look` | run.py | keeps the run's pictures, as PNG |
-| `--every-frame` | run.py | reads every drawn frame's numbers (pixels lit, a checksum) and keeps no picture |
+| `--look`, `--every-frame` | run.py | keeps the run's pictures, as PNG; reads every drawn frame's numbers (pixels lit, a checksum) and keeps no picture |
 | `--preferences MODE` | run.py, script | what a run with a kept map cache does with the preferences the game left there: `reset`, `frozen`, `kept`; see "Map copies and preferences" |
 | `--cache NAME` | script | keeps the game's map copies under `build/play/cache/NAME` from run to run |
 | `--caches`, `--tags` | run.py | the cache and the link tag of each script in the order given, in place of its own (set.py gives them) |
-| `--seconds N` | run.py, script | the run's time limit (300) |
-| `--tag TAG` | run.py, script | the build the run uses (`menus`); two runs at once need two |
+| `--seconds N`, `--tag TAG` | run.py, script | the run's time limit (300); the build it uses (`menus`; two runs at once need two) |
 | `--online-loopback BASE[,OTHER...]` | script | turns the port's own network on, on this machine's loopback address, with this copy's port base first and the other copies' after it |
 | `--game-start` | script | the script starts a game from a lobby on purpose |
 | `--campaign` | script | with `--game-start`: the path goes through the campaign's menus on purpose |
@@ -114,13 +109,10 @@ with `# menus:`; the script's value goes before the command line's.
 | `--saves-harm KIND` | script | with `--saves`: starts on a copy with the newest save damaged (`cut`, `empty`, `zero`, `bit`, `gone`, `unnamed`) |
 | `--ends SCREEN` | script | the screen the path ends on, when it is not the main menu; `any`, or `dashboard:REASON` for one that leaves the game |
 | `--env NAME=VALUE`, `--link-arg`, `--graphics`, `--port-opt`, `--sample`, `--every` | script | handed on to port/play/run.py (`--sample` and `--every` on run.py too) |
-| `--copies N` | set.py (3) | copies of the game at once |
-| `--part PART` | set.py | a part of the set: `menus`, `lobbies`, `games`, `campaign`, `link-games` |
-| `--resume`, `--table`, `--list` | set.py | go on with the last set; its table; the groups |
-| `--keep-cache` | set.py | leaves the map copies for the next set |
-| `--no-guard` | run.py | does not stop a run at a campaign screen or a game start |
+| `--copies N`, `--part PART` | set.py | copies of the game at once (3); a part of the set: `menus`, `lobbies`, `games`, `campaign`, `link-games` |
+| `--resume`, `--table`, `--list`, `--keep-cache` | set.py | go on with the last set; its table as far as it went; the groups; leave the map copies for the next set |
 | `--no-gate`, `--dpad-hold SECONDS` | run.py | for a script from elsewhere that holds the d-pad; see "One tap, one move" |
-| `--play-arg OPTION` | run.py | any other option of port/play/run.py |
+| `--no-guard`, `--play-arg OPTION` | run.py | does not stop a run at a campaign screen or a game start; any other option of port/play/run.py |
 
 ## The whole set
 
@@ -136,13 +128,12 @@ another is played after it, and brings it when only the one is asked for.
 - **A path that goes wrong is played once more**, after all the others and at a pace of 0.25: on a
   machine full of other work a run can go wrong through no fault of the port's. The table says so
   (`good, run 2`), and the tables of the run that went wrong stay in `build/menus/set/wrong/`.
-- **The table at the end** has the paths that went wrong first: the path, `good`, `good, run 2` or
-  `WRONG`, how long it took, and the first step that went wrong in the script's own words. The
-  status is 0 when all went as written, 1 when one did not, 2 when nothing could be played (three
-  runs one after another without a table).
+- **The table at the end** has the paths that went wrong first, with the first step that went wrong in
+  the script's own words. The status is 0 when all went as written, 1 when one did not, 2 when
+  nothing could be played (three runs one after another without a table).
 - **How long:** two and a half hours to three on 32 processors that others use too. `menus` takes
   about 20 minutes, `lobbies` 15, `games` 15, `link-games` 65, and the paths that measure settings 4
-  to 19 minutes each. Windows takes as long.
+  to 27 minutes each. Windows takes as long.
 - The Linux and the Windows set each keep their state and a log for each group under
   `build/menus/set/`. A set that was stopped ends with status 130.
 
@@ -161,8 +152,7 @@ all of this is true:
 - the run ended on the screen the path ends on;
 - every measurement in it says yes.
 
-What is not judged: what a screen shows beyond its list's length and the row in focus. A wrong text
-passes. `--look` and `--pictures` are there to look for that.
+A wrong text or picture passes; `--look` and `--pictures` are there to look for that.
 
 The tables are in `build/menus/` (`build/menus/windows/` for the Windows program): `NAME.txt` to
 read, `NAME.tsv` and `NAME.json` for programs, and `summary.txt` with one line for each path. A
@@ -249,10 +239,11 @@ test.py holds every script to these rules:
   only right after B on the post-game statistics, for a second game.
 - **An OK dialog (8) closes only with A. A choice dialog (7)** opens with its second choice focused:
   up and A take the first, and B is the second.
-- **Copies that play together** need a line in `GROUPS` in set.py, a link tag and a port base each,
-  and each names the others' bases, its own first. The bases in use are 51300 for one copy alone
+- **Copies that play together** need a line in `GROUPS` in set.py, a link tag and a port base each, and
+  each names the others' bases, its own first. The bases in use are 51300 for one copy alone
   (tag `menus-online`), and 51500, 51600, 51700, 51800 and 51900 for the tags `menus-c` to
-  `menus-g`. Paths that share a base cannot play at the same time.
+  `menus-g`. A game whose base another has takes its network for unplugged, so set.py plays paths
+  that share one apart.
 - **A step can ask for a measurement** in braces in its comment: `{probe NAME}` or `{variant ...}`
   (see "A player's settings"), `{game ...}`, `{page N}`, `{session ...}` or `{campaign ...}` (see
   "How a game ends"). `{program stops}` is no measurement: instead of making the step the runner
@@ -288,9 +279,9 @@ it. With `--ready` the runner makes the steps itself:
 second, and the scripts' waits, written for a slow machine, can be a tenth as long. Such a run cannot
 show a fault that is only in the frames left out, nor a press that comes too early for a player.
 
-**The time limit** goes by the pace too, and keeps 45 s for what is the game's own time. `--slack`
-is the other way for a slow machine: the script's own seconds, with every frame drawn and longer
-waits at the start and the end of each game.
+**The time limit** goes by the pace too, with 45 s for the game's own time; a path that measures in
+its game (`{game ...}`) keeps the whole of it. `--slack` is the other way for a slow machine: the
+script's own seconds, every frame drawn and longer waits at the start and the end of each game.
 
 ### Films, for other runners
 
@@ -320,13 +311,13 @@ program to that order, at a first start and at a later one on the same folder:
     python3 port/menus/opening.py --image build/port/TAG/image-run.elf --root build/menus/opening-root
     python3 port/menus/opening.py --image .../image-msvcrt.exe --windows --root ... --press 8
 
-It reads the game's memory from outside: whether a film is shown, whether the menu's map runs, its title
-screen, whether its music was asked for, and the menu's own time, by which the game keeps the picture
-black and fades it in. It does not listen to the sound or look at the picture. `--press` ends the film
-at that second; one before the menu's map is copied does nothing, as on the console. With
-`HALO2_PORT_KEEP_COPIES=1` in the environment it shows what a start with a kept copy does. Where the
-Windows program finds a place in memory taken and starts itself again (port/runtime/places_windows.c),
-the reading goes on in the second process and says so.
+It reads the game's memory from outside: whether a film is shown, whether the menu's map runs, its
+title screen, whether its music was asked for, and the menu's own time, by which the game keeps the
+picture black and fades it in. It keeps the game off the network, and neither listens to the sound nor
+looks at the picture. `--press` ends the film at that second; one before the menu's map is copied does
+nothing, as on the console. With `HALO2_PORT_KEEP_COPIES=1` in the environment it shows what a start
+with a kept copy does. Where the Windows program finds a place in memory taken and starts itself again
+(port/runtime/places_windows.c), the reading goes on in the second process and says so.
 
 The exit status is 0 when every start had that order, 1 when one had not, and 2 when one could not be
 judged: the films' decoder (on Windows two files beside the program, [port/library/README.md](../library/README.md)),
@@ -447,6 +438,11 @@ they stay under `build/`; delete them once you have looked.
 | `rules-return` | a flag that lies about: a touch of its own side sends it home, or only its time does |
 | `rules-vehicle` | a vehicle driven away from its place and left: when the next one comes, with the map's own time, twice of it and never |
 | `rules-seats-on`, `rules-seats-off` | the setting that lets a carrier of the ball, the flag or the bomb drive |
+| `rules-strikes` | three players: the points of a strike with the first type's bonus points and without, for any life and the leader's; and what a life costs that one hunter of a juggernaut takes from another |
+| `rules-own-flag` | two players who have each other's flags: no point while a player's own flag is away, or one all the same |
+| `rules-arming` | a bomb that is armed for a moment and let fall, touched by the other side, brought again, armed to the end and planted; two variants |
+| `rules-extra-time` | a flag and a bomb held past the round's time, with extra time and without |
+| `rules-markers` | one player: whether a ball, a flag and a bomb have a marker over them, with the setting at two values each |
 | `rules-types-a`, `rules-types-b` | a game of each of the other six types, held to its variant and ended by its time |
 
 ### The campaign's menus (`--part campaign`)
@@ -669,7 +665,7 @@ value.
 
 **The places for vehicles** are watched with `{variant places NAME}`. A map says what stands at each
 place and how many seconds an empty one waits. Settings 0x4c to 0x52 choose instead of the map for
-the places of kinds 1 to 7 (`function_15a4d0`), and 0x4b changes the wait (`game_engine_update_map_items`):
+the places of kinds 1 to 7 (`c_engine_equipment::choose`), and 0x4b changes the wait (`game_engine_update_map_items`):
 never, half as long, twice as long. The menu lists three values, the map's own, twice as long and
 never; half as long is in no menu and in none of the 39 built-in variants, so no player can choose
 it. The table says for each kind whether what stands there is what was asked for, and in the line
@@ -702,6 +698,7 @@ for a verdict, given before the press is made:
 | `{game holds NAME}` | in the game: whether it shows what its variant sets; with the name of a variant the path made, whether it is that one, value for value |
 | `{game dies N}` | the runner has the step's player end N of its own lives, with grenades at its feet; it is given up once those are gone |
 | `{game kills N}` | the runner walks the step's player and the nearest other to each other, straight on and round what is in the way, and the first ends N lives of others (an open map serves best: row 9 of the maps) |
+| `{game strikes N}`, `{game spites N}` | the same with strikes only, at the leader if one player leads: what the player has for those lives; one of the two players who are no juggernaut takes the other's |
 | `{game spares N}` | the same with friendly fire off: N seconds of fire do a player of its own team no harm |
 | `{game fires N}` | the step's player fires for N seconds or until its weapon is loaded again: what is left over goes down by that; a juggernaut's with setting 0x46 until it is loaded with nothing left over |
 | `{game runs N}` | the step's player runs for N seconds; the first one asked is the measure for a juggernaut's speed after it |
@@ -709,8 +706,12 @@ for a verdict, given before the press is made:
 | `{game stands N}` | the step's player walks into the hill and stands there for N seconds: what every player's score gains meanwhile, by who is in it, and whether this one is hidden |
 | `{game drives N}` | the step's player goes to the nearest vehicle on its floor that stands at its place, walks up to it from one side after another until the game offers it the driver's seat, drives it N units away and leaves it: when the next one comes, and that the old one goes then |
 | `{game boards N}` | the step's player, a carrier, does the same N times at the most: whether it comes to drive, or is kept out of the driver's and the gunner's seats, as its type's setting says |
-| `{game drops N}`, `{game returns N}` | the step's player takes the flag it carries into the open, lets it fall and walks N units away; goes to its own side's flag where that lies, and stands at it for N seconds: when it goes home |
-| `{game takes N}` | the step's player goes to the nearest flag, bomb or ball it may take, picks it up and keeps it for N seconds: whether it is hidden as its type's setting says; `{game runs N}` and another player's `{game hits N}` after it are held to the carrier's own settings |
+| `{game drops N}`, `{game returns N}` | the step's player takes the flag it carries into the open, lets it fall and walks N units away; goes to its own side's flag, or the other side's bomb, where that lies, and stands at it for N seconds: when it goes home |
+| `{game scores N}` | the step's player brings the other side's flag to its own goal: a point, or none in N seconds there |
+| `{game primes N}`, `{game arms N}` | the step's player arms the bomb it carries at the other side's goal: for N seconds, then it lets it fall and walks off, which shows what is left of the charge; or until it is armed, planted and gone off, for N points |
+| `{game extends N}` | the step's player keeps its flag or bomb N seconds past the round's time, lets it fall and walks off: when the round is over |
+| `{game marks N}` | for N seconds, which flags, bombs and balls have a marker for the one player of the screen: the game builds each marker's record on its stack as it draws it, and the runner looks for one with the thing's number. The first game of a path must have one, else "none" proves nothing |
+| `{game takes N}` | the step's player goes to the nearest flag, bomb or ball it may take, by a way that led a player of this run there or back if one is known, picks it up and keeps it for N seconds: whether it is hidden as its type's setting says; `{game runs N}` and another player's `{game hits N}` after it are held to the carrier's own settings |
 | `{game near N}`, `{game near over}`, `{game round N}` | nothing: the step waits until the round has N seconds left, until the game is over, or until its round N goes on |
 | `{game places NAME}` | on the results: whether the players' places are those of the game's own order |
 | `{session N}`, `{session N host}`, `{session N guest}` | the step waits until the session has N machines, and this copy is its host, or a guest; the table has the seconds |
@@ -727,24 +728,28 @@ What `{game holds NAME}` reads, and what the game's code asks for:
 | most active players 0x5a, even sides 0x6f | `player_respawn_is_queued`, `player_respawn_is_balance_limited`, `game_engine_update_player_respawn` | how many of a side play at once: so many, of each side with teams; no more than the smallest side has, and two at least. Whoever died first comes in first, and its wait runs only while there is a place for it |
 | shields 0x13 and the handicap | `game_engine_get_maximum_shield` | each player's shields as its life begins: 1, none or 3 of them, times 1, 0.75, 0.5 or 0.25 |
 | motion sensor 0x14 | `game_engine_player_has_motion_sensor` | what each player's display is told to show |
-| camouflage 0x15 | `function_24dda0` | how far each player is hidden |
+| camouflage 0x15 | the types' `player_has_bonus` | how far each player is hidden |
 | starting weapons 0x59 0x5e, grenades 0x58 | `multiplayer_weapon_from_setting`, `unit_give_starting_weapons` | what each player carries |
 | weapons on the map 0x53, their wait 0x57 | `game_engine_apply_weapon_set`, `game_engine_update_map_items` | what stands at each of the map's places, against the source's own table of 18 choices |
 | grenades, overshields, camouflage on the map 0x56 0x54 0x55 | `game_engine_filter_item_by_options` | whether the places that name one of them are full or empty (what else a place names always stands) |
 | team scoring 0x17 | `game_engine_add_team_score` | each team's score against its players': the sum, the least or the most of them |
-| the first type's points for a death 0x1d 0x1e | its own code | the score of a player that ended its own lives |
+| the first type's points for a death 0x1d 0x1e, bonus points 0x1c; a juggernaut's 0x44 | the types' `on_player_kill` | the score of a player that ended its own lives; the points of a strike (one, one more for the strike, one more for the leader's life); a point less for a life among those who are no juggernaut |
 | reset the map 0xb | `game_engine_clear_map_for_round` | whether the things at the map's places are the same ones after a round as before it |
 | damage 0x68, damage resistance 0x69 | `game_engine_damage_scale_between_players` | what one shot takes of the other's shields: 1.5 times as much, half as much |
 | ties 0xc | `scoreboard_get_player_rank`, by the criteria of `score_criteria` | the players' places on the results: equal points share one, and with the setting the lives taken and lost settle it |
-| a carrier's speed 0x2d 0x37 0x40 | the types' `v41` | how far it runs in a third of a second: 0.75, 1 or 1.25 times what the run's first player does |
-| a carrier's camouflage 0x64 0x6b 0x6e, resistance 0x66 0x6a 0x6d | the types' `v5`, asked by `game_engine_update_player_camouflage` and `game_engine_damage_scale_between_players` | how far it is hidden; what one shot takes of its shields: half as much |
-| the harm a carrier does 0x2c 0x38 0x41 | the types' `v5`, asked by `game_engine_damage_scale_between_players` | what one of its strikes takes of the other's shields: 1.5 times as much at 0 |
+| a carrier's speed 0x2d 0x37 0x40 | the types' `get_player_speed_multiplier` | how far it runs in a third of a second: 0.75, 1 or 1.25 times what the run's first player does |
+| a carrier's camouflage 0x64 0x6b 0x6e, resistance 0x66 0x6a 0x6d | the types' `player_has_bonus`, asked by `game_engine_update_player_camouflage` and `game_engine_damage_scale_between_players` | how far it is hidden; what one shot takes of its shields: half as much |
+| the harm a carrier does 0x2c 0x38 0x41 | the types' `player_has_bonus`, asked by `game_engine_damage_scale_between_players` | what one of its strikes takes of the other's shields: 1.5 times as much at 0 |
 | points in the hill 0x26 0x27 | `hill_update_scores` | a point a second for who stands in it: none with 0x26 while two sides do; on a team one player at a time has it, or each with 0x27 |
-| who stands in the hill: harm 0x29, resistance 0x2a, camouflage 0x65; a juggernaut's harm 0x45, resistance 0x6c | the types' `v5` | what one of its shots takes (1.5 times as much), and one at it (half); how far it is hidden |
-| a flag's way home 0x34 0x36 | the types' `v39`, `ctf_objective_update` | whether a touch of its own side sends it home; the seconds it lies until it goes by itself |
+| who stands in the hill: harm 0x29, resistance 0x2a, camouflage 0x65; a juggernaut's harm 0x45, resistance 0x6c | the types' `player_has_bonus` | what one of its shots takes (1.5 times as much), and one at it (half); how far it is hidden |
+| a flag's way home 0x34 0x36, a bomb's 0x5c 0x3d | the types' `on_player_at_objective`, `ctf_objective_update` | whether a touch of the flag's own side, or of the side the bomb is not of, sends it home; the seconds it lies until it goes by itself |
+| a point with one's own flag away 0x35 | the types' `update_player` | whether a carrier at its own goal has one |
+| a bomb's arming 0x3f, its charge 0x61 | the types' `update_player`, `on_objective_dropped` | how long a carrier stands at the goal until it is armed; what is left of the charge once it falls |
+| extra time 0x33 0x3c | the types' `get_round_ticks_remaining`, `ctf_update_overtime_eligibility` | whether the round goes on past its time while somebody has a flag or a bomb, or stands near one to take, and ends five seconds after that |
+| markers 0x2f 0x3a 0x43 | the types' `draw_player_hud` | whether a marker is drawn over a ball, a flag or a bomb |
 | a carrier that drives 0x2e 0x39 0x42 | `weapon_prevents_driver_seat`, `weapon_prevents_gunner_seat` | which seats it gets into, and that it still has what it carries |
 | balls 0x2b; flags 0x32; bombs 0x3b | `game_engine_find_objective_entry`, `ctf_slot_is_active` | how many are in the level, and whose: each side's, one side's or nobody's |
-| a juggernaut's speed 0x60 and ammunition 0x46 | `function_1924c0`, `game_engine_player_has_infinite_ammunition` | how far it runs in a third of a second; what its weapon has left over once it is loaded again, and that one with 0x46 is loaded with nothing left over |
+| a juggernaut's speed 0x60 and ammunition 0x46 | the type's `get_player_speed_multiplier`, `game_engine_player_has_infinite_ammunition` | how far it runs in a third of a second; what its weapon has left over once it is loaded again, and that one with 0x46 is loaded with nothing left over |
 | hills 0x28; territories 0x4a 0x62 0x63; a juggernaut's own 0x47 0x48 0x49 | each type's own code | the hill's time and how long each hill stood; the territories' counts; the juggernaut's shields, camouflage and motion sensor |
 
 - **The results** (0x10) have six pages in a ring; the first, the teams', only in a game with teams.
@@ -866,8 +871,8 @@ that). Of the rest:
 - No path notices a wrong text or picture; `pictures.py` only says where the two programs differ.
 - The voice mask and appearing offline are checked as kept, not by what they change.
 - A full disk has been tried on the Linux program only.
-- Settings of the types' own pages that are read back by value only: 0x1c; 0x2f; 0x44;
-  0x33, 0x35 and 0x3a; 0x3c 0x3d 0x3f 0x43 0x5c 0x61.
+- Markers have been looked for with one player only: not what a player sees of a flag, a bomb or a ball
+  that somebody of another side carries.
 - The menus do not offer the variants of the engines 5 and 6, which the game's tables have.
 
 ## The checks
@@ -877,24 +882,20 @@ that). Of the rest:
 
 They need Python 3 and clang (a check that needs a 32-bit build is skipped where clang makes none)
 and no game data: every data setting is cleared first, and small programs that lay their memory out
-like the game stand in for it. They hold:
+like the game stand in for it. They hold, among other things:
 
 - **the scripts** to the rules under "Writing a path", every row they name to the list the source
-  makes, every group to the order its steps need (the third copy joins before the second, no press
-  on a pause screen the host's quit closes), and every screen the source names to a path or to the
-  list above;
+  makes, every group to the order its steps need, and every screen the source names to a path or to
+  the list above;
 - **the readings** to the source: each offset under the console's layout, the rules of teams, leader
   and countdown, and each value out of a stand-in's memory;
 - **the runner**: ten runs side by side of which only the good one is called good; presses that
   wait; the guard's stops; no game left running after an error or by a harness that will not stop;
   the commands for both programs;
 - **the measurements**: a stand-in level where one setting at a time does something else, which must
-  be caught; every step of a save, a rename and a delete; damaged and copied saves;
+  be caught; every step of a save;
 - **the films**: made-up starts in the console's order and in the wrong ones, each of which is named, with
-  no film, and of a program that starts itself again; an idle title whose film is early, cut off or
-  missing, or plays under the music; and the reading of a stand-in's memory;
-- **the frames of a press**: made-up frames with a known answer, and a running stand-in;
+  no film, and of a program that starts itself again; an idle title whose film is wrong;
 - **the set**: every script in a group with the partners its settings name, never more than three
-  copies, no two runs on one tag or cache, a stopped set that goes on, a path that is good on its
-  second run;
+  copies, no two runs on one tag, cache or network port, a stopped set that goes on;
 - **the pictures**: a missing, a cut and a moved line are different, a moving backdrop is not.

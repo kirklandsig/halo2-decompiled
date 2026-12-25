@@ -106,6 +106,43 @@ extern "C" int __cdecl HOST_FLUSH(__wrap_)(int file)
 	return -1;
 }
 
+/* the calendar's clock is an hour ahead when it is read next, and right from
+   then on: it is set back while a wait goes on */
+static bool g_clock_set_back;
+#ifdef PORT_ARM64_32
+#define HOST_CLOCK(prefix) prefix##clock_gettime
+#elif defined(__ELF__)
+#define HOST_CLOCK(prefix) prefix##__clock_gettime64
+#else
+#define HOST_CLOCK(prefix) prefix##port_host_clock_gettime
+#endif
+extern "C" int __cdecl HOST_CLOCK(__real_)(int clock, long *time);
+extern "C" int __cdecl HOST_CLOCK(__wrap_)(int clock, long *time)
+{
+	enum { CALENDAR = 0 }; /* CLOCK_REALTIME on both */
+	const int result = HOST_CLOCK(__real_)(clock, time);
+	if (g_clock_set_back && clock == CALENDAR)
+	{
+		time[0] += 3600; /* its seconds */
+		g_clock_set_back = false;
+	}
+	return result;
+}
+
+/* how often the runtime listed a folder */
+static int g_listings;
+#ifdef __ELF__
+#define HOST_LIST(prefix) prefix##opendir
+#else
+#define HOST_LIST(prefix) prefix##port_host_opendir
+#endif
+extern "C" void *__cdecl HOST_LIST(__real_)(const char *folder);
+extern "C" void *__cdecl HOST_LIST(__wrap_)(const char *folder)
+{
+	g_listings++;
+	return HOST_LIST(__real_)(folder);
+}
+
 /* a disk that writes the room of a longer length out, as a memory stick's
    file system does (the linker puts these in the runtime's way too), and the
    longest length a file was given */
@@ -298,6 +335,35 @@ static void copy_lengths()
 	g_fills_room = false;
 }
 
+/* names that are not there as they are spelled */
+static void missing_names()
+{
+	char name[] = "z:\\test\\cache000.map";
+	bool missing = true;
+	CreateDirectoryA("n:\\test", NULL);
+	g_listings = 0;
+	for (int i = 0; i < 40; i++)
+	{
+		name[0] = i & 1 ? 'n' : 'z';
+		name[14] = (char)('0' + i / 10);
+		name[15] = (char)('0' + i % 10);
+		missing = !DeleteFileA(name) && GetLastError() == ERROR_FILE_NOT_FOUND && missing;
+	}
+	/* (a few more on a busy PC: a list serves for a second) */
+	TEST_CHECK("DeleteFileA", "forty missing names on two drives in turn: the folders are not listed for each", missing && g_listings <= 10);
+	CloseHandle(create("z:\\test\\Cache000.map", GENERIC_WRITE, CREATE_NEW, 0));
+	TEST_CHECK("GetFileAttributesA", "a name that was missing a moment ago and is made in another case: found in both",
+		GetFileAttributesA("z:\\test\\cache000.map") == FILE_ATTRIBUTE_NORMAL && GetFileAttributesA("z:\\test\\CACHE000.MAP") == FILE_ATTRIBUTE_NORMAL);
+	TEST_CHECK("DeleteFileA", "deletes a name in another case", DeleteFileA("z:\\TEST\\cache000.MAP") &&
+		GetFileAttributesA("z:\\test\\Cache000.map") == 0xFFFFFFFF);
+	fclose(fopen(host("z/test/Beside.map"), "wb")); /* as another program would */
+	Sleep(1100);
+	TEST_CHECK("GetFileAttributesA", "what another program puts there is found in any case a second later",
+		GetFileAttributesA("z:\\test\\BESIDE.map") == FILE_ATTRIBUTE_NORMAL);
+	DeleteFileA("z:\\test\\beside.map");
+	TEST_CHECK("DeleteFileA", "a folder is no file (access denied)", !DeleteFileA("z:\\test") && GetLastError() == ERROR_ACCESS_DENIED);
+}
+
 int main()
 {
 	test_own_root();
@@ -424,6 +490,7 @@ int main()
 				const DWORD begun = GetTickCount();
 				const LONG before = g_flushes;
 				_InterlockedIncrement(&g_written);
+				g_clock_set_back = way == SLOW;
 				wrote = WriteFile(file, piece, sizeof(piece), &count, NULL) && count == sizeof(piece) && wrote;
 				if (GetTickCount() - begun > longest[way])
 					longest[way] = GetTickCount() - begun;
@@ -435,7 +502,7 @@ int main()
 			}
 			here[way] = g_flushes_here;
 			beside[way] = g_flushes - here[way];
-			g_flush_held = false;
+			g_flush_held = g_clock_set_back = false;
 			FlushFileBuffers(file);
 			last[way] = g_flushes_here - here[way];
 			left[way] = g_written - g_on_disk;
@@ -476,7 +543,7 @@ int main()
 			wrote && beside[QUICK] >= 5 && beside[SLOW] >= 1 && beside[STOPPED] == 1 && !here[QUICK] && !here[SLOW] && !here[STOPPED]);
 		/* (more than half: a busy PC may make a quick flush a slow one) */
 		TEST_CHECK("WriteFile", "a quick disk: the write that begins a flush returns when that is done", begun_by_a_write >= 5 && 2 * done_with_it > begun_by_a_write);
-		TEST_CHECK("WriteFile", "no write waits for a slow disk's flush, nor for one that never ends", longest[SLOW] < 500 && longest[STOPPED] < 500);
+		TEST_CHECK("WriteFile", "no write waits for a slow disk's flush, also when the calendar's clock is set back, nor for one that never ends", longest[SLOW] < 500 && longest[STOPPED] < 500);
 		TEST_CHECK("FlushFileBuffers", "the game's own flush: once more, and nothing is behind the disk after it",
 			last[QUICK] == 1 && last[SLOW] == 1 && last[STOPPED] == 1 && !left[QUICK] && !left[SLOW] && !left[STOPPED]);
 		TEST_CHECK("WriteFile", "30 MB into any other file: flushed when the game asks alone", beside[OTHER] + here[OTHER] == 0 && last[OTHER] == 1);
@@ -524,6 +591,7 @@ int main()
 	file = create("Z:\\TEST\\A.BIN", GENERIC_READ, OPEN_EXISTING, 0);
 	TEST_CHECK("CreateFileA", "finds a name without regard to case", file != INVALID_HANDLE_VALUE);
 	CloseHandle(file);
+	missing_names();
 
 	/* the errors file_ref_open tells apart */
 	TEST_CHECK("CreateFileA", "a missing file is ERROR_FILE_NOT_FOUND",

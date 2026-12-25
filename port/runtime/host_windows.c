@@ -860,6 +860,8 @@ static int port_delete_once(const unsigned short *wide, unsigned long *unmarked)
 		if (done)
 			return 1;
 	}
+	else if (RtlGetLastWin32Error() == 2 || RtlGetLastWin32Error() == 3)
+		return 0; /* no such file, or no such folder */
 	if (GetFileAttributesExW(wide, 0, &data))
 	{
 		if ((data.attributes & (PORT_FILE_IS_FOLDER | PORT_FILE_IS_LINK)) == PORT_FILE_IS_FOLDER)
@@ -1973,7 +1975,7 @@ int pthread_attr_setdetachstate(pthread_attr_t *attributes, int state)
    glibc's join waits for the thread's end. Without that wait, a library
    (a DLL) built with the host layer could not be unloaded safely after
    joining its threads: a thread joined a moment before could still be in
-   port_thread_entry, which lives in the library. A thread detached while
+   port_thread_entry_joinable, which lives in the library. A thread detached while
    it runs keeps its handle until it ends (it closes the handle itself, as
    it frees its record), so its processor-time clock can be read until
    then; pthread_detach closes the handle of a thread that has ended. */

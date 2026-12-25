@@ -26,21 +26,24 @@ double __cdecl sqrt(double x);
 #if defined(__cplusplus) && defined(__i386__) && defined(PORT_C_LABEL)
 #define PORT_X87(name, arguments, code) \
 	double __cdecl name arguments PORT_C_LABEL("port_x87_" #name); \
-	inline __attribute__((naked)) double __cdecl name arguments { __asm__(code "\n\tret"); }
-#define PORT_X87_ROOT "fldl 4(%esp)\n\tfld1\n\tfadd %st(1), %st\n\tfld1\n\tfsub %st(2), %st\n\tfmulp %st, %st(1)\n\tfsqrt\n\t"
+	inline __attribute__((naked)) double __cdecl name arguments { __asm__(code "ret" : ); }
+/* an instruction with an argument of the function's, for an assembler of either spelling ({ this one | that one }) */
+#define PORT_X87_WITH(instruction, place) instruction "{l " place "(%%esp)| qword ptr [esp + " place "]}\n\t"
+#define PORT_X87_ROOT "fld1\n\t" PORT_X87_WITH("fsub", "4") "fld1\n\t" PORT_X87_WITH("fadd", "4") "fmulp\n\tfsqrt\n\t"
 #else
 #define PORT_X87(name, arguments, code) double __cdecl name arguments;
 #endif
-PORT_X87(sin, (double x), "fldl 4(%esp)\n\tfsin")
-PORT_X87(cos, (double x), "fldl 4(%esp)\n\tfcos")
-PORT_X87(tan, (double x), "fldl 4(%esp)\n\tfptan\n\tfstp %st(0)")
-PORT_X87(asin, (double x), PORT_X87_ROOT "fpatan")
-PORT_X87(acos, (double x), PORT_X87_ROOT "fxch\n\tfpatan")
-PORT_X87(atan, (double x), "fldl 4(%esp)\n\tfld1\n\tfpatan")
-PORT_X87(atan2, (double y, double x), "fldl 4(%esp)\n\tfldl 12(%esp)\n\tfpatan")
-PORT_X87(log, (double x), "fldln2\n\tfldl 4(%esp)\n\tfyl2x")
-PORT_X87(log10, (double x), "fldlg2\n\tfldl 4(%esp)\n\tfyl2x")
+PORT_X87(sin, (double x), PORT_X87_WITH("fld", "4") "fsin\n\t")
+PORT_X87(cos, (double x), PORT_X87_WITH("fld", "4") "fcos\n\t")
+PORT_X87(tan, (double x), PORT_X87_WITH("fld", "4") "fptan\n\tfstp {%%st(0)|st(0)}\n\t")
+PORT_X87(asin, (double x), PORT_X87_WITH("fld", "4") PORT_X87_ROOT "fpatan\n\t")
+PORT_X87(acos, (double x), PORT_X87_ROOT PORT_X87_WITH("fld", "4") "fpatan\n\t")
+PORT_X87(atan, (double x), PORT_X87_WITH("fld", "4") "fld1\n\tfpatan\n\t")
+PORT_X87(atan2, (double y, double x), PORT_X87_WITH("fld", "4") PORT_X87_WITH("fld", "12") "fpatan\n\t")
+PORT_X87(log, (double x), "fldln2\n\t" PORT_X87_WITH("fld", "4") "fyl2x\n\t")
+PORT_X87(log10, (double x), "fldlg2\n\t" PORT_X87_WITH("fld", "4") "fyl2x\n\t")
 #undef PORT_X87
+#undef PORT_X87_WITH
 #undef PORT_X87_ROOT
 
 double __cdecl exp(double x);

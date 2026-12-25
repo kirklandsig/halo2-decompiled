@@ -1,30 +1,22 @@
 #!/usr/bin/env python3
 """port/winplay/driven.py: the Windows image played by port/play's driver.
 
-port/play/drive.py plays the campaign on the Linux image from inside
-port/link.py's sampler. The game is the same on both, so its ways, waits and
-fights hold here too; only the reading differs. This file starts the Windows
-image under Wine as run.py does (its prefix, its settings, no display), reads
-the same values of the running program with port/link.py's reader for Windows
-programs (WindowsSampler), and hands each reading to the driver in the form it
-has from a Linux run. The driver's lines go into the gamepad script that the
-program follows. Nothing is written into the program's memory.
+port/play/drive.py plays the campaign on the Linux image from inside port/link.py's sampler. The game is the same on both, so
+its ways, waits and fights hold here too; only the reading differs. This file starts the Windows image under Wine as run.py
+does, reads the same values of the running program with port/link.py's reader for Windows programs, and hands each reading to
+the driver in the form it has from a Linux run. The driver's lines go into the gamepad script that the program follows.
+Nothing is written into the program's memory.
 
     python3 port/winplay/driven.py --tag T --library ucrtbase --opt menus=new:easy \\
         --data DIR --xbe FILE --seconds 9000 --name sitting
     python3 port/winplay/driven.py --tag T --opt menus=saved --opt resume=cut7 --saves-from top \\
         --data DIR --xbe FILE --seconds 2700 --name onward
 
-Every --record seconds (ten minutes) it writes down what the program holds:
-its memory, its addresses below 4 GB, the host's file handles, its threads.
-
-What a run leaves is build/winplay/NAME/: driven.txt (the account), held.tsv
-(what the program held), drive.log (the driver's), followed.txt (the pad's
-script), stderr.txt and frames/. Python 3, standard library only.
-"""
+What a run leaves is build/winplay/NAME/: driven.txt (the account), held.tsv (what the program held of memory, addresses,
+file handles and threads, a row every --record seconds), drive.log (the driver's), followed.txt (the pad's script),
+stderr.txt and frames/. Python 3, standard library only."""
 
 import argparse
-import importlib.util
 import os
 import re
 import shutil
@@ -34,9 +26,20 @@ import sys
 import time
 from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
-OUT = os.path.join(ROOT, "build", "winplay")
+PORT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if PORT not in sys.path:
+    sys.path.append(PORT)
+
+from winplay.driver_rules import arms, boarding, checkpoint, flight, last_fight, with_rules  # noqa: E402
+from winplay.drives import saves_folder  # noqa: E402
+from winplay.faults import TIME_STATUS, ErrorReader  # noqa: E402
+from winplay.follow_pad import FOLLOW_SETTING  # noqa: E402
+from winplay.image import Stopped, image_files, load_link, stop_group, stop_signal  # noqa: E402
+from winplay.memory import Watcher  # noqa: E402
+from winplay.paths import OUT, PORT_OUT, ROOT, load_script  # noqa: E402
+from winplay.room import read_room  # noqa: E402
+from winplay.wine import default_prefix, ensure_prefix, no_randomisation, prefix_problem, run_environment  # noqa: E402
+
 DRIVER = os.path.join(ROOT, "port", "play", "drive.py")
 SAMPLE = 0.12                   # seconds between two readings: port/play's own for a driven run
 WAIT = 0.02                     # and between two looks whether one is due
@@ -44,26 +47,15 @@ GRACE = 120                     # seconds after the program's own time limit bef
 RECORD = 600                    # seconds between two rows of held.tsv
 RECORD_HEAD = ("second", "resident MB", "private MB", "addresses MB", "largest free piece MB", "host file handles",
                "threads", "mapped pieces", "server file handles")
-# screens of an image with the online play in it that an image without it has not, in the form of the
-# driver's MENUS: the question whether to sign in, after a profile is chosen, opens on "do not"
+# a screen that only an image with the online play in it has, in the form of the driver's MENUS: the question whether to sign
+# in, after a profile is chosen, opens on "do not"
 ONLINE_MENUS = {0x14: ("the question whether to sign in", "a-button", None)}
-
-
-def load(name, path):
-    """A script as a module; nothing is written beside it."""
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    was, sys.dont_write_bytecode = sys.dont_write_bytecode, True
-    try:
-        spec.loader.exec_module(module)
-    finally:
-        sys.dont_write_bytecode = was
-    return module
+# the later ones ask before the earlier ones
+RULES = (flight.Flight, last_fight.LastFight, arms.Arms, boarding.Boarding, checkpoint.Checkpoint)
 
 
 class View:
-    """What the driver gets with each reading: the names it uses of the
-    object port/link.py's sampler gives it on Linux."""
+    """What the driver gets with each reading: the names it uses of the object port/link.py's sampler gives it on Linux."""
 
     def __init__(self, sampler, words, folder):
         self.sampler, self.words, self.folder = sampler, words, folder
@@ -87,9 +79,8 @@ class View:
 
 
 def held(pid, read_room):
-    """What the program holds now (RECORD_HEAD without the second), None for
-    what cannot be read. Wine keeps the program's own handles in its server,
-    whose count of host files is the last."""
+    """What the program holds now (RECORD_HEAD without the second), None for what cannot be read. Wine keeps the program's
+    own handles in its server, whose count of host files is the last."""
     def field(name):
         try:
             with open("/proc/%d/smaps_rollup" % pid) as f:
@@ -116,8 +107,7 @@ def held(pid, read_room):
 
 
 def server_of(pid):
-    """The Wine server's process of the program PID: the one whose prefix,
-    by its environment, is the program's."""
+    """The Wine server's process of the program PID: the one whose prefix, by its environment, is the program's."""
     def prefix(p):
         try:
             with open("/proc/%s/environ" % p, "rb") as f:
@@ -139,7 +129,7 @@ def server_of(pid):
 
 
 class Record:
-    """held.tsv: a row every EVERY seconds, and one as the run ends."""
+    """The table of what the program held: a row every EVERY seconds, and one as the run ends."""
 
     def __init__(self, path, every, read_room):
         self.path, self.every, self.read_room = path, every, read_room
@@ -160,10 +150,8 @@ class Record:
 
 
 def followed_text(play, driver, script, opts, difficulty):
-    """(the gamepad script the program starts with, the lines held for the
-    driver, the driver's options) for a script of port/play's folder: its
-    menus' presses are left to the driver, which makes each as its screen
-    comes, as port/play's own driven runs do."""
+    """(the gamepad script the program starts with, the lines held for the driver, the driver's options) for a script of
+    port/play's folder. Its menus' presses are left to the driver, which makes each as its screen comes."""
     if not script:
         return "# the driver's lines follow\n", [], list(opts)
     with open(script) as f:
@@ -178,14 +166,10 @@ def followed_text(play, driver, script, opts, difficulty):
     return first, lines, opts
 
 
-def with_presses(driver):
-    """The presses of ONLINE_MENUS added to the driver's table, and to its
-    later levels the flight of flight.py, the look for weapons of arms.py, the
-    last fight of boarding.py and the stop for the game's save of checkpoint.py:
-    to those of the copy of its file that plays, which it loads again when it
-    changes."""
+def with_our_rules(driver):
+    """The presses of ONLINE_MENUS added to the driver's table, and for its later levels the rules of driver_rules/. They go
+    into the copy of its file that plays, which the driver loads again when it changes."""
     get = driver.Beside.get
-    flight, arms, boarding, checkpoint = (load("driven_" + n, os.path.join(HERE, n + ".py")) for n in ("flight", "arms", "boarding", "checkpoint"))
     driver.WATCHES += [w for w in (arms.TABLE,) + checkpoint.WATCHES if w not in driver.WATCHES]
 
     def got(self):
@@ -195,142 +179,176 @@ def with_presses(driver):
             for number, press in ONLINE_MENUS.items():
                 names["MENUS"].setdefault(number, press)
             if names.get("later"):
-                flight.add(type(made), names["later"])
-                arms.add(type(made), names)
-                boarding.add(type(made), names)
-                checkpoint.add(type(made), names)
+                made.__class__ = with_rules(type(made), names, RULES)
         return made
     driver.Beside.get = got
 
 
-def play_run(args):
-    winplay = load("driven_winplay", os.path.join(HERE, "run.py"))
-    link = winplay.load_link(args.link)
-    if link is None:
-        raise SystemExit("driven.py: %s has no reader for a Windows program" % args.link)
-    driver = load("driven_drive", args.driver)
-    with_presses(driver)
-    play = load("driven_play", os.path.join(os.path.dirname(args.driver), "run.py"))
-    script = os.path.join(os.path.dirname(args.driver), "scripts", args.script + ".txt") if args.script else None
-    first, lines, opts = followed_text(play, driver, script, args.opt, args.difficulty)
-    try:
-        driver.parse_opts(opts)
-    except ValueError as e:
-        raise SystemExit("driven.py: --opt: %s" % e)
-    image, map_file, _ = winplay.image_files(winplay.PORT_OUT, args.tag, args.library)
-    run_dir = os.path.join(OUT, args.name)
-    root, live = os.path.join(run_dir, "root"), os.path.join(run_dir, "live")
-    if args.dry_run:
-        print("%s\n%s\n%d watches, %d lines held" % (image, " ".join(opts), len(driver.WATCHES), len(lines)))
-        return 0
-    if not os.path.isfile(image) or not os.path.isfile(map_file):
-        raise SystemExit("driven.py: no image %s with its map" % os.path.relpath(image, ROOT))
-    if os.path.isdir(run_dir):
-        shutil.rmtree(run_dir)
-    for d in (root, live, os.path.join(run_dir, "frames")):
-        os.makedirs(d)
-    if args.saves_from:
-        saved = winplay.saves_folder(OUT, args.saves_from)
-        if not winplay.copy_saves(saved, root):
-            raise SystemExit("driven.py: --saves-from: nothing in %s" % os.path.relpath(saved, ROOT))
-    followed, log = os.path.join(run_dir, "followed.txt"), os.path.join(run_dir, "drive.log")
-    waiting = os.path.join(run_dir, "held.txt")
-    with open(followed, "w") as f:
-        f.write(first)
-    with open(waiting, "w") as f:
-        f.write("".join(line + "\n" for line in lines))
-    args.prefix = winplay.default_prefix()
-    problem = winplay.prefix_problem(args.prefix)
-    problem = problem or winplay.ensure_prefix(args.wine, args.prefix, os.path.join(OUT, "prefix-make.log"))
-    if problem:
-        raise SystemExit("driven.py: %s" % problem)
-    args.wine_debug, args.trace, args.exact_frame, args.frames = "-all", False, False, []
-    args.env = ["HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1", "HALO2_PORT_DRAW_FRAMES=%s" % args.draw_frames] + args.env
-    frame_file = os.path.join(live, "frame.bmp")
-    env = winplay.run_environment(args, args.prefix, root, followed, frame_file)
-    os.environ["HALO2_PORT_DRIVE_D"] = args.data        # the driver plans its ways over the player's own maps
-    words = ["--script", followed, "--log", log, "--held", waiting]
-    for o in opts:
-        words += ["--opt", o]
-    sampler = link.WindowsSampler(Path(map_file), args.sample, None, list(driver.WATCHES), None, None, None)
-    view = View(sampler, words, run_dir)
-    keeper = play.FrameKeeper(frame_file, os.path.join(run_dir, "frames"), (), args.every, (), True)
-    record = Record(os.path.join(run_dir, "held.tsv"), args.record, winplay.read_room)
-    reader = winplay.ErrorReader(os.path.join(run_dir, "stderr.txt"))
-    watcher = winplay.Watcher(image, map_file, [])
-    ended, begun, seen, second, slow = None, False, 0, 0.0, []
+def fail(text):
+    raise SystemExit("driven.py: " + text)
 
-    def stop(signum, frame):
-        raise winplay.Stopped()
-    before = signal.signal(signal.SIGTERM, stop)
-    launched = time.time()
-    with open(os.path.join(run_dir, "stdout.txt"), "wb") as out, open(os.path.join(run_dir, "stderr.txt"), "wb") as err:
-        proc = subprocess.Popen([args.wine, image], cwd=run_dir, env=env, stdin=subprocess.DEVNULL, stdout=out,
-                                stderr=err, start_new_session=True, preexec_fn=winplay.no_randomisation)
+
+class Sitting:
+    """One run of the program with the driver at its gamepad."""
+
+    def __init__(self, args):
+        self.args = args
+        self.link = load_link(args.link)
+        if self.link is None:
+            fail("%s has no reader for a Windows program" % args.link)
+        beside = os.path.dirname(args.driver)
+        self.driver, self.play = load_script("driven_drive", args.driver), load_script("driven_play", os.path.join(beside, "run.py"))
+        with_our_rules(self.driver)
+        script = os.path.join(beside, "scripts", args.script + ".txt") if args.script else None
+        self.first, self.lines, self.opts = followed_text(self.play, self.driver, script, args.opt, args.difficulty)
         try:
-            while proc.poll() is None:
-                time.sleep(WAIT)
-                reader.poll()
-                second = time.time() - (reader.started or launched)
-                if second > args.seconds + GRACE:
-                    ended = "still there %d s after its time limit: ended from here" % GRACE
-                    winplay.stop_group(proc)
-                    break
-                if reader.started is None:
-                    continue
-                if watcher.mem is None:
-                    if not watcher.find(proc.pid):
-                        time.sleep(0.2)
-                        continue
-                    sampler.at(watcher.base)
-                if not begun:
-                    driver.begin(view)
-                    begun = True
-                if not sampler.due(time.monotonic()):
-                    continue
-                errors = [text for _, text in reader.lines[seen:]]
-                seen += len(errors)
-                t = time.monotonic()
-                view.take(lambda a, n: winplay.Watcher._read(watcher.mem, a, n) if a and a > 0 and n > 0 else None,
-                          round(second, 3), watcher.pid, errors)
-                driver.sample(view)
-                slow.append(time.monotonic() - t)
-                kept = len(keeper.kept)
-                keeper.poll(second)
-                for _, _, picture, _ in keeper.kept[kept:]:     # the small form is enough, a sitting keeps hundreds
-                    if os.path.isfile(picture[:-4] + ".png"):
-                        os.unlink(picture)
-                record.poll(watcher.pid, second)
-        except (KeyboardInterrupt, winplay.Stopped):
-            ended = "ended by hand"
-            if watcher.pid:
-                record.poll(watcher.pid, second, True)
-            winplay.stop_group(proc)
-        finally:
-            signal.signal(signal.SIGTERM, before)
-            if begun:
-                driver.end(view)
-            watcher.close()
-    reader.poll()
-    status = proc.poll()
-    if args.keep_saves:
-        winplay.copy_saves(root, winplay.saves_folder(OUT, args.keep_saves))
-    if not args.keep_root:
-        shutil.rmtree(root, ignore_errors=True)
-    crashes = [text for _, text in reader.lines if "crash: exception" in text or "a missing function" in text]
-    account = ["%s: %s.dll, tag %s, %s" % (args.name, args.library, args.tag, " ".join(opts)),
-               "ended at %.0f s: %s" % (second, ended or "status %s%s" % (
-                   status, " (the program's own time limit)" if status == 5 else "")),
-               "%d readings, a middle of %.3f s each, the longest %.2f s; the newest game tick %s" % (
-                   len(slow), sorted(slow)[len(slow) // 2] if slow else 0.0, max(slow or [0.0]),
-                   view.scripts[0] if view.scripts else "-")] + ["crash: " + c for c in crashes[:5]]
-    if record.rows:
-        account += ["held, by " + ", ".join(RECORD_HEAD) + ":"] + ["  " + "  ".join(
-            "-" if v is None else str(v) for v in row) for row in record.rows]
-    with open(os.path.join(run_dir, "driven.txt"), "w") as f:
-        f.write("\n".join(account) + "\n")
-    print("\n".join(account))
-    return 1 if crashes else 0
+            self.driver.parse_opts(self.opts)
+        except ValueError as e:
+            fail("--opt: %s" % e)
+        self.image, self.map_file, _ = image_files(PORT_OUT, args.tag, args.library)
+        self.dir = os.path.join(OUT, args.name)
+        self.root, self.live = self.path("root"), self.path("live")
+        self.reader, self.launched, self.proc = None, None, None    # the program's lines, when it was started, its process
+        self.view, self.watcher = None, None
+        self.keeper, self.record = None, None
+        self.begun = False          # whether the driver plays
+        self.lines_seen = 0         # the program's lines the driver was given
+        self.second = 0.0           # the run's second, from the start-up's line on
+        self.ended = None           # why the run was ended from here
+        self.took = []              # the seconds each reading took
+
+    def path(self, name):
+        return os.path.join(self.dir, name)
+
+    def prepare(self):
+        """The run's folders, its script, the saves it begins with, and Wine's prefix; the program's settings."""
+        args = self.args
+        if not os.path.isfile(self.image) or not os.path.isfile(self.map_file):
+            fail("no image %s with its map" % os.path.relpath(self.image, ROOT))
+        if os.path.isdir(self.dir):
+            shutil.rmtree(self.dir)
+        for d in (self.root, self.live, self.path("frames")):
+            os.makedirs(d)
+        if args.saves_from:
+            saved = saves_folder(OUT, args.saves_from)
+            if not self.play.copy_saves(saved, self.root):
+                fail("--saves-from: nothing in %s" % os.path.relpath(saved, ROOT))
+        for name, text in (("followed.txt", self.first), ("held.txt", "".join(line + "\n" for line in self.lines))):
+            with open(self.path(name), "w") as f:
+                f.write(text)
+        args.prefix = default_prefix()
+        problem = prefix_problem(args.prefix) or ensure_prefix(args.wine, args.prefix, os.path.join(OUT, "prefix-make.log"))
+        if problem:
+            fail(problem)
+        args.wine_debug, args.trace, args.exact_frame, args.frames = "-all", False, False, []
+        args.env = [FOLLOW_SETTING + "=1", "HALO2_PORT_DRAW_FRAMES=%s" % args.draw_frames] + args.env
+        return run_environment(args, args.prefix, self.root, self.path("followed.txt"), os.path.join(self.live, "frame.bmp"))
+
+    def readers(self):
+        """What reads the running program."""
+        args, words = self.args, ["--script", self.path("followed.txt"), "--log", self.path("drive.log"),
+                                  "--held", self.path("held.txt")]
+        for o in self.opts:
+            words += ["--opt", o]
+        self.view = View(self.link.WindowsSampler(Path(self.map_file), args.sample, None, list(self.driver.WATCHES), None, None,
+                                                  None), words, self.dir)
+        self.keeper = self.play.FrameKeeper(os.path.join(self.live, "frame.bmp"), self.path("frames"), (), args.every, (), True)
+        self.record = Record(self.path("held.tsv"), args.record, read_room)
+        self.reader = ErrorReader(self.path("stderr.txt"))
+        self.watcher = Watcher(self.image, self.map_file, [])
+
+    def go(self):
+        """The program played to its end; its exit status."""
+        env = self.prepare()
+        os.environ["HALO2_PORT_DRIVE_D"] = self.args.data       # (the driver plans its ways over the player's own maps)
+        self.readers()
+        self.launched = time.time()
+        with open(self.path("stdout.txt"), "wb") as out, open(self.path("stderr.txt"), "wb") as err:
+            self.proc = subprocess.Popen([self.args.wine, self.image], cwd=self.dir, env=env, stdin=subprocess.DEVNULL, stdout=out,
+                                         stderr=err, start_new_session=True, preexec_fn=no_randomisation)
+            before = signal.signal(signal.SIGTERM, stop_signal)
+            try:
+                while self.proc.poll() is None:
+                    time.sleep(WAIT)
+                    self.one_look()
+                    if self.ended:
+                        stop_group(self.proc)
+            except (KeyboardInterrupt, Stopped):
+                self.ended = "ended by hand"
+                if self.watcher.pid:
+                    self.record.poll(self.watcher.pid, self.second, True)
+                stop_group(self.proc)
+            finally:
+                signal.signal(signal.SIGTERM, before)
+                if self.begun:
+                    self.driver.end(self.view)
+                self.watcher.close()
+        self.reader.poll()
+        if self.args.keep_saves:
+            self.play.copy_saves(self.root, saves_folder(OUT, self.args.keep_saves))
+        if not self.args.keep_root:
+            shutil.rmtree(self.root, ignore_errors=True)
+        return self.proc.poll()
+
+    def one_look(self):
+        """One look at the program; a reading for the driver when one is due."""
+        self.reader.poll()
+        self.second = time.time() - (self.reader.started or self.launched)
+        if self.second > self.args.seconds + GRACE:
+            self.ended = "still there %d s after its time limit: ended from here" % GRACE
+        if self.ended or self.reader.started is None:
+            return
+        sampler, watcher = self.view.sampler, self.watcher
+        if watcher.mem is None:
+            if not watcher.find(self.proc.pid):
+                time.sleep(0.2)
+                return
+            sampler.at(watcher.base)
+        if not self.begun:
+            self.driver.begin(self.view)
+            self.begun = True
+        if not sampler.due(time.monotonic()):
+            return
+        errors = [text for _, text in self.reader.lines[self.lines_seen:]]
+        self.lines_seen += len(errors)
+        began = time.monotonic()
+        self.view.take(lambda address, size: watcher.read_at(address, size) if address and address > 0 and size > 0 else None,
+                       round(self.second, 3), watcher.pid, errors)
+        self.driver.sample(self.view)
+        self.took.append(time.monotonic() - began)
+        kept = len(self.keeper.kept)
+        self.keeper.poll(self.second)
+        for _, _, picture, _ in self.keeper.kept[kept:]:        # (a sitting keeps hundreds: the small form is enough)
+            if os.path.isfile(picture[:-4] + ".png"):
+                os.unlink(picture)
+        self.record.poll(watcher.pid, self.second)
+
+    def account(self, status):
+        """What became of the run: (its lines, whether the program crashed)."""
+        args, took, tick = self.args, sorted(self.took), self.view.scripts[0] if self.view.scripts else "-"
+        crashes = [text for _, text in self.reader.lines if "crash: exception" in text or "a missing function" in text]
+        how = self.ended or "status %s%s" % (status, " (the program's own time limit)" if status == TIME_STATUS else "")
+        lines = ["%s: %s.dll, tag %s, %s" % (args.name, args.library, args.tag, " ".join(self.opts)),
+                 "ended at %.0f s: %s" % (self.second, how),
+                 "%d readings, a middle of %.3f s each, the longest %.2f s; the newest game tick %s" % (
+                     len(took), took[len(took) // 2] if took else 0.0, took[-1] if took else 0.0, tick)]
+        lines += ["crash: " + c for c in crashes[:5]]
+        if self.record.rows:
+            lines.append("held, by " + ", ".join(RECORD_HEAD) + ":")
+            lines += ["  " + "  ".join("-" if v is None else str(v) for v in row) for row in self.record.rows]
+        return lines, bool(crashes)
+
+
+def play_run(args):
+    run = Sitting(args)
+    if args.dry_run:
+        print("%s\n%s\n%d watches, %d lines held" % (run.image, " ".join(run.opts), len(run.driver.WATCHES), len(run.lines)))
+        return 0
+    lines, crashed = run.account(run.go())
+    with open(run.path("driven.txt"), "w") as f:
+        f.write("\n".join(lines) + "\n")
+    print("\n".join(lines))
+    return 1 if crashed else 0
 
 
 def main():

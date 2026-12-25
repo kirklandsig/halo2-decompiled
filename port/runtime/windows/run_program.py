@@ -91,9 +91,14 @@ def processes(mark):
     return found
 
 
+def of_the_port(found, images):
+    """those of these processes that run one of the port's programs"""
+    return [p for p in found if p.files & images]
+
+
 def own(mark, images):
     """the run's processes that run one of the port's programs"""
-    return [p for p in processes(mark) if p.files & images]
+    return of_the_port(processes(mark), images)
 
 
 def batch_word(word, called=False):
@@ -174,17 +179,19 @@ def run(words, seconds, out, folder=None, settings=None, patience=PATIENCE, size
         lasted = time.monotonic() - began
         if how is None:
             how = finish(desktop, env, mark, images, ended, patience, out, said)
-    # the program has ended, and a helper of Wine's that started it may take a
+    # what is left, and whether the program is among it, by one look: it may end
+    # at any moment. Once it has, a helper of Wine's that started it may take a
     # moment longer on a busy host: that is nothing left behind
     end = time.monotonic() + PATIENCE
-    while processes(mark) and not own(mark, images) and time.monotonic() < end:
+    left = processes(mark)
+    while left and not of_the_port(left, images) and time.monotonic() < end:
         time.sleep(0.1)
-    left = [(p.id, p.name) for p in processes(mark)]
-    text = status_file.read_text(errors="replace").strip() if status_file.exists() else ""
-    status = int(text) & 0xffffffff if re.fullmatch(r"-?\d+", text) else None
+        left = processes(mark)
     if how == "left" and not left:
         how = "interrupt"       # it ended after the last wait, before this look
-    return Result("left" if left else how, status, lasted, left)
+    text = status_file.read_text(errors="replace").strip() if status_file.exists() else ""
+    ended_with = int(text) & 0xffffffff if re.fullmatch(r"-?\d+", text) and not of_the_port(left, images) else None
+    return Result("left" if left else how, ended_with, lasted, [(p.id, p.name) for p in left])
 
 
 def finish(desktop, env, mark, images, ended, patience, out, said):

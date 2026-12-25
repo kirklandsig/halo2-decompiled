@@ -48,92 +48,13 @@
              WATCH_MB) and with a card's kinds of memory; the watch finds no
              two commands without an order (faults 2 and 3) and no slow
              memory read (fault 4) */
-#include "test.h"
+#include "test_drawing.h"
 
 enum
 {
 	WIDTH = 640, HEIGHT = 480
 };
 
-static D3DPRESENT_PARAMETERS present_parameters(void)
-{
-	D3DPRESENT_PARAMETERS parameters;
-	unsigned char *bytes = (unsigned char *)&parameters;
-	for (unsigned i = 0; i < sizeof(parameters); i++)
-		bytes[i] = 0;
-	parameters.FullScreen_RefreshRateInHz = 60;
-	parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-	parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-	parameters.EnableAutoDepthStencil = true;
-	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
-	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-	parameters.BackBufferWidth = WIDTH;
-	parameters.BackBufferHeight = HEIGHT;
-	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-	return parameters;
-}
-
-/* a vertex program that ends as the game's programs do (stipple_test.cpp's),
-   with two moves before it: v2 and v3 to the first two texture coordinate
-   outputs (9 and 10) */
-static void use_own_program(void)
-{
-	enum { INSTRUCTIONS = 6 };
-	static DWORD own[1 + 4 * INSTRUCTIONS];
-	DWORD *words = own + 1;
-	float constants[48];
-	own[0] = INSTRUCTIONS << 16;
-	for (DWORD i = 0; i < 2; i++, words += 4)
-	{
-		words[0] = 0;
-		words[1] = (1u << 21) | ((2u + i) << 9) | 0x1bu;
-		words[2] = 2u << 26;
-		words[3] = (0xfu << 12) | (1u << 11) | ((9u + i) << 3);
-	}
-	/* v9 to the colour output (3) */
-	words[0] = 0;
-	words[1] = (1u << 21) | (9u << 9) | 0x1bu;
-	words[2] = 2u << 26;
-	words[3] = (0xfu << 12) | (1u << 11) | (3u << 3);
-	/* the place, times the scale over its w, plus the centre */
-	words[4] = 0;
-	words[5] = (1u << 21) | (0u << 9) | 0x1bu;
-	words[6] = 2u << 26;
-	words[7] = (0xfu << 24) | (12u << 20);
-	words[8] = 0;
-	words[9] = (3u << 25) | (2u << 21) | (10u << 13) | 0x1bu;
-	words[10] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
-	words[11] = (1u << 28) | (1u << 16) | (0xeu << 12) | (1u << 11) | (0u << 3);
-	words[12] = 0;
-	words[13] = (4u << 21) | (11u << 13) | 0x1bu;
-	words[14] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17) | (0x1bu << 2);
-	words[15] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
-	D3DDevice_LoadVertexShaderProgram(own, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
-	for (int i = 0; i < 48; i++)
-		constants[i] = 0.0f;
-	constants[40] = WIDTH * 0.5f;
-	constants[41] = HEIGHT * -0.5f;
-	constants[42] = 16777215.0f;
-	constants[44] = WIDTH * 0.5f + 0.5f;
-	constants[45] = HEIGHT * 0.5f + 0.5f;
-	D3DDevice_SetVertexShaderConstant(-96, constants, 12);
-}
-
-static DWORD seed;
-
-static DWORD next(void)
-{
-	seed ^= seed << 13;
-	seed ^= seed >> 17;
-	seed ^= seed << 5;
-	return seed;
-}
-
-extern "C" void *__cdecl memset(void *block, int value, unsigned int size);
-extern "C" int __cdecl strcmp(const char *a, const char *b);
-extern "C" int __cdecl atoi(const char *text);
-extern "C" int __cdecl fflush(void *file);
 static D3DSurface *back, *depth;
 static void *g_device;
 static DWORD g_pixels[WIDTH * HEIGHT];
@@ -141,7 +62,7 @@ static D3DPIXELSHADERDEF g_def;
 
 static int start(void)
 {
-	D3DPRESENT_PARAMETERS parameters = present_parameters();
+	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters, (D3DDevice **)&g_device);
 	if (!g_device)
 	{
@@ -151,7 +72,8 @@ static int start(void)
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_GetDepthStencilSurface(&depth);
 	D3DDevice_SetRenderTarget(back, depth);
-	use_own_program();
+	load_own_program(two_textures_program, 2);
+	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
@@ -161,46 +83,15 @@ static int start(void)
 	return 1;
 }
 
-static void viewport(DWORD w, DWORD h)
-{
-	D3DVIEWPORT8 v = { 0, 0, w, h, 0.0f, 1.0f };
-	D3DDevice_SetViewport(&v);
-}
-
 static void clear_all(DWORD color)
 {
-	viewport(WIDTH, HEIGHT);
+	set_viewport(0, 0, WIDTH, HEIGHT);
 	D3DDevice_Clear(0, NULL, 0xf3, color, 1.0f, 0);
 }
 
 static void read_back(void)
 {
 	port_backend_read_back_buffer((unsigned char *)g_pixels, sizeof(g_pixels));
-}
-
-static void stage_states(DWORD filter, DWORD address)
-{
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, address);
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, address);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MAGFILTER, filter);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MINFILTER, filter);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MIPFILTER, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MAXANISOTROPY, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MIPMAPLODBIAS, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MAXMIPLEVEL, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
-}
-
-/* one register's colour and alpha as the pixel's (final combiner D and G) */
-static void one_register(DWORD modes, DWORD reg)
-{
-	memset(&g_def, 0, sizeof(g_def));
-	g_def.PSTextureModes = modes;
-	g_def.PSCombinerCount = 0x11100;
-	g_def.PSFinalCombinerInputsABCD = reg;
-	g_def.PSFinalCombinerInputsEFG = (0x10 | reg) << 8;
-	D3DDevice_SetPixelShaderProgram(&g_def);
 }
 
 enum { K = 1024 };
@@ -241,7 +132,7 @@ static D3DSurface out;
 static void fill(D3DSurface *s, DWORD size, DWORD color)
 {
 	D3DDevice_SetRenderTarget(s, NULL);
-	viewport(size, size);
+	set_viewport(0, 0, size, size);
 	D3DDevice_Clear(0, NULL, 0xf0, color, 1.0f, 0);
 }
 
@@ -335,7 +226,7 @@ static void carry_part(void)
 	for (int n = 0; n < 3; n++)
 	{
 		D3DDevice_SetRenderTarget(&wide, NULL);
-		viewport(64, 128);
+		set_viewport(0, 0, 64, 128);
 		D3DDevice_Clear(0, NULL, 0xf0, 0xff010203 * (n + 1), 1.0f, 0);
 		fill(&small, 64, 0xff0a0b0c + n);
 	}
@@ -364,12 +255,12 @@ static void two_part(void)
 		rows_header(&deep[i], 0x2a, base + i * 65536, 128, 128, 0x50001);
 		rows_header(&words[i], 0x12, base + i * 65536, 128, 128, 0x40001);
 		D3DDevice_SetRenderTarget(&colour, &deep[i]);
-		viewport(128, 128);
+		set_viewport(0, 0, 128, 128);
 		/* a word's bytes: the stencil is the blue, the depth the rest */
 		D3DDevice_Clear(0, NULL, 3, 0, i ? 0.25f : 0.75f, i ? 0x40 : 0xc0);
 	}
 	D3DDevice_SetRenderTarget(&colour, NULL);
-	viewport(128, 128);
+	set_viewport(0, 0, 128, 128);
 	D3DDevice_Clear(0, NULL, 0xf0, 0, 1.0f, 0);
 	for (int s = 0; s < 2; s++)
 	{
@@ -428,7 +319,7 @@ static void hours_part(void)
 	}
 	clear_all(0xff000000);
 	stage_states(1, 3);
-	one_register(1, 8);
+	show_register(&g_def, 1, 8);
 	int seen_x = 0, seen_y = 0;
 	DWORD seen_want = 0;
 	for (int n = 0; n < OLD + NEW * 20; n++)
@@ -477,7 +368,7 @@ static void room_part(void)
 		D3DTexture_UnlockRect(t[i], 0);
 	}
 	stage_states(1, 3);
-	one_register(1, 8);
+	show_register(&g_def, 1, 8);
 	port_vulkan_texture_room_counts(before);
 	for (int frame = 0; frame < FRAMES; frame++)
 	{
@@ -522,7 +413,7 @@ static void fresh_part(void)
 	D3DTexture *t[FRAMES];
 	long wrong = 0;
 	stage_states(1, 3);
-	one_register(1, 8);
+	show_register(&g_def, 1, 8);
 	for (int frame = 0; frame < FRAMES; frame++)
 	{
 		static float const xs[4] = { 0, 1, 1, 0 }, ys[4] = { 0, 0, 1, 1 };
@@ -581,7 +472,7 @@ static void kill_part(void)
 			((DWORD *)((BYTE *)r.pBits + y * r.Pitch))[x] = x >= 32 ? 0xff00ff00u : y < 8 ? 0x01ff0000u : 0x00ff0000u;
 	D3DTexture_UnlockRect(t, 0);
 	D3DDevice_SetTexture(0, t);
-	one_register(1, 8);
+	show_register(&g_def, 1, 8);
 	for (int on = 0; on < 2; on++)
 	{
 		clear_all(0xff102030);
@@ -621,7 +512,7 @@ static void kill_part(void)
 		D3DDevice_SetTextureStageState(s, D3DTSS_MIPFILTER, 0);
 		D3DDevice_SetTextureStageState(s, D3DTSS_ALPHAKILL, 4);
 	}
-	one_register(1 | 1 << 5, 8);
+	show_register(&g_def, 1 | 1 << 5, 8);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 1);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
 	half_clear(0.25f);
@@ -629,7 +520,7 @@ static void kill_part(void)
 	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
 	D3DDevice_SetTextureStageState(1, D3DTSS_ALPHAKILL, 0);
 	D3DDevice_SetTexture(1, NULL);
-	one_register(1, 8);
+	show_register(&g_def, 1, 8);
 	half_clear(0.5f);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	read_back();
@@ -672,12 +563,12 @@ static void full_part(void)
 		D3DTexture_UnlockRect(t[i], 0);
 	}
 	stage_states(1, 3);
-	one_register(1, 8);
+	show_register(&g_def, 1, 8);
 	for (int n = 0; n < TARGETS; n++)
 	{
 		rows_header(&targets[n], 0x12, base + n * SIDE * SIDE * 4, SIDE, SIDE, 0x50001);
 		D3DDevice_SetRenderTarget(&targets[n], NULL);
-		viewport(SIDE, SIDE);
+		set_viewport(0, 0, SIDE, SIDE);
 		D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
 		/* eight textures, a strip each, the next target's the next eight */
 		for (int i = 0; i < 8; i++)
@@ -712,7 +603,6 @@ static void full_part(void)
    and nothing may be asked of the driver any more (the stand-in's report) */
 extern "C" int __cdecl pthread_create(unsigned long *thread, void const *attributes, void *(__cdecl *start)(void *), void *argument);
 extern "C" int __cdecl atexit(void (__cdecl *last)(void));
-extern "C" void __cdecl exit(int status);
 extern "C" void *__cdecl dlopen(char const *name, int flags);
 extern "C" void *__cdecl dlsym(void *library, char const *name);
 static int ends_in;
@@ -814,7 +704,7 @@ static void again_draw(D3DTexture *t, float u, float v, DWORD color, float x, fl
 	D3DDevice_SetTexture(0, t);
 	if (t)
 		stage_states(1, 3);
-	one_register(t ? 1 : 0, t ? 8 : 4);
+	show_register(&g_def, t ? 1 : 0, t ? 8 : 4);
 	D3DDevice_Begin(D3DPT_QUADLIST);
 	for (int i = 0; i < 4; i++)
 	{
@@ -865,7 +755,7 @@ static void again_part(int losses, int opened, int on, int rest)
 		/* a target of its own, drawn anew in this frame */
 		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 		fill(&small, 64, mark);
-		if (!drawn_once && port_vulkan_away())
+		if (!drawn_once && port_vulkan_on_other_card())
 		{
 			fill(&once, 64, 0xff5577aa);
 			drawn_once = 1;
@@ -903,7 +793,7 @@ static void again_part(int losses, int opened, int on, int rest)
 		port_vulkan_loss_counts(counts);
 		if (rest && !from_software && (int)counts[1] < opened && frames < MOST)
 			frames = n + 14;
-		if (rest && (port_vulkan_lost() || port_vulkan_away()))
+		if (rest && (port_vulkan_lost() || port_vulkan_on_other_card()))
 			Sleep(rest);
 		if (counts[0] != last)
 		{
@@ -954,7 +844,7 @@ static void __cdecl count_blank(D3DVBLANKDATA *)
 static void stop_draw(DWORD color, DWORD other)
 {
 	static float const xs[4] = { 10, 60, 60, 10 }, ys[4] = { 10, 10, 60, 60 };
-	one_register(0, 4);
+	show_register(&g_def, 0, 4);
 	g_def.PSFinalCombinerInputsEFG = 0x1400 + other;
 	D3DDevice_SetPixelShaderProgram(&g_def);
 	D3DDevice_Begin(D3DPT_QUADLIST);
@@ -1095,7 +985,7 @@ static void days_part(long before)
 	alarm(90);
 	D3DDevice_SetVerticalBlankCallback(days_blank);
 	/* the pace of the game's frames: a blank each, a late one shown at once */
-	D3DPRESENT_PARAMETERS parameters = present_parameters();
+	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	parameters.FullScreen_PresentationInterval = 1 | D3DPRESENT_INTERVAL_IMMEDIATE;
 	D3DDevice_Reset(&parameters);
 	for (int i = 0; i < 10; i++)
@@ -1252,7 +1142,7 @@ static void work_part(DWORD first_seed, int ops)
 			struct { long x1, y1, x2, y2; } rect;
 			DWORD flags = (deep >= 0 ? next() >> 9 & 3 : 0) | ((next() >> 9 & 3) ? 0xf0 : 0);
 			int part_of = next() >> 9 & 1;
-			viewport(tw, th);
+			set_viewport(0, 0, tw, th);
 			rect.x1 = (next() >> 9) % tw;
 			rect.x2 = rect.x1 + 1 + (next() >> 9) % (tw - rect.x1);
 			rect.y1 = (next() >> 9) % th;
@@ -1278,7 +1168,7 @@ static void work_part(DWORD first_seed, int ops)
 					else
 						second = r;
 				}
-			viewport(tw, th);
+			set_viewport(0, 0, tw, th);
 			for (int s = 0; s < 2; s++)
 			{
 				int r = s ? second : first;

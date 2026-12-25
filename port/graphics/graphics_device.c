@@ -22,13 +22,11 @@ struct port_graphics_state port_graphics;
 
 /* ---- the vertical blank ---- */
 
-/* main_frame_timing_reset hands the device main_vblank_callback (a C call),
-   which counts the blanks in g_counters_storage.current (render_device_count_vblanks) and compares the
-   data's word +4 with the one it saw last, counting the blanks between
-   presented frames. main_time_wait_for_vblank spins on that count, so the
-   game cannot start a frame unless the callback runs. The device's thread
-   calls it once each blank, with +0 the blank's number and +4 the number
-   of frames presented (D3DDevice_Swap). */
+/* main_frame_timing_reset hands the device main_vblank_callback (a C call), which counts the blanks in
+   g_counters_storage.current (render_device_count_vblanks) and compares the data's word +4 with the
+   one it saw last, counting the blanks between presented frames. main_time_wait_for_vblank spins on
+   that count, so the game cannot start a frame unless the callback runs. The device's thread calls it
+   once each blank, with +0 the blank's number and +4 the number of frames presented (D3DDevice_Swap). */
 static pthread_t port_vblank_thread;
 static int port_vblank_running;
 static volatile int port_vblank_stopping;
@@ -46,9 +44,9 @@ static pthread_cond_t port_blank_signal = PTHREAD_COND_INITIALIZER;
 static unsigned long port_blanks = PORT_BLANKS_FROM;
 static unsigned long port_shown_blank = PORT_BLANKS_FROM;
 
-/* what port_host_fault_stack gave the vertical blank's thread
-   (1 an alternate signal stack, 0 none), -1 before the thread first ran;
-   for the tests (port_vblank_fault_stack) */
+/* what port_host_fault_stack gave the vertical blank's thread (1 an alternate
+   signal stack, 0 none), -1 before the thread first ran; for the tests
+   (port_vblank_fault_stack) */
 static volatile int port_vblank_stack = -1;
 
 int port_vblank_fault_stack(void)
@@ -180,8 +178,8 @@ static void *port_vblank_main(void *unused)
 		pthread_cond_broadcast(&port_blank_signal);
 		pthread_mutex_unlock(&port_blank_lock);
 		given = port_stop_blank(period);
-		port_vblank_data.port_unused00++;
-		port_vblank_data.port_value04 = (DWORD)port_graphics.swaps;
+		port_vblank_data.port_vblanks++;
+		port_vblank_data.port_swaps = (DWORD)port_graphics.swaps;
 		callback = port_vblank_callback;
 		if (callback && given && !port_vblank_stopping)
 #ifdef PORT_APP
@@ -332,12 +330,11 @@ static int port_frame_buffers_create(D3DPRESENT_PARAMETERS const *parameters)
 
 /* Direct3D_CreateDevice(adapter, type, window, flags, parameters, device):
    render_device_create_basic and render_device_configure (when g_render_device is null) pass the
-   presentation block and g_render_device's address, and test only that it is no
-   longer null; then the game writes through D3D__pDevice (the same
-   object) and gets the frame buffers. So: the device object, its push
-   buffer and its frame buffers, the device's address in both places, and
-   null in *device when any of them cannot be made. A second creation
-   without a release gives the same device, its frame buffers made again. */
+   presentation block and g_render_device's address, and test only that it is no longer null;
+   then the game writes through D3D__pDevice (the same object) and gets the frame buffers. So:
+   the device object, its push buffer and its frame buffers, the device's address in both places,
+   and null in *device when any of them cannot be made. A second creation without a release gives
+   the same device, its frame buffers made again. */
 PORT_GFX_EXPORT(Direct3D_CreateDevice, "_Direct3D_CreateDevice@24");
 void WINAPI port_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void *window, DWORD flags,
 	D3DPRESENT_PARAMETERS *parameters, PORT_ADDRESS(struct D3DDevice *) *device)
@@ -601,9 +598,9 @@ void WINAPI port_D3DDevice_PersistDisplay(void)
 	port_graphics.persist_requests++;
 }
 
-/* D3DDevice_SetFlickerFilter(filter) and D3DDevice_SetSoftDisplayFilter
-   (enable): back_buffer_swap when the settings change (g_runtime_device_configuration.quality, 0 to 5,
-   and g_runtime_device_configuration.extra's byte). Kept. */
+/* D3DDevice_SetFlickerFilter(filter) and D3DDevice_SetSoftDisplayFilter (enable): back_buffer_swap
+   when the settings change (g_runtime_device_configuration.quality, 0 to 5, and
+   g_runtime_device_configuration.extra's byte). Kept. */
 PORT_GFX_EXPORT(D3DDevice_SetFlickerFilter, "_D3DDevice_SetFlickerFilter@4");
 void WINAPI port_D3DDevice_SetFlickerFilter(DWORD filter)
 {
@@ -685,8 +682,8 @@ struct D3DSurface *WINAPI port_D3DDevice_GetBackBuffer2(int index)
 }
 
 /* D3DDevice_GetDepthStencilSurface(out): frame_buffers_create into g_frame_buffer_depth_surface
-   (tested for null, its data word copied into three views) and
-   back_buffer_swap; both release it. */
+   (tested for null, its data word copied into three views) and back_buffer_swap; both release
+   it. */
 PORT_GFX_EXPORT(D3DDevice_GetDepthStencilSurface, "_D3DDevice_GetDepthStencilSurface@4");
 void WINAPI port_D3DDevice_GetDepthStencilSurface(PORT_ADDRESS(struct D3DSurface *) *out)
 {
@@ -716,9 +713,9 @@ void WINAPI port_D3DDevice_SetRenderTargetFast(struct D3DSurface *target, struct
 	port_D3DDevice_SetRenderTarget(target, depth);
 }
 
-/* D3DDevice_GetViewport(out) and D3DDevice_SetViewport(viewport):
-   render_target_clear_full_screen saves the viewport, sets its own and sets the saved
-   one back; surface_select_with_viewport sets one from the target's description. Six words each way. */
+/* D3DDevice_GetViewport(out) and D3DDevice_SetViewport(viewport): render_target_clear_full_screen saves
+   the viewport, sets its own and sets the saved one back; surface_select_with_viewport sets one from
+   the target's description. Six words each way. */
 PORT_GFX_EXPORT(D3DDevice_GetViewport, "_D3DDevice_GetViewport@4");
 void WINAPI port_D3DDevice_GetViewport(D3DVIEWPORT8 *viewport)
 {
@@ -734,18 +731,16 @@ void WINAPI port_D3DDevice_SetViewport(D3DVIEWPORT8 const *viewport)
 		port_graphics.viewport = *viewport;
 }
 
-/* D3DDevice_Clear(count, rectangles, flags, colour, z, stencil): five game
-   files clear the target before drawing (seven calls); every one passes
-   count 0 and no rectangles, and nothing is returned. The colour part
-   (flags 0xf0, or some of its four bits) fills the render target's
-   viewport rectangle with the colour word (graphics_target.c says where
-   the game's code shows each of these): in the target's memory, or on the
-   drawing backend's image when it is on. The depth and stencil parts
-   (flags 1 and 2: 0xf3 with depth 1.0 and stencil 0 from depth_range_apply_parameters
-   and visible_entries_queue_marked_parts, render_target_clear's caller's depth and stencil)
-   clear the same rectangle of the depth target (format 0x2a: a 24-bit
-   depth above an 8-bit stencil), each part alone keeping the other, in
-   its memory or on the backend's depth and stencil image. */
+/* D3DDevice_Clear(count, rectangles, flags, colour, z, stencil): five game files clear the
+   target before drawing (seven calls); every one passes count 0 and no rectangles, and
+   nothing is returned. The colour part (flags 0xf0, or some of its four bits) fills the
+   render target's viewport rectangle with the colour word (graphics_target.c says where the
+   game's code shows each of these): in the target's memory, or on the drawing backend's
+   image when it is on. The depth and stencil parts (flags 1 and 2: 0xf3 with depth 1.0 and
+   stencil 0 from depth_range_apply_parameters and visible_entries_queue_marked_parts,
+   render_target_clear's caller's depth and stencil) clear the same rectangle of the depth
+   target (format 0x2a: a 24-bit depth above an 8-bit stencil), each part alone keeping the
+   other, in its memory or on the backend's depth and stencil image. */
 PORT_GFX_EXPORT(D3DDevice_Clear, "_D3DDevice_Clear@24");
 void WINAPI port_D3DDevice_Clear(DWORD count, void const *rectangles, DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 {

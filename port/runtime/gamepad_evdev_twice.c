@@ -1,0 +1,177 @@
+/* port/runtime/gamepad_evdev_twice.c: one gamepad on Linux that is there twice,
+   as itself and as a device that a program made, as Steam does. The copy is
+   told by its presses, which come right after the real pad's, and has no port. A
+   program's pad whose presses are its own plays like any other. */
+
+#define _GNU_SOURCE
+#include <stdio.h>
+
+#include "gamepad_evdev.h"
+#include "monotonic.h"
+
+/* a copy's press comes so long after the pad's at most, and so long before
+   it, in nanoseconds */
+#define PORT_EVDEV_COPY_AFTER 150000000ull
+#define PORT_EVDEV_COPY_BEFORE 40000000ull
+#define PORT_EVDEV_COPY_SHARES 12 /* so many presses shared in a row, */
+#define PORT_EVDEV_COPY_SPREAD 40000000ll /* whose distances differ by no more: a copy */
+
+/* what is down, a bit each: the digital buttons, the analog ones past a
+   quarter, and the sticks past half way to each side */
+#define PORT_EVDEV_BUTTONS 0x00ffffffu
+unsigned port_evdev_down(const struct port_evdev_pad *pad)
+{
+	unsigned short buttons;
+	unsigned char analog[PORT_ANALOG_COUNT];
+	short sticks[4];
+	unsigned down;
+	int i;
+	port_evdev_state(pad, &buttons, analog, sticks);
+	down = buttons;
+	for (i = 0; i < 8; i++)
+		down |= analog[i] > 0x40 ? 0x10000u << i : 0;
+	for (i = 0; i < 4; i++)
+		down |= sticks[i] > 0x4000 ? 0x1000000u << i : sticks[i] < -0x4000 ? 0x10000000u << i : 0;
+	return down;
+}
+
+/* a port for a pad that has none; with the lock. A program's pad takes that
+   of a real one which has never said anything there */
+static void port_evdev_play(struct port_evdev_pad *pad)
+{
+	int i, silent = -1;
+	for (i = 0; i < PORT_EVDEV_MAX && pad->is_virtual; i++)
+	{
+		const struct port_evdev_pad *other = &port_evdev_pads[i];
+		if (other->fd >= 0 && !other->is_virtual && other->port >= 0 && other->port < PORT_EVDEV_PORTS && !port_evdev_last[other->port].spoke &&
+			(silent < 0 || other->port < port_evdev_pads[silent].port))
+			silent = i;
+	}
+	if (silent >= 0)
+	{
+		pad->port = port_evdev_pads[silent].port;
+		port_gamepad_disconnect(pad->port);
+		port_evdev_put(&port_evdev_pads[silent], -1);
+		if (port_gamepad_claim_port(pad->port) != pad->port)
+			pad->port = -1;
+		else
+			port_evdev_remember(pad->port, port_evdev_who(pad));
+	}
+	if (pad->port < 0)
+		port_evdev_put(pad, port_evdev_claim(port_evdev_who(pad)));
+	if (pad->port < 0)
+		return;
+	port_gamepad_device(pad->port);
+	port_evdev_publish(pad);
+	fprintf(stderr, "port runtime: gamepads: the gamepad %04x:%04x plays in port %d now%s\n", pad->who.id.vendor, pad->who.id.product,
+		pad->port + 1, silent >= 0 ? ", in the place of one that has said nothing" : "");
+}
+
+/* whether a program's press at WHEN is a real pad's at THEIRS too */
+static int port_evdev_shared(uint64_t when, uint64_t theirs)
+{
+	return theirs && theirs <= when + PORT_EVDEV_COPY_BEFORE && theirs + PORT_EVDEV_COPY_AFTER >= when;
+}
+
+/* a press of a program's pad that the real PAD had too, so long before it;
+   with the lock */
+static void port_evdev_share(struct port_evdev_pad *copy, struct port_evdev_pad *pad, long long after)
+{
+	const int port = copy->port;
+	copy->pressed = 0;
+	if (port < 0)
+		return;
+	if (!copy->shares || after < copy->least)
+		copy->least = after;
+	if (!copy->shares || after > copy->most)
+		copy->most = after;
+	copy->shares++;
+	if (copy->most - copy->least > PORT_EVDEV_COPY_SPREAD)
+	{
+		copy->shares = 1;
+		copy->least = copy->most = after;
+	}
+	if (copy->shares < PORT_EVDEV_COPY_SHARES)
+		return;
+	copy->shares = 0;
+	copy->port = -1;
+	port_gamepad_disconnect(port);
+	port_gamepad_disconnect(pad->port);
+	port_evdev_put(pad, port_gamepad_claim_port(port));
+	if (pad->port >= 0 && pad->port < PORT_EVDEV_PORTS)
+	{
+		port_evdev_remember(port, port_evdev_who(pad));
+		port_evdev_last[port].spoke = 1;
+		port_gamepad_device(port);
+		port_evdev_publish(pad);
+	}
+	fprintf(stderr, "port runtime: gamepads: the gamepad %04x:%04x, which a program shows, is the gamepad %04x:%04x; that one plays "
+		"in port %d now\n", copy->who.id.vendor, copy->who.id.product, pad->who.id.vendor, pad->who.id.product, port + 1);
+}
+
+/* looks at what a report has pressed; with the lock */
+void port_evdev_look(struct port_evdev_pad *pad)
+{
+	const unsigned down = port_evdev_down(pad), fresh = down & ~pad->down;
+	uint64_t when = pad->when;
+	struct port_evdev_pad *other;
+	int i;
+	pad->down = down;
+	if (!fresh || pad->apart || port_evdev_lone_half(pad))
+		return;
+	if (!when)
+		when = port_monotonic_ns();
+	if (!pad->is_virtual)
+	{
+		pad->stirred[pad->stirs++ % PORT_EVDEV_STIRS] = when;
+		for (other = port_evdev_pads; other < port_evdev_pads + PORT_EVDEV_MAX; other++)
+			if (other->fd >= 0 && other->pressed && port_evdev_shared(other->pressed, when))
+				port_evdev_share(other, pad, (long long)(other->pressed - when));
+		if (pad->port < 0)
+			port_evdev_play(pad);
+		return;
+	}
+	if (!(fresh & PORT_EVDEV_BUTTONS))
+		return;
+	pad->used = 1;
+	for (other = port_evdev_pads; other < port_evdev_pads + PORT_EVDEV_MAX; other++)
+	{
+		for (i = 0; other->fd >= 0 && !other->is_virtual && i < PORT_EVDEV_STIRS; i++)
+		{
+			if (port_evdev_shared(when, other->stirred[i]))
+			{
+				port_evdev_share(pad, other, (long long)(when - other->stirred[i]));
+				return;
+			}
+		}
+	}
+	if (!pad->pressed)
+		pad->pressed = when;
+}
+
+/* the presses of programs' pads that no real pad has shared in time; whether
+   one is still looked at; with the lock */
+int port_evdev_settle(void)
+{
+	uint64_t now = port_monotonic_ns();
+	int i, real = 0, looked_at = 0;
+	for (i = 0; i < PORT_EVDEV_MAX; i++)
+		real |= port_evdev_pads[i].fd >= 0 && !port_evdev_pads[i].is_virtual;
+	for (i = 0; i < PORT_EVDEV_MAX; i++)
+	{
+		struct port_evdev_pad *pad = &port_evdev_pads[i];
+		if (pad->fd < 0 || !pad->pressed)
+			continue;
+		if (now < pad->pressed + PORT_EVDEV_COPY_AFTER)
+		{
+			looked_at = 1;
+			continue;
+		}
+		pad->pressed = 0;
+		pad->shares = 0;
+		pad->apart = real; /* (with none there it may be the copy of one that sleeps) */
+		if (pad->port < 0)
+			port_evdev_play(pad);
+	}
+	return looked_at;
+}

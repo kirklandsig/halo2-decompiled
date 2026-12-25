@@ -2,7 +2,7 @@
 
 /* the one sampler every stage has: the nearest texel, the edges clamped. The shaders fetch each
    texel whole and do the filter, the address modes and the border colour themselves
-   (graphics_shader.c). VK_NULL_HANDLE when the driver made none */
+   (graphics_shader_texture.c). VK_NULL_HANDLE when the driver made none */
 static VkSampler port_vk_sampler(void)
 {
 	VkSamplerCreateInfo info;

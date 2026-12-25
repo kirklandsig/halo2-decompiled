@@ -24,86 +24,18 @@
 
    Each check prints a line of test.h's. */
 
-#include "test.h"
+#include "test_drawing.h"
 
-extern "C" void *__cdecl memset(void *block, int value, unsigned int size);
-extern "C" int __cdecl strcmp(const char *a, const char *b);
-extern "C" int __cdecl fflush(void *file);
-extern "C" void __cdecl _exit(int status);
 /* graphics_passed.c, for this test: a render state's (stage below 0) or a
    stage state's sets by kind (done, same, value, over) and the draws under
    a value of the last two; and the draws, clears, draws with no pixel
    program, of them with a texture on stage 0, draws with a compare word and
    clears with a bit the clear does not know */
-extern "C" void __cdecl port_passed_counts_of(int stage, DWORD state, unsigned long counts[5]);
-extern "C" void __cdecl port_passed_totals(unsigned long counts[6]);
-extern "C" void __cdecl port_passed_others(unsigned long counts[3]);
 /* the draws that read a state before its first set */
-extern "C" unsigned long __cdecl port_passed_unset_of(int stage, DWORD state);
-/* the draws with fog on that read the fog register, and of them those whose
-   vertex program wrote no fog output */
-extern "C" void __cdecl port_passed_fog(unsigned long counts[2]);
-
 enum
 {
 	WIDTH = 640, HEIGHT = 480
 };
-
-static D3DPRESENT_PARAMETERS present_parameters(void)
-{
-	D3DPRESENT_PARAMETERS parameters;
-	memset(&parameters, 0, sizeof(parameters));
-	parameters.FullScreen_RefreshRateInHz = 60;
-	parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-	parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-	parameters.EnableAutoDepthStencil = true;
-	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
-	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-	parameters.BackBufferWidth = WIDTH;
-	parameters.BackBufferHeight = HEIGHT;
-	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-	return parameters;
-}
-
-/* faults_test.cpp's program: the place from register 0 as a window place,
-   the colour from register 9, register 2 to the first stage's coordinates */
-static void use_own_program(void)
-{
-	static DWORD own[1 + 4 * 5];
-	DWORD *words = own + 1;
-	float constants[48];
-	own[0] = 5u << 16;
-	words[0] = 0;
-	words[1] = (1u << 21) | (2u << 9) | 0x1bu;
-	words[2] = 2u << 26;
-	words[3] = (0xfu << 12) | (1u << 11) | (9u << 3);
-	words += 4;
-	words[0] = 0;
-	words[1] = (1u << 21) | (9u << 9) | 0x1bu;
-	words[2] = 2u << 26;
-	words[3] = (0xfu << 12) | (1u << 11) | (3u << 3);
-	words[4] = 0;
-	words[5] = (1u << 21) | (0u << 9) | 0x1bu;
-	words[6] = 2u << 26;
-	words[7] = (0xfu << 24) | (12u << 20);
-	words[8] = 0;
-	words[9] = (3u << 25) | (2u << 21) | (10u << 13) | 0x1bu;
-	words[10] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
-	words[11] = (1u << 28) | (1u << 16) | (0xeu << 12) | (1u << 11) | (0u << 3);
-	words[12] = 0;
-	words[13] = (4u << 21) | (11u << 13) | 0x1bu;
-	words[14] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17) | (0x1bu << 2);
-	words[15] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
-	D3DDevice_LoadVertexShaderProgram(own, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
-	memset(constants, 0, sizeof(constants));
-	constants[40] = WIDTH * 0.5f;
-	constants[41] = HEIGHT * -0.5f;
-	constants[42] = 16777215.0f;
-	constants[44] = WIDTH * 0.5f + 0.5f;
-	constants[45] = HEIGHT * 0.5f + 0.5f;
-	D3DDevice_SetVertexShaderConstant(-96, constants, 12);
-}
 
 static void corner(float x, float y, DWORD color, float u, float v)
 {
@@ -188,7 +120,7 @@ int main(int count, char **words)
 {
 	int stop = count > 1 && !strcmp(words[1], "stop");
 	int on = stop || (count > 1 && !strcmp(words[1], "on"));
-	D3DPRESENT_PARAMETERS parameters = present_parameters();
+	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
 	D3DTexture *texture;
 	D3DLOCKED_RECT r;
@@ -203,7 +135,8 @@ int main(int count, char **words)
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_GetDepthStencilSurface(&depth);
 	D3DDevice_SetRenderTarget(back, depth);
-	use_own_program();
+	load_own_program(texture_program, 1);
+	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	D3DDevice_SetViewport(&whole);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);

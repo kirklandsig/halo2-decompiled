@@ -50,6 +50,16 @@ struct voice_settings {
 #include <string.h>
 #include "output.h"
 #include "../compat/symbol_names.h"
+#ifdef __APPLE__
+#include "../macos/sound/game_calls.h"
+#define PORT_CALL_SLOT(name) name##_slot /* PORT_MAC_SLOT makes it */
+#else
+/* what the Mac needs where the game keeps 4 bytes of a longer address (game_calls.h there), and no other system does:
+   an object that the game hands back, for a comparison, and a method for the game's table */
+#define PORT_MAC_OBJECT(object) (object)
+#define PORT_MAC_SLOT(result, name, parameters, arguments)
+#define PORT_CALL_SLOT(name) name
+#endif
 
 /* The object files from the eight sound callers supply the suffix on each
    export. Redeclaring the header's type also checks the C definition. */

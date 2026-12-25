@@ -1,6 +1,6 @@
 /* port/graphics/graphics_stages.h: what the files of the software drawing
-   share with each other and with no one else (graphics.h has what the rest of
-   the port calls):
+   share with each other and with no one else (graphics_raster.h and
+   graphics_pixel.h have what the rest of the device calls):
 
      graphics_triangles.c   a draw's vertices become triangles
      graphics_planes.c      a triangle's numbers before any of its pixels
@@ -262,8 +262,8 @@ unsigned port_pixel_plan_alike(struct port_pixel_plan const *plan);
 int port_pixel_plan_points(struct port_pixel_plan const *plan);
 /* a span's levels of detail at once: each pixel's inputs kept as it comes,
    then the span's levels worked out together and its textures read */
-void port_pixel_plan_span_wait(struct port_pixel_plan *plan, unsigned band, unsigned lane, float const diffuse[4],
-	float const specular[4], float const texture[4][4], float fog);
+void port_pixel_plan_span_wait(unsigned band, unsigned lane, float const diffuse[4], float const specular[4],
+	float const texture[4][4], float fog);
 void port_pixel_plan_span_lods(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_pixel_state *state, struct port_lod_planes const *planes, long const columns[], long row);
 

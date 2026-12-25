@@ -2,40 +2,30 @@
    HALO2_PORT_DRAW_FRAMES asks for fewer: in a long run nobody looks at, most of the main thread's time went to
    the host's driver, for pictures that were thrown away.
 
-   HALO2_PORT_DRAW_FRAMES: unset or 1, every frame; a whole number N, one
-   frame in N; a number with an s after it (10s, 0.5s), one frame every so
-   many seconds. In a frame left out the game runs as it always does (its
-   code, its vertex data, its push words, the states it sets, the pace of
-   its presents), and the device passes over the draws and the clears
-   (graphics_draw.c, graphics_target.c): no vertex goes through its
-   program and nothing goes to the host's driver. The frames that are
-   drawn are drawn whole, and the frame file and the window get those
-   alone. The first frame is drawn, and the one HALO2_PORT_FRAME_NUMBER
-   names.
+   HALO2_PORT_DRAW_FRAMES: unset or 1, every frame; a whole number N, one frame in N; a number with an s after
+   it (10s, 0.5s), one frame every so many seconds. In a frame left out the game runs as it always does (its
+   code, its vertex data, its push words, the states it sets, the pace of its presents), and the device passes
+   over the draws and the clears (graphics_draw.c, graphics_target.c): no vertex goes through its program and
+   nothing goes to the host's driver. The frames that are drawn are drawn whole, and the frame file and the
+   window get those alone. The first frame is drawn, and the one HALO2_PORT_FRAME_NUMBER names.
 
-   Two frames that are drawn lie an odd number of presents apart (an even
-   N is taken as N + 1). The back and front buffers' memory change places
-   at every present (graphics_device.c's port_flip), and the game knows
-   which is which by the parity of its own frame count (texture_stage_bind_render_target),
-   from which it also reads "the last frame" as a texture. An odd number
-   apart, that memory holds the last frame that was drawn; an even number
-   apart it would be a buffer nothing was ever drawn into.
+   Two frames that are drawn lie an odd number of presents apart (an even N is taken as N + 1). The back and
+   front buffers' memory change places at every present (graphics_device.c's port_flip), and the game knows
+   which is which by the parity of its own frame count (texture_stage_bind_render_target), from which it also
+   reads "the last frame" as a texture. An odd number apart, that memory holds the last frame that was drawn;
+   an even number apart it would be a buffer nothing was ever drawn into.
 
-   A picture the game makes in one frame and reads in a later one is made
-   in a frame left out too (graphics_target.c's port_target_passed: the
-   swizzled targets, and any other but the frame's own that the last two
-   drawn frames did not draw into; neither in frame after frame, as what the
-   game asks for in every frame it draws anew before it reads it). What such
-   frames draw goes to the host device at their own presents.
+   A picture the game makes in one frame and reads in a later one is made in a frame left out too
+   (graphics_target.c's port_target_passed: the swizzled targets, and any other but the frame's own that the
+   last two drawn frames did not draw into; neither in frame after frame, as what the game asks for in every
+   frame it draws anew before it reads it). What such frames draw goes to the host device at their own
+   presents.
 
-   The game's rules never see any of this. The one answer the game takes
-   back from its drawing is a visibility test's pixel count, and it has two
-   uses, both of them pictures: the brightness of a lens flare
-   (visibility_slots_read_results), and whether the water is drawn at all (water_test_visibility,
-   called by water_render). graphics_visibility.c answers a test of a frame
-   left out with the last count known for the same slot, the water's never
-   with 0, and does not wait for the host's driver while frames are left
-   out. */
+   The game's rules never see any of this. The one answer the game takes back from its drawing is a visibility
+   test's pixel count, and it has two uses, both of them pictures: the brightness of a lens flare
+   (visibility_slots_read_results), and whether the water is drawn at all (water_test_visibility, called by
+   water_render). graphics_visibility.c answers a test of a frame left out with the last count known for the
+   same slot, the water's never with 0, and does not wait for the host's driver while frames are left out. */
 
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -136,7 +126,7 @@ void port_frames_next(void)
 	port_frame_left_out = !drawn;
 }
 
-/* whether a visibility test's read waits for its count (graphics.h) */
+/* whether a visibility test's read waits for its count (graphics_frames.h) */
 int port_frames_visibility_waits(void)
 {
 	if (port_frames_mode < 0)

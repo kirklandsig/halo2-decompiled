@@ -1,22 +1,15 @@
-# A kept way for run.py --level-way: the campaign's fifth level (the one with
-# 117 trigger volumes), given beside level-way.txt and level-way-2.txt.
+# A way file for run.py --level-way: the campaign's fifth level (the one with 117 trigger volumes).
 
 level 117
 
-# the places below are the world's own coordinates (a frame at its origin),
-# each a unit's centre as units stood at it or passed it
+# the places below are the world's own coordinates (a frame at its origin), each a unit's centre
 start 0 0 0 0
 
-# the volumes the level's story leads through, by its scripts' own first
-# waits. 81 first, by the first script that waits: a run sent
-# straight to 3 was held at its first place by the two vehicles beside the
-# start. s1 is the change to the level's second structure, by volume 0. After
-# 20 the scripts wait for either of 21 and 90: 21's box is in the air over the
-# road, and the run that went for it searched under it, so 90 is the goal.
-# Volume 100, which the scripts wait for too, is no goal:
-# that wait ends in a value that is never true, and a run stood for it
-# to its end. 14, 15, 78 and 79 are asked for on the bridge too; the
-# runs went on without them
+# the volumes the level's story leads through, by its scripts' own first waits. 81 comes before 3, whose straight way
+# is held by the two vehicles beside the start. s1 is the change to the level's second structure, by volume 0. After
+# 20 the scripts wait for either of 21 and 90: 21's box is in the air over the road, so 90 is the goal. Volume 100,
+# which the scripts wait for too, is no goal: that wait ends in a value that is never true. Nor are 14, 15, 78 and 79,
+# which are asked for on the bridge: the level goes on without them
 goals 81 3 4 5 6 7 8 9 11 13 16 17 73 71 69 70 s1 20 90 24 25 104 31 33 61 89 85
 
 # the other ways are planned as the run goes. These three are here because
@@ -51,10 +44,8 @@ way 0  244.1 226.7 -13.8  242.3 227.5 -13.8  240.7 228.5 -13.5  240.3 228.9 -13.
 way 0  239.3 228.3 -12.6  238.3 226.7 -12.6  237.1 225.3 -12.3  236.1 224.7 -12.3
 way 0  235.1 224.2 -12.1
 
-# from 20 down to 90, by the planner's way over the level's own floors, 2.3 longer
-# than its shortest: by a rifle with 60 rounds, a long-range weapon with 24 and
-# three grenades that the level lays out before the road (units came to it with
-# next to no rounds)
+# from 20 down to 90, 2.3 longer than the shortest way: by a rifle with 60 rounds, a long-range weapon with 24 and
+# three grenades that the level lays out before the road, for a unit comes to it with next to no rounds
 way 90  234.5 219.3 -11.1  234.5 217.1 -10.6  234.5 215.1 -10.1
 way 90  234.5 213.3 -10.1  233.9 211.3 -10.5  233.9 209.3 -11.5
 way 90  233.9 207.3 -12.4  233.5 206.3 -12.6  231.7 206.1 -12.6  229.7 206.1 -12.6
@@ -66,13 +57,12 @@ way 90  212.3 187.1 -16.0  211.3 185.5 -16.0  210.5 183.7 -16.0  210.1 181.9 -15
 way 90  210.1 179.9 -16.0  210.1 177.9 -16.0  210.1 175.9 -16.0  210.1 173.9 -16.1
 way 90  210.1 171.9 -16.3  210.1 169.9 -16.3  210.1 167.9 -16.3
 
-# the road from 90 to 24, by the planner's way, round two loose things at (219.8 155.5).
-# The yard from x 240 to 263 is in the sight of a group that stands in the passage behind it, at
-# (265 141), and of two vehicles before that; a unit that walked it had no shield left at the passage and
-# was shot from behind in it. Of the yard's floor only the corner at (244 155.5) is out of the group's
-# sight, by the level's own mesh, and past the passage the room's sides are: so the unit stands in the
-# corner until its shield is whole, crosses with the stick kept over, and stands again past the passage.
-# The two vehicles that stand empty by the shore, at (226.6 174) and (214.2 175.3), are fixed guns
+# the road from 90 to 24, round two loose things at (219.8 155.5). The yard from x 240 to 263 is in the sight of a
+# group that stands in the passage behind it, at (265 141), and of two vehicles before that. Of the yard's floor only
+# the corner at (244 155.5) is out of the group's sight, by the level's own mesh, and past the passage the room's
+# sides are: so the unit stands in the corner until its shield is whole, crosses with the stick kept over, and stands
+# again past the passage. The two vehicles that stand empty by the shore, at (226.6 174) and (214.2 175.3), are fixed
+# guns
 run 24
 dash 24
 rest 24  244.1 155.5 -19.0
@@ -93,12 +83,9 @@ way 24  280.1 147.5 -19.8
 way 24  281.9 147.1 -19.9  283.3 145.9 -19.9  284.1 144.3 -19.9  284.7 142.9 -19.9
 way 24  284.5 141.1 -19.9
 
-# after 104 script 316 waits twice for a squad's end, for 3,600 and 1,800 steps
-# of the game at most, and only then is 31 asked for. The door before 31 is
-# shut till then: a unit that went after the squad, and one that waited at the door,
-# were lost to what drives on the road. So back at once by the road it came,
-# where no enemy was met, to beside volume 25; 27 is no goal, its number only
-# names the way
+# after 104 script 316 waits twice for a squad's end, for 3,600 and 1,800 steps of the game at most, and only then is
+# 31 asked for. The door before 31 is shut till then, and what drives on the road shoots whoever waits there: so back
+# at once by the road it came, where no enemy is, to beside volume 25; 27 is no goal, its number only names the way
 run 27
 onward 104 27 0
 way 27  354.4 93.4 -16.5  352.1 93.5 -16.4  350.1 93.5 -16.4  348.1 93.5 -16.6
@@ -112,8 +99,7 @@ way 27  322.1 118.5 -17.6  320.7 119.9 -17.9  319.3 121.3 -18.1  317.9 122.7 -18
 way 27  316.5 124.1 -19.0  315.1 125.3 -19.6  313.3 126.1 -19.8  311.5 126.9 -19.9
 way 27  309.7 127.7 -20.0  308.1 128.5 -19.6  306.3 129.3 -19.6
 
-# then from 104 to 31, up in the building at the road's end, as the planner
-# gives it; the door is at (399 81)
+# then from 104 to 31, up in the building at the road's end; the door is at (399 81)
 run 31
 way 31  354.7 93.4 -16.5  356.7 93.5 -16.4  358.5 92.7 -16.4  360.5 92.7 -16.4
 way 31  362.3 92.5 -16.4  364.3 92.5 -16.4  366.3 92.5 -16.4  368.3 92.5 -16.4
@@ -125,9 +111,8 @@ way 31  397.9 82.7 -16.4  399.3 81.3 -16.4  401.1 80.5 -15.9  401.3 79.9 -15.9
 way 31  401.3 77.9 -15.9  402.1 77.3 -15.8  404.1 77.3 -14.8  405.7 77.5 -14.2
 way 31  406.1 78.9 -13.8  406.1 80.7 -12.9
 
-# up the ramp inside the building to 61, as the first unit's search found it.
-# The planner's way turns off the ramp a place too early, at (393.7 76.1), where
-# a wall still stands: four of its ways in a row ended there
+# up the ramp inside the building to 61. A planned way turns off the ramp a place too early, at (393.7 76.1), where a
+# wall still stands
 run 61
 way 61  392.6 81.7 -10.8  393.6 79.8 -10.8  393.7 78.0 -10.0  393.7 76.5 -9.3
 way 61  393.7 75.4 -9.2  395.8 75.3 -9.1  398.0 75.3 -8.9  400.1 75.3 -8.6
@@ -155,12 +140,10 @@ way 89  430.5 57.5 -5.2  430.5 55.5 -5.2  430.5 53.5 -5.2  430.5 51.5 -5.2
 way 89  430.5 49.5 -5.2  430.5 47.5 -5.2  430.5 45.5 -5.2  430.5 43.5 -5.2
 way 89  430.5 41.5 -5.2  430.5 39.3 -5.2
 
-# after 89 the object goes on for 40 s and stands for good at (485 2). From 89
-# along the gallery, round the crate at (431.9 19), to the ledge above the object's
-# deck, and from its far edge a leap down to the object's sloped roof, 1.9 lower,
-# and off its low side onto the deck, where the box is. The ledge
-# begins at x 480: seven units that left the gallery at 479.2 to 479.5 fell past
-# its side, most onto a part of the object from which no jump reached the deck
+# after 89 the object goes on for 40 s and stands for good at (485 2). From 89 along the gallery, round the crate at
+# (431.9 19), to the ledge above the object's deck, and from its far edge a leap down to the object's sloped roof, 1.9
+# lower, and off its low side onto the deck, where the box is. The ledge begins at x 480: a unit that leaves the
+# gallery before it falls past its side
 run 85
 avoid 85  431.9 19.0 1.2
 way 85  430.5 39.3 -5.2  430.3 36.5 -5.2  429.8 34.3 -5.2  431.0 34.3 -5.2  431.5 33.1 -5.2  431.5 31.1 -5.2

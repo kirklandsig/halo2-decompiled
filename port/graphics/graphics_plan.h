@@ -185,12 +185,6 @@ static inline int port_compare(DWORD function, DWORD value, DWORD reference)
 	}
 }
 
-/* the reads a pixel of the sampler's takes at most: 1 for any other filter */
-static inline DWORD port_sampler_most(struct port_sampler const *s)
-{
-	return s->kind != PORT_TEXEL_DEPTH24 && s->shadow_function > 1 ? s->shadow_function : 1;
-}
-
 /* a stage whose reads give the same texels at every level of detail (no
    level but the first is read, and one filter serves near and far): no
    level is worked out for it where that takes time, so no path counts it
@@ -227,8 +221,7 @@ float port_lookup_lod_with(struct port_pixel_state const *state, DWORD stage, DW
 void port_dot_vector(float const texel[4], DWORD mapping, float out[3]);
 void port_pixel_push(DWORD stage, float const texture[4], float const texel[4], float place[2]);
 
-#define PORT_SPREAD_MOST 4
-extern float const port_spread_at[PORT_SPREAD_MOST][8], port_spread_over[8];
+extern float const port_spread_at[PORT_SPREAD_READS][8], port_spread_over[8];
 extern float const port_scale_bias[8], port_scale_factor[8];
 
 /* the registers a program reads and writes, four parts each (red, green,

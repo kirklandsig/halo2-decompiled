@@ -1,0 +1,235 @@
+"""port/winplay/player/aim.py: the aim at one enemy by the game's own rule for the look stick (look.py).
+
+Both axes turn at once. At each read of the view the push is made again, for where the enemy will be as it ends, less what
+the push before still turns: what waited of that one in the script is dropped. The trigger goes on meanwhile, held or pulled.
+How long a step takes to be made, and how much the game's aim help slows the view near an enemy, are learnt as it goes. Where
+the rule's settings are not read, or the pad cannot drop a waiting step, the fight aims by one push at a time (fight.py)."""
+
+import math
+
+from winplay.geometry import angles, bearing, distance, flat, off
+from winplay.player.common import (
+    LEVEL_FIGHT_SHIELD, LEVEL_PULL_EVERY, LEVEL_PULL_TICKS, LEVEL_THROW_FAR, LOOK_AT_NOW, LOOK_LEAST)
+from winplay.player.look import LookRule
+from winplay.player.pushes import toward
+
+LOOK_LAG = 0.12                 # seconds from the aim's steps to the runtime's making of them, until that is learnt
+LOOK_RULE_KEPT = 20.0           # seconds the settings read stand for
+LOOK_CONE = 8.0                 # degrees round the enemy in which the game's aim help slows the view
+LOOK_WIDE, LOOK_HIGH, LOOK_OVER = 0.25, 0.3, 1.5    # on the enemy: so far beside or above its middle, and degrees more
+LOOK_SOON = 0.3                 # a push that ends within this many seconds has the trigger held from its end on
+LOOK_LET_GO = 1.5               # a held trigger is let go for one read after so long: a weapon that charges fires then
+LOOK_TOLD = 1.0                 # seconds between two rows of the report about it
+PULL_QUICK = 8                  # one pull in so many ticks for a weapon that fires at each
+PULLS_AHEAD = 3                 # the pulls written ahead
+ENEMY_FAST = 8.0                # an enemy's step quicker than this is none: it is another place of its
+# where the player looks (the turn and the up-down angle, in radians), of the first player's control record: the stick moves it
+# at each of the game's steps, while the camera follows with a frame that is drawn, and looks some degrees higher
+LOOK_FACING = "g_player_control_globals->0x24:f32x2"
+# a grenade goes at an enemy with much of its shield, or with another by it, no nearer than this (on board: DECK) and with no
+# unit at peace by it; so many a fight, so many seconds apart
+THROWS, THROW_EVERY = 3, 5.0
+THROW_NEAR, THROW_DECK, THROW_CROWD, THROW_ALLY = 2.8, 4.5, 2.0, 3.0
+
+
+class Aim:
+    """The aim by the look rule, and the trigger that goes with it."""
+
+    def fresh(self):
+        self.rule, self.rule_at = None, None        # the rule, and when it was read
+        self.tracked = False                        # whether steps of the aim may still wait in the script
+        self.look_lag = LOOK_LAG                    # seconds from the aim's steps to their making, learnt
+        self.tracks = [0, 0, 0, 0.0]                # its samples, those on the enemy, those that fired, the seconds
+        self.trigger_on, self.left_on = False, False    # what the last push of a fight left on: the trigger, the move stick
+        self.threw_at = None                        # when a grenade was last thrown
+
+    def untrack(self):
+        """The steps that end the aim: its waiting lines dropped, the trigger up and the look stick let go."""
+        if not self.tracked:
+            return []
+        self.tracked, self.trigger_on = False, False
+        return [("drop", []), ("up", ["right-trigger"]), ("stick", ["right", "0", "0"])]
+
+    def let_go(self, view, pad, now, why):
+        """The trigger and the move stick a fight's last push left on are let go."""
+        steps = self.untrack() + ([("up", ["right-trigger"])] if self.trigger_on else []) + (
+            [("stick", ["left", "0", "0"])] if self.left_on else [])
+        self.trigger_on, self.left_on = False, False
+        if steps:
+            view._step(pad, now, steps, "the level: %s, the trigger and the stick let go" % why)
+
+    def look_rule(self, second, pad):
+        """The game's look rule by its settings as read now, or None."""
+        if not getattr(pad, "drops", False):
+            return None
+        if self.rule_at is None or second - self.rule_at >= LOOK_RULE_KEPT:
+            self.rule_at, self.rule = second, LookRule.read(self.watch_value)
+        return self.rule
+
+    def look_now(self):
+        """Where the player looks now, as angles() gives a direction, from the control record; None when it is not read or is
+        no such thing."""
+        v = self.watch_value(LOOK_FACING)
+        if not isinstance(v, (list, tuple)) or len(v) != 2 or not (abs(v[0]) < 10.0 and abs(v[1]) < 1.6):
+            return None
+        return math.degrees(v[1]), off(0.0, math.degrees(v[0]))
+
+    def look_held(self):
+        """How long each axis has been held past its threshold."""
+        held = self.watch_value(LOOK_AT_NOW)
+        return [min(5.0, max(0.0, h)) if h == h else 0.0 for h in held] if held else [0.0, 0.0]
+
+    def look_stick(self, view, v):
+        """Where the look stick goes for the deflections V to the left and up."""
+        a, b = self.rule.stick(*v)
+        return -a * self.turn_sign, b * (-1 if view.inverted else 1) * self.pitch_sign
+
+    def may_throw(self, o, foes, note, second, aimed):
+        """Whether a grenade may go at the enemy O of FOES; not where the aim by the look rule does more (AIMED)."""
+        return not aimed and (THROW_NEAR if self.deck is None else THROW_DECK) <= o["distance"] <= LEVEL_THROW_FAR and \
+            note.get("throws", 0) < THROWS and self.grenades != 0 and \
+            (self.threw_at is None or second - self.threw_at >= THROW_EVERY) and (
+                o["shield"] >= LEVEL_FIGHT_SHIELD or any(
+                    b is not o and distance(b["at"], o["at"]) <= THROW_CROWD for b in foes)) and \
+            not any(b["peace"] and distance(b["at"], o["at"]) <= THROW_ALLY for b in self.others)
+
+    # ---- one read's aim
+
+    def track_step(self, view, pad, now, second, r, s):
+        """One read's aim at the enemy of the shot S (fight.py)."""
+        f, o, p, rule = self.fight, s.enemy, r["point"], self.rule
+        (pitch, yaw), seen = angles(r["direction"]), now - max(0.0, second - r["second"])
+        own = self.look_now()
+        if own is not None:                     # (the camera's way is as old as the last frame drawn)
+            (pitch, yaw), seen = own, now
+
+        def off_by(q):
+            """How far left of the view and above it the point Q lies."""
+            away = max(flat(p, q), 0.3)
+            return off(yaw, bearing(p, q)), math.degrees(math.atan2(q[2] - p[2], away)) - pitch
+        frame, held = min(0.4, max(view.frame_time, 1.0 / 30.0)), self.look_held()
+        speed, slow = self.enemy_speed(o), f.setdefault("slow", [rule.near, rule.near])
+        last = f.get("aim")
+        if last is not None and (now - last["at"] > 3.0 or not self.tracked):
+            last = None
+        more = self.still_turning(last, pad, now, seen, (yaw, pitch), frame, held) if last is not None else [0.0, 0.0]
+        long = LOOK_LEAST
+        for _ in range(2):                      # (how long the push is depends on where the enemy will be as it ends)
+            ahead = min(0.5, self.look_lag + frame + long) * min(1.0, s.away / 1.5)
+            x, y = off_by([a + ahead * v for a, v in zip(o["at"], speed)])
+            wants = off(0.0, x - more[0]), y - more[1]
+            v, long = rule.push(*[math.copysign(max(0.0, abs(e) - LOOK_CONE) + min(abs(e), LOOK_CONE) / slow[k], e)
+                                  for k, e in enumerate(wants)], LOOK_LEAST, held)
+        side, up = off_by(o["at"])
+        on = abs(side) <= math.degrees(math.atan2(LOOK_WIDE, s.away)) + LOOK_OVER and \
+            abs(up) <= math.degrees(math.atan2(LOOK_HIGH, s.away)) + LOOK_OVER
+        begin = 0.0 if on else long if long <= LOOK_SOON else None      # (when the trigger may go down)
+        firing = s.loaded and not (s.unarmed or s.reach) and begin is not None and not self.hot()
+        if firing and f["fired"] is None:
+            self.fires(s, second, 0.0, sure=on)
+        lines = self.look_lines(view, s, v, long) + self.trigger_lines(s, now, begin if firing else None)
+        steps, at = [("drop", [])], 0.0
+        for when, _, action, words in sorted(lines, key=lambda q: q[:2]):
+            steps.append((action, words) if when <= at else (action, words, "+%.3f" % (when - at)))
+            at = max(at, when)
+        made = view._step(pad, now, steps, "the level: the fight, the view on an enemy")
+        self.tracked = self.trigger_on = True
+        f["aim"] = {"at": now, "v": v, "long": long, "view": (yaw, pitch), "more": more, "held": held,
+                    "near": max(abs(e) for e in wants) <= LOOK_CONE,
+                    "lines": tuple(n for n, q in zip(made, steps) if q[0] == "stick" and q[1][0] == "right")}
+        if last is not None:
+            self.tracks[3] += min(1.0, now - last["at"])
+        self.note_aim(second, r, s, (side, up), on, firing)
+        return True
+
+    def enemy_speed(self, o):
+        """How fast the enemy O moves, from its last places."""
+        f, at = self.fight, self.vital_at
+        last, speed = f.get("seen at"), f.get("speed", (0.0, 0.0, 0.0))
+        if last is None or last[0] != o["index"]:
+            speed, f["seen at"] = (0.0, 0.0, 0.0), (o["index"], at, o["at"])
+        elif at > last[1]:
+            step = [(a - b) / (at - last[1]) for a, b in zip(o["at"], last[2])]
+            if at - last[1] <= 1.0 and max(abs(x) for x in step) < ENEMY_FAST:
+                speed = tuple(0.5 * a + 0.5 * b for a, b in zip(speed, step))
+            f["seen at"] = (o["index"], at, o["at"])
+        f["speed"] = speed
+        return speed
+
+    def still_turning(self, last, pad, now, seen, view, frame, held):
+        """The degrees the push LAST still turns the view after the read of it, SEEN. The lag of the steps, and what the aim
+        help takes off a turn near the enemy, are learnt from what that push did."""
+        made, slow, more = getattr(pad, "made_lines", {}), self.fight["slow"], [0.0, 0.0]
+        begun, ended = (made.get(n) for n in last["lines"])
+        if begun is not None and not last.get("told"):
+            last["told"] = True
+            self.look_lag = 0.9 * self.look_lag + 0.1 * min(0.5, max(0.0, begun[0] - last["at"]))
+        begins = (begun[0] if begun is not None else last["at"] + self.look_lag) + frame
+        ends = ended[0] + frame if ended is not None else begins + last["long"]
+        left = min(ends, now + self.look_lag + frame) - max(begins, seen)
+        ran = min(seen, ends) - begins
+        for k, went in enumerate((off(last["view"][0], view[0]), view[1] - last["view"][1])):
+            v = last["v"][k]
+            if not v:
+                continue
+            way = math.copysign(1.0, v)
+            if ran > 0.0 and last["near"]:
+                due = self.rule.turn(k, abs(v), ran, last["held"][k])
+                if due >= 1.5:
+                    slow[k] = min(1.1, max(0.3, 0.85 * slow[k] + 0.15 * way * (went - last["more"][k]) / due))
+            if left > 0.0:
+                more[k] = way * self.rule.turn(k, abs(v), left, held[k]) * (slow[k] if last["near"] else 1.0)
+        return more
+
+    def look_lines(self, view, s, v, long):
+        """The sticks' lines of one read: [(seconds from now, order, action, words)]."""
+        lines = [(0.0, 2, "stick", ["right"] + ["%.3f" % x for x in self.look_stick(view, v)]),
+                 (long, 3, "stick", ["right", "0", "0"])]
+        if s.keep:
+            lines.append((0.0, 1, "stick", ["left"] + toward(s.want + 180.0)))
+        elif self.left_on:
+            lines.append((0.0, 1, "stick", ["left", "0", "0"]))
+        self.left_on = s.keep
+        return lines
+
+    def trigger_lines(self, s, now, begin):
+        """The trigger's lines of one read; BEGIN: the seconds until it may go down, None for not at all."""
+        f, down, up = self.fight, ("down", ["right-trigger", "1"]), ("up", ["right-trigger"])
+        if begin is None:
+            f.pop("tap", None)
+            f.pop("held from", None)
+            return [(0.0, 0) + up]
+        if not s.pulls:
+            if begin == 0.0 and now - f.get("held from", now) >= LOOK_LET_GO:
+                del f["held from"]
+                return [(0.0, 0) + up]
+            f.setdefault("held from", now + begin)
+            return [(begin, 0) + down]
+        # (a pull goes on over the drop: the next one's time is kept)
+        every, pulled = (PULL_QUICK if f.get("quick") else LEVEL_PULL_EVERY) / 30.0, LEVEL_PULL_TICKS / 30.0
+        tap = f.get("tap")
+        if tap is None or not -3.0 * every <= tap - now <= every:
+            tap = now + begin
+        while tap + every <= now:
+            tap += every
+        f["tap"], lines = tap, []
+        for at in (tap + k * every - now for k in range(PULLS_AHEAD)):
+            if at + pulled > 0.0:
+                lines += [(max(0.0, at), 0) + down, (at + pulled, 0) + up]
+        if not any(q[0] <= 0.0 and q[2] == "down" for q in lines):
+            lines.append((0.0, -1) + up)
+        return lines
+
+    def note_aim(self, second, r, s, off_it, on, firing):
+        """The read counted, and a row of the report now and then."""
+        f, o = self.fight, s.enemy
+        n = f["note"].setdefault("aim", [0, 0, 0])
+        for k, one in enumerate((1, 1 if on else 0, 1 if firing else 0)):
+            n[k] += one
+            self.tracks[k] += one
+        if second - f.get("aim told", -1e9) >= LOOK_TOLD:
+            f["aim told"] = second
+            self._row(second, "the fight, the view kept on an enemy %.2f away (body %.2f, shield %.2f; %.1f and %.1f degrees "
+                              "off; on it at %d of %d reads)%s" % (
+                                  (o["distance"], o["body"], o["shield"]) + off_it + (n[1], n[0]) + (
+                                      ", backing away" if s.keep else "",)), r)

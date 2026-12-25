@@ -1,0 +1,177 @@
+"""port/winplay/pad_scripts.py: the gamepad's scripts, and the copy of one that a run reads.
+
+A script is port/runtime's: a line a step, with its second or "+" and the seconds since the step before, the action and its
+words, and a comment after "#". A run's copy can have every step later (--script-delay), every press held longer
+(--script-hold), the taps that choose a difficulty, and a second script after the first (--then). Every line of the first
+script keeps its number and its comment, so that the report's notes still fit."""
+
+import os
+import re
+
+from winplay.paths import SCRIPTS, refuse
+
+PRESS_DEFAULT_HOLD = 0.5        # seconds of a press with no hold time of its own (port/runtime/gamepad_script.c)
+THEN_GAP = 10.0                 # seconds between the first script's last step and a second script's start
+THEN_ROUNDS = 2000              # the most rounds of a repeated second script
+# The answers count their pushes in the game's reads of the gamepad, one a frame. While frames come faster than so many of the
+# game's ticks each, a read is given as that many ticks: a button would come up too soon for the game to see it otherwise
+STEP_READ_TICKS = 2
+# The campaign's difficulty screen opens on its second entry. The script's line that chooses there names the screen in its
+# comment; the taps to another entry go LEAD seconds before that press, one a second
+DIFFICULTIES = ("easy", "normal", "heroic", "legendary")
+DIFFICULTY_LINE, DIFFICULTY_LEAD = "choose difficulty", 8.0
+
+
+def find_then(name):
+    """A second script by its name in port/winplay/scripts, or its path."""
+    for path in (name, os.path.join(SCRIPTS, name), os.path.join(SCRIPTS, name + ".txt")):
+        if os.path.isfile(path):
+            return os.path.abspath(path)
+    names = sorted(os.path.splitext(n)[0] for n in os.listdir(SCRIPTS)) if os.path.isdir(SCRIPTS) else ["nothing"]
+    refuse("no second script %r (port/winplay/scripts has: %s)" % (name, ", ".join(names)))
+
+
+def timed_script(play, script):
+    """SCRIPT, or the timed one beside it (NAME-timed.txt) when its lines wait for the game's screens: the presses are moved
+    and held by their seconds here, and other steps put after them."""
+    if not script or not any(s.get("wait") for s in play.read_script(script)[0]):
+        return script
+    timed = re.sub(r"\.txt$", "", script) + "-timed.txt"
+    if not os.path.isfile(timed):
+        refuse("%s waits for the game's screens and has no seconds, which this harness goes by (and there is no %s)" % (
+            os.path.basename(script), os.path.basename(timed)))
+    return timed
+
+
+def step_in_ticks(step):
+    """STEP (action, words[, time]) with each hold or time in reads given in the game's ticks."""
+    def ticks(word):
+        return re.sub(r"^(\+?)(\d+)r$", lambda m: "%s%dt" % (m.group(1), int(m.group(2)) * STEP_READ_TICKS), word)
+    return (step[0], [ticks(w) for w in step[1]]) + tuple(ticks(w) for w in step[2:])
+
+
+def script_end(steps, hold=0.0):
+    """The second at which a script's last step is over: for a press when it comes up again. 0 for no steps."""
+    def held(s):
+        return max(float(s["words"][1]) if len(s["words"]) > 1 else PRESS_DEFAULT_HOLD, hold) if s["action"] == "press" else 0.0
+    return max([s["time"] + held(s) for s in steps], default=0.0)
+
+
+# ---- one line changed
+
+def line_words(raw):
+    """(a line's words, its comment with the mark)"""
+    text, mark, note = raw.partition("#")
+    return text.split(), mark + note
+
+
+def joined(words, note):
+    return " ".join(words) + (" " if note else "") + note
+
+
+def moved(words, seconds):
+    """WORDS with their time SECONDS later. A time counted from the step before stays, and so does what is no number."""
+    if words and not words[0].startswith("+"):
+        try:
+            return ["%g" % (float(words[0]) + seconds)] + words[1:]
+        except ValueError:
+            pass
+    return words
+
+
+def held_longer(words, hold):
+    """WORDS with their press held HOLD seconds or longer."""
+    if len(words) == 3 and words[1] == "press":
+        return words + ["%g" % max(hold, PRESS_DEFAULT_HOLD)]
+    if len(words) > 3 and words[1] == "press":
+        try:
+            if float(words[3]) < hold:
+                return words[:3] + ["%g" % hold] + words[4:]
+        except ValueError:
+            pass
+    return words
+
+
+# ---- the second script
+
+def then_plan(args, script, steps, delay):
+    """Where the second script (--then) begins, how long it is, and how often it is repeated to the time limit. first_line:
+    its first line in the copy."""
+    length, end = script_end(args.then_steps), script_end(steps, args.script_hold)
+    at = args.then_at if args.then_at is not None else end + THEN_GAP if steps else 0.0
+    rounds, first_line = 1, 1
+    if args.then_repeat and length >= 1:
+        rounds = max(1, min(THEN_ROUNDS, int(max(0.0, args.seconds - at - delay) // length) + 1))
+    if script:
+        with open(script) as f:
+            first_line = sum(1 for _ in f) + 1
+    then = {"path": args.then, "at": at, "length": length, "rounds": rounds, "first_line": first_line}
+    if args.pad == "follow":            # (follow_pad.FollowPad adds it, a round at a time as the run goes)
+        then.update({"delay": delay, "followed": True, "first_end": end + delay if steps else 0.0})
+    return then
+
+
+def round_lines(raws, shift, number, rounds):
+    """The lines that round NUMBER of a second script adds, from second SHIFT on: a heading, by which watched.then_steps()
+    counts its steps, and the script's own lines RAWS; those with no step only in the first round."""
+    lines = ["# the second script%s, from script second %g" % (", round %d" % number if rounds > 1 else "", shift)]
+    for raw in raws:
+        words, note = line_words(raw)
+        if words:
+            lines.append(joined(moved(words, shift), note))
+        elif number == 1:
+            lines.append(raw)
+    return lines
+
+
+def then_lines(then, delay):
+    """The lines of every round of a second script. then["later_line"] becomes the copy's line where the second one begins."""
+    with open(then["path"]) as f:
+        raws = [raw.rstrip("\n") for raw in f]
+    lines, then["later_line"] = [], None
+    for k in range(then["rounds"]):
+        if k == 1:
+            then["later_line"] = then.get("first_line", 1) + len(lines)
+        lines += round_lines(raws, then["at"] + delay + k * then["length"], k + 1, then["rounds"])
+    return lines
+
+
+# ---- the copy
+
+def difficulty_lines(lines, name):
+    """The taps that choose the difficulty NAME, for a copy whose lines are LINES; ValueError when no line names the screen."""
+    if name not in DIFFICULTIES:
+        raise ValueError("a difficulty is one of: %s" % ", ".join(DIFFICULTIES))
+    moves = DIFFICULTIES.index(name) - 1
+    if not moves:
+        return []
+    for words, note in map(line_words, lines):
+        if DIFFICULTY_LINE in note and words and re.match(r"^\d+(\.\d+)?$", words[0]):
+            at = float(words[0]) - DIFFICULTY_LEAD
+            return ["%g tap %s  # --difficulty %s: the difficulty screen's entry %d of %d" % (
+                at + k, "dpad-up" if moves < 0 else "dpad-down", name, DIFFICULTIES.index(name) + 1, len(DIFFICULTIES))
+                for k in range(abs(moves))]
+    raise ValueError("no line of the script names the difficulty screen (%r in its comment, a time in seconds)" %
+                     DIFFICULTY_LINE)
+
+
+def delayed_script(script, delay, out, hold=0.0, then=None, difficulty=None):
+    """The copy of SCRIPT (None: an empty one) written to OUT. On a busy machine the game's first screens come later than a
+    script expects, and a press before its screen is lost; and the menus draw a frame every few seconds only, so that a short
+    press can fall between two reads of the gamepad."""
+    with open(script or os.devnull) as f:
+        lines = [raw.rstrip("\n") for raw in f]
+    for k, raw in enumerate(lines):
+        words, note = line_words(raw)
+        new = moved(words, delay) if delay else words
+        new = held_longer(new, hold) if hold else new
+        if new != words:
+            lines[k] = joined(new, note)
+    if difficulty:
+        lines += difficulty_lines(lines, difficulty)
+    if then:
+        then["first_line"] = len(lines) + 1
+        lines += then_lines(then, delay)
+    with open(out, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    return out

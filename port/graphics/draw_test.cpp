@@ -30,47 +30,20 @@
    test's own whose position needs a paired scalar result in temporary
    1, as the game's programs end. */
 
-#include "test.h"
+#include "test_drawing.h"
 #include "game_program.h"   /* g_vertex_shader_builtin_code's words as game_program (test.py) */
-
-extern "C" void *__cdecl malloc(unsigned int size);
-extern "C" int __cdecl memcmp(const void *a, const void *b, unsigned int size);
-/* the host C library's, for the vertex stage's switches */
-extern "C" char *__cdecl getenv(const char *name);
-extern "C" int __cdecl strcmp(const char *a, const char *b);
-extern "C" int __cdecl strncmp(const char *a, const char *b, unsigned int size);
-extern "C" char *__cdecl strstr(const char *text, const char *part);
 
 static void *g_device;
 static D3DSurface *g_back;
 static D3DSurface *g_depth;
 static DWORD g_width = 640, g_height = 480;
 static DWORD *g_expected;
-/* the copy of the front buffer (the device flips as the
-   console does, so after a Swap the back buffer is the other memory and
-   the frame presented is the front buffer's; the two copies change places
-   at every Swap) */
+/* the copy of the front buffer (the device flips as the console does, so after
+   a Swap the back buffer is the other memory and the frame presented is the
+   front buffer's; the two copies change places at every Swap) */
 static DWORD *g_shown;
 static unsigned char *g_read;
 static int g_frames;
-
-static D3DPRESENT_PARAMETERS present_parameters(DWORD width, DWORD height)
-{
-	D3DPRESENT_PARAMETERS parameters;
-	unsigned char *bytes = (unsigned char *)&parameters;
-	for (unsigned i = 0; i < sizeof(parameters); i++)
-		bytes[i] = 0;
-	parameters.FullScreen_RefreshRateInHz = 60;
-	parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-	parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-	parameters.EnableAutoDepthStencil = true;
-	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
-	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-	parameters.BackBufferWidth = width;
-	parameters.BackBufferHeight = height;
-	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-	return parameters;
-}
 
 /* ---- the test's own copy ---- */
 
@@ -84,21 +57,7 @@ static void expect_rectangle(long x0, long y0, long x1, long y1, DWORD mask, DWO
 		}
 }
 
-static DWORD checksum(unsigned char const *bytes, DWORD size)
-{
-	DWORD sum = 2166136261u;
-	for (DWORD i = 0; i < size; i++)
-		sum = (sum ^ bytes[i]) * 16777619u;
-	return sum;
-}
-
 /* ---- what the game does ---- */
-
-static void set_viewport(DWORD x, DWORD y, DWORD width, DWORD height)
-{
-	D3DVIEWPORT8 viewport = { x, y, width, height, 0.0f, 1.0f };
-	D3DDevice_SetViewport(&viewport);
-}
 
 /* render_target_clear's clear of the viewport, all four channels */
 static void clear_viewport(DWORD x, DWORD y, DWORD width, DWORD height, DWORD color)
@@ -677,12 +636,12 @@ int main()
 				quad(x, y, x + 40, y + 40, color);
 				expect_rectangle(column * 40, row * 40, column * 40 + 40, row * 40 + 40, 0xffffffffu, color);
 			}
-		/* presented straight after its draws, with nothing
-		   that waits for the software path's queued draws between (no
-		   read of the back buffer before the present, where the earlier
-		   frames have one): the frame file takes this frame, so it must
-		   wait for the queued draws itself (port_frame_file); the frame
-		   is read after the present, through the front buffer */
+		/* presented straight after its draws, with nothing that waits for the
+		   software path's queued draws between (no read of the back buffer
+		   before the present, where the earlier frames have one): the frame
+		   file takes this frame, so it must wait for the queued draws itself
+		   (port_frame_file); the frame is read after the present, through the
+		   front buffer */
 		present();
 		TEST_CHECK("draw", "the fourth frame: 192 quads on whole pixels, byte for byte (read after the present, "
 			"from the front buffer)", shown_holds_expected());

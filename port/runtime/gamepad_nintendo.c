@@ -26,6 +26,11 @@
    greeting is repeated for as long as the pad says nothing at all. A pad
    that another program has started already needs no greeting.
 
+   The lamps. Nothing on Windows lights the pad's four lamps, and without a
+   cable they blink on as if it had found nobody. So a pad that has a port is
+   sent 0x30 and the lamps for it: one for the first port, two for the second,
+   up to four, as a Linux PC's driver counts its pads.
+
    A full report (0x30 to 0x33, and the front of 0x21), by its bytes:
 
      3            Y, X, B, A from the lowest bit; R in the seventh, ZR in the eighth
@@ -50,7 +55,7 @@
 
    At the program's end a pad without a cable that began with the short
    reports is told to go back to them, since other programs may know only
-   those. Its lamps are left alone.
+   those.
 
    The forms are the ones the open drivers for this pad use, and the numbers
    were held against the driver of a Linux PC. No real pad was tried on
@@ -147,16 +152,37 @@ static void port_switch_step(struct port_report_pad *pad, int step, unsigned cha
 	}
 }
 
+/* the lamps for PORT, or -1 when they show it, or the pad does not answer */
+static long port_switch_lamps(struct port_report_pad *pad, int port, long long now, unsigned char *report)
+{
+	struct port_switch_pad *begun = &pad->begun;
+	if (port < 0 || pad->out_length < PORT_SWITCH_ORDER || __atomic_load_n(&begun->lamps_shown, __ATOMIC_ACQUIRE) == port + 1)
+		return -1;
+	if (begun->lamps != port + 1)
+	{
+		__atomic_store_n(&begun->lamps, port + 1, __ATOMIC_RELEASE);
+		begun->tries = 0;
+	}
+	else if (begun->tries >= PORT_SWITCH_TRIES || now - begun->sent_at < PORT_SWITCH_ANSWER_MS)
+		return -1;
+	begun->tries++;
+	begun->sent_at = now;
+	port_switch_front(pad, 0x01, pad->sent, report);
+	report[10] = 0x30;
+	report[11] = (unsigned char)((1 << (port + 1)) - 1);
+	return (long)pad->out_length;
+}
+
 /* the next step's report. A step is over once it is answered, or was sent
    often enough; the greeting alone goes on until the pad says something */
-static long port_switch_begin(struct port_report_pad *pad, long long now, unsigned char *report)
+static long port_switch_begin(struct port_report_pad *pad, int port, long long now, unsigned char *report)
 {
 	struct port_switch_pad *begun = &pad->begun;
 	const int step = begun->step, stays = step == PORT_SWITCH_STAY;
 	long long since;
 	int next = step;
 	if (step == PORT_SWITCH_OVER)
-		return -1;
+		return port_switch_lamps(pad, port, now, report);
 	if (!begun->sent_at)
 		begun->sent_at = now;
 	since = now - begun->sent_at;
@@ -202,6 +228,8 @@ static void port_switch_answer(struct port_report_pad *pad, unsigned what, const
 	struct port_switch_pad *begun = &pad->begun;
 	const int step = __atomic_load_n(&begun->step, __ATOMIC_ACQUIRE);
 	int i;
+	if (step >= PORT_SWITCH_OVER && what == 0x30)
+		__atomic_store_n(&begun->lamps_shown, __atomic_load_n(&begun->lamps, __ATOMIC_ACQUIRE), __ATOMIC_RELEASE);
 	if (step >= PORT_SWITCH_OVER || wanted[step] != what)
 		return;
 	if (what == 0x10)

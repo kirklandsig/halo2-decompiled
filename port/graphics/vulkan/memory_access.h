@@ -23,16 +23,16 @@ void port_vulkan_memory_access(DWORD physical, int why)
 		}
 		image->memory_newer = 1;
 	}
-	/* what is carried there comes to the memory too: within
-	   the image's memory, or, with no image, within the 4 MB from the
-	   address on (the largest surface the game makes is smaller) */
+	/* what is carried there comes to the memory too: within the image's memory,
+	   or, with no image, within the 4 MB from the address on (the largest
+	   surface the game makes is smaller) */
 	if (port_vulkan_state > 0 && port_vk_carried.count)
 		port_vk_carry_access(image ? image->physical : physical,
 			image ? image->pitch * image->height : PORT_VULKAN_CARRY_REACH);
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* the same for memory of a known size (graphics.h): every image over any of it, and
+/* the same for memory of a known size (graphics_vulkan.h): every image over any of it, and
    what is carried there */
 void port_vulkan_memory_range(DWORD physical, DWORD bytes, int why, int written)
 {
@@ -121,10 +121,9 @@ int port_vulkan_settle(struct port_target const *target)
 	image = port_vulkan_state > 0 ? port_vk_image_of(target, 0) : NULL;
 	if (image)
 	{
-		/* without the check nothing reads the image here, so
-		   the frame's commands go to the host device without a wait (a
-		   frame file or the window reads it through port_vulkan_sync,
-		   which waits) */
+		/* without the check nothing reads the image here, so the frame's
+		   commands go to the host device without a wait (a frame file or the
+		   window reads it through port_vulkan_sync, which waits) */
 		settled = port_vk_bring_memory(image) && (image->shadow ? port_vk_flush(PORT_DRAIN_PRESENT) : port_vk_give(1));
 		if (settled && image->shadow)
 		{

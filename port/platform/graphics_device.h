@@ -24,7 +24,7 @@
 typedef DWORD D3DCOLOR;
 typedef DWORD D3DFORMAT;         /* the game casts its own dword tables to it */
 typedef DWORD D3DPALETTESIZE;    /* likewise (device_palette_new) */
-typedef DWORD D3DCUBEMAP_FACES;  /* likewise (function_1d7d0's face loop) */
+typedef DWORD D3DCUBEMAP_FACES;  /* likewise (placeholder_textures_create's face loop) */
 typedef DWORD D3DTEXTUREFILTERTYPE;
 
 /* ---- render states: the index each is stored at in the device's render

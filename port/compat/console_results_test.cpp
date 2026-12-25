@@ -21,7 +21,7 @@
 //  14  a player's movement held to full speed (src/player_interaction.cpp)
 //  15-22  a direction from two angles, in the other places that write it out: the
 //     shared header, the fog (src/cluster_sky_fog.cpp), a projectile's aim
-//     (src/projectiles.cpp), two cameras (src/camera_director_and_spectator.cpp, 23d030.cpp),
+//     (src/projectiles.cpp), two cameras (src/camera_director_and_spectator.cpp, camera_free_and_orbit.cpp),
 //     src/render_lights_shadows_sky.cpp, a player's controls (src/simulation_control_packets.cpp) and
 //     a sound's place (src/recorded_animation_legacy_fields.cpp)
 //  25  a unit's aim held to the limits of its seat (src/unit_object_type.cpp)

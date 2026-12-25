@@ -16,6 +16,17 @@ when the next life began) and its end. A step of a script asks for a verdict in 
     {game takes N}     it picks up the nearest flag, bomb or ball it may and keeps it for N seconds
     {game hits N}      the same until N of its shots took something of the other's shields: how much one takes, against
                        the first time it was asked
+    {game strikes N}   {game kills N} with strikes only, at the leader if there is one: the points it has for them (setting 0x1c)
+    {game spites N}    of the two players who are no juggernaut one ends N lives of the other: what that costs it (setting 0x44)
+    {game scores N}    who carries the other side's flag brings it to its own goal, and stands there for N seconds if it has no
+                       point for it: by setting 0x35 there is none while its own flag is away
+    {game primes N}    who carries a bomb arms it for N seconds at the other side's goal, lets it fall and walks off: its charge
+                       (setting 0x61) and its way home (setting 0x3d)
+    {game arms N}      it stands there until the bomb is armed (setting 0x3f), puts it down and has N points once it is gone off
+    {game extends N}   it keeps a flag or a bomb N seconds past the round's time, lets it fall and walks off: with setting 0x33 or
+                       0x3c the round goes on for that long, and without them it does not
+    {game marks N}     for N seconds: whether the game draws its marker over each flag, bomb and ball, as setting 0x2f, 0x3a or 0x43
+                       says for this screen's only player
     {game near over}   waits until the game is over
     {game near N}      waits until the round's clock has no more than N seconds left
     {game round N}     waits until the game's round N goes on
@@ -32,6 +43,8 @@ What each setting should do is read out of the game's source; test.py holds the 
 Only numbers are read and kept. Python 3, standard library only.
 """
 
+import heapq
+import itertools
 import math
 import os
 import random
@@ -70,7 +83,7 @@ WINS_NEEDED = {4: 2, 5: 3, 6: 4}
 # game_engine_is_team_game: teams are the variant's bit 0x5b, whatever the type; the menus offer it for three of the seven, three
 # always have it set, and the juggernaut's never has
 TEAM_ENGINES, LONE_ENGINES = (1, 8, 9), (7,)
-CTF, ODDBALL, KING, JUGGERNAUT, TERRITORIES, ASSAULT, NEUTRAL = 1, 3, 4, 7, 8, 9, 8     # the last: the side of a thing nobody owns
+CTF, SLAYER, ODDBALL, KING, JUGGERNAUT, TERRITORIES, ASSAULT, NEUTRAL = 1, 2, 3, 4, 7, 8, 9, 8     # the last: the side of a thing nobody owns
 JUGGERNAUT_SPEEDS = {0: 0.75, 1: 1.0, 2: 1.5}            # c_juggernaut_engine::get_player_speed_multiplier reads setting 0x60
 # who carries a flag, a bomb or a ball: the settings of its speed (get_player_speed_multiplier returns 0.75, 1 or 1.25), of its camouflage,
 # of the harm it does (more at 0) and of the harm it takes (player_has_bonus, called by game_engine_damage_scale_between_players and game_engine_update_player_camouflage)
@@ -78,12 +91,25 @@ CARRIERS = {CTF: (0x37, 0x6b, 0x38, 0x6a), ASSAULT: (0x40, 0x6e, 0x41, 0x6d), OD
 CARRIER_SPEEDS = {0: 0.75, 1: 1.0, 2: 1.25}
 RIDES = {CTF: 0x39, ASSAULT: 0x42, ODDBALL: 0x2e}        # and the setting that lets it drive (game_engine_carrier_barred_from_vehicles)
 # a type's own part of the engine's globals begins at +0xfc: the hill that is on and the ticks until the next one; the
-# juggernauts, a bit a player; the territories' two waits in ticks and what 0x4a gives (function_2bf310)
+# juggernauts, a bit a player; the territories' two waits in ticks and what 0x4a gives
+# (c_territories_game_engine::initialize_for_map)
 OWN_AT, HILL_AT, TERRITORIES_AT = 0xfc, 0x1a0, 0x110
 # the hill that is on (s_hill_polygon): its middle and how far it reaches; and a player's ticks inside it (0: outside)
 HILL_MIDDLE, PLAYER_INSIDE = 0x164, 0x1b8
 # a side's flag (s_slot_table): the seconds until it goes home by itself (-1: it does not lie about), and whether it is away
 FLAG_SECONDS, FLAG_STATE, FLAG_AWAY = 0x114, 0x170, 1
+# more of the same table: a base's two goals (markers of the scenario, -1 for none), each goal's radius and how far it reaches
+# down and up; a bomb's charge in ticks (-1: none) and what is known of it: planted, armed; and the side each base belongs to
+GOALS_AT, GOAL_BOUNDS, BOUNDS_APART, BASES, CHARGE_AT, PLANTED, ARMED = (0x14, 0x26), 0x3c, 0x6c, 9, 0x1a0, 2, 8
+BASE_SIDES, MARKERS, MARKER_SIZE, GOAL_NEAR = 0x10, 0x11c, 0x20, 1.0      # (ctf_search_team_goals: nearer than that to a goal)
+REACH = 0xd8                                             # in the rules' constants (NEAR_RULES): from how far off a thing is taken
+# a type's setting for a touch of a flag's own side, or a bomb's other one, for the seconds one that lies about has, and for extra time
+TOUCHES, LIES_FOR, EXTRA = {1: 0x34, 9: 0x5c}, {1: 0x36, 9: 0x3d}, {1: 0x33, 9: 0x3c}
+# the setting that says where a type's things are marked, how high over the thing the marker stands (ctf_build_objective_marker,
+# marker_list_build_for_item)
+MARKS, MARK_HEIGHT = {1: 0x3a, 9: 0x43, 3: 0x2f}, {1: 0.8, 9: 0.1, 3: 0.1}
+STACK_READ, RECORDS_MOST = 0x8000, 0x200000               # how much of a stack's end is read; how large a piece of memory with threads' records may be
+EXTRA_SECONDS = 5                                        # c_game_engine_markers::get_round_ticks_remaining: what is left, for as long as somebody has a thing
 # what who stands in the hill has (c_hill_game_engine::player_has_bonus): camouflage, more harm done and less taken
 HILL_HIDES, HILL_HARMS, HILL_RESISTS = 0x65, 0x29, 0x2a
 JUGGERNAUT_HARMS, JUGGERNAUT_RESISTS = 0x45, 0x6c         # and a juggernaut (c_juggernaut_engine::player_has_bonus)
@@ -330,12 +356,13 @@ def judge_end(game, asked):
     timed = [r for r, why in zip(whole, whys) if why == "time"]
     if timed:
         lasted = [(r["ended"] - (r["found"][0] if r.get("guest") and r.get("found") else r["began"])) / TICKS for r in timed]
-        out.append(("the clock", "%d s a round" % values[0xa], ", ".join(
+        more = game.get("extra", 0.0)           # ({game extends N} held the one round open for so many seconds)
+        out.append(("the clock", "%d s a round%s" % (values[0xa], ", and %.1f more" % more if more else ""), ", ".join(
             "from %d s as this guest came in to %d, in %.1f s of its own" % (r["found"][1], r["clock"], t)
             if r.get("guest") and r.get("found") else
             "%.1f s" % t for r, t in zip(timed, lasted)),
             all(r["clock"] <= 0 < r["found"][1] <= values[0xa] if r.get("guest") and r.get("found") else
-                abs(t - values[0xa]) <= CLOCK_SLACK for r, t in zip(timed, lasted))))
+                abs(t - values[0xa] - more) <= CLOCK_SLACK for r, t in zip(timed, lasted))))
     scored = [r for r, why in zip(whole, whys) if why == "score"]
     if scored:
         out.append(("the score", "%d to win" % limit_of(values), "; ".join(
@@ -393,7 +420,7 @@ def team_score(way, scores):
 
 
 def judge_hills(game, seconds):
-    """Setting 0x28 (function_2bd200, c_hill_game_engine::update): a new hill each so many seconds, 0 for never."""
+    """Setting 0x28 (c_hill_game_engine::prepare_round and update): a new hill each so many seconds, 0 for never."""
     came = {}
     for number, _, tick, left in game["hills"]:
         came.setdefault(number, []).append(tick - (seconds * TICKS - left if seconds else 0))
@@ -798,15 +825,22 @@ def dies(probe, times):
         # (straight down, as far as the view goes, and held there: one that is thrown ahead rolls away)
         probe.pad_line("stick %s 0 %d" % (stick, down))
         yield probe.until(settled, 400)
-        while not dead() and left() and probe.now < most:
+        has = [0]
+        while not dead() and probe.now < most:
+            # (a single look that finds none proves nothing)
+            yield probe.until(lambda: dead() or has.append(left()) or has[-1], 30)
+            if dead() or not has[-1]:
+                break
             probe.pad_line("down %s" % throw)
             yield probe.ticks(3)
             probe.pad_line("up %s" % throw)
             yield probe.until(dead, 40)
         probe.pad_line("stick %s 0 0" % stick)
         yield probe.until(dead, 120)
-        if not dead():
+        if not dead() and not has[-1]:
             break
+        if not dead():
+            continue
         done += 1
         yield probe.ticks(4)
         rules.suicide(me, probe.tick)
@@ -820,21 +854,149 @@ def player_at(probe, pad=None):
     return next((i for i, p in (got or {"players": {}})["players"].items() if p["local"] == pad), None)
 
 
+LEAP = 40            # ticks from a tap of the jump button until the player surely stands again
+
+
+def apart(a, b):
+    """How far two places are from each other for a walker: height counts three times."""
+    return math.dist((a[0], a[1], 3 * a[2]), (b[0], b[1], 3 * b[2]))
+
+
+class Ground:
+    """The ground of a run's map as its players have walked it: cells of CELL units, and from each the ones that somebody came
+    to from there. A stretch leads back as well unless that is too steep, as up a ledge."""
+
+    CELL, NOTED, BROKEN = 0.8, 0.4, 1.6
+
+    def __init__(self):
+        self.places, self.ways, self.last, self.leapt = {}, {}, {}, set()
+
+    def cell(self, place):
+        cell = tuple(math.floor(x / self.CELL) for x in place)
+        if cell not in self.places:
+            self.places[cell] = tuple(place)
+            for step in itertools.product((-1, 0, 1), repeat=3):    # (ground beside it, as good as level with it)
+                beside = tuple(c + s for c, s in zip(cell, step))
+                other = self.places.get(beside)
+                if other and beside != cell and abs(other[2] - place[2]) < 0.35 and math.dist(other, place) < 1.3:
+                    self.ways.setdefault(cell, set()).add(beside)
+                    self.ways.setdefault(beside, set()).add(cell)
+        return cell
+
+    def turned_round(self, home, there, reach=30.0):
+        """Takes what is known of the base at HOME for the one at THERE, turned by half a circle, as the bases of most maps are.
+        It is a guess: a stretch that is not there is given up as a closed one is."""
+        def over_there(cell):
+            place = self.places[cell]
+            return self.cell((home[0] + there[0] - place[0], home[1] + there[1] - place[1], place[2] + there[2] - home[2]))
+        for cell, others in [(c, set(o)) for c, o in self.ways.items() if math.dist(self.places[c][:2], home[:2]) < reach]:
+            here = over_there(cell)
+            self.ways.setdefault(here, set()).update(x for x in map(over_there, others) if x != here)
+
+    def note(self, who, place, leaps=False):
+        """WHO is at PLACE now, or in the air above it (LEAPS): that is no ground, but where it comes down is, and leads on from
+        where it leapt."""
+        if leaps:
+            self.leapt.add(who)
+            return
+        last, most = self.last.get(who), self.BROKEN * (2 if who in self.leapt else 1)
+        self.leapt.discard(who)
+        far = math.dist(last, place) if last else None
+        if far is not None and far < self.NOTED:
+            return
+        self.last[who] = tuple(place)
+        a, b = self.cell(last) if last else None, self.cell(place)
+        if far is None or far > most or a == b:      # (another life, or through a teleporter)
+            return
+        self.ways.setdefault(a, set()).add(b)
+        if last[2] - place[2] <= 0.3 + 0.8 * math.dist(last[:2], place[:2]):
+            self.ways.setdefault(b, set()).add(a)
+
+    def route(self, mine, there):
+        """The known way from MINE that ends nearest to THERE: a list of cells, or None where none leads much nearer."""
+        # (from any of the cells close by, but for those overhead: not all that lie side by side are known to lead to each other)
+        begins = dict((c, 2 * apart(self.places[c], mine)) for c in self.ways if apart(self.places[c], mine) < 3 and self.places[c][2] - mine[2] < 0.5)
+        if not begins:
+            return None
+        far, came, open_ways = dict(begins), {}, sorted((cost, c) for c, cost in begins.items())
+        while open_ways:
+            cost, cell = heapq.heappop(open_ways)
+            for other in self.ways.get(cell, ()) if cost <= far[cell] else ():
+                now = cost + math.dist(self.places[cell], self.places[other])
+                if now < far.get(other, math.inf):
+                    far[other], came[other] = now, cell
+                    heapq.heappush(open_ways, (now, other))
+        ends = min(far, key=lambda c: apart(self.places[c], there))
+        if apart(self.places[ends], there) > max(2.0, 0.6 * apart(mine, there)):
+            return None
+        out = [ends]
+        while out[-1] in came:
+            out.append(came[out[-1]])
+        return out[::-1] if len(out) > 1 else None
+
+
+def ground_of(probe):
+    """What the run's players have walked of the map that is loaded."""
+    options = word(probe.mem, probe.at(OPTIONS)) if probe.mem and probe.at(OPTIONS) else None
+    return probe.kept.setdefault("ground", {}).setdefault(block(probe.mem, options + MAP_NAME, 0x40) if options else None, Ground())
+
+
 class Walker:
     """Brings one gamepad's player to a place: straight on, and where that does not bring it nearer for two seconds, some
-    steps another way first."""
+    steps another way first; or over ground that is known (via)."""
 
     def __init__(self, probe, pad):
         self.probe, self.pad, self.chance = probe, pad, random.Random(pad)
         self.axes, wanted = feet(probe, pad)
         self.jump, self.up = measuring.BUTTONS[wanted["actions"][0]], -1 if wanted["inverted"] else 1
         self.best, self.since, self.turned, self.until, self.was = math.inf, probe.tick, 0.0, 0, None
+        self.ground, self.aim, self.route, self.at, self.passed = ground_of(probe), None, None, 0, 0
+        self.goal, self.planned, self.heading, self.strays, self.nearest_yet = None, -math.inf, None, 0, math.inf
+        self.round, self.here, self.leapt, self.stood, self.patient = False, None, -math.inf, None, False      # (patient: who calls it knows better when it is held back)
+
+    def via(self, mine, there):
+        """Where to walk next from MINE to come to THERE: along what somebody walked before, where that leads much nearer."""
+        tick, ground = self.probe.tick, self.ground
+        if self.goal is None or math.dist(self.goal, there) > 2 or tick - self.planned > 300 or self.route is None and tick - self.planned > 30:
+            if self.goal is None or math.dist(self.goal, there) > 2:
+                self.nearest_yet = math.inf
+            self.goal, self.planned = there, tick
+            route = ground.route(mine, there) if apart(mine, there) > 2 else None
+            if route != self.route:
+                self.route, self.at, self.passed = route, 0, tick
+        aim = there
+        if self.route:
+            left = [ground.places[c] for c in self.route[self.at:]]
+            near = min(range(min(len(left), 8)), key=lambda i: apart(left[i], mine))
+            if near:
+                self.at, self.passed, left = self.at + near, tick, left[near:]
+            if len(left) == 1 and math.dist(left[0], mine) < 1.2:
+                self.route = None               # (as far as it leads; straight on from here)
+            elif tick - self.passed > 120 or apart(left[0], mine) > 5:
+                # (it does not lead on here any more: another way, if there is one)
+                ground.ways.get(self.route[self.at], set()).difference_update(self.route[self.at + 1:self.at + 2])
+                self.route, self.planned = None, -math.inf
+            else:
+                aim = next((p for p in left[1:] if math.dist(p, mine) > 1.2), left[-1])
+        if self.aim is None or math.dist(self.aim, aim) > 0.5:
+            self.aim, self.best, self.since = aim, math.inf, tick
+        return aim
 
     def step(self, mine, there, near):
         """One step from MINE to THERE, no nearer than NEAR; how far the view is off it, in degrees (None on another way)."""
         tick, far = self.probe.tick, math.dist(mine, there)
+        self.here = mine, there
+        self.ground.note(self.pad, mine, tick - self.leapt < LEAP)
+        if self.stood is None or math.dist(self.stood[1], mine) > 1.5 or self.turned or self.patient:
+            self.stood = tick, mine
+        elif far > near and tick - self.stood[0] > 90:      # (its aim may change meanwhile)
+            self.stood = None
+            self.astray()
         if tick >= self.until and self.turned:
             self.turned, self.best, self.since = 0.0, math.inf, tick
+        whole = far if self.goal is None else math.dist(mine, self.goal)
+        if whole < self.nearest_yet - 3:
+            self.nearest_yet, self.strays = whole, 0
         if far < self.best - 0.5 or far <= near:
             self.best, self.since = far, tick
         elif not self.turned and tick - self.since > 60:
@@ -842,7 +1004,17 @@ class Walker:
         control = self.probe.control(self.pad)
         if control is None or control[0] == -1:
             return None
-        yaw = math.atan2(there[1] - mine[1], there[0] - mine[0]) + math.radians(self.turned)
+        yaw = math.atan2(there[1] - mine[1], there[0] - mine[0])
+        if self.turned and self.round:      # (round what stands between: always so far off the straight way)
+            yaw += math.radians(self.turned)
+        elif self.turned:       # (another way: one heading, and another where it is blocked)
+            if self.heading is None:
+                self.heading, self.held = yaw + math.radians(self.turned), (tick, mine)
+            elif tick - self.held[0] > 20:
+                if math.dist(self.held[1], mine) < 0.5:
+                    self.heading += math.radians(self.chance.choice((-1, 1)) * self.chance.uniform(40, 140))
+                self.held = tick, mine
+            yaw = self.heading
         pitch = 0.0 if self.turned else math.degrees(math.atan2(there[2] - mine[2], math.dist(there[:2], mine[:2]) + 0.01))
         off = measuring.turned(control[1], yaw)
         # (a turn is as hard as the angle that is left, and no softer than the stick's dead zone lets through)
@@ -854,13 +1026,26 @@ class Walker:
         self.probe.pad_line("stick %s 0 %d" % (self.axes["ahead"][0], walk), self.pad)
         if walk and self.was and math.dist(self.was, mine) < 0.05:
             self.probe.pad_line("tap %s" % self.jump, self.pad)
+            self.leapt = tick
         self.was = mine
         return None if self.turned else off
 
     def astray(self):
         """Some steps another way, then straight on again."""
-        self.turned = self.chance.choice((-1, 1)) * self.chance.uniform(40, 140)
-        self.until = self.probe.tick + self.chance.randint(40, 110)
+        ways = [self.chance.choice((-1, 1)) * self.chance.uniform(40, 140) for _ in range(6)]
+        self.turned = ways[0]
+        self.round = close = bool(self.here) and math.dist(self.here[0], self.goal or self.here[1]) < 10
+        if self.goal is not None and self.here and not close:   # (to where nobody has walked yet, rather than round and round)
+            mine, there = self.here
+            straight = math.atan2(there[1] - mine[1], there[0] - mine[0])
+
+            def news(turn):
+                ahead = tuple(m + 4 * f(straight + math.radians(turn)) for m, f in zip(mine, (math.cos, math.sin))) + (mine[2],)
+                return min((apart(place, ahead) for place in self.ground.places.values()), default=0.0)
+            self.turned = max(ways, key=news)
+        # (longer each time it was of no use, but for a goal that is close: that one is found by many short tries)
+        self.until, self.heading = self.probe.tick + int(self.chance.randint(40, 110) * (1 if close else min(1 + 0.5 * self.strays, 5))), None
+        self.strays += 1
 
     @staticmethod
     def push(value, most, needed):
@@ -877,7 +1062,7 @@ def explores(probe, done, most):
     places where it fell before."""
     axes, wanted = feet(probe)
     jump, up, chance = measuring.BUTTONS[wanted["actions"][0]], -1 if wanted["inverted"] else 1, random.Random(probe.pad)
-    heading, last, edges, trail, side = None, probe.tick, [], [], 1
+    heading, last, edges, trail, side, ground, leapt = None, probe.tick, [], [], 1, ground_of(probe), -math.inf
     while not done() and probe.now < most:
         control, tick = probe.control(), probe.tick
         unit = Level(probe).object(control[0]) if control and tick is not None else None
@@ -891,6 +1076,7 @@ def explores(probe, done, most):
             mine = struct.unpack("<3f", raw)
             heading = control[1] if heading is None else heading
             trail = (trail + [(tick, mine)])[-60:]
+            ground.note(probe.pad, mine, tick - leapt < LEAP)
             for edge in edges:
                 aside = measuring.turned(heading, math.atan2(edge[1] - mine[1], edge[0] - mine[0]))
                 if math.dist(edge, mine) < 3 and abs(aside) < 60:
@@ -900,6 +1086,7 @@ def explores(probe, done, most):
                 side = chance.choice((-1, 1))
                 heading, trail = heading + side * math.radians(chance.uniform(40, 140)), []
                 probe.pad_line("tap %s" % jump)
+                leapt = tick
             off, rise = measuring.turned(control[1], heading), -measuring.turned(0.0, control[2])
             probe.pad_line("stick %s %.2f %.2f" % (axes["turn"][0], Walker.push(-off / 45.0, 1.0, abs(off) > 6),
                                                    Walker.push(rise / 30.0, 0.5, abs(rise) > 6) * up))
@@ -910,19 +1097,20 @@ def explores(probe, done, most):
         probe.pad_line(text)
 
 
-def kills(probe, times, spares=False, hits=False):
+def kills(probe, times, spares=False, hits=False, by_hand=False, of=None, judge=None):
     """The player at the step's gamepad goes to the nearest other player, one of another team if there is one, which comes
     to meet it, and fires and strikes until TIMES lives of others are gone; with SPARES until it has fired for so many
     seconds, which must do the other no harm, and with HITS until so many shots took something of the other's shields: a
     shot takes 1.5 times as much of them with setting 0x68 and half as much with 0x69 (game_engine_damage_scale_between_players) as the run's first
     one did. Who carries a flag, a bomb or a ball strikes instead. Who stands in the hill stays there, and the type's own
-    settings count for a shot from it and at it."""
+    settings count for a shot from it and at it. BY_HAND: it only strikes; OF(game, player) says whom it goes for; and JUDGE
+    has the players whose lives it took and gives the verdicts that go with them."""
     done, most, seen, walkers = 0, probe.now + measuring.PROBE_MOST - 20, {}, {}
     fired, hurt, falls, whole, down, who, struck, strikes, quiet = 0, False, [], {}, False, None, -99, False, probe.tick
     traits = (None, None)       # the settings that count for the shot: of who fires it, and of who takes it
     wanted = feet(probe)[1]
     fire, melee = (measuring.BUTTONS[wanted["actions"][n]] for n in (7, 4))
-    began = None
+    began, taken = None, []
     while done < times and probe.now < most:
         got, level, me = read(probe.mem, probe.at), Level(probe), player_at(probe)
         if not got or me is None or got["going"] != 1:
@@ -940,17 +1128,19 @@ def kills(probe, times, spares=False, hits=False):
         for i, p in got["players"].items():
             if i != me and seen.get(i, -1) != -1 and p["unit"] == -1:
                 done += 1
+                taken.append(i)
             seen[i] = p["unit"]
         units = dict((i, level.carried(p["unit"])) for i, p in got["players"].items() if p["unit"] != -1)
         side = got["players"][me]["team"]
         others = [(math.dist(units[me][4], o[4]), i) for i, o in units.items() if i != me and o] if units.get(me) else []
         others = [o for o in others if got["players"][o[1]]["team"] != side] or [
             o for o in others if all(p["team"] == side for p in got["players"].values())]
+        others = [o for o in others if of is None or of(got, o[1])]
         if not others:
             yield probe.ticks(6)
             continue
         far, who = min(others)
-        strikes = hits and carries(got, me)     # (who carries something has no weapon to fire)
+        strikes = by_hand or hits and carries(got, me)     # (who carries something has no weapon to fire)
         local, mine, there = got["players"][who]["local"], units[me][4], units[who][4]
         hurt = hurt or level.harmed(got["players"][who]["unit"])
         if hits:
@@ -969,10 +1159,14 @@ def kills(probe, times, spares=False, hits=False):
                 walkers[pad] = Walker(probe, pad)
         # (a shot that is counted, or must do no harm, is fired from close by: no hill or wall is between the two then)
         close = hits or spares
-        off = walkers[probe.pad].step(mine, there, 1.6 if close and not strikes else 0.9)
+        # (far apart they come by a way that is known, if there is one)
+        apart_yet = far > 8
+        for walker in walkers.values():
+            walker.patient = not apart_yet
+        off = walkers[probe.pad].step(mine, walkers[probe.pad].via(mine, there) if apart_yet else there, 1.6 if close and not strikes else 0.9)
         # (a carrier stands where it is, and so does who holds the hill: nothing hides it there)
         if local in walkers and not (hits and (carries(got, who) or in_hill(got, who))):
-            walkers[local].step(there, mine, 1.6 if close else 5.0)
+            walkers[local].step(there, walkers[local].via(there, mine) if apart_yet else mine, 1.6 if close else 5.0)
         if off is None or far > 2.8:
             quiet = probe.tick
         elif hits and probe.tick - quiet > 120:         # (close by, and nothing gets through: a wall is between the two)
@@ -1007,7 +1201,8 @@ def kills(probe, times, spares=False, hits=False):
             elif setting:
                 said += "%s %s with setting 0x%x off, " % (words, where, setting)
         way = "a strike" if strikes else "a shot"
-        first = probe.kept.setdefault(way, one / factor)
+        # (one that was cut short is no measure for the others)
+        first = probe.kept.setdefault(way, one / factor) if len(falls) >= times else probe.kept.get(way)
         probe.said([(way, "%ssettings 0x68 at %d, 0x69 at %d: %g times the first one's" % (said, values[0x68], values[0x69], factor),
                      "%.4f of the shields, %.2f times, the least of %d" % (one, one / (first or 1), len(falls)),
                      len(falls) >= times and abs(one / (first or 1) - factor) < 0.06)])
@@ -1015,7 +1210,77 @@ def kills(probe, times, spares=False, hits=False):
         probe.said([("friendly fire", "off: no harm in %d s of fire" % times, "%s in %.0f s" % (
             "harm" if hurt or done else "none", fired), not hurt and not done and fired >= times)])
     else:
-        probe.said([("kills", "%d" % times, "%d" % done, done >= times)])
+        yield probe.ticks(10)
+        probe.said([("kills", "%d" % times, "%d" % done, done >= times)] + (judge(taken) if judge else []))
+
+
+def points_of_a_strike(values, engine, points, ones, killer, victim):
+    """The points KILLER has for a life of VICTIM taken with a strike, (least, most), by the POINTS each player had: in the first
+    type one, and with setting 0x1c one more for the strike (an award of game_engine_player_death's) and one for the life of the leader
+    (c_kill_scoring_engine::on_player_kill, which asks once the killer has its first point; who shares the lead is one by the other counts).
+    In the juggernaut's one for a juggernaut (ONES), and between two who are none -1 with setting 0x44, else nothing."""
+    if engine == JUGGERNAUT:
+        if victim in ones:
+            return 0, 0             # (it is one from then on)
+        return (1, 1) if killer in ones else (-1, -1) if values[0x44] else (0, 0)
+    if engine != SLAYER or not values[0x1c]:
+        return 1, 1
+    now = dict(points)
+    now[killer] += 1
+    ahead, level = (sum(n > now[victim] for n in now.values()), sum(n == now[victim] for n in now.values()) - 1)
+    return 2 + (not ahead and not level), 2 + (not ahead)
+
+
+def strikes(probe, times, spites=False):
+    """The player at the step's gamepad takes TIMES lives with strikes, the leader's if one player leads, and what it has for
+    them; with SPITES one of the two who are no juggernaut takes the other's."""
+    got, kept = read(probe.mem, probe.at), probe.pad
+    values, engine = values_of({"bytes": got["variant"][measuring.ENGINE_AT:].hex()})
+
+    def ones(now):
+        return [i for i in now["players"] if engine == JUGGERNAUT and now["juggernauts"] >> i & 1]
+    held = []           # who was a juggernaut, each time that changed: [tick, players]
+
+    def role():
+        """The juggernauts at this look, or None in a moment without a game."""
+        now = read(probe.mem, probe.at)
+        if now and now["going"] == 1 and (not held or held[-1][1] != ones(now)):
+            held.append([probe.tick, ones(now)])
+        return ones(now) if now else None
+    if spites:          # (the game draws one by lot once somebody plays)
+        most = probe.now + 20
+        yield lambda: role() or probe.now > most
+        yield probe.ticks(30, role)
+        got = read(probe.mem, probe.at)
+        others = sorted(i for i in got["players"] if i not in ones(got))
+        probe.pad = got["players"][others[0]]["local"] if others else kept
+    me, points = player_at(probe), dict((i, p["score"]) for i, p in got["players"].items())
+
+    def of(now, player):
+        role()
+        if spites:
+            return player not in ones(now)
+        best = sorted(((p["score"], i) for i, p in now["players"].items()), reverse=True)
+        leader = best[0][1] if len(best) > 1 and best[0][0] > best[1][0] else None
+        return leader in (None, me, player)
+
+    def judge(taken):
+        now, had, asks = read(probe.mem, probe.at), dict(points), [0, 0]
+        for victim in taken:
+            # (the role as it was before that death gave it to another)
+            died = next((d["tick"] for d in reversed(probe.rules.games[-1]["deaths"]) if d["player"] == victim), probe.tick) if probe.rules.games else probe.tick
+            each = points_of_a_strike(values, engine, had, next((who for tick, who in reversed(held) if tick < died), []), me, victim)
+            asks = [a + b for a, b in zip(asks, each)]
+            had[me] += each[0]
+        has = now["players"][me]["score"] - points[me] if now and me in now["players"] else None
+        setting = 0x44 if engine == JUGGERNAUT else 0x1c
+        return [("the points", "setting 0x%x %s: %s" % (setting, "on" if values.get(setting) else "off", "%d" % asks[0] if asks[0] == asks[1] else "%d to %d" % tuple(asks)),
+                 "%s for %d li%s of player%s %s, with %s before%s" % (has, len(taken), "fe" if len(taken) == 1 else "ves", "" if len(taken) == 1 else "s", " ".join(
+                     str(v + 1) for v in taken) or "none", " ".join("%d" % points[i] for i in sorted(points)),
+                     ", the juggernaut player " + ", then ".join(" ".join(str(i + 1) for i in who) or "none" for _, who in held) if spites else ""),
+                 bool(taken) and has is not None and asks[0] <= has <= asks[1])]
+    yield from kills(probe, times, by_hand=True, of=of, judge=judge)
+    probe.pad = kept
 
 
 def carries(got, player):
@@ -1099,6 +1364,108 @@ def stands(probe, seconds):
     probe.said(out)
 
 
+def marked(engine, value, side, state, carrier, own):
+    """Whether a player of side OWN has a marker over a thing of SIDE (draw_player_hud of c_game_engine_markers and
+    c_ball_possession_engine), with the type's setting at VALUE: STATE has the thing's bits, CARRIER the side of who carries it,
+    or None."""
+    away = bool(state & FLAG_AWAY)
+    if engine == ODDBALL:
+        return value == 0 and carrier != own or value == 1 and carrier is None
+    if carrier == own:
+        return False                # (the carrier's own marker shows it then)
+    if side == NEUTRAL:
+        if carrier is None:
+            return value != 3
+        return value in (1, 2) if engine == CTF else value == 0 or value == 2 and bool(state & ARMED)
+    if (side == own) == (engine == ASSAULT):
+        return True                 # (what a player's own side is to take)
+    if engine == CTF:
+        return value == 1 or value == 0 and away and carrier is None or value == 2 and away
+    return value == 0 or value == 1 and away and carrier is None or value == 2 and bool(state & ARMED)
+
+
+def stack_ends(lines, look):
+    """Where a game's stacks end, from the LINES of its memory's list and LOOK(address, size): on Linux the program's own, which the
+    system names; in the Windows program that of every thread, by the thread's own record (at the start of a page: +4 where its
+    stack ends, +8 how far it is used, +0x18 the record's own place)."""
+    out = set()
+    for line in lines:
+        words = line.split()
+        begins, ends = (int(x, 16) for x in words[0].split("-"))
+        if ends > 1 << 32:
+            continue
+        if words[-1] == "[stack]":
+            out.add(ends)
+        if words[1][:2] != "rw" or len(words) > 5 or ends - begins > RECORDS_MOST:
+            continue
+        raw = look(begins, ends - begins) or b""
+        for at in range(0, len(raw) - 0x1c, 0x1000):
+            top, used, itself = struct.unpack_from("<4x2I12xI", raw, at)
+            if itself == begins + at and used < top and not top & 0xfff:
+                out.add(top)
+    return sorted(out)
+
+
+def stacks(probe):
+    """The same for the game that is running, looked for once a run."""
+    if "stacks" not in probe.kept:
+        with open("/proc/%s/maps" % probe.mem.name.split("/")[2]) as f:
+            probe.kept["stacks"] = stack_ends(f, lambda at, size: block(probe.mem, at, size))
+    return probe.kept["stacks"]
+
+
+def burst(probe, records, seconds):
+    """Reads the ends of the game's stacks over and over for so many real SECONDS: ({the record's number: where it stood}, the readings).
+    A record is there only while its marker is drawn, a small part of each picture's time."""
+    found, count, end = {}, 0, time.time() + seconds
+    while time.time() < end and len(found) < len(records):
+        count += 1
+        for top in stacks(probe):
+            raw = block(probe.mem, top - STACK_READ, STACK_READ) or b""
+            for n, (first, record) in enumerate(records):
+                at = raw.find(record)
+                if at >= len(first) and all(x is None or raw[at - len(first) + i] == x for i, x in enumerate(first)):
+                    found[n] = top - STACK_READ + at
+    return found, count
+
+
+def marks(probe, seconds):
+    """For so many SECONDS: over which flags, bombs and balls the game draws a marker for the player of the screen. It builds the
+    marker's record on its stack just before it draws it, once a picture, and the runner reads the stack as fast as it can: none is there
+    where none is drawn. That proves nothing before the run has found its first marker."""
+    me = player_at(probe)
+    seen, looks, reads, asks, start = {}, 0, 0, {}, probe.tick
+    while probe.tick < start + seconds * TICKS:
+        got = read(probe.mem, probe.at)
+        if not got or me not in got["players"]:
+            break
+        values, engine = values_of({"bytes": got["variant"][measuring.ENGINE_AT:].hex()})
+        own, things = got["players"][me]["team"], []
+        for thing, side, who in got["loose"]:
+            carrier = got["players"][who]["team"] if who in got["players"] else None
+            due = marked(engine, values[MARKS[engine]], side, table_of(probe, side)[0] if engine != ODDBALL else 0, carrier, own)
+            asks.setdefault(thing, set()).add((side, due))
+            things.append(thing)
+        # (b0 and b1, the label's number, the place, then these four)
+        first = [1, 0, None, None, 1, 0, 0, 0] + [None] * 12
+        found, count = burst(probe, [(first, struct.pack("<3fi", MARK_HEIGHT[engine], 0.1, 0.0, thing)) for thing in things], 0.25) if things else ({}, 0)
+        for n in found:
+            seen[things[n]] = seen.get(things[n], 0) + 1
+            probe.kept["marker"] = True
+        looks, reads = looks + 1, reads + count
+        yield probe.ticks(2)
+    known = "marker" in probe.kept
+    out = [("the things", "in the level", "%d in %d looks" % (len(asks), looks), bool(asks) and looks > 5)]
+    for thing, those in sorted(asks.items(), key=lambda row: sorted(row[1])):
+        side, due = min(those)
+        count = seen.get(thing, 0)
+        out.append(("the marker", "setting 0x%x at %d, %s: %s" % (MARKS[engine], values[MARKS[engine]], "the ball" if engine == ODDBALL else "nobody's" if side == NEUTRAL else
+                                                                    "its own side's" if side == own else "side %d's" % side, "shown" if due else "none"),
+                    "found in %d of %d looks, %d readings%s" % (count, looks, reads, "" if known or due else ", and none was found in this run before"),
+                    len(those) == 1 and (count > 1 if due else known and not count)))
+    probe.said(out)
+
+
 def may_take(engine, side, own):
     """Whether a player of side OWN picks up a thing of SIDE: a ball, a thing nobody owns, another side's flag, its own bomb."""
     return engine == ODDBALL or side in (NEUTRAL, -1) or (side == own) == (engine == ASSAULT)
@@ -1108,7 +1475,7 @@ def takes(probe, seconds):
     """The player at the step's gamepad goes to the nearest flag, bomb or ball it may take, picks it up and keeps it for so
     many SECONDS: its camouflage comes with the type's setting for a carrier and not without. A setting of the carrier's
     speed is {game runs N}'s after this step, and one of the harm it takes another player's {game hits N}."""
-    most, walker = probe.now + measuring.PROBE_MOST - 30, Walker(probe, probe.pad)
+    most, walker = probe.now + measuring.WALK_MOST - 30, Walker(probe, probe.pad)
     take = measuring.BUTTONS[feet(probe)[1]["actions"][2]]
     began, near, had = probe.tick, math.inf, None
     while probe.now < most:
@@ -1131,7 +1498,7 @@ def takes(probe, seconds):
             continue
         there = min(places, key=lambda p: math.dist(p, mine[4]))
         near = min(near, math.dist(there, mine[4]))
-        walker.step(mine[4], there, 0.2)
+        walker.step(mine[4], walker.via(mine[4], there), 0.2)
         if math.dist(there, mine[4]) < 1.2:
             probe.pad_line("down %s" % take)
             yield probe.ticks(20)
@@ -1156,65 +1523,338 @@ def takes(probe, seconds):
 IN_THE_OPEN = 22.0         # how far from the flag's stand it is let fall
 
 
-def drops(probe, units):
-    """The player at the step's gamepad, who carries a side's flag, takes it out of the base it stood in, lets it fall and walks
-    so many UNITS away: it lies there, and has setting 0x36's seconds until it goes home by itself."""
-    me, walker, level = player_at(probe), Walker(probe, probe.pad), Level(probe)
-    fire = measuring.BUTTONS[feet(probe)[1]["actions"][7]]
-    got = read(probe.mem, probe.at)
-    values = values_of({"bytes": got["variant"][measuring.ENGINE_AT:].hex()})[0]
-    thing, side = next(((t, s) for t, s, who in got["loose"] if who == me), (-1, -1))
-    tries, start = 0, level.carried(got["players"][me]["unit"])
+def table_of(probe, side):
+    """What the type's own table (s_slot_table) knows of SIDE's flag or bomb: (its state's bits, the seconds until it goes home
+    or off, its charge in ticks)."""
+    engine = word(probe.mem, probe.at(ENGINE))
+    raw = block(probe.mem, engine and engine + OWN_AT, CHARGE_AT + 2 * BASES)
+    if raw is None or not 0 <= side < BASES:
+        return 0, -1, -1
+    return raw[FLAG_STATE + side], struct.unpack_from("<h", raw, FLAG_SECONDS + 2 * side)[0], struct.unpack_from("<h", raw, CHARGE_AT + 2 * side)[0]
 
-    def out():
-        now = read(probe.mem, probe.at)
-        mine = level.carried(now["players"][me]["unit"]) if now and me in now["players"] and now["players"][me]["unit"] != -1 else None
-        return mine is None or not carries(now, me) or math.dist(mine[4][:2], start[4][:2]) >= IN_THE_OPEN
-    if thing != -1 and start:       # (no wall is between it and who comes for it then)
-        yield from explores(probe, out, probe.now + 70)
-        got = read(probe.mem, probe.at)
+
+def goals(probe, got, team, own):
+    """The goals of TEAM's bases (OWN), or of those of the other sides that play: [(place, radius, how far down, how far up)]."""
+    engine, scenario = word(probe.mem, probe.at(ENGINE)), word(probe.mem, probe.at(measuring.SCENARIO))
+    raw, entries = block(probe.mem, engine, OWN_AT + CHARGE_AT), word(probe.mem, scenario and scenario + MARKERS)
+    plays, out = set(p["team"] for p in got["players"].values()), []
+    for base, side in enumerate(struct.unpack_from("<%dh" % BASES, raw, BASE_SIDES) if raw and entries else ()):
+        if side not in plays or (side == team) != own:
+            continue
+        for k, at in enumerate(GOALS_AT):
+            marker, = struct.unpack_from("<h", raw, OWN_AT + at + 2 * base)
+            place = block(probe.mem, entries + marker * MARKER_SIZE, 12) if marker != -1 else None
+            if place:
+                out.append((struct.unpack("<3f", place),) + struct.unpack_from("<3f", raw, OWN_AT + GOAL_BOUNDS + k * BOUNDS_APART + 12 * base))
+    return out
+
+
+def lets_fall(probe, walker, me, thing, side, units, look=lambda: False, back=None):
+    """The player ME lets THING fall and walks UNITS away from it: (whether it fell, the seconds it was given until it goes
+    home by itself or None, how far off the player came). LOOK is called at every look meanwhile, and ends it with a true word. BACK: a place to which it
+    walks if it knows a way there."""
+    level, fire, tries, got = Level(probe), measuring.BUTTONS[feet(probe)[1]["actions"][7]], 0, read(probe.mem, probe.at)
     # (player_apply_unit_action: the button that fires a weapon lets a thing fall that cannot be put away)
-    while thing != -1 and tries < 4 and carries(got, me):
+    while tries < 4 and carries(got, me):
         probe.pad_line("tap %s" % fire)
         tries, asked = tries + 1, probe.tick
-        while carries(got, me) and probe.tick < asked + 3 * TICKS:
-            yield probe.ticks(5)
+        while carries(got, me) and probe.tick < asked + 3 * TICKS and not look():
+            yield probe.ticks(3)
             got = read(probe.mem, probe.at) or got
-    fell = thing != -1 and not carries(got, me)
-    spare = {"seconds": None, "off": 0.0}
+    fell, spare = not carries(got, me), {"seconds": None, "off": 0.0}
 
     def gone():
         """One look: the seconds it was given, and whether the player is far enough from it (or it lies there no more)."""
         now = read(probe.mem, probe.at)
-        if not now or me not in now["players"]:
+        if look() or not now or me not in now["players"]:
             return True
-        away, left = now["flags"][side]
-        if away and spare["seconds"] is None and left >= 0:
+        state, left, _ = table_of(probe, side)
+        if state & FLAG_AWAY and spare["seconds"] is None and left >= 0:
             spare["seconds"] = left
         unit = now["players"][me]["unit"]
         at, mine = level.place(thing), level.carried(unit) if unit != -1 else None
         if at and mine:
             spare["off"] = math.dist(at, mine[4])
-        return not away or spare["off"] >= units
-    if fell:            # (its time stands still while one of another side is near it: ctf_has_eligible_player_nearby)
+        return not state & FLAG_AWAY or spare["off"] >= units
+    # (its time stands still while somebody who may take it is near it: ctf_has_eligible_player_nearby)
+    end = probe.now + 30
+    while fell and back and probe.now < end and not gone():
+        mine = level.carried(unit_of(probe, me))
+        if not mine or not walker.ground.route(mine[4], back):
+            break
+        walker.step(mine[4], walker.via(mine[4], back), 0.5)
+        yield probe.ticks(3)
+    if fell and not gone():
         yield from explores(probe, gone, probe.now + 60)
     walker.stop()
-    seconds = spare["seconds"]
-    asks = max(values[0x36], 0)
+    return fell, spare["seconds"], spare["off"]
+
+
+def way_home(values, engine, seconds):
+    """The verdict on the SECONDS a flag or a bomb has as it falls."""
+    asks = max(values[LIES_FOR[engine]], 0)
+    return ("its way home", "setting 0x%x: %d s until it goes by itself" % (LIES_FOR[engine], asks), "none shown" if seconds is None else "%d s" % seconds,
+            seconds is not None and asks - 2 <= seconds <= asks)
+
+
+def held_by(got, player):
+    """(the flag or bomb a player has, its side), or (-1, -1)."""
+    return next(((t, s) for t, s, who in got["loose"] if who == player), (-1, -1))
+
+
+def comes_out(probe, me, start):
+    """The player ME, who carries something, walks out of the base in which it stands at START, whichever way leads out."""
+    level = Level(probe)
+
+    def out():
+        now = read(probe.mem, probe.at)
+        mine = level.carried(now["players"][me]["unit"]) if now and me in now["players"] and now["players"][me]["unit"] != -1 else None
+        return mine is None or not carries(now, me) or math.dist(mine[4][:2], start[:2]) >= IN_THE_OPEN
+    yield from explores(probe, out, probe.now + 70)
+
+
+def sets_out(probe, me, places):
+    """The player ME comes out of a base first if the goals of PLACES are far off and no known way leads to one."""
+    got, level = read(probe.mem, probe.at), Level(probe)
+    mine = level.carried(got["players"][me]["unit"]) if got and me in got["players"] else None
+    if mine and places:
+        there = min((g[0] for g in places), key=lambda p: math.dist(p, mine[4]))
+        ground = ground_of(probe)
+        if math.dist(there, mine[4]) > 2 * IN_THE_OPEN and not ground.route(mine[4], there):
+            yield from comes_out(probe, me, mine[4])
+            home = [g[0] for g in goals(probe, got, got["players"][me]["team"], True)]
+            if home and there not in home and min((math.dist(p[:2], there[:2]) for p in ground.places.values()), default=0) > 10:
+                ground.turned_round(min(home, key=lambda p: math.dist(p, mine[4])), there)
+
+
+def drops(probe, units):
+    """The player at the step's gamepad, who carries a side's flag, takes it out of the base it stood in, lets it fall and walks
+    so many UNITS away: it lies there, and has setting 0x36's seconds until it goes home by itself."""
+    me, walker, level = player_at(probe), Walker(probe, probe.pad), Level(probe)
+    got = read(probe.mem, probe.at)
+    values, engine = values_of({"bytes": got["variant"][measuring.ENGINE_AT:].hex()})
+    (thing, side), start = held_by(got, me), level.carried(got["players"][me]["unit"])
+    fell, seconds, off = False, None, 0.0
+    if thing != -1 and start:       # (no wall is between it and who comes for it then)
+        yield from comes_out(probe, me, start[4])
+        fell, seconds, off = yield from lets_fall(probe, walker, me, thing, side, units)
     probe.said([("the flag", "it falls", "it lies there" if fell else "no flag" if thing == -1 else "the player still has it", fell),
-                ("its way home", "setting 0x36: %d s until it goes by itself" % asks, "none shown" if seconds is None else "%d s" % seconds,
-                 seconds is not None and asks - 2 <= seconds <= asks),
-                ("the player", "walks %d units away from it" % units, "%.1f" % spare["off"], fell and spare["off"] >= units)])
+                way_home(values, engine, seconds),
+                ("the player", "walks %d units away from it" % units, "%.1f" % off, fell and off >= units)])
+
+
+def arms(probe, seconds, whole):
+    """The player at the step's gamepad, who carries a bomb, goes to the other side's goal, where it is armed while its carrier
+    stands within the goal's reach: with WHOLE until it is, which takes setting 0x3f's seconds; the player then steps on the goal's
+    middle and the bomb is planted, goes off after its fuse and gives its planter a point, SECONDS of them in all. Else for so many
+    SECONDS: the player lets it fall, and the charge stays with setting 0x61 and is gone without it."""
+    me, walker, level, began = player_at(probe), Walker(probe, probe.pad), Level(probe), probe.tick
+    got, most = read(probe.mem, probe.at), probe.now + measuring.WALK_MOST - 80
+    values, engine = values_of({"bytes": got["variant"][measuring.ENGINE_AT:].hex()})
+    (thing, side), team, points = held_by(got, me), got["players"][me]["team"], got["players"][me]["score"]
+    first, charge, state, near, aside = None, -1, 0, math.inf, {}
+    if thing != -1:
+        yield from sets_out(probe, me, goals(probe, got, team, False))
+    while thing != -1 and probe.now < most:
+        got = read(probe.mem, probe.at)
+        tick, (state, _, now) = probe.tick, table_of(probe, side)
+        # (once it is armed the next tick plants it, if the player stands near enough: both may lie between two looks)
+        if state & (ARMED | PLANTED) or not got or got["finish"] or not carries(got, me):
+            break
+        # (the tick at which it began, by the charge it has: outside it loses three ticks for each)
+        if now >= 0 and (first is None or now < charge):
+            first = tick - now
+        first, charge = first if now >= 0 else None, now
+        if not whole and charge >= seconds * TICKS:
+            break
+        mine, places = level.carried(got["players"][me]["unit"]), goals(probe, got, team, False)
+        if not mine or not places:
+            yield probe.ticks(10)
+            continue
+        place, reach, down, up = min(places, key=lambda g: math.dist(g[0], mine[4]))
+        near = min(near, math.dist(place, mine[4]))
+        steps_aside(probe, got, me, place, aside)
+        if math.dist(place[:2], mine[4][:2]) < 0.6 * reach and -down < mine[4][2] - place[2] < up:
+            walker.stop()
+        else:
+            walker.step(mine[4], walker.via(mine[4], place), 0.2)
+        yield probe.ticks(2)
+    for one in [walker] + list(aside.values()):
+        one.stop()
+    out = [("the bomb", "its carrier comes to the other side's goal", "after %.0f s" % ((probe.tick - began) / TICKS) if first is not None else
+            "no bomb" if thing == -1 else "%.1f from it at the nearest" % near, first is not None)]
+    if first is None:
+        probe.said(out)
+        return
+    if not whole:
+        home = goals(probe, got, team, True) if got else []
+        fell, lay, off = yield from lets_fall(probe, walker, me, thing, side, 6, back=home[0][0] if home else None)
+        _, _, now = table_of(probe, side)
+        keeps = bool(values[0x61])
+        out += [("the bomb", "it falls", "it lies there" if fell else "the player still has it", fell),
+                ("its charge", "setting 0x61 %s: %s" % (("on", "it stays") if keeps else ("off", "it is gone")), "%s where it had %d ticks" % (
+                    "none" if now < 0 else "%d ticks" % now, charge), fell and (now >= charge if keeps else now == -1)),
+                way_home(values, engine, lay), ("the player", "walks 6 units away from it", "%.1f" % off, fell and off >= 6)]
+        probe.said(out)
+        return
+    took, asks = (probe.tick - first) / TICKS, values[0x3f]
+    armed = bool(state & (ARMED | PLANTED))
+    out.append(("arming it", "setting 0x3f: %d s" % asks, "after %.1f s" % took if armed else "not in %.0f s" % took, armed and abs(took - asks) <= 0.5))
+    planted, end = None, probe.now + 60
+    while armed and probe.now < end:
+        got, (state, left, _) = read(probe.mem, probe.at), table_of(probe, side)
+        if not got or got["finish"] or not state & FLAG_AWAY:
+            break
+        if state & PLANTED and planted is None:
+            planted = probe.tick, left
+            walker.stop()
+        unit = got["players"][me]["unit"]
+        mine = level.carried(unit) if unit != -1 else None
+        if planted is None and mine and carries(got, me):
+            place = min(goals(probe, got, team, False), key=lambda g: math.dist(g[0], mine[4]))[0]
+            walker.step(mine[4], place, 0.2)
+        yield probe.ticks(2)
+    walker.stop()
+    gone = armed and not state & FLAG_AWAY
+    yield probe.ticks(15)
+    got = read(probe.mem, probe.at)
+    has = got["players"][me]["score"] - points if got and me in got["players"] else None
+    # (on a slow machine it may be planted and gone between two looks: its point tells it from one that was only sent home)
+    out += [("the bomb", "it is planted at the goal, and goes off", ("gone, and seen by its point only" if gone and has == seconds else "not planted") if planted is None else
+             "planted with a fuse of %d s, %s" % (planted[1], "gone %.1f s later" % ((probe.tick - 15 - planted[0]) / TICKS) if gone else "and still there"),
+             gone and (planted is not None or has == seconds)),
+            ("the point", "%d for who planted it" % seconds, "%s" % has, has == seconds)]
+    probe.said(out)
+
+
+def steps_aside(probe, got, me, place, walkers):
+    """Another player of this screen who stands on the goal at PLACE, where ME is to go, walks off it: one step of it; WALKERS has
+    whoever does so."""
+    level = Level(probe)
+    for i, p in got["players"].items():
+        theirs = level.carried(p["unit"]) if i != me and 0 <= p["local"] < 4 and p["unit"] != -1 else None
+        if theirs and p["local"] not in walkers and math.dist(theirs[4], place) < 2:
+            walkers[p["local"]] = Walker(probe, p["local"])
+        if p["local"] in walkers and theirs:
+            if math.dist(theirs[4], place) < 3:
+                off = [a - b for a, b in zip(theirs[4], place)]
+                size = math.hypot(*off[:2]) or 1.0
+                walkers[p["local"]].step(theirs[4], (place[0] + 5 * off[0] / size, place[1] + 5 * off[1] / size, theirs[4][2]), 0.5)
+            else:
+                walkers.pop(p["local"]).stop()
+
+
+def scores(probe, seconds):
+    """The player at the step's gamepad, who carries the other side's flag, brings it to its own goal: a point for it, and the flag
+    is home again; with setting 0x35, and its own flag away from home, there is none, however long it stands there (SECONDS)."""
+    me, walker, level, began = player_at(probe), Walker(probe, probe.pad), Level(probe), probe.tick
+    got, most = read(probe.mem, probe.at), probe.now + measuring.WALK_MOST - 30
+    values = values_of({"bytes": got["variant"][measuring.ENGINE_AT:].hex()})[0]
+    (thing, side), team, points = held_by(got, me), got["players"][me]["team"], got["players"][me]["score"]
+    there, near, away, barred, aside = None, math.inf, None, None, {}
+    if thing != -1:
+        yield from sets_out(probe, me, goals(probe, got, team, True))
+    while thing != -1 and probe.now < most:
+        got = read(probe.mem, probe.at)
+        if not got or got["finish"] or not carries(got, me):
+            break
+        mine, places = level.carried(got["players"][me]["unit"]), goals(probe, got, team, True)
+        if not mine or not places:
+            yield probe.ticks(10)
+            continue
+        place = min((g[0] for g in places), key=lambda p: math.dist(p, mine[4]))
+        far, now = math.dist(place, mine[4]), got["flags"][team][0]
+        near, away = min(near, far), now if away is None or far >= GOAL_NEAR else away or now
+        barred = bool(values[0x35]) and away and values[0x32] not in (1, 2)
+        steps_aside(probe, got, me, place, aside)
+        if far < 0.8 * GOAL_NEAR:
+            there = probe.tick if there is None else there
+            walker.stop()
+            if probe.tick - there >= seconds * TICKS:
+                break
+        else:
+            walker.step(mine[4], walker.via(mine[4], place), 0.2)
+        yield probe.ticks(3)
+    for one in [walker] + list(aside.values()):
+        one.stop()
+    yield probe.ticks(10)
+    got = read(probe.mem, probe.at)
+    has = got["players"][me]["score"] - points if got and me in got["players"] else None
+    came = there is not None or near < GOAL_NEAR or bool(has)
+    keeps, home = bool(got) and carries(got, me), bool(got) and thing != -1 and not table_of(probe, side)[0] & FLAG_AWAY
+    out = [("the flag", "its carrier comes to its own goal", "after %.0f s" % ((probe.tick - began) / TICKS) if came else
+            "no flag" if thing == -1 else "%.1f from it at the nearest" % near, came)]
+    if came:
+        out.append(("the point", "setting 0x35 %s, its own flag %s: %s" % ("on" if values[0x35] else "off", "away" if away else "at home",
+                                                                       "none" if barred else "one"),
+                    "%s, %s" % (has, "it still has the flag after %.1f s there" % ((probe.tick - there) / TICKS) if keeps and there else
+                                "the flag is home" if home else "the flag is gone from it"),
+                    has == 0 and keeps and there is not None if barred else has == 1 and home))
+    probe.said(out)
+
+
+def extends(probe, seconds):
+    """The player at the step's gamepad, who carries a flag or a bomb, keeps it until the round's time is over and SECONDS more, then
+    lets it fall and walks off: with setting 0x33 or 0x3c the round goes on for as long as somebody has a thing or stands near one
+    he may take, with five seconds on its clock, and is over five seconds after that. Without it the round ends with its time."""
+    me, walker, level = player_at(probe), Walker(probe, probe.pad), Level(probe)
+    got = read(probe.mem, probe.at)
+    values, engine = values_of({"bytes": got["variant"][measuring.ENGINE_AT:].hex()})
+    (thing, side), on = held_by(got, me), bool(values[EXTRA[engine]])
+    due, number, reach = got["began"] + int(values[0xa] * TICKS), got["round"], struct.unpack("<f", block(
+        probe.mem, word(probe.mem, level.rules + NEAR_RULES) + REACH, 4))[0]
+    seen = {"last": None, "ended": None, "clocks": set()}
+
+    def over():
+        """One look: whether the round is over, and else whether there is a reason for it to go on, and its clock past its time."""
+        now = read(probe.mem, probe.at)
+        if seen["ended"] is None and (not now or now["finish"] or now["going"] != 1 or now["round"] != number):
+            seen["ended"] = probe.tick
+        if seen["ended"] is not None:
+            return True
+        at, reason = level.place(thing), carries(now, me)
+        for p in now["players"].values() if not reason and at else ():
+            mine = level.carried(p["unit"]) if p["unit"] != -1 else None
+            takes_it = side == NEUTRAL or (p["team"] == side) == (engine == ASSAULT)
+            reason = reason or bool(mine) and takes_it and math.dist(mine[4], at) < reach
+        if reason:
+            seen["last"] = probe.tick
+        if probe.tick > due + TICKS and reason:
+            seen["clocks"].add(now["clock"])
+        return False
+    while thing != -1 and not over() and probe.tick < due + seconds * TICKS:
+        yield probe.ticks(2)
+    if thing != -1 and not over():
+        yield from lets_fall(probe, walker, me, thing, side, reach + 3, over)
+        end = probe.now + 40
+        while not over() and probe.now < end:
+            yield probe.ticks(2)
+    walker.stop()
+    last, ended = seen["last"], seen["ended"]
+    asks = max(due, last + EXTRA_SECONDS * TICKS) if on and last is not None else due
+    out = [("the thing", "it is held as the time runs out", "no" if thing == -1 or last is None else "until %.1f s %s" % (
+        abs(last - due) / TICKS, "past it" if last > due else "before"), last is not None and last >= due - 2 * TICKS)]
+    out.append(("the round", "setting 0x%x %s: %s" % (EXTRA[engine], "on" if on else "off", "over %.1f s past its %d s, five after nobody has it or is near it" % (
+        (asks - due) / TICKS, values[0xa]) if on else "over with its %d s" % values[0xa]), "it goes on" if ended is None else "over %.1f s past them" % (
+            (ended - due) / TICKS), ended is not None and abs(ended - asks) <= CLOCK_SLACK * TICKS and (not on or ended > due + seconds * TICKS)))
+    if on:
+        out.append(("its clock", "%d s, for as long as it is held" % EXTRA_SECONDS, " ".join(map(str, sorted(seen["clocks"]))) or "not seen",
+                    bool(seen["clocks"]) and seen["clocks"] <= {EXTRA_SECONDS - 1, EXTRA_SECONDS}))
+    if ended is not None and probe.rules.games:
+        probe.rules.games[-1]["extra"] = (asks - due) / TICKS
+    probe.said(out)
 
 
 def returns(probe, seconds):
     """The player at the step's gamepad goes to its own side's flag where that lies about, and stands at it for so many
-    SECONDS: with setting 0x34 its touch sends the flag home at once, and without it the flag waits for its time."""
+    SECONDS: with setting 0x34 its touch sends the flag home at once, and without it the flag waits for its time. A bomb
+    is sent home by the other side, with setting 0x5c."""
     me, walker, level, began = player_at(probe), Walker(probe, probe.pad), Level(probe), probe.tick
-    most = probe.now + measuring.PROBE_MOST - 90
+    most = probe.now + measuring.WALK_MOST - 90
     got = read(probe.mem, probe.at)
-    values, side = values_of({"bytes": got["variant"][measuring.ENGINE_AT:].hex()})[0], got["players"][me]["team"]
-    thing, away = next((t for t, s, who in got["loose"] if s == side and who == -1), -1), got["flags"][side][0]
+    (values, engine), team = values_of({"bytes": got["variant"][measuring.ENGINE_AT:].hex()}), got["players"][me]["team"]
+    thing, side = next(((t, s) for t, s, who in got["loose"] if who == -1 and s != NEUTRAL and (s == team) == (engine == CTF)), (-1, team))
+    away, touch, what = got["flags"][side][0], TOUCHES[engine], "the flag" if engine == CTF else "the bomb"
     lay, there, left = away and thing != -1, None, None
     last = got["flags"][side][1]                     # the seconds it had when it was last seen
     while lay and probe.now < most:
@@ -1231,17 +1871,18 @@ def returns(probe, seconds):
                 there, left = probe.tick, now
             if there is not None and probe.tick - there > seconds * TICKS:
                 break
-            walker.step(mine[4], at, 0.2)
+            walker.step(mine[4], walker.via(mine[4], at), 0.2)
         yield probe.ticks(3)
     walker.stop()
     touched = None if there is None else (probe.tick - there) / TICKS
-    out = [("the flag", "lies away from its home", "so" if lay else "no", lay)]
-    if values[0x34]:
+    out = [(what, "lies away from its home", "so" if lay else "no", lay)]
+    whose = "a touch of %s side" % ("its own" if engine == CTF else "the other")
+    if values[touch]:
         # (the touch counts from farther off than the flag's middle, so the player may never stand on it)
-        out.append(("a touch of its own side", "setting 0x34 on: it goes home at once", "it is still there" if away else "home with %d s left" % last,
+        out.append((whose, "setting 0x%x on: it goes home at once" % touch, "it is still there" if away else "home with %d s left" % last,
                     not away and last > 1))
     else:
-        out.append(("a touch of its own side", "setting 0x34 off: nothing", "not reached" if touched is None else "%s after %.1f s at it" % (
+        out.append((whose, "setting 0x%x off: nothing" % touch, "not reached" if touched is None else "%s after %.1f s at it" % (
             "still there" if away else "gone", touched), touched is not None and touched >= min(seconds, left) - 1))
         start, stood = probe.tick, last
         while away and probe.tick < start + (max(stood, 0) + 15) * TICKS:
@@ -1343,7 +1984,7 @@ def gets_in(probe, level, walker, unit, look=None, tries_most=8, total=None, lon
     and held the button."""
     take, most = measuring.BUTTONS[feet(probe)[1]["actions"][2]], probe.now + longest
     refused, one, tries, since, side, first, off, begun, closest = set(), None, 0, probe.now, None, 0.0, False, 0, (math.inf, 0)
-    walker.nearest, walker.seats, walker.tries, near = math.inf, [], 0, (math.inf, probe.now)
+    walker.nearest, walker.seats, walker.tries, walker.patient, near = math.inf, [], 0, True, (math.inf, probe.now)
     while probe.now < most:
         mine = level.carried(unit())
         if mine and one is None:
@@ -1421,6 +2062,7 @@ def gets_in(probe, level, walker, unit, look=None, tries_most=8, total=None, lon
         near = (far, probe.now) if far < near[0] - 0.5 else near
         yield probe.ticks(3)
     walker.stop()
+    walker.patient = False
     return one, one is not None and sits_in(level, unit()) == one.first and seat_of(level, unit()) == "driver"
 
 
@@ -1584,9 +2226,20 @@ def fires(probe, seconds):
                  free if endless else loads and seen[-1][0] < seen[0][0])])
 
 
+def steady(probe, unit):
+    """(tick, what carried reads) of a unit, both of one moment: on a loaded PC the game goes on between a look's tick and
+    its place."""
+    for _ in range(20):
+        tick = probe.clock()
+        got = Level(probe).carried(unit)
+        if probe.clock() == tick:
+            break
+    return tick, got
+
+
 def runs(probe, seconds):
-    """The player at the step's gamepad runs ahead for so many SECONDS, turning where a wall holds it. The quickest third
-    of a second counts: a juggernaut's is 0.75, 1 or 1.5 times (setting 0x60) that of the run's first player of all, who
+    """The player at the step's gamepad runs ahead for so many SECONDS, turning where a wall holds it. The second quickest
+    third of a second counts (a place may be a tick old, which makes one of them quicker than the player was): a juggernaut's is 0.75, 1 or 1.5 times (setting 0x60) that of the run's first player of all, who
     is none."""
     axes, _ = feet(probe)
     got, me, best = read(probe.mem, probe.at), player_at(probe), 0.0
@@ -1596,14 +2249,15 @@ def runs(probe, seconds):
     if carries(got, me):
         quick = CARRIER_SPEEDS[values[CARRIERS[engine][0]]]
     probe.pad_line("stick %s 0 1" % axes["ahead"][0])
-    turning = False
+    turning, each = False, []
     while probe.tick < end:
-        before, tick = Level(probe).carried(unit), probe.tick
+        tick, before = steady(probe, unit)
         yield probe.ticks(10)
-        after = Level(probe).carried(unit)
-        if not before or not after:
+        then, after = steady(probe, unit)
+        if not before or not after or then <= tick:
             break
-        speed = math.dist(before[4][:2], after[4][:2]) * TICKS / (probe.tick - tick)
+        speed = math.dist(before[4][:2], after[4][:2]) * TICKS / (then - tick)
+        each.append(speed)
         best = max(best, speed)
         if (speed < 0.5 * best or speed < 0.5) != turning:
             turning = not turning
@@ -1611,6 +2265,7 @@ def runs(probe, seconds):
     for text in ("stick left 0 0", "stick right 0 0"):
         probe.pad_line(text)
     yield probe.ticks(5)
+    best = sorted(each)[-2] if len(each) > 2 else best
     first = probe.kept.setdefault("speed", best / quick)
     probe.said([("speed", "%g times the first one's" % quick, "%.2f a second, %.2f times" % (best, best / (first or 1)),
                  best > 0.5 and abs(best / (first or 1) - quick) < 0.12)])
@@ -1704,7 +2359,8 @@ def steps(probe, name):
                 return
             yield from kills(probe, int(which), verb == "spares", verb == "hits") if verb in ("spares", "hits") else \
                 {"dies": dies, "kills": kills, "fires": fires, "runs": runs, "takes": takes, "stands": stands, "drives": drives, "boards": boards, "drops": drops,
-                 "returns": returns}[verb](probe, int(which))
+                 "returns": returns, "strikes": strikes, "spites": lambda probe, times: strikes(probe, times, True), "scores": scores, "extends": extends, "marks": marks,
+                 "primes": lambda probe, seconds: arms(probe, seconds, False), "arms": lambda probe, points: arms(probe, points, True)}[verb](probe, int(which))
 
 
 def same_end(probe, game):

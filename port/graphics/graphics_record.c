@@ -267,5 +267,5 @@ static void port_record_write(void)
 			row->data_words, row->frames, row->most_in_frame, (unsigned long)row->small_values, row->large_values);
 	}
 	if (fclose(file) == 0)
-		rename(temporary, port_record.path);
+		port_file_replace(temporary, port_record.path);
 }

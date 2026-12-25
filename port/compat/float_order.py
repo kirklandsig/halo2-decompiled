@@ -23,9 +23,14 @@ are added as they are written.
 
 FILE.ll is what clang writes with -O2 -Xclang -disable-llvm-passes -S -emit-llvm -fno-discard-value-names.
 
-before() works on clang's intermediate form ahead of its optimiser, where an expression is still whole; whether a square's
-number lies in memory shows only when functions are in their callers' lines, so squares get a mark there ("afn", which
-means nothing to an addition or a product), and after() looks at the marks behind the optimiser.
+before() works on clang's intermediate form ahead of its optimiser, where an expression is still whole. Two things can be
+told only on one side of the optimiser, and a mark carries them over: a flag of clang's that means nothing to an addition,
+a subtraction or a product.
+- Whether the number of a square lies in memory shows behind it, when inline functions stand in their callers' lines. The
+  sums of squares that may have to change have the mark SQUARE, and after() looks at them.
+- That a number is read from a field shows ahead of it: where the function has stored the field itself, the optimiser hands
+  the stored value on. A step that reads one such number has the mark READS_FIELD, which float_unit.py looks at.
+without_marks() takes them out in the end.
 
 The rule was read off the code that the console's compiler makes of the game's source. It gives the console's order in
 about 19 of 20 such sums; for the others the compiler's ranks depend on more than this."""
@@ -35,14 +40,17 @@ import sys
 
 NAME = r'%(?:"[^"]*"|[-\w$.]+)'
 VALUE = r'(?:%s|[-+.\w]+)' % NAME
-MARK = "contract"
+OWN = "contract"        # clang's flag on the arithmetic of the game's own lines
+SQUARE, READS_FIELD = "afn", "arcp"
 FLAGS = r'(?:(?:nnan|ninf|nsz|arcp|contract|afn|reassoc|fast) )*'
 STEP = re.compile(r'^  (%s) = (fadd|fmul) (%s)float (%s), (%s)(.*)$' % (NAME, FLAGS, VALUE, VALUE))
 LOAD = re.compile(r'^  (%s) = load (?:volatile )?[^,]+, ptr (%s|@(?:"[^"]*"|[-\w$.]+))' % (NAME, NAME))
 PLACE = re.compile(r'^  (%s) = getelementptr (?:inbounds |nuw |nusw )*(.*)$' % NAME)
 ANY = re.compile(r'^  (%s) = ' % NAME)
 STORE = re.compile(r'^  store (?:volatile )?[^,]+, ptr (%s)' % NAME)
-MARKED = re.compile(r'^(  %s = f(?:add|mul) %s)afn ' % (NAME, r'(?:(?:nnan|ninf|nsz|arcp|contract|reassoc|fast) )*'), re.M)
+READER = re.compile(r'^(  %s = (?:fadd|fsub|fmul) %s)(float (%s), (%s).*)$' % (NAME, FLAGS, VALUE, VALUE))
+FLAGGED = re.compile(r'^(  %s = f(?:add|sub|mul) )(%s)' % (NAME, FLAGS), re.M)
+INLINE = re.compile(r'^attributes (#\d+) = \{[^}]*\b(?:alwaysinline|inlinehint)\b', re.M)
 TYPE = re.compile(r'^(%(?:"[^"]*"|[-\w$.]+)) = type (.*)$', re.M)
 PIECE = re.compile(r'\s*(<\{|\}>|[{}\[\],]|x(?=\s)|%(?:"[^"]*"|[-\w$.]+)|[\w.]+)')
 
@@ -180,17 +188,33 @@ class Body:
         root, distance = self.where(m.group(2)) if m else ("", 1)
         return not distance and root[0] == "read" and root[1] in self.changed
 
+    def reads_field(self, value):
+        """whether a value is read through a pointer"""
+        m = LOAD.match(self.text(value))
+        return bool(m and self.where(m.group(2))[0][0] == "read")
+
+    def mark_readers(self, lines):
+        """gives READS_FIELD to the steps that read one number from a field and have the other from elsewhere"""
+        for i, line in enumerate(self.lines):
+            m = READER.match(line)
+            if m and OWN in line and self.reads_field(m.group(3)) != self.reads_field(m.group(4)):
+                lines[i] = m.group(1) + READS_FIELD + " " + m.group(2)
+
     def square(self, step):
         return self.what(step.group(4)) == self.what(step.group(5))
 
 
 def product(body, value):
     m = STEP.match(body.text(value))
-    return m if m and m.group(2) == "fmul" and MARK in m.group(3) else None
+    return m if m and m.group(2) == "fmul" and OWN in m.group(3) else None
 
 
 def with_mark(line):
-    return re.sub(r'^(  %s = f\w+ )(%s)' % (NAME, FLAGS), lambda m: m.group(1) + m.group(2) + "afn ", line, count=1)
+    return FLAGGED.sub(lambda m: m.group(0) + SQUARE + " ", line)
+
+
+def without_marks(text):
+    return FLAGGED.sub(lambda m: m.group(1) + m.group(2).replace(SQUARE + " ", "").replace(READS_FIELD + " ", ""), text)
 
 
 def last_is_first(lines, inner, outer, first, second, third):
@@ -220,17 +244,20 @@ def functions(text, work):
 def before(text):
     """clang's intermediate form ahead of its optimiser, each sum of three products in the console's order. Sums of squares
     that may have to change are marked for after()"""
-    types = Types(text)
+    types, inline = Types(text), set(INLINE.findall(text))
 
     def work(lines):
         body = Body(list(lines), types)
         used = "\n".join(lines)
+        # (an inline function's pointer may lead to a variable of its caller, which is no field)
+        if " linkonce_odr " not in lines[0] and not inline & set(re.findall(r"#\d+", lines[0])):
+            body.mark_readers(lines)
         for i, line in enumerate(body.lines):
             outer = STEP.match(line)
-            if not outer or outer.group(2) != "fadd" or MARK not in outer.group(3):
+            if not outer or outer.group(2) != "fadd" or OWN not in outer.group(3):
                 continue
             inner = STEP.match(body.text(outer.group(4)))
-            if not inner or inner.group(2) != "fadd" or MARK not in inner.group(3):
+            if not inner or inner.group(2) != "fadd" or OWN not in inner.group(3):
                 continue
             first, second, third = inner.group(4), inner.group(5), outer.group(5)
             steps = [product(body, v) for v in (first, second, third)]
@@ -254,7 +281,7 @@ def before(text):
 
 def after(text):
     """The same behind the optimiser: the marked sums of squares, but for those of numbers that lie in memory"""
-    if " afn " not in text:
+    if " %s " % SQUARE not in text:
         return text
 
     def work(lines):
@@ -263,7 +290,7 @@ def after(text):
             m = ANY.match(line)
             if m:
                 at[m.group(1)] = i
-        steps = {name: m for name, i in at.items() for m in [STEP.match(lines[i])] if m and " afn " in lines[i]}
+        steps = {name: m for name, i in at.items() for m in [STEP.match(lines[i])] if m and SQUARE in m.group(3)}
         for name, outer in steps.items():
             if outer.group(2) != "fadd":
                 continue
@@ -285,7 +312,7 @@ def after(text):
             if uses == 2:
                 last_is_first(lines, at[value], at[name], first, second, third)
 
-    return MARKED.sub(r"\1", functions(text, work))
+    return functions(text, work)
 
 
 if __name__ == "__main__":

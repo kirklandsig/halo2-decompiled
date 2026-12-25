@@ -338,21 +338,6 @@ DWORD WINAPI port_GetCurrentThreadId(void)
 
 /* ---- waiting with a timeout ---- */
 
-/* the deadline for a wait of that many milliseconds, on the steady clock: on
-   the calendar's a wait would last an hour longer when that clock is set an
-   hour back meanwhile */
-static void port_deadline(struct timespec *deadline, DWORD milliseconds)
-{
-	clock_gettime(CLOCK_MONOTONIC, deadline);
-	deadline->tv_sec += milliseconds / 1000;
-	deadline->tv_nsec += (long)(milliseconds % 1000) * 1000000L;
-	if (deadline->tv_nsec >= 1000000000L)
-	{
-		deadline->tv_sec++;
-		deadline->tv_nsec -= 1000000000L;
-	}
-}
-
 /* A thread or semaphore needs both before it can accept a wait. */
 static int port_wait_init(pthread_mutex_t *lock, pthread_cond_t *changed)
 {
@@ -629,7 +614,7 @@ void WINAPI port_WaitForSingleObject(HANDLE handle, DWORD milliseconds)
 	enum port_handle_kind kind;
 	void *object = port_handle_hold_any(handle, &kind);
 	if (milliseconds != INFINITE)
-		port_deadline(&deadline, milliseconds);
+		deadline = port_monotonic_deadline(milliseconds);
 	if (kind == PORT_HANDLE_MUTEX)
 	{
 		pthread_mutex_t *mutex = (pthread_mutex_t *)object;

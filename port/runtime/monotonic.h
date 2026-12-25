@@ -17,7 +17,7 @@ static inline struct timespec port_monotonic_time(void)
 	return now;
 }
 
-/* File timestamps and the flusher's deadlines follow the host clock. */
+/* File timestamps follow the host clock. */
 #ifdef PORT_APP
 struct timespec port_wall_time(void);
 #else
@@ -39,6 +39,21 @@ static inline int64_t port_monotonic_ms(void)
 {
 	struct timespec now = port_monotonic_time();
 	return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
+/* the deadline for a wait of that many milliseconds: on the calendar's clock a
+   wait would last an hour longer when that is set an hour back meanwhile */
+static inline struct timespec port_monotonic_deadline(uint32_t milliseconds)
+{
+	struct timespec until = port_monotonic_time();
+	until.tv_sec += milliseconds / 1000;
+	until.tv_nsec += (long)(milliseconds % 1000) * 1000000L;
+	if (until.tv_nsec >= 1000000000L)
+	{
+		until.tv_sec++;
+		until.tv_nsec -= 1000000000L;
+	}
+	return until;
 }
 
 #endif

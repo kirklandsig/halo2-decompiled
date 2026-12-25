@@ -38,43 +38,10 @@
       first frame drawn after the player turned to it; the flares' tests
       answer the last count known, 0 or not */
 
-#include "test.h"
+#include "test_drawing.h"
 #include "game_program.h"   /* g_vertex_shader_builtin_code's words as game_program (test.py) */
 
-extern "C" char *__cdecl getenv(char const *name);
-/* the host C library's clock: seconds and nanoseconds, 32 bits each */
-struct host_time
-{
-	long seconds, nanoseconds;
-};
-extern "C" int __cdecl clock_gettime(int clock, host_time *out);
-
-static double now_ms(void)
-{
-	host_time t;
-	clock_gettime(1, &t);
-	return t.seconds * 1000.0 + t.nanoseconds / 1000000.0;
-}
-
 enum { WIDTH = 640, HEIGHT = 480, SLOT = 5, HEAVY_EVERY = 7 };
-
-static D3DPRESENT_PARAMETERS present_parameters(void)
-{
-	D3DPRESENT_PARAMETERS parameters;
-	unsigned char *bytes = (unsigned char *)&parameters;
-	for (unsigned i = 0; i < sizeof(parameters); i++)
-		bytes[i] = 0;
-	parameters.FullScreen_RefreshRateInHz = 60;
-	parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-	parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-	parameters.EnableAutoDepthStencil = true;
-	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
-	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-	parameters.BackBufferWidth = WIDTH;
-	parameters.BackBufferHeight = HEIGHT;
-	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-	return parameters;
-}
 
 /* the window's registers (render_view_set_constants's scale and centre) */
 static void window_constants(void)
@@ -121,18 +88,7 @@ static void use_own_program(bool writes)
 	words[2] = writes ? 2u << 26 : 3u << 26;
 	words[3] = (0xfu << 12) | (1u << 11) | (3u << 3);
 	words += 4;
-	words[0] = 0;
-	words[1] = (1u << 21) | (0u << 9) | 0x1bu;
-	words[2] = 2u << 26;
-	words[3] = (0xfu << 24) | (12u << 20);
-	words[4] = 0;
-	words[5] = (3u << 25) | (2u << 21) | (10u << 13) | 0x1bu;
-	words[6] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
-	words[7] = (1u << 28) | (1u << 16) | (0xeu << 12) | (1u << 11) | (0u << 3);
-	words[8] = 0;
-	words[9] = (4u << 21) | (11u << 13) | 0x1bu;
-	words[10] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17) | (0x1bu << 2);
-	words[11] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
+	own_program_end(words);
 	D3DDevice_LoadVertexShaderProgram(own, 0);
 	D3DDevice_SelectVertexShaderDirect(NULL, 0);
 	window_constants();
@@ -356,7 +312,7 @@ static int plain_frames(void)
 
 int main()
 {
-	D3DPRESENT_PARAMETERS parameters = present_parameters();
+	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	void *device = NULL;
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
 		(D3DDevice **)&device);

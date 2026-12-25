@@ -7,7 +7,7 @@
    Vulkan backend and there with the backend's check, where the memory's twin of each draw is made with every triangle and each
    presented frame compared. */
 
-#include "test.h"
+#include "test_drawing.h"
 
 enum
 {
@@ -16,90 +16,6 @@ enum
 	DRAWS = 96,
 	MOST = 24                                         /* triangles of a draw */
 };
-
-static D3DPRESENT_PARAMETERS present_parameters(void)
-{
-	D3DPRESENT_PARAMETERS parameters;
-	unsigned char *bytes = (unsigned char *)&parameters;
-	for (unsigned i = 0; i < sizeof(parameters); i++)
-		bytes[i] = 0;
-	parameters.FullScreen_RefreshRateInHz = 60;
-	parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-	parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-	parameters.EnableAutoDepthStencil = true;
-	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
-	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-	parameters.BackBufferWidth = WIDTH;
-	parameters.BackBufferHeight = HEIGHT;
-	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-	return parameters;
-}
-
-/* a vertex program that ends as the game's programs do, with the w each
-   corner is given (pixel_test.cpp's own_program_tail: 16 words, four
-   instructions): v9 to the colour output (3); the place (v0) into
-   temporary 12; its x, y and z times constant 10 (render_view_set_constants's scale,
-   register -86) with the reciprocal of its w paired (so in temporary 1);
-   then times temporary 1's w plus constant 11 (the centre, register -85)
-   into the position, the last instruction */
-static void own_program_tail(DWORD *words)
-{
-	/* v9 to the colour output (3) */
-	words[0] = 0;
-	words[1] = (1u << 21) | (9u << 9) | 0x1bu;
-	words[2] = 2u << 26;
-	words[3] = (0xfu << 12) | (1u << 11) | (3u << 3);
-	/* v0 to temporary 12, the position */
-	words[4] = 0;
-	words[5] = (1u << 21) | (0u << 9) | 0x1bu;
-	words[6] = 2u << 26;
-	words[7] = (0xfu << 24) | (12u << 20);
-	/* the position's x, y and z times constant 10 (the scale); with it
-	   the reciprocal of temporary 12's w (into temporary 1) */
-	words[8] = 0;
-	words[9] = (3u << 25) | (2u << 21) | (10u << 13) | 0x1bu;
-	words[10] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
-	words[11] = (1u << 28) | (1u << 16) | (0xeu << 12) | (1u << 11) | (0u << 3);
-	/* the position times temporary 1's w, plus constant 11 (the centre);
-	   the last */
-	words[12] = 0;
-	words[13] = (4u << 21) | (11u << 13) | 0x1bu;
-	words[14] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17) | (0x1bu << 2);
-	words[15] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
-}
-
-static void use_own_program(void)
-{
-	static DWORD own[1 + 4 * 4];
-	float constants[48];
-	own[0] = 4u << 16;
-	own_program_tail(own + 1);
-	D3DDevice_LoadVertexShaderProgram(own, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
-	for (int i = 0; i < 48; i++)
-		constants[i] = 0.0f;
-	constants[40] = WIDTH * 0.5f;
-	constants[41] = HEIGHT * -0.5f;
-	constants[42] = 16777215.0f;
-	constants[44] = WIDTH * 0.5f + 0.5f;
-	constants[45] = HEIGHT * 0.5f + 0.5f;
-	D3DDevice_SetVertexShaderConstant(-96, constants, 12);
-}
-
-static DWORD seed;
-
-static DWORD next(void)
-{
-	seed ^= seed << 13;
-	seed ^= seed >> 17;
-	seed ^= seed << 5;
-	return seed;
-}
-
-static float between(float low, float high)
-{
-	return low + (high - low) * (float)(next() & 0xffff) / 65535.0f;
-}
 
 /* a corner at a window place, with its w */
 static void vertex(float x, float y, float z, float w, DWORD color)
@@ -129,7 +45,8 @@ static void scene(DWORD number)
 	D3DDevice_SetViewport(&whole);
 	D3DDevice_Clear(0, NULL, 0xf3, 0, 1.0f, 0);
 	D3DDevice_SetViewport(&part);
-	use_own_program();
+	load_own_program(NULL, 0);
+	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	for (int d = 0; d < DRAWS; d++)
 	{
 		int const count = 1 + (int)(next() % MOST), side = d % 4 < 2 ? (int)(next() % 4) : -1;
@@ -190,7 +107,7 @@ static DWORD checksum(D3DSurface *surface, int *drawn, DWORD *most)
 
 int main()
 {
-	D3DPRESENT_PARAMETERS parameters = present_parameters();
+	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	void *device = NULL;
 	D3DSurface *back = NULL, *depth = NULL;
 	static char const *const settings[3] = { "no depth test", "the depth test on z", "the depth test on w" };

@@ -1,12 +1,12 @@
-/* port/graphics/frame_test.cpp: tests of the frame's pixels: the clear within the
-   viewport, the pixels the game writes into the back buffer itself, the depth and stencil
-   buffer's clear, and the frame that is presented. port/graphics/test.py runs it on the
-   headless device, which keeps the pixels in the back buffer's memory, with the Vulkan
-   drawing backend on (HALO2_PORT_GRAPHICS=vulkan), which keeps them in an image of its own,
-   and with the backend's check on as well (HALO2_PORT_GRAPHICS_CHECK=1), which keeps both
-   and compares them at every presented frame. The test makes every frame as the game's own
-   code does (surface_select_with_viewport: the target and the viewport; render_target_clear
-   and render_target_clear_full_screen: the clear; screen_overlay_draw: grey pixels into a
+/* port/graphics/frame_test.cpp: tests of the frame's pixels: the clear within the viewport,
+   the pixels the game writes into the back buffer itself, the depth and stencil buffer's
+   clear, and the frame that is presented. port/graphics/test.py runs it on the headless
+   device, which keeps the pixels in the back buffer's memory, with the Vulkan drawing
+   backend on (HALO2_PORT_GRAPHICS=vulkan), which keeps them in an image of its own, and
+   with the backend's check on as well (HALO2_PORT_GRAPHICS_CHECK=1), which keeps both and
+   compares them at every presented frame. The test makes every frame as the game's own code
+   does (surface_select_with_viewport: the target and the viewport; render_target_clear and
+   render_target_clear_full_screen: the clear; screen_overlay_draw: grey pixels into a
    rectangle of the back buffer through the 0xf0000000 view; back_buffer_swap: the
    presentation), keeps its own copy of what the frame must hold, and compares byte for
    byte: the memory the game locks, and the pixels the backend holds. The device flips as
@@ -15,17 +15,11 @@
    presented. The test keeps a copy of each and exchanges them at every Swap; the frame
    presented is compared through a lock of the front buffer.
 
-   For each presented frame it prints "frame <number> <width> <height>
-   <checksum>" with a checksum of its own copy; test.py compares the
-   frame file each run wrote with it, and the two runs' files with each
-   other. */
+   For each presented frame it prints "frame <number> <width> <height> <checksum>" with a
+   checksum of its own copy; test.py compares the frame file each run wrote with it, and the
+   two runs' files with each other. */
 
-#include "test.h"
-
-extern "C" void *__cdecl malloc(unsigned int size);
-extern "C" int __cdecl memcmp(const void *a, const void *b, unsigned int size);
-extern "C" int __cdecl strncmp(const char *a, const char *b, unsigned int size);
-extern "C" char *__cdecl strstr(const char *text, const char *part);
+#include "test_drawing.h"
 
 static void *g_device;            /* the game's g_render_device */
 static D3DSurface *g_back;        /* g_frame_buffer_surfaces[0] */
@@ -41,25 +35,6 @@ static int g_frames;
 /* the test's own copy of the depth and stencil buffer (format 0x2a: a
    24-bit depth above an 8-bit stencil in each word) */
 static DWORD *g_depth_expected;
-
-static D3DPRESENT_PARAMETERS present_parameters(DWORD width, DWORD height)
-{
-	/* render_device_configure's block at the game's display size, presenting at once */
-	D3DPRESENT_PARAMETERS parameters;
-	unsigned char *bytes = (unsigned char *)&parameters;
-	for (unsigned i = 0; i < sizeof(parameters); i++)
-		bytes[i] = 0;
-	parameters.FullScreen_RefreshRateInHz = 60;
-	parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-	parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-	parameters.EnableAutoDepthStencil = true;
-	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
-	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-	parameters.BackBufferWidth = width;
-	parameters.BackBufferHeight = height;
-	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-	return parameters;
-}
 
 /* ---- the test's own copy ---- */
 
@@ -104,13 +79,6 @@ static DWORD expected_checksum(void)
 }
 
 /* ---- what the game does ---- */
-
-/* surface_select_with_viewport's part: the viewport on the target */
-static void set_viewport(DWORD x, DWORD y, DWORD width, DWORD height)
-{
-	D3DVIEWPORT8 viewport = { x, y, width, height, 0.0f, 1.0f };
-	D3DDevice_SetViewport(&viewport);
-}
 
 /* render_target_clear_full_screen: the whole picture to black, the viewport kept */
 static void clear_whole_picture(void)
@@ -528,10 +496,9 @@ int main()
 			"byte for byte", shown_holds_expected());
 	}
 
-	/* ---- the game's colour view of the depth buffer as the target
-	   (frame_buffers_create's g_frame_buffer_depth_color_surface: the back buffer's words over the depth
-	   buffer's data; surface_select_with_viewport's case 3), and a target the device
-	   does not work on ---- */
+	/* ---- the game's colour view of the depth buffer as the target (frame_buffers_create's
+	   g_frame_buffer_depth_color_surface: the back buffer's words over the depth buffer's data;
+	   surface_select_with_viewport's case 3), and a target the device does not work on ---- */
 	{
 		static D3DSurface view;
 		view = *g_back;
@@ -618,14 +585,13 @@ int main()
 		TEST_CHECK("frame", "the sixth frame is the fourth again (its buffer), byte for byte", shown_holds_expected());
 	}
 
-	/* ---- memory the game hands on (stop 13): a render surface in memory
-	   the texture cache lends (render_target_create_temporary's surface 18), drawn into,
-	   then taken back by the cache (texture_cache_take_back_block) and written by its
-	   next user. The game calls the page-protection call after each lend
-	   and taking back; the drawing backend then drops its image of the
-	   surface, and its pixels must never come back over what the next
-	   user wrote (they did: port_vk_texture_of wrote surface 18's image
-	   over the next level's tag block) ---- */
+	/* ---- memory the game hands on (stop 13): a render surface in memory the texture
+	   cache lends (render_target_create_temporary's surface 18), drawn into, then taken
+	   back by the cache (texture_cache_take_back_block) and written by its next user.
+	   The game calls the page-protection call after each lend and taking back; the
+	   drawing backend then drops its image of the surface, and its pixels must never
+	   come back over what the next user wrote (they did: port_vk_texture_of wrote
+	   surface 18's image over the next level's tag block) ---- */
 	{
 		DWORD const size = 640 * 480 * 4;
 		DWORD *block = (DWORD *)port_video_alloc(size, 4096);
@@ -792,9 +758,9 @@ int main()
 		D3DDevice_Release();
 	}
 
-	/* the frame file's writer thread, where it ran, took the
-	   runtime's alternate signal stack first; test.py
-	   checks that it ran, with the stack, in the plain runs */
+	/* the frame file's writer thread, where it ran, took the runtime's
+	   alternate signal stack first; test.py checks that it ran, with the stack,
+	   in the plain runs */
 	{
 		int writer = port_frame_writer_fault_stack();
 		printf("thread stacks %d\n", writer);

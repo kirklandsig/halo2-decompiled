@@ -26,19 +26,18 @@ static void port_vk_state_forget(void)
 	port_vk_kept_state.blend_set = 0;
 }
 
-/* the waits for the host device, which hold the game's vertical
-   blanks back when they are long (port_stop_begin, graphics_device.c).
+/* the waits for the host device, which hold the game's vertical blanks back
+   when they are long (port_stop_begin, graphics_device.c).
 
-   None of them is without an end. A driver
-   that finds its card stuck says that the device is lost, and the backend
-   opens it again; one that finds nothing let the game stand for good, the
-   window with it. So every wait is one for fences, in pieces of a tenth of
-   a second, and one that has gone on for HALO2_PORT_VULKAN_WAIT seconds (20
-   on a card, 120 where the processor draws; 0: no limit) ends with
-   VK_TIMEOUT: the device hangs (port_vk_broke). A piece that took longer
-   counts as two at most: a PC that slept or a program that was stopped is no
-   device that does not answer. (A call that itself never comes back out of
-   the driver cannot be ended from here) */
+   None of them is without an end. A driver that finds its card stuck says that
+   the device is lost, and the backend opens it again; one that finds nothing
+   let the game stand for good, the window with it. So every wait is one for
+   fences, in pieces of a tenth of a second, and one that has gone on for
+   HALO2_PORT_VULKAN_WAIT seconds (20 on a card, 120 where the processor draws;
+   0: no limit) ends with VK_TIMEOUT: the device hangs (port_vk_broke). A piece
+   that took longer counts as two at most: a PC that slept or a program that was
+   stopped is no device that does not answer. (A call that itself never comes
+   back out of the driver cannot be ended from here) */
 #define PORT_VK_WAIT_PIECE 100000000u    /* nanoseconds */
 static int port_vk_hung;                 /* 1: the device hangs; 2: a thread of the port hangs in its driver too */
 static uint64_t port_vk_nanoseconds(void);

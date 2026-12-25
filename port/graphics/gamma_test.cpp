@@ -8,33 +8,19 @@
    frame by HALO2_PORT_FRAME_NUMBER and holds the frame file and the
    window's frame against the "shown" lines. The check here: the front
    buffer's memory after the Swap holds the colours as drawn. */
-#include <xtl.h>
-#include <stdio.h>
-#include <string.h>
+#include "test_drawing.h"
 #include <math.h>
-
-extern "C" void __cdecl port_vulkan_end(void);
 
 enum { WIDTH = 640, HEIGHT = 480, FRAMES = 64 };
 
 int main()
 {
-	D3DPRESENT_PARAMETERS parameters;
+	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	static DWORD const colors[4] = { 0xff404040, 0xff808080, 0xffc0c0c0, 0xff2080e0 };
 	void *device = NULL;
 	D3DSurface *back = NULL, *depth = NULL;
 	D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
 	unsigned failures = 0;
-	memset(&parameters, 0, sizeof(parameters));
-	parameters.FullScreen_RefreshRateInHz = 60;
-	parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-	parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-	parameters.EnableAutoDepthStencil = true;
-	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
-	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-	parameters.BackBufferWidth = WIDTH;
-	parameters.BackBufferHeight = HEIGHT;
-	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters, (D3DDevice **)&device);
 	if (!device)
 	{
@@ -93,6 +79,6 @@ int main()
 	D3DDevice_Swap(0);
 	D3DResource_Release(depth);
 	printf("done %u failures\n", failures);
-	port_vulkan_end();                   /* (as test.h's test_end) */
+	test_end();
 	return failures != 0;
 }

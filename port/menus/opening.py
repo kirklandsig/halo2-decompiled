@@ -15,7 +15,6 @@ Python 3, standard library only.
 
 import argparse
 import ctypes
-import importlib.util
 import os
 import signal
 import subprocess
@@ -27,6 +26,10 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 import films  # noqa: E402  (port/menus/films.py)
+import windows  # noqa: E402  (port/menus/windows.py)
+from winplay.image import IMAGE_BASE, read_map, symbol_address  # noqa: E402
+from winplay.memory import Watcher, mapped_bases  # noqa: E402
+from winplay.wine import default_prefix, wine_environment  # noqa: E402
 
 # the window manager (include/window_channels.h): the interface's own time, its
 # time as the map was opened, the shared window's screen, the music asked for
@@ -140,13 +143,6 @@ def descendants(pid):
     return found
 
 
-def module(name, *path):
-    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, *path))
-    found = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(found)
-    return found
-
-
 class Linux:
     """The Linux program's process and its memory."""
 
@@ -178,33 +174,32 @@ class Windows:
     without a parent."""
 
     def __init__(self, image):
-        self.play = module("winplay", "port", "winplay", "run.py")
         self.image, self.command = os.path.abspath(image), ["wine", os.path.abspath(image)]
         names = os.path.splitext(self.image)[0] + ".map"
         if not os.path.isfile(names):
             raise Missing("the program's map file, %s, is not beside it: port/link.py writes it there, and without it "
                           "nothing says where the game's variables are" % os.path.basename(names))
-        table = self.play.read_map(names)[0]
-        self.at = {name: self.play.symbol_address(table, name) for name in (films.FILM, MANAGER, OPTIONS, INPUT)}
+        table = read_map(names)[0]
+        self.at = {name: symbol_address(table, name) for name in (films.FILM, MANAGER, OPTIONS, INPUT)}
         if None in self.at.values():
             raise Missing("%s does not name the game's variables: it is not this program's map file" % os.path.basename(names))
-        self.watcher = self.play.Watcher(self.image, names, [])
+        self.watcher = Watcher(self.image, names, [])
 
     def settings(self, env, paths, most):
-        own = self.play.wine_environment(self.play.default_prefix())
-        own.update({name: value for name, value in env.items() if name.startswith("HALO2_PORT_")},
-                   PORT_ONLINE_PORT_BASE=str(self.play.port_base()), HALO2_PORT_WINDOWS_SECONDS=str(int(most) + 10))
-        own.update({name: self.play.wine_path(value) for name, value in paths.items()})
+        own = wine_environment(default_prefix())
+        own.update({name: value for name, value in env.items() if name.startswith(("HALO2_PORT_", windows.NETWORK_SETTINGS))},
+                   HALO2_PORT_WINDOWS_SECONDS=str(int(most) + 10))
+        own.update({name: windows.wine_path(value) for name, value in paths.items()})
         return own
 
     def open(self, process):
         for pid in descendants(os.getpid()):
-            for base in self.play.mapped_bases(pid, self.image) + [self.play.IMAGE_BASE]:
+            for base in mapped_bases(pid, self.image) + [IMAGE_BASE]:
                 try:
                     mem = open("/proc/%d/mem" % pid, "rb", buffering=0)
                 except OSError:
                     break
-                moved = base - self.play.IMAGE_BASE
+                moved = base - IMAGE_BASE
                 if self.watcher._read(mem, base + self.watcher.header_at, len(self.watcher.header)) == self.watcher.header and \
                         films.read(mem, self.at[INPUT] + moved, 1) == 1:
                     return pid, mem, {name: place + moved for name, place in self.at.items()}
@@ -217,6 +212,8 @@ def start(program, folder, root, data, press, most):
     os.makedirs(folder, exist_ok=True)
     os.makedirs(root, exist_ok=True)
     env = {name: value for name, value in os.environ.items() if name not in ("DISPLAY", "WAYLAND_DISPLAY", "HALO2_PORT_WINDOW")}
+    if not any(name.startswith(windows.NETWORK_SETTINGS) for name in env):      # (several go side by side, and none has a reason to send anything)
+        env.update([windows.NETWORK_OFF.split("=")])
     paths = {"HALO2_PORT_ROOT": root}
     if data:
         paths["HALO2_PORT_DRIVE_D"] = os.path.abspath(data)

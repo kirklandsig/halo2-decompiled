@@ -951,6 +951,22 @@ static void steps()
 	}
 
 	{
+		static const WCHAR name[] = {'n', 'o', ' ', 'r', 'o', 'o', 'm', 0};
+		char folder[260];
+		const int before = list();
+		watch();
+		host_error(0);
+		g_empty_write = true;
+		const DWORD result = XCreateSaveGame("u:\\", name, CREATE_NEW, 0, folder, sizeof(folder));
+		const bool refused = !g_empty_write && result == (0x20000000u | HOST_NO_ROOM);
+		unwatch();
+		TEST_CHECK("XCreateSaveGame", "no room for a new save's name: the game is told so, and nothing of the save stays",
+			refused && list() == before && !left_over() &&
+			XCreateSaveGame("u:\\", name, CREATE_NEW, 0, folder, sizeof(folder)) == ERROR_SUCCESS && list() == before + 1);
+		XDeleteSaveGame("u:\\", name);
+	}
+
+	{
 		watch();
 		g_room = 0;
 		HANDLE file = CreateFileA(g_campaign, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);

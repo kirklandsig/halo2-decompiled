@@ -851,11 +851,10 @@ static const unsigned char *ws_interface(const union ws_interface_list *list, in
 	return family == PORT_WS_IPV4 ? entry + 8 : NULL;
 }
 
-/* a datagram socket pointed at 192.0.2.1 (set aside for documents;
-   pointing it sends nothing) is given the address */
-int port_net_host_way_out(unsigned char *address)
+/* a datagram socket pointed at the other address, which sends nothing, is
+   given its own */
+int port_net_host_way_to(const unsigned char *to, unsigned char *from)
 {
-	static const unsigned char far_address[4] = { 192, 0, 2, 1 };
 	static const unsigned char far_port[2] = { 0, 9 };
 	const unsigned short family = PORT_WS_IPV4;
 	union ws_address host;
@@ -869,10 +868,10 @@ int port_net_host_way_out(unsigned char *address)
 	memset(&host, 0, sizeof(host));
 	memcpy(host.bytes, &family, 2);
 	memcpy(host.bytes + 2, far_port, 2);
-	memcpy(host.bytes + 4, far_address, 4);
+	memcpy(host.bytes + 4, to, 4);
 	if (!ws_connect(s, host.bytes, 16) && !ws_own_address(s, host.bytes, &length) && !memcmp(host.bytes, &family, 2))
 	{
-		memcpy(address, host.bytes + 4, 4);
+		memcpy(from, host.bytes + 4, 4);
 		result = 0;
 	}
 	ws_close(s);

@@ -1,0 +1,135 @@
+# port/menus/scripts/rules-extra-time.txt: a scripted gamepad (port/runtime's
+# format) for a round that goes on past its time: one player and two variants
+# each of two types with one thing that is nobody's. In each game the player
+# takes the flag or the bomb and keeps it until the round's time is over; with
+# extra time the round goes on until some seconds after it let the thing fall
+# and walked off, without it the round is over at once. The time ends each
+# game. Each step's comment names the screen the press is meant for and, in
+# brackets, the screen id the game source gives it, with the row in focus; what
+# stands in braces is a reading the runner makes before the step
+# (port/menus/README.md). Needs the player's executable for the physics
+# library's start-up values.
+# menus: --seconds 2400 --game-start --cache menus-game
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+197   tap dpad-up             # main menu [0x6 1/5]: focus up, past the first entry to the last (settings; the list wraps)
+209   press a-button 8        # main menu [0x6 5/5]: A on settings
+234   tap dpad-down           # settings [0x13 1/2]: focus to its second entry (the game variants)
+246   press a-button 8        # settings [0x13 2/2]: A on the game variants
+258   tap dpad-down           # game variants, the game types [0x3c 1/7]: focus to row 2
+270   tap dpad-down           # game variants, the game types [0x3c 2/7]: focus to row 3
+282   tap dpad-down           # game variants, the game types [0x3c 3/7]: focus to row 4
+294   tap dpad-down           # game variants, the game types [0x3c 4/7]: focus to row 5
+319   press a-button 8        # game variants, the game types [0x3c 5/7]: A on the game type
+344   press a-button 8        # the game type's variants [0xf 1/?]: A on its first entry (a new variant)
+369   press start-button 8    # variant name keyboard [0xa7 41/47]: start (the offered name)
+394   press a-button 8        # variant editing [0xb2 1/?]: A on its entry 1 (the score and rounds)
+419   press a-button 8        # the score and rounds [0xdd 1/?]: A on setting 1
+444   tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+456   press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+481   press b-button 8        # the score and rounds [0xdd 1/?]: B back to the variant editing
+506   press b-button 8        # variant editing [0xb2 1/?]: B saves the variant, back to the variant list {variant puts 33-1 32-2 36-78 0-0 a-78 11-5 12-0 13-0}
+531   press b-button 8        # the game type's variants [0xf ?/?]: B back to the game types
+556   press a-button 8        # game variants, the game types [0x3c 5/7]: A on the game type
+581   press a-button 8        # the game type's variants [0xf 1/?]: A on its first entry (a new variant)
+606   press start-button 8    # variant name keyboard [0xa7 41/47]: start (the offered name)
+631   press a-button 8        # variant editing [0xb2 1/?]: A on its entry 1 (the score and rounds)
+656   press a-button 8        # the score and rounds [0xdd 1/?]: A on setting 1
+681   tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+693   press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+718   press b-button 8        # the score and rounds [0xdd 1/?]: B back to the variant editing
+743   press b-button 8        # variant editing [0xb2 1/?]: B saves the variant, back to the variant list {variant puts 33-0 32-2 36-78 0-0 a-78 11-5 12-0 13-0}
+768   press b-button 8        # the game type's variants [0xf ?/?]: B back to the game types
+780   tap dpad-down           # game variants, the game types [0x3c 5/7]: focus to row 6
+805   press a-button 8        # game variants, the game types [0x3c 6/7]: A on the game type
+830   press a-button 8        # the game type's variants [0xf 1/?]: A on its first entry (a new variant)
+855   press start-button 8    # variant name keyboard [0xa7 41/47]: start (the offered name)
+880   press a-button 8        # variant editing [0xb2 1/?]: A on its entry 1 (the score and rounds)
+905   press a-button 8        # the score and rounds [0xdd 1/?]: A on setting 1
+930   tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+942   press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+967   press b-button 8        # the score and rounds [0xdd 1/?]: B back to the variant editing
+992   press b-button 8        # variant editing [0xb2 1/?]: B saves the variant, back to the variant list {variant puts 3c-1 3b-2 3d-78 0-0 a-78 11-5 12-0 13-0}
+1017  press b-button 8        # the game type's variants [0xf ?/?]: B back to the game types
+1042  press a-button 8        # game variants, the game types [0x3c 6/7]: A on the game type
+1067  press a-button 8        # the game type's variants [0xf 1/?]: A on its first entry (a new variant)
+1092  press start-button 8    # variant name keyboard [0xa7 41/47]: start (the offered name)
+1117  press a-button 8        # variant editing [0xb2 1/?]: A on its entry 1 (the score and rounds)
+1142  press a-button 8        # the score and rounds [0xdd 1/?]: A on setting 1
+1167  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+1179  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+1204  press b-button 8        # the score and rounds [0xdd 1/?]: B back to the variant editing
+1229  press b-button 8        # variant editing [0xb2 1/?]: B saves the variant, back to the variant list {variant puts 3c-0 3b-2 3d-78 0-0 a-78 11-5 12-0 13-0}
+1254  press b-button 8        # the game type's variants [0xf ?/?]: B back to the game types
+1279  press b-button 8        # game variants, the game types [0x3c 6/7]: B back to the settings
+1304  press b-button 8        # settings [0x13 2/2]: B back to the main menu
+1329  tap dpad-down           # main menu [0x6 5/5]: focus down, past the last entry to the first (the list wraps)
+1341  tap dpad-down           # main menu [0x6 1/5]: focus to the second entry
+1353  tap dpad-down           # main menu [0x6 2/5]: focus to the third entry (split screen)
+1365  press a-button 8        # main menu [0x6 3/5]: A on split screen
+1390  press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+1402  tap dpad-right          # split screen lobby [0xe 1/2]: focus right to its second entry (the squad settings)
+1414  press a-button 8        # split screen lobby [0xe 2/2]: A on the second entry
+1439  press a-button 8        # squad settings [0x17 1/4]: A on its first entry (the map)
+1451  tap dpad-down           # maps [0xce 4/11]: focus to row 5
+1463  tap dpad-down           # maps [0xce 5/11]: focus to row 6
+1475  tap dpad-down           # maps [0xce 6/11]: focus to row 7
+1487  tap dpad-down           # maps [0xce 7/11]: focus to row 8
+1499  tap dpad-down           # maps [0xce 8/11]: focus to row 9
+1524  press a-button 8        # maps [0xce 9/11]: A picks it (back to the lobby, the second entry focused)
+1549  press a-button 8        # split screen lobby [0xe 2/2]: A on the second entry
+1574  tap dpad-down           # squad settings [0x17 1/4]: focus to its second entry (the game type)
+1586  press a-button 8        # squad settings [0x17 2/4]: A on the game type
+1598  tap dpad-down           # game types [0xcf 1/7]: focus to row 2
+1610  tap dpad-down           # game types [0xcf 2/7]: focus to row 3
+1622  tap dpad-down           # game types [0xcf 3/7]: focus to row 4
+1634  tap dpad-down           # game types [0xcf 4/7]: focus to row 5
+1659  press a-button 8        # game types [0xcf 5/7]: A on it (its variants)
+1684  press a-button 8        # the type's variants [0xd0 1/?]: A picks it (back to the lobby, the second entry focused)
+1696  tap dpad-left           # split screen lobby [0xe 2/2]: focus left to the start entry
+1721  press a-button 8        # split screen lobby [0xe 1/2]: A on the start entry: the countdown
+level mark                    # [any]: the game's level begins (its tick 0)
++60   tap dpad-left           # in the game [any]: a press the game has no use for {game takes 2}
++5    tap dpad-left           # in the game [any]: a press the game has no use for {game extends 10}
++60   tap b-button            # post-game statistics [0x10 ?/?]: B, the host's way back to the lobby {game ends time}
++15   tap dpad-right          # split screen lobby [0xe 1/2]: focus right to its second entry (the squad settings)
++15   tap a-button            # split screen lobby [0xe 2/2]: A on the second entry
++25   tap dpad-down           # squad settings [0x17 1/4]: focus to its second entry (the game type)
++12   tap a-button            # squad settings [0x17 2/4]: A on the game type
++15   tap a-button            # game types [0xcf 5/7]: A on it (its variants)
++15   tap dpad-down           # the type's variants [0xd0 1/?]: focus to row 2
++15   tap a-button            # the type's variants [0xd0 2/?]: A picks it (back to the lobby, the second entry focused)
++15   tap dpad-left           # split screen lobby [0xe 2/2]: focus left to the start entry
++15   tap a-button            # split screen lobby [0xe 1/2]: A on the start entry: the countdown
++60   tap dpad-left           # in the game [any]: a press the game has no use for {game takes 2}
++5    tap dpad-left           # in the game [any]: a press the game has no use for {game extends 10}
++60   tap b-button            # post-game statistics [0x10 ?/?]: B, the host's way back to the lobby {game ends time}
++15   tap dpad-right          # split screen lobby [0xe 1/2]: focus right to its second entry (the squad settings)
++15   tap a-button            # split screen lobby [0xe 2/2]: A on the second entry
++25   tap dpad-down           # squad settings [0x17 1/4]: focus to its second entry (the game type)
++12   tap a-button            # squad settings [0x17 2/4]: A on the game type
++15   tap dpad-down           # game types [0xcf 5/7]: focus to row 6
++15   tap a-button            # game types [0xcf 6/7]: A on it (its variants)
++15   tap a-button            # the type's variants [0xd0 1/?]: A picks it (back to the lobby, the second entry focused)
++15   tap dpad-left           # split screen lobby [0xe 2/2]: focus left to the start entry
++15   tap a-button            # split screen lobby [0xe 1/2]: A on the start entry: the countdown
++60   tap dpad-left           # in the game [any]: a press the game has no use for {game takes 2}
++5    tap dpad-left           # in the game [any]: a press the game has no use for {game extends 10}
++60   tap b-button            # post-game statistics [0x10 ?/?]: B, the host's way back to the lobby {game ends time}
++15   tap dpad-right          # split screen lobby [0xe 1/2]: focus right to its second entry (the squad settings)
++15   tap a-button            # split screen lobby [0xe 2/2]: A on the second entry
++25   tap dpad-down           # squad settings [0x17 1/4]: focus to its second entry (the game type)
++12   tap a-button            # squad settings [0x17 2/4]: A on the game type
++15   tap dpad-down           # game types [0xcf 5/7]: focus to row 6
++15   tap a-button            # game types [0xcf 6/7]: A on it (its variants)
++15   tap dpad-down           # the type's variants [0xd0 1/?]: focus to row 2
++15   tap a-button            # the type's variants [0xd0 2/?]: A picks it (back to the lobby, the second entry focused)
++15   tap dpad-left           # split screen lobby [0xe 2/2]: focus left to the start entry
++15   tap a-button            # split screen lobby [0xe 1/2]: A on the start entry: the countdown
++60   tap dpad-left           # in the game [any]: a press the game has no use for {game takes 2}
++5    tap dpad-left           # in the game [any]: a press the game has no use for {game extends 10}
++60   tap b-button            # post-game statistics [0x10 ?/?]: B, the host's way back to the lobby {game ends time}
++25   tap b-button            # split screen lobby [0xe 1/2]: B leaves
++25   tap b-button            # sign-in [0x1e]: B back to the main menu
++25   tap dpad-up             # main menu [0x6 3/5]: the menu still answers (focus moves up)

@@ -11,7 +11,7 @@ and its pace ([below](#the-consoles-picture-and-its-clock-in-the-games-source)).
 
 | File | What it gives |
 | --- | --- |
-| `msvc.h` | Microsoft's keywords for GCC, the meaning of `__assume(0)`, the time stamp counter's rate, the memory barrier for ARM, `PORT_ROUNDED` |
+| `msvc.h` | Microsoft's keywords for GCC, the meaning of `__assume(0)`, the time stamp counter's rate, the memory barrier for ARM, `PORT_ROUNDED`, and the word that the port answers the game's question for the mouse (`include/mouse_aim.h`) |
 | `msvc_runtime.c` | host C calls, compiler helpers and the private headers in `runtime/`, built as one object |
 | `runtime/text.h`, `runtime/sort.h` | 16-bit strings, case comparisons and the game's sorting order |
 | `runtime/print.h`, `runtime/print_float.h` | narrow and wide printing, including Microsoft's two rounding steps for floats |
@@ -30,7 +30,7 @@ and its pace ([below](#the-consoles-picture-and-its-clock-in-the-games-source)).
 ## The processor's time stamp counter
 
 The game reads the processor's counter with the instruction for it (`rdtsc`), in ten
-places of its source that reach 57 files, and takes it to run at the console's
+places of its source that reach 58 files, and takes it to run at the console's
 733,333,333 a second. A PC's runs at a rate of its own, mostly two to five billion.
 With the PC's count these would go wrong:
 
@@ -78,6 +78,8 @@ double, and then from there to the object. The game's source stays as it is.
 | reads such a value with SSE, in a loop, or behind a call of another function | it is stored, so rounded, where it is made; a step right behind the store that begins with it still has it unrounded |
 | comes to a choice between two floats, or to the truth of a comparison that is kept or is one part of a condition | that is a branch, though clang folds it: a stretch of code ends there |
 | has a variable that the arms of a branch set, in a file with SSE | it is in memory where they meet, each arm rounds what it sets |
+| reads a field behind a branch that the function itself has stored ahead of it | the float unit reads it from memory, so the arithmetic with it is the unit's; a variable would be SSE's |
+| makes a value of what a call returned, and calls another function before the value is used | it is stored, so rounded, ahead of the second call |
 | works on a variable in place in an arm (`if (t > limit) t *= x`), in a file without SSE | it stays on the unit on every way |
 | returns a float at several places | each return has its own value on the float unit; a variable that is returned has one place in memory |
 | has more of them than its stack can hold in this order | of three that take turns the third is stored; over a branch, one that lies above another which has to go first, used up or thrown away |
@@ -98,10 +100,12 @@ with SSE it does not add `x*x' + y*y' + z*z'` from the left: it adds the last tw
 - it is put together over several statements, or has a term that is no product.
 
 **To give a sum an order of its own**, write it in two statements. The rule was read off the code that
-the console's compiler makes of the game's source: of 806 sums of three terms or more that could be
-compared, 775 are in the console's order; without it 597 of 811 are. For the others the compiler's
-ranks depend on more: in small functions of their own it gives some of the same lines another order.
-It also orders products of three and takes common factors out, which the port does not do.
+the console's compiler makes of the game's source: of 936 sums of three terms or more that could be
+compared, 873 are in the console's order; without it 690 of 940 are. For the others the compiler's
+ranks depend on more: in small functions of their own it gives some of the same lines another order,
+and without its link-time step it adds or multiplies 58 of 4,667 otherwise than in the whole program.
+Products of three keep the order of the source, which is the console's in 337 of 350. The console's
+compiler also takes common factors out, which the port does not do.
 
 Two things these rules do not tell, and the game's source has a line under `GAME_BUILD` where it was
 found to matter: a value that the console's compiler stored although they would keep it
@@ -109,8 +113,8 @@ found to matter: a value that the console's compiler stored although they would 
 
 - **To see what it does** with a file: clang's `-S -emit-llvm -fno-discard-value-names -fno-builtin-fabs`
   output through `python3 port/compat/float_unit.py --list FILE.ll` (`--whole` for a file without SSE).
-- **To leave it out**: `port/probe.py --plain-floats`, or an unoptimised build. A build with clang's checks of memory
-  (`port/checks`) goes without it by itself.
+- **To leave it out**: `port/probe.py --plain-floats`, `port/link.py --flag=-DPORT_PLAIN_FLOATS` for a whole game, or an
+  unoptimised build. A build with clang's run-time checks (`port/checks`) goes without it by itself.
 - **Cost**: a build of the whole game takes about as long as without it, and the program is no larger.
 - A function that returns a float returns the double in it. On an x86 both come back in one register,
   so the port's C files call and are called as before. On ARM they do not
@@ -125,7 +129,7 @@ they need and what comes next. Here is what makes it possible.
 | `port/probe.py --compiler clang --target` | What it is for |
 | --- | --- |
 | `arm` | 32-bit ARM with Microsoft's layout (`thumbv7-pc-windows-msvc`). Every size check of the game holds there. With `--objects` it makes objects for Linux on ARM, in two steps: clang's intermediate form for this target, then code for `armv7a-linux-gnueabihf`, since clang has no Microsoft layout in ELF objects for ARM |
-| `arm-linux` | the host's own layout on ARM. The same four files fail as on `linux` |
+| `arm-linux` | the host's own layout on ARM. The same five files fail as on `linux` |
 | `arm64-32` | 64-bit ARM code whose pointers have 4 bytes, for phones that run no 32-bit program. The first step is `arm`'s; the second, which `--objects` adds, is `not_x86/arm64.py`'s. How such code and ordinary 64-bit C call each other is in [not_x86/README.md](not_x86/README.md). On a Mac `HALO2_PORT_ARM64_BIAS` names a compiler pass that adds a base wherever memory is reached ([../macos](../macos/README.md)); unset, nothing is added |
 | `arm64` | for counting only: with pointers of 8 bytes the game's structures no longer have the sizes that its map files and its own code need |
 
@@ -134,7 +138,7 @@ the call of the body in the block's place, which it knows by its instructions an
 the source's file (clang's `-ivfsoverlay`); the probe does this by itself for its ARM
 targets. The repository's source does not change. A block that the program has no call
 for stops the build with the file and the line, so a new one is never missed.
-`--as-written` leaves the copies out and shows what the source alone does: 1,446 of the
+`--as-written` leaves the copies out and shows what the source alone does: 1,445 of the
 1,833 files compile, the others stop at a block.
 
 The bodies round as the console does, and an answer out of range is the PC's
@@ -427,7 +431,7 @@ between two updates, 60 pictures show a smooth turn and a walk in 30 steps.
 | `python3 port/compat/game_build_blocks_test.py`, `console_data_test.py`, `two_forms_test.py` | places where a newer compiler would do something else with the game's source than the console's did |
 | `python3 port/compat/evaluation_order_test.py` | every expression of the game's source whose parts C++ leaves unordered, each part followed through the functions it calls: that no part writes what another one reads. It builds nothing and takes about a minute. A place it names needs the console's order written out under `GAME_BUILD`, or a row in its `KNOWN` with the reason why the order does not matter |
 | `python3 port/compat/same_code.py COMMIT` | nothing by itself: it builds every game file from COMMIT's source and from this one, with the player's flags, and names each function whose code differs, with the new names carried over (`docs/RENAMES.tsv`). For a clean-up that is to change no behaviour: the console's checker does not see the lines under `GAME_BUILD`. About two minutes; it checks itself first |
-| `python3 port/compat/float_unit_test.py` | 155 patterns compiled with and without SSE, 14 of them for the order of adding, checked against console results for 20,000 inputs. Vector calls, unoptimised code and files outside the game must stay unchanged |
+| `python3 port/compat/float_unit_test.py` | 158 patterns compiled with and without SSE, 14 of them for the order of adding, checked against console results for 20,000 inputs. Vector calls, unoptimised code and files outside the game must stay unchanged |
 | `python3 port/compat/x86_in_c_test.py` | C replacements for assembly and vector instructions against a million inputs each. `--every` covers every float for single-float inputs. `--arm` adds an emulated ARM run |
 | `python3 port/compat/reciprocal_test.py` | reciprocal tables against every 256th input (`all` for every input) and the routines called from assembly. `--windows` runs the Windows routines under Wine |
 | `python3 port/compat/console_results_test.py` | 34 cases at both optimisation levels. Pass part numbers to select cases |

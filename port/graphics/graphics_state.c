@@ -165,9 +165,9 @@ void WINAPI port_D3DDevice_SetPixelShader(DWORD handle)
 /* D3DDevice_SetPixelShaderProgram(definition): combiner_program_set,
    shader_state_apply_pixel_program, pixel_shader_apply and others pass a 0xf0-byte definition
    (often on their stack, or the shared g_render_pixel_shader_definition they fill again for the
-   next draw), or null. Copied, so later changes to the caller's words do
-   not reach the draws already made; its final combiner constants become
-   the final combiner's (graphics_pixel.c runs the program per pixel). */
+   next draw), or null. Copied, so later changes to the caller's words do not reach the draws
+   already made; its final combiner constants become the final combiner's (graphics_pixel.c runs
+   the program per pixel). */
 PORT_GFX_EXPORT(D3DDevice_SetPixelShaderProgram, "_D3DDevice_SetPixelShaderProgram@4");
 void WINAPI port_D3DDevice_SetPixelShaderProgram(D3DPIXELSHADERDEF const *program)
 {
@@ -213,11 +213,10 @@ void WINAPI port_D3DDevice_SetVertexShaderConstantFast(int address, void const *
 	port_vertex_constants_set(address, data, count);
 }
 
-/* D3DDevice_LoadVertexShaderProgram(program, address): vertex_shader_load
-   loads a compiled program at address 0 (from the shader tags, or the
-   game's built-in g_vertex_shader_builtin_code through vertex_shader_get_program); nothing read back. The
-   pointer is kept, and the program's instructions go into the vertex
-   stage's program memory (graphics_program.c). */
+/* D3DDevice_LoadVertexShaderProgram(program, address): vertex_shader_load loads a compiled program at
+   address 0 (from the shader tags, or the game's built-in g_vertex_shader_builtin_code through
+   vertex_shader_get_program); nothing read back. The pointer is kept, and the program's instructions go
+   into the vertex stage's program memory (graphics_program.c). */
 PORT_GFX_EXPORT(D3DDevice_LoadVertexShaderProgram, "_D3DDevice_LoadVertexShaderProgram@8");
 void WINAPI port_D3DDevice_LoadVertexShaderProgram(DWORD const *program, DWORD address)
 {
@@ -303,16 +302,14 @@ void WINAPI port_D3DDevice_SetDepthClipPlanes(float near_plane, float far_plane,
 	*(DWORD *)(device + PORT_DEVICE_CLIP_FLAGS) |= flags;
 }
 
-/* D3DDevice_SetTexture(stage, texture) and D3DDevice_SetPalette(stage,
-   palette): stages 0 to 3 (texture_stages_apply and texture_stages_apply_all set
-   textures; render_device_initialize sets g_palette_storage.palette on all four palettes,
+/* D3DDevice_SetTexture(stage, texture) and D3DDevice_SetPalette(stage, palette): stages 0
+   to 3 (texture_stages_apply and texture_stages_apply_all set textures;
+   render_device_initialize sets g_palette_storage.palette on all four palettes,
    lightmap_palette_select and lightmap_palettes_load a map's); nothing read back. Kept,
-   without a reference (the game keeps its own; one it releases while it
-   is set stays until the stage gets another, port_resource_unset of
-   graphics_resources.c); the pixel stage reads the texture's level 0 at
-   each pixel, and a palette texture through the stage's palette
-   (graphics_pixel.c). */
-void port_resource_unset(void *header);
+   without a reference (the game keeps its own; one it releases while it is set stays
+   until the stage gets another, port_resource_unset of graphics_resources.c); the pixel
+   stage reads the texture's level 0 at each pixel, and a palette texture through the
+   stage's palette (graphics_pixel.c). */
 PORT_GFX_EXPORT(D3DDevice_SetTexture, "_D3DDevice_SetTexture@8");
 void WINAPI port_D3DDevice_SetTexture(DWORD stage, struct D3DBaseTexture *texture)
 {

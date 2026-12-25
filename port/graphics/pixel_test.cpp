@@ -1,59 +1,40 @@
-/* port/graphics/pixel_test.cpp: tests of the pixel stage (graphics_pixel.c):
-   textures, the game's pixel program words, the alpha test, the blend and
-   the cull mode, drawn the way the game draws its loading text:
-   interface_quad_set_material's vertex constants for a 640 x 480 window (its transform
-   rows at 81 and the texture scale at 85, its six registers at 86),
+/* port/graphics/pixel_test.cpp: tests of the pixel stage (graphics_pixel.c): textures, the
+   game's pixel program words, the alpha test, the blend and the cull mode, drawn the way the
+   game draws its loading text: interface_quad_set_material's vertex constants for a 640 x 480
+   window (its transform rows at 81 and the texture scale at 85, its six registers at 86),
    render_view_set_constants's window registers, the game's built-in vertex program
    (g_vertex_shader_builtin_code, copied by test.py into game_program.h), and each glyph as
-   interface_quad_draw_corners sends it: a fan of four corners, each the colour
-   (register 9), the texture coordinate (register 3) and the place
-   (register 0). port/graphics/test.py runs it as it runs draw_test.cpp:
-   headless, with the Vulkan backend (which hands these draws to the
+   interface_quad_draw_corners sends it: a fan of four corners, each the colour (register 9), the
+   texture coordinate (register 3) and the place (register 0). port/graphics/test.py runs it as
+   it runs draw_test.cpp: headless, with the Vulkan backend (which hands these draws to the
    software path), with the backend's check, and so on.
 
-   Frame 4 is one the test computes itself, byte for byte (test.py
-   compares the frame file): the font texture as font_render_cache_initialize makes it
-   and font_render_cache_add_character fills it (format 0x1d, linear, a 0x0fff border) with
-   interface_quad_set_material's pixel program, blend and states, through the linear
-   filter and through the point filter; a swizzled 32-bit texture, a
-   palette texture and a compressed block; blend modes from render_state_set_blend_mode's
-   tables; the alpha test; the cull mode; the pixel program's input and
-   output mappings and its final combiner. Frame 5 has text with partial
-   alphas at a place off the pixel grid: no copy, the test checks what the
-   text's callers rely on (opaque glyph pixels in the glyph's colour, the
-   transparent border leaving the frame alone) and prints a checksum,
-   which must be the same in every run. Frame 6 is the depth test as the
-   game's 3D draws set it (w in 24-bit depth units), every pixel and the
-   depth words known, then two visibility tests over it as visibility_slots_draw
-   makes them (its push words, the draw, the end call, the result: the
-   pixels the draw passed the depth test with). Frame 7: a texture and colours across a quad that
-   goes into the depth (weighed through 1/w), the stencil test in
-   render_state_set_stencil_mode's modes, a cube map's six faces, the dot-product
-   texture modes (light_transfer_set_section_offsets's program, and the two reflection
-   modes), the mip levels (at each pixel where a quad goes into the
-   depth), and the levels of a cube map and of the dot-product reads, whose
-   place is worked out at the pixel. Frame 8: 300 large triangles, most of
-   them with corners far outside the window, whose pixels must be the same
-   from both paths. Frame 9: random texels through the linear and point
-   filters between texels, under the four address modes, magnified and
-   minified, with the alpha test: the same from both paths too. Frame 10:
-   random sources blended over random ground under every blend factor and
-   operation: the same from both paths where the backend's shaders blend
-   themselves. */
+   Frame 4 is one the test computes itself, byte for byte (test.py compares the frame file): the
+   font texture as font_render_cache_initialize makes it and font_render_cache_add_character
+   fills it (format 0x1d, linear, a 0x0fff border) with interface_quad_set_material's pixel
+   program, blend and states, through the linear filter and through the point filter; a swizzled
+   32-bit texture, a palette texture and a compressed block; blend modes from
+   render_state_set_blend_mode's tables; the alpha test; the cull mode; the pixel program's input
+   and output mappings and its final combiner. Frame 5 has text with partial alphas at a place
+   off the pixel grid: no copy, the test checks what the text's callers rely on (opaque glyph
+   pixels in the glyph's colour, the transparent border leaving the frame alone) and prints a
+   checksum, which must be the same in every run. Frame 6 is the depth test as the game's 3D
+   draws set it (w in 24-bit depth units), every pixel and the depth words known, then two
+   visibility tests over it as visibility_slots_draw makes them (its push words, the draw, the
+   end call, the result: the pixels the draw passed the depth test with). Frame 7: a texture and
+   colours across a quad that goes into the depth (weighed through 1/w), the stencil test in
+   render_state_set_stencil_mode's modes, a cube map's six faces, the dot-product texture modes
+   (light_transfer_set_section_offsets's program, and the two reflection modes), the mip levels
+   (at each pixel where a quad goes into the depth), and the levels of a cube map and of the
+   dot-product reads, whose place is worked out at the pixel. Frame 8: 300 large triangles, most
+   of them with corners far outside the window, whose pixels must be the same from both paths.
+   Frame 9: random texels through the linear and point filters between texels, under the four
+   address modes, magnified and minified, with the alpha test: the same from both paths too.
+   Frame 10: random sources blended over random ground under every blend factor and operation:
+   the same from both paths where the backend's shaders blend themselves. */
 
-#include "test.h"
+#include "test_drawing.h"
 #include "game_program.h"   /* g_vertex_shader_builtin_code's words as game_program (test.py) */
-
-extern "C" char *__cdecl getenv(char const *name);
-
-extern "C" void *__cdecl malloc(unsigned int size);
-extern "C" void *__cdecl memset(void *block, int value, unsigned int size);
-extern "C" int __cdecl memcmp(const void *a, const void *b, unsigned int size);
-extern "C" int __cdecl strncmp(const char *a, const char *b, unsigned int size);
-extern "C" char *__cdecl strstr(const char *text, const char *part);
-/* the host C library's, for the textures' compare switch */
-extern "C" char *__cdecl getenv(const char *name);
-extern "C" int __cdecl strcmp(const char *a, const char *b);
 
 static void *g_device;
 static D3DSurface *g_back;
@@ -67,32 +48,6 @@ static DWORD *g_expected;
 static unsigned char *g_read;
 static int g_frames;
 static D3DPIXELSHADERDEF g_program;   /* filled again for each draw, as the game fills g_render_pixel_shader_definition */
-
-static D3DPRESENT_PARAMETERS present_parameters(DWORD width, DWORD height)
-{
-	D3DPRESENT_PARAMETERS parameters;
-	unsigned char *bytes = (unsigned char *)&parameters;
-	for (unsigned i = 0; i < sizeof(parameters); i++)
-		bytes[i] = 0;
-	parameters.FullScreen_RefreshRateInHz = 60;
-	parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-	parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-	parameters.EnableAutoDepthStencil = true;
-	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
-	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-	parameters.BackBufferWidth = width;
-	parameters.BackBufferHeight = height;
-	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-	return parameters;
-}
-
-static DWORD checksum(unsigned char const *bytes, DWORD size)
-{
-	DWORD sum = 2166136261u;
-	for (DWORD i = 0; i < size; i++)
-		sum = (sum ^ bytes[i]) * 16777619u;
-	return sum;
-}
 
 /* ---- the test's own copy ---- */
 
@@ -145,12 +100,6 @@ static DWORD read_pixel(long x, long y)
 }
 
 /* ---- what the game does ---- */
-
-static void set_viewport(DWORD x, DWORD y, DWORD width, DWORD height)
-{
-	D3DVIEWPORT8 viewport = { x, y, width, height, 0.0f, 1.0f };
-	D3DDevice_SetViewport(&viewport);
-}
 
 static void clear(DWORD color)
 {
@@ -297,10 +246,9 @@ static void plain_program(DWORD texture_modes, DWORD reg)
 	D3DDevice_SetPixelShaderProgram(&g_program);
 }
 
-/* the font: 256 x 256 (font_render_cache_initialize: bitmap format 9, flags 0x810, so
-   linear: g_texture_hardware_format_table[1][9] = 0x1d), filled by font_render_cache_add_character's rule: the
-   glyph's rectangle and one texel around it set to 0x0fff, then the
-   glyph's own words */
+/* the font: 256 x 256 (font_render_cache_initialize: bitmap format 9, flags 0x810, so linear:
+   g_texture_hardware_format_table[1][9] = 0x1d), filled by font_render_cache_add_character's rule: the glyph's
+   rectangle and one texel around it set to 0x0fff, then the glyph's own words */
 static D3DTexture *g_font;
 static D3DLOCKED_RECT g_font_lock;
 
@@ -324,57 +272,9 @@ static bool glyph_opaque(long x, long y)
 	return x == 0 || x == 9 || y == 0 || y == 11 || y == 6;
 }
 
-/* bitmap_get_swizzled_offsets's order, walked side by side: a column bit, then a row
-   bit, while both sides have bits, then the longer side's */
-static DWORD swizzled(DWORD x, DWORD y, DWORD width, DWORD height)
-{
-	DWORD offset = 0;
-	int place = 0;
-	for (DWORD bit = 1; bit < width || bit < height; bit <<= 1)
-	{
-		if (bit < width)
-			offset |= ((x & bit) ? 1u : 0u) << place++;
-		if (bit < height)
-			offset |= ((y & bit) ? 1u : 0u) << place++;
-	}
-	return offset;
-}
-
 static DWORD clamp_byte(long value)
 {
 	return value < 0 ? 0 : value > 255 ? 255 : (DWORD)value;
-}
-
-/* the test's own vertex programs end as the game's programs do (16 words,
-   four instructions): v9 to the colour output (3); the place (v0) into
-   temporary 12; its x, y and z times constant 10 (render_view_set_constants's scale,
-   register -86) with the reciprocal of its w paired (so in temporary 1);
-   then times temporary 1's w plus constant 11 (the centre, register -85)
-   into the position, the last instruction */
-static void own_program_tail(DWORD *words)
-{
-	/* v9 to the colour output (3) */
-	words[0] = 0;
-	words[1] = (1u << 21) | (9u << 9) | 0x1bu;
-	words[2] = 2u << 26;
-	words[3] = (0xfu << 12) | (1u << 11) | (3u << 3);
-	/* v0 to temporary 12, the position */
-	words[4] = 0;
-	words[5] = (1u << 21) | (0u << 9) | 0x1bu;
-	words[6] = 2u << 26;
-	words[7] = (0xfu << 24) | (12u << 20);
-	/* the position's x, y and z times constant 10 (the scale); with it
-	   the reciprocal of temporary 12's w (into temporary 1) */
-	words[8] = 0;
-	words[9] = (3u << 25) | (2u << 21) | (10u << 13) | 0x1bu;
-	words[10] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
-	words[11] = (1u << 28) | (1u << 16) | (0xeu << 12) | (1u << 11) | (0u << 3);
-	/* the position times temporary 1's w, plus constant 11 (the centre);
-	   the last */
-	words[12] = 0;
-	words[13] = (4u << 21) | (11u << 13) | 0x1bu;
-	words[14] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17) | (0x1bu << 2);
-	words[15] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
 }
 
 /* a corner before the division: the place that lands on x, y in the
@@ -450,9 +350,9 @@ static DWORD cube_texel(DWORD face, DWORD x, DWORD y)
 	return 0xff000000u | ((face * 40 + 20) << 16) | ((x * 60 + 10) << 8) | (y * 60 + 10);
 }
 
-/* a volume's texel as the test fills it: the column in the
-   red, the row in the green, the slice in the blue, steps of 60 so two
-   neighbours weighed by a half are a whole byte */
+/* a volume's texel as the test fills it: the column in the red, the row in the
+   green, the slice in the blue, steps of 60 so two neighbours weighed by a half
+   are a whole byte */
 static DWORD volume_texel(DWORD x, DWORD y, DWORD z)
 {
 	return 0xff000000u | ((x * 60 + 10) << 16) | ((y * 60 + 10) << 8) | (z * 60 + 10);
@@ -466,25 +366,6 @@ static DWORD place_below_nought(DWORD mode, int texel, int texels)
 	while (texel < 0)
 		texel += turn;
 	return (DWORD)(texel < texels ? texel : turn - 1 - texel);
-}
-
-/* a swizzled volume's order, as the public descriptions of the graphics
-   unit give it: a column bit, a row bit and a slice bit in turn from the
-   lowest, while each side has bits */
-static DWORD swizzled3(DWORD x, DWORD y, DWORD z, DWORD width, DWORD height, DWORD depth)
-{
-	DWORD offset = 0;
-	int place = 0;
-	for (DWORD bit = 1; bit < width || bit < height || bit < depth; bit <<= 1)
-	{
-		if (bit < width)
-			offset |= ((x & bit) ? 1u : 0u) << place++;
-		if (bit < height)
-			offset |= ((y & bit) ? 1u : 0u) << place++;
-		if (bit < depth)
-			offset |= ((z & bit) ? 1u : 0u) << place++;
-	}
-	return offset;
 }
 
 /* a cube map with levels as the test fills it, each level of each face in
@@ -591,9 +472,9 @@ int main()
 		D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
 	}
 
-	/* ---- frame 1 to 3: nothing to check yet, the device's first frames;
-	   each cleared, as the device flips (the back buffer is
-	   the other memory after each Swap) ---- */
+	/* ---- frame 1 to 3: nothing to check yet, the device's first frames; each
+	   cleared, as the device flips (the back buffer is the other memory after
+	   each Swap) ---- */
 	for (int i = 0; i < 3; i++)
 	{
 		clear(0xff000000);
@@ -1108,9 +989,9 @@ int main()
 				}
 			D3DSurface_UnlockRect(g_back);
 			printf("apart %d %lu pixels, by at most %d\n", g_frames + 1, apart, most);
-			/* the backend's shaders blend themselves where
-			   the host device reads its colour attachment in the order the
-			   pixels are drawn: then not one pixel apart */
+			/* the backend's shaders blend themselves where the host device
+			   reads its colour attachment in the order the pixels are drawn:
+			   then not one pixel apart */
 			TEST_CHECK("pixel", "the back buffer's memory holds the frame the backend drew, through a lock (with the "
 				"check: the software path's frame, its blended glyph pixels at most one step apart where the host "
 				"device blends, none where the shaders blend themselves)",
@@ -1304,19 +1185,18 @@ int main()
 			(unsigned long)wrong, (unsigned long)first_got, (unsigned long)first_wanted);
 	}
 
-	/* ---- a depth target's image parked for a colour target
-	   over its memory, as the title menus put a 160 x 120 colour target
-	   over the first light pass's 512 x 512 shadow map in every frame:
-	   the memory beneath keeps the depth target's words where the colour
-	   target does not draw. A 64 x 32 depth target over a texture's memory
-	   gets two clears (all of it, then a rectangle) and is locked once for
-	   its words, then gets the same two clears again; a 64 x 16 colour
-	   target over the same memory (the depth target's first 16 rows) gets
-	   a quad, with no clear. A lock of the memory then holds the quad's
-	   colour where it drew and the depth target's words everywhere else.
-	   With the backend on, the depth image's words are carried on the host
-	   device when the colour target comes: no image comes to the memory
-	   before the lock ---- */
+	/* ---- a depth target's image parked for a colour target over its memory,
+	   as the title menus put a 160 x 120 colour target over the first light
+	   pass's 512 x 512 shadow map in every frame: the memory beneath keeps the
+	   depth target's words where the colour target does not draw. A 64 x 32
+	   depth target over a texture's memory gets two clears (all of it, then a
+	   rectangle) and is locked once for its words, then gets the same two
+	   clears again; a 64 x 16 colour target over the same memory (the depth
+	   target's first 16 rows) gets a quad, with no clear. A lock of the memory
+	   then holds the quad's colour where it drew and the depth target's words
+	   everywhere else. With the backend on, the depth image's words are carried
+	   on the host device when the colour target comes: no image comes to the
+	   memory before the lock ---- */
 	{
 		D3DTexture *memory = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
 		static D3DSurface depth_surface, colour_surface, strip_surface;
@@ -1421,22 +1301,17 @@ int main()
 			(unsigned long)first_wanted);
 	}
 
-	/* ---- a texture whose bytes are written again between two
-	   draws of a frame, through the pointer its lock gave before the first
-	   (no lock between), as the game may write a texture it reads: each
-	   draw reads the bytes the memory held when it was drawn. Before the second write the
-	   test waits until the device is done with the texture, as the game
-	   does before it writes over or frees a texture's memory
-	   (render_target_release waits while an entry's textures are busy, through
-	   D3DResource_IsBusy, render_targets_update frees an entry only when none
-	   is, and fixup_group_wait_until_idle waits through
-	   BlockUntilNotBusy); a write with no wait would race the console's
-	   own drawing, and the software path's queued draws
-	   (HALO2_PORT_RASTER_QUEUE) are drawn at that wait. A 64 x 32 linear texture drawn on whole pixels, point read,
-	   then a row of it and its last texel written, then drawn again
-	   beside. With the backend on its image is filled at both draws: each
-	   texture's bytes are compared at a draw with the copy the backend
-	   kept when it last filled the image ---- */
+	/* ---- a texture whose bytes are written again between two draws of a frame, through the pointer its lock
+	   gave before the first (no lock between), as the game may write a texture it reads: each draw reads the
+	   bytes the memory held when it was drawn. Before the second write the test waits until the device is done
+	   with the texture, as the game does before it writes over or frees a texture's memory
+	   (render_target_release waits while an entry's textures are busy, through D3DResource_IsBusy,
+	   render_targets_update frees an entry only when none is, and fixup_group_wait_until_idle waits through
+	   BlockUntilNotBusy); a write with no wait would race the console's own drawing, and the software path's
+	   queued draws (HALO2_PORT_RASTER_QUEUE) are drawn at that wait. A 64 x 32 linear texture drawn on whole
+	   pixels, point read, then a row of it and its last texel written, then drawn again beside. With the
+	   backend on its image is filled at both draws: each texture's bytes are compared at a draw with the copy
+	   the backend kept when it last filled the image ---- */
 	{
 		D3DTexture *texture = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
 		D3DLOCKED_RECT locked;
@@ -1498,22 +1373,20 @@ int main()
 			compared_after[1] - compared_before[1], compared_after[3], (unsigned long)wrong);
 	}
 
-	/* ---- a busy test marks the tested texture's own memory
-	   alone. Two 64 x 32 linear textures, A and B, each drawn on whole
-	   pixels, point read; then A's busy test answers not busy and A's
-	   rows are written with no other wait between (as the texture cache
-	   fills a block it let go once texture_cache_entry_busy said no, or
-	   render_targets_update reuses an entry's data); then both drawn again
-	   beside. Then a busy test of a header of type 0 over A's last page
-	   (A is two pages; a common word of one reference, as
-	   fixup_group_is_busy's vertex words), other rows of A written
-	   (in both pages), and both drawn a third
-	   time. Each draw reads the bytes the memory holds then. With the
-	   backend on, A's image is filled at each of its three draws (its
-	   bytes compared with the kept copy, changed) and B's once: its
-	   second draw's compare is left out (the epoch stands for it), and its
-	   third compared (the type 0 test moved the whole epoch). test.py checks
-	   the counts by run (the "busy own" line) ---- */
+	/* ---- a busy test marks the tested texture's own memory alone. Two 64 x 32
+	   linear textures, A and B, each drawn on whole pixels, point read; then
+	   A's busy test answers not busy and A's rows are written with no other
+	   wait between (as the texture cache fills a block it let go once
+	   texture_cache_entry_busy said no, or render_targets_update reuses an
+	   entry's data); then both drawn again beside. Then a busy test of a header
+	   of type 0 over A's last page (A is two pages; a common word of one
+	   reference, as fixup_group_is_busy's vertex words), other rows of A
+	   written (in both pages), and both drawn a third time. Each draw reads the
+	   bytes the memory holds then. With the backend on, A's image is filled at
+	   each of its three draws (its bytes compared with the kept copy, changed)
+	   and B's once: its second draw's compare is left out (the epoch stands for
+	   it), and its third compared (the type 0 test moved the whole epoch).
+	   test.py checks the counts by run (the "busy own" line) ---- */
 	{
 		D3DTexture *a = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
 		D3DTexture *b = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
@@ -1616,18 +1489,17 @@ int main()
 			printf("note a busy test, then the tested texture's memory written: %lu pixels wrong\n", (unsigned long)wrong);
 	}
 
-	/* ---- a lock is the wait before the game's own writes.
-	   A present leaves the memory's epoch where it is, so
-	   the lock is all that stands between a texture's draw and its next
-	   one when the game writes it (every write of the
-	   game's own into a texture's memory follows a lock in the same
-	   function). A 64 x 32 linear texture C, drawn once; then locked as
-	   bitmap_lock_pixels locks the font cache's glyphs (no unlock after) and
-	   a row and a texel written, with no other wait or clear before the
-	   next draw, and drawn again beside; then locked as placeholder_textures_create
-	   does (lock, write, unlock), another row written, and drawn a third
-	   time. Each draw reads the bytes the memory holds then; with the
-	   backend on, C's image is filled at each of its three draws ---- */
+	/* ---- a lock is the wait before the game's own writes. A present leaves the
+	   memory's epoch where it is, so the lock is all that stands between a
+	   texture's draw and its next one when the game writes it (every write of the
+	   game's own into a texture's memory follows a lock in the same function). A 64
+	   x 32 linear texture C, drawn once; then locked as bitmap_lock_pixels locks
+	   the font cache's glyphs (no unlock after) and a row and a texel written, with
+	   no other wait or clear before the next draw, and drawn again beside; then
+	   locked as placeholder_textures_create does (lock, write, unlock), another row
+	   written, and drawn a third time. Each draw reads the bytes the memory holds
+	   then; with the backend on, C's image is filled at each of its three draws
+	   ---- */
 	{
 		D3DTexture *c = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
 		D3DLOCKED_RECT locked;
@@ -1690,15 +1562,14 @@ int main()
 			after[PORT_VKP_UPLOADS] - before[PORT_VKP_UPLOADS], (unsigned long)wrong);
 	}
 
-	/* ---- frame 6: the depth test, as the game's 3D draws set it
-	   (D3DRS_ZENABLE 2, w in the 24-bit
-	   units depth_range_apply_parameters's clip planes give, the far plane 16777215).
-	   A program of the test's own ends as the game's programs do: the
-	   place (v0) into the position, then the window transform with
-	   render_view_set_constants's registers -86 and -85 (constants 10 and 11) and
-	   the reciprocal of w paired with the scale's multiply (so in
-	   temporary 1); v9 is the colour. Each corner is given before the
-	   division, with the w the test chooses ---- */
+	/* ---- frame 6: the depth test, as the game's 3D draws set it (D3DRS_ZENABLE 2, w
+	   in the 24-bit units depth_range_apply_parameters's clip planes give, the far
+	   plane 16777215). A program of the test's own ends as the game's programs do:
+	   the place (v0) into the position, then the window transform with
+	   render_view_set_constants's registers -86 and -85 (constants 10 and 11) and the
+	   reciprocal of w paired with the scale's multiply (so in temporary 1); v9 is the
+	   colour. Each corner is given before the division, with the w the test chooses
+	   ---- */
 	{
 		set_viewport(0, 0, g_width, g_height);
 		D3DDevice_Clear(0, NULL, 0xf0 | 1 | 2, 0xff000000, 1.0f, 0);
@@ -2109,12 +1980,11 @@ int main()
 		}
 		{
 			/* the stencil test in render_state_set_stencil_mode's modes, flat quads in the
-			   vertex colour. Mode 2 writes 255 wherever it draws, mode 1
-			   writes 0: the left half of a rectangle stays 255. Mode 4
-			   (not equal to 0 under mask 1) then draws only there, mode 3
-			   (equal) everywhere else; mode 5 draws where bit 0 is clear and
-			   sets bit 1 (write mask 2); mode 6 (equal to 0 under mask 3)
-			   draws where neither bit is set */
+			   vertex colour. Mode 2 writes 255 wherever it draws, mode 1 writes 0: the
+			   left half of a rectangle stays 255. Mode 4 (not equal to 0 under mask 1)
+			   then draws only there, mode 3 (equal) everywhere else; mode 5 draws where
+			   bit 0 is clear and sets bit 1 (write mask 2); mode 6 (equal to 0 under mask
+			   3) draws where neither bit is set */
 			plain_program(0, 4);
 			stencil_mode(2);
 			quad(40, 160, 120, 220, 1000, 1000, 0xff404040);
@@ -2790,7 +2660,7 @@ int main()
 				for (DWORD z = 0; z < 4; z++)
 					for (DWORD y = 0; y < 4; y++)
 						for (DWORD x = 0; x < 4; x++)
-							((DWORD *)box.pBits)[swizzled3(x, y, z, 4, 4, 4)] = volume_texel(x, y, z);
+							((DWORD *)box.pBits)[swizzled(x, y, z, 4, 4, 4)] = volume_texel(x, y, z);
 				D3DVolumeTexture_UnlockBox(volume, 0);
 				for (UINT level = 0; level < 4; level++)
 				{
@@ -4479,19 +4349,16 @@ int main()
 			(unsigned long)checksum((unsigned char const *)g_expected, g_width * g_height * 4));
 	}
 
-	/* ---- frame 11: every texture format the game's bitmaps
-	   are made in (g_texture_hardware_format_table's device formats, swizzled and linear: the
-	   alpha alone, the greys, the grey that is the alpha too, alpha above
-	   grey, 5-6-5, 1-5-5-5, 4-4-4-4, the words with and without alpha, the
-	   three block formats and the palette), each a 16 x 16 texture of
-	   random bytes (a random palette), drawn twice: through the point
-	   filter four pixels a texel, and through the linear filter off its
-	   texel grid, wrapped, so each channel is read alone and weighed. On
-	   Vulkan with HALO2_PORT_VULKAN_TEXTURE_BYTES=1 these are the
-	   backend's images of bytes, each channel divided by its own divisor
-	   (255, 63, 31 or 15) in the shaders. No copy: the
-	   frame the backend drew must be the software path's, pixel for
-	   pixel ---- */
+	/* ---- frame 11: every texture format the game's bitmaps are made in
+	   (g_texture_hardware_format_table's device formats, swizzled and linear: the alpha
+	   alone, the greys, the grey that is the alpha too, alpha above grey, 5-6-5, 1-5-5-5,
+	   4-4-4-4, the words with and without alpha, the three block formats and the palette),
+	   each a 16 x 16 texture of random bytes (a random palette), drawn twice: through the
+	   point filter four pixels a texel, and through the linear filter off its texel grid,
+	   wrapped, so each channel is read alone and weighed. On Vulkan with
+	   HALO2_PORT_VULKAN_TEXTURE_BYTES=1 these are the backend's images of bytes, each channel
+	   divided by its own divisor (255, 63, 31 or 15) in the shaders. No copy: the frame the
+	   backend drew must be the software path's, pixel for pixel ---- */
 	{
 		static DWORD const formats[22] = { 0x19, 0x00, 0x01, 0x1a, 0x05, 0x02, 0x04, 0x07, 0x06, 0x0c, 0x0e, 0x0f, 0x0b,
 			0x1f, 0x13, 0x1b, 0x20, 0x11, 0x10, 0x1d, 0x1e, 0x12 };
@@ -4658,9 +4525,8 @@ int main()
 	/* the shapes with the early depth test (frame 6's draws
 	   on w, less or equal and equal, among them), for test.py */
 	printf("early depth shapes %lu\n", port_vulkan_depth_reading_shapes());
-	/* the swizzled targets' copies into rows made in the
-	   software path's queue, and the frame file's frames copied there, for
-	   test.py */
+	/* the swizzled targets' copies into rows made in the software path's queue,
+	   and the frame file's frames copied there, for test.py */
 	{
 		unsigned long counts[4] = {0, 0, 0, 0};
 		port_queued_copy_counts(counts);

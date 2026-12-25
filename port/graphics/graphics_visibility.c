@@ -126,14 +126,13 @@ enum
 	PORT_VIS_LOST, PORT_VIS_UNCLEARED, PORT_VIS_PASSED, PORT_VIS_KNOWN
 };
 
-/* a count that comes after its draw (a backend query's result, or the
-   count of a draw the software path kept in its queue): to
-   the count still running when it is that one's, else to the test that
-   took that count, found through the ring. SOFTWARE is what goes to the
-   software path's own count beside the answer (the pixels again for a
-   queued draw, 0 for a query). A count whose test is gone (its index
-   went to a later test, or the count was cleared with no test ended) is
-   counted lost. */
+/* a count that comes after its draw (a backend query's result, or the count of
+   a draw the software path kept in its queue): to the count still running when
+   it is that one's, else to the test that took that count, found through the
+   ring. SOFTWARE is what goes to the software path's own count beside the
+   answer (the pixels again for a queued draw, 0 for a query). A count whose
+   test is gone (its index went to a later test, or the count was cleared with
+   no test ended) is counted lost. */
 static void port_visibility_late(unsigned long serial, unsigned long pixels, unsigned long software)
 {
 	struct port_visibility_test *test;
@@ -170,11 +169,11 @@ static void port_visibility_late(unsigned long serial, unsigned long pixels, uns
 	port_visibility_count[PORT_VIS_LOST]++;
 }
 
-/* the counts of the queued draws that are drawn by now, each
-   to its test (the queue gives them in the draws' order and stops at
-   the first not drawn yet). With the software path alone a queued draw's
-   count is the test's answer and the software path's count both, as the
-   same draw's was when it was drawn at once. */
+/* the counts of the queued draws that are drawn by now, each to its test (the
+   queue gives them in the draws' order and stops at the first not drawn yet).
+   With the software path alone a queued draw's count is the test's answer and
+   the software path's count both, as the same draw's was when it was drawn at
+   once. */
 static void port_visibility_collect(void)
 {
 	unsigned long serial, pixels;
@@ -182,10 +181,10 @@ static void port_visibility_collect(void)
 		port_visibility_late(serial, pixels, pixels);
 }
 
-/* everything a test still waits for brought in: the backend's queries for
-   it read (what is finished first, then a wait for the test's
-   own commands alone), and the test's last queued draw drawn,
-   which leaves every count queued before it finished too */
+/* everything a test still waits for brought in: the backend's queries for it
+   read (what is finished first, then a wait for the test's own commands alone),
+   and the test's last queued draw drawn, which leaves every count queued before
+   it finished too */
 static void port_visibility_settle(struct port_visibility_test const *test)
 {
 	port_vulkan_queries_settle(test->serial);
@@ -213,11 +212,11 @@ void port_visibility_clear(DWORD value)
 		port_graphics_note("graphics: a report clear other than the pixel count's (method 0x17c8): passed over");
 		return;
 	}
-	/* the counts finished since the last clear go to their
-	   tests before the serial moves on; and the queue is told, for
-	   this test, whether its draws' counts may come later: only while the
-	   software path alone draws (with the backend on, or its check, a
-	   test's draw is drawn at once and counted here) */
+	/* the counts finished since the last clear go to their tests before the
+	   serial moves on; and the queue is told, for this test, whether its draws'
+	   counts may come later: only while the software path alone draws (with the
+	   backend on, or its check, a test's draw is drawn at once and counted
+	   here) */
 	port_visibility_collect();
 	port_raster_visibility_later(!port_vulkan_on());
 	/* (0 is no test: a count that comes round, after some 276 days, passes it by) */
@@ -269,18 +268,17 @@ void port_visibility_software(unsigned long pixels, int answer)
 {
 	if (!port_visibility_serial())
 		return;
-	/* the draw stayed in the queue and its count comes
-	   later (port_visibility_collect): one more count out for this test,
-	   nothing to add yet and nothing to wait for. The answer PIXELS is 0
-	   then, and ANSWER is 1: only the software path alone queues so. */
+	/* the draw stayed in the queue and its count comes later
+	   (port_visibility_collect): one more count out for this test, nothing to
+	   add yet and nothing to wait for. The answer PIXELS is 0 then, and ANSWER
+	   is 1: only the software path alone queues so. */
 	if (port_raster_visibility_queued())
 	{
 		port_visibility_now.pending++;
 		return;
 	}
-	/* while a test counts, a draw's count is its whole count
-	   (the queue hands it over at its finish: graphics_target.c's
-	   port_target_drawn) */
+	/* while a test counts, a draw's count is its whole count (the queue hands
+	   it over at its finish: graphics_target.c's port_target_drawn) */
 	port_raster_wait(PORT_STEP_VISIBILITY);
 	if (answer)
 		port_visibility_now.pixels += pixels;
@@ -429,10 +427,9 @@ HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels,
 		return E_FAIL;
 	}
 	test = &port_visibility_tests[index];
-	/* a test of a frame left out, or one whose count is not
-	   there yet where the read does not wait: the slot's last known count
-	   (0 before the slot's first; never 0 for the test that says
-	   whether the water is drawn) */
+	/* a test of a frame left out, or one whose count is not there yet where the
+	   read does not wait: the slot's last known count (0 before the slot's
+	   first; never 0 for the test that says whether the water is drawn) */
 	if (port_visibility_passed[index] || (test->pending && !port_frames_visibility_waits()))
 	{
 		port_visibility_look();

@@ -18,8 +18,8 @@
    checks the online service's answers through the game's own code, from
    the record the online service stand-ins keep (below).
 
-   With PORT_ONLINE_NATIVE defined, the families online_native.cpp does
-   natively (start-up and the link, the title address, the socket calls,
+   With PORT_ONLINE_NATIVE defined, the families that are native
+   (online_native.h names their files: start-up and the link, the title address, the socket calls,
    the secure layer's keys, addresses and connections, the QoS probes
    between machines, the online service's start-up and clean-up, and the
    voice engine) are left out here; the byte-order calls stay, being the
@@ -308,7 +308,7 @@ int __stdcall XNetQosRelease(XNQOS *qos) { (void)qos; return 0; }
 
 /* the online service's probe: offline the transport never starts, so
    qos_service_lookup 0x7b5e0 does not call it; if it is called, it fails.
-   The native one (online_native.cpp) answers with a probe that reached no
+   The native one (online_probes.cpp) answers with a probe that reached no
    one, so the game does not start a new probe every frame */
 #ifndef PORT_ONLINE_NATIVE
 int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
@@ -405,8 +405,8 @@ void port_note_call(const void *function, const char *name, const void *frame)
 #define PORT_CALLED(function) port_note_call((const void *)&function, #function, __builtin_frame_address(0))
 
 #ifdef PORT_ONLINE_NATIVE
-/* the same record for the online service calls online_native.cpp answers
-   natively (the accounts and sign-in), so the record and the
+/* the same record for the online service calls online_accounts.cpp answers
+   natively, so the record and the
    trace show every online service call past start-up as before; a C name,
    called with the host's convention */
 extern "C" void __cdecl port_online_note_call(const void *function, const char *name, const void *frame)
@@ -445,7 +445,7 @@ HRESULT __stdcall XOnlineCleanup(void) { return S_OK; }
 
 /* The accounts and sign-in (XOnlineLogon, XOnlineLogonTaskGetResults,
    XOnlineGetUsers, XOnlineTaskContinue and XOnlineTaskClose) are
-   online_native.cpp's with the switch on: the same answers
+   online_accounts.cpp's with the switch on: the same answers
    while the port has no accounts, and a sign-in task that ends without a
    service for an account it has. */
 #ifndef PORT_ONLINE_NATIVE
@@ -538,7 +538,7 @@ DWORD __stdcall XOnlineGetNatType(void) { PORT_CALLED(XOnlineGetNatType); return
 BOOL __stdcall XOnlineTitleIdIsSameTitle(DWORD title_id) { PORT_CALLED(XOnlineTitleIdIsSameTitle); (void)title_id; return FALSE; }
 
 /* tasks: none ever starts (with the switch on, only a sign-in task of
-   online_native.cpp's, which has these two there) */
+   online_accounts.cpp's, which has these two there) */
 
 #ifndef PORT_ONLINE_NATIVE
 /* online_task_continue 0x6c670, only for a task with a handle and behind
@@ -926,7 +926,7 @@ extern "C" HRESULT __stdcall XOnlineQuerySearchGetResults(void *task,
 
 /* ---- voice ------------------------------------------------------------- */
 
-#ifndef PORT_ONLINE_NATIVE   /* online_native.cpp has the engine */
+#ifndef PORT_ONLINE_NATIVE   /* voice_engine.cpp has the engine */
 
 /* The engine the game drives: any non-NULL object (the game calls its
    methods directly and keeps only the pointer). No headset is ever

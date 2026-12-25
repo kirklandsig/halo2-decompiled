@@ -22,7 +22,7 @@ import subprocess
 
 import report_cases
 from check_pc_cases import (BAD_EXECUTABLE, CASES, CODEC_NAMES, DECODER_WORDS, FOLDER_32, FOLDER_64, INSTEAD, LIBRARIES,
-    NO_EXECUTABLE, ORDER, SHUT_EXECUTABLE, SYSTEMS, WRONG_COPY, XBOX_KEYS)
+    NO_EXECUTABLE, ORDER, PAD_LINE, SHUT_EXECUTABLE, SYSTEMS, WRONG_COPY, XBOX_KEYS)
 from stand_ins import ELF_32, ELF_64, OUT, ROOT, SCRIPTS, script
 
 SCRIPT = SCRIPTS / "check-pc.sh"
@@ -59,6 +59,7 @@ def make_libraries(system, tools, pc):
                 name = pc["music"]
             (system / place[1:]).mkdir(parents=True, exist_ok=True)
             words = b"\0libSDL3.so.0\0" if pc["layer"] and "SDL2" in name else b""
+            words += PAD_LINE if pc["line"] and pc["line"] in name else b""
             forms = [(name, pc["decoders"])] + [pc["another"]] * bool(pc["another"] and kind == ELF_32) if "avcodec" in name else [(name, ())]
             for name, plays in forms:
                 words += CODEC_NAMES * ("avcodec" in name) + b"".join(DECODER_WORDS[what] for what in plays)
@@ -116,8 +117,10 @@ def make_gamepads(system, pc):
     for number, (event, mode, *keys) in enumerate(pc["pads"]):
         made = keys == ["made"]
         place = "virtual/input" if made else "pci0000:00/usb1/1-1/input"
-        pads.append("I: Bus=0003\nN: Name=\"A gamepad\"\nS: Sysfs=/devices/%s/input%d\nH: Handlers=%s js%d\nB: KEY=%s\nB: ABS=%s\n" % (
-            place, number, event, number, keys[0] if keys and not made else XBOX_KEYS, keys[1] if keys[1:] else "3003f"))
+        own = [] if made else keys
+        buttons, axes, model, maker = own + [XBOX_KEYS, "3003f", 0x5678, 0x1234][len(own):]
+        pads.append("I: Bus=0003 Vendor=%04x Product=%04x Version=0111\nN: Name=\"A gamepad\"\nS: Sysfs=/devices/%s/input%d\n"
+                    "H: Handlers=%s js%d\nB: KEY=%s\nB: ABS=%s\n" % (maker, model, place, number, event, number, buttons, axes))
         (system / "dev/input" / event).write_bytes(b"")
         (system / "dev/input" / event).chmod(mode)
     (system / "proc/bus/input/devices").write_text("\n".join(pads))

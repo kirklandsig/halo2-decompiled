@@ -1,0 +1,206 @@
+/* port/runtime/gamepad_halves_test.cpp: a gamepad in two halves on the Linux
+   backend (gamepad_evdev_halves.c). What each half reports is what the
+   kernel's own driver for them, hid-nintendo, gives it. The devices are
+   stand-ins (test_stand_in_pads.h). No such pad was at hand. */
+
+#include "test.h"
+#include "test_root.h"
+#include "test_stand_in_pads.h"
+
+#define WAITS (-2) /* port_evdev_attach: taken, with no port yet */
+
+#define STICK(code) {code, -32767, 32767, 0, 250, 0}
+#define LEFT_KEYS {BTN_TL, BTN_TL2, BTN_SELECT, BTN_THUMBL, BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT, BTN_Z, BTN_TR, BTN_TR2}
+#define RIGHT_KEYS {BTN_A, BTN_B, BTN_X, BTN_Y, BTN_TR, BTN_TR2, BTN_START, BTN_THUMBR, BTN_MODE, BTN_TL, BTN_TL2}
+
+static const kind g_left = { "the left half", 0x057e, 0x2006, 0x8001, LEFT_KEYS, false, {STICK(ABS_X), STICK(ABS_Y)},
+	{{UP, 0, EV_KEY, BTN_DPAD_UP, 1}, {DOWN, 0, EV_KEY, BTN_DPAD_DOWN, 1}, {LEFT, 0, EV_KEY, BTN_DPAD_LEFT, 1},
+		{RIGHT, 0, EV_KEY, BTN_DPAD_RIGHT, 1}, {WHITE, 0, EV_KEY, BTN_TL, 1}, {LEFT_TRIGGER, 0, EV_KEY, BTN_TL2, 1},
+		{BACK, 0, EV_KEY, BTN_SELECT, 1}, {LEFT_THUMB, 0, EV_KEY, BTN_THUMBL, 1}, {LEFT_X, -1, EV_ABS, ABS_X, -32767},
+		{LEFT_X, 1, EV_ABS, ABS_X, 32767}, {LEFT_Y, 1, EV_ABS, ABS_Y, -32767}, {LEFT_Y, -1, EV_ABS, ABS_Y, 32767},
+		/* the picture button, and the two on the edge */
+		{NOTHING, 0, EV_KEY, BTN_Z, 1}, {NOTHING, 0, EV_KEY, BTN_TR, 1}, {NOTHING, 0, EV_KEY, BTN_TR2, 1}} };
+/* (X lies above, where the console's pad has Y) */
+static const kind g_right = { "the right half", 0x057e, 0x2007, 0x8001, RIGHT_KEYS, false, {STICK(ABS_RX), STICK(ABS_RY)},
+	{{A, 0, EV_KEY, BTN_A, 1}, {B, 0, EV_KEY, BTN_B, 1}, {Y, 0, EV_KEY, BTN_X, 1}, {X, 0, EV_KEY, BTN_Y, 1}, {BLACK, 0, EV_KEY, BTN_TR, 1},
+		{RIGHT_TRIGGER, 0, EV_KEY, BTN_TR2, 1}, {START, 0, EV_KEY, BTN_START, 1}, {RIGHT_THUMB, 0, EV_KEY, BTN_THUMBR, 1},
+		{RIGHT_X, -1, EV_ABS, ABS_RX, -32767}, {RIGHT_X, 1, EV_ABS, ABS_RX, 32767}, {RIGHT_Y, 1, EV_ABS, ABS_RY, -32767},
+		{RIGHT_Y, -1, EV_ABS, ABS_RY, 32767}, {NOTHING, 0, EV_KEY, BTN_MODE, 1}, {NOTHING, 0, EV_KEY, BTN_TL, 1},
+		{NOTHING, 0, EV_KEY, BTN_TL2, 1}} };
+/* the two in a charging grip have its number */
+static const kind g_grip_left = { "the left half in a grip", 0x057e, 0x200e, 0x8111, LEFT_KEYS, false, {STICK(ABS_X), STICK(ABS_Y)}, {} };
+static const kind g_grip_right = { "the right half in a grip", 0x057e, 0x200e, 0x8111, RIGHT_KEYS, false, {STICK(ABS_RX), STICK(ABS_RY)}, {} };
+/* and these are no halves */
+#define WHOLE_KEYS {BTN_A, BTN_B, BTN_X, BTN_Y, BTN_TL, BTN_TR, BTN_SELECT, BTN_START, BTN_THUMBL, BTN_THUMBR}
+static const kind g_whole = { "a whole gamepad", 0x045e, 0x028e, 0x0114, WHOLE_KEYS, false,
+	{STICK(ABS_X), STICK(ABS_Y), STICK(ABS_RX), STICK(ABS_RY)}, {} };
+static const kind g_shown = { "a gamepad that a program shows", 0x28de, 0x11ff, 0x0001, WHOLE_KEYS, false,
+	{STICK(ABS_X), STICK(ABS_Y), STICK(ABS_RX), STICK(ABS_RY)}, {} };
+static const kind g_one_stick = { "Nintendo's pad with one stick", 0x057e, 0x2019, 0x8001, {BTN_A, BTN_B, BTN_TL, BTN_TR, BTN_START}, false,
+	{STICK(ABS_X), STICK(ABS_Y), {ABS_HAT0X, -1, 1, 0, 0, 0}, {ABS_HAT0Y, -1, 1, 0, 0, 0}}, {} };
+static const kind g_own_line = { "a half with a line of the player's", 0x057e, 0x2017, 0x8001, LEFT_KEYS, false, {STICK(ABS_X), STICK(ABS_Y)}, {} };
+static const char g_line[] = "030000007e0500001720000001800000,A Half On Its Side,a:b0,b:b1,leftx:a1,lefty:a0,platform:Linux,";
+
+static const char *const g_call = "port_evdev_attach";
+static stand_in *const g_pads = g_stand_ins;
+
+/* the ports that have a gamepad, a bit each, after LONGEST milliseconds or as
+   soon as they are WANTED */
+static DWORD ports(DWORD wanted, long longest = 3000)
+{
+	static DWORD there;
+	for (long i = 0; i == 0 || (i < longest / 2 && there != wanted); i++)
+	{
+		DWORD in = 0, out = 0;
+		Sleep(2);
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out);
+		there = (there & ~out) | in;
+	}
+	return there;
+}
+
+/* whether these ports have one, and no other after a while */
+static bool ports_stay(DWORD wanted)
+{
+	return ports(wanted) == wanted && ports(~0u, 300) == wanted;
+}
+
+/* a pad out, and the ports that then have one */
+static void out(stand_in *pad, DWORD left)
+{
+	pull_out(pad);
+	ports(left);
+}
+
+static void check_pair(void)
+{
+	int left_count, right_count;
+	TEST_CHECK(g_call, "the left half alone waits", plug_in(&g_pads[0], &g_left) == WAITS && ports_stay(0));
+	report(&g_pads[0], EV_KEY, BTN_TL, 1);
+	report(&g_pads[0], EV_KEY, BTN_TL, 0);
+	TEST_CHECK(g_call, "and takes no port by a press", ports_stay(0));
+	TEST_CHECK(g_call, "a whole gamepad beside it plays", plug_in(&g_pads[2], &g_whole) == 0 && ports_stay(1));
+	out(&g_pads[2], 0);
+	TEST_CHECK(g_call, "a gamepad that a program shows beside it plays at once", plug_in(&g_pads[2], &g_shown) == 0 && ports_stay(1));
+	out(&g_pads[2], 0);
+	TEST_CHECK(g_call, "with the right half they are one gamepad", plug_in(&g_pads[1], &g_right) == 0 && ports_stay(1));
+
+	HANDLE game = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	const int left_wrong = wrong_acts(&g_pads[0], game, &left_count), right_wrong = wrong_acts(&g_pads[1], game, &right_count);
+	TEST_CHECK(g_call, "each button and the stick of the left half is the game's at its place", !left_wrong && left_count == 15);
+	TEST_CHECK(g_call, "and of the right half", !right_wrong && right_count == 15);
+
+	event(&g_pads[0], EV_ABS, ABS_Y, -32767);
+	report(&g_pads[0], EV_KEY, BTN_TL2, 1);
+	event(&g_pads[1], EV_ABS, ABS_RX, 32767);
+	report(&g_pads[1], EV_KEY, BTN_TR2, 1);
+	bool both = false;
+	for (long i = 0; i < 1500 && !both; i++)
+	{
+		Sleep(2);
+		XInputGetState(game, &g_state);
+		both = g_state.Gamepad.sThumbLY == 32767 && g_state.Gamepad.sThumbRX == 32767 && g_state.Gamepad.bAnalogButtons[LEFT_TRIGGER] == 255 &&
+			g_state.Gamepad.bAnalogButtons[RIGHT_TRIGGER] == 255;
+	}
+	TEST_CHECK(g_call, "walking, turning and both triggers at once are there together", both);
+
+	XINPUT_FEEDBACK feedback;
+	test_fill(&feedback, 0, sizeof(feedback));
+	feedback.Rumble.wLeftMotorSpeed = 0x4000;
+	feedback.Rumble.wRightMotorSpeed = 0x2000;
+	XInputSetState(game, &feedback);
+	for (long i = 0; i < 1500 && !(g_pads[0].speeds[0] && g_pads[1].speeds[0]); i++)
+		Sleep(2);
+	TEST_CHECK(g_call, "both halves have the motors' speeds", g_pads[0].speeds[0] == 0x4000 && g_pads[0].speeds[1] == 0x2000 &&
+		g_pads[1].speeds[0] == 0x4000 && g_pads[1].speeds[1] == 0x2000);
+	TEST_CHECK(g_call, "a gamepad that a program shows beside the two waits", plug_in(&g_pads[2], &g_shown) == WAITS);
+	pull_out(&g_pads[2]);
+	XInputClose(game);
+}
+
+/* (the two of check_pair play in the first port) */
+static void check_leaving(void)
+{
+	pull_out(&g_pads[1]);
+	TEST_CHECK(g_call, "when one half goes the gamepad is gone", ports_stay(0));
+	TEST_CHECK(g_call, "another gamepad takes the free port", plug_in(&g_pads[2], &g_whole) == 0);
+	HANDLE game = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	report(&g_pads[0], EV_KEY, BTN_TL, 1);
+	TEST_CHECK(g_call, "and has nothing of what is pressed on the other half", stays(game, 0));
+	report(&g_pads[0], EV_KEY, BTN_TL, 0);
+	XInputClose(game);
+	TEST_CHECK(g_call, "and the half that comes back plays in the next with the one that waited", plug_in(&g_pads[1], &g_right) == 1);
+	out(&g_pads[2], 2);
+	out(&g_pads[0], 0);
+	TEST_CHECK(g_call, "a gamepad of two halves has its last port again", plug_in(&g_pads[0], &g_left) == 1);
+
+	TEST_CHECK(g_call, "a third half waits", plug_in(&g_pads[3], &g_grip_left) == WAITS);
+	out(&g_pads[0], 0);
+	TEST_CHECK(g_call, "and takes the place of one that goes", ports_stay(2));
+	TEST_CHECK(g_call, "the next two halves are a gamepad of their own",
+		plug_in(&g_pads[0], &g_left) == WAITS && plug_in(&g_pads[4], &g_grip_right) == 0 && ports_stay(3));
+	for (int i = 0; i < 5; i++)
+		if (i != 2)
+			pull_out(&g_pads[i]);
+	ports(0);
+}
+
+static void check_no_halves(void)
+{
+	TEST_CHECK(g_call, "a pad of the same maker with one stick and the buttons plays alone", plug_in(&g_pads[0], &g_one_stick) >= 0);
+	TEST_CHECK(g_call, "and so does a half that the player has a line for", plug_in(&g_pads[1], &g_own_line) >= 0);
+	pull_out(&g_pads[0]);
+	pull_out(&g_pads[1]);
+	ports(0);
+}
+
+static void check_full(void)
+{
+	for (int i = 0; i < 4; i++)
+		plug_in(&g_pads[i], &g_whole);
+	TEST_CHECK(g_call, "two halves beside four gamepads wait",
+		ports(15) == 15 && plug_in(&g_pads[4], &g_left) == WAITS && plug_in(&g_pads[5], &g_right) == WAITS);
+	out(&g_pads[2], 11);
+	report(&g_pads[4], EV_KEY, BTN_TL, 1);
+	report(&g_pads[4], EV_KEY, BTN_TL, 0);
+	TEST_CHECK(g_call, "and take a port that is free again by a press", ports_stay(15));
+	for (int i = 0; i < 6; i++)
+		if (i != 2)
+			pull_out(&g_pads[i]);
+	ports(0);
+}
+
+/* both halves among the devices, beside the driver's third, which tells how
+   they are held and has neither a button nor a stick to press */
+static void check_search(const char *folder)
+{
+	static const kind motion = { "a half's sense of motion", 0x057e, 0x2006, 0x8001, {}, false, {STICK(ABS_X), STICK(ABS_Y), STICK(ABS_RX)}, {} };
+	lay_down(&g_pads[5], &g_left, folder, 5);
+	lay_down(&g_pads[6], &motion, folder, 6);
+	lay_down(&g_pads[7], &g_right, folder, 7);
+	setenv("HALO2_PORT_GAMEPADS", "", 1);
+	/* (in the port the same two had in check_full) */
+	TEST_CHECK(g_call, "the search finds both halves and makes one gamepad of them", ports(4) == 4);
+	TEST_CHECK(g_call, "and one alone", ports(~0u, 1500) == 4); /* (after one more search) */
+}
+
+int main()
+{
+	char folder[300];
+	test_own_root();
+	snprintf(folder, sizeof(folder), "%s/input", getenv("HALO2_PORT_ROOT"));
+	mkdir(folder, 0755);
+	setenv("HALO2_PORT_INPUT_DIR", folder, 1);
+	setenv("HALO2_PORT_GAMEPADS", "0", 1); /* none is searched for yet */
+	setenv("HALO2_PORT_GAMEPAD_MAP", g_line, 1);
+	XInitDevices(0, NULL);
+#ifdef HOST_IOCTL
+	check_pair();
+	check_leaving();
+	check_no_halves();
+	check_full();
+	check_search(folder);
+#endif
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
+}

@@ -8,7 +8,7 @@
    the README says what a player could notice.
 
    The game no longer meets the first: its qsort is the port's own sort on
-   every host (port_qsort in msvc_runtime.c, which the runtime test
+   every host (port_qsort in runtime/sort.h, which the runtime test
    checks). The sort test stays as the record of what a host's own qsort
    does, which is why the port has its own. The other two are left as the
    host has them.

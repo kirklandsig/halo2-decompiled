@@ -166,13 +166,13 @@ the data arrays, the bit streams of the network messages, the texts, the menus' 
 
 | | 32-bit ARM | 64-bit ARM, 4-byte addresses |
 | --- | --- | --- |
-| functions with an answer | 5,508 | 5,509 |
-| every answer is the PC's | 5,333 | 5,319 |
-| all that differs is the sign or the bits of a "not a number" | 102 | 96 |
+| functions with an answer | 5,473 | 5,471 |
+| every answer is the PC's | 5,290 | 5,275 |
+| all that differs is the sign or the bits of a "not a number" | 94 | 90 |
 | a float in its last places | 0 | 0 |
 | a division by zero: a PC stops, ARM's answer is 0 | 0 | 4 |
-| made up: two PC programs differ on the call as well | 48 | 65 |
-| the rest | 25 | 25 |
+| made up: two PC programs differ on the call as well | 51 | 63 |
+| the rest | 38 | 39 |
 
 **No sum is rounded otherwise** than in a PC's build with `--plain-floats`, which the
 comparison uses: there the arithmetic is SSE's, one float at a time, and ARM's float unit
@@ -197,6 +197,9 @@ them, though not each was followed to its line:
   ARM stops: its loads of several words want a multiple of 4. The real offsets are.
 - The two box and triangle tests with the sign of "not a number".
 - One function returns `memcmp`'s number, whose size each C library chooses.
+- A PC's sines are the processor's own instructions (`../math.h`), as on the console. An angle past 2^63 is left as it is
+  there, and ARM's C library works it out: some twelve functions that turn by a made-up angle differ for it. No game has
+  such angles.
 - A list keeps an address that the heap gave it.
 
 A few functions change their row from one run to the next, by what a variable that nobody

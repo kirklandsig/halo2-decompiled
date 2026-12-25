@@ -1,11 +1,6 @@
-# A kept way for run.py --level-way: the level after the one of level-way.txt
-# (the one with 132 trigger volumes), given beside it. Every place is a
-# unit's centre in a frame at the player's start with the world's own axes
-# (x and y as the world has them, z up from the start's centre), the one
-# port/play's notes use for this level (their
-# heights are the floor's, 0.44 lower). The way is port/play's,
-# walked there as far as past volume 51; in the first structure this
-# harness's own planner has laid it out between those places.
+# A way file for run.py --level-way: the campaign's fourth level (the one with 132 trigger volumes). Every place is a
+# unit's centre in a frame at the player's start with the world's own axes (x and y as the world has them, z up from
+# the start's centre).
 
 level 132
 
@@ -29,10 +24,9 @@ look 16  21.08 17.96 -0.35
 after 41  global 44 not 0  most 1800
 after 53  global 44 not 0  most 1800
 
-# two enemies whom bullets and blows from the front take next to nothing from
-# come out of the gate; no script waits for them: past them at a run, and on
-# so as far as volume 50. From there groups stand across the way: a run ended
-# among one with its shield gone, so the unit walks and fights from there on
+# two enemies whom bullets and blows from the front take next to nothing from come out of the gate; no script waits
+# for them: past them at a run, and on so as far as volume 50. From there groups stand across the way, and the unit
+# walks and fights
 run 16
 run 18
 run 23
@@ -117,22 +111,18 @@ way 51  72.05 181.05 -5.10  73.25 182.45 -5.15  74.45 184.05 -5.14  74.45 186.05
 way 51  74.45 188.05 -5.27  74.45 190.05 -5.56  74.45 192.05 -5.76  74.45 194.05 -5.96
 way 51  74.45 196.05 -6.10  74.45 198.05 -6.06  74.45 200.05 -5.98  74.45 202.05 -5.99
 way 51  74.45 204.05 -5.91  74.45 206.05 -5.82  74.45 208.05 -5.72  74.45 209.85 -5.79
-# (straight on here: at a bend to the east four units were held by
-# something at about (75 211.3), and two of them killed there in one stroke)
+# (straight on here: a bend to the east is held by something at about (75 211.3) that the mesh does not have)
 way 51  74.40 211.35 -5.93  74.45 212.85 -5.97  74.65 214.85 -6.04  74.65 216.85 -6.27
 way 51  74.65 218.85 -6.58  74.65 220.85 -6.59  74.65 222.85 -6.54  74.65 224.85 -6.77
 way 51  74.65 226.85 -6.80  74.65 228.45 -6.88  76.65 228.25 -7.00  79.05 227.65 -7.19
 way 51  79.85 229.25 -7.32  80.65 231.05 -7.36
 
-# from 51 to the tunnel before 53. The straight way
-# leads through a group of five and more that stands at (22 to 30, 260 to 268),
-# with vehicles about: six runs ended there. This one was planned over the
-# level's mesh with each step dearer the more of that group's places see it: out
-# of their sight behind the rise in the south for 115 of its 131, and round their
-# side to the hole in the tunnel's wall. It is dashed over, with two rests
-# until the shield is whole: behind the first rise, where none of the group's
-# places sees the unit (a weapon the level keeps lies beside it), and behind
-# the second, seen from one place only, 19 from the group
+# from 51 to the tunnel before 53. The straight way leads through a group of five and more that stands at (22 to 30,
+# 260 to 268), with vehicles about. This one was planned over the level's mesh with each step dearer the more of that
+# group's places see it: out of their sight behind the rise in the south for 115 of its 131, and round their side to
+# the hole in the tunnel's wall. It is dashed over, with two rests until the shield is whole: behind the first rise,
+# where none of the group's places sees the unit (a weapon the level keeps lies beside it), and behind the second,
+# seen from one place only, 19 from the group
 dash 53
 rest 53  59.45 238.25 -6.55
 rest 53  32.25 243.25 -7.23
@@ -163,15 +153,10 @@ way 53  2.05 288.65 -5.00  1.25 290.45 -5.00  0.25 292.05 -5.00  -0.75 293.65 -5
 way 53  -1.75 295.25 -5.00  -2.95 296.65 -5.00  -4.15 298.05 -5.00  -5.35 299.45 -5.00
 way 53  -6.75 300.85 -5.00  -7.95 301.65 -5.00  -8.75 301.45 -5.14  -10.15 300.05 -5.14
 
-# through the box that changes the structure to the third (volume 2), and on as
-# this harness's own planner lays the way out over that structure's mesh between
-# port/play's places; one step up is higher than it takes: a jump.
-# It is run: a unit that had no round left as far as (-41 472) walked on past
-# everyone and came through in its first life, one that stopped to fight lost
-# seven between (-23 406) and (-27 495). At (9.9 532), (32 590) and (23 631)
-# loose things stand on the straight line that the mesh does not have, and a
-# vehicle at (20.4 637.7): round them, at the second by a drop of 1.0, and to
-# the west at the others, past the last two by the line a unit walked free
+# through the box that changes the structure to the third (volume 2), and on over that structure's floor; one step up
+# is higher than it takes: a jump. It is run: a unit that stops to fight between (-23 406) and (-27 495) is lost. At
+# (9.9 532), (32 590) and (23 631) loose things stand on the straight line that the mesh does not have, and a vehicle
+# at (20.4 637.7): round them, at the second by a drop of 1.0, and to the west at the others
 run 84
 jump 84  31.85 565.05 -7.80
 way 84  -10.35 299.85 -5.12  -11.75 301.25 -5.12  -13.15 302.65 -5.12  -14.95 303.45 -5.00
@@ -237,9 +222,8 @@ way 84  15.05 655.85 -9.00  14.65 657.65 -9.00  14.65 659.65 -9.00  14.65 661.65
 way 84  14.85 662.45 -9.00  14.65 664.25 -9.00  14.85 665.65 -9.00  15.45 666.05 -9.14
 way 84  17.45 666.05 -9.14  18.05 666.05 -9.03
 
-# on from 84, planned over the third structure like the way to it:
-# the next stage's script waits for the player in 63, 69, 62 and 64 in turn, and
-# the level's own for 65, its end
+# on from 84: the next stage's script waits for the player in 63, 69, 62 and 64 in turn, and the level's own for 65,
+# its end
 way 63  19.45 667.45 -9.00  20.85 668.85 -9.00  22.05 670.25 -9.00  22.25 670.85 -9.00
 
 way 69  22.25 672.85 -9.00  21.45 674.65 -9.00  21.45 676.65 -9.00  21.25 678.45 -9.00
@@ -256,13 +240,10 @@ way 69  1.85 746.85 -9.00  1.05 748.65 -9.00  0.25 750.45 -9.00  -0.55 752.05 -9
 way 69  -1.35 753.85 -9.00  -2.15 755.65 -9.00  -2.95 757.45 -9.00  -3.75 759.25 -9.00
 way 69  -4.55 760.85 -9.00  -5.35 762.65 -9.00  -6.15 764.25 -9.00
 
-# from 69 to the level's end. The mesh from x -190 on looks like a hole that nothing
-# leads over. The bank goes round it
-# in the west, by (-208 880), and comes back along the other side, 4 lower, to 62,
-# 64 and 65. Planned leg by leg by this harness's planner along the road port/play
-# drives, all of it a walk; run, as the part before it: no script it goes
-# by waits for a squad. By (-114 835) it bends round two things that stood on the
-# planned line there in one run, which walked to 62 and on by a way of its own
+# from 69 to the level's end. The mesh from x -190 on looks like a hole that nothing leads over. The bank goes round
+# it in the west, by (-208 880), and comes back along the other side, 4 lower, to 62, 64 and 65. All of it is a walk;
+# run, as the part before it: no script it goes by waits for a squad. By (-114 835) it bends round two loose things on
+# the straight line
 run 62
 run 64
 dash 65

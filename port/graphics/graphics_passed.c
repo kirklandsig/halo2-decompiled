@@ -856,15 +856,9 @@ static void port_passed_write(void)
 		fflush(file);
 	else
 	{
-		int failed = fclose(file) != 0;
-		/* (where a new name does not take the place of a file that is
-		   there, the old one goes first) */
-		if (!failed && rename(part, port_passed.path) != 0)
-		{
-			remove(port_passed.path);
-			failed = rename(part, port_passed.path) != 0;
-		}
-		if (failed)
+		if (fclose(file) == 0)
+			port_file_replace(part, port_passed.path);
+		else
 			remove(part);
 	}
 }

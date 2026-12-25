@@ -1161,6 +1161,7 @@ def slack_copies(play, paths, slack, out_dir):
 PACE_LEAST, PACE_HOLD, PACE_ROOM = 0.05, 2.0, 45.0
 PACE_STEP_RE = re.compile(r"^(?P<at>\s*\+?)(?P<time>[0-9.]+)(?P<gap>\s+)(?P<pad>pad\s+\d+\s+)?"
                           r"(?P<action>[a-z]+)(?P<words>[^#\n]*?)(?P<room>[ \t]*)(?P<note>#.*)?$")
+GAME_READING_RE = re.compile(r"\s*\+?[0-9][^#]*#.*\{game ")
 
 
 def pace_line(line, pace):
@@ -1178,16 +1179,19 @@ def pace_line(line, pace):
     return (text.ljust(29) + " " + m.group("note") if m.group("note") else text) + "\n"
 
 
-def pace_copy(path, pace, out_dir):
+def pace_copy(path, pace, out_dir, reads=False):
     """A copy of the script in OUT_DIR, line for line, at PACE, its time
-    limit at PACE too with PACE_ROOM more."""
+    limit at PACE too with PACE_ROOM more. With READS the runner makes the
+    script's readings: one in a game ({game ...}) walks and fights as long as
+    the game takes for it, whatever the pace, so such a path keeps its limit."""
     os.makedirs(out_dir, exist_ok=True)
     copy = os.path.join(out_dir, os.path.basename(path))
     with open(path) as f:
         lines = f.readlines()
+    whole = reads and any(GAME_READING_RE.match(line) for line in lines)
     for i, line in enumerate(lines):
         if line.startswith("# menus:"):
-            lines[i] = re.sub(r"(--seconds[ =])([0-9.]+)", lambda m: "%s%d" % (
+            lines[i] = line if whole else re.sub(r"(--seconds[ =])([0-9.]+)", lambda m: "%s%d" % (
                 m.group(1), round(float(m.group(2)) * pace + PACE_ROOM)), line)
         else:
             lines[i] = pace_line(line, pace)
@@ -1579,7 +1583,7 @@ class StepDriver:
                 self.hold_from = now
                 self.clock.hold(self.who, now)
             if self.move(step, now, second) or self.find_again(step, now, second) or now - self.hold_from < (
-                    READY_LEVEL if step["level"] else self.most + (measuring.PROBE_MOST if step.get("probe") else 0)):
+                    READY_LEVEL if step["level"] else self.most + (measuring.WALK_MOST if step.get("probe") else 0)):
                 return
             self.failed.append(step["line"])
             if step["level"]:
@@ -2109,7 +2113,7 @@ def own_times(report, rows, made):
 
 
 def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), line_map=None, known=None, focus=(),
-               made=None):
+               made=None, moves=None):
     """One row per press: what was on top when it came, when the game read
     it (the second, the frame, the screen on top then, the most frames the
     game counted it down, the moves a d-pad press made, the seconds the gate
@@ -2122,7 +2126,8 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
     that has the focus (read_focus, with their seconds): a press whose
     comment names a row is held to it, by the same reading in time as the
     screen. MADE: the seconds at which the runner made steps of its own
-    accord (--ready), {script line: second}."""
+    accord (--ready), {script line: second}, and MOVES the ones it made of
+    its own to bring the focus to a step's row, [second, button, ...]."""
     known = bool(reads) if known is None else known
     made = made or {}
     notes = dict((s["line"], s["note"]) for s in steps)
@@ -2134,11 +2139,15 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
         last = watch[-1][0] if watch else 0.0
         if reads:
             last = max(last, max(r["second"] for r in reads))
-        pad = [{"line": s["line"], "run second": s["time"], "what": "%s%s %s (script time)" % (
+        # (or, where the runner made the steps, the seconds at which it did, and the moves of its own among them)
+        at = made or dict((s["line"], s["time"]) for s in steps if s["time"] is not None and s["time"] <= last)
+        pad = [{"line": s["line"], "run second": at[s["line"]], "what": "%s%s %s (%s time)" % (
                     "pad %d: " % s["pad"] if s.get("pad", 1) != 1 else "", s["words"][0],
-                    "tap" if s["action"] == "tap" else "down"), "note": s["note"], "pad": s.get("pad", 1) - 1,
+                    "tap" if s["action"] == "tap" else "down", "runner's" if made else "script"), "note": s["note"], "pad": s.get("pad", 1) - 1,
                 "button": s["words"][0]} for s in steps
-               if s["action"] in ("press", "tap") and s["words"] and s["time"] is not None and s["time"] <= last]
+               if s["action"] in ("press", "tap") and s["words"] and s["line"] in at]
+        pad = sorted(pad + [{"line": None, "run second": m[0], "what": "%s tap" % m[1], "button": m[1], "pad": 0} for m in moves or ()],
+                     key=lambda p: p["run second"])
     frames = sorted(report.get("frames", []), key=lambda f: f["second"])
     reached = report.get("summary", {}).get("reached", {})
     # with no report, the run was read until the newest of the runner's own
@@ -2521,10 +2530,11 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
     if dashboard is None and since is None:
         dashboard = watched.get("dashboard")
     known = watched.get("reads known")
-    made = dict(m[:2] for m in (watched.get("ready") or {}).get("made", ()))
+    ready = watched.get("ready") or {}
+    made = dict(m[:2] for m in ready.get("made", ()))
     for again in (False, True):
         rows = press_rows(report, watch, names, steps, reads, progress, saves, taps.get("lines"), known,
-                          watched.get("focus") or (), made)
+                          watched.get("focus") or (), made, ready.get("moves"))
         if again or not own_times(report, rows, made):
             break
     if watched.get("pictures") and not settings.get("draw frames"):
@@ -3784,7 +3794,9 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                         lambda m: sess and read_word(m, sess + MANAGER_SESSION),
                         put=lambda at, data: write_memory(game, at, data), page=lambda: read_page(mem, base),
                         members=lambda: read_members(mem, sess), shared=driver.clock.shared,
-                        front=lambda: (driver.top, driver.row) if driver.top is not None else None)
+                        front=lambda: (driver.top, driver.row) if driver.top is not None else None,
+                        clock=(lambda: (read_level(mem, addrs[TIME_GLOBALS]) or (None, None))[1])
+                        if addrs.get(TIME_GLOBALS) is not None else None)
                 if driver is not None and tapped is None:
                     tapped = {"second": second(), "lines": driver.lines}
                     driver.clock.begin(driver.who, t0)
@@ -4257,7 +4269,7 @@ def main(argv=None):
         if not PACE_LEAST <= args.pace <= 1:
             print("menus/run.py: --pace takes %g to 1" % PACE_LEAST)
             return 1
-        paced = [pace_copy(p, args.pace, os.path.join(args.menus_out, "scripts")) for p, _ in checked]
+        paced = [pace_copy(p, args.pace, os.path.join(args.menus_out, "scripts"), bool(args.ready)) for p, _ in checked]
         checked = [(p, check_script(play, p)[0]) for p in paced]
     if not gated and hold is None:
         long_holds =[(p, b, h) for p, s in checked for b, h in dpad_holds(s).items() if h > 2]
@@ -4277,11 +4289,9 @@ def main(argv=None):
         return 1
     # (a dry run names no screen, and the source takes a while to read)
     names = {} if args.dry_run else screen_names(args.src)
-    winplay = None
     if args.windows and not (args.dry_run or args.table_only):
-        winplay = windows.load_winplay(args.winplay)
         for native in sorted(set("--online-loopback" in script_settings(p)[0] for p, _ in checked)):
-            problem = windows.build(winplay, native, args.port_out, args.relink)
+            problem = windows.build(native, args.port_out, args.relink)
             if problem:
                 print("menus/run.py: %s" % problem)
                 return 1
@@ -4404,7 +4414,7 @@ def main(argv=None):
             guard_mode = False if args.no_guard or CAMPAIGN in own else "screens" if GAME_START in own else True
             picture, held = os.path.join(args.port_out, settings["tag"], "run", "frame.bmp"), None
             if args.windows:
-                program = windows.Program(winplay, settings["tag"], name, args.winplay_out, args.port_out)
+                program = windows.Program(settings["tag"], name, args.winplay_out, args.port_out)
                 picture = program.frame_file
                 if "cache folder" in settings:
                     held = windows.Cache(play, settings["cache folder"], settings["preferences"])

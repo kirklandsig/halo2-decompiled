@@ -23,10 +23,11 @@
      above the drive's folder;
    - each component is matched without regard to case when the exact name
      is missing (the console's file system ignores case and the game's
-     paths mix it), so "d:\Maps\X.map" finds <root>/d/maps/x.map; when
-     the host cannot list a folder for want of a descriptor or memory, or
-     the disk fails, the mapping fails with that error, since a name not
-     found then would tell the game a file is missing that is there;
+     paths mix it), so "d:\Maps\X.map" finds <root>/d/maps/x.map. Windows
+     does that itself; elsewhere, when the host cannot list a folder for
+     want of a descriptor or memory, or the disk fails, the mapping fails
+     with that error, since a name not found then would tell the game a
+     file is missing that is there;
    - a drive's folder is made the first time a path on it is mapped.
 
    port_host_path is also the port's C call for this mapping
@@ -52,6 +53,7 @@
 
 #include "runtime.h"
 #include "host_settings.h"
+#include "monotonic.h"
 
 char port_path_drive(const char *path)
 {
@@ -206,28 +208,115 @@ void port_make_folders(const char *folder)
 	mkdir(path, 0777);
 }
 
-/* the name in a folder that matches a component without regard to case: 1
-   when there is one, 0 when there is none, -1 (errno set) when the host
-   could not tell */
-static int port_match_component(const char *folder, const char *component, char *match, size_t size)
+/* ---- names in another case ---- */
+
+/* PATH ends in a name that begins at NAME. Where that is missing, one in its
+   folder that differs in case alone takes its place. 0, or -1 (errno set) when
+   the host could not tell */
+#ifdef _WIN32
+static int port_match_case(char *path, char *name)
 {
-	DIR *directory = opendir(folder);
-	struct dirent *entry;
-	int found = 0;
-	if (!directory)
-		return errno == EMFILE || errno == ENFILE || errno == ENOMEM || errno == EIO ? -1 : 0;
-	while ((entry = readdir(directory)) != NULL)
-	{
-		if (strcasecmp(entry->d_name, component) == 0 && strlen(entry->d_name) < size)
-		{
-			strcpy(match, entry->d_name);
-			found = 1;
-			break;
-		}
-	}
-	closedir(directory);
-	return found;
+	(void)path;
+	(void)name;
+	return 0; /* Windows finds a name in any case itself */
 }
+#else
+/* The two folders that were listed last. At each start the game deletes the
+   copies of maps that another version of it may have left: 28 missing names in
+   a row, on z: and n: in turn. To list the folder anew for each takes four
+   calls to the disk every time, which is long where that is on another PC.
+
+   A name that was missing joins the list, since the caller may make that file
+   next. A file that another program puts there is found at once by its own
+   name, and in another case a second later. */
+#define PORT_LISTED_MS 1000
+struct port_listed_folder
+{
+	char path[1024];
+	int64_t when; /* 0: no folder */
+	char *names;  /* each with its closing 0 */
+	size_t length, room;
+};
+static struct port_listed_folder port_listed[2];
+static int port_listed_next; /* the one that is read anew next */
+static pthread_mutex_t port_listed_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static int port_listed_add(struct port_listed_folder *listed, const char *name)
+{
+	const size_t size = strlen(name) + 1;
+	if (listed->length + size > listed->room)
+	{
+		const size_t room = listed->room * 2 + 4096;
+		char *names = (char *)realloc(listed->names, room);
+		if (!names)
+			return -1;
+		listed->names = names;
+		listed->room = room;
+	}
+	memcpy(listed->names + listed->length, name, size);
+	listed->length += size;
+	return 0;
+}
+
+/* under the lock: the folder's list, from a moment ago or read now; NULL
+   (errno set) when the host cannot list it */
+static struct port_listed_folder *port_list_folder(const char *path)
+{
+	const int64_t now = port_monotonic_ms();
+	struct port_listed_folder *listed;
+	struct dirent *entry;
+	DIR *directory;
+	int i, failed = 0;
+	for (i = 0; i < 2; i++)
+		if (port_listed[i].when && now - port_listed[i].when < PORT_LISTED_MS && strcmp(port_listed[i].path, path) == 0)
+			return &port_listed[i];
+	listed = &port_listed[port_listed_next];
+	port_listed_next = !port_listed_next;
+	listed->when = 0;
+	listed->length = 0;
+	directory = opendir(path);
+	if (!directory)
+		return NULL;
+	while (!failed && (entry = readdir(directory)) != NULL)
+		failed = port_listed_add(listed, entry->d_name);
+	closedir(directory);
+	if (failed)
+	{
+		errno = ENOMEM;
+		return NULL;
+	}
+	if (snprintf(listed->path, sizeof(listed->path), "%s", path) < (int)sizeof(listed->path))
+		listed->when = now;
+	return listed;
+}
+
+static int port_match_case(char *path, char *name)
+{
+	struct port_listed_folder *listed;
+	struct stat status;
+	int result = 0;
+	if (lstat(path, &status) == 0)
+		return 0;
+	name[-1] = 0; /* the folder alone */
+	pthread_mutex_lock(&port_listed_lock);
+	listed = port_list_folder(path);
+	if (listed)
+	{
+		size_t at = 0;
+		while (at < listed->length && strcasecmp(listed->names + at, name) != 0)
+			at += strlen(listed->names + at) + 1;
+		if (at < listed->length)
+			strcpy(name, listed->names + at);
+		else if (port_listed_add(listed, name) != 0)
+			listed->when = 0;
+	}
+	else if (errno == EMFILE || errno == ENFILE || errno == ENOMEM || errno == EIO)
+		result = -1;
+	pthread_mutex_unlock(&port_listed_lock);
+	name[-1] = '/';
+	return result;
+}
+#endif
 
 /* a mapping that cannot be made: the console's last error for the
    runtime's own callers, errno for the C library's (fopen) */
@@ -238,11 +327,56 @@ static int port_path_fails(DWORD error, int host_error)
 	return -1;
 }
 
+/* reads the next part of a console path, what stands before the next slash,
+   and moves *REST past it: its length, 0 at the end of the path, -1 when it
+   is too long for COMPONENT */
+static int port_next_component(const char **rest, char *component, size_t size)
+{
+	size_t n = 0;
+	while (**rest == '\\' || **rest == '/')
+		++*rest;
+	while (**rest && **rest != '\\' && **rest != '/')
+	{
+		if (n + 1 >= size)
+			return -1;
+		component[n++] = *(*rest)++;
+	}
+	component[n] = 0;
+	return (int)n;
+}
+
+/* the length of a host path without its last part; the first DRIVE_LENGTH
+   letters, the drive's own folder, stay */
+static size_t port_length_above(const char *host_path, size_t length, size_t drive_length)
+{
+	while (length > drive_length && host_path[length - 1] != '/')
+		length--;
+	return length > drive_length ? length - 1 : length;
+}
+
+/* puts COMPONENT behind the LENGTH letters of a host path: as the folder there
+   spells it, or as the game does where there is no such name yet. 0, or -1
+   with both errors set */
+static int port_add_component(char *host_path, size_t length, size_t size, const char *component)
+{
+	if (length + 1 + strlen(component) + 1 > size)
+		return port_path_fails(ERROR_INVALID_NAME, ENAMETOOLONG);
+	host_path[length] = '/';
+	strcpy(host_path + length + 1, component);
+	if (port_match_case(host_path, host_path + length + 1) != 0)
+	{
+		const int e = errno;
+		return port_path_fails(PORT_ERROR_HOST(e), e);
+	}
+	return 0;
+}
+
 int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, size_t size)
 {
-	char letter;
+	char letter, component[256];
 	const char *rest = console_path;
 	size_t length, drive_length;
+	int n;
 	if (!console_path || !host_path || size == 0)
 		return port_path_fails(PORT_ERROR_INVALID_PARAMETER, EINVAL);
 	if (!*console_path)
@@ -254,52 +388,21 @@ int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, siz
 		return port_path_fails(ERROR_INVALID_NAME, ENAMETOOLONG);
 	port_drive_make(letter, host_path); /* the first time only (drives.c) */
 	drive_length = length = strlen(host_path);
-	while (*rest)
+	while ((n = port_next_component(&rest, component, sizeof(component))) != 0)
 	{
-		char component[256];
-		size_t n = 0;
-		struct stat status;
-		while (*rest == '\\' || *rest == '/')
-			rest++;
-		while (*rest && *rest != '\\' && *rest != '/')
-		{
-			if (n + 1 >= sizeof(component))
-				return port_path_fails(ERROR_INVALID_NAME, ENAMETOOLONG);
-			component[n++] = *rest++;
-		}
-		component[n] = 0;
-		if (n == 0 || strcmp(component, ".") == 0)
+		if (n < 0)
+			return port_path_fails(ERROR_INVALID_NAME, ENAMETOOLONG);
+		if (strcmp(component, ".") == 0)
 			continue;
 		if (strcmp(component, "..") == 0)
 		{
-			while (length > drive_length && host_path[length - 1] != '/')
-				length--;
-			if (length > drive_length)
-				length--;
+			length = port_length_above(host_path, length, drive_length);
 			host_path[length] = 0;
 			continue;
 		}
-		if (length + 1 + n + 1 > size)
-			return port_path_fails(ERROR_INVALID_NAME, ENAMETOOLONG);
-		host_path[length] = '/';
-		strcpy(host_path + length + 1, component);
-		if (lstat(host_path, &status) != 0)
-		{
-			char match[256];
-			int found;
-			host_path[length] = 0;
-			found = port_match_component(host_path, component, match, sizeof(match));
-			if (found < 0)
-			{
-				int e = errno;
-				return port_path_fails(PORT_ERROR_HOST(e), e);
-			}
-			if (found)
-				strcpy(component, match);
-			host_path[length] = '/';
-			strcpy(host_path + length + 1, component);
-		}
-		length += 1 + strlen(component);
+		if (port_add_component(host_path, length, size, component) != 0)
+			return -1;
+		length += strlen(host_path + length);
 	}
 	return 0;
 }

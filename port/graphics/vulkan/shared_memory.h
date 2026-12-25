@@ -100,7 +100,7 @@ static int port_vk_carry_settle(DWORD start, DWORD end, int outside)
 {
 	int i, any = 0;
 	/* the carried bytes go to the memory after every queued
-	   software draw (graphics.h's port_raster_wait), as do the image's
+	   software draw (graphics_target.h's port_raster_wait), as do the image's
 	   rows below, and the memory is read for an image or a texture only
 	   then */
 	port_raster_wait(PORT_STEP_BACKEND);
@@ -126,7 +126,7 @@ static int port_vk_carry_settle(DWORD start, DWORD end, int outside)
 		else
 			i++;
 	}
-	/* the memory changed (graphics.h's port_memory_changes) */
+	/* the memory changed (graphics_target.h's port_memory_changes) */
 	port_memory_changes();
 	port_time_leave();
 	port_vk_carry_count[PORT_CARRY_SETTLED]++;

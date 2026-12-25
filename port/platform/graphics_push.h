@@ -103,12 +103,13 @@ typedef enum port_d3dcallbacktype
 	D3DCALLBACK_WRITE = 1
 } port_d3dcallbacktype;
 
-/* what the vertical blank callback gets: the game reads only the word +4
+/* what the vertical blank callback gets: how many blanks there were, and how
+   many frames were presented, which is the only word the game reads
    (render_device_count_vblanks compares it with the one it saw last) */
 typedef struct port_d3dvblankdata
 {
-	DWORD port_unused00;
-	DWORD port_value04;
+	DWORD port_vblanks;
+	DWORD port_swaps;
 } D3DVBLANKDATA;
 
 /* a C call: the game's main_vblank_callback is __cdecl (main_frame_timing.cpp) */

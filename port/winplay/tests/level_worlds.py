@@ -1,0 +1,407 @@
+"""port/winplay/tests/level_worlds.py: stand-in levels: a player's unit that walks by the gamepad's lines, scripts that wait
+for it in volumes, walls and stairs."""
+
+from winplay import geometry
+from winplay.player import common, device, level, saves, scripts_read, structures, view, volume
+from winplay.tests.worlds import DEVICE_COLS, DeviceWorld, VOLUME_COLS, VolumeWorld, volume_box
+
+
+class LevelScripts:
+    """A stand-in for the ScriptReader of a LevelWorld: newest() gives the level's threads as port/link.py's reader reads
+    them, read every EVERY seconds of the world's clock."""
+
+    class Code:
+        def function(self, address):
+            return None
+
+    def __init__(self, world, every=2.0):
+        self.world, self.every = world, every
+        self.sampler = type("Sampler", (), {"code": LevelScripts.Code()})()
+        self.read_at, self.threads = None, []
+
+    def newest(self):
+        w = self.world
+        if self.read_at is None or w.t - self.read_at >= self.every:
+            self.read_at, self.threads = w.t, w.threads()
+        return self.threads, self.read_at
+
+    def game_time(self):
+        return None
+
+
+class LevelWatcher:
+    """A stand-in watcher for a LevelWorld's trigger volumes: value(spec) gives a volume's field by the spec volume_specs()
+    makes for it."""
+
+    def __init__(self, world):
+        self.world, self.mem = world, object()
+        self.reads = 0
+
+    def value(self, spec):
+        self.reads += 1
+        w = self.world
+        for g, v in getattr(w, "script_globals", {}).items():
+            # a script global: a byte under three bytes that are not its own
+            if spec[0] == scripts_read.script_global_spec(g):
+                return ((v(w.t) if callable(v) else v) & 0xff) - 256
+        if hasattr(w, "table"):
+            # the level's structure index and its table of structure changes
+            if spec[0] == structures.STRUCTURE_NOW:
+                return 0xffff if w.now is None else w.now
+            if spec[0] == structures.STRUCTURE_COUNT:
+                return len(w.table)
+            for k, row in enumerate(w.table):
+                for (name, at), v in zip(structures.STRUCTURE_FIELDS, row):
+                    if spec[0] == structures.STRUCTURE_ROWS % (structures.STRUCTURE_ROW * k + at):
+                        return v
+        for k, (position, forward, up, extents, obj) in self.world.boxes.items():
+            specs = volume.volume_specs(k, common.VOLUME_PLAYER, -1)
+            got = {specs["volume count"]: self.world.count, specs["volume object"]: obj,
+                   specs["volume forward"]: list(forward), specs["volume up"]: list(up),
+                   specs["volume position"]: list(position), specs["volume extents"]: list(extents)}
+            if spec[0] in got:
+                return got[spec[0]]
+        return None
+
+
+class LevelWorld(VolumeWorld):
+    """VolumeWorld as another level: its trigger volumes BOXES ({index: (centre, turn, extents, object name)}), an opening
+    scene whose camera is 30 away from the player until SCENE_END, and a script (40) that waits on the volumes of WAITS in
+    turn (each a test of function 34 on the volume's index, inside a wait of function 20), each passed once the unit has been
+    inside its box 2 s; a thread of another script (41) sleeps all the while."""
+
+    def __init__(self, start, boxes, waits, scene_end=20.0, also=None, **world):
+        VolumeWorld.__init__(self, start, count=30, **world)
+        self.also = also            # (script, volume): another wait all the while, never passed
+        self.boxes = dict((k, volume_box(list(c), t, list(e)) + (list(e), o)) for k, (c, t, e, o) in boxes.items())
+        self.waits, self.scene_end = list(waits), scene_end
+        self.since, self.passed = None, []
+
+    def inside_box(self, k):
+        if k not in self.boxes:
+            return False
+        position, forward, up, extents, _ = self.boxes[k]
+        return geometry.volume_inside(self.unit(), position, forward, up, extents)[0]
+
+    def settle(self):
+        """After a read's move, before the waits are judged: nothing here (a subclass's walls)."""
+
+    def read(self):
+        VolumeWorld.read(self)
+        self.settle()
+        if not self.waits:
+            return
+        if self.inside_box(self.waits[0]):
+            self.since = self.t if self.since is None else self.since
+            if self.t - self.since >= 2.0:
+                self.passed.append((self.waits.pop(0), round(self.t, 1)))
+                self.since = None
+        else:
+            self.since = None
+
+    def threads(self):
+        # script 41 sleeps in its block, whose statements test volume 12 and 9 later on: no wait (no sleep until among its
+        # frames)
+        got = [(0x00290001, 41, 0, ("call", 0, None, [
+            ("call", 19, None, [("value", 6, 900)]),
+            ("call", 21, None, [("call", 34, None, [("value", 5, 12), ("call", 500, None, [])])]),
+            ("call", 21, None, [("call", 33, None, [("value", 5, 9), ("call", 500, None, [])])])]), 5000, [0])]
+        if self.also:
+            got.insert(0, (0x002a0002, self.also[0], 33, ("call", 33, None, [
+                ("value", 5, self.also[1]), ("call", 28, None, [])]), 0, [33, 21, 0]))
+        if self.waits:
+            k = self.waits[0]
+            got.insert(0, (0x00280000, 40, 2, ("call", 2, None, [
+                ("call", 34, None, [("value", 5, k), ("call", 500, None, [])]),
+                ("call", 7, None, [])]), 0, [2, 21, 0]))
+        return got
+
+    def values(self):
+        v = VolumeWorld.values(self)
+        if self.t < self.scene_end:
+            v[0] = [self.eye[0] + 30.0, self.eye[1], self.eye[2] + 5.0]
+        return v
+
+
+def level_world_run(limit=500.0, boxes=None, waits=(9, 12), scene_end=20.0, scripts_every=2.0, also=None,
+                    kind=None, cell=None, start=None, fine=None, ways=None, **world):
+    """The view answer with its device answer done and its volume answer at another level, and the level answer, polled
+    against a LevelWorld (or the world class KIND): (world, answer). CELL: the search's cell (the harness's own when None).
+    WAYS: a way file's lines as read_ways() gives them."""
+    import math
+    boxes = boxes or {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
+                      12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+    w = (kind or LevelWorld)(list(start) if start else [0.0, 0.0, 1.6], boxes, waits, scene_end, also, **world)
+    w.yaw = 0.0
+    d = device.DeviceAnswer(dict(DEVICE_COLS))
+    d.state, d.set_at = "done", 0.0
+    v = volume.VolumeAnswer(dict(VOLUME_COLS))
+    v.state = "another level"
+    watcher = getattr(w, "watcher_class", LevelWatcher)(w)
+    scripts = (BackScripts if hasattr(w, "game_time") else LevelScripts)(w, scripts_every)
+    lv = level.LevelAnswer({"point": 0, "direction": 1, "unit centre": 22}, scripts, watcher,
+                         cell=common.LEVEL_CELL if cell is None else cell,
+                         fine=level.LEVEL_FINE_CELL if fine is None else fine, ways=ways)
+    a = view.ViewAnswer(0.0, camera=(0, 1), device=d)
+    a.volume, a.level = v, lv
+    a.phase, a.next_at = "device", 1e9
+    a.frame_time = DeviceWorld.FRAME
+    samples, next_read, end = [], 0.0, limit
+    while w.t < end:
+        w.read()
+        if w.t >= next_read:
+            samples.append((w.t, w.values()))
+            next_read = round(w.t + 0.5, 3)
+        a.poll(w, w.t, w.t, samples)
+    return w, a
+
+
+class StandWorld(LevelWorld):
+    """LevelWorld whose script 40 may wait on a far machine between its volume waits (a step "machine" in WAITS): a thread
+    under a sleep until whose condition is function 18 on function 257 of object name 467, the machine's position at 0.1 or
+    under (script 334). The machine moves only while the player stays within STAY of where that wait began (the game updates
+    it only while its cluster is active); it gets there after SECONDS of that. MOVES counts the reads the player spent away
+    during the wait."""
+
+    def __init__(self, start, boxes, waits, seconds=6.0, stay=1.0, facing=None, on_global=False, **world):
+        LevelWorld.__init__(self, start, boxes, waits, **world)
+        # (the step "machine" is a wait for a script global, which the other script sets in its volume)
+        self.on_global = on_global
+        self.seconds, self.stay = seconds, stay
+        self.facing = facing        # the machine moves only while the view's turn angle is within 50 of this
+        self.left_s, self.at, self.moves = None, None, 0
+
+    def read(self):
+        if self.waits and (self.waits[0] == "structure" or (self.on_global and self.waits[0] == "machine")):
+            # the level's structure changes once the player is in the other script's volume
+            VolumeWorld.read(self)
+            if self.also and self.inside_box(self.also[1]):
+                self.passed.append((self.waits.pop(0), round(self.t, 1)))
+            return
+        if not self.waits or self.waits[0] != "machine":
+            LevelWorld.read(self)
+            return
+        VolumeWorld.read(self)
+        u = self.unit()
+        if self.at is None:
+            self.at, self.left_s = list(u), self.seconds
+        if geometry.flat(u, self.at) > self.stay:
+            self.moves += 1
+        elif self.facing is None or abs(geometry.off(self.yaw, self.facing)) <= 50.0:
+            self.left_s -= self.FRAME
+        if self.left_s <= 0:
+            self.passed.append((self.waits.pop(0), round(self.t, 1)))
+            self.at = None
+
+    def threads(self):
+        if self.waits and self.waits[0] == "structure":
+            # script 337 at its end: a sleep until function 13 of function 510 and 2
+            return [(0x00280000, 40, 13, ("call", 13, None, [("call", 510, None, []), ("value", 5, 2)]), 0,
+                     [13, 21, 0]),
+                    (0x002a0002, self.also[0], 33, ("call", 33, None, [
+                        ("value", 5, self.also[1]), ("call", 28, None, [])]), 0, [33, 21, 0])]
+        if not self.waits or self.waits[0] != "machine":
+            return LevelWorld.threads(self)
+        got = []
+        if self.on_global:
+            # The script waits for a script global only
+            return [(0x00280000, 40, 21, ("call", 21, None, [("global", 45)]), 0, [21, 0]),
+                    (0x002a0002, self.also[0], 33, ("call", 33, None, [
+                        ("value", 5, self.also[1]), ("call", 28, None, [])]), 0, [33, 21, 0])]
+        if self.also:
+            got.append((0x002a0002, self.also[0], 33, ("call", 33, None, [
+                ("value", 5, self.also[1]), ("call", 28, None, [])]), 0, [33, 21, 0]))
+        got.insert(0, (0x00280000, 40, 18, ("call", 18, None, [
+            ("call", 257, None, [("value", 6, 0xffff01d3)]), ("value", 7, 0x3dcccccd)]), 0, [18, 21, 0, 0]))
+        return got
+
+
+class WallWorld(LevelWorld):
+    """LevelWorld with walls: flat segments ((x, y), (x, y)) the player's move cannot cross. A move across one is tried along
+    x alone, then along y alone (a slide along the wall), and is otherwise not made. BUMPS counts the reads a wall stopped or
+    turned a move."""
+
+    def __init__(self, start, boxes, waits, scene_end=20.0, also=None, walls=(), **world):
+        LevelWorld.__init__(self, start, boxes, waits, scene_end, also, **world)
+        self.walls, self.bumps, self.was = [tuple(w) for w in walls], 0, list(self.eye)
+
+    @staticmethod
+    def crosses(a, b, wall):
+        (cx, cy), (dx, dy) = wall
+
+        def side(px, py, qx, qy, rx, ry):
+            return (qx - px) * (ry - py) - (qy - py) * (rx - px)
+        s1, s2 = side(a[0], a[1], b[0], b[1], cx, cy), side(a[0], a[1], b[0], b[1], dx, dy)
+        s3, s4 = side(cx, cy, dx, dy, a[0], a[1]), side(cx, cy, dx, dy, b[0], b[1])
+        return s1 * s2 <= 0 and s3 * s4 <= 0 and (s1 != s2 or s3 != s4)
+
+    def settle(self):
+        was, now = self.was, list(self.eye)
+        if now[:2] != was[:2] and any(self.crosses(was, now, w) for w in self.walls):
+            self.bumps += 1
+            for to in ([now[0], was[1]], [was[0], now[1]], was[:2]):
+                if to == was[:2] or not any(self.crosses(was, to, w) for w in self.walls):
+                    self.eye[0], self.eye[1] = to
+                    break
+        self.was = list(self.eye)
+
+
+class StairWorld(WallWorld):
+    """WallWorld with ground at several heights: SURFACES is a list of (((x0, y0), (x1, y1)), (h00, hx, hy)), ground over
+    that rectangle at the height h00 + hx (x - x0) + hy (y - y0) above the floor; the floor (height 0) is everywhere but
+    under the rectangles of HOLES (what stands solid on it). A move goes to the highest ground at its end that is no more
+    than STEP above the player's height (a fall of any size is made), and is not made when there is none: tried whole, then
+    along x alone, then along y alone, as a wall's slide. TOP is the highest the player has stood."""
+
+    STEP = 0.35
+
+    def __init__(self, start, boxes, waits, scene_end=20.0, also=None, surfaces=(), holes=(), **world):
+        WallWorld.__init__(self, start, boxes, waits, scene_end, also, **world)
+        self.surfaces, self.holes = list(surfaces), list(holes)
+        self.base, self.z, self.top = self.eye[2], 0.0, 0.0
+
+    @staticmethod
+    def within(p, rect):
+        return rect[0][0] <= p[0] <= rect[1][0] and rect[0][1] <= p[1] <= rect[1][1]
+
+    def ground(self, p, z):
+        """The height the player stands at over P coming from height Z, or None when no ground there can be stepped onto."""
+        got = [] if any(self.within(p, h) for h in self.holes) else [0.0]
+        for rect, (h0, hx, hy) in self.surfaces:
+            if self.within(p, rect):
+                got.append(h0 + hx * (p[0] - rect[0][0]) + hy * (p[1] - rect[0][1]))
+        got = [h for h in got if h <= z + self.STEP]
+        return max(got) if got else None
+
+    def settle(self):
+        was, now = list(self.was), list(self.eye)
+        if now[:2] != was[:2]:
+            for k, to in enumerate(([now[0], now[1]], [now[0], was[1]], [was[0], now[1]])):
+                if to == was[:2] or any(self.crosses(was, to, w) for w in self.walls):
+                    continue
+                h = self.ground(to, self.z)
+                if h is None:
+                    continue
+                self.eye[0], self.eye[1], self.z = to[0], to[1], h
+                self.bumps += 1 if k else 0
+                break
+            else:
+                self.eye[0], self.eye[1] = was[0], was[1]
+                self.bumps += 1
+        self.top = max(self.top, self.z)
+        self.eye[2] = self.base + self.z
+        self.was = list(self.eye)
+
+
+def stair_level(shift=(0.0, 0.0), island=True):
+    """A stand-in level in the shape the runs' records give the room of the next level's volume 7 (no number of it is the
+    level's): an upper floor 2.0 above the lowest one, the waited box on its edge and partly over the lower floor; beside the
+    box a stair of two flights 1.1 wide, the lower one rising away from the box to a landing 1.0 up (a second lower flight
+    comes up to the landing from the far side), the upper one coming back beside it to the upper floor; and a platform 0.5
+    high between the player's start and the box, got onto by a ramp on its far side. SHIFT moves the whole level, so the
+    search's grid lies otherwise on it. Gives level_world_run's settings: boxes, walls, surfaces, holes, and the player's
+    start."""
+    sx, sy = shift
+
+    def r(x0, y0, x1, y1):
+        return ((x0 + sx, y0 + sy), (x1 + sx, y1 + sy))
+
+    def seg(x0, y0, x1, y1):
+        return ((x0 + sx, y0 + sy), (x1 + sx, y1 + sy))
+    north, south = r(-1.7, 0.2, 0.3, 1.35), r(-3.9, 0.2, -2.7, 1.35)
+    landing, upper, deck = r(-2.7, 0.2, -1.7, 2.5), r(-1.7, 1.35, 0.0, 2.5), r(0.0, 1.35, 6.0, 8.0)
+    surfaces = [(north, (1.15, -0.5, 0.0)),         # 0.15 at its foot (a first stair), 1.0 at the landing
+                (south, (0.1, 0.75, 0.0)),          # 0.1 at its foot, 1.0 at the landing
+                (landing, (1.0, 0.0, 0.0)),
+                (upper, (1.0, 1.0 / 1.7, 0.0)),     # 1.0 at the landing, 2.0 at the upper floor
+                (deck, (2.0, 0.0, 0.0))]
+    holes = [north, south, landing, upper]
+    walls = [seg(-12.0, -10.0, 6.0, -10.0), seg(6.0, -10.0, 6.0, 10.0), seg(6.0, 10.0, -12.0, 10.0),
+             seg(-12.0, 10.0, -12.0, -10.0),
+             seg(-3.9, 0.2, 0.3, 0.2),              # the stair's outer side
+             seg(-1.7, 1.35, 0.3, 1.35),            # between the lower flight and the upper one
+             seg(-3.9, 1.35, -2.7, 1.35), seg(-2.7, 1.35, -2.7, 2.5),  # the far flight's side, the landing's end
+             seg(-2.7, 2.5, 0.0, 2.5)]              # the landing's and the upper flight's inner side
+    if island:
+        block, ramp = r(-3.0, -4.0, 3.0, -1.0), r(-4.0, -4.0, -3.0, -1.0)
+        surfaces += [(block, (0.5, 0.0, 0.0)), (ramp, (0.0, 0.5, 0.0))]
+        holes += [block, ramp]
+    # the box as the level's: 2.02 by 3.18 by 1.42, the upper floor 0.37 above its floor (the unit's centre is 1.0 above the
+    # ground it stands on)
+    boxes = {7: ((1.01 + sx, 1.59 + sy, 3.34), 0.0, (2.02, 3.18, 1.42), 0xffff)}
+    return {"boxes": boxes, "walls": tuple(walls), "surfaces": surfaces, "holes": holes,
+            "start": [-1.4 + sx, -4.8 + sy, 1.6]}
+
+
+class BackWorld(LevelWorld):
+    """LevelWorld whose level is set back once: at BACK_AT seconds the game time falls to 30 ticks, the player is put back at
+    the start and the script waits again from its first volume (a revert to a checkpoint). The game time runs 30 ticks a
+    second. With LATE, the watched values stay as they were for LATE seconds after the set back (the unit is not read while a
+    level loads, so the harness's newest whole read is an old one)."""
+
+    def __init__(self, start, boxes, waits, scene_end=20.0, also=None, back_at=None, late=0.0, **world):
+        LevelWorld.__init__(self, start, boxes, waits, scene_end, also, **world)
+        self.back_at, self.first, self.start_at, self.base, self.backs = back_at, list(waits), list(start), 0.0, 0
+        self.late, self.stale = late, None
+
+    def read(self):
+        LevelWorld.read(self)
+        if self.back_at is not None and self.t >= self.back_at:
+            if self.late:
+                self.stale = (self.t + self.late, LevelWorld.values(self))
+            self.back_at, self.backs = None, self.backs + 1
+            self.eye, self.waits, self.since, self.base = list(self.start_at), list(self.first), None, self.t - 1.0
+
+    def values(self):
+        if self.stale is not None:
+            if self.t < self.stale[0]:
+                return self.stale[1]
+            self.stale = None
+        return LevelWorld.values(self)
+
+    def game_time(self):
+        return int((self.t - self.base) * 30)
+
+
+class BackScripts(LevelScripts):
+    """LevelScripts with the game time of a BackWorld."""
+
+    def game_time(self):
+        return self.world.game_time() if self.read_at is not None else None
+
+
+class SaveWorld(BackWorld):
+    """BackWorld whose level can be saved and quit: the pause screen's presses (run.SAVE_QUIT) leave the level 5 s after
+    their last (its trigger volumes are then the menu's), the two of run.SAVE_AGAIN bring it back 10 s after theirs, 300
+    ticks before it was left, the unit where it stood. DEAF: that many quits do nothing (a scene's)."""
+
+    def __init__(self, *args, deaf=0, menu=0.0, **world):
+        BackWorld.__init__(self, *args, **world)
+        self.deaf, self.taps, self.left_at, self.quit_at, self.back_in = deaf, [], None, None, None
+        self.quits, self.level_count = 0, self.count
+        if menu:                    # a run from a kept save: the level comes MENU seconds in
+            self.left_at, self.back_in, self.count = 0.0, menu, 3
+
+    def play(self, now, steps):
+        mine = [st for st in steps if st[1] == "tap"]
+        self.taps += [st[2][0] for st in mine]
+        if self.taps == [b for _, b in saves.SAVE_QUIT] and self.left_at is None:
+            self.taps, self.quits = [], self.quits + 1
+            if self.quits > self.deaf:
+                self.quit_at = self.t + 5.0
+        elif self.taps == [b for _, b in saves.SAVE_AGAIN] and self.left_at is not None:
+            self.taps, self.back_in = [], self.t + 10.0
+        elif self.taps == [b for _, b in saves.SAVE_BACK]:
+            self.taps = []
+        return BackWorld.play(self, now, [st for st in steps if st[1] != "tap"]) + [st[0] for st in mine]
+
+    def read(self):
+        if self.quit_at is not None and self.t >= self.quit_at:
+            self.quit_at, self.left_at, self.count = None, self.t, 3
+        if self.back_in is not None and self.t >= self.back_in:
+            self.base += self.t - self.left_at + 10.0
+            self.left_at, self.back_in, self.count = None, None, self.level_count
+        BackWorld.read(self)
+
+    def threads(self):
+        return BackWorld.threads(self) if self.left_at is None else []
