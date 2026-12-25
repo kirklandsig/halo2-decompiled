@@ -79,7 +79,7 @@ void game_loop_frame_update(real seconds)
 		decals_frame_update();
 		object_widgets_update_frame(*(long *)&seconds);
 		game_looping_sounds_update(seconds);
-		particle_direction_cells_update();
+		level_wind_update();
 		scenario_ramps_update(seconds);
 		if (memcmp(&g_runtime_device_configuration, &g_device_setup_storage.settings, sizeof(g_device_setup_storage.settings)) != 0)
 		{

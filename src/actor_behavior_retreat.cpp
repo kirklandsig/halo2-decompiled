@@ -78,7 +78,7 @@ s_slot_handler_2 g_actor_behavior_retreat =
 		actor_behavior_retreat_priority, actor_behavior_retreat_evaluate, actor_behavior_retreat_start, slot_proc_nothing, 0x38, {0},
 		actor_behavior_release_reference, 0, 0, 0, actor_behavior_retreat_forget, 0, 0
 	},
-	(t_slot_proc)actor_behavior_retreat_move, actor_behavior_retreat_tick, actor_behavior_3a_update48
+	(t_slot_proc)actor_behavior_retreat_move, actor_behavior_retreat_tick, actor_behavior_retreat_update_controls
 };
 static c_slot_mask_initializer actor_retreat_initialize_mask(g_actor_behavior_retreat.head.mask, g_actor_behavior_retreat_mask);
 
@@ -114,13 +114,13 @@ bool actor_has_reached_retreat_position(long actor_index)
 			vector3d_from_points3d(&actor->position, &point, &offset);
 			if (offset.j * offset.j + offset.i * offset.i + offset.k * offset.k < radius * radius)
 			{
-				if (actor->threat_prop_index == NONE)
+				if (actor->threat_prop_ref_index == NONE)
 				{
 					result = true;
 					goto done;
 				}
 				bool waiting = false;
-				s_prop_view_fields *view = prop_view_fields_get(actor->threat_prop_index);
+				s_prop_view_fields *view = prop_view_fields_get(actor->threat_prop_ref_index);
 
 				if (view)
 					waiting = view->visibility_rating == 0 || view->visibility_rating == 1;
@@ -180,7 +180,7 @@ void actor_find_retreat_position(long actor_index, s_follow_search_state *state)
 	request.minimum_travel_distance = 4.0f;
 	request.minimum_target_distance = 4.0f;
 	request.preferred_target_distance = 7.0f;
-	if (actor->threat_prop_index != NONE)
+	if (actor->threat_prop_ref_index != NONE)
 	{
 		fields->flag52 = state->flag2;
 	}
@@ -197,7 +197,7 @@ void actor_find_retreat_position(long actor_index, s_follow_search_state *state)
 	}
 	if (state->count > 0)
 	{
-		request.allows_flagged_candidates = true;
+		request.allows_flagged_positions = true;
 		request.allows_random_fallback = true;
 	}
 	byte *scratch = ai_scratch_buffer_get();
@@ -246,12 +246,12 @@ bool actor_retreat_position_is_exposed(long actor_index, s_follow_search_state *
     bool is_exposed = false;
     s_actor_object_observation *state;
     s_firing_position_definition_view *entry;
-    if (actor->threat_prop_index != NONE && !REFERENCE_EQUAL(search_state->reference, g_firing_position_none))
+    if (actor->threat_prop_ref_index != NONE && !REFERENCE_EQUAL(search_state->reference, g_firing_position_none))
     {
         entry = firing_position_resolve_reference(search_state->reference);
         if (entry)
         {
-            s_prop_node_view *threat_prop = prop_node_get(actor->threat_prop_index);
+            s_prop_node_view *threat_prop = prop_node_get(actor->threat_prop_ref_index);
             state = prop_state_get_from_ref((s_prop_datum *)threat_prop);
             point3f retreat_point;
             point3f aim_origin;

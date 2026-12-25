@@ -11,7 +11,7 @@ struct s_swarm_creature_owners
 {
 	byte field_0[4];
 	long actor_index;
-	long group_index;
+	long swarm_index;
 };
 
 struct s_swarm_loss_history
@@ -34,10 +34,10 @@ void swarm_on_creature_death(long object_index, word damage_type, long attacker_
 	// The pointer matches the original's code.
 	word const *damage_type_reference = &damage_type;
 	s_handler_object_view *object = handler_object_get(object_index);
-	s_swarm_creature_owners *owners = object->creature_controller_type ? NULL : (s_swarm_creature_owners *)((byte *)object + object->ai_offset);
-	if (owners && owners->actor_index != NONE && owners->group_index != NONE)
+	s_swarm_creature_owners *owners = object->unit_flags ? NULL : (s_swarm_creature_owners *)((byte *)object + object->ai_offset);
+	if (owners && owners->actor_index != NONE && owners->swarm_index != NONE)
 	{
-		s_swarm_loss_history *swarm = (s_swarm_loss_history *)perception_get(owners->group_index);
+		s_swarm_loss_history *swarm = (s_swarm_loss_history *)swarm_get(owners->swarm_index);
 		long source_index = ai_resolve_damage_source(attacker_index, *damage_type_reference != 9);
 		swarm->recent_death_count++;
 		swarm->last_death_time = g_game_time_globals->game_time;

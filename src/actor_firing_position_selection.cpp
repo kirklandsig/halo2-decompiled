@@ -29,7 +29,7 @@ bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long 
 bool actor_choose_firing_position(long actor_index, s_actor_firing_position_state *state)
 {
     s_actor_view *actor = actor_get(actor_index);
-    s_prop_node_view *prop = prop_node_get(actor->prop_index);
+    s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
     s_actor_object_observation *target_state = prop_state_get_from_ref((s_prop_datum *)prop);
     s_reference previous_position = actor->claimed_firing_position;
     dword *crouch_settings = (dword *)actor_get_character_crouch_settings(actor_index);
@@ -45,12 +45,12 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
     short marker_indices[32];
     if (!actor->is_awaiting_squad && actor->has_reached_firing_position)
         has_cover_markers = actor_collect_object_cover_positions(actor_index, &target_state->position, cover_markers, marker_indices);
-    s_prop_search search;
+    s_firing_position_search search;
     memset(&search, 0, sizeof(search));
     search.type = 0;
     *(short *)((byte *)&search + 0x69a) = 2;
     *(bool *)((byte *)&search + 0x698) = true;
-    search.allows_both_area_types = crouch_settings && (*crouch_settings & 1);
+    search.allows_perches = crouch_settings && (*crouch_settings & 1);
     s_object_marker *usable_markers = has_cover_markers ? cover_markers : NULL;
     *(s_object_marker **)((byte *)&search + 0x64) = usable_markers;
     byte *scratch = ai_scratch_buffer_get();
@@ -126,7 +126,7 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
                     if (length_sq3f(&to_target) < *(real *)(weapon_settings + 0xc) * *(real *)(weapon_settings + 0xc))
                         is_unreachable = false;
                 }
-                prop_mark_unreachable(actor->prop_index, actor_index, is_unreachable);
+                prop_mark_unreachable(actor->prop_ref_index, actor_index, is_unreachable);
             }
         }
     }

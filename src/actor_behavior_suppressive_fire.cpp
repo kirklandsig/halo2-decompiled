@@ -58,9 +58,9 @@ short __stdcall actor_behavior_suppress_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_index);
+		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
 		if (view && view->visibility_rating == 3 &&
@@ -80,8 +80,8 @@ bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 {
 	bool result = false;
 	s_character_search_settings *character = (s_character_search_settings *)actor_get_character_search_settings(actor_index);
-	s_prop_node_view *node = prop_node_get(actor_get(actor_index)->prop_index);
-	s_prop_state_view *s_actor_object_observation = prop_node_state(node);
+	s_prop_node_view *node = prop_node_get(actor_get(actor_index)->prop_ref_index);
+	s_prop_state_view *prop_state = prop_node_state(node);
 	s_prop_view_fields *view = prop_node_view(node);
 
 	if (view && view->last_seen_time != NONE && character)
@@ -95,7 +95,7 @@ bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 		real delay = (real)(lower + (upper - lower) * sample2);
 
 		state->point = view->last_seen_position;
-		state->point.point.z += s_actor_object_observation->sight_point_z - s_actor_object_observation->position.z;
+		state->point.point.z += prop_state->sight_point_z - prop_state->position.z;
 		actor_reset_movement_goal(actor_index);
 		state->ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * ticks);
 		state->start_time = g_game_time_globals->game_time;
@@ -116,14 +116,14 @@ short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot,
 	s_character_search_settings *character = (s_character_search_settings *)actor_get_character_search_settings(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (character && actor->prop_index != NONE)
+	if (character && actor->prop_ref_index != NONE)
 	{
 		s_slot_1e *state = (s_slot_1e *)slot;
 
 		result = g_actor_behavior_result_continue;
 		if (g_game_time_globals->game_time - state->start_time > state->delay)
 		{
-			s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data + (actor->prop_index & 0xffff) * sizeof(s_prop_node_view));
+			s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data + (actor->prop_ref_index & 0xffff) * sizeof(s_prop_node_view));
 			s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
 
 			if (view)

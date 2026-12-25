@@ -20,9 +20,9 @@
 void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *slot)
 {
     s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
-    if (actor->prop_index != NONE)
+    if (actor->prop_ref_index != NONE)
     {
-        short *target_threat_level = (short *)prop_view_get_by_index(actor->prop_index);
+        short *target_threat_level = (short *)prop_view_get_by_index(actor->prop_ref_index);
         if (target_threat_level && *target_threat_level >= 6)
             actor->wants_to_fire = true;
     }

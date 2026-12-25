@@ -55,21 +55,21 @@ void __fastcall machine_portals_clear_references(void);
 /* Gets the wind of a source at a position: its direction mixed with noise. Bit 0 of flags keeps the
    direction at full strength under the noise, bit 1 applies the tag's damping. A source that is not
    active gives zero. */
-void __fastcall particle_direction_sample_cell(short index, real const *position, byte flags, vector3f *out);
+void __fastcall level_wind_sample_cell(short index, real const *position, byte flags, vector3f *out);
 
 /* Gets the wind at a position from the source that belongs to the cluster of its location. The result is
    always false. */
-bool __fastcall particle_direction_sample_location(
+bool __fastcall level_wind_sample_location(
 	byte const *location, real const *position, byte flags, vector3f *out);
 
 /* Advances the wind by one update: moves the noise on and lets the strength, yaw and pitch of each source
    wander by a small random step within the limits of its tag. */
-void __fastcall particle_direction_cells_update(void);
+void __fastcall level_wind_update(void);
 
 /* Each of three noise bands has eight rows of eight samples. Sample 0 is a random direction. Samples 1 to
    7 follow a cubic curve through the first samples of the previous, current and next two rows, wrapping
    within the band. */
-void __fastcall particle_direction_initialize_noise(void);
+void __fastcall level_wind_initialize_noise(void);
 
 /* Evaluates the cubic curve through four points. a is the parameter at the first point, b the step of the
    parameter from point to point, and c the parameter to evaluate at. */

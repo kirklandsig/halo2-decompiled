@@ -8,6 +8,8 @@
 #include "slot_handler.h"
 #include "layout_checks.h"
 
+/* Handler masks allow alert states in bits 0 through 9, foot movement in bit 10,
+   driving in bit 11 and riding as a passenger in bit 12. */
 /* In behavior 4 the actor runs the script named by its command_script_index. */
 struct s_command_script_behavior_state
 {
@@ -20,7 +22,7 @@ struct s_command_script_behavior_state
 CHECK_SIZE(s_command_script_behavior_state, 0x40);
 
 /* behavior type 0x3a: the actor retreats to a firing position */
-struct s_actor_behavior_3a_data
+struct s_retreat_slot_state
 {
 	s_slot_header header;
 	byte unknown0c[3];
@@ -29,14 +31,14 @@ struct s_actor_behavior_3a_data
 	bool reference_flag;    /* copied to the actor's can_reuse_firing_position */
 	byte unknown15[0x40 - 0x15];
 };
-CHECK_SIZE(s_actor_behavior_3a_data, 0x40);
-CHECK_OFFSET(s_actor_behavior_3a_data, reference, 0x10);
+CHECK_SIZE(s_retreat_slot_state, 0x40);
+CHECK_OFFSET(s_retreat_slot_state, reference, 0x10);
 
 /* In behavior 0x64 the actor faces the fallen ally once it is within 2 units of the destination. */
-struct s_actor_behavior_64_data
+struct s_visit_ally_body_slot_state
 {
 	s_slot_header header;
-	long prop_index;
+	long prop_ref_index;
 	byte unknown10[6];
 	bool vocalized;         /* dialogue line 0x37 about the prop was requested */
 	bool unknown17;
@@ -47,9 +49,9 @@ struct s_actor_behavior_64_data
 	real radius;            /* movement stops inside it */
 	byte unknown34[0x40 - 0x34];
 };
-CHECK_SIZE(s_actor_behavior_64_data, 0x40);
-CHECK_OFFSET(s_actor_behavior_64_data, destination, 0x1c);
-CHECK_OFFSET(s_actor_behavior_64_data, radius, 0x30);
+CHECK_SIZE(s_visit_ally_body_slot_state, 0x40);
+CHECK_OFFSET(s_visit_ally_body_slot_state, destination, 0x1c);
+CHECK_OFFSET(s_visit_ally_body_slot_state, radius, 0x30);
 
 /* behavior type 0x6c moves the actor from point to point; type 7 waits a random time. Both keep one counter:
    the index of the next point, or the ticks left. */
@@ -62,7 +64,7 @@ struct s_counter_behavior_state
 CHECK_SIZE(s_counter_behavior_state, 0x40);
 
 /* behavior type 0x50, boarding a vehicle: look_point holds the direction in which the actor then aims */
-struct s_actor_behavior_50_data
+struct s_vehicle_board_slot_state
 {
 	s_slot_header header;
 	byte unknown0c[0x1b - 0xc];
@@ -70,26 +72,26 @@ struct s_actor_behavior_50_data
 	point3f look_point;
 	byte unknown28[0x40 - 0x28];
 };
-CHECK_SIZE(s_actor_behavior_50_data, 0x40);
-CHECK_OFFSET(s_actor_behavior_50_data, look_point, 0x1c);
+CHECK_SIZE(s_vehicle_board_slot_state, 0x40);
+CHECK_OFFSET(s_vehicle_board_slot_state, look_point, 0x1c);
 
 /* behavior type 0x15: the actor keeps its distance from its target */
-struct s_actor_behavior_15_data
+struct s_keep_distance_slot_state
 {
 	s_slot_header header;
-	long prop_index;        /* the actor's target when the behavior took it */
+	long prop_ref_index;        /* the actor's target when the behavior took it */
 	bool repositioned;      /* it searched for a new position */
 	bool settled;           /* Stays set once a search is followed by a target distance below 1.25. */
 	byte unknown12[0x40 - 0x12];
 };
-CHECK_SIZE(s_actor_behavior_15_data, 0x40);
+CHECK_SIZE(s_keep_distance_slot_state, 0x40);
 
-/* behavior type 0x82 (actor_behavior_deploy_weapon.cpp): value is the object index of the deployed weapon */
-struct s_actor_behavior_82_data
+/* The weapon deployed by behavior 0x82. */
+struct s_deploy_weapon_slot_state
 {
 	s_slot_header header;
 	byte unknown0c[4];
-	long value;
+	long deployed_weapon_index;
 };
 
 /* the start of a prop's state (s_actor_object_observation, props.h) */
@@ -106,50 +108,27 @@ struct s_character_wait_range
 	real upper;
 };
 
-/* These fields cover 0x40 bytes starting at goal_type in s_actor_view. The path_index field
-   shares storage with goal_sector_index, and mode_changed shares storage with can_pass_through. */
-struct s_actor_move_command
-{
-	short mode;             /* 2: move to destination */
-	bool mode_changed;
-	byte unknown03;
-	real arrival_speed;
-	real speed_scale;
-	s_path_node_position destination;
-	long path_index;
-	real arrival_radius;
-	real target_radius;
-	bool uses_arrival_plane;
-	bool has_arrival_facing;
-	byte unknown2a[0x38 - 0x2a];
-	long target_object_index;
-	bool is_cover_goal;
-};
-CHECK_OFFSET(s_actor_move_command, destination, 0xc);
-CHECK_OFFSET(s_actor_move_command, path_index, 0x1c);
-CHECK_OFFSET(s_actor_move_command, target_object_index, 0x38);
-
 short __fastcall actor_behavior_get_insert_level(short type, s_slot_owner_entry *owner, short level);
 
 /* Tries the new behavior's start callback before stopping anything on the stack. */
 bool __fastcall actor_behavior_start_at_level(long actor_index, short type, s_slot *state, short level);
 
-/* Offers an extra child to group field4 for field8 ticks. */
+/* Offers an extra child to a behavior group for a limited time. */
 bool __fastcall actor_behavior_queue_request(
-	long actor_index, short type, short field8, long priority, short field4, short field6, short field2);
+	long actor_index, short type, short duration_ticks, long priority, short group_type, short reference_type, short insertion_mode);
 
 /* Runs the callback that the current behavior has for every tick, if any. */
-void __fastcall actor_behavior_current_update44(long actor_index);
+void __fastcall actor_behavior_current_tick(long actor_index);
 
 /* Runs the callback with which the current behavior sets the actor's controls, if any. */
-void __fastcall actor_behavior_current_update48(long actor_index);
+void __fastcall actor_behavior_current_update_controls(long actor_index);
 
-void __stdcall actor_behavior_3a_update48(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_64_update48(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_50_update48(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_vehicle_board_control(long actor_index, s_slot *slot);
 
 /* Forgets the slot's prop when that prop goes away. Shared by the behaviors that keep a prop index right
    after the slot header, such as 0x15, 0x50 and 0x64. */
-void __stdcall actor_behavior_release_prop(long actor_index, s_slot *slot, long prop_index);
+void __stdcall actor_behavior_release_prop(long actor_index, s_slot *slot, long prop_ref_index);
 
 #endif

@@ -45,9 +45,9 @@ void __fastcall actor_on_ai_disabled(void);
    last four positions, and tells the behaviors. */
 void __fastcall actor_release_position_claims(long actor_index, bool conditional);
 
-/* Here object_index is a prop reference. Clears it from the actor's targets, threats, hazards, goals, aim
+/* Clears a removed prop reference from the actor's targets, threats, hazards, goals, aim
    and gaze, then notifies the swarm and active behaviors. */
-void __fastcall actor_on_prop_removed(long actor_index, long object_index);
+void __fastcall actor_on_prop_removed(long actor_index, long prop_ref_index);
 
 /* Drops everything that belongs to a structure bsp: the actor's location and path, the locations of its
    props and its searches of mode 1, and tells the behaviors. */
@@ -69,8 +69,8 @@ void __stdcall actor_release_and_unlink(long actor_index, bool value);
 long __stdcall actor_initialize_unit_controller(long entry_index, long squad_index, long unit_index, bool flag);
 
 /* Does the same as actor_initialize_unit_controller for a unit or, when unit_index is -1, for the swarm
-   perception_index. */
+   swarm_index. */
 long __stdcall actor_create_with_swarm_support(
-	long entry_index, long squad_index, long unit_index, long perception_index, bool flag);
+	long entry_index, long squad_index, long unit_index, long swarm_index, bool flag);
 
 #endif

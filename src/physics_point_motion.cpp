@@ -14,7 +14,7 @@
 #include "structure_location.h"
 
 /* Flag 2 tests the level and its geometry instances. Flag 4 tests fog planes. Flags 8 and 0x10
-   become bits 0 and 1 for particle_direction_sample_cell. Flag 0x20 disables gravity and buoyancy. */
+   become bits 0 and 1 for level_wind_sample_cell. Flag 0x20 disables gravity and buoyancy. */
 struct s_point_mover_settings
 {
 	dword flags;
@@ -50,7 +50,7 @@ struct s_collision_test_result
 };
 
 // Mass scales with the cube of the radius and the drag coefficient with its square. Without flag 1,
-// the point is always in air because particle_direction_sample_location always returns false.
+// the point is always in air because level_wind_sample_location always returns false.
 // physics_point_motion.h describes the parameters and the result.
 // @retail 0x211060
 long physics_move_point(dword flags, void const *mover_settings, s_location *location, long cell_slot,
@@ -81,11 +81,11 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 		if (flags & 1)
 		{
 			medium_unknown4 = (flags >> 1) & 1;
-			particle_direction_sample_cell((short)cell_slot, position->n, (byte)mode, &cell);
+			level_wind_sample_cell((short)cell_slot, position->n, (byte)mode, &cell);
 		}
 		else
 		{
-			medium_unknown4 = particle_direction_sample_location((byte const *)location, position->n, (byte)mode, &cell);
+			medium_unknown4 = level_wind_sample_location((byte const *)location, position->n, (byte)mode, &cell);
 		}
 
 		// The unit mass of the medium adds to the point's own. gravity_scale is (medium - point) / (medium + point)

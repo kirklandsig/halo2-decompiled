@@ -101,7 +101,7 @@
 #include "scenario_placement_setup.h"
 #include "object_list.h"
 #include "object_interpolated_values_setup.h"
-#include "particle_direction_cells_lifecycle.h"
+#include "level_wind_lifecycle.h"
 #include "static_memory_pool.h"
 #include "game_state_lifecycle.h"
 #include "visibility_query.h"
@@ -5502,7 +5502,7 @@ s_subsystem_callbacks const g_game_subsystem_callback_table[68] =
     { player_request_state_initialize, callback_empty, player_request_state_initialize_for_new_map, player_request_state_dispose_from_old_map, NULL, NULL, NULL, NULL, NULL },
     { game_engine_state_allocate, callback_empty, game_engine_set_up_for_map, game_engine_close_for_map, NULL, NULL, NULL, NULL, NULL },
     { simulation_initialize, simulation_dispose, simulation_begin_map, simulation_leave_map, NULL, NULL, NULL, NULL, NULL },
-    { callback_empty, callback_empty, particle_direction_cells_initialize_for_new_map, particle_direction_cells_dispose_from_old_map, NULL, NULL, NULL, NULL, NULL },
+    { callback_empty, callback_empty, level_wind_start_map, level_wind_end_map, NULL, NULL, NULL, NULL, NULL },
     { physics_globals_initialize, physics_globals_dispose, physics_globals_reset_for_map, callback_empty, NULL, NULL, NULL, NULL, NULL },
     { callback_empty, callback_empty, NULL, NULL, NULL, NULL, NULL, NULL, NULL },
     { objects_system_create, objects_system_shut_down, objects_system_begin_map, objects_system_end_map, objects_enter_structure_bsp, objects_leave_structure_bsp, NULL, NULL, (t_subsystem_440dd8_callback_20)objects_update_active_clusters },

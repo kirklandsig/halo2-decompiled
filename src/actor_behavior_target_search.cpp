@@ -28,9 +28,9 @@ short __stdcall actor_behavior_search_priority(long actor_index)
 	short result = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_index);
+		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
 		if (view && node->state >= 3 && !view->is_search_finished)
@@ -49,7 +49,7 @@ struct s_slot_22
 	short callout_delay_ticks;
 	byte unknown12[2];
 	long start_time;
-	long prop_index;
+	long prop_ref_index;
 	byte unknown1c[0x40 - 0x1c];
 };
 
@@ -70,9 +70,9 @@ short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, b
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_index);
+		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		if (node->state >= 3)
 		{
 			s_prop_view_fields *view = prop_node_view(node);
@@ -81,12 +81,12 @@ short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, b
 				s_slot_22 *state = (s_slot_22 *)slot;
 				if (state->start_time + state->duration_ticks < g_game_time_globals->game_time)
 				{
-					prop_search_finish(actor->prop_index, 1, actor_index);
+					prop_search_finish(actor->prop_ref_index, 1, actor_index);
 				}
 				else
 				{
 					if (state->callout_delay_ticks != NONE && state->start_time + state->callout_delay_ticks == g_game_time_globals->game_time &&
-						clump_can_announce_search(node->prop_index, actor_index, actor->clump_object_index))
+						clump_can_announce_search(node->prop_index, actor_index, actor->clump_index))
 						ai_dialogue_request_actor_line(0x2c, actor_index, NULL, node->object_index, NONE);
 					result = g_actor_behavior_result_continue;
 				}
@@ -115,21 +115,21 @@ bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot)
 	state->duration_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * ticks);
 	state->start_time = g_game_time_globals->game_time;
 	state->unknown0c = false;
-	state->prop_index = NONE;
+	state->prop_ref_index = NONE;
 	actor->is_searching = true;
 	actor->can_share_sightings = slot_type_enabled(0x25);
 	state->callout_delay_ticks = NONE;
 	actor->is_retreat_blocked = false;
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_index);
+		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
 		if (view && view->last_seen_time >= 0)
 		{
 			real draw = random_next_real(&g_random_seeds->deterministic_seed, __FILE__, __LINE__);
 			state->callout_delay_ticks = (short)real_to_long((2.0f + (draw + draw)) * g_game_time_globals->ticks_per_second);
-			clump_can_announce_search(node->prop_index, actor_index, actor->clump_object_index);
+			clump_can_announce_search(node->prop_index, actor_index, actor->clump_index);
 		}
 	}
 	return true;
@@ -167,7 +167,7 @@ void __stdcall actor_behavior_after_search_control(long actor_index, s_slot *slo
 /* An element of g_props (0xc4 bytes) as the search history uses it: the last five areas searched for the
    prop, in a ring, and the area that is searched now. An area is a zone of firing positions and an index in
    it. */
-struct s_vehicle_charge_prop
+struct s_prop_search_history_view
 {
 	byte unknown00[0x3e];
 	s_reference history[5];
@@ -179,16 +179,16 @@ struct s_vehicle_charge_prop
 
 s_reference g_ai_area_reference_none = {NONE, NONE};
 
-inline s_vehicle_charge_prop *prop_get_search_history(long index)
+inline s_prop_search_history_view *prop_get_search_history(long prop_index)
 {
-	return (s_vehicle_charge_prop *)(g_props->data + (index & 0xffff) * sizeof(s_vehicle_charge_prop));
+	return (s_prop_search_history_view *)(g_props->data + (prop_index & 0xffff) * sizeof(s_prop_search_history_view));
 }
 
 // Moves the area that is searched now, if any, into the history of the last five. Always returns true.
 // @retail 0x1b6010
-bool prop_search_record_area(long index)
+bool prop_search_record_area(long prop_index)
 {
-	s_vehicle_charge_prop *element = prop_get_search_history(index);
+	s_prop_search_history_view *element = prop_get_search_history(prop_index);
 
 	if (*(long *)&element->current != *(long *)&g_ai_area_reference_none)
 	{
@@ -201,19 +201,20 @@ bool prop_search_record_area(long index)
 	return true;
 }
 
-// Tells whether an area is among the last five searched for the prop. unknown0 is the zone and unknown2 the
-// area in it. They are read through pointers to match the original's code.
+// Checks the last five areas searched for this prop. The pointers match the original's code.
 // @retail 0x1b6070
-bool prop_search_has_visited_area(long index, short unknown0, short unknown2)
+bool prop_search_has_visited_area(long prop_index, short zone_index, short area_index)
 {
 	bool result = false;
-	short const *unknown0_reference = &unknown0;
-	short const *unknown2_reference = &unknown2;
-	s_vehicle_charge_prop *element = prop_get_search_history(index);
+	short const *zone_reference = &zone_index;
+	short const *area_reference = &area_index;
+	s_prop_search_history_view *element = prop_get_search_history(prop_index);
 	s_reference reference;
 
-	reference.entry_index = *unknown0_reference;
-	reference.block_or_type = *unknown2_reference;
+	/* Search history stores the zone in entry_index and the area in block_or_type.
+	   A firing position reference stores its zone in block_or_type. */
+	reference.entry_index = *zone_reference;
+	reference.block_or_type = *area_reference;
 	for (short i = 0; i < element->history_count; i++)
 	{
 		if (*(long *)&reference == *(long *)&element->history[i])
@@ -228,16 +229,16 @@ bool prop_search_has_visited_area(long index, short unknown0, short unknown2)
 // Makes an area the one that is searched now, unless it is in the history. The parameters are those of
 // prop_search_has_visited_area.
 // @retail 0x1b60d0
-bool prop_search_set_new_area(long index, short unknown0, short unknown2)
+bool prop_search_set_new_area(long prop_index, short zone_index, short area_index)
 {
 	bool result = false;
 
-	if (!prop_search_has_visited_area(index, unknown0, unknown2))
+	if (!prop_search_has_visited_area(prop_index, zone_index, area_index))
 	{
-		s_vehicle_charge_prop *element = prop_get_search_history(index);
+		s_prop_search_history_view *element = prop_get_search_history(prop_index);
 
-		element->current.entry_index = unknown0;
-		element->current.block_or_type = unknown2;
+		element->current.entry_index = zone_index;
+		element->current.block_or_type = area_index;
 		result = true;
 	}
 	return result;
@@ -313,15 +314,15 @@ short __stdcall actor_behavior_search_choose(long actor_index, short level, t_sl
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_22 *state = (s_slot_22 *)&actor->slots[level];
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_index));
+		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
 
 		if (view && !view->is_search_finished)
 		{
-			if (state->prop_index != actor->prop_index)
+			if (state->prop_ref_index != actor->prop_ref_index)
 			{
-				state->prop_index = actor->prop_index;
+				state->prop_ref_index = actor->prop_ref_index;
 				state->header.child_index = NONE;
 			}
 			if (view->search_flags[2])
@@ -332,7 +333,7 @@ short __stdcall actor_behavior_search_choose(long actor_index, short level, t_sl
 			/* The whole word of the argument is passed on, not only its flag. */
 			result = actor_behavior_choose_looping(actor_index, *(long *)&active, level);
 			if (result == g_actor_behavior_result_none)
-				prop_search_finish(actor->prop_index, 0, actor_index);
+				prop_search_finish(actor->prop_ref_index, 0, actor_index);
 		}
 	}
 	return result;

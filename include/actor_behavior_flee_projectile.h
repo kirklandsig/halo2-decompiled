@@ -17,7 +17,7 @@ bool __fastcall actor_has_friend_near_point(
 
 /* Requires a clump and a throw animation. */
 bool __fastcall actor_plan_grenade_throw(
-	long actor_index, s_path_node_position const *target_point, long prop_index, bool tracks_target);
+	long actor_index, s_path_node_position const *target_point, long prop_ref_index, bool tracks_target);
 
 /* Plans the actor's pending grenade throw again from its saved values, to see whether it is still
    possible. */

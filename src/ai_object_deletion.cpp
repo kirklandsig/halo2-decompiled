@@ -105,7 +105,7 @@ void __stdcall ai_on_object_deleted(long object_index)
   if (type_bit & 0x8c3)
   {
    path_on_machine_deleted(object_index);
-   joint_clear_references(object_index);
+   dynamic_firing_points_on_object_deleted(object_index);
   }
   if (type != 5 || (object->ai_flags & 2))
   {

@@ -231,11 +231,11 @@ void path_get_target_location(long object_index, s_location_target_view *target)
 
 // For reference states 1 and 2, refresh from the object unless an airborne biped or creature in physics
 // mode 1 prevents a ground update and a cached location exists. Other states probe the last observed
-// position only when the cache is invalid. prop_index is the actor's reference to the prop.
+// position only when the cache is invalid. prop_ref_index is the actor's reference to the prop.
 // @retail 0x26c2d0
-void __stdcall prop_update_path_location(long prop_index)
+void __stdcall prop_update_path_location(long prop_ref_index)
 {
- s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data + (prop_index & 0xffff) * 0x3c);
+ s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data + (prop_ref_index & 0xffff) * 0x3c);
  struct s_prop_location_cache_view
  {
   long unknown00;

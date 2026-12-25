@@ -61,8 +61,8 @@ void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, 
         that state, but type 3 always reports the incident as in combat. */
      bool is_outside_combat = false;
      bool counts_as_incident = true;
-     if (actor->clump_object_index != NONE)
-      is_outside_combat = ((s_ai_death_event_clump *)g_clumps->data)[actor->clump_object_index & 0xffff].alert_state < 3;
+     if (actor->clump_index != NONE)
+      is_outside_combat = ((s_ai_death_event_clump *)g_clumps->data)[actor->clump_index & 0xffff].alert_state < 3;
      switch (damage_type)
      {
      case 3:
@@ -102,7 +102,7 @@ void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, 
     event.sound_type = 1;
     event.data = death_payload;
     ai_event_dispatch(actor_index, unit_index, true, 1, &event);
-    long clump_index = actor->clump_object_index;
+    long clump_index = actor->clump_index;
     if (clump_index != NONE)
     {
      long prop_index = clump_find_object_prop(clump_index, killer_index);

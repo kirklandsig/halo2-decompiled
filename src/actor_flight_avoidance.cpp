@@ -90,13 +90,13 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 		vector3f ray_forward;
 		vector3f ray_up;
 		vector3f left_axis;
-		vector3f const *forward_axis;
-		vector3f const *up_axis;
+		vector3f const *first_axis;
+		vector3f const *second_axis;
 		if (uses_object_axes)
 		{
-			forward_axis = &object->forward;
-			up_axis = (vector3f const *)((byte *)object + 0x7c);
-			cross3f_staged(up_axis, forward_axis, &left_axis);
+			first_axis = &object->forward;
+			second_axis = (vector3f const *)((byte *)object + 0x7c);
+			cross3f_staged(second_axis, first_axis, &left_axis);
 		}
 		else
 		{
@@ -106,15 +106,15 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 			if (vector3f_normalize_get_length(&left_axis) == 0.0f) left_axis = *g_real_math_left3d;
 			cross3f_staged(&ray_forward, &left_axis, &ray_up);
 			if (vector3f_normalize_get_length(&ray_up) == 0.0f) ray_up = *g_real_math_up3d;
-			forward_axis = &ray_forward;
-			up_axis = &ray_up;
+			first_axis = &ray_forward;
+			second_axis = &ray_up;
 		}
 		point3f center = object->bounds_center;
 		*speed_scale_out = 1.0f;
 		/* The rays start one clearance radius above, left of, below and right of the center, in that order. */
-		vector3f_add_scaled((vector3f const *)&center, up_axis, settings->clearance_radius, (vector3f *)&ray_origins[0]);
+		vector3f_add_scaled((vector3f const *)&center, second_axis, settings->clearance_radius, (vector3f *)&ray_origins[0]);
 		vector3f_add_scaled((vector3f const *)&center, &left_axis, settings->clearance_radius, (vector3f *)&ray_origins[1]);
-		vector3f_add_scaled((vector3f const *)&center, up_axis, -settings->clearance_radius, (vector3f *)&ray_origins[2]);
+		vector3f_add_scaled((vector3f const *)&center, second_axis, -settings->clearance_radius, (vector3f *)&ray_origins[2]);
 		vector3f_add_scaled((vector3f const *)&center, &left_axis, -settings->clearance_radius, (vector3f *)&ray_origins[3]);
 		real ray_length = settings->clearance_radius + lookahead;
 		real ray_lengths[4] = { ray_length, ray_length, ray_length, ray_length };
@@ -122,33 +122,31 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 		s_collision_test_result collision;
 		collision.hit_material_index = NONE;
 		real hit_distance;
-		/* Here ray_work indexes the rays so opposing hits can be paired later. */
-		long ray_work = 0;
+		long ray_index = 0;
 		long remaining = 4;
 		do
 		{
-			/* axis_work spans the full ray. Hit distances exclude the extra radius at the front. */
-			vector3f axis_work;
-			vector3f_scale(forward_axis, ray_lengths[ray_work], &axis_work);
-			if (collision_trace_line(0x1808c2d, &ray_origins[ray_work], &axis_work, object_index, NONE, &collision))
+			/* Hit distances exclude the extra radius at the front. */
+			vector3f ray_vector;
+			vector3f_scale(first_axis, ray_lengths[ray_index], &ray_vector);
+			if (collision_trace_line(0x1808c2d, &ray_origins[ray_index], &ray_vector, object_index, NONE, &collision))
 			{
-				hit_distance = ray_lengths[ray_work] * collision.hit_fraction - settings->clearance_radius;
+				hit_distance = ray_lengths[ray_index] * collision.hit_fraction - settings->clearance_radius;
 				if (0.1f > hit_distance / lookahead)
 				{
 					hit_distance = lookahead * 0.1f;
 					has_room = false;
 				}
-				hit_distances[ray_work] = hit_distance;
-				is_ray_blocked[ray_work] = true;
+				hit_distances[ray_index] = hit_distance;
+				is_ray_blocked[ray_index] = true;
 				if (nearest_distance > hit_distance) nearest_distance = hit_distance;
 			}
-			++ray_work;
+			++ray_index;
 		} while (--remaining);
 		if (has_room)
 		{
-			/* axis_work holds the turn about the up axis and ray_work holds the turn about the left axis. */
-			real axis_work = 0.0f;
-			real ray_work = 0.0f;
+			real yaw_turn = 0.0f;
+			real pitch_turn = 0.0f;
 			/* A nonpositive limit allows a quarter turn. */
 			real maximum_angle = settings->maximum_turn_angle > 0.0f ? settings->maximum_turn_angle * 0.01745329238474369f : 1.5707963705062866f;
 			if (g_real_math_highest_float > nearest_distance)
@@ -163,55 +161,54 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 			if (is_ray_blocked[0])
 			{
 				/* The first two strengths reuse distance variables to match the original's code. */
-				ray_work = actor_flight_compute_avoidance_angle(hit_distances[0], lookahead, maximum_angle, &ray_length);
+				pitch_turn = actor_flight_compute_avoidance_angle(hit_distances[0], lookahead, maximum_angle, &ray_length);
 				avoidance_out->k -= ray_length;
 			}
 			if (is_ray_blocked[1])
 			{
-				axis_work = -actor_flight_compute_avoidance_angle(hit_distances[1], lookahead, maximum_angle, &hit_distance);
+				yaw_turn = -actor_flight_compute_avoidance_angle(hit_distances[1], lookahead, maximum_angle, &hit_distance);
 				avoidance_out->j -= hit_distance;
 			}
 			if (is_ray_blocked[2])
 			{
 				real root;
-				ray_work -= actor_flight_compute_avoidance_angle(hit_distances[2], lookahead, maximum_angle, &root);
+				pitch_turn -= actor_flight_compute_avoidance_angle(hit_distances[2], lookahead, maximum_angle, &root);
 				avoidance_out->k += root;
 			}
 			if (is_ray_blocked[3])
 			{
 				real root;
-				axis_work += actor_flight_compute_avoidance_angle(hit_distances[3], lookahead, maximum_angle, &root);
+				yaw_turn += actor_flight_compute_avoidance_angle(hit_distances[3], lookahead, maximum_angle, &root);
 				avoidance_out->j += root;
 			}
-			actor_flight_rotate_direction(&steered_direction, &left_axis, ray_work);
-			actor_flight_rotate_direction(&steered_direction, up_axis, axis_work);
+			actor_flight_rotate_direction(&steered_direction, &left_axis, pitch_turn);
+			actor_flight_rotate_direction(&steered_direction, second_axis, yaw_turn);
 		}
 		if (uses_object_axes)
 			*direction = steered_direction;
 		else
 		{
-			/* Convert the push to world space in ray_work, then project it onto the object's axes.
-			   axis_work supplies the object's left axis. */
-			vector3f ray_work;
-			vector3f_scale(forward_axis, avoidance_out->i, &ray_work);
-			vector3f_add_scaled(&ray_work, &left_axis, avoidance_out->j, &ray_work);
+			/* Convert the push to world space before projecting it onto the object's axes. */
+			vector3f world_avoidance;
+			vector3f_scale(first_axis, avoidance_out->i, &world_avoidance);
+			vector3f_add_scaled(&world_avoidance, &left_axis, avoidance_out->j, &world_avoidance);
 			real up_scale = avoidance_out->k;
 			vector3f up_part;
-			up_part.i = up_axis->i * up_scale;
-			up_part.j = up_axis->j * up_scale;
-			up_part.k = up_axis->k * up_scale;
-			vector3f_add(&ray_work, &up_part, &ray_work);
-			vector3f axis_work;
-			/* The axis pointers trade places to match the original's code. */
-			up_axis = &object->forward;
-			forward_axis = (vector3f const *)((byte *)object + 0x7c);
-			cross3f_staged(forward_axis, up_axis, &axis_work);
+			up_part.i = second_axis->i * up_scale;
+			up_part.j = second_axis->j * up_scale;
+			up_part.k = second_axis->k * up_scale;
+			vector3f_add(&world_avoidance, &up_part, &world_avoidance);
+			vector3f object_left;
+			/* For the object frame the first axis is up and the second is forward. */
+			second_axis = &object->forward;
+			first_axis = (vector3f const *)((byte *)object + 0x7c);
+			cross3f_staged(first_axis, second_axis, &object_left);
 			vector3f_assign(avoidance_out,
-				object->forward.i * ray_work.i + object->forward.j * ray_work.j + object->forward.k * ray_work.k,
-				axis_work.i * ray_work.i + axis_work.j * ray_work.j + axis_work.k * ray_work.k,
-				((vector3f const *)((byte *)object + 0x7c))->i * ray_work.i +
-					((vector3f const *)((byte *)object + 0x7c))->j * ray_work.j +
-					((vector3f const *)((byte *)object + 0x7c))->k * ray_work.k);
+				object->forward.i * world_avoidance.i + object->forward.j * world_avoidance.j + object->forward.k * world_avoidance.k,
+				object_left.i * world_avoidance.i + object_left.j * world_avoidance.j + object_left.k * world_avoidance.k,
+				((vector3f const *)((byte *)object + 0x7c))->i * world_avoidance.i +
+					((vector3f const *)((byte *)object + 0x7c))->j * world_avoidance.j +
+					((vector3f const *)((byte *)object + 0x7c))->k * world_avoidance.k);
 		}
 		return has_room;
 	}

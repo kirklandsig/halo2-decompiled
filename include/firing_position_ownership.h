@@ -23,12 +23,12 @@ bool firing_position_get_perch_target(s_reference reference, point3f *point, vec
 bool firing_position_get_landing_target(s_reference reference, point3f *point, vector3f *facing);
 
 /* Returns the actor's claim after the change. Switching to a different position records the old one
-   in the history. other_actor_index identifies the owner to stop, or NONE. With unknown3 the actor
-   sets a movement goal, using the path search in scratch if unknown2 is set. */
-s_reference actor_adopt_firing_position(long actor_index, s_reference reference, long other_actor_index, byte *scratch, bool unknown2, bool unknown3);
+   in the history. other_actor_index identifies the owner to stop, or NONE. With set_movement_goal the actor
+   sets a movement goal, using the path search in scratch if has_valid_search_path is set. */
+s_reference actor_adopt_firing_position(long actor_index, s_reference reference, long other_actor_index, byte *scratch, bool has_valid_search_path, bool set_movement_goal);
 
 /* Adds a new position to the four remembered ones. Passing false also clears an existing entry's mark. */
-void actor_remember_firing_position(long actor_index, s_reference reference, bool unknown);
+void actor_remember_firing_position(long actor_index, s_reference reference, bool is_marked);
 
 struct s_reference;
 

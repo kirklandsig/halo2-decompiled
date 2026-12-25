@@ -13,34 +13,7 @@
 #include "quaternion_and_segment_math.h"
 #include "object_nodes_access.h"
 
-// The place where an actor is created and its settings. The constructor is in squad_management.cpp.
-// output_index is NONE for a position in the world; yaw holds the yaw and the pitch.
-struct s_actor_position_state
-{
-	s_actor_position_state();
-	long flags;
-	point3f position;
-	short output_index;
-	byte unknown12[2];
-	vector2f yaw;
-	long spawn_flags;
-	short field20;
-	short field22;
-	short field24;
-	byte unknown26[2];
-	short field28;
-	short field2a;
-	short field2c;
-	short creature_count;
-	long field30;
-	long field34;
-	real field38;
-	short field3c;
-	short field3e;
-	byte field40;
-	byte unknown41[0x60 - 0x41];
-	short field60;
-};
+#include "actor_lifecycle.h"
 
 // Turns a direction by the rotation of a matrix, and scales it too.
 __forceinline void swarm_transform_spawn_direction(transform4x3f const *matrix, vector3f const *direction, vector3f *result)
@@ -63,7 +36,7 @@ __forceinline void swarm_transform_spawn_direction(transform4x3f const *matrix, 
 // is relative to a node of the object, or to the world if there is no object. Returns false, with the
 // placement untouched, if the object has no such node.
 // @retail 0x2907d0
-bool swarm_build_spawn_placement(long source_object_index, short node_index, transform4x3f const *matrix, s_actor_position_state *placement)
+bool swarm_build_spawn_placement(long source_object_index, short node_index, transform4x3f const *matrix, s_actor_spawn_placement *placement)
 {
 	bool result = true;
 	point3f world_position = *g_real_math_origin3d;
@@ -90,10 +63,10 @@ bool swarm_build_spawn_placement(long source_object_index, short node_index, tra
 	}
 	if (result)
 	{
-		placement->s_actor_position_state::s_actor_position_state();
+		placement->s_actor_spawn_placement::s_actor_spawn_placement();
 		placement->position = world_position;
 		placement->output_index = NONE;
-		vector3f_get_yaw_and_pitch(&placement->yaw, &world_direction);
+		vector3f_get_yaw_and_pitch(&placement->facing_angles, &world_direction);
 		placement->spawn_flags = 4;
 		placement->creature_count = 1;
 	}

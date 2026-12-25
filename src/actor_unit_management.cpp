@@ -355,7 +355,7 @@ void actor_assign_allegiance(long actor_index, short team)
  s_actor_view *actor = actor_get(actor_index);
  actor->team = team;
  if (actor->is_swarm)
-  swarm_set_team(actor->perception_index, team);
+  swarm_set_team(actor->swarm_index, team);
  else if (actor->unit_index != NONE)
   ((s_unit_record *)ai_object_get(actor->unit_index))->team = team;
 }
@@ -370,8 +370,8 @@ void actor_on_ai_disabled(void)
  while (actor_iterator_advance(&iterator))
  {
   s_actor_view *actor = actor_get(iterator.actor_index);
-  if (actor->is_swarm && actor->perception_index != NONE)
-   swarm_reset_orientations(actor->perception_index);
+  if (actor->is_swarm && actor->swarm_index != NONE)
+   swarm_reset_orientations(actor->swarm_index);
   else
    actor_neutralize_unit_controls(actor->unit_index);
   actor->needs_reactivation = 1;
@@ -409,50 +409,50 @@ void actor_release_position_claims(long actor_index, bool conditional)
  }
 }
 
-// Here object_index is a prop reference. Clears it from the actor's targets, threats, hazards, goals,
+// Clears a removed prop reference from the actor's targets, threats, hazards, goals,
 // aim and gaze, then notifies the swarm and active behaviors.
 // @retail 0x1e2150
-void actor_on_prop_removed(long actor_index, long object_index)
+void actor_on_prop_removed(long actor_index, long prop_ref_index)
 {
  s_actor_view *actor = actor_get(actor_index);
- if (actor->prop_index == object_index)
-  actor->prop_index = NONE;
- if (actor->highest_threat_prop_index == object_index)
-  actor->highest_threat_prop_index = NONE;
- if (actor->threat_prop_index == object_index)
-  actor->threat_prop_index = NONE;
- if (actor->hazard_prop_index == object_index)
+ if (actor->prop_ref_index == prop_ref_index)
+  actor->prop_ref_index = NONE;
+ if (actor->highest_threat_prop_ref_index == prop_ref_index)
+  actor->highest_threat_prop_ref_index = NONE;
+ if (actor->threat_prop_ref_index == prop_ref_index)
+  actor->threat_prop_ref_index = NONE;
+ if (actor->hazard_prop_ref_index == prop_ref_index)
  {
-  actor->hazard_prop_index = NONE;
+  actor->hazard_prop_ref_index = NONE;
   actor->hazard_type = 0;
  }
- if (actor->target_type == 1 && actor->target_prop_ref_index == object_index)
+ if (actor->target_type == 1 && actor->target_prop_ref_index == prop_ref_index)
  {
   actor->target_prop_ref_index = NONE;
   actor->target_type = 0;
  }
- if (actor->grenade_target_prop_index == object_index)
-  actor->grenade_target_prop_index = NONE;
- if (actor->surprise_prop_index == object_index)
-  actor->surprise_prop_index = NONE;
- if (actor->goal_type == 7 && actor->goal_object_index == object_index)
+ if (actor->grenade_target_prop_ref_index == prop_ref_index)
+  actor->grenade_target_prop_ref_index = NONE;
+ if (actor->surprise_prop_ref_index == prop_ref_index)
+  actor->surprise_prop_ref_index = NONE;
+ if (actor->goal_type == 7 && actor->goal_object_index == prop_ref_index)
  {
   actor->goal_type = 0;
   actor->target_object_index = NONE;
  }
- if (actor->override_direction_type == 1 && actor->override_target_index == object_index)
+ if (actor->override_direction_type == 1 && actor->override_target_index == prop_ref_index)
   actor->override_target_index = NONE;
- if (actor->idle_aiming_direction_type == 1 && actor->idle_aiming_object_index == object_index)
+ if (actor->idle_aiming_direction_type == 1 && actor->idle_aiming_object_index == prop_ref_index)
   actor->idle_aiming_object_index = NONE;
- if (actor->idle_looking_direction_type == 1 && actor->idle_looking_object_index == object_index)
+ if (actor->idle_looking_direction_type == 1 && actor->idle_looking_object_index == prop_ref_index)
   actor->idle_looking_object_index = NONE;
- if (actor->is_swarm && actor->perception_index != NONE)
-  swarm_forget_prop(actor->perception_index, object_index);
+ if (actor->is_swarm && actor->swarm_index != NONE)
+  swarm_forget_prop(actor->swarm_index, prop_ref_index);
  for (short i = 0; i <= actor->current; ++i)
  {
   s_slot *slot = &actor->slots[i];
   t_slot_release callback = g_actor_behavior_handler_table[slot->type]->on_prop_removed;
-  if (callback) callback(actor_index, i < 4 ? &actor->slots[i] : NULL, object_index);
+  if (callback) callback(actor_index, i < 4 ? &actor->slots[i] : NULL, prop_ref_index);
  }
 }
 
@@ -480,8 +480,8 @@ void actor_clear_bsp_locations(long actor_index)
  if (actor->goal_type == 2)
   actor->goal_sector_index = NONE;
  actor->unknown4fc = NONE;
- if (actor->is_swarm && actor->perception_index != NONE)
-  swarm_creatures_clear_index20(actor->perception_index);
+ if (actor->is_swarm && actor->swarm_index != NONE)
+  swarm_creatures_clear_index20(actor->swarm_index);
  for (short i = 0; i <= actor->current; ++i)
  {
   t_slot_proc callback = g_actor_behavior_handler_table[actor->slots[i].type]->on_bsp_locations_cleared;
@@ -628,8 +628,8 @@ void __stdcall actor_release_and_unlink(long actor_index, bool value)
 		actor_remove_from_unassigned_list(actor_index);
 	else
 		squad_remove_actor(actor_index, value);
-	if (actor->clump_object_index != NONE)
-		clump_detach_member(actor->clump_object_index, actor_index);
+	if (actor->clump_index != NONE)
+		clump_detach_member(actor->clump_index, actor_index);
 	s_iterator prop_walk;
 	actor_prop_iterator_begin(actor_index, &prop_walk);
 	while (actor_advance_contact_walk(&prop_walk))
@@ -640,7 +640,7 @@ void __stdcall actor_release_and_unlink(long actor_index, bool value)
 			record_pool_release(g_prop_trackings, node->view_index);
 		record_pool_release(g_prop_references, prop_walk.index);
 	}
-	actor->first_prop_index = NONE;
+	actor->first_prop_ref_index = NONE;
 	s_record_pool_iterator prop_iterator;
 	byte *prop;
 	prop_iterator.data = g_props;
@@ -663,7 +663,7 @@ void __stdcall actor_release_and_unlink(long actor_index, bool value)
 		dynamic_firing_points_detach_actor(actor_index);
 	if (actor->is_swarm)
 	{
-		if (actor->perception_index != NONE)
+		if (actor->swarm_index != NONE)
 			swarm_leader_detach(actor_index);
 	}
 	else
@@ -701,9 +701,9 @@ void __stdcall actor_release_and_unlink(long actor_index, bool value)
 		} while (++i < 3);
 	}
 	s_actor_view *actor_view = actor_get(actor_index);
-	if (actor_view->receives_updates)
+	if (actor_view->is_awake)
 	{
-		actor_view->receives_updates = false;
+		actor_view->is_awake = false;
 		actor_view->deactivation_time = g_game_time_globals->game_time;
 		--*(short *)((byte *)g_ai_shared_state + 0x36a);
 	}
@@ -762,7 +762,7 @@ long __stdcall actor_initialize_unit_controller(long entry_index, long squad_ind
 			actor_refresh_movement_state(actor_index);
 			if (actor->object_location.cluster_index == NONE)
 			{
-				if (actor->perception_index != NONE)
+				if (actor->swarm_index != NONE)
 					swarm_leader_detach(actor_index);
 				actor_release_and_unlink(actor_index, 0);
 				actor_index = NONE;
@@ -773,18 +773,18 @@ long __stdcall actor_initialize_unit_controller(long entry_index, long squad_ind
 }
 
 // Does the same as actor_initialize_unit_controller for a unit or, when unit_index is -1, for the swarm
-// perception_index.
+// swarm_index.
 // @retail 0x1e02f0
-long __stdcall actor_create_with_swarm_support(long entry_index, long squad_index, long unit_index, long perception_index, bool flag)
+long __stdcall actor_create_with_swarm_support(long entry_index, long squad_index, long unit_index, long swarm_index, bool flag)
 {
 	long actor_index = NONE;
 	long const *unit_reference = &unit_index;
-	long const *perception_reference = &perception_index;
+	long const *swarm_reference = &swarm_index;
 	bool const *flag_reference = &flag;
 	byte *squad = NULL;
 	if (squad_index != NONE)
 		squad = g_squads->data + (squad_index & 0xffff) * 0x98;
-	if ((*unit_reference != NONE || *perception_reference != NONE) && entry_index != NONE)
+	if ((*unit_reference != NONE || *swarm_reference != NONE) && entry_index != NONE)
 	{
 		actor_index = actor_create(entry_index);
 		if (actor_index != NONE)
@@ -792,8 +792,8 @@ long __stdcall actor_create_with_swarm_support(long entry_index, long squad_inde
 			s_actor_view *actor = actor_get(actor_index);
 			if (*unit_reference != NONE)
 				actor_take_control(actor_index, *unit_reference);
-			else if (*perception_reference != NONE)
-				swarm_leader_attach(actor_index, *perception_reference);
+			else if (*swarm_reference != NONE)
+				swarm_leader_attach(actor_index, *swarm_reference);
 			if (squad_index == NONE)
 				actor_add_to_unassigned_list(actor_index);
 			else
@@ -823,7 +823,7 @@ long __stdcall actor_create_with_swarm_support(long entry_index, long squad_inde
 			actor_refresh_movement_state(actor_index);
 			if (actor->object_location.cluster_index == NONE)
 			{
-				if (actor->perception_index != NONE)
+				if (actor->swarm_index != NONE)
 					swarm_leader_detach(actor_index);
 				actor_release_and_unlink(actor_index, 0);
 				actor_index = NONE;

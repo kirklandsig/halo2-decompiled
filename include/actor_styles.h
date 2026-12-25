@@ -1,0 +1,36 @@
+/* An actor's style selects entries in its character settings. */
+
+#ifndef ACTOR_STYLES_H
+#define ACTOR_STYLES_H
+
+struct s_squad_style_view
+{
+	byte unknown00[0x2a];
+	short order_index;
+	byte unknown2c[0x98 - 0x2c];
+};
+
+/* An order names a style by its index in the scenario. */
+struct s_scenario_order_style
+{
+	byte unknown00[0x20];
+	short style_index;
+	byte unknown22[0x7c - 0x22];
+};
+
+/* A positive block index selects an element by its index plus one. A nonpositive value uses default_index. */
+struct s_ai_style
+{
+	byte unknown00[0x24];
+	short default_index;
+	byte unknown26[0x28 - 0x26];
+	char block_indices[11];
+};
+
+/* The two tag lookups return NULL if there is no style. */
+void *scenario_order_get_style(s_scenario_order_style *order);
+void *actor_get_style(long actor_index);
+short actor_get_style_default_index(long actor_index);
+short ai_style_weapon_range_index(s_ai_style const *style);
+
+#endif

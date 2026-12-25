@@ -2078,7 +2078,7 @@ long __stdcall first_person_weapons_get_models(long user_index, long unit_index,
 {
 	long count = 0;
 
-	if (!function_2ac270_get(6) && user_index != NONE)
+	if (!campaign_modifier_is_active(6) && user_index != NONE)
 	{
 		s_first_person_user *user = &first_person_users[user_index];
 		bool active = false;

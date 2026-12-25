@@ -20,13 +20,12 @@ struct s_prop_view_36
 	bool is_recent_attacker;
 };
 
-/* The slot stores the joint index in element_index. */
 struct s_slot_36
 {
 	s_slot_header header;
 	bool is_awaiting_replies;
 	byte unknown0d[3];
-	long element_index;
+	long joint_index;
 	byte unknown14[0x1c - 0x14];
 	short regroup_wait_ticks;
 	byte unknown1e[0x40 - 0x1e];
@@ -112,34 +111,33 @@ long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 	}
 	if (result == NONE)
 	{
-		long element_index = joint_create(actor_index);
+		long joint_index = joint_create(actor_index);
 
-		if (element_index != NONE)
+		if (joint_index != NONE)
 		{
 			state->is_awaiting_replies = true;
-			state->element_index = element_index;
+			state->joint_index = joint_index;
 		}
-		result = element_index;
+		result = joint_index;
 	}
 	return result;
 }
 
-/* Stops if the target is missing, visible or a recent attacker. Here accepted counts eligible invitees
-   still deciding, and declined counts those who accepted, including the leader. Once no replies are
-   pending, the actor starts a final 1.5-second wait. */
+/* Stops if the target is missing, visible or a recent attacker.
+   When no replies are pending the actor starts a final 1.5-second wait. */
 // @retail 0x1beb70
 short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_36 *state = (s_slot_36 *)slot;
-	s_joint_36 *joint = (s_joint_36 *)element_502424_get(state->element_index);
-	short accepted = 0;
+	s_joint_36 *joint = (s_joint_36 *)joint_state_get(state->joint_index);
+	short pending_invitees = 0;
 	s_actor_view *actor = actor_get(actor_index);
 	/* Written this way to match the original's code. */
 	bool waiting = false;
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_index);
+		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_tracking_view *view = prop_view_get_from_node((s_prop_node *)node);
 
 		if (node->visibility < 1 && (!view || !((s_prop_view_36 *)view)->is_recent_attacker))
@@ -151,7 +149,7 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 			}
 			else
 			{
-				short declined = 0;
+				short accepted_count = 0;
 				short i;
 
 				for (i = 0; i < 10; i++)
@@ -163,18 +161,18 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 						if (participant->status == 0)
 						{
 							if (actor_ally_is_leaving_cover(actor_index, participant->actor_index, NULL, NULL))
-								accepted++;
+								pending_invitees++;
 							else
-								joint_reject_participant(state->element_index, i);
+								joint_reject_participant(state->joint_index, i);
 						}
 						else if (participant->status == 3)
 						{
-							declined++;
+							accepted_count++;
 						}
 					}
 				}
 
-				if (accepted == 0)
+				if (pending_invitees == 0)
 				{
 					short result = g_actor_behavior_result_continue;
 					real seconds = g_game_time_globals->ticks_per_second * 1.5f;
@@ -182,12 +180,12 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 
 					ticks = real_to_long(seconds);
 					state->regroup_wait_ticks = (short)ticks;
-					if (declined > 1)
+					if (accepted_count > 1)
 						ai_dialogue_request_actor_line(0x86, actor_index, NULL, NONE, NONE);
 					return result;
 				}
 
-				short participants = joint->participant_count + accepted;
+				short participants = joint->participant_count + pending_invitees;
 
 				if (participants < 2)
 					return g_actor_behavior_result_none;
@@ -210,12 +208,12 @@ short __stdcall actor_behavior_cover_regroup_invite(long actor_index, long leade
 	s_actor_view *actor = actor_get(actor_index);
 	long count = 0;
 
-	if (actor->clump_object_index != NONE)
+	if (actor->clump_index != NONE)
 	{
 		s_clump_member_iterator iterator;
-		iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
+		iterator.next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
 		s_actor_view *other;
-		while ((other = element_502420_member_next(&iterator)) != NULL)
+		while ((other = clump_next_member(&iterator)) != NULL)
 		{
 			real distance;
 			short ticks;
@@ -238,7 +236,7 @@ void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *sl
 #if GAME_BUILD
 	// The original has no such test and reads outside the prop array when the actor has no target. On a PC
 	// that memory is not always mapped, and the game would crash.
-	if (actor->prop_index == NONE)
+	if (actor->prop_ref_index == NONE)
 	{
 		actor->aiming_mode = 3;
 		actor->aiming_direction_type = 2;
@@ -246,7 +244,7 @@ void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *sl
 		return;
 	}
 #endif
-	s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_index));
+	s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
 
 	if (view->last_position_sight <= 0 && !view->is_last_position_checked)
 	{

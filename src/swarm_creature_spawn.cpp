@@ -55,7 +55,7 @@ __forceinline void swarm_spawn_get_world_position(s_path_node_position const *pa
 __forceinline s_object_ai_data *swarm_creature_get_ai_state(s_handler_object_view *object)
 {
 	s_object_ai_data *creature;
-	if (!object->creature_controller_type)
+	if (!object->unit_flags)
 		creature = (s_object_ai_data *)((byte *)object + object->ai_offset);
 	else
 		creature = NULL;

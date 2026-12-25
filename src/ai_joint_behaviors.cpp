@@ -115,13 +115,12 @@ struct s_joint_invitation_request
 	s_joint_header invitation;
 };
 
-/* A set of dynamic firing points, as joint_clear_references reads it. joint_index is really the index of the
-   object that the points belong to. */
-struct s_joint_reference
+/* Each set of dynamic firing points records its owning object. */
+struct s_dynamic_firing_point_owner
 {
 	short salt;
 	byte unknown02[2];
-	long joint_index;
+	long object_index;
 };
 
 s_record_pool *g_joint_states;
@@ -132,13 +131,13 @@ short g_ai_joint_behavior_done = NONE;
 #define ACTOR_ENTRY(index) ((s_slot_owner_entry *)(g_actors->data + ((index) & 0xffff) * sizeof(s_slot_owner_entry)))
 
 // Creates a joint with the actor as its leader and first participant. Returns NONE for an actor without a
-// clump or when the pool is full. In s_slot_owner_entry, joint_index holds the actor's clump index.
+// clump or when the pool is full.
 // @retail 0x26e940
 long joint_create(long actor_index)
 {
 	long joint_index = NONE;
 
-	if (ACTOR_ENTRY(actor_index)->joint_index != NONE)
+	if (ACTOR_ENTRY(actor_index)->clump_index != NONE)
 	{
 		joint_index = record_pool_allocate(g_joint_states);
 		if (joint_index != NONE)
@@ -404,20 +403,19 @@ long joint_count_invited_participants(joint_state const *joint)
 	return count;
 }
 
-// Clears an object from the sets of dynamic firing points that belong to it. Despite the names here,
-// joint_index is the index of an object that is being deleted.
+// Clears the owner of each dynamic firing point set that belonged to the deleted object.
 // @retail 0x26e370
-void joint_clear_references(long joint_index)
+void dynamic_firing_points_on_object_deleted(long object_index)
 {
 	s_record_pool_iterator iterator;
-	s_joint_reference *reference;
+	s_dynamic_firing_point_owner *reference;
 
 	iterator.data = g_ai_dynamic_firing_points;
 	iterator.index = NONE;
-	while ((reference = (s_joint_reference *)data_iterator_next_inlined(&iterator)) != NULL)
+	while ((reference = (s_dynamic_firing_point_owner *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
-		if (reference->joint_index == joint_index)
-			reference->joint_index = NONE;
+		if (reference->object_index == object_index)
+			reference->object_index = NONE;
 	}
 }
 

@@ -7,20 +7,6 @@
 #include "collision_queries.h"
 #include "quaternion_and_segment_math.h"
 
-// The biped's capsule extends vertically from center. Its radius includes 0.15 units of extra clearance.
-struct s_ai_capsule_view
-{
- byte active;
- byte unknown01[3];
- point3f center;
- real axis_x;
- real value14;
- real height;
- long value1c;
- long object_index;
- real radius;
-};
-
 struct s_collision_test_result
 {
  long field_0;

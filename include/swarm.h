@@ -22,34 +22,6 @@ enum e_swarm_target_type
 	_swarm_target_type_actor
 };
 
-/* The swarm position is the average of its creatures' positions. The first creature to gather saves
-   that position in gather_position. Any creature following a different order invalidates it. */
-struct s_swarm
-{
-	byte unknown00[4];
-	long actor_index;                 /* the actor that drives the swarm */
-	point3f position;
-	short creature_count;
-	short initial_creature_count;
-	long first_creature_index;        /* the chain runs through s_object_ai_data::next_creature_index */
-	/* The death count resets when scattering ends or more than 2 seconds pass without a death. */
-	short event_count;
-	byte unknown1e[2];
-	long last_event_time;             /* game time of the last death, in ticks */
-	point3f gather_position;
-	bool gather_position_valid;
-	bool spawn_slot_reference;        /* a spawn slot may still name this swarm */
-	byte unknown32[2];
-};
-CHECK_SIZE(s_swarm, 0x34);
-CHECK_OFFSET(s_swarm, first_creature_index, 0x18);
-CHECK_OFFSET(s_swarm, spawn_slot_reference, 0x31);
-
-inline s_swarm *swarm_get(long swarm_handle)
-{
-	return (s_swarm *)(g_swarms->data + (swarm_handle & 0xffff) * sizeof(s_swarm));
-}
-
 /* An effect can spawn a swarm at an object node. The slot is free when count, the delay in ticks,
    is zero or negative. swarm_initialize_spawn_slot fills it through a more detailed view. */
 struct s_swarm_spawn_slot
@@ -82,7 +54,7 @@ struct s_object_ai_data
 	long actor_index;
 	long swarm_handle;
 	long next_creature_index;
-	long prop_index;
+	long prop_ref_index;
 	point3f position;
 	long index20;                     /* set to NONE when the actor drops what belongs to a structure bsp */
 	byte unknown24[0x4c - 0x24];
@@ -185,7 +157,7 @@ struct s_swarm_leader
 	bool is_cleanup_eligible;
 	byte unknown00d[0x18 - 0xd];
 	long unit_index;
-	long swarm_handle;
+	long swarm_index;
 	byte unknown020[0x30 - 0x20];
 	dword squad_index : 16;
 	dword : 16;
@@ -195,25 +167,24 @@ struct s_swarm_leader
 	vector3f velocity;
 	point3f position;
 	byte unknown244[0x338 - 0x244];
-	long prop_index;
+	long prop_ref_index;
 	byte unknown33c[0x888 - 0x33c];
 };
 CHECK_SIZE(s_swarm_leader, 0x888);
 CHECK_OFFSET(s_swarm_leader, position, 0x238);
-CHECK_OFFSET(s_swarm_leader, prop_index, 0x338);
+CHECK_OFFSET(s_swarm_leader, prop_ref_index, 0x338);
 
 inline s_swarm_leader *swarm_leader_get(long actor_index)
 {
 	return &((s_swarm_leader *)g_actors->data)[actor_index & 0xffff];
 }
 
-/* A walk over all swarms, which actor_behavior_release_creature_evaluate takes. object_index is the index of
-   the current swarm, not of an object. */
+/* The release behavior walks the swarm pool to choose a swarm. */
 struct s_swarm_iterator
 {
 	long unknown00;
 	s_record_pool_iterator records;
-	long object_index;
+	long swarm_index;
 };
 
 /* swarm.cpp */
@@ -225,7 +196,7 @@ bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool 
 void __stdcall swarm_leader_attach(long actor_index, long swarm_handle);
 void swarm_leader_detach(long actor_index);
 void swarm_set_team(long swarm_handle, short team);
-void swarm_forget_prop(long swarm_handle, long prop_index);
+void swarm_forget_prop(long swarm_handle, long prop_ref_index);
 void swarm_creatures_clear_index20(long swarm_handle);
 void swarm_creatures_set_object_flag(long swarm_handle, bool flag6);
 void swarm_reset_orientations(long swarm_handle);

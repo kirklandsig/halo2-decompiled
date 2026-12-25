@@ -56,7 +56,7 @@ struct s_actor_moving
 	byte unknown306[0x328 - 0x306];
 	short threat_level;
 	byte unknown32a[0x338 - 0x32a];
-	long prop_index;
+	long prop_ref_index;
 	byte unknown33c[0x350 - 0x33c];
 	long low_threat_ticks;
 	byte unknown354[0x3e4 - 0x354];
@@ -72,7 +72,7 @@ struct s_actor_moving
 	byte unknown4af[0x4b8 - 0x4af];
 	union
 	{
-		s_path_node_position unknown4b8;
+		s_path_node_position goal_target;
 		s_reference firing_position_reference;
 	};
 	byte unknown4c8[0x4cc - 0x4c8];

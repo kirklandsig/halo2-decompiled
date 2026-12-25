@@ -61,7 +61,7 @@ struct s_flag_bits
 	dword d[5];
 };
 
-/* the weapon's aim limits (s_sort_weight_view) as the sorting reads them, only for their flags */
+/* the weapon's aim limits (s_aim_assist_weapon_limits) as the sorting reads them, only for their flags */
 struct s_sort_globals
 {
 	byte unknown00[0x14];

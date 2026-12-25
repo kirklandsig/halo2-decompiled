@@ -66,7 +66,7 @@ struct s_command_script
 	short alertness_override;
 	bool has_style_override;
 	byte unknown87;
-	long style_index;
+	long style_tag_index;
 	byte unknown8c[0x94 - 0x8c];
 	long animation_mode_name;
 	byte unknown98[0xac - 0x98];

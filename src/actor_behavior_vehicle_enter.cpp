@@ -45,7 +45,7 @@
 #include "vehicle_approach.h"
 #include "actor_path_planning.h"
 
-/* The state of the behavior. element_index is the joint state that the members share; object_index and
+/* The state of the behavior. joint_index is the joint state that the members share; object_index and
    seat_index are the seat, which may be on a unit attached to the vehicle. far_radius limits the distance to
    the vehicle at the start, near_radius the distance on the way. point holds a direction, the one in which
    the actor gets in. The flags: 1 check range on the way, 2 the actor does not move, 4 it is near the
@@ -54,7 +54,7 @@ struct s_slot_4c
 {
 	s_slot_header header;
 	byte unknown0c[4];
-	long element_index;
+	long joint_index;
 	byte unknown14[0x1c - 0x14];
 	long object_index;
 	short seat_index;
@@ -404,13 +404,13 @@ PRIVATE __forceinline void object_get_world_forward(long object_index, vector3f 
 // weapon seat sets the limits (minimum excluded, maximum included). A missing seat or zero horizontal
 // vector leaves the gun unrestricted.
 // @retail 0x1b9200
-bool vehicle_gun_can_face_prop(long object_index, long prop_index)
+bool vehicle_gun_can_face_prop(long object_index, long prop_ref_index)
 {
 	s_slot_object_view *object = object_get(object_index);
 	s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_tag_instances[object->tag_index & 0xffff].bytes;
 	bool result = false;
 
-	if (prop_index != NONE && tag->movement_class == 6 && object->parent_index == NONE)
+	if (prop_ref_index != NONE && tag->movement_class == 6 && object->parent_index == NONE)
 	{
 		/* Both branches set the result to match the original's code. */
 		if (tag->unit_flags & 1)
@@ -429,7 +429,7 @@ bool vehicle_gun_can_face_prop(long object_index, long prop_index)
 			}
 			if (seat)
 			{
-				s_prop_state_view *state = prop_node_state(prop_node_get(prop_index));
+				s_prop_state_view *state = prop_node_state(prop_node_get(prop_ref_index));
 				point3f position;
 				vector3f forward;
 
@@ -516,7 +516,7 @@ short __stdcall actor_behavior_vehicle_crouch_trigger(long actor_index, s_slot *
 	s_tag_element *element = actor_get_character_vehicle_entry(actor_index, vehicle->tag_index);
 	bool wanted = actor->is_crouching;
 
-	if (element && actor->prop_index != NONE)
+	if (element && actor->prop_ref_index != NONE)
 	{
 		if (wanted)
 		{
@@ -534,7 +534,7 @@ short __stdcall actor_behavior_vehicle_crouch_trigger(long actor_index, s_slot *
 			{
 				s_character_weapon_1b9 *weapon = (s_character_weapon_1b9 *)actor_get_current_weapon_settings(actor_index);
 
-				if (weapon && prop_node_get(actor->prop_index)->distance > weapon->minimum_range)
+				if (weapon && prop_node_get(actor->prop_ref_index)->distance > weapon->minimum_range)
 					wanted = false;
 			}
 		}
@@ -570,7 +570,7 @@ short __stdcall actor_behavior_vehicle_enter_priority(long actor_index)
 		iterator.reference.entry_index = NONE;
 		while (joint_next_unexpired_invitation(&iterator))
 		{
-			s_4c_element *element = (s_4c_element *)element_502424_get(actor->memory[iterator.reference.entry_index].joint_index);
+			s_4c_element *element = (s_4c_element *)joint_state_get(actor->memory[iterator.reference.entry_index].joint_index);
 
 			if (!element->is_scripted)
 			{
@@ -669,7 +669,7 @@ struct s_vehicle_reach_view
 	real body_vitality;
 	byte unknownf0[0x10a - 0xf0];
 	word unknown10a_0 : 2;
-	word body_depleted : 1;
+	word is_body_depleted : 1;
 	word unknown10a_3 : 13;
 };
 
@@ -696,7 +696,7 @@ bool actor_vehicle_is_in_reach(long actor_index, long unit_index, bool force, re
 	s_vehicle_reach_view *unit = (s_vehicle_reach_view *)object_get(unit_index);
 	bool result = false;
 
-	if (TEST_FIELD_BIT(unit->body_depleted))
+	if (TEST_FIELD_BIT(unit->is_body_depleted))
 	{
 		result = false;
 	}
@@ -738,7 +738,7 @@ struct s_vehicle_object_flags
 {
 	word bit0 : 1;
 	word bit1 : 1;
-	word body_depleted : 1;
+	word is_body_depleted : 1;
 	word remaining : 13;
 };
 
@@ -758,11 +758,11 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
 	if (!actor->avoids_vehicles && !actor->is_pursuing_aggressively && actor->can_update_path && actor->first_command_script_index == NONE &&
-		actor_can_update_path_location(actor_index) && actor->prop_index != NONE)
+		actor_can_update_path_location(actor_index) && actor->prop_ref_index != NONE)
 	{
 		long selected = NONE;
 		real best_score = 10.0f;
-		s_prop_node_view *base = prop_node_get(actor->prop_index);
+		s_prop_node_view *base = prop_node_get(actor->prop_ref_index);
 		real range_low;
 		real range_high;
 		byte *properties = (byte *)character_movement_settings_get(actor->character_index);
@@ -780,11 +780,11 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 				{
 					s_slot_object_view *vehicle = object_get(node->object_index);
 					s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_tag_instances[vehicle->tag_index & 0xffff].bytes;
-					if (!TEST_FIELD_BIT(((s_vehicle_object_flags *)((byte *)vehicle + 0x10a))->body_depleted) &&
+					if (!TEST_FIELD_BIT(((s_vehicle_object_flags *)((byte *)vehicle + 0x10a))->is_body_depleted) &&
 						!TEST_FIELD_BIT(((s_vehicle_definition_flags *)((byte *)tag + 0x1ec))->is_excluded_from_search) &&
 						vehicle->squad_index != NONE && actor_vehicle_has_free_seat(actor_index, node->object_index))
 					{
-						if (tag->movement_class != 6 || vehicle_gun_can_face_prop(node->object_index, actor->prop_index))
+						if (tag->movement_class != 6 || vehicle_gun_can_face_prop(node->object_index, actor->prop_ref_index))
 						{
 							// Favor the actor's squad and penalize fixed guns. Alertness scales every score.
 							real ownership_weight = vehicle->squad_index == actor->squad_index ? 0.75f : 1.2f;
@@ -916,11 +916,11 @@ short __stdcall actor_behavior_player_vehicle_trigger(long actor_index, s_slot *
 
 		if (vehicle_index != NONE)
 		{
-			long prop_index = actor_resolve_object_prop(vehicle_index, actor_index, true);
+			long prop_ref_index = actor_resolve_object_prop(vehicle_index, actor_index, true);
 			short slot_index;
 
-			if (prop_index != NONE && prop_node_get(prop_index)->state < 1)
-				actor_notice_prop(actor_index, prop_index, 3);
+			if (prop_ref_index != NONE && prop_node_get(prop_ref_index)->state < 1)
+				actor_notice_prop(actor_index, prop_ref_index, 3);
 			slot_index = actor_behavior_find_level(actor_index, 0x4c);
 			bool already_assigned = slot_index != NONE && vehicle_get_outermost(((s_slot_4c *)&actor->slots[slot_index])->object_index) == vehicle_index;
 			if (!already_assigned)
@@ -949,10 +949,10 @@ short __stdcall actor_behavior_vehicle_reentry_trigger(long actor_index, s_slot 
 			object_get(vehicle_index)->contact_ticks > 0 &&
 			actor_vehicle_is_in_reach(actor_index, vehicle_index, false, 20.0f, 24.0f, false))
 		{
-			long prop_index = actor_resolve_object_prop(actor->last_vehicle_index, actor_index, true);
+			long prop_ref_index = actor_resolve_object_prop(actor->last_vehicle_index, actor_index, true);
 
-			if (prop_index != NONE && prop_node_get(prop_index)->state < 1)
-				actor_notice_prop(actor_index, prop_index, 3);
+			if (prop_ref_index != NONE && prop_node_get(prop_ref_index)->state < 1)
+				actor_notice_prop(actor_index, prop_ref_index, 3);
 			slot_vehicle_select(slot, actor->last_vehicle_index, 20.0f, 24.0f);
 			result = 0x4c;
 		}
@@ -968,7 +968,7 @@ short __stdcall actor_behavior_vehicle_enter_invite(long actor_index, long joint
 	long count = 0;
 	short free_count = 0;
 	s_actor_view *actor = actor_get(actor_index);
-	s_4c_element *element = (s_4c_element *)element_502424_get(joint_index);
+	s_4c_element *element = (s_4c_element *)joint_state_get(joint_index);
 	point3f position;
 
 	{
@@ -983,14 +983,14 @@ short __stdcall actor_behavior_vehicle_enter_invite(long actor_index, long joint
 		}
 	}
 	object_get_world_position(element->object_index, &position);
-	if (free_count > 1 && actor->clump_object_index != NONE)
+	if (free_count > 1 && actor->clump_index != NONE)
 	{
 		s_clump_member_iterator iterator;
 		s_actor_view *other;
 
-		iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
+		iterator.next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
 		iterator.index = NONE;
-		while ((other = element_502420_member_next(&iterator)) != 0)
+		while ((other = clump_next_member(&iterator)) != 0)
 		{
 			long other_index = iterator.index;
 
@@ -1013,7 +1013,7 @@ short __stdcall actor_behavior_vehicle_enter_invite(long actor_index, long joint
 void __stdcall actor_behavior_vehicle_enter_release(long actor_index, s_slot *slot, long index)
 {
 	s_slot_4c *state = (s_slot_4c *)slot;
-	s_actor_joint_state *element = element_502424_get(state->element_index);
+	s_actor_joint_state *element = joint_state_get(state->joint_index);
 
 	if (state->object_index == index || element->target.object_or_leader_index == index)
 	{
@@ -1095,7 +1095,7 @@ short __stdcall actor_behavior_vehicle_enter_evaluate(long actor_index, s_slot *
 	short result = g_actor_behavior_result_continue;
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_4c *state = (s_slot_4c *)slot;
-	s_4c_element *element = (s_4c_element *)element_502424_get(state->element_index);
+	s_4c_element *element = (s_4c_element *)joint_state_get(state->joint_index);
 
 	state->elapsed_ticks++;
 	if (element->object_index == NONE || state->object_index == NONE ||
@@ -1328,7 +1328,7 @@ long __stdcall actor_behavior_vehicle_enter_join(long actor_index, s_slot *slot)
         s_slot_memory_entry *entry;
         while ((entry = joint_next_unexpired_invitation(&iterator)) != NULL)
         {
-            s_4c_element *element = (s_4c_element *)element_502424_get(entry->joint_index);
+            s_4c_element *element = (s_4c_element *)joint_state_get(entry->joint_index);
             bool accept = (selection->flags & 0x20) && object_get_controlling_parent(element->object_index) == object_get_controlling_parent(selection->object_index);
             if (element->is_scripted)
             {
@@ -1350,17 +1350,17 @@ long __stdcall actor_behavior_vehicle_enter_join(long actor_index, s_slot *slot)
         }
         if (joint_index == NONE)
         {
-            long element_index = joint_create(actor_index);
-            if (element_index != NONE)
+            long created_joint_index = joint_create(actor_index);
+            if (created_joint_index != NONE)
             {
                 *((bool *)slot + 0xc) = true;
-                state->element_index = element_index;
+                state->joint_index = created_joint_index;
             }
-            joint_index = element_index;
+            joint_index = created_joint_index;
         }
         if (joint_index != NONE)
         {
-            s_4c_element *element = (s_4c_element *)element_502424_get(joint_index);
+            s_4c_element *element = (s_4c_element *)joint_state_get(joint_index);
             if (*((bool *)slot + 0xc))
             {
                 if (selection->flags & 0x20)

@@ -14,8 +14,8 @@ seconds, using a physics definition that its two callers find by tag index:
 1. It picks a medium. Unless the caller says otherwise, that is always the one
    that `0x211030` derives from `g_physics_globals->air_density` (see
    [The medium](#the-medium-0x21108a0x2111b4)).
-2. It reads a cell vector at the point (`particle_direction_sample_cell` or
-   `particle_direction_sample_location`, the cells of `src/vocalization_selection.cpp`).
+2. It reads a cell vector at the point (`level_wind_sample_cell` or
+   `level_wind_sample_location`, the cells of `src/vocalization_selection.cpp`).
 3. It adds gravity, scaled by a buoyancy factor from the definition's density
    and the medium's, and pulls the velocity toward the cell vector by a drag
    factor in `[0, 1]`. An optional force is added first.
@@ -68,8 +68,8 @@ both cell calls share (see [Code-shape notes](#code-shape-notes)).
 | --- | --- | --- |
 | `flags` | `entry+4` | Bit 0: the caller gives a cell index (`0x2110d1`). Bit 1: with bit 0, use the `water_density` medium (`0x2110e3`–`0x2110ed`). Bit 2: no collision (`0x2112d0`) |
 | `physics` | `entry+8` | The definition, held in `ebp` (`0x21106d`) |
-| `location` | `entry+0xc` | An `s_location`, read by `particle_direction_sample_location` and rewritten when a lookup gives a leaf |
-| `cell_slot` | `entry+0x10` | Read only under bit 0, as `particle_direction_sample_cell`'s index (`0x2110e6`) |
+| `location` | `entry+0xc` | An `s_location`, read by `level_wind_sample_location` and rewritten when a lookup gives a leaf |
+| `cell_slot` | `entry+0x10` | Read only under bit 0, as `level_wind_sample_cell`'s index (`0x2110e6`) |
 | `position` | `entry+0x14` | A `point3f`, read and rewritten |
 | `force` | `entry+0x18` | Optional `vector3f const *`; read at `0x2111fe` |
 | `normal` | `entry+0x1c` | Optional `vector3f *`; receives the hit plane's normal (`0x211398`) |
@@ -168,16 +168,16 @@ set from flag bit 4 with an `or eax, 2` / `and eax, 0xfffffffd` pair
 calls, and `edi` points at the cell vector (`0x2110d5`).
 
 - **`flags` bit 0 set:** the medium flag `bl` is `flags` bit 1
-  (`shr ebx, 1; and bl, 1`), and `particle_direction_sample_cell(cell_slot, position, mode,
+  (`shr ebx, 1; and bl, 1`), and `level_wind_sample_cell(cell_slot, position, mode,
   &cell)` is called with the index in `eax` and `position` pushed
   (`0x2110dc`–`0x2110f0`).
-- **Otherwise:** `particle_direction_sample_location(location, position, mode, &cell)` with
+- **Otherwise:** `level_wind_sample_location(location, position, mode, &cell)` with
   `location` in `ecx` (`0x2110f7`–`0x211106`), and `bl` is its return value.
   Retail's `0x211b30` always returns 0 (`xor al, al` at `0x211b67`; the repo's
   source returns `false`, `src/vocalization_selection.cpp:1053`). So without bit 0
   the function always uses the `air_density` medium.
 
-`particle_direction_sample_cell` (`src/vocalization_selection.cpp:1006`–`1038`) writes the cell's
+`level_wind_sample_cell` (`src/vocalization_selection.cpp:1006`–`1038`) writes the cell's
 direction plus a noise term, or `*g_real_math_zero_vector3d` when the index is out of range or
 the cell is inactive. Mode bit 0 drops the `1 − noise_scale` factor from the
 direction; mode bit 1 scales the result by `1 − damping`.
@@ -320,10 +320,10 @@ long physics_move_point(dword flags, s_point_mover_settings const *physics, s_lo
 	if (TEST_FLAG(flags, 0))
 	{
 		medium_4 = TEST_FLAG(flags, 1);
-		particle_direction_sample_cell((short)cell_slot, position->n, mode, &cell);
+		level_wind_sample_cell((short)cell_slot, position->n, mode, &cell);
 	}
 	else
-		medium_4 = particle_direction_sample_location((byte const *)location, position->n, mode, &cell);
+		medium_4 = level_wind_sample_location((byte const *)location, position->n, mode, &cell);
 
 	long result;
 	real unit_mass, buoyancy, coefficient;
@@ -464,7 +464,7 @@ long physics_move_point(dword flags, s_point_mover_settings const *physics, s_lo
 - **Velocity store order** in the drag step is `k` (gravity), `j`, `i`, `k`;
   the source above writes `i`, `j`, `k`, which the compiler may reorder.
   Check this first if the drag block differs.
-- **`particle_direction_sample_location`'s `location`.** The repo declares it
+- **`level_wind_sample_location`'s `location`.** The repo declares it
   `byte const *location` and reads the cluster at `+4`
   (`src/vocalization_selection.cpp:1041`, `:1046`), which is `s_location`'s
   `cluster_index` (`include/object_queries.h:9`–`14`).
@@ -480,8 +480,8 @@ others are `matched`.
 | --- | --- | --- |
 | `src/flexible_chain.cpp:86`, `src/contrail_points.cpp:20` | `void physics_move_point(long gravity, void *physics, s_location *location, long unknown3, point3f *position, long unknown5, long unknown6, long unknown7, real radius, real dt, vector3f *velocity)` | Returns the flags in `eax` (neither caller reads them). `gravity` is `flags`, `unknown3` the cell index, `unknown5` a `vector3f const *`, `unknown6` a `vector3f *`, `unknown7` a `short *`; `velocity` is in `eax` |
 | `src/stubs/lane_r.cpp:26`–`27` | The same signature, `// @stub 0x211060`, empty body | — |
-| `src/vocalization_selection.cpp:1006` | `void particle_direction_sample_cell(short index, real const *position, byte flags, vector3f *out)` | `index` in `ax`, `out` in `edi`; `position` and `flags` on the stack, `ret 8` |
-| `src/vocalization_selection.cpp:1041` | `bool particle_direction_sample_location(byte const *location, real const *position, byte flags, vector3f *out)` | `location` in `ecx`, `out` in `edi` (passed through); `position` and `flags` on the stack, `ret 8`; always returns 0 |
+| `src/vocalization_selection.cpp:1006` | `void level_wind_sample_cell(short index, real const *position, byte flags, vector3f *out)` | `index` in `ax`, `out` in `edi`; `position` and `flags` on the stack, `ret 8` |
+| `src/vocalization_selection.cpp:1041` | `bool level_wind_sample_location(byte const *location, real const *position, byte flags, vector3f *out)` | `location` in `ecx`, `out` in `edi` (passed through); `position` and `flags` on the stack, `ret 8`; always returns 0 |
 | `src/collision_queries.cpp:827` | `bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector, long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision)` | The same, `ret 0x18` |
 | `src/structure_location.cpp:56` | `void location_find_for_position(s_location *location, point3f const *point)` | `location` in `esi`, `point` in `edx` |
 
@@ -513,7 +513,7 @@ others are `matched`.
 - **The location path never uses the `water_density` medium**, because retail's
   `0x211b30` always returns 0. Only a caller that sets `flags` bit 0 can
   choose it with bit 1, and neither existing caller does.
-- **`particle_direction_sample_location`'s name for its first argument** is
+- **`level_wind_sample_location`'s name for its first argument** is
   `byte const *location`; this caller passes it the same `s_location *` it
   later rewrites.
 

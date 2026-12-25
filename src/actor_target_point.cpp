@@ -24,22 +24,22 @@ PRIVATE __forceinline bool actor_find_prop_marker(s_prop_datum *datum, long mark
 // point. Both outputs are optional. Only conversion to path coordinates can fail, in which case
 // world_point_out still receives the aim point. A binding makes the path point relative to an object node.
 // @retail 0x200110
-bool actor_get_prop_aim_point(long actor_index, long prop_index, point3f *world_point_out, s_path_node_position *path_point_out)
+bool actor_get_prop_aim_point(long actor_index, long prop_ref_index, point3f *world_point_out, s_path_node_position *path_point_out)
 {
     s_path_node_position *const *path_point_reference = &path_point_out;
     s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
-    s_prop_datum *datum = prop_ref_get(prop_index);
+    s_prop_datum *datum = prop_ref_get(prop_ref_index);
     byte *state = (byte *)prop_state_get_from_ref(datum);
     short path_output_index = NONE;
     if (*path_point_reference)
     {
-        prop_update_path_location(prop_index);
+        prop_update_path_location(prop_ref_index);
         path_output_index = *(short *)(state + 0x54);
     }
     point3f aim_point;
     s_object_marker marker;
     bool result;
-    if (actor->target_marker_flag && prop_index == actor->prop_index &&
+    if (actor->target_marker_flag && prop_ref_index == actor->prop_ref_index &&
         actor->target_marker &&
         actor_find_prop_marker(datum, actor->target_marker, &marker))
     {

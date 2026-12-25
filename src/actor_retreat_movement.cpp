@@ -35,7 +35,7 @@ long __stdcall actor_behavior_retreat_move(long actor_index, s_slot *slot)
     long result = 1;
     s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
     s_actor_retreat_route *route = (s_actor_retreat_route *)((byte *)slot + 0xc);
-    if (route->threat_actor_index == NONE && actor->threat_prop_index == NONE)
+    if (route->threat_actor_index == NONE && actor->threat_prop_ref_index == NONE)
         goto stop_retreat;
     if (REFERENCE_EQUAL(route->destination_reference, g_firing_position_none))
     {

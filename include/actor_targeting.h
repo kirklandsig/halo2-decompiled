@@ -12,7 +12,7 @@ union vector3f;
 /* Requires character weapon settings. */
 bool __fastcall actor_aim_weapon_barrel(
 	long actor_index, long weapon_index, short barrel_index, point3f const *origin, point3f const *target,
-	bool flag, vector3f *direction, void *unknown0, void *unknown1, void *unknown2, void *unknown3);
+	bool high_arc, vector3f *direction, void *flight_time_out, void *distance_out, void *speed_out, void *is_linear_out);
 
 /* Finds the direction and speed with which a grenade of the type reaches the target. */
 bool __fastcall actor_solve_grenade_trajectory(
@@ -21,7 +21,7 @@ bool __fastcall actor_solve_grenade_trajectory(
 
 /* Checks whether the point lies within the character's throwing distances. */
 bool __fastcall actor_is_grenade_target_valid(
-	long actor_index, long prop_index, point3f const *point, long *target);
+	long actor_index, long prop_ref_index, point3f const *point, long *target);
 
 /* Rejects a nonhostile actor or player inside friendly_radius. */
 bool __fastcall actor_is_blast_area_safe(
@@ -30,7 +30,7 @@ bool __fastcall actor_is_blast_area_safe(
 /* Skips player bipeds and targets outside weapon range. */
 bool __stdcall actor_select_target_marker(long actor_index, long object_index);
 
-/* target is the release point. */
-long __fastcall actor_get_grenade_launch_velocity(long actor_index, point3f const *target, vector3f *velocity);
+/* Computes the launch velocity at release and returns the noticed object or NONE. */
+long __fastcall actor_get_grenade_launch_velocity(long actor_index, point3f const *release_origin, vector3f *velocity);
 
 #endif

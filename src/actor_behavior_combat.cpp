@@ -22,7 +22,7 @@
 #include "ai_clump_iterators.h"
 #include "actor_props.h"
 #include "actor_path_planning.h"
-#include "actor_character_variants.h"
+#include "actor_styles.h"
 #include "x87_round.h"
 #include "unit_actions.h"
 #include "structure_location.h"
@@ -40,24 +40,23 @@ struct s_slot_0e
 	byte unknown0d[0x40 - 0xd];
 };
 
-/* In ranged attack, ticks counts down to a dialogue attempt and timer to the end of the movement delay.
-   In s_actor_firing_position_state, is_shot_obstructed here is called needs_new_position, and
-   suppresses_crouch shares its byte with is_fire_line_blocked. */
-struct s_slot_0f
+/* Ranged attack starts with crouching suppressed if standing. While stationary,
+   a blocked line of fire suppresses crouching until the actor moves. */
+struct s_ranged_attack_slot
 {
 	s_slot_header header;
-	bool needs_position_search;
-	bool has_position_filter;
-	short ticks;
-	short timer;
-	bool position_search_failed;
-	bool is_shot_obstructed;
+	bool needs_new_hold_position;
+	bool has_custom_settings;
+	short dialogue_delay_ticks;
+	short movement_delay_ticks;
+	bool has_failed_search;
+	bool needs_new_position;
 	bool is_inside_minimum_range;
 	bool suppresses_crouch;
 	bool has_cover_goal;
 	bool was_pose_requested;
 	s_path_node_position point;
-	vector3f facing;
+	vector3f cover_facing;
 	char cover_pose_type;
 	byte unknown35[0x40 - 0x35];
 };
@@ -85,7 +84,7 @@ short __stdcall actor_behavior_combat_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
 
-	if (actor->prop_index != NONE && prop_node_get(actor->prop_index)->type == 1)
+	if (actor->prop_ref_index != NONE && prop_node_get(actor->prop_ref_index)->type == 1)
 		result = 3;
 	return result;
 }
@@ -127,10 +126,10 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = actor_behavior_choose_prioritized(actor_index, level, active);
-	long prop_index = actor->prop_index;
-	if (prop_index != NONE)
+	long prop_ref_index = actor->prop_ref_index;
+	if (prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(prop_index);
+		s_prop_node_view *node = prop_node_get(prop_ref_index);
 		if (result != g_actor_behavior_result_none && node->state >= 1 && node->state <= 2)
 			actor->combat_inactivity_ticks = 0;
 	}
@@ -142,11 +141,11 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 			actor->should_crouch_at_rest = true;
 	}
 	bool *state = &((s_slot_0e *)((byte *)actor + 0x90 + level * sizeof(s_slot)))->should_crouch;
-	if (!actor->is_moving && actor->clump_object_index != NONE && !actor->is_flying && actor->vehicle_index == NONE && prop_index != NONE)
+	if (!actor->is_moving && actor->clump_index != NONE && !actor->is_flying && actor->vehicle_index == NONE && prop_ref_index != NONE)
 	{
 		if (actor->can_update_path)
 		{
-			s_prop_state_view *prop = prop_node_state(prop_node_get(prop_index));
+			s_prop_state_view *prop = prop_node_state(prop_node_get(prop_ref_index));
 			/* Once crouched, the actor keeps the flag until the target is within 2 units
 			   or the actor no longer meets the conditions above. */
 			real minimum = *state ? 2.0f : 2.5f;
@@ -157,7 +156,7 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 				real furthest = -50.0f;
 				bool found = false;
 				s_iterator iterator;
-				clump_actor_iterator_begin(actor->clump_object_index, &iterator);
+				clump_actor_iterator_begin(actor->clump_index, &iterator);
 				s_actor_view *other = (s_actor_view *)clump_advance_member_walk(&iterator);
 				while (other)
 				{
@@ -209,9 +208,9 @@ short __stdcall actor_behavior_ranged_attack_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
 
-	if (actor_can_fire(actor_index) && actor->prop_index != NONE)
+	if (actor_can_fire(actor_index) && actor->prop_ref_index != NONE)
 	{
-		s_prop_datum_0f *prop = (s_prop_datum_0f *)prop_node_get(actor->prop_index);
+		s_prop_datum_0f *prop = (s_prop_datum_0f *)prop_node_get(actor->prop_ref_index);
 		if (prop->state >= 1 && prop->state <= 2 && prop->visibility_level >= 1)
 			result = 3;
 	}
@@ -236,18 +235,18 @@ PRIVATE __forceinline void actor_round_timer_ticks(real tick_count, short *timer
 bool __stdcall actor_behavior_ranged_attack_start(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_0f *state = (s_slot_0f *)slot;
+	s_ranged_attack_slot *state = (s_ranged_attack_slot *)slot;
 	dword *seed = &g_random_seeds->deterministic_seed;
 
 	*seed = 1664525 * *seed + 1013904223;
 	real random_fraction = (real)(*seed >> 16) * (1.f / 65535.f);
 	real seconds = 3.0f + 7.0f * random_fraction;
 	real timer = (real)g_game_time_globals->ticks_per_second * 0.2f;
-	actor_round_timer_ticks(timer, &state->timer);
+	actor_round_timer_ticks(timer, &state->movement_delay_ticks);
 	real ticks = g_game_time_globals->ticks_per_second * seconds;
-	actor_round_timer_ticks(ticks, &state->ticks);
-	state->position_search_failed = false;
-	state->is_shot_obstructed = false;
+	actor_round_timer_ticks(ticks, &state->dialogue_delay_ticks);
+	state->has_failed_search = false;
+	state->needs_new_position = false;
 	state->cover_pose_type = false;
 	state->has_cover_goal = false;
 	state->was_pose_requested = false;
@@ -263,28 +262,28 @@ bool __stdcall actor_behavior_ranged_attack_start(long actor_index, s_slot *slot
 short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *slot, s_slot *next_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_0f *state = (s_slot_0f *)slot;
-	s_slot_0f *next_state = (s_slot_0f *)next_slot;
+	s_ranged_attack_slot *state = (s_ranged_attack_slot *)slot;
+	s_ranged_attack_slot *next_state = (s_ranged_attack_slot *)next_slot;
 	short finished = g_actor_behavior_result_none;
 	short result;
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_datum_0f *prop = (s_prop_datum_0f *)prop_node_get(actor->prop_index);
+		s_prop_datum_0f *prop = (s_prop_datum_0f *)prop_node_get(actor->prop_ref_index);
 		result = g_actor_behavior_result_continue;
-		if (state->position_search_failed)
+		if (state->has_failed_search)
 		{
-			/* the next behavior reads these as its own: position mode 3, and it ends when the actor
-			   arrives */
-			next_state->timer = 3;
-			next_state->ticks = 2;
-			next_state->has_position_filter = true;
-			next_state->position_search_failed = true;
-			next_state->needs_position_search = true;
+			/* Hold position reads +0x0c through +0x12 as needs_new_position, has_custom_settings,
+			   preferred_position_flags (2), position_mode (3) and ends_on_arrival. */
+			next_state->movement_delay_ticks = 3;
+			next_state->dialogue_delay_ticks = 2;
+			next_state->has_custom_settings = true;
+			next_state->has_failed_search = true;
+			next_state->needs_new_hold_position = true;
 			result = 5;
 		}
 		else if (prop->visibility_level < 2 &&
-			(REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) || !actor_is_following_path(actor_index) || state->is_shot_obstructed))
+			(REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) || !actor_is_following_path(actor_index) || state->needs_new_position))
 		{
 			result = finished;
 		}
@@ -299,17 +298,17 @@ short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *
 struct s_weapon_entry_0f
 {
 	byte unknown00[0x14];
-	long minimum_range;
-	long maximum_range;
+	long default_minimum_range;
+	long default_maximum_range;
 	byte unknown1c[0x24 - 0x1c];
-	long first_variant_minimum_range;
-	long first_variant_maximum_range;
-	long second_variant_minimum_range;
-	long second_variant_maximum_range;
+	long first_override_minimum_range;
+	long first_override_maximum_range;
+	long second_override_minimum_range;
+	long second_override_maximum_range;
 };
 
-/* the actor's character variant (actor_get_character_variant) */
-struct s_squad_variant_0f
+/* The style can choose a different pair of weapon ranges. */
+struct s_engagement_style_view
 {
 	byte unknown00[0x24];
 	short default_index;
@@ -317,34 +316,33 @@ struct s_squad_variant_0f
 	char weapon_range_override;
 };
 
-// Gives the near range (b) and the far range (a) for the current weapon, reals passed as longs. A character
-// variant may pick another pair: its weapon_range_override counts the three pairs from 1.
-// Nonpositive values use default_index. Returns false if the weapon has no settings.
+// Returns the weapon's minimum and maximum ranges as real values passed in longs.
+// The style selects a pair by its one-based override or its default index.
 // @retail 0x1af530
-bool actor_lookup_engagement_limits(long actor_index, long *b, long *a)
+bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long *maximum_range)
 {
 	s_weapon_entry_0f *entry = (s_weapon_entry_0f *)actor_get_current_weapon_settings(actor_index);
 	bool result = false;
 
 	if (entry)
 	{
-		s_squad_variant_0f *variant = (s_squad_variant_0f *)actor_get_character_variant(actor_index);
+		s_engagement_style_view *style = (s_engagement_style_view *)actor_get_style(actor_index);
 
-		*a = entry->maximum_range;
-		*b = entry->minimum_range;
-		if (variant)
+		*maximum_range = entry->default_maximum_range;
+		*minimum_range = entry->default_minimum_range;
+		if (style)
 		{
-			short index = variant->weapon_range_override <= 0 ? variant->default_index : variant->weapon_range_override - 1;
+			short index = style->weapon_range_override <= 0 ? style->default_index : style->weapon_range_override - 1;
 
 			switch (index)
 			{
 			case 1:
-				*a = entry->first_variant_maximum_range;
-				*b = entry->first_variant_minimum_range;
+				*maximum_range = entry->first_override_maximum_range;
+				*minimum_range = entry->first_override_minimum_range;
 				break;
 			case 2:
-				*a = entry->second_variant_maximum_range;
-				*b = entry->second_variant_minimum_range;
+				*maximum_range = entry->second_override_maximum_range;
+				*minimum_range = entry->second_override_minimum_range;
 				break;
 			}
 		}
@@ -367,20 +365,20 @@ struct s_unit_action_state
 void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_0f *state = (s_slot_0f *)slot;
+	s_ranged_attack_slot *state = (s_ranged_attack_slot *)slot;
 
-	if (state->timer > 0)
+	if (state->movement_delay_ticks > 0)
 	{
-		state->timer--;
-		if (!state->timer && actor->has_reached_firing_position && !actor->is_flying)
+		state->movement_delay_ticks--;
+		if (!state->movement_delay_ticks && actor->has_reached_firing_position && !actor->is_flying)
 			actor_reset_movement_goal(actor_index);
 	}
-	state->ticks--;
-	if (state->ticks <= 0)
+	state->dialogue_delay_ticks--;
+	if (state->dialogue_delay_ticks <= 0)
 	{
-		if (actor->prop_index != NONE)
+		if (actor->prop_ref_index != NONE)
 		{
-			s_prop_node_view *node = prop_node_get(actor->prop_index);
+			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 			s_ai_prop *prop = prop_get(node->prop_index);
 			long now = g_game_time_globals->game_time;
 			if ((real)(now - prop->last_attack_callout_time) * g_game_time_globals->rate > 10.0f)
@@ -389,13 +387,13 @@ void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)
 				prop->last_attack_callout_time = now;
 			}
 		}
-		state->ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, 3.0f, 10.0f));
+		state->dialogue_delay_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, 3.0f, 10.0f));
 	}
 	if (state->has_cover_goal && !state->was_pose_requested && state->cover_pose_type && actor_get(actor_index)->route_status == 2)
 	{
 		if (unit_action_get_pose_mode(actor->unit_index).value != 7)
 		{
-			actor_request_cover_pose(actor_index, state->cover_pose_type, &state->point, true, &state->facing);
+			actor_request_cover_pose(actor_index, state->cover_pose_type, &state->point, true, &state->cover_facing);
 			state->was_pose_requested = true;
 		}
 	}
@@ -407,11 +405,11 @@ void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)
 void __stdcall actor_behavior_ranged_attack_control(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_0f *state = (s_slot_0f *)slot;
+	s_ranged_attack_slot *state = (s_ranged_attack_slot *)slot;
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_datum_0f *prop = (s_prop_datum_0f *)prop_node_get(actor->prop_index);
+		s_prop_datum_0f *prop = (s_prop_datum_0f *)prop_node_get(actor->prop_ref_index);
 
 		actor->aiming_mode = 2;
 		actor->aiming_direction_type = 2;
@@ -545,10 +543,10 @@ struct s_firing_structure_leaves
 // at least one unit long scores 2. Mode 0 starts 0.05 units above the firing position. Other modes use
 // the predicted aim origin. The original samples the target's motion but does not use the result.
 // @retail 0x1af5c0
-short actor_rate_line_of_fire(long actor_index, long prop_index, point3f const *firing_position, long aim_mode)
+short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f const *firing_position, long aim_mode)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_prop_node_view *prop = prop_node_get(prop_index);
+	s_prop_node_view *prop = prop_node_get(prop_ref_index);
 	s_firing_target_location *target_location = (s_firing_target_location *)prop_state_get_from_ref((s_prop_datum *)prop);
 	long target_object_index = prop->object_index;
 	s_firing_target_header *target_header = &((s_firing_target_header *)g_object_headers->data)[target_object_index & 0xffff];

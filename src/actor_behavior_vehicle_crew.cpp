@@ -32,7 +32,7 @@
 struct s_slot_5a
 {
 	s_slot_header header;
-	long prop_index;
+	long prop_ref_index;
 	byte unknown10[0x40 - 0x10];
 };
 
@@ -61,7 +61,7 @@ short __stdcall actor_behavior_vehicle_escape_trigger(long actor_index, s_slot *
 		s_slot_object_view *vehicle = object_get(vehicle_index);
 		if (((s_unit_record *)vehicle)->driver_index == NONE && vehicle->actor_index == NONE)
 		{
-			if ((actor->hazard_type == 2 || actor->hazard_type == 4) && prop_node_get(actor->hazard_prop_index)->state >= 1)
+			if ((actor->hazard_type == 2 || actor->hazard_type == 4) && prop_node_get(actor->hazard_prop_ref_index)->state >= 1)
 			{
 				vector3f direction;
 				point3f const *end = &actor->predicted_hazard_position;
@@ -153,7 +153,7 @@ short __stdcall actor_behavior_vehicle_halt_evaluate(long actor_index, s_slot *s
 	s_slot_5a *state = (s_slot_5a *)slot;
 	short result = g_actor_behavior_result_continue;
 
-	if (state->prop_index == NONE || actor_get(actor_index)->attention_player_index == NONE)
+	if (state->prop_ref_index == NONE || actor_get(actor_index)->attention_player_index == NONE)
 		result = g_actor_behavior_result_none;
 	return result;
 }
@@ -165,14 +165,14 @@ long actor_find_nearest_ally_afoot(long actor_index, long ignore_index)
 	s_actor_view *actor = actor_get(actor_index);
 	long result = NONE;
 
-	if (actor->clump_object_index != NONE)
+	if (actor->clump_index != NONE)
 	{
 		real best_distance = 3.4028235e38f;
 		s_clump_member_iterator iterator;
-		iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
+		iterator.next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
 		s_actor_view *other;
 
-		while ((other = element_502420_member_next(&iterator)) != NULL)
+		while ((other = clump_next_member(&iterator)) != NULL)
 		{
 			long other_index = iterator.index;
 			if (other_index != actor_index && other_index != ignore_index && other->vehicle_index == NONE)
@@ -191,7 +191,7 @@ long actor_find_nearest_ally_afoot(long actor_index, long ignore_index)
 }
 
 // Priority 3 when nobody sits in a weapon seat of the actor's vehicle and at least one of them is free and
-// not reserved, so that a gunner is worth fetching. The local refused counts those free seats. An actor alone
+// not reserved, so that a gunner is worth fetching. An actor alone
 // in its group fetches nobody.
 // @retail 0x1bc6d0
 short __stdcall actor_behavior_vehicle_collect_priority(long actor_index)
@@ -199,14 +199,14 @@ short __stdcall actor_behavior_vehicle_collect_priority(long actor_index)
 	short result = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->clump_object_index == NONE)
+	if (actor->clump_index == NONE)
 		return 0;
 
-	if (element_502420_get(actor->clump_object_index)->member_count > 1)
+	if (clump_get_by_index(actor->clump_index)->member_count > 1)
 	{
 		s_object_seat seats[0x40];
 		short occupied = 0;
-		short refused = 0;
+		short free_weapon_seats = 0;
 		short seat_count;
 		{
 			short seats_listed = 0;
@@ -229,11 +229,11 @@ short __stdcall actor_behavior_vehicle_collect_priority(long actor_index)
 				}
 				else if (!actor_vehicle_seat_is_reserved(actor_index, seats[i].object_index, seats[i].seat_index, false) && wanted)
 				{
-					refused++;
+					free_weapon_seats++;
 				}
 			}
 		}
-		if (occupied == 0 && refused > 0)
+		if (occupied == 0 && free_weapon_seats > 0)
 			result = 3;
 	}
 	return result;
@@ -311,20 +311,19 @@ short __stdcall actor_behavior_vehicle_combat_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
 
-	if (actor->prop_index != NONE && prop_node_get(actor->prop_index)->perception_priority >= 2)
+	if (actor->prop_ref_index != NONE && prop_node_get(actor->prop_ref_index)->perception_priority >= 2)
 		result = 3;
 	return result;
 }
 
-// On arrival, adds the actor's position to its recent ones. The local moving is true once the actor has
-// arrived.
+// On arrival, adds the actor's position to its recent ones.
 // @retail 0x1bcc10
 void __stdcall actor_behavior_vehicle_combat_tick(long actor_index, s_slot *slot)
 {
-	bool moving = actor_get(actor_index)->route_status == 2;
+	bool has_arrived = actor_get(actor_index)->route_status == 2;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (moving)
+	if (has_arrived)
 		actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
 }
 
@@ -356,7 +355,7 @@ bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot
 		byte *scratch = ai_scratch_buffer_get();
 		long other_index;
 		bool unknown;
-		s_reference reference = firing_position_search_with_fallback((s_prop_search *)&request, actor_index, NULL, &other_index, scratch, &unknown);
+		s_reference reference = firing_position_search_with_fallback((s_firing_position_search *)&request, actor_index, NULL, &other_index, scratch, &unknown);
 		if (REFERENCE_EQUAL(reference, g_firing_position_none))
 		{
 			result = false;
@@ -420,7 +419,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_collect =
 	{
 		0x59, 2, 0xbff, -2, 0,
 		actor_behavior_vehicle_collect_priority, (t_slot_evaluate)actor_behavior_vehicle_collect_evaluate, actor_behavior_vehicle_collect_start, 0, NONE, {0},
-		actor_behavior_release_object, 0, 0, 0, 0, 0, 0
+		actor_behavior_clear_matching_slot_index, 0, 0, 0, 0, 0, 0
 	},
 	(t_slot_proc)actor_behavior_vehicle_collect_move, 0, actor_behavior_vehicle_collect_control
 };
@@ -519,10 +518,10 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
                 allow_exit = true;
         }
         // A fixed gunner leaves immediately if the gun cannot face a target in state 1 or 2.
-        if (special && actor->prop_index != NONE)
+        if (special && actor->prop_ref_index != NONE)
         {
-            s_prop_node_view *prop = prop_node_get(actor->prop_index);
-            if (prop->state >= 1 && prop->state <= 2 && !vehicle_gun_can_face_prop(actor->vehicle_index, actor->prop_index))
+            s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
+            if (prop->state >= 1 && prop->state <= 2 && !vehicle_gun_can_face_prop(actor->vehicle_index, actor->prop_ref_index))
             {
                 actor->vehicle_exit_delay_ticks = 0;
                 allow_exit = true;

@@ -26,7 +26,7 @@
 #include "actor_path_planning.h"
 #include "vehicle_approach.h"
 
-/* The state of the behavior. element_index is the joint state that the members share, place_index the
+/* The state of the behavior. joint_index is the joint state that the members share, place_index the
    member's place at the vehicle: 0 in the middle, 1 and 2 to the sides. sector_index belongs to the position
    of that place. The flags: 1 a vehicle is given, 2 the actor stands in its place, 4 it is counted as ready,
    8 it has been in its place before, 0x10 its place has a position. */
@@ -35,7 +35,7 @@ struct s_slot_5d
 	s_slot_header header;
 	bool active;
 	byte unknown0d[3];
-	long element_index;
+	long joint_index;
 	byte unknown14[0x1c - 0x14];
 	short flags;
 	byte unknown1e[2];
@@ -193,11 +193,11 @@ bool vehicle_flip_choose_side(s_vehicle_flip_place *place, long actor_index, s_v
 {
     bool is_found = false;
     s_slot_object_view *vehicle = object_get(place->vehicle_index);
-    long prop_index = actor_resolve_object_prop(place->vehicle_index, actor_index, false);
-    if (prop_index != NONE)
+    long prop_ref_index = actor_resolve_object_prop(place->vehicle_index, actor_index, false);
+    if (prop_ref_index != NONE)
     {
-        s_prop_state_view *prop_state = prop_node_state(prop_node_get(prop_index));
-        prop_update_path_location(prop_index);
+        s_prop_state_view *prop_state = prop_node_state(prop_node_get(prop_ref_index));
+        prop_update_path_location(prop_ref_index);
         if (*(long *)((byte *)prop_state + 0x44) != NONE)
         {
             vector3f const *vehicle_up = (vector3f const *)((byte *)vehicle + 0x7c);
@@ -270,7 +270,7 @@ long __stdcall actor_behavior_vehicle_flip_join(long actor_index, s_slot *slot)
 
 	if (state->flags & 1)
 		object_index = state->vehicle_index;
-	if (actor->prop_index != NONE && prop_node_view(prop_node_get(actor->prop_index)))
+	if (actor->prop_ref_index != NONE && prop_node_view(prop_node_get(actor->prop_ref_index)))
 	{
 		s_slot_entry_iterator iterator;
 		s_slot_memory_entry *entry;
@@ -280,7 +280,7 @@ long __stdcall actor_behavior_vehicle_flip_join(long actor_index, s_slot *slot)
 		iterator.reference.entry_index = NONE;
 		for (entry = joint_next_unexpired_invitation(&iterator); entry; entry = joint_next_unexpired_invitation(&iterator))
 		{
-			if ((object_index == NONE || ((s_5d_element *)element_502424_get(entry->joint_index))->object_index == object_index) &&
+			if ((object_index == NONE || ((s_5d_element *)joint_state_get(entry->joint_index))->object_index == object_index) &&
 				joint_accept_invitation(actor_index, iterator.reference.entry_index, (s_joint_behavior_state *)slot))
 			{
 				result = entry->joint_index;
@@ -295,13 +295,13 @@ long __stdcall actor_behavior_vehicle_flip_join(long actor_index, s_slot *slot)
 			if (created != NONE)
 			{
 				state->active = true;
-				state->element_index = created;
+				state->joint_index = created;
 			}
 			result = created;
 		}
 		if (result != NONE)
 		{
-			s_5d_element *element = (s_5d_element *)element_502424_get(result);
+			s_5d_element *element = (s_5d_element *)joint_state_get(result);
 
 			if (state->active)
 			{
@@ -325,7 +325,7 @@ short __stdcall actor_behavior_vehicle_flip_evaluate(long actor_index, s_slot *s
 {
 	short result = g_actor_behavior_result_continue;
 	s_slot_5d *state = (s_slot_5d *)slot;
-	s_5d_element *element = (s_5d_element *)element_502424_get(state->element_index);
+	s_5d_element *element = (s_5d_element *)joint_state_get(state->joint_index);
 
 	if (!(element->object_index != NONE && state->vehicle_index != NONE && element->participant_count >= element->required_count &&
 		vehicle_is_overturned(element->object_index)))
@@ -381,10 +381,10 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 			{
 				if (!((*(short *)movement) & 2))
 				{
-					long prop_index = actor_resolve_object_prop(object_index, actor_index, false);
+					long prop_ref_index = actor_resolve_object_prop(object_index, actor_index, false);
 					real distance = path_point_distance((s_path_node_position const *)&actor->location,
 						&movement->approach_goal);
-					if (prop_index != NONE && ((s_prop_datum *)prop_node_get(prop_index))->recent_event_type == 0 && distance < 0.4f)
+					if (prop_ref_index != NONE && ((s_prop_datum *)prop_node_get(prop_ref_index))->recent_event_type == 0 && distance < 0.4f)
 						(*(short *)movement) |= 0xa;
 					if (!((*(short *)movement) & 2) && ((*(short *)movement) & 8) && distance < 0.4f)
 					{
@@ -461,7 +461,7 @@ void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slo
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_5d *state = (s_slot_5d *)slot;
-	s_actor_joint_target *target = &element_502424_get(state->element_index)->target;
+	s_actor_joint_target *target = &joint_state_get(state->joint_index)->target;
 
 	if (list->count == 0)
 	{
@@ -491,13 +491,13 @@ void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slo
 	}
 }
 
-/* The joint state once more. participant_count here is the number needed, required_count in s_5d_element. */
+/* The vehicle class determines how many actors must help flip it. */
 struct s_vehicle_flip_joint
 {
 	byte unknown00[0x80];
 	long object_index;
 	short unknown84;
-	short participant_count;
+	short required_count;
 };
 
 /* Invites the other actors of the clump within 10 units of the vehicle if it needs more than one. The nearer
@@ -507,18 +507,18 @@ short __stdcall actor_behavior_vehicle_flip_invite(long actor_index, long joint_
 {
 	long count = 0;
 	s_actor_view *actor = actor_get(actor_index);
-	s_vehicle_flip_joint *joint = (s_vehicle_flip_joint *)element_502424_get(joint_index);
+	s_vehicle_flip_joint *joint = (s_vehicle_flip_joint *)joint_state_get(joint_index);
 	point3f position;
 
 	object_get_world_position(joint->object_index, &position);
-	if (joint->participant_count > 1)
+	if (joint->required_count > 1)
 	{
 		s_clump_member_iterator iterator;
 		s_actor_view *other;
-		iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
+		iterator.next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
 		iterator.index = NONE;
 
-		while ((other = element_502420_member_next(&iterator)) != 0)
+		while ((other = clump_next_member(&iterator)) != 0)
 		{
 			if (other != actor)
 			{
@@ -539,7 +539,7 @@ short __stdcall actor_behavior_vehicle_flip_invite(long actor_index, long joint_
 void __stdcall actor_behavior_vehicle_flip_release(long actor_index, s_slot *slot, long index)
 {
 	s_slot_5d *state = (s_slot_5d *)slot;
-	s_actor_joint_state *element = element_502424_get(state->element_index);
+	s_actor_joint_state *element = joint_state_get(state->joint_index);
 
 	if ((state->flags & 1) && state->vehicle_index == index || element->target.object_or_leader_index == index)
 	{

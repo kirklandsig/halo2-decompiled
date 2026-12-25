@@ -44,9 +44,9 @@ short __stdcall actor_behavior_tracking_priority(long actor_index)
 	if (actor->is_swarm)
 		return 0;
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_index);
+		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 
 		if (prop_node_view(node) && node->state >= 3)
 			result = 3;
@@ -83,12 +83,12 @@ short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot,
 
 	if (state->is_finished)
 	{
-		if (actor->prop_index != NONE)
+		if (actor->prop_ref_index != NONE)
 		{
-			s_prop_node_view *node = prop_node_get(actor->prop_index);
+			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 			s_prop_view_fields *view = prop_node_view(node);
 
-			if (view && clump_can_announce_search(node->prop_index, actor_index, actor->clump_object_index))
+			if (view && clump_can_announce_search(node->prop_index, actor_index, actor->clump_index))
 			{
 				if (view->search_mode == 0)
 					ai_dialogue_request_actor_line(0x2e, actor_index, NULL, node->object_index, NONE);
@@ -98,7 +98,7 @@ short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot,
 		}
 		result = g_actor_behavior_result_none;
 	}
-	else if (actor->prop_index == NONE || !prop_node_view(prop_node_get(actor->prop_index)))
+	else if (actor->prop_ref_index == NONE || !prop_node_view(prop_node_get(actor->prop_ref_index)))
 	{
 		result = g_actor_behavior_result_none;
 	}
@@ -127,7 +127,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 	s_slot_24_data *state = (s_slot_24_data *)slot->local_variables;
 	s_actor_view *actor = actor_get(actor_index);
 	// The second actor_get matches the original's code.
-	s_prop_node_view *node = prop_node_get(actor_get(actor_index)->prop_index);
+	s_prop_node_view *node = prop_node_get(actor_get(actor_index)->prop_ref_index);
 	s_prop_view_fields *view = prop_node_view(node);
 	s_path_node_position target;
 	short type;
@@ -201,7 +201,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 			}
 			else
 			{
-				result = actor_set_prop_goal(actor_index, actor->prop_index, 0.7f, false);
+				result = actor_set_prop_goal(actor_index, actor->prop_ref_index, 0.7f, false);
 				target = prop_entry->location;
 			}
 			actor->arrival_radius_override = 0.7f;
@@ -234,7 +234,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 			else if (actor->is_flying || actor->path_exclusion_mask >= (actor->vehicle_index == NONE ? 32 : 3))
 			{
 				if (view->search_mode == 0)
-					prop_search_finish(actor->prop_index, 3, actor_index);
+					prop_search_finish(actor->prop_ref_index, 3, actor_index);
 				state->is_finished = true;
 			}
 		}
@@ -251,9 +251,9 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 	s_slot_24_data *state = (s_slot_24_data *)slot->local_variables;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_index));
+		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
 		s_character_tracking_flags *character;
 
 		actor->wants_weapon_raised = true;
@@ -309,7 +309,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
     volatile bool result = true;
     s_actor_view *actor = actor_get(actor_index);
     s_slot_24_data *state = (s_slot_24_data *)slot->local_variables;
-    s_prop_node_view *node = prop_node_get(actor->prop_index);
+    s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
     s_prop_state_view *target_observation = prop_node_state(node);
     s_prop_view_fields *view = prop_node_view(node);
     real duration;
@@ -322,7 +322,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
             !squad_has_nearby_firing_position(actor_index, &target_observation->location, *(long *)((byte *)target_observation + 0x44),
                 actor->vehicle_index != NONE ? 6.0f : 3.0f, 0.0f))
         {
-            prop_search_finish(actor->prop_index, 3, actor_index);
+            prop_search_finish(actor->prop_ref_index, 3, actor_index);
             goto failed;
         }
     }
@@ -340,7 +340,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
     state->unknown08 = 0;
     state->is_finished = false;
     state->unknown01 = false;
-    if (clump_can_announce_search(node->prop_index, actor_index, actor->clump_object_index))
+    if (clump_can_announce_search(node->prop_index, actor_index, actor->clump_index))
     {
         if (view->search_mode == 0)
         {

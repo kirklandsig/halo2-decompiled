@@ -19,7 +19,7 @@ struct s_squad_starting_location
     short output_index;
     byte field_12[2];
     vector2f facing;
-    byte field_1c[4];
+    byte spawn_flags[4];
     short character_type_index;
     byte field_22[0x64 - 0x22];
 };

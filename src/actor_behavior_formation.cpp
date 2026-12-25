@@ -20,14 +20,14 @@
 #include "command_scripts.h"
 #include "ai_path_locations.h"
 
-/* The state of the behavior. element_index is the joint state that the members share, position_index the
+/* The state of the behavior. joint_index is the joint state that the members share, position_index the
    member's place. The two script points give a formation from a script its start and its end. */
 struct s_slot_7e
 {
 	s_slot_header header;
 	bool leads_group;
 	byte unknown0d[3];
-	long element_index;
+	long joint_index;
 	byte unknown14[0x1c - 0x14];
 	short position_index;
 	short mode;
@@ -119,7 +119,7 @@ short __stdcall actor_behavior_formation_evaluate(long actor_index, s_slot *slot
 	s_slot_7e *state = (s_slot_7e *)slot;
 	short result = g_actor_behavior_result_continue;
 
-	if (element_502424_get(state->element_index)->leader_index == NONE)
+	if (joint_state_get(state->joint_index)->leader_index == NONE)
 		result = g_actor_behavior_result_none;
 	return result;
 }
@@ -147,14 +147,14 @@ long __stdcall actor_behavior_formation_join(long actor_index, s_slot *slot)
 		}
 	}
 
-	long element_index = joint_create(actor_index);
+	long joint_index = joint_create(actor_index);
 
-	if (element_index != NONE)
+	if (joint_index != NONE)
 	{
 		state->leads_group = true;
-		state->element_index = element_index;
+		state->joint_index = joint_index;
 
-		s_slot_target_list *list = (s_slot_target_list *)element_502424_get(element_index);
+		s_slot_target_list *list = (s_slot_target_list *)joint_state_get(joint_index);
 
 		state->position_index = 0;
 		if (state->is_scripted)
@@ -172,7 +172,7 @@ long __stdcall actor_behavior_formation_join(long actor_index, s_slot *slot)
 			list->is_ready_to_advance = false;
 		}
 	}
-	return element_index;
+	return joint_index;
 }
 
 /* The place of a member in a wedge. The leader (0) is at the point; each further row is 0.225 units behind
@@ -396,7 +396,7 @@ bool actor_formation_can_fire(long actor_index, short index, short mode, vector2
 		else
 		{
 			s_actor_view *actor = actor_get(actor_index);
-			point3f *target = &prop_node_state(prop_node_get(actor->prop_index))->position;
+			point3f *target = &prop_node_state(prop_node_get(actor->prop_ref_index))->position;
 			point2f direction;
 
 			direction.x = target->x - actor->position.x;

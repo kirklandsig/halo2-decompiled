@@ -244,7 +244,7 @@ struct s_actor_flight_request
     byte field_11[0x18];
     bool has_facing_override;
     byte field_2a[2];
-    vector3f arrival_facing;
+    vector3f goal_facing;
 };
 struct s_flight_path_actor_view { byte field_0[0x18]; long unit_index; byte field_1c[0x38]; long character_index; };
 
@@ -292,7 +292,7 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
         if (request->is_final_perch_approach)
         {
             request->has_facing_override = true;
-            request->arrival_facing = alignment_direction;
+            request->goal_facing = alignment_direction;
         }
         else if (path_node_point_from_world(((s_path_node_position *)position_definition)->output_index, &approach_position, &approach_point.point))
         {
@@ -395,8 +395,8 @@ plan_route:
     if (!is_found)
     {
         /* A failed route advances path_exclusion_mask, which wraps to zero after 32. */
-        short *failed_route_count = (short *)(g_actors->data + (actor_index & 0xffff) * 0x888 + 0x5b4);
-        if (++*failed_route_count > 32) *failed_route_count = 0;
+        short *path_exclusion_mask = (short *)(g_actors->data + (actor_index & 0xffff) * 0x888 + 0x5b4);
+        if (++*path_exclusion_mask > 32) *path_exclusion_mask = 0;
     }
     return route->is_valid;
 }

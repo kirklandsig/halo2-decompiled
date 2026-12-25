@@ -7,7 +7,7 @@
 #include "globals.h"
 #include "slot_handler.h"
 #include "ai_actor.h"
-#include "actor_character_variants.h"
+#include "actor_styles.h"
 #include "squads.h"
 #include "character_tag_accessors.h"
 #include "actor_unit_management.h"
@@ -157,7 +157,7 @@ long character_taunt_settings_get(long character_index)
 }
 
 /* These ten lookups search the character and its parents for the first nonempty block, or return NULL.
-   A nonzero variant choice is one-based. Zero selects default_index. Without a variant or if
+   A nonzero style choice is one-based. Zero selects default_index. Without a style or if
    the index reaches or exceeds the block count, the actor uses the first element. */
 // @retail 0x1e4b50
 void *actor_get_character_swarm_settings(long actor_index)
@@ -168,22 +168,22 @@ void *actor_get_character_swarm_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
-		if (variant)
+		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		if (style)
 		{
-			if (variant->block_indices[10])
-				index = variant->block_indices[10] - 1;
+			if (style->block_indices[10])
+				index = style->block_indices[10] - 1;
 			else
-				index = variant->default_index;
+				index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
-		if (character->variant_blocks[0].count > 0)
+		if (character->style_blocks[0].count > 0)
 		{
-			if (index < character->variant_blocks[0].count)
-				result = character->variant_blocks[0].address + index * 0x28;
+			if (index < character->style_blocks[0].count)
+				result = character->style_blocks[0].address + index * 0x28;
 			else
-				result = character->variant_blocks[0].address;
+				result = character->style_blocks[0].address;
 			break;
 		}
 		character_index = character->parent_index;
@@ -202,22 +202,22 @@ void *actor_get_character_crouch_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
-		if (variant)
+		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		if (style)
 		{
-			if (variant->block_indices[0])
-				index = variant->block_indices[0] - 1;
+			if (style->block_indices[0])
+				index = style->block_indices[0] - 1;
 			else
-				index = variant->default_index;
+				index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
-		if (character->variant_blocks[2].count > 0)
+		if (character->style_blocks[2].count > 0)
 		{
-			if (index < character->variant_blocks[2].count)
-				result = character->variant_blocks[2].address + index * 0x10;
+			if (index < character->style_blocks[2].count)
+				result = character->style_blocks[2].address + index * 0x10;
 			else
-				result = character->variant_blocks[2].address;
+				result = character->style_blocks[2].address;
 			break;
 		}
 		character_index = character->parent_index;
@@ -236,22 +236,22 @@ void *actor_get_character_evasion_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
-		if (variant)
+		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		if (style)
 		{
-			if (variant->block_indices[1])
-				index = variant->block_indices[1] - 1;
+			if (style->block_indices[1])
+				index = style->block_indices[1] - 1;
 			else
-				index = variant->default_index;
+				index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
-		if (character->variant_blocks[4].count > 0)
+		if (character->style_blocks[4].count > 0)
 		{
-			if (index < character->variant_blocks[4].count)
-				result = character->variant_blocks[4].address + index * 0x14;
+			if (index < character->style_blocks[4].count)
+				result = character->style_blocks[4].address + index * 0x14;
 			else
-				result = character->variant_blocks[4].address;
+				result = character->style_blocks[4].address;
 			break;
 		}
 		character_index = character->parent_index;
@@ -270,22 +270,22 @@ void *actor_get_character_cover_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
-		if (variant)
+		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		if (style)
 		{
-			if (variant->block_indices[2])
-				index = variant->block_indices[2] - 1;
+			if (style->block_indices[2])
+				index = style->block_indices[2] - 1;
 			else
-				index = variant->default_index;
+				index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
-		if (character->variant_blocks[5].count > 0)
+		if (character->style_blocks[5].count > 0)
 		{
-			if (index < character->variant_blocks[5].count)
-				result = character->variant_blocks[5].address + index * 0x40;
+			if (index < character->style_blocks[5].count)
+				result = character->style_blocks[5].address + index * 0x40;
 			else
-				result = character->variant_blocks[5].address;
+				result = character->style_blocks[5].address;
 			break;
 		}
 		character_index = character->parent_index;
@@ -304,22 +304,22 @@ void *actor_get_character_tracking_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
-		if (variant)
+		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		if (style)
 		{
-			if (variant->block_indices[3])
-				index = variant->block_indices[3] - 1;
+			if (style->block_indices[3])
+				index = style->block_indices[3] - 1;
 			else
-				index = variant->default_index;
+				index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
-		if (character->variant_blocks[7].count > 0)
+		if (character->style_blocks[7].count > 0)
 		{
-			if (index < character->variant_blocks[7].count)
-				result = character->variant_blocks[7].address + index * 0x14;
+			if (index < character->style_blocks[7].count)
+				result = character->style_blocks[7].address + index * 0x14;
 			else
-				result = character->variant_blocks[7].address;
+				result = character->style_blocks[7].address;
 			break;
 		}
 		character_index = character->parent_index;
@@ -338,22 +338,22 @@ void *actor_get_character_search_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
-		if (variant)
+		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		if (style)
 		{
-			if (variant->block_indices[4])
-				index = variant->block_indices[4] - 1;
+			if (style->block_indices[4])
+				index = style->block_indices[4] - 1;
 			else
-				index = variant->default_index;
+				index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
-		if (character->variant_blocks[8].count > 0)
+		if (character->style_blocks[8].count > 0)
 		{
-			if (index < character->variant_blocks[8].count)
-				result = character->variant_blocks[8].address + index * 0x24;
+			if (index < character->style_blocks[8].count)
+				result = character->style_blocks[8].address + index * 0x24;
 			else
-				result = character->variant_blocks[8].address;
+				result = character->style_blocks[8].address;
 			break;
 		}
 		character_index = character->parent_index;
@@ -372,22 +372,22 @@ void *actor_get_character_retreat_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
-		if (variant)
+		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		if (style)
 		{
-			if (variant->block_indices[5])
-				index = variant->block_indices[5] - 1;
+			if (style->block_indices[5])
+				index = style->block_indices[5] - 1;
 			else
-				index = variant->default_index;
+				index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
-		if (character->variant_blocks[6].count > 0)
+		if (character->style_blocks[6].count > 0)
 		{
-			if (index < character->variant_blocks[6].count)
-				result = character->variant_blocks[6].address + index * 0x4c;
+			if (index < character->style_blocks[6].count)
+				result = character->style_blocks[6].address + index * 0x4c;
 			else
-				result = character->variant_blocks[6].address;
+				result = character->style_blocks[6].address;
 			break;
 		}
 		character_index = character->parent_index;
@@ -406,22 +406,22 @@ void *actor_get_character_melee_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
-		if (variant)
+		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		if (style)
 		{
-			if (variant->block_indices[6])
-				index = variant->block_indices[6] - 1;
+			if (style->block_indices[6])
+				index = style->block_indices[6] - 1;
 			else
-				index = variant->default_index;
+				index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
-		if (character->variant_blocks[3].count > 0)
+		if (character->style_blocks[3].count > 0)
 		{
-			if (index < character->variant_blocks[3].count)
-				result = character->variant_blocks[3].address + index * 0x40;
+			if (index < character->style_blocks[3].count)
+				result = character->style_blocks[3].address + index * 0x40;
 			else
-				result = character->variant_blocks[3].address;
+				result = character->style_blocks[3].address;
 			break;
 		}
 		character_index = character->parent_index;
@@ -440,22 +440,22 @@ void *actor_get_character_wait_range(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
-		if (variant)
+		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		if (style)
 		{
-			if (variant->block_indices[7])
-				index = variant->block_indices[7] - 1;
+			if (style->block_indices[7])
+				index = style->block_indices[7] - 1;
 			else
-				index = variant->default_index;
+				index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
-		if (character->variant_blocks[1].count > 0)
+		if (character->style_blocks[1].count > 0)
 		{
-			if (index < character->variant_blocks[1].count)
-				result = character->variant_blocks[1].address + index * 0x8;
+			if (index < character->style_blocks[1].count)
+				result = character->style_blocks[1].address + index * 0x8;
 			else
-				result = character->variant_blocks[1].address;
+				result = character->style_blocks[1].address;
 			break;
 		}
 		character_index = character->parent_index;
@@ -474,22 +474,22 @@ void *actor_get_idle_animation_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
-		if (variant)
+		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		if (style)
 		{
-			if (variant->block_indices[8])
-				index = variant->block_indices[8] - 1;
+			if (style->block_indices[8])
+				index = style->block_indices[8] - 1;
 			else
-				index = variant->default_index;
+				index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
-		if (character->variant_blocks[9].count > 0)
+		if (character->style_blocks[9].count > 0)
 		{
-			if (index < character->variant_blocks[9].count)
-				result = character->variant_blocks[9].address + index * 0xc;
+			if (index < character->style_blocks[9].count)
+				result = character->style_blocks[9].address + index * 0xc;
 			else
-				result = character->variant_blocks[9].address;
+				result = character->style_blocks[9].address;
 			break;
 		}
 		character_index = character->parent_index;

@@ -24,17 +24,15 @@ void __fastcall actor_react_to_attacker(
 	long actor_index, long prop_ref_index, vector3f const *damage_direction);
 
 /* Requests a look at the contacted prop for 1.5 seconds unless a higher priority override is active. */
-void __fastcall actor_look_at_contact(long actor_index, long unknown);
+void __fastcall actor_look_at_contact(long actor_index, long prop_ref_index);
 
 /* Requests a look at the event object for four seconds unless a higher priority override is active. */
-void __fastcall actor_look_at_event_source(long actor_index, long unknown);
+void __fastcall actor_look_at_event_source(long actor_index, long object_index);
 
-/* Updates what the actor knows about an exploding projectile and ends its close approach. prop_ref_index
-   is the object index of the projectile, despite its name. */
-void __fastcall actor_on_projectile_detonation(long actor_index, long prop_ref_index);
+/* Updates what the actor knows about an exploding projectile and ends its close approach. */
+void __fastcall actor_on_projectile_detonation(long actor_index, long projectile_object_index);
 
-/* Reacts to the death of another actor, unless that was an enemy (friendly is true for an enemy, despite
-   its name). */
+/* Reacts to the death of another actor unless it was an enemy. */
 void __fastcall actor_on_ally_death(long actor_index, long other_index, long prop_ref_index);
 
 /* Creates the pools for 256 shared props, 1024 references of single actors and 100 tracking records. */
@@ -77,7 +75,7 @@ s_prop_tracking_view *__fastcall prop_view_get_from_node(s_prop_node *node);
 bool __fastcall prop_has_unchecked_position(s_prop_datum *datum);
 
 /* Checks whether the tracking view still records a failed attempt to reach the target. */
-bool __fastcall prop_is_marked_unreachable(long prop_index);
+bool __fastcall prop_is_marked_unreachable(long prop_ref_index);
 
 /* Checks whether the actor has already examined the remembered position of a lost prop. */
 bool __fastcall prop_is_last_position_checked(s_prop_node_view *node);

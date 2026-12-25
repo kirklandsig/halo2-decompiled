@@ -251,11 +251,10 @@ bool actor_behavior_start_at_level(long actor_index, short type, s_slot *state, 
 	return started;
 }
 
-/* Offers an extra child to group field4 for field8 ticks. The request takes the first free entry or
-   replaces the lowest of three priorities if its own is higher. The insertion mode field2 can place
-   the request relative to the child of type field6. */
+/* Offers a child to a behavior group for a limited time. A full queue replaces its lowest
+   priority entry only when the new request has higher priority. */
 // @retail 0x1a8220
-bool actor_behavior_queue_request(long actor_index, short type, short field8, long priority, short field4, short field6, short field2)
+bool actor_behavior_queue_request(long actor_index, short type, short duration_ticks, long priority, short group_type, short reference_type, short insertion_mode)
 {
 	short chosen = -1;
 	bool result = false;
@@ -284,11 +283,11 @@ bool actor_behavior_queue_request(long actor_index, short type, short field8, lo
 	{
 		s_slot_entry *entry = &owner->entries[chosen];
 		entry->type = type;
-		entry->remaining_ticks = field8;
-		entry->group_index = field4;
+		entry->remaining_ticks = duration_ticks;
+		entry->group_type = group_type;
 		entry->priority = (short)priority;
-		entry->reference_behavior_type = field6;
-		entry->insertion_mode = field2;
+		entry->reference_behavior_type = reference_type;
+		entry->insertion_mode = insertion_mode;
 		result = true;
 	}
 	return result;
@@ -296,7 +295,7 @@ bool actor_behavior_queue_request(long actor_index, short type, short field8, lo
 
 /* Runs the callback that the current behavior has for every tick, if any. */
 // @retail 0x1a82d0
-void actor_behavior_current_update44(long actor_index)
+void actor_behavior_current_tick(long actor_index)
 {
 	s_slot_owner_entry *owner = ACTOR_BEHAVIOR_OWNER(actor_index);
 	s_slot *slot = &owner->slots[owner->current];
@@ -308,7 +307,7 @@ void actor_behavior_current_update44(long actor_index)
 
 /* Runs the callback with which the current behavior sets the actor's controls, if any. */
 // @retail 0x1a8320
-void actor_behavior_current_update48(long actor_index)
+void actor_behavior_current_update_controls(long actor_index)
 {
 	s_slot_owner_entry *owner = ACTOR_BEHAVIOR_OWNER(actor_index);
 	s_slot *slot = &owner->slots[owner->current];
@@ -356,10 +355,10 @@ s_slot_handler_1 g_actor_behavior_default =
    goes to the slot's firing position, or stays in place without one. When it cannot set out, it gives the
    position up if its path_exclusion_mask is above 4 or it is an enemy of team 1. */
 // @retail 0x1b0110
-void __stdcall actor_behavior_3a_update48(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_actor_behavior_3a_data *state = (s_actor_behavior_3a_data *)slot;
+	s_retreat_slot_state *state = (s_retreat_slot_state *)slot;
 
 	actor->aiming_mode = 4;
 	actor->aiming_direction_type = 0;
@@ -408,10 +407,10 @@ static inline real actor_behavior_distance_squared3d(point3f const *a, point3f c
    actor stops within the slot's radius of its point. Within 2 of the point it faces its prop and asks once
    for dialogue line 0x37 about it. */
 // @retail 0x1b3c60
-void __stdcall actor_behavior_64_update48(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_actor_behavior_64_data *state = (s_actor_behavior_64_data *)slot;
+	s_visit_ally_body_slot_state *state = (s_visit_ally_body_slot_state *)slot;
 	s_path_node_position *destination = &state->destination;
 	real distance_squared;
 
@@ -437,22 +436,22 @@ void __stdcall actor_behavior_64_update48(long actor_index, s_slot *slot)
 	}
 	if (state->radius * state->radius > distance_squared)
 		actor_hold_position(actor_index);
-	if (state->prop_index != NONE)
+	if (state->prop_ref_index != NONE)
 	{
 		if (distance_squared < 4.0f)
 		{
 			if (!state->vocalized)
 			{
-				ai_dialogue_request_actor_line(0x37, actor_index, NULL, prop_node_get(state->prop_index)->object_index, NONE);
+				ai_dialogue_request_actor_line(0x37, actor_index, NULL, prop_node_get(state->prop_ref_index)->object_index, NONE);
 				state->vocalized = true;
 			}
 			state->arrived = true;
 			actor->aiming_mode = 3;
 			actor->aiming_direction_type = 1;
-			actor->aiming_target.object_index = state->prop_index;
+			actor->aiming_target.object_index = state->prop_ref_index;
 			actor->looking_mode = 2;
 			actor->looking_direction_type = 1;
-			actor->looking_target.object_index = state->prop_index;
+			actor->looking_target.object_index = state->prop_ref_index;
 			actor->unknown444 = NONE;
 			actor->should_crouch_at_rest = true;
 			actor->should_crouch_while_moving = false;
@@ -467,14 +466,14 @@ void __stdcall actor_behavior_64_update48(long actor_index, s_slot *slot)
 	}
 }
 
-bool __stdcall actor_behavior_6c_start(long actor_index, s_slot *slot);
-bool __stdcall actor_behavior_6c_update40(long actor_index, s_slot *slot);
+bool __stdcall actor_behavior_point_circuit_start(long actor_index, s_slot *slot);
+bool __stdcall actor_behavior_point_circuit_move(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot_choice_argument active);
 
 /* Requests takeoff (0x2c) for the point circuit (type 0x6c) and resets the point counter and movement. */
 // @retail 0x1bcee0
-bool __stdcall actor_behavior_6c_start(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_point_circuit_start(long actor_index, s_slot *slot)
 {
 	s_unit_request request;
 
@@ -489,7 +488,7 @@ bool __stdcall actor_behavior_6c_start(long actor_index, s_slot *slot)
 
 /* Moves the point circuit on to its next point when the actor reaches one. It never finishes by itself. */
 // @retail 0x1bcf90
-short __stdcall actor_behavior_6c_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_point_circuit_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	if (actor_get(actor_index)->route_status == 2)
 	{
@@ -503,7 +502,7 @@ short __stdcall actor_behavior_6c_evaluate(long actor_index, s_slot *slot, bool 
 
 /* Makes the actor aim along the world's forward axis during the point circuit. */
 // @retail 0x1bd1e0
-void __stdcall actor_behavior_6c_update48(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_point_circuit_control(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -533,7 +532,7 @@ short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot
 	short result = actor_behavior_choose_prioritized(actor_index, level, active);
 
 	actor_hold_position(actor_index);
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
 		actor->aiming_mode = 4;
 		actor->aiming_direction_type = 2;
@@ -545,10 +544,10 @@ s_slot_handler_2 g_actor_behavior_point_circuit =
 {
 	{
 		0x6c, 2, NONE, -2, 0,
-		actor_behavior_priority_high, actor_behavior_6c_evaluate, actor_behavior_6c_start, 0, NONE, {0},
+		actor_behavior_priority_high, actor_behavior_point_circuit_evaluate, actor_behavior_point_circuit_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_6c_update40, 0, actor_behavior_6c_update48
+	(t_slot_proc)actor_behavior_point_circuit_move, 0, actor_behavior_point_circuit_control
 };
 
 /* the only child of the wait behavior: idle */
@@ -598,23 +597,23 @@ bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot)
 
 
 /* Clears movement settings but preserves the destination and goal sector. */
-PRIVATE __forceinline void actor_move_command_clear(s_actor_move_command *command)
+PRIVATE __forceinline void actor_move_command_clear(s_actor_movement_goal *command)
 {
-	command->mode = 0;
-	command->mode_changed = false;
-	command->arrival_speed = 0.0f;
+	command->goal_type = 0;
+	command->can_pass_through = false;
+	command->pass_through_speed = 0.0f;
 	command->speed_scale = 0.0f;
-	command->arrival_radius = 0.0f;
-	command->target_radius = 0.0f;
-	command->uses_arrival_plane = false;
-	command->has_arrival_facing = false;
+	command->arrival_radius_override = 0.0f;
+	command->prop_radius = 0.0f;
+	command->has_pass_direction = false;
+	command->has_facing_override = false;
 	command->target_object_index = NONE;
 	command->is_cover_goal = false;
 }
 
 /* Sends a flying actor to the point, reusing a point goal within 0.1 units if it has no sector.
    An actor on the ground only loses its movement goal. */
-PRIVATE __forceinline void actor_walk_toward_point(long actor_index, s_path_node_position const *destination)
+PRIVATE __forceinline void actor_fly_toward_point(long actor_index, s_path_node_position const *destination)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	if (!actor->is_flying)
@@ -631,7 +630,7 @@ PRIVATE __forceinline void actor_walk_toward_point(long actor_index, s_path_node
 		else
 		{
 			actor_reset_movement_goal(actor_index);
-			actor_move_command_clear((s_actor_move_command *)&actor->goal_type);
+			actor_move_command_clear((s_actor_movement_goal *)&actor->goal_type);
 			actor->goal_target = *destination;
 			actor->goal_type = 2;
 			actor->can_pass_through = true;
@@ -647,7 +646,7 @@ PRIVATE __forceinline void actor_walk_toward_point(long actor_index, s_path_node
 /* Unless the actor is on its way, sends it to the next of the firing positions that
    firing_position_collect_candidates lists for it on flight paths. After the last it begins again. */
 // @retail 0x1bcfd0
-bool __stdcall actor_behavior_6c_update40(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_point_circuit_move(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	if (!actor->has_valid_path || actor->route_status != 1)
@@ -667,7 +666,7 @@ bool __stdcall actor_behavior_6c_update40(long actor_index, s_slot *slot)
 			path_point_get_world_position(*(s_path_node_position const **)points[state->counter].location, &position);
 			destination.point = position;
 			destination.output_index = NONE;
-			actor_walk_toward_point(actor_index, &destination);
+			actor_fly_toward_point(actor_index, &destination);
 		}
 	}
 	return true;
@@ -676,9 +675,9 @@ bool __stdcall actor_behavior_6c_update40(long actor_index, s_slot *slot)
 /* Sets the controls of vehicle boarding (type 0x50, handler in actor_behavior_vehicle_board.cpp):
    the actor aims in the direction that look_point holds, when there is one. */
 // @retail 0x1c0230
-void __stdcall actor_behavior_50_update48(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_vehicle_board_control(long actor_index, s_slot *slot)
 {
-	s_actor_behavior_50_data *state = (s_actor_behavior_50_data *)slot;
+	s_vehicle_board_slot_state *state = (s_vehicle_board_slot_state *)slot;
 
 	if (state->has_look_point)
 	{
@@ -693,21 +692,21 @@ void __stdcall actor_behavior_50_update48(long actor_index, s_slot *slot)
 /* Stores the deployed weapon in the deploy behavior (type 0x82) if it is running. Always clears
    the flag that says the actor has a weapon to deploy. */
 // @retail 0x1c1540
-void actor_behavior_record_deployed_weapon(long actor_index, long value)
+void actor_behavior_record_deployed_weapon(long actor_index, long deployed_weapon_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long level = actor_behavior_find_level(actor_index, 0x82);
 
 	if (level != NONE)
 	{
-		((s_actor_behavior_82_data *)&actor->slots[level])->value = value;
+		((s_deploy_weapon_slot_state *)&actor->slots[level])->deployed_weapon_index = deployed_weapon_index;
 	}
 	actor->has_deployable_weapon = false;
 }
 
 /* Wants to keep the actor's distance from its target (type 0x15) while close approach is enabled for it. */
 // @retail 0x1c1590
-short __stdcall actor_behavior_15_priority(long actor_index)
+short __stdcall actor_behavior_keep_distance_priority(long actor_index)
 {
 	short result = 0;
 
@@ -721,21 +720,21 @@ short __stdcall actor_behavior_15_priority(long actor_index)
 /* Starts the actor's movement over and takes its target. Until the behavior stops, the actor's targets are
    scored with a reduced bonus. */
 // @retail 0x1c15c0
-bool __stdcall actor_behavior_15_start(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_keep_distance_start(long actor_index, s_slot *slot)
 {
-	s_actor_behavior_15_data *state = (s_actor_behavior_15_data *)slot;
+	s_keep_distance_slot_state *state = (s_keep_distance_slot_state *)slot;
 	s_actor_view *actor = actor_get(actor_index);
 
 	actor_reset_state(actor_index);
 	state->repositioned = false;
-	state->prop_index = actor->prop_index;
+	state->prop_ref_index = actor->prop_ref_index;
 	actor->reduces_target_bonus = true;
 	actor_refresh_target_scores(actor_index);
 	return true;
 }
 
 // @retail 0x1c1640
-void __stdcall actor_behavior_15_stop(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_keep_distance_stop(long actor_index, s_slot *slot)
 {
 	actor_get(actor_index)->reduces_target_bonus = false;
 }
@@ -744,9 +743,9 @@ void __stdcall actor_behavior_15_stop(long actor_index, s_slot *slot)
    Before a search the actor drops its goal below 2.5 units. After a search it drops the goal and clears
    both flags above 3.75 units. */
 // @retail 0x1c1670
-short __stdcall actor_behavior_15_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_keep_distance_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	s_actor_behavior_15_data *state = (s_actor_behavior_15_data *)slot;
+	s_keep_distance_slot_state *state = (s_keep_distance_slot_state *)slot;
 	short result = g_actor_behavior_result_continue;
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *prop;
@@ -757,10 +756,10 @@ short __stdcall actor_behavior_15_evaluate(long actor_index, s_slot *slot, bool 
 	}
 	else
 	{
-	prop = prop_node_get(actor->prop_index);
-	if (actor->prop_index != state->prop_index)
+	prop = prop_node_get(actor->prop_ref_index);
+	if (actor->prop_ref_index != state->prop_ref_index)
 	{
-		state->prop_index = actor->prop_index;
+		state->prop_ref_index = actor->prop_ref_index;
 		state->repositioned = false;
 		state->settled = false;
 		actor_reset_movement_goal(actor_index);
@@ -783,14 +782,14 @@ short __stdcall actor_behavior_15_evaluate(long actor_index, s_slot *slot, bool 
 }
 
 /* Gives the prop at an index and moves the index on to the actor's next one; NULL at the end of the list. */
-static inline s_prop_node_view *actor_behavior_prop_next(long *prop_index)
+static inline s_prop_node_view *actor_behavior_prop_next(long *prop_ref_index)
 {
 	s_prop_node_view *prop = 0;
 
-	if (*prop_index != NONE)
+	if (*prop_ref_index != NONE)
 	{
-		prop = prop_node_get(*prop_index);
-		*prop_index = prop->next_index;
+		prop = prop_node_get(*prop_ref_index);
+		*prop_ref_index = prop->next_index;
 	}
 	return prop;
 }
@@ -799,18 +798,18 @@ static inline s_prop_node_view *actor_behavior_prop_next(long *prop_index)
    before, the actor searches for a firing position and moves there; the search gets the positions of up to 32
    enemies (props of type 1), each with weight 3.75. */
 // @retail 0x1c1730
-bool __stdcall actor_behavior_15_update40(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_keep_distance_move(long actor_index, s_slot *slot)
 {
-	s_actor_behavior_15_data *state = (s_actor_behavior_15_data *)slot;
+	s_keep_distance_slot_state *state = (s_keep_distance_slot_state *)slot;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->can_update_path)
 	{
-		s_prop_node_view *prop = prop_node_get(actor->prop_index);
+		s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
 
 		if (prop->distance > 5.0f)
 		{
-			if (actor_set_prop_goal(actor_index, actor->prop_index, 0.0f, 0))
+			if (actor_set_prop_goal(actor_index, actor->prop_ref_index, 0.0f, 0))
 			{
 				actor->arrival_radius_override = 2.5f;
 			}
@@ -818,8 +817,8 @@ bool __stdcall actor_behavior_15_update40(long actor_index, s_slot *slot)
 		else if (state->repositioned || 1.75f > prop->distance)
 		{
 			byte *buffer = ai_scratch_buffer_get();
-			s_prop_search search;
-			long prop_index;
+			s_firing_position_search search;
+			long prop_ref_index;
 			long other_actor_index;
 			bool flag;
 			s_firing_position_candidate_view entry;
@@ -829,16 +828,16 @@ bool __stdcall actor_behavior_15_update40(long actor_index, s_slot *slot)
 			search.type = 0;
 			s_prop_node_view *other;
 
-			prop_index = actor_get(actor_index)->first_prop_index;
-			while ((other = actor_behavior_prop_next(&prop_index)) != 0 && search.point_count < 32)
+			prop_ref_index = actor_get(actor_index)->first_prop_ref_index;
+			while ((other = actor_behavior_prop_next(&prop_ref_index)) != 0 && search.sphere_count < 32)
 			{
 				if (other->type == 1)
 				{
 					s_prop_position_state *other_state = (s_prop_position_state *)prop_node_state(other);
 
-					search.points[search.point_count].position = other_state->position;
-					search.points[search.point_count].weight = 3.75f;
-					search.point_count++;
+					search.spheres[search.sphere_count].center = other_state->position;
+					search.spheres[search.sphere_count].radius = 3.75f;
+					search.sphere_count++;
 				}
 			}
 			reference = firing_position_search_with_fallback(&search, actor_index, &entry, &other_actor_index, buffer, &flag);
@@ -856,11 +855,11 @@ bool __stdcall actor_behavior_15_update40(long actor_index, s_slot *slot)
 /* Aims at the target and requests a crouch at rest. Until the actor comes within 1.25 units after
    a position search, it also uses half throttle and requests a moving crouch below 2.5 units. */
 // @retail 0x1c18f0
-void __stdcall actor_behavior_15_update48(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_keep_distance_control(long actor_index, s_slot *slot)
 {
-	s_actor_behavior_15_data *state = (s_actor_behavior_15_data *)slot;
+	s_keep_distance_slot_state *state = (s_keep_distance_slot_state *)slot;
 	s_actor_view *actor = actor_get(actor_index);
-	s_prop_node_view *prop = prop_node_get(actor->prop_index);
+	s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
 
 	actor->aiming_mode = 4;
 	actor->aiming_direction_type = 2;
@@ -883,13 +882,13 @@ void __stdcall actor_behavior_15_update48(long actor_index, s_slot *slot)
 /* Forgets the slot's prop when that prop goes away. Shared by the behaviors that keep a prop index right
    after the slot header, such as 0x15, 0x50 and 0x64. */
 // @retail 0x1c1990
-void __stdcall actor_behavior_release_prop(long actor_index, s_slot *slot, long prop_index)
+void __stdcall actor_behavior_release_prop(long actor_index, s_slot *slot, long prop_ref_index)
 {
-	s_actor_behavior_15_data *state = (s_actor_behavior_15_data *)slot;
+	s_keep_distance_slot_state *state = (s_keep_distance_slot_state *)slot;
 
-	if (state->prop_index == prop_index)
+	if (state->prop_ref_index == prop_ref_index)
 	{
-		state->prop_index = NONE;
+		state->prop_ref_index = NONE;
 	}
 }
 
@@ -897,8 +896,8 @@ s_slot_handler_2 g_actor_behavior_keep_distance =
 {
 	{
 		0x15, 2, 0, -2, 0,
-		actor_behavior_15_priority, actor_behavior_15_evaluate, actor_behavior_15_start, actor_behavior_15_stop, NONE, {0},
+		actor_behavior_keep_distance_priority, actor_behavior_keep_distance_evaluate, actor_behavior_keep_distance_start, actor_behavior_keep_distance_stop, NONE, {0},
 		0, actor_behavior_release_prop, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_15_update40, slot_proc_nothing, actor_behavior_15_update48
+	(t_slot_proc)actor_behavior_keep_distance_move, slot_proc_nothing, actor_behavior_keep_distance_control
 };

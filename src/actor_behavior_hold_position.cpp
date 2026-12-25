@@ -14,9 +14,9 @@
 struct s_slot_05
 {
 	s_slot_header header;
-	byte unknown0c;
+	byte needs_new_position;
 	bool has_custom_settings;
-	byte unknown0e[2];
+	byte preferred_position_flags[2];
 	short position_mode;
 	bool ends_on_arrival;
 	byte unknown13;
@@ -61,9 +61,9 @@ void __stdcall actor_behavior_hold_position_control(long actor_index, s_slot *sl
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->alert_state > 1 && actor->prop_index != NONE)
+	if (actor->alert_state > 1 && actor->prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_index);
+		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 
 		if (node->state >= 1 && node->state <= 2)
 		{
@@ -169,7 +169,7 @@ struct s_slot_05_data
     bool has_custom_settings;
     byte preferred_position_flags[2];
     short position_mode;
-    bool unknown06;
+    bool ends_on_arrival;
     byte unknown07;
     s_reference reference;
     byte unknown0c[0x34 - 0xc];

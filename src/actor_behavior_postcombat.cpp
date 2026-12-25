@@ -32,7 +32,7 @@
 struct s_slot_64
 {
 	s_slot_header header;
-	long prop_index;
+	long prop_ref_index;
 	short wait_ticks;
 	short timeout_ticks;
 	byte unknown14[2];
@@ -49,7 +49,7 @@ struct s_slot_64
 /* The same state without the slot header. */
 struct s_slot_64_data
 {
-	long prop_index;
+	long prop_ref_index;
 	short wait_ticks;
 	short timeout_ticks;
 	byte unknown08[2];
@@ -101,7 +101,7 @@ short __stdcall actor_behavior_body_visit_evaluate(long actor_index, s_slot *slo
 	s_slot_64 *state = (s_slot_64 *)slot;
 	short result = g_actor_behavior_result_continue;
 
-	if (state->prop_index == NONE)
+	if (state->prop_ref_index == NONE)
 	{
 		result = g_actor_behavior_result_none;
 	}
@@ -147,9 +147,9 @@ short __stdcall actor_behavior_enemy_body_priority(long actor_index)
 	short result = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_index);
+		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 
 		if (node->type == 6 && !(object_get(node->object_index)->ai_flags & 1))
 			result = 3;
@@ -160,7 +160,7 @@ short __stdcall actor_behavior_enemy_body_priority(long actor_index)
 /* The state of a body visit without the slot header. */
 struct s_actor_body_visit_state
 {
-    long prop_index;
+    long prop_ref_index;
     short wait_ticks;
     short timeout_ticks;
     short field_8;
@@ -180,16 +180,16 @@ bool __stdcall actor_behavior_enemy_body_start(long actor_index, s_slot *slot)
 {
     s_actor_view *actor = actor_get(actor_index);
     s_actor_body_visit_state *state = (s_actor_body_visit_state *)((byte *)slot + 0xc);
-    s_prop_node_view *node = prop_node_get(actor->prop_index);
+    s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
     s_prop_state_view *body_state = prop_node_state(node);
     byte *claim_flags = &object_get(node->object_index)->ai_flags;
     *claim_flags |= 1;
     memset(state, 0, sizeof(*state));
     state->timeout_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 15.0f);
     state->wait_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 4.0f);
-    state->prop_index = actor->prop_index;
+    state->prop_ref_index = actor->prop_ref_index;
     state->radius = 1.5f;
-    prop_update_path_location(actor->prop_index);
+    prop_update_path_location(actor->prop_ref_index);
     state->field_8 = 2;
     state->destination = body_state->location;
     long body_sector_index = *(long *)((byte *)body_state + 0x44);
@@ -209,8 +209,8 @@ short __stdcall actor_behavior_enemy_body_evaluate(long actor_index, s_slot *slo
 	{
 		s_slot_64 *state = (s_slot_64 *)slot;
 
-		if (actor_get(actor_index)->prop_index != state->prop_index && state->prop_index != NONE)
-			actor_change_combat_focus(state->prop_index, actor_index);
+		if (actor_get(actor_index)->prop_ref_index != state->prop_ref_index && state->prop_ref_index != NONE)
+			actor_change_combat_focus(state->prop_ref_index, actor_index);
 	}
 	return result;
 }
@@ -223,9 +223,9 @@ void __stdcall actor_behavior_enemy_body_control(long actor_index, s_slot *volat
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = (s_prop_node_view *)datum_get_inlined(g_prop_references, actor->prop_index);
+		s_prop_node_view *node = (s_prop_node_view *)datum_get_inlined(g_prop_references, actor->prop_ref_index);
 		s_path_node_position *target = &((s_slot_64 *)slot)->destination;
 		real distance_squared;
 
@@ -274,13 +274,13 @@ short __stdcall actor_behavior_ally_body_priority(long actor_index)
 	s_record_pool *object_pool = g_object_headers;
 	s_record_pool *node_pool = g_prop_references;
 
-	long prop_index = actor_get(actor_index)->first_prop_index;
+	long prop_ref_index = actor_get(actor_index)->first_prop_ref_index;
 
-	while (prop_index != NONE)
+	while (prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = (s_prop_node_view *)(node_pool->data + (prop_index & 0xffff) * sizeof(s_prop_node_view));
+		s_prop_node_view *node = (s_prop_node_view *)(node_pool->data + (prop_ref_index & 0xffff) * sizeof(s_prop_node_view));
 
-		prop_index = node->next_index;
+		prop_ref_index = node->next_index;
 		if (node->type != 7) continue;
 		if (!(node->distance < 3.5f)) continue;
 		if (prop_node_state(node)->observation_time == NONE) continue;
@@ -297,8 +297,8 @@ bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
 {
     bool result = false;
     s_actor_body_visit_state *state = (s_actor_body_visit_state *)((byte *)slot + 0xc);
-    long next_prop_index = actor_get(actor_index)->first_prop_index;
-    long body_prop_index = NONE;
+    long next_prop_index = actor_get(actor_index)->first_prop_ref_index;
+    long body_prop_ref_index = NONE;
 
     while (next_prop_index != NONE)
     {
@@ -310,21 +310,21 @@ bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
         if (!(node->distance < 3.5f)) continue;
         if (prop_node_state(node)->observation_time == NONE) continue;
         if (object_get(node->object_index)->ai_flags & 1) continue;
-        body_prop_index = candidate_prop_index;
+        body_prop_ref_index = candidate_prop_index;
         break;
     }
-    if (body_prop_index != NONE)
+    if (body_prop_ref_index != NONE)
     {
-        s_prop_node_view *node = prop_node_get(body_prop_index);
+        s_prop_node_view *node = prop_node_get(body_prop_ref_index);
         s_prop_state_view *body_state = prop_node_state(node);
         byte *claim_flags = &object_get(node->object_index)->ai_flags;
         *claim_flags |= 1;
         memset(state, 0, sizeof(*state));
         state->timeout_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 15.0f);
         state->wait_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 4.0f);
-        state->prop_index = body_prop_index;
+        state->prop_ref_index = body_prop_ref_index;
         state->radius = 1.0f;
-        prop_update_path_location(body_prop_index);
+        prop_update_path_location(body_prop_ref_index);
         state->field_8 = 2;
         state->destination = body_state->location;
         state->sector_index = *(long *)((byte *)body_state + 0x44);
@@ -346,7 +346,7 @@ short __stdcall actor_behavior_postcombat_choose(long actor_index, short level, 
 	s_actor_view *actor = actor_get(actor_index);
 	short result = actor_behavior_choose_prioritized(actor_index, level, active);
 
-	if (actor->clump_object_index != NONE && element_502420_get(actor->clump_object_index)->state != 1 &&
+	if (actor->clump_index != NONE && clump_get_by_index(actor->clump_index)->state != 1 &&
 		(actor->slots[level].child_index == NONE || actor->slots[level + 1].type == 5))
 	{
 		result = g_actor_behavior_result_none;
@@ -361,7 +361,7 @@ short __stdcall actor_behavior_regroup_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
 
-	if (actor->clump_object_index != NONE && !actor->postcombat_regroup_flags.has_started_regrouping && !actor->postcombat_regroup_flags.was_chosen_for_regrouping)
+	if (actor->clump_index != NONE && !actor->postcombat_regroup_flags.has_started_regrouping && !actor->postcombat_regroup_flags.was_chosen_for_regrouping)
 		result = 3;
 	return result;
 }
@@ -409,7 +409,7 @@ bool __stdcall actor_behavior_postcombat_start(long actor_index, s_slot *slot)
 	actor_request_unit_vocalization(actor_index, 0x61);
 	state->wait_ticks = 0;
 	state->has_requested_line = false;
-	state->prop_index = actor->prop_index;
+	state->prop_ref_index = actor->prop_ref_index;
 	state->can_regroup = false;
 	state->timeout_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * seconds);
 	memset(&actor->postcombat_regroup_flags, 0, sizeof(actor->postcombat_regroup_flags));
@@ -435,7 +435,7 @@ short __stdcall actor_behavior_postcombat_priority(long actor_index)
 	short result = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->clump_object_index != NONE && actor->has_reached_firing_position && element_502420_get(actor->clump_object_index)->state == 1)
+	if (actor->clump_index != NONE && actor->has_reached_firing_position && clump_get_by_index(actor->clump_index)->state == 1)
 		result = 3;
 	return result;
 }
@@ -465,11 +465,11 @@ short __stdcall actor_behavior_postcombat_choose_initial(long actor_index, short
 		if (((volatile s_slot_64 *)state)->header.child_index != NONE && actor->slots[level + 1].type == 5)
 			state->can_regroup = true;
 	}
-	if (state->wait_ticks >= g_game_time_globals->ticks_per_second * 8 && !state->has_requested_line && actor->clump_object_index != NONE)
+	if (state->wait_ticks >= g_game_time_globals->ticks_per_second * 8 && !state->has_requested_line && actor->clump_index != NONE)
 	{
 		/* The losses of the clump's side: 1 below a fifth, 2 four fifths or more, 0 between. */
 		short type;
-		switch ((short)clump_classify_side_losses(actor->clump_object_index))
+		switch ((short)clump_classify_side_losses(actor->clump_index))
 		{
 		case 0: type = 0x5f; break;
 		case 1: type = 0x5d; break;
@@ -490,7 +490,7 @@ bool __stdcall actor_behavior_postcombat_allies_start(long actor_index, s_slot *
 
 	state->wait_ticks = 0;
 	state->has_requested_line = false;
-	state->prop_index = actor->prop_index;
+	state->prop_ref_index = actor->prop_ref_index;
 	state->can_regroup = false;
 	return true;
 }
@@ -502,7 +502,7 @@ short __stdcall actor_behavior_inspect_trigger(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (actor_get_character_search_settings(actor_index) && actor->prop_index != NONE && prop_node_view(prop_node_get(actor->prop_index)))
+	if (actor_get_character_search_settings(actor_index) && actor->prop_ref_index != NONE && prop_node_view(prop_node_get(actor->prop_ref_index)))
 		result = 0x23;
 	return result;
 }
@@ -531,7 +531,7 @@ s_slot_handler_2 g_actor_behavior_ally_body =
 		actor_behavior_ally_body_priority, actor_behavior_body_visit_evaluate, actor_behavior_ally_body_start, 0, NONE, {0},
 		0, actor_behavior_release_prop, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_body_visit_move, 0, actor_behavior_64_update48
+	(t_slot_proc)actor_behavior_body_visit_move, 0, actor_behavior_visit_ally_body_control
 };
 static c_slot_mask_initializer actor_ally_body_initialize_mask(g_actor_behavior_ally_body.head.mask, g_actor_behavior_ally_body_mask);
 
@@ -540,7 +540,7 @@ s_slot_handler_2 g_actor_behavior_regroup =
 	{
 		0x66, 2, 0x7ff, -2, 0,
 		actor_behavior_regroup_priority, actor_behavior_regroup_evaluate, actor_behavior_regroup_start, 0, NONE, {0},
-		actor_behavior_release_object, 0, 0, 0, 0, 0, 0
+		actor_behavior_clear_matching_slot_index, 0, 0, 0, 0, 0, 0
 	},
 	(t_slot_proc)actor_behavior_regroup_move, 0, slot_proc_nothing
 };
@@ -610,7 +610,7 @@ bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = true;
-	if (actor->clump_object_index == NONE)
+	if (actor->clump_index == NONE)
 		result = false;
 	else if (actor->can_update_path && !((s_slot_66 *)slot)->is_search_complete)
 	{
@@ -636,11 +636,11 @@ bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 		{
 			s_clump_member_iterator iterator;
 			s_actor_view *member;
-			iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
+			iterator.next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
 			iterator.index = NONE;
 			long best_index = NONE;
 			real best_distance = 50.0f;
-			while ((member = element_502420_member_next(&iterator)) != 0)
+			while ((member = clump_next_member(&iterator)) != 0)
 			{
 				if (member != actor && actor_behavior_find_level(iterator.index, 0x66) == NONE)
 				{
@@ -682,10 +682,10 @@ short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *s
 {
     s_actor_view *actor = actor_get(actor_index);
     long object_index;
-    if (actor->prop_index != NONE &&
+    if (actor->prop_ref_index != NONE &&
         (object_index = actor->unit_index, !unit_animation_blocks_new_action(object_index)) && g_ai_shared_state->grenades_enabled)
     {
-        s_prop_node_view *node = prop_node_get(actor->prop_index);
+        s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 /* The call is kept out of line to match the original's code. */
 #pragma inline_depth(0)
         s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
@@ -696,7 +696,7 @@ short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *s
             if (entry && *(short *)(entry + 6) != NONE &&
                 (actor->last_throw_time == NONE ||
                  (g_game_time_globals->game_time - actor->last_throw_time) * g_game_time_globals->rate >= *(real *)(entry + 0x28)) &&
-                random_draw_fraction(&g_random_seeds->deterministic_seed) < *(real *)(entry + 0x2c) && actor->clump_object_index != NONE &&
+                random_draw_fraction(&g_random_seeds->deterministic_seed) < *(real *)(entry + 0x2c) && actor->clump_index != NONE &&
                 actor_plan_grenade_throw(actor_index, &view->last_seen_position, NONE, false))
             {
                 ai_dialogue_request_actor_line(0x21, actor_index, 0, node->object_index, NONE);

@@ -39,8 +39,8 @@ PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *actor)
 {
     bool result = false;
     s_combat_prop_view *view;
-    result = actor->target_type == 0 && actor->prop_index != NONE &&
-        (view = (s_combat_prop_view *)prop_view_get_by_index(actor->prop_index)) != 0 && view->state >= 4 &&
+    result = actor->target_type == 0 && actor->prop_ref_index != NONE &&
+        (view = (s_combat_prop_view *)prop_view_get_by_index(actor->prop_ref_index)) != 0 && view->state >= 4 &&
         (real)actor->low_threat_ticks * g_game_time_globals->rate >= 2.5f;
     return result;
 }
@@ -57,15 +57,15 @@ bool actor_can_attempt_special_fire(long actor_index, short type)
 	switch (type)
 	{
 	case 1:
-		result = actor->target_type == 1 && actor->prop_index != NONE &&
-			(view = (s_combat_prop_view *)prop_view_get_by_index(actor->prop_index)) != 0 && view->state >= 6;
+		result = actor->target_type == 1 && actor->prop_ref_index != NONE &&
+			(view = (s_combat_prop_view *)prop_view_get_by_index(actor->prop_ref_index)) != 0 && view->state >= 6;
 		break;
 	case 2:
 		result = actor_can_use_delayed_special(actor);
 		break;
 	case 3:
-		result = actor->target_type == 1 && actor->prop_index != NONE &&
-			(view = (s_combat_prop_view *)prop_view_get_by_index(actor->prop_index)) != 0 && view->state >= 6 &&
+		result = actor->target_type == 1 && actor->prop_ref_index != NONE &&
+			(view = (s_combat_prop_view *)prop_view_get_by_index(actor->prop_ref_index)) != 0 && view->state >= 6 &&
 			actor->is_gunner;
 		break;
 	}

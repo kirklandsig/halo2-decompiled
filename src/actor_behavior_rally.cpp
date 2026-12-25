@@ -97,7 +97,7 @@ struct s_prop_view_54
 struct s_ai_actor_view_344
 {
 	byte unknown000[0x344];
-	long threat_prop_index;
+	long threat_prop_ref_index;
 	byte unknown348[0x3d8 - 0x348];
 	real smoothed_threat;
 	byte unknown3dc[0x449 - 0x3dc];
@@ -127,9 +127,9 @@ short __stdcall actor_behavior_rally_range_trigger(long actor_index, s_slot *slo
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_datum_48 *prop = (s_prop_datum_48 *)prop_node_get(actor->prop_index);
+		s_prop_datum_48 *prop = (s_prop_datum_48 *)prop_node_get(actor->prop_ref_index);
 		if (prop->visibility >= 2)
 		{
 			s_character_rally_settings *entry = (s_character_rally_settings *)actor_get_character_retreat_settings(actor_index);
@@ -163,12 +163,12 @@ short __stdcall actor_behavior_rally_threat_trigger(long actor_index, s_slot *sl
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
 		s_character_rally_settings *entry = (s_character_rally_settings *)actor_get_character_retreat_settings(actor_index);
 		if (entry)
 		{
-			s_prop_datum_48 *prop = (s_prop_datum_48 *)prop_node_get(actor->prop_index);
+			s_prop_datum_48 *prop = (s_prop_datum_48 *)prop_node_get(actor->prop_ref_index);
 			s_prop_view_54 *view = prop_node_find_perception((s_prop_node_view *)prop);
 			if (view && prop->visibility > 0 && entry->attention_threshold > view->enemy_attention)
 				result = 0x46;
@@ -193,7 +193,7 @@ short __stdcall actor_behavior_joint_rally_evaluate(long actor_index, s_slot *sl
 {
 	s_slot_47 *state = (s_slot_47 *)slot;
 	short result = g_actor_behavior_result_continue;
-	s_joint_view *joint = (s_joint_view *)element_502424_get(state->joint_index);
+	s_joint_view *joint = (s_joint_view *)joint_state_get(state->joint_index);
 
 	if (state->joined)
 	{
@@ -279,11 +279,11 @@ short __stdcall actor_behavior_joint_rally_invite(long actor_index, long joint_i
 	short count = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->clump_object_index != NONE)
+	if (actor->clump_index != NONE)
 	{
 		s_rally_member_iterator iterator;
 		s_actor_view *other;
-		iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
+		iterator.next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
 		iterator.index = NONE;
 		while ((other = actor_rally_next_member(&iterator)) != 0)
 		{
@@ -304,7 +304,7 @@ short __stdcall actor_behavior_retreat_wait_evaluate(long actor_index, s_slot *s
 	s_slot_3b *state = (s_slot_3b *)slot;
 	short result;
 
-	if (ACTOR_VIEW_344(actor_get(actor_index))->threat_prop_index == NONE)
+	if (ACTOR_VIEW_344(actor_get(actor_index))->threat_prop_ref_index == NONE)
 	{
 		result = g_actor_behavior_result_none;
 		goto done;
@@ -504,9 +504,9 @@ struct s_character_grenade_throw_settings
 short __stdcall actor_behavior_infantry_grenade_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->prop_index != NONE && !actor->is_pursuing_aggressively)
+	if (actor->prop_ref_index != NONE && !actor->is_pursuing_aggressively)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_index);
+		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		if (node->state >= 1 && node->state <= 2 &&
 			prop_node_state(node)->vehicle_index == NONE)
 		{
@@ -519,16 +519,16 @@ short __stdcall actor_behavior_infantry_grenade_trigger(long actor_index, s_slot
 					long current_time = g_game_time_globals->game_time;
 					real cooldown_seconds = game_get_campaign_modifier(0x18) * settings->throw_cooldown_time;
 					long previous_throw_time = ((s_actor_grenade_history *)actor)->last_throw_time;
-					if (previous_throw_time == NONE || function_2ac270_get(9) ||
+					if (previous_throw_time == NONE || campaign_modifier_is_active(9) ||
 						(real)(current_time - previous_throw_time) * g_game_time_globals->rate >= cooldown_seconds)
 					{
 						real throw_chance = ai_probability_per_tick(game_get_campaign_modifier(0x17) * settings->infantry_throw_chance);
-						if (function_2ac270_get(9))
+						if (campaign_modifier_is_active(9))
 							throw_chance = 0.5f;
-						if (throw_chance > random_draw_fraction(&g_random_seeds->deterministic_seed) && actor->clump_object_index != NONE)
+						if (throw_chance > random_draw_fraction(&g_random_seeds->deterministic_seed) && actor->clump_index != NONE)
 						{
-							prop_update_path_location(actor->prop_index);
-							actor_plan_grenade_throw(actor_index, &prop_node_state(node)->location, actor->prop_index, true);
+							prop_update_path_location(actor->prop_ref_index);
+							actor_plan_grenade_throw(actor_index, &prop_node_state(node)->location, actor->prop_ref_index, true);
 						}
 					}
 				}
@@ -568,12 +568,12 @@ struct s_character_vehicle_grenade_chance
 short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
 		long unit_index = actor->unit_index;
 		if (!unit_animation_blocks_new_action(unit_index) && g_ai_shared_state->grenades_enabled)
 		{
-			s_prop_node_view *node = prop_node_get(actor->prop_index);
+			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 			s_prop_state_view *target_state = prop_node_state(node);
 			if (node->state >= 1 && node->state <= 2 && target_state->vehicle_index != NONE)
 			{
@@ -582,14 +582,14 @@ short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot 
 				{
 					real cooldown_seconds = game_get_campaign_modifier(0x18) * settings->throw_cooldown_time;
 					long previous_throw_time = ((s_actor_grenade_history *)actor)->last_throw_time;
-					if (previous_throw_time == NONE || function_2ac270_get(9) || (real)(g_game_time_globals->game_time - previous_throw_time) * g_game_time_globals->rate >= cooldown_seconds)
+					if (previous_throw_time == NONE || campaign_modifier_is_active(9) || (real)(g_game_time_globals->game_time - previous_throw_time) * g_game_time_globals->rate >= cooldown_seconds)
 					{
 						real throw_chance = ai_probability_per_tick(((s_character_vehicle_grenade_chance *)settings)->vehicle_throw_chance) * game_get_campaign_modifier(0x17);
-						if (function_2ac270_get(9))
+						if (campaign_modifier_is_active(9))
 							throw_chance = 1.0f;
-						if (throw_chance > random_draw_fraction(&g_random_seeds->deterministic_seed) && actor->clump_object_index != NONE)
+						if (throw_chance > random_draw_fraction(&g_random_seeds->deterministic_seed) && actor->clump_index != NONE)
 						{
-							prop_update_path_location(actor->prop_index);
+							prop_update_path_location(actor->prop_ref_index);
 							s_grenade_target_motion *target_motion = (s_grenade_target_motion *)target_state;
 							vector3f path_velocity;
 							path_node_vector_from_world(target_motion->path_position.output_index, &target_motion->velocity, &path_velocity);
@@ -597,7 +597,7 @@ short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot 
 							predicted_location.point.x += path_velocity.i * 1.5f;
 							predicted_location.point.y += path_velocity.j * 1.5f;
 							predicted_location.point.z += path_velocity.k * 1.5f;
-							if (actor_plan_grenade_throw(actor_index, &predicted_location, actor->prop_index, false))
+							if (actor_plan_grenade_throw(actor_index, &predicted_location, actor->prop_ref_index, false))
 								ai_dialogue_request_actor_line(0x1c, actor_index, NULL, node->object_index, NONE);
 						}
 					}
@@ -657,14 +657,14 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 		wait_state->initial_delay_ticks--;
 	if (wait_state->rally_timeout_ticks > 0)
 		wait_state->rally_timeout_ticks--;
-	if (actor->can_update_path && actor->threat_prop_index != NONE)
+	if (actor->can_update_path && actor->threat_prop_ref_index != NONE)
 	{
 		s_retreat_path_radius *movement_settings = (s_retreat_path_radius *)character_movement_settings_get(actor->character_index);
-		s_prop_node_view *threat_prop = prop_node_get(actor->threat_prop_index);
+		s_prop_node_view *threat_prop = prop_node_get(actor->threat_prop_ref_index);
 		s_prop_state_view *threat_state = prop_node_state(threat_prop);
 		wait_state->has_watch_point = false;
 		if (threat_prop->state >= 1)
-			prop_update_path_location(actor->threat_prop_index);
+			prop_update_path_location(actor->threat_prop_ref_index);
 		s_path_settings settings;
 		actor_build_path_settings(actor_index, &settings);
 		long threat_object_index = threat_state->vehicle_index == NONE ? threat_prop->object_index : threat_state->vehicle_index;

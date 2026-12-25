@@ -1,6 +1,6 @@
 /* The records of what actors know about the objects around them. A prop (g_props, up to 256) is an object as
    a group of actors knows it. A prop_ref (g_prop_references, up to 1024) is one actor's own knowledge of a
-   prop; an actor's prop_refs are chained from its first_prop_index. A tracking (g_prop_trackings, up to 100)
+   prop; an actor's prop_refs are chained from its first_prop_ref_index. A tracking (g_prop_trackings, up to 100)
    is the detailed record of a prop that an actor follows closely. */
 
 #ifndef PROPS_H
@@ -268,7 +268,7 @@ extern s_prop_type_entry g_ai_prop_types_table[9];
 struct s_actor_prop_view
 {
 	byte unknown000[9];
-	bool can_update_perception;
+	bool is_awake;
 	byte unknown00a[0x44 - 0xa];
 	bool is_tracking_update_due;
 	byte unknown045[0x48 - 0x45];
@@ -276,11 +276,11 @@ struct s_actor_prop_view
 	byte unknown049[0x50 - 0x49];
 	short sight_check_threshold;
 	byte unknown052[0x58 - 0x52];
-	long first_prop_index;
+	long first_prop_ref_index;
 	long tracked_prop_indices[8];
 	long clump_index;
 	byte unknown080[0x338 - 0x80];
-	long prop_index;
+	long prop_ref_index;
 	byte unknown33c[0x34c - 0x33c];
 	bool has_detected_threat;
 	byte unknown34d[0x350 - 0x34d];

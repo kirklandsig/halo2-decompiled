@@ -17,7 +17,7 @@
 __forceinline s_object_ai_data *swarm_creature_data_get(s_handler_object_view *object)
 {
 	s_object_ai_data *creature;
-	if (!object->creature_controller_type)
+	if (!object->unit_flags)
 		creature = (s_object_ai_data *)((byte *)object + object->ai_offset);
 	else
 		creature = NULL;
@@ -44,23 +44,23 @@ PRIVATE __forceinline s_handler_object_view *swarm_creature_iterator_advance(s_a
 void __stdcall swarm_update(long actor_index)
 {
 	s_swarm_leader *actor = swarm_leader_get(actor_index);
-	s_swarm *swarm = swarm_get(actor->swarm_handle);
-	if ((real)(g_game_time_globals->game_time - swarm->last_event_time) * g_game_time_globals->rate > 2.0f)
-		swarm->event_count = 0;
+	s_swarm *swarm = swarm_get(actor->swarm_index);
+	if ((real)(g_game_time_globals->game_time - swarm->last_death_time) * g_game_time_globals->rate > 2.0f)
+		swarm->recent_death_count = 0;
 	s_ai_object_iterator iterator;
-	iterator.next_index = swarm_get(actor->swarm_handle)->first_creature_index;
+	iterator.next_index = swarm_get(actor->swarm_index)->first_creature_index;
 	while (swarm_creature_iterator_advance(&iterator) != NULL)
 	{
 		long object_index = iterator.index;
 		swarm_creature_update_steering(actor_index, object_index);
 	}
-	iterator.next_index = swarm_get(actor->swarm_handle)->first_creature_index;
+	iterator.next_index = swarm_get(actor->swarm_index)->first_creature_index;
 	while (swarm_creature_iterator_advance(&iterator) != NULL)
 	{
 		long object_index = iterator.index;
 		swarm_creature_apply_wander(actor_index, object_index);
 	}
-	iterator.next_index = swarm_get(actor->swarm_handle)->first_creature_index;
+	iterator.next_index = swarm_get(actor->swarm_index)->first_creature_index;
 	while (swarm_creature_iterator_advance(&iterator) != NULL)
 	{
 		long object_index = iterator.index;
@@ -100,10 +100,10 @@ void __stdcall swarm_creature_convert_parent_unit(long object_index)
 						if (actor->clump_index != NONE && created_actor_index != NONE)
 						{
 							clump_enroll_member(actor->clump_index, created_actor_index);
-							if (actor->prop_index != NONE)
+							if (actor->prop_ref_index != NONE)
 							{
-								long prop_object_index = prop_ref_get(actor->prop_index)->object_index;
-								actor_update_object_knowledge(created_actor_index, prop_object_index, NONE, NONE, creature->actor_index, actor->prop_index);
+								long prop_object_index = prop_ref_get(actor->prop_ref_index)->object_index;
+								actor_update_object_knowledge(created_actor_index, prop_object_index, NONE, NONE, creature->actor_index, actor->prop_ref_index);
 							}
 						}
 						if (actor->is_cleanup_eligible && created_actor_index != NONE)

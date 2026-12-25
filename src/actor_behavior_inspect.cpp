@@ -63,9 +63,9 @@ short __stdcall actor_behavior_inspect_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
 
-	if (actor->prop_index != NONE && !actor->is_close_approach_enabled)
+	if (actor->prop_ref_index != NONE && !actor->is_close_approach_enabled)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_index);
+		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
 		if (view && node->state >= 3 && (view->search_mode == 1 || !prop_is_last_position_checked(node)))
@@ -82,7 +82,7 @@ bool __stdcall actor_behavior_inspect_start(long actor_index, s_slot *slot)
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_index != NONE && prop_node_get(actor->prop_index)->visibility < 2)
+	if (actor->prop_ref_index != NONE && prop_node_get(actor->prop_ref_index)->visibility < 2)
 	{
 		s_slot_23 *state = (s_slot_23 *)slot;
 
@@ -112,9 +112,9 @@ void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_23_data *state = (s_slot_23_data *)slot->local_variables;
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_index);
+		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
 		if (!view)
@@ -154,9 +154,9 @@ void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_sl
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_index));
+		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
 		s_slot_23_data *state = (s_slot_23_data *)slot->local_variables;
 
 		actor->wants_weapon_raised = true;
@@ -231,7 +231,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
     bool result = true;
     s_actor_view *actor = actor_get(actor_index);
     s_slot_23_data *state = (s_slot_23_data *)slot->local_variables;
-    if (actor->prop_index == NONE)
+    if (actor->prop_ref_index == NONE)
         result = false;
     else if (*((bool *)actor + 0x40))
     {
@@ -242,7 +242,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
         s_firing_position_request request;
         real distance;
         {
-            s_prop_node_view *node = prop_node_get(actor->prop_index);
+            s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
             s_prop_view_fields *view = prop_node_view(node);
             character = (byte *)actor_get_character_crouch_settings(actor_index);
             state->has_cover_goal = false;
@@ -314,7 +314,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
         {
             long other_actor;
             bool unknown;
-            s_reference reference = firing_position_search_with_fallback((s_prop_search *)&request, actor_index,
+            s_reference reference = firing_position_search_with_fallback((s_firing_position_search *)&request, actor_index,
                 &entry, &other_actor, scratch, &unknown);
             if (REFERENCE_EQUAL(reference, g_firing_position_none) || *(short *)((byte *)&entry + 8) > 1)
             {

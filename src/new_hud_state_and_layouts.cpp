@@ -574,7 +574,7 @@ bool new_hud_is_shown()
 	long index = g_render_view_storage.view_context.local_user;
 	if ((camera_get_view_type(index) != 3 || camera_is_observer(index)) &&
 		camera_get_view_type(index) != 2 &&
-		((s_new_hud_globals_view *)g_new_hud_state)->is_visible && !function_2ac270_get(6))
+		((s_new_hud_globals_view *)g_new_hud_state)->is_visible && !campaign_modifier_is_active(6))
 		return true;
 	return false;
 }

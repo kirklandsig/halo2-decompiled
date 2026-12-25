@@ -30,7 +30,7 @@ bool __fastcall actor_can_take_seat(
 long __fastcall vehicle_find_player_rider(long object_index, long *rider_index);
 
 /* Only an unattached fixed gun can qualify. */
-bool __fastcall vehicle_gun_can_face_prop(long object_index, long prop_index);
+bool __fastcall vehicle_gun_can_face_prop(long object_index, long prop_ref_index);
 
 /* Scores a usable seat with an entry animation at 10 / (distance + 1). */
 bool __fastcall actor_score_seat_approach(

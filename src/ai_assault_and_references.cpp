@@ -514,10 +514,10 @@ void ai_assault_schedule_dialogue(bool prefer_selected)
 		if (enabled && actor->unit_index != NONE)
 		{
 			real score = 0.0f;
-			long prop_index = actor->prop_index;
-			if (prop_index != NONE)
+			long prop_ref_index = actor->prop_ref_index;
+			if (prop_ref_index != NONE)
 			{
-				s_prop_node_view *prop = prop_node_get(prop_index);
+				s_prop_node_view *prop = prop_node_get(prop_ref_index);
 				if (prop->distance < 25.0f)
 				{
 					if (prefer_selected && (prop->state < 1 || prop->state > 2))

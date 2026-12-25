@@ -423,7 +423,7 @@ bool actor_request_cover_pose(long actor_index, short unknown, s_path_node_posit
 		{
 			if (face_prop)
 			{
-				point3f const *prop_position = &prop_state_get_from_ref(prop_ref_get(actor->prop_index))->position;
+				point3f const *prop_position = &prop_state_get_from_ref(prop_ref_get(actor->prop_ref_index))->position;
 				vector3f direction;
 
 				vector3d_from_points3d(&actor->position, prop_position, &direction);
@@ -789,8 +789,8 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
                 return result;
             actor->has_pending_jump = true;
             actor->has_jump_direction = true;
-            ((s_actor_view *)actor)->unknown470 = horizontal;
-            ((s_actor_view *)actor)->unknown474 = vertical > 1.2f ? vertical : 1.2f;
+            ((s_actor_view *)actor)->horizontal_jump_speed = horizontal;
+            ((s_actor_view *)actor)->vertical_jump_speed = vertical > 1.2f ? vertical : 1.2f;
             direction.k = 0.0f;
             if (normalize2d((point2f *)&direction) > 0.0f)
             {
@@ -872,10 +872,10 @@ bool actor_try_jump_to_point(long actor_index, signed char const *types, point3f
 
 // Moves a unit that is in vertical movement (physics mode 5) up or down along its path, facing the surface
 // it is on. Where the path leaves the surface it asks the unit to exit (request 0x23), and where the path
-// goes on elsewhere, to take a perch pose (request 0x2d). blocked tells that the path point is reached.
+// goes on elsewhere, to take a perch pose (request 0x2d).
 // @retail 0x1f5ab0
 void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *input, vector3f *facing_out,
-    short *type_out, vector3f *movement_out, bool *blocked)
+    short *type_out, vector3f *movement_out, bool *has_reached_waypoint)
 {
     s_actor_view *actor = actor_get(actor_index);
     real distance = 3.402823466e38f;
@@ -942,12 +942,12 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
                     *(point3f *)((byte *)&request + 0x14) = target;
                     *(vector3f *)((byte *)&request + 8) = facing;
                     unit_request_dispatch(unit_index, &request);
-                    *blocked = true;
+                    *has_reached_waypoint = true;
                     goto done;
                 }
                 if (actor_get_arrival_radius(actor_index) > distance)
                 {
-                    *blocked = true;
+                    *has_reached_waypoint = true;
                     goto done;
                 }
             }
@@ -961,7 +961,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
                 unit_request_dispatch(unit_index, &request);
             }
         }
-        if (!*blocked)
+        if (!*has_reached_waypoint)
         {
             if (direction.k > 0.0f)
             {

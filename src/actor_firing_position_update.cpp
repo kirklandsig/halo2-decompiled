@@ -25,7 +25,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
     bool result = true;
     if (actor->can_update_path && !actor->is_passenger)
     {
-        s_prop_node_view *prop = (s_prop_node_view *)(g_prop_references->data + (actor->prop_index & 0xffff) * sizeof(s_prop_node_view));
+        s_prop_node_view *prop = (s_prop_node_view *)(g_prop_references->data + (actor->prop_ref_index & 0xffff) * sizeof(s_prop_node_view));
         bool should_reposition = false;
         dword *crouch_settings = (dword *)actor_get_character_crouch_settings(actor_index);
         /* With crouch flag 2, search again off a path or with less than one unit left. Flag 4
@@ -89,7 +89,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
                     if (!should_reposition)
                     {
                         actor_update_path_location(actor_index);
-                        prop_update_path_location(actor->prop_index);
+                        prop_update_path_location(actor->prop_ref_index);
                         s_actor_object_observation *updated_state = prop_state_get_from_ref((s_prop_datum *)prop);
                         /* Different path node bindings trigger a search even if only one point moves with
                            an object. */
@@ -109,7 +109,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
         {
             point3f destination;
             path_point_get_world_position((s_path_node_position const *)((byte *)actor + 0x4ec), &destination);
-            if ((short)actor_rate_line_of_fire(actor_index, actor->prop_index, &destination, 1) > 0)
+            if ((short)actor_rate_line_of_fire(actor_index, actor->prop_ref_index, &destination, 1) > 0)
                 attack_state->needs_new_position = true;
         }
         else if (!actor_is_following_path(actor_index) && prop->state >= 1 && prop->state <= 2 &&
@@ -119,7 +119,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
             long aim_mode = 0;
             if (weapon_settings && (*weapon_settings & 2))
                 aim_mode = 2;
-            attack_state->is_fire_line_blocked = (short)actor_rate_line_of_fire(actor_index, actor->prop_index, &actor->position, aim_mode) > 0;
+            attack_state->suppresses_crouch = (short)actor_rate_line_of_fire(actor_index, actor->prop_ref_index, &actor->position, aim_mode) > 0;
         }
     }
     return result;

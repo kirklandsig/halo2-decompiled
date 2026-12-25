@@ -45,10 +45,10 @@ struct s_character_grenade_settings
 };
 CHECK_SIZE(s_character_grenade_settings, 0x3c);
 
-/* the number of variant_blocks, and the size of an element of situation_entries */
+/* the number of style_blocks, and the size of an element of situation_entries */
 enum
 {
-	k_character_variant_block_count = 10,
+	k_character_style_block_count = 10,
 	k_character_situation_entry_size = 0x34
 };
 
@@ -63,11 +63,11 @@ struct s_character_definition
 	s_character_block situation_entries;     /* perception, see actor_get_character_situation_entry */
 	s_character_block looking_settings;
 	s_character_block movement_settings;
-	/* The blocks from which the actor's variant picks an element. Each with the size of an element and the
-	   number in s_character_variant::block_indices that picks it: 0 swarm (0x28 bytes, 10), 1 wait (0x8, 7),
+	/* The blocks from which the actor's style picks an element. Each with the size of an element and the
+	   number in s_ai_style::block_indices that picks it: 0 swarm (0x28 bytes, 10), 1 wait (0x8, 7),
 	   2 crouch (0x10, 0), 3 melee (0x40, 6), 4 evasion (0x14, 1), 5 cover (0x40, 2), 6 retreat (0x4c, 5),
 	   7 tracking (0x14, 3), 8 search (0x24, 4), 9 idle animations (0xc, 8). */
-	s_character_block variant_blocks[k_character_variant_block_count];
+	s_character_block style_blocks[k_character_style_block_count];
 	s_character_block player_stare_delays;   /* two durations in seconds */
 	s_character_block vehicle_settings;
 	s_character_block taunt_settings;
@@ -76,7 +76,7 @@ struct s_character_definition
 	s_character_block grenades;              /* s_character_grenade_settings */
 	s_character_block object_entries;        /* s_tag_element, keyed by a vehicle's definition */
 };
-CHECK_OFFSET(s_character_definition, variant_blocks, 0x64);
+CHECK_OFFSET(s_character_definition, style_blocks, 0x64);
 CHECK_OFFSET(s_character_definition, weapons, 0xcc);
 CHECK_SIZE(s_character_definition, 0xec);
 

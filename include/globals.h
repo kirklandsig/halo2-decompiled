@@ -741,7 +741,7 @@ struct s_hs_script;
 struct s_hs_global;
 struct s_cutscene_title_definition;
 struct s_palette_source;
-struct s_squad_definition_entry;
+struct s_scenario_order;
 struct s_tag_reference;
 
 struct s_palette_source_globals
@@ -802,7 +802,7 @@ struct s_palette_source_globals
 	union { s_palette_source *sources; byte *structures; };
 	byte unknown218[0x240 - 0x218];
 	long order_count;
-	union { byte *order_data; s_squad_definition_entry *orders; };
+	union { byte *order_data; s_scenario_order *orders; };
 	byte unknown248[0x35c - 0x248];
 	long subtitle_strings_index;
 	byte unknown360[0x378 - 0x360];

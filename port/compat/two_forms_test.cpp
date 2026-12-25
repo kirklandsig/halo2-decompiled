@@ -357,7 +357,7 @@ static void port_test(void)
 		/* with no target this is the memory past the arrays, which may hold anything */
 		view->last_position_sight = (short)(port_step() >> 30) - 1;
 		*(byte *)&view->is_last_position_checked = (byte)(port_step() >> 31);
-		actor->prop_index = none ? NONE : i & 2 ? 1 : 0;
+		actor->prop_ref_index = none ? NONE : i & 2 ? 1 : 0;
 		actor_behavior_cover_regroup_control(0, 0, &list);
 		long const found[] = { actor->aiming_mode, actor->aiming_direction_type, actor->wants_weapon_lowered, actor->looking_mode,
 			actor->looking_direction_type, actor->looking_target.object_index, actor->unknown444 };
@@ -424,8 +424,8 @@ static void port_test(void)
 	for (int i = 0; i < 2000; i++)
 	{
 		((s_clump *)clump)->first_prop = NONE;
-		((s_clump *)clump)->first_object = 0;
-		((s_clump_activity_view *)clump)->update_state = 1; /* nothing is urgent enough to be kept */
+		((s_clump *)clump)->first_actor_index = 0;
+		((s_clump_activity_view *)clump)->minimum_prop_priority = 1; /* nothing is urgent enough to be kept */
 		((s_actor_view *)port_actor)->next_index = NONE;
 		*(short *)((byte *)port_actor + 0x254) = 0;
 		for (int j = 0; j < 16; j++)

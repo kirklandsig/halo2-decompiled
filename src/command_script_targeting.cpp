@@ -313,14 +313,14 @@ void command_script_set_formation(short value, long index_a, long index_b, long 
 	}
 }
 
-/* the actor's vehicle and what its steering remembers of the last tick; active is set for the driver */
+/* The driver's vehicle and the steering inputs saved for the next tick. */
 struct s_actor_vehicle_speed_view
 {
 	byte unknown000[0x266];
-	bool active;
+	bool is_driver;
 	byte unknown267[5];
-	long object_index;
-	short mode;
+	long vehicle_index;
+	short steering_mode;
 	byte unknown272[0x658 - 0x272];
 	real previous_strafing_throttle;
 	byte unknown65c[0x674 - 0x65c];
@@ -349,9 +349,9 @@ void __stdcall command_script_set_vehicle_speed(real value)
 	{
 		s_actor_vehicle_speed_view *actor = (s_actor_vehicle_speed_view *)actor_datum_get(g_command_script_current_actor_index);
 		s_command_script *script = command_script_get(g_command_script_current_index);
-		if (actor->active)
+		if (actor->is_driver)
 		{
-			long object_index = actor->object_index;
+			long object_index = actor->vehicle_index;
 			s_unit_forward_speed_view *unit = ((s_vehicle_speed_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 			object_set_velocity_along_axes(object_index, value, 0.0f, 0.0f);
 			unit->speed = value;
@@ -362,7 +362,7 @@ void __stdcall command_script_set_vehicle_speed(real value)
 				direction = 0.0f;
 			else
 				direction = value > 0.0f ? 1.0 : -1.0;
-			switch (actor->mode)
+			switch (actor->steering_mode)
 			{
 			case 3:
 				actor->previous_strafing_throttle = direction;

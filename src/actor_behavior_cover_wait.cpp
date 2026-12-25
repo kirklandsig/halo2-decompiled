@@ -127,13 +127,13 @@ short __stdcall actor_behavior_cover_wait_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
 		s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 
 		if (character)
 		{
-			s_prop_node_view *node = prop_node_get(actor->prop_index);
+			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 
 			if (node->state >= 1 && node->state <= 2 && character->proximity_distance * 2.0f > node->distance)
 				result = 3;
@@ -209,9 +209,9 @@ void __stdcall actor_behavior_cover_wait_control(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_index);
+		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 
 		if (node->state >= 1 && node->state <= 2)
 		{
@@ -244,8 +244,8 @@ bool actor_ally_shares_target_behavior(long actor_index, long other_index, short
 	{
 		s_actor_view *other = actor_get(other_index);
 
-		if (other->prop_index != NONE && actor->prop_index != NONE &&
-			prop_node_get(actor->prop_index)->prop_index == prop_node_get(other->prop_index)->prop_index &&
+		if (other->prop_ref_index != NONE && actor->prop_ref_index != NONE &&
+			prop_node_get(actor->prop_ref_index)->prop_index == prop_node_get(other->prop_ref_index)->prop_index &&
 			actor_behavior_find_level(other_index, type) != NONE)
 		{
 			result = true;
@@ -326,8 +326,8 @@ struct s_character_weapon_0b
 void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_prop_node_view *node = prop_node_get(actor->prop_index);
-	s_prop_state_view *s_actor_object_observation = prop_node_state(node);
+	s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+	s_prop_state_view *prop_state = prop_node_state(node);
 	s_prop_view_fields *view = prop_node_view(node);
 	long weapon_index = actor_find_active_weapon(actor_index);
 
@@ -342,7 +342,7 @@ void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slo
 		s_path_node_position point = view->last_seen_position;
 		point3f position;
 
-		point.point.z += s_actor_object_observation->sight_point_z - s_actor_object_observation->position.z;
+		point.point.z += prop_state->sight_point_z - prop_state->position.z;
 		path_point_get_world_position(&point, &position);
 		actor->aiming_mode = 3;
 		actor->aiming_direction_type = 3;
@@ -401,7 +401,7 @@ s_slot_handler_2 g_actor_behavior_support_ally =
 	{
 		0xb, 2, 0, -2, 0,
 		actor_behavior_support_ally_priority, actor_behavior_support_ally_evaluate, actor_behavior_support_ally_start, 0, NONE, {0},
-		actor_behavior_release_object, 0, 0, 0, 0, 0, 0
+		actor_behavior_clear_matching_slot_index, 0, 0, 0, 0, 0, 0
 	},
 	0, 0, actor_behavior_support_ally_control
 };

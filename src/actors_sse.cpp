@@ -65,7 +65,7 @@ bool actor_update_bsp_locations(long actor_index)
   point.y = actor->position.y + g_real_math_up3d->j * 0.1f;
   point.z = actor->position.z + g_real_math_up3d->k * 0.1f;
   location_find_for_position(&actor->location, &point);
-  long prop_index = actor_get(*index_reference)->first_prop_index;
+  long prop_ref_index = actor_get(*index_reference)->first_prop_ref_index;
   struct prop_step
   {
    static __forceinline s_prop_node_view *next(long *cursor)
@@ -78,7 +78,7 @@ bool actor_update_bsp_locations(long actor_index)
    }
   };
   s_prop_node_view *prop;
-  while ((prop = prop_step::next(&prop_index)) != NULL)
+  while ((prop = prop_step::next(&prop_ref_index)) != NULL)
   {
    s_actor_object_observation *known_prop = prop_state_get_from_ref((s_prop_datum *)prop);
    s_prop_tracking_view *view = NULL;
@@ -144,7 +144,7 @@ inline s_actor_unit *actor_unit_get(long object_index)
 	return ((s_actor_unit_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* Whether the actor is active and in combat: its state_level is 3 or more, at most 20 seconds of
+/* Whether the actor is active and in combat: its threat_level is 3 or more, at most 20 seconds of
    state_ticks have passed, and it does not run the retreat group (behavior type 0x38). */
 // @retail 0x1e1de0
 bool actor_is_engaged_in_combat(long actor_index)
@@ -152,7 +152,7 @@ bool actor_is_engaged_in_combat(long actor_index)
 	s_actor_datum *actor = actor_datum_get(actor_index);
 	bool result = true;
 
-	if (actor->active && actor->state_level > 2 && actor->state_ticks <= g_game_time_globals->ticks_per_second * 20)
+	if (actor->is_awake && actor->threat_level > 2 && actor->state_ticks <= g_game_time_globals->ticks_per_second * 20)
 	{
 		if (actor_behavior_find_level(actor_index, 0x38) != NONE)
 			result = false;
@@ -175,8 +175,8 @@ void actor_request_death(long actor_index, bool flag, bool keep)
 
 	if (actor->swarm)
 	{
-		if (actor->perception_index != NONE)
-			swarm_creatures_set_object_flag(actor->perception_index, flag);
+		if (actor->swarm_index != NONE)
+			swarm_creatures_set_object_flag(actor->swarm_index, flag);
 	}
 	else
 	{

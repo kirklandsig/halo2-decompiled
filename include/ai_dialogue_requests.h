@@ -26,9 +26,9 @@ struct s_ai_unit_event
 	s_ai_event_payload data;
 };
 
-/* Requests a line for a unit or, if unit_index is NONE, for the squad or group named by unknown.
-   The rules can test unknown2 for details such as the damage type. */
-bool __stdcall vocalization_request(short type, long unit_index, long target_index, long unknown, short unknown2, s_ai_event_payload const *data);
+/* Requests a line for a unit or, if unit_index is NONE, for the squad or group named by ai_index.
+   The rules can test event_detail for details such as the damage type. */
+bool __stdcall vocalization_request(short type, long unit_index, long target_index, long ai_index, short event_detail, s_ai_event_payload const *data);
 
 /* An actor needs a unit to request a line. Type NONE sends data to its clump without speech. */
 bool ai_dialogue_request_actor_line(short type, long actor_index, s_ai_event_payload const *data, long target_index, long unknown);

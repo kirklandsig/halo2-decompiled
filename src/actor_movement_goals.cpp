@@ -176,25 +176,6 @@ done:
     return result;
 }
 
-/* This view starts at goal_type in s_actor_view. */
-struct s_actor_movement_goal
-{
-	short goal_type;
-	bool can_pass_through;
-	byte field_3;
-	real pass_through_speed;
-	real speed_scale;
-	s_path_node_position field_c;
-	long field_1c;
-	real arrival_radius_override;
-	real prop_radius;
-	bool has_pass_direction;
-	bool has_facing_override;
-	byte field_2a[0x38 - 0x2a];
-	long target_object_index;
-	bool is_cover_goal;
-};
-
 inline void actor_movement_goal_reset(s_actor_movement_goal *goal)
 {
 	goal->goal_type = 0;
@@ -228,16 +209,14 @@ bool __stdcall actor_hold_position(long actor_index)
 	return actor_plan_path(actor_index, 0);
 }
 
-// Makes a point the goal. target_index is the path sector of the point; without one the goal is cleared
-// unless the actor flies. unknown is the object the actor goes to, and unknown2 lets it pass through the
-// point. A point within 0.1 of the current goal in the same sector keeps the old goal and its options.
+// Ground actors need a sector. A point within 0.1 of the current goal in the same sector keeps its options.
 // @retail 0x1f4460
-bool actor_set_point_goal(long actor_index, s_path_node_position const *point, long target_index, long unknown, bool unknown2)
+bool actor_set_point_goal(long actor_index, s_path_node_position const *point, long sector_index, long target_object_index, bool can_pass_through)
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (!actor->is_flying && target_index == NONE)
+	if (!actor->is_flying && sector_index == NONE)
 	{
 		actor_reset_movement_goal(actor_index);
 		result = false;
@@ -245,7 +224,7 @@ bool actor_set_point_goal(long actor_index, s_path_node_position const *point, l
 	else
 	{
 		actor_claim_firing_position(actor_index, g_firing_position_none);
-		if (actor->goal_type == 2 && actor->goal_sector_index == target_index &&
+		if (actor->goal_type == 2 && actor->goal_sector_index == sector_index &&
 			!(path_point_distance_squared(point, &actor->goal_target) > 0.1f * 0.1f))
 		{
 			if (actor->can_update_path && !actor->has_attempted_path_search)
@@ -256,10 +235,10 @@ bool actor_set_point_goal(long actor_index, s_path_node_position const *point, l
 			actor_reset_movement_goal(actor_index);
 			actor_movement_goal_reset((s_actor_movement_goal *)&actor->goal_type);
 			actor->goal_type = 2;
-			actor->can_pass_through = unknown2;
+			actor->can_pass_through = can_pass_through;
 			actor->goal_target = *point;
-			actor->goal_sector_index = target_index;
-			actor->target_object_index = unknown;
+			actor->goal_sector_index = sector_index;
+			actor->target_object_index = target_object_index;
 			if (actor->is_flying)
 				actor->flight_steering_mode = 0;
 			result = actor_plan_path(actor_index, 0);
@@ -268,10 +247,9 @@ bool actor_set_point_goal(long actor_index, s_path_node_position const *point, l
 	return result;
 }
 
-// Makes a point the goal that the actor reaches directly, without a path sector. target_index is the object
-// it goes to or NONE, and unknown lets it pass through the point.
+// Sets a direct point goal without a path sector.
 // @retail 0x1f45c0
-bool actor_set_direct_point_goal(long actor_index, s_path_node_position const *point, long target_index, bool unknown)
+bool actor_set_direct_point_goal(long actor_index, s_path_node_position const *point, long target_object_index, bool can_pass_through)
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
@@ -286,10 +264,10 @@ bool actor_set_direct_point_goal(long actor_index, s_path_node_position const *p
 		actor_reset_movement_goal(actor_index);
 		actor_movement_goal_reset((s_actor_movement_goal *)&actor->goal_type);
 		actor->goal_type = 3;
-		actor->can_pass_through = unknown;
+		actor->can_pass_through = can_pass_through;
 		actor->goal_target = *point;
 		actor->goal_sector_index = NONE;
-		actor->target_object_index = target_index;
+		actor->target_object_index = target_object_index;
 		actor->flight_steering_mode = 0;
 		result = actor_plan_path(actor_index, 0);
 	}
@@ -297,9 +275,9 @@ bool actor_set_direct_point_goal(long actor_index, s_path_node_position const *p
 }
 
 // Makes a firing position the goal, of type 4, 5 or 6. scratch is a path search already made for this
-// actor, or NULL to make a new one. unknown lets the actor pass through the position.
+// actor, or NULL to make a new one.
 // @retail 0x1f46f0
-bool __stdcall actor_set_firing_position_goal(long actor_index, short type, s_reference reference, byte *scratch, bool unknown)
+bool __stdcall actor_set_firing_position_goal(long actor_index, short type, s_reference reference, byte *scratch, bool can_pass_through)
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
@@ -322,7 +300,7 @@ bool __stdcall actor_set_firing_position_goal(long actor_index, short type, s_re
 		*(s_reference *)&actor->goal_target = reference;
 		*((byte *)actor + 0x4bc) = false;
 		actor->has_evaded = false;
-		actor->can_pass_through = unknown;
+		actor->can_pass_through = can_pass_through;
 		result = actor_plan_path(actor_index, (long)scratch);
 	}
 	return result;
@@ -374,7 +352,7 @@ static inline byte stopping_object_get_movement_type(s_stopping_object *object)
    Flying bipeds and vehicles in steering mode 3 use their own speed and acceleration limits.
    Others use fixed limits. Vehicles in other modes count as stationary. */
 // @retail 0x1f40b0
-void actor_estimate_braking_travel(long actor_index, real *stopping_distance, real *round_trip_distance)
+void actor_estimate_braking_travel(long actor_index, real *stopping_distance, real *accelerate_and_stop_distance)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	real maximum_speed = 2.5f;
@@ -421,32 +399,32 @@ void actor_estimate_braking_travel(long actor_index, real *stopping_distance, re
 
 	if (stopping_distance)
 		*stopping_distance = speed * speed / (deceleration * 2.0f);
-	if (round_trip_distance)
+	if (accelerate_and_stop_distance)
 	{
 		if (speed > maximum_speed)
 			maximum_speed = speed;
-		*round_trip_distance = (maximum_speed * maximum_speed - speed * speed) / (acceleration * 2.0f) +
+		*accelerate_and_stop_distance = (maximum_speed * maximum_speed - speed * speed) / (acceleration * 2.0f) +
 			maximum_speed * maximum_speed / (deceleration * 2.0f);
 	}
 }
 
 // Rebuilds a prop goal beyond the requested distance. Flyers track the torso, while ground actors
-// also reset on a path sector or output change. Reset clears the pass-through flag set from unknown.
+// also reset on a path sector or output change. Reset clears the pass-through flag.
 // The result of planning determines whether the actor marks the prop unreachable.
 // @retail 0x1f4810
-bool __stdcall actor_set_prop_goal(long actor_index, long prop_index, real distance, bool unknown)
+bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real distance, bool can_pass_through)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	/* The volatile writes to reset match the original's code. */
 	bool reset = false;
 
 	actor_claim_firing_position(actor_index, g_firing_position_none);
-	actor->can_pass_through = unknown;
-	if (actor->goal_type == 7 && *(long *)&actor->goal_target == prop_index && actor->prop_radius == distance)
+	actor->can_pass_through = can_pass_through;
+	if (actor->goal_type == 7 && *(long *)&actor->goal_target == prop_ref_index && actor->prop_radius == distance)
 	{
 		real separation = 0.0f;
-		s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)prop_node_get(prop_index));
-		prop_update_path_location(prop_index);
+		s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)prop_node_get(prop_ref_index));
+		prop_update_path_location(prop_ref_index);
 		if (actor->is_flying)
 			separation = path_point_world_distance(&((s_actor_moving *)actor)->destination, &state->torso_marker_point);
 		else
@@ -466,18 +444,18 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_index, real dista
 		*(bool volatile *)&reset = true;
 	if (reset)
 	{
-		s_prop_node_view *node = prop_node_get(prop_index);
+		s_prop_node_view *node = prop_node_get(prop_ref_index);
 		s_prop_state_view *state = prop_node_state(node);
 		actor_reset_movement_goal(actor_index);
 		actor_movement_goal_reset((s_actor_movement_goal *)&actor->goal_type);
 		actor->goal_type = 7;
-		*(long *)&actor->goal_target = prop_index;
+		*(long *)&actor->goal_target = prop_ref_index;
 		actor->prop_radius = distance;
 		actor->target_object_index = state->vehicle_index != NONE ? state->vehicle_index : node->object_index;
 		if (actor->is_flying)
 			actor->flight_steering_mode = 0;
 	}
 	bool result = actor_plan_path(actor_index, 0);
-	prop_mark_unreachable(prop_index, actor_index, !result);
+	prop_mark_unreachable(prop_ref_index, actor_index, !result);
 	return result;
 }

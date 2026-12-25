@@ -20,9 +20,10 @@
 #include "vocalization_selection.h"
 #include "character_tag_accessors.h"
 #include "actor_behavior_target_search.h"
-#include "actor_character_variants.h"
+#include "actor_styles.h"
 #include "actor_threat_assessment.h"
 #include "actor_behavior_follow_leader.h"
+#include "squads.h"
 #include "fullscreen_passes.h"
 #include "firing_position_geometry.h"
 #include "pathfinding_surfaces.h"
@@ -91,33 +92,6 @@ struct s_actor_firing_view
 	byte unknown3ac[0x888 - 0x3ac];
 };
 
-/* In g_squads, zone_index selects the squad's orders in the scenario. */
-struct s_squad_firing_view
-{
-	byte unknown00[0x2a];
-	short zone_index;
-	byte unknown2c[0x80 - 0x2c];
-	long leader_index;
-	byte unknown84[0x98 - 0x84];
-};
-
-/* The orders of a squad, in the scenario. Flag 0x10 makes the squad follow its leader, as does 0x20 when
-   there is a linked squad. */
-struct s_firing_zone_view
-{
-	byte unknown00[0x24];
-	dword flags;
-	byte unknown28[0x4e - 0x28];
-	short linked_squad_index;
-	byte unknown50[0x7c - 0x50];
-};
-
-struct s_scenario_zone_view
-{
-	byte unknown000[0x244];
-	s_firing_zone_view *zones;
-};
-
 struct s_unit_team_view
 {
 	byte unknown000[0x138];
@@ -168,7 +142,7 @@ struct s_unit_actor_view
 	long actor_index;
 };
 
-/* What actor_get_character_variant returns. weapon_range_override is 0 or the number of a range setting plus
+/* What actor_get_style returns. weapon_range_override is 0 or the number of a range setting plus
    1, and takes the place of default_index. */
 struct s_firing_style_view
 {
@@ -222,7 +196,7 @@ void __stdcall firing_position_apply_common_scores(
 			}
 		}
 
-		if (context->checks_hazards)
+		if (context->checks_hazard_clearance)
 		{
 			vector3f segment;
 			vector3f offset;
@@ -336,7 +310,7 @@ void __stdcall firing_position_apply_common_scores(
 		if (position->is_valid)
 		{
 			// Every usage flag must be preferred. A position with no flags also qualifies.
-			if (context->scores_position_flags &&
+			if (context->uses_flag_bonus &&
 				(context->preferred_flags & position->definition->usage_flags) == position->definition->usage_flags)
 			{
 				position->score += 4.f;
@@ -348,7 +322,7 @@ void __stdcall firing_position_apply_common_scores(
 		}
 	}
 
-	if (context->favors_forward_movement)
+	if (context->prefers_forward_positions)
 	{
 		s_slot_object_view *object;
 
@@ -468,7 +442,7 @@ void __stdcall firing_position_score_cover_edges(
 	short count,
 	s_firing_position_candidate *positions)
 {
-	if (!context->uses_direct_target_direction)
+	if (!context->needs_direct_target_direction)
 	{
 		return;
 	}
@@ -607,8 +581,8 @@ void __stdcall firing_position_score_search_area(
 	short count,
 	s_firing_position_candidate *positions)
 {
-	long prop_index = NONE;
-	short cached_sector = NONE;
+	long prop_ref_index = NONE;
+	short cached_zone_index = NONE;
 	short cached_area = NONE;
 	bool cached_result = false;
 	bool use_normal = false;
@@ -616,25 +590,25 @@ void __stdcall firing_position_score_search_area(
 
 	if (context->has_preferred_direction && length_sq3f(&context->preferred_direction) > 0.f)
 	{
-		use_normal = context->uses_direct_target_direction;
-		use_facing = context->uses_target_path_direction;
+		use_normal = context->needs_direct_target_direction;
+		use_facing = context->needs_target_path_direction;
 	}
 
 	if (context->checks_visited_areas)
 	{
-		prop_index = context->search_prop_index;
+		prop_ref_index = context->search_prop_ref_index;
 	}
 
 	for (short i = 0; i < count; i++)
 	{
 		s_firing_position_candidate *position = &positions[i];
 
-		if (prop_index != NONE)
+		if (prop_ref_index != NONE)
 		{
-			short sector = position->reference.block_or_type;
+			short zone_index = position->reference.block_or_type;
 			bool blocked = true;
 
-			if (!(sector & 0x8000))
+			if (!(zone_index & 0x8000))
 			{
 				short area = NONE;
 				s_reference reference = position->reference;
@@ -644,10 +618,10 @@ void __stdcall firing_position_score_search_area(
 					area = result->area_index;
 				}
 
-				if (sector != cached_sector || area != cached_area)
+				if (zone_index != cached_zone_index || area != cached_area)
 				{
-					cached_result = prop_search_has_visited_area(prop_node_get(prop_index)->prop_index, sector, area);
-					cached_sector = sector;
+					cached_result = prop_search_has_visited_area(prop_node_get(prop_ref_index)->prop_index, zone_index, area);
+					cached_zone_index = zone_index;
 					cached_area = area;
 				}
 				blocked = cached_result;
@@ -775,7 +749,7 @@ void __stdcall firing_position_weight_alignment(
 	short count,
 	s_firing_position_candidate *positions)
 {
-	if (context->has_point && context->uses_target_path_direction && context->has_preferred_direction)
+	if (context->has_point && context->needs_target_path_direction && context->has_preferred_direction)
 	{
 		for (short i = 0; i < count; i++)
 		{
@@ -793,12 +767,12 @@ void __stdcall firing_position_weight_alignment(
 static inline real firing_position_travel_bonus(s_firing_position_search_context const *context, s_firing_position_candidate const *position)
 {
 	real value = 0.f;
-	if (context->range08 > position->approach_length)
+	if (context->minimum_travel_distance > position->approach_length)
 		return value;
-	if (context->range08 * 2.f > position->approach_length)
-		value = (position->approach_length - context->range08) / context->range08 * 8.f;
-	else if (context->range18 > position->approach_length)
-		value = (context->range18 - position->approach_length) * 8.f / (context->range18 - context->range08 * 2.f);
+	if (context->minimum_travel_distance * 2.f > position->approach_length)
+		value = (position->approach_length - context->minimum_travel_distance) / context->minimum_travel_distance * 8.f;
+	else if (context->travel_score_range > position->approach_length)
+		value = (context->travel_score_range - position->approach_length) * 8.f / (context->travel_score_range - context->minimum_travel_distance * 2.f);
 	return value;
 }
 
@@ -823,13 +797,13 @@ void __stdcall firing_position_score_reposition_distance(
 			{
 				real distance_value;
 
-				if (context->range0c * context->range0c > position->target_distance_squared)
+				if (context->minimum_target_distance * context->minimum_target_distance > position->target_distance_squared)
 				{
 					distance_value = 0.f;
 				}
-				else if (context->range10 * context->range10 > position->target_distance_squared)
+				else if (context->preferred_target_distance * context->preferred_target_distance > position->target_distance_squared)
 				{
-					distance_value = (real)((sqrt(position->target_distance_squared) - context->range0c) * 10.f / (context->range10 - context->range0c));
+					distance_value = (real)((sqrt(position->target_distance_squared) - context->minimum_target_distance) * 10.f / (context->preferred_target_distance - context->minimum_target_distance));
 				}
 				else
 				{
@@ -1011,7 +985,7 @@ void __stdcall firing_position_score_weapon_range(
 		}
 	}
 
-	s_firing_style_view *style = (s_firing_style_view *)actor_get_character_variant(actor_index);
+	s_firing_style_view *style = (s_firing_style_view *)actor_get_style(actor_index);
 	real maximum_range = weapon->default_maximum_range;
 	real minimum_range = weapon->default_minimum_range;
 
@@ -1056,9 +1030,9 @@ void __stdcall firing_position_score_weapon_range(
 			{
 				real margin;
 
-				if (!(minimum_range > context->minimum_target_distance))
+				if (!(minimum_range > context->character_minimum_range))
 				{
-					minimum_range = context->minimum_target_distance;
+					minimum_range = context->character_minimum_range;
 				}
 				margin = maximum_range - distance;
 				if (minimum_range > 0.f && margin > distance - minimum_range)
@@ -1143,7 +1117,7 @@ void __stdcall firing_position_score_squad_spacing(
 	short i;
 	bool scored = false;
 
-	if (context->favors_forward_movement)
+	if (context->prefers_forward_positions)
 	{
 		return;
 	}
@@ -1194,22 +1168,22 @@ void __stdcall firing_position_score_squad_spacing(
 
 	if (actor->squad_index != NONE)
 	{
-		s_squad_firing_view *squad = (s_squad_firing_view *)(g_squads->data + (actor->squad_index & 0xffff) * sizeof(s_squad_firing_view));
-		s_firing_zone_view *zone = squad->zone_index != NONE ? &((s_scenario_zone_view *)g_scenario)->zones[squad->zone_index] : NULL;
+		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & 0xffff) * sizeof(s_squad_datum));
+		s_scenario_order_follow_view *order = squad->order_index != NONE ? &((s_scenario_follow_orders_view *)g_scenario)->orders[squad->order_index] : NULL;
 
-		if (zone && ((zone->flags & 0x10) || ((zone->flags & 0x20) && zone->linked_squad_index != NONE)) &&
-			squad->leader_index != NONE &&
-			!game_is_team_hostile(actor->team, object_get(squad->leader_index)->team))
+		if (order && ((order->flags & 0x10) || ((order->flags & 0x20) && order->linked_squad_index != NONE)) &&
+			squad->target_object_index != NONE &&
+			!game_is_team_hostile(actor->team, object_get(squad->target_object_index)->team))
 		{
-			long leader_index = squad->leader_index;
+			long leader_object_index = squad->target_object_index;
 			real inner_squared;
 			real outer_squared;
 			point3f origin;
 
-			actor_follow_squared_distances(actor_index, leader_index, &inner_squared, &outer_squared);
+			actor_follow_squared_distances(actor_index, leader_object_index, &inner_squared, &outer_squared);
 			real inner = (real)sqrt((double)inner_squared);
 			real outer = (real)sqrt((double)outer_squared);
-			object_get_world_position(leader_index, &origin);
+			object_get_world_position(leader_object_index, &origin);
 			for (i = 0; i < count; i++)
 			{
 				s_firing_position_geometry *geometry = &positions[i].geometry;
@@ -1241,9 +1215,9 @@ void __stdcall firing_position_score_squad_spacing(
 		{
 			s_firing_position_candidate *position = &positions[i];
 			s_firing_position_geometry *geometry = &position->geometry;
-			short behind_cover = 0;
-			short exposed = 0;
-			short moving = 0;
+			short player_line_risk = 0;
+			short ally_line_risk = 0;
+			short behind_ally_risk = 0;
 
 			if (!position->is_valid)
 			{
@@ -1267,27 +1241,27 @@ void __stdcall firing_position_score_squad_spacing(
 					}
 					if (context->lines[j].type == 0)
 					{
-						if (exposed <= result)
+						if (ally_line_risk <= result)
 						{
-							exposed = result;
+							ally_line_risk = result;
 						}
 					}
 					else if (context->lines[j].type == 1)
 					{
-						if (behind_cover <= result)
+						if (player_line_risk <= result)
 						{
-							behind_cover = result;
+							player_line_risk = result;
 						}
 					}
 
 					// Only a clear firing line gets a second test for standing behind the ally
 					// as seen from the target.
-					if (result == 0 && context->uses_direct_target_direction)
+					if (result == 0 && context->needs_direct_target_direction)
 					{
 						result = ai_rate_firing_line_proximity(&context->lines[j].point, &geometry->direct_target_direction, &geometry->position, NULL, 0);
-						if (moving <= result)
+						if (behind_ally_risk <= result)
 						{
-							moving = result;
+							behind_ally_risk = result;
 						}
 					}
 				}
@@ -1295,8 +1269,8 @@ void __stdcall firing_position_score_squad_spacing(
 
 			// Avoiding players' lines takes priority over actors' lines for the first 10 points.
 			// The second test is worth up to 6 more.
-			positions[i].score += behind_cover >= 2 ? 0.f : behind_cover >= 1 ? 1.5f : exposed >= 2 ? 4.f : exposed >= 1 ? 6.5f : 10.f;
-			positions[i].score += moving >= 2 ? 0.f : moving >= 1 ? 3.f : 6.f;
+			positions[i].score += player_line_risk >= 2 ? 0.f : player_line_risk >= 1 ? 1.5f : ally_line_risk >= 2 ? 4.f : ally_line_risk >= 1 ? 6.5f : 10.f;
+			positions[i].score += behind_ally_risk >= 2 ? 0.f : behind_ally_risk >= 1 ? 3.f : 6.f;
 
 			// Without a leader bonus, characters that stay near allies earn 10 within 3 horizontal
 			// units of the nearest firing line origin, falling to zero at 15.
@@ -1343,8 +1317,8 @@ bool __stdcall firing_position_score_access(long actor_index, s_firing_position_
 	s_actor_view *actor = firing_position_get_actor(actor_index);
 
 	if (context->uses_flight_paths ||
-		(context->flies_to_perches && (!position || position->is_perch)) ||
-		(context->flies_to_nonlanding_points && (!position || position->skips_landing)))
+		(context->checks_perch_flight && (!position || position->is_perch)) ||
+		(context->can_fly_without_landing && (!position || position->skips_landing)))
 	{
 		if (!position)
 		{
@@ -1685,12 +1659,11 @@ bool __stdcall firing_position_score_combat_visibility(
 	return position->is_valid;
 }
 
-// Applies the first table of rules. a is the actor, b the number of candidates and position the first of
-// them.
+// Applies the first table of rules to the candidate array.
 // @retail 0x260060
 void firing_position_score_candidates(
-	long a,
-	short b,
+	long actor_index,
+	short candidate_count,
 	s_firing_position_search_context *context,
 	s_firing_position_candidate *position)
 {
@@ -1698,15 +1671,15 @@ void firing_position_score_candidates(
 	{
 		if ((1 << context->type) & e->flags)
 		{
-			e->proc(a, context, b, position);
+			e->proc(actor_index, context, candidate_count, position);
 		}
 	}
 }
 
-// Applies the second table of rules to one candidate, up to the first rule that rejects it. a is the actor.
+// Applies the second table to one candidate until a rule rejects it.
 // @retail 0x2600a0
 bool firing_position_finalize_candidate(
-	long a,
+	long actor_index,
 	s_firing_position_search_context *context,
 	s_firing_position_candidate *position)
 {
@@ -1716,7 +1689,7 @@ bool firing_position_finalize_candidate(
 	{
 		if ((1 << context->type) & e->flags)
 		{
-			result = e->proc(a, context, position);
+			result = e->proc(actor_index, context, position);
 		}
 	}
 

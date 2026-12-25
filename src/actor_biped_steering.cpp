@@ -137,8 +137,7 @@ struct s_unit_action_state
 	s_unit_action_state(short state) : value(state) {}
 };
 
-/* The actor's pending jump (has_pending_jump and what follows it in s_actor_view). The two distances become
-   the horizontal and the vertical speed of the jump. */
+/* The actor's pending jump starts at has_pending_jump in s_actor_view. */
 struct s_actor_path_jump
 {
 	bool pending;
@@ -146,8 +145,8 @@ struct s_actor_path_jump
 	bool has_direction;
 	byte unknown03;
 	point2f direction;
-	real minimum_distance;
-	real maximum_distance;
+	real horizontal_jump_speed;
+	real vertical_jump_speed;
 };
 
 /* The actions of a unit, which start at the offset stored at its +0x346. value is the pose mode. */
@@ -271,7 +270,7 @@ struct s_movement_actor
 		{
 			byte unknown4a8[0x4ac - 0x4a8];
 			short goal_type;
-			bool should_pass_through;
+			bool can_pass_through;
 			byte unknown4af[0x4c0 - 0x4af];
 		} move;
 		byte unknown4c0[0x4f8 - 0x4c0];
@@ -321,12 +320,12 @@ struct s_movement_actor
 		struct
 		{
 			byte unknown61c[0x620 - 0x61c];
-			short fire_delay_ticks;
+			short fire_inhibit_ticks;
 			bool has_jump_velocity;
 			byte unknown623;
 			real jump_direction_x;
 			byte unknown628[0x62c - 0x628];
-			real horizontal_jump_speed;
+			real launch_horizontal_speed;
 			struct
 			{
 				byte unknown630[0x634 - 0x630];
@@ -388,13 +387,13 @@ static inline bool movement_actor_unit_busy(s_movement_actor const *actor)
 }
 
 /* Prepares a jump in a direction, with the same speed forward and up. */
-static inline void actor_path_jump_pending(s_actor_path_jump *jump, point2f const *direction, real distance)
+static inline void actor_path_jump_pending(s_actor_path_jump *jump, point2f const *direction, real speed)
 {
 	jump->pending = true;
 	jump->has_direction = true;
 	jump->direction = *direction;
-	jump->minimum_distance = distance;
-	jump->maximum_distance = distance;
+	jump->horizontal_jump_speed = speed;
+	jump->vertical_jump_speed = speed;
 }
 
 /* The same as normalize3d, with the squares in locals of their own to match the original's code. */
@@ -608,7 +607,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 	{
 		actor->control.animation.flags.can_look_freely = true;
 		actor->control.movement.state.is_moving = false;
-		actor->control.leap.fire_delay_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 2.0f);
+		actor->control.leap.fire_inhibit_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 2.0f);
 
 		bool play = true;
 		bool valid = true;
@@ -841,7 +840,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		real stopping;
 		real round_trip;
 		actor_estimate_braking_travel(actor_index, &stopping, &round_trip);
-		if (!actor->orders.move.should_pass_through && stopping > distance)
+		if (!actor->orders.move.can_pass_through && stopping > distance)
 		{
 			if (distance > round_trip + 0.05f && stopping > round_trip)
 			{
@@ -1181,7 +1180,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		{
 			actor->control.leap.has_jump_velocity = true;
 			*(point2f *)&actor->control.leap.jump_direction_x = actor->orders.jump.direction;
-			*(point2f *)&actor->control.leap.horizontal_jump_speed = *(point2f const *)&actor->orders.jump.minimum_distance;
+			*(point2f *)&actor->control.leap.launch_horizontal_speed = *(point2f const *)&actor->orders.jump.horizontal_jump_speed;
 		}
 	}
 }

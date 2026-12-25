@@ -70,16 +70,16 @@ s_slot_handler_0 g_actor_behavior_choose_weapon = {0x7b, 0, 0x7ff, -2, 0, actor_
 short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->prop_index != NONE && actor->firing_state != 2)
+	if (actor->prop_ref_index != NONE && actor->firing_state != 2)
 	{
 		s_unit_record *unit = (s_unit_record *)object_get(actor->unit_index);
-		s_prop_datum *target = prop_ref_get(actor->prop_index);
+		s_prop_datum *target = prop_ref_get(actor->prop_ref_index);
 		s_actor_object_observation *target_state = prop_state_get_from_ref(target);
 		byte *first_settings = NULL;
 		byte *third_settings = NULL;
 		byte *second_settings = NULL;
 		short current_slot = unit->current_weapon_index;
-		bool is_strong_target = target_state->vehicle_index != NONE || prop_has_strong_actor(actor->prop_index);
+		bool is_strong_target = target_state->vehicle_index != NONE || prop_has_strong_actor(actor->prop_ref_index);
 		point3f const *target_position = &target_state->position;
 		real x_offset = target_position->x - actor->position.x;
 		real y_offset = target_position->y - actor->position.y;

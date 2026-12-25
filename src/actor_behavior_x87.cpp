@@ -79,7 +79,7 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 		else if (*(short const volatile *)&result != 2)
 			state->child_active = true;
 	}
-	if (result != 0 && actor->perception_index != NONE)
+	if (result != 0 && actor->swarm_index != NONE)
 	{
 		actor->swarm_order_type = 7;
 		actor->swarm_target_index = NONE;
@@ -154,9 +154,9 @@ void __stdcall actor_behavior_81_update48(long actor_index, long unused)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_node_view *prop = prop_node_get(actor->prop_index);
+		s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
 
 		if (prop->state >= 1 && prop->state <= 2)
 		{

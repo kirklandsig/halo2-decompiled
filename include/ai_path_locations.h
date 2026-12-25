@@ -21,6 +21,6 @@ void __fastcall path_get_target_location(long object_index, s_location_target_vi
 
 /* For reference states 1 and 2, refresh from the object unless an airborne biped or creature in physics
    mode 1 prevents a ground update and a cached location exists. */
-void __stdcall prop_update_path_location(long prop_index);
+void __stdcall prop_update_path_location(long prop_ref_index);
 
 #endif
