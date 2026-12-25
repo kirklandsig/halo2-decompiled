@@ -7,13 +7,14 @@ A keyframed body supplies no transform here. For the others a set bit protects a
 already has a transform. The function copies the body transform into an unmarked node, adds the
 offset to its height and marks it.
 
-The first linked node serves as the body's reference. A descendant of that node waits for the
-hierarchy pass. For a different node outside that subtree, the body matrix also needs the child
-frame. The game concatenates that frame after adding the vertical offset. It records the move in
-a local set of eight words as well as the caller's set. Word `node >> 5` holds bit `node & 31`.
+The first linked node serves as the body's reference. The body skips descendants of that node.
+For a node outside that subtree the game also applies the child frame.
 
-A second pass deals with the hierarchy. It restores unmarked ancestors below the root and
-updates the relative poses. A body can therefore drive a descendant even when physics supplies
-no new transform for its parent.
+A local set of eight words marks each moved node and its ancestors. Word `node >> 5` holds bit
+`node & 31`. If any node moves, a second pass restores missing ancestors below the root from
+the default pose. It saves relative poses when storage exists.
+
+`object_nodes_build_from_pose` builds remaining descendants from their parents. The machine
+branch of `object_update_after_physics` skips that step.
 
 [havok_components.cpp](../../src/havok_components.cpp) · [object_memory_and_update.cpp](../../src/object_memory_and_update.cpp) · [object_transforms.cpp](../../src/object_transforms.cpp)

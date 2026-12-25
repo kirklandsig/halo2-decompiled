@@ -346,7 +346,7 @@ bool __stdcall weather_layer_draw(void *context);
 /* Updates exposure when available and draws the requested bloom and lens flares. */
 void __stdcall screen_effects_draw(bool draw_lens_flares, bool draw_bloom);
 
-/* Draws a screen quad with up to three bitmaps blended as the request says, or with a set of four colors. */
+/* Draws a quad with up to three bitmaps. With no record or first bitmap, the shader definition stays unchanged. */
 void __stdcall interface_quad_draw(void const *request, void const *vertices);
 
 /* Sets the bitmap, blend mode, transform and pixel shader for drawing a contrail ribbon. */

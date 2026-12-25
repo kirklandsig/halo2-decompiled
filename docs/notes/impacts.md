@@ -13,6 +13,8 @@ test for two bipeds changes the behaviour.
 
 Other objects and ragdoll bipeds need speed strictly above the limit. For a biped with byte
 `0x34b` clear, a face-on contact also needs enough approach speed. A glancing contact can pass
-on speed alone. A successful test records the speed less the reduction.
+on speed alone. A successful test passes the speed less the reduction to the recorder. The
+recorder multiplies it by the geometric mean of the two restitution values. It keeps the
+larger speed when impacts come less than 0.35 seconds apart.
 
-[havok_contact_impact.cpp](../../src/havok_contact_impact.cpp) · [havok_contact_speed_limiter.cpp](../../src/havok_contact_speed_limiter.cpp)
+[havok_components.cpp](../../src/havok_components.cpp) · [havok_contact_impact.cpp](../../src/havok_contact_impact.cpp) · [havok_contact_speed_limiter.cpp](../../src/havok_contact_speed_limiter.cpp)

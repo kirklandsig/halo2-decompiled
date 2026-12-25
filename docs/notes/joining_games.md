@@ -16,6 +16,8 @@ zero, the decoder leaves the old address value in place.
 | Secure address | 1 presence bit, then 32 if present |
 | Join type | 2 |
 
+The record holds 16 players. The decoder uses the count as read.
+
 The added one lets zero stand for `NONE`. Only type 2 continues. Average, maximum and minimum
 level take seven bits each. The four 32-bit fields follow in the order `address0`, `address1`,
 `address3`, `address2`. A presence bit precedes an optional 96-bit identifier. Absence clears
@@ -30,8 +32,9 @@ agreement on the proposed host. Bits beyond the peer count invalidate either mas
 
 ## Clock messages
 
-`time_synchronize_encode` starts with the session ID and a one-bit type. A type 0 request writes
-the current tick count. The comparison callback `time_synchronize_clear` sets all four
-timestamps to `NONE` and returns true.
+`time_synchronize_encode` starts with the session ID and a one-bit type. A type 0 request
+writes the current tick count. A type 1 reply carries the peer send time, the host receive
+time and the current session time. The comparison callback `time_synchronize_clear` sets all
+four timestamps to `NONE` and returns true.
 
 [join_and_election_messages.cpp](../../src/join_and_election_messages.cpp)

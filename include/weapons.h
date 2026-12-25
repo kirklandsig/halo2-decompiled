@@ -166,7 +166,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index);
 
 void __stdcall weapon_fire_pending_barrels(long weapon_index);
 
-/* Makes the projectiles of the shots that wait in the active weapons, after the objects have updated. */
+/* Fires pending shots from awake weapons after object updates. */
 void __fastcall weapons_fire_pending_shots();
 
 extern s_weapon_type_definition_view g_object_type_weapon;

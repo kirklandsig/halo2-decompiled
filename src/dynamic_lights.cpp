@@ -1297,7 +1297,7 @@ struct s_object_globals;
 
 // An object function or a lifetime curve blends the light's colors and intensity. Otherwise it uses
 // the second colors and intensity, with scale still controlling the radius blend. Root unit camouflage
-// dims both colors unless definition bit 0x80 is set. A lit light needs positive radius and some color.
+// dims both colors unless definition bit 0x80 is set. A lit light needs flag 1, positive radius and some color.
 // @retail 0xc0c80
 void __stdcall light_update_color_and_intensity(long light_index)
 {

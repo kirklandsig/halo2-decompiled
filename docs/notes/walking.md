@@ -9,10 +9,15 @@ Weaving swings the direction from side to side and tests the route through the s
 goal the actor brakes unless it intends to pass through. Half throttle takes precedence over
 braking.
 
-Entering the destination sector can satisfy a jump point. For an obstacle of type 1 the actor
-looks ahead twice the distance to the centre projected along the path. A leap marker can supply
-the destination. A pending jump waits for an uninterruptible animation to finish. Request `0x30`
-prepares the jump when needed. Type 6 ends on a perch and records the ground normal and position
-for four seconds.
+Entering the destination sector can satisfy a jump point. For a nearby type 1 obstacle the
+actor measures how far ahead the centre lies along the path. It aims to land twice that far
+ahead. For type 4 a leap marker can supply the destination.
 
-[actor_biped_steering.cpp](../../src/actor_biped_steering.cpp)
+On a type 6 path entry a grounded actor probes the landing site when it plans a jump. If the
+probe finds ground, the actor saves the perch position and normal for up to four seconds.
+
+An actor in the air or in a vehicle clears `has_jump_velocity` and skips the pending jump
+check. A pending jump waits for an uninterruptible animation to finish. Request `0x30`
+prepares the jump when needed.
+
+[actor_path_maneuvers.cpp](../../src/actor_path_maneuvers.cpp) · [actor_biped_steering.cpp](../../src/actor_biped_steering.cpp)

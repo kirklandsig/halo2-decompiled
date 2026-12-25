@@ -1582,8 +1582,8 @@ void network_observer_channel_probe_failed(s_network_observer *observer, long in
 long network_observer_channel_get_received_rate(s_network_observer *observer, long index);
 
 // A result of 0 means the peer received more bits per second at an acceptable delay.
-// A result of 1 rolls back the trial, including one too short to measure. A result of 2
-// means the delay grew enough to warrant a budget cut.
+// A result of 1 undoes the trial. Repeated failures against the baseline can also cut the budget.
+// A result of 2 means the delay grew enough to warrant a budget cut.
 // @retail 0x7a1c0
 long network_observer_channel_judge_probe(s_network_observer *observer, long index)
 {

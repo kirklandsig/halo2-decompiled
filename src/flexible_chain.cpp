@@ -30,7 +30,7 @@ struct s_chain_node
 };
 
 // An antenna. It has a node for each segment of its definition and one for the tip. A fixed one, with fewer
-// than two segments, does not swing. idle_ticks counts the ticks since antenna_catch_up was called for it.
+// than two segments, does not swing. idle_ticks counts frame updates with positive elapsed game time since antenna_catch_up.
 struct s_chain_record
 {
 	short salt;
@@ -190,7 +190,7 @@ void __stdcall antenna_chain_release(long index)
 	record_pool_release(g_antennas, index);
 }
 
-// Resets the idle counter of a swinging antenna. If more than five ticks have passed since the last
+// Resets the idle counter of a swinging antenna. If more than five frame updates have passed since the last
 // reset, the antenna first catches up with three steps of a twentieth of a second each.
 // @retail 0x116010
 void __stdcall antenna_catch_up(long unused, long index)
@@ -225,8 +225,8 @@ void __stdcall antenna_queue_draw(short mode, long index)
 	}
 }
 
-// Moves every antenna on by the elapsed time, at most a fifteenth of a second. One that antenna_catch_up has
-// not marked for five ticks stands still.
+// Advances a swinging antenna by at most a fifteenth of a second per frame update.
+// The fifth update without antenna_catch_up skips the step.
 // @retail 0x1160c0
 void __stdcall antennas_chains_advance_all(real dt)
 {
