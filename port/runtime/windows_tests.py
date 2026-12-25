@@ -62,7 +62,7 @@ JOYPAD_MAPS = "\n".join([
     "03000000341200000300000000000000,Pad,a:b2,b:b2,platform:Linux,",
     "0300000034120000030000000000680c,Pad,a:b2,b:b2,platform:Windows,",
     "03000000341200000300000000000000,Pad,a:b2,b:b2,platform:Windows,hint:!PORT_TEST_NO_SUCH_HINT:=1,",
-    "030000004c050000e60c000000000000,DualSense,a:b2,b:b1,platform:Windows,"])
+    "030000004c050000e60c000000000000,DualSense,a:b2,b:b1,lefttrigger:+a0~,righttrigger:-a0~,platform:Windows,"])
 # lines that take a PlayStation pad and a Switch Pro Controller to the joystick reader
 DUALSENSE_MAP = ("030000004c050000e60c000000000000,DualSense,a:b1,b:b2,x:b0,y:b3,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,"
                  "back:b8,start:b9,leftstick:b10,rightstick:b11,leftshoulder:b4,rightshoulder:b5,leftx:a0,lefty:a1,rightx:a2,"
@@ -101,6 +101,7 @@ RUNS = {
         pads("such pads beside one that plays", "others-playing"),
         # (a line of the player's takes a pad with reports of its own to the joystick reader)
         pads("pads read by a list of their buttons", "joypads", HALO2_PORT_GAMEPAD_MAP=DUALSENSE_MAP + "\n" + SWITCH_MAP),
+        pads("a mapped pad returning during a search", "joypads-search", HALO2_PORT_GAMEPAD_MAP=DUALSENSE_MAP + "\n" + SWITCH_MAP),
         pads("one pad that Windows shows twice", "joypads-twin", HALO2_PORT_GAMEPAD_MAP=DUALSENSE_MAP),
         pads("pads of other makers with a PlayStation pad's form", "joypads-form"),
         pads("pads whose triggers are buttons", "joypads-sticks"),
@@ -117,6 +118,7 @@ RUNS = {
         pads("a PlayStation pad's motor stop at a crash", "playstation-crash"),
         pads("the wireless adapter for a PlayStation 4 pad", "playstation-adapter"),
         pads("a pad that keeps what it is sent", "playstation-busy"),
+        pads("a stop while a pad is being opened", "switch-open"),
         pads("Switch Pro Controllers", "switch"),
         pads("Switch Pro Controllers that do not do as they are told", "switch-silent"),
         pads("a Switch Pro Controller's motor stop at the end", "switch-end"),

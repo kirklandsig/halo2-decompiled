@@ -49,6 +49,7 @@ struct fake_joypad
 	volatile unsigned long axis[6]; /* X, Y, Z, R, U, V, from 0 to 65535 */
 	volatile unsigned long buttons;
 	volatile unsigned long direction;
+	volatile long checking; /* pause the search while another pad goes */
 	volatile long state_calls;
 };
 
@@ -63,6 +64,7 @@ struct fake_report_pad
 	volatile long opened, closed, reads;
 	volatile long wireless;         /* it has no cable: longer reports, a checksum */
 	volatile long own_form;         /* it sends the maker's own form (a wireless one from its first motor report on) */
+	volatile long sound_lookups;    /* the system was asked to read a sound report as buttons */
 	volatile long sound_only;       /* a PlayStation 4 pad's report that has no buttons in it */
 	volatile long refuses;          /* it takes no motor report */
 	volatile long out_kept;         /* another program lets nobody write to it */
@@ -86,6 +88,8 @@ struct fake_switch_pad
 	/* set by the test */
 	volatile long here;
 	volatile long wireless;        /* it has no cable: short reports at first, each for a change */
+	volatile long opening;         /* hold a read open in the system, then refuse it */
+	volatile long reject;          /* answer this order once without doing it */
 	volatile long mute;            /* it answers nothing */
 	volatile long out_kept;        /* another program lets nobody write to it */
 	volatile long quiet;           /* it is out of reach: nothing comes from it, and nobody has said that it is gone */

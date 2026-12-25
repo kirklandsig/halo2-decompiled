@@ -225,7 +225,6 @@ static void port_joy_read_files(void)
 	if (port_joy_file)
 		return;
 	port_joy_file = port_joy_file_text("HALO2_PORT_GAMEPAD_MAP_FILE");
-	port_joy_other_file = port_joy_file_text("SDL_GAMECONTROLLERCONFIG_FILE");
 	if (lines)
 		port_map_tell("HALO2_PORT_GAMEPAD_MAP", lines, strlen(lines), "Windows");
 	if (*port_joy_file)
@@ -241,10 +240,17 @@ static const char *port_joy_find(unsigned long model, size_t *length, int *chose
 	if (!fields)
 		fields = port_joy_text_map(port_joy_file, model, length);
 	*chosen = fields != NULL;
+	/* A pad with its own reader needs only the player's choice. Probing
+	   its shape here would load the system joystick calls too soon. */
+	if (*chosen || port_host_report_pad(model))
+		return fields;
+	fields = port_joy_text_map(port_setting("SDL_GAMECONTROLLERCONFIG"), model, length);
 	if (!fields)
-		fields = port_joy_text_map(port_setting("SDL_GAMECONTROLLERCONFIG"), model, length);
-	if (!fields)
+	{
+		if (!port_joy_other_file)
+			port_joy_other_file = port_joy_file_text("SDL_GAMECONTROLLERCONFIG_FILE");
 		fields = port_joy_text_map(port_joy_other_file, model, length);
+	}
 	if (!fields && (fields = port_joy_own_map(model)) != NULL)
 		*length = strlen(fields);
 	return fields;
@@ -279,7 +285,7 @@ static const char *port_joy_map(unsigned long model, size_t *length, int *chosen
 		if (!port_joy_kept_elsewhere(model))
 		{
 			fields = port_joy_find(model, length, chosen);
-			known = fields != NULL; /* (one that rests may still show what it is) */
+			known = fields != NULL || port_host_report_pad(model); /* (one that rests may still show what it is) */
 		}
 		if (known)
 		{
@@ -572,13 +578,17 @@ int port_joypad_read(const struct port_joypad *pad, struct port_winpad_state *st
 			unsigned long raw = now.axis[pad->axis[bind->number]];
 			raw = raw < least ? least : raw > most ? most : raw;
 			value = (long)((unsigned long long)(raw - least) * 65535 / (most - least)) - 32768;
-			if (bind->turned)
-				value = ~value;
 			if (bind->half)
 			{
-				value = bind->half < 0 ? ~value : value;
-				value = value < 0 ? 0 : value;
+				if (bind->half < 0)
+					value = ~value;
+				if (value < 0)
+					continue; /* the other half stays at rest */
+				if (bind->turned)
+					value = 32767 - value;
 			}
+			else if (bind->turned)
+				value = ~value;
 			down = value > (bind->half ? 16383 : 0);
 		}
 		else

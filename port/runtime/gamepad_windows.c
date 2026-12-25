@@ -44,19 +44,15 @@
    X and Y.
 
    Reading. The library has no events: it gives a gamepad's state when
-   asked. The backend asks at two moments. Just before the game's
-   XInputGetState copies a port's state (input.c calls the backend then),
-   so the game reads the gamepad as it is at that moment, with nothing
-   added to the time between a button and the game. And from threads of
-   its own: every 8 ms for the gamepads plugged in, so that in a picture
+   asked. Even a plugged-in gamepad can take a while to answer. Only the
+   backend's threads ask, so the game reads the last sample without waiting.
+   Plugged-in gamepads are read every 8 ms, so that in a picture
    that takes longer than the console's a press is known at the moments the
    console would have read it (port_gamepad_device), and one that is
-   unplugged is taken out of its port even when the game is not reading it;
-   and once a second for the numbers with no gamepad, or four times for one
-   that had a gamepad, whose player is asked to put it back (the library is
-   slow to answer for those, so the game's thread never asks). The two have
-   a thread each: with one thread
-   for both, the plugged-in gamepads were not read while the library took
+   unplugged is taken out of its port even when the game is not reading it.
+   A separate thread asks once a second for the empty numbers, or four times
+   for one that had a gamepad, whose player is asked to put it back. With
+   one thread for both, the gamepads were not read while the library took
    its time over an empty number or over motor speeds, and of 20 presses of
    50 ms 6 or 7 went unseen with a library that took 100 ms.
 
@@ -68,9 +64,8 @@
    game has changed them (the game's speeds and the library's are both 0 to
    65535), never from the game's thread, since the library may wait for the
    device. A gamepad's motors are stopped when it is plugged in, and
-   port_gamepad_stop_rumble (host_input.h) stops them all before it
-   returns: Windows may leave a gamepad's motors running after the program
-   that started them has ended.
+   at exit the runtime stops them all before it returns. Windows may leave
+   a gamepad's motors running after the program that started them has ended.
 
    The library presents some pads only. PlayStation pads, the Switch Pro
    Controller and the Joy-Con are read by their own reports
@@ -170,9 +165,7 @@ struct port_winpad
 };
 
 static struct port_winpad port_winpads[PORT_WINPAD_ALL];
-/* the table's lock: held while a gamepad is read, by the reading thread and
-   by the game's thread (never while the library is asked about an empty
-   number or sent motor speeds, which may both take a while) */
+/* The table's lock. Neither the frame nor the window thread needs it. */
 static pthread_mutex_t port_winpad_lock = PTHREAD_MUTEX_INITIALIZER;
 /* one sender of motor speeds at a time, so the last speeds asked for are
    the last sent */
@@ -336,28 +329,10 @@ static void port_winpad_read(int number)
 	}
 }
 
-/* input.c calls this just before the game's XInputGetState copies a
-   port's state */
-static void PORT_HOST_CALL port_winpad_before_read(int port)
-{
-	int number;
-	pthread_mutex_lock(&port_winpad_lock);
-	for (number = 0; number < PORT_WINPAD_ALL; number++)
-	{
-		if (port_winpads[number].port == port)
-		{
-			port_winpad_read(number);
-			break;
-		}
-	}
-	pthread_mutex_unlock(&port_winpad_lock);
-}
-
 /* ---- rumble ---- */
 
 /* sends every plugged-in gamepad the motor speeds the game last asked
-   for, when they are not the ones last sent; also input.c's call for
-   port_gamepad_stop_rumble */
+   for, when they are not the ones last sent */
 static void PORT_HOST_CALL port_winpad_send_rumble(void)
 {
 	int number;
@@ -387,6 +362,14 @@ static void PORT_HOST_CALL port_winpad_send_rumble(void)
 			__atomic_store_n(&pad->sent, pair, __ATOMIC_RELAXED);
 	}
 	pthread_mutex_unlock(&port_winpad_send_lock);
+}
+
+/* The worker picks up a change of focus on its next pass. Only at
+   exit must the caller itself see the motors stopped. */
+static void PORT_HOST_CALL port_winpad_finish(void)
+{
+	if (port_gamepad_ending())
+		port_winpad_send_rumble();
 }
 
 /* every motor off at once, for the start-up's ways out that run no
@@ -424,11 +407,11 @@ static void port_winpad_search(int lost_only)
 	{
 		struct port_winpad *pad = &port_winpads[number];
 		struct port_winpad_state state;
-		int plugged_in;
+		int skip, playing;
 		pthread_mutex_lock(&port_winpad_lock);
-		plugged_in = pad->port >= 0 || pad->waits;
+		skip = pad->port >= 0 || pad->waits || (lost_only && pad->last_port < 0);
 		pthread_mutex_unlock(&port_winpad_lock);
-		if (plugged_in || (lost_only && pad->last_port < 0))
+		if (skip)
 			continue;
 		/* without the lock: the library may take a while to say no */
 		memset(&state, 0, sizeof(state));
@@ -447,21 +430,40 @@ static void port_winpad_search(int lost_only)
 		pthread_mutex_lock(&port_winpad_lock);
 		port_winpad_found(number, &state);
 		port_winpad_newest = port_winpad_milliseconds();
-		plugged_in = pad->port >= 0;
+		playing = pad->port >= 0;
 		pthread_mutex_unlock(&port_winpad_lock);
-		if (plugged_in)
+		if (playing)
 			port_report_pads_beside(1, port_winpad_newest);
 	}
 }
 
-/* the same for the pads of another kind: MODELS are those Windows has and
+/* A mapped pad's old place (its number may have changed), then an
+   unused place, then any free one. Table locked until it is filled. */
+static int port_winpad_place(const struct port_joypad *joypad)
+{
+	int number, free_one = -1, best = 0;
+	for (number = PORT_WINPAD_COUNT; number < PORT_WINPAD_ALL; number++)
+	{
+		const struct port_winpad *pad = &port_winpads[number];
+		const int fits = pad->port >= 0 || pad->waits ? 0 : pad->last_port < 0 ? 2 :
+			pad->joypad.model != joypad->model ? 1 : pad->joypad.id != joypad->id ? 3 : 4;
+		if (fits > best)
+		{
+			best = fits;
+			free_one = number;
+		}
+	}
+	return free_one;
+}
+
+/* The search for the pads of another kind: MODELS are those Windows has and
    the library does not present */
 static void port_winpad_search_others(const unsigned long *models, int count)
 {
 	static unsigned long before[PORT_HOST_PADS];
 	static int count_before;
 	void *library = port_winpad_named ? port_winpad_library : NULL;
-	unsigned id;
+	unsigned id, occupied = 0;
 	int number, i, wanted = 0;
 	if (count != count_before || memcmp(models, before, (size_t)count * sizeof(models[0])) != 0)
 	{
@@ -471,40 +473,34 @@ static void port_winpad_search_others(const unsigned long *models, int count)
 	}
 	for (i = 0; i < count; i++)
 		wanted += port_joypad_mapped(models[i]);
+	/* Count and skip the same pads, even if one goes in mid-search. */
+	pthread_mutex_lock(&port_winpad_lock);
 	for (number = PORT_WINPAD_COUNT; number < PORT_WINPAD_ALL; number++)
-		wanted -= port_winpads[number].port >= 0 || port_winpads[number].waits;
+		if (port_winpads[number].port >= 0 || port_winpads[number].waits)
+		{
+			occupied |= 1u << port_winpads[number].joypad.id;
+			wanted--;
+		}
+	pthread_mutex_unlock(&port_winpad_lock);
 	/* (the numbers are asked about only while a pad is still to be found) */
 	for (id = 0; id < PORT_JOYPAD_IDS && wanted > 0; id++)
 	{
 		struct port_joypad joypad;
 		struct port_winpad_state state;
-		int free_one = -1, best = 0;
-		for (number = PORT_WINPAD_COUNT; number < PORT_WINPAD_ALL; number++)
-			if ((port_winpads[number].port >= 0 || port_winpads[number].waits) && port_winpads[number].joypad.id == id)
-				break;
-		if (number < PORT_WINPAD_ALL || !port_joypad_open(library, id, models, count, &joypad, &state))
+		if ((occupied >> id & 1) || !port_joypad_open(library, id, models, count, &joypad, &state))
 			continue;
-		/* the place it had (its number may be another one now), else one that
-		   nobody had, else any */
-		for (number = PORT_WINPAD_COUNT; number < PORT_WINPAD_ALL; number++)
-		{
-			const struct port_winpad *pad = &port_winpads[number];
-			const int fits = pad->port >= 0 || pad->waits ? 0 : pad->last_port < 0 ? 2 :
-				pad->joypad.model != joypad.model ? 1 : pad->joypad.id != id ? 3 : 4;
-			if (fits > best)
-			{
-				best = fits;
-				free_one = number;
-			}
-		}
-		if (free_one < 0)
-			break;
 		pthread_mutex_lock(&port_winpad_lock);
-		if (port_winpads[free_one].joypad.model != joypad.model)
-			port_winpads[free_one].last_port = -1;
-		port_winpads[free_one].joypad = joypad;
-		port_winpad_found(free_one, &state);
+		number = port_winpad_place(&joypad);
+		if (number >= 0)
+		{
+			if (port_winpads[number].joypad.model != joypad.model)
+				port_winpads[number].last_port = -1;
+			port_winpads[number].joypad = joypad;
+			port_winpad_found(number, &state);
+		}
 		pthread_mutex_unlock(&port_winpad_lock);
+		if (number < 0)
+			break;
 		wanted--;
 	}
 }
@@ -615,7 +611,7 @@ static void port_winpad_step(void)
 	nanosleep(&step, NULL);
 }
 
-static void port_winpad_read_all(void)
+void port_winpad_read_all(void)
 {
 	int number;
 	pthread_mutex_lock(&port_winpad_lock);
@@ -625,8 +621,7 @@ static void port_winpad_read_all(void)
 	pthread_mutex_unlock(&port_winpad_lock);
 }
 
-/* the thread that reads the plugged-in gamepads, and does nothing the
-   library may take its time over */
+/* the thread that reads the plugged-in gamepads */
 static void *port_winpad_read_thread(void *unused)
 {
 	(void)unused;
@@ -648,7 +643,7 @@ static void *port_winpad_thread(void *unused)
 	(void)unused;
 	__atomic_store_n(&port_winpad_set, (port_winpad_set_call)GetProcAddress(port_winpad_library,
 		"XInputSetState"), __ATOMIC_RELEASE);
-	port_gamepad_backend_calls(port_winpad_before_read, port_winpad_send_rumble);
+	port_gamepad_backend_calls(NULL, port_winpad_finish);
 	/* Start the optional reader only once its search thread exists. */
 	if (pthread_attr_init(&attributes) == 0)
 	{

@@ -88,10 +88,6 @@ static int port_pspad_read_own(const struct port_report_pad *pad, const unsigned
 	int i;
 	if (report[0] != (five ? 0x31 : 0x11) || got < 13)
 		return 0;
-	/* (a report that has only sound in it: the first bit of its second byte
-	   is clear) */
-	if (!five && !(report[1] & 0x80))
-		return 0;
 	for (i = 0; i < 4; i++)
 		values[i] = at[i];
 	values[4] = at[five ? 4 : 7];
@@ -109,6 +105,9 @@ static int port_pspad_read(struct port_report_pad *pad, const unsigned char *rep
 	unsigned long values[7], count, own, i;
 	unsigned short pressed[32];
 	unsigned down = 0;
+	/* A sound-only report has no controls in either form. */
+	if (!port_pspad_is_five(pad) && report[0] == 0x11 && got >= 2 && !(report[1] & 0x80))
+		return PORT_REPORT_NOTHING;
 	if (port_pspad_read_own(pad, report, got, values, &own))
 	{
 		for (i = 0; i < 12; i++)
@@ -201,6 +200,7 @@ const struct port_report_kind port_playstation_kind = {
 	.held_ms = 2000,
 	.stops = 0,
 	.steady = {0x31, 0x11},
+	.short_report = 0x01,
 };
 
 #endif

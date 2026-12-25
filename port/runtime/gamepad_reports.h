@@ -74,10 +74,12 @@ struct port_report_kind
 	unsigned long (*leave)(struct port_report_pad *pad, unsigned char *report);
 	/* NULL, or which half of a gamepad this one is. Asked once a report of it was read */
 	enum port_report_half (*half)(const struct port_report_pad *pad);
-	/* the numbers of the reports that come many times a second whether or not
-	   anything has changed, and NULL or what is to be done once they have stopped */
+	/* Reports sent many times a second, and the short form a pad can
+	   return to after losing power. */
 	unsigned char steady[2];
-	void (*silent)(struct port_report_pad *pad);
+	unsigned char short_report; /* comes on a change, as after a power cycle */
+	/* Called on falling silent and on waking, with the sender and reader locked. */
+	void (*restart)(struct port_report_pad *pad);
 };
 
 struct port_report_pad
@@ -106,12 +108,15 @@ struct port_report_pad
 	unsigned long model;
 	void *file, *told;
 	unsigned long length;     /* the longest input report's, with its number */
-	unsigned heard;          /* when its last steady report came, in milliseconds, or 0 */
+	/* The turn lock covers a report and the check for silence. */
+	unsigned heard;          /* last steady report in milliseconds, 0 for short reports */
+	int silent;              /* waiting for a report or a restart */
 	struct port_report_state last;
 	/* a half's: which one it is, once a report of it was read, its other half,
 	   and its own share of the state (gamepad_reports.c, "a gamepad in two halves") */
 	enum port_report_half half;
 	struct port_report_pad *other_half;
+	struct port_report_pad *last_half; /* kept like last_port while the path stays the same */
 	struct port_report_state share;
 	/* the sending side: the sending lock's, but for the length */
 	unsigned long out_length; /* the longest output report's */
@@ -120,8 +125,7 @@ struct port_report_pad
 	long long sent_at;
 	int stops;                /* a stop is to be sent so many times more */
 	int ended;                /* it has had its last report: the program ends, or the pad is gone */
-	int silent;               /* its steady reports have stopped, */
-	long long looked_at;      /* by the last look */
+	long long looked_at;      /* last check for silence */
 	int waits;                /* the pad has not taken the last report yet, */
 	int waits_motors;         /* one for its motors, */
 	unsigned sent_before;     /* and before it the speeds were these */

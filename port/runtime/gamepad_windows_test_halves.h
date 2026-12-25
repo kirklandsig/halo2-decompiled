@@ -143,7 +143,7 @@ static void check_more_pairs()
 	port_gamepad_stop_rumble();
 	bool right = true;
 	for (int half = FAKE_HALF_LEFT; half < FAKE_GRIP_SIDE; half++)
-		right = right && g_switch_pads[half].wrong == 0 && g_switch_pads[half].left_step == 0;
+		right = right && switch_motors_reach(half, 0, 0) && g_switch_pads[half].wrong == 0;
 	TEST_CHECK("port_gamepad_stop_rumble", "stops them all, and nothing that a half was sent was wrong", right);
 	XInputClose(first);
 	XInputClose(second);
@@ -177,13 +177,52 @@ static void check_silent_halves()
 	TEST_CHECK("XInputGetState", "with each key and nothing held", pad && halves_buttons(pad, FAKE_HALF_LEFT, FAKE_HALF_RIGHT_2));
 	if (pad)
 		XInputClose(pad);
+	/* A power cycle on the same handle brings back only short reports. */
+	far.quiet = 1;
+	const bool asleep = changes_are(0, 1);
+	far.full = far.motors_on = far.lamps = 0;
+	far.keys[0] = 4;
+	far.quiet = 0;
+	TEST_CHECK("XGetDeviceChanges", "a half back in its short form gets full reports, motors and lamps again",
+		asleep && changes_are(1, 0) && switch_lamps_reach(FAKE_HALF_RIGHT_2, 1) && far.full && far.motors_on && far.wrong == 0);
 	grip.mute = 1;
 	grip.full = 0;
 	const bool gone = changes_are(0, 4);
 	grip.greeted = grip.stays = grip.asked = 0;
+	put_measures(grip.makers, grip.makers + 9, switch_player);
+	grip.place[2] = switch_player[2][1];
+	grip.place[3] = switch_player[3][1];
 	grip.mute = 0;
 	TEST_CHECK("XGetDeviceChanges", "a half taken out of the grip goes too, and the next one there is greeted and plays", gone && changes_are(4, 0) &&
 		half_was_asked(FAKE_GRIP_SIDE, 5) && grip.greeted == 2);
+	pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("XInputGetState", "the new half has its own stick centre", pad && read_state(pad) && sticks_are(0, 0, 0, 0));
+	if (pad)
+		XInputClose(pad);
+}
+
+/* Both pairs go. The right half of the second comes back first, then
+   the left of the first. They wait for their own halves. */
+static void check_returning_pairs()
+{
+	for (int i = FAKE_HALF_LEFT; i < FAKE_GRIP_SIDE; i++)
+		switch_pad_out(i);
+	const bool gone = changes_are(0, 3);
+	half_in(FAKE_HALF_RIGHT, 2);
+	half_in(FAKE_HALF_LEFT, 1);
+	TEST_CHECK("XGetDeviceChanges", "halves from different pairs wait", gone && nothing_changes(2200) &&
+		g_switch_pads[FAKE_HALF_RIGHT].full && g_switch_pads[FAKE_HALF_LEFT].full);
+	half_in(FAKE_HALF_LEFT_2, 1);
+	TEST_CHECK("XGetDeviceChanges", "the second pair plays in its own port", changes_are(2, 0) && switch_lamps_reach(FAKE_HALF_RIGHT, 3));
+	half_in(FAKE_HALF_RIGHT_2, 2);
+	TEST_CHECK("XGetDeviceChanges", "and the first in its own", changes_are(1, 0) && switch_lamps_reach(FAKE_HALF_RIGHT_2, 1));
+	switch_pad_out(FAKE_HALF_RIGHT);
+	switch_pad_out(FAKE_HALF_LEFT);
+	const bool apart = changes_are(0, 3);
+	switch_keys(FAKE_HALF_LEFT_2, 0x400000);
+	const bool waits = nothing_changes(200);
+	switch_keys(FAKE_HALF_RIGHT_2, 0x40);
+	TEST_CHECK("XGetDeviceChanges", "L and R together join two that played with others", apart && waits && changes_are(2, 0));
 }
 
 /* "halves": halves without a cable: one alone, two as one gamepad, one that
@@ -200,6 +239,7 @@ static int run_halves(const char *, void *library)
 	XInputClose(pad);
 	check_more_pairs();
 	check_silent_halves();
+	check_returning_pairs();
 	return test_done();
 }
 
@@ -219,9 +259,11 @@ static int run_halves_grip(const char *, void *library)
 	TEST_CHECK("WriteFile", "a half in the grip is greeted and asked which one it is", waits && half_was_asked(FAKE_GRIP_SIDE_2, 5) &&
 		g_switch_pads[FAKE_GRIP_SIDE_2].greeted == 2 && g_switch_pads[FAKE_GRIP_SIDE_2].stays == 1);
 	TEST_CHECK("WriteFile", "the empty side is greeted on", empty.writes >= 4 && empty.asked == 0 && empty.wrong == 0);
+	empty.reject = 0x02;
 	empty.sits = 2;
 	empty.mute = 0;
-	TEST_CHECK("XGetDeviceChanges", "as soon as a right half sits there the two play", changes_are(1, 0) && half_was_asked(FAKE_GRIP_SIDE, 5));
+	TEST_CHECK("XGetDeviceChanges", "a refused question about the half is asked again and the two play",
+		changes_are(1, 0) && half_was_asked(FAKE_GRIP_SIDE, 6));
 	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
 	TEST_CHECK("XInputGetState", "with every key and both sticks", pad && halves_buttons(pad, FAKE_GRIP_SIDE_2, FAKE_GRIP_SIDE) &&
 		halves_sticks(pad, FAKE_GRIP_SIDE_2, FAKE_GRIP_SIDE));

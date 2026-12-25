@@ -393,7 +393,7 @@ static int port_switch_read(struct port_report_pad *pad, const unsigned char *re
 		return PORT_REPORT_UNREADABLE;
 	if (got < 13)
 		return PORT_REPORT_UNREADABLE;
-	if (report[0] == 0x21 && got >= 15)
+	if (report[0] == 0x21 && got >= 15 && (report[13] & 0x80))
 		port_switch_answer(pad, report[14], report + 15, got - 15);
 	else if (report[0] != 0x21)
 	{
@@ -436,15 +436,16 @@ static int port_switch_read(struct port_report_pad *pad, const unsigned char *re
 
 /* on a cable a pad that has fallen silent is greeted again: another half may
    sit in the grip by now. (Its reports are numbered on, since it may be the
-   same one.) Without a cable it still knows what it was told */
-static void port_switch_silent(struct port_report_pad *pad)
+   same one.) Without a cable it needs starting again only if it comes
+   back with short reports */
+static void port_switch_restart(struct port_report_pad *pad)
 {
 	const unsigned char turn = pad->begun.turn;
-	if (!port_switch_cable(pad))
+	if (port_switch_cable(pad) ? !pad->silent : pad->heard != 0)
 		return;
 	memset(&pad->begun, 0, sizeof(pad->begun));
 	pad->begun.turn = turn;
-	__atomic_store_n(&pad->heard, 0, __ATOMIC_RELEASE);
+	pad->heard = 0;
 }
 
 static unsigned long port_switch_motors(struct port_report_pad *pad, unsigned speeds, unsigned char *report)
@@ -474,7 +475,8 @@ const struct port_report_kind port_switch_kind = {
 	.begin = port_switch_begin,
 	.leave = port_switch_leave,
 	.steady = {0x30, 0x31},
-	.silent = port_switch_silent,
+	.short_report = 0x3f,
+	.restart = port_switch_restart,
 };
 
 const struct port_report_kind port_joy_con_kind = {
@@ -486,7 +488,8 @@ const struct port_report_kind port_joy_con_kind = {
 	.begin = port_switch_begin,
 	.leave = port_switch_leave,
 	.steady = {0x30, 0x31},
-	.silent = port_switch_silent,
+	.short_report = 0x3f,
+	.restart = port_switch_restart,
 	.half = port_joy_con_half,
 };
 

@@ -133,6 +133,17 @@ static bool read_state(HANDLE pad)
 	return SUCCEEDED(XInputGetState(pad, &g_state));
 }
 
+/* Step the reader explicitly for checks that move a stick through
+   every position. The game's read itself must never poll a driver. */
+extern "C" void __cdecl port_winpad_read_all(void);
+extern "C" void __cdecl port_report_pads_send(void);
+
+static bool sample_and_read(HANDLE pad)
+{
+	port_winpad_read_all();
+	return read_state(pad);
+}
+
 /* the state last read: the digital buttons, one analog button at a value
    and the others at 0 (index -1: all eight at 0) */
 static bool buttons_are(unsigned short digital, int analog_index, BYTE analog_value)
@@ -333,10 +344,13 @@ static int run_with_others(const char *mode, void *library)
 /* what the stand-in library's slow answers take, in milliseconds: for a
    number with no gamepad, and for motor speeds */
 static volatile long g_slow_empty, g_slow_motors;
+static volatile long g_game_calls;
 
-static void __cdecl slow_library(int motors)
+static void __cdecl slow_library(int call)
 {
-	long wait = motors ? g_slow_motors : g_slow_empty;
+	if (thread_id() == g_main_thread)
+		g_game_calls++;
+	long wait = call == 1 ? g_slow_motors : call == 0 ? g_slow_empty : 0;
 	if (wait)
 		Sleep((DWORD)wait);
 }
@@ -371,7 +385,7 @@ static int taps_kept(HANDLE pad, bool rumbles)
    is pressed for 50 ms between two reads: the next read has it, the one after
    it has not. So with a library that answers at once, with one that takes 100
    ms to say that a number has no gamepad, and with one that takes 100 ms for
-   each motor speed. With quick frames every read is the gamepad as it is, and
+   each motor speed. With quick frames every read gives the latest sample, and
    empty numbers are asked about once a second through it all. Then main returns
    with a motor running and the library slow: the runtime's stop at exit is
    heard, and the program ends with 0 */
@@ -379,12 +393,13 @@ static int run_taps(const char *, void *library)
 {
 	DWORD seen_in, seen_out, start = GetTickCount();
 	static XINPUT_FEEDBACK feedback;
-	typedef void (__cdecl *slow_hook)(int motors);
+	typedef void (__cdecl *slow_hook)(int call);
 	slow_hook *slow = (slow_hook *)GetProcAddress(library, "port_fake_slow_hook");
 	fake_motor_hook *hook = (fake_motor_hook *)GetProcAddress(library, "port_fake_motor_hook");
 	TEST_CHECK("XInitDevices", "the stand-in library has its two hooks", slow != NULL && hook != NULL);
 	if (!slow || !hook)
 		return test_done();
+	g_main_thread = thread_id();
 	*slow = slow_library;
 	g_fake[TAP_NUMBER].plugged_in = 1;
 	XInitDevices(3, g_device_types);
@@ -392,18 +407,31 @@ static int run_taps(const char *, void *library)
 	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
 	TEST_CHECK("XInputOpen", "opens the gamepad's port", seen_in == 1 && pad != NULL);
 
-	/* quick frames: every read is the gamepad as it is at that moment, a
-	   press neither longer nor shorter than it was */
+	/* A driver can stall on any of these calls. Count calls made by
+	   the game itself, even on a PC that answers them at once. */
+	static XINPUT_FEEDBACK running;
+	rumble(pad, 500, 600, &running);
+	const bool runs = motors_reach(TAP_NUMBER, 500, 600);
+	TEST_CHECK("XInputGetState", "the game reads the last sample without calling the driver",
+		read_state(pad) && !g_game_calls);
+	g_game_calls = 0;
+	port_gamepad_away(15);
+	const bool stopped = motors_reach(TAP_NUMBER, 0, 0);
+	port_gamepad_away(0);
+	TEST_CHECK("port_gamepad_away", "the worker stops and restarts the motors on a change of focus",
+		runs && stopped && motors_reach(TAP_NUMBER, 500, 600) && !g_game_calls);
+
+	/* At quick frames every sample lasts until the next one. */
 	bool same = true;
 	for (int i = 0; i < 200; i++)
 	{
 		bool down = i % 7 < 3;
 		set_buttons(TAP_NUMBER, down ? FAKE_START | FAKE_A : 0);
-		same = same && read_state(pad) && (down ? buttons_are(0x10, 0, 0xff) : buttons_are(0, -1, 0));
+		same = same && sample_and_read(pad) && (down ? buttons_are(0x10, 0, 0xff) : buttons_are(0, -1, 0));
 		Sleep(5);
 	}
 	set_buttons(TAP_NUMBER, 0);
-	TEST_CHECK("XInputGetState", "with quick frames every read is the gamepad as it is at that moment", same);
+	TEST_CHECK("XInputGetState", "with quick frames every read gives the latest sample", same);
 
 	/* (a busy host may keep the backend's thread from running for a whole
 	   press: one of the twenty may go) */
@@ -474,11 +502,10 @@ static void check_found_at_start()
 	TEST_CHECK("XInputGetCapabilities", "a gamepad (sub-type 1)",
 		XInputGetCapabilities(g_first, &capabilities) == ERROR_SUCCESS && capabilities.SubType == XINPUT_DEVSUBTYPE_GC_GAMEPAD);
 	TEST_CHECK("XInputGetState", "reads the state the gamepad had when found (a trigger at 77)",
-		read_state(g_first) && buttons_are(0, 6, 77));
+		sample_and_read(g_first) && buttons_are(0, 6, 77));
 }
 
-/* every button alone: read at once, with no wait, so each check also shows
-   that the game reads the gamepad as it is at that moment */
+/* Every button alone, on the first read after the sample. */
 static void check_buttons()
 {
 	static const struct
@@ -500,7 +527,7 @@ static void check_buttons()
 	for (unsigned int i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++)
 	{
 		set_buttons(1, buttons[i].library_bit);
-		if (!read_state(g_first) || !buttons_are(buttons[i].digital, buttons[i].analog, 0xff))
+		if (!sample_and_read(g_first) || !buttons_are(buttons[i].digital, buttons[i].analog, 0xff))
 		{
 			printf("NOTE wrong for %s: digital %04x, analog %d %d %d %d %d %d %d %d\n", buttons[i].name, g_state.Gamepad.wButtons,
 				g_state.Gamepad.bAnalogButtons[0], g_state.Gamepad.bAnalogButtons[1], g_state.Gamepad.bAnalogButtons[2],
@@ -511,12 +538,12 @@ static void check_buttons()
 	}
 	TEST_CHECK("XInputGetState", "each of the 14 buttons alone is the game's bit or analog button, read at once", each_right);
 	set_buttons(1, 0xf3ff);
-	bool all_down = read_state(g_first) && g_state.Gamepad.wButtons == 0xff;
+	bool all_down = sample_and_read(g_first) && g_state.Gamepad.wButtons == 0xff;
 	for (int i = 0; i < 6; i++)
 		all_down = all_down && g_state.Gamepad.bAnalogButtons[i] == 0xff;
 	TEST_CHECK("XInputGetState", "all 14 buttons down together", all_down);
 	set_buttons(1, 0);
-	TEST_CHECK("XInputGetState", "all buttons up again", read_state(g_first) && buttons_are(0, -1, 0));
+	TEST_CHECK("XInputGetState", "all buttons up again", sample_and_read(g_first) && buttons_are(0, -1, 0));
 }
 
 /* triggers (past 30, input.c) and sticks go as they are (up and right positive) */
@@ -529,7 +556,7 @@ static void check_sticks_and_triggers()
 	g_fake[1].right_x = 1234;
 	g_fake[1].right_y = -4321;
 	TEST_CHECK("XInputGetState", "triggers past their rest and sticks as the library gives them",
-		read_state(g_first) && g_state.Gamepad.bAnalogButtons[6] == 31 && g_state.Gamepad.bAnalogButtons[7] == 254 &&
+		sample_and_read(g_first) && g_state.Gamepad.bAnalogButtons[6] == 31 && g_state.Gamepad.bAnalogButtons[7] == 254 &&
 		g_state.Gamepad.sThumbLX == -32768 && g_state.Gamepad.sThumbLY == 32767 &&
 		g_state.Gamepad.sThumbRX == 1234 && g_state.Gamepad.sThumbRY == -4321);
 	/* and so at every place past a trigger's rest: the console's pad has the same numbers */
@@ -542,7 +569,7 @@ static void check_sticks_and_triggers()
 		g_fake[1].right_y = (short)(value ^ -0x5556);
 		g_fake[1].left_trigger = (unsigned char)(value & 0xff);
 		g_fake[1].right_trigger = (unsigned char)(255 - (value & 0xff));
-		every = read_state(g_first) && g_state.Gamepad.sThumbLX == value && g_state.Gamepad.sThumbLY == -1 - value &&
+		every = sample_and_read(g_first) && g_state.Gamepad.sThumbLX == value && g_state.Gamepad.sThumbLY == -1 - value &&
 			g_state.Gamepad.sThumbRX == (short)(value ^ 0x5555) && g_state.Gamepad.sThumbRY == (short)(value ^ -0x5556) &&
 			g_state.Gamepad.bAnalogButtons[6] == trigger_place(value & 0xff) &&
 			g_state.Gamepad.bAnalogButtons[7] == trigger_place(255 - (value & 0xff));
@@ -558,14 +585,14 @@ static void check_sticks_and_triggers()
    about once a second, not at every step */
 static void check_nothing_new()
 {
-	read_state(g_first);
+	sample_and_read(g_first);
 	DWORD changes_before = g_state.port_unknown00;
 	long empty_before = g_fake[2].state_calls, plugged_before = g_fake[1].state_calls;
 	Sleep(2100);
 	long empty_asks = g_fake[2].state_calls - empty_before, plugged_asks = g_fake[1].state_calls - plugged_before;
 	printf("NOTE in 2.1 s: %ld asks for the plugged-in gamepad, %ld for an empty number\n", plugged_asks, empty_asks);
 	TEST_CHECK("XInputGetState", "an unchanged gamepad's state is not passed on again",
-		read_state(g_first) && g_state.port_unknown00 == changes_before);
+		sample_and_read(g_first) && g_state.port_unknown00 == changes_before);
 	TEST_CHECK("XGetDeviceChanges", "a plugged-in gamepad is read often, an empty number about once a second",
 		plugged_asks >= 20 && empty_asks >= 1 && empty_asks <= 4);
 }
@@ -587,12 +614,11 @@ static void check_motors()
 	rumble(g_first, 0xffff, 1, &feedback);
 	TEST_CHECK("XInputSetState", "changed speeds are sent", motors_reach(1, 0xffff, 1));
 
-	/* every motor off, before the call returns */
+	/* The request stops at once. The worker sends it. */
 	port_gamepad_stop_rumble();
 	WORD left = 9, right = 9;
 	port_gamepad_rumble(0, &left, &right);
-	TEST_CHECK("port_gamepad_stop_rumble", "the motors are off when it returns",
-		g_fake[1].motor_left == 0 && g_fake[1].motor_right == 0 && left == 0 && right == 0);
+	TEST_CHECK("port_gamepad_stop_rumble", "stops the motors", left == 0 && right == 0 && motors_reach(1, 0, 0));
 }
 
 /* a second gamepad, plugged in later (the library's number 3): the next free
@@ -609,9 +635,9 @@ static void check_more_gamepads()
 	g_second = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
 	set_buttons(3, FAKE_B);
 	set_buttons(1, FAKE_A);
-	bool second_right = g_second && read_state(g_second) && buttons_are(0, 1, 0xff) && g_state.Gamepad.sThumbRX == 111;
+	bool second_right = g_second && sample_and_read(g_second) && buttons_are(0, 1, 0xff) && g_state.Gamepad.sThumbRX == 111;
 	TEST_CHECK("XInputGetState", "each gamepad has its own state",
-		second_right && read_state(g_first) && buttons_are(0, 0, 0xff) && g_state.Gamepad.sThumbRX == 1234);
+		second_right && sample_and_read(g_first) && buttons_are(0, 0, 0xff) && g_state.Gamepad.sThumbRX == 1234);
 	rumble(g_second, 700, 800, &feedback);
 	TEST_CHECK("XInputSetState", "each gamepad has its own motors",
 		motors_reach(3, 700, 800) && g_fake[1].motor_left == 0 && g_fake[1].motor_right == 0);
@@ -623,11 +649,11 @@ static void check_more_gamepads()
 	g_third = XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL);
 	set_buttons(0, FAKE_X);
 	set_buttons(1, FAKE_X);
-	bool swapped = seen_in == 4 && g_third && read_state(g_third) && buttons_are(0, 3, 0xff);
+	bool swapped = seen_in == 4 && g_third && sample_and_read(g_third) && buttons_are(0, 3, 0xff);
 	set_buttons(0, FAKE_Y);
-	swapped = swapped && read_state(g_third) && buttons_are(0, 2, 0xff);
+	swapped = swapped && sample_and_read(g_third) && buttons_are(0, 2, 0xff);
 	TEST_CHECK("XInputGetState", "HALO2_PORT_GAMEPAD_SWAP_XY=1 swaps X and Y for a gamepad plugged in then, and for no other",
-		swapped && read_state(g_first) && buttons_are(0, 2, 0xff));
+		swapped && sample_and_read(g_first) && buttons_are(0, 2, 0xff));
 }
 
 /* unplugged and plugged in again, until all four ports are taken */
@@ -637,7 +663,7 @@ static void check_unplugged()
 	/* unplugged while the game reads it: the read fails at once, and the
 	   port shows a removal */
 	g_fake[1].plugged_in = 0;
-	TEST_CHECK("XInputGetState", "fails at once when the gamepad is unplugged (not SUCCEEDED)", !read_state(g_first));
+	TEST_CHECK("XInputGetState", "fails on the first sample after unplugging", !sample_and_read(g_first));
 	wait_for_changes(0, 1, 2000, &seen_in, &seen_out);
 	TEST_CHECK("XGetDeviceChanges", "an unplugged gamepad is a removal on its port", seen_out == 1 && seen_in == 0);
 	XInputClose(g_first);
@@ -664,7 +690,7 @@ static void check_unplugged()
 	for (DWORD port = 0; port < 4; port++)
 	{
 		HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL);
-		four = four && pad && read_state(pad);
+		four = four && pad && sample_and_read(pad);
 		if (pad)
 			XInputClose(pad);
 	}
@@ -682,7 +708,7 @@ static void check_ports_kept()
 	for (DWORD port = 0; port < 4; port++)
 	{
 		HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL);
-		if (pad && read_state(pad) && g_state.Gamepad.sThumbRX == 31000)
+		if (pad && sample_and_read(pad) && g_state.Gamepad.sThumbRX == 31000)
 			third_port = port;
 		if (pad)
 			XInputClose(pad);
@@ -741,6 +767,7 @@ static const struct
 	{"joypads", true, run_with_joypads},
 	{"joypads-twin", true, run_with_twins},
 	{"joypads-map", true, run_with_maps},
+	{"joypads-search", true, run_joypad_search},
 	{"joypads-form", true, run_with_forms},
 	{"joypads-sticks", true, run_with_two_sticks},
 	{"playstation", true, run_playstation},
@@ -751,6 +778,7 @@ static const struct
 	{"playstation-adapter", true, run_playstation_adapter},
 	{"playstation-busy", true, run_playstation_busy},
 	{"playstation-crash", true, run_playstation_crash},
+	{"switch-open", true, run_switch_open},
 	{"switch", true, run_switch},
 	{"switch-silent", true, run_switch_silent},
 	{"switch-end", true, run_switch_end},

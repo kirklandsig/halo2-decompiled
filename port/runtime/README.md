@@ -762,15 +762,17 @@ one with the same version goes first, then one with a check of the pad's name. T
 
 `gamepad_windows.c` loads the system's gamepad library as it runs (`xinput1_4.dll`, then `xinput1_3.dll`, then
 `xinput9_1_0.dll`; `HALO2_PORT_GAMEPAD_LIBRARY` names another), since its two calls bear names of the game's
-own. One thread polls library and mapped pads every 8 ms, and the game does at each read. Another looks for new pads
-once a second and for returning ones four times a second, and sends motor speeds.
+own. One thread polls library and mapped pads every 8 ms. The game reads the latest sample without waiting for the
+driver. Another thread looks for new pads once a second and for returning ones four times a second. It sends motor
+speeds even on a change of focus. At exit the runtime sends the stop itself before it returns.
 
 **Pads read by their own reports.** The library leaves out PlayStation 4 and 5 pads, the Switch Pro Controller and the
 Joy-Con. `gamepad_reports.c` reads them, wired or wireless, and drives their motors; `gamepad_playstation.c` and
 `gamepad_nintendo.c` know each kind's reports, in the forms of open drivers. No real pad was tried on Windows. A pad
 takes a port with its first readable report. No report to a pad is waited for, so one out of reach does not hold up
-the others; after three that it refuses or keeps for two seconds it is sent no more. Those that report steadily
-(Nintendo's, and a PlayStation pad in its long form) are out of their port after two silent seconds, until they speak.
+the others. After three refusals the motors are left alone until the pad wakes. A pad sending steady reports
+(Nintendo's full reports or a PlayStation pad's long ones) leaves its port after two silent seconds even if the
+runtime cannot write to it. A Nintendo pad that wakes with short reports is asked for its measures and full reports again.
 
 - **PlayStation.** A wireless pad changes to a longer form with the first motor report from any program, and is read
   in both. The game sends none before its first rumble, and repeats held speeds every two seconds. The PlayStation 4
@@ -779,9 +781,9 @@ the others; after three that it refuses or keeps for two seconds it is sent no m
   for the measures of its sticks and for full reports. A wireless one that does not answer is read by its short
   reports, without measures, and as the program ends each goes back to those. Held speeds are repeated 20 times a
   second. One to four of its lamps show its port, as on a Linux PC; left alone, a wireless one's blink on.
-- **Joy-Con.** A left and a right one play as one gamepad, in the order they come; a half alone waits in no port, which
-  the log says. When one goes, the game sees its gamepad go, and a spare half that waits steps in. The left half has the
-  strong motor. SL and SR do nothing. Each side of the charging grip is asked which half sits there.
+- **Joy-Con.** Windows remembers pairs by device path for this run. A spare half can step in when one goes.
+  To join halves that played with others, hold L and R on them at once. The left half has the strong motor.
+  SL and SR do nothing. Each side of the charging grip is asked which half sits there.
 - **Shown twice.** If an Xbox pad already plays, such a pad waits for a press of its own, unless it had a port before
   and the Xbox pad stayed while it was away. If the Xbox pad comes later, press times and sticks are compared: after
   twelve matching presses at nearly the same delay, at least four with a stick pushed, the Xbox copy takes the port.
