@@ -22,10 +22,11 @@ everyone who did it.
   changes is how readable it is, and each such change has to leave every byte
   as it was.
 - **It proves the original by running it.** The [native port](port/README.md)
-  builds the game from this source for a PC and puts native code in the place
-  of the console's libraries (the Xbox SDK's, the movie player and so on, which
-  are not decompiled). The port is the original game only, as it was on the
-  console: campaign, split screen, system link and films, with nothing added.
+  builds the game from this source for Windows, Linux, the Mac and Android, and
+  puts native code in the place of the console's libraries (the Xbox SDK's, the
+  movie player and so on, which are not decompiled). The port is the original
+  game only, as it was on the console: campaign, split screen, system link and
+  films, with nothing added.
 - **It is for you to build on.** Better graphics, new platforms, mods, online
   play, tools, research: all of that belongs in projects of your own. Fork the
   repository, take what you need under the [license](#license), and tell us
@@ -67,15 +68,19 @@ comes after this one.
 
 ## Play it
 
-There is an early
-[test build for Windows](https://github.com/kirklandsig/halo2-decompiled/issues/2316):
-bring your own Halo 2 for the original Xbox, play, and tell us there how it
-went. On testers' own PCs the campaign runs at a steady 30 pictures a second,
-as many as the console draws, and split screen and system link between two PCs
-work. The [newest one](https://github.com/kirklandsig/halo2-decompiled/releases)
-is of 2026-12-24; put the disc's `bink` folder beside `maps` and the films play
-too. It is a test build: expect faults. On Linux you build the port yourself;
-[port/README.md](port/README.md) says how, and what works today.
+Bring your own Halo 2 for the original Xbox: no download has any of the game's
+files in it. These are test builds, so expect faults.
+
+| System | Download | How far it is |
+| --- | --- | --- |
+| Windows | the newest Windows build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | The most tested. On testers' own PCs the campaign runs at a steady 30 pictures a second, as many as the console draws, and split screen and system link between two PCs work |
+| Mac with Apple Silicon | [Scarlet-Noble's releases](https://github.com/Scarlet-Noble/halo2-decompiled/releases) | Very early. Scarlet-Noble made the [Mac port](port/macos/README.md) and publishes its builds. The first level has been played on one Mac, with sound and a gamepad |
+| Android | the newest Android build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | Very early. Touch controls or a gamepad; so far it has only run in an emulator, so we would love to hear from a real phone |
+| Linux | build it yourself: [port/README.md](port/README.md) says how | What the port is developed on |
+
+Each release page says what the build needs and how to start it. For the films
+the disc's `bink` folder belongs beside `maps`. **Tell us how it went** in
+[the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316).
 
 These are the port's first frames: the game's own menus, drawn on Linux through
 Vulkan (on a software device, off-screen).
@@ -334,10 +339,10 @@ So the work runs in stages:
 
 ## How to help
 
-**Play the test build.** What helps most now is people who try the port on
-their own PC. Take the newest build from
-[the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316)
-and say there how it ran, or
+**Play a test build.** What helps most now is people who try the port on their
+own PC, Mac or phone. Take the newest build for it ([Play it](#play-it)) and say
+in [the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316)
+how it ran, or
 [open a report](https://github.com/kirklandsig/halo2-decompiled/issues/new?template=port-test.yml).
 What matters is any difference from the game on the console.
 
