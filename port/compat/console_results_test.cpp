@@ -1010,7 +1010,7 @@ static void port_test(void)
 #elif PORT_RESULT_TEST == 29
 /* the game's pool of actors and its scenario */
 s_record_pool *g_actors;
-s_scenario_globals *g_scenario;
+s_loaded_scenario *g_scenario;
 
 /* two squads of one encounter, in turn */
 static int port_squad;
@@ -1213,7 +1213,7 @@ static void port_test(void)
 static s_record_pool port_threads, port_nodes;
 s_record_pool *g_hs_expression_nodes = &port_nodes;
 static byte port_scenario[0x240];
-s_scenario_globals *g_scenario = (s_scenario_globals *)port_scenario;
+s_loaded_scenario *g_scenario = (s_loaded_scenario *)port_scenario;
 static s_hs_script port_script;
 static s_hs_builtin_signature port_definition;
 static byte port_thread_memory[sizeof(s_hs_thread)];

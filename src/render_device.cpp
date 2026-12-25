@@ -90,7 +90,7 @@
 #include "xbox_texture_cache_update.h"
 #include "render_light_setup.h"
 #include "sprite_strip.h"
-#include "scenario_interpolators.h"
+#include "scenario_value_interpolation.h"
 #include "tag_function.h"
 #include "color_conversion.h"
 #include "quad_vertex_copy.h"
@@ -6376,7 +6376,7 @@ PRIVATE __forceinline void draw_filter_entries()
 
 // Updates exposure and draws additive lens flares after the scenario screen effects.
 // @retail 0x13870
-void __stdcall screen_effects_draw(bool draw_lens_flares, bool draw_bloom)
+void __stdcall screen_effects_draw(bool show_lens_flares, bool draw_bloom)
 {
     g_render_shader_state_dirty = true;
     shader_state_reset((s_render_reset_state *)g_reset_storage.data);
@@ -6407,7 +6407,7 @@ void __stdcall screen_effects_draw(bool draw_lens_flares, bool draw_bloom)
         }
     }
     draw_filter_entries();
-    if (draw_lens_flares) lens_flares_render_additive();
+    if (show_lens_flares) lens_flares_render_additive();
 }
 
 
@@ -7024,7 +7024,7 @@ void render_queues_build(long mode)
     visible_entries_queue_marked_parts(group, mask, 0x1f);
     if (!group)
     {
-        if (g_game_globals->game_type != 3)
+        if (g_current_game->game_type != 3)
         {
             effects_submit_visible_parts();
             particle_systems_queue_for_view(false);
@@ -7280,7 +7280,7 @@ void render_view_draw_scene(bool skip_effects)
         render_view_passes(1, 1, false, 0, 0, 0, 0.0f);
         return;
     }
-    bool draw_lens_flares = !skip_effects && g_frame_parameters.mode != 6;
+    bool show_lens_flares = !skip_effects && g_frame_parameters.mode != 6;
     bool draw_bloom = !skip_effects && g_frame_parameters.mode != 7 && render_view_is_full_screen();
     if (!frame_mode_omits_screen_effects() && !skip_effects && effect && effect->is_depth_blur_active &&
         effect->depth_split_distance > 0.0f && render_view_is_full_screen() && render_target_is_available(18))
@@ -7290,7 +7290,7 @@ void render_view_draw_scene(bool skip_effects)
         render_view_passes(1, 1, false, draw_bloom, 2, 2, effect->depth_split_distance);
         render_filter_depth_of_field(effect->near_blur_strength, effect->far_blur_strength, effect->depth_split_distance);
     }
-    else render_view_passes(1, 1, draw_lens_flares, draw_bloom, 0, 0, 0.0f);
+    else render_view_passes(1, 1, show_lens_flares, draw_bloom, 0, 0, 0.0f);
 }
 #pragma inline_depth(255)
 

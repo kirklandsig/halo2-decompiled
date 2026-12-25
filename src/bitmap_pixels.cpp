@@ -425,7 +425,7 @@ dword bitmap_decode_pixel(void const *pixels, short format, long index)
 	}
 }
 
-#include "s3tc_color.h"
+#include "compressed_block_color.h"
 struct S3TCBlockRGB;
 struct S3TCBlockRGBA_explicit;
 bool g_bitmap_pixel_read_out_of_bounds;

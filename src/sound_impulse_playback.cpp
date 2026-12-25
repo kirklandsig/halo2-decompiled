@@ -49,7 +49,7 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 			s_impulse_sound_slot *slot = &g_object_looping_sound_globals->slots[slot_index];
 			if (duration)
 			{
-				*duration = sound_permutation_reference_duration(tag_index, &slot->permutation);
+				*duration = sound_permutation_choice_duration(tag_index, &slot->permutation);
 			}
 			s_sound_tag *tag = (s_sound_tag *)g_tag_instances[tag_index & 0xffff].bytes;
 			s_sound_bounds_spatialization_view *playback_bounds = &((s_sound_globals_view *)g_sound_globals_definition)->playback_bounds[tag->playback_bounds_index];

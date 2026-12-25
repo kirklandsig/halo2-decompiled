@@ -678,7 +678,7 @@ bool async_task_should_run_before(
 
 // Opens or creates the file of a file reference at priority 6 and waits until it is done.
 // @retail 0x1a0a70
-void async_create_file_blocking(s_file_reference const *reference, dword access_flags, long disposition, dword file_flags, long category, s_file_handle *file)
+void async_create_file_blocking(s_file_location const *reference, dword access_flags, long disposition, dword file_flags, long category, s_file_handle *file)
 {
 	char path[256];
 	bool volatile done;

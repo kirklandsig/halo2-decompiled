@@ -1357,7 +1357,7 @@ bool __stdcall controller_reconnect_dialog_accepted(long controller_index)
 			goto done;
 		}
 	}
-	if (g_game_globals->game_type == 1)
+	if (g_current_game->game_type == 1)
 	{
 		g_game_time_globals->is_paused = false;
 	}
@@ -1382,7 +1382,7 @@ bool __stdcall controller_reconnect_dialog_closed(c_ui_screen *screen, long dial
 			screen->set_user_flags(1 << index);
 		}
 	}
-	if (g_game_globals->game_type == 1)
+	if (g_current_game->game_type == 1)
 	{
 		g_game_time_globals->is_paused = true;
 	}

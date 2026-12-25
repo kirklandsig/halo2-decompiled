@@ -469,7 +469,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					actor->is_target_submerged = target_state->is_submerged;
 					actor->is_target_cluster_inactive = true;
 					if (target_state->location.cluster_index != NONE)
-						actor->is_target_cluster_inactive = !TEST_FIELD_BIT(g_game_globals->active_clusters[target_state->location.cluster_index >> 5] & (1 << (target_state->location.cluster_index & 31)));
+						actor->is_target_cluster_inactive = !TEST_FIELD_BIT(g_current_game->active_clusters[target_state->location.cluster_index >> 5] & (1 << (target_state->location.cluster_index & 31)));
 				}
 				else
 				{
@@ -583,7 +583,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 	if (settings)
 	{
-		short difficulty = g_game_globals->game_type == 1 ? g_game_globals->difficulty : 1;
+		short difficulty = g_current_game->game_type == 1 ? g_current_game->difficulty : 1;
 		s_combat_ramp *ramp;
 
 		switch (difficulty)
@@ -735,7 +735,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			real rate = values.firing_rate;
 
 			/* Campaign modifier 13 doubles the primary fire rate for enemies of team 1. */
-			if (g_game_globals->game_type == 1 && g_campaign_modifiers_active[13] && team_is_enemy(1, actor->team))
+			if (g_current_game->game_type == 1 && g_campaign_modifiers_active[13] && team_is_enemy(1, actor->team))
 				rate = values.firing_rate * 2.0f;
 			if (actor->special_pending)
 			{

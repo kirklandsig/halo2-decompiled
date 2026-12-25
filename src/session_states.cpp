@@ -316,7 +316,7 @@ bool c_session_state_in_game::update()
 			}
 			if (game_loop_running())
 			{
-				s_game_globals *options = g_game_globals;
+				s_current_game *options = g_current_game;
 				if (options->id_a == id_a && options->id_b == id_b)
 				{
 					long x = NONE;
@@ -364,7 +364,7 @@ void c_session_state_in_game::enter(long a, long b, long c)
 // @retail 0x6ebe0
 void c_session_state_in_game::leave(long a)
 {
-	s_game_globals *options = g_game_globals;
+	s_current_game *options = g_current_game;
 	if (options && options->is_running && options->id_a == id_a && options->id_b == id_b)
 	{
 		simulation_halt();
@@ -434,7 +434,7 @@ void c_session_state_in_match::enter(long a, long b, long c)
 	id_b = NONE;
 	if (network_session_start_game(s, true))
 	{
-		s_game_globals *options = g_game_globals;
+		s_current_game *options = g_current_game;
 		id_a = options->id_a;
 		id_b = options->id_b;
 	}
@@ -448,7 +448,7 @@ void c_session_state_in_match::enter(long a, long b, long c)
 // @retail 0x72b00
 void c_session_state_in_match::leave(long a)
 {
-	s_game_globals *options = g_game_globals;
+	s_current_game *options = g_current_game;
 	if (options && options->is_running && options->id_a == id_a && options->id_b == id_b)
 	{
 		simulation_halt();

@@ -201,7 +201,7 @@ bool cache_files_load_map(char const *map_name)
 	g_loaded_scenario_datum = scenario_index;
 	if (scenario_index != NONE)
 	{
-		g_scenario = (s_scenario_globals *)CACHE_TAG_INSTANCES[scenario_index & 0xffff].address;
+		g_scenario = (s_loaded_scenario *)CACHE_TAG_INSTANCES[scenario_index & 0xffff].address;
 		g_globals_tag = (s_tag_header_globals *)CACHE_TAG_INSTANCES[cache_file_globals.tags->globals_index & 0xffff].address;
 		return true;
 	}

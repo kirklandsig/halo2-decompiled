@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
 
-#include "s3tc_color.h"
+#include "compressed_block_color.h"
 
 // Expands a packed RGB565 color into three eight-bit channels by repeating the high bits. Alpha is undefined.
 // @retail 0x223e70

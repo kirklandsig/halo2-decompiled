@@ -6,7 +6,7 @@
 #include "actor_leader_types.h"
 #include "actor_props.h"
 
-struct s_actor_type_definition
+struct s_actor_kind_definition
 {
 	char const *name;
 	short unknown4;

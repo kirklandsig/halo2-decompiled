@@ -40,7 +40,7 @@ class c_havok_diagonal_inertia_motion : public c_havok_motion_dispatch_base
 {
 public:
 	c_havok_diagonal_inertia_motion(void const *position, void const *orientation);
-	HAVOK_OBJECT_NEW
+	HAVOK_OPERATOR_NEW
 	__m128 saved_linear;
 	__m128 saved_angular;
 	s_havok_inverse_mass_properties diagonal;
@@ -56,7 +56,7 @@ public:
 	virtual void set_mass(float value);
 	virtual void havok_motion_set_inverse_mass(float value);
 	virtual void inertia(__m128 *out) const;
-	virtual void get_world_inertia(__m128 *out) const;
+	virtual void inertia_in_world_space(__m128 *out) const;
 	virtual void set_inertia(float const *rows);
 	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *info);
 	virtual void inverse_inertia_local(__m128 *out) const;

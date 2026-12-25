@@ -35,17 +35,17 @@ struct s_particle_emitter_link
 };
 
 /* Gives every emitter of a location its new place from the transform and from the offset and angles of its
-   definition. The emitters are in the order of the definitions. is_first_person is true for a location on a first
+   definition. The emitters are in the order of the definitions. for_first_person is true for a location on a first
    person model. No particles are spawned here. */
 // @retail 0x248c60
 void particle_location_move_emitters(s_particle_location_datum *particle_location, s_particle_system_datum *particle_system,
-	transform4x3f const *matrix, bool is_first_person)
+	transform4x3f const *matrix, bool for_first_person)
 {
 	s_particle_location_frame_view *location = (s_particle_location_frame_view *)particle_location;
 	long emitter_index = location->first_emitter_index;
 	s_particle_emitter_table *definition = (s_particle_emitter_table *)particle_system->particle_system_lookup_source_block();
 	long index = 0;
-	location->flags = is_first_person;
+	location->flags = for_first_person;
 	for (; emitter_index != NONE && index < definition->count; index++)
 	{
 		s_particle_emitter_link *emitter = &((s_particle_emitter_link *)g_particle_emitter_pool->data)[emitter_index & 0xffff];

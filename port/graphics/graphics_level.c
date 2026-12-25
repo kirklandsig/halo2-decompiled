@@ -43,7 +43,7 @@
 volatile port_game_address port_level_tags __asm__("?g_tag_instances@@3PAUs_tag_instance@@A") __attribute__((weak)) = 0;
 volatile port_game_address port_level_lightmap __asm__("?g_level_baked_lighting@@3PAUs_lightmap_tag_view@@A") __attribute__((weak)) = 0;
 volatile port_game_address port_level_structure __asm__("?g_loaded_level_section@@3PAUs_structure_bsp_tag@@A") __attribute__((weak)) = 0;
-volatile port_game_address port_level_scenario __asm__("?g_scenario@@3PAUs_scenario_globals@@A") __attribute__((weak)) = 0;
+volatile port_game_address port_level_scenario __asm__("?g_scenario@@3PAUs_loaded_scenario@@A") __attribute__((weak)) = 0;
 volatile port_game_address port_level_globals __asm__("?g_render_globals_definition@@3PAEA") __attribute__((weak)) = 0;
 
 #define PORT_LEVEL_TAGS 32768            /* the most tags gone through */

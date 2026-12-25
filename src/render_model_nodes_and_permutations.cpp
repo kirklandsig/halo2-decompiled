@@ -15,7 +15,7 @@
 #include "matrix4x3.h"
 #include "effect_instances.h"
 
-/* A region of a model with the index that model_find_region_by_index looks for. It is the same block
+/* A region of a model with the index that model_get_region_at looks for. It is the same block
    of the tag that s_model_variant_regions_view shows as regions. */
 struct s_model_region_index_view
 {
@@ -29,12 +29,12 @@ static inline s_model_tag_view *model_get_tag(long model_index)
 	return (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
 }
 
-__declspec(noinline) long model_find_region_by_index(long model_index, long index);
+__declspec(noinline) long model_get_region_at(long model_index, long index);
 
 /* Returns the region of a model that carries the given index, or NONE. damage_find_physics_root_region looks
    for the index that a physics node names. */
 // @retail 0x16d890
-long model_find_region_by_index(long model_index, long index)
+long model_get_region_at(long model_index, long index)
 {
 	s_model_tag_view *definition = model_get_tag(model_index);
 	long result = NONE;

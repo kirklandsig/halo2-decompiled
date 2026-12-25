@@ -113,7 +113,7 @@ struct s_light_animation
     byte *texture_offsets;
 };
 
-struct s_light_definition
+struct s_light_settings
 {
 	union { dword flags; long signed_flags; byte flags_low; };
 	short kind;
@@ -197,24 +197,24 @@ CHECK_OFFSET(s_light_datum, shadow_opacity, 0xf8);
 CHECK_OFFSET(s_light_datum, distance_fade, 0x100);
 CHECK_OFFSET(s_light_datum, distance_fade_bits, 0x100);
 CHECK_OFFSET(s_light_datum, unknown10c, 0x10c);
-CHECK_SIZE(s_light_definition, 0xdc);
-CHECK_OFFSET(s_light_definition, flags, 0x0);
-CHECK_OFFSET(s_light_definition, signed_flags, 0x0);
-CHECK_OFFSET(s_light_definition, flags_low, 0x0);
-CHECK_OFFSET(s_light_definition, initial_radius_scale, 0x8);
-CHECK_OFFSET(s_light_definition, radius_scale, 0xc);
-CHECK_OFFSET(s_light_definition, interpolation_flags, 0x34);
-CHECK_OFFSET(s_light_definition, first_secondary_color, 0x40);
-CHECK_OFFSET(s_light_definition, second_secondary_color, 0x4c);
-CHECK_OFFSET(s_light_definition, first_primary_color, 0x58);
-CHECK_OFFSET(s_light_definition, second_primary_color, 0x64);
-CHECK_OFFSET(s_light_definition, first_intensity, 0x70);
-CHECK_OFFSET(s_light_definition, second_intensity, 0x74);
-CHECK_OFFSET(s_light_definition, lens_flare_index, 0x94);
-CHECK_OFFSET(s_light_definition, beam_index, 0xa0);
-CHECK_OFFSET(s_light_definition, game_type_restriction, 0xa4);
-CHECK_OFFSET(s_light_definition, duration, 0xb0);
-CHECK_OFFSET(s_light_definition, transition, 0xb6);
-CHECK_OFFSET(s_light_definition, animation, 0xc0);
+CHECK_SIZE(s_light_settings, 0xdc);
+CHECK_OFFSET(s_light_settings, flags, 0x0);
+CHECK_OFFSET(s_light_settings, signed_flags, 0x0);
+CHECK_OFFSET(s_light_settings, flags_low, 0x0);
+CHECK_OFFSET(s_light_settings, initial_radius_scale, 0x8);
+CHECK_OFFSET(s_light_settings, radius_scale, 0xc);
+CHECK_OFFSET(s_light_settings, interpolation_flags, 0x34);
+CHECK_OFFSET(s_light_settings, first_secondary_color, 0x40);
+CHECK_OFFSET(s_light_settings, second_secondary_color, 0x4c);
+CHECK_OFFSET(s_light_settings, first_primary_color, 0x58);
+CHECK_OFFSET(s_light_settings, second_primary_color, 0x64);
+CHECK_OFFSET(s_light_settings, first_intensity, 0x70);
+CHECK_OFFSET(s_light_settings, second_intensity, 0x74);
+CHECK_OFFSET(s_light_settings, lens_flare_index, 0x94);
+CHECK_OFFSET(s_light_settings, beam_index, 0xa0);
+CHECK_OFFSET(s_light_settings, game_type_restriction, 0xa4);
+CHECK_OFFSET(s_light_settings, duration, 0xb0);
+CHECK_OFFSET(s_light_settings, transition, 0xb6);
+CHECK_OFFSET(s_light_settings, animation, 0xc0);
 
 #endif

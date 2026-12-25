@@ -11,7 +11,7 @@ struct s_havok_motion_allocation;
 void __cdecl havok_motion_free_storage(s_havok_motion_allocation *object);
 
 // Motion allocations use tag 0x29. The object records its block size for havok_motion_free_storage.
-#define HAVOK_OBJECT_NEW_ALLOCATE \
+#define HAVOK_OPERATOR_NEW_ALLOCATE \
 	static __forceinline void *operator new(unsigned int size) \
 	{ \
 		c_havok_referenced_object *object = (c_havok_referenced_object *)g_havok_block_allocator->allocate_block(size, 0x29); \
@@ -19,8 +19,8 @@ void __cdecl havok_motion_free_storage(s_havok_motion_allocation *object);
 		return object; \
 	}
 
-#define HAVOK_OBJECT_NEW \
-	HAVOK_OBJECT_NEW_ALLOCATE \
+#define HAVOK_OPERATOR_NEW \
+	HAVOK_OPERATOR_NEW_ALLOCATE \
 	static void operator delete(void *object) \
 	{ \
 		havok_motion_free_storage((s_havok_motion_allocation *)object); \
@@ -157,7 +157,7 @@ public:
 	virtual void set_mass(float value);
 	virtual void havok_motion_set_inverse_mass(float value);
 	virtual void inertia(__m128 *out) const = 0;
-	virtual void get_world_inertia(__m128 *out) const = 0;
+	virtual void inertia_in_world_space(__m128 *out) const = 0;
 	virtual void set_inertia(float const *rows) = 0;
 	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *info) = 0;
 	virtual void inverse_inertia_local(__m128 *out) const = 0;

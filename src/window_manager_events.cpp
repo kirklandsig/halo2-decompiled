@@ -365,7 +365,7 @@ bool window_manager_main_menu_focused(void)
 {
 	bool result = false;
 
-	if (game_loop_running() && g_game_globals->game_type == 3)
+	if (game_loop_running() && g_current_game->game_type == 3)
 	{
 		long screen = window_manager_focused_screen_id();
 

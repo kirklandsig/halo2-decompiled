@@ -17,7 +17,7 @@ struct s_sound_animation_tag_view
 	byte unknown03[5];
 	short pitch_range_base;
 	byte unknown0a[4];
-	short sound_animation_index;
+	short animation_data_index;
 };
 
 /* The two runs of one permutation, both in bytes from the start of the samples: its animation weights,

@@ -28,7 +28,7 @@ long ai_team_get_side(short team)
 		if (team == NONE)
 			return 1;
 
-		long mode = g_game_globals->game_type;
+		long mode = g_current_game->game_type;
 		bool ally;
 
 		if (mode == 1)

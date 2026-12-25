@@ -12,7 +12,7 @@
 // @retail 0x137d40
 void game_bsp_begin()
 {
-    s_game_globals *g = g_game_globals;
+    s_current_game *g = g_current_game;
     memset((byte *)g + 0x1138, 0, 0x40);
     memset((byte *)g + 0x1178, 0, 0x40);
     memset((byte *)g + 0x11b8, 0, 0x40);

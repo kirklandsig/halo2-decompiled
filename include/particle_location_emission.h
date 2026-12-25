@@ -12,7 +12,7 @@ struct transform4x3f;
 
 /* Moves the location and stores its greatest fade across local viewers in property input 7. */
 void __fastcall particle_location_update_emitters(
-	s_particle_location_datum *location, bool is_first_person, real time_step,
+	s_particle_location_datum *location, bool for_first_person, real time_step,
 	s_particle_system_datum *particle_system, real *input_values, transform4x3f const *source_transform);
 
 #endif

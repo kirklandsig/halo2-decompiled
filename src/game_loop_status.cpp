@@ -11,7 +11,7 @@
 bool game_loop_running()
 {
 	bool result = false;
-	if (g_game_globals && g_game_globals->is_running)
+	if (g_current_game && g_current_game->is_running)
 	{
 		result = true;
 	}

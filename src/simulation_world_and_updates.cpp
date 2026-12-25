@@ -207,7 +207,7 @@ void simulation_world_add_player(c_simulation_world_state *world, long player_in
 	short local_index = player->local_index;
 	bool local = local_index != NONE;
 	long kind;
-	switch (g_game_globals->simulation_mode)
+	switch (g_current_game->simulation_mode)
 	{
 	case 1: kind = 0; break;
 	case 2:
@@ -324,7 +324,7 @@ bool simulation_is_running(void)
 	bool result = false;
 	if (g_simulation_initialized)
 	{
-		if (g_game_globals && g_game_globals->is_running && g_game_globals->active_bsp_index != NONE && !g_simulation_halted && SIMULATION_WORLD->connection_state == 4)
+		if (g_current_game && g_current_game->is_running && g_current_game->active_bsp_index != NONE && !g_simulation_halted && SIMULATION_WORLD->connection_state == 4)
 			result = true;
 		else
 			result = false;
@@ -1413,7 +1413,7 @@ valid:
 	if (simulation_world_update_queue_push(world, data))
 	{
 		bool flag25 = world->is_catching_up;
-		while (flag25 && g_game_globals && g_game_globals->is_running && !(g_simulation_initialized && g_simulation_halted) && !world->is_out_of_sync)
+		while (flag25 && g_current_game && g_current_game->is_running && !(g_simulation_initialized && g_simulation_halted) && !world->is_out_of_sync)
 		{
 			bool buffered;
 			if (simulation_world_get_available_ticks(world, &buffered) <= 0)
@@ -1957,7 +1957,7 @@ bool simulation_world_become_client(c_simulation_world_state *world)
   byte preserve = world->views_created;
   simulation_world_dispose(world);
   if (g_game_results.enabled) g_game_results.enabled = false;
-  g_game_globals->simulation_mode = mode;
+  g_current_game->simulation_mode = mode;
   g_simulation_awaiting_first_authority = false;
   simulation_world_initialize(owner, (void *)g_simulation_definition_registry, distribution, world);
   world->local_address = address;
@@ -1992,7 +1992,7 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
   s_machine_address address = world->local_address;
   byte preserve = world->views_created;
   simulation_world_dispose(world);
-  *(byte *)&g_game_globals->simulation_mode = 3;
+  *(byte *)&g_current_game->simulation_mode = 3;
   _ReadWriteBarrier();
   simulation_world_initialize(owner, (void *)g_simulation_definition_registry, distribution, world);
   world->local_address = address;
@@ -2010,7 +2010,7 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
  {
   simulation_world_disconnect(world);
   world->state = 4;
-  g_game_globals->simulation_mode = 5;
+  g_current_game->simulation_mode = 5;
   replication_table_take_ownership((s_handle_peers *)world->distribution);
   simulation_world_rebuild_players(world);
   object_placement_spawn_map_objects(true);
@@ -2057,7 +2057,7 @@ void simulation_restart_game(void)
 // @retail 0x680f0
 void simulation_update(void)
 {
- if (!g_simulation_initialized || g_simulation_halted || !g_game_globals || !g_game_globals->is_running) goto done;
+ if (!g_simulation_initialized || g_simulation_halted || !g_current_game || !g_current_game->is_running) goto done;
  if (g_simulation_halt_requested)
  {
   simulation_halt();
@@ -2105,7 +2105,7 @@ void simulation_begin_map(void)
  {
   flag_clear(g_simulation_halt_requested);
   flag_clear(g_simulation_halted);
-  long mode = g_game_globals->simulation_mode;
+  long mode = g_current_game->simulation_mode;
   s_simulation_distribution *distribution = 0;
   if (mode >= 4 && mode <= 5)
    distribution = (s_simulation_distribution *)g_simulation_distribution;
@@ -2299,7 +2299,7 @@ void __stdcall simulation_apply_tick_update(byte *block)
 void simulation_flush_watcher_changes(void)
 {
 	s_simulation_block_data block;
-	if (g_simulation_initialized && g_game_globals && g_game_globals->is_running && !g_simulation_halted &&
+	if (g_simulation_initialized && g_current_game && g_current_game->is_running && !g_simulation_halted &&
 		simulation_watcher_changed((s_simulation_world_owner *)g_simulation_session_tracker))
 	{
 		simulation_get_next_tick_update(&block);

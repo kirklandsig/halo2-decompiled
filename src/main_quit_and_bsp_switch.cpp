@@ -29,7 +29,7 @@
 void main_perform_change_bsp(void)
 {
 	bool succeeded = structure_change(main_globals.requested_bsp_index, true);
-	if (g_game_globals->game_type == 1)
+	if (g_current_game->game_type == 1)
 	{
 		hud_messages_clear_all();
 		long first_player = NONE;
@@ -100,7 +100,7 @@ void main_perform_quit(void)
 	void *storage = loop_allocate_with_retry(sizeof(s_quit_save_slots));
 	s_quit_save_slots *saves = storage ? quit_save_slots_construct((s_quit_save_slots *)storage) : NULL;
 	// The limits on inlining keep these calls separate to match the original's code.
-	if (g_game_globals->game_type == 1 && !g_game_globals->is_cooperative)
+	if (g_current_game->game_type == 1 && !g_current_game->is_cooperative)
 	{
 		#pragma inline_depth(0)
 		game_state_save_to_profile((s_saved_game_read *)saved_game_request_allocate((c_saved_game_request_group *)saves, false));

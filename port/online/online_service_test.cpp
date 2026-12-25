@@ -138,7 +138,7 @@ static void sign_in(void)
 	   its user record (a local account: no id yet), and on NONE runs
 	   sign_in_failed 0x24ba33. sign_in_live itself is not called here: it
 	   stops and restarts the voice engine, which reads the game state
-	   (g_game_globals) that this start-up leaves out. */
+	   (g_current_game) that this start-up leaves out. */
 	XONLINE_USER user;
 	memset(&user, 0, sizeof(user));
 	strcpy(user.szGamertag, "Player");

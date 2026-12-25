@@ -1229,13 +1229,13 @@ real shader_input_get_scalar(long selector)
 
 struct s_slot_key
 {
-    byte is_first_person;
+    byte for_first_person;
     long player_index, kind, owner_index, flare_index;
 };
 
 // The key identifies the owner by kind (0 object, 1 effect, 2 light, 3 sky), owner index and flare index within a view.
 // @retail 0x2dba0
-bool lens_flare_queue_for_view(long tag, bool is_first_person, long kind, long owner_index, long flare_index, point3f const *position, vector3f const *direction, color3f const *color, real alpha, real amount, real scale)
+bool lens_flare_queue_for_view(long tag, bool for_first_person, long kind, long owner_index, long flare_index, point3f const *position, vector3f const *direction, color3f const *color, real alpha, real amount, real scale)
 {
     bool result = false;
     if (g_render_view_storage.view_context.player_index != NONE && tag != NONE && alpha > 0.0f)
@@ -1243,7 +1243,7 @@ bool lens_flare_queue_for_view(long tag, bool is_first_person, long kind, long o
         byte *definition = g_tag_instances[tag & 0xffff].bytes;
         if (amount > 0.0f || !(definition[0x2a] & 1))
         {
-            bool hidden = (is_first_person && (definition[0x28] & 8)) || (!is_first_person && (definition[0x28] & 4));
+            bool hidden = (for_first_person && (definition[0x28] & 8)) || (!for_first_person && (definition[0x28] & 4));
             if (!hidden)
             {
                 vector3f delta;
@@ -1253,7 +1253,7 @@ bool lens_flare_queue_for_view(long tag, bool is_first_person, long kind, long o
                 {
                     s_slot_key key;
                     memset(&key, 0, sizeof(key));
-                    key.is_first_person = is_first_person;
+                    key.for_first_person = for_first_person;
                     key.player_index = g_render_view_storage.view_context.player_index;
                     key.kind = kind;
                     key.owner_index = owner_index;
@@ -2951,7 +2951,7 @@ void placement_submit_visible(void)
         placement_draw_quads, placement_draw_type_four_quads, placement_draw_type_five_quads };
     s_placement_table_view const *table = (s_placement_table_view const *)placement_table_get();
     if (!g_render_placements_enabled) return;
-    s_scenario_globals *definitions = g_scenario;
+    s_loaded_scenario *definitions = g_scenario;
     union
     {
         dword value;
@@ -3851,7 +3851,7 @@ void __stdcall object_shadows_render(long mode);
 // the whole view. Depth of field draws beyond transition with the sky in mode 1, then nearer geometry
 // in mode 2. Interface scenes (frame_mode 2) skip sky, fog layers and sheets, water and first person models.
 // @retail 0x2bcd0
-void __stdcall render_view_passes(long frame_mode, bool draw_transparent, bool draw_lens_flares, bool draw_bloom,
+void __stdcall render_view_passes(long frame_mode, bool draw_transparent, bool show_lens_flares, bool draw_bloom,
     long context_mode, long filter_mode, real transition)
 {
     long identifier = ++g_render_layer_identifier;
@@ -3917,7 +3917,7 @@ void __stdcall render_view_passes(long frame_mode, bool draw_transparent, bool d
                 {
                     if (g_render_view_storage.view_context.draws_sheets_early) fog_sheets_draw(true, true);
                     else if (((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count > 0) fog_sheets_draw(true, false);
-                    lens_flares_submit_for_view(draw_lens_flares);
+                    lens_flares_submit_for_view(show_lens_flares);
                 }
             }
             liquids_submit_visible();
@@ -3961,12 +3961,12 @@ void __stdcall render_view_passes(long frame_mode, bool draw_transparent, bool d
                 first_person_geometry_draw(context_mode, true);
                 if (draw_transparent) transparent_queue_draw_and_empty();
                 g_first_person_rendering = 0;
-                if (filter_mode != 2 && draw_lens_flares) lens_flares_test_visibility();
+                if (filter_mode != 2 && show_lens_flares) lens_flares_test_visibility();
                 if (draw_bloom && filter_mode != 2) render_mode_draw_configured(17);
                 if (filter_mode != 2)
                 {
                     visibility_slots_read_results();
-                    screen_effects_draw(draw_lens_flares, draw_bloom);
+                    screen_effects_draw(show_lens_flares, draw_bloom);
                 }
             }
         }
@@ -4251,8 +4251,8 @@ bool __stdcall object_shadow_render(long index, real input_alpha)
                             cross3f_staged(&g_shadow_light.forward, g_real_math_backward3d, &g_shadow_light.up);
                         vector3f_normalize_get_length(&g_shadow_light.up);
                         s_shadow_light_shape shape;
-                        light_shape_from_definition((s_light_definition *)&g_shadow_light_definition, (s_light_shape *)&shape);
-                        light_shape_compute_extents((s_light_frame *)&g_shadow_light, (s_light_shape *)&shape, (s_light_definition *)&g_shadow_light_definition);
+                        light_shape_from_definition((s_light_settings *)&g_shadow_light_definition, (s_light_shape *)&shape);
+                        light_shape_compute_extents((s_light_frame *)&g_shadow_light, (s_light_shape *)&shape, (s_light_settings *)&g_shadow_light_definition);
                         s_oriented_box box;
                         vector3f_assign(&box.radius, g_shadow_light_definition.far_distance * 0.5f, shape.width * 0.5f, shape.height * 0.5f);
                         box.matrix.forward = g_shadow_light.forward;

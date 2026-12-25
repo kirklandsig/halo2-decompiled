@@ -21,7 +21,7 @@ struct s_loading_map_view
 char *campaign_get_next_map_path()
 {
 	char *result = 0;
-	s_loading_map_view *map = (s_loading_map_view *)&g_game_globals->game_type;
+	s_loading_map_view *map = (s_loading_map_view *)&g_current_game->game_type;
 	if (map && map->game_type == 1)
 	{
 		long campaign_id = map->campaign_id;

@@ -2245,7 +2245,7 @@ bool player_adjust_shot_direction(long player_index, s_weapon_target_reference *
 	s_object_marker_target const *target = (s_object_marker_target const *)marker_target;
 	s_player_view *player = &((s_player_view *)g_player_records->data)[player_index & 0xffff];
 	long unit_index = unit_get_aiming_object(player->unit_index);
-	long mode = g_game_globals->simulation_mode;
+	long mode = g_current_game->simulation_mode;
 
 	if (mode >= 4 && mode <= 5 && (target->flags & 2))
 	{

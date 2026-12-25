@@ -376,7 +376,7 @@ else of `CHANGED`: read both definitions, then set the row right. There are 15:
 | `zlib_pack_buffer`, packs the state of a game for a machine that joins and the report after a game | the port's | yes, until the packing library's own two functions (`0x2cb640`, `0x2cb960`) are written: the game's calls them |
 | the network page allocator's table of functions | the port's, on purpose | yes: the game calls through all fourteen entries, and the game's file gives one |
 | `session_lobby_leave_both`, `session_party_machine_count`, `session_party_player_count`, the session's end and its counts | the game's | yes: the port's do nothing and answer 0 |
-| ten globals: `g_window_manager`, `g_render_globals_definition`, `g_level_baked_lighting`, `g_loaded_level_section`, `g_scenario`, `g_tag_instances`, `g_game_globals`, `g_game_time_globals`, `g_session_lifecycle_state`, `main_globals` | the game's | yes: the port's are null or zeros, so that its tests link without the game |
+| ten globals: `g_window_manager`, `g_render_globals_definition`, `g_level_baked_lighting`, `g_loaded_level_section`, `g_scenario`, `g_tag_instances`, `g_current_game`, `g_game_time_globals`, `g_session_lifecycle_state`, `main_globals` | the game's | yes: the port's are null or zeros, so that its tests link without the game |
 
 **A name the port looks for under an old type.** The linker's name of a variable holds its type. Once the game's source gives
 one another type, a port file that names the old one reads its own empty placeholder. The summary's last line then says

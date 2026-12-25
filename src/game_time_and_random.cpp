@@ -1136,7 +1136,7 @@ void game_time_globals_initialize(void)
 	s_game_time_globals *globals = g_game_time_globals;
 
 	memset(globals, 0, sizeof(s_game_time_globals));
-	short ticks = g_game_globals->ticks_per_second;
+	short ticks = g_current_game->ticks_per_second;
 	globals->ticks_per_second = ticks;
 	globals->seconds_per_tick = 1.0f / (real)ticks;
 	globals->scale = 1.0f;
@@ -1174,7 +1174,7 @@ long game_time_clock_tick_count(void)
 }
 
 /* Returns the ticks in a second of game time at a speed, to the nearest whole number. */
-static inline long game_time_speed_to_ticks(s_game_globals *options, real speed)
+static inline long game_time_speed_to_ticks(s_current_game *options, real speed)
 {
 	real ticks = (real)options->ticks_per_second / speed;
 	volatile long result;
@@ -1191,7 +1191,7 @@ static inline long game_time_speed_to_ticks(s_game_globals *options, real speed)
    speed each tick is longer, so that a second of game time has fewer of them. */
 static __forceinline void game_time_apply_speed(real speed)
 {
-	s_game_globals *options = g_game_globals;
+	s_current_game *options = g_current_game;
 	real rate = (speed > 0.01f) ? speed : 0.01f;
 	long ticks = game_time_speed_to_ticks(options, rate);
 	s_game_time_globals *globals = g_game_time_globals;
@@ -1231,7 +1231,7 @@ PRIVATE void game_time_set_speed_internal(real speed);
 void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 {
 	s_game_time_globals *globals = g_game_time_globals;
-	s_game_time_options_view *options = (s_game_time_options_view *)g_game_globals;
+	s_game_time_options_view *options = (s_game_time_options_view *)g_current_game;
 	long ticks = 0;
 	real elapsed_seconds = 0.0f;
 	real leftover = 0.0f;

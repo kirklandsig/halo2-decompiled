@@ -1335,10 +1335,10 @@ bool c_network_acknowledgement_stream::v4(long identifier, s_bitstream *stream, 
 			stream_write_checked(stream, sequence_window_count(&m_acknowledgement_window) - 1, 7);
 			for (; ack_cursor > m_acknowledgement_window.oldest; ack_cursor--)
 			{
-				long window_index = sequence_window_index(&m_acknowledgement_window, ack_cursor);
+				long place_in_window = sequence_window_index(&m_acknowledgement_window, ack_cursor);
 				word *window_entry = 0;
-				if (window_index != NONE)
-					window_entry = &m_acknowledgements[window_index];
+				if (place_in_window != NONE)
+					window_entry = &m_acknowledgements[place_in_window];
 				stream_write_bit(stream, !(*window_entry & 1));
 			}
 		}

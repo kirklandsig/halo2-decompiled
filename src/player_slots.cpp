@@ -387,7 +387,7 @@ void __stdcall player_slot_store_profile(long index, s_player_profile_settings *
 // @retail 0x18fcc4
 void __stdcall player_slot_change_profile(long index, s_player_profile *profile, long profile_index)
 {
-	if (game_loop_running() && g_game_globals->game_type != 3)
+	if (game_loop_running() && g_current_game->game_type != 3)
 	{
 		s_player_slot_view *slot = &player_slots()[index];
 		if ((slot->flags & _player_slot_flag_signed_in) && memcmp(&slot->profile, profile, sizeof(s_player_profile)))

@@ -67,7 +67,7 @@ __declspec(noinline) void main_perform_level_restart(void);
 // @retail 0x12ba90
 void main_perform_level_restart(void)
 {
-	if (g_game_globals && g_game_globals->is_running && (!g_game_time_globals->active || !g_game_time_globals->is_paused))
+	if (g_current_game && g_current_game->is_running && (!g_game_time_globals->active || !g_game_time_globals->is_paused))
 	{
 		main_restart_current_map();
 		main_globals.reset_map = false;
@@ -152,7 +152,7 @@ struct s_scenario_structure_bsps_view
 void main_request_checkpoint_save(void)
 {
 	main_globals.save_map = true;
-	if (g_game_globals->game_type == 1)
+	if (g_current_game->game_type == 1)
 	{
 		hud_messages_clear_all();
 		if (((s_hud_globals_save_view *)g_hud_tag_settings)->save_sound != NONE)
@@ -179,7 +179,7 @@ void main_ask_to_change_bsp(short bsp_index)
 			{
 				main_globals.requested_bsp_index = bsp_index;
 				main_globals.switch_structure_bsp = false;
-				if (g_game_globals->game_type == 1)
+				if (g_current_game->game_type == 1)
 				{
 					hud_messages_clear_all();
 					main_print_message(local_player_first_index(), 0xf0006a3);
@@ -190,7 +190,7 @@ void main_ask_to_change_bsp(short bsp_index)
 		{
 			main_globals.switch_structure_bsp = true;
 			main_globals.requested_bsp_index = bsp_index;
-			if (g_game_globals->game_type == 1)
+			if (g_current_game->game_type == 1)
 			{
 				hud_messages_clear_all();
 				main_print_message(local_player_first_index(), 0x110006a2);
@@ -206,7 +206,7 @@ void main_request_profile_save(void)
 	if (!main_globals.profile_save_pending)
 	{
 		main_globals.profile_save_pending = true;
-		if (g_game_globals && g_game_globals->is_running && g_game_globals->game_type == 1)
+		if (g_current_game && g_current_game->is_running && g_current_game->game_type == 1)
 		{
 			hud_messages_clear_all();
 			main_print_message(local_player_first_index(), 0x100006a4);
@@ -219,9 +219,9 @@ void main_request_profile_save(void)
 // @retail 0x12bb20
 void main_perform_checkpoint_save(void)
 {
-	if (g_game_globals && g_game_globals->is_running)
+	if (g_current_game && g_current_game->is_running)
 		game_state_write_next_copy();
-	if (g_game_globals->game_type == 1)
+	if (g_current_game->game_type == 1)
 	{
 		hud_messages_clear_all();
 		for (long i = 0; i < 4; i++)
@@ -239,7 +239,7 @@ void main_perform_profile_save(void)
 {
 	player_slots_save_changed_profiles();
 	main_globals.profile_save_pending = false;
-	if (g_game_globals && g_game_globals->is_running && g_game_globals->game_type == 1)
+	if (g_current_game && g_current_game->is_running && g_current_game->game_type == 1)
 	{
 		hud_messages_clear_all();
 		main_print_message(local_player_first_index(), 0xe0006a5);

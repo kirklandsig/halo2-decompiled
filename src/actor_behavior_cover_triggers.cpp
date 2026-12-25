@@ -606,7 +606,7 @@ short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slo
 
 		if (timing)
 		{
-			delay = game_lookup_difficulty_modifier(g_game_globals->game_type == 1 ? g_game_globals->difficulty : 1, 0x15) * timing->cooldown_time;
+			delay = game_lookup_difficulty_modifier(g_current_game->game_type == 1 ? g_current_game->difficulty : 1, 0x15) * timing->cooldown_time;
 		}
 
 		if (character)

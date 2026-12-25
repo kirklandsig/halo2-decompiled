@@ -120,7 +120,7 @@ long sound_impulse_slot_acquire(long tag_index)
 			}
 			else
 			{
-				real duration = sound_permutation_reference_duration(slot->tag_index, &slot->permutation);
+				real duration = sound_permutation_choice_duration(slot->tag_index, &slot->permutation);
 				long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * duration);
 
 				if (slot->start_time + ticks <= g_game_time_globals->game_time)
@@ -163,7 +163,7 @@ long sound_impulse_permutation_time_left(long tag_index)
 		if (index != NONE)
 		{
 			s_impulse_sound_slot *slot = &g_object_looping_sound_globals->slots[index];
-			real duration = sound_permutation_reference_duration(tag_index, &slot->permutation);
+			real duration = sound_permutation_choice_duration(tag_index, &slot->permutation);
 			s_game_time_globals *game_time = g_game_time_globals;
 			long ticks = real_to_long((real)game_time->ticks_per_second * duration);
 

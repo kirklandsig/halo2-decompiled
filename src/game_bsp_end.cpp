@@ -16,5 +16,5 @@ void game_bsp_end()
         if (g_game_subsystem_callback_table[i].bsp_end)
             g_game_subsystem_callback_table[i].bsp_end();
     }
-    g_game_globals->active_bsp_index = NONE;
+    g_current_game->active_bsp_index = NONE;
 }

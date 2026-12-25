@@ -51,7 +51,7 @@ void game_engine_tick_gameplay()
 		game_engine_remove_abandoned_objects();
 		game_engine_update_map_items((s_netgame_entry_state *)((byte *)g_multiplayer_match_state + 0x7dc));
 		voice_update_talking_frames();
-		if (g_game_globals->simulation_mode != 4) teleporters_update();
+		if (g_current_game->simulation_mode != 4) teleporters_update();
 		long count = 0;
 		s_transition_player_iterator iterator;
 		iterator.data = g_player_records;
@@ -90,7 +90,7 @@ void game_engine_tick_gameplay()
 				if (game_engine_team_has_players(team)) game_engine_count_team_time_alive(team);
 		}
 		g_game_engine_table[globals->engine_index]->update();
-		if (g_game_globals->simulation_mode != 4)
+		if (g_current_game->simulation_mode != 4)
 		{
 			game_engine_update_player_speeds();
 			game_engine_check_round_survivors();
@@ -102,7 +102,7 @@ void game_engine_tick_gameplay()
 		globals = g_multiplayer_match_state;
 		// After four seconds outside active play, every local view fades to black.
 		if (g_game_engine_table[globals->engine_index] && globals->round_state == 1 &&
-			(g_game_globals->simulation_mode == 4 || globals->requested_round_state == 1))
+			(g_current_game->simulation_mode == 4 || globals->requested_round_state == 1))
 			globals->inactive_ticks = 0;
 		else ++globals->inactive_ticks;
 		for (long local = players_first_active_local_player(); local != NONE; local = local_player_next_inline(local))
@@ -166,7 +166,7 @@ void game_engine_apply_round_state()
 		case 2:
 			if (game_engine_get_statborg())
 				game_engine_get_statborg()->valid = false;
-			if (g_game_globals->simulation_mode != 4 && g_game_results.enabled)
+			if (g_current_game->simulation_mode != 4 && g_game_results.enabled)
 				g_game_results.locked = true;
 			globals->round_transition_ticks = g_game_time_globals->ticks_per_second * 5;
 			break;
@@ -175,9 +175,9 @@ void game_engine_apply_round_state()
 			if (game_engine_get_statborg())
 				game_engine_get_statborg()->valid = true;
 			globals = transition_start_time_set(g_multiplayer_match_state, g_game_time_globals->game_time);
-			if (g_game_globals->simulation_mode != 4)
+			if (g_current_game->simulation_mode != 4)
 			{
-				s_game_globals *options = g_game_globals;
+				s_current_game *options = g_current_game;
 				s_transition_player_iterator iterator;
 				iterator.data = g_player_records;
 				iterator.absolute_index = NONE;
@@ -214,9 +214,9 @@ void game_engine_apply_round_state()
 void game_engine_update_round_transitions()
 {
 	s_multiplayer_match_state *globals = g_multiplayer_match_state;
-	if (g_game_engine_table[globals->engine_index] && g_game_globals->simulation_mode != 4)
+	if (g_game_engine_table[globals->engine_index] && g_current_game->simulation_mode != 4)
 	{
-		if (!g_game_globals->finish_countdown_started)
+		if (!g_current_game->finish_countdown_started)
 		{
 			switch (globals->round_state)
 			{
@@ -304,7 +304,7 @@ void game_engine_record_final_scores()
 					long index = (salt << 16) | i;
 					s_statborg *statistics = transition_statistics(globals);
 					short score = statistics->players[index & 0xffff].total_score;
-					bool flag = g_game_globals->finish_countdown_started;
+					bool flag = g_current_game->finish_countdown_started;
 					long value = game_engine_get_player_rank(index, NONE, flag != 0) / 2;
 					game_results_set_player_score(i, score, (short)value);
 					if (!(player->flags & 2))
@@ -324,7 +324,7 @@ void game_engine_record_final_scores()
 						globals = g_multiplayer_match_state;
 						statistics = transition_statistics(globals);
 						score = statistics->teams[*team_byte].total_score;
-						flag = g_game_globals->finish_countdown_started;
+						flag = g_current_game->finish_countdown_started;
 						value = game_engine_get_team_rank(*team_byte, flag != 0) / 2;
 						game_results_set_team_score(*team_byte, score, (char)value);
 						teams |= 1 << *team_byte;
@@ -348,7 +348,7 @@ void game_engine_record_final_scores()
 					long index = (salt << 16) | i;
 					s_statborg *statistics = transition_statistics(globals);
 					short score = statistics->players[index & 0xffff].total_score;
-					bool flag = g_game_globals->finish_countdown_started;
+					bool flag = g_current_game->finish_countdown_started;
 					long value = game_engine_get_player_rank(index, NONE, flag != 0) / 2;
 					game_results_set_player_score(i, score, (short)value);
 					if (!(player->flags & 2))
@@ -356,7 +356,7 @@ void game_engine_record_final_scores()
 						game_results_set_statistic(i, NONE, 3, 1);
 						if (!all_tied)
 						{
-							bool flag = g_game_globals->finish_countdown_started;
+							bool flag = g_current_game->finish_countdown_started;
 
 							if (game_engine_get_player_rank(index, NONE, flag != 0) / 2 == 0)
 								game_results_set_statistic(i, NONE, 4, 1);

@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 
-struct s_light_definition;
+struct s_light_settings;
 struct s_light_shape;
 struct s_light_frame;
 struct s_light_projection;
@@ -26,7 +26,7 @@ void __fastcall lights_delete_except_attachments();
 void __stdcall lights_on_object_deleted(long object_index);
 
 /* Copies the kind and sizes of a light shape from the light definition. */
-void __fastcall light_shape_from_definition(s_light_definition const *definition, s_light_shape *shape);
+void __fastcall light_shape_from_definition(s_light_settings const *definition, s_light_shape *shape);
 
 /* Returns how far the light switch that scripts set (hs_lights_set_switch) is on, from 0 to 1. A change
    takes one second. */
@@ -49,7 +49,7 @@ void __fastcall lights_update_distance_fades();
 /* Works out the origin, direction, slopes and near and far sizes of a light shape from the frame of the
    light. The bitmap of the definition, if it has one, changes the height by its own proportions. */
 void __fastcall light_shape_compute_extents(
-	s_light_frame const *frame, s_light_shape *shape, s_light_definition const *definition);
+	s_light_frame const *frame, s_light_shape *shape, s_light_settings const *definition);
 
 /* Fills in the shape of a lit light for drawing, and tells whether it is enabled and covers anything. */
 bool __fastcall light_prepare_for_render(long light_index, s_light_shape *shape, bool respect_engine);

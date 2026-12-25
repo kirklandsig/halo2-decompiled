@@ -42,10 +42,10 @@ real __fastcall vector3f_normalize_get_length(vector3f *v);
 void __fastcall light_pass_flag_set(long bit, bool value);
 
 /* Models use shadow caster variants 0 and 1, level geometry uses 2 and first-person geometry casts no shadow. */
-long __fastcall light_shadow_caster_pass_variant(bool is_first_person, bool is_model);
+long __fastcall light_shadow_caster_pass_variant(bool for_first_person, bool is_model);
 
 /* Selects a shadow receiver pass before the light adds color, or returns -1 to skip it. */
-long __fastcall light_shadow_receiver_pass_variant(bool uses_secondary_color, bool allows_shadows, bool is_first_person);
+long __fastcall light_shadow_receiver_pass_variant(bool uses_secondary_color, bool allows_shadows, bool for_first_person);
 
 /* Selects the color pass by light shape, shadow and second color. */
 long __fastcall light_color_pass_variant(bool uses_secondary_color, bool allows_shadows);

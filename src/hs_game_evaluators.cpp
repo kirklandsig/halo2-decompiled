@@ -16,7 +16,7 @@
 #include "ai_script_commands.h"
 #include "unit_requests.h"
 #include "unit_script_functions.h"
-#include "scenario_interpolators.h"
+#include "scenario_value_interpolation.h"
 #include "object_memory_and_update.h"
 #include "object_script_values.h"
 #include "unit_animation_access.h"
@@ -983,7 +983,7 @@ struct s_damage_data_view
 // @retail 0x2a06a0
 void damage_at_cutscene_flag(short cutscene_flag_index, long definition_index)
 {
-	if (g_game_globals->simulation_mode != 4)
+	if (g_current_game->simulation_mode != 4)
 	{
 		s_scenario_cutscene_flag_view *const &flag = &((s_scenario_cutscene_flags_view *)g_scenario)->cutscene_flags[cutscene_flag_index];
 		s_damage_data_view data;
@@ -1001,7 +1001,7 @@ void damage_at_cutscene_flag(short cutscene_flag_index, long definition_index)
 // @retail 0x2a07c0
 void damage_apply_scripted_hit(long definition_index, long object_index)
 {
-	if (g_game_globals->simulation_mode != 4 && object_index != NONE)
+	if (g_current_game->simulation_mode != 4 && object_index != NONE)
 	{
 		s_damage_data_view data;
 		data.material_index = NONE;
@@ -1069,7 +1069,7 @@ static inline bool local_player_valid(long local_player_index)
 // @retail 0x2a0840
 void damage_local_player_units(long definition_index)
 {
-	if (g_game_globals->simulation_mode != 4)
+	if (g_current_game->simulation_mode != 4)
 	{
 		for (long local_player_index = local_player_first_index(); local_player_index != NONE; local_player_index = local_player_next(local_player_index))
 		{
@@ -4765,7 +4765,7 @@ void __stdcall hs_ai_suppress_perception(short function_index, long thread_index
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		ai_set_blind(arguments[0], *(bool *)&arguments[1]);
+		ai_set_blindness(arguments[0], *(bool *)&arguments[1]);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -7417,7 +7417,7 @@ extern s_hs_builtin_signature const g_hs_camera_profiled_pan_signature = { _hs_t
 void __stdcall hs_game_difficulty_clamped(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	s_game_globals *options = g_game_globals;
+	s_current_game *options = g_current_game;
 	if (options->game_type == 1)
 	{
 		long difficulty = options->difficulty;
@@ -7436,7 +7436,7 @@ extern s_hs_builtin_signature const g_hs_game_clamped_difficulty_signature = { _
 void __stdcall hs_evaluate_game_difficulty(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	s_game_globals *options = g_game_globals;
+	s_current_game *options = g_current_game;
 	if (options->game_type == 1)
 		*(short *)&result = options->difficulty;
 	else
@@ -7456,7 +7456,7 @@ void __stdcall hs_game_focus_object(short function_index, long thread_index, boo
 	if (arguments)
 	{
 		long object_index = arguments[0];
-		s_game_globals *options = g_game_globals;
+		s_current_game *options = g_current_game;
 		if (object_index == NONE)
 		{
 			options->focus_type = 0;
@@ -7489,7 +7489,7 @@ extern s_hs_builtin_signature const g_hs_game_focus_point_signature = { _hs_type
 // @retail 0x2a8e70
 void __stdcall hs_game_clear_focus(short function_index, long thread_index, bool initialize)
 {
-	g_game_globals->focus_type = 0;
+	g_current_game->focus_type = 0;
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -8130,7 +8130,7 @@ extern s_hs_builtin_signature const g_hs_game_request_revert_signature = { _hs_t
 void __stdcall hs_game_is_campaign_shared(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	s_game_globals *options = g_game_globals;
+	s_current_game *options = g_current_game;
 	*(bool *)&result = options->game_type == 1 && options->is_cooperative;
 	hs_thread_return_value(thread_index, result);
 }
@@ -8142,7 +8142,7 @@ extern s_hs_builtin_signature const g_hs_game_shared_campaign_signature = { _hs_
 void __stdcall function_2a9a70(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = g_game_globals->flag130;
+	*(bool *)&result = g_current_game->flag130;
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -8175,7 +8175,7 @@ void __stdcall hs_lights_set_switch(short function_index, long thread_index, boo
 		if (globals->is_switched_on != value)
 		{
 			globals->is_switched_on = value;
-			globals->switch_start_time = g_game_globals && g_game_globals->is_running ? g_game_time_globals->game_time : 0;
+			globals->switch_start_time = g_current_game && g_current_game->is_running ? g_game_time_globals->game_time : 0;
 		}
 		hs_thread_return_value(thread_index, 0);
 	}

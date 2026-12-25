@@ -198,8 +198,8 @@ real states_frame_time(void)
 /* a level of the campaign, or a game of several players: their ticks are written, the menus' are not */
 static bool states_in_level(void)
 {
-	return g_game_globals && g_game_globals->is_running &&
-		(g_game_globals->game_type == _game_state_campaign || g_game_globals->game_type == _game_state_multiplayer);
+	return g_current_game && g_current_game->is_running &&
+		(g_current_game->game_type == _game_state_campaign || g_current_game->game_type == _game_state_multiplayer);
 }
 
 /* The menus keep the screen's pace, since a script's presses come at their seconds. */
@@ -220,8 +220,8 @@ void states_options(const void *options)
 	states_real_options(options);
 	if (states_wanted())
 	{
-		g_game_globals->id_a = 0x2468ace0;
-		g_game_globals->id_b = 0x13579bdf;
+		g_current_game->id_a = 0x2468ace0;
+		g_current_game->id_b = 0x13579bdf;
 		states_seeds();
 		states_first_tick = true;
 	}
@@ -344,8 +344,8 @@ STATES_OWN_SEED(void __stdcall, hit, "?camera_effects_on_damage@@YGXJJPAX0JMM_N@
 STATES_OWN_SEED(void __stdcall, shake, "?camera_effects_apply_motion@@YGXJPAUtransform4x3f@@@Z",
 	(long user, transform4x3f *view), (user, view), (dword)user)
 /* which of its recordings a sound is */
-STATES_OWN_SEED(void, recording, "?sound_choose_permutation@@YIXJPAUs_sound_permutation_reference@@PA_N@Z",
-	(long sound, struct s_sound_permutation_reference *chosen, bool *all_used), (sound, chosen, all_used), (dword)sound)
+STATES_OWN_SEED(void, recording, "?sound_choose_permutation@@YIXJPAUs_sound_permutation_choice@@PA_N@Z",
+	(long sound, struct s_sound_permutation_choice *chosen, bool *all_used), (sound, chosen, all_used), (dword)sound)
 /* how loud and how high a sound is. It draws only if it can be heard and one of those that play makes room for it, and
    those end by the clock */
 STATES_OWN_SEED(long, sound, "?sound_play_with_effect@@YIJPAUs_sound_play_state@@J@Z",
@@ -523,13 +523,13 @@ static long states_length(bool *last)
 		only = states_number_of("HALO2_PORT_CHECKS_STATES_MAP");
 		games = states_number_of("HALO2_PORT_CHECKS_STATES_GAMES");
 	}
-	if (g_game_globals->game_type == _game_state_multiplayer)
+	if (g_current_game->game_type == _game_state_multiplayer)
 	{
 		*last = states_games == games;
 		return length;
 	}
-	*last = only ? g_game_globals->map_id == only :
-		level_next_campaign_map(g_game_globals->campaign_id, g_game_globals->map_id) == NONE;
+	*last = only ? g_current_game->map_id == only :
+		level_next_campaign_map(g_current_game->campaign_id, g_current_game->map_id) == NONE;
 	return only && !*last ? STATES_PASSED : length;
 }
 
@@ -539,7 +539,7 @@ static long states_new_key(void)
 {
 	static long last = -1, beginnings = -1;
 	long tick = g_game_time_globals->game_time;
-	bool begins = beginnings < 0 || tick < last, several = g_game_globals->game_type == _game_state_multiplayer;
+	bool begins = beginnings < 0 || tick < last, several = g_current_game->game_type == _game_state_multiplayer;
 	if (begins)
 	{
 		beginnings++;
@@ -549,9 +549,9 @@ static long states_new_key(void)
 	last = tick;
 	/* (a level's ticks go on behind a checkpoint, so its map's number tells it from the next; a game of several players
 	   has no checkpoints, and the next may be on the same map) */
-	bool goes_on = g_game_globals->map_id == states_map && !(several && begins);
+	bool goes_on = g_current_game->map_id == states_map && !(several && begins);
 	states_ticks = goes_on ? states_ticks + 1 : 1;
-	states_map = g_game_globals->map_id;
+	states_map = g_current_game->map_id;
 	return beginnings * STATES_BEGINNING + tick;
 }
 

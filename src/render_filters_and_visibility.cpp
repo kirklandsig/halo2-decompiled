@@ -124,7 +124,7 @@ void __stdcall shader_state_bind_textures(byte *data)
 /* These five fields identify the same test across frames. */
 struct s_slot_key
 {
-	byte is_first_person;
+	byte for_first_person;
 	union
 	{
 		long player_index;
@@ -532,7 +532,7 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 	for (index = 0; index < g_visibility_test_storage.visibility.count; index++)
 	{
 		slot = &g_visibility_test_storage.visibility.slots[index];
-		if (slot->used && key->is_first_person == slot->is_first_person && key->player_index == slot->player_index && key->kind == slot->kind && key->owner_index == slot->owner_index && key->flare_index == slot->flare_index)
+		if (slot->used && key->for_first_person == slot->for_first_person && key->player_index == slot->player_index && key->kind == slot->kind && key->owner_index == slot->owner_index && key->flare_index == slot->flare_index)
 		{
 			found = true;
 			break;
@@ -553,7 +553,7 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 		if (found)
 		{
 			visibility_slot_release(index);
-			slot->is_first_person = key->is_first_person != 0;
+			slot->for_first_person = key->for_first_person != 0;
 			slot->player_index = key->player_index;
 			slot->kind = key->kind;
 			slot->owner_index = key->owner_index;
@@ -1341,7 +1341,7 @@ bool __stdcall water_test_visibility(dword value)
     s_slot_key key;
     memset(&key, 0, sizeof(key));
     long player = g_render_view_storage.view_context.player_index;
-    key.is_first_person = 0;
+    key.for_first_person = 0;
     key.player_index = player;
     key.kind = 5;
     key.owner_index = 0;

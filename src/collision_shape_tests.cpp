@@ -29,7 +29,7 @@ PRIVATE void prism_project(real const *q, short axis, byte side, point2f *out)
 // @retail 0x245bd0
 bool collision_point_is_in_cylinder(
 	point3f const *point,
-	s_collision_cylinder const *cylinder,
+	s_cylinder_shape const *cylinder,
 	plane3f *plane,
 	real *distance)
 {
@@ -90,7 +90,7 @@ PRIVATE inline real shape_cross2d(point2f const *a, point2f const *b)
 // that face.
 // @retail 0x245d80
 bool collision_point_is_in_prism(
-	s_collision_prism const *prism,
+	s_prism_shape const *prism,
 	point3f const *point,
 	real *distance,
 	plane3f *out)
@@ -158,7 +158,7 @@ PRIVATE inline real shape_square_sum(real const &a, real const &b)
 
 /* Tells whether a point is inside a sphere, and gives its depth and the plane that touches the sphere at the
    nearest place. For the center that is taken to be straight up. */
-PRIVATE inline bool shape_sphere_point(s_collision_sphere const *sphere, point3f const *point, plane3f *plane, real *depth)
+PRIVATE inline bool shape_sphere_point(s_sphere_shape const *sphere, point3f const *point, plane3f *plane, real *depth)
 {
 	vector3f d;
 	vector3d_from_points3d(&sphere->center, point, &d);
@@ -248,7 +248,7 @@ PRIVATE inline real shape_dot_reverse(vector3f const *a, vector3f const *b)
    plane facing from the center toward the start. At the center the normal points straight up. */
 // @retail 0x2461a0
 bool collision_trace_sphere(
-	s_collision_sphere const *sphere,
+	s_sphere_shape const *sphere,
 	point3f const *point,
 	plane3f *plane,
 	vector3f const *direction,
@@ -310,7 +310,7 @@ bool collision_trace_sphere(
 // @retail 0x246360
 bool collision_trace_cylinder(
 	vector3f const *direction,
-	s_collision_cylinder const *cylinder,
+	s_cylinder_shape const *cylinder,
 	point3f const *start,
 	real *t,
 	plane3f *plane)
@@ -416,7 +416,7 @@ bool collision_trace_cylinder(
 bool collision_trace_prism(
 	point3f const *start,
 	vector3f const *direction,
-	s_collision_prism const *prism,
+	s_prism_shape const *prism,
 	real *t,
 	plane3f *out)
 {

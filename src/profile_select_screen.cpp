@@ -379,10 +379,10 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 					{
 						if (transport_is_started())
 						{
-							XONLINE_USER online_user = {0};
-							if (online_find_automatic_signin_user((*controller)->controller_index, &online_user, (char const *)&settings + 0x48))
+							XONLINE_USER signed_in_user = {0};
+							if (online_find_automatic_signin_user((*controller)->controller_index, &signed_in_user, (char const *)&settings + 0x48))
 							{
-								player_slot->user = online_user;
+								player_slot->user = signed_in_user;
 							}
 							else
 							{
@@ -392,7 +392,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 								sign_in_parameters.load(&sign_in_parameters);
 								return;
 							}
-							if (online_user_requires_passcode(&online_user))
+							if (online_user_requires_passcode(&signed_in_user))
 							{
 								s_screen_parameters sign_in_parameters;
 								sign_in_parameters.field_c = 0;

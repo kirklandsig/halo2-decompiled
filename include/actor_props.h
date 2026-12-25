@@ -13,7 +13,7 @@ struct s_prop_datum;
 struct s_prop_node_view;
 struct s_location;
 struct s_prop_motion_sample;
-struct s_actor_type_definition;
+struct s_actor_kind_definition;
 
 /* Requests a line (0xc2) about an alliance change. The unit has to be within 15 units if it is hostile
    now, 10 if it faces the actor, else 3. A hostile unit that has just attacked the actor counts at any
@@ -113,11 +113,11 @@ void __fastcall actor_yield_vehicle_seat(long player_index, long actor_index);
 /* Deaf squads hear nothing. */
 short __fastcall prop_rate_audibility(
 	long listener_index, long object_index, short event_type, void *origin, void *point,
-	s_location const *location, short line_of_sight);
+	s_location const *location, short sight_result);
 
 /* Rates how well the actor sees a prop, from 0 (not at all) to 3. */
 short __fastcall prop_rate_visibility(
-	long actor_index, long prop_ref_index, bool is_player, short line_of_sight, void *origin, byte *motion,
+	long actor_index, long prop_ref_index, bool is_player, short sight_result, void *origin, byte *motion,
 	long out_of_range);
 
 /* An attached hazard prevents a dive and prompts line 0xae. */
@@ -136,7 +136,7 @@ bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short pr
 /* Hearing gunfire ends close approach. */
 void __fastcall actor_on_hearing_gunfire(long listener_index, long prop_ref_index, long source_index);
 
-extern char const g_actor_type_prophet_name[];
-extern s_actor_type_definition *g_actor_types_table[];
+extern char const g_actor_kind_prophet_name[];
+extern s_actor_kind_definition *g_actor_types_table[];
 
 #endif

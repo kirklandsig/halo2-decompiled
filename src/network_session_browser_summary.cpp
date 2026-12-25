@@ -180,7 +180,7 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
    output->option = option;
    output->map_variant = map_variant;
    output->teams = (variant[0x48] & 1) != 0;
-   if (g_game_globals && g_game_globals->is_running && g_game_globals->game_type == 2 && state == 3)
+   if (g_current_game && g_current_game->is_running && g_current_game->game_type == 2 && state == 3)
    {
     statistics = true;
     // These fields hold the clock type and seconds remaining (type 2) or elapsed (type 1).

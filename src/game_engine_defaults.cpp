@@ -132,9 +132,9 @@ s_game_engine_data *g_oddball_game_state;
 /* The death position that stands for none. */
 point3f g_game_engine_invalid_death_position = { 0.0f, 0.0f, 500.0f };
 
-static inline s_game_globals *options()
+static inline s_current_game *options()
 {
-	return g_game_globals;
+	return g_current_game;
 }
 
 static inline s_player *player_try_get(long index)

@@ -12,10 +12,10 @@
 #include "files.h"
 #include "file_search.h"
 
-static s_file_reference g_directory;
-static s_file_reference g_file;
-static s_file_reference g_other;
-static s_file_reference g_list[8];
+static s_file_location g_directory;
+static s_file_location g_file;
+static s_file_location g_other;
+static s_file_location g_list[8];
 
 int main()
 {

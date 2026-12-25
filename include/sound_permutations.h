@@ -5,18 +5,18 @@
 
 #include "base_definitions.h"
 
-struct s_sound_permutation_reference;
+struct s_sound_permutation_choice;
 
 /* Returns seconds, using the whole sound's duration if either index is NONE. */
-real __fastcall sound_permutation_reference_duration(
-	long definition_index, s_sound_permutation_reference const *reference);
+real __fastcall sound_permutation_choice_duration(
+	long definition_index, s_sound_permutation_choice const *reference);
 
 /* A random number from lower to upper - 1. Steps g_random_seeds->seed. */
 long __fastcall sound_random_range(short lower, short upper);
 
 /* Chooses the permutation of a sound to play next and records it in the history. */
 void __fastcall sound_choose_permutation(
-	long definition_index, s_sound_permutation_reference *reference, bool *all_used);
+	long definition_index, s_sound_permutation_choice *reference, bool *all_used);
 
 /* Reads the used bits for permutation indices 0 through 31 and returns the full permutation count. Without
    exactly one pitch range it returns 0 and leaves mask alone. The caller must ensure history exists. */

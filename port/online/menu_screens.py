@@ -605,8 +605,8 @@ SESSION_LIVE_STATES = range(3, 9)
 SLOTS = "g_player_slots"
 SLOT_SIZE = 0xc70
 SLOT_SIGNED_IN = 0x10
-# the map the copy has loaded (g_game_globals, the game's options: its name)
-MAP_OPTIONS = "g_game_globals"
+# the map the copy has loaded (g_current_game, the game's options: its name)
+MAP_OPTIONS = "g_current_game"
 MAP_NAME = 0x24                   # its name
 SESSION_NAMES = {0: "none", 1: "pre-game (the lobby)", 2: "the game's start", 3: "in the game",
                  4: "post-game (the results)", 5: "joining", 6: "matchmaking"}

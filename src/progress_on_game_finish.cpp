@@ -14,7 +14,7 @@ void player_slot_raise_level_reached(long kind, long difficulty, long position);
 
 static __forceinline bool game_loop_state_is(long state)
 {
-	return g_game_globals->game_type == state;
+	return g_current_game->game_type == state;
 }
 
 /* Returns the next player slot in the range 0 to 3, or NONE after the last. */
@@ -32,7 +32,7 @@ static __forceinline long game_finish_progress_kind_next(long kind)
 // @retail 0x1388e0
 void game_finish(void)
 {
-	s_game_globals *options = g_game_globals;
+	s_current_game *options = g_current_game;
 	if (options && options->is_running)
 	{
 		if (options->game_type == _game_state_campaign)

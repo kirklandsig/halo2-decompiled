@@ -150,7 +150,7 @@ void render_view_initialize(long for_interface, long view_number, long player_sl
 		s_render_camera_source const *placement = source;
 		// In the menu scenario the camera looks down from the origin once the main menu
 		// has been out of focus for 200 milliseconds.
-		if (g_game_globals && g_game_globals->is_running && g_game_globals->game_type == 3 && (byte)window_manager_away_from_main_menu())
+		if (g_current_game && g_current_game->is_running && g_current_game->game_type == 3 && (byte)window_manager_away_from_main_menu())
 		{
 			menu_camera = *source;
 			menu_camera.position = *g_real_math_origin3d;

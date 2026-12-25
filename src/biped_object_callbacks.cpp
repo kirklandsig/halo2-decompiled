@@ -132,7 +132,7 @@ void __stdcall biped_on_remove(long index)
 	s_biped_callback_view *object = biped_callback_object_get(index);
 
 	if (object->ragdoll_state == 1)
-		((s_biped_ragdoll_count_view *)g_game_globals)->active_ragdoll_count--;
+		((s_biped_ragdoll_count_view *)g_current_game)->active_ragdoll_count--;
 }
 
 // Drops the melee target when that object (value) is removed.

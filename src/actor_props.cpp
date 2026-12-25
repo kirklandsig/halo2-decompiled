@@ -61,51 +61,51 @@ s_prop_type_entry g_ai_prop_types_table[9] =
 };
 
 /* An actor type: its name and the type of its leaders, whose death nearby can make it retreat, or NONE. */
-struct s_actor_type_definition
+struct s_actor_kind_definition
 {
 	char const *name;
 	short unknown4;
 	short leader_type;
 };
 
-extern char const g_actor_type_brute_name[] = "brute";
-s_actor_type_definition g_actor_type_brute = {g_actor_type_brute_name, 0, 17};
-extern char const g_actor_type_flood_carrier_name[] = "flood carrier";
-s_actor_type_definition g_actor_type_flood_carrier = {g_actor_type_flood_carrier_name, 0, NONE};
-extern char const g_actor_type_crew_name[] = "crew";
-s_actor_type_definition g_actor_type_crew = {g_actor_type_crew_name, 0, NONE};
-extern char const g_actor_type_elite_name[] = "elite";
-s_actor_type_definition g_actor_type_elite = {g_actor_type_elite_name, 0, NONE};
-extern char const g_actor_type_engineer_name[] = "engineer";
-s_actor_type_definition g_actor_type_engineer = {g_actor_type_engineer_name, 0, NONE};
-extern char const g_actor_type_flood_name[] = "flood";
-s_actor_type_definition g_actor_type_flood = {g_actor_type_flood_name, 0, NONE};
-extern char const g_actor_type_grunt_name[] = "grunt";
-s_actor_type_definition g_actor_type_grunt = {g_actor_type_grunt_name, 0, 0};
-extern char const g_actor_type_hunter_name[] = "hunter";
-s_actor_type_definition g_actor_type_hunter = {g_actor_type_hunter_name, 0, NONE};
-extern char const g_actor_type_infection_name[] = "infection";
-s_actor_type_definition g_actor_type_infection = {g_actor_type_infection_name, 1, NONE};
-extern char const g_actor_type_jackal_name[] = "jackal";
-s_actor_type_definition g_actor_type_jackal = {g_actor_type_jackal_name, 0, NONE};
-extern char const g_actor_type_marine_name[] = "marine";
-s_actor_type_definition g_actor_type_marine = {g_actor_type_marine_name, 0, NONE};
-extern char const g_actor_type_mounted_weapon_name[] = "mounted_weapon";
-s_actor_type_definition g_actor_type_mounted_weapon = {g_actor_type_mounted_weapon_name, 0, NONE};
-extern char const g_actor_type_prophet_name[] = "prophet";
-s_actor_type_definition g_actor_type_prophet = {g_actor_type_prophet_name, 0, NONE};
-extern char const g_actor_type_bugger_name[] = "bugger";
-s_actor_type_definition g_actor_type_bugger = {g_actor_type_bugger_name, 0, NONE};
-extern char const g_actor_type_sentinel_name[] = "sentinel";
-s_actor_type_definition g_actor_type_sentinel = {g_actor_type_sentinel_name, 0, NONE};
-s_actor_type_definition g_actor_type_juggernaut = {"juggernaut", 0, NONE};
+extern char const g_actor_kind_brute_name[] = "brute";
+s_actor_kind_definition g_actor_kind_brute = {g_actor_kind_brute_name, 0, 17};
+extern char const g_actor_kind_flood_carrier_name[] = "flood carrier";
+s_actor_kind_definition g_actor_kind_flood_carrier = {g_actor_kind_flood_carrier_name, 0, NONE};
+extern char const g_actor_kind_crew_name[] = "crew";
+s_actor_kind_definition g_actor_kind_crew = {g_actor_kind_crew_name, 0, NONE};
+extern char const g_actor_kind_elite_name[] = "elite";
+s_actor_kind_definition g_actor_kind_elite = {g_actor_kind_elite_name, 0, NONE};
+extern char const g_actor_kind_engineer_name[] = "engineer";
+s_actor_kind_definition g_actor_kind_engineer = {g_actor_kind_engineer_name, 0, NONE};
+extern char const g_actor_kind_flood_name[] = "flood";
+s_actor_kind_definition g_actor_kind_flood = {g_actor_kind_flood_name, 0, NONE};
+extern char const g_actor_kind_grunt_name[] = "grunt";
+s_actor_kind_definition g_actor_kind_grunt = {g_actor_kind_grunt_name, 0, 0};
+extern char const g_actor_kind_hunter_name[] = "hunter";
+s_actor_kind_definition g_actor_kind_hunter = {g_actor_kind_hunter_name, 0, NONE};
+extern char const g_actor_kind_infection_name[] = "infection";
+s_actor_kind_definition g_actor_kind_infection = {g_actor_kind_infection_name, 1, NONE};
+extern char const g_actor_kind_jackal_name[] = "jackal";
+s_actor_kind_definition g_actor_kind_jackal = {g_actor_kind_jackal_name, 0, NONE};
+extern char const g_actor_kind_marine_name[] = "marine";
+s_actor_kind_definition g_actor_kind_marine = {g_actor_kind_marine_name, 0, NONE};
+extern char const g_actor_kind_mounted_weapon_name[] = "mounted_weapon";
+s_actor_kind_definition g_actor_kind_mounted_weapon = {g_actor_kind_mounted_weapon_name, 0, NONE};
+extern char const g_actor_kind_prophet_name[] = "prophet";
+s_actor_kind_definition g_actor_kind_prophet = {g_actor_kind_prophet_name, 0, NONE};
+extern char const g_actor_kind_bugger_name[] = "bugger";
+s_actor_kind_definition g_actor_kind_bugger = {g_actor_kind_bugger_name, 0, NONE};
+extern char const g_actor_kind_sentinel_name[] = "sentinel";
+s_actor_kind_definition g_actor_kind_sentinel = {g_actor_kind_sentinel_name, 0, NONE};
+s_actor_kind_definition g_actor_kind_juggernaut = {"juggernaut", 0, NONE};
 
 /* The actor types, indexed by an actor's behavior_class. */
-s_actor_type_definition *g_actor_types_table[] =
+s_actor_kind_definition *g_actor_types_table[] =
 {
-	&g_actor_type_elite, &g_actor_type_jackal, &g_actor_type_grunt, &g_actor_type_hunter, &g_actor_type_engineer, &g_actor_type_elite, &g_actor_type_marine, &g_actor_type_marine,
-	&g_actor_type_crew, &g_actor_type_flood, &g_actor_type_infection, &g_actor_type_flood_carrier, &g_actor_type_sentinel, &g_actor_type_sentinel, &g_actor_type_grunt, &g_actor_type_mounted_weapon,
-	&g_actor_type_brute, &g_actor_type_prophet, &g_actor_type_bugger, &g_actor_type_juggernaut
+	&g_actor_kind_elite, &g_actor_kind_jackal, &g_actor_kind_grunt, &g_actor_kind_hunter, &g_actor_kind_engineer, &g_actor_kind_elite, &g_actor_kind_marine, &g_actor_kind_marine,
+	&g_actor_kind_crew, &g_actor_kind_flood, &g_actor_kind_infection, &g_actor_kind_flood_carrier, &g_actor_kind_sentinel, &g_actor_kind_sentinel, &g_actor_kind_grunt, &g_actor_kind_mounted_weapon,
+	&g_actor_kind_brute, &g_actor_kind_prophet, &g_actor_kind_bugger, &g_actor_kind_juggernaut
 };
 
 /* the clumps of g_clumps (0x50 bytes) as the props see them */
@@ -1196,7 +1196,7 @@ struct s_character_prop_view
 // weapons (class 15) are silent and occupants use the vehicle's sound. Campaign modifier 14 gives
 // sources sound type 2, the full hearing range. The result is 0 for silence or 2 or 3 for audible sounds.
 // @retail 0x25cb60
-short prop_rate_audibility(long listener_index, long object_index, short event_type, void *origin, void *point, s_location const *location, short line_of_sight)
+short prop_rate_audibility(long listener_index, long object_index, short event_type, void *origin, void *point, s_location const *location, short sight_result)
 {
 	s_actor_view *listener = actor_get(listener_index);
 	s_squad_datum *squad = listener->squad_index != NONE ? squad_get(listener->squad_index) : NULL;
@@ -1224,8 +1224,8 @@ short prop_rate_audibility(long listener_index, long object_index, short event_t
 		if (source)
 		{
 			byte *definition = g_tag_instances[source->tag_index & 0xffff].bytes;
-			short sound_type = g_game_globals->game_type == 1 && g_campaign_modifiers_active[14] ? 2 : *(short *)(definition + 0xc2);
-			result = actor_rate_audibility(listener_index, (s_perception_origin_view const *)origin, (point3f const *)point, location, sound_type, line_of_sight);
+			short sound_type = g_current_game->game_type == 1 && g_campaign_modifiers_active[14] ? 2 : *(short *)(definition + 0xc2);
+			result = actor_rate_audibility(listener_index, (s_perception_origin_view const *)origin, (point3f const *)point, location, sound_type, sight_result);
 		}
 	}
 	return result;
@@ -1236,7 +1236,7 @@ short prop_rate_audibility(long listener_index, long object_index, short event_t
 // 0.8 for others hides an enemy at any distance and a friendly player beyond 4 units. Where the actor faces
 // matters only for an enemy or a projectile that it does not perceive already.
 // @retail 0x25c9d0
-short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player, short line_of_sight, void *origin, byte *motion, long out_of_range)
+short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player, short sight_result, void *origin, byte *motion, long out_of_range)
 {
 	short result;
 	s_squad_datum *squad = actor_get(actor_index)->squad_index != NONE ? squad_get(actor_get(actor_index)->squad_index) : NULL;
@@ -1266,7 +1266,7 @@ short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player
 			detection_tier = 2;
 		else
 			detection_tier = actor_get(actor_index)->activity_mode >= 4;
-		result = actor_rate_visual_detection((point3f const *)origin, actor_index, (point3f const *)motion, (point3f const *)(motion + 0xc), 2, (short)line_of_sight, use_facing, (bool *)out_of_range);
+		result = actor_rate_visual_detection((point3f const *)origin, actor_index, (point3f const *)motion, (point3f const *)(motion + 0xc), 2, (short)sight_result, use_facing, (bool *)out_of_range);
 	}
 	return result;
 }

@@ -410,7 +410,7 @@ void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *l
 			s_spawn_zone *zone = &block->zones[i];
 			bool teams = game_engine_get() != NULL;
 			if (teams)
-				teams = TEST_FIELD_BIT(g_game_globals->variant_flags.bit0);
+				teams = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
 			if (teams && player->team != NONE)
 			{
 				bool accepted = false;

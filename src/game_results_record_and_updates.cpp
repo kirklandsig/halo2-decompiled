@@ -1131,7 +1131,7 @@ void game_results_update(void)
 void game_results_finish(void)
 {
 	g_game_results.final = true;
-	if (2 == g_game_globals->game_type)
+	if (2 == g_current_game->game_type)
 	{
 		long index;
 		index = game_results_find_host_machine(&g_game_results.valid);
@@ -1534,7 +1534,7 @@ void game_results_start(void)
 	g_game_results.event_time = (dword)time(NULL);
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
-		s_game_globals const *options = g_game_globals;
+		s_current_game const *options = g_current_game;
 
 		g_game_results.round_id_low = options->id_a;
 		g_game_results.round_id_high = options->id_b;
@@ -1634,7 +1634,7 @@ void game_results_start(void)
 			}
 		}
 		g_game_results.valid = true;
-		if (g_game_globals->simulation_mode != 4)
+		if (g_current_game->simulation_mode != 4)
 		{
 			g_game_results.enabled = true;
 			g_game_results.locked = false;

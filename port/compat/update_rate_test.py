@@ -157,7 +157,7 @@ def small_program(folder):
 def run_game(args, program, folder, counts):
     functions, places = symbols(program)
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
-    env.update(counting(folder, places, {"PASS": "main_loop_run_frame", "TICK": "game_loop_tick", "GAME": "g_game_globals",
+    env.update(counting(folder, places, {"PASS": "main_loop_run_frame", "TICK": "game_loop_tick", "GAME": "g_current_game",
                                          "CLOCK": "g_video_refresh_rate"}, counts))
     scratch = Path(folder) / "root"
     scratch.mkdir()

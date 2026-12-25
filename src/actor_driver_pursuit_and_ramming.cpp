@@ -300,7 +300,7 @@ bool __stdcall actor_behavior_vehicle_charge_move(long actor_index, s_slot *slot
 
 // Requests precise facing toward the target. The driver requests fire unless the weapon requires a stop.
 // @retail 0x1ac010
-void __stdcall actor_behavior_vehicle_charge_control(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_vehicle_charge_update_controls(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -528,13 +528,13 @@ static c_slot_mask_initializer actor_vehicle_ram_initialize_mask(g_actor_behavio
 /* The charge is open to drivers in alert states 6 to 9. */
 long g_actor_behavior_vehicle_charge_mask = 0xbc0;
 
-s_slot_handler_2 g_actor_behavior_vehicle_charge =
+s_slot_handler_2 g_actor_behavior_vehicle_charging =
 {
 	{
 		0x52, 2, 0, -2, 0,
 		actor_behavior_vehicle_charge_priority, actor_behavior_vehicle_charge_evaluate, actor_behavior_vehicle_charge_start, actor_behavior_vehicle_charge_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_vehicle_charge_move, 0, actor_behavior_vehicle_charge_control
+	(t_slot_proc)actor_behavior_vehicle_charge_move, 0, actor_behavior_vehicle_charge_update_controls
 };
-static c_slot_mask_initializer actor_vehicle_charge_initialize_mask(g_actor_behavior_vehicle_charge.head.mask, g_actor_behavior_vehicle_charge_mask);
+static c_slot_mask_initializer actor_vehicle_charge_initialize_mask(g_actor_behavior_vehicle_charging.head.mask, g_actor_behavior_vehicle_charge_mask);

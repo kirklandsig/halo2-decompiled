@@ -305,12 +305,12 @@ struct s_sound_class_play_bits
 
 static inline s_sound_animation_block *sound_animation_block_get(s_sound_animation_tag_view const *sound)
 {
-	short sound_animation_index = sound->sound_animation_index;
+	short animation_data_index = sound->animation_data_index;
 	s_sound_animation_block *result = NULL;
 
-	if (sound_animation_index != NONE)
+	if (animation_data_index != NONE)
 	{
-		result = &((s_sound_globals_animation_view *)g_sound_globals_definition)->sound_animations[sound_animation_index];
+		result = &((s_sound_globals_animation_view *)g_sound_globals_definition)->sound_animations[animation_data_index];
 	}
 	return result;
 }
@@ -324,10 +324,10 @@ void __stdcall sound_source_on_voice_start(long object_index, long tag_index, lo
 
 	if (object_try_get(object_index, 3) && TEST_FIELD_BIT(((s_sound_class_play_bits *)sound_class_by_index(sound->sound_class_index))->shares_object_voice))
 	{
-		short sound_animation_index = sound->sound_animation_index;
+		short animation_data_index = sound->animation_data_index;
 		s_sound_animation_block *animation_block = NULL;
-		if (sound_animation_index != NONE)
-			animation_block = &((s_sound_globals_animation_view *)g_sound_globals_definition)->sound_animations[sound_animation_index];
+		if (animation_data_index != NONE)
+			animation_block = &((s_sound_globals_animation_view *)g_sound_globals_definition)->sound_animations[animation_data_index];
 		if (animation_block)
 		{
 			geometry_cache_block_acquire(&animation_block->block, 2);
@@ -341,9 +341,9 @@ void __stdcall sound_source_on_voice_start(long object_index, long tag_index, lo
 void __stdcall sound_permutation_apply_unit_curves(long object_index, long tag_index, s_sound_permutation const *permutation, real scale)
 {
 	s_sound_animation_tag_view *sound = (s_sound_animation_tag_view *)g_tag_instances[tag_index & 0xffff].bytes;
-	short sound_animation_index = sound->sound_animation_index;
-	s_sound_animation_entry *entry = &((s_sound_globals_animation_view *)g_sound_globals_definition)->sound_animations[sound_animation_index].data->entries[permutation->entry_index];
-	s_sound_animation_data *data = ((s_sound_globals_animation_view *)g_sound_globals_definition)->sound_animations[sound_animation_index].data;
+	short animation_data_index = sound->animation_data_index;
+	s_sound_animation_entry *entry = &((s_sound_globals_animation_view *)g_sound_globals_definition)->sound_animations[animation_data_index].data->entries[permutation->entry_index];
+	s_sound_animation_data *data = ((s_sound_globals_animation_view *)g_sound_globals_definition)->sound_animations[animation_data_index].data;
 	long count = entry->data_count;
 
 	if (count > 0 && g_object_looping_sounds->valid && object_try_get(object_index, 3))
@@ -365,10 +365,10 @@ void sound_animation_follow_time(long tag_index, long object_index, long set_ind
 
 	if (!(sound->flags & 2) && TEST_FIELD_BIT(((s_sound_class_play_bits *)sound_class_by_index(sound->sound_class_index))->shares_object_voice))
 	{
-		short sound_animation_index = sound->sound_animation_index;
+		short animation_data_index = sound->animation_data_index;
 		s_sound_animation_block *animation_block = NULL;
-		if (sound_animation_index != NONE)
-			animation_block = &((s_sound_globals_animation_view *)g_sound_globals_definition)->sound_animations[sound_animation_index];
+		if (animation_data_index != NONE)
+			animation_block = &((s_sound_globals_animation_view *)g_sound_globals_definition)->sound_animations[animation_data_index];
 		if (animation_block && (geometry_cache_block_acquire(&animation_block->block, 2) || animation_block->count > 0))
 		{
 			s_sound_permutation_set *set = &((s_sound_globals_animation_view *)g_sound_globals_definition)->sets[sound->pitch_range_base + set_index];
@@ -410,7 +410,7 @@ void sound_impulse_update_unit_animations(void)
 			if (object_try_get(slot->source_index, 3))
 			{
 				real elapsed = (real)(g_game_time_globals->game_time - slot->start_time) * g_game_time_globals->seconds_per_tick;
-				real duration = sound_permutation_reference_duration(slot->tag_index, &slot->permutation);
+				real duration = sound_permutation_choice_duration(slot->tag_index, &slot->permutation);
 
 				sound_animation_follow_time(slot->tag_index, slot->source_index, slot->permutation.pitch_range_index, slot->permutation.permutation_index, elapsed);
 				if (!(elapsed > g_game_time_globals->seconds_per_tick * 10.0f + duration))

@@ -34,7 +34,7 @@ public:
 	s_havok_sphere_motion_vector torque;
 	s_havok_sphere_motion_vector saved_linear;
 	s_havok_sphere_motion_vector saved_angular;
-	HAVOK_OBJECT_NEW_ALLOCATE
+	HAVOK_OPERATOR_NEW_ALLOCATE
 
 	virtual void integrate(s_havok_motion_step const *step);
 	virtual void apply_accumulated(float const *step, __m128 const *gravity);
@@ -43,7 +43,7 @@ public:
 	virtual long output_size() { return c_motion_dispatch::output_size(); }
 	virtual long kind() { return 2; }
 	virtual void inertia(__m128 *out) const;
-	virtual void get_world_inertia(__m128 *out) const;
+	virtual void inertia_in_world_space(__m128 *out) const;
 	virtual void set_inertia(float const *rows);
 	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *info);
 	virtual void inverse_inertia_local(__m128 *out) const;

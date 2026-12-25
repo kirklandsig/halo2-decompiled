@@ -32,7 +32,7 @@ struct s_game_options
 	byte unknown_end[0x1118 - 0x134 - sizeof(s_game_variant)];
 };
 
-/* the game globals (g_game_globals), which hold the options from offset 8 on */
+/* the game globals (g_current_game), which hold the options from offset 8 on */
 struct s_game_globals_options_view
 {
 	byte unknown00[8];
@@ -50,7 +50,7 @@ struct s_game_globals_options_view
 /* the default of unknown128; nothing sets it, so it is always 0 */
 byte g_510c49;
 
-#define GAME_GLOBALS ((s_game_globals_options_view *)g_game_globals)
+#define GAME_GLOBALS ((s_game_globals_options_view *)g_current_game)
 
 // Copies the options, seeds the random numbers shared by all machines and resets flags and counters.
 // Checks the variant for multiplayer games and whenever engine_index is nonzero.
@@ -62,7 +62,7 @@ void game_options_apply(s_game_options const *options)
 
 	GAME_GLOBALS->options = **options_reference;
 	GAME_GLOBALS->options.unknown124 = false;
-	if (GAME_GLOBALS->options.game_type == 2 || g_game_globals->engine_index)
+	if (GAME_GLOBALS->options.game_type == 2 || g_current_game->engine_index)
 	{
 		game_variant_validate_or_reset(&GAME_GLOBALS->options.variant);
 	}

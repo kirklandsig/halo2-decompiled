@@ -122,37 +122,37 @@ static inline void score_event_set_cause_player(s_event *event, long player_inde
 // @retail 0x19f470
 void player_announce_points_to_win(long player_index, long score)
 {
-	if (g_game_globals->score_to_win - score == 10)
+	if (g_current_game->score_to_win - score == 10)
 	{
 		s_event event;
 
 		score_event_initialize(&event, 0, game_engine_is_team_game() ? 0x30 : 0x2f);
 		score_event_set_cause_player(&event, player_index);
-		if (g_game_globals->simulation_mode != 4)
+		if (g_current_game->simulation_mode != 4)
 		{
 			simulation_event_send_game_engine(&event);
 			game_engine_event_dispatch(&event);
 		}
 	}
-	if (g_game_globals->score_to_win - score == 30)
+	if (g_current_game->score_to_win - score == 30)
 	{
 		s_event event;
 
 		score_event_initialize(&event, 0, game_engine_is_team_game() ? 10 : 9);
 		score_event_set_cause_player(&event, player_index);
-		if (g_game_globals->simulation_mode != 4)
+		if (g_current_game->simulation_mode != 4)
 		{
 			simulation_event_send_game_engine(&event);
 			game_engine_event_dispatch(&event);
 		}
 	}
-	if (g_game_globals->score_to_win - score == 60)
+	if (g_current_game->score_to_win - score == 60)
 	{
 		s_event event;
 
 		score_event_initialize(&event, 0, game_engine_is_team_game() ? 8 : 7);
 		score_event_set_cause_player(&event, player_index);
-		if (g_game_globals->simulation_mode != 4)
+		if (g_current_game->simulation_mode != 4)
 		{
 			simulation_event_send_game_engine(&event);
 			game_engine_event_dispatch(&event);

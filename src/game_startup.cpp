@@ -24,8 +24,8 @@ void game_start_subsystems(void)
     game_state_globals.cpu_allocation_size += size;
     crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
     memset(result, 0, 0x1200);
-    g_game_globals = (s_game_globals *)result;
-    g_game_globals->active_bsp_index = NONE;
+    g_current_game = (s_current_game *)result;
+    g_current_game->active_bsp_index = NONE;
     _control87(0x9001f, 0xfffff);
     for (dword i = 0; i < 68; i++)
         g_game_subsystem_callback_table[i].initialize();

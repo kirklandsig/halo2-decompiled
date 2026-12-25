@@ -1481,7 +1481,7 @@ void matchmaking_statistics_update(void)
 			}
 		}
 		long interval;
-		if (g_game_globals && g_game_globals->is_running && g_game_globals->game_type != 3)
+		if (g_current_game && g_current_game->is_running && g_current_game->game_type != 3)
 			interval = 300000;
 		else
 			interval = g_matchmaking_statistics.read_failures > 3 ? 300000 : 2000;

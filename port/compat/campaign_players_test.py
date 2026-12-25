@@ -79,7 +79,7 @@ static bool campaign_is_valid(long players)
 #define MOST 4
 #define UNIT 0x10000
 static vector3f up = { 0.0f, 0.0f, 1.0f }, zero;
-s_game_globals *g_game_globals;
+s_current_game *g_current_game;
 static s_game_time_globals game_time;
 s_game_time_globals *g_game_time_globals = &game_time;
 void object_make_active(long) {}
@@ -87,7 +87,7 @@ bool object_root_is_in_clusters(long) { return false; }
 void object_refresh_cluster_record(long) {}
 static long deleted;
 void object_request_deletion(long index) { deleted = index; }
-s_scenario_globals *g_scenario;
+s_loaded_scenario *g_scenario;
 s_record_pool *g_player_records, *g_object_headers;
 vector3f *g_real_math_up3d = &up, *g_real_math_zero_vector3d = &zero;
 short g_scenario_loaded_structure;
@@ -140,15 +140,15 @@ bool object_get_platform_velocity(long, vector3f *, bool) { return false; }
 static void game_begin(long state, long players, long without_unit)
 {
 	static s_record_pool pool, objects;
-	static s_game_globals options;
-	static s_scenario_globals scenario;
+	static s_current_game options;
+	static s_loaded_scenario scenario;
 	memset(records, 0, sizeof(records));
 	memset(globals, 0, sizeof(globals));
 	globals[0] = players;
 	globals[0xac / 4] = NONE;
 	blocked = riding = attempts = 0;
 	options.game_type = state;
-	g_game_globals = &options;
+	g_current_game = &options;
 	g_scenario = &scenario;
 	pool.maximum_count = MOST;
 	pool.size = sizeof(s_player_datum);

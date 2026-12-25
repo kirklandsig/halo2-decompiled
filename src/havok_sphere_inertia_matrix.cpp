@@ -16,7 +16,7 @@ void c_havok_sphere_motion::inertia(__m128 *columns) const
 	columns[2].m128_f32[2] = scalar_inertia;
 }
 
-void c_havok_sphere_motion::get_world_inertia(__m128 *out) const
+void c_havok_sphere_motion::inertia_in_world_space(__m128 *out) const
 {
 	c_havok_sphere_motion::inertia(out);
 }

@@ -643,7 +643,7 @@ bool weapon_prevents_driver_seat(long weapon_index)
 		s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 
 		result = TEST_FIELD_BIT(definition->prevents_driver_seat);
-		if (g_game_globals->game_type == 2 && !game_engine_bars_carrier_from_vehicles())
+		if (g_current_game->game_type == 2 && !game_engine_bars_carrier_from_vehicles())
 			result = false;
 	}
 	return result;
@@ -661,7 +661,7 @@ bool weapon_prevents_gunner_seat(long weapon_index)
 		s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 
 		result = TEST_FIELD_BIT(definition->prevents_gunner_seat);
-		if (g_game_globals->game_type == 2 && !game_engine_bars_carrier_from_vehicles())
+		if (g_current_game->game_type == 2 && !game_engine_bars_carrier_from_vehicles())
 			result = false;
 	}
 	return result;
@@ -1013,7 +1013,7 @@ bool weapon_has_infinite_ammunition(long weapon_index)
 {
 	bool result = false;
 
-	if (g_game_globals->game_type == 2)
+	if (g_current_game->game_type == 2)
 	{
 		long unit_index = weapon_inventory_unit_get(weapon_index);
 
@@ -1695,7 +1695,7 @@ void weapon_drain_battery_on_hit(long weapon_index, long unit_index)
 {
 	s_weapon_definition *definition = WEAPON_DEFINITION(WEAPON_GET(weapon_index));
 
-	if (TEST_FIELD_BIT(definition->drains_on_hit) && g_game_globals->game_type == 1)
+	if (TEST_FIELD_BIT(definition->drains_on_hit) && g_current_game->game_type == 1)
 	{
 		long *unit = (long *)object_try_get(unit_index, 3);
 
@@ -2622,7 +2622,7 @@ long __stdcall weapon_place_from_scenario(long weapon_index, s_scenario_weapon_v
 	{
 		short loaded = placement->rounds_loaded;
 		short total = placement->rounds_total;
-		if (g_game_globals->game_type == 1 && g_campaign_modifiers_active[4])
+		if (g_current_game->game_type == 1 && g_campaign_modifiers_active[4])
 		{
 			loaded /= 2;
 			total /= 2;
@@ -2876,7 +2876,7 @@ bool __stdcall weapon_get_function_value(long weapon_index, long name, real *val
 	case 0x0e0006e6:
 	case 0x0f0006e5:
 		result = 0.0f; /* Both cases repeat the assignment to match the original's code. */
-		if (g_game_globals->game_type == 2 && weapon->objective_index != NONE && game_engine_is_assault_bomb(weapon_index))
+		if (g_current_game->game_type == 2 && weapon->objective_index != NONE && game_engine_is_assault_bomb(weapon_index))
 		{
 			real progress = assault_bomb_get_arming_progress(weapon_index);
 			if (name == 0x0f0006e5)
@@ -2898,7 +2898,7 @@ bool __stdcall weapon_get_function_value(long weapon_index, long name, real *val
 		break;
 	case 0x120006e4:
 		result = 0.0f;
-		if (g_game_globals->game_type == 2 && weapon->objective_index != NONE && game_engine_is_assault_bomb(weapon_index))
+		if (g_current_game->game_type == 2 && weapon->objective_index != NONE && game_engine_is_assault_bomb(weapon_index))
 			result = assault_bomb_get_arming_progress(weapon_index);
 		break;
 	case 0x0e000572:
@@ -3045,7 +3045,7 @@ bool weapon_barrel_reload_if_empty(long weapon_index, long barrel_index)
 // @retail 0x104030
 void weapon_explode_and_delete(long weapon_index)
 {
-    if (g_game_globals->simulation_mode != 4)
+    if (g_current_game->simulation_mode != 4)
     {
         s_weapon *weapon = WEAPON_GET(weapon_index);
         s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
@@ -3116,7 +3116,7 @@ bool __stdcall weapon_take_ammunition_from_object(long weapon_index, long other_
                     }
                 }
             }
-            if (transfer > 0 && g_game_globals->simulation_mode != 4)
+            if (transfer > 0 && g_current_game->simulation_mode != 4)
             {
                 if (source)
                 {
@@ -3137,7 +3137,7 @@ bool __stdcall weapon_take_ammunition_from_object(long weapon_index, long other_
     {
         object_wake_with_parents(weapon_index);
         object_wake_with_parents(other_index);
-        if (g_game_globals->simulation_mode == 4)
+        if (g_current_game->simulation_mode == 4)
         {
             acquired = false;
         }
@@ -3308,7 +3308,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
         if (updated_definition->shot_pulse_setting > 0.0f && !TEST_FIELD_BIT(updated_definition->pulses_on_chambering))
             ((s_weapon_barrel *)((byte *)updated->barrels + barrel_offset))->shot_pulse = 1.0f;
         if (WEAPON_REAL_AT(barrel_definition, 0xa0) > 0.0f) barrel->shot_output = 1.0f;
-        if (g_game_globals->game_type == 2)
+        if (g_current_game->game_type == 2)
         {
             long owner = weapon_find_operating_unit(weapon_index);
             if (owner != NONE)
@@ -3910,7 +3910,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
     short synchronized_node = NONE;
     point3f synchronized_point = { 0.0f };
     if (TEST_FIELD_BIT(definition->uses_dual_wield_spread)) scale = dual ? 1.0f : 0.0f;
-    long mode = g_game_globals->simulation_mode;
+    long mode = g_current_game->simulation_mode;
     /* In distributed games the setting at 0x34 selects local projectiles without a fire event (1),
        local projectiles with an event (2), or host-created projectiles with an event (all other values). */
     if (mode >= 4 && mode <= 5)
@@ -4212,7 +4212,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
                 }
             }
         }
-        long loop_mode = g_game_globals->simulation_mode;
+        long loop_mode = g_current_game->simulation_mode;
         if (loop_mode != 4)
         {
             long damage_tag = WEAPON_LONG_AT(barrel_definition, 0x98);

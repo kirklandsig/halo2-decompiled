@@ -6,7 +6,7 @@
 #include "havok_bsp_rigid_body.h"
 #include "tag_shape_tree.h"
 #include <new>
-#include "collision_bsp_shape_construction.h"
+#include "level_collision_shape.h"
 
 typedef s_count_owner s_havok_bsp_shape_source;
 

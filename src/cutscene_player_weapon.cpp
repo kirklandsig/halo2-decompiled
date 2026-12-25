@@ -99,7 +99,7 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
         }
         if (candidates.count == 0)
         {
-            s_scenario_globals *scenario = g_scenario;
+            s_loaded_scenario *scenario = g_scenario;
             if (scenario->starting_profile_count > 0)
             {
                 byte *starting_profile = scenario->starting_profiles;

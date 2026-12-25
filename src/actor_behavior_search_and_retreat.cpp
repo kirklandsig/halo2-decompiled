@@ -539,7 +539,7 @@ short __stdcall actor_behavior_retreat_proximity_trigger(long actor_index, s_slo
 }
 
 /* an actor type (g_actor_types_table in actor_props.cpp) and the type that leads it */
-struct s_actor_type_definition
+struct s_actor_kind_definition
 {
 	char const *name;
 	short unknown4;
@@ -561,7 +561,7 @@ PRIVATE __forceinline real actor_retreat_random_fraction(void)
 short __stdcall actor_behavior_retreat_leader_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_actor_type_definition *type = g_actor_types_table[actor->behavior_class];
+	s_actor_kind_definition *type = g_actor_types_table[actor->behavior_class];
 	short result = 0x38;
 	long index = clump_get_by_index(actor->clump_index)->first_actor_index;
 

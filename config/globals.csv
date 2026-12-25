@@ -1136,20 +1136,20 @@ address,name,description
 00453e60,g_matchmaking_hopper_cache_filename,Holds the filename appended to the cache drive root for the local matchmaking hopper file.
 00455940,g_havok_vector_absolute_value_mask,Clears the sign bits of four floating-point components to take their absolute values.
 00455978,g_havok_component_placement_direction_table,Lists the zero offset and 26 directions tried when seeking a clear position for a rigid body.
-00455b40,g_actor_type_prophet_name,Names the prophet actor type in both the AI definitions and the script type list.
-00455b50,g_actor_type_sentinel_name,Supplies the name for the sentinel actor type.
-00455b5c,g_actor_type_flood_name,Supplies the name for the flood actor type.
-00455ca0,g_actor_type_jackal_name,Supplies the name for the jackal actor type.
-00455ca8,g_actor_type_elite_name,Supplies the name for the elite actor type.
-00455ccc,g_actor_type_grunt_name,Supplies the name for the grunt actor type.
+00455b40,g_actor_kind_prophet_name,Names the prophet actor type in both the AI definitions and the script type list.
+00455b50,g_actor_kind_sentinel_name,Supplies the name for the sentinel actor type.
+00455b5c,g_actor_kind_flood_name,Supplies the name for the flood actor type.
+00455ca0,g_actor_kind_jackal_name,Supplies the name for the jackal actor type.
+00455ca8,g_actor_kind_elite_name,Supplies the name for the elite actor type.
+00455ccc,g_actor_kind_grunt_name,Supplies the name for the grunt actor type.
 004564e8,g_byte_swap_long_type_name,Names the four-byte integer type in the byte swap definition for recorded unit controls.
-0045654c,g_actor_type_bugger_name,Supplies the name for the bugger actor type.
-00456554,g_actor_type_brute_name,Supplies the name for the brute actor type.
-0045655c,g_actor_type_mounted_weapon_name,Supplies the name for the mounted weapon actor type.
-00456598,g_actor_type_crew_name,Supplies the name for the crew actor type.
-004565a0,g_actor_type_marine_name,Supplies the name for the marine actor type.
-004565b4,g_actor_type_engineer_name,Supplies the name for the engineer actor type.
-004565c0,g_actor_type_hunter_name,Supplies the name for the hunter actor type.
+0045654c,g_actor_kind_bugger_name,Supplies the name for the bugger actor type.
+00456554,g_actor_kind_brute_name,Supplies the name for the brute actor type.
+0045655c,g_actor_kind_mounted_weapon_name,Supplies the name for the mounted weapon actor type.
+00456598,g_actor_kind_crew_name,Supplies the name for the crew actor type.
+004565a0,g_actor_kind_marine_name,Supplies the name for the marine actor type.
+004565b4,g_actor_kind_engineer_name,Supplies the name for the engineer actor type.
+004565c0,g_actor_kind_hunter_name,Supplies the name for the hunter actor type.
 00456968,g_game_state_cache_path_template,Holds the format string that inserts a slot number into the path of each game state cache file.
 00457088,g_saved_game_hdmu_path_literal,Holds the path to hdmu.map in the saved game directory on the cache drive.
 00457098,g_saved_game_type_separator_literal,Supplies the colon and space between a localized save type and its display name.
@@ -1294,8 +1294,8 @@ address,name,description
 00459cf8,g_game_engine_tiebreaker_criteria_table,"Lists final ranking criteria that break ties with more kills, fewer deaths and then more assists."
 00459d08,g_game_engine_round_ranking_criteria,List of comparison criteria used to rank players and teams for the current round.
 00459d10,g_game_engine_empty_ranking_criteria,Terminator-only criteria list returned for unrecognized standing ranking modes.
-0045a710,g_actor_type_infection_name,Name string for the infection actor type definition.
-0045a71c,g_actor_type_flood_carrier_name,Name string for the flood carrier actor type definition.
+0045a710,g_actor_kind_infection_name,Name string for the infection actor type definition.
+0045a71c,g_actor_kind_flood_carrier_name,Name string for the flood carrier actor type definition.
 0045a7b0,g_animation_codec_no_compression_name,Name string for the no-compression animation codec.
 0045a7c8,g_animation_codec_static_uncompressed_name,Name string for the uncompressed static data animation codec.
 0045a7e8,g_animation_codec_animated_uncompressed_name,Name string for the uncompressed animated data animation codec.
@@ -1752,22 +1752,22 @@ address,name,description
 00470fdc,g_ai_joint_behavior_done,Holds the -1 return status returned when joint behavior participation cannot continue.
 00470fe0,g_actor_style_minimum_alertness_table,Maps an actor style alertness setting index to the minimum alertness level retained by the actor.
 00471004,g_ai_area_reference_none,Represents an empty or unassigned AI zone and area reference with both indices set to NONE.
-00471008,g_actor_type_brute,Defines the brute actor type name and its leader type index.
-00471010,g_actor_type_flood_carrier,Defines the flood carrier actor type name and metadata.
-00471018,g_actor_type_crew,Defines the crew actor type name and metadata.
-00471020,g_actor_type_elite,Defines the elite actor type name and metadata.
-00471028,g_actor_type_engineer,Defines the engineer actor type name and metadata.
-00471030,g_actor_type_flood,Defines the flood actor type name and metadata.
-00471038,g_actor_type_grunt,Defines the grunt actor type name and its elite leader type index.
-00471040,g_actor_type_hunter,Defines the hunter actor type name and metadata.
-00471048,g_actor_type_infection,Defines the flood infection form actor type name and swarm flag.
-00471050,g_actor_type_jackal,Defines the jackal actor type name and metadata.
-00471058,g_actor_type_marine,Defines the marine actor type name and metadata.
-00471060,g_actor_type_mounted_weapon,Defines the mounted weapon actor type name and metadata.
-00471068,g_actor_type_prophet,Defines the prophet actor type name and metadata.
-00471070,g_actor_type_bugger,Defines the bugger actor type name and metadata.
-00471078,g_actor_type_sentinel,Defines the sentinel actor type name and metadata.
-00471080,g_actor_type_juggernaut,Defines the juggernaut actor type name and metadata.
+00471008,g_actor_kind_brute,Defines the brute actor type name and its leader type index.
+00471010,g_actor_kind_flood_carrier,Defines the flood carrier actor type name and metadata.
+00471018,g_actor_kind_crew,Defines the crew actor type name and metadata.
+00471020,g_actor_kind_elite,Defines the elite actor type name and metadata.
+00471028,g_actor_kind_engineer,Defines the engineer actor type name and metadata.
+00471030,g_actor_kind_flood,Defines the flood actor type name and metadata.
+00471038,g_actor_kind_grunt,Defines the grunt actor type name and its elite leader type index.
+00471040,g_actor_kind_hunter,Defines the hunter actor type name and metadata.
+00471048,g_actor_kind_infection,Defines the flood infection form actor type name and swarm flag.
+00471050,g_actor_kind_jackal,Defines the jackal actor type name and metadata.
+00471058,g_actor_kind_marine,Defines the marine actor type name and metadata.
+00471060,g_actor_kind_mounted_weapon,Defines the mounted weapon actor type name and metadata.
+00471068,g_actor_kind_prophet,Defines the prophet actor type name and metadata.
+00471070,g_actor_kind_bugger,Defines the bugger actor type name and metadata.
+00471078,g_actor_kind_sentinel,Defines the sentinel actor type name and metadata.
+00471080,g_actor_kind_juggernaut,Defines the juggernaut actor type name and metadata.
 00471088,g_actor_types_table,Maps each of the twenty actor type indices to its actor type definition record.
 004710f0,g_recorded_animation_event_handlers_table,Maps each current-format recorded animation event type to its decoder callback.
 00471220,g_recorded_animation_legacy_handlers_table,Maps each legacy-format recorded animation event type to its decoder callback.
@@ -1878,7 +1878,7 @@ address,name,description
 0047daa8,g_actor_behavior_melee,Defines the behavior that pursues a target and executes a melee strike.
 0047daf8,g_actor_behavior_leap_melee,Defines the behavior that launches an actor into a leaping melee attack.
 0047db48,g_actor_behavior_vehicle_ram,Defines the behavior that boosts a vehicle along a heading to ram a target.
-0047db98,g_actor_behavior_vehicle_charge,Defines the behavior that drives a vehicle toward a target to charge or ram it.
+0047db98,g_actor_behavior_vehicle_charging,Defines the behavior that drives a vehicle toward a target to charge or ram it.
 0047dbe8,g_actor_behavior_peek,Defines the behavior that exposes an actor from cover to aim and fire.
 0047dc38,g_actor_behavior_cover,Defines the behavior that moves an actor into cover and waits until safe.
 0047dc88,g_actor_behavior_vehicle_reposition,Defines the behavior that repositions a vehicle to its preferred combat range.
@@ -2363,7 +2363,7 @@ address,name,description
 004e6738,g_fog_gamma_weight,"Holds how far the fog of the current view pulls the screen gamma to its own, up to 1."
 004e673c,g_fog_gamma,Holds the screen gamma that the fog of the current view asks for.
 004e6740,g_interpolator_globals,Holds the state of each scenario interpolator and the name last looked up.
-004e6948,g_game_globals,"Holds the game in progress: its options, state, difficulty, variant and active clusters."
+004e6948,g_current_game,"Holds the game in progress: its options, state, difficulty, variant and active clusters."
 004e6950,g_interface_draw_inputs,"Holds the colors, values and bitmap the interface element being drawn gives to its shader."
 004e69d0,g_new_hud_drawn_statuses,"Holds the HUD status last drawn for each local player, shown again while a new one still loads."
 004e7394,g_text_measured_bounds,Holds the bounds that grow with each character while a text is measured.

@@ -692,7 +692,7 @@ void __stdcall parse_ge_round_time_left(long string_handle, word *buffer)
 {
 	word time[0x14];
 
-	if (g_game_globals->game_type == 2)
+	if (g_current_game->game_type == 2)
 	{
 		game_engine_get_clock_text(string_handle, time, NUMBEROF(time));
 		parse_copy(buffer, time);

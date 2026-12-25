@@ -264,8 +264,11 @@ def main():
     subprocess.run(["tar", "x", "-C", str(tree)], input=archive.stdout, check=True)
     if args.this_port:
         (tree / "port").symlink_to(ROOT / "port")
-    with open("docs/RENAMES.tsv", encoding="utf-8") as f:
-        rows = [line.rstrip("\n").split("\t")[:3] for line in f][1:]
+    # (only what COMMIT's own list lacks: a name that was given up and taken again later would be carried on twice)
+    listed = subprocess.run(["git", "show", args.commit + ":docs/RENAMES.tsv"], capture_output=True, encoding="utf-8").stdout
+    listed = set(listed.splitlines())
+    lines = Path("docs/RENAMES.tsv").read_text(encoding="utf-8").splitlines()[1:]
+    rows = [line.split("\t")[:3] for line in lines if line not in listed]
     before = subprocess.run(["git", "show", args.commit + ":config/globals.csv"], capture_output=True, text=True).stdout
     names = Names(rows, variables(Path("config/globals.csv").read_text(encoding="utf-8")), variables(before))
     for given in args.name:

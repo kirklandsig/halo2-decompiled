@@ -25,7 +25,7 @@ real sound_permutation_sample_weight(long tag_index, short set_index, short perm
 
 	if (PIN(permutation_index, 0, set->permutation_count - 1) == permutation_index)
 	{
-		s_sound_animation_data *data = globals->sound_animations[sound->sound_animation_index].data;
+		s_sound_animation_data *data = globals->sound_animations[sound->animation_data_index].data;
 		s_sound_animation_entry *entry = &data->entries[globals->permutations[set->first_permutation + permutation_index].entry_index];
 		long count = entry->sample_count;
 

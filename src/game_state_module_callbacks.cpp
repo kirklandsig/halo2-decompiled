@@ -170,7 +170,7 @@ byte g_havok_bsp_body_attached = 1;
 s_havok_body_observer_list *g_havok_bsp_rigid_body;
 void *g_havok_bsp_contact_listener;
 
-#define GAME_MODE (g_game_globals->simulation_mode)
+#define GAME_MODE (g_current_game->simulation_mode)
 #define ELEMENT(array, type, datum) ((type *)((array)->data + sizeof(type) * ((datum) & 0xffff)))
 
 void __stdcall havok_before_save_or_load(dword flags);
@@ -299,7 +299,7 @@ void __stdcall simulation_after_load(dword flags)
 				if (proc)
 					game_engine_on_authority_change(proc);
 			}
-			s_game_options_mode_view *options_view = (s_game_options_mode_view *)g_game_globals;
+			s_game_options_mode_view *options_view = (s_game_options_mode_view *)g_current_game;
 			long simulation_mode = options_view->simulation_mode;
 			if (simulation_mode >= 4 && simulation_mode <= 5)
 			{
@@ -518,7 +518,7 @@ void __stdcall local_cameras_after_load(dword flags)
 // @retail 0x16f0c0
 void __stdcall resource_loading_wait_after_load(dword flags)
 {
-	long mode = g_game_globals->simulation_mode;
+	long mode = g_current_game->simulation_mode;
 
 	if (mode < 2 || mode > 5)
 		g_resource_loading_full_wait_requested = 1;

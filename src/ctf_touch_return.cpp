@@ -30,7 +30,7 @@ void c_game_engine_markers::on_player_at_objective(long player_index, long objec
 	long team = *(short *)(objective_object + 0x17e);
 	if (team == NONE || team == 8)
 		return;
-	s_game_globals *options = g_game_globals;
+	s_current_game *options = g_current_game;
 	if ((options->engine_index != 9 && team == player->team) || (options->engine_index == 9 && team != player->team))
 	{
 		if (options->engine_flags & 4)

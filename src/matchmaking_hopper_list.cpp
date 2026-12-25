@@ -372,7 +372,7 @@ char const *g_matchmaking_hopper_descriptions_path = g_matchmaking_hopper_descri
 
 // The cache drive holds the hopper descriptions and map lists in multiplayer_hopper.dat.
 // @retail 0x193fa0
-void matchmaking_hopper_file_get_reference(s_file_reference *file)
+void matchmaking_hopper_file_get_reference(s_file_location *file)
 {
 	memset(file, 0, sizeof(*file));
 	file->signature = FILE_REFERENCE_SIGNATURE;
@@ -411,7 +411,7 @@ struct s_matchmaking_hopper_file
 };
 
 /* The size comes before the buffer to match the original's code. */
-PRIVATE inline bool file_write_sized(s_file_reference *file, dword size, void const *buffer)
+PRIVATE inline bool file_write_sized(s_file_location *file, dword size, void const *buffer)
 {
 	return file_ref_write(file, size, buffer);
 }
@@ -422,7 +422,7 @@ PRIVATE inline bool file_write_sized(s_file_reference *file, dword size, void co
 bool matchmaking_hopper_file_write(s_matchmaking_hopper_file *hopper_file)
 {
 	bool result = false;
-	s_file_reference file;
+	s_file_location file;
 
 	matchmaking_hopper_file_get_reference(&file);
 	if (file_ref_create_on_disk(&file))
@@ -454,7 +454,7 @@ bool matchmaking_hopper_read_map_block(long index, s_matchmaking_hopper_map_bloc
 
 	if (matchmaking_hoppers_available() && matchmaking_hopper_is_valid(&g_matchmaking_hoppers[index]))
 	{
-		s_file_reference file;
+		s_file_location file;
 		dword error;
 
 		matchmaking_hopper_file_get_reference(&file);

@@ -434,7 +434,7 @@ bool __stdcall machine_tick(long machine_index)
 		changed = true;
 		// Each automatic door checks up to 16 units every fourth tick.
 		// Distributed clients leave this check to the host.
-		if (!((g_game_time_globals->game_time + machine_index) & 3) && g_game_globals->simulation_mode != 4)
+		if (!((g_game_time_globals->game_time + machine_index) & 3) && g_current_game->simulation_mode != 4)
 		{
 			bool open = false;
 			real radius = 0.0001f > definition->automatic_activation_radius ? machine->radius :
@@ -519,7 +519,7 @@ bool __stdcall machine_tick(long machine_index)
 		}
 
 		// The close timer runs only while the door is fully open.
-		if (machine->position == 1.0f && !(machine->flags & 2) && g_game_globals->simulation_mode != 4)
+		if (machine->position == 1.0f && !(machine->flags & 2) && g_current_game->simulation_mode != 4)
 		{
 			if ((real)++machine->door_open_ticks * g_game_time_globals->seconds_per_tick > definition->door_open_seconds &&
 				machine->position_group_index != NONE)

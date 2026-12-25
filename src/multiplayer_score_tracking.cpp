@@ -55,8 +55,8 @@ real game_get_campaign_modifier(short row)
 {
 	long difficulty = 1;
 
-	if (g_game_globals->game_type == 1)
-		difficulty = g_game_globals->difficulty;
+	if (g_current_game->game_type == 1)
+		difficulty = g_current_game->difficulty;
 	return game_lookup_difficulty_modifier(difficulty, row);
 }
 
@@ -408,7 +408,7 @@ void game_engine_accumulate_round_scores(s_statborg_columns *table)
 		if (row[0] != 0)
 		{
 			row[1] += row[0];
-			if (!g_game_globals->finish_countdown_started)
+			if (!g_current_game->finish_countdown_started)
 				row[0] = 0;
 			if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
 				simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << i);
@@ -421,7 +421,7 @@ void game_engine_accumulate_round_scores(s_statborg_columns *table)
 		if (row[0] != 0)
 		{
 			row[1] += row[0];
-			if (!g_game_globals->finish_countdown_started)
+			if (!g_current_game->finish_countdown_started)
 				row[0] = 0;
 			if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
 				simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << (team + 16));
@@ -647,7 +647,7 @@ void game_engine_swap_player_statistics(long first, s_statborg_columns *table, l
 {
 	long const *second_reference = &second;
 	short temporary[14];
-	if (g_game_globals->simulation_mode != 4)
+	if (g_current_game->simulation_mode != 4)
 	{
 		memcpy(temporary, table->values[first], sizeof(temporary));
 		memcpy(table->values[first], table->values[*second_reference], sizeof(temporary));
@@ -674,15 +674,15 @@ const unsigned short g_game_friendly_modifier_table[35] =
 real game_get_allegiance_modifier(short kind, short team)
 {
 	short difficulty;
-	if (g_game_globals->game_type == 1)
-		difficulty = g_game_globals->difficulty;
+	if (g_current_game->game_type == 1)
+		difficulty = g_current_game->difficulty;
 	else
 		difficulty = 1;
-	if (g_game_globals->game_type == 2)
+	if (g_current_game->game_type == 2)
 	{
 		difficulty = 1;
 	}
-	else if (g_game_globals->game_type == 1 && !team_is_enemy(1, team))
+	else if (g_current_game->game_type == 1 && !team_is_enemy(1, team))
 	{
 		// Both row indices stay 16 bits wide to match the original code.
 		short alternate = g_game_friendly_modifier_table[(short)kind];

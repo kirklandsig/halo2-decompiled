@@ -87,7 +87,7 @@ void breakable_surface_release_groups(void)
 {
 	for (long i = 0; i < NUMBEROF(g_breakable_surface_slot_tables.slot_identifiers); i++)
 	{
-		if (g_breakable_surface_slot_tables.slot_identifiers[i] != NONE && g_game_globals->simulation_mode != 4)
+		if (g_breakable_surface_slot_tables.slot_identifiers[i] != NONE && g_current_game->simulation_mode != 4)
 		{
 			simulation_entity_delete(g_breakable_surface_slot_tables.slot_identifiers[i], i);
 		}
@@ -113,7 +113,7 @@ void breakable_surface_clear_mappings(void)
 // @retail 0x183ee0
 void breakable_surface_initialize_for_bsp(void)
 {
-	long mode = g_game_globals->simulation_mode;
+	long mode = g_current_game->simulation_mode;
 
 	if (mode >= 4 && mode <= 5)
 	{
@@ -230,7 +230,7 @@ long breakable_surface_get_group_entity(long a, long b)
 s_slot_table_globals g_breakable_surface_slot_tables;
 
 /* a cluster of the structure bsp; references are the instances in it */
-struct s_structure_cluster
+struct s_structure_cluster_group
 {
 	byte field_0[0x98];
 	long count;
@@ -242,7 +242,7 @@ struct s_structure_clusters_view
 {
 	byte field_0[0x9c];
 	long cluster_count;
-	s_structure_cluster *clusters;
+	s_structure_cluster_group *clusters;
 };
 
 /* the same as breakable_surface_get_group_entity, for use within this file */
@@ -273,7 +273,7 @@ __forceinline void slot_assign(long owner, long entry, long index, bool *used)
 		breakable_surface_group_create_entity(slot);
 		g_breakable_surface_slot_tables.active_slot_count++;
 		used[slot] = true;
-		if (g_game_globals->simulation_mode == 4 && slot >= 0 && slot < 8)
+		if (g_current_game->simulation_mode == 4 && slot >= 0 && slot < 8)
 			g_breakable_surface_slot_tables.slot_identifiers[slot] = slot;
 	}
 }
@@ -300,7 +300,7 @@ void breakable_surface_build_groups()
 	s_structure_clusters_view *groups = (s_structure_clusters_view *)globals;
 	for (long group_index = 0; group_index < groups->cluster_count; ++group_index)
 	{
-		s_structure_cluster *group = &groups->clusters[group_index];
+		s_structure_cluster_group *group = &groups->clusters[group_index];
 		for (long i = 0; i < group->count; ++i)
 		{
 			long owner = group->references[i];
@@ -316,7 +316,7 @@ void breakable_surface_build_groups()
 			}
 		}
 	}
-	if (g_game_globals->simulation_mode == 4)
+	if (g_current_game->simulation_mode == 4)
 	{
 		g_breakable_surface_slot_tables.active_slot_count = 0;
 		for (long i = 0; i < 8; ++i) g_breakable_surface_slot_tables.slot_identifiers[i] = NONE;

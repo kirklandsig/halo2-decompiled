@@ -382,7 +382,7 @@ SAVES_EVERY = 1.0
 # - each signed-in player slot's team (+0x1fc) and handicap (+0x200, 0 to 3:
 #   c_handicap_settings_edit_list::handle_item), which player_slot_send_session_record sends
 #   to the session with the player's other properties;
-# - the finish countdown (g_game_globals, s_game_globals in include/globals.h:
+# - the finish countdown (g_current_game, s_current_game in include/globals.h:
 #   the flag at +0x1128 and the ticks left at +0x112c), which
 #   game_finish_countdown_start sets to 7 s of ticks when a round ends
 #   (game_engine_win_round), for one from game_engine_check_round_survivors when fewer than two
@@ -406,7 +406,7 @@ VARIANT_BITS = ((0, "teams"), (5, "no-team entry"), (6, "team changes"))
 VARIANT_BIT_MASK = 0x61
 SLOT_TEAM = 0x1fc
 SLOT_HANDICAP = 0x200
-GAME_OPTIONS = "g_game_globals"
+GAME_OPTIONS = "g_current_game"
 FINISH_FLAG = 0x1128
 FINISH_TICKS = 0x112c
 OPTION_SCREENS = (0xdd, 0xde)

@@ -251,11 +251,11 @@ void __stdcall actor_behavior_peek_stop(long actor_index, s_slot *slot)
 	if (!state->should_keep_pose)
 	{
 		s_actor_view *actor = actor_get(actor_index);
-		long actor_unit_index = actor->unit_index;
+		long own_unit_index = actor->unit_index;
 		s_unit_request request;
 		memset(&request, 0, sizeof(request));
 		request.type = 0x27;
-		unit_request_dispatch(actor_unit_index, &request);
+		unit_request_dispatch(own_unit_index, &request);
 		if (!ACTOR_VIEW_3C(actor)->is_awaiting_squad && ACTOR_VIEW_3C(actor)->record_index != NONE)
 			dynamic_firing_points_set_owner(actor_index);
 	}
@@ -1045,12 +1045,12 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_slot *state)
 	bool has_object_markers = false;
 	*(bool *)((byte *)state + 4) = false;
 	((s_actor_cover_destination *)state)->has_pose = false;
-	long actor_unit_index = actor->unit_index;
-	short pose_mode = UNIT_MODE(actor_unit_index);
+	long own_unit_index = actor->unit_index;
+	short pose_mode = UNIT_MODE(own_unit_index);
 	if (pose_mode != 7)
 	{
 		if (pose_mode == 6)
-			unit_request_by_type(actor_unit_index, 0x27);
+			unit_request_by_type(own_unit_index, 0x27);
 		if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none))
 			actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
 	}

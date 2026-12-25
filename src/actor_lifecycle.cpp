@@ -970,7 +970,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 				{
 					long primary = NONE, secondary = NONE;
 					short grenade = NONE;
-					s_scenario_globals *scenario = g_scenario;
+					s_loaded_scenario *scenario = g_scenario;
 					long primary_index = NONE;
 					if (placement->primary_weapon_index != NONE) primary_index = placement->primary_weapon_index;
 					else if (squad && squad->primary_weapon_index != NONE) primary_index = squad->primary_weapon_index;
@@ -1069,7 +1069,7 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 	real *limits = (real *)character_vitality_settings_get(character_index);
 	if (limits)
 	{
-		short difficulty = g_game_globals->game_type == 1 ? g_game_globals->difficulty : (short)1;
+		short difficulty = g_current_game->game_type == 1 ? g_current_game->difficulty : (short)1;
 		real body, shield;
 		switch (difficulty)
 		{
@@ -1099,7 +1099,7 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 			shield = limits[2];
 			break;
 		}
-		if (g_game_globals->game_type == 1 && g_campaign_modifiers_active[12])
+		if (g_current_game->game_type == 1 && g_campaign_modifiers_active[12])
 		{
 			body *= 2.0f;
 			shield *= 2.0f;
@@ -1500,7 +1500,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 					{
 						real fraction = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0,
 							weapon_options->minimum_ammunition_fraction, weapon_options->maximum_ammunition_fraction);
-						if (g_game_globals->game_type == 1 && g_campaign_modifiers_active[4])
+						if (g_current_game->game_type == 1 && g_campaign_modifiers_active[4])
 							fraction *= 0.5f;
 						weapon_set_ammunition_fraction(weapons[i], fraction);
 					}
@@ -1511,7 +1511,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 						short rounds[2];
 						memset(rounds, 0, sizeof(rounds));
 						rounds[0] = (short)((((upper - minimum) * random_next(&g_random_seeds->deterministic_seed)) >> 16) + minimum);
-						if (g_game_globals->game_type == 1 && g_campaign_modifiers_active[4])
+						if (g_current_game->game_type == 1 && g_campaign_modifiers_active[4])
 							rounds[0] = (short)(rounds[0] * 0.5f);
 						weapon_assign_ammunition_per_magazine(weapons[i], rounds);
 					}

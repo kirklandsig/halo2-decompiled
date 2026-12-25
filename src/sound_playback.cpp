@@ -1961,9 +1961,9 @@ void sound_system_update_time(void)
 	SOUND_SYSTEM->time += elapsed;
 	SOUND_SYSTEM->ambience_fade += seconds;
 	SOUND_SYSTEM->previous_ambience_fade += seconds;
-	if (g_game_globals && g_game_globals->is_running && g_game_globals->game_type == 1)
+	if (g_current_game && g_current_game->is_running && g_current_game->game_type == 1)
 	{
-		if (g_game_globals->is_reverting)
+		if (g_current_game->is_reverting)
 		{
 			if (SOUND_SYSTEM->master_fade_delay == NONE)
 				SOUND_SYSTEM->master_fade_delay = (long)(SOUND_SYSTEM->master_fade_times.i * 1000.0f);
@@ -2459,7 +2459,7 @@ void sound_system_reset_for_map(void)
 	sound_effects_restore_defaults();
 	SOUND_DRIVER_GLOBALS->impulse_ids[0] = NONE;
 	SOUND_DRIVER_GLOBALS->impulse_ids[1] = NONE;
-	(*(long *)((byte *)&g_sound_stream_wma_codec + 0x10)) = g_game_globals->game_type == 3 ? 0x10000 : 0x4000;
+	(*(long *)((byte *)&g_sound_stream_wma_codec + 0x10)) = g_current_game->game_type == 3 ? 0x10000 : 0x4000;
 }
 
 /* Normalizes a vector and returns its length. A vector shorter than 0.0001 is left as it is. */
@@ -3210,7 +3210,7 @@ void sound_system_update_while_waiting(void)
 {
 	long elapsed_ticks = SOUND_SYSTEM->last_update_ticks;
 	elapsed_ticks = GetTickCount() - elapsed_ticks;
-	if (g_game_globals && g_game_globals->is_running && (real)elapsed_ticks > g_game_time_globals->seconds_per_tick * 1000.0f)
+	if (g_current_game && g_current_game->is_running && (real)elapsed_ticks > g_game_time_globals->seconds_per_tick * 1000.0f)
 	{
 		s_sound_system_view *sound_system = SOUND_SYSTEM;
 		sound_system->updating_while_waiting = true;
@@ -3563,7 +3563,7 @@ PRIVATE __forceinline bool location_point_in_cluster_zone(s_location const *loca
 // @retail 0x127400
 void sound_listeners_update(bool update_driver)
 {
-	if (!g_game_globals || !g_game_globals->is_running)
+	if (!g_current_game || !g_current_game->is_running)
 		return;
 	for (long i = 0; i < 4; i++)
 	{

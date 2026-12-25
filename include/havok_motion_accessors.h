@@ -19,7 +19,7 @@ public:
 	virtual long output_size() { return c_motion_dispatch::output_size(); }
 	virtual long kind() { return 6; }
 	virtual void inertia(__m128 *out) const;
-	virtual void get_world_inertia(__m128 *out) const;
+	virtual void inertia_in_world_space(__m128 *out) const;
 	virtual void set_inertia(float const *) {}
 	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *) {}
 	virtual void inverse_inertia_local(__m128 *out) const;

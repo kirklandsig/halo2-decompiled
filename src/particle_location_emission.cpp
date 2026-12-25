@@ -48,15 +48,15 @@ public:
    First person locations always use 1. Each viewer also gives 1 for sky systems or during cutscenes.
    Updates emitters in definition order, adding missing ones until the pool runs out. */
 // @retail 0x248970
-void particle_location_update_emitters(s_particle_location_datum *location, bool is_first_person, real time_step, s_particle_system_datum *particle_system,
+void particle_location_update_emitters(s_particle_location_datum *location, bool for_first_person, real time_step, s_particle_system_datum *particle_system,
 	real *input_values, transform4x3f const *source_transform)
 {
 	long head = location->first_emitter_index;
 	s_particle_emission_settings *definition = (s_particle_emission_settings *)particle_system->particle_system_lookup_source_block();
 	long child_count = definition->emitter_count;
 	location->position = source_transform->position;
-	location->uses_view_transform = is_first_person;
-	if (!is_first_person)
+	location->uses_view_transform = for_first_person;
+	if (!for_first_person)
 	{
 		location->distance_fade = 0.f;
 		for (long viewer_index = 0; viewer_index < *(short *)((byte *)g_local_player_assignments + 8); ++viewer_index)

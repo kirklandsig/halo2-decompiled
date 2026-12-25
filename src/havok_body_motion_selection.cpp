@@ -197,7 +197,7 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 	bool const is_kind_7 = description->kind == 7;
 	if (is_kind_7)
 	{
-		is_fixed = true;
+		is_immovable = true;
 		part = (c_havok_body_motion *)new c_havok_fixed_motion(&description->position, &description->rotation);
 		collision_motion = (char *)part + 0x60;
 	}
@@ -327,7 +327,7 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 				s_havok_saved_inertia inertia;
 				old->slot_9(&inertia);
 				c_havok_body_motion *created = havok_body_create_motion(kind, old->position, old->rotation,
-					((s_mass_holder const *)old)->get_mass(), (s_havok_body_inertia_matrix const *)&inertia, old->local_center_of_mass);
+					((s_mass_holder const *)old)->get_body_mass(), (s_havok_body_inertia_matrix const *)&inertia, old->local_center_of_mass);
 				old->slot_30(created);
 				created->linear_damping = old->linear_damping;
 				created->angular_damping = old->angular_damping;
@@ -345,7 +345,7 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 				c_havok_body_motion *underneath = body->part;
 				underneath->slot_9(&inertia);
 				c_havok_body_motion *created = havok_body_create_motion(kind, underneath->position, underneath->rotation,
-					((s_mass_holder const *)underneath)->get_mass(), (s_havok_body_inertia_matrix const *)&inertia, underneath->local_center_of_mass);
+					((s_mass_holder const *)underneath)->get_body_mass(), (s_havok_body_inertia_matrix const *)&inertia, underneath->local_center_of_mass);
 				created->linear_damping = underneath->linear_damping;
 				created->angular_damping = underneath->angular_damping;
 				body->part = created;
@@ -389,7 +389,7 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 	}
 	char *const placed = (char *)body->part;
 	body->collision_motion = placed + 0x60;
-	body->is_fixed = kind == 7;
+	body->is_immovable = kind == 7;
 	if (world)
 	{
 		if (current == 7)

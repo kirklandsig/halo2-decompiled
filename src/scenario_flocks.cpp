@@ -604,7 +604,7 @@ bool flock_update_activity(long flock_index)
 		if (flock->definition_index >= 0 && flock->definition_index < ((s_scenario_flocks_view *)g_scenario)->flock_count)
 		{
 			s_scenario_flock *definition = &((s_scenario_flocks_view *)g_scenario)->flocks[flock->definition_index];
-			byte *mask_base = (byte *)g_game_globals;
+			byte *mask_base = (byte *)g_current_game;
 			for (short spawn_index = 0; spawn_index < *(long *)((byte *)definition + 0xc); spawn_index++)
 			{
 				point3f const *spawn_point = (point3f const *)(*(byte **)((byte *)definition + 0x10) + spawn_index * 0x1c);

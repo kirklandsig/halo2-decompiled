@@ -37,7 +37,7 @@ PRIVATE __forceinline void collision_store_projected_face(real thickness, short 
 	point3f const *const *local_points = &points;
 	if (collection->prism_count < 256)
 	{
-		s_collision_prism *prism = &collection->prisms[collection->prism_count++];
+		s_prism_shape *prism = &collection->prisms[collection->prism_count++];
 		prism->header.object_index = object_index;
 		prism->header.bsp_key = bsp_key;
 		prism->header.surface_index = surface_index;
@@ -97,7 +97,7 @@ PRIVATE __forceinline void collision_add_edge_prism(real thickness, short count,
 {
 	if (collection->prism_count < 256)
 	{
-		s_collision_prism *prism = &collection->prisms[collection->prism_count++];
+		s_prism_shape *prism = &collection->prisms[collection->prism_count++];
 		prism->header.object_index = object_index;
 		prism->header.bsp_key = bsp_key;
 		prism->header.surface_index = surface_index;

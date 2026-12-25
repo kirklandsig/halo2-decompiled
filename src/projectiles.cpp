@@ -108,7 +108,7 @@ void projectile_advance_flight(long projectile_index, vector3f *displacement);
    difficulty counts. */
 PRIVATE inline real projectile_difficulty_scale()
 {
-	return game_lookup_difficulty_modifier(g_game_globals->game_type == 1 ? g_game_globals->difficulty : 1, 10);
+	return game_lookup_difficulty_modifier(g_current_game->game_type == 1 ? g_current_game->difficulty : 1, 10);
 }
 
 /* Makes a vector unit length and returns the length it had. One shorter than 0.0001 stays as it is and gives
@@ -724,7 +724,7 @@ void projectile_select_collision_effects(long object_index, long *effect0, long 
 			s_projectile *object = PROJECTILE_GET(object_index);
 			s_projectile *const &kept = object;
 
-			if (g_game_globals->game_type == 2 && g_game_globals->simulation_mode != 4 && *(long *)((byte *)kept + 0xd4) != NONE)
+			if (g_current_game->game_type == 2 && g_current_game->simulation_mode != 4 && *(long *)((byte *)kept + 0xd4) != NONE)
 				ignore_distance = true;
 		}
 		material_effects_select_tags(effect_index, ignore_distance, point, c_surface_material_index(g_surface_material_none), element_index, index, 0, sound0, effect0,
@@ -1563,7 +1563,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_c
 		   on a living biped, except a campaign player. The others get randomized timer fractions.
 		   The local attached selects separate damage and effects for the combined explosion. */
 		if (*(parent + 0xaa) == 0 && *(short *)(definition_bytes + 0xe6) && (short)stuck_count > *(short *)(definition_bytes + 0xe6) &&
-			!(*(long *)(parent + 0x13c) != NONE && g_game_globals->game_type == 1))
+			!(*(long *)(parent + 0x13c) != NONE && g_current_game->game_type == 1))
 		{
 			/* The center is the mean position of the projectiles that go off together. The sum and the scale
 			   are written this way to match the original's code. */
@@ -1641,7 +1641,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_c
 			contrail_update(contrail_index, false, g_game_time_globals->seconds_per_tick - contrail_time);
 	}
 
-	if (g_game_globals->simulation_mode != 4)
+	if (g_current_game->simulation_mode != 4)
 	{
 		long damage_index;
 
@@ -1735,7 +1735,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_c
 	}
 	if (definition->detonation_sound_index != NONE)
 		effect_flags |= 8;
-	switch (g_game_globals->simulation_mode)
+	switch (g_current_game->simulation_mode)
 	{
 	case 2:
 	case 4:
@@ -1746,7 +1746,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_c
 		break;
 	}
 
-	if (g_game_globals->simulation_mode != 4)
+	if (g_current_game->simulation_mode != 4)
 	{
 		long area_index;
 
@@ -1795,7 +1795,7 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 {
 	bool result = false;
 
-	if (g_game_globals->simulation_mode == 4)
+	if (g_current_game->simulation_mode == 4)
 		result = PROJECTILE_GET(object_index)->simulation_index != NONE;
 	return result;
 }
@@ -2192,7 +2192,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	else
 		damage_scale = projectile->projectile.damage_scale;
 
-	long mode = g_game_globals->simulation_mode;
+	long mode = g_current_game->simulation_mode;
 
 	if (mode >= 4 && mode <= 5 && collision_count == 1 && collision->type == 4 &&
 		field_bit_test(definition->projectile.flags, 5) && !field_bit_test(projectile->projectile.flags, 13) &&
@@ -2205,7 +2205,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 
 	if (collision->type == 4 && definition->projectile.damage_effect_index != NONE)
 	{
-		if (g_game_globals->simulation_mode == 4)
+		if (g_current_game->simulation_mode == 4)
 		{
 			if (collision->object_index != NONE)
 			{
@@ -2316,7 +2316,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		projectile_select_collision_effects(projectile_index, &effect_indices[0], &effect_indices[1], &effect_indices[2], &collision->point,
 			(byte const *)definition, effect_slot, material_index, &sounds[0], &sounds[1], &sounds[2]);
 
-	if (g_game_globals->simulation_mode != 4 && (collision->type == 1 || collision->type == 3) && field_bit_test(collision->hit_surface_flags, 3))
+	if (g_current_game->simulation_mode != 4 && (collision->type == 1 || collision->type == 3) && field_bit_test(collision->hit_surface_flags, 3))
 	{
 		s_damage_event damage;
 
@@ -2458,7 +2458,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		parameters.marker_count = 6;
 		parameters.source = (s_effect_source *)collision;
 
-		if (!(g_game_globals->simulation_mode == 4 && !authoritative && (detonates || attaches)))
+		if (!(g_current_game->simulation_mode == 4 && !authoritative && (detonates || attaches)))
 		{
 			if (cosine > 0.25f)
 			{
@@ -2527,7 +2527,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 						played = true;
 					}
 				}
-				if ((stopped || played) && g_game_globals->simulation_mode != 4 && projectile->simulation_index != NONE && (detonates || attaches))
+				if ((stopped || played) && g_current_game->simulation_mode != 4 && projectile->simulation_index != NONE && (detonates || attaches))
 					simulation_event_send_projectile_impact(projectile_index, &forward, collision, stopped, first_effect_scale, second_effect_scale);
 			}
 			if (!field_bit_test(projectile->projectile.flags, 5) && (field_bit_test(projectile->projectile.flags, 4) || response_type == 3))

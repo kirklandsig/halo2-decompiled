@@ -136,7 +136,7 @@ void vocalization_queue_remove_record(long object_index, long node_index)
 // @retail 0x210180
 void __stdcall vocalization_on_player_death(long unit_index)
 {
-	bool update = g_game_globals->is_reverting;
+	bool update = g_current_game->is_reverting;
 	for (short i = 0; i < 2; i++)
 	{
 		vocalization_queue_clear(i);

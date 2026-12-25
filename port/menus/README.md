@@ -178,7 +178,7 @@ the source with clang.
 | the session | every 0.1 s | the session manager (`g_session_lifecycle_state`): its state, the session's state, the countdown, the machines and players in it |
 | the players' records | every 0.1 s | the session's sixteen records: machine, slot, the team and handicap the player's copy asked for and those the host set |
 | the signed-in players | every 0.1 s | the four player slots (`g_player_slots`): the profile, the gamepad it belongs to, team and handicap |
-| the end of a game | every 0.1 s | the finish countdown (`g_game_globals`) and the game's tick count (`g_game_time_globals`) |
+| the end of a game | every 0.1 s | the finish countdown (`g_current_game`) and the game's tick count (`g_game_time_globals`) |
 | the variants | at each change | the session's variant, the one being edited, and the built-in ones: engine, teams on, team changes allowed |
 | the saves | every second | the folders with a save's name on the run's drives; only their number is kept |
 

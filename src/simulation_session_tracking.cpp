@@ -75,8 +75,8 @@ static inline void simulation_world_set_local_address(c_simulation_world_state *
 // @retail 0x83000
 void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 {
-	s_watcher_machine_options *options = (s_watcher_machine_options *)g_game_globals;
-	if (g_game_globals->game_type == 1 || g_game_globals->game_type == 2)
+	s_watcher_machine_options *options = (s_watcher_machine_options *)g_current_game;
+	if (g_current_game->game_type == 1 || g_current_game->game_type == 2)
 	{
 		c_network_game_session *session = 0;
 		if (g_network_subsystems_running && network_session_manager_get_any_session(&session) &&

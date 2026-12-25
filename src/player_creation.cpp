@@ -136,7 +136,7 @@ void players_relocate_after_bsp_load()
 	if (request != NONE)
 	{
 		long player_index = globals->bsp_switch_player_index;
-		s_scenario_globals *scenario = g_scenario;
+		s_loaded_scenario *scenario = g_scenario;
 		s_bsp_switch_trigger *record = (s_bsp_switch_trigger *)(scenario->relocations + request * 14);
 		byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
 		if (record->destination_flag_index != NONE)

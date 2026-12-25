@@ -390,7 +390,7 @@ s_replication_observer_set *c_replication_relevance_source::v0()
 	{
 		sub.flag = state->is_synchronized == 0;
 		sub.value = state->player_mask;
-		s_game_globals *options = g_game_globals;
+		s_current_game *options = g_current_game;
 		if (options != 0 && options->is_running != 0)
 		{
 			s_record_pool *headers = g_object_headers;

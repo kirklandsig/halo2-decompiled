@@ -37,14 +37,14 @@ static inline void csstrncpy(char *destination, char const *source, long size)
 	destination[size - 1] = 0;
 }
 
-static inline void file_ref_clear(s_file_reference *reference)
+static inline void file_ref_clear(s_file_location *reference)
 {
 	memset(reference, 0, sizeof(*reference));
 	reference->signature = 'filo';
 	reference->location = NONE;
 }
 
-static inline void file_ref_set_name(s_file_reference *reference, char const *name)
+static inline void file_ref_set_name(s_file_location *reference, char const *name)
 {
 	if (reference->flags & 1)
 		file_path_string_cut_last_part(reference->path);
@@ -58,7 +58,7 @@ static inline void file_ref_set_name(s_file_reference *reference, char const *na
 char *font_table_get_name(char *buffer, long buffer_size)
 {
 	char name[256];
-	s_file_reference reference;
+	s_file_location reference;
 	char path[256];
 	char const *language;
 
@@ -97,7 +97,7 @@ char *font_table_get_name(char *buffer, long buffer_size)
 
 // Makes a reference to the directory of the fonts on the disc.
 // @retail 0x121730
-void fonts_get_source_directory(s_file_reference *reference)
+void fonts_get_source_directory(s_file_location *reference)
 {
 	char directory[256];
 
@@ -107,20 +107,20 @@ void fonts_get_source_directory(s_file_reference *reference)
 	file_path_append_name(reference->path, directory);
 }
 
-bool file_ref_modified_time(s_file_reference *file, FILETIME *time);
+bool file_ref_modified_time(s_file_location *file, FILETIME *time);
 
 /* Gets when the font table on the disc was last written. */
 // @retail 0x1219b0
 bool font_table_get_time(FILETIME *time)
 {
-	s_file_reference directory;
-	s_file_reference reference;
+	s_file_location directory;
+	s_file_location reference;
 	char name[256];
 
 	time->dwLowDateTime = 0;
 	fonts_get_source_directory(&directory);
 	/* The copy excludes the file handle and position. */
-	memcpy(&reference, &directory, offsetof(s_file_reference, handle));
+	memcpy(&reference, &directory, offsetof(s_file_location, handle));
 	font_table_get_name(name, sizeof(name));
 	file_ref_set_name(&reference, name);
 	return file_ref_modified_time(&reference, time);
@@ -181,14 +181,14 @@ static inline void file_path_add_name_inline(char *path, const char *name)
 
 /* Reads a small text file into a string of at most size - 1 characters. False if it is missing or empty. */
 // @retail 0x121a40
-bool file_read_string(s_file_reference const *reference, long size, char *buffer)
+bool file_read_string(s_file_location const *reference, long size, char *buffer)
 {
 	bool result = false;
 	s_file_handle file;
 	long bytes_read = 0;
 	bool volatile done;
 
-	async_create_file_blocking((s_file_reference const *)reference, 1, 0, 4, 7, &file);
+	async_create_file_blocking((s_file_location const *)reference, 1, 0, 4, 7, &file);
 	if (file.handle != (void *)NONE)
 	{
 		async_read_queue_task(file, buffer, size, 0, 7, 6, (dword *)&bytes_read, &done);
@@ -204,7 +204,7 @@ bool file_read_string(s_file_reference const *reference, long size, char *buffer
 /* Counts up to 11 distinct names and writes at most maximum_count file references in the given directory.
    The first name keeps its case. Later names are lowercased for up to 256 bytes before comparison. */
 // @retail 0x121790
-long font_table_parse(char const *text, s_file_reference const *directory, s_file_reference *files, long maximum_count)
+long font_table_parse(char const *text, s_file_location const *directory, s_file_location *files, long maximum_count)
 {
 	long count = 0;
 	char *names[11];
@@ -231,7 +231,7 @@ long font_table_parse(char const *text, s_file_reference const *directory, s_fil
 			names[count] = token;
 			if (count < maximum_count)
 			{
-				s_file_reference *file = &files[count];
+				s_file_location *file = &files[count];
 
 				/* The copy excludes the file handle and position. */
 				memcpy(file, directory, 0x108);
@@ -248,8 +248,8 @@ long font_table_parse(char const *text, s_file_reference const *directory, s_fil
 	return count;
 }
 
-bool file_ref_create_on_disk(s_file_reference *file);
-bool file_ref_delete(s_file_reference *file);
+bool file_ref_create_on_disk(s_file_location *file);
+bool file_ref_delete(s_file_location *file);
 
 static inline void font_copy_wait(bool volatile *done)
 {
@@ -275,12 +275,12 @@ static __forceinline long font_table_get_language(void)
 // @retail 0x121b00
 bool fonts_copy_to_utility_drive(void)
 {
-	s_file_reference source;
-	s_file_reference destination;
-	s_file_reference table;
-	s_file_reference output;
-	s_file_reference source_files[11];
-	s_file_reference destination_files[11];
+	s_file_location source;
+	s_file_location destination;
+	s_file_location table;
+	s_file_location output;
+	s_file_location source_files[11];
+	s_file_location destination_files[11];
 	char path[256];
 	char table_name[256];
 	char text[0x800];
@@ -321,8 +321,8 @@ bool fonts_copy_to_utility_drive(void)
 			font_table_parse(text, &destination, destination_files, 11);
 			if (file_ref_exists(&destination))
 			{
-				s_file_reference old_files[11];
-				long old_count = file_search_list_files(0, (s_file_reference *)&destination, 11, (s_file_reference *)old_files);
+				s_file_location old_files[11];
+				long old_count = file_search_list_files(0, (s_file_location *)&destination, 11, (s_file_location *)old_files);
 				for (long i = 0; i < old_count; i++) file_ref_delete(&old_files[i]);
 			}
 			else file_ref_create_on_disk(&destination);
@@ -335,7 +335,7 @@ bool fonts_copy_to_utility_drive(void)
 			}
 			file_ref_clear(&output);
 			file_ref_set_name(&output, path);
-			async_create_file_blocking((s_file_reference *)&output, 2, 2, 4, 7, &input);
+			async_create_file_blocking((s_file_location *)&output, 2, 2, 4, 7, &input);
 			dword text_size = strlen(text) + 1;
 			async_write_queue_task_no_flush(input, text, text_size, 0, 7, 6, &bytes_written, &done);
 			font_copy_wait(&done);
@@ -346,10 +346,10 @@ bool fonts_copy_to_utility_drive(void)
 			{
 				s_file_handle target;
 
-				async_create_file_blocking((s_file_reference *)&source_files[i], 1, 0, 4, 7, &input);
+				async_create_file_blocking((s_file_location *)&source_files[i], 1, 0, 4, 7, &input);
 				result = input.handle != INVALID_HANDLE_VALUE;
 				if (!result) goto failed;
-				async_create_file_blocking((s_file_reference *)&destination_files[i], 2, 2, 4, 7, &target);
+				async_create_file_blocking((s_file_location *)&destination_files[i], 2, 2, 4, 7, &target);
 				result = target.handle != INVALID_HANDLE_VALUE;
 				if (!result) goto failed;
 				result = async_copy_file(input, target, 7);

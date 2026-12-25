@@ -1,5 +1,5 @@
-#ifndef S3TC_COLOR_H
-#define S3TC_COLOR_H
+#ifndef COMPRESSED_BLOCK_COLOR_H
+#define COMPRESSED_BLOCK_COLOR_H
 
 #include "base_definitions.h"
 

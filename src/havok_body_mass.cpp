@@ -6,7 +6,7 @@ real const k_real_zero = 0.0f;
 
 /* A body with zero inverse mass returns zero. */
 // @retail 0x183dc0 standard
-inline real s_mass_owner::get_mass() const
+inline real s_mass_owner::get_body_mass() const
 {
 	real inverse_mass = definition->inverse_mass;
 
@@ -15,7 +15,7 @@ inline real s_mass_owner::get_mass() const
 
 // This object stores its own inverse mass.
 // @retail 0x183df0
-real s_mass_holder::get_mass() const
+real s_mass_holder::get_body_mass() const
 {
 	real body_inverse_mass = inverse_mass;
 

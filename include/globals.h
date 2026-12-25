@@ -12,7 +12,7 @@
 #include "network_configuration_records.h"
 #include "input_gamepads.h"
 #include "data_array.h"
-#include "sound_permutation_reference.h"
+#include "sound_permutation_choice.h"
 #include "layout_checks.h"
 #include <string.h>
 
@@ -70,7 +70,7 @@ struct s_game_options_player
    and id_b together are the random id of the game, campaign_id and map_id identify the level.
    difficulty goes from 0 to 3. focus_type tells whether the game focuses on nothing (0), an object (1) or a
    cluster. */
-struct s_game_globals
+struct s_current_game
 {
 	byte is_initializing_map;
 	byte map_active;
@@ -186,31 +186,31 @@ struct s_game_globals
 		short focus_cluster_index;
 	};
 };
-CHECK_OFFSET(s_game_globals, game_type, 8);
-CHECK_OFFSET(s_game_globals, is_cooperative_byte, 0x134);
-CHECK_OFFSET(s_game_globals, engine_index, 0x180);
-CHECK_OFFSET(s_game_globals, rule_flags, 0x184);
-CHECK_OFFSET(s_game_globals, round_limit, 0x188);
-CHECK_OFFSET(s_game_globals, score_to_win, 0x18c);
-CHECK_OFFSET(s_game_globals, round_time_limit_low, 0x190);
-CHECK_OFFSET(s_game_globals, respawn_time, 0x1bc);
-CHECK_OFFSET(s_game_globals, suicide_penalty_time, 0x1c0);
-CHECK_OFFSET(s_game_globals, team_scoring, 0x1e0);
-CHECK_OFFSET(s_game_globals, team_respawn_mode, 0x1e4);
-CHECK_OFFSET(s_game_globals, betrayal_penalty_time, 0x1e8);
-CHECK_OFFSET(s_game_globals, vehicle_respawn_rate, 0x208);
-CHECK_OFFSET(s_game_globals, map_pickup_palette, 0x210);
-CHECK_OFFSET(s_game_globals, weapon_respawn_rate, 0x211);
-CHECK_OFFSET(s_game_globals, objective_marker_mode, 0x23c);
-CHECK_OFFSET(s_game_globals, team_mode, 0x240);
-CHECK_OFFSET(s_game_globals, bomb_arming_time, 0x244);
-CHECK_OFFSET(s_game_globals, active_ragdoll_count, 0x1130);
-CHECK_OFFSET(s_game_globals, revert_ticks_left, 0x1124);
-CHECK_OFFSET(s_game_globals, visible_clusters, 0x1138);
-CHECK_OFFSET(s_game_globals, active_clusters, 0x11b8);
-CHECK_OFFSET(s_game_globals, includes_camera_visibility, 0x11f8);
+CHECK_OFFSET(s_current_game, game_type, 8);
+CHECK_OFFSET(s_current_game, is_cooperative_byte, 0x134);
+CHECK_OFFSET(s_current_game, engine_index, 0x180);
+CHECK_OFFSET(s_current_game, rule_flags, 0x184);
+CHECK_OFFSET(s_current_game, round_limit, 0x188);
+CHECK_OFFSET(s_current_game, score_to_win, 0x18c);
+CHECK_OFFSET(s_current_game, round_time_limit_low, 0x190);
+CHECK_OFFSET(s_current_game, respawn_time, 0x1bc);
+CHECK_OFFSET(s_current_game, suicide_penalty_time, 0x1c0);
+CHECK_OFFSET(s_current_game, team_scoring, 0x1e0);
+CHECK_OFFSET(s_current_game, team_respawn_mode, 0x1e4);
+CHECK_OFFSET(s_current_game, betrayal_penalty_time, 0x1e8);
+CHECK_OFFSET(s_current_game, vehicle_respawn_rate, 0x208);
+CHECK_OFFSET(s_current_game, map_pickup_palette, 0x210);
+CHECK_OFFSET(s_current_game, weapon_respawn_rate, 0x211);
+CHECK_OFFSET(s_current_game, objective_marker_mode, 0x23c);
+CHECK_OFFSET(s_current_game, team_mode, 0x240);
+CHECK_OFFSET(s_current_game, bomb_arming_time, 0x244);
+CHECK_OFFSET(s_current_game, active_ragdoll_count, 0x1130);
+CHECK_OFFSET(s_current_game, revert_ticks_left, 0x1124);
+CHECK_OFFSET(s_current_game, visible_clusters, 0x1138);
+CHECK_OFFSET(s_current_game, active_clusters, 0x11b8);
+CHECK_OFFSET(s_current_game, includes_camera_visibility, 0x11f8);
 
-extern s_game_globals *g_game_globals;
+extern s_current_game *g_current_game;
 
 /* the color of a timed message, and for how many ticks it is shown and then fades */
 struct s_hud_timed_message_definition
@@ -572,7 +572,7 @@ struct s_impulse_sound_slot
 	long tag_index;
 	long start_time;
 	long source_index;
-	s_sound_permutation_reference permutation;
+	s_sound_permutation_choice permutation;
 	bool active;
 	byte unknown0f;
 };
@@ -929,7 +929,7 @@ struct s_palette_source;
 struct s_scenario_order;
 struct s_tag_reference;
 
-struct s_scenario_globals
+struct s_loaded_scenario
 {
 	byte unknown00[0x10 - 0x0];
 	short type;
@@ -997,68 +997,68 @@ struct s_scenario_globals
 	long filter_count;
 	byte *filters;
 };
-CHECK_SIZE(s_scenario_globals, 0x3d8);
-CHECK_OFFSET(s_scenario_globals, type, 0x10);
-CHECK_OFFSET(s_scenario_globals, flags, 0x12);
-CHECK_OFFSET(s_scenario_globals, north_angle, 0x1c);
-CHECK_OFFSET(s_scenario_globals, object_names, 0x4c);
-CHECK_OFFSET(s_scenario_globals, vehicle_palette, 0x7c);
-CHECK_OFFSET(s_scenario_globals, weapon_palette_count, 0x98);
-CHECK_OFFSET(s_scenario_globals, weapon_palette, 0x9c);
-CHECK_OFFSET(s_scenario_globals, starting_profile_count, 0xf8);
-CHECK_OFFSET(s_scenario_globals, starting_profiles, 0xfc);
-CHECK_OFFSET(s_scenario_globals, entries, 0x10c);
-CHECK_OFFSET(s_scenario_globals, trigger_volumes, 0x10c);
-CHECK_OFFSET(s_scenario_globals, marker_count, 0x118);
-CHECK_OFFSET(s_scenario_globals, marker_entries, 0x11c);
-CHECK_OFFSET(s_scenario_globals, equipment_count, 0x120);
-CHECK_OFFSET(s_scenario_globals, equipment_data, 0x124);
-CHECK_OFFSET(s_scenario_globals, equipment, 0x124);
-CHECK_OFFSET(s_scenario_globals, relocation_count, 0x130);
-CHECK_OFFSET(s_scenario_globals, relocations, 0x134);
-CHECK_OFFSET(s_scenario_globals, style_count, 0x150);
-CHECK_OFFSET(s_scenario_globals, styles, 0x154);
-CHECK_OFFSET(s_scenario_globals, group_count, 0x158);
-CHECK_OFFSET(s_scenario_globals, squad_groups, 0x15c);
-CHECK_OFFSET(s_scenario_globals, groups, 0x15c);
-CHECK_OFFSET(s_scenario_globals, squad_count, 0x160);
-CHECK_OFFSET(s_scenario_globals, squad_data, 0x164);
-CHECK_OFFSET(s_scenario_globals, squads, 0x164);
-CHECK_OFFSET(s_scenario_globals, squad_tree, 0x164);
-CHECK_OFFSET(s_scenario_globals, zone_count, 0x168);
-CHECK_OFFSET(s_scenario_globals, zones, 0x16c);
-CHECK_OFFSET(s_scenario_globals, firing_zones, 0x16c);
-CHECK_OFFSET(s_scenario_globals, candidate_zones, 0x16c);
-CHECK_OFFSET(s_scenario_globals, position_zones, 0x16c);
-CHECK_OFFSET(s_scenario_globals, character_count, 0x178);
-CHECK_OFFSET(s_scenario_globals, characters, 0x17c);
-CHECK_OFFSET(s_scenario_globals, character_references, 0x17c);
-CHECK_OFFSET(s_scenario_globals, script_string_size, 0x198);
-CHECK_OFFSET(s_scenario_globals, script_strings, 0x19c);
-CHECK_OFFSET(s_scenario_globals, script_count, 0x1b8);
-CHECK_OFFSET(s_scenario_globals, scripts, 0x1bc);
-CHECK_OFFSET(s_scenario_globals, script_data, 0x1bc);
-CHECK_OFFSET(s_scenario_globals, global_count, 0x1c0);
-CHECK_OFFSET(s_scenario_globals, global_data, 0x1c4);
-CHECK_OFFSET(s_scenario_globals, globals, 0x1c4);
-CHECK_OFFSET(s_scenario_globals, cutscene_flags, 0x1e4);
-CHECK_OFFSET(s_scenario_globals, cutscene_titles, 0x1f4);
-CHECK_OFFSET(s_scenario_globals, title_strings_index, 0x204);
-CHECK_OFFSET(s_scenario_globals, structure_count, 0x210);
-CHECK_OFFSET(s_scenario_globals, sources, 0x214);
-CHECK_OFFSET(s_scenario_globals, structures, 0x214);
-CHECK_OFFSET(s_scenario_globals, order_count, 0x240);
-CHECK_OFFSET(s_scenario_globals, order_data, 0x244);
-CHECK_OFFSET(s_scenario_globals, orders, 0x244);
-CHECK_OFFSET(s_scenario_globals, subtitle_strings_index, 0x35c);
-CHECK_OFFSET(s_scenario_globals, reference_count, 0x378);
-CHECK_OFFSET(s_scenario_globals, references, 0x37c);
-CHECK_OFFSET(s_scenario_globals, reference_words, 0x37c);
-CHECK_OFFSET(s_scenario_globals, filter_count, 0x3d0);
-CHECK_OFFSET(s_scenario_globals, filters, 0x3d4);
+CHECK_SIZE(s_loaded_scenario, 0x3d8);
+CHECK_OFFSET(s_loaded_scenario, type, 0x10);
+CHECK_OFFSET(s_loaded_scenario, flags, 0x12);
+CHECK_OFFSET(s_loaded_scenario, north_angle, 0x1c);
+CHECK_OFFSET(s_loaded_scenario, object_names, 0x4c);
+CHECK_OFFSET(s_loaded_scenario, vehicle_palette, 0x7c);
+CHECK_OFFSET(s_loaded_scenario, weapon_palette_count, 0x98);
+CHECK_OFFSET(s_loaded_scenario, weapon_palette, 0x9c);
+CHECK_OFFSET(s_loaded_scenario, starting_profile_count, 0xf8);
+CHECK_OFFSET(s_loaded_scenario, starting_profiles, 0xfc);
+CHECK_OFFSET(s_loaded_scenario, entries, 0x10c);
+CHECK_OFFSET(s_loaded_scenario, trigger_volumes, 0x10c);
+CHECK_OFFSET(s_loaded_scenario, marker_count, 0x118);
+CHECK_OFFSET(s_loaded_scenario, marker_entries, 0x11c);
+CHECK_OFFSET(s_loaded_scenario, equipment_count, 0x120);
+CHECK_OFFSET(s_loaded_scenario, equipment_data, 0x124);
+CHECK_OFFSET(s_loaded_scenario, equipment, 0x124);
+CHECK_OFFSET(s_loaded_scenario, relocation_count, 0x130);
+CHECK_OFFSET(s_loaded_scenario, relocations, 0x134);
+CHECK_OFFSET(s_loaded_scenario, style_count, 0x150);
+CHECK_OFFSET(s_loaded_scenario, styles, 0x154);
+CHECK_OFFSET(s_loaded_scenario, group_count, 0x158);
+CHECK_OFFSET(s_loaded_scenario, squad_groups, 0x15c);
+CHECK_OFFSET(s_loaded_scenario, groups, 0x15c);
+CHECK_OFFSET(s_loaded_scenario, squad_count, 0x160);
+CHECK_OFFSET(s_loaded_scenario, squad_data, 0x164);
+CHECK_OFFSET(s_loaded_scenario, squads, 0x164);
+CHECK_OFFSET(s_loaded_scenario, squad_tree, 0x164);
+CHECK_OFFSET(s_loaded_scenario, zone_count, 0x168);
+CHECK_OFFSET(s_loaded_scenario, zones, 0x16c);
+CHECK_OFFSET(s_loaded_scenario, firing_zones, 0x16c);
+CHECK_OFFSET(s_loaded_scenario, candidate_zones, 0x16c);
+CHECK_OFFSET(s_loaded_scenario, position_zones, 0x16c);
+CHECK_OFFSET(s_loaded_scenario, character_count, 0x178);
+CHECK_OFFSET(s_loaded_scenario, characters, 0x17c);
+CHECK_OFFSET(s_loaded_scenario, character_references, 0x17c);
+CHECK_OFFSET(s_loaded_scenario, script_string_size, 0x198);
+CHECK_OFFSET(s_loaded_scenario, script_strings, 0x19c);
+CHECK_OFFSET(s_loaded_scenario, script_count, 0x1b8);
+CHECK_OFFSET(s_loaded_scenario, scripts, 0x1bc);
+CHECK_OFFSET(s_loaded_scenario, script_data, 0x1bc);
+CHECK_OFFSET(s_loaded_scenario, global_count, 0x1c0);
+CHECK_OFFSET(s_loaded_scenario, global_data, 0x1c4);
+CHECK_OFFSET(s_loaded_scenario, globals, 0x1c4);
+CHECK_OFFSET(s_loaded_scenario, cutscene_flags, 0x1e4);
+CHECK_OFFSET(s_loaded_scenario, cutscene_titles, 0x1f4);
+CHECK_OFFSET(s_loaded_scenario, title_strings_index, 0x204);
+CHECK_OFFSET(s_loaded_scenario, structure_count, 0x210);
+CHECK_OFFSET(s_loaded_scenario, sources, 0x214);
+CHECK_OFFSET(s_loaded_scenario, structures, 0x214);
+CHECK_OFFSET(s_loaded_scenario, order_count, 0x240);
+CHECK_OFFSET(s_loaded_scenario, order_data, 0x244);
+CHECK_OFFSET(s_loaded_scenario, orders, 0x244);
+CHECK_OFFSET(s_loaded_scenario, subtitle_strings_index, 0x35c);
+CHECK_OFFSET(s_loaded_scenario, reference_count, 0x378);
+CHECK_OFFSET(s_loaded_scenario, references, 0x37c);
+CHECK_OFFSET(s_loaded_scenario, reference_words, 0x37c);
+CHECK_OFFSET(s_loaded_scenario, filter_count, 0x3d0);
+CHECK_OFFSET(s_loaded_scenario, filters, 0x3d4);
 
 
-extern s_scenario_globals *g_scenario;
+extern s_loaded_scenario *g_scenario;
 
 /* A surface material, given as an index into the materials of the globals tag. The index lies at one place
    in the structure bsp and at another in the other tags (havok_surface_get_material_index). */

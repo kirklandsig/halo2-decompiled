@@ -26,7 +26,7 @@
 #include "object_widgets.h"
 #include "sound_frame_sources.h"
 #include "vocalization_selection.h"
-#include "scenario_interpolators.h"
+#include "scenario_value_interpolation.h"
 #include "render_device.h"
 #include "render_lights_shadows_sky.h"
 #include "effect_instances.h"
@@ -195,7 +195,7 @@ void game_loop_tick(void)
 // @retail 0x138820
 bool game_is_cooperative()
 {
-	return g_game_globals->game_type == _game_state_campaign && g_game_globals->is_cooperative;
+	return g_current_game->game_type == _game_state_campaign && g_current_game->is_cooperative;
 }
 
 /* Whether the game runs over the network (modes 2 to 5). */
@@ -203,7 +203,7 @@ bool game_is_cooperative()
 bool game_mode_uses_network()
 {
 	bool result = false;
-	long mode = g_game_globals->simulation_mode;
+	long mode = g_current_game->simulation_mode;
 	if (mode >= 2 && mode <= 5)
 	{
 		result = true;
@@ -217,7 +217,7 @@ bool game_mode_uses_network()
 bool game_is_distributed_client()
 {
 	bool result = false;
-	long mode = g_game_globals->simulation_mode;
+	long mode = g_current_game->simulation_mode;
 	switch (mode)
 	{
 	case 4:
@@ -236,7 +236,7 @@ bool game_decides_own_outcomes()
 
 static inline bool game_mode_campaign_active()
 {
-	return g_game_globals->game_type == _game_state_campaign;
+	return g_current_game->game_type == _game_state_campaign;
 }
 
 static inline short game_active_difficulty()
@@ -244,7 +244,7 @@ static inline short game_active_difficulty()
 	short difficulty = 0;
 	if (game_mode_campaign_active())
 	{
-		difficulty = g_game_globals->difficulty;
+		difficulty = g_current_game->difficulty;
 	}
 	return difficulty;
 }
@@ -254,7 +254,7 @@ static inline short game_active_difficulty()
 // @retail 0x1388a0
 bool game_allows_cooperative_respawn()
 {
-	s_game_globals *options = g_game_globals;
+	s_current_game *options = g_current_game;
 	long state = options->game_type;
 	return !(state == _game_state_campaign && g_campaign_modifiers_active[11]) && game_options_difficulty(options) != 3;
 }
@@ -266,16 +266,16 @@ void game_revert_countdown_set(bool start)
 {
 	if (start)
 	{
-		if (!g_game_globals->is_reverting)
+		if (!g_current_game->is_reverting)
 		{
-			g_game_globals->is_reverting = true;
-			g_game_globals->revert_ticks_left = real_to_long(g_game_time_globals->ticks_per_second * k_game_revert_countdown_seconds);
-			game_state_revert_started();
+			g_current_game->is_reverting = true;
+			g_current_game->revert_ticks_left = real_to_long(g_game_time_globals->ticks_per_second * k_game_revert_countdown_seconds);
+			game_state_count_quick_reverts();
 		}
 	}
-	else if (g_game_globals->is_reverting)
+	else if (g_current_game->is_reverting)
 	{
-		g_game_globals->is_reverting = false;
+		g_current_game->is_reverting = false;
 	}
 }
 
@@ -283,7 +283,7 @@ void game_revert_countdown_set(bool start)
 // @retail 0x1389c0
 void game_finish_countdown_start()
 {
-	s_game_globals *options = g_game_globals;
+	s_current_game *options = g_current_game;
 	if (!options->finish_countdown_started)
 	{
 		options->finish_countdown_started = true;
@@ -296,21 +296,21 @@ void game_finish_countdown_start()
 // @retail 0x138a10
 bool game_finish_countdown_done()
 {
-	return g_game_globals->finish_countdown_started && g_game_globals->finish_ticks_left == 0;
+	return g_current_game->finish_countdown_started && g_current_game->finish_ticks_left == 0;
 }
 
 /* Counts down to the end of the game by a tick. With two seconds left, the sounds begin to fade out. */
 // @retail 0x138eb0
 void game_finish_countdown_update()
 {
-	s_game_globals *options = g_game_globals;
+	s_current_game *options = g_current_game;
 	if (options->finish_countdown_started && options->finish_ticks_left > 0)
 	{
 		options->finish_ticks_left--;
 		if (!options->finish_sound_faded && k_game_finish_sound_fade_seconds >= options->finish_ticks_left * g_game_time_globals->seconds_per_tick)
 		{
 			sound_classes_fade_on_finish();
-			g_game_globals->finish_sound_faded = true;
+			g_current_game->finish_sound_faded = true;
 		}
 	}
 }
@@ -320,7 +320,7 @@ void game_finish_countdown_update()
 // @retail 0x138e40
 void game_revert_countdown_update()
 {
-	s_game_globals *options = g_game_globals;
+	s_current_game *options = g_current_game;
 	if (options->game_type == _game_state_campaign && options->simulation_mode != 4)
 	{
 		bool start;
@@ -330,7 +330,7 @@ void game_revert_countdown_update()
 		}
 		else
 		{
-			start = ((s_game_players_view *)g_local_player_assignments)->all_players_dead;
+			start = ((s_game_players_view *)g_local_player_assignments)->every_player_is_dead;
 		}
 		game_revert_countdown_set(start);
 
@@ -357,7 +357,7 @@ void game_focus_point_set(short point_index)
 {
 	if (point_index == NONE)
 	{
-		g_game_globals->focus_type = _game_focus_none;
+		g_current_game->focus_type = _game_focus_none;
 		return;
 	}
 
@@ -365,12 +365,12 @@ void game_focus_point_set(short point_index)
 	location_find_for_position(&location, &((s_scenario_points_view *)g_scenario)->points[point_index].position);
 	if (location.cluster_index == NONE)
 	{
-		g_game_globals->focus_type = _game_focus_none;
+		g_current_game->focus_type = _game_focus_none;
 	}
 	else
 	{
-		g_game_globals->focus_type = _game_focus_cluster;
-		g_game_globals->focus_cluster_index = location.cluster_index;
+		g_current_game->focus_type = _game_focus_cluster;
+		g_current_game->focus_cluster_index = location.cluster_index;
 	}
 }
 
@@ -380,13 +380,13 @@ void game_focus_point_set(short point_index)
 short game_focus_cluster_get()
 {
 	short result = NONE;
-	s_game_globals *options = g_game_globals;
+	s_current_game *options = g_current_game;
 	switch (options->focus_type)
 	{
 	case _game_focus_object:
 		if (object_try_get(options->focus_object_index, NONE))
 		{
-			long object_index = object_get_root(g_game_globals->focus_object_index);
+			long object_index = object_get_root(g_current_game->focus_object_index);
 			s_object_location_view *object = ((s_object_header_location_view *)g_object_headers->data)[object_index & 0xffff].object;
 			if (TEST_FIELD_BIT(object->has_location) && object->location.cluster_index != NONE)
 				result = object->location.cluster_index;
@@ -406,7 +406,7 @@ short game_focus_cluster_get()
 // @retail 0x138db0
 void game_random_seed_stir(s_game_input_view const *input)
 {
-	if (g_game_globals && g_game_globals->is_running && g_game_globals->game_type == _game_state_campaign)
+	if (g_current_game && g_current_game->is_running && g_current_game->game_type == _game_state_campaign)
 	{
 		dword *seed = &g_random_seeds->deterministic_seed;
 		for (unsigned long i = 0; i < 16; i++)
@@ -462,7 +462,7 @@ bool game_can_start_ragdoll(long type)
 		count++;
 	}
 
-	if (count <= 8 && g_game_globals->active_ragdoll_count < 3)
+	if (count <= 8 && g_current_game->active_ragdoll_count < 3)
 	{
 		switch (type)
 		{
@@ -470,7 +470,7 @@ bool game_can_start_ragdoll(long type)
 			result = true;
 			break;
 		case 1:
-			result = g_game_globals->active_ragdoll_count < 2;
+			result = g_current_game->active_ragdoll_count < 2;
 			break;
 		default:
 			__assume(0);
@@ -525,7 +525,7 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 	long const *unused_reference = &unused;
 	s_game_cluster_bsp *bsp = (s_game_cluster_bsp *)g_loaded_level_section;
 	memset(clusters, 0, 0x40);
-	s_game_globals *options = g_game_globals;
+	s_current_game *options = g_current_game;
 	if (options->game_type != _game_loop_state_main_menu)
 	{
 		players_add_visible_clusters(clusters, local_only);
@@ -573,38 +573,38 @@ void game_clusters_update(void)
 	dword old_visible[16];
 	dword actor_clusters[16];
 	dword old_active[16];
-	memcpy(old_visible, g_game_globals->visible_clusters, sizeof(old_visible));
-	memcpy(old_active, g_game_globals->active_clusters, sizeof(old_active));
-	game_visible_clusters_get(g_game_globals->visible_clusters, false, 0);
-	game_visible_clusters_get(g_game_globals->locally_visible_clusters, true, 0);
+	memcpy(old_visible, g_current_game->visible_clusters, sizeof(old_visible));
+	memcpy(old_active, g_current_game->active_clusters, sizeof(old_active));
+	game_visible_clusters_get(g_current_game->visible_clusters, false, 0);
+	game_visible_clusters_get(g_current_game->locally_visible_clusters, true, 0);
 	if (ai_build_actor_cluster_mask(actor_clusters, (short)bsp->cluster_count))
 	{
-		bitset_or(g_game_globals->visible_clusters, actor_clusters, g_game_globals->active_clusters, bsp->cluster_count);
+		bitset_or(g_current_game->visible_clusters, actor_clusters, g_current_game->active_clusters, bsp->cluster_count);
 	}
 	else
 	{
-		memcpy(g_game_globals->active_clusters, g_game_globals->visible_clusters, ((bsp->cluster_count + 31) >> 5) * sizeof(dword));
+		memcpy(g_current_game->active_clusters, g_current_game->visible_clusters, ((bsp->cluster_count + 31) >> 5) * sizeof(dword));
 	}
 	short cluster = game_focus_cluster_get();
 	if (cluster != NONE)
 	{
-		dword *active = g_game_globals->active_clusters;
+		dword *active = g_current_game->active_clusters;
 		bitset_or(active, bsp->cluster_visibility + ((bsp->cluster_count + 31) >> 5) * cluster, active, bsp->cluster_count);
 	}
-	if (memcmp(old_visible, g_game_globals->visible_clusters, sizeof(old_visible)))
+	if (memcmp(old_visible, g_current_game->visible_clusters, sizeof(old_visible)))
 	{
 		for (dword i = 0; i < 68; i++)
 		{
 			if (g_game_subsystem_callback_table[i].visible_clusters_changed)
-				g_game_subsystem_callback_table[i].visible_clusters_changed(old_visible, g_game_globals->visible_clusters, bsp->cluster_count);
+				g_game_subsystem_callback_table[i].visible_clusters_changed(old_visible, g_current_game->visible_clusters, bsp->cluster_count);
 		}
 	}
-	if (memcmp(old_active, g_game_globals->active_clusters, sizeof(old_active)))
+	if (memcmp(old_active, g_current_game->active_clusters, sizeof(old_active)))
 	{
 		for (dword i = 0; i < 68; i++)
 		{
 			if (g_game_subsystem_callback_table[i].active_clusters_changed)
-				g_game_subsystem_callback_table[i].active_clusters_changed(old_active, g_game_globals->active_clusters, bsp->cluster_count);
+				g_game_subsystem_callback_table[i].active_clusters_changed(old_active, g_current_game->active_clusters, bsp->cluster_count);
 		}
 	}
 }
