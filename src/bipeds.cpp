@@ -9,6 +9,7 @@
 #include "unit_record.h"
 
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "units.h"
 #include "globals.h"
 #include "data_array.h"
@@ -1011,8 +1012,8 @@ void __stdcall biped_late_update(long biped_object_index)
 							if (object_index != NONE && (TEST_FIELD_BIT((BIPED_GET(object_index)->object_flags >> 22) & 1)))
 							{
 								s_biped *object = BIPED_GET(object_index);
-								byte *model = g_tag_instances[OBJECT_DEFINITION(object)->model.tag_index & 0xffff].bytes;
-								byte *region = *(byte **)(model + 0x74) + (surface & 0x1f) * 0x10;
+								s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[OBJECT_DEFINITION(object)->model.tag_index & 0xffff].bytes;
+								byte *region = (byte *)model->regions + (surface & 0x1f) * 0x10;
 								long permutation = (char)(*(byte **)(region + 0xc))[(surface >> 5 & 0xff) * 8 + 5];
 								dword position = (((char)region[4] << 8) | (permutation & 0xff)) << 16;
 								s_collision_model_lookup lookup;
@@ -2352,15 +2353,15 @@ bool __stdcall biped_update_ragdoll(long biped_object_index)
 	case 0:
 	{
 		byte *ragdoll = (byte *)biped + 0x3ec;
-		byte *model;
+		s_model_tag_view *model;
 
 		if (!(ragdoll[0x11] && !ragdoll[0x12] && (!biped_is_airborne(biped_object_index) || (*((byte *)biped + 0xc1) & 1))) &&
 			!biped_ragdoll_can_start(ragdoll))
 		{
 			break;
 		}
-		model = g_tag_instances[BIPED_DEFINITION(biped)->object.model.tag_index & 0xffff].bytes;
-		if (*(long *)(model + 0x24) == NONE || field_bit_test(biped->state_flags, 10))
+		model = (s_model_tag_view *)g_tag_instances[BIPED_DEFINITION(biped)->object.model.tag_index & 0xffff].bytes;
+		if (model->physics_model_index == NONE || field_bit_test(biped->state_flags, 10))
 		{
 			break;
 		}
@@ -3946,8 +3947,8 @@ void __stdcall biped_play_footstep_effect(long biped_object_index, long type, re
 		}
 		else if (biped->parent_object_index == NONE)
 		{
-			byte *model = g_tag_instances[definition->object.model.tag_index & 0xffff].bytes;
-			long count = *(long *)(model + 0x78);
+			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->object.model.tag_index & 0xffff].bytes;
+			long count = model->node_count;
 
 			if (PIN(0, 0, count - 1) == 0)
 			{
@@ -3959,7 +3960,7 @@ void __stdcall biped_play_footstep_effect(long biped_object_index, long type, re
 				collision.material_index = NONE;
 				for (i = 0; i < count; i++)
 				{
-					if (*(long *)(*(byte **)(model + 0x7c) + i * 0x5c) == 0x60005ba)
+					if (model->nodes[i].name == 0x60005ba)
 					{
 						break;
 					}

@@ -4066,9 +4066,9 @@ void game_engine_player_death(long attacker_index, long victim_index, bool betra
     {
         long index = attacker_index & 0xffff;
         /* A chain allows up to four seconds between kills. A streak counts kills without dying. */
-        long chain = *(short *)((byte *)&game_engine_get_statborg()->players[index] + 0x14);
-        long streak = *(short *)((byte *)&game_engine_get_statborg()->players[index] + 0x12);
-        long victim_streak = *(short *)((byte *)&game_engine_get_statborg()->players[victim_index & 0xffff] + 0x12);
+        long chain = game_engine_get_statborg()->players[index].kill_chain;
+        long streak = game_engine_get_statborg()->players[index].kill_streak;
+        long victim_streak = game_engine_get_statborg()->players[victim_index & 0xffff].kill_streak;
         if (chain >= 7) game_results_add_medal(index, 5, 1);
         else if (chain == 6) game_results_add_medal(index, 4, 1);
         else if (chain == 5) game_results_add_medal(index, 3, 1);
@@ -4962,7 +4962,7 @@ void game_engine_remove_abandoned_objects(void)
     if (g_game_globals->simulation_mode != 4)
     {
         long now = g_game_time_globals->game_time;
-        long mode = *(long *)((byte *)g_multiplayer_match_state + 0xc0c);
+        long mode = g_multiplayer_match_state->item_lifetime_mode;
         struct { s_object_common_datum *object; s_object_table_cursor iterator; } state;
         object_iterator_new(&state.iterator, 0x81f, 0);
         while ((state.object = (s_object_common_datum *)object_advance_walk(&state.iterator)) != NULL)

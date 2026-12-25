@@ -99,9 +99,9 @@ void game_engine_record_death(byte code, long player_index, s_statborg *statisti
 		game_results_add_category_statistic(other, 2, kind, 1);
 		game_engine_record_betrayer(player_index, other_player_index);
 	}
-	*(short *)((byte *)statistics + index * 0x1c + 0x16) = 0;
-	*(short *)((byte *)statistics + index * 0x1c + 0x18) = 0;
-	*(long *)((byte *)statistics + index * 0x1c + 0x1c) = NONE;
+	statistics->players[index].kill_streak = 0;
+	statistics->players[index].kill_chain = 0;
+	statistics->players[index].last_kill_time = NONE;
 	// Bit 5 tells game_engine_refresh_round_leaders to rebuild the standings.
 	game_engine_multiplayer_state()->flags |= 0x20;
 }
@@ -125,9 +125,9 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long thr
 		if (index != NONE) result = g_game_results.counters.groups[index][12].value;
 		old_maximum = result;
 	}
-	++*(short *)((byte *)statistics + index * 0x1c + 0x16);
-	byte *row = (byte *)statistics + index * 0x1c;
-	short consecutive = *(short *)(row + 0x16);
+	++statistics->players[index].kill_streak;
+	s_statborg_player_lookup *row = (s_statborg_player_lookup *)((byte *)statistics + index * 0x1c);
+	short consecutive = row->player.kill_streak;
 	if ((short)old_maximum < consecutive)
 	{
 		long value = consecutive;
@@ -153,11 +153,11 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long thr
 			if (team != NONE) result = g_game_results.counters.counters[team][12].value;
 			team_maximum = result;
 		}
-		if ((short)team_maximum < *(short *)(row + 0x16)) game_results_set_statistic(NONE, team, 12, *(short *)(row + 0x16));
+		if ((short)team_maximum < row->player.kill_streak) game_results_set_statistic(NONE, team, 12, row->player.kill_streak);
 	}
-	if (*(long *)(row + 0x1c) >= threshold) ++*(short *)(row + 0x18);
-	else *(short *)(row + 0x18) = 1;
-	*(long *)(row + 0x1c) = g_game_time_globals->game_time;
+	if (*(long *)((byte *)row + 0x1c) >= threshold) ++*(short *)((byte *)row + 0x18);
+	else *(short *)((byte *)row + 0x18) = 1;
+	row->player.last_kill_time = g_game_time_globals->game_time;
 	*(dword *)g_multiplayer_match_state |= 0x20;
 }
 

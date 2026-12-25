@@ -16,14 +16,6 @@ struct s_slot_80
 	byte unknown1c[0x40 - 0x1c];
 };
 
-/* The part of the character's vitality settings read here: the bounds of the reaction time in seconds. */
-struct s_bounds_view
-{
-	byte unknown00[0x54];
-	real lower;
-	real upper;
-};
-
 // Returns priority three if the actor has received an impulse above its character's reaction threshold.
 // @retail 0x1b7740
 short __stdcall actor_behavior_impulse_priority(long actor_index)
@@ -44,13 +36,13 @@ bool __stdcall actor_behavior_impulse_start(long actor_index, s_slot *slot)
 
 	if (actor->has_pending_impulse)
 	{
-		s_bounds_view *bounds = (s_bounds_view *)character_vitality_settings_get(actor->character_index);
+		s_character_vitality_settings *bounds = (s_character_vitality_settings *)character_vitality_settings_get(actor->character_index);
 
-		if (bounds->upper > 0.0f)
+		if (bounds->impulse_time_upper > 0.0f)
 		{
 			s_slot_80 *state = (s_slot_80 *)slot;
-			real offset = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, 0.0f, bounds->upper - bounds->lower);
-			real seconds = bounds->lower + offset * actor->impulse_magnitude;
+			real offset = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, 0.0f, bounds->impulse_time_upper - bounds->impulse_time_lower);
+			real seconds = bounds->impulse_time_lower + offset * actor->impulse_magnitude;
 			state->ticks = (short)real_to_long(seconds * g_game_time_globals->ticks_per_second);
 			state->vector = actor->impulse_direction;
 			result = true;

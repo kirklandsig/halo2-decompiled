@@ -5637,7 +5637,7 @@ void __stdcall hs_vehicle_request_flip(short function_index, long thread_index, 
 		long unit_index = arguments[0];
 
 		request.type = 0x21;
-		request.vehicle_entry.object_index = NONE;
+		request.vehicle_flip.flipper_index = NONE;
 		unit_request_dispatch(unit_index, &request);
 		hs_thread_return_value(thread_index, 0);
 	}

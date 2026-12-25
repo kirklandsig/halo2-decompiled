@@ -6,6 +6,7 @@
 #include "object_tag_definitions.h"
 #include "object_datum.h"
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "globals.h"
 #include "normalize3d.h"
 #include "vector_products.h"
@@ -791,14 +792,14 @@ c_child_transform *havok_scenery_make_shape(dword key, void *storage)
  long object_index = g_havok_scenery_map[key & 0xffff];
  s_object_common_datum *object = (s_object_common_datum *)(*(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8));
  s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
- byte *model = g_tag_instances[definition->model_tag_index & 0xffff].bytes;
- byte *region = *(byte **)(model + 0x74) + (position & 31) * 16;
- byte *choice = *(byte **)(region + 0xc) + ((position >> 5) & 255) * 8;
+ s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+ s_model_region_mapping *region = (s_model_region_mapping *)((byte *)model->region_mappings + (position & 31) * sizeof(s_model_region_mapping));
+ s_model_permutation_mapping *choice = (s_model_permutation_mapping *)((byte *)region->permutations + ((position >> 5) & 255) * sizeof(s_model_permutation_mapping));
  if ((key & 0xe0000000) == 0x80000000)
  {
-  byte *collision = g_tag_instances[*(long *)(model + 0xc) & 0xffff].bytes;
-  byte *group = *(byte **)(collision + 0x20) + *(signed char *)(region + 4) * 12;
-  byte *entry = *(byte **)(group + 8) + *(signed char *)(choice + 5) * 20;
+  byte *collision = g_tag_instances[model->collision_model_index & 0xffff].bytes;
+  byte *group = *(byte **)(collision + 0x20) + region->collision_index * 12;
+  byte *entry = *(byte **)(group + 8) + choice->collision_index * 20;
   c_havok_reference_counted *child = (c_havok_reference_counted *)(*(byte **)(entry + 0x10) + 0x40);
   c_child_transform *result = new (storage) c_child_transform(child);
   havok_reference_remove(child);
@@ -818,8 +819,8 @@ c_child_transform *havok_scenery_make_shape(dword key, void *storage)
   s_physics_node_matrices info;
   object_model_bind_transforms(&info, object_index);
   byte *physics = (byte *)info.physics_model_data;
-  byte *group = *(byte **)(physics + 0xc4) + *(signed char *)(region + 5) * 12;
-  byte *entry = *(byte **)(group + 8) + *(signed char *)(choice + 6) * 12;
+  byte *group = *(byte **)(physics + 0xc4) + region->physics_index * 12;
+  byte *entry = *(byte **)(group + 8) + choice->physics_index * 12;
   long index = **(short **)(entry + 8);
   byte *body = *(byte **)(physics + 0x3c) + index * 0x90;
   c_child_transform *result = new (storage) c_child_transform(*(c_havok_reference_counted **)(body + 0x38));

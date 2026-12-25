@@ -583,12 +583,12 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 		{
 			s_loop_location_object *object = (s_loop_location_object *)sound_object_header(sound->owner)->object;
 			location->distance_mode = object->distance_mode;
-			*(long *)(location->spatial_overrides) = object->height;
-			if (object->minimum_distance > 0.0f) { location->flags |= 4; *(real *)(location->spatial_overrides + 4) = object->minimum_distance; }
-			if (object->maximum_distance > 0.0f) { location->flags |= 8; *(real *)(location->spatial_overrides + 8) = object->maximum_distance; }
-			if (object->inner_cone_angle > 0.0f) { location->flags |= 0x10; *(short *)(location->spatial_overrides + 0xc) = sound_pack_source_angle(object->inner_cone_angle); }
-			if (object->outer_cone_angle > 0.0f) { location->flags |= 0x20; *(short *)(location->spatial_overrides + 0xe) = sound_pack_source_angle(object->outer_cone_angle); }
-			if (object->outer_cone_gain < 0.0f) { location->flags |= 0x40; *(real *)(location->spatial_overrides + 0x10) = object->outer_cone_gain; }
+			location->spatial_overrides.height = object->height;
+			if (object->minimum_distance > 0.0f) { location->flags |= 4; location->spatial_overrides.minimum_distance = object->minimum_distance; }
+			if (object->maximum_distance > 0.0f) { location->flags |= 8; location->spatial_overrides.maximum_distance = object->maximum_distance; }
+			if (object->inner_cone_angle > 0.0f) { location->flags |= 0x10; location->spatial_overrides.inner_cone_angle = sound_pack_source_angle(object->inner_cone_angle); }
+			if (object->outer_cone_angle > 0.0f) { location->flags |= 0x20; location->spatial_overrides.outer_cone_angle = sound_pack_source_angle(object->outer_cone_angle); }
+			if (object->outer_cone_gain < 0.0f) { location->flags |= 0x40; location->spatial_overrides.outer_cone_gain = object->outer_cone_gain; }
 		}
 		object_find_named_value(loop_location_object_index(sound), sound->name, &location->scale);
 	}

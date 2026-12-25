@@ -18,6 +18,63 @@ struct s_character_block
 };
 CHECK_SIZE(s_character_block, 8);
 
+/* The limits for difficulty 3 also enter the average for difficulty 2. Times are in seconds. */
+struct s_character_vitality_settings
+{
+	byte unknown00[4];
+	real body_vitality;
+	real shield_vitality;
+	real high_difficulty_body_vitality;
+	real high_difficulty_shield_vitality;
+	real body_recharge_limit;
+	real soft_shield_flinch_threshold;
+	real soft_body_flinch_threshold;
+	byte unknown20[4];
+	real hard_shield_flinch_threshold;
+	real hard_body_flinch_threshold;
+	byte unknown2c[4];
+	real recent_damage_delay;
+	real recent_damage_fade_time;
+	real lingering_damage_delay;
+	real lingering_damage_fade_time;
+	real body_stun_time;
+	byte unknown44[4];
+	real shield_stun_time;
+	byte unknown4c[4];
+	real impulse_threshold;
+	real impulse_time_lower;
+	real impulse_time_upper;
+	real heavy_shield_damage_threshold;
+	real heavy_body_damage_threshold;
+	real minimum_range;
+	real body_recharge_rate;
+	real shield_recharge_rate;
+};
+CHECK_SIZE(s_character_vitality_settings, 0x70);
+CHECK_OFFSET(s_character_vitality_settings, body_vitality, 0x4);
+CHECK_OFFSET(s_character_vitality_settings, shield_vitality, 0x8);
+CHECK_OFFSET(s_character_vitality_settings, high_difficulty_body_vitality, 0xc);
+CHECK_OFFSET(s_character_vitality_settings, high_difficulty_shield_vitality, 0x10);
+CHECK_OFFSET(s_character_vitality_settings, body_recharge_limit, 0x14);
+CHECK_OFFSET(s_character_vitality_settings, soft_shield_flinch_threshold, 0x18);
+CHECK_OFFSET(s_character_vitality_settings, soft_body_flinch_threshold, 0x1c);
+CHECK_OFFSET(s_character_vitality_settings, hard_shield_flinch_threshold, 0x24);
+CHECK_OFFSET(s_character_vitality_settings, hard_body_flinch_threshold, 0x28);
+CHECK_OFFSET(s_character_vitality_settings, recent_damage_delay, 0x30);
+CHECK_OFFSET(s_character_vitality_settings, recent_damage_fade_time, 0x34);
+CHECK_OFFSET(s_character_vitality_settings, lingering_damage_delay, 0x38);
+CHECK_OFFSET(s_character_vitality_settings, lingering_damage_fade_time, 0x3c);
+CHECK_OFFSET(s_character_vitality_settings, body_stun_time, 0x40);
+CHECK_OFFSET(s_character_vitality_settings, shield_stun_time, 0x48);
+CHECK_OFFSET(s_character_vitality_settings, impulse_threshold, 0x50);
+CHECK_OFFSET(s_character_vitality_settings, impulse_time_lower, 0x54);
+CHECK_OFFSET(s_character_vitality_settings, impulse_time_upper, 0x58);
+CHECK_OFFSET(s_character_vitality_settings, heavy_shield_damage_threshold, 0x5c);
+CHECK_OFFSET(s_character_vitality_settings, heavy_body_damage_threshold, 0x60);
+CHECK_OFFSET(s_character_vitality_settings, minimum_range, 0x64);
+CHECK_OFFSET(s_character_vitality_settings, body_recharge_rate, 0x68);
+CHECK_OFFSET(s_character_vitality_settings, shield_recharge_rate, 0x6c);
+
 /* an element of the weapons block, keyed by the weapon's tag */
 struct s_character_weapon_settings
 {
@@ -112,6 +169,38 @@ enum
 	k_character_style_block_count = 10,
 	k_character_situation_entry_size = 0x34
 };
+
+struct s_actor_creation_definition
+{
+	dword flags;
+	short type;
+	byte unknown06[2];
+	real combat_strength;
+};
+CHECK_SIZE(s_actor_creation_definition, 0xc);
+CHECK_OFFSET(s_actor_creation_definition, type, 4);
+CHECK_OFFSET(s_actor_creation_definition, combat_strength, 8);
+
+/* Sight range falls from the forward range at near_angle to the peripheral range at far_angle. */
+struct s_sight_range_settings
+{
+	byte flags;
+	byte unknown01[3];
+	real forward_range;
+	real near_angle;
+	real far_angle;
+	real maximum_angle;
+	real peripheral_range;
+	real hearing_range;
+	byte unknown1c[8];
+	real notice_durations[3];
+	real surprise_distance;
+};
+CHECK_SIZE(s_sight_range_settings, k_character_situation_entry_size);
+CHECK_OFFSET(s_sight_range_settings, forward_range, 4);
+CHECK_OFFSET(s_sight_range_settings, hearing_range, 0x18);
+CHECK_OFFSET(s_sight_range_settings, notice_durations, 0x24);
+CHECK_OFFSET(s_sight_range_settings, surprise_distance, 0x30);
 
 struct s_character_definition
 {

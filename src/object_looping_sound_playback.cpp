@@ -586,7 +586,7 @@ void __stdcall object_looping_sound_update(long datum_index)
 		s_sound_source_location location;
 		location.flags = 0;
 		object_looping_sound_get_location(datum_index, &location);
-		real radius = TEST_FIELD_BIT(location.override_maximum_distance) ? *(real *)(location.spatial_overrides + 8) : definition->radius;
+		real radius = TEST_FIELD_BIT(location.override_maximum_distance) ? location.spatial_overrides.maximum_distance : definition->radius;
 		dword flags;
 		if (sound->flags & 0x10) flags = 1;
 		else flags = 0;

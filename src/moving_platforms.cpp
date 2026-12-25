@@ -3,6 +3,7 @@
    After physics, each platform records how far it moved and turned so riders can follow it. */
 
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "globals.h"
 #include "havok_components.h"
 #include "object_carrier_list.h"
@@ -357,10 +358,10 @@ void platform_update_motion(long object_index, long entry_index)
 	{
 		component = (s_carrier_component *)(g_havok_components->data + (component_index & 0xffff) * 0xa0);
 		long model_index = ((s_object_definition const *)g_tag_instances[object->definition_index & 0xffff].bytes)->model_tag_index;
-		byte *model = g_tag_instances[model_index & 0xffff].bytes;
-		if (*(long *)(model + 0x24) != NONE)
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+		if (model->physics_model_index != NONE)
 		{
-			s_carrier_physics_definition *definition = (s_carrier_physics_definition *)g_tag_instances[*(long *)(model + 0x24) & 0xffff].bytes;
+			s_carrier_physics_definition *definition = (s_carrier_physics_definition *)g_tag_instances[model->physics_model_index & 0xffff].bytes;
 			body_index = carrier_component_default_body(component);
 			bool found = false;
 			for (long i = 0; i < component->count && !found; i++)

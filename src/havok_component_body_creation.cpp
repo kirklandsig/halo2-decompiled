@@ -45,14 +45,14 @@ bool havok_component_build_model_body(s_havok_component *component, s_physics_mo
   body_groups, node_index, visited_nodes, &mass, &mass_center, &inertia, &is_anchored, highest_level, &records_impacts, &has_phantom);
  if (shape)
  {
-  byte *physics_model = *(byte **)((byte *)owner + 0x48);
+  s_shape_block_table *physics_model = *(s_shape_block_table **)((byte *)owner + 0x48);
   long first_body_index = body_indices[0];
-  byte *first_definition = *(byte **)(physics_model + 0x3c) + first_body_index * 0x90;
+  s_physics_rigid_body *first_definition = (s_physics_rigid_body *)((byte *)physics_model->rigid_bodies + first_body_index * 0x90);
   // The first body sets the motion (2 to 5 movable, 6 keyframed, 7 fixed) unless a link to the
   // world fixes the group. The starting pose comes from its node or, without a node, the owner.
   long motion_kind = is_anchored ? 7 : motion_kinds[first_body_index];
   long collision_layer = havok_component_select_collision_layer(component, motion_kind, owner, *highest_level, first_body_index);
-  long first_node_index = *(short *)first_definition;
+  long first_node_index = first_definition->node_index;
   transform4x3f *node_matrix = first_node_index == NONE ? (transform4x3f *)((byte *)owner + 8) :
    *(transform4x3f **)((byte *)owner + 0x50) + first_node_index;
   hkTransform transform;
@@ -62,15 +62,15 @@ bool havok_component_build_model_body(s_havok_component *component, s_physics_mo
   hkVector4 translation;
   translation.set(node_matrix->position.x, node_matrix->position.y, node_matrix->position.z);
   transform.m_translation = translation;
-  word definition_flags = *(word *)(first_definition + 0x18);
+  word definition_flags = first_definition->flags_word;
   // This value is never read. It is written this way to match the original's code.
   volatile bool is_flagged_or_vehicle;
   if ((definition_flags & 1) || ((1 << g_object_headers->data[(component->object_index & 0xffff) * 12 + 3]) & 2)) is_flagged_or_vehicle = true;
   else is_flagged_or_vehicle = false;
   s_havok_sweep_body_view *body = (s_havok_sweep_body_view *)havok_component_create_rigid_body(component, (s_havok_shape_wrapper *)shape,
-   *(long *)(physics_model + 0x38) == 1, motion_kind == 7 || motion_kind == 6, &mass_center, 1.0f, 0.0f,
+   physics_model->body_count == 1, motion_kind == 7 || motion_kind == 6, &mass_center, 1.0f, 0.0f,
    &inertia, mass, motion_kind, &transform, collision_layer, (bool)((definition_flags >> 1) & 1),
-   *(real *)(first_definition + 0x24), *(real *)(first_definition + 0x28));
+   first_definition->linear_drag, first_definition->angular_drag);
   havok_reference_remove(shape);
   if (uses_sweep) body = havok_component_enable_body_sweep(body, (s_havok_sweep_builder *)component, 0.85f);
   result->rigid_body = body;

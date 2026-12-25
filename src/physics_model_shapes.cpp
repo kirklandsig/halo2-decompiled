@@ -154,6 +154,7 @@ c_pair_shape::~c_pair_shape()
 }
 
 #include "havok_components.h"
+#include "physics_model_body_assembly.h"
 
 // one side of a contact; kind 1 is a rigid body
 struct s_contact_body
@@ -218,10 +219,10 @@ struct c_material_shape
 long physics_model_get_body_material(long tag_index, long body_index, short *material_index)
 {
  __m128 buffer[16];
- byte *definition = g_tag_instances[tag_index & 0xffff].bytes;
- byte *body = *(byte **)(definition + 0x3c) + body_index * 0x90;
- c_material_shape *shape = *(c_material_shape **)(body + 0x38);
- byte *volatile definition_home = definition;
+ s_shape_block_table *definition = (s_shape_block_table *)g_tag_instances[tag_index & 0xffff].bytes;
+ s_physics_rigid_body *body = &definition->rigid_bodies[body_index];
+ c_material_shape *shape = (c_material_shape *)body->shape;
+ s_shape_block_table *volatile definition_home = definition;
  long result = 0;
  // Unwrap a tree (0x13), take the first child of a collection, then look through a pair (0x11)
  // and a placed shape (0x15) in that order.
@@ -246,15 +247,15 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
   if (shape->kind() == 0x11) shape = shape->child;
   if (shape->kind() == 0x15) shape = shape->child;
  }
- byte *data = shape->user;
- short index = *(short *)(data + 4);
+ s_shape_material_indices *data = (s_shape_material_indices *)shape->user;
+ short index = data->material_index;
  if (index != NONE)
  {
-  long *entry = (long *)(*(byte **)(definition + 0x44) + index * 12);
+  long *entry = (long *)(definition->materials.address + index * 12);
   result = entry[1];
   if (!global_material_get_by_key(result)) result = entry[0];
  }
- *material_index = *(short *)(data + 6);
+ *material_index = data->surface_material_index;
  return result;
 }
 
@@ -282,23 +283,23 @@ void c_shape_contact_listener::added(s_contact_body const *a, s_contact_body con
 // @retail 0x1ea9c0
 void physics_model_construct_shapes(long tag_index, bool restore)
 {
-	byte *definition = g_tag_instances[tag_index & 0xffff].bytes;
-	s_shape_block_table *table = (s_shape_block_table *)definition;
+	s_shape_block_table *definition = (s_shape_block_table *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_shape_block_table *table = definition;
 
 	if (!restore)
 	{
-		for (long i = 0; i < *(long *)(definition + 0x38); i++)
+		for (long i = 0; i < definition->body_count; i++)
 		{
-			byte *body = *(byte **)(definition + 0x3c) + i * 0x90;
-			s_physics_model_shape_key key = *(s_physics_model_shape_key *)(body + 0x38);
-			*(void **)(body + 0x38) = physics_model_resolve_shape_key(key.type, table, key.index);
+			s_physics_rigid_body *body = &definition->rigid_bodies[i];
+			s_physics_model_shape_key key = body->shape_key;
+			body->shape = physics_model_resolve_shape_key(key.type, table, key.index);
 		}
 	}
 	// Spheres and boxes have separate transforms. Sphere sets, capsules, triangles and convex hulls
 	// each occupy a single shape in their tag element.
-	for (long i = 0; i < *(long *)(definition + 0x48); i++)
+	for (long i = 0; i < definition->spheres.count; i++)
 	{
-		s_physics_transformed_sphere *pair = (s_physics_transformed_sphere *)(*(byte **)(definition + 0x4c) + i * 0x80);
+		s_physics_transformed_sphere *pair = (s_physics_transformed_sphere *)(definition->spheres.address + i * 0x80);
 		if (restore)
 		{
 			new (&pair->a) c_physics_sphere_shape;
@@ -310,25 +311,25 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 			new (&pair->b) c_physics_transform_shape(&pair->a);
 		}
 	}
-	for (long i = 0; i < *(long *)(definition + 0x50); i++)
+	for (long i = 0; i < definition->sphere_sets.count; i++)
 	{
-		byte *entry = *(byte **)(definition + 0x54) + i * 0xb0;
+		byte *entry = definition->sphere_sets.address + i * 0xb0;
 		if (restore)
 			new (entry + 0x20) c_physics_model_sphere_set;
 		else
 			new (entry + 0x20) c_physics_model_sphere_set(entry);
 	}
-	for (long i = 0; i < *(long *)(definition + 0x58); i++)
+	for (long i = 0; i < definition->capsules.count; i++)
 	{
-		s_physics_capsule_element *single = (s_physics_capsule_element *)(*(byte **)(definition + 0x5c) + i * 0x50);
+		s_physics_capsule_element *single = (s_physics_capsule_element *)(definition->capsules.address + i * 0x50);
 		if (restore)
 			new (&single->c) c_physics_capsule_shape;
 		else
 			new (&single->c) c_physics_capsule_shape(single);
 	}
-	for (long i = 0; i < *(long *)(definition + 0x60); i++)
+	for (long i = 0; i < definition->boxes.count; i++)
 	{
-		byte *entry = *(byte **)(definition + 0x64) + i * 0x90;
+		byte *entry = definition->boxes.address + i * 0x90;
 		if (restore)
 		{
 			new (entry + 0x20) c_physics_model_box;
@@ -341,9 +342,9 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 			new (entry + 0x40) c_physics_transform_shape((c_part *)shape);
 		}
 	}
-	for (long i = 0; i < *(long *)(definition + 0x68); i++)
+	for (long i = 0; i < definition->triangles.count; i++)
 	{
-		byte *entry = *(byte **)(definition + 0x6c) + i * 0x60;
+		byte *entry = definition->triangles.address + i * 0x60;
 		if (restore)
 			new (entry + 0x20) c_physics_model_triangle;
 		else
@@ -353,9 +354,9 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 	// Only larger hulls consume the shared vertex array. All hulls use the shared plane array.
 	long vertex_offset = 0;
 	long plane_offset = 0;
-	for (long i = 0; i < *(long *)(definition + 0x70); i++)
+	for (long i = 0; i < definition->convex_hulls.count; i++)
 	{
-		byte *entry = *(byte **)(definition + 0x74) + i * 0x100;
+		byte *entry = definition->convex_hulls.address + i * 0x100;
 		c_physics_model_convex_hull *shape = (c_physics_model_convex_hull *)(entry + 0x20);
 		if (restore)
 			new (shape) c_physics_model_convex_hull;
@@ -363,24 +364,24 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 		{
 			bool inline_vertices = (shape->vertices.capacity & 0x7fffffff) <= 3;
 			void *vertices = inline_vertices ? shape->inline_vertices :
-				*(byte **)(definition + 0x7c) + vertex_offset * 0x30;
-			void *planes = *(byte **)(definition + 0x84) + plane_offset * 0x10;
+				definition->hull_vertices.address + vertex_offset * 0x30;
+			void *planes = definition->hull_planes.address + plane_offset * 0x10;
 			new (shape) c_physics_model_convex_hull(entry, vertices, planes);
 			vertex_offset += inline_vertices ? 0 : shape->vertices.count;
 			plane_offset += shape->planes.count;
 		}
 	}
 	long child_offset = 0;
-	for (long i = 0; i < *(long *)(definition + 0x90); i++)
+	for (long i = 0; i < definition->shape_lists.count; i++)
 	{
-		c_physics_model_shape_list *list = (c_physics_model_shape_list *)(*(byte **)(definition + 0x94) + i * 0x38);
+		c_physics_model_shape_list *list = (c_physics_model_shape_list *)(definition->shape_lists.address + i * 0x38);
 		if (restore)
 			new (list) c_physics_model_shape_list;
 		else
 		{
 			bool inline_children = (list->children.capacity & 0x7fffffff) <= 4;
 			s_list_child *children = inline_children ? list->inline_children :
-				(s_list_child *)(*(byte **)(definition + 0x9c)) + child_offset;
+				(s_list_child *)definition->list_children.address + child_offset;
 			new (list) c_physics_model_shape_list(children);
 			for (long j = 0; j < list->child_count(); j++)
 			{
@@ -392,23 +393,23 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 		}
 	}
 	long code_offset = 0;
-	for (long i = 0; i < *(long *)(definition + 0xa0); i++)
+	for (long i = 0; i < definition->shape_trees.count; i++)
 	{
-		c_physics_model_shape_tree *tree = (c_physics_model_shape_tree *)(*(byte **)(definition + 0xa4) + i * 0x14);
+		c_physics_model_shape_tree *tree = (c_physics_model_shape_tree *)(definition->shape_trees.address + i * 0x14);
 		if (restore)
 			new (tree) c_physics_model_shape_tree;
 		else
 		{
 			s_physics_model_shape_key key = tree->child_key;
-			byte *list = *(byte **)(definition + 0x94) + key.index * 0x38;
-			byte *code = *(byte **)(definition + 0xac) + code_offset;
+			byte *list = definition->shape_lists.address + key.index * 0x38;
+			byte *code = definition->tree_code + code_offset;
 			new (tree) c_physics_model_shape_tree(list, code);
 			code_offset += (*(long *)(code + 0x20) + 15) & ~15;
 		}
 	}
-	for (long i = 0; i < *(long *)(definition + 0x108); i++)
+	for (long i = 0; i < definition->phantom_shapes.count; i++)
 	{
-		byte *entry = *(byte **)(definition + 0x10c) + i * 0x20;
+		byte *entry = definition->phantom_shapes.address + i * 0x20;
 		c_shape_contact_listener *listener = (c_shape_contact_listener *)(entry + 0x14);
 		if (restore)
 		{

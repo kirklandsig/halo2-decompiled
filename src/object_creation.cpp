@@ -5,6 +5,7 @@
 
 #include "object_placement_data.h"
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "object_tag_definitions.h"
 #include "object_datum.h"
 #include "globals.h"
@@ -68,9 +69,9 @@ long __stdcall object_new_from_placement(void *creation)
         s_object_definition *definition = (s_object_definition *)g_tag_instances[placement->tag_index & 0xffff].bytes;
         short type = definition->object_type;
         byte *object_type = (byte *)g_object_type_definition_table[type];
-        byte *model = 0;
+        s_model_tag_view *model = 0;
         long model_tag = definition->model_tag_index;
-        if (model_tag != NONE) model = g_tag_instances[model_tag & 0xffff].bytes;
+        if (model_tag != NONE) model = (s_model_tag_view *)g_tag_instances[model_tag & 0xffff].bytes;
         if ((1 << type) & 0x1883) havok_memory_relieve_pressure();
         result = object_allocate(*(word *)(object_type + 8));
         if (result != NONE)
@@ -109,7 +110,7 @@ long __stdcall object_new_from_placement(void *creation)
             object->angular_velocity = placement->angular_velocity;
             object->scale = placement->scale;
             flags_set_bit(&object->object_flags, 10, TEST_BIT(placement->flags, 0));
-            flags_set_bit(&object->object_flags, 9, model && *(long *)(model + 0xc) != NONE);
+            flags_set_bit(&object->object_flags, 9, model && model->collision_model_index != NONE);
             long render_index, animation_index;
             flags_set_bit(&object->object_flags, 31, object_get_lightmap_models(result, &render_index, &animation_index));
             header->cluster_index = NONE;
@@ -149,13 +150,13 @@ long __stdcall object_new_from_placement(void *creation)
             bool orientations = false;
             if (model)
             {
-                if (*(long *)(model + 0x78) >= 1) node_count = *(long *)(model + 0x78);
-                if (*(long *)(model + 0x70) >= 1) region_count = *(long *)(model + 0x70);
-                if (*(long *)(model + 0x60) > 0) collision_count = *(long *)(*(byte **)(model + 0x64) + 0xbc);
-                if (*(long *)(model + 0x14) != NONE)
+                if (model->node_count >= 1) node_count = model->node_count;
+                if (model->region_count >= 1) region_count = model->region_count;
+                if (model->damage_info_count > 0) collision_count = model->damage_info->region_count;
+                if (model->animation_graph_index != NONE)
                 {
                     s_animation_state temporary;
-                    if (temporary.initialize(*(long *)(model + 0x14), definition->model_tag_index, true))
+                    if (temporary.initialize(model->animation_graph_index, definition->model_tag_index, true))
                     {
                         animated = true;
                         orientations = !((1 << ((byte *)definition)[0]) & 0x7e0);
@@ -183,7 +184,7 @@ long __stdcall object_new_from_placement(void *creation)
                 {
                     s_animation_state *state = (s_animation_state *)((byte *)object + object->animation_state_offset);
                     state->reset();
-                    flags_set_bit(&object->object_flags, 11, state->initialize(*(long *)(model + 0x14), definition->model_tag_index, true));
+                    flags_set_bit(&object->object_flags, 11, state->initialize(model->animation_graph_index, definition->model_tag_index, true));
                 }
                 else object->awake_ticks = 0;
                 if (definition->attachments.count > 0)

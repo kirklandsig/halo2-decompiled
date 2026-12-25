@@ -10,10 +10,33 @@ struct s_network_address_and_port;
 struct s_bitstream;
 struct s_player_appearance;
 struct s_message_identities;
-struct s_message_identity;
 struct s_member_quality_collection;
 class c_network_game_session;
-struct s_matchmaking_ratings;
+
+struct s_message_identity
+{
+	dword words[3];
+};
+CHECK_SIZE(s_message_identity, 0xc);
+CHECK_OFFSET(s_message_identity, words, 0x0);
+
+/* Each party has a machine index in the summary. The two masks advertise sizes that can
+   join the session and sizes that can form a team of their own. */
+struct s_matchmaking_ratings
+{
+	long average, maximum, minimum, player_count, rated_count;
+	s_message_identity identities[16];
+	long hopper_levels[16], hopper_ratings[16], adjusted_levels[16], machine_indices[16];
+	long group_count;
+	long rated_counts[16], total_counts[16], averages[16];
+	s_message_identity group_identities[16];
+	long imbalance;
+	dword add_mask, group_mask;
+};
+CHECK_SIZE(s_matchmaking_ratings, 0x364);
+CHECK_OFFSET(s_matchmaking_ratings, average, 0x0);
+CHECK_OFFSET(s_matchmaking_ratings, add_mask, 0x35c);
+CHECK_OFFSET(s_matchmaking_ratings, group_mask, 0x360);
 
 /* The host sends this description in its reply to a matchmaking probe. */
 struct s_session_description_payload

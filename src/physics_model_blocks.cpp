@@ -108,19 +108,6 @@ void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *it
 	}
 }
 
-/* the blocks of a physics model's tag that hold shapes */
-struct s_shape_block_table
-{
-	byte field_0[0x48];
-	s_impact_tag_block shapes[6];
-	byte field_78[0x90 - 0x78];
-	s_impact_tag_block shape_lists;
-	byte field_98[8];
-	s_impact_tag_block shape_trees;
-	byte field_a8[0x108 - 0xa8];
-	s_impact_tag_block phantom_shapes;
-};
-
 // Gets the shape that a type and an index name, or null for an unknown type. In the first six blocks the
 // shape lies behind the tag's own values, 0x20 to 0x40 bytes into the element. index is not checked.
 // @retail 0x1eaf30
@@ -129,12 +116,12 @@ void *physics_model_resolve_shape_key(short type, s_shape_block_table *table, sh
 	void *result = NULL;
 	switch (type)
 	{
-	case 0: result = (byte *)table->shapes[0].address + index * 0x80 + 0x30; break;
-	case 5: result = (byte *)table->shapes[1].address + index * 0xb0 + 0x20; break;
-	case 1: result = (byte *)table->shapes[2].address + index * 0x50 + 0x20; break;
-	case 2: result = (byte *)table->shapes[3].address + index * 0x90 + 0x40; break;
-	case 3: result = (byte *)table->shapes[4].address + index * 0x60 + 0x20; break;
-	case 4: result = (byte *)table->shapes[5].address + index * 0x100 + 0x20; break;
+	case 0: result = (byte *)table->spheres.address + index * 0x80 + 0x30; break;
+	case 5: result = (byte *)table->sphere_sets.address + index * 0xb0 + 0x20; break;
+	case 1: result = (byte *)table->capsules.address + index * 0x50 + 0x20; break;
+	case 2: result = (byte *)table->boxes.address + index * 0x90 + 0x40; break;
+	case 3: result = (byte *)table->triangles.address + index * 0x60 + 0x20; break;
+	case 4: result = (byte *)table->convex_hulls.address + index * 0x100 + 0x20; break;
 	case 14: result = (byte *)table->shape_lists.address + index * 0x38; break;
 	case 15: result = (byte *)table->shape_trees.address + index * 0x14; break;
 	case 6: result = (byte *)table->phantom_shapes.address + index * 0x20; break;

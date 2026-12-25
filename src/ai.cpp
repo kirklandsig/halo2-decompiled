@@ -1254,12 +1254,6 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
  return (short)count;
 }
 
-struct s_actor_creation_definition
-{
-    dword flags;
-    short type;
-};
-
 struct s_actor_creation_tag
 {
     byte unknown00[8];

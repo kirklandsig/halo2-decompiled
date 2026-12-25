@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "layout_checks.h"
 
 /* A request to a unit (0x20 bytes): its type, an index in g_unit_request_definition_table, and the
    arguments that this type takes. */
@@ -89,9 +90,92 @@ struct s_unit_request
 			byte unknown7;
 			long target_index;
 		} melee_attack;
+		/* type 0x14 */
+		struct
+		{
+			long weapon_index;
+			short mode;
+		} weapon_pickup;
+		/* type 0x15 */
+		struct
+		{
+			long player_index;
+		} weapon_trade;
+		/* type 0x21 */
+		struct
+		{
+			long flipper_index;
+		} vehicle_flip;
+		/* type 0x26 */
+		struct
+		{
+			long mode;
+			long state_name;
+		} named_pose;
+		/* type 0x29 */
+		struct
+		{
+			union
+			{
+				short mode;
+				byte mode_byte;
+			};
+			byte unknown06[2];
+			long target_index;
+		} obstacle;
+		/* type 0x2e */
+		struct
+		{
+			union
+			{
+				point3f target;
+				vector3f target_vector;
+			};
+		} leap;
+		/* type 0x31 */
+		struct
+		{
+			short hold_ticks;
+			short animation_variant;
+		} revival;
+		/* type 0x32 */
+		struct
+		{
+			union
+			{
+				short squad_index;
+				word squad_index_bits;
+			};
+			union
+			{
+				word placement_index;
+				short signed_placement_index;
+			};
+		} squad_spawn;
 		byte arguments[0x20 - 0x4];
 	};
 };
+CHECK_SIZE(s_unit_request, 0x20);
+CHECK_OFFSET(s_unit_request, weapon_pickup.weapon_index, 0x4);
+CHECK_OFFSET(s_unit_request, weapon_pickup.mode, 0x8);
+CHECK_OFFSET(s_unit_request, weapon_trade.player_index, 0x4);
+CHECK_OFFSET(s_unit_request, vehicle_flip.flipper_index, 0x4);
+CHECK_OFFSET(s_unit_request, named_pose.mode, 0x4);
+CHECK_OFFSET(s_unit_request, named_pose.state_name, 0x8);
+CHECK_OFFSET(s_unit_request, obstacle.mode, 0x4);
+CHECK_OFFSET(s_unit_request, obstacle.mode_byte, 0x4);
+CHECK_OFFSET(s_unit_request, obstacle.target_index, 0x8);
+CHECK_OFFSET(s_unit_request, leap.target, 0x4);
+CHECK_OFFSET(s_unit_request, leap.target_vector, 0x4);
+CHECK_OFFSET(s_unit_request, revival.hold_ticks, 0x4);
+CHECK_OFFSET(s_unit_request, revival.animation_variant, 0x6);
+CHECK_OFFSET(s_unit_request, squad_spawn.squad_index, 0x4);
+CHECK_OFFSET(s_unit_request, squad_spawn.squad_index_bits, 0x4);
+CHECK_OFFSET(s_unit_request, squad_spawn.placement_index, 0x6);
+CHECK_OFFSET(s_unit_request, squad_spawn.signed_placement_index, 0x6);
+CHECK_OFFSET(s_unit_request, perch_pose.animation_variant, 0x4);
+CHECK_OFFSET(s_unit_request, perch_pose.point, 0x8);
+CHECK_OFFSET(s_unit_request, perch_pose.vector, 0x14);
 
 /* sends a request; returns whether the unit performs it */
 bool unit_request_dispatch(long unit_index, s_unit_request *request);

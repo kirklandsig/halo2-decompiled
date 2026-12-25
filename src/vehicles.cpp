@@ -4,6 +4,7 @@
    g_object_type_vehicle at the end lists the callbacks. */
 
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "vehicle_tag_definition.h"
 #include "player_datum.h"
 #include "globals.h"
@@ -531,7 +532,7 @@ bool __stdcall vehicle_create(long vehicle_index, void const *data, long unused)
 	s_vehicle_tag_definition *definition = VEHICLE_DEFINITION_GET(vehicle);
 	bool result = false;
 
-	if (*(long *)(g_tag_instances[definition->object.model_tag_index & 0xffff].bytes + 0x24) != NONE)
+	if (((s_model_tag_view *)g_tag_instances[definition->object.model_tag_index & 0xffff].bytes)->physics_model_index != NONE)
 	{
 		vehicle->squad_index = NONE;
 		vehicle->next_vehicle_index = NONE;

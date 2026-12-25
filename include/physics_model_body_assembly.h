@@ -6,6 +6,8 @@
 #define PHYSICS_MODEL_BODY_ASSEMBLY_H
 
 #include "base_definitions.h"
+#include "physics_model_blocks.h"
+#include "havok_components.h"
 
 struct s_havok_component;
 struct s_physics_model_owner;
@@ -13,6 +15,41 @@ class c_havok_reference_counted;
 struct s_physics_body_groups;
 struct hkVector4;
 struct hkRotation;
+
+/* Before construction the shape is a key. Construction replaces it with the resolved pointer. */
+struct s_physics_rigid_body
+{
+	short node_index;
+	byte unknown02[0x18 - 2];
+	union { byte flags; word flags_word; };
+	byte unknown1a[2];
+	short replacement;
+	short level;
+	byte unknown20[4];
+	real linear_drag;
+	real angular_drag;
+	byte unknown2c[0x38 - 0x2c];
+	union { s_physics_model_shape_key shape_key; void *shape; };
+	real mass;
+	hkVector4 center;
+	hkRotation inertia;
+	byte unknown80[0xe];
+	byte phantom_flags;
+	byte unknown8f;
+};
+CHECK_SIZE(s_physics_rigid_body, 0x90);
+CHECK_OFFSET(s_physics_rigid_body, flags, 0x18);
+CHECK_OFFSET(s_physics_rigid_body, flags_word, 0x18);
+CHECK_OFFSET(s_physics_rigid_body, replacement, 0x1c);
+CHECK_OFFSET(s_physics_rigid_body, level, 0x1e);
+CHECK_OFFSET(s_physics_rigid_body, linear_drag, 0x24);
+CHECK_OFFSET(s_physics_rigid_body, angular_drag, 0x28);
+CHECK_OFFSET(s_physics_rigid_body, shape_key, 0x38);
+CHECK_OFFSET(s_physics_rigid_body, shape, 0x38);
+CHECK_OFFSET(s_physics_rigid_body, mass, 0x3c);
+CHECK_OFFSET(s_physics_rigid_body, center, 0x40);
+CHECK_OFFSET(s_physics_rigid_body, inertia, 0x50);
+CHECK_OFFSET(s_physics_rigid_body, phantom_flags, 0x8e);
 
 /* Fixed bodies (kind 7) use layer 12 for vehicles and 1 for all other objects. */
 long __fastcall havok_component_select_collision_layer(

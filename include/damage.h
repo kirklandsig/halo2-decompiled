@@ -11,6 +11,36 @@ struct s_damage_owner;
 struct s_damage_report;
 union vector3f;
 
+struct s_damage_constraint
+{
+	byte unknown00[4];
+	long name;
+	long group_name;
+	real weight;
+	short type;
+	short index;
+};
+CHECK_SIZE(s_damage_constraint, 0x14);
+CHECK_OFFSET(s_damage_constraint, name, 4);
+CHECK_OFFSET(s_damage_constraint, group_name, 8);
+CHECK_OFFSET(s_damage_constraint, weight, 0xc);
+CHECK_OFFSET(s_damage_constraint, type, 0x10);
+CHECK_OFFSET(s_damage_constraint, index, 0x12);
+
+struct s_damage_seat
+{
+	long label;
+	real direct_multiplier;
+	real radius;
+	real inner_multiplier;
+	real outer_multiplier;
+};
+CHECK_SIZE(s_damage_seat, 0x14);
+CHECK_OFFSET(s_damage_seat, direct_multiplier, 4);
+CHECK_OFFSET(s_damage_seat, radius, 8);
+CHECK_OFFSET(s_damage_seat, inner_multiplier, 0xc);
+CHECK_OFFSET(s_damage_seat, outer_multiplier, 0x10);
+
 /* The damage tag starts this block at +0x10. Side effect 2 can kill an enemy biped from behind.
    Side effect 3 drains shields within shield_bypass_radius. Category 1 skips difficulty scaling of
    body and shield capacity. The flags here are the hit_rules of s_damage_definition. */

@@ -3,6 +3,7 @@
 // speed limit across active responses as the target for its stored ratio.
 #include "object_tag_definitions.h"
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "havok_components.h"
 #include "physics_globals.h"
 #include "object_markers.h"
@@ -105,8 +106,8 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
  {
   byte *owner = (byte *)havok_object_get(component->object_index);
   const s_object_definition *definition = (const s_object_definition *)g_tag_instances[*(long *)owner & 0xffff].bytes;
-  byte *model_data = g_tag_instances[definition->model.tag_index & 0xffff].bytes;
-  byte *physics_model = g_tag_instances[*(long *)(model_data + 0x24) & 0xffff].bytes;
+  s_model_tag_view *model_data = (s_model_tag_view *)g_tag_instances[definition->model.tag_index & 0xffff].bytes;
+  byte *physics_model = g_tag_instances[model_data->physics_model_index & 0xffff].bytes;
   for (long overlap_index = 0; overlap_index < component->phantom_overlaps->size; ++overlap_index)
   {
    s_havok_phantom_body_pair *pair = &((s_havok_phantom_body_pair *)component->phantom_overlaps->data)[overlap_index];

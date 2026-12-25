@@ -1429,8 +1429,8 @@ bool c_weapon_pickup_event::v11(long a, long const *entities, long c, void const
                             s_unit_request request;
                             memset(&request, 0, sizeof(request));
                             request.type = 0x14;
-                            *(long *)request.arguments = weapon;
-                            *(short *)(request.arguments + 4) = (short)event[1];
+                            request.weapon_pickup.weapon_index = weapon;
+                            request.weapon_pickup.mode = (short)event[1];
                             if (unit_request_dispatch(unit, &request)) result = true;
                         }
                     }

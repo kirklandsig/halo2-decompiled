@@ -324,20 +324,14 @@ struct s_actor_impulse_view
 	vector3f direction;
 };
 
-struct s_character_impulse_view
-{
-	byte field_0[0x50];
-	real threshold;
-};
-
 // Records the strength and unit direction of an impulse on the actor if it is above the threshold of its
 // character. An impulse without a direction counts as one along the world's forward axis.
 // @retail 0x1e28b0
 void actor_record_impulse(long actor_index, const vector3f *direction, real magnitude)
 {
 	s_actor_impulse_view *actor = (s_actor_impulse_view *)actor_moving_get(actor_index);
-	s_character_impulse_view *definition = (s_character_impulse_view *)character_vitality_settings_get(actor->tag_index);
-	if (definition && magnitude > definition->threshold)
+	s_character_vitality_settings *definition = (s_character_vitality_settings *)character_vitality_settings_get(actor->tag_index);
+	if (definition && magnitude > definition->impulse_threshold)
 	{
 		actor->active = true;
 		actor->magnitude = magnitude;

@@ -375,14 +375,29 @@ CHECK_SIZE(s_statborg_score_view, 0x254);
 struct s_statborg_player
 {
 	short round_score;
-	byte unknown02[0x1c - 2];
+	short total_score;
+	byte unknown04[0x12 - 4];
+	short kill_streak;
+	short kill_chain;
+	byte unknown16[2];
+	long last_kill_time;
 };
 
 struct s_statborg_team
 {
 	short round_score;
-	byte unknown02[0x12 - 2];
+	short total_score;
+	byte unknown04[0x12 - 4];
 };
+
+/* The kill counter steps from the header in strides of 0x1c. Its player starts four bytes later. */
+struct s_statborg_player_lookup
+{
+	byte unknown00[4];
+	s_statborg_player player;
+};
+CHECK_SIZE(s_statborg_player_lookup, 0x20);
+CHECK_OFFSET(s_statborg_player_lookup, player, 4);
 
 struct s_statborg
 {
@@ -392,6 +407,11 @@ struct s_statborg
 	s_statborg_team teams[8];
 };
 CHECK_SIZE(s_statborg_player, 0x1c);
+CHECK_OFFSET(s_statborg_player, total_score, 2);
+CHECK_OFFSET(s_statborg_player, kill_streak, 0x12);
+CHECK_OFFSET(s_statborg_player, kill_chain, 0x14);
+CHECK_OFFSET(s_statborg_player, last_kill_time, 0x18);
+CHECK_OFFSET(s_statborg_team, total_score, 2);
 CHECK_SIZE(s_statborg_team, 0x12);
 CHECK_SIZE(s_statborg, 0x254);
 CHECK_OFFSET(s_statborg, players, 4);
@@ -431,9 +451,14 @@ struct s_multiplayer_match_state
 	long slots[16];
 	short round_state;
 	word current_round_index;
-	byte unknown70[0xe0 - 0x70];
+	long round_start_time;
+	byte unknown74[0xe0 - 0x74];
 	word round_time;
-	byte unknowne2[0xfc - 0xe2];
+	byte unknowne2[2];
+	real local_fades[4];
+	byte fade_flags;
+	byte unknownf5[0xfa - 0xf5];
+	short inactive_ticks;
 	s_stats stats;
 	byte unknown120[0x304 - 0x120];
 	s_statborg_score_view score_view;
@@ -443,14 +468,28 @@ struct s_multiplayer_match_state
 	byte unknown6ec[0xafc - 0x6ec];
 	s_teleporter teleporters[16];
 	long teleporter_count;
-	byte unknownc00[4];
+	long round_transition_ticks;
 	long requested_round_state;
 	bool has_finished;
-	byte unknownc09[0xc14 - 0xc09];
+	byte unknownc09[3];
+	long item_lifetime_mode;
+	union
+	{
+		word match_size_flags;
+		byte match_size_flags_low;
+	};
+	byte unknownc12[2];
 	long engine_index;
 	byte unknownc18[0x84];
 };
 CHECK_SIZE(s_multiplayer_match_state, 0xc9c);
+CHECK_OFFSET(s_multiplayer_match_state, round_start_time, 0x70);
+CHECK_OFFSET(s_multiplayer_match_state, local_fades, 0xe4);
+CHECK_OFFSET(s_multiplayer_match_state, fade_flags, 0xf4);
+CHECK_OFFSET(s_multiplayer_match_state, inactive_ticks, 0xfa);
+CHECK_OFFSET(s_multiplayer_match_state, round_transition_ticks, 0xc00);
+CHECK_OFFSET(s_multiplayer_match_state, item_lifetime_mode, 0xc0c);
+CHECK_OFFSET(s_multiplayer_match_state, match_size_flags, 0xc10);
 CHECK_OFFSET(s_multiplayer_match_state, score_view, 0x304);
 CHECK_OFFSET(s_multiplayer_match_state, players, 0x558);
 CHECK_OFFSET(s_multiplayer_match_state, teleporters, 0xafc);

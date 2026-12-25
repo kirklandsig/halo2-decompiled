@@ -26,8 +26,8 @@ PRIVATE inline bool unit_send_request_31(long unit_index, short duration, short 
 {
 	s_unit_request request;
 	request.type = 0x31;
-	*(short *)(request.arguments + 0) = duration;
-	*(short *)(request.arguments + 2) = value;
+	request.revival.hold_ticks = duration;
+	request.revival.animation_variant = value;
 	return unit_request_dispatch(unit_index, &request);
 }
 

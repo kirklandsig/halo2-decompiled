@@ -4,6 +4,7 @@
 
 #include "object_placement_data.h"
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "object_tag_definitions.h"
 #include "globals.h"
 #include "data_array.h"
@@ -190,7 +191,7 @@ bool object_placement_can_persist(long type, long tag_index)
 			long model_index = definition->model_tag_index;
 
 			if (model_index != NONE)
-				result = *(long *)(g_tag_instances[model_index & 0xffff].bytes + 0x60) > 0;
+				result = ((s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes)->damage_info_count > 0;
 		}
 	}
 	return result;

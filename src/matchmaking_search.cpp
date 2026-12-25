@@ -26,19 +26,6 @@ struct s_search_session
 	long value;
 };
 
-struct s_matchmaking_join_details
-{
-	long join_type;
-	long host_downstream_bandwidth;
-	long host_upstream_bandwidth;
-	long search_time;
-	long median_round_trip_time;
-	long average_level;
-	long maximum_level;
-	long minimum_level;
-	dword common_group_id[3];
-};
-
 // Progress includes the current and last search steps, the number of sessions found (n)
 // and the total number of public players in those sessions (users).
 void session_search_get_progress(s_session_search *search, long *step, long *end, long *n, long *users);

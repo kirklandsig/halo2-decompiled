@@ -116,6 +116,26 @@ struct s_sound_position
 	s_location location;
 };
 
+struct s_looping_source_tail
+{
+	long height;
+	real minimum_distance;
+	real maximum_distance;
+	short inner_cone_angle;
+	short outer_cone_angle;
+	union
+	{
+		long outer_cone_gain_bits;
+		real outer_cone_gain;
+	};
+};
+CHECK_SIZE(s_looping_source_tail, 0x14);
+CHECK_OFFSET(s_looping_source_tail, minimum_distance, 4);
+CHECK_OFFSET(s_looping_source_tail, maximum_distance, 8);
+CHECK_OFFSET(s_looping_source_tail, inner_cone_angle, 0xc);
+CHECK_OFFSET(s_looping_source_tail, outer_cone_angle, 0xe);
+CHECK_OFFSET(s_looping_source_tail, outer_cone_gain, 0x10);
+
 /* Where a sound plays, as the update callbacks fill it in. audible is the spatialization mode: 0 without a
    position, 1 at a position in the world, 2 at a position relative to the listener; requested_audible is the
    mode that was asked for. gain is in decibels, as float bits. */
@@ -150,8 +170,11 @@ struct s_sound_source_location
 	real scale;
 	dword gain;
 	s_sound_position spatial;
-	byte spatial_overrides[0x44 - 0x30];
+	s_looping_source_tail spatial_overrides;
 };
+CHECK_SIZE(s_sound_source_location, 0x44);
+CHECK_OFFSET(s_sound_source_location, spatial, 0xc);
+CHECK_OFFSET(s_sound_source_location, spatial_overrides, 0x30);
 
 /* a sound marker, as the callback for weapons reads it */
 struct s_sound_source_state

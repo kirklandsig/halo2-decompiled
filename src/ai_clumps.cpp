@@ -2075,9 +2075,9 @@ void clump_update_prop_list(long clump_index)
     actors.next = clump->first_actor_index;
     while (clump_next_actor(&actors) != NULL)
     {
-        byte *settings = (byte *)actor_get_character_perception_settings(actors.index);
-        if (settings && *(real *)(settings + 4) > distance)
-            distance = *(real *)(settings + 4);
+        s_sight_range_settings *settings = (s_sight_range_settings *)actor_get_character_perception_settings(actors.index);
+        if (settings && settings->forward_range > distance)
+            distance = settings->forward_range;
     }
     clump->prop_priority_range = distance;
     dword clusters[16];

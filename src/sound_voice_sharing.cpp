@@ -53,14 +53,6 @@ struct s_sound_voice_settings
 	short maximum_voice_count;
 };
 
-struct s_sound_class_voice_limits
-{
-	byte unknown00[0x10];
-	real base_reverb_gain;
-	byte unknown14[0x50 - 0x14];
-	real obstruction_attenuation_scale;
-};
-
 struct s_sound_tag_class_view
 {
 	byte unknown00[2];
@@ -80,8 +72,6 @@ struct s_sound_system_clock_view;
 
 /* Keeps every sound on a voice of its own. Nothing sets it. */
 bool g_sound_voice_sharing_disabled;
-
-struct s_unknown_5c;
 
 #define TEST_BIT(flags, bit) (((flags) >> (bit)) & 1)
 
@@ -131,8 +121,8 @@ long sound_classes_match(long class_a, long class_b)
 {
 	if (class_a != class_b)
 	{
-		if (!(((s_sound_class_voice_limits *)sound_class_by_index((short)class_a))->base_reverb_gain == ((s_sound_class_voice_limits *)sound_class_by_index((short)class_b))->base_reverb_gain &&
-			(real)fabs((double)(((s_sound_class_voice_limits *)sound_class_by_index((short)class_a))->obstruction_attenuation_scale - ((s_sound_class_voice_limits *)sound_class_by_index((short)class_b))->obstruction_attenuation_scale)) < 0.0001f))
+		if (!(sound_class_by_index((short)class_a)->base_reverb_gain == sound_class_by_index((short)class_b)->base_reverb_gain &&
+			(real)fabs((double)(sound_class_by_index((short)class_a)->obstruction_attenuation_scale - sound_class_by_index((short)class_b)->obstruction_attenuation_scale)) < 0.0001f))
 			return false;
 	}
 	return true;
