@@ -35,11 +35,11 @@ bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 			s_firing_position_search_context *context = (s_firing_position_search_context *)&request;
 			memset(&request, 0, sizeof(request));
 			*(short volatile *)&request.type = 5;
-			*((bool volatile *)&request + 0x20) = true;
-			object_get_world_position(((volatile s_squad_datum *)element)->target_object_index, (point3f *)((byte *)&request + 0x24));
-			s_location_view *location = (s_location_view *)((byte *)&request + 0x30);
+			*(bool volatile *)&request.has_explicit_point = true;
+			object_get_world_position(((volatile s_squad_datum *)element)->target_object_index, &request.explicit_point);
+			s_location_view *location = &request.explicit_location;
 			location->sector_index = NONE;
-			*(short *)((byte *)&request + 0x44) = ((s_object_location_view *)object)->location.cluster_index;
+			request.explicit_cluster_index = ((s_object_location_view *)object)->location.cluster_index;
 			context->is_following_leader = true;
 			request.allows_perches = 1;
 			context->has_preferred_direction = true;

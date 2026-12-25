@@ -390,7 +390,8 @@ struct s_prop_view_fields
 	short threat_level;
 	byte unknown02[0x6 - 0x2];
 	short visibility_rating;
-	byte unknown08[0x10 - 0x8];
+	byte unknown08[4];
+	long last_detection_time;
 	long last_seen_time;
 	byte unknown14[0x18 - 0x14];
 	s_path_node_position last_seen_position;
@@ -411,12 +412,17 @@ struct s_prop_view_fields
 	bool needs_joint_search_restart;
 	byte unknown6e[0x70 - 0x6e];
 	short search_mode;
-	byte unknown72[0x78 - 0x72];
+	short investigation_cluster_index;
+	long investigation_sector_index;
 	s_path_node_position investigation_destination;
 	bool is_last_position_checked;
 	byte unknown89[3];
 	short last_position_sight;
 };
+CHECK_OFFSET(s_prop_view_fields, last_detection_time, 0xc);
+CHECK_OFFSET(s_prop_view_fields, investigation_cluster_index, 0x72);
+CHECK_OFFSET(s_prop_view_fields, investigation_sector_index, 0x74);
+CHECK_OFFSET(s_prop_view_fields, investigation_destination.output_index, 0x84);
 
 struct s_prop_state_view
 {

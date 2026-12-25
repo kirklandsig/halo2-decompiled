@@ -2546,7 +2546,7 @@ void game_engine_request_round_end(bool skip_event)
 void __stdcall game_engine_add_team_score(long team, long delta)
 {
 	s_statborg *statistics = game_engine_statborg_inline();
-	long mode = *(long *)((byte *)g_game_globals + 0x1e0);
+	long mode = g_game_globals->team_scoring;
 	long old_score = statistics->teams[team].round_score;
 	long score = (long)0x80000000;
 	if (mode == 0)
@@ -2563,7 +2563,7 @@ void __stdcall game_engine_add_team_score(long team, long delta)
 			{
 				long current = statistics->players[iterator.index & 0xffff].round_score;
 				if (score == (long)0x80000000) score = current;
-				else switch (*(long *)((byte *)g_game_globals + 0x1e0))
+				else switch (g_game_globals->team_scoring)
 				{
 				case 1: if (score > current) score = current; break;
 				case 2: if (score <= current) score = current; break;
@@ -3635,7 +3635,7 @@ long game_engine_apply_weapon_set(long tag_index)
     long index = game_engine_find_swappable_weapon(tag_index);
     if (index != NONE)
     {
-    long mode = *(signed char *)((byte *)g_game_globals + 0x210);
+    long mode = g_game_globals->signed_map_pickup_palette;
     if (mode == 19)
     {
         s_game_identifier_pair ids = *(s_game_identifier_pair const *)&g_game_globals->id_a;
@@ -3960,9 +3960,9 @@ void game_engine_player_death(long attacker_index, long victim_index, bool betra
            A team kill adds the penalty at +0x1e8 only if the victim's timer is zero. Both use seconds. */
         bool are_enemies = game_engine_teams_are_hostile(engine_player_get(attacker_index)->team, victim->team);
         if (!different)
-            *(long *)victim->respawn_penalty_ticks += death_seconds_to_ticks((real)*(long *)((byte *)g_game_globals + 0x1c0));
+            *(long *)victim->respawn_penalty_ticks += death_seconds_to_ticks((real)g_game_globals->suicide_penalty_time);
         else if (!are_enemies && !victim->respawn_ticks)
-            *(long *)engine_player_get(attacker_index)->respawn_penalty_ticks += game_time_seconds_to_ticks((real)*(long *)((byte *)g_game_globals + 0x1e8));
+            *(long *)engine_player_get(attacker_index)->respawn_penalty_ticks += game_time_seconds_to_ticks((real)g_game_globals->betrayal_penalty_time);
     }
     if (g_game_globals->game_type == 2 && g_game_globals->simulation_mode != 4 && game_engine_is_round_active() && victim->remaining_life_count != NONE)
     {
@@ -3977,7 +3977,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool betra
     long total = MAX(penalty + interval, minimum);
     long mode = 2;
     /* Team respawns can join a teammate (0), follow fixed waves (1) or run individually (2). */
-    if (game_engine_is_team_variant()) mode = *(long *)((byte *)g_game_globals + 0x1e4);
+    if (game_engine_is_team_variant()) mode = g_game_globals->team_respawn_mode;
     switch (mode)
     {
     case 0:
@@ -4182,7 +4182,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
     {
         bool rounds = false;
         s_engine_player *player = engine_player_get(player_index);
-        if (*(long *)((byte *)g_game_globals + 0x18c) == 1) rounds = true;
+        if (g_game_globals->score_to_win == 1) rounds = true;
         if (player->team != NONE)
         {
             unicode_string_snprintf(display->name, 32, (word const *)L"%s", (word *)((byte *)g_game_globals + 0x140));
@@ -4205,7 +4205,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
             }
             if (rounds)
             {
-                switch (*(long *)((byte *)g_game_globals + 0x188))
+                switch (g_game_globals->round_limit)
                 {
                 case 0: display->limit = 1; break;
                 case 1: display->limit = 2; break;
@@ -4217,7 +4217,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
                 default: __assume(0);
                 }
             }
-            else display->limit = *(long *)((byte *)g_game_globals + 0x18c);
+            else display->limit = g_game_globals->score_to_win;
             display->teams = game_engine_is_team_game();
             if (display->teams)
             {
@@ -4580,9 +4580,9 @@ void game_engine_give_starting_equipment(long unit_index)
     long first_count = first_limit;
     long second_count = 0;
     unit_give_starting_weapons(unit_index, &first_count, &second_count);
-    if (!((bool)((*(dword *)((byte *)g_game_globals + 0x184) >> 11) & 1)))
+    if (!((bool)((g_game_globals->rule_flags >> 11) & 1)))
         second_count = first_count = 0;
-    switch (*(char *)((byte *)g_game_globals + 0x210))
+    switch (g_game_globals->map_pickup_palette)
     {
     case 15:
     case 17:
@@ -5037,7 +5037,7 @@ void game_engine_prepare_round(void)
     if (game_engine_get())
     {
         memset(globals->round_start_time + 4, 0, 0x6c);
-        globals->round_time = *(short *)((byte *)g_game_globals + 0x190);
+        globals->round_time = g_game_globals->round_time_limit_low;
         if ((short)globals->current_round_index > 0)
         {
             game_engine_clear_map_for_round();
@@ -5213,7 +5213,7 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
                 signed char kind = *(signed char *)(placement + 0x14);
                 if (kind == 0)
                 {
-                    switch (*(signed char *)((byte *)g_game_globals + 0x211))
+                    switch (g_game_globals->weapon_respawn_rate)
                     {
                     case 1: delay = NONE; break;
                     case 2: delay >>= 1; break;
@@ -5222,7 +5222,7 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
                 }
                 else if (kind >= 1 && kind <= 7)
                 {
-                    switch (*(signed char *)((byte *)g_game_globals + 0x208))
+                    switch (g_game_globals->vehicle_respawn_rate)
                     {
                     case 1: delay = NONE; break;
                     case 2: delay >>= 1; break;

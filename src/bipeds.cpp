@@ -2319,7 +2319,7 @@ void __stdcall biped_exit_ragdoll(long biped_object_index, bool place)
 	}
 	if (fallen)
 	{
-		(*(long *)((byte *)g_game_globals + 0x1130))--;
+		g_game_globals->active_ragdoll_count--;
 	}
 }
 
@@ -2386,7 +2386,7 @@ bool __stdcall biped_update_ragdoll(long biped_object_index)
 						}
 						if (biped_activate_ragdoll(biped_object_index, field_bit_test(biped->state_flags, 9)))
 						{
-							(*(long *)((byte *)g_game_globals + 0x1130))++;
+							g_game_globals->active_ragdoll_count++;
 							if (biped->havok_component_index != NONE)
 							{
 								s_havok_component *component = havok_component_get(biped->havok_component_index);
@@ -2518,7 +2518,7 @@ bool __stdcall biped_update_ragdoll(long biped_object_index)
 			biped->ragdoll_mode = 2;
 			object_change_velocities_and_wake(biped_object_index, g_real_math_zero_vector3d, g_real_math_zero_vector3d);
 			havok_object_rebuild_component(biped_object_index, 0);
-			(*(long *)((byte *)g_game_globals + 0x1130))--;
+			g_game_globals->active_ragdoll_count--;
 		}
 		else
 		{
@@ -3254,7 +3254,7 @@ void biped_check_fatal_descent(long biped_object_index)
 	real falling;
 	real height_change;
 
-	if (*(long *)((byte *)g_game_globals + 8) == 2)
+	if (g_game_globals->game_type == 2)
 	{
 		return;
 	}
@@ -3300,7 +3300,7 @@ void biped_check_fatal_descent(long biped_object_index)
 			object_get_damage_owner(biped_object_index, (s_damage_owner *)data.owner);
 			damage_apply_to_object(&data, biped_object_index, NONE, NONE, NONE, NULL);
 		}
-		if (*(long *)((byte *)g_game_globals + 8) != 2 && (TEST_FIELD_BIT((biped->object_flags >> 18) & 1)) && biped->player_index == NONE &&
+		if (g_game_globals->game_type != 2 && (TEST_FIELD_BIT((biped->object_flags >> 18) & 1)) && biped->player_index == NONE &&
 			!simulation_object_is_client_copy(biped_object_index))
 		{
 			object_request_deletion(biped_object_index);

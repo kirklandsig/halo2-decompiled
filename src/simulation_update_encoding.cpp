@@ -287,38 +287,27 @@ void player_action_encode(s_bitstream *stream, s_player_action *action)
 }
 
 
-/* Each set bit marks a machine whose address belongs in the list. */
-struct s_simulation_machine_list
-{
- dword mask;
- byte addresses[16][6];
-};
-
-/* In the tick buffer, the tick number starts at 0 and the player mask at 8 precedes 16 action slots.
-   Machine changes start at 0xdd0 and player updates at 0xe38. The save callback flag at 0x403c tells
-   clients to run the callbacks. Game time and the random seed follow at 0x4040 and 0x4044. */
-
 // Sends only the actions selected by the player mask and includes the machine list only on change.
 // The player update count takes five bits despite space for 64 entries. The running flag and actor
-// controls stay local. See simulation_world_and_updates.cpp for the 0x4048-byte tick layout.
+// controls stay local. See s_simulation_block_data for the tick layout.
 // @retail 0x87d00
 void simulation_update_encode(s_bitstream *stream, void *message)
 {
- byte *block = (byte *)message;
- stream_write_checked(stream, *(dword *)block, 32);
- stream_write_checked(stream, *(dword *)(block + 8), 16);
+ s_simulation_block_data *block = (s_simulation_block_data *)message;
+ stream_write_checked(stream, block->tick_sequence_bits, 32);
+ stream_write_checked(stream, block->player_mask, 16);
  for (long i = 0; i < 16; i++)
-  if (*(dword *)(block + 8) & (1 << i))
-   player_action_encode(stream, (s_player_action *)(block + 0xc + i * 0x5c));
- stream_write_bit(stream, *(bool *)(block + 0xdd0));
- if (*(bool *)(block + 0xdd0))
-  simulation_write_machines(stream, (s_simulation_machine_list *)(block + 0xdd4));
- stream_write_checked(stream, *(dword *)(block + 0xe38), 5);
- for (long j = 0; j < *(long *)(block + 0xe38); j++)
-  simulation_player_update_encode(stream, (s_simulation_player_update *)(block + 0xe3c + j * 0xc8));
- stream_write_bit(stream, *(bool *)(block + 0x403c));
- stream_write_checked(stream, *(dword *)(block + 0x4040), 32);
- stream_write_checked(stream, *(dword *)(block + 0x4044), 32);
+  if (block->player_mask & (1 << i))
+   player_action_encode(stream, &block->actions[i]);
+ stream_write_bit(stream, block->has_machine_changes);
+ if (block->has_machine_changes)
+  simulation_write_machines(stream, &block->machine_list);
+ stream_write_checked(stream, block->player_update_count_bits, 5);
+ for (long j = 0; j < block->player_update_count; j++)
+  simulation_player_update_encode(stream, &block->player_updates[j]);
+ stream_write_bit(stream, block->run_save_callbacks);
+ stream_write_checked(stream, block->game_time_bits, 32);
+ stream_write_checked(stream, block->random_seed, 32);
 }
 
 // Reads the update of a tick from a bit stream. Returns false if a part is not valid or the stream ended
@@ -326,27 +315,27 @@ void simulation_update_encode(s_bitstream *stream, void *message)
 // @retail 0x87e90
 bool simulation_update_decode(s_bitstream *stream, void *message)
 {
- byte *block = (byte *)message;
+ s_simulation_block_data *block = (s_simulation_block_data *)message;
  bool result = true;
- *(dword *)block = bitstream_read_number(stream, 32);
- *(dword *)(block + 8) = bitstream_read_number(stream, 16);
+ block->tick_sequence_bits = bitstream_read_number(stream, 32);
+ block->player_mask = bitstream_read_number(stream, 16);
  for (long i = 0; i < 16; i++)
-  if (*(dword *)(block + 8) & (1 << i))
-   if (result && player_action_decode(stream, (s_player_action *)(block + 0xc + i * 0x5c))) result = true; else result = false;
- *(bool *)(block + 0xdd0) = stream_read_bit(stream);
- if (*(bool *)(block + 0xdd0))
-  if (result && simulation_read_machines(stream, (s_simulation_machine_list *)(block + 0xdd4))) result = true; else result = false;
- *(long *)(block + 0xe38) = bitstream_read_number(stream, 5);
- if (*(long *)(block + 0xe38) >= 0 && *(long *)(block + 0xe38) <= 64)
+  if (block->player_mask & (1 << i))
+   if (result && player_action_decode(stream, &block->actions[i])) result = true; else result = false;
+ block->has_machine_changes = stream_read_bit(stream);
+ if (block->has_machine_changes)
+  if (result && simulation_read_machines(stream, &block->machine_list)) result = true; else result = false;
+ block->player_update_count = bitstream_read_number(stream, 5);
+ if (block->player_update_count >= 0 && block->player_update_count <= 64)
  {
-  for (long j = 0; j < *(long *)(block + 0xe38); j++)
-   if (result && simulation_player_update_decode(stream, (s_simulation_player_update *)(block + 0xe3c + j * 0xc8))) result = true; else result = false;
+  for (long j = 0; j < block->player_update_count; j++)
+   if (result && simulation_player_update_decode(stream, &block->player_updates[j])) result = true; else result = false;
  }
  else
   result = false;
- *(bool *)(block + 0x403c) = stream_read_bit(stream);
- *(dword *)(block + 0x4040) = bitstream_read_number(stream, 32);
- *(dword *)(block + 0x4044) = bitstream_read_number(stream, 32);
- result = result && !stream_overflowed(stream) && *(long *)(block + 0x4040) >= 0 && *(long *)block >= 0;
+ block->run_save_callbacks = stream_read_bit(stream);
+ block->game_time_bits = bitstream_read_number(stream, 32);
+ block->random_seed = bitstream_read_number(stream, 32);
+ result = result && !stream_overflowed(stream) && block->game_time >= 0 && block->tick_sequence >= 0;
  return result;
 }

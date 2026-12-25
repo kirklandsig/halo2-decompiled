@@ -24,8 +24,13 @@ struct s_actor_perception_origin
 {
 	byte field_0[0xc];
 	point3f position;
-	byte field_18[0x20];
+	byte field_18[0xc];
+	s_location location;
+	byte unknown2c[0xc];
 };
+CHECK_SIZE(s_actor_perception_origin, 0x38);
+CHECK_OFFSET(s_actor_perception_origin, location.cluster_index, 0x28);
+CHECK_OFFSET(s_prop_motion_sample, location.cluster_index, 0x28);
 
 /* point chooses the creature of a swarm: the one nearest to it. False if the swarm is empty. */
 bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_origin *sample, point3f const *point);

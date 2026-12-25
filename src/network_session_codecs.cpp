@@ -484,34 +484,7 @@ byte player_properties_decode(s_bitstream *stream, void *destination)
 	return false;
 }
 
-struct s_session_description_payload
-{
-	short version;
-	short uses_local_transport;
-	long protocol;
-	long build;
-	long compatible_build;
-	long language;
-	byte session_id[8];
-	byte session_key[16];
-	byte host_address[36];
-	long host_downstream_bandwidth;
-	long host_upstream_bandwidth;
-	long public_player_count;
-	long private_player_count;
-	long open_public_slot_count;
-	long available_slot_count;
-	dword party_size_mask;
-	dword team_size_mask;
-	long matchmaking_list_index;
-	long elapsed_time;
-	long average_level;
-	long maximum_level;
-	long minimum_level;
-	long adjusted_minimum_level;
-	long group_count;
-	dword identities[16][3];
-};
+#include "network_session_codecs.h"
 
 // Each build number may be NONE, and each player or slot count can be at most 16.
 // @retail 0x7da60

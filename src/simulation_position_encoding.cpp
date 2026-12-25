@@ -147,13 +147,6 @@ void simulation_read_relative_position(s_bitstream *stream, long bits, real *pos
 	real3_dequantize_in_bounds((real const *)g_simulation_relative_position_bounds_table, bits, position, quantized);
 }
 
-/* the machines of a game: a mask of those present and their addresses */
-struct s_simulation_machine_list
-{
-	dword mask;
-	byte addresses[16][6];
-};
-
 /* Writes the machines of a game: the mask, then the addresses of those present. */
 // @retail 0x87c00
 void simulation_write_machines(s_bitstream *stream, s_simulation_machine_list const *machines)

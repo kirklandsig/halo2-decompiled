@@ -607,7 +607,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
             request.type = 4;
             request.allows_random_fallback = true;
             request.prefers_forward_positions = true;
-            *(real *)((byte *)&request + 0x1c) = 50.0f;
+            request.maximum_distance = 50.0f;
             byte *scratch = ai_scratch_buffer_get();
             long owner_index;
             bool path_found;

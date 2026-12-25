@@ -741,7 +741,7 @@ bool __stdcall actor_behavior_vehicle_reposition_move(long actor_index, s_slot *
 				long previous_owner_index;
 				s_firing_position_request request;
 				memset(&request, 0, sizeof(request));
-				*(real *)((byte *)&request + 0x60) = 15.0f;
+				request.forward_score_weight = 15.0f;
 				request.type = 7;
 				request.allows_random_fallback = true;
 				request.prefers_forward_positions = true;
@@ -1067,7 +1067,7 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_slot *state)
 	request.allows_random_fallback = true;
 	request.allows_perches = true;
 	s_object_marker *cover_markers = has_object_markers ? markers : NULL;
-	*(s_object_marker **)((byte *)&request + 0x64) = cover_markers;
+	request.cover_markers = cover_markers;
 	byte *scratch = ai_scratch_buffer_get();
 
 	long previous_owner_index;

@@ -67,9 +67,14 @@ struct s_hs_expression
 	short value_type;
 	short type;
 	byte flags;
-	byte unknown07[0x10 - 0x7];
+	byte unknown07;
+	long next_node_index;
+	byte unknown0c[4];
 	long value;
 };
+CHECK_SIZE(s_hs_expression, 0x14);
+CHECK_OFFSET(s_hs_expression, next_node_index, 8);
+CHECK_OFFSET(s_hs_expression, value, 0x10);
 
 /* Each global occupies eight bytes in g_hs_global_values, regardless of its script type. */
 struct s_hs_global_value
@@ -447,7 +452,7 @@ void __stdcall hs_evaluate_wake_named_script(short function_index, long thread_i
 {
 	s_hs_expression *expression = hs_expression_get(hs_thread_get(thread_index)->frame->expression_index);
 	s_hs_expression *name = hs_expression_get(expression->value);
-	s_hs_expression *argument = hs_expression_get(*(long *)((byte *)name + 8));
+	s_hs_expression *argument = hs_expression_get(name->next_node_index);
 	long target = hs_thread_for_script((short)argument->value);
 	if (target != NONE)
 		hs_thread_wake(target);
@@ -462,7 +467,7 @@ void __stdcall hs_evaluate_suspend_script_until_woken(short function_index, long
 {
 	s_hs_expression *expression = hs_expression_get(hs_thread_get(thread_index)->frame->expression_index);
 	s_hs_expression *name = hs_expression_get(expression->value);
-	long argument_index = *(long *)((byte *)name + 8);
+	long argument_index = name->next_node_index;
 	long target = thread_index;
 	if (argument_index != NONE)
 	{
@@ -493,7 +498,7 @@ void __stdcall hs_evaluate_numeric_comparison(short function_index, long thread_
 {
 	s_hs_expression *expression = hs_expression_get(hs_thread_get(thread_index)->frame->expression_index);
 	s_hs_expression *name = hs_expression_get(expression->value);
-	s_hs_expression *argument = hs_expression_get(*(long *)((byte *)name + 8));
+	s_hs_expression *argument = hs_expression_get(name->next_node_index);
 	short type = argument->type;
 	short types[2];
 	types[1] = type;
@@ -571,7 +576,7 @@ void __stdcall hs_evaluate_compare_typed_values(short function_index, long threa
 	script_value result;
 	s_hs_expression *expression = hs_expression_get(hs_thread_get(thread_index)->frame->expression_index);
 	s_hs_expression *name = hs_expression_get(expression->value);
-	s_hs_expression *argument = hs_expression_get(*(long *)((byte *)name + 8));
+	s_hs_expression *argument = hs_expression_get(name->next_node_index);
 	short types[2];
 	types[0] = types[1] = argument->type;
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, 2, types, initialize);
@@ -754,7 +759,7 @@ void __stdcall hs_evaluate_select_conditional_branch(short function_index, long 
 		*branch = NONE;
 		s_hs_expression *expression = hs_expression_get((*frame_reference)->expression_index);
 		s_hs_expression *name = hs_expression_get(expression->value);
-		hs_thread_evaluate_expression(thread_index, condition, *(long *)((byte *)name + 8));
+		hs_thread_evaluate_expression(thread_index, condition, name->next_node_index);
 	}
 	else if (*branch == NONE)
 	{
@@ -762,16 +767,16 @@ void __stdcall hs_evaluate_select_conditional_branch(short function_index, long 
 		{
 			s_hs_expression *expression = hs_expression_get((*frame_reference)->expression_index);
 			s_hs_expression *name = hs_expression_get(expression->value);
-			s_hs_expression *test = hs_expression_get(*(long *)((byte *)name + 8));
-			*branch = *(long *)((byte *)test + 8);
+			s_hs_expression *test = hs_expression_get(name->next_node_index);
+			*branch = test->next_node_index;
 		}
 		else
 		{
 			s_hs_expression *expression = hs_expression_get((*frame_reference)->expression_index);
 			s_hs_expression *name = hs_expression_get(expression->value);
-			s_hs_expression *test = hs_expression_get(*(long *)((byte *)name + 8));
-			s_hs_expression *then_expression = hs_expression_get(*(long *)((byte *)test + 8));
-			*branch = *(long *)((byte *)then_expression + 8);
+			s_hs_expression *test = hs_expression_get(name->next_node_index);
+			s_hs_expression *then_expression = hs_expression_get(test->next_node_index);
+			*branch = then_expression->next_node_index;
 			if (*branch == NONE)
 			{
 				hs_thread_return_value(thread_index, 0);
@@ -804,7 +809,7 @@ void __stdcall hs_evaluate_combine_numeric_operands(short function_index, long t
 		*count = 0;
 		s_hs_expression *expression = hs_expression_get((*frame_reference)->expression_index);
 		s_hs_expression *name = hs_expression_get(expression->value);
-		*next = *(long *)((byte *)name + 8);
+		*next = name->next_node_index;
 	}
 	else
 	{
@@ -825,7 +830,7 @@ void __stdcall hs_evaluate_combine_numeric_operands(short function_index, long t
 	if (*next != NONE)
 	{
 		hs_thread_evaluate_expression(thread_index, (long *)value, *next);
-		*next = *(long *)((byte *)hs_expression_get(*next) + 8);
+		*next = hs_expression_get(*next)->next_node_index;
 	}
 	else
 	{
@@ -857,7 +862,7 @@ void __stdcall hs_evaluate_and_or(short function_index, long thread_index, bool 
 	{
 		s_hs_expression *expression = hs_expression_get(thread->frame->expression_index);
 		s_hs_expression *name = hs_expression_get(expression->value);
-		*next = *(long *)((byte *)name + 8);
+		*next = name->next_node_index;
 		*result = conjunction;
 	}
 	else
@@ -871,7 +876,7 @@ void __stdcall hs_evaluate_and_or(short function_index, long thread_index, bool 
 	if (*next != NONE && *result == conjunction)
 	{
 		hs_thread_evaluate_expression(thread_index, value, *next);
-		*next = *(long *)((byte *)hs_expression_get(*next) + 8);
+		*next = hs_expression_get(*next)->next_node_index;
 	}
 	else
 	{
@@ -904,7 +909,7 @@ void __stdcall hs_evaluate_delay_script_thread(short function_index, long thread
 	{
 		s_hs_expression *expression = hs_expression_get((*frame_reference)->expression_index);
 		s_hs_expression *name = hs_expression_get(expression->value);
-		hs_thread_evaluate_expression(thread_index, delay, *(long *)((byte *)name + 8));
+		hs_thread_evaluate_expression(thread_index, delay, name->next_node_index);
 		*state = 0;
 	}
 	else
@@ -913,8 +918,8 @@ void __stdcall hs_evaluate_delay_script_thread(short function_index, long thread
 		{
 			s_hs_expression *expression = hs_expression_get((*frame_reference)->expression_index);
 			s_hs_expression *name = hs_expression_get(expression->value);
-			s_hs_expression *argument = hs_expression_get(*(long *)((byte *)name + 8));
-			long script_expression = *(long *)((byte *)argument + 8);
+			s_hs_expression *argument = hs_expression_get(name->next_node_index);
+			long script_expression = argument->next_node_index;
 			*state = 1;
 			if (script_expression != NONE)
 			{
@@ -977,8 +982,8 @@ void __stdcall hs_evaluate_wait_for_condition(short function_index, long thread_
 	frame->size += sizeof(short);
 	s_hs_expression *expression = hs_expression_get(thread->frame->expression_index);
 	s_hs_expression *name = hs_expression_get(expression->value);
-	s_hs_expression *test = hs_expression_get(*(long *)((byte *)name + 8));
-	long optional = *(long *)((byte *)test + 8);
+	s_hs_expression *test = hs_expression_get(name->next_node_index);
+	long optional = test->next_node_index;
 	if (initialize)
 	{
 		*(bool *)condition = false;
@@ -997,7 +1002,7 @@ void __stdcall hs_evaluate_wait_for_condition(short function_index, long thread_
 		*state = 1;
 		if (optional != NONE)
 		{
-			long next = *(long *)((byte *)hs_expression_get(optional) + 8);
+			long next = hs_expression_get(optional)->next_node_index;
 			if (next != NONE)
 			{
 				hs_thread_evaluate_expression(thread_index, timeout, next);
@@ -1016,7 +1021,7 @@ void __stdcall hs_evaluate_wait_for_condition(short function_index, long thread_
 	{
 		expression = hs_expression_get(thread->frame->expression_index);
 		name = hs_expression_get(expression->value);
-		hs_thread_evaluate_expression(thread_index, condition, *(long *)((byte *)name + 8));
+		hs_thread_evaluate_expression(thread_index, condition, name->next_node_index);
 		long ticks = hs_delay_ticks(*(short *)interval);
 		thread->sleep_until = g_game_time_globals->game_time + (ticks < 1 ? 1 : ticks);
 		if (duration != NONE)
@@ -1043,11 +1048,11 @@ void __stdcall hs_evaluate_random_sequence(short function_index, long thread_ind
 	{
 		s_hs_expression *expression = hs_expression_get((*frame_reference)->expression_index);
 		s_hs_expression *name = hs_expression_get(expression->value);
-		long next = *(long *)((byte *)name + 8);
+		long next = name->next_node_index;
 		*count = 0;
 		while (next != NONE)
 		{
-			next = *(long *)((byte *)hs_expression_get(next) + 8);
+			next = hs_expression_get(next)->next_node_index;
 			(*count)++;
 		}
 		memset(used, 0, ((*count + 31) >> 5) * sizeof(dword));
@@ -1063,9 +1068,9 @@ void __stdcall hs_evaluate_random_sequence(short function_index, long thread_ind
 		{
 			s_hs_expression *expression = hs_expression_get((*frame_reference)->expression_index);
 			s_hs_expression *name = hs_expression_get(expression->value);
-			long next = *(long *)((byte *)name + 8);
+			long next = name->next_node_index;
 			for (short i = 0; i < selected; i++)
-				next = *(long *)((byte *)hs_expression_get(next) + 8);
+				next = hs_expression_get(next)->next_node_index;
 			hs_thread_evaluate_expression(thread_index, result, next);
 			used[selected >> 5] |= 1 << (selected & 31);
 			break;
@@ -1088,13 +1093,13 @@ void __stdcall hs_evaluate_sequence(short function_index, long thread_index, boo
 	{
 		s_hs_expression *expression = hs_expression_get(thread->frame->expression_index);
 		s_hs_expression *name = hs_expression_get(expression->value);
-		*next = *(long *)((byte *)name + 8);
+		*next = name->next_node_index;
 		*result = 0;
 	}
 	if (*next != NONE)
 	{
 		hs_thread_evaluate_expression(thread_index, result, *next);
-		*next = *(long *)((byte *)hs_expression_get(*next) + 8);
+		*next = hs_expression_get(*next)->next_node_index;
 	}
 	else
 		hs_thread_return_value(thread_index, *result);
@@ -1118,7 +1123,7 @@ void __stdcall hs_evaluate_object_filter_by_type(short function_index, long thre
 	{
 		s_hs_expression *expression = hs_expression_get((*frame_field)->expression_index);
 		s_hs_expression *name = hs_expression_get(expression->value);
-		hs_thread_evaluate_expression(thread_index, value, *(long *)((byte *)name + 8));
+		hs_thread_evaluate_expression(thread_index, value, name->next_node_index);
 	}
 	else
 	{
@@ -1265,7 +1270,7 @@ void __stdcall hs_evaluate_set_variable_from_expression(short function_index, lo
     s_hs_frame *frame = hs_thread_get(thread_index)->frame;
     s_hs_expression *expression = hs_expression_get(frame->expression_index);
     s_hs_expression *name = hs_expression_get(expression->value);
-    long variable_index = *(long *)((byte *)name + 8);
+    long variable_index = name->next_node_index;
     s_hs_expression *nodes = (s_hs_expression *)g_hs_expression_nodes->data;
     frame->size += 4;
     s_hs_expression *variable = &nodes[variable_index & 0xffff];
@@ -1289,7 +1294,7 @@ void __stdcall hs_evaluate_set_variable_from_expression(short function_index, lo
         long *value = (long *)&((s_hs_global_value *)g_hs_global_values->data)[slot].value;
         // The extra reference preserves the original's code.
         long *const &kept = value;
-        hs_thread_evaluate_expression(thread_index, kept, *(long *)((byte *)hs_expression_get(variable_index) + 8));
+        hs_thread_evaluate_expression(thread_index, kept, hs_expression_get(variable_index)->next_node_index);
     }
     else
     {
@@ -1449,13 +1454,13 @@ void __stdcall hs_evaluate_verbose_expression(short function_index, long thread_
     {
         s_hs_expression *expression = hs_expression_get(thread->frame->expression_index);
         s_hs_expression *name = hs_expression_get(expression->value);
-        hs_thread_evaluate_expression(thread_index, value, *(long *)((byte *)name + 8));
+        hs_thread_evaluate_expression(thread_index, value, name->next_node_index);
     }
     else
     {
         s_hs_expression *expression = hs_expression_get(thread->frame->expression_index);
         s_hs_expression *name = hs_expression_get(expression->value);
-        s_hs_expression *argument = hs_expression_get(*(long *)((byte *)name + 8));
+        s_hs_expression *argument = hs_expression_get(name->next_node_index);
         if ((thread->flags & 4) && g_hs_value_formatters_table[argument->type])
             ((t_local_formatter)g_hs_value_formatters_table[argument->type])(argument->type, *value, buffer, sizeof(buffer));
         hs_thread_return_value(thread_index, 0);

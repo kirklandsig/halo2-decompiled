@@ -4,6 +4,8 @@
 #ifndef FIRING_POSITION_OWNERSHIP_H
 #define FIRING_POSITION_OWNERSHIP_H
 
+#include "layout_checks.h"
+
 /* A scenario or dynamic firing position occupies 0x20 bytes. Flag 8 calls for a cluster lookup and
    0x10 marks potential edge cover. Flag 0x20 marks a perch and 0x40 allows standing. With neither,
    the position is in the air. Flag 0x80 makes it face straight up. */
@@ -13,8 +15,11 @@ struct s_firing_position_definition_view
 	word flags;
 	short area_index;
 	short cluster_index;
-	byte unknown14[0x20 - 0x14];
+	long sector_index;
+	byte unknown18[0x20 - 0x18];
 };
+CHECK_SIZE(s_firing_position_definition_view, 0x20);
+CHECK_OFFSET(s_firing_position_definition_view, sector_index, 0x14);
 
 s_firing_position_definition_view *firing_position_resolve_reference(s_reference reference);
 

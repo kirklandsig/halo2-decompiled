@@ -7,6 +7,8 @@
 
 #include "base_definitions.h"
 #include "machine_address.h"
+#include "player_action.h"
+#include "simulation_position_encoding.h"
 #include "game_results_snapshot.h"
 
 /* A 12-byte key identifies a player across slot changes. */
@@ -148,19 +150,6 @@ struct s_simulation_world_actor
 	dword state[0x1f];
 };
 
-/* A queued synchronous tick has the layout described in simulation_world_and_updates.cpp. */
-struct s_simulation_block_data
-{
-	long tick_sequence;
-	byte bytes[0x4048 - 4];
-};
-
-struct s_simulation_block
-{
-	s_simulation_block_data data;
-	s_simulation_block *next;
-};
-
 /* Each 0xb4-byte collection entry stores the player's properties in configuration. */
 struct s_simulation_owner_player
 {
@@ -198,6 +187,57 @@ struct s_simulation_player_update
 	dword configuration[0x24];
 	long other_player_index;
 	dword other_key[3];
+};
+
+/* The masks select the players and actors with input this tick. Only the player actions
+   travel in a synchronous update. */
+struct s_simulation_tick_controls
+{
+	union { long tick_sequence; dword tick_sequence_bits; };
+	union { bool running; byte running_byte; };
+	byte unknown05[3];
+	dword player_mask;
+	s_player_action actions[16];
+	dword actor_mask;
+	long actor_indices[16];
+	dword actor_states[16][0x1f];
+};
+CHECK_SIZE(s_simulation_tick_controls, 0xdd0);
+CHECK_OFFSET(s_simulation_tick_controls, tick_sequence, 0);
+CHECK_OFFSET(s_simulation_tick_controls, running, 4);
+CHECK_OFFSET(s_simulation_tick_controls, player_mask, 8);
+CHECK_OFFSET(s_simulation_tick_controls, actions, 0xc);
+CHECK_OFFSET(s_simulation_tick_controls, actor_mask, 0x5cc);
+CHECK_OFFSET(s_simulation_tick_controls, actor_indices, 0x5d0);
+CHECK_OFFSET(s_simulation_tick_controls, actor_states, 0x610);
+
+/* A client checks the sequence, time and seed before applying the queued tick. */
+struct s_simulation_block_data : s_simulation_tick_controls
+{
+	bool has_machine_changes;
+	byte unknowndd1[3];
+	s_simulation_machine_list machine_list;
+	union { long player_update_count; dword player_update_count_bits; };
+	s_simulation_player_update player_updates[64];
+	bool run_save_callbacks;
+	byte unknown403d[3];
+	union { long game_time; dword game_time_bits; };
+	dword random_seed;
+};
+CHECK_SIZE(s_simulation_player_update, 0xc8);
+CHECK_SIZE(s_simulation_block_data, 0x4048);
+CHECK_OFFSET(s_simulation_block_data, has_machine_changes, 0xdd0);
+CHECK_OFFSET(s_simulation_block_data, machine_list, 0xdd4);
+CHECK_OFFSET(s_simulation_block_data, player_update_count, 0xe38);
+CHECK_OFFSET(s_simulation_block_data, player_updates, 0xe3c);
+CHECK_OFFSET(s_simulation_block_data, run_save_callbacks, 0x403c);
+CHECK_OFFSET(s_simulation_block_data, game_time, 0x4040);
+CHECK_OFFSET(s_simulation_block_data, random_seed, 0x4044);
+
+struct s_simulation_block
+{
+	s_simulation_block_data data;
+	s_simulation_block *next;
 };
 
 class c_network_game_session;

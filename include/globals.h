@@ -90,26 +90,42 @@ struct s_game_globals
 	bool flag130;
 	byte unknown131;
 	short difficulty;
-	bool is_cooperative;
+	union { bool is_cooperative; byte is_cooperative_byte; };
 	byte unknown135[0x138 - 0x135];
 	long variant_index;
 	byte variant_header[0x180 - 0x13c];
 	long engine_index;
-	struct
+	union
 	{
-		dword bit0 : 1;
-		dword bit1 : 1;
-		dword grants_combat_trait : 1;
-		dword unknown : 9;
-		dword has_damage_bonus : 1;
-		dword has_damage_resistance : 1;
-	} variant_flags;
-	byte unknown188[4];
+		dword rule_flags;
+		struct
+		{
+			dword bit0 : 1;
+			dword bit1 : 1;
+			dword grants_combat_trait : 1;
+			dword unknown : 9;
+			dword has_damage_bonus : 1;
+			dword has_damage_resistance : 1;
+		} variant_flags;
+	};
+	long round_limit;
 	long score_to_win;
-	byte unknown190[0x1b4 - 0x190];
+	union { long round_time_limit; short round_time_limit_low; };
+	byte unknown194[0x1b4 - 0x194];
 	long living_player_limit;
 	long lives_per_round;
-	byte unknown1bc[0x22c - 0x1bc];
+	long respawn_time;
+	long suicide_penalty_time;
+	byte unknown1c4[0x1e0 - 0x1c4];
+	long team_scoring;
+	long team_respawn_mode;
+	long betrayal_penalty_time;
+	byte unknown1ec[0x208 - 0x1ec];
+	signed char vehicle_respawn_rate;
+	byte unknown209[0x210 - 0x209];
+	union { char map_pickup_palette; signed char signed_map_pickup_palette; };
+	signed char weapon_respawn_rate;
+	byte unknown212[0x22c - 0x212];
 	union
 	{
 		byte engine_flags;
@@ -137,9 +153,10 @@ struct s_game_globals
 	};
 	short ball_carrier_speed;
 	short ball_marker_mode;
-	byte unknown238[0x240 - 0x238];
+	byte unknown238[4];
+	long objective_marker_mode;
 	long team_mode;
-	short scale_a;
+	union { short scale_a; short bomb_arming_time; };
 	short scale_b;
 	byte unknown248[0x2dc - 0x248];
 	s_game_options_player players[16];
@@ -169,6 +186,25 @@ struct s_game_globals
 		short focus_cluster_index;
 	};
 };
+CHECK_OFFSET(s_game_globals, game_type, 8);
+CHECK_OFFSET(s_game_globals, is_cooperative_byte, 0x134);
+CHECK_OFFSET(s_game_globals, engine_index, 0x180);
+CHECK_OFFSET(s_game_globals, rule_flags, 0x184);
+CHECK_OFFSET(s_game_globals, round_limit, 0x188);
+CHECK_OFFSET(s_game_globals, score_to_win, 0x18c);
+CHECK_OFFSET(s_game_globals, round_time_limit_low, 0x190);
+CHECK_OFFSET(s_game_globals, respawn_time, 0x1bc);
+CHECK_OFFSET(s_game_globals, suicide_penalty_time, 0x1c0);
+CHECK_OFFSET(s_game_globals, team_scoring, 0x1e0);
+CHECK_OFFSET(s_game_globals, team_respawn_mode, 0x1e4);
+CHECK_OFFSET(s_game_globals, betrayal_penalty_time, 0x1e8);
+CHECK_OFFSET(s_game_globals, vehicle_respawn_rate, 0x208);
+CHECK_OFFSET(s_game_globals, map_pickup_palette, 0x210);
+CHECK_OFFSET(s_game_globals, weapon_respawn_rate, 0x211);
+CHECK_OFFSET(s_game_globals, objective_marker_mode, 0x23c);
+CHECK_OFFSET(s_game_globals, team_mode, 0x240);
+CHECK_OFFSET(s_game_globals, bomb_arming_time, 0x244);
+CHECK_OFFSET(s_game_globals, active_ragdoll_count, 0x1130);
 CHECK_OFFSET(s_game_globals, revert_ticks_left, 0x1124);
 CHECK_OFFSET(s_game_globals, visible_clusters, 0x1138);
 CHECK_OFFSET(s_game_globals, active_clusters, 0x11b8);
@@ -1326,7 +1362,8 @@ struct s_ai_globals
 	bool was_enabled;
 	byte unknown03[0x14 - 0x3];
 	long first_unassigned_actor_index;
-	byte unknown18[0x20 - 0x18];
+	long maximum_clump_wait_count;
+	byte unknown1c[4];
 	bool vocalizations_enabled;
 	byte unknown21;
 	short vocalization_silence_ticks;
@@ -1341,6 +1378,8 @@ struct s_ai_globals
 	long last_player_shot_time;
 	long next_prop_reclaim_time;
 };
+
+CHECK_OFFSET(s_ai_globals, maximum_clump_wait_count, 0x18);
 
 extern s_ai_globals *g_ai_shared_state;
 

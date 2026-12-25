@@ -252,14 +252,14 @@ void actor_update_player_gaze(long actor_index, long prop_ref_index)
 		}
 		else
 		{
-			byte *owner = *(byte **)(g_object_headers->data + (reference->object_index & 0xffff) * 12 + 8);
-			if (*(long *)(owner + 0x13c) != NONE)
+			s_unit_record *owner = *(s_unit_record **)(g_object_headers->data + (reference->object_index & 0xffff) * 12 + 8);
+			if (owner->controlling_player != NONE)
 			{
 				// The player at +0x310 and flag at +0x30c let the actor time the stare at +0x30e for further remarks.
 				if (category <= 0)
 				{
 					actor[0x30c] = true;
-					*(short *)(actor + 0x310) = ai_player_index_get(*(long *)(owner + 0x13c));
+					*(short *)(actor + 0x310) = ai_player_index_get(owner->controlling_player);
 				}
 				else
 				{
@@ -276,7 +276,7 @@ void actor_update_player_gaze(long actor_index, long prop_ref_index)
 	if (child_index != NONE && reference->tracking_index != NONE)
 	{
 		byte *tracking = g_prop_trackings->data + (reference->tracking_index & 0xffff) * 0x124;
-		if (tracking && tracking + 0x70 && *(short *)(tracking + 0x70) >= 4 &&
+		if (tracking && tracking + 0x70 && ((s_prop_tracking *)tracking)->view.threat_level >= 4 &&
 			25.0f > reference->distance)
 			clump_record_player_contact(child_index);
 	}
@@ -322,8 +322,8 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 	{
 		if (view && prop->swarm_flag && prop->actor_index != NONE)
 		{
-			byte *other = g_actors->data + (prop->actor_index & 0xffff) * 0x888;
-			long target = swarm_choose_tracked_creature(*(long *)(other + 0x1c), (s_swarm_observer_context const *)context, reference->object_index);
+			s_actor_view *other = (s_actor_view *)(g_actors->data + (prop->actor_index & 0xffff) * sizeof(s_actor_view));
+			long target = swarm_choose_tracked_creature(other->swarm_index, (s_swarm_observer_context const *)context, reference->object_index);
 			if (target != reference->object_index) reference->object_index = target;
 		}
 		prop_state_update_from_object(state, reference->object_index, reference->recent_event_type, motion);
@@ -744,12 +744,12 @@ void __stdcall actor_select_tracked_props(long actor_index)
 				prop_state_initialize(&tracking->state);
 				prop_view_initialize(&tracking->view);
 				prop_sample_object_motion(reference->object_index, (s_object_motion_view *)&motion);
-				byte *actor_record = g_actors->data + (actor_index & 0xffff) * 0x888;
+				s_actor_view *actor_record = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 				bool sampled = true;
-				if (actor_record[7] && *(long *)(actor_record + 0x1c) != NONE)
-					sampled = swarm_sample_nearest_creature(*(long *)(actor_record + 0x1c), &motion.position, (s_actor_object_sample *)&sample);
+				if (*(byte *)&actor_record->is_swarm && actor_record->swarm_index != NONE)
+					sampled = swarm_sample_nearest_creature(actor_record->swarm_index, &motion.position, (s_actor_object_sample *)&sample);
 				else
-					memcpy(&sample, actor_record + 0x22c, sizeof(sample));
+					memcpy(&sample, &actor_record->head_position, sizeof(sample));
 				if (sampled)
 				{
 					prop_ref_update_tracking(actor_index, index, &sample, &motion, false);
@@ -807,9 +807,9 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, 
 		long other_index = NONE;
 		if (other_unit != NONE && other_unit != actor->unit_index)
 		{
-			byte *other = (byte *)OBJECT_DATUM_AT(other_unit);
-			if (*(long *)(other + 0x12c) != NONE)
-				other_index = actor_resolve_object_prop(reference->object_index, *(long *)(other + 0x12c), false);
+			s_unit_record *other = (s_unit_record *)OBJECT_DATUM_AT(other_unit);
+			if (other->actor_index != NONE)
+				other_index = actor_resolve_object_prop(reference->object_index, other->actor_index, false);
 		}
 		if (other_index != NONE)
 		{
@@ -822,8 +822,8 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, 
 				if (other_view)
 				{
 					view->visibility = other_view->visibility;
-					*(short *)((byte *)view + 2) = *(short *)((byte *)other_view + 2);
-					*(short *)((byte *)view + 4) = *(short *)((byte *)other_view + 4);
+					view->object_priority = other_view->object_priority;
+					view->extra_priority = other_view->extra_priority;
 					view->last_position_detection = other_view->last_position_detection;
 					view->last_position_visibility = other_view->last_position_visibility;
 				}
@@ -831,8 +831,8 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, 
 				{
 					view->visibility = 4;
 					view->last_position_visibility = 4;
-					*(short *)((byte *)view + 4) = 0;
-					*(short *)((byte *)view + 2) = 0;
+					view->extra_priority = 0;
+					view->object_priority = 0;
 					view->last_position_detection = 0;
 				}
 			}
@@ -845,8 +845,8 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, 
 			{
 				view->visibility = 4;
 				view->last_position_visibility = 4;
-				*(short *)((byte *)view + 4) = 0;
-				*(short *)((byte *)view + 2) = 0;
+				view->extra_priority = 0;
+				view->object_priority = 0;
 				view->last_position_detection = 0;
 			}
 		}
@@ -858,9 +858,9 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, 
 			root = object_get_controlling_parent(unit->parent_index);
 		else
 			root = object_get_controlling_parent(reference->object_index);
-		short sight = ai_rate_line_of_sight(*(short *)((byte *)sample + 0x28), (point3f const *)sample,
+		short sight = ai_rate_line_of_sight(sample->location.cluster_index, (point3f const *)sample,
 			&motion->sight_point, *(short *)((byte *)motion + 0x28), root, prop->is_player_controlled && prop->is_hostile ? 2 : 0, false, actor->vehicle_index != NONE, !current,
-			current ? (long *)((byte *)actor + 0x348) : NULL);
+			current ? &actor->sight_blocker_index : NULL);
 		if (actor->clump_index != NONE && prop->is_player_controlled && 25.0f > reference->distance &&
 			(sight == 0 || sight == 1))
 			clump_record_player_contact(actor->clump_index);
@@ -879,10 +879,10 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, 
 				s_actor_object_observation *state = prop_state_get_from_ref(reference);
 				if (!view->is_last_position_checked)
 				{
-					short other_sight = ai_rate_line_of_sight(*(short *)((byte *)sample + 0x28),
+					short other_sight = ai_rate_line_of_sight(sample->location.cluster_index,
 						(point3f const *)sample, &state->sight_point,
 						state->location.cluster_index, root, prop->is_player_controlled && prop->is_hostile ? 2 : 0, false, actor->vehicle_index != NONE, !current,
-						current ? (long *)((byte *)actor + 0x348) : NULL);
+						current ? &actor->sight_blocker_index : NULL);
 					view->last_position_visibility = (short)other_sight;
 					view->last_position_detection = actor_rate_visual_detection((point3f const *)sample, actor_index, &state->sight_point, NULL, 2, (short)other_sight, true, NULL);
 				}
@@ -899,8 +899,8 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, 
 			reference->visual_detection_level = (char)priority;
 			if (view)
 			{
-				*(short *)((byte *)view + 2) = (short)object_priority;
-				*(short *)((byte *)view + 4) = (short)extra_priority;
+				view->object_priority = (short)object_priority;
+				view->extra_priority = (short)extra_priority;
 			}
 			reference->detection_level = (char)MAX(priority, MAX(object_priority, extra_priority));
 			// Even weak detection counts as level 2 once the actor has noticed the prop.
@@ -913,22 +913,22 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, 
 			reference->detection_level = 0;
 			if (view)
 			{
-				*(short *)((byte *)view + 4) = 0;
-				*(short *)((byte *)view + 2) = 0;
+				view->extra_priority = 0;
+				view->object_priority = 0;
 			}
 		}
 	}
 	if (view)
 	{
 		if (reference->detection_level >= 2)
-			*(long *)((byte *)view + 0xc) = time;
+			view->last_detection_time = time;
 		if (reference->visual_detection_level > 0)
 		{
 			path_find_root_ground_point(reference->object_index, NULL, (s_location_view *)((byte *)view + 0x18));
 			view->last_seen_time = time;
 		}
-		*(real *)((byte *)view + 0x3c) = actor_score_target(actor_index, prop_ref_index);
-		*(real *)((byte *)view + 0x40) = actor_score_prop_interest(actor_index, prop_ref_index);
+		view->target_score = actor_score_target(actor_index, prop_ref_index);
+		view->interest = actor_score_prop_interest(actor_index, prop_ref_index);
 	}
 	prop_state_get_from_ref(reference)->has_perception_update = 1;
 }

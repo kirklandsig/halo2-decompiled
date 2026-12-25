@@ -1853,10 +1853,11 @@ void simulation_world_update(c_simulation_world_state *world)
 
 // Passes a tick update on to the clients: the whole of it in a synchronous game, only the controls of the
 // players and actors in a distributed one. Then the world expects the update with the next number. The layout
-// of an update is at simulation_world_fill_tick_update.
+// of an update is in s_simulation_block_data.
 // @retail 0x684e0
 void simulation_distribute_tick_update(byte *block)
 {
+ s_simulation_block_data const *input = (s_simulation_block_data const *)block;
  long state = SIMULATION_WORLD->state;
  if (state != 3 && state != 5)
  {
@@ -1864,11 +1865,11 @@ void simulation_distribute_tick_update(byte *block)
   if (state == 2) simulation_world_send_update_to_views(SIMULATION_WORLD, block);
   else if (state == 4)
   {
-   simulation_world_distribute_player_controls(SIMULATION_WORLD, *(dword *)(block + 8), block + 0xc);
-   simulation_world_distribute_actor_controls(world, *(dword *)(block + 0x5cc), block + 0x610);
+   simulation_world_distribute_player_controls(SIMULATION_WORLD, input->player_mask, (byte const *)input->actions);
+   simulation_world_distribute_actor_controls(world, input->actor_mask, (byte const *)input->actor_states);
   }
  }
- SIMULATION_WORLD->expected_tick_sequence = *(long *)block + 1;
+ SIMULATION_WORLD->expected_tick_sequence = input->tick_sequence + 1;
 }
 
 #include "simulation_entity_table.h"
@@ -2133,18 +2134,6 @@ struct s_player_object_motion
 struct s_player_motion_state;
 __declspec(noinline) bool motion_state_is_valid(const s_player_motion_state *state);
 
-/* The first part of a tick update holds player actions and actor controls. Each mask marks the slots
-   that have input for this tick. */
-struct s_simulation_tick_controls
-{
- dword unknown00[2];
- dword player_mask;
- s_player_action actions[16];
- dword actor_mask;
- long actor_indices[16];
- dword actor_states[16][0x1f];
-};
-
 // Collects the actions of all players and the control states of all actors for a tick update. On the
 // authority of a distributed game it also applies the motion that the machines of remote players sent for
 // them.
@@ -2196,15 +2185,6 @@ void __stdcall simulation_world_collect_controls(c_simulation_world_state *world
  }
 }
 
-/* A tick update occupies 0x4048 bytes. The offsets below are relative to the start of the update.
-     0x0000  its number
-     0x0004  whether the simulation is running
-     0x0008  the player and actor masks and controls, filled in only while running
-     0x0dd0  whether the machines changed, then their mask and addresses
-     0x0e38  the number of player updates, then up to 64 of them (s_simulation_player_update)
-     0x403c  whether the clients are to run the callbacks of a save
-     0x4040  the game time
-     0x4044  the random seed */
 // Fills in the update of the next tick from the game, or on a synchronous client takes it from the queue.
 // @retail 0x69260
 void simulation_world_fill_tick_update(c_simulation_world_state *world, s_simulation_block_data *block)
@@ -2213,20 +2193,20 @@ void simulation_world_fill_tick_update(c_simulation_world_state *world, s_simula
 	if (world->state != 3)
 	{
 		block->tick_sequence = world->expected_tick_sequence;
-		*(long *)(data + 0x4040) = g_game_time_globals->game_time;
+		block->game_time = g_game_time_globals->game_time;
 		bool *valid = (bool *)(data + 0xdd0);
 		s_simulation_watcher_state *state = (s_simulation_watcher_state *)(data + 0xdd4);
-		*(dword *)(data + 0x4044) = g_random_seeds->deterministic_seed;
+		block->random_seed = g_random_seeds->deterministic_seed;
 		simulation_take_machine_change(valid, state);
-		simulation_watcher_collect_player_updates((s_simulation_world_owner *)g_simulation_session_tracker, (long *)(data + 0xe38), (s_simulation_player_update *)(data + 0xe3c));
+		simulation_watcher_collect_player_updates((s_simulation_world_owner *)g_simulation_session_tracker, &block->player_update_count, block->player_updates);
 		bool active = simulation_is_running();
-		*(bool *)(data + 4) = active;
+		block->running = active;
 		if (active)
 		{
-			simulation_world_collect_controls(world, (s_simulation_tick_controls *)block);
+			simulation_world_collect_controls(world, block);
 			if (world->state != 3 && world->state != 5 && world->save_sync_pending)
 			{
-				*(bool *)(data + 0x403c) = true;
+				block->run_save_callbacks = true;
 				world->save_sync_pending = false;
 			}
 		}
@@ -2246,9 +2226,8 @@ void simulation_get_next_tick_update(s_simulation_block_data *block)
 	if ((world->state == 3 || world->state == 5) &&
 		!((world->state == 3 || world->state == 5) && world->is_out_of_sync))
 	{
-		byte *data = (byte *)block;
-		if (block->tick_sequence != world->expected_tick_sequence || *(long *)(data + 0x4040) != g_game_time_globals->game_time ||
-			*(dword *)(data + 0x4044) != g_random_seeds->deterministic_seed)
+		if (block->tick_sequence != world->expected_tick_sequence || block->game_time != g_game_time_globals->game_time ||
+			block->random_seed != g_random_seeds->deterministic_seed)
 			world->is_out_of_sync = true;
 	}
 }
@@ -2262,7 +2241,7 @@ struct s_object;
 // @retail 0x683a0
 void __stdcall simulation_apply_tick_update(byte *block)
 {
-	s_simulation_tick_controls *input = (s_simulation_tick_controls *)block;
+	s_simulation_block_data *input = (s_simulation_block_data *)block;
 	for (long i = 0; i < 16; i++)
 	{
 		if (input->actor_mask & (1 << i))
@@ -2271,11 +2250,11 @@ void __stdcall simulation_apply_tick_update(byte *block)
 				unit_apply_control_state(input->actor_indices[i], input->actor_states[i]);
 		}
 	}
-	if (*(bool *)(block + 0xdd0))
-		players_set_machines(*(dword *)(block + 0xdd4), (const s_machine_address *)(block + 0xdd8));
-	for (long j = 0; j < *(long *)(block + 0xe38); j++)
+	if (input->has_machine_changes)
+		players_set_machines(input->machine_list.mask, input->machine_list.machines);
+	for (long j = 0; j < input->player_update_count; j++)
 	{
-		s_simulation_player_update *update = (s_simulation_player_update *)(block + 0xe3c) + j;
+		s_simulation_player_update *update = &input->player_updates[j];
 		bool result;
 		switch (update->type)
 		{
@@ -2304,7 +2283,7 @@ void __stdcall simulation_apply_tick_update(byte *block)
 			break;
 		}
 	}
-	if (*(bool *)(block + 0x403c) &&
+	if (input->run_save_callbacks &&
 		(SIMULATION_WORLD->state == 3 || SIMULATION_WORLD->state == 5))
 	{
 		for (short k = 0; k < 4; k++)

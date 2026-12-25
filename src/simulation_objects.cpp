@@ -738,12 +738,13 @@ void breakable_surface_group_create_entity(long slot)
 }
 
 // Fills the placement of a new object from the creation info and state received, and clears the flags of the
-// parts it used. state is the address of an s_z_initial_state, and the flags are those of
+// parts it used. state_address points to an s_z_initial_state, and the flags are those of
 // simulation_object_write_update. False for an object that the scenario places.
 // @retail 0xa5d90
-bool simulation_object_fill_placement(void *data, s_entity_info *info, long *flags, long state, c_object_type_definition const *definition)
+bool simulation_object_fill_placement(void *data, s_entity_info *info, long *flags, long state_address, c_object_type_definition const *definition)
 {
  bool result = false;
+ s_z_initial_state const *state = (s_z_initial_state const *)state_address;
  s_object_placement_data *creation = (s_object_placement_data *)data;
  if (info->placement_index == NONE)
  {
@@ -752,28 +753,28 @@ bool simulation_object_fill_placement(void *data, s_entity_info *info, long *fla
   creation->emblem_settings = *(long *)((byte *)info + 0xc);
   if (*flags & 2)
   {
-   creation->position = *(point3f *)state;
+   creation->position = state->position;
    *flags &= ~2;
   }
   if (*flags & 4)
   {
-   creation->forward = *(vector3f *)(state + 0xc);
-   creation->up = *(vector3f *)(state + 0x18);
+   creation->forward = state->forward;
+   creation->up = state->up;
    *flags &= ~4;
   }
   if (*flags & 8)
   {
-   creation->scale = *(real *)(state + 0x24);
+   creation->scale = state->scale;
    *flags &= ~8;
   }
   if (*flags & 0x10)
   {
-   creation->linear_velocity = *(vector3f *)(state + 0x28);
+   creation->linear_velocity = state->linear_velocity;
    *flags &= ~0x10;
   }
   if (*flags & 0x20)
   {
-   creation->angular_velocity = *(vector3f *)(state + 0x34);
+   creation->angular_velocity = state->angular_velocity;
    *flags &= ~0x20;
   }
   result = true;
@@ -806,77 +807,77 @@ bool simulation_object_read_update(long flags_address, long state_address, s_bit
 {
  bool result = true;
  long *flags = (long *)flags_address;
- byte *state = (byte *)state_address;
+ s_z_initial_state *state = (s_z_initial_state *)state_address;
  if (bitstream_read_flag(stream))
  {
-  *(bool *)(state + 0x4d) = bitstream_read_flag(stream);
+  state->dead = bitstream_read_flag(stream);
   *flags |= 1;
  }
  if (bitstream_read_flag(stream))
  {
-  simulation_read_position(stream, (real *)state, 16);
+  simulation_read_position(stream, (real *)&state->position, 16);
   *flags |= 2;
-  result = vector3f_is_finite((vector3f *)state) != false;
+  result = vector3f_is_finite((vector3f *)&state->position) != false;
  }
  if (bitstream_read_flag(stream))
  {
-  bitstream_read_forward_and_up(stream, (vector3f *)(state + 0xc), (vector3f *)(state + 0x18));
+  bitstream_read_forward_and_up(stream, &state->forward, &state->up);
   *flags |= 4;
-  if (result && (vectors_are_orthonormal((vector3f *)(state + 0xc), (vector3f *)(state + 0x18)))) result = true; else result = false;
+  if (result && (vectors_are_orthonormal(&state->forward, &state->up))) result = true; else result = false;
  }
  if (bitstream_read_flag(stream))
  {
-  *(real *)(state + 0x24) = z_decode_state_scalar(stream, 7, 127, 0.0f, 10.0f);
+  state->scale = z_decode_state_scalar(stream, 7, 127, 0.0f, 10.0f);
   *flags |= 8;
-  if (result && (z_state_real_valid(*(real *)(state + 0x24)))) result = true; else result = false;
+  if (result && (z_state_real_valid(state->scale))) result = true; else result = false;
  }
  if (bitstream_read_flag(stream))
  {
-  bitstream_read_direction_and_length(stream, (vector3f *)(state + 0x28), 0.03f, 350.0f, 10);
+  bitstream_read_direction_and_length(stream, &state->linear_velocity, 0.03f, 350.0f, 10);
   *flags |= 0x10;
-  if (result && (vector3f_is_finite((vector3f *)(state + 0x28)))) result = true; else result = false;
+  if (result && (vector3f_is_finite(&state->linear_velocity))) result = true; else result = false;
  }
  if (bitstream_read_flag(stream))
  {
-  bitstream_read_direction_and_length(stream, (vector3f *)(state + 0x34), 0.03f, 30.0f, 8);
+  bitstream_read_direction_and_length(stream, &state->angular_velocity, 0.03f, 30.0f, 8);
   *flags |= 0x20;
-  if (result && (vector3f_is_finite((vector3f *)(state + 0x34)))) result = true; else result = false;
+  if (result && (vector3f_is_finite(&state->angular_velocity))) result = true; else result = false;
  }
  if (bitstream_read_flag(stream))
  {
-  *(real *)(state + 0x40) = z_decode_state_scalar(stream, 8, 254, -1.0f, 1.0f);
-  *(bool *)(state + 0x44) = bitstream_read_flag(stream);
+  state->body_vitality = z_decode_state_scalar(stream, 8, 254, -1.0f, 1.0f);
+  state->body_recharge_enabled = bitstream_read_flag(stream);
   *flags |= 0x40;
-  if (result && (z_state_real_valid(*(real *)(state + 0x40)))) result = true; else result = false;
+  if (result && (z_state_real_valid(state->body_vitality))) result = true; else result = false;
  }
  if (bitstream_read_flag(stream))
  {
-  *(real *)(state + 0x48) = z_decode_state_scalar(stream, 8, 254, 0.0f, 3.0f);
-  *(bool *)(state + 0x4c) = bitstream_read_flag(stream);
+  state->shield_vitality = z_decode_state_scalar(stream, 8, 254, 0.0f, 3.0f);
+  state->shield_recharge_enabled = bitstream_read_flag(stream);
   *flags |= 0x80;
-  if (result && (z_state_real_valid(*(real *)(state + 0x48)))) result = true; else result = false;
+  if (result && (z_state_real_valid(state->shield_vitality))) result = true; else result = false;
  }
  if (bitstream_read_flag(stream))
  {
-  state[0x50] = (byte)bitstream_read_number(stream, 4);
-  if (result && (state[0x50] <= 16)) result = true; else result = false;
+  state->region_count = (byte)bitstream_read_number(stream, 4);
+  if (result && (state->region_count <= 16)) result = true; else result = false;
   for (long i = 0; i < 16; ++i)
   {
-   state[0x51 + i] = (byte)bitstream_read_number(stream, 3);
-   if (result && (state[0x51 + i] < 12)) result = true; else result = false;
+   state->region_states[i] = (byte)bitstream_read_number(stream, 3);
+   if (result && (state->region_states[i] < 12)) result = true; else result = false;
   }
   *flags |= 0x100;
  }
  if (stream_read_bit(stream))
  {
-  state[0x61] = (byte)bitstream_read_number(stream, 5);
-  if (result && (state[0x61] <= 16)) result = true; else result = false;
-  if (state[0x61] > 0)
+  state->joint_count = (byte)bitstream_read_number(stream, 5);
+  if (result && (state->joint_count <= 16)) result = true; else result = false;
+  if (state->joint_count > 0)
   {
-   long first_bit_count = state[0x61];
-   *(word *)(state + 0x62) = (word)bitstream_read_number(stream, first_bit_count);
-   long bit_count = state[0x61];
-   *(word *)(state + 0x64) = (word)bitstream_read_number(stream, bit_count);
+   long first_bit_count = state->joint_count;
+   state->broken_constraint_mask = (word)bitstream_read_number(stream, first_bit_count);
+   long bit_count = state->joint_count;
+   state->loosened_constraint_mask = (word)bitstream_read_number(stream, bit_count);
   }
   *flags |= 0x200;
  }
@@ -946,57 +947,57 @@ bool simulation_object_write_update(long a, long b, long c, long d, long e, bool
  bool result = false;
  long const *requested_reference = &b;
  s_bitstream *stream = (s_bitstream *)e;
- byte const *state = (byte const *)d;
+ s_z_initial_state const *state = (s_z_initial_state const *)d;
  s_flags_writer writer;
  flags_writer_initialize(&writer, stream, 0, 10, *requested_reference, g);
  if (writer.space)
  {
  if (flags_writer_begin(&writer, 0, "dead-exists"))
-  bitstream_write_flag(stream, *(bool const *)(state + 0x4d));
+  bitstream_write_flag(stream, state->dead);
  flags_writer_end(&writer);
  if (flags_writer_begin(&writer, 1, "position-exists"))
  {
   bool absolute = (byte)a != 0 || f;
-  simulation_write_position(stream, (real const *)state, 16, absolute);
+  simulation_write_position(stream, (real const *)&state->position, 16, absolute);
  }
  flags_writer_end(&writer);
  if (flags_writer_begin(&writer, 2, "forward-and-up-exists"))
-  bitstream_write_forward_and_up(stream, (vector3f const *)(state + 0xc), (vector3f const *)(state + 0x18));
+  bitstream_write_forward_and_up(stream, &state->forward, &state->up);
  flags_writer_end(&writer);
  if (flags_writer_begin(&writer, 3, "scale-exists"))
-  z_encode_state_scalar(stream, *(real const *)(state + 0x24), 0.0f, 12.699999809265137f, 7);
+  z_encode_state_scalar(stream, state->scale, 0.0f, 12.699999809265137f, 7);
  flags_writer_end(&writer);
  if (flags_writer_begin(&writer, 4, "translational-velocity-exists"))
-  bitstream_write_direction_and_length(stream, (vector3f const *)(state + 0x28), 0.03f, 350.0f, 10);
+  bitstream_write_direction_and_length(stream, &state->linear_velocity, 0.03f, 350.0f, 10);
  flags_writer_end(&writer);
  if (flags_writer_begin(&writer, 5, "angular-velocity-exists"))
-  bitstream_write_direction_and_length(stream, (vector3f const *)(state + 0x34), 0.03f, 30.0f, 8);
+  bitstream_write_direction_and_length(stream, &state->angular_velocity, 0.03f, 30.0f, 8);
  flags_writer_end(&writer);
  if (flags_writer_begin(&writer, 6, "body-vitality-exists"))
  {
-  z_encode_state_scalar(stream, *(real const *)(state + 0x40), -1.0f, 127.0f, 8);
-  bitstream_write_flag(stream, *(bool const *)(state + 0x44));
+  z_encode_state_scalar(stream, state->body_vitality, -1.0f, 127.0f, 8);
+  bitstream_write_flag(stream, state->body_recharge_enabled);
  }
  flags_writer_end(&writer);
  if (flags_writer_begin(&writer, 7, "shield-vitality-exists"))
  {
-  z_encode_state_scalar(stream, *(real const *)(state + 0x48), 0.0f, 84.66666412353516f, 8);
-  bitstream_write_flag(stream, *(bool const *)(state + 0x4c));
+  z_encode_state_scalar(stream, state->shield_vitality, 0.0f, 84.66666412353516f, 8);
+  bitstream_write_flag(stream, state->shield_recharge_enabled);
  }
  flags_writer_end(&writer);
  if (flags_writer_begin(&writer, 8, "region-state-exists"))
  {
-  stream_write_checked(stream, state[0x50], 4);
-  for (long i = 0; i < 16; ++i) stream_write_checked(stream, state[0x51 + i], 3);
+  stream_write_checked(stream, state->region_count, 4);
+  for (long i = 0; i < 16; ++i) stream_write_checked(stream, state->region_states[i], 3);
  }
  flags_writer_end(&writer);
  if (flags_writer_begin(&writer, 9, "constraint-state-exists"))
  {
-  stream_write_checked(stream, state[0x61], 5);
-  if (state[0x61] > 0)
+  stream_write_checked(stream, state->joint_count, 5);
+  if (state->joint_count > 0)
   {
-   bitstream_write_number_checked(stream, *(word const *)(state + 0x62), state[0x61]);
-   bitstream_write_number_checked(stream, *(word const *)(state + 0x64), state[0x61]);
+   bitstream_write_number_checked(stream, state->broken_constraint_mask, state->joint_count);
+   bitstream_write_number_checked(stream, state->loosened_constraint_mask, state->joint_count);
   }
  }
  flags_writer_end(&writer);

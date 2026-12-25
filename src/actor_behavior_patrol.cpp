@@ -210,10 +210,10 @@ bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot)
         memset(&request, 0, sizeof(request));
         request.type = 4;
         request.prefers_forward_positions = true;
-        *((byte *)&request + 0x68c) = true;
-        *(short *)((byte *)&request + 0x68e) = ((s_slot_6d *)slot)->choice.zone_index;
-        *(short *)((byte *)&request + 0x690) = ((s_slot_6d *)slot)->choice.area_index;
-        *(real *)((byte *)&request + 0x1c) = 50.0f;
+        request.restricts_to_area = true;
+        request.required_zone_index = ((s_slot_6d *)slot)->choice.zone_index;
+        request.required_area_index = ((s_slot_6d *)slot)->choice.area_index;
+        request.maximum_distance = 50.0f;
         request.allows_random_fallback = true;
         *((byte *)&request + 0x59) = true;
         request.restricts_default_areas = actor->threat_level <= 2;

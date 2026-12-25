@@ -573,11 +573,11 @@ __declspec(noinline) bool replication_entity_is_known_to_peer(c_replication_enti
 bool c_projectile_type::v8(long a, long b)
 {
  bool result = true;
- byte const *state = *(byte const **)(a + 0x14);
- if (*(long const *)(state + 0x14) != NONE)
+ s_projectile_state const *state = (s_projectile_state const *)((s_simulation_entity *)a)->data;
+ if (state->projectile.target_entity_index != NONE)
  {
   byte *table = *(byte **)(*(long *)(*(long *)b + 4) + 8);
-  if (!replication_entity_is_known_to_peer((c_replication_entity_channel *)(table + 0x30), *(long const *)(state + 0x14))) result = false;
+  if (!replication_entity_is_known_to_peer((c_replication_entity_channel *)(table + 0x30), state->projectile.target_entity_index)) result = false;
  }
  return result;
 }
@@ -1253,31 +1253,31 @@ void c_weapon_type::v31(long a, long b, long c, long d)
 bool c_projectile_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
     bool valid = (unsigned char)simulation_object_read_creation(info, stream, this) != 0;
-    long *fields = (long *)info->subtype_data;
+    s_projectile_creation_fields *fields = (s_projectile_creation_fields *)info->subtype_data;
     if (bitstream_read_flag(stream))
     {
-        fields[0] = bitstream_read_number(stream, 4);
-        valid = valid && fields[0] >= 0 && fields[0] < 16;
+        fields->firing_player_index = bitstream_read_number(stream, 4);
+        valid = valid && fields->firing_player_index >= 0 && fields->firing_player_index < 16;
     }
     else
-        fields[0] = NONE;
+        fields->firing_player_index = NONE;
     if (bitstream_read_flag(stream))
     {
         long index = bitstream_read_number(stream, 10);
         byte salt = (byte)bitstream_read_number(stream, 4);
-        fields[1] = index | ((dword)salt << 28);
+        fields->target_entity_index = index | ((dword)salt << 28);
         if (bitstream_read_flag(stream))
-            fields[2] = bitstream_read_number(stream, 5);
+            fields->target_node_index = bitstream_read_number(stream, 5);
         else
-            fields[2] = NONE;
+            fields->target_node_index = NONE;
     }
     else
     {
-        fields[1] = NONE;
-        fields[2] = NONE;
+        fields->target_entity_index = NONE;
+        fields->target_node_index = NONE;
     }
-    info->subtype_data[12] = bitstream_read_flag(stream);
-    info->subtype_data[13] = bitstream_read_flag(stream);
+    fields->is_tracer = bitstream_read_flag(stream);
+    fields->has_speed_override = bitstream_read_flag(stream);
     if (valid && stream->bit_position <= (stream->size_in_bytes << 3))
         return true;
     return false;
@@ -1336,20 +1336,20 @@ void c_item_type::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 void c_projectile_type::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 {
     simulation_object_write_creation(info, stream, this);
-    byte const *data = (byte const *)info;
-    stream_write_bit(stream, *(long const *)(data + 0x10) != NONE);
-    long first = *(long const *)(data + 0x10);
+    s_projectile_state const *data = (s_projectile_state const *)info;
+    stream_write_bit(stream, data->projectile.firing_player_index != NONE);
+    long first = data->projectile.firing_player_index;
     if (first != NONE) stream_write_checked(stream, first, 4);
-    stream_write_bit(stream, *(long const *)(data + 0x14) != NONE);
-    if (*(long const *)(data + 0x14) != NONE)
+    stream_write_bit(stream, data->projectile.target_entity_index != NONE);
+    if (data->projectile.target_entity_index != NONE)
     {
-        simulation_write_entity_identifier(*(long const *)(data + 0x14), stream);
-        stream_write_bit(stream, *(long const *)(data + 0x18) != NONE);
-        long third = *(long const *)(data + 0x18);
+        simulation_write_entity_identifier(data->projectile.target_entity_index, stream);
+        stream_write_bit(stream, data->projectile.target_node_index != NONE);
+        long third = data->projectile.target_node_index;
         if (third != NONE) stream_write_checked(stream, third, 5);
     }
-    stream_write_bit(stream, data[0x1c] != 0);
-    stream_write_bit(stream, data[0x1d] != 0);
+    stream_write_bit(stream, data->projectile.is_tracer != 0);
+    stream_write_bit(stream, data->projectile.has_speed_override != 0);
 }
 
 // Creates an item from its placement in the scenario, or without one from the creation data and the state.
@@ -1397,13 +1397,13 @@ long c_projectile_type::v29(long a, s_entity_info *info, long *flags, long size,
 {
     byte creation[0xc4];
     simulation_object_fill_placement(creation, info, flags, state, this);
-    byte *fields = (byte *)info;
-    if (*(long *)(fields + 0x10) != NONE)
+    s_projectile_state const *fields = (s_projectile_state const *)info;
+    if (fields->projectile.firing_player_index != NONE)
     {
-        byte *record = datum_get_absolute_inlined(g_player_records, *(long *)(fields + 0x10));
+        byte *record = datum_get_absolute_inlined(g_player_records, fields->projectile.firing_player_index);
         if (record)
         {
-            long player_index = data_datum_index(g_player_records, *(long *)(fields + 0x10));
+            long player_index = data_datum_index(g_player_records, fields->projectile.firing_player_index);
             *(long *)(creation + 0x60) = *(long *)(record + 0x2c);
             *(long *)(creation + 0x5c) = player_index;
             *(long *)(creation + 0x64) = (signed char)record[0xc0];
@@ -1420,12 +1420,12 @@ long c_projectile_type::v29(long a, s_entity_info *info, long *flags, long size,
         long offset = (index & 0xffff) * 12;
         byte *object = *(byte **)(g_object_headers->data + offset + 8);
         object[0xaf] = info->map_item_index;
-        if (fields[0x1d])
+        if (fields->projectile.has_speed_override)
         {
             object = *(byte **)(g_object_headers->data + offset + 8);
             dword_flag_set((dword *)(object + 0x12c), 8, true);
         }
-        long target = *(long *)(fields + 0x14);
+        long target = fields->projectile.target_entity_index;
         if (target != NONE)
         {
             s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;
@@ -1434,11 +1434,11 @@ long c_projectile_type::v29(long a, s_entity_info *info, long *flags, long size,
             {
                 s_projectile_target request;
                 request.object_index = entity->object_index;
-                request.node_index = *(short *)(fields + 0x18);
+                request.node_index = fields->projectile.target_node_index_low;
                 projectile_set_target(index, &request);
             }
         }
-        if (!fields[0x1c])
+        if (!fields->projectile.is_tracer)
         {
             object = *(byte **)(g_object_headers->data + offset + 8);
             dword_flag_set((dword *)(object + 0x12c), 1, false);

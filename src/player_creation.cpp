@@ -94,9 +94,10 @@ static __forceinline void players_pending_creation_process(s_record_pool_iterato
 		{
 			s_player_creation_record record;
 			memset(&record, 0, sizeof(record));
-			record.machine = *(s_machine_address *)(player + 0x14);
-			record.user_index = *(short *)(player + 0x1c);
-			record.controller_index = *(long *)(player + 0x20);
+			s_player_datum *datum = (s_player_datum *)player;
+			record.machine = datum->machine_address;
+			record.user_index = datum->machine_user_index;
+			record.controller_index = datum->machine_controller_index;
 			memcpy(record.key, player + 4, sizeof(record.key));
 			record.active = true;
 			memcpy(record.configuration, player + 0xd4, sizeof(record.configuration));
@@ -130,24 +131,24 @@ void players_prepare_for_map_reset()
 // @retail 0x14b6a0
 void players_relocate_after_bsp_load()
 {
-	byte *globals = (byte *)g_local_player_assignments;
-	short request = *(short *)(globals + 0xa4);
+	s_players_globals *globals = (s_players_globals *)g_local_player_assignments;
+	short request = globals->bsp_switch_trigger_index;
 	if (request != NONE)
 	{
-		long player_index = *(long *)(globals + 0xa8);
+		long player_index = globals->bsp_switch_player_index;
 		s_scenario_globals *scenario = g_scenario;
-		byte *record = scenario->relocations + request * 14;
+		s_bsp_switch_trigger *record = (s_bsp_switch_trigger *)(scenario->relocations + request * 14);
 		byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
-		if (*(short *)(record + 8) != NONE)
+		if (record->destination_flag_index != NONE)
 		{
 			byte *markers = scenario->cutscene_flags;
 			/* The offset runs from the origin cutscene flag or trigger volume to the destination flag. */
-			point3f const *destination = (point3f *)(markers + *(short *)(record + 8) * 0x38 + 0x24);
+			point3f const *destination = (point3f *)(markers + record->destination_flag_index * 0x38 + 0x24);
 			point3f const *origin;
-			if (*(short *)(record + 6) != NONE)
-				origin = (point3f *)(markers + *(short *)(record + 6) * 0x38 + 0x24);
+			if (record->origin_flag_index != NONE)
+				origin = (point3f *)(markers + record->origin_flag_index * 0x38 + 0x24);
 			else
-				origin = (point3f *)(scenario->trigger_volumes + *(short *)record * 0x44 + 0x24);
+				origin = (point3f *)(scenario->trigger_volumes + record->trigger_volume_index * 0x44 + 0x24);
 			vector3f offset;
 			offset.i = destination->x - origin->x;
 			offset.j = destination->y - origin->y;
@@ -193,7 +194,7 @@ void players_relocate_after_bsp_load()
 			bool have_alternate = false;
 			point3f destination, alternate;
 			/* Both cutscene flags must be clear of solids. The loops retry the same point unchanged. */
-			short target_marker = *(short *)(record + 0xa);
+			short target_marker = record->regroup_flag_index;
 			if (target_marker != NONE)
 			{
 				byte *marker = scenario->cutscene_flags + target_marker * 0x38;
@@ -202,7 +203,7 @@ void players_relocate_after_bsp_load()
 				have_destination = true;
 				destination = point;
 			}
-			short alternate_marker = *(short *)(record + 0xc);
+			short alternate_marker = record->alternate_flag_index;
 			if (alternate_marker != NONE)
 			{
 				byte *marker = scenario->cutscene_flags + alternate_marker * 0x38;

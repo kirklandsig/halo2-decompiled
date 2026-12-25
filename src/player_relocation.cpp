@@ -148,7 +148,7 @@ static void campaign_retry_placement()
 	byte *state = (byte *)g_local_player_assignments;
 	state[0x9e] = true;
 	state[0x9f] = true;
-	*(long *)(state + 0xa0) = 0;
+	((s_players_globals *)state)->respawn_delay_ticks = 0;
 }
 
 void campaign_players_follow_placed_unit(long unit_index)
@@ -205,7 +205,7 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long target_inde
 				byte *state = (byte *)g_local_player_assignments;
 				state[0x9e] = true;
 				state[0x9f] = true;
-				*(long *)(state + 0xa0) = 0;
+				((s_players_globals *)state)->respawn_delay_ticks = 0;
 			}
 		}
 	}
@@ -243,8 +243,8 @@ void player_reserve_unit_for_respawn(long player_index, long target_index)
     if (unit_index != NONE)
     {
         s_object_common_datum *unit = (s_object_common_datum *)attachment_object(unit_index);
-        byte *record = g_player_records->data + (player_index & 0xffff) * 0x21c;
-        *(long *)(record + 0x30) = *(long *)(record + 0x2c);
+        s_player_datum *record = (s_player_datum *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
+        record->previous_unit_index = record->unit_index;
         player_set_unit(player_index, NONE);
         players_update_dead_flags();
         object_make_inactive(unit_index);
@@ -268,7 +268,7 @@ void player_reserve_unit_for_respawn(long player_index, long target_index)
             return;
         }
 #endif
-        *(long *)((byte *)g_local_player_assignments + 0xac) = unit_index;
+        ((s_players_globals *)g_local_player_assignments)->reserved_unit_index = unit_index;
     }
 }
 
@@ -369,8 +369,8 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
         s_scenario_globals const *scenario = g_scenario;
         for (short i = 0; i < scenario->relocation_count; ++i)
         {
-            byte const *trigger = scenario->relocations + i * 0xe;
-            if (*(short const *)(trigger + 2) == g_scenario_loaded_structure && trigger_volume_contains_object(player->unit_index, *(short const *)trigger))
+            s_bsp_switch_trigger const *trigger = (s_bsp_switch_trigger const *)(scenario->relocations + i * 0xe);
+            if (trigger->source_bsp_index == g_scenario_loaded_structure && trigger_volume_contains_object(player->unit_index, trigger->trigger_volume_index))
             {
                 result = false;
                 break;
