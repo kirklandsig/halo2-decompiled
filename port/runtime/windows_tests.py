@@ -196,7 +196,10 @@ STRICT_LINK = ["/IGNORE:4217"]
 # name no folder for the user and a disk that has no room
 WRAPS = {"saves_test.cpp": ["/WRAP:" + call for call in saves_test.WINDOWS_WRAPS],
          "log_test.cpp": ["/WRAP:port_host_ftruncate"],
-         "files_test.cpp": ["/WRAP:port_host_user_folder", "/WRAP:_commit", "/WRAP:port_host_clock_gettime",
+         "times_test.cpp": ["/WRAP:port_host_localtime_r"],
+         "drives_test.cpp": ["/WRAP:port_host_unlink", "/WRAP:port_player_say_end"],
+         "settings_file_test.cpp": ["/WRAP:_commit", "/WRAP:_close", "/WRAP:port_host_ftruncate"],
+         "files_test.cpp": ["/WRAP:_write", "/WRAP:port_host_user_folder", "/WRAP:_commit", "/WRAP:port_host_clock_gettime",
                             "/WRAP:port_host_opendir", "/WRAP:port_host_ftruncate",
                             "/WRAP:port_host_disk_fills_room", "/WRAP:port_copies_fit"]}
 # the C library's calls that take a file's name as bytes, or have a fault of their own (host_windows.c, "names"): no file of

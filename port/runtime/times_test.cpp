@@ -82,6 +82,25 @@ static void local_time()
 		minutes_converted - minutes_local >= 0 && minutes_converted - minutes_local <= 1);
 }
 
+#ifndef __ELF__
+static bool g_out_of_range;
+extern "C" void *__cdecl __real_port_host_localtime_r(const __int64 *when, void *parts);
+extern "C" void *__cdecl __wrap_port_host_localtime_r(const __int64 *when, void *parts)
+{
+	return g_out_of_range ? NULL : __real_port_host_localtime_r(when, parts);
+}
+
+static void outside_calendar()
+{
+	SYSTEMTIME time;
+	test_fill(&time, 0xff, sizeof(time));
+	g_out_of_range = true;
+	GetLocalTime(&time);
+	g_out_of_range = false;
+	TEST_CHECK("GetLocalTime", "an unrepresentable date is left empty", !time.wYear && !time.wMonth && !time.wDay);
+}
+#endif
+
 int main()
 {
 	test_own_root();
@@ -89,6 +108,9 @@ int main()
 	compares();
 	known_date();
 	local_time();
+#ifndef __ELF__
+	outside_calendar();
+#endif
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }

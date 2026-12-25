@@ -27,7 +27,6 @@
 #include "monotonic.h"
 #include "save_files.h"
 
-#define PORT_SAVE_SIDE ".port-new-"
 #define PORT_SAVE_WHOLE ".port-whole"
 #define PORT_SAVE_PATIENCE_MS 1000
 #define PORT_SAVE_AGAIN_MS 20
@@ -296,20 +295,22 @@ static int port_side_is_last(const char *side, const char *host_path)
 	if (!port_save_file_whole(host_path))
 		return 1;
 	return (made.st_mtim.tv_sec > there.st_mtim.tv_sec ||
-		(made.st_mtim.tv_sec == there.st_mtim.tv_sec && made.st_mtim.tv_nsec > there.st_mtim.tv_nsec)) &&
+		(made.st_mtim.tv_sec == there.st_mtim.tv_sec && made.st_mtim.tv_nsec >= there.st_mtim.tv_nsec)) &&
 		!port_same_save(side, host_path);
 }
 
-/* A side file that never got its second name, as another program held it, is
-   put in the game's place once the program that wrote it has ended. PATH: the
-   side file, whose name goes on at SIDE */
-static void port_side_settle(const char *path, const char *side)
+static int port_side_enter(struct port_file *file, const char *host_path);
+
+/* Claim the name just as a writer does. Even our own side file may be
+   ready now if a scanner held it past close. */
+static void port_side_settle(const char *path, const char *host_path)
 {
-	char host_path[PORT_SAVE_PATH_SIZE], own[PORT_SAVE_PATH_SIZE];
-	snprintf(host_path, sizeof(host_path), "%.*s", (int)(side - path), path);
-	port_side_name(host_path, own, sizeof(own));
-	if (strcmp(path, own) != 0 && port_side_is_last(path, host_path))
+	struct port_file claim = {0};
+	if (!port_side_enter(&claim, host_path))
+		return;
+	if (port_side_is_last(path, host_path))
 		port_whole_in_place(path, host_path, 0);
+	port_side_forget(&claim);
 }
 
 void port_save_settle(const char *folder)
@@ -323,8 +324,12 @@ void port_save_settle(const char *folder)
 	{
 		char path[PORT_PATH_SIZE + 256], newest[PORT_SAVE_PATH_SIZE];
 		const size_t length = strlen(entry->d_name);
-		if (strstr(entry->d_name, PORT_SAVE_SIDE) && snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name) < PORT_PATH_SIZE)
-			port_side_settle(path, strstr(strrchr(path, '/'), PORT_SAVE_SIDE));
+		const char *side = strstr(entry->d_name, PORT_SAVE_SIDE);
+		if (side && snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name) < PORT_PATH_SIZE)
+		{
+			snprintf(newest, sizeof(newest), "%s/%.*s", folder, (int)(side - entry->d_name), entry->d_name);
+			port_side_settle(path, newest);
+		}
 		if (length <= end || strcmp(entry->d_name + length - end, PORT_SAVE_WHOLE) != 0)
 			continue;
 		if (snprintf(path, sizeof(path), "%s/%.*s", folder, (int)(length - end), entry->d_name) < PORT_PATH_SIZE)
@@ -592,7 +597,16 @@ static int port_side_commit(const char *side, const char *host_path)
 void port_save_file_end(struct port_file *file, int e)
 {
 	if (!e && !file->failed)
+	{
+		/* Only a write that reached the disk supersedes a waiting save. */
+		if (file->before == PORT_WAS_WAITING)
+		{
+			char whole[PORT_SAVE_PATH_SIZE];
+			snprintf(whole, sizeof(whole), "%s" PORT_SAVE_WHOLE, file->save_target);
+			unlink(whole);
+		}
 		port_save_file_done(file->save_target); /* save_folders.c */
+	}
 	else if (!file->side_target && file->before == PORT_WAS_ABSENT)
 		unlink(file->save_target); /* no part of a save that could not be written */
 	if (__atomic_load_n(&port_save_room_given, __ATOMIC_RELAXED))
@@ -611,6 +625,13 @@ int port_save_open(struct port_file *file, const char *host_path, int open_flags
 	struct stat status;
 	int descriptor = -1;
 	port_file_settle(host_path, newest, PORT_SAVE_PATH_SIZE);
+	if (strcmp(host_path, newest) == 0)
+	{
+		char side[PORT_SAVE_PATH_SIZE];
+		port_side_name(host_path, side, sizeof(side));
+		if (lstat(side, &status) == 0)
+			port_side_settle(side, host_path);
+	}
 	file->is_save_write = write_only;
 	if (write_only && !file->delete_path && (file->save_target = strdup(host_path)) != NULL)
 	{
@@ -622,7 +643,9 @@ int port_save_open(struct port_file *file, const char *host_path, int open_flags
 			descriptor = port_side_open(file, host_path, newest, open_flags);
 		if (descriptor < 0)
 		{
-			if (stat(newest, &status) != 0)
+			if (strcmp(newest, host_path) != 0)
+				file->before = PORT_WAS_WAITING;
+			else if (stat(newest, &status) != 0)
 				file->before = PORT_WAS_ABSENT;
 			else
 				file->before = port_save_file_whole(newest) ? PORT_WAS_WHOLE : PORT_WAS_NOTHING;

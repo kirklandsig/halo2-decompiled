@@ -100,6 +100,17 @@ VOLATILE = [
      "the script thread reads the tick and scale after it sees that the level has started"),
     ("include/cache_copy_globals.h", r"^\tbool done;$", r"\tvolatile bool done;",
      "the member that says that the copy of a map has finished: the file thread sets it once the size and the bytes are there"),
+    ("include/animation_cache.h", r"^\tbool done;$", r"\tvolatile bool done;",
+     "the file thread has finished reading an animation"),
+    ("src/geometry_cache_blocks.cpp", r"^\tbool done;$", r"\tvolatile bool done;",
+     "the file thread has finished reading a geometry block"),
+    ("src/texture_cache_bitmaps.cpp", r"^\tbool resident;$", r"\tvolatile bool resident;",
+     "the file thread has finished reading the pixels"),
+    # Keep the queue's signature, as sound_cache.cpp does. It passes the pointer straight on to the
+    # worker, which takes it as volatile.
+    ("src/animation_cache.cpp", r"NULL, &load->done,", r"NULL, (bool *)&load->done,", "the animation read"),
+    ("src/geometry_cache_blocks.cpp", r"NULL, &cache_block->done,", r"NULL, (bool *)&cache_block->done,", "the geometry read"),
+    ("src/texture_cache_bitmaps.cpp", r"NULL, &entry->resident,", r"NULL, (bool *)&entry->resident,", "the texture read"),
     ("src/sound_stream_codecs.cpp", r"if \((\w+)\[(\w+)\] != XMEDIAPACKET_STATUS_PENDING\)$",
      r"if (((volatile dword *)\1)[\2] != XMEDIAPACKET_STATUS_PENDING)",
      "the look at whether a music decoder's packet is still waiting: the sound's thread sets each when its bytes are there"),

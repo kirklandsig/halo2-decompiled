@@ -211,6 +211,10 @@ void async_work_loop(void)
 		{
 			if (result == 1 && node->done)
 				*node->done = true;
+#if GAME_BUILD
+			if (node->category == 1) // the loading screen may be waiting for the disk
+				port_copy_finished();
+#endif
 			async_task_unlink(node);
 			WaitForSingleObject(async_globals.free_list_mutex, INFINITE);
 			node->next = async_globals.free_list;

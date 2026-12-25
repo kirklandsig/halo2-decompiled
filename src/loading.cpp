@@ -264,15 +264,21 @@ static __forceinline void loading_screen_idle(void)
 /* A picture waits for the display, and the copy would wait with it. So most of the 16 milliseconds between two
    pictures belong to a map's data alone. The other steps, and so a new try after a fault, keep the original's
    pace of one a picture. */
-static void loading_progress_frame_draw_when_due(real progress)
+static void loading_progress_frame_draw_when_due(real progress, bool asked_for_piece)
 {
 	dword const milliseconds_for_data = 12;
 	static dword last_picture_time;
+	dword const elapsed = GetTickCount() - last_picture_time;
 
-	if (!map_copy_is_in_data() || GetTickCount() - last_picture_time >= milliseconds_for_data)
+	// With no buffer there is no disk work to wake us. Try again after the picture.
+	if (!map_copy_is_in_data() || (asked_for_piece && !g_cache_copy_globals.buffer) || elapsed >= milliseconds_for_data)
 	{
 		loading_progress_frame_draw(progress);
 		last_picture_time = GetTickCount();
+	}
+	else if (!g_cache_copy_globals.done)
+	{
+		port_copy_wait(&g_cache_copy_globals.done, milliseconds_for_data - elapsed);
 	}
 }
 #endif
@@ -364,6 +370,9 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				{
 					map_copy_request(map_name, priority);
 				}
+#if GAME_BUILD
+				bool const asked_for_piece = g_cache_copy_globals.state == _copy_step_ask_for_piece;
+#endif
 				if (g_cache_copy_globals.done)
 				{
 					cache_copy_advance();
@@ -376,7 +385,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				else
 				{
 #if GAME_BUILD
-					loading_progress_frame_draw_when_due(progress);
+					loading_progress_frame_draw_when_due(progress, asked_for_piece);
 #else
 					loading_progress_frame_draw(progress);
 #endif

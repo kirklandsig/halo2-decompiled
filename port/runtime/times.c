@@ -80,8 +80,10 @@ void WINAPI port_GetLocalTime(SYSTEMTIME *time)
 	struct timespec now;
 	struct tm parts;
 	clock_gettime(CLOCK_REALTIME, &now);
-	localtime_r(&now.tv_sec, &parts);
-	port_system_time_store(time, &parts, now.tv_nsec / 1000000L);
+	if (localtime_r(&now.tv_sec, &parts))
+		port_system_time_store(time, &parts, now.tv_nsec / 1000000L);
+	else
+		memset(time, 0, sizeof(*time));
 }
 
 PORT_EXPORT(CompareFileTime, "_CompareFileTime@8");
@@ -100,8 +102,7 @@ static long port_local_offset(int64_t seconds)
 #else
 	struct tm parts;
 	time_t when = (time_t)seconds;
-	localtime_r(&when, &parts);
-	return parts.tm_gmtoff;
+	return localtime_r(&when, &parts) ? parts.tm_gmtoff : 0;
 #endif
 }
 

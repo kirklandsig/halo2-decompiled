@@ -26,7 +26,7 @@ s_global_preferences_globals global_preferences_globals;
 s_saved_game_storage_globals g_saved_game_storage_globals;
 byte g_input_gamepad_globals[0x1bc];
 static dword port_now, port_disk_is_done;
-static long port_pieces, port_pictures, port_steps;
+static long port_waits, port_pieces, port_pictures, port_steps;
 
 static void port_time_passes(dword until)
 {
@@ -37,6 +37,15 @@ static void port_time_passes(dword until)
 
 extern "C" DWORD __stdcall GetTickCount(void) { return port_now; }
 extern "C" void __stdcall SwitchToThread(void) { port_time_passes(port_now + 1); }
+
+extern "C" void __cdecl port_copy_wait(bool const volatile *done, unsigned int milliseconds)
+{
+	if (*done || !milliseconds || milliseconds > 12)
+		port_check(false, "only until the next picture or the disk");
+	port_waits++;
+	dword until = port_now + milliseconds;
+	port_time_passes(until < port_disk_is_done ? until : port_disk_is_done);
+}
 
 static void port_picture(void)
 {
@@ -50,6 +59,7 @@ bool cache_copy_advance(void)
 	port_steps++;
 	if (g_cache_copy_globals.state == port_step_ask)
 	{
+		g_cache_copy_globals.buffer = 1;
 		g_cache_copy_globals.done = false;
 		port_disk_is_done = port_now + port_disk_milliseconds;
 		g_cache_copy_globals.state = port_step_take;
@@ -84,6 +94,7 @@ static void port_copy_begins(void)
 {
 	port_now = port_disk_is_done = port_pieces = port_pictures = port_steps = 0;
 	g_cache_copy_globals.state = 1;
+	g_cache_copy_globals.buffer = 0;
 	g_cache_copy_globals.done = true;
 }
 
@@ -116,5 +127,12 @@ static void port_test(void)
 	port_check(port_now < 2 * port_map_pieces * port_disk_milliseconds + port_other_steps * port_picture_milliseconds,
 		"most of the wait is the disk's");
 	port_check(port_pictures >= (long)port_now / port_picture_milliseconds - 1, "the loading screen still shows 60 pictures a second");
+	port_check(port_waits > 0, "the game sleeps between pictures while the disk works");
 	port_check(port_steps == 2 * port_map_pieces + port_other_steps, "no step is left out");
+
+	long const before = port_pictures;
+	g_cache_copy_globals.state = port_step_ask;
+	g_cache_copy_globals.buffer = 0;
+	loading_progress_frame_draw_when_due(0.0f, true);
+	port_check(port_pictures == before + 1, "with no copy buffer the next try waits for the picture");
 }

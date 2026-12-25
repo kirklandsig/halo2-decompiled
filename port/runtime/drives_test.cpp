@@ -45,6 +45,38 @@ extern "C" int __cdecl _close(int file);
 #endif
 
 static char g_root[600];
+static bool g_last_line, g_watch_trials;
+static char g_trial[1100];
+
+extern "C" void __cdecl __real_port_player_say_end(const char *prefix, const char *text);
+extern "C" void __cdecl __wrap_port_player_say_end(const char *prefix, const char *text)
+{
+	g_last_line = true;
+	__real_port_player_say_end(prefix, text);
+}
+
+static void __cdecl second_ended()
+{
+	TEST_CHECK("XMountSecondaryUtilityDrive", "the warning reaches the player before exit", g_last_line);
+}
+
+#ifdef __ELF__
+#define HOST_UNLINK(prefix) prefix##unlink
+#else
+#define HOST_UNLINK(prefix) prefix##port_host_unlink
+#endif
+extern "C" char *__cdecl strstr(const char *text, const char *part);
+extern "C" int __cdecl HOST_UNLINK(__real_)(const char *path);
+extern "C" int __cdecl HOST_UNLINK(__wrap_)(const char *path)
+{
+	if (g_watch_trials && strstr(path, "/port~trial-"))
+	{
+		if (*g_trial)
+			TEST_CHECK("XMountSecondaryUtilityDrive", "two trials can run side by side", !test_same(g_trial, path));
+		test_copy(g_trial, path);
+	}
+	return HOST_UNLINK(__real_)(path);
+}
 
 /* another copy of the game takes a drive's folder as the runtime takes it
    (Linux: a lock on the folder itself; Windows: a file in it that nobody
@@ -416,7 +448,10 @@ static int a_second_copy(const char *mode)
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	fflush(NULL);
 	if (have)
+	{
+		atexit(second_ended);
 		XMountSecondaryUtilityDrive();
+	}
 	printf("FAIL XMountSecondaryUtilityDrive ends a second copy of the game\n");
 	return 1;
 }
@@ -448,7 +483,9 @@ static void a_start(const char *mode)
 	int lock = -1;
 	if (after_another)
 		an_earlier_start();
+	g_watch_trials = test_same(mode, "one-folder");
 	XMountSecondaryUtilityDrive();
+	g_watch_trials = false;
 	if (after_another)
 		the_menu_copy(keep);
 	TEST_CHECK("XMountSecondaryUtilityDrive", "returns, and has the copies' folders for itself",

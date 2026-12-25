@@ -4,6 +4,7 @@
 #define PORT_RUNTIME_SAVE_FILES_H
 
 #define PORT_PATH_SIZE 1024
+#define PORT_SAVE_SIDE ".port-new-"
 #define PORT_SAVE_PATH_SIZE (PORT_PATH_SIZE + 32)
 
 struct port_file
@@ -23,7 +24,7 @@ struct port_file
 	int no_wait;     /* and how many flushes no write waits for (PORT_FLUSH_NO_WAIT) */
 	char *side_target; /* set only while a side file claims this name */
 	char *save_target; /* final path, also for a save written in place */
-	enum { PORT_WAS_WHOLE, PORT_WAS_NOTHING, PORT_WAS_ABSENT } before; /* what was there before one written in place */
+	enum { PORT_WAS_WHOLE, PORT_WAS_WAITING, PORT_WAS_NOTHING, PORT_WAS_ABSENT } before; /* what was there before one written in place */
 	int may_have_room; /* the room kept for a full disk is for this file */
 	char *gathered;  /* what one written in place is to hold, until its close; NULL without */
 	off_t gathered_size; /* stays positive until close if the lock was made */

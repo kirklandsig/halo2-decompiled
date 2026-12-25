@@ -41,6 +41,18 @@ def run(cmd):
     return done.stdout
 
 
+def cache_flags(probe, settings):
+    """Each cache reads the worker's flag directly as well as through the common wait."""
+    for source, flag in (("cache_copy_requests", "s_cache_copy_globals::done"),
+                         ("geometry_cache_blocks", "s_cache_block::done"),
+                         ("animation_cache", "s_animation_cache_load::done"),
+                         ("texture_cache_bitmaps", "s_texture_cache_entry::resident")):
+        check = OUT / (source + ".cpp")
+        check.write_text('#include "src/%s.cpp"\nstatic_assert(__is_volatile(decltype(%s)), "plain completion flag");\n'
+                         % (source, flag))
+        run(probe.command(settings, str(check), OUT) + ["-I."])
+
+
 def main():
     argparse.ArgumentParser(description=__doc__.split("\n")[0]).parse_args()
     os.chdir(ROOT)
@@ -49,6 +61,8 @@ def main():
     tool = load("link_arm", HERE + "/link_arm.py").tool
     _, cc, link, start = answers.KINDS["arm64-32"]
     settings = probe.settings(target="arm64-32", cc="cdecl")
+
+    cache_flags(probe, settings)
 
     def linkable(obj):
         """a copy with ~ for @ in the names, which a linker takes for a version, and the functions that run before main

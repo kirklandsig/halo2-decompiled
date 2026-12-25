@@ -277,8 +277,9 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `
 - **The game copies its maps ahead by itself** while the menus and the levels are shown, one step for each picture.
   That kept a console's disc busy; a PC's disk stands idle most of that time. So in the menus the port asks for the
   next piece of a map, 1 MB, as soon as the last one is there, and the loading screen holds the copy up no longer
-  between two pictures (`map_copy_advance_for_picture` in `src/loading.cpp`). In a level, and for each step that is no
-  piece of a map, the pace is the original's; so a copy that failed is tried again no sooner than there.
+  between two pictures (`map_copy_advance_for_picture` in `src/loading.cpp`). The loading screen sleeps until the
+  file thread finishes a piece or the next picture is due. In a level, and for each step that is no piece of a map,
+  the pace is the original's, so a copy that failed is tried again no sooner than there.
 - **The copies go to the disk as they are written**, as on the console: a thread of the runtime's (`port_flusher` in
   `files.c`) flushes a file the game opened unbuffered, 4 MB and more at a time. The game has one thread for files,
   textures and sounds alike. It waits 0.15 s at most for such a flush, and not for the next four where that was too
@@ -297,7 +298,8 @@ game lists the profiles in one order on every system.
   on it is the save, and then to `NAME`. So a crash or a power cut leaves the save before or the new one, and once the
   game was told that a save is done, that one. A name another program holds is tried again for a second. Then the file
   is copied over the old one, and stays beside it until that is on the disk: a copy cut off is made again at the next
-  start. A new file that a virus scanner holds is tried for six seconds, and else takes its place at the next start.
+  start. If a virus scanner holds a new file for longer than six seconds, the game tries again when it next
+  opens the save or lists the saves. A completed save kept beside the old one survives a failed write in place.
 - **A new name.** The game makes a new save, deletes the old one, and only then writes the new one's file. The runtime
   keeps the old one, without its name (`savename.old-` and the new folder's number), until the new file is whole.
   After an end in between the old save has its name back at the next start.

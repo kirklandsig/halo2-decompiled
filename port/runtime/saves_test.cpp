@@ -1153,6 +1153,17 @@ static void ended_between_its_steps()
 	make_file(g_campaign_host, "cut", 3);
 	TEST_CHECK("XCreateSaveGame", "a save cut while it was written in place is whole again", open_save(OPEN_EXISTING) &&
 		!left_over() && campaign_is(g_number));
+	/* The held name now accepts writes, but the disk loses them at flush. */
+	make_file(beside(g_campaign_host, ".port-whole"), older, sizeof(older));
+	make_file(g_campaign_host, "cut", 3);
+	watch();
+	g_room = 0;
+	g_refuse_name = -1;
+	g_fail_flush = true;
+	const bool written = save_campaign(g_number + 1);
+	unwatch();
+	TEST_CHECK("CloseHandle", "a failed write in place leaves the waiting save intact",
+		written && campaign_is(g_number) && !left_over());
 	make_file(beside(g_campaign_host, ".port-whole"), older, sizeof(older));
 	watch();
 	g_room = 0;
@@ -1346,12 +1357,20 @@ static void scanner()
 	good = save_campaign(++number) && good;
 	TEST_CHECK("CloseHandle", "the new file held for three seconds: the save is there", good && campaign_is(number) && !left_over());
 
+	g_scanned_until = seconds_now() + 3600;
+	good = save_campaign(++number);
+	g_scanned_until = 0;
+	TEST_CHECK("CreateFileA", "released after close, the new save can be read without restarting",
+		good && campaign_is(number) && !left_over());
+
 	good = save_held_for_good(++number) && campaign_is(number - 1);
 	TEST_CHECK("CloseHandle", "held for good: the save before is there, and the new one beside it", good);
-	TEST_CHECK("XFindFirstSaveGame", "at the next start the new one takes its place", list() == 1 && campaign_is(number) && !left_over());
+	host_age(g_campaign_host, 1000000000);
+	host_age(beside(g_campaign_host, ".port-new-00000abc"), 1000000000);
+	TEST_CHECK("XFindFirstSaveGame", "at the next start the new one wins even in the same clock tick", list() == 1 && campaign_is(number) && !left_over());
 
 	good = save_held_for_good(++number);
-	host_age(beside(g_campaign_host, ".port-new-00000abc"), 1000000000);
+	host_age(beside(g_campaign_host, ".port-new-00000abc"), 900000000);
 	TEST_CHECK("XFindFirstSaveGame", "one older than the save there does not", good && list() == 1 && campaign_is(number - 1));
 	HOST_UNLINK(__real_)(beside(g_campaign_host, ".port-new-00000abc"));
 
@@ -1524,8 +1543,53 @@ static void strange_dates()
 }
 #endif
 
+/* A rename interrupted before the new file was written. */
+static void retry_name()
+{
+	char host[1100];
+	CreateDirectoryA("u:\\00000001", NULL);
+	port_host_path("u:\\00000001\\profile", host, sizeof(host));
+	make_file(host, "words", 5);
+	port_host_path("u:\\00000001\\savename.old-00000002", host, sizeof(host));
+	make_file(host, g_name, sizeof(g_name));
+	g_refuse_name = 1;
+	const bool hidden = list() == 0;
+	unwatch();
+	TEST_CHECK("XFindFirstSaveGame", "a scanner lets go of an interrupted rename after the first search",
+		hidden && list() == 1);
+	XDeleteSaveGame("u:\\", g_name);
+}
+
+/* A first profile whose signed file never got its final name. */
+static void waiting_profile()
+{
+	char host[1100];
+	CreateDirectoryA("u:\\00000001", NULL);
+	port_host_path("u:\\00000001\\savename.port", host, sizeof(host));
+	make_file(host, g_name, sizeof(g_name));
+	port_host_path("u:\\00000001\\profile", host, sizeof(host));
+	make_file(host, "", 0);
+	fill(7, PROFILE);
+	sign(g_data, PROFILE, g_data + PROFILE);
+	make_file(beside(host, ".port-new-00000abc"), g_data, PROFILE + MARK);
+#ifdef __ELF__
+	port_host_path("u:\\00000001", host, sizeof(host));
+	host_age(host, 1000000000);
+#else
+	Sleep(PAST_MAKING_MS);
+#endif
+	g_scanned_until = seconds_now() + 3600;
+	port_saves_start();
+	g_scanned_until = 0;
+	TEST_CHECK("XFindFirstSaveGame", "a first profile waiting beside an empty file survives cleanup",
+		list() == 1 && read_back("u:\\00000001\\profile", PROFILE) == 7);
+	XDeleteSaveGame("u:\\", g_name);
+}
+
 static void broken()
 {
+	retry_name();
+	waiting_profile();
 	strange_neighbours();
 	lost_names();
 	half_made_saves();

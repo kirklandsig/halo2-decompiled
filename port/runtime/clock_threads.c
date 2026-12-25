@@ -465,6 +465,27 @@ static int port_wait_late(pthread_cond_t *changed, pthread_mutex_t *lock, const 
 	return 0;
 }
 
+/* One loading screen, one worker. Check the flag under the lock so that
+   the end of a piece cannot pass between the check and the wait. */
+static pthread_mutex_t port_copy_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t port_copy_changed = PTHREAD_COND_INITIALIZER;
+
+void port_copy_wait(const volatile unsigned char *done, unsigned int milliseconds)
+{
+	struct timespec until = port_monotonic_deadline(milliseconds);
+	pthread_mutex_lock(&port_copy_lock);
+	if (!__atomic_load_n(done, __ATOMIC_ACQUIRE))
+		port_wait_late(&port_copy_changed, &port_copy_lock, &until);
+	pthread_mutex_unlock(&port_copy_lock);
+}
+
+void port_copy_finished(void)
+{
+	pthread_mutex_lock(&port_copy_lock);
+	pthread_cond_signal(&port_copy_changed);
+	pthread_mutex_unlock(&port_copy_lock);
+}
+
 /* takes one of the semaphore's count */
 static void port_wait_semaphore(struct port_semaphore *semaphore, const struct timespec *deadline)
 {

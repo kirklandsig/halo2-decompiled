@@ -116,6 +116,8 @@ int *__cdecl _errno(void);
 /* the test's settings and the count it reads (host_layer_test.c) */
 int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
 const char *port_strict_disk;
+int port_strict_shared;
+uint64_t port_strict_time;
 int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full, port_strict_let;
 int port_strict_stopped, port_strict_window, port_strict_lines, port_strict_language, port_strict_lacked;
 volatile int port_strict_selecting;
@@ -260,9 +262,26 @@ int __stdcall port_strict_GetVolumeInformationByHandleW(void *file, unsigned sho
 	return good;
 }
 
+void __stdcall port_strict_AcquireSRWLockShared(void **lock)
+{
+	AcquireSRWLockShared(lock);
+	__atomic_add_fetch(&port_strict_shared, 1, __ATOMIC_RELAXED);
+}
+
 int __stdcall port_strict_GetDiskFreeSpaceExW(const unsigned short *path, uint64_t *available, uint64_t *total,
 	uint64_t *free_bytes)
 {
+	/* A share needs the last backslash. Never go to the network. */
+	if (path[0] == '\\' && path[1] == '\\' && path[2] != '?')
+	{
+		int length = 2;
+		while (path[length])
+			length++;
+		if (path[length - 1] != '\\')
+			return strict_refuse(123);
+		*available = *total = *free_bytes = 1024;
+		return 1;
+	}
 	return strict_name(path, 260) && GetDiskFreeSpaceExW(path, available, total, free_bytes);
 }
 
@@ -465,18 +484,27 @@ static int __stdcall strict_box(void *owner, const unsigned short *text, const u
 	return 1;
 }
 
+static void (__stdcall *strict_clock)(uint64_t *);
+static void __stdcall strict_time(uint64_t *units)
+{
+	if (port_strict_time)
+		*units = port_strict_time;
+	else
+		strict_clock(units);
+}
+
+int __cdecl strcmp(const char *, const char *);
+
 void *__stdcall port_strict_GetProcAddress(void *library, const char *name)
 {
-	static const char later[] = "GetSystemTimePreciseAsFileTime", box[] = "MessageBoxW";
-	int i = 0;
-	while (box[i] && box[i] == name[i])
-		i++;
-	if (!box[i] && !name[i])
+	if (strcmp(name, "MessageBoxW") == 0)
 		return (void *)strict_box;
-	i = 0;
-	while (later[i] && later[i] == name[i])
-		i++;
-	if (later[i] || name[i])
+	if (strcmp(name, "GetSystemTimeAsFileTime") == 0)
+	{
+		strict_clock = GetProcAddress(library, name);
+		return (void *)strict_time;
+	}
+	if (strcmp(name, "GetSystemTimePreciseAsFileTime") != 0)
 		return GetProcAddress(library, name);
 	port_strict_lacked++;
 	strict_refuse(127);

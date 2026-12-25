@@ -33,8 +33,7 @@
 
 #include "runtime.h"
 #include "monotonic.h"
-
-#define PORT_PATH_SIZE 1024
+#include "save_files.h"
 
 #define PORT_SAVE_NAME_FILE "savename.port"
 #define PORT_SAVE_NAME_LENGTH (sizeof(((XGAME_FIND_DATA *)0)->szSaveGameName) / sizeof(WCHAR))
@@ -122,7 +121,7 @@ enum port_save_entry { PORT_SAVE_ENTRY_NONE, PORT_SAVE_ENTRY_CAMPAIGN, PORT_SAVE
 
 static enum port_save_entry port_save_entry_of(const char *name)
 {
-	if (name[0] == '.' || strncmp(name, "savename.", 9) == 0 || strstr(name, ".port-new-") ||
+	if (name[0] == '.' || strncmp(name, "savename.", 9) == 0 ||
 		strncmp(name, PORT_SAVE_PICTURE_FILE, sizeof(PORT_SAVE_PICTURE_FILE) - 1) == 0)
 		return PORT_SAVE_ENTRY_NONE;
 	return strncmp(name, PORT_SAVE_CAMPAIGN_FILE, sizeof(PORT_SAVE_CAMPAIGN_FILE) - 1) == 0 ? PORT_SAVE_ENTRY_CAMPAIGN :
@@ -219,7 +218,11 @@ static int port_save_has_files(const char *folder)
 		if (kind == PORT_SAVE_ENTRY_NONE)
 			continue;
 		snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name);
-		if (stat(path, &status) != 0)
+		/* A first profile may still be waiting beside its empty file.
+		   A campaign alone can be a copy made during a rename. */
+		if (strstr(entry->d_name, PORT_SAVE_SIDE))
+			found = kind == PORT_SAVE_ENTRY_OWN && port_save_file_whole(path);
+		else if (stat(path, &status) != 0)
 			found = 1;
 		else if (!S_ISREG(status.st_mode))
 			continue;
@@ -457,7 +460,7 @@ static int port_save_state(const char *folder)
 	{
 		char path[PORT_PATH_SIZE + 320];
 		struct stat status;
-		if (port_save_entry_of(entry->d_name) != PORT_SAVE_ENTRY_OWN)
+		if (port_save_entry_of(entry->d_name) != PORT_SAVE_ENTRY_OWN || strstr(entry->d_name, PORT_SAVE_SIDE))
 			continue;
 		snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name);
 		if (port_save_file_whole(path))
@@ -586,7 +589,7 @@ void port_save_file_done(const char *host_path)
 }
 
 /* one save an ended program left without its name: MARK is its name file */
-static void port_save_put_right_one(const char *host_root, const char *folder, const char *mark)
+static int port_save_put_right_one(const char *host_root, const char *folder, const char *mark)
 {
 	const char *next_name = mark + sizeof(PORT_SAVE_OLD) - 1;
 	char next[PORT_PATH_SIZE + 64], from[PORT_PATH_SIZE + 128], to[PORT_PATH_SIZE + 96];
@@ -594,26 +597,27 @@ static void port_save_put_right_one(const char *host_root, const char *folder, c
 	if (strcmp(next_name, PORT_SAVE_NO_NEXT) == 0)
 	{
 		port_save_remove(folder, mark);
-		return;
+		return 1;
 	}
 	port_save_settle(next); /* (its file may still have the name it was written under) */
 	if (port_save_state(next) == 2)
 	{
 		port_save_remove(folder, mark);
-		return;
+		return 1;
 	}
 	if (!port_save_has_files(folder))
 	{
 		/* it was on its way out, and both are gone */
 		port_save_remove(folder, mark);
-		return;
+		return 1;
 	}
 	snprintf(from, sizeof(from), "%s/%s", folder, mark);
 	snprintf(to, sizeof(to), "%s/%s", folder, PORT_SAVE_NAME_FILE);
 	if (rename(from, to) != 0)
-		return;
+		return 0;
 	port_save_folder_flush(folder);
 	port_save_remove(next, PORT_SAVE_NAME_FILE);
+	return 1;
 }
 
 /* before the first save call of a root does its work, under the lock. Where
@@ -650,8 +654,8 @@ static void port_save_put_right(const char *host_root)
 			continue;
 		if (port_save_folder == -1 && (stat(folder, &status) != 0 || port_save_change_apart(&status) < PORT_SAVE_PAIR_MS))
 			all = 0;
-		else
-			port_save_put_right_one(host_root, folder, mark);
+		else if (!port_save_put_right_one(host_root, folder, mark))
+			all = 0;
 	}
 	closedir(directory);
 	if (all)
@@ -675,10 +679,8 @@ static int port_save_name_write(const char *folder, const WCHAR *name)
 	written = write(file, name, (size_t)bytes);
 	if (written != bytes)
 		fault = written < 0 ? errno : ENOSPC; /* room for a part of it alone */
-	/* (EINVAL is a file system that has no flush; EBADF is all that the
-	   Windows C library says of any failure of it) */
-	else if (fsync(file) != 0 && errno != EINVAL && errno != EBADF)
-		fault = errno;
+	else
+		fault = port_file_flush(file);
 	if (close(file) != 0 && !fault)
 		fault = errno;
 	if (!fault)
@@ -856,6 +858,10 @@ static int port_save_is_bare(const char *folder)
 		snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name);
 		bare = entry->d_name[0] != '.' && strncmp(entry->d_name, PORT_SAVE_OLD, sizeof(PORT_SAVE_OLD) - 1) != 0 &&
 			lstat(path, &status) == 0 && S_ISREG(status.st_mode);
+		/* A scanner can still deny the read that checks the signature.
+		   Only remove an empty side file with an unfinished profile. */
+		if (bare && port_save_entry_of(entry->d_name) == PORT_SAVE_ENTRY_OWN && strstr(entry->d_name, PORT_SAVE_SIDE))
+			bare = !port_file_has_bytes(path);
 		errno = 0;
 	}
 	if (errno)

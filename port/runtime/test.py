@@ -169,8 +169,10 @@ LINUX_TEST_STATUS = {**output_checks.DRIVES_STATUS, **output_checks.PLACES_STATU
 # the system's calls that a test puts its own in place of, by the linker's --wrap
 LINUX_TEST_WRAPS = {"places_test.cpp": ["personality"], "player_test.cpp": ["getpeername", "getpwuid_r"],
                     "log_test.cpp": ["ftruncate64"],
+                    "drives_test.cpp": ["unlink", "port_player_say_end"],
+                    "settings_file_test.cpp": ["fsync", "close", "ftruncate64"],
                     # (the clock's name with 32 and with 64 bits)
-                    "files_test.cpp": ["fsync", "ftruncate64", "opendir", "__clock_gettime64", "clock_gettime"],
+                    "files_test.cpp": ["write", "readdir64", "fsync", "ftruncate64", "opendir", "__clock_gettime64", "clock_gettime"],
                     "gamepad_kinds_test.cpp": ["dlopen", "dl_iterate_phdr"], "saves_test.cpp": saves_test.LINUX_WRAPS}
 
 

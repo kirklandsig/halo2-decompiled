@@ -133,7 +133,8 @@ void port_file_close(void *object)
 		int e = file->gathered && !file->failed ? port_save_gathered_out(file) : 0;
 		if (!e && file->is_save_write && !file->failed)
 			e = port_file_flush(file->descriptor);
-		if ((e || file->failed) && file->save_target && !file->side_target && file->before != PORT_WAS_WHOLE)
+		if ((e || file->failed) && file->save_target && !file->side_target &&
+			(file->before == PORT_WAS_NOTHING || file->before == PORT_WAS_ABSENT))
 			(void)!ftruncate(file->descriptor, 0);
 		/* a disk on a network may say only now that a write failed */
 		if (close(file->descriptor) != 0 && !e)
@@ -213,15 +214,17 @@ static pthread_mutex_t port_flusher_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t port_flusher_asked = PTHREAD_COND_INITIALIZER, port_flusher_done = PTHREAD_COND_INITIALIZER;
 static struct port_file *port_flusher_file; /* the file it flushes, held by its handle, or NULL */
 static HANDLE port_flusher_handle;
+static int port_flusher_discard; /* a write of this copy already failed */
 static int port_flusher_state; /* 0 not begun, 1 runs, -1 the host gave no thread */
 
 /* a flush of an unbuffered file failed. The game does not ask how a flush
    went. On the console the write of the lost piece would have failed; here the
    next write does (port_WriteFile), so the game copies the map again. */
-static void port_flush_failed(struct port_file *file, int e)
+static void port_flush_failed(struct port_file *file, int e, int beside)
 {
 	pthread_mutex_lock(&port_flusher_lock);
-	file->owed = e;
+	if (!beside || !port_flusher_discard)
+		file->owed = e;
 	pthread_mutex_unlock(&port_flusher_lock);
 	port_drive_fault(file->drive, e, PORT_DRIVE_WRITE);
 }
@@ -243,7 +246,7 @@ static void *port_flusher(void *unused)
 		pthread_mutex_unlock(&port_flusher_lock);
 		e = port_file_flush(file->beside);
 		if (e)
-			port_flush_failed(file, e);
+			port_flush_failed(file, e, 1);
 		/* first, so that a file closed after the wait for this is closed at
 		   once: Windows deletes no open one */
 		port_handle_drop(handle);
@@ -297,6 +300,7 @@ static void port_behind_add(HANDLE handle, struct port_file *file, DWORD size)
 		file->behind = 0;
 		port_flusher_file = file;
 		port_flusher_handle = handle;
+		port_flusher_discard = 0;
 		pthread_cond_signal(&port_flusher_asked);
 		if (file->no_wait)
 			file->no_wait--;
@@ -318,7 +322,7 @@ static void port_behind_add(HANDLE handle, struct port_file *file, DWORD size)
 	{
 		const int e = port_file_flush(file->descriptor);
 		if (e)
-			port_flush_failed(file, e);
+			port_flush_failed(file, e, 0);
 	}
 }
 
@@ -440,9 +444,6 @@ static int port_open_descriptor(struct port_file *file, const char *host_path, i
 	{
 		const int read_only = newest[0] && (open_flags & (O_RDONLY | O_WRONLY | O_RDWR | O_TRUNC)) == O_RDONLY;
 		descriptor = open(read_only ? newest : host_path, open_flags | O_CLOEXEC, 0666);
-		/* An in-place write supersedes any complete replacement. */
-		if (descriptor >= 0 && !read_only && newest[0] && strcmp(newest, host_path) != 0)
-			unlink(newest);
 	}
 	/* a directory is not a file the game can open */
 	if (descriptor >= 0 && fstat(descriptor, &status) == 0 && S_ISDIR(status.st_mode))
@@ -466,8 +467,8 @@ static int port_open_descriptor(struct port_file *file, const char *host_path, i
 	if (file->copy_length && (open_flags & O_RDWR))
 		port_copy_promise(file);
 	if (file->save_target && !file->side_target && file->before != PORT_WAS_ABSENT &&
-		!(open_flags & O_TRUNC) && strcmp(newest, host_path) == 0)
-		port_save_gather(file, host_path);
+		!(open_flags & O_TRUNC))
+		port_save_gather(file, newest);
 	return 0;
 }
 
@@ -566,6 +567,16 @@ BOOL WINAPI port_ReadFile(HANDLE handle, void *buffer, DWORD size, DWORD *bytes_
 /* a write failed, with errno's reason: the player is told, and so is the game */
 static BOOL port_write_fails(struct port_file *file)
 {
+	if (file->unbuffered)
+	{
+		/* The game abandons this copy. Its flush may still be running
+		   when the next copy starts in the same slot. */
+		pthread_mutex_lock(&port_flusher_lock);
+		file->owed = 0;
+		if (port_flusher_file == file)
+			port_flusher_discard = 1;
+		pthread_mutex_unlock(&port_flusher_lock);
+	}
 	port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
 	port_set_error(port_error_from_errno(errno, 1));
 	return FALSE;
@@ -794,7 +805,7 @@ void WINAPI port_FlushFileBuffers(HANDLE handle)
 		{
 			__atomic_store_n(&file->failed, 1, __ATOMIC_RELAXED);
 			if (file->unbuffered)
-				port_flush_failed(file, e);
+				port_flush_failed(file, e, 0);
 			else
 				port_drive_fault(file->drive, e, PORT_DRIVE_WRITE);
 		}

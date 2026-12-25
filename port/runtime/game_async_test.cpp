@@ -60,6 +60,12 @@ static long __stdcall gate_task(s_async_task *task)
 	return 1;
 }
 
+static long __stdcall slow_piece(s_async_task *task)
+{
+	Sleep(30);
+	return 1;
+}
+
 static long g_order[8];
 static long volatile g_order_count;
 static long __stdcall record_task(s_async_task *task)
@@ -106,6 +112,17 @@ static void one_task()
 	TEST_CHECK("async.cpp", "a task runs and sets its done flag (async_wait_until_done waits for it)", done && g_runs == 1);
 	TEST_CHECK("async.cpp", "on the worker thread, not the caller's", g_worker_thread != 0 && g_worker_thread != g_main_thread);
 	TEST_CHECK("async.cpp", "the task id is the node's index under a counter", (id & 0xff) < 150 && (id >> 8) == 0);
+
+	/* The loading screen can wake for either the picture or the disk. */
+	done = false;
+	DWORD from = GetTickCount();
+	port_copy_wait(&done, 5);
+	TEST_CHECK("async.cpp", "the next picture is due before the disk is ready", !done && GetTickCount() - from >= 4);
+	queue(0, slow_piece, 0, 1, &done);
+	from = GetTickCount();
+	port_copy_wait(&done, 2000);
+	TEST_CHECK("async.cpp", "the disk wakes the loading screen at once", done && GetTickCount() - from < 1500);
+	wait_done(&done);
 
 	/* a task that takes several passes (the callback returns 0 until done) */
 	done = false;
