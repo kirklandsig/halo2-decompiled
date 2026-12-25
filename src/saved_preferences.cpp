@@ -2,6 +2,8 @@
 /* The console loads signed preferences from z:\preferences.dat at startup.
    Changes to the current settings are written asynchronously from a separate copy. */
 
+#include "string_handles.h"
+#include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include "async.h"
 #include "saved_preferences.h"
@@ -61,12 +63,12 @@ long __stdcall global_preferences_get_game_variant(byte *buffer)
 		{
 			s_preferences_name_table *table = (s_preferences_name_table *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
 			if (table->entries->string_index != NONE)
-				localized_text_copy(table->entries->string_index, 0xe000780, name);
+				localized_text_copy(table->entries->string_index, _variant_default_name_slayer, name);
 		}
 		s_game_variant &result = defaults.value;
 		wcsncpy(result.name, name, 0x1f);
 		result.name[0x1f] = 0;
-		result.engine_type = 2;
+		result.engine_type = _match_engine_slayer;
 		result.preset_text_index = -1;
 		result.rule_flags &= ~1;
 		result.rule_flags = (result.rule_flags & 0xffff8f9b) | 0xf9a;

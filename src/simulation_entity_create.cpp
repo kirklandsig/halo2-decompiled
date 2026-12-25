@@ -3,6 +3,8 @@
    network game, marks their changes and sends events about them. Two helpers for objects are here too:
    waking an object, and getting its position in the world. */
 
+#include "object_kinds.h"
+#include "simulation_types.h"
 #include "base_definitions.h"
 #include "player_datum.h"
 #include "globals.h"
@@ -267,17 +269,17 @@ long simulation_entity_type_from_definition(long tag_index, bool flag)
     long result = NONE;
     switch (definition->kind)
     {
-    case 0: result = 9; break;
-    case 2:
-        if (flag) result = 14;
+    case _object_kind_biped: result = _simulation_entity_unit; break;
+    case _object_kind_weapon:
+        if (flag) result = _simulation_entity_weapon;
         break;
-    case 1: result = flag ? 12 : 15; break;
-    case 3: result = 10; break;
-    case 4: result = 10; break;
-    case 5: result = 13; break;
-    case 7: result = 16; break;
-    case 8: result = 16; break;
-    case 6:
+    case _object_kind_vehicle: result = flag ? _simulation_entity_vehicle : _simulation_entity_turret; break;
+    case _object_kind_equipment: result = _simulation_entity_item; break;
+    case _object_kind_garbage: result = _simulation_entity_item; break;
+    case _object_kind_projectile: result = _simulation_entity_projectile; break;
+    case _object_kind_machine: result = _simulation_entity_device; break;
+    case _object_kind_control: result = _simulation_entity_device; break;
+    case _object_kind_scenery:
         if (definition->model_index != NONE)
         {
             s_entity_model_ab *model = (s_entity_model_ab *)g_tag_instances[definition->model_index & 0xffff].bytes;
@@ -286,11 +288,11 @@ long simulation_entity_type_from_definition(long tag_index, bool flag)
         }
         break;
 
-    case 9: break;
-    case 10: break;
-    case 11:
+    case _object_kind_light_fixture: break;
+    case _object_kind_sound_scenery: break;
+    case _object_kind_crate:
 model_kind:
-        result = 11;
+        result = _simulation_entity_generic;
         break;
     }
     return result;

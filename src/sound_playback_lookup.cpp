@@ -3,13 +3,11 @@
    two bits select the sound itself (0), the globals (1), the scenario (2) or no settings (3).
    For the globals and scenario, the low 30 bits index the entry found by label. */
 
+#include "tag_groups.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "sound_playback_lookup.h"
 #include "sound_permutation_selection.h"
-
-/* the group tag 'snd!' */
-#define SOUND_TAG 0x736e6421
 
 struct s_tag_instance_view
 {
@@ -101,7 +99,7 @@ static __forceinline s_default_platform_playback *sound_lookup_default_platform_
 {
 	s_default_platform_playback *result = NULL;
 
-	if (tag_index != NONE && tag_instances()[(short)tag_index].group_tag == SOUND_TAG)
+	if (tag_index != NONE && tag_instances()[(short)tag_index].group_tag == _tag_code_sound)
 	{
 		s_sound_platform_playback_tag_view *definition = (s_sound_platform_playback_tag_view *)tag_get_data(tag_index);
 
@@ -215,7 +213,7 @@ void *sound_get_platform_playback(long tag_index, long handle)
 		switch ((dword)handle >> 30)
 		{
 		case 0:
-			if (tag_instances()[(short)tag_index].group_tag == SOUND_TAG)
+			if (tag_instances()[(short)tag_index].group_tag == _tag_code_sound)
 			{
 				result = sound_definition_get_platform_playback((s_sound_platform_tag_view *)tag_get_data(tag_index));
 			}

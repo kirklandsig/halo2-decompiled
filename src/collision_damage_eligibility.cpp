@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Decides whether a collision may do damage: a biped in a melee lunge neither takes nor causes any. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
@@ -33,7 +34,7 @@ static inline bool object_is_lunging_biped(long object_index)
 	s_collision_damage_object_header *header = collision_damage_object_header_get(object_index);
 	bool result = false;
 
-	if (((1 << header->type) & 1) && header->object->physics_mode == 6)
+	if (((1 << header->type) & k_object_biped_flag) && header->object->physics_mode == 6)
 	{
 		result = true;
 	}
@@ -47,7 +48,7 @@ long collision_damage_object_is_eligible(long object_index)
 {
 	bool is_lunging = false;
 	s_collision_damage_object_header *header = collision_damage_object_header_get(object_index);
-	if (((1 << header->type) & 1) && header->object->physics_mode == 6)
+	if (((1 << header->type) & k_object_biped_flag) && header->object->physics_mode == 6)
 		is_lunging = true;
 	return !is_lunging;
 }

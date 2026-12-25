@@ -1,5 +1,6 @@
 // Draws one particle as a sprite: a quad with an animated bitmap.
 
+#include "angles.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include <stddef.h>
@@ -202,7 +203,7 @@ void __stdcall particle_on_sprite_draw(s_draw_sprite_seed const *seed,s_particle
 		real x1=(1.0f-x)*width, y1=(1.0f-y)*aspect_y;
 		geometry.values[0]=x0; geometry.values[1]=y0; geometry.values[2]=x1-x0; geometry.values[3]=y1-y0;
 	}
-	if(definition->flags&0x2000) angle+=1.5707963705062866f;
+	if(definition->flags&0x2000) angle+=k_half_pi;
 	effect_sprite_draw_quad(position,direction,particle_evaluate_scalar_property(&definition->size,values->values)*scale,
 		angle,packed,blend,uv_a.values,uv_b.values,geometry.values);
 }

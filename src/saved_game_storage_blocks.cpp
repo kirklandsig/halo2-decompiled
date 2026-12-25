@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* The interface reports save sizes and free space in 16 KB blocks on the saved game drive. */
 
+#include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include "input_gamepads.h"
 #include <xtl.h>
@@ -15,20 +16,20 @@ long saved_game_file_type_from_variant(s_game_variant *variant)
 {
 	switch (variant->engine_type)
 	{
-	case 1:
-		return 7;
-	case 9:
-		return 8;
-	case 2:
-		return 1;
-	case 3:
-		return 4;
-	case 4:
-		return 2;
-	case 8:
-		return 9;
-	case 7:
-		return 5;
+	case _match_engine_capture_the_flag:
+		return _saved_game_type_capture_the_flag;
+	case _match_engine_assault:
+		return _saved_game_type_assault;
+	case _match_engine_slayer:
+		return _saved_game_type_slayer;
+	case _match_engine_oddball:
+		return _saved_game_type_oddball;
+	case _match_engine_king_of_the_hill:
+		return _saved_game_type_king_of_the_hill;
+	case _match_engine_territories:
+		return _saved_game_type_territories;
+	case _match_engine_juggernaut:
+		return _saved_game_type_juggernaut;
 	default:
 		__assume(0);
 	}
@@ -81,7 +82,7 @@ long saved_game_file_type_size_in_blocks(long type)
 
 	if (type)
 	{
-		size = type > 9 ? 0x15cb8 : 0x130;
+		size = type > k_saved_game_file_last_variant_type ? 0x15cb8 : 0x130;
 	}
 	else
 	{

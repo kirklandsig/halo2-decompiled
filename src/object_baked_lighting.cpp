@@ -2,6 +2,7 @@
 /* Finds the lighting that the structure stores for objects placed by the scenario. Also holds small helpers
    for flags, bit vectors and angles. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_iterator.h"
@@ -208,7 +209,7 @@ void objects_match_baked_lighting(void)
 		s_object *object;
 		s_object_table_cursor iterator;
 	} state;
-	object_iterator_new(&state.iterator, 0, 0);
+	object_iterator_new(&state.iterator, k_object_iterator_all_types, 0);
 	while ((state.object = object_advance_walk(&state.iterator)) != 0)
 		object_match_baked_lighting(state.iterator.object_index);
 }

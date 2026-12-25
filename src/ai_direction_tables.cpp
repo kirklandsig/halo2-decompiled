@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Tables of sample directions around a forward axis (i), each with an offset to the side (j and k). They are
 // worked out once at start-up.
+#include "angles.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include <math.h>
@@ -23,9 +24,9 @@ real g_ai_outward_ring_angles[2] = { g_ai_inner_radial_angle, g_ai_outer_radial_
 // offset and the angle of each as a share of the largest one, and its place on the ring.
 real const g_ai_direction_offset_scale_table[9] = { 0.0f, 0.5f, 0.5f, 0.5f, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f };
 real const g_ai_direction_spread_scale_table[9] = { 0.0f, 0.3f, 0.3f, 0.3f, 0.3f, 1.0f, 1.0f, 1.0f, 1.0f };
-real const g_ai_cardinal_angle_table[9] = { 0.0f, 0.0f, 1.5707963705062866f, 3.1415927410125732f, 4.7123889923095703f, 0.0f, 1.5707963705062866f, 3.1415927410125732f, 4.7123889923095703f };
+real const g_ai_cardinal_angle_table[9] = { 0.0f, 0.0f, k_half_pi, 3.1415927410125732f, 4.7123889923095703f, 0.0f, k_half_pi, 3.1415927410125732f, 4.7123889923095703f };
 // the eight places on each outer ring, and the offsets of the two rings
-real const g_ai_octant_angle_table[8] = { 0.0f, 0.7853981852531433f, 1.5707963705062866f, 2.3561944961547852f, 3.1415927410125732f, 3.9269909858703613f, 4.7123889923095703f, 5.4977874755859375f };
+real const g_ai_octant_angle_table[8] = { 0.0f, k_quarter_pi, k_half_pi, 2.3561944961547852f, 3.1415927410125732f, 3.9269909858703613f, 4.7123889923095703f, 5.4977874755859375f };
 real const g_ai_octant_radius_table[2] = { 0.7f, 1.0f };
 s_ai_direction_sample g_ai_forward_direction_table[9];
 s_ai_direction_sample g_ai_radial_direction_table[8][2];

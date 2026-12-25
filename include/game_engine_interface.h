@@ -5,6 +5,7 @@
 #ifndef GAME_ENGINE_INTERFACE_H
 #define GAME_ENGINE_INTERFACE_H
 
+#include "simulation_types.h"
 #include "base_definitions.h"
 
 struct s_stats;
@@ -54,7 +55,7 @@ public:
 	virtual void on_round_state_changed(long) {} /* the round changes to a new state */
 	virtual long get_player_status_message(long, bool *) { return 0; } /* the engine's status message for a player, or NONE */
 	virtual bool can_delete_objective(long) { return false; } /* whether an objective item that lies around may be deleted */
-	virtual long get_simulation_entity_type() { return 0; } /* the type of the engine's simulation entity, or NONE */
+	virtual long get_simulation_entity_type() { return _simulation_entity_slayer_globals; } /* the type of the engine's simulation entity, or NONE */
 	virtual void on_authority_transfer() {} /* this machine takes over the game */
 	/* The entity definitions call three methods per group to initialize state, build an update and
 	   apply it on the client. The groups cover shared settings, the game mode

@@ -2,6 +2,7 @@
 /* Adds players to a running game, brings players back who left or whose map is reset, and moves the players
    when the game switches to another part of the level (a structure BSP). */
 
+#include "collision_flags.h"
 #include "base_definitions.h"
 #include "player_datum.h"
 #include "object_datum.h"
@@ -199,7 +200,7 @@ void players_relocate_after_bsp_load()
 			{
 				byte *marker = scenario->cutscene_flags + target_marker * 0x38;
 				point3f point = *(point3f *)(marker + 0x24);
-				while (collision_point_is_inside_solid(0x800005, (s_vehicle_ray const *)&point, NONE, NONE)) {}
+				while (collision_point_is_inside_solid(k_collision_level_geometry_mask, (s_vehicle_ray const *)&point, NONE, NONE)) {}
 				have_destination = true;
 				destination = point;
 			}
@@ -208,7 +209,7 @@ void players_relocate_after_bsp_load()
 			{
 				byte *marker = scenario->cutscene_flags + alternate_marker * 0x38;
 				point3f point = *(point3f *)(marker + 0x24);
-				while (collision_point_is_inside_solid(0x800005, (s_vehicle_ray const *)&point, NONE, NONE)) {}
+				while (collision_point_is_inside_solid(k_collision_level_geometry_mask, (s_vehicle_ray const *)&point, NONE, NONE)) {}
 				have_alternate = true;
 				alternate = point;
 				/* The alternate destination for vehicles is one unit above its flag. */
@@ -221,7 +222,7 @@ void players_relocate_after_bsp_load()
 				/* Without a target flag, regroup near the triggering player only if the center is clear. */
 				if (have_destination)
 					destination.z += radius;
-				else if (!collision_point_is_inside_solid(0x800005, (s_vehicle_ray const *)&center, NONE, NONE))
+				else if (!collision_point_is_inside_solid(k_collision_level_geometry_mask, (s_vehicle_ray const *)&center, NONE, NONE))
 				{
 					destination = center;
 					have_destination = true;

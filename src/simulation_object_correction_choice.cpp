@@ -3,6 +3,7 @@
    The file also has the destructor of the counted objects that the physics shapes are built on, one of which
    is needed here for a single test. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "bit_vector.h"
 #include "globals.h"
@@ -93,7 +94,7 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 	bool is_near = false;
 	point3f current;
 	object_get_world_position(object_index, &current);
-	bool type_one = (bool)(((dword)(1 << object->type) >> 1) & 1);
+	bool type_one = (bool)(((dword)(1 << object->type) >> _object_kind_vehicle) & 1);
 	if (position)
 	{
 		// The small error limit is 0.2 world units. Free-moving bipeds allow 0.8, or 1.5 with bit 27 set.

@@ -2,6 +2,7 @@
 /* Tests straight flight paths for obstacles. A blocked firing position also counts as reachable
    if the actor can reach a flight point linked to its area. */
 
+#include "collision_flags.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -33,7 +34,7 @@ bool path_is_flight_segment_clear(point3f const *origin, point3f const *target, 
     segment.i = target->x - origin->x;
     segment.j = target->y - origin->y;
     segment.k = target->z - origin->z;
-    if (collision_trace_line(0x1808c2d, origin, &segment, ignored_object_index, second_ignored_object_index,
+    if (collision_trace_line(k_collision_path_clearance_mask, origin, &segment, ignored_object_index, second_ignored_object_index,
         (s_collision_test_result *)&hit) && !(hit.hit_fraction >= 1.0f))
     {
         real offset_x = target->x - origin->x;

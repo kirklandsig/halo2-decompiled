@@ -2,6 +2,7 @@
 // Contact calculations use the motion of a point on a component's main body
 // and the material properties of the shape or entity it touches.
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -155,7 +156,7 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 	{
 		s_havok_component *component = havok_component_get(component_index);
 		long type = material_object_header_get(component->object_index)->type;
-		if (type == 0)
+		if (type == _object_kind_biped)
 		{
 			s_material_object *object = material_object_header_get(component->object_index)->object;
 			byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
@@ -166,7 +167,7 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 			*material = *selected;
 			return;
 		}
-		else if (type == 12)
+		else if (type == _object_kind_creature)
 		{
 			s_material_object *object = material_object_header_get(component->object_index)->object;
 			byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;

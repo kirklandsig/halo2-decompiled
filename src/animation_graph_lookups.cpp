@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The lookups of the animation graph tag: animations by name or by mode, weapon class and weapon type, their
    variants, frame events, data and streamed resources, and the node matrices of the graph's skeleton. */
+#include "string_handles.h"
 #include "render_model_tag.h"
 #include "orientations_storage.h"
 
@@ -507,10 +508,10 @@ void animation_graph_request_weapon_fallbacks(s_graph_tag *graph, long mode, lon
 	if (urgent || other)
 	{
 		animation_graph_request_weapon_type(graph, mode, weapon_class, weapon_type, urgent, other);
-		animation_graph_request_weapon_type(graph, mode, weapon_class, 0x30000d9, urgent, other);
-		animation_graph_request_weapon_type(graph, mode, 0x30000d9, weapon_type, urgent, other);
-		animation_graph_request_weapon_type(graph, mode, 0x30000d9, 0x30000d9, urgent, other);
-		animation_graph_request_weapon_type(graph, 0x30000d9, 0x30000d9, 0x30000d9, urgent, other);
+		animation_graph_request_weapon_type(graph, mode, weapon_class, _string_id_any, urgent, other);
+		animation_graph_request_weapon_type(graph, mode, _string_id_any, weapon_type, urgent, other);
+		animation_graph_request_weapon_type(graph, mode, _string_id_any, _string_id_any, urgent, other);
+		animation_graph_request_weapon_type(graph, _string_id_any, _string_id_any, _string_id_any, urgent, other);
 	}
 }
 
@@ -538,10 +539,10 @@ PRIVATE __forceinline void graph_kinds_resources_request(s_graph_tag *graph, lon
 	if (urgent || other)
 	{
 		graph_type_resources_request(graph, mode, weapon_class, weapon_type, urgent, other);
-		graph_type_resources_request(graph, mode, weapon_class, 0x30000d9, urgent, other);
-		graph_type_resources_request(graph, mode, 0x30000d9, weapon_type, urgent, other);
-		graph_type_resources_request(graph, mode, 0x30000d9, 0x30000d9, urgent, other);
-		graph_type_resources_request(graph, 0x30000d9, 0x30000d9, 0x30000d9, urgent, other);
+		graph_type_resources_request(graph, mode, weapon_class, _string_id_any, urgent, other);
+		graph_type_resources_request(graph, mode, _string_id_any, weapon_type, urgent, other);
+		graph_type_resources_request(graph, mode, _string_id_any, _string_id_any, urgent, other);
+		graph_type_resources_request(graph, _string_id_any, _string_id_any, _string_id_any, urgent, other);
 	}
 }
 
@@ -858,7 +859,7 @@ bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *i
 				entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, iterator->mode, 0x14);
 				break;
 			case 1:
-				entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, 0x30000d9, 0x14);
+				entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, _string_id_any, 0x14);
 				break;
 			}
 			if (!entry)
@@ -927,7 +928,7 @@ bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator 
 				mode_entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, iterator->mode, 0x14);
 				if (mode_entry)
 				{
-					result = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&mode_entry->child_count, 0x30000d9, 0x14);
+					result = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&mode_entry->child_count, _string_id_any, 0x14);
 				}
 				entry = result;
 				break;
@@ -936,7 +937,7 @@ bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator 
 			{
 				s_graph_mode_entry *result = NULL;
 
-				mode_entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, 0x30000d9, 0x14);
+				mode_entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, _string_id_any, 0x14);
 				if (mode_entry)
 				{
 					result = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&mode_entry->child_count, iterator->weapon_class, 0x14);
@@ -948,10 +949,10 @@ bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator 
 			{
 				s_graph_mode_entry *result = NULL;
 
-				mode_entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, 0x30000d9, 0x14);
+				mode_entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, _string_id_any, 0x14);
 				if (mode_entry)
 				{
-					result = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&mode_entry->child_count, 0x30000d9, 0x14);
+					result = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&mode_entry->child_count, _string_id_any, 0x14);
 				}
 				entry = result;
 				break;

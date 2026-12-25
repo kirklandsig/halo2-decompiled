@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Tells whether a player is walking, for the code that turns the facing of the player to the movement. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "player_on_foot.h"
@@ -40,7 +41,7 @@ byte player_is_walking(long player_index)
 	if (player->unit_index != NONE)
 	{
 		s_unit_motion_header *header = (s_unit_motion_header *)g_object_headers->data + (player->unit_index & 0xffff);
-		if ((1 << header->type) & 1)
+		if ((1 << header->type) & k_object_biped_flag)
 		{
 			s_unit_motion_state *unit = header->unit;
 			result = unit->parent_index == NONE && unit->state == 1 && !biped_is_airborne(player->unit_index);

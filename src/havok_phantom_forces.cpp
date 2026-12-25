@@ -1,6 +1,8 @@
 // Phantom shapes change the velocity and orientation of overlapping bodies according to their
 // physics model rules. The component tracks activity and uses the largest ratio of speed to
 // speed limit across active responses as the target for its stored ratio.
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "object_tag_definitions.h"
 #include "base_definitions.h"
 #include "model_tag.h"
@@ -134,8 +136,8 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
      if (!pair_active) continue;
      vector3f velocity_change = *g_real_math_zero_vector3d;
      long object_type = (g_object_headers->data + (other->object_index & 0xffff) * 12)[3];
-     if ((1 << object_type) & 1) biped_mark_external_force(other->object_index);
-     else if ((1 << object_type) & 0x1000) creature_mark_pushed(other->object_index);
+     if ((1 << object_type) & k_object_biped_flag) biped_mark_external_force(other->object_index);
+     else if ((1 << object_type) & k_object_creature_flag) creature_mark_pushed(other->object_index);
      point3f const *motion_position = (point3f const *)((byte *)havok_component_rigid_body_get(pair->body_index, other)->m_motion + 0x70);
      long target_index = pair->body_index;
      point3f body_position;
@@ -248,7 +250,7 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
      other->rigid_body_linear_velocity_change(target_index, &velocity_change);
      if (!TEST_FIELD_BIT(other->is_rotation_locked))
      {
-      if (rule->alignment_marker_name != 0x7000001)
+      if (rule->alignment_marker_name != _string_id_default)
        object_marker_get(component->object_index, rule->alignment_marker_name, &marker);
       vector3f angular_change = *g_real_math_zero_vector3d;
       if (rule->alignment_strength != 0.0f && rule->angular_speed_limit != 0.0f)

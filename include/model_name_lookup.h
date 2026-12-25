@@ -5,11 +5,7 @@
 #define MODEL_NAME_LOOKUP_H
 
 #include "base_definitions.h"
-
-enum string_handle
-{
-	_string_id_none = 0
-};
+#include "string_handles.h"
 
 long model_find_variant(long model_index, string_handle name);
 long model_find_region(long model_index, string_handle name);

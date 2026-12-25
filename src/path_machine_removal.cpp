@@ -1,4 +1,5 @@
 /* Takes a deleted machine out of the table that binds pathfinding data to the nodes of objects. */
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "path_machine_removal.h"
@@ -29,7 +30,7 @@ struct s_output_clear_view
 void path_on_machine_deleted(long object_index)
 {
 	s_output_object_view *object = ((s_output_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-	if (object->type == 7)
+	if (object->type == _object_kind_machine)
 	{
 		for (long i = 0; i < 100; i++)
 		{

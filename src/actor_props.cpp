@@ -4,6 +4,8 @@
    actor follows closely. This file makes and frees these records and holds the reactions of an actor to a
    prop that it notices, sees, hears, loses or finds again. */
 
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "player_datum.h"
 #include "actor_datum.h"
@@ -1148,7 +1150,7 @@ void actor_yield_vehicle_seat(long player_index, long actor_index)
 				ai_dialogue_request_actor_line(0x6c, actor_index, NULL, target_index, NONE);
 		}
 		memset(&request, 0, sizeof(request));
-		request.type = 0x1d;
+		request.type = _unit_request_vehicle_exit;
 		if (unit_request_dispatch(actor->unit_index, &request))
 		{
 			actor->seat_reentry_delay_ticks = g_game_time_globals->ticks_per_second * 15;
@@ -1212,15 +1214,15 @@ short prop_rate_audibility(long listener_index, long object_index, short event_t
 	else
 	{
 		long source_index = object_index;
-		s_slot_object_view *source = (s_slot_object_view *)object_try_get(object_index, 3);
+		s_slot_object_view *source = (s_slot_object_view *)object_try_get(object_index, k_object_unit_mask);
 		if (source)
 		{
 			if (source->actor_index != NONE && actor_get(source->actor_index)->behavior_class == 15)
 				source_index = NONE;
-			else if (source->parent_index != NONE && object_get(source->parent_index)->type == 1)
+			else if (source->parent_index != NONE && object_get(source->parent_index)->type == _object_kind_vehicle)
 				source_index = source->parent_index;
 		}
-		source = (s_slot_object_view *)object_try_get(source_index, 3);
+		source = (s_slot_object_view *)object_try_get(source_index, k_object_unit_mask);
 		if (source)
 		{
 			byte *definition = g_tag_instances[source->tag_index & 0xffff].bytes;
@@ -1241,7 +1243,7 @@ short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player
 	short result;
 	s_squad_datum *squad = actor_get(actor_index)->squad_index != NONE ? squad_get(actor_get(actor_index)->squad_index) : NULL;
 	s_prop_datum *datum = prop_ref_get(prop_ref_index);
-	s_unit_record *object = (s_unit_record *)object_try_get(datum->object_index, 3);
+	s_unit_record *object = (s_unit_record *)object_try_get(datum->object_index, k_object_unit_mask);
 	bool is_enemy = datum->type == 1;
 	bool is_unseen = (squad && squad->is_blind) || actor_get(actor_index)->activity_mode == 1 || actor_get(actor_index)->is_blind;
 	if (object && (is_player ? object->camouflage_strength > 0.05f : object->camouflage_strength > 0.8f))
@@ -1321,7 +1323,7 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 		s_slot_object_view *object = object_get(object_index);
 		long unit = 0;
 		long controlling_actor_index = NONE;
-		if ((1 << object->type) & 3)
+		if ((1 << object->type) & k_object_unit_mask)
 		{
 			long unused_actor_index = object->actor_index;
 			unit = (long)object;
@@ -1361,13 +1363,13 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 		if (object->parent_index != NONE)
 		{
 			s_slot_object_view *parent = object_get(object->parent_index);
-			if (unit && parent->type == 1)
+			if (unit && parent->type == _object_kind_vehicle)
 			{
 				state->vehicle_index = ai_resolve_vehicle_parent(((s_slot_object_view *)unit)->parent_index);
 				state->is_vehicle_gunner = ((s_unit_record *)parent)->gunner_index == object_index || ((s_slot_object_view *)unit)->type == 15;
 				state->drives_collision_hazard = ((s_unit_record *)parent)->driver_index == object_index && vehicle_is_ai_collision_hazard(state->vehicle_index);
 			}
-			else if ((1 << parent->type) & 3)
+			else if ((1 << parent->type) & k_object_unit_mask)
 			{
 				state->excluded_object_index = object->parent_index;
 			}
@@ -1525,9 +1527,9 @@ void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 	s_prop_datum *datum = prop_ref_get(prop_ref_index);
 	long projectile_index = datum->object_index;
 	s_slot_object_view *projectile = object_get(projectile_index);
-	if (projectile->type == 5 && datum->visual_detection_level > 0 && actor_get(actor_index)->unit_index != NONE)
+	if (projectile->type == _object_kind_projectile && datum->visual_detection_level > 0 && actor_get(actor_index)->unit_index != NONE)
 		vocalization_request(6, actor_get(actor_index)->unit_index, projectile_index, NONE, NONE, NULL);
-	if (projectile->type == 5)
+	if (projectile->type == _object_kind_projectile)
 	{
 		long shooter_index = ((s_object_common_datum *)projectile)->owner_object_index;
 		if (shooter_index != NONE && object_try_get(shooter_index, NONE) &&
@@ -1607,7 +1609,7 @@ void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool
 		/* From here on is_new tells whether the enemy has a powerful weapon. */
 		is_new = false;
 		bool is_strong = false;
-		if (datum->type == 1 && ((1 << object_header_get(datum->object_index)->type) & 3) &&
+		if (datum->type == 1 && ((1 << object_header_get(datum->object_index)->type) & k_object_unit_mask) &&
 			object_get(datum->object_index)->seat_index != NONE)
 		{
 			is_seated = true;
@@ -1720,7 +1722,7 @@ void actor_on_hearing_gunfire(long listener_index, long prop_ref_index, long sou
 				player->last_shot_target_time + real_to_long(g_game_time_globals->ticks_per_second * 3.f) >= g_game_time_globals->game_time)
 			{
 				s_object_header_view *target_header = object_header_get(player->last_shot_target_index);
-				if ((1 << target_header->type) & 3)
+				if ((1 << target_header->type) & k_object_unit_mask)
 				{
 					s_slot_object_view *unit = (s_slot_object_view *)target_header->object;
 					s_actor_view *actor = actor_get(listener_index);

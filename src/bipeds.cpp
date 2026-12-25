@@ -3,6 +3,11 @@
    movement, jumping and landing, falls, melee lunges, ragdolls, the ground below a biped and its animation.
    The short callbacks are in biped_object_callbacks.cpp; biped_lunge_and_ragdoll.cpp holds the physics of
    lunges and fallen bodies. */
+#include "tag_groups.h"
+#include "collision_flags.h"
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
+#include "string_handles.h"
 #include "character_physics_records.h"
 #include "orientations_storage.h"
 #include "player_datum.h"
@@ -335,15 +340,15 @@ char biped_animation_get_movement_class(long name)
 	{
 	case 0xa00000f:
 	case 0x900000e:
-	case 0x400000c:
+	case _animation_idle:
 		result = 0;
 		break;
-	case 0x800001e:
-	case 0x9000015:
-	case 0x9000016:
-	case 0xa000014:
-	case 0xa000017:
-	case 0xd000042:
+	case _animation_airborne:
+	case _animation_move_back:
+	case _animation_move_left:
+	case _animation_move_forward:
+	case _animation_move_right:
+	case _animation_death_airborne:
 		result = 1;
 		break;
 	}
@@ -548,7 +553,7 @@ void biped_camera_update_offset(long biped_object_index)
 
 		if (!object_find_markers(biped_object_index, 0xb0000dd, &marker, 1, false))
 		{
-			object_find_markers(biped_object_index, 0x4000095, &marker, 1, false);
+			object_find_markers(biped_object_index, _marker_head, &marker, 1, false);
 		}
 		offset.i = marker.matrix.position.x - nodes->position.x;
 		offset.j = marker.matrix.position.y - nodes->position.y;
@@ -710,15 +715,15 @@ bool __stdcall biped_tick_movement_and_animation(long biped_object_index)
 	if (biped->havok_component_index != NONE)
 	{
 		memset(names, 0, sizeof(names));
-		names[0] = 0x7000101;
-		names[1] = 0x400000c;
+		names[0] = _string_id_current;
+		names[1] = _animation_idle;
 		changed = biped_update_stun_recovery(biped_object_index);
 		if (parent_index != NONE)
 		{
 			s_biped_header *header = &((s_biped_header *)g_object_headers->data)[parent_index & 0xffff];
 			long parent_type = ((byte *)header)[3];
 
-			if (parent_type == 1)
+			if (parent_type == _object_kind_vehicle)
 			{
 				s_biped_parent_vehicle *vehicle = (s_biped_parent_vehicle *)header->biped;
 
@@ -743,12 +748,12 @@ bool __stdcall biped_tick_movement_and_animation(long biped_object_index)
 					}
 					if (vehicle->inverted_contact_ticks > delay)
 					{
-						unit_request_by_type(biped_object_index, 0x1e);
+						unit_request_by_type(biped_object_index, _unit_request_vehicle_exit_immediate);
 					}
 				}
 				changed = true;
 			}
-			else if (parent_type == 0)
+			else if (parent_type == _object_kind_biped)
 			{
 				names[1] = TEST_FIELD_BIT(((s_biped_flags_10a_view *)&header->biped->vitality_flags)->body_depleted) ? 0x700003d : 0x1000003c;
 				changed = true;
@@ -1123,7 +1128,7 @@ PRIVATE __forceinline void biped_eye_raise(long biped_object_index, s_biped *sel
 		point3f start;
 
 		vector3f_scale(&direction, -0.25f, &back);
-		if (collision_trace_line(0x4808c2d, eye, &back, NONE, NONE, (s_collision_test_result *)&collision))
+		if (collision_trace_line(k_collision_eye_position_mask, eye, &back, NONE, NONE, (s_collision_test_result *)&collision))
 		{
 			real t = collision.t * 0.9f;
 
@@ -1133,7 +1138,7 @@ PRIVATE __forceinline void biped_eye_raise(long biped_object_index, s_biped *sel
 		{
 			start = collision.point;
 		}
-		if (collision_trace_line(0x4808c2d, &start, &direction, NONE, NONE, (s_collision_test_result *)&collision))
+		if (collision_trace_line(k_collision_eye_position_mask, &start, &direction, NONE, NONE, (s_collision_test_result *)&collision))
 		{
 			vector3f to_hit;
 			vector3f to_head;
@@ -1325,7 +1330,7 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 	{
 	case 1:
 	{
-		bool landing = state->active_stance == 0x6000085;
+		bool landing = state->active_stance == _animation_mode_after_script;
 		real stun = (real)biped->stun_ticks;
 		real crouch = biped->crouch;
 		real tick_length = g_game_time_globals->seconds_per_tick;
@@ -1402,7 +1407,7 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 
 				s_object_header_view *header = object_header_get(biped->melee_target_index);
 
-				if (((1 << header->type) & 1) && ((s_biped *)object_get(biped->melee_target_index))->physics_mode == 2)
+				if (((1 << header->type) & k_object_biped_flag) && ((s_biped *)object_get(biped->melee_target_index))->physics_mode == 2)
 				{
 					point3f eye;
 					real radius;
@@ -1562,7 +1567,7 @@ bool __stdcall biped_can_see_melee_target(long biped_object_index, long target_i
 	long self_index = *self_reference;
 	s_biped_header *header = &((s_biped_header *)g_object_headers->data)[target_index & 0xffff];
 
-	if ((1 << ((byte *)header)[3]) & 1)
+	if ((1 << ((byte *)header)[3]) & k_object_biped_flag)
 	{
 		s_biped *target = header->biped;
 		s_biped_definition *target_definition = BIPED_DEFINITION(target);
@@ -1597,7 +1602,7 @@ bool __stdcall biped_can_see_melee_target(long biped_object_index, long target_i
 
 			collision.material_index = NONE;
 			vector3d_from_points3d(&eye, &center, &vector);
-			if (!collision_trace_line(0x84000d, &eye, &vector, self_index, target_index,
+			if (!collision_trace_line(k_collision_pathfinding_mask, &eye, &vector, self_index, target_index,
 				(s_collision_test_result *)&collision))
 			{
 				result = true;
@@ -1801,21 +1806,21 @@ bool __stdcall biped_probe_ground(point3f const *point, vector3f const *directio
 	vector.k = direction->k * length;
 	collision.material_index = NONE;
 	if (object_index != NONE &&
-		collision_trace_single_instance(0x84000d, (s_collision_test_result *)&collision, object_index, &start, &vector))
+		collision_trace_single_instance(k_collision_pathfinding_mask, (s_collision_test_result *)&collision, object_index, &start, &vector))
 	{
 		hit = true;
 	}
-	else if (other_index != NONE && collision_trace_single_object(0x84000d, &collision, other_index, &start, &vector, NONE, NONE))
+	else if (other_index != NONE && collision_trace_single_object(k_collision_pathfinding_mask, &collision, other_index, &start, &vector, NONE, NONE))
 	{
 		hit = true;
 	}
 	else if (biped_ground_is_uncacheable(biped_object_index))
 	{
-		hit = collision_trace_line(0x800001, &start, &vector, NONE, NONE, (s_collision_test_result *)&collision);
+		hit = collision_trace_line((k_collision_level_flag | k_collision_entering_solid_flag), &start, &vector, NONE, NONE, (s_collision_test_result *)&collision);
 	}
 	else
 	{
-		hit = collision_trace_line(0x84000d, &start, &vector, NONE, NONE, (s_collision_test_result *)&collision);
+		hit = collision_trace_line(k_collision_pathfinding_mask, &start, &vector, NONE, NONE, (s_collision_test_result *)&collision);
 	}
 	if (hit)
 	{
@@ -1984,7 +1989,7 @@ void biped_place_after_vehicle_exit(long biped_object_index, long vehicle_index)
 	long attempt;
 	bool success = false;
 
-	if (root_index != NONE && ((1 << ((byte *)&((s_biped_header *)g_object_headers->data)[root_index & 0xffff])[3]) & 2))
+	if (root_index != NONE && ((1 << ((byte *)&((s_biped_header *)g_object_headers->data)[root_index & 0xffff])[3]) & k_object_vehicle_flag))
 	{
 		vehicle_index = root_index;
 	}
@@ -2290,7 +2295,7 @@ void __stdcall biped_exit_ragdoll(long biped_object_index, bool place)
 
 		biped_orientation_flag_set(biped_object_index, false);
 		object_blend_node_orientations(biped_object_index, blend);
-		unit_animation_base_change(biped_object_index, 0x7000101, 0x7000101, 0x7000101, 0xd000042, 0.0f, false, 0x210);
+		unit_animation_base_change(biped_object_index, _string_id_current, _string_id_current, _string_id_current, _animation_death_airborne, 0.0f, false, 0x210);
 	}
 	*ragdoll_state = 0;
 	biped->state_flags &= 0xf8ff;
@@ -2813,7 +2818,7 @@ bool __stdcall biped_ragdoll_place_body(long biped_object_index, point3f const *
 
 	real_point3d_set(&origin, position->x, position->y, position->z);
 	havok_component_rigid_body_matrix_get(rigid_body_index, component, &matrix);
-	if (started || collision_point_is_inside_solid(0x80040d, (s_vehicle_ray const *)&origin, biped_object_index, NONE))
+	if (started || collision_point_is_inside_solid((k_collision_geometry_and_objects_mask | k_collision_scenery_flag), (s_vehicle_ray const *)&origin, biped_object_index, NONE))
 	{
 		if (parent_body_index != NONE)
 		{
@@ -2850,7 +2855,7 @@ bool __stdcall biped_ragdoll_place_body(long biped_object_index, point3f const *
 			// Only trace to pivots beyond the inner radius. A clear trace leaves the pivot in place.
 			if (!within)
 			{
-				if (collision_trace_line(0x80040d, point, &offset, biped_object_index, NONE, (s_collision_test_result *)&collision))
+				if (collision_trace_line((k_collision_geometry_and_objects_mask | k_collision_scenery_flag), point, &offset, biped_object_index, NONE, (s_collision_test_result *)&collision))
 				{
 					real t = collision.t;
 
@@ -2876,7 +2881,7 @@ bool __stdcall biped_ragdoll_place_body(long biped_object_index, point3f const *
 			delta.j = placed.y - target.y;
 			delta.k = placed.z - target.z;
 			if (delta.k * delta.k + delta.j * delta.j + delta.i * delta.i > 0.001f * 0.001f &&
-				collision_point_is_inside_solid(0x80040d, (s_vehicle_ray const *)&placed, biped_object_index, NONE))
+				collision_point_is_inside_solid((k_collision_geometry_and_objects_mask | k_collision_scenery_flag), (s_vehicle_ray const *)&placed, biped_object_index, NONE))
 			{
 				vector3f back;
 				vector3f direction = delta;
@@ -2970,7 +2975,7 @@ bool __stdcall biped_update_stun_recovery(long biped_object_index)
 		!TEST_FIELD_BIT(((s_biped_flags_10a_view *)&biped->vitality_flags)->body_depleted) && biped->stun_ticks == 1)
 	{
 		biped_restore_default_physics(biped_object_index);
-		unit_animation_base_change(biped_object_index, 0x7000001, 0x7000101, 0x7000101, 0x7000001, 0.0f, false, 2);
+		unit_animation_base_change(biped_object_index, _string_id_default, _string_id_current, _string_id_current, _string_id_default, 0.0f, false, 2);
 		if (biped_object_index != NONE)
 		{
 			s_biped *current = BIPED_GET(biped_object_index);
@@ -3011,33 +3016,33 @@ void __stdcall biped_choose_movement_animation(long biped_object_index, long *fi
 		switch (biped->physics_mode)
 		{
 		case 2:
-			if (animation_can_request_mode((byte *)biped + ((s_object_common_datum *)biped)->animation_state_offset, 0x6000542))
+			if (animation_can_request_mode((byte *)biped + ((s_object_common_datum *)biped)->animation_state_offset, _animation_mode_flying))
 			{
-				*field_7c = 0x6000542;
+				*field_7c = _animation_mode_flying;
 			}
 			break;
 		case 5:
-			*field_7c = 0x50000cb;
+			*field_7c = _animation_mode_vertical;
 			break;
 		}
-		if (*state_name == 0x400000c)
+		if (*state_name == _animation_idle)
 		{
 			switch (direction)
 			{
 			case 1:
-				*state_name = 0x400000c;
+				*state_name = _animation_idle;
 				break;
 			case 2:
-				*state_name = 0xa000017;
+				*state_name = _animation_move_right;
 				break;
 			case 3:
-				*state_name = 0x9000016;
+				*state_name = _animation_move_left;
 				break;
 			case 4:
-				*state_name = 0xa000014;
+				*state_name = _animation_move_forward;
 				break;
 			case 5:
-				*state_name = 0x9000015;
+				*state_name = _animation_move_back;
 				break;
 			case 6:
 				*state_name = 0xd000035;
@@ -3273,7 +3278,7 @@ void biped_check_fatal_descent(long biped_object_index)
 	{
 		s_biped *parent = BIPED_GET(biped->parent_object_index);
 
-		if ((1 << *((byte *)parent + 0xaa)) & 2)
+		if ((1 << *((byte *)parent + 0xaa)) & k_object_vehicle_flag)
 		{
 			if (!(TEST_FIELD_BIT((*(dword *)(BIPED_DEFINITION_GET(parent) + 0x1ec) >> 6) & 1)))
 			{
@@ -3327,7 +3332,7 @@ void __stdcall biped_manage_fall_and_tumble(long biped_object_index, long *names
 	{
 		long current = unit_animation_get_overlay_name(biped_object_index);
 
-		if (current == 0xe000038 || current == 0xa000040)
+		if (current == _animation_melee_airborne || current == _animation_melee_rising)
 		{
 			real spin_fraction = (real)random_next(&g_random_seeds->deterministic_seed) * 1.5259022e-05f;
 			real spin = spin_fraction * 1.0471976f + 1.5707964f;
@@ -3355,10 +3360,10 @@ void __stdcall biped_manage_fall_and_tumble(long biped_object_index, long *names
 		biped_update_tumble_rotation(biped_object_index);
 	}
 	name = *(long *)(state + 0x7c);
-	if (name == 0xa00003e || name == 0xd00003f)
-		names[1] = 0xd00003f;
+	if (name == _animation_prepare_jump || name == _animation_rising)
+		names[1] = _animation_rising;
 	else
-		names[1] = 0x800001e;
+		names[1] = _animation_airborne;
 }
 
 /* Sets the up vector square to the facing and the given side. If they give none, the biped takes the default
@@ -3477,19 +3482,19 @@ bool __stdcall biped_update_ragdoll_animation(long biped_object_index, long *nam
 
 		biped_orientation_flag_set(biped_object_index, false);
 		object_blend_node_orientations(biped_object_index, blend);
-		unit_animation_base_change(biped_object_index, 0x7000101, 0x7000101, 0x7000101, 0xd000042, 0.0f, false, 0x210);
+		unit_animation_base_change(biped_object_index, _string_id_current, _string_id_current, _string_id_current, _animation_death_airborne, 0.0f, false, 0x210);
 		result = true;
 	}
 	else if ((state->channels[0].graph_tag_index == NONE || state->channels[0].animation_id.index == NONE ||
 		(*((byte *)state + 0x11) & 0xa)) &&
-		!(TEST_FIELD_BIT((BIPED_GET(biped_object_index)->object_flags >> 29) & 1)) && state->current_set != 0xd000042)
+		!(TEST_FIELD_BIT((BIPED_GET(biped_object_index)->object_flags >> 29) & 1)) && state->current_set != _animation_death_airborne)
 	{
 		biped_orientation_flag_set(biped_object_index, true);
 	}
 	else if (biped->ragdoll_mode)
 	{
-		names[0] = 0x7000101;
-		names[1] = 0xc000043;
+		names[0] = _string_id_current;
+		names[1] = _animation_death_grounded;
 		((byte *)names)[8] = 0;
 		((byte *)names)[9] = 0;
 		if (biped->ragdoll_mode == 1)
@@ -3499,9 +3504,9 @@ bool __stdcall biped_update_ragdoll_animation(long biped_object_index, long *nam
 	}
 	else
 	{
-		if (biped_is_airborne(biped_object_index) && unit_animation_has_action(biped_object_index, 0x7000101, 0xd000042))
+		if (biped_is_airborne(biped_object_index) && unit_animation_has_action(biped_object_index, _string_id_current, _animation_death_airborne))
 		{
-			if (state->current_set == 0xd000042)
+			if (state->current_set == _animation_death_airborne)
 			{
 				biped_update_tumble_rotation(biped_object_index);
 			}
@@ -3509,24 +3514,24 @@ bool __stdcall biped_update_ragdoll_animation(long biped_object_index, long *nam
 			{
 				state->flags &= ~1;
 			}
-			names[1] = 0xd000042;
+			names[1] = _animation_death_airborne;
 			result = true;
 		}
 		else
 		{
-			if (state->current_set == 0xd000042)
+			if (state->current_set == _animation_death_airborne)
 			{
 				biped->bank_angle = 0.0f;
 				movement_input->bank_angle = 0.0f;
 				character_physics_update_orientation(&biped->physics_mode, &biped->forward, &biped->up, movement_input);
 			}
-			names[1] = 0xc000043;
+			names[1] = _animation_death_grounded;
 		}
 		if (!(TEST_FIELD_BIT(((s_biped_flags_10a_view *)&biped->vitality_flags)->body_depleted)) && (TEST_FIELD_BIT((definition->biped.flags >> 10) & 1)) &&
 			BIPED_GET(biped_object_index)->stun_ticks > 0)
 		{
-			names[0] = 0x6000087;
-			names[1] = 0x400000c;
+			names[0] = _animation_mode_crouched;
+			names[1] = _animation_idle;
 			((byte *)names)[8] = 1;
 			((byte *)names)[9] = 1;
 			result = true;
@@ -3615,7 +3620,7 @@ void __stdcall biped_advance_touchdown_recovery(long biped_object_index, long *n
 		biped_clear_landing(biped_object_index);
 	}
 	if (biped->landing_kind == 0 &&
-		(names[1] == 0xa000014 || names[1] == 0x9000015 || names[1] == 0x9000016 || names[1] == 0xa000017) &&
+		(names[1] == _animation_move_forward || names[1] == _animation_move_back || names[1] == _animation_move_left || names[1] == _animation_move_right) &&
 		(char)biped->landing_ticks >= (char)biped->landing_duration_ticks >> 1)
 	{
 		biped_clear_landing(biped_object_index);
@@ -3628,19 +3633,19 @@ void __stdcall biped_advance_touchdown_recovery(long biped_object_index, long *n
 	{
 		byte *state = (byte *)biped + ((s_object_common_datum *)biped)->animation_state_offset;
 
-		if ((*(long *)(state + 0x7c) == 0xd00003f || *(long *)(state + 0x7c) == 0x90006b2) &&
-			unit_animation_has_action(biped_object_index, 0x7000101, 0x90006b2))
+		if ((*(long *)(state + 0x7c) == _animation_rising || *(long *)(state + 0x7c) == _animation_landing_attack) &&
+			unit_animation_has_action(biped_object_index, _string_id_current, _animation_landing_attack))
 		{
-			names[1] = 0x90006b2;
+			names[1] = _animation_landing_attack;
 			return;
 		}
 		if (biped->landing_kind == 1)
 		{
-			names[1] = 0x9000020;
+			names[1] = _animation_landing_1;
 		}
 		else if (biped->landing_kind == 0)
 		{
-			names[1] = 0x900001f;
+			names[1] = _animation_landing_0;
 		}
 	}
 }
@@ -3754,7 +3759,7 @@ bool __stdcall biped_apply_takeoff_velocity(long biped_object_index)
 	{
 		long name = *(long *)(state + 0x7c);
 
-		result = actor_apply_jump_velocity(biped->actor_index, &velocity, name == 0xa00003e || name == 0xd00003f);
+		result = actor_apply_jump_velocity(biped->actor_index, &velocity, name == _animation_prepare_jump || name == _animation_rising);
 		if (!result)
 		{
 			goto done;
@@ -3826,7 +3831,7 @@ void __stdcall biped_on_death(long biped_object_index, long hit_node_index, poin
 	{
 		s_animation_state *state = (s_animation_state *)((byte *)biped + ((s_object_common_datum *)biped)->animation_state_offset);
 
-		unit_animation_base_change(biped_object_index, 0x7000101, 0x7000101, 0x7000101, 0xc000043, 0.0f, false, 0x210);
+		unit_animation_base_change(biped_object_index, _string_id_current, _string_id_current, _string_id_current, _animation_death_grounded, 0.0f, false, 0x210);
 		state->channels_finish();
 		*((byte *)state + 0x6c) |= 1;
 		*((byte *)state + 0x65) = 0;
@@ -3969,7 +3974,7 @@ void __stdcall biped_play_footstep_effect(long biped_object_index, long type, re
 				down.i = g_real_math_down3d->i;
 				down.j = g_real_math_down3d->j;
 				down.k = g_real_math_down3d->k;
-				if (collision_trace_line(0x84000d, &point, &down, NONE, NONE, (s_collision_test_result *)&collision))
+				if (collision_trace_line(k_collision_pathfinding_mask, &point, &down, NONE, NONE, (s_collision_test_result *)&collision))
 				{
 					material_effects_play(definition->object.footstep_effects.tag_index, biped_object_index, type, definition->object.impact_sound_size, c_surface_material_index(collision.material_index),
 						&point, g_real_math_up3d, (long)g_real_math_down3d, (s_location *)((byte *)biped + 0x28), scale);
@@ -4021,7 +4026,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *names
 			object_set_position_and_axes(biped_object_index, &move.placement, NULL, NULL, NULL, false);
 		}
 		long const requested = names[1];
-		if (names[1] == 0x400000c && biped->animation_movement_class == 1)
+		if (names[1] == _animation_idle && biped->animation_movement_class == 1)
 		{
 			if (biped->idle_transition_state[1])
 			{
@@ -4034,7 +4039,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *names
 			if (0.1f > biped->idle_transition_state[0] * g_game_time_globals->seconds_per_tick)
 			{
 				names[1] = state->current_set;
-				c_animation_in_graph animation_id = state->animation_get(0x400000c, 0x7000101, 0x7000101);
+				c_animation_in_graph animation_id = state->animation_get(_animation_idle, _string_id_current, _string_id_current);
 				if (animation_id.valid())
 				{
 					state->animation_touch(animation_id);
@@ -4267,7 +4272,7 @@ struct s_biped_type_definition_view
 s_biped_type_definition_view g_object_type_biped =
 {
 	"biped",
-	'bipd',
+	_tag_code_biped,
 	0x464,
 	0x60,
 	0x68,
@@ -4400,7 +4405,7 @@ void __stdcall biped_measure_melee_target(long biped_object_index, long target_i
 
 	biped_eye_point(&eye, biped_object_index, 0, NULL, NULL, NULL);
 
-	if ((1 << ((byte *)&((s_biped_header *)g_object_headers->data)[target_index & 0xffff])[3]) & 1)
+	if ((1 << ((byte *)&((s_biped_header *)g_object_headers->data)[target_index & 0xffff])[3]) & k_object_biped_flag)
 	{
 		biped_get_collision_capsule(target_index, &target, &target_height, &target_radius);
 	}

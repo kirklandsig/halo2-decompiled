@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* Lists the units that ride an object, for the script function behind hs_evaluate_vehicle_riders. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "unit_rider_list.h"
@@ -43,7 +44,7 @@ long object_list_new_from_riders(long object_index)
 			while (child_index != NONE)
 			{
 				s_rider_object_view *child = ((s_rider_object_header *)objects->data)[child_index & 0xffff].object;
-				if ((1 << child->object_type) & 3 && child->parent_seat_index != NONE)
+				if ((1 << child->object_type) & k_object_unit_mask && child->parent_seat_index != NONE)
 					object_list_prepend(list_index, child_index);
 				child_index = child->next_object_index;
 			}

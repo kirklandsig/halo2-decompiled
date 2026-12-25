@@ -3,6 +3,8 @@
    The engine tracks scores, sends objective updates to clients and draws HUD markers and bomb site rings.
    This file also builds collision markers and upright capsules. */
 
+#include "saved_game_variant_types.h"
+#include "object_kinds.h"
 #include "object_placement_data.h"
 #include <math.h>
 #include <new.h>
@@ -231,7 +233,7 @@ long c_game_engine_markers::get_player_status_message(long player_index, byte *f
 	if (*((byte *)player + 0xc0) != 0xff)
 	{
 		if (player_find_unit_item_of_type(player_index, 1) != NONE)
-			result = (g_current_game->engine_index == 9) * 8 + 0xb;
+			result = (g_current_game->engine_index == _match_engine_assault) * 8 + 0xb;
 	}
 
 	return result;
@@ -382,9 +384,9 @@ long ctf_find_scenario_markers(long key_b, bool team_only, long *second)
 	long key_a;
 
 	if (team_only)
-		key_a = options->engine_index != 9 ? 0 : 2;
+		key_a = options->engine_index != _match_engine_assault ? 0 : 2;
 	else
-		key_a = (options->engine_index == 9) * 2 + 1;
+		key_a = (options->engine_index == _match_engine_assault) * 2 + 1;
 
 	long count = marker_find_matching(0, 0.0f, (short)key_a, (short)key_b, 0, 8, results, 0.0f);
 	long result = NONE;
@@ -434,7 +436,7 @@ void ctf_compute_goal_bounds(long slot)
 		if (marker_index != NONE)
 		{
 			long results[8];
-			long key = (g_current_game->engine_index == 9) * 2 + 1;
+			long key = (g_current_game->engine_index == _match_engine_assault) * 2 + 1;
 			long count = marker_find_matching(0, 0.0f, (short)key, (short)slot, (short)(k + 1), 8, results, 0.0f);
 			point3f point;
 			ctf_marker_get_position(g_scenario->marker_entries, marker_index, &point);
@@ -574,14 +576,14 @@ bool ctf_marker_add_item_icon(s_marker_list *list, long object_index, point3f co
 
 		list->items[list->count].a = *(s_color_bits *)point;
 		list->items[list->count].b = *(s_color_bits *)point;
-		list->items[list->count].kind = (options->engine_index == 9) + 1;
+		list->items[list->count].kind = (options->engine_index == _match_engine_assault) + 1;
 		list->items[list->count].index = NONE;
 
 		short slot = object->slot;
 		if (slot >= 0 && slot < 9)
 			value = g_ctf_objective_table->d[slot];
 
-		if (options->engine_index == 9 && (g_ctf_objective_table->flags[slot] & 2))
+		if (options->engine_index == _match_engine_assault && (g_ctf_objective_table->flags[slot] & 2))
 			list->items[list->count].r = value == NONE ? 0.0f : (real)value / (real)scale;
 		else
 			list->items[list->count].r = value == NONE ? 0.0f : (real)value / (real)divisor;
@@ -781,7 +783,7 @@ bool ctf_validate_objective_state();
 // @retail 0x240140
 long c_game_engine_markers::get_type()
 {
-	return ctf_options()->engine_type == 9 ? 9 : 1;
+	return ctf_options()->engine_type == _match_engine_assault ? _match_engine_assault : _match_engine_capture_the_flag;
 }
 
 // Sets up the state for a map: finds the places and goals of all bases, and clears the rest.
@@ -857,7 +859,7 @@ void c_game_engine_markers::on_player_ready(long player_index)
 	{
 		s_event event;
 
-		game_engine_event_initialize_inline(&event, ctf_options()->engine_type == 9 ? 10 : 3, 0);
+		game_engine_event_initialize_inline(&event, ctf_options()->engine_type == _match_engine_assault ? 10 : 3, 0);
 		event.a = player_index;
 		game_engine_event_send_inline(&event);
 
@@ -898,7 +900,7 @@ long c_game_engine_markers::get_objective_top_scorer(long object_index)
 	long result = NONE;
 	s_slot_object *object = slot_object_get(object_index);
 
-	if ((1 << object->object_type) & 4)
+	if ((1 << object->object_type) & k_object_weapon_flag)
 	{
 		short slot = object->slot;
 
@@ -918,7 +920,7 @@ void c_game_engine_markers::on_player_kill(long killer, long victim, bool suicid
 		long absolute_index = killer & 0xffff;
 		s_player_view const *killer_player = ctf_player_get(killer);
 
-		if (ctf_options()->engine_type == 9)
+		if (ctf_options()->engine_type == _match_engine_assault)
 		{
 			long team = killer_player->team;
 			game_results_add_statistic(absolute_index, team, 0x14, 1);
@@ -940,7 +942,7 @@ long c_game_engine_markers::get_kill_event(long killer, long victim, bool suicid
 	long result = NONE;
 
 	if (killer != result && victim != result && !suicide && player_find_unit_item_of_type(victim, 1) != result)
-		result = ctf_options()->engine_type == 9 ? 0x28 : 0x27;
+		result = ctf_options()->engine_type == _match_engine_assault ? 0x28 : 0x27;
 
 	return result;
 }
@@ -976,7 +978,7 @@ void c_game_engine_markers::on_objective_picked_up(long object_index, long unit_
 
 					if (!g_ctf_objective_table->flag_bits[slot].is_away_from_home)
 					{
-						if (ctf_options()->engine_type != 9)
+						if (ctf_options()->engine_type != _match_engine_assault)
 						{
 							game_results_add_statistic(absolute_index, player->team, 0xf, 1);
 							game_results_add_medal(absolute_index, 0x12, 1);
@@ -1005,7 +1007,7 @@ void c_game_engine_markers::on_objective_picked_up(long object_index, long unit_
 					s_event event;
 
 					game_engine_event_set_cause_player(player_index,
-						game_engine_event_initialize(ctf_options()->engine_type == 9 ? 10 : 3, 1, &event));
+						game_engine_event_initialize(ctf_options()->engine_type == _match_engine_assault ? 10 : 3, 1, &event));
 					event.effect_team = (short)((short)slot == 8 ? NONE : (short)slot);
 					game_engine_event_send(&event);
 				}
@@ -1055,7 +1057,7 @@ void c_game_engine_markers::on_objective_dropped(long object_index, long unit_in
 				}
 				game_engine_globals_mark_changed(0x80);
 
-				if (ctf_options()->engine_type == 9)
+				if (ctf_options()->engine_type == _match_engine_assault)
 				{
 					if (!(g->flags[slot] & 1))
 						g->e[slot] = NONE;
@@ -1070,7 +1072,7 @@ void c_game_engine_markers::on_objective_dropped(long object_index, long unit_in
 					s_event event;
 
 					game_engine_event_set_cause_player(player_index,
-						game_engine_event_initialize(ctf_options()->engine_type == 9 ? 10 : 3, 2, &event));
+						game_engine_event_initialize(ctf_options()->engine_type == _match_engine_assault ? 10 : 3, 2, &event));
 					event.effect_team = (short)((short)slot == 8 ? NONE : (short)slot);
 					game_engine_event_send(&event);
 				}
@@ -1139,7 +1141,7 @@ bool c_game_engine_markers::meets_objective_conditions(long player_index, long q
 	bool result = true;
 	dword flags = query->flags;
 
-	if ((flags & 1) || (flags & 2) && ctf_options()->engine_type != 9)
+	if ((flags & 1) || (flags & 2) && ctf_options()->engine_type != _match_engine_assault)
 	{
 		long team = ctf_options()->team_mode == 1 ? g_ctf_objective_table->defending_team : ctf_player_get(player_index)->team;
 
@@ -1151,7 +1153,7 @@ bool c_game_engine_markers::meets_objective_conditions(long player_index, long q
 				result = false;
 		}
 	}
-	else if ((flags & 4) || (flags & 8) && ctf_options()->engine_type == 9)
+	else if ((flags & 4) || (flags & 8) && ctf_options()->engine_type == _match_engine_assault)
 	{
 		long team = ctf_options()->team_mode == 1 ? g_ctf_objective_table->defending_team : ctf_player_get(player_index)->team;
 
@@ -1205,10 +1207,10 @@ bool c_game_engine_markers::can_pick_up_objective(long player_index, long object
 
 		if (weapon_get_special_kind(object_index) == 1 && slot != NONE)
 		{
-			if (ctf_options()->engine_type == 9 && (g_ctf_objective_table->flags[slot] & 2))
+			if (ctf_options()->engine_type == _match_engine_assault && (g_ctf_objective_table->flags[slot] & 2))
 				result = false;
-			else if (slot != 8 && (ctf_options()->engine_type != 9 && slot == player->team ||
-					ctf_options()->engine_type == 9 && slot != player->team))
+			else if (slot != 8 && (ctf_options()->engine_type != _match_engine_assault && slot == player->team ||
+					ctf_options()->engine_type == _match_engine_assault && slot != player->team))
 				result = false;
 		}
 	}
@@ -1295,7 +1297,7 @@ long ctf_create_objective(point3f const *point)
 	long object_index;
 	long definition_index;
 
-	if (ctf_options()->engine_type == 9)
+	if (ctf_options()->engine_type == _match_engine_assault)
 		definition_index = engine_object_definition(_engine_object_bomb);
 	else
 		definition_index = engine_object_definition(_engine_object_flag);
@@ -1496,7 +1498,7 @@ void ctf_return_objective_home(long object_index, bool skips_detonation)
 {
 	s_slot_object *object = slot_object_get(object_index);
 
-	if (ctf_options()->engine_type == 9 && !ctf_options()->is_game_ending)
+	if (ctf_options()->engine_type == _match_engine_assault && !ctf_options()->is_game_ending)
 	{
 		long slot = object->slot;
 		s_assault_bomb_effects const *constants = (s_assault_bomb_effects const *)mp_globals_block()->constants;
@@ -1588,7 +1590,7 @@ void ctf_return_objective_home(long object_index, bool skips_detonation)
 		g_ctf_objective_table->d[object->slot] = NONE;
 		g_ctf_objective_table->times[object->slot] = g_game_time_globals->ticks_per_second;
 		ctf_globals_changed(0x80);
-		if (ctf_options()->engine_type == 9)
+		if (ctf_options()->engine_type == _match_engine_assault)
 		{
 			g_ctf_objective_table->e[object->slot] = NONE;
 			ctf_globals_changed(0x100);
@@ -1628,10 +1630,10 @@ PRIVATE __forceinline long ctf_search_team_goals(s_slot_table *g, s_ctf_goal_que
 					long marker_index = k == 0 ? g->b[slot] : g->c[slot];
 					bool valid;
 
-					if (ctf_options()->team_mode == 1 && ctf_options()->engine_type == 9)
+					if (ctf_options()->team_mode == 1 && ctf_options()->engine_type == _match_engine_assault)
 						valid = i != team && i == g->defending_team;
 					else
-						valid = ctf_options()->engine_type == 9 ? i != team : i == team;
+						valid = ctf_options()->engine_type == _match_engine_assault ? i != team : i == team;
 
 					if (valid && marker_index != NONE)
 					{
@@ -1679,7 +1681,7 @@ void ctf_warn_action_blocked(long player_index, bool flag)
 			long subtype = flag ? 13 : 7;
 
 			__assume(ctf_options() != NULL);
-			game_engine_event_initialize_inline(&event, ctf_options()->engine_type == 9 ? 10 : 3, subtype);
+			game_engine_event_initialize_inline(&event, ctf_options()->engine_type == _match_engine_assault ? 10 : 3, subtype);
 			event.cause_player_index = player_index;
 			event.cause_team = event_player_get(player_index)->team;
 			game_engine_event_send(&event);
@@ -1708,7 +1710,7 @@ void ctf_update_overtime_eligibility()
 				s_slot_flags flags = g_ctf_objective_table->flag_bits[i];
 				bool dropped = flags.has_eligible_player_nearby;
 				bool is_at_home = !flags.is_away_from_home;
-				bool armed = options->engine_type == 9 && flags.is_planted;
+				bool armed = options->engine_type == _match_engine_assault && flags.is_planted;
 
 				if (carried || dropped || armed || is_at_home && ctf_has_eligible_player_nearby(entry->object_index, NULL))
 				{
@@ -1728,7 +1730,7 @@ void ctf_announce_defending_team(long player_index)
 	{
 		s_event event;
 
-		game_engine_event_initialize_inline(&event, ctf_options()->engine_type == 9 ? 10 : 3, 6);
+		game_engine_event_initialize_inline(&event, ctf_options()->engine_type == _match_engine_assault ? 10 : 3, 6);
 		event.cause_team = g_ctf_objective_table->defending_team;
 		event.a = player_index;
 		game_engine_event_send_inline(&event);
@@ -1812,7 +1814,7 @@ bool ctf_slot_is_active(long slot)
 		{
 			if (team_mode == 1)
 			{
-				if (ctf_options()->engine_type == 9)
+				if (ctf_options()->engine_type == _match_engine_assault)
 					result = slot != g_ctf_objective_table->defending_team;
 				else
 					result = slot == g_ctf_objective_table->defending_team;
@@ -1863,7 +1865,7 @@ bool ctf_has_eligible_player_nearby(long object_index, long *player_index)
 			long player_team = player->team;
 			long unit_index = player->unit_index;
 
-			if ((ctf_options()->engine_type != 9 && player_team != team) || (ctf_options()->engine_type == 9 && player_team == team) || ctf_options()->team_mode == 2)
+			if ((ctf_options()->engine_type != _match_engine_assault && player_team != team) || (ctf_options()->engine_type == _match_engine_assault && player_team == team) || ctf_options()->team_mode == 2)
 			{
 				point3f unit_position;
 				vector3f delta;
@@ -2106,12 +2108,12 @@ void __stdcall ctf_objective_update(long object_index)
 		bool is_at_home = !(g_ctf_objective_table->flags[slot_index] & 1);
 		bool has_player_nearby = false;
 		long game_type = ctf_options()->engine_type;
-		bool is_armed = game_type == 9 && (g_ctf_objective_table->flags[slot_index] & 8) != 0;
+		bool is_armed = game_type == _match_engine_assault && (g_ctf_objective_table->flags[slot_index] & 8) != 0;
 		long nearby_player_index = NONE;
 
 		if (is_carried)
 		{
-			game_results_record_objective_holder(entry->carrier_player_index, (game_type == 9) + 1, entry->objective_slot);
+			game_results_record_objective_holder(entry->carrier_player_index, (game_type == _match_engine_assault) + 1, entry->objective_slot);
 		}
 		if ((is_carried || is_at_home) && g_ctf_objective_table->d[slot_index] != NONE)
 		{
@@ -2119,11 +2121,11 @@ void __stdcall ctf_objective_update(long object_index)
 			game_engine_globals_mark_changed(0x80);
 		}
 
-		if (!(ctf_options()->engine_type == 9 && is_at_home) && ctf_has_eligible_player_nearby(object_index, &nearby_player_index))
+		if (!(ctf_options()->engine_type == _match_engine_assault && is_at_home) && ctf_has_eligible_player_nearby(object_index, &nearby_player_index))
 		{
 			if (!(g_ctf_objective_table->flags[slot_index] & 4) && ((short *)g_ctf_objective_table->unattended_ticks)[slot_index] > 4 * g_game_time_globals->ticks_per_second)
 			{
-				game_engine_event_initialize(ctf_options()->engine_type == 9 ? 10 : 3, ctf_options()->engine_type == 9 ? 0x10 : 0xc, &event);
+				game_engine_event_initialize(ctf_options()->engine_type == _match_engine_assault ? 10 : 3, ctf_options()->engine_type == _match_engine_assault ? 0x10 : 0xc, &event);
 				event.effect_team = ctf_get_objective_team((short)slot_index);
 				game_engine_event_set_cause_player(nearby_player_index, &event);
 				game_engine_event_send(&event);
@@ -2143,7 +2145,7 @@ void __stdcall ctf_objective_update(long object_index)
 		game_engine_globals_mark_changed(0x200);
 
 		short seconds_left = g_ctf_objective_table->d[slot_index];
-		if (seconds_left != NONE && ((ctf_options()->engine_type == 9 && is_armed) || !has_player_nearby))
+		if (seconds_left != NONE && ((ctf_options()->engine_type == _match_engine_assault && is_armed) || !has_player_nearby))
 		{
 			long ticks_left = g_ctf_objective_table->times[slot_index] - 1;
 			s_game_time_globals *time_globals = g_game_time_globals;
@@ -2161,9 +2163,9 @@ void __stdcall ctf_objective_update(long object_index)
 				{
 					if (!is_carried && TEST_FIELD_BIT(((s_ctf_object_placement_view const *)object)->is_in_clusters))
 					{
-						if (!(ctf_options()->engine_type == 9 && (g_ctf_objective_table->flags[slot_index] & 2)) && (g_ctf_objective_table->flags[slot_index] & 1))
+						if (!(ctf_options()->engine_type == _match_engine_assault && (g_ctf_objective_table->flags[slot_index] & 2)) && (g_ctf_objective_table->flags[slot_index] & 1))
 						{
-							game_engine_event_initialize(ctf_options()->engine_type == 9 ? 10 : 3, 4, &event);
+							game_engine_event_initialize(ctf_options()->engine_type == _match_engine_assault ? 10 : 3, 4, &event);
 							event.effect_team = ctf_get_objective_team((short)slot_index);
 							game_engine_event_send(&event);
 						}
@@ -2183,7 +2185,7 @@ void __stdcall ctf_objective_update(long object_index)
 
 		if (item_is_below_kill_plane(object_index))
 		{
-			game_engine_event_initialize(ctf_options()->engine_type == 9 ? 10 : 3, 4, &event);
+			game_engine_event_initialize(ctf_options()->engine_type == _match_engine_assault ? 10 : 3, 4, &event);
 			event.effect_team = ctf_get_objective_team((short)slot_index);
 			game_engine_event_send(&event);
 			ctf_return_objective_home(object_index, false);
@@ -2194,7 +2196,7 @@ void __stdcall ctf_objective_update(long object_index)
 	/* Warn local players when their flag is carried or dropped, or a bomb is planted at their goal. */
 	if (slot_index != NONE)
 	{
-		if (ctf_options()->engine_type != 9)
+		if (ctf_options()->engine_type != _match_engine_assault)
 		{
 			bool is_held = entry->carrier_player_index != NONE;
 			bool is_dropped = !is_held && (g_ctf_objective_table->flags[slot_index] & 1);
@@ -2309,7 +2311,7 @@ void ctf_award_objective_point(long player_index, long team)
 {
 	if (game_engine_add_player_score(1, player_index))
 	{
-		long statistic = ctf_options()->engine_type == 9 ? 0x12 : 0xe;
+		long statistic = ctf_options()->engine_type == _match_engine_assault ? 0x12 : 0xe;
 		long absolute_index = player_index & 0xffff;
 		long player_team = ctf_player_get(player_index)->team;
 		game_results_add_statistic(absolute_index, player_team, statistic, 1);
@@ -2318,7 +2320,7 @@ void ctf_award_objective_point(long player_index, long team)
 	{
 		s_event event;
 
-		game_engine_event_initialize_inline(&event, ctf_options()->engine_type == 9 ? 10 : 3, 5);
+		game_engine_event_initialize_inline(&event, ctf_options()->engine_type == _match_engine_assault ? 10 : 3, 5);
 		event.cause_player_index = player_index;
 		event.cause_team = event_player_get(player_index)->team;
 		event.effect_team = team;
@@ -2335,7 +2337,7 @@ bool ctf_build_objective_marker(s_marker_list *list, long object_index, point3f 
 	list->b1 = 0;
 	list->label_index = 1;
 	item_get_carried_position(object_index, &list->position);
-	if (ctf_options()->engine_type == 9)
+	if (ctf_options()->engine_type == _match_engine_assault)
 	{
 		list->base_height = 0.1f;
 		list->maximum_lift = 0.1f;
@@ -2458,7 +2460,7 @@ void assault_plant_bomb(long marker_index, long object_index, long player_index)
 	{
 		long marker_team = ctf_goal_get_team(marker_index);
 
-		if (ctf_options()->engine_type == 9)
+		if (ctf_options()->engine_type == _match_engine_assault)
 		{
 			long absolute_index = player_index & 0xffff;
 
@@ -2595,7 +2597,7 @@ PRIVATE __forceinline void ctf_marker_get_position(s_marker_entry const *entries
 void c_game_engine_markers::draw_objective_markers(long player_index)
 {
 	point3f position;
-	if (ctf_options()->engine_type == 9)
+	if (ctf_options()->engine_type == _match_engine_assault)
 	{
 		s_player_view *player = ctf_player_get(player_index);
 		if (ctf_options()->team_mode != 2)
@@ -2649,7 +2651,7 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 	bool carries_flag = false;
 	bool shows_enemy_goals = false;
 	bool shows_defending_goal = false;
-	if (ctf_options()->engine_type == 9)
+	if (ctf_options()->engine_type == _match_engine_assault)
 	{
 		if (player_find_unit_item_of_type(player_index, 1) != NONE || ctf_is_riding_with_carrier(player_index))
 		{
@@ -2674,14 +2676,14 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 			s_color_bits neutral_color = *(s_color_bits *)g_color_rgb_gray;
 			if (neutral_is_carried && ctf_player_get(neutral_entry->carrier_player_index)->team == own_player->team)
 				neutral_carrier_is_friend = true;
-			if (ctf_options()->engine_type == 9 && g_ctf_objective_table->flag_bits[8].is_fully_charged)
+			if (ctf_options()->engine_type == _match_engine_assault && g_ctf_objective_table->flag_bits[8].is_fully_charged)
 				neutral_is_armed = true;
 			// An uncarried neutral item shows unless the option is 3. For an opposing carrier,
 			// 1 and 2 show a flag. A bomb shows on 0, or on 2 if fully charged.
 			bool shows_neutral = false;
 			if (!neutral_is_carried || !neutral_carrier_is_friend)
 			{
-				if (ctf_options()->engine_type == 9)
+				if (ctf_options()->engine_type == _match_engine_assault)
 				{
 					if (neutral_is_at_home || neutral_is_dropped)
 						shows_neutral = g_current_game->objective_marker_mode != 3;
@@ -2750,7 +2752,7 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 				s_color_bits team_color_bits = *(s_color_bits *)&team_color;
 				if (is_carried && ctf_player_get(entry->carrier_player_index)->team == own_player->team)
 					carrier_is_friend = true;
-				if (ctf_options()->engine_type == 9 && g_ctf_objective_table->flag_bits[team_index].is_fully_charged)
+				if (ctf_options()->engine_type == _match_engine_assault && g_ctf_objective_table->flag_bits[team_index].is_fully_charged)
 					is_armed = true;
 				// For the local flag, 0 shows a drop, 1 always shows it and 2 shows it away from home.
 				// For an opposing bomb, 0 always shows it, 1 shows a drop and 2 requires full charge.
@@ -2758,7 +2760,7 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 				bool shows_item = false;
 				if (!is_carried || !carrier_is_friend)
 				{
-					if (ctf_options()->engine_type == 9)
+					if (ctf_options()->engine_type == _match_engine_assault)
 					{
 						if (team_index == own_player->team)
 							shows_item = true;

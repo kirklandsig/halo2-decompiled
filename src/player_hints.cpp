@@ -2,6 +2,7 @@
 /* The control hints shown to local players: records what each player does, chooses the hint to show, and
    keeps in the player's profile how often each hint was followed. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "object_datum.h"
 #include "player_datum.h"
@@ -334,7 +335,7 @@ void player_hint_on_enemy_kill(long player_index, long object_index, byte kind)
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	s_hint_object *object = ((s_hint_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	long local_index = player->user_index;
-	if (local_index != NONE && ((1 << object->type) & 3) && game_is_team_hostile(player->team, object->team))
+	if (local_index != NONE && ((1 << object->type) & k_object_unit_mask) && game_is_team_hostile(player->team, object->team))
 	{
 		s_player_hint_state *state = &g_player_hint_globals->signed_in_players[local_index];
 		byte type = kind & 0x3f;
@@ -396,7 +397,7 @@ bool player_is_driving_vehicle_type(long object_index, long type, bool any_nonze
 	{
 		short seat_index = object->seat_index;
 		s_parent_seat_header *parent = &headers[object->parent_index & 0xffff];
-		if ((1 << parent->type) & 2)
+		if ((1 << parent->type) & k_object_vehicle_flag)
 		{
 			s_parent_seat_definition *definition = (s_parent_seat_definition *)g_tag_instances[parent->object->definition_index & 0xffff].bytes;
 			if (TEST_FIELD_BIT(definition->seats[seat_index].enabled))

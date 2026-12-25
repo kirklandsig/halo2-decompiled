@@ -4,6 +4,9 @@
    position or its power moves toward; several devices can share one. Scripts can also play animations on a
    device. */
 
+#include "tag_groups.h"
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "orientations_storage.h"
 #include "animation_channel_state.h"
 
@@ -36,8 +39,6 @@
 #include "machine_object_type.h"
 #include "motion_smoothing.h"
 #include "http_connection.h"
-
-#define DEVICE_TYPE_MASK 0x380
 
 /* A device group (12 bytes, in g_device_groups.groups). desired_value is the value it starts with and is
    reset to. flags: 1 it may change only once, 2 it has changed, 4 it belongs to one device alone. */
@@ -159,7 +160,7 @@ struct s_device_iterator
 
 static inline void device_iterator_new(s_device_iterator *iterator)
 {
-	object_iterator_new(&iterator->iterator, DEVICE_TYPE_MASK, 0);
+	object_iterator_new(&iterator->iterator, k_object_device_mask, 0);
 }
 
 static inline bool device_iterator_next(s_device_iterator *iterator)
@@ -321,10 +322,10 @@ void device_play_effect(long object_index, long tag_index)
 		owner.team = device->team;
 		switch (((s_tag_group_view *)&g_tag_instances[(short)tag_index])->group_tag)
 		{
-		case 'effe':
+		case _tag_code_effect:
 			effect_start_at_object_position(object_index, &owner, device->position, tag_index, device->power, NULL, NULL);
 			break;
-		case 'snd!':
+		case _tag_code_sound:
 			sound_play_on_node(object_index, NONE, g_real_math_origin3d, g_real_math_forward3d, 1.0f, tag_index);
 			break;
 		}
@@ -429,7 +430,7 @@ void __stdcall device_mark_moved(long object_index)
 {
 	s_device *device = DEVICE_GET(object_index);
 
-	if ((1 << device->type) & DEVICE_TYPE_MASK)
+	if ((1 << device->type) & k_object_device_mask)
 	{
 		device->flags |= 4;
 		object_wake_with_parents(object_index);
@@ -527,7 +528,7 @@ struct s_control
 // @retail 0x1078f0
 bool control_is_usable_from_direction(long control_index, vector3f const *direction)
 {
-	s_control *control = (s_control *)object_try_get(control_index, 0x100);
+	s_control *control = (s_control *)object_try_get(control_index, k_object_control_flag);
 	s_object_marker marker;
 	bool result = true;
 
@@ -857,7 +858,7 @@ PRIVATE __forceinline bool device_channel_play(long name, long device_index, sho
 
 		result = state->channel_play_named(channel, name, 0x40);
 		if (!result)
-			result = state->overlay_play_for_class(channel, 0x40, 0x7000101, 0x7000101, name);
+			result = state->overlay_play_for_class(channel, 0x40, _string_id_current, _string_id_current, name);
 		object_wake_with_parents(device_index);
 	}
 	return result;
@@ -883,7 +884,7 @@ bool device_change_power_animation(long device_index, long name)
 {
 	bool result = false;
 
-	if (device_index != NONE && object_try_get(device_index, DEVICE_TYPE_MASK))
+	if (device_index != NONE && object_try_get(device_index, k_object_device_mask))
 	{
 		s_device *device = DEVICE_GET(device_index);
 
@@ -993,7 +994,7 @@ void device_position_motion_start(long device_index, real target, real duration,
 {
 	if (device_index != NONE)
 	{
-		s_device *device = (s_device *)object_try_get(device_index, DEVICE_TYPE_MASK);
+		s_device *device = (s_device *)object_try_get(device_index, k_object_device_mask);
 
 		if (device && (device->flags & 8))
 		{
@@ -1011,7 +1012,7 @@ void device_power_motion_start(long device_index, real target, real duration, re
 {
 	if (device_index != NONE)
 	{
-		s_device *device = (s_device *)object_try_get(device_index, DEVICE_TYPE_MASK);
+		s_device *device = (s_device *)object_try_get(device_index, k_object_device_mask);
 
 		if (device && (device->flags & 0x10))
 		{
@@ -1049,7 +1050,7 @@ bool __stdcall device_change_position_animation(long device_index, long name, re
 	bool result = false;
 	if (device_index != NONE)
 	{
-		s_device *device = (s_device *)object_try_get(device_index, DEVICE_TYPE_MASK);
+		s_device *device = (s_device *)object_try_get(device_index, k_object_device_mask);
 		if (device)
 		{
 			s_device_definition *definition = (s_device_definition *)g_tag_instances[device->definition_index & 0xffff].bytes;
@@ -1367,7 +1368,7 @@ bool __stdcall device_advance_tick(long device_index)
 	}
 	if (((device->flags & 8) || device->position_group_index != NONE) && (device->flags & 0x80))
 	{
-		if ((1 << ((byte *)g_object_headers->data)[(device_index & 0xffff) * 12 + 3]) & 0x80)
+		if ((1 << ((byte *)g_object_headers->data)[(device_index & 0xffff) * 12 + 3]) & k_object_machine_flag)
 		{
 			object_refresh_nodes_and_bounds(device_index);
 			machine_keyframe_rigid_bodies(device_index, true);

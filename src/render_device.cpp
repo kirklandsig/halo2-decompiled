@@ -3,6 +3,7 @@
 // render targets, and the queue of transparent items that are drawn from back to front. It also draws lens
 // flares, sprites, light beams, placed models and quads, screen effects, interface quads and text.
 
+#include "tag_groups.h"
 #include "depth_ramp.h"
 #include "shader_pass_records.h"
 #include "render_geometry.h"
@@ -4596,7 +4597,7 @@ void shader_pass_set(long tag, long group, long stage, long pass_index, long var
         g_texture_stage_storage.textures[1][3] = NULL;
         g_render_shader_state_dirty = false;
     }
-    if (tag != NONE && ((dword *)g_tag_instances)[(short)tag * 4] == 0x73686164)
+    if (tag != NONE && ((dword *)g_tag_instances)[(short)tag * 4] == _tag_code_shader)
     {
         s_material_shader *definition = (s_material_shader *)g_tag_instances[tag & 0xffff].bytes;
         g_reset_storage.secondary_color_mode = definition->secondary_color_mode;
@@ -4781,7 +4782,7 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
     s_tag_instance const *instance = &g_tag_instances[(short)material];
     dword group = *(dword const *)instance->group_and_index;
     byte const *parameters;
-    if (group == 0x5052544d || group == 0x70727433)
+    if (group == _tag_code_particle_model || group == _tag_code_particle)
         parameters = (byte const *)particle_get_tag_interface(material)->shader_reference();
     else
     {
@@ -4989,7 +4990,7 @@ void material_pass_select(long tag, long first, long third, long second, long fo
     s_shader_variant_lookup lookup;
     lookup.instance = &g_tag_instances[(short)tag];
     dword group = *(dword const *)lookup.instance->group_and_index;
-    if (group == 0x5052544d || group == 0x70727433)
+    if (group == _tag_code_particle_model || group == _tag_code_particle)
         lookup.parameters = (byte const *)particle_get_tag_interface(tag)->shader_reference();
     else lookup.parameters = *(byte **)(g_tag_instances[tag & 0xffff].bytes + 0x24);
     lookup.definition = g_tag_instances[*(long const *)lookup.parameters & 0xffff].bytes;

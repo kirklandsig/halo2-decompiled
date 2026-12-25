@@ -2,6 +2,7 @@
 /* The virtual keyboard edits names and messages in place. The entry type determines the prompt,
    what text the keyboard accepts and what happens when the player chooses Done. */
 
+#include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include <string.h>
 #include <ctype.h>
@@ -1251,7 +1252,7 @@ bool __stdcall virtual_keyboard_can_name_copy(c_virtual_keyboard_screen *keyboar
 // @retail 0x2380c0
 bool __stdcall virtual_keyboard_can_name_profile(c_virtual_keyboard_screen *keyboard)
 {
-	return saved_game_name_is_available(keyboard->string, 0);
+	return saved_game_name_is_available(keyboard->string, _saved_game_type_profile);
 }
 
 // A variant can keep its original name. A changed name must be available for that save type.

@@ -2,6 +2,7 @@
 // Each matchmaking hopper defines who can play together, when a match can start and which maps
 // and game variants the host can choose. The game caches the downloaded list or builds one from presets.
 
+#include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
@@ -793,7 +794,7 @@ void matchmaking_hopper_build_default_maps(s_matchmaking_hopper_map_block *block
     {
     block->maps[0].map_id = 30000;
     block->map_count = 1;
-    game_variant_initialize_defaults((s_game_variant *)block->maps[0].settings, 4);
+    game_variant_initialize_defaults((s_game_variant *)block->maps[0].settings, _variant_defaults_capture_the_flag);
     *(long *)(block->maps[0].settings + 0x50) = 5;
     flags_set_bit((dword *)(block->maps[0].settings + 0x48), 4, false);
     }

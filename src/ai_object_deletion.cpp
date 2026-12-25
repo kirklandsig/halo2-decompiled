@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
 // Removes AI references to deleted objects while the AI is active.
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_actor_traversal.h"
@@ -58,17 +59,17 @@ void __stdcall ai_on_object_deleted(long object_index)
   s_ai_cleanup_unit *object = (s_ai_cleanup_unit *)object_get(object_index);
   short type = object->object_type;
   long type_bit = 1 << type;
-  if ((type_bit & 0x1003) || (object->ai_flags & 2))
+  if ((type_bit & (k_object_unit_mask | k_object_creature_flag)) || (object->ai_flags & 2))
   {
    clump_on_object_deleted(object_index);
-   if (type_bit & 3)
+   if (type_bit & k_object_unit_mask)
    {
     s_ai_cleanup_unit *unit = (s_ai_cleanup_unit *)object_get(object_index);
     if (unit->mapping_index != NONE)
      simulation_unit_release_actor_slot(object_index);
     if (unit->actor_index != NONE)
      actor_release_and_unlink(unit->actor_index, 0);
-    if (unit->object_type == 1 && unit->squad_index != NONE)
+    if (unit->object_type == _object_kind_vehicle && unit->squad_index != NONE)
      squad_unlink_vehicle_member(unit->squad_index, object_index);
     s_data_datum_iterator trackings;
     trackings.data = g_prop_trackings;
@@ -97,17 +98,17 @@ void __stdcall ai_on_object_deleted(long object_index)
     }
     squad_on_object_deleted(object_index);
    }
-   else if (type == 12)
+   else if (type == _object_kind_creature)
     creature_controller_on_object_deleted(object_index);
    vocalization_on_object_deleted(object_index);
   }
   // Types 0, 1, 6, 7 and 11 can also have pathfinding or dynamic firing point references.
-  if (type_bit & 0x8c3)
+  if (type_bit & k_object_units_scenery_machines_crates_mask)
   {
    path_on_machine_deleted(object_index);
    dynamic_firing_points_on_object_deleted(object_index);
   }
-  if (type != 5 || (object->ai_flags & 2))
+  if (type != _object_kind_projectile || (object->ai_flags & 2))
   {
    s_actor_iterator actors;
    actor_iterator_initialize(&actors, false);

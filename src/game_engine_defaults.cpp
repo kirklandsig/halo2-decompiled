@@ -3,6 +3,8 @@
    kills (c_kill_scoring_engine) and most rules of the ball game (c_ball_possession_engine), with the
    markers of its balls. */
 
+#include "simulation_types.h"
+#include "saved_game_variant_types.h"
 #include <string.h>
 #include <math.h>
 #include "base_definitions.h"
@@ -323,14 +325,14 @@ void __stdcall callback_ignore_argument(dword value)
 // @retail 0x99810
 long c_game_engine::get_simulation_entity_type()
 {
-	return 0;
+	return _simulation_entity_slayer_globals;
 }
 
 // Gives the number of the game type.
 // @retail 0x9a280
 long c_game_engine::get_type()
 {
-	return 3;
+	return _match_engine_oddball;
 }
 
 // This machine takes over the game.

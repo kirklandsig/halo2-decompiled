@@ -2,6 +2,9 @@
 /* Finds a unit's viewpoint and the center of mass of an object's root. A biped's eye height
    follows its crouch except during a fast melee lunge that forces it to crouch. */
 
+#include "collision_flags.h"
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
@@ -212,7 +215,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 			point3f point;
 
 			vector3f_assign(&forward, offset.i * -0.25f, offset.j * -0.25f, offset.k * -0.25f);
-			if (collision_trace_line(0x4808c2d, position, &forward, NONE, NONE, &collision))
+			if (collision_trace_line(k_collision_eye_position_mask, position, &forward, NONE, NONE, &collision))
 			{
 				real t = *(real *)&collision.type_and_fraction[4] * 0.9f;
 
@@ -224,7 +227,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 			{
 				point = collision.point;
 			}
-			if (collision_trace_line(0x4808c2d, &point, &offset, NONE, NONE, &collision))
+			if (collision_trace_line(k_collision_eye_position_mask, &point, &offset, NONE, NONE, &collision))
 			{
 				vector3f to_origin;
 				vector3f to_collision;
@@ -258,7 +261,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 				return;
 			}
 		}
-		object_find_markers(unit_index, 0x4000095, &marker, 1, false);
+		object_find_markers(unit_index, _marker_head, &marker, 1, false);
 		*position = marker.matrix.position;
 	}
 	else
@@ -272,7 +275,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 			s_unit_eye_object *parent = EYE_OBJECT(parent_index);
 			s_unit_eye_seat *seat = &EYE_DEFINITION(parent->definition_index)->seats[unit->seat_index];
 
-			if (parent->type != 1 || seat->camera_marker_name)
+			if (parent->type != _object_kind_vehicle || seat->camera_marker_name)
 			{
 				s_object_marker marker;
 

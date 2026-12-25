@@ -2,6 +2,7 @@
 /* How the camera observer moves a local player's view from one camera command to the next, keeps commands
    within their limits and holds the follow camera clear of walls. Also the search for the clusters that a
    camera sees: view windows spread from cluster to cluster through the portals between them. */
+#include "collision_flags.h"
 #include "base_definitions.h"
 #include "player_datum.h"
 #include "globals.h"
@@ -1458,9 +1459,9 @@ bool camera_trace_obstruction(point3f const *start, point3f const *end, real *fr
 {
     s_segment_collision collision;
     collision.material = NONE;
-    unsigned long flags = 0x808c0f;
+    unsigned long flags = k_collision_camera_obstruction_with_fog_mask;
     bool result = false;
-    if (narrow) flags = 0x808c0d;
+    if (narrow) flags = k_collision_camera_obstruction_mask;
     vector3f direction;
     direction.i = end->x - start->x;
     direction.j = end->y - start->y;
@@ -1558,8 +1559,8 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 		target.x = displacement->i * sign + center.x;
 		target.y = displacement->j * sign + center.y;
 		target.z = displacement->k * sign + center.z;
-		long flags = 0x808c0f;
-		if (narrow) flags = 0x808c0d;
+		long flags = k_collision_camera_obstruction_with_fog_mask;
+		if (narrow) flags = k_collision_camera_obstruction_mask;
 		vector3f direction;
 		vector3d_from_points3d(point, &target, &direction);
 		if (collision_trace_line(flags, point, &direction, NONE, NONE,

@@ -2,6 +2,8 @@
 /* Aim assistance rates targets in a cone around the player's view by angle and distance. The best visible
    candidate guides the player's turn and can draw shots toward it. AI actors choose a child behavior for
    each group using tables, timers and requests. The running behaviors form a stack in actor_behavior.cpp. */
+#include "collision_flags.h"
+#include "object_kinds.h"
 #include "object_masks_storage.h"
 #include "bit_vector.h"
 #include "object_tag_definitions.h"
@@ -138,9 +140,9 @@ bool aim_assist_object_can_be_target(long object_index)
 	s_object_header *header = (s_object_header *)(g_object_headers->data + (object_index & 0xffff) * sizeof(s_object_header));
 	s_object_view *object = header->object;
 
-	if (((1 << header->type) & 0x83) && !(header->flags & 0x10) && !(object->visibility_flags & 1))
+	if (((1 << header->type) & (k_object_unit_mask | k_object_machine_flag)) && !(header->flags & 0x10) && !(object->visibility_flags & 1))
 	{
-		if (!((1 << header->type) & 3) || 1.0f > object->camouflage_strength)
+		if (!((1 << header->type) & k_object_unit_mask) || 1.0f > object->camouflage_strength)
 			return true;
 	}
 	return false;
@@ -1189,7 +1191,7 @@ PRIVATE __forceinline void vector3f_multiply_scalar(vector3f const *vector, real
 void aim_assist_get_object_velocity(long object_index, vector3f *velocity)
 {
 	s_object_header *header = OBJECT_HEADER(object_index);
-	if (((1 << header->type) & 1))
+	if (((1 << header->type) & k_object_biped_flag))
 	{
 		s_surface_unit_view *unit = (s_surface_unit_view *)header->object;
 		if (unit->parent_index == NONE && !(unit->motion_state & 1) && unit->movement_type == 1 && !biped_is_airborne(object_index))
@@ -1522,7 +1524,7 @@ bool __stdcall aim_assist_target_is_valid(long object_index, long excluded_index
 	if (result)
 	{
 		s_object_header *header = OBJECT_HEADER(object_index);
-		if ((1 << header->type) & 3)
+		if ((1 << header->type) & k_object_unit_mask)
 		{
 			s_target_link_view *object = (s_target_link_view *)header->object;
 			s_target_link_definition *definition;
@@ -1533,7 +1535,7 @@ bool __stdcall aim_assist_target_is_valid(long object_index, long excluded_index
 			result = !(bool)object->vitality_bits.is_body_depleted && !(bool)((definition->unit_flags >> 21) & 1);
 			if (result)
 			{
-				if (((1 << object->object_type) & 2) && object_team == NONE)
+				if (((1 << object->object_type) & k_object_vehicle_flag) && object_team == NONE)
 					result = aim_assist_vehicle_is_valid(object_index, excluded_index, team, is_nonhostile);
 				else
 					*is_nonhostile = !game_is_team_hostile(team, object_team);
@@ -1556,7 +1558,7 @@ bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short t
 	if (object->parent_index != NONE && (bool)((object->object_flags >> 26) & 1))
 	{
 		long parent_index = object->parent_index;
-		if ((1 << OBJECT_HEADER(parent_index)->type) & 3)
+		if ((1 << OBJECT_HEADER(parent_index)->type) & k_object_unit_mask)
 			return aim_assist_target_is_valid(parent_index, excluded_index, team, is_nonhostile);
 	}
 	if (vehicle_check_riders_allegiance(object_index, team, is_nonhostile))
@@ -1565,7 +1567,7 @@ bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short t
 	while (child_index != NONE)
 	{
 		object = (s_target_link_view *)OBJECT_HEADER(child_index)->object;
-		if ((bool)((object->object_flags >> 26) & 1) && ((1 << object->object_type) & 3))
+		if ((bool)((object->object_flags >> 26) & 1) && ((1 << object->object_type) & k_object_unit_mask))
 		{
 			if (vehicle_check_riders_allegiance(child_index, team, is_nonhostile))
 				return true;
@@ -1652,7 +1654,7 @@ bool aim_assist_candidate_build(long object_index, bool is_nonhostile, long mark
 	candidate->flags = 0;
 	if (marker_index == NONE)
 	{
-		if (!((1 << object->type) & 1))
+		if (!((1 << object->type) & k_object_biped_flag))
 			goto done;
 		if (!aim_assist_get_biped_point(object_index, origin, direction, &candidate->point))
 			goto done;
@@ -1792,7 +1794,7 @@ long aim_assist_add_object_candidates(s_aim_assist_weapon_limits const *weights,
 	s_target_link_view *object = (s_target_link_view *)OBJECT_HEADER(object_index)->object;
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 	real scale = 1.0f;
-	if (((1 << object->object_type) & 3) &&
+	if (((1 << object->object_type) & k_object_unit_mask) &&
 		(bool)((object_get_targeting_definition(object_index)->unit_flags >> 19) & 1))
 		scale = ((s_candidate_scale_globals *)g_globals_tag)->player_control_settings->aim_assist_scale;
 	if (count < 64)
@@ -1981,7 +1983,7 @@ byte aim_assist_line_is_clear(real radius, point3f const *origin, point3f const 
 	long excluded_root_index = object_find_topmost_parent(excluded_index);
 	vector3f sight_line;
 	vector3d_from_points3d(origin, target_point, &sight_line);
-	return !collision_trace_line(0x16808c2d, origin, &sight_line, excluded_root_index, target_root_index, (s_collision_test_result *)&collision);
+	return !collision_trace_line(k_collision_sight_line_mask, origin, &sight_line, excluded_root_index, target_root_index, (s_collision_test_result *)&collision);
 }
 
 struct s_leaf_cluster_view
@@ -2200,7 +2202,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 				{
 					s_object_header *target_header = OBJECT_HEADER(aim_target->object_index);
 
-					if ((1 << target_header->type) & 3)
+					if ((1 << target_header->type) & k_object_unit_mask)
 						aim_target->player_index = ((s_target_player_view *)target_header->object)->player_index;
 				}
 			}
@@ -2318,7 +2320,7 @@ bool player_adjust_shot_direction(long player_index, s_weapon_target_reference *
 			ray.i = forward.i * 128.0f;
 			ray.j = forward.j * 128.0f;
 			ray.k = forward.k * 128.0f;
-			collision_trace_line(0x2480000f, &position, &ray, object_get_root(unit_index), NONE, (s_collision_test_result *)&collision);
+			collision_trace_line(k_collision_shot_mask, &position, &ray, object_get_root(unit_index), NONE, (s_collision_test_result *)&collision);
 			vector3d_from_points3d(point, &collision.point, &aim_direction);
 		}
 		if (vector3f_normalize_get_length(&aim_direction) == 0.0f)

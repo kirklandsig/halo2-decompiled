@@ -2,6 +2,8 @@
 /* Scenery objects use scenario placements to choose pathfinding and baked lighting for the current BSP.
    Their callbacks also control animation and register collision surfaces. */
 
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "havok_tree_agent_reuse.h"
 #include "x87_round.h"
@@ -246,7 +248,7 @@ long scenery_get_animation_frames_left(long object_index)
 
 	if (object_index != NONE)
 	{
-		if (((s_scenery_header *)g_object_headers->data)[object_index & 0xffff].type == 6)
+		if (((s_scenery_header *)g_object_headers->data)[object_index & 0xffff].type == _object_kind_scenery)
 		{
 			s_scenery *scenery = SCENERY_GET(object_index);
 
@@ -336,7 +338,7 @@ void scenery_play_default_animation(long scenery_index)
 		long graph_tag_index = ((s_scenery_animation_state *)((byte *)scenery + scenery->animation_state_offset))->graph_tag_index;
 
 		if (graph_tag_index != NONE &&
-			scenery_animation_begin(scenery_index, 0x400000c, 0, NONE, false, true, graph_tag_index))
+			scenery_animation_begin(scenery_index, _animation_idle, 0, NONE, false, true, graph_tag_index))
 		{
 			scenery->flags |= 1;
 		}

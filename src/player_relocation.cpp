@@ -2,6 +2,8 @@
 /* Moves players to other places in the level: to a teammate when they respawn and to the others after a BSP
    switch. A unit that fits nowhere is hidden and kept for the player's next spawn. */
 
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -36,12 +38,12 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 bool player_teleport_biped(long player_index, long target_index, point3f const *position)
 {
 	long unit_index = PLAYER_DATUM_AT(player_index)->unit_index;
-	s_object *unit = object_try_get(unit_index, 1);
+	s_object *unit = object_try_get(unit_index, k_object_biped_flag);
 	bool result = false;
 	if (unit)
 	{
 		if (((s_object_common_datum *)unit)->parent_index != NONE)
-			unit_request_by_type(unit_index, 0x1e);
+			unit_request_by_type(unit_index, _unit_request_vehicle_exit_immediate);
 		point3f adjusted;
 		real offset = 0.03280000016093254f;
 		adjusted.x = offset * g_real_math_up3d->i + position->x;
@@ -99,7 +101,7 @@ bool campaign_start_beside_teammate(long player_index)
 	{
 		if (iterator.datum_index == player_index)
 			continue;
-		s_object_common_datum *unit = (s_object_common_datum *)object_try_get(unit_index, 3);
+		s_object_common_datum *unit = (s_object_common_datum *)object_try_get(unit_index, k_object_unit_mask);
 		if (!unit)
 			continue;
 		last = unit_index;
@@ -156,8 +158,8 @@ void campaign_players_follow_placed_unit(long unit_index)
 	long partner = campaign_script_partner(unit_index);
 	if (partner == NONE || object_get_root(partner) == object_get_root(unit_index))
 		return;
-	s_unit_record *unit = (s_unit_record *)object_try_get(partner, 3);
-	s_object_common_datum *placed = (s_object_common_datum *)object_try_get(unit_index, 3);
+	s_unit_record *unit = (s_unit_record *)object_try_get(partner, k_object_unit_mask);
+	s_object_common_datum *placed = (s_object_common_datum *)object_try_get(unit_index, k_object_unit_mask);
 	if (!unit || unit->controlling_player == NONE || !placed)
 		return;
 	point3f position = placed->bounds_center;
@@ -191,12 +193,12 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long target_inde
 		{
 			long root = object_get_root(unit_index);
 			bool moved = false;
-			if (alternate && (1 << headers[(root & 0xffff) * 12 + 3]) & 2)
+			if (alternate && (1 << headers[(root & 0xffff) * 12 + 3]) & k_object_vehicle_flag)
 				if (vehicle_can_relocate_with_player(root))
 					moved = player_teleport_near_target(player_index, NONE, alternate, true);
 			if (moved)
 				return;
-			unit_request_by_type(player->unit_index, 0x1e);
+			unit_request_by_type(player->unit_index, _unit_request_vehicle_exit_immediate);
 		}
 		if (unit->parent_index == NONE)
 		{
@@ -308,7 +310,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
         long target_root = object_get_root(target_index);
         byte *headers = objects->data;
         byte *target = *(byte **)(headers + (target_root & 0xffff) * 12 + 8);
-        real placement_radius = (bool)(((dword)(1 << headers[(root & 0xffff) * 12 + 3]) >> 1) & 1) ? 2.0f : 0.35f;
+        real placement_radius = (bool)(((dword)(1 << headers[(root & 0xffff) * 12 + 3]) >> _object_kind_vehicle) & 1) ? 2.0f : 0.35f;
         vector3f direction = *(vector3f *)(target + 0x88);
         target_index = target_root;
         horizontal = direction.j * direction.j;
@@ -415,8 +417,8 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
                 if (view->yaw < 0.0f)
                     view->yaw += 6.2831854820251465f;
             }
-            if (((1 << g_object_headers->data[(target_index & 0xffff) * 12 + 3]) & 1) &&
-                ((1 << g_object_headers->data[(player->unit_index & 0xffff) * 12 + 3]) & 1))
+            if (((1 << g_object_headers->data[(target_index & 0xffff) * 12 + 3]) & k_object_biped_flag) &&
+                ((1 << g_object_headers->data[(player->unit_index & 0xffff) * 12 + 3]) & k_object_biped_flag))
             {
                 vector3f velocity;
                 if (object_get_platform_velocity(target_index, &velocity, false))

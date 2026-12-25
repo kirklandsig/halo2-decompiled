@@ -1,6 +1,7 @@
 /* Startup sets the camera limits here. The PC version also initializes behavior masks, detail model
    distances, the default projectile response and online file flags. */
 
+#include "tag_groups.h"
 #include "base_definitions.h"
 #include "view_limits.h"
 
@@ -81,11 +82,11 @@ struct c_default_response_initializer
 	c_default_response_initializer()
 	{
 		long *response = (long *)&g_projectile_impact_fallback;
-		response[0x04 / 4] = 'effe';
+		response[0x04 / 4] = _tag_code_effect;
 		response[0x08 / 4] = NONE;
-		response[0x2c / 4] = 'effe';
+		response[0x2c / 4] = _tag_code_effect;
 		response[0x30 / 4] = NONE;
-		response[0x40 / 4] = 'effe';
+		response[0x40 / 4] = _tag_code_effect;
 		response[0x44 / 4] = NONE;
 	}
 };

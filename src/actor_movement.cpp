@@ -3,6 +3,7 @@
    unit or the kind of vehicle it drives, notices when the actor stays in one place and decides whether
    it crouches. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "globals.h"
@@ -100,7 +101,7 @@ void actor_update_movement(long actor_index)
 			{
 				long unit_index = actor->unit_index;
 				byte const *unit = (byte const *)object_get(unit_index);
-				if (unit[0xaa] == 0)
+				if (unit[0xaa] == _object_kind_biped)
 				{
 					switch (unit[0x3dc])
 					{

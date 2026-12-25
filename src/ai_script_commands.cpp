@@ -3,6 +3,9 @@
    order or question the squads and actors that it names. Others put actors into vehicles, run command
    scripts, and move or animate the actor whose command script is running. */
 
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
+#include "string_handles.h"
 #include "tag_links.h"
 #include "scenario_squads.h"
 #include "base_definitions.h"
@@ -318,7 +321,7 @@ long ai_get_unit_actor_reference(long object_index)
 	if (object_index != NONE)
 	{
 		s_ai_script_unit *unit = (s_ai_script_unit *)ai_script_object_get(object_index);
-		if ((1 << unit->object_type) & 3)
+		if ((1 << unit->object_type) & k_object_unit_mask)
 		{
 			long actor_index = unit->actor_index;
 			if (actor_index != NONE)
@@ -454,7 +457,7 @@ void ai_set_units_ignored(long list_index, bool flag)
 	long object_index = script_list_head_object(list_index, &reference_index);
 	while (object_index != NONE)
 	{
-		s_ai_script_unit_flags *unit = (s_ai_script_unit_flags *)object_try_get(object_index, 3);
+		s_ai_script_unit_flags *unit = (s_ai_script_unit_flags *)object_try_get(object_index, k_object_unit_mask);
 		if (unit)
 		{
 			if (flag)
@@ -474,7 +477,7 @@ void ai_set_target_priority_bonus(long list_index, bool flag)
 	long object_index = script_list_head_object(list_index, &reference_index);
 	while (object_index != NONE)
 	{
-		s_ai_script_unit_flags *unit = (s_ai_script_unit_flags *)object_try_get(object_index, 3);
+		s_ai_script_unit_flags *unit = (s_ai_script_unit_flags *)object_try_get(object_index, k_object_unit_mask);
 		if (unit)
 		{
 			if (flag)
@@ -976,7 +979,7 @@ void ai_set_list_braindead(long list_index, bool flag)
 	long object_index = object_list_get_first_inlined(list_index, &reference_index);
 	while (object_index != NONE)
 	{
-		s_slot_object_view *unit = (s_slot_object_view *)object_try_get(object_index, 3);
+		s_slot_object_view *unit = (s_slot_object_view *)object_try_get(object_index, k_object_unit_mask);
 		if (unit)
 		{
 			if (unit->actor_index != NONE)
@@ -985,7 +988,7 @@ void ai_set_list_braindead(long list_index, bool flag)
 			while (child_index != NONE)
 			{
 				s_slot_object_view *child = object_get(child_index);
-				if (((1 << child->type) & 3) && child->actor_index != NONE)
+				if (((1 << child->type) & k_object_unit_mask) && child->actor_index != NONE)
 					actor_set_braindead(child->actor_index, flag);
 				child_index = child->next_object_index;
 			}
@@ -1324,7 +1327,7 @@ PRIVATE int __cdecl vehicle_load_candidate_compare(void const *a, void const *b)
 /* Puts a unit into a seat at once, without the animation for getting in (request 0x1c). */
 PRIVATE __forceinline bool unit_request_immediate_boarding(long unit_index, s_object_seat const *seat, s_unit_request *request)
 {
-	request->type = 0x1c;
+	request->type = _unit_request_vehicle_entry;
 	request->vehicle_entry.object_index = seat->object_index;
 	request->vehicle_entry.seat_index = seat->seat_index;
 	request->vehicle_entry.skips_entry_animation = true;
@@ -1338,7 +1341,7 @@ PRIVATE __forceinline bool unit_request_immediate_boarding(long unit_index, s_ob
 // @retail 0x274a50
 void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool load)
 {
-	if (ai_index != NONE && object_try_get(vehicle_index, 3))
+	if (ai_index != NONE && object_try_get(vehicle_index, k_object_unit_mask))
 	{
 		short candidate_count = 0;
 		long unit_index = vehicle_get_outermost(vehicle_index);
@@ -1412,13 +1415,13 @@ void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool 
 					bool success;
 
 					if (unit->parent_index != NONE && unit->seat_index != NONE && unit->parent_index != seat->object_index)
-						unit_request_by_type(candidate_actor->unit_index, load ? 0x1e : 0x1d);
+						unit_request_by_type(candidate_actor->unit_index, load ? _unit_request_vehicle_exit_immediate : _unit_request_vehicle_exit);
 
 					if (load)
 					{
 						s_unit_request request;
 
-						request.type = 0x1c;
+						request.type = _unit_request_vehicle_entry;
 						request.vehicle_entry.object_index = seat->object_index;
 						request.vehicle_entry.seat_index = seat->seat_index;
 						request.vehicle_entry.skips_entry_animation = true;
@@ -1481,7 +1484,7 @@ void ai_exit_vehicles(long ai_index, long filter_range)
 				s_unit_request request;
 
 				memset(&request, 0, sizeof(request));
-				request.type = 0x1d;
+				request.type = _unit_request_vehicle_exit;
 				unit_request_dispatch(actor->unit_index, &request);
 			}
 
@@ -1667,7 +1670,7 @@ long ai_find_current_transport(long ai_index)
 			if (actor)
 			{
 				long parent_index = ai_script_vehicle_object_get(actor->unit_index)->parent_object_index;
-				if (parent_index != NONE && ai_script_vehicle_object_get(parent_index)->object_type == 1)
+				if (parent_index != NONE && ai_script_vehicle_object_get(parent_index)->object_type == _object_kind_vehicle)
 				{
 					result = parent_index;
 				}
@@ -1725,7 +1728,7 @@ bool ai_set_seat_reserved(long vehicle_index, long seat_label, bool flag)
 		for (short i = 0; i < count; i++)
 		{
 			s_object_seat *seat = &seats[i];
-			if (seat->definition->label == seat_label && object_header_get(seat->object_index)->type == 1)
+			if (seat->definition->label == seat_label && object_header_get(seat->object_index)->type == _object_kind_vehicle)
 			{
 				s_ai_script_seat_unit *unit = (s_ai_script_seat_unit *)object_header_get(seat->object_index)->object;
 				if (flag)
@@ -1760,7 +1763,7 @@ bool ai_set_all_seats_reserved(long vehicle_index, bool flag)
 				if (object_index != seat->object_index)
 				{
 					s_object_header_view *header = object_header_get(seat->object_index);
-					if (header->type == 1)
+					if (header->type == _object_kind_vehicle)
 						((s_ai_script_seat_unit *)header->object)->reserved_seats = flag ? NONE : 0;
 					object_index = seat->object_index;
 				}
@@ -2054,7 +2057,7 @@ long actor_find_player_to_watch(long actor_index)
 			if (player->unit_index != NONE)
 			{
 				s_object_marker marker;
-				object_find_markers(player->unit_index, 0x4000095, &marker, 1, false);
+				object_find_markers(player->unit_index, _marker_head, &marker, 1, false);
 				point3f position = marker.matrix.position;
 				vector3f vector;
 				vector3d_from_points3d(&position, &actor->head_position, &vector);
@@ -2076,7 +2079,7 @@ PRIVATE inline bool unit_request_default_cover(long unit_index)
 {
 	s_unit_request request;
 	memset(&request, 0, sizeof(request));
-	request.type = 0x24;
+	request.type = _unit_request_take_cover;
 	return unit_request_dispatch(unit_index, &request);
 }
 
@@ -2492,7 +2495,7 @@ void command_script_stop_animation(void)
 		s_actor_datum *actor = actor_datum_get(g_command_script_current_actor_index);
 		long unit_index = *(volatile long *)&actor->unit_index;
 		if (unit_is_playing_scripted_animation(unit_index))
-			unit_end_scripted_animation(unit_index, 0x7000101);
+			unit_end_scripted_animation(unit_index, _string_id_current);
 	}
 }
 
@@ -2772,7 +2775,7 @@ void __stdcall ai_erase_selection(long ai_index)
 			while (next_vehicle_index != NONE)
 			{
 				long vehicle_index = next_vehicle_index;
-				s_ai_squad_vehicle_link *vehicle = (s_ai_squad_vehicle_link *)object_try_get(next_vehicle_index, 2);
+				s_ai_squad_vehicle_link *vehicle = (s_ai_squad_vehicle_link *)object_try_get(next_vehicle_index, k_object_vehicle_flag);
 				if (!vehicle)
 					break;
 				next_vehicle_index = vehicle->next_squad_vehicle_index;
@@ -2798,7 +2801,7 @@ PRIVATE __forceinline bool vehicle_seat_is_unavailable(long unit_index, short se
 	bool result = false;
 	if (unit_seat_find_seated_child(unit_index, seat_index) != NONE)
 		result = true;
-	else if (object->type == 1 && ((object->blocked_seats & (1 << seat_index)) || (object->reserved_seats & (1 << seat_index))))
+	else if (object->type == _object_kind_vehicle && ((object->blocked_seats & (1 << seat_index)) || (object->reserved_seats & (1 << seat_index))))
 		result = true;
 	return result;
 }
@@ -2815,7 +2818,7 @@ PRIVATE __forceinline long vehicle_resolve_controlling_parent(long object_index)
 		if (!TEST_FIELD_BIT((((s_object_common_datum *)object)->object_flags >> 26) & 1)) break;
 		controller_index = object->parent_index;
 	}
-	if (object_header_get(controller_index)->type == 1)
+	if (object_header_get(controller_index)->type == _object_kind_vehicle)
 		result = controller_index;
 	return result;
 }

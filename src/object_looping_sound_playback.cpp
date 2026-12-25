@@ -2,6 +2,7 @@
 /* Starting, updating and stopping the looping sounds of objects, effects, impacts and scripts, and the 16
    slots for sounds that play once, with the time each has left. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "sound_spatialization.h"
 #include "x87_round.h"
@@ -601,7 +602,7 @@ void __stdcall object_looping_sound_update(long datum_index)
 			if (active)
 			{
 				bool resume = g_cutscene_globals && ((s_looping_sound_cutscene_view *)g_cutscene_globals)->enabled && sound->type == 1 &&
-					((1 << ((s_loop_update_object_header *)g_object_headers->data)[sound->source_index & 0xffff].type) & 2);
+					((1 << ((s_loop_update_object_header *)g_object_headers->data)[sound->source_index & 0xffff].type) & k_object_vehicle_flag);
 				long state;
 				if (resume || ((1 << sound->playback_state) & 3))
 				{

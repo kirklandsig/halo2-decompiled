@@ -1,5 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
 // Keeps the cached lighting of an object up to date: when it is sampled, and how it blends to a new sample.
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "object_datum.h"
 #include "globals.h"
@@ -79,7 +80,7 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
         // The repeated blend test matches the original's code.
         if (blend > 0.0f ||
             (distance3d(&cache->position, &object->bounds_center) > 0.05000000074505806f && blend > 0.0f) ||
-            object_try_get(object_index, 0x80))
+            object_try_get(object_index, k_object_machine_flag))
         {
             real half = blend * 0.5f;
             vector3d_approach_direction_and_length((vector3f *)current, (vector3f const *)target, blend * 0.009999999776482582f);

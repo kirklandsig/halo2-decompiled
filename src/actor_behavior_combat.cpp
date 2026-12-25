@@ -2,6 +2,8 @@
 /* The combat behavior group (type 0xe), which picks among the ways to fight, and the ranged attack behavior
    (type 0xf), which takes up firing positions and shoots at a visible target. */
 
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "slot_handler.h"
@@ -391,7 +393,7 @@ void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)
 	}
 	if (state->has_cover_goal && !state->was_pose_requested && state->cover_pose_type && actor_get(actor_index)->route_status == 2)
 	{
-		if (unit_action_get_pose_mode(actor->unit_index).value != 7)
+		if (unit_action_get_pose_mode(actor->unit_index).value != _unit_pose_peek)
 		{
 			actor_request_cover_pose(actor_index, state->cover_pose_type, &state->point, true, &state->cover_facing);
 			state->was_pose_requested = true;
@@ -561,7 +563,7 @@ short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f con
 	prop_sample_object_motion(target_object_index, (s_object_motion_view *)&target_motion);
 	target_object_index = prop->object_index;
 	target_header = &((s_firing_target_header *)g_object_headers->data)[target_object_index & 0xffff];
-	if (target_header->object_kind == 0 && ((s_firing_target_parent *)target_object)->parent_index != NONE)
+	if (target_header->object_kind == _object_kind_biped && ((s_firing_target_parent *)target_object)->parent_index != NONE)
 		ignored_object_index = object_get_controlling_parent(((s_firing_target_parent *)target_object)->parent_index);
 	else
 		ignored_object_index = object_get_controlling_parent(target_object_index);

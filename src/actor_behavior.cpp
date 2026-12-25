@@ -4,6 +4,7 @@
    a handler in g_actor_behavior_handler_table: a group chooses among its children, and the deepest level
    acts. */
 
+#include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "ai_clumps.h"
 #include "globals.h"
@@ -479,7 +480,7 @@ bool __stdcall actor_behavior_point_circuit_start(long actor_index, s_slot *slot
 
 	memset(&request, 0, sizeof(request));
 	long unit_index = actor_get(actor_index)->unit_index;
-	request.type = 0x2c;
+	request.type = _unit_request_takeoff;
 	unit_request_dispatch(unit_index, &request);
 	((s_counter_behavior_state *)slot)->counter = 0;
 	actor_reset_state(actor_index);

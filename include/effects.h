@@ -4,6 +4,7 @@
 #ifndef EFFECTS_H
 #define EFFECTS_H
 
+#include "tag_groups.h"
 #include "effect_owner.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -419,10 +420,10 @@ inline c_particle_tag_interface *particle_object_for_tag(long tag_index)
 
 	switch (TAG_GROUP(tag_index))
 	{
-	case 'prt3':
+	case _tag_code_particle:
 		result = (c_particle_tag_interface *)&g_particle_tag_interface;
 		break;
-	case 'PRTM':
+	case _tag_code_particle_model:
 		result = (c_particle_tag_interface *)&g_particle_model_tag_interface;
 		break;
 	}

@@ -1,6 +1,7 @@
 // @flags /O1 /Gr
 // Checks the line of sight from a local player's head to a scripted navigation point.
 
+#include "collision_flags.h"
 #include "base_definitions.h"
 #include "player_datum.h"
 #include "globals.h"
@@ -34,6 +35,6 @@ long hud_nav_point_get_occlusion(point3f const *point0, point3f const *point1,
 		object_index = NONE;
 	if (object_index != NONE)
 		object_index = object_get_root(object_index);
-	return collision_trace_between_points(0x16808c2d, point0, point1, object_index, ignore_unit_index,
+	return collision_trace_between_points(k_collision_sight_line_mask, point0, point1, object_index, ignore_unit_index,
 		(s_collision_test_result *)&result) ? 2 : 0;
 }

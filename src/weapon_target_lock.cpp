@@ -2,6 +2,7 @@
 /* The targets of weapons: what a unit may lock on to, the target a weapon was given, and whether a charged
    shot may home on a target. The file also creates and frees the pool of the device groups. */
 
+#include "weapons.h"
 #include "base_definitions.h"
 #include "x87_round.h"
 #include "real_math_types.h"
@@ -208,7 +209,7 @@ bool weapon_has_charged_shot(long object_index, bool flag)
 	{
 		s_entry_view *entries = (s_entry_view *)parent->entries;
 
-		if (flag || weapon->primary_trigger_state == 2)
+		if (flag || weapon->primary_trigger_state == _trigger_charged)
 		{
 			if (entries->behavior == 2 && entries->hold_action == 1)
 				result = true;

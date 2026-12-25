@@ -2,6 +2,7 @@
 /* Moves a point through air or water for one time step, with up to three bounces. The nodes of antennas
    (antenna_simulate) and the points of contrails (contrail_age_and_move_points) are moved by it. */
 
+#include "collision_flags.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "normalize3d.h"
@@ -138,9 +139,9 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 		velocity->k += (wind_velocity.k - velocity->k) * drag;
 
 		if (physics->flags & 2)
-			collision_flags = 0x800005;
+			collision_flags = k_collision_level_geometry_mask;
 		if (physics->flags & 4)
-			collision_flags |= 0x800002;
+			collision_flags |= (k_collision_fog_planes_flag | k_collision_entering_solid_flag);
 		if (collision_flags == 0 || (flags & 4))
 		{
 			s_location new_location;

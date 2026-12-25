@@ -4,6 +4,9 @@
    explain the numbered methods. Unit updates also use simulation_unit_entity_update.cpp, and
    simulation_damage_events_apply.cpp handles damage events. */
 
+#include "simulation_types.h"
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "weapon_definition.h"
 #include "unit_record.h"
@@ -149,7 +152,7 @@ static void unit_state_clear(s_unit_entity_state *state)
 // @retail 0x9d200
 long c_unit_type::v0()
 {
-	return 9;
+	return _simulation_entity_unit;
 }
 
 // @retail 0x9d210
@@ -301,7 +304,7 @@ bool c_unit_type::v32(long index)
 // @retail 0x9ac70
 long c_game_engine_player_entity_definition::v0()
 {
-	return 6;
+	return _simulation_entity_game_engine_player;
 }
 
 // @retail 0x9ac80
@@ -506,7 +509,7 @@ bool c_game_engine_player_entity_definition::v24(s_entity_slot *entity)
 // @retail 0x9cd70
 long c_breakable_surface_group_entity_definition::v0()
 {
-	return 8;
+	return _simulation_entity_breakable_surface_group;
 }
 
 // @retail 0x9cd80
@@ -641,7 +644,7 @@ void c_unit_pickup_event_definition::v6(void *a, long b, long *size)
 // @retail 0x9a5e0
 long c_unit_grenade_release_event_definition::v0()
 {
-	return 0x16;
+	return _simulation_event_grenade_release;
 }
 
 // @retail 0x9f330
@@ -677,7 +680,7 @@ void c_event_definition::v6(void *a, long b, long *size)
 // @retail 0x9fb90
 long c_vehicle_flip_event_definition::v0()
 {
-	return 0x13;
+	return _simulation_event_vehicle_flip;
 }
 
 // @retail 0x9fba0
@@ -689,7 +692,7 @@ const char *c_vehicle_flip_event_definition::v1()
 // @retail 0x9f180
 long c_unit_grenade_initiate_event_definition::v0()
 {
-	return 0xe;
+	return _simulation_event_grenade_start;
 }
 
 // @retail 0x9f190
@@ -752,13 +755,13 @@ bool c_unit_exit_vehicle_event_definition::v11(long a, long const *entities, lon
 	{
 		s_record_pool *object_headers = g_object_headers;
 		s_typed_object_header *headers = (s_typed_object_header *)object_headers->data;
-		if (((1 << headers[unit_index & 0xffff].type) & 3) && ((1 << ((s_typed_object_header *)object_headers->data)[vehicle_index & 0xffff].type) & 3))
+		if (((1 << headers[unit_index & 0xffff].type) & k_object_unit_mask) && ((1 << ((s_typed_object_header *)object_headers->data)[vehicle_index & 0xffff].type) & k_object_unit_mask))
 		{
 			s_vehicle_event_unit_view *unit = (s_vehicle_event_unit_view *)OBJECT(unit_index);
 			if (unit->parent_index != NONE && unit->parent_index == vehicle_index &&
 				unit->seat_index != NONE && unit->seat_index == *(long const *)data)
 			{
-				unit_request_by_type(unit_index, 0x1d);
+				unit_request_by_type(unit_index, _unit_request_vehicle_exit);
 				result = true;
 			}
 		}
@@ -797,7 +800,7 @@ bool c_vehicle_trick_event_definition::v11(long a, long const *entities, long c,
 {
 	bool result = false;
 	long unit_index = simulation_entity_get_object(entities[0]);
-	if (unit_index != NONE && ((1 << ((s_typed_object_header *)g_object_headers->data)[unit_index & 0xffff].type) & 2))
+	if (unit_index != NONE && ((1 << ((s_typed_object_header *)g_object_headers->data)[unit_index & 0xffff].type) & k_object_vehicle_flag))
 	{
 		long const &trick = *(long const *)data;
 		long clamped_trick;
@@ -930,7 +933,7 @@ bool c_unit_enter_vehicle_event_definition::v11(long a, long const *entities, lo
 	if (unit_index != NONE && vehicle_index != NONE)
 	{
 		s_typed_object_header *unit_header = TYPED_OBJECT_HEADER(unit_index);
-		if (((1 << unit_header->type) & 3) && ((1 << TYPED_OBJECT_HEADER(vehicle_index)->type) & 3))
+		if (((1 << unit_header->type) & k_object_unit_mask) && ((1 << TYPED_OBJECT_HEADER(vehicle_index)->type) & k_object_unit_mask))
 		{
 			s_event_unit_view *unit = (s_event_unit_view *)OBJECT(unit_index);
 			s_event_unit_view *vehicle = (s_event_unit_view *)OBJECT(vehicle_index);
@@ -945,7 +948,7 @@ bool c_unit_enter_vehicle_event_definition::v11(long a, long const *entities, lo
 					{
 						s_unit_enter_seat_request request;
 						memset(&request, 0, sizeof(request));
-						request.type = 0x1c;
+						request.type = _unit_request_vehicle_entry;
 						request.vehicle_index = vehicle_index;
 						request.seat_index = (short)*seat_index;
 						result = unit_request_dispatch(unit_index, (s_unit_request *)&request);
@@ -972,10 +975,10 @@ bool c_unit_board_vehicle_event_definition::v11(long a, long const *entities, lo
 		if (!TEST_FIELD_BIT(unit->object.body_depleted) && vehicle_index != NONE)
 		{
 			s_event_unit_view *vehicle = (s_event_unit_view *)OBJECT(vehicle_index);
-			if ((1 << vehicle->object.type) & 2)
+			if ((1 << vehicle->object.type) & k_object_vehicle_flag)
 			{
 				long const *seat_index = (long const *)data;
-				if (*seat_index != NONE && !unit_action_active(unit_index, 0x1f))
+				if (*seat_index != NONE && !unit_action_active(unit_index, _unit_request_vehicle_board))
 				{
 					s_event_unit_definition *definition = EVENT_UNIT_DEFINITION(&vehicle->object);
 					if (*seat_index < definition->seat_count)
@@ -988,16 +991,16 @@ bool c_unit_board_vehicle_event_definition::v11(long a, long const *entities, lo
 								enter = true;
 							else if (unit->object.parent_index != vehicle_index || unit->seat_index != *seat_index)
 							{
-								unit_request_by_type(unit_index, 0x1e);
+								unit_request_by_type(unit_index, _unit_request_vehicle_exit_immediate);
 								enter = true;
 							}
 							if (!TEST_FIELD_BIT(vehicle->object.body_depleted) && enter)
 							{
 								long occupant = unit_seat_find_seated_child(vehicle_index, (short)*seat_index);
 								if (occupant != NONE && occupant != unit_index)
-									unit_request_by_type(occupant, 0x1e);
+									unit_request_by_type(occupant, _unit_request_vehicle_exit_immediate);
 								s_unit_enter_seat_request request = { 0 };
-								request.type = 0x1c;
+								request.type = _unit_request_vehicle_entry;
 								request.vehicle_index = vehicle_index;
 								request.seat_index = (short)*seat_index;
 								request.skips_entry_animation = false;
@@ -1006,7 +1009,7 @@ bool c_unit_board_vehicle_event_definition::v11(long a, long const *entities, lo
 							}
 							if (unit->object.parent_index == vehicle_index && unit->seat_index == *seat_index)
 							{
-								unit_request_by_type(unit_index, 0x1f);
+								unit_request_by_type(unit_index, _unit_request_vehicle_board);
 								result = true;
 							}
 						}
@@ -1041,7 +1044,7 @@ bool c_unit_grenade_initiate_event_definition::v11(long a, long const *entities,
 			s_unit_grenade_request request;
 			unit_set_grenade_type(unit_index, ((s_unit_action_event_data const *)data)->type);
 			memset(&request, 0, sizeof(request));
-			request.type = 0x16;
+			request.type = _unit_request_throw_grenade;
 			request.initiate = true;
 			unit_request_dispatch(unit_index, (s_unit_request *)&request);
 			result = true;
@@ -1074,7 +1077,7 @@ bool c_unit_grenade_release_event_definition::v11(long a, long const *entities, 
 			s_unit_grenade_request request;
 			unit_set_grenade_type(unit_index, event->type);
 			memset(&request, 0, sizeof(request));
-			request.type = 0x16;
+			request.type = _unit_request_throw_grenade;
 			request.release = true;
 			request.position = event->position;
 			request.velocity = event->velocity;
@@ -1095,13 +1098,13 @@ bool c_unit_melee_initiate_event_definition::v11(long a, long const *entities, l
 	if (unit_index != NONE)
 	{
 		s_event_unit_view *unit = (s_event_unit_view *)OBJECT(unit_index);
-		if (target_index != NONE && !((1 << ((s_typed_object_header *)g_object_headers->data)[target_index & 0xffff].type) & 3))
+		if (target_index != NONE && !((1 << ((s_typed_object_header *)g_object_headers->data)[target_index & 0xffff].type) & k_object_unit_mask))
 			target_index = NONE;
 		if (unit->object.type == 0 && !TEST_FIELD_BIT(unit->object.body_depleted))
 		{
 			s_unit_melee_request request;
 			memset(&request, 0, sizeof(request));
-			request.type = 0x1b;
+			request.type = _unit_request_melee_attack;
 			request.melee_type = ((s_unit_action_event_data const *)data)->type;
 			request.suppresses_hit_damage = true;
 			request.target_index = target_index;
@@ -1121,16 +1124,16 @@ bool c_vehicle_flip_event_definition::v11(long a, long const *entities, long c, 
 	if (vehicle_index != NONE && unit_index != NONE)
 	{
 		s_typed_object_header *headers = (s_typed_object_header *)g_object_headers->data;
-		if (!((1 << headers[vehicle_index & 0xffff].type) & 2)) goto done;
+		if (!((1 << headers[vehicle_index & 0xffff].type) & k_object_vehicle_flag)) goto done;
 		{
-			if (!((1 << headers[unit_index & 0xffff].type) & 3)) goto done;
+			if (!((1 << headers[unit_index & 0xffff].type) & k_object_unit_mask)) goto done;
 			{
 				s_typed_object_header *current_headers = (s_typed_object_header *)g_object_headers->data;
 				if (!TEST_FIELD_BIT(((s_object_view *)OBJECT(unit_index))->body_depleted) &&
 					!TEST_FIELD_BIT(((s_object_view *)current_headers[vehicle_index & 0xffff].object)->body_depleted))
 				{
 					s_unit_flip_request request;
-					request.type = 0x21;
+					request.type = _unit_request_vehicle_flip;
 					request.unit_index = unit_index;
 					result = unit_request_dispatch(vehicle_index, (s_unit_request *)&request);
 				}
@@ -1144,7 +1147,7 @@ done:
 // @retail 0x9f550
 long c_unit_melee_damage_event_definition::v0()
 {
-	return 0x17;
+	return _simulation_event_melee_damage;
 }
 
 // @retail 0x9f560

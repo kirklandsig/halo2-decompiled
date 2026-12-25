@@ -3,6 +3,7 @@
    filled, the blocks for its nodes, regions, colors and animation are added, and the functions of its type
    run. */
 
+#include "object_kinds.h"
 #include "object_placement_data.h"
 #include "base_definitions.h"
 #include "model_tag.h"
@@ -72,7 +73,7 @@ long __stdcall object_new_from_placement(void *creation)
         s_model_tag_view *model = 0;
         long model_tag = definition->model_tag_index;
         if (model_tag != NONE) model = (s_model_tag_view *)g_tag_instances[model_tag & 0xffff].bytes;
-        if ((1 << type) & 0x1883) havok_memory_relieve_pressure();
+        if ((1 << type) & k_object_units_machines_crates_creatures_mask) havok_memory_relieve_pressure();
         result = object_allocate(*(word *)(object_type + 8));
         if (result != NONE)
         {
@@ -144,7 +145,7 @@ long __stdcall object_new_from_placement(void *creation)
             object->loosened_constraint_mask = placement->loosened_constraint_mask;
             /* From game tick 6 onward, a new object other than a machine gets six awake ticks.
                The countdown is cleared below if the object has no animation state. */
-            if (!((1 << header->type) & 0x80) && g_game_time_globals->game_time >= 6) object->awake_ticks = 6;
+            if (!((1 << header->type) & k_object_machine_flag) && g_game_time_globals->game_time >= 6) object->awake_ticks = 6;
             else object->awake_ticks = 0;
             long node_count = 1, region_count = 1, collision_count = 0;
             bool orientations = false;
@@ -160,7 +161,7 @@ long __stdcall object_new_from_placement(void *creation)
                     {
                         animated = true;
                         orientations = !((1 << ((byte *)definition)[0]) & 0x7e0);
-                        if (((1 << definition->object_type_low) & 0x380) && (g_tag_instances[placement->tag_index & 0xffff].bytes[0xbc] & 4)) orientations = true;
+                        if (((1 << definition->object_type_low) & k_object_device_mask) && (g_tag_instances[placement->tag_index & 0xffff].bytes[0xbc] & 4)) orientations = true;
                     }
                     temporary.channels_clear_partial();
                 }

@@ -4,6 +4,9 @@
    sticking), the damage and effects of their detonation, the math for aiming them, and the projectile object
    type. */
 
+#include "tag_groups.h"
+#include "collision_flags.h"
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "model_tag.h"
 #include "object_tag_definitions.h"
@@ -274,7 +277,7 @@ bool __stdcall projectile_find_first(long *value)
 {
 	s_projectile_iterator iterator;
 
-	object_iterator_new(&iterator.iterator, 0x20, 0);
+	object_iterator_new(&iterator.iterator, k_object_projectile_flag, 0);
 	if (iterator.datum = (s_projectile *)object_advance_walk(&iterator.iterator))
 	{
 		*value = iterator.iterator.object_index;
@@ -793,7 +796,7 @@ void projectile_attach_at_impact(long projectile_index, long object_index, short
 
 		s_projectile_header *header = &((s_projectile_header *)g_object_headers->data)[object_index & 0xffff];
 
-		if ((1 << header->object_info[3]) & 3)
+		if ((1 << header->object_info[3]) & k_object_unit_mask)
 		{
 			s_projectile *parent = header->object;
 
@@ -1027,7 +1030,7 @@ bool projectile_path_has_collision(long projectile_index, point3f const *point, 
 		vector3f vector;
 
 		vector3d_from_points3d(origin, point, &vector);
-		hit = collision_trace_line(0x2480000f, origin, &vector, ignore_object_index, projectile_index, collision);
+		hit = collision_trace_line(k_collision_shot_mask, origin, &vector, ignore_object_index, projectile_index, collision);
 	}
 	if (hit)
 		return true;
@@ -1057,7 +1060,7 @@ bool projectile_path_has_collision(long projectile_index, point3f const *point, 
 				vector3f vector;
 
 				vector3d_from_points3d(&start, &end, &vector);
-				if (collision_trace_line(0x4800008, &start, &vector, ignore_object_index, NONE, collision))
+				if (collision_trace_line(k_collision_projectile_objects_mask, &start, &vector, ignore_object_index, NONE, collision))
 					return true;
 			}
 			{
@@ -1065,7 +1068,7 @@ bool projectile_path_has_collision(long projectile_index, point3f const *point, 
 				vector3f vector;
 
 				vector3d_from_points3d(&opposite_start, &opposite_end, &vector);
-				if (collision_trace_line(0x4800008, &opposite_start, &vector, ignore_object_index, NONE, collision))
+				if (collision_trace_line(k_collision_projectile_objects_mask, &opposite_start, &vector, ignore_object_index, NONE, collision))
 					return true;
 			}
 		}
@@ -1300,7 +1303,7 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *data, lo
 	projectile->attachment_index = NONE;
 	for (short i = 0; i < definition->object.attachments.count; i++)
 	{
-		if (((s_tag_reference const *)((byte const *)definition->object.attachments.address + i * 0x18))->group_tag == 'cont')
+		if (((s_tag_reference const *)((byte const *)definition->object.attachments.address + i * 0x18))->group_tag == _tag_code_contrail)
 		{
 			projectile->attachment_index = i;
 			break;
@@ -1353,7 +1356,7 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *data, lo
 		long root = projectile_object_root(owner_index);
 		s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[root & 0xffff];
 
-		if ((1 << header->type) & 1)
+		if ((1 << header->type) & k_object_biped_flag)
 		{
 			s_object_common_datum *unit = header->object;
 			long weapon_index = ((s_biped_record *)unit)->settled_carrier_index;
@@ -1694,7 +1697,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_c
 			vector.j = probe->j * probe_length;
 			collision.surface_type_index = NONE;
 			vector.k = probe->k * probe_length;
-			if (collision_trace_line(0x2480000f, &position, &vector, projectile_index, NONE, &collision))
+			if (collision_trace_line(k_collision_shot_mask, &position, &vector, projectile_index, NONE, &collision))
 			{
 				material_index = c_surface_material_index(collision.surface_type_index);
 				airburst = false;
@@ -1880,7 +1883,7 @@ void projectile_advance_flight(long projectile_index, vector3f *displacement)
 				real rate = projectile->guidance_angular_speed;
 				s_projectile_target const *aim_target = &projectile->target;
 
-				if (TEST_FIELD_BIT((1 << PROJECTILE_GET(aim_target->object_index)->object_type) & 3) &&
+				if (TEST_FIELD_BIT((1 << PROJECTILE_GET(aim_target->object_index)->object_type) & k_object_unit_mask) &&
 					*(long *)((byte *)PROJECTILE_GET(aim_target->object_index) + 0x13c) != NONE)
 				{
 					rate *= game_get_campaign_modifier(19);
@@ -2276,9 +2279,9 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	if (response->potential.velocity.upper != 0.0f)
 		potential = potential && speed >= response->potential.velocity.lower && speed <= response->potential.velocity.upper;
 	if (response->potential.flags & 2)
-		potential = potential && !(collision->type == 4 && TEST_FIELD_BIT((1 << COLLIDED_OBJECT_TYPE(collision->object_index)) & 3));
+		potential = potential && !(collision->type == 4 && TEST_FIELD_BIT((1 << COLLIDED_OBJECT_TYPE(collision->object_index)) & k_object_unit_mask));
 	if (response->potential.flags & 1)
-		potential = potential && collision->type == 4 && TEST_FIELD_BIT((1 << COLLIDED_OBJECT_TYPE(collision->object_index)) & 3);
+		potential = potential && collision->type == 4 && TEST_FIELD_BIT((1 << COLLIDED_OBJECT_TYPE(collision->object_index)) & k_object_unit_mask);
 	if (response->potential.chance_fraction < 1.0f)
 		potential = potential && random_draw_fraction(&g_random_seeds->deterministic_seed) < response->potential.chance_fraction;
 
@@ -2590,7 +2593,7 @@ struct s_object_type_definition_view
 s_object_type_definition_view g_object_type_projectile =
 {
 	"projectile",
-	'proj',
+	_tag_code_projectile,
 	0x1ac,
 	NONE,
 	NONE,

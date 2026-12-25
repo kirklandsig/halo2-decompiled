@@ -3,6 +3,7 @@
    tries to release a creature and the biped is marked to die. The step that creates the creature is in
    actor_behavior_release_creature_spawn.cpp. */
 
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_object_iterators.h"
@@ -71,6 +72,6 @@ void __stdcall actor_behavior_release_creature_update_movement(long actor_index,
 
 	actor->has_direct_movement = true;
 	actor->direct_movement_vector = actor->forward;
-	actor->requested_animation_mode = 0x6000085;
+	actor->requested_animation_mode = _animation_mode_after_script;
 	*(short *)actor->axis_override = 0;
 }

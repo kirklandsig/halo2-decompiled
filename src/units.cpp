@@ -2,6 +2,7 @@
 /* Lists the seats of units, finds who sits in one, and makes units active or inactive. Object types 0 and 1,
    bipeds and vehicles, are units. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "units.h"
@@ -81,7 +82,7 @@ bool unit_is_seat_compatible(long unit_index, long object_index, short seat_inde
 	{
 		s_unit_object *unit = UNIT_OBJECT(unit_index);
 
-		if (unit->type == 1)
+		if (unit->type == _object_kind_vehicle)
 		{
 			result = true;
 		}
@@ -109,7 +110,7 @@ void __stdcall unit_collect_seats(long object_index, s_object_seat *seats, short
 
 	if (*count < maximum_count)
 	{
-		if (((1 << header->type) & 3) && !TEST_FIELD_BIT(object->body_depleted))
+		if (((1 << header->type) & k_object_unit_mask) && !TEST_FIELD_BIT(object->body_depleted))
 		{
 			s_unit_definition *definition = UNIT_DEFINITION(object);
 			long seat_index;
@@ -134,7 +135,7 @@ void __stdcall unit_collect_seats(long object_index, s_object_seat *seats, short
 			{
 				s_unit_object *child = UNIT_OBJECT(child_index);
 
-				if (((1 << child->type) & 3) && TEST_FIELD_BIT(child->is_variant_child))
+				if (((1 << child->type) & k_object_unit_mask) && TEST_FIELD_BIT(child->is_variant_child))
 					unit_collect_seats(child_index, seats, count, maximum_count);
 
 				child_index = child->next_sibling;
@@ -153,7 +154,7 @@ long unit_seat_find_seated_child(long unit_index, short seat_index)
 	{
 		s_unit_object *child = UNIT_OBJECT(child_index);
 
-		if (((1 << child->type) & 3) && child->parent_seat_index == seat_index)
+		if (((1 << child->type) & k_object_unit_mask) && child->parent_seat_index == seat_index)
 			break;
 
 		child_index = child->next_sibling;

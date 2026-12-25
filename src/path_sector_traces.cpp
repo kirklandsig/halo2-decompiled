@@ -2,6 +2,7 @@
 /* Traces along a straight line across the sectors of the pathfinding data, edge by edge: whether an actor can
    walk from one point to another, how far, and what is in the way. Also finds the sector under a point. */
 
+#include "collision_flags.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "vector2f_products.h"
@@ -585,7 +586,7 @@ long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long
     direction.k = up->k * -4.0f;
     s_path_collision *hit = (s_path_collision *)collision;
     s_path_node_point *output = (s_path_node_point *)point_out;
-    if (collision_trace_line(0x84000d, &start, &direction, NONE, NONE, collision))
+    if (collision_trace_line(k_collision_pathfinding_mask, &start, &direction, NONE, NONE, collision))
     {
         result = pathfinding_find_contact_sector(hit->structure_index, hit->surface_index, hit->object_index,
             hit->node_index, &start);

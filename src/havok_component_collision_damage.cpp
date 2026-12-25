@@ -2,6 +2,7 @@
 /* The damage that the collisions of an object do: to the object itself, to the objects it hits and to
    breakable surfaces of the level. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "array_construction.h"
 #include "globals.h"
@@ -126,7 +127,7 @@ void havok_component_apply_collision_damage(long component_index)
 	s_collision_object_header *headers = (s_collision_object_header *)g_object_headers->data;
 
 	if (component->object_index == NONE ||
-		!((1 << headers[component->object_index & 0xffff].type) & 1) ||
+		!((1 << headers[component->object_index & 0xffff].type) & k_object_biped_flag) ||
 		!biped_has_stable_support(component->object_index))
 	{
 		long object_index = component->object_index;

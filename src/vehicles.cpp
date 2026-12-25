@@ -3,6 +3,11 @@
    each tick. It also supplies function values for the model and checks for vehicles that block checkpoints.
    g_object_type_vehicle at the end lists the callbacks. */
 
+#include "tag_groups.h"
+#include "collision_flags.h"
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "model_tag.h"
 #include "vehicle_tag_definition.h"
@@ -437,14 +442,14 @@ void __stdcall vehicle_place(long vehicle_index, byte const *placement)
 	unit_apply_placement(vehicle_index, placement + 0x4c);
 	if (placement[0x50] & 2)
 	{
-		if (unit_animation_base_change(vehicle_index, 0x7000001, 0x7000101, 0x7000101, 0x700005d, 0.0f, 0, 0))
+		if (unit_animation_base_change(vehicle_index, _string_id_default, _string_id_current, _string_id_current, _animation_close, 0.0f, 0, 0))
 		{
 			vehicle_animation_state_get(VEHICLE_GET(vehicle_index))->channels_finish();
 			object_refresh_nodes_and_bounds(vehicle_index);
 		}
 		else
 		{
-			unit_animation_base_change(vehicle_index, 0x7000001, 0x7000101, 0x7000101, 0x400000c, 0.0f, 0, 0);
+			unit_animation_base_change(vehicle_index, _string_id_default, _string_id_current, _string_id_current, _animation_idle, 0.0f, 0, 0);
 			object_refresh_nodes_and_bounds(vehicle_index);
 		}
 	}
@@ -544,12 +549,12 @@ bool __stdcall vehicle_create(long vehicle_index, void const *data, long unused)
 			object_set_physics_at_rest(vehicle_index, true);
 		if (VEHICLE_GET(vehicle_index)->animation_state_offset != NONE)
 		{
-			if (unit_animation_base_change(vehicle_index, 0x7000001, 0x7000101, 0x7000101, 0x700005c, 0.0f, 0, 0))
+			if (unit_animation_base_change(vehicle_index, _string_id_default, _string_id_current, _string_id_current, _animation_open, 0.0f, 0, 0))
 			{
 				vehicle_animation_state_get(vehicle)->channels_finish();
 				return true;
 			}
-			unit_animation_base_change(vehicle_index, 0x7000001, 0x7000101, 0x7000101, 0x400000c, 0.0f, 0, 0);
+			unit_animation_base_change(vehicle_index, _string_id_default, _string_id_current, _string_id_current, _animation_idle, 0.0f, 0, 0);
 		}
 		result = true;
 	}
@@ -1292,7 +1297,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 					{
 						s_vehicle *child = VEHICLE_GET(child_index);
 
-						if (((1 << child->object_type) & 1) && !TEST_FIELD_BIT(VEHICLE_VITALITY_FLAGS(child->vitality_flags)->is_invulnerable))
+						if (((1 << child->object_type) & k_object_biped_flag) && !TEST_FIELD_BIT(VEHICLE_VITALITY_FLAGS(child->vitality_flags)->is_invulnerable))
 						{
 							s_damage_event damage;
 
@@ -1368,7 +1373,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 	{
 		unattached = true;
 	}
-	if ((unit_animation_base_is_unfinished(vehicle_index) && unit_animation_get_name(vehicle_index) != 0x400000c) || unattached)
+	if ((unit_animation_base_is_unfinished(vehicle_index) && unit_animation_get_name(vehicle_index) != _animation_idle) || unattached)
 	{
 		changed = true;
 		object_request_late_update(vehicle_index);
@@ -1377,8 +1382,8 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 	long names[3];
 
 	memset(names, 0, sizeof(names));
-	names[0] = 0x7000101;
-	names[1] = 0x7000101;
+	names[0] = _string_id_current;
+	names[1] = _string_id_current;
 
 	bool result = unit_action_advance_active_requests(vehicle_index);
 
@@ -1487,12 +1492,12 @@ void __stdcall vehicle_visit_animation_values(long vehicle_index, vehicle_animat
 		if (state->graph_tag_index != vehicle->animation_graph_index && state->current_weapon_class != NONE && state->current_weapon_type != NONE)
 		{
 			vehicle->animation_graph_index = state->graph_tag_index;
-			VEHICLE_OVERLAY(vehicle, 0) = state->overlay_find_for_class(0x7000101, 0x7000101, 0x8000078);
-			VEHICLE_OVERLAY(vehicle, 1) = state->overlay_find_for_class(0x7000101, 0x7000101, 0x4000079);
-			VEHICLE_OVERLAY(vehicle, 2) = state->overlay_find_for_class(0x7000101, 0x7000101, 0x800007a);
-			VEHICLE_OVERLAY(vehicle, 3) = state->overlay_find_for_class(0x7000101, 0x7000101, 0x800007b);
-			VEHICLE_OVERLAY(vehicle, 4) = state->overlay_find_for_class(0x7000101, 0x7000101, 0xc00007d);
-			VEHICLE_OVERLAY(vehicle, 5) = state->overlay_find_for_class(0x7000101, 0x7000101, 0x110005c9);
+			VEHICLE_OVERLAY(vehicle, 0) = state->overlay_find_for_class(_string_id_current, _string_id_current, 0x8000078);
+			VEHICLE_OVERLAY(vehicle, 1) = state->overlay_find_for_class(_string_id_current, _string_id_current, 0x4000079);
+			VEHICLE_OVERLAY(vehicle, 2) = state->overlay_find_for_class(_string_id_current, _string_id_current, 0x800007a);
+			VEHICLE_OVERLAY(vehicle, 3) = state->overlay_find_for_class(_string_id_current, _string_id_current, 0x800007b);
+			VEHICLE_OVERLAY(vehicle, 4) = state->overlay_find_for_class(_string_id_current, _string_id_current, 0xc00007d);
+			VEHICLE_OVERLAY(vehicle, 5) = state->overlay_find_for_class(_string_id_current, _string_id_current, 0x110005c9);
 			for (i = 0; i < 3; i++)
 			{
 				VEHICLE_OVERLAY41C(vehicle, i) = state->overlay_kind_get(i);
@@ -1676,7 +1681,7 @@ void vehicle_get_ground_location(long vehicle_index, long *location, long *secto
 			vector.i = g_real_math_down3d->i * 2.0f;
 			vector.j = g_real_math_down3d->j * 2.0f;
 			vector.k = g_real_math_down3d->k * 2.0f;
-			if (!collision_trace_line(0x84000d, &origin, &vector, NONE, NONE, (s_collision_test_result *)&collision))
+			if (!collision_trace_line(k_collision_pathfinding_mask, &origin, &vector, NONE, NONE, (s_collision_test_result *)&collision))
 			{
 				break;
 			}
@@ -3181,7 +3186,7 @@ void __stdcall vehicle_emit_engine_wash(long vehicle_index)
 			vector.i = direction.i * length;
 			vector.j = direction.j * length;
 			vector.k = direction.k * length;
-			if (collision_trace_line(0x800007, &marker->matrix.position, &vector, vehicle_index, NONE,
+			if (collision_trace_line((k_collision_level_geometry_mask | k_collision_fog_planes_flag), &marker->matrix.position, &vector, vehicle_index, NONE,
 				(s_collision_test_result *)&collision))
 			{
 				s_effect_marker effect_markers[6];
@@ -3245,7 +3250,7 @@ void __stdcall vehicle_emit_ground_spray(long vehicle_index)
 					collision.material_type = NONE;
 					random_vector_in_cone(&g_random_seeds->seed, &marker->matrix.forward, 0.0f, 15.0f, &direction);
 					vector3f_assign(&vector, direction.i, direction.j, direction.k);
-					if (collision_trace_line(0x800007, &marker->matrix.position, &vector, vehicle_index, NONE,
+					if (collision_trace_line((k_collision_level_geometry_mask | k_collision_fog_planes_flag), &marker->matrix.position, &vector, vehicle_index, NONE,
 						(s_collision_test_result *)&collision))
 					{
 						real strength = PIN((1.0f - collision.t) * (0.0f - marker->matrix.forward.k) * vehicle->driver_presence,
@@ -3423,7 +3428,7 @@ bool __stdcall vehicle_update_suspension(long vehicle_index, bool update)
 						}
 						else
 						{
-							value = collision_point_is_inside_solid(0x8c2d, &ray, vehicle_index, NONE) ? 1.0f : 0.0f;
+							value = collision_point_is_inside_solid(k_collision_suspension_mask, &ray, vehicle_index, NONE) ? 1.0f : 0.0f;
 						}
 						((byte *)vehicle->suspension_samples)[index] = real_pack_byte_rounded_down(0.0f, 1.0f, value);
 					}
@@ -3744,8 +3749,8 @@ bool __stdcall vehicle_query_function_value(long vehicle_index, long name, real 
 	case 0xd00059a:
 		result = vehicle->average_hover_compression;
 		break;
-	case 0x800061e:
-		result = unit_action_active(vehicle_index, 0x32) ? 1.0f : 0.0f;
+	case _animation_squad_spawn:
+		result = unit_action_active(vehicle_index, _unit_request_squad_spawn) ? 1.0f : 0.0f;
 		break;
 	default:
 		return false;
@@ -3794,7 +3799,7 @@ struct s_vehicle_iterator
 PRIVATE inline void vehicle_iterator_new(s_object_table_cursor *iterator)
 {
 	iterator->signature = 0x86868686;
-	iterator->type_mask = 2;
+	iterator->type_mask = k_object_vehicle_flag;
 	iterator->flags = 0;
 	iterator->index = 0;
 	iterator->object_index = NONE;
@@ -3921,7 +3926,7 @@ bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index)
 // @retail 0xf7ed0
 void vehicle_scale_impulse(long vehicle_index, vector3f *impulse)
 {
-	s_vehicle *vehicle = (s_vehicle *)object_try_get(vehicle_index, 2);
+	s_vehicle *vehicle = (s_vehicle *)object_try_get(vehicle_index, k_object_vehicle_flag);
 
 	if (vehicle->driver_presence != 0.0f)
 	{
@@ -4294,7 +4299,7 @@ void callback_empty();
 s_vehicle_type_definition_view g_object_type_vehicle =
 {
 	"vehicle",
-	'vehi',
+	_tag_code_vehicle,
 	0x428,
 	0x70,
 	0x540078,

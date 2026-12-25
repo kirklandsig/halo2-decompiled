@@ -5,6 +5,7 @@
 #ifndef SLOT_HANDLER_H
 #define SLOT_HANDLER_H
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "real_math_types.h"
@@ -518,7 +519,7 @@ inline s_checkpoint_unit_view *unit_try_and_get(long object_index)
 	s_object_header_view *header = (s_object_header_view *)datum_get_inlined(g_object_headers, object_index);
 	s_checkpoint_unit_view *result = NULL;
 
-	if (header && ((1 << header->type) & 3))
+	if (header && ((1 << header->type) & k_object_unit_mask))
 		result = (s_checkpoint_unit_view *)header->object;
 	return result;
 }

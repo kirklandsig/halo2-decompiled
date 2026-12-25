@@ -2,6 +2,8 @@
 /* Effect beams are flat quads that extend from an effect location along a direction.
    Each view can queue up to 64 beams. A beam can draw through either queue or both. */
 
+#include "tag_groups.h"
+#include "angles.h"
 #include "shader_pass_records.h"
 #include "base_definitions.h"
 #include "particle_tag_views.h"
@@ -72,7 +74,7 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 static __forceinline long const *effect_beam_get_material_reference(long tag)
 {
 	dword group = *(dword *)g_tag_instances[(short)tag].group_and_index;
-	if (group == 'PRTM' || group == 'prt3')
+	if (group == _tag_code_particle_model || group == _tag_code_particle)
 		return particle_get_tag_interface(tag)->shader_reference();
 	byte *definition = *(byte **)((byte *)g_tag_instances + (tag & 0xffff) * 16 + 8);
 	return *(long const **)(definition + 0x24);
@@ -242,8 +244,8 @@ void effect_beam_queue_draw(s_effect_beam *definition, real progress, transform4
 	s_shader_pass_tables *tables = *(s_shader_pass_tables **)(model_tag_bytes + 0x5c);
 	dword flags = tables->groups[0].stage_mask;
 	s_effect_beam_render_entry *entry = &g_effect_beam_queue[g_effect_beam_queue_count];
-	real yaw = effect_beam_evaluate_curve(&definition->yaw, progress) * 0.01745329238474369f;
-	real pitch = effect_beam_evaluate_curve(&definition->pitch, progress) * 0.01745329238474369f;
+	real yaw = effect_beam_evaluate_curve(&definition->yaw, progress) * k_radians_per_degree;
+	real pitch = effect_beam_evaluate_curve(&definition->pitch, progress) * k_radians_per_degree;
 	entry->definition = definition;
 	entry->position = matrix->position;
 	entry->forward = matrix->forward;

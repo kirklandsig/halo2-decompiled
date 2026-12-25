@@ -2,6 +2,7 @@
 /* Each frame, the local player's gamepad input updates the view, weapon, grenade and zoom choices.
    The action carries these choices and the stick, trigger and button inputs to the simulation. */
 
+#include "object_kinds.h"
 #include "camera_modes.h"
 #include "base_definitions.h"
 #include "globals.h"
@@ -342,7 +343,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
     if (control_state->unit_index != NONE)
     {
         s_player_control_object_header *action_data = (s_player_control_object_header *)g_object_headers->data + (control_state->unit_index & 0xffff);
-        if ((1 << action_data->object_type) & 1)
+        if ((1 << action_data->object_type) & k_object_biped_flag)
         {
             s_player_control_unit_view *object = action_data->unit;
             /* Bit 5 asks the view to match the biped's aim once. */

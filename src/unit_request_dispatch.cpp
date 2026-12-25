@@ -79,7 +79,7 @@ s_unit_request_definition g_unit_request_plant_weapon = UNIT_REQUEST_DEFINITION(
 
 /* The definition of each request type. Types 0 to 9 and 54 to 56 are for the weapon in the unit's first hand,
    10 to 19 and 57 to 59 for the one in its second hand. */
-s_unit_request_definition *g_unit_request_definition_table[60] =
+s_unit_request_definition *g_unit_request_definition_table[k_unit_request_count] =
 {
 	&g_unit_request_weapon_reload, &g_unit_request_weapon_reload, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation,
 	&g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_switch, &g_unit_request_drop_weapon, &g_unit_request_weapon_reload, &g_unit_request_weapon_reload,

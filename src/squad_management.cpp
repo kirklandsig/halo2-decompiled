@@ -3,6 +3,7 @@
 // vehicles, the lists of their members, waking and suspending them, their statistics, and the orders and
 // areas they follow.
 
+#include "object_kinds.h"
 #include "scenario_squads.h"
 #include "base_definitions.h"
 #include "scenario_object_placement.h"
@@ -69,7 +70,7 @@ long squad_find_placed_vehicle(short placement_index)
 		s_object_table_cursor iterator;
 	} state;
 	state.iterator.signature = 0x86868686;
-	state.iterator.type_mask = 2;
+	state.iterator.type_mask = k_object_vehicle_flag;
 	state.iterator.flags = 0;
 	state.iterator.index = 0;
 	state.iterator.object_index = NONE;
@@ -1555,12 +1556,12 @@ PRIVATE inline byte *squad_transfer_object(long index)
 PRIVATE __forceinline bool squad_transfer_request(long unit_index, long object_index, short seat)
 {
     s_unit_request request;
-    request.type = 0x1c;
+    request.type = _unit_request_vehicle_entry;
     request.vehicle_entry.object_index = object_index;
     request.vehicle_entry.seat_index = seat;
     request.vehicle_entry.skips_entry_animation = true;
     request.vehicle_entry.forces_seat_entry = false;
-    s_unit_request_definition *definition = g_unit_request_definition_table[0x1c];
+    s_unit_request_definition *definition = g_unit_request_definition_table[_unit_request_vehicle_entry];
     object_wake_with_parents(unit_index);
     bool result = definition->perform(unit_index, &request);
     if (unit_index != NONE)
@@ -1633,8 +1634,8 @@ void squad_board_transport_vehicles(long squad_index, long other_squad_index)
             if (parent_index != NONE)
             {
                 s_vehicle_record *parent = (s_vehicle_record *)squad_transfer_object(object_get_controlling_parent(parent_index));
-                if (parent->object_type == 1 && (parent->squad_index & 0xffff) != (other_squad_index & 0xffff))
-                    unit_request_by_type(unit_index, 0x1e);
+                if (parent->object_type == _object_kind_vehicle && (parent->squad_index & 0xffff) != (other_squad_index & 0xffff))
+                    unit_request_by_type(unit_index, _unit_request_vehicle_exit_immediate);
             }
             if (unit->parent_index == NONE)
             {
@@ -2684,7 +2685,7 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
                 if (!from_vehicle && placement_object != NONE)
                 {
                     s_unit_request request;
-                    request.type = 0x32;
+                    request.type = _unit_request_squad_spawn;
                     request.squad_spawn.squad_index_bits = (word)squad_index;
                     request.squad_spawn.signed_placement_index = spawn;
                     // Once a vehicle accepts request 0x32, all remaining attempts skip direct spawning
@@ -2762,7 +2763,7 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
                         {
                             s_actor_view *actor_view = actor_get(spawned);
                             s_unit_request request;
-                            request.type = 0x1c;
+                            request.type = _unit_request_vehicle_entry;
                             request.vehicle_entry.object_index = vehicle_index;
                             request.vehicle_entry.seat_index = seat;
                             request.vehicle_entry.skips_entry_animation = true;

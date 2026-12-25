@@ -2,6 +2,7 @@
 /* The scripted camera can look through a unit's eyes and change its field of view over time.
    This file also supplies an object's root matrix for the camera. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
@@ -33,7 +34,7 @@ long camera_scripting_get_first_person_unit(void)
 	long result = NONE;
 	s_camera_scripting_object_view *state = (s_camera_scripting_object_view *)g_camera_scripting_globals;
 
-	if (state->active && state->mode == 4 && object_try_get(state->object_index, 3))
+	if (state->active && state->mode == 4 && object_try_get(state->object_index, k_object_unit_mask))
 		result = state->object_index;
 	return result;
 }

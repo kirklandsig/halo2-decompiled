@@ -2,6 +2,8 @@
 /* Finds the triangle of the level's or of an object's visible geometry at the point of a collision, and the
    place of the point in it, so that the baked lighting there can be sampled (object_surface_lighting.cpp). */
 
+#include "collision_flags.h"
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "geometry_materials.h"
 #include "object_datum.h"
@@ -191,7 +193,7 @@ bool lightmap_triangle_from_collision(s_structure_collision_result const *collis
     if (object_index != NONE)
     {
         byte *object = (byte *)OBJECT_DATUM_AT(object_index);
-        bool excluded = object[0xaa] == 6 && scenery_get_lightmap_policy(object_index) != 2;
+        bool excluded = object[0xaa] == _object_kind_scenery && scenery_get_lightmap_policy(object_index) != 2;
         hit = false;
         bool found = !excluded && object_get_lightmap_models(object_index, (long *)((byte *)triangle + 0xc),
             (long *)((byte *)triangle + 0x10));
@@ -199,7 +201,7 @@ bool lightmap_triangle_from_collision(s_structure_collision_result const *collis
         {
             if (!(excluded | found))
             {
-                hit = collision_trace_line(0x4800005, &collision->point, g_real_math_down3d, NONE, NONE,
+                hit = collision_trace_line(k_collision_level_geometry_skip_surface_mask_2_mask, &collision->point, g_real_math_down3d, NONE, NONE,
                     (s_collision_test_result *)local_collision);
                 collision = (s_structure_collision_result const *)local_collision;
             }
@@ -493,7 +495,7 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
     *(short *)(collision + 0x24) = NONE;
     bool result = false;
     *probe = *point;
-    flags = include_objects ? 0x4480000d : 0x4800c0d;
+    flags = include_objects ? k_collision_lightmap_objects_mask : k_collision_lightmap_scenery_machines_mask;
     if (!structure_bsp_collision_available()) return false;
     triangle->cluster_index = NONE;
     triangle->instance_index = NONE;
@@ -511,7 +513,7 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
         {
             s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
             // The original uses excluded as a local variable and ignores its incoming value.
-            excluded = object->object_type == 6 && *(short *)(g_tag_instances[object->definition_index & 0xffff].bytes + 0xc0) != 2;
+            excluded = object->object_type == _object_kind_scenery && *(short *)(g_tag_instances[object->definition_index & 0xffff].bytes + 0xc0) != 2;
             hit = false;
             bool found = !excluded && object_get_lightmap_models(object_index, (long *)((byte *)triangle + 0xc),
                 (long *)((byte *)triangle + 0x10));
@@ -520,7 +522,7 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
                 if (!(excluded | found))
                 {
                     // Retry from the same start, ignoring objects for this and later attempts.
-                    flags = 0x4800005;
+                    flags = k_collision_level_geometry_skip_surface_mask_2_mask;
                     hit = collision_trace_line(flags, probe, direction, NONE, NONE,
                         (s_collision_test_result *)collision);
                 }

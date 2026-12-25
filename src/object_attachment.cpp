@@ -3,6 +3,10 @@
    These routines keep the object's placement, physics and cluster membership in step as it
    joins or leaves a parent, moves through the map or leaves the game. */
 
+#include "tag_groups.h"
+#include "angles.h"
+#include "collision_flags.h"
+#include "object_kinds.h"
 #include "object_lifecycle.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -198,7 +202,7 @@ long __stdcall object_get_marker_source(long object_index)
 		{ result_value = object_get_marker_source(object->parent_index); goto return_exit; }
 	}
 	}
-	if (TEST_FIELD_BIT(object->is_hidden) && ((1u << object->type) & 0x1c) && item_is_held_in_hand(object_index))
+	if (TEST_FIELD_BIT(object->is_hidden) && ((1u << object->type) & k_object_item_mask) && item_is_held_in_hand(object_index))
 		{ result_value = object->unit_index; goto return_exit; }
 	{ result_value = object_index; goto return_exit; }
 
@@ -283,7 +287,7 @@ void __stdcall object_set_physics_at_rest(long object_index, bool disable)
 	s_object_view *object = OBJECT_GET(object_index);
 	long type = OBJECT_HEADER_GET(object_index)->type;
 
-	if (((1 << type) & 0x1883) &&
+	if (((1 << type) & k_object_units_machines_crates_creatures_mask) &&
 		TEST_FIELD_BIT(object->physics_active) &&
 		object->havok_component_index != NONE)
 	{
@@ -301,13 +305,13 @@ void __stdcall object_set_physics_at_rest(long object_index, bool disable)
 		object->physics_disabled = false;
 		object_wake_with_parents(object_index);
 	}
-	if ((1 << type) & 0x1c)
+	if ((1 << type) & k_object_item_mask)
 	{
 		s_object_view *item = OBJECT_GET(object_index);
 		if (item->replication_entity_index != NONE)
 			simulation_entity_mark_changed(item->replication_entity_index, 0x400);
 	}
-	else if ((1 << type) & 0x20)
+	else if ((1 << type) & k_object_projectile_flag)
 	{
 		s_object_view *projectile = OBJECT_GET(object_index);
 		if (projectile->replication_entity_index != NONE)
@@ -442,7 +446,7 @@ void object_make_active(long object_index)
 		if (object->parent_index == NONE)
 		{
 			header->flags |= 1;
-			if ((1 << header->type) & 0x1883)
+			if ((1 << header->type) & k_object_units_machines_crates_creatures_mask)
 				havok_object_on_activation(object_index);
 			if (TEST_FIELD_BIT(object->is_on_garbage_list))
 				((s_object_list_view *)g_object_globals)->count++;
@@ -460,7 +464,7 @@ void object_make_inactive(long object_index)
 	{
 		s_object_view *object = header->object;
 		header->flags &= ~5;
-		if ((1 << header->type) & 0x1883)
+		if ((1 << header->type) & k_object_units_machines_crates_creatures_mask)
 			havok_object_on_deactivation(object_index);
 		if (TEST_FIELD_BIT(object->is_on_garbage_list))
 			((s_object_list_view *)g_object_globals)->count--;
@@ -536,7 +540,7 @@ void __stdcall object_detach_by_type(long object_index)
     s_object_view *object = OBJECT_GET(object_index);
     if (object->parent_index != NONE)
     {
-        if ((1 << object->type) & 3)
+        if ((1 << object->type) & k_object_unit_mask)
             unit_push_off_parent(object_index);
         else
             object_detach_from_parent(object_index);
@@ -566,7 +570,7 @@ void __stdcall object_prepare_for_freeing(long object_index, bool unused)
             {
                 if (attached_object->parent_index != NONE)
                 {
-                    if ((1 << attached_object->type) & 3)
+                    if ((1 << attached_object->type) & k_object_unit_mask)
                         unit_push_off_parent(child);
                     else
                         object_detach_from_parent(child);
@@ -631,7 +635,7 @@ void object_detach_from_parent(long object_index)
     object_place_relative_to_matrix(object_index, matrix);
     if (connected)
         object_add_to_clusters(object_index, 0);
-    if (!TEST_FIELD_BIT(object->skips_physics_on_detach) && !((1 << OBJECT_HEADER_GET(object_index)->type) & 0x80))
+    if (!TEST_FIELD_BIT(object->skips_physics_on_detach) && !((1 << OBJECT_HEADER_GET(object_index)->type) & k_object_machine_flag))
         object_physics_add_to_world(object_index);
     object_change_velocities_and_wake(object_index, (vector3f *)((byte *)parent + 0x88), (vector3f *)((byte *)parent + 0x94));
     object_make_active(object_index);
@@ -730,7 +734,7 @@ bool object_is_seen_by_player(long object_index)
                             offset.k = centre->z - position.z;
                             vector3f *forward = (vector3f *)((byte *)OBJECT_GET(player->unit_index) + 0x15c);
                             real distance = vector3f_normalize_get_length(&offset);
-                            real angle = (real)atan2((double)*(real *)(object + 0x3c), (double)distance) + 0.7853981852531433f;
+                            real angle = (real)atan2((double)*(real *)(object + 0x3c), (double)distance) + k_quarter_pi;
                             if (offset.k * forward->k + offset.j * forward->j + offset.i * forward->i > cos((double)angle))
                             {
                                 result = true;
@@ -765,7 +769,7 @@ bool __stdcall object_update_bounding_sphere(long object_index)
     bool active = (bool)((((s_object_common_datum *)object)->object_flags >> 8) & 1);
     real *bounds_radius = &object->bounds_radius;
     bool from_physics = false;
-    if (object->havok_component_index != NONE && ((1 << object->type) & 0x800) && TEST_FIELD_BIT(object->physics_active))
+    if (object->havok_component_index != NONE && ((1 << object->type) & k_object_crate_flag) && TEST_FIELD_BIT(object->physics_active))
     {
         from_physics = havok_component_bounding_sphere_get(havok_component_get(object->havok_component_index), &object->bounds_center, bounds_radius);
     }
@@ -908,7 +912,7 @@ bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, 
     displacement.j = *(real *)((byte *)object + 0x68) - point->y;
     bool result = false;
     displacement.k = *(real *)((byte *)object + 0x6c) - point->z;
-    if (!collision_trace_line(0x20800005, point, &displacement, object_index, ignore_unit_index, (s_collision_test_result *)collision_storage)
+    if (!collision_trace_line((k_collision_level_geometry_mask | k_collision_adjust_hit_point_flag), point, &displacement, object_index, ignore_unit_index, (s_collision_test_result *)collision_storage)
         && *(short *)((byte *)object + 0x2c) != NONE)
         result = true;
     else if (collision_location->cluster_index != NONE)
@@ -1044,7 +1048,7 @@ void objects_leave_structure_bsp()
         {
             byte *current = (byte *)OBJECT_GET(index);
             header->flags = flags & ~5;
-            if ((1 << header->type) & 0x1883) havok_object_on_deactivation(index);
+            if ((1 << header->type) & k_object_units_machines_crates_creatures_mask) havok_object_on_deactivation(index);
             if ((bool)((s_object_flags *)current)->is_on_garbage_list) --*(short *)((byte *)g_object_globals + 4);
         }
         if ((bool)((s_object_flags *)iteration.object)->is_in_clusters) object_remove_from_clusters(index);
@@ -1149,11 +1153,11 @@ void __stdcall object_start_attachments(long object_index)
             {
                 switch (*(dword *)entry)
                 {
-                case 0x4d475332: case 0x6c656e73: case 0x7464746c: kind = 5; break;
-                case 0x65666665: kind = 2; break;
-                case 0x636f6e74: kind = 3; break;
-                case 0x6c736e64: kind = 1; break;
-                case 0x6c696768: kind = 0; break;
+                case _tag_code_sprite_beam: case _tag_code_lens_flare: case _tag_code_liquid: kind = 5; break;
+                case _tag_code_effect: kind = 2; break;
+                case _tag_code_contrail: kind = 3; break;
+                case _tag_code_looping_sound: kind = 1; break;
+                case _tag_code_light: kind = 0; break;
                 }
             }
             switch (kind)
@@ -1464,7 +1468,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long index, short n
     bool allowed = true;
     if (object->parent_index != NONE) allowed = false;
     else if (object->next_sibling_index != NONE) allowed = false;
-    if (((1 << object->object_type) & 0x1c) && (((byte *)object)[0x12c] & 1) && *(long *)((byte *)object + 0x154) != parent_index) allowed = false;
+    if (((1 << object->object_type) & k_object_item_mask) && (((byte *)object)[0x12c] & 1) && *(long *)((byte *)object + 0x154) != parent_index) allowed = false;
     for (long ancestor = parent_index; ancestor != NONE; ancestor = *(long *)(*(byte **)(pool->data + (ancestor & 0xffff) * 12 + 8) + 0x14))
         if (ancestor == index) return;
     if (allowed)
@@ -1479,7 +1483,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long index, short n
         }
         object_make_inactive(index);
         if ((bool)((object->object_flags >> 8) & 1)) object_remove_from_clusters(index);
-        if ((bool)((object->rigid_body_flags >> 6) & 1) && !((1 << header->type) & 0x80)) object_physics_remove_from_world(index);
+        if ((bool)((object->rigid_body_flags >> 6) & 1) && !((1 << header->type) & k_object_machine_flag)) object_physics_remove_from_world(index);
         transform4x3f const *parent_matrices = object_attachment_node_transforms((byte const *)OBJECT_GET(parent_index));
         object->parent_index = parent_index;
         short node_index = node;

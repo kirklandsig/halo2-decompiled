@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The conditions that the rules for spoken lines put on the speaker, the target and other objects, and the
    lookup of the lines that units say by themselves. */
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "unit_record.h"
@@ -103,7 +104,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
         s_object_common_datum *object = (s_object_common_datum *)audio_condition_object(object_index);
         s_unit_record *unit = NULL;
         s_actor_view *actor = NULL;
-        if ((1 << object->object_type) & 3)
+        if ((1 << object->object_type) & k_object_unit_mask)
         {
             unit = (s_unit_record *)object;
             long actor_index = unit->actor_index;
@@ -126,23 +127,23 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
             result = actor != NULL;
             break;
         case 3: // a living biped
-            result = object->object_type == 0 && !TEST_FIELD_BIT(((s_object_view *)object)->body_depleted);
+            result = object->object_type == _object_kind_biped && !TEST_FIELD_BIT(((s_object_view *)object)->body_depleted);
             break;
         case 4: // a dead biped
-            result = object->object_type == 0 && TEST_FIELD_BIT(((s_object_view *)object)->body_depleted);
+            result = object->object_type == _object_kind_biped && TEST_FIELD_BIT(((s_object_view *)object)->body_depleted);
             break;
         case 5: // a vehicle, but not a turret
-            result = object->object_type == 1 && !vocalization_is_turret(object_index);
+            result = object->object_type == _object_kind_vehicle && !vocalization_is_turret(object_index);
             break;
         case 6: // a projectile
-            result = object->object_type == 5;
+            result = object->object_type == _object_kind_projectile;
             break;
         case 7: // controlled by a player or an actor
             if (unit)
                 result = unit->controlling_player != NONE || unit->actor_index != NONE;
             break;
         case 8: // The vehicle resolves to a turret after checking its controlling parent.
-            if (unit && unit->object_type == 1)
+            if (unit && unit->object_type == _object_kind_vehicle)
                 result = vocalization_is_turret(ai_resolve_vehicle_parent(object_index));
             break;
         case 9: // sits in a seat
@@ -275,7 +276,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
             }
             break;
         case 24: // a projectile whose attack category byte is exactly 0x15 or 0x16
-            if (object->object_type == 5)
+            if (object->object_type == _object_kind_projectile)
             {
                 byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
                 if (definition[0x128] == 0x15 || definition[0x128] == 0x16)

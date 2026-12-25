@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 // Deciding whether a contact is hard enough to count as an impact on a moving body, by its speed. The contact
 // speed limiter asks this and slows the body down when the answer is yes.
+#include "object_kinds.h"
 #include "havok_components.h"
 #include "havok_contact_impact.h"
 #include "havok_collision_listeners.h"
@@ -93,10 +94,10 @@ bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pai
 
     byte *current = NULL;
     // A biped (type 0 at +0xaa) with the byte at +0x3dd set skips impacts against any component.
-    if (entity[0xaa] == 0)
+    if (entity[0xaa] == _object_kind_biped)
     {
         current = (byte *)havok_object_get(part->object_index);
-        if (current[0x3dd] && second_entity && second_entity[0xaa] == 0)
+        if (current[0x3dd] && second_entity && second_entity[0xaa] == _object_kind_biped)
             return false;
     }
     bool result;

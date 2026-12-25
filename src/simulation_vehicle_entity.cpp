@@ -3,6 +3,7 @@
    shares with other object types, which create the object, fill in its creation data and write and read them.
    The classes are in simulation_objects.h. */
 
+#include "simulation_types.h"
 #include "base_definitions.h"
 #include "object_tag_definitions.h"
 #include "object_datum.h"
@@ -39,7 +40,7 @@ static void object_state_clear(s_entity_state *state)
 // @retail 0x9fe30
 long c_vehicle_type::v0()
 {
-	return 12;
+	return _simulation_entity_vehicle;
 }
 
 // @retail 0xa09a0

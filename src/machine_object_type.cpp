@@ -3,6 +3,8 @@
    They keep rigid bodies in step with animated nodes and update the portals that
    control visibility and sound through doors. */
 
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "unit_record.h"
 #include "globals.h"
@@ -440,7 +442,7 @@ bool __stdcall machine_tick(long machine_index)
 			real radius = 0.0001f > definition->automatic_activation_radius ? machine->radius :
 				definition->automatic_activation_radius;
 			long object_indices[MAXIMUM_OBJECTS_OPENING_MACHINE];
-			long object_count = objects_search_by_radius(1, 3, &machine->location, &machine->center, radius, object_indices,
+			long object_count = objects_search_by_radius(1, k_object_unit_mask, &machine->location, &machine->center, radius, object_indices,
 				MAXIMUM_OBJECTS_OPENING_MACHINE);
 
 			for (long i = 0; i < object_count; i++)
@@ -452,7 +454,7 @@ bool __stdcall machine_tick(long machine_index)
 				bool can_open = true;
 
 				// Vehicles need unit bit 20. Object bit 14 excludes any unit.
-				if (((1 << header->type) & 2) && !(TEST_FIELD_BIT((unit_tag->unit_flags >> 20) & 1)))
+				if (((1 << header->type) & k_object_vehicle_flag) && !(TEST_FIELD_BIT((unit_tag->unit_flags >> 20) & 1)))
 					can_open = false;
 				else if (TEST_FIELD_BIT((unit->vitality_flags >> 2) & 1))
 					continue;
@@ -745,9 +747,9 @@ void __stdcall object_play_animation_event(long user, real frame, s_animation_fr
         byte *object = *(byte **)(header + 8);
         dword type_mask = 1u << object[0xaa];
         long player = NONE;
-        if (type_mask & 3)
+        if (type_mask & k_object_unit_mask)
         {
-            s_unit_record *unit = (s_unit_record *)object_try_get(user, 3);
+            s_unit_record *unit = (s_unit_record *)object_try_get(user, k_object_unit_mask);
             player = NONE;
             if (unit) player = unit->controlling_player;
         }
@@ -755,7 +757,7 @@ void __stdcall object_play_animation_event(long user, real frame, s_animation_fr
         {
             // An absent or unresolved marker places the sound at the origin of node zero.
             s_object_marker marker;
-            if (event->marker_name == NONE || event->marker_name == 0x0600008a
+            if (event->marker_name == NONE || event->marker_name == _marker_unspecified
                 || !object_find_markers(user, event->marker_name, &marker, 1, false))
             {
                 marker.node_index = 0;

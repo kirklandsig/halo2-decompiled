@@ -3,6 +3,7 @@
    in one list at startup, and calling the functions the types have for three events. The other events are in
    object_dispatch_sse.cpp and object_dispatch.cpp. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_lifecycle.h"
@@ -63,7 +64,7 @@ long object_type_find_by_tag(long tag_index)
 
 	long result = NONE;
 
-	for (long type = 0; type < 13; type++)
+	for (long type = 0; type < k_object_type_count; type++)
 	{
 		if (OBJECT_TYPE_DEFINITIONS[type]->group_tag == group_tag)
 		{
@@ -82,7 +83,7 @@ void object_type_list_link(void)
 {
 	s_object_type_list_entry **next = &FIRST_OBJECT_TYPE_DEFINITION;
 
-	for (long type = 0; type < 13; type++)
+	for (long type = 0; type < k_object_type_count; type++)
 	{
 		s_object_type_list_entry *definition = OBJECT_TYPE_DEFINITIONS[type];
 

@@ -2,6 +2,7 @@
 /* Behaviors of actors in vehicles: getting out on their own (triggers 0x5b and 0x5c), halting for a friendly
    player (0x5a), fetching an ally on foot (0x59) and driving in combat (0x51). */
 
+#include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "unit_record.h"
 #include "slot_handler.h"
@@ -85,7 +86,7 @@ short __stdcall actor_behavior_vehicle_escape_trigger(long actor_index, s_slot *
 	}
 	goto done;
 trigger:
-	unit_request_by_type(actor->unit_index, 0x1d);
+	unit_request_by_type(actor->unit_index, _unit_request_vehicle_exit);
 done:
 	return g_actor_behavior_result_none;
 }
@@ -528,7 +529,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
             }
         }
         if (allow_exit && actor->vehicle_exit_delay_ticks <= 0)
-            unit_request_by_type(actor->unit_index, 0x1d);
+            unit_request_by_type(actor->unit_index, _unit_request_vehicle_exit);
     }
 done:
     return g_actor_behavior_result_none;

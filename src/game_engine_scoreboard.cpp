@@ -4,6 +4,7 @@
    that a player's marker shows, the prompt after a betrayal, who talks on the voice chat, and the round
    clock. */
 
+#include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include "player_datum.h"
 #include "camera_storage.h"
@@ -213,7 +214,7 @@ bool game_engine_is_assault_bomb(long object_index)
 {
 	bool result = false;
 
-	if (g_current_game->engine_index == 9 && object_index != NONE)
+	if (g_current_game->engine_index == _match_engine_assault && object_index != NONE)
 	{
 		s_game_engine_object *object = ((s_game_engine_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 		s_game_engine_object_definition *definition = (s_game_engine_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
@@ -230,7 +231,7 @@ bool game_engine_is_assault_bomb(long object_index)
 // @retail 0x162b70
 real assault_bomb_get_arming_progress(long object_index)
 {
-	if (g_current_game->engine_index == 9)
+	if (g_current_game->engine_index == _match_engine_assault)
 	{
 		return assault_bomb_charge_fraction(object_index);
 	}

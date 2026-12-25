@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The parts of a path that are not walked: whether a jump, climb or vault is within an actor's limits, which
    marker of an object to vault, leap or climb by, and where such a move starts and ends. */
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "actor_shared_records.h"
@@ -573,7 +574,7 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
             point3f const *position = &pathfinding->vertices[surface->vertices[2]];
             vector3f direction = *(vector3f const *)&pathfinding->vertices[surface->vertices[3]];
             vector3f_scale(&direction, -1.f, &direction);
-            if (actor_index != NONE && path_get_animation_start_location(actor_index, 0x05000534, 0x05000049,
+            if (actor_index != NONE && path_get_animation_start_location(actor_index, _animation_climb, _animation_enter,
                 position, &direction, NULL, (long *)start_out, NULL, parent_node_index_out))
             {
                 out->point = *position;
@@ -600,7 +601,7 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
             out->point = *position;
             out->output_index = parent_point->output_index;
             *out_node_index = parent_node_index;
-            if (!path_get_animation_start_location(actor_index, 0x050000cb, 0x060000cc, position,
+            if (!path_get_animation_start_location(actor_index, _animation_mode_vertical, _animation_enter_vertical, position,
                 (vector3f const *)direction_point, NULL, (long *)start_out, NULL, parent_node_index_out))
             {
                 s_path_trace_result trace;

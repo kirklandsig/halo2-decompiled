@@ -2,6 +2,10 @@
 /* Weapons, equipment and garbage share the item object type. A unit can carry or stow an item.
    Loose items can spin, bounce, settle on a surface or detonate after a delay. */
 
+#include "tag_groups.h"
+#include "collision_flags.h"
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "object_datum.h"
 #include "globals.h"
@@ -228,7 +232,7 @@ void item_get_carried_position(long item_index, point3f *position)
 	{
 		s_object_marker marker;
 
-		object_find_markers(item->item.unit_index, 0x4000095, &marker, 1, false);
+		object_find_markers(item->item.unit_index, _marker_head, &marker, 1, false);
 		*position = marker.matrix.position;
 	}
 	else
@@ -315,7 +319,7 @@ void __stdcall item_on_structure_loaded(long item_index)
 		vector.j = g_real_math_down3d->j * 0.1f;
 		vector.k = g_real_math_down3d->k * 0.1f;
 		collision.surface_type_index = NONE;
-		if (collision_trace_line(0x24909c0d, &item->object.position, &vector, item->item.ignore_object_index, NONE, &collision) &&
+		if (collision_trace_line(k_collision_item_placement_mask, &item->object.position, &vector, item->item.ignore_object_index, NONE, &collision) &&
 			(collision.type == 1 || collision.type == 3))
 		{
 			item->item.rest.surface.bsp_index = g_scenario_loaded_structure;
@@ -369,7 +373,7 @@ bool __stdcall item_advance_tick(long object_index);
 s_item_type_definition g_object_type_item =
 {
 	"item",
-	'item',
+	_tag_code_item,
 	0x16c,
 	NONE,
 	NONE,
@@ -432,7 +436,7 @@ void item_update_scale(long item_index)
 PRIVATE inline void item_iterator_new(s_object_table_cursor *iterator)
 {
 	iterator->signature = 0x86868686;
-	iterator->type_mask = 0x1c;
+	iterator->type_mask = k_object_item_mask;
 	iterator->flags = 1;
 	iterator->index = 0;
 	iterator->object_index = NONE;
@@ -484,7 +488,7 @@ void item_update_held_by_player(long item_index)
 		item->item.is_held_by_player = true;
 	else
 		item->item.is_held_by_player = false;
-	if (((1 << ((s_item_header *)g_object_headers->data)[item_index & 0xffff].type) & 4) && TEST_FIELD_BIT(item->item.is_objective))
+	if (((1 << ((s_item_header *)g_object_headers->data)[item_index & 0xffff].type) & k_object_weapon_flag) && TEST_FIELD_BIT(item->item.is_objective))
 		game_engine_update_objective_holder(item_index);
 }
 
@@ -853,7 +857,7 @@ void item_set_owner_unit(long object_index, long owner_index)
         item_update_scale(object_index);
         simulation_object_release_entity(object_index);
         byte type = g_object_headers->data[(object_index & 0xffff) * 12 + 3];
-        if ((1 << type) & 4)
+        if ((1 << type) & k_object_weapon_flag)
         {
             if (TEST_FIELD_BIT(item->item.is_objective))
                 game_engine_on_objective_picked_up(object_index, *owner_reference);
@@ -870,7 +874,7 @@ void item_set_owner_unit(long object_index, long owner_index)
             // Campaign drops get at least 30 seconds before cleanup. A player's weapon with
             // ammunition stays off the list if item flag 8 is clear.
             bool add = true;
-            if (TEST_FIELD_BIT(item->item.is_held_by_player) && header[3] == 2 && weapon_has_ammunition(object_index) &&
+            if (TEST_FIELD_BIT(item->item.is_held_by_player) && header[3] == _object_kind_weapon && weapon_has_ammunition(object_index) &&
                 !(((byte *)item)[0x12d] & 1))
                 add = false;
             object_garbage_update(object_index, add, real_to_long((real)g_game_time_globals->ticks_per_second * 30.0f));
@@ -883,7 +887,7 @@ void item_set_owner_unit(long object_index, long owner_index)
         item_update_scale(object_index);
         simulation_object_create_entities(object_index);
         byte type = g_object_headers->data[(object_index & 0xffff) * 12 + 3];
-        if (((1 << type) & 4) && TEST_FIELD_BIT(item->item.is_objective) && g_game_engine_table[g_multiplayer_match_state->engine_index])
+        if (((1 << type) & k_object_weapon_flag) && TEST_FIELD_BIT(item->item.is_objective) && g_game_engine_table[g_multiplayer_match_state->engine_index])
             game_engine_on_objective_dropped(object_index, old_owner);
     }
     item_update_held_by_player(object_index);
@@ -1025,7 +1029,7 @@ void __stdcall item_update_motion(long object_index)
 			}
 			point_offset_along_vector(&item->object.position, &velocity, seconds, &end_point);
 			bool moved = true;
-			if (collision_test_points(0x24909c0d, &item->object.position, &end_point, item->item.ignore_object_index, NONE,
+			if (collision_test_points(k_collision_item_placement_mask, &item->object.position, &end_point, item->item.ignore_object_index, NONE,
 				(s_collision_test_result *)&collision))
 			{
 				// A hit is slow below 1.5 world units per second into the surface.
@@ -1048,7 +1052,7 @@ void __stdcall item_update_motion(long object_index)
 						// Scenery, machines, controls and light fixtures
 						// can support items regardless of their tag flags.
 						// Other objects need the carries_objects flag.
-						if ((1 << header->type) & 0x3c0)
+						if ((1 << header->type) & (k_object_device_mask | k_object_scenery_flag))
 						{
 							can_rest = true;
 						}
@@ -1148,9 +1152,9 @@ void __stdcall item_update_motion(long object_index)
 					end_point = collision.point;
 					// If the hit lies inside solid geometry, step out along the
 					// normal before falling back to the previous position.
-					if (collision_point_is_inside_solid(0x24909c0d, (s_vehicle_ray *)&end_point, object_index, NONE))
+					if (collision_point_is_inside_solid(k_collision_item_placement_mask, (s_vehicle_ray *)&end_point, object_index, NONE))
 						vector3f_add_scaled((vector3f *)&collision.point, &collision.normal, 0.05f, (vector3f *)&end_point);
-					if (collision_point_is_inside_solid(0x24909c0d, (s_vehicle_ray *)&end_point, object_index, NONE))
+					if (collision_point_is_inside_solid(k_collision_item_placement_mask, (s_vehicle_ray *)&end_point, object_index, NONE))
 						end_point = item->object.position;
 				}
 				item->item.ignore_object_index = NONE;

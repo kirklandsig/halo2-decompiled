@@ -2,6 +2,7 @@
 /* Two effects of a biped on what is near it: the push that it gives a vehicle when it gets in, gets out or
    boards, and the test whether a player can trade weapons with an allied AI unit. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
@@ -54,7 +55,7 @@ void biped_apply_vehicle_seat_impulse(long biped_index, long entering)
 	{
 		s_biped_interaction_header *vehicle_header = BIPED_INTERACTION_HEADER_GET(biped->parent_index);
 
-		if ((1 << vehicle_header->type) & 2)
+		if ((1 << vehicle_header->type) & k_object_vehicle_flag)
 		{
 			byte *rider_tag = g_tag_instances[biped->definition_index & 0xffff].bytes;
 			s_biped_interaction_object *vehicle = (s_biped_interaction_object *)vehicle_header->object;

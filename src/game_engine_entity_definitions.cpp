@@ -4,6 +4,7 @@
    Juggernaut) and one for the scores and other statistics of the players and teams. They pack the state into
    small updates, unpack received ones and pass them on to the match. */
 
+#include "simulation_types.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "game_engine_interface.h"
@@ -39,7 +40,7 @@ struct s_statborg_globals_view
 class c_game_engine_entity_definition
 {
 public:
-	virtual long v0() { return 0; }
+	virtual long v0() { return _simulation_entity_slayer_globals; }
 	virtual const char *v1() { return 0; }
 	virtual long v2() { return 0; }
 	virtual long v3() { return 0; }
@@ -86,7 +87,7 @@ public:
 class c_ctf_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:
-	virtual long v0() { return 1; }
+	virtual long v0() { return _simulation_entity_ctf_globals; }
 	virtual const char *v1();
 	virtual long v4() { return 0xb; }
 	virtual long v5() { return 0x3f; }
@@ -101,7 +102,7 @@ public:
 class c_oddball_globals_entity_definition : public c_slayer_globals_entity_definition
 {
 public:
-	virtual long v0() { return 2; }
+	virtual long v0() { return _simulation_entity_oddball_globals; }
 	virtual const char *v1();
 	virtual void v26(long a, dword *flags, long size, char *buffer);
 };
@@ -109,7 +110,7 @@ public:
 class c_king_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:
-	virtual long v0() { return 3; }
+	virtual long v0() { return _simulation_entity_king_globals; }
 	virtual const char *v1();
 	virtual long v2();
 	virtual long v4() { return 7; }
@@ -123,7 +124,7 @@ public:
 class c_territories_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:
-	virtual long v0() { return 4; }
+	virtual long v0() { return _simulation_entity_territories_globals; }
 	virtual const char *v1();
 	virtual long v2();
 	virtual long v4() { return 0x16; }
@@ -137,7 +138,7 @@ public:
 class c_juggernaut_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:
-	virtual long v0() { return 5; }
+	virtual long v0() { return _simulation_entity_juggernaut_globals; }
 	virtual const char *v1();
 	virtual long v2();
 	virtual long v4() { return 6; }
@@ -152,7 +153,7 @@ public:
 class c_game_engine_statborg_entity_definition : public c_game_engine_entity_definition
 {
 public:
-	virtual long v0() { return 7; }
+	virtual long v0() { return _simulation_entity_statborg; }
 	virtual const char *v1();
 	virtual long v2();
 	virtual long v4() { return 0x18; }

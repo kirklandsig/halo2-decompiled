@@ -2,6 +2,7 @@
 /* The step of the release creature behavior (type 0x77) that creates the creature. The rest of the behavior
    is in actor_behavior_release_creature.cpp. */
 
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "object_datum.h"
@@ -70,7 +71,7 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 		s_object_marker marker;
 		point3f position;
 		long marker_object_index = actor->unit_index;
-		if (object_find_markers(marker_object_index, 0xf0005b4, &marker, 1, false) > 0)
+		if (object_find_markers(marker_object_index, _marker_revival_hold_0, &marker, 1, false) > 0)
 			position = marker.matrix.position;
 		else
 			position = actor->head_position;

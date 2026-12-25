@@ -3,6 +3,8 @@
    and drag, collisions with the level and its objects, flocking, or wind. Every rule runs over the whole
    particle chain of an emitter and changes the velocities. */
 
+#include "tag_groups.h"
+#include "collision_flags.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "physics_globals.h"
@@ -302,7 +304,7 @@ void particle_add_obstacle_avoidance(s_particle_dynamics_view const *particle, r
         particle_vector_scale(inverse, &direction);
     }
     particle_vector_scale(distance, &direction);
-    if (collision_trace_line(0x800005, &particle->position, &direction, NONE, NONE, &collision.value))
+    if (collision_trace_line(k_collision_level_geometry_mask, &particle->position, &direction, NONE, NONE, &collision.value))
     {
         result->i += ((vector3f const *)(collision.storage + 0x28))->i;
         result->j += ((vector3f const *)(collision.storage + 0x28))->j;
@@ -606,18 +608,18 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
                vehicles (0x10) and bipeds (0x20). At least one of the low four bits must be set
                for collision_trace_line to run, even for vehicles and bipeds. */
             long mode2 = mode & 2;
-            dword collision_flags = 0x800000 + (mode2 != 0);
-            if (mode2) collision_flags |= 4;
-            else collision_flags &= ~4;
-            if (mode & 4) collision_flags |= 2;
-            else collision_flags &= ~2;
-            if (mode & 0x10) collision_flags |= 0x20;
-            else collision_flags &= ~0x20;
-            if (mode & 8) collision_flags |= 0x400;
-            else collision_flags &= ~0x400;
-            if (mode & 0x20) collision_flags |= 0x10;
-            else collision_flags &= ~0x10;
-            if (collision_flags & 0x430) collision_flags |= 8;
+            dword collision_flags = (long)k_collision_entering_solid_flag + (mode2 != 0);
+            if (mode2) collision_flags |= k_collision_instances_flag;
+            else collision_flags &= ~k_collision_instances_flag;
+            if (mode & 4) collision_flags |= k_collision_fog_planes_flag;
+            else collision_flags &= ~k_collision_fog_planes_flag;
+            if (mode & 0x10) collision_flags |= k_collision_vehicle_flag;
+            else collision_flags &= ~k_collision_vehicle_flag;
+            if (mode & 8) collision_flags |= k_collision_scenery_flag;
+            else collision_flags &= ~k_collision_scenery_flag;
+            if (mode & 0x20) collision_flags |= k_collision_biped_flag;
+            else collision_flags &= ~k_collision_biped_flag;
+            if (collision_flags & (k_collision_biped_flag | k_collision_vehicle_flag | k_collision_scenery_flag)) collision_flags |= k_collision_with_objects_flag;
             if (!(mode & 1) && !mode2 && !(mode & 4) && !(mode & 8))
             {
                 particle->flags &= ~2;
@@ -687,9 +689,9 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
                             {
                                 switch (group)
                                 {
-                                case 'snd!': particle_play_sound((s_particle_velocity_view *)particle, tag_index); break;
+                                case _tag_code_sound: particle_play_sound((s_particle_velocity_view *)particle, tag_index); break;
                                 case 'foot': particle_play_material_effects((s_particle_velocity_view *)particle, &impact, definition_index, tag_index); break;
-                                case 'effe': particle_spawn_effect((s_particle_velocity_view *)particle, &impact, tag_index); break;
+                                case _tag_code_effect: particle_spawn_effect((s_particle_velocity_view *)particle, &impact, tag_index); break;
                                 }
                             }
                         }

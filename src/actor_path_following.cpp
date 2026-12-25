@@ -3,6 +3,8 @@
    it has arrived. Also directional moves and pauses that take the place of the path, the change of a
    movement vector into another frame, and the idle animations. */
 
+#include "unit_request_dispatch.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "globals.h"
@@ -324,7 +326,7 @@ void actor_update_idle_animation(long actor_index)
         }
         if (actor->first_command_script_index != NONE)
             result = false;
-        else if ((actor->animation_mode == 0x6000086 && (byte)unit_animation_is_weapon_raised(actor->unit_index)) || actor->alert_state >= 6)
+        else if ((actor->animation_mode == _animation_mode_default && (byte)unit_animation_is_weapon_raised(actor->unit_index)) || actor->alert_state >= 6)
             result = false;
         else
         {
@@ -348,7 +350,7 @@ void actor_update_idle_animation(long actor_index)
         }
         if (active && !result)
         {
-            unit_animation_base_change(actor->unit_index, 0x7000101, 0x7000101, 0x7000101, 0x400000c, 0.2f, false, 0);
+            unit_animation_base_change(actor->unit_index, _string_id_current, _string_id_current, _string_id_current, _animation_idle, 0.2f, false, 0);
         }
         else
         {
@@ -368,7 +370,7 @@ void actor_update_idle_animation(long actor_index)
                 {
                     s_unit_request request;
                     memset(&request, 0, sizeof(request));
-                    request.type = 0x19;
+                    request.type = _unit_request_play_impulse;
                     request.animation_impulse.animation = 0x600005f;
                     request.animation_impulse.mode = 2;
                     unit_request_dispatch(current->unit_index, &request);

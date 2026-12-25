@@ -3,6 +3,8 @@
    The actor stores the turn at +0x654 while +0x678 is set and the last heading at +0x668.
    Offsets +0x670 and +0x674 hold the current and previous nonnegative throttle before output limits. */
 
+#include "angles.h"
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "unit_record.h"
@@ -56,7 +58,7 @@ void actor_vehicle_score_turn(long object_index, s_tag_element const *settings, 
 	bool is_moving_forward = forward_speed > 0.0;
 	real rating = 10.0f;
 	real maximum_speed;
-	if (object->type == 1)
+	if (object->type == _object_kind_vehicle)
 	{
 		maximum_speed = *(real *)(g_tag_instances[(((s_object_common_datum *)object)->definition_index) & 0xffff].bytes + 0x1f4);
 		if (maximum_speed <= 0.0f)
@@ -161,17 +163,17 @@ void actor_vehicle_generate_turns(long actor_index, long object_index, s_tag_ele
 		real center_distance = point2d_distance(&destination, circle_center);
 		if (center_distance < settings->minimum_tangent_distance)
 		{
-			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].arc_angle = 1.5707963705062866f;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].arc_angle = k_half_pi;
 			if (side == 0)
 				{
-					real _c = cosf(1.5707963705062866f);
-					real _s = sinf(-1.5707963705062866f);
+					real _c = cosf(k_half_pi);
+					real _s = sinf(-k_half_pi);
 					point2f_set(&g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].exit_direction, _c * facing->x - _s * facing->y, facing->x * _s + facing->y * _c);
 				}
 			else
 				{
-					real _c = cosf(1.5707963705062866f);
-					real _s = sinf(1.5707963705062866f);
+					real _c = cosf(k_half_pi);
+					real _s = sinf(k_half_pi);
 					point2f_set(&g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].exit_direction, _c * facing->x - _s * facing->y, facing->x * _s + facing->y * _c);
 				}
 			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].uses_left_circle = on_left_circle;
@@ -179,17 +181,17 @@ void actor_vehicle_generate_turns(long actor_index, long object_index, s_tag_ele
 			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].score = 1.0f;
 			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].candidate_index = g_actor_vehicle_turn_candidate_count;
 			g_actor_vehicle_turn_candidate_count++;
-			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].arc_angle = -1.5707963705062866f;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].arc_angle = -k_half_pi;
 			if (side == 0)
 				{
-					real _c = cosf(-1.5707963705062866f);
-					real _s = sinf(1.5707963705062866f);
+					real _c = cosf(-k_half_pi);
+					real _s = sinf(k_half_pi);
 					point2f_set(&g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].exit_direction, _c * facing->x - _s * facing->y, facing->x * _s + facing->y * _c);
 				}
 			else
 				{
-					real _c = cosf(-1.5707963705062866f);
-					real _s = sinf(-1.5707963705062866f);
+					real _c = cosf(-k_half_pi);
+					real _s = sinf(-k_half_pi);
 					point2f_set(&g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].exit_direction, _c * facing->x - _s * facing->y, facing->x * _s + facing->y * _c);
 				}
 			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].uses_left_circle = on_left_circle;
@@ -389,7 +391,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 		point3f next_left_point, next_middle_point, next_right_point;
 		for (short step = 1; step <= step_count; step++)
 		{
-			real step_angle = turn->arc_angle < 0.0f ? -step * 0.7853981852531433f : step * 0.7853981852531433f;
+			real step_angle = turn->arc_angle < 0.0f ? -step * k_quarter_pi : step * k_quarter_pi;
 			if (step == step_count)
 				step_angle = turn->arc_angle;
 			if (!turn->uses_left_circle)
@@ -444,7 +446,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 			{
 				s_vehicle_turn_obstacle const *obstacle = &obstacle_list->obstacles[obstacle_index];
 				s_slot_object_view *object = object_get(obstacle->object_index);
-				if (object->type == 0)
+				if (object->type == _object_kind_biped)
 				{
 					long owner_index = ((s_unit_record *)object)->actor_index;
 					if (owner_index != NONE)
@@ -681,7 +683,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 						(point2f const *)((byte *)actor + 0x548 + path_offset),
 						(point2f const *)&position, (point2f const *)&next_direction, obstacles);
 				}
-				real maximum_steering = settings->maximum_yaw * 0.01745329238474369f;
+				real maximum_steering = settings->maximum_yaw * k_radians_per_degree;
 				real steering_scale = settings->yaw_scale;
 				real steering_angle;
 				if (turn->uses_left_circle)

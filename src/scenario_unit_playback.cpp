@@ -2,6 +2,7 @@
 /* Recorded animations drive units with a stream of control inputs. Each playback keeps its own decoder
    state until the recording ends or the unit disappears. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
@@ -254,7 +255,7 @@ static inline s_recorded_animation_object_datum *recorded_animation_unit_datum_t
 	s_recorded_animation_object_datum *datum = (s_recorded_animation_object_datum *)datum_get_inlined(g_object_headers, object_index);
 	s_recorded_animation_object_datum *result = 0;
 
-	if (datum && ((1 << datum->type) & 3))
+	if (datum && ((1 << datum->type) & k_object_unit_mask))
 		result = datum;
 
 	return result;

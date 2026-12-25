@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): a fast arctangent of two arguments, with which the hinge and ragdoll
 // constraints measure their angles.
+#include "angles.h"
 #include <math.h>
 
 // Returns the angle of (x, y) in radians from minus pi to pi. The cubic uses the smaller absolute
@@ -21,7 +22,7 @@ float __cdecl havok_approximate_atan2(float y, float x)
 	else
 	{
 		ratio = ax / (ay + 1.1920928955078125e-7f);
-		angle = 1.5707963705062866f - ((ratio - 0.12107899785041809f * ratio * ratio)
+		angle = k_half_pi - ((ratio - 0.12107899785041809f * ratio * ratio)
 			- ratio * ratio * ratio * 0.0935228168964386f);
 	}
 	if (x < 0.0f)

@@ -2,6 +2,7 @@
 /* The online Y menu shows actions for the selected player. For online friends and clan members it can
    also show their current game, the players in it and the score. */
 
+#include "string_handles.h"
 #include "network_session_description.h"
 #include "base_definitions.h"
 #include <xtl.h>
@@ -735,8 +736,8 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
         {
             short state = friend_game_details.state;
             bool campaign = friend_game_details.map != NONE && friend_game_details.map_variant != NONE;
-            long game_names[11] = {0x7000180, 0x3000439, 0x600010f, 0x7000110, 0x4000237,
-                0x4000112, 0xa000114, 0xa000113, 0xb000115, 0x700010e, 0x7000180};
+            long game_names[11] = {0x7000180, _match_engine_label_ctf_short, _match_engine_label_slayer, _match_engine_label_oddball, _match_engine_label_king_short,
+                0x4000112, 0xa000114, _match_engine_label_juggernaut, _match_engine_label_territories, _match_engine_label_assault, 0x7000180};
             /* When the players do not fit into the rows left over, their names move on by one each second. */
             short count = friend_game_details.player_count;
             if (count > 0 && now - last_scroll_time > 1000)

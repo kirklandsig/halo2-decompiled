@@ -1,6 +1,8 @@
 #ifndef GAME_VARIANT_VALIDATION_H
 #define GAME_VARIANT_VALIDATION_H
 
+#include "string_handles.h"
+#include "saved_game_variant_types.h"
 #include "localized_string_tables.h"
 /* The game variant that the variant menus, the saved games and the network session pass around: its layout,
    the ranges of its settings, its defaults for each game type and its checks. */
@@ -136,40 +138,40 @@ struct s_multiplayer_globals
 __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *variant, long type)
 {
 	s_game_variant result;
-	long engine = 2;
+	long engine = _match_engine_slayer;
 	long string_handle = 0;
 	word name[0x100];
 
 	memset(&result, 0, sizeof(result));
 	switch (type)
 	{
-	case 0:
-		engine = 2;
-		string_handle = 0xe000780;
+	case _variant_defaults_slayer:
+		engine = _match_engine_slayer;
+		string_handle = _variant_default_name_slayer;
 		break;
-	case 2:
-		engine = 7;
-		string_handle = 0x12000783;
+	case _variant_defaults_juggernaut:
+		engine = _match_engine_juggernaut;
+		string_handle = _variant_default_name_juggernaut;
 		break;
-	case 3:
-		engine = 4;
-		string_handle = 0xc000782;
+	case _variant_defaults_king_of_the_hill:
+		engine = _match_engine_king_of_the_hill;
+		string_handle = _variant_default_name_king_of_the_hill;
 		break;
-	case 1:
-		engine = 3;
-		string_handle = 0xf000781;
+	case _variant_defaults_oddball:
+		engine = _match_engine_oddball;
+		string_handle = _variant_default_name_oddball;
 		break;
-	case 4:
-		engine = 1;
-		string_handle = 0xb00077f;
+	case _variant_defaults_capture_the_flag:
+		engine = _match_engine_capture_the_flag;
+		string_handle = _variant_default_name_capture_the_flag;
 		break;
-	case 5:
-		engine = 9;
-		string_handle = 0xf000785;
+	case _variant_defaults_assault:
+		engine = _match_engine_assault;
+		string_handle = _variant_default_name_assault;
 		break;
-	case 6:
-		engine = 8;
-		string_handle = 0x13000784;
+	case _variant_defaults_territories:
+		engine = _match_engine_territories;
+		string_handle = _variant_default_name_territories;
 		break;
 	}
 	name[0] = 0;
@@ -187,7 +189,7 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 	result.engine_type = engine;
 	result.preset_text_index = -1;
 	/* Capture the flag, assault and territories have teams by default (bit 0 of rule_flags). */
-	bool teams_by_default = type >= 4 && type <= 6;
+	bool teams_by_default = type >= _variant_defaults_capture_the_flag && type <= _variant_defaults_territories;
 
 	if (teams_by_default)
 	{
@@ -203,25 +205,25 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 	result.round_limit = 0;
 	switch (type)
 	{
-	case 0:
+	case _variant_defaults_slayer:
 		result.score_limit = 0x19;
 		break;
-	case 2:
+	case _variant_defaults_juggernaut:
 		result.score_limit = 0xf;
 		break;
-	case 3:
+	case _variant_defaults_king_of_the_hill:
 		result.score_limit = 0x78;
 		break;
-	case 1:
+	case _variant_defaults_oddball:
 		result.score_limit = 0x78;
 		break;
-	case 6:
+	case _variant_defaults_territories:
 		result.score_limit = 0x12c;
 		break;
-	case 4:
+	case _variant_defaults_capture_the_flag:
 		result.score_limit = 3;
 		break;
-	case 5:
+	case _variant_defaults_assault:
 		result.score_limit = 3;
 		break;
 	}
@@ -230,8 +232,8 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 	result.unknown74 = 0x10;
 	result.living_player_limit = 0x10;
 	result.starting_lives = 0;
-	result.respawn_time = type >= 4 && type <= 6 ? 10 : 5;
-	result.suicide_penalty_time = type >= 4 && type <= 6 ? 10 : 5;
+	result.respawn_time = type >= _variant_defaults_capture_the_flag && type <= _variant_defaults_territories ? 10 : 5;
+	result.suicide_penalty_time = type >= _variant_defaults_capture_the_flag && type <= _variant_defaults_territories ? 10 : 5;
 	result.shield_mode = 0;
 	result.team_scoring = 0;
 	result.team_respawn_mode = 2;
@@ -251,25 +253,25 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 	result.secondary_starting_weapon = 0;
 	switch (type)
 	{
-	case 0:
+	case _variant_defaults_slayer:
 		result.engine_flags = (result.engine_flags & ~5) | 2;
 		break;
-	case 2:
+	case _variant_defaults_juggernaut:
 		result.king.mode_parameter = 2;
 		result.king.flags = (result.king.flags & ~0x24) | 0x1b;
 		break;
-	case 3:
+	case _variant_defaults_king_of_the_hill:
 		result.king.flags &= ~0x1f;
 		result.king.mode_parameter = 0x3c;
 		break;
-	case 1:
+	case _variant_defaults_oddball:
 		result.ball.flags &= ~7;
 		result.ball.ball_count = 1;
 		result.ball.carrier_damage = 0;
 		result.ball.carrier_speed = 0;
 		result.ball.marker_mode = 0;
 		break;
-	case 5:
+	case _variant_defaults_assault:
 		result.flag.flags = (result.flag.flags & ~0xdc) | 0x22;
 		result.flag.carrier_damage = 0;
 		result.flag.bomb_arming_time = 5;
@@ -279,7 +281,7 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 		result.flag.objective_mode = 0;
 		result.flag.marker_mode = 1;
 		break;
-	case 4:
+	case _variant_defaults_capture_the_flag:
 		result.flag.flags = (result.flag.flags & ~0xfc) | 2;
 		result.flag.carrier_damage = 0;
 		result.flag.bomb_arming_time = 0;
@@ -289,7 +291,7 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 		result.flag.objective_mode = 0;
 		result.flag.marker_mode = 0;
 		break;
-	case 6:
+	case _variant_defaults_territories:
 		result.territories.capture_time = 5;
 		result.territories.territory_count = 3;
 		result.territories.neutralization_time = 5;

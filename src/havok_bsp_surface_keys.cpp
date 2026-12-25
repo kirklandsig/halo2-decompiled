@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 // The level's physics shape uses keys to identify surfaces, geometry instances and scenery.
 // These routines enumerate children, check which are active and walk an object's collision BSPs.
+#include "object_kinds.h"
 #include <string.h>
 #include "havok_object_base.h"
 #include "collision_model_lookup.h"
@@ -640,7 +641,7 @@ long havok_scenery_count_collision_permutations(long object_index)
 // definition is the place of their list in the scenario.
 static __forceinline long surface_object_count()
 {
- short offset = *(short *)((byte *)g_object_type_definition_table[6] + 0xa);
+ short offset = *(short *)((byte *)g_object_type_definition_table[_object_kind_scenery] + 0xa);
  return *(long *)((byte *)g_scenario + offset);
 }
 

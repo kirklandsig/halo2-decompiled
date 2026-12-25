@@ -5,6 +5,54 @@
 
 #include "base_definitions.h"
 
+/* States set by weapon_change_state_and_animation and by the magazine, trigger and barrel
+   updates in weapons.cpp. The paired weapon states use the index of the part in the weapon. */
+enum e_weapon_state
+{
+	_weapon_state_idle = 0,
+	_weapon_state_fire_0 = 1,
+	_weapon_state_fire_1 = 2,
+	_weapon_state_chamber_0 = 3,
+	_weapon_state_chamber_1 = 4,
+	_weapon_state_reload_0 = 5,
+	_weapon_state_reload_1 = 6,
+	_weapon_state_charged_0 = 7,
+	_weapon_state_charged_1 = 8,
+	_weapon_state_draw = 9,
+	_weapon_state_stowing = 10
+};
+
+enum e_magazine_states
+{
+	_magazine_idle = 0,
+	_magazine_reload = 1,
+	_magazine_reload_first_stage = 2,
+	_magazine_reload_later_stage = 3,
+	_magazine_between_stages = 4,
+	_magazine_waiting_to_chamber = 5,
+	_magazine_chambering = 6
+};
+
+enum e_trigger_states
+{
+	_trigger_idle = 0,
+	_trigger_charging = 1,
+	_trigger_charged = 2,
+	_trigger_waiting_for_target = 3,
+	_trigger_timed_release = 4,
+	_trigger_locking_on = 5,
+	_trigger_locked_on = 6,
+	_trigger_lost_target = 7
+};
+
+enum e_barrel_states
+{
+	_barrel_idle = 0,
+	_barrel_firing = 1,
+	_barrel_recovering = 2,
+	_barrel_late_recovery = 3
+};
+
 struct s_weapon_control_flags;
 union point3f;
 union vector3f;

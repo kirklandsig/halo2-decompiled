@@ -2,6 +2,7 @@
 /* Checks that numbers, vectors, angles, motion states and player inputs have sound values, for
    example when they come from the network. vector3f_limit_length shortens a vector instead. */
 
+#include "angles.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include <math.h>
@@ -43,7 +44,7 @@ bool facing_angles_are_valid(real const *values)
 {
 	if (real_value_is_finite(values[0]) && real_value_is_finite(values[1]) &&
 		values[0] >= 0.0f && values[0] <= 6.2831854820251465f &&
-		values[1] >= -1.5707963705062866f && values[1] <= 1.5707963705062866f)
+		values[1] >= -k_half_pi && values[1] <= k_half_pi)
 		return true;
 	return false;
 }

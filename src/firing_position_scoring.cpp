@@ -4,6 +4,8 @@
    all candidates. The second, with the rules that need to know what can be seen from a position, runs over
    the best candidates one by one. */
 
+#include "collision_flags.h"
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "firing_position_scoring.h"
@@ -960,7 +962,7 @@ void __stdcall firing_position_score_weapon_range(
 			long unit_index = iterator.child_index;
 			s_unit_weapon_view *unit = unit_weapon_view_get(unit_index);
 
-			if (unit->type == 0)
+			if (unit->type == _object_kind_biped)
 			{
 				long unit_weapon_index = unit_find_controlled_weapon(unit_index);
 
@@ -1776,9 +1778,9 @@ static __forceinline short target_sight_type(point3f const *origin, short origin
 	{
 		s_firing_position_sight_hit collision;
 		collision.material_type = NONE;
-		long flags = 0x15808c2f;
+		long flags = k_collision_ai_sight_any_hit_mask;
 		if (parented)
-			flags = 0x15808c0f;
+			flags = k_collision_ai_sight_any_hit_without_vehicles_mask;
 		vector3f direction;
 		vector3d_from_points3d(origin, target, &direction);
 		if (!collision_trace_line(flags, origin, &direction, NONE, NONE, (s_collision_test_result *)&collision))

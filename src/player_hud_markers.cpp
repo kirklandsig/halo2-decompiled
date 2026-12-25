@@ -2,6 +2,7 @@
 /* Builds the marker that multiplayer games show over a player: at the head of the player's unit, colored by
    voice chat and activity, or for a while at the place where the player died. */
 
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "font_loading.h"
 #include "globals.h"
@@ -96,7 +97,7 @@ bool player_marker_build(long player_index, s_marker_list *list)
 		s_object_marker marker;
 
 		list->b0 = info->waypoint_action != 0;
-		object_find_markers(player->unit_index, 0x4000095, &marker, 1, false);
+		object_find_markers(player->unit_index, _marker_head, &marker, 1, false);
 		list->position = marker.matrix.position;
 
 		s_color_bits *color = (s_color_bits *)&g_hud_marker_style_colors[0].red;

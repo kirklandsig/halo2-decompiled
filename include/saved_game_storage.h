@@ -4,32 +4,11 @@
 #ifndef SAVED_GAME_STORAGE_H
 #define SAVED_GAME_STORAGE_H
 
+#include "saved_game_variant_types.h"
 #include <stddef.h>
 #include "base_definitions.h"
 #include "saved_game_file_names.h"
 #include "layout_checks.h"
-
-/* The low four bits of a file index select the file type. These values also index the tables
-   of storage names and localized labels. */
-enum e_saved_game_type
-{
-	_saved_game_type_profile,
-	_saved_game_type_slayer,
-	_saved_game_type_king_of_the_hill,
-	_saved_game_type_race,
-	_saved_game_type_oddball,
-	_saved_game_type_juggernaut,
-	_saved_game_type_headhunter,
-	_saved_game_type_capture_the_flag,
-	_saved_game_type_assault,
-	_saved_game_type_territories,
-	_saved_game_type_playlist,
-
-	k_saved_game_file_type_count,
-
-	k_saved_game_file_first_variant_type = _saved_game_type_slayer,
-	k_saved_game_file_last_variant_type = _saved_game_type_territories
-};
 
 /* Each entry stores the directory and up to 16 characters of the display name.
    The scan strips a recognized type prefix and records its language separately. */

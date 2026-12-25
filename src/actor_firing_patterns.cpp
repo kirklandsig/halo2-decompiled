@@ -3,6 +3,8 @@
    the actor waits before and between bursts, the firing pattern blended for the moment, and the direction
    of a shot. Also the check of a grenade's target. actor_firing_update.cpp runs the states of a burst. */
 
+#include "collision_flags.h"
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "unit_record.h"
@@ -176,7 +178,7 @@ void actor_resolve_aim_direction(long actor_index, vector3f *direction)
 		{
 			object_index = actor->weapon_holder_index;
 			s_object_header_view *header = object_header_get(actor->weapon_holder_index);
-			if (header->type == 1)
+			if (header->type == _object_kind_vehicle)
 			{
 				s_moving_object *object = (s_moving_object *)header->object;
 				s_aim_definition *definition = (s_aim_definition *)g_tag_instances[object->tag_index & 0xffff].bytes;
@@ -432,11 +434,11 @@ void actor_scatter_aim_point(point3f *point, real distance)
     vector3d_from_points3d(point, &start, &direction);
     s_point_collision collision;
     collision.material = NONE;
-    if (collision_trace_line(0x15808c2f, point, &direction, NONE, NONE,
+    if (collision_trace_line(k_collision_ai_sight_any_hit_mask, point, &direction, NONE, NONE,
         (s_collision_test_result *)&collision))
         start = *point;
     vector3d_from_points3d(&start, &destination, &direction);
-    if (collision_trace_line(0x5808c2f, &start, &direction, NONE, NONE,
+    if (collision_trace_line(k_collision_ai_sight_mask, &start, &direction, NONE, NONE,
         (s_collision_test_result *)&collision))
     {
         distance = collision.fraction * distance - 0.1f;

@@ -3,6 +3,7 @@
    Each stored pitch range has one used bit per permutation, the last chosen index in the fewest bits
    needed (at least one), and a five-bit replay timer. A skipped choice also counts as used. */
 
+#include "tag_groups.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
@@ -257,7 +258,7 @@ void sound_update_cooldowns(void)
     {
         s_tag_iterator iterator;
         iterator.next_index = 0;
-        iterator.group_tag = 'snd!';
+        iterator.group_tag = _tag_code_sound;
         long index;
         while ((index = cache_list_find_next(&iterator)) != NONE)
         {

@@ -4,6 +4,10 @@
    picked up, dropped or put away, touched devices, and the events of the multiplayer rules. What the numbered
    methods do is explained in unit_player_and_surface_entities.h (entities) and event_definitions.h (events). */
 
+#include "simulation_types.h"
+#include "tag_groups.h"
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
 #include "simulation_event_shots.h"
 #include "unit_requests.h"
 #include "player_datum.h"
@@ -226,7 +230,7 @@ void c_item_type::v26(long index, long b, s_entity_state *state)
 // @retail 0xa0ad0
 long c_projectile_type::v0()
 {
-	return 0xd;
+	return _simulation_entity_projectile;
 }
 
 // @retail 0xa0ae0
@@ -494,7 +498,7 @@ void c_weapon_effect_event::v6(void *a, long b, long *size)
 // @retail 0xa2f10
 long c_weapon_drop_event::v0()
 {
-	return 0x12;
+	return _simulation_event_weapon_drop;
 }
 
 // @retail 0xa2f20
@@ -512,7 +516,7 @@ const char *c_weapon_reload_event::v1()
 // @retail 0xa5730
 long c_game_engine_request_boot_player_event::v0()
 {
-	return 0x19;
+	return _simulation_event_player_boot;
 }
 
 // @retail 0xa5740
@@ -537,7 +541,7 @@ real c_game_engine_request_boot_player_event::v7(long a, long b, long c)
 // @retail 0x9b910
 long c_game_engine_event::v0()
 {
-	return 7;
+	return _simulation_event_game_engine;
 }
 
 // @retail 0xa50c0
@@ -665,7 +669,7 @@ void c_game_engine_event::v8(long a, long b, long c, long size, char *buffer)
 class c_device_touch_event : public c_event_definition
 {
 public:
-	virtual long v0() { return 0x15; }
+	virtual long v0() { return _simulation_event_device_touch; }
 	virtual long v3() { return 2; }
 	virtual bool v11(long a, long const *entities, long c, void const *data);
 	virtual const char *v1();
@@ -1015,7 +1019,7 @@ bool c_projectile_effect_event::v10(long a, void *data, s_bitstream *stream)
 bool c_projectile_effect_event::v11(long a, long const *entities, long c, void const *data)
 {
  s_z_projectile_effect_payload const *event = (s_z_projectile_effect_payload const *)data;
- if (event->flags && event->object_name != NONE && cache_tag_get_in_group(0x70726f6a, event->object_name))
+ if (event->flags && event->object_name != NONE && cache_tag_get_in_group(_tag_code_projectile, event->object_name))
  {
   if (event->flags & 3)
    projectile_spawn_detonation_effect(event->object_name, (point3f const *)event->position,
@@ -1249,10 +1253,10 @@ bool c_weapon_reload_event::v11(long a, long const *entities, long c, void const
     if (index != NONE)
     {
         s_z_event_header *header = (s_z_event_header *)g_object_headers->data + (index & 0xffff);
-        if (((1 << header->type) & 3) && !((bool)((s_unit_flags *)header->object)->body_depleted))
+        if (((1 << header->type) & k_object_unit_mask) && !((bool)((s_unit_flags *)header->object)->body_depleted))
         {
-            unit_request_by_type(index, 0);
-            unit_request_by_type(index, 10);
+            unit_request_by_type(index, _unit_request_reload_0);
+            unit_request_by_type(index, _unit_request_offhand_reload_0);
             simulation_event_send_weapon_reload(index);
             result = true;
         }
@@ -1277,9 +1281,9 @@ bool c_device_touch_event::v11(long a, long const *entities, long c, void const 
     {
         s_record_pool *pool = g_object_headers;
         s_z_event_header *headers = (s_z_event_header *)pool->data;
-        if ((1 << headers[device & 0xffff].type) & 0x380)
+        if ((1 << headers[device & 0xffff].type) & k_object_device_mask)
         {
-            if ((1 << ((s_z_event_header *)pool->data)[unit & 0xffff].type) & 3)
+            if ((1 << ((s_z_event_header *)pool->data)[unit & 0xffff].type) & k_object_unit_mask)
             {
                 byte *unit_object = ((s_z_event_header *)g_object_headers->data)[unit & 0xffff].object;
                 if (!((bool)((s_unit_flags *)unit_object)->body_depleted))
@@ -1301,7 +1305,7 @@ bool c_projectile_attached_event::v11(long a, long const *entities, long c, void
     if (projectile != NONE)
     {
         s_z_event_header *header = (s_z_event_header *)g_object_headers->data + (projectile & 0xffff);
-        if (header->type == 5 && *(long *)(header->object + 0x14) == NONE)
+        if (header->type == _object_kind_projectile && *(long *)(header->object + 0x14) == NONE)
         {
             byte const *event = (byte const *)data;
             s_world_location const *location = (s_world_location const *)(event + 0x10);
@@ -1333,7 +1337,7 @@ bool c_weapon_put_away_event::v11(long a, long const *entities, long c, void con
     {
         s_z_event_header *headers = (s_z_event_header *)g_object_headers->data;
         s_z_event_header *header = headers + (unit & 0xffff);
-        if (((1 << header->type) & 3) && !((bool)((s_unit_flags *)header->object)->body_depleted))
+        if (((1 << header->type) & k_object_unit_mask) && !((bool)((s_unit_flags *)header->object)->body_depleted))
         {
             byte const *event = (byte const *)data;
             short hand = *(short const *)event, slot = *(short const *)(event + 2);
@@ -1365,7 +1369,7 @@ bool c_weapon_drop_event::v11(long a, long const *entities, long c, void const *
     {
         s_z_event_header *headers = (s_z_event_header *)g_object_headers->data;
         s_z_event_header *header = headers + (unit & 0xffff);
-        if (((1 << header->type) & 3) && !((bool)((s_unit_flags *)header->object)->body_depleted))
+        if (((1 << header->type) & k_object_unit_mask) && !((bool)((s_unit_flags *)header->object)->body_depleted))
         {
             byte const *event = (byte const *)data;
             short hand = *(short const *)event, slot = *(short const *)(event + 2);
@@ -1373,7 +1377,7 @@ bool c_weapon_drop_event::v11(long a, long const *entities, long c, void const *
             {
                 long weapon = *(long *)(header->object + 0x218 + slot * 4);
                 if (weapon != NONE && *(long *)(event + 4) == *(long *)headers[weapon & 0xffff].object)
-                    unit_request_by_type(unit, hand ? 19 : 9);
+                    unit_request_by_type(unit, hand ? _unit_request_offhand_drop_weapon : _unit_request_drop_weapon);
             }
         }
     }
@@ -1402,7 +1406,7 @@ bool c_weapon_pickup_event::v11(long a, long const *entities, long c, void const
     if (unit != NONE && weapon != NONE)
     {
         s_z_event_header *headers = (s_z_event_header *)g_object_headers->data;
-        if (((1 << headers[unit & 0xffff].type) & 3) && ((1 << headers[weapon & 0xffff].type) & 4))
+        if (((1 << headers[unit & 0xffff].type) & k_object_unit_mask) && ((1 << headers[weapon & 0xffff].type) & k_object_weapon_flag))
         {
             s_unit_record *unit_object = (s_unit_record *)((s_z_event_header *)g_object_headers->data)[unit & 0xffff].object;
             byte *weapon_object = ((s_z_event_header *)g_object_headers->data)[weapon & 0xffff].object;
@@ -1428,7 +1432,7 @@ bool c_weapon_pickup_event::v11(long a, long const *entities, long c, void const
                         {
                             s_unit_request request;
                             memset(&request, 0, sizeof(request));
-                            request.type = 0x14;
+                            request.type = _unit_request_pickup_weapon;
                             request.weapon_pickup.weapon_index = weapon;
                             request.weapon_pickup.mode = (short)event[1];
                             if (unit_request_dispatch(unit, &request)) result = true;

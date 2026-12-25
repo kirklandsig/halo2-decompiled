@@ -3,6 +3,8 @@
    the unit gets the requests for the climbs, jumps and other actions that the path, an object in the way or a
    pending jump needs. */
 
+#include "unit_request_dispatch.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "unit_record.h"
 #include "globals.h"
@@ -464,9 +466,9 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 	if (actor->requests.kick.is_pursuing_aggressively && !actor->requests.kick.has_resolved_flinch && !movement_actor_unit_busy(actor) &&
 		!actor->input.unit.is_airborne && !actor->requests.kick.is_flying)
 	{
-		if (unit_action_get_pose_mode(actor->identity.unit.unit_index).value == 0)
+		if (unit_action_get_pose_mode(actor->identity.unit.unit_index).value == _unit_pose_none)
 		{
-			if (unit_request_by_type(actor->identity.unit.unit_index, 0x33))
+			if (unit_request_by_type(actor->identity.unit.unit_index, _unit_request_flinch))
 				unit_dialogue_request_entry(NONE, 0x10, actor->identity.unit.unit_index, 0xd, NULL);
 			actor->requests.kick.has_resolved_flinch = true;
 		}
@@ -479,18 +481,18 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		byte *unit = (byte *)object_get(actor->identity.unit.unit_index);
 		action = (s_unit_action_view const *)(unit + ((s_unit_record *)unit)->actions_offset);
 
-		bool busy = action->value == 6 || action->value == 7;
+		bool busy = action->value == _unit_pose_cover || action->value == _unit_pose_peek;
 		if (busy)
 		{
-			unit_request_by_type(actor->identity.unit.unit_index, 0x27);
+			unit_request_by_type(actor->identity.unit.unit_index, _unit_request_exit_pose);
 		}
 		else if ((actor->orders.move.goal_type == 6 || actor->orders.move.goal_type == 5 || actor->orders.move.goal_type == 3) &&
 			!actor->requests.kick.is_flying && (block->flags & 0x20))
 		{
-			if (action->value == 5)
-				unit_request_by_type(actor->identity.unit.unit_index, 0x28);
+			if (action->value == _unit_pose_perch)
+				unit_request_by_type(actor->identity.unit.unit_index, _unit_request_resume_flight);
 			else if (!actor->input.unit.is_airborne)
-				unit_request_by_type(actor->identity.unit.unit_index, 0x2c);
+				unit_request_by_type(actor->identity.unit.unit_index, _unit_request_takeoff);
 			actor->control.movement.state.is_moving = false;
 		}
 		else if (entry->type == 2)
@@ -498,20 +500,20 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			long surface_index = entry->surface_index;
 			if (surface_index != NONE && !actor->input.unit.is_airborne)
 			{
-				if (action->value == 5)
+				if (action->value == _unit_pose_perch)
 				{
 					point3f position;
 					vector3f forward;
 					object_get_world_position(actor->identity.unit.unit_index, &position);
 					object_get_facing_in_world(actor->identity.unit.unit_index, &forward, NULL);
 					s_request_move request;
-					request.type = 0x22;
+					request.type = _unit_request_enter_vertical;
 					request.point = position;
 					request.direction = *(point2f *)&forward;
 					request.is_immediate = true;
 					unit_request_dispatch(actor->identity.unit.unit_index, (s_unit_request *)&request);
 				}
-				else if (action->value == 0)
+				else if (action->value == _unit_pose_none)
 				{
 					s_actor_path_surface *surface = (s_actor_path_surface *)
 						((s_pathfinding_data *)pathfinding_get_current_block())->surfaces + surface_index;
@@ -526,7 +528,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 						point3f const *start = &pathfinding->vertices[surface->first_vertex];
 						point3f const *end = &pathfinding->vertices[surface->second_vertex];
 						s_request_move request;
-						request.type = 0x22;
+						request.type = _unit_request_enter_vertical;
 						request.point = *start;
 						request.direction = *(point2f *)end;
 						request.is_immediate = false;
@@ -535,18 +537,18 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 				}
 				else
 				{
-					unit_request_by_type(actor->identity.unit.unit_index, 0x27);
+					unit_request_by_type(actor->identity.unit.unit_index, _unit_request_exit_pose);
 				}
 			}
 			actor->control.movement.state.is_moving = false;
 		}
-		else if (entry->type == NONE && action->value == 5)
+		else if (entry->type == NONE && action->value == _unit_pose_perch)
 		{
 			byte const *other = (byte const *)character_general_settings_get(actor->identity.character_index);
 			if (!TEST_FIELD_BIT(block->flags & 0x20) && (!other || !TEST_FIELD_BIT(*other & 2)))
-				unit_request_by_type(actor->identity.unit.unit_index, 0x27);
+				unit_request_by_type(actor->identity.unit.unit_index, _unit_request_exit_pose);
 			else
-				unit_request_by_type(actor->identity.unit.unit_index, 0x28);
+				unit_request_by_type(actor->identity.unit.unit_index, _unit_request_resume_flight);
 		}
 	}
 
@@ -561,7 +563,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			long first;
 			long second;
 			if (unit_animation_get_current_names(unit_index, &first, &second) && first != mode &&
-				!unit_animation_supports_weapon(unit_index, mode, 0x7000101, 0x7000101))
+				!unit_animation_supports_weapon(unit_index, mode, _string_id_current, _string_id_current))
 			{
 				bool armed = false;
 				long weapon_index = unit_inventory_weapon_index(actor->identity.unit.unit_index,
@@ -583,7 +585,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 					}
 				}
 				if (!armed)
-					mode = 0x6000086;
+					mode = _animation_mode_default;
 			}
 		}
 	}
@@ -648,7 +650,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 	{
 		byte const *unit = (byte const *)object_get(actor->identity.unit.unit_index);
 		action = (s_unit_action_view const *)(unit + ((s_unit_record *)unit)->actions_offset);
-		if (action->value != 0)
+		if (action->value != _unit_pose_none)
 		{
 			actor->control.movement.state.is_moving = false;
 			actor->control.animation.flags.can_look_freely = false;
@@ -667,7 +669,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		{
 			actor->control.movement.state.is_moving = false;
 		}
-		else if (actor->output.animation_mode != 0x6000086 || (block && TEST_FIELD_BIT(block->flags & 2)))
+		else if (actor->output.animation_mode != _animation_mode_default || (block && TEST_FIELD_BIT(block->flags & 2)))
 		{
 			actor->control.movement.state.has_movement_aim = false;
 		}
@@ -933,7 +935,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 				if (v.j * actor->input.forward.j + v.i * actor->input.forward.i > 0.95)
 					lined_up = true;
 			}
-			else if (unit_action_get_pose_mode(actor->identity.unit.unit_index).value == 5)
+			else if (unit_action_get_pose_mode(actor->identity.unit.unit_index).value == _unit_pose_perch)
 			{
 				lined_up = true;
 			}
@@ -949,7 +951,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			bool crossing = surface && surface->source_output != surface->destination_output;
 			if (entry->type == 6)
 			{
-				if (path_align_animation_starts(actor_index, 0x11000555, 0x5000049, 0x6000086, 0x800001e,
+				if (path_align_animation_starts(actor_index, _animation_perch_2, _animation_enter, _animation_mode_default, _animation_airborne,
 					&point, g_real_math_forward3d, &target, NULL, NULL, NULL))
 				{
 					target.x = point.x;
@@ -996,7 +998,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 					if (path_can_climb_height(&actor->input.position, end, &settings))
 					{
 						s_request_vector request;
-						request.type = 0x2b;
+						request.type = _unit_request_climb_obstacle;
 						request.point = *end;
 						point3f const *away = &vertices[surface->vertex_or_vertical_mode];
 						request.vector.i = away->x * -1.0f;
@@ -1156,7 +1158,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		{
 			s_request_jump request;
 			memset(&request, 0, sizeof(request));
-			request.type = 0x30;
+			request.type = _unit_request_prepare_jump;
 			request.has_direction = true;
 			if (actor->orders.jump.has_direction)
 			{

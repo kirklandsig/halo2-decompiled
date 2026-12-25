@@ -2,6 +2,7 @@
 /* The screen that lists the variants of one game type, saved and built in, and its list. The screen has three
    modes: to edit variants, to choose one for the lobby, and to choose one and go on to the maps. */
 
+#include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include "screen_widgets.h"
 #include "window_channels.h"
@@ -164,7 +165,7 @@ public:
 c_custom_game_profile_screen::c_custom_game_profile_screen(long screen_id, long channel, long window_slot, word user_flags) :
 	c_screen_with_menu(screen_id, channel, window_slot, user_flags, &list),
 	list(user_flags),
-	game_type(1),
+	game_type(_saved_game_type_slayer),
 	is_edit_mode(false),
 	opens_map_selection(false)
 {
@@ -188,7 +189,7 @@ void c_custom_game_profile_screen::before_load()
 // @retail 0x2c9eb4
 c_saved_variant_menu::c_saved_variant_menu(word user_flags) :
 	c_ui_item_list(user_flags),
-	game_type(1),
+	game_type(_saved_game_type_slayer),
 	value49a0(NONE),
 	previous_edit_file_index(NONE),
 	is_edit_mode(false),
@@ -324,12 +325,12 @@ void c_saved_variant_menu::fill_and_keep_focus()
 // @retail 0x2cac1a
 screen_load_proc c_custom_game_profile_screen::get_load_proc()
 {
-    if (game_type != 1) {
-        if (game_type != 2) {
-            if (game_type > 4) {
-                if (game_type != 5) {
-                    if (game_type > 7) {
-                        if (game_type != 8) {
+    if (game_type != _saved_game_type_slayer) {
+        if (game_type != _saved_game_type_king_of_the_hill) {
+            if (game_type > _saved_game_type_oddball) {
+                if (game_type != _saved_game_type_juggernaut) {
+                    if (game_type > _saved_game_type_capture_the_flag) {
+                        if (game_type != _saved_game_type_assault) {
                             if (is_edit_mode) return variant_territories_screen_load_edit;
                             if (opens_map_selection) return variant_territories_screen_load_maps;
                             return variant_territories_screen_load_squad;
@@ -374,7 +375,7 @@ c_ui_screen *__stdcall variant_slayer_screen_load_edit(s_screen_parameters *para
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 1;
+	screen->game_type = _saved_game_type_slayer;
 	screen->is_edit_mode = true;
 	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
@@ -388,7 +389,7 @@ c_ui_screen *__stdcall variant_slayer_screen_load_squad(s_screen_parameters *par
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xd0, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 1;
+	screen->game_type = _saved_game_type_slayer;
 	screen->is_edit_mode = false;
 	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
@@ -402,7 +403,7 @@ c_ui_screen *__stdcall variant_slayer_screen_load_maps(s_screen_parameters *para
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 1;
+	screen->game_type = _saved_game_type_slayer;
 	screen->is_edit_mode = false;
 	screen->opens_map_selection = true;
 	screen->screen_queue_in_window(parameters);
@@ -416,7 +417,7 @@ c_ui_screen *__stdcall variant_hill_screen_load_edit(s_screen_parameters *parame
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 2;
+	screen->game_type = _saved_game_type_king_of_the_hill;
 	screen->is_edit_mode = true;
 	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
@@ -430,7 +431,7 @@ c_ui_screen *__stdcall variant_hill_screen_load_squad(s_screen_parameters *param
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xd0, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 2;
+	screen->game_type = _saved_game_type_king_of_the_hill;
 	screen->is_edit_mode = false;
 	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
@@ -444,7 +445,7 @@ c_ui_screen *__stdcall variant_hill_screen_load_maps(s_screen_parameters *parame
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 2;
+	screen->game_type = _saved_game_type_king_of_the_hill;
 	screen->is_edit_mode = false;
 	screen->opens_map_selection = true;
 	screen->screen_queue_in_window(parameters);
@@ -458,7 +459,7 @@ c_ui_screen *__stdcall variant_oddball_screen_load_edit(s_screen_parameters *par
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 4;
+	screen->game_type = _saved_game_type_oddball;
 	screen->is_edit_mode = true;
 	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
@@ -472,7 +473,7 @@ c_ui_screen *__stdcall variant_oddball_screen_load_squad(s_screen_parameters *pa
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xd0, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 4;
+	screen->game_type = _saved_game_type_oddball;
 	screen->is_edit_mode = false;
 	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
@@ -486,7 +487,7 @@ c_ui_screen *__stdcall variant_oddball_screen_load_maps(s_screen_parameters *par
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 4;
+	screen->game_type = _saved_game_type_oddball;
 	screen->is_edit_mode = false;
 	screen->opens_map_selection = true;
 	screen->screen_queue_in_window(parameters);
@@ -500,7 +501,7 @@ c_ui_screen *__stdcall variant_juggernaut_screen_load_edit(s_screen_parameters *
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 5;
+	screen->game_type = _saved_game_type_juggernaut;
 	screen->is_edit_mode = true;
 	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
@@ -514,7 +515,7 @@ c_ui_screen *__stdcall variant_juggernaut_screen_load_squad(s_screen_parameters 
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xd0, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 5;
+	screen->game_type = _saved_game_type_juggernaut;
 	screen->is_edit_mode = false;
 	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
@@ -528,7 +529,7 @@ c_ui_screen *__stdcall variant_juggernaut_screen_load_maps(s_screen_parameters *
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 5;
+	screen->game_type = _saved_game_type_juggernaut;
 	screen->is_edit_mode = false;
 	screen->opens_map_selection = true;
 	screen->screen_queue_in_window(parameters);
@@ -542,7 +543,7 @@ c_ui_screen *__stdcall variant_ctf_screen_load_edit(s_screen_parameters *paramet
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 7;
+	screen->game_type = _saved_game_type_capture_the_flag;
 	screen->is_edit_mode = true;
 	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
@@ -556,7 +557,7 @@ c_ui_screen *__stdcall variant_ctf_screen_load_squad(s_screen_parameters *parame
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xd0, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 7;
+	screen->game_type = _saved_game_type_capture_the_flag;
 	screen->is_edit_mode = false;
 	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
@@ -570,7 +571,7 @@ c_ui_screen *__stdcall variant_ctf_screen_load_maps(s_screen_parameters *paramet
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 7;
+	screen->game_type = _saved_game_type_capture_the_flag;
 	screen->is_edit_mode = false;
 	screen->opens_map_selection = true;
 	screen->screen_queue_in_window(parameters);
@@ -584,7 +585,7 @@ c_ui_screen *__stdcall variant_assault_screen_load_edit(s_screen_parameters *par
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 8;
+	screen->game_type = _saved_game_type_assault;
 	screen->is_edit_mode = true;
 	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
@@ -598,7 +599,7 @@ c_ui_screen *__stdcall variant_assault_screen_load_squad(s_screen_parameters *pa
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xd0, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 8;
+	screen->game_type = _saved_game_type_assault;
 	screen->is_edit_mode = false;
 	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
@@ -612,7 +613,7 @@ c_ui_screen *__stdcall variant_assault_screen_load_maps(s_screen_parameters *par
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 8;
+	screen->game_type = _saved_game_type_assault;
 	screen->is_edit_mode = false;
 	screen->opens_map_selection = true;
 	screen->screen_queue_in_window(parameters);
@@ -626,7 +627,7 @@ c_ui_screen *__stdcall variant_territories_screen_load_edit(s_screen_parameters 
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 9;
+	screen->game_type = _saved_game_type_territories;
 	screen->is_edit_mode = true;
 	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
@@ -640,7 +641,7 @@ c_ui_screen *__stdcall variant_territories_screen_load_squad(s_screen_parameters
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xd0, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 9;
+	screen->game_type = _saved_game_type_territories;
 	screen->is_edit_mode = false;
 	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
@@ -654,7 +655,7 @@ c_ui_screen *__stdcall variant_territories_screen_load_maps(s_screen_parameters 
 	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->game_type = 9;
+	screen->game_type = _saved_game_type_territories;
 	screen->is_edit_mode = false;
 	screen->opens_map_selection = true;
 	screen->screen_queue_in_window(parameters);
@@ -768,39 +769,39 @@ void c_custom_game_profile_screen::update_tree()
     if (bitmap) bitmap->is_visible = true;
     switch (game_type)
     {
-    case 8:
+    case _saved_game_type_assault:
         if (title) title->widget_text_set_from_screen(0x180001ce);
         if (help) help->widget_text_set_from_screen(0x110001d8);
         if (bitmap) bitmap_widget_set_frame((s_picture_widget_view *)bitmap, 7);
         break;
-    case 7:
+    case _saved_game_type_capture_the_flag:
         if (title) title->widget_text_set_from_screen(0x210001cd);
         if (help) help->widget_text_set_from_screen(0x1a0001d7);
         if (bitmap) bitmap_widget_set_frame((s_picture_widget_view *)bitmap, 6);
         break;
-    case 1:
+    case _saved_game_type_slayer:
         if (title) title->widget_text_set_from_screen(0x170001c7);
         if (help) help->widget_text_set_from_screen(0x100001d1);
         if (bitmap) bitmap_widget_set_frame((s_picture_widget_view *)bitmap, 0);
         break;
-    case 4:
+    case _saved_game_type_oddball:
         if (title) title->widget_text_set_from_screen(0x180001ca);
         if (help) help->widget_text_set_from_screen(0x110001d4);
         if (bitmap) bitmap_widget_set_frame((s_picture_widget_view *)bitmap, 3);
         break;
-    case 2:
+    case _saved_game_type_king_of_the_hill:
         if (title) title->widget_text_set_from_screen(0x210001c8);
         if (help) help->widget_text_set_from_screen(0x1a0001d2);
         if (bitmap) bitmap_widget_set_frame((s_picture_widget_view *)bitmap, 1);
         break;
-    case 3:
-    case 5:
-    case 6:
+    case _saved_game_type_race:
+    case _saved_game_type_juggernaut:
+    case _saved_game_type_headhunter:
         if (title) title->widget_text_set_from_screen(0x1b0001cb);
         if (help) help->widget_text_set_from_screen(0x140001d5);
         if (bitmap) bitmap_widget_set_frame((s_picture_widget_view *)bitmap, 4);
         break;
-    case 9:
+    case _saved_game_type_territories:
         if (title) title->widget_text_set_from_screen(0x1c0001cf);
         if (help) help->widget_text_set_from_screen(0x150001d9);
         if (bitmap) bitmap_widget_set_frame((s_picture_widget_view *)bitmap, 8);

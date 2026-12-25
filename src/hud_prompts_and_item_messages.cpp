@@ -2,6 +2,7 @@
 /* The HUD offers actions for nearby objects, suggests a weapon change and reports pickups.
    Each local view draws its own prompts, messages and markers. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "object_tag_definitions.h"
 #include "units.h"
@@ -262,7 +263,7 @@ void hud_update_action_prompt(long user_index)
     {
     // An overturned vehicle offers a chance to flip it.
     case 8:
-        if (player_interaction_target_has_type(candidate, 2))
+        if (player_interaction_target_has_type(candidate, k_object_vehicle_flag))
         {
             long object_index = candidate->object_index;
             hud_prompt_set_from_string(user_index, *(long *)(hud_prompt_get_object_definition(object_index) + 0x21c),
@@ -272,7 +273,7 @@ void hud_update_action_prompt(long user_index)
     case 4:
     case 5:
     case 6:
-        if (player_interaction_target_has_type(candidate, 3))
+        if (player_interaction_target_has_type(candidate, k_object_unit_mask))
         {
             long object_index = candidate->object_index;
             s_unit_definition *definition = (s_unit_definition *)hud_prompt_get_object_definition(object_index);
@@ -284,7 +285,7 @@ void hud_update_action_prompt(long user_index)
         }
         break;
     case 3:
-        if (player_interaction_target_has_type(candidate, 0x100))
+        if (player_interaction_target_has_type(candidate, k_object_control_flag))
         {
             long object_index = candidate->object_index;
             long message = control_get_prompt_text(object_index);
@@ -294,7 +295,7 @@ void hud_update_action_prompt(long user_index)
         break;
     // An ally offers the weapon in its primary hand for trade.
     case 2:
-        if (object_try_get(candidate->object_index, 3))
+        if (object_try_get(candidate->object_index, k_object_unit_mask))
         {
             long weapon = unit_inventory_weapon_index(candidate->object_index, ((s_unit_record *)hud_prompt_get_object(candidate->object_index))->current_weapon_index);
             if (weapon != NONE)
@@ -307,7 +308,7 @@ void hud_update_action_prompt(long user_index)
         break;
     case 1:
     case 7:
-        if (player_interaction_target_has_type(candidate, 4))
+        if (player_interaction_target_has_type(candidate, k_object_weapon_flag))
         {
             long object_index = candidate->object_index;
             dword flags = candidate->flags;

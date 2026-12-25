@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* The object system as a whole: starting and stopping it, emptying it between maps, the passes over all
    objects in each game tick, and waking or removing objects as the active part of the map changes. */
+#include "object_kinds.h"
 #include "object_masks_storage.h"
 #include "object_datum.h"
 #include "partition_colliding_storage.h"
@@ -182,7 +183,7 @@ bool object_is_in_clusters(long object_index, dword const *clusters)
     bool result = false;
     if ((bool)((object->object_flags >> 1) & 1))
         return true;
-    if (((1 << header->type) & 0x80) && object_dispatch_test_cluster_visibility(object_index, (long)clusters, (long)&result))
+    if (((1 << header->type) & k_object_machine_flag) && object_dispatch_test_cluster_visibility(object_index, (long)clusters, (long)&result))
         return result;
     if (header->cluster != NONE)
         return object_cluster_contains_ab(clusters, header->cluster);
@@ -465,7 +466,7 @@ void unit_report_weapon_noise(long unit_index, long value, long priority)
         struct s_header { word identifier; byte flags; byte type; dword unknown04; byte *object; };
         s_header *header = &((s_header *)g_object_headers->data)[unit_index & 0xffff];
         long type_mask = 1;
-        if ((type_mask << header->type) & 3)
+        if ((type_mask << header->type) & k_object_unit_mask)
             ai_report_weapon_noise(unit_index, *priority_reference, value);
     }
     if (value == 2)

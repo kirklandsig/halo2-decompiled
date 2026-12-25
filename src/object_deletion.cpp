@@ -2,6 +2,7 @@
 /* The request to delete an object. The object is only marked here and lets go of what refers to it;
    objects_finish_tick frees it at the end of the tick. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_queries.h"
@@ -62,7 +63,7 @@ void __stdcall object_request_deletion(long object_index)
 		object_relink_attached_lights(object_index, 1, 0, 0, false);
 	header->flags |= 0x10;
 	object_refresh_cluster_record(object_index);
-	if ((1 << header->type) & 0x40)
+	if ((1 << header->type) & k_object_scenery_flag)
 		scenery_unregister(object_index);
 	object_release_scenario_name(object_index);
 	object_identifier_clear(&object->identifier);

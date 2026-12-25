@@ -3,6 +3,8 @@
    when it notices, loses, remembers and forgets them, and how it selects up to eight to track closely.
    It picks one hazard at a time from units, projectiles and moving or damaged vehicles. */
 
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "projectile_datum.h"
 #include "props.h"
@@ -141,7 +143,7 @@ void __stdcall actor_update_tracked_hazard(long actor_index)
 		}
 		break;
 	case 1:
-		if (unit_animation_get_name(actor->hazard_object_index) == 0xc000043)
+		if (unit_animation_get_name(actor->hazard_object_index) == _animation_death_grounded)
 		{
 			real duration;
 			real elapsed = unit_animation_get_elapsed_time(actor->hazard_object_index, &duration);
@@ -201,7 +203,7 @@ void actor_consider_projectile_hazard(long actor_index, long prop_ref_index)
 			if (object->owner_object_index != NONE)
 			{
 				s_unit_record *parent = (s_unit_record *)object_try_get(object->owner_object_index, NONE);
-				if (parent && ((1 << parent->object_type) & 3))
+				if (parent && ((1 << parent->object_type) & k_object_unit_mask))
 				{
 					owner_index = object->owner_object_index;
 					long unit_index = actor->unit_index;
@@ -298,7 +300,7 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 	s_prop_tracking_view *view = NULL;
 	bool update = false;
 	long time = g_game_time_globals->game_time;
-	if ((1 << object->object_type) & 3)
+	if ((1 << object->object_type) & k_object_unit_mask)
 		unit = (s_unit_record *)object;
 	if ((reference->state >= 1 && reference->state <= 2) || force ||
 		(reference->state >= 1 && reference->detection_level > 0))
@@ -409,7 +411,7 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 			actor_consider_vehicle_hazard(actor_index, related_index);
 		}
 	}
-	else if (unit && (known_state->has_just_died || unit_animation_get_overlay_name(reference->object_index) == 0x500000a))
+	else if (unit && (known_state->has_just_died || unit_animation_get_overlay_name(reference->object_index) == _animation_melee))
 		actor_consider_unit_hazard(actor_index, prop_ref_index);
 	else if (reference->type == 3)
 		actor_consider_projectile_hazard(actor_index, prop_ref_index);
@@ -798,7 +800,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, 
 	s_object_common_datum *unit = NULL;
 	bool suppressed = (squad && (squad[2] & 1)) || actor->activity_mode == 1 || actor->blind_flag;
 	bool current = actor->prop_ref_index == prop_ref_index;
-	if (object[0xaa] == 0)
+	if (object[0xaa] == _object_kind_biped)
 		unit = (s_object_common_datum *)object;
 	if (actor->behavior_class == 15 && actor->vehicle_index != NONE)
 	{

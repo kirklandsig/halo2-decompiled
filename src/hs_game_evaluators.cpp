@@ -2,6 +2,9 @@
 /* Game scripts use these evaluators to read and change game state. The signatures that follow them
    give the result and argument types. Numbers in brackets are indices in g_hs_functions_table. */
 
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "main_globals.h"
 #include "globals.h"
@@ -715,10 +718,10 @@ bool unit_can_see_object(long object_index, long unit_index, real degrees)
 	if (object_index != NONE)
 	{
 		point3f point;
-		if (object_try_get(object_index, 3))
+		if (object_try_get(object_index, k_object_unit_mask))
 		{
 			s_object_marker marker;
-			object_find_markers(object_index, 0x4000095, &marker, 1, false);
+			object_find_markers(object_index, _marker_head, &marker, 1, false);
 			point = marker.matrix.position;
 		}
 		else
@@ -930,7 +933,7 @@ void objects_purge_tag_instances(long definition_index)
 		s_object_table_cursor iterator;
 	} state;
 
-	object_iterator_new(&state.iterator, 0, 0);
+	object_iterator_new(&state.iterator, k_object_iterator_all_types, 0);
 	while ((state.object = (s_hs_object_definition_view *)object_advance_walk(&state.iterator)) != NULL)
 	{
 		if (state.object->definition_index == definition_index)
@@ -3317,7 +3320,7 @@ void __stdcall hs_unit_stop_animation(short function_index, long thread_index, b
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		unit_end_scripted_animation(arguments[0], 0x7000101);
+		unit_end_scripted_animation(arguments[0], _string_id_current);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -3505,7 +3508,7 @@ extern s_hs_builtin_signature const g_hs_unit_set_active_signature = { _hs_type_
 
 inline short unit_get_value_138(long unit_index)
 {
-	s_unit *unit = (s_unit *)object_try_get(unit_index, 3);
+	s_unit *unit = (s_unit *)object_try_get(unit_index, k_object_unit_mask);
 	short result = NONE;
 	if (unit)
 		result = unit->team_index;
@@ -3751,7 +3754,7 @@ void __stdcall hs_unit_set_alternate_camera(short function_index, long thread_in
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		s_unit *unit = (s_unit *)object_try_get(arguments[0], 3);
+		s_unit *unit = (s_unit *)object_try_get(arguments[0], k_object_unit_mask);
 		if (unit)
 			SET_FLAG(unit->unit_flags, 17, *(bool *)&arguments[1]);
 		hs_thread_return_value(thread_index, 0);
@@ -3776,7 +3779,7 @@ void __stdcall hs_unit_request_exit(short function_index, long thread_index, boo
 			s_object *unit = (s_object *)object_get(unit_index);
 
 			if (unit->parent_index != NONE && ((s_unit *)unit)->parent_seat_index != NONE)
-				unit_request_by_type(unit_index, 0x1d);
+				unit_request_by_type(unit_index, _unit_request_vehicle_exit);
 		}
 #if GAME_BUILD
 		unit_leave_seat_by_mode(campaign_script_partner(unit_index), 0);
@@ -3921,7 +3924,7 @@ extern s_hs_builtin_signature const g_hs_unit_animation_mode_signature = { _hs_t
 
 inline long unit_get_driver_index(long unit_index)
 {
-	s_unit *unit = (s_unit *)object_try_get(unit_index, 3);
+	s_unit *unit = (s_unit *)object_try_get(unit_index, k_object_unit_mask);
 	long result = NONE;
 	if (unit)
 		result = unit->driver_index;
@@ -3964,7 +3967,7 @@ extern s_hs_builtin_signature const g_hs_vehicle_driver_signature = { _hs_type_u
 
 inline long unit_get_gunner_index(long unit_index)
 {
-	s_unit *unit = (s_unit *)object_try_get(unit_index, 3);
+	s_unit *unit = (s_unit *)object_try_get(unit_index, k_object_unit_mask);
 	long result = NONE;
 	if (unit)
 		result = unit->gunner_index;
@@ -3984,7 +3987,7 @@ extern s_hs_builtin_signature const g_hs_vehicle_gunner_signature = { _hs_type_u
 
 inline short unit_get_count_23e(long unit_index)
 {
-	s_unit *unit = (s_unit *)object_try_get(unit_index, 3);
+	s_unit *unit = (s_unit *)object_try_get(unit_index, k_object_unit_mask);
 	short result = 0;
 	if (unit)
 		result = unit->throwable_count[0] + unit->throwable_count[1];
@@ -4161,7 +4164,7 @@ void __stdcall hs_machine_override_lock_output(short function_index, long thread
 		long device_index = arguments[0];
 		if (device_index != NONE)
 		{
-			s_device *device = (s_device *)object_try_get(device_index, 0x80);
+			s_device *device = (s_device *)object_try_get(device_index, k_object_machine_flag);
 			if (device)
 				SET_FLAG(device->device_flags, 4, *(bool *)&arguments[1]);
 		}
@@ -4321,7 +4324,7 @@ void __stdcall hs_machine_set_one_sided(short function_index, long thread_index,
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		s_device *device = (s_device *)object_try_get(arguments[0], 0x80);
+		s_device *device = (s_device *)object_try_get(arguments[0], k_object_machine_flag);
 		if (device)
 			SET_FLAG(device->device_flags, 2, *(bool *)&arguments[1]);
 		hs_thread_return_value(thread_index, 0);
@@ -5636,7 +5639,7 @@ void __stdcall hs_vehicle_request_flip(short function_index, long thread_index, 
 	{
 		long unit_index = arguments[0];
 
-		request.type = 0x21;
+		request.type = _unit_request_vehicle_flip;
 		request.vehicle_flip.flipper_index = NONE;
 		unit_request_dispatch(unit_index, &request);
 		hs_thread_return_value(thread_index, 0);
@@ -8682,7 +8685,7 @@ void __stdcall hs_biped_request_ragdoll_death(short function_index, long thread_
 		long unit_index = arguments[0];
 		if (unit_index != NONE)
 		{
-			s_object *object = object_try_get(unit_index, 1);
+			s_object *object = object_try_get(unit_index, k_object_biped_flag);
 			if (object)
 			{
 				word *flags = &object->vitality_status;

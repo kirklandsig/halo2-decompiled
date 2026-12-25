@@ -2,6 +2,8 @@
 /* The scenario supplies placements and palettes for each object type. Map loading creates persistent
    objects, and BSP switches hide, restore or replace objects as sections change. */
 
+#include "saved_game_variant_types.h"
+#include "object_kinds.h"
 #include "object_placement_data.h"
 #include "base_definitions.h"
 #include "model_tag.h"
@@ -36,11 +38,6 @@ struct s_object_type_placement_view
 	short scenario_datums_offset;
 	short scenario_palette_offset;
 	short scenario_datum_size;
-};
-
-enum
-{
-	k_object_type_count = 13
 };
 
 struct s_scenario_block
@@ -180,9 +177,9 @@ s_scenario_object_placement *scenario_lookup_spawn_record(long type, long index)
 bool object_placement_can_persist(long type, long tag_index)
 {
 	dword type_mask = 1 << type;
-	bool result = (type_mask & 0x199f) != 0;
+	bool result = (type_mask & k_object_persistent_placement_mask) != 0;
 
-	if (!result && (type_mask & 0x40))
+	if (!result && (type_mask & k_object_scenery_flag))
 	{
 		s_object_definition *definition = (s_object_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 
@@ -240,7 +237,7 @@ long object_placement_get_bsp_policy(s_scenario_object_placement const *datum)
 			result = 1;
 			break;
 		case 1:
-			if (datum->origin_bsp_index == NONE || ((1 << datum->type) & 0x181f))
+			if (datum->origin_bsp_index == NONE || ((1 << datum->type) & k_object_units_items_crates_creatures_mask))
 				result = 0;
 			else
 				result = 1;
@@ -593,7 +590,7 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 	bool result = false;
 	s_object_type_placement_view *definition = OBJECT_TYPE_PLACEMENT(type);
 
-	if (type == 6 && g_current_game->game_type == 2)
+	if (type == _object_kind_scenery && g_current_game->game_type == 2)
 	{
 		word multiplayer_flags = datum->multiplayer_flags;
 
@@ -601,25 +598,25 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 		{
 			switch (g_current_game->engine_index)
 			{
-			case 1:
+			case _match_engine_capture_the_flag:
 				create = (byte)datum->multiplayer_flags & 1;
 				break;
-			case 2:
+			case _match_engine_slayer:
 				create = ((byte)multiplayer_flags >> 1) & 1;
 				break;
-			case 3:
+			case _match_engine_oddball:
 				create = ((byte)multiplayer_flags >> 2) & 1;
 				break;
-			case 4:
+			case _match_engine_king_of_the_hill:
 				create = ((byte)multiplayer_flags >> 3) & 1;
 				break;
-			case 7:
+			case _match_engine_juggernaut:
 				create = ((byte)multiplayer_flags >> 4) & 1;
 				break;
-			case 8:
+			case _match_engine_territories:
 				create = ((byte)multiplayer_flags >> 5) & 1;
 				break;
-			case 9:
+			case _match_engine_assault:
 				create = ((byte)multiplayer_flags >> 6) & 1;
 				break;
 			}
@@ -643,7 +640,7 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 			angles_get_forward_and_up(kept, &data->forward, &data->up);
 			data->signed_bsp_policy = (char)object_placement_get_bsp_policy(datum);
 			result = true;
-			if (((1 << type) & 0x847) && (word)definition->scenario_datum_size >= 0x4c)
+			if (((1 << type) & k_object_units_weapons_scenery_crates_mask) && (word)definition->scenario_datum_size >= 0x4c)
 			{
 				data->model_variant_override = datum->model_choice_id;
 				data->tint_mask = datum->tint_mask;
@@ -653,7 +650,7 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 		}
 		data->unique_id = datum->unique_id;
 		data->origin_bsp_type_source = *(long *)&datum->origin_bsp_index;
-		if (unknown && ((1 << datum->type) & 0x1883))
+		if (unknown && ((1 << datum->type) & k_object_units_machines_crates_creatures_mask))
 			data->flags |= 8;
 		else if (((byte)(datum->flags >> 8) & 1))
 			data->flags |= 8;

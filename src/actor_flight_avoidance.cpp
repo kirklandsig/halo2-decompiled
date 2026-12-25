@@ -1,6 +1,8 @@
 // @flags /O2 /Gr /arch:SSE
 /* Flying actors use four rays to steer around obstacles, slow down and push away from nearby surfaces. */
 
+#include "angles.h"
+#include "collision_flags.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
@@ -129,7 +131,7 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 			/* Hit distances exclude the extra radius at the front. */
 			vector3f ray_vector;
 			vector3f_scale(first_axis, ray_lengths[ray_index], &ray_vector);
-			if (collision_trace_line(0x1808c2d, &ray_origins[ray_index], &ray_vector, object_index, NONE, &collision))
+			if (collision_trace_line(k_collision_path_clearance_mask, &ray_origins[ray_index], &ray_vector, object_index, NONE, &collision))
 			{
 				hit_distance = ray_lengths[ray_index] * collision.hit_fraction - settings->clearance_radius;
 				if (0.1f > hit_distance / lookahead)
@@ -148,7 +150,7 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 			real yaw_turn = 0.0f;
 			real pitch_turn = 0.0f;
 			/* A nonpositive limit allows a quarter turn. */
-			real maximum_angle = settings->maximum_turn_angle > 0.0f ? settings->maximum_turn_angle * 0.01745329238474369f : 1.5707963705062866f;
+			real maximum_angle = settings->maximum_turn_angle > 0.0f ? settings->maximum_turn_angle * k_radians_per_degree : k_half_pi;
 			if (g_real_math_highest_float > nearest_distance)
 			{
 				/* At a tenth of the look-ahead distance, speed scales to 0.37 and urgency reaches 0.9.

@@ -2,6 +2,7 @@
 /* Requests for spoken lines: choosing a line and a speaker for an event, handing the choice to the queue of
    the speaker's side, and finding a reply to a line that has been spoken. */
 
+#include "object_kinds.h"
 #include "vocalization_records.h"
 #include "base_definitions.h"
 #include "ai_globals_definition.h"
@@ -190,7 +191,7 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
                         record_index, NONE, 0, NONE, NONE, NONE, candidates, (short *)&count);
                 }
                 else if ((reply->flags & 2) && reply->event_type != NONE &&
-                    listener && ((1 << listener[0xaa]) & 3))
+                    listener && ((1 << listener[0xaa]) & k_object_unit_mask))
                 {
                     vocalization_collect_event_candidates(*(short *)((byte *)reply + 0xa), table, listener_index, speaker_index,
                         record_index, NONE, NONE, candidates, 100, (short *)&count);

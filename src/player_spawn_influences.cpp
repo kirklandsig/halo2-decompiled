@@ -3,6 +3,8 @@
    game type each add influences: places that give their weight to the spawn points near them.
    player_choose_spawn_location picks the best point with room for the player and a score above -1000. */
 
+#include "saved_game_variant_types.h"
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include <math.h>
@@ -431,12 +433,12 @@ void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *l
 				bool accepted;
 				switch (game_engine_multiplayer_state()->engine_index)
 				{
-				case 2: accepted = (bool)(zone->modes & 1); break;
-				case 1: case 9: accepted = (bool)((zone->modes >> 3) & 1); break;
-				case 3: accepted = (bool)((zone->modes >> 1) & 1); break;
-				case 4: accepted = (bool)((zone->modes >> 2) & 1); break;
-				case 7: accepted = (bool)((zone->modes >> 6) & 1); break;
-				case 8: accepted = (bool)((zone->modes >> 7) & 1); break;
+				case _match_engine_slayer: accepted = (bool)(zone->modes & 1); break;
+				case _match_engine_capture_the_flag: case _match_engine_assault: accepted = (bool)((zone->modes >> 3) & 1); break;
+				case _match_engine_oddball: accepted = (bool)((zone->modes >> 1) & 1); break;
+				case _match_engine_king_of_the_hill: accepted = (bool)((zone->modes >> 2) & 1); break;
+				case _match_engine_juggernaut: accepted = (bool)((zone->modes >> 6) & 1); break;
+				case _match_engine_territories: accepted = (bool)((zone->modes >> 7) & 1); break;
 				default: __assume(0);
 				}
 				if (!accepted)
@@ -612,7 +614,7 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 		s_object_table_cursor iterator;
 	} objects;
 	objects.iterator.signature = 0x86868686;
-	objects.iterator.type_mask = 0x22;
+	objects.iterator.type_mask = (k_object_vehicle_flag | k_object_projectile_flag);
 	objects.iterator.flags = 0;
 	objects.iterator.index = 0;
 	objects.iterator.object_index = NONE;
@@ -620,7 +622,7 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 	{
 		s_spawn_moving_object_view *object = objects.object;
 		long type_mask = 1 << object->type;
-		if (type_mask & 2)
+		if (type_mask & k_object_vehicle_flag)
 		{
 			// Skip destroyed vehicles and those a model variant adds to another object.
 			if (TEST_FIELD_BIT(object->body_depleted) || (bool)((object->flags >> 26) & 1))
@@ -633,7 +635,7 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 			{
 				s_spawn_moving_object_view *child = (s_spawn_moving_object_view *)
 					((s_spawn_object_header_view *)g_object_headers->data)[children.child_index & 0xffff].object;
-				if ((1 << child->type) & 1)
+				if ((1 << child->type) & k_object_biped_flag)
 				{
 					no_unit_child = false;
 					if (child->player_index != NONE &&
@@ -659,7 +661,7 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 					((s_spawn_influence_globals *)(g_spawn_influence_definitions + 2))->lower_height, settings->vehicle_weight);
 			}
 		}
-		else if (type_mask & 0x20)
+		else if (type_mask & k_object_projectile_flag)
 		{
 			byte *definition = g_tag_instances[object->tag_index & 0xffff].bytes;
 			if (*(real *)(definition + 0xcc) > 0.f && *(real *)(definition + 0xd0) > 0.f)

@@ -3,6 +3,7 @@
    (0x76). Claiming a fallen ally's body (0x75) assigns one creature directly. The function
    swarm_creature_update_steering gives that assignment priority over the swarm's orders. */
 
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "props.h"
@@ -394,13 +395,13 @@ bool object_find_upward_marker(s_object_marker *markers, long object_index, bool
 	bool result = false;
 	bool front = false;
 
-	if (object_find_markers(object_index, 0xf0005b4, markers, 1, false) > 0 &&
+	if (object_find_markers(object_index, _marker_revival_hold_0, markers, 1, false) > 0 &&
 		dot3f(&marker->forward, g_real_math_up3d) > 0.f)
 	{
 		result = true;
 		front = true;
 	}
-	else if (object_find_markers(object_index, 0xe0005b5, markers, 1, false) > 0 &&
+	else if (object_find_markers(object_index, _marker_revival_hold_1, markers, 1, false) > 0 &&
 		dot3f(&marker->forward, g_real_math_up3d) > 0.f)
 	{
 		result = true;

@@ -3,6 +3,7 @@
    nodes still hold after damage, which bodies they connect, the shape and mass of each connected group, and
    the layer it collides in. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "model_tag.h"
 #include "simulation_objects.h"
@@ -107,14 +108,14 @@ long havok_component_select_collision_layer(s_havok_component *component, long k
 	{
 		switch (type)
 		{
-		case 1:
+		case _object_kind_vehicle:
 			return 0xc;
 		}
 		return 1;
 	}
 	switch (type)
 	{
-	case 11:
+	case _object_kind_crate:
 		if (level <= 1)
 		{
 			result = 4;
@@ -124,17 +125,17 @@ long havok_component_select_collision_layer(s_havok_component *component, long k
 			result = level >= 5 ? 5 : 3;
 		}
 		break;
-	case 1:
+	case _object_kind_vehicle:
 		if (rigid_body->flags & 8)
 			result = 14;
 		else
 			result = 12;
 		break;
-	case 0:
+	case _object_kind_biped:
 		/* A depleted biped has its own layer. The repeated lookup matches the original's code. */
 		result = TEST_FIELD_BIT(((s_object_view *)havok_object_get(component->object_index))->body_depleted) ? 11 : 9;
 		break;
-	case 7:
+	case _object_kind_machine:
 		if (kind == 6)
 		{
 			result = 8;

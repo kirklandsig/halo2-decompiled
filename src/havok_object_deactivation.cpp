@@ -1,4 +1,5 @@
 // When an object becomes inactive, it can leave ragdoll mode or rebuild its physics component.
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "object_datum.h"
 #include "havok_components.h"
@@ -27,7 +28,7 @@ void __stdcall havok_object_on_deactivation(long object_index)
  long slot = *index_address & 0xffff;
  s_object_common_datum *object = (s_object_common_datum *)((s_havok_deactivation_header *)g_object_headers->data)[slot].instance;
  s_havok_deactivation_header *header = &((s_havok_deactivation_header *)g_object_headers->data)[slot];
- if ((1 << header->object_type) & 1)
+ if ((1 << header->object_type) & k_object_biped_flag)
  {
   byte *biped = ((s_havok_deactivation_header *)g_object_headers->data)[slot].instance;
   if (biped[0x34b] == 1 && biped[0x3dc] == 3)

@@ -2,6 +2,7 @@
 /* Routes shots, explosions and messages to actors. The delivery mode selects the recipients, and an
    optional hearing test filters out actors that cannot hear the event. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "props.h"
 #include "actor_datum.h"
@@ -344,13 +345,13 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 		actor = actor_get(actor_index);
 		team = actor->team;
 	}
-	else if (unit->type == 0 && unit->player_index != NONE)
+	else if (unit->type == _object_kind_biped && unit->player_index != NONE)
 	{
 		s_player_datum *player = (s_player_datum *)(g_player_records->data + (unit->player_index & 0xffff) * sizeof(s_player_datum));
 		team = player->team;
 	}
 
-	if (event->stimulus_kind == 1 && unit->type == 0 && unit->player_index != NONE)
+	if (event->stimulus_kind == 1 && unit->type == _object_kind_biped && unit->player_index != NONE)
 	{
 		s_ai_player *ai_player = ai_player_get(unit->player_index);
 		if (ai_player)
@@ -405,6 +406,6 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 	// Explosions disturb flocks and player shots update the global shot time even if no actor heard them.
 	if (event->stimulus_kind == 3)
 		flock_on_nearby_event(&position);
-	else if (event->stimulus_kind == 1 && ((1 << unit->type) & 3) && unit->player_index != NONE)
+	else if (event->stimulus_kind == 1 && ((1 << unit->type) & k_object_unit_mask) && unit->player_index != NONE)
 		g_ai_shared_state->last_player_shot_time = g_game_time_globals->game_time;
 }

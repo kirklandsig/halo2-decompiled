@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // Tells the ai whether a grenade it wants to throw would fly freely to its target.
+#include "collision_flags.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "ai_projectile_clearance.h"
@@ -45,9 +46,9 @@ bool ai_projectile_path_is_clear(long actor_index, point3f const *origin, vector
 {
  s_ai_capsule_view capsules[32];
  short capsule_count = ai_collect_friendly_fire_capsules(actor_index, 32, capsules);
- long trace_flags = 0x15808c2f;
+ long trace_flags = k_collision_ai_sight_any_hit_mask;
  if (ignore_vehicles)
-  trace_flags = 0x15808c0f;
+  trace_flags = k_collision_ai_sight_any_hit_without_vehicles_mask;
  flight_time *= 0.9f;
  point3f position = *origin;
  vector3f current_velocity = *velocity;

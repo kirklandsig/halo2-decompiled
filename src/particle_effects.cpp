@@ -2,6 +2,7 @@
 // The effects, impact responses and sounds that a single particle starts when it is born, hits something or
 // dies. How strong they are depends on the particle's speed.
 
+#include "tag_groups.h"
 #include "effects.h"
 #include "sound_sources.h"
 #include "particle_effects.h"
@@ -142,9 +143,9 @@ void particle_trigger_effect(s_particle_velocity_view const *particle, long defi
 	{
 		switch (group)
 		{
-		case 'effe': particle_spawn_effect(particle, impact, tag_index); break;
+		case _tag_code_effect: particle_spawn_effect(particle, impact, tag_index); break;
 		case 'foot': particle_play_material_effects(particle, impact, definition_index, tag_index); break;
-		case 'snd!': particle_play_sound(particle, tag_index); break;
+		case _tag_code_sound: particle_play_sound(particle, tag_index); break;
 		}
 	}
 }

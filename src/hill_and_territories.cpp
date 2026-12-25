@@ -3,6 +3,9 @@
    Territories awards points for holding marked areas after capture. Both modes use these
    rules to update scores, show who controls each objective and send changes to clients. */
 
+#include "simulation_types.h"
+#include "saved_game_variant_types.h"
+#include "object_kinds.h"
 #include "object_placement_data.h"
 #include <string.h>
 #include "player_datum.h"
@@ -145,8 +148,8 @@ point3f *g_color_rgb_white = (point3f *)&g_color_opaque_white.red;
 class c_territories_game_engine : public c_game_engine
 {
 public:
-	virtual long get_type() { return 8; }
-	virtual long get_simulation_entity_type() { return 4; }
+	virtual long get_type() { return _match_engine_territories; }
+	virtual long get_simulation_entity_type() { return _simulation_entity_territories_globals; }
 	virtual void add_spawn_influences(long, long);
 	virtual bool player_has_bonus(long, long);
 	virtual bool initialize_for_map();
@@ -1133,7 +1136,7 @@ bool c_territories_game_engine::can_pick_up_objective(long player_index, long ob
 	bool result = true;
 	s_territory_object_header *header = &((s_territory_object_header *)g_object_headers->data)[object_index & 0xffff];
 
-	if ((1 << header->type) & 4)
+	if ((1 << header->type) & k_object_weapon_flag)
 	{
 		if (((s_territory_weapon_definition *)g_tag_instances[*header->object & 0xffff].bytes)->objective_type == 1)
 		{

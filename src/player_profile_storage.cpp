@@ -3,6 +3,7 @@
    random appearance, filling in the defaults of a guest, finding, reading and repairing one, and saving it.
    Also looks up the colors that a player's appearance names. */
 
+#include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
@@ -189,7 +190,7 @@ bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings 
 		*file_index = NONE;
 	if (*name)
 	{
-		saved_game_list_by_type(255, 0, (word *)&count, indices, true);
+		saved_game_list_by_type(255, _saved_game_type_profile, (word *)&count, indices, true);
 		for (long index = 0; index < (word)count; index++)
 		{
 			wchar_t const *file_name = (wchar_t *)saved_game_copy_file_title(indices[index], (word *)file_name_buffer);
@@ -228,7 +229,7 @@ PRIVATE inline long player_profile_random(long range)
 long __stdcall player_profile_make(long controller_index, word *name)
 {
 	s_player_profile profile;
-	long file_index = saved_game_file_allocate_disk_slot(0, (wchar_t const *)name);
+	long file_index = saved_game_file_allocate_disk_slot(_saved_game_type_profile, (wchar_t const *)name);
 	if (file_index != NONE)
 	{
 		player_profile_initialize(&profile, 0);

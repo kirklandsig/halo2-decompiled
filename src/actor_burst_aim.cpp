@@ -2,6 +2,7 @@
 /* The aim of a burst: how long an actor fires, how far beside its target the fire starts, and how the aim
    then moves until the burst ends. */
 
+#include "angles.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
@@ -171,8 +172,8 @@ void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte co
 			real ticks = (real)actor->timer;
 			real angle = g_game_time_globals->seconds_per_tick * ticks * angular_velocity;
 
-			if (angle > 0.7853981852531433f)
-				angle = 0.7853981852531433f;
+			if (angle > k_quarter_pi)
+				angle = k_quarter_pi;
 			real limit = (real)tan(angle) * actor->target_distance;
 			if (radius > limit)
 			{

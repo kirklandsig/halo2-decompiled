@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // Moves the rigid bodies of a physics component to where its object is now.
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "havok_components.h"
 #include <math.h>
@@ -78,7 +79,7 @@ void __stdcall havok_component_reposition_bodies(long component_index, s_havok_c
  {
   object_compute_world_transform(component->object_index, &matrices[0]);
   byte *object_headers = (byte *)g_object_headers->data;
-  if (((1 << object_headers[(component->object_index & 0xffff) * 12 + 3]) & 1) &&
+  if (((1 << object_headers[(component->object_index & 0xffff) * 12 + 3]) & k_object_biped_flag) &&
       biped_get_lunge_height_offset(component->object_index, &lunge_offset))
    matrices[0].position.z -= lunge_offset;
   havok_component_rigid_body_matrix_set(0, component, &matrices[0]);

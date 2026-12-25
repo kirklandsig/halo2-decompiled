@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Attaches a creature of a swarm to the dead body that it has reached and is about to take over. */
 
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "vector_products.h"
@@ -54,7 +55,7 @@ attach:
         if (animation)
         {
             animation->has_pending_animation = true;
-            animation->animation_mode = 0x6000086;
+            animation->animation_mode = _animation_mode_default;
             animation->animation_name = 0x60005b6;
         }
     }

@@ -8,12 +8,6 @@
 #include "ai_object_iterators.h"
 #include "layout_checks.h"
 
-/* the object type of a swarm's creatures */
-enum
-{
-	k_object_type_creature = 12
-};
-
 /* what kind of thing a swarm's target is (swarm_target_get_location) */
 enum e_swarm_target_type
 {

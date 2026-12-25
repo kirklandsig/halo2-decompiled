@@ -2,6 +2,7 @@
 /* Changes that scripts make to objects: attaching an object to another's marker, scaling an object and its
    children over time, and setting an object's velocity along its own axes. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
@@ -51,7 +52,7 @@ void object_attach_at_markers(long object_index, long marker_name, long other_ob
 	{
 		s_scripted_object *other = scripted_object_get(other_object_index);
 
-		if (other->parent_index == NONE && (!((1 << other->type) & 0x1c) || !(other->item_flags & 1)))
+		if (other->parent_index == NONE && (!((1 << other->type) & k_object_item_mask) || !(other->item_flags & 1)))
 			object_attach_by_markers(object_index, marker_name, other_object_index, other_marker_name);
 	}
 }

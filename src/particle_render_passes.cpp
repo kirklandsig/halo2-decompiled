@@ -3,6 +3,7 @@
 // Sets up the shader pass, the textures or geometry and the shared inputs for the particles of one location,
 // then has each particle drawn as a sprite or as a model.
 
+#include "tag_groups.h"
 #include "shader_pass_records.h"
 #include "geometry_materials.h"
 #include "bitmap_sequences.h"
@@ -183,7 +184,7 @@ void __stdcall particle_render_model_pass(s_interface_definition *definition, lo
 	lookup.instance = &g_tag_instances[(short)model->render_tag_index];
 	dword group = *(dword const *)lookup.instance->group_and_index;
 	// 'PRTM' and 'prt3' tags give their material through their interface, any other tag holds it at +0x24.
-	if (group == 0x5052544d || group == 0x70727433)
+	if (group == _tag_code_particle_model || group == _tag_code_particle)
 		lookup.parameters = particle_get_tag_interface(local_tag)->shader_reference();
 	else
 	{

@@ -4,6 +4,9 @@
    position reached directly, 6 a perch and 7 a prop. Setting the same point or firing position again
    only plans the path anew when that is due. */
 
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "unit_record.h"
 #include "globals.h"
@@ -105,16 +108,16 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_ind
         long mode = NONE;
         switch (type)
         {
-        case 1: mode = alternate ? 0x10000229 : 0x110001b4; break;
-        case 2: mode = alternate ? 0x1100022a : 0x120001b5; break;
-        case 3: mode = alternate ? 0x0b0006c4 : 0x0c0006c3; break;
+        case 1: mode = alternate ? _animation_peek_1 : _animation_cover_1; break;
+        case 2: mode = alternate ? _animation_peek_2 : _animation_cover_2; break;
+        case 3: mode = alternate ? _animation_peek_3 : _animation_cover_3; break;
         }
         point3f adjusted;
         if (actor_index != NONE)
         {
             transform4x3f matrix;
             s_actor_view *path_actor = actor_get(actor_index);
-            if (!path_build_animation_start_transform(path_actor->unit_index, mode, 0x5000049, point, &direction, &matrix))
+            if (!path_build_animation_start_transform(path_actor->unit_index, mode, _animation_enter, point, &direction, &matrix))
                 goto done;
             adjusted = matrix.position;
         }
@@ -131,7 +134,7 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_ind
     {
         s_slot_object_view *unit = object_get(actor->unit_index);
         short animation = *(short *)((byte *)unit + ((s_unit_record *)unit)->actions_offset + 0x36);
-        if (animation == 6 || animation == 7)
+        if (animation == _unit_pose_cover || animation == _unit_pose_peek)
         {
             point3f world;
             point3f position;
@@ -375,7 +378,7 @@ void actor_estimate_braking_travel(long actor_index, real *stopping_distance, re
 	}
 	else if (actor->unit_index != NONE)
 	{
-		s_stopping_object *unit = (s_stopping_object *)object_try_get(actor->unit_index, 1);
+		s_stopping_object *unit = (s_stopping_object *)object_try_get(actor->unit_index, k_object_biped_flag);
 
 		if (unit)
 		{

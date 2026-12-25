@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
 // A change in overflow memory use during collision detection or an island merge marks an island for recovery.
 // Cleanup checks both island lists and handles each object only once per island.
+#include "object_kinds.h"
 #include "havok_components.h"
 #include "havok_island_recovery.h"
 #include "game_havok_world.h"
@@ -91,7 +92,7 @@ void havok_recover_pending_islands()
 								// Property 0x2001 links the body to its physics component.
 								long object = havok_component_get(havok_entity_property_get((hkEntity *)candidate, 0x2001))->object_index;
 								s_havok_island_object_header *object_state = &((s_havok_island_object_header *)g_object_headers->data)[object & 0xffff];
-								bool cleanup_selection = pass_index > 0 || !(((1 << object_state->object_type) & 1) || ((1 << object_state->object_type) & 0x80));
+								bool cleanup_selection = pass_index > 0 || !(((1 << object_state->object_type) & k_object_biped_flag) || ((1 << object_state->object_type) & k_object_machine_flag));
 								// Several bodies can share an object. Check both lists for duplicates.
 								bool existing_entry = false;
 								long index;

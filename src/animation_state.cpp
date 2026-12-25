@@ -3,6 +3,7 @@
    base animation, channel 1 a second one that is blended with it by movement speed, and channel 2 the
    transition that leads into the base animation. The functions here find animations by mode, weapon class,
    weapon type and set, start and advance the channels, and sample the pose and the movement. */
+#include "string_handles.h"
 #include "orientations_storage.h"
 
 #include "base_definitions.h"
@@ -254,52 +255,52 @@ void s_animation_state::names_resolve(s_animation_names *names, long mode, long 
 	names->weapon_class = weapon_class;
 	names->weapon_type = weapon_type;
 	names->set = set;
-	if (mode == 0x7000101)
+	if (mode == _string_id_current)
 	{
 		names->mode = active_stance;
 		if (names->mode == NONE)
 		{
-			names->mode = 0x6000086;
+			names->mode = _animation_mode_default;
 		}
 	}
-	if (names->mode == 0x7000001)
+	if (names->mode == _string_id_default)
 	{
-		names->mode = 0x6000086;
+		names->mode = _animation_mode_default;
 	}
-	if (weapon_class == 0x7000101)
+	if (weapon_class == _string_id_current)
 	{
 		names->weapon_class = current_weapon_class;
 	}
-	if (names->weapon_class == 0x7000001 || names->weapon_class == NONE)
+	if (names->weapon_class == _string_id_default || names->weapon_class == NONE)
 	{
-		names->weapon_class = 0x7000083;
+		names->weapon_class = _animation_default_weapon_class;
 	}
-	if (weapon_type == 0x7000101)
+	if (weapon_type == _string_id_current)
 	{
 		names->weapon_type = current_weapon_type;
 	}
-	if (names->weapon_type == 0x7000001 || names->weapon_type == NONE)
+	if (names->weapon_type == _string_id_default || names->weapon_type == NONE)
 	{
-		names->weapon_type = 0x30000d9;
+		names->weapon_type = _string_id_any;
 	}
 	resolved_weapon_class = names->weapon_class;
 	entry = (s_graph_name_entry *)sorted_array_find_by_key((s_sorted_array *)&((s_graph_tag *)g_tag_instances[graph_tag_index & 0xffff].bytes)->weapons, names->weapon_type, sizeof(s_graph_name_entry));
-	if (entry && entry->weapon_class != NONE && entry->weapon_class != 0x30000d9 && resolved_weapon_class != 0x400054b)
+	if (entry && entry->weapon_class != NONE && entry->weapon_class != _string_id_any && resolved_weapon_class != _animation_dual_weapon_class)
 	{
 		resolved_weapon_class = entry->weapon_class;
 	}
 	names->weapon_class = resolved_weapon_class;
-	if (set == 0x7000101)
+	if (set == _string_id_current)
 	{
 		names->set = current_set;
 		if (names->set == NONE)
 		{
-			names->set = 0x400000c;
+			names->set = _animation_idle;
 		}
 	}
-	if (names->set == 0x7000001)
+	if (names->set == _string_id_default)
 	{
-		names->set = 0x400000c;
+		names->set = _animation_idle;
 	}
 }
 
@@ -460,7 +461,7 @@ void s_animation_state::resources_request(long mode, long weapon_class, long wea
 	{
 		s_animation_names names;
 
-		names_resolve(&names, mode, weapon_class, weapon_type, 0x7000101);
+		names_resolve(&names, mode, weapon_class, weapon_type, _string_id_current);
 		animation_graph_request_weapon_resources(graph_tag_get(graph_tag_index), names.mode, names.weapon_class, names.weapon_type, urgent, other);
 	}
 }
@@ -511,14 +512,12 @@ bool animation_can_request_mode(void *data, long mode)
 
 		if (found)
 		{
-			state->resources_request(mode, 0x7000101, 0x7000101, true, false);
+			state->resources_request(mode, _string_id_current, _string_id_current, true, false);
 		}
 		result = found;
 	}
 	return result;
 }
-
-#define DEFAULT_WEAPON_NAME 0x30000d9
 
 /* Requests the resources of a mode, weapon class and weapon type and of the names that stand in for them,
    in the graph and the graphs it inherits from (animation_graph_lookups.cpp). */
@@ -554,11 +553,11 @@ bool s_animation_state::animation_lookup(s_animation_names *names, s_animation_n
 	{
 		if (lookup_flags & 2)
 		{
-			*result = graph->animation_get(names->mode, names->weapon_class, names->weapon_type, 0x400000c,
+			*result = graph->animation_get(names->mode, names->weapon_class, names->weapon_type, _animation_idle,
 				&found->mode, &found->weapon_class, &found->weapon_type);
 			if (result->index != NONE)
 			{
-				found->set = 0x400000c;
+				found->set = _animation_idle;
 				success = true;
 			}
 		}
@@ -572,28 +571,28 @@ bool s_animation_state::animation_lookup(s_animation_names *names, s_animation_n
 			{
 				success = true;
 			}
-			else if (animation_graph_find_weapon_type(graph, names_mode, names_weapon_class, DEFAULT_WEAPON_NAME))
+			else if (animation_graph_find_weapon_type(graph, names_mode, names_weapon_class, _string_id_any))
 			{
 				success = true;
-				found->weapon_type = DEFAULT_WEAPON_NAME;
+				found->weapon_type = _string_id_any;
 			}
-			else if (animation_graph_find_weapon_type(graph, names_mode, DEFAULT_WEAPON_NAME, names_weapon_type))
+			else if (animation_graph_find_weapon_type(graph, names_mode, _string_id_any, names_weapon_type))
 			{
 				success = true;
-				found->weapon_class = DEFAULT_WEAPON_NAME;
+				found->weapon_class = _string_id_any;
 			}
-			else if (animation_graph_find_weapon_type(graph, names_mode, DEFAULT_WEAPON_NAME, DEFAULT_WEAPON_NAME))
+			else if (animation_graph_find_weapon_type(graph, names_mode, _string_id_any, _string_id_any))
 			{
 				success = true;
-				found->weapon_class = DEFAULT_WEAPON_NAME;
-				found->weapon_type = DEFAULT_WEAPON_NAME;
+				found->weapon_class = _string_id_any;
+				found->weapon_type = _string_id_any;
 			}
-			else if (animation_graph_find_weapon_type(graph, DEFAULT_WEAPON_NAME, DEFAULT_WEAPON_NAME, DEFAULT_WEAPON_NAME))
+			else if (animation_graph_find_weapon_type(graph, _string_id_any, _string_id_any, _string_id_any))
 			{
 				success = true;
-				found->mode = DEFAULT_WEAPON_NAME;
-				found->weapon_class = DEFAULT_WEAPON_NAME;
-				found->weapon_type = DEFAULT_WEAPON_NAME;
+				found->mode = _string_id_any;
+				found->weapon_class = _string_id_any;
+				found->weapon_type = _string_id_any;
 			}
 		}
 	}
@@ -614,10 +613,10 @@ struct s_movement_blend_set
 /* the four sets of moving in a direction */
 s_movement_blend_set g_animation_blend_set_table[4] =
 {
-	{ 0xa000014, 0xa000521 },
-	{ 0x9000015, 0x9000522 },
-	{ 0x9000016, 0x9000523 },
-	{ 0xa000017, 0xa000524 },
+	{ _animation_move_forward, 0xa000521 },
+	{ _animation_move_back, 0x9000522 },
+	{ _animation_move_left, 0x9000523 },
+	{ _animation_move_right, 0xa000524 },
 };
 
 PRIVATE __forceinline long movement_blend_set_get(long set)
@@ -967,7 +966,7 @@ bool s_animation_state::initialize(long graph_tag_index, long model_tag_index, b
 		{
 			channels[i].clear();
 		}
-		animation_set(0x7000001, 0x7000001, 0x7000001, 0x7000001, 0x317, 0x3f);
+		animation_set(_string_id_default, _string_id_default, _string_id_default, _string_id_default, 0x317, 0x3f);
 		s_animation_blend_counter *bits = &pose_blend;
 		bits->duration_ticks = 0;
 		bits->progress_ticks = 0;
@@ -1443,11 +1442,11 @@ bool s_animation_state::overlay_play_for_class(c_animation_channel *channel, dwo
 {
 	bool result = false;
 
-	if (weapon_class == 0x7000101 || weapon_class == NONE)
+	if (weapon_class == _string_id_current || weapon_class == NONE)
 	{
 		weapon_class = current_weapon_class;
 	}
-	if (weapon_type == 0x7000101 || weapon_type == NONE)
+	if (weapon_type == _string_id_current || weapon_type == NONE)
 	{
 		weapon_type = current_weapon_type;
 	}
@@ -1479,11 +1478,11 @@ bool s_animation_state::channel_refresh(c_animation_channel *channel, long weapo
 		c_animation_in_graph animation_id;
 		char kind;
 
-		if (weapon_class == 0x7000101)
+		if (weapon_class == _string_id_current)
 		{
 			weapon_class = current_weapon_class;
 		}
-		if (weapon_type == 0x7000101)
+		if (weapon_type == _string_id_current)
 		{
 			weapon_type = current_weapon_type;
 		}
@@ -1562,11 +1561,11 @@ c_animation_in_graph s_animation_state::overlay_or_animation_get(long weapon_cla
 {
 	c_animation_in_graph animation_id;
 
-	if (weapon_class == 0x7000101 || weapon_class == NONE)
+	if (weapon_class == _string_id_current || weapon_class == NONE)
 	{
 		weapon_class = current_weapon_class;
 	}
-	if (weapon_type == 0x7000101 || weapon_type == NONE)
+	if (weapon_type == _string_id_current || weapon_type == NONE)
 	{
 		weapon_type = current_weapon_type;
 	}
@@ -1690,7 +1689,7 @@ bool s_animation_state::play(c_animation_in_graph animation_id, dword channel_fl
 {
 	bool result;
 
-	animation_set(0x7000101, 0x7000101, 0x7000101, 0xe0000c2, 4, 0x3f);
+	animation_set(_string_id_current, _string_id_current, _string_id_current, 0xe0000c2, 4, 0x3f);
 	result = channel_play(&channels[0], animation_id, channel_flags);
 	if (result)
 	{

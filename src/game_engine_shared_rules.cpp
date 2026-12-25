@@ -3,6 +3,10 @@
    items, objective items, status messages and the values that the HUD and the scoreboard show. The engine of
    the running game type is asked through c_game_engine_interface. The end of the file holds
    g_game_subsystem_callback_table, the start and stop functions of every part of the game. */
+#include "tag_groups.h"
+#include "saved_game_variant_types.h"
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "object_placement_data.h"
 #include "projection_storage.h"
 #include "player_datum.h"
@@ -409,7 +413,7 @@ void game_engine_set_up_for_map(void)
 
 		if (tag_index == NONE || !((s_engine_tag *)g_tag_instances[tag_index & 0xffff].bytes)->data)
 		{
-			globals->engine_index = 0;
+			globals->engine_index = _match_engine_inactive;
 		}
 	}
 	if (game_engine_get())
@@ -766,7 +770,7 @@ real game_engine_get_maximum_shield(long player_index, long type)
 	switch (type)
 	{
 	case 2:
-		if (g_current_game->engine_index == 7 && juggernaut_is((short)player_index))
+		if (g_current_game->engine_index == _match_engine_juggernaut && juggernaut_is((short)player_index))
 		{
 			if (g_current_game->engine_flags & 2)
 			{
@@ -1144,7 +1148,7 @@ bool game_engine_player_has_infinite_ammunition(long player_index)
 {
 	bool result = false;
 
-	if (game_engine_is_active() && g_current_game->engine_index == 7 && juggernaut_is((short)player_index) && (g_current_game->engine_flags & 0x20))
+	if (game_engine_is_active() && g_current_game->engine_index == _match_engine_juggernaut && juggernaut_is((short)player_index) && (g_current_game->engine_flags & 0x20))
 	{
 		result = true;
 	}
@@ -1190,7 +1194,7 @@ bool game_engine_player_has_motion_sensor(long player_index)
 
 	if (game_engine_get())
 	{
-		if (g_current_game->engine_index == 7 && juggernaut_is((short)player_index))
+		if (g_current_game->engine_index == _match_engine_juggernaut && juggernaut_is((short)player_index))
 		{
 			result = g_current_game->flags22c_bits.bit0;
 		}
@@ -1557,7 +1561,7 @@ long game_engine_get_item_spawn_time(long index)
 	{
 		seconds = (real)equipment->spawn_time;
 	}
-	else if ((equipment->group_tag == 'itmc' || equipment->group_tag == 'vehc') && equipment->tag_index != NONE)
+	else if ((equipment->group_tag == _tag_code_item_collection || equipment->group_tag == _tag_code_vehicle_collection) && equipment->tag_index != NONE)
 	{
 		s_item_collection *collection = (s_item_collection *)g_tag_instances[equipment->tag_index & 0xffff].bytes;
 		if (collection->spawn_time)
@@ -1835,7 +1839,7 @@ bool game_engine_player_has_shields(long player_index)
 	bool result = true;
 	if (game_engine_get() && player_index != NONE)
 	{
-		if (g_current_game->engine_index == 7)
+		if (g_current_game->engine_index == _match_engine_juggernaut)
 		{
 			if (juggernaut_is((short)player_index) && (g_current_game->engine_flags & 2))
 				result = true;
@@ -1926,7 +1930,7 @@ void game_engine_on_player_at_weapon(long object_index, long value)
 	{
 		s_engine_object *object = engine_object_get(object_index);
 
-		if ((1 << object->type) & 4)
+		if ((1 << object->type) & k_object_weapon_flag)
 		{
 			if (((s_engine_weapon_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->objective_type)
 			{
@@ -2028,7 +2032,7 @@ void __stdcall game_engine_on_object_deleted(long object_index)
 {
 	s_engine_object *object = engine_object_get(object_index);
 
-	if (((1 << object->type) & 4) && TEST_FIELD_BIT(object->flag16c_bit6))
+	if (((1 << object->type) & k_object_weapon_flag) && TEST_FIELD_BIT(object->flag16c_bit6))
 	{
 		game_engine_unregister_objective(object_index);
 	}
@@ -2149,7 +2153,7 @@ void game_engine_rebind_map_items(s_netgame_entry_state *entries)
 	s_scenario_netgame_view *scenario = (s_scenario_netgame_view *)g_scenario;
 
 	game_engine_clear_map_item_entries(entries);
-	object_iterator_new(&local.iterator, 0x1e, 0);
+	object_iterator_new(&local.iterator, (k_object_item_mask | k_object_vehicle_flag), 0);
 	while ((local.object = (s_engine_object *)object_advance_walk(&local.iterator)) != 0)
 	{
 		long index = local.object->netgame_entry;
@@ -2487,9 +2491,9 @@ void game_engine_score_to_text(long value, word *text)
 {
 	switch (g_current_game->engine_index)
 	{
-	case 3:
-	case 4:
-	case 8:
+	case _match_engine_oddball:
+	case _match_engine_king_of_the_hill:
+	case _match_engine_territories:
 		game_engine_format_time(value, text);
 		break;
 	default:
@@ -2577,9 +2581,9 @@ void __stdcall game_engine_add_team_score(long team, long delta)
 		game_engine_add_team_statistic(team, statistics, 0, NONE, score - old_score);
 		switch (g_current_game->engine_index)
 		{
-		case 1: game_results_add_statistic(NONE, team, 0xe, score - old_score); break;
-		case 3: game_results_add_statistic(NONE, team, 0x17, score - old_score); break;
-		case 9: game_results_add_statistic(NONE, team, 0x12, score - old_score); break;
+		case _match_engine_capture_the_flag: game_results_add_statistic(NONE, team, 0xe, score - old_score); break;
+		case _match_engine_oddball: game_results_add_statistic(NONE, team, 0x17, score - old_score); break;
+		case _match_engine_assault: game_results_add_statistic(NONE, team, 0x12, score - old_score); break;
 		}
 	}
 	if (score > old_score && g_current_game->score_to_win && score >= g_current_game->score_to_win)
@@ -2983,7 +2987,7 @@ bool game_engine_find_last_side_in_play(long *winner, bool *few_teams)
 			if (game_engine_is_team_game())
 			{
 				*winner = engine_player_get(player_index)->team;
-				if (!teams_result && (g_current_game->engine_index == 1 || g_current_game->engine_index == 9) &&
+				if (!teams_result && (g_current_game->engine_index == _match_engine_capture_the_flag || g_current_game->engine_index == _match_engine_assault) &&
 					((s_engine_winner_options *)g_current_game)->team_mode == 1 &&
 					((s_engine_winner_view *)globals)->team == *winner)
 					*winner = NONE;
@@ -4000,7 +4004,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool betra
     {
         s_object_marker marker;
         state->active = 1;
-        object_find_markers(victim->unit_index, 0x4000095, &marker, 1, false);
+        object_find_markers(victim->unit_index, _marker_head, &marker, 1, false);
         state->position = marker.matrix.position;
     }
     else
@@ -4191,8 +4195,8 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
             {
                 switch (engine->get_type())
                 {
-                case 1: display->type = 2; break;
-                case 9: display->type = 3; break;
+                case _match_engine_capture_the_flag: display->type = 2; break;
+                case _match_engine_assault: display->type = 3; break;
                 default: display->type = 1; break;
                 }
             }
@@ -4308,7 +4312,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
             {
                 display->limit = FLOOR(MAX(display->rival_score, display->score), 1);
             }
-            if (g_current_game->engine_index == 8)
+            if (g_current_game->engine_index == _match_engine_territories)
             {
                 s_score_zone_view *zones = (s_score_zone_view *)g_multiplayer_match_state;
                 dword present = 0;
@@ -4379,7 +4383,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
                 real charge = assault_bomb_charge_fraction(weapon);
                 if (charge > 0.0f) { display->charge = true; display->charge_fraction = charge; }
             }
-            else if (g_current_game->engine_index == 8)
+            else if (g_current_game->engine_index == _match_engine_territories)
             {
                 s_player_zone_progress *progress = &((s_score_zone_view *)g_multiplayer_match_state)->players[player_index & 0xffff];
                 if (progress->progress && progress->zone != NONE)
@@ -4738,7 +4742,7 @@ void player_name_draw_above_unit(long player_index, real alpha)
 		word text[0x100];
 		point2f point;
 		s_object_marker marker;
-		object_find_markers(player->unit_index, 0x04000095, &marker, 1, false);
+		object_find_markers(player->unit_index, _marker_head, &marker, 1, false);
 		point3f position = marker.matrix.position;
 		position.z += 0.05f;
 		real x = position.x;
@@ -4800,10 +4804,10 @@ void game_engine_create_map_item(s_netgame_entry_state *entries, long index)
         /* Both item ('itmc') and vehicle ('vehc') collections use weighted choices. */
         switch (*(long *)(placement + 0x58))
         {
-        case 0x69746d63:
+        case _tag_code_item_collection:
             original = weighted_choice_random(*(long *)(placement + 0x5c), &name);
             break;
-        case 0x76656863:
+        case _tag_code_vehicle_collection:
             original = weighted_vehicle_choice_random(*(long *)(placement + 0x5c), &name);
             break;
         }
@@ -4865,7 +4869,7 @@ void game_engine_clear_map_for_round(void)
         }
         struct { s_object_common_datum *object; s_object_table_cursor iterator; } state;
         dword type_mask = NONE;
-        if (!clear_all) type_mask = 0xfffff83f;
+        if (!clear_all) type_mask = k_object_round_cleanup_mask;
         object_iterator_new(&state.iterator, type_mask, 0);
         while ((state.object = (s_object_common_datum *)object_advance_walk(&state.iterator)) != NULL)
         {
@@ -4883,10 +4887,10 @@ void game_engine_clear_map_for_round(void)
             {
                 switch (object->type_code)
                 {
-                case 2:
+                case _object_kind_weapon:
                     remove = *(short *)(g_tag_instances[((s_object_common_datum *)engine_object_get(index))->definition_index & 0xffff].bytes + 0x290) == 0;
                     break;
-                case 11:
+                case _object_kind_crate:
                     remove = clear_all || (bool)((object->object_flags >> 14) & 1);
                     break;
                 default:
@@ -4964,14 +4968,14 @@ void game_engine_remove_abandoned_objects(void)
         long now = g_game_time_globals->game_time;
         long mode = g_multiplayer_match_state->item_lifetime_mode;
         struct { s_object_common_datum *object; s_object_table_cursor iterator; } state;
-        object_iterator_new(&state.iterator, 0x81f, 0);
+        object_iterator_new(&state.iterator, k_object_units_items_crates_mask, 0);
         while ((state.object = (s_object_common_datum *)object_advance_walk(&state.iterator)) != NULL)
         {
             s_object_common_datum *object = state.object;
             long index = state.iterator.object_index;
             if ((index & 0xffff) % 30 != g_game_time_globals->game_time % 30) continue;
             long type = object->type_code;
-            if ((1 << type) & 0x1c)
+            if ((1 << type) & k_object_item_mask)
             {
                 bool available = true;
                 long special = 0;
@@ -4990,7 +4994,7 @@ void game_engine_remove_abandoned_objects(void)
                 }
                 else if (!g_game_engine_table[g_multiplayer_match_state->engine_index]->can_delete_objective(index) || object_has_approaching_player(index)) continue;
             }
-            else if ((1 << type) & 1)
+            else if ((1 << type) & k_object_biped_flag)
             {
                 if (!TEST_FIELD_BIT(((s_cleanup_object_flags *)object)->body_depleted)) continue;
                 if (g_game_engine_corpse_inactivity_table[mode] > (real)(now - object->last_active_time) * g_game_time_globals->seconds_per_tick &&
@@ -5022,7 +5026,7 @@ void game_engine_on_round_state_changed(long mode)
             *(long *)globals->round_start_time = g_game_time_globals->game_time;
             game_engine_reset_player_life_timers();
             c_game_engine_interface *engine = game_engine_get();
-            if (engine && g_current_game->engine_index == 4) engine->prepare_round();
+            if (engine && g_current_game->engine_index == _match_engine_king_of_the_hill) engine->prepare_round();
         }
         break;
     case 3: game_engine_clear_map_for_round(); break;
@@ -5163,7 +5167,7 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
         if (index != NONE)
         {
             object = engine_object_get(index);
-            if (object->type == 1 && *(short *)(placement + 0x10) && ((byte *)g_current_game)[0x208] != 1)
+            if (object->type == _object_kind_vehicle && *(short *)(placement + 0x10) && ((byte *)g_current_game)[0x208] != 1)
             {
                 bool reset = unit_has_seat_occupant(index);
                 if (!reset)
@@ -5195,7 +5199,7 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
                     if (TEST_FIELD_BIT(object->body_depleted)) schedule = true;
                     break;
                 case 0:
-                    if (((1 << object->type) & 0x1c) && (TEST_FIELD_BIT(object->flag12c_bit0) || TEST_FIELD_BIT(object->flag12c_bit1)))
+                    if (((1 << object->type) & k_object_item_mask) && (TEST_FIELD_BIT(object->flag12c_bit0) || TEST_FIELD_BIT(object->flag12c_bit1)))
                         schedule = true;
                     else
                     {
@@ -5239,9 +5243,9 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
             entries[i].respawn_time = countdown;
             if (countdown == 0)
             {
-                if (entries[i].index != NONE && (placement[0] & 2) && object->type != 2)
+                if (entries[i].index != NONE && (placement[0] & 2) && object->type != _object_kind_weapon)
                 {
-                    if (object->type == 1 && (unit_has_seat_occupant(entries[i].index) || players_any_near_point(&object->position, *(real *)(preset + 0x28))))
+                    if (object->type == _object_kind_vehicle && (unit_has_seat_occupant(entries[i].index) || players_any_near_point(&object->position, *(real *)(preset + 0x28))))
                     {
                         entries[i].respawn_time = 1;
                         continue;

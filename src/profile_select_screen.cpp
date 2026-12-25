@@ -2,6 +2,8 @@
 /* The list of saved profiles, from which a controller signs in or picks a profile to edit, and the screen
    that shows the focused profile's settings and appearance beside that list. */
 
+#include "saved_game_variant_types.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "window_channels.h"
 #include "screen_widgets.h"
@@ -301,7 +303,7 @@ void profile_list_rebuild(void *profile_list)
 	long i = 0;
 	c_ui_list_entry *items = (c_ui_list_entry *)list->get_item_data();
 	long item_count = list->get_item_count();
-	saved_game_list_by_type(list->get_controller_index(), 0, &file_count, file_indices, include_cached);
+	saved_game_list_by_type(list->get_controller_index(), _saved_game_type_profile, &file_count, file_indices, include_cached);
 	if (!network_session_manager_has_active_party())
 	{
 		long datum_index = record_pool_allocate(list->data);
@@ -499,12 +501,12 @@ void c_profile_select_screen::update_tree()
 	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 4, false);
 	if (text)
 	{
-		long shown_id = 0x7000001;
+		long shown_id = _string_id_default;
 		if (!is_new_entry)
 		{
 			switch (((byte *)entry)[0x105])
 			{
-			case 0: shown_id = 0x7000001; break;
+			case 0: shown_id = _string_id_default; break;
 			case 1: shown_id = 0x80002f5; break;
 			case 2: shown_id = 0x60002f6; break;
 			case 3: shown_id = 0xf0002f7; break;
@@ -517,12 +519,12 @@ void c_profile_select_screen::update_tree()
 	text = (c_label_widget_base *)find_child(6, 5, false);
 	if (text)
 	{
-		long shown_id = 0x7000001;
+		long shown_id = _string_id_default;
 		if (!is_new_entry)
 		{
 			switch (((byte *)entry)[0x104])
 			{
-			case 0: shown_id = 0x7000001; break;
+			case 0: shown_id = _string_id_default; break;
 			case 1: shown_id = 0x90003e4; break;
 			case 2: shown_id = 0x50003e5; break;
 			case 3: shown_id = 0xb0003e6; break;

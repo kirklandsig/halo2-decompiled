@@ -3,6 +3,7 @@
    decided to all or to one player, and a client asks the host to do what one of its players wants. Shots
    and hits are in simulation_event_shots.cpp. */
 
+#include "object_kinds.h"
 #include "simulation_aim_target.h"
 #include "base_definitions.h"
 #include "damage_report.h"
@@ -489,7 +490,7 @@ void simulation_event_send_pickup_ammunition(long index, long first_definition, 
             long object = index;
             s_player_event_data data;
             long type_mask = 1 << *(byte *)g_tag_instances[first_definition & 0xffff].bytes;
-            data.definition = (type_mask & 4) ? first_definition : second_definition;
+            data.definition = (type_mask & k_object_weapon_flag) ? first_definition : second_definition;
             data.count = count;
             data.type = 1;
             simulation_event_send_to_player(player, _simulation_event_pickup, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_pickup].send_timeout);
@@ -506,7 +507,7 @@ PRIVATE __forceinline long event_player(long index)
     if (mode >= 4 && mode <= 5)
     {
         s_unit_record *object = EVENT_UNIT(index);
-        if ((1 << object->object_type) & 3)
+        if ((1 << object->object_type) & k_object_unit_mask)
         {
             player = object->controlling_player;
             if (player == NONE && object->gunner_index != NONE)
@@ -780,13 +781,13 @@ void simulation_event_send_damage_aftermath(long index, s_damage_report const *r
         long type = header->type;
         long mask = 1 << type;
         long player = NONE;
-        if (mask & 3)
+        if (mask & k_object_unit_mask)
             player = object->controlling_player;
-        if ((mask & 3) || ((1u << type) & 0x800))
+        if ((mask & k_object_unit_mask) || ((1u << type) & k_object_crate_flag))
         {
             real strength = damage_effect_tag->impulse * definition->acceleration_scale;
             bool send = strength > 0.0001f;
-            if (!send && (mask & 3) && !TEST_FIELD_BIT(((s_unit_state_bit_view *)object)->body_depleted))
+            if (!send && (mask & k_object_unit_mask) && !TEST_FIELD_BIT(((s_unit_state_bit_view *)object)->body_depleted))
                 send = report->body_damage > 0.0f || report->shield_damage > 0.0f;
             if (!send)
                 send = player != NONE && report->owner.player_index != NONE && report->owner.player_index != player;

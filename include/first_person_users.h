@@ -3,6 +3,50 @@
 #ifndef FIRST_PERSON_USERS_H
 #define FIRST_PERSON_USERS_H
 
+/* first_person_weapon_state_animation chooses the animation. unit_set_first_person_state
+   selects the hand and weapon_reload_first_person_state distinguishes empty magazines. */
+enum e_held_weapon_view_state
+{
+	_first_person_idle = 0,
+	_first_person_fire_0 = 1,
+	_first_person_fire_1 = 2,
+	_first_person_failed_shot_0 = 3,
+	_first_person_failed_shot_1 = 4,
+	_first_person_reload_empty = 7,
+	_first_person_reload_partial = 8,
+	_first_person_reload_first_stage = 9,
+	_first_person_reload_later_stage_empty = 10,
+	_first_person_reload_later_stage_partial = 11,
+	_first_person_reload_end = 12,
+	_first_person_charge = 13,
+	_first_person_overheat = 14,
+	_first_person_recover = 15,
+	_first_person_melee = 17,
+	_first_person_put_away = 18,
+	_first_person_offhand_put_away = 19,
+	_first_person_draw = 20,
+	_first_person_offhand_draw = 21,
+	_first_person_draw_alternate_0 = 22,
+	_first_person_draw_alternate_1 = 23,
+	_first_person_remove = 24,
+	_first_person_offhand_remove = 25,
+	_first_person_throw_grenade = 26,
+	_first_person_throw_grenade_alternate = 27,
+	_first_person_melee_first = 28,
+	_first_person_melee_after_first = 29,
+	_first_person_melee_second = 30,
+	_first_person_melee_after_second = 31,
+	_first_person_melee_third = 32,
+	_first_person_melee_random_0 = 33,
+	_first_person_melee_random_1 = 34,
+	_first_person_melee_random_2 = 35,
+	_first_person_melee_random_3 = 36,
+	_first_person_lunge = 37,
+	_first_person_lunge_strike = 38,
+	_first_person_airborne_lunge = 39,
+	_first_person_airborne_lunge_strike = 40
+};
+
 struct s_first_person_marker;
 struct s_animation;
 union point3f;

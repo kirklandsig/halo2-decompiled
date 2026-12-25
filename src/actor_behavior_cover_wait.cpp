@@ -2,6 +2,7 @@
 /* Two behaviors of an actor with a target: withdrawing to a perch from a target that is too close, and
    waiting there (0xa), and supporting an ally who works against the same target (0xb). */
 
+#include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "real_math_types.h"
@@ -90,7 +91,7 @@ short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slo
 	}
 	else if (actor_has_arrived(actor_index))
 	{
-		if (unit_action_get_pose_mode(actor->unit_index).value == 5)
+		if (unit_action_get_pose_mode(actor->unit_index).value == _unit_pose_perch)
 		{
 			if (state->initial_delay_ticks > 0)
 				state->initial_delay_ticks--;

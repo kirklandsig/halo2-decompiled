@@ -2,6 +2,7 @@
 /* Sends the shots of weapons and the hits of projectiles to the other machines of a distributed network
    game. */
 
+#include "object_kinds.h"
 #include "simulation_aim_target.h"
 #include "base_definitions.h"
 #include "collision_result.h"
@@ -43,7 +44,7 @@ PRIVATE __forceinline long event_player(s_object_header_datum const *headers, lo
     if (4 <= mode && 5 >= mode)
     {
         s_unit_record *object = (s_unit_record *)headers[index & 0xffff].object;
-        if ((1 << object->object_type) & 3)
+        if ((1 << object->object_type) & k_object_unit_mask)
         {
             player = object->controlling_player;
             if (player == NONE && object->gunner_index != NONE)
@@ -113,7 +114,7 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
                 objects[0] = index;
             long subject = objects[0];
             s_object_header_datum *header = &headers[subject & 0xffff];
-            if (header->type == 1)
+            if (header->type == _object_kind_vehicle)
             {
                 long linked = ((s_unit_record *)header->object)->gunner_index;
                 if (linked == NONE || ((s_unit_record *)headers[linked & 0xffff].object)->controlling_player == NONE)

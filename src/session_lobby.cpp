@@ -2,6 +2,7 @@
 /* The lobby turns party and match state into the menus and messages players see.
    It checks who can join, which games the party can play and when the countdown can start. */
 
+#include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include "data_array.h"
 #include <xtl.h>
@@ -1693,7 +1694,7 @@ void session_lobby_restore_custom_game(void)
 	}
 	if (global_preferences_get_game_variant((byte *)&variant) == NONE || !session_lobby_set_variant(&variant))
 	{
-		game_variant_initialize_defaults(&variant, 0);
+		game_variant_initialize_defaults(&variant, _variant_defaults_slayer);
 		session_lobby_set_variant(&variant);
 	}
 }

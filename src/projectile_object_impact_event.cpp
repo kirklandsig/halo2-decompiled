@@ -2,6 +2,7 @@
 /* The network event that a projectile has hit an object: a client that receives it plays the impact effects.
    The other methods of the event are in simulation_item_events.cpp and simulation_object_entities.cpp. */
 
+#include "tag_groups.h"
 #include "unit_requests.h"
 #include "effects.h"
 #include "base_definitions.h"
@@ -27,7 +28,7 @@ bool c_projectile_object_impact_effect_event::v11(long a, long const *entities, 
         return true;
     {
         byte const *event = (byte const *)data;
-        if (*(long const *)event != NONE && cache_tag_get_in_group(0x70726f6a, *(long const *)event) &&
+        if (*(long const *)event != NONE && cache_tag_get_in_group(_tag_code_projectile, *(long const *)event) &&
             !(0.0f > *(real const *)(event + 4) || *(real const *)(event + 4) > 1.0f ||
             0.0f > *(real const *)(event + 8) || *(real const *)(event + 8) > 1.0f))
             projectile_play_impact_effects(*(long const *)event, *(real const *)(event + 4), *(real const *)(event + 8),

@@ -4,6 +4,7 @@
    control (unit_animation_access.h), which unit_animation_layers.cpp runs. The mode, the weapon class, the
    weapon type and the set are string ids (s_animation_names in animation_state.h). */
 
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "x87_round.h"
 #include <string.h>
@@ -190,12 +191,12 @@ long unit_animation_mode_from_stance(long unit_index, bool alternate, bool no_re
 {
 	s_animated_unit *unit = ANIMATED_UNIT_GET(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
-	long mode = 0x7000101;
+	long mode = _string_id_current;
 	long stance_name = unit->stance_name;
 
 	switch (stance_name)
 	{
-	case 0x50000cb:
+	case _animation_mode_vertical:
 		mode = stance_name;
 		break;
 	case 0x4000089:
@@ -204,14 +205,14 @@ long unit_animation_mode_from_stance(long unit_index, bool alternate, bool no_re
 	case 0x6000084:
 		mode = 0x6000084;
 		break;
-	case 0x6000085:
-		mode = alternate ? 0x6000087 : 0x6000085;
+	case _animation_mode_after_script:
+		mode = alternate ? _animation_mode_crouched : _animation_mode_after_script;
 		break;
-	case 0x6000086:
-		mode = 0x6000086 + (alternate ? 1 : 0);
+	case _animation_mode_default:
+		mode = _animation_mode_default + (alternate ? 1 : 0);
 		break;
-	case 0x700002c:
-		mode = 0x700002c;
+	case _animation_flinch:
+		mode = _animation_flinch;
 		break;
 	case 0x7000039:
 		mode = 0x7000039;
@@ -221,7 +222,7 @@ long unit_animation_mode_from_stance(long unit_index, bool alternate, bool no_re
 		break;
 	}
 
-	if (mode != 0x7000101 && mode != 0x50000cb && !no_request)
+	if (mode != _string_id_current && mode != _animation_mode_vertical && !no_request)
 	{
 		long current;
 		long next;
@@ -234,7 +235,7 @@ long unit_animation_mode_from_stance(long unit_index, bool alternate, bool no_re
 			}
 			else
 			{
-				UNIT_ANIMATION_STATE(unit)->resources_request(mode, 0x7000101, 0x7000101, true, false);
+				UNIT_ANIMATION_STATE(unit)->resources_request(mode, _string_id_current, _string_id_current, true, false);
 				mode = current;
 			}
 		}
@@ -252,7 +253,7 @@ bool unit_animation_has_action(long unit_index, long mode, long set)
 	s_animation_names found;
 	s_animation_names names;
 
-	state->animation_lookup(&names, &found, mode, 0x7000101, 0x7000101, set, 0, &animation_id);
+	state->animation_lookup(&names, &found, mode, _string_id_current, _string_id_current, set, 0, &animation_id);
 	if (animation_id.index != NONE)
 		return true;
 	return false;
@@ -269,15 +270,15 @@ byte unit_animation_has_overlay(long unit_index, long mode, long set)
 	s_animated_unit *unit = ANIMATED_UNIT_GET(unit_index);
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
 
-	if (mode == 0x7000101)
+	if (mode == _string_id_current)
 	{
 		mode = state->active_stance;
 		if (mode == NONE)
-			mode = 0x6000086;
+			mode = _animation_mode_default;
 	}
-	else if (mode == 0x7000001)
+	else if (mode == _string_id_default)
 	{
-		mode = 0x6000086;
+		mode = _animation_mode_default;
 	}
 	c_animation_in_graph animation_id = ANIMATION_GRAPH_OF(state->graph_tag_index)->overlay_get(mode, state->current_weapon_class, state->current_weapon_type,
 		set, NULL, NULL, NULL);
@@ -295,7 +296,7 @@ byte unit_animation_supports_weapon(long unit_index, long mode, long weapon_clas
 	s_animation_names found;
 	s_animation_names names;
 
-	state->animation_lookup(&names, &found, mode, weapon_class, weapon_type, 0x400000c, 2, &animation_id);
+	state->animation_lookup(&names, &found, mode, weapon_class, weapon_type, _animation_idle, 2, &animation_id);
 	return animation_id.index != NONE;
 }
 
@@ -326,7 +327,7 @@ bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long 
 	s_animation_names found;
 	s_animation_names names;
 
-	state->animation_lookup(&names, &found, mode, any_weapon ? 0x7000001 : 0x7000101, 0x7000001, set, lookup_flags,
+	state->animation_lookup(&names, &found, mode, any_weapon ? _string_id_default : _string_id_current, _string_id_default, set, lookup_flags,
 		&animation_id);
 	if (animation_id.index != NONE)
 	{
@@ -379,7 +380,7 @@ bool unit_animation_get_timing(long unit_index, long mode, long set, short *even
 		s_animation_names names;
 		s_animation_names found;
 		s_animation *animation;
-		state->animation_lookup(&names, &found, mode, 0x7000101, 0x7000101, set, 1, &found_id);
+		state->animation_lookup(&names, &found, mode, _string_id_current, _string_id_current, set, 1, &found_id);
 		c_animation_in_graph animation_id = found_id;
 		if (animation_id.index != NONE)
 			animation = animation_graph_resolve_and_request(ANIMATION_GRAPH_OF(state->graph_tag_index), animation_id);
@@ -389,7 +390,7 @@ bool unit_animation_get_timing(long unit_index, long mode, long set, short *even
 			c_animation_channel &channel = *(c_animation_channel *)channel_storage;
 			channel.copy_from(&UNIT_ANIMATION_CONTROL(unit)->channels[0]);
 			animation = NULL;
-			if (state->overlay_play_for_class(&channel, 0x3f, 0x7000101, 0x7000101, set) && channel_valid(&channel))
+			if (state->overlay_play_for_class(&channel, 0x3f, _string_id_current, _string_id_current, set) && channel_valid(&channel))
 			{
 				animation_id = channel.animation_id;
 				animation = channel.animation_channel_get_clip();

@@ -2,6 +2,7 @@
 /* Two helpers for the way to a firing position: where an actor has to stand to take a cover pose there, and
    which flight points belong to the area of the position. */
 
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "path_point_positions.h"
 #include "slot_handler.h"
@@ -23,9 +24,9 @@ bool __stdcall firing_position_find_cover_start(long actor_index, s_path_node_po
 	long mode;
 	switch (pose_type)
 	{
-	case 1: mode = alternate ? 0x10000229 : 0x110001b4; break;
-	case 2: mode = alternate ? 0x1100022a : 0x120001b5; break;
-	case 3: mode = alternate ? 0x0b0006c4 : 0x0c0006c3; break;
+	case 1: mode = alternate ? _animation_peek_1 : _animation_cover_1; break;
+	case 2: mode = alternate ? _animation_peek_2 : _animation_cover_2; break;
+	case 3: mode = alternate ? _animation_peek_3 : _animation_cover_3; break;
 	default: goto done;
 	}
 	if (mode != NONE)
@@ -36,7 +37,7 @@ bool __stdcall firing_position_find_cover_start(long actor_index, s_path_node_po
 		if (actor_index != NONE)
 		{
 			s_actor_view *actor = actor_get(actor_index);
-			if (path_build_animation_start_transform(actor->unit_index, mode, 0x5000049, cover_point, cover_direction, &start_transform))
+			if (path_build_animation_start_transform(actor->unit_index, mode, _animation_enter, cover_point, cover_direction, &start_transform))
 				start_point = start_transform.position;
 			else
 				has_start = false;

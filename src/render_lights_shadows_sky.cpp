@@ -3,6 +3,10 @@
    lens flares, small placed models and the screen transition. Helpers choose detail levels and fades
    and unpack colors, directions and vertex formats. */
 
+#include "tag_groups.h"
+#include "angles.h"
+#include "collision_flags.h"
+#include "object_kinds.h"
 #include "render_model_tag.h"
 #include "light_beams.h"
 #include "weather_particles.h"
@@ -795,7 +799,7 @@ void light_apply_shader_constants(void)
     shader_inputs_mark_light_changed();
     D3DDevice_SetVertexShaderConstantFast(-65, g_reset_storage.projection_constants, 9);
     if (g_reset_storage.light_definition->shader_index != NONE && g_reset_storage.light_definition->shader_index != 0 &&
-        g_reset_storage.light_definition->shader_tag == 0x73686164)
+        g_reset_storage.light_definition->shader_tag == _tag_code_shader)
     {
         g_light_shader_rendering = true;
         shader_inputs_set_context(0);
@@ -1817,7 +1821,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
             {
                 color3f selected = animated;
                 point2f axis_scale = { 1.0f, 1.0f };
-                real angle = entry->rotation * 0.01745329238474369f;
+                real angle = entry->rotation * k_radians_per_degree;
                 if (i == 0)
                 {
                     axis_scale.x = definition->first_scale_x;
@@ -2757,7 +2761,7 @@ void __stdcall object_submit_attachments(short type, long object_index)
         for (long i = 0; i < *(long *)(definition + 0x94); ++i)
         {
             s_attached_render_entry *entry = ((s_attached_render_entry *)*(byte **)(definition + 0x98)) + i;
-            if ((entry->type == 0x6c656e73 || entry->type == 0x4d475332 || entry->type == 0x7464746c) && entry->tag != NONE)
+            if ((entry->type == _tag_code_lens_flare || entry->type == _tag_code_sprite_beam || entry->type == _tag_code_liquid) && entry->tag != NONE)
             {
                 long marker = entry->marker;
                 long count = object_find_markers(object_index, marker, markers, 65, false);
@@ -2767,7 +2771,7 @@ void __stdcall object_submit_attachments(short type, long object_index)
                     object_get_tint_color(object_index, entry->color_index, (point3f *)&color);
                 for (long j = 0; j < count; ++j)
                 {
-                    if (entry->type == 0x6c656e73)
+                    if (entry->type == _tag_code_lens_flare)
                     {
                         if (added < 64)
                         {
@@ -2785,7 +2789,7 @@ void __stdcall object_submit_attachments(short type, long object_index)
                             break;
                         }
                     }
-                    else if (entry->type == 0x4d475332)
+                    else if (entry->type == _tag_code_sprite_beam)
                     {
                         byte *tag = g_tag_instances[entry->tag & 0xffff].bytes;
                         real scale = 1.0f;
@@ -2794,7 +2798,7 @@ void __stdcall object_submit_attachments(short type, long object_index)
                         light_beam_queue_draw(object_index, entry->tag, &markers[j].matrix.position, &markers[j].matrix.forward,
                             &markers[j].matrix.up, scale, amount, (vector3f *)&color);
                     }
-                    else if (entry->type == 0x7464746c)
+                    else if (entry->type == _tag_code_liquid)
                         liquid_queue_draw(0, object_index, entry->tag, NONE, &markers[j].matrix.position,
                             NULL, &markers[j].matrix.forward, &markers[j].matrix.up, 1.0f);
                 }
@@ -2830,7 +2834,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
         switch (definition->lightmap_shadow_mode)
         {
         case 0:
-            if (kind == 0 || kind == 1)
+            if (kind == _object_kind_biped || kind == _object_kind_vehicle)
             {
                 point3f position;
                 long region;
@@ -2849,7 +2853,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
         }
     }
     result = alpha > 0.0f;
-    if (result && kind == 0)
+    if (result && kind == _object_kind_biped)
     {
         if (TEST_FIELD_BIT(((s_object_flags_10a *)object)->body_depleted))
         {
@@ -2867,7 +2871,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
     if (!result && object->parent_index != NONE)
         result = object_get_shadow_opacity(object_get_root(object_index), &alpha, out_special);
     header = &((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff];
-    if ((1 << ((byte *)header)[3]) & 3)
+    if ((1 << ((byte *)header)[3]) & k_object_unit_mask)
     {
         bool active = false;
         real fade = 0.0f;
@@ -2881,7 +2885,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
             result = false;
     }
     *out_alpha = alpha;
-    *out_special = kind == 12;
+    *out_special = kind == _object_kind_creature;
     return result;
 }
 
@@ -3071,7 +3075,7 @@ void shadow_draw_ground_quad(long object_index, real opacity)
     s_collision_test_result collision;
     s_object_common_datum const *object = (s_object_common_datum const *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
     collision.surface_type_index = NONE;
-    if (opacity > 0.05f && collision_trace_line(0x4800001, (point3f const *)((byte const *)object + 0x30),
+    if (opacity > 0.05f && collision_trace_line(k_collision_ground_shadow_mask, (point3f const *)((byte const *)object + 0x30),
             g_real_math_down3d, NONE, NONE, &collision))
     {
         real radius = object->bounds_radius * 0.35f;
@@ -4225,7 +4229,7 @@ bool __stdcall object_shadow_render(long index, real input_alpha)
                 real axial = object->radius > 0.0002f ? object->radius : 0.0002f;
                 real radial = axial;
                 s_shadow_lighting const *lighting = (s_shadow_lighting const *)object_render_state_get_lighting(index);
-                bool object_type = object->type != 1;
+                bool object_type = object->type != _object_kind_vehicle;
                 if (lighting && lighting->intensity > 0.0f)
                 {
                     alpha *= lighting->intensity;

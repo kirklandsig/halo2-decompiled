@@ -3,6 +3,10 @@
    picking up weapons, ammunition and power-ups, and the loadouts carried from one level to the next. Also
    hands a player's action to its unit and takes players out of the game. */
 
+#include "tag_groups.h"
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "object_tag_definitions.h"
 #include "unit_record.h"
@@ -182,7 +186,7 @@ void player_interaction_consider_biped(long object_index, long player_index, s_t
 	s_tail_player *player = tail_player_get(*player_reference);
 	s_interaction_biped_view *object = (s_interaction_biped_view *)tail_object_get(g_object_headers, object_index);
 	byte type = ((s_tail_object_header *)g_object_headers->data)[player->unit_index & 0xffff].type;
-	if (((1 << type) & 1) && !TEST_FIELD_BIT(object->body_depleted))
+	if (((1 << type) & k_object_biped_flag) && !TEST_FIELD_BIT(object->body_depleted))
 	{
 		if (game_is_team_hostile((short)*((char *)player + 0xc0), object->team))
 			*(long *)((byte *)*best_reference + 8) = biped_choose_melee_target(player->unit_index, object_index, *(long *)((byte *)*best_reference + 8));
@@ -552,7 +556,7 @@ void vector3f_get_level_forward_and_left(vector3f const *forward, vector3f const
 // @retail 0x152cf0
 void __stdcall players_on_object_deleted(long object_index)
 {
-	if ((1 << tail_object_get(g_object_headers, object_index)->type) & 3)
+	if ((1 << tail_object_get(g_object_headers, object_index)->type) & k_object_unit_mask)
 	{
 		s_record_pool_iterator iterator;
 		s_tail_player *player;
@@ -782,7 +786,7 @@ void player_leave_game(long player_index)
 			s_object_table_cursor iterator;
 		} state;
 		state.iterator.signature = 0x86868686;
-		state.iterator.type_mask = 3;
+		state.iterator.type_mask = k_object_unit_mask;
 		state.iterator.flags = 0;
 		state.iterator.index = 0;
 		state.iterator.object_index = NONE;
@@ -1117,7 +1121,7 @@ static __forceinline bool unit_pickup_request(long unit_index, long weapon_index
 {
 	s_unit_request request;
 	memset(&request, 0, sizeof(request));
-	request.type = 0x14;
+	request.type = _unit_request_pickup_weapon;
 	request.weapon_pickup.weapon_index = weapon_index;
 	request.weapon_pickup.mode = mode;
 	return unit_request_dispatch(unit_index, &request);
@@ -1129,14 +1133,14 @@ bool player_interaction_flip_vehicle(long player_index, s_target_candidate *cand
 {
 	s_tail_player *player = tail_player_get(player_index);
 	bool result = false;
-	if (candidate->priority == 8 && player_interaction_target_has_type(candidate, 2))
+	if (candidate->priority == 8 && player_interaction_target_has_type(candidate, k_object_vehicle_flag))
 	{
 		if (g_current_game->simulation_mode == 4)
 			simulation_event_request_vehicle_flip(player->unit_index, candidate->object_index);
 		else
 		{
 			s_unit_request request;
-			request.type = 0x21;
+			request.type = _unit_request_vehicle_flip;
 			request.vehicle_flip.flipper_index = player->unit_index;
 			unit_request_dispatch(candidate->object_index, &request);
 		}
@@ -1163,7 +1167,7 @@ bool player_drop_hand_weapon(long player_index, bool primary)
 				result = true;
 			}
 			else
-				result = unit_request_by_type(player->unit_index, primary ? 9 : 0x13);
+				result = unit_request_by_type(player->unit_index, primary ? _unit_request_drop_weapon : _unit_request_offhand_drop_weapon);
 		}
 	}
 	return result;
@@ -1223,7 +1227,7 @@ bool player_interaction_pick_up_weapon(long player_index, bool primary, s_target
 {
 	s_tail_player *player = tail_player_get(player_index);
 	bool result = false;
-	if ((candidate->priority == 1 || candidate->priority == 7) && player_candidate_has_type(candidate, 4))
+	if ((candidate->priority == 1 || candidate->priority == 7) && player_candidate_has_type(candidate, k_object_weapon_flag))
 	{
 		long weapon_index = candidate->object_index;
 		s_player_pickup_object *weapon = (s_player_pickup_object *)tail_object_get(g_object_headers, weapon_index);
@@ -1269,7 +1273,7 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 	switch (candidate->priority)
 	{
 	case 3:
-		if (player_interaction_target_has_type(candidate, 0x380))
+		if (player_interaction_target_has_type(candidate, k_object_device_mask))
 		{
 			if (g_current_game->simulation_mode == 4)
 				simulation_event_request_device_touch(player->unit_index, candidate->object_index);
@@ -1282,7 +1286,7 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 	case 4:
 	case 5:
 	case 6:
-		if (player_interaction_target_has_type(candidate, 3))
+		if (player_interaction_target_has_type(candidate, k_object_unit_mask))
 		{
 			short seat = *(short *)&candidate->flags;
 			if (seat >= 0)
@@ -1301,7 +1305,7 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 						else
 						{
 							s_unit_request request;
-							request.type = 0x1c;
+							request.type = _unit_request_vehicle_entry;
 							request.vehicle_entry.object_index = candidate->object_index;
 							request.vehicle_entry.seat_index = seat;
 							request.vehicle_entry.skips_entry_animation = false;
@@ -1325,7 +1329,7 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 		if (g_current_game->simulation_mode != 4)
 		{
 			s_unit_request request;
-			request.type = 0x15;
+			request.type = _unit_request_trade_weapons;
 			request.weapon_trade.player_index = player_index;
 			result = unit_request_dispatch(candidate->object_index, &request);
 		}
@@ -1542,7 +1546,7 @@ long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_in
     {
         s_tag_iterator iterator;
         iterator.next_index = 0;
-        iterator.group_tag = 0x77656170;
+        iterator.group_tag = _tag_code_weapon;
         long tag;
         while ((tag = cache_list_find_next(&iterator)) != NONE)
         {
@@ -1709,7 +1713,7 @@ void player_apply_action_to_unit(long player_index, long unit_index, byte const 
     *(dword *)(control + 6) = *(dword const *)(input + 0x1e);
     *(word *)(control + 0xa) = *(word const *)(input + 0x22);
     *(word *)(control + 0xc) = *(word const *)(input + 0x24);
-    *(dword *)control = 0x06000086;
+    *(dword *)control = _animation_mode_default;
     *(word *)(control + 4) = 0;
     memcpy(control + 0x58, input + 0x34, 0x24);
     dword *flags = (dword *)((byte *)tail_object_get(g_object_headers, unit_index) + 0x134);
@@ -1739,7 +1743,7 @@ void __stdcall player_find_interaction_target(long player_index, void *output)
     region.radius = unit->bounds_radius + 0.4f;
     region.center = &unit->bounds_center;
     long objects[64];
-    long count = objects_search_by_radius(0, 0xffffebcf, (byte *)unit + 0x28, region.center, region.radius + 3.0f, objects, 64);
+    long count = objects_search_by_radius(0, k_object_interaction_mask, (byte *)unit + 0x28, region.center, region.radius + 3.0f, objects, 64);
     for (long i = 0; i < count; ++i)
     {
         long object_index = objects[i];
@@ -1761,10 +1765,10 @@ void __stdcall player_find_interaction_target(long player_index, void *output)
         s_target_candidate *best = (s_target_candidate *)output;
         switch (type)
         {
-        case 2: player_interaction_consider_weapon(object_index, player_index, best); break;
-        case 8: player_interaction_consider_control(object_index, player_index, best); break;
-        case 1: player_interaction_consider_vehicle(object_index, player_index, best); break;
-        case 0: player_interaction_consider_biped(object_index, player_index, best); break;
+        case _object_kind_weapon: player_interaction_consider_weapon(object_index, player_index, best); break;
+        case _object_kind_control: player_interaction_consider_control(object_index, player_index, best); break;
+        case _object_kind_vehicle: player_interaction_consider_vehicle(object_index, player_index, best); break;
+        case _object_kind_biped: player_interaction_consider_biped(object_index, player_index, best); break;
         default:
             {
                 long child_index = object->first_child_index;
@@ -1792,7 +1796,7 @@ void __stdcall player_touch_item(long player_index, long object_index)
     if (object->parent_index != NONE)
     {
         long parent_type = ((s_tail_object_header *)g_object_headers->data)[object->parent_index & 0xffff].type;
-        parent_ok = parent_type == 11 || parent_type == 7;
+        parent_ok = parent_type == _object_kind_crate || parent_type == _object_kind_machine;
     }
     if (object->parent_index != NONE && !parent_ok) return;
     if (*(long *)((byte *)object + 0x14c) == player->unit_index) return;
@@ -1817,7 +1821,7 @@ void __stdcall player_touch_item(long player_index, long object_index)
         }
         ++i;
     } while (i < 4);
-    s_object *pickup = object_try_get(object_index, 8);
+    s_object *pickup = object_try_get(object_index, k_object_equipment_flag);
     if (pickup)
     {
         byte *definition = g_tag_instances[*(long *)pickup & 0xffff].bytes;
@@ -1830,7 +1834,7 @@ void __stdcall player_touch_item(long player_index, long object_index)
             player_activate_powerup(player_index, object_index);
     }
     byte type = ((s_tail_object_header *)g_object_headers->data)[object_index & 0xffff].type;
-    if ((1 << type) & 4)
+    if ((1 << type) & k_object_weapon_flag)
     {
         bool modes[4];
         if (unit_get_weapon_pickup_options(player->unit_index, object_index, modes) && modes[0] && player_can_auto_pick_up_weapon(player_index))
@@ -1857,7 +1861,7 @@ void __stdcall player_touch_nearby_items(long player_index)
         s_object_common_datum *unit = (s_object_common_datum *)tail_object_get(g_object_headers, player->unit_index);
         if (unit->parent_index == NONE)
         {
-            long count = objects_search_by_radius(0, 0x89c, (byte *)unit + 0x28, &unit->bounds_center,
+            long count = objects_search_by_radius(0, k_object_items_machines_crates_mask, (byte *)unit + 0x28, &unit->bounds_center,
                 unit->bounds_radius + 0.3f, objects, 16);
             for (long i = 0; i < count; ++i)
             {
@@ -1865,7 +1869,7 @@ void __stdcall player_touch_nearby_items(long player_index)
                 s_object_common_datum *object = (s_object_common_datum *)tail_object_get(g_object_headers, index);
                 long type = object->type;
                 if (type >= 2 && type <= 3) player_touch_item(player_index, index);
-                if (object->object_type == 11 || object->object_type == 7)
+                if (object->object_type == _object_kind_crate || object->object_type == _object_kind_machine)
                 {
                     long child = object->first_child_index;
                     while (child != NONE && (unsigned long)count < 16)

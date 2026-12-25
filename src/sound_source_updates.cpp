@@ -3,6 +3,7 @@
    looping sounds and the clusters within earshot. Also moves a unit's animation with the sounds it makes.
    The callback tables are in sound_source_callbacks.cpp. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "sound_spatialization.h"
 #include "globals.h"
@@ -174,7 +175,7 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 				object_root_read_velocities(object_index, &location->spatial.velocity, NULL);
 
 				/* For a unit in a scripted animation, the location is that of the sound itself. */
-				if ((1 << object_type) & 3)
+				if ((1 << object_type) & k_object_unit_mask)
 				{
 					if (unit_is_playing_scripted_animation(object_index))
 					{
@@ -182,7 +183,7 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 					}
 				}
 				/* A door counts as in the cluster on the first player's side of its portal. */
-				else if (object_type == 7)
+				else if (object_type == _object_kind_machine)
 				{
 					s_sound_object_view *machine = sound_object_header(object_index)->object;
 					if (machine->machine_index != NONE)
@@ -227,7 +228,7 @@ struct s_sound_unit_view
 // @retail 0x18c9b0
 void unit_animation_smooth_sound_weight(long object_index, real target)
 {
-	if (g_object_looping_sounds->valid && object_try_get(object_index, 3))
+	if (g_object_looping_sounds->valid && object_try_get(object_index, k_object_unit_mask))
 	{
 		real *value = &((s_sound_unit_view *)sound_object_header(object_index)->object)->sound_value;
 		real delta = target - *value;
@@ -322,7 +323,7 @@ void __stdcall sound_source_on_voice_start(long object_index, long tag_index, lo
 {
 	s_sound_animation_tag_view *sound = (s_sound_animation_tag_view *)g_tag_instances[tag_index & 0xffff].bytes;
 
-	if (object_try_get(object_index, 3) && TEST_FIELD_BIT(((s_sound_class_play_bits *)sound_class_by_index(sound->sound_class_index))->shares_object_voice))
+	if (object_try_get(object_index, k_object_unit_mask) && TEST_FIELD_BIT(((s_sound_class_play_bits *)sound_class_by_index(sound->sound_class_index))->shares_object_voice))
 	{
 		short animation_data_index = sound->animation_data_index;
 		s_sound_animation_block *animation_block = NULL;
@@ -346,7 +347,7 @@ void __stdcall sound_permutation_apply_unit_curves(long object_index, long tag_i
 	s_sound_animation_data *data = ((s_sound_globals_animation_view *)g_sound_globals_definition)->sound_animations[animation_data_index].data;
 	long count = entry->data_count;
 
-	if (count > 0 && g_object_looping_sounds->valid && object_try_get(object_index, 3))
+	if (count > 0 && g_object_looping_sounds->valid && object_try_get(object_index, k_object_unit_mask))
 	{
 		s_sound_animation_state curves;
 
@@ -384,7 +385,7 @@ void sound_animation_follow_time(long tag_index, long object_index, long set_ind
 // @retail 0x18c6a0
 void __stdcall sound_source_on_voice_update(long object_index, long unused, long tag_index, long set_index, long permutation, long scale)
 {
-	if (object_index != NONE && permutation && object_try_get(object_index, 3))
+	if (object_index != NONE && permutation && object_try_get(object_index, k_object_unit_mask))
 	{
 		s_sound_animation_tag_view *sound = (s_sound_animation_tag_view *)g_tag_instances[tag_index & 0xffff].bytes;
 		s_sound_permutation_set *set = &((s_sound_globals_animation_view *)g_sound_globals_definition)->sets[sound->pitch_range_base + set_index];
@@ -407,7 +408,7 @@ void sound_impulse_update_unit_animations(void)
 
 		if (slot->active)
 		{
-			if (object_try_get(slot->source_index, 3))
+			if (object_try_get(slot->source_index, k_object_unit_mask))
 			{
 				real elapsed = (real)(g_game_time_globals->game_time - slot->start_time) * g_game_time_globals->seconds_per_tick;
 				real duration = sound_permutation_choice_duration(slot->tag_index, &slot->permutation);
@@ -579,7 +580,7 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 	{
 		long object_index = loop_location_object_index(sound);
 		/* sound scenery */
-		if ((1 << sound_object_header(object_index)->type) & 0x400)
+		if ((1 << sound_object_header(object_index)->type) & k_object_sound_scenery_flag)
 		{
 			s_loop_location_object *object = (s_loop_location_object *)sound_object_header(sound->owner)->object;
 			location->distance_mode = object->distance_mode;

@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
 // Takes the bodies, joints and query volumes of an object's physics component out of the physics world.
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "model_tag.h"
 #include "havok_components.h"
@@ -109,7 +110,7 @@ void havok_component_remove_from_world(s_havok_component *component)
     if (*(dword *)phantom_type & 0x1000000)
     {
      s_havok_overlap_object_header *other_header = &((s_havok_overlap_object_header *)g_object_headers->data)[overlap->object_index & 0xffff];
-     if ((1 << other_header->object_kind) & 1)
+     if ((1 << other_header->object_kind) & k_object_biped_flag)
      {
       byte *other_object = other_header->instance;
       if (*(byte *)(other_object + 0x3dc) == 1 && *(long *)(other_object + 0x3e4) == component->object_index)

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Creating the rigid bodies of a physics component: one body for a group of shapes of a physics model, and
 // the single body that a character walks or lies with.
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "havok_components.h"
 #include "havok_reference.h"
@@ -65,7 +66,7 @@ bool havok_component_build_model_body(s_havok_component *component, s_physics_mo
   word definition_flags = first_definition->flags_word;
   // This value is never read. It is written this way to match the original's code.
   volatile bool is_flagged_or_vehicle;
-  if ((definition_flags & 1) || ((1 << g_object_headers->data[(component->object_index & 0xffff) * 12 + 3]) & 2)) is_flagged_or_vehicle = true;
+  if ((definition_flags & 1) || ((1 << g_object_headers->data[(component->object_index & 0xffff) * 12 + 3]) & k_object_vehicle_flag)) is_flagged_or_vehicle = true;
   else is_flagged_or_vehicle = false;
   s_havok_sweep_body_view *body = (s_havok_sweep_body_view *)havok_component_create_rigid_body(component, (s_havok_shape_wrapper *)shape,
    physics_model->body_count == 1, motion_kind == 7 || motion_kind == 6, &mass_center, 1.0f, 0.0f,
@@ -176,7 +177,7 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
  else
  {
   object_get_world_position(owner_object_index, &matrix.position);
-  if ((1 << g_object_headers->data[(owner_object_index & 0xffff) * 12 + 3]) & 1)
+  if ((1 << g_object_headers->data[(owner_object_index & 0xffff) * 12 + 3]) & k_object_biped_flag)
   {
    real lunge_offset;
    if (biped_get_lunge_height_offset(component->object_index, &lunge_offset)) matrix.position.z -= lunge_offset;

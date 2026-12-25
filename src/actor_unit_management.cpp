@@ -3,6 +3,8 @@
    actors are made for units and swarms, taken apart again, and told to forget props, objects and places that
    are gone. */
 
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "scenario_squads.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -128,7 +130,7 @@ void actor_predict_aim_origin(long object_index, long mode, point3f const *refer
 	const point3f *const *origin_reference = &reference;
 	const void *const *facing_pointer = &unknown0;
 	const void *const *offset_reference = &unknown1;
-	if ((1 << object->type) & 3)
+	if ((1 << object->type) & k_object_unit_mask)
 		unit_predict_aim_origin(object_index, (short)*mode_reference, *origin_reference,
 			(const vector3f *)*facing_pointer, (const real *)*offset_reference, position);
 	else
@@ -197,7 +199,7 @@ void actor_neutralize_unit_controls(long unit_index)
 {
 	s_actor_unit_state state;
 	unit_control_state_set_defaults((s_unit_control_input *)&state);
-	state.name = 0x6000085;
+	state.name = _animation_mode_after_script;
 	state.mode = 1;
 	object_get_facing_vector(unit_index, &state.forward);
 	s_actor_unit_vectors *unit = (s_actor_unit_vectors *)ai_object_get(unit_index);
@@ -261,10 +263,10 @@ void actor_sample_object_motion(long object_index, s_actor_object_sample *sample
 	s_actor_object_query *object = actor_query_object(object_index);
 	object_get_world_position(object_index, &(*sample_reference)->center);
 	(*sample_reference)->direction = object->direction;
-	if ((1 << object->type) & 3)
+	if ((1 << object->type) & k_object_unit_mask)
 	{
 		s_object_marker marker;
-		object_find_markers(object_index, 0x4000095, &marker, 1, false);
+		object_find_markers(object_index, _marker_head, &marker, 1, false);
 		memcpy(point_output, &marker.matrix.position, sizeof(point3f));
 	}
 	else
@@ -673,7 +675,7 @@ void __stdcall actor_release_and_unlink(long actor_index, bool value)
 		{
 			s_biped_record *unit = (s_biped_record *)ai_object_get(actor->unit_index);
 			/* The biped keeps the character index after its controller is removed. */
-			if (unit->object_type == 0)
+			if (unit->object_type == _object_kind_biped)
 				unit->character_definition_index = actor->character_index;
 		}
 		actor_unlink_from_unit(actor_index);

@@ -4,6 +4,7 @@
 #ifndef PARTICLE_TAG_VIEWS_H
 #define PARTICLE_TAG_VIEWS_H
 
+#include "object_kinds.h"
 #include "layout_checks.h"
 #include "geometry_cache.h"
 
@@ -62,8 +63,8 @@ struct s_function_data
 	/* A numeric curve can store its larger endpoint in minimum. Color curves always return 1 here. */
 	real get_range_maximum()
 	{
-		real minimum = (header->type == 0) ? header->minimum : 0.0f;
-		real maximum = (header->type == 0) ? header->maximum : 1.0f;
+		real minimum = (header->type == _object_kind_biped) ? header->minimum : 0.0f;
+		real maximum = (header->type == _object_kind_biped) ? header->maximum : 1.0f;
 		return (minimum > maximum) ? minimum : maximum;
 	}
 };

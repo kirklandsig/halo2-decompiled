@@ -3,6 +3,8 @@
    place, color and radius follow their object, which clusters of the level they reach, and the shape and the
    projections from which they are drawn. */
 
+#include "collision_flags.h"
+#include "object_kinds.h"
 #include "effects.h"
 #include "light_datum.h"
 #include "unit_record.h"
@@ -757,7 +759,7 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
                 long marker_name = object_definition_attachment_marker(*(long *)(light + 0x4c), *(short *)(light + 0x54));
                 s_object_marker markers[2];
                 long count = 0;
-                if (object->object_type == 2 && object->parent_index != NONE)
+                if (object->object_type == _object_kind_weapon && object->parent_index != NONE)
                     count = first_person_weapon_get_markers(*(long *)(light + 0x4c), marker_name,
                         (s_first_person_marker *)markers, 1);
                 if (!count)
@@ -1150,7 +1152,7 @@ void __stdcall light_connect_to_map(long light_index)
         (definition->signed_flags & 0x8000) && light->radius > 0.0f)
     {
         real distance;
-        collision_fit_sphere_in_free_space(0xd800001, &light->centre, light->radius, light_index, NONE, &light->centre, &distance);
+        collision_fit_sphere_in_free_space(k_collision_light_sphere_mask, &light->centre, light->radius, light_index, NONE, &light->centre, &distance);
         light->location_point = light->centre;
     }
     s_location *location = &light->location;
@@ -1384,7 +1386,7 @@ void __stdcall light_update_color_and_intensity(long light_index)
     if (object)
     {
         s_unit_record *parent = UNIT_RECORD_AT(object_get_root(object_index));
-        if (((1 << parent->object_type) & 3) && parent->camouflage_strength > 0.0f &&
+        if (((1 << parent->object_type) & k_object_unit_mask) && parent->camouflage_strength > 0.0f &&
             !(g_tag_instances[light->tag_index & 0xffff].bytes[0] & 0x80))
         {
             real fade = PIN(parent->camouflage_strength, 0.0f, 1.0f);

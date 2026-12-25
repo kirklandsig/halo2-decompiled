@@ -3,6 +3,8 @@
    The other event methods are in simulation_unit_events.cpp. The dispatcher ignores the return value
    of v11, so even a successful hit or pickup can return false. */
 
+#include "tag_groups.h"
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "simulation_unit_events.h"
 #include "object_tag_definitions.h"
@@ -112,7 +114,7 @@ struct s_surface_break_parameters
 bool c_breakable_surface_damage_event_definition::v11(long entity_count, long const *entities, long data_size, void const *event_data)
 {
     s_surface_damage_event_data const *event = (s_surface_damage_event_data const *)event_data;
-    if (cache_tag_get_in_group(0x6a707421, event->damage_definition_index))
+    if (cache_tag_get_in_group(_tag_code_damage, event->damage_definition_index))
     {
         s_surface_break_parameters damage;
         memset((byte *)&damage + 4, 0, 0x78);
@@ -188,8 +190,8 @@ bool c_unit_melee_damage_event_definition::v11(long entity_count, long const *en
     if (attacker_index != NONE)
     {
         byte *attacker = (byte *)((s_object_header *)g_object_headers->data)[attacker_index & 0xffff].object;
-        if (attacker[0xaa] == 0 && !TEST_FIELD_BIT(((s_melee_attacker_view *)attacker)->vitality_state.body_depleted) &&
-            (target_index != NONE || breakable_slot != NONE) && cache_tag_get_in_group(0x6a707421, event->damage_definition_index))
+        if (attacker[0xaa] == _object_kind_biped && !TEST_FIELD_BIT(((s_melee_attacker_view *)attacker)->vitality_state.body_depleted) &&
+            (target_index != NONE || breakable_slot != NONE) && cache_tag_get_in_group(_tag_code_damage, event->damage_definition_index))
         {
             s_melee_event_hit hit;
             hit.object_index = target_index;
@@ -280,7 +282,7 @@ bool c_damage_aftermath_event_definition::v11(long entity_count, long const *ent
                 }
             }
         }
-        if (cache_tag_get_in_group(0x6a707421, input->definition_index))
+        if (cache_tag_get_in_group(_tag_code_damage, input->definition_index))
         {
             short team = (short)team_index;
             s_damage_aftermath_report report;
@@ -323,11 +325,11 @@ bool c_unit_pickup_event_definition::v11(long entity_count, long const *entities
     long unit_index = simulation_entity_get_object(entities[0]);
     if (unit_index != NONE)
     {
-        s_unit_record *unit = (s_unit_record *)object_try_get(unit_index, 3);
+        s_unit_record *unit = (s_unit_record *)object_try_get(unit_index, k_object_unit_mask);
         if (unit && unit->controlling_player != NONE)
         {
             /* The repeated lookup matches the original's code. */
-            unit = (s_unit_record *)object_try_get(unit_index, 3);
+            unit = (s_unit_record *)object_try_get(unit_index, k_object_unit_mask);
             long player_index = NONE;
             if (unit)
                 player_index = unit->controlling_player;
@@ -335,7 +337,7 @@ bool c_unit_pickup_event_definition::v11(long entity_count, long const *entities
             if (local_index != NONE)
             {
                 s_unit_pickup_event_data const *event = (s_unit_pickup_event_data const *)event_data;
-                if (event->type == 4 || (event->item_definition_index != NONE && cache_tag_get_in_group(0x6974656d, event->item_definition_index)))
+                if (event->type == 4 || (event->item_definition_index != NONE && cache_tag_get_in_group(_tag_code_item, event->item_definition_index)))
                 {
                     switch (event->type)
                     {

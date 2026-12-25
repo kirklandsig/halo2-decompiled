@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Rates how well one point can be seen from another. */
 
+#include "collision_flags.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -45,11 +46,11 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
   s_collision_test_result collision;
   collision.hit_material_index = NONE;
   // accepts_any_hit stops at the first hit instead of finding the nearest one.
-  long trace_flags = accepts_any_hit ? 0x15808c2f : 0x5808c2f;
+  long trace_flags = accepts_any_hit ? k_collision_ai_sight_any_hit_mask : k_collision_ai_sight_mask;
   if (ignores_breakable_surfaces)
-   trace_flags |= 0x8000000;
+   trace_flags |= k_collision_skip_breakable_flag;
   if (ignores_vehicles)
-   trace_flags &= ~0x20;
+   trace_flags &= ~k_collision_vehicle_flag;
   bool is_center_clear;
   {
    vector3f direction;
@@ -72,7 +73,7 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
    if (vector3f_normalize_get_length(&side) == 0.0f)
     side = *g_real_math_forward3d;
    // Side probes stop at the first hit. Mode 1 offsets the source by 0.25 units to either side.
-   trace_flags |= 0x10000000;
+   trace_flags |= k_collision_any_hit_flag;
    bool hit;
    if ((short)probe_mode == 1)
    {

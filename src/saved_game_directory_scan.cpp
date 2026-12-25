@@ -1,5 +1,6 @@
 // The storage scan identifies saves by the files in each directory and collects their display names.
 
+#include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include "files.h"
 #include <string.h>
@@ -115,7 +116,7 @@ void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list
                 strncpy(entry.name, data.szSaveGameDirectory, sizeof(entry.name));
                 entry.name[19] = 0;
                 long type;
-                for (type = 0; type < 11; type++)
+                for (type = _saved_game_type_profile; type < k_saved_game_file_type_count; type++)
                 {
                     char path[256];
                     path[0] = 0;

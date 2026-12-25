@@ -3,6 +3,8 @@
    which watches a dead player or somebody else. The file also holds the drawing of particle sprites (their
    shader pass, constants and quads), the texture for movie frames and a test for held gamepad buttons. */
 
+#include "tag_groups.h"
+#include "object_kinds.h"
 #include "shader_cache.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -415,7 +417,7 @@ long camera_spectator_find_scenery(void)
 	long result = NONE;
 
 	state.iterator.signature = 0x86868686;
-	state.iterator.type_mask = 0x40;
+	state.iterator.type_mask = k_object_scenery_flag;
 	state.iterator.flags = 0;
 	state.iterator.index = 0;
 	state.iterator.object_index = NONE;
@@ -877,7 +879,7 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	bool result = false;
 	dword kind = ((dword *)g_tag_instances)[(short)tag * 4];
 	long const *reference;
-	if (kind == 0x5052544d || kind == 0x70727433)
+	if (kind == _tag_code_particle_model || kind == _tag_code_particle)
 		reference = particle_get_tag_interface(tag)->shader_reference();
 	else
 		reference = *(long const **)(g_tag_instances[tag & 0xffff].bytes + 0x24);

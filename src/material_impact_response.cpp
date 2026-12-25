@@ -3,6 +3,7 @@
    Materials can inherit responses from their parents. This file also reads the first local
    player's look settings and pitch. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "player_datum.h"
 #include "globals.h"
@@ -596,7 +597,7 @@ short *object_resolve_damage_material(long object_index, short *material_type)
 	s_unit_material_object *object = ((s_unit_material_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	s_unit_material_definition *definition = (s_unit_material_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 
-	if (object_try_get(object_index, 1))
+	if (object_try_get(object_index, k_object_biped_flag))
 	{
 		if (TEST_FIELD_BIT(object->body_depleted))
 		{

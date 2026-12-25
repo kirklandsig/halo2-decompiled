@@ -3,6 +3,8 @@
    they save the previous yaw and forward throttle at +0x654 and +0x658. The current yaw and nonnegative
    forward throttle before clamping are at +0x65c and +0x660. */
 
+#include "angles.h"
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "unit_record.h"
@@ -61,7 +63,7 @@ void actor_vehicle_turn_toward(long actor_index, long object_index, real yaw_off
 	desired_yaw += yaw_offset;
 	if (limits->yaw_scale > 0.0f)
 		desired_yaw *= limits->yaw_scale;
-	real yaw_limit = limits->maximum_yaw > 0.0f ? limits->maximum_yaw * 0.01745329238474369f : 1.5707963705062866f;
+	real yaw_limit = limits->maximum_yaw > 0.0f ? limits->maximum_yaw * k_radians_per_degree : k_half_pi;
 	if (-yaw_limit > desired_yaw)
 		desired_yaw = -yaw_limit;
 	else if (desired_yaw > yaw_limit)
@@ -69,7 +71,7 @@ void actor_vehicle_turn_toward(long actor_index, long object_index, real yaw_off
 	yaw_offset = desired_yaw - actor->previous_yaw;
 	yaw_limit = 6.2831854820251465f;
 	if (limits->maximum_yaw_change > 0.0f)
-		yaw_limit = limits->maximum_yaw_change * 0.01745329238474369f;
+		yaw_limit = limits->maximum_yaw_change * k_radians_per_degree;
 	if (-yaw_limit > yaw_offset)
 		yaw_offset = -yaw_limit;
 	else if (yaw_offset > yaw_limit)
@@ -156,7 +158,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 		actor->previous_yaw = actor->steering_yaw;
 		actor->previous_strafing_throttle = actor->forward_throttle;
 	}
-	if (object->type == 1)
+	if (object->type == _object_kind_vehicle)
 	{
 		// Airborne vehicles request a jump and stop driving. Below 0.7 traction, grounded vehicles
 		// also request a jump and move into the lean if the up vector's vertical component is below 0.8.

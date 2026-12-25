@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 // When a map loads, the game constructs its collision shapes in place in the tag data.
 
+#include "tag_groups.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "map_physics_shapes.h"
@@ -47,19 +48,19 @@ void map_construct_physics_shapes()
     {
         switch (*(dword *)&g_tag_instances[(short)tag_index])
         {
-        case 0x62697064: // A biped uses the 'bipd' tag group.
+        case _tag_code_biped: // A biped uses the 'bipd' tag group.
             ((s_part_table *)(g_tag_instances[tag_index & 0xffff].bytes + 0x264))->construct_shapes();
             break;
-        case 0x636f6c6c:
+        case _tag_code_collision_model:
             collision_model_construct_shapes(tag_index);
             break;
-        case 0x63726561: // A creature uses the 'crea' tag group.
+        case _tag_code_creature: // A creature uses the 'crea' tag group.
             ((s_part_table *)(g_tag_instances[tag_index & 0xffff].bytes + 0xd4))->construct_shapes();
             break;
-        case 0x70686d6f:
+        case _tag_code_physics_model:
             physics_model_construct_shapes(tag_index, false);
             break;
-        case 0x76656869:
+        case _tag_code_vehicle:
             vehicle_construct_sphere_shapes(g_tag_instances[tag_index & 0xffff].bytes + 0x2ac);
             break;
         }

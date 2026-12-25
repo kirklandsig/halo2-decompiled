@@ -3,6 +3,8 @@
    marker (type 8) makes a teleporter. When ready, it checks the nearest player on foot at the entrance.
    A blocked exit triggers a message. A successful trip starts the recharge timer. */
 
+#include "collision_flags.h"
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
@@ -140,7 +142,7 @@ bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 	point3f origin = destination;
 	origin.z += extent;
 	byte shapes_storage[0xb808];
-	if (collision_gather_shapes_in_sphere(0x500038, &origin, extent, height, radius, player->unit_index, NONE, (s_collision_shape_collection *)shapes_storage))
+	if (collision_gather_shapes_in_sphere(k_collision_teleporter_exit_mask, &origin, extent, height, radius, player->unit_index, NONE, (s_collision_shape_collection *)shapes_storage))
 	{
 	point3f point = destination;
 	point.z += radius;
@@ -151,7 +153,7 @@ bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 	if (object_index != NONE)
 	{
 		s_teleporter_object *object = ((s_teleporter_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-		if ((1 << object->type) & 3)
+		if ((1 << object->type) & k_object_unit_mask)
 		{
 			long blocking_player_index = object->player_index;
 			if (blocking_player_index != NONE)

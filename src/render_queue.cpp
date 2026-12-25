@@ -4,6 +4,7 @@
    draws them. The file also draws the water plane of a level, and it can ask for a bitmap's texture ahead
    of its use. */
 
+#include "tag_groups.h"
 #include "render_model_tag.h"
 #include "shader_pass_records.h"
 #include "render_geometry.h"
@@ -263,7 +264,7 @@ PRIVATE __forceinline s_shader_pass_tables *record_format_groups(long tag_index)
 {
 	long *reference;
 	dword kind = *(dword *)g_tag_instances[(short)tag_index].group_and_index;
-	if (kind == 0x5052544d || kind == 0x70727433)
+	if (kind == _tag_code_particle_model || kind == _tag_code_particle)
 	{
 		c_record_reference_view *provider = (c_record_reference_view *)particle_get_tag_interface(tag_index);
 		reference = provider->shader_reference();
@@ -386,7 +387,7 @@ static __forceinline s_shader_pass_tables *material_get_format_groups(long tag_i
 	dword const *kind_pointer = (dword const *)g_tag_instances[(short)tag_index].group_and_index;
 	dword const *const &kept_kind = kind_pointer;
 	dword kind = *kept_kind;
-	if (kind == 0x5052544d || kind == 0x70727433)
+	if (kind == _tag_code_particle_model || kind == _tag_code_particle)
 	{
 		c_record_reference_view *provider = (c_record_reference_view *)particle_get_tag_interface(tag_index);
 		reference = provider->shader_reference();
@@ -722,13 +723,13 @@ bool material_choose_detail_pass(long level, long tag, real screen_size, long *o
         {
             long *reference;
             dword kind = *(dword *)g_tag_instances[(short)*tag_pointer].group_and_index;
-            if (kind == 0x5052544d || kind == 0x70727433)
+            if (kind == _tag_code_particle_model || kind == _tag_code_particle)
             {
                 c_record_reference_view *provider = 0;
                 switch (kind)
                 {
-                case 0x5052544d: provider = (c_record_reference_view *)&g_particle_model_tag_interface; break;
-                case 0x70727433: provider = (c_record_reference_view *)&g_particle_tag_interface; break;
+                case _tag_code_particle_model: provider = (c_record_reference_view *)&g_particle_model_tag_interface; break;
+                case _tag_code_particle: provider = (c_record_reference_view *)&g_particle_tag_interface; break;
                 }
                 if (provider)
                     provider->initialize(*tag_pointer);
@@ -1415,8 +1416,8 @@ bool __stdcall water_render(bool render, bool clear)
                 byte *material_reference;
                 switch (*(dword *)instance->group_and_index)
                 {
-                case 0x5052544d:
-                case 0x70727433:
+                case _tag_code_particle_model:
+                case _tag_code_particle:
                     material_reference = (byte *)((c_record_reference_view *)particle_get_tag_interface(tag))->shader_reference();
                     break;
                 default:

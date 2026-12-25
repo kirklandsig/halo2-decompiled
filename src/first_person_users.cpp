@@ -3,6 +3,8 @@
    weapons, the second for dual wielding. A weapon has its own animations and recoil, the maps from the nodes
    of the weapon and arms models to those of the animation graph, and the node matrices last built. */
 
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "orientations_storage.h"
 #include "first_person_storage.h"
 #include "view_context_storage.h"
@@ -455,7 +457,7 @@ void first_person_model_build(long render_model_index, long node_count, transfor
 short first_person_weapon_get_markers_internal(long weapon_index, long marker_name, s_first_person_marker *markers, short marker_count)
 {
 	short result = 0;
-	s_object *weapon = object_try_get(weapon_index, 4);
+	s_object *weapon = object_try_get(weapon_index, k_object_weapon_flag);
 
 	if (weapon)
 	{
@@ -524,11 +526,11 @@ short first_person_weapon_get_markers(long weapon_index, long marker_name, s_fir
 long first_person_weapon_mode_name(long user_index)
 {
 	s_first_person_user *user = &first_person_users[user_index];
-	long result = 0x30000d9;
+	long result = _string_id_any;
 
 	if (user->unit_index != NONE && unit_is_dual_wielding(user->unit_index))
 	{
-		result = 0x400054b;
+		result = _animation_dual_weapon_class;
 	}
 	return result;
 }
@@ -543,46 +545,46 @@ long first_person_weapon_state_animation(short state)
 
 	switch (state)
 	{
-	case 0: result = 0x400000c; break;
-	case 1: result = 0x6000006; break;
-	case 2: result = 0x6000007; break;
-	case 3: result = 0x900006a; break;
-	case 4: result = 0x900006b; break;
+	case _first_person_idle: result = _animation_idle; break;
+	case _first_person_fire_0: result = _animation_fire_0; break;
+	case _first_person_fire_1: result = _animation_fire_1; break;
+	case _first_person_failed_shot_0: result = _animation_failed_shot_0; break;
+	case _first_person_failed_shot_1: result = _animation_failed_shot_1; break;
 	case 5: result = 0x8000063; break;
 	case 6: result = 0x9000062; break;
-	case 7: result = 0xc000064; break;
-	case 8: result = 0xb000065; break;
-	case 13: result = 0xb000067; break;
-	case 14: result = 0xb00006d; break;
-	case 15: result = 0x8000071; break;
-	case 9: result = 0xc0005ae; break;
-	case 10: result = 0x150005af; break;
-	case 11: result = 0x140005b0; break;
-	case 12: result = 0xb0005b1; break;
-	case 17: result = 0x500000a; break;
+	case _first_person_reload_empty: result = _animation_first_person_reload_empty; break;
+	case _first_person_reload_partial: result = _animation_first_person_reload_partial; break;
+	case _first_person_charge: result = _animation_first_person_charge; break;
+	case _first_person_overheat: result = _animation_overheat; break;
+	case _first_person_recover: result = _animation_recover; break;
+	case _first_person_reload_first_stage: result = _animation_first_person_reload_first_stage; break;
+	case _first_person_reload_later_stage_empty: result = _animation_first_person_reload_later_stage_empty; break;
+	case _first_person_reload_later_stage_partial: result = _animation_first_person_reload_later_stage_partial; break;
+	case _first_person_reload_end: result = _animation_first_person_reload_end; break;
+	case _first_person_melee: result = _animation_melee; break;
 	// States 18 and 19 put the weapon away and 20 to 23 draw it. Immediate removal
 	// (24 and 25) has no animation.
-	case 18:
-	case 19: result = 0x8000025; break;
-	case 20:
-	case 21: result = 0x5000024; break;
-	case 22:
-	case 23: result = 0x1000006e; break;
-	case 26: result = 0xd000021; break;
-	case 27: result = 0x1000006c; break;
-	case 28: result = 0xc000073; break;
-	case 29: result = 0x11000074; break;
-	case 30: result = 0xc000075; break;
-	case 31: result = 0x11000076; break;
-	case 32: result = 0xc000077; break;
-	case 33: result = 0xe000607; break;
-	case 34: result = 0xe000608; break;
-	case 35: result = 0xe000609; break;
-	case 36: result = 0xe00060a; break;
-	case 37: result = 0xa0005bb; break;
-	case 38: result = 0xb0005b2; break;
-	case 39: result = 0x130005bc; break;
-	case 40: result = 0x140005b3; break;
+	case _first_person_put_away:
+	case _first_person_offhand_put_away: result = _animation_put_away; break;
+	case _first_person_draw:
+	case _first_person_offhand_draw: result = _animation_draw; break;
+	case _first_person_draw_alternate_0:
+	case _first_person_draw_alternate_1: result = _animation_draw_alternate; break;
+	case _first_person_throw_grenade: result = _animation_throw_grenade; break;
+	case _first_person_throw_grenade_alternate: result = _animation_throw_grenade_alternate; break;
+	case _first_person_melee_first: result = _animation_melee_first; break;
+	case _first_person_melee_after_first: result = _animation_melee_after_first; break;
+	case _first_person_melee_second: result = _animation_melee_second; break;
+	case _first_person_melee_after_second: result = _animation_melee_after_second; break;
+	case _first_person_melee_third: result = _animation_melee_third; break;
+	case _first_person_melee_random_0: result = _animation_melee_random_0; break;
+	case _first_person_melee_random_1: result = _animation_melee_random_1; break;
+	case _first_person_melee_random_2: result = _animation_melee_random_2; break;
+	case _first_person_melee_random_3: result = _animation_melee_random_3; break;
+	case _first_person_lunge: result = _animation_lunge; break;
+	case _first_person_lunge_strike: result = _animation_lunge_strike; break;
+	case _first_person_airborne_lunge: result = _animation_airborne_lunge; break;
+	case _first_person_airborne_lunge_strike: result = _animation_airborne_lunge_strike; break;
 	}
 	return result;
 }
@@ -716,12 +718,12 @@ s_animation const *first_person_weapon_animation_get(long weapon_index, long ani
 					if (state.initialize(interface->animation_graph_index, NONE, true))
 					{
 						/* A string identifier stores the length in its high byte and the table index in its low sixteen bits. */
-						long weapon_type = 0x7000101;
+						long weapon_type = _string_id_current;
 						long weapon_class = weapon_type;
 
 						if (unit_is_dual_wielding(weapon->unit_index))
 						{
-							weapon_class = 0x400054b;
+							weapon_class = _animation_dual_weapon_class;
 						}
 						result = animation_find_weapon_set_entry(&state, weapon_class, weapon_type, animation_name);
 						if (result && (short)animation_first_sound_index(result) != NONE && first_sound_tag_index_out)
@@ -971,14 +973,14 @@ void first_person_weapon_play_state(long user_index, long weapon_index, long equ
 
 		switch (state)
 		{
-		case 1:
+		case _first_person_fire_0:
 			weapon->fire_hold_ticks = 4;
 			weapon->indices.recoil_velocity += 0.05f;
 			break;
-		case 20:
-		case 21:
-		case 24:
-		case 25:
+		case _first_person_draw:
+		case _first_person_offhand_draw:
+		case _first_person_remove:
+		case _first_person_offhand_remove:
 			{
 				long slot;
 
@@ -990,7 +992,7 @@ void first_person_weapon_play_state(long user_index, long weapon_index, long equ
 			break;
 		}
 		restart = weapon->sound_index != NONE && weapon->sound_animation != animation_name;
-		if (state >= 10 && state <= 12)
+		if (state >= _first_person_reload_later_stage_empty && state <= _first_person_reload_end)
 		{
 			restart = false;
 		}
@@ -1026,27 +1028,27 @@ void first_person_weapon_set_animation(long user_index, long equipped_slot_index
 		// States 5 and 6 may interrupt only rest or idle.
 		switch (animation_name)
 		{
-		case 0x5000024:
-			if (current_animation == 0x5000024)
+		case _animation_draw:
+			if (current_animation == _animation_draw)
 			{
 				animation_name = NONE;
 			}
 			break;
-		case 0x6000006:
-			if (current_animation == 0x6000006 && TEST_FIELD_BIT(definition->holds_firing_animation))
+		case _animation_fire_0:
+			if (current_animation == _animation_fire_0 && TEST_FIELD_BIT(definition->holds_firing_animation))
 			{
 				return;
 			}
 			break;
 		case 0x8000063:
 		case 0x9000062:
-			if (current_animation != 0x400000c && current_animation != 0x600005f)
+			if (current_animation != _animation_idle && current_animation != 0x600005f)
 			{
 				animation_name = NONE;
 			}
 			break;
-		case 0x1000006e:
-			if (current_animation == 0x1000006e)
+		case _animation_draw_alternate:
+			if (current_animation == _animation_draw_alternate)
 			{
 				animation_name = NONE;
 			}
@@ -1062,40 +1064,40 @@ void first_person_weapon_set_animation(long user_index, long equipped_slot_index
 		blend_time = 0.267f;
 		switch (animation_name)
 		{
-		case 0x500000a:
-		case 0xb000065:
-		case 0xc000064:
-		case 0xc000073:
-		case 0xc0005ae:
-		case 0xe000607:
-		case 0xe000608:
-		case 0xe000609:
-		case 0xe00060a:
+		case _animation_melee:
+		case _animation_first_person_reload_partial:
+		case _animation_first_person_reload_empty:
+		case _animation_melee_first:
+		case _animation_first_person_reload_first_stage:
+		case _animation_melee_random_0:
+		case _animation_melee_random_1:
+		case _animation_melee_random_2:
+		case _animation_melee_random_3:
 			blend_time = 0.1335f;
 			break;
-		case 0x5000024:
-		case 0x6000006:
-		case 0x6000007:
-		case 0x900006a:
-		case 0x900006b:
-		case 0xa000066:
-		case 0xb0005b1:
-		case 0x1000006e:
+		case _animation_draw:
+		case _animation_fire_0:
+		case _animation_fire_1:
+		case _animation_failed_shot_0:
+		case _animation_failed_shot_1:
+		case _animation_overheated:
+		case _animation_first_person_reload_end:
+		case _animation_draw_alternate:
 			blend_time = 0.0f;
 			break;
 		}
 		switch (animation_name)
 		{
-		case 0x500000a:
-		case 0x5000024:
-		case 0xc000073:
-		case 0xc000075:
-		case 0xc000077:
-		case 0xe000607:
-		case 0xe000608:
-		case 0xe000609:
-		case 0xe00060a:
-		case 0x1000006e:
+		case _animation_melee:
+		case _animation_draw:
+		case _animation_melee_first:
+		case _animation_melee_second:
+		case _animation_melee_third:
+		case _animation_melee_random_0:
+		case _animation_melee_random_1:
+		case _animation_melee_random_2:
+		case _animation_melee_random_3:
+		case _animation_draw_alternate:
 			first_person_weapon_reset_blend(user_index, equipped_slot_index);
 			break;
 		}
@@ -1106,12 +1108,12 @@ void first_person_weapon_set_animation(long user_index, long equipped_slot_index
 
 		// Dual wielding selects sound and effect events by hand with flags 0x1000 and 0x2000.
 		flags = 0x3f;
-		if (weapon_class == 0x400054b)
+		if (weapon_class == _animation_dual_weapon_class)
 		{
 			flags = equipped_slot_index ? 0x203f : 0x103f;
 		}
-		if (weapon->animation.animation_set(0x7000101, weapon_class, 0x7000001, animation_name, 0x82, flags) && restart &&
-			weapon->sound_index != NONE && weapon->sound_animation != 0xb00006d)
+		if (weapon->animation.animation_set(_string_id_current, weapon_class, _string_id_default, animation_name, 0x82, flags) && restart &&
+			weapon->sound_index != NONE && weapon->sound_animation != _animation_overheat)
 		{
 			sound_playback_fade_out(weapon->sound_index);
 			weapon->sound_index = NONE;
@@ -1134,71 +1136,71 @@ void first_person_weapon_animation_finished(long user_index, long equipped_slot_
 
 	switch (animation_name)
 	{
-	case 0x400000c:
-	case 0x500000a:
-	case 0x5000024:
+	case _animation_idle:
+	case _animation_melee:
+	case _animation_draw:
 	case 0x600005f:
 	case 0x8000063:
-	case 0x8000071:
+	case _animation_recover:
 	case 0x9000062:
-	case 0x900006a:
-	case 0x900006b:
-	case 0xb000065:
-	case 0xb0005b1:
-	case 0xb0005b2:
-	case 0xc000064:
-	case 0xc000077:
-	case 0xd000021:
-	case 0xe000607:
-	case 0xe000608:
-	case 0xe000609:
-	case 0xe00060a:
-	case 0x11000074:
-	case 0x11000076:
-	case 0x140005b3:
-		next_animation = 0x400000c;
+	case _animation_failed_shot_0:
+	case _animation_failed_shot_1:
+	case _animation_first_person_reload_partial:
+	case _animation_first_person_reload_end:
+	case _animation_lunge_strike:
+	case _animation_first_person_reload_empty:
+	case _animation_melee_third:
+	case _animation_throw_grenade:
+	case _animation_melee_random_0:
+	case _animation_melee_random_1:
+	case _animation_melee_random_2:
+	case _animation_melee_random_3:
+	case _animation_melee_after_first:
+	case _animation_melee_after_second:
+	case _animation_airborne_lunge_strike:
+		next_animation = _animation_idle;
 		break;
-	case 0x6000006:
-	case 0x6000007:
+	case _animation_fire_0:
+	case _animation_fire_1:
 		if (!TEST_FIELD_BIT(definition->holds_firing_animation) || weapon->fire_hold_ticks <= 0)
 		{
-			next_animation = 0x400000c;
+			next_animation = _animation_idle;
 		}
-		if (definition->reload_style == 3 && animation_name == 0x6000007)
+		if (definition->reload_style == 3 && animation_name == _animation_fire_1)
 		{
-			next_animation = 0xa000066;
+			next_animation = _animation_overheated;
 		}
 		break;
-	case 0x8000025:
+	case _animation_put_away:
 		weapon->animation.flags |= 1;
 		break;
-	case 0xa000066:
+	case _animation_overheated:
 		if (!unit_weapon_is_awaiting_recovery(user->unit_index, equipped_slot_index))
 		{
-			next_animation = 0x8000071;
+			next_animation = _animation_recover;
 		}
 		break;
-	case 0xa0005bb:
-		next_animation = 0xb0005b2;
+	case _animation_lunge:
+		next_animation = _animation_lunge_strike;
 		break;
-	case 0xb00006d:
-	case 0x1000006c:
-	case 0x1000006e:
-		next_animation = 0xa000066;
+	case _animation_overheat:
+	case _animation_throw_grenade_alternate:
+	case _animation_draw_alternate:
+		next_animation = _animation_overheated;
 		break;
-	case 0xc000073:
-		next_animation = 0x11000074;
+	case _animation_melee_first:
+		next_animation = _animation_melee_after_first;
 		break;
-	case 0xc000075:
-		next_animation = 0x11000076;
+	case _animation_melee_second:
+		next_animation = _animation_melee_after_second;
 		break;
-	case 0xc0005ae:
-	case 0x140005b0:
-	case 0x150005af:
-		next_animation = 0xb0005b1;
+	case _animation_first_person_reload_first_stage:
+	case _animation_first_person_reload_later_stage_partial:
+	case _animation_first_person_reload_later_stage_empty:
+		next_animation = _animation_first_person_reload_end;
 		break;
-	case 0x130005bc:
-		next_animation = 0x140005b3;
+	case _animation_airborne_lunge:
+		next_animation = _animation_airborne_lunge_strike;
 		break;
 	}
 	if (next_animation != NONE)
@@ -1339,16 +1341,16 @@ void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_i
 						weapon->idle_ticks = 0;
 						weapon->indices.recoil_weight = 0.0f;
 						weapon->indices.recoil_velocity = 0.0f;
-						first_person_weapon_set_animation(user_index, equipped_slot_index, 0x400000c, true);
+						first_person_weapon_set_animation(user_index, equipped_slot_index, _animation_idle, true);
 						weapon->sound_index = NONE;
 						weapon->sound_animation = NONE;
 						weapon->charged_overlay.clear();
 						weapon->movement_overlay.clear();
 						first_person_indices_reset(&weapon->indices);
-						state->overlay_play_for_class(&weapon->charged_overlay, 0x803f, mode, 0x7000101, 0x12000068);
-						*(c_animation_in_graph *)&weapon->indices.sway_graph_index = state->overlay_find_for_class(mode, 0x7000101, 0x8000061);
-						*(c_animation_in_graph *)&weapon->indices.ammo_graph_index = state->overlay_find_for_class(mode, 0x7000101, 0xa000069);
-						*(c_animation_in_graph *)&weapon->indices.aiming_graph_index = state->overlay_find_for_class(mode, 0x7000101, 0xe0000de);
+						state->overlay_play_for_class(&weapon->charged_overlay, 0x803f, mode, _string_id_current, 0x12000068);
+						*(c_animation_in_graph *)&weapon->indices.sway_graph_index = state->overlay_find_for_class(mode, _string_id_current, 0x8000061);
+						*(c_animation_in_graph *)&weapon->indices.ammo_graph_index = state->overlay_find_for_class(mode, _string_id_current, 0xa000069);
+						*(c_animation_in_graph *)&weapon->indices.aiming_graph_index = state->overlay_find_for_class(mode, _string_id_current, 0xe0000de);
 						if (active)
 						{
 							first_person_weapon_set_active(user_index, equipped_slot_index, true);
@@ -1563,7 +1565,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 					if (should_clear)
 					{
 						weapon->movement_overlay.clear();
-						if (!is_moving && !is_sprinting && weapon->animation.animation_name == 0x400000c)
+						if (!is_moving && !is_sprinting && weapon->animation.animation_name == _animation_idle)
 						{
 							first_person_weapon_save_orientations(user_index, equipped_slot_index, 0.267f);
 						}
@@ -1573,12 +1575,12 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 				{
 					if (is_sprinting)
 					{
-						weapon->animation.overlay_play_for_class(&weapon->movement_overlay, 0x3f, mode, 0x7000101, 0x60000d8);
+						weapon->animation.overlay_play_for_class(&weapon->movement_overlay, 0x3f, mode, _string_id_current, 0x60000d8);
 						first_person_weapon_save_orientations(user_index, equipped_slot_index, 0.1335f);
 					}
 					else if (is_moving)
 					{
-						weapon->animation.overlay_play_for_class(&weapon->movement_overlay, 0x803f, mode, 0x7000101, 0x6000060);
+						weapon->animation.overlay_play_for_class(&weapon->movement_overlay, 0x803f, mode, _string_id_current, 0x6000060);
 						first_person_weapon_save_orientations(user_index, equipped_slot_index, 0.1335f);
 					}
 				}
@@ -1586,11 +1588,11 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 				channel = &weapon->charged_overlay;
 				if (animation_channel_has_animation((s_index_pair *)channel))
 				{
-					if (weapon->animation.animation_name == 0xb000067)
+					if (weapon->animation.animation_name == _animation_first_person_charge)
 					{
 						real frame;
 
-						weapon->animation.overlay_play_for_class(&weapon->charged_overlay, 0x803f, mode, 0x7000101, 0x12000068);
+						weapon->animation.overlay_play_for_class(&weapon->charged_overlay, 0x803f, mode, _string_id_current, 0x12000068);
 						frame = (weapon_object->charge_intensity + 1.0f) * g_game_time_globals->seconds_per_tick * 2.0f +
 							weapon->charged_overlay.frame_position * (1.0f / 30.0f);
 						weapon->charged_overlay.set_frame_position((real)fmod(frame, weapon->charged_overlay.get_duration()) * 30.0f);
@@ -1614,7 +1616,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 					*(real *)&user->sway_state[0x4] == 0.0f && *(real *)&user->sway_state[0x10] == 0.0f &&
 					*(real *)&user->sway_state[0x14] == 0.0f)
 				{
-					if (weapon->animation.animation_name == 0x400000c)
+					if (weapon->animation.animation_name == _animation_idle)
 					{
 						s_first_person_weapon_globals *globals = ((s_first_person_idle_globals_view *)g_globals_tag)->player_settings;
 
@@ -1642,7 +1644,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 					weapon->idle_ticks = 0;
 					if (weapon->animation.animation_name == 0x600005f)
 					{
-						first_person_weapon_set_animation(user_index, equipped_slot_index, 0x400000c, true);
+						first_person_weapon_set_animation(user_index, equipped_slot_index, _animation_idle, true);
 					}
 				}
 				if (TEST_FLAG(weapon->flags, _first_person_weapon_active_bit))
@@ -1870,7 +1872,7 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 				// Loaded rounds select the frame. In these style 2 reloads the display moves
 				// from the current count at tick 44 to the available magazine load at tick 49.
 				if (definition->reload_style == 2 &&
-					(state->animation_name == 0xc000064 || state->animation_name == 0xb000065))
+					(state->animation_name == _animation_first_person_reload_empty || state->animation_name == _animation_first_person_reload_partial))
 				{
 					short rounds = weapon_object->loaded_round_count;
 					short loaded = weapon_object->reload_duration_ticks - weapon_object->remaining_reload_ticks;

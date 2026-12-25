@@ -2,6 +2,7 @@
 /* The state and the simple controls of an actor: its timers, its requests to lower the weapon, jump, boost or
    throw a grenade, its alert state, whether it is active, and the orders of its squad. */
 
+#include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "object_datum.h"
@@ -152,7 +153,7 @@ bool actor_request_grenade_throw(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
-	if (unit_request_simple(0x16, actor->unit_index))
+	if (unit_request_simple(_unit_request_throw_grenade, actor->unit_index))
 	{
 		actor->last_throw_time = g_game_time_globals->game_time;
 		result = true;
@@ -360,7 +361,7 @@ void actor_apply_squad_orders(long actor_index, const s_actor_options *options)
  actor_toggle_unit_cloaking(*index_reference, requests_camouflage);
  if (*((bool *)actor + 0x224) && actor->vehicle_index != NONE &&
   actor->unit_index != NONE && actor->first_command_script_index == NONE)
-  unit_request_by_type(actor->unit_index, 0x1d);
+  unit_request_by_type(actor->unit_index, _unit_request_vehicle_exit);
  if (actor->location_record_index != NONE)
   dynamic_firing_points_set_owner(*index_reference, NONE);
 }

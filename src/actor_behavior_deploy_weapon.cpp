@@ -3,6 +3,7 @@
    this, or to a point given by its command script, sets the weapon up there and takes the seat that controls
    it. */
 
+#include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "actor_shared_records.h"
@@ -307,7 +308,7 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 				{
 					s_unit_request request;
 
-					request.type = 0x35;
+					request.type = _unit_request_plant_weapon;
 					request.weapon_deployment.has_vector = state->has_facing;
 					if (state->has_facing)
 					{
@@ -342,7 +343,7 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 								s_unit_request action;
 
 								action.vehicle_entry.object_index = vehicle_index;
-								action.type = 0x1c;
+								action.type = _unit_request_vehicle_entry;
 								action.vehicle_entry.seat_index = seat_index;
 								action.vehicle_entry.skips_entry_animation = false;
 								action.vehicle_entry.forces_seat_entry = false;

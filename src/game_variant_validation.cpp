@@ -2,6 +2,7 @@
 /* Supplies game variant defaults and checks variants from saved files and network sessions.
    A failed check resets the entire variant to Slayer defaults. */
 
+#include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include <string.h>
 #include <wchar.h>
@@ -92,49 +93,49 @@ bool game_variant_validate_or_reset(s_game_variant *variant)
 	pin_value(&variant->weapon_respawn_rate, 0, 3);
 	pin_value(&variant->primary_starting_weapon, 0, 0x14);
 	pin_value(&variant->secondary_starting_weapon, 0, 0x14);
-	pin_value(&variant->engine_type, 1, 9);
+	pin_value(&variant->engine_type, _match_engine_capture_the_flag, _match_engine_assault);
 	if (variant->engine_type == original.engine_type)
 	{
 		switch (variant->engine_type)
 		{
-		case 9:
+		case _match_engine_assault:
 			pin_value(&variant->flag.bomb_arming_time, 0, 0xf);
 			pin_value(&variant->flag.bomb_fuse_time, 0, 0xf);
-		case 1:
+		case _match_engine_capture_the_flag:
 			variant->rule_flags |= 1;
 			flag_settings_verify(&variant->flag);
 			break;
-		case 2:
+		case _match_engine_slayer:
 			variant->engine_flags &= 7;
 			break;
-		case 3:
+		case _match_engine_oddball:
 			variant->ball.flags &= 7;
 			pin_value(&variant->ball.ball_count, 0, 3);
 			pin_value(&variant->ball.carrier_damage, 0, 1);
 			pin_value(&variant->ball.carrier_speed, 0, 2);
 			pin_value(&variant->ball.marker_mode, 0, 3);
 			break;
-		case 4:
+		case _match_engine_king_of_the_hill:
 			king_settings_verify(&variant->king, 0x1f, 0x7fff);
 			break;
-		case 7:
+		case _match_engine_juggernaut:
 			variant->rule_flags &= ~1;
 			king_settings_verify(&variant->king, 0x7f, 2);
 			break;
-		case 8:
+		case _match_engine_territories:
 			pin_value(&variant->territories.territory_count, 1, 8);
 			pin_value(&variant->territories.neutralization_time, 1, 0x7fff);
 			pin_value(&variant->territories.capture_time, 1, 0x7fff);
 			break;
 		default:
 			/* Types 5 and 6 are invalid. Changing the type makes the comparison below fail. */
-			variant->engine_type = 10;
+			variant->engine_type = _match_engine_invalid;
 			break;
 		}
 	}
 	if (memcmp(&original, variant, sizeof(original)) != 0)
 	{
-		variant_defaults_initialize(variant, 0);
+		variant_defaults_initialize(variant, _variant_defaults_slayer);
 		valid = false;
 	}
 	return valid;

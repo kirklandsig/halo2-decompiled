@@ -1,5 +1,7 @@
 /* The definitions of the global state that many source files share (globals.h), and of constants that
    several of them use: colors, unit vectors and transforms, angles, and the paths of maps. */
+#include "saved_game_variant_types.h"
+#include "object_kinds.h"
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
 #include "globals.h"
@@ -86,7 +88,7 @@ struct s_control_type_definition_view;
 struct s_light_fixture_type_definition_view;
 struct s_crate_type_definition_view;
 /* The definition of each object type. The position in the table is the number of the type. */
-s_object_type_definition *g_object_type_definition_table[13] =
+s_object_type_definition *g_object_type_definition_table[k_object_type_count] =
 {
 	(s_object_type_definition *)&g_object_type_biped,
 	(s_object_type_definition *)&g_object_type_vehicle,
@@ -113,20 +115,20 @@ s_multiplayer_match_state *g_multiplayer_match_state;
    the flag (1) and assault (9) share an engine, and the indices 0, 5, 6 and 10 have none. */
 class c_game_engine;
 extern c_game_engine *g_game_engine_ctf_assault, *g_kill_scoring_mode_engine, *g_ball_possession_mode_engine, *g_game_engine_hill, *g_juggernaut_game_engine, *g_territories_mode_engine;
-c_game_engine_interface *g_game_engine_table[11];
+c_game_engine_interface *g_game_engine_table[k_match_engine_table_size];
 
 struct c_engine_table_initializer
 {
 	c_engine_table_initializer()
 	{
-		g_game_engine_table[1] = (c_game_engine_interface *)g_game_engine_ctf_assault;
-		g_game_engine_table[2] = (c_game_engine_interface *)g_kill_scoring_mode_engine;
-		g_game_engine_table[3] = (c_game_engine_interface *)g_ball_possession_mode_engine;
-		g_game_engine_table[4] = (c_game_engine_interface *)g_game_engine_hill;
-		g_game_engine_table[7] = (c_game_engine_interface *)g_juggernaut_game_engine;
-		g_game_engine_table[8] = (c_game_engine_interface *)g_territories_mode_engine;
-		g_game_engine_table[9] = (c_game_engine_interface *)g_game_engine_ctf_assault;
-		g_game_engine_table[10] = NULL;
+		g_game_engine_table[_match_engine_capture_the_flag] = (c_game_engine_interface *)g_game_engine_ctf_assault;
+		g_game_engine_table[_match_engine_slayer] = (c_game_engine_interface *)g_kill_scoring_mode_engine;
+		g_game_engine_table[_match_engine_oddball] = (c_game_engine_interface *)g_ball_possession_mode_engine;
+		g_game_engine_table[_match_engine_king_of_the_hill] = (c_game_engine_interface *)g_game_engine_hill;
+		g_game_engine_table[_match_engine_juggernaut] = (c_game_engine_interface *)g_juggernaut_game_engine;
+		g_game_engine_table[_match_engine_territories] = (c_game_engine_interface *)g_territories_mode_engine;
+		g_game_engine_table[_match_engine_assault] = (c_game_engine_interface *)g_game_engine_ctf_assault;
+		g_game_engine_table[_match_engine_invalid] = NULL;
 	}
 };
 static c_engine_table_initializer initialize_engine_table;

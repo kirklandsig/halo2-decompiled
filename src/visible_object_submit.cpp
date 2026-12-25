@@ -2,6 +2,7 @@
 /* Prepares the objects that a visibility query found for drawing: their size on the screen, their fade and
    their overlays for shields and camouflage. The models of an object and of what is attached to it then go to
    the list of visible geometry. */
+#include "object_kinds.h"
 #include "object_render_setup.h"
 #include "projection_storage.h"
 #include "base_definitions.h"
@@ -313,7 +314,7 @@ void s_bit_vector_pool::submit_object_with_children(s_object_render_request *ent
             if (child_request.depth_group_type == 1)
             {
                 s_visible_object_view const *child = ((s_visible_object_header_view *)g_object_headers->data)[child_index & 0xffff].instance;
-                if (child->object_kind == 2 ? (bool)*(short *)(g_tag_instances[child->definition_index & 0xffff].bytes + 0x290) : false)
+                if (child->object_kind == _object_kind_weapon ? (bool)*(short *)(g_tag_instances[child->definition_index & 0xffff].bytes + 0x290) : false)
                 {
                     child_request.has_depth_group = false;
                     child_request.depth_group_index = 0x1f;

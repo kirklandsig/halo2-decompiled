@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 // Saved games use localized labels for file types and the built-in player profile.
 
+#include "string_handles.h"
 #include "base_definitions.h"
 #include <string.h>
 #include "saved_game_storage.h"
@@ -27,17 +28,17 @@ void saved_game_get_localized_name(long string_handle, long language, word *buff
 	switch (string_handle)
 	{
 	case 0x1b0006e8: text = saved_game_storage_get_default_profile_name(language); break;
-	case 0x1b0006e9: text = saved_game_type_get_profile_name(language); break;
-	case 0x130006ea: text = saved_game_type_get_slayer_name(language); break;
-	case 0x110006eb: text = saved_game_type_get_king_of_the_hill_name(language); break;
-	case 0x110006ec: text = saved_game_type_get_race_name(language); break;
-	case 0x140006ed: text = saved_game_type_get_oddball_name(language); break;
-	case 0x170006ee: text = saved_game_type_get_juggernaut_name(language); break;
-	case 0x170006ef: text = saved_game_type_get_headhunter_name(language); break;
-	case 0x100006f0: text = saved_game_type_get_capture_the_flag_name(language); break;
-	case 0x140006f1: text = saved_game_type_get_assault_name(language); break;
-	case 0x180006f2: text = saved_game_type_get_territories_name(language); break;
-	case 0x150006f3: text = saved_game_type_get_playlist_name(language); break;
+	case _saved_game_label_profile: text = saved_game_type_get_profile_name(language); break;
+	case _saved_game_label_slayer: text = saved_game_type_get_slayer_name(language); break;
+	case _saved_game_label_king_of_the_hill: text = saved_game_type_get_king_of_the_hill_name(language); break;
+	case _saved_game_label_race: text = saved_game_type_get_race_name(language); break;
+	case _saved_game_label_oddball: text = saved_game_type_get_oddball_name(language); break;
+	case _saved_game_label_juggernaut: text = saved_game_type_get_juggernaut_name(language); break;
+	case _saved_game_label_headhunter: text = saved_game_type_get_headhunter_name(language); break;
+	case _saved_game_label_capture_the_flag: text = saved_game_type_get_capture_the_flag_name(language); break;
+	case _saved_game_label_assault: text = saved_game_type_get_assault_name(language); break;
+	case _saved_game_label_territories: text = saved_game_type_get_territories_name(language); break;
+	case _saved_game_label_playlist: text = saved_game_type_get_playlist_name(language); break;
 	}
 	wcsncpy(buffer, text, 0xff);
 	buffer[0xff] = 0;
