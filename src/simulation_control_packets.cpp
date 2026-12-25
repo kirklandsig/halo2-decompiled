@@ -5,6 +5,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "mouse_aim.h"
 #include <string.h>
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
@@ -282,6 +283,9 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
        *(short *)(definition->barrels + trigger->barrel * 0xec + 0x34) == 1)
       {
        result->active[hand][trigger_index] = true;
+#if GAME_BUILD
+       if (shot_target_is_sent(control_unit_get(object_index)->controller, definition->barrels + trigger->barrel * 0xec))
+#endif
        result->update_relevance = true;
       }
       break;

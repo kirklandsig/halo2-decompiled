@@ -6,6 +6,7 @@
 #include "network_configuration_records.h"
 #include "globals.h"
 #include "game_engine_events.h"
+#include "mouse_aim.h"
 #include <string.h>
 
 void __stdcall simulation_event_send_excluding_player(long a, long type, long b, long c, long size, void const *data, long d);
@@ -182,6 +183,9 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
                     }
                     if (source != NONE)
                     {
+#if GAME_BUILD
+                        if (shot_target_is_sent(*(long *)(EVENT_OBJECT(source) + 0x13c), entry))
+#endif
                         simulation_aim_target_to_entity((s_object_relevance_source *)(EVENT_OBJECT(source) + 0x1c8), &data.relevance);
                         unit_get_aim_direction(source, &data.direction);
                     }

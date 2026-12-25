@@ -1619,6 +1619,7 @@ LEFT_OUT_COLUMNS = ("link", "file", "left out because", "fails the link", "where
 LEFT_OUT_TEST = "a test, by its name (*_test.*, *_test_*.*)"
 LEFT_OUT_FOLDER = "outside the link's folders (port/<folder>/ only, not deeper)"
 LEFT_OUT_COMPILE = "does not compile"
+LEFT_OUT_HEADER = "reads a header of the game's that GCC does not take"
 LEFT_OUT_LINKS = {"linux": "Linux", "windows": "Windows"}     # a row's link, as the summary writes it
 
 
@@ -1643,6 +1644,16 @@ def port_files_by_rule(used=(), root=None):
         elif rel not in inside:
             rows.append((rel, LEFT_OUT_FOLDER))
     return rows
+
+
+def left_out_unbuilt(result, compiler):
+    """The row of a port file that did not compile for Linux. It fails the
+    link, but for one that GCC refuses in a header of the game's (inline
+    assembly): GCC leaves out the game's own files for that too."""
+    where = result.get("where", "")
+    theirs = compiler == "gcc" and where.startswith("include/")
+    return ("linux", result["file"], LEFT_OUT_HEADER if theirs else LEFT_OUT_COMPILE, "no" if theirs else "yes", where,
+            result["error"], result.get("log", ""))
 
 
 def left_out_failing(rows, link=None):
@@ -13287,8 +13298,7 @@ def main():
         # fail the link unless --allow-left-out), and the ones left out by rule
         for r in port_results:
             if r["status"] != "built":
-                left_out.append(("linux", r["file"], LEFT_OUT_COMPILE, "yes", r.get("where", ""), r["error"],
-                                 r.get("log", "")))
+                left_out.append(left_out_unbuilt(r, args.compiler))
         left_out.extend(("linux", f, why, "no", "", "", "") for f, why in port_files_by_rule())
         if left_out_failing(left_out, "linux"):
             say(left_out_line(left_out, "linux", args.allow_left_out))

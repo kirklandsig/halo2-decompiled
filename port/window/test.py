@@ -70,6 +70,14 @@ neither, with nothing timed. The modes:
                keys mode's twins hold the walk key too, against the
                gamepad script's stick at the same number
   map, map-file  a map from HALO2_PORT_WINDOW_MAP and from a file
+  aim, aim-map, aim-off, aim-unknown  aiming with the mouse itself
+               (HALO2_PORT_WINDOW_MOUSE_AIM, README.md): made-up motion
+               through the library's event queue, the game's read and then
+               mouse_look.cpp on made-up records of one player
+               (window_test_aim.cpp). The angle turned is the counts' at 30
+               and 60 pictures a second, from a slow and a quick hand, zoomed
+               and not; when the view may not turn it does not; and with the
+               setting off the mouse is the right stick, as in the input mode
   beside       the keyboard's port beside a gamepad of the event-device backend
   cost         the window's own time a frame and a read, by its own account,
                and its showing's parts (the frame's copy, the drawing, the
@@ -374,6 +382,10 @@ WINDOWS_TEST = "window_test_windows.c"
 # every object of the program
 TEST_CALLS = "window_test_calls.c"
 TEST_WRAPPED = ("clock_gettime", "pthread_mutex_lock")
+# the game's side of the aim mode: made-up records under mouse_look.cpp, and
+# the one function of the game's own that it calls there (its file has others,
+# which the linker leaves out)
+TEST_AIM = ("port/window/window_test_aim.cpp", "src/player_control_view.cpp")
 # a stand-in for the host's Vulkan loader, for demo.py's word on
 # what will draw the game (demo_cards)
 TEST_VULKAN = "window_test_vulkan.c"
@@ -762,11 +774,17 @@ def build(log):
     p = run(game_cxx(probe) + ["-Iport/runtime", "-c", "port/window/window_test.cpp", "-o", str(test_obj)], log)
     if p.returncode != 0:
         problems.append("window_test.cpp did not compile: %s" % p.stderr.strip()[-1500:])
+    aim_objs = []
+    for src in TEST_AIM:
+        aim_objs.append(str(OUT / "obj" / (os.path.basename(src) + ".o")))
+        p = run(game_cxx(probe) + ["-ffunction-sections", "-c", src, "-o", aim_objs[-1]], log)
+        if p.returncode != 0:
+            problems.append("%s did not compile: %s" % (src, p.stderr.strip()[-1500:]))
     exe = OUT / "window_test"
     if not problems:
         wrap = ["-Wl,--wrap=" + name for name in TEST_WRAPPED]
-        p = run(LINK + wrap + [str(test_obj), str(calls_obj)] + window_objs + objs + ["-lpthread", "-ldl", "-o",
-                                                                                       str(exe)], log)
+        p = run(LINK + wrap + ["-Wl,--gc-sections", str(test_obj), str(calls_obj)] + aim_objs + window_objs + objs +
+                ["-lm", "-lpthread", "-ldl", "-o", str(exe)], log)
         if p.returncode != 0:
             problems.append("the test did not link: %s" % p.stderr.strip()[-1500:])
     return exe, window_objs, problems, probe
@@ -4422,6 +4440,20 @@ def main():
                            "map: a word with no colon is reported once, with a pair of the default map to go by"))
             checks.append(("PASS" if any('map "test map" (6 bindings)' in line for line in lines) else "FAIL", "map",
                            "map: the opening line names the map that rules and its six bindings"))
+            # aiming with the mouse itself: asked for, by the player's own
+            # measure and map, not asked for, and a word that is neither
+            aims = dict(driver("offscreen"), HALO2_PORT_WINDOW_MOUSE_AIM="1")
+            for label, words, extra in (("aim", ["aim", "1"], aims),
+                                        ("aim-map", ["aim-map"], dict(aims, HALO2_PORT_WINDOW_MOUSE="2.5",
+                                                                      HALO2_PORT_WINDOW_MAP="keyboard,round,"
+                                                                      "rightx:mousex,righty:mousey~,")),
+                                        ("aim-off", ["aim", "0"], driver("offscreen")),
+                                        ("aim-unknown", ["aim", "0"], dict(aims, HALO2_PORT_WINDOW_MOUSE_AIM="yes"))):
+                c, out, err = run_mode(exe, label, words, extra, log)
+                checks += [(state, part, "%s: %s" % (label, what)) for state, part, what in c]
+                said = sum("HALO2_PORT_WINDOW_MOUSE_AIM is not 0 or 1" in line for line in window_lines(err))
+                checks.append(("PASS" if said == (label == "aim-unknown") else "FAIL", "aim",
+                               "%s: only a word that is neither 0 nor 1 gets a line (%d)" % (label, said)))
             map_file = OUT / "keyboard-map.txt"
             map_file.write_text(MAP_FILE_LINES)
             # the library named by a long path (a link to the host's own
@@ -4675,7 +4707,7 @@ def main():
                         print(line[5:])
         else:
             skipped = ["no window library on this host: no-display", "frames", "input", "late-input", "script",
-                       "script-first", "script-missing", "keys", "keys-missing", "walk", "map", "map-file",
+                       "script-first", "script-missing", "keys", "keys-missing", "walk", "map", "map-file", "aim",
                        "beside",
                        "cost", "events", "identical", "rate", "summary", "resize", "fullscreen", "renderer", "filter", "vsync",
                        "title", "scale", "close", "quit", "close-handler", "quit-handler", "answer",

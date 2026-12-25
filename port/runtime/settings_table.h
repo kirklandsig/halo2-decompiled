@@ -13,7 +13,8 @@
    card, sound device, gamepad and network, the mouse, the keys and the log. The port
    shows and plays the game as the console did, so what changes its picture, its sound or
    its play is no setting of a player's. Where a test needs it, it is a variable
-   of the environment, under GROUP_VARIABLES.
+   of the environment, under GROUP_VARIABLES. Aiming with the mouse itself is
+   one all the same, off until a player asks for it: the console had no mouse.
 
    To add one, add its line here, run settings_test.py --write, and read it in
    the code with port_setting (host_settings.h).
@@ -92,6 +93,8 @@ SETTING("PORT_ONLINE_BROADCAST", "addresses", "")
 GROUP("The mouse, the keys and the gamepads", "window, runtime")
 ROW("the mouse's speed, 0 to 100: a higher number turns faster. The look sensitivity in the game's own menu counts on top")
 SETTING("HALO2_PORT_WINDOW_MOUSE", "0.0..100.0", "1")
+ROW("`1`: the mouse aims by itself, by an angle for each step of its motion: 20 steps are one degree at a mouse's speed of 1, and the look sensitivity in the game's menu does not count. The game then gives no help with the aim. `0`: the mouse stands for the right stick")
+SETTING("HALO2_PORT_WINDOW_MOUSE_AIM", "0|1", "0")
 ROW("the key for full screen, beside Alt+Enter (`none`: no key)")
 SETTING("HALO2_PORT_WINDOW_FULLSCREEN_KEY", "*", "f11")
 ROW("your own keys, as a line (`window/README.md` has its form) or as a file of such lines")

@@ -6296,6 +6296,11 @@ def check_leftout(link, out):
         fails.append("port_files_by_rule: %s (expected %s)" % (sorted(got.items()), sorted(want.items())))
     if "port/a/b/deep.c" in dict(link.port_files_by_rule(["port/a/b/deep.c"], root=ldir)):
         fails.append("port_files_by_rule: a file the link takes anyway (used) is listed")
+    # a file that does not compile: only GCC, and only in a header of the game's, lets the link go on
+    for compiler, where, fails_link in (("clang", "include/a.h:1", "yes"), ("gcc", "include/a.h:1", "no"), ("gcc", "port/a/in.cpp:1", "yes")):
+        row = link.left_out_unbuilt({"file": "port/a/in.cpp", "where": where, "error": "expected '('"}, compiler)
+        if row[3] != fails_link:
+            fails.append("left_out_unbuilt: %s at %s: %r" % (compiler, where, row))
     # 2. the rows' words and the list
     rows = [("windows", "port/a/in_test.c", link.LEFT_OUT_TEST, "no", "", "", ""),
             ("windows", "port/a/in.c", link.LEFT_OUT_COMPILE + " for Windows", "yes", "port/a/in.c:12",
