@@ -33,6 +33,7 @@ work](#first-steps-for-work) and all that follows it.
 | Sound and music | stereo or six speakers. The music needs a decoder your system has or can install |
 | Keyboard and mouse | they stand for a gamepad, so every control works |
 | Linux and Windows | both programs come from the same source and are made on Linux |
+| [Mac](macos/README.md) | Apple Silicon, built on a Mac. The first level has been played on one, with sound and a gamepad; no network play yet |
 | [Android](android/README.md) | 64-bit ARM, touch or gamepads. Build with `--decoder` for music and films. Still to try on a phone |
 | The online service | not there: nobody signs in, no matchmaking, no friends |
 | The game's films | play with sound when `bink` is beside `maps` and the decoder is available. Linux uses the system's decoder. On Windows include it when building the folder (below). Otherwise the game skips the films |
@@ -594,7 +595,8 @@ The game's source relies on these. clang with Microsoft's layout and the flags a
 The [ARM build](compat/README.md#another-processor-arm) keeps Microsoft's layout for member
 pointers and session states. In an emulator the game runs on ARM Linux, 32-bit and
 [64-bit with four-byte addresses](compat/not_x86/README.md), from the menus into the first level.
-A Mac with Apple Silicon has a start of its own in [macos](macos/README.md); the whole game is not in it yet.
+On a Mac with Apple Silicon the [same build](macos/README.md) keeps the game's addresses in a window of
+their own above 4 GB.
 
 ## `__assume(0)`: places the game says it never reaches
 

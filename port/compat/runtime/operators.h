@@ -96,7 +96,6 @@ static int port_heap_forget(const void *block)
 	return 1;
 }
 
-/* Check ownership without releasing the block. */
 #ifdef __APPLE__
 /* the game hands back 4 bytes of an address in the window; the table has the whole (port/macos) */
 #include "../../macos/pass/guest_bias.h"
@@ -107,6 +106,7 @@ static int port_heap_forget(const void *block)
 #define PORT_HEAP_WHOLE(block) ((void *)(block))
 #endif
 
+/* Check ownership without releasing the block. */
 int port_operator_new_owns(const void *block)
 {
 	int owns;

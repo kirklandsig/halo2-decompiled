@@ -252,8 +252,9 @@ So the work runs in stages:
    through Vulkan or the processor, sound, music, films, gamepads, saves,
    split screen and system link. Testers play it on their own PCs
    ([#2316](https://github.com/kirklandsig/halo2-decompiled/issues/2316)), and
-   what they find is mended here. ARM processors, and with them Android, come
-   after Windows and Linux.
+   what they find is mended here. It also runs on Macs with Apple Silicon, by
+   [Scarlet-Noble](https://github.com/Scarlet-Noble), and there is a first
+   app for Android; both are new.
 
 ## Build and check
 
@@ -387,7 +388,7 @@ and are listed after it.
 | [@ccgman123](https://github.com/ccgman123) | 36 | matches, careful near-miss notes, permuter and search tools |
 | [@marioag0412](https://github.com/marioag0412) | 33 | matches and score cuts across the game, render-state analysis |
 | [@Roasted-Codes](https://github.com/Roasted-Codes) | 31 | Havok, sign-in and session code, the whole-game build |
-| [Scarlet-Noble](https://github.com/Scarlet-Noble) | 17 | the whole-game build's classes and globals, tools, the port on a Mac |
+| [Scarlet-Noble](https://github.com/Scarlet-Noble) | 18 | the port for Macs, the whole-game build's classes and globals, tools |
 | [@alosec](https://github.com/alosec) | 16 | behaviour fixes checked against retail, a macOS port |
 | [@averycpawelek](https://github.com/averycpawelek) | 16 | Havok, unit code |
 | [@BrassMonkey71](https://github.com/BrassMonkey71) | 16 | unit, biped and AI code |
@@ -524,8 +525,10 @@ maintainers' lanes.
 - [slickwarren](https://github.com/slickwarren): the match of 0x1995a0, one of
   the last hard functions, reached by also rebuilding the two library functions
   it calls (0x2cb510 and 0x2cbbf0), after notes on what still differed in it.
-- [Scarlet-Noble](https://github.com/Scarlet-Noble): notes on what still
-  differs in 0x185be0, and for the whole-game build retail's virtual tables
+- [Scarlet-Noble](https://github.com/Scarlet-Noble): the whole port to Macs
+  with Apple Silicon, from the compiler passes that give the game's four-byte
+  addresses a place there to an app that a player double-clicks (#2357, #2358,
+  #2375). Before that, notes on what still differs in 0x185be0, and for the whole-game build retail's virtual tables
   for the game engine event (#1983), `c_helper_b` (#1986) and the juggernaut
   engine (#1985), and the actor behaviour handler objects at retail's
   addresses (#1988); the postgame results object as one object in both
@@ -537,8 +540,7 @@ maintainers' lanes.
   object's address fields disagree with retail, keeping same-named symbols
   apart (`tools/address_fields.py`, #2114 and #2115). More recently, the
   order in which 0x1d5120 sets up a call, as retail has it (#2221), and notes
-  on the spellings tried in 0x22c0d0 (#2220). And the first steps of this
-  repository's own port to a Mac with Apple Silicon (#2357, #2358).
+  on the spellings tried in 0x22c0d0 (#2220).
 - [DigitalEpidemic](https://github.com/DigitalEpidemic): the matches of
   0xa5a60 (#1995), the last unmatched function in its file, and 0x2bcd0
   (#2063, with 0x25dc0 moved unchanged into its own file built with `/Ob1`,
