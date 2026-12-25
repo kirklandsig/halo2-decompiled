@@ -373,7 +373,7 @@ another subject costs nothing.
 | commands | `commands.h` (the buffer being recorded, waits), `submissions.h`, `queries.h` |
 | targets | `target_images.h`, `clears.h`, `channel_clear.h`, `reads.h`, `window_frames.h`, `check.h` |
 | targets over one memory | `carried_ranges.h`, `shared_memory.h`, `memory_access.h`, `handed_on.h` |
-| textures | `texture_memory.h`, `texel_formats.h`, `textures.h`; from targets: `card_words.h`, `target_copies.h`, `pixel_order.h`, `target_textures.h` |
+| textures | `texture_memory.h`, `texel_formats.h`, `compared_pages.h`, `textures.h`; from targets: `card_words.h`, `target_copies.h`, `pixel_order.h`, `target_textures.h` |
 | shaders and pipelines | `flat_shaders.h`, `shaders.h`, `make_pipeline.h`, `driver_code.h`, `pipelines.h` |
 | made ahead | `shapes_ahead.h`, `level_shapes.h` |
 | a draw | `draw_rings.h`, `draw_states.h`, `draw_sets.h`, `corners.h`, `like_draws.h`, `pixel_draw.h`; in the lighter way `light_reads.h`, `light_corners.h` |
@@ -746,6 +746,7 @@ Unset, these suit the computer the game runs on.
 | `HALO2_PORT_VULKAN_TEXTURE_BLOCKS` | the megabytes of a block of textures, 1 to 64 (unset 32; `0`, where the processor draws, a piece for each) |
 | `HALO2_PORT_VULKAN_ADDRESSES` | the megabytes of the program's 4 GB of addresses that shaders made ahead leave free on a card (unset 512); `0`: not looked at |
 | `HALO2_PORT_VULKAN_CARD_WRITES` | `0`: the corners in the PC's memory |
+| `HALO2_PORT_BUSY_PAGES` | `0`: a busy test looks through every texture |
 | `HALO2_PORT_VULKAN_WAIT`, `HALO2_PORT_VULKAN_AGAIN` | the seconds a wait for the card may take (unset 20; 120 where the processor draws; `0`: no end); the second, `0`: a lost card is not opened again |
 
 ### Long runs and measuring

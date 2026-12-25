@@ -180,6 +180,15 @@ static size_t port_vk_texture_spans(struct port_sampler const *s, DWORD levels, 
 	return op == 1 ? 0 : at;
 }
 
+/* a texture's kept copy found the memory's bytes in this epoch: its epoch, and its pages' bits */
+static void port_vk_texture_compared(struct port_vulkan_texture *texture)
+{
+	texture->compared_epoch = port_memory_epoch;
+	port_vk_pages_compared(texture->kept_low, (size_t)(texture->kept_high - texture->kept_low));
+	if (texture->palette)
+		port_vk_pages_compared(texture->palette, 256 * sizeof(DWORD));
+}
+
 /* a texture just filled keeps a copy of its bytes for the next draw's compare; with no room for one
    it is filled again at its next draw */
 static void port_vk_texture_keep(struct port_vulkan_texture *texture, struct port_sampler const *s, DWORD levels,
@@ -207,7 +216,7 @@ static void port_vk_texture_keep(struct port_vulkan_texture *texture, struct por
 	if (texture->kept)
 		port_vk_texture_spans(s, levels, hashed, texture->kept, 2);
 	/* the copy is the memory's bytes in this epoch */
-	texture->compared_epoch = port_memory_epoch;
+	port_vk_texture_compared(texture);
 }
 
 /* the copies back to the memory that a texture read of a render target's memory and a clear of some
@@ -369,7 +378,7 @@ static int port_vk_texture_unchanged(struct port_vulkan_texture *texture, struct
 	port_vk_compare_count[0]++;
 	port_vk_memory_compares[0]++;
 	if (same)
-		texture->compared_epoch = port_memory_epoch;
+		port_vk_texture_compared(texture);
 	else
 		port_vk_compare_count[1]++;
 	return same;

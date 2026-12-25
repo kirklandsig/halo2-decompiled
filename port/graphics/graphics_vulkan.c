@@ -641,6 +641,7 @@ char const *port_vulkan_device_name(void)
 #include "vulkan/pixel_order.h"
 #include "vulkan/target_textures.h"
 #include "vulkan/texel_formats.h"
+#include "vulkan/compared_pages.h"
 #include "vulkan/textures.h"
 #include "vulkan/draw_states.h"
 #include "vulkan/shapes_ahead.h"

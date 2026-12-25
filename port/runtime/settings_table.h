@@ -284,6 +284,8 @@ ROW("`1`: a lighter way of shading for small graphics chips, whose pixels may li
 SETTING("HALO2_PORT_VULKAN_LIGHT", "0|1", "")
 ROW("`0`: the triangles' corners stay in the PC's memory, also where the card has room the processor can write to")
 SETTING("HALO2_PORT_VULKAN_CARD_WRITES", "0|1", "1")
+ROW("`0`: each of the game's busy tests looks through every kept texture; `1`: only when one may lie in the memory asked about")
+SETTING("HALO2_PORT_BUSY_PAGES", "0|1", "1")
 
 GROUP_VARIABLES("Finding a fault: the vertices, both ways. All on; none changes a pixel", "graphics")
 ROW("a vertex program decoded once (`check`), run as machine code (`check`), its indexed constants in that code")
