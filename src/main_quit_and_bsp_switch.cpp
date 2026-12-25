@@ -23,17 +23,26 @@
 #include "window_manager.h"
 #include "game_loop.h"
 
+enum
+{
+	k_local_player_count = 4,
+	k_hud_message_buffer_length = 256,
+	k_saved_game_batch_size = 8,
+	_main_menu_reason_default = 0,
+	_main_menu_reason_host_lobby = 3
+};
+
 // The first local campaign player gets the same message when a BSP switch finishes or is
 // cancelled. Even a failed switch queues the message before recovery tries the main menu.
 // @retail 0x12bd40
 void main_perform_change_bsp(void)
 {
 	bool succeeded = structure_change(main_globals.requested_bsp_index, true);
-	if (g_current_game->game_type == 1)
+	if (g_current_game->game_type == _game_state_campaign)
 	{
 		hud_messages_clear_all();
 		long first_player = NONE;
-		for (long slot_index = 0; slot_index < 4; slot_index++)
+		for (long slot_index = 0; slot_index < k_local_player_count; slot_index++)
 		{
 			if (g_local_player_assignments->entries[slot_index] != NONE)
 			{
@@ -41,7 +50,7 @@ void main_perform_change_bsp(void)
 				break;
 			}
 		}
-		word text[256];
+		word text[k_hud_message_buffer_length];
 		text[0] = 0;
 		if (g_hud_tag_settings && g_hud_tag_settings->string_list != NONE)
 			localized_text_copy(g_hud_tag_settings->string_list, 0xf0006a3, text);
@@ -66,7 +75,7 @@ extern dword g_window_manager_time_ms;
 struct s_quit_save_slots
 {
 	dword start_time;
-	long requests[8];
+	long requests[k_saved_game_batch_size];
 };
 
 // If the interface heap is full, closing old screens gives the allocation one more chance.
@@ -87,7 +96,7 @@ static inline void *loop_allocate_with_retry(long size)
 static inline s_quit_save_slots *quit_save_slots_construct(s_quit_save_slots *object)
 {
 	object->start_time = g_window_manager_time_ms;
-	for (long index = 0; index < 8; index++)
+	for (long index = 0; index < k_saved_game_batch_size; index++)
 		memset(&object->requests[index], 0, sizeof(long));
 	return object;
 }
@@ -100,10 +109,10 @@ void main_perform_quit(void)
 	void *storage = loop_allocate_with_retry(sizeof(s_quit_save_slots));
 	s_quit_save_slots *saves = storage ? quit_save_slots_construct((s_quit_save_slots *)storage) : NULL;
 	// The limits on inlining keep these calls separate to match the original's code.
-	if (g_current_game->game_type == 1 && !g_current_game->is_cooperative)
+	if (g_current_game->game_type == _game_state_campaign && !g_current_game->is_cooperative)
 	{
 		#pragma inline_depth(0)
-		game_state_save_to_profile((s_saved_game_read *)saved_game_request_allocate((c_saved_game_request_group *)saves, false));
+		game_state_save_to_profile((s_saved_game_read *)saved_game_request_allocate((c_saved_game_request_group *)saves, _storage_request_campaign));
 		#pragma inline_depth()
 	}
 	#pragma inline_depth(0)
@@ -117,8 +126,8 @@ void main_perform_quit(void)
 	#pragma inline_depth(0)
 	parameters.user_flags = player_slots_signed_in_mask();
 	#pragma inline_depth()
-	parameters.channel = 1;
-	parameters.window_slot = 4;
+	parameters.channel = _window_channel_dialog;
+	parameters.window_slot = k_window_channel_shared_window;
 	memset(parameters.id, 0xff, sizeof(parameters.id));
 	parameters.load = progress_screen_load;
 	#pragma inline_depth(0)
@@ -130,17 +139,17 @@ void main_perform_quit(void)
 	*(long *)(screen + 0x61c) = (long)saved_game_batch_on_poll;
 	*(long *)(screen + 0x620) = (long)saved_game_batch_on_cleanup;
 	g_session_lobby_state.leave_was_chosen = true;
-	// Reason 3 takes a cooperative campaign back to the lobby.
+	// A cooperative campaign returns to a hosted lobby instead of the main menu.
 	if (game_is_cooperative())
 	{
 		#pragma inline_depth(0)
-		main_menu_request(3);
+		main_menu_request(_main_menu_reason_host_lobby);
 		#pragma inline_depth()
 	}
 	else
 	{
 		#pragma inline_depth(0)
-		main_menu_request(0);
+		main_menu_request(_main_menu_reason_default);
 		#pragma inline_depth()
 	}
 	main_globals.quit_game = false;

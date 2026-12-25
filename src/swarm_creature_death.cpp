@@ -14,17 +14,6 @@ struct s_swarm_creature_owners
 	long swarm_index;
 };
 
-struct s_swarm_loss_history
-{
-	byte field_0[0x14];
-	short creature_count;
-	byte field_16[6];
-	short recent_death_count;
-	byte field_1e[2];
-	long last_death_time;
-	byte field_24[0x10];
-};
-
 // Counts a loss toward scattering and reports damage of 1 divided by the swarm size to its actor.
 // For an attacking unit, damage type 9 skips the gunner. Otherwise the gunner takes priority over
 // the driver, with the unit itself as the fallback.
@@ -37,7 +26,7 @@ void swarm_on_creature_death(long object_index, word damage_type, long attacker_
 	s_swarm_creature_owners *owners = object->unit_flags ? NULL : (s_swarm_creature_owners *)((byte *)object + object->ai_offset);
 	if (owners && owners->actor_index != NONE && owners->swarm_index != NONE)
 	{
-		s_swarm_loss_history *swarm = (s_swarm_loss_history *)swarm_get(owners->swarm_index);
+		s_swarm *swarm = swarm_get(owners->swarm_index);
 		long source_index = ai_resolve_damage_source(attacker_index, *damage_type_reference != 9);
 		swarm->recent_death_count++;
 		swarm->last_death_time = g_game_time_globals->game_time;

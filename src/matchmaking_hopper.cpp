@@ -6,6 +6,15 @@
 #include "base_definitions.h"
 #include "matchmaking_hopper.h"
 
+enum
+{
+	_matchmaking_hopper_map_status_unchecked = 0,
+	k_matchmaking_hopper_map_status_count = 4,
+	k_matchmaking_hopper_maximum_identifier = 100,
+	k_matchmaking_hopper_maximum_rating = k_matchmaking_hopper_rating_count - 1,
+	k_matchmaking_start_delay_disallowed = 0x7fffffff
+};
+
 /* matchmaking_hopper_is_valid runs this check before the one for the hopper type.
    Every rating must be able to match itself, and no rating can exceed 127. */
 // @retail 0x193560
@@ -19,10 +28,11 @@ bool matchmaking_hopper_verify_common(s_matchmaking_hopper *hopper)
 		hopper->type == _matchmaking_hopper_type_teams_party_limits ||
 		hopper->type == _matchmaking_hopper_type_teams ||
 		hopper->type == _matchmaking_hopper_type_teams_party_of_team) &&
-		hopper->map_status >= 0 && hopper->map_status < 4 && hopper->identifier > 0 && hopper->identifier <= 100;
+		hopper->map_status >= _matchmaking_hopper_map_status_unchecked && hopper->map_status < k_matchmaking_hopper_map_status_count &&
+		hopper->identifier > 0 && hopper->identifier <= k_matchmaking_hopper_maximum_identifier;
 	for (rating = 0; rating < k_matchmaking_hopper_rating_count; rating++)
 	{
-		valid = valid && hopper->highest_matched_rating[rating] >= (long)rating && hopper->highest_matched_rating[rating] <= 127;
+		valid = valid && hopper->highest_matched_rating[rating] >= (long)rating && hopper->highest_matched_rating[rating] <= k_matchmaking_hopper_maximum_rating;
 	}
 	return valid;
 }
@@ -126,7 +136,7 @@ void matchmaking_hopper_build_player_start_delays(long longest_delay, long minim
 		long start_delay;
 
 		if (player_count < minimum_count || player_count > maximum_count)
-			start_delay = 0x7fffffff;
+			start_delay = k_matchmaking_start_delay_disallowed;
 		else if (player_count == maximum_count)
 			start_delay = 0;
 		else
@@ -148,7 +158,7 @@ void matchmaking_hopper_build_team_start_delays(long *start_delays, long team_co
 		long start_delay;
 
 		if (player_count < minimum_count || player_count > maximum_count)
-			start_delay = 0x7fffffff;
+			start_delay = k_matchmaking_start_delay_disallowed;
 		else if (player_count == maximum_count)
 			start_delay = 0;
 		else

@@ -7,6 +7,11 @@
 #include "swarm_perception.h"
 #include "actor_unit_management.h"
 
+#define k_swarm_creature_attached_flag 1
+#define k_maximum_real 3.4028234663852886e+38f
+#define k_swarm_attached_distance_squared_scale 2.25f
+#define k_swarm_tracked_distance_squared_scale 0.36000001430511475f
+
 // The swarm data of a creature. swarm.h has it as s_object_ai_data. Bit 0x1 of the flags is set while the
 // creature has a parent.
 struct s_swarm_perception_member
@@ -58,7 +63,7 @@ bool swarm_sample_nearest_creature(long swarm_handle, point3f const *point, s_ac
 {
 	s_ai_object_iterator iterator;
 	s_swarm *volatile swarm = swarm_get(swarm_handle);
-	real nearest_distance_squared = 3.4028234663852886e+38f;
+	real nearest_distance_squared = k_maximum_real;
 	bool result = false;
 	iterator.next_index = swarm_get(swarm_handle)->first_creature_index;
 	dword nearest_index = NONE;
@@ -104,16 +109,16 @@ long swarm_choose_tracked_creature(long swarm_handle, s_swarm_observer_context c
 	long chosen_index = NONE;
 	s_ai_object_iterator iterator;
 	iterator.next_index = swarm_get(swarm_handle)->first_creature_index;
-	real chosen_distance_squared = 3.4028234663852886e+38f;
+	real chosen_distance_squared = k_maximum_real;
 	s_handler_object_view *object;
 	while ((object = swarm_perception_iterator_next(&iterator)) != NULL)
 	{
 		s_swarm_perception_member *member = swarm_get_perception_member(object);
 		real distance_squared = swarm_target_distance_squared(&observer->position, &member->position);
-		if (member->attachment_flags & 1)
-			distance_squared *= 2.25f;
+		if (member->attachment_flags & k_swarm_creature_attached_flag)
+			distance_squared *= k_swarm_attached_distance_squared_scale;
 		else if (iterator.index == tracked_index)
-			distance_squared *= 0.36000001430511475f;
+			distance_squared *= k_swarm_tracked_distance_squared_scale;
 		if (chosen_distance_squared > distance_squared)
 		{
 			chosen_distance_squared = distance_squared;

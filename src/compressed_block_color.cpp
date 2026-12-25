@@ -7,12 +7,12 @@
 void s3tc_expand_rgb565(const word *rgb, S3TC_COLOR *out)
 {
 	S3TC_COLOR color;
-	word w = *rgb;
-	color.b = (byte)w;
-	w >>= 5;
-	color.g = (byte)w;
-	w >>= 6;
-	color.r = (byte)w;
+	word packed = *rgb;
+	color.b = (byte)packed;
+	packed >>= 5;
+	color.g = (byte)packed;
+	packed >>= 6;
+	color.r = (byte)packed;
 	color.b <<= 3;
 	color.g <<= 2;
 	color.r <<= 3;

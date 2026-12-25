@@ -39,6 +39,116 @@
 #include "camera_modes.h"
 #include "vector_basis_and_quaternion.h"
 
+enum
+{
+	k_behavior_type_mask_words = 5,
+	k_actor_behavior_request_limit = 3,
+	k_actor_behavior_class_count = 0x14,
+	k_behavior_child_node_pool_size = 0x898,
+	k_behavior_group_child_limit = 50,
+	k_behavior_stack_depth = 4,
+	k_actor_behavior_timer_count = 14,
+	_behavior_timer_group_start_tick = -2
+};
+
+enum
+{
+	_behavior_handler_trigger = 0,
+	_behavior_handler_group = 1,
+	_behavior_handler_action = 2
+};
+
+enum
+{
+	_slot_state_running = 0,
+	_slot_state_stopped = 1,
+	_slot_state_failed = 2
+};
+
+enum
+{
+	_insertion_first = 0,
+	_insertion_before = 1,
+	_insertion_replace = 2,
+	_insertion_after = 3,
+	_insertion_last = 4
+};
+
+enum
+{
+	_linked_request_before = 0,
+	_linked_request_replace = 1,
+	_linked_request_after = 2
+};
+
+enum
+{
+	_behavior_priority_none = 0,
+	_behavior_priority_minimum = 1,
+	_behavior_priority_high = 3
+};
+
+enum
+{
+	_behavior_command_script = 0x4,
+	_behavior_hold_position = 0x5,
+	_behavior_cover_wait = 0xa,
+	_behavior_combat_group = 0xe,
+	_behavior_joint_search = 0x1b,
+	_behavior_standby = 0x6a,
+	_behavior_point_circuit = 0x6c,
+	_behavior_swarm_root = 0x72,
+	_behavior_release_creature = 0x77,
+	_behavior_group_assault = 0x78,
+	_behavior_taunt = 0x79,
+	_behavior_choose_weapon = 0x7b,
+	_behavior_vehicle_melee = 0x7c,
+	_behavior_hold_formation = 0x7e,
+	_behavior_provoke_ally = 0x7f,
+	_behavior_deploy_weapon = 0x82
+};
+
+enum
+{
+	_biped_physics_walking = 1,
+	_weapon_tracking_lock_on = 1,
+	_weapon_tracking_homing = 2,
+	_simulation_distributed_client = 4,
+	_simulation_distributed_authority = 5,
+	k_target_marker_limit = 2,
+	k_aim_assist_candidate_limit = 64,
+	k_maximum_clusters = 0x200,
+	k_maximum_objects = 0x800,
+	k_object_partition_colliding_mask = 1
+};
+
+#define k_object_header_pending_deletion_flag 0x10
+#define k_object_visibility_hidden_flag 1
+#define k_object_motion_physics_disabled_flag 1
+#define k_object_attached_part_bit 26
+#define k_unit_uses_player_aim_assist_scale_bit 19
+#define k_unit_no_aim_assist_bit 21
+#define k_vehicle_aim_assist_without_team_bit 21
+#define k_weapon_aim_assist_requires_zoom_bit 5
+#define k_aim_limits_tracking_lock_on_flag 8
+#define k_aim_limits_tracking_homing_flag 0x10
+#define k_aim_limits_ready_to_lock_on_flag 0x20
+#define k_candidate_can_lock_on_flag 1
+#define k_candidate_can_home_flag 2
+#define k_biped_allows_lock 1
+#define k_biped_homing_mask 6
+#define k_marker_allows_lock 1
+#define k_marker_homing_mask 0x12
+#define k_aim_target_has_point_flag 2
+#define k_behavior_state_on_foot_shift 0
+#define k_behavior_state_driver_shift 1
+#define k_behavior_state_passenger_shift 2
+#define k_behavior_state_movement_bit_shift 10
+#define k_minimum_aim_capsule_radius 0.0001f
+#define k_minimum_aim_planar_distance_squared 0.0001f
+#define k_untrackable_score_penalty 0.5f
+#define k_shot_view_ray_length 128.0f
+
 /* Records of the game, with only the fields that this file uses. */
 
 struct s_object_view
@@ -92,7 +202,7 @@ struct s_definition_view
 struct s_type_mask_definition
 {
 	byte unknown00[0x38];
-	dword enabled_types[5];
+	dword enabled_types[k_behavior_type_mask_words];
 };
 
 /* The comparison uses these fields of an aiming candidate (s_sort_candidate_view). */
@@ -114,18 +224,18 @@ struct s_sort_element
 
 /* The behaviors requested for each group in this decision step: up to three rows with one entry for each
    group, how many of them a group has, and one bit for each group that has any. */
-s_candidate_table g_actor_behavior_requests[3];
+s_candidate_table g_actor_behavior_requests[k_actor_behavior_request_limit];
 byte g_actor_behavior_request_counts[0x84];
-dword g_actor_behavior_requested_groups[5];
+dword g_actor_behavior_requested_groups[k_behavior_type_mask_words];
 s_sort_globals *g_aim_assist_sort_settings;
 s_flag_bits g_actor_behavior_default_types;
 
-#define ACTION_ID_VALID(id) ((id) >= 0 && (id) < 0x83)
+#define ACTION_ID_VALID(id) ((id) >= 0 && (id) < k_slot_type_count)
 
 /* Each bit allows the deciding actor to use one behavior type. */
-PRIVATE __forceinline bool action_type_bit_set(short id)
+PRIVATE __forceinline bool action_type_bit_set(short behavior_type)
 {
-	return (g_actor_behavior_allowed_types[id >> 5] & (1 << (id & 0x1f))) != 0;
+	return (g_actor_behavior_allowed_types[behavior_type >> 5] & (1 << (behavior_type & 0x1f))) != 0;
 }
 
 /* Whether a behavior may run now: it has not been refused in this decision step, its handler allows the
@@ -140,7 +250,7 @@ bool aim_assist_object_can_be_target(long object_index)
 	s_object_header *header = (s_object_header *)(g_object_headers->data + (object_index & 0xffff) * sizeof(s_object_header));
 	s_object_view *object = header->object;
 
-	if (((1 << header->type) & (k_object_unit_mask | k_object_machine_flag)) && !(header->flags & 0x10) && !(object->visibility_flags & 1))
+	if (((1 << header->type) & (k_object_unit_mask | k_object_machine_flag)) && !(header->flags & k_object_header_pending_deletion_flag) && !(object->visibility_flags & k_object_visibility_hidden_flag))
 	{
 		if (!((1 << header->type) & k_object_unit_mask) || 1.0f > object->camouflage_strength)
 			return true;
@@ -148,7 +258,7 @@ bool aim_assist_object_can_be_target(long object_index)
 	return false;
 }
 
-void capsule_find_point_nearest_line(vector3f const *b, vector3f const *a, point3f *out, point3f const *c, point3f const *p, real radius);
+void capsule_find_point_nearest_line(vector3f const *capsule_axis, vector3f const *line_direction, point3f *out, point3f const *line_origin, point3f const *capsule_origin, real radius);
 
 /* Finds the point in the biped's aim capsule nearest the line from origin along direction.
    Returns false if the radius is at most 0.0001. */
@@ -160,7 +270,7 @@ bool aim_assist_get_biped_point(long object_index, point3f const *origin, vector
 	real radius;
 	bool result = false;
 	biped_get_autoaim_capsule(&bottom, &axis, object_index, &radius);
-	if (radius > 0.0001f)
+	if (radius > k_minimum_aim_capsule_radius)
 	{
 		capsule_find_point_nearest_line(&axis, direction, out, origin, &bottom, radius);
 		result = true;
@@ -169,90 +279,91 @@ bool aim_assist_get_biped_point(long object_index, point3f const *origin, vector
 }
 
 // Finds the point of a capsule nearest to a line: the nearest point of its axis, moved toward the line by at
-// most the radius. The capsule's axis is b from the point p; the line runs from c along the unit vector a.
+// most the radius. The capsule runs from capsule_origin along capsule_axis; the line runs from line_origin
+// along the unit vector line_direction.
 // @retail 0x1a6340
-void capsule_find_point_nearest_line(vector3f const *b, vector3f const *a, point3f *out, point3f const *c, point3f const *p, real radius)
+void capsule_find_point_nearest_line(vector3f const *capsule_axis, vector3f const *line_direction, point3f *out, point3f const *line_origin, point3f const *capsule_origin, real radius)
 {
-	vector3f n;
-	cross3f(b, a, &n);
-	real m = n.i * n.i + n.k * n.k + n.j * n.j;
+	vector3f axis_line_cross;
+	cross3f(capsule_axis, line_direction, &axis_line_cross);
+	real cross_length_squared = axis_line_cross.i * axis_line_cross.i + axis_line_cross.k * axis_line_cross.k + axis_line_cross.j * axis_line_cross.j;
 
-	if (m > 0.0f)
+	if (cross_length_squared > 0.0f)
 	{
-		vector3f d;
-		vector3d_from_points3d(p, c, &d);
-		vector3f e;
-		cross3f(&d, a, &e);
-		real t = e.j * n.j;
-		t += e.k * n.k;
-		t += e.i * n.i;
-		t /= m;
+		vector3f origin_offset;
+		vector3d_from_points3d(capsule_origin, line_origin, &origin_offset);
+		vector3f offset_line_cross;
+		cross3f(&origin_offset, line_direction, &offset_line_cross);
+		real axis_fraction = offset_line_cross.j * axis_line_cross.j;
+		axis_fraction += offset_line_cross.k * axis_line_cross.k;
+		axis_fraction += offset_line_cross.i * axis_line_cross.i;
+		axis_fraction /= cross_length_squared;
 
-		t = 0.0f > t ? 0.0f : t > 1.0f ? 1.0f : t;
-		out->x = b->i * t + p->x;
-		out->y = t * b->j + p->y;
-		out->z = b->k * t + p->z;
+		axis_fraction = 0.0f > axis_fraction ? 0.0f : axis_fraction > 1.0f ? 1.0f : axis_fraction;
+		out->x = capsule_axis->i * axis_fraction + capsule_origin->x;
+		out->y = axis_fraction * capsule_axis->j + capsule_origin->y;
+		out->z = capsule_axis->k * axis_fraction + capsule_origin->z;
 	}
 	else
 	{
-		*out = *p;
+		*out = *capsule_origin;
 	}
 
-	real vx = out->x - c->x;
-	real vz = out->z - c->z;
-	real vy = out->y - c->y;
-	real dot = a->k * vz;
-	dot += a->i * vx;
-	dot += vy * a->j;
-	real s = 0.0f - dot;
-	vector3f w;
+	real delta_x = out->x - line_origin->x;
+	real delta_z = out->z - line_origin->z;
+	real delta_y = out->y - line_origin->y;
+	real dot = line_direction->k * delta_z;
+	dot += line_direction->i * delta_x;
+	dot += delta_y * line_direction->j;
+	real negative_dot = 0.0f - dot;
+	vector3f perpendicular;
 
-	w.i = a->i * s + vx;
-	w.j = s * a->j + vy;
-	w.k = a->k * s + vz;
-	real wm = w.k * w.k + w.j * w.j + w.i * w.i;
+	perpendicular.i = line_direction->i * negative_dot + delta_x;
+	perpendicular.j = negative_dot * line_direction->j + delta_y;
+	perpendicular.k = line_direction->k * negative_dot + delta_z;
+	real perpendicular_length_squared = perpendicular.k * perpendicular.k + perpendicular.j * perpendicular.j + perpendicular.i * perpendicular.i;
 
-	if (wm > radius * radius)
+	if (perpendicular_length_squared > radius * radius)
 	{
-		scale_vector_by_double(&w, radius / sqrt(wm), &w);
+		scale_vector_by_double(&perpendicular, radius / sqrt(perpendicular_length_squared), &perpendicular);
 	}
-	out->x = out->x - w.i;
-	out->y = out->y - w.j;
-	out->z = out->z - w.k;
+	out->x = out->x - perpendicular.i;
+	out->y = out->y - perpendicular.j;
+	out->z = out->z - perpendicular.k;
 }
 
-// Finds the point of a sphere nearest to a line: the centre p, moved toward the line by at most the radius.
-// The line runs from c along the unit vector a.
+// Finds the point of a sphere nearest to a line: the center moved toward the line by at most the radius.
+// The line runs from line_origin along the unit vector line_direction.
 // @retail 0x1a65b0
-void sphere_find_point_nearest_line(vector3f const *a, point3f *out, point3f const *p, point3f const *c, real radius)
+void sphere_find_point_nearest_line(vector3f const *line_direction, point3f *out, point3f const *center, point3f const *line_origin, real radius)
 {
-	*out = *p;
+	*out = *center;
 
 	vector3f delta;
-	vector3d_from_points3d(c, out, &delta);
-	real dot = a->j * delta.j;
-	dot += a->i * delta.i;
-	dot += a->k * delta.k;
-	real s = 0.0f - dot;
-	vector3f w;
+	vector3d_from_points3d(line_origin, out, &delta);
+	real dot = line_direction->j * delta.j;
+	dot += line_direction->i * delta.i;
+	dot += line_direction->k * delta.k;
+	real negative_dot = 0.0f - dot;
+	vector3f perpendicular;
 
-	w.i = a->i * s + delta.i;
-	w.j = a->j * s + delta.j;
-	w.k = a->k * s + delta.k;
-	real wm = w.k * w.k + w.j * w.j + w.i * w.i;
+	perpendicular.i = line_direction->i * negative_dot + delta.i;
+	perpendicular.j = line_direction->j * negative_dot + delta.j;
+	perpendicular.k = line_direction->k * negative_dot + delta.k;
+	real perpendicular_length_squared = perpendicular.k * perpendicular.k + perpendicular.j * perpendicular.j + perpendicular.i * perpendicular.i;
 
-	if (wm > radius * radius)
+	if (perpendicular_length_squared > radius * radius)
 	{
-		scale_vector_by_double(&w, radius / sqrt(wm), &w);
+		scale_vector_by_double(&perpendicular, radius / sqrt(perpendicular_length_squared), &perpendicular);
 	}
-	out->x = out->x - w.i;
-	out->y = out->y - w.j;
-	out->z = out->z - w.k;
+	out->x = out->x - perpendicular.i;
+	out->y = out->y - perpendicular.j;
+	out->z = out->z - perpendicular.k;
 }
 
 // Orders two aiming candidates for sorting the best first: by the three strengths, then the smaller distance
-// and angle, then an enemy before others, then the object index. For a weapon that is ready to track in mode
-// 1, or that tracks in mode 2, a candidate that it cannot track loses 0.5 of its first strength.
+// and angle, then an enemy before others, then the object index. For a weapon that is ready to lock on or
+// tracks in homing mode, a candidate that it cannot track loses 0.5 of its first strength.
 // @retail 0x1a66f0
 int __cdecl aim_assist_candidate_compare(s_sort_element const *a, s_sort_element const *b)
 {
@@ -263,19 +374,19 @@ int __cdecl aim_assist_candidate_compare(s_sort_element const *a, s_sort_element
 	{
 		dword flags = g_aim_assist_sort_settings->flags;
 
-		if (flags & 0x20)
+		if (flags & k_aim_limits_ready_to_lock_on_flag)
 		{
-			if (!(a->tracking_flags & 1))
-				score_a -= 0.5f;
-			if (!(b->tracking_flags & 1))
-				score_b -= 0.5f;
+			if (!(a->tracking_flags & k_candidate_can_lock_on_flag))
+				score_a -= k_untrackable_score_penalty;
+			if (!(b->tracking_flags & k_candidate_can_lock_on_flag))
+				score_b -= k_untrackable_score_penalty;
 		}
-		if (flags & 0x10)
+		if (flags & k_aim_limits_tracking_homing_flag)
 		{
-			if (!(a->tracking_flags & 2))
-				score_a -= 0.5f;
-			if (!(b->tracking_flags & 2))
-				score_b -= 0.5f;
+			if (!(a->tracking_flags & k_candidate_can_home_flag))
+				score_a -= k_untrackable_score_penalty;
+			if (!(b->tracking_flags & k_candidate_can_home_flag))
+				score_b -= k_untrackable_score_penalty;
 		}
 	}
 
@@ -325,14 +436,14 @@ bool __fastcall player_is_seated(long player_index)
 
 // Merges the extra children of an actor type into a group's own children, each in its place (kind in
 // s_candidate_entry), up to 50 in all. The list is used in its order: an entry waits for its place, and one
-// of kind 1, which is not handled here, holds back all that follow it.
+// of kind _insertion_before, which is not handled here, holds back all that follow it.
 // @retail 0x1a6ea0
 short actor_behavior_merge_children(s_action_node **out, s_candidate_list *list, s_action_node *nodes, short node_count)
 {
-	short current = g_actor_behavior_result_none;
-	short i = 0;
+	short last_node_key = g_actor_behavior_result_none;
+	short override_index = 0;
 	short out_count = 0;
-	short j = 0;
+	short node_index = 0;
 	short count = 0;
 
 	if (list)
@@ -342,28 +453,28 @@ short actor_behavior_merge_children(s_action_node **out, s_candidate_list *list,
 	{
 		s_candidate_entry *entry = 0;
 
-		if (i < count)
+		if (override_index < count)
 		{
-			entry = &list->entries[i];
+			entry = &list->entries[override_index];
 			switch (entry->kind)
 			{
-			case 0:
+			case _insertion_first:
 				break;
-			case 1:
+			case _insertion_before:
 				entry = 0;
 				break;
-			case 3:
-				if (current != entry->key)
+			case _insertion_after:
+				if (last_node_key != entry->key)
 					entry = 0;
 				break;
-			case 2:
-				if (nodes[j].key == entry->key)
-					j++;
+			case _insertion_replace:
+				if (nodes[node_index].key == entry->key)
+					node_index++;
 				else
 					entry = 0;
 				break;
-			case 4:
-				if (j < node_count)
+			case _insertion_last:
+				if (node_index < node_count)
 					entry = 0;
 				break;
 			default:
@@ -375,19 +486,19 @@ short actor_behavior_merge_children(s_action_node **out, s_candidate_list *list,
 		if (entry)
 		{
 			out[out_count] = &entry->node;
-			i++;
+			override_index++;
 		}
 		else
 		{
-			if (j >= node_count)
+			if (node_index >= node_count)
 				break;
-			out[out_count] = &nodes[j];
-			current = nodes[j].key;
-			j++;
+			out[out_count] = &nodes[node_index];
+			last_node_key = nodes[node_index].key;
+			node_index++;
 		}
 		out_count++;
 	}
-	while (out_count < 0x32);
+	while (out_count < k_behavior_group_child_limit);
 	return out_count;
 }
 
@@ -397,19 +508,19 @@ void actor_behavior_stamp_running(long owner_index)
 {
 	s_actor_view *owner = actor_get(owner_index);
 	long stamp = ++g_actor_behavior_running_stamp;
-	short i = 0;
+	short level = 0;
 
 	if (owner->current >= 0)
 	{
 		do
 		{
-			short type = owner->slots[i].type;
+			short type = owner->slots[level].type;
 
 			if (ACTION_ID_VALID(type))
 				g_actor_behavior_handler_table[type]->running_stamp = stamp;
-			i++;
+			level++;
 		}
-		while (i <= owner->current);
+		while (level <= owner->current);
 	}
 }
 
@@ -420,34 +531,34 @@ short actor_behavior_evaluate_child(long owner_index, short slot_index, long arg
 {
 	s_actor_view *owner = actor_get(owner_index);
 	s_slot *slot = &owner->slots[slot_index];
-	s_slot *next = &owner->slots[slot_index + 1];
+	s_slot *child_slot = &owner->slots[slot_index + 1];
 	short result = g_actor_behavior_result_none;
 	short selected = NONE;
 
-	if (next->state == 0 && ACTION_ID_VALID(next->type) && slot->child_index != NONE && ACTION_HANDLER_ENABLED(next->type))
+	if (child_slot->state == _slot_state_running && ACTION_ID_VALID(child_slot->type) && slot->child_index != NONE && ACTION_HANDLER_ENABLED(child_slot->type))
 	{
-		s_slot_handler *handler = g_actor_behavior_handler_table[next->type];
-		short code;
+		s_slot_handler *handler = g_actor_behavior_handler_table[child_slot->type];
+		short evaluation_result;
 
 		if (handler->evaluate_argument)
-			code = handler->evaluate_argument(owner_index, next, argument);
+			evaluation_result = handler->evaluate_argument(owner_index, child_slot, argument);
 		else
-			code = g_actor_behavior_result_continue;
+			evaluation_result = g_actor_behavior_result_continue;
 
-		if (code == g_actor_behavior_result_continue)
+		if (evaluation_result == g_actor_behavior_result_continue)
 		{
-			selected = next->type;
-			result = code;
+			selected = child_slot->type;
+			result = evaluation_result;
 		}
 		else
 		{
-			next->state = 1;
-			if (ACTION_ID_VALID(code))
+			child_slot->state = _slot_state_stopped;
+			if (ACTION_ID_VALID(evaluation_result))
 			{
-				if (ACTION_HANDLER_ENABLED(code))
+				if (ACTION_HANDLER_ENABLED(evaluation_result))
 				{
-					selected = code;
-					result = code;
+					selected = evaluation_result;
+					result = evaluation_result;
 				}
 				else
 				{
@@ -458,8 +569,8 @@ short actor_behavior_evaluate_child(long owner_index, short slot_index, long arg
 			else
 			{
 				slot->child_index = NONE;
-				if (code == g_actor_behavior_result_abort)
-					result = code;
+				if (evaluation_result == g_actor_behavior_result_abort)
+					result = evaluation_result;
 				else
 					result = g_actor_behavior_result_none;
 			}
@@ -478,7 +589,7 @@ PRIVATE __forceinline void behavior_node_insert_after(s_action_node *element, s_
 {
 	node->next = element->next;
 	element->next = node;
-	node->order = 0;
+	node->order = _linked_request_before;
 }
 
 /* Inserts the request before any other request of the same or higher order. */
@@ -510,49 +621,49 @@ PRIVATE __forceinline void behavior_node_insert_by_order(s_action_node *element,
 // s_candidate_entry says where each one goes. The order of a linked behavior says when
 // actor_behavior_choose_best_child looks at it: 0 before the child, 1 in place of it, 2 after it.
 // @retail 0x1a71f0
-bool actor_behavior_link_requests(short count, short id, s_action_node **list)
+bool actor_behavior_link_requests(short count, short group_type, s_action_node **list)
 {
 	bool result = false;
 
-	if (g_actor_behavior_requested_groups[id >> 5] & (1 << (id & 0x1f)))
+	if (g_actor_behavior_requested_groups[group_type >> 5] & (1 << (group_type & 0x1f)))
 	{
 		result = true;
-		short i;
+		short reset_index;
 
-		for (i = 0; i < count; i++)
-			list[i]->next = 0;
+		for (reset_index = 0; reset_index < count; reset_index++)
+			list[reset_index]->next = 0;
 
 		long row;
 
-		for (row = 0; row < g_actor_behavior_request_counts[id]; row++)
+		for (row = 0; row < g_actor_behavior_request_counts[group_type]; row++)
 		{
-			s_candidate_entry *entry = &g_actor_behavior_requests[row].entries[id];
+			s_candidate_entry *entry = &g_actor_behavior_requests[row].entries[group_type];
 			s_action_node *node = &entry->node;
 
-			if (entry->kind == 0)
+			if (entry->kind == _insertion_first)
 			{
 				behavior_node_insert_after(list[0], node);
 			}
-			else if (entry->kind == 4)
+			else if (entry->kind == _insertion_last)
 			{
-				behavior_node_insert_by_order(list[count - 1], node, 2);
+				behavior_node_insert_by_order(list[count - 1], node, _linked_request_after);
 			}
 			else
 			{
-				short j;
+				short child_index;
 
-				for (j = 0; j < count; j++)
+				for (child_index = 0; child_index < count; child_index++)
 				{
-					s_action_node *element = list[j];
+					s_action_node *element = list[child_index];
 
 					if (element->key == entry->key)
 					{
-						if (entry->kind == 1)
+						if (entry->kind == _insertion_before)
 							behavior_node_insert_after(element, &entry->node);
-						else if (entry->kind == 2)
-							behavior_node_insert_by_order(element, &entry->node, 1);
-						else if (entry->kind == 3)
-							behavior_node_insert_by_order(element, &entry->node, 2);
+						else if (entry->kind == _insertion_replace)
+							behavior_node_insert_by_order(element, &entry->node, _linked_request_replace);
+						else if (entry->kind == _insertion_after)
+							behavior_node_insert_by_order(element, &entry->node, _linked_request_after);
 						break;
 					}
 				}
@@ -571,36 +682,35 @@ struct s_action_table_entry
 	byte unknown03;
 };
 
-s_action_table_entry g_actor_behavior_children_table[k_slot_type_count][0x14];
-s_action_node *g_actor_behavior_child_nodes[0x898];
+s_action_table_entry g_actor_behavior_children_table[k_slot_type_count][k_actor_behavior_class_count];
+s_action_node *g_actor_behavior_child_nodes[k_behavior_child_node_pool_size];
 
-/* The extra children that each of the 20 actor types gives to the behavior groups, by the group's type. In an
-   entry, unknown4 is the timer and unknown8 the delay in seconds (s_action_node). An entry that puts the type
-   NONE in place of a child takes that child out. */
-#define CANDIDATE(kind, key, node_key, unknown4, unknown8) { kind, key, { node_key, 1, unknown4, { 0 }, unknown8, 0, 0 } }
+/* The extra children that each of the 20 actor types gives to the behavior groups, by the group's type.
+   An entry that puts the type NONE in place of a child takes that child out. */
+#define CANDIDATE(kind, key, node_key, timer_index, delay_seconds) { kind, key, { node_key, 1, timer_index, { 0 }, delay_seconds, 0, 0 } }
 
-s_candidate_entry g_actor_behavior_elite_root_overrides_table[1] = { CANDIDATE(3, 0x2a, 0x78, NONE, 0.0f) };
-s_candidate_entry g_actor_behavior_elite_standby_overrides_table[1] = { CANDIDATE(0, NONE, 0x7f, NONE, 0.0f) };
-s_candidate_list g_actor_behavior_elite_override_lists_table[2] = { { 0x1, { 0 }, g_actor_behavior_elite_root_overrides_table, 1 }, { 0x6a, { 0 }, g_actor_behavior_elite_standby_overrides_table, 1 } };
-s_candidate_entry g_actor_behavior_grunt_root_overrides_table[1] = { CANDIDATE(3, 0x2a, 0x78, NONE, 0.0f) };
-s_candidate_entry g_actor_behavior_grunt_standby_overrides_table[1] = { CANDIDATE(0, NONE, 0x7f, NONE, 0.0f) };
-s_candidate_entry g_actor_behavior_grunt_combat_overrides_table[1] = { CANDIDATE(0, NONE, 0x82, NONE, 0.0f) };
-s_candidate_list g_actor_behavior_grunt_override_lists_table[3] = { { 0x1, { 0 }, g_actor_behavior_grunt_root_overrides_table, 1 }, { 0x6a, { 0 }, g_actor_behavior_grunt_standby_overrides_table, 1 }, { 0xe, { 0 }, g_actor_behavior_grunt_combat_overrides_table, 1 } };
-s_candidate_entry g_actor_behavior_jackal_root_overrides_table[1] = { CANDIDATE(3, 0x4, 0x7e, NONE, 0.0f) };
-s_candidate_list g_actor_behavior_jackal_override_lists_table[1] = { { 0x1, { 0 }, g_actor_behavior_jackal_root_overrides_table, 1 } };
-s_candidate_entry g_actor_behavior_bugger_cover_overrides_table[1] = { CANDIDATE(0, NONE, 0xa, -2, -1.0f) };
-s_candidate_entry g_actor_behavior_bugger_standby_overrides_table[1] = { CANDIDATE(0, NONE, 0x6c, NONE, 0.0f) };
-s_candidate_list g_actor_behavior_bugger_override_lists_table[2] = { { 0x2a, { 0 }, g_actor_behavior_bugger_cover_overrides_table, 1 }, { 0x6a, { 0 }, g_actor_behavior_bugger_standby_overrides_table, 1 } };
-s_candidate_entry g_actor_behavior_marine_combat_overrides_table[1] = { CANDIDATE(0, NONE, 0x82, NONE, 0.0f) };
-s_candidate_list g_actor_behavior_marine_override_lists_table[1] = { { 0xe, { 0 }, g_actor_behavior_marine_combat_overrides_table, 1 } };
-s_candidate_entry g_actor_behavior_flood_root_overrides_table[2] = { CANDIDATE(0, NONE, 0x77, NONE, 0.0f), CANDIDATE(2, 0x2a, 0x78, NONE, 0.0f) };
-s_candidate_entry g_actor_behavior_flood_search_overrides_table[1] = { CANDIDATE(2, 0x5, NONE, NONE, 0.0f) };
-s_candidate_list g_actor_behavior_flood_override_lists_table[2] = { { 0x1, { 0 }, g_actor_behavior_flood_root_overrides_table, 2 }, { 0x1b, { 0 }, g_actor_behavior_flood_search_overrides_table, 1 } };
-s_candidate_entry g_actor_behavior_sentinel_root_overrides_table[1] = { CANDIDATE(0, NONE, 0x7b, NONE, 0.0f) };
-s_candidate_entry g_actor_behavior_sentinel_combat_overrides_table[1] = { CANDIDATE(2, 0x10, 0x7c, NONE, 0.0f) };
-s_candidate_list g_actor_behavior_sentinel_override_lists_table[2] = { { 0x1, { 0 }, g_actor_behavior_sentinel_root_overrides_table, 1 }, { 0xe, { 0 }, g_actor_behavior_sentinel_combat_overrides_table, 1 } };
-s_candidate_entry g_actor_behavior_juggernaut_root_overrides_table[1] = { CANDIDATE(2, 0x2a, 0x79, NONE, 0.0f) };
-s_candidate_list g_actor_behavior_juggernaut_override_lists_table[1] = { { 0x1, { 0 }, g_actor_behavior_juggernaut_root_overrides_table, 1 } };
+s_candidate_entry g_actor_behavior_elite_root_overrides_table[1] = { CANDIDATE(_insertion_after, _behavior_cover_group, _behavior_group_assault, NONE, 0.0f) };
+s_candidate_entry g_actor_behavior_elite_standby_overrides_table[1] = { CANDIDATE(_insertion_first, NONE, _behavior_provoke_ally, NONE, 0.0f) };
+s_candidate_list g_actor_behavior_elite_override_lists_table[2] = { { _behavior_top, { 0 }, g_actor_behavior_elite_root_overrides_table, 1 }, { _behavior_standby, { 0 }, g_actor_behavior_elite_standby_overrides_table, 1 } };
+s_candidate_entry g_actor_behavior_grunt_root_overrides_table[1] = { CANDIDATE(_insertion_after, _behavior_cover_group, _behavior_group_assault, NONE, 0.0f) };
+s_candidate_entry g_actor_behavior_grunt_standby_overrides_table[1] = { CANDIDATE(_insertion_first, NONE, _behavior_provoke_ally, NONE, 0.0f) };
+s_candidate_entry g_actor_behavior_grunt_combat_overrides_table[1] = { CANDIDATE(_insertion_first, NONE, _behavior_deploy_weapon, NONE, 0.0f) };
+s_candidate_list g_actor_behavior_grunt_override_lists_table[3] = { { _behavior_top, { 0 }, g_actor_behavior_grunt_root_overrides_table, 1 }, { _behavior_standby, { 0 }, g_actor_behavior_grunt_standby_overrides_table, 1 }, { _behavior_combat_group, { 0 }, g_actor_behavior_grunt_combat_overrides_table, 1 } };
+s_candidate_entry g_actor_behavior_jackal_root_overrides_table[1] = { CANDIDATE(_insertion_after, _behavior_command_script, _behavior_hold_formation, NONE, 0.0f) };
+s_candidate_list g_actor_behavior_jackal_override_lists_table[1] = { { _behavior_top, { 0 }, g_actor_behavior_jackal_root_overrides_table, 1 } };
+s_candidate_entry g_actor_behavior_bugger_cover_overrides_table[1] = { CANDIDATE(_insertion_first, NONE, _behavior_cover_wait, _behavior_timer_group_start_tick, -1.0f) };
+s_candidate_entry g_actor_behavior_bugger_standby_overrides_table[1] = { CANDIDATE(_insertion_first, NONE, _behavior_point_circuit, NONE, 0.0f) };
+s_candidate_list g_actor_behavior_bugger_override_lists_table[2] = { { _behavior_cover_group, { 0 }, g_actor_behavior_bugger_cover_overrides_table, 1 }, { _behavior_standby, { 0 }, g_actor_behavior_bugger_standby_overrides_table, 1 } };
+s_candidate_entry g_actor_behavior_marine_combat_overrides_table[1] = { CANDIDATE(_insertion_first, NONE, _behavior_deploy_weapon, NONE, 0.0f) };
+s_candidate_list g_actor_behavior_marine_override_lists_table[1] = { { _behavior_combat_group, { 0 }, g_actor_behavior_marine_combat_overrides_table, 1 } };
+s_candidate_entry g_actor_behavior_flood_root_overrides_table[2] = { CANDIDATE(_insertion_first, NONE, _behavior_release_creature, NONE, 0.0f), CANDIDATE(_insertion_replace, _behavior_cover_group, _behavior_group_assault, NONE, 0.0f) };
+s_candidate_entry g_actor_behavior_flood_search_overrides_table[1] = { CANDIDATE(_insertion_replace, _behavior_hold_position, NONE, NONE, 0.0f) };
+s_candidate_list g_actor_behavior_flood_override_lists_table[2] = { { _behavior_top, { 0 }, g_actor_behavior_flood_root_overrides_table, 2 }, { _behavior_joint_search, { 0 }, g_actor_behavior_flood_search_overrides_table, 1 } };
+s_candidate_entry g_actor_behavior_sentinel_root_overrides_table[1] = { CANDIDATE(_insertion_first, NONE, _behavior_choose_weapon, NONE, 0.0f) };
+s_candidate_entry g_actor_behavior_sentinel_combat_overrides_table[1] = { CANDIDATE(_insertion_replace, _behavior_melee, _behavior_vehicle_melee, NONE, 0.0f) };
+s_candidate_list g_actor_behavior_sentinel_override_lists_table[2] = { { _behavior_top, { 0 }, g_actor_behavior_sentinel_root_overrides_table, 1 }, { _behavior_combat_group, { 0 }, g_actor_behavior_sentinel_combat_overrides_table, 1 } };
+s_candidate_entry g_actor_behavior_juggernaut_root_overrides_table[1] = { CANDIDATE(_insertion_replace, _behavior_cover_group, _behavior_taunt, NONE, 0.0f) };
+s_candidate_list g_actor_behavior_juggernaut_override_lists_table[1] = { { _behavior_top, { 0 }, g_actor_behavior_juggernaut_root_overrides_table, 1 } };
 
 #undef CANDIDATE
 
@@ -611,7 +721,7 @@ struct s_candidate_group
 	byte unknown06[2];
 };
 
-s_candidate_group g_actor_behavior_overrides_table[0x14] =
+s_candidate_group g_actor_behavior_overrides_table[k_actor_behavior_class_count] =
 {
 	{ g_actor_behavior_elite_override_lists_table, 2 },
 	{ g_actor_behavior_jackal_override_lists_table, 1 },
@@ -641,28 +751,28 @@ s_candidate_group g_actor_behavior_overrides_table[0x14] =
 void actor_behavior_tables_initialize(void)
 {
 	short node_index = 0;
-	short group;
+	short behavior_class;
 
-	for (group = 0; group < 0x14; group++)
+	for (behavior_class = 0; behavior_class < k_actor_behavior_class_count; behavior_class++)
 	{
 		s_candidate_list *lists[k_slot_type_count];
-		short i;
+		short override_index;
 		short type;
 
 		memset(lists, 0, sizeof(lists));
-		for (i = 0; i < g_actor_behavior_overrides_table[group].count; i++)
-			lists[g_actor_behavior_overrides_table[group].lists[i].type] = &g_actor_behavior_overrides_table[group].lists[i];
+		for (override_index = 0; override_index < g_actor_behavior_overrides_table[behavior_class].count; override_index++)
+			lists[g_actor_behavior_overrides_table[behavior_class].lists[override_index].type] = &g_actor_behavior_overrides_table[behavior_class].lists[override_index];
 		for (type = 0; type < k_slot_type_count; type++)
 		{
 			s_slot_handler_1 *handler = (s_slot_handler_1 *)g_actor_behavior_handler_table[type];
 
-			if (handler && handler->head.kind == 1)
+			if (handler && handler->head.kind == _behavior_handler_group)
 			{
-				s_action_node *nodes[50];
+				s_action_node *nodes[k_behavior_group_child_limit];
 				short count = actor_behavior_merge_children(nodes, lists[type], (s_action_node *)handler->children, (short)handler->child_count);
 
-				g_actor_behavior_children_table[type][group].index = node_index;
-				g_actor_behavior_children_table[type][group].count = (char)count;
+				g_actor_behavior_children_table[type][behavior_class].index = node_index;
+				g_actor_behavior_children_table[type][behavior_class].count = (char)count;
 				if (count > 0)
 				{
 					memcpy(&g_actor_behavior_child_nodes[node_index], nodes, count * sizeof(s_action_node *));
@@ -671,24 +781,24 @@ void actor_behavior_tables_initialize(void)
 			}
 			else
 			{
-				g_actor_behavior_children_table[type][group].index = NONE;
-				g_actor_behavior_children_table[type][group].count = 0;
+				g_actor_behavior_children_table[type][behavior_class].index = NONE;
+				g_actor_behavior_children_table[type][behavior_class].count = 0;
 			}
 		}
 	}
 }
 
 // Gets the children of a group for the owner's actor type, with the behaviors requested for it linked in.
-// valid tells whether there are any of those.
+// has_requests tells whether there are any of those.
 // @retail 0x1a73c0
-s_action_node **actor_behavior_get_children(long owner_index, short id, bool *valid, short *count)
+s_action_node **actor_behavior_get_children(long owner_index, short group_type, bool *has_requests, short *count)
 {
 	s_actor_view *owner = actor_get(owner_index);
-	s_slot_handler const &handler = *g_actor_behavior_handler_table[id];
-	s_action_node **nodes = &g_actor_behavior_child_nodes[g_actor_behavior_children_table[id][owner->behavior_class].index];
-	short node_count = g_actor_behavior_children_table[id][owner->behavior_class].count;
+	s_slot_handler const &handler = *g_actor_behavior_handler_table[group_type];
+	s_action_node **nodes = &g_actor_behavior_child_nodes[g_actor_behavior_children_table[group_type][owner->behavior_class].index];
+	short node_count = g_actor_behavior_children_table[group_type][owner->behavior_class].count;
 
-	*valid = actor_behavior_link_requests(node_count, handler.index, nodes);
+	*has_requests = actor_behavior_link_requests(node_count, handler.index, nodes);
 	*count = node_count;
 	return nodes;
 }
@@ -714,12 +824,12 @@ struct s_action_context
 // Timer -2 allows only the group's starting tick. Actor timers 0 to 13 require more than the specified
 // delay since the last evaluation. Evaluation resets the timer even if another child wins.
 // @retail 0x1a7430
-void actor_behavior_get_child_priority(long owner_index, s_action_request *request, short *out_id, short *out_state, s_action_context *context, long argument)
+void actor_behavior_get_child_priority(long owner_index, s_action_request *request, short *out_id, short *out_priority, s_action_context *context, long argument)
 {
 	short id = request->id;
 
 	*out_id = NONE;
-	*out_state = 0;
+	*out_priority = _behavior_priority_none;
 	if (!ACTION_ID_VALID(id))
 		return;
 
@@ -734,14 +844,14 @@ void actor_behavior_get_child_priority(long owner_index, s_action_request *reque
 
 	if (timer != NONE)
 	{
-		if (timer == -2 && context->time == time->game_time)
+		if (timer == _behavior_timer_group_start_tick && context->time == time->game_time)
 		{
 		}
-		else if (request->timer >= 0 && request->timer < 14)
+		else if (request->timer >= 0 && request->timer < k_actor_behavior_timer_count)
 		{
-			long last = owner->times[timer];
+			long last_time = owner->times[timer];
 
-			if (last != NONE && !((real)(time->game_time - last) * g_game_time_globals->seconds_per_tick > request->seconds))
+			if (last_time != NONE && !((real)(time->game_time - last_time) * g_game_time_globals->seconds_per_tick > request->seconds))
 				return;
 		}
 		else
@@ -750,27 +860,27 @@ void actor_behavior_get_child_priority(long owner_index, s_action_request *reque
 		}
 	}
 
-	if (handler->kind == 0)
+	if (handler->kind == _behavior_handler_trigger)
 	{
 		short result = ((s_slot_handler_0 *)handler)->query(owner_index, argument);
 
 		if (ACTION_ID_VALID(result) && ACTION_HANDLER_ENABLED(result))
 		{
 			*out_id = result;
-			*out_state = 3;
+			*out_priority = _behavior_priority_high;
 		}
 	}
 	else
 	{
 		*out_id = id;
 		if (handler->priority)
-			*out_state = handler->priority(owner_index);
+			*out_priority = handler->priority(owner_index);
 		else
-			*out_state = 0;
+			*out_priority = _behavior_priority_none;
 	}
 
 	timer = request->timer;
-	if (timer >= 0 && timer < 14)
+	if (timer >= 0 && timer < k_actor_behavior_timer_count)
 		owner->times[timer] = g_game_time_globals->game_time;
 }
 
@@ -780,13 +890,13 @@ void actor_behavior_get_child_priority(long owner_index, s_action_request *reque
 dword actor_behavior_get_state_mask(long owner_index)
 {
 	s_actor_view *owner = actor_get(owner_index);
-	long shift = 0;
+	long seat_shift = k_behavior_state_on_foot_shift;
 
 	if (owner->is_passenger)
-		shift = 2;
+		seat_shift = k_behavior_state_passenger_shift;
 	else if (owner->is_driver)
-		shift = 1;
-	return (1 << owner->alert_state_low_byte) | ((1 << (byte)shift) << 10);
+		seat_shift = k_behavior_state_driver_shift;
+	return (1 << owner->alert_state_low_byte) | ((1 << (byte)seat_shift) << k_behavior_state_movement_bit_shift);
 }
 
 // Starts with the command script's style override, the squad's allowed types or all types, in that order.
@@ -797,12 +907,12 @@ void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 {
 	s_actor_view *owner = actor_get(owner_index);
 	s_tag_instance *tags = g_tag_instances;
-	s_definition_view *definition;
-	long index = owner->first_command_script_index;
+	s_definition_view *command_script;
+	long command_script_index = owner->first_command_script_index;
 
-	if (index != NONE && (definition = (s_definition_view *)(g_command_scripts->data + (index & 0xffff) * sizeof(s_definition_view)))->has_style_override)
+	if (command_script_index != NONE && (command_script = (s_definition_view *)(g_command_scripts->data + (command_script_index & 0xffff) * sizeof(s_definition_view)))->has_style_override)
 	{
-		s_type_mask_definition *mask = (s_type_mask_definition *)tags[definition->style_tag_index & 0xffff].bytes;
+		s_type_mask_definition *mask = (s_type_mask_definition *)tags[command_script->style_tag_index & 0xffff].bytes;
 		memcpy(result, mask->enabled_types, sizeof(*result));
 	}
 	else if (owner->squad_index != NONE)
@@ -822,16 +932,16 @@ void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 
 		if (element && element->tag_index != NONE)
 		{
-			bit_vector_intersect(result->d, ((s_type_mask_definition *)tags[element->tag_index & 0xffff].bytes)->enabled_types, result->d, 0x83);
+			bit_vector_intersect(result->d, ((s_type_mask_definition *)tags[element->tag_index & 0xffff].bytes)->enabled_types, result->d, k_slot_type_count);
 			return;
 		}
 	}
 
-	byte *owner_definition = tags[owner->character_index & 0xffff].bytes;
+	byte *character_definition = tags[owner->character_index & 0xffff].bytes;
 
-	if (*(long *)(owner_definition + 0x20) != NONE)
+	if (*(long *)(character_definition + 0x20) != NONE)
 	{
-		bit_vector_intersect(result->d, result->d, ((s_type_mask_definition *)tags[*(long *)(owner_definition + 0x20) & 0xffff].bytes)->enabled_types, 0x83);
+		bit_vector_intersect(result->d, result->d, ((s_type_mask_definition *)tags[*(long *)(character_definition + 0x20) & 0xffff].bytes)->enabled_types, k_slot_type_count);
 	}
 }
 
@@ -849,9 +959,9 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 	actor_behavior_get_allowed_types(actor_index, (s_flag_bits *)g_actor_behavior_allowed_types);
 	g_actor_behavior_state_mask = actor_behavior_get_state_mask(actor_index);
 	memset(g_actor_behavior_requested_groups, 0, sizeof(g_actor_behavior_requested_groups));
-	for (short i = 0; i < 3; i++)
+	for (short request_index = 0; request_index < k_actor_behavior_request_limit; request_index++)
 	{
-		s_slot_entry *entry = &((s_slot_owner_entry *)owner)->entries[i];
+		s_slot_entry *entry = &((s_slot_owner_entry *)owner)->entries[request_index];
 
 		if (entry->type != NONE)
 		{
@@ -872,7 +982,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 		}
 	}
 	if (owner->is_retreat_blocked)
-		g_actor_behavior_handler_table[0x38]->disabled_decision_stamp = g_actor_behavior_decision_stamp;
+		g_actor_behavior_handler_table[_behavior_retreat_group]->disabled_decision_stamp = g_actor_behavior_decision_stamp;
 
 	while (!started && level >= 0)
 	{
@@ -881,7 +991,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 
 		if (!ACTION_ID_VALID(type))
 		{
-			type = owner->is_swarm ? 0x72 : 1;
+			type = owner->is_swarm ? _behavior_swarm_root : _behavior_top;
 			if (!actor_behavior_start_at_level(actor_index, type, NULL, 0))
 			{
 				level--;
@@ -890,38 +1000,38 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 		}
 
 		s_slot_handler *handler = g_actor_behavior_handler_table[type];
-		s_slot *current = level < 4 ? slot : NULL;
+		s_slot *current = level < k_behavior_stack_depth ? slot : NULL;
 
 		if (!ACTION_HANDLER_ENABLED(type))
 		{
 			level--;
 			continue;
 		}
-		if (current->state == 1)
+		if (current->state == _slot_state_stopped)
 		{
 			handler->disabled_decision_stamp = g_actor_behavior_decision_stamp;
 			level--;
 		}
-		else if (handler->kind == 2)
+		else if (handler->kind == _behavior_handler_action)
 		{
-			t_slot_start check = (t_slot_start)((s_slot_handler_2 *)handler)->on_decision;
+			t_slot_start decision_check = (t_slot_start)((s_slot_handler_2 *)handler)->on_decision;
 
-			if (!check || check(actor_index, current))
+			if (!decision_check || decision_check(actor_index, current))
 			{
 				started = true;
 			}
 			else
 			{
 				handler->disabled_decision_stamp = g_actor_behavior_decision_stamp;
-				current->state = 2;
+				current->state = _slot_state_failed;
 				level--;
 			}
 		}
 		else
 		{
-			s_slot data;
-			memset(&data, 0, sizeof(data));
-			short choice = ((short (__stdcall *)(long, short, s_slot *))((s_slot_handler_1 *)handler)->choose)(actor_index, level, &data);
+			s_slot candidate_slot;
+			memset(&candidate_slot, 0, sizeof(candidate_slot));
+			short choice = ((short (__stdcall *)(long, short, s_slot *))((s_slot_handler_1 *)handler)->choose)(actor_index, level, &candidate_slot);
 
 			if (choice == g_actor_behavior_result_none)
 			{
@@ -958,14 +1068,14 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 
 			short start_level = actor_behavior_get_insert_level(choice, (s_slot_owner_entry *)owner, level);
 
-			if (start_level != NONE && actor_behavior_start_at_level(actor_index, choice, &data, start_level))
+			if (start_level != NONE && actor_behavior_start_at_level(actor_index, choice, &candidate_slot, start_level))
 			{
 				level = start_level;
 				continue;
 			}
 			next_handler->disabled_decision_stamp = g_actor_behavior_decision_stamp;
 			/* With no level left, start_level is NONE and this writes in front of the first slot. */
-			(start_level < 4 ? &owner->slots[start_level] : NULL)->state = 2;
+			(start_level < k_behavior_stack_depth ? &owner->slots[start_level] : NULL)->state = _slot_state_failed;
 		}
 	}
 	if (started)
@@ -980,85 +1090,85 @@ static inline s_slot *actor_slot_get(long actor_index, short level)
 	return &((s_slot_owner_entry *)actor_get(actor_index))->slots[level];
 }
 
-/* Keeps the best score from first to last - 1, stopping at current or the first priority above 1.
-   Only interruptible nodes and linked requests can challenge current. A replacement skips the node and
-   its later requests. skip_first skips scoring the first node and requests before or in place of it. */
+/* Keeps the best score from first to last - 1, stopping at selected_type or the first priority above 1.
+   Only interruptible nodes and linked requests can challenge selected_type. A replacement skips the node
+   and its later requests. skip_first skips scoring the first node and requests before or in place of it. */
 // @retail 0x1a75f0
 short actor_behavior_choose_best_child(long actor_index, s_action_node **nodes, short first, short last, s_slot *slot, long argument,
-	short current, bool children, bool skip_first, short *out_score, short *out_index)
+	short selected_type, bool has_requests, bool skip_first, short *out_score, short *out_index)
 {
 	short best_result = g_actor_behavior_result_none;
-	short best_score = 0;
+	short best_score = _behavior_priority_none;
 	short best_index = NONE;
-	short i;
+	short node_index;
 
-	for (i = first; i < last; i++)
+	for (node_index = first; node_index < last; node_index++)
 	{
-		s_action_node *child = NULL;
+		s_action_node *request = NULL;
 		short result;
 		short score;
 
-		if (children)
+		if (has_requests)
 		{
-			child = nodes[i]->next;
-			if (child)
+			request = nodes[node_index]->next;
+			if (request)
 			{
-				bool found = false;
+				bool replaced = false;
 
 				do
 				{
-					if (child->order >= 2)
+					if (request->order >= _linked_request_after)
 						break;
-					if (!skip_first || i != first)
+					if (!skip_first || node_index != first)
 					{
-						actor_behavior_get_child_priority(actor_index, (s_action_request *)child, &result, &score, (s_action_context *)slot, argument);
+						actor_behavior_get_child_priority(actor_index, (s_action_request *)request, &result, &score, (s_action_context *)slot, argument);
 						if (score > best_score)
 						{
 							best_result = result;
 							best_score = score;
-							best_index = i;
-							if (score > 1)
+							best_index = node_index;
+							if (score > _behavior_priority_minimum)
 								goto done;
 						}
 					}
-					if (child->order == 1)
-						found = true;
-					child = child->next;
+					if (request->order == _linked_request_replace)
+						replaced = true;
+					request = request->next;
 				}
-				while (child);
-				if (found)
+				while (request);
+				if (replaced)
 					continue;
 			}
 		}
 
-		s_action_node *node = nodes[i];
+		s_action_node *node = nodes[node_index];
 
-		if (current == node->key)
+		if (selected_type == node->key)
 		{
-			slot->child_index = i;
+			slot->child_index = node_index;
 			goto done;
 		}
-		if ((!skip_first || i != first) && (current == NONE || (byte)node->flags))
+		if ((!skip_first || node_index != first) && (selected_type == NONE || (byte)node->flags))
 		{
 			actor_behavior_get_child_priority(actor_index, (s_action_request *)node, &result, &score, (s_action_context *)slot, argument);
 			if (score > best_score)
 			{
 				best_result = result;
 				best_score = score;
-				best_index = i;
-				if (score > 1)
+				best_index = node_index;
+				if (score > _behavior_priority_minimum)
 					goto done;
 			}
 		}
-		for (; child; child = child->next)
+		for (; request; request = request->next)
 		{
-			actor_behavior_get_child_priority(actor_index, (s_action_request *)child, &result, &score, (s_action_context *)slot, argument);
+			actor_behavior_get_child_priority(actor_index, (s_action_request *)request, &result, &score, (s_action_context *)slot, argument);
 			if (score > best_score)
 			{
 				best_result = result;
 				best_score = score;
-				best_index = i;
-				if (score > 1)
+				best_index = node_index;
+				if (score > _behavior_priority_minimum)
 					goto done;
 			}
 		}
@@ -1074,26 +1184,26 @@ done:
 // @retail 0x1a77a0
 short actor_behavior_choose_sequential(long actor_index, long argument, short level)
 {
-	short probe;
+	short selected_type;
 	short score;
 	short count = 0;
-	short index = NONE;
+	short chosen_index = NONE;
 	long saved_actor_index = actor_index;
 	s_slot *slot = actor_slot_get(saved_actor_index, level);
-	short state = slot->child_index;
-	short result = actor_behavior_evaluate_child(saved_actor_index, level, argument, &probe);
+	short current_child_index = slot->child_index;
+	short result = actor_behavior_evaluate_child(saved_actor_index, level, argument, &selected_type);
 
 	if (result == g_actor_behavior_result_abort)
 		result = g_actor_behavior_result_none;
 	else if (result == g_actor_behavior_result_none)
 	{
-		bool valid;
-		s_action_node **nodes = actor_behavior_get_children(saved_actor_index, slot->type, &valid, &count);
+		bool has_requests;
+		s_action_node **nodes = actor_behavior_get_children(saved_actor_index, slot->type, &has_requests, &count);
 
-		if (state < count - 1)
-			result = actor_behavior_choose_best_child(saved_actor_index, nodes, state == NONE ? 0 : state, count, slot, argument, NONE, valid, state != NONE, &score, &index);
+		if (current_child_index < count - 1)
+			result = actor_behavior_choose_best_child(saved_actor_index, nodes, current_child_index == NONE ? 0 : current_child_index, count, slot, argument, NONE, has_requests, current_child_index != NONE, &score, &chosen_index);
 		if (result != g_actor_behavior_result_none)
-			slot->child_index = index;
+			slot->child_index = chosen_index;
 	}
 	return result;
 }
@@ -1103,33 +1213,34 @@ short actor_behavior_choose_sequential(long actor_index, long argument, short le
 // @retail 0x1a78a0
 short actor_behavior_choose_looping(long actor_index, long argument, short level)
 {
-    long saved_actor_index = actor_index;
+	long saved_actor_index = actor_index;
 	s_slot *slot = actor_slot_get(saved_actor_index, level);
-	short state = slot->child_index;
+	short current_child_index = slot->child_index;
 	short count = 0;
-	short index = NONE;
+	short chosen_index = NONE;
 	short result = actor_behavior_evaluate_child(saved_actor_index, level, argument, (short *)&actor_index);
 
 	if (result == g_actor_behavior_result_abort)
 		result = g_actor_behavior_result_none;
 	else if (result == g_actor_behavior_result_none)
 	{
-		bool valid;
+		bool has_requests;
 		short score;
-		s_action_node **nodes = actor_behavior_get_children(saved_actor_index, slot->type, &valid, &count);
+		s_action_node **nodes = actor_behavior_get_children(saved_actor_index, slot->type, &has_requests, &count);
 
-		if (state < count - 1)
-			result = actor_behavior_choose_best_child(saved_actor_index, nodes, state == NONE ? 0 : state, count, slot, argument, NONE, valid, state != NONE, &score, &index);
-		if (result == g_actor_behavior_result_none && state > 0)
-			result = actor_behavior_choose_best_child(saved_actor_index, nodes, 0, state, slot, argument, NONE, valid, false, &score, &index);
+		if (current_child_index < count - 1)
+			result = actor_behavior_choose_best_child(saved_actor_index, nodes, current_child_index == NONE ? 0 : current_child_index, count, slot, argument, NONE, has_requests, current_child_index != NONE, &score, &chosen_index);
+		if (result == g_actor_behavior_result_none && current_child_index > 0)
+			result = actor_behavior_choose_best_child(saved_actor_index, nodes, 0, current_child_index, slot, argument, NONE, has_requests, false, &score, &chosen_index);
 		if (result != g_actor_behavior_result_none)
-			slot->child_index = index;
+			slot->child_index = chosen_index;
 	}
 	return result;
 }
 
 /* An earlier child needs priority above 1 to override the running child's decision to continue or hand
-   over to another behavior. The caller passes the new slot's address in active, so it is read as a long. */
+   over to another behavior. The caller passes the new slot's address in candidate_slot, so it is read
+   as a long. */
 // @retail 0x1a79e0
 short __stdcall actor_behavior_choose_prioritized(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
@@ -1141,15 +1252,15 @@ short __stdcall actor_behavior_choose_prioritized(long actor_index, short level,
 	if (result == g_actor_behavior_result_abort)
 		return g_actor_behavior_result_none;
 
-	bool valid;
+	bool has_requests;
 	short score;
-	short index;
-	s_action_node **nodes = actor_behavior_get_children(actor_index, slot->type, &valid, &count);
-	short choice = actor_behavior_choose_best_child(actor_index, nodes, 0, selected_type == NONE ? count : slot->child_index, slot, *(long *)&candidate_slot, selected_type, valid, false, &score, &index);
+	short chosen_index;
+	s_action_node **nodes = actor_behavior_get_children(actor_index, slot->type, &has_requests, &count);
+	short choice = actor_behavior_choose_best_child(actor_index, nodes, 0, selected_type == NONE ? count : slot->child_index, slot, *(long *)&candidate_slot, selected_type, has_requests, false, &score, &chosen_index);
 
-	if ((result == g_actor_behavior_result_none && score > 0) || score > 1)
+	if ((result == g_actor_behavior_result_none && score > _behavior_priority_none) || score > _behavior_priority_minimum)
 	{
-		slot->child_index = index;
+		slot->child_index = chosen_index;
 		return choice;
 	}
 	return result;
@@ -1179,9 +1290,9 @@ struct s_surface_support_view
 
 PRIVATE __forceinline void vector3f_multiply_scalar(vector3f const *vector, real scalar, vector3f *result)
 {
-    result->i = vector->i * scalar;
-    result->j = vector->j * scalar;
-    result->k = vector->k * scalar;
+	result->i = vector->i * scalar;
+	result->j = vector->j * scalar;
+	result->k = vector->k * scalar;
 }
 
 // Gets an object's velocity; for a biped on the ground without the part along the ground's normal. The
@@ -1194,9 +1305,14 @@ void aim_assist_get_object_velocity(long object_index, vector3f *velocity)
 	if (((1 << header->type) & k_object_biped_flag))
 	{
 		s_surface_unit_view *unit = (s_surface_unit_view *)header->object;
-		if (unit->parent_index == NONE && !(unit->motion_state & 1) && unit->movement_type == 1 && !biped_is_airborne(object_index))
+		if (unit->parent_index == NONE && !(unit->motion_state & k_object_motion_physics_disabled_flag) && unit->movement_type == _biped_physics_walking && !biped_is_airborne(object_index))
 		{
-			struct s_support_velocity_scratch { vector3f reference_velocity; point3f sample_point; vector3f platform_velocity; };
+			struct s_support_velocity_scratch
+			{
+				vector3f reference_velocity;
+				point3f sample_point;
+				vector3f platform_velocity;
+			};
 			s_support_velocity_scratch scratch;
 			scratch.reference_velocity = *g_real_math_zero_vector3d;
 			if (!object_get_platform_velocity(object_index, &scratch.platform_velocity, false) && unit->support_index != NONE)
@@ -1268,33 +1384,33 @@ bool aim_target_get_marker(s_object_marker_target const *target, long *object_in
 	transform4x3f *second, bool *has_second)
 {
 	bool result = false;
-	long index = target->object_index;
+	long target_object_index = target->object_index;
 
-	if (index != NONE && object_try_get_bounded(index, NONE) && !(target->flags & 1))
+	if (target_object_index != NONE && object_try_get_bounded(target_object_index, NONE) && !(target->flags & 1))
 	{
-		*object_index = index;
+		*object_index = target_object_index;
 		*marker_index = target->marker_index;
 		if (*marker_index == NONE)
 			result = true;
 		else
 		{
 			long object_definition = OBJECT_HEADER(*object_index)->object->definition_index;
-			long marker_tag = *(long *)(g_tag_instances[object_definition & 0xffff].bytes + 0x38);
-			if (marker_tag != NONE)
+			long model_tag = ((s_object_definition *)g_tag_instances[object_definition & 0xffff].bytes)->model_tag_index;
+			if (model_tag != NONE)
 			{
-				s_target_marker_table *table = (s_target_marker_table *)g_tag_instances[marker_tag & 0xffff].bytes;
-				if (*marker_index >= 0 && *marker_index < table->count)
+				s_target_marker_table *model = (s_target_marker_table *)g_tag_instances[model_tag & 0xffff].bytes;
+				if (*marker_index >= 0 && *marker_index < model->count)
 				{
-					s_object_marker markers[2];
-					*definition = &table->markers[*marker_index];
+					s_object_marker markers[k_target_marker_limit];
+					*definition = &model->markers[*marker_index];
 					long marker_name = (*definition)->name;
 					long marker_object = *object_index;
-					long count = object_find_markers(marker_object, marker_name, markers, 2, false);
+					long count = object_find_markers(marker_object, marker_name, markers, k_target_marker_limit, false);
 					if (count)
 					{
 						*first = markers[0].matrix;
 						result = true;
-						if (count == 2)
+						if (count == k_target_marker_limit)
 						{
 							*second = markers[1].matrix;
 							*has_second = true;
@@ -1352,7 +1468,7 @@ struct s_aim_assist_unit_weapons
 	char current_weapon_index;
 	char secondary_weapon_index;
 	byte unknown214[4];
-	long weapons[4];
+	long weapons[k_unit_weapon_slot_count];
 };
 
 struct s_aim_assist_weapon_definition
@@ -1378,7 +1494,7 @@ struct s_aim_assist_weapon_definition
 // second weapon's unzoomed limits. Returns false without a primary weapon or when that weapon requires
 // zoom for assistance and the player has not zoomed in.
 // @retail 0x1a50a0
-bool aim_assist_get_weapon_limits(long unit_index, short zoom, s_aim_assist_weapon_limits *weights)
+bool aim_assist_get_weapon_limits(long unit_index, short zoom_level, s_aim_assist_weapon_limits *weights)
 {
 	bool result = false;
 	if (unit_index != NONE)
@@ -1391,36 +1507,36 @@ bool aim_assist_get_weapon_limits(long unit_index, short zoom, s_aim_assist_weap
 			if (weapon_index != NONE)
 			{
 				s_aim_assist_weapon_definition *definition = (s_aim_assist_weapon_definition *)g_tag_instances[WEIGHT_OBJECT_HEADER(weapon_index)->object->definition_index & 0xffff].bytes;
-				if (zoom != NONE || !(bool)((definition->flags >> 5) & 1))
+				if (zoom_level != NONE || !(bool)((definition->flags >> k_weapon_aim_assist_requires_zoom_bit) & 1))
 				{
-					real scale = weapon_zoom_level_to_scale(weapon_index, zoom);
-					real inverse = 1.0f / scale;
-					weights->primary_angle = definition->primary_angle * inverse;
+					real scale = weapon_zoom_level_to_scale(weapon_index, zoom_level);
+					real inverse_scale = 1.0f / scale;
+					weights->primary_angle = definition->primary_angle * inverse_scale;
 					weights->primary_range = definition->primary_range * scale;
-					weights->scaled_angle = definition->scaled_angle * inverse;
+					weights->scaled_angle = definition->scaled_angle * inverse_scale;
 					weights->scaled_range = definition->scaled_range * scale;
-					real outer_angle = WEIGHT_MAX(definition->outer_angle, definition->primary_angle) * inverse;
+					real outer_angle = WEIGHT_MAX(definition->outer_angle, definition->primary_angle) * inverse_scale;
 					weights->outer_angle = outer_angle;
 					weights->flags = 0;
 					weights->maximum_distance = 0.0f;
 					if (weapon_is_ready_to_track(weapon_index))
 					{
-						if (definition->mode == 1)
+						if (definition->mode == _weapon_tracking_lock_on)
 						{
-							weights->flags = 0x20;
+							weights->flags = k_aim_limits_ready_to_lock_on_flag;
 							weights->maximum_distance = weights->primary_range;
 						}
 					}
 					else if (weapon_is_tracking_target(weapon_index))
 					{
-						if (definition->mode == 1)
+						if (definition->mode == _weapon_tracking_lock_on)
 						{
-							weights->flags = 8;
+							weights->flags = k_aim_limits_tracking_lock_on_flag;
 							weights->maximum_distance = weights->primary_range;
 						}
-						else if (definition->mode == 2)
+						else if (definition->mode == _weapon_tracking_homing)
 						{
-							weights->flags = 0x10;
+							weights->flags = k_aim_limits_tracking_homing_flag;
 							weights->maximum_distance = weights->primary_range;
 						}
 					}
@@ -1430,13 +1546,13 @@ bool aim_assist_get_weapon_limits(long unit_index, short zoom, s_aim_assist_weap
 					{
 						long secondary_index = unit->weapons[secondary_slot];
 						definition = (s_aim_assist_weapon_definition *)g_tag_instances[WEIGHT_OBJECT_HEADER(secondary_index)->object->definition_index & 0xffff].bytes;
-						scale = weapon_zoom_level_to_scale(secondary_index, zoom);
-						inverse = 1.0f / scale;
+						scale = weapon_zoom_level_to_scale(secondary_index, zoom_level);
+						inverse_scale = 1.0f / scale;
 						weights->secondary_angle = definition->primary_angle;
 						weights->secondary_range = definition->primary_range;
-						weights->scaled_angle = WEIGHT_MAX(weights->scaled_angle, definition->scaled_angle * inverse);
+						weights->scaled_angle = WEIGHT_MAX(weights->scaled_angle, definition->scaled_angle * inverse_scale);
 						weights->scaled_range = WEIGHT_MAX(weights->scaled_range, definition->scaled_range * scale);
-						weights->outer_angle = WEIGHT_MAX(outer_angle, WEIGHT_MAX(definition->outer_angle, definition->primary_angle) * inverse);
+						weights->outer_angle = WEIGHT_MAX(outer_angle, WEIGHT_MAX(definition->outer_angle, definition->primary_angle) * inverse_scale);
 					}
 					else
 					{
@@ -1494,7 +1610,12 @@ struct s_target_link_view
 	byte field_18[0xaa - 0x18];
 	byte object_type;
 	byte field_ab[0x10a - 0xab];
-	struct { word : 2; word is_body_depleted : 1; word : 13; } vitality_bits;
+	struct
+	{
+		word : 2;
+		word is_body_depleted : 1;
+		word : 13;
+	} vitality_bits;
 	byte field_10c[0x138 - 0x10c];
 	short team;
 };
@@ -1532,7 +1653,7 @@ bool __stdcall aim_assist_target_is_valid(long object_index, long excluded_index
 			/* Written this way to match the original's code. */
 			*definition_reference = (s_target_link_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 			short object_team = object->team;
-			result = !(bool)object->vitality_bits.is_body_depleted && !(bool)((definition->unit_flags >> 21) & 1);
+			result = !(bool)object->vitality_bits.is_body_depleted && !(bool)((definition->unit_flags >> k_unit_no_aim_assist_bit) & 1);
 			if (result)
 			{
 				if (((1 << object->object_type) & k_object_vehicle_flag) && object_team == NONE)
@@ -1553,9 +1674,9 @@ bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short t
 	s_target_link_view *object = (s_target_link_view *)OBJECT_HEADER(object_index)->object;
 	s_target_link_definition *definition = (s_target_link_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 	*is_nonhostile = false;
-	if ((bool)((definition->vehicle_flags >> 21) & 1))
+	if ((bool)((definition->vehicle_flags >> k_vehicle_aim_assist_without_team_bit) & 1))
 		return true;
-	if (object->parent_index != NONE && (bool)((object->object_flags >> 26) & 1))
+	if (object->parent_index != NONE && (bool)((object->object_flags >> k_object_attached_part_bit) & 1))
 	{
 		long parent_index = object->parent_index;
 		if ((1 << OBJECT_HEADER(parent_index)->type) & k_object_unit_mask)
@@ -1567,7 +1688,7 @@ bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short t
 	while (child_index != NONE)
 	{
 		object = (s_target_link_view *)OBJECT_HEADER(child_index)->object;
-		if ((bool)((object->object_flags >> 26) & 1) && ((1 << object->object_type) & k_object_unit_mask))
+		if ((bool)((object->object_flags >> k_object_attached_part_bit) & 1) && ((1 << object->object_type) & k_object_unit_mask))
 		{
 			if (vehicle_check_riders_allegiance(child_index, team, is_nonhostile))
 				return true;
@@ -1581,13 +1702,13 @@ bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short t
 #pragma optimize("g", off)
 PRIVATE __forceinline s_object_header *object_table_get_entry(long object_index)
 {
-    long table_index = object_index & 0xffff;
-    byte *headers = (byte *)g_object_headers->data;
-    return (s_object_header *)(headers + table_index * sizeof(s_object_header));
+	long table_index = object_index & 0xffff;
+	byte *headers = (byte *)g_object_headers->data;
+	return (s_object_header *)(headers + table_index * sizeof(s_object_header));
 }
 #pragma optimize("", on)
 
-// Checks riders for allegiance, skipping nonhostile riders in seats with flag bit 11.
+// Checks riders for allegiance, skipping nonhostile riders in boarding seats.
 // @retail 0x1a5b00
 bool vehicle_check_riders_allegiance(long object_index, short team, bool *is_nonhostile)
 {
@@ -1607,7 +1728,7 @@ bool vehicle_check_riders_allegiance(long object_index, short team, bool *is_non
 		{
 			if (!game_is_team_hostile(team, occupant->team))
 			{
-				if (!(bool)((definition->seats[iterator.seat_index].flags >> 11) & 1))
+				if (!(bool)((definition->seats[iterator.seat_index].flags >> _seat_boarding_bit) & 1))
 				{
 					result = true;
 					*is_nonhostile = result;
@@ -1659,14 +1780,14 @@ bool aim_assist_candidate_build(long object_index, bool is_nonhostile, long mark
 		if (!aim_assist_get_biped_point(object_index, origin, direction, &candidate->point))
 			goto done;
 		s_candidate_unit_definition *definition = (s_candidate_unit_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-		if (definition->flags & 1)
-			candidate->flags |= 1;
+		if (definition->flags & k_biped_allows_lock)
+			candidate->flags |= k_candidate_can_lock_on_flag;
 		else
-			candidate->flags &= ~1;
-		if (!(definition->flags & 6))
-			candidate->flags &= ~2;
+			candidate->flags &= ~k_candidate_can_lock_on_flag;
+		if (!(definition->flags & k_biped_homing_mask))
+			candidate->flags &= ~k_candidate_can_home_flag;
 		else
-			candidate->flags |= 2;
+			candidate->flags |= k_candidate_can_home_flag;
 		candidate->maximum_distance = definition->maximum_distance;
 		candidate->radius = object->radius;
 		candidate->maximum_facing_angle = 0.0f;
@@ -1682,14 +1803,14 @@ bool aim_assist_candidate_build(long object_index, bool is_nonhostile, long mark
 		}
 		else
 			sphere_find_point_nearest_line(direction, &candidate->point, &first->position, origin, marker->radius);
-		if (marker->flags & 1)
-			candidate->flags |= 1;
+		if (marker->flags & k_marker_allows_lock)
+			candidate->flags |= k_candidate_can_lock_on_flag;
 		else
-			candidate->flags &= ~1;
-		if (!(marker->flags & 0x12))
-			candidate->flags &= ~2;
+			candidate->flags &= ~k_candidate_can_lock_on_flag;
+		if (!(marker->flags & k_marker_homing_mask))
+			candidate->flags &= ~k_candidate_can_home_flag;
 		else
-			candidate->flags |= 2;
+			candidate->flags |= k_candidate_can_home_flag;
 		candidate->maximum_distance = marker->maximum_distance;
 		candidate->radius = marker->radius;
 		candidate->maximum_facing_angle = marker->maximum_facing_angle;
@@ -1718,11 +1839,11 @@ bool aim_assist_candidate_score(s_sort_candidate_view *candidate, s_aim_assist_w
 	bool result = true;
 	if (candidate->maximum_facing_angle > 0.0f)
 	{
-		vector3f inverse;
-		inverse.i = 0.0f - candidate->direction.i;
-		inverse.j = 0.0f - candidate->direction.j;
-		inverse.k = 0.0f - candidate->direction.k;
-		real cosine = dot3f(&candidate->facing, &inverse);
+		vector3f reversed_direction;
+		reversed_direction.i = 0.0f - candidate->direction.i;
+		reversed_direction.j = 0.0f - candidate->direction.j;
+		reversed_direction.k = 0.0f - candidate->direction.k;
+		real cosine = dot3f(&candidate->facing, &reversed_direction);
 		cosine = -1.0f > cosine ? -1.0f : cosine > 1.0f ? 1.0f : cosine;
 		if (!(arccosine_clamped(cosine) <= candidate->maximum_facing_angle))
 			result = false;
@@ -1731,15 +1852,15 @@ bool aim_assist_candidate_score(s_sort_candidate_view *candidate, s_aim_assist_w
 	{
 		if (scale != 0.0f)
 		{
-			if (weights->flags & 8)
+			if (weights->flags & k_aim_limits_tracking_lock_on_flag)
 			{
-				if (!(candidate->flags & 1) || candidate->distance >
+				if (!(candidate->flags & k_candidate_can_lock_on_flag) || candidate->distance >
 					(candidate->maximum_distance == 0.0f ? weights->maximum_distance : candidate->maximum_distance))
 					result = false;
 			}
-			if ((candidate->flags & 2) && candidate->distance >
+			if ((candidate->flags & k_candidate_can_home_flag) && candidate->distance >
 				(candidate->maximum_distance == 0.0f ? weights->maximum_distance : candidate->maximum_distance))
-				candidate->flags &= ~2;
+				candidate->flags &= ~k_candidate_can_home_flag;
 			if (result)
 			{
 				if (!candidate->is_nonhostile)
@@ -1795,29 +1916,29 @@ long aim_assist_add_object_candidates(s_aim_assist_weapon_limits const *weights,
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 	real scale = 1.0f;
 	if (((1 << object->object_type) & k_object_unit_mask) &&
-		(bool)((object_get_targeting_definition(object_index)->unit_flags >> 19) & 1))
+		(bool)((object_get_targeting_definition(object_index)->unit_flags >> k_unit_uses_player_aim_assist_scale_bit) & 1))
 		scale = ((s_candidate_scale_globals *)g_globals_tag)->player_control_settings->aim_assist_scale;
-	if (count < 64)
+	if (count < k_aim_assist_candidate_limit)
 	{
 		s_sort_candidate_view *first_candidate = &candidates[count];
 		if (aim_assist_candidate_build(object_index, is_nonhostile, NONE, NULL, NULL, NULL,
 			origin, direction, first_candidate) && aim_assist_candidate_score(first_candidate, weights, scale))
 			count++;
 	}
-	long marker_tag = definition->model_tag_index;
-	if (marker_tag != NONE)
+	long model_tag = definition->model_tag_index;
+	if (model_tag != NONE)
 	{
-		s_target_marker_table *table = (s_target_marker_table *)g_tag_instances[marker_tag & 0xffff].bytes;
-		for (long marker_index = 0; marker_index < table->count; marker_index++)
+		s_target_marker_table *model = (s_target_marker_table *)g_tag_instances[model_tag & 0xffff].bytes;
+		for (long marker_index = 0; marker_index < model->count; marker_index++)
 		{
-			s_target_marker *marker = &table->markers[marker_index];
+			s_target_marker *marker = &model->markers[marker_index];
 			long name = marker->name;
-			s_object_marker markers[2];
-			long marker_count = object_find_markers(object_index, name, markers, 2, false);
+			s_object_marker markers[k_target_marker_limit];
+			long marker_count = object_find_markers(object_index, name, markers, k_target_marker_limit, false);
 			if (marker_count != 0)
 			{
-				s_object_marker *second = marker_count == 2 ? &markers[1] : NULL;
-				if (count < 64 && aim_assist_candidate_build(object_index, is_nonhostile, marker_index, marker,
+				s_object_marker *second = marker_count == k_target_marker_limit ? &markers[1] : NULL;
+				if (count < k_aim_assist_candidate_limit && aim_assist_candidate_build(object_index, is_nonhostile, marker_index, marker,
 					&markers[0].matrix, second ? &second->matrix : NULL,
 					origin, direction, &candidates[count]) &&
 					aim_assist_candidate_score(&candidates[count], weights, marker->score_scale * scale))
@@ -1847,12 +1968,12 @@ PRIVATE inline real local_0(vector3f const *delta)
 }
 
 // Adds the objects of a chain of siblings that touch the aiming cone to the candidates. The cone reaches as
-// far as distance; spread and cosine are the sine and cosine of its angle. An object's children are looked at
-// only when it counts as a target itself.
+// far as distance; cone_sine and cone_cosine are the sine and cosine of its angle. An object's children are
+// looked at only when it counts as a target itself.
 // @retail 0x1a56c0
 long __stdcall aim_assist_add_object_tree(s_aim_assist_weapon_limits const *weights, long object_index,
-	point3f const *origin, vector3f const *direction, real distance, real spread,
-	real cosine, long excluded_index, short team, long count, s_sort_candidate_view *candidates)
+	point3f const *origin, vector3f const *direction, real distance, real cone_sine,
+	real cone_cosine, long excluded_index, short team, long count, s_sort_candidate_view *candidates)
 {
 	do
 	{
@@ -1868,18 +1989,18 @@ long __stdcall aim_assist_add_object_tree(s_aim_assist_weapon_limits const *weig
 			projection += direction->k * delta.k;
 			projection += delta.i * direction->i;
 			if (projection >= 0.0f - radius && projection <= radius + distance &&
-				(radius * spread * 2.0f + projection) * projection + radius * radius >=
-				local_0(&delta) * cosine * cosine &&
+				(radius * cone_sine * 2.0f + projection) * projection + radius * radius >=
+				local_0(&delta) * cone_cosine * cone_cosine &&
 				aim_assist_target_is_valid(object_index, excluded_index, team, &is_nonhostile))
 			{
 				count = aim_assist_add_object_candidates(weights, object_index, is_nonhostile, origin, direction, count, candidates);
-				if (count >= 64)
+				if (count >= k_aim_assist_candidate_limit)
 					break;
 				if (object->first_child_index != NONE)
 				{
 					count = aim_assist_add_object_tree(weights, object->first_child_index, origin, direction,
-						distance, spread, cosine, excluded_index, team, count, candidates);
-					if (count >= 64)
+						distance, cone_sine, cone_cosine, excluded_index, team, count, candidates);
+					if (count >= k_aim_assist_candidate_limit)
 						break;
 				}
 			}
@@ -1899,8 +2020,8 @@ long __stdcall aim_assist_collect_candidates(s_aim_assist_weapon_limits const *w
 	point3f const *origin, vector3f const *direction, long excluded_index, short team, s_sort_candidate_view *candidates)
 {
 	long candidate_count = 0;
-	short clusters[0x200];
-	long object_indices[0x800];
+	short clusters[k_maximum_clusters];
+	long object_indices[k_maximum_objects];
 	real maximum_range = weights->primary_range > (weights->secondary_range > weights->scaled_range ? weights->secondary_range : weights->scaled_range) ? weights->primary_range : (weights->secondary_range > weights->scaled_range ? weights->secondary_range : weights->scaled_range);
 	real cone_angle = weights->primary_angle > (weights->secondary_angle > weights->scaled_angle ? weights->secondary_angle : weights->scaled_angle) ? weights->primary_angle : (weights->secondary_angle > weights->scaled_angle ? weights->secondary_angle : weights->scaled_angle);
 	if (!(maximum_range > 0.0f && cone_angle > 0.0f))
@@ -1908,8 +2029,8 @@ long __stdcall aim_assist_collect_candidates(s_aim_assist_weapon_limits const *w
 	{
 		real cone_sine = sin(cone_angle);
 		real cone_cosine = cos(cone_angle);
-		long cluster_count = structure_flood_from_cone(cluster_index, cone_cosine, origin, direction, maximum_range, cone_sine, 0x200, clusters, NULL);
-		long object_count = objects_find_in_clusters(1, cluster_count, clusters, 0x800, object_indices);
+		long cluster_count = structure_flood_from_cone(cluster_index, cone_cosine, origin, direction, maximum_range, cone_sine, k_maximum_clusters, clusters, NULL);
+		long object_count = objects_find_in_clusters(k_object_partition_colliding_mask, cluster_count, clusters, k_maximum_objects, object_indices);
 		s_record_pool_iterator player_iterator;
 		g_object_masks_storage.active = true;
 		player_iterator.data = g_player_records;
@@ -1937,20 +2058,20 @@ long __stdcall aim_assist_collect_candidates(s_aim_assist_weapon_limits const *w
 			}
 		}
 		g_object_masks_storage.active = false;
-		long i = 0;
+		long object_list_index = 0;
 		if (object_count > 0)
 		{
 			do
 			{
-				candidate_count = aim_assist_add_object_tree(weights, object_indices[i], origin, direction,
+				candidate_count = aim_assist_add_object_tree(weights, object_indices[object_list_index], origin, direction,
 					maximum_range, cone_sine, cone_cosine, excluded_index, team, candidate_count, candidates);
-				if (candidate_count >= 0x40)
+				if (candidate_count >= k_aim_assist_candidate_limit)
 					break;
 			}
-			while (++i < object_count);
+			while (++object_list_index < object_count);
 		}
 	}
-	done:
+done:
 	return candidate_count;
 }
 
@@ -2004,7 +2125,7 @@ bool __stdcall aim_assist_find_best_target(s_aim_assist_weapon_limits const *wei
 	vector3f const *direction, long excluded_index, short team, s_sort_candidate_view *best_candidate)
 {
 	bool found = false;
-	s_sort_candidate_view candidates[0x40];
+	s_sort_candidate_view candidates[k_aim_assist_candidate_limit];
 	long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, (point3f *)origin);
 	if (leaf_index != NONE)
 	{
@@ -2016,12 +2137,12 @@ bool __stdcall aim_assist_find_best_target(s_aim_assist_weapon_limits const *wei
 			{
 				g_aim_assist_sort_settings = (s_sort_globals *)weights;
 				qsort(candidates, candidate_count, sizeof(s_sort_candidate_view), (int (__cdecl *)(void const *, void const *))aim_assist_candidate_compare);
-				for (long i = 0; i < candidate_count; i++)
+				for (long candidate_index = 0; candidate_index < candidate_count; candidate_index++)
 				{
-					s_sort_candidate_view *candidate = &candidates[i];
+					s_sort_candidate_view *candidate = &candidates[candidate_index];
 					if (aim_assist_line_is_clear(candidate->radius, origin, &candidate->point, excluded_index, candidate->object_index))
 					{
-						*best_candidate = candidates[i];
+						*best_candidate = candidates[candidate_index];
 						found = true;
 						break;
 					}
@@ -2113,7 +2234,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 	aim_target->marker_index = NONE;
 	aim_target->player_index = NONE;
 	aim_target->flags = 0;
-	if (view_type == 0 || view_type == 1)
+	if (view_type == _camera_view_first_person || view_type == _camera_view_following)
 	{
 		long player_handle = NONE;
 
@@ -2172,20 +2293,20 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 				aim_assist_get_object_velocity(candidate.object_index, &target_velocity);
 
 				vector3f const *offset = &candidate.offset;
-				vector3f relative;
+				vector3f relative_velocity;
 
-				vector3d_from_points3d((point3f const *)&own_velocity, (point3f const *)&target_velocity, &relative);
+				vector3d_from_points3d((point3f const *)&own_velocity, (point3f const *)&target_velocity, &relative_velocity);
 
 				real planar_distance_squared = offset->i * offset->i + offset->j * offset->j;
 
-				if (planar_distance_squared > 0.0001f)
+				if (planar_distance_squared > k_minimum_aim_planar_distance_squared)
 				{
 					real planar_distance = (real)sqrt(planar_distance_squared);
 
-					real planar_dot = offset->i * relative.i + offset->j * relative.j;
+					real planar_dot = offset->i * relative_velocity.i + offset->j * relative_velocity.j;
 
-					turn_rates->i = (offset->i * relative.j - offset->j * relative.i) / planar_distance_squared;
-					turn_rates->j = (relative.k * planar_distance - planar_dot / planar_distance * offset->k) /
+					turn_rates->i = (offset->i * relative_velocity.j - offset->j * relative_velocity.i) / planar_distance_squared;
+					turn_rates->j = (relative_velocity.k * planar_distance - planar_dot / planar_distance * offset->k) /
 						(offset->k * offset->k + planar_distance_squared);
 				}
 				else
@@ -2213,13 +2334,13 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 struct s_weapon_target_reference;
 #include "vector_magnitudes.h"
 
-static inline void vector3f_interpolate(vector3f const *a, vector3f const *b, real t, vector3f *result)
+static inline void vector3f_interpolate(vector3f const *start, vector3f const *end, real fraction, vector3f *result)
 {
-	real s = 1.0f - t;
+	real remaining = 1.0f - fraction;
 
-	result->i = a->i * s + b->i * t;
-	result->j = a->j * s + b->j * t;
-	result->k = a->k * s + b->k * t;
+	result->i = start->i * remaining + end->i * fraction;
+	result->j = start->j * remaining + end->j * fraction;
+	result->k = start->k * remaining + end->k * fraction;
 }
 
 struct s_unit_zoom_view
@@ -2239,7 +2360,8 @@ struct s_view_ray_collision
 
 // Blends the direction from point to the view ray's hit (128-unit trace) toward the target using the
 // primary or secondary weapon score. Returns true at full strength unless the seated player's cone clips
-// the shot. In modes 4 and 5, flag bit 1 aims directly at the stored point and returns true immediately.
+// the shot. In distributed simulation modes, a target with a valid point aims directly at the stored point
+// and returns true immediately.
 // @retail 0x1a4c00
 bool player_adjust_shot_direction(long player_index, s_weapon_target_reference *marker_target, bool primary, point3f *point, vector3f *direction)
 {
@@ -2249,7 +2371,7 @@ bool player_adjust_shot_direction(long player_index, s_weapon_target_reference *
 	long unit_index = unit_get_aiming_object(player->unit_index);
 	long mode = g_current_game->simulation_mode;
 
-	if (mode >= 4 && mode <= 5 && (target->flags & 2))
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && (target->flags & k_aim_target_has_point_flag))
 	{
 		vector3d_from_points3d(point, &target->point, direction);
 		vector3f_normalize_get_length(direction);
@@ -2261,31 +2383,31 @@ bool player_adjust_shot_direction(long player_index, s_weapon_target_reference *
 		real distance;
 		s_aim_assist_weapon_limits weights;
 
-		short selection = ((s_unit_zoom_view *)OBJECT_HEADER(unit_index)->object)->magnification_step;
-		if (!aim_assist_get_weapon_limits(unit_index, selection, &weights))
+		short zoom_level = ((s_unit_zoom_view *)OBJECT_HEADER(unit_index)->object)->magnification_step;
+		if (!aim_assist_get_weapon_limits(unit_index, zoom_level, &weights))
 			goto done;
 
 		point3f position;
-		vector3f forward;
+		vector3f camera_forward;
 
 /* The call is kept out of line to match the original's code. */
 #pragma inline_depth(0)
-		camera_compute_pose(player->unit_index, &position, &forward);
+		camera_compute_pose(player->unit_index, &position, &camera_forward);
 #pragma inline_depth()
 
 		vector3f target_direction = *direction;
-		real fraction = 0.0f;
+		real blend_strength = 0.0f;
 		long target_index = NONE;
 
 		{
 			s_sort_candidate_view candidate;
 
-			if (aim_assist_evaluate_target(target, &position, &forward, player->unit_index, player->team, &candidate) && !candidate.is_nonhostile)
+			if (aim_assist_evaluate_target(target, &position, &camera_forward, player->unit_index, player->team, &candidate) && !candidate.is_nonhostile)
 			{
 				vector3d_from_points3d(point, &candidate.point, &target_direction);
 				if (vector3f_normalize_get_length(&target_direction) == 0.0f)
 					target_direction = *direction;
-				fraction = primary ? candidate.score : candidate.secondary_score;
+				blend_strength = primary ? candidate.score : candidate.secondary_score;
 				target_index = candidate.object_index;
 			}
 		}
@@ -2304,7 +2426,7 @@ bool player_adjust_shot_direction(long player_index, s_weapon_target_reference *
 				distance = (real)sqrt(dz * dz + dy * dy + dx * dx);
 			}
 			{
-				vector3f offset = forward;
+				vector3f offset = camera_forward;
 
 				vector3f_normalize_get_length(&offset);
 				offset.i *= distance;
@@ -2317,9 +2439,9 @@ bool player_adjust_shot_direction(long player_index, s_weapon_target_reference *
 
 			vector3f ray;
 
-			ray.i = forward.i * 128.0f;
-			ray.j = forward.j * 128.0f;
-			ray.k = forward.k * 128.0f;
+			ray.i = camera_forward.i * k_shot_view_ray_length;
+			ray.j = camera_forward.j * k_shot_view_ray_length;
+			ray.k = camera_forward.k * k_shot_view_ray_length;
 			collision_trace_line(k_collision_shot_mask, &position, &ray, object_get_root(unit_index), NONE, (s_collision_test_result *)&collision);
 			vector3d_from_points3d(point, &collision.point, &aim_direction);
 		}
@@ -2335,7 +2457,7 @@ bool player_adjust_shot_direction(long player_index, s_weapon_target_reference *
 				result_direction = aim_direction;
 			else
 #endif
-			vector3f_interpolate(&aim_direction, &target_direction, fraction, &result_direction);
+			vector3f_interpolate(&aim_direction, &target_direction, blend_strength, &result_direction);
 
 			real length_squared = length_sq3f(&result_direction);
 
@@ -2353,7 +2475,7 @@ bool player_adjust_shot_direction(long player_index, s_weapon_target_reference *
 				accepted = true;
 			}
 		}
-		if (fraction >= 1.0f && accepted)
+		if (blend_strength >= 1.0f && accepted)
 		{
 			result = true;
 			player->last_shot_target_index = target_index;

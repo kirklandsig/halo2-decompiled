@@ -8,6 +8,8 @@
 #include "simulation_entity_create.h"
 #include "devices.h"
 
+#define k_device_force_update_flag 0x80
+
 struct s_device_position_view
 {
 	byte unknown000[0x12c];
@@ -23,7 +25,7 @@ struct s_device_position_header
 };
 
 // Snaps the position group to a value clamped to [0, 1]. Even without a group, the device wakes and
-// gets flag 0x80 so its next update can run without a change in position.
+// marks a forced update so its next update can run without a change in position.
 // @retail 0x107370
 void device_snap_position(long device_index, real value)
 {
@@ -32,7 +34,7 @@ void device_snap_position(long device_index, real value)
 		s_device_position_view *device = ((s_device_position_header *)g_object_headers->data)[device_index & 0xffff].device;
 		if (device->position_group_index != NONE)
 			device_group_snap_value(device->position_group_index, value);
-		device->flags |= 0x80;
+		device->flags |= k_device_force_update_flag;
 		object_wake_with_parents(device_index);
 	}
 }
