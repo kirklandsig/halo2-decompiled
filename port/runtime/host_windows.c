@@ -416,6 +416,7 @@ char *port_host_strtok_r(char *text, const char *separators, char **next)
 #define PORT_NAME_GOING 0x20000056ul
 /* a file cannot take a folder's name (port_rename_once), as little */
 #define PORT_NAME_IS_FOLDER 0x20000010ul
+#define PORT_NAME_ASIDE 0x20000011ul /* a rename that needs the lock alone */
 
 /* the system's error for a failed call, as an errno */
 static int port_errno_from(unsigned long error)
@@ -468,13 +469,14 @@ static int port_file_fails(void)
 	return port_fails_with(RtlGetLastWin32Error());
 }
 
-int port_host_io_failed(void)
+int port_host_io_failed(int flush)
 {
 	/* the error the library got from the system, 0 where the failure is a
 	   find of its own (a handle that is none, nothing written). It says bad
-	   handle itself for a file opened for the other way, the system's 5 */
+	   handle itself for a file opened for the other way, the system's 5.
+	   On a flush the same 5 means the disk refused the write. */
 	unsigned long error = *__doserrno();
-	if (error != 0 && !(errno == EBADF && (error == 5 || error == 6)))
+	if (error && !(error == 5 && !flush && errno == EBADF))
 		errno = port_errno_from(error);
 	return -1;
 }
@@ -1209,19 +1211,20 @@ ssize_t port_host_pread(int handle, void *data, size_t size, off_t offset)
 /* 1970-01-01 in the system's file times: units of 100 ns since 1601 */
 #define PORT_UNIX_EPOCH_UNITS 116444736000000000LL
 
+/* Before 1970 the seconds are negative and the nanoseconds still
+   count up from zero. */
+static void port_time_from_units(struct timespec *time, uint64_t units)
+{
+	time->tv_sec = (int64_t)(units / 10000000u) - PORT_UNIX_EPOCH_UNITS / 10000000;
+	time->tv_nsec = (long)(units % 10000000u) * 100;
+}
+
 /* a status from the C library's, with the last write time from the system
    itself (units; 0: not known, and the C library's whole seconds stand).
    The C library rounds the time down to a second; the game compares file
    times exactly (its font table's with the one in its preferences), and the
    Linux build gives them in units of 100 ns too, so one file has one time
-   to the game whichever build looks at it. A time before 1970 has negative
-   seconds and nanoseconds from 0 up, as on Linux. */
-static void port_status_time(struct stat *status, uint64_t units)
-{
-	status->st_mtim.tv_sec = (int64_t)(units / 10000000u) - PORT_UNIX_EPOCH_UNITS / 10000000;
-	status->st_mtim.tv_nsec = (long)(units % 10000000u) * 100;
-}
-
+   to the game whichever build looks at it. */
 static void port_status_from(struct stat *status, const struct port_stat64 *host, uint64_t units)
 {
 	status->st_mode = host->st_mode;
@@ -1229,7 +1232,7 @@ static void port_status_from(struct stat *status, const struct port_stat64 *host
 	status->st_mtim.tv_sec = host->st_mtime;
 	status->st_mtim.tv_nsec = 0;
 	if (units)
-		port_status_time(status, units);
+		port_time_from_units(&status->st_mtim, units);
 }
 
 /* the status of the file a link names: the link's own entry says nothing
@@ -1291,7 +1294,7 @@ static int port_name_status(const char *path, struct stat *status, int of_the_li
 		(int64_t)(((uint64_t)data.size_high << 32) | data.size_low);
 	if (of_the_link && (data.attributes & PORT_FILE_IS_LINK))
 		status->st_mode = S_IFLNK | 0777;
-	port_status_time(status, ((uint64_t)data.write[1] << 32) | data.write[0]);
+	port_time_from_units(&status->st_mtim, ((uint64_t)data.write[1] << 32) | data.write[0]);
 	return 0;
 }
 
@@ -1429,7 +1432,7 @@ static unsigned long port_rename_once(const unsigned short *from, const struct p
 	error = port_name_error();
 	if (error != 5 || !there)
 		return error;
-	return (data.attributes & PORT_FILE_IS_FOLDER) ? PORT_NAME_IS_FOLDER : port_rename_aside(from, to->name);
+	return (data.attributes & PORT_FILE_IS_FOLDER) ? PORT_NAME_IS_FOLDER : PORT_NAME_ASIDE;
 }
 
 /* the second name in a function of its own: a frame with both would pass
@@ -1445,10 +1448,18 @@ static __attribute__((noinline)) int port_rename_from(const unsigned short *from
 	name.root = NULL;
 	for (name.bytes = 0; name.name[name.bytes / 2]; name.bytes += 2)
 		;
-	while ((error = port_rename_once(from, &name)) != 0)
+	for (;;)
+	{
+		AcquireSRWLockShared(&port_names_lock);
+		error = port_rename_once(from, &name);
+		ReleaseSRWLockShared(&port_names_lock);
+		if (error == PORT_NAME_ASIDE)
+			error = port_rename_aside(from, name.name);
+		if (!error)
+			return 0;
 		if (!port_try_again(error, &tries, PORT_NAME_TAKEN))
 			return port_fails_with(error == PORT_NAME_GOING ? 5 : error);
-	return 0;
+	}
 }
 
 int port_host_rename(const char *from, const char *to)
@@ -1464,10 +1475,22 @@ int port_host_rename(const char *from, const char *to)
 
 int port_host_statvfs(const char *path, struct statvfs *status)
 {
-	unsigned short wide[PORT_HOST_WIDE_SIZE];
+	unsigned short wide[PORT_HOST_WIDE_SIZE + 1];
 	uint64_t available, total, free_bytes;
 	if (port_host_wide_name(path, wide, PORT_HOST_WIDE_SIZE) != 0)
 		return -1;
+	/* Windows asks for the last backslash on a network share. */
+	if (wide[0] == '\\' && wide[1] == '\\')
+	{
+		int length = 2;
+		while (wide[length])
+			length++;
+		if (wide[length - 1] != '\\')
+		{
+			wide[length] = '\\';
+			wide[length + 1] = 0;
+		}
+	}
 	if (!GetDiskFreeSpaceExW(wide, &available, &total, &free_bytes))
 	{
 		errno = ENOENT;
@@ -1621,9 +1644,7 @@ int port_host_clock_gettime(clockid_t clock, struct timespec *now)
 	{
 		uint64_t units;
 		port_wall_clock()(&units);
-		units -= PORT_UNIX_EPOCH_UNITS;
-		now->tv_sec = (int64_t)(units / 10000000u);
-		now->tv_nsec = (long)(units % 10000000u) * 100;
+		port_time_from_units(now, units);
 	}
 	return 0;
 }

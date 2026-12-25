@@ -112,6 +112,8 @@ int __cdecl _dup(int handle);
 #endif
 #ifdef PORT_STRICT_SYSTEM
 extern const char *port_strict_disk;
+extern int port_strict_shared;
+extern uint64_t port_strict_time;
 extern int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
 extern int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full, port_strict_let;
 extern int port_strict_window, port_strict_lines, port_strict_language, port_strict_lacked;
@@ -1354,6 +1356,7 @@ static void test_strict_message(void)
    there; the languages of a user's Windows; a Windows before 8 */
 static void test_strict_player(void)
 {
+	struct timespec now;
 	static const struct { int number; const char *letters; } windows[] = {
 		{0x0409, "en"}, {0x0809, "en"}, {0x0411, "ja"}, {0x0407, "de"}, {0x0c07, "de"}, {0x040c, "fr"}, {0x0c0c, "fr"},
 		{0x0c0a, "es"}, {0x080a, "es"}, {0x0410, "it"}, {0x0412, "ko"}, {0x0404, "zh"}, {0x0416, "pt"}, {0x0419, NULL},
@@ -1385,6 +1388,10 @@ static void test_strict_player(void)
 	port_strict_language = 0;
 	TEST_CHECK("port_host_language", "the language of the user's Windows, whatever its country (15 of them)", good == 15);
 	TEST_CHECK("clock_gettime", "a Windows before 8 lacks the exact clock's call and gets the older one", port_strict_lacked >= 1);
+	port_strict_time = 116444735999999999ULL;
+	clock_gettime(CLOCK_REALTIME, &now);
+	port_strict_time = 0;
+	TEST_CHECK("clock_gettime", "one tick before 1970", now.tv_sec == -1 && now.tv_nsec == 999999900);
 }
 
 /* another program holds the file for a moment, or for good; and a file
@@ -1463,12 +1470,15 @@ static void test_links(const char *root)
 /* which file systems write a longer length out */
 static void test_disk_kinds(const char *root)
 {
+	struct statvfs disk;
 	static char path[1100];
 	int fd, good;
 	snprintf(path, sizeof(path), "%s/held.bin", root);
 	make_file(path, "abc");
 	fd = open(path, O_RDONLY | O_CLOEXEC);
 	good = fd >= 0;
+	TEST_CHECK("statvfs", "counts the room on a network share",
+		statvfs("//203.0.113.1/share", &disk) == 0 && disk.f_bavail == 1024);
 	port_strict_disk = "FAT32";
 	good = good && port_host_disk_fills_room(fd);
 	port_strict_disk = "FAT";
@@ -1494,7 +1504,10 @@ static void test_old_renames(const char *root)
 	make_file(path, "abc");
 	port_strict_old = 1;
 	good = make_file(other, "new") && (fd = open(path, O_RDONLY | O_CLOEXEC)) >= 0;
-	good = good && rename(other, path) == 0 && holds(path, "new");
+	port_strict_shared = 0;
+	good = good && rename(other, path) == 0;
+	TEST_CHECK("rename", "the first try takes the names lock", port_strict_shared > 0);
+	good = good && holds(path, "new");
 	if (fd >= 0)
 		close(fd);
 	TEST_CHECK("rename", "replaces an open file where the system has no POSIX rename", good && !is_listed(root, "held_other.bin"));

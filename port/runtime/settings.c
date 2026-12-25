@@ -67,6 +67,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -76,6 +77,7 @@
 #endif
 
 #include "runtime.h"
+#include "save_files.h"
 #include "host_settings.h"
 
 /* ---- the table ---- */
@@ -1040,6 +1042,26 @@ static int port_write_whole(int file, const char *data, size_t length)
 	return 0;
 }
 
+/* A disk may refuse the bytes only at flush or close. Keep the first
+   error even if the disk refuses to undo an addition too. */
+static int port_settings_write(int file, const struct port_text *text, off_t before)
+{
+	int e;
+	if (before && lseek(file, before, SEEK_SET) < 0)
+		e = errno;
+	else
+	{
+		e = port_write_whole(file, text->data, text->length);
+		if (!e)
+			e = port_file_flush(file);
+		if (e && before)
+			(void)!ftruncate(file, before);
+	}
+	if (close(file) != 0 && !e)
+		e = errno;
+	return e;
+}
+
 /* LOST: the file there is has nothing in it (port_settings_start) */
 static void port_settings_new(int lost)
 {
@@ -1072,9 +1094,7 @@ static void port_settings_new(int lost)
 		e = errno == EEXIST ? 0 : errno;
 	else
 	{
-		e = port_write_whole(file, text.data, text.length);
-		fsync(file); /* (it is written once: a power cut must not leave the name alone) */
-		close(file);
+		e = port_settings_write(file, &text, 0);
 		if (e)
 			unlink(port_settings_path); /* half a file would pass for the player's */
 	}
@@ -1148,12 +1168,10 @@ static void port_settings_add(const char *bytes, size_t length)
 		file = more.failed || ready.failed ? -1 : open(port_settings_path, O_WRONLY | O_CLOEXEC);
 		if (file >= 0)
 		{
-			e = lseek(file, (off_t)length, SEEK_SET) < 0 ? errno : port_write_whole(file, ready.data, ready.length);
-			if (e && ftruncate(file, (off_t)length) == 0)
+			e = port_settings_write(file, &ready, (off_t)length);
+			if (e)
 				fprintf(stderr, "port runtime: settings: the settings that are new in this version could not be added to %s (%s)\n",
 					port_settings_path, strerror(e));
-			fsync(file);
-			close(file);
 		}
 	}
 	free(text.data);

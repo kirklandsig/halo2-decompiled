@@ -190,6 +190,7 @@ static void port_shown(const char *folder, char *shown, size_t size)
    The file has the program's own name for it and is gone again */
 static int port_folder_trial(const char *folder)
 {
+	static unsigned long count;
 	char path[PORT_PATH_SIZE + 64];
 	int file, e = 0;
 #ifdef _WIN32
@@ -197,8 +198,8 @@ static int port_folder_trial(const char *folder)
 #else
 	unsigned long program = (unsigned long)getpid();
 #endif
-	snprintf(path, sizeof(path), "%s/port~trial-%lx.tmp", folder, program);
-	unlink(path); /* one a program that was stopped has left */
+	/* A background flush can fail while the game tries the same folder. */
+	snprintf(path, sizeof(path), "%s/port~trial-%lx-%lx.tmp", folder, program, __atomic_add_fetch(&count, 1, __ATOMIC_RELAXED));
 	errno = 0;
 	file = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
 	if (file < 0)
@@ -364,10 +365,9 @@ static void port_small_size_shown(uint64_t bytes, int up, char *text, size_t siz
 static void port_nearest_folder(const char *folder, char *nearest, size_t size)
 {
 	struct stat status;
-	char *slash;
 	snprintf(nearest, size, "%s", folder);
-	while (stat(nearest, &status) != 0 && (slash = strrchr(nearest, '/')) != NULL && slash != nearest)
-		*slash = 0;
+	while (stat(nearest, &status) != 0 && port_folder_above(nearest))
+		;
 }
 
 /* the room the copies of the maps may still take, and what is free, for z:
@@ -619,7 +619,7 @@ static char port_drives_in_use(int make)
 	return 0;
 }
 
-static void port_say_in_use(char drive)
+static void port_say_in_use(char drive, int ends)
 {
 	char folder[PORT_PATH_SIZE], line[PORT_LINE_SIZE], shown[PORT_PATH_SIZE], setting[] = "HALO2_PORT_DRIVE_Z";
 	const char *named;
@@ -633,7 +633,10 @@ static void port_say_in_use(char drive)
 		"and saved games, so this one does not start. Close the other one first. If you see none, it is still ending: "
 		"wait a minute, or restart the PC. To play with two copies, give this one a folder of its own with the setting "
 		"%s.", shown, named ? setting : "HALO2_PORT_ROOT");
-	port_say(line);
+	if (ends)
+		port_player_say_end(PREFIX, line);
+	else
+		port_say(line);
 }
 
 /* the folders themselves; the room only where they can be written to.
@@ -774,7 +777,8 @@ void port_drives_start(void)
 #endif
 	if ((taken = port_drives_in_use(1)) != 0)
 	{
-		port_say_in_use(taken);
+		port_drives_let_go();
+		port_say_in_use(taken, 1);
 		fflush(NULL);
 		exit(PORT_DRIVES_IN_USE_STATUS);
 	}
@@ -800,7 +804,7 @@ static void __attribute__((constructor(205))) port_drives_check(void)
 	{
 		port_look_at_drives(0);
 		if ((taken = port_drives_in_use(0)) != 0)
-			port_say_in_use(taken);
+			port_say_in_use(taken, 0);
 		port_drives_let_go();
 	}
 	errno = saved;

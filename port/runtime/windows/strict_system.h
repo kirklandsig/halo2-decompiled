@@ -10,6 +10,7 @@
 #ifndef PORT_STRICT_SYSTEM_H
 #define PORT_STRICT_SYSTEM_H
 
+#define AcquireSRWLockShared port_strict_AcquireSRWLockShared
 #define CreateFileW port_strict_CreateFileW
 #define DeleteFileW port_strict_DeleteFileW
 #define MoveFileExW port_strict_MoveFileExW

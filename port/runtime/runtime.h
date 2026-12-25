@@ -118,8 +118,9 @@ char port_path_drive(const char *console_path);
 /* the folder the drives' folders are in when no setting names one of
    their own; -1 when it does not fit */
 int port_root_folder(char *folder, size_t size);
-/* the host folder of a drive (a small letter), with no slash at its end;
-   -1 when it does not fit */
+/* cuts off the last part of a folder, 0 at the root or with no slash */
+int port_folder_above(char *folder);
+/* the host folder of a drive (a small letter), -1 when it does not fit */
 int port_drive_folder(char drive, char *folder, size_t size);
 /* makes a folder and those above it, where they are missing */
 void port_make_folders(const char *folder);

@@ -1407,10 +1407,12 @@ int port_report_write(const char *path, const char *own, const char *image, cons
 	char *bytes;
 	int answer;
 	add(&out, REPORT_HEAD);
-	port_host_localtime_r(&now, &parts);
-	snprintf(line, sizeof(line), "\nMade on %04d-%02d-%02d at %02d:%02d by make-report.cmd.\n", parts.tm_year + 1900, parts.tm_mon + 1,
-		parts.tm_mday, parts.tm_hour, parts.tm_min);
-	add(&out, line);
+	if (port_host_localtime_r(&now, &parts))
+	{
+		snprintf(line, sizeof(line), "\nMade on %04d-%02d-%02d at %02d:%02d by make-report.cmd.\n", parts.tm_year + 1900, parts.tm_mon + 1,
+			parts.tm_mday, parts.tm_hour, parts.tm_min);
+		add(&out, line);
+	}
 	part(&out, "The build");
 	snprintf(version, sizeof(version), "%s\\version.txt", own);
 	bytes = file_parts(version, &first, &last, &left_out, &age);

@@ -191,7 +191,7 @@ thread written down leaves these:
 
 | Place | What can go wrong on ARM | The answer |
 | --- | --- | --- |
-| the copying of a map: `g_cache_copy_globals.done` (`include/cache_copy_globals.h`), which the file thread sets and the game's own thread reads as a plain member; a music decoder's `m_packet_status` (`src/sound_stream_codecs.cpp`) in the same way | the flag is seen before the size or the bytes it announces | `not_x86/source.py` makes the member volatile in its copies (its list `VOLATILE`) |
+| the file thread's completion flags for a map, geometry, animations and textures, and a music decoder's `m_packet_status` | the flag is seen before the size or the bytes it announces | `not_x86/source.py` makes the member volatile in its copies (its list `VOLATILE`) |
 
 Settings that each thread reads for itself and counts that only a report prints need
 nothing. The threads of the window and of a real sound output have not been watched for

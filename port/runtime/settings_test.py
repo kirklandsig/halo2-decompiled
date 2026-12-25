@@ -417,7 +417,7 @@ def cases():
         Case("no file at all", mode="none"),
         Case("no file wanted", b"HALO2_PORT_LOG_MB = 3\n", given={"HALO2_PORT_SETTINGS_FILE": "0"}, mode="start", after="same"),
         Case("the first start writes the file", mode="start", after=first),
-        Case("and where a setting names it", named="a new folder/mine.txt", mode="start", after=first),
+        Case("and where a setting names it", named="a new folder/another/mine.txt", mode="start", after=first),
         Case("and over an empty one, as a power cut leaves it", b"", mode="start", after=first),
         Case("or one of zeros alone", bytes(300), wrong=[1], mode="start", after=first),
         Case("which a later start leaves alone", first.encode(), mode="start", after="same"),
@@ -434,6 +434,14 @@ def cases():
         Case("a folder nobody may write into", named="shut/mine.txt", mode="start", shut="folder", tells="cannot be written"),
         Case("a file nobody may read", b"HALO2_PORT_LOG_MB = 3\n", mode="start", shut="file", tells="cannot be read"),
         Case("a folder where the file should be", mode="start", shut="folder in its place", tells=""),
+        Case("a first file refused at flush", mode="flush-refused", tells="cannot be written"),
+        Case("a first file refused at close", mode="close-refused", tells="cannot be written"),
+        Case("an addition refused at flush", older.encode(), {"HALO2_PORT_LOG_MB": "4"}, mode="flush-refused",
+             after="same", tells="could not be added"),
+        Case("an addition refused at close", older.encode(), {"HALO2_PORT_LOG_MB": "4"}, mode="close-refused",
+             after=added(older, groups), tells="could not be added"),
+        Case("an addition the disk cannot undo", older.encode(), {"HALO2_PORT_LOG_MB": "4"}, mode="rollback",
+             after=added(older, groups), tells="could not be added"),
         Case("a disk that fills up as the file is written", mode="start", room=1000, tells="cannot be written"),
         Case("and as an older one is added to", older.encode(), {"HALO2_PORT_LOG_MB": "4"}, mode="start", after="same",
              room=len(older) + 300, tells="could not be added"),
@@ -558,7 +566,7 @@ def runs(windows):
         if case.mode:
             extra["HALO2_PORT_TEST_MODE"] = case.mode
         if case.named:
-            extra[settings.FILE_SETTING] = "ROOT/" + case.named
+            extra[settings.FILE_SETTING] = "ROOT/" + (case.named.replace("/", "\\") if windows else case.named)
         made.append((case.what, extra))
     return made
 

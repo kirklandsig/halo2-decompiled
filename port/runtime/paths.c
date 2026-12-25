@@ -154,7 +154,28 @@ int port_root_folder(char *folder, size_t size)
 	return length < 0 || (size_t)length >= size ? -1 : 0;
 }
 
-/* the host folder for a drive letter (lower case), without a trailing slash */
+/* The drive and the settings file can both be given with backslashes. */
+static void port_folder_slashes(char *folder)
+{
+#ifdef _WIN32
+	for (; *folder; folder++)
+		if (*folder == '\\')
+			*folder = '/';
+#endif
+}
+
+/* Keep the slash of a root. On Windows E: alone means the current folder
+   on that drive. */
+static int port_root_slash(const char *folder, const char *slash)
+{
+#ifdef _WIN32
+	if (slash - folder == 2 && folder[1] == ':')
+		return 1;
+#endif
+	return slash == folder;
+}
+
+/* the host folder for a drive letter (lower case) */
 int port_drive_folder(char letter, char *folder, size_t size)
 {
 	char name[32];
@@ -173,18 +194,8 @@ int port_drive_folder(char letter, char *folder, size_t size)
 	}
 	if (length < 0 || (size_t)length >= size)
 		return -1;
-#ifdef _WIN32
-	{
-		/* a folder named with backslashes takes slashes, which every
-		   Windows call reads alike, so the rest of the mapping has one
-		   separator */
-		int i;
-		for (i = 0; i < length; i++)
-			if (folder[i] == '\\')
-				folder[i] = '/';
-	}
-#endif
-	while (length > 1 && folder[length - 1] == '/')
+	port_folder_slashes(folder);
+	while (length && folder[length - 1] == '/' && !port_root_slash(folder, folder + length - 1))
 		folder[--length] = 0;
 	return 0;
 }
@@ -196,9 +207,10 @@ void port_make_folders(const char *folder)
 	size_t i;
 	if (snprintf(path, sizeof(path), "%s", folder) >= (int)sizeof(path))
 		return;
+	port_folder_slashes(path);
 	for (i = 1; path[i]; i++)
 	{
-		if (path[i] == '/')
+		if (path[i] == '/' && !port_root_slash(path, path + i))
 		{
 			path[i] = 0;
 			mkdir(path, 0777);
@@ -266,7 +278,7 @@ static struct port_listed_folder *port_list_folder(const char *path)
 	struct port_listed_folder *listed;
 	struct dirent *entry;
 	DIR *directory;
-	int i, failed = 0;
+	int i, e;
 	for (i = 0; i < 2; i++)
 		if (port_listed[i].when && now - port_listed[i].when < PORT_LISTED_MS && strcmp(port_listed[i].path, path) == 0)
 			return &port_listed[i];
@@ -277,12 +289,16 @@ static struct port_listed_folder *port_list_folder(const char *path)
 	directory = opendir(path);
 	if (!directory)
 		return NULL;
-	while (!failed && (entry = readdir(directory)) != NULL)
-		failed = port_listed_add(listed, entry->d_name);
-	closedir(directory);
-	if (failed)
+	do
 	{
-		errno = ENOMEM;
+		errno = 0;
+		entry = readdir(directory);
+	} while (entry && port_listed_add(listed, entry->d_name) == 0);
+	e = entry ? ENOMEM : errno;
+	closedir(directory);
+	if (e)
+	{
+		errno = e;
 		return NULL;
 	}
 	if (snprintf(listed->path, sizeof(listed->path), "%s", path) < (int)sizeof(listed->path))
@@ -310,7 +326,7 @@ static int port_match_case(char *path, char *name)
 		else if (port_listed_add(listed, name) != 0)
 			listed->when = 0;
 	}
-	else if (errno == EMFILE || errno == ENFILE || errno == ENOMEM || errno == EIO)
+	else if (errno != ENOENT && errno != ENOTDIR)
 		result = -1;
 	pthread_mutex_unlock(&port_listed_lock);
 	name[-1] = '/';
@@ -407,19 +423,26 @@ int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, siz
 	return 0;
 }
 
+int port_folder_above(char *folder)
+{
+	char *slash = strrchr(folder, '/');
+	if (!slash)
+		return 0;
+	if (port_root_slash(folder, slash))
+		slash++;
+	if (!*slash)
+		return 0;
+	*slash = 0;
+	return 1;
+}
+
 int port_parent_exists(const char *host_path)
 {
 	char folder[1024];
-	char *slash;
 	struct stat status;
 	if (snprintf(folder, sizeof(folder), "%s", host_path) >= (int)sizeof(folder))
 		return 0;
-	slash = strrchr(folder, '/');
-	if (!slash)
+	if (!port_folder_above(folder))
 		return 1;
-	if (slash == folder)
-		slash[1] = 0;
-	else
-		*slash = 0;
 	return stat(folder, &status) == 0 && S_ISDIR(status.st_mode);
 }

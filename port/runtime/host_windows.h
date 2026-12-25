@@ -289,16 +289,16 @@ static inline int close(int handle) { return _close(handle); }
 /* -1, with errno as the system's own error has it: the C library calls a
    disk that fails "access denied" or "invalid argument", and any failure of
    _commit a bad handle */
-int port_host_io_failed(void);
+int port_host_io_failed(int flush);
 static inline ssize_t read(int handle, void *data, size_t size)
 {
 	int got = _read(handle, data, (unsigned int)size);
-	return got < 0 ? port_host_io_failed() : got;
+	return got < 0 ? port_host_io_failed(0) : got;
 }
 static inline ssize_t write(int handle, const void *data, size_t size)
 {
 	int written = _write(handle, data, (unsigned int)size);
-	return written < 0 ? port_host_io_failed() : written;
+	return written < 0 ? port_host_io_failed(0) : written;
 }
 static inline ssize_t pwrite(int handle, const void *data, size_t size, off_t offset)
 {
@@ -309,7 +309,7 @@ static inline ssize_t pread(int handle, void *data, size_t size, off_t offset)
 	return port_host_pread(handle, data, size, offset);
 }
 static inline off_t lseek(int handle, off_t offset, int origin) { return _lseeki64(handle, offset, origin); }
-static inline int fsync(int handle) { return _commit(handle) ? port_host_io_failed() : 0; }
+static inline int fsync(int handle) { return _commit(handle) ? port_host_io_failed(1) : 0; }
 static inline int ftruncate(int handle, off_t size) { return port_host_ftruncate(handle, size); }
 static inline int unlink(const char *path) { return port_host_unlink(path); }
 static inline int mkdir(const char *path, int mode) { (void)mode; return port_host_mkdir(path); }

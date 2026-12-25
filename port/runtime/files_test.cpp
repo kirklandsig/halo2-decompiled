@@ -64,9 +64,11 @@ static volatile LONG g_written, g_on_disk; /* megabytes: written, and written be
 static DWORD g_game_thread;
 enum { HOST_FAILS = 5 }; /* EIO on both */
 #ifdef __ELF__
+#define HOST_WRITE(prefix) prefix##write
 #define HOST_FLUSH(prefix) prefix##fsync
 static void host_fails() { *__errno_location() = HOST_FAILS; }
 #else
+#define HOST_WRITE(prefix) prefix##_write
 #define HOST_FLUSH(prefix) prefix##_commit
 extern "C" unsigned long *__cdecl __doserrno(void);
 static void host_fails()
@@ -75,6 +77,21 @@ static void host_fails()
 	*__doserrno() = 0;
 }
 #endif
+#ifdef PORT_ARM64_32
+typedef long long host_write_result;
+#else
+typedef int host_write_result;
+#endif
+static bool g_fail_write;
+extern "C" host_write_result __cdecl HOST_WRITE(__real_)(int file, const void *bytes, unsigned int size);
+extern "C" host_write_result __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsigned int size)
+{
+	if (!g_fail_write)
+		return HOST_WRITE(__real_)(file, bytes, size);
+	host_fails();
+	return -1;
+}
+
 extern "C" int __cdecl HOST_FLUSH(__real_)(int file);
 extern "C" int __cdecl HOST_FLUSH(__wrap_)(int file)
 {
@@ -102,7 +119,13 @@ extern "C" int __cdecl HOST_FLUSH(__wrap_)(int file)
 	}
 	if (!g_fail_flush)
 		return HOST_FLUSH(__real_)(file);
+#ifdef __ELF__
 	host_fails();
+#else
+	/* A flush denied by Windows comes back as a bad handle. */
+	*_errno() = 9;
+	*__doserrno() = 5;
+#endif
 	return -1;
 }
 
@@ -132,6 +155,18 @@ extern "C" int __cdecl HOST_CLOCK(__wrap_)(int clock, long *time)
 /* how often the runtime listed a folder */
 static int g_listings;
 #ifdef __ELF__
+enum { HOST_DENIED = 13 }; /* EACCES */
+static int g_list_error;
+extern "C" void *__cdecl __real_readdir64(void *directory);
+extern "C" void *__cdecl __wrap_readdir64(void *directory)
+{
+	if (g_list_error == HOST_FAILS)
+	{
+		host_fails();
+		return NULL;
+	}
+	return __real_readdir64(directory);
+}
 #define HOST_LIST(prefix) prefix##opendir
 #else
 #define HOST_LIST(prefix) prefix##port_host_opendir
@@ -140,6 +175,13 @@ extern "C" void *__cdecl HOST_LIST(__real_)(const char *folder);
 extern "C" void *__cdecl HOST_LIST(__wrap_)(const char *folder)
 {
 	g_listings++;
+#ifdef __ELF__
+	if (g_list_error == HOST_DENIED)
+	{
+		*__errno_location() = g_list_error;
+		return NULL;
+	}
+#endif
 	return HOST_LIST(__real_)(folder);
 }
 
@@ -191,6 +233,7 @@ static DWORD WINAPI disk_goes_on(void *)
 /* the runtime's rule for the root (runtime.h), and the call that asks
    Windows for the user's folder (lld-link's /wrap), which can be told to
    have none */
+extern "C" int __cdecl port_drive_folder(char drive, char *folder, unsigned long size);
 extern "C" int __cdecl port_root_folder(char *folder, unsigned long size);
 extern "C" int __cdecl port_host_program_folder(char *folder, unsigned long size);
 extern "C" int __cdecl __real_port_host_user_folder(char *folder, unsigned long size);
@@ -206,6 +249,10 @@ static void roots()
 {
 	static char root[600], local[600], folder[600], want[620];
 	const char *value = getenv("LOCALAPPDATA");
+	setenv("HALO2_PORT_DRIVE_Q", "E:\\", 1);
+	TEST_CHECK("port_drive_folder", "a whole drive keeps its root separator",
+		port_drive_folder('q', folder, sizeof(folder)) == 0 && test_same(folder, "E:/"));
+	setenv("HALO2_PORT_DRIVE_Q", "", 1);
 	test_copy(root, getenv("HALO2_PORT_ROOT"));
 	test_copy(local, value ? value : "");
 	setenv("HALO2_PORT_ROOT", "", 1);
@@ -580,19 +627,30 @@ static void copy_ahead_of_its_disk()
 }
 
 /* the game's flush comes while one runs beside it that will fail */
-static void flush_beside_a_failing_one()
+static void flush_beside_a_failing_one(bool write_fails)
 {
 	HANDLE file = open_copy(FILE_FLAG_NO_BUFFERING);
 	g_flushes = 0;
+	g_flush_ms = 0;
 	g_flush_held = g_held_fails = true;
 	for (int i = 0; i < BEGINS; i++)
 		write_copy(file, sizeof(g_piece));
 	for (int i = 0; i < 1000 && !g_flushes; i++)
 		Sleep(1);
+	if (write_fails)
+	{
+		g_fail_write = true;
+		const bool wrote = write_copy(file, sizeof(g_piece));
+		g_fail_write = false;
+		TEST_CHECK("WriteFile", "the map write failed during the flush", !wrote);
+	}
 	HANDLE disk = CreateThread(NULL, 0, disk_goes_on, NULL, 0, NULL);
 	FlushFileBuffers(file);
 	const bool header = write_copy(file, 0x800), again = write_copy(file, 0x800);
-	TEST_CHECK("FlushFileBuffers", "waits for the flush beside it: when that one fails, the header after the copy is not written", !header && again);
+	if (write_fails)
+		TEST_CHECK("WriteFile", "a late failure of the same copy does not cost another try", header && again);
+	else
+		TEST_CHECK("FlushFileBuffers", "the last flush waits for the one beside it and its failure prevents the header", !header && again);
 	WaitForSingleObject(disk, INFINITE);
 	CloseHandle(disk);
 	g_flush_held = g_held_fails = false;
@@ -600,6 +658,24 @@ static void flush_beside_a_failing_one()
 	CloseHandle(file);
 	DeleteFileA("z:\\test\\copy.bin");
 }
+
+#ifdef __ELF__
+static void failed_listing()
+{
+	char path[1024];
+	CreateDirectoryA("z:\\listing", NULL);
+	fclose(fopen(host("z/listing/Mixed"), "wb"));
+	g_list_error = HOST_DENIED;
+	TEST_CHECK("port_host_path", "a folder that refuses a listing gives its own error",
+		port_host_path("z:\\listing\\mixed", path, sizeof(path)) < 0 && host_errno() == g_list_error);
+	g_list_error = HOST_FAILS;
+	TEST_CHECK("port_host_path", "a listing cut short gives the disk error",
+		port_host_path("z:\\listing\\mixed", path, sizeof(path)) < 0 && host_errno() == g_list_error);
+	g_list_error = 0;
+	TEST_CHECK("port_host_path", "a failed listing is read anew at once",
+		port_host_path("z:\\listing\\mixed", path, sizeof(path)) == 0 && access(path, 0) == 0);
+}
+#endif
 
 /* names that are not there as they are spelled */
 static void missing_names()
@@ -952,8 +1028,12 @@ int main()
 	two_handles();
 	copies_on_each_disk();
 	copy_ahead_of_its_disk();
-	flush_beside_a_failing_one();
+	flush_beside_a_failing_one(false);
+	flush_beside_a_failing_one(true);
 	copy_lengths();
+#ifdef __ELF__
+	failed_listing();
+#endif
 	missing_names();
 	open_errors();
 	long_positions();
