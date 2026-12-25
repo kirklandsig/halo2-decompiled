@@ -743,6 +743,7 @@ Unset, these suit the computer the game runs on.
 | **Room and waits** | |
 | `HALO2_PORT_VULKAN_PIPELINES` | the pipelines kept before unused ones go (unset 2,048; 240 where the processor draws), after a comma the seconds unused (20); `0`: all are kept |
 | `HALO2_PORT_VULKAN_TEXTURE_ROOM` | the textures kept, 8 to 1,024 (unset 1,024), after a comma their megabytes (768) |
+| `HALO2_PORT_VULKAN_TEXTURE_UNREAD` | `0`: a texture let go waits for the frame the card is at, also when its last draw is long finished |
 | `HALO2_PORT_VULKAN_TEXTURE_BLOCKS` | the megabytes of a block of textures, 1 to 64 (unset 32; `0`, where the processor draws, a piece for each) |
 | `HALO2_PORT_VULKAN_ADDRESSES` | the megabytes of the program's 4 GB of addresses that shaders made ahead leave free on a card (unset 512); `0`: not looked at |
 | `HALO2_PORT_VULKAN_CARD_WRITES` | `0`: the corners in the PC's memory |

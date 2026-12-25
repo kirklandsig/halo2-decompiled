@@ -2,6 +2,26 @@
 
 /* ---- the pixel stage's textures ---- */
 
+/* Whether a submission that is finished holds every command of the last draw
+   that read it: nothing given since then reads it, so a submission still at
+   work is no reason to wait. HALO2_PORT_VULKAN_TEXTURE_UNREAD=0: a
+   texture unread for long is let go after the submission at work too, which
+   on a card with a full frame to draw is most of that frame */
+static int port_vk_texture_unread(struct port_vulkan_texture const *texture)
+{
+	static int asks = -1;
+	int k;
+	if (asks < 0)
+	{
+		char const *v = getenv("HALO2_PORT_VULKAN_TEXTURE_UNREAD");
+		asks = !v || strcmp(v, "0") != 0;
+	}
+	for (k = 0; asks && k < PORT_VULKAN_SUBMITS; k++)
+		if (!port_vk_pending[k] && port_vk_numbers[k] <= port_vk_finished && port_vk_draws_given[k] > texture->used_at)
+			return 1;
+	return 0;
+}
+
 /* a texture is let go once the draws that read it are finished,
    where before the host device finished everything given (port_vk_flush).
    The one let go is the one unread for longest, most often for many
@@ -18,6 +38,11 @@ static void port_vk_texture_settle(struct port_vulkan_texture const *texture)
 	if (texture->used_at < port_vk_draws_given_last)
 	{
 		port_vk_finished_look();
+		if (port_vk_texture_unread(texture))
+		{
+			port_vk_texture_lets[0]++;
+			return;
+		}
 		for (k = 0; k < PORT_VULKAN_SUBMITS; k++)
 			if (port_vk_pending[k] && port_vk_draws_given[k] > texture->used_at &&
 				(last < 0 || port_vk_numbers[k] < port_vk_numbers[last]))
