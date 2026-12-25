@@ -5,6 +5,18 @@
 #define UNITS_H
 
 #include "layout_checks.h"
+#include "real_math_types.h"
+
+// Project acceleration onto forward, left and up. Either limit can be disabled with zero.
+struct s_unit_seat_acceleration
+{
+	vector3f axis_scale;
+	real action_limit;
+	real attach_limit;
+};
+CHECK_OFFSET(s_unit_seat_acceleration, action_limit, 0xc);
+CHECK_OFFSET(s_unit_seat_acceleration, attach_limit, 0x10);
+CHECK_SIZE(s_unit_seat_acceleration, 0x14);
 
 struct s_seat_definition_flags
 {
@@ -34,7 +46,7 @@ struct s_unit_seat_definition
 	long boarding_message;
 	real flinch_weight;
 	real inverted_exit_delay;
-	byte unknown24[0x38 - 0x24];
+	s_unit_seat_acceleration acceleration;
 	real combat_strength;
 	byte unknown3c[2];
 	short boarding_target_seat;
@@ -68,6 +80,7 @@ CHECK_OFFSET(s_unit_seat_definition, grenade_message, 0x14);
 CHECK_OFFSET(s_unit_seat_definition, boarding_message, 0x18);
 CHECK_OFFSET(s_unit_seat_definition, flinch_weight, 0x1c);
 CHECK_OFFSET(s_unit_seat_definition, inverted_exit_delay, 0x20);
+CHECK_OFFSET(s_unit_seat_definition, acceleration, 0x24);
 CHECK_OFFSET(s_unit_seat_definition, combat_strength, 0x38);
 CHECK_OFFSET(s_unit_seat_definition, boarding_target_seat, 0x3e);
 CHECK_OFFSET(s_unit_seat_definition, entry_message, 0x84);

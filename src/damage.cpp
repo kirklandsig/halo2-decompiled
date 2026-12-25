@@ -367,24 +367,6 @@ s_damage_owner const *g_damage_owner_none = &g_damage_empty_owner;
 
 struct s_damage_info;
 
-enum
-{
-	_damage_result_body_depleted_bit = 0,
-	k_damage_result_body_depleted = 1 << _damage_result_body_depleted_bit,
-	_damage_result_delete_object_bit = 2,
-	k_damage_result_delete_object = 1 << _damage_result_delete_object_bit,
-	_damage_result_shield_depleted_bit = 3,
-	k_damage_result_shield_depleted = 1 << _damage_result_shield_depleted_bit,
-	k_damage_result_nonhostile = 0x10,
-	k_damage_result_campaign_enemy = 0x20,
-	k_damage_result_killed_outright = 0x40,
-	k_damage_result_lethal_region = 0x80,
-	k_damage_result_force_reaction = 0x100,
-	k_damage_result_direct_target = 0x200,
-	_damage_result_stage_selected_bit = 10,
-	k_damage_result_stage_selected = 1 << _damage_result_stage_selected_bit
-};
-
 /* Each carrier starts with the damage left by its parent. Body and shield damage are
    fractions of their respective capacities. Constraint changes wait until both are done. */
 struct s_damage_region_accumulator

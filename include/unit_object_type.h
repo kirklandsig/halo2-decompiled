@@ -34,8 +34,25 @@ enum
 	_area_damage_flurry = 2,
 	k_update_grenade_counts = 0x400000,
 	_unit_ride_acceleration_bit = 25,
+	_vitality_request_death_bit = 5,
+	_object_variant_child_bit = 26,
+	k_seat_hide_rider = 1,
+	_seat_steer_bit = 2,
+	_seat_allows_weapons_bit = 5,
 	_seat_boarding_bit = 11,
+	_seat_take_target_bit = 13,
+	_melee_attack_category = 3,
+	_animation_event_absent = 0,
+	_animation_event_reached = 1,
+	_before_animation_event = 2,
 	k_animation_try_default_set = 2,
+	k_unit_animation_frozen = 1,
+	_unit_physics_active_bit = 6,
+	_unit_channel_base = 0,
+	_unit_channel_movement = 1,
+	_unit_channel_transition = 2,
+	_unit_hand_primary = 0,
+	_unit_hand_offhand = 1,
 	k_unit_hand_count = 2,
 	k_unit_weapon_slot_count = 4,
 	k_unit_grenade_type_count = 2
@@ -223,7 +240,7 @@ short __stdcall unit_find_next_weapon_slot(long unit_index, long state_name, sho
    first hand is empty, selects another weapon for it. */
 void __stdcall unit_on_object_removed(long unit_index, long object_index);
 
-void __stdcall unit_on_weapon_state_changed(long unit_index, long weapon_index, long type);
+void __stdcall unit_on_weapon_state_changed(long unit_index, long weapon_index, long weapon_state);
 void __fastcall unit_drop_weapon(long unit_index, long weapon_index, bool select_next);
 
 /* Whether the body of the object's root is inside solid world geometry. False unless physics moves it. */
@@ -258,7 +275,7 @@ void __stdcall unit_predict_aim_origin(
 /* Turns a player's look direction from the frame of the seat into the world, unless the seat has bit 4. */
 bool __fastcall unit_seat_transform_look_vector(long unit_index, vector3f *vector);
 
-bool __stdcall unit_get_function_value(long unit_index, long name, real *value, bool *active);
+bool __stdcall unit_get_function_value(long unit_index, long name, real *function_value, bool *active);
 
 /* Assigns drivers and gunners recursively and alerts the AI to driver changes. */
 void __stdcall vehicle_update_driver_and_gunner(long vehicle_index);
@@ -301,7 +318,7 @@ void __fastcall unit_turn_direction_within_limits(
 	real const *limits, real max_speed, real acceleration);
 
 /* Armed strikes cast a 5 by 5 grid of rays. */
-void __stdcall unit_strike_melee(long unit_index, long name, byte flags, real scale);
+void __stdcall unit_strike_melee(long unit_index, long animation_name, byte flags, real scale);
 
 extern s_unit_type_definition_view g_object_type_unit;
 

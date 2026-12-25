@@ -6,10 +6,12 @@
 #include "character_motion_and_contacts.h"
 #include "biped_airborne.h"
 
-// In ragdoll mode the counters follow the ground normal in s_biped_ragdoll_state.
+// The ground normal starts in the last word of s_biped_record at 0x3ec.
+// Its two remaining components precede the counters in s_biped_ragdoll_state.
 struct s_fallen_biped : s_biped_record
 {
-	byte unknown3f0[0x3f8 - 0x3f0];
+	real ground_normal_y;
+	real ground_normal_z;
 	byte grounded_ticks;
 	byte contact_ticks;
 };
@@ -17,8 +19,8 @@ CHECK_OFFSET(s_fallen_biped, grounded_ticks, 0x3f8);
 CHECK_OFFSET(s_fallen_biped, contact_ticks, 0x3f9);
 CHECK_SIZE(s_fallen_biped, 0x3fc);
 
-// A falling body starts without ground contact. The airborne path clears
-// both counters again after biped_ragdoll_reset.
+// biped_ragdoll_reset clears both counters. An airborne biped clears them
+// again after the mode change and any physics rebuild.
 // @retail 0xe5790
 void biped_set_death_physics(long object_index)
 {

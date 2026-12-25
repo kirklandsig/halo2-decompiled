@@ -973,7 +973,6 @@ extern s_record_pool *g_actors;
 /* the clumps: groups of actors that share what they know */
 extern s_record_pool *g_clumps;
 
-struct s_unknown_entry;
 struct s_palette_source;
 
 /* A marker of the scenario, such as the place of a flag or one end of a teleporter. key_a is its type, and
@@ -990,9 +989,9 @@ struct s_marker_entry
 	byte unknown18[8];
 };
 
-/* The scenario tag of the loaded map. entries are its trigger volumes. sources has an element for each
-   structure bsp, and g_scenario_loaded_structure is the index of the loaded one. */
-struct s_unknown_entry;
+/* The scenario lists a trigger volume for each kill volume. sources has one element per
+   structure BSP, and g_scenario_loaded_structure selects the loaded one. */
+struct s_scenario_trigger_volume;
 struct s_scenario_netgame_equipment;
 struct s_squad_tree_group_definition;
 struct s_squad_placement_definition;
@@ -1025,7 +1024,11 @@ struct s_loaded_scenario
 	long starting_profile_count;
 	byte *starting_profiles;
 	byte unknown100[0x10c - 0x100];
-	union { s_unknown_entry *entries; byte *trigger_volumes; };
+	union
+	{
+		s_scenario_trigger_volume *trigger_volume_entries;
+		byte *trigger_volumes;
+	};
 	byte unknown110[0x118 - 0x110];
 	long marker_count;
 	s_marker_entry *marker_entries;
@@ -1063,7 +1066,10 @@ struct s_loaded_scenario
 	byte unknown208[0x210 - 0x208];
 	long structure_count;
 	union { s_palette_source *sources; byte *structures; };
-	byte unknown218[0x240 - 0x218];
+	byte unknown218[0x230 - 0x218];
+	long kill_volume_count;
+	short *kill_volume_triggers;
+	byte unknown238[0x240 - 0x238];
 	long order_count;
 	union { byte *order_data; s_scenario_order *orders; };
 	byte unknown248[0x35c - 0x248];
@@ -1076,6 +1082,8 @@ struct s_loaded_scenario
 	byte *filters;
 };
 CHECK_SIZE(s_loaded_scenario, 0x3d8);
+CHECK_OFFSET(s_loaded_scenario, kill_volume_count, 0x230);
+CHECK_OFFSET(s_loaded_scenario, kill_volume_triggers, 0x234);
 CHECK_OFFSET(s_loaded_scenario, type, 0x10);
 CHECK_OFFSET(s_loaded_scenario, flags, 0x12);
 CHECK_OFFSET(s_loaded_scenario, north_angle, 0x1c);
@@ -1085,7 +1093,7 @@ CHECK_OFFSET(s_loaded_scenario, weapon_palette_count, 0x98);
 CHECK_OFFSET(s_loaded_scenario, weapon_palette, 0x9c);
 CHECK_OFFSET(s_loaded_scenario, starting_profile_count, 0xf8);
 CHECK_OFFSET(s_loaded_scenario, starting_profiles, 0xfc);
-CHECK_OFFSET(s_loaded_scenario, entries, 0x10c);
+CHECK_OFFSET(s_loaded_scenario, trigger_volume_entries, 0x10c);
 CHECK_OFFSET(s_loaded_scenario, trigger_volumes, 0x10c);
 CHECK_OFFSET(s_loaded_scenario, marker_count, 0x118);
 CHECK_OFFSET(s_loaded_scenario, marker_entries, 0x11c);
