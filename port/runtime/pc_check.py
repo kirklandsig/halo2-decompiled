@@ -481,7 +481,7 @@ CASES = [
     ("the folder named in the settings file", {"data": None, "file": "\ufeffHALO2_PORT_DRIVE_D = \"@DATA@\"\r\n"}, [], []),
     ("the folder given goes before the settings file's, which has two lines nobody can use", {
         "file": "HALO2_PORT_DRIVE_D = C:\\none\r\nHALO2_PORT_LOG = yes\r\nHALO2_PORT_NONE = 1\r\n"},
-     ["to know:The settings file, settings.txt, has 2 lines the game cannot use"], []),
+     ["to know:The settings file, settings.txt, has lines that the game cannot use (2 of them)"], []),
     ("no folder given", {"data": None}, ["not checked:No folder with the game's files was given."],
      ["data", "executable", "films"]),
     ("a folder that cannot be written to", {"folder": "read only", "temp": "own"},

@@ -299,7 +299,7 @@ below, each switched off by a `#` in front. To change one, open the file with an
 | `PORT_ONLINE_ADDRESS` | the one address of this PC that system link uses, such as `192.0.2.7`: for a PC on several networks at once (a VPN, two network cards, a virtual machine) that does not find the others, the one it has on their network; `off`: none; unset: all of its networks |  |
 | `PORT_ONLINE_BROADCAST` | the other PCs' addresses, such as `203.0.113.11`, with commas between them, where the router keeps back what is sent to everybody: only these are asked then; unset: everybody on the network |  |
 | **The mouse, the keys and the gamepads (`window/`, `runtime/`)** | | |
-| `HALO2_PORT_WINDOW_MOUSE` | the mouse's speed, 0 to 100: a higher number turns faster. The look sensitivity in the game's own menu counts on top | `1` |
+| `HALO2_PORT_WINDOW_MOUSE` | the mouse's speed, 0 to 100, such as `1.5`: a higher number turns faster. The look sensitivity in the game's own menu counts on top | `1` |
 | `HALO2_PORT_WINDOW_MOUSE_AIM` | `1`: the mouse aims by itself, by an angle for each step of its motion: 20 steps are one degree at a mouse's speed of 1, and the look sensitivity in the game's menu does not count. The game then gives no help with the aim. `0`: the mouse stands for the right stick | `0` |
 | `HALO2_PORT_WINDOW_FULLSCREEN_KEY` | the key for full screen, beside Alt+Enter (`none`: no key) | `f11` |
 | `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | your own keys, as a line (`window/README.md` has its form) or as a file of such lines |  |
@@ -455,14 +455,13 @@ Approximate reciprocals and inverse roots can differ between processors. With
 `compat/runtime/reciprocal_blocks.h` use one Intel processor's results (`compat/reciprocal.h`). One block in
 `src/view_projection_and_weather.cpp` still uses the processor. The console's results are unknown.
 
-**Where a float is rounded.** The console's x87 unit keeps double precision until a store.
-That can change a limit test or the next tick. For optimised x86 game objects the clang build
-[models those stores](compat/README.md#where-a-float-is-rounded) throughout files built without
-SSE and around roots, sines and function results elsewhere. The probe's `--plain-floats`,
-unoptimised builds, memory checks, GCC and ARM skip that step. The float forms in `compat/math.h`
-return doubles. Without the step, some `GAME_BUILD` paths also keep named results in double.
-The source sets the order of some sums of products. The compiler header also provides
-`PORT_ROUNDED` to round a value as a store does, as in `compat/float_unit_test.cpp`.
+**Where a float is rounded.** The console's x87 unit keeps double precision until a store. That can change a
+limit test or the next tick. For optimised x86 game objects the clang build [models those
+stores](compat/README.md#where-a-float-is-rounded) throughout files built without SSE and around roots, sines
+and function results elsewhere. The probe's `--plain-floats`, unoptimised builds, memory checks, GCC and ARM
+skip that step. The float forms in `compat/math.h` return doubles. Without the step, some `GAME_BUILD` paths
+also keep named results in double. The source sets the order of some sums of products. The compiler header
+also provides `PORT_ROUNDED` to round a value as a store does, as in `compat/float_unit_test.cpp`.
 
 The game also fixes values that would otherwise depend on earlier uses of the stack.
 
@@ -524,8 +523,8 @@ It is made on Linux with LLVM's tools; `link.py --windows` does all of it.
 - `lld-link` with `probe.py`'s `WINDOWS_LINK_FLAGS`, the port's objects first. One method table is
   defined twice, by the library folder and by the game, and the first is kept.
 
-The program needs only what every Windows has: one C library, `kernel32`, `ntdll` and `winmm`. It
-looks for the graphics driver, the sockets, the sound and the gamepads as it runs.
+The program needs only what every Windows has: one C library, `kernel32`, `ntdll`, `winmm`, and for the window
+`user32`, `gdi32` and `imm32`. It looks for the graphics driver, the sockets, the sound and the gamepads as it runs.
 
 ## Running the probe
 
