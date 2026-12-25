@@ -1,4 +1,4 @@
-from ready import components, covers, line, parse_claims, ready, without_claims
+from matching.ready import components, covers, line, parse_claims, ready, without_claims
 
 
 def row(va, calls='', owner='game', status='todo', size=10, name=''):

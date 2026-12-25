@@ -1,9 +1,30 @@
-"""Builds source files with the XDK 5849 compiler under link-time code
+"""Build and compare a small group of functions in isolation.
+
+Run python tools/matching/match.py FLAGS SOURCE -- SYMBOL=VA. Prints match
+counts and differences and leaves objects, a map and an image in build/match/.
+"""
+import itertools
+import os
+import sys
+from pathlib import Path
+
+from capstone import CS_ARCH_X86, CS_MODE_32, Cs
+from capstone import x86
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from build import run_tool
+from linkmap import LinkMap
+from pe import Pe
+from xbe import ROOT, Xbe, retail_xbe_path, xdk_dir
+
+USAGE = """Builds source files with the XDK 5849 compiler under link-time code
 generation, then compares functions with the retail XBE.
 
 For project work, use tools/check.py, which builds src/ and checks every marked function. This script is for quick experiments like spike/.
 
-    python tools/match.py "<cl flags>" <source.cpp> [...] [-- <symbol>=<retail va> ...]
+    python tools/matching/match.py "<cl flags>" <source.cpp> [...] [-- <symbol>=<retail va> ...]
 
 Each source is compiled with the flags given before it, so files can differ,
 as Bungie's did (some were optimized for size). The sources are linked into
@@ -23,17 +44,6 @@ Environment:
 Needs capstone (pip install capstone). Windows only: the SDK's compiler is a
 Windows program.
 """
-import itertools
-import os
-import sys
-
-from capstone import CS_ARCH_X86, CS_MODE_32, Cs
-from capstone import x86
-
-from build import run_tool
-from linkmap import LinkMap
-from pe import Pe
-from xbe import ROOT, Xbe, retail_xbe_path, xdk_dir
 
 OUT = os.path.join(ROOT, 'build', 'match')
 MAX_FUNCTION = 0x4000
@@ -110,13 +120,13 @@ def main():
     for arg in args[:split]:
         if arg.lower().endswith(('.c', '.cpp')):
             if flags is None:
-                sys.exit(__doc__)
+                sys.exit(USAGE)
             builds.append((os.path.abspath(arg), flags))
         else:
             flags = arg.split()
     wanted = [arg.rsplit('=', 1) for arg in args[split + 1:]]
     if not builds:
-        sys.exit(__doc__)
+        sys.exit(USAGE)
     stems = [os.path.splitext(os.path.basename(source))[0] for source, _ in builds]
     objects = [f'{s}.obj' for s in stems]
     stem = stems[0]

@@ -19,7 +19,7 @@ The project is set up when all five hold:
    printed and copied into the README.
 4. **Spike.** The spike's eight matching functions are in `src/` and match
    in the whole-game build.
-5. **Workflow.** There is a ready queue (`tools/ready.py`) and a documented
+5. **Workflow.** There is a ready queue (`tools/matching/ready.py`) and a documented
    procedure for decompiling a function, written so that a subagent can
    follow it alone.
 
@@ -113,7 +113,7 @@ inventory records the evidence, because style decides a file's flags.
    This covers Havok, and SDK functions while their libraries are not
    linked.
 
-### 4. Check: `tools/check.py` (built from today's `tools/match.py`)
+### 4. Check: `tools/check.py` (built from today's `tools/matching/match.py`)
 
 - **The functions to check:** every function marked `// @retail 0x...` in
   `src/`.
@@ -128,9 +128,9 @@ inventory records the evidence, because style decides a file's flags.
 - **Output:** a listing of the differences per function; `build/report.json`;
   the CSV's `status` updated; and a summary: functions and bytes matched, of
   game code and of everything in scope.
-- `tools/match.py` stays for the spike's quick tests.
+- `tools/matching/match.py` stays for the spike's quick tests.
 
-### 5. Ready queue: `tools/ready.py`
+### 5. Ready queue: `tools/matching/ready.py`
 
 - **The call graph** comes from the inventory: direct calls and tail jumps.
 - **When a game function is ready:** every function it calls is matched,
@@ -153,12 +153,12 @@ function:
 Workers run in parallel, each in its own git worktree. A coordinator (me)
 gives out the ready functions, reviews each match and merges it.
 
-`tools/permute.py` comes later. It will rewrite a near function's source
+`tools/matching/permute.py` comes later. It will rewrite a near function's source
 mechanically (orders, types, temporaries) and test each variant.
 
 ## What changes from the spike
 
-- **Exact extents and masks replace the heuristics** in today's `match.py`
+- **Exact extents and masks replace the heuristics** in today's `tools/matching/match.py`
   (the linear sweep, the mnemonic prefix, "the last 4 bytes"). These come
   from the simplify review's altitude findings.
 - **Per-file flags move to `config/files.json`.**

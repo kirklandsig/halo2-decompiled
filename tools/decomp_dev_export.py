@@ -1,33 +1,7 @@
 """Writes an objdiff progress report for ByteMatch from config/functions.csv.
 
-ByteMatch (bytematch.dev, formerly decomp.dev) charts a project from an objdiff
-report (report.proto version 2)
-uploaded as a GitHub Actions artifact named ``<version>_report``. This repo's
-checker does not emit that file: tools/check.py writes build/report.json as a
-map of retail addresses, and it needs orig/default.xbe. The committed inventory
-already has each function's address, size and status (matched / near / todo),
-so this tool builds the objdiff report from the CSV alone.
-
-Matched code is bytes whose CSV status is ``matched`` (the same rule as
-check.py's summary). ``near`` is not a full match. check.py does not record how
-many bytes of a near function matched, so those functions contribute their full
-size to the total and nothing to matched code, with fuzzy match 0. That is a
-stand-in until a live ``python tools/check.py`` pass can supply per-function
-match bytes. Data is not compared at all; the data totals stay 0.
-
-Functions are named ``function_<va>``. A unit is a source file; functions
-without one are grouped by 64 KB address range (``asm/0x1e0000``). The csv's
-``name`` and ``object`` columns are not read.
-
-    python tools/decomp_dev_export.py [-o build/decomp.dev.json]
-        [--scope game|in-scope|all] [--csv config/functions.csv]
-        [--check-report build/report.json]
-
-``--scope game`` is the README headline (owner ``game``). ``in-scope`` is
-check.py's last line: everything except ``eh`` and the third-party libraries
-other than Havok (``inventory.in_scope_owner``). ``--check-report``
-overlays statuses from check.py's build/report.json when one is already on disk.
-It does not read the XBE and does not invent fuzzy-match bytes.
+Run python tools/decomp_dev_export.py -o FILE to export JSON. Use
+--check-report to overlay statuses from a full check without rebuilding.
 """
 import argparse
 import json
@@ -212,6 +186,27 @@ def _empty_measures():
     return made
 
 
+def _unit(base, bucket, fns, base_counts, scope):
+    fns.sort(key=lambda r: int(r['va'], 16))
+    name = base if base_counts[base] == 1 else f'{base} [{bucket}]'
+    complete = bool(fns) and all(fn['status'] == 'matched' for fn in fns)
+    measures = _measures(fns, complete)
+    has_source = any(fn.get('source') for fn in fns)
+    progress = ['with-source' if has_source else 'no-source']
+    if scope != 'game':
+        progress.append(bucket)
+    metadata = {'complete': complete, 'progress_categories': progress}
+    source = next((fn['source'].replace('\\', '/') for fn in fns if fn.get('source')), '')
+    if source:
+        metadata['source_path'] = source
+    return {
+        'name': name,
+        'measures': measures,
+        'functions': [_function_item(fn) for fn in fns],
+        'metadata': metadata,
+    }
+
+
 def build_report(rows, scope='game', check_report=None):
     """An objdiff report dict, and a small info dict for the stderr note.
 
@@ -239,26 +234,11 @@ def build_report(rows, scope='game', check_report=None):
     categories = {}
     total = _empty_measures()
     for (base, bucket), fns in sorted(groups.items(), key=lambda item: (item[0][0], item[0][1])):
-        fns.sort(key=lambda r: int(r['va'], 16))
-        name = base if base_counts[base] == 1 else f'{base} [{bucket}]'
-        complete = bool(fns) and all(fn['status'] == 'matched' for fn in fns)
-        measures = _measures(fns, complete)
-        has_source = any(fn.get('source') for fn in fns)
-        progress = ['with-source' if has_source else 'no-source']
-        if scope != 'game':
-            progress.append(bucket)
-        metadata = {'complete': complete, 'progress_categories': progress}
-        source = next((fn['source'].replace('\\', '/') for fn in fns if fn.get('source')), '')
-        if source:
-            metadata['source_path'] = source
-        units.append({
-            'name': name,
-            'measures': measures,
-            'functions': [_function_item(fn) for fn in fns],
-            'metadata': metadata,
-        })
+        unit = _unit(base, bucket, fns, base_counts, scope)
+        units.append(unit)
+        measures = unit['measures']
         _add_measures(total, measures)
-        for category_id in progress:
+        for category_id in unit['metadata']['progress_categories']:
             slot = categories.get(category_id)
             if slot is None:
                 slot = {

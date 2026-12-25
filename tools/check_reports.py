@@ -1,4 +1,7 @@
-"""Compare the saved rows of two unfiltered check.py reports by retail address."""
+"""Compare the saved rows of two unfiltered check.py reports by retail address.
+
+check.py --compare-reports calls compare_reports to print changes and count losses.
+"""
 import json
 import re
 from collections import Counter

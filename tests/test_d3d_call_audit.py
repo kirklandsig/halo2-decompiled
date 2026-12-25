@@ -1,9 +1,9 @@
 import pytest
 
-from build import Marked
 from d3d_call_audit import audit, unique_target
 from functions import body_calls
-from test_fastcheck import FakeImage, call, image
+from image_samples import FakeImage, call, image
+from standins import Marked
 
 
 def test_trace_excludes_immediate_and_unreached_e8_bytes():

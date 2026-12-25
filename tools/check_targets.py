@@ -1,0 +1,445 @@
+"""Resolve marked symbols and verify the targets of relocated fields.
+
+settle_statuses combines evidence across the report before assigning final statuses.
+"""
+import re
+from collections import Counter
+
+from capstone import CS_ARCH_X86, CS_MODE_32, Cs
+
+import reduced
+from global_names import global_address, read_globals
+from linkmap import FLOAT_LITERAL, SCALAR, SCALAR_SIZES, STRING_LITERAL, decode_number, plain_name
+from standins import standin_names
+
+NEAR = 2  # differing instructions, at most, for "near"
+
+
+# A stand-in in another source that copy-constructs a derived class emits the
+# base's implicit copy constructor, with the marked constructor's plain name.
+COPY_CONSTRUCTOR = '@@QAE@ABV0@@Z'
+
+
+# MSVC's codes for the scalar parameter types, by the names the sources use.
+SCALAR_CODES = {
+    'char': 'D', 'signed char': 'C', 'unsigned char': 'E', 'byte': 'E', 'bool': '_N',
+    'short': 'F', 'unsigned short': 'G', 'word': 'G', 'int': 'H', 'unsigned int': 'I', 'unsigned': 'I',
+    'long': 'J', 'unsigned long': 'K', 'dword': 'K', 'float': 'M', 'real': 'M', 'double': 'N',
+}
+
+
+def _constructor_parameters(decorated):
+    """The parameter codes of a decorated constructor ('??0c@@QAE@JG@Z' -> 'JG'), or None."""
+    m = re.match(r'^\?\?0.*?@@Q[A-D]E@(.*)@Z$', decorated)
+    return m.group(1) if m else None
+
+
+def find_marked(linkmap, marked):
+    """The image symbols with a marked function's plain name. A marked
+    constructor that is not itself a copy constructor never means the class's
+    copy constructor, so that one is left out when it makes the name ambiguous.
+    Overloaded constructors whose parameters are all scalars are told apart by
+    their decorated parameter codes."""
+    hits = linkmap.find(marked.name)
+    own_class = marked.cls.rpartition('::')[2]
+    is_copy = (len(marked.params) == 1 and marked.params[0].endswith('&')
+               and re.search(rf'\b{re.escape(own_class)}\b', marked.params[0]))
+    if len(hits) > 1 and marked.kind == 'constructor' and not is_copy:
+        hits = [h for h in hits if h.name != f'??0{own_class}{COPY_CONSTRUCTOR}'] or hits
+    if len(hits) > 1 and marked.kind == 'constructor' and marked.params:
+        codes = [SCALAR_CODES.get(' '.join(p.split())) for p in marked.params]
+        if all(codes):
+            hits = [h for h in hits if _constructor_parameters(h.name) == ''.join(codes)] or hits
+    return hits
+
+
+def resolve(linkmap, marked, standin_calls=None):
+    """The image symbol of a marked function, or None when the linker left it
+    out (folded into an identical function, or unreferenced)."""
+    hits = find_overload(linkmap, marked, standin_calls)
+    if not hits:
+        return None
+    if len(hits) > 1:
+        raise SystemExit(f'{marked.path}: {marked.name} is ambiguous: ' + ', '.join(h.name for h in hits))
+    return hits[0]
+
+
+class StandinCalls:
+    """What each marked function's stand-in (tools/build.py) calls or jumps to
+    directly, read from the built image. A stand-in calls exactly the overload
+    its marker names, whatever its parameter types."""
+
+    def __init__(self, linkmap, image, marked):
+        self.linkmap, self.image = linkmap, image
+        self.names = standin_names(marked)
+        self.md = Cs(CS_ARCH_X86, CS_MODE_32)
+
+    def __call__(self, marked):
+        """The direct call and jump targets of marked's stand-in (empty without one)."""
+        symbols = self.linkmap.find(self.names.get((marked.path, marked.retail), ''))
+        if len(symbols) != 1:
+            return set()
+        start, end = self.linkmap.extent(symbols[0])
+        code = self.image.read(start, end - start)
+        return {int(op_str, 16) for _, _, mnemonic, op_str in self.md.disasm_lite(code, start)
+                if mnemonic in ('call', 'jmp') and op_str.startswith('0x')}
+
+
+def find_overload(linkmap, marked, standin_calls=None):
+    """find_marked's symbols; when they are overloads that its rules leave
+    ambiguous (a pointer or class parameter, a method or a plain function),
+    the one the marker's stand-in calls, given standin_calls (a StandinCalls)."""
+    hits = find_marked(linkmap, marked)
+    if len(hits) > 1 and standin_calls is not None:
+        called = standin_calls(marked)
+        hits = [h for h in hits if h.va in called] or hits
+    return hits
+
+
+def extract(full, theirs):
+    """The code to compare: exactly retail's length when the rest of our
+    extent is fill, otherwise the whole extent minus trailing fill."""
+    if len(full) >= len(theirs) and set(full[len(theirs):]) <= {0xCC}:
+        return full[:len(theirs)]
+    return full.rstrip(b'\xcc')
+
+
+def field_starts(va, size, fixups):
+    """Offsets of the 4-byte fields lying wholly inside [va, va+size)."""
+    return {f - va for f in fixups if va <= f and f + 4 <= va + size}
+
+
+def masked_offsets(va, size, fixups):
+    return {k + i for k in field_starts(va, size, fixups) for i in range(4)}
+
+
+def straddling_offsets(va, size, fixups):
+    """Offsets covered by fields that cross an edge of the function."""
+    offsets = set()
+    for f in fixups:
+        if f < va + size and f + 4 > va and not (va <= f and f + 4 <= va + size):
+            offsets.update(k for k in range(f - va, f - va + 4) if 0 <= k < size)
+    return offsets
+
+
+def dword(data, k, signed=False):
+    return int.from_bytes(data[k:k + 4], 'little', signed=signed)
+
+
+def relative_targets(ours, start, theirs, theirs_va, k):
+    """(our target, retail's target) of the relative field at offset k."""
+    return ((start + k + 4 + dword(ours, k, signed=True)) & 0xFFFFFFFF,
+            (theirs_va + k + 4 + dword(theirs, k, signed=True)) & 0xFFFFFFFF)
+
+
+def points_inside(ours, start, theirs, theirs_va, k, both=False):
+    """Whether the absolute field at offset k points inside its own function
+    on either side (on both, given both)."""
+    mine, value = dword(ours, k), dword(theirs, k)
+    inside = start <= mine < start + len(ours), theirs_va <= value < theirs_va + len(theirs)
+    return all(inside) if both else any(inside)
+
+
+# Library routines exported under two names; the linker resolves both to one function
+ALIASES = {'chkstk': 'alloca_probe', 'memmove': 'memcpy'}
+
+# MSVC's special names for the helpers the compiler generates itself, and the
+# plain name a source in src/ gives the helper when it recreates retail's copy.
+COMPILER_HELPERS = {'??_H': 'vector_constructor_iterator', '??_I': 'vector_destructor_iterator',
+                    '??_L': 'eh_vector_constructor_iterator', '??_M': 'eh_vector_destructor_iterator'}
+
+
+def compiler_helper(decorated):
+    """The plain name src/ uses for the compiler helper a symbol is ('??_H@...'), else None."""
+    return COMPILER_HELPERS.get(decorated[:4]) if decorated.startswith('??_') else None
+
+
+class Identity:
+    """Whether a call or jump to another function reaches the same function in
+    our image and in retail. Our target is a map symbol, retail's a row of
+    config/functions.csv; markers (@retail and @stub) tie the two together.
+    A retail row's name, where known, comes from a library signature."""
+
+    def __init__(self, linkmap, rows, markers, standin_calls=None):
+        self.linkmap, self.rows = linkmap, rows
+        self.address_of = {}  # our symbol's name -> the retail address its marker gives
+        self.claimed = {m.retail: m.name for m in markers}  # retail address -> its marker's plain name
+        for m in markers:
+            hits = find_overload(linkmap, m, standin_calls)
+            if len(hits) == 1:
+                self.address_of[hits[0].name] = m.retail
+
+    def ok(self, ours, theirs):
+        return self.verdict(ours, theirs) != 'differs'
+
+    def verdict(self, ours, theirs):
+        """'verified' when markers or names show that ours, in our image, and
+        theirs, in retail, are the same function; 'differs' when they show
+        otherwise; 'unverified' when nothing tells (ours is unmarked and
+        retail's row has no name), which ok lets pass."""
+        # several names when the linker folded identical functions into one
+        symbols = self.linkmap.symbols_at(ours)
+        unmarked = [s for s in symbols if s.name not in self.address_of]
+        if any(self.address_of[s.name] == theirs for s in symbols if s.name in self.address_of):
+            return 'verified'
+        if symbols and not unmarked:
+            return 'differs'
+        if theirs in self.claimed:
+            # the compiler's own copy of a helper (??_H, ...) that src/ marks under its plain name
+            # matches; otherwise src/ says another function is retail's target
+            return 'verified' if any(compiler_helper(s.name) == self.claimed[theirs] for s in unmarked) else 'differs'
+        name = self.rows.get(theirs, {}).get('name')
+        if unmarked and name:
+            theirs_name = plain_name(name)
+            theirs_name = ALIASES.get(theirs_name, theirs_name)
+            same = any(ALIASES.get(n, n) == theirs_name for n in (plain_name(s.name) for s in unmarked))
+            return 'verified' if same else 'differs'
+        return 'unverified'
+
+
+NEARBY = 8  # symbols on each side whose retail addresses may account for a field outside its own symbol
+FIRST_INDEX = 64  # the first index, at most, of an array read as array[index - first]
+
+
+def literal_size(decorated):
+    """The size in bytes of the literal-pool constant with this decorated name, else None."""
+    if m := STRING_LITERAL.match(decorated):
+        return decode_number(m.group(1))
+    if m := FLOAT_LITERAL.fullmatch(decorated):
+        return len(m.group(1)) // 2
+    return None
+
+
+def _label(symbol, offset):
+    """A symbol and an offset into it, as a report lists them: a literal-pool constant by its decorated name."""
+    name = symbol.name if literal_size(symbol.name) is not None else plain_name(symbol.name)
+    return name + (f'{offset:+#x}' if offset else '')
+
+
+def target_category(symbol):
+    """What an unverified absolute field points at in our image, by its map symbol."""
+    if symbol.name.startswith('??_7'):
+        return 'vtable'
+    if symbol.name.startswith('__imp_'):
+        return 'import'
+    if reduced.library_object(symbol.object):
+        return 'library code' if symbol.function else 'library data'
+    return 'unmarked function' if symbol.function else 'named global'
+
+
+class Targets:
+    """Whether the address fields that leave a function point at the same
+    thing in our image and in retail. An absolute field holds an address
+    inside one of our map symbols, at some offset into it:
+    - a marked function (Identity.address_of): retail's field must hold the
+      marker's address plus that offset;
+    - a global that config/globals.csv lists or that is named for its retail
+      address (g_<hex>): that address plus the offset;
+    - a literal-pool constant (literal_size): retail must hold the constant's
+      bytes where its field points, less the offset.
+    Each rule makes the field verified or different; any other symbol leaves
+    it unverified, by category (target_category). A field that a rule finds
+    different but that lies just past one of the NEARBY symbols before (a
+    loop's end pointer), or just ahead of one after, is verified by that
+    symbol's retail address instead; so is the field of an indexed read
+    (index_scale) that lies whole elements ahead of an array, as the code of
+    array[index - first] does. The map gives no sizes, and link-time
+    code generation leaves static data out of it, so a symbol's extent there
+    can run on over unnamed data: an offset at or past the size that a
+    marker's row, a constant's name or a scalar's type gives is unverified
+    ('past a symbol's end') unless retail agrees, and settle_targets decides
+    an offset into a global of unknown size. A call or jump is as
+    Identity.verdict says, an unverified one in the category 'call'. A
+    differing field keeps a function whose bytes match from matching
+    (settle_statuses); an unverified one does not."""
+
+    def __init__(self, identity, image, retail, globals_table=None):
+        self.identity, self.image, self.retail = identity, image, retail
+        self.globals = read_globals() if globals_table is None else globals_table
+
+    def retail_address(self, symbol):
+        """Where its marker, config/globals.csv or its name (g_<hex>) puts a symbol in retail, else None."""
+        if symbol.name in self.identity.address_of:
+            return self.identity.address_of[symbol.name]
+        return global_address(plain_name(symbol.name).rpartition('::')[2], self.globals)
+
+    def size(self, symbol):
+        """A symbol's size where its marker's row, its name or its type gives it, else None."""
+        if symbol.name in self.identity.address_of:
+            row = self.identity.rows.get(self.identity.address_of[symbol.name])
+            return int(row['size']) if row else None
+        if (size := literal_size(symbol.name)) is not None:
+            return size
+        m = SCALAR.search(symbol.name)
+        return SCALAR_SIZES[m.group(1)] if m else None
+
+    def same_bytes(self, literal, offset, value):
+        """Whether retail holds a literal-pool constant's bytes where value points, less offset."""
+        size = literal_size(literal.name)
+        try:
+            return self.retail.read(value - offset, size) == self.image.read(literal.va, size)
+        except ValueError:  # in no section of retail
+            return False
+
+    def absolute(self, mine, value, scale=0):
+        """(verdict, category of an unverified field, our symbol, the retail
+        address expected or None, reach) for an absolute field holding mine in
+        our image and value in retail. reach is (symbol, offset) for a nonzero
+        offset into a global of unknown size, for settle_targets, else None.
+        A field the same distance from its symbol's retail address on both
+        sides is verified, also past the symbol's end; so is one that a rule
+        would find different but that lies the same distance from a nearby
+        symbol's, such as a loop's end pointer past the array before. scale is
+        index_scale's."""
+        symbols = self.identity.linkmap.symbols_at(mine)
+        if not symbols:
+            return 'unverified', 'no symbol', f'{mine:#x}', None, None
+        offset = mine - symbols[0].va
+        bases = {s.name: self.retail_address(s) for s in symbols}
+        # identical functions the linker folded into one share an address: any of their markers may be retail's
+        s = next((s for s in symbols if bases[s.name] is not None and bases[s.name] + offset == value), None)
+        if s is not None:
+            reach = (s.name, offset) if offset and self.size(s) is None else None
+            return 'verified', None, _label(s, offset), value, reach
+        s = next((s for s in symbols if bases[s.name] is None), symbols[0])
+        name, base, size = _label(s, offset), bases[s.name], self.size(s)
+        literal = literal_size(s.name) is not None
+        if base is None and not literal:
+            return 'unverified', target_category(s), name, None, None
+        if literal and offset < size and self.same_bytes(s, offset, value):
+            return 'verified', None, name, None, None
+        for other in self.identity.linkmap.around(s, NEARBY):
+            other_base = self.retail_address(other)
+            start, end = self.identity.linkmap.extent(other)
+            # a member of the element just past the end, or just ahead of the start, lies within one element of
+            # it, and an element is no larger than the whole extent
+            near = 2 * start - end <= mine < 2 * end - start
+            if other_base is not None and near and other_base + mine - other.va == value:
+                return 'verified', None, _label(other, mine - other.va), value, None
+        if scale:  # array[index - first]: the field is the array's address less first elements
+            for other in self.identity.linkmap.around(s, FIRST_INDEX * scale):
+                other_base, ahead = self.retail_address(other), other.va - mine
+                if (other_base is not None and 0 < ahead <= FIRST_INDEX * scale and ahead % scale == 0
+                        and other_base - ahead == value):
+                    return 'verified', None, _label(other, -ahead), value, None
+        if size is not None and offset >= size:
+            return 'unverified', "past a symbol's end", name, None, None
+        if literal:
+            return 'differs', None, name, None, None
+        return 'differs', None, name, base + offset, (s.name, offset) if offset and size is None else None
+
+    def call(self, mine, target):
+        """absolute's tuple for a call or jump to mine in our image and to target in retail."""
+        verdict = self.identity.verdict(mine, target)
+        symbols = self.identity.linkmap.symbols_at(mine)
+        expected = next((self.identity.address_of[s.name] for s in symbols if s.name in self.identity.address_of), None)
+        name = plain_name(symbols[0].name) if symbols else f'{mine:#x}'
+        return verdict, 'call' if verdict == 'unverified' else None, name, expected, None
+
+
+def index_scale(code, k):
+    """The scale (2, 4 or 8) of the memory operand [index*scale + field] whose
+    address field is at k, 0 for any other field."""
+    if k < 3 or code[k - 2] & 0xC7 != 0x04 or code[k - 1] & 7 != 5 or code[k - 1] >> 3 & 7 == 4:
+        return 0
+    return (0, 2, 4, 8)[code[k - 1] >> 6]
+
+
+def function_targets(full, start, theirs, theirs_va, absolute, relative, targets):
+    """Where the address fields that leave a function lead (see Targets): a
+    list of (offset, retail's value or target, verdict, category, our symbol,
+    expected retail address, reach), which settle_targets totals. Jump table
+    entries, which check_function compares, and jumps within the function are
+    left out. Arguments as check_function's, with targets a Targets."""
+    ours = extract(full, theirs)
+    size = min(len(ours), len(theirs))
+    found = []
+    for k in sorted(field_starts(start, size, absolute)):
+        if not points_inside(ours, start, theirs, theirs_va, k):
+            found.append((k, dword(theirs, k), *targets.absolute(dword(ours, k), dword(theirs, k), index_scale(ours, k))))
+    for k in sorted(field_starts(start, size, relative)):
+        mine, target = relative_targets(ours, start, theirs, theirs_va, k)
+        if not start <= mine < start + len(ours):
+            found.append((k, target, *targets.call(mine, target)))
+    return sorted(found)
+
+
+DIFFERING_LISTED = 8  # differing fields a report entry lists
+
+
+def settle_targets(entries):
+    """Replaces the field list (function_targets) of each report entry that
+    has one with its targets: how many fields are verified, differ or are
+    unverified, the unverified ones by category, and the first differing
+    fields. A differing nonzero offset into a global of unknown size stays a
+    difference only when a verified field among the entries reaches at least
+    as far into that global; otherwise it may lie past the global's end, in
+    data the map does not name, and is unverified ('aggregate offset')."""
+    reached = {}
+    for e in entries:
+        for *_, verdict, _, _, _, reach in e.get('targets', ()):
+            if verdict == 'verified' and reach:
+                reached[reach[0]] = max(reached.get(reach[0], 0), reach[1])
+    for e in entries:
+        if 'targets' not in e:
+            continue
+        fields = []
+        for k, value, verdict, category, name, expected, reach in e['targets']:
+            if verdict == 'differs' and reach and reach[1] > reached.get(reach[0], 0):
+                verdict, category = 'unverified', 'aggregate offset'
+            fields.append((k, value, verdict, category, name, expected))
+        counts = Counter(verdict for _, _, verdict, *_ in fields)
+        differing = [dict(offset=k, ours=name, expected=None if expected is None else f'{expected:#x}',
+                          retail=f'{value:#x}') for k, value, verdict, _, name, expected in fields if verdict == 'differs']
+        e['targets'] = dict(verified=counts['verified'], differs=counts['differs'], unverified=counts['unverified'],
+                            categories=dict(Counter(category for _, _, _, category, *_ in fields if category)),
+                            differing=differing[:DIFFERING_LISTED])
+
+
+def awaits_targets(entry):
+    """Whether a report entry's status waits for settle_statuses: its bytes
+    match, but a field (function_targets) differs before settling."""
+    return entry['status'] == 'matched' and any(verdict == 'differs' for _, _, verdict, *_ in entry['targets'])
+
+
+def settle_statuses(report):
+    """Settles the targets of the report's entries (settle_targets), then
+    their statuses: a function whose bytes match but one of whose fields
+    differs does not match. Each differing field counts as one differing
+    instruction, so the function is near when at most NEAR differ and todo
+    otherwise, and its first difference is its first differing field.
+    Prints MATCH, or DIFF with a line for each differing field listed, for
+    the entries awaits_targets held back. Returns the entries it demoted."""
+    waiting = [key for key, e in report.items() if awaits_targets(e)]
+    settle_targets(report.values())
+    demoted = []
+    for key in waiting:
+        e = report[key]
+        t = e['targets']
+        if not t['differs']:
+            print(f'MATCH  {key} {e["name"]}')
+            continue
+        e['status'] = 'near' if t['differs'] <= NEAR else 'todo'
+        e['first_difference'] = t['differing'][0]['offset']
+        e['score'] = t['differs']  # each differing field counts as one differing instruction
+        print(f'DIFF   {key} {e["name"]} at +{e["first_difference"]:#x} ({e["ours"]} bytes, retail {e["size"]}), '
+              f'score {e["score"]}')
+        for d in t['differing']:
+            expected = '' if d['expected'] is None else f' ({d["expected"]} in retail)'
+            print(f'  !! address field at +{d["offset"]:#x}: ours leads to {d["ours"]}{expected}, '
+                  f'retail\'s to {d["retail"]}')
+        demoted.append(e)
+    return demoted
+
+
+def targets_summary(entries, demoted):
+    """One line totalling the targets of the functions among report entries
+    whose bytes match: those that match, and those settle_statuses demoted."""
+    found = [e['targets'] for e in entries if e['status'] == 'matched' and 'targets' in e] + [
+        e['targets'] for e in demoted]
+    total = {key: sum(t[key] for t in found) for key in ('verified', 'differs', 'unverified')}
+    categories = sum((Counter(t['categories']) for t in found), Counter())
+    return (f'address targets in {len(found)} function{"" if len(found) == 1 else "s"} whose bytes match: '
+            f'{total["verified"]} verified, {total["differs"]} differ, '
+            f'{total["unverified"]} unverified (' + ', '.join(f'{n} {c}' for c, n in categories.most_common())
+            + f'); {len(demoted)} demoted from matched for a differing field')

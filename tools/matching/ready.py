@@ -1,33 +1,23 @@
-"""Lists the game functions ready to decompile: not decompiled yet (no source in
-src/), and every function they call is decompiled already (matched or not: a
-real callee, unlike a stub, gets the register convention LTCG gives it in
-retail, so the caller can match), belongs to a library, or is part of the same
-mutual recursion. Smallest first, one line per function: va, size, name (a
-library signature's, else "-"), calls.
+"""List unwritten functions whose callees are available, smallest first.
 
-    python tools/ready.py [N] [--claims FILE] [--owner third:havok]
-
---owner third:havok lists Havok functions instead, by the same rule: their
-Havok callees decompiled; calls back into the game never block.
-
---claims FILE is a saved copy of the Active claims table on issue #9
-(markdown). A function is left out when its address sits in one of those
-ranges. The Finished section is not claimed. A parenthetical "(except ...)"
-is a hole, claimed only if another row lists it. Without --claims, the list
-is unchanged. The tool does not read GitHub.
-
-A function whose draft is disabled in the source (inside an `#if 0` block,
-see tools/drafts.py) is not ready to write either, so it is left out.
+Run python tools/matching/ready.py [N] [--claims FILE] [--owner third:havok].
+Prints addresses, sizes, names and calls, excluding disabled drafts.
 """
 import argparse
 import bisect
 import codecs
 import re
 import sys
+from pathlib import Path
 
-from drafts import disabled_addresses
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from inventory import read_rows
+from matching.drafts import disabled_addresses
 from xbe import FUNCTIONS_CSV
+
+DESCRIPTION = """Lists the game functions ready to decompile: not decompiled yet (no source in"""
 
 _RANGE = re.compile(r'`(0x[0-9a-fA-F]+)`\s*[–—-]\s*`(0x[0-9a-fA-F]+)`')
 _SPAN_RANGE = re.compile(r'`(0x[0-9a-fA-F]+)\s*[–—-]\s*(0x[0-9a-fA-F]+)`')  # `0xa–0xb`
@@ -96,7 +86,7 @@ def _span_list(text, warn=None):
     return spans
 
 
-def _merge(spans):
+def merge_spans(spans):
     spans = sorted(s for s in spans if s[0] <= s[1])
     out = []
     for a, b in spans:
@@ -185,7 +175,7 @@ def claim_rows(text, warn=None):
 def parse_claims(text, warn=None):
     """Merged inclusive ranges from an issue #9 Active claims table (every
     row; see claim_rows). Returns [] when the table has no addresses."""
-    return _merge([s for _, spans in claim_rows(text, warn) for s in spans])
+    return merge_spans([s for _, spans in claim_rows(text, warn) for s in spans])
 
 
 def covers(claims, va):
@@ -231,7 +221,7 @@ def line(r):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=DESCRIPTION)
     ap.add_argument('count', nargs='?', type=int, default=20)
     ap.add_argument('--claims', metavar='FILE',
                     help='markdown copy of the issue #9 Active claims table')

@@ -10,7 +10,7 @@ The source's shape decides the match:
 - function_259d0 takes the random value into a local first. LTCG also
   deletes its unused file and line arguments, as in retail.
 
-    python tools/match.py "/O2 /Gr" spike/unknown_0259d0.cpp spike/unknown_0259d0_test.cpp -- \
+    python tools/matching/match.py "/O2 /Gr" spike/unknown_0259d0.cpp spike/unknown_0259d0_test.cpp -- \
         "?distance3d@@YIMPBTreal_point3d@@0@Z=3ea30" \
         "?function_259d0@@YIMPAKPBDJMM@Z=259d0"
 */

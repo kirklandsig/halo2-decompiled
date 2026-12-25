@@ -15,8 +15,8 @@ This is the procedure for one function, written for a person or a subagent.
 - **Python:** `pip install -r requirements-dev.txt`.
 - **Pick a function:** every function matches today, so this step is for a
   clean-up (take the function you want to improve) or for a fork with functions
-  of its own. There, take one from `python tools/ready.py` (or, for Havok,
-  `python tools/ready.py --owner third:havok`; see [Havok](#havok)). Every function
+  of its own. There, take one from `python tools/matching/ready.py` (or, for Havok,
+  `python tools/matching/ready.py --owner third:havok`; see [Havok](#havok)). Every function
   it calls is already matched, is library code, or is in the same recursion
   group, so the function's own code is the only unknown. Pass
   `--claims` a saved copy of the Active claims table to skip ranges that
@@ -101,7 +101,7 @@ This is the procedure for one function, written for a person or a subagent.
 7. **Stop after 20 tries,** or when only register choice or operand order
    differs. Leave the function with its marker. The checker records it as
    `near` or `todo` with the first difference, so someone can come back to
-   it. `python tools/near.py` lists every near-miss in the csv by source
+   it. `python tools/matching/near.py` lists every near-miss in the csv by source
    file (count and size) and does not need the XBE. If what differs is the
    registers a call's arguments travel in, the callee is usually the problem,
    not your function: see
@@ -347,9 +347,9 @@ A function that still inlines differently from retail needs a source fix (an
 ## Near functions: the permuter
 
 When a function differs from retail by a few instructions and the obvious
-rewrites have not helped, let `tools/permute.py` search for you:
+rewrites have not helped, let `tools/matching/permute.py` search for you:
 
-    python tools/permute.py <va> [--tries N] [--seed S] [--time-limit SECONDS] [--write]
+    python tools/matching/permute.py <va> [--tries N] [--seed S] [--time-limit SECONDS] [--write]
 
 It mechanically rewrites the body of the function marked `// @retail 0x<va>`
 (operand swaps, statement and declaration order, integer types of locals,
@@ -370,7 +370,7 @@ matches by accident still has to read like Bungie's code.
 
 For near misses, the fast search is usually the better choice:
 
-    python tools/permute.py <va> --fast --anneal --jobs 4 --time-limit 600 --write-only-match
+    python tools/matching/permute.py <va> --fast --anneal --jobs 4 --time-limit 600 --write-only-match
 
 - `--fast` scores each variant on a reduced image (the function, its callees
   and what it needs), which takes seconds instead of a full build. Every

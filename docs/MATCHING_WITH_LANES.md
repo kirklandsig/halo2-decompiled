@@ -133,7 +133,7 @@ A form is kept only if all of these hold:
 - A change that does not match is submitted only when the score drops by 8 or
   more.
 
-`python tools/steer_lint.py --base upstream/main` is a first pass over a
+`python tools/matching/steer_lint.py --base upstream/main` is a first pass over a
 change for the author and the reviewer, not the whole rule set. It compares
 the change with the point the branch left `upstream/main` and looks for the
 text patterns it lists in each hunk: orders, moved and one-use locals,

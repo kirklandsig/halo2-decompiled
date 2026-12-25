@@ -1,20 +1,7 @@
-"""The reduced image that tools/check.py --fast and tools/permute.py --fast
-build instead of the whole program (tools/build.py's build(units=...)).
+"""Choose the sources and library objects for a reduced checker image.
 
-It holds a function's own source and the sources that define its callees in
-retail, their callees in turn, and so on (reduced_units). From a full image of
-the program it also takes the sources that pin calling conventions there
-(pinning_units) and, through /INCLUDE, the library objects the full image
-takes (library_symbols). It is linked with the ballast, and with unresolved
-externals allowed: what the left-out sources define stays unresolved.
-
-tools/check.py --fast also takes in the sources that define the functions a
-checked function calls by name (named_units): retail's calls column leaves out
-what retail inlined. The names are read from the function's body, its marked
-callees' bodies and the same-source helpers those call (named_bodies). FullBuild reads the last full build (build/halo2.map and
-build/halo2.exe), whose code --fast compares a reduced image's with, to say
-when the reduced image builds a function differently. find_body finds a
-marked function's body in its source (tools/permute.py rewrites it).
+check.py --fast and the permuter use reduced_units and pinning_units to
+keep callees and the callers that determine their calling conventions.
 """
 import bisect
 import os

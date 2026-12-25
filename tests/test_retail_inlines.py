@@ -4,7 +4,7 @@ import pytest
 
 capstone = pytest.importorskip('capstone')
 
-import retail_inlines  # noqa: E402
+from matching import retail_inlines  # noqa: E402
 
 
 def features(code, va=0x1000):

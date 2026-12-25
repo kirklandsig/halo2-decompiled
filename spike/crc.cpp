@@ -6,7 +6,7 @@ before its 2026-10-17 change to AGPL-3.0), compiled as
 C++. With XDK 5849's compiler under LTCG (/O2 /GL /Gr), function_163c00 and
 function_163ba0 match the retail Halo 2 XBE at 0x163c00 and 0x163ba0:
 
-    python tools/match.py "/O2 /Gr" spike/crc.cpp spike/crc_test.cpp -- \
+    python tools/matching/match.py "/O2 /Gr" spike/crc.cpp spike/crc_test.cpp -- \
         "?function_163c00@@YIXPAK@Z=163c00" \
         "?function_163ba0@@YIXPAKPBXJ@Z=163ba0"
 

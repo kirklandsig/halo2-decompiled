@@ -68,7 +68,7 @@ holds (an `@user` row on that issue), and the lanes will leave it alone.
 
    ```
    gh issue view 9 -R kirklandsig/halo2-decompiled --json body -q .body > build/claims.md
-   python tools/open_work.py --claims build/claims.md
+   python tools/matching/open_work.py --claims build/claims.md
    ```
 
    Without the GitHub CLI, copy the issue's text from the web page into
@@ -130,17 +130,17 @@ Setup check. Stop and tell me if any step fails:
 
 Finding work, if my claim above is "none yet":
 1. Save issue #9 with `gh issue view 9 -R kirklandsig/halo2-decompiled --json body -q .body > build/claims.md`. If the GitHub CLI isn't available, ask me to paste the issue's text into that file.
-2. Run `python tools/open_work.py --claims build/claims.md` and show me the three best options: a small source file with few bytes left, or a few functions nobody has written yet. Say briefly why each is a good start.
+2. Run `python tools/matching/open_work.py --claims build/claims.md` and show me the three best options: a small source file with few bytes left, or a few functions nobody has written yet. Say briefly why each is a good start.
 3. When I pick one, give me the claim line the tool prints for it. I'll open a draft pull request with that line, or you open it with `gh pr create --draft` if I ask you to. Don't start until the claim is up.
 
 Work only on the functions my claim covers.
 
 Work loop:
-1. Find candidates in my claim: the functions `python tools/ready.py` lists, and the near misses `python tools/near.py --list` lists. Start with the smallest.
+1. Find candidates in my claim: the functions `python tools/matching/ready.py` lists, and the near misses `python tools/matching/near.py --list` lists. Start with the smallest.
 2. For each function, read retail's code with `python tools/disasm.py <va>`. Write or tune the C++ in the right `src/` file, with `// @retail 0x<va>` on the line above it, and stub callees that aren't decompiled yet as docs/DECOMPILING.md describes.
 3. After each change, run `python tools/check.py --fast <va> ...` for the function and its matched callers and callees, in one command. It takes seconds, but only the plain check counts: before you keep a change and before you finish a function, run `python tools/check.py <va> ...` for them, and if a `CAVEAT` line appeared, trust the plain check (docs/DECOMPILING.md, "The fast check").
 4. If what differs is the registers a call's arguments travel in, or retail's `ret N`, check whether that callee matches yet. Under LTCG an unmatched callee's body decides how its arguments travel, so fix the callee first if it is in my claim, and tell me if it isn't (docs/DECOMPILING.md, "Calling conventions under LTCG"). Aligned locals (`__declspec(align)`, `__m128`, `_mm_*` stores) stop a function taking arguments in `ebx`; use them only where retail's prologue aligns its frame too.
-5. When a function is down to a few differing instructions and your own edits stop helping, run `python tools/permute.py <va> --fast --anneal --jobs 1 --time-limit 600 --write-only-match`. Then move on; don't spend more than about 20 attempts on one function.
+5. When a function is down to a few differing instructions and your own edits stop helping, run `python tools/matching/permute.py <va> --fast --anneal --jobs 1 --time-limit 600 --write-only-match`. Then move on; don't spend more than about 20 attempts on one function.
 6. Never keep a change that makes a function that matched before stop matching.
 
 Rules:

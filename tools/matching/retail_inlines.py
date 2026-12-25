@@ -1,44 +1,26 @@
-"""Lists the functions whose bodies retail may have expanded inline inside a
-target function, from the retail bytes alone.
+"""Rank functions that may have been inlined into a retail caller.
 
-Link-time code generation inlines small functions into their callers, and a
-caller's retail code then holds the callee's work with no call to it. A
-decompiled caller that spells that work out by hand matches nowhere near
-as well as one that calls the function, when the function exists; and a
-caller whose own text calls it in a file built with /Ob1 cannot match at all.
-This tool points at such callees.
-
-Each game function's retail code is reduced to features that name what it
-touches: the displacements it reads and writes through a pointer (4 and up,
-not on the stack), the globals it addresses, the constants it uses (3 and
-up), and the functions it calls directly. A feature that many functions have
-says little, so each weighs log(N / n), N game functions of which n have it,
-and features more than one function in twenty has are left out. For the
-target, every other game function F is scored by the weight of F's features
-found in the target's code, as a share of all of F's (its coverage), times
-log(1 + F's total weight), so that a function with few distinctive features
-does not rank high on one shared constant. Functions the target calls in
-retail, and those its source already calls by name (function_<va>), are left
-out: they were not expanded there.
-
-A coverage near 1 says the target holds all of F's distinctive work; the
-features listed as missing are often F's arms that the target's constant
-arguments kill. A sibling that works on the same globals or structure ranks
-high too, so read the listing (tools/disasm.py) before acting on a line.
-
-    python tools/retail_inlines.py <va> [--top N] [--min-features N] [--max-size BYTES]
+Run python tools/matching/retail_inlines.py VA to print candidates ranked
+by shared constants, displacements, globals and calls. Check the listing.
 """
 import argparse
 import math
 import os
 import re
+import sys
 from collections import Counter
+from pathlib import Path
 
 from capstone import CS_ARCH_X86, CS_MODE_32, Cs
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import build
 from inventory import read_rows
 from xbe import FUNCTIONS_CSV, ROOT, Xbe, retail_xbe_path
+
+DESCRIPTION = """Lists the functions whose bodies retail may have expanded inline inside a"""
 
 COMMON = 0.05  # a feature more than this share of game functions have is left out
 MEMORY = re.compile(r'\[(.*)\]')
@@ -142,7 +124,7 @@ def rank(va, rows, found, min_features=4, max_size=1200):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=DESCRIPTION)
     ap.add_argument('address', help='retail address of the target function')
     ap.add_argument('--top', type=int, default=20, help='lines to print (default 20)')
     ap.add_argument('--min-features', type=int, default=4,

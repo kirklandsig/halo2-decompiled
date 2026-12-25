@@ -1,4 +1,4 @@
-from drafts import disabled_addresses
+from matching.drafts import disabled_addresses
 
 
 def write(tmp_path, name, text):
