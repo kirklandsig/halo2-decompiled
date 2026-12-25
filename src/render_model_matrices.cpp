@@ -2,20 +2,13 @@
 /* The node matrices a render model is drawn with: how many it needs, and how they are made from the places of
    its nodes. render_model_build_matrix_set (render_model_matrix_set.cpp) puts the whole set together. */
 
+#include "render_model_tag.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include <xmmintrin.h>
 #include "render_model_matrices.h"
 #include "matrix_products.h"
-
-/* Each node takes 0x60 bytes. Its inverse matrix undoes the default pose. */
-struct s_render_model_node
-{
-	byte unknown00[0x28];
-	transform4x3f inverse;
-	byte unknown5c[4];
-};
 
 /* Each 0x5c-byte section holds geometry for a region's permutation. Its node_count counts extra
    matrices for that section. */

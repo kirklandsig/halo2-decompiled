@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 /* Loading what the first person view needs before it is drawn. */
 
+#include "bitmap_sequences.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "target_cache_storage.h"
@@ -30,10 +31,10 @@ void first_person_models_request_resources(void)
 			{
 				long const &bitmap_tag = *(long *)(*(byte **)(shader + 8) + texture * 0xc);
 				if (bitmap_tag == NONE) continue;
-				byte *bitmap = g_tag_instances[bitmap_tag & 0xffff].bytes;
-				for (long index = 0; index < *(long *)(bitmap + 0x44); ++index)
+				s_bitmap_tag *bitmap = g_tag_instances[bitmap_tag & 0xffff].group;
+				for (long index = 0; index < bitmap->bitmap_count; ++index)
 				{
-					s_bitmap_predict_view *image = (s_bitmap_predict_view *)(*(byte **)(bitmap + 0x48) + index * 0x74);
+					s_bitmap_predict_view *image = (s_bitmap_predict_view *)(bitmap->bitmaps + index);
 					if (image) bitmap_predict_inline(image, 14);
 				}
 			}

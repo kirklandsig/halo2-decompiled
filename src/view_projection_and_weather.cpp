@@ -2,6 +2,7 @@
 /* The camera of a view: its field of view, its clip rectangle and its projection, and the place of each view
    on a split screen. The file also moves the sheets of the layered fog, moves and draws the particles of the
    weather, and holds small math helpers that many other files use. */
+#include "bitmap_sequences.h"
 #include "weather_particles.h"
 #include "shader_storage.h"
 #include "timed_effect.h"
@@ -829,7 +830,7 @@ void layered_fog_update(void)
     s_layered_fog_state *state = g_layered_fog_view_states + g_layered_fog_view_index;
     s_layered_fog_sheet *records = (s_layered_fog_sheet *)g_filter_kernel_storage.rows + 1;
     s_layered_fog_definition const *definition = (s_layered_fog_definition const *)g_tag_instances[g_frame_storage.tag_index & 0xffff].bytes;
-    byte *bitmap = g_tag_instances[definition->bitmap_index & 0xffff].bytes;
+    s_bitmap_tag *bitmap = g_tag_instances[definition->bitmap_index & 0xffff].group;
     g_layered_fog_view_index = g_frame_storage.index;
     if (g_frame_storage.scaled) g_layered_fog_view_index = 4;
     /* cosf takes the product before it is rounded, as in the original. */
@@ -901,10 +902,10 @@ void layered_fog_update(void)
     {
         if (definition->frame_duration > 0.0f)
         {
-            real rounded = *(long *)(bitmap + 0x44) * offsets[i] +
+            real rounded = bitmap->bitmap_count * offsets[i] +
                 state->previous_time / definition->frame_duration;
             double value = rounded;
-            records[i].bitmap = (long)floor(value) % *(long *)(bitmap + 0x44);
+            records[i].bitmap = (long)floor(value) % bitmap->bitmap_count;
             records[i].fraction = PIN(rounded - (real)(floor(value)), 0.0f, 1.0f);
             if (records[i].bitmap < 0)
             {
@@ -914,7 +915,7 @@ void layered_fog_update(void)
         }
         else
         {
-            records[i].bitmap = i % *(long *)(bitmap + 0x44);
+            records[i].bitmap = i % bitmap->bitmap_count;
             records[i].fraction = 0.0f;
         }
     }

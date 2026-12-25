@@ -4,6 +4,8 @@
    light samples give at a point, and the filters that work on a whole view (blur, bloom, depth of field,
    fade). */
 
+#include "shader_pass_records.h"
+#include "bitmap_sequences.h"
 #include "shader_pass_state.h"
 #include "palette_storage.h"
 #include "render_globals_definition.h"
@@ -75,13 +77,13 @@ PRIVATE __forceinline long texture_floor(real value)
     }
 }
 
-/* Each bit at +0x1420 selects a texture stage. Its slot holds the bitmap tag, last detail level
-   (+0x10), bias (+0x14) and animation frame (+0x18), which wraps at the bitmap count.
-   Levels run from 0 (finest) to 2. A stage binds again only for a finer level. */
+/* The animation frame wraps at the bitmap count. Detail levels run from 0 (finest) to 2.
+   A stage binds again only for a finer level. */
 // @retail 0x1b0a0
-void __stdcall shader_state_bind_textures(byte *state)
+void __stdcall shader_state_bind_textures(byte *data)
 {
-    dword remaining = *(dword *)(state + 0x1420);
+    s_render_reset_state *state = (s_render_reset_state *)data;
+    dword remaining = state->texture_stage_mask;
     while (remaining)
     {
         long index;
@@ -90,29 +92,29 @@ void __stdcall shader_state_bind_textures(byte *state)
             bsf ecx, remaining
             mov index, ecx
         }
-        byte *entry = state + 0x1320 + index * 0x40;
-        if (*(long *)entry != NONE)
+        s_shader_texture_slot *entry = (s_shader_texture_slot *)(data + 0x1320 + index * 0x40);
+        if (entry->bitmap_tag != NONE)
         {
             long bitmap = 0;
             real bias = 0.0f;
-            if (!(fabs(*(real *)(entry + 0x18)) < 0.0001f))
+            if (!(fabs(entry->frame) < 0.0001f))
             {
-                long count = *(long *)(g_tag_instances[*(long *)entry & 0xffff].bytes + 0x44);
-                bitmap = texture_floor((real)fmod(*(real *)(entry + 0x18), count));
+                long count = g_tag_instances[entry->bitmap_tag & 0xffff].group->bitmap_count;
+                bitmap = texture_floor((real)fmod(entry->frame, count));
             }
-            if (!(entry[4] & 1))
+            if (!(entry->flags & 1))
             {
                 real adjusted = 0.0f;
                 if (!g_render_view_storage.uses_detail_override)
-                    adjusted = PIN(*(real *)(entry + 0x14) + *(real *)(state + 0x2c) - 0.5f, 0.0f, 4.0f);
+                    adjusted = PIN(entry->detail_bias + state->scale_bias - 0.5f, 0.0f, 4.0f);
                 bias = adjusted;
             }
             real level = (real)texture_floor(bias);
             long level_index = (long)PIN(level, 0.0f, 2.0f);
-            if (*(real *)(entry + 0x10) > (real)level_index)
+            if (entry->detail_level > (real)level_index)
             {
-                texture_stage_bind_tag_bitmap(*(long *)entry, (short)bitmap, (short)index, bias);
-                *(real *)(entry + 0x10) = (real)level_index;
+                texture_stage_bind_tag_bitmap(entry->bitmap_tag, (short)bitmap, (short)index, bias);
+                entry->detail_level = (real)level_index;
             }
         }
         remaining &= ~(1 << index);
@@ -188,36 +190,37 @@ void shader_state_reset(s_render_reset_state *state)
     state->dirty_switch_mask = NONE;
     for (long i = 0; i < 4; i++)
     {
-        state->slots[i].index = NONE;
-        state->slots[i].value = 3.0f;
+        state->slots[i].bitmap_tag = NONE;
+        state->slots[i].detail_level = 3.0f;
     }
 }
 
 // Fills the texture slots of a shader pass from the bitmaps of the material: tag, frame and detail bias. A
 // material without a bitmap gets the default one of the render globals.
 // @retail 0x16f60
-void shader_state_load_bitmaps(byte *state, word const *range)
+void shader_state_load_bitmaps(byte *data, word const *range)
 {
+    s_render_reset_state *state = (s_render_reset_state *)data;
     long i = 0;
-    byte *values = *(byte **)(*(byte **)(state + 0xc) + 8);
-    byte *entry = *(byte **)(*(byte **)(state + 0x10) + 0x24) + (*range & 0x1ff) * 4;
+    byte *values = *(byte **)(state->parameter_data + 8);
+    byte *entry = *(byte **)(state->tables + 0x24) + (*range & 0x1ff) * 4;
     for (; i < (*range >> 9); entry += 4, ++i)
     {
-        byte *slot = state + 0x320 + entry[0] * 0x40;
+        s_shader_texture_slot *slot = (s_shader_texture_slot *)(data + 0x320 + entry[0] * 0x40);
         if (*(long *)(values + entry[3] * 12) != NONE)
         {
             long *source = (long *)(values + entry[3] * 12);
-            *(long *)slot = source[0];
-            *(real *)(slot + 0x18) = (real)source[1];
-            *(long *)(slot + 0x14) = source[2];
+            slot->bitmap_tag = source[0];
+            slot->frame = (real)source[1];
+            slot->detail_bias_bits = source[2];
         }
         else
         {
-            *(long *)slot = render_globals_get()->default_bitmap.tag_index;
-            *(real *)(slot + 0x18) = 0.0f;
-            *(real *)(slot + 0x14) = 0.0f;
+            slot->bitmap_tag = render_globals_get()->default_bitmap.tag_index;
+            slot->frame = 0.0f;
+            slot->detail_bias = 0.0f;
         }
-        *(real *)(slot + 0x10) = 3.0f;
+        slot->detail_level = 3.0f;
     }
 }
 
@@ -1174,54 +1177,55 @@ void immediate_draw_line_strip(color4f const *color, s_screen_point const *point
 // notes at +0x1520 of the state the stage each block starts at. A block can end in the final stage; without
 // one the shader puts out the color of its first temporary register, fully opaque.
 // @retail 0x1ba00
-void shader_state_build_combiners(byte *state)
+void shader_state_build_combiners(byte *data)
 {
+    s_render_reset_state *state = (s_render_reset_state *)data;
     unsigned long output = 0;
-    byte *definition = *(byte **)(state + 0x20);
+    byte *definition = state->records;
     byte *blocks = *(byte **)(definition + 0x2c);
     dword *values = *(dword **)(definition + 0x34);
-    byte *selection = *(byte **)(state + 0x24);
-    *(dword *)(state + 0x14fc) = *(dword *)(selection + 0xde);
-    *(dword *)(state + 0x1504) = *(dword *)(selection + 0xe6);
-    *(dword *)(state + 0x1500) = *(dword *)(selection + 0xe2);
+    s_shader_pass_program_view *selection = (s_shader_pass_program_view *)state->block;
+    state->program.PSTextureModes = selection->texture_modes;
+    state->program.PSInputTexture = selection->input_texture;
+    state->program.PSDotMapping = selection->dot_mapping;
     bool final = false;
-    for (long i = 0; i < (*(word *)(*(byte **)(state + 0x24) + 0xf6) >> 9); ++i)
+    for (long i = 0; i < (state->variant->combiner_range >> 9); ++i)
     {
-        short *entry = *(short **)(*(byte **)(state + 0x20) + 0x24) + ((*(word *)(*(byte **)(state + 0x24) + 0xf6) & 0x1ff) + i) * 2;
-        state[0x1520 + i] = (byte)output;
+        short *entry = *(short **)(state->records + 0x24) + ((state->variant->combiner_range & 0x1ff) + i) * 2;
+        data[0x1520 + i] = (byte)output;
         short source = entry[0];
-        byte *block;
+        s_shader_combiner_block *block;
         if (source == NONE)
-            block = blocks + ((word)entry[1] & 0x1ff) * 6;
+            block = (s_shader_combiner_block *)(blocks + ((word)entry[1] & 0x1ff) * 6);
         else
-            block = blocks + (((word)entry[1] & 0x1ff) + *(long *)(state + 0x300 + source * 4)) * 6;
-        dword *value = values + (*(word *)(block + 4) & 0x1ff) * 8;
-        for (long j = 0; j < (*(word *)(block + 4) >> 9); value += 8, ++j)
+            block = (s_shader_combiner_block *)(blocks + (((word)entry[1] & 0x1ff) + state->switches[source]) * 6);
+        dword *value = values + (block->stage_range & 0x1ff) * 8;
+        for (long j = 0; j < (block->stage_range >> 9); value += 8, ++j)
         {
-            if ((block[2] & 1) && j + 1 == (*(word *)(block + 4) >> 9))
+            if ((block->flags & 1) && j + 1 == (block->stage_range >> 9))
             {
-                *(dword *)(state + 0x1444) = value[0];
-                *(dword *)(state + 0x1448) = value[2];
-                *(dword *)(state + 0x14d0) = value[4];
-                *(dword *)(state + 0x14d4) = value[5];
+                state->program.PSFinalCombinerInputsABCD = value[0];
+                state->program.PSFinalCombinerInputsEFG = value[2];
+                state->program.PSFinalCombinerConstant0 = value[4];
+                state->program.PSFinalCombinerConstant1 = value[5];
                 final = true;
                 break;
             }
-            *(dword *)(state + 0x14ac + output * 4) = value[0];
-            *(dword *)(state + 0x14d8 + output * 4) = value[1];
-            *(dword *)(state + 0x1424 + output * 4) = value[2];
-            *(dword *)(state + 0x148c + output * 4) = value[3];
-            *(dword *)(state + 0x144c + output * 4) = value[4];
-            *(dword *)(state + 0x146c + output * 4) = value[5];
+            state->program.PSRGBInputs[output] = value[0];
+            state->program.PSRGBOutputs[output] = value[1];
+            state->program.PSAlphaInputs[output] = value[2];
+            state->program.PSAlphaOutputs[output] = value[3];
+            state->program.PSConstant0[output] = value[4];
+            state->program.PSConstant1[output] = value[5];
             ++output;
         }
     }
     if (!final)
     {
-        *(dword *)(state + 0x1444) = 0xc;
-        *(dword *)(state + 0x1448) = 0x2000;
+        state->program.PSFinalCombinerInputsABCD = 0xc;
+        state->program.PSFinalCombinerInputsEFG = 0x2000;
     }
-    *(dword *)(state + 0x14f8) = (output < 1 ? 1 : output) | 0x11100;
+    state->program.PSCombinerCount = (output < 1 ? 1 : output) | 0x11100;
 }
 
 // Sets the states and the pixel shader that turn the view into gray levels to measure its brightness: 0.30 of

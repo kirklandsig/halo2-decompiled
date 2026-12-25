@@ -3,6 +3,8 @@
    Cluster records let the game find nearby objects. This file also sets initial placement values,
    updates velocities and configures the two scripted lights. */
 
+#include "model_tag.h"
+#include "render_model_tag.h"
 #include "object_placement_data.h"
 #include "object_lifecycle.h"
 #include "object_datum.h"
@@ -757,8 +759,8 @@ void object_orientations_from_matrices(long object_index, long node_mask)
     long model_index = definition->model_tag_index;
     if (model_index == NONE)
         return;
-    byte *model = g_tag_instances[model_index & 0xffff].bytes;
-    if (*(long *)(model + 4) == NONE)
+    s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+    if (model->render_model_index == NONE)
         return;
     transform4x3f *parent = 0;
     bool parent_mirrored = false;
@@ -780,7 +782,7 @@ void object_orientations_from_matrices(long object_index, long node_mask)
     {
         if (!node_mask || (((dword *)node_mask)[i >> 5] & (1 << (i & 31))))
         {
-            short node_parent = *(short *)(*(byte **)(model + 0x7c) + i * 0x5c + 4);
+            short node_parent = model->nodes[i].parent_node_index;
             if ((dword)(long)node_parent != (dword)NONE)
             {
                 matrix4x3_invert(&matrices[node_parent], &inverse_parent);
@@ -913,14 +915,14 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 		long model_index = definition->model_tag_index;
 		if (model_index != NONE)
 		{
-			byte *model = g_tag_instances[model_index & 0xffff].bytes;
+			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
 			s_animation_state *state = (s_animation_state *)((byte *)object + object->animation_state_offset);
 			long node_count = object->orientations_size / sizeof(rigid_transform_scaled);
-			byte *render_model = g_tag_instances[*(long *)(model + 4) & 0xffff].bytes;
+			s_render_model_tag_view *render_model = (s_render_model_tag_view *)g_tag_instances[model->render_model_index & 0xffff].bytes;
 			rigid_transform_scaled *object_orientations = (rigid_transform_scaled *)((byte *)object + object->orientations_offset);
 			bool sample = false;
 			dword mask[8];
-			memcpy(mask, model + 0xa4, sizeof(mask));
+			memcpy(mask, model->deferred_node_mask, sizeof(mask));
 			transform4x3f const *final_matrices = input_matrices;
 			transform4x3f *matrices = 0;
 			rigid_transform_scaled *orientations = 0;
@@ -929,17 +931,17 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 				!((bool)((*(dword *)((byte *)header->object + 4) >> 29) & 1)) &&
 				(!((1 << definition->object_type) & 1) || !((byte *)header->object)[0x34b]))
 			{
-				for (long node = 0; !sample && node < *(long *)(render_model + 0x1c); ++node)
+				for (long node = 0; !sample && node < render_model->region_count; ++node)
 				{
 					byte index = region_sections[node];
-					if (index != 0xff && bit_vector_has_bit((dword const *)(model + 0xc4), index))
+					if (index != 0xff && bit_vector_has_bit(model->deferred_section_mask, index))
 						sample = true;
 				}
 				if (sample)
 				{
 					dword_flag_set(&object->object_flags, 30, false);
 					object_sample_animation_pose(object_index, (s_render_model_default_nodes *)render_model, state,
-						(long)(model + 0xa4), node_count, (byte *)object_orientations);
+						(long)model->deferred_node_mask, node_count, (byte *)object_orientations);
 					orientations = object_orientations;
 					matrices = (transform4x3f *)input_matrices;
 					final_matrices = input_matrices;
@@ -964,15 +966,15 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 				{
 					if (bit_vector_test(mask, node))
 					{
-						byte *render_node = *(byte **)(render_model + 0x4c) + node * 0x60;
+						s_render_model_node *render_node = (s_render_model_node *)((byte *)render_model->nodes + node * 0x60);
 						matrix4x3_from_orientation(&matrices[node], &orientations[node]);
-						matrix4x3_concatenate(&matrices[*(short *)(render_node + 4)], &matrices[node], &matrices[node]);
+						matrix4x3_concatenate(&matrices[render_node->parent_node_index], &matrices[node], &matrices[node]);
 					}
 				}
 				result = matrices;
 			}
 			if (final_matrices && ((1 << ((byte *)header)[3]) & 3))
-				unit_eyes_look_at_target(object_index, (dword const *)(model + 0xa4), node_count, (transform4x3f *)final_matrices);
+				unit_eyes_look_at_target(object_index, model->deferred_node_mask, node_count, (transform4x3f *)final_matrices);
 		}
 	}
 	return result;
@@ -1052,7 +1054,6 @@ dword g_object_animation_sample_mask_initialized;
 extern real_quaternion_transform *g_real_math_identity_transform;
 void __stdcall havok_component_update_node_matrices(byte *component, dword *mask, real amount);
 real biped_ragdoll_get_node_offset(long object_index);
-struct s_render_model_tag_view;
 void render_model_get_default_orientations(s_render_model_tag_view const *definition, rigid_transform_scaled *orientations);
 bool object_has_animation_state(long object_index);
 struct s_bit_vector
@@ -1103,16 +1104,16 @@ void __stdcall object_nodes_build_from_pose(long object_index)
         stored = false;
     }
     long model_index = definition->model_tag_index;
-    byte *model = 0;
+    s_model_tag_view *model = 0;
     long render_index = NONE;
     if (model_index != NONE)
     {
-        model = g_tag_instances[model_index & 0xffff].bytes;
-        render_index = *(long *)(model + 4);
+        model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+        render_index = model->render_model_index;
     }
     if (render_index != NONE)
     {
-        byte *render_model = g_tag_instances[render_index & 0xffff].bytes;
+        s_render_model_tag_view *render_model = (s_render_model_tag_view *)g_tag_instances[render_index & 0xffff].bytes;
         transform4x3f const *parent = 0;
         bool parent_mirrored = false;
         bool root_absolute = false;
@@ -1125,7 +1126,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
         if (!((bool)((*(dword *)(current + 4) >> 29) & 1))
             && (!((1 << definition->object_type_low) & 1) || !current[0x34b]))
         {
-            render_model_get_default_orientations((s_render_model_tag_view const *)render_model, orientations);
+            render_model_get_default_orientations(render_model, orientations);
             if (object_has_animation_state(object_index) && !object_is_settling_after_creation(object_index))
             {
                 s_animation_state *state = (s_animation_state *)((byte *)object + object->animation_state_offset);
@@ -1133,11 +1134,11 @@ void __stdcall object_nodes_build_from_pose(long object_index)
                 {
                     if (!(g_object_animation_sample_mask_initialized & 1)) g_object_animation_sample_mask_initialized |= 1;
                     dword *sample_mask = 0;
-                    // Only objects that store orientations can defer the nodes marked at model offset 0xa4.
+                    // Only objects that store orientations can defer the nodes marked in the model.
                     // Bit 30 tells object_nodes_complete_for_rendering to sample them if needed.
-                    if (stored && !((s_bit_vector const *)(model + 0xa4))->is_empty())
+                    if (stored && !((s_bit_vector const *)model->deferred_node_mask)->is_empty())
                     {
-                        memcpy(g_sample_mask_storage.mask, model + 0xa4, sizeof(g_sample_mask_storage.mask));
+                        memcpy(g_sample_mask_storage.mask, model->deferred_node_mask, sizeof(g_sample_mask_storage.mask));
                         ((s_bit_vector *)g_sample_mask_storage.mask)->invert_all_bits();
                         ((s_bit_vector *)g_sample_mask_storage.mask)->clear_bits_from(node_count);
                         sample_mask = g_sample_mask_storage.mask;
@@ -1150,7 +1151,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
                 }
             }
         }
-        if (!*(long *)(render_model + 0x48)) orientations[0] = *(rigid_transform_scaled *)g_real_math_identity_transform;
+        if (!render_model->node_count) orientations[0] = *(rigid_transform_scaled *)g_real_math_identity_transform;
         if (!bit_vector_test(mask, 0))
         {
             if (root_absolute)
@@ -1179,15 +1180,15 @@ void __stdcall object_nodes_build_from_pose(long object_index)
             }
             object_dispatch_adjust_root_matrix(object_index, (long)matrices);
         }
-        if (*(long *)(render_model + 0x48) > 0)
+        if (render_model->node_count > 0)
         {
-            for (long node = 1; node < *(long *)(render_model + 0x48); node++)
+            for (long node = 1; node < render_model->node_count; node++)
             {
-                byte *render_node = *(byte **)(render_model + 0x4c) + node * 0x60;
+                s_render_model_node *render_node = (s_render_model_node *)((byte *)render_model->nodes + node * 0x60);
                 if (!bit_vector_test(mask, node))
                 {
                     matrix4x3_from_orientation(&matrices[node], &orientations[node]);
-                    matrix4x3_concatenate(&matrices[*(short *)(render_node + 4)], &matrices[node], &matrices[node]);
+                    matrix4x3_concatenate(&matrices[render_node->parent_node_index], &matrices[node], &matrices[node]);
                 }
             }
         }

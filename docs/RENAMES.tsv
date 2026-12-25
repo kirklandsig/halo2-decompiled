@@ -28137,3 +28137,14 @@ field	s_players_globals.unknowna6	bsp_switch_ticks
 field	s_game_globals.unknown188	round_limit
 field	s_game_globals.unknown190	round_time_limit
 field	s_game_globals.unknown1bc	respawn_time
+field	s_shader_texture_slot.index	bitmap_tag
+field	s_shader_texture_slot.value	detail_level
+field	s_render_reset_state.unknown1420	texture_stage_mask
+field	s_bitmap_block.unknown08	draw_mode
+field	s_emblem_block.unknown00	flags
+field	s_ui_globals_definition.unknown50	progress_bar_color
+field	s_object_render_request.field_174	overlays
+field	s_interface_quad_request.unknown08	stage_flags
+field	s_interface_quad_request.unknown30	extra_constants
+field	s_interface_quad_request.unknown48	vertex_constants
+field	s_interface_quad_request.unknown80	alternate_input

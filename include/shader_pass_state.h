@@ -8,17 +8,29 @@
 #include <xtl.h>
 
 struct s_packed_render_states;
+struct s_shader_pass_program_view;
 
 struct s_shader_texture_slot
 {
-	long index;
-	byte unknown04[0xc];
-	real value;
-	byte unknown14[0x2c];
+	long bitmap_tag;
+	byte flags;
+	byte unknown05[3];
+	long width;
+	long height;
+	real detail_level;
+	union { real detail_bias; long detail_bias_bits; };
+	real frame;
+	byte unknown1c[0x40 - 0x1c];
 };
 CHECK_SIZE(s_shader_texture_slot, 0x40);
-CHECK_OFFSET(s_shader_texture_slot, index, 0x0);
-CHECK_OFFSET(s_shader_texture_slot, value, 0x10);
+CHECK_OFFSET(s_shader_texture_slot, bitmap_tag, 0x0);
+CHECK_OFFSET(s_shader_texture_slot, flags, 0x4);
+CHECK_OFFSET(s_shader_texture_slot, width, 0x8);
+CHECK_OFFSET(s_shader_texture_slot, height, 0xc);
+CHECK_OFFSET(s_shader_texture_slot, detail_level, 0x10);
+CHECK_OFFSET(s_shader_texture_slot, detail_bias, 0x14);
+CHECK_OFFSET(s_shader_texture_slot, detail_bias_bits, 0x14);
+CHECK_OFFSET(s_shader_texture_slot, frame, 0x18);
 
 struct s_render_reset_state
 {
@@ -46,7 +58,7 @@ struct s_render_reset_state
 		s_packed_render_states *states;
 		byte *records;
 	};
-	byte *block;
+	union { byte *block; s_shader_pass_program_view *variant; };
 	real inverse_scale;
 	real scale_bias;
 	dword dirty_scalar_mask[2];
@@ -65,7 +77,7 @@ struct s_render_reset_state
 	long switches[8];
 	byte unknown320[0x1000];
 	s_shader_texture_slot slots[4];
-	byte unknown1420[0x4];
+	dword texture_stage_mask;
 	D3DPIXELSHADERDEF program;
 	union
 	{
@@ -94,6 +106,7 @@ CHECK_OFFSET(s_render_reset_state, range, 0x1c);
 CHECK_OFFSET(s_render_reset_state, states, 0x20);
 CHECK_OFFSET(s_render_reset_state, records, 0x20);
 CHECK_OFFSET(s_render_reset_state, block, 0x24);
+CHECK_OFFSET(s_render_reset_state, variant, 0x24);
 CHECK_OFFSET(s_render_reset_state, inverse_scale, 0x28);
 CHECK_OFFSET(s_render_reset_state, scale_bias, 0x2c);
 CHECK_OFFSET(s_render_reset_state, dirty_scalar_mask, 0x30);
@@ -107,6 +120,7 @@ CHECK_OFFSET(s_render_reset_state, changed_switches, 0x58);
 CHECK_OFFSET(s_render_reset_state, scalars, 0x5c);
 CHECK_OFFSET(s_render_reset_state, vectors, 0x108);
 CHECK_OFFSET(s_render_reset_state, switches, 0x300);
+CHECK_OFFSET(s_render_reset_state, texture_stage_mask, 0x1420);
 CHECK_OFFSET(s_render_reset_state, slots, 0x1320);
 CHECK_OFFSET(s_render_reset_state, program, 0x1424);
 CHECK_OFFSET(s_render_reset_state, program_changed, 0x1514);

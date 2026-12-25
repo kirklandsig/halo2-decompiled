@@ -3,6 +3,8 @@
 // Sets up the shader pass, the textures or geometry and the shared inputs for the particles of one location,
 // then has each particle drawn as a sprite or as a model.
 
+#include "shader_pass_records.h"
+#include "bitmap_sequences.h"
 #include "shader_cache.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -47,8 +49,8 @@ struct s_interface_function_context
 struct s_particle_sprite_draw_context
 {
 	s_interface_definition const *sprite_definition;
-	byte const *bitmap;
-	byte const *sequence;
+	s_bitmap_tag const *bitmap;
+	s_bitmap_sequence const *sequence;
 	real aspect_ratio;
 };
 
@@ -92,16 +94,16 @@ void __stdcall particle_render_sprite_pass(s_interface_definition *definition, l
 				long bitmap_tag_index = *(long const *)(*(byte const *const *)(first_shader + 8) + bitmap_slot * 12);
 				if (bitmap_tag_index != NONE)
 				{
-					draw_context.bitmap = g_tag_instances[bitmap_tag_index & 0xffff].bytes;
-					long sequence_count = *(long const *)(draw_context.bitmap + 0x3c);
+					draw_context.bitmap = g_tag_instances[bitmap_tag_index & 0xffff].group;
+					long sequence_count = draw_context.bitmap->sequence_count;
 					if (sequence_count > 0)
-						draw_context.sequence = *(byte const *const *)(draw_context.bitmap + 0x40) +
-							(*(short const *)(definition_bytes + 8) % sequence_count) * 0x3c;
-					if (*(long const *)(draw_context.bitmap + 0x44) <= 0)
+						draw_context.sequence = draw_context.bitmap->sequences +
+							(*(short const *)(definition_bytes + 8) % sequence_count);
+					if (draw_context.bitmap->bitmap_count <= 0)
 						goto finish_pass;
-					byte const *first_bitmap = *(byte const *const *)(draw_context.bitmap + 0x48);
-					short width = *(short const *)(first_bitmap + 4);
-					short height = *(short const *)(first_bitmap + 6);
+					s_bitmap_element const *first_bitmap = draw_context.bitmap->bitmaps;
+					short width = first_bitmap->width;
+					short height = first_bitmap->height;
 					if (width != height)
 						draw_context.aspect_ratio = (real)width / (real)height;
 				}
@@ -152,13 +154,13 @@ struct s_particle_shader_pass_lookup
 	long const *parameters;
 	byte const *fallback_data;
 	byte const *template_data;
-	byte const *tables;
-	byte const *entry;
+	s_shader_pass_tables const *tables;
+	s_shader_stage_group const *entry;
 	word const *range;
-	byte const *pass_entry;
+	s_shader_pass_entry const *pass_entry;
 	byte const *pass_data;
 	byte const *records;
-	byte const *record;
+	s_shader_pass_program_view const *record;
 	long program;
 	byte const *program_data;
 	long vertex_type;
@@ -186,16 +188,16 @@ void __stdcall particle_render_model_pass(s_interface_definition *definition, lo
 		lookup.parameters = *(long const *const *)(lookup.fallback_data + 0x24);
 	}
 	lookup.template_data = g_tag_instances[*lookup.parameters & 0xffff].bytes;
-	lookup.tables = *(byte const *const *)(lookup.template_data + 0x5c);
-	lookup.entry = *(byte const *const *)(lookup.tables + 4);
-	lookup.range = (word const *)*(byte const *const *)(lookup.tables + 0xc) +
-		((*(word const *)lookup.entry & 0x1ff) + stage);
-	lookup.pass_entry = *(byte const *const *)(lookup.tables + 0x14) +
-		((*lookup.range & 0x1ff) + pass) * 10;
-	lookup.pass_data = g_tag_instances[*(long const *)(lookup.pass_entry + 4) & 0xffff].bytes;
+	lookup.tables = *(s_shader_pass_tables const *const *)(lookup.template_data + 0x5c);
+	lookup.entry = lookup.tables->groups;
+	lookup.range = lookup.tables->stage_ranges +
+		((lookup.entry->stage_range & 0x1ff) + stage);
+	lookup.pass_entry = (s_shader_pass_entry const *)((byte const *)lookup.tables->passes +
+		((*lookup.range & 0x1ff) + pass) * 10);
+	lookup.pass_data = g_tag_instances[lookup.pass_entry->pass_tag & 0xffff].bytes;
 	lookup.records = *(byte const *const *)(lookup.pass_data + 0x20);
-	lookup.record = *(byte const *const *)(lookup.records + 4) + 0x132;
-	lookup.program_data = g_tag_instances[*(long const *)(lookup.record + 0x100) & 0xffff].bytes;
+	lookup.record = *(s_shader_pass_program_view const *const *)(lookup.records + 4) + 1;
+	lookup.program_data = g_tag_instances[lookup.record->program & 0xffff].bytes;
 	byte const *input_declaration = *(byte const *const *)(lookup.program_data + 8) + 0x1c;
 	input_cache.mask = 0;
 	input_cache.system = 0;
@@ -203,7 +205,7 @@ void __stdcall particle_render_model_pass(s_interface_definition *definition, lo
 	input_cache.particle = 0;
 	if (geometry_cache_block_acquire((s_geometry_block_info *)(definition_bytes + 0xa0), 3))
 	{
-		lookup.program = *(long const *)(lookup.record + 0x100);
+		lookup.program = lookup.record->program;
 		vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, lookup.program, 1);
 		byte const *vertex_stream = *(byte const *const *)(definition_bytes + 0x9c);
 		lookup.vertex_type = vertex_stream[0];

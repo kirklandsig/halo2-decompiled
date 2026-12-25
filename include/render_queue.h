@@ -13,6 +13,7 @@ struct s_bitmap_data;
 struct s_sort_record;
 struct s_record_sources;
 struct s_visibility_slot;
+struct s_water_plane_view;
 
 struct s_visible_part_sort_context
 {
@@ -66,7 +67,7 @@ void __fastcall render_mode_draw_queue(void);
 
 /* Sets the vertex shader constants of the water plane: a direction from two angles, how it fades between
    two distances, its waves and its color. Its fog color is set as well. */
-void __fastcall water_set_vertex_constants(real const *state);
+void __fastcall water_set_vertex_constants(s_water_plane_view const *state);
 
 /* Draws the water plane as a quad that writes no color, so that its visible pixels can be counted. Returns
    640 * 480, the number of pixels that counts as fully visible. */
@@ -75,7 +76,7 @@ long __stdcall water_draw_visibility_quad(s_visibility_slot *slot, byte *data);
 /* Turns the bump offsets of texture stages 1 to 3 by the heading of the camera and the angle of the waves.
    The water plane has a strength for each stage from 0x68 on; that of stage 2 works the other way
    round. */
-void __fastcall water_set_ripple_matrices(byte const *state);
+void __fastcall water_set_ripple_matrices(s_water_plane_view const *state);
 
 /* Group 0 queues a visible part for the view and sorts stage 15 separately unless force is set. */
 void __fastcall render_queue_add_visible_part(

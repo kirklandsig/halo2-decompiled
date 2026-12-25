@@ -3,6 +3,8 @@
    lens flares, small placed models and the screen transition. Helpers choose detail levels and fades
    and unpack colors, directions and vertex formats. */
 
+#include "render_model_tag.h"
+#include "light_beams.h"
 #include "weather_particles.h"
 #include "object_bounds.h"
 #include "filter_storage.h"
@@ -656,20 +658,20 @@ void sky_model_render(void)
 		s_cluster_tag_table *table = (s_cluster_tag_table *)g_scenario;
 		if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < table->count)
 			index = table->entries[(short)g_render_view_storage.view_context.sky_index].tag;
-		byte *data = 0;
-		if (index != NONE) data = g_tag_instances[index & 0xffff].bytes;
-		byte *definition = g_tag_instances[*(long *)(data + 4) & 0xffff].bytes;
-		if (*(long *)(definition + 0x48) != (*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).count)
+		s_sky_model_view *data = 0;
+		if (index != NONE) data = (s_sky_model_view *)g_tag_instances[index & 0xffff].bytes;
+		s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[data->render_model_index & 0xffff].bytes;
+		if (definition->node_count != (*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).count)
 		{
-			(*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).count = *(long *)(definition + 0x48);
+			(*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).count = definition->node_count;
 			(*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).valid = false;
 			return;
 		}
 		if ((*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).valid)
 		{
-			sky_transform_matrices(g_real_math_zero_vector3d, (*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).matrices, matrices, *(long *)(definition + 0x48));
+			sky_transform_matrices(g_real_math_zero_vector3d, (*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).matrices, matrices, definition->node_count);
 			surface_select_with_viewport((short)g_render_main_target_index, 0, true);
-			render_model_draw_with_nodes(*(long *)(data + 4), matrices);
+			render_model_draw_with_nodes(data->render_model_index, matrices);
 		}
 	}
 }
@@ -689,16 +691,16 @@ void sky_model_build_nodes(void)
 		s_cluster_tag_table *table = (s_cluster_tag_table *)g_scenario;
 		if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < table->count)
 			index = table->entries[(short)g_render_view_storage.view_context.sky_index].tag;
-		byte *data = NULL;
+		s_sky_model_view *data = NULL;
 		if (index != NONE)
-			data = g_tag_instances[index & 0xffff].bytes;
-		byte *definition = g_tag_instances[*(long *)(data + 4) & 0xffff].bytes;
-		scratch.count = *(long *)(definition + 0x48);
-		render_model_get_default_orientations((s_render_model_tag_view *)definition, scratch.orientations);
+			data = (s_sky_model_view *)g_tag_instances[index & 0xffff].bytes;
+		s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[data->render_model_index & 0xffff].bytes;
+		scratch.count = definition->node_count;
+		render_model_get_default_orientations(definition, scratch.orientations);
 		(*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).valid = true;
-		(*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).count = *(long *)(definition + 0x48);
+		(*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).count = definition->node_count;
 		render_model_build_node_matrices(g_real_math_forward3d, g_real_math_up3d, g_real_math_origin3d,
-			(s_render_model_tag_view *)definition, (*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).matrices, scratch.orientations);
+			definition, (*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).matrices, scratch.orientations);
 	}
 }
 
@@ -715,10 +717,10 @@ real sky_get_scale(void)
 		s_cluster_tag_table *table = (s_cluster_tag_table *)g_scenario;
 		if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < table->count)
 			index = table->entries[(short)g_render_view_storage.view_context.sky_index].tag;
-		byte *data = 0;
+		s_sky_model_view *data = 0;
 		if (index != NONE)
-			data = g_tag_instances[index & 0xffff].bytes;
-		result = *(real *)(data + 0x14);
+			data = (s_sky_model_view *)g_tag_instances[index & 0xffff].bytes;
+		result = data->scale;
 	}
 	return result;
 }
@@ -1349,11 +1351,11 @@ bool __stdcall sky_transform_matrices(vector3f const *offset, transform4x3f cons
         long index = NONE;
         if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < table->count)
             index = table->entries[(short)g_render_view_storage.view_context.sky_index].tag;
-        byte *definition = NULL;
+        s_sky_model_view *definition = NULL;
         if (index != NONE)
-            definition = g_tag_instances[index & 0xffff].bytes;
+            definition = (s_sky_model_view *)g_tag_instances[index & 0xffff].bytes;
         vector3f forward;
-        direction_from_angles(&forward, *(real *)(definition + 0x80), 0.0f);
+        direction_from_angles(&forward, definition->yaw, 0.0f);
         matrix3x3 axes;
         axes.forward = forward;
         axes.left.i = forward.k * g_real_math_up3d->j - forward.j * g_real_math_up3d->k;
@@ -1362,10 +1364,10 @@ bool __stdcall sky_transform_matrices(vector3f const *offset, transform4x3f cons
         axes.up = *g_real_math_up3d;
         transform4x3f transform = *g_real_math_identity_matrix4x3;
         transform.rotation = axes;
-        transform.scale = *(real *)(definition + 0x14);
-        transform.position.x = *(real *)(definition + 0x18) * g_render_view_storage.camera.position.x;
-        transform.position.y = *(real *)(definition + 0x18) * g_render_view_storage.camera.position.y;
-        transform.position.z = *(real *)(definition + 0x18) * g_render_view_storage.camera.position.z;
+        transform.scale = definition->scale;
+        transform.position.x = definition->camera_position_scale * g_render_view_storage.camera.position.x;
+        transform.position.y = definition->camera_position_scale * g_render_view_storage.camera.position.y;
+        transform.position.z = definition->camera_position_scale * g_render_view_storage.camera.position.z;
         for (long i = 0; i < count; ++i)
         {
             memcpy(&out[i], &matrices[i], sizeof(transform4x3f));
@@ -2941,12 +2943,6 @@ long shadow_gather_casters(byte const *list, s_cached_input *output, long mode)
 }
 
 struct s_sort_record;
-/* A placement record's first byte indexes the scenario's tag reference block at offset 0x37c. */
-struct s_placement_tag_reference
-{
-    dword group_tag;
-    long tag_index;
-};
 typedef bool (__stdcall *t_41640_fill)(long, void *, long, long, long, void *, s_sort_record *);
 typedef void (__stdcall *t_41640_draw)(long, long, long, long, long, dword, byte *);
 
@@ -2968,9 +2964,9 @@ void placement_submit_visible(void)
         (t_41640_fill)placement_quads_fill_record, (t_41640_fill)placement_quads_fill_record };
     t_41640_draw draw[6] = { placement_draw_models, placement_draw_flat_shapes, placement_draw_flat_shapes,
         placement_draw_quads, placement_draw_type_four_quads, placement_draw_type_five_quads };
-    byte *table = placement_table_get();
+    s_placement_table_view const *table = (s_placement_table_view const *)placement_table_get();
     if (!g_render_placements_enabled) return;
-    byte *definitions = (byte *)g_scenario;
+    s_scenario_globals *definitions = g_scenario;
     union
     {
         dword value;
@@ -2979,52 +2975,50 @@ void placement_submit_visible(void)
     for (long view = 0; view < (long)g_placement_visible_node_count; ++view)
     {
         s_octree_output *node = &g_placement_visible_cells[view];
-        byte *range = *(byte **)(table + 0x24) + node->node * 24;
+        s_placement_node const *range = (s_placement_node const *)((byte const *)table->nodes + node->node * 24);
         handle.fields.view = view;
-        for (long i = 0; i < *(short *)(range + 0x12); ++i)
+        for (long i = 0; i < range->batch_count; ++i)
         {
-            long record_index = *(long *)(range + 0x14) + i;
-            byte *record = *(byte **)(table + 0x1c) + record_index * 24;
-            s_geometry_block_info *block = (s_geometry_block_info *)(*(byte **)(table + 0x14)
-                + *(short *)(record + 6) * 0x2c);
-            signed char definition_index = record[0];
-            if (definition_index < 0 || definition_index >= *(long *)(definitions + 0x378)
-                || *(short *)(record + 0xa) <= 0 || !geometry_cache_block_acquire(block, 3)) continue;
-            s_placement_tag_reference const *reference =
-                &(*(s_placement_tag_reference **)(definitions + 0x37c))[(signed char)record[0]];
+            long record_index = range->first_batch + i;
+            s_placement_batch const *record = (s_placement_batch const *)((byte const *)table->placements + record_index * 24);
+            s_geometry_block_info *block = (s_geometry_block_info *)((byte *)table->pages + record->page * 0x2c);
+            signed char definition_index = record->model;
+            if (definition_index < 0 || definition_index >= definitions->reference_count
+                || record->count <= 0 || !geometry_cache_block_acquire(block, 3)) continue;
+            s_tag_reference const *reference = &definitions->references[record->model];
             if (reference->tag_index == NONE) continue;
-            long part_index = record[1];
-            byte *definition = g_tag_instances[reference->tag_index & 0xffff].bytes;
-            if (part_index >= *(long *)(definition + 0x10)) continue;
-            byte *part = *(byte **)(definition + 0x14) + part_index * 20;
-            long instance = record[2];
-            if (instance >= *(long *)(part + 0xc)) continue;
-            byte *entry = *(byte **)(part + 0x10) + instance * 40;
-            long material_index = entry[4];
-            if (material_index >= *(long *)definition) continue;
-            long material = (*(long **)(definition + 4))[material_index * 2 + 1];
+            long part_index = record->group_index;
+            s_placement_definition const *definition = (s_placement_definition const *)g_tag_instances[reference->tag_index & 0xffff].bytes;
+            if (part_index >= definition->group_count) continue;
+            s_placement_kind const *part = (s_placement_kind const *)((byte const *)definition->groups + part_index * 20);
+            long instance = record->variant_index;
+            if (instance >= part->count) continue;
+            s_placement_variant const *entry = (s_placement_variant const *)((byte const *)part->settings + instance * 40);
+            long material_index = entry->material_index;
+            if (material_index >= definition->material_count) continue;
+            long material = definition->materials[material_index].tag_index;
             if (material == NONE) continue;
-            dword packed = *(dword *)(record + 0x14);
+            dword packed = record->packed_position;
             point3f decoded;
             point3f position = *placement_unpack_position(packed & 0x3ff, (packed >> 10) & 0x3ff, packed >> 20, &decoded);
-            real radius = record[3] * 0.0313725508749485f;
+            real radius = record->packed_radius * 0.0313725508749485f;
             position.x = node->center.x - 4.0f + position.x;
             position.y = node->center.y - 4.0f + position.y;
             position.z = node->center.z - 4.0f + position.z;
-            short section = *(short *)(record + 4);
+            short section = record->cluster_index;
             if (section == NONE || !visibility_cluster_is_visible(section, (s_visible_cluster_bits_view const *)&g_visibility_camera_query)) continue;
             long frustum = ((signed char *)g_visibility_camera_query.indices)[section];
             bool contained = false;
             if (frustum_set_test_sphere((s_frustum_set_view *)g_visibility_camera_query.context, frustum,
                     &position, radius, &contained))
             {
-                long distance_class = entry[9];
+                long distance_class = entry->distance_class;
                 if (g_placement_draw_distance_table[distance_class] > distance3d(&g_render_view_storage.camera.position, &position) - radius)
                 {
-                    handle.fields.record = *(long *)(range + 0x14) + i;
+                    handle.fields.record = range->first_batch + i;
                     handle.fields.distance = distance_class;
                     render_queue_add_material(0, material, 10000.0f, 0, NONE, NONE, 0,
-                        fill[part[4]], (dword)draw[part[4]], (void *)handle.value);
+                        fill[part->type], (dword)draw[part->type], (void *)handle.value);
                 }
             }
         }
@@ -3532,22 +3526,23 @@ long object_choose_detail_level(long object_index, real distance, real const *de
 // The first sprite sets the blend from the viewing angle and, for a positive blend and a nonzero
 // projection, aligns the strip with the beam on screen. Later sprites reuse the blend and rotation.
 // @retail 0x4ff50
-void beam_get_facing_stretch(byte const *definition, byte const *state, bool facing, real time,
+void beam_get_facing_stretch(byte const *data, byte const *state, bool facing, real time,
     real cosine, real *strength, real *horizontal, real *vertical, real *out)
 {
-    if (*(long const *)(definition + 0x38) > 0)
+    s_light_beam_group const *definition = (s_light_beam_group const *)data;
+    if (definition->stretch_count > 0)
     {
-        byte const *curve = *(byte **)(definition + 0x3c);
+        s_light_beam_stretch_view const *curve = definition->stretch;
         if (facing)
         {
             real angle = PIN(arccosine_clamped(cosine) * 0.6366197466850281f, 0.0f, 1.0f);
-            real lower = PIN(curve ? *(real const *)(curve + 0x14) * 0.6366197466850281f : 0.0f, 0.0f, 0.9998999834060669f);
+            real lower = PIN(curve ? curve->start_angle * 0.6366197466850281f : 0.0f, 0.0f, 0.9998999834060669f);
             real value = PIN((angle - lower) / (1.0f - lower), 0.0f, 1.0f);
             *strength = value;
             if (value > 0.0f)
             {
-                if (curve && *(real const *)(curve + 0x18) > 0.0f)
-                    *strength = (real)pow(value, *(real const *)(curve + 0x18));
+                if (curve && curve->exponent > 0.0f)
+                    *strength = (real)pow(value, curve->exponent);
                 else
                     *strength = 1.0f;
             }
@@ -3566,15 +3561,15 @@ void beam_get_facing_stretch(byte const *definition, byte const *state, bool fac
         {
             if (*strength > 0.0f)
             {
-                real value = tag_function_evaluate((s_tag_data const *)curve, time, 0.0f);
-                out[0] = *(real const *)(curve + 0x10) - (*(real const *)(curve + 0x10) - value) * *strength;
-                value = tag_function_evaluate((s_tag_data const *)(curve + 8), time, 0.0f);
-                out[1] = *(real const *)(curve + 0x10) - (*(real const *)(curve + 0x10) - value) * *strength;
+                real value = tag_function_evaluate(&curve->width, time, 0.0f);
+                out[0] = curve->base_scale - (curve->base_scale - value) * *strength;
+                value = tag_function_evaluate(&curve->height, time, 0.0f);
+                out[1] = curve->base_scale - (curve->base_scale - value) * *strength;
             }
             else
             {
-                out[0] = *(real const *)(curve + 0x10);
-                out[1] = *(real const *)(curve + 0x10);
+                out[0] = curve->base_scale;
+                out[1] = curve->base_scale;
             }
         }
     }

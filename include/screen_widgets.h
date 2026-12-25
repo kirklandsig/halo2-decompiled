@@ -902,20 +902,40 @@ public:
    comes from the definition. An ordinary image starts at the size of the first bitmap. */
 struct s_bitmap_block
 {
-	dword flags;
+	union
+	{
+		dword flags;
+		struct
+		{
+			dword excluded_from_bounds : 1;
+			dword has_focus_frames : 1;
+			dword unknown_bits : 30;
+		};
+	};
 	short animation_index;
 	short intro_delay;
-	byte unknown08[2];
+	short draw_mode;
 	short sequence;
 	short x;
 	short y;
-	byte unknown10[0x1c - 0x10];
+	real scroll_speed_x;
+	real scroll_speed_y;
+	byte unknown18[4];
 	long tag_index;
 	short layer;
-	byte unknown22[0x2a - 0x22];
+	byte unknown22[2];
+	real frames_per_second;
+	short progress_right;
 	short height;
 	byte role_string_id[0x38 - 0x2c];
 };
+CHECK_SIZE(s_bitmap_block, 0x38);
+CHECK_OFFSET(s_bitmap_block, draw_mode, 8);
+CHECK_OFFSET(s_bitmap_block, scroll_speed_x, 0x10);
+CHECK_OFFSET(s_bitmap_block, scroll_speed_y, 0x14);
+CHECK_OFFSET(s_bitmap_block, tag_index, 0x1c);
+CHECK_OFFSET(s_bitmap_block, frames_per_second, 0x24);
+CHECK_OFFSET(s_bitmap_block, progress_right, 0x28);
 
 struct s_bitmap_element;
 
@@ -983,15 +1003,21 @@ public:
 /* The 0x24-byte emblem definition supplies the bitmap tag and the bounds of the emblem. */
 struct s_emblem_block
 {
-	byte unknown00[4];
+	dword flags;
 	short animation_index;
 	short intro_delay;
 	short layer;
-	byte unknown0a[0x10 - 0x0a];
+	short bitmap_index;
+	byte unknown0c[4];
 	long tag_index;
-	byte unknown14[0x1c - 0x14];
+	byte unknown14[4];
+	long shader_tag_index;
 	s_widget_bounds bounds;
 };
+CHECK_SIZE(s_emblem_block, 0x24);
+CHECK_OFFSET(s_emblem_block, flags, 0);
+CHECK_OFFSET(s_emblem_block, bitmap_index, 0xa);
+CHECK_OFFSET(s_emblem_block, shader_tag_index, 0x18);
 
 /* An emblem widget (type 9) keeps the player's appearance in its 0x88-byte record.
    The appearance stays empty until emblem_widget_set_appearance supplies it. */

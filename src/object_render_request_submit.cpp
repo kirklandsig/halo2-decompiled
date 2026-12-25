@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Submits the selected model sections to the visible geometry list, one region at a time. */
+#include "object_render_setup.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -33,7 +34,7 @@ struct s_object_render_request
 	bool uses_first_person_models;
 	byte field_16d[3];
 	dword batch_flags;
-	byte field_174[0x194 - 0x174];
+	s_object_render_overlays overlays;
 	point3f bounds_center;
 	real bounds_radius;
 	byte field_1a4[8];
@@ -58,6 +59,7 @@ struct s_object_render_request
 };
 
 CHECK_SIZE(s_object_render_request, 0x1e4);
+CHECK_OFFSET(s_object_render_request, overlays, 0x174);
 
 // With first_object_only, only models belonging to the first model's object are submitted. For a weapon
 // with a nonzero special kind at definition offset 0x290, a type 1 depth group is removed from a copy

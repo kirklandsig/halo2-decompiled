@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Draws the motion sensor. The blips go into a small image of 64 by 64 pixels, the pulse and the mask are
 // drawn over them, and the finished image is drawn on the screen.
+#include "bitmap_sequences.h"
 #include "shader_storage.h"
 #include "render_state_cache.h"
 #include "view_context_storage.h"
@@ -38,11 +39,11 @@ long interface_globals_tag_at(short index);
 
 PRIVATE __forceinline s_bitmap_view *bitmap_tag_get_first_bitmap(long tag_index)
 {
-	byte *bitmap_group = g_tag_instances[tag_index & 0xffff].bytes;
+	s_bitmap_tag *bitmap_group = g_tag_instances[tag_index & 0xffff].group;
 	s_bitmap_view *first_bitmap = NULL;
-	if (bitmap_group && *(long *)(bitmap_group + 0x44) > 0)
+	if (bitmap_group && bitmap_group->bitmap_count > 0)
 	{
-		first_bitmap = *(s_bitmap_view **)(bitmap_group + 0x48);
+		first_bitmap = (s_bitmap_view *)bitmap_group->bitmaps;
 	}
 	return first_bitmap;
 }
@@ -140,8 +141,9 @@ void __stdcall motion_sensor_draw_blip_quad(point2f const *point, real scale, re
 		if (bitmap)
 		{
 			g_texture_stage_storage.textures[1][0] = bitmap_get_texture_wait(bitmap, 0.f);
-			long bitmap_height = *(short *)((byte *)bitmap + 6);
-			long bitmap_width = *(short *)((byte *)bitmap + 4);
+			s_bitmap_element *image = (s_bitmap_element *)bitmap;
+			long bitmap_height = image->height;
+			long bitmap_width = image->width;
 			g_texture_stage_dimensions.width[0] = bitmap_width;
 			g_texture_stage_dimensions.height[0] = bitmap_height;
 		}

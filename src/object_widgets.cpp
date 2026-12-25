@@ -2,6 +2,7 @@
 /* The widgets of objects: antennas, cloths and liquids that hang on an object and move by themselves. This
    file keeps the list of widgets of each object and hands the work on to the code of the widget's type. */
 
+#include "shader_pass_records.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "render_view_storage.h"
@@ -373,10 +374,12 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long pas
 			reference = particle_get_tag_interface(tag)->shader_reference();
 		else
 			reference = *(long **)(g_tag_instances[tag & 0xffff].bytes + 0x24);
-		byte *groups = *(byte **)(g_tag_instances[*reference & 0xffff].bytes + 0x5c);
-		long group = *(word *)(*(byte **)(groups + 4) + pass * 10) & 0x1ff;
-		long first = (*(word **)(groups + 0xc))[group + stage] & 0x1ff;
-		long material = *(long *)(*(byte **)(groups + 0x14) + (first + entry) * 10 + 4);
+		s_shader_pass_tables *tables = *(s_shader_pass_tables **)(g_tag_instances[*reference & 0xffff].bytes + 0x5c);
+		s_shader_stage_group const *row = (s_shader_stage_group const *)((byte *)tables->groups + pass * 10);
+		long group = row->stage_range & 0x1ff;
+		long first = tables->stage_ranges[group + stage] & 0x1ff;
+		s_shader_pass_entry const *selected = (s_shader_pass_entry const *)((byte *)tables->passes + (first + entry) * 10);
+		long material = selected->pass_tag;
 		byte *data = *(byte **)(*(byte **)(g_tag_instances[material & 0xffff].bytes + 0x20) + 4);
 		out->shader_block = (dword)data;
 		out->vertex_shader_variant = 0;

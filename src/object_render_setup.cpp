@@ -1,6 +1,9 @@
 // @flags /O2 /Gr /arch:SSE
 /* Decides how an object is drawn in the current view: its detail level, and the overlay effects for shields,
    camouflage and object functions. */
+#include "model_tag.h"
+#include "render_model_tag.h"
+#include "unit_record.h"
 #include "base_definitions.h"
 #include "object_tag_definitions.h"
 #include "render_globals_definition.h"
@@ -47,10 +50,11 @@ struct s_geometry_block_info;
 short object_render_batch_setup(byte *output, long object_index, real distance, long override,
     bool *cached, bool force, signed char *level)
 {
+    s_object_render_batch *batch = (s_object_render_batch *)output;
     short result = 0;
     // Batch flags 1 and 0x20 select the shield hit and overcharge overlays. Flag 0x80 selects an overlay
     // driven by an object function. Flag 0x40 means the model's vertex lighting data is loaded.
-    *(dword *)(output + 0x16c) = 0;
+    batch->flags = 0;
     bool eligible = false;
     bool current = false;
     if (!object_or_parent_hidden(object_index))
@@ -67,21 +71,21 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
         long model_index = definition->model_tag_index;
         if (model_index != NONE)
         {
-            byte *model = g_tag_instances[model_index & 0xffff].bytes;
+            s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
             result = object_get_render_model_count(object_index, *cached);
             if (result > 0)
             {
                 if (!override)
                 {
-                    long geometry = *(long *)(model + 4);
+                    long geometry = model->render_model_index;
                     if (geometry != NONE)
                     {
-                        byte *geometry_definition = g_tag_instances[geometry & 0xffff].bytes;
-                        if (*(long *)(geometry_definition + 0x74) > 0)
+                        s_render_model_tag_view *geometry_definition = (s_render_model_tag_view *)g_tag_instances[geometry & 0xffff].bytes;
+                        if (geometry_definition->light_transfer_count > 0)
                         {
-                            byte *blocks = *(byte **)(geometry_definition + 0x78);
-                            if (geometry_cache_block_acquire((s_geometry_block_info *)(blocks + 0x34), 3))
-                                *(dword *)(output + 0x16c) |= 0x40;
+                            s_light_transfer_definition *blocks = geometry_definition->light_transfer;
+                            if (geometry_cache_block_acquire(&blocks->block, 3))
+                                batch->flags |= 0x40;
                         }
                     }
                 }
@@ -99,7 +103,7 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
                         if (TEST_FIELD_BIT(((s_object_distance_flags const *)((byte *)object + 0x10a))->body_depleted)) distance *= 1.7f;
                         real fraction;
                         *level = (signed char)object_choose_detail_level(object_index, distance, (real const *)(level_definition + 0x28), &fraction);
-                        long maximum = (*(dword *)(output + 0x16c) & 0x40) ? 4 : g_render_object_detail_level_limit;
+                        long maximum = (batch->flags & 0x40) ? 4 : g_render_object_detail_level_limit;
                         *level = (signed char)PIN(*level, 0, maximum);
                     }
                     else
@@ -110,66 +114,66 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
                     // Flag 2 selects camouflage and 4 marks models that always use it. Flags 8 and 0x10
                     // make its screen bounds unbounded or empty, respectively.
                     bool transparent = false;
-                    if (*(dword *)(model + 0x9c) & 1)
+                    if (model->camouflage_flags & 1)
                     {
-                        *(dword *)(output + 0x16c) |= 6;
-                        *(long *)(output + 0x174) = render_globals_get()->default_material.tag_index;
-                        *(real *)(output + 0x184) = 0.99f;
+                        batch->flags |= 6;
+                        batch->overlays.camouflage_material = render_globals_get()->default_material.tag_index;
+                        batch->overlays.camouflage_strength = 0.99f;
                         transparent = true;
                     }
                     else
                     {
-                        byte *current_object = (byte *)((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-                        if (((1 << current_object[0xaa]) & 3) && *(real *)(current_object + 0x2b0) > 0.0f)
+                        s_unit_record *current_object = (s_unit_record *)((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+                        if (((1 << current_object->object_type) & 3) && current_object->camouflage_strength > 0.0f)
                         {
-                            *(dword *)(output + 0x16c) |= 2;
-                            *(long *)(output + 0x174) = render_globals_get()->default_material.tag_index;
-                            *(real *)(output + 0x184) = *(real *)(current_object + 0x2b0);
+                            batch->flags |= 2;
+                            batch->overlays.camouflage_material = render_globals_get()->default_material.tag_index;
+                            batch->overlays.camouflage_strength = current_object->camouflage_strength;
                             transparent = true;
                         }
                     }
                     if (transparent)
                     {
-                        bool flag2 = (bool)((*(dword *)(model + 0x9c) >> 2) & 1);
-                        bool flag1 = (bool)((*(dword *)(model + 0x9c) >> 1) & 1);
+                        bool flag2 = (bool)((model->camouflage_flags >> 2) & 1);
+                        bool flag1 = (bool)((model->camouflage_flags >> 1) & 1);
                         if (*cached) { flag2 = true; flag1 = false; }
-                        if (flag2) *(dword *)(output + 0x16c) |= 8;
-                        else *(dword *)(output + 0x16c) &= ~8;
-                        if (flag1) *(dword *)(output + 0x16c) |= 0x10;
-                        else *(dword *)(output + 0x16c) &= ~0x10;
+                        if (flag2) batch->flags |= 8;
+                        else batch->flags &= ~8;
+                        if (flag1) batch->flags |= 0x10;
+                        else batch->flags &= ~0x10;
                     }
                     if (!override)
                     {
-                        if (object->recent_shield_damage > 0.0f && *(long *)(model + 0x60) > 0)
+                        if (object->recent_shield_damage > 0.0f && model->damage_info_count > 0)
                         {
-                            byte *materials = *(byte **)(model + 0x64);
-                            long tag = *cached ? *(long *)(materials + 0x80) : *(long *)(materials + 0x88);
+                            s_model_damage_materials_view *materials = model->damage_info;
+                            long tag = *cached ? materials->first_person_shield_hit_material : materials->shield_hit_material;
                             if (tag != NONE)
                             {
-                                *(dword *)(output + 0x16c) |= 1;
-                                *(long *)(output + 0x170) = tag;
-                                *(real *)(output + 0x180) = object->shield_vitality;
+                                batch->flags |= 1;
+                                batch->overlays.shield_hit_material = tag;
+                                batch->overlays.shield_hit_strength = object->shield_vitality;
                             }
                         }
-                        if (object->shield_vitality > 1.0f && *(long *)(model + 0x60) > 0)
+                        if (object->shield_vitality > 1.0f && model->damage_info_count > 0)
                         {
-                            byte *materials = *(byte **)(model + 0x64);
-                            long tag = *cached ? *(long *)(materials + 0xec) : *(long *)(materials + 0xf4);
+                            s_model_damage_materials_view *materials = model->damage_info;
+                            long tag = *cached ? materials->first_person_overcharge_material : materials->overcharge_material;
                             if (tag != NONE)
                             {
-                                *(dword *)(output + 0x16c) |= 0x20;
-                                *(long *)(output + 0x178) = tag;
-                                *(real *)(output + 0x188) = 1.0f - object->shield_vitality;
+                                batch->flags |= 0x20;
+                                batch->overlays.overcharge_material = tag;
+                                batch->overlays.overcharge_strength = 1.0f - object->shield_vitality;
                             }
                         }
-                        if (*(long *)(model + 0xf4) != NONE)
+                        if (model->function_overlay_material != NONE)
                         {
                             real value = 0.0f;
-                            if (object_find_named_value(object_index, *(long *)(model + 0xf8), &value) && value > 0.0f)
+                            if (object_find_named_value(object_index, model->overlay_function_name, &value) && value > 0.0f)
                             {
-                                *(dword *)(output + 0x16c) |= 0x80;
-                                *(long *)(output + 0x17c) = *(long *)(model + 0xf4);
-                                *(real *)(output + 0x18c) = value;
+                                batch->flags |= 0x80;
+                                batch->overlays.function_material = model->function_overlay_material;
+                                batch->overlays.function_strength = value;
                             }
                         }
                     }
