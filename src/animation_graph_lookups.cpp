@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The lookups of the animation graph tag: animations by name or by mode, weapon class and weapon type, their
    variants, frame events, data and streamed resources, and the node matrices of the graph's skeleton. */
+#include "render_model_tag.h"
 #include "orientations_storage.h"
 
 #include "base_definitions.h"
@@ -235,27 +236,12 @@ long animation_graph_find_flagged_node(s_graph_tag *graph, long flags)
 	return NONE;
 }
 
-/* a node of a render model (0x60 bytes) */
-struct s_render_model_node
-{
-	long name;
-	byte unknown04[0x5c];
-};
-
-/* the part of a render model that holds its nodes */
-struct s_render_model_nodes
-{
-	byte unknown00[0x48];
-	long node_count;
-	s_render_model_node *nodes;
-};
-
 // Finds the graph node of the same name for each node of a render model. A node without one gets NONE in the
 // map, and the result is then false.
 // @retail 0x1dd4c0
 bool animation_graph_map_model_nodes(long render_model_tag_index, s_graph_tag *graph, long *node_count, long *node_map)
 {
-	s_render_model_nodes *render_model = (s_render_model_nodes *)g_tag_instances[render_model_tag_index & 0xffff].bytes;
+	s_render_model_tag_view *render_model = (s_render_model_tag_view *)g_tag_instances[render_model_tag_index & 0xffff].bytes;
 	bool result = true;
 	long i;
 

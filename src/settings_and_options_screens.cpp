@@ -184,7 +184,7 @@ struct s_picture_widget_view
 	byte unknown28[0x6e - 0x28];
 	bool enabled;
 	byte unknown6f;
-	s_widget_item *definition;
+	union { s_bitmap_block *definition; s_emblem_block *emblem; };
 	byte appearance[0x10];
 	short team_index;
 	short bitmap_index;
@@ -193,24 +193,20 @@ struct s_picture_widget_view
 	s_bitmap_element *bitmap;
 };
 
-struct s_bitmap_tag_images_view
-{
-	byte unknown00[0x44];
-	long count;
-	s_bitmap_element *bitmaps;
-};
+CHECK_OFFSET(s_picture_widget_view, definition, 0x70);
+CHECK_OFFSET(s_picture_widget_view, emblem, 0x70);
 
 // An invalid frame leaves the current image in place.
 // @retail 0x2b0a14
 void bitmap_widget_set_frame(s_picture_widget_view *widget, short index)
 {
-	long tag_index = *(long *)((byte *)widget->definition + 0x1c);
+	long tag_index = widget->definition->tag_index;
 
 	if (tag_index != NONE && index >= 0)
 	{
-		s_bitmap_tag_images_view *tag = (s_bitmap_tag_images_view *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_bitmap_tag *tag = g_tag_instances[tag_index & 0xffff].group;
 
-		if (index < tag->count)
+		if (index < tag->bitmap_count)
 			widget->frame_index = index;
 	}
 }
@@ -219,9 +215,9 @@ void bitmap_widget_set_frame(s_picture_widget_view *widget, short index)
 // @retail 0x2b0a48
 bool bitmap_widget_is_outside_bounds(s_picture_widget_view *widget)
 {
-	s_widget_item *definition = widget->definition;
+	s_bitmap_block *definition = widget->definition;
 
-	return definition ? TEST_FIELD_BIT(definition->has_display_text) : false;
+	return definition ? TEST_FIELD_BIT(definition->excluded_from_bounds) : false;
 }
 
 // Bit 1 selects frames by list position. Frame 0 marks the focused item, 1 an item before it
@@ -229,15 +225,15 @@ bool bitmap_widget_is_outside_bounds(s_picture_widget_view *widget)
 // @retail 0x2b0a57
 bool bitmap_widget_has_focus_frames(s_picture_widget_view *widget)
 {
-	s_widget_item *definition = widget->definition;
+	s_bitmap_block *definition = widget->definition;
 
-	return definition ? TEST_FIELD_BIT(definition->has_appearance) : false;
+	return definition ? TEST_FIELD_BIT(definition->has_focus_frames) : false;
 }
 
 // @retail 0x2b0a68
 long bitmap_widget_is_progress_bar(s_picture_widget_view *widget)
 {
-	s_widget_item *definition = widget->definition;
+	s_bitmap_block *definition = widget->definition;
 
 	return definition && (definition->flags & 4);
 }
@@ -257,10 +253,10 @@ color4f const *g_color_argb_orange = &g_color_opaque_orange;
 void __stdcall bitmap_widget_draw_progress_bar(c_ui_image *widget, long frame)
 {
     s_ui_globals_definition *globals = ui_definition_get();
-    dword alpha = (long)(globals ? *(real *)((byte *)globals + 0x50) * 255.0f : 255.0f);
-    dword red = (long)(globals ? *(real *)((byte *)globals + 0x54) * 255.0f : 255.0f);
-    dword green = (long)(globals ? *(real *)((byte *)globals + 0x58) * 255.0f : 255.0f);
-    dword blue = (long)(globals ? *(real *)((byte *)globals + 0x5c) * 255.0f : 255.0f);
+    dword alpha = (long)(globals ? globals->progress_bar_color.alpha * 255.0f : 255.0f);
+    dword red = (long)(globals ? globals->progress_bar_color.red * 255.0f : 255.0f);
+    dword green = (long)(globals ? globals->progress_bar_color.green * 255.0f : 255.0f);
+    dword blue = (long)(globals ? globals->progress_bar_color.blue * 255.0f : 255.0f);
     dword color = (((alpha << 8) | red) << 8 | green) << 8 | blue;
     short y, x;
     ui_get_split_screen_offset((short_rectangle2d const *)frame, &x, &y);
@@ -325,7 +321,7 @@ void __stdcall bitmap_widget_draw_bitmap(c_ui_image *widget, long frame)
     short x, y;
     ui_get_split_screen_offset((short_rectangle2d const *)frame, &x, &y);
     bool show_label = (*(bool *)&g_window_manager.debug_display_flags[2]) && widget->has_screen() && widget->get_screen_channel() != 6;
-    if (*(long *)((byte *)widget->definition + 0x1c) != NONE)
+    if (widget->definition->tag_index != NONE)
     {
         long mode = 0;
         dword color = real_to_long(alpha * 255.0f);
@@ -346,14 +342,14 @@ void __stdcall bitmap_widget_draw_bitmap(c_ui_image *widget, long frame)
         rectangle.x1 += offset_x;
         rectangle.y1 += offset_y;
         /* Written this way to match the original's code. */
-        switch (*(short *)((byte *)widget->definition + 8))
+        switch (widget->definition->draw_mode)
         {
         case 1:
             mode = 1;
             break;
         }
-        if (*(real *)((byte *)widget->definition + 0x10) == 0.0f &&
-            *(real *)((byte *)widget->definition + 0x14) == 0.0f)
+        if (widget->definition->scroll_speed_x == 0.0f &&
+            widget->definition->scroll_speed_y == 0.0f)
         {
             ui_draw_sprite((s_sprite_element *)bitmap, &source, &rectangle, color, 1, mode);
         }
@@ -395,9 +391,9 @@ s_bitmap_element *bitmap_widget_get_bitmap(s_picture_widget_view *widget)
         result = widget->bitmap;
     else
     {
-        s_bitmap_tag_images_view *tag = (s_bitmap_tag_images_view *)g_tag_instances[*(long *)((byte *)widget->definition + 0x1c) & 0xffff].bytes;
+        s_bitmap_tag *tag = g_tag_instances[widget->definition->tag_index & 0xffff].group;
         short index = widget->frame_index;
-        if (index >= 0 && index < tag->count)
+        if (index >= 0 && index < tag->bitmap_count)
             result = &tag->bitmaps[index];
         else
             result = tag->bitmaps;
@@ -455,7 +451,7 @@ void bitmap_widget_set_screen_bitmap(long index, s_picture_widget_view *widget, 
 // @retail 0x2b12ba
 bool emblem_widget_is_outside_bounds(s_picture_widget_view *widget)
 {
-	s_widget_item *definition = widget->definition;
+	s_emblem_block *definition = widget->emblem;
 
 	return definition ? (definition->flags & 1) : false;
 }
@@ -470,7 +466,7 @@ void emblem_widget_set_appearance(s_picture_widget_view *widget, short team_inde
 	memcpy(widget->appearance, appearance, sizeof(widget->appearance));
 	widget->team_index = team_index;
 	widget->bitmap_index = bitmap_index;
-	if (bitmap_index == NONE && widget->definition && (widget->definition->flags & 2))
+	if (bitmap_index == NONE && widget->emblem && (widget->emblem->flags & 2))
 		disabled = true;
 	else
 		disabled = false;
@@ -5647,10 +5643,10 @@ struct s_bitmap_view;
 void c_emblem_widget::update_tree()
 {
     c_ui_widget::update_tree();
-    s_bitmap_element *bitmap = bitmap_tag_get_bitmap(definition->tag_index, *(short *)((byte *)definition + 0xa));
+    s_bitmap_element *bitmap = bitmap_tag_get_bitmap(definition->tag_index, definition->bitmap_index);
     if (bitmap)
         bitmap_request_texture((s_bitmap_view *)bitmap, 0.0f);
-    long tag = *(long *)((byte *)definition + 0x18);
+    long tag = definition->shader_tag_index;
     if (tag != NONE)
         predicted_resources_request((s_predicted_resource_block const *)(g_tag_instances[tag & 0xffff].bytes + 0x2c), 0);
 }
@@ -5769,7 +5765,7 @@ void c_emblem_widget::render(long frame)
         state->sequence = *(short *)sequence;
         g_interface_draw_inputs.marker_opacity = scale;
         interface_render_textured_widget(&quad, &coordinates, definition->tag_index,
-            *(short *)((byte *)definition + 0xa), *(long *)((byte *)definition + 0x18));
+            definition->bitmap_index, definition->shader_tag_index);
     }
 }
 
@@ -5788,10 +5784,10 @@ void c_ui_image::update_tree()
  if (definition)
  {
   s_bitmap_block *block = definition;
-  real rate = *(real *)((byte *)block + 0x24);
+  real rate = block->frames_per_second;
   real period;
   if (rate >= 0.001f)
-   period = 1000.0f / *(real *)((byte *)block + 0x24);
+   period = 1000.0f / block->frames_per_second;
   else
    period = 0.0f;
   dword frame_duration = (long)period;
@@ -5800,15 +5796,15 @@ void c_ui_image::update_tree()
   if ((byte)bitmap_widget_is_progress_bar((s_picture_widget_view *)this))
   {
    real progress = fill_fraction < 0.0f ? 0.0f : fill_fraction > 1.0f ? 1.0f : fill_fraction;
-   real width = (real)(*(short *)((byte *)block + 0x28) - block->x) * progress;
+   real width = (real)(block->progress_right - block->x) * progress;
    bounds.right = bounds.left + (short)real_to_long(width);
   }
   else if (block->tag_index != NONE)
   {
    if (frame_duration > 0)
    {
-    s_bitmap_tag_images_view *tag = (s_bitmap_tag_images_view *)g_tag_instances[block->tag_index & 0xffff].bytes;
-    sequence = (elapsed / frame_duration) % tag->count;
+    s_bitmap_tag *tag = g_tag_instances[block->tag_index & 0xffff].group;
+    sequence = (elapsed / frame_duration) % tag->bitmap_count;
    }
    s_bitmap_element *data = bitmap_widget_get_bitmap((s_picture_widget_view *)this);
    bounds.right = bounds.left + data->width;
@@ -5816,8 +5812,8 @@ void c_ui_image::update_tree()
    bitmap_request_texture((s_bitmap_view *)data, 0.0f);
   }
   // Scroll speeds are in image widths and heights per second. Each offset wraps between 0 and 1.
-  scroll_offset_x += *(real *)((byte *)definition + 0x10) * seconds;
-  scroll_offset_y += *(real *)((byte *)definition + 0x14) * seconds;
+  scroll_offset_x += definition->scroll_speed_x * seconds;
+  scroll_offset_y += definition->scroll_speed_y * seconds;
   while (scroll_offset_x > 1.0f)
    scroll_offset_x -= 1.0f;
   while (scroll_offset_y > 1.0f)

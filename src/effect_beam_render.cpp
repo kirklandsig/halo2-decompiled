@@ -2,6 +2,7 @@
 /* Effect beams are flat quads that extend from an effect location along a direction.
    Each view can queue up to 64 beams. A beam can draw through either queue or both. */
 
+#include "shader_pass_records.h"
 #include "base_definitions.h"
 #include "render_state_cache.h"
 #include "frame_storage.h"
@@ -43,7 +44,7 @@ struct s_effect_beam_material_record
 	short count;
 	short unknowna;
 	long geometry_key;
-	byte *definition;
+	s_shader_pass_program_view *definition;
 	void *state;
 };
 
@@ -96,15 +97,16 @@ long __stdcall effect_beam_fill_material_record(long tag, long unused1, long row
 {
 	long model = *effect_beam_get_material_reference(tag);
 	byte *model_tag_bytes = *(byte **)((byte *)g_tag_instances + (model & 0xffff) * 16 + 8);
-	byte *tables = *(byte **)(model_tag_bytes + 0x5c);
-	word *rows = *(word **)(tables + 4);
-	word *columns = *(word **)(tables + 0xc);
-	byte *elements = *(byte **)(tables + 0x14);
-	long column_index = (rows[row * 5] & 0x1ff) + column;
+	s_shader_pass_tables *tables = *(s_shader_pass_tables **)(model_tag_bytes + 0x5c);
+	s_shader_stage_group *rows = tables->groups;
+	word *columns = tables->stage_ranges;
+	s_shader_pass_entry *elements = tables->passes;
+	long column_index = (rows[row].stage_range & 0x1ff) + column;
 	long element_index = (columns[column_index] & 0x1ff) + element;
-	long selected = *(long *)(elements + element_index * 10 + 4);
+	s_shader_pass_entry const *pass = (s_shader_pass_entry const *)((byte *)elements + element_index * 10);
+	long selected = pass->pass_tag;
 	byte *selected_definition = *(byte **)((byte *)g_tag_instances + (selected & 0xffff) * 16 + 8);
-	byte *definition = *(byte **)(*(byte **)(selected_definition + 0x20) + 4);
+	s_shader_pass_program_view *definition = *(s_shader_pass_program_view **)(*(byte **)(selected_definition + 0x20) + 4);
 	material->definition = definition;
 	material->mode = 3;
 	material->kind = 0;
@@ -112,7 +114,7 @@ long __stdcall effect_beam_fill_material_record(long tag, long unused1, long row
 	material->state = &g_function_context_storage.entry;
 	material->subkey = NONE;
 	material->geometry_key = NONE;
-	long dependency = *(long *)(material->definition + 0x100);
+	long dependency = material->definition->program;
 	if (dependency != NONE)
 	{
 		byte *dependency_definition = *(byte **)((byte *)g_tag_instances + (dependency & 0xffff) * 16 + 8);
@@ -133,10 +135,10 @@ void __stdcall effect_beam_on_transparent_draw(long const *entry)
 	s_effect_beam_render_entry *render = &g_effect_beam_queue[*entry];
 	long model = *effect_beam_get_material_reference(*(long *)(render->definition + 4));
 	byte *definition = *(byte **)((byte *)g_tag_instances + (model & 0xffff) * 16 + 8);
-	byte *tables = *(byte **)(definition + 0x5c);
-	word *rows = *(word **)(tables + 4);
-	word *columns = *(word **)(tables + 0xc);
-	long count = columns[(rows[0] & 0x1ff) + 15] >> 9;
+	s_shader_pass_tables *tables = *(s_shader_pass_tables **)(definition + 0x5c);
+	s_shader_stage_group *rows = tables->groups;
+	word *columns = tables->stage_ranges;
+	long count = columns[(rows[0].stage_range & 0x1ff) + 15] >> 9;
 	for (long i = 0; i < count; ++i)
 		effect_beam_draw_pass(render->definition, &render->position, &render->forward,
 			render->value, 0, 15, i, *entry);
@@ -177,15 +179,16 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 {
 	long model = *effect_beam_get_material_reference(*(long *)(definition + 4));
 	byte *model_tag_bytes = *(byte **)((byte *)g_tag_instances + (model & 0xffff) * 16 + 8);
-	byte *tables = *(byte **)(model_tag_bytes + 0x5c);
-	word *rows = *(word **)(tables + 4);
-	word *columns = *(word **)(tables + 0xc);
-	byte *elements = *(byte **)(tables + 0x14);
-	long column_index = (rows[row * 5] & 0x1ff) + column;
+	s_shader_pass_tables *tables = *(s_shader_pass_tables **)(model_tag_bytes + 0x5c);
+	s_shader_stage_group *rows = tables->groups;
+	word *columns = tables->stage_ranges;
+	s_shader_pass_entry *elements = tables->passes;
+	long column_index = (rows[row].stage_range & 0x1ff) + column;
 	long element_index = (columns[column_index] & 0x1ff) + element;
-	long selected = *(long *)(elements + element_index * 10 + 4);
+	s_shader_pass_entry const *pass = (s_shader_pass_entry const *)((byte *)elements + element_index * 10);
+	long selected = pass->pass_tag;
 	byte *selected_definition = *(byte **)((byte *)g_tag_instances + (selected & 0xffff) * 16 + 8);
-	byte *material = *(byte **)(*(byte **)(selected_definition + 0x20) + 4);
+	s_shader_pass_program_view *material = *(s_shader_pass_program_view **)(*(byte **)(selected_definition + 0x20) + 4);
 	s_tag_data const *width_curve = (s_tag_data *)(definition + 0x1c);
 	real width = tag_function_evaluate_fraction(width_curve, value, 0.0f);
 	s_tag_data const *length_curve = (s_tag_data *)(definition + 0x24);
@@ -213,7 +216,7 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 	shader_inputs_set_context(&g_function_context_storage.entry);
 	shader_pass_set(*(long *)(definition + 4), row, column, element, 0, 10000.0f);
 	texture_stages_apply();
-	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(material + 0x100), 8);
+	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, material->program, 8);
 	vertex_streams_reset(g_shader_storage.binding_cache);
 	*(byte const **)(g_shader_storage.binding_cache + 0x8c) = g_vertex_stream_descriptor_table[43];
 	if (*(byte const **)(g_shader_storage.binding_cache + 0xcc) != g_vertex_stream_descriptor_table[43])
@@ -236,8 +239,8 @@ void effect_beam_queue_draw(s_effect_beam *beam, real progress, transform4x3f co
 		return;
 	long model = *effect_beam_get_material_reference(*(long *)(definition + 4));
 	byte *model_tag_bytes = *(byte **)((byte *)g_tag_instances + (model & 0xffff) * 16 + 8);
-	byte *tables = *(byte **)(model_tag_bytes + 0x5c);
-	dword flags = *(dword *)(*(byte **)(tables + 4) + 2);
+	s_shader_pass_tables *tables = *(s_shader_pass_tables **)(model_tag_bytes + 0x5c);
+	dword flags = tables->groups[0].stage_mask;
 	s_effect_beam_render_entry *entry = &g_effect_beam_queue[g_effect_beam_queue_count];
 	real yaw = effect_beam_evaluate_curve((s_tag_data *)(definition + 0x2c), progress) * 0.01745329238474369f;
 	real pitch = effect_beam_evaluate_curve((s_tag_data *)(definition + 0x34), progress) * 0.01745329238474369f;

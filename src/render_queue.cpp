@@ -4,6 +4,11 @@
    draws them. The file also draws the water plane of a level, and it can ask for a bitmap's texture ahead
    of its use. */
 
+#include "render_model_tag.h"
+#include "shader_pass_records.h"
+#include "render_geometry.h"
+#include "water_plane.h"
+#include "bitmap_sequences.h"
 #include "render_source_storage.h"
 #include "render_globals_definition.h"
 #include "placement_table.h"
@@ -49,10 +54,10 @@
 
 // Sets the ripple matrices and the vertex constants of the water plane.
 // @retail 0x3bf00
-bool water_set_shader_constants(byte const *state)
+bool water_set_shader_constants(s_water_plane_view const *state)
 {
 	water_set_ripple_matrices(state);
-	water_set_vertex_constants((real const *)state);
+	water_set_vertex_constants(state);
 	return true;
 }
 
@@ -201,7 +206,7 @@ struct s_sort_record
 	word vertex_shader_variant;
 	word unknown0a;
 	dword geometry_key;
-	dword shader_block;
+	union { dword shader_block; s_shader_pass_program_view const *pass; };
 	dword unknown14;
 };
 
@@ -251,14 +256,9 @@ public:
 	virtual void initialize(long tag_index) = 0;
 };
 
-/* Gets the table of passes that a material draws in, from the tag that the material names. Particle models
-   (PRTM) and particles (prt3) name it through their tag interface, other materials in their block at 0x24.
-   The table has the number of passes at 0 and the passes at 4, 10 bytes each: a word whose low 9 bits are
-   the index of the first stage word, the flags of the stages at 2 and the smallest size on the screen at
-   6. The stage words, one for each stage, are at 0xc: the first entry in the low 9 bits, the number of
-   entries above them. The entries are at 0x14, 10 bytes each, with the tag of the shader at 4. A stage has
-   the number of the render mode that draws it. */
-PRIVATE __forceinline byte *record_format_groups(long tag_index)
+/* Particle models and particles give the shader reference through their tag interface.
+   Other materials store it at 0x24. Each group lists a range of stages and each stage a range of passes. */
+PRIVATE __forceinline s_shader_pass_tables *record_format_groups(long tag_index)
 {
 	long *reference;
 	dword kind = *(dword *)g_tag_instances[(short)tag_index].group_and_index;
@@ -269,7 +269,7 @@ PRIVATE __forceinline byte *record_format_groups(long tag_index)
 	}
 	else
 		reference = *(long **)(g_tag_instances[tag_index & 0xffff].bytes + 0x24);
-	return *(byte **)(g_tag_instances[*reference & 0xffff].bytes + 0x5c);
+	return *(s_shader_pass_tables **)(g_tag_instances[*reference & 0xffff].bytes + 0x5c);
 }
 
 // Picks the shader variant a material uses in a stage, or -1 when it draws nothing there.
@@ -278,9 +278,10 @@ long material_stage_choose_variant(long tag, long stage, long pass, bool first, 
 {
 	byte *definition = g_tag_instances[tag & 0xffff].bytes;
 	long result = 0;
-	byte *groups = record_format_groups(tag);
-	long group = *(word *)(*(byte **)(groups + 4) + pass * 10) & 0x1ff;
-	long count = (*(word **)(groups + 0xc))[group + stage] >> 9;
+	s_shader_pass_tables *tables = record_format_groups(tag);
+	s_shader_stage_group const *row = (s_shader_stage_group const *)((byte *)tables->groups + pass * 10);
+	long group = row->stage_range & 0x1ff;
+	long count = tables->stage_ranges[group + stage] >> 9;
 	if (count > 0)
 	{
 		switch (stage)
@@ -303,10 +304,12 @@ __declspec(noinline) long vertex_shader_has_variant(long tag_index, dword block_
    there, 0x132 bytes each, with the tag of the vertex shader at 0x100 and flags at 0x118. */
 PRIVATE __forceinline byte *record_material(long tag, long pass, long stage, long entry)
 {
-	byte *groups = record_format_groups(tag);
-	long group = *(word *)(*(byte **)(groups + 4) + pass * 10) & 0x1ff;
-	long first = (*(word **)(groups + 0xc))[group + stage] & 0x1ff;
-	long material = *(long *)(*(byte **)(groups + 0x14) + (first + entry) * 10 + 4);
+	s_shader_pass_tables *tables = record_format_groups(tag);
+	s_shader_stage_group const *row = (s_shader_stage_group const *)((byte *)tables->groups + pass * 10);
+	long group = row->stage_range & 0x1ff;
+	long first = tables->stage_ranges[group + stage] & 0x1ff;
+	s_shader_pass_entry const *selected = (s_shader_pass_entry const *)((byte *)tables->passes + (first + entry) * 10);
+	long material = selected->pass_tag;
 	return *(byte **)(*(byte **)(g_tag_instances[material & 0xffff].bytes + 0x20) + 4);
 }
 
@@ -318,10 +321,10 @@ bool __stdcall placement_geometry_fill_record(long tag, long context, long pass,
 {
 	(void)&tag; (void)&context; (void)&pass; (void)&stage;
 	(void)&entry; (void)&handle; (void)&out;
-	byte *table = placement_table_get();
-	byte *record = *(byte **)(table + 0x1c) + (((dword)handle >> 8) & 0x3fffff) * 24;
-	s_geometry_block_info *block = (s_geometry_block_info *)(*(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c);
-	if (geometry_cache_block_acquire(block, 3) && *(word *)(record + 0xe) > 0)
+	s_placement_table_view const *table = (s_placement_table_view const *)placement_table_get();
+	s_placement_batch const *record = (s_placement_batch const *)((byte const *)table->placements + (((dword)handle >> 8) & 0x3fffff) * 24);
+	s_geometry_block_info *block = (s_geometry_block_info *)((byte *)table->pages + record->page * 0x2c);
+	if (geometry_cache_block_acquire(block, 3) && record->vertex_count > 0)
 	{
 		out->geometry_key = handle;
 		out->material_variant = 0;
@@ -333,7 +336,7 @@ bool __stdcall placement_geometry_fill_record(long tag, long context, long pass,
 		out->unknown14 = 0;
 		// The function returns 0 or 1, so the low byte is the result.
 		union { long value; bool ready; } result;
-		result.value = vertex_shader_has_variant(*(long *)((byte *)out->shader_block + 0x100), 0);
+		result.value = vertex_shader_has_variant(out->pass->program, 0);
 		return result.ready;
 	}
 	return false;
@@ -349,11 +352,11 @@ bool __stdcall placement_model_fill_record(long tag, long context, long pass, lo
 	(void)&entry; (void)&handle; (void)&out;
 	out->material_variant = 0;
 	if (stage == 1) { final_value = false; goto complete; }
-	byte *table = placement_table_get();
-	byte *record = *(byte **)(table + 0x1c) + (((dword)handle >> 8) & 0x3fffff) * 24;
-	long record_tag = (g_scenario->reference_words)[(signed char)record[0] * 2 + 1];
+	s_placement_table_view const *table = (s_placement_table_view const *)placement_table_get();
+	s_placement_batch const *record = (s_placement_batch const *)((byte const *)table->placements + (((dword)handle >> 8) & 0x3fffff) * 24);
+	long record_tag = (g_scenario->reference_words)[record->model * 2 + 1];
 	byte *definition = g_tag_instances[record_tag & 0xffff].bytes;
-	s_geometry_block_info *block = (s_geometry_block_info *)(*(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c);
+	s_geometry_block_info *block = (s_geometry_block_info *)((byte *)table->pages + record->page * 0x2c);
 	if (geometry_cache_block_acquire((s_geometry_block_info *)(definition + 0x38), 3) && geometry_cache_block_acquire(block, 3))
 	{
 		dword index = out->material_variant;
@@ -365,7 +368,7 @@ bool __stdcall placement_model_fill_record(long tag, long context, long pass, lo
 		out->vertex_shader_variant = 1;
 		out->unknown14 = 0;
 		union { long value; bool ready; } availability;
-		availability.value = vertex_shader_has_variant(*(long *)((byte *)out->shader_block + 0x100), 1);
+		availability.value = vertex_shader_has_variant(out->pass->program, 1);
 		final_value = availability.ready;
 		goto complete;
 	}
@@ -376,7 +379,7 @@ complete:
 
 /* These two do the same as record_format_groups and record_material. They are written with references to
    match the original's code. */
-static __forceinline byte *material_get_format_groups(long tag_index)
+static __forceinline s_shader_pass_tables *material_get_format_groups(long tag_index)
 {
 	long *reference;
 	dword const *kind_pointer = (dword const *)g_tag_instances[(short)tag_index].group_and_index;
@@ -395,21 +398,22 @@ static __forceinline byte *material_get_format_groups(long tag_index)
 	}
 	byte *format = g_tag_instances[*reference & 0xffff].bytes;
 	byte *const &kept_format = format;
-	return *(byte **)(kept_format + 0x5c);
+	return *(s_shader_pass_tables **)(kept_format + 0x5c);
 }
 
 static __forceinline byte *material_stage_get_block(long tag, long pass, long stage, long entry)
 {
-	byte *groups = material_get_format_groups(tag);
-	word const *group_pointer = (word const *)(*(byte **)(groups + 4) + pass * 10);
+	s_shader_pass_tables *tables = material_get_format_groups(tag);
+	s_shader_stage_group const *row = (s_shader_stage_group const *)((byte *)tables->groups + pass * 10);
+	word const *group_pointer = &row->stage_range;
 	word const *const &kept_group = group_pointer;
 	long group = *kept_group & 0x1ff;
-	word const *first_pointer = &(*(word **)(groups + 0xc))[group + stage];
+	word const *first_pointer = &tables->stage_ranges[group + stage];
 	word const *const &kept_first = first_pointer;
 	long first = *kept_first & 0x1ff;
-	byte const *shader_entry = *(byte **)(groups + 0x14) + (first + entry) * 10;
-	byte const *const &kept_entry = shader_entry;
-	long material = *(long const *)(kept_entry + 4);
+	s_shader_pass_entry const *shader_entry = (s_shader_pass_entry const *)((byte *)tables->passes + (first + entry) * 10);
+	s_shader_pass_entry const *const &kept_entry = shader_entry;
+	long material = kept_entry->pass_tag;
 	byte *shader = g_tag_instances[material & 0xffff].bytes;
 	byte *const &kept_shader = shader;
 	byte *block = *(byte **)(kept_shader + 0x20);
@@ -424,24 +428,24 @@ bool __stdcall placement_quads_fill_record(long tag, long context, long pass, lo
 {
 	(void)&tag; (void)&context; (void)&pass; (void)&stage;
 	(void)&entry; (void)&handle; (void)&out;
-	byte *table = placement_table_get();
-	byte *blocks = *(byte **)(table + 0x14);
-	byte *record = *(byte **)(table + 0x1c) + (((dword)handle >> 8) & 0x3fffff) * 24;
-	s_geometry_block_info *block = (s_geometry_block_info *)(blocks + *(short *)(record + 6) * 0x2c);
-	long const *pair = &(g_scenario->reference_words)[(signed char)record[0] * 2];
+	s_placement_table_view const *table = (s_placement_table_view const *)placement_table_get();
+	s_placement_block *blocks = table->pages;
+	s_placement_batch const *record = (s_placement_batch const *)((byte const *)table->placements + (((dword)handle >> 8) & 0x3fffff) * 24);
+	s_geometry_block_info *block = (s_geometry_block_info *)((byte *)blocks + record->page * 0x2c);
+	long const *pair = &(g_scenario->reference_words)[record->model * 2];
 	long const *const &kept_pair = pair;
 	long record_tag = kept_pair[1];
-	byte *definition = g_tag_instances[record_tag & 0xffff].bytes;
-	byte *part = *(byte **)(definition + 0x14) + record[1] * 20;
-	if (geometry_cache_block_acquire(block, 3) && *(word *)(record + 0xe) > 0)
+	s_placement_definition const *definition = (s_placement_definition const *)g_tag_instances[record_tag & 0xffff].bytes;
+	s_placement_kind const *part = (s_placement_kind const *)((byte const *)definition->groups + record->group_index * 20);
+	if (geometry_cache_block_acquire(block, 3) && record->vertex_count > 0)
 	{
 		out->geometry_key = handle;
 		out->material_variant = 0;
 		out->group = 4;
 		out->subkey = 0xffff;
-		byte *material = material_stage_get_block(tag, pass, stage, entry);
+		s_shader_pass_program_view *material = (s_shader_pass_program_view *)material_stage_get_block(tag, pass, stage, entry);
 		out->shader_block = (dword)material;
-		switch (part[4])
+		switch (part->type)
 		{
 		case 3: out->vertex_shader_variant = 7; break;
 		case 4: out->vertex_shader_variant = 8; break;
@@ -449,7 +453,7 @@ bool __stdcall placement_quads_fill_record(long tag, long context, long pass, lo
 		}
 		out->unknown14 = 0;
 		union { long value; bool ready; } availability;
-		availability.value = vertex_shader_has_variant(*(long *)(material + 0x100), out->vertex_shader_variant);
+		availability.value = vertex_shader_has_variant(material->program, out->vertex_shader_variant);
 		return availability.ready;
 	}
 	return false;
@@ -467,8 +471,9 @@ bool render_queue_add_source(s_record_sources *data, long tag_index, long pass, 
 	bool result = false;
 	if (data->count < (long)data->capacity)
 	{
-		byte *groups = record_format_groups(tag_index);
-		dword flags = *(dword *)(*(byte **)(groups + 4) + pass * 10 + 2);
+		s_shader_pass_tables *tables = record_format_groups(tag_index);
+		s_shader_stage_group const *row = (s_shader_stage_group const *)((byte *)tables->groups + pass * 10);
+		dword flags = row->stage_mask;
 		s_record_source *source = &data->sources[data->count++];
 		source->fill = fill;
 		source->draw = value04;
@@ -625,7 +630,7 @@ void render_queue_draw_stage(void *context, s_record_sources *data, long mode)
         do
         {
             s_record_source *source = &data->sources[record->index];
-            if (*(long *)((byte *)record->shader_block + 0x100) != NONE)
+            if (record->pass->program != NONE)
             {
                 t_record_draw callback = (t_record_draw)source->draw;
                 callback(source->key, *context_reference, source->pass_index, mode,
@@ -656,9 +661,9 @@ void material_draw_transparent_layers(void *submission, surface_render_test fill
 	s_material_submission const *source = (s_material_submission const *)submission;
 	(void)&fill;
 	(void)&submit;
-	byte *groups = record_format_groups(source->tag);
-	long group = **(word **)(groups + 4) & 0x1ff;
-	long count = (*(word **)(groups + 0xc))[group + 15] >> 9;
+	s_shader_pass_tables *tables = record_format_groups(source->tag);
+	long group = tables->groups[0].stage_range & 0x1ff;
+	long count = tables->stage_ranges[group + 15] >> 9;
 	for (long i = 0; i < count; ++i)
 	{
 		s_sort_record record;
@@ -705,8 +710,8 @@ bool material_choose_detail_pass(long level, long tag, real screen_size, long *o
 {
     long selected = 0;
     long const *tag_pointer = &tag;
-    byte *groups = record_format_groups(*tag_pointer);
-    long count = *(long *)groups;
+    s_shader_pass_tables *tables = record_format_groups(*tag_pointer);
+    long count = tables->group_count;
     if (g_render_view_storage.uses_detail_override)
         screen_size *= 2.0f;
     if (level != 5)
@@ -730,9 +735,9 @@ bool material_choose_detail_pass(long level, long tag, real screen_size, long *o
             }
             else
                 reference = *(long **)(g_tag_instances[*tag_pointer & 0xffff].bytes + 0x24);
-            byte *groups = *(byte **)(g_tag_instances[*reference & 0xffff].bytes + 0x5c);
-            byte *entries = *(byte **)(groups + 4);
-            if (threshold >= *(real *)(entries + selected * 10 + 6))
+            s_shader_pass_tables *tables = *(s_shader_pass_tables **)(g_tag_instances[*reference & 0xffff].bytes + 0x5c);
+            s_shader_stage_group *entries = tables->groups;
+            if (threshold >= entries[selected].detail_threshold)
                 break;
         }
     }
@@ -754,19 +759,6 @@ struct s_draw_part
     word first, count;
     short subpart, subpart_count;
 };
-struct s_draw_subpart
-{
-    word first, count;
-    dword unknown04;
-};
-struct s_draw_geometry
-{
-    byte unknown00[0xc];
-    s_draw_subpart *subparts;
-    byte unknown10[0x14];
-    word *indices;
-};
-
 // Draws a part whole or, when filtered, only the subparts that the mask marks as visible, and returns the
 // number of indices. In a triangle list, contiguous runs of visible indices are drawn in one call.
 // @retail 0x4daa0
@@ -868,11 +860,11 @@ PRIVATE __forceinline word record_definition_level(byte const *definition)
 }
 
 /* The stages in which a pass draws, one bit for each. */
-PRIVATE __forceinline dword record_pass_flags(byte const *groups, long pass)
+PRIVATE __forceinline dword record_pass_flags(s_shader_pass_tables const *tables, long pass)
 {
-    byte const *passes = *(byte *const *)(groups + 4);
-    byte const *entry = passes + pass * 10;
-    return *(dword const *)(entry + 2);
+    s_shader_stage_group const *passes = tables->groups;
+    s_shader_stage_group const *entry = (s_shader_stage_group const *)((byte const *)passes + pass * 10);
+    return entry->stage_mask;
 }
 
 /* The sort type of a material, from two of its flags. */
@@ -893,8 +885,8 @@ void render_queue_add_surface(short group, long tag, long kind, real screen_size
     byte *definition = record_definition(tag);
     long pass;
     material_choose_detail_pass(record_definition_level(definition), tag, screen_size, &pass);
-    byte *groups = record_format_groups(tag);
-    dword flags = record_pass_flags(groups, pass);
+    s_shader_pass_tables *tables = record_format_groups(tag);
+    dword flags = record_pass_flags(tables, pass);
     if (flags & 0x10006e)
         render_queue_add_material(group, tag, screen_size, record_definition_level(definition), kind,
             0xffffffff, 0, fill, value, context);
@@ -922,27 +914,27 @@ void render_queue_add_surface(short group, long tag, long kind, real screen_size
 // Sets the vertex shader constants of the water plane: a direction from two angles, how it fades between two
 // distances, its waves and its color. Its fog color is set as well.
 // @retail 0x3d000
-void water_set_vertex_constants(real const *state)
+void water_set_vertex_constants(s_water_plane_view const *state)
 {
     real direction[4] = { 1.0f, -1.0f, -1.0f, 0.5f };
     D3DDevice_SetVertexShaderConstant(-75, direction, 1);
-    direction[0] = (real)(cos(state[29]) * sin(state[30]));
-    direction[1] = (real)(sin(state[29]) * sin(state[30]));
-    direction[2] = (real)cos(state[30]);
-    direction[3] = state[25];
+    direction[0] = (real)(cos(state->azimuth) * sin(state->polar_angle));
+    direction[1] = (real)(sin(state->azimuth) * sin(state->polar_angle));
+    direction[2] = (real)cos(state->polar_angle);
+    direction[3] = state->direction_w;
     real mapped[4];
     mapped[0] = (real)((direction[0] + 1.0f) * 0.5f);
     mapped[1] = (real)((direction[1] + 1.0f) * 0.5f);
     mapped[2] = (real)((direction[2] + 1.0f) * 0.5f);
     mapped[3] = 0.4970000088214874f;
     D3DDevice_SetVertexShaderConstant(-73, mapped, 1);
-    if (state[34] > 0.0001f && state[40] > 0.0001f && state[41] > 0.0001f &&
-        state[41] - state[40] > 0.0001f)
+    if (state->far_distance > 0.0001f && state->fade_start > 0.0001f && state->fade_end > 0.0001f &&
+        state->fade_end - state->fade_start > 0.0001f)
     {
-        real inverse = 1.0f / state[34];
+        real inverse = 1.0f / state->far_distance;
         struct { real b, a; } local_low_high_record;
-        local_low_high_record.a = (real)(inverse * state[40] * 16777215.0);
-        local_low_high_record.b = (real)(inverse * state[41] * 16777215.0);
+        local_low_high_record.a = (real)(inverse * state->fade_start * 16777215.0);
+        local_low_high_record.b = (real)(inverse * state->fade_end * 16777215.0);
         real inverse_range = 1.0f / (local_low_high_record.b - local_low_high_record.a);
         direction[0] = inverse_range;
         direction[1] = 0.0f - inverse_range * local_low_high_record.a;
@@ -958,18 +950,18 @@ void water_set_vertex_constants(real const *state)
         direction[3] = 0.0f;
         D3DDevice_SetVertexShaderConstant(-72, direction, 1);
     }
-    D3DDevice_SetRenderState(D3DRS_FOGCOLOR, pack_color3f((color3f const *)(state + 22)));
+    D3DDevice_SetRenderState(D3DRS_FOGCOLOR, pack_color3f(&state->fog_color));
     real parameters[4];
-    memcpy(parameters, state + 36, sizeof(parameters));
+    memcpy(parameters, state->wave_parameters, sizeof(parameters));
     if (parameters[2] > 0.0001f)
         parameters[2] = 1.0f / parameters[2];
     if (parameters[3] > 0.0001f)
         parameters[3] = 1.0f / parameters[3];
-    parameters[1] = 0.0f - state[37];
+    parameters[1] = 0.0f - state->wave_parameters[1];
     D3DDevice_SetVertexShaderConstant(-74, parameters, 1);
-    parameters[0] = state[13];
-    parameters[1] = state[14];
-    parameters[2] = state[15];
+    parameters[0] = state->color[0];
+    parameters[1] = state->color[1];
+    parameters[2] = state->color[2];
     parameters[3] = 1.0f;
     D3DDevice_SetVertexShaderConstant(-71, parameters, 1);
 }
@@ -1067,10 +1059,10 @@ PRIVATE __forceinline void set_bump_component(long stage, D3DTEXTURESTAGESTATETY
 // Turns the bump offsets of texture stages 1 to 3 by the heading of the camera and the angle of the waves.
 // The water plane has a strength for each stage from 0x68 on; that of stage 2 works the other way round.
 // @retail 0x3c650
-void water_set_ripple_matrices(byte const *state)
+void water_set_ripple_matrices(s_water_plane_view const *state)
 {
     vector3f view_forward = g_render_view_storage.camera.forward;
-    double offset = *(real const *)(state + 0x8c);
+    double offset = state->ripple_angle;
     double heading = atan2((double)view_forward.i, (double)view_forward.j);
     double angle = heading + offset;
     real sine = sinf(angle);
@@ -1098,18 +1090,18 @@ void water_set_ripple_matrices(byte const *state)
     g_water_ripple_matrix.up.j = zy - sine_axis.i;
     g_water_ripple_matrix.left.k = zy + sine_axis.i;
     g_water_ripple_matrix.position.x = g_water_ripple_matrix.position.y = g_water_ripple_matrix.position.z = 0.0f;
-    set_bump_component(1, D3DTSS_BUMPENVMAT00, *(real const *)(state + 0x68) * g_water_ripple_matrix.forward.i);
-    set_bump_component(1, D3DTSS_BUMPENVMAT01, *(real const *)(state + 0x68) * g_water_ripple_matrix.forward.j);
-    set_bump_component(1, D3DTSS_BUMPENVMAT10, *(real const *)(state + 0x68) * g_water_ripple_matrix.left.i);
-    set_bump_component(1, D3DTSS_BUMPENVMAT11, *(real const *)(state + 0x68) * g_water_ripple_matrix.left.j);
-    set_bump_component(2, D3DTSS_BUMPENVMAT00, 0.0f - *(real const *)(state + 0x6c) * g_water_ripple_matrix.forward.i);
-    set_bump_component(2, D3DTSS_BUMPENVMAT01, 0.0f - *(real const *)(state + 0x6c) * g_water_ripple_matrix.forward.j);
-    set_bump_component(2, D3DTSS_BUMPENVMAT10, 0.0f - *(real const *)(state + 0x6c) * g_water_ripple_matrix.left.i);
-    set_bump_component(2, D3DTSS_BUMPENVMAT11, 0.0f - *(real const *)(state + 0x6c) * g_water_ripple_matrix.left.j);
-    set_bump_component(3, D3DTSS_BUMPENVMAT00, *(real const *)(state + 0x70) * g_water_ripple_matrix.forward.i);
-    set_bump_component(3, D3DTSS_BUMPENVMAT01, *(real const *)(state + 0x70) * g_water_ripple_matrix.forward.j);
-    set_bump_component(3, D3DTSS_BUMPENVMAT10, *(real const *)(state + 0x70) * g_water_ripple_matrix.left.i);
-    set_bump_component(3, D3DTSS_BUMPENVMAT11, *(real const *)(state + 0x70) * g_water_ripple_matrix.left.j);
+    set_bump_component(1, D3DTSS_BUMPENVMAT00, state->ripple_strength[0] * g_water_ripple_matrix.forward.i);
+    set_bump_component(1, D3DTSS_BUMPENVMAT01, state->ripple_strength[0] * g_water_ripple_matrix.forward.j);
+    set_bump_component(1, D3DTSS_BUMPENVMAT10, state->ripple_strength[0] * g_water_ripple_matrix.left.i);
+    set_bump_component(1, D3DTSS_BUMPENVMAT11, state->ripple_strength[0] * g_water_ripple_matrix.left.j);
+    set_bump_component(2, D3DTSS_BUMPENVMAT00, 0.0f - state->ripple_strength[1] * g_water_ripple_matrix.forward.i);
+    set_bump_component(2, D3DTSS_BUMPENVMAT01, 0.0f - state->ripple_strength[1] * g_water_ripple_matrix.forward.j);
+    set_bump_component(2, D3DTSS_BUMPENVMAT10, 0.0f - state->ripple_strength[1] * g_water_ripple_matrix.left.i);
+    set_bump_component(2, D3DTSS_BUMPENVMAT11, 0.0f - state->ripple_strength[1] * g_water_ripple_matrix.left.j);
+    set_bump_component(3, D3DTSS_BUMPENVMAT00, state->ripple_strength[2] * g_water_ripple_matrix.forward.i);
+    set_bump_component(3, D3DTSS_BUMPENVMAT01, state->ripple_strength[2] * g_water_ripple_matrix.forward.j);
+    set_bump_component(3, D3DTSS_BUMPENVMAT10, state->ripple_strength[2] * g_water_ripple_matrix.left.i);
+    set_bump_component(3, D3DTSS_BUMPENVMAT11, state->ripple_strength[2] * g_water_ripple_matrix.left.j);
 }
 
 s_water_matrix g_water_camera_matrix;
@@ -1121,11 +1113,11 @@ s_water_matrix g_water_camera_matrix;
 // absolute distance above or below the water. The width calculation caps the half angle at 44.7 degrees.
 // The visibility test uses the four corners transformed into world coordinates.
 // @retail 0x3ca90
-void water_update_transform(byte const *state)
+void water_update_transform(s_water_plane_view const *state)
 {
-	if (*(real const *)(state + 0x7c) == 0.0f) return;
-	real height = *(real const *)(state + 0x84);
-	real offset = *(real const *)(state + 0xa8);
+	if (state->mesh_angle == 0.0f) return;
+	real height = state->height;
+	real offset = state->height_offset_scale;
 	point3f camera = g_frame_storage.camera.position;
 	real distance = camera.z - height;
 	if (distance < 0.0f) distance = 0.0f - distance;
@@ -1136,7 +1128,7 @@ void water_update_transform(byte const *state)
 	g_water_camera_matrix.position.z = height - distance * offset;
 	g_water_camera_matrix.scale = distance;
 	real aspect = ((real)(short)g_frame_storage.right - (real)(short)g_frame_storage.left) / ((short)g_frame_storage.bottom - (short)g_frame_storage.top);
-	real tangent = tanf(*(real const *)(state + 0x7c) * 0.5f) * *(real const *)(state + 0x80);
+	real tangent = tanf(state->mesh_angle * 0.5f) * state->width_scale;
 	if (render_is_widescreen())
 		aspect *= 1.5f;
 	real half_angle = MIN(g_frame_storage.camera.angle * 0.5f, 0.7806857824325562f);
@@ -1158,8 +1150,8 @@ void water_update_transform(byte const *state)
 	matrix[2][2] = g_water_camera_matrix.up.k;
 	matrix[2][3] = g_water_camera_matrix.position.z;
 	/* The two near corners, then the two far ones. */
-	real corner_x = tanf(-12.0f * (*(real const *)(state + 0x7c) * 0.04f));
-	real tangent2 = tanf(*(real const *)(state + 0x7c) * 0.5f) * *(real const *)(state + 0x80);
+	real corner_x = tanf(-12.0f * (state->mesh_angle * 0.04f));
+	real tangent2 = tanf(state->mesh_angle * 0.5f) * state->width_scale;
 	real corner_y = sqrtf(corner_x * corner_x + 1.0f) * tangent2;
 	g_water_mesh_corners[0].x = corner_x;
 	g_water_mesh_corners[0].y = 0.0f - corner_y;
@@ -1167,7 +1159,7 @@ void water_update_transform(byte const *state)
 	g_water_mesh_corners[1].x = corner_x;
 	g_water_mesh_corners[1].y = corner_y;
 	g_water_mesh_corners[1].z = 0.0f;
-	corner_x = *(real const *)(state + 0x88);
+	corner_x = state->far_distance;
 	corner_y = sqrtf(corner_x * corner_x + 1.0f) * tangent2;
 	g_water_mesh_corners[2].x = corner_x;
 	g_water_mesh_corners[2].y = corner_y;
@@ -1217,17 +1209,17 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
     byte const *definition = record_definition(material);
     long pass;
     material_choose_detail_pass(record_definition_level(definition), material, priority, &pass);
-    byte const *groups = record_format_groups(material);
-    dword flags = record_pass_flags(groups, pass);
+    s_shader_pass_tables const *tables = record_format_groups(material);
+    dword flags = record_pass_flags(tables, pass);
     if (material_override != NONE)
     {
-        groups = record_format_groups(context->material);
-        dword source_flags = record_pass_flags(groups, pass);
-        groups = record_format_groups(material_override);
+        tables = record_format_groups(context->material);
+        dword source_flags = record_pass_flags(tables, pass);
+        tables = record_format_groups(material_override);
         /* The part is left out if its own material draws in stage 7 or 15 but not in 1 or 3, and the other
            one draws in stage 21 on its first pass. */
         if ((source_flags & 0x8080) && !(source_flags & 0xa) &&
-            (*(dword const *)(*(byte **)(groups + 4) + 2) & 0x200000)) return;
+            (tables->groups[0].stage_mask & 0x200000)) return;
     }
     if ((flags & 0xffff7fff) || force)
     {
@@ -1294,14 +1286,14 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
         byte *definition = g_tag_instances[tag & 0xffff].bytes;
         if (!(definition[0x16] & 4))
         {
-            byte *groups = record_format_groups(tag);
-            byte *pass_entry = *(byte **)(groups + 4) + pass * 10;
+            s_shader_pass_tables *tables = record_format_groups(tag);
+            s_shader_stage_group *pass_entry = (s_shader_stage_group *)((byte *)tables->groups + pass * 10);
             tag = render_globals_get()->default_material.tag_index;
             pass = 0;
             byte *object = *(byte **)source->draw_context;
             if (object)
             {
-                if (!(*(dword *)(pass_entry + 2) & 0x8000)) mode = object[0x76] >= 0xff;
+                if (!(pass_entry->stage_mask & 0x8000)) mode = object[0x76] >= 0xff;
                 else mode = 2;
             }
         }
@@ -1398,10 +1390,10 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
         }
         byte selection = first ? section[0x10] : section[0x11];
         long shader = vertex_shader_get_variant(*(word *)(section + 0x14), (signed char)selection,
-            *(long *)((byte *)out->shader_block + 0x100));
+            out->pass->program);
         out->vertex_shader_variant = (word)shader;
         out->unknown14 = *(dword *)source->draw_context;
-        result = (byte)vertex_shader_has_variant(*(long *)((byte *)out->shader_block + 0x100), (word)shader) != 0;
+        result = (byte)vertex_shader_has_variant(out->pass->program, (word)shader) != 0;
         // In stage 5, bit 13 replaces the vertex shader availability test.
         if (stage == 5)
             result = (bool)((source->render_flags >> 13) & 1);
@@ -1420,12 +1412,12 @@ bool __stdcall water_render(bool render, bool clear)
     byte *structure = (byte *)g_loaded_level_section;
     if (*(long *)(structure + 0x214) > 0)
     {
-        byte *state = *(byte **)(structure + 0x218);
-        if (*(real *)(state + 0x7c) != 0.0f && render)
+        s_water_plane_view *state = *(s_water_plane_view **)(structure + 0x218);
+        if (state->mesh_angle != 0.0f && render)
         {
             water_update_transform(state);
             long tag;
-            if (water_test_visibility((dword)state) && geometry_cache_block_acquire((s_geometry_block_info *)(state + 0x10), 3) && (tag = *(long *)(state + 4)) != NONE)
+            if (water_test_visibility((dword)state) && geometry_cache_block_acquire(&state->block, 3) && (tag = state->material_tag) != NONE)
             {
                 s_tag_instance *instance = g_tag_instances + (short)tag;
                 byte *material_reference;
@@ -1440,21 +1432,21 @@ bool __stdcall water_render(bool render, bool clear)
                     break;
                 }
                 byte *material = g_tag_instances[*(long *)material_reference & 0xffff].bytes;
-                byte *table = *(byte **)(material + 0x5c);
-                long first = **(word **)(table + 4) & 0x1ff;
-                long second = ((word *)(*(byte **)(table + 0xc) + 6))[first] & 0x1ff;
-                long shader_tag = *(long *)(*(byte **)(table + 0x14) + second * 10 + 4);
-                byte *shader = *(byte **)(*(byte **)(g_tag_instances[shader_tag & 0xffff].bytes + 0x20) + 4);
-                long shader_index = *(long *)(shader + 0x100);
-                dword flags = *(dword *)(shader + 0x118);
+                s_shader_pass_tables *table = *(s_shader_pass_tables **)(material + 0x5c);
+                long first = table->groups[0].stage_range & 0x1ff;
+                long second = table->stage_ranges[first + 3] & 0x1ff;
+                long shader_tag = table->passes[second].pass_tag;
+                s_shader_pass_program_view *shader = *(s_shader_pass_program_view **)(*(byte **)(g_tag_instances[shader_tag & 0xffff].bytes + 0x20) + 4);
+                long shader_index = shader->program;
+                dword flags = shader->flags;
                 render = (bool)((flags >> 19) & 1);
                 if ((bool)((flags >> 20) & 1)) water_capture_refraction();
-                if (render) render_sky_reflection(*(real *)(state + 0x84), pack_color3f((color3f const *)(state + 0x58)));
+                if (render) render_sky_reflection(state->height, pack_color3f(&state->fog_color));
                 if (clear) render_target_clear(0x10, 0xffffff, 0.0f, 0);
-                byte *geometry = *(byte **)(state + 0xc);
+                s_draw_geometry *geometry = state->geometry;
                 vertex_shader_select_variant(1, 1, shader_index);
                 vertex_constants_set_transform((real const *)g_material_constants_storage.matrix);
-                vertex_stream_add_buffer(*(s_stream_description const **)(geometry + 0x3c));
+                vertex_stream_add_buffer(geometry->streams);
                 vertex_shader_apply(g_shader_storage.binding_cache);
                 memset(g_material_shader_storage.data, 0, 0x78);
                 shader_inputs_set_context(g_material_shader_storage.data);
@@ -1462,9 +1454,9 @@ bool __stdcall water_render(bool render, bool clear)
                 shader_pass_set(tag, 0, 3, 0, 0, 100000.0f);
                 render_projection_set_constants(false, 0, 0);
                 water_set_shader_constants(state);
-                geometry_draw_indexed((D3DPRIMITIVETYPE)8, *(word const **)(geometry + 0x24), *(long *)(geometry + 0x20));
+                geometry_draw_indexed((D3DPRIMITIVETYPE)8, geometry->indices, geometry->index_count);
             }
-            tag = *(long *)(state + 4);
+            tag = state->material_tag;
             if (tag != NONE)
             {
                 byte *references = *(byte **)(g_tag_instances[tag & 0xffff].bytes + 0x24);
@@ -1473,10 +1465,10 @@ bool __stdcall water_render(bool render, bool clear)
                     byte *reference = *(byte **)(references + 8) + i * 12;
                     if (*(long *)reference == NONE) continue;
                     long bitmap_tag = *(long *)reference;
-                    byte *definition = g_tag_instances[bitmap_tag & 0xffff].bytes;
-                    for (long j = 0; j < *(long *)(definition + 0x44); ++j)
+                    s_bitmap_tag *definition = g_tag_instances[bitmap_tag & 0xffff].group;
+                    for (long j = 0; j < definition->bitmap_count; ++j)
                     {
-                        byte *bitmap = *(byte **)(definition + 0x48) + j * 0x74;
+                        s_bitmap_element *bitmap = definition->bitmaps + j;
                         if (bitmap) bitmap_predict_texture((s_bitmap_data *)bitmap);
                     }
                 }
@@ -1604,6 +1596,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
     bool texture_applied = false;
     if ((entry_flags & 0x4000) && mode == 16) return;
     byte *geometry = visible_entry_geometry(entry, entry_flags);
+    s_draw_geometry *draw = (s_draw_geometry *)geometry;
     byte *part = *(byte **)(geometry + 4) + part_index * 0x48;
     shader_update_render_textures(tag, mode);
     visible_entry_set_transform((s_render_transform_record *)entry);
@@ -1612,10 +1605,10 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
     void *extra = 0;
     if (mode == 5 && entry->tag != NONE && !compound)
     {
-        byte *model = g_tag_instances[entry->tag & 0xffff].bytes;
-        if (*(long *)(model + 0x74) > 0)
+        s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[entry->tag & 0xffff].bytes;
+        if (model->light_transfer_count > 0)
         {
-            s_light_transfer_definition *resource = *(s_light_transfer_definition **)(model + 0x78);
+            s_light_transfer_definition *resource = model->light_transfer;
             long key = **(long **)entry->draw_context;
             light_transfer_set_shader_constants(key, (s_surface_size const *)resource, entry->flags & 15);
             extra = light_transfer_get_vertex_stream(key, resource, ((entry->flags >> 9) & 0x1ff));
@@ -1662,7 +1655,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
         }
         g_reset_storage.bitmap_index = bitmap;
     }
-    for (short i = 0; i < *(long *)(geometry + 0x38); ++i)
+    for (short i = 0; i < draw->stream_count; ++i)
         _mm_prefetch((char *)(geometry + 0x3c + i * 32), _MM_HINT_T0);
     _mm_prefetch((char *)selection, _MM_HINT_T0);
     _mm_prefetch((char *)part, _MM_HINT_T0);
@@ -1670,7 +1663,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
     _mm_prefetch((char *)extra, _MM_HINT_T0);
     _mm_prefetch((char *)mask, _MM_HINT_T0);
     _mm_prefetch((char *)stream, _MM_HINT_T0);
-    byte *record = (byte *)record_address;
+    s_sorted_draw_record_view const *record = (s_sorted_draw_record_view const *)record_address;
     if (compound)
     {
         byte *references = *(byte **)(definition + 0x24);
@@ -1678,24 +1671,24 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
         {
             long const &bitmap_tag = *(long *)(*(byte **)(references + 8) + i * 12);
             if (bitmap_tag == NONE) continue;
-            byte *bitmap_definition = g_tag_instances[bitmap_tag & 0xffff].bytes;
-            for (long j = 0; j < *(long *)(bitmap_definition + 0x44); ++j)
+            s_bitmap_tag *bitmap_definition = g_tag_instances[bitmap_tag & 0xffff].group;
+            for (long j = 0; j < bitmap_definition->bitmap_count; ++j)
             {
-                s_bitmap_predict_view *bitmap = (s_bitmap_predict_view *)(*(byte **)(bitmap_definition + 0x48) + j * 0x74);
+                s_bitmap_predict_view *bitmap = (s_bitmap_predict_view *)(bitmap_definition->bitmaps + j);
                 if (bitmap) bitmap_predict_inline(bitmap, 14);
             }
         }
-        if ((bool)((*(dword *)(*(byte **)(record + 0x10) + 0x118) >> 20) & 1))
+        if ((bool)((record->pass->flags >> 20) & 1))
             water_capture_refraction();
     }
-    if (geometry_part_set_vertex_shader(*(long *)(*(byte **)(record + 0x10) + 0x100), selection, (word *)part, geometry,
+    if (geometry_part_set_vertex_shader(record->pass->program, selection, (word *)part, geometry,
         (s_vertex_buffer_view *)extra, (s_vertex_buffer_view *)mask, (s_vertex_buffer_view *)stream))
     {
-        visible_part_apply_shader(part, mode, screen_size_weight, entry_index, tag, second, fourth, record[4]);
+        visible_part_apply_shader(part, mode, screen_size_weight, entry_index, tag, second, fourth, record->variant);
         visible_entry_begin_draw(entry_index, mode, compound);
         bool strip = TEST_FIELD_BIT((entry->render_flags >> 9) & 1) && !(part[2] & 8);
-        bool filtered = (entry->render_flags & 0x40) && *(long *)(entry->draw_context + 4) && *(long *)(geometry + 8);
-        geometry_part_draw_triangles(filtered, strip, (s_draw_geometry *)geometry,
+        bool filtered = (entry->render_flags & 0x40) && *(long *)(entry->draw_context + 4) && draw->subpart_count;
+        geometry_part_draw_triangles(filtered, strip, draw,
             (s_draw_part *)part, *(dword **)(entry->draw_context + 4));
         visible_entry_end_draw(entry_index, mode, texture_applied);
     }

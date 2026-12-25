@@ -3,6 +3,9 @@
    drifting sheets, the brightness curve, the screen transition, the picture around the crosshair and copies
    between render targets. It also holds the light that the structure's light samples give to objects. */
 
+#include "depth_ramp.h"
+#include "fog_state.h"
+#include "render_model_tag.h"
 #include "bitmap_sequences.h"
 #include "effect_beam_shader.h"
 #include "cluster_mask_storage.h"
@@ -856,16 +859,6 @@ struct s_light_transfer_level
 	long unknown00;
 	long count;
 	s_light_transfer_section *entries;
-};
-
-struct s_light_transfer_definition
-{
-	byte unknown00[0x14];
-	long count;
-	s_light_transfer_level *groups;
-	byte unknown1c[0x14];
-	byte *data;
-	s_geometry_block_info block;
 };
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
@@ -2810,7 +2803,7 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
                 height = 1.0f;
                 if (!(raw_height < 1.0f)) height = raw_height;
             }
-            long count = *(long *)(g_tag_instances[definition_index].bytes + 0x44);
+            long count = g_tag_instances[definition_index].group->bitmap_count;
             s_bitmap_element *selected;
             if (count > 0)
             {
@@ -3323,25 +3316,25 @@ bool __stdcall fog_layers_begin(void *context)
     device_state_write_cached(D3DRS_ZFUNC, g_frame_storage.covers_sky ? 0x207 : 0x204);
 #pragma inline_depth(255)
     g_render_state_cache[_render_state_depth_bias] = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
-    byte const *settings = (byte const *)&g_frame_storage.fog_mode;
-    vector3f const &first_color = *(vector3f const *)(settings + 0x1c);
-    real const &second_scale = *(real const *)(settings + 0x40);
-    real const &first_scale = *(real const *)(settings + 0x28);
-    real const &mix = *(real const *)(settings + 0x11c);
-    vector3f const &second_color = *(vector3f const *)(settings + 0x34);
-    color3f const &third_color = *(color3f const *)(settings + 0x5c);
+    s_fog_state const *settings = (s_fog_state const *)&g_frame_storage.fog_mode;
+    color3f const &first_color = settings->first_layer_color;
+    real const &second_scale = settings->second_layer_amount;
+    real const &first_scale = settings->first_layer_amount;
+    real const &mix = settings->first_layer_priority;
+    color3f const &second_color = settings->second_layer_color;
+    color3f const &third_color = settings->flat_color;
     color4f colors[3];
     colors[0].alpha = FILTER_PIN((1.0f - mix) * second_scale);
-    colors[0].red = FILTER_PIN(first_color.i * first_scale);
-    colors[0].green = FILTER_PIN(first_color.j * first_scale);
-    colors[0].blue = FILTER_PIN(first_color.k * first_scale);
+    colors[0].red = FILTER_PIN(first_color.red * first_scale);
+    colors[0].green = FILTER_PIN(first_color.green * first_scale);
+    colors[0].blue = FILTER_PIN(first_color.blue * first_scale);
     colors[1].alpha = FILTER_PIN(first_scale * mix);
-    colors[1].red = FILTER_PIN(second_color.i * second_scale);
-    colors[1].green = FILTER_PIN(second_color.j * second_scale);
-    colors[1].blue = FILTER_PIN(second_color.k * second_scale);
+    colors[1].red = FILTER_PIN(second_color.red * second_scale);
+    colors[1].green = FILTER_PIN(second_color.green * second_scale);
+    colors[1].blue = FILTER_PIN(second_color.blue * second_scale);
     real first_alpha = FILTER_PIN(first_scale);
     real second_alpha = FILTER_PIN(second_scale);
-    colors[2].alpha = FILTER_PIN(*(real const *)(settings + 0x68));
+    colors[2].alpha = FILTER_PIN(settings->flat_amount);
     colors[2].red = FILTER_PIN(third_color.red);
     colors[2].green = FILTER_PIN(third_color.green);
     colors[2].blue = FILTER_PIN(third_color.blue);
@@ -3386,11 +3379,12 @@ bool __stdcall fog_sheets_depth_begin(void *context)
     if (!g_filter_kernel_storage.cuts_sheets_separately)
     {
         byte configuration[0x18];
+        s_fog_sheet_ramp *sheets = (s_fog_sheet_ramp *)configuration;
         memset(configuration, 0, sizeof(configuration));
-        *(real *)(configuration + 0) = g_frame_storage.minimum_sheet_amount;
-        *(real *)(configuration + 4) = g_frame_storage.maximum_sheet_amount;
-        *(color3f *)(configuration + 8) = g_frame_storage.sheet_color;
-        configuration[0x14] = separate;
+        sheets->minimum_sheet_amount = g_frame_storage.minimum_sheet_amount;
+        sheets->maximum_sheet_amount = g_frame_storage.maximum_sheet_amount;
+        sheets->sheet_color = g_frame_storage.sheet_color;
+        sheets->separate = separate;
         bool filtered = depth_ramp_set_pixel_shader(configuration, g_frame_storage.bounds.lo, g_frame_storage.bounds.hi, 2,
             false, false, true, false, &g_fullscreen_pass_depth);
         if (filtered)

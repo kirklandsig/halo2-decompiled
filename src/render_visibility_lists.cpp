@@ -2,6 +2,9 @@
 // Builds geometry lists for the current view, lights and shadows. Cluster visibility guides
 // resource requests, and the frame and view identify which model matrices can be reused.
 
+#include "model_tag.h"
+#include "object_tag_definitions.h"
+#include "render_model_tag.h"
 #include "cluster_mask_storage.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -637,16 +640,16 @@ bool light_allowed_in_view_mode(long index)
 void object_get_variant_region_values(long object_index, byte *output, long mode)
 {
     s_object_common_datum *object = (s_object_common_datum *)((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-    byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
-    byte *model = g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes;
-    if ((signed char)((byte *)object)[0xb1] != -1 && mode == 1)
+    s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+    s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+    if ((signed char)object->variant_index != -1 && mode == 1)
     {
-        for (long i = 0; i < *(long *)(model + 0x70); ++i)
+        for (long i = 0; i < model->region_count; ++i)
         {
-            byte *variant = *(byte **)(model + 0x54) + (signed char)((byte *)object)[0xb1] * 0x38;
-            signed char index = (signed char)variant[i + 4];
+            s_model_variant *variant = (s_model_variant *)((byte *)model->variants + (signed char)object->variant_index * 0x38);
+            signed char index = (signed char)variant->region_indices[i];
             if (index != -1)
-                ((short *)(output + 0xc2))[i] = *(short *)(*(byte **)(variant + 0x18) + index * 20 + 0x10);
+                ((short *)(output + 0xc2))[i] = variant->regions[index].region_value;
             else
                 ((short *)(output + 0xc2))[i] = 0;
         }
@@ -897,10 +900,10 @@ void object_get_render_model(bool uses_first_person_models, short cache_index, l
 	if (uses_first_person_models)
 	{
 		s_render_model_cache_entry *entry = &g_target_cache_storage.models[*cache_reference];
-		byte *definition = g_tag_instances[entry->tag & 0xffff].bytes;
+		s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[entry->tag & 0xffff].bytes;
 		*tag = entry->tag;
 		*transforms = entry->transforms;
-		dword n = *(dword *)(definition + 0x48);
+		dword n = definition->unsigned_node_count;
 		if (n > 64) n = 64;
 		**count_reference = n;
 		*flags = entry->flags;
@@ -910,15 +913,15 @@ void object_get_render_model(bool uses_first_person_models, short cache_index, l
 	{
 		long offset = (object_index & 0xffff) * sizeof(s_render_object_header);
 		s_object_common_datum *object = (s_object_common_datum *)(*(byte **)(offset + (dword)g_object_headers->data + 8));
-		byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
-		byte *model = g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes;
-		long model_tag = *(long *)(model + 4);
-		byte *geometry = g_tag_instances[model_tag & 0xffff].bytes;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+		long model_tag = model->render_model_index;
+		s_render_model_tag_view *geometry = (s_render_model_tag_view *)g_tag_instances[model_tag & 0xffff].bytes;
 		*tag = model_tag;
 		object = (s_object_common_datum *)(*(byte **)(offset + (dword)g_object_headers->data + 8));
 		**count_reference = (dword)(long)object->node_matrices_size / sizeof(transform4x3f);
 		*transforms = (transform4x3f *)((byte *)object + object->node_matrices_offset);
-		**count_reference = *(dword *)(geometry + 0x48);
+		**count_reference = geometry->unsigned_node_count;
 		*flags = 0;
 		*source_object = object_index;
 	}
@@ -1197,37 +1200,6 @@ struct s_object_batch_cache
     byte lighting[0x54];
 };
 
-struct s_object_render_batch
-{
-    long handles[4];
-    byte unknown10[4];
-    long counts[4];
-    byte unknown24[4];
-    byte totals[4];
-    byte unknown2c[4];
-    long objects[4];
-    byte unknown40[4];
-    s_object_batch_cache *caches[4];
-    byte unknown54[4];
-    long tags[4];
-    byte unknown68[4];
-    byte per_object[4];
-    byte unknown70;
-    signed char sections[4][16];
-    byte unknownb1[0x162 - 0xb1];
-    short count;
-    short level;
-    short type;
-    bool uses_first_person_models;
-    byte unknown169[3];
-    dword flags;
-};
-
-CHECK_LAYOUT(offsetof(s_object_render_batch, sections) == 0x71 &&
-    offsetof(s_object_render_batch, count) == 0x162 &&
-    offsetof(s_object_render_batch, uses_first_person_models) == 0x168 &&
-    offsetof(s_object_render_batch, flags) == 0x16c);
-
 /* Returns NULL if the object has no cache record. */
 PRIVATE inline s_object_batch_cache *batch_cache_get(long object_index)
 {
@@ -1342,8 +1314,8 @@ void object_render_batch_prepare(bool force, long override, long object_index, r
         {
             if (batch->flags & 0x40)
             {
-                byte *definition = g_tag_instances[batch->tags[slot] & 0xffff].bytes;
-                s_coefficient_layout const *layout = *(s_coefficient_layout **)(definition + 0x78);
+                s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[batch->tags[slot] & 0xffff].bytes;
+                s_coefficient_layout const *layout = definition->coefficients;
                 s_render_model_matrix_set const *vertices = NULL;
                 if (render_memory_handle_valid(batch->handles[slot]))
                     vertices = (s_render_model_matrix_set const *)(g_render_memory_arena.workspace.data + (batch->handles[slot] & 0x0fffffff));

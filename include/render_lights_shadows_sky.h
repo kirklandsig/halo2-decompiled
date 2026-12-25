@@ -5,6 +5,23 @@
 #define RENDER_LIGHTS_SHADOWS_SKY_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
+
+struct s_sky_model_view
+{
+	byte unknown00[4];
+	long render_model_index;
+	byte unknown08[0x14 - 8];
+	real scale;
+	real camera_position_scale;
+	byte unknown1c[0x80 - 0x1c];
+	real yaw;
+};
+CHECK_SIZE(s_sky_model_view, 0x84);
+CHECK_OFFSET(s_sky_model_view, render_model_index, 0x4);
+CHECK_OFFSET(s_sky_model_view, scale, 0x14);
+CHECK_OFFSET(s_sky_model_view, camera_position_scale, 0x18);
+CHECK_OFFSET(s_sky_model_view, yaw, 0x80);
 
 struct s_placement_tint_settings;
 struct color3f;

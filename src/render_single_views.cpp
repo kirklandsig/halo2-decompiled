@@ -51,43 +51,43 @@ long g_render_active_frame_mode;
 long g_render_view_stack_top = NONE;
 
 /* Copies a camera into the current view, field by field. Nothing calls it. */
-PRIVATE __forceinline void store_current_view(byte const *view)
+PRIVATE __forceinline void store_current_view(s_camera_storage const *view)
 {
-    g_render_view_storage.camera.position = *(point3f const *)view;
-    g_render_view_storage.camera.forward = *(vector3f const *)(view + 0xc);
-    g_render_view_storage.camera.forward.k = *(real const *)(view + 0x14);
-    g_render_view_storage.camera.up = *(vector3f const *)(view + 0x18);
-    g_render_view_storage.camera.field_24 = *(dword const *)(view + 0x24);
-    g_render_view_storage.camera.angle = *(real const *)(view + 0x28);
-    g_render_view_storage.camera.scale = *(real const *)(view + 0x2c);
-    g_render_view_storage.camera.top = *(short const *)(view + 0x30);
-    g_render_view_storage.camera.left = *(short const *)(view + 0x32);
-    g_render_view_storage.camera.bottom = *(short const *)(view + 0x34);
-    g_render_view_storage.camera.right = *(short const *)(view + 0x36);
-    g_render_view_storage.camera.outer = *(short_rectangle2d const *)(view + 0x38);
-    g_render_view_storage.camera.near_distance = *(real const *)(view + 0x40);
-    g_render_view_storage.camera.far_distance = *(real const *)(view + 0x44);
-    memcpy(g_render_view_storage.camera.near_clip_plane, view + 0x48, 0x10);
-    g_render_view_storage.camera.has_crop = *(dword const *)(view + 0x58);
-    g_render_view_storage.camera.center_x = *(real const *)(view + 0x5c);
-    g_render_view_storage.camera.center_y = *(real const *)(view + 0x60);
-    g_render_view_storage.camera.crop_scale = *(real const *)(view + 0x64);
-    g_render_view_storage.camera.has_offset = *(real const *)(view + 0x68);
-    g_render_view_storage.camera.offset_x = *(real const *)(view + 0x6c);
-    g_render_view_storage.camera.offset_y = *(real const *)(view + 0x70);
+    g_render_view_storage.camera.position = view->position;
+    g_render_view_storage.camera.forward = view->forward;
+    g_render_view_storage.camera.forward.k = view->forward.k;
+    g_render_view_storage.camera.up = view->up;
+    g_render_view_storage.camera.field_24 = view->field_24;
+    g_render_view_storage.camera.angle = view->angle;
+    g_render_view_storage.camera.scale = view->scale;
+    g_render_view_storage.camera.top = view->top;
+    g_render_view_storage.camera.left = view->left;
+    g_render_view_storage.camera.bottom = view->bottom;
+    g_render_view_storage.camera.right = view->right;
+    g_render_view_storage.camera.outer = view->outer;
+    g_render_view_storage.camera.near_distance = view->near_distance;
+    g_render_view_storage.camera.far_distance = view->far_distance;
+    memcpy(g_render_view_storage.camera.near_clip_plane, view->near_clip_plane, 0x10);
+    g_render_view_storage.camera.has_crop = view->has_crop;
+    g_render_view_storage.camera.center_x = view->center_x;
+    g_render_view_storage.camera.center_y = view->center_y;
+    g_render_view_storage.camera.crop_scale = view->crop_scale;
+    g_render_view_storage.camera.has_offset = view->has_offset;
+    g_render_view_storage.camera.offset_x = view->offset_x;
+    g_render_view_storage.camera.offset_y = view->offset_y;
 }
 
 /* Copies a projection into the current view. Nothing calls it. */
-PRIVATE __forceinline void store_current_projection(byte const *projection)
+PRIVATE __forceinline void store_current_projection(s_projection_storage const *projection)
 {
-    g_render_view_storage.projection.camera = *(s_camera const *)projection;
-    g_render_view_storage.projection.camera.right.k = *(real const *)(projection + 0xc);
-    g_render_view_storage.projection.camera.up.k = *(real const *)(projection + 0x18);
-    g_render_view_storage.projection.camera.forward.k = *(real const *)(projection + 0x24);
-    g_render_view_storage.projection.camera.position.z = *(real const *)(projection + 0x30);
-    memcpy(g_render_view_storage.projection.field_a0, projection + 0xa0, sizeof(g_render_view_storage.projection.field_a0));
-    g_render_view_storage.projection.scale = *(point2f const *)(projection + 0xb8);
-    g_render_view_storage.projection.scale.y = *(real const *)(projection + 0xbc);
+    g_render_view_storage.projection.camera = projection->camera;
+    g_render_view_storage.projection.camera.right.k = projection->camera.right.k;
+    g_render_view_storage.projection.camera.up.k = projection->camera.up.k;
+    g_render_view_storage.projection.camera.forward.k = projection->camera.forward.k;
+    g_render_view_storage.projection.camera.position.z = projection->camera.position.z;
+    memcpy(g_render_view_storage.projection.field_a0, projection->field_a0, sizeof(g_render_view_storage.projection.field_a0));
+    g_render_view_storage.projection.scale = projection->scale;
+    g_render_view_storage.projection.scale.y = projection->scale.y;
 }
 
 // Draws the interface that covers the whole screen over the players' views: the cutscene overlay, the lines
@@ -197,20 +197,21 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
     s_location location;
     location_find_for_position(&location, position);
     s_saved_frame_view frame;
-    *(vector3f *)(frame.view + 0x18) = *up;
-    *(vector3f *)(frame.view + 0xc) = *forward;
-    *(point3f *)frame.view = *position;
+    s_camera_storage *camera = (s_camera_storage *)frame.view;
+    camera->up = *up;
+    camera->forward = *forward;
+    camera->position = *position;
     frame.view[0x24] = false;
     /* The two clip distances hold reals, though they are declared as dwords. */
-    *(real *)(frame.view + 0x40) = *(real const *)&g_render_default_near_clip;
-    *(real *)(frame.view + 0x44) = *(real const *)&g_render_default_far_clip;
-    *(real *)(frame.view + 0x28) = angle;
-    *(real *)(frame.view + 0x2c) = 1.0f;
-    *(short *)(frame.view + 0x32) = left;
-    *(short *)(frame.view + 0x30) = top;
-    *(short *)(frame.view + 0x36) = right;
-    *(short *)(frame.view + 0x34) = bottom;
-    memcpy(frame.view + 0x38, frame.view + 0x30, sizeof(short_rectangle2d));
+    camera->near_distance = *(real const *)&g_render_default_near_clip;
+    camera->far_distance = *(real const *)&g_render_default_far_clip;
+    camera->angle = angle;
+    camera->scale = 1.0f;
+    camera->left = left;
+    camera->top = top;
+    camera->right = right;
+    camera->bottom = bottom;
+    memcpy(&camera->outer, &camera->top, sizeof(short_rectangle2d));
     frame.view[0x58] = false; frame.view[0x68] = false;
     *(long *)(frame.view_effects + 0x24) = 0;
     frame.index = NONE; frame.mode = 0; frame.flag06 = false; frame.clears_target = 0;

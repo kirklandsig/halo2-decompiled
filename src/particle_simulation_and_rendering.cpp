@@ -4,6 +4,7 @@
    how they are created, updated, queued for drawing and deleted. A system has locations, a location has
    emitters and an emitter has particles. A particle can have systems of its own, the child systems. */
 
+#include "shader_pass_records.h"
 #include "cluster_mask_storage.h"
 #include "view_context_storage.h"
 #include "base_definitions.h"
@@ -107,8 +108,9 @@ bool __stdcall particle_fill_sort_record(long tag_index, long unused, long first
 	long index = (entries[first * 5] & 0x1ff) + second;
 	word *indices = *(word **)(table + 0xc);
 	index = (indices[index] & 0x1ff) + third;
-	byte *items = *(byte **)(table + 0x14);
-	long item_tag = *(long *)(items + index * 10 + 4);
+	s_shader_pass_entry *items = *(s_shader_pass_entry **)(table + 0x14);
+	s_shader_pass_entry const *pass = (s_shader_pass_entry const *)((byte *)items + index * 10);
+	long item_tag = pass->pass_tag;
 	byte *item = g_tag_instances[item_tag & 0xffff].bytes;
 	s_particle_sort_record *out = output;
 	out->shader_block = (*(long **)(item + 0x20))[1];

@@ -430,7 +430,7 @@ struct s_ui_globals_definition
 	short value48;
 	short value4a;
 	real typewriter_text_scale;
-	byte unknown50[0x60 - 0x50];
+	color4f progress_bar_color;
 	/* copied to the window manager's depth_range */
 	color3f depth_range;
 	/* laid over what is behind a screen, as strong as the screen has faded in */
@@ -467,6 +467,7 @@ struct s_ui_globals_definition
 	/* how long the music stays silent before the menu moves on, in milliseconds */
 	long main_menu_music_silence_time;
 };
+CHECK_OFFSET(s_ui_globals_definition, progress_bar_color, 0x50);
 
 /* the screen rectangle that the screens are drawn in; only its address is passed down */
 class c_render_window

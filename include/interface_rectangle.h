@@ -44,6 +44,20 @@ CHECK_SIZE(s_quad_color, 0x8);
 CHECK_OFFSET(s_quad_color, color, 0x0);
 CHECK_OFFSET(s_quad_color, shadow, 0x4);
 
+struct s_quad_blend_constants
+{
+	dword colors[4];
+	byte alternate_input;
+	byte unknown11[3];
+	dword blend_color;
+	real alpha_scale;
+};
+CHECK_SIZE(s_quad_blend_constants, 0x1c);
+CHECK_OFFSET(s_quad_blend_constants, colors, 0x0);
+CHECK_OFFSET(s_quad_blend_constants, alternate_input, 0x10);
+CHECK_OFFSET(s_quad_blend_constants, blend_color, 0x14);
+CHECK_OFFSET(s_quad_blend_constants, alpha_scale, 0x18);
+
 /* A 0x98-byte request supplies scales, shader constants and a blend mode for up to three
    texture stages. Each stage takes one bitmap. All stages share the choice of point sampling
    or linear filtering. */
@@ -53,9 +67,10 @@ struct s_interface_quad_request
 	{
 		dword flags;
 		long signed_flags;
+		s_quad_blend_constants const *blend_constants;
 	};
 	real *offset;
-	byte unknown08[3];
+	byte stage_flags[3];
 	byte unknown0b[0x1];
 	s_bitmap_element *bitmaps[3];
 	byte wrap[3];
@@ -63,13 +78,13 @@ struct s_interface_quad_request
 	real *coordinates[3];
 	real shader_scale_x;
 	real shader_scale_y;
-	real unknown30[4];
+	real extra_constants[4];
 	real transform_scale_x;
 	real transform_scale_y;
-	real unknown48[4];
+	real vertex_constants[4];
 	s_quad_color colors[3];
 	color4f constant_color;
-	byte unknown80;
+	byte alternate_input;
 	byte unknown81[0x3];
 	real *alphas[3];
 	short second_stage_mode;
@@ -89,17 +104,21 @@ struct s_interface_quad_request
 CHECK_SIZE(s_interface_quad_request, 0x98);
 CHECK_OFFSET(s_interface_quad_request, flags, 0x0);
 CHECK_OFFSET(s_interface_quad_request, signed_flags, 0x0);
+CHECK_OFFSET(s_interface_quad_request, blend_constants, 0);
+CHECK_OFFSET(s_interface_quad_request, alternate_input, 0x80);
+CHECK_OFFSET(s_interface_quad_request, second_stage_mode, 0x90);
+CHECK_OFFSET(s_interface_quad_request, third_stage_mode, 0x92);
 CHECK_OFFSET(s_interface_quad_request, offset, 0x4);
-CHECK_OFFSET(s_interface_quad_request, unknown08, 0x8);
+CHECK_OFFSET(s_interface_quad_request, stage_flags, 0x8);
 CHECK_OFFSET(s_interface_quad_request, bitmaps, 0xc);
 CHECK_OFFSET(s_interface_quad_request, wrap, 0x18);
 CHECK_OFFSET(s_interface_quad_request, coordinates, 0x1c);
 CHECK_OFFSET(s_interface_quad_request, shader_scale_x, 0x28);
 CHECK_OFFSET(s_interface_quad_request, shader_scale_y, 0x2c);
-CHECK_OFFSET(s_interface_quad_request, unknown30, 0x30);
+CHECK_OFFSET(s_interface_quad_request, extra_constants, 0x30);
 CHECK_OFFSET(s_interface_quad_request, transform_scale_x, 0x40);
 CHECK_OFFSET(s_interface_quad_request, transform_scale_y, 0x44);
-CHECK_OFFSET(s_interface_quad_request, unknown48, 0x48);
+CHECK_OFFSET(s_interface_quad_request, vertex_constants, 0x48);
 CHECK_OFFSET(s_interface_quad_request, colors, 0x58);
 CHECK_OFFSET(s_interface_quad_request, constant_color, 0x70);
 CHECK_OFFSET(s_interface_quad_request, alphas, 0x84);

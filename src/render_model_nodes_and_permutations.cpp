@@ -3,6 +3,8 @@
    permutation, one of several looks, each region of an object shows. A permutation is picked by chance, and
    again when the damage state or a state flag of the region changes. */
 
+#include "model_tag.h"
+#include "render_model_tag.h"
 #include "orientations_storage.h"
 #include "base_definitions.h"
 #include "globals.h"
@@ -13,19 +15,6 @@
 #include "matrix4x3.h"
 #include "effect_instances.h"
 
-/* A node of a render model: its place in the tree of nodes and its default pose. */
-struct s_render_model_node
-{
-	long name;
-	short parent_node_index;
-	short first_child_node_index;
-	short next_sibling_node_index;
-	short unknown0a;
-	point3f default_translation;
-	quaternionf default_rotation;
-	byte unknown28[0x60 - 0x28];
-};
-
 /* A region of a model with the index that model_find_region_by_index looks for. It is the same block
    of the tag that s_model_variant_regions_view shows as regions. */
 struct s_model_region_index_view
@@ -33,33 +22,6 @@ struct s_model_region_index_view
 	byte unknown00[5];
 	char index;
 	byte unknown06[0x10 - 6];
-};
-
-/* A node of a model, in the same order as the nodes of its render model. */
-struct s_model_node_name_view
-{
-	long name;
-	byte unknown04[0x5c - 4];
-};
-
-/* The render model stores the node tree and each node's default pose. */
-struct s_render_model_tag_view
-{
-	byte unknown00[0x48];
-	long node_count;
-	s_render_model_node *nodes;
-};
-
-/* The model names its render model and supplies its own region and node blocks. */
-struct s_model_tag_view
-{
-	byte unknown00[4];
-	long render_model_index;
-	byte unknown08[0x70 - 0x8];
-	long region_count;
-	s_model_region_index_view *regions;
-	long node_count;
-	s_model_node_name_view *nodes;
 };
 
 static inline s_model_tag_view *model_get_tag(long model_index)
@@ -281,14 +243,6 @@ struct s_model_variant_permutation
 	byte unknown14[0x20 - 0x14];
 };
 
-struct s_variant_region_choices
-{
-	byte unknown00[8];
-	long permutation_count;
-	s_model_variant_permutation *permutations;
-	byte unknown10[0x14 - 0x10];
-};
-
 /* Appends choices for one variant permutation or all of them for NONE. Random selection uses the
    alternatives' weights and leaves any unused probability for the base permutation. Otherwise an
    alternative must match damage state and flags (value) exactly. Two zeros select the base. */
@@ -398,16 +352,6 @@ struct s_render_model_region
 	byte unknown00[8];
 	long permutation_count;
 	s_render_model_permutation *permutations;
-};
-
-/* A variant of a model. region_indices gives the entry of regions for each region of the model, or NONE. */
-struct s_model_variant
-{
-	byte unknown00[4];
-	char region_indices[16];
-	byte unknown14[4];
-	s_variant_region_choices *regions;
-	byte unknown1c[0x38 - 0x1c];
 };
 
 /* The parts of a model that the choice of permutations reads. */

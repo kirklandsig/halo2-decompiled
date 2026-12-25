@@ -2,6 +2,7 @@
 /* Prepares the objects that a visibility query found for drawing: their size on the screen, their fade and
    their overlays for shields and camouflage. The models of an object and of what is attached to it then go to
    the list of visible geometry. */
+#include "object_render_setup.h"
 #include "projection_storage.h"
 #include "base_definitions.h"
 #include "visibility_storage.h"
@@ -19,10 +20,8 @@
 
 class c_entry_list;
 
-/* What object_render_request_submit needs to add the models of an object. The part from field_4 to field_174
-   is the batch that object_render_batch_prepare fills in; batch_flags are explained at
-   object_render_batch_setup. From byte 0x174 it holds the materials of the four overlays, for a shield hit,
-   camouflage, a shield above full and an object function, and from byte 0x184 the strength of each. */
+/* The render batch starts just after object_index. Each overlay uses its own copy of
+   the request, with its material and strength selected from the batch. */
 struct s_object_render_request
 {
 	long object_index;
@@ -48,7 +47,7 @@ struct s_object_render_request
 	bool uses_first_person_models;
 	byte field_16d[3];
 	dword batch_flags;
-	byte field_174[0x194 - 0x174];
+	s_object_render_overlays overlays;
 	point3f bounds_center;
 	real bounds_radius;
 	byte sky_projection_options[8];
@@ -73,6 +72,7 @@ struct s_object_render_request
 };
 
 CHECK_SIZE(s_object_render_request, 0x1e4);
+CHECK_OFFSET(s_object_render_request, overlays, 0x174);
 
 /* a list of a query (c_entry_list); flags are those of visibility_pack_entry_flags */
 struct s_visible_item_list_view
@@ -248,8 +248,8 @@ void s_bit_vector_pool::submit_object_with_children(s_object_render_request *ent
                 s_object_render_request function_overlay = *entry;
                 function_overlay.geometry_flags = function_overlay.part_visibility_flags;
                 function_overlay.part_visibility_flags = 0;
-                function_overlay.override_material_index = *(long *)((byte *)&function_overlay + 0x180);
-                function_overlay.overlay_opacity = *(real *)((byte *)&function_overlay + 0x190);
+                function_overlay.override_material_index = function_overlay.overlays.function_material;
+                function_overlay.overlay_opacity = function_overlay.overlays.function_strength;
                 submit_object_with_children(&function_overlay, true, true, ignores_first_person);
             }
             if (entry->batch_flags & 2)
@@ -268,9 +268,9 @@ void s_bit_vector_pool::submit_object_with_children(s_object_render_request *ent
                 s_object_render_request camouflage_overlay = *entry;
                 camouflage_overlay.geometry_flags = entry->part_visibility_flags;
                 camouflage_overlay.part_visibility_flags = 0;
-                camouflage_overlay.override_material_index = *(long *)((byte *)&camouflage_overlay + 0x178);
+                camouflage_overlay.override_material_index = camouflage_overlay.overlays.camouflage_material;
                 camouflage_overlay.is_camouflage_pass = true;
-                camouflage_overlay.camouflage_strength = *(real *)((byte *)&camouflage_overlay + 0x188);
+                camouflage_overlay.camouflage_strength = camouflage_overlay.overlays.camouflage_strength;
                 camouflage_overlay.group_depth = forward_distance;
                 submit_object_with_children(&camouflage_overlay, true, true, ignores_first_person);
             }
@@ -280,8 +280,8 @@ void s_bit_vector_pool::submit_object_with_children(s_object_render_request *ent
                 entry_flags &= ~1;
                 s_object_render_request shield_hit_overlay = *entry;
                 shield_hit_overlay.geometry_flags |= 0x8000;
-                shield_hit_overlay.override_material_index = *(long *)((byte *)&shield_hit_overlay + 0x174);
-                shield_hit_overlay.overlay_opacity = *(real *)((byte *)&shield_hit_overlay + 0x184);
+                shield_hit_overlay.override_material_index = shield_hit_overlay.overlays.shield_hit_material;
+                shield_hit_overlay.overlay_opacity = shield_hit_overlay.overlays.shield_hit_strength;
                 entry->batch_flags = entry_flags;
                 is_camouflaged = (bool)((entry_flags >> 1) & 1);
                 submit_object_with_children(&shield_hit_overlay, false, true, ignores_first_person);
@@ -292,8 +292,8 @@ void s_bit_vector_pool::submit_object_with_children(s_object_render_request *ent
                 entry_flags_2 &= ~0x20;
                 s_object_render_request extra_shield_overlay = *entry;
                 extra_shield_overlay.geometry_flags |= 0x8000;
-                extra_shield_overlay.override_material_index = *(long *)((byte *)&extra_shield_overlay + 0x17c);
-                extra_shield_overlay.overlay_opacity = *(real *)((byte *)&extra_shield_overlay + 0x18c);
+                extra_shield_overlay.override_material_index = extra_shield_overlay.overlays.overcharge_material;
+                extra_shield_overlay.overlay_opacity = extra_shield_overlay.overlays.overcharge_strength;
                 entry->batch_flags = entry_flags_2;
                 is_camouflaged = (bool)((entry_flags_2 >> 1) & 1);
                 submit_object_with_children(&extra_shield_overlay, false, true, ignores_first_person);

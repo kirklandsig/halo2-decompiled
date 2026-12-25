@@ -3,6 +3,11 @@
 // render targets, and the queue of transparent items that are drawn from back to front. It also draws lens
 // flares, sprites, light beams, placed models and quads, screen effects, interface quads and text.
 
+#include "depth_ramp.h"
+#include "shader_pass_records.h"
+#include "render_geometry.h"
+#include "light_beams.h"
+#include "screen_effects.h"
 #include "shader_pass_state.h"
 #include "interface_rectangle.h"
 #include "bitmap_sequences.h"
@@ -711,10 +716,10 @@ bool texture_stage_try_tag_bitmap(long tag, short stage, short index)
     bool result = false;
     if (tag != NONE)
     {
-        byte *group = g_tag_instances[tag & 0xffff].bytes;
-        if (*(long const *)(group + 0x44) > 0)
+        s_bitmap_tag *group = g_tag_instances[tag & 0xffff].group;
+        if (group->bitmap_count > 0)
         {
-            s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, (short)(index % *(long const *)(group + 0x44)));
+            s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, (short)(index % group->bitmap_count));
             if (bitmap)
             {
                 if (bitmap_request_texture((s_bitmap_view *)bitmap, 0.0f))
@@ -732,10 +737,10 @@ void texture_stage_bind_typed_bitmap(short stage, long bitmap_type, long tag, sh
 {
     if (tag != NONE)
     {
-        byte *group = g_tag_instances[tag & 0xffff].bytes;
-        if (*(long *)(group + 0x44) > 0)
+        s_bitmap_tag *group = g_tag_instances[tag & 0xffff].group;
+        if (group->bitmap_count > 0)
         {
-            s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, (short)(index % *(long *)(group + 0x44)));
+            s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, (short)(index % group->bitmap_count));
             if ((long)bitmap->type == bitmap_type)
             {
                 texture_stage_bind_bitmap(stage, bitmap, priority);
@@ -763,10 +768,10 @@ bool texture_stage_try_typed_bitmap(short stage, long tag, long bitmap_type, sho
     s_bitmap_element *bitmap;
     if (tag != NONE)
     {
-        byte *group = g_tag_instances[tag & 0xffff].bytes;
-        if (*(long *)(group + 0x44) > 0)
+        s_bitmap_tag *group = g_tag_instances[tag & 0xffff].group;
+        if (group->bitmap_count > 0)
         {
-            bitmap = bitmap_tag_get_bitmap(tag, (short)(index % *(long *)(group + 0x44)));
+            bitmap = bitmap_tag_get_bitmap(tag, (short)(index % group->bitmap_count));
             if (bitmap_request_texture((s_bitmap_view *)bitmap, 0.0f))
             {
                 if (bitmap->type == bitmap_type)
@@ -832,16 +837,16 @@ bool texture_stage_bind_tag_bitmap(long tag, short index, short stage, real prio
     }
     if (tag != NONE)
     {
-        byte *group = g_tag_instances[tag & 0xffff].bytes;
-        _mm_prefetch((char const *)(*(byte **)(group + 0x48) + index * 0x74), _MM_HINT_T0);
+        s_bitmap_tag *group = g_tag_instances[tag & 0xffff].group;
+        _mm_prefetch((char const *)(group->bitmaps + index), _MM_HINT_T0);
         _mm_prefetch((char const *)g_texture_stage_dimensions.width, _MM_HINT_T0);
-        if (index < 0 || index >= *(long *)(group + 0x44))
+        if (index < 0 || index >= group->bitmap_count)
         {
             tag = render_globals_get()->default_bitmap.tag_index;
             index = 0;
-            group = g_tag_instances[tag & 0xffff].bytes;
+            group = g_tag_instances[tag & 0xffff].group;
         }
-        if (group && *(long *)(group + 0x44) > 0)
+        if (group && group->bitmap_count > 0)
         {
             s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, index);
             if (bitmap)
@@ -2829,11 +2834,12 @@ bool vertex_streams_set_for_geometry(byte const *definition, dword mask,
     s_vertex_buffer_view const *third, s_vertex_buffer_view const *second, s_vertex_buffer_view const *first)
 {
     long count = 0;
-    if (*(long const *)(definition + 0x38) > 0)
+    s_draw_geometry const *geometry = (s_draw_geometry const *)definition;
+    if (geometry->stream_count > 0)
     {
-      for (short i = 0; i < *(long const *)(definition + 0x38); ++i)
+      for (short i = 0; i < geometry->stream_count; ++i)
       {
-        s_stream_description const *stream = (s_stream_description const *)(*(byte *const *)(definition + 0x3c) + i * 32);
+        s_stream_description const *stream = (s_stream_description const *)((byte const *)geometry->streams + i * 32);
         mask &= ~stream_register_mask(g_vertex_stream_descriptor_table[stream->format]);
         vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, stream->buffer, stream->stride, stream->offset, g_vertex_stream_descriptor_table[stream->format]);
         ++count;
@@ -2950,26 +2956,27 @@ bool __stdcall bitmap_from_surface(D3DSurface *surface, byte *bitmap)
     *(short *)(bitmap + 4) = (short)description.Width;
     *(short *)(bitmap + 6) = (short)description.Height;
     bitmap[8] = 1;
-    *(short *)(bitmap + 0xa) = 0;
+    s_bitmap_element *image = (s_bitmap_element *)bitmap;
+    image->type = 0;
     bool linear;
     long format;
     bitmap_format_from_surface_format(description.Format, false, &format, &linear);
     if (format == NONE)
         return false;
-    *(short *)(bitmap + 0xc) = (short)format;
+    image->format = (short)format;
     if (!linear)
-        *(word *)(bitmap + 0xe) |= 1;
+        image->flags |= 1;
     else
-        *(word *)(bitmap + 0xe) |= 0x10;
+        image->flags |= 0x10;
     if ((short)format >= 14 && (short)format <= 16)
-        *(word *)(bitmap + 0xe) |= 2;
+        image->flags |= 2;
     if ((short)format == 18)
-        *(word *)(bitmap + 0xe) |= 4;
-    *(short *)(bitmap + 0x14) = 1;
+        image->flags |= 4;
+    image->mipmap_count = 1;
     D3DLOCKED_RECT locked;
     D3DSurface_LockRect(surface, &locked, NULL, D3DLOCK_NOOVERWRITE);
-    *(void **)(bitmap + 0x54) = locked.pBits;
-    *(long *)(bitmap + 0x34) = bitmap_count_bytes_all_levels((s_bitmap_element const *)bitmap);
+    image->base_address = locked.pBits;
+    image->level_sizes[0] = bitmap_count_bytes_all_levels(image);
     return result;
 }
 
@@ -3531,9 +3538,9 @@ void __stdcall visible_entry_begin_draw(short index, long mode, bool setup)
         byte *structure = (byte *)g_loaded_level_section;
         if (*(long *)(structure + 0x214) > 0)
         {
-            byte *state = *(byte **)(structure + 0x218);
+            s_water_plane_view const *state = *(s_water_plane_view const **)(structure + 0x218);
             water_set_ripple_matrices(state);
-            water_set_vertex_constants((real const *)state);
+            water_set_vertex_constants(state);
         }
     }
 }
@@ -4432,13 +4439,13 @@ again:
         texture_stage_bind_tag_bitmap(g_interface_draw_inputs.bitmap_tag, g_interface_draw_inputs.bitmap_index, stage, 0.0f);
         if (g_interface_draw_inputs.bitmap_tag != NONE)
         {
-            byte *definition = g_tag_instances[g_interface_draw_inputs.bitmap_tag & 0xffff].bytes;
-            long clamped = PIN(g_interface_draw_inputs.bitmap_index, 0, *(long *)(definition + 0x44) - 1);
+            s_bitmap_tag *definition = g_tag_instances[g_interface_draw_inputs.bitmap_tag & 0xffff].group;
+            long clamped = PIN(g_interface_draw_inputs.bitmap_index, 0, definition->bitmap_count - 1);
             if (clamped == g_interface_draw_inputs.bitmap_index)
             {
-                byte *bitmap = *(byte **)(definition + 0x48) + g_interface_draw_inputs.bitmap_index * 0x74;
-                *width = *(short *)(bitmap + 4);
-                *height = *(short *)(bitmap + 6);
+                s_bitmap_element *bitmap = definition->bitmaps + g_interface_draw_inputs.bitmap_index;
+                *width = bitmap->width;
+                *height = bitmap->height;
             }
         }
         break;
@@ -4515,7 +4522,8 @@ again:
 // @retail 0x18a90
 void shader_load_textures(byte *state, word const *descriptor)
 {
-    byte *binding = *(byte **)(*(byte **)(state + 0x20) + 0xc) + (*descriptor & 0x1ff) * 4;
+    s_render_reset_state *pass = (s_render_reset_state *)state;
+    byte *binding = *(byte **)(pass->records + 0xc) + (*descriptor & 0x1ff) * 4;
     for (long i = 0; i < (*descriptor >> 9); i++)
     {
         if (binding[0] != 0xff)
@@ -4525,19 +4533,19 @@ void shader_load_textures(byte *state, word const *descriptor)
             {
                 if (*(long *)(state + 0x320 + (signed char)binding[0] * 0x40) != NONE)
                 {
-                    byte *definition = g_tag_instances[*(long *)(state + 0x320 + (signed char)binding[0] * 0x40) & 0xffff].bytes;
-                    if ((real)*(long *)(definition + 0x44) > *(real *)(state + 0x338 + (signed char)binding[0] * 0x40))
+                    s_bitmap_tag *definition = g_tag_instances[*(long *)(state + 0x320 + (signed char)binding[0] * 0x40) & 0xffff].group;
+                    if ((real)definition->bitmap_count > *(real *)(state + 0x338 + (signed char)binding[0] * 0x40))
                     {
-                        byte *bitmap = *(byte **)(definition + 0x48) + floor_to_long_inline(*(real *)(state + 0x338 + (signed char)binding[0] * 0x40)) * 0x74;
-                        if (bitmap[0xe] & 0x10)
+                        s_bitmap_element *bitmap = definition->bitmaps + floor_to_long_inline(*(real *)(state + 0x338 + (signed char)binding[0] * 0x40));
+                        if (bitmap->low_flags & 0x10)
                         {
-                            *(long *)(state + 0x328 + (signed char)binding[0] * 0x40) = *(short *)(bitmap + 4);
-                            *(long *)(state + 0x32c + (signed char)binding[0] * 0x40) = *(short *)(bitmap + 6);
+                            *(long *)(state + 0x328 + (signed char)binding[0] * 0x40) = bitmap->width;
+                            *(long *)(state + 0x32c + (signed char)binding[0] * 0x40) = bitmap->height;
                         }
                     }
                 }
             }
-            *(dword *)(state + 0x1420) |= 1 << binding[2];
+            pass->texture_stage_mask |= 1 << binding[2];
         }
         else if (binding[1])
         {
@@ -4572,7 +4580,7 @@ void shader_load_textures(byte *state, word const *descriptor)
                         long maximum = width > height ? width : height;
                         *(real *)(state + 0x1334 + binding[2] * 0x40) = (real)log((double)maximum) * 0.6931471824645996f;
                     }
-                    *(dword *)(state + 0x1420) |= 1 << binding[2];
+                    pass->texture_stage_mask |= 1 << binding[2];
                 }
                 else
                     *(long *)(state + 0x1320 + binding[2] * 0x40) = render_globals_get()->default_bitmap.tag_index;
@@ -4636,10 +4644,10 @@ struct s_shader_pass_lookup
     byte *definition;
     byte *shader;
     long pass;
-    byte *pass_entry;
+    s_shader_pass_entry *pass_entry;
     byte *pass_definition;
     byte *records;
-    byte *record;
+    s_shader_pass_program_view *record;
     long program;
 };
 
@@ -4656,31 +4664,31 @@ bool __stdcall shader_draw_to_target(long tag, long stage, long wanted_pass, lon
         s_shader_pass_lookup lookup;
         lookup.definition = g_tag_instances[tag & 0xffff].bytes;
         lookup.shader = g_tag_instances[*(long *)(lookup.definition + 4) & 0xffff].bytes;
-        byte *tables = *(byte **)(lookup.shader + 0x5c);
+        s_shader_pass_tables *tables = *(s_shader_pass_tables **)(lookup.shader + 0x5c);
         // Clamping index 0 to the last entry gives -1 for an empty table, so the lookup is skipped.
         long entry_index = 0;
-        if (entry_index > *(long *)tables - 1)
-            entry_index = *(long *)tables - 1;
+        if (entry_index > tables->group_count - 1)
+            entry_index = tables->group_count - 1;
         if (entry_index == 0)
         {
-            byte *entry = *(byte **)(tables + 4);
-            if (*(dword *)(entry + 2) & (1 << stage))
+            s_shader_stage_group *entry = tables->groups;
+            if (entry->stage_mask & (1 << stage))
             {
-                word *passes = (word *)*(byte **)(tables + 0xc) + (*(word *)entry & 0x1ff) + stage;
+                word *passes = tables->stage_ranges + (entry->stage_range & 0x1ff) + stage;
                 for (lookup.pass = 0; lookup.pass < (*passes >> 9); ++lookup.pass)
                 {
                     if (wanted_pass == NONE || wanted_pass == lookup.pass)
                     {
-                        lookup.pass_entry = *(byte **)(tables + 0x14) + ((*passes & 0x1ff) + lookup.pass) * 10;
-                        lookup.pass_definition = g_tag_instances[*(long *)(lookup.pass_entry + 4) & 0xffff].bytes;
+                        lookup.pass_entry = (s_shader_pass_entry *)((byte *)tables->passes + ((*passes & 0x1ff) + lookup.pass) * 10);
+                        lookup.pass_definition = g_tag_instances[lookup.pass_entry->pass_tag & 0xffff].bytes;
                         lookup.records = *(byte **)(lookup.pass_definition + 0x20);
-                        lookup.record = *(byte **)(lookup.records + 4) + variant * 0x132;
-                        if (*(long *)(lookup.record + 0x100) != NONE)
+                        lookup.record = (s_shader_pass_program_view *)(*(byte **)(lookup.records + 4) + variant * 0x132);
+                        if (lookup.record->program != NONE)
                         {
                             g_render_shader_state_dirty = true;
                             shader_state_reset((s_render_reset_state *)g_reset_storage.data);
                             shader_pass_set(tag, 0, stage, lookup.pass, variant, 0.0f);
-                            lookup.program = *(long *)(lookup.record + 0x100);
+                            lookup.program = lookup.record->program;
                             vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, lookup.program, 0);
                             vertex_shader_apply(g_shader_storage.binding_cache);
                             texture_stages_apply();
@@ -4790,9 +4798,9 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
     if (tag == NONE) return;
     bool visible = g_render_view_storage.camera.left < g_render_view_storage.camera.right && g_render_view_storage.camera.top < g_render_view_storage.camera.bottom;
     if (!visible || g_render_main_target_index) return;
-    byte const *definition = g_tag_instances[tag & 0xffff].bytes;
+    s_screen_effect_definition_view const *definition = (s_screen_effect_definition_view const *)g_tag_instances[tag & 0xffff].bytes;
     long width = g_render_view_storage.camera.right - g_render_view_storage.camera.left, height = g_render_view_storage.camera.bottom - g_render_view_storage.camera.top;
-    long material = *(long const *)(definition + 0x44);
+    long material = definition->material_tag;
     s_tag_instance const *instance = &g_tag_instances[(short)material];
     dword group = *(dword const *)instance->group_and_index;
     byte const *parameters;
@@ -4818,10 +4826,10 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
     viewport.y0 = (real)g_render_view_storage.camera.top;
     viewport.x1 = (real)g_render_view_storage.camera.right;
     viewport.y1 = (real)g_render_view_storage.camera.bottom;
-    for (long record_index = 0; record_index < *(long const *)(definition + 0x88); ++record_index)
+    for (long record_index = 0; record_index < definition->pass_count; ++record_index)
     {
-        byte const *record = *(byte **)(definition + 0x8c) + record_index * 0xac;
-        short pass_word = *(short const *)(record + 8);
+        s_screen_effect_pass const *record = (s_screen_effect_pass const *)((byte const *)definition->passes + record_index * 0xac);
+        short pass_word = record->pass_index;
         long pass = record_index;
         if (pass_word != NONE) pass = pass_word;
         long variant;
@@ -4835,7 +4843,7 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
         bool valid = PIN(pass, 0, pass_count - 1) == pass && variant != NONE;
         if (!valid) continue;
         long target;
-        word resolution = *(word const *)(record + 0x60);
+        word resolution = record->resolution;
         switch (resolution)
         {
         case 0: target = 0; break;
@@ -4844,11 +4852,11 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
         case 3: target = 1; render_target_set_size(target, width / 4, height / 4); break;
         default: __assume(0);
         }
-        if (!shader_draw_to_target(*(long const *)(definition + 0x44), 15, pass, variant, target, false)) continue;
+        if (!shader_draw_to_target(definition->material_tag, 15, pass, variant, target, false)) continue;
         s_filter_coordinates const *coordinates = NULL;
-        long coordinates_count = *(long const *)(record + 0x58);
+        long coordinates_count = record->coordinate_count;
         if (coordinates_count > 0)
-            coordinates = *(s_filter_coordinates **)(record + 0x5c);
+            coordinates = record->coordinates;
         long row = 0;
         while (row < rows - 1)
         {
@@ -4864,7 +4872,7 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
                     while (attribute < 4)
                     {
                         real value[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-                        switch (((word const *)(record + 0x50))[attribute])
+                        switch (record->coordinate_modes[attribute])
                         {
                         case 0: value[0] = vertex[2]; value[1] = vertex[3]; break;
                         case 1: value[0] = (vertex[0] - viewport.x0) / (viewport.x1 - viewport.x0);
@@ -4892,7 +4900,7 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
                         ++attribute;
                     }
                     point2f point;
-                    switch (*(word const *)(record + 0x60))
+                    switch (record->resolution)
                     {
                     case 0: point = *(point2f const *)vertex; break;
                     case 1:
@@ -4917,9 +4925,9 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
             D3DDevice_End();
             ++row;
         }
-        for (long filter = 0; filter < *(long const *)(record + 0xa4); ++filter)
+        for (long filter = 0; filter < record->filter_count; ++filter)
         {
-            byte const *entry = *(byte **)(record + 0xa8) + filter * 0x5c;
+            s_screen_effect_filter const *entry = (s_screen_effect_filter const *)((byte const *)record->filters + filter * 0x5c);
             long result = target;
             long output, alternate;
             if (filter == 0)
@@ -4932,14 +4940,14 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
                 output = 27;
                 alternate = g_screen_effect_filter_targets[0] == 25 ? 26 : 25;
             }
-            if (!(*(word const *)entry & 1) || weights[0] != 0.0f)
+            if (!(entry->flags & 1) || weights[0] != 0.0f)
             {
-                if (!(*(word const *)entry & 2) || weights[1] != 0.0f)
+                if (!(entry->flags & 2) || weights[1] != 0.0f)
                 {
                     long target_width = 0, target_height = 0;
                     render_target_get_size(target, &target_width, &target_height);
-                    long scaled_width = (long)(*(real const *)(entry + 0x58) * (real)target_width > 64.0f ? *(real const *)(entry + 0x58) * (real)target_width : 64.0f);
-                    long scaled_height = (long)(*(real const *)(entry + 0x58) * (real)target_height > 64.0f ? *(real const *)(entry + 0x58) * (real)target_height : 64.0f);
+                    long scaled_width = (long)(entry->target_scale * (real)target_width > 64.0f ? entry->target_scale * (real)target_width : 64.0f);
+                    long scaled_height = (long)(entry->target_scale * (real)target_height > 64.0f ? entry->target_scale * (real)target_height : 64.0f);
                     if (scaled_width * scaled_height > 76800)
                     {
                         real scale = sqrtf(76800.0f / (target_width * target_height));
@@ -4954,13 +4962,13 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
                     }
                     render_target_set_size(output, scaled_width, scaled_height);
                     render_target_set_size(alternate, scaled_width, scaled_height);
-                    if (*(word const *)entry & 4)
-                        result = render_filter_radial_blur((long)*(real const *)(entry + 0x44), target,
-                            *(real const *)(entry + 0x48), *(real const *)(entry + 0x50),
-                            *(real const *)(entry + 0x54), output, alternate,
+                    if (entry->flags & 4)
+                        result = render_filter_radial_blur((long)entry->passes, target,
+                            entry->radius, entry->radial_low,
+                            entry->radial_high, output, alternate,
                             NONE, true, false, 0.0f);
-                    else result = render_filter_blur(target, *(real const *)(entry + 0x44),
-                        *(real const *)(entry + 0x48), *(real const *)(entry + 0x4c),
+                    else result = render_filter_blur(target, entry->passes,
+                        entry->distortion, entry->falloff,
                         output, alternate, NONE, 1, 0, 0.0f, 0.0f);
                 }
             }
@@ -4985,13 +4993,13 @@ struct s_shader_variant_lookup
     s_tag_instance const *instance;
     byte const *parameters;
     byte *definition;
-    byte *tables;
-    byte *entry;
-    byte *pass;
+    s_shader_pass_tables *tables;
+    s_shader_stage_group *entry;
+    s_shader_pass_entry *pass;
     word *range;
     byte *pass_definition;
     byte *records;
-    byte *record;
+    s_shader_pass_program_view *record;
     long program;
 };
 
@@ -5008,14 +5016,14 @@ void material_pass_select(long tag, long first, long third, long second, long fo
         lookup.parameters = (byte const *)particle_get_tag_interface(tag)->shader_reference();
     else lookup.parameters = *(byte **)(g_tag_instances[tag & 0xffff].bytes + 0x24);
     lookup.definition = g_tag_instances[*(long const *)lookup.parameters & 0xffff].bytes;
-    lookup.tables = *(byte **)(lookup.definition + 0x5c);
-    lookup.entry = *(byte **)(lookup.tables + 4) + first * 10;
-    lookup.range = (word *)*(byte **)(lookup.tables + 0xc) + ((*(word *)lookup.entry & 0x1ff) + second);
-    lookup.pass = *(byte **)(lookup.tables + 0x14) + ((*lookup.range & 0x1ff) + fourth) * 10;
-    lookup.pass_definition = g_tag_instances[*(long *)(lookup.pass + 4) & 0xffff].bytes;
+    lookup.tables = *(s_shader_pass_tables **)(lookup.definition + 0x5c);
+    lookup.entry = (s_shader_stage_group *)((byte *)lookup.tables->groups + first * 10);
+    lookup.range = lookup.tables->stage_ranges + ((lookup.entry->stage_range & 0x1ff) + second);
+    lookup.pass = (s_shader_pass_entry *)((byte *)lookup.tables->passes + ((*lookup.range & 0x1ff) + fourth) * 10);
+    lookup.pass_definition = g_tag_instances[lookup.pass->pass_tag & 0xffff].bytes;
     lookup.records = *(byte **)(lookup.pass_definition + 0x20);
-    lookup.record = *(byte **)(lookup.records + 4) + third * 0x132;
-    lookup.program = *(long *)(lookup.record + 0x100);
+    lookup.record = (s_shader_pass_program_view *)(*(byte **)(lookup.records + 4) + third * 0x132);
+    lookup.program = lookup.record->program;
     shader_pass_set(selected, first, second, fourth, third, 640.0f);
     vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, lookup.program, 0);
 }
@@ -5044,88 +5052,16 @@ struct s_placement_block_contents
 {
     long count;
     s_placement_instance const *vertices;
-    byte unknown08[0x58 - 8];
+    byte unknown08[0x18 - 8];
+    s_stream_description flat_stream;
+    byte unknown2c[0x58 - 0x2c];
     s_stream_description stream;
 };
 
+CHECK_OFFSET(s_placement_block_contents, flat_stream, 0x18);
 CHECK_OFFSET(s_placement_block_contents, stream, 0x58);
 
-struct s_placement_block
-{
-    s_geometry_block_info block;
-    long count;
-    s_placement_block_contents const *geometry;
-};
-
-struct s_placement_batch
-{
-    signed char model;
-    byte unknown01[5];
-    short page;
-    short first;
-    short count;
-    byte unknown0c[12];
-};
-
-struct s_placement_table_view
-{
-    byte unknown00[0x10];
-    long page_count;
-    s_placement_block *pages;
-    long placement_count;
-    s_placement_batch const *placements;
-};
-
 CHECK_SIZE(s_placement_instance, 24);
-CHECK_SIZE(s_placement_block, 0x2c);
-CHECK_SIZE(s_placement_batch, 24);
-
-struct s_placement_index_range
-{
-    dword unknown00;
-    word first;
-    word count;
-};
-
-struct s_placement_variant
-{
-    byte unknown00[8];
-    byte flags;
-    byte unknown09;
-    byte variant;
-    byte unknown0b;
-    real_bounds size;
-    byte unknown14[0x14];
-};
-
-struct s_placement_kind
-{
-    byte unknown00[0xc];
-    long count;
-    s_placement_variant const *settings;
-};
-
-struct s_placement_definition
-{
-    byte unknown00[8];
-    real fade_start;
-    real fade_scale;
-    long group_count;
-    s_placement_kind const *groups;
-    long draw_count;
-    s_placement_index_range const *draws;
-    byte unknown20[8];
-    long index_count;
-    word const *indices;
-    long stream_count;
-    s_stream_description const *streams;
-    s_geometry_block_info block;
-};
-
-CHECK_SIZE(s_placement_index_range, 8);
-CHECK_SIZE(s_placement_variant, 40);
-CHECK_SIZE(s_placement_kind, 20);
-CHECK_SIZE(s_placement_definition, 0x5c);
 
 struct s_placement_definition_lookup
 {
@@ -5141,24 +5077,6 @@ struct s_structure_placements_view
 };
 
 CHECK_OFFSET(s_structure_placements_view, tables, 0x238);
-
-struct s_shader_pass_program_view
-{
-    byte unknown00[0x100];
-    long program;
-};
-
-struct s_sorted_draw_record_view
-{
-    byte unknown00[4];
-    byte variant;
-    byte unknown05[3];
-    word format;
-    byte unknown0a[6];
-    s_shader_pass_program_view const *pass;
-};
-
-CHECK_OFFSET(s_sorted_draw_record_view, pass, 0x10);
 
 // Draws placed models one by one. Each placement gives the position, rotation, size and color. Distance
 // determines the fade. The handle holds the visible cell in the low 8 bits, the batch in the next 22 and the
@@ -5271,6 +5189,7 @@ void __stdcall placement_draw_models(long tag, long context, long first, long se
 void __stdcall placement_draw_quads(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
 {
+    s_sorted_draw_record_view const *binding = (s_sorted_draw_record_view const *)material;
     if (!(g_placement_quads_sizes_initialized & 1))
     {
         g_placement_quads_sizes_initialized |= 1;
@@ -5285,13 +5204,13 @@ void __stdcall placement_draw_quads(long tag, long context, long first, long sec
         g_placement_quad_small_middle_size = 32.0f;
         g_placement_quad_small_maximum_size = 64.0f;
     }
-    byte *table = *(byte **)((byte *)g_loaded_level_section + 0x238);
-    byte *record = *(byte **)(table + 0x1c) + ((handle >> 8) & 0x3fffff) * 24;
-    byte *block = *(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c;
-    if (geometry_cache_block_acquire((s_geometry_block_info *)block, 3))
+    s_placement_table_view const *table = ((s_structure_placements_view const *)g_loaded_level_section)->tables;
+    s_placement_batch const *record = (s_placement_batch const *)((byte const *)table->placements + ((handle >> 8) & 0x3fffff) * 24);
+    s_placement_block *block = (s_placement_block *)((byte *)table->pages + record->page * 0x2c);
+    if (geometry_cache_block_acquire(&block->block, 3))
     {
-        byte *geometry = *(byte **)(block + 0x28) + 0x58;
-        if (*(long *)(geometry + 0x10))
+        s_stream_description const *geometry = &block->geometry->stream;
+        if (geometry->buffer)
         {
             shader_inputs_set_context(0);
             vertex_compression_set_constants(0, 0);
@@ -5302,14 +5221,14 @@ void __stdcall placement_draw_quads(long tag, long context, long first, long sec
             constants[3] = 1.0f;
             D3DDevice_SetVertexShaderConstantFast(-43, constants, 1);
             vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
-                *(long *)(*(byte **)(material + 0x10) + 0x100), *(word *)(material + 8));
-            vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(geometry + 0x10),
-                geometry[1], *(long *)(geometry + 8), g_vertex_stream_descriptor_table[geometry[0]]);
+                binding->pass->program, binding->format);
+            vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, geometry->buffer,
+                geometry->stride, geometry->offset, g_vertex_stream_descriptor_table[geometry->format]);
             vertex_shader_apply(g_shader_storage.binding_cache);
-            shader_pass_set(tag, first, second, third, material[4], 10000.0f);
+            shader_pass_set(tag, first, second, third, binding->variant, 10000.0f);
             texture_stages_apply();
             D3DDevice_SetRenderState(D3DRS_ZBIAS, 1);
-            D3DDevice_DrawVertices(D3DPT_QUADLIST, *(word *)(record + 0xc), *(word *)(record + 0xe));
+            D3DDevice_DrawVertices(D3DPT_QUADLIST, record->first_vertex, record->vertex_count);
             D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
         }
     }
@@ -5336,6 +5255,7 @@ void __stdcall placement_draw_type_five_quads(long tag, long context, long first
 void __stdcall placement_draw_flat_shapes(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
 {
+    s_sorted_draw_record_view const *binding = (s_sorted_draw_record_view const *)material;
     if (!(g_placement_flat_shapes_sizes_initialized & 1))
     {
         g_placement_flat_shapes_sizes_initialized |= 1;
@@ -5350,18 +5270,18 @@ void __stdcall placement_draw_flat_shapes(long tag, long context, long first, lo
         g_placement_flat_small_middle_size = 32.0f;
         g_placement_flat_small_maximum_size = 64.0f;
     }
-    byte *table = placement_table_get();
-    byte *record = *(byte **)(table + 0x1c) + ((handle >> 8) & 0x3fffff) * 24;
-    byte *block = *(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c;
-    s_tag_reference const *entry = g_scenario->references + (signed char)record[0];
+    s_placement_table_view const *table = (s_placement_table_view const *)placement_table_get();
+    s_placement_batch const *record = (s_placement_batch const *)((byte const *)table->placements + ((handle >> 8) & 0x3fffff) * 24);
+    s_placement_block *block = (s_placement_block *)((byte *)table->pages + record->page * 0x2c);
+    s_tag_reference const *entry = g_scenario->references + record->model;
     s_tag_reference const *const &reference = entry;
-    byte *definition = g_tag_instances[reference->tag_index & 0xffff].bytes;
-    byte *const &definition_ref = definition;
-    byte *part = *(byte **)(definition_ref + 0x14) + record[1] * 20;
-    if (geometry_cache_block_acquire((s_geometry_block_info *)block, 3))
+    s_placement_definition const *definition = (s_placement_definition const *)g_tag_instances[reference->tag_index & 0xffff].bytes;
+    s_placement_definition const *const &definition_ref = definition;
+    s_placement_kind const *part = (s_placement_kind const *)((byte const *)definition_ref->groups + record->group_index * 20);
+    if (geometry_cache_block_acquire(&block->block, 3))
     {
-        byte *geometry = *(byte **)(block + 0x28);
-        if (*(long *)(geometry + 0x28))
+        s_placement_block_contents const *geometry = block->geometry;
+        if (geometry->flat_stream.buffer)
         {
             real constants[4];
             constants[0] = g_placement_fade_scale_table[handle >> 30];
@@ -5372,17 +5292,17 @@ void __stdcall placement_draw_flat_shapes(long tag, long context, long first, lo
             D3DDevice_SetVertexShaderConstantFast(-43, constants, 1);
             vertex_compression_set_constants(0, 0);
             vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
-                *(long *)(*(byte **)(material + 0x10) + 0x100), 0);
-            vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(geometry + 0x28),
-                geometry[0x19], *(long *)(geometry + 0x20), g_vertex_stream_descriptor_table[geometry[0x18]]);
+                binding->pass->program, 0);
+            vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, geometry->flat_stream.buffer,
+                geometry->flat_stream.stride, geometry->flat_stream.offset, g_vertex_stream_descriptor_table[geometry->flat_stream.format]);
             vertex_shader_apply(g_shader_storage.binding_cache);
-            shader_pass_set(tag, first, second, third, material[4], 10000.0f);
+            shader_pass_set(tag, first, second, third, binding->variant, 10000.0f);
             texture_stages_apply();
             D3DDevice_SetRenderState(D3DRS_ZBIAS, 1);
-            if (part[4] == 1)
-                D3DDevice_DrawVertices(D3DPT_QUADLIST, *(word *)(record + 0xc), *(word *)(record + 0xe));
-            else if (part[4] == 2)
-                D3DDevice_DrawVertices(D3DPT_TRIANGLELIST, *(word *)(record + 0xc), *(word *)(record + 0xe));
+            if (part->type == 1)
+                D3DDevice_DrawVertices(D3DPT_QUADLIST, record->first_vertex, record->vertex_count);
+            else if (part->type == 2)
+                D3DDevice_DrawVertices(D3DPT_TRIANGLELIST, record->first_vertex, record->vertex_count);
             D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
         }
     }
@@ -5450,16 +5370,16 @@ void __stdcall interface_quad_set_material(void *material)
     transform[18] = 0.0f;
     transform[19] = 1.0f;
     real constants[24];
-    constants[0] = source->unknown48[0];
-    constants[1] = source->unknown48[1];
-    constants[2] = source->unknown48[2];
-    constants[3] = source->unknown48[3];
+    constants[0] = source->vertex_constants[0];
+    constants[1] = source->vertex_constants[1];
+    constants[2] = source->vertex_constants[2];
+    constants[3] = source->vertex_constants[3];
     constants[4] = ((byte *)source)[8] ? 1.0f : 0.0f;
-    constants[5] = source->unknown08[0] ? 0.0f : 1.0f;
-    constants[6] = source->unknown08[1] ? 1.0f : 0.0f;
-    constants[7] = source->unknown08[1] ? 0.0f : 1.0f;
-    constants[8] = source->unknown08[2] ? 1.0f : 0.0f;
-    constants[9] = source->unknown08[2] ? 0.0f : 1.0f;
+    constants[5] = source->stage_flags[0] ? 0.0f : 1.0f;
+    constants[6] = source->stage_flags[1] ? 1.0f : 0.0f;
+    constants[7] = source->stage_flags[1] ? 0.0f : 1.0f;
+    constants[8] = source->stage_flags[2] ? 1.0f : 0.0f;
+    constants[9] = source->stage_flags[2] ? 0.0f : 1.0f;
     {
         real *coordinates = source->coordinates[0];
         constants[10] = coordinates ? coordinates[0] : 0.0f;
@@ -5477,10 +5397,10 @@ void __stdcall interface_quad_set_material(void *material)
     }
     constants[16] = source->shader_scale_x;
     constants[17] = source->shader_scale_y;
-    constants[18] = source->unknown30[0];
-    constants[19] = source->unknown30[1];
-    constants[20] = source->unknown30[2];
-    constants[21] = source->unknown30[3];
+    constants[18] = source->extra_constants[0];
+    constants[19] = source->extra_constants[1];
+    constants[20] = source->extra_constants[2];
+    constants[21] = source->extra_constants[3];
     constants[22] = 0.0f;
     constants[23] = 0.0f;
     D3DDevice_SetVertexShaderConstant(81, transform, 5);
@@ -5695,18 +5615,18 @@ void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
                     byte *shader = g_tag_instances[material->shader_tag_index & 0xffff].bytes;
                     byte *shader_definition = g_tag_instances[*(long *)(shader + 4) & 0xffff].bytes;
                     byte *tables = *(byte **)(shader_definition + 0x5c);
-                    byte *stage = *(byte **)(tables + 4);
-                    if (!(*(dword *)(stage + 2) & 0x8000)) continue;
-                    word *passes = (word *)(*(byte **)(tables + 0xc) + (*(word *)stage & 0x1ff) * 2 + 0x1e);
+                    s_shader_stage_group *stage = *(s_shader_stage_group **)(tables + 4);
+                    if (!(stage->stage_mask & 0x8000)) continue;
+                    word *passes = (word *)(*(byte **)(tables + 0xc) + (stage->stage_range & 0x1ff) * 2 + 0x1e);
                     for (long pass = 0; pass < (*passes >> 9); ++pass)
                     {
                         bool prepared = false;
                         if (geometry_part_skips_lightmap(part->type))
                         {
-                            byte *entry = *(byte **)(tables + 0x14) + ((*passes & 0x1ff) + pass) * 10;
-                            byte *pass_definition = g_tag_instances[*(long *)(entry + 4) & 0xffff].bytes;
-                            byte *program = *(byte **)(*(byte **)(pass_definition + 0x20) + 4);
-                            prepared = geometry_part_set_vertex_shader(*(long *)(program + 0x100), section + 4, (word const *)part,
+                            s_shader_pass_entry *entry = (s_shader_pass_entry *)(*(byte **)(tables + 0x14) + ((*passes & 0x1ff) + pass) * 10);
+                            byte *pass_definition = g_tag_instances[entry->pass_tag & 0xffff].bytes;
+                            s_shader_pass_program_view *variant = *(s_shader_pass_program_view **)(*(byte **)(pass_definition + 0x20) + 4);
+                            prepared = geometry_part_set_vertex_shader(variant->program, section + 4, (word const *)part,
                                 geometry, 0, 0, 0);
                         }
                         if (prepared)
@@ -6316,26 +6236,26 @@ bool __stdcall weather_layer_draw(void *context)
         D3DDevice_SetVertexShaderConstantFast(-75 + layer++, constants, 1);
         ++strength;
     }
-    byte configuration[0x34];
+    s_weather_layer_ramp configuration;
     real gain = *(real *)(view + 0x14c) * *(real *)(view + 0x148);
     real red = *(real *)(view + 0xec) * gain;
     real green = *(real *)(view + 0xf0) * gain;
     real blue = *(real *)(view + 0xf4) * gain;
-    configuration[0] = true;
-    *(real *)(configuration + 4) = 0.0f;
-    *(real *)(configuration + 8) = clamp_callback(red, 0.0f, 1.0f);
-    *(real *)(configuration + 0xc) = 0.0f;
-    *(real *)(configuration + 0x10) = 0.0f;
-    *(real *)(configuration + 0x14) = clamp_callback(green, 0.0f, 1.0f);
-    *(real *)(configuration + 0x18) = 0.0f;
-    *(real *)(configuration + 0x1c) = 0.0f;
-    *(real *)(configuration + 0x20) = clamp_callback(blue, 0.0f, 1.0f);
-    *(real *)(configuration + 0x24) = 0.0f;
-    *(real *)(configuration + 0x28) = PIN(*(real *)(input + 0x98), 0.0f, 1.0f);
-    *(real *)(configuration + 0x2c) = PIN(*(real *)(input + 0x9c), 0.0f, 1.0f);
-    *(real *)(configuration + 0x30) = PIN(*(real *)(input + 0xa0), 0.0f, 1.0f);
+    configuration.alternate_inputs = true;
+    configuration.layer_colors[0].red = 0.0f;
+    configuration.layer_colors[0].green = clamp_callback(red, 0.0f, 1.0f);
+    configuration.layer_colors[0].blue = 0.0f;
+    configuration.layer_colors[1].red = 0.0f;
+    configuration.layer_colors[1].green = clamp_callback(green, 0.0f, 1.0f);
+    configuration.layer_colors[1].blue = 0.0f;
+    configuration.layer_colors[2].red = 0.0f;
+    configuration.layer_colors[2].green = clamp_callback(blue, 0.0f, 1.0f);
+    configuration.layer_colors[2].blue = 0.0f;
+    configuration.final_color.red = PIN(*(real *)(input + 0x98), 0.0f, 1.0f);
+    configuration.final_color.green = PIN(*(real *)(input + 0x9c), 0.0f, 1.0f);
+    configuration.final_color.blue = PIN(*(real *)(input + 0xa0), 0.0f, 1.0f);
     real depth;
-    if (depth_ramp_set_pixel_shader(configuration, *(real *)(input + 0x80), *(real *)(input + 0x84), 3,
+    if (depth_ramp_set_pixel_shader((byte const *)&configuration, *(real *)(input + 0x80), *(real *)(input + 0x84), 3,
         false, false, true, true, &depth))
     {
         real ratio = g_render_clip_distances.hi / (g_render_clip_distances.hi - g_render_clip_distances.lo);
@@ -6461,17 +6381,17 @@ PRIVATE __forceinline void draw_filter_entries()
 
         for (long i = 0; i < g_scenario->filter_count; ++i)
         {
-            byte *entry = g_scenario->filters + i * 0x24;
-            if (*(long *)(entry + 0x14) != NONE &&
-                (*(short *)(entry + 0x20) != NONE || *(short *)(entry + 0x22) != NONE))
+            s_scenario_screen_effect const *entry = (s_scenario_screen_effect const *)g_scenario->filters + i;
+            if (entry->effect_tag != NONE &&
+                (entry->interpolators[0] != NONE || entry->interpolators[1] != NONE))
             {
                 weights[0] = 0.0f; weights[1] = 0.0f; weights[2] = 0.0f; weights[3] = 0.0f;
-                if (*(short *)(entry + 0x20) != NONE)
-                    weights[0] = interpolator_evaluate_current(*(short *)(entry + 0x20));
-                if (*(short *)(entry + 0x22) != NONE)
-                    weights[1] = interpolator_evaluate_current(*(short *)(entry + 0x22));
+                if (entry->interpolators[0] != NONE)
+                    weights[0] = interpolator_evaluate_current(entry->interpolators[0]);
+                if (entry->interpolators[1] != NONE)
+                    weights[1] = interpolator_evaluate_current(entry->interpolators[1]);
                 if (weights[0] != 0.0f || weights[1] != 0.0f)
-                    screen_effect_draw(*(long *)(entry + 0x14), weights, 2, 2, grid);
+                    screen_effect_draw(entry->effect_tag, weights, 2, 2, grid);
             }
         }
     }
@@ -6518,11 +6438,11 @@ PRIVATE inline real clamp_callback(real x, real low, real high)
 {
     return low > x ? low : x > high ? high : x;
 }
-PRIVATE __forceinline real callback_curve(byte const *curve, real time, real range)
+PRIVATE __forceinline real callback_curve(s_tag_data const *curve, real time, real range)
 {
-    if (!*(byte *const *)(curve + 4) || *(long const *)curve <= 0) return 0.0f;
+    if (!curve->address || curve->size <= 0) return 0.0f;
     real value = tag_function_evaluate_fraction(curve, time, range);
-    byte *data = *(byte **)(curve + 4);
+    byte *data = curve->address;
     if (!(data[1] & 0xf0))
     {
         real low = *(real *)(data + 4);
@@ -6539,8 +6459,8 @@ void __stdcall light_beam_draw(void *payload)
     s_sprite_strip_point points[256];
     s_light_beam_request *state = (s_light_beam_request *)payload;
     if (state->tag_index == NONE) return;
-    byte *definition = g_tag_instances[state->tag_index & 0xffff].bytes;
-    s_tag_array const *groups = (s_tag_array const *)(definition + 8);
+    s_light_beam_definition_view *definition = (s_light_beam_definition_view *)g_tag_instances[state->tag_index & 0xffff].bytes;
+    s_tag_array const *groups = &definition->groups;
     if (groups->count <= 0) return;
     real fade = 1.0f;
     vector3f direction;
@@ -6548,11 +6468,11 @@ void __stdcall light_beam_draw(void *payload)
     direction.j = g_render_view_storage.camera.position.y - state->position.y;
     direction.k = g_render_view_storage.camera.position.z - state->position.z;
     real distance = vector3f_normalize_get_length(&direction);
-    if (*(real *)(definition + 4) > *(real *)definition)
+    if (definition->fade_end > definition->fade_start)
     {
-        if (0.0f > ((*(real *)(definition + 4) - distance) / (*(real *)(definition + 4) - *(real *)definition))) fade = 0.0f;
-        else if (((*(real *)(definition + 4) - distance) / (*(real *)(definition + 4) - *(real *)definition)) > 1.0f) fade = 1.0f;
-        else fade = ((*(real *)(definition + 4) - distance) / (*(real *)(definition + 4) - *(real *)definition));
+        if (0.0f > ((definition->fade_end - distance) / (definition->fade_end - definition->fade_start))) fade = 0.0f;
+        else if (((definition->fade_end - distance) / (definition->fade_end - definition->fade_start)) > 1.0f) fade = 1.0f;
+        else fade = ((definition->fade_end - distance) / (definition->fade_end - definition->fade_start));
     }
     fade *= state->opacity;
     if (!(fade > 0.0f)) return;
@@ -6561,25 +6481,25 @@ void __stdcall light_beam_draw(void *payload)
     shader_state_reset((s_render_reset_state *)g_reset_storage.data);
     for (long group = 0; group < groups->count; ++group)
     {
-        byte *entry = (byte *)groups->address + group * 0x98;
-        if (*(long *)(entry + 0xc) > 0)
+        s_light_beam_group *entry = (s_light_beam_group *)((byte *)groups->address + group * 0x98);
+        if (entry->point_count > 0)
         {
-            bool filtered = (bool)((*(dword *)entry >> 3) & 1);
+            bool filtered = (bool)((entry->flags >> 3) & 1);
             real facing = fabsf(dot3f(&direction, &state->direction));
             real angle = clamp_callback(1.0f - facing, 0.0f, 1.0f);
-            real time = 1.0f - tag_function_evaluate_fraction(entry + 0x30, angle, 0.0f);
-            long count = *(long *)(entry + 0xc);
+            real time = 1.0f - tag_function_evaluate_fraction(&entry->angle_to_time, angle, 0.0f);
+            long count = entry->point_count;
             real strength = 0.0f, horizontal = 1.0f, vertical = 0.0f;
             real output[2] = {1.0f, 1.0f};
-            byte *positions = NULL;
+            s_light_beam_position *positions = NULL;
             real step = 1.0f / (real)(count - 1);
             real multiplier = 1.0f, start = 1.0f, inverse = 1.0f, offset = 0.0f;
-            s_tag_array const *samples = (s_tag_array const *)(entry + 0x60);
-            if (samples->count == count) positions = (byte *)samples->address;
-            if (*(dword *)(entry + 0x5c) & 1)
+            s_tag_array const *samples = &entry->positions;
+            if (samples->count == count) positions = (s_light_beam_position *)samples->address;
+            if (entry->spacing_flags & 1)
             {
-                real first = tag_function_evaluate((s_tag_data *)(entry + 0x18), 0.0f, time);
-                real second = tag_function_evaluate((s_tag_data *)(entry + 0x18), 1.0f, time);
+                real first = tag_function_evaluate(&entry->width, 0.0f, time);
+                real second = tag_function_evaluate(&entry->width, 1.0f, time);
                 if (second > first)
                 {
                     real minimum = second * (1.0f / 256.0f);
@@ -6599,27 +6519,27 @@ void __stdcall light_beam_draw(void *payload)
                 if (!(fabs(first - second) < 0.0001f)) inverse = 1.0f / (second - first);
                 offset = 0.0f - first * inverse;
             }
-            for (long i = 0; i < *(long *)(entry + 0xc); ++i)
+            for (long i = 0; i < entry->point_count; ++i)
             {
                 real position;
-                if (*(dword *)(entry + 0x5c) & 2) position = (real)i * step;
-                else if (*(dword *)(entry + 0x5c) & 1)
+                if (entry->spacing_flags & 2) position = (real)i * step;
+                else if (entry->spacing_flags & 1)
                 {
                     position = inverse * start + offset;
                     start *= multiplier;
                 }
                 else if (positions)
-                    position = (1.0f - time) * *(real *)(positions + i * 8) +
-                        *(real *)(positions + i * 8 + 4) * time;
+                    position = (1.0f - time) * positions[i].start +
+                        positions[i].end * time;
                 else position = 0.0f;
-                real length = state->scale * callback_curve(entry + 0x10, position, time);
-                real width = state->scale * callback_curve(entry + 0x18, position, time);
-                real opacity = callback_curve(entry + 0x20, position, time);
-                beam_get_facing_stretch(entry, (byte const *)state, i == 0, position, facing, &strength, &horizontal, &vertical, output);
-                real color_time = tag_function_evaluate_fraction(entry + 0x28, position, time);
+                real length = state->scale * callback_curve(&entry->length, position, time);
+                real width = state->scale * callback_curve(&entry->width, position, time);
+                real opacity = callback_curve(&entry->opacity, position, time);
+                beam_get_facing_stretch((byte const *)entry, (byte const *)state, i == 0, position, facing, &strength, &horizontal, &vertical, output);
+                real color_time = tag_function_evaluate_fraction(&entry->color, position, time);
                 color4f color;
-                if (*(byte **)(entry + 0x2c) && *(long *)(entry + 0x28) > 0)
-                    unpack_color3f(tag_function_get_packed_color((s_tag_data *)(entry + 0x28), color_time), (color3f *)&color.red);
+                if (entry->color.address && entry->color.size > 0)
+                    unpack_color3f(tag_function_get_packed_color(&entry->color, color_time), (color3f *)&color.red);
                 else *(color3f *)&color.red = *(color3f *)&g_color_argb_white->red;
                 real red = state->color.i * color.red;
                 color.red = clamp_callback(red, 0.0f, 1.0f);
@@ -6635,7 +6555,7 @@ void __stdcall light_beam_draw(void *payload)
                 points[i].half_height = width * output[1];
                 points[i].color = pack_color4f(&color);
             }
-            sprite_strip_draw(*(long *)(entry + 8), points, *(long *)(entry + 0xc), 0,
+            sprite_strip_draw(entry->sprite_tag, points, entry->point_count, 0,
                 horizontal, vertical, false, false, filtered);
         }
     }
@@ -6665,11 +6585,11 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
     byte const *source = (byte const *)request;
     if (g_frame_storage.mode != 0) return;
     interface_quad_set_render_states();
-    render_state_set_blend_mode(*(short const *)(source + 0x94));
+    render_state_set_blend_mode(quad->blend_mode);
     {
     short width = (short)(g_frame_storage.right - g_frame_storage.left);
     short height = (short)(g_frame_storage.bottom - g_frame_storage.top);
-    real *offset = *(real **)(source + 4);
+    real *offset = quad->offset;
     real x = offset ? offset[0] * 2.0f / width : 0.0f;
     real y = offset ? offset[1] * -2.0f / height : 0.0f;
     real inverse_x = 1.0f / width;
@@ -6691,15 +6611,15 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
     transform[13] = 0.0f;
     transform[14] = 0.0f;
     transform[15] = 1.0f;
-    transform[16] = *(real *)(source + 0x40);
-    transform[17] = *(real *)(source + 0x44);
+    transform[16] = quad->transform_scale_x;
+    transform[17] = quad->transform_scale_y;
     transform[18] = 0.0f;
     transform[19] = 1.0f;
     real constants[24];
-    constants[0] = *(real const *)(source + 0x48);
-    constants[1] = *(real const *)(source + 0x4c);
-    constants[2] = *(real const *)(source + 0x50);
-    constants[3] = *(real const *)(source + 0x54);
+    constants[0] = quad->vertex_constants[0];
+    constants[1] = quad->vertex_constants[1];
+    constants[2] = quad->vertex_constants[2];
+    constants[3] = quad->vertex_constants[3];
     constants[4] = source[8] ? 1.0f : 0.0f;
     constants[5] = source[8] ? 0.0f : 1.0f;
     constants[6] = source[9] ? 1.0f : 0.0f;
@@ -6707,26 +6627,26 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
     constants[8] = source[0xa] ? 1.0f : 0.0f;
     constants[9] = source[0xa] ? 0.0f : 1.0f;
     {
-        real const *coordinates = *(real const *const *)(source + 0x1c);
+        real const *coordinates = quad->coordinates[0];
         constants[10] = coordinates ? coordinates[0] : 0.0f;
         constants[11] = coordinates ? coordinates[1] : 0.0f;
     }
     {
-        real const *coordinates = *(real const *const *)(source + 0x20);
+        real const *coordinates = quad->coordinates[1];
         constants[12] = coordinates ? coordinates[0] : 0.0f;
         constants[13] = coordinates ? coordinates[1] : 0.0f;
     }
     {
-        real const *coordinates = *(real const *const *)(source + 0x24);
+        real const *coordinates = quad->coordinates[2];
         constants[14] = coordinates ? coordinates[0] : 0.0f;
         constants[15] = coordinates ? coordinates[1] : 0.0f;
     }
-    constants[16] = *(real const *)(source + 0x28);
-    constants[17] = *(real const *)(source + 0x2c);
-    constants[18] = *(real const *)(source + 0x30);
-    constants[19] = *(real const *)(source + 0x34);
-    constants[20] = *(real const *)(source + 0x38);
-    constants[21] = *(real const *)(source + 0x3c);
+    constants[16] = quad->shader_scale_x;
+    constants[17] = quad->shader_scale_y;
+    constants[18] = quad->extra_constants[0];
+    constants[19] = quad->extra_constants[1];
+    constants[20] = quad->extra_constants[2];
+    constants[21] = quad->extra_constants[3];
     constants[22] = 0.0f;
     constants[23] = 0.0f;
     D3DDevice_SetVertexShaderConstant(81, transform, 5);
@@ -6756,40 +6676,40 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
     vertex_shader_select_global_variant(0, 0, 14);
     select_immediate_descriptor(36);
     vertex_shader_apply(g_shader_storage.binding_cache);
-    byte const *record = *(byte const *const *)source;
+    s_quad_blend_constants const *record = quad->blend_constants;
     if (record)
     {
         device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
         device_state_write_cached(D3DRS_SRCBLEND, 0x8001);
         device_state_write_cached(D3DRS_DESTBLEND, 0x302);
-        device_state_write_cached(D3DRS_BLENDCOLOR, *(dword const *)(record + 0x14));
+        device_state_write_cached(D3DRS_BLENDCOLOR, record->blend_color);
         device_state_write_cached(D3DRS_BLENDOP, 0x8006);
         D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 4);
         memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
         g_render_pixel_shader_definition.PSTextureModes = 1;
         g_render_pixel_shader_definition.PSCombinerCount = 0x11104;
-        g_render_pixel_shader_definition.PSConstant0[0] = *(dword const *)record;
-        real scaled = *(real const *)(record + 0x18) * 8.0f;
+        g_render_pixel_shader_definition.PSConstant0[0] = record->colors[0];
+        real scaled = record->alpha_scale * 8.0f;
         real denominator = scaled > 1.0f ? scaled : 1.0f;
-        g_render_pixel_shader_definition.PSConstant1[0] = (*(dword const *)(record + 4) & 0xffffff) | pack_alpha(1.0f / denominator);
+        g_render_pixel_shader_definition.PSConstant1[0] = (record->colors[1] & 0xffffff) | pack_alpha(1.0f / denominator);
         g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x12081208;
         g_render_pixel_shader_definition.PSRGBInputs[0] = 0x1120e820;
         g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0x20c00;
         g_render_pixel_shader_definition.PSRGBOutputs[0] = 0x20c00;
-        g_render_pixel_shader_definition.PSConstant0[1] = *(dword const *)record;
-        g_render_pixel_shader_definition.PSConstant1[1] = *(dword const *)(record + 4);
+        g_render_pixel_shader_definition.PSConstant0[1] = record->colors[0];
+        g_render_pixel_shader_definition.PSConstant1[1] = record->colors[1];
         g_render_pixel_shader_definition.PSAlphaInputs[1] = 0x6c200000;
         g_render_pixel_shader_definition.PSAlphaOutputs[1] = 0xc0;
         g_render_pixel_shader_definition.PSRGBInputs[1] = 0x3c011c02;
         g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xc00;
-        g_render_pixel_shader_definition.PSConstant0[2] = *(dword const *)record;
-        g_render_pixel_shader_definition.PSConstant1[2] = *(dword const *)(record + 0xc);
+        g_render_pixel_shader_definition.PSConstant0[2] = record->colors[0];
+        g_render_pixel_shader_definition.PSConstant1[2] = record->colors[3];
         g_render_pixel_shader_definition.PSAlphaInputs[2] = 0x0820b220;
         g_render_pixel_shader_definition.PSAlphaOutputs[2] = 0xc00;
-        g_render_pixel_shader_definition.PSRGBInputs[2] = 0x0c201c00 | (record[0x10] ? 0xe2 : 2);
+        g_render_pixel_shader_definition.PSRGBInputs[2] = 0x0c201c00 | (record->alternate_input ? 0xe2 : 2);
         g_render_pixel_shader_definition.PSRGBOutputs[2] = 0xc00;
-        g_render_pixel_shader_definition.PSConstant0[3] = *(dword const *)(record + 8);
-        g_render_pixel_shader_definition.PSConstant1[3] = *(dword const *)(record + 0x14);
+        g_render_pixel_shader_definition.PSConstant0[3] = record->colors[2];
+        g_render_pixel_shader_definition.PSConstant1[3] = record->blend_color;
         g_render_pixel_shader_definition.PSAlphaInputs[3] = 0x12201120;
         g_render_pixel_shader_definition.PSAlphaOutputs[3] = 0x4c00;
         g_render_pixel_shader_definition.PSRGBInputs[3] = 0x0c200120;
@@ -6797,31 +6717,31 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
         g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x0c180000;
         g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
     }
-    else if (*(void const *const *)(source + 0xc))
+    else if (quad->bitmaps[0])
     {
         memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
-        g_render_pixel_shader_definition.PSTextureModes = (((*(void **)(source + 0x14) != 0) << 5) |
-            (*(void **)(source + 0x10) != 0)) << 5 | (*(void **)(source + 0xc) != 0);
+        g_render_pixel_shader_definition.PSTextureModes = (((quad->bitmaps[2] != 0) << 5) |
+            (quad->bitmaps[1] != 0)) << 5 | (quad->bitmaps[0] != 0);
         color4f colors[3];
-        color3f const *color0 = *(color3f const *const *)(source + 0x58);
+        color3f const *color0 = quad->colors[0].color;
         memcpy(&colors[0].red, color0 ? color0 : (color3f const *)g_color_rgb_white, sizeof(color3f));
-        color3f const *color1 = *(color3f const *const *)(source + 0x60);
+        color3f const *color1 = quad->colors[1].color;
         memcpy(&colors[1].red, color1 ? color1 : (color3f const *)g_color_rgb_white, sizeof(color3f));
-        color3f const *color2 = *(color3f const *const *)(source + 0x68);
+        color3f const *color2 = quad->colors[2].color;
         memcpy(&colors[2].red, color2 ? color2 : (color3f const *)g_color_rgb_white, sizeof(color3f));
-        real const *alpha0 = *(real const *const *)(source + 0x84);
+        real const *alpha0 = quad->alphas[0];
         colors[0].alpha = alpha0 ? *alpha0 : 1.0f;
-        real const *alpha1 = *(real const *const *)(source + 0x88);
+        real const *alpha1 = quad->alphas[1];
         colors[1].alpha = alpha1 ? *alpha1 : 1.0f;
-        real const *alpha2 = *(real const *const *)(source + 0x8c);
+        real const *alpha2 = quad->alphas[2];
         colors[2].alpha = alpha2 ? *alpha2 : 1.0f;
         g_render_pixel_shader_definition.PSConstant0[0] = pack_color4f(&colors[0]);
         g_render_pixel_shader_definition.PSConstant1[0] = pack_color4f(&colors[1]);
         g_render_pixel_shader_definition.PSConstant0[1] = pack_color4f(&colors[2]);
-        g_render_pixel_shader_definition.PSConstant0[4] = pack_color4f((color4f *)(source + 0x70));
-        g_render_pixel_shader_definition.PSConstant0[5] = pack_color4f((color4f *)(source + 0x70));
-        g_render_pixel_shader_definition.PSConstant0[6] = pack_color4f((color4f *)(source + 0x70));
-        g_render_pixel_shader_definition.PSConstant0[7] = pack_color4f((color4f *)(source + 0x70));
+        g_render_pixel_shader_definition.PSConstant0[4] = pack_color4f(&quad->constant_color);
+        g_render_pixel_shader_definition.PSConstant0[5] = pack_color4f(&quad->constant_color);
+        g_render_pixel_shader_definition.PSConstant0[6] = pack_color4f(&quad->constant_color);
+        g_render_pixel_shader_definition.PSConstant0[7] = pack_color4f(&quad->constant_color);
         g_render_pixel_shader_definition.PSRGBOutputs[0] = 0x89;
         g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0x89;
         g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8010902;
@@ -6831,9 +6751,9 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
         g_render_pixel_shader_definition.PSAlphaInputs[1] = 0x1a111814;
         g_render_pixel_shader_definition.PSAlphaOutputs[1] = 0xac;
         short count = 2;
-        if (*(void const *const *)(source + 0x10))
+        if (quad->bitmaps[1])
         {
-            switch (*(short const *)(source + 0x90))
+            switch (quad->second_stage_mode)
             {
             case 0:
                 g_render_pixel_shader_definition.PSRGBInputs[2] = 0xc200920;
@@ -6887,13 +6807,13 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
             }
             ++count;
         }
-        if (*(void const *const *)(source + 0x14))
+        if (quad->bitmaps[2])
         {
-            switch (*(short const *)(source + 0x92))
+            switch (quad->third_stage_mode)
             {
             case 0:
-                if (*(short const *)(source + 0x90) == 5)
-                    g_render_pixel_shader_definition.PSRGBInputs[count] = 0x0c010a00 | (source[0x80] ? 4 : 0x20);
+                if (quad->second_stage_mode == 5)
+                    g_render_pixel_shader_definition.PSRGBInputs[count] = 0x0c010a00 | (quad->alternate_input ? 4 : 0x20);
                 else
                     g_render_pixel_shader_definition.PSRGBInputs[count] = 0x0c200a20;
                 g_render_pixel_shader_definition.PSRGBOutputs[count] = 0xc00;
