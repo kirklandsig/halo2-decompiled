@@ -17,6 +17,15 @@ namespace D3D
 	dword volatile *WINAPI MakeRequestedSpace(dword fallback_size, dword requested_size);
 }
 
+enum
+{
+	_device_push_current = 0,
+	k_push_buffer_reserve_limit = 0x800
+};
+
+#define k_push_buffer_word_bytes 4
+#define k_push_buffer_request_overhead_bytes 0x208
+
 /* Never inlined, to match the original's code. */
 __declspec(noinline) bool push_buffer_reserve(dword **out, long count);
 
@@ -27,18 +36,18 @@ __declspec(noinline) bool push_buffer_reserve(dword **out, long count);
 bool push_buffer_reserve(dword **out, long count)
 {
 	bool result = true;
-	if (count < 0x800)
+	if (count < k_push_buffer_reserve_limit)
 	{
 		((D3D::CDevice *)D3D__pDevice)->LazySetStateVB(0);
-		dword *const *fields = (dword *const *)D3D__pDevice;
+		dword *const *push_pointers = (dword *const *)D3D__pDevice;
 		dword *push;
-		if (fields[0] + count + 1 < fields[1] + 0x80)
-			push = fields[0];
+		if (push_pointers[_device_push_current] + count + 1 < push_pointers[1] + 0x80)
+			push = push_pointers[_device_push_current];
 		else
 		{
 			dword fallback_size = D3D::CDevice::m_PushSegmentSize;
 			dword full_size = fallback_size;
-			dword requested_size = count * 4 + 0x208;
+			dword requested_size = count * k_push_buffer_word_bytes + k_push_buffer_request_overhead_bytes;
 			fallback_size >>= 1;
 			fallback_size = requested_size > fallback_size ? requested_size : fallback_size;
 			full_size = requested_size > full_size ? requested_size : full_size;

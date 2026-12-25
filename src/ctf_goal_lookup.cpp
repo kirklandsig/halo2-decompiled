@@ -3,31 +3,36 @@
 #include "globals.h"
 #include "ctf_goal_lookup.h"
 
-/* the base (0 to 8) that has the marker as its first or second goal, or 9 if there is none */
-static __forceinline long slot_find(long value)
+enum
 {
-	long i;
+	k_team_designator_count = 9
+};
 
-	for (i = 0; i < 9; i++)
+/* the base (0 to 8) that has the marker as its first or second goal, or 9 if there is none */
+static __forceinline long slot_find(long marker_index)
+{
+	long slot;
+
+	for (slot = 0; slot < k_team_designator_count; slot++)
 	{
-		if (g_ctf_objective_table->b[i] == value || g_ctf_objective_table->c[i] == value)
+		if (g_ctf_objective_table->b[slot] == marker_index || g_ctf_objective_table->c[slot] == marker_index)
 			break;
 	}
 
-	return i;
+	return slot;
 }
 
 /* the team that a base was given to, or -1 */
 static inline long slot_name(long slot)
 {
-	if (slot < 9)
+	if (slot < k_team_designator_count)
 		return (short)g_multiplayer_match_state->name.c[slot];
 	return NONE;
 }
 
 // Returns the team whose goal the marker is, or -1.
 // @retail 0x242b60
-long ctf_goal_get_team(long value)
+long ctf_goal_get_team(long marker_index)
 {
-	return slot_name(slot_find(value));
+	return slot_name(slot_find(marker_index));
 }

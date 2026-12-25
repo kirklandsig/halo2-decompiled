@@ -43,24 +43,33 @@
 void global_preferences_write_if_changed(void);
 long async_count_pending_tasks(void);
 
- // The PC version stores the dirty flag in the saved preferences.
+// The PC version stores the dirty flag in the saved preferences.
 #include "saved_preferences.h"
 
 #include "async.h"
+
+enum
+{
+	_main_exit_request_disc_demo = 0,
+	_main_map_caches_active = 2,
+	_main_map_texture_cache_only = 5,
+	_main_menu_reason_default = 0,
+	_memory_unit_hard_disk = 0
+};
 
 // The loop handles map and save requests before reading input. Even with the simulation
 // stopped, it sends network updates, clears controller rumble and updates the display and sound.
 // @retail 0x12b450
 void main_loop_run_frame(void)
 {
-	if (main_globals.exit_requests[0])
+	if (main_globals.exit_requests[_main_exit_request_disc_demo])
 	{
-		main_globals.exit_requests[0] = false;
+		main_globals.exit_requests[_main_exit_request_disc_demo] = false;
 		xbox_start_disc_demo_menu();
 	}
-	// An active map (2) and the unloaded state (5) can both persist between frames.
-	if (g_main_map_state != 2 && g_main_map_state != 5 && !g_main_map_change_pending)
-		main_menu_request(0);
+	// An active map and the unloaded state can both persist between frames.
+	if (g_main_map_state != _main_map_caches_active && g_main_map_state != _main_map_texture_cache_only && !g_main_map_change_pending)
+		main_menu_request(_main_menu_reason_default);
 	main_perform_pending_map_change();
 	if (main_globals.player_revert_pending)
 		main_start_player_revert();
@@ -83,10 +92,10 @@ void main_loop_run_frame(void)
 		main_perform_profile_save();
 	input_update_all();
 	input_apply_layouts();
-	if (g_saved_game_storage_globals.is_initialized && g_saved_game_storage_cache && (g_saved_game_storage_globals.refresh_flags & 1))
+	if (g_saved_game_storage_globals.is_initialized && g_saved_game_storage_cache && (g_saved_game_storage_globals.refresh_flags & k_saved_game_refresh_disk_flag))
 	{
-		saved_game_storage_list_files(0, (s_saved_game_directory_list *)((byte *)g_saved_game_storage_cache + 0xbef8));
-		g_saved_game_storage_globals.refresh_flags &= ~1;
+		saved_game_storage_list_files(_memory_unit_hard_disk, (s_saved_game_directory_list *)&((s_saved_game_storage_cache *)g_saved_game_storage_cache)->locations);
+		g_saved_game_storage_globals.refresh_flags &= ~k_saved_game_refresh_disk_flag;
 	}
 	if (global_preferences_globals.dirty)
 		global_preferences_write_if_changed();
@@ -104,10 +113,10 @@ void main_loop_run_frame(void)
 	{
 		real elapsed = 0.0f;
 		long ticks = 0;
-		real dt = main_time_advance_frame();
-		real seconds = g_main_loop_suspended ? 0.0f : dt;
+		real frame_seconds = main_time_advance_frame();
+		real seconds = g_main_loop_suspended ? 0.0f : frame_seconds;
 
-		window_manager_update(dt);
+		window_manager_update(frame_seconds);
 		bink_playback_poll_frame_and_skip(false);
 		if (g_network_subsystems_running)
 		{

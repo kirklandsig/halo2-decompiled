@@ -31,6 +31,93 @@
 #include "timed_effects.h"
 #include "frustum_projection.h"
 
+/* Widget animation types (s_ui_transition_state::type). */
+enum e_widget_animation_type
+{
+	_widget_animation_open = 0,
+	_widget_animation_return,
+	_widget_animation_close_back,
+	_widget_animation_close_forward,
+	_widget_animation_idle
+};
+
+/* Widget animation loop modes (s_ui_transition_state::loop_mode). */
+enum e_animation_loop_mode
+{
+	_animation_loop_stop = 0,
+	_animation_loop_repeat,
+	_animation_loop_reverse_once,
+	_animation_loop_reverse_repeat
+};
+
+/* Playback option flags for s_ui_transition_state::transition_options. */
+enum
+{
+	k_animation_opening_flag = 1 << 0,
+	k_animation_closing_flag = 1 << 1,
+	k_animation_paused_flag = 1 << 3
+};
+
+#define k_animation_closing_bit 1
+
+/* List skin item animation indices passed to c_ui_item_list::get_item_animation. */
+enum e_list_item_animation
+{
+	_list_item_animation_focused = 0,
+	_list_item_animation_focus_lost,
+	_list_item_animation_unfocused
+};
+
+/* Bitmap frames selected by focus position within a list. */
+enum e_list_item_focus_frame
+{
+	_list_item_frame_focused = 0,
+	_list_item_frame_before_focus,
+	_list_item_frame_after_focus
+};
+
+/* UI sound slots passed to ui_play_sound. */
+enum e_ui_sound
+{
+	_ui_sound_activate = 1
+};
+
+/* Indices into g_window_manager.debug_display_flags. */
+enum e_debug_display_flag
+{
+	_debug_display_widget_labels = 2
+};
+
+/* Text drawing flags (c_ui_text_base::draw_flags and c_ui_text_base::flags). */
+enum
+{
+	k_text_draw_wrap_lines_flag = 1 << 0,
+	k_widget_text_pulse_flag = 1 << 0,
+	k_widget_text_uppercase_flag = 1 << 1,
+	k_widget_text_no_shadow_flag = 1 << 2
+};
+
+/* Angular rate in radians per millisecond for pulsing text opacity. */
+#define k_widget_text_pulse_rate 0.003f
+
+/* Widget limits, string buffer capacities and typewriter defaults. */
+enum
+{
+	k_last_focusable_widget_type = 5,
+	k_window_channel_slot_count = 5,
+	k_main_menu_background_screen_id = 5,
+	k_maximum_widget_item_groups = 0x10,
+	k_focus_lost_empty_animation_ms = 1,
+	k_widget_text_buffer_length = 0x400,
+	k_widget_text_maximum_cursor = 0x3fe,
+	k_widget_text_maximum_tab_stops = 8,
+	k_screen_string_buffer_length = 0x100,
+	k_short_text_buffer_length = 0x20,
+	k_debug_label_buffer_length = 16,
+	k_default_typewriter_delay_ms = 50,
+	k_default_typewriter_cursor_character = 0xdb
+};
+
 static inline void text_draw_state_set_format(long style, long justification, long flags)
 {
 	g_text_draw_state.style = style;
@@ -39,41 +126,45 @@ static inline void text_draw_state_set_format(long style, long justification, lo
 }
 
 // Cuts the text at length before expanding substitutions and measures the result in screen coordinates.
-// ink_bounds receives the cursor rectangle. output runs from the projected top left corner of the text box
-// to the right and bottom edges of the measured text.
+// cursor_bounds receives the cursor rectangle. output runs from the projected top left corner of the text
+// box to the right and bottom edges of the measured text.
 // @retail 0x22d13d
 void widget_text_measure_prefix(c_ui_text_base *text, short_rectangle2d const *bounds,
 	real depth, short_rectangle2d const *screen, short length,
-	short_rectangle2d *ink_bounds, short_rectangle2d *output)
+	short_rectangle2d *cursor_bounds, short_rectangle2d *output)
 {
-	word buffer[0x400];
+	word buffer[k_widget_text_buffer_length];
 	word *string = text->widget_get_text_buffer();
 	if (string && *string)
-		unicode_string_copy(buffer, string, 0x400);
+	{
+		unicode_string_copy(buffer, string, k_widget_text_buffer_length);
+	}
 	else
+	{
 		buffer[0] = 0;
+	}
 	buffer[length] = 0;
-	parse_text_substitutions(buffer, 0x400);
+	parse_text_substitutions(buffer, k_widget_text_buffer_length);
 	text_set_font(text->font);
 	text_draw_state_set_format(text->style, text->justification, text->draw_flags);
-	point3f first, last;
-	first.x = (real)bounds->left;
-	first.y = (real)bounds->top;
-	first.z = depth;
-	last.x = (real)bounds->right;
-	last.y = (real)bounds->bottom;
-	last.z = depth;
+	point3f top_left, bottom_right;
+	top_left.x = (real)bounds->left;
+	top_left.y = (real)bounds->top;
+	top_left.z = depth;
+	bottom_right.x = (real)bounds->right;
+	bottom_right.y = (real)bounds->bottom;
+	bottom_right.z = depth;
 	long width = bounds->right - bounds->left;
-	ui_project_point(&first, screen);
-	ui_project_point(&last, screen);
+	ui_project_point(&top_left, screen);
+	ui_project_point(&bottom_right, screen);
 	short_rectangle2d projected, measured;
-	projected.top = (short)first.y;
-	long left = (long)first.x;
+	projected.top = (short)top_left.y;
+	long left = (long)top_left.x;
 	projected.left = (short)left;
-	projected.right = (short)last.x;
-	projected.bottom = (short)last.y;
-	text_measure_string(buffer, &projected, &measured, ink_bounds,
-		(last.x - first.x) * text->scale / (real)width);
+	projected.right = (short)bottom_right.x;
+	projected.bottom = (short)bottom_right.y;
+	text_measure_string(buffer, &projected, &measured, cursor_bounds,
+		(bottom_right.x - top_left.x) * text->scale / (real)width);
 	output->top = projected.top;
 	output->left = (short)left;
 	output->right = measured.right;
@@ -100,8 +191,8 @@ struct short_rect_pair
 
 struct s_display_setup
 {
-    byte flag;
-    short_rect_pair screen_rectangles;
+	byte flag;
+	short_rect_pair screen_rectangles;
 };
 
 // A new widget is visible and white, has no bounds, parent or children, and stands still.
@@ -133,7 +224,7 @@ c_ui_widget::c_ui_widget(long type, word user_flags)
 	memset(&animation, 0, sizeof(animation));
 	animation.type = NONE;
 	animation.direction = 1;
-	animation.loop_mode = 0;
+	animation.loop_mode = _animation_loop_stop;
 	set_animation(&animation);
 }
 
@@ -174,9 +265,9 @@ static inline real interpolate_linear(real a, real b, real t)
 	return (b - a) * t + a;
 }
 
-// Interpolates the offset and opacity between keyframes. At the end of a screen transition, option 1
-// starts the idle animation and option 2 queues the screen for removal. The same rules apply immediately
-// if there are no keyframes, the cycle time is zero or the start time is still in the future.
+// Interpolates the offset and opacity between keyframes. At the end of a screen transition, the opening
+// flag starts the idle animation and the closing flag queues the screen for removal. The same rules apply
+// immediately if there are no keyframes, the cycle time is zero or the start time is still in the future.
 // @retail 0x22e3cd
 void c_ui_widget::update(dword time)
 {
@@ -196,8 +287,9 @@ void c_ui_widget::update(dword time)
 		elapsed = time - animation.end_time;
 		dispose = false;
 
-		// Mode 0 holds the end frame, 1 wraps, 2 reverses at the last frame and stops at the first,
-		// and 3 reverses at both ends. The repeated tests of restart and jumps match the original's code.
+		// _animation_loop_reverse_once reverses at the last frame and stops at the first, and default
+		// (_animation_loop_reverse_repeat) reverses at both ends. The repeated tests of restart and jumps
+		// match the original's code.
 		while (time >= next_time)
 		{
 			short frame = animation.keyframe_index + animation.direction;
@@ -205,50 +297,64 @@ void c_ui_widget::update(dword time)
 			dispose = false;
 			if (frame < 0)
 			{
-				dispose = (playback_flags & 2) && type == 0;
+				dispose = (playback_flags & k_animation_closing_flag) && type == _ui_widget_screen;
 				if (dispose)
 				{
 					break;
 				}
-				restart = type == 0 && ((playback_flags & 1) || (playback_flags & 2));
+				restart = type == _ui_widget_screen &&
+					((playback_flags & k_animation_opening_flag) || (playback_flags & k_animation_closing_flag));
 				switch (animation.loop_mode)
 				{
-				case 0:
+				case _animation_loop_stop:
 					frame = animation.keyframe_index;
-					if (restart) goto finished_advancing;
+					if (restart)
+					{
+						goto finished_advancing;
+					}
 					goto commit_frame;
-				case 1:
+				case _animation_loop_repeat:
 					frame = animation.keyframe_count - 1;
-					if (restart) goto finished_advancing;
+					if (restart)
+					{
+						goto finished_advancing;
+					}
 					goto commit_frame;
-				case 2:
+				case _animation_loop_reverse_once:
 					frame = animation.keyframe_index;
-					if (restart) goto finished_advancing;
+					if (restart)
+					{
+						goto finished_advancing;
+					}
 					goto commit_frame;
 				default:
 					animation.direction = -animation.direction;
 					frame = animation.keyframe_index;
-					if (restart) goto finished_advancing;
+					if (restart)
+					{
+						goto finished_advancing;
+					}
 					goto commit_frame;
 				}
 			}
 			else if (frame == animation.keyframe_count)
 			{
-				dispose = (playback_flags & 2) && type == 0;
+				dispose = (playback_flags & k_animation_closing_flag) && type == _ui_widget_screen;
 				if (dispose)
 				{
 					break;
 				}
-				restart = type == 0 && ((playback_flags & 1) || (playback_flags & 2));
+				restart = type == _ui_widget_screen &&
+					((playback_flags & k_animation_opening_flag) || (playback_flags & k_animation_closing_flag));
 				switch (animation.loop_mode)
 				{
-				case 0:
+				case _animation_loop_stop:
 					frame = animation.keyframe_index;
 					break;
-				case 1:
+				case _animation_loop_repeat:
 					frame = 0;
 					break;
-				case 2:
+				case _animation_loop_reverse_once:
 					animation.direction = -animation.direction;
 					frame = animation.keyframe_index;
 					break;
@@ -263,8 +369,8 @@ void c_ui_widget::update(dword time)
 				break;
 			}
 		commit_frame:
-			// Option 8 skips this index change. Interpolation below can still wrap the index.
-			if (!(playback_flags & 8))
+			// Paused animations hold the keyframe index, though interpolation below can still wrap it.
+			if (!(playback_flags & k_animation_paused_flag))
 			{
 				animation.keyframe_index = frame;
 			}
@@ -284,14 +390,14 @@ void c_ui_widget::update(dword time)
 			{
 				switch (animation.loop_mode)
 				{
-				case 0:
+				case _animation_loop_stop:
 					next = animation.keyframe_index;
 					break;
-				case 1:
+				case _animation_loop_repeat:
 					animation.keyframe_index = animation.keyframe_count - 1;
 					next = animation.keyframe_index - 1;
 					break;
-				case 2:
+				case _animation_loop_reverse_once:
 					next = animation.keyframe_index;
 					break;
 				default:
@@ -304,14 +410,14 @@ void c_ui_widget::update(dword time)
 			{
 				switch (animation.loop_mode)
 				{
-				case 0:
+				case _animation_loop_stop:
 					next = animation.keyframe_index;
 					break;
-				case 1:
+				case _animation_loop_repeat:
 					animation.keyframe_index = 0;
 					next = 1;
 					break;
-				case 2:
+				case _animation_loop_reverse_once:
 					animation.direction = -animation.direction;
 					next = animation.keyframe_index + animation.direction;
 					break;
@@ -337,8 +443,9 @@ void c_ui_widget::update(dword time)
 	else
 	{
 		word playback_flags = animation.transition_options;
-		dispose = (playback_flags & 2) && type == 0;
-		restart = type == 0 && ((playback_flags & 1) || (playback_flags & 2));
+		dispose = (playback_flags & k_animation_closing_flag) && type == _ui_widget_screen;
+		restart = type == _ui_widget_screen &&
+			((playback_flags & k_animation_opening_flag) || (playback_flags & k_animation_closing_flag));
 	}
 	if (dispose && get_screen() != this)
 	{
@@ -350,7 +457,7 @@ void c_ui_widget::update(dword time)
 	}
 	else if (restart)
 	{
-		start_animation(4);
+		start_animation(_widget_animation_idle);
 	}
 }
 
@@ -452,7 +559,7 @@ c_ui_screen *c_ui_widget::get_screen()
 	{
 		widget = widget->parent;
 	}
-	if (!widget && type == 0)
+	if (!widget && type == _ui_widget_screen)
 	{
 		widget = this;
 	}
@@ -489,11 +596,11 @@ bool c_ui_widget::has_focus_in_subtree()
 // @retail 0x22ecb4
 void c_ui_widget::set_focus(bool focus)
 {
-	c_ui_widget *previous;
+	c_ui_widget *previous_focus;
 
 	if (focus)
 	{
-		previous = window_manager_get_focused_widget(get_screen_channel(), get_screen_window_slot());
+		previous_focus = window_manager_get_focused_widget(get_screen_channel(), get_screen_window_slot());
 		window_manager_set_focused_widget(get_screen_channel(), get_screen_window_slot(), (c_ui_screen *)this);
 		on_focus();
 	}
@@ -503,7 +610,7 @@ void c_ui_widget::set_focus(bool focus)
 		{
 			return;
 		}
-		previous = window_manager_get_focused_widget(get_screen_channel(), get_screen_window_slot());
+		previous_focus = window_manager_get_focused_widget(get_screen_channel(), get_screen_window_slot());
 		if (parent)
 		{
 			window_manager_set_focused_widget(get_screen_channel(), get_screen_window_slot(), (c_ui_screen *)parent);
@@ -513,14 +620,14 @@ void c_ui_widget::set_focus(bool focus)
 			window_manager_set_focused_widget(get_screen_channel(), get_screen_window_slot(), 0);
 		}
 	}
-	while (previous)
+	while (previous_focus)
 	{
-		if (previous->has_focus_in_subtree())
+		if (previous_focus->has_focus_in_subtree())
 		{
 			break;
 		}
-		previous->on_focus_lost();
-		previous = previous->parent;
+		previous_focus->on_focus_lost();
+		previous_focus = previous_focus->parent;
 	}
 }
 
@@ -550,7 +657,7 @@ void c_ui_widget::dispose()
 // @retail 0x22e37f
 bool c_ui_widget::has_valid_type()
 {
-	if (type >= _ui_widget_screen && type <= 5)
+	if (type >= _ui_widget_screen && type <= k_last_focusable_widget_type)
 	{
 		return true;
 	}
@@ -582,7 +689,7 @@ void c_ui_widget::get_bounds(s_widget_bounds *result)
 	result->bottom += y;
 }
 
-// Gets the same bounds without rounding the offset.
+// Gets the same bounds without truncating the offset to whole pixels.
 // @retail 0x22e9ff
 void c_ui_widget::get_real_bounds(box2f *result)
 {
@@ -698,7 +805,6 @@ c_ui_widget *c_ui_widget::find_bitmap(long index)
 	return find_child(_ui_widget_image, (short)index, false);
 }
 
-// Finds a group of widgets (type 10). The model widgets have type 7.
 // @retail 0x22ee37
 c_ui_widget *c_ui_widget::find_group(short index)
 {
@@ -707,13 +813,13 @@ c_ui_widget *c_ui_widget::find_group(short index)
 
 // Shows or hides a child, if the widget has it.
 // @retail 0x22ee47
-void c_ui_widget::set_child_visible(long type, short index, bool value)
+void c_ui_widget::set_child_visible(long type, short index, bool visible)
 {
 	c_ui_widget *widget = find_child(type, index, false);
 
 	if (widget)
 	{
-		widget->is_visible = value;
+		widget->is_visible = visible;
 	}
 }
 
@@ -756,9 +862,9 @@ c_ui_screen *c_ui_widget::find_focused_descendant()
 {
 	c_ui_screen *result = 0;
 
-	for (long index = 0; index < 5; index++)
+	for (long window_slot = 0; window_slot < k_window_channel_slot_count; window_slot++)
 	{
-		c_ui_screen *focused_widget = window_manager_get_focused_widget(get_screen_channel(), index);
+		c_ui_screen *focused_widget = window_manager_get_focused_widget(get_screen_channel(), window_slot);
 		if (focused_widget)
 		{
 			for (c_ui_widget *widget = ((c_ui_widget *)focused_widget)->parent; widget; widget = widget->parent)
@@ -785,9 +891,8 @@ long c_ui_widget::new_widget_id()
 	return screen->next_widget_id;
 }
 
-/* Selects keyframes for opening a new screen (0), returning to one (1), leaving to go back (2),
-   leaving for a new screen (3) or idling (4). The index selects an animation in the UI globals
-   unless the background screen or a list item supplies its own keyframes. */
+/* Selects keyframes for opening, returning, closing or idling. The index selects an animation in the UI
+   globals unless the main menu background screen or a list item supplies its own keyframes. */
 // @retail 0x22e65e
 void c_ui_widget::build_animation(s_ui_transition_state *animation, short index, long type)
 {
@@ -795,8 +900,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 
 	if (globals)
 	{
-		/* The main menu background and all its children use the default window's transitions. */
-		bool transition = get_screen()->screen_id == 5;
+		bool is_menu_background = get_screen()->screen_id == k_main_menu_background_screen_id;
 
 		animation->type = type;
 		animation->target = 0;
@@ -805,44 +909,48 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 		animation->direction = 1;
 		animation->transition_options = 0;
 		animation->duration = 0;
-		if (type > 1)
+		if (type > _widget_animation_return)
 		{
-			animation->transition_options = (type > 3) * 2 + 2;
+			// Closing animations set bit 1 (closing); idle sets bit 2.
+			animation->transition_options = (type > _widget_animation_close_forward) * 2 + 2;
 		}
 		else
 		{
-			animation->transition_options = 1;
+			animation->transition_options = k_animation_opening_flag;
 			animation->duration = get_intro_delay();
 		}
 		animation->offset.z = 0.0f;
 		animation->offset.y = 0.0f;
 		animation->offset.x = 0.0f;
-		animation->loop_mode = 0;
+		animation->loop_mode = _animation_loop_stop;
 		animation->start_time = 0;
 		animation->end_time = 0;
 		animation->cycle_time = 0;
 		animation->scale = 1.0f;
-		if (transition)
+
+		// The main menu background and its children get keyframes from the default window.
+		if (is_menu_background)
 		{
-			long value;
-			short count;
-			short frames;
-			void *keys = g_window_manager.default_window.get_transition(index, &value, &count, &frames);
-			short direction = (count ? (count >= 0 ? 1 : -1) : 0) >= 0 ? 1 : -1;
+			long cycle_time;
+			short raw_direction;
+			short keyframe_count;
+			void *keys = g_window_manager.default_window.get_transition(index, &cycle_time, &raw_direction, &keyframe_count);
+			short direction = (raw_direction ? (raw_direction >= 0 ? 1 : -1) : 0) >= 0 ? 1 : -1;
 
 			animation->direction = direction;
 			animation->end_time = g_window_manager.time_milliseconds;
-			animation->cycle_time = value;
-			animation->keyframe_count = frames;
+			animation->cycle_time = cycle_time;
+			animation->keyframe_count = keyframe_count;
 			animation->target = (long)keys;
-			animation->keyframe_index = direction >= 0 ? 0 : frames - 1;
+			animation->keyframe_index = direction >= 0 ? 0 : keyframe_count - 1;
 		}
-		else if (this->type == _ui_widget_list_row && type == 4)
+		// List rows get idle keyframes from their list skin based on focus.
+		else if (this->type == _ui_widget_list_row && type == _widget_animation_idle)
 		{
-			/* The list skin supplies idle animation 0 for an item with focus and 2 otherwise. */
 			c_ui_item_list *list = (c_ui_item_list *)parent;
 			s_widget_animation_definition *definition =
-				(s_widget_animation_definition *)list->get_item_animation(has_focus_in_subtree() ? 0 : 2);
+				(s_widget_animation_definition *)list->get_item_animation(
+					has_focus_in_subtree() ? _list_item_animation_focused : _list_item_animation_unfocused);
 
 			animation->target = definition->a.target;
 			animation->keyframe_count = definition->a.frames;
@@ -854,49 +962,49 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 
 			switch (type)
 			{
-			case 0:
+			case _widget_animation_open:
 				animation->target = definition->a.target;
 				animation->keyframe_count = definition->a.frames;
 				animation->direction = 1;
 				animation->cycle_time = definition->a.value;
 				break;
-			case 1:
+			case _widget_animation_return:
 				animation->target = definition->b.target;
 				animation->keyframe_count = definition->b.frames;
 				animation->keyframe_index = animation->keyframe_count > 0 ? animation->keyframe_count - 1 : 0;
 				animation->direction = -1;
 				animation->cycle_time = definition->b.value;
 				break;
-			case 2:
+			case _widget_animation_close_back:
 				animation->target = definition->a.target;
 				animation->keyframe_count = definition->a.frames;
 				animation->keyframe_index = animation->keyframe_count > 0 ? animation->keyframe_count - 1 : 0;
 				animation->direction = -1;
 				animation->cycle_time = definition->a.value;
 				break;
-			case 3:
+			case _widget_animation_close_forward:
 				animation->target = definition->b.target;
 				animation->keyframe_count = definition->b.frames;
 				animation->direction = 1;
 				animation->cycle_time = definition->b.value;
 				break;
-			case 4:
+			case _widget_animation_idle:
 				animation->target = definition->idle_keyframes;
 				animation->keyframe_count = definition->idle_keyframe_count;
 				animation->direction = 1;
 				switch (definition->mode)
 				{
 				case 0:
-					animation->loop_mode = 0;
+					animation->loop_mode = _animation_loop_stop;
 					break;
 				case 1:
-					animation->loop_mode = 3;
+					animation->loop_mode = _animation_loop_reverse_repeat;
 					break;
 				case 2:
-					animation->loop_mode = 1;
+					animation->loop_mode = _animation_loop_repeat;
 					break;
 				case 3:
-					animation->loop_mode = 0;
+					animation->loop_mode = _animation_loop_stop;
 					break;
 				}
 				animation->cycle_time = definition->idle_playback_time;
@@ -953,9 +1061,9 @@ void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long
 			child->is_visible = true;
 		}
 	}
-	for (i = *count_reference; i < 0x10; i++)
+	for (i = *count_reference; i < k_maximum_widget_item_groups; i++)
 	{
-		widget->set_child_visible(10, (short)i, false);
+		widget->set_child_visible(_ui_widget_group, (short)i, false);
 	}
 }
 
@@ -1027,7 +1135,7 @@ inline bool widget_is_transitioning(c_widget *widget)
 {
 	c_ui_widget *base = (c_ui_widget *)(void *)widget;
 
-	return ANIMATION_FLAG(base->animation, 1) || TEST_FIELD_BIT(base->animation.flags.is_opening);
+	return ANIMATION_FLAG(base->animation, k_animation_closing_bit) || TEST_FIELD_BIT(base->animation.flags.is_opening);
 }
 
 // @retail 0x22f4cd
@@ -1049,16 +1157,15 @@ c_ui_text_base::c_ui_text_base()
 	tab_stop_count = 0;
 	length = 0;
 	cursor_update_time = 0;
-	draw_flags = 1;
-	justification = 2;
+	draw_flags = k_text_draw_wrap_lines_flag;
+	justification = _text_justification_center;
 	scale = 1.0f;
 	color.blue = 1.0f;
 	color.green = 1.0f;
 	color.red = 1.0f;
 }
 
-// Sets the string and how it is drawn: value04 is the font, value14 the flags (see widget_text_draw), value18
-// the style and value1c the justification.
+// Sets the string and its drawing properties (see widget_text_draw for flags).
 // @retail 0x22cd0a
 void c_ui_text_base::setup(word *text, long value04, color3f const *color, short value14, long value18, long value1c, long value24)
 {
@@ -1147,7 +1254,7 @@ inline c_user_interface_text_buffer_32::c_user_interface_text_buffer_32()
 // @retail 0x22f50d
 void c_user_interface_text_buffer_32::set_text(word *string)
 {
-	unicode_string_copy(buffer.text, string, 0x20);
+	unicode_string_copy(buffer.text, string, k_short_text_buffer_length);
 	update_length();
 }
 
@@ -1167,8 +1274,8 @@ c_long_label_widget::c_long_label_widget(word user_flags) :
 
 // @retail 0x22f5a1 deleting c_long_label_widget
 
-// Makes a screen without panes yet, for the window with channel a and index b. The screen itself starts with
-// ID 0, and its delegate lets a list pick the pane to show.
+// Makes a screen without panes yet for the given window channel and slot. The screen starts with
+// unique ID 0, and its delegate lets a list pick the pane to show.
 // @retail 0x22f5ca
 c_ui_screen::c_ui_screen(long screen_id, long channel, long window_slot, word user_flags) :
 	c_ui_widget(_ui_widget_screen, user_flags),
@@ -1184,7 +1291,7 @@ c_ui_screen::c_ui_screen(long screen_id, long channel, long window_slot, word us
 	ignores_underlying_windows(false),
 	delegate(this, &c_ui_screen::select_pane)
 {
-	type = 0;
+	type = _ui_widget_screen;
 	unique_id = ++next_widget_id;
 	value6d = true;
 	*(s_screen_bounds *)&bounds = *(s_screen_bounds *)&g_render_display_setup.screen_rectangles.b;
@@ -1224,21 +1331,21 @@ c_ui_list_entry::c_ui_list_entry() :
 	datum_index(NONE),
 	animation_delay_time(0)
 {
-	type = 2;
+	type = _ui_widget_list_row;
 	value6d = true;
 }
 
 // @retail 0x231e40 deleting c_ui_list_entry
 
-// A press (5) of A (0) or start (12) on an item of a list runs the item's own handlers, plays the sound of a
-// press and then lets the list handle the event too.
+// Pressing A or Start on a list item runs the item's activation handlers, plays the activation sound,
+// and then lets the list handle the event.
 // @retail 0x24ac05
 bool c_ui_list_entry::handle_event(s_widget_event *event)
 {
 	if (parent->type == _ui_widget_list && event->type == _widget_event_button && (event->param == _gamepad_button_a || event->param == _gamepad_button_start))
 	{
 		delegate_broadcast_argument((s_item_list *)&activation_handlers, (long)&event);
-		ui_play_sound(1);
+		ui_play_sound(_ui_sound_activate);
 		parent->handle_event(event);
 		return true;
 	}
@@ -1282,8 +1389,7 @@ public:
 
 bool widget_is_transitioning(c_widget *widget);
 
-/* Shows by the item's bitmaps where the focus is: frame 0 for the focused item, 1 for an item before it and 2
-   for one after it. */
+/* Selects the item's bitmap frame from list focus: focused, before focus or after focus. */
 // @retail 0x24add8
 PRIVATE void list_item_update_bitmaps(c_ui_list_entry *item)
 {
@@ -1295,11 +1401,11 @@ PRIVATE void list_item_update_bitmaps(c_ui_list_entry *item)
 
 		if (list->focus_is_on_item(item))
 		{
-			frame = 0;
+			frame = _list_item_frame_focused;
 		}
 		else
 		{
-			frame = list_item_is_before_focus(list, item) ? 1 : 2;
+			frame = list_item_is_before_focus(list, item) ? _list_item_frame_before_focus : _list_item_frame_after_focus;
 		}
 		for (c_ui_widget *child = item->child; child; child = child->next)
 		{
@@ -1339,17 +1445,17 @@ void c_ui_list_entry::on_focus()
 {
 	if (!widget_is_transitioning((c_widget *)this))
 	{
-		s_list_item_animation *item_animation = (s_list_item_animation *)((c_ui_item_list *)parent)->get_item_animation(0);
+		s_list_item_animation *item_animation = (s_list_item_animation *)((c_ui_item_list *)parent)->get_item_animation(_list_item_animation_focused);
 		s_ui_transition_state animation;
 
-		animation.type = 4;
+		animation.type = _widget_animation_idle;
 		animation.target = item_animation->target;
 		animation.keyframe_count = item_animation->frame_count;
 		animation.keyframe_index = 0;
 		animation.direction = 1;
 		animation.transition_options = 0;
 		animation.duration = 0;
-		animation.loop_mode = 0;
+		animation.loop_mode = _animation_loop_stop;
 		animation.start_time = 0;
 		animation.end_time = 0;
 		animation.cycle_time = item_animation->playback_time;
@@ -1376,27 +1482,27 @@ void c_ui_list_entry::on_focus_lost()
 		{
 			s_ui_transition_state animation;
 
-			if (!previous && g_window_manager_time_ms - this->animation.end_time <= 1)
+			if (!previous && g_window_manager_time_ms - this->animation.end_time <= k_focus_lost_empty_animation_ms)
 			{
 				memset(&animation, 0, sizeof(animation));
-				animation.type = 4;
+				animation.type = _widget_animation_idle;
 				animation.direction = 1;
-				animation.loop_mode = 0;
+				animation.loop_mode = _animation_loop_stop;
 				set_subtree_animation((s_widget_event *)&animation);
 			}
 			else
 			{
-				s_list_item_animation *item_animation = (s_list_item_animation *)list->get_item_animation(1);
+				s_list_item_animation *item_animation = (s_list_item_animation *)list->get_item_animation(_list_item_animation_focus_lost);
 
 				memset(&animation, 0, sizeof(animation));
-				animation.type = 4;
+				animation.type = _widget_animation_idle;
 				animation.target = item_animation->target;
 				animation.keyframe_count = item_animation->frame_count;
 				animation.keyframe_index = 0;
 				animation.direction = 1;
 				animation.transition_options = 0;
 				animation.duration = 0;
-				animation.loop_mode = 0;
+				animation.loop_mode = _animation_loop_stop;
 				animation.start_time = 0;
 				animation.end_time = 0;
 				animation.cycle_time = item_animation->playback_time;
@@ -1421,8 +1527,11 @@ void c_label_widget_base::widget_text_set_from_screen(long string_handle)
 		{
 			struct s_string_buffer
 			{
-				word text[0x100];
-				void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
+				word text[k_screen_string_buffer_length];
+				void load(c_widget *screen, long handle)
+				{
+					screen->screen_get_string(handle, text);
+				}
 			} buffer;
 
 			buffer.text[0] = 0;
@@ -1435,40 +1544,40 @@ void c_label_widget_base::widget_text_set_from_screen(long string_handle)
 // Finds the rectangle of the cursor after a number of characters of the text.
 // @retail 0x22d0e3
 void widget_text_get_cursor_bounds(c_ui_text_base *text, short_rectangle2d const *bounds,
-    real depth, short_rectangle2d const *screen, short length, short_rectangle2d *ink_bounds)
+	real depth, short_rectangle2d const *screen, short length, short_rectangle2d *cursor_bounds)
 {
-    short_rectangle2d output;
-    widget_text_measure_prefix(text, bounds, depth, screen, length, ink_bounds, &output);
+	short_rectangle2d selection_bounds;
+	widget_text_measure_prefix(text, bounds, depth, screen, length, cursor_bounds, &selection_bounds);
 }
 
 // Finds the rectangle that highlights the whole text.
 // @retail 0x22d108
 void widget_text_get_selection_bounds(c_ui_text_base *text, short_rectangle2d const *bounds,
-    real depth, short_rectangle2d const *screen, short_rectangle2d *output)
+	real depth, short_rectangle2d const *screen, short_rectangle2d *output)
 {
-    short_rectangle2d ink_bounds;
-    short length = (short)wcslen((wchar_t *)text->widget_get_text_buffer());
-    widget_text_measure_prefix(text, bounds, depth, screen, length, &ink_bounds, output);
+	short_rectangle2d cursor_bounds;
+	short length = (short)wcslen((wchar_t *)text->widget_get_text_buffer());
+	widget_text_measure_prefix(text, bounds, depth, screen, length, &cursor_bounds, output);
 }
 
 // Finds the rectangle of the cursor at a character index where the widget is on the screen now.
 // @retail 0x253a73
 void c_label_widget_base::widget_text_project_cursor_bounds(short_rectangle2d const *screen, long character_index, short_rectangle2d *output)
 {
-    real depth = get_depth();
-    short_rectangle2d bounds;
-    get_bounds((s_widget_bounds *)&bounds);
-    widget_text_get_cursor_bounds(widget_get_text_buffer(), &bounds, depth, screen, (short)character_index, output);
+	real depth = get_depth();
+	short_rectangle2d bounds;
+	get_bounds((s_widget_bounds *)&bounds);
+	widget_text_get_cursor_bounds(widget_get_text_buffer(), &bounds, depth, screen, (short)character_index, output);
 }
 
 // Finds the rectangle that highlights the whole text where the widget is on the screen now.
 // @retail 0x253ab4
 void c_label_widget_base::widget_text_project_selection_bounds(short_rectangle2d const *screen, short_rectangle2d *output)
 {
-    real depth = get_depth();
-    short_rectangle2d bounds;
-    get_bounds((s_widget_bounds *)&bounds);
-    widget_text_get_selection_bounds(widget_get_text_buffer(), &bounds, depth, screen, output);
+	real depth = get_depth();
+	short_rectangle2d bounds;
+	get_bounds((s_widget_bounds *)&bounds);
+	widget_text_get_selection_bounds(widget_get_text_buffer(), &bounds, depth, screen, output);
 }
 
 /* the part of the user interface globals tag for a text that is typed out: the delay for each character in
@@ -1483,9 +1592,9 @@ struct s_text_cursor_settings
 /* draws a white outline around the bounds of every text; nothing in the game sets it */
 byte g_widget_text_outline_enabled;
 
-/* Draws a text within its bounds, with its substitutions made. Flag 1 makes the text pulse, 2 turns it into
-   upper case and 4 leaves out the shadow. While text->cursor is not NONE the text is typed out: it is cut off
-   at the cursor's character, which moves on one place after each delay until the whole text shows. */
+/* Draws a text within its bounds, with its substitutions made. Text flags can pulse opacity, convert the
+   text to upper case and suppress the drop shadow. While text->cursor is not NONE the text is typed out: it
+   is cut off at the cursor's character, which moves on one place after each delay until the whole text shows. */
 // @retail 0x22cd48
 void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 	short_rectangle2d const *clip, real depth, real alpha, short_rectangle2d const *screen)
@@ -1493,45 +1602,53 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 	word *string = text->widget_get_text_buffer();
 	if (string && *string && bounds->right - bounds->left && bounds->bottom - bounds->top)
 	{
-		word buffer[0x400];
+		word buffer[k_widget_text_buffer_length];
 		{
-		s_text_cursor_settings *settings = (s_text_cursor_settings *)ui_definition_get();
-		word cursor_character = settings ? settings->character : 0xdb;
-		unicode_string_copy(buffer, string, 0x400);
-		short const cursor_position = text->cursor;
-		if (cursor_position >= 0)
-		{
-			dword time = g_window_manager_time_ms;
-			long cursor = 0x3fe;
-			if (cursor_position <= (short)cursor)
-				cursor = cursor_position;
-			word &glyph = buffer[(short)cursor];
-			word &terminator = buffer[(short)cursor + 1];
-			glyph = cursor_character;
-			terminator = 0;
-			text->cursor = (short)cursor;
-			if (!text->cursor_update_time)
+			s_text_cursor_settings *settings = (s_text_cursor_settings *)ui_definition_get();
+			word cursor_character = settings ? settings->character : k_default_typewriter_cursor_character;
+			unicode_string_copy(buffer, string, k_widget_text_buffer_length);
+			short const cursor_position = text->cursor;
+			if (cursor_position >= 0)
 			{
-				text->cursor_update_time = time;
-			}
-			else
-			{
-				long delay = settings ? settings->delay : 50;
-				if (time - text->cursor_update_time >= (dword)delay)
+				dword time = g_window_manager_time_ms;
+				long cursor = k_widget_text_maximum_cursor;
+				if (cursor_position <= (short)cursor)
+				{
+					cursor = cursor_position;
+				}
+				word &glyph = buffer[(short)cursor];
+				word &terminator = buffer[(short)cursor + 1];
+				glyph = cursor_character;
+				terminator = 0;
+				text->cursor = (short)cursor;
+				if (!text->cursor_update_time)
 				{
 					text->cursor_update_time = time;
-					text->cursor = cursor + 1;
-					if (text->cursor == text->length)
-						text->cursor = NONE;
+				}
+				else
+				{
+					long delay = settings ? settings->delay : k_default_typewriter_delay_ms;
+					if (time - text->cursor_update_time >= (dword)delay)
+					{
+						text->cursor_update_time = time;
+						text->cursor = cursor + 1;
+						if (text->cursor == text->length)
+						{
+							text->cursor = NONE;
+						}
+					}
 				}
 			}
 		}
+		parse_text_substitutions(buffer, k_widget_text_buffer_length);
+		if (text->flags & k_widget_text_pulse_flag)
+		{
+			alpha *= (real)((cos(g_window_manager_time_ms * k_widget_text_pulse_rate) + 1.0f) * 0.5f);
 		}
-		parse_text_substitutions(buffer, 0x400);
-		if (text->flags & 1)
-			alpha *= (real)((cos(g_window_manager_time_ms * 0.003f) + 1.0f) * 0.5f);
-		if (text->flags & 2)
-			unicode_string_upper(buffer, 0x400);
+		if (text->flags & k_widget_text_uppercase_flag)
+		{
+			unicode_string_upper(buffer, k_widget_text_buffer_length);
+		}
 		text_set_font(text->font);
 		text_draw_state_set_format(text->style, text->justification, text->draw_flags);
 		{
@@ -1539,52 +1656,54 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 			color4f shadow;
 			color.alpha = alpha;
 			*(color3f *)&color.red = text->color;
-			shadow.alpha = text->flags & 4 ? 0.0f : alpha;
+			shadow.alpha = text->flags & k_widget_text_no_shadow_flag ? 0.0f : alpha;
 			shadow.blue = 0.0f;
 			shadow.green = 0.0f;
 			shadow.red = 0.0f;
 			text_set_color(&color);
 			text_set_shadow_color(&shadow);
 		}
-		point3f first, last;
-		first.x = bounds->left;
-		first.y = bounds->top;
-		first.z = depth;
-		last.x = bounds->right;
-		last.y = bounds->bottom;
-		last.z = depth;
-		ui_project_point(&first, screen);
-		ui_project_point(&last, screen);
+		point3f top_left, bottom_right;
+		top_left.x = bounds->left;
+		top_left.y = bounds->top;
+		top_left.z = depth;
+		bottom_right.x = bounds->right;
+		bottom_right.y = bounds->bottom;
+		bottom_right.z = depth;
+		ui_project_point(&top_left, screen);
+		ui_project_point(&bottom_right, screen);
 		short_rectangle2d projected;
-		projected.left = (short)first.x;
-		projected.top = (short)first.y;
-		projected.right = (short)last.x;
-		projected.bottom = (short)last.y;
+		projected.left = (short)top_left.x;
+		projected.top = (short)top_left.y;
+		projected.right = (short)bottom_right.x;
+		projected.bottom = (short)bottom_right.y;
 		short_rectangle2d projected_clip;
 		if (clip)
 		{
-			first.x = clip->left;
-			first.y = clip->top;
-			first.z = depth;
-			last.x = clip->right;
-			last.y = clip->bottom;
-			last.z = depth;
-			ui_project_point(&first, screen);
-			ui_project_point(&last, screen);
-			projected_clip.left = (short)first.x;
-			projected_clip.top = (short)first.y;
-			projected_clip.right = (short)last.x;
-			projected_clip.bottom = (short)last.y;
+			top_left.x = clip->left;
+			top_left.y = clip->top;
+			top_left.z = depth;
+			bottom_right.x = clip->right;
+			bottom_right.y = clip->bottom;
+			bottom_right.z = depth;
+			ui_project_point(&top_left, screen);
+			ui_project_point(&bottom_right, screen);
+			projected_clip.left = (short)top_left.x;
+			projected_clip.top = (short)top_left.y;
+			projected_clip.right = (short)bottom_right.x;
+			projected_clip.bottom = (short)bottom_right.y;
 		}
 		else
 		{
 			projected_clip = projected;
 		}
-		short tab_stops[8];
+		short tab_stops[k_widget_text_maximum_tab_stops];
 		if (text->tab_stop_count > 0)
 		{
 			for (long i = 0; i < text->tab_stop_count; i++)
+			{
 				tab_stops[i] = ((short *)text->tab_stops)[i] + projected.left;
+			}
 			text_set_tab_stops(tab_stops, (short)text->tab_stop_count);
 		}
 		else
@@ -1592,9 +1711,11 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 			text_set_tab_stops(0, 0);
 		}
 		/* With a clip rectangle, the projected clip width determines the text scale. */
-		real scale = (last.x - first.x) * text->scale / (real)(bounds->right - bounds->left);
+		real scale = (bottom_right.x - top_left.x) * text->scale / (real)(bounds->right - bounds->left);
 		if (text_string_is_ready(buffer, g_text_draw_state.font))
+		{
 			text_draw_string(&projected, (word const *)buffer, &projected_clip, 0, 0, scale, 0, 0);
+		}
 	}
 	if (g_widget_text_outline_enabled)
 	{
@@ -1609,22 +1730,28 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 // @retail 0x253b65
 void __stdcall widget_text_set_if_ready(c_ui_widget *widget, long string_handle)
 {
-    if (string_handle != NONE)
-    {
-        c_ui_screen *screen = widget->get_screen();
-        if (screen)
-        {
-            struct s_widget_string_buffer {
-                word data[0x100];
-                __forceinline void load(c_widget *screen, long handle) { screen->screen_get_string(handle, data); }
-            } local;
-            word *buffer = local.data;
-            buffer[0] = 0;
-            local.load((c_widget *)screen, string_handle);
-            if (text_string_is_ready(local.data, widget->widget_get_text_buffer()->font))
-                widget->widget_get_text_buffer()->set_text(buffer);
-        }
-    }
+	if (string_handle != NONE)
+	{
+		c_ui_screen *screen = widget->get_screen();
+		if (screen)
+		{
+			struct s_widget_string_buffer
+			{
+				word text[k_screen_string_buffer_length];
+				__forceinline void load(c_widget *screen, long handle)
+				{
+					screen->screen_get_string(handle, text);
+				}
+			} string_buffer;
+			word *buffer = string_buffer.text;
+			buffer[0] = 0;
+			string_buffer.load((c_widget *)screen, string_handle);
+			if (text_string_is_ready(string_buffer.text, widget->widget_get_text_buffer()->font))
+			{
+				widget->widget_get_text_buffer()->set_text(buffer);
+			}
+		}
+	}
 }
 
 // Draws the text in the text's color times the widget's, moved by the split screen offset. With the third
@@ -1632,38 +1759,40 @@ void __stdcall widget_text_set_if_ready(c_ui_widget *widget, long string_handle)
 // @retail 0x2538f5
 void c_label_widget_base::render(long screen_rect_address)
 {
-    short_rectangle2d const *screen = (short_rectangle2d const *)screen_rect_address;
-    real alpha = animation.scale;
-    real depth = get_depth();
-    byte debug = g_window_manager.debug_display_flags[2];
-    short x, y;
-    ui_get_split_screen_offset(screen, &x, &y);
-    short_rectangle2d rectangle;
-    get_bounds((s_widget_bounds *)&rectangle);
-    c_ui_text_base *original = widget_get_text_buffer();
-    color3f saved = original->color;
-    color3f widget_color = color;
-    color3f tinted;
-    tinted.red = saved.red * widget_color.red;
-    tinted.green = saved.green * widget_color.green;
-    tinted.blue = saved.blue * widget_color.blue;
-    c_ui_text_base *text = widget_get_text_buffer();
-    text->color = tinted;
-    rectangle.left += x;
-    rectangle.right += x;
-    rectangle.top += y;
-    rectangle.bottom += y;
-    if (!debug)
-        widget_text_draw(widget_get_text_buffer(), &rectangle, &rectangle, depth, alpha, screen);
-    widget_get_text_buffer()->color = saved;
-    if (debug)
-    {
-        c_user_interface_text_buffer_32 label;
-        word buffer[16];
-        unicode_string_snprintf(buffer, 16, (word const *)L"%d", definition_index);
-        c_ui_text_base *label_text = &label;
-        label_text->setup(buffer, 0, (color3f const *)g_color_rgb_green, 0, NONE, 0, NONE);
-        widget_text_draw(label_text, &rectangle, &rectangle, depth, alpha, screen);
-        ui_draw_rectangle_outline(&rectangle, depth, screen, g_color_argb_green);
-    }
+	short_rectangle2d const *screen = (short_rectangle2d const *)screen_rect_address;
+	real alpha = animation.scale;
+	real depth = get_depth();
+	byte show_debug_label = g_window_manager.debug_display_flags[_debug_display_widget_labels];
+	short offset_x, offset_y;
+	ui_get_split_screen_offset(screen, &offset_x, &offset_y);
+	short_rectangle2d rectangle;
+	get_bounds((s_widget_bounds *)&rectangle);
+	c_ui_text_base *original = widget_get_text_buffer();
+	color3f saved_color = original->color;
+	color3f widget_color = color;
+	color3f tinted;
+	tinted.red = saved_color.red * widget_color.red;
+	tinted.green = saved_color.green * widget_color.green;
+	tinted.blue = saved_color.blue * widget_color.blue;
+	c_ui_text_base *text = widget_get_text_buffer();
+	text->color = tinted;
+	rectangle.left += offset_x;
+	rectangle.right += offset_x;
+	rectangle.top += offset_y;
+	rectangle.bottom += offset_y;
+	if (!show_debug_label)
+	{
+		widget_text_draw(widget_get_text_buffer(), &rectangle, &rectangle, depth, alpha, screen);
+	}
+	widget_get_text_buffer()->color = saved_color;
+	if (show_debug_label)
+	{
+		c_user_interface_text_buffer_32 label;
+		word buffer[k_debug_label_buffer_length];
+		unicode_string_snprintf(buffer, k_debug_label_buffer_length, (word const *)L"%d", definition_index);
+		c_ui_text_base *label_text = &label;
+		label_text->setup(buffer, 0, (color3f const *)g_color_rgb_green, 0, NONE, _text_justification_left, NONE);
+		widget_text_draw(label_text, &rectangle, &rectangle, depth, alpha, screen);
+		ui_draw_rectangle_outline(&rectangle, depth, screen, g_color_argb_green);
+	}
 }

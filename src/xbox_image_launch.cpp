@@ -9,6 +9,12 @@
 #include "xbox_image_launch.h"
 #include "main_requests.h"
 #include "online_logon.h"
+#include "dialog_callbacks.h"
+
+enum
+{
+	k_dashboard_page_count = 6
+};
 
 /* Each disc program has a flag for its pending check and another for the result. */
 bool g_xbox_disc_demos_unchecked = true;
@@ -17,12 +23,12 @@ bool g_xbox_disc_demos_found;
 bool g_xbox_disc_downloader_found;
 
 /* Finishes the background work and keeps the picture on the screen before another program starts. The online
-   logon stays only for the dashboard's account management page (4). */
+   logon stays only for the dashboard's account management page. */
 // @retail 0x22376b
-void xbox_prepare_image_launch(long type)
+void xbox_prepare_image_launch(long page)
 {
 	main_finish_background_work();
-	if (type != 4)
+	if (page != _dashboard_page_account_management)
 	{
 		online_logon_end();
 	}
@@ -90,7 +96,9 @@ void xbox_launch_content_downloader(void)
 		XONLINE_LOGON_STATE logon_state;
 
 		if (SUCCEEDED(XOnlineSaveLogonState(&logon_state)))
+		{
 			launch_data.LogonState = logon_state;
+		}
 		xbox_prepare_image_launch(0);
 		XLaunchNewImage("d:\\Downloader.xbe", (PLAUNCH_DATA)&launch_data);
 		XLaunchNewImage(NULL, (PLAUNCH_DATA)&launch_data);
@@ -107,13 +115,20 @@ struct s_dashboard_launch_data
 	byte unused[MAX_LAUNCH_DATA_SIZE - sizeof(LD_LAUNCH_DASHBOARD)];
 };
 
-/* Starts the dashboard at a page: 0 main menu, 1 memory, 2 network configuration, 3 new account, 4 account
-   management, 5 online menu. The meaning of the context and the parameters depends on the page. */
+/* Starts the dashboard at a page (e_dashboard_page). The meaning of the context and the parameters depends
+   on the page. */
 // @retail 0x2238f4
 void xbox_open_system_menu(long page, dword context, dword parameter1, dword parameter2)
 {
-	dword reasons[6] = { XLD_LAUNCH_DASHBOARD_MAIN_MENU, XLD_LAUNCH_DASHBOARD_MEMORY, XLD_LAUNCH_DASHBOARD_NETWORK_CONFIGURATION,
-		XLD_LAUNCH_DASHBOARD_NEW_ACCOUNT_SIGNUP, XLD_LAUNCH_DASHBOARD_ACCOUNT_MANAGEMENT, XLD_LAUNCH_DASHBOARD_ONLINE_MENU };
+	dword reasons[k_dashboard_page_count] =
+	{
+		XLD_LAUNCH_DASHBOARD_MAIN_MENU,
+		XLD_LAUNCH_DASHBOARD_MEMORY,
+		XLD_LAUNCH_DASHBOARD_NETWORK_CONFIGURATION,
+		XLD_LAUNCH_DASHBOARD_NEW_ACCOUNT_SIGNUP,
+		XLD_LAUNCH_DASHBOARD_ACCOUNT_MANAGEMENT,
+		XLD_LAUNCH_DASHBOARD_ONLINE_MENU
+	};
 	s_dashboard_launch_data launch_data = { 0 };
 
 	xbox_prepare_image_launch(page);

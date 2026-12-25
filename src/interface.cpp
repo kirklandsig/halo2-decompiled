@@ -16,6 +16,7 @@
 /* Campaign scripts reveal and complete objectives in this array. */
 extern long *g_mission_objective_states;
 
+// Allocates game state for the HUD, first-person weapons and mission objectives.
 // @retail 0x13e5c7
 void interface_start_parts(void)
 {
@@ -32,7 +33,7 @@ void interface_initialize_for_new_map(void)
 	text_style_reset();
 	first_person_users_reset_all();
 	memset(g_mission_objective_states, 0, k_mission_objective_count * sizeof(long));
-	text_set_style(0, NONE, 0, 0, g_color_argb_white, (color4f const *)g_color_argb_black);
+	text_set_style(0, NONE, _text_justification_left, 0, g_color_argb_white, (color4f const *)g_color_argb_black);
 }
 
 // @retail 0x13e610

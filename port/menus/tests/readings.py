@@ -27,8 +27,10 @@ from runner.session import (
     SESSION_MANAGER, SESSION_MEMBERS, SESSION_OWN_MEMBER, SESSION_PLAYERS, SESSION_PLAYER_MASK,
     SESSION_PLAYER_RECORDS, SESSION_STATE, SLOT_FLAGS, SLOT_OWNER, SLOT_PROFILE, SLOT_SESSION_USER, SLOT_SIGNED_IN,
     SLOT_SIZE, guard_words, session_players_words, session_start)
+from runner.source_numbers import source_in_numbers
 from tests.common import (
-    PLAY, Skip, check, hold_places, not_built, read_file, scratch_root, scripts, variant_setting_fields, written)
+    PLAY, Skip, check, hold_places, not_built, place_read, read_file, scratch_root, scripts, variant_setting_fields,
+    written)
 from tests.made_up import FakeMemory
 
 
@@ -59,6 +61,37 @@ def screen_names_from_source():
             if e not in (None, "any"):
                 assert e in names, "%s line %d names screen 0x%x, which no source file builds" % (
                     os.path.basename(path), s["line"], e)
+
+
+@check
+def a_screens_number_may_have_a_name():
+    """A made-up source that names its screens' numbers, by enumerators and macros of its own and of a header: each is
+    found as a plain number is. A name with two numbers names no screen."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        source, headers = os.path.join(d, "src"), os.path.join(d, "include")
+        os.mkdir(source), os.mkdir(headers)
+        written(os.path.join(headers, "made_up.h"), """
+enum e_screen
+{
+	_screen_first = 0x40,	/* 0x99, */
+	_screen_second,
+	_screen_last = _screen_second + 0xf
+};
+#if GAME_BUILD
+#define k_screen_either 0x60
+#else
+#define k_screen_either 0x61
+#endif
+""")
+        text = '#include "made_up.h"\n#define k_screen_own (_screen_first | 2)\n'
+        for name, number, body in (("first", "_screen_first", ""),
+                                   ("second", "_screen_second", "\tset_screen_id(k_screen_own);\n"),
+                                   ("last", "_screen_last", ""), ("plain", "0x44", ""),
+                                   ("either", "k_screen_either", ""), ("unknown", "_screen_nowhere", "")):
+            text += "\nc_%s::c_%s(long channel) :\n\tc_ui_screen(%s, channel)\n{\n%s}\n" % (name, name, number, body)
+        written(os.path.join(source, "made_up.cpp"), text)
+        assert screen_names(source) == {0x40: "c_first", 0x41: "c_second", 0x42: "c_second", 0x50: "c_last",
+                                        0x44: "c_plain"}, screen_names(source)
 
 
 MEMBERS = {"0": "window_0", "1.4": "windows_1[4]", "1.0": "windows_1[0]", "2": "window_2",
@@ -218,13 +251,15 @@ def team_offsets_in_the_consoles_layout():
          ("offsetof(s_game_variant, engine_type)", VARIANT_ENGINE),
          ("offsetof(s_game_variant, rule_flags)", VARIANT_FLAGS),
          ("sizeof(s_mp_pause_session_view)", VARIANT_FLAGS + 4), ("offsetof(s_player_slot_view, team)", SLOT_TEAM),
-         ("offsetof(s_player_slot_view, unknown200)", SLOT_HANDICAP),
          ("offsetof(s_current_game, finish_countdown_started)", FINISH_FLAG),
          ("offsetof(s_current_game, finish_ticks_left)", FINISH_TICKS),
          ("offsetof(s_saved_game_storage_cache, builtin_file_count)", BUILTIN_COUNT),
          ("offsetof(s_saved_game_storage_cache, builtin_files)", BUILTIN_FILES),
          ("sizeof(s_saved_game_builtin_file)", BUILTIN_SIZE),
          ("offsetof(s_saved_game_builtin_file, data)", BUILTIN_DATA), ("k_saved_game_builtin_file_count", BUILTIN_MAX)])
+    screens = "src/menu_screens.cpp"
+    handicap = re.search(r"handicap = (\(\(\w+ \*\)g_player_slots\)\[\w+\]\.\w+);", source_in_numbers(screens)).group(1)
+    assert place_read(screens, handicap) == SLOT_HANDICAP, handicap
     for name in (GAME_OPTIONS, TAGS, SAVED_CACHE):
         assert subprocess.run(["grep", "-rlq", name, os.path.join(ROOT, "include")]).returncode == 0, name
 

@@ -20,7 +20,11 @@ PRIVATE long __stdcall async_task_execute_work(s_async_task *task)
 long async_task_add_work(async_task_work_function callback, long parameters_size, void *parameters, long priority, bool volatile *done)
 {
 	// Written this way to match the original's code.
-	struct { s_async_task task; long unused; } frame;
+	struct
+	{
+		s_async_task task;
+		long unused;
+	} frame;
 	s_async_task &task = frame.task;
 	long result;
 

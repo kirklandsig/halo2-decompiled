@@ -8,9 +8,11 @@
 #include "main_requests.h"
 #include "campaign_level_completion.h"
 
-/* The arguments are the player slot, the difficulty and the map: the slot's profile keeps the furthest map
-   reached on each difficulty. */
-void player_slot_raise_level_reached(long kind, long difficulty, long position);
+/* Matches k_player_slot_count in player_slots.h: one local slot per controller. */
+#define k_player_slot_count 4
+
+/* The slot's profile keeps the furthest map reached on each difficulty. */
+void player_slot_raise_level_reached(long player_slot, long difficulty, long map_id);
 
 static __forceinline bool game_loop_state_is(long state)
 {
@@ -18,15 +20,15 @@ static __forceinline bool game_loop_state_is(long state)
 }
 
 /* Returns the next player slot in the range 0 to 3, or NONE after the last. */
-static __forceinline long game_finish_progress_kind_next(long kind)
+static __forceinline long game_finish_progress_kind_next(long player_slot)
 {
 	long next = NONE;
-	if (kind >= 0 && kind < 3)
-		next = kind + 1;
+	if (player_slot >= 0 && player_slot < k_player_slot_count - 1)
+		next = player_slot + 1;
 	return next;
 }
 
-/* For a running campaign with a map ID, checks all four slots (kind) and updates each
+/* For a running campaign with a map ID, checks all four player slots and updates each
    profile only if the map advances its record for this difficulty. Requests the next map or the main
    menu if no next map is available. */
 // @retail 0x1388e0
@@ -40,13 +42,13 @@ void game_finish(void)
 			/* The campaign test repeats to match the original's code. */
 			if (game_loop_state_is(_game_state_campaign) && options->map_id != NONE)
 			{
-				long kind = 0;
+				long player_slot = 0;
 				do
 				{
-					player_slot_raise_level_reached(kind, options->difficulty, options->map_id);
-					kind = game_finish_progress_kind_next(kind);
+					player_slot_raise_level_reached(player_slot, options->difficulty, options->map_id);
+					player_slot = game_finish_progress_kind_next(player_slot);
 				}
-				while (kind != NONE);
+				while (player_slot != NONE);
 				main_request_profile_save();
 			}
 			campaign_advance_to_next_map();

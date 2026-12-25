@@ -1,6 +1,5 @@
 """The steps in which a made-up player walks, fires, strikes and dies."""
 import math
-import os
 import re
 import types
 
@@ -16,10 +15,10 @@ from measures.probe import Probe
 from measures.variant import FIELDS, VARIANT_AT
 from measures.walking import Ground, Walker, explore, ground_of
 from measures.words import measurement_faults
-from runner import ROOT
 from runner.gamepads import BUTTONS
 from runner.screens import POOL_DATA
-from tests.common import check, read_file, replaced
+from runner.source_numbers import source_in_numbers
+from tests.common import bit_place, check, replaced
 from tests.made_up import PlayedGame, walking_sticks
 
 
@@ -148,14 +147,14 @@ def a_strikes_points_go_by_the_settings():
     for on, ones, wants in ((1, [2], (-1, -1)), (0, [2], (0, 0)), (1, [0], (1, 1)), (1, [1], (0, 0))):
         assert points_of_a_strike({0x44: on}, JUGGERNAUT, {0: 0, 1: 0, 2: 0}, ones, 0, 1) == wants, (on, ones)
     assert [FIELDS[n] for n in (0x1c, 0x44)] == [("bit", 0xf0, 0), ("bit", 0xf0, 3)]
-    code = read_file(os.path.join(ROOT, "src", "game_engine_defaults.cpp"))
+    code = source_in_numbers("src/game_engine_defaults.cpp")
     code = code[code.index("void c_kill_scoring_engine::on_player_kill("):][:1200]
     assert re.search(r"if \(options\(\)->engine_flags & 1\)\s*\{\s*long valid = 0;\s*"
-                     r"if \(award != NONE && award >= 0 && award <= 0xe\)\s*valid = 1;", code)
+                     r"if \(award != -1 && award >= 0 && award <= 14\)\s*valid = 1;", code)
     assert re.search(r"if \(r / 2 == 0\)\s*valid\+\+;", code)
-    assert re.search(
-            r"flags22c_bits\.bit3 && killer != NONE && [^{]*\{\s*game_engine_add_player_score\(NONE, killer\);",
-            read_file(os.path.join(ROOT, "src", "juggernaut.cpp")))
+    costs = re.search(r"->(\w+)\.(\w+) && killer != -1 && [^{]*\{\s*game_engine_add_player_score\(-1, killer\);",
+                      source_in_numbers("src/juggernaut.cpp"))
+    assert costs and bit_place("include/globals.h", *costs.groups()) == FIELDS[0x44][2]
 
 
 @check
@@ -333,20 +332,13 @@ def a_shot_goes_by_who_fires_it_and_who_takes_it():
         game.put(game.player(0) + PLAYER_INSIDE, "<h", inside)
         game.put(game.ENGINE + OWN_AT, "<H", ones)
         assert trait_of(read_game(game, game.names.get), 0) == wants, (engine, inside, ones)
-    for path, name, names in (("hill_and_territories.cpp", "bool c_hill_game_engine::player_has_bonus(",
-                               {2: "grants_combat_trait", 3: "bit3", 1: "bit4"}),
-                              ("juggernaut.cpp", "bool c_juggernaut_engine::player_has_bonus(",
-                               {1: "grants_combat_trait", 2: "bit4", 3: "juggernaut_resists_damage"})):
-        code = read_file(os.path.join(ROOT, "src", path))
-        code = code[code.index(name):][:800]
-        for kind, field in names.items():
-            assert re.search(r"== %d\)\s*result = g_current_game->flags22c_bits\.%s;" % (kind, field), code), (
-                    path, kind, field)
-    bits = re.search(
-        r"dword bit0 : 1;\s*dword bit1 : 1;\s*dword grants_combat_trait : 1;\s*dword bit3 : 1;\s*dword bit4 : 1;\s*"
-        r"dword bit5 : 1;\s*dword juggernaut_resists_damage : 1;",
-        read_file(os.path.join(ROOT, "include", "globals.h")))
-    assert bits and [FIELDS[n][2] for n in (0x29, 0x2a, 0x65, 0x45, 0x6c)] == [2, 3, 4, 4, 6]
+    # (the kinds of bonus: 1 camouflage, 2 more harm, 3 less harm taken)
+    for file, name, settings in (("hill_and_territories", "c_hill_game_engine", {1: 0x65, 2: 0x29, 3: 0x2a}),
+                                 ("juggernaut", "c_juggernaut_engine", {1: 0x48, 2: 0x45, 3: 0x6c})):
+        body = source_in_numbers("src/%s.cpp" % file).split("bool %s::player_has_bonus(" % name)[1].split("\n}")[0]
+        asks = re.findall(r"== (\d)\)\s*result = g_current_game->(\w+)\.(\w+);", body)
+        places = dict((int(kind), bit_place("include/globals.h", record, bit)) for kind, record, bit in asks)
+        assert places == dict((kind, FIELDS[n][2]) for kind, n in settings.items()), (file, asks, places)
 
 
 @check

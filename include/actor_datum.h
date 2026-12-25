@@ -21,6 +21,7 @@ enum
 	_actor_direction_path = 0,
 	_actor_direction_prop = 1,
 	_actor_direction_target = 2,
+	_actor_direction_point = 3,
 	_actor_direction_vector = 4,
 	_actor_direction_hazard = 5,
 	_actor_direction_object = 6

@@ -25,11 +25,17 @@ void player_slots_sign_out_all(void);
 /* the letter of the drive that the memory page is asked to make room on, that of the user data */
 #define k_dashboard_memory_drive 'u'
 
+/* passed to main_menu_request and window_manager_open_initial_screen to open the default initial screen */
+enum
+{
+	_main_menu_reason_default = 0
+};
+
 /* goes back to the main menu; session_lobby_on_state_change shows the dialog */
 // @retail 0x23690b
 bool __stdcall dialog_callback_return_to_main_menu(long controller)
 {
-	main_menu_request(0);
+	main_menu_request(_main_menu_reason_default);
 	return true;
 }
 
@@ -61,14 +67,14 @@ bool __stdcall dialog_callback_dashboard_online_menu(long controller)
 void dialog_callback_leave_sessions_to_main_menu()
 {
 	window_manager_sign_out();
-	main_menu_request(0);
+	main_menu_request(_main_menu_reason_default);
 }
 
 // @retail 0x236953
 bool __stdcall dialog_callback_sign_out_to_main_menu(long controller)
 {
 	player_slots_sign_out_all();
-	main_menu_request(0);
+	main_menu_request(_main_menu_reason_default);
 	return true;
 }
 
@@ -127,7 +133,7 @@ bool __stdcall dialog_callback_split_screen_sign_in(long controller)
 	}
 	else
 	{
-		window_manager_open_initial_screen(0);
+		window_manager_open_initial_screen(_main_menu_reason_default);
 	}
 	return true;
 }
@@ -148,7 +154,7 @@ bool __stdcall dialog_callback_system_link_sign_in(long controller)
 	}
 	else
 	{
-		window_manager_open_initial_screen(0);
+		window_manager_open_initial_screen(_main_menu_reason_default);
 	}
 	return true;
 }

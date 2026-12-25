@@ -11,6 +11,7 @@ from measures.variant import VARIANT_AT, VARIANT_SIZE, variant_values
 from runner.facts import FINISH_FLAG, GAME_OPTIONS, VARIANT_ENGINE
 from runner.memory import read_block, read_word
 from runner.screens import POOL_DATA
+from runner.source_numbers import source_in_numbers
 
 # the game options' kind of game: 1 a campaign's, 2 a game of a lobby's
 STATE_AT, CAMPAIGN, SHARED = 0x8, 1, 2
@@ -128,8 +129,7 @@ def limit_of(values):
 def weapon_choices(root):
     """game_engine_apply_weapon_set's switch, from the source: {value of setting 0x53: {the listed weapon a map names:
     the one that is placed} or one number for all of them}; -1 is nothing. (Value 19 draws one of 2 to 18 by lot.)"""
-    with open(os.path.join(root, "src", "game_engine_shared_rules.cpp")) as f:
-        text = f.read()
+    text = source_in_numbers(os.path.join(root, "src", "game_engine_shared_rules.cpp"))
     text = text[text.index("\nlong game_engine_apply_weapon_set("):]
     text = text[:text.index("\n}")]
     out = {}
@@ -146,10 +146,9 @@ def weapon_choices(root):
 def start_choices(root):
     """multiplayer_weapon_from_setting's switch, from the source: {value of settings 0x59 and 0x5e: the listed weapon a
     life begins with}. (0 is the type's own, 1 none, 2 one drawn by lot.)"""
-    with open(os.path.join(root, "src", "multiplayer_starting_weapons.cpp")) as f:
-        text = f.read()
-    return dict((int(a), int(b))
-                for a, b in re.findall(r"case (\d+):\n\t\tresult = runtime->weapons->references\[(\d+)\]", text))
+    text = source_in_numbers(os.path.join(root, "src", "multiplayer_starting_weapons.cpp"))
+    return dict((int(value), int(listed))
+                for value, listed in re.findall(r"case (\d+):\s*result = runtime->[\w>-]+\[(\d+)\]", text))
 
 
 def placed(choices, value, named):

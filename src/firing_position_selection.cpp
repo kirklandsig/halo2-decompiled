@@ -26,8 +26,17 @@
 #include "actor_props.h"
 #include "ai.h"
 
-typedef bool (__stdcall *t_reference_compare)(long, long, const void *);
 #include "array_sort.h"
+
+enum
+{
+	k_isolated_search_minimum_nodes = 8,
+	k_maximum_firing_position_candidates = 0x200
+};
+
+#define k_firing_position_history_count 4
+#define k_target_path_distance_limit 20.0f
+#define k_hazard_avoidance_weight 10.0f
 
 struct firing_position_post_evaluator
 {
@@ -35,8 +44,6 @@ struct firing_position_post_evaluator
 	bool (__stdcall *proc)(long, s_firing_position_search_context *, s_firing_position_candidate *);
 };
 short g_firing_position_candidate_count;
-
-struct s_reference_candidate_view;
 
 // Ranks candidates within maximum_distance by path or direct flight. If neither a positive score
 // nor a random fallback yields a winner, the result is g_firing_position_none.
@@ -56,13 +63,13 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 
 	// path_found marks usable path data in scratch, including the flight points for a flying route.
 	*path_found = false;
-	g_ai_shared_state->unknown03[0] = true;
+	g_ai_shared_state->searched_firing_positions = true;
 	if (count == 0)
 	{
 		s_actor_view *actor_again = actor_get(actor_index);
-		actor_again->position_history_index = 3;
+		actor_again->position_history_index = k_firing_position_history_count - 1;
 		s_reference_entry *history = actor_again->firing_position_history;
-		for (short i = 0; i < 4; i++, history++)
+		for (short i = 0; i < k_firing_position_history_count; i++, history++)
 			history->reference = g_firing_position_none;
 		return g_firing_position_none;
 	}
@@ -82,7 +89,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 			path_source_initialize(&source, ((s_path_radius_block *)character_movement_settings_get(actor->character_index))->radius, actor->can_cross_broken_surfaces[0], NONE, 0.0f);
 			path_source_assign_origin(&source, (s_path_node_position const *)request->location, request->node_index);
 			source.distance_limit_valid = true;
-			source.distance_limit = 20.0f;
+			source.distance_limit = k_target_path_distance_limit;
 			actor_build_path_settings(actor_index, &settings);
 			s_path_search_state *point_path = (s_path_search_state *)ai_scratch_buffer_get();
 			path_search_initialize(point_path, NULL, &settings, &source, 0);
@@ -136,7 +143,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		}
 		else if (actor->hazard_type > 0)
 		{
-			path_source_configure_influence(&source, &actor->hazard_position, actor->hazard_radius, actor->hazard_object_index, 10.0f, true);
+			path_source_configure_influence(&source, &actor->hazard_position, actor->hazard_radius, actor->hazard_object_index, k_hazard_avoidance_weight, true);
 		}
 		actor_build_path_settings(actor_index, &settings);
 		path_search_initialize((s_path_search_state *)scratch, NULL, &settings, &source, 0);
@@ -188,7 +195,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	// Count consecutive nonempty searches with no finite approach for a grounded actor outside
 	// the pathfinding sectors or with fewer than eight nodes in a successful path search.
 	if (!close_enough && !reachable && !request->uses_flight_paths && !actor->is_airborne &&
-		(actor->path_location.sector_index == NONE || (*path_found && count > 0 && ((s_path_search_state *)scratch)->node_count < 8)))
+		(actor->path_location.sector_index == NONE || (*path_found && count > 0 && ((s_path_search_state *)scratch)->node_count < k_isolated_search_minimum_nodes)))
 		actor->isolated_search_count++;
 	else
 		actor->isolated_search_count = 0;
@@ -200,16 +207,16 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		best_index = random_index(&g_random_seeds->deterministic_seed, count);
 		*path_found = false;
 		s_actor_view *actor_again = actor_get(actor_index);
-		actor_again->position_history_index = 3;
+		actor_again->position_history_index = k_firing_position_history_count - 1;
 		s_reference_entry *history = actor_again->firing_position_history;
-		for (short i = 0; i < 4; i++, history++)
+		for (short i = 0; i < k_firing_position_history_count; i++, history++)
 			history->reference = g_firing_position_none;
 		if (!firing_position_evaluate_fallback(actor_index, (s_firing_position_search *)request, (s_firing_position_candidate_view *)&entries[best_index]))
 			best_index = NONE;
 	}
 	else
 	{
-		long order[0x200];
+		long order[k_maximum_firing_position_candidates];
 		c_array_sorter sorter;
 
 		firing_position_score_candidates(actor_index, count, context, entries);

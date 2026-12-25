@@ -12,9 +12,27 @@
 #include "zlib_block_decompress.h"
 #include "camera_director_and_spectator.h"
 #include "xbox_image_launch.h"
+#include "gamepad_buttons.h"
+#include "dialog_callbacks.h"
 #include "layout_checks.h"
 
 #include "cache_file_record.h"
+
+enum
+{
+	k_disc_error_language_count = 9,
+	k_disc_error_last_language = k_disc_error_language_count - 1,
+	k_disc_error_image_width = 262,
+	k_disc_error_image_height = 132,
+	k_disc_error_image_unpacked_size = k_disc_error_image_width * k_disc_error_image_height,
+	k_disc_error_brightness_scale = 0x55,
+	/* Passed to texture_cache_borrow_memory_with_timeout: 90 cache updates, then retries up to 1 second. */
+	_texture_cache_timeout_one_second = 2,
+	k_disc_error_exit_button_count = 2
+};
+
+#define k_screen_width 640
+#define k_screen_height 480
 
 s_cache_file_table g_cache_file_table;
 
@@ -23,26 +41,32 @@ s_cache_file_table g_cache_file_table;
 struct s_cleared_string_256
 {
 	char string[0x100];
-	s_cleared_string_256() { string[0] = 0; }
+	s_cleared_string_256()
+	{
+		string[0] = 0;
+	}
 };
 
 struct s_cleared_string_32
 {
 	char string[0x20];
-	s_cleared_string_32() { string[0] = 0; }
+	s_cleared_string_32()
+	{
+		string[0] = 0;
+	}
 };
 
 /* The layout of s_cache_header, with only the four strings that are cleared. */
 struct s_cache_initial_header
 {
 	byte unknown00[0x20];
-	s_cleared_string_256 unknown20;
+	s_cleared_string_256 unknown20;		/* s_copy_header_view::path */
 	s_cleared_string_32 build_version;
 	byte unknown140[0x58];
 	s_cleared_string_32 name;
 	byte unknown1b8[4];
-	s_cleared_string_256 unknown1bc;
-	byte unknown2bc[0x800 - 0x2bc];
+	s_cleared_string_256 unknown1bc;	/* s_current_map::map_name */
+	byte unknown2bc[sizeof(s_cache_header) - 0x2bc];
 };
 
 struct s_cache_initial_file
@@ -53,23 +77,27 @@ struct s_cache_initial_file
 
 struct s_cache_initial_path
 {
-	char path[0x108];
-	s_cache_initial_path() { path[0] = 0; }
+	char path[sizeof(s_cache_copy)];
+	s_cache_initial_path()
+	{
+		path[0] = 0;
+	}
 };
 
 /* g_cache_file_table as the program constructs it when it starts, with every string empty.
    cache_files_reset_and_open clears the whole table later. */
 struct s_cache_initial_state
 {
-	s_cache_initial_file files[6];
+	s_cache_initial_file files[MAXIMUM_CACHE_FILES];
 	long current;
-	s_cache_initial_path paths[8];
+	s_cache_initial_path paths[MAXIMUM_CACHE_COPIES];
 	s_cache_initial_state();
 };
 
 CHECK_SIZE(s_cache_initial_file, 0x804);
 CHECK_SIZE(s_cache_initial_state, 0x385c);
 
+/* Runs the string constructors of every cache file header and failure record. */
 // @retail 0x2135c0
 s_cache_initial_state::s_cache_initial_state()
 {
@@ -98,28 +126,43 @@ long g_disc_error_language = NONE;
 // @retail 0x21357d
 void __stdcall disc_error_on_buffer_reclaim(long address, long unused)
 {
-    long image_buffer = g_disc_error_image_buffer;
-    if (address == image_buffer)
-    {
-        short_rectangle2d values;
-        memset(&values, 0, sizeof(values));
-        screen_overlay_set_image(&values, 0, 0x55);
-        texture_cache_take_back_block(image_buffer);
-        g_disc_error_image_buffer = 0;
-        g_disc_error_language = NONE;
-    }
+	long image_buffer = g_disc_error_image_buffer;
+	if (address == image_buffer)
+	{
+		short_rectangle2d empty_bounds;
+		memset(&empty_bounds, 0, sizeof(empty_bounds));
+		screen_overlay_set_image(&empty_bounds, 0, k_disc_error_brightness_scale);
+		texture_cache_take_back_block(image_buffer);
+		g_disc_error_image_buffer = 0;
+		g_disc_error_language = NONE;
+	}
 }
 #pragma optimize("", on)
 
 /* The size of the image in each language, in pixels, then its size in bytes, unpacked and packed. The order
    is that of e_language in include/language.h. No language has the number 8; its image is the English one. */
-extern long const g_disc_error_width_table[9] = { 0x106, 0x106, 0x106, 0x106, 0x106, 0x106, 0x106, 0x106, 0x106 };
+extern long const g_disc_error_width_table[k_disc_error_language_count] =
+{
+	k_disc_error_image_width, k_disc_error_image_width, k_disc_error_image_width,
+	k_disc_error_image_width, k_disc_error_image_width, k_disc_error_image_width,
+	k_disc_error_image_width, k_disc_error_image_width, k_disc_error_image_width
+};
 
-extern long const g_disc_error_height_table[9] = { 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84 };
+extern long const g_disc_error_height_table[k_disc_error_language_count] =
+{
+	k_disc_error_image_height, k_disc_error_image_height, k_disc_error_image_height,
+	k_disc_error_image_height, k_disc_error_image_height, k_disc_error_image_height,
+	k_disc_error_image_height, k_disc_error_image_height, k_disc_error_image_height
+};
 
-extern long const g_disc_error_unpacked_size_table[9] = { 0x8718, 0x8718, 0x8718, 0x8718, 0x8718, 0x8718, 0x8718, 0x8718, 0x8718 };
+extern long const g_disc_error_unpacked_size_table[k_disc_error_language_count] =
+{
+	k_disc_error_image_unpacked_size, k_disc_error_image_unpacked_size, k_disc_error_image_unpacked_size,
+	k_disc_error_image_unpacked_size, k_disc_error_image_unpacked_size, k_disc_error_image_unpacked_size,
+	k_disc_error_image_unpacked_size, k_disc_error_image_unpacked_size, k_disc_error_image_unpacked_size
+};
 
-extern long const g_disc_error_compressed_size_table[9] = { 0x53d, 0xa94, 0x4ee, 0x59f, 0x4a5, 0x455, 0x787, 0x951, 0x53d };
+extern long const g_disc_error_compressed_size_table[k_disc_error_language_count] = { 0x53d, 0xa94, 0x4ee, 0x59f, 0x4a5, 0x455, 0x787, 0x951, 0x53d };
 
 /* The images, packed with zlib after their unpacked size (4 bytes, the highest first). A pixel is one byte
    from 0 to 2. */
@@ -986,38 +1029,43 @@ extern byte const g_disc_error_chinese_image[2385] = {
     0x22,
 };
 
-byte const *g_disc_error_images_table[9] = { g_disc_error_english_image, g_disc_error_japanese_image, g_disc_error_german_image, g_disc_error_french_image, g_disc_error_spanish_image, g_disc_error_italian_image, g_disc_error_korean_image, g_disc_error_chinese_image, g_disc_error_english_image };
+byte const *g_disc_error_images_table[k_disc_error_language_count] =
+{
+	g_disc_error_english_image, g_disc_error_japanese_image, g_disc_error_german_image,
+	g_disc_error_french_image, g_disc_error_spanish_image, g_disc_error_italian_image,
+	g_disc_error_korean_image, g_disc_error_chinese_image, g_disc_error_english_image
+};
 
 /* size counts packed bytes and unpacked_size counts the output bytes. */
 struct s_disc_error_image
 {
-    long width;
-    long height;
-    long unpacked_size;
-    long size;
-    byte const *data;
+	long width;
+	long height;
+	long unpacked_size;
+	long size;
+	byte const *data;
 };
 
 #pragma optimize("s", on)
-// Gets the packed image for a language. Returns 0 and leaves image as it is if index is not from 0 to 8. The
-// test is written twice to match the original's code.
+// Gets the packed image for a language. Returns 0 and leaves image as it is if language is not from 0 to 8.
+// The test is written twice to match the original's code.
 // @retail 0x21350e
-long disc_error_get_image(long index, s_disc_error_image *image)
+long disc_error_get_image(long language, s_disc_error_image *image)
 {
-    if (index != NONE)
-    {
-        if ((index < 0 ? 0 : index > 8 ? 8 : index) == index)
-        {
-            image->width = g_disc_error_width_table[index];
-            image->height = g_disc_error_height_table[index];
-            image->unpacked_size = g_disc_error_unpacked_size_table[index];
-            image->size = g_disc_error_compressed_size_table[index];
-            image->data = g_disc_error_images_table[index];
-        }
-        if ((index < 0 ? 0 : index > 8 ? 8 : index) == index)
-            return 1;
-    }
-    return 0;
+	if (language != NONE)
+	{
+		if ((language < 0 ? 0 : language > k_disc_error_last_language ? k_disc_error_last_language : language) == language)
+		{
+			image->width = g_disc_error_width_table[language];
+			image->height = g_disc_error_height_table[language];
+			image->unpacked_size = g_disc_error_unpacked_size_table[language];
+			image->size = g_disc_error_compressed_size_table[language];
+			image->data = g_disc_error_images_table[language];
+		}
+		if ((language < 0 ? 0 : language > k_disc_error_last_language ? k_disc_error_last_language : language) == language)
+			return 1;
+	}
+	return 0;
 }
 #pragma optimize("", on)
 
@@ -1031,26 +1079,26 @@ bool g_disc_error_active;
 // @retail 0x213484
 void disc_error_set_overlay(void)
 {
-    if (g_disc_error_active)
-    {
-        long buffer = g_disc_error_image_buffer;
-        s_disc_error_image image;
-        if (buffer && (byte)disc_error_get_image(g_disc_error_language, &image))
-        {
-            short rectangle[4];
-            rectangle[1] = (short)((640 - image.width) / 2);
-            rectangle[3] = rectangle[1] + (short)image.width;
-            rectangle[0] = (short)((480 - image.height) / 2);
-            rectangle[2] = rectangle[0] + (short)image.height;
-            screen_overlay_set_image((short_rectangle2d const *)rectangle, buffer, 0x55);
-        }
-        else
-        {
-            short_rectangle2d values;
-            memset(&values, 0, sizeof(values));
-            screen_overlay_set_image(&values, 0, 0x55);
-        }
-    }
+	if (g_disc_error_active)
+	{
+		long buffer = g_disc_error_image_buffer;
+		s_disc_error_image image;
+		if (buffer && (byte)disc_error_get_image(g_disc_error_language, &image))
+		{
+			short_rectangle2d rectangle;
+			rectangle.left = (short)((k_screen_width - image.width) / 2);
+			rectangle.right = rectangle.left + (short)image.width;
+			rectangle.top = (short)((k_screen_height - image.height) / 2);
+			rectangle.bottom = rectangle.top + (short)image.height;
+			screen_overlay_set_image(&rectangle, buffer, k_disc_error_brightness_scale);
+		}
+		else
+		{
+			short_rectangle2d empty_bounds;
+			memset(&empty_bounds, 0, sizeof(empty_bounds));
+			screen_overlay_set_image(&empty_bounds, 0, k_disc_error_brightness_scale);
+		}
+	}
 }
 #pragma optimize("", on)
 
@@ -1063,38 +1111,38 @@ void disc_error_set_overlay(void)
 #pragma optimize("s", on)
 #pragma optimize("y", off)
 // Saves the language on the first active update. If the image is missing, retries the memory request
-// until it succeeds, then unpacks the image. Button 0 or 12 on any gamepad opens the dashboard.
+// until it succeeds, then unpacks the image. Pressing A or Start on any gamepad opens the dashboard.
 // @retail 0x2133a1
 void disc_error_update(void)
 {
-    if (g_disc_error_active)
-    {
-        static long selected = language_get_current();
-        if (g_disc_error_image_buffer && g_disc_error_language != selected)
-            disc_error_on_buffer_reclaim(g_disc_error_image_buffer, 0);
-        g_disc_error_language = selected;
-        s_disc_error_image image;
-        if (!g_disc_error_image_buffer && (byte)disc_error_get_image(selected, &image))
-        {
-            do
-            {
-                g_disc_error_image_buffer = texture_cache_borrow_memory_with_timeout(2, image.unpacked_size, 0, 0, (long)disc_error_on_buffer_reclaim);
-            }
-            while (!g_disc_error_image_buffer);
-            long size;
-            if (!zlib_block_decompress((byte *)image.data, image.size, (byte *)g_disc_error_image_buffer, &size))
-                disc_error_on_buffer_reclaim(g_disc_error_image_buffer, 0);
-        }
-        bool changed = false;
-        long indices[2] = { 0, 12 };
-        for (unsigned long i = 0; i < 2; ++i)
-        {
-            if (input_is_button_down(indices[i]))
-                changed = true;
-        }
-        if (changed)
-            xbox_open_system_menu(0, 0, 0, 0);
-    }
+	if (g_disc_error_active)
+	{
+		static long selected_language = language_get_current();
+		if (g_disc_error_image_buffer && g_disc_error_language != selected_language)
+			disc_error_on_buffer_reclaim(g_disc_error_image_buffer, 0);
+		g_disc_error_language = selected_language;
+		s_disc_error_image image;
+		if (!g_disc_error_image_buffer && (byte)disc_error_get_image(selected_language, &image))
+		{
+			do
+			{
+				g_disc_error_image_buffer = texture_cache_borrow_memory_with_timeout(_texture_cache_timeout_one_second, image.unpacked_size, 0, 0, (long)disc_error_on_buffer_reclaim);
+			}
+			while (!g_disc_error_image_buffer);
+			long decompressed_size;
+			if (!zlib_block_decompress((byte *)image.data, image.size, (byte *)g_disc_error_image_buffer, &decompressed_size))
+				disc_error_on_buffer_reclaim(g_disc_error_image_buffer, 0);
+		}
+		bool button_pressed = false;
+		long exit_buttons[k_disc_error_exit_button_count] = { _gamepad_button_a, _gamepad_button_start };
+		for (unsigned long i = 0; i < k_disc_error_exit_button_count; ++i)
+		{
+			if (input_is_button_down(exit_buttons[i]))
+				button_pressed = true;
+		}
+		if (button_pressed)
+			xbox_open_system_menu(_dashboard_page_main_menu, 0, 0, 0);
+	}
 }
 
 #pragma optimize("", on)

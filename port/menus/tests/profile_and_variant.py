@@ -25,6 +25,7 @@ from runner.facts import EDITED_VARIANT, TAGS, VARIANT_ENGINE
 from runner.gamepads import PADS
 from runner.memory import write_memory
 from runner.screens import MANAGER, POOL_DATA
+from runner.source_numbers import source_in_numbers
 from tests.common import (
     check, field_places, hold_places, read_file, replaced, scratch_root, variant_setting_fields)
 from tests.made_up import PlayedLevel
@@ -53,12 +54,14 @@ def the_settings_readings_are_where_the_source_keeps_them():
     for case, body in re.findall(r"case (\d):(.*?)break;", made, re.S):
         cases[int(case)] = dict((int(a), int(b)) for a, b in re.findall(r"button_map\[(\d+)\] = (\d+);", body))
     assert (cases[1], cases[2], cases[3]) == LAYOUTS[1:], cases
+    # (what a player looks like ends with the emblem's flag, right behind the emblem's two parts)
+    emblem_flag = re.search(r"byte emblems\[2\];\s*bool (\w+);", source_in_numbers("include/screen_widgets.h")).group(1)
     holds = [("offsetof(s_player_profile_settings, controller_flags)", FLAGS_AT),
              ("offsetof(s_player_profile_settings, button_layout)", BUTTONS_AT),
              ("offsetof(s_player_profile_settings, thumbstick_layout)", STICKS_AT),
              ("offsetof(s_player_profile_settings, look_sensitivity)", SPEED_AT),
              ("offsetof(s_player_profile_settings, colors)", LOOKS_AT),
-             ("offsetof(s_player_profile_settings, flag) + 1", LOOKS_AT + LOOKS_SIZE),
+             ("offsetof(s_player_profile_settings, %s) + 1" % emblem_flag, LOOKS_AT + LOOKS_SIZE),
              ("offsetof(s_player_profile_settings, voice_mask)", MASK_AT),
              ("offsetof(s_player_profile_settings, voice_through_tv)", OUTPUT_AT),
              ("offsetof(s_player_profile_settings, appear_offline)", OFFLINE_AT),

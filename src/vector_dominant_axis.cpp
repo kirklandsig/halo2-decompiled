@@ -6,19 +6,26 @@
 #include "real_math_types.h"
 #include <math.h>
 
-__declspec(noinline) short vector3f_get_dominant_axis(vector3f const *v);
+enum
+{
+	_vector_axis_i = 0,
+	_vector_axis_j,
+	_vector_axis_k
+};
+
+__declspec(noinline) short vector3f_get_dominant_axis(vector3f const *vector);
 
 // Returns the index (0 to 2) of the component with the largest absolute value. Of equal ones the last counts.
 // @retail 0x120850
-inline short vector3f_get_dominant_axis(vector3f const *v)
+inline short vector3f_get_dominant_axis(vector3f const *vector)
 {
-	real x = (real)fabs(v->i);
-	real y = (real)fabs(v->j);
-	real z = (real)fabs(v->k);
+	real abs_i = (real)fabs(vector->i);
+	real abs_j = (real)fabs(vector->j);
+	real abs_k = (real)fabs(vector->k);
 
-	if (z >= y && z >= x)
-		return 2;
-	if (y >= x)
-		return 1;
-	return 0;
+	if (abs_k >= abs_j && abs_k >= abs_i)
+		return _vector_axis_k;
+	if (abs_j >= abs_i)
+		return _vector_axis_j;
+	return _vector_axis_i;
 }

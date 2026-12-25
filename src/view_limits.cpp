@@ -5,6 +5,11 @@
 #include "base_definitions.h"
 #include "view_limits.h"
 
+#define k_camera_default_fov_radians 1.22173047f
+#define k_camera_minimum_fov_radians 0.0174532924f
+#define k_camera_maximum_fov_radians 1.91986215f
+#define k_camera_maximum_distance 50000.0f
+
 /* The field of view defaults to 70 degrees and ranges from 1 to 110 degrees, stored in radians.
    The distance limit applies to the distance from the camera to what it follows. */
 real g_camera_default_fov;
@@ -16,10 +21,10 @@ struct c_view_limits_initializer
 {
 	c_view_limits_initializer()
 	{
-		g_camera_default_fov = 1.22173047f;
-		g_camera_minimum_fov = 0.0174532924f;
-		g_camera_maximum_fov = 1.91986215f;
-		g_camera_maximum_distance = 50000.0f;
+		g_camera_default_fov = k_camera_default_fov_radians;
+		g_camera_minimum_fov = k_camera_minimum_fov_radians;
+		g_camera_maximum_fov = k_camera_maximum_fov_radians;
+		g_camera_maximum_distance = k_camera_maximum_distance;
 	}
 };
 
