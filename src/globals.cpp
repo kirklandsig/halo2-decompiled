@@ -5,6 +5,21 @@
 #include "globals.h"
 #include "input_record.h"
 
+#include "bipeds.h"
+#include "vehicles.h"
+#include "weapons.h"
+#include "equipment.h"
+#include "garbage.h"
+#include "projectiles.h"
+#include "scenery.h"
+#include "machine_object_type.h"
+#include "device_control.h"
+#include "scenario_light_fixtures.h"
+#include "crates.h"
+#include "sound_emitter.h"
+#include "creature_object_type.h"
+#include "string_format_and_virtual_memory.h"
+
 /* The file name of the network configuration, and the paths of maps that the game keeps on the utility
    drive. */
 extern wchar_t const g_network_configuration_filename[] = L"network_configuration.dat";
@@ -70,21 +85,6 @@ struct s_machine_type_definition;
 struct s_control_type_definition_view;
 struct s_light_fixture_type_definition_view;
 struct s_crate_type_definition_view;
-struct s_sound_emitter_type_definition;
-extern s_biped_type_definition_view g_object_type_biped;
-extern s_vehicle_type_definition_view g_object_type_vehicle;
-extern s_weapon_type_definition_view g_object_type_weapon;
-extern s_equipment_type_definition_view g_object_type_equipment;
-extern s_garbage_type_definition_view g_object_type_garbage;
-extern s_object_type_definition_view g_object_type_projectile;
-extern s_scenery_type_definition g_object_type_scenery;
-extern s_machine_type_definition g_object_type_machine;
-extern s_control_type_definition_view g_object_type_control;
-extern s_light_fixture_type_definition_view g_object_type_light_fixture;
-extern s_crate_type_definition_view g_object_type_crate;
-extern s_sound_emitter_type_definition g_object_type_sound_scenery;
-struct s_creature_type_definition_view;
-extern s_creature_type_definition_view g_object_type_creature;
 /* The definition of each object type. The position in the table is the number of the type. */
 s_object_type_definition *g_object_type_definition_table[13] =
 {
@@ -105,7 +105,6 @@ s_object_type_definition *g_object_type_definition_table[13] =
 vector3f *g_real_math_forward3d = (vector3f *)&g_matrix4x3_identity_transform.forward;
 vector3f *g_real_math_left3d = (vector3f *)&g_matrix4x3_identity_transform.left;
 vector3f *g_real_math_up3d = (vector3f *)&g_matrix4x3_identity_transform.up;
-extern const void *g_null_memory_allocator;
 c_data_allocator *g_memory_noop_allocator = (c_data_allocator *)&g_null_memory_allocator;
 s_record_pool *g_online_tasks;
 s_record_pool *g_player_records;

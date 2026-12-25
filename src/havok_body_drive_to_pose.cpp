@@ -4,6 +4,7 @@
 #include <xmmintrin.h>
 #include <math.h>
 #include "havok_components.h"
+#include "havok_body_drive_to_pose.h"
 
 // Copies the same number into all four components.
 inline __m128 havok_vector_from_one_number(float value)

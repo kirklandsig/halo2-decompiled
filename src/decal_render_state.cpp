@@ -3,11 +3,19 @@
    mixes them with the picture in its own way. */
 
 #include "base_definitions.h"
+#include "render_globals_definition.h"
 #include "reset_storage.h"
 #include "shader_storage.h"
 #include <xtl.h>
 #include "sampler_state.h"
 #include <string.h>
+#include "decal_render_state.h"
+#include "render_visibility_lists.h"
+#include "render_device.h"
+#include "selected_source_pass.h"
+#include "flexible_surface.h"
+#include "render_filters_and_visibility.h"
+#include "bitmap_tag_lookups.h"
 
 #if GAME_BUILD
 #include <new.h>
@@ -26,26 +34,10 @@ static c_shader_cache_initializer g_shader_cache_initializer;
 #endif
 
 struct s_render_reset_state;
-struct s_shader_cache;
-extern bool g_decal_color_pending;
-extern byte g_decal_current_color[4];
 extern long g_decal_current_bitmap_index, g_decal_current_bitmap_tag_index, g_decal_current_layer;
-extern byte g_render_shader_state_dirty;
-extern long g_render_main_target_index;
-extern byte *g_render_globals_definition;
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
 extern D3DResource *g_decal_vertex_buffer;
-struct s_bitmap_element;
-void shader_state_reset(s_render_reset_state *state);
-s_bitmap_element *bitmap_tag_get_bitmap(long tag, short bitmap);
-bool texture_stage_bind_bitmap(short stage, s_bitmap_element *bitmap, real priority);
-void surface_select_with_viewport(short target, short element, bool depth);
-void device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
 bool pixel_shader_apply(D3DPIXELSHADERDEF const *program);
-dword vertex_shader_select_global(long index);
-void vertex_stream_add(s_shader_cache *state, long a, long b, long c, byte const *descriptor);
-void __stdcall vertex_shader_apply(void *state);
-extern byte const g_vertex_stream_descriptor_table[63][21];
 
 // Sets the texture, depth, blend and shader states that the decals of one layer are drawn with. Layers 0, 1
 // and 5 cover the picture by their alpha, 2 and 3 multiply it (2 by twice the decal), and 4 keeps the
@@ -61,7 +53,7 @@ void __stdcall decal_layer_set_render_state(long mode)
     g_render_shader_state_dirty = true;
     shader_state_reset((s_render_reset_state *)g_reset_storage.data);
     surface_select_with_viewport((short)g_render_main_target_index, 0, true);
-    long tag = *(long *)(g_render_globals_definition + 0x64);
+    long tag = render_globals_get()->default_bitmap.tag_index;
     if (tag != NONE)
     {
         s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, 1);

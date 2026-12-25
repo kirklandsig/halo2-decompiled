@@ -3,10 +3,9 @@
 // Its callbacks create triangles from 64-byte descriptions and export them in the same format.
 #include "descriptor_callbacks.h"
 #include "triangle_shape.h"
+#include "havok_rounded_shape_types.h"
 
 extern descriptor_callback const g_havok_triangle_callback_table[6];
-struct s_havok_rounded_shape_type;
-extern s_havok_rounded_shape_type g_havok_rounded_shape_type;
 
 struct s_havok_triangle_type
 {

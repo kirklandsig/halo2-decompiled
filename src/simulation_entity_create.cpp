@@ -4,9 +4,15 @@
    waking an object, and getting its position in the world. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
 #include "globals.h"
 #include "matrix_products.h"
 #include "simulation_view_records.h"
+#include "simulation_entity_create.h"
+#include "simulation_entity_table.h"
+#include "replication_entity_table.h"
+#include "simulation_session_tracking.h"
+#include "simulation_event_queue.h"
 
 /* The simulation world and its entity table, as far as this file uses them. An entry has the state of an
    entity for all machines: 1 in use, 2 marked for deletion, 4 owned by this machine, 8 the first of a
@@ -55,11 +61,6 @@ struct s_world
 };
 
 struct c_entry_table;
-struct s_handle_peers;
-long entity_table_new_entity(c_entry_table *table, long handler_index);
-bool entity_table_new_entities(long *identifiers, c_entry_table *table, long count, long const *handler_indices);
-void replication_table_update(s_handle_peers *peers, long handle);
-void replication_table_update_chain(s_handle_peers *peers, long handle);
 
 // On the distributed host, creates an entity and returns its identifier or NONE on failure.
 // object_index is the group number for breakable surfaces and NONE for game engine globals.
@@ -298,9 +299,6 @@ model_kind:
 struct s_event_distribution;
 long simulation_object_get_owned_entity(long index);
 long simulation_object_get_received_entity(long index);
-long simulation_watcher_find_machine(s_simulation_world_owner const *watcher, s_machine_address const *address);
-void simulation_event_send_to_machines(s_event_distribution *distribution, long type, long entity_count,
-    long const *entities, dword machine_mask, long size, void const *data, long timeout);
 
 // Only the host excludes a player's machine. If player_index is NONE or the lookup fails, all
 // established views are eligible. For up to two objects in the array at object_indices, the host uses
@@ -327,10 +325,10 @@ void __stdcall simulation_event_send_excluding_player(long player_index, long ty
             dword mask = NONE;
             if (state != 3 && state != 5 && player_index != NONE)
             {
-                byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
-                if (*(short *)(player + 0x1a) != NONE)
+                s_player_datum *player = PLAYER_DATUM_AT(player_index);
+                if (player->machine_index != NONE)
                 {
-                    s_machine_address const *address = (s_machine_address const *)((byte *)g_local_player_assignments + 0x30) + *(short *)(player + 0x1a);
+                    s_machine_address const *address = (s_machine_address const *)((byte *)g_local_player_assignments + 0x30) + player->machine_index;
                     long index = simulation_watcher_find_machine(*(s_simulation_world_owner **)g_simulation_shared_game, address);
                     if (index != NONE)
                         mask = ~(1 << index);
@@ -364,10 +362,10 @@ void __stdcall simulation_event_send_to_player(long player_index, long type, lon
         {
             if (state != 3 && state != 5 && player_index != NONE)
             {
-                byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
-                if (*(short *)(player + 0x1a) != NONE)
+                s_player_datum *player = PLAYER_DATUM_AT(player_index);
+                if (player->machine_index != NONE)
                 {
-                    s_machine_address const *address = (s_machine_address const *)((byte *)g_local_player_assignments + 0x30) + *(short *)(player + 0x1a);
+                    s_machine_address const *address = (s_machine_address const *)((byte *)g_local_player_assignments + 0x30) + player->machine_index;
                     long index = simulation_watcher_find_machine(*(s_simulation_world_owner **)g_simulation_shared_game, address);
                     if (index != NONE)
                         simulation_event_send_to_machines(distribution, type, count, count > 0 ? entities : 0,

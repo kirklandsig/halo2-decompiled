@@ -5,6 +5,9 @@
 #include "globals.h"
 #include "game_variant_validation.h"
 #include <string.h>
+#include "game_options_defaults.h"
+#include "transport_random.h"
+#include "main_frame_timing.h"
 
 /* The options of a game, 0x1118 bytes. state is 1 for a campaign, 2 for a multiplayer game and 3 for the main
    menu. challenge_level is the difficulty. */
@@ -44,13 +47,8 @@ struct s_game_globals_options_view
 	short focus_type;
 };
 
-bool game_variant_validate_or_reset(s_game_variant *variant);
-void transport_get_random_bytes(long count, byte *buffer);
-
 /* the default of unknown128; nothing sets it, so it is always 0 */
 byte g_510c49;
-
-extern short g_video_refresh_rate;
 
 #define GAME_GLOBALS ((s_game_globals_options_view *)g_current_game_options)
 

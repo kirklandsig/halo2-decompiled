@@ -4,29 +4,31 @@
 #include "base_definitions.h"
 #include "havok_components.h"
 #include "havok_agent_table.h"
-void __cdecl havok_register_default_alternate_types(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_wrapped_child_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_bounding_volume_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_multisphere_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_tree_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_mopp_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_collection_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_transform_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_phantom_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_shape_list_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_convex_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_box_box_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_sphere_sphere_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_sphere_capsule_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_sphere_triangle_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_sphere_box_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_capsule_capsule_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_capsule_triangle_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_multisphere_triangle_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_multiray_convex_agent_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_convex_welder_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_sphere_welder_register(s_havok_collision_dispatcher *dispatcher);
-void __cdecl havok_swept_pair_register(s_havok_collision_dispatcher *dispatcher);
+
+#include "havok_collision_dispatch.h"
+#include "havok_dispatcher_type_hierarchy.h"
+#include "havok_wrapped_child_agent.h"
+#include "havok_bounding_volume_registration.h"
+#include "havok_multisphere_registration.h"
+#include "havok_tree_agent.h"
+#include "havok_mopp_registration.h"
+#include "havok_collection_swapped_agent.h"
+#include "havok_transform_registration.h"
+#include "havok_phantom_agent.h"
+#include "havok_shape_list_registration.h"
+#include "havok_convex_agent_registration.h"
+#include "havok_box_box_registration.h"
+#include "havok_sphere_sphere_penetrations.h"
+#include "havok_sphere_capsule_registration.h"
+#include "havok_sphere_triangle_registration.h"
+#include "havok_sphere_box_registration.h"
+#include "havok_capsule_capsule_registration.h"
+#include "havok_capsule_triangle_registration.h"
+#include "havok_multisphere_triangle_registration.h"
+#include "havok_multiray_convex_registration.h"
+#include "havok_convex_welder_registration.h"
+#include "havok_sphere_welder_registration.h"
+#include "havok_swept_pair_queries.h"
 
 // Whether bodies may get swept shapes (type 0x17), which need routines of their own. Nothing turns it off.
 byte g_havok_swept_collision_enabled = 1;

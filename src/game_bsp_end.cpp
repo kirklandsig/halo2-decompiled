@@ -4,6 +4,7 @@
 
 #include "game_subsystem_callbacks.h"
 #include "globals.h"
+#include "game_bsp_end.h"
 
 // Calls the bsp_end function of every subsystem, last to first, so that they end in the opposite order of
 // their start. Then the game has no current structure bsp.

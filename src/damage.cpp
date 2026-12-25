@@ -3,6 +3,9 @@
    It also covers recharge, damage to riders, death effects and how model regions break apart. */
 
 #include "base_definitions.h"
+#include "creature_datum.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include "player_queries.h"
 #include "bit_vector.h"
 #include "globals.h"
@@ -21,6 +24,7 @@
 #include "unit_requests.h"
 #include <math.h>
 #include <string.h>
+#include "record_pool.h"
 
 typedef long string_handle;
 
@@ -1256,7 +1260,7 @@ void __stdcall damage_apply_area_to_object(s_damage_event *data, long object_ind
 					if (unit_get_player_index(object_index) != NONE)
 					{
 						long player_index = unit_get_player_index(object_index);
-						long team = *(short *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x28);
+						long team = PLAYER_DATUM_AT(player_index)->user_index;
 
 						if (team != NONE)
 						{
@@ -1487,7 +1491,7 @@ void damage_apply_default_kill(long object_index, s_damage_owner const *owner, b
 		return;
 
 	/* Written this way to match the original's code. */
-	byte *pointer = *(byte **)((byte *)g_globals_tag + 0x144);
+	byte *pointer = g_globals_tag->falling_damage;
 	byte *const &kept = pointer;
 	long definition_index = *(long *)(kept + 0x14);
 	if (definition_index == NONE)
@@ -2568,7 +2572,7 @@ real damage_calculate_base_amount(s_damage_event *data, byte const *definition, 
 			{
 				s_damage_object *object = DAMAGE_OBJECT(object_index);
 
-				if (((1 << object->type) & 3) && (bool)((*(dword *)((byte *)object + 0x134) >> 31) & 1) &&
+				if (((1 << object->type) & 3) && (bool)((((s_unit_record *)object)->state_flags >> 31) & 1) &&
 					*(short *)(owner + 0x138) != 1)
 				{
 					damage = 0.0f;
@@ -2635,15 +2639,15 @@ void creature_on_lethal_damage(long object_index, dword flags, s_damage_report c
 // @retail 0x119280
 void creature_on_lethal_damage(long object_index, dword flags, s_damage_report const *report)
 {
-	s_damage_object *creature = DAMAGE_OBJECT(object_index);
+	s_creature_datum *creature = CREATURE_GET(object_index);
 	if (flags & 1)
 	{
-		byte *tag = g_tag_instances[creature->tag_index & 0xffff].bytes;
+		s_creature_definition *tag = (s_creature_definition *)g_tag_instances[creature->definition_index & 0xffff].bytes;
 
-		if ((*(real *)(tag + 0x178) > *(real *)(tag + 0x17c) ? *(real *)(tag + 0x178) : *(real *)(tag + 0x17c)) > 0.0f)
+		if ((tag->minimum_death_time > tag->maximum_death_time ? tag->minimum_death_time : tag->maximum_death_time) > 0.0f)
 		{
-			real b = *(real *)(tag + 0x17c);
-			real a = *(real *)(tag + 0x178);
+			real b = tag->maximum_death_time;
+			real a = tag->minimum_death_time;
 			real ticks = ((b - a) * ((real)((g_random_seeds->deterministic_seed = g_random_seeds->deterministic_seed * 0x19660d + 0x3c6ef35f) >> 16) * (1.f / 65535.f)) + a) * g_game_time_globals->ticks_per_second;
 			long countdown;
 			__asm
@@ -2651,9 +2655,9 @@ void creature_on_lethal_damage(long object_index, dword flags, s_damage_report c
 				fld ticks
 				fistp countdown
 			}
-			*(short *)((byte *)creature + 0x206) = (short)countdown;
+			creature->destruction_ticks = (short)countdown;
 		}
-		if (*(long *)((byte *)creature + 0x134) != NONE)
+		if (creature->controller_type != NONE)
 		{
 			byte *damage_effect_tag = g_tag_instances[report->definition_index & 0xffff].bytes;
 			creature_controller_on_death(object_index, *(word *)(damage_effect_tag + 0x12), report->owner.object_index);
@@ -2743,7 +2747,7 @@ void simulation_event_send_damage_aftermath(long object_index, s_damage_report c
 void damage_apply_aftermath(s_damage_report const *report, long object_index)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
-	byte *object_definition = g_tag_instances[object->tag_index & 0xffff].bytes;
+	s_object_definition *object_definition = (s_object_definition *)g_tag_instances[object->tag_index & 0xffff].bytes;
 	byte *definition = g_tag_instances[report->definition_index & 0xffff].bytes;
 	real body_damage = report->body_damage;
 
@@ -2763,7 +2767,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 		if (owner)
 		{
 			long weapon_index = unit_inventory_weapon_index(report->owner.object_index,
-				*(char *)((byte *)DAMAGE_OBJECT(report->owner.object_index) + 0x212));
+				((s_unit_record *)DAMAGE_OBJECT(report->owner.object_index))->current_weapon_index);
 
 			if (weapon_index != NONE)
 			{
@@ -2797,10 +2801,10 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 		}
 	}
 
-	if (*(real *)(object_definition + 0x14) > 0.001f && (report->flags & 0x100))
+	if (object_definition->acceleration_scale > 0.001f && (report->flags & 0x100))
 	{
 		vector3f direction = report->direction;
-		real scale = *(real *)(definition + 0x40) * *(real *)(object_definition + 0x14);
+		real scale = *(real *)(definition + 0x40) * object_definition->acceleration_scale;
 
 		if (!(report->flags & 0x200) && scale > 0.001f)
 		{
@@ -2816,7 +2820,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 			bool pushable = true;
 
 			if (type_mask & 3)
-				pushable = !((*(dword *)((byte *)object + 0x134) >> 19) & 1);
+				pushable = !((((s_unit_record *)object)->state_flags >> 19) & 1);
 			if (pushable)
 			{
 				bool large = report->scale > 0.5f && (*(dword *)(definition + 0x14) & 0x20);
@@ -3437,7 +3441,7 @@ void damage_force_object_death(long object_index)
 
 	if (!TEST_FIELD_BIT(object->damage_flags.body_depleted))
 	{
-		byte *damage_globals = *(byte **)((byte *)g_globals_tag + 0x144);
+		byte *damage_globals = g_globals_tag->falling_damage;
 
 		if (*(long *)(damage_globals + 0x14) != NONE)
 		{
@@ -4083,9 +4087,9 @@ PRIVATE inline long model_find_physics_node(long model_index, short physics_node
 // @retail 0xdb810
 dword damage_get_connected_nodes(long object_index, long node_index)
 {
-	byte *object_definition = g_tag_instances[DAMAGE_OBJECT(object_index)->tag_index & 0xffff].bytes;
+	s_object_definition *object_definition = (s_object_definition *)g_tag_instances[DAMAGE_OBJECT(object_index)->tag_index & 0xffff].bytes;
 	dword node_mask = 1 << node_index;
-	long model_index = *(long *)(object_definition + 0x38);
+	long model_index = object_definition->model_tag_index;
 
 	if (model_index != NONE)
 	{
@@ -4135,8 +4139,8 @@ dword damage_get_connected_nodes(long object_index, long node_index)
 											byte *rows = *(byte **)(physics + 0x3c);
 											byte *row_a = rows + section_a * 0x90;
 											byte *row_b = rows + section_b * 0x90;
-											long node_a = model_find_physics_node(*(long *)(object_definition + 0x38), *(short *)(row_a + 2));
-											long node_b = model_find_physics_node(*(long *)(object_definition + 0x38), *(short *)(row_b + 2));
+											long node_a = model_find_physics_node(object_definition->model_tag_index, *(short *)(row_a + 2));
+											long node_b = model_find_physics_node(object_definition->model_tag_index, *(short *)(row_b + 2));
 
 											if (node_a != NONE && node_b != NONE)
 											{
@@ -4338,12 +4342,12 @@ void __stdcall damage_apply_constraint_changes(long object_index, short section_
 
 					detached_nodes &= ~piece_nodes;
 					object_placement_set_defaults(&creation, object_definition->crate_object.tag_index, object_index, 0);
-					creation.leaf_index = *(long *)((byte *)object + 0x28);
-					creation.cluster_and_bsp_indices = *(long *)((byte *)object + 0x2c);
+					creation.leaf_index = ((s_object_common_datum *)object)->leaf_index;
+					creation.cluster_and_bsp_indices = ((s_object_common_datum *)object)->cluster_and_bsp;
 					creation.has_location = true;
 					object_get_world_position(object_index, &creation.position);
-					creation.up = *(vector3f *)((byte *)object + 0x7c);
-					creation.forward = *(vector3f *)((byte *)object + 0x70);
+					creation.up = ((s_object_common_datum *)object)->up;
+					creation.forward = ((s_object_common_datum *)object)->forward;
 					object_root_read_velocities(object_index, &creation.linear_velocity, &creation.angular_velocity);
 					creation.node_mask = ~piece_nodes;
 					creation.section_mask_a = object->severed_joint_mask;

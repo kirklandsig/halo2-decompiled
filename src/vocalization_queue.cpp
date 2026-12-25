@@ -6,6 +6,9 @@
 #include <string.h>
 #include "crc.h"
 #include "game_state_memory.h"
+#include "vocalization_queue.h"
+#include "vocalization_selection.h"
+#include "record_pool.h"
 
 /* The record of a line. object_index is the speaker, parent the record of the line that it replies to, and
    release marks the record for vocalization_queue_release_marked. */
@@ -53,10 +56,7 @@ struct s_audio_object_link
 	long node_index;
 };
 
-struct s_node_owner;
-void vocalization_queue_release_marked(s_node_owner *owner);
 long __declspec(noinline) ai_team_get_side(short team);
-extern s_record_pool *g_vocalization_records;
 s_audio_queue *g_vocalization_queues;
 
 // Allocates the two queues and the pool of 15 records in the game state, which is saved with the game.

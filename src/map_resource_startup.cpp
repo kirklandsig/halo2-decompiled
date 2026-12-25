@@ -5,6 +5,14 @@
 #include "base_definitions.h"
 #include "party_and_match_sessions.h"
 #include <xtl.h>
+#include "map_resource_startup.h"
+#include "disc_error_overlay.h"
+#include "main_requests.h"
+#include "cache_copy_requests.h"
+#include "main_map_copy_wait.h"
+#include "main_map_resources.h"
+#include "map_tags_and_load_progress.h"
+#include "map_physics_shapes.h"
 
 struct s_game_options_map_path
 {
@@ -16,18 +24,6 @@ bool g_main_map_load_in_progress;
 dword g_main_map_load_start_time;
 
 #include "main_globals.h"
-extern bool g_disc_error_active;
-extern bool g_main_map_change_pending;
-extern bool g_main_map_unload_requested;
-extern dword g_main_map_change_request_time;
-long map_location_get(char const *map_name);
-bool __stdcall main_wait_for_map_copy(char const *map_name);
-void main_map_enter_loading_state(bool keep);
-bool cache_files_load_map(char const *map_name);
-void map_construct_physics_shapes(void);
-void main_map_activate_caches(bool keep, char const *map_name);
-void main_map_release_memory_stage(bool unload);
-void network_session_manager_reset(void);
 
 // The pragma and separate wait cases match the original code.
 #pragma inline_depth(0)

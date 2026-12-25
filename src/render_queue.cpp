@@ -5,6 +5,7 @@
    of its use. */
 
 #include "render_source_storage.h"
+#include "render_globals_definition.h"
 #include "placement_table.h"
 #include "camera_storage.h"
 #include "frame_storage.h"
@@ -25,8 +26,26 @@
 #include "vector_products.h"
 #include "projection_outline.h"
 
-void water_set_ripple_matrices(byte const *state);
-void water_set_vertex_constants(real const *state);
+#include "render_queue.h"
+#include "render_device.h"
+#include "selected_source_pass.h"
+#include "render_filters_and_visibility.h"
+#include "fullscreen_passes.h"
+#include "frustum_projection.h"
+#include "matrix4x3.h"
+#include "render_light_setup.h"
+#include "biped_airborne.h"
+#include "effects.h"
+#include "array_sort.h"
+#include "render_pass_states.h"
+#include "swarm_add_creature.h"
+#include "color_packing.h"
+#include "flexible_surface.h"
+#include "shader_pass_parameters.h"
+#include "render_visibility_lists.h"
+#include "render_lights_shadows_sky.h"
+#include "render_sky_reflection.h"
+#include "texture_creation.h"
 
 // Sets the ripple matrices and the vertex constants of the water plane.
 // @retail 0x3bf00
@@ -37,12 +56,6 @@ bool water_set_shader_constants(byte const *state)
 	return true;
 }
 
-extern byte g_render_shader_state_dirty;
-extern long g_render_main_target_index;
-struct s_render_reset_state;
-void shader_state_reset(s_render_reset_state *state);
-void __stdcall render_target_copy_screen(long target, bool multiple);
-void surface_select_with_viewport(short index, short element, bool use_depth);
 byte g_water_refraction_captured;
 
 // Copies the screen to render target 22, through which the water shows what lies behind it, if the level has
@@ -69,10 +82,6 @@ bool water_capture_refraction(void)
 
 #include <string.h>
 struct s_view_frustum;
-struct s_frustum_camera_view;
-bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identifier, box2f const *rectangle, s_view_frustum *result);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-real vector3f_normalize_get_length(vector3f *vector);
 
 /* A camera for the visibility search. plane is its near plane, depth its far distance, and outline the
    corners of the view at distance 1. */
@@ -148,8 +157,6 @@ struct s_water_matrix
 	point3f position;
 };
 
-real vector3f_normalize_get_length(vector3f *vector);
-
 PRIVATE inline void matrix_cross(vector3f const *a, vector3f const *b, vector3f *out)
 {
 	real k = b->j * a->i - b->i * a->j;
@@ -174,9 +181,6 @@ void matrix4x3_from_up_and_forward(s_water_matrix *matrix, vector3f const *forwa
 	matrix->position.y = 0.0f;
 	matrix->position.z = 0.0f;
 }
-
-struct s_bitmap_view;
-D3DTexture *fetch_bitmap_texture(s_bitmap_view *, dword, real);
 
 // Asks the texture cache for the texture of a bitmap ahead of its use.
 // @retail 0x3bcb0
@@ -220,9 +224,6 @@ struct s_record_source
 class c_particle_tag_interface;
 class c_particle_interface;
 class c_particle_model_interface;
-c_particle_tag_interface *particle_get_tag_interface(long tag_index);
-extern c_particle_interface g_particle_tag_interface;
-extern c_particle_model_interface g_particle_model_tag_interface;
 
 /* The interface of a particle or particle model tag. Only the two named functions are called here. */
 class c_record_reference_view
@@ -271,12 +272,6 @@ PRIVATE __forceinline byte *record_format_groups(long tag_index)
 		reference = *(long **)(g_tag_instances[tag_index & 0xffff].bytes + 0x24);
 	return *(byte **)(g_tag_instances[*reference & 0xffff].bytes + 0x5c);
 }
-
-long light_shadow_caster_pass_variant(bool a, bool b);
-long light_shadow_receiver_pass_variant(bool a, bool b, bool c);
-long light_color_pass_variant(bool a, bool b);
-long light_second_color_pass_variant(bool a);
-bool lightmap_matches_structure(void);
 
 // Picks the shader variant a material uses in a stage, or -1 when it draws nothing there.
 // @retail 0x15d70
@@ -358,7 +353,7 @@ bool __stdcall placement_model_fill_record(long tag, long context, long pass, lo
 	if (stage == 1) { final_value = false; goto complete; }
 	byte *table = placement_table_get();
 	byte *record = *(byte **)(table + 0x1c) + (((dword)handle >> 8) & 0x3fffff) * 24;
-	long record_tag = (*(long **)((byte *)g_scenario + 0x37c))[(signed char)record[0] * 2 + 1];
+	long record_tag = (g_scenario->reference_words)[(signed char)record[0] * 2 + 1];
 	byte *definition = g_tag_instances[record_tag & 0xffff].bytes;
 	s_geometry_block_info *block = (s_geometry_block_info *)(*(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c);
 	if (geometry_cache_block_acquire((s_geometry_block_info *)(definition + 0x38), 3) && geometry_cache_block_acquire(block, 3))
@@ -435,7 +430,7 @@ bool __stdcall placement_quads_fill_record(long tag, long context, long pass, lo
 	byte *blocks = *(byte **)(table + 0x14);
 	byte *record = *(byte **)(table + 0x1c) + (((dword)handle >> 8) & 0x3fffff) * 24;
 	s_geometry_block_info *block = (s_geometry_block_info *)(blocks + *(short *)(record + 6) * 0x2c);
-	long const *pair = &(*(long **)((byte *)g_scenario + 0x37c))[(signed char)record[0] * 2];
+	long const *pair = &(g_scenario->reference_words)[(signed char)record[0] * 2];
 	long const *const &kept_pair = pair;
 	long record_tag = kept_pair[1];
 	byte *definition = g_tag_instances[record_tag & 0xffff].bytes;
@@ -586,7 +581,6 @@ bool __stdcall render_record_compare_group(void const *a, void const *b, void co
 
 typedef bool (__stdcall *t_record_compare)(void const *, void const *, void const *);
 typedef void (__stdcall *t_record_draw)(long, void *, long, long, long, void *, s_sort_record *);
-void array_quicksort(void *elements, unsigned long count, unsigned long element_size, t_record_compare compare, void const *context);
 
 // Asks each source of a queue that draws in a stage for its record, sorts the records and returns their
 // number. They are sorted by shader, in stage 5 by group.
@@ -688,14 +682,10 @@ void __stdcall visible_part_draw_transparent(void *submission)
 	material_draw_transparent_layers(*submission_reference, visible_part_fill_record, visible_part_draw_record);
 }
 
-extern long g_render_active_mode;
 void *g_render_active_mode_group = (void *)NONE;
 s_record_sources *g_render_active_mode_sources;
 long g_render_queue_drawn_mode;
 byte g_transparent_objects_rendering, g_first_person_rendering;
-extern byte g_render_shader_state_dirty;
-struct s_render_reset_state;
-void shader_state_reset(s_render_reset_state *state);
 
 // Draws the queued materials of the current render mode after resetting the shader state. The mask has the
 // modes that draw from a queue. Mode 16 also needs fog mode 3, or transparent or first-person objects being
@@ -712,8 +702,6 @@ void render_mode_draw_queue(void)
         render_queue_draw_stage(g_render_active_mode_group, g_render_active_mode_sources, mode);
     g_render_queue_drawn_mode = NONE;
 }
-
-extern real g_material_detail_scales[7];
 
 // Picks the pass of a material that suits its size on the screen. Despite its name, distance is that size. It
 // is scaled for the detail level, and the first pass whose limit is not above it is taken, or the last pass
@@ -763,8 +751,6 @@ bool material_choose_detail_pass(long level, long tag, real distance, long *out)
     *out = result;
     return result < count;
 }
-
-void texture_stages_apply(void);
 
 /* The parts of a geometry block that are read here: a part is a run of indices, and so is each of its
    subparts. */
@@ -858,10 +844,6 @@ long geometry_part_draw_triangles(bool filtered, bool strip, s_draw_geometry con
 void render_queue_add_material(short group, long tag, real distance, long level, long kind,
     dword and_mask, dword or_mask, t_record_fill fill, dword value, void *context);
 
-struct s_cache_record;
-s_cache_record *transparent_queue_new_item(void);
-long render_sort_type_from_flags(bool first, bool second);
-
 typedef void (__stdcall *t_41490_callback)(void *);
 
 /* An item of the transparent queue, whose items are drawn from back to front. */
@@ -942,7 +924,6 @@ void render_queue_add_surface(short group, long tag, long kind, real distance, t
 }
 
 #include <math.h>
-dword __cdecl pack_color3f(color3f const *color);
 
 // Sets the vertex shader constants of the water plane: a direction from two angles, how it fades between two
 // distances, its waves and its color. Its fog color is set as well.
@@ -1003,14 +984,6 @@ void water_set_vertex_constants(real const *state)
 #include <string.h>
 #include "visibility_slot.h"
 #include "sampler_state.h"
-struct s_shader_cache;
-extern byte *g_render_globals_definition;
-extern long g_render_main_target_index;
-void vertex_shader_load(s_shader_cache *state, long tag, long index);
-void __stdcall vertex_shader_apply(void *state);
-void surface_select_with_viewport(short index, short element, bool use_depth);
-void render_projection_set_constants(bool scaled, real const *projection, real *output);
-dword vertex_shader_select_global_variant(long mode, dword index, long slot_index);
 point3f g_water_mesh_corners[4];
 
 // The pragma is there to match the original's code.
@@ -1145,7 +1118,6 @@ void water_set_ripple_matrices(byte const *state)
     set_bump_component(3, D3DTSS_BUMPENVMAT11, *(real const *)(state + 0x70) * g_water_ripple_matrix.left.j);
 }
 
-byte render_is_widescreen();
 s_water_matrix g_water_camera_matrix;
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
@@ -1226,9 +1198,6 @@ void water_update_transform(byte const *state)
 	memcpy(g_water_mesh_corners, corners, sizeof(corners));
 }
 
-void *visible_geometry_get_section_info(short index, bool instance);
-long vertex_shader_get_variant(long mode, dword index, long tag);
-extern byte *g_render_globals_definition;
 extern byte g_transparent_objects_rendering, g_first_person_rendering;
 
 /* What visible_part_get_sort_info finds out about a visible part. If active, values is the plane it sorts
@@ -1243,8 +1212,6 @@ struct s_render_part_context
     real values[4];
     real priority;
 };
-extern real g_render_detail_scale;
-long render_queue_choose(long index, bool first, bool second);
 
 // Group 0 queues a visible part for the view and sorts stage 15 separately unless force is set.
 // Light groups can queue the part as both a receiver and a caster. Group 3 excludes casters.
@@ -1345,7 +1312,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
         {
             byte *groups = record_format_groups(tag);
             byte *pass_entry = *(byte **)(groups + 4) + pass * 10;
-            tag = *(long *)(g_render_globals_definition + 0xd0);
+            tag = render_globals_get()->default_material.tag_index;
             pass = 0;
             byte *object = *(byte **)source->draw_context;
             if (object)
@@ -1361,7 +1328,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
         byte *definition = g_tag_instances[tag & 0xffff].bytes;
         if (!(definition[0x16] & 4))
         {
-            tag = *(long *)(g_render_globals_definition + 0xd0);
+            tag = render_globals_get()->default_material.tag_index;
             pass = 0;
             byte *object = *(byte **)source->draw_context;
             if (object && g_render_view_storage.view_context.fog_sheet_index != NONE && !g_render_view_storage.view_context.draws_sheets_early &&
@@ -1458,17 +1425,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
     return result;
 }
 
-bool __stdcall water_test_visibility(dword value);
-dword vertex_shader_select_variant(long mode, dword index, long tag);
-void vertex_constants_set_transform(real const *constants);
-struct s_stream_description;
-void vertex_stream_add_buffer(s_stream_description const *stream);
-void shader_inputs_set_context(void *state);
-void vertex_compression_set_constants(real const *bounds, long flags);
-void shader_pass_set(long tag, long first, long second, long third, long fourth, real scale);
 bool __stdcall geometry_draw_indexed(D3DPRIMITIVETYPE type, word const *indices, long count);
-void __stdcall render_target_clear(dword flags, dword color, real depth, byte stencil);
-bool __stdcall render_sky_reflection(real height, dword color);
 
 // With rendering enabled and a nonzero mesh angle, tries to draw the first water plane and requests
 // its textures even if the visibility or geometry test fails. Shader bits 20 and 19 request the screen
@@ -1567,20 +1524,6 @@ struct s_render_transform_record;
 struct s_primitive_definition;
 struct s_primitive_header;
 struct s_light_transfer_definition;
-struct s_vertex_buffer_view;
-void shader_update_render_textures(long tag, long stage);
-void visible_entry_set_transform(s_render_transform_record const *record);
-void visible_geometry_set_vertex_bounds(dword const *record, word const *kind);
-struct s_surface_size;
-void light_transfer_set_shader_constants(long key, s_surface_size const *size, long index);
-void *light_transfer_get_vertex_stream(long key, s_light_transfer_definition *definition, long entry);
-s_primitive_header *lightmap_get_vertex_color_stream(s_primitive_definition *, long, bool, long);
-void lightmap_palette_select(long stage, long index);
-bool geometry_part_set_vertex_shader(long, byte const *, word const *, byte const *,
-    s_vertex_buffer_view const *, s_vertex_buffer_view const *, s_vertex_buffer_view const *);
-void visible_part_apply_shader(byte const *, long, byte, short, long, long, long, long);
-void __stdcall visible_entry_begin_draw(short, long, bool);
-void visible_entry_end_draw(short, long, bool);
 
 /* Where the baked light of a piece of the level is: the bitmap and the palette, or NONE. */
 struct s_lightmap_bitmap_mapping
@@ -1669,7 +1612,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
     *(long *)(g_reset_storage.data + 8) = tag;
     if ((mode == 18 || mode == 19) && !(definition[0x16] & 4))
     {
-        tag = *(long *)(g_render_globals_definition + 0xd0);
+        tag = render_globals_get()->default_material.tag_index;
         second = 0;
     }
     bool compound = (definition[0x16] & 1) != 0;

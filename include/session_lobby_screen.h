@@ -103,4 +103,9 @@ inline void c_session_choice_handler::invoke(s_controller_reference **controller
 	(owner->*method)(controller, item);
 }
 
+struct s_session_screen_state;
+
+/* An open team selector keeps the Start and Settings buttons from taking focus. */
+long __fastcall session_lobby_screen_any_team_valid(s_session_screen_state const *screen);
+
 #endif

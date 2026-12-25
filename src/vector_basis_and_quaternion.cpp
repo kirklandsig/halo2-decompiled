@@ -6,6 +6,9 @@
 #include "vector_magnitudes.h"
 #include <math.h>
 #include "vector_products.h"
+#include "vector_basis_and_quaternion.h"
+#include "render_light_setup.h"
+#include "vector_angle_and_perpendicular.h"
 
 extern real const g_real_math_two_pi, g_math_real_pi;
 
@@ -14,9 +17,6 @@ real g_vector_full_turn_radians = g_real_math_two_pi;
 // Half a turn in radians. The original sets it at start-up from g_math_real_pi.
 real g_vector_half_turn_radians = g_math_real_pi;
 vector3f *g_real_math_down3d = (vector3f *)&g_matrix4x3_negative_identity.up;
-
-real vector3f_normalize_get_length(vector3f *v);
-vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 
 // Builds perpendicular unit axes and writes the corrected up axis to out. Forward defaults to world
 // forward if shorter than 0.0001. If the cross product is too short, retries with world up,

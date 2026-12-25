@@ -4,6 +4,8 @@
    the talker's position. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <xhv.h>
@@ -20,9 +22,17 @@
 #include "party_and_match_sessions.h"
 #include "crc.h"
 #include "bit_vector.h"
-
-void unit_get_body_marker_position(long unit_index, point3f *position);
-bool juggernaut_is(short player_index);
+#include "unit_object_type.h"
+#include "juggernaut.h"
+#include "record_pool.h"
+#include "loop_allocator.h"
+#include "player_slot_state.h"
+#include "network_session_host_and_peers.h"
+#include "session_local_users.h"
+#include "simulation_world_and_updates.h"
+#include "game_loop_status.h"
+#include "online_mutelist.h"
+#include "voice_radio_effects.h"
 
 c_voice_xhv g_voice_xhv;
 s_voice_globals g_voice_globals;
@@ -31,9 +41,6 @@ XHV_PROCESSING_MODE g_voice_processing_mode_table[4];
 
 /* Players can use their own voice or disguise it. */
 const XHV_VOICE_MASK g_voice_port_mask_table[2] = { XHV_VOICE_MASK_NONE, XHV_VOICE_MASK_ANONYMOUS };
-
-bool network_session_manager_get_party(c_network_game_session **session);
-bool network_session_manager_get_match(c_network_game_session **session);
 
 static inline bool voice_available(void)
 {
@@ -723,8 +730,6 @@ bool voice_port_flag0_only(long port)
 	return result;
 }
 
-bool network_session_manager_get_session(c_network_game_session **session);
-
 // Finds out which session voice uses: none (0), the party (1) or the match (2).
 // @retail 0x547e0
 void voice_update_session_kind(void)
@@ -828,9 +833,6 @@ void *voice_get_players(void)
 }
 
 /* ---- the memory of the voice engine ---- */
-
-bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
-void loop_free(s_loop_allocator *loop, void **pointer);
 
 #include "texture_cache_memory_source.h"
 
@@ -972,8 +974,6 @@ void voice_reset_talkers(void)
 	memset(g_voice_globals.mute_masks, 0, 0x20);
 	memset(g_voice_globals.player_port_flags, 0, 0x20);
 }
-
-bool player_slot_can_use_voice(long index);
 
 // Tells if the user of a controller can talk: a headset is plugged in, voice is not off and the online
 // account allows it.
@@ -1963,8 +1963,6 @@ struct s_voice_membership
 	s_session_member members[16];
 };
 
-long network_session_find_member(c_network_game_session *session, const s_session_member_identity *identity);
-
 // When voice uses the match, returns a mask of match members who also belong to the party.
 // @retail 0x53c70
 dword voice_get_shared_session_members(void)
@@ -1991,8 +1989,6 @@ dword voice_get_shared_session_members(void)
 	return mask;
 }
 
-byte *network_session_interface_get_data_4db0(void);
-
 // Tells if the session's game variant is juggernaut.
 // @retail 0x53d90
 inline bool voice_game_is_juggernaut(void)
@@ -2015,8 +2011,6 @@ bool voice_game_has_sides(void)
 		return true;
 	return false;
 }
-
-bool simulation_world_player_is_confirmed(c_simulation_world_state *world, long player_index);
 
 // Checks whether the running simulation has a confirmed record for this player.
 // @retail 0x54df0
@@ -2058,16 +2052,16 @@ bool voice_player_is_alive(long player_index)
 	bool result = false;
 	if (voice_player_is_in_world(player_index))
 	{
-		byte *player = voice_get_world_player(player_index);
+		s_player_datum *player = (s_player_datum *)voice_get_world_player(player_index);
 		if (player)
 		{
-			if (*(long *)(player + 0x2c) != NONE || *(long *)(player + 0x30) == NONE)
+			if (player->unit_index != NONE || player->previous_unit_index == NONE)
 				result = true;
 			else
 			{
-				long previous_object = *(long *)(player + 0x30);
-				byte *object = *(byte **)(g_object_headers->data + (previous_object & 0xffff) * 12 + 8);
-				long elapsed = g_game_time_globals->game_time - *(long *)(object + 0x2e0);
+				long previous_object = player->previous_unit_index;
+				s_unit_record *object = UNIT_RECORD_AT(previous_object);
+				long elapsed = g_game_time_globals->game_time - object->death_time;
 				real seconds = (real)elapsed * g_game_time_globals->rate;
 				if (1.0f >= seconds)
 					result = true;
@@ -2106,9 +2100,6 @@ long voice_player_settings_get_active_value(s_voice_player_settings *settings, l
 	}
 	return result;
 }
-
-bool game_loop_running();
-bool simulation_is_running(void);
 
 // States 3 and 8 use active chat only while both the game loop and simulation run.
 // State 7 and inactive state 8 use team chat if the variant enables teams. Other passive
@@ -2555,10 +2546,10 @@ static __forceinline long voice_proximity_object(long player_index)
 		byte *player = voice_get_world_player(player_index);
 		if (player)
 		{
-			if (*(long *)(player + 0x2c) != NONE)
-				object_index = *(long *)(player + 0x2c);
-			else if (*(long *)(player + 0x30) != NONE)
-				object_index = *(long *)(player + 0x30);
+			if (((s_player_datum *)player)->unit_index != NONE)
+				object_index = ((s_player_datum *)player)->unit_index;
+			else if (((s_player_datum *)player)->previous_unit_index != NONE)
+				object_index = ((s_player_datum *)player)->previous_unit_index;
 		}
 	}
 	return object_index;
@@ -2788,8 +2779,6 @@ struct s_online_mutelist_globals
  XONLINE_MUTELISTUSER users[4][MAX_MUTELISTUSERS];
  long user_counts[4];
 };
-extern s_online_mutelist_globals g_online_mutelist_globals;
-void voice_update_local_properties(long controller_index);
 
 // Updates the local port mode and checks the online mute list for remote players.
 // The session receives the player's voice flags and mute mask.
@@ -2931,10 +2920,10 @@ void voice_talker_set_speaker_mix(long talker, long mode, c_voice_observer *obse
 		point3f position = {0};
 		if (voice_player_is_in_world(talker))
 		{
-			byte *world_player = voice_get_world_player(talker);
-			if (world_player && *(long *)(world_player + 0x2c) != NONE)
+			s_player_datum *world_player = (s_player_datum *)voice_get_world_player(talker);
+			if (world_player && world_player->unit_index != NONE)
 			{
-				unit_get_body_marker_position(*(long *)(world_player + 0x2c), &position);
+				unit_get_body_marker_position(world_player->unit_index, &position);
 				DSMIXBINS bins = {0};
 				DSMIXBINVOLUMEPAIR pairs[4] = {0};
 				bins.lpMixBinVolumePairs = pairs;
@@ -3079,9 +3068,6 @@ void __stdcall voice_talker_update_active_routes(s_voice_player_settings *settin
 		voice_talker_apply_routes(settings, talker, choices, 16);
 	}
 }
-
-void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer);
-void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer);
 
 // Updates which players hear each other, by the rules of a running game or of the lobby.
 // @retail 0x56b70

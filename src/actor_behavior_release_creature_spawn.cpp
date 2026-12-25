@@ -3,6 +3,8 @@
    is in actor_behavior_release_creature.cpp. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "object_markers.h"
@@ -13,6 +15,17 @@
 #include "normalize3d.h"
 #include <math.h>
 #include <stddef.h>
+#include "actor_behavior_release_creature_spawn.h"
+#include "actor_behavior_formation.h"
+#include "render_light_setup.h"
+#include "vector_angle_and_perpendicular.h"
+#include "character_tag_accessors.h"
+#include "swarm_creature_spawn.h"
+#include "actor_lifecycle.h"
+#include "actor_state_and_controls.h"
+#include "object_velocity_change.h"
+#include "simulation_entity_create.h"
+#include "fullscreen_passes.h"
 
 /* The constructor in squad_management.cpp supplies the defaults for the creature's starting position. */
 struct s_actor_position_state
@@ -35,18 +48,6 @@ typedef char assert_256bd0_placement_field2e[(offsetof(s_actor_position_state, c
 struct s_swarm_placement;
 struct s_squad_starting_location;
 extern short g_actor_behavior_group_assault_done, g_actor_behavior_group_assault_continue;
-extern vector2f *g_real_math_unit_i2d;
-real vector3f_normalize_get_length(vector3f *vector);
-real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
-long character_general_settings_get(long index);
-void swarm_iterator_new(s_swarm_iterator *iterator);
-long swarm_spawn_creature(long swarm_handle, long tag_index, long object_definition_index, s_swarm_placement const *placement, bool flag);
-long __stdcall actor_create_from_placement(long character_index, long squad_index, s_squad_starting_location const *placement, bool substitute);
-bool actor_change_activation(long actor_index, bool active);
-void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear, vector3f const *angular);
-void swarm_creatures_set_object_flag(long perception_index, bool flag);
-void object_wake_with_parents(long object_index);
-real distance_sq3f(point3f const *a, point3f const *b);
 
 // Steps to the next swarm and returns its entry, or null at the end or while the AI is inactive.
 static inline byte *actor_creature_release_next_swarm(s_swarm_iterator *iterator)
@@ -77,7 +78,7 @@ struct s_creature_release_flags
 // @retail 0x256bd0
 short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	byte *actor = g_actors->data + (actor_index & 0xffff) * 0x888;
+	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_group_assault_continue;
 	short *timer = (short *)slot->local_variables;
 	--*timer;
@@ -85,12 +86,12 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 	{
 		s_object_marker marker;
 		point3f position;
-		long marker_object_index = *(long *)(actor + 0x18);
+		long marker_object_index = actor->unit_index;
 		if (object_find_markers(marker_object_index, 0xf0005b4, &marker, 1, false) > 0)
 			position = marker.matrix.position;
 		else
-			position = *(point3f *)(actor + 0x22c);
-		vector3f direction = *(vector3f *)(actor + 0x290);
+			position = actor->head_position;
+		vector3f direction = actor->forward;
 		if (direction.k != 0.0f)
 		{
 			direction.k = 0.0f;
@@ -105,8 +106,8 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 		placement.pitch = 0.0f;
 		placement.spawn_flags = 4;
 		placement.creature_count = 1;
-		byte *unit = *(byte **)(g_object_headers->data + (*(long *)(actor + 0x18) & 0xffff) * 12 + 8);
-		byte *definition = g_tag_instances[*(long *)unit & 0xffff].bytes;
+		s_object_common_datum *unit = OBJECT_DATUM_AT(actor->unit_index);
+		byte *definition = g_tag_instances[unit->definition_index & 0xffff].bytes;
 		long definition_index = *(long *)(definition + 0x30c);
 		if (definition_index != NONE)
 		{
@@ -138,11 +139,11 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 				}
 				if (selected == NONE)
 				{
-					long spawned = actor_create_from_placement(definition_index, *(long *)(actor + 0x30), (s_squad_starting_location const *)&placement, false);
+					long spawned = actor_create_from_placement(definition_index, actor->squad_index, (s_squad_starting_location const *)&placement, false);
 					if (spawned != NONE)
 					{
 						byte *other = g_actors->data + (spawned & 0xffff) * 0x888;
-						if (*(long *)(actor + 0x30) == NONE)
+						if (actor->squad_index == NONE)
 							actor_change_activation(spawned, true);
 						long perception = *(long *)(other + 0x1c);
 						if (perception != NONE)
@@ -159,19 +160,19 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 			}
 		}
 		// Even if spawning fails, the original unit or its swarm is marked to die without a reaction.
-		actor = g_actors->data + (actor_index & 0xffff) * 0x888;
-		if (actor[7])
+		actor = actor_get(actor_index);
+		if (((byte *)actor)[7])
 		{
-			long perception = *(long *)(actor + 0x1c);
+			long perception = actor->perception_index;
 			if (perception != NONE)
 				swarm_creatures_set_object_flag(perception, true);
 		}
 		else
 		{
-			long unit_index = *(long *)(actor + 0x18);
-			s_creature_release_flags *flags = (s_creature_release_flags *)(*(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8) + 0x10a);
+			long unit_index = actor->unit_index;
+			s_creature_release_flags *flags = (s_creature_release_flags *)((byte *)OBJECT_DATUM_AT(unit_index) + 0x10a);
 			flags->should_die_without_reaction = true;
-			object_wake_with_parents(*(long *)(actor + 0x18));
+			object_wake_with_parents(actor->unit_index);
 		}
 		return g_actor_behavior_group_assault_done;
 	}

@@ -6,12 +6,19 @@
 #include "globals.h"
 #include "local_cameras.h"
 #include "object_queries.h"
+#include "sound_frame_sources.h"
+#include "cutscene_state.h"
+#include "sound_source_updates.h"
+#include "sound_playback.h"
+#include "sound_looping_paths.h"
+#include "sound_effect_tracks.h"
+#include "sound_effect_playback.h"
+#include "object_looping_sound_playback.h"
+#include "looping_sound_tag_lookup.h"
+#include "object_attachment.h"
+#include "record_pool.h"
 
 struct s_cutscene_globals;
-struct s_object;
-extern s_cutscene_globals *g_cutscene_globals;
-extern s_record_pool *g_object_looping_sounds;
-extern dword g_sound_audible_clusters[16];
 
 /* A looping sound, s_looping_sound in object_looping_sound_playback.cpp. attachment_kind: 1 follows an
    object, 4 is detached; source_or_end_time is the object for kind 1 and the tick at which the sound ends, or
@@ -53,18 +60,6 @@ struct s_sound_ambience_cutscene_view
 	byte field_0[5];
 	bool is_playing;
 };
-
-void sound_listeners_update(bool update_driver);
-void sound_set_ambience(long ambience_index);
-void sound_audible_clusters_update(void);
-void __stdcall sound_listener_update_environments(real elapsed);
-void __stdcall sound_effect_tracks_update(real elapsed);
-void sound_impulse_update_unit_animations(void);
-void sound_effects_update(void);
-void __stdcall object_looping_sound_update(long datum_index);
-s_object *object_try_get(long object_index, dword type_mask);
-long __stdcall looping_sound_find_by_tag(long tag_index);
-bool object_root_is_in_clusters(long object_index);
 
 /* The pragma keeps the calls below out of line, to match the original's code. */
 #pragma inline_depth(0)

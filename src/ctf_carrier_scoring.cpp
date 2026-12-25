@@ -3,30 +3,27 @@
    and scoring with the flag or planting the bomb at a goal. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "engine_peer.h"
 #include "marker_search.h"
 #include "game_engine_markers.h"
 #include "bit_vector.h"
 #include "game_engine_events.h"
+#include "game_engine_state_queries.h"
+#include "unit_weapon_queries.h"
+#include "weapon_objective_type.h"
+#include "simulation_entity_create.h"
+#include "game_loop.h"
+#include "game_engine_shared_rules.h"
+#include "ctf_assault.h"
+#include "simulation_event_senders.h"
+#include "game_engine_team_lookup.h"
+#include "game_results_recording.h"
+#include "game_engine_event_responses.h"
 
-bool game_engine_is_round_active();
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
-short weapon_get_special_kind(long object_index);
-bool game_is_distributed_client();
-bool game_decides_own_outcomes();
-void player_weaken_camouflage(long player_index);
-bool assault_is_in_arming_zone(long team, long unit_index);
-void __stdcall game_engine_globals_mark_changed(dword mask);
 struct s_ctf_goal_query { point3f const *field_0; };
-long ctf_find_nearby_goal(s_ctf_goal_query point, long team);
-struct s_team_entry;
-s_team_entry *game_engine_find_team_entry(short team);
-void assault_plant_bomb(long marker_index, long object_index, long player_index);
-void game_results_record_flag_score(long player_index, long value14, long value10);
-void ctf_award_objective_point(long player_index, long team);
-void ctf_return_objective_home(long object_index, bool flag);
-void ctf_warn_action_blocked(long player_index, bool flag);
 
 #define MIN(a, b) (((a) > (b)) ? (b) : (a))
 #define MAX(a, b) (((a) > (b)) ? (a) : (b))
@@ -48,13 +45,13 @@ void c_game_engine_markers::v37(long player_index)
 	s_record_pool *objects = g_object_headers;
 	if (g_current_game_options->mode == 4 || !game_engine_is_round_active())
 		return;
-	byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
-	long unit_index = *(long *)(player + 0x2c);
+	s_player_datum *player = PLAYER_DATUM_AT(player_index);
+	long unit_index = player->unit_index;
 	if (unit_index == NONE)
 		return;
-	byte *unit = *(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8);
-	long weapon_index = unit_inventory_weapon_index(unit_index, *(signed char *)(unit + 0x212));
-	if (*(short *)(unit + 0x1fc) != NONE || weapon_index == NONE || (short)weapon_index == NONE ||
+	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
+	long weapon_index = unit_inventory_weapon_index(unit_index, unit->weapon_slots[0]);
+	if (unit->parent_seat_index != NONE || weapon_index == NONE || (short)weapon_index == NONE ||
 		weapon_get_special_kind(weapon_index) != 1 || *((byte *)g_current_game_options + 0x1128))
 		return;
 	byte *weapon = *(byte **)(objects->data + (weapon_index & 0xffff) * 12 + 8);
@@ -66,10 +63,10 @@ void c_game_engine_markers::v37(long player_index)
 		player_weaken_camouflage(player_index);
 	if (g_current_game_options->engine_index == 9 && !(g_ctf_objective_table->flags[slot] & 8))
 	{
-		signed char team = *(signed char *)(player + 0xc0);
+		signed char team = player->signed_team;
 		if (team == NONE)
 			return;
-		if (assault_is_in_arming_zone(team, *(long *)(player + 0x2c)))
+		if (assault_is_in_arming_zone(team, player->unit_index))
 		{
 			if (g_ctf_objective_table->e[slot] == NONE)
 			{
@@ -95,15 +92,15 @@ void c_game_engine_markers::v37(long player_index)
 		game_engine_globals_mark_changed(0x100);
 		return;
 	}
-	object_get_world_position(*(long *)(player + 0x2c), &position);
+	object_get_world_position(player->unit_index, &position);
 	s_ctf_goal_query point = { &position };
-	long marker = ctf_find_nearby_goal(point, *(signed char *)(player + 0xc0));
+	long marker = ctf_find_nearby_goal(point, player->signed_team);
 	if (marker == NONE)
 		return;
 	bool allowed = true;
 	if ((g_current_game_options->engine_flags & 8) && *(long *)((byte *)g_current_game_options + 0x240) != 1 && *(long *)((byte *)g_current_game_options + 0x240) != 2 && g_current_game_options->engine_index != 9)
 	{
-		signed char team = *(signed char *)(player + 0xc0);
+		signed char team = player->signed_team;
 		allowed = game_engine_find_team_entry(team) ? ctf_flag_is_home(g_ctf_objective_table, team) : false;
 	}
 	if (allowed)

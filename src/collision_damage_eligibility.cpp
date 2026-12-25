@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
+#include "collision_damage_eligibility.h"
 
 /* the part of an object read here; in a biped, state is the physics mode, and 6 is a melee lunge */
 struct s_animated_object

@@ -10,10 +10,12 @@
 #include "globals.h"
 #include "network_session_records.h"
 #include "bitstream.h"
+#include "network_session_membership.h"
+#include "network_session_reservation_find.h"
+#include "matchmaking_hopper.h"
+#include "matchmaking_hopper_list.h"
 
 struct s_reservation;
-struct s_reservation_session;
-bool network_session_find_reservation(s_reservation_session *session, const void *identity, s_reservation **reservation_out);
 
 static inline long network_clock_now(void)
 {
@@ -721,10 +723,6 @@ byte session_summary_decode(s_bitstream *stream, void *part)
 	}
 	return session_summary_valid(summary) != 0;
 }
-
-struct s_surface_description;
-s_surface_description *matchmaking_hopper_get(long index);
-long matchmaking_hopper_lowest_matched_rating(long count, s_surface_description *p);
 
 #define SUMMARY_MAX(a, b) ((a) > (b) ? (a) : (b))
 

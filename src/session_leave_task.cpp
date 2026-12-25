@@ -3,6 +3,8 @@
    session_lobby_begin_leave asks to leave the party and match before opening the screen. */
 
 #include "base_definitions.h"
+#include "session_leave_task.h"
+#include "session_lobby.h"
 
 class c_online_task_screen
 {
@@ -11,7 +13,6 @@ public:
 };
 
 void online_task_screen_finish(c_online_task_screen *screen);
-long session_lobby_get_menu_state(void);
 
 /* The task finishes immediately if networking is off or the session manager is in state zero. */
 // @retail 0x2523bc

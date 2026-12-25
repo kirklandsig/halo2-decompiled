@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "bitstream.h"
+#include "simulation_entity_identifier.h"
 
 /* Writes the index of an entity, the low 10 bits of its identifier, and then its salt, the top 4 bits. The
    salt tells the entity from earlier ones with the same index. */

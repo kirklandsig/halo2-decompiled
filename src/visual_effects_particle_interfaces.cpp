@@ -8,6 +8,7 @@
 #include "effects.h"
 #include "particle_render_passes.h"
 #include "particle_tag_views.h"
+#include "record_pool.h"
 
 /* What both kinds of tag offer. v0 and v1 are the group and index of the impact effect, v2 and v3 those of
    the death effect, and v4 and v5 are NONE for both kinds. particle_system_count and particle_system_at

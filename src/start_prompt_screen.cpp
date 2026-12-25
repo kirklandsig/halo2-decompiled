@@ -12,11 +12,25 @@
 #include "window_channels.h"
 #include "online_y_menu.h"
 
-struct s_message;
-void screen_parameters_initialize(s_message *message, word a, dword *id, short b, long c, long d, long e);
-void ui_play_sound(long sound);
-long ui_definition_get_screen_tag(long screen_id);
-s_screen_definition *screen_get_definition(c_ui_screen *screen);
+#include "start_prompt_screen.h"
+#include "screen_parameters.h"
+#include "ui_drawing_and_resources.h"
+#include "window_manager.h"
+#include "screen_widget_core.h"
+#include "render_device.h"
+#include "ui_widgets.h"
+#include "player_slots.h"
+#include "player_slot_state.h"
+#include "saved_game_storage_blocks.h"
+#include "transport_state.h"
+#include "dialog_callbacks.h"
+#include "online_logon.h"
+#include "window_manager_events.h"
+#include "main_menu.h"
+#include "signin_screen.h"
+#include "movie_player.h"
+#include "record_pool.h"
+
 struct s_bitmap_view
 {
 	byte unknown00[0x74];
@@ -29,8 +43,6 @@ struct s_bitmap_group_view
 	s_bitmap_view *bitmaps;
 };
 typedef char assert_bitmap_group_view_bitmaps[(offsetof(s_bitmap_group_view, bitmaps) == 0x48) ? 1 : -1];
-
-D3DTexture *bitmap_request_texture(s_bitmap_view *bitmap, real priority);
 
 /* Requests the textures of all images of a bitmap tag, as ui_preload_bitmap_group does. */
 static __forceinline void bitmap_tag_load(long tag_index)
@@ -46,23 +58,8 @@ static __forceinline void bitmap_tag_load(long tag_index)
 		}
 	}
 }
-class c_widget;
-bool widget_is_transitioning(c_widget *widget);
-long player_slot_iterate_next(long value);
-word player_slots_signed_in_mask(void);
 bool online_get_accepted_game_invite(XONLINE_ACCEPTED_GAMEINVITE *invite);
-long minimal_storage_size_in_blocks();
-bool saved_game_storage_has_free_blocks(long blocks);
-bool transport_is_started(void);
-void player_slot_open_profile_screen(long controller, bool flag);
-bool __stdcall dialog_callback_dashboard_memory_for_minimum_storage(long controller);
-void online_logon_end(void);
-void player_slots_sign_out_all(void);
-void window_manager_reset_windows_except_channels_1_and_5(void);
-c_ui_screen *__stdcall main_menu_open(s_screen_parameters *parameters);
-c_ui_screen *__stdcall signin_screen_load_join_invite(s_screen_parameters *parameters);
 
-extern dword g_attract_mode_idle_start_time;
 #if !GAME_BUILD // in the PC version this is a field of the window manager (globals.h)
 extern dword g_window_manager_time_ms;
 #endif
@@ -74,8 +71,6 @@ struct s_name_request
 	XONLINE_FRIEND target_friend;
 	byte unknown[0x78 - 4 - sizeof(XONLINE_FRIEND)];
 };
-
-void __stdcall window_manager_set_target_player(s_name_request *request, long flag);
 
 /* Bit 4 of the player slot records whether the player is signed in. */
 struct s_player_slot_signed_in_view
@@ -123,8 +118,6 @@ public:
 	c_menu_push_button button;
 	c_press_start_handler handler;
 };
-
-c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters);
 
 // @retail 0x22f118
 screen_load_proc c_press_start_screen::get_load_proc()

@@ -15,6 +15,38 @@
 
 #include <string.h>
 
+#include "first_person_users.h"
+#include "character_physics_walking.h"
+#include "matrix_products.h"
+#include "matrix4x3.h"
+#include "local_player_lookup.h"
+#include "camera_modes.h"
+#include "object_queries.h"
+#include "unit_weapon_queries.h"
+#include "unit_dual_wielding.h"
+#include "game_time_conversion.h"
+#include "sound_play_requests.h"
+#include "animation_blend_counter.h"
+#include "first_person_weapon_slot.h"
+#include "player_lifecycle.h"
+#include "first_person_weapon_lookup.h"
+#include "effect_instances.h"
+#include "render_model_attachment_transforms.h"
+#include "first_person_user_unit.h"
+#include "resource_requests.h"
+#include "weapons.h"
+#include "sound_playback.h"
+#include "http_connection.h"
+#include "fullscreen_passes.h"
+#include "object_baked_lighting.h"
+#include "cutscene_state.h"
+#include "player_control_view.h"
+#include "motion_smoothing.h"
+#include "unit_object_type.h"
+#include "animation_graph_lookups.h"
+#include "object_transforms.h"
+#include "object_nodes_access.h"
+
 #define MAXIMUM_FIRST_PERSON_USERS 4
 #define MAXIMUM_FIRST_PERSON_WEAPONS 2
 #define MAXIMUM_FIRST_PERSON_NODES 64
@@ -302,32 +334,7 @@ struct s_first_person_player
 #define first_person_users ((s_first_person_user *)g_first_person_users)
 #define first_person_orientations ((byte *)g_first_person_orientation_memory)
 
-extern transform4x3f *g_real_math_identity_matrix4x3;
-
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
-long player_get_index(long local_player_index);
-long camera_get_view_type(long index);
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-long object_get_root(long object_index);
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
-bool unit_is_dual_wielding(long unit_index);
-long game_time_seconds_to_ticks(real seconds);
-long sound_play_on_node(long object_index, short value, point3f const *position, vector3f const *direction, real scale, long tag_index);
-void animation_blend_counter_set(s_blend_counter *p, char flag, real x);
-long first_person_user_find_weapon_slot(long group_index, long key);
-real animation_blend_seconds_remaining(s_blend_counter const *p);
-long unit_get_player_index(long unit_index);
-long first_person_find_user_of_weapon(long key);
-
-real animation_blend_seconds_remaining(s_blend_counter const *p);
 s_animation const *animation_find_weapon_set_entry(s_animation_state *state, long weapon_class, long weapon_type, long name);
-long unit_get_player_index(long unit_index);
-void effects_set_first_person_weapon(long user_index, long object_index, bool add);
-short render_model_get_named_markers(long render_model_index, long marker_name, byte const *unknown0, long model_index, long const *node_map,
-	long node_map_count, transform4x3f const *nodes, bool unknown1, s_first_person_marker *markers, long marker_count);
 
 static inline s_first_person_object *first_person_object_get(long object_index)
 {
@@ -849,12 +856,8 @@ void first_person_users_reset_all(void)
 	}
 }
 
-void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_index);
-
 /* in first_person_user_unit.cpp */
 void first_person_user_set_unit(long unit_index, long user_index, long character_index);
-
-void first_person_user_clear_unit(long user_index);
 
 // Takes the unit away from the first person state of every local user.
 // @retail 0x165db0
@@ -888,9 +891,6 @@ void __stdcall first_person_weapons_on_object_deleted(long weapon_index)
 		}
 	}
 }
-
-struct s_predicted_resource_block;
-bool predicted_resources_request(s_predicted_resource_block const *block, short mode);
 
 // Requests the weapon's predicted resources and resets the periodic request timer to 30 ticks.
 // @retail 0x16840e
@@ -956,7 +956,6 @@ void first_person_users_tick_all(void)
 }
 
 void first_person_weapon_set_animation(long user_index, long equipped_slot_index, long animation_name, bool restart);
-bool __stdcall weapon_play_holder_animation(long weapon_index, long animation_name);
 
 // Plays the state in the user's view or on the weapon if there is no local user. State 1 adds recoil.
 // States 20, 21, 24 and 25 rebuild both slots. Reload states 10 to 12 suppress the sound fade.
@@ -1005,8 +1004,6 @@ void first_person_weapon_play_state(long user_index, long weapon_index, long equ
 		weapon_play_holder_animation(weapon_index, animation_name);
 	}
 }
-
-void sound_playback_fade_out(long sound_index);
 
 // Changes the weapon animation, blending from the saved pose when requested. On success restart
 // can fade the previous sound. The comparison with the overheat name (0xb00006d) cannot match
@@ -1122,8 +1119,6 @@ void first_person_weapon_set_animation(long user_index, long equipped_slot_index
 		}
 	}
 }
-
-bool unit_weapon_is_awaiting_recovery(long unit_index, long equipped_slot_index);
 
 // Most animations return to rest (0x400000c). Bit 17 delays that return while fire_hold_ticks runs.
 // Overheating leads to 0xa000066 until recovery (0x8000071). A second barrel shot with reload style 3
@@ -1406,20 +1401,7 @@ struct s_first_person_idle_globals_view
 
 struct s_index_pair;
 struct s_index_triple;
-struct s_blend_orientation;
-bool animation_channel_has_animation(const s_index_pair *pair);
-bool animation_state_has_animation(const s_index_triple *triple);
-real magnitude3d(vector3f const *v);
-real angle_subtract_wrapped(real a, real b);
-bool cutscene_is_playing(void);
-real player_control_get_aim_score(long player_index);
-short player_control_current_magnification_index(long player_index);
-bool real_approach_with_acceleration(real *position, real *velocity, real target, real time_step, real speed, real acceleration, bool wrap, real lower, real upper);
-bool unit_is_sprinting(long unit_index);
-bool unit_is_airborne(long unit_index);
 void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_slot_index);
-real random_real_between(dword *seed, char const *file, long line, real lower_bound, real upper_bound);
-bool animation_blend_counter_advance(s_blend_counter *p);
 
 point2f *g_real_math_zero_euler2d = (point2f *)g_real_math_zero_components;
 
@@ -1741,14 +1723,6 @@ struct s_node_orientation
 	real scale;
 };
 
-extern real_quaternion_transform *g_real_math_identity_transform;
-
-void __stdcall object_apply_function_animations(long weapon_index, s_render_model_default_nodes *render_model, s_animation_state *state, long unknown,
-	long node_count, byte *orientations);
-long weapon_get_total_rounds(long magazine_index, long weapon_index, bool weapon_only);
-void matrix4x3_from_position(point3f const *position, transform4x3f *out);
-real animation_blend_get_weight(s_blend_counter const *p);
-
 /* Puts the nodes of a render model that the graph has into their default pose. */
 static __forceinline void first_person_orientations_set_default(s_render_model_default_nodes const *render_model, long const *node_map,
 	s_node_orientation *orientations)
@@ -2019,13 +1993,6 @@ struct s_render_model_markers_view
 	s_first_person_marker_group *marker_groups;
 };
 
-bool unit_is_dual_wielding(long unit_index);
-long render_model_marker_group_index(long render_model_index, long marker_name);
-void render_model_reach_marker_target(long render_model_index, long node_index, transform4x3f *nodes, transform4x3f const *marker_matrix,
-	transform4x3f const *target_matrix, real weight, long node_count);
-void matrix4x3_from_position_and_quaternion(transform4x3f *out, point3f const *position, quaternionf const *rotation);
-void animation_marker_pair_iterator_reset(long *reference);
-
 /* Pulls the first person arms to the markers of a single weapon, by the weight of the same fade that does so
    for the unit's own limbs (unit_animation_hold_weapon). The graph names the pairs of markers. */
 // @retail 0x168644
@@ -2101,8 +2068,6 @@ void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *a
 		}
 	}
 }
-
-transform4x3f *object_nodes_get(long object_index, long *node_count);
 
 /* Sets the user's world matrix from the camera and inverse adjustment. Returns the model count
    in drawing order, with the arms first, then active weapons and optionally the unit's body.

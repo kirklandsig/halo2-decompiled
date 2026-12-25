@@ -7,6 +7,7 @@
 #include "shape_child_list.h"
 
 #include "sphere_set_shape.h"
+#include "vehicle_sphere_shapes.h"
 
 typedef c_physics_model_sphere_set c_havok_vehicle_sphere_set;
 

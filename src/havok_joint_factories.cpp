@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // These factories build ball and socket joints, springs and sliders from component snapshots.
 #include "havok_joint_types.h"
+#include "havok_joint_factories.h"
 
 // Each registration record occupies 0x28 bytes. The motion deactivator's record lies between
 // the ball and socket record and the spring record.

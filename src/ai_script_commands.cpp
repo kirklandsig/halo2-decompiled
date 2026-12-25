@@ -4,6 +4,7 @@
    scripts, and move or animate the actor whose command script is running. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "squads.h"
 #include "ai_script_commands.h"
@@ -19,6 +20,43 @@
 #include "unit_script_functions.h"
 #include <stdlib.h>
 #include <string.h>
+
+#include "vocalization_selection.h"
+#include "record_pool.h"
+#include "object_list_creation.h"
+#include "actor_unit_management.h"
+#include "object_vitality_floor.h"
+#include "object_queries.h"
+#include "actors_sse.h"
+#include "squad_management.h"
+#include "squad_initialization.h"
+#include "swarm.h"
+#include "ai.h"
+#include "ai_triggers_and_scenes.h"
+#include "game_allegiances.h"
+#include "simulation_entity_create.h"
+#include "actor_behavior_vehicle_enter.h"
+#include "unit_seat_filters.h"
+#include "actor_behavior_x87.h"
+#include "actor_behavior.h"
+#include "unit_requests.h"
+#include "fullscreen_passes.h"
+#include "character_tag_accessors.h"
+#include "actors.h"
+#include "hs_game_evaluators.h"
+#include "sound_impulse_playback.h"
+#include "ai_dialogue_playback.h"
+#include "scenario_flocks.h"
+#include "creature_object_type.h"
+#include "vector_angle_and_perpendicular.h"
+#include "render_light_setup.h"
+#include "view_projection_and_weather.h"
+#include "object_transforms.h"
+#include "object_attachment.h"
+#include "actor_movement_goals.h"
+#include "actor_lifecycle.h"
+#include "object_deletion.h"
+#include "object_memory_and_update.h"
 
 /* the actor whose command script is running, or NONE */
 extern long g_command_script_current_actor_index;
@@ -230,9 +268,6 @@ s_actor_datum *ai_actor_iterator_next(s_ai_actor_iterator *iterator)
 	return NULL;
 }
 
-long object_list_create(void);
-void object_list_prepend(long list_index, long object_index);
-
 struct s_ai_script_object_list
 {
 	byte unknown00[6];
@@ -324,8 +359,6 @@ struct s_ai_script_clump_object
 	byte unknown3d[0x50 - 0x3d];
 };
 
-void __stdcall actor_release_and_unlink(long index, bool value);
-
 /* an object, or NULL for NONE */
 inline s_slot_object_view *object_get_or_null(long object_index)
 {
@@ -389,8 +422,6 @@ void ai_set_death_prevention(long ai_index, bool flag)
 	}
 }
 
-bool object_is_at_vitality_floor(long object_index);
-
 /* Returns true if every unit or swarm creature checked has death protection and body vitality at or
    below 0.0002. Protection can come from the object or its damage definition. An empty selection passes. */
 // @retail 0x2732e0
@@ -437,9 +468,6 @@ struct s_ai_script_unit_flags
 	dword has_target_priority_bonus : 1;
 	dword : 23;
 };
-
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
 
 /* Makes the ai ignore the units of an object list, or notice them again. */
 // @retail 0x275160
@@ -700,10 +728,6 @@ void ai_set_close_approach(long ai_index, bool flag)
 	}
 }
 
-void actor_request_death(long actor_index, bool flag, bool keep);
-bool actor_toggle_unit_cloaking(long actor_index, bool flag);
-bool actor_is_engaged_in_combat(long actor_index);
-
 /* the actor that is being updated, or NONE */
 long g_ai_current_actor_index = NONE;
 
@@ -720,9 +744,6 @@ void ai_kill_selected_actors(long ai_index, bool flag)
 			actor_request_death(iterator.actor_index, flag, iterator.actor_index == g_ai_current_actor_index);
 	}
 }
-
-void squad_spawn(short value, long type, short a, bool b, bool c);
-void squad_board_transport_vehicles(long squad_index, long other_squad_index);
 
 /* Spawns the squads an ai index names, or one actor at a starting location, and records what was spawned
    last: the ai index, or for a starting location its squad. */
@@ -764,9 +785,6 @@ struct s_actor_squad_transfer_view
 	long squad_index;
 };
 
-void actor_reassign_squad_membership(long actor_index, short squad_index);
-bool squad_is_in_group(long squad_index, long squad_group_index);
-
 // Checks whether an ai index names the given squad or a group that contains it. Never true for an actor or a
 // starting location.
 // @retail 0x272c40
@@ -790,10 +808,6 @@ bool ai_index_has_squad(long ai_index, long squad_index)
 	}
 	return result;
 }
-
-void squad_assign_vehicle(long squad_index, long vehicle_index);
-void squad_initialize_orders_and_activity(long squad_index);
-void squad_update_pending_statistics(void);
 
 /* Moves the actors and vehicles an ai index names into a squad. Unassigned actors that wait to join one of
    the named squads again wait for the new squad instead. */
@@ -931,9 +945,6 @@ struct s_actor_control_reset_view
 	short activity_mode;
 };
 
-void swarm_reset_orientations(long field_1c);
-void actor_neutralize_unit_controls(long unit_index);
-
 inline void actor_reset_movement_controls(long actor_index)
 {
 	s_actor_control_reset_view *actor = (s_actor_control_reset_view *)actor_datum_get(actor_index);
@@ -1006,9 +1017,6 @@ void ai_set_list_braindead(long list_index, bool flag)
 	}
 }
 
-void __stdcall squad_set_orders(long squad_index, short index, long flag);
-void __stdcall squad_group_propagate_orders(long squad_group_index, short index, long flag);
-
 struct s_scenario_order_count_view
 {
 	byte unknown000[0x240];
@@ -1061,9 +1069,6 @@ struct s_scenario_squad_characters
 	byte unknown168[0x17c - 0x168];
 	s_scenario_character_reference *entries;
 };
-
-long __stdcall actor_initialize_unit_controller(long entry_index, long squad_index, long unit_index, bool flag);
-void squad_update_pending_statistics(void);
 
 /* Gives a unit an actor of the squad's character and puts that actor into the squad. */
 // @retail 0x273040
@@ -1142,9 +1147,6 @@ struct s_ai_unit_team_view
 	short team;
 };
 
-void swarm_set_team(long field_1c, short team);
-void ai_refresh_prop_teams(void);
-
 /* Sets the team of the squads an ai index names, of their actors and of the units and swarms of these. Does
    nothing for an actor or a starting location. */
 // @retail 0x275b60
@@ -1180,9 +1182,6 @@ void ai_set_squad_team(long ai_index, short team)
 		ai_refresh_prop_teams();
 	}
 }
-
-short ai_trigger_find_by_name(char const *name);
-bool ai_trigger_is_true(short trigger_index, long squad_index, long squad_group_index);
 
 /* Whether the trigger with a given name holds for the squad or squad group an ai index names. False if there
    is no such trigger or the index is of another type. */
@@ -1257,9 +1256,6 @@ long ai_get_population_statistics(long ai_index, short mode, long *actor_count, 
 	return result;
 }
 
-void game_allegiance_set(short team_a, short team_b, bool team_b_provokes, bool team_a_provokes,
-	short incident_threshold, short incident_decay_ticks);
-
 /* Makes two teams allies. An alliance with the player's team (1) breaks after five incidents that the
    player's side causes. The decay time for incidents is 10, 15, 40 or 90 seconds, by difficulty. */
 // @retail 0x2742f0
@@ -1323,16 +1319,6 @@ struct s_vehicle_enter_slot
 };
 
 struct s_slot;
-struct s_object;
-point3f *object_get_world_position(long object_index, point3f *result);
-s_object *object_try_get(long object_index, dword type_mask);
-long vehicle_get_outermost(long object_index);
-long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_type, long occupancy, s_object_seat *results, long maximum_count);
-short actor_behavior_find_level(long owner_index, short type);
-bool actor_behavior_start_at_level(long index, short type, s_slot *data, short slot);
-bool unit_request_by_type(long unit_index, long type);
-
-real distance_sq3f(point3f const *a, point3f const *b);
 
 /* the seats in a unit's tag */
 struct s_unit_driver_seat_definition
@@ -1512,8 +1498,6 @@ void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool 
 	}
 }
 
-bool unit_seat_is_allowed(long filter_range, long object_index, long seat_index);
-
 /* Makes the actors an ai index names get out of their vehicles (request 0x1d). With a seat filter other than
    NONE only those in the seats that it allows get out. */
 // @retail 0x274da0
@@ -1588,8 +1572,6 @@ struct s_character_grenade_supply
 	short minimum_count;
 	short maximum_count;
 };
-
-void *character_grenade_settings_get(long character_index, short key);
 
 inline s_unit_resupply_view *ai_unit_get(long unit_index)
 {
@@ -1743,8 +1725,6 @@ long ai_find_current_transport(long ai_index)
 	return result;
 }
 
-void actor_set_aggressive_pursuit(long actor_index, bool value);
-
 /* Turns aggressive pursuit on or off for the actors an ai index names. */
 // @retail 0x275b20
 void ai_set_aggressive_pursuit(long ai_index, bool value)
@@ -1856,9 +1836,6 @@ short ai_get_maximum_alertness(long ai_index)
 	return result;
 }
 
-extern long const g_sound_source_default_gain;
-void __stdcall sound_impulse_slot_play_permutation(long sound_index, long object_index, real scale, long a, long b, long name, long flags);
-
 /* Plays a sound on the actor's unit and returns its duration in seconds multiplied by scale.
    The script waits for the scaled duration rounded to ticks. Without a script, the same tick count
    extends the actor's fire delay only if it exceeds the current delay. */
@@ -1893,8 +1870,6 @@ real ai_play_sound_and_wait(long actor_index, long script_index, long name, long
 	}
 	return seconds;
 }
-
-bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_index, real *duration);
 
 /* Makes the first actor an ai index names speak a line, and returns its length in ticks of a thirtieth of a
    second. */
@@ -2166,11 +2141,6 @@ bool ai_request_cover_pose(long ai_index)
 	return result;
 }
 
-long command_script_enqueue(long actor_index, short script_index, long thread_index);
-
-short flock_definition_find(long name);
-bool flock_create_from_definition(long definition_index);
-
 /* the scenario's flocks (0x84 bytes each) and the level section that each belongs to */
 struct s_scenario_flock_bsp
 {
@@ -2209,8 +2179,6 @@ void ai_enqueue_command_script(long ai_index, short script_index)
 		command_script_enqueue(iterator.actor_index, script_index, NONE);
 }
 
-long command_script_push(long actor_index, short script_index, long thread_index);
-
 /* Puts a command script at the front of the queue of each actor an ai index names. */
 // @retail 0x276480
 void ai_push_command_script(long ai_index, short script_index)
@@ -2221,9 +2189,6 @@ void ai_push_command_script(long ai_index, short script_index)
 	while (ai_actor_iterator_next(&iterator))
 		command_script_push(iterator.actor_index, script_index, NONE);
 }
-
-long command_script_replace_queue(long actor_index, short script_index, long thread_index);
-bool joint_command_script_start(short squad_index, short script_index, long *actor_indices, short count);
 
 /* Replaces all command scripts of each actor an ai index names with a new one. */
 // @retail 0x2764c0
@@ -2343,8 +2308,6 @@ struct s_ai_script_joint
 	byte unknown0a[0x8c - 0xa];
 };
 
-extern s_record_pool *g_joint_command_scripts;
-
 /* the scenario's scenes and their roles */
 struct s_ai_script_scene_role
 {
@@ -2365,10 +2328,6 @@ struct s_ai_script_scenes_view
 	long scene_count;
 	s_ai_script_scene *scenes;
 };
-
-bool joint_command_script_set_leader(short participant_index, long joint_index);
-
-bool command_script_transfer(long cs_index, short mode, long actor_index, long new_actor_index);
 
 /* Hands the current command script over to the first actor of an ai index, unless that actor already runs it.
    The script replaces the scripts of the new actor (mode 0) or goes to the front (1) or the end (2) of its
@@ -2637,18 +2596,6 @@ struct s_command_script_teleport_pose
 	point3f destination;
 };
 
-bool command_script_point_is_valid(long reference);
-void object_get_facing_vector(long object_index, vector3f *forward);
-vector3f *vector3f_get_up_for_forward(vector3f const *v, vector3f *out);
-real vector3f_normalize_get_length(vector3f *v);
-real normalize2d(point2f *v);
-long object_get_root(long object_index);
-struct s_location;
-void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
-	s_location const *location, bool unknown);
-void object_reset_after_teleport(long object_index);
-bool __stdcall actor_hold_position(long actor_index);
-
 inline s_path_node_position *scenario_point_get(long point_reference)
 {
 	s_scenario_scripting_view *scenario = (s_scenario_scripting_view *)g_scenario;
@@ -2702,10 +2649,6 @@ void command_script_teleport_actor(long point_reference, long facing_point_refer
 		}
 	}
 }
-
-void command_script_clear_follow_target(long cs_index);
-
-void command_script_clear_follow_target(long cs_index);
 
 /* Command 0x14 looks and aims at the object and approaches to distance a. The target must be within
    radius b of the starting position. On arrival the follow radius becomes c around the actor's arrival
@@ -2862,11 +2805,6 @@ void __stdcall ai_reveal_target_actors(long ai_index, long target_ai_index)
 	}
 }
 
-void actor_remove_and_adjust_drops(long actor_index);
-void __stdcall object_request_deletion(long object_index);
-void __stdcall swarm_delete(long swarm_handle);
-bool __stdcall object_is_tied_to_player(long object_index);
-
 struct s_ai_squad_vehicle_link
 {
 	byte field_0[0x3a0];
@@ -2951,7 +2889,7 @@ PRIVATE __forceinline long vehicle_resolve_controlling_parent(long object_index)
 	while (controller_index != NONE)
 	{
 		s_slot_object_view *object = object_get(controller_index);
-		if (!TEST_FIELD_BIT((*(dword *)((byte *)object + 4) >> 26) & 1)) break;
+		if (!TEST_FIELD_BIT((((s_object_common_datum *)object)->object_flags >> 26) & 1)) break;
 		controller_index = object->parent_index;
 	}
 	if (object_header_get(controller_index)->type == 1)

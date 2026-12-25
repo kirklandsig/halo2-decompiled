@@ -6,6 +6,8 @@
 #include <string.h>
 #include "ui_widget_base.h"
 #include "screen_widgets.h"
+#include "screen_parameters.h"
+#include "record_pool.h"
 
 /* If the caller supplies an ID buffer, copy the existing screen ID out to it. Otherwise set every part
    of the screen ID to NONE. */

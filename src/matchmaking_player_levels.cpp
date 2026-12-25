@@ -4,6 +4,8 @@
 
 #include "base_definitions.h"
 #include "session_states.h"
+#include "matchmaking_player_levels.h"
+#include "network_session_membership.h"
 
 // A missing level or rating delays the search. A change to the roster or a failed map check ends it.
 // The host also stops matchmaking if no player has a level once all the ratings are in.

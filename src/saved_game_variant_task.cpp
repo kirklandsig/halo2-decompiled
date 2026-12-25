@@ -4,9 +4,8 @@
 #include "base_definitions.h"
 #include "game_variant_validation.h"
 #include "saved_game_file_tasks.h"
-
-bool game_variant_validate_or_reset(s_game_variant *variant);
-bool saved_game_file_write_async(long file_index, wchar_t const *display_name, void *buffer, dword size, s_saved_game_file_task *task);
+#include "saved_game_variant_task.h"
+#include "saved_game_file_writes.h"
 
 // A file index of NONE succeeds without validating the variant or starting a task.
 // @retail 0x212f10

@@ -4,8 +4,9 @@
 #include "game_state_memory.h"
 #include "globals.h"
 #include <string.h>
-
-extern long *g_havok_scenery_map;
+#include "havok_scenery_map_setup.h"
+#include "havok_scenery_map.h"
+#include "scenario_object_placement.h"
 
 // havok_allocate_simulation_resources reserves the table once for up to 2000 scenery objects.
 // The inlining settings match the original's code.
@@ -46,9 +47,6 @@ struct s_mapping_scenario
 	byte field_0[0x54];
 	s_mapping_definition *definitions;
 };
-
-struct s_scenario_object_placement;
-bool object_placement_can_spawn_here(const s_scenario_object_placement *datum, bool force);
 
 // Only live scenery in a cluster contributes an object index. The placement check ignores
 // the automatic placement flag but still enforces any explicit BSP mask.

@@ -7,6 +7,10 @@
 #include "simulation_view_records.h"
 #include "network_message_types.h"
 #include <string.h>
+#include "simulation_controller_action.h"
+#include "simulation_world_and_updates.h"
+#include "simulation_control_to_action.h"
+#include "player_lifecycle.h"
 
 struct s_simulation_controller
 {
@@ -45,11 +49,6 @@ static inline bool controller_world_is_authority(c_simulation_world_state *world
 {
 	return world->state != 3 && world->state != 5;
 }
-
-c_simulation_view *simulation_world_get_authority_view(c_simulation_world_state *world);
-c_simulation_view *simulation_world_find_view_by_address(c_simulation_world_state *world, const s_machine_address *address);
-void simulation_control_to_player_action(const s_weapon_activity_result *input, s_player_action *action);
-bool player_action_input_has_valid_values(const s_player_action *action);
 
 // In modes 4 and 5, refreshes the remote player's action from the player's view on the host or the
 // authority's view on a client. Mode 2 always fails. The stored action must be valid, have a timestamp

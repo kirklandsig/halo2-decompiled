@@ -2,12 +2,22 @@
 // The level's physics shape uses keys to identify surfaces, geometry instances and scenery.
 // These routines enumerate children, check which are active and walk an object's collision BSPs.
 #include <string.h>
+#include "object_tag_definitions.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_bsp_surface_keys.h"
 #include "havok_bsp_rigid_body.h"
 #include "shape_user_value.h"
 #include "shape_contact_listener.h"
+#include "breakable_surface_groups.h"
+#include "breakable_surface_state.h"
+#include "havok_scenery_map.h"
+#include "structure_cluster_portals.h"
+#include "collision_object_containment.h"
+#include "animation_frame_motion.h"
+#include "scenery.h"
+#include "matrix4x3.h"
+#include "collision_bsp_queries.h"
 
 struct c_shape_user_base : c_shape_counted_base
 {
@@ -362,12 +372,6 @@ void collision_model_bsp_iterator_initialize(dword id, s_mix_output *output, s_m
    kind 5  one surface of an instance of the geometry; the 13 bits are the surface
    For scenery the 13 bits are the region of its model (5 bits) and above them the permutation (8 bits). */
 
-struct s_slot_entry_list;
-extern s_slot_entry_list *g_structure_collision_bsp;
-extern byte *g_breakable_surface_state;
-extern long *g_havok_scenery_map;
-long breakable_surface_is_intact(long index, long bit);
-
 /* A collision surface. Bit 3 of flags marks a breakable surface, and bit is its number. */
 struct s_surface_flags
 {
@@ -507,11 +511,6 @@ void havok_bsp_filter_surface_keys(s_surface_key_array *array, void *owner)
  }
 }
 
-struct s_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
-
-bool collision_model_is_point_inside(s_lookup *lookup, const point3f *point);
-
 /* What object_model_bind_transforms finds for an object with a physics model. The last four bytes of
    model_references are the address of the model's tag data, node_indices that of the physics model's. */
 struct s_physics_node_matrices
@@ -523,8 +522,6 @@ struct s_physics_node_matrices
  byte unknown4c[4];
  transform4x3f *field_50;
 };
-
-bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
 
 /* A permutation of a region of a model. second is the permutation of the collision model that belongs to it,
    and third that of the physics model; NONE stands for none. */
@@ -616,8 +613,8 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
  else
  {
   s_object_view *object = ((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
-  byte *definition = g_tag_instances[object->tag_index & 0xffff].bytes;
-  s_model_regions *model = (s_model_regions *)g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes;
+  s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & 0xffff].bytes;
+  s_model_regions *model = (s_model_regions *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
   for (; result == NONE && region_index < model->count; ++region_index)
   {
    s_model_region *region = &model->regions[region_index];
@@ -638,8 +635,6 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
  return result;
 }
 
-bool scenery_has_collision_surfaces(long object_index);
-
 // Returns zero for scenery without collision surfaces. Otherwise counts all eligible permutations,
 // including those the object does not currently display.
 // @retail 0x1ef8d0
@@ -649,8 +644,8 @@ long havok_scenery_count_collision_permutations(long object_index)
  if (scenery_has_collision_surfaces(object_index))
  {
   s_object_view *object = ((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
-  byte *definition = g_tag_instances[object->tag_index & 0xffff].bytes;
-  s_model_regions *model = (s_model_regions *)g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes;
+  s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & 0xffff].bytes;
+  s_model_regions *model = (s_model_regions *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
   if (model->count > 0)
   {
    long position = havok_scenery_next_collision_permutation(object_index, NONE);
@@ -809,9 +804,6 @@ struct s_lookup_ray_result
  short item;
  s_bsp_trace_result hit;
 };
-
-void matrix4x3_invert(const transform4x3f *matrix, transform4x3f *inverse);
-bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *query, long root, real start, real end);
 
 // No ray hits this shape. It uses the code of c_d::v8 to match the original's code.
 void c_shape_contact_listener::clear_hit(byte *answer, long ray, long hit)

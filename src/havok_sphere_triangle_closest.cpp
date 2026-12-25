@@ -5,8 +5,8 @@
 #include "havok_triangle_distance.h"
 #include "havok_timer_marks.h"
 #include "havok_sphere_triangle.h"
-
-void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out);
+#include "havok_sphere_triangle_closest.h"
+#include "havok_triangle_distance_queries.h"
 
 // Both shapes supply a radius. Only the triangle supplies corners.
 struct s_havok_sphere_triangle_closest_shape

@@ -9,8 +9,8 @@ Output under build/port/macos-gfx/ (summary.txt).
 Two builds. "plain": the port's C as it is, host C tests and game-style
 tests. "lp64+bias": the game-style tests again, for what needs the video
 memory below 4 GB: a copy of port/platform whose game addresses are native
-pointers (NOT the shipping 4-byte layout), and port/macos/pass/host_bias.cpp
-(the main session's, copied as it is now) over the device and the tests.
+pointers (NOT the shipping 4-byte layout), and the pass
+port/macos/pass/host_bias.cpp over the device and the tests.
 """
 import concurrent.futures
 import os

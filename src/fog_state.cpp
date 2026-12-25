@@ -4,12 +4,14 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "fog_state.h"
+#include "shader_external_vector.h"
+#include "resource_requests.h"
 
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
 
 /* The RGB components follow the four-byte alpha value. */
 struct s_default_color_view;
-extern s_default_color_view *g_color_argb_black;
 
 /* A layer of fog. It starts at distance and reaches its full amount, intensity, at height. */
 struct s_fog_layer
@@ -261,7 +263,6 @@ void fog_state_validate_layers(s_fog_state *fog)
 }
 
 #include "globals.h"
-bool cluster_contains_fog(long cluster_index, long value);
 
 /* The fog of a view again, with the fields that depend on the plane. plane_distance is the viewer's height
    above the plane, blend its depth in the fog from 0 to 1, and offset the distance at which the plane fog

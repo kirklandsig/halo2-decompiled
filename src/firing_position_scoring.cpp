@@ -5,6 +5,7 @@
    the best candidates one by one. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "firing_position_scoring.h"
 #include "globals.h"
 #include "data_array.h"
@@ -15,6 +16,23 @@
 #include "actor_shared_records.h"
 #include "normalize3d.h"
 #include "structure_cluster_visibility.h"
+
+#include "vocalization_selection.h"
+#include "character_tag_accessors.h"
+#include "actor_behavior_target_search.h"
+#include "actor_character_variants.h"
+#include "actor_threat_assessment.h"
+#include "actor_behavior_follow_leader.h"
+#include "fullscreen_passes.h"
+#include "firing_position_geometry.h"
+#include "pathfinding_surfaces.h"
+#include "quaternion_and_segment_math.h"
+#include "simulation_entity_create.h"
+#include "flight_path_reachability.h"
+#include "actor_unit_management.h"
+#include "structure_point_cluster.h"
+#include "ai_visibility_probes.h"
+#include "view_projection_and_weather.h"
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
@@ -38,7 +56,6 @@ struct firing_position_post_evaluator
 
 s_firing_position_candidate *g_firing_position_candidate_table;
 extern firing_position_pre_evaluator g_firing_position_pre_evaluator_table[12];
-extern firing_position_post_evaluator g_firing_position_post_evaluator_table[];
 
 void __stdcall firing_position_apply_common_scores(long actor_index, s_firing_position_search_context *context, short count, s_firing_position_candidate *positions);
 void __stdcall firing_position_score_weapon_range(long actor_index, s_firing_position_search_context *context, short count, s_firing_position_candidate *positions);
@@ -73,13 +90,6 @@ struct s_actor_firing_view
 	point3f hazard_midpoint;
 	byte unknown3ac[0x888 - 0x3ac];
 };
-
-bool prop_search_has_visited_area(long index, short unknown0, short unknown2);
-bool firing_position_is_in_history(long actor_index, s_reference reference);
-void *actor_get_character_variant(long actor_index);
-void *actor_get_current_weapon_settings(long actor_index);
-short ai_rate_firing_line_proximity(point3f const *point, vector3f const *direction, point3f const *position, real *distance, vector3f *unknown);
-void actor_follow_squared_distances(long actor_index, long object_index, real *distance_squared, real *maximum_distance_squared);
 
 /* In g_squads, zone_index selects the squad's orders in the scenario. */
 struct s_squad_firing_view
@@ -129,8 +139,6 @@ struct s_character_cover_view
 	s_character_cover *cover;
 };
 
-extern s_record_pool *g_squads;
-
 /* Mask 0x08 in the second byte of flags_and_surface_index marks an edge that can give cover. */
 struct s_pathfinding_face_view
 {
@@ -154,10 +162,6 @@ struct s_firing_cover_view
 	byte unknown6c[0x70 - 0x6c];
 };
 
-bool firing_position_find_cover_corner(long index, s_pathfinding_data *pathfinding, s_firing_position_source_record *definition, vector3f const *direction,
-	point3f *point, vector3f *normal, char *side);
-long pathfinding_get_current_block(void);
-
 struct s_unit_actor_view
 {
 	byte unknown000[0x12c];
@@ -173,11 +177,6 @@ struct s_firing_style_view
 	byte unknown26[0x31 - 0x26];
 	char weapon_range_override;
 };
-
-real point_to_segment_distance_squared(point3f const *b, point3f const *a, vector3f const *d);
-real segment_to_segment_distance_squared(point3f const *a, vector3f const *da, point3f const *b, vector3f const *db);
-point3f *object_get_world_position(long object_index, point3f *result);
-bool firing_position_has_flight_access(byte *unknown, long target_index, s_firing_position_source_record *definition, s_reference reference, long *unknown6a0);
 
 // Hashes a reference for g_firing_position_owners: four times its low byte, which fits the 0x400 buckets.
 // @retail 0x25dd20
@@ -1782,13 +1781,6 @@ firing_position_post_evaluator g_firing_position_post_evaluator_table[] =
 
 bool (__stdcall *g_comparator)(long, long, void *) = firing_position_is_ranked_lower;
 
-void actor_predict_aim_origin(long object_index, long mode, point3f const *reference,
-	void const *unknown0, void const *unknown1, point3f *position);
-short __stdcall structure_find_cluster_above_point(s_match_globals *structure, point3f const *point);
-short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *source, point3f const *target, short target_cluster,
-	long ignore_object_index, long probe_mode, bool ignores_breakable_surfaces, bool ignores_vehicles, bool accepts_any_hit, long *blocker_index);
-real normalize2d(point2f *v);
-
 /* In the result of collision_trace_line, t is the fraction of the line traversed before the hit. */
 struct s_firing_position_sight_hit
 {
@@ -1860,7 +1852,7 @@ void __stdcall firing_position_classify_visibility(long actor_index, s_firing_po
 				position_cluster = structure_find_cluster_above_point(g_loaded_level_section, &candidate->position);
 			else
 				position_cluster = candidate->definition->cluster_index;
-			candidate->type = target_sight_type((point3f *)((byte *)actor + 0x22c), *(short *)((byte *)actor + 0x254),
+			candidate->type = target_sight_type((point3f *)((byte *)actor + 0x22c), actor->object_location.cluster_index,
 				(short)position_cluster, &sight_point, actor->vehicle_index != NONE);
 		}
 		else

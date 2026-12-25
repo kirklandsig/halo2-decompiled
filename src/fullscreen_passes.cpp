@@ -4,6 +4,9 @@
    between render targets. It also holds the light that the structure's light samples give to objects. */
 
 #include "cluster_mask_storage.h"
+#include "render_globals_definition.h"
+#include "player_datum.h"
+#include "object_datum.h"
 #include "render_state_cache.h"
 #include "timed_effect.h"
 #include "function_context_storage.h"
@@ -28,6 +31,39 @@
 #include "sampler_state.h"
 #include "geometry_cache.h"
 #include "window_channels.h"
+
+#include "record_pool.h"
+#include "view_projection_and_weather.h"
+#include "render_visibility_lists.h"
+#include "structure_cluster_portals.h"
+#include "fog_view_state.h"
+#include "camera_effects.h"
+#include "local_player_lookup.h"
+#include "shader_external_vector.h"
+#include "object_camera.h"
+#include "fullscreen_passes.h"
+#include "hs_game_evaluators.h"
+#include "cutscene_state.h"
+#include "render_filters_and_visibility.h"
+#include "matrix4x3.h"
+#include "object_render_cache.h"
+#include "render_device.h"
+#include "render_single_views.h"
+#include "havok_memory_pools.h"
+#include "render_lights_shadows_sky.h"
+#include "selected_source_pass.h"
+#include "flexible_surface.h"
+#include "color_packing.h"
+#include "new_hud_anchors.h"
+#include "render_pass_states.h"
+#include "matrix_products.h"
+#include "spherical_harmonics.h"
+#include "object_lighting_cache.h"
+#include "dynamic_lights.h"
+#include "movie_player.h"
+#include "bink_frame_display.h"
+#include "hud_prompts_and_item_messages.h"
+#include "window_manager.h"
 
 struct s_interface_function_values
 {
@@ -105,20 +141,12 @@ struct s_render_player_view
 	byte camera[0x74];
 	byte lighting[0x24];
 };
-struct s_render_camera_viewport;
-bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *out);
-bool camera_find_cluster(point3f *point, long *cluster, long *leaf);
-bool cluster_get_sky(long cluster_index, long *sky_index, vector3f *vector, bool *found);
-void fog_state_compute_for_view(long cluster_index, byte *out, point3f const *position,
-	vector3f const *forward, byte kind, bool enabled);
 struct s_speed_result
 {
 	long type;
 	real amount;
 	s_speed_shake shake;
 };
-void screen_fade_evaluate(long index, s_speed_result *result);
-long player_get_index(long local_player_index);
 void render_world_view(s_render_camera_viewport const *view, long cluster, long player,
 	byte const *camera, bool enabled, long leaf, bool invalid, vector3f const *sky_color,
 	long unknown0, long object, long object_index, byte kind, long sky_index,
@@ -129,7 +157,6 @@ struct s_default_color_view
 	dword unknown0;
 	vector3f vector;
 };
-extern s_default_color_view *g_color_argb_black;
 extern long g_render_cache_view_index, g_render_last_cluster_indices[4], g_render_last_leaf_indices[4];
 
 // Finds the cluster, sky and fog for a player view and evaluates the local player's screen fade.
@@ -172,7 +199,7 @@ void render_player_view(s_render_player_view *view, bool enabled)
 	if (view->object_index != NONE)
 	{
 		long player = player_get_index(view->object_index);
-		location.object = *(long *)((byte *)g_player_records->data + (player & 0xffff) * 0x21c + 0x24);
+		location.object = PLAYER_DATUM_AT(player)->controller_index;
 		screen_fade_evaluate(view->object_index, &speed);
 	}
 	double const minimum_scale = 0.0001;
@@ -182,13 +209,7 @@ void render_player_view(s_render_player_view *view, bool enabled)
 			location.object, kind, sky_index, geometry, false, NONE, view->lighting, 0, &speed);
 }
 
-bool object_camera_get_transform(transform4x3f *out);
 long render_target_get_screen_copy(void);
-void __stdcall render_target_copy_screen(long target, bool multiple);
-extern long g_object_camera[12];
-extern byte g_object_camera_replaces_view;
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
 s_render_player_view g_render_object_camera_player_view;
 dword g_render_object_camera_view_initialized;
 
@@ -264,9 +285,9 @@ void *object_section_get_node_position(long tag, byte const *indices, long secti
 		s_model_section_nodes_view *section = &definition->sections[indices[section_index]];
 		if (geometry_cache_block_acquire(&section->block, 3))
 		{
-			byte *object = ((s_object_pointer_view *)g_object_headers->data)[object_index & 0xffff].object;
+			s_object_common_datum *object = (s_object_common_datum *)((s_object_pointer_view *)g_object_headers->data)[object_index & 0xffff].object;
 			byte *nodes = *(byte **)(section->data + 0x68);
-			result = object + *(short *)(object + 0x116) + 0x28 + nodes[node_index] * 0x34;
+			result = (byte *)object + object->node_matrices_offset + 0x28 + nodes[node_index] * 0x34;
 		}
 	}
 	return result;
@@ -307,9 +328,6 @@ struct s_surface_size
 struct s_table_entry g_light_transfer_objects[24];
 long g_light_transfer_entry_count;
 real g_light_samples_update_time, g_light_samples_phase;
-extern bool g_light_samples_animated;
-void spherical_harmonics_interpolate(real const *first, real const *second, long size, real t, real *out);
-real *spherical_harmonics_rotate(real *result, real const *rotation, real const *coefficients, unsigned long order);
 
 /* Checks that the baked lighting matches the loaded structure. The sample count is checked separately. */
 static inline bool structure_has_matching_samples(void)
@@ -419,17 +437,7 @@ s_render_memory_arena g_render_memory_arena;
 
 #include "camera_storage.h"
 #include "window_channels.h"
-struct s_render_frame_view;
-extern double g_render_time;
 extern long g_render_split_screen_layout, g_render_player_view_count, g_render_active_frame_mode;
-extern dword g_render_frame_number;
-void frame_apply_parameters(s_render_frame_parameters const *parameters);
-void saved_screen_fade_draw(void);
-void render_device_unbind_resources(void);
-void visibility_slots_begin_view(long player);
-void __stdcall render_interface_view(byte const *source);
-void havok_overflow_pools_dispose(void);
-void havok_scratch_pool_initialize(void);
 
 // Resets the frame's render memory and draws player views for mode zero and interface views otherwise.
 // If the physics scratch pool is in use, it is released before drawing and restored afterward.
@@ -695,7 +703,6 @@ real g_fullscreen_pass_depth;
 extern real g_render_far_depth;
 
 #include "filter_kernel_storage.h"
-void screen_quad_get_vertex_position(real const *a, real const *b, real *out, real x);
 
 // Gives the position, texture coordinates and depth mapping of a corner of the fog layer quad.
 // @retail 0x26710
@@ -1310,15 +1317,7 @@ bool __stdcall screen_transition_vertex(long mode, real const *bounds, real cons
 }
 
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
-extern long g_render_main_target_index;
-extern byte *g_render_globals_definition;
-void surface_select_with_viewport(short index, short element, bool use_depth);
-void device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
 bool pixel_shader_apply(D3DPIXELSHADERDEF const *program);
-struct s_shader_cache;
-void vertex_shader_load(s_shader_cache *state, long tag, long index);
-void __stdcall vertex_shader_apply(void *state);
-dword __cdecl pack_alpha_and_color3f(real alpha, color3f const *color);
 
 // Sets the states for covering the view with the plain color of the third fog layer, if it shows.
 // @retail 0x26520
@@ -1347,14 +1346,12 @@ bool __stdcall fog_flat_begin(void *context)
         g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x1200000;
         g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1100;
         pixel_shader_apply(&g_render_pixel_shader_definition);
-        vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+        vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
         vertex_shader_apply(g_shader_storage.binding_cache);
         return true;
     }
     return false;
 }
-
-void texture_stage_bind_render_target(short stage, short index);
 
 void texture_stage_state_write_direct(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 
@@ -1389,7 +1386,7 @@ bool __stdcall crosshair_capture_begin(void *context)
     g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 8;
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
     D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
@@ -1427,12 +1424,10 @@ bool __stdcall screen_transition_copy_begin(long context)
     g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 8;
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
     D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
-
-dword __cdecl pack_color3f(color3f const *color);
 
 // Sets the states for blending the fog color on the screen by the saved coverage of the fog sheets.
 // @retail 0x276d0
@@ -1473,7 +1468,7 @@ bool __stdcall fog_sheets_composite_begin(void *context)
     g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x1c010000;
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
     pixel_shader_apply(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
@@ -1557,7 +1552,7 @@ bool __stdcall screen_transition_distort_begin(long context)
         g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
         pixel_shader_apply(&g_render_pixel_shader_definition);
     }
-    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
@@ -1635,7 +1630,7 @@ bool __stdcall exposure_curve_apply_begin(void *context)
     }
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1800;
     pixel_shader_apply(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
@@ -1693,16 +1688,11 @@ bool __stdcall screen_transition_blur_begin(long context)
     g_render_pixel_shader_definition.PSRGBInputs[2] = 0x0c200d20;
     g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xd;
     D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
 
-
-extern byte g_render_shader_state_dirty;
-struct s_render_reset_state;
-void shader_state_reset(s_render_reset_state *state);
-void texture_stages_apply();
 
 typedef bool (__stdcall *t_34770_begin)(long);
 typedef bool (__stdcall *t_34770_vertex)(long, real const *, real const *, real *, long);
@@ -1821,7 +1811,6 @@ void screen_quad_draw(t_34770_begin begin, real const *bounds,
 
 
 point2f g_crosshair_capture_scale;
-void new_hud_get_anchor_position(long mode, point2f *point);
 
 // Gives the position and the coordinate around the crosshair for a corner of the crosshair texture.
 // @retail 0x2b220
@@ -1877,8 +1866,6 @@ void crosshair_capture_draw(point2f const *scale)
     screen_quad_draw((t_34770_begin)crosshair_capture_begin, bounds, crosshair_capture_vertex, NULL, 0);
 }
 
-bool __stdcall luminance_filter_set_states(void *context);
-
 // Draws the view as a brightness picture of 64 by 48 pixels.
 // @retail 0x249f0
 void exposure_sample_draw(void)
@@ -1892,8 +1879,6 @@ void exposure_sample_draw(void)
     texture_stage_bind_render_target(0, (short)g_render_main_target_index);
     screen_quad_draw((t_34770_begin)luminance_filter_set_states, bounds, exposure_sample_vertex, NULL, 0);
 }
-
-extern byte g_transparent_objects_rendering;
 
 bool __stdcall fog_layers_begin(void *context);
 
@@ -1913,9 +1898,6 @@ void fog_layers_draw(void)
 }
 
 byte g_fog_sheets_blend_requested, g_fog_sheets_draw_to_screen;
-bool texture_stage_bind_tag_bitmap(long tag, short index, short stage, real priority);
-
-dword vertex_shader_select_global_variant(long mode, dword index, long slot_index);
 
 /* A row of g_filter_kernel_storage: the index of the sheet's bitmap, a fraction and the four weights, the
    first three of them as a color. */
@@ -2098,9 +2080,6 @@ void exposure_curve_build(s_exposure_curve_state const *state, short mode)
 extern dword g_render_state_depth_function, g_render_state_depth_write_enabled;
 #endif
 bool render_target_get_size(long index, long *width, long *height);
-void render_state_set_blend_mode(short mode);
-bool __stdcall screen_quad_get_vertex_attribute(long mode, real const *rectangle, real const *coordinates,
-    real *out, real const *parameters);
 
 struct s_screen_quad_parameters
 {
@@ -2339,12 +2318,9 @@ void __stdcall render_target_copy(long texture, long target)
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1800;
     pixel_shader_apply(&g_render_pixel_shader_definition);
     vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
-        *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+        render_globals_get()->vertex_shaders[12].tag_index, 0);
     screen_quad_draw_textures(target, NONE, 0x1010101, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
 }
-
-extern real g_stipple_opacity;
-dword *opacity_mask_for_value(real value);
 
 // Copies the current screen target to another, plainly or as the average of four samples.
 // @retail 0x352e0
@@ -2398,10 +2374,7 @@ void __stdcall render_target_copy_screen(long target, bool multiple)
         *multiple_reference ? 0.5f : 0.0f, 1.0f, count, true, true);
 }
 
-void texture_stage_bind_typed_bitmap(short stage, long fallback, long tag, short fallback_index, short index, real priority);
 void texture_stage_state_write_direct(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
-dword vertex_shader_select_global(long index);
-dword __cdecl pack_alpha(real alpha);
 // Draws a bitmap in the screen transition with a color and strength, on the screen or one of the transition's
 // targets. Without rectangles it draws the whole bitmap in the middle of the 640 by 480 screen, moved down by
 // center_shift_y.
@@ -2536,12 +2509,6 @@ struct s_coefficient_layout
     real const *data;
 };
 struct s_render_model_matrix_set;
-struct s_light_sample_source;
-matrix3x3 *matrix3x3_adjugate_over_determinant(matrix3x3 const *matrix, real scale, matrix3x3 *out);
-bool spherical_harmonics_evaluate_directional_light(vector3f const *direction, dword order,
-    real red, real green, real blue, real *red_result, real *green_result, real *blue_result);
-void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *source, real *red, real *green,
-    real *blue, byte order, vector3f *direction, point3f const *position);
 static inline real basis_determinant(matrix3x3 const *basis)
 {
     real determinant = basis->left.k * basis->forward.j * basis->up.i;
@@ -2733,7 +2700,7 @@ void __stdcall screen_transition_draw_rotating_layers(long tag, long first_bitma
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
     pixel_shader_apply(&g_render_pixel_shader_definition);
     vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
-        *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+        render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     real scale = first_scale > second_scale ? first_scale : second_scale;
     if (scale > 0.0f)
@@ -2779,9 +2746,6 @@ void __stdcall screen_transition_draw_rotating_layers(long tag, long first_bitma
 }
 
 struct s_bitmap_view;
-struct s_bitmap_element;
-D3DTexture *bitmap_get_texture_wait(s_bitmap_view *bitmap, real priority);
-bool texture_stage_bind_bitmap(short stage, s_bitmap_element *bitmap, real priority);
 #include "texture_stage_storage.h"
 
 
@@ -2836,7 +2800,7 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
         g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1800;
         D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
         vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
-            *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+            render_globals_get()->vertex_shaders[12].tag_index, 0);
         vertex_shader_apply(g_shader_storage.binding_cache);
         long definition_index = tag & 0xffff;
         for (long i = 0; i < sizeof(records) / sizeof(records[0]); ++i)
@@ -2871,7 +2835,7 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
                 texture_stage_bind_bitmap(0, (s_bitmap_element *)selected, 0.0f);
             else
             {
-                long fallback = *(long *)(g_render_globals_definition + 0x64);
+                long fallback = render_globals_get()->default_bitmap.tag_index;
                 if (fallback != NONE)
                 {
                     byte *fallback_definition = g_tag_instances[fallback & 0xffff].bytes;
@@ -2932,7 +2896,6 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
 
 
 __declspec(noinline) double __stdcall real_whole_part_below(real value);
-dword __cdecl pack_color4f(color4f const *color);
 
 
 #define FILTER_PIN(x) ((x) < 0.0f ? 0.0f : (x) > 1.0f ? 1.0f : (x))
@@ -3273,7 +3236,6 @@ failure:
 }
 
 
-void layered_fog_update();
 // Loads the fog ranges, amounts and plane into the vertex shader, sets the device fog color and updates
 // the moving fog sheets.
 // @retail 0x25a10
@@ -3320,8 +3282,6 @@ void fog_set_shader_constants(byte const *state, point3f const *position, vector
 }
 
 
-dword __cdecl pack_color4f(color4f const *color);
-
 
 // Sets the states for fogging the view by depth, with a depth ramp or a lookup for two layers.
 // @retail 0x25e50
@@ -3347,7 +3307,7 @@ bool __stdcall fog_layers_begin(void *context)
     sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
     sampler_state_write(0, D3DTSS_COLORSIGN, 0);
     sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
-    texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 0x14), 0, 2, 0.0f);
+    texture_stage_bind_tag_bitmap(render_globals_get()->bitmap14.tag_index, 0, 2, 0.0f);
     sampler_state_write(2, D3DTSS_ADDRESSU, 3);
     sampler_state_write(2, D3DTSS_ADDRESSV, 3);
     sampler_state_write(2, D3DTSS_ADDRESSW, 3);
@@ -3423,13 +3383,11 @@ bool __stdcall fog_layers_begin(void *context)
     fields[0x20 / 4] = 0xc;
     fields[0x24 / 4] = 0x1c00;
     pixel_shader_apply(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
 
-
-dword __cdecl pack_color4f(color4f const *color);
 
 // Sets the states for cutting the fog sheets by scene depth, onto the screen or saved for later.
 // @retail 0x26e50
@@ -3477,7 +3435,7 @@ bool __stdcall fog_sheets_depth_begin(void *context)
     sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
     sampler_state_write(0, D3DTSS_COLORSIGN, 0);
     sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
-    texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 0x14), 0, 2, 0.0f);
+    texture_stage_bind_tag_bitmap(render_globals_get()->bitmap14.tag_index, 0, 2, 0.0f);
     sampler_state_write(2, D3DTSS_ADDRESSU, 3);
     sampler_state_write(2, D3DTSS_ADDRESSV, 3);
     sampler_state_write(2, D3DTSS_ADDRESSW, 3);
@@ -3572,32 +3530,13 @@ bool __stdcall fog_sheets_depth_begin(void *context)
         fields[0x24 / 4] = 0xc00;
     }
     pixel_shader_apply(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
 
 
 extern long g_render_world_view_count, g_render_view_stack_top, g_geometry_cache_missing_structure_count, g_effect_beam_queue_count;
-void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame);
-void view_stack_pop();
-void render_view_draw_scene(bool skip_effects);
-void render_state_set_stencil_mode(short mode);
-void render_state_set_stipple_mode(short mode);
-void material_detail_update_scales();
-void first_person_render_models_update();
-void sky_model_build_nodes();
-void lights_update_distance_fades();
-void bink_playback_present_frame();
-real __stdcall effect_beam_on_shader_input(long track, long type);
-void first_person_geometry_reset();
-void render_view_build_visibility(long object);
-void screen_flash_draw();
-void hud_draw_for_current_player();
-class c_render_window;
-void window_manager_render(long first, long second, c_render_window *window);
-struct s_view_camera_fields;
-void view_compute_projection_matrices(s_view_camera_fields const *view, box2f const *clip, byte *out);
 
 // Sets the state of a view, puts its frame on the view stack and runs all the passes that draw the world and
 // the player's interface. While a movie plays, only the movie is drawn.

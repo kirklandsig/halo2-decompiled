@@ -3,6 +3,7 @@
    Loose items can spin, bounce, settle on a surface or detonate after a delay. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "object_markers.h"
 #include "object_iterator.h"
@@ -15,6 +16,39 @@
 #include "axis_rotation.h"
 #include "collision_test_points.h"
 #include "game_time_step.h"
+
+#include "items.h"
+#include "record_pool.h"
+#include "object_attachment.h"
+#include "simulation_entity_create.h"
+#include "collision_queries.h"
+#include "vector_basis_and_quaternion.h"
+#include "game_subsystem_callbacks.h"
+#include "object_base_type.h"
+#include "game_engine_shared_rules.h"
+#include "x87_round.h"
+#include "object_memory_and_update.h"
+#include "object_transforms.h"
+#include "object_default_placement.h"
+#include "resource_requests.h"
+#include "breakable_surface_groups.h"
+#include "structure_cluster_portals.h"
+#include "render_light_setup.h"
+#include "game_time_and_random.h"
+#include "object_velocity_change.h"
+#include "polygon_clip_and_projection.h"
+#include "material_impact_response.h"
+#include "vector3d_compression.h"
+#include "sound_play_requests.h"
+#include "simulation_objects.h"
+#include "weapons.h"
+#include "matrix4x3.h"
+#include "quaternion_and_segment_math.h"
+#include "moving_platforms.h"
+#include "havok_contact_mass_scaling.h"
+#include "havok_world.h"
+#include "damage.h"
+#include "object_deletion.h"
 
 struct s_object_axes
 {
@@ -160,9 +194,6 @@ static inline bool item_marker_get(long item_index, long marker_name, s_object_m
 	return object_find_markers(item_index, marker_name, marker, 1, false) != 0;
 }
 
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-point3f *object_get_world_position(long object_index, point3f *result);
-
 // Waking clears the slow impact count and the flag for level geometry. The flag for support
 // by another object stays unchanged.
 // @retail 0x10c850
@@ -269,10 +300,6 @@ struct s_collision_test_result
 	byte unknown5a[2];
 };
 
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
-extern vector3f *g_real_math_down3d;
-
 // After a change of level geometry, trace 0.1 world units down from a resting item.
 // Wake it if neither the level nor a geometry instance supports it there.
 // @retail 0x10b190
@@ -338,10 +365,7 @@ struct s_item_type_definition
 	byte unknown8c[0xc8 - 0x8c];
 };
 
-void callback_empty();
 bool __stdcall item_advance_tick(long object_index);
-struct s_object_base_type_definition;
-extern s_object_base_type_definition g_object_type_base;
 
 s_item_type_definition g_object_type_item =
 {
@@ -358,8 +382,6 @@ s_item_type_definition g_object_type_item =
 	},
 	{ &g_object_type_base, &g_object_type_item }
 };
-
-void object_change_scale(long object_index, real scale, real seconds);
 
 struct s_item_definition
 {
@@ -442,8 +464,6 @@ bool __stdcall items_find_detonating(long *item_index)
 	return result;
 }
 
-void game_engine_update_objective_holder(long object_index);
-
 static inline bool item_held_by_player(long item_index)
 {
 	s_item *item = ITEM_GET(item_index);
@@ -471,7 +491,6 @@ void item_update_held_by_player(long item_index)
 
 #include "effects.h"
 #include "slot_handler.h"
-static __forceinline long real_to_long(real value);
 
 /* This is the inline form of random_real_between using the game's deterministic seed. */
 inline real item_real_random_range(real lower, real upper)
@@ -503,19 +522,8 @@ void item_start_detonation(long item_index)
 	}
 }
 
-void object_detach_from_parent(long object_index);
-void __stdcall object_relink_attached_lights(long object_index, long a, long b, long c, bool d);
-void object_refresh_cluster_record(long object_index);
-void object_make_inactive(long object_index);
-void __stdcall object_remove_from_clusters(long object_index);
-void object_make_active(long object_index);
-bool object_root_is_in_clusters(long object_index);
-
 struct s_predicted_resource_block;
 struct s_object_list;
-extern s_object_list *g_object_globals;
-bool predicted_resources_request(s_predicted_resource_block const *block, short mode);
-void __stdcall object_add_to_clusters(long object_index, long unknown);
 
 // Taking out a stowed item requests its resources and restores its links to clusters and lights.
 // @retail 0x10cdf0
@@ -565,14 +573,6 @@ void item_put_in_inventory(long item_index)
 	object_make_active(item_index);
 }
 
-struct s_slot_entry_list;
-extern s_slot_entry_list *g_structure_collision_bsp;
-struct s_bsp3d;
-plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane);
-real vector3f_normalize_get_length(vector3f *vector);
-void object_set_position_and_axes(long object_index, point3f const *position, vector3f const *forward,
-	vector3f const *up, s_location const *location, bool flag);
-
 /* Computing j and k before writing the cross product lets either input double as the result. */
 static inline void item_cross_product(vector3f const *a, vector3f const *b, vector3f *result)
 {
@@ -605,11 +605,6 @@ void item_stand_upright(long object_index)
 		object_set_position_and_axes(object_index, &item->object.position, forward, up, &item->object.location, false);
 	}
 }
-
-vector3f *random_unit_vector(dword *seed, vector3f *result);
-struct s_location;
-void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity,
-	vector3f const *angular_velocity);
 
 struct s_item_collision_surface
 {
@@ -778,12 +773,6 @@ struct s_item_impact
 	byte unknown5a[2];
 };
 
-real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback);
-void material_effects_play(long tag_index, long object_index, long index, long variant, c_surface_material_index material,
-	point3f const *point, vector3f const *forward, long effect_value, s_location const *location, real scale);
-dword vector3d_compress(vector3f const *vector);
-long sound_play_at_position(s_sound_position const *position, real scale, long tag_index);
-
 // The impact effect and sound reach full strength at 3 world units per second.
 // When two objects collide, the smaller impact sound size selects the material effect.
 // @retail 0x10c880
@@ -817,18 +806,6 @@ void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_
 		sound_play_at_position(&sound, scale, definition->sound_index);
 	}
 }
-
-void object_orientations_from_matrices(long object_index, long a);
-bool object_root_is_in_clusters(long object_index);
-void __stdcall object_relink_attached_lights(long object_index, long remove, long add, long siblings, bool flags);
-void object_refresh_cluster_record(long object_index);
-void object_list_update(long object_index, bool add, long delta);
-void simulation_object_release_entity(long object_index);
-void __stdcall simulation_object_create_entities(long object_index);
-bool weapon_has_ammunition(long object_index);
-void game_engine_on_objective_picked_up(long object_index, long other_index);
-void game_engine_on_objective_dropped(long object_index, long other_index);
-void weapon_request_animations(long weapon_index, long unit_index);
 
 // Picking up an item clears its support, removes it from cleanup and releases its simulation entity.
 // Passing NONE drops the item and resets its creation time. Both changes update the item's scale
@@ -914,9 +891,6 @@ void item_set_owner_unit(long object_index, long owner_index)
 }
 
 #include <math.h>
-void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
-void object_move_by_marker(long index, s_object_marker const *old_parent, transform4x3f const *new_parent);
-void quaternion_rotate_point(quaternionf const *q, point3f const *v, point3f *out);
 
 // Only an unattached, uncarried item with a ground marker moves or writes to position.
 // Align the marker's up axis with facing and move it to origin, or leave it in place if origin is null.
@@ -962,8 +936,6 @@ void item_align_to_surface(long object_index, vector3f const *facing, point3f co
     }
 }
 
-void __stdcall object_attach_by_markers(long parent_index, long marker_name, long object_index, long a);
-
 // Bring the weapon out of inventory and join its marker to the unit's marker.
 // A unit can hide attached weapons and their lights while keeping them in hand.
 // @retail 0x10cec0
@@ -971,8 +943,8 @@ void item_attach_to_unit_marker(long weapon_index, long unit_index, long parent_
 {
     item_take_out_of_inventory(weapon_index);
     object_attach_by_markers(unit_index, parent_marker_name, weapon_index, marker_name);
-    byte *unit = (byte *)ITEM_GET(unit_index);
-    s_item_definition *definition = (s_item_definition *)g_tag_instances[*(long *)unit & 0xffff].bytes;
+    s_object_common_datum *unit = (s_object_common_datum *)ITEM_GET(unit_index);
+    s_item_definition *definition = (s_item_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
     if (TEST_FIELD_BIT(definition->hides_attached_items))
     {
         s_item *item = ITEM_GET(weapon_index);
@@ -987,12 +959,6 @@ void item_attach_to_unit_marker(long weapon_index, long unit_index, long parent_
 
 #include "physics_globals.h"
 #include "matrix_products.h"
-struct s_vehicle_ray;
-bool __stdcall collision_point_is_inside_solid(long, s_vehicle_ray const *, long, long);
-bool object_move_with_platform(long, vector3f *, bool, vector3f *);
-bool structure_get_surface_velocity(long, vector3f *);
-void object_store_velocities(long, vector3f const *, vector3f const *, bool);
-void havok_object_set_velocity(long, void *, void *, bool);
 transform4x3f *object_node_transform(long, short);
 
 /* Bit 29 keeps the stored node orientations while physics moves the item. As in
@@ -1282,14 +1248,6 @@ struct s_damage_event
 };
 
 #include "object_queries.h"
-struct s_bitmap_tag_reference_list;
-void bitmap_references_request_textures(s_bitmap_tag_reference_list const *);
-void object_get_owner(long, s_damage_owner *);
-void damage_event_initialize(s_damage_event *, long);
-long __stdcall damage_apply_in_radius(s_damage_event *, long);
-void object_request_late_update(long);
-long breakable_surface_is_intact(long index, long bit);
-void __stdcall object_request_deletion(long);
 
 /* Each tick checks the support under a resting item, damps its spin and advances the detonation
    timer. If the support breaks or disappears, gravity can start the item falling again.

@@ -3,12 +3,18 @@
    are, how it moves, and which of its contacts brake or are destroyed. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "havok_components.h"
 #include "object_markers.h"
 #include "normalize3d.h"
 #include <string.h>
+#include "vehicle_physics_setup.h"
+#include "object_queries.h"
+#include "object_transforms.h"
+#include "render_light_setup.h"
+#include "havok_vehicle_query_bounds.h"
 
 struct s_vehicle_physics_state;
 
@@ -82,13 +88,6 @@ struct s_vehicle_physics_setup
     s_vehicle_contact_setup contacts[16];
 };
 
-void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
-real vector3f_normalize_get_length(vector3f *v);
-void havok_component_transform_set(s_havok_component *component, transform4x3f const *matrix);
-void havok_component_update_query_bounds(s_havok_component *component, transform4x3f const *transform, void const *limits);
-void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
-
 /* Expresses the vector in local axes and removes the scale of the matrix. */
 PRIVATE inline vector3f *vehicle_vector_to_local(transform4x3f const *matrix,
     vector3f const *vector, vector3f *result)
@@ -118,12 +117,12 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, lon
     bool result;
     {
         long header_offset = (vehicle_index & 0xffff) * 12;
-        byte *vehicle = *(byte **)(g_object_headers->data + header_offset + 8);
-        byte *definition = g_tag_instances[*(long *)vehicle & 0xffff].bytes + 0x2ac;
+        s_unit_record *vehicle = (s_unit_record *)(*(byte **)(g_object_headers->data + header_offset + 8));
+        byte *definition = g_tag_instances[vehicle->definition_index & 0xffff].bytes + 0x2ac;
         result = false;
-        if (*(long *)(vehicle + 0xb4) == NONE)
+        if (vehicle->havok_component_index == NONE)
             goto done;
-        s_havok_component *component = havok_component_get(*(long *)(vehicle + 0xb4));
+        s_havok_component *component = havok_component_get(vehicle->havok_component_index);
         if ((definition[0] & 1) || component->rigid_bodies.size <= 0)
             goto done;
         vector3f linear_velocity;
@@ -141,7 +140,7 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, lon
         object_compute_world_transform(vehicle_index, world_matrix);
         vector3f_normalize_get_length(vehicle_vector_to_local(world_matrix, &linear_velocity, &setup->local_motion_direction));
         setup->steering_angle = 0.0f;
-        setup->movement_input = *(vector3f *)(vehicle + 0x1b0);
+        setup->movement_input = vehicle->throttle;
         memset(setup->hover_points, 0, *(long *)(definition + 0x3c) * sizeof(s_vehicle_hover_point_setup));
         memset(setup->contacts, 0, *(long *)(definition + 0x44) * sizeof(s_vehicle_contact_setup));
         long region_count;
@@ -165,7 +164,7 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, lon
             setup->contacts[contact_index].matrix = *world_matrix;
             setup->contacts[contact_index].position = marker.matrix.position;
             setup->contacts[contact_index].is_braking = TEST_FIELD_BIT(contact_definition->flags.uses_handbrake) &&
-                TEST_FIELD_BIT(((s_vehicle_contact_brake_flags *)(vehicle + 0x348))->is_handbrake_engaged);
+                TEST_FIELD_BIT(((s_vehicle_contact_brake_flags *)((byte *)vehicle + 0x348))->is_handbrake_engaged);
             if (TEST_FIELD_BIT(contact_definition->flags.can_be_destroyed) && contact_definition->region_index != NONE &&
                 region_records[contact_definition->region_index * 8 + 1] >= contact_definition->damage_state_threshold)
                 setup->contacts[contact_index].is_destroyed = true;

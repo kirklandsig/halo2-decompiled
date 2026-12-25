@@ -8,6 +8,7 @@
 #include "base_definitions.h"
 #include <xtl.h>
 #include "globals.h"
+#include "texture_creation.h"
 
 namespace D3D
 {

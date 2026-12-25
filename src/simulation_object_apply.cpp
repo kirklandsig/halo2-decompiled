@@ -3,24 +3,22 @@
    those that simulation_object_collect_changes gathers on the other side. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "simulation_objects.h"
 #include "object_tag_definitions.h"
+#include "simulation_object_correction_choice.h"
+#include "simulation_object_motion.h"
+#include "damage.h"
+#include "object_attachment.h"
+#include "object_baked_lighting.h"
+#include "object_queries.h"
 
-long __stdcall simulation_object_choose_correction(long object_index, long mode, point3f const *position);
-void simulation_object_correct_motion(long selection, long object_index, vector3f const *linear, long mode,
-	point3f const *position, vector3f const *forward, vector3f const *up, vector3f const *angular);
-bool simulation_unit_is_local_on_client(long index, long which);
-void damage_force_object_death(long index);
-void object_change_scale(long index, real scale, real seconds);
-void object_set_shield_vitality(long index, real shield, short value);
 void object_set_region_states(long index, byte const *states);
-void __stdcall damage_apply_constraint_changes(long index, short first, short second);
-void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
 
 PRIVATE byte *simulation_object_get_update_target(long index)
 {
-	return *(byte **)(g_object_headers->data + (index & 0xffff) * 12 + 8);
+	return (byte *)OBJECT_DATUM_AT(index);
 }
 
 // Applies the fields selected by mask in the layout of s_object_state in simulation_object_changes.cpp.
@@ -36,7 +34,7 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 	{
 		byte *header = g_object_headers->data + (object_index & 0xffff) * 12;
 		byte *object = *(byte **)(header + 8);
-		if (*(long *)(object + 0x14) == NONE)
+		if (((s_object_common_datum *)object)->parent_index == NONE)
 		{
 			point3f const *position = NULL;
 			vector3f const *forward = NULL;
@@ -68,8 +66,8 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 	{
 		short value = state[0x44] == 0;
 		byte *object = simulation_object_get_update_target(object_index);
-		*(long *)(object + 0xec) = *(long *)(state + 0x40);
-		*(short *)(object + 0x106) = value;
+		((s_object_common_datum *)object)->body_vitality_bits = *(long *)(state + 0x40);
+		((s_object_common_datum *)object)->body_stun_ticks = value;
 	}
 	if (mask & 0x80)
 		object_set_shield_vitality(object_index, *(real *)(state + 0x48), state[0x4c] == 0);
@@ -86,7 +84,7 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 	if (mask & 0x200)
 	{
 		byte *object = simulation_object_get_update_target(object_index);
-		s_object_definition const *definition = (s_object_definition const *)g_tag_instances[*(long *)object & 0xffff].bytes;
+		s_object_definition const *definition = (s_object_definition const *)g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes;
 		long count = 0;
 		if (definition->model_tag_index != NONE)
 		{

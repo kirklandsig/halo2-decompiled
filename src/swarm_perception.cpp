@@ -4,6 +4,8 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "ai_object_iterators.h"
+#include "swarm_perception.h"
+#include "actor_unit_management.h"
 
 // The swarm data of a creature. swarm.h has it as s_object_ai_data. Bit 0x1 of the flags is set while the
 // creature has a parent.
@@ -21,9 +23,6 @@ struct s_swarm_observer_context
 	byte field_0[0xc];
 	point3f position;
 };
-
-struct s_actor_object_sample;
-void actor_sample_object_motion(long object_index, s_actor_object_sample *sample);
 
 __forceinline s_swarm_perception_member *swarm_get_perception_member(s_handler_object_view *object)
 {

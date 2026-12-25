@@ -2,6 +2,10 @@
 // Tells the ai whether a grenade it wants to throw would fly freely to its target.
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "ai_projectile_clearance.h"
+#include "ai.h"
+#include "collision_queries.h"
+#include "quaternion_and_segment_math.h"
 
 // The biped's capsule extends vertically from center. Its radius includes 0.15 units of extra clearance.
 struct s_ai_capsule_view
@@ -28,11 +32,6 @@ struct s_collision_test_result
  long field_40;
  byte field_44[0x5c - 0x44];
 };
-
-short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximum_count, s_ai_capsule_view *capsules);
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
- long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
-long segments_are_within_radius(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v, real radius);
 
 // Where a projectile is after the given time. gravity is added to the height, so it is negative for a fall.
 PRIVATE __forceinline void ai_projectile_predict_position(point3f const *origin, vector3f const *velocity,

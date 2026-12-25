@@ -1,0 +1,19 @@
+/* Flying actors take a direct route when possible. */
+
+#ifndef ACTOR_FLIGHT_PATHS_H
+#define ACTOR_FLIGHT_PATHS_H
+
+struct s_actor_flight_request;
+union point3f;
+struct s_path_node_position;
+struct s_reference;
+struct s_flight_reachability_cache;
+struct s_flight_path_result;
+
+/* Perches (goal 6) and landings (goal 4) use the animation start when available, else the requested point. */
+bool __stdcall path_build_flight_route(
+	s_actor_flight_request *request, long actor_index, point3f const *start_position,
+	s_path_node_position const *requested_point, s_reference reference,
+	s_flight_reachability_cache *reachability, long target_root_index, s_flight_path_result *route);
+
+#endif

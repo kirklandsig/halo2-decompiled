@@ -4,6 +4,8 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "sound_permutation_timing.h"
+#include "sound_permutation_playback.h"
+#include "sound_permutation_selection.h"
 
 struct s_animation_ref;
 
@@ -22,13 +24,6 @@ struct s_animation_state
 
 struct s_packed_value;
 struct s_set_ref;
-
-long sound_get_pending_permutation(s_animation_state *state, s_animation_ref *ref);
-short sound_get_previous_permutation(s_animation_state *state, s_animation_ref *ref);
-dword sound_permutation_get_used_mask(s_animation_ref *ref, s_packed_value *value);
-void sound_permutation_set_used_mask(s_packed_value *value, s_animation_ref *ref, dword data);
-short sound_choose_unused_permutation(s_set_ref *ref, short offset, dword *used_mask, short previous,
-	dword *seed, bool *all_used, bool mirror);
 
 /* Returns and clears the pending choice saved by sound_playbacks_assign_voices when the data was late.
    Otherwise chooses an unused permutation. For classes with separate history,

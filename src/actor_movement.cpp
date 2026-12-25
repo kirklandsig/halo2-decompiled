@@ -4,29 +4,24 @@
    it crouches. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "actor_path_movement.h"
 #include "slot_handler.h"
 
-void actor_update_movement_aim(long actor_index);
-long actor_find_active_weapon(long actor_index);
-void *actor_get_character_weapon_settings(long actor_index, long key);
-long character_movement_settings_get(long character_index);
-bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
-void actor_update_idle_animation(long actor_index);
-void actor_vehicle_steer_by_arc(long actor_index, long vehicle_index, vector3f const *input, vector3f *facing_out,
-	short *axis_out, real *throttle_out, bool *is_blocked, bool *has_reached, short pass);
-void __stdcall actor_update_forward_flight(long actor_index, long vehicle_index, vector3f *input,
-	vector3f *facing_out, short *axis_out, vector3f *movement_out, bool *is_blocked, bool *has_reached, short pass);
-void __stdcall actor_update_flight_movement(long actor_index, long object_index, vector3f const *input,
-	vector3f *facing_out, short *axis_out, vector3f *movement_out, bool *is_blocked, bool *has_reached, short pass);
-void actor_update_strafing_vehicle(long actor_index, long vehicle_index, vector3f const *input, vector3f *facing_out,
-	short *axis_out, vector3f *movement_out, bool *is_blocked, bool *has_reached, short pass);
-void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *input, vector3f *movement_out,
-	short *type_out, vector3f *facing_out, bool *blocked);
-void __stdcall actor_update_biped_movement(long actor_index, vector3f const *input, vector3f *facing_out,
-	short *type_out, vector3f *movement_out, bool *turning, bool *reached);
+#include "actor_movement.h"
+#include "actor_aim_and_gaze.h"
+#include "actor_unit_management.h"
+#include "character_tag_accessors.h"
+#include "actor_behavior.h"
+#include "actor_path_following.h"
+#include "actor_vehicle_turns.h"
+#include "actor_forward_flight.h"
+#include "actor_flight_movement.h"
+#include "actor_vehicle_strafing.h"
+#include "actor_path_maneuvers.h"
+#include "actor_biped_steering.h"
 
 // Direct movement bypasses path advancement. Otherwise the actor can reach several waypoints in one
 // tick while it keeps moving. Vehicle and flight steering save the previous tick's values on pass 0.
@@ -69,7 +64,7 @@ void actor_update_movement(long actor_index)
 		if (weapon_index != NONE)
 		{
 			byte const *properties = (byte const *)actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);
-			if (properties && (*properties & 1) && *(short *)((byte *)actor + 0x6fe) == 2)
+			if (properties && (*properties & 1) && actor->firing_state == 2)
 				actor->is_moving = false;
 		}
 	}

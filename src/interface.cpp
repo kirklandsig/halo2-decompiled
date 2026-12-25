@@ -5,21 +5,16 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
-
-void hud_allocate_all_state(void);
-void first_person_weapons_allocate(void);
-void mission_objectives_init();
-void hud_reset_for_map(void);
-void text_style_reset();
-void first_person_users_reset_all(void);
-void first_person_users_detach_all(void);
-void text_set_style(long font, long style, long justification, dword flags, color4f const *color, color4f const *field_24);
+#include "interface.h"
+#include "hud.h"
+#include "first_person_memory.h"
+#include "mission_objectives.h"
+#include "text_layout.h"
+#include "first_person_users.h"
+#include "shader_external_vector.h"
 
 /* Campaign scripts reveal and complete objectives in this array. */
 extern long *g_mission_objective_states;
-
-struct s_default_color_view;
-extern s_default_color_view *g_color_argb_black;
 
 // @retail 0x13e5c7
 void interface_start_parts(void)

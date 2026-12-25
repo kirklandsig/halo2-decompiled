@@ -4,6 +4,14 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "launch_stack_storage.h"
+#include "game_map_shutdown.h"
+#include "simulation_world_and_updates.h"
+#include "player_lifecycle.h"
+#include "main_map_resources.h"
+#include "scenario_structure_change.h"
+#include "game_map_end.h"
+#include "structure_location.h"
+#include "texture_cache_bitmaps.h"
 
 class c_simulation_world_state;
 
@@ -13,16 +21,6 @@ struct s_simulation_map_end_view
     byte field_0[0x2f];
     bool is_map_active;
 };
-
-extern byte g_simulation_restarting;
-extern bool g_main_map_restart_in_progress;
-extern long g_main_map_state;
-void __stdcall simulation_world_dispose_views(c_simulation_world_state *world);
-bool __stdcall structure_change(short bsp_index, bool unload_previous);
-void game_map_end(void);
-void main_map_unload_caches(void);
-void scenario_release_and_structure(void);
-void texture_cache_dispose_from_old_map(void);
 
 // A simulation or map restart skips disposal of the simulation views. For g_main_map_state, 0 skips further
 // cleanup, 2 and 4 release the map and caches, and 5 releases the texture cache used without a map.

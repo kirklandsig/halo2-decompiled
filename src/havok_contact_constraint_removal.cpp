@@ -3,6 +3,7 @@
 // functions that many other parts share.
 #include "havok_constraint_aggregate.h"
 #include "pair_symmetry.h"
+#include "havok_contact_constraint_removal.h"
 
 // Returns the object it is given and changes nothing. s_havok_constraint_aggregate's constructor and game
 // code call it.

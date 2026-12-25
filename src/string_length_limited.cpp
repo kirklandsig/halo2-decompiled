@@ -2,6 +2,7 @@
 /* The length of a string in a buffer of known size, which may lack the ending zero. */
 
 #include "base_definitions.h"
+#include "string_length_limited.h"
 
 // Returns the length of a string, looking at no more than size characters.
 // @retail 0x11c9a0

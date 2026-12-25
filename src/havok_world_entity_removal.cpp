@@ -5,9 +5,8 @@
 #include "havok_growable_array.h"
 #include "havok_event_listeners.h"
 #include "havok_entity_lifetime_events.h"
-
-bool __cdecl havok_object_is_cache_resident(long value);
-void __cdecl havok_world_notify_entity_removed(s_havok_event_listener_groups *world, void *event);
+#include "havok_reference.h"
+#include "havok_world_membership_events.h"
 
 class c_havok_indexed_island_entity;
 

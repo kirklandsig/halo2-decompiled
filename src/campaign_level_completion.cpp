@@ -8,6 +8,13 @@
 #include <string.h>
 #include <time.h>
 #include <xtl.h>
+#include "campaign_level_completion.h"
+#include "packed_game_results.h"
+#include "online_storage.h"
+#include "game_options_players.h"
+#include "player_interaction.h"
+#include "session_local_users.h"
+#include "main_map_resources.h"
 
 struct s_game_options;
 struct s_clc_source;
@@ -42,13 +49,6 @@ struct s_campaign_options_snapshot
     };
 };
 char const g_campaign_upload_content_type[] = "application/x-halo2campaign";
-void packed_clc_write(s_clc_source const *source, s_packed_clc *packed);
-bool __stdcall online_result_upload_start(s_packed_clc const *data, long size, char const *content_type);
-void game_options_store_players(s_player_settings_snapshot *snapshot);
-void players_save_loadouts(s_tail_transfer_options *options);
-bool network_session_interface_set_value4d08(long campaign_id, long map_id, char const *map_path);
-void main_request_map_change(s_game_options const *options);
-void __stdcall main_menu_request(long reason);
 
 /* The pragma keeps the calls below as calls, as in the original. */
 #pragma inline_depth(0)

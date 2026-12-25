@@ -4,6 +4,7 @@
 
 #include "observed_query_volume.h"
 #include "placed_query_shape.h"
+#include "havok_class_descriptors.h"
 
 // @retail 0x315950
 c_havok_observed_query_volume::~c_havok_observed_query_volume()
@@ -18,9 +19,6 @@ c_havok_observed_query_volume::~c_havok_observed_query_volume()
 		}
 	}
 }
-
-struct s_havok_volume_class;
-s_havok_volume_class *__cdecl havok_query_volume_get_class();
 
 void *c_havok_observed_query_volume::v3()
 {

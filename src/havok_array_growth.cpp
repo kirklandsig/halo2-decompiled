@@ -3,6 +3,7 @@
 // array's capacity says that the array does not own its block; such a block is left alone, and the new block
 // always belongs to the array.
 #include "havok_growable_array.h"
+#include "havok_memory_copy.h"
 
 // Moves an array into a new block with room for `capacity` elements, which must not be fewer than it holds.
 // @retail 0x2d9160

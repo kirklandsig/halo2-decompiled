@@ -25,4 +25,6 @@ private:
 
 extern c_game_havok_memory g_havok_game_allocator;
 
+c_havok_abstract_allocator *__fastcall havok_get_game_allocator(void);
+
 #endif

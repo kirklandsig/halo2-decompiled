@@ -10,6 +10,13 @@
 #include "vector_products.h"
 #include "normalize3d.h"
 #include "object_tag_definitions.h"
+#include "moving_platforms.h"
+#include "http_connection.h"
+#include "object_transforms.h"
+#include "simulation_entity_create.h"
+#include "object_memory_and_update.h"
+#include "render_light_setup.h"
+#include "matrix4x3.h"
 
 struct s_carried_object
 {
@@ -62,15 +69,7 @@ struct s_carrier_motion
 };
 
 struct s_small_index;
-struct s_location;
-short havok_component_main_body_index(s_small_index const *data);
-transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward,
-	vector3f const *up, s_location const *location, bool unknown);
 
-
-bool object_move_with_platform(long object_index, vector3f *delta, bool rotate, vector3f *velocity);
 
 /* This rate converts motion over one tick to world units per second. */
 static inline real game_time_ticks_as_real(void)
@@ -175,10 +174,6 @@ struct s_carrier_search_view
 	real radius;
 };
 
-short __stdcall objects_search_by_radius(long mask, dword type_mask, void const *location, point3f const *position, real radius, long *objects, short maximum_count);
-void object_wake_with_parents(long object_index);
-void object_request_late_update(long object_index);
-
 // The first platform to find a rider keeps it for this tick. Weapons, equipment, garbage and
 // projectiles (mask 0x3c) wait for the late update so they can use the platform's new motion.
 // @retail 0x109580
@@ -269,8 +264,6 @@ struct s_carrier_physics_definition
 };
 
 struct s_havok_component;
-real vector3f_normalize_get_length(vector3f *vector);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 
 PRIVATE inline short carrier_component_default_body(s_carrier_component const *component)
 {

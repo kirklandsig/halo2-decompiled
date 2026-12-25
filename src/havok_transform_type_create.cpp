@@ -3,6 +3,7 @@
 
 #include <new>
 #include "havok_transform_shape.h"
+#include "havok_transform_type_create.h"
 
 // @retail 0x2df4c0
 c_havok_transform_shape *__cdecl havok_transform_type_create(s_havok_transform_shape_input const &info)

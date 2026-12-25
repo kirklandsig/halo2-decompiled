@@ -7,8 +7,10 @@
 #include "globals.h"
 #include "geometry_cache.h"
 #include <string.h>
-
-extern dword g_geometry_cache_memory;
+#include "render_model_matrix_set.h"
+#include "geometry_cache_memory.h"
+#include "render_model_matrices.h"
+#include "object_transforms.h"
 
 /* Vertex shaders read three rows of four numbers per node, with the position in the last column. */
 struct s_node_matrix
@@ -39,9 +41,6 @@ struct s_render_model_matrix_set
 	short region_matrix_ranges[16][2];
 	s_node_matrix transforms[256];
 };
-
-long render_model_build_vertex_matrices(long model_index, s_node_matrix *matrices, transform4x3f const *nodes);
-transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_index, byte const *region_sections, transform4x3f const *nodes);
 
 /* Blends up to four nodes per matrix. Flag 4 keeps only the first node as a base matrix, but sections
    with a node map can still copy any matrix from the full set. Other sections use the base matrices.

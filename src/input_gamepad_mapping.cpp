@@ -5,6 +5,8 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include <math.h>
+#include "input_gamepad_mapping.h"
+#include "input_gamepad_preferences.h"
 
 struct s_gamepad_preferences
 {
@@ -32,8 +34,6 @@ struct s_mapped_gamepad_state
     bool are_triggers_swapped;
     byte field_4f;
 };
-
-bool input_is_using_flight_controls(long local_player_index);
 
 /* The signs of x and y select a quadrant's diagonal angle in radians. */
 PRIVATE real const g_input_stick_diagonal_angle_table[4] =

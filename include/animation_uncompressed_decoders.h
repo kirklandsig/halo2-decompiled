@@ -1,0 +1,11 @@
+/* These decoders read a node's rotation, translation and scale from uncompressed tracks at the current
+   frame. */
+
+#ifndef ANIMATION_UNCOMPRESSED_DECODERS_H
+#define ANIMATION_UNCOMPRESSED_DECODERS_H
+
+void __fastcall animation_codec_uncompressed_rotation_sample();
+void __fastcall animation_codec_uncompressed_translation_sample();
+void __fastcall animation_codec_uncompressed_scale_sample();
+
+#endif

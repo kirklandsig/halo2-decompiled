@@ -3,14 +3,14 @@
    and choose the sound the player hears when zoom ends. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "unit_weapon_views.h"
-
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-bool weapon_can_zoom(long weapon_index);
-long sound_play_nonspatial(real scale, long tag_index);
-long unit_get_player_index(long unit_index);
+#include "unit_weapon_zoom.h"
+#include "object_queries.h"
+#include "weapons.h"
+#include "sound_play_requests.h"
+#include "player_lifecycle.h"
 
 /* A zoom level of NONE means the unit is not zoomed in. */
 struct s_zoom_unit
@@ -69,7 +69,7 @@ static __forceinline long weapon_get_zoom_out_sound(long weapon_index)
 
 	s_zoom_unit *weapon = ZOOM_UNIT_GET(weapon_index);
 
-	return ((s_zoom_weapon_definition *)g_tag_instances[*(long *)weapon & 0xffff].bytes)->zoom_out_sound_index;
+	return ((s_zoom_weapon_definition *)g_tag_instances[((s_object_common_datum *)weapon)->definition_index & 0xffff].bytes)->zoom_out_sound_index;
 }
 
 // With keep_weapon_zoom set, zoom stays in effect only if the current weapon can zoom now.

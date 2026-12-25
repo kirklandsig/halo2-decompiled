@@ -70,6 +70,14 @@ neither, with nothing timed. The modes:
                keys mode's twins hold the walk key too, against the
                gamepad script's stick at the same number
   map, map-file  a map from HALO2_PORT_WINDOW_MAP and from a file
+  aim, aim-map, aim-off, aim-unknown  aiming with the mouse itself
+               (HALO2_PORT_WINDOW_MOUSE_AIM, README.md): made-up motion
+               through the library's event queue, the game's read and then
+               mouse_look.cpp on made-up records of one player
+               (window_test_aim.cpp). The angle turned is the counts' at 30
+               and 60 pictures a second, from a slow and a quick hand, zoomed
+               and not; when the view may not turn it does not; and with the
+               setting off the mouse is the right stick, as in the input mode
   beside       the keyboard's port beside a gamepad of the event-device backend
   cost         the window's own time a frame and a read, by its own account,
                and its showing's parts (the frame's copy, the drawing, the
@@ -100,7 +108,7 @@ neither, with nothing timed. The modes:
                frames' size until the player gives it another; a change
                of size in a frame's events shows the frame again at once.
                Also with HALO2_PORT_WINDOW_FIT=whole and
-               HALO2_PORT_WINDOW_ASPECT=16:9
+               HALO2_PORT_WIDESCREEN=1
   fullscreen   F11 and Alt+Enter switch full screen on and off (the keys
                never reach the game), the picture fitted there; also
                HALO2_PORT_WINDOW_FULLSCREEN=1 (fullscreen-start) and
@@ -126,7 +134,7 @@ neither, with nothing timed. The modes:
                "Sharp or smooth pixels"): linear and sharp each drawn by
                the window's surface (both drivers), the off-screen
                driver's accelerated renderer and the library's software
-               renderer, sharp also with HALO2_PORT_WINDOW_ASPECT=16:9;
+               renderer, sharp also with HALO2_PORT_WIDESCREEN=1;
                nearest by the accelerated renderer; an unknown word.
                Frames of noise at scale 4, in eight of the player's sizes
                (whole and other scales, smaller than the frame), frames
@@ -262,8 +270,9 @@ gamepad's state nothing held.
 With --wine the Windows test also resizes the window (the system's own
 size call, as the player's drag), switches full screen with F11 and
 Alt+Enter, and presses Alt alone (the system's menu must not hold the
-window's messages); and with HALO2_PORT_WINDOW_SCALE=auto (scale-auto)
-checks the scale against the work area and the window's place in it;
+window's messages); with HALO2_PORT_WIDESCREEN=1 (wide) checks the wide
+picture in the window, in a size of the player's and in full screen; and
+with HALO2_PORT_WINDOW_SCALE=auto (scale-auto) checks the scale against the work area and the window's place in it;
 fullscreen-display checks that full screen is kept over the display's own
 size (README.md, "Full screen and the display's size") and that a
 minimised window draws nothing (each frame counted as not drawn), and
@@ -374,6 +383,10 @@ WINDOWS_TEST = "window_test_windows.c"
 # every object of the program
 TEST_CALLS = "window_test_calls.c"
 TEST_WRAPPED = ("clock_gettime", "pthread_mutex_lock")
+# the game's side of the aim mode: made-up records under mouse_look.cpp, and
+# the one function of the game's own that it calls there (its file has others,
+# which the linker leaves out)
+TEST_AIM = ("port/window/window_test_aim.cpp", "src/player_control_view.cpp")
 # a stand-in for the host's Vulkan loader, for demo.py's word on
 # what will draw the game (demo_cards)
 TEST_VULKAN = "window_test_vulkan.c"
@@ -414,7 +427,7 @@ WINE_C_LIBRARY = "msvcrt"
 WINE_TRIES = 3
 MOMENT_RE = re.compile(r"^MOMENT display ", re.M)
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm", "user32", "gdi32", "imm32")
-WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscreen-display", "display-fail",
+WINE_MODES = ("no-display", "frames", "input", "resize", "wide", "scale-auto", "fullscreen-display", "display-fail",
               "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close", "answer",
               "events", "keys", "walk", "walk-quarter", "pc", "pc-old", "pc-refused",
               "session-end")
@@ -762,11 +775,17 @@ def build(log):
     p = run(game_cxx(probe) + ["-Iport/runtime", "-c", "port/window/window_test.cpp", "-o", str(test_obj)], log)
     if p.returncode != 0:
         problems.append("window_test.cpp did not compile: %s" % p.stderr.strip()[-1500:])
+    aim_objs = []
+    for src in TEST_AIM:
+        aim_objs.append(str(OUT / "obj" / (os.path.basename(src) + ".o")))
+        p = run(game_cxx(probe) + ["-ffunction-sections", "-c", src, "-o", aim_objs[-1]], log)
+        if p.returncode != 0:
+            problems.append("%s did not compile: %s" % (src, p.stderr.strip()[-1500:]))
     exe = OUT / "window_test"
     if not problems:
         wrap = ["-Wl,--wrap=" + name for name in TEST_WRAPPED]
-        p = run(LINK + wrap + [str(test_obj), str(calls_obj)] + window_objs + objs + ["-lpthread", "-ldl", "-o",
-                                                                                       str(exe)], log)
+        p = run(LINK + wrap + ["-Wl,--gc-sections", str(test_obj), str(calls_obj)] + aim_objs + window_objs + objs +
+                ["-lm", "-lpthread", "-ldl", "-o", str(exe)], log)
         if p.returncode != 0:
             problems.append("the test did not link: %s" % p.stderr.strip()[-1500:])
     return exe, window_objs, problems, probe
@@ -3433,6 +3452,8 @@ def wine_checks(probe, win_objs, log, linux_done):
         mode_env = env
         if mode.startswith("filter-"):
             mode_env = dict(env, HALO2_PORT_WINDOW_FILTER=mode[len("filter-"):])
+        elif mode == "wide":
+            mode_env = dict(env, HALO2_PORT_WIDESCREEN="1", HALO2_PORT_WINDOW_SCALE="3")
         elif mode in ("scale-auto", "display-fail", "display-none"):
             mode_env = dict(env, HALO2_PORT_WINDOW_SCALE="auto")
         elif mode in ("title", "answer"):
@@ -4422,6 +4443,20 @@ def main():
                            "map: a word with no colon is reported once, with a pair of the default map to go by"))
             checks.append(("PASS" if any('map "test map" (6 bindings)' in line for line in lines) else "FAIL", "map",
                            "map: the opening line names the map that rules and its six bindings"))
+            # aiming with the mouse itself: asked for, by the player's own
+            # measure and map, not asked for, and a word that is neither
+            aims = dict(driver("offscreen"), HALO2_PORT_WINDOW_MOUSE_AIM="1")
+            for label, words, extra in (("aim", ["aim", "1"], aims),
+                                        ("aim-map", ["aim-map"], dict(aims, HALO2_PORT_WINDOW_MOUSE="2.5",
+                                                                      HALO2_PORT_WINDOW_MAP="keyboard,round,"
+                                                                      "rightx:mousex,righty:mousey~,")),
+                                        ("aim-off", ["aim", "0"], driver("offscreen")),
+                                        ("aim-unknown", ["aim", "0"], dict(aims, HALO2_PORT_WINDOW_MOUSE_AIM="yes"))):
+                c, out, err = run_mode(exe, label, words, extra, log)
+                checks += [(state, part, "%s: %s" % (label, what)) for state, part, what in c]
+                said = sum("HALO2_PORT_WINDOW_MOUSE_AIM is not 0 or 1" in line for line in window_lines(err))
+                checks.append(("PASS" if said == (label == "aim-unknown") else "FAIL", "aim",
+                               "%s: only a word that is neither 0 nor 1 gets a line (%d)" % (label, said)))
             map_file = OUT / "keyboard-map.txt"
             map_file.write_text(MAP_FILE_LINES)
             # the library named by a long path (a link to the host's own
@@ -4514,7 +4549,7 @@ def main():
             scaled = {"HALO2_PORT_WINDOW_SCALE": "2"}
             for label, name, extra in (("resize-dummy", "dummy", {}), ("resize-offscreen", "offscreen", {}),
                                        ("resize-whole", "dummy", {"HALO2_PORT_WINDOW_FIT": "whole"}),
-                                       ("resize-aspect", "dummy", {"HALO2_PORT_WINDOW_ASPECT": "16:9"})):
+                                       ("resize-wide", "dummy", {"HALO2_PORT_WIDESCREEN": "1"})):
                 c, out, err = run_mode(exe, label, ["resize"], dict(driver(name), **scaled, **extra), log)
                 checks += [(state, part, "%s: %s" % (label, what)) if part == "resize" else (state, part, what)
                            for state, part, what in c]
@@ -4594,10 +4629,10 @@ def main():
                     ("filter-linear-accelerated", "offscreen", None, "linear", offscreen_auto, {}),
                     ("filter-sharp-software", "dummy", "software", "sharp", "software", {}),
                     ("filter-linear-software", "offscreen", "software", "linear", "software", {}),
-                    ("filter-sharp-aspect-surface", "dummy", "surface", "sharp", "none",
-                     {"HALO2_PORT_WINDOW_ASPECT": "16:9"}),
-                    ("filter-sharp-aspect-accelerated", "offscreen", None, "sharp", offscreen_auto,
-                     {"HALO2_PORT_WINDOW_ASPECT": "16:9"}),
+                    ("filter-sharp-wide-surface", "dummy", "surface", "sharp", "none",
+                     {"HALO2_PORT_WIDESCREEN": "1"}),
+                    ("filter-sharp-wide-accelerated", "offscreen", None, "sharp", offscreen_auto,
+                     {"HALO2_PORT_WIDESCREEN": "1"}),
                     ("filter-nearest-accelerated", "offscreen", None, "nearest", offscreen_auto, {}),
                     ("filter-unknown", "dummy", "surface", "smooth", "none", {})):
                 extra = dict(driver(name), HALO2_PORT_WINDOW_SCALE="4", HALO2_PORT_WINDOW_RENDERER=setting,
@@ -4675,7 +4710,7 @@ def main():
                         print(line[5:])
         else:
             skipped = ["no window library on this host: no-display", "frames", "input", "late-input", "script",
-                       "script-first", "script-missing", "keys", "keys-missing", "walk", "map", "map-file",
+                       "script-first", "script-missing", "keys", "keys-missing", "walk", "map", "map-file", "aim",
                        "beside",
                        "cost", "events", "identical", "rate", "summary", "resize", "fullscreen", "renderer", "filter", "vsync",
                        "title", "scale", "close", "quit", "close-handler", "quit-handler", "answer",

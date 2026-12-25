@@ -2,9 +2,21 @@
 /* The blocker leap behavior (type 0x20): the actor goes to the object that hides its target and leaps onto
    it. */
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "slot_handler.h"
 #include "actor_movement_goals.h"
 #include "props.h"
+#include "actor_behavior_blocker_leap.h"
+#include "actor_behavior_deploy_weapon.h"
+#include "ai_path_locations.h"
+#include "actor_path_movement.h"
+#include "character_tag_accessors.h"
+#include "path_transitions.h"
+#include "biped_airborne.h"
+#include "actor_props.h"
+#include "view_projection_and_weather.h"
+#include "actor_path_maneuvers.h"
+#include "simulation_entity_create.h"
 
 /* what the behavior keeps in its slot */
 struct s_slot_20
@@ -22,11 +34,8 @@ struct s_slot_20
 short __stdcall actor_behavior_blocker_leap_priority(long actor_index);
 short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *slot, bool active);
 bool __stdcall actor_behavior_blocker_leap_start(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_release_object(long actor_index, s_slot *slot, long index);
 bool __stdcall actor_behavior_blocker_leap_move(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_blocker_leap_control(long actor_index, s_slot *slot);
-void path_find_root_ground_point(long object_index, long *location_index, s_location_view *location);
-void actor_reset_movement_goal(long index);
 
 /* the start of a character's movement settings */
 struct s_character_a50
@@ -35,16 +44,7 @@ struct s_character_a50
 	real radius;
 };
 
-long character_movement_settings_get(long index);
-bool path_choose_leap_marker(long actor_index, long object_index, real distance, void *path, point3f *point);
-bool biped_is_airborne(long object_index);
-
-s_actor_object_observation *prop_state_get_by_index(long prop_ref_index);
-real normalize2d(point2f *v);
-bool actor_request_animation(long actor_index, long animation, long const *target);
 bool actor_find_leap_point(point3f *point, long actor_index, long object_index);
-point3f *object_get_world_position(long object_index, point3f *result);
-bool actor_can_jump_to_point(long actor_index, point3f const *origin, point3f const *target);
 
 // Gives priority 3 if a biped is less than 4 units from the blocker and a test jump can reach the
 // landing point. The test starts at the actor's height, one bounding radius in the negative x direction
@@ -101,7 +101,7 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 			result = g_actor_behavior_result_continue;
 			s_slot_object_view *unit = object_get(actor->unit_index);
 			if (unit->type == 0 && state->was_airborne && !biped_is_airborne(actor->unit_index) &&
-				*(short *)((byte *)unit + 0x34c) == NONE)
+				((s_biped_record *)unit)->landing_kind == NONE)
 			{
 				point3f const *point = &prop_state_get_by_index(actor->prop_index)->position;
 				point2f direction;
@@ -215,8 +215,6 @@ s_slot_handler_2 g_actor_behavior_blocker_leap =
 	(t_slot_proc)actor_behavior_blocker_leap_move, slot_proc_nothing, actor_behavior_blocker_leap_control
 };
 static c_slot_mask_initializer actor_blocker_leap_initialize_mask(g_actor_behavior_blocker_leap.head.mask, g_actor_behavior_blocker_leap_mask);
-
-bool actor_try_jump_to_point(long actor_index, signed char const *types, point3f const *target, bool force);
 
 // Makes the actor aim at the object and launches it as soon as the leap can reach. From then on it aims at
 // its target, and its perception is suppressed until the behavior stops.

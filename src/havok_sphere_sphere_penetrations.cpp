@@ -5,6 +5,9 @@
 #include "havok_timer_marks.h"
 #include <xmmintrin.h>
 #include "havok_agent_table.h"
+#include "havok_sphere_sphere_penetrations.h"
+#include "havok_sphere_sphere_closest.h"
+#include "havok_pair_linear_cast.h"
 
 struct s_havok_sphere_overlap_shape
 {
@@ -70,11 +73,7 @@ struct s_havok_sphere_overlap_body;
 class c_havok_sphere_contact_collector;
 class c_havok_sphere_overlap_collector;
 class c_havok_sphere_pair_agent;
-struct s_havok_sphere_contact_input;
-c_havok_sphere_pair_agent *__cdecl havok_sphere_sphere_agent_create(long first_side, long second_side, long collision_input, long value);
 void __cdecl havok_sphere_sphere_penetrations(s_havok_sphere_overlap_body const *a, s_havok_sphere_overlap_body const *b, void const *input, c_havok_sphere_overlap_collector *collector);
-void __cdecl havok_sphere_sphere_closest_points(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, s_havok_sphere_contact_input const *input, c_havok_sphere_contact_collector *collector);
-void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
 // Shape type 4 denotes a sphere, so one registration covers both orders of the pair.
 // @retail 0x2efe20

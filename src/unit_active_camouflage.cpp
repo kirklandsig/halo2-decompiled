@@ -3,6 +3,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "unit_active_camouflage.h"
+#include "simulation_entity_create.h"
 
 /* The stored rate is the change in camouflage strength per second. */
 struct s_unit_camouflage_view
@@ -22,8 +24,6 @@ struct s_unit_camouflage_header
 };
 
 #define UNIT_GET_0D0E00(index) (((s_unit_camouflage_header *)g_object_headers->data)[(index) & 0xffff].object)
-
-void simulation_entity_mark_changed(long index, dword mask);
 
 static inline void flags_set_bit(dword *flags, long bit, bool value)
 {

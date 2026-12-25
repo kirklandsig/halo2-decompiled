@@ -7,6 +7,7 @@
 #include "partition_colliding_storage.h"
 #include "partition_noncolliding_storage.h"
 #include <xmmintrin.h>
+#include "object_cluster_walk.h"
 
 /* The part of a cluster partition that the walk reads. */
 struct s_object_link_owner

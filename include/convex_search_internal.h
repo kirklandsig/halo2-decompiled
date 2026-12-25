@@ -7,6 +7,7 @@
 #include "havok_convex_pair.h"
 #include <math.h>
 #include <string.h>
+#include "havok_segment_closest_points.h"
 struct s_havok_oriented_triangle;
 struct s_havok_search_segment;
 struct s_havok_triangle_with_sources;
@@ -27,7 +28,6 @@ struct s_havok_segment_closest_points
 	__m128 offset;
 	float distance_squared;
 };
-int __cdecl havok_segments_find_closest_points(__m128 const *, __m128 const *, __m128 const *, __m128 const *, s_havok_segment_closest_points *);
 // Tests the three faces that contain the last vertex. Returns the corner opposite the selected
 // separating face, or -1 if no face is selected. The search treats -1 as overlap.
 int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point, __m128 const *vertices, float orientation);

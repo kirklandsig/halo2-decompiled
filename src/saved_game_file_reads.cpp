@@ -5,6 +5,10 @@
 #include "saved_game_file_tasks.h"
 #include "saved_game_storage.h"
 #include <string.h>
+#include "saved_game_file_reads.h"
+#include "saved_game_locations.h"
+#include "string_append.h"
+#include "saved_game_directory_scan.h"
 
 struct s_profile_file_location
 {
@@ -28,15 +32,8 @@ struct s_cached_profile_files
 	} entries[1];
 };
 
-extern void *g_saved_game_storage_cache;
-
 void sound_system_update_while_waiting(void);
-bool saved_game_file_get_location(long file_index, void *location);
-const char *saved_game_type_get_storage_name(long type);
-char *string_append_suffix(char *path, const char *suffix);
-bool saved_game_file_read_begin(void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task, const char *path);
 bool saved_game_file_read_async(long file_index, void *buffer, long size, s_saved_game_file_task *task);
-bool saved_game_compose_file_path(const char *directory, char *path, long type);
 
 struct s_saved_game_file_path
 {

@@ -16,6 +16,43 @@
 #include "screen_widgets.h"
 #include "ui_widget_base.h"
 
+#include "session_lobby.h"
+#include "network_session_leader_query.h"
+#include "online_mutelist.h"
+#include "network_session_manager_state.h"
+#include "session_local_users.h"
+#include "player_slots.h"
+#include "link_connection.h"
+#include "record_pool.h"
+#include "recent_players_cache.h"
+#include "player_slot_state.h"
+#include "matchmaking_hopper.h"
+#include "matchmaking_hopper_list.h"
+#include "user_interface_allocator.h"
+#include "session_search_lists.h"
+#include "unicode_characters.h"
+#include "unicode_strings.h"
+#include "session_join_status_screen.h"
+#include "session_lobby_hosting.h"
+#include "dialog_screens.h"
+#include "network_session_manager_stage.h"
+#include "window_manager.h"
+#include "session_leave_task.h"
+#include "simulation_world_and_updates.h"
+#include "network_bandwidth_estimate.h"
+#include "game_loop.h"
+#include "online_tasks.h"
+#include "main_map_resources.h"
+#include "window_manager_events.h"
+#include "dialog_callbacks.h"
+#include "signin_screen.h"
+#include "network_session_screens.h"
+#include "menu_screens.h"
+#include "main_requests.h"
+#include "game_loop_status.h"
+#include "session_joining_screen.h"
+#include "render_device.h"
+
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 /* The membership block starts at offset 0x4c in the session. The first two fields hold the
@@ -30,34 +67,6 @@ struct s_network_session_membership
 	dword player_mask;
 	s_network_session_player players[16];
 };
-
-bool network_session_manager_get_party(c_network_game_session **session);
-bool network_session_manager_get_match(c_network_game_session **session);
-bool network_session_manager_is_leader(void);
-s_network_session_membership *network_session_get_membership_block(c_network_game_session *session, long *current_member, long *member_index);
-bool network_session_is_established(c_network_game_session *s);
-dword network_session_manager_current_state(void);
-
-long network_session_interface_get_value_18(void);
-long network_session_interface_get_value_49a4(void);
-long network_session_interface_get_value_498c(void);
-byte *network_session_interface_get_data_49a1(void);
-byte *network_session_interface_get_data_4db0(void);
-bool network_session_interface_get_values_4d08(long *a, long *b, byte **c);
-long network_session_interface_get_value_49b0(void);
-bool network_session_interface_can_add_player(void);
-long player_slot_iterate_next(long value);
-
-bool network_session_get_membership(c_network_game_session *session, long *value4c, long *host_member_index, long *local_member_index, long *value50, long *member_count, s_session_member **members, long *player_count, dword *player_mask, s_network_session_player **players);
-
-extern bool g_network_subsystems_running;
-
-bool network_session_interface_set_value49a1(const byte *value);
-bool network_session_interface_set_value498c(long value);
-bool network_session_interface_set_value49c4(void);
-bool network_session_interface_set_value4d08_and_stop_countdown(long value4d08, long value4d0c, const char *string);
-bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
-const char *level_get_scenario_path(long campaign_id, long map_id);
 
 // On success, a receives the campaign ID and b receives the map ID. A multiplayer map has no campaign ID.
 // @retail 0x19a84e
@@ -372,10 +381,6 @@ bool session_network_is_xbox_live(void)
 	return network_session_interface_get_value_18() == 2;
 }
 
-bool network_session_manager_get_session(c_network_game_session **session);
-bool network_session_interface_get_id(s_session_id *id, byte *key);
-void __fastcall player_configuration_cache_record_session_player(s_network_session_player *player);
-
 /* The game refreshes recent players when the session ID or membership version changes.
    It skips local players, guests (low two flag bits) and users with a local ID (signature 0xbad00000). */
 // @retail 0x19b304
@@ -442,11 +447,7 @@ struct s_presence_scenario_view
 #if !GAME_BUILD // The PC version shares the window manager's clock through globals.h.
 extern dword g_window_manager_time_ms;
 #endif
-bool network_session_manager_session_unready(void);
-long session_lobby_get_privacy(void);
-bool session_hopper_has_party_limits(void);
 bool session_hopper_is_party_unrestricted(void);
-void player_slot_set_presence(long index, long state, long unknown08, long unknown04, short minutes_a, short minutes_b);
 
 inline long presence_controller_next(long index)
 {
@@ -789,13 +790,6 @@ long session_party_first_remote_player(void)
 
 /* Each matchmaking playlist has a hopper that sets the rules for parties and teams. */
 struct s_surface_description;
-long network_session_interface_get_value_49c8(void);
-s_surface_description *matchmaking_hopper_get(long index);
-bool matchmaking_hopper_is_party_limited(s_surface_description *p);
-bool matchmaking_hopper_allows_any_party(s_surface_description *p);
-bool matchmaking_hopper_has_teams(s_surface_description *p);
-bool network_session_interface_kick_player(long player_index);
-bool network_session_interface_ban_player(long player_index);
 
 // Restricted playlists require solo play, set a separate party size limit or cap a party at one team.
 // @retail 0x19a0c5
@@ -945,12 +939,6 @@ public:
 	virtual void deallocate(void *block);
 };
 
-extern c_user_interface_allocator g_ui_pool_allocator;
-
-bool session_search_open(long count, c_data_allocator *allocator, bool flag);
-void session_search_close(void);
-void session_search_set_running(bool start);
-
 // The browser requests space for 32 sessions from the menu allocator. A true flag selects
 // an online search and a false flag selects system link.
 // @retail 0x199b33
@@ -1034,10 +1022,6 @@ byte *session_search_menu_get_description(long index)
 	return result;
 }
 
-void unicode_string_copy(word *destination, const word *source, long maximum_count);
-void unicode_string_snprintf(word *buffer, long maximum_count, const word *format, ...);
-void network_session_interface_set_local_name(const wchar_t *machine_name, const wchar_t *session_name);
-
 // The session name is required and can hold 31 characters. The machine name can hold 15
 // and defaults to an empty string when the caller passes a null pointer.
 // @retail 0x199bef
@@ -1065,20 +1049,9 @@ bool session_lobby_set_names(const word *machine_name, const word *session_name)
 	return result;
 }
 
-bool network_session_interface_get_user_xuid(long index, XUID *xuid);
-void network_session_manager_join(const void *target, long count, const void *entries, bool flag);
-void network_session_manager_join_description(const s_session_description *description, long count, const void *entries);
-bool __stdcall network_session_manager_host_session(long mode, const XNKID *kid, const XNKEY *key);
-bool network_session_manager_host_offline(void);
-bool network_session_manager_host_online(void);
-void session_join_status_screen_open();
-void session_lobby_leave_both(bool close);
-void network_session_manager_check_joining_leader(void);
-
 typedef bool (__stdcall *dialog_choice_callback)(long controller_index);
 class c_ui_screen;
 typedef bool (__stdcall *dialog_closed_callback)(c_ui_screen *screen, long dialog_id);
-void dialog_ok_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback chosen, dialog_closed_callback closed);
 
 /* All local session users join the selected squad together. The status screen tracks the attempt. */
 // @retail 0x199c47
@@ -1126,10 +1099,6 @@ void session_lobby_join_target(const void *target, long controller, bool flag)
 		dialog_ok_show(1, 0x44, 4, 1 << controller, 0, 0);
 	}
 }
-
-long network_session_manager_get_match_mode(void);
-long network_session_manager_matchmaking_stage(void);
-bool __stdcall network_session_manager_player_counts(long a, long b, long c);
 
 /* The matchmaking screen uses a single stage number. In mode 3, the five steps of the search
    and match startup occupy stages 3 through 7. Zero means there is no stage to show. */
@@ -1189,10 +1158,6 @@ bool session_matchmaking_get_counts(long a, long b, long c)
 	return result;
 }
 
-void online_task_screen_open(long a, long b, long load, long c, long d);
-class c_online_task_screen;
-void __stdcall session_leave_task_screen_begin(c_online_task_screen *screen);
-
 /* The task screen covers the return to the main menu. Both sessions close immediately
    if the party has no other machines. Otherwise the session manager handles the departure. */
 // @retail 0x199e3c
@@ -1206,18 +1171,11 @@ void session_lobby_begin_leave(long controller)
 	online_task_screen_open(controller, NONE, (long)session_leave_task_screen_begin, 0, 0);
 }
 
-long __stdcall network_session_interface_check_hopper(long index);
-
 // @retail 0x199e6d
 bool session_lobby_can_enter_hopper(long index)
 {
 	return network_session_interface_check_hopper(index) == 0;
 }
-
-bool network_session_interface_set_hopper(long value);
-void global_preferences_set_playlist(long value);
-
-long simulation_get_connection_stage(void);
 
 /* The joining screen changes its message with the connection stage. Its progress bar stays empty. */
 // @retail 0x19a02d
@@ -1265,9 +1223,6 @@ void session_lobby_set_hopper(long value)
 		global_preferences_set_playlist(value);
 }
 
-void __stdcall bandwidth_estimate_add_probe_result(const byte *data);
-void network_session_interface_set_unknown64(const byte *data, long unknown84);
-
 // The probe updates the bandwidth estimate. The session also receives the NAT type in value.
 // @retail 0x19adf6
 void session_record_connection_probe(const byte *data, long value)
@@ -1278,26 +1233,6 @@ void session_record_connection_probe(const byte *data, long value)
 
 /* The last known lobby mode determines where the player returns after leaving the session. */
 long g_session_lobby_pending_mode = NONE;
-
-word player_slots_signed_in_mask(void);
-bool simulation_is_halted();
-bool game_mode_uses_network();
-bool online_is_logged_on();
-void __stdcall main_menu_request(long a);
-void network_session_manager_request_mode_acknowledge(void);
-bool window_manager_return_to_screen(long channel, long index, long value);
-bool window_manager_window_has_dialog(long channel, long index, long dialog_id);
-void player_slots_sign_out_all(void);
-void __stdcall window_manager_open_initial_screen(long reason);
-void dialog_choice_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_closed_callback closed);
-bool __stdcall dialog_callback_return_to_main_menu(long controller);
-bool __stdcall dialog_callback_dashboard_network_configuration(long controller_index);
-bool __stdcall dialog_callback_sign_out_to_main_menu(long controller);
-c_ui_screen *__stdcall signin_screen_load_campaign(s_screen_parameters *parameters);
-c_ui_screen *__stdcall signin_screen_load_split_screen(s_screen_parameters *parameters);
-c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_parameters *parameters);
-c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *parameters);
-extern bool g_main_map_change_pending;
 
 /* While a session is active, the lobby remembers its mode. When the session ends, that mode
    and the focused screen determine which menu or disconnect dialog appears.
@@ -1521,8 +1456,6 @@ void session_lobby_on_state_change(long change, long pending, long error)
 	}
 }
 
-bool game_loop_running();
-
 /* The squad browser has menu code 1. Other screens use the codes from session_lobby_get_menu_state.
    Some screens count as part of the lobby only while a lobby mode is known. */
 // @retail 0x19b0e1
@@ -1595,18 +1528,6 @@ long session_lobby_classify_screen(long screen_id)
 	}
 	return result;
 }
-
-bool simulation_is_waiting_to_run(void);
-short player_slot_count_active(void);
-void window_manager_open_postgame_statistics(void);
-long window_manager_focused_screen_id();
-void network_session_manager_leave_session_a(bool close);
-void network_session_manager_leave_session_b(bool close);
-c_ui_screen *window_manager_open_channel_5_screen(short user_flags, long load);
-c_ui_screen *__stdcall session_joining_screen_load(s_screen_parameters *parameters);
-c_ui_screen *__stdcall matchmaking_screen_load(s_screen_parameters *parameters);
-c_ui_screen *__stdcall session_lobby_screen_load(s_screen_parameters *parameters);
-c_ui_screen *__stdcall session_join_status_screen_load(s_screen_parameters *parameters);
 
 /* The lobby opens the screen for the current session state, such as matchmaking or results.
    If the session is in play but the game is not running locally, the player leaves both sessions. */
@@ -1724,12 +1645,6 @@ void session_lobby_update_screen(void)
 	session_lobby_on_state_change(menu, state, screen_id);
 }
 
-bool __stdcall network_session_interface_set_variant(s_game_variant *variant);
-bool network_session_interface_set_value5dd0(short value);
-void global_preferences_set_game_variant_name(wchar_t const *name);
-bool session_lobby_set_difficulty(short index);
-bool __stdcall session_lobby_set_variant(s_game_variant *variant);
-
 /* Choosing a variant clears the campaign difficulty and saves the variant name.
    A null pointer clears the variant. A variant with no game type skips validation.
    The calling convention matches the original's code. */
@@ -1762,10 +1677,6 @@ bool session_lobby_set_difficulty(short index)
 	}
 	return result;
 }
-
-long level_first_multiplayer_map(void);
-bool session_lobby_set_map(long campaign_id, long map_id);
-long __stdcall global_preferences_get_game_variant(byte *buffer);
 
 /* The lobby restores the last map and variant independently. If either is unavailable,
    the first multiplayer map or the default rules take its place. */
@@ -1921,12 +1832,7 @@ long session_lobby_status_string(long state)
 	return result;
 }
 
-long network_session_interface_get_members_status(long *progress);
-long network_session_interface_get_value_90(long *value94);
-long network_session_interface_get_value_49ac(void);
 long session_lobby_hopper_status(long state);
-struct s_entry_c;
-s_entry_c *level_find_multiplayer_map(long key);
 
 /* The lobby uses the map's limit for each game type to cap the number of distinct teams. */
 struct s_session_map_view
@@ -2097,9 +2003,6 @@ long session_lobby_get_status(real *progress)
 done:
 	return result;
 }
-
-bool network_session_interface_start_countdown(long user_index, bool start, long countdown, long mode);
-long session_lobby_countdown_seconds(void);
 
 /* Each controller has a 0xc70-byte player slot. Countdown requests use its session user index. */
 struct s_countdown_controller_view
@@ -2364,9 +2267,6 @@ long network_session_find_xuid(c_network_game_session *session, XUID const *xuid
 	return result;
 }
 
-struct s_network_session_state_view;
-bool network_session_manager_get_active(s_network_session_state_view **out);
-
 // The search uses the party in states 1 through 6, then the match from startup through results (7 to 9).
 // @retail 0x19ad9c
 long session_active_find_xuid(XUID const *xuid)
@@ -2389,11 +2289,6 @@ long session_party_find_xuid(XUID const *xuid)
 		result = network_session_find_xuid(session, xuid);
 	return result;
 }
-
-void network_session_manager_check_joining_leader(void);
-void network_session_manager_leave_session_a(bool close);
-void network_session_manager_leave_session_b(bool close);
-bool network_session_manager_set_mode(void);
 
 /* The lobby tries to cancel a pending join before clearing its saved membership and presence state. */
 // @retail 0x19987f
@@ -2421,10 +2316,6 @@ void session_party_return_to_lobby(void)
 	if (network_session_manager_is_leader())
 		network_session_manager_set_mode();
 }
-
-long player_slots_get_campaign_level(void);
-s_record_pool *level_get_campaign_list();
-void window_manager_set_campaign_difficulty(long value);
 
 
 /* The first signed-in profile or the global preferences supply the last campaign map.
@@ -2457,10 +2348,6 @@ void session_lobby_select_campaign(void)
 		}
 	}
 }
-
-word *player_slot_get_name(long index);
-bool network_session_interface_set_value49a4(long value);
-void session_lobby_restore_custom_game(void);
 
 /* The first signed-in player gives the machine and session their names.
    Mode 0 selects the campaign and mode 2 restores a custom game. Other values only set the names. */

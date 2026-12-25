@@ -5,8 +5,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "unit_weapon_views.h"
-
-long __stdcall unit_find_usable_weapon(long object_index, long *holder_index);
+#include "unit_object_type.h"
 
 // If the unit is the gunner of a biped or vehicle (types 0 and 1), search the parent and eligible
 // attached units for a usable weapon. The parent's driver_index holds the gunner in this view.

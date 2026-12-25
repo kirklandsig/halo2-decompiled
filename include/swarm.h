@@ -241,7 +241,5 @@ void swarm_creature_dispose(long object_index);
 bool swarm_target_get_location(long target_index, short target_type, long *object_index, point3f *position, vector3f *velocity);
 
 /* swarm_sse.cpp */
-void __stdcall swarm_update(long actor_index);
-void __stdcall swarm_creature_convert_parent_unit(long object_index);
 
 #endif

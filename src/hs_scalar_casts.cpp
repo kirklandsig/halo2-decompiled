@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "hs.h"
+#include "hs_scalar_casts.h"
 
 // A real or long integer converts to true only if all 32 bits are zero. Negative zero converts to false.
 // @retail 0x20a000

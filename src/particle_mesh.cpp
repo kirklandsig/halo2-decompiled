@@ -10,6 +10,12 @@
 #include <xtl.h>
 #include <math.h>
 #include <stddef.h>
+#include "particle_mesh.h"
+#include "particle_simulation_and_rendering.h"
+#include "render_light_setup.h"
+#include "vector_angle_and_perpendicular.h"
+#include "matrix_products.h"
+#include "render_device.h"
 
 struct s_tag_data { long size; byte *address; };
 struct s_particle_property
@@ -67,12 +73,7 @@ struct s_draw_mesh_seed { byte field_0[0x1a]; word mesh_seed; };
 
 typedef char check_draw_mesh_mask[offsetof(s_draw_mesh_definition, input_mask)==0xd8?1:-1];
 
-void __stdcall particle_evaluate_inputs(dword mask, void *a, void *b, void const *c, real *values);
 real particle_evaluate_scalar_property(s_particle_property const *property, real const *values);
-real vector3f_normalize_get_length(vector3f *v);
-vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
-matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
-void texture_stages_apply();
 
 /* The rotation by an angle, given as its sine and cosine, about a unit axis. It gives the same matrix as
    axis_rotation_from_sine_cosine (axis_rotation_matrix.h) but multiplies in another order. Written this way

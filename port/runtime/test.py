@@ -1148,7 +1148,7 @@ LOG_RUNS = [
     ("a crash while the middle is taken out", {"HALO2_PORT_TEST_MODE": "crash", "HALO2_PORT_LOG_MB": "1"}),
     ("the settings of the start", {
         "HALO2_PORT_TEST_MODE": "whole", "HALO2_PORT_LOG_MB": "0", "HALO2_PORT_RASTER_HALF": "1", "HALO2_PORT_DRAW_FRAMES": "10s",
-        "HALO2_PORT_WINDOW_ASPECT": "16:9", "HALO2_PORT_SOUND_OUTPUT": "auto", "HALO2_PORT_VULKAN_PIPELINES": "1024,2.5",
+        "HALO2_PORT_WIDESCREEN": "1", "HALO2_PORT_SOUND_OUTPUT": "auto", "HALO2_PORT_VULKAN_PIPELINES": "1024,2.5",
         "HALO2_PORT_VULKAN_DEVICE": "someone", "HALO2_PORT_LANGUAGE": "", "HALO2_PORT_SHAPES": "folder/of/somebody",
         "PORT_ONLINE_ADDRESS": "192.0.2.7"}),
 ]
@@ -1193,7 +1193,7 @@ def log_file_checks(root, output, mode):
     checks.append((len(settings) == 1 and {"HALO2_PORT_ROOT (given)", "HALO2_PORT_TEST_MODE=" + mode} <= given,
                    "one line says which settings the game was started with"))
     if any(word.startswith("HALO2_PORT_RASTER_HALF") for word in given):
-        checks += [({"HALO2_PORT_RASTER_HALF=1", "HALO2_PORT_WINDOW_ASPECT=16:9", "HALO2_PORT_SOUND_OUTPUT=auto",
+        checks += [({"HALO2_PORT_RASTER_HALF=1", "HALO2_PORT_WIDESCREEN=1", "HALO2_PORT_SOUND_OUTPUT=auto",
                      "HALO2_PORT_VULKAN_PIPELINES=1024,2.5", "HALO2_PORT_DRAW_FRAMES=10s"} <= given,
                     "its numbers and plain words are there"),
                    ({"HALO2_PORT_VULKAN_DEVICE (given)", "HALO2_PORT_SHAPES (given)", "PORT_ONLINE_ADDRESS (given)"} <= given and

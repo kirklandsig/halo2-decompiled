@@ -3,6 +3,7 @@
 
 #include <xmmintrin.h>
 #include "havok_shape_extents.h"
+#include "havok_transform_type_get_description.h"
 
 struct s_havok_transform_shape_values
 {

@@ -6,6 +6,8 @@
 
 #include "base_definitions.h"
 #include <xmmintrin.h>
+#include "texture_cache_bitmaps.h"
+#include "render_queue.h"
 
 struct s_bitmap_data;
 struct D3DTexture;
@@ -31,7 +33,6 @@ extern long g_texture_cache_frame_index;
    fallback while it waits. Flag 1 asks to wait, 2 requests a load, 4 asks for full size, 8 raises the
    priority of the request and 16 lowers it. */
 D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags, real bias);
-D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flags, real bias);
 
 /* Does nothing if the bitmap has a texture that stays valid after the current frame. */
 static __forceinline void bitmap_predict_inline(s_bitmap_predict_view *bitmap, dword flags)
@@ -55,7 +56,5 @@ static __forceinline void bitmap_predict_inline(s_bitmap_predict_view *bitmap, d
 		}
 	}
 }
-
-D3DTexture *bitmap_predict_texture(s_bitmap_data *bitmap);
 
 #endif

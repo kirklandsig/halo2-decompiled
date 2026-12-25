@@ -3,12 +3,34 @@
    (type 0xf), which takes up firing positions and shoots at a visible target. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "slot_handler.h"
 #include "ai_actor.h"
 #include "ai_dialogue_requests.h"
 #include "ai_clumps.h"
 #include "structure_cluster_visibility.h"
 #include "props.h"
+
+#include "actor_behavior_combat.h"
+#include "actor_path_movement.h"
+#include "actor_path_maneuvers.h"
+#include "actor_unit_management.h"
+#include "actor_firing_position_update.h"
+#include "character_tag_accessors.h"
+#include "actor_behavior_x87.h"
+#include "render_light_setup.h"
+#include "ai_clump_iterators.h"
+#include "actor_props.h"
+#include "actor_path_planning.h"
+#include "actor_character_variants.h"
+#include "x87_round.h"
+#include "unit_actions.h"
+#include "structure_location.h"
+#include "structure_cluster_portals.h"
+#include "object_queries.h"
+#include "actor_threat_assessment.h"
+#include "collision_queries.h"
+#include "ai_visibility_probes.h"
 
 /* what the combat group keeps in its slot */
 struct s_slot_0e
@@ -50,11 +72,7 @@ struct s_prop_datum_0f
 	byte unknown28[0x3c - 0x28];
 };
 
-bool actor_is_following_path(long index);
-void actor_reset_movement_goal(long index);
-bool actor_request_cover_pose(long actor_index, short unknown, s_path_node_position const *point, bool face_prop, vector3f const *facing);
 short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_slot_choice_argument active);
-bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_ranged_attack_control(long actor_index, s_slot *slot);
 
@@ -100,10 +118,6 @@ bool __stdcall actor_behavior_combat_start(long actor_index, s_slot *slot)
 }
 
 short __stdcall actor_behavior_choose_prioritized(long actor_index, short level, t_slot_choice_argument active);
-short actor_behavior_find_level(long owner_index, short type);
-real vector3f_normalize_get_length(vector3f *vector);
-struct s_clump_object_view;
-s_clump_object_view *clump_advance_member_walk(s_iterator *iterator);
 
 // Picks a combat action by priority. A resting actor on foot can start crouching for its clump when
 // the target is over 2.5 units away. It needs another fighter outside a vehicle within 3 units, and
@@ -118,7 +132,7 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 	{
 		s_prop_node_view *node = prop_node_get(prop_index);
 		if (result != g_actor_behavior_result_none && node->state >= 1 && node->state <= 2)
-			*(short *)((byte *)actor + 0x306) = 0;
+			actor->combat_inactivity_ticks = 0;
 	}
 	long weapon_index = actor_find_active_weapon(actor_index);
 	if (weapon_index != NONE)
@@ -303,9 +317,6 @@ struct s_squad_variant_0f
 	char weapon_range_override;
 };
 
-real actor_get_remaining_path_length(long actor_index);
-void *actor_get_character_variant(long actor_index);
-
 // Gives the near range (b) and the far range (a) for the current weapon, reals passed as longs. A character
 // variant may pick another pair: its weapon_range_override counts the three pairs from 1.
 // Nonpositive values use default_index. Returns false if the weapon has no settings.
@@ -342,7 +353,6 @@ bool actor_lookup_engagement_limits(long actor_index, long *b, long *a)
 	return result;
 }
 
-static __forceinline long real_to_long(real value);
 /* the pose mode of a unit's actions, 7 while it peeks from cover; it is a struct to match the original's
    code */
 struct s_unit_action_state
@@ -350,7 +360,6 @@ struct s_unit_action_state
 	short value;
 	s_unit_action_state(short state) : value(state) {}
 };
-s_unit_action_state unit_action_get_pose_mode(long unit_index);
 
 // Runs the movement delay and the time to the next spoken line (0x96), which is asked for at most once in ten
 // seconds for the same target. Requests the chosen cover pose once the actor has arrived.
@@ -494,16 +503,6 @@ s_slot_handler_2 g_actor_behavior_ranged_attack =
 };
 static c_slot_mask_initializer actor_ranged_attack_initialize_mask(g_actor_behavior_ranged_attack.head.mask, g_actor_behavior_ranged_attack_mask);
 
-struct s_bsp3d;
-extern s_bsp3d *g_structure_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
-long object_get_controlling_parent(long object_index);
-struct s_object_motion_view;
-void prop_sample_object_motion(long object_index, s_object_motion_view *result);
-void actor_predict_aim_origin(long object_index, long mode, point3f const *reference, void const *facing, void const *offsets, point3f *position);
-struct s_collision_test_result;
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector, long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
-
 struct s_firing_target_motion
 {
 	byte field_0[4];
@@ -541,9 +540,6 @@ struct s_firing_structure_leaves
 	byte field_0[0x30];
 	byte *bsp_leaf_table;
 };
-
-short __stdcall ai_rate_line_of_sight(short origin_cluster_index, point3f const *origin, point3f const *target, short target_cluster_index,
- long ignore_object_index, long extra_trace_mode, bool ignores_breakable_surfaces, bool is_in_vehicle, bool accepts_any_hit, long *blocking_object_index);
 
 // Returns 0 for a clear line and 4 for a blocked one, except that a hit in the first unit of a line
 // at least one unit long scores 2. Mode 0 starts 0.05 units above the firing position. Other modes use

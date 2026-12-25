@@ -2,9 +2,10 @@
 /* Finds the parts of an entry of the visible geometry list that lie in the view volumes of the current
    visibility query. */
 #include "visible_geometry_frustums.h"
+#include "object_datum.h"
 #include "normalize3d.h"
-
-plane3f *matrix4x3_unapply_plane(transform4x3f const *matrix, plane3f const *plane, plane3f *out);
+#include "matrix_products.h"
+#include "frustum_set.h"
 
 /* the bounding sphere of a part, in the space of the model node transform_index */
 struct s_visibility_bound_record
@@ -96,9 +97,9 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short sec
         byte *tag = g_tag_instances[entry->tag & 0xffff].bytes;
         dword *visible_bits = *(dword **)(entry->draw_context + 4);
         long object_index = **(long **)entry->draw_context;
-        byte *object = (byte *)((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-        long node_count = *(short *)(object + 0x114) / sizeof(transform4x3f);
-        transform4x3f const *nodes = (transform4x3f *)(object + *(short *)(object + 0x116));
+        s_object_common_datum *object = (s_object_common_datum *)((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+        long node_count = object->node_matrices_size / sizeof(transform4x3f);
+        transform4x3f const *nodes = (transform4x3f *)((byte *)object + object->node_matrices_offset);
         for (long i = 0; i < node_count; ++i)
             matrix4x3_concatenate(&nodes[i], (transform4x3f *)(*(byte **)(tag + 0x4c) + i * 0x60 + 0x28), &transforms[i]);
         for (long part = 0; part < *(long *)(geometry + 8); ++part)

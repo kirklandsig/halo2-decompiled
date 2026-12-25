@@ -8,12 +8,10 @@
 #include "globals.h"
 #include "physical_memory_stages.h"
 #include "map_tags_and_load_progress.h"
+#include "language.h"
+#include "unicode_strings.h"
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
-
-long language_from_console_setting(long value);
-void utf8_string_to_utf16_string(const char *source, word *destination, long destination_count);
-bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer);
 
 /* The offset counts bytes from the start of the table's UTF-8 data. */
 struct s_string_reference

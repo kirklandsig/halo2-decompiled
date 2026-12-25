@@ -5,6 +5,10 @@
 #include "globals.h"
 #include "object_markers.h"
 #include "vector_magnitudes.h"
+#include "squad_actor_placement.h"
+#include "quaternion_and_segment_math.h"
+#include "object_memory_and_update.h"
+#include "actor_lifecycle.h"
 
 // A starting location of a squad in the scenario. character_type_index is an entry of the scenario's list of
 // characters, or NONE for the squad's own.
@@ -20,10 +24,6 @@ struct s_squad_starting_location
     byte field_22[0x64 - 0x22];
 };
 
-vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *vector);
-void objects_collect_garbage(void);
-long __stdcall actor_create_from_placement(long character_index, long squad_index, s_squad_starting_location const *placement, bool substitute);
-
 // Creates the actor of a starting location and returns it, or NONE. When vehicle_index names an object with
 // the marker 0x700061d, the actor starts at that marker and faces along it. The character is the location's
 // own or else the squad's, and the squad may still replace it. The actor remembers the name of the location.
@@ -33,7 +33,7 @@ long squad_spawn_actor_at_location(long vehicle_index, short location_index, sho
     long result = NONE;
     if (location_index != NONE)
     {
-        byte *squad_definition = *(byte **)((byte *)g_scenario + 0x164) + (word)squad_index * 0x74;
+        byte *squad_definition = g_scenario->squad_data + (word)squad_index * 0x74;
         s_squad_starting_location *location = (s_squad_starting_location *)(*(byte **)(squad_definition + 0x4c) + location_index * 0x64);
         word location_character_type = location->character_type_index;
         short character_type;
@@ -41,9 +41,9 @@ long squad_spawn_actor_at_location(long vehicle_index, short location_index, sho
             character_type = (short)location_character_type;
         else
             character_type = *(short *)(squad_definition + 0x36);
-        if (character_type >= 0 && character_type < *(long *)((byte *)g_scenario + 0x178))
+        if (character_type >= 0 && character_type < g_scenario->character_count)
         {
-            long *character_entry = (long *)(*(byte **)((byte *)g_scenario + 0x17c) + character_type * 8);
+            long *character_entry = (long *)(g_scenario->characters + character_type * 8);
             if (character_entry[1] != NONE)
             {
                 s_squad_starting_location vehicle_location;

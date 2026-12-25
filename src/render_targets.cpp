@@ -7,6 +7,10 @@
 #include "timed_effect.h"
 #include "base_definitions.h"
 #include <xtl.h>
+#include "texture_cache_bitmaps.h"
+#include "bitmap_layout.h"
+#include "cutscene_state.h"
+#include "hs_game_evaluators.h"
 
 /* An entry of the table. allocation_kind is 1 for a target with memory of its own, 2 for one inside the
    memory of another target and 3 for one in memory borrowed from the texture cache. sub_header is the
@@ -30,8 +34,6 @@ struct s_render_target
 };
 
 s_render_target g_render_targets[39];
-
-void texture_cache_take_back_block(long address);
 
 bool render_target_create(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data);
 
@@ -209,7 +211,6 @@ bool render_target_is_available(long index)
 	return result;
 }
 
-dword texture_pack_format(bool linear, bool alternate, dword format, long width, long height);
 long g_render_target_failed_create_count;
 
 // With memory supplied, rejects occupied or pending entries and builds up to four surface levels.
@@ -263,8 +264,6 @@ bool render_target_create(long index, long kind, long width, long height, bool a
     return result;
 }
 
-long texture_cache_borrow_memory_with_timeout(long type, long size, long user_data, long update, long release);
-
 // Makes a render target in memory borrowed from the texture cache, which can take it back. In frame modes 4
 // to 7 the memory is asked for as type 2, otherwise as type 1.
 // @retail 0x1dc40
@@ -279,10 +278,6 @@ bool render_target_create_temporary(long index, long width, long height)
         XPhysicalProtect(data, size, PAGE_READWRITE | PAGE_WRITECOMBINE);
     return render_target_create(index, 3, width, height, false, true, 1, data);
 }
-
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
-extern long g_object_camera[12];
 
 // Frees the targets that are pending release once the graphics chip is done with them. Requests target 18
 // for the screen copy during cutscenes or object camera use and marks it for release otherwise.

@@ -10,6 +10,13 @@
 #include "sound_sources.h"
 #include <math.h>
 #include <string.h>
+#include "sound_voice_sharing.h"
+#include "local_cameras.h"
+#include "sound_playback.h"
+#include "structure_location.h"
+#include "static_memory_pool.h"
+#include "sound_class_definitions.h"
+#include "record_pool.h"
 
 /* a playing sound in g_sound_sources, as the voices see it */
 struct s_voice_playing_sound
@@ -70,22 +77,11 @@ struct s_sound_system_voice_view
 };
 
 struct s_sound_system_clock_view;
-extern s_sound_system_clock_view *g_sound_system_globals;
 
 /* Keeps every sound on a voice of its own. Nothing sets it. */
 bool g_sound_voice_sharing_disabled;
 
-/* defined in sound_playback.cpp */
-extern s_record_pool *g_sound_voice_pool;
-
-/* defined in structure_location.cpp */
-void location_find_for_position(s_location *location, point3f const *point);
-
-s_record_pool *record_pool_new_in_static_memory(long maximum_count, const char *name, long size);
 struct s_unknown_5c;
-s_unknown_5c *sound_class_by_index(short index);
-short sound_channel_allocate(void);
-void sound_channel_clear(short channel_index);
 
 #define TEST_BIT(flags, bit) (((flags) >> (bit)) & 1)
 

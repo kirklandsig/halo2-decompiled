@@ -8,6 +8,7 @@
 #include "real_math_types.h"
 #include <math.h>
 #include <string.h>
+#include "sound_permutation_selection.h"
 
 /* A permutation; count is the number of its chunks. */
 struct s_permutation_group

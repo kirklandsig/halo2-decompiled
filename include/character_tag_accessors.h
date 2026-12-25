@@ -84,4 +84,64 @@ inline s_character_definition *character_definition_get(long character_index)
 	return (s_character_definition *)g_tag_instances[character_index & 0xffff].bytes;
 }
 
+struct s_actor_looking_properties;
+
+/* The character's general settings; the first byte holds flags. Like the next six, it gives 0 if neither
+   the character nor any that it inherits from has the block. */
+long __fastcall character_general_settings_get(long character_index);
+
+long __fastcall character_get_difficulty_values(long character_index);
+long __fastcall character_vitality_settings_get(long character_index);
+long __fastcall character_movement_settings_get(long character_index);
+long __fastcall character_get_player_stare_delays(long character_index);
+long __fastcall character_vehicle_settings_get(long character_index);
+long __fastcall character_taunt_settings_get(long character_index);
+
+/* These ten lookups search the character and its parents for the first nonempty block, or return NULL. */
+void *__fastcall actor_get_character_swarm_settings(long actor_index);
+
+/* the settings for crouching (block 2) */
+void *__fastcall actor_get_character_crouch_settings(long actor_index);
+
+/* the settings for evasion (block 4) */
+void *__fastcall actor_get_character_evasion_settings(long actor_index);
+
+/* the settings for taking cover (block 5) */
+void *__fastcall actor_get_character_cover_settings(long actor_index);
+
+/* the settings for tracking a target (block 7) */
+void *__fastcall actor_get_character_tracking_settings(long actor_index);
+
+/* the settings for searching (block 8) */
+void *__fastcall actor_get_character_search_settings(long actor_index);
+
+/* the settings for retreat (block 6) */
+void *__fastcall actor_get_character_retreat_settings(long actor_index);
+
+/* the settings for melee attacks (block 3) */
+void *__fastcall actor_get_character_melee_settings(long actor_index);
+
+/* the range of seconds that the wait behavior lasts (block 1) */
+void *__fastcall actor_get_character_wait_range(long actor_index);
+
+/* the settings for idle animations (block 9) */
+void *__fastcall actor_get_idle_animation_settings(long actor_index);
+
+void *__fastcall actor_get_character_weapon_extra(long actor_index, long weapon_tag_index);
+
+/* Returns settings for the active weapon or NULL. For a gunner, actor_find_active_weapon checks the weapon
+   holder before the actor's own unit. */
+void *__fastcall actor_get_current_weapon_settings(long actor_index);
+
+/* Looks up the weapon tag in the actor's character and its parents. Returns the matching settings or null. */
+void *__fastcall actor_get_character_weapon_settings(long actor_index, long weapon_tag_index);
+
+void *__fastcall actor_get_current_grenade_settings(long actor_index);
+void *__fastcall character_grenade_settings_get(long character_index, short grenade_type);
+s_actor_looking_properties *__fastcall character_looking_settings_get(long character_index);
+
+/* The perception settings of the actor's character for its situation: the second entry in a vehicle, the
+   third at alert state 4 or more, the fourth at alert state 1 or less, else the first. */
+void *__fastcall actor_get_character_situation_entry(long actor_index);
+
 #endif

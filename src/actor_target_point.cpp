@@ -2,13 +2,16 @@
 /* The point of a prop at which an actor aims. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "globals.h"
 #include "props.h"
 #include "object_markers.h"
 #include "path_point_positions.h"
-
-void __stdcall prop_update_path_location(long prop_index);
-long object_get_root(long object_index);
+#include "actor_target_point.h"
+#include "ai_path_locations.h"
+#include "object_queries.h"
+#include "vocalization_selection.h"
+#include "actor_props.h"
 
 /* finds a marker on the outermost parent of the prop's object */
 PRIVATE __forceinline bool actor_find_prop_marker(s_prop_datum *datum, long marker_name, s_object_marker *marker)
@@ -24,7 +27,7 @@ PRIVATE __forceinline bool actor_find_prop_marker(s_prop_datum *datum, long mark
 bool actor_get_prop_aim_point(long actor_index, long prop_index, point3f *world_point_out, s_path_node_position *path_point_out)
 {
     s_path_node_position *const *path_point_reference = &path_point_out;
-    byte *actor = g_actors->data + (actor_index & 0xffff) * 0x888;
+    s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
     s_prop_datum *datum = prop_ref_get(prop_index);
     byte *state = (byte *)prop_state_get_from_ref(datum);
     short path_output_index = NONE;
@@ -36,9 +39,9 @@ bool actor_get_prop_aim_point(long actor_index, long prop_index, point3f *world_
     point3f aim_point;
     s_object_marker marker;
     bool result;
-    if (actor[0x340] && prop_index == *(long *)(actor + 0x338) &&
-        *(long *)(actor + 0x33c) &&
-        actor_find_prop_marker(datum, *(long *)(actor + 0x33c), &marker))
+    if (actor->target_marker_flag && prop_index == actor->prop_index &&
+        actor->target_marker &&
+        actor_find_prop_marker(datum, actor->target_marker, &marker))
     {
         aim_point = marker.matrix.position;
         result = true;

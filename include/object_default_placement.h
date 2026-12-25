@@ -7,18 +7,12 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "object_attachment.h"
+#include "object_transforms.h"
+#include "object_velocity_change.h"
+#include "simulation_entity_create.h"
 
-void __stdcall object_detach_by_type(long unit_index);
-void object_physics_remove_from_world(long unit_index);
 struct s_location;
-void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
-	s_location const *location, bool unknown);
-void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
-void object_wake_with_parents(long object_index);
-void __stdcall object_add_to_clusters(long object_index, long unknown);
-void object_make_active(long object_index);
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-void __stdcall object_refresh_nodes_and_bounds(long object_index);
 
 struct s_object_list;
 extern s_object_list *g_object_globals;

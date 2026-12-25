@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "replication_entity_channel.h"
 #include <string.h>
+#include "replication_entity_table.h"
 
 #define HANDLE_INDEX(handle) ((handle) & 0x3ff)
 
@@ -180,8 +181,6 @@ void replication_table_initialize(s_handle_peers *peers)
 	memset(peers->peers, 0, sizeof(peers->peers));
 	peers->next_free = 0;
 }
-
-void replication_entity_queue_deletion(c_replication_entity_channel *self, long handle);
 
 /* Queues deletion on every attached channel. The owner can release the slot immediately
    if no channel needs to send the deletion. */

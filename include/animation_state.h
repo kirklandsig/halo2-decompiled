@@ -158,4 +158,19 @@ inline c_animation_in_graph animation_state_overlay_or_animation_get(s_animation
 /* the definition of the animation animation_state_overlay_or_animation_get finds, or NULL */
 s_animation const *animation_find_weapon_set_entry(s_animation_state *state, long weapon_class, long weapon_type, long set);
 
+/* Moves a channel to a time in seconds; an animation has 30 frames a second. */
+void __fastcall animation_channel_set_time(c_animation_channel *channel, real seconds);
+
+/* Returns the length of the channel's animation in seconds, or zero if it has none. */
+real __fastcall animation_channel_get_duration(c_animation_channel const *channel);
+
+/* Tells whether the state's graph has a mode and requests the mode's resources if so. data is the
+   s_animation_state. */
+bool __fastcall animation_can_request_mode(void *data, long mode);
+
+/* If channel 1 is slower, moves its weight a tenth of the way toward the share implied by speed. */
+bool __stdcall animation_blend_by_speed(s_animation_state *state, long object_index, vector3f const *velocity);
+
+extern bool g_animation_movement_blend_enabled;
+
 #endif

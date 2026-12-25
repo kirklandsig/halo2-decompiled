@@ -5,6 +5,11 @@
 #include "effects.h"
 #include "particle_tag_views.h"
 #include <math.h>
+#include "record_pool.h"
+#include "particle_death_and_bsp_shapes.h"
+#include "particle_motion_rules.h"
+#include "particle_locations.h"
+#include "object_render_cache.h"
 
 // @flags /O2 /arch:SSE /Gr
 
@@ -88,11 +93,6 @@ public:
 
 struct s_particle_velocity_view;
 struct s_particle_emitter_count;
-struct s_particle_motion_rules;
-void particle_on_death(s_particle_system_datum *system, s_particle_velocity_view *particle,
-    s_particle_emitter_count *emitter);
-void particle_apply_motion_rules(s_particle_motion_rules const *group, long first,
-    void *system, void const *origin, real scale);
 
 struct s_particle_system_activity_flags
 {
@@ -199,10 +199,6 @@ void particle_emitter_update_particles(s_particle_emitter_chain_entry *emitter,
             system->simulates_particles = false;
     }
 }
-
-struct s_particle_emitter_datum;
-void particle_emitter_clear_particles(s_particle_emitter_datum *emitter);
-extern dword g_render_frame_number;
 
 struct s_248751
 {

@@ -6,6 +6,7 @@
 #include "sound_cache.h"
 #include "physical_memory.h"
 #include "data_array.h"
+#include "sound_cache_dispose.h"
 
 // Frees the cache's entries and its allocator. The memory of the chunks is only forgotten, not freed here.
 // @retail 0x2186b0

@@ -5,6 +5,10 @@
 #include <xmmintrin.h>
 #include <math.h>
 #include "globals.h"
+#include "object_list_storage.h"
+#include "script_object_list.h"
+#include "record_pool.h"
+#include "ai_assault_and_references.h"
 
 /* Each link in g_object_list_references holds an object index in value. */
 struct s_linked_datum
@@ -76,8 +80,6 @@ struct s_counted_object_header
 	s_counted_object *object;
 };
 
-extern s_record_pool *g_object_list_headers;
-
 // Counts the objects in the list that are still alive, that is, whose body vitality is not used up.
 // @retail 0x1defb0
 short object_list_get_survivor_count(long list_index)
@@ -108,11 +110,6 @@ struct s_mutable_object_list
  short count;
  long first;
 };
-
-s_record_pool *reference_list_create_pool(char const *name, long size, long count);
-void reference_list_unlink_first_match(s_record_pool *pool, long *head, long key);
-bool reference_list_has_key(long *head, s_record_pool *pool, long key);
-void reference_list_free(s_record_pool *pool, long index);
 
 // Allocates the pools for 48 script object lists and the 128 references they share.
 // @retail 0x1ded00

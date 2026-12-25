@@ -1,0 +1,174 @@
+/* Each tick, weapons update their triggers, barrels, magazines, heat and animations. */
+
+#ifndef WEAPONS_H
+#define WEAPONS_H
+
+#include "base_definitions.h"
+
+struct s_weapon_control_flags;
+union point3f;
+union vector3f;
+struct s_weapon_status;
+struct s_weapon_type_definition_view;
+
+/* Full heat always counts as empty. Otherwise only the first magazine matters, and only if it can hold
+   rounds. Either loaded rounds or this weapon's own reserve suffice. */
+bool __fastcall weapon_has_ammunition(long weapon_index);
+
+/* Gets the zoom level after the given one: the first after -1, which is no zoom, and -1 after the last.
+   The level stays as it is while a magazine is busy. */
+short __fastcall weapon_get_next_zoom_level(long weapon_index, short field_240);
+
+/* Tells whether the weapon has a zoom level to go to and no magazine is busy. */
+bool __fastcall weapon_can_zoom(long weapon_index);
+
+/* Unlike weapon_can_zoom, this ignores reloading and chambering. */
+bool __fastcall weapon_has_zoom(long weapon_index);
+
+/* Gets the magnification of a zoom level, spaced evenly in ratio from the least to the greatest. */
+real __fastcall weapon_zoom_level_to_scale(long weapon_index, short field_240);
+
+/* Tracking includes waiting for a target, locking on, holding a lock and searching again after losing it.
+   A fully charged trigger also counts if the weapon has a tracking mode. */
+bool __fastcall weapon_is_tracking_target(long weapon_index);
+
+/* Tells whether the weapon has a lock-on trigger that is idle. */
+bool __fastcall weapon_is_ready_to_track(long weapon_index);
+
+/* Checks whether the holder normally drops the weapon when it cannot be readied. Multiplayer rules can
+   still allow the carrier to stow it when entering a vehicle. */
+bool __fastcall weapon_cannot_be_put_away(long weapon_index);
+
+/* Tells whether the weapon is made for melee: longer reach and a lunge at a distant target. */
+bool __fastcall weapon_is_melee_weapon(long weapon_index);
+
+/* Tells whether the second melee input also starts a plain melee attack with this weapon. */
+bool __fastcall weapon_has_alternate_melee_input(long weapon_index);
+
+/* Tells whether holding the weapon keeps the player from building up the sprint. */
+bool __fastcall weapon_prevents_sprinting(long weapon_index);
+
+/* Multiplayer rules that allow carriers in vehicles override the weapon's driver seat restriction. */
+bool __fastcall weapon_prevents_driver_seat(long weapon_index);
+
+/* Multiplayer rules that allow carriers in vehicles override the weapon's gunner seat restriction. */
+bool __fastcall weapon_prevents_gunner_seat(long weapon_index);
+
+/* Tells whether the weapon, by its definition or its present state, prevents throwing a grenade. */
+bool __fastcall weapon_blocks_grenades(long weapon_index);
+
+/* Offhand-only weapons also qualify for dual wielding. */
+bool __fastcall weapon_can_dual_wield(long weapon_index);
+
+/* Computes the reserve from the requested loaded count before limiting that count to magazine capacity. */
+void __fastcall weapon_magazine_set_rounds(
+	long weapon_index, short rounds_loaded, short magazine_index, short rounds_total);
+
+/* Tells whether the weapon has no magazines or a barrel that adds heat with each shot. */
+bool __fastcall weapon_uses_heat(long weapon_index);
+
+/* Tells whether a magazine is in the first stage of a reload that loads rounds in several steps. */
+bool __fastcall weapon_is_starting_staged_reload(long weapon_index, short magazine_index);
+
+/* Moves the rounds of a second weapon of the same kind into the reserve, as far as there is room, and
+   swaps the heat of the two if the second one has less. */
+void __fastcall weapon_merge_ammunition(long weapon_index, long other_index);
+
+/* Makes a trigger act as held down, or stops it, at the request of a script. */
+void __fastcall weapon_trigger_set_forced_down(long weapon_index, long trigger_index, bool flag);
+
+/* Tells whether the holding player has unlimited ammunition by the rules of the multiplayer game. */
+bool __fastcall weapon_has_infinite_ammunition(long weapon_index);
+
+/* Counts the reserve rounds for a magazine. Unless weapon_only is set, those of the holder's other weapons
+   of the same kind count too. With unlimited ammunition every weapon counts as having a full reserve. */
+long __fastcall weapon_get_reserve_rounds(long magazine_index, long weapon_index, bool weapon_only);
+
+/* Adds this magazine's loaded rounds to the reserve. weapon_only has the same meaning as in
+   weapon_get_reserve_rounds. */
+long __fastcall weapon_get_total_rounds(long magazine_index, long weapon_index, bool weapon_only);
+
+/* Starts the recovery after a burst, during which the barrel cannot fire. */
+void __fastcall weapon_barrel_begin_recovery(long weapon_index, short barrel_index);
+
+/* Records the holder's controls and trigger pull. For a player's first trigger with behavior 5, the weapon
+   updates its target and timestamp only until the trigger locks on. */
+void __fastcall weapon_set_control_input(long weapon_index, s_weapon_control_flags value, real amount);
+
+/* Averages up to 64 matching marker positions and returns false if there are none. */
+bool __fastcall weapon_barrel_get_position(long weapon_index, short barrel_index, point3f *point);
+
+/* Requests the streamed animations of the weapon and those its holder needs to use it. */
+void __fastcall weapon_request_animations(long weapon_index, long unit_index);
+
+/* Restarts a matching effect or starts one on the visible object and returns its index. A sound plays on
+   the holder and returns NONE. */
+long __fastcall weapon_play_effect(
+	long object_index, long tag_index, long effect_index, real scale_a, real scale_b);
+
+/* Gets the time a projectile of the barrel needs for a distance, or 0 for a barrel without a projectile. */
+real __fastcall weapon_barrel_estimate_time_to_target(long weapon_index, short barrel_index, real distance);
+
+/* Sets the first person state of the weapon for the local user who holds it, in either hand. */
+void __fastcall weapon_notify_player_view(long weapon_index, long state);
+
+/* Finds the direction in which a barrel hits a target from an origin: along the path of its projectile, or
+   in a straight line at speed 1 for a barrel without one. */
+bool __fastcall weapon_barrel_aim(
+	long weapon_index, short barrel_index, point3f const *origin, point3f const *target,
+	real const *unknown3, bool unknown5, vector3f *direction, real *time, real *distance, real *speed_out,
+	bool *linear);
+
+/* Returns all triggers and magazines to idle and clears the animation of the weapon. */
+void __stdcall weapon_clear_triggers_and_magazines(long weapon_index);
+
+/* Puts a weapon in a state, plays the animation of that state and tells the holder. */
+bool __fastcall weapon_change_state_and_animation(long weapon_index, long state, bool force);
+
+/* Requests idle only for a stowed weapon. Returns true if the weapon was stowed. */
+bool __fastcall weapon_return_from_stowed_state(long weapon_index);
+
+/* Starts reloading a magazine and, if that works, returns all triggers to idle. The barrels are reset as
+   well, except in a reload in several steps, which a shot may interrupt. */
+bool __fastcall weapon_reload_and_reset_triggers(long weapon_index, long magazine_index);
+
+/* Clears the previous animation and looks up the new name in the weapon graph for the player's character.
+   The lookup tries an overlay first. Returns false if no animation starts. */
+bool __stdcall weapon_play_holder_animation(long weapon_index, long animation_name);
+
+/* Resets triggers and starts barrel recovery even if the state then refuses to stow. immediate bypasses
+   that check. */
+bool __stdcall weapon_begin_stow(long weapon_index, bool immediate);
+
+/* On interruption, only single-stage reloads past halfway to the load event add rounds. The test also
+   passes when both load timers are already NONE. All magazines and triggers then return to idle. */
+void __fastcall weapon_finish_late_reloads(long weapon_index);
+
+/* Keeps loaded rounds up to each requested total and puts the rest in reserve up to its limit. */
+void __fastcall weapon_assign_ammunition_per_magazine(long weapon_index, short const *rounds);
+
+/* Clamps the fraction remaining to 0 through 1. Heat is one minus that fraction. For other weapons it sets
+   the first magazine's loaded fraction and adjusts the reserve within its limits. */
+void __fastcall weapon_set_ammunition_fraction(long weapon_index, real fraction);
+
+/* Fills in the weapon status for display: heat, rounds of each magazine, charge and target lock. */
+void __fastcall weapon_get_status(long weapon_index, s_weapon_status *status);
+
+bool __stdcall weapon_get_function_value(long weapon_index, long name, real *value, bool *active);
+
+/* Fills reserves from a matching weapon or a conversion entry. */
+bool __stdcall weapon_take_ammunition_from_object(
+	long weapon_index, long other_index, long player_index, long event_index, short *rounds);
+
+/* Accounts for one or more shots, applies heat and recoil and queues successful shots for
+   weapon_barrel_create_projectiles. */
+void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index);
+
+void __stdcall weapon_fire_pending_barrels(long weapon_index);
+
+/* Makes the projectiles of the shots that wait in the active weapons, after the objects have updated. */
+void __fastcall weapons_fire_pending_shots();
+
+extern s_weapon_type_definition_view g_object_type_weapon;
+
+#endif

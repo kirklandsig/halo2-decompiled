@@ -23,4 +23,7 @@ static inline long controller_index_next(long index)
 	return next;
 }
 
+/* Publishes the presence "in a menu, without a session" for every signed-in user who is not a guest. */
+void __fastcall online_presence_clear(XONLINE_USER *users);
+
 #endif

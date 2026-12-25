@@ -3,6 +3,8 @@
 // The base shape descriptor covers this field for all derived shapes.
 
 #include "havok_type_descriptor.h"
+#include "havok_shape_user_value.h"
+#include "havok_bsp_surface_keys.h"
 
 struct s_havok_shape_description
 {
@@ -16,8 +18,6 @@ s_havok_shape_description::s_havok_shape_description()
 {
     user_value = 0;
 }
-
-extern c_havok_type_descriptor g_havok_base_type_descriptor;
 
 struct s_havok_shape_base_type
 {

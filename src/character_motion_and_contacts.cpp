@@ -10,6 +10,14 @@
 #include "vector_products.h"
 #include "axis_rotation.h"
 #include "reciprocal_normalize.h"
+#include "character_motion_and_contacts.h"
+#include "character_physics_walking.h"
+#include "biped_lunge_and_ragdoll.h"
+#include "character_animation_tracking.h"
+#include "simulation_entity_create.h"
+#include "havok_world.h"
+#include "pathfinding_surfaces.h"
+#include "fullscreen_passes.h"
 
 struct s_shape_contact;
 struct s_shape_side;
@@ -31,18 +39,6 @@ struct s_biped_physics_result
 	long other_index;
 };
 struct s_shape_state;
-struct s_biped_ragdoll_state;
-void character_physics_update_ground_contact(byte const *request, s_shape_state *history, byte *out);
-void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, byte const *input);
-struct s_ease_state;
-struct s_tracked_point;
-void character_physics_reset_walker(s_shape_state *state);
-void biped_ragdoll_reset(s_biped_ragdoll_state *state);
-void biped_lunge_reset(s_ease_state *state);
-void character_physics_begin_animation_tracking(s_tracked_point *tracked, point3f const *point, bool unknown);
-void character_physics_end_animation_tracking(long object_index, s_tracked_point *tracked);
-point3f *object_get_world_position(long object_index, point3f *result);
-void __stdcall havok_object_rebuild_component(long object_index, dword flags);
 
 /* Changes the physics mode of a character. The state starts with the mode, has the object at +4 and the
    data of the mode from +0x10 on. Going into or out of the modes 3, 4 and 5 builds the physics body anew. */
@@ -274,11 +270,6 @@ void character_physics_set_walking_input(s_biped_physics_output *output, void *p
 		state->speed = 3.4028234663852886e+38f;
 }
 
-void character_physics_select_step_direction(s_shape_side *side, const s_shape_contact *contact);
-void character_physics_select_flight_direction(const s_contact *contact, s_contact_result *result);
-void character_physics_choose_vertical_direction(s_tracking_result *result, const s_tracking_source *source, const s_tracking_target *target);
-void biped_lunge_set_step_direction(s_unknown_object *object, s_unknown_output *output);
-
 /* the start of the move that the character physics computes */
 struct s_contact_dispatch_output
 {
@@ -472,8 +463,6 @@ void player_request_history_record(s_time_entry *entries, short a, byte b)
 #include <string.h>
 #include <xmmintrin.h>
 
-real magnitude3d(vector3f const *v);
-
 bool g_character_physics_flight_animation_enabled = true;
 bool g_character_flight_jitter_enabled;
 
@@ -587,8 +576,6 @@ struct s_biped_physics_output
  long material;
 };
 
-void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine);
-
 // Sets up movement for all modes. The grounded parameter marks an airborne character, and landing
 // suppresses animation motion. When c and turning are set, a turn near the facing goal can snap to it
 // and set flag bit 5. The copies with memcpy match the original's code.
@@ -672,10 +659,6 @@ void character_physics_initialize_movement_input(s_biped_physics_output *state, 
 
 struct s_shape_state;
 struct s_shape_carrier_contact;
-struct s_direction_rotation_input;
-void character_physics_orient_walker(s_shape_state const *ground, vector3f *up, vector3f *forward, s_shape_carrier_contact const *state);
-void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const *state, long *ticks);
-void biped_ragdoll_align_to_ground(vector3f *forward, vector3f *up, s_direction_rotation_input *input);
 
 /* Turns the forward and up vectors of a character for its mode, and writes them in spite of the const. The
    modes 4 to 6 leave them alone. The order of the parameters matches the calls in the original. */

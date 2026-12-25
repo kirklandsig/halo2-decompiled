@@ -4,6 +4,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "object_vitality_floor.h"
+#include "simulation_update_minimum_size.h"
 
 /* the part of an object read here: its health, and the flag that a script sets to keep it from dying */
 struct s_object_vitality_floor_view
@@ -28,8 +30,6 @@ struct s_damage_protection_definition
 	byte unknown0 : 7;
 	byte prevents_death : 1;
 };
-
-long object_get_damage_info(long object_index);
 
 // Tests whether the object is kept from dying, by a script or by its model, and has no health left.
 // Damage leaves such an object 0.0001 of its health, so 0.0002 or less counts as none.

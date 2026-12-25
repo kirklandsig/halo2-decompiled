@@ -6,6 +6,7 @@
 #include <string.h>
 #include "base_definitions.h"
 #include "havok_memory_pools.h"
+#include "havok_fixed_memory.h"
 
 struct s_fixed_memory_entry
 {

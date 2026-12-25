@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "data_array.h"
 #include <string.h>
+#include "record_pool.h"
 
 // Allocates a pool with its records and used bits in one block. The records start at a multiple of
 // 1 << alignment_bits. The pool is not valid until record_pool_activate is called.

@@ -2,11 +2,11 @@
 // A constraint joins two bodies. The world assigns it to one simulation island and
 // queues a merge if the bodies belong to different islands and neither is fixed.
 
+#include "havok_world_membership_events.h"
+
 class c_havok_owned_island_constraint;
 class c_havok_body_group;
 struct s_havok_event_listener_groups;
-
-void __cdecl havok_world_notify_constraint_inserted(s_havok_event_listener_groups *world, void *event);
 
 class c_havok_island_membership
 {

@@ -5,6 +5,7 @@
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 #include "havok_text_stream.h"
+#include "havok_convex_search_initialization.h"
 
 // The mask flips the sign in all four lanes.
 __declspec(align(16)) static const unsigned long direction_sign_mask[4] = {

@@ -7,17 +7,9 @@
 #include "session_channel_observer.h"
 #include "globals.h"
 #include "simulation_event_dispatch_and_controls.h"
-
-extern short g_video_refresh_rate;
-extern s_connection_counter g_main_time_last_frame_vblank_count;
-
-bool network_observer_channel_has_host(s_network_observer *observer, long channel_index);
-bool network_observer_channel_has_voice(long channel_index, bool target, long *bandwidth);
-long __stdcall network_observer_channel_write_voice(long channel_index, long capacity, byte *output);
-long link_connection_get_reliable_window(s_link_connection *connection);
-long link_connection_get_reliable_bytes(s_link_connection *connection);
-long link_connection_get_reliable_pending(s_link_connection *connection);
-bool link_connection_owner_active(s_link_connection *connection);
+#include "main_frame_timing.h"
+#include "link_connection.h"
+#include "network_observer_voice.h"
 
 struct s_channel_send_clock
 {
@@ -131,7 +123,7 @@ bool s_network_observer::connection_v05(long connection_index,
 				else if (connection->callback)
 					packet_rate = ((s_channel_send_limits_view *)&self->channels[channel_index])->base_rate;
 				else
-					packet_rate = g_network_configuration.voice_packet_rate;
+					packet_rate = g_network_configuration.observer.voice_packet_rate;
 			}
 			else if (!ordinary)
 				packet_rate = priority ? 4.0f : 0.0f;
@@ -144,12 +136,12 @@ bool s_network_observer::connection_v05(long connection_index,
 				window_size = 128;
 			long free_slots = link_connection_get_reliable_window(connection);
 			real window_ratio = (real)free_slots /
-				((real)window_size * *(real *)((byte *)self->configuration + 0x90));
+				((real)window_size * self->configuration->reliable_window_threshold);
 			if (window_ratio < 1.0f)
 			{
-				real interval_seconds = *(real *)((byte *)self->configuration + 0x94) +
-					(1.0f - window_ratio) * (*(real *)((byte *)self->configuration + 0x98) -
-					*(real *)((byte *)self->configuration + 0x94));
+				real interval_seconds = self->configuration->minimum_pacing_time +
+					(1.0f - window_ratio) * (self->configuration->maximum_pacing_time -
+					self->configuration->minimum_pacing_time);
 				if (!(packet_rate > 0.0f && 1.0f / interval_seconds > packet_rate))
 					packet_rate = 1.0f / interval_seconds;
 			}
@@ -234,12 +226,12 @@ bool s_network_observer::connection_v05(long connection_index,
 						if (connection->callback)
 						{
 							if (link_connection_owner_active(connection))
-								voice_share = *(real *)((byte *)self->configuration + 0xe4);
+								voice_share = self->configuration->active_callback_voice_share;
 							else
-								voice_share = *(real *)((byte *)self->configuration + 0xe8);
+								voice_share = self->configuration->inactive_callback_voice_share;
 						}
 						else
-							voice_share = *(real *)((byte *)self->configuration + 0xec);
+							voice_share = self->configuration->standalone_voice_share;
 					}
 					long voice_limit = payload_bytes >= 0 ? nearest_long_from_real((real)payload_bytes * voice_share) : 512;
 					if (voice_limit > voice_capacity)

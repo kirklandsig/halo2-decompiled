@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "game_state_memory.h"
 #include "globals.h"
+#include "camera_observer_initialize.h"
 
 // Reserves space for the loaded structure index followed by four local camera cluster indices.
 // local_cameras_store_clusters fills them before a save so a player without a unit can load nearby geometry.

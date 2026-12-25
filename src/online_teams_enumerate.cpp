@@ -7,6 +7,7 @@
 #include "data_array.h"
 #include "globals.h"
 #include "online_tasks.h"
+#include "online_teams_enumerate.h"
 
 // Starts the task and returns its index, or NONE. The results come from online_teams_enumerate_get_results
 // and online_team_get_details.

@@ -8,6 +8,10 @@
 #include "data_array.h"
 #include "globals.h"
 #include "simulation_view_records.h"
+#include "simulation_player_updates.h"
+#include "player_lifecycle.h"
+#include "player_interaction.h"
+#include "player_creation.h"
 
 /* a player of the game (g_player_records, 0x21c bytes), as the collection reads it */
 struct s_simulation_player_datum
@@ -49,8 +53,6 @@ static inline s_simulation_player_datum *simulation_player_at_index(s_record_poo
 	}
 	return result;
 }
-
-void player_release_slot(long player_index);
 
 // Frees the slot of the player of an update, if the key matches and the player has left the game.
 // @retail 0x850c0
@@ -257,8 +259,6 @@ dword simulation_player_collection_get_active_mask(const s_simulation_player_col
 	return mask;
 }
 
-void player_leave_game(long player_index);
-
 // Marks the player of an update as having left the game, if the key matches and the player is still in it.
 // @retail 0x84f30
 bool simulation_player_leave_if_present(const s_simulation_player_identity *identity)
@@ -277,8 +277,6 @@ bool simulation_player_leave_if_present(const s_simulation_player_identity *iden
 	}
 	return result;
 }
-
-void players_swap_slots(long first, long second);
 
 // Swaps two player slots whose players have left or that are empty, if both keys match the update. The key
 // of an empty slot is all zeros. False if both are empty.
@@ -312,8 +310,6 @@ bool simulation_player_swap_slots(const s_simulation_player_update *update)
  }
  return result;
 }
-
-void __stdcall player_set_configuration(long player_index, const dword *configuration);
 
 // Gives the player of an update its new configuration, if the key matches. The update is read through a
 // pointer to the parameter to match the original's code.
@@ -357,9 +353,6 @@ struct s_player_machine_table
  dword mask;
  s_machine_address machines[16];
 };
-
-long player_create(long player_index, const s_player_creation_record *record);
-void __stdcall player_rejoin(long player_index, const s_player_creation_record *record);
 
 /* Settles the team of a new player's record: limited to the eight teams in a team game, the index of the
    player otherwise. A record without a team (-1) keeps none. */

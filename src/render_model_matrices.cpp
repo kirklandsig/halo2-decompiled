@@ -6,6 +6,8 @@
 #include "globals.h"
 #include "real_math_types.h"
 #include <xmmintrin.h>
+#include "render_model_matrices.h"
+#include "matrix_products.h"
 
 /* Each node takes 0x60 bytes. Its inverse matrix undoes the default pose. */
 struct s_render_model_node
@@ -52,8 +54,6 @@ struct s_node_matrix
 {
 	real rows[3][4];
 };
-
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
 // Counts one base matrix for a model with flag 4, otherwise one per node and blended node at this
 // detail level. In both cases, each selected section adds its own count. The permutations array

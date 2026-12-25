@@ -15,6 +15,21 @@
 #include "session_searches.h"
 #include "online_tasks.h"
 
+#include "online_session_and_ratings.h"
+#include "online_matchmaking.h"
+#include "matchmaking_hopper_list.h"
+#include "network_session_host_and_peers.h"
+#include "online_session_search.h"
+#include "session_channel_observer.h"
+#include "session_local_users.h"
+#include "network_session_codecs.h"
+#include "game_results_record_and_updates.h"
+#include "player_configuration_checks.h"
+#include "recent_players_cache.h"
+#include "player_configuration_cache_written.h"
+#include "online_stats_and_rounds.h"
+#include "player_slot_state.h"
+
 /* In the listing classes, ba means the listing has a registered key. lc holds the creation task. */
 
 // Starts without a listing. Parameter a points to the session owner and b selects the key registry slot.
@@ -137,8 +152,6 @@ long c_helper_b::v6()
 	return g_network_configuration.match_reply_bandwidth;
 }
 
-void online_task_close(long task_index);
-
 struct s_xnet_registry_entry
 {
 	bool valid;
@@ -167,9 +180,6 @@ void session_listing_unregister(c_helper_a *helper)
 		helper->ba = false;
 	}
 }
-
-struct s_online_match_session;
-long online_match_session_create(const s_online_match_session *session);
 
 #pragma inline_depth(0)
 // Starts listing the session online with its present properties, not more often than allowed. A listing that
@@ -220,7 +230,6 @@ void c_helper_a::v1()
 	is_initialized = false;
 }
 
-bool online_match_session_get_info(long task_index, s_online_match_session_info *info);
 bool transport_security_register_key(long index, long local, bool host, const XNKID *kid, const XNKEY *key);
 
 struct s_session_id_bits
@@ -314,11 +323,6 @@ bool __stdcall matchmaking_hopper_find_by_identifier(dword identifier, long *ind
 	}
 	return result;
 }
-
-struct s_surface_description;
-s_surface_description *matchmaking_hopper_get(long index);
-long matchmaking_hopper_get_player_capacity(s_surface_description *variant);
-long network_session_get_maximum_players(c_network_game_session *session);
 
 // In owner state 6, the signed-in host can list a match if it also hosts the party, the party is
 // gathering players (type 11) and the match's player limit fits the hopper's capacity.
@@ -520,9 +524,6 @@ void online_round_end(long value)
 	}
 }
 
-extern long g_online_logon_task_index;
-long online_task_get_logon_status(long task_index);
-
 // Creates the id of a new online round, if signed in; false if it could not.
 // @retail 0x73ae0
 bool online_round_create_id(unsigned __int64 *created_id)
@@ -609,9 +610,6 @@ void online_round_begin(const s_session_id *session_id, const s_session_id *roun
 	}
 }
 
-struct s_online_match_session;
-long online_match_session_update(const s_online_match_session *session);
-
 // Sends the first update immediately, as well as changes to the party size mask or level bounds.
 // Other changes wait for the update interval.
 // @retail 0x73100
@@ -631,13 +629,6 @@ void session_listing_update_properties(c_helper_a *helper)
 		helper->properties_sent_ticks = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	}
 }
-
-long online_task_poll(long task_index);
-bool online_task_continue_failed(long task_index);
-struct s_search_session;
-long online_match_session_delete(const s_search_session *session, bool *unavailable);
-long network_clock_now(void);
-long network_clock_elapsed(long time);
 
 // Retries removal of an inactive listing at intervals of at least three seconds while online.
 // Success and service error 0x80155100 both let the host forget the listing.
@@ -815,8 +806,6 @@ struct s_session_interface_globals
 	void *session_manager;
 };
 
-extern s_session_interface_globals g_network_session_interface_globals;
-
 // Only returns a value for the current user while the cached statistics are in state 3.
 // Marking them stale hides them until the next successful read. player indexes the hopper
 // and group_index selects the local user.
@@ -974,8 +963,6 @@ void session_listing_update_probe_reply(c_helper_a *helper)
 	}
 }
 
-bool online_task_get_finished(long task_index, bool *succeeded);
-
 /* Report operations refer to statistics in attributes. The caller provides room for the full
    operations array at the end of the buffer. */
 struct s_query_batch
@@ -1131,11 +1118,6 @@ void c_helper_a::v2()
 #include "language.h"
 #include <time.h>
 struct s_matchmaking_ratings;
-struct s_member_quality_collection;
-bool matchmaking_session_rate_players(c_network_game_session *session, s_matchmaking_ratings *ratings);
-void network_session_choose_best_host(long current, const s_member_quality_collection *collection,
-	long *selected, long *first, long *second, long *level);
-long matchmaking_hopper_lowest_matched_rating(long count, s_surface_description *variant);
 
 #pragma inline_depth(0)
 // Builds the description of the match session, laid out as s_session_description_payload: version, language,
@@ -1217,8 +1199,6 @@ void matchmaking_session_build_description(c_helper_a *helper, void *description
 #pragma inline_depth(255)
 
 #include "bitstream.h"
-struct s_session_description_payload;
-void matchmaking_session_encode(s_bitstream *stream, const s_session_description_payload *message);
 
 // Gets the properties to list for a match session from its description.
 // @retail 0x733f0
@@ -1264,11 +1244,6 @@ long c_helper_b::v5(long size, void *data)
 		result = (stream.bit_position + 7) / 8;
 	return result;
 }
-
-struct s_address_table;
-long game_results_find_machine(s_address_table *table, byte const *address);
-long game_results_find_host_machine(byte *results);
-char *__stdcall player_identity_to_string(byte const *address);
 
 /* The game fills in this summary for each rated player but never reads it. */
 struct s_rating_summary
@@ -1401,21 +1376,9 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
     matchmaking_statistics_mark_stale(NONE, key);
 }
 
-void player_configuration_cache_build_read_requests(long record_capacity, s_cache_property_record *records,
-    long property_capacity, s_cache_property *properties, long buffer_capacity,
-    byte *buffers, long *record_count, long *property_count, long *buffer_count);
-void player_configuration_cache_build_write_requests(long record_capacity, s_cache_property_record *records,
-    long property_capacity, s_cache_property *properties, byte *buffers,
-    long *record_count, long *property_count, long *buffer_count);
-void player_configuration_cache_store_read_results(s_cache_property_record *records, long count);
-void player_configuration_cache_finish_write(s_cache_property_record *records, long count);
 long online_stats_read(word count, XONLINE_STAT_SPEC *specs);
 bool online_stats_read_result(long task_index, XONLINE_STAT_SPEC *specs, word count, byte *extra_buffer, word extra_size);
 long online_stats_write(XONLINE_STAT_SPEC const *specs, word count);
-bool online_stats_write_succeeded(long task_index);
-long online_task_poll(long task_index);
-
-bool network_session_interface_get_user_properties(long index, long *unknown10, byte *properties, long *unknowna4);
 
 /* the properties of a local user, as far as this file reads them */
 struct s_user_properties
@@ -1465,8 +1428,6 @@ static __forceinline void query_restore_pending()
             else if (*state == 5) *state = 4;
         }
 }
-
-bool player_slot_is_guest(long index);
 
 // Reads up to four hoppers per user plus cached player settings. Reads wait two seconds, or five
 // minutes if a game is running outside state 3 or more than three reads have failed in a row.
@@ -1814,7 +1775,6 @@ void online_round_report_results(byte *results)
         online_round_end(2);
 }
 
-bool online_task_service_unavailable(long task_index);
 long online_round_extend(XNKID const *session_id, ULONGLONG const *round_key, word seconds);
 
 /* Follows the online round while signed in: polls the register and report tasks, and extends a registered

@@ -3,6 +3,10 @@
 
 #include "havok_transform_agent.h"
 #include "havok_agent_table.h"
+#include "havok_transform_registration.h"
+#include "havok_transform_swapped_queries.h"
+#include "havok_transform_swapped_cast.h"
+#include "havok_transform_child_queries.h"
 
 // @retail 0x2ed5d0
 c_havok_transform_agent *__cdecl havok_transform_agent_create_swapped(c_havok_transform_type_view **other, s_havok_transform_agent_side const *description, s_havok_transform_factory_table **dispatcher, long contact_manager)
@@ -19,13 +23,6 @@ struct s_havok_swapped_cast_query;
 class c_havok_typed_shape_view;
 class c_havok_transform_type_view;
 c_havok_transform_agent *__cdecl havok_transform_agent_create_swapped(c_havok_transform_type_view **other, s_havok_transform_agent_side const *description, s_havok_transform_factory_table **dispatcher, long contact_manager);
-void __cdecl havok_transform_query_penetrations_swapped(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_transform_query_closest_points_swapped(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_transform_query_linear_cast_swapped(c_havok_typed_shape_view **other, s_havok_transform_query_side const *description, s_havok_swapped_cast_query const *query, void *collector, void *second_collector);
-c_havok_transform_agent *__cdecl havok_transform_agent_create(s_havok_transform_agent_side const *description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long contact_manager);
-void __cdecl havok_transform_query_penetrations(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_transform_query_closest_points(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_transform_query_linear_cast(s_havok_transform_query_side const *description, c_havok_typed_shape_view **other, s_havok_transform_cast_table **dispatcher, long collector, long second_collector);
 
 // Kind 21 selects the transform shape. The wildcard -1 matches kinds 1 through 31.
 // The second registration gives two transform shapes the ordinary handlers.

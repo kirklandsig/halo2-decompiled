@@ -6,6 +6,17 @@
 #include "base_definitions.h"
 #include <stdlib.h>
 #include <string.h>
+#include "menu_screens.h"
+#include "session_lobby.h"
+#include "network_session_leader_query.h"
+#include "window_manager_game_variant.h"
+#include "record_pool.h"
+#include "ui_drawing_and_resources.h"
+#include "network_session_screens.h"
+#include "window_manager.h"
+#include "text_layout.h"
+#include "session_local_users.h"
+#include "player_slot_state.h"
 
 // @retail 0x24fa12
 c_session_lobby_local_team::c_session_lobby_local_team()
@@ -28,8 +39,6 @@ long session_lobby_screen_any_team_valid(s_session_screen_state const *screen)
 	return screen->teams[0].valid || screen->teams[1].valid ||
 		screen->teams[2].valid || screen->teams[3].valid;
 }
-
-c_ui_screen *__stdcall session_lobby_screen_load(s_screen_parameters *parameters);
 
 // @retail 0x24fa1d
 screen_load_proc c_session_lobby_screen::get_load_proc()
@@ -75,15 +84,7 @@ c_session_lobby_screen::c_session_lobby_screen(long a, long b, word user_flags) 
 
 /* The Xbox Live menu sets this flag when the player chooses the last playlist again. */
 extern bool g_session_lobby_countdown_requested;
-bool session_lobby_is_matchmaking(void);
-bool network_session_manager_is_leader(void);
-long window_manager_get_game_variant_index(void);
-bool session_lobby_can_enter_hopper(long index);
-void session_lobby_set_hopper(long value);
 long player_slot_find_signed_in(long mode);
-bool session_lobby_advance_countdown(long controller, long countdown, long minimum);
-void ui_play_sound(long sound);
-bool session_lobby_has_valid_game(void);
 
 /* In matchmaking, the leader can reuse the last playlist if the party qualifies.
    A failed attempt to start the three-second countdown plays an error sound.
@@ -103,8 +104,6 @@ void session_lobby_screen_enter(c_session_lobby_screen *screen)
 	else if (!session_lobby_has_valid_game())
 		screen->settings_invalid = true;
 }
-
-long session_lobby_get_mode(void);
 
 /* Offline, system link and online games share the same campaign and custom game panes.
    The current pane stays visible until the session has a known lobby mode. */
@@ -131,10 +130,6 @@ void session_lobby_screen_update_pane(c_session_lobby_screen *screen)
 	}
 }
 
-struct s_session_player_view;
-bool session_lobby_is_starting(void);
-long session_lobby_is_team_game(s_session_player_view *player);
-
 /* The leader and other players see different prompts. Until the countdown starts,
    the prompts also depend on whether the game uses teams. */
 // @retail 0x24ff61
@@ -156,11 +151,6 @@ void session_lobby_screen_update_help_text(c_ui_widget *screen, bool leads_party
 		text->widget_text_set_from_screen(string_handle);
 	}
 }
-
-long ui_definition_get_screen_tag(long screen_id);
-bool text_string_is_ready(word const *string, long font);
-void session_search_menu_close(void);
-byte *session_party_get_player_properties(long player_index);
 
 /* Start and Settings both call handle_lobby_choice. Bit 0 in the screen request marks a return
    to the lobby, so the screen skips the entry checks and any automatic countdown. */
@@ -210,18 +200,6 @@ int __cdecl session_lobby_player_compare_team(void const *left, void const *righ
 	char right_team = right_player->team;
 	return left_team > right_team ? 1 : left_team < right_team ? -1 : 0;
 }
-
-long session_lobby_get_status(real *progress);
-long session_lobby_status_string(long state);
-long network_session_interface_find_player_49b8();
-bool session_leader_has_player(long player_index);
-bool session_countdown_is_waiting();
-bool session_lobby_is_campaign();
-byte session_leader_is_in_settings();
-long session_lobby_get_maximum_teams();
-long network_session_interface_player_limit();
-long session_party_player_count();
-bool session_state_text_is_pulsing(long state);
 
 /* Status 7 explains the campaign player requirement or the map's team limit. Status 8 tells players
    whether the leader is editing settings. During the countdown (10), the message distinguishes
@@ -299,21 +277,7 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 	}
 }
 
-byte *network_session_interface_get_data_4db0();
-word player_slots_signed_in_mask();
 long player_slot_iterate_next(long player_index);
-bool session_party_has_player(long player_index);
-long session_party_find_controller_player(long player_index);
-bool session_lobby_repair_custom_game();
-void session_lobby_screen_update_leader_buttons(c_session_lobby_screen *screen);
-void session_lobby_screen_update_map_image(c_ui_widget *screen);
-void session_lobby_screen_update_campaign_info(c_ui_widget *screen);
-struct s_game_variant;
-struct s_session_flags_view;
-void session_lobby_screen_update_variant_info(c_session_lobby_screen *screen, s_game_variant *variant);
-void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, long valid, s_session_flags_view *session,
-	long *players, long *local_list, long count);
-void session_lobby_clear_leader_in_settings();
 
 /* The inline fill of unused slots matches the original's code. */
 #pragma intrinsic(memset)

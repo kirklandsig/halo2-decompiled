@@ -17,9 +17,6 @@ typedef c_havok_constraint s_havok_constraint_prefix;
 struct s_havok_constraint_class;
 extern s_havok_constraint_class g_havok_constraint_type;
 
-// Does nothing and returns the object. Several constructors call it.
-void *__fastcall havok_noop_constructor(void *object);
-
 // Deactivators use settings derived from this empty base to decide when bodies can sleep.
 struct s_havok_constraint_aggregate
 {

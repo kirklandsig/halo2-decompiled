@@ -1658,8 +1658,8 @@ static void part_drives(void)
 		return;
 	}
 	if (port_settings_unusable())
-		result(TO_KNOW, "The settings file, settings.txt, has %u lines the game cannot use, and its own values count there. Its log, "
-			"log.txt, has a line for each.", port_settings_unusable());
+		result(TO_KNOW, "The settings file, settings.txt, has lines that the game cannot use (%u of them): its own values count there. "
+			"The game's log, log.txt, says of each what is wrong with it.", port_settings_unusable());
 	if (kind == SAVES_BESIDE && (inside_folder_of(L"OneDrive") ||
 		inside_folder_of(L"OneDriveConsumer") || inside_folder_of(L"OneDriveCommercial")))
 		result(TO_KNOW, "This folder is in a synced one (OneDrive). The game writes up to 1.5 GB into \"drives\" beside play.cmd, "

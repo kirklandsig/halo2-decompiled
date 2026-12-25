@@ -2,6 +2,7 @@
 /* The regions of an object's model: which permutation and damage state each region shows. Also looks up
    objects by index, walks the object table, climbs to parents, and reads or sets tint colors. */
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include "object_regions.h"
@@ -12,6 +13,17 @@
 #include "object_masks_storage.h"
 #include "partition_colliding_storage.h"
 #include "partition_noncolliding_storage.h"
+#include "simulation_entity_create.h"
+#include "effect_instances.h"
+#include "havok_world.h"
+#include "render_model_nodes_and_permutations.h"
+#include "havok_component_closest_point.h"
+#include "object_render_cache.h"
+#include "object_dispatch_sse.h"
+#include "object_interpolated_values.h"
+#include "tag_function.h"
+#include "object_function_lookup.h"
+#include "object_function_evaluate.h"
 
 struct s_object_blocks_ab
 {
@@ -54,8 +66,6 @@ struct s_object_variant_definition_ab
 	long model_index;
 };
 
-void object_wake_with_parents(long object_index);
-
 __declspec(noinline) void object_cancel_pose_blend(long object_index);
 
 // Stops the blend from an object's last animation pose, so that the new pose shows at once.
@@ -86,10 +96,6 @@ struct s_region_change_ab
     long stamp;
 };
 
-void object_update_effect_locations(long object_index);
-void havok_object_on_permutation_change(char const *variants, long object_index);
-void havok_object_wake_neighbors(long object_index);
-
 // Sets the named permutation in the named region of an object, or in all regions when region_name is 0. A
 // region that has no such permutation stays as it is; permutation_name 0 leaves a region with nothing to
 // show.
@@ -106,7 +112,7 @@ void __stdcall object_set_permutation_by_name(long object_index, long region_nam
         char *regions = (char *)object + object->regions_offset;
         long count = object->regions_size / 10;
         memcpy(previous, regions, count);
-        if (((byte *)header)[3] == 6 && *(short *)((byte *)object + 0x1a) != NONE &&
+        if (((byte *)header)[3] == 6 && ((s_object_common_datum *)object)->scenario_placement_index != NONE &&
             !(((byte *)object)[0x12c] & 2))
             havok_object_wake_neighbors(object_index);
         for (long i = 0; i < count; i++)
@@ -130,10 +136,6 @@ void __stdcall object_set_permutation_by_name(long object_index, long region_nam
     }
 }
 
-struct s_region_permutation_choice;
-bool object_change_region_permutations(long object_index, long model_index, long variant,
-    long region_index, long state, bool force, long a, short b, char *regions, s_region_permutation_choice *changes);
-
 // Requests a damage state for one region or, for NONE, all regions. A change needs a matching variant
 // choice and a lower state also needs force. Effects and physics are updated even if no choice matches.
 // @retail 0xba6f0
@@ -149,7 +151,7 @@ void __stdcall object_region_change_damage_state(long object_index, long region_
         char *regions = (char *)object + object->regions_offset;
         s_region_change_ab *changes = (s_region_change_ab *)(regions + count * 2);
         memcpy(previous, regions, count);
-        if (((byte *)header)[3] == 6 && *(short *)((byte *)object + 0x1a) != NONE &&
+        if (((byte *)header)[3] == 6 && ((s_object_common_datum *)object)->scenario_placement_index != NONE &&
             !(((byte *)object)[0x12c] & 2))
             havok_object_wake_neighbors(object_index);
         object_change_region_permutations(object_index, definition->model_index, object->variant, region_index,
@@ -189,9 +191,6 @@ void object_get_region_arrays(long object_index, long *state_count, byte **state
 	if (b)
 		*b = (long)(regions + 2 * *state_count);
 }
-
-void render_model_choose_permutations(long render_model_index, long variant_index,
-    char *permutation_indices, s_region_permutation_choice *region_choices, dword fixed_region_mask);
 
 // Picks and saves each region's permutation and updates effects and physics. With a model, regions marked
 // in fixed_region_mask get NONE. Without a model, every region gets permutation zero.
@@ -372,18 +371,16 @@ long object_get_root(long object_index)
 	return result;
 }
 
-bool havok_component_find_closest_point(long component_index, point3f const *origin, point3f *point, vector3f *normal);
-
 // Finds the point of an object's physics shape closest to a point, and the normal there. Without such a point
 // it gives the object's center and the up direction.
 // @retail 0xbaff0
 void object_find_surface_point(long object_index, point3f const *origin, point3f *point, vector3f *normal)
 {
-	byte *object = (byte *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-	long component_index = *(long *)(object + 0xb4);
+	s_object_common_datum *object = (s_object_common_datum *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	long component_index = object->havok_component_index;
 	if (component_index == NONE || !havok_component_find_closest_point(component_index, origin, point, normal))
 	{
-		*point = *(point3f *)(object + 0x30);
+		*point = object->bounds_center;
 		*normal = *g_real_math_up3d;
 	}
 }
@@ -401,8 +398,6 @@ bool object_is_descendant_of(long ancestor_index, long object_index)
 	}
 	return ancestor_index != NONE && current == ancestor_index;
 }
-
-void object_render_state_update_colors(long object_index, bool force);
 
 // Sets one of an object's tint colors, both the base and the current one.
 // @retail 0xbacc0
@@ -521,12 +516,6 @@ struct s_object_functions_definition_ab
     long count;
     s_object_function_ab *functions;
 };
-bool object_dispatch_query_function_value(long object_index, long name, real *value, bool *enabled);
-bool object_interpolated_value_get(long object_index, long name, real *value, long *index);
-real tag_function_evaluate(s_tag_data const *function, real input, real range);
-bool __stdcall object_find_named_value(long object_index, long name, real *value);
-
-bool object_function_evaluate(s_object_function_ab const *function, long object_index, real *out);
 
 // Requests a new permutation for one region or, for NONE, all regions. Each region's bit in bit_mask
 // gives the requested value of state flag bit_index. The volatile read matches the original's code.

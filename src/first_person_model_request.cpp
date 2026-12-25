@@ -6,6 +6,7 @@
 #include "target_cache_storage.h"
 #include "geometry_cache.h"
 #include "bitmap_texture_fetch.h"
+#include "first_person_model_request.h"
 
 // Asks for the geometry of every section and for all textures of the materials of the first-person models
 // that first_person_render_models_update has collected. The geometry is read in the background.

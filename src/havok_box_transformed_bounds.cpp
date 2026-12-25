@@ -2,6 +2,7 @@
 // Havok (third-party physics library): finds the axis-aligned bounds of a box that is turned and moved by a
 // transform.
 #include <xmmintrin.h>
+#include "havok_box_transformed_bounds.h"
 
 static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];

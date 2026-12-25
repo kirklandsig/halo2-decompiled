@@ -98,4 +98,26 @@ typedef char assert_player_slot_view_identity[(offsetof(s_player_slot_view, iden
 typedef char assert_player_slot_view_online_status[(offsetof(s_player_slot_view, online_status) == 0xb82) ? 1 : -1];
 typedef char assert_player_slot_view_live_task[(offsetof(s_player_slot_view, live_task) == 0xc14) ? 1 : -1];
 
+/* Counts every slot with a signed-in profile, including offline players and guests. */
+short __fastcall player_slot_count_active(void);
+
+short __fastcall player_slot_count_signed_in_non_guests(void);
+
+/* Returns the first signed-in slot or NONE. Only mode 1 skips guests. */
+long __fastcall player_slot_find_signed_in(long mode);
+
+/* Copies the profile and file index. A slot index of NONE or a signed-out slot yields zeros and NONE. */
+void __fastcall player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
+
+/* Only signed-in slots count. Built-in profiles held in memory never count as in use. */
+bool __fastcall player_slot_profile_in_use(long profile_index);
+
+long __fastcall player_slot_get_team(long index);
+
+/* Either a clan lookup or a member lookup keeps the slot busy. */
+bool __fastcall player_slot_live_tasks_pending(long index);
+
+/* Copies the clan record. A zero clan ID clears the output and returns false. */
+bool __fastcall player_slot_get_identity(long index, s_player_identity *identity);
+
 #endif

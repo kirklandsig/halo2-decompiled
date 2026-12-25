@@ -10,16 +10,13 @@
 #include <string.h>
 #include "map_marker_lists.h"
 #include "sampler_state.h"
+#include "render_device.h"
+#include "selected_source_pass.h"
+#include "render_filters_and_visibility.h"
+#include "new_hud_state_and_layouts.h"
 
 struct s_bitmap_view;
-struct s_bitmap_element;
-D3DTexture *bitmap_request_texture(s_bitmap_view *bitmap, real priority);
-bool texture_stage_bind_bitmap(short stage, s_bitmap_element *bitmap, real priority);
-void surface_select_with_viewport(short index, short element, bool use_depth);
-dword vertex_shader_select_global(long index);
-void __stdcall vertex_shader_apply(void *memory);
 void combiner_program_set(D3DPIXELSHADERDEF const *program);
-extern long g_render_main_target_index;
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
 #if !GAME_BUILD // On PC, render_state_cache.h maps the depth function to a table entry.
 extern dword g_render_state_depth_function;
@@ -31,12 +28,7 @@ byte g_motion_sensor_blips_ready;
 
 #include "texture_stage_storage.h"
 #include "texture_stage_dimensions.h"
-D3DTexture *bitmap_get_texture_wait(s_bitmap_view *bitmap, real priority);
-void texture_stages_apply(void);
-void texture_stage_bind_render_target(short stage, short index);
-void device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
 void texture_stage_state_write_direct(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
-real new_hud_get_opacity(long user_index);
 extern long g_render_player_view_count;
 
 /* Gets one of the interface tags that the globals list (interface.cpp). The motion sensor uses 7 for the
@@ -64,11 +56,6 @@ PRIVATE __forceinline void vertex_color_set_scaled(real scale, color3f const *co
 
 #include "frame_storage.h"
 #include "reset_storage.h"
-extern byte g_render_shader_state_dirty;
-struct s_render_reset_state;
-void shader_state_reset(s_render_reset_state *state);
-void render_target_clear_full_screen(void);
-void __stdcall render_depth_planes_apply(real x, real y);
 
 #include <stddef.h>
 

@@ -11,6 +11,10 @@
 #include "real_math_types.h"
 #include "map_marker_lists.h"
 #include <string.h>
+#include "juggernaut.h"
+#include "simulation_entity_create.h"
+#include "game_engine_shared_rules.h"
+#include "game_engine_respawn_rules.h"
 
 /* The first mask has one bit for each player who is a juggernaut. The second marks their teams. */
 struct s_juggernaut_globals
@@ -53,16 +57,10 @@ struct s_juggernaut_update
 };
 
 bool player_iterator_next(long *iterator);
-void simulation_entity_mark_changed(long index, dword mask);
-bool game_engine_add_player_score(long a, long b);
-bool player_respawn_is_queued(long player_index);
-bool player_is_out_of_lives(long player_index);
 
 /* Statistics 0x26 and 0x27 count juggernauts killed and kills as a juggernaut, respectively.
    Statistic 0x28 records the number of seconds the player holds the role. */
 void game_results_add_statistic(long a, long c, long b, long delta);
-
-extern s_game_time_globals *g_game_time_globals;
 
 /* The original virtual table at 0x453d38 follows the slot order of c_game_engine.
    Juggernaut uses game type 7, event type 8 and simulation entity type 5. */

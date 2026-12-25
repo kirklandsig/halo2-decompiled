@@ -5,11 +5,10 @@
 #include "base_definitions.h"
 #include "physical_memory.h"
 #include "texture_cache_update.h"
-
-extern s_physical_object *g_texture_cache_physical_memory;
-extern long g_texture_cache_frame_index;
-
-void texture_cache_forget_recent_textures(void);
+#include "xbox_texture_cache_update.h"
+#include "texture_cache_allocation_retry.h"
+#include "bitmap_texture_fetch.h"
+#include "texture_cache_bitmaps.h"
 
 // Counts a frame of the texture cache and moves the clock of its memory on. When the count wraps around to 0,
 // the cache forgets which textures were used recently.

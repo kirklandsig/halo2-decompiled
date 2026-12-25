@@ -6,6 +6,7 @@
 #include <stddef.h>
 #include <float.h>
 #include <math.h>
+#include "havok_joint_and_deactivator_settings.h"
 
 typedef char snapshot3_size[(sizeof(c_component_joint_snapshot_3) == 0x40) ? 1 : -1];
 typedef char snapshot4_size[(sizeof(c_component_joint_snapshot_4) == 0x30) ? 1 : -1];

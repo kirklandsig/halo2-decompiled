@@ -3,9 +3,17 @@
    throw a grenade, its alert state, whether it is active, and the orders of its squad. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
+#include "object_datum.h"
 #include "ai_actor.h"
 #include "unit_requests.h"
 #include <string.h>
+#include "actor_props.h"
+#include "object_queries.h"
+#include "ai_clumps.h"
+#include "actors_sse.h"
+#include "firing_position_ownership.h"
+#include "dynamic_firing_points.h"
 
 /* The timers of an actor. The last vehicle (reference) and seat are remembered for vehicle_memory_ticks. */
 struct s_actor_timers_x
@@ -106,9 +114,6 @@ inline void actor_set_boost(long actor_index, bool value)
 	}
 }
 
-void actor_end_prop_searches(long actor_index);
-void actor_forget_remembered_props(long actor_index);
-
 // Resets the alert timer and sets the state unless mode exceeds 3. At 0 or 1 the actor forgets props
 // it only remembers. At 2 it ends the searches for them.
 // @retail 0x1e4500
@@ -128,7 +133,7 @@ void actor_set_alert_state(long actor_index, short mode)
 			break;
 		}
 		actor->alert_state = mode;
-		*(long *)actor->alert_decay_ticks = 0;
+		actor->alert_decay_ticks = 0;
 	}
 }
 
@@ -149,7 +154,7 @@ bool actor_request_grenade_throw(long actor_index)
 	bool result = false;
 	if (unit_request_simple(0x16, actor->unit_index))
 	{
-		*(long *)((byte *)actor + 0x7c8) = g_game_time_globals->game_time;
+		actor->last_throw_time = g_game_time_globals->game_time;
 		result = true;
 	}
 	return result;
@@ -218,8 +223,6 @@ PRIVATE inline bool actor_query_enabled(long index)
 	return !((bool)((object->flags >> 18) & 1)) && !((bool)((object->flags >> 7) & 1));
 }
 
-long object_get_root(long object_index);
-
 // Checks whether the unit or at least one swarm member has an enabled root object.
 // @retail 0x1e13f0
 bool actor_can_activate(long actor_index)
@@ -233,7 +236,7 @@ bool actor_can_activate(long actor_index)
 	}
 	else
 	{
-		long perception_index = *(long *)((byte *)actor + 0x1c);
+		long perception_index = actor->perception_index;
 		if (perception_index != NONE)
 		{
 			long object_index = perception_get(perception_index)->object_index;
@@ -250,8 +253,6 @@ bool actor_can_activate(long actor_index)
 	}
 	return result;
 }
-
-void clump_wake(long clump_index);
 
 // Activates or deactivates the actor, which wakes a sleeping clump or saves the time, and keeps the count of
 // active actors. Returns false only for an actor that cannot be activated.
@@ -277,7 +278,7 @@ bool actor_change_activation(long actor_index, bool active)
   else
   {
    actor->receives_updates = false;
-   *(long *)((byte *)actor + 0x10) = g_game_time_globals->game_time;
+   actor->deactivation_time = g_game_time_globals->game_time;
    --*(short *)((byte *)g_ai_shared_state + 0x36a);
   }
  }
@@ -295,7 +296,7 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
  {
   if (actor->is_swarm)
   {
-   long perception_index = *(long *)actor->perception_index;
+   long perception_index = actor->perception_index;
    if (perception_index != NONE)
    {
     long object_index = perception_get(perception_index)->object_index;
@@ -305,7 +306,7 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
      long current = object_index;
      byte *links = object->controller_type == 0 ? (byte *)object + object->link_offset : NULL;
      object_index = links ? *(long *)(links + 0xc) : NONE;
-     long cluster = *(short *)((byte *)actor_query_object(actor_query_root(current)) + 0x2c);
+     long cluster = ((s_object_common_datum *)actor_query_object(actor_query_root(current)))->location.cluster_index;
      if (cluster == NONE)
       continue;
      result = (clusters[cluster >> 5] & (1 << (cluster & 31))) != 0;
@@ -317,17 +318,13 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
   }
   else
   {
-   long cluster = *(short *)((byte *)actor_query_object(object_get_root(actor->unit_index)) + 0x2c);
+   long cluster = ((s_object_common_datum *)actor_query_object(object_get_root(actor->unit_index)))->location.cluster_index;
    if (cluster != NONE)
     result = (clusters[cluster >> 5] & (1 << (cluster & 31))) != 0;
   }
  }
  return result;
 }
-
-bool actor_toggle_unit_cloaking(long actor_index, bool flag);
-void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
-void dynamic_firing_points_set_owner(long actor_index, long owner_index);
 
 /* An order of the scenario, as far as a single actor carries it out. mode is an alert state plus one, or 0.
    */
@@ -363,8 +360,8 @@ void actor_apply_squad_orders(long actor_index, const s_actor_options *options)
  *((bool *)actor + 0x223) = second;
  actor_toggle_unit_cloaking(*index_reference, first);
  if (*((bool *)actor + 0x224) && actor->vehicle_index != NONE &&
-  actor->unit_index != NONE && *(long *)((byte *)actor + 0x858) == NONE)
+  actor->unit_index != NONE && actor->first_command_script_index == NONE)
   unit_request_by_type(actor->unit_index, 0x1d);
- if (*(long *)((byte *)actor + 0x3f4) != NONE)
+ if (actor->location_record_index != NONE)
   dynamic_firing_points_set_owner(*index_reference, NONE);
 }

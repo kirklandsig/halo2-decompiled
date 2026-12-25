@@ -4,6 +4,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "player_timed_effects.h"
+#include "unit_active_camouflage.h"
 
 // The fields of a player record that are used here. effect_timers are in ticks and 0 when the effect is off;
 // the first is the active camouflage.
@@ -15,8 +17,6 @@ struct s_timer_player
     short effect_timers[2];
     byte unknown19c[0x21c - 0x19c];
 };
-
-void unit_end_active_camouflage(long unit_index, real rate);
 
 static inline s_timer_player *timer_player_get(long player_index)
 {

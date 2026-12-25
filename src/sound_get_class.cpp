@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "sound_get_class.h"
 
 /* the tag group 'snd!' */
 #define SOUND_TAG 0x736e6421

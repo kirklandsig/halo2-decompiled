@@ -16,4 +16,8 @@ inline bool function_2ac270_get(long index)
 	return false;
 }
 
+/* The first request clears all local queues and sends the message to the first active local player. The
+   fade from white lasts two thirds of a second (20/30). */
+void __fastcall hud_message_show_once(long message_index);
+
 #endif

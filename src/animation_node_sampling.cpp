@@ -12,35 +12,13 @@
 #include <math.h>
 #include <string.h>
 #include <xmmintrin.h>
+#include "animation_channel_decoders.h"
+#include "animation_keyframe_decoders.h"
+#include "animation_uncompressed_decoders.h"
 
 /* the codecs' channel decoders (src/animation_channel_decoders.cpp, src/animation_keyframe_decoders.cpp
    and src/animation_uncompressed_decoders.cpp) */
 void animation_codec_static_rotation_sample(void);
-void animation_codec_static_translation_sample(void);
-void animation_codec_static_scale_sample(void);
-void animation_codec_blend_screen_rotation_interpolate(void);
-void animation_codec_blend_screen_translation_interpolate(void);
-void animation_codec_scale_interpolate(void);
-void animation_codec_blend_screen_rotation_sample(void);
-void animation_codec_translation_sample(void);
-void animation_codec_quantized_rotation_interpolate(void);
-void animation_codec_quantized_translation_interpolate(void);
-void animation_codec_quantized_rotation_sample(void);
-void animation_codec_byte_keyframe_rotation_interpolate(void);
-void animation_codec_byte_keyframe_translation_interpolate(void);
-void animation_codec_byte_keyframe_scale_interpolate(void);
-void animation_codec_byte_keyframe_rotation_sample(void);
-void animation_codec_byte_keyframe_translation_sample(void);
-void animation_codec_byte_keyframe_scale_sample(void);
-void animation_codec_word_keyframe_rotation_interpolate(void);
-void animation_codec_word_keyframe_translation_interpolate(void);
-void animation_codec_word_keyframe_scale_interpolate(void);
-void animation_codec_word_keyframe_rotation_sample(void);
-void animation_codec_word_keyframe_translation_sample(void);
-void animation_codec_word_keyframe_scale_sample(void);
-void animation_codec_uncompressed_rotation_sample(void);
-void animation_codec_uncompressed_translation_sample(void);
-void animation_codec_uncompressed_scale_sample(void);
 /* the last callback of every codec; it always returns 0 */
 char __stdcall animation_codec_noop(long a, long b, long c, long d);
 
@@ -462,7 +440,6 @@ __declspec(align(16)) real_quaternion_transform g_animation_parent_corrections[2
 /* the transform helpers (src/quaternion_and_segment_math.cpp) */
 void quaternion_transform_multiply(real_quaternion_transform const *a, real_quaternion_transform *out,
 	real_quaternion_transform const *b);
-void quaternion_transform_invert(real_quaternion_transform const *in, real_quaternion_transform *out);
 
 #define NODE_MASK_SET(mask, index, value) \
 	if (value) \

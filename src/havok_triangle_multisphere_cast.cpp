@@ -4,10 +4,9 @@
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
-
-void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-
-void __cdecl havok_multisphere_triangle_closest_points(void const *a, void const *b, void const *input, void *collector);
+#include "havok_triangle_multisphere_cast.h"
+#include "havok_pair_linear_cast.h"
+#include "havok_multisphere_triangle_query.h"
 
 // For each sphere within tolerance, the collector moves the contact from the triangle to the
 // sphere along the normal by the signed separation, then reverses the normal.

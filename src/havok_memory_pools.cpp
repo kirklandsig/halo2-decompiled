@@ -9,31 +9,19 @@
 #include "game_havok_memory.h"
 #include "physical_memory.h"
 #include "timing_counters_and_fixups.h"
+#include "texture_cache_bitmaps.h"
+#include "xbox_texture_cache_update.h"
+#include "havok_bsp_lifecycle.h"
+#include "havok_world.h"
+#include "ai.h"
+#include "havok_overflow_usage.h"
+
 /* havok_physical_pool_get updates the cache inline after each of the first 90 failures at each size. */
 #include "texture_cache_update.h"
 #define PHYSICAL_MEMORY_UPDATE texture_cache_update_inlined
 #include "texture_cache_allocation_retry.h"
 #include <xtl.h>
 #include <new.h>
-
-extern s_physical_object *g_texture_cache_physical_memory;
-
-long __stdcall texture_cache_borrow_memory(long a, long b, long c, long d);
-void texture_cache_update_frame(void);
-void texture_cache_take_back_block(long a);
-double timing_ticks_to_seconds(__int64 ticks);
-
-void havok_stop_structure_simulation(void);
-void havok_start_structure_simulation(void);
-void __stdcall havok_report_statistics(long unknown);
-bool havok_evict_object(long attempt, bool active, bool any_object, bool even_if_unknown, long excluded_component_index);
-
-extern void *g_havok_memory_block;
-
-extern byte *g_visibility_query_buffer;
-extern bool g_visibility_query_buffer_borrowed;
-
-extern c_havok_fixed_memory *g_havok_physical_pool;
 
 #define HAVOK_SCRATCH_MEMORY_SIZE 0x452e8
 
@@ -46,9 +34,7 @@ static inline void havok_allocator_dispose(c_havok_abstract_allocator **allocato
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-void havok_scratch_pool_initialize(void);
 void havok_memory_rebuild_simulation(void);
-void havok_overflow_pools_dispose(void);
 long havok_memory_get_pressure(void);
 
 bool g_havok_memory_initialized;

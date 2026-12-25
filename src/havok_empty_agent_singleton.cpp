@@ -4,6 +4,7 @@
 
 #include "empty_pair_agent.h"
 #include <stddef.h>
+#include "havok_empty_agent_singleton.h"
 
 typedef char assert_empty_agent_size[(sizeof(s_havok_empty_agent_storage) == 0xc &&
 	offsetof(c_havok_empty_pair_agent, contact_manager) == 8) ? 1 : -1];

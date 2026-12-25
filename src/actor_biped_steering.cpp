@@ -4,6 +4,7 @@
    pending jump needs. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "actor_path_movement.h"
@@ -20,6 +21,36 @@
 #include "vector_products.h"
 #include <math.h>
 #include <string.h>
+
+#include "actor_biped_steering.h"
+#include "character_tag_accessors.h"
+#include "unit_animation_control.h"
+#include "unit_actions.h"
+#include "simulation_entity_create.h"
+#include "object_attachment.h"
+#include "actor_path_maneuvers.h"
+#include "unit_animation_layers.h"
+#include "unit_animation_access.h"
+#include "unit_weapon_queries.h"
+#include "object_transforms.h"
+#include "object_creation.h"
+#include "unit_object_type.h"
+#include "actor_aim_and_gaze.h"
+#include "render_light_setup.h"
+#include "view_projection_and_weather.h"
+#include "game_time_conversion.h"
+#include "ai_path_locations.h"
+#include "ai_clump_iterators.h"
+#include "vocalization_selection.h"
+#include "unit_facing_axes.h"
+#include "actor_movement_goals.h"
+#include "fullscreen_passes.h"
+#include "actor_path_settings.h"
+#include "path_transitions.h"
+#include "actor_unit_availability.h"
+#include "ai_dialogue_requests.h"
+#include "actor_state_and_controls.h"
+#include "actor_behavior_formation.h"
 
 struct s_effect_owner;
 struct s_actor_direction_specification;
@@ -98,10 +129,6 @@ struct s_request_jump
 	byte unknown10[0x20 - 0x10];
 };
 
-long character_movement_settings_get(long character_index);
-long character_general_settings_get(long character_index);
-void *actor_get_character_retreat_settings(long actor_index);
-bool __stdcall unit_animation_blocks_new_action(long unit_index);
 /* The pose mode of a unit: 0 none, 5 perched, 6 and 7 behind cover. It has a constructor to match the
    original's code. */
 struct s_unit_action_state
@@ -109,49 +136,6 @@ struct s_unit_action_state
 	short value;
 	s_unit_action_state(short state) : value(state) {}
 };
-s_unit_action_state unit_action_get_pose_mode(long unit_index);
-bool unit_dialogue_request_entry(short entry_index, short fallback_index, long unit_index, long priority, void const *extra);
-point3f *object_get_world_position(long object_index, point3f *result);
-void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
-long pathfinding_get_current_block(void);
-long actor_choose_animation_mode(long actor_index);
-bool unit_animation_get_current_names(long object_index, long *first, long *second);
-byte unit_animation_supports_weapon(long unit_index, long mode, long weapon_class, long weapon_type);
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall object_new_from_placement(void *creation);
-bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode);
-bool actor_request_animation(long actor_index, long animation, long const *target);
-bool actor_resolve_direction(long actor_index, s_actor_direction_specification *specification,
-	bool aiming, vector3f *direction, bool *has_aim_position, point3f *aim_position);
-real vector3f_normalize_get_length(vector3f *v);
-real normalize2d(point2f *v);
-long game_time_seconds_to_ticks(real seconds);
-void actor_update_path_location(long actor_index);
-bool path_can_use_ground_contact(long object_index);
-bool path_node_vector_from_world(short output_index, vector3f const *vector, vector3f *out);
-point3f *path_point_get_world_position(s_path_node_position const *point, point3f *out);
-void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *direction, vector3f const *fallback,
-	bool three_dimensional, vector3f *result, short *axis_index);
-void actor_estimate_braking_travel(long actor_index, real *stopping_distance, real *round_trip_distance);
-bool actor_approach_perch(long actor_index, vector3f *facing, short *unknown);
-bool actor_build_path_settings(long actor_index, s_path_settings *settings);
-bool path_can_climb_height(point3f const *start, point3f const *end, s_path_settings const *settings);
-bool actor_try_jump_to_point(long actor_index, signed char const *types, point3f const *target, bool force);
-bool path_align_animation_starts(long actor_index, long mode, long set, long target_mode, long target_set,
-	point3f const *position, vector3f const *forward, point3f *out_position,
-	long *location, vector3f *out_forward, long *node_index);
-void pathfinding_get_sector_up(vector3f *vector, long flags);
-long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long *unknown, s_collision_test_result *collision);
-bool __stdcall actor_try_obstacle_transition(long actor_index, short type, bool allow_jump, vector3f *direction_out,
-	short *type_out, vector3f *movement_out);
-bool path_choose_leap_marker(long actor_index, long object_index, real distance, void *path, point3f *point);
-void actor_remember_transition_object(long actor_index, long value);
-bool actor_has_uninterruptible_animation(long actor_index);
-bool ai_dialogue_request_actor_line(short type, long actor_index, s_ai_event_payload const *data, long target_index, long unknown);
-void actor_request_jump(long actor_index);
-union vector2f;
-extern vector2f *g_real_math_unit_i2d;
 
 /* The actor's pending jump (has_pending_jump and what follows it in s_actor_view). The two distances become
    the horizontal and the vertical speed of the jump. */
@@ -494,7 +478,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 	if (!*reached && block && !movement_actor_unit_busy(actor) && actor_is_following_path(actor_index))
 	{
 		byte *unit = (byte *)object_get(actor->identity.unit.unit_index);
-		action = (s_unit_action_view const *)(unit + *(short *)(unit + 0x346));
+		action = (s_unit_action_view const *)(unit + ((s_unit_record *)unit)->actions_offset);
 
 		bool busy = action->value == 6 || action->value == 7;
 		if (busy)
@@ -664,7 +648,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 	else
 	{
 		byte const *unit = (byte const *)object_get(actor->identity.unit.unit_index);
-		action = (s_unit_action_view const *)(unit + *(short const *)(unit + 0x346));
+		action = (s_unit_action_view const *)(unit + ((s_unit_record *)unit)->actions_offset);
 		if (action->value != 0)
 		{
 			actor->control.movement.state.is_moving = false;

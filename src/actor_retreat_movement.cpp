@@ -4,6 +4,9 @@
 
 #include "base_definitions.h"
 #include "ai_actor.h"
+#include "actor_retreat_movement.h"
+#include "actor_behavior_retreat.h"
+#include "actor_behavior_retreat_start.h"
 
 struct s_follow_search_state;
 
@@ -21,11 +24,6 @@ struct s_actor_retreat_route
     byte field_b[5];
     long threat_actor_index;
 };
-
-bool actor_has_reached_retreat_position(long actor_index);
-short __stdcall actor_behavior_retreat_priority(long actor_index);
-bool actor_retreat_position_is_exposed(long actor_index, s_follow_search_state *search_state);
-void actor_find_retreat_position(long actor_index, s_follow_search_state *state);
 
 #pragma inline_depth(0)
 // A missing destination or claim, or arriving while retreat is still required, calls for a new position.

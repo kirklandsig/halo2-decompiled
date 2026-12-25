@@ -2,15 +2,13 @@
 // The world groups connected entities into simulation islands. Removing an entity can empty
 // its island, while adding an action can connect entities from several islands.
 #include "havok_growable_array.h"
-
-bool __cdecl havok_object_is_cache_resident(long value);
+#include "havok_reference.h"
+#include "havok_world_membership_events.h"
 
 class c_havok_indexed_island_entity;
 struct s_havok_owned_island_action;
 struct s_havok_event_listener_groups;
 class c_havok_body_group;
-
-void __cdecl havok_world_notify_action_inserted(s_havok_event_listener_groups *world, void *event);
 
 class c_havok_island_cleanup_target
 {

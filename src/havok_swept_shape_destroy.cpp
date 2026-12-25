@@ -1,8 +1,7 @@
 // @flags /O2 /GL- /GX
 // Destroying a swept shape releases its reference to the child shape.
 #include "havok_swept_shape.h"
-
-bool __cdecl havok_object_is_cache_resident(long value);
+#include "havok_reference.h"
 
 class c_havok_shape_deletion_view
 {

@@ -2,6 +2,7 @@
 // Barycentric weights locate a point's projection on a triangle's plane. The convex penetration
 // test uses them to choose a face and interpolate the contact point from its vertices.
 #include <xmmintrin.h>
+#include "havok_triangle_coordinates.h"
 
 // Only the first lane holds the sum of the three spatial components.
 __forceinline __m128 havok_barycentric_sum_xyz(__m128 const &v)

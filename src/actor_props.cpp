@@ -5,6 +5,9 @@
    prop that it notices, sees, hears, loses or finds again. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 #include "x87_round.h"
 #include "globals.h"
 #include "hud_messages.h"
@@ -16,6 +19,31 @@
 #include "object_markers.h"
 #include "object_queries.h"
 #include "prop_tracking_samples.h"
+
+#include "record_pool.h"
+#include "actor_behavior.h"
+#include "actor_object_knowledge.h"
+#include "ai_dialogue_requests.h"
+#include "actor_props.h"
+#include "render_light_setup.h"
+#include "simulation_entity_create.h"
+#include "actor_behavior_x87.h"
+#include "view_projection_and_weather.h"
+#include "actor_path_maneuvers.h"
+#include "unit_animation_control.h"
+#include "actor_object_lookup.h"
+#include "ai_clump_iterators.h"
+#include "ai.h"
+#include "character_tag_accessors.h"
+#include "random_fraction.h"
+#include "actor_threat_assessment.h"
+#include "location_queries.h"
+#include "vehicles.h"
+#include "ai_path_locations.h"
+#include "actors_sse.h"
+#include "actor_state_and_controls.h"
+#include "pathfinding_surfaces.h"
+#include "path_sector_traces.h"
 
 /* The prop types: 1 enemy, 2 ally, 3 projectile, 4 vehicle without an actor, 6 body of an enemy, 7 body of an
    ally. Only the enemy type demands a tracking (mode 2). */
@@ -79,15 +107,6 @@ s_actor_type_definition *g_actor_types_table[] =
 	&g_ai_archetype_crew, &g_ai_archetype_flood, &g_ai_archetype_infection, &g_ai_archetype_flood_carrier, &g_ai_archetype_sentinel, &g_ai_archetype_sentinel, &g_ai_archetype_grunt, &g_ai_archetype_mounted_weapon,
 	&g_actor_type_brute, &g_actor_type_prophet, &g_ai_archetype_bugger, &g_actor_type_juggernaut
 };
-
-bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
-bool __stdcall actor_update_object_knowledge(long actor_index, long prop_ref_index, long a, long b, long c, long d);
-bool ai_dialogue_request_actor_line(short type, long actor_index, s_ai_event_payload const *data, long target_index, long unknown);
-bool clump_can_announce_search(long prop_index, long actor_index, long clump_index);
-void prop_tracking_release(long actor_index, long prop_ref_index);
-void prop_search_reset(long prop_ref_index);
-real vector3f_normalize_get_length(vector3f *v);
-point3f *object_get_world_position(long object_index, point3f *result);
 
 /* the clumps of g_clumps (0x50 bytes) as the props see them */
 struct s_clump_prop_view
@@ -164,12 +183,6 @@ void prop_announce_allegiance_change(long prop_ref_index, long actor_index)
 	}
 }
 
-short actor_behavior_find_level(long owner_index, short type);
-bool clump_can_announce_reacquisition(long clump_index, long actor_index, long prop_index);
-bool __stdcall vocalization_request(short type, long unit_index, long target_index, long unknown, short unknown2, s_ai_event_payload const *data);
-real normalize2d(point2f *v);
-bool actor_request_animation(long actor_index, long animation, long const *target);
-
 // Records only stronger surprises. At level 3 or above the actor requests retreat behavior 0x43 and
 // line 0x27. If free to act, it requests a front or rear animation when the horizontal direction to
 // the source is within 45 degrees of straight ahead or behind.
@@ -234,7 +247,7 @@ void actor_react_to_attacker(long actor_index, long prop_ref_index, vector3f con
 	}
 	if (view)
 	{
-		source_direction = (vector3f *)&view->direction_to_object[1];
+		source_direction = &view->direction_to_object;
 	}
 	else if (damage_direction)
 	{
@@ -276,7 +289,7 @@ void actor_announce_target_reacquired(long actor_index, long prop_ref_index)
 	s_prop_datum *datum = prop_ref_get(prop_ref_index);
 	s_prop_tracking_view *view = prop_ref_view(datum);
 	if ((g_game_time_globals->game_time - view->contact_lost_time) * g_game_time_globals->rate > 2.f &&
-		prop_ref_index == *(long *)((byte *)actor + 0x338))
+		prop_ref_index == actor->prop_index)
 	{
 		if (actor_behavior_find_level(actor_index, 0x2b) != NONE)
 		{
@@ -1008,12 +1021,6 @@ bool prop_ref_can_test_perception(s_prop_datum *datum)
 	return result;
 }
 
-long actor_get_for_object(long object_index);
-long clump_ensure_actor_prop_reference(long object_index, long actor_index, short type);
-struct s_node_view;
-void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
-s_node_view *actor_advance_contact_walk(s_iterator *iterator);
-
 /* Returns the actor's reference to a prop it has noticed, for an object or for the swarm the object belongs
    to, or NONE. */
 // @retail 0x25d770
@@ -1086,7 +1093,6 @@ long actor_resolve_object_prop(long object_index, long actor_index, bool create)
 	return result;
 }
 
-bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short unknown);
 long prop_tracking_allocate(long actor_index, long prop_ref_index, short priority);
 
 // Notices an unknown prop or allocates tracking for a known one and returns the tracking index. The last
@@ -1112,9 +1118,6 @@ struct s_seated_unit_view
 	byte unknown018[0x1fc - 0x18];
 	short seat_index;
 };
-
-bool __stdcall vocalization_request(short type, long unit_index, long target_index, long unknown, short unknown2, s_ai_event_payload const *data);
-s_ai_player *ai_player_get(long player_index);
 
 /* Requests a vehicle exit with line 0x6a for a driver, 0x6b for a gunner or 0x6c for a passenger.
    If accepted, the actor waits 15 seconds before reentry. A player with an AI record gets a five-second
@@ -1191,18 +1194,6 @@ struct s_character_prop_view
 	real chance;
 };
 
-long character_movement_settings_get(long index);
-real random_draw_fraction(dword *seed);
-
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-struct s_perception_origin_view;
-struct s_object_motion_view;
-short actor_rate_audibility(long actor_index, s_perception_origin_view const *origin, point3f const *point,
-	s_location const *location, short type, short mode);
-short actor_rate_visual_detection(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range);
-void prop_sample_object_motion(long object_index, s_object_motion_view *result);
-
 // Deaf squads hear nothing. Otherwise gunfire (event 1) and event 2 score 3. For other sounds, mounted
 // weapons (class 15) are silent and occupants use the vehicle's sound. Campaign modifier 14 gives
 // sources sound type 2, the full hearing range. The result is 0 for silence or 2 or 3 for audible sounds.
@@ -1252,10 +1243,10 @@ short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player
 	short result;
 	s_squad_datum *squad = actor_get(actor_index)->squad_index != NONE ? squad_get(actor_get(actor_index)->squad_index) : NULL;
 	s_prop_datum *datum = prop_ref_get(prop_ref_index);
-	byte *object = (byte *)object_try_get(datum->object_index, 3);
+	s_unit_record *object = (s_unit_record *)object_try_get(datum->object_index, 3);
 	bool is_enemy = datum->type == 1;
 	bool is_unseen = (squad && squad->is_blind) || actor_get(actor_index)->activity_mode == 1 || actor_get(actor_index)->is_perception_suppressed;
-	if (object && (is_player ? *(real *)(object + 0x2b0) > 0.05f : *(real *)(object + 0x2b0) > 0.8f))
+	if (object && (is_player ? object->camouflage_strength > 0.05f : object->camouflage_strength > 0.8f))
 	{
 		if (is_enemy)
 			is_unseen = true;
@@ -1317,15 +1308,6 @@ void actor_set_dive_eligibility(long actor_index, long prop_ref_index)
 	}
 }
 
-bool location_point_is_submerged(s_location const *location, point3f const *point, short *zone_index);
-long ai_resolve_vehicle_parent(long object_index);
-bool vehicle_is_ai_collision_hazard(long vehicle_index);
-bool path_can_use_ground_contact(long object_index);
-struct s_location_target_view;
-void path_get_target_location(long object_index, s_location_target_view *target);
-long object_get_root(long object_index);
-bool actor_is_engaged_in_combat(long actor_index);
-
 // Refreshes the state of a prop from its object, at most once per tick, and reports whether it did.
 // event_type 1 means that the object has fired. The second test for a gunner never holds, because it
 // compares the object type, 0 or 1 for a unit, with 15.
@@ -1358,21 +1340,21 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 			prop_sample_object_motion(object_index, (s_object_motion_view *)&sample.motion_sample);
 			motion = &sample.motion_sample;
 		}
-		*(point3f *)((byte *)state + 0x30) = motion->sight_point;
+		state->sight_point = motion->sight_point;
 		state->position = motion->position;
-		*(s_location *)((byte *)state + 0x28) = motion->location;
-		*(vector3f *)((byte *)state + 0x1c) = motion->velocity;
+		state->location = motion->location;
+		state->velocity = motion->velocity;
 		if (unit)
 		{
 			object_find_markers(object_index, 0x40000bd, &sample.unit_marker, 1, false);
-			*(point3f *)((byte *)state + 0x10) = sample.unit_marker.matrix.position;
-			state->has_target_priority_bonus = ((*(dword *)((byte *)unit + 0x134) >> 8) & 1) != 0;
+			state->torso_marker_point = sample.unit_marker.matrix.position;
+			state->has_target_priority_bonus = ((((s_unit_record *)unit)->state_flags >> 8) & 1) != 0;
 		}
 		else
 		{
-			*(point3f *)((byte *)state + 0x10) = state->position;
+			state->torso_marker_point = state->position;
 		}
-		state->is_submerged = location_point_is_submerged((s_location *)((byte *)state + 0x28), (point3f *)((byte *)state + 0x10), NULL);
+		state->is_submerged = location_point_is_submerged(&state->location, &state->torso_marker_point, NULL);
 		state->vehicle_index = NONE;
 		state->is_vehicle_gunner = false;
 		state->drives_collision_hazard = false;
@@ -1384,8 +1366,8 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 			if (unit && parent->type == 1)
 			{
 				state->vehicle_index = ai_resolve_vehicle_parent(((s_slot_object_view *)unit)->parent_index);
-				state->is_vehicle_gunner = *(long *)((byte *)parent + 0x24c) == object_index || ((s_slot_object_view *)unit)->type == 15;
-				state->drives_collision_hazard = *(long *)((byte *)parent + 0x248) == object_index && vehicle_is_ai_collision_hazard(state->vehicle_index);
+				state->is_vehicle_gunner = ((s_unit_record *)parent)->gunner_index == object_index || ((s_slot_object_view *)unit)->type == 15;
+				state->drives_collision_hazard = ((s_unit_record *)parent)->driver_index == object_index && vehicle_is_ai_collision_hazard(state->vehicle_index);
 			}
 			else if ((1 << parent->type) & 3)
 			{
@@ -1474,9 +1456,6 @@ bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short pr
 	return true;
 }
 
-void __stdcall prop_update_path_location(long prop_index);
-void actor_set_alert_state(long actor_index, short mode);
-
 // Below alert state 3, the actor places an enemy at the ally's body. It picks the first player enemy
 // or the last enemy below the fixed distance limit, which never shrinks. If the update fails it sets
 // alert state 3. Either way it requests a visit (behavior 0x64) for the next two seconds.
@@ -1514,10 +1493,10 @@ void __stdcall actor_on_finding_ally_body(long actor_index, long body_prop_ref_i
 			if (body_state && enemy_state)
 			{
 				prop_update_path_location(body_prop_ref_index);
-				*(point3f *)((byte *)enemy_state + 0x30) = *(point3f *)((byte *)body_state + 0x30);
+				enemy_state->sight_point = body_state->sight_point;
 				enemy_state->position = body_state->position;
-				*(long *)((byte *)enemy_state + 0x28) = *(long *)((byte *)body_state + 0x28);
-				*(long *)((byte *)enemy_state + 0x2c) = *(long *)((byte *)body_state + 0x2c);
+				enemy_state->leaf_index = body_state->leaf_index;
+				enemy_state->cluster_and_bsp = body_state->cluster_and_bsp;
 				enemy_state->sector_index = body_state->sector_index;
 				*(s_path_node_position *)&enemy_state->path_point = *(s_path_node_position *)&body_state->path_point;
 				long combat_request_ticks = real_to_long(g_game_time_globals->ticks_per_second * 2.f);
@@ -1530,9 +1509,6 @@ void __stdcall actor_on_finding_ally_body(long actor_index, long body_prop_ref_i
 	long default_request_ticks = real_to_long(g_game_time_globals->ticks_per_second * 2.f);
 	actor_behavior_queue_request(actor_index, 0x64, (short)default_request_ticks, 3, 0x68, NONE, 0);
 }
-
-long pathfinding_get_current_block(void);
-long __stdcall path_find_sector_below(point3f const *point, s_path_node_position *output, long unused);
 
 PRIVATE inline void actor_projectile_scale_velocity(vector3f const *vector, real scale, vector3f *out)
 {
@@ -1555,9 +1531,9 @@ void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 		vocalization_request(6, actor_get(actor_index)->unit_index, projectile_index, NONE, NONE, NULL);
 	if (projectile->type == 5)
 	{
-		long shooter_index = *(long *)((byte *)projectile + 0xc8);
+		long shooter_index = ((s_object_common_datum *)projectile)->owner_object_index;
 		if (shooter_index != NONE && object_try_get(shooter_index, NONE) &&
-			game_is_team_hostile(actor->team, *(short *)((byte *)projectile + 0xc2)))
+			game_is_team_hostile(actor->team, ((s_object_common_datum *)projectile)->owner_team))
 		{
 			long shooter_prop_ref_index = actor_resolve_object_prop(shooter_index, actor_index, false);
 			if (shooter_prop_ref_index != NONE)
@@ -1580,10 +1556,10 @@ void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 						{
 							point3f projectile_position;
 							object_get_world_position(projectile_index, &projectile_position);
-							*(point3f *)((byte *)shooter_state + 0x30) = projectile_position;
+							shooter_state->sight_point = projectile_position;
 							shooter_state->position = projectile_position;
 							s_slot_object_view *root = object_get(object_get_root(projectile_index));
-							*(s_location *)((byte *)shooter_state + 0x28) = *(s_location const *)((byte *)root + 0x28);
+							shooter_state->location = *(s_location const *)((byte *)root + 0x28);
 							s_path_node_position ground_point;
 							shooter_state->sector_index = path_find_sector_below(&projectile_position, &ground_point, pathfinding_get_current_block());
 							*(s_path_node_position *)&shooter_state->path_point = ground_point;
@@ -1600,10 +1576,6 @@ void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 		}
 	}
 }
-
-bool prop_has_strong_actor(long node_index);
-bool prop_has_powerful_weapon(long node_index);
-void clump_record_enemy_sighting(long prop_index, long clump_index, bool immediate, bool *available, bool *first, bool *notify);
 
 // A player sighting sets squad flag bit 3. A new ally's body may prompt a visit. Enemy callouts favor
 // a powerful weapon (0xb), then a seated unit (6), the clump's first enemy (0xa), a strong enemy (7)
@@ -1624,7 +1596,7 @@ void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool
 	if (prop->is_player_controlled && actor->squad_index != NONE)
 	{
 		s_squad_datum *squad = squad_get(actor->squad_index);
-		*(word *)((byte *)squad + 2) |= 8;
+		squad->flags |= 8;
 	}
 	if (is_new)
 	{
@@ -1680,8 +1652,6 @@ void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool
 		actor_announce_target_reacquired(actor_index, prop_ref_index);
 	}
 }
-
-void *actor_get_character_situation_entry(long actor_index);
 
 // Chooses the reaction to a prop that the actor has noticed: a new projectile, something it sees, or
 // something it does not see, at which it looks for one second. A new enemy closer than the distance in the
@@ -1747,17 +1717,17 @@ void actor_on_hearing_gunfire(long listener_index, long prop_ref_index, long sou
 	{
 		if (shooter->player_index != NONE)
 		{
-			byte *player = g_player_records->data + (shooter->player_index & 0xffff) * 0x21c;
-			if (*(long *)(player + 0x174) != NONE &&
-				*(long *)(player + 0x178) + real_to_long(g_game_time_globals->ticks_per_second * 3.f) >= g_game_time_globals->game_time)
+			s_player_datum *player = PLAYER_DATUM_AT(shooter->player_index);
+			if (player->last_shot_target_index != NONE &&
+				player->last_shot_target_time + real_to_long(g_game_time_globals->ticks_per_second * 3.f) >= g_game_time_globals->game_time)
 			{
-				s_object_header_view *target_header = object_header_get(*(long *)(player + 0x174));
+				s_object_header_view *target_header = object_header_get(player->last_shot_target_index);
 				if ((1 << target_header->type) & 3)
 				{
 					s_slot_object_view *unit = (s_slot_object_view *)target_header->object;
 					s_actor_view *actor = actor_get(listener_index);
 					if (game_is_team_hostile(actor->team, unit->team))
-						actor_update_object_knowledge(listener_index, *(long *)(player + 0x174), 2, NONE, NONE, NONE);
+						actor_update_object_knowledge(listener_index, player->last_shot_target_index, 2, NONE, NONE, NONE);
 				}
 			}
 		}

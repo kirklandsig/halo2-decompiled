@@ -30,4 +30,9 @@ struct s_player_slot_pause_view
 typedef char assert_player_slot_pause_view_size[(sizeof(s_player_slot_pause_view) == 0xc70) ? 1 : -1];
 typedef char assert_player_slot_pause_view_bitmap_shown[(offsetof(s_player_slot_pause_view, bitmap_shown) == 0x46d) ? 1 : -1];
 
+class c_ui_screen;
+struct s_screen_parameters;
+
+c_ui_screen *__stdcall mp_pause_game_open(s_screen_parameters *parameters);
+
 #endif

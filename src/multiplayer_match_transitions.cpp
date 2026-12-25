@@ -3,12 +3,31 @@
 // changes and records the final standings when the match ends.
 
 #include "base_definitions.h"
+#include "player_datum.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "input_record.h"
 #include "engine_peer.h"
 #include "game_engine_shared_rules.h"
 #include "game_engine_events.h"
 #include "slot_handler.h"
+
+#include "multiplayer_match_transitions.h"
+#include "simulation_event_senders.h"
+#include "simulation_entity_create.h"
+#include "player_queries.h"
+#include "game_engine_state_queries.h"
+#include "game_results_record_and_updates.h"
+#include "game_engine_event_responses.h"
+#include "game_engine_standings.h"
+#include "game_results_queries.h"
+#include "game_event_sounds.h"
+#include "game_engine_scoreboard.h"
+#include "teleporters.h"
+#include "game_time_and_random.h"
+#include "player_lifecycle.h"
+#include "local_player_lookup.h"
+#include "game_engine_team_lookup.h"
 
 struct s_transition_player_iterator
 {
@@ -18,51 +37,7 @@ struct s_transition_player_iterator
 	long absolute_index;
 };
 
-void __stdcall game_engine_globals_mark_changed(dword mask);
-void simulation_entity_mark_changed(long index, dword mask);
-bool player_iterator_next(long *iterator);
-void game_engine_prepare_round();
-long game_engine_get_sole_leader(bool teams);
-void game_engine_win_round(long player_or_team, bool value);
-void game_engine_request_round_state(long value);
-void game_engine_finish_game();
-void game_engine_bank_round_scores();
 void game_engine_record_final_scores();
-void game_results_set_end_time();
-void game_results_finish();
-void game_engine_event_send(s_event *event);
-long game_engine_rank_team(long team);
-bool game_engine_teams_are_all_tied();
-bool game_engine_players_are_all_tied();
-long game_engine_get_player_rank(long player_index, long value, long mode);
-long game_engine_get_team_rank(long team, long mode);
-void game_results_set_player_score(long index, long axis, short button);
-void game_results_set_team_score(long index, long value, char button);
-void game_results_set_statistic(long index, long team, long counter, long value);
-void game_engine_update_round_clock();
-void game_event_sound_queue_update();
-void game_engine_remove_abandoned_objects();
-void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries);
-void voice_update_talking_frames();
-void teleporters_update();
-bool game_engine_player_has_shields(long player_index);
-bool game_engine_is_team_game();
-long game_time_clock_tick_count(void);
-long players_first_active_local_player(void);
-long player_get_index(long local_player_index);
-void game_engine_update_player_camouflage(long player_index);
-void __stdcall game_engine_update_player_timers(long player_index);
-void player_name_update_target_fade(long player_index);
-void player_marker_update(long player_index);
-bool game_engine_team_has_players(long team);
-void game_engine_count_team_time_alive(long team);
-void game_engine_update_player_speeds();
-void game_engine_check_round_survivors();
-void game_engine_refresh_round_leaders();
-void game_engine_update_status_messages();
-void game_engine_refresh_connection_statistics();
-void game_engine_update_respawn_holds();
-bool game_engine_player_is_in_play(long player_index);
 
 // Each machine updates player markers and local views. Clients in mode 4 leave teleporters,
 // speed changes, survivor checks and the choice of round leaders to the host.
@@ -91,11 +66,11 @@ void game_engine_tick_gameplay()
 			if (!game_engine_player_has_shields(index))
 #pragma inline_depth()
 			{
-				byte *player = g_player_records->data + (index & 0xffff) * 0x21c;
-				if (*(long *)(player + 0x2c) != NONE)
+				s_player_datum *player = PLAYER_DATUM_AT(index);
+				if (player->unit_index != NONE)
 				{
-					byte *unit = *(byte **)(g_object_headers->data + (*(long *)(player + 0x2c) & 0xffff) * 12 + 8);
-					*(real *)(unit + 0xf0) = 0.0f;
+					s_object_common_datum *unit = OBJECT_DATUM_AT(player->unit_index);
+					unit->shield_vitality = 0.0f;
 				}
 			}
 			game_engine_update_player_camouflage(index);
@@ -135,7 +110,7 @@ void game_engine_tick_gameplay()
 			long index = player_get_index(local);
 			if (index != NONE)
 			{
-				byte *player = g_player_records->data + (index & 0xffff) * 0x21c;
+				s_player_datum *player = PLAYER_DATUM_AT(index);
 				// The view fades to black in one second and clears in a third of a second.
 				real *fade = (real *)((byte *)globals + 0xe4 + local * 4);
 				if (*(short *)((byte *)globals + 0xfa) > g_game_time_globals->ticks_per_second * 4)
@@ -143,15 +118,15 @@ void game_engine_tick_gameplay()
 					real value = *fade + 1.0f / (real)g_game_time_globals->ticks_per_second;
 					*fade = value < 1.0f ? value : 1.0f;
 				}
-				else if (*(long *)(player + 0x2c) == NONE && *(long *)(player + 0x170) <= 0 && game_engine_player_is_in_play(index))
+				else if (player->unit_index == NONE && player->respawn_time <= 0 && game_engine_player_is_in_play(index))
 				{
 					real value = *fade + 1.0f / (real)g_game_time_globals->ticks_per_second;
 					*fade = value < 1.0f ? value : 1.0f;
 				}
 				else
 				{
-					if ((!(*((byte *)globals + 0xf4) & (1 << local)) && *(long *)(player + 0x2c) != NONE) ||
-						(*(long *)(player + 0x2c) == NONE && !game_engine_player_is_in_play(index) &&
+					if ((!(*((byte *)globals + 0xf4) & (1 << local)) && player->unit_index != NONE) ||
+						(player->unit_index == NONE && !game_engine_player_is_in_play(index) &&
 						(g_game_time_globals->game_time - *(long *)((byte *)globals + 0x70) < 0 ? 0 : g_game_time_globals->game_time - *(long *)((byte *)globals + 0x70)) > g_game_time_globals->ticks_per_second))
 					{
 						if (game_time_clock_tick_count() > real_to_long((real)g_game_time_globals->ticks_per_second * 1.5f))
@@ -321,9 +296,9 @@ void game_engine_record_final_scores()
 			globals = g_multiplayer_match_state;
 			if (i != NONE && i >= 0 && i < g_player_records->high_water_index)
 			{
-				byte *player = g_player_records->data + i * g_player_records->size;
-				short salt = *(short *)player;
-				char team = *(char *)(player + 0xc0);
+				s_player_datum *player = (s_player_datum *)(g_player_records->data + i * g_player_records->size);
+				short salt = player->identifier;
+				char team = player->team;
 				if (salt && team != NONE)
 				{
 					long index = (salt << 16) | i;
@@ -332,20 +307,20 @@ void game_engine_record_final_scores()
 					bool flag = g_current_game_options->finish_countdown_started;
 					long value = game_engine_get_player_rank(index, NONE, flag != 0) / 2;
 					game_results_set_player_score(i, score, (short)value);
-					if (!(player[2] & 2))
+					if (!(player->flags & 2))
 					{
-						long player_team = *(char *)(player + 0xc0);
+						long player_team = player->team;
 						if (player_team != NONE)
 						{
 							game_results_set_statistic(i, player_team, 3, 1);
 							if (!preserve && game_engine_rank_team(player_team) == 0)
-								game_results_set_statistic(i, *(char *)(player + 0xc0), 4, 1);
+								game_results_set_statistic(i, player->team, 4, 1);
 						}
 					}
 					// Record each team's score only once, at its first player.
-					if (*(char *)(player + 0xc0) != NONE && !((word)teams & (1 << *(char *)(player + 0xc0))))
+					if (player->team != NONE && !((word)teams & (1 << player->team)))
 					{
-						char const *team_byte = (char const *)(player + 0xc0);
+						char const *team_byte = &player->team;
 						globals = g_multiplayer_match_state;
 						statistics = transition_statistics(globals);
 						score = *(short *)(statistics + 0x1c6 + *team_byte * 0x12);
@@ -366,9 +341,9 @@ void game_engine_record_final_scores()
 			globals = g_multiplayer_match_state;
 			if (i != NONE && i >= 0 && i < g_player_records->high_water_index)
 			{
-				byte *player = g_player_records->data + i * g_player_records->size;
-				short salt = *(short *)player;
-				if (salt && *(char *)(player + 0xc0) != NONE)
+				s_player_datum *player = (s_player_datum *)(g_player_records->data + i * g_player_records->size);
+				short salt = player->identifier;
+				if (salt && player->team != NONE)
 				{
 					long index = (salt << 16) | i;
 					byte *statistics = transition_statistics(globals);
@@ -376,7 +351,7 @@ void game_engine_record_final_scores()
 					bool flag = g_current_game_options->finish_countdown_started;
 					long value = game_engine_get_player_rank(index, NONE, flag != 0) / 2;
 					game_results_set_player_score(i, score, (short)value);
-					if (!(player[2] & 2))
+					if (!(player->flags & 2))
 					{
 						game_results_set_statistic(i, NONE, 3, 1);
 						if (!preserve)

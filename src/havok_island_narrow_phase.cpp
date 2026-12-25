@@ -3,6 +3,7 @@
 // the pair's handler. The world can also request a search for the time of contact.
 #include "havok_referenced_objects.h"
 #include "havok_timer_marks.h"
+#include "havok_collision_listeners.h"
 
 __forceinline void havok_narrow_phase_add_timer(char const *label)
 {
@@ -141,10 +142,6 @@ void c_havok_island_narrow_phase::havok_narrow_phase_collide_pairs(void const *i
 	}
 	havok_narrow_phase_add_timer("Et");
 }
-
-struct s_havok_island_overflow_state;
-void __cdecl havok_narrow_phase_track(void *context);
-void __cdecl havok_narrow_phase_end_tracking(s_havok_island_overflow_state *state);
 
 // Overflow tracking covers both the broad phase and the selected narrow phase. A change in
 // overflow memory use marks the island for recovery.

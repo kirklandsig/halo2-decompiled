@@ -16,6 +16,24 @@
 #include "screen_widgets.h"
 #include "interface_rectangle.h"
 
+#include "hud_message_display.h"
+#include "record_pool.h"
+#include "new_hud_state_and_layouts.h"
+#include "cutscene_state.h"
+#include "local_player_lookup.h"
+#include "game_engine_scoreboard.h"
+#include "sound_play_requests.h"
+#include "hs_game_evaluators.h"
+#include "shader_external_vector.h"
+#include "font_loading.h"
+#include "color_conversion.h"
+#include "color_packing.h"
+#include "new_hud_anchors.h"
+#include "text_layout.h"
+#include "render_device.h"
+#include "user_interface_text_parser.h"
+#include "game_engine_shared_rules.h"
+
 /* The pragma keeps the intrinsic call to match the original's code. */
 #pragma intrinsic(pow)
 
@@ -260,12 +278,6 @@ void hud_prompt_set_visible(long index, bool flag)
 
 	player->flag_44f = flag;
 }
-
-void hud_get_message_text(long string_handle, word *buffer);
-bool cutscene_is_playing();
-long player_get_index(long user_index);
-bool game_engine_can_draw_hud(long player_index);
-long sound_play_nonspatial(real scale, long tag_index);
 
 static inline s_hud_player *hud_player_get(long index)
 {
@@ -533,25 +545,6 @@ struct s_new_hud_globals_view
 };
 
 struct s_default_color_view;
-
-extern s_new_hud_visibility_view *g_new_hud_state;
-extern s_default_color_view *g_color_argb_black;
-
-long font_table_entry_line_spacing(long font);
-color4f *unpack_color4f(dword pixel, color4f *color);
-color3f *unpack_color3f(dword pixel, color3f *color);
-dword __cdecl pack_color4f(const color4f *color);
-void new_hud_get_anchor_position(long a, point2f *point);
-real new_hud_get_opacity(long local_player_index);
-void text_set_style(long font, long style, long justification, dword flags, color4f const *color, color4f const *field_24);
-void text_set_color_unlimited(color4f const *color);
-bool text_string_is_ready(word const *text, long font);
-bool text_string_is_ready_as_styled(word const *text);
-void text_draw_string_in_bounds(short_rectangle2d *bounds, word const *text);
-void parse_text_substitutions(word *string, long maximum_length);
-bool game_engine_get_status_text(long player_index, word *text, long maximum_count, long a);
-bool game_engine_is_blackout_held(long local_player_index);
-void text_measure_string(word const *text, short_rectangle2d const *bounds, short_rectangle2d *a, short_rectangle2d *b, real scale);
 
 /* Measures from the given top left corner. Both outputs receive the first measured rectangle. */
 // @retail 0x24ce9d

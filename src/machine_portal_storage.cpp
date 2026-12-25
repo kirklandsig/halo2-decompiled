@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "game_state_memory.h"
 #include "globals.h"
+#include "machine_portal_storage.h"
 
 s_machine_portal_mask *g_machine_portal_open_bits;
 

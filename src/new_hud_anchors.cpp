@@ -3,14 +3,20 @@
    target a weapon locks on to. */
 
 #include "view_context_storage.h"
+#include "player_datum.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "camera_storage.h"
 #include "render_view_records.h"
 #include "globals.h"
-
-struct s_new_hud_visibility_view;
-extern s_new_hud_visibility_view *g_new_hud_state;
+#include "new_hud_anchors.h"
+#include "hs_game_evaluators.h"
+#include "matrix_products.h"
+#include "render_light_setup.h"
+#include "view_projection_and_weather.h"
+#include "local_player_lookup.h"
+#include "camera_modes.h"
+#include "camera_observer_view.h"
 
 /* the parts of the new hud's game state (g_new_hud_state) read here */
 struct s_new_hud_anchor_view
@@ -28,15 +34,6 @@ struct s_hud_lock_anchor_view
 	byte unknown0af[0xb4 - 0xaf];
 	point3f position;
 };
-
-point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
-real vector3f_normalize_get_length(vector3f *v);
-bool render_project_point_to_screen(s_camera const *camera, short_rectangle2d const *rect, vector3f const *v, point2f *out, s_view const *view);
-double __cdecl real_floor(real value);
-bool local_player_is_active(long local_player_index);
-long player_get_index(long local_player_index);
-long camera_get_view_type(long index);
-s_player_state *camera_observer_player_get_view_state(long index);
 
 // Anchors 0 to 3 are top right, top left, bottom left and bottom right. Anchor 4 is the center.
 // In first person with a unit, a point offset along the camera's up axis sets its height if projection works.
@@ -78,7 +75,7 @@ void new_hud_get_anchor_position(long a, point2f *point)
 	{
 		long unit_index;
 		if (local_player_is_active(g_render_view_storage.view_context.local_user))
-			unit_index = *(long *)(g_player_records->data + (player_get_index(g_render_view_storage.view_context.local_user) & 0xffff) * 0x21c + 0x2c);
+			unit_index = PLAYER_DATUM_AT(player_get_index(g_render_view_storage.view_context.local_user))->unit_index;
 		else
 			unit_index = NONE;
 		point->x = (real)((g_render_view_storage.camera.outer.left + g_render_view_storage.camera.outer.right) / 2);

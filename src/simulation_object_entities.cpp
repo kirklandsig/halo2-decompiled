@@ -5,19 +5,40 @@
    object_types_21_1.h. */
 
 #include "base_definitions.h"
+#include "projectile_datum.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "simulation_objects.h"
 #include "object_types_21_2.h"
 #include "simulation_world_entities.h"
 #include <string.h>
 
+#include "simulation_object_entities.h"
+#include "object_dispatch_sse.h"
+#include "bitstream_reading_and_writing.h"
+#include "simulation_entity_object.h"
+#include "simulation_relevance.h"
+#include "string_format_and_virtual_memory.h"
+#include "simulation_entity_identifier.h"
+#include "object_deletion.h"
+#include "object_creation.h"
+#include "object_attachment.h"
+#include "x87_round.h"
+#include "simulation_position_encoding.h"
+#include "simulation_player_control_encoding.h"
+#include "devices.h"
+#include "device_position_snap.h"
+#include "map_tags_and_load_progress.h"
+#include "projectiles.h"
+#include "weapons.h"
+#include "game_engine_shared_rules.h"
+#include "object_baked_lighting.h"
+
 c_turret_entity_definition g_simulation_entity_turret;
 
 #define OBJECT_HEADER(index) (&((s_object_header *)g_object_headers->data)[(index) & 0xFFFF])
 #define OBJECT(index) (OBJECT_HEADER(index)->object)
 
-void object_dispatch_attach_simulation_entity(long object_index);
-void object_dispatch_detach_simulation_entity(long object_index);
 __declspec(noinline) void object_detach_simulation_entity(long object_index);
 // @retail 0x9f9d0
 long c_turret_entity_definition::v0()
@@ -588,10 +609,6 @@ long c_device_type::v27(long a, long b, long c, long d)
 
 #include "bitstream_vectors.h"
 #include "slot_handler.h"
-static __forceinline long real_to_long(real value);
-void simulation_write_position(s_bitstream *stream, real const *position, long bits, bool keep_inside);
-void simulation_read_position(s_bitstream *stream, real *position, long bits);
-void scenario_object_name_encode(long object_name, s_bitstream *stream);
 
 /* A projectile that hits something. object_name is the projectile's definition, and the scales of its
    effects are 0 to 1. has_stopped and node_index, the node that was hit, are only used when it hits an
@@ -715,10 +732,6 @@ bool c_projectile_object_impact_effect_event::v10(long a, void *data, s_bitstrea
  return true;
 }
 
-void __stdcall device_mark_moved(long object_index);
-void device_snap_position(long device_index, real value);
-bool __stdcall device_group_request_value(long group_index, real value);
-
 // Position stops the device and sets both its position and its position group value. The power argument
 // requests a target for that same group. The group can reject a request unless immediate is set, in which
 // case all devices in the group snap to the target. Each value is optional and must be in the range 0 to 1.
@@ -748,11 +761,6 @@ void device_apply_network_values(long index, bool immediate, bool set_position, 
  }
 }
 
-__declspec(noinline) void *cache_tag_get_in_group(long group_tag, long tag_index);
-void projectile_play_impact_effects(long definition_index, real scale_a, real scale_b, vector3f const *direction,
- point3f const *point, vector3f const *normal, word index, bool attached, long object_index,
- long node_index, bool alternate);
-
 // Plays the effects of a projectile that hits the world. An event with a definition that is not a projectile
 // (group tag 0x70726f6a) or a scale outside 0 to 1 is ignored. Always returns true.
 // @retail 0xa1a80
@@ -768,8 +776,6 @@ bool c_projectile_impact_effect_event::v11(long a, long const *entities, long c,
  return true;
 }
 
-bool weapon_has_ammunition(long weapon_index);
-
 // Only objective weapons (nonzero kind at +0x290) report bits 8 to 11 at +0x16c and the objective slot.
 // When 0x2000 is requested, heat of at least 1 forces an update even if nothing changed. So does an
 // empty first magazine with positive capacity and no reserve.
@@ -777,7 +783,7 @@ bool weapon_has_ammunition(long weapon_index);
 long c_weapon_type::v27(long a, long b, long c, long d)
 {
  long object_offset = (a & 0xffff) * 12;
- byte *object = *(byte **)(object_offset + g_object_headers->data + 8);
+ s_object_common_datum *object = (s_object_common_datum *)(*(byte **)(object_offset + g_object_headers->data + 8));
  long result = ((c_item_type *)this)->c_item_type::v27(a, b & 0x7ff, 0x94, d);
  dword requested = b;
  s_object_view *updated_object = OBJECT(a);
@@ -786,7 +792,7 @@ long c_weapon_type::v27(long a, long b, long c, long d)
  {
   if (requested & 0x800)
   {
-   dword source_flags = *(word *)(object + 0x16c);
+   dword source_flags = *(word *)((byte *)object + 0x16c);
    byte flags = (byte)((source_flags >> 8) & 1);
    if (source_flags & 0x200) flags |= 2; else flags &= ~2;
    if (source_flags & 0x400) flags |= 4; else flags &= ~4;
@@ -797,30 +803,30 @@ long c_weapon_type::v27(long a, long b, long c, long d)
     result |= 0x800;
    }
   }
-  if ((requested & 0x1000) && *(short *)(d + 0x96) != *(short *)(object + 0x17e))
+  if ((requested & 0x1000) && *(short *)(d + 0x96) != *(short *)((byte *)object + 0x17e))
   {
-   *(short *)(d + 0x96) = *(short *)(object + 0x17e);
+   *(short *)(d + 0x96) = *(short *)((byte *)object + 0x17e);
    result |= 0x1000;
   }
  }
  if (requested & 0x2000)
  {
-  definition = g_tag_instances[*(long *)object & 0xffff].bytes;
+  definition = g_tag_instances[object->definition_index & 0xffff].bytes;
   bool changed = false;
   bool force = !weapon_has_ammunition(a);
-  if (*(real *)(d + 0x9c) != *(real *)(object + 0x184) || force)
+  if (*(real *)(d + 0x9c) != *(real *)((byte *)object + 0x184) || force)
   {
-   *(real *)(d + 0x9c) = *(real *)(object + 0x184);
+   *(real *)(d + 0x9c) = *(real *)((byte *)object + 0x184);
    result |= 0x2000;
    changed = true;
   }
   if (*(long *)(definition + 0x2c0) > 0 &&
-   (*(short *)(d + 0x98) != *(short *)(object + 0x22c) ||
-    *(short *)(d + 0x9a) != *(short *)(object + 0x22a) || changed || force))
+   (*(short *)(d + 0x98) != *(short *)((byte *)object + 0x22c) ||
+    *(short *)(d + 0x9a) != *(short *)((byte *)object + 0x22a) || changed || force))
   {
-   *(real *)(d + 0x9c) = *(real *)(object + 0x184);
-   *(short *)(d + 0x98) = *(short *)(object + 0x22c);
-   *(short *)(d + 0x9a) = *(short *)(object + 0x22a);
+   *(real *)(d + 0x9c) = *(real *)((byte *)object + 0x184);
+   *(short *)(d + 0x98) = *(short *)((byte *)object + 0x22c);
+   *(short *)(d + 0x9a) = *(short *)((byte *)object + 0x22a);
    result |= 0x2000;
   }
  }
@@ -925,7 +931,6 @@ bool c_weapon_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 }
 
 #include "flags_writer.h"
-void bitstream_write_flag(s_bitstream *stream, bool value);
 
 // Writes the update of an item: the common parts of an object, then whether it is at rest. The common parts
 // leave one bit more than reserve free, for the bit that tells whether the last part follows.
@@ -1131,9 +1136,6 @@ bool c_device_type::v16(long a, long b, long c)
  *(real *)(a + 0x94) = 0.0f;
  return result;
 }
-
-void game_engine_unregister_objective(long object_index);
-void game_engine_register_objective(long object_index, short value);
 
 /* The two round counts in a weapon update belong to the first magazine. */
 struct s_z_weapon_update_object
@@ -1366,16 +1368,6 @@ long c_device_type::v29(long a, s_entity_info *info, long *flags, long size, lon
     }
     return index;
 }
-
-struct s_projectile_target
-{
-    long object_index;
-    short node_index;
-    byte unknown06[2];
-};
-void projectile_set_target(long index, s_projectile_target const *target);
-
-void dword_flag_set(dword *flags, long bit, bool value);
 
 // For a projectile without a scenario placement, a known firing player supplies the owner, unit and team.
 // The projectile gets a target only if the target entity has an object here.

@@ -17,9 +17,9 @@ folder whose code reads it; the tests' own names (TESTS_OWN) need neither. The
 other way round, each name in the table must be read by something.
 
 **What a player may set.** The settings file is for what a PC needs to be told
-and the console did not. PLAYERS has the names that may stand in it, a second
-time, so that nothing gets into the player's file by a line put into the wrong
-group.
+and the console did not, and for the console's own wide picture. PLAYERS has
+the names that may stand in it, a second time, so that nothing gets into the
+player's file by a line put into the wrong group.
 
 **The settings file.** CASES are files as players and editors write them, with
 what each has to give. The Python reader (settings.py) and the one in play.sh
@@ -47,11 +47,13 @@ BEGINNINGS = r"(?:HALO2_PORT|PORT_ONLINE|PORT_PC_CHECK)_"
 NAME = re.compile(BEGINNINGS + r"[A-Z0-9_]*[A-Z0-9]")
 # names for one test program each, explained where they are used
 TESTS_OWN = ("HALO2_PORT_TEST_",)
-# all a player's settings file may have: the player's files, a window or the full screen, which card, sound device,
-# gamepad and network, the keys, the log. What changes the picture, the sound or the play is not among them
+# all a player's settings file may have: the player's files, a window or the full screen, the wide picture (a setting of
+# the console's own), which card, sound device, gamepad and network, the keys, the log. Whatever else changes the picture,
+# the sound or the play is not among them
 PLAYERS = {"HALO2_PORT_" + name for name in (
-    "DRIVE_D XBE ROOT DRIVE_U DRIVE_Z WINDOW_FULLSCREEN GRAPHICS VULKAN_DEVICE SOUND_OUTPUT SOUND_ALSA_DEVICE WINDOW_MOUSE "
-    "WINDOW_FULLSCREEN_KEY WINDOW_MAP WINDOW_MAP_FILE WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY GAMEPAD_MAP GAMEPAD_MAP_FILE LOG LOG_MB").split()} | {
+    "DRIVE_D XBE ROOT DRIVE_U DRIVE_Z WINDOW_FULLSCREEN WIDESCREEN GRAPHICS VULKAN_DEVICE SOUND_OUTPUT SOUND_ALSA_DEVICE "
+    "WINDOW_MOUSE WINDOW_MOUSE_AIM WINDOW_FULLSCREEN_KEY WINDOW_MAP WINDOW_MAP_FILE WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY "
+    "GAMEPAD_MAP GAMEPAD_MAP_FILE LOG LOG_MB").split()} | {
         "PORT_ONLINE_HEADSET", "PORT_ONLINE_HEADSET_MICROPHONE", "PORT_ONLINE_HEADSET_EARPIECE", "PORT_ONLINE_ADDRESS",
         "PORT_ONLINE_BROADCAST"}
 # the parts of port/README.md with a table of the settings, and whether those are the player's
@@ -188,6 +190,9 @@ def faults(files, groups, players=PLAYERS):
               if setting.usual and not settings.takes(setting.takes, setting.usual)]
     found += ["%s stands among the settings of the player's file, which are for what a PC needs alone (PLAYERS)" % name
               for name, setting in known.items() if setting.in_file and name not in players]
+    found += ["%s takes %s, a form that the game's reader of the player's file does not know (settings.c, port_part_takes)" % (name, form)
+              for name, setting in known.items() if setting.in_file for form in setting.takes.split("|")
+              if ".." in form and not WHOLE_RANGE.fullmatch(form)]
     kinds = [in_file for _, _, in_file, _ in groups]
     if kinds != sorted(kinds, reverse=True):
         found.append("the groups of the player's file do not come first in settings_table.h")
@@ -197,6 +202,21 @@ def faults(files, groups, players=PLAYERS):
         if readme[start:end] != readme_table(groups, own):
             found.append("the table under \"%s\" in port/README.md is not settings_table.h's: settings_test.py --write makes it anew" % heading.strip("# "))
     return found
+
+
+def range_lines(groups):
+    """(lines with the ends of each range of the player's settings and with what lies past them, the values they leave, the
+    numbers of the lines that cannot be used)"""
+    lines, want, wrong = [], {}, []
+    for name, setting in known_of_player(groups).items():
+        for low, high in WHOLE_RANGE.findall(setting.takes):
+            point = "." in low
+            for value, good in ((str(float(high) + 1) if point else str(int(high) + 1), False), ("-1", False), ("1,5", False),
+                                ("1.5.1", False), (".", False), ("1.5", point), (low, True), (high, True)):
+                lines.append("%s = %s" % (name, value))
+                wrong += [] if good else [len(lines)]
+            want[name] = high
+    return "\n".join(lines), want, wrong
 
 
 def own_check():
@@ -224,6 +244,8 @@ def own_check():
         ("a name in its folder's README", names(of("A2", "B", "`HALO2_PORT_B`")) == ["HALO2_PORT_A2"]),
         ("a name nobody explains", names(of("B", "D")) == ["HALO2_PORT_D", "HALO2_PORT_B"]),
         ("a value by itself that the setting does not take", names(of("B", "B", usual="2")) == ["HALO2_PORT_B"]),
+        ("a player's setting whose values the game's reader does not know",
+         names(of("DRIVE_Z", "DRIVE_Z", takes="1..", kind="GROUP")) == ["HALO2_PORT_DRIVE_Z"] * 2),
         ("a variable in the player's file", names(of("B", "B", kind="GROUP")) == ["HALO2_PORT_B"]),
         ("a player's group behind the others", of("B", "B", first='GROUP_VARIABLES("f", "x")\n') == ["the groups of the"]),
         ("a README with other tables", of("B", "B", other=groups_of("B", usual="0")) == ["the table under \"Variables"] and
@@ -326,6 +348,19 @@ HALO2_PORT_GAMEPAD_MAP_FILE = "pads.txt"
 PATHS_WANT = {"HALO2_PORT_DRIVE_U": "ROOT/" + LETTERS, "HALO2_PORT_DRIVE_N": "ROOT/the maps",
               "HALO2_PORT_WINDOW_MAP_FILE": "ROOT/my keys/%s.txt" % LETTERS, "HALO2_PORT_GAMEPAD_MAP_FILE": "ROOT/pads.txt"}
 crlf = lambda text: text.replace("\n", "\r\n")
+# a range with both its ends, the one kind the game's reader knows
+WHOLE_RANGE = re.compile(r"\b([0-9]+(?:\.[0-9]+)?)\.\.([0-9]+(?:\.[0-9]+)?)(?=\||$)")
+# the tests' own programs set this one, so no file's word on it is seen
+NOT_SEEN = "HALO2_PORT_GAMEPADS"
+
+
+def known_of_player(groups):
+    return {name: setting for name, setting in settings.known(groups).items() if setting.in_file}
+
+
+def own_values(groups):
+    """each of the player's settings with the value the game has by itself, as the first start writes it, and no # in front"""
+    return {name: setting.usual for name, setting in known_of_player(groups).items() if setting.usual and name != NOT_SEEN}
 
 
 def older_file(text):
@@ -347,6 +382,7 @@ def cases():
     groups = settings.table()
     first = file_text(groups)
     older, stale = older_file(first), first.replace("\n#HALO2_PORT_LOG = 1", "")
+    ranges, range_values, past = range_lines(groups)
     return [
         Case("lines as a player writes them", MIXED.encode(), MIXED_WANT),
         Case("a mark at the start and Windows's line ends", b"\xef\xbb\xbf" + crlf(MIXED).encode(), MIXED_WANT),
@@ -360,6 +396,9 @@ def cases():
              given={"HALO2_PORT_FILE_FIRST": "said"}, said=True),
         Case("network addresses that are none", ADDRESSES.encode(), {"PORT_ONLINE_ADDRESS": "off", "PORT_ONLINE_BROADCAST": ADDRESSES.split(" = ")[-1]},
              range(1, 16)),
+        Case("each setting with the value the game has by itself", re.sub(r"(?m)^#(?=[A-Z0-9_]+ = .)(?!%s )" % NOT_SEEN, "", first).encode(),
+             own_values(groups)),
+        Case("the ends of each range of numbers, and what lies past them", ranges.encode(), range_values, past),
         Case("an empty file", b""),
         Case("a file that is no text", bytes(range(1, 256)) * 40 + b"\0\n" * 30, wrong=[None]),
         Case("the environment goes first, and the file before a start file's choice",

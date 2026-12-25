@@ -2,6 +2,8 @@
 // The physics type system calls this function when it discards a sphere set description.
 // The array releases its storage only if the description owns it.
 
+#include "havok_multisphere_description_cleanup.h"
+
 class c_havok_multisphere_array_owner
 {
 public:

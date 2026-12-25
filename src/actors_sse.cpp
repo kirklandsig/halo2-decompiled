@@ -9,14 +9,18 @@
 #include "ai_actor.h"
 #include "props.h"
 
-void actor_clear_bsp_locations(long actor_index);
-void actor_release_position_claims(long actor_index, bool conditional);
-bool actor_can_activate(long actor_index);
-void dynamic_firing_points_detach_actor(long actor_index);
-void location_find_for_position(s_location *location, point3f const *point);
-struct s_bsp3d;
-extern s_bsp3d *g_structure_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
+#include "actors_sse.h"
+#include "actor_unit_management.h"
+#include "actor_state_and_controls.h"
+#include "dynamic_firing_points.h"
+#include "structure_location.h"
+#include "structure_cluster_portals.h"
+#include "actor_behavior_x87.h"
+#include "simulation_entity_create.h"
+#include "unit_active_camouflage.h"
+#include "swarm.h"
+#include "squad_management.h"
+#include "actor_props.h"
 
 /* Each leaf in g_loaded_level_section identifies its cluster. */
 struct s_actor_bsp_leaf
@@ -138,14 +142,6 @@ inline s_actor_unit *actor_unit_get(long object_index)
 {
 	return ((s_actor_unit_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
-
-short actor_behavior_find_level(long owner_index, short type);
-void object_wake_with_parents(long object_index);
-void simulation_entity_mark_changed(long index, dword mask);
-void unit_end_active_camouflage(long unit_index, real rate);
-void __stdcall actor_release_and_unlink(long index, bool value);
-void swarm_creatures_set_object_flag(long perception_index, bool flag);
-void squad_update_statistics(long squad_index);
 
 /* Whether the actor is active and in combat: its state_level is 3 or more, at most 20 seconds of
    state_ticks have passed, and it does not run the retreat group (behavior type 0x38). */

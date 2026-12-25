@@ -6,6 +6,7 @@
 #include "crc.h"
 #include "data_array.h"
 #include "globals.h"
+#include "static_memory_pool.h"
 
 // Sets the flag that says the static memory pool is initialized, when a new map begins.
 // @retail 0x11cc10

@@ -7,6 +7,11 @@
 #include "real_math_types.h"
 #include "object_markers.h"
 #include <math.h>
+#include "render_model_attachment_transforms.h"
+#include "matrix4x3.h"
+#include "matrix_products.h"
+#include "polygon_clip_and_projection.h"
+#include "render_model_nodes_and_permutations.h"
 
 #define k_real_epsilon 0.0001f
 
@@ -49,15 +54,6 @@ struct s_render_model_view
 };
 
 struct s_first_person_marker;
-
-matrix3x3 *matrix3x3_from_quaternion(matrix3x3 *out, quaternionf const *q);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-void matrix4x3_from_position_and_quaternion(transform4x3f *out, point3f const *position, quaternionf const *rotation);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-void two_bone_chain_reach_target(transform4x3f *target, transform4x3f *end, transform4x3f *root, transform4x3f *mid);
-struct s_render_model_definition;
-void __stdcall render_model_build_child_node_matrices(s_render_model_definition const *definition, transform4x3f const *parent_matrix,
-	long node_index, long node_count, transform4x3f *field_50);
 
 PRIVATE inline s_render_model_view *render_model_view_get(long render_model_index)
 {

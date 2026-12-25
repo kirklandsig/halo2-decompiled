@@ -12,6 +12,8 @@
 #include <math.h>
 #include "normalize3d.h"
 #include "vector_products.h"
+#include "cutscene_state.h"
+#include "x87_round.h"
 
 /* directions spread over the whole sphere, from which random_unit_vector picks */
 vector3f g_random_unit_vector_table[1026] =
@@ -1215,11 +1217,7 @@ struct s_game_tick_limit_view
 	bool unlimited;
 };
 
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
-
 #include "slot_handler.h"
-static __forceinline long real_to_long(real value);
 
 /* the number of ticks the network allows now; synchronous tells that they wait in a queue, sent by another
    machine */

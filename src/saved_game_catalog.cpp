@@ -7,6 +7,20 @@
 #include "saved_game_storage.h"
 #include <string.h>
 
+#include "saved_game_catalog.h"
+#include "saved_game_locations.h"
+#include "player_profile_storage.h"
+#include "saved_game_storage_blocks.h"
+#include "input_gamepads.h"
+#include "saved_game_file_reads.h"
+#include "object_baked_lighting.h"
+#include "sound_playback.h"
+#include "async.h"
+#include "saved_game_directory_scan.h"
+#include "saved_game_file_names.h"
+#include "string_append.h"
+#include "saved_game_file_tasks.h"
+
 // @flags /O2 /Ob1 /Gr
 
 class c_location_record
@@ -22,9 +36,6 @@ struct s_location_record_table
 	long count;
 	c_location_record entries[0x1000];
 };
-
-extern void *g_saved_game_storage_cache;
-bool saved_game_file_get_location(long file_index, void *location);
 
 // @retail 0x215b40
 c_location_record::c_location_record()
@@ -188,8 +199,6 @@ word *saved_game_copy_file_title(long file_index, word *name)
 }
 
 struct s_player_profile;
-void player_profile_clear_to_defaults(s_player_profile *profile);
-const word *saved_game_storage_get_default_profile_name(long language);
 
 // Appends a default player profile with its localized name to the built-in file list.
 // @retail 0x216760
@@ -214,8 +223,6 @@ void saved_game_add_default_profile(void)
 	}
 }
 
-long saved_game_file_type_from_variant(s_game_variant *variant);
-
 // Stores a game variant and its file type in the built-in file list if there is space.
 // @retail 0x217080
 void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant)
@@ -239,7 +246,6 @@ void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant)
 }
 
 #include "array_sort.h"
-bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter);
 
 // Sorts stored files before built-ins and orders each group by file index.
 // @retail 0x2163d0
@@ -321,9 +327,6 @@ void __stdcall saved_game_list_by_type(long controller, long type, word *capacit
 	}
 	*capacity = (word)count;
 }
-
-bool saved_game_file_read_blocking(long file_index, void *buffer, long size);
-bool game_variant_validate_or_reset(s_game_variant *variant);
 
 // Reads a game variant by file index and validates a copy so the loaded settings remain unchanged.
 // @retail 0x212bc0
@@ -416,8 +419,6 @@ PRIVATE s_matchmaking_ruleset_entry const g_matchmaking_ruleset_table[28] =
     { L"Land Grab", 27, 6 },
 };
 
-void dword_flag_set(dword *flags, long bit, bool value);
-
 // Builds one of 28 named matchmaking variants by applying preset rules to the game type defaults.
 // @retail 0x212f40
 void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
@@ -509,9 +510,6 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 
 #include <xtl.h>
 
-void sound_system_update_while_waiting(void);
-void async_wait_until_done(bool volatile *done, bool idle);
-
 // Waits for storage to be ready and copies the directory path for a file on a device.
 // @retail 0x2160b0
 bool saved_game_get_directory(long file_index, char *path)
@@ -536,9 +534,6 @@ bool saved_game_get_directory(long file_index, char *path)
     }
     return result;
 }
-
-char *saved_game_storage_get_root(long memory_unit, char *buffer, short capacity);
-bool saved_game_format_display_name(long type, wchar_t *name, wchar_t const *display_name, long language);
 
 // Removes the cached location even if the device is unavailable or deletion fails.
 // @retail 0x215e60
@@ -578,13 +573,6 @@ void __stdcall saved_game_file_remove_from_storage(long file_index)
 }
 
 #include "files.h"
-
-long saved_game_storage_count_directories(long memory_unit);
-bool saved_game_compose_file_path(const char *directory, char *path, long type);
-s_file_path_record *file_ref_create(s_file_path_record *file, bool replace, const char *name);
-bool saved_game_file_write_save_image(long type, s_saved_game_file_location *location);
-long saved_game_file_type_size_in_blocks(long type);
-bool saved_game_storage_has_free_blocks(long blocks);
 
 // Creates a hard disk save, writes its image, caches its location and returns its file index or -1.
 // @retail 0x215c00
@@ -662,10 +650,6 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 }
 
 struct s_saved_game_read;
-struct s_saved_game_file_task;
-char *string_append_suffix(char *path, const char *suffix);
-bool signed_file_read_begin(const char *path, void *header, dword header_size, void *body, dword body_size, bool non_roamable, s_saved_game_file_task *task);
-bool signed_file_write_begin(const char *path, void *header, dword header_size, void *body, dword body_size, bool non_roamable, s_saved_game_file_task *task);
 
 // Starts a signed read of the auxiliary file header and body in a saved game directory.
 // @retail 0x2174b0
@@ -696,8 +680,6 @@ bool __stdcall saved_game_auxiliary_write_begin(long file_index, void const *hea
     }
     return result;
 }
-
-bool saved_game_file_read_synchronous(long file_index, void *buffer, long size, wchar_t *display_name);
 
 // With no file selected, this succeeds immediately. Otherwise it validates the variant and saves a copy.
 // @retail 0x212ec0

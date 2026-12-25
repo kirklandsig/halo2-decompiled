@@ -13,33 +13,30 @@
 #include "window_channels.h"
 #include "online_y_menu.h"
 
+#include "online_y_menu_screen.h"
+#include "screen_parameters.h"
+#include "ui_drawing_and_resources.h"
+#include "window_manager.h"
+#include "network_voice.h"
+#include "friends_and_clan_lists.h"
+#include "online_messages.h"
+#include "player_slot_online_status.h"
+#include "settings_and_options_screens.h"
+#include "menu_screens.h"
+#include "record_pool.h"
+#include "player_slots.h"
+#include "player_slot_state.h"
+#include "unicode_string_format.h"
+#include "name_buffer.h"
+#include "widget_item_range.h"
+#include "ui_widgets.h"
+
 #pragma intrinsic(memcpy)
 
-struct s_message;
-void screen_parameters_initialize(s_message *message, word a, dword *id, short b, long c, long d, long e);
-void ui_play_sound(long sound);
-void window_manager_online_menu_close();
-void voice_initialize_menu_pool(void);
-void voice_dispose_menu_pool(void);
-void window_manager_set_menu_user(s_window_manager_e94 *value);
-void friends_list_reset(bool dispose);
 struct s_friend_request
 {
 	byte data[0x6a2];
 };
-bool friend_request_get(s_friend_request *request);
-bool friends_list_contains(XUID const *xuid);
-bool players_list_contains(XUID const *xuid);
-bool friends_list_task_running();
-bool clan_members_list_is_ready();
-void friends_lists_update();
-void friends_lists_create(long controller_index);
-void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entries, long *count);
-void online_message_delete(DWORD controller_index, DWORD message_id, bool block_sender);
-long ui_definition_get_screen_tag(long screen_id);
-void player_slot_get_online_user(long player, dword *out);
-struct s_picture_widget_view;
-void bitmap_widget_set_frame(s_picture_widget_view *widget, short index);
 
 static inline void widget_set_user_flags(c_ui_widget *widget, word user_flags)
 {
@@ -57,10 +54,6 @@ typedef char assert_player_slot_messages_changed[(offsetof(s_player_slot_message
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern char g_window_manager_shell_mode;
 #endif
-
-c_ui_screen *__stdcall clan_options_screen_load(s_screen_parameters *parameters);
-c_ui_screen *__stdcall friends_options_screen_load(s_screen_parameters *parameters);
-c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters);
 
 /* The tabs use the same screen definition as the menu, 0x1a while g_window_manager_shell_mode is 2 and else
    0x1c. */
@@ -109,17 +102,6 @@ typedef char assert_y_menu_status_view_size[(sizeof(s_y_menu_status_view) == 0x9
 struct s_player_profile;
 struct s_profile_record;
 struct s_player_slot_blockb82;
-struct s_name_buffer;
-void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
-void player_slot_get_session_record(long index, dword *xuid, s_profile_record *record);
-bool player_slot_get_online_status(long index, s_player_slot_blockb82 *block);
-void clan_rank_get_name(long state, word *buffer);
-void ui_definition_get_string(long string_handle, word *buffer);
-word *unicode_string_format(word *buffer, const word *format, ...);
-void name_buffer_set(s_name_buffer *buffer, const wchar_t *name);
-bool voice_port_can_talk(long port);
-void widget_item_set_value_range(long value, s_widget_item *item);
-void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
 
 /* Shows the user's gamertag with the rank in the clan (on the clan members tab) or the clan's name, and two
    icons. muted_bitmap shows frame 0, online, unless the user appears offline. voice_bitmap shows frame 5

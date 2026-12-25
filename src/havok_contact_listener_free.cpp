@@ -2,6 +2,7 @@
 // Havok (third-party physics library): freeing the memory of the listener that slows bodies down on contacts
 // (c_havok_contact_speed_limiter).
 #include "physics_allocator.h"
+#include "havok_contact_listener_free.h"
 
 struct s_havok_contact_listener_block
 {

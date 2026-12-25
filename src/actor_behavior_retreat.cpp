@@ -4,11 +4,27 @@
    actor_retreat_movement.cpp and the control update in actor_behavior.cpp. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "slot_handler.h"
 #include "firing_position_ownership.h"
 #include "actor_path_movement.h"
 #include "actor_firing_position_request.h"
 #include "props.h"
+
+#include "actor_behavior_retreat.h"
+#include "vocalization_selection.h"
+#include "actor_behavior_retreat_start.h"
+#include "actor_behavior_vehicle_melee.h"
+#include "actor_retreat_movement.h"
+#include "actor_behavior.h"
+#include "ai_path_locations.h"
+#include "actor_props.h"
+#include "unit_animation_control.h"
+#include "structure_point_cluster.h"
+#include "actor_unit_management.h"
+#include "object_queries.h"
+#include "ai_visibility_probes.h"
+#include "ai.h"
 
 /* The slot keeps the destination reference and the two flags that end the retreat. */
 struct s_slot_3a
@@ -22,12 +38,7 @@ struct s_slot_3a
 	byte unknown17[0x40 - 0x17];
 };
 
-short __stdcall actor_behavior_retreat_priority(long actor_index);
-bool __stdcall actor_behavior_retreat_start(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_release_reference(long actor_index, s_slot *slot, long index);
-long __stdcall actor_behavior_retreat_move(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_3a_update48(long actor_index, s_slot *slot);
 
 // Ends the retreat when no position was found or the actor is safe, and bars it from starting again in the
 // same decision step.
@@ -152,8 +163,6 @@ struct s_follow_search_fields
 	bool flag52;
 };
 
-void actor_update_path_location(long actor_index);
-
 // Requests at least 4 units of travel and 4 units of separation from the threat or remembered actor.
 // The preferred separation is 7 units. A forced retreat allows flagged positions, including recent
 // ones, and a random fallback. The control update sets the movement goal and claims the position.
@@ -184,7 +193,7 @@ void actor_find_retreat_position(long actor_index, s_follow_search_state *state)
 		fields->point = other->position;
 		fields->location_index = other->location.sector_index;
 		fields->location = other->location.point;
-		fields->cluster_index = *(short *)((byte *)unit + 0x2c);
+		fields->cluster_index = ((s_object_common_datum *)unit)->location.cluster_index;
 	}
 	if (state->count > 0)
 	{
@@ -202,8 +211,6 @@ void actor_find_retreat_position(long actor_index, s_follow_search_state *state)
 	ai_scratch_buffer_release(scratch);
 }
 
-bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
-
 // Advances the retreat timers and, while the unit is quiet, asks it for a line (0xc) every 0.5 to 1.5
 // seconds.
 // @retail 0x1b0020
@@ -214,8 +221,8 @@ void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
     if (*(short *)((byte *)slot + 0xc) > 0)
         --*(short *)((byte *)slot + 0xc);
     long unit_index = actor->unit_index;
-    byte *unit = (byte *)((s_object_header_view *)g_object_headers->data)[unit_index & 0xffff].object;
-    if (*(short *)(unit + *(short *)(unit + 0x342) + 0xc) <= 0)
+    s_unit_record *unit = (s_unit_record *)((s_object_header_view *)g_object_headers->data)[unit_index & 0xffff].object;
+    if (*(short *)((byte *)unit + unit->dialogue_offset + 0xc) <= 0)
     {
         if (*(short *)((byte *)slot + 0x22) > 0)
             --*(short *)((byte *)slot + 0x22);
@@ -229,13 +236,6 @@ void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
         }
     }
 }
-
-short __stdcall structure_find_cluster_above_point(s_match_globals *structure, point3f const *point);
-void actor_predict_aim_origin(long object_index, long mode, point3f const *reference,
-    void const *facing, void const *offsets, point3f *position);
-long object_get_controlling_parent(long object_index);
-short __stdcall ai_rate_line_of_sight(short origin_cluster_index, point3f const *origin, point3f const *target, short target_cluster_index,
-    long ignore_object_index, long extra_trace_mode, bool ignores_breakable_surfaces, bool is_in_vehicle, bool accepts_any_hit, long *blocking_object_index);
 
 // Tells whether the actor would have a clear line to its threat from the chosen position, so that it would
 // not be safe there. A threat that the actor has not noticed yet (state 0) does not count.

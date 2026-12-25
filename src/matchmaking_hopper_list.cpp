@@ -14,9 +14,19 @@
 #include "game_variant_validation.h"
 #include "physical_memory.h"
 
-extern wchar_t const g_matchmaking_hopper_download_filename[];
-extern char const g_matchmaking_hopper_descriptions_path_literal[];
-extern char const g_matchmaking_hopper_cache_filename[];
+#include "matchmaking_hopper_list.h"
+#include "online_matchmaking.h"
+#include "file_search.h"
+#include "pending_message_requests.h"
+#include "unicode_strings.h"
+#include "level_catalog.h"
+#include "saved_game_catalog.h"
+#include "matchmaking_hopper_defaults.h"
+#include "texture_cache_bitmaps.h"
+#include "xbox_texture_cache_update.h"
+#include "timing_counters_and_fixups.h"
+#include "zlib_block_compress.h"
+#include "zlib_block_decompress.h"
 
 extern struct s_hopper_file_request_definition g_matchmaking_hopper_file_request;
 /* The request starts with a pending message header. Kind 4 borrows up to 128 KB for the download. */
@@ -275,11 +285,6 @@ upper_place:
 	return matchmaking_hopper_get_player_capacity(p);
 }
 
-bool matchmaking_hopper_verify_common(s_surface_description *p);
-byte matchmaking_hopper_verify_players(s_surface_description *p);
-byte matchmaking_hopper_verify_teams_party_limits(s_surface_description *p);
-byte matchmaking_hopper_verify_teams(s_surface_description *p);
-byte matchmaking_hopper_verify_teams_party_of_team(s_surface_description *p);
 __declspec(noinline) bool matchmaking_hopper_is_valid(s_surface_description *p);
 
 // A hopper must pass the shared checks before the game reads the limits specific to its type.
@@ -318,8 +323,6 @@ bool matchmaking_is_available(void)
 {
 	return matchmaking_hoppers_available();
 }
-
-bool pending_message_request_get_progress(s_pending_message_header *header, real *progress);
 
 /* State 1 includes time in the queue. The optional progress value runs from zero to one. */
 // @retail 0x193f70
@@ -469,8 +472,6 @@ bool game_variant_block_read(long index, s_game_variant_block *block)
 	return result;
 }
 
-void utf8_string_to_utf16_string(const char *source, word *destination, long destination_count);
-
 // The menu reads the hopper name and description in the current language. Its UTF-16 buffers
 // hold 16 and 128 code units respectively.
 // @retail 0x1944c0
@@ -498,9 +499,6 @@ bool game_variant_get_description(long index, word *description)
 	}
 	return result;
 }
-
-struct s_entry_c;
-s_entry_c *level_find_multiplayer_map(long map_id);
 
 // The cached status is 0 before a check, 1 if every map is present and 2 if a map is missing
 // or the map block cannot be read.
@@ -714,8 +712,6 @@ extern s_hopper_default_map const g_matchmaking_large_team_map_table[12] = {
     { 27, 70, 1 },
 };
 
-void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant);
-
 static inline void flags_set_bit(dword *flags, long bit, bool value)
 {
 	if (value)
@@ -803,9 +799,6 @@ void matchmaking_hopper_build_default_maps(s_game_variant_block *block, long typ
     }
 }
 
-struct s_built_variant;
-void matchmaking_hopper_build_default(s_built_variant *variant, long index);
-
 // The built-in list fills slots 0 through 6. Unused slots and their map blocks stay empty.
 // @retail 0x1940d0
 void game_variants_file_initialize(s_game_variants_file *variants_file)
@@ -825,12 +818,6 @@ void game_variants_file_initialize(s_game_variants_file *variants_file)
 }
 
 extern s_physical_object *g_texture_cache_physical_memory;
-long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
-void texture_cache_update_frame(void);
-void texture_cache_take_back_block(long address);
-double timing_ticks_to_seconds(__int64 ticks);
-dword zlib_block_get_unpacked_size(void *data, dword size);
-bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size);
 
 #include "texture_cache_allocation_retry.h"
 

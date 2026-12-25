@@ -8,15 +8,16 @@
 #include "ui_widget_base.h"
 #include "window_channels.h"
 #include "online_y_menu.h"
-
-s_screen_definition *screen_get_definition(c_ui_screen *screen);
-void name_buffer_set(struct s_name_buffer *buffer, const wchar_t *name);
-void widget_text_apply_definition(c_label_widget_base *widget, short index, s_text_block const *definition);
-void widget_text_set_style(c_label_widget_base *widget, short value04, short font, short flags, color4f const *color, s_widget_bounds const *bounds);
-void widget_text_set_subtitle(c_long_label_widget *widget, long subtitle_type);
-void widget_button_apply_definition(c_menu_push_button *button);
-void list_layout_items(c_ui_item_list *list, bool remove_extra);
-c_emblem_widget *widget_add_emblem(c_ui_widget *parent, s_widget_block_24 *definition);
+#include "screen_widget_builder.h"
+#include "screen_widget_core.h"
+#include "name_buffer.h"
+#include "widget_buttons_and_text.h"
+#include "list_widget_navigation.h"
+#include "widget_groups.h"
+#include "ui_heap_release_block.h"
+#include "record_pool.h"
+#include "ui_widgets.h"
+#include "ui_definition.h"
 
 // Bit 4 selects a buffer of 32 characters. The usual capacity is 256. Both counts include the terminator.
 // @retail 0x22f9bf

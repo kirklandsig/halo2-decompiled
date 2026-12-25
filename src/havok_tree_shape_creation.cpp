@@ -4,6 +4,7 @@
 #include <new>
 #include "havok_shape_base.h"
 #include "havok_reference.h"
+#include "havok_tree_shape_creation.h"
 
 struct c_havok_tree_reference
 {

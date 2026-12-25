@@ -9,6 +9,11 @@
 #include <string.h>
 #include "globals.h"
 #include "language.h"
+#include "matchmaking_hopper_defaults.h"
+#include "localized_string_tables.h"
+#include "unicode_strings.h"
+#include "utf8_string.h"
+#include "matchmaking_hopper.h"
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
@@ -125,10 +130,6 @@ struct s_variant_string_list_view
 };
 
 struct s_user_interface_shared_globals *ui_mode_definition_get(void);
-long language_from_console_setting(long value);
-const char *string_table_find(s_string_table *table, long first, long count, long string_handle);
-void utf8_string_to_utf16_string(const char *source, word *destination, long destination_count);
-void utf16_string_to_utf8_string(const word *source, char *destination, long destination_size);
 
 /* This inline form of string_table_get_string leaves the buffer untouched if the table is unloaded. */
 __forceinline void variant_string_table_get(s_string_table *table, long first, long count, long string_handle, word *buffer)
@@ -206,9 +207,6 @@ void matchmaking_hopper_build_common(s_built_variant *variant, long type, s_vari
 		++point_input;
 	}
 }
-
-void matchmaking_hopper_build_player_start_delays(long scale, long first, long last, long *points);
-void matchmaking_hopper_build_team_start_delays(long *points, long team_size, long last_team, long first_team, long scale);
 
 /* Type 4 limits party sizes. The scale sets the longest start delay in milliseconds. */
 // @retail 0x193ac0

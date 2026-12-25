@@ -7,23 +7,19 @@
 #include "real_math_types.h"
 #include "window_channels.h"
 #include "files.h"
+#include "user_interface_attract_mode.h"
+#include "http_connection.h"
+#include "movie_player.h"
+#include "game_loop_status.h"
+#include "loading.h"
+#include "party_and_match_sessions.h"
+#include "window_manager.h"
+#include "main_menu_music.h"
+#include "record_pool.h"
 
-s_file_path_record *file_ref_create(s_file_path_record *file, bool replace, const char *name);
-bool file_ref_exists(s_file_path_record *file);
-char *csprintf_256(char *buffer, const char *format, ...);
-void bink_playback_open_movie(char const *name, dword flags);
-bool bink_playback_has_open_movie(void);
-
-extern dword g_attract_mode_idle_start_time;
 #if !GAME_BUILD // The PC version keeps this in the window manager (globals.h).
 extern dword g_window_manager_time_ms;
 #endif
-
-bool game_loop_running();
-bool map_copy_is_idle(void);
-bool network_session_manager_session_unready(void);
-long window_manager_focused_screen_id();
-dword main_menu_music_silence_time(void);
 
 /* Whether the main menu's music may play. It stops a while before the attract movie starts, so that the movie
    follows a silence. The delay is how long the menu waits for the movie, in milliseconds. */

@@ -2,6 +2,7 @@
 /* The memory for decoded WMA sound, which the game has only in the first of its memory stages. */
 
 #include "base_definitions.h"
+#include "sound_wma_memory.h"
 
 struct s_sound_wma_codec_view
 {

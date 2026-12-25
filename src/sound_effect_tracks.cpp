@@ -7,6 +7,13 @@
 #include "globals.h"
 #include "sound_effect_impulses.h"
 #include <string.h>
+#include "sound_effect_tracks.h"
+#include "sound_playback_lookup.h"
+#include "sound_effect_playback.h"
+#include "tag_function.h"
+#include "sound_playback.h"
+#include "sound_transmission_and_effects.h"
+#include "sound_driver_channels.h"
 
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 
@@ -100,11 +107,6 @@ static inline s_sound_track_definition_entry *sound_track_definition_entry(s_sou
 	return entry;
 }
 
-long sound_platform_playback_from_label(long label);
-long sound_effect_start_standalone(long platform_playback, real scale, short priority);
-void sound_effect_stop(long effect_index);
-void __stdcall sound_effect_tracks_update(real elapsed);
-
 /* plays the impulse of a sound effect in one of the driver's impulse buffers */
 static inline void sound_track_start_impulse(long index, long handle)
 {
@@ -152,8 +154,6 @@ void sound_effect_tracks_restore(void)
 	}
 	sound_effect_tracks_update(0);
 }
-
-real tag_function_evaluate_fraction(void const *function, real input, real range);
 
 /* the value of a tag function at 0, within its output range unless one of the flags 0xf0 is set */
 static inline real sound_track_function_evaluate(s_sound_track_function const *function)
@@ -260,11 +260,6 @@ struct s_track_effect_view
 
 typedef char check_track_effect_view_size[sizeof(s_track_effect_view) == 0x14 ? 1 : -1];
 
-extern void *g_sound_effects;
-void *sound_get_platform_playback(long tag_index, long handle);
-void sound_platform_build_effect_buffer(long handle, s_sound_effect_buffer *buffer, s_effect_inputs const *inputs);
-void sound_driver_apply_effect_blocks(dword size, dword const *buffer);
-
 /* the same as sound_track_function_evaluate, for any input */
 static inline real sound_track_function_at_time(s_sound_track_function const *function, real input)
 {
@@ -284,8 +279,6 @@ static inline real sound_track_function_at_time(s_sound_track_function const *fu
 		value = 0.0f;
 	return value;
 }
-
-void __stdcall sound_effect_play_entries(long effect_index, long mode);
 
 /* the flags is_unmanaged and is_stopped of s_sound_effect as one field */
 struct s_sound_effect_stop_flags

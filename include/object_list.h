@@ -53,4 +53,21 @@ static inline void carrier_point_velocity(point3f const *center, vector3f const 
 	result->k = velocity->k + result->k;
 }
 
+/* Takes the list's memory from the game state and adds its size to the checksum of the allocation sizes. */
+void object_list_initialize(void);
+
+void object_list_dispose(void);
+
+/* Empties the list for a new map. */
+void object_list_initialize_for_new_map(void);
+
+void object_list_dispose_from_old_map(void);
+
+/* Adds an object to the list if its definition says that it carries others and there is room. */
+void __fastcall object_list_insert(long object_index);
+
+/* Removes a carrier and fills the gap with the last index. Wakes active weapons, equipment, garbage and
+   bipeds it carries or carried last tick, except those marked for deletion. */
+void __stdcall object_list_erase(long object_index);
+
 #endif

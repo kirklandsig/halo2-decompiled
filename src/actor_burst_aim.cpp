@@ -10,11 +10,10 @@
 #include "normalize3d.h"
 #include "vector_products.h"
 #include <math.h>
-
-bool actor_can_commit_special_fire(long actor_index, short type);
-void actor_scatter_aim_point(point3f *point, real distance);
-
-static __forceinline long real_to_long(real value);
+#include "actor_burst_aim.h"
+#include "actor_firing_patterns.h"
+#include "x87_round.h"
+#include "vocalization_selection.h"
 
 /* The part of an actor's record that its firing uses. */
 struct s_burst_actor

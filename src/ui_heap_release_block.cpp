@@ -3,10 +3,9 @@
 
 #include "base_definitions.h"
 #include "loop_allocator.h"
-
-extern s_loop_allocator *g_ui_heap;
-
-void loop_free(s_loop_allocator *loop, void **pointer);
+#include "ui_heap_release_block.h"
+#include "ui_heap_setup.h"
+#include "record_pool.h"
 
 // Gives a block back to the pool. The caller's own pointer is not cleared.
 // @retail 0x1a4826

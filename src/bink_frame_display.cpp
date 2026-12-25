@@ -6,8 +6,11 @@
 #include "globals.h"
 #include "movie_player.h"
 #include "slot_handler.h"
-
-static __forceinline long real_to_long(real value);
+#include "bink_frame_display.h"
+#include "x87_round.h"
+#include "effect_beam_render.h"
+#include "shader_pass_parameters.h"
+#include "render_device.h"
 
 /* The end of one entry of g_effect_beam_queue and the start of the next, seen from the entry's offset
    0x18: volume is the progress value of the beam. */
@@ -20,7 +23,6 @@ struct s_bink_sound_track
 
 /* effect_beam_render.cpp stores up to 64 beams for the current view. */
 struct s_effect_beam_render_entry;
-extern s_effect_beam_render_entry g_effect_beam_queue[64];
 
 // Returns how much of the open movie is left, in ticks of 1/30 second, or 0 without a movie.
 // @retail 0x1564e0
@@ -75,8 +77,6 @@ struct s_display_setup
     byte flag;
     short_rect_pair screen_rectangles;
 };
-extern s_display_setup g_render_display_setup;
-extern byte g_immediate_draw_interrupted;
 
 struct s_bink_vertex
 {
@@ -86,10 +86,6 @@ struct s_bink_vertex
 	real v;
 	dword color;
 };
-
-void __stdcall interface_quad_set_material(void *material);
-void __stdcall interface_quad_draw_corners(void *vertices);
-void __stdcall immediate_draw_begin_world(long a);
 
 /* Draws the current frame of the movie, centered on the screen at the movie's own size, or stretched over
    the whole screen if bit 4 of the player's flags is set. */

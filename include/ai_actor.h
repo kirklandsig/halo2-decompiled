@@ -61,13 +61,5 @@ struct s_slot_type_bits
 /* the actor's functions (actor_unit_management.cpp, actor_state_and_controls.cpp, actors.cpp), the
    character's settings (character_tag_accessors.cpp) and the campaign modifiers
    (multiplayer_score_tracking.cpp) */
-long actor_find_active_weapon(long actor_index);
-bool actor_can_fire(long actor_index);
-void actor_set_boost(long actor_index, bool value);
-void actor_set_aggressive_pursuit(long actor_index, bool value);
-void *actor_get_character_weapon_settings(long actor_index, long key);
-void *actor_get_current_weapon_settings(long actor_index);
-void *actor_get_current_grenade_settings(long actor_index);
-real game_get_campaign_modifier(short row);
 
 #endif

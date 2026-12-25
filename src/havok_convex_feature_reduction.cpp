@@ -3,6 +3,7 @@
 // that determine their closest approach.
 #include <xmmintrin.h>
 #include "havok_triangle_distance.h"
+#include "havok_segment_closest_points.h"
 
 // The offset runs from the closest point on the second segment to the closest point on the first.
 struct s_havok_segment_closest_points
@@ -11,8 +12,6 @@ struct s_havok_segment_closest_points
 	__m128 offset;
 	float distance_squared;
 };
-
-int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start, __m128 const *second_direction, s_havok_segment_closest_points *result);
 
 struct s_havok_oriented_triangle
 {

@@ -3,10 +3,14 @@
    The scenario's globals occupy the slots that follow. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "data_array.h"
 #include "hs.h"
 #include "script_object_list.h"
+#include "hs_global_values.h"
+#include "hs_scheduler.h"
+#include "hs_script_execution.h"
 
 struct s_hs_global_value
 {
@@ -21,12 +25,6 @@ struct s_hs_external_global
 	byte unknown2[2];
 	void *address;
 };
-
-extern s_record_pool *g_hs_global_values;
-extern s_hs_external_global *g_hs_builtin_global_lookup_table[1053];
-extern char const *g_hs_empty_string_default;
-
-void hs_global_refresh_external(short global_index);
 
 // Bit 15 of the global index selects an external global. Each read refreshes its slot from the engine.
 // @retail 0x209bc0
@@ -230,7 +228,7 @@ void hs_global_commit_value(short global_index)
 	word external = global_index & 0x8000;
 	short type = external
 		? g_hs_builtin_global_lookup_table[global_index & 0x7fff]->type
-		: *(short *)(*(byte **)((byte *)g_scenario + 0x1c4) + (global_index & 0x7fff) * 0x28 + 0x20);
+		: *(short *)(g_scenario->global_data + (global_index & 0x7fff) * 0x28 + 0x20);
 	long index = global_index;
 	long runtime_index = (index & 0x8000) ? (index & 0x7fff) : (index & 0x7fff) + 0x41d;
 	s_hs_global_value *value = &((s_hs_global_value *)g_hs_global_values->data)[runtime_index];

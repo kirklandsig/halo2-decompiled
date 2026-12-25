@@ -30,6 +30,5 @@ struct s_actor_perception_origin
 /* point chooses the creature of a swarm: the one nearest to it. False if the swarm is empty. */
 bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_origin *sample, point3f const *point);
 void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s_actor_perception_origin *context, s_prop_motion_sample *motion, bool force);
-real __stdcall actor_score_target(long actor_index, long prop_index);
 
 #endif

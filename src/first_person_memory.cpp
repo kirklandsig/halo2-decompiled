@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "first_person_storage.h"
 #include "game_state_memory.h"
+#include "first_person_memory.h"
 
 void *g_first_person_orientation_memory;
 

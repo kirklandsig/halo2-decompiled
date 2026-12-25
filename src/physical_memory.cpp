@@ -8,6 +8,8 @@
 #include "globals.h"
 #include "data_array.h"
 #include "physical_memory.h"
+#include "record_pool.h"
+#include "physical_memory_candidates.h"
 
 // Sets up an allocator without blocks. The data array of maximum_count blocks is built right behind manager,
 // which must have room for it (physical_memory_new).
@@ -164,9 +166,6 @@ long physical_memory_used_pages(s_physical_object *physical, long age)
 	}
 	return result;
 }
-
-struct s_physical_block_view;
-bool physical_memory_candidate_is_better(s_physical_object const *physical, s_physical_block_view const *a, s_physical_block_view const *b);
 
 /* A candidate starts at offset, just after previous (NONE at the start of the list).
    Its time is the most recent use of any block in its pages, or zero for free space. */

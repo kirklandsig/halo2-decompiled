@@ -7,9 +7,9 @@
 #include "globals.h"
 #include "slot_handler.h"
 #include "object_default_placement.h"
-
-real vector3f_normalize_get_length(vector3f *vector);
-void __stdcall object_link_to_parent_node(long parent_index, long object_index, short node_index);
+#include "swarm_body_attachment.h"
+#include "render_light_setup.h"
+#include "object_attachment.h"
 
 struct s_swarm_attachment_marker
 {

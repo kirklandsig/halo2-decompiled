@@ -4,6 +4,7 @@
 // When the agent rebuilds the list, it merges sorted keys into temporary storage.
 #include "havok_bounded_pair_agent.h"
 #include "havok_tree_agent_filter.h"
+#include "havok_empty_agent_singleton.h"
 
 // The tree agent creates agents for newly accepted children and refreshes those still accepted.
 // Each new agent shares the pair's contact manager. Rejected children use the shared empty agent.

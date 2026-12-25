@@ -4,6 +4,7 @@
 // Listeners can remove themselves during a callback, and empty slots are removed after delivery.
 
 #include "havok_event_listeners.h"
+#include "havok_entity_contact_events.h"
 
 // @retail 0x315d20
 void __cdecl havok_entity_body_report_new_contact(s_havok_event_listener_groups *world, s_havok_contact_event_header *event)

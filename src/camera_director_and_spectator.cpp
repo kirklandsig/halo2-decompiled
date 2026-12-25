@@ -4,6 +4,8 @@
    shader pass, constants and quads), the texture for movie frames and a test for held gamepad buttons. */
 
 #include "shader_cache.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include "render_state_cache.h"
 #include "projection_storage.h"
 
@@ -19,6 +21,19 @@
 #include "object_iterator.h"
 #include "effects.h"
 #include "slot_handler.h"
+
+#include "record_pool.h"
+#include "push_buffer_reserve.h"
+#include "view_limits.h"
+#include "camera_free_and_orbit.h"
+#include "camera_modes.h"
+#include "cutscene_camera_motion.h"
+#include "object_queries.h"
+#include "render_light_setup.h"
+#include "vector_angle_and_perpendicular.h"
+#include "camera_observer_motion.h"
+#include "character_physics_walking.h"
+#include "render_device.h"
 
 __declspec(noinline) long bitmap_compute_total_size(short width, short height, short depth, short format, short alignment, long mipmap_count);
 
@@ -110,7 +125,6 @@ struct s_object
 };
 
 void __stdcall camera_orbit_on_enter(s_view_state *state);
-bool push_buffer_reserve(dword **out, long count);
 
 s_view_globals g_camera_orbit_saved_views;
 
@@ -132,14 +146,10 @@ byte g_camera_director_start_initialized;
 s_view_point g_camera_director_start_pose;
 short g_camera_director_mode;
 byte g_camera_director_snap_ticks = 2;
-extern real g_camera_default_fov;
-extern point3f *g_camera_director_primary_state;
 byte g_effect_sprite_constants_stale;
 long g_effect_sprite_direction_slot = NONE, g_effect_sprite_blend_slot = NONE, g_effect_sprite_primary_uv_slot = NONE, g_effect_sprite_position_slot = NONE, g_effect_sprite_size_angle_slot = NONE, g_effect_sprite_quad_bounds_slot = NONE, g_effect_sprite_secondary_uv_slot = NONE, g_effect_sprite_color_slot = NONE;
 byte g_effect_sprite_draw_enabled = 1;
 
-void __stdcall camera_free_on_update(void *a, void *b, void *c);
-void __stdcall camera_orbit_on_update(void *a, void *b, void *c);
 void __stdcall camera_orbit_on_exit(s_view_state *state);
 
 /* Mode 0 flies freely and mode 1 circles the player. Only orbit mode has callbacks to save the view
@@ -219,11 +229,6 @@ void camera_director_initialize(s_view_state *state, long temporary)
 
 /* the object the camera keeps its point relative to (camera_free_and_orbit.cpp) */
 extern long g_camera_free_reference_object;
-void camera_free_set_reference_object(long object_index);
-
-extern byte g_camera_director_scripting_enabled;
-struct s_observer_command;
-void __stdcall camera_scripting_on_director_update(long user_index, long unused, s_observer_command *command);
 
 // With scripting enabled and input byte 4 clear, the director copies camera 0 after the script runs.
 // It assumes a structure is loaded and dereferences start even if it is null. Active input restores
@@ -540,12 +545,7 @@ void camera_spectator_advance_target(s_observer_state *observer)
 	observer->delay = delay;
 }
 
-s_object *object_try_get(long object_index, dword type_mask);
 __declspec(noinline) s_player_state *camera_observer_player_get_view_state(long index);
-real vector3f_normalize_get_length(vector3f *vector);
-vector3f *vector3f_get_up_for_forward(vector3f const *vector, vector3f *out);
-void camera_command_make_valid(s_observer_command *command);
-void vector3f_cross_product(vector3f const *a, vector3f const *b, vector3f *result);
 
 /* The view that a camera asks for: it looks along forward at position from the given distance. timer is the
    length of the move there in seconds, and modes and timers do the same for single parts of the view. */
@@ -640,7 +640,7 @@ PRIVATE __forceinline dword camera_spectator_target_is_biped(byte const *object)
 
 PRIVATE __forceinline bool camera_target_has_fall_flag(byte const *object)
 {
-	return (bool)(((dword)*(word *)(object + 0x348) >> 15) & 1);
+	return (bool)(((dword)((s_biped_record *)object)->biped_flags >> 15) & 1);
 }
 
 PRIVATE __forceinline point3f const *camera_spectator_get_root_position(long object_index)
@@ -762,9 +762,9 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 	if (observer->player_index != NONE)
 	{
 		s_player *player = camera_spectator_get_player(observer->player_index);
-		if (*(long *)((byte *)player + 0x24) != NONE)
+		if (((s_player_datum *)player)->controller_index != NONE)
 		{
-			short slot = (short)*(long *)((byte *)player + 0x24);
+			short slot = (short)((s_player_datum *)player)->controller_index;
 			s_input_state *gamepad = camera_get_gamepad_state(slot);
 			if (gamepad && gamepad->values[0] == 1)
 			{
@@ -867,14 +867,6 @@ void effect_sprite_set_attribute_slots(void)
 	g_effect_sprite_secondary_uv_slot = 7;
 	g_effect_sprite_color_slot = 8;
 }
-
-struct s_shader_cache;
-void shader_pass_set(long tag, long first, long second, long third, long fourth, real scale);
-void texture_stages_apply(void);
-void vertex_shader_load(s_shader_cache *state, long tag, long index);
-void vertex_streams_reset(void *state);
-void __stdcall vertex_shader_apply(void *state);
-void vertex_format_select_immediate(long format);
 
 byte g_particle_sprite_pass_active;
 byte g_effect_sprite_immediate_format_enabled = 1;

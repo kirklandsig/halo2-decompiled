@@ -3,6 +3,9 @@
 // It is one of the callbacks in g_havok_child_wrapper_callback_table.
 
 // the description: the user value and the child
+
+#include "havok_child_wrapper_export.h"
+
 struct s_havok_rounded_shape_values
 {
 	long field_0;

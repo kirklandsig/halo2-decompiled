@@ -4,10 +4,9 @@
 // 8 bytes.
 #include "descriptor_callbacks.h"
 #include "havok_bsp_rigid_body.h"
+#include "havok_shape_user_value.h"
 
 extern descriptor_callback const g_havok_child_wrapper_callback_table[6];
-struct s_havok_shape_base_type;
-extern s_havok_shape_base_type g_havok_shape_base_type;
 
 struct s_havok_child_wrapper_descriptor
 {

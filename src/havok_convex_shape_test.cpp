@@ -3,6 +3,7 @@
 // directly or descend into its tree. Contact tests also use this check before reading material data.
 
 #include "base_definitions.h"
+#include "havok_convex_shape_test.h"
 
 class hkShape
 {

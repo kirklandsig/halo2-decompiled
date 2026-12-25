@@ -6,9 +6,10 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "data_array.h"
-
-extern s_record_pool *g_ai_flock_pool;
-void __stdcall object_request_deletion(long);
+#include "flock_cleanup.h"
+#include "ai.h"
+#include "object_deletion.h"
+#include "record_pool.h"
 
 struct s_flock_cleanup_record { short field_0; short field_2; long first_member_index; byte field_8[0x20]; };
 struct s_flock_cleanup_object { byte field_0[0x134]; long controller_type; byte field_138[2]; short flock_member_offset; };

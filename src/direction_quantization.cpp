@@ -4,8 +4,7 @@
 
 #include "base_definitions.h"
 #include "bitstream_vectors.h"
-
-long icosahedron_nearest_face(vector3f const *direction, real *cosine);
+#include "icosahedron_faces.h"
 
 /* The planes of the faces, in the order of g_icosahedron_face_frames_table. */
 extern plane3f g_icosahedron_face_planes_table[20];

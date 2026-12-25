@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "input_record.h"
+#include "game_results_queries.h"
 
 /* Gets a player's count for one category of damage, or -1. statistic is 0 kills, 1 deaths, 2 betrayals,
    3 suicides, 4 shots fired, 5 shots that hit or 6 headshots. The record has 45 category slots.

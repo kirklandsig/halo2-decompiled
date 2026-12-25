@@ -9,8 +9,8 @@
 #include "normalize3d.h"
 #include <math.h>
 #include <string.h>
-
-real vector3f_normalize_get_length(vector3f *vector);
+#include "sprite_strip.h"
+#include "render_light_setup.h"
 
 // A point of a strip, or the sprite of one segment. A sprite's half_width is multiplied by the length of its
 // segment as the camera sees it.

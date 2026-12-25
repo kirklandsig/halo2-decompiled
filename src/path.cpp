@@ -11,13 +11,15 @@
 #include "dot_product_jki.h"
 #include <float.h>
 #include <string.h>
+#include "render_light_setup.h"
+#include "vocalization_selection.h"
+#include "path_sector_traces.h"
+#include "path_transitions.h"
+#include "path_obstacles_and_smoothing.h"
+#include "avoidance_search.h"
+#include "actor_behavior.h"
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
-
-real vector3f_normalize_get_length(vector3f *v);
-
-bool path_trace_horizontal_segment(s_pathfinding_data *pathfinding, s_path_node_position const *start, long start_node_index,
-	s_path_node_position const *end, long end_node_index, long flags, s_path_trace_result *result);
 
 /* This view of s_path_source exposes the attractor settings and the starting path point. */
 struct s_path_input_view
@@ -208,19 +210,6 @@ struct s_path_result_view
 	bool is_goal_obstructed;
 	s_path_location_view location;
 };
-
-bool path_build_transition_endpoints(long actor_index, s_path_node_position const *entry, s_path_search_state *state,
-	s_pathfinding_data *pathfinding, long surface_index, s_path_node_position const *parent_point, long parent_node_index,
-	long *parent_node_index_out, s_path_node_position *out, long *out_node_index);
-void __stdcall path_smooth_steps(s_path_search_state *state, short count, s_path_step_view const *steps,
-	short *out_count, s_path_step_view *out, bool *complete);
-bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state *state, short count,
-	s_path_step_view const *steps, bool avoid, short *out_count,
-	s_path_step_view *out, bool *complete, long *object_index, long *type, bool *flag);
-bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
-
-bool path_is_jump_feasible(short type, point3f const *start, point3f const *alternate_start,
-	point3f const *end, point3f const *alternate_end);
 
 PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 	s_path_node_key_view const *node, s_path_link_view *links, s_path_search_state const *state);

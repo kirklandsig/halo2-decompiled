@@ -1,0 +1,11 @@
+/* Havok registers convex welding queries for shape types 1 and 20 in both orders. */
+
+#ifndef HAVOK_CONVEX_WELDER_REGISTRATION_H
+#define HAVOK_CONVEX_WELDER_REGISTRATION_H
+
+struct s_havok_collision_dispatcher;
+
+/* The dispatcher uses the reversed callbacks when the wrapper around the tree comes first. */
+void __cdecl havok_convex_welder_register(s_havok_collision_dispatcher *table);
+
+#endif

@@ -4,5 +4,6 @@
 
 #include "base_definitions.h"
 #include "loop_allocator.h"
+#include "record_pool.h"
 
 // @retail 0x249f85 deleting c_profile_selection_list_base

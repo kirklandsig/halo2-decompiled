@@ -13,18 +13,14 @@
 #include "game_engine_globals_update.h"
 #include "entity_relevance.h"
 #include <string.h>
-
-bool game_engine_globals_read_update(c_game_engine_entity_definition const *definition, s_game_engine_globals_update *update, s_bitstream *stream, dword *read);
-
-void game_engine_globals_describe_update(c_game_engine_entity_definition const *definition, dword const *flags,
-	unsigned long size, char *buffer);
+#include "game_engine_entity_definitions.h"
+#include "game_engine_state_sync.h"
+#include "simulation_update_minimum_size.h"
+#include "multiplayer_score_tracking.h"
+#include "simulation_relevance.h"
+#include "string_format_and_virtual_memory.h"
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
-
-class c_game_engine_entity_definition;
-long game_engine_globals_minimum_update_bits(c_game_engine_entity_definition const *definition, dword *flags_pointer);
-void __stdcall game_engine_build_statistics_update(void *statborg, long b, void *data);
-bool __stdcall game_engine_apply_statistics_update(void *statborg, long b, void *data);
 
 /* the multiplayer globals, down to the statistics of the match */
 struct s_statborg_globals_view

@@ -8,6 +8,10 @@
 #include "window_channels.h"
 #include "ui_widget_base.h"
 #include "ui_definition.h"
+#include "record_pool.h"
+#include "saved_game_variant_types.h"
+#include "game_variant_validation.h"
+#include "game_variant_fields.h"
 
 /* Gets the shared globals tag for the scenario's mode, or null while no scenario is loaded or when the
    global tag data names no such tag. */
@@ -82,10 +86,6 @@ s_sprite_placement *ui_definition_get_skin(short index)
 	}
 	return result;
 }
-
-long saved_game_get_variant_index(long type);
-bool game_variant_validate_or_reset(s_game_variant *variant);
-void game_variant_set_setting(long index, void *base, long value);
 
 /* Applies the loaded shared globals' settings to the built-in defaults, then resets an invalid variant.
    engine_type is a saved game file type (1, 2, 4, 5, 7, 8 or 9). It selects the settings at engine_type - 1,

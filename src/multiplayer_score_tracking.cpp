@@ -4,8 +4,8 @@
    This file also handles difficulty modifiers, loading progress and on-screen hints. */
 
 #include "view_context_storage.h"
-struct short_rectangle2d;
-void text_draw_string(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
+#include "player_datum.h"
+#include "unit_record.h"
 
 #include "base_definitions.h"
 #include "camera_storage.h"
@@ -21,7 +21,30 @@ void text_draw_string(short_rectangle2d const *bounds, word const *text, void co
 #include "game_engine_events.h"
 #include "sound_playback.h"
 
-real game_lookup_difficulty_modifier(short column, short row);
+#include "multiplayer_score_tracking.h"
+#include "render_device.h"
+#include "game_difficulty_table.h"
+#include "simulation_entity_create.h"
+#include "game_results_record_and_updates.h"
+#include "game_results_recording.h"
+#include "player_betrayal_limits.h"
+#include "object_queries.h"
+#include "game_allegiances.h"
+#include "player_lifecycle.h"
+#include "game_time_and_random.h"
+#include "game_engine_state_queries.h"
+#include "game_engine_scoreboard.h"
+#include "render_queue.h"
+#include "interface_bitmap_quad.h"
+#include "hs_game_evaluators.h"
+#include "player_request_state.h"
+#include "shader_external_vector.h"
+#include "new_hud_state_and_layouts.h"
+#include "localized_string_tables.h"
+#include "user_interface_text_parser.h"
+#include "new_hud_player_style.h"
+#include "text_layout.h"
+#include "player_hints.h"
 
 // AI and damage calculations use the selected difficulty during a campaign and Normal elsewhere.
 // @retail 0x1e9700
@@ -44,17 +67,8 @@ struct s_object_values
 	short team_values[8][9];
 };
 
-void simulation_entity_mark_changed(long index, dword mask);
-struct s_statborg;
-void game_results_set_statistic(long index, long team, long counter, long value);
-void game_engine_add_team_statistic(long team, s_statborg *statistics, long field, long counter, short delta);
-long game_results_category_from_damage_type(byte code);
-void game_results_add_category_statistic(long player_index, long counter, long code, long delta);
-void player_betrayal_record_kill(long player_index);
-
 // The second argument identifies the betrayer shown in the victim's prompt.
 void game_engine_record_betrayer(long player_index, long arg_1f407d_2);
-void game_engine_add_player_statistic(long player_index, long counter, s_statborg *statistics, long field, long delta, bool by_team);
 
 // The game records the cause of death and ends both of the victim's streaks.
 // A suicide takes precedence over a betrayal when both flags are set.
@@ -143,22 +157,12 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long thr
 	*(dword *)g_multiplayer_match_state |= 0x20;
 }
 
-struct s_object;
-s_object *object_try_get(long object_index, dword types);
-bool game_is_team_hostile(short team, short other_team);
-
 // The second player is the victim.
 void game_results_record_kill(long player_index, long arg_1f407d_2, byte code);
-long object_get_root(long object_index);
-void game_engine_player_death(long attacker_index, long victim_index, bool betrayal, byte damage);
 
 // The third argument is the other player's slot. Counter 0 counts kills and counter 1 counts deaths.
 void game_results_add_versus_statistic(long player_index, long counter, long arg_1f407d_2, long delta);
 void game_engine_record_betrayal_assist(long first_player, long player_index, s_object_values *table);
-
-long unit_get_player_index(long unit_index);
-long game_time_clock_tick_count(void);
-bool game_engine_is_team_game(void);
 
 /* unit_remember_attacker adds damage to an existing source and replaces its time with
    the latest hit. This view of s_unit_damage_source compares the time as an unsigned tick count. */
@@ -202,7 +206,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 		victim_team = (char)g_player_records->data[(victim & 0xffff) * 0x21c + 0xc0];
 	long cutoff = game_time_clock_tick_count() - real_to_long((real)g_game_time_globals->ticks_per_second * 4.0f);
 	long recent = game_time_clock_tick_count() - real_to_long((real)g_game_time_globals->ticks_per_second * 6.0f);
-	s_object_damage_view *object = *(s_object_damage_view **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
+	s_object_damage_view *object = (s_object_damage_view *)OBJECT_DATUM_AT(object_index);
 	short reported_slot = NONE;
 	bool consider_team = true;
 	if (reported_player != NONE && game_is_team_hostile((short)victim_team, (short)reported_team))
@@ -260,7 +264,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 			game_results_record_kill(killer, victim, damage_code);
 			game_engine_record_kill(killer, statistics, cutoff, damage_code);
 		}
-		else { ++*(short *)(player + 0x1c4); hostile = true; }
+		else { ++((s_player_datum *)player)->unknown1c4; hostile = true; }
 	}
 	long assists[5], other_assists[5];
 	// Assists use all four records without another time check. A player other than the killer
@@ -286,21 +290,21 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 		byte *player = g_player_records->data + (killer & 0xffff) * 0x21c;
 		if (game_is_team_hostile((short)victim_team, (char)player[0xc0]))
 		{
-			long killer_unit = *(long *)(player + 0x2c);
+			long killer_unit = ((s_player_datum *)player)->unit_index;
 			if (killer_unit != NONE)
 			{
 				long root = object_get_root(killer_unit);
 				if ((1 << object_header_get(root)->type) & 3)
 				{
-					byte *root_unit = (byte *)object_get(root);
-					if (*(long *)(root_unit + 0x248) != NONE && *(long *)(root_unit + 0x248) != killer_unit)
+					s_unit_record *root_unit = (s_unit_record *)object_get(root);
+					if (root_unit->driver_index != NONE && root_unit->driver_index != killer_unit)
 					{
-						byte *related_unit = (byte *)object_get(*(long *)(root_unit + 0x248));
-						if (*(long *)(related_unit + 0x13c) != NONE)
+						s_unit_record *related_unit = (s_unit_record *)object_get(root_unit->driver_index);
+						if (related_unit->controlling_player != NONE)
 						{
-							byte *other = g_player_records->data + (*(long *)(related_unit + 0x13c) & 0xffff) * 0x21c;
+							byte *other = g_player_records->data + (related_unit->controlling_player & 0xffff) * 0x21c;
 							if (game_is_team_hostile((short)victim_team, (char)other[0xc0]) && (dword)assist_count < 5)
-								assists[assist_count++] = *(long *)(related_unit + 0x13c);
+								assists[assist_count++] = related_unit->controlling_player;
 						}
 					}
 				}
@@ -512,9 +516,6 @@ void __stdcall game_engine_build_statistics_update(void *state, long mask_addres
 	*mask = changed;
 }
 
-void player_betrayal_record_kill(long player_index);
-void player_betrayal_record_assist(long player_index);
-
 // When a local player's betrayal or betrayal assist count rises, the game reports each
 // incident separately, even if several arrive in one update.
 // @retail 0x1e9ad0
@@ -539,15 +540,15 @@ bool __stdcall game_engine_apply_statistics_update(void *state, long mask, void 
 							player_index = data_datum_index(g_player_records, i);
 						if (player_index != NONE)
 						{
-							byte *player = NULL;
+							s_player_datum *player = NULL;
 							long index = player_index & 0xffff;
 							if (index < g_player_records->high_water_index)
 							{
 								byte *entry = g_player_records->data + index * g_player_records->size;
 								if (*(short *)entry && *(short *)entry == player_index >> 16)
-									player = entry;
+									player = (s_player_datum *)entry;
 							}
-							if (player && *(short *)(player + 0x28) != NONE)
+							if (player && player->user_index != NONE)
 							{
 								do
 								{
@@ -689,9 +690,6 @@ real game_get_allegiance_modifier(short kind, short team)
 	return game_lookup_difficulty_modifier(difficulty, (short)kind);
 }
 
-void player_betrayal_record_assist(long player_index);
-void game_engine_record_betrayer(long player_index, long spectated_player_index);
-
 struct s_counted_player
 {
 	byte field_0[0x28];
@@ -723,9 +721,6 @@ void game_engine_record_betrayal_assist(long victim_index, long player_index, s_
 	}
 }
 
-struct s_statborg;
-void game_results_set_statistic(long index, long team, long counter, long value);
-
 struct s_request_screen_bounds
 {
 	short top, left, bottom, right;
@@ -736,10 +731,6 @@ void player_hint_build_quad(s_request_screen_bounds const *bounds, point2f *poin
 struct s_bitmap_data;
 struct D3DTexture;
 struct s_widget_quad;
-struct s_float_rect;
-D3DTexture *bitmap_predict_texture(s_bitmap_data *bitmap);
-void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect const *coordinates,
-	long bitmap_index, long sequence, long color);
 
 // The local player's HUD style selects the panel textures. An unset color or bitmap allows
 // text alone. If a configured texture is unavailable, the caller skips the text too.
@@ -886,26 +877,8 @@ void game_engine_add_team_statistic(long team, s_statborg *statistics, long fiel
 #include "real_math_types.h"
 #include "render_view_records.h"
 #include <wchar.h>
-struct s_new_hud_visibility_view;
-extern s_new_hud_visibility_view *g_new_hud_state;
-struct s_player_request_globals;
-extern s_player_request_globals *g_player_request_globals;
-struct s_default_color_view;
-extern s_default_color_view *g_color_argb_black;
 #include "interface_draw_inputs.h"
 extern long g_render_player_view_count;
-void hud_get_message_text(long string_handle, word *buffer);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-void parse_text_substitutions(word *string, long maximum_length);
-bool game_engine_has_betrayal_prompt(long player_index, long *spectated_player_index);
-bool player_can_boot_betrayer(long player_index);
-bool new_hud_is_alternate_style(long local_player_index);
-void text_set_style(long font, long style, long justification, dword flags, color4f const *color, color4f const *field_24);
-void text_set_color(color4f const *color);
-void text_measure_string(word const *text, short_rectangle2d const *bounds, short_rectangle2d *a, short_rectangle2d *b, real scale);
-long player_hint_get_string_id(long index);
-struct s_player_hint_definition;
-s_player_hint_definition *player_hint_get_definition(long index);
 class c_text_string
 {
 public:

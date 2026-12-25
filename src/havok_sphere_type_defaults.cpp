@@ -2,6 +2,7 @@
 // The sphere type callback constructs a description in the caller's storage.
 // The radius starts at the default for convex shapes.
 #include <new>
+#include "havok_sphere_type_defaults.h"
 
 struct s_havok_shape_description
 {

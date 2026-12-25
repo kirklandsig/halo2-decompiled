@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
+#include "color_conversion.h"
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define MIN(a, b) ((a) > (b) ? (b) : (a))

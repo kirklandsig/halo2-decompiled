@@ -4,17 +4,13 @@
 #include "render_state_cache.h"
 #include "frame_storage.h"
 #include <xtl.h>
+#include "fog_sheets.h"
+#include "fullscreen_passes.h"
 
 typedef bool (__stdcall *t_34770_begin)(long);
 typedef bool (__stdcall *t_34770_vertex)(long, real const *, real const *, real *, long);
 typedef void (__stdcall *t_34770_end)(long);
 void screen_quad_draw(t_34770_begin begin, real const *bounds, t_34770_vertex vertex, t_34770_end end, long user);
-bool __stdcall fog_sheets_blend_begin(void *context);
-bool __stdcall fog_sheets_blend_vertex(long mode, real const *bounds, real const *t, real *out, long unused);
-bool __stdcall fog_sheets_depth_begin(void *context);
-bool __stdcall fog_sheets_depth_vertex(long mode, real const *bounds, real const *t, real *out, long unused);
-bool __stdcall fog_sheets_composite_begin(void *context);
-bool __stdcall fog_sheets_composite_vertex(long mode, real const *bounds, real const *t, real *out, long unused);
 extern byte g_fog_sheets_blend_requested, g_fog_sheets_draw_to_screen;
 
 // Draws the drifting fog sheets if the view has any. With first, they are blended anew and cut off by the

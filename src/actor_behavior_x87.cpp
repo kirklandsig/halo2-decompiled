@@ -9,6 +9,7 @@
 #include "slot_owner.h"
 #include "slot_handler.h"
 #include "actor_behavior.h"
+#include "command_scripts.h"
 
 /* The level of the actor's behavior stack that runs the given type, or NONE. Kept out of line to match the
    original's code. */
@@ -36,9 +37,6 @@ short actor_behavior_find_level(long actor_index, short type)
 
 void __stdcall actor_behavior_command_script_stop(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_command_script_choose(long actor_index, short level, long active);
-void command_script_suspend(long index, long actor_index);
-
-short command_script_step_behavior(long actor_index, long unknown, long cs_index, short *result);
 
 /* Goes on with the behavior that the script started one level down, as long as that one runs. After that the
    script takes its next step, which may give a new behavior; 2, the idle one, means that the script waits or
@@ -81,7 +79,7 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 		else if (*(short const volatile *)&result != 2)
 			state->child_active = true;
 	}
-	if (result != 0 && *(long *)actor->perception_index != NONE)
+	if (result != 0 && actor->perception_index != NONE)
 	{
 		actor->swarm_order_type = 7;
 		actor->swarm_target_index = NONE;

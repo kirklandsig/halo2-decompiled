@@ -3,21 +3,24 @@
    cover, and the check whether the target can be reached from there. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "ai_actor.h"
 #include "props.h"
 #include "actor_shared_records.h"
 #include "firing_position_ownership.h"
 #include "actor_firing_position_selection.h"
+#include "character_tag_accessors.h"
+#include "actor_behavior_take_cover.h"
+#include "actor_movement_goals.h"
+#include "actor_threat_assessment.h"
+#include "vocalization_selection.h"
+#include "actor_unit_management.h"
+#include "actor_props.h"
+#include "ai.h"
 
 struct s_actor_cover_pose;
-struct s_actor_cover_marker;
-void *actor_get_character_crouch_settings(long actor_index);
-bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f const *target_position, s_object_marker *markers, short *marker_indices);
-bool actor_set_cover_pose_goal(s_actor_cover_pose const *candidate, long actor_index, s_reference reference, s_actor_cover_marker const *markers,
-    bool alternate, s_path_node_position *pose_point_out, vector3f *facing_out, signed char *pose_type_out, bool *available_out);
 /* The two outputs carry the bit patterns of real distances. */
 bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long *maximum_range);
-void prop_mark_unreachable(long prop_index, long actor_index, bool is_unreachable);
 
 // Tries a cover pose when available, otherwise adopts the position directly. If a pose fits but has
 // no path, the candidate is discarded. Only an empty search after the actor has reached a firing
@@ -40,7 +43,7 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
     bool result = true;
     s_object_marker cover_markers[32];
     short marker_indices[32];
-    if (!*(bool *)((byte *)actor + 0x3c) && actor->has_reached_firing_position)
+    if (!actor->is_awaiting_squad && actor->has_reached_firing_position)
         has_cover_markers = actor_collect_object_cover_positions(actor_index, &target_state->position, cover_markers, marker_indices);
     s_prop_search search;
     memset(&search, 0, sizeof(search));

@@ -9,18 +9,19 @@
 #include "bit_vector.h"
 #include "data_iterator.h"
 #include <math.h>
+#include "sound_looping_paths.h"
+#include "sound_portal_paths.h"
+#include "structure_cluster_portals.h"
+#include "hs_game_evaluators.h"
+#include "cutscene_state.h"
+#include "object_looping_sound_playback.h"
+#include "sound_portal_angles.h"
+#include "sound_play_requests.h"
 
 struct s_portal_path_bsp;
 struct s_structure_bsp_planes_view;
-struct s_bsp3d_disk;
-void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long cluster, point3f const *point,
-	real range, long *indices, long *gains, long *portals, long *clusters, long *count);
-real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point);
 #include "sound_mixbins.h"
 extern real g_weather_fade_current;
-extern long g_weather_stopped;
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
 
 /* A background sound of the level. tag is its loop, detail_tag a second loop for a listener who is inside
    its clusters. Bit 0 of flags: the gains inside, portal and outside are set, else all three are 1. Bits 1
@@ -111,8 +112,6 @@ struct s_loop_path_override
 	real suppression;
 	real gain;
 };
-
-long looping_sound_new_attached(long tag_index, long object_index, short marker_index, long value);
 
 struct s_loop_path_choices
 {
@@ -496,9 +495,6 @@ struct s_sound_portal_angles
 	real horizontal_scale;
 	real vertical_scale;
 };
-void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_sound_portal_bsp const *bsp, long portal_index, point3f const *point, real radius, bool reverse, s_sound_portal_angles *angles);
-void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
-	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count);
 
 /* An environment the listener is in or near. index is its tag, and transition_time the seconds in which it
    fades in or out. */
@@ -509,8 +505,6 @@ struct s_sound_environment
 	long index;
 	s_sound_portal_angles angles;
 };
-void sound_environments_update(s_sound_environment const *requests);
-long sound_play_request(s_sound_request const *request, long tag_index);
 
 /* The radius limits the path distance from another cluster. The fade defaults to two seconds when
    the absolute value of transition_time is below 0.0001 seconds. */

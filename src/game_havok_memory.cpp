@@ -5,13 +5,9 @@
 
 #include "base_definitions.h"
 #include "game_havok_memory.h"
+#include "havok_memory_pools.h"
 
-extern long g_havok_memory_phase;
-extern c_havok_abstract_allocator *g_havok_startup_pool;
-extern c_havok_abstract_allocator *g_havok_runtime_pool;
 extern c_havok_fixed_memory *g_havok_scratch_pool;
-
-c_havok_abstract_allocator *havok_physical_pool_get(void);
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 

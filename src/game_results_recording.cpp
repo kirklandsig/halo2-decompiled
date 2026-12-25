@@ -8,6 +8,8 @@
 #include "input_record.h"
 #include <string.h>
 #include <time.h>
+#include "game_results_recording.h"
+#include "game_results_record_and_updates.h"
 
 /* an event of the results (s_result_event) as plain words, for copying */
 struct s_game_results_event_words
@@ -181,9 +183,6 @@ struct s_result_event
 	long code;
 	long time;
 };
-
-long game_results_category_from_damage_type(byte code);
-bool player_get_body_position(long player_index, point3f *position);
 
 // Records a kill: the killer, the victim, where both were, the damage category and the time. Nothing is
 // recorded when one of them has no body.

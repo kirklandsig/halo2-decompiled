@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "structure_cluster_lookup.h"
 
 struct s_structure_leaf_view
 {

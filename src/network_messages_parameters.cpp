@@ -7,6 +7,7 @@
 #include "bitstream_vectors.h"
 #include "network_message_types.h"
 #include <string.h>
+#include "network_session_codecs.h"
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 

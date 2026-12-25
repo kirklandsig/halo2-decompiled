@@ -5,10 +5,10 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "simulation_view_records.h"
-
-extern bool g_main_map_restart_in_progress;
-void game_results_finish_incomplete(void);
-void __stdcall simulation_world_dispose(c_simulation_world_state *world);
+#include "simulation_map_dispose.h"
+#include "player_lifecycle.h"
+#include "game_results_record_and_updates.h"
+#include "simulation_world_and_updates.h"
 
 // A map restart keeps the watcher, world and results intact. Otherwise the watcher disconnects from
 // the network observer, session and world before the world is disposed of and incomplete results are closed.

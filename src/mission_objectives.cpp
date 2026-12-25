@@ -4,10 +4,9 @@
 
 #include "base_definitions.h"
 #include "mission_objectives.h"
+#include "game_state_memory.h"
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
-
-void *game_state_reserve_block(char const *name, char const *type, long size);
 
 /* The script handlers in hs_game_evaluators.cpp reset and complete objectives in this array. */
 extern long *g_mission_objective_states;

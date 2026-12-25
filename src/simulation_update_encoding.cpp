@@ -6,6 +6,10 @@
 #include "base_definitions.h"
 #include <math.h>
 #include "network_message_types.h"
+#include "simulation_update_encoding.h"
+#include "network_session_codecs.h"
+#include "player_lifecycle.h"
+#include "simulation_position_encoding.h"
 
 /* These action fields lose precision in transit, so the comparison allows for rounding. */
 struct s_simulation_quantized_state
@@ -61,9 +65,6 @@ bool player_action_copy_if_close(s_player_action *new_action, s_player_action *a
 #include "simulation_view_records.h"
 #include "bitstream.h"
 #include <string.h>
-
-byte player_properties_decode(s_bitstream *stream, void *destination);
-void player_properties_encode(s_bitstream *stream, const void *source);
 
 // Every update identifies the player by slot and key. A swap (type 1) identifies both players.
 // Types 3 and 4 carry properties. Type 3 also identifies the machine and controllers for a player
@@ -170,8 +171,6 @@ struct s_action_codec_view
  real secondary_aim_strength;
  byte unknown58[4];
 };
-void player_action_initialize(s_player_action *action);
-bool player_action_input_has_valid_values(const s_player_action *action);
 
 /* Codes from 0 to maximum are spaced evenly from low to high. Larger codes also decode to high. */
 static __forceinline real action_decode_real(long value, long maximum, real low, real high)
@@ -338,8 +337,6 @@ struct s_simulation_machine_list
  dword mask;
  byte addresses[16][6];
 };
-void simulation_write_machines(s_bitstream *stream, const s_simulation_machine_list *machines);
-bool simulation_read_machines(s_bitstream *stream, s_simulation_machine_list *machines);
 
 /* In the tick buffer, the tick number starts at 0 and the player mask at 8 precedes 16 action slots.
    Machine changes start at 0xdd0 and player updates at 0xe38. The save callback flag at 0x403c tells

@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "window_channels.h"
+#include "record_pool.h"
 
 // Checks whether the focused widget takes the user's input. A widget for all users has every bit set.
 // @retail 0x235276

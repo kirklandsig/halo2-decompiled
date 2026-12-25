@@ -8,26 +8,23 @@
 #include "screen_widgets.h"
 #include "timing_counters_and_fixups.h"
 #include "window_channels.h"
+#include "voice_message_record_screen.h"
+#include "window_manager.h"
+#include "network_voice_mail.h"
+#include "record_pool.h"
 
 /* The interface clock counts milliseconds. */
 #define user_interface_time() ((dword)g_window_manager.m20)
-
-long ui_definition_get_screen_tag(long screen_id);
 
 /* The voice mail of a controller port. voice_record_voice_mail takes the longest time in milliseconds, the
    size of the buffer, the buffer, and where to report the size and the time that were recorded. */
 void voice_set_port_mode(long port, long mode);
 long voice_get_port_mode(long port);
-bool __stdcall voice_mail_is_active(long port);
 void voice_record_voice_mail(long port, dword maximum_time, dword buffer_size, byte *buffer, dword *size, dword *duration);
 void voice_do_work(void);
 void voice_mail_stop_if_present(long port);
 void voice_play_voice_mail(long port, const long *data, long size);
 void voice_mail_stop(long port);
-
-timing_counter *timing_counter_start(timing_counter *c);
-__int64 timing_counter_resume(timing_counter *c);
-__int64 timing_counter_stop(timing_counter *c);
 
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 
@@ -139,8 +136,6 @@ public:
 	/* Each flag tracks a recording to stop if the screen is destroyed. */
 	bool recording[4];
 };
-
-c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *parameters);
 
 // @retail 0x2c8f36
 c_voice_message_record_button::c_voice_message_record_button(short valuef8, word user_flags) :

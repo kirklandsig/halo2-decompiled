@@ -5,14 +5,15 @@
 #include "globals.h"
 #include "timed_effect.h"
 #include <string.h>
+#include "cutscene_begin_end.h"
+#include "object_default_placement.h"
+#include "cutscene_state.h"
+#include "camera_lifecycle.h"
+#include "hs_game_evaluators.h"
+#include "projectile_cleanup.h"
 
 struct s_object_list;
 struct s_cutscene_globals;
-struct s_unknown_78;
-extern s_object_list *g_object_globals;
-extern s_cutscene_globals *g_cutscene_globals;
-extern s_unknown_78 *g_camera_scripting_globals;
-extern byte g_cutscene_object_shadows_enabled;
 byte *g_bloom_settings;
 
 /* These flags control the final pose and sound curves during a cutscene. */
@@ -60,8 +61,6 @@ void cutscene_end(void)
 	memset((byte *)g_camera_scripting_globals + 4, 0, 4 * sizeof(long));
 	g_cutscene_object_shadows_enabled = false;
 }
-
-void projectile_delete_all(void);
 
 // Disables player control and AI vocalizations, starts fading in the letterbox and deletes all projectiles.
 // Bloom uses its cutscene fades. Objects cast no shadows until a script asks for them.

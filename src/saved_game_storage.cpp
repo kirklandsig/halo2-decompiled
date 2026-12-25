@@ -9,13 +9,12 @@
 #include "saved_game_file_tasks.h"
 #include <string.h>
 #include <xtl.h>
+#include "saved_game_directory_scan.h"
+#include "saved_game_file_writes.h"
+#include "string_append.h"
+#include "file_search.h"
 
-struct s_saved_game_directory_list;
-void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list *list);
-bool saved_game_file_write_async(long file_index, wchar_t const *display_name, void *buffer, dword size, s_saved_game_file_task *task);
 void sound_system_update_while_waiting(void);
-bool file_ref_exists(s_file_path_record *file);
-char *string_append_suffix(char *string, const char *suffix);
 
 s_saved_game_storage_globals g_saved_game_storage_globals;
 

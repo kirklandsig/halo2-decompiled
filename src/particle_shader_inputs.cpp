@@ -2,6 +2,8 @@
 
 #include "base_definitions.h"
 #include "effects.h"
+#include "particle_shader_inputs.h"
+#include "record_pool.h"
 
 // @flags /O2 /arch:SSE /Gr /GL-
 

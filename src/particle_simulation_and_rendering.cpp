@@ -20,9 +20,29 @@
 #include <xtl.h>
 #include "particle_properties.h"
 
-struct s_bsp3d;
-extern s_bsp3d *g_structure_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
+#include "particle_simulation_and_rendering.h"
+#include "structure_location.h"
+#include "structure_cluster_portals.h"
+#include "particle_locations.h"
+#include "particle_location_emission.h"
+#include "particle_property_inputs.h"
+#include "effect_instances.h"
+#include "color_conversion.h"
+#include "color_packing.h"
+#include "record_pool.h"
+#include "resource_requests.h"
+#include "render_device.h"
+#include "render_lights_shadows_sky.h"
+#include "particle_spawning.h"
+#include "vector_basis_and_quaternion.h"
+#include "swarm_creature_steering.h"
+#include "render_light_setup.h"
+#include "vector_angle_and_perpendicular.h"
+#include "object_render_cache.h"
+#include "frustum_set.h"
+#include "frustum_sphere_test.h"
+#include "cluster_in_sky.h"
+#include "camera_modes.h"
 
 struct s_particle_bsp_leaf
 {
@@ -36,23 +56,10 @@ struct s_particle_bsp_view
 	s_particle_bsp_leaf *leaves;
 };
 
-void __stdcall particle_location_delete(long particle_location_index);
-long particle_location_create(void); /* src/particle_locations.cpp */
-void particle_system_link_location(s_particle_location_datum *particle_location, long *first_index, long *last_index);
-long particle_location_count_particles(s_particle_location_datum *particle_location);
-void particle_location_update_emitters(s_particle_location_datum *particle_location, bool field_b4, real unknown, s_particle_system_datum *particle_system, real *values, transform4x3f const *matrix);
-real particle_get_property_input(long index, void *a, void *b, void const *c);
-bool effect_has_free_event_slot(long effect_index);
-void effect_add_event_slot(long effect_index, long unknown0, long unknown4);
-color3f *unpack_color3f(dword pixel, color3f *color);
-dword __cdecl pack_color3f(const color3f *color);
-
 /* the game tick at which the system pool was found full, noted at most once a minute */
 long g_particle_pool_exhausted_time = -1000;
-void effect_remove_event_slot(long effect_index, long value);
 void particle_system_clear_locations(s_particle_system_datum *particle_system);
 bool particle_system_advance_tree(s_particle_system_datum *particle_system, real dt);
-void effect_remove_particle_system(long effect_index, long particle_system_index);
 
 /* what the render queue sorts a draw by */
 struct s_particle_sort_record
@@ -113,9 +120,6 @@ bool __stdcall particle_fill_sort_record(long tag_index, long unused, long first
 	out->geometry_key = NONE;
 	return true;
 }
-
-bool cluster_contains_fog(long cluster_index, long value);
-void fog_set_vertex_constants(bool enabled);
 
 // The pragmas around the function match the original's code.
 #pragma optimize("p", on)
@@ -499,10 +503,6 @@ struct s_particle_emitter_appearance
 	dword mask;
 };
 
-struct s_particle_frame;
-void particle_get_draw_transform(matrix3x3 *rotation, s_particle_frame const *frame, point3f *position, matrix3x3 const **rotation_result, point3f const **position_result, bool field_b4);
-void particle_evaluate_color_property(s_particle_property const *property, real const *values, color3f *color);
-real sky_get_scale(void);
 typedef void (__stdcall *t_particle_draw_callback)(s_particle_motion_view *, s_particle_value_cache *, point3f const *, vector3f const *, real, color4f const *, void *);
 
 // Calls the callback for each particle at a location, with its position and velocity in the world, its scale
@@ -597,9 +597,6 @@ void s_particle_value_cache::particle_inputs_ensure(dword mask)
 }
 
 struct s_particle_location_emitters;
-struct s_particle_spawn_inputs;
-void particle_location_emit_particle(s_particle_location_emitters *location, s_particle_spawn_inputs *values, s_particle_system_datum *system,
-	point3f const *position, vector3f const *velocity);
 
 PRIVATE inline real particle_spawn_clamp_component(real const &value, real minimum, real maximum)
 {
@@ -809,10 +806,6 @@ void s_particle_system_datum::particle_system_set_tint(dword color_a, dword colo
 		this->color = pack_color3f(&color);
 }
 
-extern vector3f *g_real_math_down3d;
-extern vector3f *g_real_math_backward3d;
-real vector3f_normalize_get_length(vector3f *vector);
-vector3f *vector3f_get_any_perpendicular(vector3f const *vector, vector3f *out);
 long particle_system_count_particles(s_particle_system_datum *system);
 
 class c_particle_location_updater : public s_effect_particle_system_definition
@@ -931,15 +924,8 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 #include <math.h>
 struct c_entry_list;
 
-extern dword g_render_frame_number;
-
 struct s_frustum_set_view;
 struct s_sphere_frustum;
-struct s_distance_fade;
-bool frustum_set_test_sphere(s_frustum_set_view const *, long, point3f const *, real, bool *);
-long frustum_classify_sphere(s_sphere_frustum const *, point3f const *, real);
-real particle_get_distance_fade(s_distance_fade const *, real);
-bool cluster_is_in_current_sky(long cluster_index);
 typedef void (__stdcall *t_1e4e0_callback)(void *);
 bool transparent_queue_add_callback(long, point3f const *, t_1e4e0_callback, void const *);
 struct s_sort_record;
@@ -1070,9 +1056,6 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
         child_index = child->next_index;
     }
 }
-
-long camera_get_view_type(long index);
-bool effect_is_on_user_unit(long effect_index, long value);
 
 // Selects the viewer's first person weapon systems for view_pass and other systems for the world pass.
 // While zoomed, draws_when_zoomed decides whether both calls queue the weapon systems or neither does.

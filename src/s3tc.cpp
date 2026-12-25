@@ -4,8 +4,7 @@
 #include "base_definitions.h"
 #include <string.h>
 #include "timing_counters_and_fixups.h"
-
-void s3tc_expand_rgb565(const word *rgb, S3TC_COLOR *out);
+#include "s3tc.h"
 
 /* DXT1 stores two RGB565 endpoints and a two-bit palette index for each pixel. */
 struct S3TCBlockRGB

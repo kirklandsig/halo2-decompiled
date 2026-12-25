@@ -55,4 +55,105 @@ extern s_voice_effects *g_sound_effects_image;
 extern c_voice_xhv g_voice_xhv;
 extern XHV_PROCESSING_MODE g_voice_processing_mode_table[4];
 
+void __fastcall voice_xhv_reset_masks(c_voice_xhv *xhv);
+
+/* Gives every port its first mode: voice mail (3) when only voice mail is used, otherwise chat (2). */
+void __fastcall voice_xhv_reset_port_modes(c_voice_xhv *xhv);
+
+/* Creates the voice engine, enables its processing modes and registers the four local ports. Once the
+   runtime parameters are available, even a failed creation returns true. */
+bool __fastcall voice_xhv_create(c_voice_xhv *xhv);
+
+/* Unregisters local and remote talkers before releasing the engine. */
+void __fastcall voice_xhv_dispose(c_voice_xhv *xhv);
+
+long __fastcall voice_get_port_mode(long port);
+
+/* Sets a controller's voice output: 0 headset or speakers as available, 1 speakers, 2 headset, 3 off. */
+void __fastcall voice_set_port_state(long controller_index, long voice_through_tv);
+
+bool __fastcall voice_is_enabled(void);
+
+/* Tells if data begins with the header of a sound file ('RIFF', 'WAVE', 'fmt '). */
+bool __fastcall voice_data_is_wave(const long *data, long size);
+
+void __fastcall voice_mail_stop(long port);
+
+/* Switches a port between off (0), chat (2) and voice mail (3). */
+void __fastcall voice_set_port_mode(long port, long mode);
+
+/* Applies one of the voice masks, none (0) or anonymous (1), to a controller's port. */
+void __fastcall voice_apply_player_voice_mask(long voice_mask, long controller_index);
+
+/* Tests whether the session player indexed by port has muted the player indexed by bit. */
+bool __fastcall voice_test_mute_mask(long port, long bit);
+
+/* Gets the membership of the voice session, or NULL without one. */
+void *__fastcall voice_get_membership(void);
+
+bool __fastcall voice_port_flag1(long port);
+
+/* Tells if a player can talk and does not have voice turned off. */
+bool __fastcall voice_port_flag0_only(long port);
+
+/* Creates the voice engine if it does not exist: always for the full voice chat, and for voice mail only
+   while the state in the game options is 1. */
+void __fastcall voice_start_engine(void);
+
+void __fastcall voice_stop_engine(void);
+
+/* In voice mail mode the online menu allocates its own pool and calls voice_start_engine if the allocation
+   succeeds. */
+void __fastcall voice_initialize_menu_pool(void);
+
+/* Stops the voice mail engine before returning the menu pool to its memory source. */
+void __fastcall voice_dispose_menu_pool(void);
+
+/* Tells if the user of a controller can talk: a headset is plugged in, voice is not off and the online
+   account allows it. */
+bool __fastcall voice_port_can_talk(long port);
+
+/* Skips playback when voice is off. Selecting speakers or being unable to talk bypasses the headset
+   requirement for voice mail. */
+void __fastcall voice_play_voice_mail(long port, const long *data, long size);
+
+/* Gets the mask of the session players that play on this machine. */
+dword __fastcall voice_get_local_player_mask(void);
+
+/* Finds the session player who uses a controller of this machine, or NONE. */
+long __fastcall voice_find_player(long unknown14);
+
+/* Gets the voice state of a controller's player that is published to the session: the mask of the players
+   muted in the low word, the flags of voice_get_port_flags in the high word. */
+dword __fastcall voice_get_player_flags(long unknown14);
+
+/* Tells if voice waits to be sent to a member, while voice is enabled. */
+bool __fastcall voice_player_has_channel(long player);
+
+/* Tells if this machine has to send voice to a member directly. */
+bool __fastcall voice_member_is_route_target(long member);
+
+/* Gets the bytes needed to send a member the voice that waits for it, while voice is enabled. */
+long __fastcall voice_player_get_bandwidth(long player);
+
+/* Tells if a session player is talking: the port of a local player has given voice in this frame, or the
+   engine is playing the voice of a remote one. */
+bool __fastcall voice_player_is_speaking(long player);
+
+/* Checks whether the running simulation has a confirmed record for this player. */
+bool __fastcall voice_player_is_in_world(long player_index);
+
+/* Gets the record of a player that is in the world of a running game, or NULL. */
+byte *__fastcall voice_get_world_player(long player_index);
+
+/* Voice treats a player in the world as alive if they have a unit or no previous unit. After death, the
+   previous unit keeps the player in live chat for up to one second. */
+bool __fastcall voice_player_is_alive(long player_index);
+
+/* Tells if a local and a remote player are on the same side, or the game has no sides. */
+bool __fastcall voice_players_on_same_side(long player, long other);
+
+/* Writes the waiting voice data for a member into a buffer while voice is enabled, and returns its size. */
+long __stdcall voice_write_packet(long player, byte *output, long capacity);
+
 #endif

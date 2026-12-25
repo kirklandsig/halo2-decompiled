@@ -8,6 +8,7 @@
 #include "globals.h"
 #include "object_interpolated_values_setup.h"
 #include "object_script_values.h"
+#include "object_value_fades.h"
 
 inline s_scripted_object *scripted_object_get(long object_index)
 {

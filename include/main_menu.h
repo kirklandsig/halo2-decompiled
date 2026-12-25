@@ -16,4 +16,12 @@ struct s_main_menu_selection
 };
 typedef char assert_main_menu_selection_size[(sizeof(s_main_menu_selection) == 0x10) ? 1 : -1];
 
+class c_ui_screen;
+struct s_screen_parameters;
+
+/* The window manager shows this notice once before Press Start when online play is required. */
+c_ui_screen *__stdcall legalese_open(s_screen_parameters *parameters);
+
+c_ui_screen *__stdcall main_menu_open(s_screen_parameters *parameters);
+
 #endif

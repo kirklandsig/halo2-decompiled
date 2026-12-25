@@ -4,6 +4,7 @@
    as the player looks up and down. */
 
 #include "projection_storage.h"
+#include "unit_record.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "vector_angles.h"
@@ -11,8 +12,18 @@
 #include "data_array.h"
 #include "object_markers.h"
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
+#include "unit_cameras.h"
+#include "object_queries.h"
+#include "unit_eye_position.h"
+#include "vector_angle_and_perpendicular.h"
+#include "simulation_entity_create.h"
+#include "matrix4x3.h"
+#include "camera_observer_motion.h"
+#include "view_limits.h"
+#include "vocalization_selection.h"
+#include "unit_object_type.h"
+#include "player_control_view.h"
+#include "local_player_lookup.h"
 
 /* A unit as its cameras see it. forward is the direction it aims in. */
 struct s_camera_unit_view
@@ -97,16 +108,6 @@ void *camera_get_active(long unit_index)
 	}
 	return camera;
 }
-
-void unit_get_eye_position(long unit_index, point3f *position);
-
-vector3f *vector3f_get_up_for_forward(vector3f const *vector, vector3f *out);
-void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-point3f *object_get_world_position(long object_index, point3f *result);
-void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
-struct s_observer_command;
-void camera_command_make_valid(s_observer_command *command);
-extern real g_camera_default_fov;
 
 /* Bit 0 of flags tells the observer to set a view. The timer gives the transition time in seconds.
    When constrained_changed is set, constrained_timer sets the offset transition time.
@@ -270,9 +271,6 @@ struct s_camera_track_definition
 	s_camera_track_key *keys;
 };
 
-void point3d_interpolate_cubic(point3f *out, point3f const *p0, point3f const *p1, point3f const *p2,
-	point3f const *p3, real start, real step, real time);
-
 /* Rotates the forward vector (1, 0, 0) by the key's unit quaternion. */
 PRIVATE __forceinline void camera_key_get_forward(quaternionf q, vector3f *out)
 {
@@ -341,7 +339,7 @@ void camera_track_sample(s_camera_track_list const *camera, real time, point3f *
 	s_view_path_tag *reference = camera_track_get_reference(camera, alternate ? 1 : 0);
 	long tag_index;
 	if (!reference || (tag_index = reference->index) == NONE)
-		tag_index = (*(s_view_path_tag **)((byte *)g_globals_tag + 0xec))->index;
+		tag_index = (g_globals_tag->camera_tracks)->index;
 	s_camera_track_definition *definition = (s_camera_track_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 	if (definition && camera_track_get_key_count(definition) >= 4 && definition->count >= 4)
 	{
@@ -407,8 +405,6 @@ real camera_track_find_pitch_time(s_camera_track_list const *camera, real angle,
     return interval.time;
 }
 
-bool unit_seat_transform_look_vector(long unit_index, vector3f *vector);
-real player_control_zoomed_view_angle(long player_index);
 real g_camera_first_person_fov_scale = 1.f;
 extern real const g_math_degrees_to_radians, g_camera_first_person_fov_limit;
 
@@ -423,9 +419,6 @@ struct s_camera_player_unit_view
     long unit_index;
     byte unknown30[0x21c - 0x30];
 };
-
-bool local_player_is_active(long local_player_index);
-long player_get_index(long local_player_index);
 
 // The local player index at the start of input selects the view angles. In a first person seat
 // the parent's up axis tilts the view. Changes from the field of view stored in state blend over
@@ -453,7 +446,7 @@ void __stdcall camera_apply_player_look(void *state, void *input, s_observer_com
     if (current_player->unit_index != NONE)
         unit_seat_transform_look_vector(current_player->unit_index, &forward);
     camera_build_first_person_command(unit_index, &forward, (s_camera_unit_command *)command);
-    byte *settings = *(byte **)((byte *)g_globals_tag + 0xf4);
+    byte *settings = g_globals_tag->player_control;
     real_bounds limits = *(real_bounds *)(settings + 0x18);
     *(real *)((byte *)command + 0x1c) = limits.lo;
     *(real *)((byte *)command + 0x20) = limits.hi;
@@ -480,9 +473,9 @@ void camera_get_follow_view(long unit_index, point3f *position, vector3f *forwar
     unit_get_eye_position(unit_index, position);
     *forward = unit->forward;
     bool alternate = false;
-    byte *object = (byte *)object_try_get(unit_index, 3);
+    s_unit_record *object = (s_unit_record *)object_try_get(unit_index, 3);
     if (object)
-        alternate = (bool)((*(dword *)(object + 0x134) >> 17) & 1);
+        alternate = (bool)((object->state_flags >> 17) & 1);
     real vertical = forward->k;
     real clamped = vertical < -1.f ? -1.f : vertical > 1.f ? 1.f : vertical;
     real time = camera_track_find_pitch_time(camera, (real)asin(clamped), alternate);
@@ -514,7 +507,6 @@ struct s_player_control_camera
     void *camera;
     point3f position;
 };
-void player_control_get_camera(long player_index, s_player_control_camera *camera);
 
 /* The following camera remembers the previous unit, seat and track choice. It adds the accumulated
    yaw and pitch to the player's view angles while camera input is active. */
@@ -565,8 +557,8 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
     values->seat_index = camera.seat_index;
     if (camera.camera)
     {
-        byte *unit = (byte *)((s_camera_object_header_view *)g_object_headers->data)[camera.unit_index & 0xffff].object;
-        bool constrained = (*(dword *)(unit + 0x148) & 1) || (*(dword *)(unit + 0x148) & 2);
+        s_unit_record *unit = (s_unit_record *)((s_camera_object_header_view *)g_object_headers->data)[camera.unit_index & 0xffff].object;
+        bool constrained = (unit->input_button_bits & 1) || (unit->input_button_bits & 2);
         if (constrained != values->constrained)
         {
             command->constrained_changed = true;
@@ -574,9 +566,9 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
             values->constrained = constrained;
         }
         bool alternate = false;
-        byte *object = (byte *)object_try_get(camera.unit_index, 3);
+        s_unit_record *object = (s_unit_record *)object_try_get(camera.unit_index, 3);
         if (object)
-            alternate = (bool)((*(dword *)(object + 0x134) >> 17) & 1);
+            alternate = (bool)((object->state_flags >> 17) & 1);
         if (alternate != values->alternate)
         {
             command->timer = 0.5f > command->timer ? 0.5f : command->timer;

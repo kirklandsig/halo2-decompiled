@@ -5,6 +5,8 @@
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_object_iterators.h"
+#include "actor_behavior_group_pause.h"
+#include "actor_behavior_x87.h"
 
 /* The state of the behavior: the ticks since it started. */
 struct s_slot_70_state
@@ -16,8 +18,6 @@ struct s_slot_70_state
 
 short g_actor_behavior_group_pause_continue = -2;
 short g_actor_behavior_group_pause_abort = -3;
-
-short actor_behavior_find_level(long owner_index, short type);
 
 short __stdcall actor_behavior_group_pause_priority(long actor_index);
 short __stdcall actor_behavior_group_pause_evaluate(long actor_index, s_slot *slot, bool active);

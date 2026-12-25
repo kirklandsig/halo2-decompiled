@@ -7,11 +7,12 @@
 #include "globals.h"
 #include "sound_sources.h"
 #include <string.h>
+#include "sound_source_callbacks.h"
+#include "object_surface_lighting.h"
+#include "object_queries.h"
 
 #define FALSE 0
 #define TRUE 1
-
-void unit_animation_clear_sound_trigger(long object_index, long value);
 
 // Clears a sound that stopped from the animation state of the unit that made it.
 // @retail 0x18c8c0

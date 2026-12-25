@@ -2,10 +2,9 @@
 // Havok (third-party physics library): the type descriptor of the box shape, and the shape's access to it.
 #include "descriptor_callbacks.h"
 #include "box_shape.h"
+#include "havok_rounded_shape_types.h"
 
 extern descriptor_callback const g_havok_box_shape_callback_table[6];
-struct s_havok_rounded_shape_type;
-extern s_havok_rounded_shape_type g_havok_rounded_shape_type;
 
 struct s_havok_box_shape_type
 {

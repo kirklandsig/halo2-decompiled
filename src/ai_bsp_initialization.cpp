@@ -3,9 +3,18 @@
    start of its pathfinding bindings and flocks. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "slot_handler.h"
 #include "globals.h"
 #include "squads.h"
+#include "ai_bsp_initialization.h"
+#include "squad_management.h"
+#include "actors_sse.h"
+#include "actor_unit_management.h"
+#include "actor_state_and_controls.h"
+#include "ai_assault_and_references.h"
+#include "vocalization_selection.h"
+#include "scenario_flocks.h"
 
 /* Flag 0x80 marks an active squad. */
 struct s_ai_bsp_squad_view
@@ -18,18 +27,6 @@ struct s_ai_bsp_squad_view
  short bsp_index;
  byte field_80[0x98 - 0x80];
 };
-bool squad_can_activate(long squad_index);
-bool actor_update_bsp_locations(long actor_index);
-void squad_remove_actor(long actor_index, bool keep_count);
-void actor_release_position_claims(long actor_index, bool conditional);
-void squad_suspend_members(long squad_index);
-bool actor_can_activate(long actor_index);
-void actor_remove_from_unassigned_list(long actor_index);
-void squad_add_actor(long actor_index, short squad_index, bool keep_team);
-void path_bind_objects_to_bsp(short bsp_index);
-void path_rebuild_node_bindings();
-void actor_add_to_unassigned_list(long actor_index);
-void flock_create_for_current_bsp();
 
 struct s_ai_bsp_squad_iterator
 {

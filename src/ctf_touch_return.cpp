@@ -3,16 +3,14 @@
    multiplayer game turns the dynamic lights off. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "game_engine_events.h"
 #include "game_engine_markers.h"
-
-extern s_slot_table *g_ctf_objective_table;
-
-void game_results_add_statistic(long a, long c, long b, long delta);
-void game_results_add_medal(long b, long a, long delta);
-void ctf_return_objective_home(long object_index, bool skips_detonation);
-void ctf_warn_action_blocked(long player_index, bool flag);
+#include "game_results_record_and_updates.h"
+#include "game_results_recording.h"
+#include "ctf_assault.h"
+#include "game_engine_event_responses.h"
 
 /* the team that an event names: none for the neutral slot 8 */
 static __forceinline long event_team(short team)
@@ -28,7 +26,7 @@ void c_game_engine_markers::v39(long player_index, long unit_index)
 {
 	s_event_player *player = event_player_get(player_index);
 	long absolute_index = player_index & 0xffff;
-	byte *unit = *(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8);
+	byte *unit = (byte *)OBJECT_DATUM_AT(unit_index);
 	long team = *(short *)(unit + 0x17e);
 	if (team == NONE || team == 8)
 		return;

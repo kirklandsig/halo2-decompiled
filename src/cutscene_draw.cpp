@@ -7,23 +7,18 @@
 #include "render_view_records.h"
 #include "globals.h"
 #include "font_loading.h"
+#include "cutscene_draw.h"
+#include "render_device.h"
+#include "cutscene_state.h"
+#include "display_text.h"
+#include "text_layout.h"
+#include "localized_string_tables.h"
+#include "interface_rectangle.h"
+#include "window_manager.h"
+#include "color_conversion.h"
+#include "x87_round.h"
 
-struct short_rectangle2d;
-void text_draw_string(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
-
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
 struct s_display_text;
-real display_text_get_alpha(s_display_text const *text);
-bool cutscene_subtitles_are_wanted(void);
-void cutscene_letterbox_get_rectangles(short_rectangle2d *screen, short_rectangle2d *top_bar, short_rectangle2d *bottom_bar);
-void text_style_reset(void);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-bool text_string_is_ready(word const *string, long font);
-void text_measure_string(word const *text, short_rectangle2d const *bounds, short_rectangle2d *ink_bounds, short_rectangle2d *end_bounds, real scale);
-void text_set_color(color4f const *color);
-
-long font_table_entry_line_spacing(long font);
 
 // Draws the subtitle, if a player wants it, at the bottom of the area between the letterbox bars, with a
 // black copy of the text behind it as a shadow. The initial bounds stay within x 48 to 592 and y 36 to 444.
@@ -32,7 +27,7 @@ void cutscene_draw_subtitle(void)
 {
 	if (cutscene_subtitles_are_wanted())
 	{
-		byte *scenario = (byte *)g_scenario;
+		s_palette_source_globals *scenario = g_scenario;
 		long line_count = 0;
 		long line_spacing = font_table_entry_line_spacing(9);
 		text_style_reset();
@@ -41,7 +36,7 @@ void cutscene_draw_subtitle(void)
 		g_text_draw_state.style = NONE;
 		g_text_draw_state.justification = 2;
 		g_text_draw_state.flags = 1;
-		if (scenario && *(long *)(scenario + 0x35c) != NONE)
+		if (scenario && scenario->subtitle_strings_index != NONE)
 		{
 			/* The s_display_text record holds the subtitle handle and the seconds left. */
 			byte *subtitle = (byte *)g_cutscene_globals + 0x18;
@@ -61,7 +56,7 @@ void cutscene_draw_subtitle(void)
 			if (string_handle)
 			{
 				text[0] = 0;
-				localized_text_copy(*(long *)(scenario + 0x35c), string_handle, text);
+				localized_text_copy(scenario->subtitle_strings_index, string_handle, text);
 				is_ready = text_string_is_ready(text, g_text_draw_state.font);
 				if (is_ready)
 				{
@@ -79,7 +74,7 @@ void cutscene_draw_subtitle(void)
 				text[0] = 0;
 				color4f color;
 				color.alpha = display_text_get_alpha((s_display_text *)subtitle);
-				localized_text_copy(*(long *)(scenario + 0x35c), string_handle, text);
+				localized_text_copy(scenario->subtitle_strings_index, string_handle, text);
 				short_rectangle2d shadow_bounds;
 				shadow_bounds.left = bounds.left + 1;
 				shadow_bounds.right = bounds.right + 1;
@@ -100,11 +95,6 @@ void cutscene_draw_subtitle(void)
 	}
 }
 
-void interface_rectangle_fill(short_rectangle2d const *bounds, dword color);
-bool window_manager_has_any_screen(void);
-color3f *unpack_color3f(dword pixel, color3f *color);
-void text_set_shadow_color(color4f const *color);
-
 /* A title of the scenario. fade_out_start_time counts in seconds from the moment the title appears; the other
    two times are the lengths of its fades, in seconds. */
 struct s_cutscene_title_definition
@@ -121,7 +111,6 @@ struct s_cutscene_title_definition
 };
 
 #include "slot_handler.h"
-static __forceinline long real_to_long(real value);
 
 // Draws the bars, fading titles and subtitle. A current or pending window screen suppresses the bars.
 // Titles waiting to appear have negative ticks and are transparent.
@@ -147,9 +136,9 @@ void cutscene_draw_overlay(void)
 			short *title_state = (short *)(cutscene + 8 + slot_index * 4);
 			if (title_state[0] != NONE)
 			{
-				byte *scenario = (byte *)g_scenario;
-				s_cutscene_title_definition *title = &(*(s_cutscene_title_definition **)(scenario + 0x1f4))[title_state[0]];
-				long string_list_index = *(long *)(scenario + 0x204);
+				s_palette_source_globals *scenario = g_scenario;
+				s_cutscene_title_definition *title = &(scenario->cutscene_titles)[title_state[0]];
+				long string_list_index = scenario->title_strings_index;
 				if (string_list_index != NONE)
 				{
 					word text[256];

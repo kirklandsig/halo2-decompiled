@@ -4,6 +4,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <wchar.h>
+#include "unicode_string_format.h"
 
 // @flags /O2 /Gr
 

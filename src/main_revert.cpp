@@ -4,8 +4,8 @@
 
 #include "base_definitions.h"
 #include "main_globals.h"
-
-void game_state_restore_last_save(dword restore_flags);
+#include "main_revert.h"
+#include "game_state_memory.h"
 
 // Bit 0 preserves revert sounds and bit 1 preserves cinematic music.
 // If the checkpoint cannot be restored, game_state_restore_last_save requests a map restart.

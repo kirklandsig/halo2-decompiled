@@ -132,4 +132,79 @@ short ai_command_script_count(long ai_index);
 void command_script_approach_object(long object_index, real a, real b, real c);
 void command_script_approach_nearest_player(real a, real b, real c);
 
+/* Kills the units and swarms of the selected actors, silently if flag is set. Their actors are released,
+   except the one that is being updated. */
+void __fastcall ai_kill_selected_actors(long ai_index, bool flag);
+
+/* Spawns the squads an ai index names, or one actor at a starting location, and records what was spawned
+   last: the ai index, or for a starting location its squad. */
+void __fastcall ai_spawn_selection(long ai_index);
+
+/* Moves the actors and vehicles an ai index names into a squad. Unassigned actors that wait to join one of
+   the named squads again wait for the new squad instead. */
+void __fastcall ai_transfer_to_squad(long ai_index, long squad_index);
+
+/* Spawns the squads an ai index names and loads their actors and vehicles into the vehicles of another
+   squad. Does nothing unless squad_ai_index names a squad. */
+void __fastcall ai_spawn_aboard_transports(long ai_index, long squad_ai_index);
+
+/* Starts or stops active camouflage on the units of the selected actors. */
+void __fastcall ai_set_active_camouflage(long ai_index, bool flag);
+
+/* Returns the stored combatant count for a squad or group, counting swarm creatures individually. An actor
+   or starting location returns 1 if the resolved actor is in combat and 0 otherwise. */
+short __fastcall ai_get_combatant_count(long ai_index);
+
+/* Stops the thinking of the actors an ai index names, or starts it again. */
+void __fastcall ai_set_actors_braindead(long ai_index, bool flag);
+
+/* Stops or restarts thinking for actors controlling listed units and their immediate unit children. */
+void __fastcall ai_set_list_braindead(long list_index, bool flag);
+
+/* Gives an order of the scenario to a squad or squad group. An ai index of any type but squad is taken as
+   a group. */
+void __fastcall ai_assign_orders(long ai_index, short index);
+
+/* Gives a unit an actor of the squad's character and puts that actor into the squad. */
+void __fastcall ai_attach_unit_to_squad(long unit_index, long squad_index);
+
+/* Assigns an actor from the squad to each unit in a script object list. */
+void __fastcall ai_attach_list_to_squad(long list_index, long squad_index);
+
+/* Sets the team of the squads an ai index names, of their actors and of the units and swarms of these.
+   Does nothing for an actor or a starting location. */
+void __fastcall ai_set_squad_team(long ai_index, short team);
+
+/* Whether the trigger with a given name holds for the squad or squad group an ai index names. False if
+   there is no such trigger or the index is of another type. */
+bool __fastcall ai_named_trigger_is_true(char const *name, long ai_index);
+
+/* Restores the health and shield of the actors' units, and tops up the grenades of their current type to a
+   random count within the limits of their character. */
+void __fastcall ai_restore_vitality_and_grenades(long ai_index);
+
+/* Makes the first actor an ai index names speak a line, and returns its length in ticks of a thirtieth of
+   a second. */
+short __fastcall ai_play_vocalization(long ai_index, long line_name);
+
+short __fastcall ai_speak_to_player(long ai_index, long line_name);
+
+/* Returns the nearest player unit among references in state 1 or higher, including remembered players. If
+   none qualifies, compares player unit markers to the actor's head. Returns NONE if no unit is found. */
+long __fastcall actor_find_player_to_watch(long actor_index);
+
+/* Creates the flock with the given name if it belongs to the loaded level section. */
+bool __fastcall flock_create_by_name(long name);
+
+/* Returns true if any player unit's bounds center is strictly closer than distance to a selected actor. */
+bool __fastcall ai_has_player_in_range(long ai_index, real distance);
+
+/* Sends the actor of the current command script to the nearest point of the set in the reference. The
+   point in the reference does not matter. */
+void __fastcall command_script_move_to_nearest(long point_reference);
+
+/* Moves the current actor's unit, with everything it is attached to, to a script point and turns it
+   towards another point. */
+void __fastcall command_script_teleport_actor(long point_reference, long facing_point_reference);
+
 #endif

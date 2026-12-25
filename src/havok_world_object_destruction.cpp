@@ -7,8 +7,8 @@
 #include <stddef.h>
 #include "havok_bsp_surface_keys.h"
 #include "observed_query_volume.h"
-
-c_havok_type_descriptor *__cdecl havok_get_base_type_descriptor();
+#include "havok_base_type_descriptor.h"
+#include "havok_class_descriptors.h"
 
 // The reference object uses the same flags and name registry as c_a. Bit 15 marks a registered name.
 // The name lookup returns the full length even when the buffer holds only part of the name.
@@ -33,8 +33,6 @@ void c_reference_object::v4(dword unused)
 {
 	((c_a *)this)->c_a::v4(unused);
 }
-
-bool __cdecl havok_object_is_cache_resident(long value);
 
 class c_havok_releasable_shape
 {
@@ -74,9 +72,6 @@ typedef char assert_holder_size[(sizeof(c_havok_world_object) == sizeof(c_havok_
 typedef char assert_holder_shape[(offsetof(c_havok_world_object, body) == offsetof(c_havok_world_shape_owner, collidable)) ? 1 : -1];
 typedef char assert_holder_elements[(offsetof(c_havok_world_object, list) + offsetof(s_havok_world_object_properties, elements) ==
 	offsetof(c_havok_world_shape_owner, collidable) + offsetof(s_havok_world_collidable, elements)) ? 1 : -1];
-
-struct s_havok_object_class_descriptor;
-s_havok_object_class_descriptor *__cdecl havok_world_object_get_class();
 
 void *c_havok_world_shape_owner::v3()
 {

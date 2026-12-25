@@ -7,6 +7,14 @@
 #include "globals.h"
 #include "slot_handler.h"
 #include "hud_messages.h"
+#include "sound_permutations.h"
+#include "sound_definition_bounds.h"
+#include "sound_permutation_timing.h"
+#include "game_loop.h"
+#include "sound_permutation_selection.h"
+#include "bitset.h"
+#include "animation_frame_motion.h"
+#include "map_tags_and_load_progress.h"
 
 /* A sound's definition; duration is in milliseconds. */
 struct s_sound_duration_definition
@@ -14,10 +22,6 @@ struct s_sound_duration_definition
 	byte unknown00[0x10];
 	long duration;
 };
-
-real sound_permutation_sample_count(long definition_index, long pitch_range_index, long permutation_index);
-real sound_definition_permutation_duration(long definition_index, long pitch_range_index, long permutation_index, real pitch);
-bool game_has_two_players();
 
 // Returns seconds, using the whole sound's duration if either index is NONE. For a specific permutation,
 // cooperative campaigns treat the value from sound_permutation_sample_count as milliseconds.
@@ -60,12 +64,6 @@ struct s_sound_choice_definition
 
 struct s_set_ref;
 struct s_animation_state;
-struct s_animation_ref;
-short sound_choose_unused_permutation(s_set_ref *ref, short offset, dword *used_mask, short previous, dword *seed, bool *all_used, bool mirror);
-long sound_permutation_history_bit_offset(s_animation_state *state, s_animation_ref *ref);
-long log2_ceiling_plus_one(dword value);
-
-extern byte *g_sound_permutation_history;
 
 #define BIT_VECTOR_TEST(vector, bit) ((((dword *)(vector))[(bit) >> 5] & (1 << ((bit) & 31))) != 0)
 #define BIT_VECTOR_SET(vector, bit, value) ((value) ? (((dword *)(vector))[(bit) >> 5] |= (1 << ((bit) & 31))) : (((dword *)(vector))[(bit) >> 5] &= ~(1 << ((bit) & 31))))
@@ -239,7 +237,6 @@ struct s_tag_iterator
     long next_index;
     long group_tag;
 };
-long cache_list_find_next(s_tag_iterator *iterator);
 
 /* The flags of a sound class. */
 struct s_sound_timer_flags
@@ -264,9 +261,9 @@ void sound_update_cooldowns(void)
         long index;
         while ((index = cache_list_find_next(&iterator)) != NONE)
         {
-            byte *globals = (byte *)g_globals_tag;
+            s_tag_header_globals *globals = g_globals_tag;
             byte *definition = g_tag_instances[index & 0xffff].bytes;
-            byte *sound_globals = *(long *)(globals + 0xc0) ? *(byte **)(globals + 0xc4) : NULL;
+            byte *sound_globals = globals->sound_globals_count ? globals->sound_globals : NULL;
             byte *tag = g_tag_instances[*(long *)(sound_globals + 4) & 0xffff].bytes;
             byte *category = *(byte **)(tag + 4) + (signed char)definition[2] * 0x5c;
             if (TEST_FIELD_BIT(((s_sound_timer_flags *)category)->uses_replay_timer) && definition[0xa] == 1)

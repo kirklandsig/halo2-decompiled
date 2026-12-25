@@ -16,34 +16,27 @@
 #include "path_point_positions.h"
 #include "path.h"
 
-bool firing_position_evaluate_fallback(long actor_index, s_prop_search *search, s_firing_position_candidate_view *entry);
 #include "props.h"
 #include <string.h>
+#include "firing_position_selection.h"
+#include "firing_position_search.h"
+#include "render_light_setup.h"
+#include "character_tag_accessors.h"
+#include "quaternion_and_segment_math.h"
+#include "actor_props.h"
+#include "ai.h"
+
 typedef bool (__stdcall *t_reference_compare)(long, long, const void *);
 #include "array_sort.h"
-bool __stdcall firing_position_is_ranked_lower(long a, long b, void *unused);
-void __stdcall firing_position_classify_visibility(long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position);
-void path_source_assign_origin(s_path_source *source, s_path_node_position const *point, long node_index);
-void path_source_configure_influence(s_path_source *source, point3f const *point, real radius, long object_index, real weight, bool unknown);
 
 struct firing_position_post_evaluator
 {
 	short flags;
 	bool (__stdcall *proc)(long, s_firing_position_search_context *, s_firing_position_candidate *);
 };
-extern firing_position_post_evaluator g_firing_position_post_evaluator_table[];
-extern s_firing_position_candidate *g_firing_position_candidate_table;
 short g_firing_position_candidate_count;
 
 struct s_reference_candidate_view;
-struct s_reference_direction_request;
-real vector3f_normalize_get_length(vector3f *vector);
-void firing_position_measure_target_offset(s_reference_candidate_view *entry, s_reference_direction_request const *request);
-void firing_position_score_candidates(long actor_index, short count, s_firing_position_search_context *context, s_firing_position_candidate *position);
-bool firing_position_finalize_candidate(long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position);
-long character_movement_settings_get(long index);
-long firing_position_lookup_claimant(s_reference reference);
-real point_to_segment_distance_squared(point3f const *b, point3f const *a, vector3f const *d);
 
 // Ranks candidates within maximum_distance by path or direct flight. If neither a positive score
 // nor a random fallback yields a winner, the result is g_firing_position_none.

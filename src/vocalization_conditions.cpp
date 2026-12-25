@@ -2,8 +2,17 @@
 /* The conditions that the rules for spoken lines put on the speaker, the target and other objects, and the
    lookup of the lines that units say by themselves. */
 #include "base_definitions.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 #include "simulation_objects.h"
 #include "globals.h"
+#include "vocalization_conditions.h"
+#include "ai.h"
+#include "ai_clumps.h"
+#include "actor_threat_assessment.h"
+#include "actor_behavior_vehicle_enter.h"
+#include "unit_object_type.h"
+#include "unit_spoken_lines.h"
 
 struct s_audio_object_header
 {
@@ -70,12 +79,6 @@ bool vocalization_is_turret(long object_index)
 }
 
 #include "units.h"
-long ai_resolve_vehicle_parent(long object_index);
-long clump_classify_side_losses(long clump_index);
-bool actor_has_high_base_strength(long actor_index);
-long vehicle_get_outermost(long object_index);
-short __stdcall unit_get_seat_list(long object_index, s_object_seat *seats, short maximum_count);
-long unit_dialogue_get_definition(long unit_index);
 
 PRIVATE inline byte *audio_condition_object(long index)
 {
@@ -83,10 +86,10 @@ PRIVATE inline byte *audio_condition_object(long index)
 }
 
 /* Tells whether a unit sits in a vehicle. */
-PRIVATE __forceinline bool audio_condition_parent(byte *unit)
+PRIVATE __forceinline bool audio_condition_parent(s_unit_record *unit)
 {
-    return *(short *)(unit + 0x1fc) != NONE &&
-        (g_object_headers->data + (*(long *)(unit + 0x14) & 0xffff) * 12)[3] == 1;
+    return unit->parent_seat_index != NONE &&
+        (g_object_headers->data + (unit->parent_index & 0xffff) * 12)[3] == 1;
 }
 
 // Tests an object against a vocalization rule. Condition 0 accepts any object and multiplies its weight
@@ -97,15 +100,15 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
     bool result = true;
     if (object_index != NONE)
     {
-        byte *object = audio_condition_object(object_index);
-        byte *unit = NULL;
-        byte *actor = NULL;
-        if ((1 << object[0xaa]) & 3)
+        s_object_common_datum *object = (s_object_common_datum *)audio_condition_object(object_index);
+        s_unit_record *unit = NULL;
+        s_actor_view *actor = NULL;
+        if ((1 << object->object_type) & 3)
         {
-            unit = object;
-            long actor_index = *(long *)(unit + 0x12c);
+            unit = (s_unit_record *)object;
+            long actor_index = unit->actor_index;
             if (actor_index != NONE)
-                actor = g_actors->data + (actor_index & 0xffff) * 0x888;
+                actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
         }
         result = false;
         switch (condition)
@@ -117,46 +120,46 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
             break;
         case 1: // controlled by a player
             if (unit)
-                result = *(long *)(unit + 0x13c) != NONE;
+                result = unit->controlling_player != NONE;
             break;
         case 2: // has an actor
             result = actor != NULL;
             break;
         case 3: // a living biped
-            result = object[0xaa] == 0 && !TEST_FIELD_BIT(((s_object_view *)object)->is_body_depleted);
+            result = object->object_type == 0 && !TEST_FIELD_BIT(((s_object_view *)object)->is_body_depleted);
             break;
         case 4: // a dead biped
-            result = object[0xaa] == 0 && TEST_FIELD_BIT(((s_object_view *)object)->is_body_depleted);
+            result = object->object_type == 0 && TEST_FIELD_BIT(((s_object_view *)object)->is_body_depleted);
             break;
         case 5: // a vehicle, but not a turret
-            result = object[0xaa] == 1 && !vocalization_is_turret(object_index);
+            result = object->object_type == 1 && !vocalization_is_turret(object_index);
             break;
         case 6: // a projectile
-            result = object[0xaa] == 5;
+            result = object->object_type == 5;
             break;
         case 7: // controlled by a player or an actor
             if (unit)
-                result = *(long *)(unit + 0x13c) != NONE || *(long *)(unit + 0x12c) != NONE;
+                result = unit->controlling_player != NONE || unit->actor_index != NONE;
             break;
         case 8: // The vehicle resolves to a turret after checking its controlling parent.
-            if (unit && unit[0xaa] == 1)
+            if (unit && unit->object_type == 1)
                 result = vocalization_is_turret(ai_resolve_vehicle_parent(object_index));
             break;
         case 9: // sits in a seat
             if (unit)
-                result = *(short *)(unit + 0x1fc) != NONE;
+                result = unit->parent_seat_index != NONE;
             break;
         case 10: // The seat belongs to a vehicle that resolves to a turret.
             if (unit && audio_condition_parent(unit))
-                result = vocalization_is_turret(ai_resolve_vehicle_parent(*(long *)(unit + 0x14)));
+                result = vocalization_is_turret(ai_resolve_vehicle_parent(unit->parent_index));
             break;
         case 11: // the driver of a vehicle
             if (unit)
             {
                 if (audio_condition_parent(unit))
                 {
-                    byte *parent = audio_condition_object(*(long *)(unit + 0x14));
-                    result = *(long *)(parent + 0x248) == object_index;
+                    byte *parent = audio_condition_object(unit->parent_index);
+                    result = ((s_unit_record *)parent)->driver_index == object_index;
                 }
             }
             break;
@@ -165,8 +168,8 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
             {
                 if (audio_condition_parent(unit))
                 {
-                    byte *parent = audio_condition_object(*(long *)(unit + 0x14));
-                    result = *(long *)(parent + 0x24c) == object_index;
+                    byte *parent = audio_condition_object(unit->parent_index);
+                    result = ((s_unit_record *)parent)->gunner_index == object_index;
                 }
             }
             break;
@@ -175,15 +178,15 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
             {
                 if (audio_condition_parent(unit))
                 {
-                    byte *parent = audio_condition_object(*(long *)(unit + 0x14));
-                    result = *(long *)(parent + 0x248) != object_index && *(long *)(parent + 0x24c) != object_index;
+                    byte *parent = audio_condition_object(unit->parent_index);
+                    result = ((s_unit_record *)parent)->driver_index != object_index && ((s_unit_record *)parent)->gunner_index != object_index;
                 }
             }
             break;
         case 14: // its clump has just been in a fight (state 1)
             if (actor)
             {
-                long clump = *(long *)(actor + 0x7c);
+                long clump = actor->clump_object_index;
                 if (clump != NONE)
                     result = *(short *)(g_clumps->data + (clump & 0xffff) * 0x50 + 0x26) == 1;
             }
@@ -191,7 +194,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
         case 15: // the same, with few losses on its side
             if (actor)
             {
-                long clump = *(long *)(actor + 0x7c);
+                long clump = actor->clump_object_index;
                 if (clump != NONE)
                     result = *(short *)(g_clumps->data + (clump & 0xffff) * 0x50 + 0x26) == 1 && (short)clump_classify_side_losses(clump) == 1;
             }
@@ -199,7 +202,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
         case 16: // the same, with heavy losses on its side
             if (actor)
             {
-                long clump = *(long *)(actor + 0x7c);
+                long clump = actor->clump_object_index;
                 if (clump != NONE)
                     result = *(short *)(g_clumps->data + (clump & 0xffff) * 0x50 + 0x26) == 1 && (short)clump_classify_side_losses(clump) == 2;
             }
@@ -207,7 +210,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
         case 17: // a player whose byte 0x88 is 0
             if (unit)
             {
-                long player = *(long *)(unit + 0x13c);
+                long player = unit->controlling_player;
                 if (player != NONE)
                     result = g_player_records->data[(player & 0xffff) * 0x21c + 0x88] == 0;
             }
@@ -215,37 +218,37 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
         case 18: // a player whose byte 0x88 is 1
             if (unit)
             {
-                long player = *(long *)(unit + 0x13c);
+                long player = unit->controlling_player;
                 if (player != NONE)
                     result = g_player_records->data[(player & 0xffff) * 0x21c + 0x88] == 1;
             }
             break;
         case 19: // an actor of team 6
             if (actor)
-                result = *(short *)(actor + 0x24) == 6;
+                result = actor->team == 6;
             break;
         case 20: // an actor of a strong character
             if (actor)
-                result = actor_has_high_base_strength(*(long *)(unit + 0x12c));
+                result = actor_has_high_base_strength(unit->actor_index);
             break;
         case 21: // the driver or gunner, with nobody else at the wheel or a gun of the joined vehicles
             if (unit)
             {
                 byte *parent;
                 if (audio_condition_parent(unit) &&
-                    (parent = audio_condition_object(*(long *)(unit + 0x14)),
-                    *(long *)(parent + 0x24c) == object_index || *(long *)(parent + 0x248) == object_index))
+                    (parent = audio_condition_object(unit->parent_index),
+                    ((s_unit_record *)parent)->gunner_index == object_index || ((s_unit_record *)parent)->driver_index == object_index))
                 {
                     s_object_seat seats[64];
                     result = true;
-                    short count = unit_get_seat_list(vehicle_get_outermost(*(long *)(unit + 0x14)), seats, 64);
+                    short count = unit_get_seat_list(vehicle_get_outermost(unit->parent_index), seats, 64);
                     for (short i = 0; i < count; i++)
                     {
                         long occupant = unit_seat_find_seated_child(seats[i].object_index, seats[i].seat_index);
                         if (occupant != NONE && occupant != object_index)
                         {
-                            byte *vehicle = audio_condition_object(seats[i].object_index);
-                            if (*(long *)(vehicle + 0x24c) == occupant || *(long *)(vehicle + 0x248) == occupant)
+                            s_unit_record *vehicle = (s_unit_record *)audio_condition_object(seats[i].object_index);
+                            if (vehicle->gunner_index == occupant || vehicle->driver_index == occupant)
                             {
                                 result = false;
                                 break;
@@ -272,9 +275,9 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
             }
             break;
         case 24: // a projectile whose attack category byte is exactly 0x15 or 0x16
-            if (object[0xaa] == 5)
+            if (object->object_type == 5)
             {
-                byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
+                byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
                 if (definition[0x128] == 0x15 || definition[0x128] == 0x16)
                     result = true;
             }

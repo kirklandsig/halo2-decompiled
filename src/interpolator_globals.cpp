@@ -6,6 +6,7 @@
 #include "game_state_memory.h"
 #include "scenario_ramps.h"
 #include <string.h>
+#include "interpolator_globals.h"
 
 s_interpolator_globals *g_interpolator_globals;
 

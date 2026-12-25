@@ -11,6 +11,8 @@
 #include "globals.h"
 #include "normalize3d.h"
 #include "reset_storage.h"
+#include "color_conversion.h"
+#include "render_lights_shadows_sky.h"
 
 struct s_default_color_view
 {
@@ -33,9 +35,6 @@ inline PRIVATE real pin_unit(real value)
 	}
 	return value;
 }
-
-color3f *unpack_color3f(dword pixel, color3f *color);
-real object_get_biped_transparency(long selector);
 
 struct s_shader_player_values
 {

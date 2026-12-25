@@ -5,6 +5,10 @@
    when memory is short. */
 
 #include "base_definitions.h"
+#include "ai_globals_definition.h"
+#include "squads.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 #include "segment_sphere.h"
 #include "globals.h"
 #include "slot_handler.h"
@@ -16,9 +20,39 @@
 #include <string.h>
 #include <math.h>
 
-s_ai_player *g_ai_player_records;
+#include "bipeds.h"
+#include "record_pool.h"
+#include "object_queries.h"
+#include "actor_lifecycle.h"
+#include "game_allegiances.h"
+#include "actor_props.h"
+#include "vocalization_selection.h"
+#include "firing_position_scoring.h"
+#include "swarm.h"
+#include "squad_management.h"
+#include "command_scripts.h"
+#include "vocalization_queue.h"
+#include "ai_direction_tables.h"
+#include "aim_assist_and_behavior_choice.h"
+#include "flock_cleanup.h"
+#include "unit_requests.h"
+#include "havok_memory_pools.h"
+#include "array_sort.h"
+#include "unit_eye_position.h"
+#include "unit_object_type.h"
+#include "actor_unit_management.h"
+#include "simulation_entity_create.h"
+#include "x87_round.h"
+#include "character_tag_accessors.h"
+#include "swarm_spawn_request.h"
+#include "fixed_hash_table.h"
+#include "ai_assault_and_references.h"
+#include "ai_object_iterators.h"
+#include "actor_behavior.h"
+#include "quaternion_and_segment_math.h"
+#include "actor_threat_assessment.h"
 
-void __stdcall biped_get_collision_capsule(long object_index, point3f *center, real *height, real *radius);
+s_ai_player *g_ai_player_records;
 
 /* a body that a shot must not hit; active marks one without height, which is tested as a sphere */
 struct s_ai_capsule_view
@@ -174,10 +208,6 @@ void ai_players_unit_deleted(long unit_index)
 	while (i < MAXIMUM_AI_PLAYERS);
 }
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-long object_get_controlling_parent(long object_index);
-
 struct s_ai_object_header
 {
 	short identifier;
@@ -201,8 +231,6 @@ struct s_ai_impulse_unit
 	long actor_index;
 };
 
-void actor_record_impulse(long actor_index, vector3f const *direction, real magnitude);
-
 // Passes the direction and strength of a damage impulse to the actor controlling the unit.
 // @retail 0x1c9e10
 void ai_on_unit_damage_impulse(long unit_index, real shake, vector3f const *direction)
@@ -214,9 +242,6 @@ void ai_on_unit_damage_impulse(long unit_index, real shake, vector3f const *dire
 			actor_record_impulse(unit->actor_index, direction, shake);
 	}
 }
-
-bool game_is_team_hostile(short team_a, short team_b);
-void actor_yield_vehicle_seat(long player_index, long actor_index);
 
 /* Whether the unit is a player's and not hostile to the actor. If it is and notify is set, the actor is
    told to leave its vehicle seat to the player. */
@@ -277,30 +302,6 @@ long ai_resolve_damage_source(long object_index, bool a)
 }
 #pragma function(_ReadWriteBarrier)
 
-/* the ai's settings in the globals tag; the threats are the thresholds for lines of dialogue */
-struct s_ai_globals_definition
-{
-	real facing_enemy_threat;
-	byte unknown04[4];
-	real off_axis_fire_threat;
-	byte unknown0c[4];
-	real aimed_fire_threat;
-	byte unknown14[4];
-	real point_blank_threat;
-	byte unknown1c[4];
-	real recent_hit_threat;
-	real heavy_shield_damage_threat;
-	real light_body_damage_threat;
-	real heavy_body_damage_threat;
-};
-
-struct s_ai_tag_header_globals
-{
-	byte unknown00[0xc8];
-	long ai_globals_count;
-	s_ai_globals_definition *ai_globals;
-};
-
 /* the actor as ai_build_actor_cluster_mask reads it */
 struct s_ai_mask_actor
 {
@@ -335,7 +336,7 @@ bool ai_build_actor_cluster_mask(dword *mask, short count)
 // @retail 0x1c9e50
 real ai_get_threat_threshold(short index)
 {
-	s_ai_tag_header_globals *globals = (s_ai_tag_header_globals *)g_globals_tag;
+	s_tag_header_globals *globals = g_globals_tag;
 	real result = 0.0f;
 
 	if (globals && globals->ai_globals_count > 0)
@@ -441,14 +442,9 @@ short g_ai_event_audible_source_cluster;
 
 void actor_storage_initialize(void);
 
-struct s_output_entry;
-extern s_output_entry *g_path_node_bindings;
-struct hash_table;
 __declspec(noinline) hash_table *fixed_hash_table_allocate(char const *name, long data_size, long bucket_count,
 	dword (__stdcall *hash_proc)(void const *), bool (__stdcall *compare_proc)(void const *, void const *),
 	long maximum_count, c_data_allocator *allocator);
-long __stdcall firing_position_hash_owner_key(long key);
-bool __stdcall firing_position_is_same_key(long a, long b);
 
 // Allocates the actors, the path node bindings and the hash table of the firing positions' owners.
 // @retail 0x1dfae0
@@ -460,16 +456,6 @@ void actor_storage_initialize(void)
 		(dword (__stdcall *)(void const *))firing_position_hash_owner_key,
 		(bool (__stdcall *)(void const *, void const *))firing_position_is_same_key, 0x100, g_game_state_allocator);
 }
-void swarm_storage_initialize(void);
-void prop_pools_initialize(void);
-void squad_storage_initialize(void);
-void command_script_pools_initialize(void);
-void vocalization_queues_initialize(void);
-void ai_initialize_direction_tables(void);
-void actor_behavior_tables_initialize(void);
-void swarm_unlink_all_creatures(void);
-void flock_invalidate_map_storage(void);
-void flock_dispose_from_old_bsp(void);
 
 // Allocates everything the ai keeps in the game state.
 // @retail 0x1c7790
@@ -536,9 +522,6 @@ struct s_ai_rider_actor
 	short bsp_index;
 };
 
-long object_get_root(long object_index);
-bool unit_request_by_type(long unit_index, long type);
-
 /* If the player is seated on a vehicle or biped, requests that riders whose actors belong to
    a BSP other than the one specified by value dismount (request 0x1e). */
 // @retail 0x1c7e70
@@ -597,9 +580,6 @@ bool g_ai_scratch_buffers_active;
 long g_ai_scratch_havok_pool_suspended;
 byte *g_visibility_query_buffer;
 bool g_visibility_query_buffer_borrowed;
-
-void havok_overflow_pools_dispose(void);
-void havok_scratch_pool_initialize(void);
 
 inline bool ai_physics_work_list_running(void)
 {
@@ -719,7 +699,6 @@ struct s_ai_importance_squad
 };
 
 typedef bool (__stdcall *t_sort_compare_function)(void const *a, void const *b, void const *context);
-void array_quicksort(void *elements, unsigned long count, unsigned long element_size, t_sort_compare_function compare, void const *context);
 
 // Sorts older times first and, for equal times, actors before squads. True means that a goes after b.
 // @retail 0x1c86d0
@@ -801,7 +780,7 @@ PRIVATE __forceinline s_ai_importance_squad *ai_importance_squad_iterator_next(s
 		{
 			squad = (s_ai_importance_squad *)(records->data + records->size * index);
 			iterator->records.index = index;
-			iterator->records.datum_index = (*(short *)squad << 16) | index;
+			iterator->records.datum_index = (((s_squad_datum *)squad)->identifier << 16) | index;
 		}
 		else
 		{
@@ -867,9 +846,6 @@ struct s_ai_position_object
 	byte unknownab[0xb4 - 0xab];
 	long havok_component_index;
 };
-
-point3f *object_get_center_of_mass(long object_index, point3f *position);
-void unit_get_body_marker_position(long unit_index, point3f *position);
 
 /* The point where the ai looks at an object: the body marker of a biped, vehicle or creature (types 0, 1
    and 12), the center of mass of a loose physics object, otherwise the center. */
@@ -960,28 +936,17 @@ struct s_ai_weapon_properties
 };
 
 struct s_prop_node;
-struct s_prop_tracking_view;
-s_prop_tracking_view *prop_view_get_from_node(s_prop_node *node);
-long actor_find_active_weapon(long actor_index);
-point3f *object_get_world_position(long object_index, point3f *result);
-
-static __forceinline long real_to_long(real value);
 
 /* the game ticks in a number of seconds, rounded */
 static inline long ai_seconds_to_ticks(real seconds)
 {
 	return real_to_long(g_game_time_globals->ticks_per_second * seconds);
 }
-void *actor_get_character_weapon_settings(long actor_index, long key);
 
 static inline s_ai_conversation_object *ai_conversation_object_get(long object_index)
 {
 	return (s_ai_conversation_object *)((s_ai_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
-
-long character_general_settings_get(long index);
-void __stdcall swarm_request_effect_spawn(long tag_index, long ticks, long object_index, long node_index, real lower, real upper,
-	transform4x3f const *matrix);
 
 /* Forwards an effect's request to spawn creatures if the AI is active and tag_index defines a swarm. */
 // @retail 0x1ca290
@@ -1148,8 +1113,6 @@ bool ai_is_respawn_blocked(void)
 	return ai_find_actor_threatening_player(true) != NONE;
 }
 
-void actor_on_projectile_impact(long object_index, long target_index);
-
 #pragma optimize("gy", off)
 // Lets the firing actor track shots that fall short of its target.
 // @retail 0x1ca9f0
@@ -1159,14 +1122,6 @@ void __stdcall ai_on_projectile_impact(long object_index, long target_index)
 		actor_on_projectile_impact(object_index, target_index);
 }
 #pragma optimize("gy", on)
-
-void hash_table_initialize(hash_table *table);
-void squad_load_scenario_definitions(void);
-void vocalization_queues_initialize_for_map(void);
-void ai_assault_reset(void);
-extern s_record_pool *g_swarms;
-extern long g_ai_script_context_actor;
-extern long g_ai_script_context_squad;
 
 /* makes a pool valid and empty */
 PRIVATE inline void ai_pool_reset(s_record_pool *pool)
@@ -1237,8 +1192,6 @@ PRIVATE __forceinline s_prop_node_view *actor_next_prop(s_actor_prop_iterator *i
 	}
 	return node;
 }
-
-long actor_resolve_object_prop(long object_index, long actor_index, bool create);
 
 // Counts and records other bipeds on foot in the actor's clump and nonhostile state 1 props on foot
 // that are bipeds with body vitality left. Unless team 1 is an enemy, it also adds player bipeds
@@ -1329,8 +1282,6 @@ struct s_actor_creation_tag
     dword *flags;
 };
 
-bool actor_behavior_start_at_level(long index, short type, s_slot *data, short slot);
-
 // Creates an actor of a character with all its fields at their start values and its first behavior running
 // (0x72 for a swarm, 1 for others). Returns its index, or -1. If the character, or else its nearest parent
 // with settings, may take part in the group assault, the actor is counted for it.
@@ -1346,39 +1297,39 @@ long __stdcall actor_create(long definition_index)
 		if (result != NONE)
 		{
 			long actor_offset = (result & 0xffff) * 0x888;
-			byte *actor = pool->data + actor_offset;
+			s_actor_view *actor = (s_actor_view *)(pool->data + actor_offset);
 			s_actor_creation_definition *definition = (s_actor_creation_definition *)character_general_settings_get(*definition_reference);
-			*(long *)(actor + 0x54) = *definition_reference;
+			actor->character_index = *definition_reference;
 			dword is_swarm = definition->flags & 1;
-			*(bool *)(actor + 7) = (bool)is_swarm;
-			*(short *)(actor + 4) = definition->type;
-			*(long *)(actor + 0x18) = NONE;
-			*(long *)(actor + 0x1c) = NONE;
-			*(long *)(actor + 0x30) = NONE;
-			*(long *)(actor + 0x28) = NONE;
-			*(long *)(actor + 0x34) = NONE;
-			*(short *)(actor + 0x2c) = NONE;
-			*(byte *)(actor + 0x8) = 1;
-			*(long *)(actor + 0x10) = NONE;
-			*(long *)(actor + 0x14) = NONE;
-			*(byte *)(actor + 0xa) = 0;
-			*(byte *)(actor + 0x3c) = 0;
-			*(byte *)(actor + 0x9) = 0;
-			*(byte *)(actor + 0xc) = 0;
-			*(long *)(actor + 0x4c) = g_game_time_globals->game_time;
-			*(short *)(actor + 0x42) = 0;
-			*(short *)(actor + 0x46) = 0;
-			*(long *)(actor + 0x58) = NONE;
+			actor->is_swarm = (bool)is_swarm;
+			actor->behavior_class = definition->type;
+			actor->unit_index = NONE;
+			actor->perception_index = NONE;
+			actor->squad_index = NONE;
+			actor->reassignment_squad_index = NONE;
+			actor->previous_squad_index = NONE;
+			actor->reassignment_ticks = NONE;
+			actor->needs_reactivation = 1;
+			actor->deactivation_time = NONE;
+			actor->last_active_cluster_time = NONE;
+			actor->unassigned_flag = 0;
+			actor->awaiting_squad_flag = 0;
+			actor->active_flag = 0;
+			actor->cleanup_flag = 0;
+			actor->unknown4c = g_game_time_globals->game_time;
+			actor->unknown42 = 0;
+			actor->unknown46 = 0;
+			actor->first_prop_index = NONE;
 			for (long i = 0; i < 16; ++i)
 				((short *)((s_actor_view *)actor)->tracked_prop_indices)[i] = NONE;
-			*(short *)(actor + 0x3e) = g_scenario_loaded_structure;
-			*(long *)(actor + 0x7c) = NONE;
-			*(long *)(actor + 0x32c) = NONE;
-			*(s_reference *)(actor + 0x418) = g_firing_position_none;
-			*(byte *)(actor + 0x3f2) = 0;
-			*(long *)(actor + 0x3f4) = NONE;
-			*(long *)(actor + 0x3f8) = NONE;
-			*(short *)(actor + 0x3fc) = NONE;
+			actor->bsp_index = g_scenario_loaded_structure;
+			actor->clump_object_index = NONE;
+			actor->highest_threat_prop_index = NONE;
+			actor->claimed_firing_position = g_firing_position_none;
+			actor->search_areas_flag = 0;
+			actor->location_record_index = NONE;
+			actor->location_record_owner_index = NONE;
+			actor->location_record_update_count = NONE;
 			s_actor_view *actor_view = (s_actor_view *)(pool->data + actor_offset);
 			actor_view->position_history_index = 3;
 			long remaining = 4;
@@ -1389,65 +1340,65 @@ long __stdcall actor_create(long definition_index)
 				entry_reference = (s_reference *)((byte *)entry_reference + sizeof(actor_view->firing_position_history[0]));
 			}
 			while (--remaining);
-			*(short *)(actor + 0x84) = 3;
-			*(short *)(actor + 0x86) = 1;
-			*(long *)(actor + 0x88) = 0;
-			*(byte *)(actor + 0x220) = 0;
-			*(byte *)(actor + 0x221) = 0;
-			*(bool *)(actor + 0x229) = (bool)((definition->flags >> 1) & 1);
-			*(byte *)(actor + 0x227) = 0;
-			*(byte *)(actor + 0x228) = 0;
-			*(byte *)(actor + 0x222) = 0;
-			*(byte *)(actor + 0x22a) = 0;
-			*(byte *)(actor + 0x223) = 0;
-			*(byte *)(actor + 0x225) = 0;
-			*(byte *)(actor + 0x226) = 0;
-			*(byte *)(actor + 0x224) = 0;
+			actor->activity_mode = 3;
+			actor->alert_state = 1;
+			actor->alert_decay_ticks = 0;
+			actor->searching_flag = 0;
+			actor->share_sightings_flag = 0;
+			actor->flying = (bool)((definition->flags >> 1) & 1);
+			actor->reached_firing_position_flag = 0;
+			actor->perception_suppressed_flag = 0;
+			actor->is_retreat_blocked = 0;
+			actor->deployable_weapon_flag = 0;
+			actor->close_approach_flag = 0;
+			actor->pursuit_flag = 0;
+			actor->pursuit_action_flag = 0;
+			actor->avoids_vehicles = 0;
 			// The four behavior slots are cleared, and -1 marks them as unused.
-			memset(actor + 0x90, 0, 0x100);
+			memset(actor->slots, 0, 0x100);
 			long slot_index = 0;
 			do
 			{
-				*(short *)(actor + 0x90 + slot_index * 0x40) = NONE;
-				*(long *)(actor + 0x98 + slot_index * 0x40) = NONE;
+				actor->slots[slot_index].type = NONE;
+				*(long *)((byte *)actor + 0x98 + slot_index * 0x40) = NONE;
 				++slot_index;
 			}
 			while (slot_index < 4);
-			*(short *)(actor + 0x190) = NONE;
-			if (!*(bool *)(actor + 7))
+			actor->current = NONE;
+			if (!actor->is_swarm)
 				actor_behavior_start_at_level(result, 1, NULL, 0);
 			else
 				actor_behavior_start_at_level(result, 0x72, NULL, 0);
 			for (long i = 0; i < 14; ++i)
-				((long *)(actor + 0x1e8))[i] = NONE;
+				((long *)((byte *)actor + 0x1e8))[i] = NONE;
 			long memory_index = 0;
 			do
 			{
-				*(short *)(actor + 0x1c4 + memory_index * 0xc) = NONE;
+				*(short *)((byte *)actor + 0x1c4 + memory_index * 0xc) = NONE;
 				++memory_index;
 			}
 			while (memory_index < 3);
 			memory_index = 0;
 			do
 			{
-				*(short *)(actor + 0x194 + memory_index * 0xc) = NONE;
+				*(short *)((byte *)actor + 0x194 + memory_index * 0xc) = NONE;
 				++memory_index;
 			}
 			while (memory_index < 4);
-			*(long *)(actor + 0x858) = NONE;
-			*(long *)(actor + 0x85c) = NONE;
-			*(long *)(actor + 0x28c) = NONE;
-			*(long *)(actor + 0x26c) = NONE;
-			*(long *)(actor + 0x274) = NONE;
-			*(byte *)(actor + 0x2e0) = 0;
-			*(byte *)(actor + 0x266) = 0;
-			*(byte *)(actor + 0x268) = 0;
-			*(byte *)(actor + 0x267) = 0;
-			*(short *)(actor + 0x270) = 0;
-			memset(actor + 0x3d4, 0, 0x1c);
+			actor->first_command_script_index = NONE;
+			actor->command_script_index = NONE;
+			actor->location.sector_index = NONE;
+			actor->vehicle_index = NONE;
+			actor->weapon_holder_index = NONE;
+			actor->unknown2e0 = 0;
+			actor->is_driver = 0;
+			actor->is_gunner = 0;
+			actor->is_passenger = 0;
+			actor->steering_mode = 0;
+			memset((byte *)actor + 0x3d4, 0, 0x1c);
 			s_record_pool *reset_pool = g_actors;
-			*(long *)(actor + 0x3e8) = NONE;
-			*(byte *)(actor + 0x3e4) = 0;
+			actor->last_vehicle_charge_time = NONE;
+			actor->can_cross_broken_surfaces[0] = 0;
 			byte *reset_actor_storage = reset_pool->data;
 			s_actor_view *reset_actor = (s_actor_view *)(reset_actor_storage + *(long const volatile *)&actor_offset);
 			reset_actor->has_valid_path = false;
@@ -1457,73 +1408,73 @@ long __stdcall actor_create(long definition_index)
 			reset_actor->saved_link_count = 0;
 			reset_actor->goal_type = 0;
 			reset_actor->route_status = 0;
-			*(short *)(actor + 0x6fe) = 1;
-			*(byte *)(actor + 0x714) = 1;
-			*(byte *)(actor + 0x5d0) = 0;
-			*(byte *)(actor + 0x5d1) = 0;
-			*(long *)(actor + 0x634) = NONE;
-			*(short *)(actor + 0x6fc) = 0;
-			*(short *)(actor + 0x700) = 0;
-			*(long *)(actor + 0x718) = NONE;
-			*(real *)(actor + 0x71c) = 0.0f;
-			*(short *)(actor + 0x720) = 0;
-			*(short *)(actor + 0x702) = 0;
-			*(short *)(actor + 0x704) = 0;
-			*(short *)(actor + 0x706) = 0;
-			*(long *)(actor + 0x734) = 0;
-			*(long *)(actor + 0x724) = NONE;
-			*(short *)(actor + 0x7c4) = 0;
-			*(long *)(actor + 0x7c8) = NONE;
-			*(long *)(actor + 0x7e0) = NONE;
-			*(byte *)(actor + 0x7cc) = 0;
-			*(real *)(actor + 0x7ac) = 0.0f;
-			*(real *)(actor + 0x710) = 1.0f;
-			*(byte *)(actor + 0x6d0) = 0;
-			*(short *)(actor + 0x686) = 0;
-			*(byte *)(actor + 0x6c0) = 0;
-			*(long *)(actor + 0x6c4) = NONE;
-			*(vector3f *)(actor + 0x6e0) = *g_real_math_forward3d;
-			*(vector3f *)(actor + 0x6d4) = *g_real_math_forward3d;
-			*(vector3f *)(actor + 0x6ec) = *g_real_math_forward3d;
-			*(byte *)(actor + 0x6f8) = 1;
-			*(short *)(actor + 0x6fa) = 0;
-			*(byte *)(actor + 0x605) = 0;
-			*(short *)(actor + 0x61e) = 0;
-			*(long *)(actor + 0x6c8) = 0;
-			*(byte *)(actor + 0x6cc) = 0;
-			memset(actor + 0x654, 0, 0x28);
-			*(byte *)(actor + 0x5d8) = 0;
-			*(short *)(actor + 0x5da) = 0;
-			*(point3f *)(actor + 0x5dc) = *g_real_math_origin3d;
-			*(long *)(actor + 0x7f8) = NONE;
-			*(short *)(actor + 0x5e8) = 0;
-			*(byte *)(actor + 0x604) = 0;
-			*(long *)(actor + 0x338) = NONE;
-			*(long *)(actor + 0x33c) = 0;
-			*(byte *)(actor + 0x340) = 0;
-			*(long *)(actor + 0x350) = NONE;
-			*(long *)(actor + 0x344) = NONE;
-			*(long *)(actor + 0x348) = NONE;
-			*(byte *)(actor + 0x354) = 0;
-			*(long *)(actor + 0x2e8) = NONE;
-			*(short *)(actor + 0x2ec) = NONE;
-			*(short *)(actor + 0x2ee) = NONE;
-			*(byte *)(actor + 0x2f0) = 0;
-			*(short *)(actor + 0x2f4) = g_game_time_globals->ticks_per_second * 10;
-			*(short *)(actor + 0x2f2) = NONE;
-			*(long *)(actor + 0x2f8) = 0;
-			*(long *)(actor + 0x2fc) = NONE;
-			*(long *)(actor + 0x300) = NONE;
-			*(short *)(actor + 0x304) = 0;
-			*(short *)(actor + 0x306) = 0;
-			*(long *)(actor + 0x308) = NONE;
-			*(byte *)(actor + 0x30c) = 0;
-			*(short *)(actor + 0x30e) = 0;
-			*(short *)(actor + 0x310) = NONE;
-			*(real *)(actor + 0x318) = 0.0f;
-			*(short *)(actor + 0x31c) = NONE;
-			*(short *)(actor + 0x31e) = 0;
-			*(short *)(actor + 0x320) = 0;
+			actor->firing_state = 1;
+			actor->moved_during_burst_flag = 1;
+			actor->moving_flag = 0;
+			actor->movement_aiming_flag = 0;
+			actor->perch_expiration_time = NONE;
+			actor->weapon_flags = 0;
+			actor->firing_state_ticks = 0;
+			actor->burst_start_time = NONE;
+			actor->burst_distance = 0.0f;
+			actor->short_impact_count = 0;
+			actor->firing_delay_ticks = 0;
+			actor->shot_delay = 0;
+			actor->blocked_ticks = 0;
+			actor->target_ticks = 0;
+			actor->target_prop_ref_index = NONE;
+			actor->grenade_attempt_ticks = 0;
+			actor->last_throw_time = NONE;
+			actor->grenade_target_prop_index = NONE;
+			actor->tracks_target_flag = 0;
+			actor->projectile_speed = 0.0f;
+			actor->firing_pattern_blend_fraction = 1.0f;
+			actor->is_weapon_lowered = 0;
+			actor->override_ticks = 0;
+			actor->unknown6c0 = 0;
+			actor->unknown6c4 = NONE;
+			actor->aiming_direction = *g_real_math_forward3d;
+			actor->reference_facing = *g_real_math_forward3d;
+			actor->looking_direction = *g_real_math_forward3d;
+			actor->aiming = 1;
+			actor->unknown6fa = 0;
+			actor->movement_override_flag = 0;
+			actor->movement_pause_ticks = 0;
+			actor->unknown6c8 = 0;
+			actor->flag6cc = 0;
+			memset((byte *)actor + 0x654, 0, 0x28);
+			actor->stuck_flag = 0;
+			actor->stuck_ticks = 0;
+			actor->stuck_reference_position = *g_real_math_origin3d;
+			actor->unknown7f8 = NONE;
+			actor->isolated_search_count = 0;
+			actor->flag604 = 0;
+			actor->prop_index = NONE;
+			actor->target_marker = 0;
+			actor->target_marker_flag = 0;
+			actor->unknown350 = NONE;
+			actor->threat_prop_index = NONE;
+			actor->sight_blocker_index = NONE;
+			actor->reduce_target_bonus_flag = 0;
+			actor->last_vehicle_index = NONE;
+			actor->last_seat_index = NONE;
+			actor->vehicle_memory_ticks = NONE;
+			actor->overturned_flag = 0;
+			actor->vehicle_exit_delay_ticks = g_game_time_globals->ticks_per_second * 10;
+			actor->seat_reentry_delay_ticks = NONE;
+			actor->vehicle_crouch_start_time = 0;
+			actor->last_casualty_time = NONE;
+			actor->transition_object_index = NONE;
+			actor->transition_memory_ticks = 0;
+			actor->combat_inactivity_ticks = 0;
+			actor->last_damage_callout_time = NONE;
+			actor->player_gaze_flag = 0;
+			actor->player_gaze_ticks = 0;
+			actor->watching_player_index = NONE;
+			actor->damage_since_taunt = 0.0f;
+			actor->attention_player_index = NONE;
+			actor->player_attention_ticks = 0;
+			actor->player_attention_loss_ticks = 0;
 			dword *tag_flags = NULL;
 			byte *lookup_actor_storage = g_actors->data;
 			long tag_index = ((s_actor_view *)(lookup_actor_storage + *(long const volatile *)&actor_offset))->character_index;
@@ -1550,8 +1501,6 @@ long __stdcall actor_create(long definition_index)
 	}
 	return result;
 }
-
-long segments_are_within_radius(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v, real radius);
 
 // Tells whether a shot from origin along direction (its full length) would pass all friends.
 // excluded_object does not count. blocking_index, if given, gets the prop reference of the friend in the
@@ -1586,9 +1535,6 @@ bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f con
     return result;
 }
 
-bool game_has_team_alliance(short team_a, short team_b);
-real __stdcall actor_score_target(long actor_index, long prop_index);
-
 /* Updates team, hostility and alliance for each prop known to an active actor.
    Only props with a tracking view get a new target score. */
 // @retail 0x1c9a00
@@ -1604,10 +1550,10 @@ void ai_refresh_prop_teams(void)
         prop_iterator.next = actor_get(iterator.actor_index)->first_prop_index;
         while ((node = actor_next_prop(&prop_iterator)) != NULL)
         {
-            byte *object = (byte *)((s_ai_object_header *)g_object_headers->data)[node->object_index & 0xffff].object;
+            s_unit_record *object = (s_unit_record *)((s_ai_object_header *)g_object_headers->data)[node->object_index & 0xffff].object;
             s_ai_prop_target *target = &((s_ai_prop_target *)g_props->data)[node->prop_index & 0xffff];
             s_prop_view_fields *view = prop_node_view(node);
-            *(short *)((byte *)target + 0x20) = *(short *)(object + 0x138);
+            *(short *)((byte *)target + 0x20) = object->team;
             target->is_hostile = game_is_team_hostile(actor->team, *(short *)((byte *)target + 0x20));
             target->is_allied = game_has_team_alliance(actor->team, *(short *)((byte *)target + 0x20));
             if (view)

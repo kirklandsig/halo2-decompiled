@@ -4,6 +4,7 @@
 #include "havok_triangle_distance.h"
 #include <math.h>
 #include <xmmintrin.h>
+#include "havok_triangle_distance_queries.h"
 
 inline void havok_triangle_projection_store_dot3(float *result, __m128 const &a, __m128 const &b)
 {

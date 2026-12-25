@@ -5,13 +5,9 @@
 #include "globals.h"
 #include "squads.h"
 #include <string.h>
-
-void __stdcall squad_group_initialize_orders(long group_index, dword *handled_groups);
-void __stdcall squad_set_orders(long squad_index, short order_index, long is_own_order);
-bool squad_can_activate(long squad_index);
-void squad_update_statistics(long squad_index);
-void squad_update_activation(void);
-void clump_regroup_all(void);
+#include "squad_initialization.h"
+#include "squad_management.h"
+#include "ai_clumps.h"
 
 // On the first call (flag 4), initializes the group first. A valid scenario order takes precedence.
 // Only a squad still without orders inherits the group's order here. Each call sets or clears the binding
@@ -20,7 +16,7 @@ void clump_regroup_all(void);
 void squad_initialize_orders_and_activity(long squad_index)
 {
     byte *squad = g_squads->data + (squad_index & 0xffff) * 0x98;
-    byte *definition = *(byte **)((byte *)g_scenario + 0x164) + (squad_index & 0xffff) * 0x74;
+    byte *definition = g_scenario->squad_data + (squad_index & 0xffff) * 0x74;
     if (!(*(word *)(squad + 2) & 4))
     {
         byte *group = NULL;
@@ -35,7 +31,7 @@ void squad_initialize_orders_and_activity(long squad_index)
                 squad_group_initialize_orders((short)group_index, handled_groups);
         }
         short order_index = *(short *)(definition + 0x42);
-        if (order_index >= 0 && order_index < *(long *)((byte *)g_scenario + 0x240))
+        if (order_index >= 0 && order_index < g_scenario->order_count)
             squad_set_orders(squad_index, order_index, true);
         else if (*(short *)(squad + 0x2a) == NONE && group && group[0x23])
         {

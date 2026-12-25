@@ -6,13 +6,10 @@
 #include "simulation_event_dispatch_and_controls.h"
 #include "replication_entity_channel.h"
 #include <string.h>
+#include "simulation_entity_identifier.h"
+#include "replication_entity_table.h"
 
 // @flags /O2 /Ob1 /Gr
-
-void replication_entity_record_creation_sent(c_replication_entity_channel *self, long handle);
-void replication_entity_record_deletion_sent(c_replication_entity_channel *self, long handle);
-void replication_entity_record_update_sent(long handle, c_replication_entity_channel *self, dword mask);
-void simulation_write_entity_identifier(long identifier, s_bitstream *stream);
 
 static inline void stream_push_position(s_bitstream *stream)
 {
@@ -256,13 +253,6 @@ void c_replication_entity_channel::v4(long key, s_bitstream *stream)
 	bitstream_write_number(stream, 0, 3);
 	node = 0;
 }
-
-struct s_handle_creation;
-bool replication_entity_replace_older(c_replication_entity_channel *self, long handle, long size, void const *data);
-void replication_table_add_chain(s_handle_peers *peers, long count, long const *handles, long const *values, long const *others, s_handle_creation *blocks);
-long replication_table_get_chain(s_handle_peers *peers, long handle, long *handles);
-void replication_table_release(s_handle_peers *peers, long handle);
-void replication_table_release_chain(s_handle_peers *peers, long count, long const *handles);
 
 class c_entity_owner_update_view
 {

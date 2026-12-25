@@ -13,6 +13,24 @@
 #include "animation_playback_sampling.h"
 #include <string.h>
 
+#include "object_attachment.h"
+#include "object_memory_and_update.h"
+#include "animation_blend_counter.h"
+#include "object_queries.h"
+#include "damage.h"
+#include "simulation_entity_create.h"
+#include "unit_active_camouflage.h"
+#include "unit_seat_filters.h"
+#include "player_lifecycle.h"
+#include "local_player_lookup.h"
+#include "unit_animation_control.h"
+#include "object_regions.h"
+#include "object_transforms.h"
+#include "render_model_nodes_and_permutations.h"
+#include "matrix_products.h"
+#include "unit_dual_wielding.h"
+#include "unit_animation_access.h"
+
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
@@ -112,12 +130,6 @@ inline s_scripted_unit *scripted_unit_get(long object_index)
 	return ((s_scripted_unit_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-struct s_blend_counter;
-void animation_blend_counter_set(s_blend_counter *p, char flag, real x);
-
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-
 /* Leaves depleted bodies alone. Each positive maximum fills its meter and any other value empties it. */
 inline void object_set_maximum_vitality(long object_index, real maximum_body_vitality, real maximum_shield_vitality)
 {
@@ -147,11 +159,6 @@ void object_list_set_health_limits(long list_index, real maximum_body_vitality, 
 		object_index = script_list_advance_reference(&reference_index);
 	}
 }
-
-struct s_damage_owner;
-extern s_damage_owner const *g_damage_owner_none;
-void object_mark_shield_depleted(long object_index);
-void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const *owner, bool notify_parent, bool unknown);
 
 /* Converts absolute health and shield values to fractions of their maxima, capped at 1. A nonpositive
    maximum gives zero. A drop from positive to zero or below marks the shield or body depleted.
@@ -298,9 +305,6 @@ void unit_set_alive_value_exported(long unit_index, bool flag)
 	}
 }
 
-void simulation_entity_mark_changed(long index, dword mask);
-void unit_end_active_camouflage(long unit_index, real rate);
-
 /* Fades the unit's active camouflage in or out over the given seconds, or one tick if that is longer. The
    unit stores a rate per second: the two factors of 0.25 cancel out. */
 // @retail 0x11a830
@@ -427,8 +431,6 @@ inline long object_get_seats(long object_index, s_object_seat *seats, short maxi
 	unit_collect_seats(object_index, seats, &count, maximum_count);
 	return count;
 }
-
-long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_type, long occupancy, s_object_seat *results, long maximum_count);
 
 /* Checks up to 64 seats on the vehicle and its variant children for this unit. NONE matches any label. */
 // @retail 0x11ab60
@@ -677,10 +679,6 @@ short vehicle_unload_riders(long vehicle_index, long filter_range)
 	return result;
 }
 
-long players_first_active_local_player(void);
-bool local_player_is_active(long local_player_index);
-long player_get_index(long local_player_index);
-
 /* the player fields that this file uses */
 struct s_scripted_player
 {
@@ -779,10 +777,6 @@ struct s_unit_object_flags_view
 	dword is_always_active : 1;
 	dword : 30;
 };
-
-bool unit_animation_play_from_graph(long animation_graph_index, long unit_index, long animation_name, bool flag, bool global_flag);
-void object_blend_node_orientations(long object_index, real seconds);
-void object_cancel_pose_blend(long unit_index);
 
 /* Keeps the unit active during playback. flag loops the animation and interpolate blends for 0.267 seconds.
    An attached unit leaves its parent and the physics world and moves to the origin so unit_adjust_root_matrix
@@ -899,16 +893,6 @@ struct s_unit_placement_flags_byte_view
 	byte flag_c0_7 : 1;
 };
 
-void unit_animation_restore_model_graph(long unit_index);
-bool __stdcall unit_animation_base_change(long unit_index, long field_7c, long state_name, long weapon_name, long action_name,
-	real blend, bool flags, long mode);
-bool unit_animation_set_weapon(long unit_index, long action_name, long state_name, bool flag);
-void __stdcall object_physics_add_to_world(long unit_index);
-void *render_model_get_model_definition(long render_model_index);
-transform4x3f *object_node_transform(long object_index, short node_index);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-bool unit_is_dual_wielding(long unit_index);
-
 /* the object flags at +0xc0, seen as a word */
 struct s_unit_placement_flags_view
 {
@@ -991,8 +975,6 @@ void unit_end_scripted_animation(long unit_index, long field_7c)
 		}
 	}
 }
-
-real unit_animation_get_elapsed_time(long object_index, real *duration);
 
 /* Returns seconds left on the base channel in state 0xe0000c2, or zero outside that state.
    A scripted overlay alone does not put the base channel in this state. */

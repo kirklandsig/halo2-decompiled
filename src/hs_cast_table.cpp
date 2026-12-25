@@ -4,10 +4,11 @@
 
 #include "base_definitions.h"
 #include "hs.h"
-
-extern long *g_object_indices_by_name;
-long object_list_create(void);
-void object_list_prepend(long list_index, long object_index);
+#include "hs_cast_table.h"
+#include "object_base_type.h"
+#include "object_list_creation.h"
+#include "string_format_and_virtual_memory.h"
+#include "hs_scalar_casts.h"
 
 // A name in slots 0 through 639 can refer to one live object. An invalid or unassigned name returns -1.
 // @retail 0x20a130
@@ -41,18 +42,7 @@ long __stdcall hs_cast_create_singleton_list(long object_index)
 
 typedef long (__stdcall *t_runtime_cast)(long);
 extern t_runtime_cast g_hs_type_cast_table[0x3e * 0x3e];
-long __stdcall callback_return_zero(long unused);
 long __stdcall ai_build_object_list(long ai_index);
-script_value __stdcall hs_cast_number_to_boolean(script_value value);
-script_value __stdcall hs_cast_short_is_zero(script_value value);
-script_value __stdcall hs_cast_string_is_empty(script_value value);
-script_value __stdcall hs_cast_float_from_int16(script_value value);
-script_value __stdcall hs_cast_float_from_int32(script_value value);
-script_value __stdcall hs_cast_one_based_enum_value(script_value value);
-script_value __stdcall hs_cast_truncate_float_to_int16(script_value value);
-int __stdcall hs_cast_truncate_float_to_int32(script_value value);
-int __stdcall hs_cast_sign_extend_integer(script_value value);
-script_value __stdcall hs_cast_narrow_integer(script_value value);
 
 // The table starts empty. These entries handle void, boolean and numeric results, plus object lists
 // in row 31. That row accepts AI references (19), objects (50 through 55) and names (56 through 61).

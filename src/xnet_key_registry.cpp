@@ -6,6 +6,7 @@
 #include "base_definitions.h"
 #include "network_address_checks.h"
 #include <xtl.h>
+#include "xnet_key_registry.h"
 
 struct s_xnet_registry_entry
 {

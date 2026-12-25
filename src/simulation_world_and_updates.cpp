@@ -5,6 +5,7 @@
    tick updates. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
 #include <xtl.h>
 #include <string.h>
 #include "globals.h"
@@ -14,6 +15,34 @@
 #include "network_configuration_records.h"
 #include "session_channel_observer.h"
 #include "network_session_records.h"
+
+#include "simulation_world_and_updates.h"
+#include "record_pool.h"
+#include "simulation_session_tracking.h"
+#include "unit_object_type.h"
+#include "camera_modes.h"
+#include "texture_cache_bitmaps.h"
+#include "main_requests.h"
+#include "game_state_modules.h"
+#include "zlib_block_decompress.h"
+#include "network_memory_dispose.h"
+#include "simulation_remote_machine_view.h"
+#include "game_loop.h"
+#include "network_bandwidth_estimate.h"
+#include "simulation_update_encoding.h"
+#include "simulation_event_queue.h"
+#include "player_lifecycle.h"
+#include "game_results_record_and_updates.h"
+#include "replication_entity_table.h"
+#include "scenario_object_placement.h"
+#include "breakable_surface_groups.h"
+#include "game_engine_authority_transfer.h"
+#include "main_map_transitions.h"
+#include "main_map_resources.h"
+#include "simulation_control_packets.h"
+#include "simulation_controller_action.h"
+#include "object_queries.h"
+#include "simulation_player_updates.h"
 
 /* The four values are round-trip delay in milliseconds, packet rate in tenths of a packet per second,
    received rate in tenths of a kibibit per second (1024 bits per second), and packet loss in percent. */
@@ -105,8 +134,6 @@ bool simulation_connection_get_quality(s_player_connection_statistics *entry, lo
 #define SIMULATION_WORLD ((c_simulation_world_state *)g_simulation_shared_game)
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
-long simulation_watcher_get_connection_stage(s_simulation_world_owner *watcher);
-
 // Gets the stage of joining for the joining screen, or 0 without a simulation.
 // @retail 0x687e0
 long simulation_get_connection_stage(void)
@@ -117,14 +144,9 @@ long simulation_get_connection_stage(void)
 	return result;
 }
 
-struct s_unit_control_input;
-void unit_control_state_set_defaults(s_unit_control_input *state);
-
 struct s_simulation_controller;
 void simulation_controller_initialize(s_simulation_controller *controller, c_simulation_world_state *world,
 	long field_00, long field_04, long field_08, const t_player_key *key, const s_machine_address *machine);
-void camera_reset_player_view(long index);
-bool network_observer_channel_get_quality(long index, s_network_observer *observer, long *delay, real *rate, long *received_rate, long *loss_percent);
 
 // Gets the delay, packet rate, received rate and loss measured on the channel of the view, in the units of
 // s_player_connection_statistics.
@@ -484,13 +506,6 @@ bool world_buffer_append(c_simulation_world_state *world, long size, const void 
 	return result;
 }
 
-long texture_cache_borrow_memory_with_timeout(long type, long size, long user_data, long update, long release);
-void main_request_map_unload(void);
-void game_state_modules_call_before_load(dword flags);
-void game_state_modules_call_after_load(dword flags);
-
-bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size);
-
 #include "texture_cache_allocation_retry.h"
 
 // Borrows memory from the texture cache for the packed join data; false if there is none.
@@ -760,14 +775,6 @@ struct s_machine_table
 };
 
 /* Each 0x21c-byte record in g_player_records identifies the player's machine and controller. */
-struct s_player_datum
-{
-	byte unknown00[0x1a];
-	short machine_index;
-	short controller_index;
-	byte unknown1e[0x21c - 0x1e];
-};
-
 struct s_replication_world_player;
 struct s_replication_machine_address;
 
@@ -798,7 +805,7 @@ s_replication_world_player *__stdcall simulation_world_find_player_by_controller
 			if (world->players[j].player_index != NONE)
 			{
 				s_player_datum *datum = (s_player_datum *)g_player_records->data + (world->players[j].datum_index & 0xffff);
-				if (datum->machine_index == machine_index && datum->controller_index == index)
+				if (datum->machine_index == machine_index && datum->machine_user_index == index)
 					{ result = (s_replication_world_player *)&world->players[j]; break; }
 			}
 		}
@@ -847,8 +854,6 @@ struct s_simulation_watcher_state
 	dword machine_addresses[0x18];
 };
 
-void simulation_watcher_update_machines(s_simulation_world_owner *watcher);
-
 // Copies a pending change to the machine mask and addresses, marks players on missing machines as
 // having left and clears the change flag.
 // @retail 0x68350
@@ -865,8 +870,6 @@ void simulation_take_machine_change(bool *valid, s_simulation_watcher_state *sta
 		watcher->has_machine_changes = false;
 	}
 }
-
-void texture_cache_take_back_block(long a);
 
 // Gives the join buffer back. A buffer_size of -1 means that no join data is being received.
 // @retail 0x6aae0
@@ -1017,11 +1020,6 @@ inline c_replication_event_channel::~c_replication_event_channel() {}
 inline c_replication_entity_channel::~c_replication_entity_channel() {}
 inline c_replication_packet_client::~c_replication_packet_client() {}
 
-struct s_flagged;
-extern s_flagged *g_simulation_views;
-extern s_flagged *g_simulation_distributed_views;
-void simulation_view_close_channel(c_simulation_view *view);
-
 // Detaches and frees every view of the world.
 // @retail 0x693a0
 void __stdcall simulation_world_dispose_views(c_simulation_world_state *world)
@@ -1166,8 +1164,6 @@ void simulation_world_client_check_connection(c_simulation_world_state *world)
 		return;
 	simulation_world_disconnect(world);
 }
-
-void game_loop_tick(void);
 
 long g_simulation_halt_time;
 
@@ -1452,9 +1448,6 @@ void __stdcall simulation_world_rebuild_players(void *pointer)
 	}
 }
 
-class c_replication_view_storage;
-long simulation_view_allocate(void **allocated_view, c_replication_view_storage **out_storage);
-
 // Creates a view of the machine with the given address and puts it in the first free of the 15 view slots.
 // value is the index of the machine. The last argument is not used; the function keeps it to match the
 // original's code.
@@ -1487,9 +1480,6 @@ void __stdcall simulation_world_create_view(short type, const s_machine_address 
 	}
 }
 
-long simulation_watcher_find_machine(const s_simulation_world_owner *watcher, const s_machine_address *address);
-long samples_trimmed_mean(const long *samples, long count);
-
 // Returns whether the statistics changed. The authority uses the remote player's view or, for a local
 // player, the trimmed mean of successful measurements. Missing readings are zero. Without an initialized
 // simulation the entry stays unchanged.
@@ -1499,12 +1489,12 @@ bool simulation_update_player_connection_statistics(long player_index, s_player_
 	bool changed = false;
 	if (g_simulation_initialized)
 	{
-		byte *player = (byte *)g_player_records->data + (player_index & 0xffff) * 0x21c;
+		s_player_datum *player = (s_player_datum *)((byte *)g_player_records->data + (player_index & 0xffff) * 0x21c);
 		s_player_connection_statistics previous = *entry;
 		memset(entry, 0, sizeof(*entry));
-		if (!(player[2] & 2))
+		if (!(player->flags & 2))
 		{
-			const s_machine_address *address = (const s_machine_address *)((byte *)g_local_player_assignments + 0x30 + *(short *)(player + 0x1a) * 6);
+			const s_machine_address *address = (const s_machine_address *)((byte *)g_local_player_assignments + 0x30 + player->machine_index * 6);
 			long machine = simulation_watcher_find_machine((s_simulation_world_owner *)g_simulation_session_tracker, address);
 			if (machine != NONE)
 			{
@@ -1550,8 +1540,6 @@ bool simulation_update_player_connection_statistics(long player_index, s_player_
 	return changed;
 }
 
-void simulation_view_close_channel(c_simulation_view *view);
-
 // Fails the view and detaches it from its channel when its connection closes.
 // @retail 0x68550
 void __stdcall simulation_view_connection_closed(c_simulation_view *view)
@@ -1566,9 +1554,6 @@ void __stdcall simulation_view_connection_closed(c_simulation_view *view)
 
 #include "bitstream.h"
 #include "network_message_types.h"
-void simulation_update_encode(s_bitstream *stream, void *message);
-bool simulation_update_decode(s_bitstream *stream, void *message);
-void simulation_controller_set_action(s_simulation_controller *controller, s_player_action *input);
 
 // Encodes a tick update into a buffer of capacity bytes and gets the size it takes there; always returns
 // true. The array that nothing uses is there to match the original's code.
@@ -1644,8 +1629,6 @@ void simulation_world_submit_local_actions(c_simulation_world_state *world, s_pl
   view->send_player_update(mask, (const s_simulation_player_state *)actions);
  }
 }
-
-bool simulation_view_start_sending_state(c_simulation_view *view);
 
 /* Synchronous clients (2) use a join buffer. Distributed clients (4) receive entities instead. */
 static __forceinline bool view_needs_join_buffer(short type)
@@ -1823,8 +1806,6 @@ void simulation_world_authority_update_joining(c_simulation_world_state *world)
   simulation_world_start_running(world);
 }
 
-void simulation_view_send_update(c_simulation_view *view, void *block);
-
 // Each synchronous client view sends the update in state 5 or queues it if it holds a join buffer.
 // @retail 0x69880
 void simulation_world_send_update_to_views(c_simulation_world_state *world, void *block)
@@ -1868,9 +1849,6 @@ void simulation_world_update(c_simulation_world_state *world)
  while (world_next_view(world, &iterator, &view)) view->update_baseline();
 }
 
-
-void simulation_world_distribute_player_controls(c_simulation_world_state *world, dword mask, const byte *input);
-void simulation_world_distribute_actor_controls(c_simulation_world_state *world, dword mask, const byte *input);
 
 // Passes a tick update on to the clients: the whole of it in a synchronous game, only the controls of the
 // players and actors in a distributed one. Then the world expects the update with the next number. The layout
@@ -1957,9 +1935,7 @@ void __stdcall simulation_world_dispose(c_simulation_world_state *world)
  world->state = 0;
 }
 
-extern bool g_main_map_restart_in_progress;
 extern long g_simulation_definition_registry;
-void game_results_finish_incomplete(void);
 void simulation_world_initialize(s_simulation_world_owner *owner, void *definitions,
  s_simulation_distribution *distribution, c_simulation_world_state *world);
 
@@ -1996,15 +1972,6 @@ bool simulation_world_become_client(c_simulation_world_state *world)
  }
  return true;
 }
-
-void replication_table_take_ownership(s_handle_peers *peers);
-void object_placement_spawn_map_objects(bool skip_existing);
-void object_placement_spawn_missing_bsp_objects(void);
-void breakable_surface_release_groups(void);
-void breakable_surface_build_groups(void);
-void __stdcall game_engine_on_authority_change(void *engine);
-void game_results_rearrange_players(void);
-void game_results_mark_active_teams(void);
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
@@ -2072,7 +2039,6 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
 
 byte g_simulation_restarting;
 void simulation_world_reset_replication(c_simulation_world_state *world);
-void main_restart_current_map(void);
 
 // Empties the replicated state of the world and starts the current game again.
 // @retail 0x687b0
@@ -2085,12 +2051,6 @@ void simulation_restart_game(void)
  g_simulation_restart_requested = false;
  g_simulation_restarting = false;
 }
-
-bool simulation_watcher_update(s_simulation_world_owner *watcher);
-bool game_decides_own_outcomes(void);
-bool game_finish_countdown_done(void);
-bool game_mode_uses_network(void);
-void __stdcall main_menu_request(long value);
 
 // Applies halt and restart requests before updating the watcher and world. A failed watcher update or
 // an out-of-sync client halts the simulation. When the finish countdown ends, a machine that decides
@@ -2131,12 +2091,6 @@ void simulation_update(void)
 done:
  return;
 }
-
-struct s_simulation_distribution_dispatchers;
-extern s_simulation_distribution_dispatchers *g_simulation_distribution;
-void simulation_watcher_reset(s_simulation_world_owner *watcher);
-void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher);
-void game_results_start(void);
 
 // The flags are cleared through a reference to match the original's code.
 static __forceinline void flag_clear(byte &flag)
@@ -2180,10 +2134,6 @@ struct s_player_object_motion
 };
 struct s_z_transform_state;
 __declspec(noinline) bool motion_state_is_valid(const s_z_transform_state *state);
-void simulation_player_apply_motion(long player_index, s_player_object_motion *motion);
-bool __stdcall simulation_controller_get_action(s_simulation_controller *controller, s_player_action *output);
-bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *actor, long *index, s_unit_control_input *state);
-c_simulation_view *simulation_world_find_view_by_address(c_simulation_world_state *world, const s_machine_address *address);
 
 /* The first part of a tick update holds player actions and actor controls. Each mask marks the slots
    that have input for this tick. */
@@ -2248,8 +2198,6 @@ void __stdcall simulation_world_collect_controls(c_simulation_world_state *world
  }
 }
 
-void __stdcall simulation_watcher_collect_player_updates(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates);
-
 /* A tick update occupies 0x4048 bytes. The offsets below are relative to the start of the update.
      0x0000  its number
      0x0004  whether the simulation is running
@@ -2308,15 +2256,6 @@ void simulation_get_next_tick_update(s_simulation_block_data *block)
 }
 
 struct s_object;
-struct s_simulation_player_identity;
-s_object *object_try_get(long object_index, dword type_mask);
-void unit_apply_control_state(long object_index, void *control);
-void players_set_machines(dword valid_mask, const s_machine_address *addresses);
-bool simulation_player_leave_if_present(const s_simulation_player_identity *identity);
-bool simulation_player_swap_slots(const s_simulation_player_update *update);
-bool simulation_player_remove_if_left(const s_simulation_player_identity *identity);
-bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update *update);
-bool __stdcall simulation_player_set_configuration(const s_simulation_player_update *update);
 
 // The functions called here stay calls, as in the original's code.
 #pragma inline_depth(0)
@@ -2376,8 +2315,6 @@ void __stdcall simulation_apply_tick_update(byte *block)
 	}
 }
 #pragma inline_depth(255)
-
-bool simulation_watcher_changed(s_simulation_world_owner *watcher);
 
 // Applies pending machine and player changes while the normal tick loop is stopped. The authority
 // distributes the update to clients.

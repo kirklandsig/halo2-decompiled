@@ -8,6 +8,13 @@
 #include "collision_damage_entry.h"
 #include "object_tag_definitions.h"
 #include <float.h>
+#include "havok_component_collision_damage.h"
+#include "damage.h"
+#include "breakable_surface_destruction.h"
+#include "biped_platform_contact.h"
+#include "havok_world.h"
+#include "impact_damage_events.h"
+#include "fullscreen_passes.h"
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define MAXIMUM_COLLISIONS 16
@@ -69,18 +76,6 @@ struct s_world_collision
 struct s_damage_event;
 typedef void *(__fastcall *constructor_proc)(void *);
 void __stdcall vector_constructor_iterator(void *array, unsigned size, int count, constructor_proc constructor);
-void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner);
-void breakable_surface_try_shatter(long instance_index, long material_index, s_damage_event *data, long surface_index);
-bool biped_has_stable_support(long unit_index);
-bool havok_is_rebuild_recent(void);
-bool havok_component_any_rigid_body_active(s_havok_component *component);
-bool havok_component_unknown10_recent(s_havok_component const *component);
-bool havok_collision_build_surface_damage(long object_index, long contact_index, s_collision_damage_entry *entry);
-bool havok_collision_apply_transferred_damage(point3f const *position, long object_index, real impulse, long other_object_index, real speed_b,
-	real speed_a);
-bool havok_collision_apply_speed_damage(long object_index, point3f const *position, real speed_b, real speed_a, real impulse,
-	bool use_owner, long owner_index);
-real magnitude3d(vector3f const *vector);
 
 inline s_collision_object *collision_object_get(long object_index)
 {

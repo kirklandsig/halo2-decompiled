@@ -3,6 +3,8 @@
    optional hearing test filters out actors that cannot hear the event. */
 
 #include "base_definitions.h"
+#include "props.h"
+#include "actor_datum.h"
 #include "globals.h"
 #include "sound_cluster_audibility.h"
 #include "prop_tracking_samples.h"
@@ -10,11 +12,19 @@
 #include "ai_dialogue_requests.h"
 #include "ai_clumps.h"
 #include <string.h>
+#include "ai_event_dispatch.h"
+#include "ai.h"
+#include "actor_threat_assessment.h"
+#include "game_allegiances.h"
+#include "actor_object_knowledge.h"
+#include "ai_joint_behaviors.h"
+#include "actor_props.h"
+#include "simulation_entity_create.h"
+#include "scenario_flocks.h"
 
 /* Each bit marks a cluster that can hear events from g_ai_event_audible_source_cluster.
    The mask is reused until the source cluster changes or ai.cpp resets the source index. */
 dword g_ai_event_audible_clusters[0x10];
-extern short g_ai_event_audible_source_cluster;
 
 #define MACRO_46A44D(count) (((count) + 31) >> 5)
 #define BIT_VECTOR_SIZE_IN_BYTES(count) (4 * MACRO_46A44D(count))
@@ -44,14 +54,6 @@ dword *ai_event_get_audible_clusters(short cluster_index)
 struct s_perception_origin_view;
 struct s_joint_header;
 
-short actor_rate_audibility(long actor_index, s_perception_origin_view const *origin, point3f const *point,
-	s_location const *location, short type, short mode);
-bool game_is_team_hostile(short team_a, short team_b);
-bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long type,
-	long prop_index, long unknown, long unknown2);
-void joint_on_invitation_event(long actor_index, s_joint_header const *behavior);
-void actor_on_ally_death(long actor_index, long other_index, long prop_index);
-
 // The listener must receive updates, have a cluster in the loaded structure and differ from the source.
 // A NULL clusters mask skips only the mask test. The actor still needs an audibility rating of at least 1.
 // @retail 0x1fba10
@@ -61,10 +63,10 @@ bool ai_event_actor_can_hear(long actor_index, long source_index, s_location con
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
 
-	if (actor_index != source_index && actor->receives_updates && (*(short *)((byte *)actor + 0x254)) != NONE &&
-		*(short *)((byte *)actor + 0x3e) == g_scenario_loaded_structure)
+	if (actor_index != source_index && actor->receives_updates && (actor->object_location.cluster_index) != NONE &&
+		actor->bsp_index == g_scenario_loaded_structure)
 	{
-		if (!clusters || (clusters[(*(short *)((byte *)actor + 0x254)) >> 5] & (1 << ((*(short *)((byte *)actor + 0x254)) & 31))))
+		if (!clusters || (clusters[(actor->object_location.cluster_index) >> 5] & (1 << ((actor->object_location.cluster_index) & 31))))
 		{
 			s_actor_perception_origin origin;
 			if (actor_get_perception_origin(actor_index, &origin, point))
@@ -120,9 +122,6 @@ bool ai_event_apply_message(long actor_index, long source_index, s_actor_event_r
 	return result;
 }
 
-long actor_resolve_object_prop(long object_index, long actor_index, bool create);
-void actor_look_at_contact(long actor_index, long prop_index);
-
 // Contact refreshes an existing prop reference and makes the actor look at the unit.
 // Both perception priority and visibility are set to 3.
 // @retail 0x1fc210
@@ -158,10 +157,6 @@ struct s_event_squad
 	byte unknown3[0x98 - 3];
 };
 
-void actor_look_at_event_source(long actor_index, long object_index);
-void actor_on_projectile_detonation(long actor_index, long prop_index);
-void actor_on_hearing_gunfire(long actor_index, long prop_index, long source_index);
-
 // Has an actor react to an event, unless its squad is deaf or it is in another part of the level.
 // prop_index is its reference to the object that made the event, or NONE. Projectile impacts (kind 2) have
 // no effect here.
@@ -182,7 +177,7 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 			(actor->squad_index & 0xffff) * sizeof(s_event_squad));
 		blocked = (bool)(((dword)squad->flags >> 1) & 1);
 	}
-	if (actor->receives_updates && !blocked && *(short *)((byte *)actor + 0x3e) == g_scenario_loaded_structure)
+	if (actor->receives_updates && !blocked && actor->bsp_index == g_scenario_loaded_structure)
 	{
 		switch (event->stimulus_kind)
 		{
@@ -220,8 +215,6 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 	}
 }
 
-bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b, short incident_type);
-point3f *object_get_world_position(long object_index, point3f *result);
 long object_get_root(long object_index);
 
 // Brings an event to the members of a clump that receive updates and, with filter set, can hear it. If the
@@ -253,7 +246,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 	{
 		s_clump_prop *prop = (s_clump_prop *)(g_props->data +
 			(prop_index & 0xffff) * sizeof(s_clump_prop));
-		if (!*(byte *)((byte *)prop + 0x26))
+		if (!((s_ai_prop *)prop)->ignored_flag)
 		{
 			long node_index = prop->first_node;
 			while (node_index != NONE)
@@ -297,9 +290,6 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 #include "player_queries.h"
 #include "object_queries.h"
 #include <math.h>
-
-s_ai_player *ai_player_get(long player_index);
-void flock_on_nearby_event(point3f const *point);
 
 /* The iterator skips all clumps while the AI is inactive. */
 struct s_clump_walk

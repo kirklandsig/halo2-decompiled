@@ -3,10 +3,14 @@
    explosion or the death of a member. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
 #include "globals.h"
 #include "data_array.h"
 #include "real_math_types.h"
 #include "normalize3d.h"
+#include "flock_avoidance.h"
+#include "simulation_entity_create.h"
+#include "render_light_setup.h"
 
 /* A flock, as read here. nearby_player_mask has a bit for each player near the flock's volume. */
 struct s_flock_avoidance_state
@@ -28,9 +32,6 @@ struct s_flock_avoidance_settings
 	real proximity_radius;
 	real avoidance_weight;
 };
-
-point3f *object_get_world_position(long object_index, point3f *result);
-real vector3f_normalize_get_length(vector3f *vector);
 
 __forceinline real vector3f_magnitude(vector3f const *vector)
 {
@@ -78,7 +79,7 @@ void flock_compute_avoidance(s_flock_avoidance_state const *flock, s_flock_avoid
 		byte *player;
 		while ((player = data_iterator_next_inlined(&player_iterator)) != NULL)
 		{
-			long player_object_index = *(long *)(player + 0x2c);
+			long player_object_index = ((s_player_datum *)player)->unit_index;
 			if (player_object_index != NONE)
 			{
 				point3f player_position;

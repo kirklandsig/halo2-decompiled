@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "decal_frame_geometry.h"
 
 /* the fields of the decal tag that are read here; bitmap_index names the bitmap group with the sprites */
 struct s_decal_sprite_definition

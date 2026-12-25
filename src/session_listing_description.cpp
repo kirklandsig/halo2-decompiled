@@ -5,10 +5,8 @@
 #include "bitstream.h"
 #include "session_searches.h"
 #include <string.h>
-
-struct s_session_browser_summary;
-bool __stdcall network_session_build_browser_summary(s_session_browser_summary *output);
-void __stdcall session_description_encode(s_bitstream *stream, void *session);
+#include "network_session_browser_summary.h"
+#include "network_message_types.h"
 
 // The reply size includes a partial final byte. Zero tells session_listing_update_probe_reply
 // to omit the description when the summary is unavailable or does not fit in the buffer.

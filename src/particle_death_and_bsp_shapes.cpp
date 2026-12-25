@@ -9,11 +9,10 @@
 #include "havok_bsp_rigid_body.h"
 #include "tag_shape_tree.h"
 #include <new>
+#include "particle_effects.h"
+#include "record_pool.h"
 
 struct s_particle_impact;
-struct s_particle_velocity_view;
-void particle_trigger_effect(s_particle_velocity_view const *particle, long definition_index, dword group, long tag_index,
-	s_particle_impact const *impact);
 
 // The particle's tag interface as far as it is needed here: v2 gives the group and v3 the index of the tag
 // that is started when the particle dies.

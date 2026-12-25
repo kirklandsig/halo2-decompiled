@@ -4,6 +4,10 @@
    trades, its arrival radius and the search for actors near a point. */
 
 #include "base_definitions.h"
+#include "vehicle_tag_definition.h"
+#include "player_datum.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 #include "ai_dialogue_requests.h"
 #include "props.h"
 #include "ai_actor.h"
@@ -17,7 +21,56 @@
 #include "ai_actor_traversal.h"
 #include "ai_clumps.h"
 
-long character_movement_settings_get(long index);
+#include "actor_lifecycle.h"
+#include "character_tag_accessors.h"
+#include "game_allegiances.h"
+#include "actor_props.h"
+#include "render_light_setup.h"
+#include "actor_behavior_x87.h"
+#include "ai_path_locations.h"
+#include "unit_object_type.h"
+#include "units.h"
+#include "simulation_world_and_updates.h"
+#include "actor_unit_management.h"
+#include "swarm_creature_motion.h"
+#include "object_queries.h"
+#include "creature_object_type.h"
+#include "view_projection_and_weather.h"
+#include "actor_threat_assessment.h"
+#include "ai.h"
+#include "unit_animation_layers.h"
+#include "actor_behavior.h"
+#include "damage.h"
+#include "object_transforms.h"
+#include "object_creation.h"
+#include "object_deletion.h"
+#include "swarm_placement.h"
+#include "squad_management.h"
+#include "vocalization_selection.h"
+#include "euler_vector_conversion.h"
+#include "object_attachment.h"
+#include "simulation_entity_create.h"
+#include "unit_weapon_queries.h"
+#include "unit_requests.h"
+#include "simulation_objects.h"
+#include "swarm.h"
+#include "actor_object_knowledge.h"
+#include "aim_assist_and_behavior_choice.h"
+#include "prop_tracking_and_hazards.h"
+#include "dynamic_firing_points.h"
+#include "actor_state_and_controls.h"
+#include "command_scripts.h"
+#include "swarm_sse.h"
+#include "actor_movement.h"
+#include "actor_aim_and_gaze.h"
+#include "actor_firing_update.h"
+#include "ai_assault_and_references.h"
+#include "biped_platform_contact.h"
+#include "moving_platform_velocity.h"
+#include "actors_sse.h"
+#include "random_fraction.h"
+#include "game_time_conversion.h"
+#include "weapons.h"
 
 /* The actor faces along a, aims along b and looks along c. */
 struct s_actor_reset_view_x
@@ -144,8 +197,6 @@ struct s_actor_point_group
 	byte field_1c[0x50 - 0x1c];
 };
 
-bool game_is_team_hostile(short first, short second);
-
 // Moves the search on to the next clump. Returns NULL after the last one and while the AI is not active.
 PRIVATE __forceinline s_actor_point_group *actor_point_next_group(s_actor_point_request *request)
 {
@@ -257,9 +308,6 @@ void actor_radius_iterator_initialize(s_actor_point_request *request, short mode
 	request->index = NONE;
 }
 
-long character_vitality_settings_get(long index);
-real vector3f_normalize_get_length(vector3f *vector);
-
 struct s_actor_impulse_view
 {
 	byte field_0[0x18];
@@ -330,8 +378,6 @@ done:
 	return result;
 }
 
-short actor_behavior_find_level(long owner_index, short type);
-
 // Reports a nonzero aim direction only with a firing target, a tracked prop at threat level 7 or
 // higher and an active combat group (type 14). The helpers stay out of line here to match the
 // original's code.
@@ -345,9 +391,9 @@ bool actor_get_firing_direction(long actor_index, vector3f *direction)
 	if (actor->prop_index != NONE)
 	{
 		s_prop_tracking_view *view = prop_view_get_by_index(actor->prop_index);
-		if (view && *(short *)view > 6 && actor_behavior_find_level(*index_reference, 14) != NONE && actor->target_type > 0)
+		if (view && view->threat_level > 6 && actor_behavior_find_level(*index_reference, 14) != NONE && actor->target_type > 0)
 		{
-			*direction = *(vector3f *)((byte *)actor + 0x758);
+			*direction = ((s_actor_view *)actor)->combat_direction;
 			result = direction->i * direction->i + direction->j * direction->j + direction->k * direction->k > 0.0f;
 		}
 	}
@@ -381,8 +427,6 @@ struct s_ai_periodic_view
 	short second_maximum;
 	bool second_used;
 };
-
-bool actor_can_update_path_location(long actor_index);
 
 // Each update goes to at most one actor per tick. Its wait must exceed half a second and the longest
 // eligible wait left over from the previous tick. While actor_can_update_path_location is false,
@@ -516,11 +560,6 @@ struct s_unit_control_view
 };
 
 struct s_unit_control_input;
-class c_simulation_world_state;
-void unit_control_state_set_defaults(s_unit_control_input *state);
-void unit_apply_control_state(long object_index, void *control);
-void __stdcall unit_set_active(long unit_index, bool active);
-void simulation_world_set_actor_control(c_simulation_world_state *world, long actor_index, const dword *state);
 
 // A player-controlled unit takes actor controls only if the local player assignments allow it.
 // The simulation also gets the controls if the unit has an entry, simulation is running and the
@@ -568,17 +607,6 @@ struct s_actor_object_sample
 	vector3f velocity;
 };
 
-long character_general_settings_get(long index);
-void actor_sample_object_motion(long object_index, s_actor_object_sample *sample);
-void swarm_refresh_actor_motion(long index);
-void unit_get_body_marker_position(long unit_index, point3f *position);
-long object_get_controlling_parent(long object_index);
-long __stdcall unit_find_usable_weapon(long object_index, long *holder_index);
-void *actor_get_character_weapon_settings(long actor_index, long key);
-void object_get_facing_vector(long object_index, vector3f *forward);
-real normalize2d(point2f *vector);
-real unit_get_combat_strength(long object_index);
-
 
 /* Caches the unit's motion, body marker zone test, vehicle role, flight and airborne states,
    vitality, combat strength and directions for facing, aiming and looking. A swarm takes its
@@ -587,36 +615,36 @@ real unit_get_combat_strength(long object_index);
 void actor_refresh_movement_state(long actor_index)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
-	byte *actor_bytes = (byte *)actor;
+	s_actor_view *motion = (s_actor_view *)actor;
 	if (actor->is_swarm)
 	{
-		swarm_refresh_actor_motion(*(long *)(actor_bytes + 0x1c));
+		swarm_refresh_actor_motion(motion->perception_index);
 	}
 	else
 	{
 		byte *movement = (byte *)character_general_settings_get(actor->tag_index);
-		byte *object = (byte *)moving_object_get(actor->unit_index);
-		long parent_index = *(long *)(object + 0x14);
-		byte *parent = parent_index == NONE ? NULL : (byte *)moving_object_get(parent_index);
-		short type = *(signed char *)(object + 0xaa);
-		actor_sample_object_motion(actor->unit_index, (s_actor_object_sample *)(actor_bytes + 0x22c));
+		s_unit_record *object = (s_unit_record *)moving_object_get(actor->unit_index);
+		long parent_index = object->parent_index;
+		s_unit_record *parent = (s_unit_record *)(parent_index == NONE ? NULL : (byte *)moving_object_get(parent_index));
+		short type = object->type;
+		actor_sample_object_motion(actor->unit_index, (s_actor_object_sample *)((byte *)motion + 0x22c));
 		point3f point;
 		unit_get_body_marker_position(actor->unit_index, &point);
-		actor_bytes[0x265] = location_point_in_zone_inline((s_location *)(actor_bytes + 0x250), &point, NULL);
+		motion->submerged_flag = location_point_in_zone_inline((s_location *)((byte *)motion + 0x250), &point, NULL);
 		actor->is_flying = (movement[0] & 2) != 0 ||
 			(type == 0 && *((byte *)moving_object_get(actor->unit_index) + 0x3dc) == 2);
 		actor->is_driver = false;
-		actor_bytes[0x267] = 0;
+		motion->is_passenger = 0;
 		actor->is_gunner = false;
-		actor_bytes[0x269] = 0;
+		motion->is_in_boarding_seat = 0;
 		actor->vehicle_index = NONE;
-		*(short *)(actor_bytes + 0x270) = 0;
+		motion->steering_mode = 0;
 		actor->weapon_holder_index = NONE;
 		/* Start with the parent vehicle or the unit itself, then prefer its controlling vehicle.
 		   Steering mode 0 leaves steering to the unit. Modes 2 and 4 fly with and without sideways
 		   movement, 3 strafes on the ground, 5 turns along arcs and 1 skips steering. */
-		long carrier = parent && *(byte *)(parent + 0xaa) == 1 ? parent_index :
-			*(byte *)(object + 0xaa) == 1 ? actor->unit_index : NONE;
+		long carrier = parent && parent->object_type == 1 ? parent_index :
+			object->object_type == 1 ? actor->unit_index : NONE;
 		if (carrier != NONE)
 		{
 			long resolved = carrier;
@@ -627,68 +655,68 @@ void actor_refresh_movement_state(long actor_index)
 			actor->vehicle_index = resolved;
 			if (*(long *)(carrier_object + 0x248) == actor->unit_index)
 			{
-				byte *definition = g_tag_instances[*(long *)carrier_object & 0xffff].bytes;
-				if (*(short *)(definition + 0x1f0) != 6)
+				s_vehicle_tag_definition *definition = (s_vehicle_tag_definition *)g_tag_instances[*(long *)carrier_object & 0xffff].bytes;
+				if (definition->type != 6)
 				{
 					actor->is_driver = true;
-					*(short *)(actor_bytes + 0x270) = 1;
-					if ((bool)((*(dword *)(definition + 0x1ec) >> 11) & 1))
+					motion->steering_mode = 1;
+					if ((bool)((definition->flags >> 11) & 1))
 					{
-						if ((bool)((*(dword *)(definition + 0x1ec) >> 12) & 1))
+						if ((bool)((definition->flags >> 12) & 1))
 						{
 							actor->is_flying = true;
-							*(short *)(actor_bytes + 0x270) = ((bool)((*(dword *)(definition + 0x1ec) >> 13) & 1)) ? 2 : 4;
+							motion->steering_mode = ((bool)((definition->flags >> 13) & 1)) ? 2 : 4;
 						}
-						else if ((bool)((*(dword *)(definition + 0x1ec) >> 13) & 1))
-							*(short *)(actor_bytes + 0x270) = 3;
+						else if ((bool)((definition->flags >> 13) & 1))
+							motion->steering_mode = 3;
 						else
 						{
-							short mode = *(short *)(definition + 0x1f0);
+							short mode = definition->type;
 							if (mode == 1 || mode == 0 || mode == 2)
-								*(short *)(actor_bytes + 0x270) = 5;
+								motion->steering_mode = 5;
 						}
 					}
 				}
 			}
 		}
-		parent_index = *(long *)(object + 0x14);
+		parent_index = object->parent_index;
 		if (parent_index != NONE)
 		{
 			s_moving_object_header *header = &((s_moving_object_header *)g_object_headers->data)[parent_index & 0xffff];
 			if ((1 << header->type) & 3)
 			{
-				parent = header->object;
-				if (*(long *)(parent + 0x24c) == actor->unit_index)
+				parent = (s_unit_record *)header->object;
+				if (parent->gunner_index == actor->unit_index)
 				{
 					long holder = NONE;
 					long held = unit_find_usable_weapon(parent_index, &holder);
-					if (held != NONE && actor_get_character_weapon_settings(actor_index, *(long *)moving_object_get(held)))
+					if (held != NONE && actor_get_character_weapon_settings(actor_index, ((s_object_common_datum *)moving_object_get(held))->definition_index))
 					{
 						actor->is_gunner = true;
 						actor->weapon_holder_index = holder;
 					}
 				}
-				if (!actor->is_gunner && !actor->is_driver && *(short *)(object + 0x1fc) != NONE)
+				if (!actor->is_gunner && !actor->is_driver && object->parent_seat_index != NONE)
 				{
-					s_unit_definition const *definition = (s_unit_definition const *)g_tag_instances[*(long *)parent & 0xffff].bytes;
-					actor_bytes[0x269] = (byte)((*(dword *)((byte *)definition->unit.seats.address + *(short *)(object + 0x1fc) * 0xb0) >> 11) & 1);
+					s_unit_definition const *definition = (s_unit_definition const *)g_tag_instances[parent->definition_index & 0xffff].bytes;
+					motion->is_in_boarding_seat = (byte)((*(dword *)((byte *)definition->unit.seats.address + object->parent_seat_index * 0xb0) >> 11) & 1);
 				}
 			}
 		}
-		if (*(long *)(object + 0x14) != NONE)
-			actor_bytes[0x267] = !actor->is_driver;
+		if (object->parent_index != NONE)
+			motion->is_passenger = !actor->is_driver;
 		if (actor_can_update_path_location(actor_index))
 		{
 			actor->sector_index = NONE;
-			actor_bytes[0x278] = 0;
+			motion->cached_location_flag = 0;
 		}
 		/* A biped outside a vehicle counts as airborne after 0.2 seconds in the air with pose mode 0. */
 		actor->is_airborne = false;
-		if (*(byte *)(object + 0xaa) == 0 && actor->vehicle_index == NONE)
+		if (object->object_type == 0 && actor->vehicle_index == NONE)
 		{
-			byte *unit = (byte *)moving_object_get(actor->unit_index);
-			if (*(signed char *)(unit + 0x399) * g_game_time_globals->rate >= 0.2f &&
-				*(short *)(unit + *(short *)(unit + 0x346) + 0x36) == 0)
+			s_biped_record *unit = (s_biped_record *)moving_object_get(actor->unit_index);
+			if (unit->airborne_ticks * g_game_time_globals->rate >= 0.2f &&
+				*(short *)((byte *)unit + unit->actions_offset + 0x36) == 0)
 				actor->is_airborne = true;
 		}
 		if (actor->is_driver)
@@ -711,26 +739,26 @@ void actor_refresh_movement_state(long actor_index)
 			if (header->type == 1)
 				held_bit = (byte)((*(dword *)(g_tag_instances[*(long *)held & 0xffff].bytes + 0x1ec) >> 8) & 1);
 			if (held_bit)
-				object_get_facing_vector(held_index, (vector3f *)(actor_bytes + 0x29c));
+				object_get_facing_vector(held_index, &motion->aim_direction);
 			else
-				*(vector3f *)(actor_bytes + 0x29c) = *(vector3f *)(held + 0x168);
+				motion->aim_direction = *(vector3f *)(held + 0x168);
 		}
 		else
-			*(vector3f *)(actor_bytes + 0x29c) = *(vector3f *)(object + 0x168);
-		*(vector3f *)(actor_bytes + 0x2a8) = *(vector3f *)(object + 0x18c);
+			motion->aim_direction = object->aim_direction;
+		motion->look_direction = object->look_vector;
 		/* The second cross product stores the look frame's up direction in forward. */
-		vector3f *left = (vector3f *)(actor_bytes + 0x2b4);
-		vector3f *forward = (vector3f *)(actor_bytes + 0x2c0);
-		cross3f_staged(g_real_math_up3d, (vector3f *)(actor_bytes + 0x2a8), left);
+		vector3f *left = &motion->look_left;
+		vector3f *forward = &motion->look_upward;
+		cross3f_staged(g_real_math_up3d, &motion->look_direction, left);
 		vector3f_normalize_get_length(left);
-		cross3f_staged((vector3f *)(actor_bytes + 0x2a8), left, forward);
-		*(long *)(actor_bytes + 0x2d0) = *(long *)(object + 0xec);
-		*(long *)(actor_bytes + 0x2d4) = *(long *)(object + 0xf0);
-		*(long *)(actor_bytes + 0x2d8) = *(long *)(object + 0x100);
-		*(long *)(actor_bytes + 0x2dc) = *(long *)(object + 0xfc);
+		cross3f_staged(&motion->look_direction, left, forward);
+		motion->body_vitality_bits = object->body_vitality_bits;
+		motion->shield_vitality_bits = object->shield_vitality_bits;
+		motion->recent_body_damage_bits = object->lingering_body_damage_bits;
+		motion->recent_shield_damage_bits = object->lingering_shield_damage_bits;
 	}
-	*(real *)(actor_bytes + 0x2cc) = unit_get_combat_strength(actor->unit_index);
-	actor_bytes[0x2e0] = 0;
+	motion->unknown2cc = unit_get_combat_strength(actor->unit_index);
+	motion->unknown2e0 = 0;
 }
 
 /* Only projectiles with the limited flag count toward the first such projectile's limit. */
@@ -743,14 +771,6 @@ struct s_actor_child_limit_view
 	byte field_c0[0xe6 - 0xc0];
 	short limit;
 };
-
-long actor_resolve_object_prop(long object_index, long actor_index, bool create);
-long prop_tracking_ensure(long actor_index, long prop_ref_index, short mode);
-void actor_force_prop_update(long actor_index, long prop_ref_index);
-void actor_react_to_attacker(long actor_index, long prop_ref_index, vector3f const *direction);
-short ai_player_index_get(long player_index);
-void unit_animation_channel_blend_set(long object_index, short channel, real value, real time);
-bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
 
 // The actor tracks damage by attacker, counting one fifth of player damage and all other damage.
 // Positive damage adds to the actor's total. Requests for line 3 must be more than a second apart.
@@ -782,10 +802,10 @@ void __stdcall actor_on_damage(long actor_index, word type, long object_index, r
 					view->weighted_damage_taken = amount * 0.2f + view->weighted_damage_taken;
 				else
 					view->weighted_damage_taken = amount + view->weighted_damage_taken;
-				*(short *)((byte *)view + 0x28) = 0;
+				view->attacker_age_ticks = 0;
 				view->is_recent_attacker = true;
 			}
-			*(real *)((byte *)prop + 0x2c) += amount > 1.0f ? 1.0f : amount;
+			prop->damage_dealt += amount > 1.0f ? 1.0f : amount;
 			if (reference->state < 1)
 				prop_ref_index = NONE;
 			/* In a vehicle, a hit from a friendly player adds 0.6 seconds of attention if the
@@ -815,20 +835,20 @@ void __stdcall actor_on_damage(long actor_index, word type, long object_index, r
 	{
 		long time = g_game_time_globals->game_time;
 		/* The repeated actor lookup matches the original's code. */
-		if (*(long *)((byte *)actor_get(actor_index) + 0x308) == NONE
-			|| time - *(long *)((byte *)actor_get(actor_index) + 0x308) > g_game_time_globals->ticks_per_second)
+		if (actor_get(actor_index)->last_damage_callout_time == NONE
+			|| time - actor_get(actor_index)->last_damage_callout_time > g_game_time_globals->ticks_per_second)
 		{
 			if (actor->unit_index != NONE)
 				vocalization_request(3, actor->unit_index, object_index, NONE, type, NULL);
-			*(long *)((byte *)actor + 0x308) = time;
+			actor->last_damage_callout_time = time;
 		}
-		*(real *)((byte *)actor + 0x318) += amount;
+		actor->damage_since_taunt += amount;
 		if (actor->unit_index != NONE)
 		{
 			actor = actor_get(actor_index);
 			short ticks = g_game_time_globals->ticks_per_second * 2;
 			unit_animation_channel_blend_set(actor->unit_index, 12, 1.0f, 0.5f);
-			*(short *)((byte *)actor + 0x6ce) = ticks;
+			actor->animation_timer = ticks;
 		}
 	}
 	if (type == 11)
@@ -873,66 +893,34 @@ void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long pl
 {
  long const *player_reference = &player_index;
  long const *weapon_reference = &new_weapon;
- byte *player = g_player_records->data + (*player_reference & 0xffff) * 0x21c;
+ s_player_datum *player = PLAYER_DATUM_AT(*player_reference);
  real old_value = 0.0f;
  real new_value = 0.0f;
  if (old_weapon != NONE)
  {
-  byte *object = *(byte **)(g_object_headers->data + (old_weapon & 0xffff) * 12 + 8);
-  old_value = *(real *)(g_tag_instances[*(long *)object & 0xffff].bytes + 0x238);
+  byte *object = (byte *)OBJECT_DATUM_AT(old_weapon);
+  old_value = *(real *)(g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes + 0x238);
  }
  if (*weapon_reference != NONE)
  {
   byte *object = *(byte **)(g_object_headers->data + (*weapon_reference & 0xffff) * 12 + 8);
-  new_value = *(real *)(g_tag_instances[*(long *)object & 0xffff].bytes + 0x238);
+  new_value = *(real *)(g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes + 0x238);
  }
  if (new_value > old_value)
  {
   if (actor_get(actor_index)->unit_index != NONE)
-   vocalization_request(0xbc, actor_get(actor_index)->unit_index, *(long *)(player + 0x2c), NONE, NONE, 0);
+   vocalization_request(0xbc, actor_get(actor_index)->unit_index, player->unit_index, NONE, NONE, 0);
  }
  else if (old_value > new_value)
  {
   if (actor_get(actor_index)->unit_index != NONE)
-   vocalization_request(0xbd, actor_get(actor_index)->unit_index, *(long *)(player + 0x2c), NONE, NONE, 0);
+   vocalization_request(0xbd, actor_get(actor_index)->unit_index, player->unit_index, NONE, NONE, 0);
  }
  else if (actor_get(actor_index)->unit_index != NONE)
-  vocalization_request(0xbe, actor_get(actor_index)->unit_index, *(long *)(player + 0x2c), NONE, NONE, 0);
+  vocalization_request(0xbe, actor_get(actor_index)->unit_index, player->unit_index, NONE, NONE, 0);
 }
 
-long character_vitality_settings_get(long character_index);
-long character_general_settings_get(long character_index);
-void object_set_vitality_limits(long unit_index, real *body, real *shield);
-void __stdcall unit_strip_weapons(long unit_index);
-bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode);
-short unit_give_grenades(long unit_index, short type, short count);
-struct s_effect_owner;
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall object_new_from_placement(void *creation);
-void __stdcall object_request_deletion(long object_index);
-void *character_grenade_settings_get(long character_index, short key);
-struct s_squad_starting_location;
-union vector2f;
-struct s_swarm_placement;
-struct s_path_node_position;
 struct s_unit_request;
-long __stdcall swarm_create_from_placement(long character_index, s_swarm_placement const *placement);
-void squad_get_character_substitution_chance(long character_index, short mode, bool *enabled, bool *forced, real *value);
-bool squad_roll_character_substitution(short squad_index, real probability);
-long __stdcall actor_create_with_swarm_support(long entry_index, long squad_index, long unit_index, long perception_index, bool flag);
-long __stdcall actor_initialize_unit_controller(long entry_index, long squad_index, long unit_index, bool flag);
-long actor_choose_character_variant(long tag_index);
-point3f *path_point_get_world_position(s_path_node_position const *point, point3f *out);
-void yaw_pitch_get_forward_and_up(vector3f *forward, vector3f *up, vector2f const *rotation);
-void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
-real vector3f_normalize_get_length(vector3f *vector);
-point3f *object_get_world_position(long object_index, point3f *position);
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
-void object_hide_or_show(long object_index, bool flag);
-bool unit_request_dispatch(long unit_index, s_unit_request *request);
-void simulation_unit_begin_actor(long index);
-void __stdcall swarm_delete(long perception_index);
-void actor_initialize_unit_loadout(long primary_tag, long character_index, long unit_index, long secondary_tag, short grenade_type);
 
 // Returns the actor index for a new unit or swarm, or NONE. With substitute set, the squad can
 // follow a chain of character replacements. Placement weapons and grenades override squad defaults.
@@ -945,7 +933,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 		byte *definition = g_tag_instances[character_index & 0xffff].bytes;
 		long unit_index = NONE, perception_index = NONE;
 		byte *flags = (byte *)character_general_settings_get(character_index);
-		byte *squad = squad_index == NONE ? NULL : *(byte **)((byte *)g_scenario + 0x164) + (squad_index & 0xffff) * 0x74;
+		byte *squad = squad_index == NONE ? NULL : g_scenario->squad_data + (squad_index & 0xffff) * 0x74;
 		if (substitute && squad && squad_index != NONE)
 		{
 			bool replace = true;
@@ -987,15 +975,15 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 				{
 					long primary = NONE, secondary = NONE;
 					short grenade = NONE;
-					byte *scenario = (byte *)g_scenario;
+					s_palette_source_globals *scenario = g_scenario;
 					long primary_index = NONE;
 					if (*(short *)(data + 0x22) != NONE) primary_index = *(short *)(data + 0x22);
 					else if (squad && *(short *)(squad + 0x3c) != NONE) primary_index = *(short *)(squad + 0x3c);
-					if (primary_index >= 0 && primary_index < *(long *)(scenario + 0x98)) primary = *(long *)(*(byte **)(scenario + 0x9c) + primary_index * 0x28 + 4);
+					if (primary_index >= 0 && primary_index < scenario->weapon_palette_count) primary = *(long *)(scenario->weapon_palette + primary_index * 0x28 + 4);
 					long secondary_index = NONE;
 					if (*(short *)(data + 0x24) != NONE) secondary_index = *(short *)(data + 0x24);
 					else if (squad && *(short *)(squad + 0x3e) != NONE) secondary_index = *(short *)(squad + 0x3e);
-					if (secondary_index >= 0 && secondary_index < *(long *)(scenario + 0x98)) secondary = *(long *)(*(byte **)(scenario + 0x9c) + secondary_index * 0x28 + 4);
+					if (secondary_index >= 0 && secondary_index < scenario->weapon_palette_count) secondary = *(long *)(scenario->weapon_palette + secondary_index * 0x28 + 4);
 					short grenade_index = *(short *)(data + 0x2c);
 					if (grenade_index - 1 != NONE) grenade = grenade_index - 1;
 					else if (squad && *(short *)(squad + 0x40) - 1 != NONE) grenade = *(short *)(squad + 0x40) - 1;
@@ -1158,42 +1146,20 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 	}
 }
 
-bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long type,
-	long prop_index, long unknown, long reference_index);
-
 extern long g_ai_current_actor_index;
-void actor_behavior_stamp_running(long actor_index);
 void actor_schedule_periodic_updates(long actor_index);
-void actor_refresh_sight_and_memory(long actor_index);
-void actor_update_squad_reassignment(long actor_index);
-void __stdcall dynamic_firing_points_update_actor(long actor_index);
-void actor_assess_combat_situation(long actor_index);
-void actor_assess_friendly_fire_risk(long actor_index);
-void actor_update_timers(long actor_index);
-void command_script_update_queue(long actor_index);
-void __stdcall actor_behavior_run_decision_step(long actor_index);
-void actor_behavior_current_update44(long actor_index);
 void actor_reset_unit_controls(long actor_index);
-void actor_behavior_current_update48(long actor_index);
-void __stdcall swarm_update(long actor_index);
-void command_script_apply_controls(long actor_index);
-void actor_update_movement(long actor_index);
-void actor_update_looking(long actor_index);
-void __stdcall actor_update_weapon_fire(long actor_index);
 void actor_apply_unit_controls(long actor_index);
-void ai_assault_update();
-void actor_remove_and_adjust_drops(long actor_index);
 bool actor_can_update(long actor_index);
-void actor_refresh_movement_state(long actor_index);
 
 // Runs one actor for a tick: what it knows, its decisions and its behaviors, then its swarm, or the movement,
 // aim and fire of its unit. An actor that actor_can_update has turned down (+0x6) does nothing.
 // @retail 0x1e34e0
 void actor_run_behavior_tick(long actor_index)
 {
-	byte *actor = (byte *)actor_get(actor_index);
+	s_actor_view *actor = actor_get(actor_index);
 	g_ai_current_actor_index = actor_index;
-	if (actor[6])
+	if (((byte *)actor)[6])
 	{
 		actor_behavior_stamp_running(actor_index);
 		actor_schedule_periodic_updates(actor_index);
@@ -1213,9 +1179,9 @@ void actor_run_behavior_tick(long actor_index)
 		actor_behavior_current_update44(actor_index);
 		actor_reset_unit_controls(actor_index);
 		actor_behavior_current_update48(actor_index);
-		if (actor[7])
+		if (((byte *)actor)[7])
 		{
-			if (*(long *)(actor + 0x1c)) swarm_update(actor_index);
+			if (actor->perception_index) swarm_update(actor_index);
 		}
 		else
 		{
@@ -1304,7 +1270,7 @@ void actor_update_all()
 			if (unit != NONE) object_request_deletion(unit);
 			else if (proxy != NONE) swarm_delete(proxy);
 		}
-		else if (*(short *)(actor + 0x84) > 0)
+		else if (((s_actor_view *)actor)->activity_mode > 0)
 		{
 			long index = iterator.actor_index;
 			g_ai_current_actor_index = index;
@@ -1313,7 +1279,7 @@ void actor_update_all()
 	}
 	actor_iterator_initialize(&iterator, true);
 	while ((actor = (byte *)actor_iterator_advance(&iterator)) != NULL)
-		if (*(short *)(actor + 0x84) > 0) actor_run_behavior_tick(iterator.actor_index);
+		if (((s_actor_view *)actor)->activity_mode > 0) actor_run_behavior_tick(iterator.actor_index);
 }
 
 /* actor_create_from_placement reads this as a squad starting location. */
@@ -1336,10 +1302,6 @@ struct s_actor_position_state
 	byte unknown41[0x60 - 0x41];
 	short field60;
 };
-bool actor_change_activation(long actor_index, bool active);
-bool biped_has_stable_support(long unit_index);
-bool object_get_platform_velocity(long object_index, vector3f *velocity, bool required);
-void swarm_apply_impulse(long perception_index, vector3f const *velocity);
 
 // Spawns an actor at the given point in the dead unit's squad and activates it immediately if unsquadded.
 // For swarms, mode requests a creature count (default 3 for nonpositive values). If the dead biped
@@ -1347,7 +1309,7 @@ void swarm_apply_impulse(long perception_index, vector3f const *velocity);
 // @retail 0x1e0fe0
 long actor_spawn_on_unit_death(point3f const *point, long unit_index, long character_index, short mode)
 {
-	byte *object = *(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8);
+	s_unit_record *object = UNIT_RECORD_AT(unit_index);
 	short const *mode_reference = &mode;
 	long squad_index = NONE;
 	byte cleanup = false;
@@ -1359,34 +1321,34 @@ long actor_spawn_on_unit_death(point3f const *point, long unit_index, long chara
 	placement.spawn_flags = 2;
 	short requested_spawn_count = *mode_reference;
 	placement.creature_count = requested_spawn_count > 0 ? requested_spawn_count : 3;
-	long previous = *(long *)(object + 0x12c);
+	long previous = object->actor_index;
 	if (previous != NONE)
 	{
 		byte *actor = (byte *)actor_get(previous);
-		squad_index = *(long *)(actor + 0x30);
+		squad_index = ((s_actor_view *)actor)->squad_index;
 		cleanup = actor[0xc];
 	}
 	long result = actor_create_from_placement(character_index, squad_index, (s_squad_starting_location const *)&placement, false);
 	if (result != NONE)
 	{
 		byte *actor = (byte *)actor_get(result);
-		if (*(long *)(actor + 0x30) == NONE)
+		if (((s_actor_view *)actor)->squad_index == NONE)
 		{
-			*(short *)(actor + 0x2c) = g_game_time_globals->ticks_per_second;
+			((s_actor_view *)actor)->reassignment_ticks = g_game_time_globals->ticks_per_second;
 			actor[0x3c] = true;
 			actor_change_activation(result, true);
 		}
 		actor[0xc] = cleanup;
-		if (actor[7] && *(long *)(actor + 0x1c) != NONE)
+		if (actor[7] && ((s_actor_view *)actor)->perception_index != NONE)
 		{
 			dword mask = 1;
-			byte *type_object = object;
+			byte *type_object = (byte *)object;
 			mask <<= type_object[0xaa];
 			if ((mask & 1) && biped_has_stable_support(unit_index))
 			{
 				vector3f velocity;
 				if (object_get_platform_velocity(unit_index, &velocity, true))
-					swarm_apply_impulse(*(long *)(actor + 0x1c), &velocity);
+					swarm_apply_impulse(((s_actor_view *)actor)->perception_index, &velocity);
 			}
 		}
 	}
@@ -1403,15 +1365,6 @@ void __stdcall actor_on_projectile_attached(long object_index, long actor_index)
 		actor_update_object_knowledge(*actor_reference, object_index, 4, NONE, NONE, NONE);
 }
 
-void __stdcall object_prepare_for_freeing(long object_index, bool flag);
-void __stdcall object_free_with_children(long object_index, bool flag);
-void __stdcall object_request_deletion(long object_index);
-void __stdcall swarm_delete(long index);
-void actor_remove_and_adjust_drops(long actor_index);
-bool actor_update_bsp_locations(long actor_index);
-void squad_remove_actor(long actor_index, bool keep_count);
-void actor_add_to_unassigned_list(long actor_index);
-
 // Decides whether the actor is updated this tick and keeps the answer at +0x6. A swarm actor whose swarm is
 // gone is removed. An actor that has no place in the structure BSP now loaded leaves its squad for the list
 // of unassigned actors and is deactivated.
@@ -1421,7 +1374,7 @@ bool actor_can_update(long actor_index)
 	bool actor_active = actor_get(actor_index)->is_swarm;
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = true;
-	if (actor_active && *(long *)((byte *)actor + 0x1c) == NONE)
+	if (actor_active && actor->perception_index == NONE)
 	{
 		long object_index = actor->unit_index;
 		/* Written this way to match the original's code. */
@@ -1440,9 +1393,9 @@ bool actor_can_update(long actor_index)
 	}
 	else
 		*((byte *)actor + 0x506) = 0;
-	if (*(short *)((byte *)actor + 0x3e) != g_scenario_loaded_structure && !actor_update_bsp_locations(actor_index))
+	if (actor->bsp_index != g_scenario_loaded_structure && !actor_update_bsp_locations(actor_index))
 	{
-		*(long *)((byte *)actor + 0x34) = actor->squad_index;
+		actor->previous_squad_index = actor->squad_index;
 		squad_remove_actor(actor_index, false);
 		actor_add_to_unassigned_list(actor_index);
 		s_actor_view *current = actor_get(actor_index);
@@ -1472,7 +1425,7 @@ void c_actor_removal::actor_remove_with_objects(bool preserve)
 {
 	s_actor_view *actor = actor_get((long)this);
 	long object_index = actor->unit_index;
-	long other_index = *(long *)((byte *)actor + 0x1c);
+	long other_index = actor->perception_index;
 	actor_remove_and_adjust_drops((long)this);
 	if (object_index != NONE)
 	{
@@ -1489,16 +1442,6 @@ void c_actor_removal::actor_remove_with_objects(bool preserve)
 }
 
 #include "actor_shared_records.h"
-real random_draw_fraction(dword *seed);
-long game_time_seconds_to_ticks(real seconds);
-void *character_grenade_settings_get(long character_index, short key);
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
-void __stdcall unit_force_buttons_for_ticks(long unit_index, long ticks, long flags);
-void weapon_set_ammunition_fraction(long weapon_index, real fraction);
-void weapon_assign_ammunition_per_magazine(long weapon_index, short const *rounds);
-void __stdcall actor_release_and_unlink(long actor_index, bool value);
-long actor_find_active_weapon(long actor_index);
-void *actor_get_current_weapon_settings(long actor_index);
 
 /* Adjusts weapon and grenade drops before unlinking the actor and counts a casualty in its clump.
    A dying unit with a weapon drop timer running may keep both primary triggers down (0x210000)
@@ -1512,7 +1455,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 	{
 		s_ai_object *unit = ai_object_get(actor->unit_index);
 		s_record_pool *objects = g_object_headers;
-		if ((unit->unit_flags & 1) && *(signed char *)((byte *)unit + 0x1f5) > 0 &&
+		if ((unit->unit_flags & 1) && ((s_unit_record *)unit)->signed_weapon_drop_ticks > 0 &&
 			(unit_inventory_weapon_index(actor->unit_index, ((s_ai_object_header *)objects->data)[actor->unit_index & 0xffff].object->current_weapon) != NONE ||
 			unit_inventory_weapon_index(actor->unit_index, *((signed char *)((s_ai_object_header *)objects->data)[actor->unit_index & 0xffff].object + 0x213)) != NONE))
 		{
@@ -1526,8 +1469,8 @@ void actor_remove_and_adjust_drops(long actor_index)
 				probability = 0.1f;
 			/* The base chance ranges from 0.1 to 0.6. Aggressive pursuit or a firing target
 			   with an aim distance below 3 units quadruples it, still capped at 0.6. */
-			if (actor->is_pursuing_aggressively || (*(short *)((byte *)actor + 0x722) > 0 &&
-				*(real *)((byte *)actor + 0x764) < 3.0f))
+			if (actor->is_pursuing_aggressively || (actor->target_type > 0 &&
+				actor->aim_distance < 3.0f))
 			{
 				real increased = probability * 4.0f;
 				if (increased > 0.6f)
@@ -1570,7 +1513,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 		if (!function_2ac270_get(9) &&
 			(!g_ai_shared_state->grenades_enabled || (grenade_options &&
 			*(real *)(grenade_options + 0x38) > random_next_real(&g_random_seeds->deterministic_seed, NULL, 0))))
-			*(short *)((byte *)unit + 0x23e) = 0;
+			((s_unit_record *)unit)->both_grenade_counts = 0;
 		/* Campaign modifier 4 halves both the random ammunition fraction and the random
 		   round count when the weapon settings specify those ranges. */
 		if (weapon_options)

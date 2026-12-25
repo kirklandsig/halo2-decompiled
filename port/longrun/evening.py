@@ -601,14 +601,17 @@ class Player:
 
     def pick(self, row, page, step):
         """The lobby's settings: the map (ROW 0) or the game type (ROW 1) moved STEP rows on."""
-        self.tap("dpad-right")
-        yield from self.wait(1.5)
+        yield from self.sideways("dpad-right")
         yield from self.press("a-button", SQUAD)
         yield from self.choose(row, page)
         old = self.game.rows.get(self.game.top()[0])
         for _ in range(abs(step)):
-            self.tap("dpad-down" if step > 0 else "dpad-up")
-            yield from self.wait(1.5)
+            where = self.game.rows.get(self.game.top()[0])
+            for _ in range(3):          # (a tap can go unread on a slow machine)
+                self.tap("dpad-down" if step > 0 else "dpad-up")
+                if (yield from self.until(lambda: self.game.rows.get(self.game.top()[0]) != where, 4)):
+                    break
+            yield from self.wait(1)
         self.note("PICK row %s, was on %s" % (self.game.rows.get(self.game.top()[0]), old))
         # (the lobby is there behind the list all the while: the list must be gone)
         yield from self.press("a-button", (LOBBY, VARIANTS), seconds=20, gone=page)
@@ -616,8 +619,15 @@ class Player:
         if self.shows(VARIANTS):
             yield from self.press("a-button", LOBBY, seconds=20)
         yield from self.wait(2)
-        self.tap("dpad-left")
+        yield from self.sideways("dpad-left")
+
+    def sideways(self, button):
+        """A step between the lobby's two buttons. No reading shows it, so the game is given half a second of its own time for it: on a
+        slow machine it can stand still for longer than the script waits."""
+        tick = self.game.tick or 0
+        self.tap(button)
         yield from self.wait(1.5)
+        yield from self.until(lambda: (self.game.tick or 0) >= tick + 15, 30)
 
     def walk(self, seconds, pads, fire=True):
         """Walks and looks about with every gamepad in PADS, and checks that the game reads each stick."""

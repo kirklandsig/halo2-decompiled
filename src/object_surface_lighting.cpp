@@ -14,11 +14,29 @@
 #include "geometry_cache.h"
 #include "scenario_skies.h"
 
-struct s_collision_test_result;
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-    long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
-color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, dword flags, real t);
-dword __cdecl pack_color3f(color3f const *color);
+#include "collision_queries.h"
+#include "color_interpolation.h"
+#include "color_packing.h"
+#include "render_light_setup.h"
+#include "color_conversion.h"
+#include "unit_object_type.h"
+#include "unit_animation_control.h"
+#include "game_engine_defaults.h"
+#include "resource_requests.h"
+#include "unit_actions.h"
+#include "structures.h"
+#include "flexible_surface.h"
+#include "fullscreen_passes.h"
+#include "tag_function.h"
+#include "game_time_and_random.h"
+#include "bitmap_tag_lookups.h"
+#include "render_device.h"
+#include "bitmap_pixels.h"
+#include "texture_creation.h"
+#include "shader_external_vector.h"
+#include "player_hud_markers.h"
+#include "geometry_materials.h"
+#include "player_team_colors.h"
 
 struct s_sky_surface_record
 {
@@ -26,8 +44,6 @@ struct s_sky_surface_record
     dword base_color;
     dword sky_light_color;
 };
-
-real vector3f_normalize_get_length(vector3f *vector);
 
 PRIVATE __forceinline real pinned_real(real const &value, real minimum, real maximum)
 {
@@ -110,8 +126,6 @@ long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f cons
     }
     return result;
 }
-
-color3f *unpack_color3f(dword pixel, color3f *color);
 
 struct s_object_tag
 {
@@ -417,19 +431,6 @@ real unit_weapon_get_barrel_blend(long object_index, long child_index)
 	return result;
 }
 
-bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out_of_memory);
-void __stdcall unit_on_creation_finished(long unit_index);
-void __stdcall unit_on_removal(long unit_index);
-bool __stdcall unit_on_update(long unit_index);
-bool __stdcall unit_get_function_value(long unit_index, long name, real *value, bool *active);
-void __stdcall unit_on_object_removed(long unit_index, long object_index);
-void __stdcall unit_on_player_removed(long unit_index, long object_index);
-void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_mask, long node_count, struct real_quaternion_transform *transforms);
-void __stdcall unit_adjust_root_matrix(long unit_index, transform4x3f *matrix);
-void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, transform4x3f *nodes);
-void __stdcall unit_dialogue_adopt_sound(long unit_index, long definition_index, long playing_sound_index);
-void __stdcall callback_ignore_argument(dword value);
-
 struct s_vertex_block
 {
 	byte type;
@@ -556,9 +557,6 @@ struct s_surface_geometry_resource
 	byte unknown4c[4];
 	s_mesh *sections;
 };
-
-struct s_structure_geometry_resource;
-long structure_geometry_get_sections(s_structure_geometry_resource *resource);
 
 // Finds the geometry of the structure cluster or instance a triangle is in. Returns false when it is not
 // loaded or when the triangle belongs to an object.
@@ -925,15 +923,7 @@ struct s_effect_color_query
 	dword color_b;
 };
 
-long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool value, s_effect_color_query *query,
-    long unused, point3f const *point);
-long biped_get_physics_mode(long unit_index);
-
-bool lightmap_trace_triangle(bool value, point3f const *point, vector3f const *vector, long object_index,
-    bool a, void *surface, point3f *hit_point);
 long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_color_query *query, long flags, bool value);
-struct s_structure_collision_result;
-bool lightmap_triangle_from_collision(s_structure_collision_result const *collision, void *surface);
 
 /* The rays of a sample with several directions, and the one ray, straight down, of a plain sample. */
 extern vector3f const g_surface_lighting_ray_table[5] =
@@ -1106,12 +1096,8 @@ struct s_lighting_parameter_block
 	s_lighting_parameters *entries;
 };
 
-void vector3f_limit_steepness(vector3f const *input, vector3f *output, real angle);
-real magnitude3d(vector3f const *vector);
-real tag_function_evaluate_fraction(void const *function, real input, real range);
 /* Gives the value mapped to the function's bounds. */
 real tag_function_scale_to_bounds(s_tag_data const *function, real value);
-extern real const g_math_degrees_to_radians;
 
 #define lighting_pin(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
 
@@ -1155,8 +1141,6 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
     }
     return 0.0f;
 }
-
-void vector3d_apply_axis_rotation(vector3f *v, vector3f const *axis, real sine, real cosine);
 
 // Uses the last lighting entry with bit 0 set for all types or bit (type + 1) set for this type.
 // Returns false if neither matches. Color limits apply before blending and scaling. The secondary
@@ -1234,7 +1218,6 @@ bool object_lighting_apply_parameters(long type, s_effect_color_query const *que
 
 real g_object_lighting_steepness_limit = 15.0f;
 real g_object_lighting_fill_turn_degrees = 5.0f;
-real vector3f_normalize_get_length(vector3f *vector);
 
 // Builds two lights, ambient color and shadow direction and strength from the surface sample.
 // The scenario's lighting tag takes precedence over the global tag. If no entry matches, the defaults
@@ -1263,7 +1246,7 @@ void object_lighting_build_record(long type, s_effect_color_query const *query, 
 	if (tag_index != NONE)
 		block = (s_lighting_parameter_block *)g_tag_instances[tag_index & 0xffff].bytes;
 	else
-		block = (s_lighting_parameter_block *)g_tag_instances[*(long *)((byte *)g_globals_tag + 0x184) & 0xffff].bytes;
+		block = (s_lighting_parameter_block *)g_tag_instances[g_globals_tag->lighting_parameters_index & 0xffff].bytes;
 	bool found = block && object_lighting_apply_parameters(type, query, block, record, &base, &lightmap);
 	if (!found)
 	{
@@ -1371,13 +1354,6 @@ D3DTexture *bitmap_find_full_texture(s_bitmap_data *bitmap)
 
 struct s_bitmap_element;
 struct s_bitmap_view;
-struct D3DSurface;
-s_bitmap_element *bitmap_tag_get_bitmap(long group_index, short bitmap_index);
-D3DTexture *bitmap_request_texture(s_bitmap_view *bitmap, real bias);
-D3DTexture *bitmap_get_full_texture(s_bitmap_view *bitmap);
-bool __stdcall bitmap_from_surface(D3DSurface *surface, byte *bitmap);
-dword bitmap_sample_color(s_bitmap_element const *bitmap, point2f const *uv, real detail);
-dword lightmap_palette_get_color(long index, dword entry);
 
 // Samples the lightmap, using the palette for format 0x12. Flag 2 asks to wait for full size.
 // Returns 0 on success or 3 for a fallback texture while requesting full size. Status 1 leaves the
@@ -1489,8 +1465,6 @@ struct s_default_color_view
     dword unknown0;
     vector3f vector;
 };
-extern s_default_color_view *g_color_argb_black;
-extern color3f *g_color_rgb_gray;
 
 /* Which lightmap bitmap and palette an instance or a cluster uses. */
 struct s_lightmap_bitmap_entry
@@ -1557,8 +1531,6 @@ bool lightmap_sample_triangle(s_structure_lightmap_triangle const *triangle, col
 }
 
 struct s_cluster_query;
-struct s_structure_collision_result;
-bool structure_get_lightmap_triangle(s_structure_collision_result const *query, s_structure_lightmap_triangle *triangle);
 
 // Gives the lightmap color at a collision, or black. It always returns false, so its caller, the creation of
 // decals, never uses the color.
@@ -1582,15 +1554,6 @@ struct s_sample_point
 };
 struct s_light_transfer_definition;
 struct s_material_shader_reference;
-bool light_transfer_sample_triangle(long key, long block, vector3f *scale_out, long index,
-    s_sample_point const *a, s_sample_point const *b, s_sample_point const *c,
-    real u, real v, vector3f *result);
-void *light_transfer_get_vertex_stream(long key, s_light_transfer_definition *definition, long entry_key);
-real magnitude3d(vector3f const *vector);
-bool geometry_part_skips_lightmap(long type);
-long geometry_material_get_bitmap(s_material_shader_reference const *owner);
-extern color3f const *g_color_rgb_pink;
-extern color3f *g_color_rgb_yellow;
 
 PRIVATE __forceinline void surface_pin_color(color3f *color)
 {

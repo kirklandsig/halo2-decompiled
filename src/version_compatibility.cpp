@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include <string.h>
+#include "version_compatibility.h"
 
 /* The saved game state header also stores this version. */
 extern char const g_game_state_build_version[] = "02.09.27.09809";

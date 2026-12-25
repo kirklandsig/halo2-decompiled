@@ -8,6 +8,7 @@
 #include "slot_owner.h"
 #include "game_engine_events.h"
 #include "player_queries.h"
+#include "game_engine_state_queries.h"
 
 /* Does the same as record_pool_iterator_step. The first step uses this function and the next ones
    data_iterator_next_inlined, to match the original's code. */
@@ -94,8 +95,6 @@ long player_find_unit_item_of_type(long player_index, long type)
 
 	return result;
 }
-
-bool game_engine_is_team_game();
 
 /* Clears a game engine event to no players and teams, with its type and subtype. */
 static inline void score_event_initialize(s_event *event, long type, long subtype)

@@ -49,6 +49,13 @@ static inline int port_setting_off(const char *name)
 	return value && value[0] == '0' && !value[1];
 }
 
+/* whether a setting that is off by itself was turned on, by the value 1 */
+static inline int port_setting_on(const char *name)
+{
+	const char *value = port_setting(name);
+	return value && value[0] == '1' && !value[1];
+}
+
 /* a setting that is a whole number (0x in front: a hexadecimal one), or
    USUAL where it is not set or no such number */
 static inline unsigned long port_setting_number(const char *name, unsigned long usual)

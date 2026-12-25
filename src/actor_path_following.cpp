@@ -4,17 +4,26 @@
    movement vector into another frame, and the idle animations. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "normalize3d.h"
 #include "path_point_positions.h"
 #include "actor_path_movement.h"
 #include "slot_handler.h"
+#include "actor_path_following.h"
+#include "ai.h"
+#include "vocalization_selection.h"
+#include "actor_path_planning.h"
+#include "vector_basis_and_quaternion.h"
+#include "character_tag_accessors.h"
+#include "unit_animation_layers.h"
+#include "unit_animation_control.h"
+#include "game_time_conversion.h"
+#include "x87_round.h"
 
-void ai_object_get_position(long object_index, point3f *position);
 /* This call is inline in actor_transform_movement_input to match the original. */
 __forceinline void object_get_forward(long object_index, vector3f *forward);
-bool __stdcall actor_plan_path(long actor_index, long unknown);
 
 /* Starts the actor moving toward its current path point. A flying actor is measured from its vehicle or unit,
    the others from their own position. */
@@ -257,8 +266,6 @@ bool actor_extend_movement_pause(long actor_index, short value)
 	return true;
 }
 
-void axes_from_forward_and_up(vector3f const *in, vector3f const *up, vector3f *forward, vector3f *left, vector3f *out);
-
 // Converts a movement vector from the frame of the controlled object to that of the given forward direction.
 // Both frames use world up as a reference to find the left axis.
 // @retail 0x1f3e40
@@ -296,13 +303,6 @@ void __stdcall actor_transform_movement_input(long object_index, vector3f const 
 
 #include "unit_requests.h"
 #include <string.h>
-void *actor_get_idle_animation_settings(long actor_index);
-bool unit_animation_get_current_names(long object_index, long *first, long *second);
-long unit_animation_is_weapon_raised(long unit_index);
-bool __stdcall unit_animation_base_change(long unit_index, long mode, long weapon_class, long weapon_type, long set, real blend, bool unknown, long flags);
-long game_time_seconds_to_ticks(real seconds);
-
-static __forceinline long real_to_long(real value);
 
 // Requests idle animation 0x600005f outside vehicles at random intervals set in seconds.
 // Starting requires no command script, alert below 6 and permission to idle at rest or in motion.
@@ -322,9 +322,9 @@ void actor_update_idle_animation(long actor_index)
             if (unit_animation_get_current_names(actor->unit_index, &first, &second))
                 active = second == 0x600005f;
         }
-        if (*(long *)((byte *)actor + 0x858) != NONE)
+        if (actor->first_command_script_index != NONE)
             result = false;
-        else if ((*(long *)((byte *)actor + 0x7fc) == 0x6000086 && (byte)unit_animation_is_weapon_raised(actor->unit_index)) || actor->alert_state >= 6)
+        else if ((actor->animation_mode == 0x6000086 && (byte)unit_animation_is_weapon_raised(actor->unit_index)) || actor->alert_state >= 6)
             result = false;
         else
         {
@@ -336,9 +336,9 @@ void actor_update_idle_animation(long actor_index)
             }
             if (blocked)
                 result = false;
-            else if (*(long *)((byte *)actor + 0x6c8))
+            else if (actor->unknown6c8)
                 result = false;
-            else if (!active && *(short *)((byte *)actor + 0x686) > 0)
+            else if (!active && actor->override_ticks > 0)
                 result = false;
             else
             {
@@ -358,9 +358,9 @@ void actor_update_idle_animation(long actor_index)
                 real time = (real)g_game_time_globals->ticks_per_second * seconds;
                 long ticks;
                 ticks = real_to_long(time);
-                *(long *)((byte *)actor + 0x6c4) = ticks;
+                actor->unknown6c4 = ticks;
             }
-            if (result && !active && --*(long *)((byte *)actor + 0x6c4) <= 0)
+            if (result && !active && --actor->unknown6c4 <= 0)
             {
                 real delay = random_real_between(&g_random_seeds->deterministic_seed, 0, 0, *(real *)(entry + 4), *(real *)(entry + 8));
                 s_actor_view *current = actor_get(actor_index);
@@ -373,7 +373,7 @@ void actor_update_idle_animation(long actor_index)
                     request.animation_impulse.mode = 2;
                     unit_request_dispatch(current->unit_index, &request);
                 }
-                *(long *)((byte *)actor + 0x6c4) = game_time_seconds_to_ticks(delay);
+                actor->unknown6c4 = game_time_seconds_to_ticks(delay);
             }
         }
     }

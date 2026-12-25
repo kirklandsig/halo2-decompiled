@@ -6,6 +6,11 @@
 #include "globals.h"
 #include <string.h>
 #include "object_markers.h"
+#include "object_camera.h"
+#include "hs_game_evaluators.h"
+#include "character_physics_walking.h"
+#include "object_queries.h"
+#include "object_nodes_access.h"
 
 /* The state of the object camera, as it lies in g_object_camera: the object, the object's name in the
    scenario, the string id of the marker, and in `seconds` the field of view in degrees, 0 to leave it as it
@@ -20,13 +25,6 @@ struct s_object_name_caption
 	bool multiple_markers;
 	byte unknown2e[2];
 };
-
-extern long g_object_camera[12];
-extern byte g_object_camera_replaces_view;
-extern transform4x3f *g_real_math_identity_matrix4x3;
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-transform4x3f *object_nodes_get(long object_index, long *node_count);
 
 /* an object name of the scenario */
 struct s_scenario_object_name

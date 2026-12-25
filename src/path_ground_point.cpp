@@ -3,9 +3,8 @@
 
 #include "base_definitions.h"
 #include "slot_handler.h"
-
-short path_get_object_node_index(long object_index, long a);
-bool path_node_point_from_world(short output_index, point3f const *point, point3f *out);
+#include "path_ground_point.h"
+#include "vocalization_selection.h"
 
 /* Uses the low byte of marker to select the object's node unless marker is NONE. Stores the point
    relative to that node if the binding and conversion succeed, otherwise in world space. Always

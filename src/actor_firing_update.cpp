@@ -22,6 +22,33 @@
 #include "units.h"
 #include "object_tag_definitions.h"
 
+#include "actor_firing_update.h"
+#include "vocalization_selection.h"
+#include "actor_unit_management.h"
+#include "random_fraction.h"
+#include "game_time_conversion.h"
+#include "character_tag_accessors.h"
+#include "actor_firing_patterns.h"
+#include "actor_state_and_controls.h"
+#include "character_animation_tracking.h"
+#include "actor_behavior_flee_projectile.h"
+#include "unit_object_type.h"
+#include "ai_clumps.h"
+#include "unit_animation_control.h"
+#include "bipeds.h"
+#include "multiplayer_score_tracking.h"
+#include "actor_target_point.h"
+#include "collision_queries.h"
+#include "actor_targeting.h"
+#include "actor_props.h"
+#include "actor_unit_availability.h"
+#include "actor_aim_and_gaze.h"
+#include "actor_burst_aim.h"
+#include "weapons.h"
+#include "render_light_setup.h"
+#include "ai.h"
+#include "ai_visibility_probes.h"
+
 /* The actor as this update reads it. In target_type 0 is no target, 1 a prop and 2 a point. */
 struct s_actor_combat_view
 {
@@ -238,45 +265,6 @@ struct s_combat_blend_values
 struct s_equipped_weapon_tag;
 struct s_combat_delay;
 struct s_combat_wait_range;
-
-long actor_unit_offhand_weapon(long actor_index);
-void *actor_get_current_grenade_settings(long actor_index);
-s_equipped_weapon_tag *actor_lookup_equipped_weapon_tag(long actor_index);
-void actor_set_weapon_lowered(long actor_index, bool enabled);
-bool actor_can_fire(long actor_index);
-void actor_get_aim_origin(long actor_index, point3f *position);
-bool actor_refresh_grenade_throw(long actor_index);
-short unit_grenades_left_of_type(long unit_index, short grenade_type);
-short unit_give_grenades(long unit_index, short grenade_type, short delta);
-bool actor_request_grenade_throw(long actor_index);
-void clump_record_grenade_throw(long clump_index);
-long unit_animation_is_weapon_raised(long unit_index);
-bool biped_is_stunned(long biped_object_index);
-real game_get_allegiance_modifier(short kind, short team);
-bool actor_can_attempt_special_fire(long actor_index, short type);
-bool actor_can_commit_special_fire(long actor_index, short type);
-bool actor_get_prop_aim_point(long actor_index, long prop_index, point3f *world_point_out, s_path_node_position *path_point_out);
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
-bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_index,
-	point3f const *origin, point3f const *target, bool flag, vector3f *direction,
-	void *unknown0, void *unknown1, void *unknown2, void *unknown3);
-bool actor_has_uninterruptible_animation(long actor_index);
-bool actor_is_aiming_at_target(long actor_index);
-bool actor_is_looking_at_target(long actor_index);
-void actor_resolve_aim_direction(long actor_index, vector3f *direction);
-bool actor_has_friend_near_point(long actor_index, point3f const *point, real enemy_radius, real friend_radius, short *enemy_count);
-bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_values *out);
-void actor_set_recovery_time(long actor_index, s_combat_wait_range const *range);
-bool actor_start_initial_fire_delay(long actor_index, s_combat_delay const *delay);
-void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte const *entry_bytes);
-real game_get_campaign_modifier(short row);
-real weapon_barrel_estimate_time_to_target(long weapon_index, short barrel_index, real distance);
-real vector3f_normalize_get_length(vector3f *v);
-bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f const *origin,
-	vector3f const *direction, long *blocking_index);
-short __stdcall ai_rate_line_of_sight(short origin_cluster_index, point3f const *origin, point3f const *target, short target_cluster_index,
-	long ignore_object_index, long extra_trace_mode, bool ignores_breakable_surfaces, bool is_in_vehicle, bool accepts_any_hit, long *blocking_object_index);
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))

@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
+#include "object_nodes_access.h"
 
 /* The parts of an object read here: the size in bytes and the offset of its node matrices. */
 struct s_object_node_block_view

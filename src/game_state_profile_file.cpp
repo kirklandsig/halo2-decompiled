@@ -4,10 +4,10 @@
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
+#include "game_state_profile_file.h"
+#include "saved_game_catalog.h"
 
 struct s_saved_game_header;
-struct s_saved_game_read;
-bool __stdcall saved_game_auxiliary_read_begin(long file_index, void *header, long header_size, void *body, long body_size, s_saved_game_read *task);
 
 // Starts to read the header of a saved game state and does not wait; task tells when it is done.
 // @retail 0x124360
@@ -26,7 +26,6 @@ struct s_game_state_file_task
 };
 
 void async_wait_until_done(bool volatile *done, bool idle);
-bool __stdcall saved_game_auxiliary_write_begin(long file_index, void const *header, long header_size, void const *body, long body_size, s_saved_game_read *task);
 
 // Reads the header of a saved game state and waits for it. total_size is the size of the whole state.
 // @retail 0x124790

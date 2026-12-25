@@ -3,6 +3,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include <new>
+#include "havok_swept_shape_creation.h"
 
 class c_havok_block_allocator
 {

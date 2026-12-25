@@ -3,9 +3,13 @@
    the vehicle's body is not in the way. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "slot_handler.h"
 #include "actor_shared_records.h"
 #include "vector2f_products.h"
+#include "vehicle_approach.h"
+#include "view_projection_and_weather.h"
+#include "path_sector_traces.h"
 
 /* Only the material type is initialized before the ground probe. */
 struct s_approach_ground_hit
@@ -14,8 +18,6 @@ struct s_approach_ground_hit
     short material_type;
     byte field_26[0x5c - 0x26];
 };
-
-real normalize2d(point2f *vector);
 
 /* Planar helpers for the way around the vehicle. dot_product2d_j_first sums its j term first to match the
    original's code. */
@@ -52,9 +54,9 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
     if (!uses_point_directly)
     {
         point3f destination = *target_point;
-        byte *vehicle = (byte *)object_get(object_index);
-        point3f vehicle_center = *(point3f *)(vehicle + 0x30);
-        real vehicle_radius = *(real *)(vehicle + 0x3c);
+        s_object_common_datum *vehicle = (s_object_common_datum *)object_get(object_index);
+        point3f vehicle_center = vehicle->bounds_center;
+        real vehicle_radius = vehicle->bounds_radius;
         point2f side_direction;
         (void)side_direction.x; // Written this way to match the original's code.
         vector3f target_to_center = *(vector3f const *)target_point;

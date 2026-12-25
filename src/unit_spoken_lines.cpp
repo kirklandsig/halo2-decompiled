@@ -6,6 +6,10 @@
 #include "globals.h"
 #include "machine_door_automation.h"
 #include <string.h>
+#include "unit_spoken_lines.h"
+#include "sound_permutations.h"
+#include "vocalization_selection.h"
+#include "unit_animation_control.h"
 
 /* The unit fields that this file uses. The bit named frozen is set when the unit's body is depleted, so
    the unit is dead. state_offset leads to the state of the unit's speech. */
@@ -80,8 +84,6 @@ struct s_dialogue_definition_sounds
 	long count;
 	s_dialogue_definition_entry *entries;
 };
-
-bool sound_is_on_cooldown(long definition_index);
 
 // Gets the sound that the unit's dialogue has for an entry and tells whether it can be used now, which it
 // cannot while it is on cooldown. *tag_index receives the sound or NONE, but only if it is not 0 before the
@@ -237,9 +239,6 @@ done:
 		*previous = *(long *)(state + 0x44);
 	return result;
 }
-
-void vocalization_on_dialogue_stop(long object_index, long sound_index);
-short dialogue_sound_get_duration_ticks(long definition_index, s_sound_permutation_reference const *reference, short type);
 
 // Marks the unit silent and tells the vocalization queue about the interruption if the line has a record.
 // @retail 0x114e80

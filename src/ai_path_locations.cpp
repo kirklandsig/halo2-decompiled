@@ -5,6 +5,14 @@
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "actor_shared_records.h"
+#include "ai_path_locations.h"
+#include "bipeds.h"
+#include "vehicles.h"
+#include "path_ground_point.h"
+#include "path_sector_traces.h"
+#include "ai.h"
+#include "ai_clump_iterators.h"
+#include "actor_object_lookup.h"
 
 /* The parent links lead to the root object whose ground contact determines the path location. */
 struct s_location_object
@@ -32,11 +40,6 @@ struct s_location_structure_view
 };
 
 #define LOCATION_OBJECT(index) (((s_location_object_header *)g_object_headers->data)[(index) & 0xffff].object)
-
-void biped_get_ground_location(long object_index, long *unknown, long *location_index, point3f *point, long *a, long *b);
-void vehicle_get_ground_location(long object_index, long *unknown, long *location_index, point3f *point, long *a, long *b);
-bool path_point_from_ground_contact(point3f const *point, long object_index, long marker, s_path_node_position *node_point);
-long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long *unknown, s_collision_test_result *collision);
 
 // Finds the root object's sector (NONE if unknown) and optionally its ground point. Bipeds (0) and
 // vehicles (1) supply their own ground contact. Other types require pathfinding data for a downward
@@ -138,9 +141,6 @@ struct s_actor_location_view
 	s_location_view location;
 };
 
-void ai_object_get_position(long object_index, point3f *position);
-bool path_can_update_root_location(long object_index);
-
 // Caches the location until location_valid is cleared. Flight paths use the vehicle or unit position
 // without a sector. On foot, the actor keeps its own position without a sector if the root is an
 // airborne biped or creature in physics mode 1.
@@ -181,8 +181,6 @@ void actor_update_path_location(long actor_index)
 	}
 }
 
-bool biped_can_update_ground_location(long object_index);
-
 // Only an actor on foot with an airborne biped in physics mode 1 must defer the update.
 // @retail 0x26c120
 bool actor_can_update_path_location(long actor_index)
@@ -207,8 +205,6 @@ struct s_location_target_view
 	long location_index;
 	s_location_view location;
 };
-
-long actor_get_for_object(long object_index);
 
 // Finds the location of an object for the observations of a prop: that of its actor if it has one, else the
 // ground under its vehicle or under the object itself.

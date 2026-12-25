@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "unit_grenade_state.h"
 
 /* The unit as read here. zoom_index is the offset of the unit's actions in the unit, and the grenade state is
    the byte at 0xc in the actions. zoom_levels starts at 0xc, so that the offset finds that byte directly. */

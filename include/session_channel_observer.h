@@ -6,6 +6,7 @@
 #define SESSION_CHANNEL_OBSERVER_H
 
 #include "base_definitions.h"
+#include "network_observer_configuration.h"
 #include "network_address_checks.h"
 #include "link_connection.h"
 #include "network_channel_owner.h"
@@ -91,36 +92,6 @@ struct s_network_observer_channel
 	long unconstrained_cycles;
 	/* Each set bit marks a message type waiting for space in the stream. */
 	unsigned __int64 message_mask;
-};
-
-/* These settings start at offset 0x14a0 in g_network_configuration.
-   Timeouts are in milliseconds. The rates are fractions of the frame rate. */
-struct s_network_observer_configuration
-{
-	byte unknown00[0x70];
-	long host_send_idle_time;
-	long recent_send_time;
-	long reliable_send_recency_time;
-	long acknowledgement_wait_time;
-	long sustained_send_time;
-	long receive_silence_time;
-	long timeout88;
-	long timeout8c;
-	byte unknown90[0x9c - 0x90];
-	long rate_count;
-	real rates[(0xf8 - 0xa0) / 4];
-	long statistics_interval;
-	byte unknownfc[0x108 - 0xfc];
-	long standard_payload_bytes;
-	long callback_payload_bytes;
-	real target_frame_fraction;
-	byte unknown114[0x134 - 0x114];
-	long initial_budget_reserve;
-	long minimum_shared_budget;
-	byte unknown13c[0x1ac - 0x13c];
-	real qualifying_channel_fraction;
-	long measurement_hold_time;
-	long bandwidth_smoothing_shift;
 };
 
 /* A connection reports traffic and delivery to its listener and asks it when to send a packet. */
@@ -230,5 +201,72 @@ void network_observer_mark_message(s_network_observer *observer, long owner, lon
 /* A false result lets a peer accept a new host. It means the connection is not established
    or the last reliable send is recent and the acknowledgement timer has expired. */
 bool network_observer_channel_timed_out(s_network_observer *observer, long owner, long channel_index);
+
+struct s_network_session_list;
+
+bool __fastcall link_connection_owner_active(s_link_connection *connection);
+
+/* The bandwidth estimate needs both the peak and smoothed rates in bits per second. The ratio is the
+   fraction of completed measurement periods that were unconstrained. */
+bool __fastcall network_observer_get_bandwidth(
+	s_network_observer *observer, long *value4e08, real *ratio, long *value4e0c);
+
+/* An unset address returns zero. Status 1 means the connection is pending and 2 means it is ready. */
+long __fastcall network_observer_channel_connect_status(s_network_observer *observer, long channel_index);
+
+void __fastcall network_observer_dispose_channels(s_network_observer *observer);
+
+/* With target set, the caller only asks whether voice routes to this member. Otherwise a successful lookup
+   also reports how many bytes the queued voice needs. */
+bool __fastcall network_observer_channel_has_voice(long channel_index, bool target, long *bandwidth);
+
+/* A channel to or from the host gets a priority packet after the idle limit for reliable sends. Any owner
+   can identify the channel as a host link. */
+bool __fastcall network_observer_channel_has_host(s_network_observer *observer, long channel_index);
+
+/* Owners share a channel when the full remote address matches. A new address gets a free slot or, if all
+   slots are in use, the first channel that has lost all its owners. */
+long __fastcall network_observer_attach_channel(
+	s_network_observer *observer, long owner_index, const XNADDR *address);
+
+/* The observer clears all channel slots and starts with bandwidth control disabled. */
+bool __fastcall network_observer_initialize(
+	s_network_observer *observer, void *unknown04, s_network_observer_configuration *configuration,
+	void *unknown0c, void *link);
+
+/* The shared budget starts at the estimated rate less a reserve, in units of 1,024 bits per second. Active
+   channels get fresh limits on the next bandwidth update. */
+void __fastcall network_observer_reset_bandwidth(s_network_observer *observer);
+
+/* Active channels report round-trip delay in milliseconds, packets per second, bits delivered per second
+   and the percentage of packets lost in the sample window. */
+bool __fastcall network_observer_channel_get_quality(
+	long index, s_network_observer *observer, long *delay, real *rate, long *received_rate,
+	long *loss_percent);
+
+/* The bandwidth tables allow up to 16 direct voice recipients. Voice mode 1 uses the active limit and
+   modes 2 and 3 use the passive limit. */
+void __fastcall network_observer_set_voice_capacities(s_network_observer *observer);
+
+/* Before the network frees its connection pool, the observer releases the connections and keeps the
+   channels so network_observer_recreate_connections can reconnect them. */
+void __stdcall network_observer_dispose_connections(void *p);
+
+/* An incoming handshake needs a channel with an owner for the remote machine. */
+void __stdcall network_observer_answer_connect_request(
+	void *unknown10, s_network_address_and_port const *address, void const *message);
+
+/* Bit 0 requests a handshake once the address is ready and the configured delay has elapsed. */
+void __fastcall network_observer_request_channel(s_network_observer *observer, long index);
+
+/* Before the link sends this frame's packets, the observer retires unused channels, advances open
+   connections and adjusts the limits for game traffic and voice. */
+void __fastcall network_observer_update(s_network_observer *observer);
+
+/* Once the connection pool is available again, each surviving channel gets a new link and resumes its
+   connection attempts with the same remote machine. */
+void __fastcall network_observer_recreate_connections(s_network_observer *observer);
+
+extern s_network_session_list *g_session_channel_session_list;
 
 #endif

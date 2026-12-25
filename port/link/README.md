@@ -625,7 +625,8 @@ a Windows build of the port needs"). It takes the lists and commands from their 
 A name that one of the port's own files uses and an image lacks fails the step, each on a line of its own (status 4),
 as a function of the game's does ("A program with a function missing"); `--allow-missing` goes on. A port file that
 does not compile, for Linux or for Windows, fails its link too (status 3), named with the compiler's first error;
-`--allow-left-out` goes on without it.
+`--allow-left-out` goes on without it. GCC alone leaves out a port file that reads one of the game's headers with inline
+assembly, as it does the game's own files.
 
 **Both programs are held against each other at every such link** (`two_programs_test.py`, a few seconds), because one
 line of the game's source may not become the same in both, and then a network game between the two systems drifts

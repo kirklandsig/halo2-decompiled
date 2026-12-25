@@ -2,7 +2,9 @@
 /* The animations with which a unit enters a seat, and the test for whether it plays one of them. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
+#include "unit_seat_entry_animation.h"
 
 struct s_unit_animation_offset_view
 {
@@ -26,8 +28,8 @@ extern const long g_unit_seat_entry_animation_table[5] = { 0x5000049, 0x7000679,
 bool unit_animation_is_seat_entry(long object_index)
 {
 	bool found = false;
-	byte *object = *(byte **)((byte *)g_object_headers->data + 8 + (object_index & 0xffff) * 12);
-	long value = *(long *)(object + *(short *)(object + 0x12a) + 0x7c);
+	s_object_common_datum *object = (s_object_common_datum *)(*(byte **)((byte *)g_object_headers->data + 8 + (object_index & 0xffff) * 12));
+	long value = *(long *)((byte *)object + object->animation_state_offset + 0x7c);
 	for (long i = 0; !found && i < 5; i++)
 	{
 		if (g_unit_seat_entry_animation_table[i] == value)

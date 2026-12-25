@@ -3,8 +3,8 @@
    structure's portals. The next structure supplies its own ranges. */
 
 #include "base_definitions.h"
-
-void machine_portals_clear_references(void);
+#include "machine_portal_cleanup.h"
+#include "vocalization_selection.h"
 
 // @retail 0x210e10
 void machine_portals_dispose_from_bsp(void)

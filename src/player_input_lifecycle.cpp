@@ -6,6 +6,8 @@
 #include <string.h>
 #include <xtl.h>
 #include "globals.h"
+#include "player_input_lifecycle.h"
+#include "input_gamepad_preferences.h"
 
 byte g_input_gamepad_globals[0x6f * 4];
 
@@ -26,7 +28,6 @@ struct s_gamepad_preferences
 	bool unknown1a;
 	bool unknown1b;
 };
-void input_preferences_set_defaults(s_gamepad_preferences *preferences);
 #if !GAME_BUILD // in the PC version this is a field of g_input_gamepad_globals (globals.h)
 extern dword g_input_gamepad_change_grace_start_time;
 #endif

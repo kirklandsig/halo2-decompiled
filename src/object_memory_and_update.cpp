@@ -3,6 +3,7 @@
    collection that keeps room for new ones, their update before and after physics, and small functions that
    read or set an object's flags, name, owner and attachments. */
 #include "object_masks_storage.h"
+#include "unit_record.h"
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -14,6 +15,31 @@
 #include "bit_vector.h"
 #include "placement_identifier.h"
 #include <string.h>
+
+#include "object_transforms.h"
+#include "breakable_surface_groups.h"
+#include "structure_location.h"
+#include "collision_bsp_queries.h"
+#include "record_pool.h"
+#include "resource_requests.h"
+#include "object_default_placement.h"
+#include "object_lifecycle.h"
+#include "ai.h"
+#include "swarm_garbage_collection.h"
+#include "ai_actor_removal.h"
+#include "object_attachment.h"
+#include "object_base_type.h"
+#include "object_nodes_access.h"
+#include "object_dispatch.h"
+#include "object_widgets.h"
+#include "simulation_entity_create.h"
+#include "havok_components.h"
+#include "object_dispatch_sse.h"
+#include "dynamic_lights.h"
+#include "simulation_objects.h"
+#include "damage.h"
+#include "effect_instances.h"
+#include "contrail_points.h"
 
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
@@ -68,11 +94,7 @@ void object_set_in_all_clusters(long object_index, bool flag)
 	}
 }
 
-void object_refresh_cluster_record(long object_index);
-
 struct s_slot_entry_list;
-struct s_bsp3d;
-extern s_slot_entry_list *g_structure_collision_bsp;
 
 struct s_bsp_index_list
 {
@@ -87,27 +109,22 @@ struct s_bsp_sphere_hits
     s_bsp_index_list touched_leaves;
 };
 
-void location_find_for_position(s_location *location, point3f const *point);
-void location_from_leaf(s_location *location, long leaf_index);
-bool collision_bsp_sphere_gather_hits(s_bsp3d const *bsp, short count, dword const *mask,
-    point3f const *centre, real radius, s_bsp_sphere_hits *hits);
-
 // Tries the sphere center, then the first leaf touched by the sphere. Only if no leaf is touched
 // does it try the object's position. Returns true if the location has a cluster.
 // @retail 0xbf510
 bool object_find_location(long object_index, s_location *location)
 {
     s_bsp_sphere_hits hits;
-    byte *object = (byte *)((s_object_script_flags_header *)g_object_headers->data)[object_index & 0xffff].object;
-    point3f const *centre = (point3f const *)(object + 0x40);
+    s_object_common_datum *object = (s_object_common_datum *)((s_object_script_flags_header *)g_object_headers->data)[object_index & 0xffff].object;
+    point3f const *centre = (point3f const *)((byte *)object + 0x40);
     location_find_for_position(location, centre);
     if (location->cluster_index == NONE)
     {
-        collision_bsp_sphere_gather_hits((s_bsp3d const *)g_structure_collision_bsp, 0, 0, centre, *(real *)(object + 0x4c), &hits);
+        collision_bsp_sphere_gather_hits((s_bsp3d const *)g_structure_collision_bsp, 0, 0, centre, object->world_bounding_sphere_radius, &hits);
         if (hits.touched_leaves.count)
             location_from_leaf(location, hits.touched_leaves.indices[0]);
         else
-            location_find_for_position(location, (point3f const *)(object + 0x64));
+            location_find_for_position(location, (point3f const *)((byte *)object + 0x64));
     }
     return location->cluster_index != NONE;
 }
@@ -123,9 +140,6 @@ void object_set_collision_exclusion(long object_index, bool flag)
 		object_refresh_cluster_record(object_index);
 	}
 }
-
-struct s_predicted_resource_block;
-bool predicted_resources_request(s_predicted_resource_block const *block, short mode);
 
 struct s_object_definition_resources_view
 {
@@ -170,9 +184,6 @@ bool object_definition_request_resources(long definition_index, bool load)
 }
 
 struct s_object_list;
-extern s_object_list *g_object_globals;
-struct s_data_header_40;
-extern s_data_header_40 *g_object_memory;
 
 struct s_object_gc_globals_ab
 {
@@ -249,8 +260,6 @@ void __stdcall garbage_gather_objects(long level, s_object_gc_buffer_ab *buffer,
 	}
 }
 
-void loop_compact(s_loop_allocator *loop);
-
 // Moves the objects together in memory, so that the free space is in one piece.
 // @retail 0xbf360
 long __stdcall garbage_compact_memory(long level, void *buffer, long size, bool *again, void *unused, long maximum)
@@ -259,16 +268,7 @@ long __stdcall garbage_compact_memory(long level, void *buffer, long size, bool 
 	return 0;
 }
 
-struct s_ai_importance_list;
-void __stdcall ai_importance_list_build(long level, s_ai_importance_list *buffer, long size);
 long __stdcall garbage_delete_next_object(long level, void *buffer, long size, bool *again, void *unused, long maximum);
-long __stdcall garbage_delete_swarms(long level, void *buffer, long size, bool *again, void *unused, long maximum);
-long __stdcall garbage_remove_next_ai_entry(long level, void *buffer, long size, bool *again, void *unused, long maximum);
-
-bool object_is_seen_by_player(long object_index);
-void object_list_update(long object_index, bool add, long delta);
-void __stdcall object_prepare_for_freeing(long object_index, bool flag);
-void __stdcall object_free_with_children(long object_index, bool flag);
 
 // Deletes the next listed garbage object if its time is over and no player is near or sees it. Level 0 does
 // not ask about players, and level 2 deletes only active objects.
@@ -406,9 +406,6 @@ struct s_model_render_ab
 	byte unknown08[0xc];
 	long animation_graph_index;
 };
-
-transform4x3f *object_nodes_get(long object_index, long *node_count);
-void object_dispatch_adjust_node_matrices(long object_index, long count, long nodes);
 
 // Lets an object's type change its finished node matrices, when it has an animated model.
 // @retail 0xbe1d0
@@ -548,8 +545,6 @@ bool object_mark_once(long object_index)
     return object_stamp_ab(object_index & 0xffff, g_object_masks_storage.stamp);
 }
 
-extern long *g_object_indices_by_name;
-
 // Gives a scenario object name to an object, when no other object bears it.
 // @retail 0xbf050
 void object_claim_scenario_name(long object_index, short name_index)
@@ -610,10 +605,7 @@ struct s_object_typed_header
 	s_object_children_view *object;
 };
 
-void object_widgets_new(long object_index);
-void __stdcall object_start_attachments(long object_index);
 void __stdcall object_nodes_build_from_pose(long object_index);
-bool __stdcall object_update_bounding_sphere(long object_index);
 
 // Creates the widgets and the attachments of an object. A projectile gets no widgets.
 // @retail 0xbe690
@@ -639,14 +631,12 @@ void __stdcall object_refresh_nodes_and_bounds(long object_index)
 	while (child_index != NONE)
 	{
 		s_object_children_view *child = ((s_object_children_header *)g_object_headers->data)[child_index & 0xffff].object;
-		char type = *(char *)((byte *)child + 0xaa);
+		char type = ((s_object_common_datum *)child)->type_code;
 		if (!((1 << type) & 0x80))
 			object_refresh_nodes_and_bounds(child_index);
 		child_index = child->next_object_index;
 	}
 }
-
-void object_wake_with_parents(long object_index);
 
 // Wakes every biped, vehicle and creature among an object and those attached to it.
 // @retail 0xbc7b0
@@ -687,9 +677,6 @@ long object_find_by_identifier(long const *unique_id)
 	}
 	return result;
 }
-
-bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
-bool loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
 
 struct s_object_memory_header_ab
 {
@@ -787,8 +774,6 @@ bool object_memory_append(long object_index, long block_offset, short size, long
 	return result;
 }
 
-long object_get_root(long object_index);
-void object_wake_with_parents(long object_index);
 void __stdcall object_wake_attached_units(long object_index);
 
 struct s_header_flag7_ab
@@ -817,9 +802,6 @@ void object_request_late_update(long object_index)
 	object_wake_attached_units(object_index);
 }
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-
 static __forceinline byte *object_bytes_ab(long index)
 {
     return (byte *)((s_object_script_flags_header *)g_object_headers->data)[index & 0xffff].object;
@@ -832,25 +814,23 @@ struct s_object_flags12c_ab
     word : 12;
 };
 
-bool __stdcall object_is_tied_to_player(long object_index);
-
 // Children get the full recursive check. Walking up the parent chain only tests for a player unit.
 static __forceinline bool object_relative_has_player_ab(byte *object)
 {
-    long index = *(long *)(object + 0x10);
+    long index = ((s_object_common_datum *)object)->first_child_index;
     while (index != NONE)
     {
-        byte *child = object_bytes_ab(index);
+        s_object_common_datum *child = (s_object_common_datum *)object_bytes_ab(index);
         if (object_is_tied_to_player(index)) return true;
-        index = *(long *)(child + 0xc);
+        index = child->next_sibling_index;
     }
-    index = *(long *)(object + 0x14);
+    index = ((s_object_common_datum *)object)->parent_index;
     while (index != NONE)
     {
-        byte *parent = object_bytes_ab(index);
-        byte *parent_unit = (byte *)object_try_get(index, 3);
-        if (parent_unit && *(long *)(parent_unit + 0x13c) != NONE) return true;
-        index = *(long *)(parent + 0x14);
+        s_object_common_datum *parent = (s_object_common_datum *)object_bytes_ab(index);
+        s_unit_record *parent_unit = (s_unit_record *)object_try_get(index, 3);
+        if (parent_unit && parent_unit->controlling_player != NONE) return true;
+        index = parent->parent_index;
     }
     return false;
 }
@@ -861,9 +841,9 @@ static __forceinline bool object_relative_has_player_ab(byte *object)
 bool __stdcall object_is_tied_to_player(long object_index)
 {
     byte *object = object_bytes_ab(object_index);
-    byte *unit = (byte *)object_try_get(object_index, 3);
+    s_unit_record *unit = (s_unit_record *)object_try_get(object_index, 3);
     long player = NONE;
-    if (unit) player = *(long *)(unit + 0x13c);
+    if (unit) player = unit->controlling_player;
     bool result = player != NONE;
     if (!result)
     {
@@ -904,10 +884,6 @@ struct s_post_physics_header_ab
     byte unknown04[4];
     s_post_physics_object_ab *object;
 };
-void __stdcall object_copy_physics_motion(long object_index);
-void __stdcall havok_component_update_node_matrices(byte *component, dword *mask, real value);
-void object_dispatch_late_update(long object_index);
-void __stdcall object_relink_attached_lights(long object_index, long remove, long add, long siblings, bool own_flags);
 
 struct s_light_link_ab
 {
@@ -941,10 +917,6 @@ struct s_light_tree_header_ab
     dword unknown04;
     s_light_tree_object_ab *object;
 };
-
-void light_remove_from_cluster_partition(long light_index);
-void __stdcall light_connect_to_map(long light_index);
-long __stdcall lights_reconnect_on_object(long object_index, byte remove, byte add);
 
 // Takes the lights attached to an object and its children out of the map, or puts them in, or both. It stops
 // at hidden objects. siblings asks for the next siblings too; own_flags tells that the parents are known to
@@ -1020,9 +992,9 @@ void __stdcall object_update_after_physics(long object_index)
     object_dispatch_late_update(object_index);
     // Records whether a platform carried the object this tick. The volatile read matches the original's code.
     if (TEST_FIELD_BIT(((s_post_physics_object_ab volatile *)object)->carried_by_platform))
-        *(word *)((byte *)object + 0xc0) |= 2;
+        ((s_object_common_datum *)object)->rigid_body_flags |= 2;
     else
-        *(word *)((byte *)object + 0xc0) &= ~2;
+        ((s_object_common_datum *)object)->rigid_body_flags &= ~2;
     object->carried_by_platform = false;
     bool moved = object_update_bounding_sphere(object_index);
     if ((header->flags & 0x40) && !moved)
@@ -1036,12 +1008,7 @@ void __stdcall object_update_after_physics(long object_index)
     object_adjust_node_matrices(object_index);
 }
 
-void simulation_object_update_smoothing(long object_index);
-bool object_dispatch_update(long object_index);
-bool object_advance_timers(long object_index);
-bool __stdcall object_update_tint_colors(long object_index);
 struct s_havok_component;
-void havok_component_step_velocities(s_havok_component *component);
 
 // Ticks awake objects and their children. An object attached this tick (flag 0x20) skips the work
 // and returns true. A false result normally puts the object to sleep, but a pending post-physics
@@ -1066,7 +1033,7 @@ bool __stdcall object_tick_before_physics(long object_index)
                 simulation_object_update_smoothing(object_index);
             if (*(short *)((byte *)((s_post_physics_header_ab *)g_object_headers->data)[object_index & 0xffff].object + 0x12a) != NONE)
             {
-                s_animation_state *animation = (s_animation_state *)((byte *)object + *(short *)((byte *)object + 0x12a));
+                s_animation_state *animation = (s_animation_state *)((byte *)object + ((s_object_common_datum *)object)->animation_state_offset);
                 if (animation->graph_tag_index != NONE)
                     active = animation->blend_counters_update();
             }
@@ -1100,9 +1067,6 @@ struct s_object_attachment_ab
     byte unknown01[3];
     long index;
 };
-void __stdcall light_disconnect_and_release(long light_index, bool clear_object_flag);
-bool effect_finish(long effect_index);
-void contrail_update(long contrail_index, bool detach, real dt);
 
 // Releases an object's attached lights, looping sounds and effects, and cuts loose its contrails. Returns the
 // object's flags.
@@ -1110,8 +1074,8 @@ void contrail_update(long contrail_index, bool detach, real dt);
 dword object_attachments_release(long object_index)
 {
     s_object_script_flags_view *object = object_get_script_flags_view(object_index);
-    long count = (dword)(long)*(short *)((byte *)object + 0x11c) / sizeof(s_object_attachment_ab);
-    s_object_attachment_ab *attachments = (s_object_attachment_ab *)((byte *)object + *(short *)((byte *)object + 0x11e));
+    long count = (dword)(long)((s_object_common_datum *)object)->attachments_size / sizeof(s_object_attachment_ab);
+    s_object_attachment_ab *attachments = (s_object_attachment_ab *)((byte *)object + ((s_object_common_datum *)object)->attachments_offset);
     for (long i = 0; i < count; i++)
     {
         if (attachments[i].kind != NONE && attachments[i].index != NONE)

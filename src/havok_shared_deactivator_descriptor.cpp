@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
 // The type descriptor identifies the deactivator that rejects both sleep tests.
 
+#include "havok_shared_deactivator_descriptor.h"
+
 unsigned char g_havok_shared_deactivator_type[40];
 
 // @retail 0x31c4a0

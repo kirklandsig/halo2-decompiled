@@ -2,10 +2,10 @@
 // The physics world assigns each new entity an ID and a simulation island.
 // If the entity has a shape, the broad phase finds the overlaps it creates.
 
+#include "havok_world_membership_events.h"
+
 class hkEntity;
 struct s_havok_event_listener_groups;
-
-void __cdecl havok_world_notify_entity_inserted(s_havok_event_listener_groups *world, void *event);
 
 struct s_havok_world_entity
 {

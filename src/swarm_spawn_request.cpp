@@ -3,6 +3,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "swarm_spawn_request.h"
+#include "swarm_spawn_slot_setup.h"
 
 struct s_swarm_spawn_slot;
 extern s_swarm_spawn_slot *g_swarm_spawn_slots;
@@ -14,9 +16,6 @@ struct s_swarm_spawn_slot_count
 	short event_delay_ticks;
 	byte field_4e[2];
 };
-
-void __stdcall swarm_initialize_spawn_slot(long character_index, long delay_ticks, long source_object_index, long node_index,
-	real minimum_speed, real maximum_speed, transform4x3f const *matrix, short slot_index);
 
 // Returns the first of the five slots whose delay is not above 0, or NONE.
 __forceinline short swarm_find_free_spawn_slot()

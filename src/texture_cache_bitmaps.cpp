@@ -15,6 +15,16 @@
 #include <xtl.h>
 #include <string.h>
 #include "texture_cache_allocation_retry.h"
+#include "texture_cache_bitmaps.h"
+#include "record_pool.h"
+#include "timing_counters_and_fixups.h"
+#include "xbox_texture_cache_update.h"
+#include "disc_error_overlay.h"
+#include "texture_creation.h"
+#include "bitmap_layout.h"
+#include "bitset.h"
+#include "bitmap_pixels.h"
+#include "sound_playback.h"
 
 /* Each bitmap occupies 0x74 bytes. Flag 0x10 selects linear storage and 0x200 marks a cache-managed
    bitmap. Flag 0x400 marks a pending prediction. With 0x80, a shared texture alone does not cancel a
@@ -118,7 +128,6 @@ long g_texture_cache_frame_index;
 dword g_texture_cache_requests_full_time;
 bool g_texture_cache_dynamic_scale_enabled = true;
 
-long async_count_pending_tasks(void);
 void __stdcall texture_cache_block_delete(long datum_index);
 byte __stdcall texture_cache_entry_state(long datum_index);
 bool __stdcall texture_cache_entry_busy(long datum_index);
@@ -513,10 +522,6 @@ long __stdcall texture_cache_borrow_memory(long size, long user_data, long updat
 	return result;
 }
 
-double timing_ticks_to_seconds(__int64 ticks);
-
-void texture_cache_update_frame(void);
-
 /* Each release callback must remove its block from the list. Once the list is empty, the cache frees
    the levels and drops pending requests. */
 // @retail 0x12d0a0
@@ -570,9 +575,6 @@ struct s_tag_iterator
 	long next_index;
 	long group_tag;
 };
-
-long cache_list_find_next(s_tag_iterator *iterator);
-long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long category, long priority);
 
 /* whether the map has shared pixel data: textures that stay in memory and stand in for bitmaps whose levels
    are not loaded */
@@ -631,10 +633,6 @@ void texture_cache_load_shared_data(void)
 		g_texture_cache_shared_data_loaded = false;
 	}
 }
-
-extern long g_texture_hardware_format_table[2][24];
-short bitmap_get_mipmap_count(short width, short height, short depth, short format, bool linear, short maximum_levels);
-long log2_floor(dword value);
 
 /* Builds the header of a bitmap's texture in the shared pixel data over its description. The sizes are stored
    as logarithms. */
@@ -892,9 +890,6 @@ void texture_cache_take_back_block(long address)
 	g_texture_cache_physical_memory->block_delete(lock->block_index);
 }
 
-struct s_bitmap_element;
-long bitmap_get_row_size(s_bitmap_element const *bitmap, short mipmap_index);
-
 /* the same bitmap as s_bitmap_data, with the fields that a texture header is built from */
 struct s_bitmap_texture_view
 {
@@ -991,9 +986,6 @@ bool texture_cache_level_begin_load(s_bitmap_data *bitmap_data, long level, bool
 	return false;
 }
 
-bool async_task_set_priority(long job, long priority);
-void sound_system_update_while_waiting(void);
-
 // Without a request, only checks for a resident level. Requests at priority 2 or below also take this
 // path after ten loads this frame or when tasks_added exceeds 25, unless asked to wait. Sets waited
 // only on an actual wait and failed only if the allocation fails.
@@ -1072,7 +1064,6 @@ bool texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap)
 }
 
 #include <xmmintrin.h>
-D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flags, real bias);
 
 // Consumes up to five predictions when tasks_added is at most 25. Drops each request even if the
 // texture is already available or the load cannot start.

@@ -1,6 +1,6 @@
 /* Force-included when port/sound is compiled for macOS arm64 (build.py), so
-   that the sources stay as they are. Each of these belongs in the source it
-   is for; README notes in build.py's report list them. */
+   that the sources stay as they are. The comment over each names the source
+   that needs it. */
 #ifndef PORT_MACOS_SOUND_DARWIN_H
 #define PORT_MACOS_SOUND_DARWIN_H
 #include <fenv.h>

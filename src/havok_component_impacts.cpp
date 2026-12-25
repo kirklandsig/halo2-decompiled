@@ -7,11 +7,11 @@
 #include "data_array.h"
 #include "havok_components.h"
 #include "havok_component_impact_list.h"
+#include "havok_component_impacts.h"
+#include "game_state_module_callbacks.h"
+#include "impacts.h"
 
 #define MAXIMUM_IMPACTS 0x20
-
-extern s_record_pool *g_impacts;
-extern long g_impact_lowest_sorted_position;
 
 /* Each record in g_impacts has a priority equal to the squared distance to the nearest local
    player's camera, capped at 25,000,000. Smaller values take precedence. */
@@ -28,9 +28,6 @@ struct s_havok_impact_contact;
 
 struct s_impact;
 struct s_impact_data;
-bool impact_matches_data(s_impact *impact, s_impact_data const *data, bool check_position);
-void impact_delete(long impact_index);
-long impacts_last_sorted(void);
 
 static inline s_havok_impact *havok_impact_get(long impact_index)
 {

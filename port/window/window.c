@@ -24,7 +24,9 @@
    motion is the right stick, its speed scaled by HALO2_PORT_WINDOW_MOUSE
    and started past the game's own dead zone (9000 on each axis:
    input_gamepads.cpp's input_thumbstick_dead_zone), so the slowest motion
-   already turns. One more element is the window's own, since a key has
+   already turns. With HALO2_PORT_WINDOW_MOUSE_AIM=1 the motion is no stick
+   but an angle that the view turns by (port_window_mouse_turn, for
+   mouse_look.cpp). One more element is the window's own, since a key has
    no part push: walk, a key that while held makes the left stick's keys
    push it part of the way (HALO2_PORT_WINDOW_WALK, half the travel the
    game sees by default; left shift in the default map), so a player can
@@ -45,7 +47,8 @@
    The picture. The window can be resized by the player and switched to
    full screen (HALO2_PORT_WINDOW_FULLSCREEN=1 at the start; the key F11,
    HALO2_PORT_WINDOW_FULLSCREEN_KEY, or Alt+Enter at any time). The frame
-   keeps its shape (or the shape HALO2_PORT_WINDOW_ASPECT names): it is
+   keeps its shape, or is shown a third wider with HALO2_PORT_WIDESCREEN=1,
+   with which the game draws for a wide screen (runtime/console.c): it is
    drawn as the largest picture of that shape the window's inside holds
    (HALO2_PORT_WINDOW_FIT=whole: the largest whole multiple of the frame),
    centred, by the nearest pixel, with black bars round it
@@ -170,6 +173,7 @@ enum
 	PORT_WINDOW_BACK, PORT_WINDOW_LEFT_THUMB, PORT_WINDOW_RIGHT_THUMB, /* digital bits 0x01-0x80 */
 	PORT_WINDOW_HALVES, /* +leftx, -leftx, +lefty, -lefty, +rightx, -rightx, +righty, -righty */
 	PORT_WINDOW_AXES = PORT_WINDOW_HALVES + 8, /* leftx, lefty, rightx, righty */
+	PORT_WINDOW_RIGHT_STICK = PORT_WINDOW_AXES + 2,
 	/* the window's own element, which a gamepad line has not: a key that,
 	   while held, makes the left stick's keys push it part of the way */
 	PORT_WINDOW_WALK = PORT_WINDOW_AXES + 4,
@@ -496,7 +500,8 @@ static struct
 	   for; the backend's drawing waits now (port_window_on_refresh_wait),
 	   at the rate in hertz it told (0: not known) */
 	int refresh_wanted, refresh_wait, refresh_hertz;
-	unsigned aspect_width, aspect_height, fullscreen_key;
+	int wide; /* HALO2_PORT_WIDESCREEN */
+	unsigned fullscreen_key;
 	struct port_window_picture picture;
 	unsigned long switches, redraws, refits;
 	int port, script_port, beside, hook, focused, had_focus, capture_wanted, captured, capture_on;
@@ -547,6 +552,11 @@ static struct
 	/* the mouse: motion since the last sample, the sample's time, and the
 	   speed then, as a fraction of the stick's travel (y down) */
 	double motion_x, motion_y, sampled, mouse_x, mouse_y, sensitivity;
+	/* HALO2_PORT_WINDOW_MOUSE_AIM: the mouse turns the view itself and is
+	   no stick. The motion since the game's last read, and that read's
+	   turn, in the same pixels, until the game has taken it */
+	int mouse_aims;
+	double moved_x, moved_y, turn_x, turn_y;
 	/* HALO2_PORT_WINDOW_WALK: how far the left stick's keys push it while
 	   the map's walk key is held, as the part of the stick's travel the
 	   game sees past its own dead zone (above 0, up to 1) */
@@ -638,6 +648,9 @@ static double port_window_now(void)
    updates come 30 times a second, and a game that has none for longer is
    doing something else */
 #define PORT_WINDOW_KEEP 0.1
+/* what a pixel of the mouse's motion turns the view by at sensitivity 1,
+   where the mouse aims itself: a twentieth of a degree, in radians */
+#define PORT_WINDOW_TURN (0.05 * 3.14159265358979 / 180.0)
 /* the shortest time a mouse speed is taken over */
 #define PORT_WINDOW_SAMPLE 0.008
 /* a runtime call before reads not heard of for this long: the frame's
@@ -821,7 +834,7 @@ static void PORT_HOST_CALL port_window_before_read(int port);
 static void port_window_give_state(int from_read)
 {
 	int down[PORT_WINDOW_AXES];
-	double axis[4] = {0, 0, 0, 0};
+	double axis[4] = {0, 0, 0, 0}, turn[2] = {0, 0};
 	unsigned short buttons = 0;
 	unsigned char analog[8];
 	unsigned char keys[PORT_WINDOW_KEYS], held[8];
@@ -880,14 +893,26 @@ static void port_window_give_state(int from_read)
 			on = wheel == b->code;
 			break;
 		case PORT_WINDOW_MOTION:
-			axis[b->element - PORT_WINDOW_AXES] += (b->code ? port_window.mouse_y : port_window.mouse_x) *
-				(b->reversed ? -1.0 : 1.0);
+			if (port_window.mouse_aims && b->element >= PORT_WINDOW_RIGHT_STICK)
+				turn[b->element - PORT_WINDOW_RIGHT_STICK] += (b->code ? port_window.moved_y : port_window.moved_x) *
+					(b->reversed ? -1.0 : 1.0);
+			else
+				axis[b->element - PORT_WINDOW_AXES] += (b->code ? port_window.mouse_y : port_window.mouse_x) *
+					(b->reversed ? -1.0 : 1.0);
 			break;
 		}
 		if (on && b->element < PORT_WINDOW_AXES)
 			down[b->element] = 1;
 		else if (on && b->element == PORT_WINDOW_WALK)
 			walk = 1;
+	}
+	/* a turn the game did not take is over: it was in a menu, or loading,
+	   and the view must not jump when it plays again */
+	if (from_read)
+	{
+		port_window.turn_x = turn[0];
+		port_window.turn_y = turn[1];
+		port_window.moved_x = port_window.moved_y = 0;
 	}
 	for (i = 0; i < 8; i++)
 		analog[i] = down[i] ? 255 : 0;
@@ -1178,14 +1203,39 @@ void port_window_on_button(unsigned button, int down)
 	port_window_button(button, down, 0);
 }
 
-void port_window_on_motion(int dx, int dy)
+static void port_window_moved(double dx, double dy, int scripted)
 {
 	pthread_mutex_lock(&port_window_lock);
-	if (port_window_mouse_counts(0))
+	if (port_window_mouse_counts(scripted))
 	{
 		port_window.motion_x += dx;
 		port_window.motion_y += dy;
+		port_window.moved_x += dx;
+		port_window.moved_y += dy;
 	}
+	pthread_mutex_unlock(&port_window_lock);
+}
+
+void port_window_on_motion(int dx, int dy)
+{
+	port_window_moved(dx, dy, 0);
+}
+
+int PORT_WINDOW_CALL port_window_mouse_aims(int port)
+{
+	int aims;
+	pthread_mutex_lock(&port_window_lock);
+	aims = port_window.mouse_aims && port_window.state == PORT_WINDOW_OPEN && port == port_window.port;
+	pthread_mutex_unlock(&port_window_lock);
+	return aims;
+}
+
+void PORT_WINDOW_CALL port_window_mouse_turn(float *right, float *down)
+{
+	pthread_mutex_lock(&port_window_lock);
+	*right = (float)(port_window.turn_x * port_window.sensitivity * PORT_WINDOW_TURN);
+	*down = (float)(port_window.turn_y * port_window.sensitivity * PORT_WINDOW_TURN);
+	port_window.turn_x = port_window.turn_y = 0;
 	pthread_mutex_unlock(&port_window_lock);
 }
 
@@ -1242,6 +1292,8 @@ static void port_window_let_go(void)
 	port_window.wheel_keep.reads = 0;
 	port_window.motion_x = port_window.motion_y = 0;
 	port_window.mouse_x = port_window.mouse_y = 0;
+	port_window.moved_x = port_window.moved_y = 0;
+	port_window.turn_x = port_window.turn_y = 0;
 }
 
 /* the system's own loop begins or ends (window_backend.h) */
@@ -1712,10 +1764,7 @@ static int port_window_key_script_run(double at)
 	if (port_window_key_script.speed_x != 0 || port_window_key_script.speed_y != 0)
 	{
 		double elapsed = now - port_window_key_script.moved_at;
-		pthread_mutex_lock(&port_window_lock);
-		port_window.motion_x += port_window_key_script.speed_x * elapsed;
-		port_window.motion_y += port_window_key_script.speed_y * elapsed;
-		pthread_mutex_unlock(&port_window_lock);
+		port_window_moved(port_window_key_script.speed_x * elapsed, port_window_key_script.speed_y * elapsed, 1);
 	}
 	port_window_key_script.moved_at = now;
 	for (;;)
@@ -1836,12 +1885,12 @@ static int port_window_key_script_run(double at)
 
 /* ---- the picture ---- */
 
-/* the shape the frame is shown at: HALO2_PORT_WINDOW_ASPECT, or the
-   frame's own (square pixels) */
+/* the shape the frame is shown at: its own (square pixels), or a third
+   wider, as a wide television stretches it, 16:9 for the game's 640 x 480 */
 static void port_window_shape(unsigned frame_width, unsigned frame_height, unsigned *across, unsigned *down)
 {
-	*across = port_window.aspect_width ? port_window.aspect_width : frame_width;
-	*down = port_window.aspect_width ? port_window.aspect_height : frame_height;
+	*across = port_window.wide ? 4 * frame_width : frame_width;
+	*down = port_window.wide ? 3 * frame_height : frame_height;
 }
 
 /* the width of a picture of the shape across:down and the given height,
@@ -2474,6 +2523,10 @@ static void port_window_ask(void)
 		else
 			port_window.sensitivity = sensitivity;
 	}
+	value = port_window_setting("HALO2_PORT_WINDOW_MOUSE_AIM");
+	port_window.mouse_aims = value && strcmp(value, "1") == 0;
+	if (value && !port_window.mouse_aims && strcmp(value, "0") != 0)
+		port_window_note("HALO2_PORT_WINDOW_MOUSE_AIM is not 0 or 1; the mouse is the right stick");
 	/* the walk key: how far the left stick's keys then push it */
 	port_window.walk = 0.5;
 	value = port_window_setting("HALO2_PORT_WINDOW_WALK");
@@ -2535,22 +2588,10 @@ static void port_window_ask(void)
 	port_window.title_wanted = value && strcmp(value, "1") == 0;
 	if (value && !port_window.title_wanted && strcmp(value, "0") != 0)
 		port_window_note("HALO2_PORT_WINDOW_TITLE_RATE is not 0 or 1; the title shows no frame rate");
-	value = port_window_setting("HALO2_PORT_WINDOW_ASPECT");
-	if (value)
-	{
-		char *end;
-		unsigned long across = strtoul(value, &end, 10), down = 0;
-		if (*end == ':')
-			down = strtoul(end + 1, &end, 10);
-		if (*end || across < 1 || down < 1 || across > 100 || down > 100)
-			port_window_note("HALO2_PORT_WINDOW_ASPECT is not two whole numbers from 1 to 100 as W:H; the frame's "
-				"own shape stands");
-		else
-		{
-			port_window.aspect_width = (unsigned)across;
-			port_window.aspect_height = (unsigned)down;
-		}
-	}
+	value = port_window_setting("HALO2_PORT_WIDESCREEN");
+	port_window.wide = value && strcmp(value, "1") == 0;
+	if (value && !port_window.wide && strcmp(value, "0") != 0)
+		port_window_note("HALO2_PORT_WIDESCREEN is not 0 or 1; the normal picture");
 	/* a line of counts every N frames shown, for a run's log */
 	value = port_window_setting("HALO2_PORT_WINDOW_COUNTS");
 	port_window.counts_every = value ? strtoul(value, NULL, 10) : 0;

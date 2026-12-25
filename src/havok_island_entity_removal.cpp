@@ -3,8 +3,7 @@
 // the island for an update.
 #include "havok_referenced_objects.h"
 #include "havok_simulation_island.h"
-
-bool __cdecl havok_object_is_cache_resident(long value);
+#include "havok_reference.h"
 
 class c_havok_entity_size_provider
 {

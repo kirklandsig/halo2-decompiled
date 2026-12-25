@@ -10,6 +10,11 @@
 #include "globals.h"
 #include "object_queries.h"
 #include <math.h>
+#include "visible_object_submit.h"
+#include "render_lights_shadows_sky.h"
+#include "visibility_query.h"
+#include "object_render_request_submit.h"
+#include "render_visibility_lists.h"
 
 class c_entry_list;
 
@@ -98,14 +103,6 @@ struct s_visible_object_header_view
     byte field_0[8];
     s_visible_object_view *instance;
 };
-
-extern real g_render_object_screen_size_scale;
-void visibility_move_lit_models_first(s_bit_vector_pool *data);
-dword visibility_get_geometry_flags(s_bit_vector_pool const *data, word flags);
-void object_render_request_submit(s_object_render_request const *record, bool first_object_only);
-void object_get_distance_fades(long object_index, real distance, byte *first, byte *second);
-void object_render_batch_prepare(bool, long, long, real, real, s_object_render_request *, point3f const *, bool);
-bool visibility_submit_object(s_bit_vector_pool *query, short list_index, bool only_casts_shadow, long *group_counter, long group_index, bool includes_children);
 
 PRIVATE __forceinline real visible_object_get_distance(point3f const *first_point, point3f const *second_point)
 {

@@ -17,4 +17,9 @@ static __forceinline bool shape_kind_is_list(long kind)
 	return kind == 2 || (kind > 9 && kind <= 11);
 }
 
+class c_extent_shape;
+
+/* Returns the shape radius and fills in width limits starting from the identity transform. */
+real __stdcall havok_shape_get_dimensions(c_extent_shape *shape, real *minimum, real *maximum);
+
 #endif

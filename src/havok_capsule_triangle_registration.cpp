@@ -2,21 +2,19 @@
 // Havok (third-party physics library): registering the functions that handle a capsule and a triangle, in
 // either order, with the collision dispatcher.
 #include "havok_agent_table.h"
+#include "havok_capsule_triangle_registration.h"
+#include "havok_triangle_capsule_creation.h"
+#include "havok_triangle_capsule_queries.h"
+#include "havok_triangle_capsule_cast.h"
+#include "havok_capsule_triangle_creation.h"
+#include "havok_capsule_triangle_queries.h"
+#include "havok_pair_linear_cast.h"
 
 struct s_havok_transform_agent_side;
 struct s_havok_transform_factory_table;
 class c_havok_triangle_capsule_agent;
 struct s_havok_capsule_query_triangle;
 class c_havok_capsule_triangle_agent;
-class c_havok_transform_type_view;
-c_havok_triangle_capsule_agent *__cdecl havok_triangle_capsule_agent_create(s_havok_capsule_query_triangle const **description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long manager);
-void __cdecl havok_triangle_capsule_penetrations(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_triangle_capsule_closest_points(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_triangle_capsule_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-c_havok_capsule_triangle_agent *__cdecl havok_capsule_triangle_agent_create(s_havok_transform_agent_side const *description, s_havok_capsule_query_triangle const **other, s_havok_transform_factory_table **dispatcher, long manager);
-void __cdecl havok_capsule_triangle_penetrations(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_capsule_triangle_closest_points(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
 // Shape type 5 is the triangle and 7 the capsule. The handlers create the agent of the pair and look for
 // penetrations, for closest points and for hits along a path, in that order.

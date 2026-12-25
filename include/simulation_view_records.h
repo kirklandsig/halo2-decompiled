@@ -6,13 +6,8 @@
 #define SIMULATION_VIEW_RECORDS_H
 
 #include "base_definitions.h"
+#include "machine_address.h"
 #include "input_record.h"
-
-/* Machines are identified by comparing all six address bytes with memcmp. */
-struct s_machine_address
-{
-	byte bytes[6];
-};
 
 /* A 12-byte key identifies a player across slot changes. */
 typedef dword t_player_key[3];

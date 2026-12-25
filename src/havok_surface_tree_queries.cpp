@@ -5,6 +5,7 @@
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 #include "havok_text_stream.h"
+#include "havok_convex_search_initialization.h"
 
 struct s_surface_key_array;
 
@@ -91,8 +92,6 @@ public:
 	virtual void slot_0() {}
 	virtual c_havok_text_stream *slot_1() { return 0; }
 };
-
-extern c_havok_output_stream_source *g_havok_output_streams;
 
 struct c_havok_text_stream_flush_view
 {

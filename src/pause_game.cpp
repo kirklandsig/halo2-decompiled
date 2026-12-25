@@ -8,9 +8,11 @@
 #include "dialog_screens.h"
 #include "screen_widgets.h"
 #include "user_interface_lists.h"
+#include "pause_game.h"
+#include "menu_screens.h"
+#include "record_pool.h"
 
 short player_slot_count_active(void);
-c_ui_screen *__stdcall mp_controller_settings_screen_load(s_screen_parameters *parameters);
 
 enum e_pause_game_item
 {

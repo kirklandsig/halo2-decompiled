@@ -92,4 +92,25 @@ extern s_input_globals g_input_globals;
 /* A disconnected gamepad returns NULL. Suppressing input gives connected gamepads a blank sample. */
 s_input_controller_sample const *input_current_buttons_and_sticks(short gamepad_index);
 
+/* The first input sample follows setup for four gamepads and four headsets. */
+bool __fastcall input_open_devices(void);
+
+void __fastcall input_close_all(void);
+
+/* Bits 0 through 3 report removals and bits 12 through 15 report insertions, one bit per port. Memory unit
+   changes have their own timestamp and do not affect movie playback. */
+void __fastcall input_update_device_changes(void);
+
+/* Suppression lasts until the next update. Each update adds at most 100 ms to button hold times. */
+void __fastcall input_update_all(void);
+
+/* A standard gamepad returns 1, the alternate model returns 2 and an absent or unknown one returns 0. */
+long __fastcall input_get_gamepad_type(short gamepad_index);
+
+/* Drive 0 is the built-in utility drive. An unmounted drive clears the letter and returns false. */
+bool __fastcall memory_unit_get_drive_letter(long memory_unit, char *drive_letter);
+
+/* If a signed-in player disables vibration, the next rumble request uses zero for both motors. */
+void __fastcall input_set_gamepad_rumble(short gamepad_index, word left, word right);
+
 #endif

@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "object_looping_sound_disposal.h"
 
 // @retail 0x188850
 void object_looping_sounds_dispose(void)

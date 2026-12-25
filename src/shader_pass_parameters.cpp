@@ -13,6 +13,16 @@
 #include <math.h>
 #include "effects.h"
 #include "sampler_state.h"
+#include "record_pool.h"
+#include "render_filters_and_visibility.h"
+#include "render_device.h"
+#include "main_frame_timing.h"
+#include "shader_external_vector.h"
+#include "tag_function.h"
+#include "color_conversion.h"
+#include "color_packing.h"
+#include "render_lights_shadows_sky.h"
+#include "render_visibility_lists.h"
 
 // A range stores the first table index in the low nine bits and the entry count in the high seven.
 struct s_packed_shader_range
@@ -151,18 +161,7 @@ input_bit_vectors g_shader_input_change_masks;
 struct s_render_state_source;
 struct s_shader_pixel_program_view;
 struct s_shader_vertex_attributes_view;
-struct s_shader_constant_state;
-void shader_state_load_bitmaps(byte *state, word const *range);
 void shader_load_fixed_vertex_values(byte *state, word const *range);
-void __stdcall shader_state_apply_render_states(s_render_state_source const *state, word const *range);
-void shader_state_apply_samplers(byte const *state, word const *range);
-void shader_state_build_combiners(byte *state);
-void shader_load_textures(byte *state, word const *descriptor);
-void shader_state_apply_vertex_attributes(s_shader_vertex_attributes_view *state);
-void shader_state_apply_vertex_constants(s_shader_constant_state *state);
-void __stdcall shader_state_bind_textures(byte *state);
-void texture_stages_apply(void);
-void shader_state_apply_pixel_program(s_shader_pixel_program_view *state);
 void shader_load_fixed_pixel_colors(byte *state, word const *range);
 void shader_pass_animate_textures(byte *state, long group, long stage, long pass, long entry);
 void shader_pass_apply_animations(byte *state, long stage, long group, long pass, long variant);
@@ -326,7 +325,6 @@ void shader_inputs_build_change_masks()
 	}
 }
 
-extern short g_video_refresh_rate;
 dword g_render_default_near_clip = 0x3c800000, g_render_default_far_clip = 0x44800000;
 __int64 g_render_frame_count;
 
@@ -528,7 +526,6 @@ void shader_inputs_mark_light_changed(void)
 }
 
 struct s_shader_external_vectors;
-extern s_shader_external_vectors *g_shader_input_context;
 
 // The context supplies the object's function values and lighting. Clearing it always marks both
 // sets of inputs for refresh, even when the context was already empty.
@@ -566,8 +563,6 @@ struct s_shader_function_curve
 	long size;
 	byte *data;
 };
-
-real tag_function_evaluate_fraction(void const *function, real input, real range);
 
 // The context supplies the input and, for curves with two ranges, the blend between them.
 // Input index zero uses frame time divided by the period and requires curve data to read the type.
@@ -724,10 +719,6 @@ bool shader_texture_transform_get_components(byte const *state, long index, real
     }
     return true;
 }
-
-struct s_tag_data;
-dword tag_function_get_packed_color(s_tag_data const *function, real input);
-color3f *unpack_color3f(dword pixel, color3f *color);
 
 /* A scalar curve maps a fraction from 0 to 1 into its own range. Color curves use the fraction
    directly to select a color. */
@@ -990,8 +981,6 @@ void shader_load_fixed_pixel_colors(byte *state, word const *range)
     }
 }
 
-dword __cdecl pack_color4f(color4f const *color);
-
 static inline void shader_clamp_color_channel(real &value)
 {
     if (0.0f > value)
@@ -1132,7 +1121,6 @@ bool shader_input_get_components(byte const *state, real *out, long index, long 
 }
 
 #include <xtl.h>
-dword __cdecl pack_color3f(color3f const *color);
 
 PRIVATE __forceinline long rounded_shader_integer(real value)
 {
@@ -1512,10 +1500,6 @@ void shader_pass_apply_animations(byte *state, long stage, long group, long pass
         }
     }
 }
-
-real shader_input_get_scalar(long selector);
-void shader_external_vector_get(long selector, vector3f *out);
-long shader_external_index_get(long mode, dword flags);
 
 // Only stale inputs used by this pass get fresh values. Other inputs stay pending for later passes.
 // Each refreshed switch tells shader_pass_apply to rebuild the pixel program.

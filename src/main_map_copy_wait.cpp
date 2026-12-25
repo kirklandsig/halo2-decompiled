@@ -4,11 +4,10 @@
 
 #include "base_definitions.h"
 #include "physical_memory_stages.h"
-
-extern long g_main_map_state;
-void texture_cache_initialize_for_new_map(void);
-void texture_cache_dispose_from_old_map(void);
-bool __stdcall map_request_and_wait(char const *map_name, long mode);
+#include "main_map_copy_wait.h"
+#include "main_map_resources.h"
+#include "texture_cache_bitmaps.h"
+#include "loading.h"
 
 // Mode 2 keeps the loading screen and network active until the map is available
 // on the utility drive. Three failed copy attempts make the request return false.

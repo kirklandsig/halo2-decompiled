@@ -7,9 +7,10 @@
 #include "simulation_objects.h"
 #include "object_types_21_2.h"
 #include <string.h>
-
-extern vector3f *g_real_math_down3d;
-long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
+#include "vector_basis_and_quaternion.h"
+#include "effect_instances.h"
+#include "record_pool.h"
+#include "simulation_entity_object.h"
 
 // For objective type 1, mode 0 selects the detonation effect and mode 1 selects the return effect
 // from the multiplayer globals. All five markers face up or down at the event position.
@@ -24,7 +25,7 @@ bool c_weapon_effect_event::v11(long a, long const *entities, long c, void const
         byte *definition = g_tag_instances[*(long *)object_data & 0xffff].bytes;
         if (*(short *)(definition + 0x290) == 1)
         {
-            long global_tag = *(long *)((byte *)g_globals_tag + 0x16c);
+            long global_tag = g_globals_tag->index;
             byte *settings = *(byte **)(*(byte **)(g_tag_instances[global_tag & 0xffff].bytes + 0xc) + 0x534);
             byte const *event = (byte const *)data;
             long mode = *(long const *)event, effect;

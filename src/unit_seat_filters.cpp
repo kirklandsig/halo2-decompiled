@@ -3,9 +3,13 @@
    scripts. The last two functions pass a creature's events on to its swarm. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "units.h"
+#include "unit_seat_filters.h"
+#include "swarm.h"
+#include "swarm_sse.h"
 
 /* a seat filter of the scenario: an object definition and a bit for each of its seats that is allowed */
 struct s_seat_filter
@@ -113,11 +117,11 @@ long squad_choose_vehicle_for_seat(long object_index, short type_index, short mo
 	short best_seat;
 	if (mode != 3 && mode != 6 && object_index != NONE)
 	{
-		byte *definition = *(byte **)((byte *)g_scenario + 0x7c) + *type_reference * 0x28;
+		byte *definition = g_scenario->vehicle_palette + *type_reference * 0x28;
 		do
 		{
-			byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
-			if (*(long *)(definition + 4) == *(long *)object)
+			s_vehicle_record *object = (s_vehicle_record *)((byte *)OBJECT_DATUM_AT(object_index));
+			if (*(long *)(definition + 4) == object->definition_index)
 			{
 				long occupied = 0;
 				long selected_object = NONE;
@@ -131,7 +135,7 @@ long squad_choose_vehicle_for_seat(long object_index, short type_index, short mo
 						break;
 				}
 			}
-			object_index = *(long *)(object + 0x3a4);
+			object_index = object->next_squad_vehicle_index;
 		} while (object_index != NONE);
 		if (selected != NONE)
 		{
@@ -237,22 +241,18 @@ long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_t
 }
 
 
-bool swarm_creature_get_pending_velocity(long object_index, point3f *position);
-
 // For control type 0 at +0x134, copies the swarm's pending launch velocity to position and clears
 // the pending flag. Returns false for other control types or if no velocity is waiting.
 // @retail 0x211680
 bool creature_get_pending_launch_velocity(long object_index, point3f *position)
 {
     point3f *const *position_reference = &position;
-    byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
+    byte *object = (byte *)OBJECT_DATUM_AT(object_index);
     bool result = false;
     if (!*(long *)(object + 0x134))
         result = swarm_creature_get_pending_velocity(object_index, *position_reference);
     return result;
 }
-
-void __stdcall swarm_creature_convert_parent_unit(long object_index);
 
 /* Called when an animation that was asked of a creature has ended. If a swarm controls the creature, the
    unit that it rides may now become an actor (swarm_creature_convert_parent_unit). The stance and the set of
@@ -263,7 +263,7 @@ void creature_on_animation_end(long object_index, long active_stance, long curre
     /* The addresses of the two unused parameters are taken to match the original's code. */
     long const *arg_1_reference = &active_stance;
     long const *arg_2_reference = &current_set;
-    byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
+    byte *object = (byte *)OBJECT_DATUM_AT(object_index);
     if (!*(long *)(object + 0x134))
         swarm_creature_convert_parent_unit(object_index);
 }

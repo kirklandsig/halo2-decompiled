@@ -5,6 +5,7 @@
 #define SHADER_CACHE_H
 #include "base_definitions.h"
 #include "shader_storage.h"
+#include "render_device.h"
 
 struct s_shader_binding
 {
@@ -40,10 +41,6 @@ struct s_shader_cache
 
 	s_shader_cache();
 };
-
-extern byte const g_vertex_stream_descriptor_table[63][21];
-void vertex_streams_reset(void *memory);
-void __stdcall vertex_shader_apply(void *memory);
 
 // Immediate draws use the first stream's layout without binding a vertex buffer.
 // Resetting the streams also clears the layouts from the previous draw.

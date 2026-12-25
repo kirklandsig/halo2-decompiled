@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include <stdio.h>
 #include <string.h>
+#include "player_configuration_checks.h"
 
 struct s_player_appearance
 {

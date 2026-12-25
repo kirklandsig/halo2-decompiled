@@ -4,6 +4,7 @@
 // drawn.
 
 #include "projection_storage.h"
+#include "object_datum.h"
 
 #include "base_definitions.h"
 #include "camera_storage.h"
@@ -12,6 +13,12 @@
 #include "render_pass_states.h"
 #include "globals.h"
 #include "object_tag_definitions.h"
+#include "contrail_rendering.h"
+#include "curve_tables.h"
+#include "contrail_points.h"
+#include "object_queries.h"
+#include "bitmap_tag_lookups.h"
+#include "render_device.h"
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
@@ -219,8 +226,6 @@ void light_build_projection_constants(
 	}
 }
 
-real curve_evaluate_transition(real value, short curve);
-
 // The opacity of a ribbon point by the angle between its normal and the direction to the camera. Mode 0 does
 // not fade, mode 1 fades a ribbon seen from its edge, mode 2 one seen from its face. Bit 0x40 of flags bends
 // the fade along a curve. The order of the parameters and the unused address match the original's code.
@@ -242,9 +247,6 @@ real contrail_point_get_angle_fade(point3f const *position, vector3f const *norm
 	}
 	return result;
 }
-
-extern s_record_pool *g_contrail_points;
-bool object_get_tint_color(long object_index, long index, point3f *out);
 
 /* The renderer reads these fields of s_contrail_datum from contrail_points.cpp. */
 struct s_ribbon_source
@@ -434,8 +436,8 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s
         if (object_index != NONE && !(definition->render_flags & 0x80))
         {
             point3f tint = *g_color_rgb_white;
-            byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
-            s_object_definition *object_tag = (s_object_definition *)g_tag_instances[(*(long *)object) & 0xffff].bytes;
+            s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+            s_object_definition *object_tag = (s_object_definition *)g_tag_instances[(object->definition_index) & 0xffff].bytes;
             byte *markers = (byte *)object_tag->attachments.address;
             object_get_tint_color(object_index, *(short *)(markers + source->marker_index * 24 + 12), &tint);
             for (long c = 0; c < 3; ++c)
@@ -561,13 +563,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s
     return true;
 }
 
-long bitmap_tag_get_sequence_bitmap_index(long group_index, short frame_index, short sequence_index);
 struct D3DTexture;
-struct s_bitmap_view;
-D3DTexture *bitmap_request_texture(s_bitmap_view *bitmap, real priority);
-void contrail_set_shader(long bitmap_index, byte *shader, long tag, dword flags);
-bool transparent_queue_add_geometry(long size, long a, long b, long c,
-    long d, long e, long f, long g, void const *data, point3f const *position);
 
 struct s_contrail_draw_input
 {
@@ -613,8 +609,6 @@ void contrail_queue_ribbon(s_ribbon_source *source, s_ribbon_definition *definit
         }
     }
 }
-
-extern s_record_pool *g_contrails;
 
 // Queues every ribbon of two or more points. The mask has a bit for each mode that is to be drawn.
 // @retail 0x42b20

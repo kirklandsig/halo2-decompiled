@@ -2,6 +2,7 @@
 // The default sweep settings and type callbacks let the game create a swept shape
 // from a description and read its settings back.
 #include "havok_referenced_objects.h"
+#include "havok_swept_shape_create.h"
 
 struct s_havok_shape_description
 {

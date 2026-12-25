@@ -6,8 +6,9 @@
 #include "game_state_memory.h"
 #include "globals.h"
 #include <string.h>
-
-void rumble_clear_all(void);
+#include "gamepad_rumble.h"
+#include "input_gamepads.h"
+#include "tag_function.h"
 
 s_speed_table *g_rumble_state;
 
@@ -21,7 +22,6 @@ struct s_rumble_state
 };
 
 struct s_input_globals;
-extern s_input_globals g_input_globals;
 
 /* The input globals hold motor levels for four gamepads. */
 struct s_input_globals_rumble_view
@@ -60,9 +60,6 @@ struct s_rumble_player
 };
 
 bool g_main_loop_suspended;
-
-real tag_function_evaluate_fraction(void const *function, real input, real scale);
-void input_set_gamepad_rumble(short gamepad_index, word left, word right);
 
 /* The original inlines input_set_gamepad_rumble here. Signed-in players who disable vibration
    get zero on both motors. */

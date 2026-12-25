@@ -9,57 +9,42 @@
 #include "cache_copy_globals.h"
 #include "saved_game_storage.h"
 
-void xbox_start_disc_demo_menu(void);
-void __stdcall main_menu_request(long reason);
-void main_perform_pending_map_change(void);
-bool main_start_player_revert(void);
-void main_perform_revert(void);
-void main_perform_level_restart(void);
-void main_perform_change_bsp(void);
-void main_perform_checkpoint_save(void);
-void main_perform_quit(void);
-void game_state_restore_from_core_file(char const *name);
-void main_perform_profile_save(void);
-void input_update_all(void);
-void input_apply_layouts(void);
-struct s_saved_game_directory_list;
-void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list *list);
-void global_preferences_write_if_changed(void);
-void font_cache_update(void);
-long async_count_pending_tasks(void);
-bool cache_copy_advance(void);
-void map_load_request_update(void);
-real main_time_advance_frame(void);
-void __stdcall window_manager_update(real elapsed);
-void bink_playback_poll_frame_and_skip(bool synchronous);
-class c_packet_link;
-void network_link_receive(c_packet_link *link);
-void network_update_services(void);
-void simulation_update(void);
-void network_session_manager_update(void);
-bool simulation_is_running(void);
-void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due);
-void __stdcall player_control_submit_local_actions(real frame_seconds, real elapsed_seconds);
-void game_loop_run_ticks(long tick_count, real *elapsed_seconds);
-void network_send_frame_updates(void);
-void game_loop_frame_update(real seconds);
-void camera_modes_update(real elapsed);
-void __stdcall camera_observer_update_all(real dt);
-void rumble_advance_gamepad_effects(real seconds);
-void render_draw_and_present_frame(void);
-void sound_system_update(void);
-void simulation_flush_watcher_changes(void);
-void rumble_clear_all(void);
-void main_loop_run_frame(void);
+#include "main_loop_frame.h"
+#include "xbox_image_launch.h"
+#include "main_map_resources.h"
+#include "main_map_transitions.h"
+#include "main_requests.h"
+#include "main_revert.h"
+#include "main_quit_and_bsp_switch.h"
+#include "game_state_memory.h"
+#include "input_gamepads.h"
+#include "input_gamepad_mapping.h"
+#include "saved_game_directory_scan.h"
+#include "font_character_loading.h"
+#include "cache_copy_state_machine.h"
+#include "loading.h"
+#include "main_frame_timing.h"
+#include "window_manager.h"
+#include "movie_player.h"
+#include "link_endpoints_and_routes.h"
+#include "network_frame.h"
+#include "simulation_world_and_updates.h"
+#include "party_and_match_sessions.h"
+#include "game_time_and_random.h"
+#include "player_control_action_submission.h"
+#include "game_loop.h"
+#include "camera_modes.h"
+#include "resource_requests.h"
+#include "gamepad_rumble.h"
+#include "render_frame_views.h"
+#include "sound_playback.h"
+#include "link_connection.h"
 
-extern long g_main_map_state;
-extern bool g_main_map_change_pending;
-extern void *g_saved_game_storage_cache;
+void global_preferences_write_if_changed(void);
+long async_count_pending_tasks(void);
+
  // The PC version stores the dirty flag in the saved preferences.
 #include "saved_preferences.h"
-extern bool g_main_loop_suspended;
-extern bool g_network_subsystems_running;
-extern c_packet_link *g_network_packet_transport;
 
 #include "async.h"
 

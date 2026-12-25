@@ -7,6 +7,9 @@
 #include "game_state_memory.h"
 #include "object_list.h"
 #include <string.h>
+#include "object_attachment.h"
+#include "simulation_entity_create.h"
+#include "bipeds.h"
 
 s_object_list_state *g_object_carrier_list;
 
@@ -47,7 +50,7 @@ void object_list_dispose_from_old_map(void)
 // @retail 0x109390
 void object_list_insert(long object_index)
 {
-	s_object_common_datum *object = OBJECT_DATUM_GET(object_index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 
 	if (TEST_FIELD_BIT(((s_object_definition *)g_tag_instances[object->definition_index & 0xFFFF].bytes)->carries_objects))
 	{
@@ -60,16 +63,12 @@ void object_list_insert(long object_index)
 	}
 }
 
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-void object_wake_with_parents(long object_index);
-void biped_on_platform_removed(long object_index);
-
 /* Removes a carrier and fills the gap with the last index. Wakes active weapons, equipment, garbage
    and bipeds it carries or carried last tick, except those marked for deletion. */
 // @retail 0x109400
 void __stdcall object_list_erase(long object_index)
 {
-    s_object_common_datum *object = OBJECT_DATUM_GET(object_index);
+    s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
     if (TEST_FIELD_BIT(((s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->carries_objects))
     {
         s_object_list_state *state = g_object_carrier_list;
@@ -87,7 +86,7 @@ void __stdcall object_list_erase(long object_index)
                 while ((header = (s_object_header_datum *)data_iterator_next_inlined(&iterator)) != 0)
                 {
                     long carried_index = iterator.datum_index;
-                    s_object_common_datum *carried = OBJECT_DATUM_GET(carried_index);
+                    s_object_common_datum *carried = OBJECT_DATUM_AT(carried_index);
                     if ((header->flags & 1) && !(header->flags & 0x10) &&
                         (TEST_FIELD_BIT(carried->was_carried_by_platform) || TEST_FIELD_BIT(carried->carried_by_platform)) &&
                         carried->platform_index == object_index)

@@ -3,6 +3,7 @@
    reaches, then the geometry instances, objects and lights in them, and hands the clusters and instances to
    the list of visible geometry. */
 #include "object_masks_storage.h"
+#include "object_tag_definitions.h"
 #include "material_records_storage.h"
 #include "light_visibility_storage.h"
 #include "partition_colliding_storage.h"
@@ -20,6 +21,17 @@
 #include <math.h>
 #include <string.h>
 #include <xtl.h>
+#include "visibility_query.h"
+#include "structure_cluster_portals.h"
+#include "frustum_set.h"
+#include "view_projection_and_weather.h"
+#include "dynamic_lights.h"
+#include "structure_location.h"
+#include "object_memory_and_update.h"
+#include "resource_requests.h"
+#include "visible_geometry_add.h"
+#include "frustum_projection.h"
+#include "camera_observer_motion.h"
 
 #define k_pi 3.14159265359f
 
@@ -74,7 +86,6 @@ struct s_visibility_sphere_view
 };
 
 #include "cluster_marks_storage.h"
-short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
 #include "array_sort.h"
 
 // Finds reachable clusters and builds a lookup sorted by cluster index. A nonpositive radius
@@ -150,13 +161,6 @@ public:
 
 /* Each record describes an overlap between two view volumes. Its size is in bytes. */
 #define k_bit_vector_pool_record_size 0x9c
-
-struct s_frustum_set_view;
-bool frustum_set_test_sphere(s_frustum_set_view const *set, long section_index, point3f const *center, real radius, bool *contained);
-long points_are_within_distance(point3f const *a, point3f const *b, real radius);
-bool light_mark_visited(long index);
-bool light_is_bright_enough(long index);
-extern s_record_pool *g_lights;
 
 struct s_visible_light_view
 {
@@ -252,8 +256,6 @@ struct s_visibility_view_volume
 	plane3f plane;
 	byte unknown84[0x1bc - 0x84];
 };
-
-void location_find_for_position(s_location *location, point3f const *point);
 
 // Sets up the query and returns the cluster search method. Camera flag 0x80 selects level visibility
 // bits (2). Otherwise a query with views uses portals (0) if the radius is at least 3 or flag 0x100 is
@@ -511,12 +513,12 @@ void visibility_move_lit_models_first(s_bit_vector_pool *data)
 		{
 			continue;
 		}
-		byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
-		if (!definition || *(long *)(definition + 0x38) == NONE)
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		if (!definition || definition->model_tag_index == NONE)
 		{
 			continue;
 		}
-		byte *model = g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes;
+		byte *model = g_tag_instances[definition->model_tag_index & 0xffff].bytes;
 		if (!model || *(long *)(model + 4) == NONE)
 		{
 			continue;
@@ -617,8 +619,6 @@ dword visibility_get_geometry_flags(s_bit_vector_pool const *data, word flags)
 
 	return result;
 }
-
-bool object_mark_once(long object_index);
 
 struct s_visibility_object
 {
@@ -729,8 +729,6 @@ void visibility_add_object(s_bit_vector_pool *data, long object_index, short sec
 	}
 }
 
-bool cluster_contains_fog(long cluster_index, long value);
-
 struct s_visible_cluster
 {
 	byte unknown00[0x24];
@@ -760,12 +758,6 @@ struct s_visibility_bsp
 	long instance_count;
 	s_visible_instance *instances;
 };
-
-short visible_geometry_add(long geometry, dword flags,
-    long tag, dword key, long category, short instance, long material, byte *object, short mask, byte mode,
-    void *context, long object_index, real intensity, long group, long group_type,
-    bool outside, bool whole, bool first_component, real first_opacity, real second_opacity,
-    real depth, word level, point3f const *position, real radius);
 
 // Estimates each cluster's pixel diameter from the sphere around its box. The calculation uses the
 // absolute depth of the center in camera space, with a minimum of 0.1 units.
@@ -979,7 +971,6 @@ void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *data)
 
 #include <xmmintrin.h>
 #include "object_lifecycle.h"
-long lights_collect_first_person(long object_index, long *indices, long maximum);
 
 struct s_visibility_link
 {
@@ -1087,8 +1078,6 @@ struct s_volume_overlap_records
 struct s_view;
 struct s_view_frustum;
 struct s_projection_clip_bounds;
-struct s_projected_frustum;
-bool frustum_project_onto_view(s_view_frustum const *source, s_view *view, s_projection_clip_bounds const *clip, s_projected_frustum *result, bool make_hull);
 
 // Cuts the view volumes of a query and of its filter in one shared cluster with each other and records the
 // overlaps for one view of the query. Returns whether there was one, or false when the records are full. The
@@ -1163,10 +1152,6 @@ void visibility_intersect_queries(s_bit_vector_pool *data, s_sort_context const 
 		}
 	}
 }
-
-struct s_visible_cluster_collection;
-void __stdcall visibility_find_clusters_through_portals(long camera_count, byte *cameras, long cluster_index, s_visible_cluster_collection *collection);
-void visibility_find_potential_clusters(long cluster_index, s_visible_cluster_collection *collection, byte const *camera);
 
 // Runs the renderer's query for a camera (mode 0), light (1) or object shadow (2). Lights and shadows
 // share a query. Portal and sphere searches look up a missing cluster from center. The visibility bit

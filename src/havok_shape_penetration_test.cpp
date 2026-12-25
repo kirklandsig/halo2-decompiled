@@ -4,6 +4,7 @@
 
 #include <xmmintrin.h>
 #include "havok_timer_marks.h"
+#include "havok_shape_penetration_test.h"
 
 struct s_havok_penetration_transform
 {

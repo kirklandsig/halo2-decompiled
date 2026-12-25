@@ -5,6 +5,7 @@
 #include "globals.h"
 #include "replication_entity_channel.h"
 #include "simulation_event_dispatch_and_controls.h"
+#include "replication_packet_client.h"
 
 // @flags /O2 /Gr
 

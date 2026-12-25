@@ -7,6 +7,7 @@
 #include "data_array.h"
 #include <stddef.h>
 #include <string.h>
+#include "fixed_hash_table.h"
 
 /* A node. next is the next node of its bucket or of the free list, and data holds data_size bytes. The key is
    only a pointer or a value: the table does not copy what it points to. */

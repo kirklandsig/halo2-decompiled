@@ -2,8 +2,7 @@
 // A convex hull stores its planes and packs its vertices in groups of four, with each coordinate
 // in a separate vector. The centre and half extents describe the box around the vertices.
 #include "allocated_hull_shape.h"
-
-void __cdecl havok_compute_strided_point_bounds(const void *points, long count, long stride, void *output);
+#include "havok_point_array_bounds.h"
 
 struct s_havok_hull_creation_info
 {

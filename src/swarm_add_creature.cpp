@@ -7,6 +7,8 @@
 #include "ai_object_iterators.h"
 #include "network_configuration_records.h"
 #include "network_message_types.h"
+#include "creature_object_type.h"
+#include "simulation_message_codecs.h"
 
 struct s_swarm_chain_view
 {
@@ -26,8 +28,6 @@ struct s_swarm_creature_links_view
 	long swarm_handle;
 	long next_creature_index;
 };
-
-void creature_set_controlled(long object_index, bool enabled);
 
 // Puts a creature that has no swarm yet at the front of a swarm's chain and gives it the swarm's actor.
 // Returns false if the creature is in a swarm already or something else controls it.
@@ -85,10 +85,6 @@ void network_configuration_initialize()
 			g_network_configuration_online_file.request_flags &= ~(1 << 3);
 	}
 }
-
-struct s_game_results_message;
-void __stdcall message_game_results_encode(s_bitstream *stream, long size, s_game_results_message *message);
-bool __stdcall message_game_results_decode(s_bitstream *stream, long size, s_game_results_message *message);
 
 /* Registers the message with the results of a game, which always has the same size. */
 // @retail 0xb2cc0

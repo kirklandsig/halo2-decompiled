@@ -3,27 +3,40 @@
    switch. A unit that fits nowhere is hidden and kept for the player's next spawn. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include "globals.h"
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-long object_get_root(long object_index);
-bool unit_request_by_type(long unit_index, long type);
-bool vehicle_can_relocate_with_player(long unit_index);
+#include "player_relocation.h"
+#include "object_queries.h"
+#include "unit_requests.h"
+#include "vehicles.h"
+#include "trigger_volumes.h"
+#include "radar_blips.h"
+#include "player_lifecycle.h"
+#include "player_interaction.h"
+#include "object_attachment.h"
+#include "object_memory_and_update.h"
+#include "object_transforms.h"
+#include "unit_object_type.h"
+#include "render_light_setup.h"
+#include "moving_platform_velocity.h"
+#include "havok_world.h"
+#include "simulation_entity_create.h"
+
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool detach);
-bool trigger_volume_contains_object(long object_index, long trigger_volume_index);
 
 // Requests an immediate exit if the biped has a parent. Tries to place the biped around the target's
 // root object or just above the supplied position. Returns false if there is no biped or placement fails.
 // @retail 0x14e970
 bool player_teleport_biped(long player_index, long target_index, point3f const *position)
 {
-	long unit_index = *(long *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x2c);
+	long unit_index = PLAYER_DATUM_AT(player_index)->unit_index;
 	s_object *unit = object_try_get(unit_index, 1);
 	bool result = false;
 	if (unit)
 	{
-		if (*(long *)((byte *)unit + 0x14) != NONE)
+		if (((s_object_common_datum *)unit)->parent_index != NONE)
 			unit_request_by_type(unit_index, 0x1e);
 		point3f adjusted;
 		real offset = 0.03280000016093254f;
@@ -42,13 +55,13 @@ bool player_teleport_biped(long player_index, long target_index, point3f const *
 void __stdcall player_relocate_on_bsp_switch(long player_index, long target_index, point3f const *position,
 	point3f const *alternate)
 {
-	byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
-	long unit_index = *(long *)(player + 0x2c);
+	s_player_datum *player = PLAYER_DATUM_AT(player_index);
+	long unit_index = player->unit_index;
 	if (unit_index != NONE)
 	{
 		byte *headers = g_object_headers->data;
-		byte *unit = *(byte **)(headers + (unit_index & 0xffff) * 12 + 8);
-		long parent = *(long *)(unit + 0x14);
+		s_object_common_datum *unit = (s_object_common_datum *)(*(byte **)(headers + (unit_index & 0xffff) * 12 + 8));
+		long parent = unit->parent_index;
 		if (parent != NONE && object_get_root(parent) != object_get_root(target_index))
 		{
 			long root = object_get_root(unit_index);
@@ -58,9 +71,9 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long target_inde
 					moved = player_teleport_near_target(player_index, NONE, alternate, true);
 			if (moved)
 				return;
-			unit_request_by_type(*(long *)(player + 0x2c), 0x1e);
+			unit_request_by_type(player->unit_index, 0x1e);
 		}
-		if (*(long *)(unit + 0x14) == NONE)
+		if (unit->parent_index == NONE)
 		{
 			if (!player_teleport_near_target(player_index, target_index, position, true))
 			{
@@ -76,9 +89,6 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long target_inde
 
 #include <math.h>
 
-struct s_motion_sensor_globals;
-extern s_motion_sensor_globals *g_motion_sensor_globals;
-
 /* The nine directions around a target object in which a place for the player is tried, in this order. */
 extern vector3f const g_player_teleport_offset_table[9] = {
     {1,0,0}, {0,1,0}, {0,-1,0},
@@ -90,25 +100,8 @@ extern vector3f const g_player_teleport_offset_table[9] = {
     {0.5773502588272095f,-0.5773502588272095f,-0.5773502588272095f}
 };
 
-void player_set_unit(long player_index, long unit_index);
-void players_update_dead_flags(void);
-void object_make_inactive(long unit_index);
-bool object_root_is_in_clusters(long object_index);
-void __stdcall object_relink_attached_lights(long object_index, long remove, long add, long siblings, bool flags);
-void object_refresh_cluster_record(long object_index);
-void __stdcall object_detach_by_type(long object_index);
-bool __stdcall object_move_to_clear_spot(long object_index, long ignore_index, point3f const *position,
-    point3f *result, real unknown, real radius, bool mode);
-real vector3f_normalize_get_length(vector3f *vector);
 __declspec(noinline) void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position,
     vector3f const *forward, vector3f const *up);
-bool object_get_platform_velocity(long object_index, vector3f *velocity, bool definition_flag_required);
-void object_store_velocities(long object_index, vector3f const *linear, vector3f const *angular, bool skip);
-void havok_object_set_velocity(long object_index, void *linear, void *angular, bool force);
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-void object_wake_with_parents(long object_index);
-void object_request_late_update(long object_index);
-void object_hide_or_show(long object_index, bool flag);
 
 static inline byte *attachment_object(long index)
 {
@@ -120,11 +113,11 @@ static inline byte *attachment_object(long index)
 // @retail 0x14ee20
 void player_reserve_unit_for_respawn(long player_index, long target_index)
 {
-    byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
-    long unit_index = *(long *)(player + 0x2c);
+    s_player_datum *player = PLAYER_DATUM_AT(player_index);
+    long unit_index = player->unit_index;
     if (unit_index != NONE)
     {
-        byte *unit = attachment_object(unit_index);
+        s_object_common_datum *unit = (s_object_common_datum *)attachment_object(unit_index);
         byte *record = g_player_records->data + (player_index & 0xffff) * 0x21c;
         *(long *)(record + 0x30) = *(long *)(record + 0x2c);
         player_set_unit(player_index, NONE);
@@ -132,11 +125,11 @@ void player_reserve_unit_for_respawn(long player_index, long target_index)
         object_make_inactive(unit_index);
         object_hide_or_show(unit_index, true);
         if (target_index != NONE)
-            *(long *)(player + 0x30) = target_index;
+            player->previous_unit_index = target_index;
         byte *state = (byte *)g_local_player_assignments;
         state[4] = false;
         state[5] = false;
-        if (*(long *)(unit + 0x14) != NONE)
+        if (unit->parent_index != NONE)
             object_detach_by_type(unit_index);
         *(long *)((byte *)g_local_player_assignments + 0xac) = unit_index;
     }
@@ -167,9 +160,9 @@ static inline void transform_offset_point(transform4x3f const *frame, real scale
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool detach)
 {
     s_record_pool volatile const *objects = g_object_headers;
-    byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
-    long unit_index = *(long *)(player + 0x2c);
-    byte *unit = *(byte **)(objects->data + (unit_index & 0xffff) * 12 + 8);
+    s_player_datum *player = PLAYER_DATUM_AT(player_index);
+    long unit_index = player->unit_index;
+    s_unit_record *unit = (s_unit_record *)(*(byte **)(objects->data + (unit_index & 0xffff) * 12 + 8));
     real horizontal;
     bool result = false;
     if (target_index != NONE && object_get_root(target_index) != target_index)
@@ -190,7 +183,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
             else
                 direction = *(vector3f *)(target + 0x7c);
         }
-        byte const *definition = g_tag_instances[*(long *)unit & 0xffff].bytes;
+        byte const *definition = g_tag_instances[unit->definition_index & 0xffff].bytes;
         real search_radius = *(real const *)(definition + 0x270);
         real offset_scale = search_radius * 3.0f + *(real *)(target + 0x3c);
         direction.i = 0.0f - direction.i;
@@ -233,14 +226,14 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
         long root = object_get_root(unit_index);
         result = object_move_to_clear_spot(root, target_index, position, NULL, 0, 1.0f, 0);
     }
-    *(short *)(player + 0x2a) = NONE;
+    player->cluster_index = NONE;
     if (result)
     {
-        byte const *scenario = (byte const *)g_scenario;
-        for (short i = 0; i < *(long const *)(scenario + 0x130); ++i)
+        s_palette_source_globals const *scenario = g_scenario;
+        for (short i = 0; i < scenario->relocation_count; ++i)
         {
-            byte const *trigger = *(byte const **)(scenario + 0x134) + i * 0xe;
-            if (*(short const *)(trigger + 2) == g_scenario_loaded_structure && trigger_volume_contains_object(*(long *)(player + 0x2c), *(short const *)trigger))
+            byte const *trigger = scenario->relocations + i * 0xe;
+            if (*(short const *)(trigger + 2) == g_scenario_loaded_structure && trigger_volume_contains_object(player->unit_index, *(short const *)trigger))
             {
                 result = false;
                 break;
@@ -250,11 +243,11 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
     if (result)
     {
         /* Clear the unit's velocity and reset the local motion sensor. */
-        *(vector3f *)(unit + 0x88) = *g_real_math_zero_vector3d;
-        if (*(short *)(player + 0x28) != NONE)
+        unit->linear_velocity = *g_real_math_zero_vector3d;
+        if (player->user_index != NONE)
         {
             byte *sensor_globals = (byte *)g_motion_sensor_globals;
-            byte *sensor = sensor_globals + *(short *)(player + 0x28) * 0x2f0;
+            byte *sensor = sensor_globals + player->user_index * 0x2f0;
             *(long *)(sensor_globals + 0xbc4) = 0;
             *(long *)(sensor + 0x2ec) = 0;
             *(long *)(sensor + 0x2e8) = 0;
@@ -271,12 +264,12 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
             /* Match the facing of the target's root. Two bipeds can also share platform motion. */
             byte *target = attachment_object(target_index);
             vector3f direction = *(vector3f *)(target + 0x70);
-            *(vector3f *)(unit + 0x150) = direction;
-            *(vector3f *)(unit + 0x15c) = direction;
-            *(vector3f *)(unit + 0x180) = direction;
-            if (*(short *)(player + 0x28) != NONE)
+            unit->facing_goal = direction;
+            unit->aim_goal = direction;
+            unit->look_goal = direction;
+            if (player->user_index != NONE)
             {
-                s_player_control_view *view = &g_player_control_globals->entries[*(short *)(player + 0x28)];
+                s_player_control_view *view = &g_player_control_globals->entries[player->user_index];
                 s_view_angles *angles = &view->angles;
                 angles->yaw = (real)atan2(direction.j, direction.i);
                 horizontal = direction.i * direction.i;
@@ -286,12 +279,12 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
                     view->yaw += 6.2831854820251465f;
             }
             if (((1 << g_object_headers->data[(target_index & 0xffff) * 12 + 3]) & 1) &&
-                ((1 << g_object_headers->data[(*(long *)(player + 0x2c) & 0xffff) * 12 + 3]) & 1))
+                ((1 << g_object_headers->data[(player->unit_index & 0xffff) * 12 + 3]) & 1))
             {
                 vector3f velocity;
                 if (object_get_platform_velocity(target_index, &velocity, false))
                 {
-                    byte *current = attachment_object(*(long *)(player + 0x2c));
+                    byte *current = attachment_object(player->unit_index);
                     target = attachment_object(target_index);
                     if ((bool)((*(word *)(target + 0xc0) >> 1) & 1))
                         *(word *)(current + 0xc0) |= 2;
@@ -304,7 +297,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
                     *(long *)(current + 0xb8) = *(long *)(target + 0xb8);
                     *(long *)(current + 0x3e4) = *(long *)(target + 0x3e4);
                     *(long *)(current + 0x3e8) = *(long *)(target + 0x3e8);
-                    long current_index = *(long *)(player + 0x2c);
+                    long current_index = player->unit_index;
                     object_store_velocities(current_index, &velocity, NULL, false);
                     havok_object_set_velocity(current_index, &velocity, NULL, 1);
                     if (velocity.j * velocity.j + velocity.k * velocity.k + velocity.i * velocity.i > 0.0001f)
@@ -317,7 +310,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
             }
         }
         if (detach)
-            *(word *)(player + 2) |= 0x2000;
+            player->flags_word |= 0x2000;
     }
     else
     {

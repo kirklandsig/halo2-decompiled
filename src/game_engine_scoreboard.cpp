@@ -5,14 +5,38 @@
    clock. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
 #include "camera_storage.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "engine_peer.h"
 #include "network_voice_state.h"
 #include <string.h>
-struct short_rectangle2d;
-void text_draw_string(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
+
+#include "game_engine_scoreboard.h"
+#include "render_device.h"
+#include "ctf_assault.h"
+#include "localized_string_tables.h"
+#include "unicode_string_format.h"
+#include "simulation_entity_create.h"
+#include "record_pool.h"
+#include "player_queries.h"
+#include "vector_angle_and_perpendicular.h"
+#include "player_control_view.h"
+#include "network_session_host_and_peers.h"
+#include "items.h"
+#include "user_interface_text_parser.h"
+#include "unicode_characters.h"
+#include "game_engine_state_queries.h"
+#include "simulation_world_and_updates.h"
+#include "language.h"
+#include "string_id_numbers.h"
+#include "unicode_strings.h"
+#include "game_engine_respawn_rules.h"
+#include "game_engine_standings.h"
+#include "frustum_projection.h"
+#include "text_layout.h"
+#include "shader_external_vector.h"
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 #define FLOOR(n, floor) ((n) < (floor) ? (floor) : (n))
@@ -53,9 +77,6 @@ struct s_game_engine_object_definition
 	byte unknown000[0x290];
 	short objective_type;
 };
-
-real assault_bomb_charge_fraction(long object_index);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
 static inline c_engine_peer *game_engine_get(void)
 {
@@ -241,8 +262,6 @@ void array_fill_sixteen_longs(long *values, long value)
 	}
 }
 
-word *unicode_string_format(word *buffer, const word *format, ...);
-
 // Writes a time as minutes and seconds, with a space in place of 0 minutes.
 // @retail 0x161be0
 void game_engine_format_time(long seconds, word *text)
@@ -300,8 +319,6 @@ struct s_game_engine_player_view
 	byte unknown02a[0xc4 - 0x2a];
 	bool active;
 };
-
-void simulation_entity_mark_changed(long index, dword mask);
 
 static inline s_game_engine_respawn_player *game_engine_player_get(long player_index)
 {
@@ -397,8 +414,6 @@ void game_engine_record_betrayer(long player_index, long spectated_player_index)
 	}
 }
 
-byte *record_pool_lookup(s_record_pool *data, long datum_index);
-
 // Returns the betrayer's index through spectated_player_index for ten seconds while the victim is dead
 // and the betrayer is active, still in the game and on another machine. Flag 0x1000 records that the
 // timer started. It stays set after timeout until one of those conditions fails.
@@ -448,8 +463,6 @@ struct s_game_engine_player_iterator
 	long datum_index;
 	long index;
 };
-
-bool player_iterator_next(long *iterator);
 
 // Returns the player with the shortest uninterrupted run of audible speech for this local user.
 // Only runs of 4 through 32766 ticks qualify. Returns NONE if no player qualifies.
@@ -637,11 +650,6 @@ long game_engine_round_ticks_remaining(bool flag)
 	return time_left;
 }
 
-point3f *object_get_world_position(long object_index, point3f *result);
-real vector3f_angle_between(vector3f const *a, vector3f const *b);
-bool player_iterator_next_with_unit(long *iterator);
-long player_control_find_aimed_player(long player_index);
-
 /* a unit, down to its velocity */
 struct s_game_engine_unit_view
 {
@@ -803,9 +811,6 @@ void player_marker_set_activity(long player_index, char state)
 }
 
 class c_network_game_session;
-struct s_session_machine_address;
-long network_session_find_member_by_machine(c_network_game_session *session, const s_session_machine_address *address);
-bool network_session_host_boot_member(c_network_game_session *session, long member_index);
 
 /* g_simulation_session_tracker, down to the session */
 struct s_simulation_watcher_session_view
@@ -852,8 +857,6 @@ struct s_scenario_kill_planes_view
 	long kill_plane_count;
 	s_scenario_kill_plane_height *kill_planes;
 };
-
-void item_get_carried_position(long item_index, point3f *position);
 
 /* Tests the item's carried position against the first kill plane. A zero height disables the test.
    The item index check rejects zero, not NONE. */
@@ -1017,11 +1020,6 @@ struct s_player_row_columns
 #include <wchar.h>
 
 void game_engine_score_to_text(long seconds, word *buffer);
-void parse_text_substitutions(word *string, long maximum_length);
-void unicode_string_copy(word *destination, const word *source, long maximum_count);
-bool game_engine_is_round_active(void);
-struct s_player_connection_statistics;
-bool simulation_connection_get_quality(s_player_connection_statistics *entry, long *quality);
 
 struct s_player_connection_statistics
 {
@@ -1169,19 +1167,13 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 #include "player_team_colors.h"
 #include <xtl.h>
 
-long language_from_console_setting(long value);
-long string_get_text_handle(long team_index);
 struct s_event_name_buffer
 {
 	word text[0x100];
 	void game_engine_event_player_name(long player_index);
 	void game_engine_event_team_name(long team);
 };
-void utf8_string_to_utf16_string(char const *source, word *destination, long count);
 bool game_engine_get_status_text(long player_index, word *buffer, long size, long suppress_score);
-
-bool game_engine_is_team_game();
-bool player_is_out_of_lives(long player_index);
 
 /* The players and teams in the order of their ranks. A rank is twice the number of those who are better, plus
    one for a tie. */
@@ -1194,7 +1186,6 @@ struct s_score_display
 	short player_count;
 	short team_count;
 };
-void game_engine_build_standings(s_score_display *display, long mode, bool fallback);
 
 struct s_string_reference
 {
@@ -1212,7 +1203,6 @@ struct s_string_table
 	bool loaded;
 	byte field_19[3];
 };
-char const *string_table_find(s_string_table *table, long first, long count, long handle);
 
 /* a player's row; selected marks the player whose view the scoreboard is drawn in */
 struct s_scoreboard_player_entry
@@ -1447,15 +1437,8 @@ class c_text_string
 public:
     void text_draw_string_keep_states(short_rectangle2d const *, real) const;
 };
-void score_row_draw_icon(s_text_widget_a const *widget);
-void connection_widget_draw(s_text_widget_c const *widget);
 struct s_engine_border_state;
 void score_panel_draw_row_border(s_engine_border_state const *state);
-void solid_rectangle_begin(void);
-void solid_rectangle_draw(s_short_rectangle const *rectangle, color4f const *color);
-void text_set_color(color4f const *color);
-struct s_default_color_view;
-extern s_default_color_view *g_color_argb_black;
 
 /* Draw the background and the text of a cell, a text widget of any size. valid is the offset of the byte that
    tells whether the cell is used. */

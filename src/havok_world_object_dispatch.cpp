@@ -3,6 +3,10 @@
 // filters through one entry point. The object's type determines how it joins the world.
 #include "havok_world.h"
 #include "havok_type_descriptor.h"
+#include "havok_world_object_dispatch.h"
+#include "havok_rigid_body_descriptor.h"
+#include "havok_bsp_surface_keys.h"
+#include "havok_class_descriptors.h"
 
 struct s_havok_type_check_result
 {
@@ -55,9 +59,6 @@ struct s_havok_filter_class
 	c_havok_type_descriptor fields;
 };
 
-extern s_havok_rigid_body_class g_havok_rigid_body_type;
-extern c_havok_type_descriptor g_havok_base_type_descriptor;
-extern s_havok_object_class_descriptor g_havok_world_object_type;
 s_havok_volume_class g_havok_query_volume_type = { c_havok_type_descriptor(0, (long)&g_havok_world_object_type, 0, 0x18, 0, 0, 0, 0) };
 s_havok_constraint_class g_havok_constraint_type = { c_havok_type_descriptor(0, (long)&g_havok_base_type_descriptor, 0, 0xc, 0, 0, 0, 0) };
 s_havok_action_class g_havok_action_type = { c_havok_type_descriptor(0, (long)&g_havok_base_type_descriptor, 0, 4, 0, 0, 0, 0) };

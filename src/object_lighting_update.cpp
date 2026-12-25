@@ -1,23 +1,16 @@
 // @flags /O2 /Gr /arch:SSE
 // Keeps the cached lighting of an object up to date: when it is sampled, and how it blends to a new sample.
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "object_lighting_update.h"
 #include "real_math_types.h"
 #include "object_tag_definitions.h"
-
-extern s_record_pool *g_object_lighting_cache_pool;
-extern dword g_render_frame_number;
-extern bool g_object_lighting_blend_enabled;
-long object_lighting_sample_environment(long object_index, bool value, s_effect_color_query *query);
-void object_lighting_build_record(long type, s_effect_color_query const *query, long flag, s_lighting_record *record);
-void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-real magnitude3d(vector3f const *vector);
-real distance3d(point3f const *first, point3f const *second);
-struct s_object;
-s_object *object_try_get(long object_index, dword mask);
-void vector3d_approach_direction_and_length(vector3f *current, vector3f const *target, real step);
-void packed_color_approach(dword *current, dword const *target, real step);
+#include "object_render_cache.h"
+#include "object_surface_lighting.h"
+#include "object_queries.h"
+#include "fullscreen_passes.h"
+#include "render_lights_shadows_sky.h"
 
 /* Higher priority shortens the minimum sampling interval from 61 frames to 4. A valid sample is
    reused until the object moves at least 0.05 units. An initialized, valid cache needs no update
@@ -30,7 +23,7 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
     if (!elapsed) return;
     bool update = false;
     long update_elapsed = g_render_frame_number - cache->update_time;
-    byte *object = ((s_object_render_header_view *)g_object_headers->data)[object_index & 0xffff].object;
+    s_object_common_datum *object = (s_object_common_datum *)((s_object_render_header_view *)g_object_headers->data)[object_index & 0xffff].object;
     bool force = !cache->initialized || !cache->valid;
     if (elapsed < 0) elapsed = 1;
     bool sample;
@@ -40,7 +33,7 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
         sample = true;
         update = true;
     }
-    else if (object[0xc1] & 1) return;
+    else if (((byte *)object)[0xc1] & 1) return;
     else sample = true;
     if (cache->sample_time != (dword)NONE)
     {
@@ -58,7 +51,7 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
         if (cache->valid)
         {
             vector3f delta;
-            vector3d_from_points3d(&cache->position, (point3f *)(object + 0x30), &delta);
+            vector3d_from_points3d(&cache->position, &object->bounds_center, &delta);
             stationary = dot3f(&delta, &delta) < 0.002500000176951289f;
         }
         if (!stationary)
@@ -67,7 +60,7 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
             if ((byte)object_lighting_sample_environment(object_index, force, &cache->target))
             {
                 cache->valid = true;
-                cache->position = *(point3f *)(object + 0x30);
+                cache->position = object->bounds_center;
             }
         }
     }
@@ -85,7 +78,7 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
         else if (blend > 1.0f) blend = 1.0f;
         // The repeated blend test matches the original's code.
         if (blend > 0.0f ||
-            (distance3d(&cache->position, (point3f *)(object + 0x30)) > 0.05000000074505806f && blend > 0.0f) ||
+            (distance3d(&cache->position, &object->bounds_center) > 0.05000000074505806f && blend > 0.0f) ||
             object_try_get(object_index, 0x80))
         {
             real half = blend * 0.5f;
@@ -100,10 +93,10 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
     long type = NONE;
     if (cache->parent != NONE)
     {
-        byte *parent = ((s_object_render_header_view *)g_object_headers->data)[cache->parent & 0xffff].object;
-        s_object_definition *definition = (s_object_definition *)g_tag_instances[*(long *)parent & 0xffff].bytes;
+        s_object_common_datum *parent = (s_object_common_datum *)((s_object_render_header_view *)g_object_headers->data)[cache->parent & 0xffff].object;
+        s_object_definition *definition = (s_object_definition *)g_tag_instances[parent->definition_index & 0xffff].bytes;
         type = definition->object_type;
-        if ((bool)(((*(dword *)(parent + 4)) >> 13) & 1)) special = 1;
+        if ((bool)(((parent->object_flags) >> 13) & 1)) special = 1;
         if ((bool)((definition->flags >> 1) & 1)) special |= 1;
     }
     object_lighting_build_record(type, &cache->current, special, &cache->lighting);

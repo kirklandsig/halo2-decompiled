@@ -6,6 +6,12 @@
 #include "ai_dialogue_requests.h"
 #include "globals.h"
 #include <string.h>
+#include "ai_unit_death.h"
+#include "ai.h"
+#include "game_allegiances.h"
+#include "vocalization_queue.h"
+#include "ai_event_dispatch.h"
+#include "ai_clumps.h"
 
 struct s_ai_death_event_unit
 {
@@ -28,13 +34,6 @@ struct s_ai_damage_prop
  real damage_dealt;
  byte field_30[0xc4 - 0x30];
 };
-long ai_resolve_damage_source(long object_index, bool a);
-bool game_has_team_alliance(short team_a, short team_b);
-void vocalization_queue_remove_speaker(long object_index);
-void __stdcall vocalization_on_player_death(long value);
-void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, bool filter, s_ai_unit_event *event);
-long clump_find_object_prop(long clump_index, long prop_index);
-extern s_record_pool *g_clumps;
 
 /* Drops queued speech for a dead actor or player unit and requests a death line (type 0).
    The actor's clump gets a death message (6) subject to hearing and adds at most 1 damage

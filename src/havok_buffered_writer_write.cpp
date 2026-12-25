@@ -2,9 +2,8 @@
 // A Havok buffered writer flushes when it needs room for more input. A write that exactly fills
 // the buffer leaves it full.
 
-void __cdecl havok_memory_copy_bytes(void *destination, void const *source, long count);
-
 #include "havok_buffered_writer.h"
+#include "havok_memory_copy.h"
 
 // Returns the number of bytes taken. That is less than count when a full buffer cannot be written out whole,
 // as in a writer into memory, which has no stream.

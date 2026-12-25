@@ -7,6 +7,7 @@
 #include <string.h>
 #include "async.h"
 #include "map_tags_and_load_progress.h"
+#include "string_format_and_virtual_memory.h"
 
 struct s_cache_file
 {
@@ -113,8 +114,6 @@ long cache_file_size_limit_out_of_line(long index)
 
 char const *g_map_slot_suffix = ".map";
 
-char *string_format_bounded(char *buffer, long maximum_count, char const *format, ...);
-
 // Writes the path of the file of a slot. Slots 0 and 1 are on drive z, the others on drive n.
 // @retail 0x214cc0
 void cache_file_path_from_slot(long index, char *path, long path_size)
@@ -138,8 +137,6 @@ void cache_file_path_from_slot(long index, char *path, long path_size)
 		string_format_bounded(path, path_size, "%scache%03d%s", drive, index, g_map_slot_suffix);
 	}
 }
-
-bool cache_header_verify(s_cache_header const *header);
 
 __forceinline s_cache_header *cache_file_get_header(s_cache_file *file)
 {

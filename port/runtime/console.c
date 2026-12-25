@@ -119,12 +119,16 @@ DWORD WINAPI port_XGetVideoStandard(void)
 	return port_setting_number("HALO2_PORT_VIDEO_STANDARD", 1);
 }
 
-/* the video flags: $HALO2_PORT_VIDEO_FLAGS (video_settings_read's bits 1, 8,
-   0x10, 0x40), else 0 */
+/* the video flags. The wide picture is the player's setting: the game draws for
+   it, and the window has its shape from the same setting (window/window.c). The
+   others that video_settings_read asks for (8, 0x10, 0x40) are
+   $HALO2_PORT_VIDEO_FLAGS, else none */
+#define PORT_VIDEO_WIDE 1u
 PORT_EXPORT(XGetVideoFlags, "_XGetVideoFlags@0");
 DWORD WINAPI port_XGetVideoFlags(void)
 {
-	return port_setting_number("HALO2_PORT_VIDEO_FLAGS", 0);
+	const DWORD others = port_setting_number("HALO2_PORT_VIDEO_FLAGS", 0) & ~PORT_VIDEO_WIDE;
+	return port_setting_on("HALO2_PORT_WIDESCREEN") ? others | PORT_VIDEO_WIDE : others;
 }
 
 /* the game's own reading of the two (video_settings_read) */

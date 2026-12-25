@@ -4,6 +4,12 @@
 // areas they follow.
 
 #include "base_definitions.h"
+#include "projectile_datum.h"
+#include "vehicle_tag_definition.h"
+#include "player_datum.h"
+#include "actor_datum.h"
+#include "object_tag_definitions.h"
+#include "unit_record.h"
 #include "slot_handler.h"
 #include "globals.h"
 #include "squads.h"
@@ -16,8 +22,38 @@
 #include "data_iterator.h"
 #include "props.h"
 
-struct s_scenario_identifier_ab;
-void *__stdcall scenario_find_placed_object(s_scenario_identifier_ab const *identifier, long *index_out);
+#include "squad_management.h"
+#include "object_transforms.h"
+#include "vocalization_selection.h"
+#include "character_tag_accessors.h"
+#include "record_pool.h"
+#include "actor_props.h"
+#include "unit_animation_layers.h"
+#include "actor_state_and_controls.h"
+#include "command_scripts.h"
+#include "actor_unit_management.h"
+#include "game_allegiances.h"
+#include "player_request_state.h"
+#include "character_motion_and_contacts.h"
+#include "simulation_entity_create.h"
+#include "unit_seat_filters.h"
+#include "unit_request_dispatch.h"
+#include "actor_behavior_target_search.h"
+#include "firing_position_ownership.h"
+#include "ai_object_iterators.h"
+#include "actors_sse.h"
+#include "structure_location.h"
+#include "dynamic_firing_points.h"
+#include "ai_triggers_and_scenes.h"
+#include "squad_group_transitions.h"
+#include "ai_clumps.h"
+#include "ai_dialogue_requests.h"
+#include "x87_round.h"
+#include "object_creation.h"
+#include "simulation_objects.h"
+#include "euler_vector_conversion.h"
+#include "squad_actor_placement.h"
+#include "squad_initialization.h"
 
 // Finds the vehicle made from the given vehicle placement of the scenario, or returns NONE.
 // @retail 0x201330
@@ -46,9 +82,6 @@ long squad_find_placed_vehicle(short placement_index)
 	return result;
 }
 
-extern s_flag_bits g_actor_behavior_default_types;
-
-long character_general_settings_get(long index);
 /* The team for each type of character (+4 of its general settings), for a squad that gets none from its
    definition or its unit. actor_initialize_unit_controller reads this table too. */
 extern __declspec(align(8)) short const g_actor_default_team_table[20] =
@@ -63,7 +96,7 @@ void squad_create_from_definition(byte const *definition)
 {
 	long index = record_pool_allocate(g_squads);
 	s_squad_datum *squad = squad_get(index);
-	*(word *)((byte *)squad + 2) = 0;
+	squad->flags = 0;
 	if (*(dword const *)(definition + 0x20) & 0x100)
 		squad->is_blind = true;
 	else
@@ -74,49 +107,49 @@ void squad_create_from_definition(byte const *definition)
 		squad->is_deaf = false;
 	squad->first_actor_index = NONE;
 	squad->first_vehicle_index = NONE;
-	*(long *)((byte *)squad + 0x78) = NONE;
-	*(short *)((byte *)squad + 0x7c) = 0;
-	*((byte *)squad + 0x26) = 0;
-	*(short *)((byte *)squad + 0x2a) = NONE;
-	*(short *)((byte *)squad + 0x62) = NONE;
-	*(short *)((byte *)squad + 0x64) = NONE;
-	*(long *)((byte *)squad + 0x80) = NONE;
-	*(long *)((byte *)squad + 0x2c) = NONE;
-	*(long *)((byte *)squad + 0x5c) = NONE;
+	squad->activation_time = NONE;
+	squad->inactive_ticks = 0;
+	squad->alertness = 0;
+	squad->order_index = NONE;
+	squad->pending_order_index = NONE;
+	squad->order_delay_ticks = NONE;
+	squad->target_object_index = NONE;
+	squad->order_start_time = NONE;
+	squad->target_area_update_time = NONE;
 	squad->spawn_count = 0;
-	*((byte *)squad + 0x60) = 0;
-	*(long *)((byte *)squad + 0x6c) = *(short const *)(definition + 0x26);
+	squad->alternate_areas = 0;
+	squad->parent_group_index = *(short const *)(definition + 0x26);
 	squad->next_squad_index = NONE;
-	*(short *)((byte *)squad + 0x7e) = NONE;
+	squad->bsp_index = NONE;
 	memset((byte *)squad + 0x84, 0xff, 5 * sizeof(long));
 	*((byte *)squad + 0x76) = definition[0x24];
-	if (!*((byte *)squad + 0x76))
+	if (!squad->team_byte)
 	{
 		short palette_index = *(short const *)(definition + 0x36);
-		byte *scenario = (byte *)g_scenario;
-		if (palette_index >= 0 && palette_index < *(long *)(scenario + 0x178))
+		s_palette_source_globals *scenario = g_scenario;
+		if (palette_index >= 0 && palette_index < scenario->character_count)
 		{
-			long *palette = (long *)(*(byte **)(scenario + 0x17c) + palette_index * 8);
+			long *palette = (long *)(scenario->characters + palette_index * 8);
 			if (palette[1] != NONE)
 			{
 				byte *tag = g_tag_instances[palette[1] & 0xffff].bytes;
 				long unit_index = *(long *)(tag + 0x10);
 				if (unit_index != NONE)
-					*((byte *)squad + 0x76) = g_tag_instances[unit_index & 0xffff].bytes[0xc0];
+					squad->team_byte = g_tag_instances[unit_index & 0xffff].bytes[0xc0];
 				else
 				{
 					unit_index = *(long *)(tag + 0x18);
 					if (unit_index != NONE)
-						*((byte *)squad + 0x76) = g_tag_instances[unit_index & 0xffff].bytes[0xc0];
+						squad->team_byte = g_tag_instances[unit_index & 0xffff].bytes[0xc0];
 				}
-				if (!*((byte *)squad + 0x76))
+				if (!squad->team_byte)
 				{
 					byte *properties = (byte *)character_general_settings_get(palette[1]);
 					if (properties)
 					{
 						short type = *(short *)(properties + 4);
 						if (type >= 0 && type < 20)
-							*((byte *)squad + 0x76) = (byte)g_actor_default_team_table[type];
+							squad->team_byte = (byte)g_actor_default_team_table[type];
 					}
 				}
 			}
@@ -124,7 +157,6 @@ void squad_create_from_definition(byte const *definition)
 	}
 }
 
-void record_pool_release_all(s_record_pool *data);
 void squad_build_group_hierarchy(void);
 
 // Empties both pools, creates the squads and groups that the scenario defines and links them into their
@@ -132,31 +164,31 @@ void squad_build_group_hierarchy(void);
 // @retail 0x200b30
 void squad_load_scenario_definitions(void)
 {
-	byte *scenario = (byte *)g_scenario;
+	s_palette_source_globals *scenario = g_scenario;
 	g_squads->valid = true;
 	record_pool_release_all(g_squads);
 	g_squad_groups->valid = true;
 	record_pool_release_all(g_squad_groups);
-	for (short i = 0; i < *(long *)(scenario + 0x160); i++)
-		squad_create_from_definition(*(byte **)(scenario + 0x164) + i * 0x74);
-	for (short i = 0; i < *(long *)(scenario + 0x158); i++)
+	for (short i = 0; i < scenario->squad_count; i++)
+		squad_create_from_definition(scenario->squad_data + i * 0x74);
+	for (short i = 0; i < scenario->group_count; i++)
 	{
-		byte *definition = *(byte **)(scenario + 0x15c) + i * 0x24;
+		byte *definition = scenario->squad_groups + i * 0x24;
 		long index = record_pool_allocate(g_squad_groups);
-		byte *group = (byte *)squad_group_get(index);
-		*(long *)(group + 0xc) = NONE;
-		*(long *)(group + 4) = NONE;
-		*(long *)(group + 8) = NONE;
-		*(short *)(group + 0x14) = NONE;
-		*(short *)(group + 0x24) = NONE;
-		*(short *)(group + 0x26) = NONE;
-		group[0x28] = 0;
-		*(short *)(group + 0x2a) = NONE;
-		*(short *)(group + 0x2c) = NONE;
-		*(short *)(group + 0x34) = 0;
-		group[0x23] = 0;
-		*(long *)(group + 0x10) = *(short *)(definition + 0x20);
-		*(long *)(group + 0xc) = NONE;
+		s_squad_group_datum *group = squad_group_get(index);
+		group->next_sibling_index = NONE;
+		group->first_child_index = NONE;
+		group->first_squad_index = NONE;
+		group->order_index = NONE;
+		group->unit_count = NONE;
+		group->actor_count = NONE;
+		group->has_active_members = 0;
+		group->initial_count = NONE;
+		group->combatant_count = NONE;
+		group->maximum_alertness = 0;
+		group->orders_initialized = 0;
+		group->parent_index = *(short *)(definition + 0x20);
+		group->next_sibling_index = NONE;
 	}
 	squad_build_group_hierarchy();
 }
@@ -196,7 +228,7 @@ void __stdcall squad_group_propagate_activity(long group_index)
 	for (long index = group->first_squad_index; index != NONE; )
 	{
 		s_squad_datum *squad = squad_get(index);
-		active |= (bool)((((dword)*(short *)((byte *)squad + 2)) >> 7) & 1);
+		active |= (bool)((((dword)squad->signed_flags) >> 7) & 1);
 		index = squad->next_squad_index;
 	}
 	if (active && !*(bool *)((byte *)group + 0x22))
@@ -360,24 +392,24 @@ struct s_actor_response_flags
 // @retail 0x200240
 void actor_on_projectile_impact(long object_index, long target_index)
 {
-	byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
-	byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
-	if (!TEST_FIELD_BIT(((s_actor_response_flags *)(definition + 0xbc))->disabled))
+	s_projectile *projectile = (s_projectile *)OBJECT_DATUM_AT(object_index);
+	s_projectile_definition *definition = (s_projectile_definition *)g_tag_instances[projectile->tag_index & 0xffff].bytes;
+	if (!TEST_FIELD_BIT(((s_actor_response_flags *)&definition->flags)->disabled))
 	{
-		byte *owner = (byte *)object_try_get(*(long *)(object + 0x140), NONE);
-		if (owner && !*(byte *)(owner + 0xaa))
+		s_unit_record *owner = (s_unit_record *)object_try_get(projectile->ignore_object_index, NONE);
+		if (owner && !owner->object_type)
 		{
-			long actor_index = *(long *)(owner + 0x12c);
+			long actor_index = owner->actor_index;
 			if (actor_index != NONE)
 			{
 				byte *actor = g_actors->data + (actor_index & 0xffff) * 0x888;
 				if (!*(bool *)(actor + 0x714) && *(long *)(actor + 0x718) > 0 && *(short *)(actor + 0x722) == 1)
 				{
 					long reference = *(long *)(actor + 0x724);
-					if (reference != NONE && g_game_time_globals->game_time - *(long *)(actor + 0x718) >= *(short *)(object + 0x1aa))
+					if (reference != NONE && g_game_time_globals->game_time - *(long *)(actor + 0x718) >= projectile->age_ticks)
 					{
 						long root;
-						if (!(*(real *)(object + 0x168) + 0.5f > *(real *)(actor + 0x71c)) &&
+						if (!(projectile->distance_traveled + 0.5f > *(real *)(actor + 0x71c)) &&
 							(!object_try_get(target_index, NONE) ||
 							(root = object_get_root(*(long *)(g_prop_references->data + (reference & 0xffff) * 0x3c + 0x20)), object_get_root(target_index) != root)))
 						{
@@ -417,8 +449,6 @@ struct s_actor_channel_view
 	byte unknown6d0[0x888 - 0x6d0];
 };
 
-void unit_animation_channel_blend_set(long object_index, short channel, real value, real time);
-
 // Blends the actor's unit into one of the 13 animation channels for dialogue over half a second. value is the
 // time in ticks that the animation goes on for.
 // @retail 0x20d870
@@ -447,12 +477,6 @@ struct s_squad_definition_entry
 	byte data[0x7c];
 };
 
-struct s_squad_definition_table_view
-{
-	byte unknown000[0x244];
-	s_squad_definition_entry *entries;
-};
-
 /* A search through the areas of a squad: current is the index of the area and palette_index the list of areas
    it is in. next is NONE at the end. */
 struct s_squad_iterator
@@ -468,8 +492,6 @@ struct s_squad_iterator
 	byte unknown0d[3];
 	s_squad_definition_entry *definition;
 };
-
-s_squad_definition_entry *squad_get_order_definition(s_squad_definition_view const *squad);
 
 /* An area that an order names: its list (palette_index) and its index there. type is matched with the flags
    of a search. */
@@ -533,14 +555,14 @@ void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, shor
 	}
 	else
 	{
-		byte *scenario = (byte *)g_scenario;
-		byte *entry = *(byte **)(scenario + 0x164) + (word)squad_index * 0x74;
+		s_palette_source_globals *scenario = g_scenario;
+		byte *entry = scenario->squad_data + (word)squad_index * 0x74;
 		iterator->palette_index = *(short *)(entry + 0x38);
 		if (*(short *)(entry + 0x38) == NONE)
 			iterator->next = NONE;
 		else
 		{
-			byte *palette = *(byte **)(scenario + 0x16c) + (word)iterator->palette_index * 0x38;
+			byte *palette = scenario->zones + (word)iterator->palette_index * 0x38;
 			if (*(long *)(palette + 0x30) > 0)
 				iterator->next = 0;
 			else
@@ -638,8 +660,6 @@ PRIVATE __forceinline s_actor_datum *squad_actor_next_inline(s_squad_actor_itera
 	return actor;
 }
 
-bool actor_can_activate(long actor_index);
-
 PRIVATE inline s_actor_datum *squad_activation_next_actor(s_squad_actor_iterator *iterator)
 {
 	s_actor_datum *actor = NULL;
@@ -672,7 +692,7 @@ bool squad_can_activate(long squad_index)
 	{
 		s_record_pool *actor_pool = g_actors;
 		s_actor_datum *actor = &((s_actor_datum *)actor_pool->data)[index & 0xffff];
-		long source_squad = *(long *)((byte *)actor + 0x34);
+		long source_squad = actor->previous_squad_index;
 		if (source_squad == squad_index && actor_can_activate(index))
 		{
 			result = true;
@@ -733,15 +753,6 @@ struct s_squad_placement_definition
 	byte unknown72[2];
 };
 
-struct s_squad_placement_table
-{
-	byte unknown000[0x164];
-	s_squad_placement_definition *squads;
-	byte unknown168[0x1b8 - 0x168];
-	long script_count;
-	byte *scripts;
-};
-
 PRIVATE inline bool placement_bit(dword const *bits, short index)
 {
 	return (bits[index >> 5] & (1 << (index & 31))) != 0;
@@ -778,7 +789,7 @@ short squad_choose_spawn_placement(long squad_index, dword *available, dword con
 	long index = squad_index & 0xffff;
 	for (;;)
 	{
-		squad = &((s_squad_placement_table *)g_scenario)->squads[index];
+		squad = &g_scenario->squads[index];
 		maximum = NONE;
 		maximum_count = 0;
 		short available_count = 0;
@@ -843,19 +854,19 @@ short squad_find_next_area(s_squad_iterator *iterator)
 	short result = NONE;
 	if (iterator->next != NONE)
 	{
-		byte *squad = (byte *)squad_get((word)iterator->squad_index);
-		if (*(long *)(squad + 0x80) != NONE)
+		s_squad_datum *squad = squad_get((word)iterator->squad_index);
+		if (squad->target_object_index != NONE)
 		{
-			if (*(signed char *)(squad + 0x30) >= 0)
+			if (*(signed char *)((byte *)squad + 0x30) >= 0)
 			{
 				while (iterator->next != NONE)
 				{
-					short palette_index = *(short *)(squad + iterator->next * 4 + 0x32);
-					short entry_index = *(short *)(squad + iterator->next * 4 + 0x34);
-					byte *palette = *(byte **)((byte *)g_scenario + 0x16c) + (word)palette_index * 0x38;
+					short palette_index = squad->target_areas[iterator->next].entry_index;
+					short entry_index = squad->target_areas[iterator->next].block_or_type;
+					byte *palette = g_scenario->zones + (word)palette_index * 0x38;
 					byte *entry = *(byte **)(palette + 0x34) + entry_index * 0x88;
 					iterator->next++;
-					if (iterator->next >= *(signed char *)(squad + 0x30))
+					if (iterator->next >= squad->signed_area_count)
 						iterator->next = NONE;
 					if (iterator->ignores_vehicle_filter || (*(dword *)(entry + 0x20) & 1) == iterator->uses_vehicle_areas)
 					{
@@ -872,14 +883,14 @@ short squad_find_next_area(s_squad_iterator *iterator)
 			if (definition)
 			{
 				long *count_slot;
-				if (squad[0x60]) count_slot = (long *)(definition->data + 0x5c);
+				if (((byte *)squad)[0x60]) count_slot = (long *)(definition->data + 0x5c);
 				else count_slot = (long *)(definition->data + 0x54);
 				if (*count_slot > 0)
 				{
 					while (iterator->next != NONE)
 					{
 						s_squad_selection *selection;
-						if (!squad[0x60]) selection = &(*(s_squad_selection **)(definition->data + 0x58))[iterator->next];
+						if (!squad->alternate_areas) selection = &(*(s_squad_selection **)(definition->data + 0x58))[iterator->next];
 						else selection = &(*(s_squad_selection **)(definition->data + 0x60))[iterator->next];
 						iterator->next++;
 						if (iterator->next >= *count_slot)
@@ -887,10 +898,10 @@ short squad_find_next_area(s_squad_iterator *iterator)
 						if (iterator->flags & (1 << selection->type))
 						{
 							short palette_index = selection->palette_index;
-							byte *scenario = (byte *)g_scenario;
-							if (palette_index >= 0 && palette_index < *(long *)(scenario + 0x168))
+							s_palette_source_globals *scenario = g_scenario;
+							if (palette_index >= 0 && palette_index < scenario->zone_count)
 							{
-								byte *palette = *(byte **)(scenario + 0x16c) + (word)palette_index * 0x38;
+								byte *palette = scenario->zones + (word)palette_index * 0x38;
 								short entry_index = selection->entry_index;
 								if (entry_index >= 0 && entry_index < *(long *)(palette + 0x30))
 								{
@@ -911,7 +922,7 @@ short squad_find_next_area(s_squad_iterator *iterator)
 			{
 				while (iterator->next != NONE)
 				{
-					byte *palette = *(byte **)((byte *)g_scenario + 0x16c) + (word)iterator->palette_index * 0x38;
+					byte *palette = g_scenario->zones + (word)iterator->palette_index * 0x38;
 					short entry_index = iterator->next;
 					if (entry_index < 0 || entry_index >= *(long *)(palette + 0x30))
 					{
@@ -921,7 +932,7 @@ short squad_find_next_area(s_squad_iterator *iterator)
 					}
 					byte *entry = *(byte **)(palette + 0x34) + entry_index * 0x88;
 					iterator->next++;
-					palette = *(byte **)((byte *)g_scenario + 0x16c) + (word)iterator->palette_index * 0x38;
+					palette = g_scenario->zones + (word)iterator->palette_index * 0x38;
 					if (iterator->next >= *(long *)(palette + 0x30))
 						iterator->next = NONE;
 					if (iterator->ignores_vehicle_filter || (*(dword *)(entry + 0x20) & 1) == iterator->uses_vehicle_areas)
@@ -937,11 +948,9 @@ short squad_find_next_area(s_squad_iterator *iterator)
 	return result;
 }
 
-long command_script_replace_queue(long actor_index, short script_index, long thread_index);
-
 /* Requires a nonempty placement or squad script name and an index for a command script (type 5).
    The name need not match the indexed script. */
-PRIVATE __forceinline short squad_valid_command_script(s_squad_placement_table *scenario, short const &index, char const *name)
+PRIVATE __forceinline short squad_valid_command_script(s_palette_source_globals *scenario, short const &index, char const *name)
 {
 	if (index >= 0 && index < scenario->script_count)
 	{
@@ -949,7 +958,7 @@ PRIVATE __forceinline short squad_valid_command_script(s_squad_placement_table *
 		unsigned long length = 0;
 		while (length < 32 && *string++)
 			length++;
-		if (length > 0 && *(short *)(scenario->scripts + index * 0x28 + 0x20) == 5)
+		if (length > 0 && *(short *)(scenario->script_data + index * 0x28 + 0x20) == 5)
 			return index;
 	}
 	return NONE;
@@ -960,11 +969,11 @@ PRIVATE __forceinline short squad_valid_command_script(s_squad_placement_table *
 // @retail 0x201b70
 void squad_start_placement_script(long squad_index, short entry_index, long actor_index)
 {
-	s_squad_placement_definition *squad = &((s_squad_placement_table *)g_scenario)->squads[squad_index & 0xffff];
+	s_squad_placement_definition *squad = &g_scenario->squads[squad_index & 0xffff];
 	s_squad_placement_entry *entry = &squad->entries[entry_index];
-	short script_index = squad_valid_command_script((s_squad_placement_table *)g_scenario, entry->command_script_index, entry->command_script_name);
+	short script_index = squad_valid_command_script(g_scenario, entry->command_script_index, entry->command_script_name);
 	if (script_index == NONE)
-		script_index = squad_valid_command_script((s_squad_placement_table *)g_scenario, squad->command_script_index, squad->command_script_name);
+		script_index = squad_valid_command_script(g_scenario, squad->command_script_index, squad->command_script_name);
 	if (script_index != NONE)
 		command_script_replace_queue(actor_index, script_index, NONE);
 }
@@ -979,7 +988,7 @@ PRIVATE __forceinline s_squad_placement_entry *squad_placement_entry(s_squad_pla
 // @retail 0x201400
 bool squad_is_placement_available(long squad_index, short entry_index)
 {
-	s_squad_placement_definition *squad = &((s_squad_placement_table *)g_scenario)->squads[squad_index & 0xffff];
+	s_squad_placement_definition *squad = &g_scenario->squads[squad_index & 0xffff];
 	bool result = true;
 	if (entry_index >= 0 && entry_index < squad->count)
 	{
@@ -1000,7 +1009,7 @@ bool squad_is_placement_available(long squad_index, short entry_index)
 // @retail 0x201460
 void squad_mark_unavailable_placements(long squad_index, dword *unavailable)
 {
-	s_squad_placement_definition *squad = &((s_squad_placement_table *)g_scenario)->squads[squad_index & 0xffff];
+	s_squad_placement_definition *squad = &g_scenario->squads[squad_index & 0xffff];
 	for (short i = 0; i < squad->count; i++)
 	{
 		s_squad_placement_entry *entry = &squad->entries[i];
@@ -1023,7 +1032,7 @@ bool squad_is_in_position(long squad_index)
 	squad_actor_begin_inline(&iterator, squad_index);
 	s_actor_datum *actor;
 	while (result && (actor = squad_actor_next_inline(&iterator)) != NULL)
-		result &= *(bool *)&actor->status_flags[3];
+		result &= ((s_actor_view *)actor)->has_reached_firing_position;
 	return result;
 }
 
@@ -1045,7 +1054,7 @@ bool squad_is_fully_mounted(long squad_index)
 s_squad_definition_entry *squad_get_order_definition(s_squad_definition_view const *squad)
 {
 	if (squad->definition_index != NONE)
-		return &((s_squad_definition_table_view *)g_scenario)->entries[squad->definition_index];
+		return &g_scenario->orders[squad->definition_index];
 	return NULL;
 }
 
@@ -1077,8 +1086,6 @@ void squad_remove_actor(long actor_index, bool keep_count)
 	}
 }
 
-void actor_release_position_claims(long actor_index, bool conditional);
-
 // Puts the actor on the unassigned list, notes the time and gives up its firing positions.
 // @retail 0x203f60
 void actor_add_to_unassigned_list(long actor_index)
@@ -1089,12 +1096,10 @@ void actor_add_to_unassigned_list(long actor_index)
 		actor->next_actor_index = g_ai_shared_state->first_unassigned_actor_index;
 		g_ai_shared_state->first_unassigned_actor_index = actor_index;
 		actor->is_unassigned = true;
-		*(long *)((byte *)actor + 0x14) = g_game_time_globals->game_time;
+		((s_actor_view *)actor)->last_active_cluster_time = g_game_time_globals->game_time;
 		actor_release_position_claims(actor_index, false);
 	}
 }
-
-bool actor_is_in_active_clusters(long actor_index, dword const *clusters);
 
 // Checks whether any actor of the squad that can be active is in one of the given clusters. cluster_count is
 // not used; its address is taken to match the original's code.
@@ -1153,20 +1158,11 @@ struct s_squad_tree_squad_definition
 	byte unknown28[0x74 - 0x28];
 };
 
-struct s_squad_tree_definition
-{
-	byte unknown000[0x158];
-	long group_count;
-	s_squad_tree_group_definition *groups;
-	long squad_count;
-	s_squad_tree_squad_definition *squads;
-};
-
 // Links the groups and squads into trees by the parents that the scenario gives them.
 // @retail 0x2009d0
 void squad_build_group_hierarchy(void)
 {
-	s_squad_tree_definition *definition = (s_squad_tree_definition *)g_scenario;
+	s_palette_source_globals *definition = g_scenario;
 	s_record_pool *groups = g_squad_groups;
 	s_record_pool *squads = g_squads;
 	short i;
@@ -1182,7 +1178,7 @@ void squad_build_group_hierarchy(void)
 	{
 		s_squad_datum *squad = (&((s_squad_datum *)squads->data)[(word)i]);
 		squad->next_squad_index = NONE;
-		*(long *)squad->parent_group_index = definition->squads[(word)i].parent;
+		squad->parent_group_index = definition->squad_tree[(word)i].parent;
 	}
 	for (i = 0; i < definition->group_count; i++)
 	{
@@ -1210,12 +1206,12 @@ void squad_build_group_hierarchy(void)
 	for (i = 0; i < definition->squad_count; i++)
 	{
 		s_squad_datum *squad = squad_get(i);
-		if (*(long *)squad->parent_group_index != NONE)
+		if (squad->parent_group_index != NONE)
 		{
 			// The unused lookup matches the original's code.
-			s_squad_group_datum *checked_group = squad_group_get(*(long *)squad->parent_group_index);
+			s_squad_group_datum *checked_group = squad_group_get(squad->parent_group_index);
 			#pragma inline_depth(0)
-			squad_group_append_squad(*(long *)squad->parent_group_index, i);
+			squad_group_append_squad(squad->parent_group_index, i);
 			#pragma inline_depth()
 		}
 	}
@@ -1248,7 +1244,7 @@ void squad_group_append_squad(long group_index, long squad_index)
 bool squad_is_in_group(long squad_index, long group_index)
 {
 	bool result = false;
-	long index = *(long *)squad_get(squad_index)->parent_group_index;
+	long index = squad_get(squad_index)->parent_group_index;
 	while (index != NONE)
 	{
 		if (index == group_index)
@@ -1302,7 +1298,7 @@ void __stdcall squad_on_object_deleted(long group_index)
 	while ((squad = next_squad_record(&iterator)) != NULL)
 	{
 		if (*(long *)((byte *)squad + 0x80) == *group_reference)
-			*(long *)((byte *)squad + 0x80) = NONE;
+			squad->target_object_index = NONE;
 	}
 }
 
@@ -1441,7 +1437,6 @@ struct s_squad_difficulty_values
 	real mode_two_substitution_chances[4];
 };
 
-long character_get_difficulty_values(long index);
 #include "hud_messages.h"
 
 // If enabled is set, value gives the chance for mode 1, 2 or the default (0). Otherwise forced decides.
@@ -1499,10 +1494,6 @@ void squad_get_character_substitution_chance(long definition_index, short mode, 
 	}
 }
 
-bool game_is_team_hostile(short team_a, short team_b);
-
-bool path_node_point_to_world(short output_index, point3f const *point, point3f *out);
-
 /* This function and the next do what path_point_get_world_position and path_point_world_distance do. They are
    written out here to match the original's code. */
 PRIVATE __forceinline point3f *squad_area_get_world_point(s_path_node_position const *point, point3f *out)
@@ -1549,17 +1540,17 @@ PRIVATE __forceinline real squad_area_distance_to_center(s_path_node_position co
 real squad_get_nearest_area_distance(long squad_index, long actor_index, short mode)
 {
     real result = 3.402823466e+38F;
-    byte *actor = g_actors->data + (actor_index & 0xffff) * 0x888;
+    s_actor_view *actor = actor_get(actor_index);
     if (*(short *)((byte *)squad_get(squad_index) + 0x7e) == g_scenario_loaded_structure &&
-        !game_is_team_hostile(*(short *)(actor + 0x24), (signed char)((byte *)squad_get(squad_index))[0x76]))
+        !game_is_team_hostile(actor->team, (signed char)((byte *)squad_get(squad_index))[0x76]))
     {
         s_squad_iterator iterator;
         squad_begin_area_search(&iterator, (short)squad_index, 15, mode);
         while (squad_find_next_area(&iterator) != NONE)
         {
-            byte *palette = *(byte **)((byte *)g_scenario + 0x16c) + (word)iterator.palette_index * 0x38;
+            byte *palette = g_scenario->zones + (word)iterator.palette_index * 0x38;
             byte *entry = *(byte **)(palette + 0x34) + iterator.current * 0x88;
-            real distance = squad_area_distance_to_center((s_path_node_position const *)(entry + 0x24), (point3f const *)(actor + 0x238)) -
+            real distance = squad_area_distance_to_center((s_path_node_position const *)(entry + 0x24), (point3f const *)((byte *)actor + 0x238)) -
                 *(real *)(entry + 0x34);
             real clamped = 0.0f;
             if (distance > 0.0f)
@@ -1590,14 +1581,14 @@ long actor_find_nearby_squad(long actor_index, short mode)
     }
     for (;;)
     {
-        byte *squad = (byte *)squad_find_next_allocated(&iterator);
+        s_squad_datum *squad = squad_find_next_allocated(&iterator);
         if (!squad)
             break;
         long squad_index = iterator.squad_index;
-        if (!(squad[2] & 0x80))
+        if (!(squad->flags_low & 0x80))
             continue;
-        short team = (signed char)squad[0x76];
-        short actor_team = *(short *)(actor + 0x24);
+        short team = (signed char)squad->team_byte;
+        short actor_team = ((s_actor_view *)actor)->team;
         real weight;
         if (team == actor_team)
             weight = 1.0f;
@@ -1608,7 +1599,7 @@ long actor_find_nearby_squad(long actor_index, short mode)
         real distance = squad_get_nearest_area_distance(squad_index, actor_index, mode);
         if (distance < 3.402823466e+38F)
         {
-            if (squad_index == *(long *)(actor + 0x28))
+            if (squad_index == ((s_actor_view *)actor)->reassignment_squad_index)
                 weight *= 0.666f;
             distance *= weight;
             if (distance < best)
@@ -1624,12 +1615,7 @@ long actor_find_nearby_squad(long actor_index, short mode)
 #include "unit_requests.h"
 
 struct s_time_entry;
-struct s_player_request_globals;
-extern s_player_request_globals *g_player_request_globals;
-void player_request_history_record(s_time_entry *entries, short type, byte result);
-void object_wake_with_parents(long object_index);
 long object_get_controlling_parent(long object_index);
-short squad_find_available_seat(long object_index, short mode, long *selected_object, short *occupied_count);
 
 typedef bool (__stdcall *t_unit_request_proc)(long, s_unit_request *);
 typedef bool (__stdcall *t_unit_request_update_proc)(long, long);
@@ -1641,7 +1627,6 @@ struct s_unit_request_definition
     t_unit_request_end_proc finished;
     t_unit_request_end_proc interrupted;
 };
-extern s_unit_request_definition *g_unit_request_definition_table[60];
 
 PRIVATE inline byte *squad_transfer_object(long index)
 {
@@ -1664,11 +1649,11 @@ PRIVATE __forceinline bool squad_transfer_request(long unit_index, long object_i
     if (unit_index != NONE)
     {
         byte *const &object = squad_transfer_object(unit_index);
-        long player_index = *(long *)(object + 0x13c);
+        long player_index = ((s_unit_record *)object)->controlling_player;
         if (player_index != NONE)
         {
             byte *const &player = g_player_records->data + (player_index & 0xffff) * 0x21c;
-            short controller = *(short *)(player + 0x28);
+            short controller = ((s_player_datum *)player)->user_index;
             if (controller != NONE)
             {
 /* This call stays out of line to match the original's code. */
@@ -1706,19 +1691,19 @@ void squad_board_transport_vehicles(long squad_index, long other_squad_index)
         s_squad_datum *squad = squad_get(squad_index);
         for (long vehicle_index = squad_get(other_squad_index)->first_vehicle_index; vehicle_index != NONE; )
         {
-            byte *vehicle = squad_transfer_object(vehicle_index);
-            byte *definition = g_tag_instances[*(long *)vehicle & 0xffff].bytes;
+            s_vehicle_record *vehicle = (s_vehicle_record *)squad_transfer_object(vehicle_index);
+            s_vehicle_tag_definition *definition = (s_vehicle_tag_definition *)g_tag_instances[vehicle->definition_index & 0xffff].bytes;
             for (long target = squad->first_vehicle_index; target != NONE; )
             {
                 byte *target_vehicle = squad_transfer_object(target);
-                short mode = 4 + (*(short *)(definition + 0x244) != 0);
+                short mode = 4 + (definition->unknown244 != 0);
                 long selected = NONE;
                 short seat = squad_find_available_seat(target, mode, &selected, NULL);
                 if (seat != NONE && squad_transfer_request(vehicle_index, selected, seat))
                     break;
                 target = *(long *)(target_vehicle + 0x3a4);
             }
-            vehicle_index = *(long *)(vehicle + 0x3a4);
+            vehicle_index = vehicle->next_squad_vehicle_index;
         }
         s_squad_actor_iterator iterator;
         squad_begin_member_walk(&iterator, other_squad_index);
@@ -1726,15 +1711,15 @@ void squad_board_transport_vehicles(long squad_index, long other_squad_index)
         while ((actor = squad_transfer_next_actor(&iterator)) != NULL)
         {
             long unit_index = actor->unit_index;
-            byte *unit = squad_transfer_object(unit_index);
-            long parent_index = *(long *)(unit + 0x14);
+            s_object_common_datum *unit = (s_object_common_datum *)squad_transfer_object(unit_index);
+            long parent_index = unit->parent_index;
             if (parent_index != NONE)
             {
-                byte *parent = squad_transfer_object(object_get_controlling_parent(parent_index));
-                if (parent[0xaa] == 1 && (*(long *)(parent + 0x3a0) & 0xffff) != (other_squad_index & 0xffff))
+                s_vehicle_record *parent = (s_vehicle_record *)squad_transfer_object(object_get_controlling_parent(parent_index));
+                if (parent->object_type == 1 && (parent->squad_index & 0xffff) != (other_squad_index & 0xffff))
                     unit_request_by_type(unit_index, 0x1e);
             }
-            if (*(long *)(unit + 0x14) == NONE)
+            if (unit->parent_index == NONE)
             {
                 for (long target = squad->first_vehicle_index; target != NONE; )
                 {
@@ -1751,9 +1736,6 @@ void squad_board_transport_vehicles(long squad_index, long other_squad_index)
 }
 
 #include "path_point_positions.h"
-extern s_reference g_ai_area_reference_none;
-point3f *object_get_world_position(long object_index, point3f *point);
-void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
 
 /* Keeps the first ten areas whose center is closer to the target than the radius plus the order's
    reach (+0x50). If none qualify, uses the nearest center. Actors give up firing positions outside
@@ -1761,8 +1743,8 @@ void __stdcall actor_claim_firing_position(long actor_index, s_reference referen
 // @retail 0x204450
 void squad_select_target_areas(long definition_index, long squad_index)
 {
-    byte *squad = (byte *)squad_get(squad_index);
-    byte *definition = *(byte **)((byte *)g_scenario + 0x244) + definition_index * 0x7c;
+    s_squad_datum *squad = squad_get(squad_index);
+    byte *definition = g_scenario->order_data + definition_index * 0x7c;
     point3f point;
     if (definition[0x24] & 0x10)
     {
@@ -1778,38 +1760,38 @@ void squad_select_target_areas(long definition_index, long squad_index)
             {
                 object_get_world_position(unit_index, &point);
                 vector3f difference;
-                vector3d_from_points3d(&point, (point3f *)(squad + 0x18), &difference);
+                vector3d_from_points3d(&point, (point3f *)((byte *)squad + 0x18), &difference);
                 if (sqrt(length_sq3f(&difference)) < 3.402823466e+38F)
                     target = unit_index;
             }
         }
-        *(long *)(squad + 0x80) = target;
+        *(long *)((byte *)squad + 0x80) = target;
     }
-    if (*(long *)(squad + 0x80) != NONE)
+    if (*(long *)((byte *)squad + 0x80) != NONE)
     {
         s_reference best = g_ai_area_reference_none;
         real nearest = 3.402823466e+38F;
-        squad[0x30] = 0;
-        object_get_world_position(*(long *)(squad + 0x80), &point);
-        byte *entries = squad[0x60] ? definition + 0x5c : definition + 0x54;
+        ((byte *)squad)[0x30] = 0;
+        object_get_world_position(squad->target_object_index, &point);
+        byte *entries = ((byte *)squad)[0x60] ? definition + 0x5c : definition + 0x54;
         if (*(long *)entries > 0)
         {
-            for (short i = 0; i < *(long *)entries && (signed char)squad[0x30] < 10; i++)
+            for (short i = 0; i < *(long *)entries && (signed char)squad->target_area_count < 10; i++)
             {
-                byte *entry = !squad[0x60] ? *(byte **)(definition + 0x58) + i * 8 : *(byte **)(definition + 0x60) + i * 8;
-                byte *scenario = (byte *)g_scenario;
-                if (*(short *)(entry + 4) >= 0 && *(short *)(entry + 4) < *(long *)(scenario + 0x168))
+                byte *entry = !squad->alternate_areas ? *(byte **)(definition + 0x58) + i * 8 : *(byte **)(definition + 0x60) + i * 8;
+                s_palette_source_globals *scenario = g_scenario;
+                if (*(short *)(entry + 4) >= 0 && *(short *)(entry + 4) < scenario->zone_count)
                 {
-                    byte *palette = *(byte **)(scenario + 0x16c) + (word)*(short *)(entry + 4) * 0x38;
+                    byte *palette = scenario->zones + (word)*(short *)(entry + 4) * 0x38;
                     if (*(short *)(entry + 6) >= 0 && *(short *)(entry + 6) < *(long *)(palette + 0x30))
                     {
                         byte *area = *(byte **)(palette + 0x34) + *(short *)(entry + 6) * 0x88;
                         real distance = path_point_world_distance((s_path_node_position const *)(area + 0x24), &point);
                         if (*(real *)(area + 0x34) + *(real const *)(definition + 0x50) > distance)
                         {
-                            *(short *)(squad + 0x32 + (signed char)squad[0x30] * 4) = *(short *)(entry + 4);
-                            *(short *)(squad + 0x34 + (signed char)squad[0x30] * 4) = *(short *)(entry + 6);
-                            ++squad[0x30];
+                            squad->target_areas[(signed char)squad->target_area_count].entry_index = *(short *)(entry + 4);
+                            squad->target_areas[(signed char)squad->target_area_count].block_or_type = *(short *)(entry + 6);
+                            ++squad->target_area_count;
                         }
                         else if (distance < nearest)
                         {
@@ -1824,21 +1806,21 @@ void squad_select_target_areas(long definition_index, long squad_index)
         }
         else
         {
-            byte *scenario = (byte *)g_scenario;
-            byte *scenario_squad = *(byte **)(scenario + 0x164) + (squad_index & 0xffff) * 0x74;
+            s_palette_source_globals *scenario = g_scenario;
+            byte *scenario_squad = scenario->squad_data + (squad_index & 0xffff) * 0x74;
             short palette_index = *(short *)(scenario_squad + 0x38);
-            if (palette_index >= 0 && palette_index < *(long *)(scenario + 0x168))
+            if (palette_index >= 0 && palette_index < scenario->zone_count)
             {
-                byte *palette = *(byte **)(scenario + 0x16c) + (word)palette_index * 0x38;
-                for (short i = 0; i < *(long *)(palette + 0x30) && (signed char)squad[0x30] < 10; i++)
+                byte *palette = scenario->zones + (word)palette_index * 0x38;
+                for (short i = 0; i < *(long *)(palette + 0x30) && (signed char)squad->target_area_count < 10; i++)
                 {
                     byte *area = *(byte **)(palette + 0x34) + i * 0x88;
                     real distance = path_point_world_distance((s_path_node_position const *)(area + 0x24), &point);
                     if (*(real *)(area + 0x34) + *(real const *)(definition + 0x50) > distance)
                     {
-                        *(short *)(squad + 0x32 + (signed char)squad[0x30] * 4) = *(short *)(scenario_squad + 0x38);
-                        *(short *)(squad + 0x34 + (signed char)squad[0x30] * 4) = i;
-                        ++squad[0x30];
+                        squad->target_areas[(signed char)squad->target_area_count].entry_index = *(short *)(scenario_squad + 0x38);
+                        squad->target_areas[(signed char)squad->target_area_count].block_or_type = i;
+                        ++squad->target_area_count;
                     }
                     else if (distance < nearest)
                     {
@@ -1849,10 +1831,10 @@ void squad_select_target_areas(long definition_index, long squad_index)
                 }
             }
         }
-        if (!squad[0x30] && !REFERENCE_EQUAL(best, g_ai_area_reference_none))
+        if (!squad->target_area_count && !REFERENCE_EQUAL(best, g_ai_area_reference_none))
         {
-            *(s_reference *)(squad + 0x32) = best;
-            squad[0x30] = 1;
+            *(s_reference *)((byte *)squad + 0x32) = best;
+            squad->target_area_count = 1;
         }
         s_squad_actor_iterator iterator;
         squad_actor_begin_inline(&iterator, squad_index);
@@ -1865,16 +1847,16 @@ void squad_select_target_areas(long definition_index, long squad_index)
                 !(reference.block_or_type & 0x8000))
             {
                 long entry_index = reference.entry_index;
-                byte *palette = *(byte **)((byte *)g_scenario + 0x16c) + (word)reference.block_or_type * 0x38;
+                byte *palette = g_scenario->zones + (word)reference.block_or_type * 0x38;
                 if (entry_index >= 0 && entry_index < *(long *)(palette + 0x28))
                 {
                     byte *entry = *(byte **)(palette + 0x2c) + entry_index * 0x20;
                     if (entry)
                     {
-                        for (short i = 0; i < (signed char)squad[0x30]; i++)
+                        for (short i = 0; i < (signed char)squad->target_area_count; i++)
                         {
-                            if (*(short *)(squad + 0x32 + i * 4) == reference.block_or_type &&
-                                *(short *)(squad + 0x34 + i * 4) == *(short *)(entry + 0x10))
+                            if (squad->target_areas[i].entry_index == reference.block_or_type &&
+                                *(short *)((byte *)squad + 0x34 + i * 4) == *(short *)(entry + 0x10))
                             {
                                 valid = true;
                                 break;
@@ -1890,10 +1872,8 @@ void squad_select_target_areas(long definition_index, long squad_index)
             }
         }
     }
-    *(long *)(squad + 0x5c) = g_game_time_globals->game_time;
+    *(long *)((byte *)squad + 0x5c) = g_game_time_globals->game_time;
 }
-
-bool actor_change_activation(long actor_index, bool active);
 
 /* Wakes a squad that is bound to the loaded structure bsp and returns whether it is active. Actors that
    cannot be active go to the unassigned list and remember the squad. The pointer to the flags and the call
@@ -1915,7 +1895,7 @@ bool squad_wake_members(long squad_index)
                 long actor_index = iterator.actor_index;
                 if (!actor_change_activation(actor_index, true))
                 {
-                    *(long *)actor->previous_squad_index = squad_index;
+                    actor->previous_squad_index = squad_index;
                     squad_remove_actor(actor_index, false);
                     #pragma inline_depth(0)
                     actor_add_to_unassigned_list(actor_index);
@@ -1924,14 +1904,10 @@ bool squad_wake_members(long squad_index)
             }
         }
         *(long *)((byte *)squad + 0x78) = g_game_time_globals->game_time;
-        *(word *)((byte *)squad + 2) |= 0x80;
+        squad->flags |= 0x80;
     }
     return (bool)((((dword)*flags) >> 7) & 1);
 }
-
-extern s_record_pool *g_swarms;
-bool actor_is_engaged_in_combat(long actor_index);
-bool game_has_team_alliance(short team_a, short team_b);
 
 // Recounts units and combatants and averages health by actor. Only actors tracking a prop contribute
 // to peak alertness and set the combat flag (0x10) at alert level 7 or higher. Orders that follow a
@@ -1946,7 +1922,7 @@ void squad_update_statistics(long squad_index)
     squad->swarm_creature_count = 0;
     squad->unit_count = 0;
     squad->average_vitality = 0.0f;
-    squad->alertness_and_orders[0] = 0;
+    squad->alertness = 0;
     s_squad_actor_iterator iterator;
     squad_actor_begin_inline(&iterator, squad_index);
     s_actor_datum *actor;
@@ -1987,23 +1963,23 @@ void squad_update_statistics(long squad_index)
                 hostile = true;
             /* The original discards this result. */
             actor_is_engaged_in_combat(iterator.actor_index);
-            if (actor->alert_state > (signed char)squad->alertness_and_orders[0])
-                squad->alertness_and_orders[0] = (byte)actor->alert_state;
+            if (actor->alert_state > (signed char)squad->alertness)
+                squad->alertness = (byte)actor->alert_state;
             if (actor->alert_state >= 7)
-                *(word *)((byte *)squad + 2) |= 0x10;
+                squad->flags |= 0x10;
         }
     }
     if (hostile)
-        *(word *)((byte *)squad + 2) &= ~0x20;
+        squad->flags &= ~0x20;
     if (squad->actor_count > 0)
     {
         real health = squad->average_vitality / (real)squad->actor_count;
         squad->average_vitality = health < 0.0f ? 0.0f : health;
     }
-    *(word *)((byte *)squad + 2) &= ~0x100;
+    squad->flags &= ~0x100;
     s_squad_actor_iterator position_iterator;
     squad_actor_begin_inline(&position_iterator, squad_index);
-    point3f *position = (point3f *)squad->position;
+    point3f *position = &squad->position;
     *position = *g_real_math_origin3d;
     while ((actor = squad_actor_next_inline(&position_iterator)) != NULL)
     {
@@ -2019,7 +1995,7 @@ void squad_update_statistics(long squad_index)
     short definition_index = ((s_squad_definition_view *)squad)->definition_index;
     if (definition_index != NONE)
     {
-        byte *definition = *(byte **)((byte *)g_scenario + 0x244) + definition_index * 0x7c;
+        byte *definition = g_scenario->order_data + definition_index * 0x7c;
         if ((*(dword *)(definition + 0x24) & 0x10) || ((*(dword *)(definition + 0x24) & 0x20) && *(short *)(definition + 0x4e) != NONE))
         {
             long last_update = *(long *)((byte *)squad + 0x5c);
@@ -2028,8 +2004,6 @@ void squad_update_statistics(long squad_index)
         }
     }
 }
-
-void actor_assign_allegiance(long actor_index, short team);
 
 // An actor that can activate binds the squad to the loaded structure BSP. Only a change of binding
 // sends the old members to the unassigned list. The new member takes the squad's team unless keep_team
@@ -2051,7 +2025,7 @@ void squad_add_actor(long actor_index, short squad_index, bool keep_team)
                 while ((previous = squad_actor_next_inline(&iterator)) != NULL)
                 {
                     long previous_index = iterator.actor_index;
-                    *(long *)previous->previous_squad_index = squad_index;
+                    previous->previous_squad_index = squad_index;
                     squad_remove_actor(previous_index, false);
                     #pragma inline_depth(0)
                     actor_add_to_unassigned_list(previous_index);
@@ -2062,21 +2036,20 @@ void squad_add_actor(long actor_index, short squad_index, bool keep_team)
             if (actor->active && !(((byte *)squad)[2] & 0x80))
                 squad_wake_members(squad_index);
         }
-        *(long *)actor->previous_squad_index = NONE;
+        actor->previous_squad_index = NONE;
         actor->next_actor_index = squad->first_actor_index;
         squad->first_actor_index = actor_index;
         actor->squad_index = squad_index;
         actor_change_activation(actor_index, (bool)((((dword)*(short *)((byte *)squad + 2)) >> 7) & 1));
-        short team = (signed char)squad->team_and_state[0];
+        short team = (signed char)squad->team_byte;
         if (((s_actor_view *)actor)->team != team && !keep_team)
             actor_assign_allegiance(actor_index, team);
         squad->actor_count++;
-        *(word *)((byte *)squad + 2) |= 0x100;
+        squad->flags |= 0x100;
     }
 }
 
 #include "object_queries.h"
-void location_find_for_position(s_location *location, point3f const *point);
 
 struct s_squad_datum_walk
 {
@@ -2125,33 +2098,33 @@ void squad_update_activation(void)
         squads.iterator.data = g_squads;
         squads.iterator.index = NONE;
     }
-    byte *squad;
-    while ((squad = (byte *)squad_datum_walk_next(&squads, g_ai_shared_state->active)) != NULL)
+    s_squad_datum *squad;
+    while ((squad = squad_datum_walk_next(&squads, g_ai_shared_state->active)) != NULL)
     {
         long squad_index = squads.walk_index;
         bool wake = false;
-        if (*(short *)((byte *)squad_get(squad_index) + 0x7e) == g_scenario_loaded_structure)
+        if (squad_get(squad_index)->bsp_index == g_scenario_loaded_structure)
         {
-            wake = (bool)((*(word *)((byte *)squad + 2) >> 9) & 1);
-            if (!wake || *(long *)(squad + 0x78) == NONE)
+            wake = (bool)((squad->flags >> 9) & 1);
+            if (!wake || squad->activation_time == NONE)
                 wake |= squad_has_actor_in_clusters(squad_index, clusters, 0x200);
             if (!wake)
             {
-                short definition_index = *(short *)(squad + 0x2a);
+                short definition_index = squad->order_index;
                 if (definition_index != NONE)
                 {
-                    byte *definition = *(byte **)((byte *)g_scenario + 0x244) + definition_index * 0x7c;
+                    byte *definition = g_scenario->order_data + definition_index * 0x7c;
                     if (definition)
                         wake = (bool)((*(dword *)(definition + 0x24) >> 1) & 1);
                 }
             }
             if (wake)
-                *(short *)(squad + 0x7c) = 0;
+                squad->inactive_ticks = 0;
             else
-                *(short *)(squad + 0x7c) += elapsed;
+                squad->inactive_ticks += elapsed;
             // An order area overlapping a visible cluster can also wake the squad while this timer
             // is below 20 seconds. Area overlap alone does not reset the timer.
-            if (!wake && *(short *)(squad + 0x7c) < g_game_time_globals->ticks_per_second * 20 && *(short *)(squad + 0x2a) != NONE)
+            if (!wake && squad->inactive_ticks < g_game_time_globals->ticks_per_second * 20 && squad->order_index != NONE)
             {
                 s_squad_iterator areas;
                 squad_begin_area_search(&areas, (short)squad_index, 15, 2);
@@ -2161,7 +2134,7 @@ void squad_update_activation(void)
                 {
                     if (wake)
                         break;
-                    byte *palette = *(byte **)((byte *)g_scenario + 0x16c) + (word)areas.palette_index * 0x38;
+                    byte *palette = g_scenario->zones + (word)areas.palette_index * 0x38;
                     byte *area = *(byte **)(palette + 0x34) + areas.current * 0x88;
                     long words = (*(long *)(structure + 0x9c) + 31) >> 5;
                     bool overlap = false;
@@ -2177,13 +2150,13 @@ void squad_update_activation(void)
         }
         if (wake)
         {
-            *(short *)(squad + 0x28) = (short)squad_tick_round((real)g_game_time_globals->ticks_per_second * 5.0f);
-            if (!(squad[2] & 0x80))
+            squad->suspension_delay_ticks = (short)squad_tick_round((real)g_game_time_globals->ticks_per_second * 5.0f);
+            if (!(squad->flags_low & 0x80))
                 squad_wake_members(squad_index);
         }
-        else if ((*(word *)(squad + 2) & 0x80) && *(short *)(squad + 0x28) > elapsed)
-            *(short *)(squad + 0x28) -= elapsed;
-        else if (*(word *)(squad + 2) & 0x80)
+        else if ((squad->flags & 0x80) && squad->suspension_delay_ticks > elapsed)
+            squad->suspension_delay_ticks -= elapsed;
+        else if (squad->flags & 0x80)
             squad_suspend_members(squad_index);
     }
     // Unassigned actors wake in visible clusters. For less than 15 seconds after being unassigned
@@ -2240,43 +2213,32 @@ void squad_update_pending_statistics(void)
     }
 }
 
-void actor_reassign_squad_membership(long actor_index, short squad_index);
-void dynamic_firing_points_set_owner(long actor_index, long owner_index);
-
 // Counts down the wait (+0x2c) of an actor that is looking for a squad (+0x3c) and then moves it to one
 // nearby. If there is none it tries again in three seconds.
 // @retail 0x204ca0
 void actor_update_squad_reassignment(long actor_index)
 {
-    byte *actor = g_actors->data + (actor_index & 0xffff) * 0x888;
-    if (actor[0x3c])
+    s_actor_view *actor = actor_get(actor_index);
+    if (actor->awaiting_squad_flag)
     {
-        if (*(short *)(actor + 0x2c) > 0)
-            --*(short *)(actor + 0x2c);
-        if (!*(short *)(actor + 0x2c))
+        if (actor->reassignment_ticks > 0)
+            --actor->reassignment_ticks;
+        if (!actor->reassignment_ticks)
         {
-            long squad_index = actor_find_nearby_squad(actor_index, *(long *)(actor + 0x26c) != NONE);
+            long squad_index = actor_find_nearby_squad(actor_index, actor->vehicle_index != NONE);
             if (squad_index != NONE)
             {
-                if (squad_index != *(long *)(actor + 0x30))
+                if (squad_index != actor->squad_index)
                     actor_reassign_squad_membership(actor_index, squad_index);
-                actor[0x3c] = false;
-                if (*(long *)(actor + 0x3f8) != NONE)
+                actor->awaiting_squad_flag = false;
+                if (actor->location_record_owner_index != NONE)
                     dynamic_firing_points_set_owner(actor_index, NONE);
             }
             else
-                *(short *)(actor + 0x2c) = g_game_time_globals->ticks_per_second * 3;
+                actor->reassignment_ticks = g_game_time_globals->ticks_per_second * 3;
         }
     }
 }
-
-void ai_order_start_script(short order_index, long ai_index);
-
-void squad_group_set_orders(short order_index, long group_index, byte is_own_order);
-
-struct s_actor_options;
-void actor_apply_squad_orders(long actor_index, s_actor_options const *options);
-void clump_evaluate_alertness(long clump_index);
 
 // Sets a direct order (is_own_order, flag 0x40) or an inherited one. NONE clears the order. Even a
 // repeated order resets the start time, cancels pending changes and restores the first area list.
@@ -2290,23 +2252,23 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
         long tag_index;
     };
     long current_time = g_game_time_globals->game_time;
-    byte *squad = (byte *)squad_get(squad_index);
-    *(long *)(squad + 0x2c) = current_time;
-    *(short *)(squad + 0x62) = NONE;
-    *(short *)(squad + 0x64) = NONE;
-    squad[0x60] = false;
-    if (*(short *)(squad + 0x2a) != (short)order_index ||
-        ((((dword)*(short *)(squad + 2)) >> 6) & 1) != (byte)is_own_order)
+    s_squad_datum *squad = squad_get(squad_index);
+    squad->order_start_time = current_time;
+    squad->pending_order_index = NONE;
+    squad->order_delay_ticks = NONE;
+    squad->alternate_areas = false;
+    if (*(short *)((byte *)squad + 0x2a) != (short)order_index ||
+        ((((dword)*(short *)((byte *)squad + 2)) >> 6) & 1) != (byte)is_own_order)
     {
         byte *order = NULL;
-        if ((short)order_index >= 0 && (short)order_index < *(long *)((byte *)g_scenario + 0x240))
-            order = *(byte **)((byte *)g_scenario + 0x244) + (short)order_index * 0x7c;
-        *(short *)(squad + 0x2a) = (short)order_index;
+        if ((short)order_index >= 0 && (short)order_index < g_scenario->order_count)
+            order = g_scenario->order_data + (short)order_index * 0x7c;
+        squad->order_index = (short)order_index;
         if ((byte)is_own_order)
-            *(word *)(squad + 2) |= 0x40;
+            *(word *)((byte *)squad + 2) |= 0x40;
         else
-            *(word *)(squad + 2) &= ~0x40;
-        *(long *)(squad + 0x80) = NONE;
+            *(word *)((byte *)squad + 2) &= ~0x40;
+        *(long *)((byte *)squad + 0x80) = NONE;
         s_squad_actor_iterator iterator;
         squad_actors_begin(&iterator, squad_index);
         s_actor_datum *actor;
@@ -2320,14 +2282,14 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
             short style_index = *(short *)(order + 0x20);
             if (style_index == NONE)
             {
-                memset(squad + 0x84, 0xff, sizeof(s_flag_bits));
+                memset((byte *)squad + 0x84, 0xff, sizeof(s_flag_bits));
             }
-            else if (style_index >= 0 && style_index < *(long *)((byte *)g_scenario + 0x150))
+            else if (style_index >= 0 && style_index < g_scenario->style_count)
             {
-                s_entry_view const *const &entry = (s_entry_view const *)*(byte **)((byte *)g_scenario + 0x154) + style_index;
+                s_entry_view const *const &entry = (s_entry_view const *)g_scenario->styles + style_index;
                 long style_tag_index = entry->tag_index;
                 if (style_tag_index != NONE)
-                    *(s_flag_bits *)(squad + 0x84) = *(s_flag_bits const *)(g_tag_instances[style_tag_index & 0xffff].bytes + 0x38);
+                    *(s_flag_bits *)((byte *)squad + 0x84) = *(s_flag_bits const *)(g_tag_instances[style_tag_index & 0xffff].bytes + 0x38);
             }
             // A positive value at +0x28 resets clump alertness to state zero before reevaluation.
             if (*(short *)(order + 0x28) > 0)
@@ -2350,11 +2312,9 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
             }
         }
         else
-            *(s_flag_bits *)(squad + 0x84) = g_actor_behavior_default_types;
+            *(s_flag_bits *)((byte *)squad + 0x84) = g_actor_behavior_default_types;
     }
 }
-
-void squad_spawn(short actor_count, long squad_index, short location_index, bool from_vehicle, bool collect_garbage);
 
 /* Returns the next squad of a walk over the pool, or NULL. */
 PRIVATE __forceinline s_squad_datum *squad_advance_pool_cursor(s_squad_record_iterator *iterator)
@@ -2407,13 +2367,11 @@ void squad_spawn_on_map_start(void)
     while (squad_find_next_allocated(&iterator))
     {
         long candidate_index = iterator.squad_index;
-        dword definition_flags = *(dword *)(*(byte **)((byte *)g_scenario + 0x164) + (candidate_index & 0xffff) * 0x74 + 0x20);
+        dword definition_flags = *(dword *)(g_scenario->squad_data + (candidate_index & 0xffff) * 0x74 + 0x20);
         if ((bool)((definition_flags >> 12) & 1))
             squad_spawn(NONE, candidate_index, NONE, 0, 0);
     }
 }
-
-void __stdcall squad_group_propagate_orders(long group_index, short order_index, long is_own_order);
 
 // Initializes parents before applying the group's scenario order. The flag at +0x23 marks initialization and
 // handled_groups records completed groups by bit. Without a valid scenario order, the group takes its
@@ -2421,30 +2379,30 @@ void __stdcall squad_group_propagate_orders(long group_index, short order_index,
 // @retail 0x201100
 void __stdcall squad_group_initialize_orders(long group_index, dword *handled_groups)
 {
-    byte *definition = *(byte **)((byte *)g_scenario + 0x15c) + (group_index & 0xffff) * 0x24;
+    byte *definition = g_scenario->squad_groups + (group_index & 0xffff) * 0x24;
     s_record_pool *group_pool = g_squad_groups;
-    byte *group = group_pool->data + (group_index & 0xffff) * 0x38;
-    if (!group[0x23])
+    s_squad_group_datum *group = (s_squad_group_datum *)(group_pool->data + (group_index & 0xffff) * sizeof(s_squad_group_datum));
+    if (!group->orders_initialized)
     {
         dword mask = 1 << (group_index & 0x1f);
         dword *bits = &handled_groups[group_index >> 5];
         if (!(*bits & mask))
         {
             long parent_index = *(short *)(definition + 0x20);
-            byte *parent = NULL;
-            group[0x23] = true;
+            s_squad_group_datum *parent = NULL;
+            group->orders_initialized = true;
             if (parent_index != NONE)
             {
-                parent = group_pool->data + (parent_index & 0xffff) * 0x38;
-                if (!parent[0x23])
+                parent = (s_squad_group_datum *)(group_pool->data + (parent_index & 0xffff) * sizeof(s_squad_group_datum));
+                if (!parent->orders_initialized)
                     squad_group_initialize_orders(parent_index, handled_groups);
             }
             short order_index = *(short *)(definition + 0x22);
-            if (order_index >= 0 && order_index < *(long *)((byte *)g_scenario + 0x240))
+            if (order_index >= 0 && order_index < g_scenario->order_count)
                 squad_group_propagate_orders(group_index, order_index, true);
-            else if (*(short *)(group + 0x14) != NONE && parent && parent[0x23])
+            else if (group->order_index != NONE && parent && parent->orders_initialized)
             {
-                short const *inherited = (short const *)(parent + 0x14);
+                short const *inherited = &parent->order_index;
                 long inherited_order_index = *inherited;
                 if (*inherited != NONE)
                     squad_group_propagate_orders(group_index, inherited_order_index, false);
@@ -2468,7 +2426,7 @@ void __stdcall squad_group_propagate_orders(long group_index, short order_index,
     byte *ignored_reference = &ignored;
     if (!(byte)is_own_order && group[0x16] && *(short *)(group + 0x14) != NONE)
     {
-        byte *current_order = *(byte **)((byte *)g_scenario + 0x244) + *(short *)(group + 0x14) * 0x7c;
+        byte *current_order = g_scenario->order_data + *(short *)(group + 0x14) * 0x7c;
         if (current_order)
         {
             *ignored_reference = current_order[0x24] & 1;
@@ -2492,17 +2450,13 @@ void __stdcall squad_group_propagate_orders(long group_index, short order_index,
             byte *squad_order = NULL;
             short squad_order_index = *(short *)(squad + 0x2a);
             if (squad_order_index != NONE)
-                squad_order = *(byte **)((byte *)g_scenario + 0x244) + squad_order_index * 0x7c;
+                squad_order = g_scenario->order_data + squad_order_index * 0x7c;
             if (!squad_order || !(squad_order[0x24] & 1))
                 squad_set_orders(squad_index, *order_reference, false);
         }
         squad_index = *(short *)(squad + 0x74);
     }
 }
-
-short ai_order_choose_transition(short order_index, long squad_index, long group_index, short *delay_ticks, short *dialogue_type);
-bool ai_trigger_is_true(short trigger_index, long squad_index, long group_index);
-bool ai_dialogue_request_squad_line(long squad_index, short type);
 
 // A new group order supersedes the squad's own order unless it has flag 1 (0x100 in the word at +0x23).
 // With no group change (NONE) or a protected order, the squad can follow its own triggers immediately
@@ -2513,7 +2467,7 @@ void squad_evaluate_orders(long group_order_index, long squad_index)
     byte *squad = (byte *)squad_get(squad_index);
     if (group_order_index != NONE && (!(squad[2] & 0x40) ||
         *(short *)(squad + 0x2a) == NONE ||
-        !(*(word *)((*(byte **)((byte *)g_scenario + 0x244) + *(short *)(squad + 0x2a) * 0x7c) + 0x23) & 0x100)))
+        !(*(word *)((g_scenario->order_data + *(short *)(squad + 0x2a) * 0x7c) + 0x23) & 0x100)))
         squad_set_orders(squad_index, (short)group_order_index, false);
     else if ((squad[2] & 0x40) && *(short *)(squad + 0x2a) != NONE)
     {
@@ -2552,7 +2506,7 @@ void squad_evaluate_orders(long group_order_index, long squad_index)
     if (*(short *)(squad + 0x62) == NONE && !squad[0x60])
     {
         byte *order = *(short *)(squad + 0x2a) != NONE ?
-            *(byte **)((byte *)g_scenario + 0x244) + *(short *)(squad + 0x2a) * 0x7c : NULL;
+            g_scenario->order_data + *(short *)(squad + 0x2a) * 0x7c : NULL;
         if (order && *(long *)(order + 0x5c) > 0 && *(long *)(order + 0x64) > 0)
         {
             byte *area_switch = *(byte **)(order + 0x68);
@@ -2590,7 +2544,6 @@ void squad_evaluate_orders(long group_order_index, long squad_index)
 }
 
 struct s_ai_event_payload;
-bool __stdcall vocalization_request(short type, long unit_index, long target_index, long ai_index, short detail, s_ai_event_payload const *data);
 
 /* Evaluates this group and its following siblings. Each accepts a parent change unless its own order
    has flag 1, or checks its own transitions instead. Descendants receive the change or NONE.
@@ -2604,7 +2557,7 @@ void __stdcall squad_group_evaluate_orders(long group_index, long parent_order_i
         byte *current_group = (byte *)squad_group_get(group_index);
         if (parent_order_index != NONE && (!current_group[0x16] ||
             *(short *)(current_group + 0x14) == NONE ||
-            !((*(byte **)((byte *)g_scenario + 0x244) + *(short *)(current_group + 0x14) * 0x7c)[0x24] & 1)))
+            !((g_scenario->order_data + *(short *)(current_group + 0x14) * 0x7c)[0x24] & 1)))
         {
             byte *group = (byte *)squad_group_get(group_index);
             *(short *)(group + 0x14) = (short)parent_order_index;
@@ -2657,15 +2610,13 @@ void __stdcall squad_group_evaluate_orders(long group_index, long parent_order_i
             squad_group_evaluate_orders(*(long *)(current_group + 4), new_order_index);
         for (long squad_index = *(long *)(current_group + 8); squad_index != NONE; )
         {
-            byte *squad = (byte *)squad_get(squad_index);
+            s_squad_datum *squad = squad_get(squad_index);
             squad_evaluate_orders(new_order_index, squad_index);
-            squad_index = *(short *)(squad + 0x74);
+            squad_index = squad->next_squad_index;
         }
         group_index = *(long *)(current_group + 0xc);
     }
 }
-
-static __forceinline long real_to_long(real value);
 
 // Counts down the delays of waiting changes of orders, then evaluates the orders of all groups from the top
 // down and those of the squads without a group. It runs every two seconds and takes as much off each time.
@@ -2679,12 +2630,12 @@ void squad_advance_order_timers(void)
     group_datum_walk_new(&groups);
     while ((group = group_datum_walk_next(&groups, g_ai_shared_state->active)) != NULL)
     {
-        if (*(short *)((byte *)group + 0x1e) > 0)
+        if (group->order_delay_ticks > 0)
         {
             real elapsed_ticks = (real)g_game_time_globals->ticks_per_second * 2.0f;
             long whole_ticks;
             whole_ticks = real_to_long(elapsed_ticks);
-            *(short *)((byte *)group + 0x1e) -= (short)whole_ticks;
+            group->order_delay_ticks -= (short)whole_ticks;
         }
     }
     if (g_ai_shared_state->active)
@@ -2694,18 +2645,18 @@ void squad_advance_order_timers(void)
     }
     while ((squad = squad_datum_walk_next(&squads, g_ai_shared_state->active)) != NULL)
     {
-        if (*(short *)((byte *)squad + 0x64) > 0)
+        if (squad->order_delay_ticks > 0)
         {
             real elapsed_ticks = (real)g_game_time_globals->ticks_per_second * 2.0f;
             long whole_ticks;
             whole_ticks = real_to_long(elapsed_ticks);
-            *(short *)((byte *)squad + 0x64) -= (short)whole_ticks;
+            squad->order_delay_ticks -= (short)whole_ticks;
         }
     }
     group_datum_walk_new(&groups);
     while ((group = group_datum_walk_next(&groups, g_ai_shared_state->active)) != NULL)
     {
-        if (*(long *)((byte *)group + 0x10) == NONE)
+        if (group->parent_index == NONE)
             squad_group_evaluate_orders(groups.group_index, NONE);
     }
     if (g_ai_shared_state->active)
@@ -2715,7 +2666,7 @@ void squad_advance_order_timers(void)
     }
     while ((squad = squad_datum_walk_next(&squads, g_ai_shared_state->active)) != NULL)
     {
-        if (*(long *)((byte *)squad + 0x6c) == NONE)
+        if (squad->parent_group_index == NONE)
             squad_evaluate_orders(NONE, squads.walk_index);
     }
 }
@@ -2751,20 +2702,11 @@ void squad_update_all(void)
     while ((squad = squad_datum_walk_next(&squad_walk, g_ai_shared_state->active)) != NULL)
     {
         long squad_slot = squad_walk.walk_index;
-        if (((squad_slot & 0xffff) + current_time) % period_half == 0 && (*((byte *)squad + 2) & 0x80))
+        if (((squad_slot & 0xffff) + current_time) % period_half == 0 && (squad->flags_low & 0x80))
             squad_update_statistics(squad_slot);
     }
     squad_update_pending_statistics();
 }
-
-struct s_effect_owner;
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall object_new_from_placement(void *creation);
-void __stdcall simulation_object_create_entities(long object_index);
-void yaw_pitch_get_forward_and_up(vector3f *forward, vector3f *up, vector2f const *rotation);
-long squad_spawn_actor_at_location(long vehicle_index, short location_index, short squad_index, bool collect_garbage);
-long squad_choose_vehicle_for_seat(long object_index, short type_index, short mode, short *seat_index);
-void squad_initialize_orders_and_activity(long squad_index);
 
 // Spawns a squad using the difficulty count for actor_count NONE. A specific location overrides the
 // count with one attempt. A placed vehicle can defer spawning until it calls back with from_vehicle set.
@@ -2774,15 +2716,15 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
 {
     if (!g_ai_shared_state->active)
         return;
-    byte *squad = (byte *)squad_get(squad_index);
-    s_squad_placement_definition *row = &((s_squad_placement_table *)g_scenario)->squads[squad_index & 0xffff];
+    s_squad_datum *squad = squad_get(squad_index);
+    s_squad_placement_definition *row = &g_scenario->squads[squad_index & 0xffff];
     long head = NONE;
     bool flag = false;
     if (location_index != NONE)
         actor_count = 1;
     byte *options;
-    if (*(short *)(squad + 0x2a) != NONE)
-        options = *(byte **)(((byte *)g_scenario) + 0x244) + *(short *)(squad + 0x2a) * 0x7c;
+    if (squad->order_index != NONE)
+        options = g_scenario->order_data + squad->order_index * 0x7c;
     else
         options = NULL;
 
@@ -2801,7 +2743,7 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
     /* Each mask has room for 32 starting locations. */
     dword available[1];
     dword blocked[1];
-    memset(available, 0xff, ((((s_squad_placement_table *)g_scenario)->squads[(word)squad_index].count + 31) >> 5) * sizeof(dword));
+    memset(available, 0xff, ((g_scenario->squads[(word)squad_index].count + 31) >> 5) * sizeof(dword));
     blocked[0] = 0;
     if (location_index == NONE)
         squad_mark_unavailable_placements(squad_index, blocked);
@@ -2861,19 +2803,19 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
                         actor = object_new_from_placement(creation);
                         if (actor != NONE)
                         {
-                            byte *actor_bytes = squad_transfer_object(actor);
-                            *(long *)(actor_bytes + 0x3a0) = squad_index;
-                            *(long *)(actor_bytes + 0x3a4) = head;
-                            *(long *)(actor_bytes + 0x3a8) = *(long *)placement_entry;
+                            s_vehicle_record *vehicle = (s_vehicle_record *)squad_transfer_object(actor);
+                            vehicle->squad_index = squad_index;
+                            vehicle->next_squad_vehicle_index = head;
+                            vehicle->starting_location_name = *(long *)placement_entry;
                             head = actor;
-                            if (!squad[0x76])
+                            if (!((byte *)squad)[0x76])
                             {
-                                byte *object = g_tag_instances[*(long *)actor_bytes & 0xffff].bytes;
-                                if (*(short *)(object + 0xc0))
-                                    squad[0x76] = object[0xc0];
+                                s_unit_definition *definition = (s_unit_definition *)g_tag_instances[vehicle->definition_index & 0xffff].bytes;
+                                if (definition->unit.default_team)
+                                    squad->team_byte = *(byte *)&definition->unit.default_team;
                             }
                             else
-                                *(short *)(actor_bytes + 0x138) = (signed char)squad[0x76];
+                                vehicle->team = (signed char)squad->team_byte;
                             simulation_object_create_entities(actor);
                             if (placement_entry->vehicle_seat_mode != 6)
                             {
@@ -2886,8 +2828,8 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
                     }
                     if (actor != NONE && (*(dword *)((byte *)row + 0x20) & 0x2000))
                     {
-                        byte *actor_bytes = squad_transfer_object(actor);
-                        dword *flags = (dword *)(actor_bytes + 0x134);
+                        s_vehicle_record *vehicle = (s_vehicle_record *)squad_transfer_object(actor);
+                        dword *flags = &vehicle->state_flags;
                         *flags |= 0x1000;
                     }
                 }
@@ -2896,22 +2838,22 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
                     long spawned = squad_spawn_actor_at_location(placement_object, spawn, (short)squad_index, collect_garbage);
                     if (spawned != NONE)
                     {
-                        ++*(short *)(squad + 0x24);
+                        ++*(short *)((byte *)squad + 0x24);
                         if (options)
                             actor_apply_squad_orders(spawned, (s_actor_options const *)options);
                         if (actor != NONE && seat != NONE)
                         {
-                            byte *actor_view = g_actors->data + (spawned & 0xffff) * 0x888;
+                            s_actor_view *actor_view = actor_get(spawned);
                             s_unit_request request;
                             request.type = 0x1c;
                             request.vehicle_entry.object_index = actor;
                             request.vehicle_entry.seat_index = seat;
                             request.vehicle_entry.skips_entry_animation = true;
                             request.vehicle_entry.forces_seat_entry = false;
-                            if (unit_request_dispatch(*(long *)(actor_view + 0x18), &request))
+                            if (unit_request_dispatch(actor_view->unit_index, &request))
                             {
-                                byte *actor_bytes = squad_transfer_object(actor);
-                                *(short *)(actor_bytes + 0x138) = *(short *)(actor_view + 0x24);
+                                s_vehicle_record *vehicle = (s_vehicle_record *)squad_transfer_object(actor);
+                                vehicle->team = actor_view->team;
                             }
                         }
                         squad_start_placement_script(squad_index, spawn, spawned);
@@ -2926,9 +2868,9 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
         do
         {
             long cursor = next;
-            next = *(long *)(squad_transfer_object(cursor) + 0x3a4);
+            next = ((s_vehicle_record *)squad_transfer_object(cursor))->next_squad_vehicle_index;
             byte *squad_row = (byte *)squad_get(squad_index);
-            *(long *)(squad_transfer_object(cursor) + 0x3a4) = *(long *)(squad_row + 0x70);
+            ((s_vehicle_record *)squad_transfer_object(cursor))->next_squad_vehicle_index = *(long *)(squad_row + 0x70);
             *(long *)(squad_row + 0x70) = cursor;
         }
         while (next != NONE);

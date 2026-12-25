@@ -30,4 +30,18 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 /* Adds a new position to the four remembered ones. Passing false also clears an existing entry's mark. */
 void actor_remember_firing_position(long actor_index, s_reference reference, bool unknown);
 
+struct s_reference;
+
+bool __fastcall firing_position_is_in_history(long actor_index, s_reference reference);
+
+/* Returns the actor that has claimed the position, or NONE. */
+long __fastcall firing_position_lookup_claimant(s_reference reference);
+
+bool __fastcall squad_has_firing_position(long actor_index, s_reference reference, bool unknown);
+
+/* Releases the actor's old position and records the new claim unless it is g_firing_position_none. */
+void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
+
+int __cdecl prop_tracking_compare_priority(void const *first, void const *second);
+
 #endif

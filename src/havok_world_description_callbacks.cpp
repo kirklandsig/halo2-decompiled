@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
 // The Havok world descriptor uses these callbacks to read and apply simulation settings.
 
+#include "havok_world_description_callbacks.h"
+
 struct s_havok_world_collision_input;
 struct s_havok_world_settings_snapshot;
 

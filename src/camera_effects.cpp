@@ -4,6 +4,8 @@
    rumble. The global s_game_speed holds one s_speed_slot per local player. */
 
 #include "projection_storage.h"
+#include "player_datum.h"
+#include "unit_record.h"
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -15,6 +17,22 @@
 #include "vector_products.h"
 #include "normalize3d.h"
 #include "axis_rotation.h"
+
+#include "camera_effects.h"
+#include "curve_tables.h"
+#include "render_light_setup.h"
+#include "game_time_and_random.h"
+#include "vector_angle_and_perpendicular.h"
+#include "object_queries.h"
+#include "simulation_entity_create.h"
+#include "unit_object_type.h"
+#include "local_player_lookup.h"
+#include "sound_play_requests.h"
+#include "gamepad_rumble.h"
+#include "sound_effect_tracks.h"
+#include "character_physics_walking.h"
+#include "matrix4x3.h"
+#include "matrix_products.h"
 
 /* The settings of a kick (s_speed_bounds) in kick_parameters: 0 is the curve of the fade, 1 the angle and 2
    the distance along the direction of the kick; lower and upper are the bounds of the random offset to the
@@ -67,10 +85,6 @@ char const *g_camera_mode_name_table[7] =
 	g_camera_mode_name_storage.camera,
 	g_camera_mode_name_storage.synchronized_camera,
 };
-
-real curve_evaluate_transition(real x, short curve);
-real vector3f_normalize_get_length(vector3f *v);
-vector3f *random_unit_vector(dword *seed, vector3f *result);
 
 static __forceinline bool local_player_present(long index)
 {
@@ -214,7 +228,6 @@ void camera_effects_clear_flash(long index)
 	}
 }
 
-void camera_effects_request_flash(s_speed_request *request, s_speed_slot *slot, real scale);
 void camera_effects_request_shake(s_speed_values *values, s_speed_slot *slot, real priority);
 
 // Warns a player who blocks a teleporter, before the damage that follows after three seconds: a white flash,
@@ -251,7 +264,7 @@ void camera_effects_warn_of_damage(long index, real scale)
 // @retail 0x153cd0
 void rumble_reset_motor_levels(long player_index)
 {
-	long index = *(short *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x28);
+	long index = PLAYER_DATUM_AT(player_index)->user_index;
 
 	if (index != NONE)
 	{
@@ -427,9 +440,6 @@ void camera_shake_randomize_transform(transform4x3f *matrix, real distance, real
 	}
 }
 
-union vector2f;
-real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
-
 // Starts a screen flash for a local player, with its strength multiplied by scale. It does nothing for type
 // 0, or while a flash of higher priority has more time left than the new one lasts.
 // @retail 0x154d70
@@ -517,16 +527,7 @@ void camera_effects_request_shake(s_speed_values *values, s_speed_slot *slot, re
 	}
 }
 
-struct s_object;
-s_object *object_try_get(long index, dword mask);
-point3f *object_get_world_position(long index, point3f *point);
-void unit_locate_head(long index, point3f *point);
 __declspec(noinline) s_player_state *camera_observer_player_get_view_state(long index);
-bool local_player_is_active(long local_player_index);
-long player_get_index(long local_player_index);
-long sound_play_request(s_sound_request const *request, long tag_index);
-void rumble_player_play_effect(long player_index, long definition_index, long effect_index, real scale);
-void sound_effect_start_damage_track(long tag_index, long entry_index);
 
 /* The flash and rumble that a damage effect gives a player. type says for whom: 0 a player with shields, 1
    one without, others both. */
@@ -572,11 +573,11 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
     if (local_player_is_active(local_index))
     {
         long player_index = player_get_index(local_index);
-        long unit_index = *(long *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x2c);
+        long unit_index = PLAYER_DATUM_AT(player_index)->unit_index;
         if (unit_index != NONE)
         {
-            byte *unit = *(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8);
-            bool active = *(real *)(unit + 0xf0) > 0.0f;
+            s_unit_record *unit = UNIT_RECORD_AT(unit_index);
+            bool active = unit->shield_vitality > 0.0f;
             for (long i = 0; i < definition->count; i++)
             {
                 s_damage_screen_response *effect = &definition->effects[i];
@@ -599,7 +600,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
                             request.shake.vector.j = 0.0f;
                             request.shake.vector.k = 0.0f;
                         }
-                        if (request.duration > 0.5f && *(short *)(unit + 0x1fc) == NONE)
+                        if (request.duration > 0.5f && unit->parent_seat_index == NONE)
                         {
                             request.duration = 0.8f;
                             request.amount = 0.6f;
@@ -652,7 +653,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
         if (local_player_is_active(local_index))
         {
             long player = player_get_index(local_index);
-            unit_index = *(long *)(g_player_records->data + (player & 0xffff) * 0x21c + 0x2c);
+            unit_index = PLAYER_DATUM_AT(player)->unit_index;
         }
         else
         {
@@ -703,11 +704,6 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
         }
     }
 }
-
-extern transform4x3f *g_real_math_identity_matrix4x3;
-void matrix4x3_from_euler_angles(real a, real b, real c, transform4x3f *out);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-real curve_evaluate_periodic(short curve, real input);
 
 /* A random number from 0 to 1. The cast is there to match the original's code. */
 static inline real camera_shake_random_fraction(dword *seed)

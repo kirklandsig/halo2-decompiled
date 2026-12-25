@@ -6,6 +6,7 @@
 #include <xtl.h>
 #include <stdlib.h>
 #include <time.h>
+#include "transport_random.h"
 
 /* Fills a buffer with count random bytes. The network library supplies them once the address cache is ready.
    Until then the generator mixes a random value with the tick count and the current time for its seed. */

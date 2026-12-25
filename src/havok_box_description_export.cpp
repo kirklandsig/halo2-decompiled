@@ -2,6 +2,8 @@
 // Havok (third-party physics library): reads the settings of a box shape back, as a plain function that can
 // stand in g_havok_box_shape_callback_table.
 
+#include "havok_box_description_export.h"
+
 struct s_havok_box_description;
 
 class c_havok_box_description_source

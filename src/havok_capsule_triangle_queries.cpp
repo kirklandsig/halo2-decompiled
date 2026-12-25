@@ -9,6 +9,10 @@
 #include "havok_capsule_triangle.h"
 #include <math.h>
 #include <xmmintrin.h>
+#include "havok_capsule_triangle_queries.h"
+#include "havok_triangle_distance_queries.h"
+#include "havok_capsule_capsule_contacts.h"
+#include "havok_contact_constraint_removal.h"
 
 static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
@@ -120,8 +124,6 @@ struct s_havok_triangle_planes
 	s_havok_triangle_plane_row rows[4];
 };
 
-void __cdecl havok_triangle_build_plane_matrix(__m128 const *corners, s_havok_triangle_plane_weights const *weights, s_havok_triangle_planes *out, __m128 *normal);
-
 // the triangle's weights inside the agent, the same bytes as measures of c_havok_capsule_triangle_agent
 struct s_havok_capsule_triangle_weights_view
 {
@@ -215,11 +217,8 @@ struct s_havok_capsule_triangle_candidate
 struct s_havok_capsule_segment_contact;
 struct s_havok_capsule_segment_body;
 
-void __cdecl havok_capsule_segment_get_contacts(s_havok_capsule_segment_body const *body, __m128 const *segment, float radius, s_havok_capsule_segment_contact *points);
-
 typedef void *(__fastcall *constructor_proc)(void *);
 void __stdcall vector_constructor_iterator(void *array, unsigned size, int count, constructor_proc constructor);
-void *__fastcall havok_noop_constructor(void *object);
 
 // Finds up to two contacts between capsule a and triangle b. Each point includes the triangle's radius.
 // The normal points out from the triangle and negative separation means overlap.

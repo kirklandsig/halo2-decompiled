@@ -4,6 +4,8 @@
    animation graph's weapon types and the lookup of a point in a collision surface tree. */
 
 #include "base_definitions.h"
+#include "ai_globals_definition.h"
+#include "actor_datum.h"
 #include "animation_graph_lookups.h"
 #include "data_array.h"
 #include "globals.h"
@@ -12,12 +14,16 @@
 #include "ai_actor_traversal.h"
 #include <float.h>
 #include <string.h>
+#include "ai_assault_and_references.h"
+#include "object_transforms.h"
+#include "record_pool.h"
+#include "ai.h"
+#include "string_format_and_virtual_memory.h"
+#include "unit_animation_control.h"
+#include "scenery.h"
 
 /* the string id of "any", the name an animation graph uses for its fallbacks */
 #define ANY_NAME 0x30000d9
-
-struct s_scenario_identifier_ab;
-void *__stdcall scenario_find_placed_object(s_scenario_identifier_ab const *identifier, long *index_out);
 
 /* the scenario's counts of placed scenery and of placed machines */
 struct s_path_object_counts
@@ -180,8 +186,6 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 	return result;
 }
 
-extern void *g_ai_assault_state;
-
 /* Eligible actors share phase 0 while waiting and phase 1 during the assault.
    unseen_ticks counts ticks without a target in sight. indices holds up to three speakers,
    and counts holds each speaker's delay in ticks. */
@@ -219,8 +223,6 @@ void ai_assault_reset(void)
 	}
 	while (i < 3);
 }
-
-char *string_format_bounded(char *buffer, long size, char const *format, ...);
 
 // Creates a pool for reference lists. Each record is a header of 12 bytes (s_reference_list_entry) and size
 // bytes of payload. Records of 32 bytes are also aligned to 32.
@@ -288,23 +290,6 @@ void reference_list_update_payload(s_record_pool *pool, long *head, long key, lo
 	}
 }
 
-/* The time_limits entries are in seconds. Entry 0 limits time out of sight when a target comes
-   back into view. Entry 1 limits time out of sight on any tick. Entry 2 limits assault duration. */
-struct s_ai_assault_settings
-{
-	byte field_0[0x120];
-	long timing_block_count;
-	real *time_limits;
-};
-
-struct s_ai_assault_globals_view
-{
-	byte field_0[0xc8];
-	long ai_globals_count;
-	s_ai_assault_settings *assault_settings;
-};
-
-bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
 void ai_assault_schedule_dialogue(bool prefer_selected);
 
 // Three counted casualties start an assault. The count expires after more than 10 seconds without
@@ -313,12 +298,12 @@ void ai_assault_schedule_dialogue(bool prefer_selected);
 // @retail 0x2959c0
 void ai_assault_update()
 {
-	s_ai_assault_globals_view *settings = (s_ai_assault_globals_view *)g_globals_tag;
+	s_tag_header_globals *settings = g_globals_tag;
 	long game_time = g_game_time_globals->game_time;
 
-	if (settings->ai_globals_count > 0 && settings->assault_settings->timing_block_count > 0)
+	if (settings->ai_globals_count > 0 && settings->ai_globals->timing_block_count > 0)
 	{
-		real *limits = settings->assault_settings->time_limits;
+		real *limits = settings->ai_globals->time_limits;
 
 		((s_ai_assault_state *)g_ai_assault_state)->phase_ticks++;
 		if (((s_ai_assault_state *)g_ai_assault_state)->phase_ticks > 5000)
@@ -529,7 +514,7 @@ void ai_assault_schedule_dialogue(bool prefer_selected)
 		if (enabled && actor->unit_index != NONE)
 		{
 			real score = 0.0f;
-			long prop_index = *(long *)((byte *)actor + 0x338);
+			long prop_index = actor->prop_index;
 			if (prop_index != NONE)
 			{
 				s_prop_node_view *prop = prop_node_get(prop_index);
@@ -624,8 +609,6 @@ struct s_path_object_placement
 	s_path_owner_reference *scenery_owners;
 };
 
-struct s_scenery_placement;
-short __fastcall scenery_get_pathfinding_policy(long definition_index, s_scenery_placement *placement);
 inline void object_refresh_cluster_record(long object_index);
 
 // Binds placed scenery and machines to the BSP. Policy 1 sets 0x400000 for a valid owner index.

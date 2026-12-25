@@ -5,6 +5,8 @@
 #ifndef GAME_STATE_MEMORY_H
 #define GAME_STATE_MEMORY_H
 
+#include "base_definitions.h"
+
 /* the header at the start of the game state (0x1288 bytes) */
 struct s_arena_header
 {
@@ -61,5 +63,33 @@ public:
 	virtual void *allocate(long size);
 	virtual void deallocate(void *block) { }
 };
+
+struct s_saved_game_read;
+
+void game_state_allocate_storage(void);
+
+/* Closes the files of the two copies and clears the globals. The memory itself is not freed here. */
+void game_state_release_storage(void);
+
+/* Writes to the other slot so the current checkpoint remains available. */
+void __fastcall game_state_write_next_copy(void);
+
+/* Goes back to the last checkpoint, or asks for the level to start again when there is none that fits the
+   running game. */
+void __fastcall game_state_restore_last_save(dword revert_flags);
+
+/* If the profile header fits the running game, reads the state and saves a checkpoint even if the full
+   read fails. Flags 0xc switch to local play and rebind players to the current controllers and
+   profiles. */
+void __fastcall game_state_load_from_profile(long profile_index);
+
+/* Starts the core's game if necessary. Only that path requests the main menu if startup, the BSP change or
+   the header comparison fails. Once the headers match, the load callbacks run even if the full read
+   fails. */
+void __fastcall game_state_restore_from_core_file(char const *name);
+
+/* In a solo campaign, tries to restore the checkpoint and saves the resulting state to the player's
+   profile even if the restore requests a map restart. */
+void __fastcall game_state_save_to_profile(s_saved_game_read *task);
 
 #endif

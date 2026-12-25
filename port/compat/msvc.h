@@ -192,4 +192,8 @@ static inline float port_rounded(float x)
 #define PORT_ROUNDED(x) port_rounded(x)
 #endif
 
+/* The port answers what include/mouse_aim.h has the game's source ask
+   (port/window/mouse_look.cpp). */
+#define PORT_MOUSE_LOOK
+
 #endif /* PORT_MSVC_H */

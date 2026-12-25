@@ -6,6 +6,8 @@
 #include "havok_bsp_surface_keys.h"
 #include <float.h>
 #include <xmmintrin.h>
+#include "havok_component_closest_point.h"
+#include "havok_world.h"
 
 struct s_batch_contact;
 
@@ -118,8 +120,6 @@ struct s_havok_distance_contact
  __m128 normal;
  __m128 field_20;
 };
-class hkWorld;
-extern hkWorld *g_physics_simulation_world;
 
 // A collector with room for its first eight contacts.
 struct s_havok_distance_collector

@@ -4,9 +4,9 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
-
-extern s_record_pool *g_ai_flock_pool;
-void flock_update(long flock_index);
+#include "flock_iteration.h"
+#include "ai.h"
+#include "flock_update.h"
 
 struct s_flock_update_iterator
 {

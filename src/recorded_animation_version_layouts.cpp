@@ -5,6 +5,7 @@
 
 #include "base_definitions.h"
 #include <string.h>
+#include "recorded_animation_version_layouts.h"
 
 /* The swap codes describe how to change the byte order of a value of this type. The reader in this
    file copies the bytes as they are and ignores the codes. */

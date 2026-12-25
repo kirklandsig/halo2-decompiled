@@ -4,6 +4,7 @@
    point that an actor aims from. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "slot_handler.h"
@@ -12,9 +13,10 @@
 #include "object_default_placement.h"
 #include "vector_products.h"
 #include <math.h>
-
-void havok_component_object_matrix_get(s_havok_component *component, transform4x3f *result);
-void havok_component_rigid_body_linear_velocity_set(long rigid_body_index, s_havok_component *component, vector3f const *velocity);
+#include "character_animation_tracking.h"
+#include "render_light_setup.h"
+#include "weapons.h"
+#include "unit_eye_position.h"
 
 static inline void local_vector3d_from_havok(vector3f *vector, hkVector4 const *havok)
 {
@@ -267,9 +269,6 @@ struct s_actor_aim_unit
 	long weapons[4];
 };
 
-bool weapon_barrel_get_position(long weapon_index, short barrel_index, point3f *point);
-void unit_get_eye_position(long unit_index, point3f *position);
-
 /* gets the muzzle of the weapon that the unit uses; false without a weapon */
 PRIVATE inline bool actor_weapon_position(long unit_index, point3f *position)
 {
@@ -300,6 +299,6 @@ void actor_get_aim_origin(long actor_index, point3f *position)
 	}
 	else if (!actor_weapon_position(actor->unit_index, position))
 	{
-		*position = *(point3f *)((byte *)actor + 0x22c);
+		*position = actor->head_position;
 	}
 }

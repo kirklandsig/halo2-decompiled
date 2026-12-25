@@ -7,11 +7,10 @@
 #include "view_context_storage.h"
 #include "bitmap_sequences.h"
 #include "point2f_normalize.h"
+#include "hud_marker_pointer.h"
+#include "interface_bitmap_quad.h"
 
 struct s_float_rect;
-struct s_widget_quad;
-void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect const *coordinates,
-	long bitmap_tag, long bitmap_index, long shader_index);
 #include "interface_draw_inputs.h"
 
 /* The marker's label index selects a pointer bitmap and shader from the HUD settings. */

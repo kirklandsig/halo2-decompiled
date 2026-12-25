@@ -3,8 +3,16 @@
    offsets when an animation controls the biped's position. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "real_math_types.h"
 #include "globals.h"
+#include "biped_airborne_and_motion.h"
+#include "object_attachment.h"
+#include "object_transforms.h"
+#include "character_motion_and_contacts.h"
+#include "bipeds.h"
+#include "unit_actions.h"
+#include "biped_death_physics.h"
 
 struct s_biped_movement_header
 {
@@ -13,14 +21,6 @@ struct s_biped_movement_header
 };
 
 #define E57E0_BIPED_GET(index) (((s_biped_movement_header *)g_object_headers->data)[(index) & 0xffff].biped)
-
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
-	struct s_location const *location, bool unknown);
-void character_physics_set_mode(void *state, long mode);
-long biped_get_default_physics_mode(long object_index);
-void biped_set_flying_physics(long object_index);
-void biped_set_death_physics(long object_index);
 
 /* Rounds to an integer in the processor's current rounding mode. */
 __forceinline long e57e0_round(real value)
@@ -40,10 +40,10 @@ __forceinline long e57e0_round(real value)
 // @retail 0xe57e0
 void __stdcall biped_mark_airborne(long object_index)
 {
-	byte *biped = E57E0_BIPED_GET(object_index);
+	s_biped_record *biped = (s_biped_record *)E57E0_BIPED_GET(object_index);
 
-	*(word *)(biped + 0x348) |= 1;
-	biped[0x399] = (byte)e57e0_round(g_game_time_globals->ticks_per_second * 0.18f);
+	biped->biped_flags |= 1;
+	((byte *)biped)[0x399] = (byte)e57e0_round(g_game_time_globals->ticks_per_second * 0.18f);
 	object_set_physics_at_rest(object_index, false);
 }
 
@@ -52,26 +52,26 @@ void __stdcall biped_mark_airborne(long object_index)
 // @retail 0xe5840
 void biped_apply_animation_offset(long object_index, vector3f const *offset, bool move)
 {
-	byte *biped = E57E0_BIPED_GET(object_index);
-	long mode = biped[0x3dc];
+	s_object_common_datum *biped = (s_object_common_datum *)E57E0_BIPED_GET(object_index);
+	long mode = ((byte *)biped)[0x3dc];
 
 	if (mode == 4 || mode == 5)
 	{
 		if (move)
 		{
-			point3f const *position = (point3f const *)(biped + 0x64);
+			point3f const *position = (point3f const *)((byte *)biped + 0x64);
 			point3f point;
 
 			/* The different read of x matches the original's code. */
-			point.x = *(real const *)(biped + 0x64) + offset->i;
+			point.x = biped->position.x + offset->i;
 			point.y = position->y + offset->j;
 			point.z = position->z + offset->k;
 			object_set_position_and_axes(object_index, &point, NULL, NULL, NULL, false);
 		}
 		else
 		{
-			biped[0x415] = 1;
-			*(vector3f *)(biped + 0x3f8) = *offset;
+			((byte *)biped)[0x415] = 1;
+			*(vector3f *)((byte *)biped + 0x3f8) = *offset;
 		}
 	}
 }

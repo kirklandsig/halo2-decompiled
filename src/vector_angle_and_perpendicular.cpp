@@ -5,6 +5,7 @@
 #include "globals.h"
 #include "vector_magnitudes.h"
 #include <math.h>
+#include "vector_angle_and_perpendicular.h"
 
 // Returns the arc cosine; a value outside -1..1 is clamped first.
 PRIVATE __forceinline real arccosine_pinned(real cosine);

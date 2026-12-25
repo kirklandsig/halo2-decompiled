@@ -4,18 +4,14 @@
 #include "havok_components.h"
 #include <math.h>
 #include "vector_products.h"
-
-void havok_component_remove_from_world(s_havok_component *component);
-void __stdcall havok_component_release_bodies(s_havok_component *component);
-void __stdcall object_refresh_nodes_and_bounds(long object_index);
-void havok_component_build_for_object(long component_index);
-void havok_component_add_to_world(s_havok_component *component);
-transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
-bool __stdcall biped_get_lunge_height_offset(long object_index, real *offset);
-void havok_component_rigid_body_matrix_set(long rigid_body_index, s_havok_component *component, transform4x3f const *matrix);
-void havok_component_object_matrix_get(s_havok_component *component, transform4x3f *matrix);
-void matrix4x3_invert(transform4x3f const *matrix, transform4x3f *inverse);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+#include "havok_component_reposition.h"
+#include "havok_component_removal.h"
+#include "object_memory_and_update.h"
+#include "havok_component_insertion.h"
+#include "object_transforms.h"
+#include "bipeds.h"
+#include "matrix4x3.h"
+#include "matrix_products.h"
 
 // Brings a vector to length 1. One shorter than 0.0001 stays as it is.
 PRIVATE __forceinline vector3f *vector3f_normalize_axis(vector3f *axis)

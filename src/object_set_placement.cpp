@@ -4,6 +4,11 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_queries.h"
+#include "object_set_placement.h"
+#include "simulation_entity_create.h"
+#include "object_attachment.h"
+#include "object_memory_and_update.h"
+#include "havok_object_transform.h"
 
 struct s_object_move_view
 {
@@ -26,12 +31,6 @@ struct s_object_move_header
 };
 
 #define OBJECT_MOVE_GET(index) (((s_object_move_header *)g_object_headers->data)[(index) & 0xffff].object)
-
-void simulation_entity_mark_changed(long index, dword mask);
-void __stdcall object_remove_from_clusters(long object_index);
-void __stdcall object_add_to_clusters(long object_index, long location);
-void __stdcall object_refresh_nodes_and_bounds(long object_index);
-void havok_object_sync_body_placement(long object_index, bool position_unchanged, bool force);
 
 // A null position leaves the object in place. A null forward preserves orientation, otherwise up is required.
 // For an object without a parent, any coordinate outside [-32768, 32768] rejects only the position and

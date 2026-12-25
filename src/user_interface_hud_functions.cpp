@@ -7,6 +7,11 @@
 #include "player_team_colors.h"
 #include "new_hud_functions.h"
 #include <stddef.h>
+#include "user_interface_hud_functions.h"
+#include "hs_game_evaluators.h"
+#include "new_hud_player_style.h"
+#include "player_lifecycle.h"
+#include "fullscreen_passes.h"
 
 /* Each HUD element supplies its own draw inputs, including color and marker opacity.
    new_hud_set_opacity stores each local user's HUD opacity in user_values. */
@@ -24,15 +29,9 @@ struct s_shader_player_values
 };
 
 extern s_shader_player_values g_interface_draw_inputs;
-struct s_new_hud_visibility_view;
-extern s_new_hud_visibility_view *g_new_hud_state;
 
 typedef char check_interface_value_view_size[sizeof(s_shader_player_values) == 0x80 ? 1 : -1];
 typedef char check_interface_color_offset[offsetof(s_shader_player_values, color) == 0x30 ? 1 : -1];
-
-bool new_hud_is_alternate_style(long local_player_index);
-bool player_get_function_value(long player_index, long name, real *value);
-bool player_appearance_get_function_value(long name, s_player_appearance const *appearance, real *value);
 
 /* The name's string ID selects the local user's HUD style, a draw input, a quantity in 64ths
    or a player appearance value. With no player index, the HUD uses its stored appearance.
@@ -100,7 +99,6 @@ struct s_interface_function_context
 };
 
 s_interface_function_context g_new_hud_function_context;
-void render_context_initialize(s_interface_function_context *context);
 
 /* Sets up the hud's function context, which belongs to no object and takes its values from
    new_hud_function_evaluate. */

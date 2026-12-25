@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "data_array.h"
+#include "record_pool_previous.h"
 
 // Searches backwards from the preceding slot, or from the highest used slot for -1.
 // Returns the datum index or -1 if none is found. If the scan passes slot zero, the loop reads

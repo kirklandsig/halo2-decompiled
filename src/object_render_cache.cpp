@@ -3,6 +3,7 @@
    permutations and detail level last shown in each player's view. A new map clears the cache. Ending a map
    marks it invalid. */
 #include "target_cache_storage.h"
+#include "object_datum.h"
 #include "view_context_storage.h"
 
 #include "base_definitions.h"
@@ -12,14 +13,26 @@
 #include "object_render_cache.h"
 #include <string.h>
 
+#include "render_light_setup.h"
+#include "hs_game_evaluators.h"
+#include "object_queries.h"
+#include "render_queue.h"
+#include "color_packing.h"
+#include "record_pool.h"
+#include "fullscreen_passes.h"
+#include "object_base_type.h"
+#include "object_default_placement.h"
+#include "object_lighting_cache.h"
+#include "object_surface_lighting.h"
+#include "real_math_types.h"
+#include "render_lights_shadows_sky.h"
+#include "camera_lifecycle.h"
+#include "camera_modes.h"
+#include "first_person_users.h"
+
 s_record_pool *g_object_lighting_cache_pool;
 double g_render_time;
 byte g_sky_render_cache[0x6a8];
-extern long g_object_shadow_marker_count;
-extern long g_object_camera[12];
-extern byte g_object_camera_replaces_view;
-
-bool object_or_parent_hidden(long object_index);
 
 // Tells whether neither the object nor a parent is hidden. out, which may be null, gets whether it is the
 // object seen in first person, false for a hidden one.
@@ -41,8 +54,6 @@ bool object_can_be_rendered(long object_index, bool *out)
 		*out = current;
 	return result;
 }
-
-void render_queues_dispose(void);
 
 // Frees the draw lists and lets go of the cached object render states.
 // @retail 0x2b5c0
@@ -79,9 +90,6 @@ void render_close_map_states(void)
 	}
 }
 
-bool object_get_tint_color(long object_index, long index, point3f *out);
-dword __cdecl pack_color3f(color3f const *color);
-
 struct s_object_render_state_colors_view
 {
 	byte unknown00[0xa8];
@@ -98,9 +106,9 @@ void object_render_state_update_colors(long object_index, bool force)
 {
 	(void)&object_index;
 	(void)&force;
-	byte *object = ((s_object_render_header_view *)g_object_headers->data)[object_index & 0xffff].object;
-	long cache_index = *(long *)(object + 0xcc);
-	if (cache_index != NONE && (force || (g_tag_instances[*(long *)object & 0xffff].bytes[0x1c] & 1)))
+	s_object_common_datum *object = (s_object_common_datum *)((s_object_render_header_view *)g_object_headers->data)[object_index & 0xffff].object;
+	long cache_index = object->lighting_cache_index;
+	if (cache_index != NONE && (force || (g_tag_instances[object->definition_index & 0xffff].bytes[0x1c] & 1)))
 	{
 		s_object_render_state_colors_view *cache = &((s_object_render_state_colors_view *)g_object_lighting_cache_pool->data)[cache_index & 0xffff];
 		cache->count = 0;
@@ -116,15 +124,8 @@ void object_render_state_update_colors(long object_index, bool force)
 	}
 }
 
-extern dword g_render_frame_number;
 long g_render_cache_view_index;
-struct s_interface_function_context;
-void render_context_initialize(s_interface_function_context *context);
-real __stdcall object_get_function_value_or_zero(long object_index, long name);
 struct s_object_list;
-extern s_object_list *g_object_globals;
-long object_get_root(long object_index);
-long __stdcall object_cached_state_acquire(long object_index);
 
 // Returns the current player's cached permutations, or null without a player view or cache record.
 // A new record starts with the object's current permutations in all four views.
@@ -168,10 +169,10 @@ byte *__stdcall object_render_state_get_lighting(long object_index)
 {
     (void)&object_index;
     byte *result = NULL;
-    byte *object = ((s_object_render_header_view *)g_object_headers->data)[object_index & 0xffff].object;
-    if (object[7] & 1)
+    s_object_common_datum *object = (s_object_common_datum *)((s_object_render_header_view *)g_object_headers->data)[object_index & 0xffff].object;
+    if (((byte *)object)[7] & 1)
         result = (byte *)g_object_globals + 0x1c;
-    else if (*(long *)(object + 0x14) != NONE)
+    else if (object->parent_index != NONE)
         result = object_render_state_get_lighting(object_get_root(object_index));
     else
     {
@@ -212,24 +213,9 @@ void render_model_get_shown_sections(long object_index, long tag, signed char *o
 }
 
 bool g_object_lighting_blend_enabled = true;
-long object_lighting_sample_environment(long object_index, bool value, s_effect_color_query *query);
-void object_lighting_build_record(long type, s_effect_color_query const *query, long flag, s_lighting_record *record);
-void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-real magnitude3d(vector3f const *vector);
-real distance3d(point3f const *first, point3f const *second);
-struct s_object;
-s_object *object_try_get(long object_index, dword mask);
-void vector3d_approach_direction_and_length(vector3f *current, vector3f const *target, real step);
-void packed_color_approach(dword *current, dword const *target, real step);
-
-void object_render_state_update_lighting(long cache_index, long object_index, real priority);
 
 s_lighting_record g_object_lighting_uncached_record;
 
 struct s_first_person_model;
-struct s_unknown_78;
-extern s_unknown_78 *g_camera_scripting_globals;
-long camera_get_view_type(long player_index);
-long __stdcall first_person_weapons_get_models(long user_index, long unit_index, long maximum, s_first_person_model *models);
 long g_first_person_fallback_unit_index;
 

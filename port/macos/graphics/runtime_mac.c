@@ -15,8 +15,9 @@
 #include "../../runtime/host_memory.h"
 
 /* Where the views go: 0 for the plain build; the second build (the device
-   under port/macos/pass/host_bias.cpp) gives the main session's base here,
-   which that pass adds to the device's own accesses. */
+   under port/macos/pass/host_bias.cpp) gives the base from
+   port/macos/pass/guest_bias.h, which that pass adds to the device's own
+   accesses. */
 #ifndef PORT_MACOS_BASE
 #define PORT_MACOS_BASE 0ull
 #endif

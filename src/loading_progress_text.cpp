@@ -5,8 +5,12 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include <wchar.h>
-struct short_rectangle2d;
-void text_draw_string(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
+#include "loading_progress_text.h"
+#include "render_device.h"
+#include "shader_external_vector.h"
+#include "shader_pass_parameters.h"
+#include "text_layout.h"
+#include "loading_text_and_views.h"
 
 // The edges are top, left, bottom and right, in that order.
 struct short_rect
@@ -20,24 +24,17 @@ struct short_rect_pair
 };
 
 struct s_default_color_view;
-struct short_rectangle2d;
-extern s_default_color_view *g_color_argb_black;
 struct s_display_setup
 {
     byte flag;
     short_rect_pair screen_rectangles;
 };
-extern s_display_setup g_render_display_setup;
 
 class c_text_string
 {
 public:
 	void text_draw_string_keep_states(short_rectangle2d const *, real) const;
 };
-
-void text_set_style(long, long, long, dword, color4f const *, color4f const *);
-wchar_t const *loading_text_get(void);
-wchar_t *ustrnzcatf(wchar_t *, wchar_t const *, ...);
 
 // The callback receives the fraction copied, from 0 to 1. It drops fractional percentage points
 // and centers the line horizontally in a rectangle starting 200 pixels below the top of the safe area.

@@ -6,6 +6,7 @@
 #include "data_array.h"
 #include "slot_handler.h"
 #include "ai_dialogue_requests.h"
+#include "ai_event_dispatch.h"
 
 /* the unit of an actor, as ai_dialogue_request_actor_line reads it */
 struct s_ai_dialogue_unit
@@ -19,8 +20,6 @@ struct s_ai_dialogue_unit_header
 	byte unknown00[8];
 	s_ai_dialogue_unit *object;
 };
-
-void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, bool filter, s_ai_unit_event *event);
 
 __declspec(noinline) bool ai_dialogue_request_actor_line(short type, long actor_index, s_ai_event_payload const *data, long target_index, long unknown);
 

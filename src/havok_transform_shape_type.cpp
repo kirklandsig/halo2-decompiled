@@ -2,10 +2,9 @@
 // The shared type descriptor links transform shapes to the base shape type and supplies their callbacks.
 
 #include "havok_type_descriptor.h"
+#include "havok_shape_user_value.h"
 
 extern descriptor_callback const g_havok_transform_shape_callback_table[6];
-struct s_havok_shape_base_type;
-extern s_havok_shape_base_type g_havok_shape_base_type;
 
 struct s_havok_transform_shape_type
 {

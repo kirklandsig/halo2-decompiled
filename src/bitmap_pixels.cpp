@@ -7,6 +7,11 @@
 #include "font_prediction_argument.h"
 #include <xtl.h>
 #include <string.h>
+#include "bitmap_pixels.h"
+#include "texture_cache_bitmaps.h"
+#include "color_packing.h"
+#include "s3tc.h"
+#include "bitmap_layout.h"
 
 /* One bitmap. Its flags: 1 both sides are powers of two, 2 compressed in blocks of 4 by 4 pixels, 4
    palettized (format 17), 8 swizzled, 0x100 allocated at run time, 0x800 allocated without memory for its
@@ -37,9 +42,6 @@ enum
 
 /* The bits per pixel of each format, 0 for the numbers that no format has. */
 extern short const g_bitmap_bits_per_pixel_table[bitmap_format_count] = { 8, 8, 8, 16, 0, 0, 16, 0, 16, 16, 32, 32, 0, 0, 4, 8, 8, 8, 8, 128, 96, 48, 16, 16 };
-
-struct s_bitmap_data;
-void texture_cache_bitmap_unload(s_bitmap_data *bitmap);
 
 // Releases the texture of a bitmap and, if it was created at run time, frees its pixels and itself.
 // @retail 0x1359d0
@@ -325,8 +327,6 @@ dword g_bitmap_normal_palette_table[256] =
 	0xff6c26d8, 0xff52d0d8, 0xffd964d7, 0xff2b59d7, 0xffa4d7d6, 0xffa027d6, 0xff2cacd6, 0x008080ff,
 };
 
-dword __cdecl pack_color4f(color4f const *color);
-dword __cdecl pack_color3f(color3f const *color);
 inline real real_from_half_float(word value);
 
 /* Scales a component of a floating point format by 100 and limits it to the range 0 to 1. */
@@ -448,11 +448,6 @@ dword bitmap_decode_pixel(void const *pixels, short format, long index)
 #include "timing_counters_and_fixups.h"
 struct S3TCBlockRGB;
 struct S3TCBlockRGBA_explicit;
-struct S3TCBlockRGBA_interpolated;
-void s3tc_decode_dxt1_pixel(S3TCBlockRGB const *block, S3TC_COLOR *out, short x, short y);
-void DecodeBlockRGBA_explicit__single_pixel(S3TCBlockRGBA_explicit const *block, S3TC_COLOR *out, short x, short y);
-void DecodeBlockRGBA_interpolated__single_pixel(S3TCBlockRGBA_interpolated const *block, S3TC_COLOR *out, short x, short y);
-void bitmap_get_swizzled_offsets(short width, short x, short y, short height, dword *out);
 bool g_bitmap_pixel_read_out_of_bounds;
 
 // Reads a color or palette index from a compressed, swizzled or linear mipmap level at pixels. Only the

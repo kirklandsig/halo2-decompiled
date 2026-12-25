@@ -1,0 +1,11 @@
+/* Camera, sound and HUD code use these lookups to find the player assigned to a local user. */
+
+#ifndef LOCAL_PLAYER_LOOKUP_H
+#define LOCAL_PLAYER_LOOKUP_H
+
+bool __fastcall local_player_is_active(long local_player_index);
+
+/* A missing slot and an unassigned slot both give NONE. */
+long __fastcall player_get_index(long local_player_index);
+
+#endif

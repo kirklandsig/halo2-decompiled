@@ -4,10 +4,9 @@
 #include "sphere_box_pair.h"
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
-
-void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-
-void __cdecl havok_sphere_box_closest_points(void const *a, void const *b, void const *input, void *collector);
+#include "havok_box_sphere_cast.h"
+#include "havok_pair_linear_cast.h"
+#include "havok_sphere_box_queries.h"
 
 // Passes the contact of a box and a sphere to the collector, for a pair that has no agent.
 // @retail 0x2f2640

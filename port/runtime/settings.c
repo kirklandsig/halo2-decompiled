@@ -1,9 +1,10 @@
 /* port/runtime/settings.c: the settings file, a plain text a player opens
    and changes. It has what a PC needs to be told and the console did not:
    where the player's files are, the window or full screen, which card, sound
-   device, gamepad and network, the keys, the log. How the game looks and
-   plays is the console's and no setting of the file; what the tests change of
-   that is a variable of the environment alone.
+   device, gamepad and network, the keys, the log; and the wide picture, which
+   was among the console's own settings, outside the game. How else the game
+   looks and plays is the console's and no setting of the file; what the tests
+   change of that is a variable of the environment alone.
 
    Where it is. settings.txt lies in the folder of the saves
    (port_root_folder), on both systems: a player may always write there,
@@ -142,28 +143,43 @@ static const struct port_setting_row *port_setting_row(const char *name, int *in
 
 /* ---- what values a setting takes ---- */
 
-/* a whole number of LENGTH digits, or -1 */
-static double port_number(const char *text, size_t length)
+/* a number of LENGTH letters, or -1: digits alone, and with POINT set one
+   point among them or none. (The C library's reader would take more than
+   these, a sign, an exponent and "inf" among it) */
+static double port_number(const char *text, size_t length, int point)
 {
-	double value = 0;
-	size_t i;
+	double value = 0, place = 1;
+	size_t i, digits = 0;
+	int behind = 0;
 	for (i = 0; i < length; i++)
 	{
+		if (text[i] == '.' && point && !behind)
+		{
+			behind = 1;
+			continue;
+		}
 		if (text[i] < '0' || text[i] > '9')
 			return -1;
 		value = value * 10 + (text[i] - '0');
+		if (behind)
+			place *= 10;
+		digits++;
 	}
-	return length ? value : -1;
+	return digits ? value / place : -1;
 }
 
-/* whether a part of the table's words for the values is a range, "0..2000" */
-static int port_range(const char *part, size_t length, double *low, double *high)
+/* whether a part of the table's words for the values is a range: "0..2000"
+   of whole numbers, "0.0..100.0" of numbers that may have a point (*POINT) */
+static int port_range(const char *part, size_t length, double *low, double *high, int *point)
 {
-	const size_t digits = strcspn(part, ".|");
-	if (length < digits + 3 || strncmp(part + digits, "..", 2) != 0)
+	size_t at = 0;
+	while (at + 2 < length && strncmp(part + at, "..", 2) != 0)
+		at++;
+	if (at + 2 >= length)
 		return 0;
-	*low = port_number(part, digits);
-	*high = port_number(part + digits + 2, length - digits - 2);
+	*point = memchr(part, '.', at) != NULL;
+	*low = port_number(part, at, *point);
+	*high = port_number(part + at + 2, length - at - 2, *point);
 	return *low >= 0 && *high >= *low;
 }
 
@@ -181,7 +197,7 @@ static size_t port_address(const char *text)
 		double number;
 		while (at[digits] >= '0' && at[digits] <= '9')
 			digits++;
-		number = port_number(at, digits);
+		number = port_number(at, digits, 0);
 		if (digits < 1 || digits > 3 || number > 255 || (digits > 1 && *at == '0') || (part < 3 && at[digits] != '.'))
 			return 0;
 		any |= number > 0;
@@ -221,11 +237,12 @@ static int port_addresses(const char *text, int most)
 
 /* one part of the table's words for the values between two |, and whether it
    allows a value: 0 no, 1 yes, 2 yes as the name of a file or folder. (The
-   forms with a point, an open end or a second number are for variables alone,
-   which nobody checks here: settings_test.py) */
+   forms with an open end or a second number are for variables alone, which
+   nobody checks here: settings_test.py keeps them out of the player's) */
 static int port_part_takes(const char *part, size_t length, const char *value)
 {
 	double low, high, number;
+	int point;
 	if (length == 1 && *part == '*')
 		return 1;
 	if ((length == 4 && strncmp(part, "file", 4) == 0) || (length == 6 && strncmp(part, "folder", 6) == 0))
@@ -234,9 +251,9 @@ static int port_part_takes(const char *part, size_t length, const char *value)
 		return port_address(value) == strlen(value);
 	if (length == 9 && strncmp(part, "addresses", 9) == 0)
 		return port_addresses(value, 16);
-	if (!port_range(part, length, &low, &high))
+	if (!port_range(part, length, &low, &high, &point))
 		return strlen(value) == length && strncmp(part, value, length) == 0;
-	number = port_number(value, strlen(value));
+	number = port_number(value, strlen(value), point);
 	return number >= low && number <= high;
 }
 
@@ -296,11 +313,13 @@ static void port_takes_words(struct port_text *text, const char *takes)
 		const size_t length = strcspn(at, "|");
 		double low, high;
 		char words[80];
+		int point;
 		if (at != takes)
 			port_text_put(text, at[length] ? ", " : " or ");
-		if (port_range(at, length, &low, &high))
+		if (port_range(at, length, &low, &high, &point))
 		{
-			snprintf(words, sizeof(words), "a whole number from %.0f to %.0f", low, high);
+			snprintf(words, sizeof(words), point ? "a number from %g to %g (1.5 is written with a point)" :
+				"a whole number from %.0f to %.0f", low, high);
 			port_text_put(text, words);
 		}
 		else if (length == 7 && strncmp(at, "address", 7) == 0)

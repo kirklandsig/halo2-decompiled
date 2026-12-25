@@ -3,10 +3,13 @@
    Connecting or removing a gamepad can also end a movie after a short grace period. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include <xtl.h>
 #include <string.h>
 #include "globals.h"
 #include "data_array.h"
+#include "input_gamepad_preferences.h"
+#include "movie_player.h"
 
 /* Each player's settings take 0x1c bytes. The look speeds are in degrees per second. */
 struct s_gamepad_preferences
@@ -53,8 +56,6 @@ void input_preferences_set_defaults(s_gamepad_preferences *preferences)
 dword g_input_gamepad_change_grace_start_time;
 #endif
 dword g_input_gamepad_first_change_time;
-
-void bink_playback_end(void);
 
 /* input_gamepad_state_initialize enables this movie check. A gamepad change can end a movie
    once two seconds have passed since either the start of the grace period or the first insertion.
@@ -147,17 +148,17 @@ bool input_is_using_flight_controls(long local_player_index)
 	result = false;
 	if (unit_index != NONE)
 	{
-		byte *unit = input_object_get(unit_index);
-		long parent_index = *(long *)(unit + 0x14);
+		s_unit_record *unit = (s_unit_record *)input_object_get(unit_index);
+		long parent_index = unit->parent_index;
 
 		if (parent_index != NONE)
 		{
-			short seat_index = *(short *)(unit + 0x1fc);
+			short seat_index = unit->parent_seat_index;
 
 			if (seat_index != NONE)
 			{
-				byte *parent = input_object_get(parent_index);
-				byte *definition = g_tag_instances[*(long *)parent & 0xffff].bytes;
+				s_object_common_datum *parent = (s_object_common_datum *)input_object_get(parent_index);
+				byte *definition = g_tag_instances[parent->definition_index & 0xffff].bytes;
 				short type = *(short *)(definition + 0x1f0);
 
 				if (type == 3 || type == 5)

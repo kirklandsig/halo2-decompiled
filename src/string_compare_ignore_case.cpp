@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include <wctype.h>
+#include "string_compare_ignore_case.h"
 
 // Compares two strings without regard to case and returns -1, 0 or 1. The first string is read at a fixed
 // offset from the second to match the original's code.

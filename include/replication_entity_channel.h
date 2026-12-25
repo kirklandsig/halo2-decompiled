@@ -211,4 +211,31 @@ public:
 
 c_replication_entity_channel *replication_entity_set_state(c_replication_entity_channel *self, long index, long new_state);
 
+struct s_sender;
+
+/* Subtracts the old four-bit sequence from the new one, adding 16 only for differences of -8 or less. */
+bool __fastcall replication_entity_replace_older(
+	c_replication_entity_channel *self, long handle, long size, void const *data);
+
+/* Finds the next creation that is pending or awaiting acknowledgement. NONE starts the scan and also
+   signals that no such handle remains. */
+long __fastcall replication_entity_next_uncreated(long handle, c_replication_entity_channel *self);
+
+/* Queues the deletion of an entity for the other machine, or drops it if its creation was never sent. */
+void __fastcall replication_entity_queue_deletion(c_replication_entity_channel *self, long handle);
+
+/* Keeps the creation in flight until the packet is acknowledged or lost. */
+void __fastcall replication_entity_record_creation_sent(c_replication_entity_channel *self, long handle);
+
+/* Keeps the deletion in flight so the slot stays occupied until delivery. */
+void __fastcall replication_entity_record_deletion_sent(c_replication_entity_channel *self, long handle);
+
+/* Moves the sent fields out of the pending mask and records them for recovery if the packet is lost. */
+void __fastcall replication_entity_record_update_sent(
+	long handle, c_replication_entity_channel *self, dword mask);
+
+/* Forgets the packets sent to a machine and takes it off every event, freeing events nobody else waits
+   for. */
+void __fastcall replication_event_channel_clear(s_sender *self);
+
 #endif

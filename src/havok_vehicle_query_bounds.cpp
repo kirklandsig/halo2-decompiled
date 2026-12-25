@@ -3,14 +3,14 @@
 // local query box after rotation and translation.
 #include "base_definitions.h"
 #include "havok_components.h"
+#include "havok_vehicle_query_bounds.h"
+#include "havok_box_bounds.h"
 
 class c_havok_query_bounds_volume
 {
 public:
  void havok_bounds_volume_set_corners(__m128 const *replacement_bounds);
 };
-void __cdecl havok_box_compute_bounds(__m128 const *matrix, __m128 const *extent,
- __m128 const *center, real expansion, __m128 *output);
 
 struct s_havok_query_box_transform
 {

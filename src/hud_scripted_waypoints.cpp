@@ -3,10 +3,17 @@
    Team commands add or remove the same target for each local member of the team. */
 
 #include "view_context_storage.h"
+#include "player_datum.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "game_state_memory.h"
+#include "hud_scripted_waypoints.h"
+#include "local_player_lookup.h"
+#include "unit_object_type.h"
+#include "object_queries.h"
+#include "render_light_setup.h"
+#include "hud_nav_point_visibility.h"
 
 /* The team field identifies the target kind. It holds 0 for a cutscene flag, 1 for an object
    and NONE for a free slot. The value is a vertical offset in world units. */
@@ -150,15 +157,6 @@ void __stdcall hud_remove_team_waypoint(short player_team, short is_object, long
 	}
 }
 
-bool local_player_is_active(long local_player_index);
-long player_get_index(long local_player_index);
-void unit_locate_head(long unit_index, point3f *position);
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-void object_center_and_radius(dword handle, point3f *position, long *out);
-long hud_nav_point_get_occlusion(point3f const *point0, point3f const *point1,
-	long ignore_unit_index, long local_player_index);
-
 struct s_nav_point_object_view
 {
 	byte field_00[0x10a];
@@ -190,7 +188,7 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 	if (local_player_is_active(local_player_index))
 	{
 		long player_index = player_get_index(local_player_index);
-		unit_index = *(long *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x2c);
+		unit_index = PLAYER_DATUM_AT(player_index)->unit_index;
 	}
 	else
 		unit_index = NONE;
@@ -250,7 +248,7 @@ void hud_nav_points_draw(long local_player_index)
 		if (local_player_is_active(local_player_index))
 		{
 			long player_index = player_get_index(local_player_index);
-			unit_index = *(long *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x2c);
+			unit_index = PLAYER_DATUM_AT(player_index)->unit_index;
 		}
 		else
 			unit_index = NONE;

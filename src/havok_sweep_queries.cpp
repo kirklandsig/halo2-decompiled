@@ -4,6 +4,7 @@
 #include "havok_sweep_search.h"
 #include "havok_referenced_objects.h"
 #include <new>
+#include "havok_sweep_origin_shift.h"
 
 // Halves the search range until its span is at most 16 entries, then scans for the first key
 // at least as large as the target. The final sentinel bounds the scan.
@@ -92,8 +93,6 @@ struct s_havok_stack_vector_array : s_havok_vector_array
 	s_havok_stack_vector_array(long capacity);
 	~s_havok_stack_vector_array();
 };
-
-void __cdecl havok_sweep_sort_box_order(s_havok_sort_entry *entries, int low, int high, s_havok_endpoint_order context);
 
 // The caller owns the storage for this list.
 struct s_havok_endpoint_list

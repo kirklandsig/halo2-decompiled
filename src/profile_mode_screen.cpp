@@ -5,6 +5,8 @@
 #include "screen_widgets.h"
 #include "loop_allocator.h"
 #include <new>
+#include "profile_mode_screen.h"
+#include "record_pool.h"
 
 // @retail 0x18f3ba
 void *c_profile_mode_list::get_item_data()
@@ -19,9 +21,6 @@ void *c_profile_mode_list::get_items(long *count)
 	*count = 4;
 	return profiles;
 }
-
-c_ui_screen *__stdcall profile_mode_screen_load(s_screen_parameters *parameters);
-c_ui_screen *__stdcall profile_mode_screen_load_online(s_screen_parameters *parameters);
 
 /* Tells the list whether choosing a profile also starts online sign-in. */
 // @retail 0x18f4f6

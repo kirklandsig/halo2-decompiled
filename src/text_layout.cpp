@@ -11,6 +11,9 @@
 #include "render_view_records.h"
 #include "text_style_clear.h"
 #include <string.h>
+#include "text_layout.h"
+#include "font_character_loading.h"
+#include "unicode_strings.h"
 
 s_draw_string_globals g_text_draw_state;
 
@@ -78,8 +81,6 @@ void text_measure_characters(short_rectangle2d const *bounds, short_rectangle2d 
 	line_bounds->bottom = position[1] + g_text_measured_bounds.descending_height;
 	*ink_bounds = g_text_measured_bounds.rectangle;
 }
-
-void text_set_color_unlimited(color4f const *color);
 
 /* The limit for the brightness of text. A color with all channels above it is scaled down until the darkest
    channel has this value. */
@@ -207,10 +208,6 @@ void text_set_style(long font, long style, long justification, dword flags, colo
 }
 
 #include "unicode_characters.h"
-
-bool font_cache_predict_character(s_font_prediction_argument font_index, s_font_prediction_argument character);
-long unicode_escape_character_lookup(word character, bool *found);
-bool unicode_line_break_allowed(utf32 previous, utf32 character);
 
 enum
 {
@@ -521,10 +518,6 @@ struct s_font_cache_flags
 	dword wait : 1;
 	dword create : 1;
 };
-long font_cache_get_character(long font_index, long character, s_font_cache_flags flags);
-bool font_cache_character_load_pixels(long datum_index, s_font_cache_flags flags);
-s_font_character_header *font_cache_get_character_header(long font_index, long character, s_font_cache_flags flags);
-short font_get_kerning(s_font_header const *header, dword first_character, dword second_character);
 
 struct s_text_line_measurement
 {

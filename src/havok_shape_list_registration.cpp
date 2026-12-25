@@ -5,6 +5,10 @@
 #include "havok_agent_table.h"
 #include "pair_symmetry.h"
 #include <stddef.h>
+#include "havok_shape_list_registration.h"
+#include "havok_shape_list_agent_factory.h"
+#include "havok_collection_queries.h"
+#include "havok_collection_swapped_cast.h"
 
 class c_havok_shape_list_releasable_child;
 class c_havok_shape_list_cleanup_view
@@ -80,15 +84,7 @@ struct s_havok_list_parent_body;
 struct s_havok_collection_query_input;
 struct s_havok_cast_query;
 class c_havok_collection_agent_base;
-struct c_havok_child_dispatch_shape;
-c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long pair_contact_manager);
-void __cdecl havok_collection_query_penetrations(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector);
-void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector);
-void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector, void *start_collector);
 c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create_swapped(c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description, s_havok_list_agent_context const *context, long pair_contact_manager);
-void __cdecl havok_collection_query_penetrations_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector);
-void __cdecl havok_collection_query_closest_points_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_collection_query_input const *input, void *collector);
-void __cdecl havok_collection_query_linear_cast_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_cast_query const *query, void *collector, void *second_collector);
 
 // Type 10 identifies a shape list. The dispatcher expands -1 to shape types 1 through 31.
 // @retail 0x2ee240

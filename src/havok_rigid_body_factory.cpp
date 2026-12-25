@@ -1,9 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
 // Havok builds a rigid body from a component's collision shape, pose and physical properties.
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "havok_components.h"
 #include "havok_shape_extents.h"
 #include <new>
+#include "havok_rigid_body_factory.h"
 
 class c_havok_block_allocator
 {
@@ -103,7 +105,7 @@ c_havok_rigid_body *havok_component_create_rigid_body(s_havok_component *compone
  s_havok_body_description description;
  c_component_rotation orientation;
  orientation.set(pose->m_rotation);
- byte *object = *(byte **)(g_object_headers->data + (component->object_index & 0xffff) * 12 + 8);
+ byte *object = (byte *)OBJECT_DATUM_AT(component->object_index);
  if (TEST_FIELD_BIT(((s_havok_object_motion_flags *)object)->has_fixed_motion)) *motion_override = 7;
  if (collision_layer == 10) filter_group = 0x802;
  ((s_havok_rotation_quaternion *)&orientation)->havok_quaternion_normalize();

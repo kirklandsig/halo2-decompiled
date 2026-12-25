@@ -1,0 +1,17 @@
+/* Havok treats type descriptors like other objects. */
+
+#ifndef HAVOK_TYPE_DESCRIPTOR_CALLBACKS_H
+#define HAVOK_TYPE_DESCRIPTOR_CALLBACKS_H
+
+class c_havok_type_descriptor_values;
+struct s_havok_type_description;
+class c_havok_type_descriptor;
+struct s_havok_type_descriptor_settings;
+
+/* The declared item list and count in the output record stay untouched. */
+void __cdecl havok_type_descriptor_get_description(
+	c_havok_type_descriptor_values const *object, s_havok_type_description *out);
+
+c_havok_type_descriptor *__cdecl havok_type_descriptor_create(s_havok_type_descriptor_settings const &values);
+
+#endif

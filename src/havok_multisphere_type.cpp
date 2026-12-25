@@ -3,9 +3,9 @@
 
 #include "descriptor_callbacks.h"
 #include "sphere_set_shape.h"
+#include "havok_rounded_shape_types.h"
 
 extern descriptor_callback const g_havok_multisphere_callback_table[6];
-extern c_havok_type_descriptor g_havok_rounded_shape_parent_type;
 
 // The array header starts at byte offset 4 in the creation data. Each vector holds a sphere centre
 // followed by its radius.

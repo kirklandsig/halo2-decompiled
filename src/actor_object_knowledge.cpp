@@ -8,17 +8,12 @@
 #include "real_math_types.h"
 #include "prop_tracking_samples.h"
 #include "x87_round.h"
+#include "actor_object_knowledge.h"
+#include "actor_props.h"
+#include "actor_threat_assessment.h"
+#include "render_light_setup.h"
 
 struct s_object_motion_view;
-
-long actor_resolve_object_prop(long object_index, long actor_index, bool create);
-bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short priority);
-bool prop_ref_can_be_remembered(s_prop_datum *datum);
-void actor_remember_prop(long prop_ref_index);
-void prop_search_reset(long prop_ref_index);
-void actor_announce_heard_prop(long prop_ref_index, long actor_index, bool noticed);
-void prop_sample_object_motion(long object_index, s_object_motion_view *result);
-real vector3f_normalize_get_length(vector3f *v);
 
 /* Returns NULL if the reference has no tracking record. */
 PRIVATE __forceinline s_prop_tracking_view *prop_ref_tracking_view(s_prop_datum *datum)
@@ -149,7 +144,7 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 		}
 	}
 	if (view)
-		*(real *)((byte *)view + 0x3c) = actor_score_target(actor_index, prop_ref_index);
+		view->target_score = actor_score_target(actor_index, prop_ref_index);
 	result = true;
 not_found:
 	return result;

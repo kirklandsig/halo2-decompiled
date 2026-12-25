@@ -11,6 +11,9 @@
 #include "render_view_records.h"
 #include "language.h"
 #include <string.h>
+#include "cutscene_state.h"
+#include "localized_string_tables.h"
+#include "shader_pass_parameters.h"
 
 /* Clearing these four words sets both fields of every title slot in s_cutscene_overlay_view to NONE. */
 struct s_unknown_ids
@@ -216,8 +219,6 @@ bool cutscene_is_playing(void)
 	return result;
 }
 
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-
 struct s_scenario_subtitles_view
 {
 	byte unknown000[0x35c];
@@ -242,8 +243,6 @@ void cutscene_subtitle_show(long string_handle, real seconds)
 		}
 	}
 }
-
-extern byte g_video_widescreen_enabled;
 
 // Returns the part of the screen's height that each letterbox bar covers, at most one eighth. On a widescreen
 // display the bars appear only while the main menu is running (state 3).

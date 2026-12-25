@@ -40,4 +40,11 @@ struct s_material_shader_reference
 };
 typedef char assert_13da30_owner_shader[(offsetof(s_material_shader_reference, shader_tag_index) == 0xc) ? 1 : -1];
 
+/* For types 4 and 5, surface_lighting_sample_triangle skips the lightmap and returns success. It writes a
+   fixed gray only when the caller requests a value. The type is the first word of a 0x48-byte part. */
+bool __fastcall geometry_part_skips_lightmap(long type);
+
+/* Finds the bitmap tag that the first bitmap index of the material's shader picks, or NONE. */
+long __fastcall geometry_material_get_bitmap(s_material_shader_reference const *material);
+
 #endif

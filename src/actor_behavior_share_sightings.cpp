@@ -6,6 +6,10 @@
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
 #include "data_array.h"
+#include "actor_behavior_share_sightings.h"
+#include "ai_clumps.h"
+#include "x87_round.h"
+#include "actor_behavior_x87.h"
 
 /* what the behavior keeps in its slot; element_index is the index of the joint */
 struct s_slot_25
@@ -69,9 +73,6 @@ struct s_shared_sighting_joint
 
 short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot *slot, bool active);
 long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slot);
-bool clump_can_announce_search(long prop_index, long actor_index, long clump_index);
-
-static __forceinline long real_to_long(real value);
 
 // Accepts the first invitation about the actor's target and declines the others, or starts a joint when there
 // is none, and returns the index of the joint. What the actor knows goes into the joint where it is newer.
@@ -163,7 +164,6 @@ long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slo
 }
 
 short __stdcall actor_behavior_share_sightings_invite(long actor_index, long leader_index, long a, long b);
-short actor_behavior_find_level(long owner_index, short type);
 
 /* what the target search group (type 0x22) of another actor keeps in its slot */
 struct s_slot_22

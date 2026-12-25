@@ -16,6 +16,22 @@
 
 #include "view_context_storage.h"
 
+#include "game_engine_defaults.h"
+#include "game_engine_shared_rules.h"
+#include "game_engine_state_queries.h"
+#include "game_engine_standings.h"
+#include "player_interaction.h"
+#include "game_results_record_and_updates.h"
+#include "game_loop.h"
+#include "player_queries.h"
+#include "game_engine_team_lookup.h"
+#include "team_ball_scoring.h"
+#include "localized_string_tables.h"
+#include "player_hud_markers.h"
+#include "player_team_colors.h"
+#include "items.h"
+#include "simulation_entity_create.h"
+
 /* The part of the match state that all engines share, as it is sent to the other machines. w0 holds the
    teams in play and w2 the team designators that are given out, one bit each; name holds the team of each
    of the nine designators, or NONE. */
@@ -118,22 +134,6 @@ s_game_engine_data *g_oddball_game_state;
 /* The death position that stands for none. */
 point3f g_game_engine_invalid_death_position = { 0.0f, 0.0f, 500.0f };
 
-bool game_engine_add_player_score(long, long);
-bool game_engine_is_team_game();
-long game_engine_get_player_rank(long, long, long);
-void players_reapply_configurations();
-void game_results_mark_active_teams();
-void game_engine_on_round_state_changed(long mode);
-void game_finish_countdown_start();
-long player_find_unit_item_of_type(long, long);
-struct s_team_entry;
-s_team_entry *game_engine_find_team_entry(short team);
-bool player_iterator_next(long *);
-void player_weaken_camouflage(long);
-void oddball_spawn_ball(long team);
-void __stdcall oddball_update_ball(long);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-
 static inline s_game_options_view *options()
 {
 	return g_current_game_options;
@@ -194,10 +194,6 @@ static inline bool game_is_team_game()
 	}
 	return result;
 }
-
-extern color3f *g_color_rgb_gray;
-color3f team_get_color(short team_index);
-void item_get_carried_position(long item_index, point3f *position);
 
 // Adds an icon of kind 5 in the given color to a marker, which has room for two. Always returns true.
 // @retail 0x2bcf10
@@ -287,9 +283,6 @@ void team_marker_color(long team, s_color_bits *color)
 		*color = *(s_color_bits *)g_color_rgb_gray;
 	}
 }
-
-bool oddball_get_home_position(point3f *position, long index);
-point3f *object_get_world_position(long object_index, point3f *result);
 
 PRIVATE __forceinline real team_ball_offset_squared(point3f const *home, point3f const *position)
 {

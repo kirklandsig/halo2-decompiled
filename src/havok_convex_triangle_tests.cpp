@@ -5,6 +5,7 @@
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_plane_priority.h"
+#include "havok_segment_closest_points.h"
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 static __declspec(align(16)) const float g_havok_vector_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -16,8 +17,6 @@ struct s_havok_segment_closest_points
 	__m128 offset;
 	float distance_squared;
 };
-
-int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start, __m128 const *second_direction, s_havok_segment_closest_points *result);
 
 inline __m128 havok_convex_triangle_cross3(__m128 const &a, __m128 const &b)
 {

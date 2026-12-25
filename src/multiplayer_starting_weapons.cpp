@@ -4,10 +4,23 @@
    A scrolling band marks the edge of a hill or goal area. */
 
 #include "base_definitions.h"
+#include "render_globals_definition.h"
+#include "object_datum.h"
 #include "camera_storage.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "engine_peer.h"
+#include "multiplayer_starting_weapons.h"
+#include "shader_pass_parameters.h"
+#include "render_device.h"
+#include "record_pool.h"
+#include "game_engine_shared_rules.h"
+#include "unit_object_type.h"
+#include "object_transforms.h"
+#include "object_creation.h"
+#include "unit_script_queries.h"
+#include "object_deletion.h"
+#include "flexible_surface.h"
 
 struct s_tag_reference_view
 {
@@ -246,15 +259,6 @@ struct s_weapon_rule_header
     byte *object;
 };
 
-struct s_effect_owner;
-long game_engine_type_list_find(long type, long count, short const *types);
-void __stdcall unit_strip_weapons(long unit_index);
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall object_new_from_placement(void *creation);
-bool unit_has_weapon_definition(long unit_index, long definition_index);
-bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode);
-void __stdcall object_request_deletion(long object_index);
-
 // The first scenario rule for this game type replaces the unit's weapons with up to two distinct
 // choices. The variant can override either slot. The caller applies grenade limits afterward.
 // @retail 0x19ef40
@@ -315,7 +319,7 @@ void __stdcall unit_give_starting_weapons(long unit_index, long *first_count, lo
                     if (weapon_index != NONE)
                     {
                         byte *weapon = ((s_weapon_rule_header *)g_object_headers->data)[weapon_index & 0xffff].object;
-                        if (!unit_has_weapon_definition(unit_index, *(long *)weapon))
+                        if (!unit_has_weapon_definition(unit_index, ((s_object_common_datum *)weapon)->definition_index))
                             unit_give_weapon(unit_index, weapon_index, 1);
                         else
                             object_request_deletion(weapon_index);
@@ -342,10 +346,6 @@ void __stdcall unit_give_starting_weapons(long unit_index, long *first_count, lo
 #include <math.h>
 #include "effects.h"
 #include "flexible_surface_calls.h"
-extern byte *g_render_globals_definition;
-void vertex_format_select_immediate(long format);
-void vertex_shader_apply_current();
-void texture_stages_apply();
 
 class c_polygon_material_reference_19f
 {
@@ -394,7 +394,6 @@ PRIVATE inline long polygon_round_19f(real value)
 real g_hill_ring_fade_radius_scale = 1.5f;
 
 #include "shader_storage.h"
-extern byte const g_vertex_stream_descriptor_table[63][21];
 PRIVATE inline real planar_distance_19f(point2f const *a, point2f const *b)
 {
     double x = (double)a->x - (double)b->x;
@@ -423,7 +422,7 @@ void hill_ring_draw(long tag, long group, long variant, long pass, void *context
         shader_inputs_set_context(0);
         vertex_compression_set_constants(0, 0);
         material_pass_select(tag, group, ((byte *)context)[4], variant, pass);
-        long material = tag == NONE ? *(long *)(g_render_globals_definition + 0xd0) : tag;
+        long material = tag == NONE ? render_globals_get()->default_material.tag_index : tag;
         byte *reference;
         dword kind = *(dword *)&g_tag_instances[(short)material];
         if (kind == 0x5052544d || kind == 0x70727433)

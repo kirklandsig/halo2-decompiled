@@ -6,6 +6,11 @@
 #include "globals.h"
 #include "real_math_types.h"
 #include "vector_products.h"
+#include "object_attachment.h"
+#include "object_transforms.h"
+#include "havok_world.h"
+#include "simulation_entity_create.h"
+#include "object_memory_and_update.h"
 
 struct s_scripted_object
 {
@@ -36,15 +41,6 @@ PRIVATE __forceinline s_scripted_object *scripted_object_get(long object_index)
 	s_scripted_object_header *header = &((s_scripted_object_header *)data->data)[absolute_index];
 	return header->object;
 }
-
-void __stdcall object_attach_by_markers(long parent_index, long marker_name, long object_index, long a);
-void object_change_scale(long object_index, real scale, real seconds);
-void object_store_velocities(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity,
-	bool unknown);
-void havok_object_set_velocity(long object_index, void *a, void *b, bool c);
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-void object_wake_with_parents(long object_index);
-void object_request_late_update(long object_index);
 
 /* Attaches other_object_index to a marker of object_index. It does nothing if the other object has a parent
    already, or is a weapon, equipment or garbage (types 2 to 4) with bit 0 of its item flags set. */

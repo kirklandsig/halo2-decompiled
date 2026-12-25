@@ -3,6 +3,7 @@
 // Timing marks surround each query, including the call to the collector.
 #include "havok_timer_marks.h"
 #include "sphere_box_contact.h"
+#include "havok_sphere_box_queries.h"
 
 struct s_havok_sphere_box_world_point
 {

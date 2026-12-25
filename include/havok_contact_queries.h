@@ -4,6 +4,7 @@
 #ifndef HAVOK_CONTACT_QUERIES_H
 #define HAVOK_CONTACT_QUERIES_H
 
+#include "base_definitions.h"
 #include "query_node.h"
 #include "real_math_types.h"
 #include "impacts.h"
@@ -33,5 +34,15 @@ struct s_query_batch_result
 	byte unknown2d[3];
 	vector3f surface_vector;
 };
+
+/* Finds the nearest ground contact for each vehicle sphere. The upward component of the contact normal
+   must exceed the slope threshold in scale. */
+void __stdcall havok_component_query_ground_contacts(
+	long component_index, real scale, s_query_batch_result *results, long count);
+
+/* Tests every pair of bodies and keeps the smallest signed separation. The contact point lies on body B,
+   so moving along the normal by that separation gives the point on A. */
+bool __stdcall havok_components_find_closest_points(
+	long component_a, long component_b, point3f *a, point3f *b, real *distance);
 
 #endif

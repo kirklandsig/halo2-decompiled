@@ -3,6 +3,7 @@
    the vehicle, stand on one side and face the push direction. When all are ready, they request a flip. */
 
 #include "base_definitions.h"
+#include "props.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
 #include "path_sector_traces.h"
@@ -10,6 +11,19 @@
 #include "actor_movement_goals.h"
 #include "real_math_types.h"
 #include <math.h>
+
+#include "actor_behavior_vehicle_flip.h"
+#include "vocalization_selection.h"
+#include "simulation_entity_create.h"
+#include "vehicle_overturn_test.h"
+#include "render_light_setup.h"
+#include "pathfinding_surfaces.h"
+#include "fullscreen_passes.h"
+#include "actor_props.h"
+#include "ai_path_locations.h"
+#include "actor_path_movement.h"
+#include "actor_path_planning.h"
+#include "vehicle_approach.h"
 
 /* The state of the behavior. element_index is the joint state that the members share, place_index the
    member's place at the vehicle: 0 in the middle, 1 and 2 to the sides. sector_index belongs to the position
@@ -36,7 +50,6 @@ short __stdcall actor_behavior_vehicle_flip_evaluate(long actor_index, s_slot *s
 long __stdcall actor_behavior_vehicle_flip_join(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, long index);
 short __stdcall actor_behavior_vehicle_flip_invite(long actor_index, long joint_index, long a, long b);
-point3f *object_get_world_position(long object_index, point3f *result);
 
 /* The joint state as this behavior uses it. In state 0 invitations are open, state 1 is the work itself. */
 struct s_5d_element
@@ -59,11 +72,6 @@ struct s_5d_object_tag
 	byte unknown000[0x244];
 	short vehicle_class;
 };
-
-__declspec(noinline) bool vehicle_is_overturned(long object_index);
-
-real vector3f_normalize_get_length(vector3f *v);
-long pathfinding_get_current_block(void);
 
 /* The part of g_loaded_level_section that holds its pathfinding data. */
 struct s_trace_path_globals
@@ -175,9 +183,6 @@ struct s_vehicle_flip_side
     short required_count;
     vector3f push_direction;
 };
-
-long actor_resolve_object_prop(long object_index, long actor_index, bool create);
-void __stdcall prop_update_path_location(long prop_index);
 
 // Finds the actor's place on the side to which the vehicle's roof points, or else on the opposite side. If
 // the roof points straight up or down, the sides are those across the vehicle's forward axis. Stores the
@@ -330,11 +335,6 @@ short __stdcall actor_behavior_vehicle_flip_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-void actor_reset_movement_goal(long actor_index);
-bool actor_has_arrived(long actor_index);
-bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, point3f const *point,
-    s_path_node_position *out_point, long *out_node, bool create, bool *alternate);
-
 /* The same part of the joint state for the movement. count is the number of members that stand ready. */
 struct s_vehicle_flip_effort
 {
@@ -383,7 +383,7 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 					long prop_index = actor_resolve_object_prop(object_index, actor_index, false);
 					real distance = path_point_distance((s_path_node_position const *)&actor->location,
 						&movement->approach_goal);
-					if (prop_index != NONE && *(short *)((byte *)prop_node_get(prop_index) + 0x1c) == 0 && distance < 0.4f)
+					if (prop_index != NONE && ((s_prop_datum *)prop_node_get(prop_index))->recent_event_type == 0 && distance < 0.4f)
 						(*(short *)movement) |= 0xa;
 					if (!((*(short *)movement) & 2) && ((*(short *)movement) & 8) && distance < 0.4f)
 					{

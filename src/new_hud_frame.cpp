@@ -9,8 +9,19 @@
 #include "real_math_types.h"
 #include <string.h>
 
-struct s_new_hud_visibility_view;
-extern s_new_hud_visibility_view *g_new_hud_state;
+#include "new_hud_frame.h"
+#include "hs_game_evaluators.h"
+#include "new_hud_state_and_layouts.h"
+#include "local_player_lookup.h"
+#include "game_engine_shared_rules.h"
+#include "render_device.h"
+#include "game_engine_scoreboard.h"
+#include "hud_player_status.h"
+#include "new_hud_anchors.h"
+#include "radar_blips.h"
+#include "new_hud_warning_icons.h"
+#include "multiplayer_score_tracking.h"
+#include "render_filters_and_visibility.h"
 
 /* the parts of the new hud's game state (g_new_hud_state) read here */
 struct s_new_hud_scale_view
@@ -35,7 +46,6 @@ struct s_new_hud_drawn_status
 	long indices[7];
 	byte unknown1c[0x270 - 0x1c];
 };
-extern s_new_hud_drawn_status g_new_hud_drawn_statuses[4];
 
 /* the colors of the nine motion sensor blip types */
 extern color3f const g_motion_sensor_blip_color_table[9] =
@@ -59,27 +69,6 @@ struct s_screen_offset
 };
 
 extern s_screen_offset const g_new_hud_motion_sensor_offset_table[3] = { { 41, -42 }, { 31, -31 }, { 31, -31 } };
-
-bool new_hud_is_shown();
-void new_hud_clear_drawn_status(long index);
-long player_get_index(long local_player_index);
-real game_engine_get_hud_opacity(long local_index);
-void new_hud_set_opacity(long user_index, real value);
-bool __stdcall render_mode_begin_pass(long mode);
-bool game_engine_is_active(void);
-bool game_engine_can_draw_hud(long player_index);
-void hud_player_status_build(byte *status, long local_player_index);
-bool new_hud_status_is_loaded(long local_player_index, byte *status);
-void new_hud_status_draw(long local_player_index, byte *status);
-bool game_engine_player_has_motion_sensor(long player_index);
-long new_hud_get_layout_size(long mode);
-void new_hud_get_anchor_position(long a, point2f *point);
-void motion_sensor_render(long local_player_index, short const *origin);
-void game_engine_render_hud_for_player(long player_index);
-void new_hud_warning_icons_draw(long local_player_index);
-void player_hint_draw(long local_player_index);
-void game_engine_render_overlay(void);
-void render_mode_end(void);
 
 #pragma inline_depth(0)
 /* While textures or text are loading, the HUD draws the last fully loaded status for this player.

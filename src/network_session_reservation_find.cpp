@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include <string.h>
+#include "network_session_reservation_find.h"
 
 #define MAXIMUM_RESERVATIONS 16
 

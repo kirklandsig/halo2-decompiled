@@ -5,6 +5,8 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_bsp_surface_keys.h"
+#include "havok_collision_cleanup.h"
+#include "game_state_module_callbacks.h"
 
 // Frees a shape that places another shape by a transform. Its size is always 0x50.
 // @retail 0x1c2480
@@ -79,7 +81,6 @@ void havok_mask_filter_destroy(c_havok_collision_filter_base *filter)
 #include "havok_reference.h"
 
 struct s_havok_body_observer_list;
-extern s_havok_body_observer_list *g_havok_bsp_rigid_body;
 /* havok_bsp_create_structure_shapes sets this when the level has a surface tree. */
 c_havok_reference_counted *g_havok_bsp_surface_shape;
 

@@ -3,10 +3,29 @@
    keeps in the player's profile how often each hint was followed. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
+#include "player_datum.h"
 #include "globals.h"
 #include "game_loop.h"
 #include <string.h>
 #include <xmmintrin.h>
+
+#include "player_hints.h"
+#include "player_request_state.h"
+#include "character_motion_and_contacts.h"
+#include "player_hint_conditions.h"
+#include "game_allegiances.h"
+#include "weapons.h"
+#include "simulation_entity_create.h"
+#include "unit_object_type.h"
+#include "unit_weapon_queries.h"
+#include "vehicles.h"
+#include "game_engine_state_queries.h"
+#include "cutscene_state.h"
+#include "radar_blips.h"
+#include "game_engine_scoreboard.h"
+#include "object_queries.h"
+#include "game_time_conversion.h"
 
 /* a player (g_player_records, 0x21c bytes) */
 struct s_player_request_view
@@ -57,13 +76,6 @@ struct s_local_player_state_view
 	byte grenade_pickup_ticks;
 	byte unknown19c[0x1b0 - 0x19c];
 };
-
-struct s_player_request_globals;
-extern s_player_request_globals *g_player_request_globals;
-
-void player_request_history_record(s_time_entry *entries, short a, byte b);
-bool player_hint_can_start(long local_index, long type);
-bool player_hint_has_met_goal(long local_index, long type);
 
 // Notes for one second that a player used a device, which fulfils the hint for it.
 // @retail 0x1e8f60
@@ -359,8 +371,6 @@ struct s_request_object_header
 	s_request_object *object;
 };
 
-bool game_is_team_hostile(short team_a, short team_b);
-
 // Saves the last two actions and tracks interaction attempts. Outside a seat, each action requesting
 // a different main hand slot counts as a switch. Two seconds without another request reset the count.
 // @retail 0x1e6b00
@@ -528,11 +538,11 @@ void player_request_state_load_profiles()
 		if (player_index != NONE)
 		{
 			s_player_request_view *player = (s_player_request_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
-			if (*(long *)((byte *)player + 0x24) != NONE)
+			if (((s_player_datum *)player)->controller_index != NONE)
 			{
 				s_request_profile profile;
 				long version;
-				s_player_slot *slot = &g_player_slots[*(long *)((byte *)player + 0x24)];
+				s_player_slot *slot = &g_player_slots[((s_player_datum *)player)->controller_index];
 				if (slot && (*(byte *)slot & 0x10))
 				{
 					profile = *(s_request_profile *)((byte *)slot + 0x18);
@@ -604,13 +614,6 @@ struct s_weapon_status
  s_weapon_status_magazine magazines[2];
 };
 
-void weapon_get_status(long weapon_index, s_weapon_status *status);
-point3f *object_get_world_position(long object_index, point3f *result);
-short unit_current_magnification_step(long unit_index);
-long unit_inventory_weapon_index(long unit_index, short weapon_index);
-bool vehicle_is_performing_trick(long vehicle_index);
-bool game_engine_is_team_game(void);
-
 /* the angle turned from the previous one, within half a turn either way */
 PRIVATE inline real request_angle_delta(real angle, real previous)
 {
@@ -620,16 +623,7 @@ PRIVATE inline real request_angle_delta(real angle, real previous)
  return delta;
 }
 
-bool cutscene_is_playing(void);
-bool motion_sensor_enemy_vehicle_ahead(long local_player_index);
-bool motion_sensor_enemy_nearby(long local_player_index);
-long voice_get_recent_talker(long index);
 bool voice_port_can_talk(long port);
-bool weapon_has_ammunition(long weapon_index);
-bool weapon_has_zoom(long weapon_index);
-short weapon_get_next_zoom_level(long weapon_index, short index);
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
 
 struct s_unit_child_iterator
 {
@@ -638,13 +632,10 @@ struct s_unit_child_iterator
  short seat_index;
  long next_index;
 };
-struct s_damage_object;
-void attached_unit_iterator_begin(long object_index, s_unit_child_iterator *iterator);
-s_damage_object *attached_unit_iterator_next(s_unit_child_iterator *iterator);
 
 PRIVATE inline byte *request_unit(long object_index)
 {
- return *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
+ return (byte *)OBJECT_DATUM_AT(object_index);
 }
 
 PRIVATE inline long request_weapon(s_player_request_view *player, bool secondary)
@@ -653,8 +644,6 @@ PRIVATE inline long request_weapon(s_player_request_view *player, bool secondary
  byte *unit = request_unit(unit_index);
  return unit_inventory_weapon_index(unit_index, *(signed char *)(unit + (secondary ? 0x213 : 0x212)));
 }
-
-long game_time_seconds_to_ticks(real seconds);
 
 // Updates enabled hints except on campaign difficulties 2 and 3. A lower-numbered waiting hint can
 // replace the current hint. Hint 31 wins the tick it starts but can itself be replaced next tick.
@@ -824,7 +813,7 @@ void __stdcall player_request_state_save_profiles(dword flush)
 		if (player_index != NONE)
 		{
 			s_player_request_view *player = (s_player_request_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
-			long slot_index = *(long *)((byte *)player + 0x24);
+			long slot_index = ((s_player_datum *)player)->controller_index;
 			if (slot_index != NONE)
 			{
 				s_request_profile_slot *slot = (s_request_profile_slot *)g_player_slots + slot_index;
@@ -855,11 +844,11 @@ void __stdcall player_request_state_save_profiles(dword flush)
 						if (!flush)
 						{
 							if (changed)
-								player_slot_change_profile(*(long *)((byte *)player + 0x24), (s_player_profile *)&settings, profile_index);
+								player_slot_change_profile(((s_player_datum *)player)->controller_index, (s_player_profile *)&settings, profile_index);
 						}
 						else if (*((byte *)state + 0x19d))
 						{
-							player_slot_store_profile(*(long *)((byte *)player + 0x24), (s_player_profile_settings *)&settings, profile_index);
+							player_slot_store_profile(((s_player_datum *)player)->controller_index, (s_player_profile_settings *)&settings, profile_index);
 							*((byte *)g_player_request_globals + index * 0x1b0 + 0x19d) = 0;
 						}
 					}

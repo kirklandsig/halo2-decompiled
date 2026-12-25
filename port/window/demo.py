@@ -86,7 +86,7 @@ A keyboard and mouse map of your own (HALO2_PORT_WINDOW_MAP or
 HALO2_PORT_WINDOW_MAP_FILE, --map-file), the mouse's sensitivity
 (HALO2_PORT_WINDOW_MOUSE, --mouse), how far the walk key lets the left
 stick's keys push it (HALO2_PORT_WINDOW_WALK, --walk) and the picture's settings
-(HALO2_PORT_WINDOW_FIT, HALO2_PORT_WINDOW_ASPECT,
+(HALO2_PORT_WIDESCREEN, HALO2_PORT_WINDOW_FIT,
 HALO2_PORT_WINDOW_FULLSCREEN_KEY, HALO2_PORT_WINDOW_RENDERER without
 --renderer, HALO2_PORT_WINDOW_FILTER without --filter,
 HALO2_PORT_WINDOW_VSYNC without --vsync) pass through;

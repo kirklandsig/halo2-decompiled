@@ -41,4 +41,19 @@ typedef char online_result_cache_size[sizeof(s_online_result_cache) == 0x268 ? 1
 
 extern s_online_result_cache g_online_result_cache;
 
+bool __fastcall online_result_service_connected(void);
+
+/* Starts asking for the upload servers and forgets the list and the registered server. */
+void __fastcall online_result_cache_start(void);
+
+/* Reads the server list once the query has finished. */
+void __fastcall online_result_cache_update(void);
+
+/* Gets the address to reach a server of the list at. Only one server is registered at a time, so another
+   index replaces the last one. */
+bool __fastcall online_result_get_address(long index, IN_ADDR *address);
+
+/* Takes back the registration of the current server, if there is one. */
+void __fastcall online_result_registration_clear(void);
+
 #endif

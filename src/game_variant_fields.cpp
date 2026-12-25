@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "slot_handler.h"
+#include "game_variant_fields.h"
 
 // The bit number of a setting that is a flag (i), or the factor from the stored number to the menu's (r).
 union field_param

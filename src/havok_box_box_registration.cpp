@@ -2,11 +2,9 @@
 // Havok (third-party physics library): tells the collision dispatcher which functions handle a pair of boxes
 // (shape type 6).
 #include "havok_agent_table.h"
-
-void *__cdecl havok_box_box_agent_create(long first_side, long second_side, long collision_input, long value);
-void __cdecl havok_box_box_penetrations(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_box_box_closest_points(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+#include "havok_box_box_registration.h"
+#include "havok_box_box_queries.h"
+#include "havok_pair_linear_cast.h"
 
 // Boxes have no linear cast of their own; they use the general one that other pairs use too.
 // @retail 0x2ef900

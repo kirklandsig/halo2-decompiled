@@ -6,9 +6,8 @@
 #include <xtl.h>
 #include "session_states.h"
 #include "party_and_match_sessions.h"
-
-void __stdcall session_client_update_requests(void *object);
-void session_owner_update(s_session_owner_view *owner);
+#include "session_state_machine.h"
+#include "session_client_requests.h"
 
 // State changes take priority over another update. The old state sees its successor on exit,
 // and the new state receives its predecessor and the data saved by session_owner_request_state.

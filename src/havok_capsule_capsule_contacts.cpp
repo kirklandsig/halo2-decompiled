@@ -7,6 +7,8 @@
 #include "havok_timer_marks.h"
 #include <math.h>
 #include <xmmintrin.h>
+#include "havok_capsule_capsule_contacts.h"
+#include "havok_contact_constraint_removal.h"
 
 struct s_havok_capsule_segment_body;
 struct s_havok_capsule_capsule_update_input;
@@ -414,7 +416,6 @@ void __cdecl havok_capsule_segment_get_contacts(s_havok_capsule_segment_body con
 
 typedef void *(__fastcall *constructor_proc)(void *);
 void __stdcall vector_constructor_iterator(void *array, unsigned size, int count, constructor_proc constructor);
-void *__fastcall havok_noop_constructor(void *object);
 
 // Each slot keeps its ID while its separation stays strictly below the tolerance and releases it
 // otherwise. Only contacts with an ID from the contact manager enter the results.

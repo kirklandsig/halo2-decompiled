@@ -5,6 +5,8 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_bsp_surface_keys.h"
+#include "collision_object_containment.h"
+#include "structure_cluster_portals.h"
 
 struct s_table;
 /* For each region, bytes selects the permutation whose BSPs the iterator visits. position packs four
@@ -32,9 +34,6 @@ struct s_iterator
 
 struct s_mix_output;
 struct s_mix_source;
-struct s_bsp3d;
-void collision_model_bsp_iterator_initialize(dword id, s_mix_output *output, s_mix_source *source, signed char *indices);
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
 // Moves the point into the space of each BSP's node and looks for its leaf there; a point without a leaf is
 // in solid space. For a node of scale 0 the origin is tested instead. lookup_reference is there to match the

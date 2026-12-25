@@ -6,8 +6,8 @@
 #include "globals.h"
 #include "real_math_types.h"
 #include "player_team_colors.h"
-
-color3f player_color_from_index(long index);
+#include "player_profile_storage.h"
+#include "string_id_numbers.h"
 
 /* Pink is the fallback when the multiplayer tag index is NONE or the team index is out of range. */
 color3f const *g_color_rgb_pink = (color3f const *)&g_color_opaque_pink.red;
@@ -76,7 +76,6 @@ void player_get_appearance_colors(short team_index, bool use_default, s_player_a
 
 #include <wchar.h>
 #include "main_messages.h"
-long string_get_text_handle(long index);
 
 // Looks up a random player name using the string id of a number from 0 to 99. Capacity is in characters.
 // Returns false if the name list is unavailable. An empty result from the lookup still counts as success.

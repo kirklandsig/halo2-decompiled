@@ -4,9 +4,16 @@
    The classes are in simulation_objects.h. */
 
 #include "base_definitions.h"
+#include "object_tag_definitions.h"
+#include "object_datum.h"
 #include <string.h>
 #include "globals.h"
 #include "simulation_objects.h"
+#include "simulation_vehicle_entity.h"
+#include "simulation_relevance.h"
+#include "string_format_and_virtual_memory.h"
+#include "object_creation.h"
+#include "object_attachment.h"
 
 c_vehicle_type g_simulation_entity_vehicle;
 
@@ -54,8 +61,8 @@ void c_object_type_definition::v21(s_entity *link)
 {
 	if (link->object_index != NONE)
 	{
-		byte *object = OBJECT_FROM_INDEX(link->object_index);
-		*(long *)(object + 0xd4) = link->entity_index;
+		s_object_common_datum *object = (s_object_common_datum *)OBJECT_FROM_INDEX(link->object_index);
+		object->replication_entity_index = link->entity_index;
 	}
 }
 
@@ -65,21 +72,21 @@ void c_object_type_definition::v21(s_entity *link)
 void c_object_type_definition::v26(long object_index, long unused, s_entity_state *state)
 {
 	byte *first = OBJECT_FROM_INDEX(object_index);
-	byte *object;
-	byte *definition;
+	s_object_common_datum *object;
+	s_object_definition *definition;
 
 	object_state_clear(state);
 
-	object = OBJECT_FROM_INDEX(object_index);
-	state->definition_index = *(long *)object;
-	state->placement_index = *(short *)(object + 0x1a);
-	state->map_item_index = object[0xaf];
-	state->emblem_settings = *(long *)(object + 0x24);
+	object = (s_object_common_datum *)OBJECT_FROM_INDEX(object_index);
+	state->definition_index = object->definition_index;
+	state->placement_index = object->scenario_placement_index;
+	state->map_item_index = object->map_item_code;
+	state->emblem_settings = object->emblem_settings;
 
-	definition = TAG_DATA_FROM_INDEX(*(long *)first);
-	if (first[0xb1] != 0xff && *(long *)(definition + 0x38) != NONE)
+	definition = (s_object_definition *)TAG_DATA_FROM_INDEX(*(long *)first);
+	if (first[0xb1] != 0xff && definition->model_tag_index != NONE)
 	{
-		byte *tag = TAG_DATA_FROM_INDEX(*(long *)(definition + 0x38));
+		byte *tag = TAG_DATA_FROM_INDEX(definition->model_tag_index);
 		state->variant_or_parent_index = *(long *)(*(byte **)(tag + 0x54) + (char)first[0xb1] * 0x38);
 	}
 	else

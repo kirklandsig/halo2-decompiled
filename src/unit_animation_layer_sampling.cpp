@@ -6,13 +6,15 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "unit_script_functions.h"
+#include "unit_animation_layer_sampling.h"
+#include "object_default_placement.h"
+#include "unit_animation_layers.h"
+#include "animation_frame_motion.h"
+#include "animation_playback_sampling.h"
 
 struct s_object_list;
-extern s_object_list *g_object_globals;
 
 struct s_vibration_curve_set;
-struct s_vibration_output;
-void unit_animation_sound_curves_blend(s_vibration_curve_set *set, s_vibration_output *output, real volatile time, real blend, bool skip_special);
 
 /* The unit stores the offset of its animation control. */
 struct s_vibration_object_view
@@ -104,10 +106,6 @@ struct s_vibration_sample_view
 	byte weights[13];
 };
 
-extern real g_unit_animation_channel_weight_scale;
-struct s_anim_data;
-void animation_merge_node_flags(s_anim_data *data, byte *dest);
-
 struct s_animation_node_mark_view : s_animation_data
 {
 	__forceinline void unit_animation_merge_node_flags(byte *out)
@@ -157,8 +155,6 @@ void unit_animation_channel_blend_sample(long object_index, s_animation_state *s
 }
 
 #include <math.h>
-extern real g_unit_animation_periodic_weight_scale;
-void c_animation_channel_data_get(c_animation_channel const *channel, s_animation_data *data);
 
 // Adds the base frame and up to twelve weighted frames to the pose and marks affected nodes in dest.
 // A positive layer weight at or below 0.0001 only requests the animations. At zero weight, frame 17

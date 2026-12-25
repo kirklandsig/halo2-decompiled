@@ -2,15 +2,17 @@
 /* When an actor in a ranged attack gives up its firing position for another one. */
 
 #include "actor_firing_position_selection.h"
+#include "actor_datum.h"
 #include "props.h"
-
-long character_general_settings_get(long character_index);
-bool actor_is_following_path(long actor_index);
-real actor_get_remaining_path_length(long actor_index);
-void actor_reset_movement_goal(long actor_index);
-long actor_has_obstructed_fire(long actor_index);
-void __stdcall prop_update_path_location(long prop_index);
-short actor_rate_line_of_fire(long actor_index, long prop_index, point3f const *firing_position, long aim_mode);
+#include "actor_firing_position_update.h"
+#include "character_tag_accessors.h"
+#include "actor_path_movement.h"
+#include "actor_path_planning.h"
+#include "squad_management.h"
+#include "ai_path_locations.h"
+#include "actor_behavior_combat.h"
+#include "vocalization_selection.h"
+#include "actor_props.h"
 
 // When path updates are allowed, a non-passenger can change firing positions to regain range or a
 // clear shot. A blocked shot from the planned destination requests a new position on the next update.
@@ -91,7 +93,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
                         s_actor_object_observation *updated_state = prop_state_get_from_ref((s_prop_datum *)prop);
                         /* Different path node bindings trigger a search even if only one point moves with
                            an object. */
-                        should_reposition = *(short *)((byte *)actor + 0x288) != updated_state->output_index;
+                        should_reposition = actor->location.point.output_index != updated_state->output_index;
                     }
                 }
             }

@@ -12,11 +12,11 @@
 #include "session_search_results.h"
 #include <xtl.h>
 #include <string.h>
-
-void online_task_close(long task_index);
-void qos_release(long handle);
-void transport_get_random_identifier(byte *buffer);
-long online_match_search(s_range_input const *input);
+#include "online_tasks.h"
+#include "network_session_codecs.h"
+#include "online_matchmaking.h"
+#include "out_of_band_packets.h"
+#include "network_session_description.h"
 
 struct s_system_link_globals
 {
@@ -33,8 +33,6 @@ struct s_network_message_session_query
 	byte unknown02[2];
 	s_session_id session_id;
 };
-
-bool __stdcall network_message_of_band_queue(void *link, long address, long type, long size, void *message);
 
 PRIVATE __forceinline long search_time(void)
 {
@@ -268,15 +266,6 @@ struct s_qos_handle
 	short state;
 	XNQOS *qos;
 };
-
-struct s_online_match_session_info;
-void session_search_result_initialize(s_online_match_session_info const *record, s_session_search_result *entry);
-void online_match_search_get_results(long task_index, s_online_match_result *output, word *capacity);
-long online_task_poll(long task_index);
-long qos_lookup(long kind, long count, long bits_per_second, s_qos_target *targets);
-long qos_target_status(long handle, long index);
-bool session_description_decode_buffer(long size, byte const *data, void *description);
-bool qos_is_complete(long handle);
 
 // The low 16 bits select a probe slot. The salt in the high bits rejects a handle for an earlier
 // lookup that used the same slot.

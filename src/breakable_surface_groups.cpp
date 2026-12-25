@@ -6,6 +6,10 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
+#include "breakable_surface_groups.h"
+#include "breakable_surface_state.h"
+#include "simulation_entity_create.h"
+#include "simulation_objects.h"
 
 #define FALSE 0
 #define TRUE 1
@@ -20,8 +24,6 @@ struct s_bsp_bit_vectors
 	byte global_bits[16][0x20];
 	byte bits[16][0x400];
 };
-
-extern byte *g_breakable_surface_state;
 
 /* A collision surface as read here. Bit 3 of flags marks a breakable surface, and slot is its number in the
    bsp. */
@@ -66,9 +68,6 @@ struct s_match_globals_slot_view
 };
 
 s_slot_entry_list *g_structure_collision_bsp;
-
-void simulation_entity_delete(long identifier, long object_index);
-void breakable_surface_build_groups(void);
 
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
@@ -228,7 +227,6 @@ long breakable_surface_get_group_entity(long a, long b)
 	return result;
 }
 
-void breakable_surface_group_create_entity(long slot);
 s_slot_table_globals g_breakable_surface_slot_tables;
 
 /* a cluster of the structure bsp; references are the instances in it */

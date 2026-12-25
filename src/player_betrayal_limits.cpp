@@ -9,6 +9,9 @@
 #include "saved_preferences.h"
 #include <xtl.h>
 #include <string.h>
+#include "player_slot_state.h"
+#include "player_lifecycle.h"
+#include "local_player_lookup.h"
 
 /* These shared timers record when each decay interval began and when both counts were last checked,
    in milliseconds. An assist restarts the score timer even if the score stays the same. */
@@ -37,8 +40,6 @@ struct s_player_betrayal_slot
 
 s_player_betrayal_timers g_player_betrayal_timers;
 
-void player_slot_send_session_record(long gamepad_index);
-
 PRIVATE inline s_player_gamepad_view *player_betrayal_get_player(long player_index)
 {
 	return (s_player_gamepad_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
@@ -65,9 +66,6 @@ void player_betrayal_timers_initialize(void)
 	memset(&g_player_betrayal_timers, 0, sizeof(g_player_betrayal_timers));
 	g_player_betrayal_timers.unknown8 = NONE;
 }
-
-long players_first_active_local_player(void);
-long player_get_index(long local_player_index);
 
 /* Lowers the score and the boot count by one each when their time since the last change has passed (by
    default 10 minutes and an hour), and clears the slot's mark when the score falls below the threshold.

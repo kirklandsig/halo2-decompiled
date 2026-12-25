@@ -3,8 +3,7 @@
 
 #include "base_definitions.h"
 #include "map_marker_lists.h"
-
-bool new_hud_is_alternate_style(long player_index);
+#include "new_hud_player_style.h"
 
 __declspec(noinline) s_color_bits *player_get_marker_color(long player_index);
 

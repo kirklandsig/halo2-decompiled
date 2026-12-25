@@ -19,8 +19,6 @@ struct s_looping_sound_source
 	byte unknown10[0xbc - 0x10];
 };
 
-s_object *object_try_get(long object_index, dword type_mask);
-
 struct s_tag_instance_view
 {
 	dword group_tag;

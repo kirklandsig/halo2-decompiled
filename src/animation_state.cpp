@@ -13,6 +13,15 @@
 #include "quaternion_and_segment_math.h"
 #include <math.h>
 #include <string.h>
+#include "animation_node_sampling.h"
+#include "matrix4x3.h"
+#include "animation_graph_lookups.h"
+#include "animation_blend_counter.h"
+#include "http_connection.h"
+#include "animation_channel_status.h"
+#include "scenery_animation.h"
+#include "animation_frame_motion.h"
+#include "fullscreen_passes.h"
 
 /* an entry of the graph's weapons block, sorted by name: the class that a weapon type belongs to */
 struct s_graph_name_entry
@@ -23,18 +32,8 @@ struct s_graph_name_entry
 
 #define PIN(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
 
-void animation_graph_sample_frame(s_graph_tag *graph, c_animation_in_graph animation_id, long node_count, real frame, real weight,
-	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms, bool interpolate);
-matrix3x3 *matrix3x3_from_quaternion(matrix3x3 *out, quaternionf const *q);
-void animation_graph_build_node_matrices(s_graph_tag *graph, transform4x3f *matrices, rigid_transform_scaled const *orientations,
-	transform4x3f const *root);
-
 /* the blend counters (animation_blend_counter.cpp) */
 struct s_blend_counter;
-void animation_blend_counter_set(s_blend_counter *p, char flag, real x);
-real animation_blend_seconds_remaining(s_blend_counter const *p);
-void animation_blend_node_orientations(s_blend_counter const *p, long count, dword const *mask, s_blend_orientation const *targets,
-	s_blend_orientation *orientations);
 
 bool g_animation_movement_blend_enabled = true;
 bool g_animation_transitions_enabled = true;
@@ -775,10 +774,6 @@ c_animation_in_graph s_animation_state::transition_find(long mode, long set, boo
 	return result;
 }
 
-struct s_index_pair;
-bool animation_channel_has_animation(s_index_pair const *pair);
-bool animation_channel_is_stopped(c_animation_channel const *channel);
-
 // Clears the pause bit on a playing channel. An ended animation stays ended.
 PRIVATE inline void channel_loop_clear(c_animation_channel *channel)
 {
@@ -947,8 +942,6 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 	return result;
 }
 
-bool animation_graph_fits_model(long graph_tag_index, long model_tag_index);
-
 /* Sets up the graph and tries to start its default animation. Fails if the graph does not fit the model
    (NONE skips that test). flag selects the deterministic random seed for variants. */
 // @retail 0x1cb0d0
@@ -989,8 +982,6 @@ bool s_animation_state::initialize(long graph_tag_index, long model_tag_index, b
 	}
 	return result;
 }
-
-extern real_quaternion_transform *g_real_math_identity_transform;
 
 /* Gets the transform of the root node in an animation at a time in seconds. At time zero the graph's stored
    first frame serves if there is one. */
@@ -1214,8 +1205,6 @@ bool s_animation_state::channel_play_named(c_animation_channel *channel, long na
 	return result;
 }
 
-bool animation_blend_counter_advance(s_blend_counter *p);
-
 // Resets the pose blend when it ends. Returns true if either counter advances, including its last tick.
 // @retail 0x1cd4e0
 bool s_animation_state::blend_counters_update()
@@ -1386,9 +1375,6 @@ bool s_animation_state::pairs_iterate(s_graph_pair_iterator *iterator)
 	iterator->weapon_class = current_weapon_class;
 	return animation_graph_next_weapon_pair(graph, iterator);
 }
-
-void animation_graph_build_mirrored_pose(s_graph_tag *graph, transform4x3f *matrices, rigid_transform_scaled const *orientations,
-	transform4x3f const *root, short mirrored_node_index, short mirror_parent_index);
 
 /* Builds the node matrices with one node mirrored across the XZ plane and attached to another parent. */
 // @retail 0x1cbd80
@@ -1712,11 +1698,6 @@ bool s_animation_state::play(c_animation_in_graph animation_id, dword channel_fl
 	}
 	return result;
 }
-
-struct s_anim_data;
-void animation_compute_average_movement(s_anim_data *data, vector3f *sum, real *w);
-void c_animation_channel_data_get(c_animation_channel const *channel, s_animation_data *data);
-real magnitude3d(vector3f const *vector);
 
 /* If channel 1 is slower, moves its weight a tenth of the way toward the share implied by speed.
    The base rate interpolates from the frame count ratio toward 1. Rates above 0.9 become 1.

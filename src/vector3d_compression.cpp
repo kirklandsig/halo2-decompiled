@@ -4,8 +4,8 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
-
-real vector3f_normalize_get_length(vector3f *v);
+#include "vector3d_compression.h"
+#include "render_light_setup.h"
 
 /* Uses the current floating point rounding mode. A cast always rounds toward zero. */
 static __forceinline long float_to_int_nearest(real value)

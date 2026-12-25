@@ -10,10 +10,10 @@
 #include "network_voice.h"
 
 #include "pool_storage.h"
+#include "sound_effects_image.h"
+#include "record_pool.h"
 
 /* network_voice.cpp */
-void voice_xhv_dispose(c_voice_xhv *xhv);
-void voice_start_engine(void);
 
 /* the sound driver (sound_driver_voices_and_fades.cpp) */
 short sound_driver_voice_new(dword flags, dword input_mixbin);

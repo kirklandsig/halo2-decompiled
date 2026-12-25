@@ -6,11 +6,13 @@
 #include "screen_widgets.h"
 #include "ui_widget_base.h"
 #include "globals.h"
-
-long ui_definition_get_screen_tag(long screen_id);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-void screen_remove_pane_widgets(c_ui_screen *screen);
-void __stdcall screen_build_pane_widgets(c_ui_screen *screen);
+#include "screen_widget_core.h"
+#include "window_manager.h"
+#include "localized_string_tables.h"
+#include "screen_widget_builder.h"
+#include "ui_drawing_and_resources.h"
+#include "record_pool.h"
+#include "window_manager_events.h"
 
 /* Returns null if the interface has no definition tag for this screen ID. */
 // @retail 0x22f871
@@ -78,8 +80,6 @@ bool c_ui_screen::v16()
 	return result;
 }
 
-void ui_preload_bitmap_group(long tag_index);
-
 /* Locks the screen ID and requests the textures of all bitmap groups in the screen definition. */
 // @retail 0x22f672
 void c_ui_screen::v19()
@@ -126,8 +126,6 @@ long c_ui_screen::v20()
 {
 	return a;
 }
-
-bool ui_definition_has_screen(long screen_id);
 
 /* The screen can switch definitions only until v19 starts loading the bitmaps. */
 // @retail 0x230154
@@ -262,7 +260,6 @@ void c_widget::screen_get_string(long string_handle, word *buffer)
 #if !GAME_BUILD // On PC, globals.h reads the timer directly from the window manager to avoid a second copy.
 extern dword g_window_manager_time_ms;
 #endif
-bool window_manager_channel_window_in_use(long channel, long index);
 
 /* Checks the same window index on lower channels in descending numerical order. */
 // @retail 0x230265

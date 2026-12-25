@@ -10,6 +10,10 @@
 #include <string.h>
 #include "data_array.h"
 #include "globals.h"
+#include "transport.h"
+#include "network_session_codecs.h"
+#include "record_pool.h"
+#include "transport_title_address_forget.h"
 
 s_transport_globals g_transport_globals;
 
@@ -25,10 +29,6 @@ struct s_xnet_registry_entry
 };
 
 void transport_address_cache_initialize(void);
-void qos_attempts_initialize(void);
-void qos_attempts_release_all(void);
-bool transport_title_address_update(void);
-void transport_store_hardware_address(void);
 
 void transport_start_network_libraries(void);
 void transport_shutdown(void);
@@ -214,8 +214,6 @@ void transport_shutdown(void)
 		XNetCleanup();
 	}
 }
-
-void __stdcall transport_title_address_forget(long unused);
 
 // Clears the first 0x144 bytes, including the cached addresses and all eight registration slots.
 // Shutdown and reset invalidate the cached title address.

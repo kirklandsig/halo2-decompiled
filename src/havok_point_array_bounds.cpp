@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // This query finds the axis-aligned bounds of points stored at a fixed byte stride.
 #include <xmmintrin.h>
+#include "havok_point_array_bounds.h"
 
 struct s_havok_point_array_bounds
 {

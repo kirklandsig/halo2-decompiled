@@ -3,7 +3,9 @@
    a single object, and the lists of a scene that is drawn inside the interface filled with its objects. */
 
 #include "base_definitions.h"
+#include "object_tag_definitions.h"
 #include "globals.h"
+#include "visibility_object_lists.h"
 
 /* A list of found items. In the flags, 0x1000 lets the light shine on the item and 0x2000 lets the item cast
    a shadow (visibility_pack_entry_flags). One place of the list always stays free. */
@@ -60,9 +62,9 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 	if (object_index != NONE)
 	{
 		s_visibility_object_view *object = visibility_object_get(object_index);
-		byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 
-		if (*(long *)(definition + 0x38) != NONE)
+		if (definition->model_tag_index != NONE)
 		{
 			long i;
 
@@ -75,7 +77,7 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 					short flags;
 
 					/* Without a render model the selected object loses all flags. */
-					if (*(long *)(g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes + 4) != NONE)
+					if (*(long *)(g_tag_instances[definition->model_tag_index & 0xffff].bytes + 4) != NONE)
 					{
 						flags = list->flags[(short)i];
 					}

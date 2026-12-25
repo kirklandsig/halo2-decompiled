@@ -5,6 +5,17 @@
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "actor_shared_records.h"
+#include "actor_behavior_inspect.h"
+#include "vocalization_selection.h"
+#include "actor_props.h"
+#include "actor_path_planning.h"
+#include "character_tag_accessors.h"
+#include "actor_path_maneuvers.h"
+#include "firing_position_ownership.h"
+#include "actor_behavior_take_cover.h"
+#include "structure_point_cluster.h"
+#include "actor_movement_goals.h"
+#include "ai.h"
 
 /* The behavior's state with its slot header. s_slot_23_data is the same state without the header. */
 struct s_slot_23
@@ -43,7 +54,6 @@ short __stdcall actor_behavior_inspect_priority(long actor_index);
 bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_slot *slot);
-bool prop_is_last_position_checked(s_prop_node_view *node);
 
 // With close approach disabled, a lost target gets priority three if its last position is unchecked.
 // Search mode 1 also qualifies when that position has already been checked.
@@ -84,9 +94,6 @@ bool __stdcall actor_behavior_inspect_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-real actor_get_remaining_path_length(long actor_index);
-void *actor_get_character_tracking_settings(long actor_index);
-
 /* The part of the character's tracking settings read here. Bit 1 of flags keeps the actor at half throttle
    while its alert state is at most 3; the distances go into the search for a position. */
 struct s_character_db0_flags
@@ -96,10 +103,6 @@ struct s_character_db0_flags
 	real minimum_inspection_distance;
 	real full_score_distance;
 };
-
-bool actor_has_arrived(long index);
-bool actor_request_cover_pose(long actor_index, short unknown, s_path_node_position const *point, bool face_prop, vector3f const *facing);
-void actor_remember_firing_position(long actor_index, s_reference reference, bool unknown);
 
 // Finishes on arrival, allowing one request for a cover pose first. In search mode 0, checking the last
 // position can also end the search early and add the firing position to the actor's history.
@@ -219,16 +222,6 @@ s_slot_handler_2 g_actor_behavior_inspect =
 	(t_slot_proc)actor_behavior_inspect_move, actor_behavior_inspect_tick, actor_behavior_inspect_check_position_look
 };
 static c_slot_mask_initializer actor_inspect_initialize_mask(g_actor_behavior_inspect.head.mask, g_actor_behavior_inspect_mask);
-
-void *actor_get_character_crouch_settings(long actor_index);
-bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f const *point,
-    s_object_marker *markers, short *indices);
-short __stdcall structure_find_cluster_above_point(s_match_globals *structure, point3f const *point);
-struct s_actor_cover_pose;
-struct s_actor_cover_marker;
-bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_index, s_reference reference, s_actor_cover_marker const *source,
-    bool alternate, s_path_node_position *point, vector3f *facing,
-    signed char *type, bool *available);
 
 // Picks a position that overlooks the place where the target is believed to be, or a corner to peek from, and
 // moves there. If there is none, the behavior finishes and is barred for the rest of this decision.

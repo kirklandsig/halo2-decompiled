@@ -4,15 +4,15 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
+#include "biped_death_physics.h"
+#include "character_motion_and_contacts.h"
+#include "biped_airborne.h"
 
 struct s_biped_death_physics_header
 {
     byte unknown00[8];
     byte *biped;
 };
-
-void character_physics_set_mode(void *state, long mode);
-bool biped_is_airborne(long object_index);
 
 // For an airborne biped, also clears the ticks on the ground (+0x3f8) and in contact (+0x3f9) of the ragdoll
 // state. The change of the mode has already cleared both.

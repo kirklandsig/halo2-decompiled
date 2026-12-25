@@ -8,13 +8,14 @@
 #include "screen_widgets.h"
 #include "ui_widget_base.h"
 #include "game_loop.h"
-
-long ui_definition_get_screen_tag(long screen_id);
-bool widget_is_transitioning(c_widget *widget);
-long sound_gain_to_decibels(real gain);
-void __stdcall sound_classes_fade_by_name(char const *name, long value_bits, real time);
-bool simulation_is_waiting_to_run(void);
-void __stdcall session_join_get_progress(long *string_handle, real *progress);
+#include "session_joining_screen.h"
+#include "window_manager.h"
+#include "ui_widgets.h"
+#include "sound_gain_curves.h"
+#include "sound_driver_voices_and_fades.h"
+#include "simulation_world_and_updates.h"
+#include "session_lobby.h"
+#include "record_pool.h"
 
 class c_session_joining_screen : public c_ui_screen
 {
@@ -28,8 +29,6 @@ public:
 	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
 };
-
-c_ui_screen *__stdcall session_joining_screen_load(s_screen_parameters *parameters);
 
 // @retail 0x2521f2
 screen_load_proc c_session_joining_screen::get_load_proc()

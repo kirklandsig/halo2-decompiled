@@ -3,6 +3,13 @@
 // When the collection comes first, the agent reverses the queries and contact updates.
 #include "bounded_pair_queries.h"
 #include "havok_agent_table.h"
+#include "havok_sphere_welder_registration.h"
+#include "havok_sphere_contact_welding.h"
+#include "havok_wrapper_child_queries.h"
+#include "havok_wrapper_proximity_filter.h"
+#include "havok_welder_casts.h"
+#include "havok_sphere_welder_reverse_penetrations.h"
+#include "havok_sphere_welder_reverse_queries.h"
 
 class c_havok_reversed_sphere_welder : public c_reversed_bounded_wrapper
 {
@@ -35,15 +42,7 @@ c_havok_reversed_sphere_welder *__cdecl havok_reversed_sphere_welder_create(long
 struct s_havok_child_query_body;
 class c_havok_sphere_welder;
 class c_havok_reversed_sphere_welder;
-struct s_havok_distance_query_input;
-c_havok_sphere_welder *__cdecl havok_sphere_welder_create(long sphere_body, long wrapped_body, long dispatcher, long value);
-void __cdecl havok_welder_query_penetrations(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_welder_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
-void __cdecl havok_welder_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 c_havok_reversed_sphere_welder *__cdecl havok_reversed_sphere_welder_create(long wrapped_body, long sphere_body, long dispatcher, long value);
-void __cdecl havok_sphere_welder_reverse_penetrations(void const *a, void const *b, void const *input, void *collector);
-void __cdecl havok_sphere_welder_reverse_proximity(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, long value);
-void __cdecl havok_sphere_welder_reverse_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
 // @retail 0x2fb9d0
 void __cdecl havok_sphere_welder_register(s_havok_collision_dispatcher *table)

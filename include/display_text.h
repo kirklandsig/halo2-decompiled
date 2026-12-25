@@ -15,4 +15,8 @@ struct s_display_text
 };
 typedef char assert_display_text_age[(offsetof(s_display_text, age) == 0x4) ? 1 : -1];
 
+/* Opacity stays at 1 until the final 1.5 seconds. During the fade it equals the fraction of that interval
+   remaining raised to the power of 1.9. */
+real __fastcall display_text_get_alpha(s_display_text const *text);
+
 #endif

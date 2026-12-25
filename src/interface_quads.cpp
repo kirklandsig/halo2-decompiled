@@ -5,6 +5,9 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include <string.h>
+#include "interface_quads.h"
+#include "interface_rectangle.h"
+#include "render_device.h"
 
 long g_render_split_screen_layout;
 extern long g_render_player_view_count;
@@ -16,8 +19,6 @@ struct s_short_rectangle_edges
 	short bottom;
 	short right;
 };
-
-void interface_rectangle_fill(struct short_rectangle2d const *bounds, dword color);
 
 // Black dividers are two pixels wide on a 640 by 480 screen. With three players, only the
 // bottom half of layout 1 or the right half of the other layout gets a second divider.
@@ -111,8 +112,6 @@ struct s_bitmap_quad_request
 	byte field_48[0x48];
 	__int64 field_90;
 };
-
-void __stdcall interface_quad_draw(void const *request, void const *vertices);
 
 // Place the bitmap's registration point at screen_position and rotate about it by angle in radians.
 // The bounds are fractions of the original bitmap. Null bounds draw the whole bitmap.

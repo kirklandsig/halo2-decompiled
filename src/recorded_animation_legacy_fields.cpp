@@ -5,6 +5,7 @@
 
 #include "base_definitions.h"
 #include <math.h>
+#include "recorded_animation_legacy_fields.h"
 
 // Sets the unit stance identifier from the signed byte in a six-byte legacy event.
 // @retail 0x29f180

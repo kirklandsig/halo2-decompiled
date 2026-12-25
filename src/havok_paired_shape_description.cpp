@@ -3,6 +3,7 @@
 // It can start empty or take its values from an existing shape.
 
 #include <new>
+#include "havok_paired_shape_description.h"
 
 struct s_havok_shape_description
 {

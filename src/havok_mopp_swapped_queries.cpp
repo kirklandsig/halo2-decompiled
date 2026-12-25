@@ -5,8 +5,8 @@
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
-
-void __cdecl havok_mopp_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+#include "havok_mopp_swapped_queries.h"
+#include "havok_mopp_cast.h"
 
 // Reverse the path and use the original direction to map hits back to the moving body.
 // The optional second collector receives contacts at the start of the cast.

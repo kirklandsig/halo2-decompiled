@@ -677,6 +677,7 @@ runs both ways, compares and tells a difference on the standard error.
 | `HALO2_PORT_RASTER_HALF` | `1`: the software path works out every second row of the scene and gives it to the row below too; `2`: every second column too; the menus, text and display keep every pixel |
 | `HALO2_PORT_RASTER_THREADS` | the software path's drawing threads, up to 32 (unset: by the processors) |
 | `HALO2_PORT_SHAPES` | the file of shapes; `0` none; unset: `shapes.bin` in the port's own folder, where that folder is there |
+| `HALO2_PORT_MAC_WARM` | on a Mac, `0`: shapes made ahead are compiled once, under the driver's one lock, not first beside it |
 | `HALO2_PORT_DRIVER_CODE` | `0`: the driver's finished code is not kept in the port's folder, neither the file nor the folder; one that is there is neither read nor deleted |
 | `HALO2_PORT_LEVEL_SHAPES`, `HALO2_PORT_LEVEL_SHAPES_MOST` | the seconds a level may wait for its shapes (unset 4; `0`: none are made for it; the game's own passes have the next setting); how many of them are made (unset: all on a card, 120 where the processor draws) |
 | `HALO2_PORT_OWN_SHAPES` | the game's own passes: `0` none, `1` the usual 38, `2` all 137 (unset: `2` on a card, else `1`) |

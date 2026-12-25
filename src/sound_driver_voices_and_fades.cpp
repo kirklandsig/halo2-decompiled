@@ -14,6 +14,7 @@
 #include "sound_class_definitions.h"
 #include "sound_driver.h"
 #include <math.h>
+#include "sound_driver_voices_and_fades.h"
 
 enum
 {

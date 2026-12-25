@@ -5,6 +5,9 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
+#include "device_control.h"
+#include "devices.h"
+#include "object_base_type.h"
 
 enum e_control_type
 {
@@ -65,8 +68,6 @@ struct s_control_group_view
 #define CONTROL_DEFINITION_GET(index) ((s_control_definition_view *)g_tag_instances[(index) & 0xffff].bytes)
 #define CONTROL_GROUP_GET(index) (&((s_control_group_view *)g_device_groups.groups->data)[(index) & 0xffff])
 
-bool __stdcall device_group_request_value(long group_index, real value);
-void device_play_effect(long object_index, long tag_index);
 PRIVATE void control_activate(long control_index);
 
 // Copies the flags and the text override of a control from its scenario placement, which counts the override
@@ -157,12 +158,6 @@ struct s_control_type_definition_view
 	void *types[3];
 	byte unknown90[0xc8 - 0x90];
 };
-
-struct s_object_base_type_definition;
-extern s_object_base_type_definition g_object_type_base;
-struct s_device_type_definition;
-extern s_device_type_definition g_object_type_device;
-extern s_control_type_definition_view g_object_type_control;
 
 s_control_type_definition_view g_object_type_control =
 {

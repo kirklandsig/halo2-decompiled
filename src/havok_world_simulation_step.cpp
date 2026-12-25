@@ -3,6 +3,11 @@
 // removals while it visits the islands and records timing marks for both passes and their callbacks.
 #include "havok_growable_array.h"
 #include "havok_timer_marks.h"
+#include "havok_reference.h"
+#include "havok_world_post_collision.h"
+#include "havok_island_step_events.h"
+#include "havok_world_post_simulation.h"
+#include "game_subsystem_callbacks.h"
 
 class hkBool
 {
@@ -11,8 +16,6 @@ public:
 
 	char m_bool;
 };
-
-bool __cdecl havok_object_is_cache_resident(long value);
 
 class c_havok_queued_entity_disposer
 {
@@ -94,9 +97,6 @@ public:
 };
 
 struct s_havok_post_collision_world;
-struct s_havok_island_event_world;
-void __cdecl havok_world_notify_post_collision(s_havok_post_collision_world *world, void *value);
-void __cdecl havok_island_notify_post_collision(s_havok_island_event_world *world, void *first, void *second);
 
 // The caller supplies the step duration in seconds and its reciprocal.
 struct s_havok_step_timing
@@ -219,10 +219,6 @@ public:
 };
 
 struct s_havok_saved_motion_slot;
-struct s_havok_post_simulation_event;
-void __cdecl havok_world_notify_post_simulation(s_havok_saved_motion_slot *source, s_havok_post_simulation_event *event);
-void __cdecl havok_island_notify_post_integration(s_havok_island_event_world *world, void *first, void *second);
-void callback_empty();
 
 class c_havok_world_stepper
 {

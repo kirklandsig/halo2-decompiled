@@ -2,7 +2,10 @@
 // Runs the actions that a unit has under way, once a tick. unit_request_dispatch.cpp has the request types
 // that start them and their handlers.
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "globals.h"
+#include "unit_request_ticks.h"
+#include "unit_request_dispatch.h"
 
 struct s_unit_request;
 typedef bool (__stdcall *t_unit_request_proc)(long unit_index, s_unit_request *request);
@@ -17,7 +20,6 @@ struct s_unit_request_definition
     t_unit_request_end_proc finished;
     t_unit_request_end_proc interrupted;
 };
-extern s_unit_request_definition *g_unit_request_definition_table[60];
 
 struct s_request_owner_object_slot
 {
@@ -38,8 +40,8 @@ struct s_unit_action_flags
 // @retail 0xe6830
 bool __stdcall unit_action_advance_active_requests(long unit_index)
 {
-    byte *object = ((s_request_owner_object_slot *)g_object_headers->data)[unit_index & 0xffff].object;
-    s_unit_action_flags *block = (s_unit_action_flags *)(object + *(short *)(object + 0x346));
+    s_unit_record *object = (s_unit_record *)((s_request_owner_object_slot *)g_object_headers->data)[unit_index & 0xffff].object;
+    s_unit_action_flags *block = (s_unit_action_flags *)((byte *)object + object->actions_offset);
     bool result = false;
     for (long type = 0; type < 60; type++)
     {

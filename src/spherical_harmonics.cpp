@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include <math.h>
+#include "spherical_harmonics.h"
 
 #define k_spherical_harmonics_pi 3.14159265f
 

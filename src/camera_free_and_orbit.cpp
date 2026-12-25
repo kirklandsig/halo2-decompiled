@@ -11,6 +11,15 @@
 #include "normalize3d.h"
 #include "vector_products.h"
 #include <math.h>
+#include "camera_free_and_orbit.h"
+#include "view_limits.h"
+#include "player_control_view.h"
+#include "vector_angle_and_perpendicular.h"
+#include "object_queries.h"
+#include "camera_observer_motion.h"
+#include "camera_scripting_view.h"
+#include "matrix_products.h"
+#include "camera_director_and_spectator.h"
 
 struct s_player_control_camera
 {
@@ -20,13 +29,6 @@ struct s_player_control_camera
 	void *camera;
 	point3f position;
 };
-
-extern real g_camera_default_fov;
-void player_control_get_camera(long player_index, s_player_control_camera *camera);
-vector3f *vector3f_get_up_for_forward(vector3f const *v, vector3f *out);
-void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-struct s_observer_command;
-void camera_command_make_valid(s_observer_command *command);
 
 struct s_camera_director_input
 {
@@ -122,9 +124,6 @@ void __stdcall camera_orbit_on_update(void *state, void *input, void *output)
 	camera_command_make_valid((s_observer_command *)command);
 }
 
-void object_get_root_matrix(long object_index, transform4x3f *matrix);
-point3f *matrix4x3_unapply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
-
 /* The position in the director's camera state (NULL before there is one), the object that the free camera
    moves along with (NONE for none) and the camera's position in the space of that object. */
 point3f *g_camera_director_primary_state;
@@ -133,7 +132,6 @@ point3f g_camera_free_object_offset;
 
 byte g_camera_free_roll_enabled;
 real g_camera_free_speed = 1.f;
-extern byte g_camera_free_snap_frames_remaining;
 
 // Active look input limits pitch to just short of vertical. Movement follows yaw alone, even when look
 // input is inactive. With a reference object the camera keeps its offset in that object's coordinates.

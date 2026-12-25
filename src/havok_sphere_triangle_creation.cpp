@@ -5,6 +5,7 @@
 #include "havok_transform_agent.h"
 #include "havok_triangle_distance.h"
 #include "havok_sphere_triangle.h"
+#include "havok_sphere_triangle_creation.h"
 
 // @retail 0x2f0e70
 c_havok_sphere_triangle_agent *__cdecl havok_sphere_triangle_agent_create(s_havok_transform_agent_side const *description, s_havok_sphere_query_triangle const **other, s_havok_transform_factory_table **dispatcher, long contact_owner)

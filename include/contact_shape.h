@@ -5,6 +5,7 @@
 #define CONTACT_SHAPE_H
 
 #include "havok_components.h"
+#include "havok_bsp_surface_shapes.h"
 
 /* The material that a shape can point at. A contact_exclusion_code of 0xff stands for none. */
 struct s_shape_material
@@ -53,7 +54,6 @@ public:
 
 /* The material index of the surface of a structure shape. */
 struct s_lookup_source;
-short *havok_surface_get_material_index(s_lookup_source const *source, short *result);
 static inline short contact_index_of_material(c_contact_shape_view const *shape)
 {
 	short index;

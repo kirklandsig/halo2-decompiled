@@ -4,12 +4,26 @@
    crouching (0x31) and throwing grenades at targets on foot (0x13) and in vehicles (0x14). */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
 #include "ai_actor.h"
 #include "actor_path_settings.h"
 #include "hud_messages.h"
 #include <string.h>
+
+#include "actor_behavior_rally.h"
+#include "vocalization_selection.h"
+#include "character_tag_accessors.h"
+#include "multiplayer_score_tracking.h"
+#include "actor_behavior_squad_area.h"
+#include "random_fraction.h"
+#include "ai.h"
+#include "ai_path_locations.h"
+#include "actor_behavior_flee_projectile.h"
+#include "actor_behavior_retreat_start.h"
+#include "path.h"
+#include "unit_animation_control.h"
 
 /* The state of the joint rally with its slot header. joined is set for the actor that started the joint. */
 struct s_slot_47
@@ -102,10 +116,6 @@ struct s_ai_actor_view_344
 	(g_random_seeds->deterministic_seed = 1664525 * g_random_seeds->deterministic_seed + 1013904223, \
 	(real)(g_random_seeds->deterministic_seed >> 16) * (1.f / 65535.f))
 
-void *actor_get_character_retreat_settings(long actor_index);
-void *actor_get_character_crouch_settings(long actor_index);
-long character_movement_settings_get(long index);
-short __stdcall actor_behavior_squad_area_priority(long actor_index);
 short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level, t_slot_choice_argument active);
 
 /* ---- type 0x48, rally by range ---- */
@@ -487,11 +497,6 @@ struct s_character_grenade_throw_settings
 	real throw_cooldown_time;
 };
 
-real random_draw_fraction(dword *seed);
-real ai_probability_per_tick(real fraction);
-void __stdcall prop_update_path_location(long prop_index);
-bool actor_plan_grenade_throw(long actor_index, s_path_node_position const *point, long target_index, bool unknown);
-
 // Plans a throw at a perceived target on foot, after the cooldown and by chance, both scaled by difficulty.
 // In campaign, g_campaign_modifiers_active[9] removes the cooldown and sets the chance to one half.
 // The last argument of the plan has the throw aimed at the target again when it is released.
@@ -638,12 +643,6 @@ struct s_retreat_path_destination
 	real destination_radius;
 };
 
-short __stdcall actor_behavior_retreat_priority(long actor_index);
-bool path_find_approach_point(s_path_search_state *state, s_path_node_position const *point,
-	long node_index, bool *is_path_start, s_path_node_position *out);
-bool path_search_run(byte *buffer);
-bool unit_dialogue_request_entry(short entry_index, short fallback_index, long unit_index, long priority, void const *extra);
-
 // Crouches at rest and aims along the threat's approach if a watch point is available. A visible,
 // trackable threat can trigger another retreat (0x3a) even during the initial delay. After the delay
 // other children can run. Idle time (type 2) counts toward a callout every two to three quiet seconds.
@@ -712,9 +711,9 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 	if (result == g_actor_behavior_result_none)
 	{
 		long speaker_index = actor->unit_index;
-		byte *unit = (byte *)ai_object_get(speaker_index);
-		short dialogue_state_offset = *(short *)(unit + 0x342);
-		if (*(short *)(unit + dialogue_state_offset + 0xc) > 0)
+		s_unit_record *unit = (s_unit_record *)ai_object_get(speaker_index);
+		short dialogue_state_offset = unit->dialogue_offset;
+		if (*(short *)((byte *)unit + dialogue_state_offset + 0xc) > 0)
 			result = 2;
 		else if (wait_state->dialogue_delay_ticks > 0)
 		{

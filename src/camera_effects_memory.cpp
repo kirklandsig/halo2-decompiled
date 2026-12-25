@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "game_state_memory.h"
 #include "globals.h"
+#include "camera_effects_memory.h"
 
 s_game_speed *g_camera_effects_globals;
 

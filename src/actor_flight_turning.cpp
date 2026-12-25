@@ -3,6 +3,8 @@
    settings for its vehicle, and the choice of a facing for an actor that hovers. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "vector_magnitudes.h"
@@ -13,9 +15,9 @@
 #include "vector_products.h"
 #include "effects.h"
 #include "object_dispatch.h"
-
-real vector3f_angle_between(vector3f const *a, vector3f const *b);
-real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
+#include "actor_flight_turning.h"
+#include "vector_angle_and_perpendicular.h"
+#include "record_pool.h"
 
 /* The part of those settings that limits turns; the angles are in degrees. */
 struct s_actor_flight_turn_limits
@@ -52,8 +54,8 @@ void actor_flight_turn_toward(long actor_index, long object_index, vector3f cons
     vector3f const *desired_direction, real turn_scale, vector3f *facing_out)
 {
     s_actor_view *actor = DATUM(g_actors, s_actor_view, actor_index);
-    s_slot_object_view *object = (s_slot_object_view *)OBJECT_DATUM_GET(object_index);
-    s_actor_flight_turn_limits const *limits = (s_actor_flight_turn_limits const *)actor_get_character_vehicle_entry(actor_index, *(long *)object);
+    s_slot_object_view *object = (s_slot_object_view *)OBJECT_DATUM_AT(object_index);
+    s_actor_flight_turn_limits const *limits = (s_actor_flight_turn_limits const *)actor_get_character_vehicle_entry(actor_index, ((s_object_common_datum *)object)->definition_index);
     vector3f facing = *desired_direction;
     facing.k = 0.0f;
     real desired_length = normalize3d(&facing);
@@ -127,15 +129,15 @@ void actor_flight_choose_facing(long actor_index, long object_index, vector3f co
 {
     s_actor_view *actor = actor_get(actor_index);
     vector3f heading;
-    if (*(bool *)((byte *)actor + 0x4d5))
-        heading = *(vector3f *)((byte *)actor + 0x4d8);
-    else if (*(bool *)((byte *)actor + 0x5d1))
-        heading = *(vector3f *)((byte *)actor + 0x5f8);
+    if (actor->has_facing_override)
+        heading = actor->goal_facing;
+    else if (actor->movement_aiming_valid)
+        heading = actor->movement_aiming_direction;
     else if (fallback_direction)
         heading = *fallback_direction;
     else
-        heading = *(vector3f *)((byte *)actor + 0x290);
+        heading = actor->forward;
     if (actor_flight_normalize_heading(&heading) == 0.0f)
-        heading = *(vector3f *)((byte *)actor + 0x290);
+        heading = actor->forward;
     actor_flight_turn_toward(actor_index, object_index, current_facing, &heading, 1.0f, facing_out);
 }

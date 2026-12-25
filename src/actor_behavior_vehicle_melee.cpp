@@ -7,6 +7,16 @@
 #include "actor_shared_records.h"
 #include <math.h>
 #include "actor_movement_goals.h"
+#include "actor_behavior_vehicle_melee.h"
+#include "view_projection_and_weather.h"
+#include "actor_path_movement.h"
+#include "ai.h"
+#include "object_queries.h"
+#include "simulation_entity_create.h"
+#include "random_fraction.h"
+#include "character_tag_accessors.h"
+#include "game_time_conversion.h"
+#include "unit_animation_control.h"
 
 /* The state of the behavior. prop_index is the target; the times are game times. */
 struct s_slot_7c
@@ -52,12 +62,6 @@ struct s_object_header_type_view
 
 /* (0, 0, -1) */
 extern vector3f *g_real_math_down3d;
-
-real normalize2d(point2f *v);
-void actor_reset_movement_goal(long index);
-real ai_probability_per_tick(real fraction);
-long object_get_root(long object_index);
-point3f *object_get_world_position(long object_index, point3f *result);
 
 PRIVATE inline byte object_header_type(long object_index)
 {

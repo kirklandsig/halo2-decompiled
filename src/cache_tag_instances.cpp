@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "map_tags_and_load_progress.h"
+#include "cache_tag_instances.h"
 
 struct s_cache_tag_instance
 {

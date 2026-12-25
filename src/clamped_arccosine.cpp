@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include <math.h>
+#include "clamped_arccosine.h"
 
 // The angle in radians, from 0 to pi, of a cosine; one below -1 counts as -1 and one above 1 as 1.
 // @retail 0x50650

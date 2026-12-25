@@ -7,11 +7,17 @@
 #include "breakable_surface_destruction.h"
 #include "impacts.h"
 #include <xmmintrin.h>
+#include "havok_collision_cleanup.h"
+#include "breakable_surface_state.h"
+#include "breakable_surface_groups.h"
+#include "material_impact_response.h"
+#include "breakable_surface_effects.h"
+#include "random_fraction.h"
+#include "damage.h"
+#include "simulation_event_senders.h"
+#include "havok_world.h"
 
 struct s_damage_event;
-class c_havok_reference_counted;
-extern c_havok_reference_counted *g_havok_bsp_surface_shape;
-extern byte *g_breakable_surface_state;
 
 /* the parts of a damage event that the area damage reads */
 struct s_surface_blast_event
@@ -108,8 +114,6 @@ struct s_breakable_surface_bounds_view
 
 void voice_fpu_enter(void);
 void voice_fpu_leave(void);
-long breakable_surface_is_intact(long index, long bit);
-void breakable_surface_try_shatter(long index, long bit, s_damage_event *input_data, long surface_index);
 
 // Tests intact surfaces returned by the sphere query at the damage origin. Negative radii count as zero.
 // The first byte of g_breakable_surface_state enables breaking. The query is skipped if both damage
@@ -252,15 +256,6 @@ struct s_surface_hit_tag_view
 };
 
 struct s_globals_element;
-struct s_surface_shatter_event;
-s_globals_element *global_material_get_by_index(c_surface_material_index index);
-byte *breakable_surface_intact_mask(long index);
-void __stdcall breakable_surface_play_effects(long index, long bit_index, s_surface_shatter_event const *input, long surface_index);
-real random_draw_fraction(dword *seed);
-real damage_get_armor_multiplier(long group0, long group1, long group2, long group3);
-void simulation_event_send_surface_damage(long first, long second, long third, byte const *input);
-void breakable_surface_mark_changed(long first, long second);
-void havok_wake_objects_in_bounds(real const *bounds);
 
 // For positive resistance, the usual break chance is scaled damage times the armor multiplier divided by
 // resistance. Pass the geometry instance or NONE for the structure. A break clears the bit, plays effects

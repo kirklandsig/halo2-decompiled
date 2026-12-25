@@ -14,6 +14,20 @@
 
 #include "view_context_storage.h"
 
+#include "game_engine_event_responses.h"
+#include "localized_string_tables.h"
+#include "string_id_numbers.h"
+#include "unicode_strings.h"
+#include "unicode_string_format.h"
+#include "local_player_lookup.h"
+#include "game_engine_state_queries.h"
+#include "game_engine_team_lookup.h"
+#include "game_engine_shared_rules.h"
+#include "game_engine_scoreboard.h"
+#include "user_interface_text_parser.h"
+#include "game_event_sounds.h"
+#include "hud_message_display.h"
+
 /* a reference to a sound tag; the arrays of nine have one for each language */
 struct s_event_sound
 {
@@ -118,23 +132,6 @@ struct s_event_name_buffer
 	void game_engine_event_player_name(long player_index);
 	void game_engine_event_team_name(long team);
 };
-
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-long string_get_text_handle(long index);
-int unicode_string_vsnprintf(word *buffer, long maximum_count, const word *format, ...);
-word *unicode_string_format(word *buffer, const word *format, ...);
-long player_get_index(long local_player_index);
-bool game_engine_is_team_game();
-bool game_engine_team_has_players(long team);
-long game_engine_get_individual_score(long player_index);
-long statborg_get_team_score(long team);
-void game_engine_score_to_text(long score, word *buffer);
-void game_engine_format_time(long seconds, word *text);
-void parse_text_substitutions(word *string, long maximum_length);
-void game_event_sound_request(long sound_index, long delay, s_event *event, bool flag);
-void hud_message_add_count(long player_index, word const *text, word const *plural_text, long count);
-void hud_message_queue_text(long player_index, word const *text);
-void hud_set_timed_event_text(long player_index, word const *text, long value);
 
 /* converts seconds to game ticks, rounded to the nearest one */
 inline long game_seconds_to_ticks_round(real seconds)

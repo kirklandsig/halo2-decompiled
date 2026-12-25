@@ -10,6 +10,29 @@
 #include "vector_products.h"
 #include "vector2f_products.h"
 
+#include "actor_behavior_melee.h"
+#include "actor_unit_management.h"
+#include "random_fraction.h"
+#include "character_tag_accessors.h"
+#include "actors.h"
+#include "ai.h"
+#include "multiplayer_score_tracking.h"
+#include "actor_behavior_vehicle_melee.h"
+#include "fullscreen_passes.h"
+#include "actor_path_movement.h"
+#include "actor_path_planning.h"
+#include "actor_movement_goals.h"
+#include "actor_threat_assessment.h"
+#include "unit_animation_access.h"
+#include "unit_animation_control.h"
+#include "game_time_conversion.h"
+#include "render_light_setup.h"
+#include "view_projection_and_weather.h"
+#include "actor_behavior_formation.h"
+#include "actor_props.h"
+#include "projectiles.h"
+#include "x87_round.h"
+
 /* The character's melee settings (actor_get_character_melee_settings); s_character_melee_reach and
    s_character_leap_melee_settings are other views of them. Times are in seconds, probabilities per second.
    Bit 0 of flags allows melee while the unit's attacks are restricted, bit 1 brings aggressive pursuit. */
@@ -61,14 +84,10 @@ struct s_prop_state_64
 	bool is_flying;
 };
 
-real random_draw_fraction(dword *seed);
-void *actor_get_character_melee_settings(long actor_index);
-real ai_probability_per_tick(real fraction);
 bool __stdcall actor_melee_initialize_attack(long actor_index, s_slot *slot, bool flag);
 short __stdcall actor_behavior_melee_priority(long actor_index);
 bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_melee_stop(long actor_index, s_slot *slot);
 
 static inline bool actor_function_50c(long actor_index)
 {
@@ -163,11 +182,6 @@ short __stdcall actor_behavior_melee_evaluate(long actor_index, s_slot *slot, bo
 done:
 	return result;
 }
-
-void actor_reset_movement_goal(long index);
-byte actor_has_valid_route(long index);
-bool __stdcall actor_hold_position(long actor_index);
-void prop_mark_unreachable(long prop_index, long actor_index, bool unknown);
 
 // Renews the approach to the target, to the given distance, when the path may be updated. If no such goal can
 // be set, the approach ends, stopped is set and the actor holds its position.
@@ -444,13 +458,6 @@ struct s_melee_target_motion
 	vector3f velocity;
 };
 
-bool unit_animation_has_action(long unit_index, long mode, long set);
-bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
-long game_time_seconds_to_ticks(real seconds);
-real vector3f_normalize_get_length(vector3f *v);
-real normalize2d(point2f *v);
-extern vector2f *g_real_math_unit_i2d;
-
 /* strike_type is 0 for a normal strike, 1 for one at a target behind the actor, 2 for one while attacks are
    restricted and 3 for the extended strike. Strike delays are in ticks. */
 struct s_actor_melee_state
@@ -634,11 +641,6 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 	return false;
 }
 
-bool prop_is_marked_unreachable(long prop_index);
-bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f const *origin, point3f const *target,
-	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
-	real *speed_out, real *time_out, real *distance, real *vertical_speed, real *horizontal_speed);
-
 struct s_character_leap_melee_settings
 {
 	byte field_0[0x10];
@@ -651,8 +653,6 @@ struct s_character_leap_melee_settings
 	real launch_speed;
 	real maximum_launch_speed;
 };
-
-static __forceinline long real_to_long(real value);
 
 // Closes on the target and uses its predicted distance to decide whether to leap at its current position.
 // Before takeoff, a nonflying target below the minimum distance prompts a switch to ordinary melee.
@@ -900,9 +900,6 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 	}
 	return (short)result;
 }
-
-bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *event_distance, short *duration_ticks, real *distance);
-long character_movement_settings_get(long index);
 
 struct s_melee_character_radius
 {

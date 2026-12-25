@@ -6,6 +6,13 @@
 #include "globals.h"
 #include "data_array.h"
 #include "hs_scheduler.h"
+#include "hs_script_execution.h"
+#include "object_list_storage.h"
+#include "record_pool.h"
+#include "string_compare_ignore_case.h"
+#include "script_object_list.h"
+#include "hs_game_evaluators.h"
+#include "hs_cast_table.h"
 
 /* The scheduler stops all threads and releases only the scenario's global slots.
    The slots reserved for engine globals stay allocated across maps. */
@@ -24,8 +31,6 @@ void hs_scheduler_map_end(void)
 	}
 	g_hs_scheduler_active = false;
 }
-
-void hs_thread_run(long thread_index);
 
 /* A call from the AI resumes a thread waiting on a command, but respects a timed sleep.
    The result is 0 if the script finishes, 1 if it yields to the AI again, or 2 if the
@@ -59,8 +64,6 @@ PRIVATE inline long hs_data_iterate_next(s_record_pool *data, long index)
 	long next = index == NONE ? 0 : (index & 0xffff) + 1;
 	return data_datum_index(data, record_pool_get_next_used_index(data, next));
 }
-
-void object_lists_garbage_collect(void);
 
 /* The scheduler checks each wake time against the same game tick and skips command scripts,
    which the AI runs on demand. After the pass it frees object lists with a reference count of zero. */
@@ -103,8 +106,6 @@ long hs_thread_for_script(short script_index)
 	return NONE;
 }
 
-int string_compare_ignore_case(char const *left, char const *right);
-
 /* The search ignores case and skips threads without a script. It returns NONE if no name matches. */
 // @retail 0x209f00
 long __stdcall hs_thread_for_script_name(char const *name)
@@ -129,7 +130,6 @@ long __stdcall hs_thread_for_script_name(char const *name)
 
 /* Each list header points to a chain of object references in a separate pool. */
 extern s_record_pool *g_object_list_headers;
-extern s_record_pool *g_object_list_references;
 void hs_temporary_data_release(void);
 
 /* The scenario owns the records, so disconnecting the pool leaves their storage intact. */
@@ -183,8 +183,6 @@ void hs_temporary_data_release(void)
 
 
 extern long g_loaded_scenario_datum; /* NONE means no scenario is loaded. */
-void hs_bind_string_literals(void);
-void hs_scheduler_map_begin(void);
 
 /* At map start the node pool uses the scenario's own records. String binding turns source offsets
    into pointers to scenario strings unless there are no scripts and block_1d0_count is positive.
@@ -208,9 +206,6 @@ void hs_map_begin(void)
 }
 
 
-void hs_cast_table_initialize(void);
-long record_pool_allocate_at_index(s_record_pool *data, long index);
-
 /* The first global slots have fixed indices so every map can use the same engine globals. */
 // @retail 0x208ff0
 void hs_scheduler_init(void)
@@ -227,8 +222,6 @@ void hs_scheduler_init(void)
     hs_cast_table_initialize();
 }
 
-
-void object_list_allocate_pools(void);
 
 
 /* The header and occupancy bitmap share one allocation. The map supplies the records later. */

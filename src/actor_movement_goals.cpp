@@ -5,6 +5,7 @@
    only plans the path anew when that is due. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "actor_path_movement.h"
@@ -14,10 +15,17 @@
 #include "firing_position_ownership.h"
 #include <string.h>
 #include "props.h"
-
-void actor_reset_movement_goal(long index);
-bool __stdcall actor_plan_path(long actor_index, long unknown);
-void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
+#include "vocalization_selection.h"
+#include "actor_path_planning.h"
+#include "firing_position_approaches.h"
+#include "path_transitions.h"
+#include "path_sector_traces.h"
+#include "simulation_entity_create.h"
+#include "render_light_setup.h"
+#include "actor_props.h"
+#include "object_queries.h"
+#include "ai_path_locations.h"
+#include "actor_threat_assessment.h"
 
 struct s_actor_cover_pose
 {
@@ -45,14 +53,6 @@ struct s_dynamic_firing_points_view
     long sector;
     byte field_38[0x484 - 0x38];
 };
-bool __stdcall firing_position_find_cover_start(long actor_index, s_path_node_position const *origin, long sector,
-    short type, bool alternate, point3f const *point, vector3f const *direction,
-    s_path_node_position *out, long *sector_out);
-bool path_build_animation_start_transform(long object_index, long mode, long set, point3f const *point,
-    vector3f const *direction, transform4x3f *out);
-bool path_find_reachable_sector(point3f const *origin, point3f const *target, long sector, long *sector_out);
-point3f *object_get_world_position(long object_index, point3f *point);
-real vector3f_normalize_get_length(vector3f *vector);
 
 // Sends the actor to the start of a cover animation (pose 1 to 3). Bit 0x8000 in block_or_type selects
 // dynamic markers from source instead of a scenario position. A usable pose sets available_out before
@@ -130,7 +130,7 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_ind
     if (actor->location.point.output_index == ((s_path_node_position *)target)->output_index)
     {
         s_slot_object_view *unit = object_get(actor->unit_index);
-        short animation = *(short *)((byte *)unit + *(short *)((byte *)unit + 0x346) + 0x36);
+        short animation = *(short *)((byte *)unit + ((s_unit_record *)unit)->actions_offset + 0x36);
         if (animation == 6 || animation == 7)
         {
             point3f world;
@@ -139,14 +139,14 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_ind
             object_get_world_position(actor->unit_index, &position);
             unit = object_get(actor->unit_index);
             vector3f forward;
-            long parent_index = *(long *)((byte *)unit + 0x14);
+            long parent_index = ((s_object_common_datum *)unit)->parent_index;
             if (parent_index == NONE)
-                forward = *(vector3f *)((byte *)unit + 0x70);
+                forward = ((s_object_common_datum *)unit)->forward;
             else
             {
-                signed char node = *(signed char *)((byte *)unit + 0x18);
+                signed char node = ((s_object_common_datum *)unit)->attached_node_index;
                 s_slot_object_view *parent = object_get(parent_index);
-                transform4x3f const *matrix = (transform4x3f const *)((byte *)parent + *(short *)((byte *)parent + 0x116)) + node;
+                transform4x3f const *matrix = (transform4x3f const *)((byte *)parent + ((s_object_common_datum *)parent)->node_matrices_offset) + node;
                 vector3f const *vector = (vector3f const *)((byte *)unit + 0x70);
                 real x = vector->i;
                 real y = vector->j;
@@ -365,9 +365,6 @@ struct s_stopping_unit_definition
 	real speed_scale;
 };
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-
 static inline byte stopping_object_get_movement_type(s_stopping_object *object)
 {
 	return object->movement_type;
@@ -433,9 +430,6 @@ void actor_estimate_braking_travel(long actor_index, real *stopping_distance, re
 	}
 }
 
-void __stdcall prop_update_path_location(long prop_index);
-void prop_mark_unreachable(long prop_index, long actor_index, bool is_unreachable);
-
 // Rebuilds a prop goal beyond the requested distance. Flyers track the torso, while ground actors
 // also reset on a path sector or output change. Reset clears the pass-through flag set from unknown.
 // The result of planning determines whether the actor marks the prop unreachable.
@@ -454,7 +448,7 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_index, real dista
 		s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)prop_node_get(prop_index));
 		prop_update_path_location(prop_index);
 		if (actor->is_flying)
-			separation = path_point_world_distance(&((s_actor_moving *)actor)->destination, (point3f *)state->torso_marker_point);
+			separation = path_point_world_distance(&((s_actor_moving *)actor)->destination, &state->torso_marker_point);
 		else
 		{
 			((s_actor_moving *)actor)->destination = ((s_prop_state_view *)state)->location;

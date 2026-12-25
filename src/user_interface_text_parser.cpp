@@ -15,6 +15,30 @@
 #include "window_channels.h"
 #include "friends_and_clan_lists.h"
 
+#include "user_interface_text_parser.h"
+#include "name_buffer.h"
+#include "unicode_characters.h"
+#include "unicode_strings.h"
+#include "unicode_string_format.h"
+#include "ui_drawing_and_resources.h"
+#include "localized_string_tables.h"
+#include "session_local_users.h"
+#include "party_and_match_sessions.h"
+#include "matchmaking_hopper_list.h"
+#include "session_lobby.h"
+#include "window_manager.h"
+#include "level_catalog.h"
+#include "localized_definition_text.h"
+#include "record_pool.h"
+#include "player_slot_online_status.h"
+#include "local_player_lookup.h"
+#include "saved_game_storage_blocks.h"
+#include "new_hud_state_and_layouts.h"
+#include "game_engine_shared_rules.h"
+#include "hs_game_evaluators.h"
+#include "online_feedback.h"
+#include "ui_definition.h"
+
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
 enum
@@ -22,47 +46,11 @@ enum
 	k_parse_buffer_length = 0x100
 };
 
-struct s_name_buffer;
-void name_buffer_set(s_name_buffer *buffer, const wchar_t *name);
-void unicode_string_copy(word *destination, const word *source, long maximum_count);
-void ascii_string_to_unicode(const char *source, word *destination, long maximum_count);
-word *unicode_string_format(word *buffer, const word *format, ...);
-void ui_definition_get_string(long string_handle, word *buffer);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-bool unicode_character_is_private_use(word c);
-
-byte *network_session_interface_get_data_4db0(void);
-long network_session_interface_get_value_49c8(void);
-long network_session_interface_find_player_49b8(void);
-short network_session_interface_get_value_5dd0(void);
-bool network_session_interface_get_unknown64(byte *data, long *unknown84, long *unknown88, long *unknown8c);
-long network_session_manager_get_value49ac(void);
-
-bool game_variant_get_name(long index, word *name);
-bool game_variant_get_description(long index, word *description);
-
-bool session_lobby_get_map(long *a, long *b);
-long session_lobby_get_mode(void);
-long session_party_player_count(void);
-long session_match_player_count(void);
-byte *session_party_get_player_properties(long player_index);
-bool session_lobby_is_starting(void);
-long session_lobby_countdown_seconds(void);
-short session_party_get_leader(void);
-
 struct s_entry_a;
 struct s_entry_b;
-struct s_entry_c;
-s_entry_a *window_manager_get_campaign_map();
-s_entry_b *level_find_campaign_definition(long key);
-s_entry_c *level_find_multiplayer_map(long key);
 
 struct s_localized_name;
 struct s_localized_description;
-struct s_localized_short_name;
-wchar_t *localized_name_get(s_localized_name *definition);
-wchar_t *localized_description_get(s_localized_description *definition);
-wchar_t *localized_short_name_get(s_localized_short_name *definition);
 
 struct s_player_profile
 {
@@ -71,29 +59,8 @@ struct s_player_profile
 
 struct s_player_slot_blockb82;
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
-void player_slot_get_online_user(long player, dword *out);
-bool player_slot_get_online_status(long index, s_player_slot_blockb82 *block);
 
-struct s_window_manager_text;
-void window_manager_get_target_player(s_window_manager_target_player *settings);
-const char *window_manager_get_target_gamertag(s_window_manager_text *text);
-void window_manager_get_target_clan(s_window_manager_754 *a, s_window_manager_df6 *b);
-long player_get_index(long local_player_index);
-
-long saved_film_size_in_blocks();
-long minimal_storage_size_in_blocks();
-long saved_game_file_type_size_in_blocks(long type);
 real __stdcall map_load_get_progress(byte *map_name, long mode, long type = 0);
-struct s_name_buffer;
-void new_hud_get_score_text(long string_handle, s_name_buffer *buffer);
-void game_engine_get_clock_text(long string_handle, word *buffer, long maximum_count);
-struct s_friend_request;
-bool friend_request_get(s_friend_request *request);
-void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *friend_record);
-void title_name_get(wchar_t *name, long name_length, dword title_id);
-
-struct s_new_hud_visibility_view;
-extern s_new_hud_visibility_view *g_new_hud_state;
 
 /* These fields supply values for HUD text. */
 struct s_game_engine_globals_view
@@ -144,7 +111,6 @@ wchar_t g_parse_last_leader_name[k_parse_buffer_length];
 long g_parse_last_hopper_index;
 long g_parse_last_player_count;
 long g_parse_last_protocol_name_id;
-extern bool g_online_offering_has_unseen_downloads;
 
 #if !GAME_BUILD // The PC version keeps this in the window manager (globals.h).
 extern dword g_window_manager_time_ms;

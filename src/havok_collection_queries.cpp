@@ -5,6 +5,8 @@
 
 #include "havok_timer_marks.h"
 #include "havok_collection_agent.h"
+#include "havok_collection_queries.h"
+
 #if GAME_BUILD // the PC version passes pairs and hits on through these collectors
 #include "havok_flip_collectors.h"
 #endif

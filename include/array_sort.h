@@ -21,4 +21,10 @@ public:
 	void shortsort_2byte(word *lo, word *hi, t_sort_2byte_compare_function compare, const void *context);
 };
 
+/* Sorts an array of elements of element_size bytes. compare(a, b, context) tells whether a goes after b.
+   The order of equal elements is not kept. */
+void __fastcall array_quicksort(
+	void *elements, unsigned long count, unsigned long element_size,
+	bool (__stdcall *compare)(const void *, const void *, const void *), const void *context);
+
 #endif

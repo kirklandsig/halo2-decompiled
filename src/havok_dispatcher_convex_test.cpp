@@ -2,6 +2,9 @@
 // The collision dispatcher selects a creation function for each ordered pair of shape types.
 // This test identifies pairs that use the general convex agent.
 
+#include "havok_dispatcher_convex_test.h"
+#include "havok_convex_pair_queries.h"
+
 struct s_havok_pair_test_result
 {
 	char value;
@@ -10,8 +13,6 @@ struct s_havok_pair_test_result
 };
 
 typedef void *(__cdecl *t_havok_pair_create_callback)(long first_side, long second_side, long collision_input, long value);
-
-void *__cdecl havok_convex_agent_create(long first_side, long second_side, long collision_input, long value);
 
 struct s_havok_pair_create_table
 {

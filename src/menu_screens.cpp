@@ -7,6 +7,31 @@
 #include <xtl.h>
 #include <string.h>
 
+#include "menu_screens.h"
+#include "window_manager.h"
+#include "player_slot_state.h"
+#include "online_y_menu_screen.h"
+#include "postgame_statistics.h"
+#include "signin_screen.h"
+#include "record_pool.h"
+#include "matchmaking_hopper_list.h"
+#include "session_lobby_hosting.h"
+#include "party_and_match_sessions.h"
+#include "session_lobby.h"
+#include "session_local_users.h"
+#include "window_manager_events.h"
+#include "xbox_image_launch.h"
+#include "game_time_and_random.h"
+#include "sound_playback.h"
+#include "player_slots.h"
+#include "mission_objectives.h"
+#include "localized_string_tables.h"
+#include "unicode_strings.h"
+#include "online_tasks.h"
+#include "widget_buttons_and_text.h"
+#include "online_daily_message.h"
+#include "name_buffer.h"
+
 #pragma intrinsic(memcpy)
 #include "screen_widgets.h"
 #include "user_interface_lists.h"
@@ -15,28 +40,6 @@
 #include "dialog_screens.h"
 #include "settings_and_options_screens.h"
 #include "player_slot_sign_in.h"
-
-void game_variant_commit_changes();
-word player_slots_signed_in_mask(void);
-void profile_edit_end();
-
-c_ui_screen *__stdcall campaign_options_dialog_load(s_screen_parameters *request);
-c_ui_screen *__stdcall settings_screen_load(s_screen_parameters *request);
-c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *request);
-c_ui_screen *__stdcall clan_options_screen_load(s_screen_parameters *request);
-c_ui_screen *__stdcall friends_options_screen_load(s_screen_parameters *request);
-c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *request);
-c_ui_screen *__stdcall campaign_pause_screen_create(s_screen_parameters *request);
-c_ui_screen *__stdcall mp_controller_settings_screen_load(s_screen_parameters *request);
-c_ui_screen *__stdcall mp_player_settings_screen_load(s_screen_parameters *request);
-c_ui_screen *__stdcall squad_privacy_screen_load(s_screen_parameters *request);
-c_ui_screen *__stdcall handicap_settings_screen_load(s_screen_parameters *request);
-c_ui_screen *__stdcall mp_change_teams_screen_load(s_screen_parameters *request);
-c_ui_screen *__stdcall postgame_create_match_report(s_screen_parameters *request);
-c_ui_screen *__stdcall variant_editing_screen_load(s_screen_parameters *request);
-c_ui_screen *__stdcall profile_edit_screen_load_new(s_screen_parameters *request);
-c_ui_screen *__stdcall screen_load_none(s_screen_parameters *request);
-c_ui_screen *__stdcall signin_screen_load_xbox_live(s_screen_parameters *parameters);
 
 class c_settings_screen : public c_screen_with_menu
 {
@@ -325,21 +328,6 @@ struct s_game_variant_block
 	byte data[0x15cb8];
 };
 
-bool matchmaking_is_available(void);
-bool matchmaking_hopper_file_is_downloading(real *progress);
-long player_slot_get_last_playlist(long index);
-bool game_variant_block_read(long index, s_game_variant_block *block);
-void session_lobby_leave_both(bool close);
-bool __stdcall network_session_manager_host_session(long mode, const XNKID *kid, const XNKEY *key);
-void session_lobby_reset_settings(void);
-void session_lobby_initialize_game(long mode);
-bool network_session_interface_set_value49a4(long value);
-void window_manager_set_variant_index(long value);
-void session_lobby_set_hopper(long value);
-c_ui_screen *window_manager_open_channel_5_screen(short user_flags, long load);
-c_ui_screen *__stdcall playlist_listing_screen_load_matchmaking(s_screen_parameters *parameters);
-void xbox_launch_content_downloader(void);
-
 // Confirming the download exits the game and starts the content downloader.
 // @retail 0x230e98
 bool __stdcall xbox_live_menu_download_confirmed(long controller_index)
@@ -414,8 +402,6 @@ void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, lon
 		}
 	}
 }
-
-word player_slots_signed_in_mask(void);
 
 // All signed-in controllers can use the menu. The saved choice determines which row has focus.
 // @retail 0x231170
@@ -521,9 +507,6 @@ c_pause_game_list::c_pause_game_list(word user_flags) :
 	}
 	delegate_register(&item_handlers, &handler);
 }
-
-long game_time_is_paused(void);
-void sound_system_pause_or_resume(long value);
 
 // @retail 0x2320c4
 c_ui_screen *__stdcall campaign_pause_screen_create(s_screen_parameters *parameters)
@@ -773,9 +756,6 @@ c_profile_edit_menu_screen::c_profile_edit_menu_screen(long a, long b, word user
 	is_new_profile = false;
 }
 
-void player_slot_sign_in_profile(long controller_index, long profile_index);
-void window_manager_go_back(long channel, long index);
-
 /* B or Back ends editing. For a new profile, the controller that closes the editor switches
    to the profile if already signed in, or signs in with it otherwise. */
 // @retail 0x2b7abe
@@ -821,8 +801,6 @@ c_ui_screen *__stdcall screen_load_none(s_screen_parameters *request)
 {
 	return 0;
 }
-
-short player_slot_count_active(void);
 
 // The quit label changes when more than one player is active.
 // @retail 0x231f6c
@@ -888,11 +866,6 @@ struct s_objectives_scenario_view
 	byte unknown000[0x3bc];
 	long objectives_string_list_index;
 };
-
-long mission_objectives_state(long index);
-long mission_objectives_text_id(long item);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
-word *unicode_string_append(word *destination, const word *source, long maximum_count);
 
 /* The five objective slots share one 256-character buffer. Hidden objectives take no space.
    Each visible objective gets an empty box while active and a check mark when complete. */
@@ -1009,10 +982,6 @@ void c_handicap_settings_screen::v19()
 	c_ui_screen::v19();
 }
 
-bool online_is_logged_on();
-bool player_slot_is_guest(long index);
-void widget_text_set_subtitle(c_long_label_widget *widget, long subtitle_type);
-
 /* Both pause screens use subtitle 14 for non-guests while Xbox Live is connected. */
 // @retail 0x232928
 void c_pause_game_screen::v18(void *parameters)
@@ -1025,11 +994,6 @@ void c_pause_game_screen::v18(void *parameters)
 		widget_text_set_subtitle(text, 14);
 	}
 }
-
-struct s_name_buffer;
-bool message_of_the_day_available();
-bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output);
-void name_buffer_set(s_name_buffer *buffer, const wchar_t *name);
 
 // The menu waits for the message of the day to become available. It then caches the text for
 // the life of this screen, including an empty string if the read fails.

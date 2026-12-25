@@ -146,4 +146,29 @@ static inline s_surface_description *matchmaking_hopper_at(long index)
 	return result;
 }
 
+/* matchmaking_hopper_is_valid runs this check before the one for the hopper type. Every rating must be
+   able to match itself, and no rating can exceed 127. */
+bool __fastcall matchmaking_hopper_verify_common(s_matchmaking_hopper *hopper);
+
+/* The same limits of 1 to 16 players apply to types 1 and 2, regardless of party size. */
+byte __fastcall matchmaking_hopper_verify_players(s_matchmaking_hopper *hopper);
+
+/* Type 4 requires at least two players per team. Every permitted party must fit on one team, and the
+   permitted imbalance cannot exceed the difference between the team size limits. */
+byte __fastcall matchmaking_hopper_verify_teams_party_limits(s_matchmaking_hopper *hopper);
+
+/* Type 3 allows teams of one as long as all the teams together fit in the 16 player slots. */
+byte __fastcall matchmaking_hopper_verify_teams(s_matchmaking_hopper *hopper);
+
+/* Types 3 and 5 use the same team size check. They share one copy of this code in the original. */
+byte __fastcall matchmaking_hopper_verify_teams_party_of_team(s_matchmaking_hopper *hopper);
+
+void __fastcall matchmaking_hopper_build_player_start_delays(
+	long longest_delay, long minimum_count, long maximum_count, long *start_delays);
+
+/* The delay uses the average number of players per team rounded down. With two teams, six and seven
+   players therefore have the same delay if both counts are allowed. */
+void __fastcall matchmaking_hopper_build_team_start_delays(
+	long *start_delays, long team_count, long maximum_size, long minimum_size, long longest_delay);
+
 #endif

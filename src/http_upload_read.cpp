@@ -10,6 +10,8 @@
 #include <xtl.h>
 #include <stdlib.h>
 #include "network_socket.h"
+#include "http_upload_read.h"
+#include "http_connection.h"
 
 struct s_upload_file_ab
 {
@@ -17,8 +19,6 @@ struct s_upload_file_ab
     HANDLE handle;
     dword position;
 };
-
-void http_upload_build_headers(s_upload_ab *upload);
 
 // The file position counts only data bytes. A short read advances it by the bytes received
 // and reports an unexpected end of file.

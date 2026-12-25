@@ -7,11 +7,11 @@
 #include "physical_memory.h"
 #include <xtl.h>
 #include <d3d8.h>
+#include "texture_cache_bitmaps.h"
+#include "xbox_texture_cache_update.h"
+#include "timing_counters_and_fixups.h"
 
 extern s_physical_object *g_texture_cache_physical_memory;
-long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
-void texture_cache_update_frame(void);
-double timing_ticks_to_seconds(__int64 ticks);
 
 /* Reads the processor's time stamp counter. The instruction leaves the value where a function returns it. */
 static __forceinline __int64 time_stamp_counter_read(void)

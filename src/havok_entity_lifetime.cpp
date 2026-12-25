@@ -5,8 +5,7 @@
 #include "havok_entity_registry.h"
 #include "havok_bsp_surface_keys.h"
 #include "havok_entity_lifetime_events.h"
-
-bool __cdecl havok_object_is_cache_resident(long value);
+#include "havok_reference.h"
 
 class c_havok_entity_owned_reference
 {

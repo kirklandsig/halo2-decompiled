@@ -3,6 +3,7 @@
 // The sorting routines order endpoint slots, endpoints and boxes for the sweep.
 #include <xmmintrin.h>
 #include "havok_axis_sweep.h"
+#include "havok_sweep_origin_shift.h"
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 

@@ -2,6 +2,7 @@
 // The collision dispatcher uses this factory when the triangle comes before the capsule.
 // The agent keeps the triangle's edge and area measurements for later contact tests.
 #include "havok_capsule_triangle.h"
+#include "havok_triangle_capsule_creation.h"
 
 // The agent can track three contacts using IDs from the pair's contact manager.
 // @retail 0x2f43b0

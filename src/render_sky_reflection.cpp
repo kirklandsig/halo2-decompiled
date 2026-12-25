@@ -8,17 +8,12 @@
 #include "reset_storage.h"
 #include <xtl.h>
 #include <string.h>
-
-struct s_render_reset_state;
-extern long g_render_main_target_index;
-extern byte g_render_shader_state_dirty;
-
-void shader_state_reset(s_render_reset_state *state);
-void surface_select_with_viewport(short index, short element, bool use_depth);
-void render_target_clear_full_screen(void);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-void render_view_set_constants(bool scaled, byte const *camera, real const *projection, long mode);
-void sky_model_render(void);
+#include "render_sky_reflection.h"
+#include "selected_source_pass.h"
+#include "render_device.h"
+#include "render_filters_and_visibility.h"
+#include "matrix4x3.h"
+#include "render_lights_shadows_sky.h"
 
 /* The projection block of the frame, which starts with the view transform and its inverse. */
 struct s_reflection_projection

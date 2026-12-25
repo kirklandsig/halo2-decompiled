@@ -53,4 +53,12 @@ struct s_component_impact_view
 	byte unknown0e[0xa0 - 0xe];
 };
 
+struct s_havok_component;
+
+/* Adds an impact to the component's list, which is made with the first one. Nothing here checks for room
+   in the list: havok_component_impact_make_room must have been called before. */
+void __fastcall havok_component_impact_add(s_havok_component *component, long impact_index);
+
+void __fastcall vehicle_release_contact_impacts(long const *object_index, long type, bool preserve);
+
 #endif

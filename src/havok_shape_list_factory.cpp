@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // The shape list factory builds a collision shape from a description of its children and filters.
 #include "physics_shape_list.h"
+#include "havok_shape_list_factory.h"
 
 // The caller receives a pointer to the reference header at the start of the new list.
 // @retail 0x2fde40

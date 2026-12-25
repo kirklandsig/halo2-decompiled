@@ -5,10 +5,8 @@
 #include "havok_components.h"
 #include "object_queries.h"
 #include <math.h>
-
-class c_material_shape;
-void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
-	real *friction, real *restitution, short *material);
+#include "havok_material_pair.h"
+#include "havok_contact_properties.h"
 
 struct s_havok_material_body
 {

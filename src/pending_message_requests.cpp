@@ -9,8 +9,12 @@
 #include "physical_memory.h"
 #include <xtl.h>
 #include <d3d8.h>
-
-bool online_task_transfer_get_fraction_done(long index, real *result);
+#include "pending_message_requests.h"
+#include "online_task_results.h"
+#include "pending_message_queue.h"
+#include "texture_cache_bitmaps.h"
+#include "xbox_texture_cache_update.h"
+#include "timing_counters_and_fixups.h"
 
 // Computes the checksum of a downloaded file: all of it but the first four bytes, which hold the checksum.
 // @retail 0x812a0
@@ -252,9 +256,6 @@ retry:
 	}
 }
 
-void __stdcall pending_message_finish(long index, long result);
-void texture_cache_take_back_block(long memory);
-
 // Called when the borrowed memory of a request is taken back: cancels its message and forgets the memory.
 // @retail 0x812d0
 void __stdcall pending_message_request_release_memory(void *allocation, s_pending_message_header *header)
@@ -270,9 +271,6 @@ void __stdcall pending_message_request_release_memory(void *allocation, s_pendin
 }
 
 extern s_physical_object *g_texture_cache_physical_memory;
-long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
-void texture_cache_update_frame(void);
-double timing_ticks_to_seconds(__int64 ticks);
 
 static inline __int64 pending_read_ticks(void)
 {

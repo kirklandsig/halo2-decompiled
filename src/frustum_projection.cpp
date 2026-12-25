@@ -19,10 +19,18 @@
 
 #include "text_drawing_buffer.h"
 #include "vector_products.h"
+#include "frustum_projection.h"
+#include "new_hud_player_icon.h"
+#include "box3f_points_and_edges.h"
+#include "matrix_products.h"
+#include "render_light_setup.h"
+#include "collision_queries.h"
+#include "object_transforms.h"
+#include "polygon2d_geometry.h"
+#include "shader_external_vector.h"
+#include "render_device.h"
 
 struct s_bitmap_quad_bounds { short top, left, bottom, right; };
-void new_hud_draw_player_icon(s_bitmap_quad_bounds const *bounds, long tag_index, long first, long second,
-	long text_index, real alpha);
 
 // Draws one of two bitmaps from the globals in an icon widget of a score row, at the widget's opacity. The
 // first character of the text, 0 or 1, chooses the bitmap, and any other draws nothing. The four bytes ahead
@@ -388,11 +396,6 @@ struct s_frustum_camera_view
 	real depth;
 };
 
-struct box3f;
-box3f *box3f_include_points(box3f *rectangle, long count, point3f const points[]);
-int __stdcall matrix4x3_apply_to_point_array(transform4x3f const *matrix, long count, point3f const *source, point3f *destination);
-real vector3f_normalize_get_length(vector3f *vector);
-
 bool g_frustum_plane_error_warn_once = true;
 
 /* All three plane transforms use the same formula. The order of additions for the top and bottom planes
@@ -583,11 +586,6 @@ PRIVATE inline real ray_get_plane_distance(point3f const *origin, vector3f const
 		distance = 0.0f;
 	return distance;
 }
-
-bool view_clip_and_project_segments(s_view *view, real margin, const point3f *points, long point_count, point3f *projected_points, short *projected_count, s_bounds3d *bounds, bool use_plane0, bool use_plane1);
-void plane_flip(plane3f const *plane, plane3f *out);
-void vector3f_negate(vector3f const *vector, vector3f *result);
-long polygon2d_build_xy_hull(long count, point3f const *points, point2f *hull);
 
 // Projects eight pyramid edges, or twelve edges from the portal plane to the far corners for a portal.
 // At least two segments must survive clipping and their projected bounds must overlap or touch the clip
@@ -793,12 +791,9 @@ bool view_clip_and_project_segments(s_view *view, real margin, const point3f *po
 /* The colors of the connection widget: black behind the bars, and the bars red for a poor, yellow for a fair
    and green for a good connection. */
 struct s_default_color_view;
-extern s_default_color_view *g_color_argb_black;
 color4f *g_color_argb_red = (color4f *)&g_color_opaque_red;
 color4f *g_color_argb_green = (color4f *)&g_color_opaque_green;
 color4f *g_color_argb_yellow = (color4f *)&g_color_opaque_yellow;
-
-void solid_rectangle_draw(s_short_rectangle const *rectangle, color4f const *color);
 
 /* Draws the quality of a player's connection as 1 to 6 bars on a black field. The first character of the
    widget's text is the number of bars: from 4 on they are green, 2 and 3 are yellow and 1 is red. */

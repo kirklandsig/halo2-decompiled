@@ -6,6 +6,7 @@
 #include "engine_peer.h"
 #include "multiplayer_mode_classes.h"
 #include "map_marker_lists.h"
+#include "player_queries.h"
 
 /* A player of g_player_records, as the markers read it. */
 struct s_hud_marker_player_view
@@ -24,8 +25,6 @@ struct s_hud_marker_player_iterator
 	long player_index;
 	long current_slot;
 };
-
-bool player_iterator_next(long *iterator);
 
 /* Asks the engine whether two teams are enemies; without an engine none are. */
 PRIVATE __forceinline bool hud_marker_team_is_enemy(short first_team, short second_team)

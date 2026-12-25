@@ -9,7 +9,14 @@
 #include "slot_handler.h"
 #include "scenario_flocks.h"
 #include "data_iterator.h"
-static __forceinline long real_to_long(real value);
+#include "x87_round.h"
+#include "ai.h"
+#include "structure_point_cluster.h"
+#include "record_pool.h"
+#include "simulation_entity_create.h"
+#include "object_deletion.h"
+#include "trigger_volumes.h"
+#include "render_light_setup.h"
 
 /* Each flock in g_ai_flock_pool stores its scenario definition index at offset 2. */
 struct s_flock
@@ -53,10 +60,6 @@ struct s_scenario_flocks_view
 	long flock_count;
 	s_scenario_flock *flocks;
 };
-
-extern s_record_pool *g_ai_flock_pool;
-
-short __stdcall structure_find_cluster_above_point(s_match_globals *structure, point3f const *point);
 
 /* A new flock starts empty with spawning enabled. */
 // @retail 0x293070
@@ -120,8 +123,6 @@ bool flock_remove_member(long flock_index, long object_index)
 	return result;
 }
 
-point3f *object_get_world_position(long object_index, point3f *result);
-
 // Removes a dead member and marks its position for avoidance if no other disturbance is active.
 // @retail 0x295210
 void flock_on_member_death(long object_index)
@@ -174,8 +175,6 @@ s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator)
 	}
 	return result;
 }
-
-void __stdcall object_request_deletion(long object_index);
 
 /* Clear each member's link to the flock before requesting deletion of its object. */
 // @retail 0x2937a0
@@ -248,8 +247,6 @@ struct s_scenario_flock_volumes_view
 	s_scenario_flock *flocks;
 };
 
-bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix);
-
 /* Test the point in volume coordinates, allowing a margin of radius beyond each face. */
 // @retail 0x295490
 bool flock_point_is_in_volume(long flock_index, point3f const *point, real radius)
@@ -301,8 +298,6 @@ inline void flock_move_point(point3f *point, vector3f const *axis, real distance
 	point->y += axis->j * distance;
 	point->z += axis->k * distance;
 }
-
-real vector3f_normalize_get_length(vector3f *vector);
 
 /* Steer away from nearby faces. Bit 0 also clamps the point to the volume along the tested axes. */
 // @retail 0x293d30

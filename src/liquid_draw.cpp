@@ -16,6 +16,20 @@
 #include <string.h>
 #include <math.h>
 
+#include "liquid_draw.h"
+#include "tag_function.h"
+#include "fullscreen_passes.h"
+#include "render_device.h"
+#include "render_light_setup.h"
+#include "render_filters_and_visibility.h"
+#include "liquids.h"
+#include "collision_queries.h"
+#include "material_impact_response.h"
+#include "vector3d_compression.h"
+#include "sound_play_requests.h"
+#include "color_conversion.h"
+#include "color_packing.h"
+
 /* Each arc keeps 80 bytes of noise state. The two time offsets drive cone rotation
    and strip opacity, respectively. */
 struct s_random_draw
@@ -148,8 +162,6 @@ struct s_noise_point
 	dword flags;
 };
 
-real tag_function_evaluate_fraction(void const *function, real input, real range);
-
 /* liquid_queue_draw stores opacity as a byte from 0 to 255. The type flag selects
    reduced detail for a first-person weapon. */
 struct s_liquid_draw_payload
@@ -237,29 +249,7 @@ typedef char assert_liquid_collision_size[(sizeof(s_liquid_collision) == 0x5c) ?
 struct s_render_reset_state;
 struct s_collision_test_result;
 struct s_tag_data;
-struct s_sprite_strip_point;
-extern byte g_sprite_render_state_dirty;
-extern byte g_render_shader_state_dirty;
 extern short g_surface_material_none;
-real vector3f_normalize_get_length(vector3f *v);
-void shader_state_reset(s_render_reset_state *state);
-byte *liquid_get_arc_noise(long index, long element_index);
-long liquid_get_object(long index);
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
-void material_effects_select_tags(long tag_index, bool ignore_distance, point3f const *point, c_surface_material_index element_index,
-	c_surface_material_index entry_element_index, long index, long variant, long *first_value04, long *second_value04,
-	long *first_value, long *second_value, long *first_value0c, long *second_value0c);
-dword vector3d_compress(vector3f const *vector);
-long sound_play_at_position(s_sound_position const *position, real scale, long tag_index);
-real tag_function_evaluate(s_tag_data const *function, real input, real range);
-dword tag_function_get_packed_color(s_tag_data const *function, real input);
-void tag_function_get_color(s_tag_data const *function, real input, color3f *color);
-color3f *unpack_color3f(dword pixel, color3f *color);
-dword __cdecl pack_color4f(const color4f *color);
-bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, long count, long bitmap,
-	real cosine, real sine, bool segments, bool perspective, bool filtered);
-void device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
 long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 	const s_noise_draw_definition *definition, const s_random_draw *draw,
 	const s_noise_basis *basis, real amplitude, s_noise_point *points);

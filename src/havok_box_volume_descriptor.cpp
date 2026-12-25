@@ -3,10 +3,9 @@
 #include "descriptor_callbacks.h"
 #include <stddef.h>
 #include "havok_bounds_volume.h"
+#include "havok_world_object_dispatch.h"
 
 extern descriptor_callback const g_havok_box_volume_callback_table[6];
-struct s_havok_volume_class;
-extern s_havok_volume_class g_havok_query_volume_type;
 
 // Type number 12 identifies each corner as a vector.
 static s_havok_type_member const bounds_members[] = {

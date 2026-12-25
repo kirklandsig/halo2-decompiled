@@ -2,6 +2,7 @@
 // The default sweep settings start without a wrapped target. The speed threshold is 20
 // and the speed reduction is 5.
 #include <new>
+#include "havok_sweep_settings_defaults.h"
 
 struct s_havok_shape_description
 {

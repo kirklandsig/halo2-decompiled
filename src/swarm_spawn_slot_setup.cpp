@@ -8,6 +8,13 @@
 #include "vector_magnitudes.h"
 #include "squads.h"
 #include "slot_handler.h"
+#include "swarm_spawn_slot_setup.h"
+#include "swarm.h"
+#include "ai_object_iterators.h"
+#include "swarm_spawn_transform.h"
+#include "actor_lifecycle.h"
+#include "actor_state_and_controls.h"
+#include "swarm_spawn_velocity.h"
 
 struct s_actor_position_state;
 struct s_squad_starting_location;
@@ -77,13 +84,6 @@ struct s_swarm_spawn_actor
 };
 
 struct s_swarm_spawn_slot;
-extern s_swarm_spawn_slot *g_swarm_spawn_slots;
-extern s_record_pool *g_swarms;
-
-bool swarm_build_spawn_placement(long source_object_index, short node_index, transform4x3f const *matrix, s_actor_position_state *placement);
-long __stdcall actor_create_from_placement(long character_index, long squad_index, s_squad_starting_location const *placement, bool substitute);
-bool actor_change_activation(long actor_index, bool active);
-void swarm_launch_spawned_creature(short slot_index, long object_index);
 
 static __forceinline s_swarm_spawn_actor *slot_actor_get(long actor_index)
 {

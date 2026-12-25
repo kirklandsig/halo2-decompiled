@@ -3,6 +3,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "game_engine_standing_text.h"
+#include "localized_string_tables.h"
 
 /* The part of the multiplayer globals tag that names the list of strings. */
 struct s_engine_label_list
@@ -16,8 +18,6 @@ struct s_engine_label_globals
 	long count;
 	s_engine_label_list *data;
 };
-
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
 // Gets the localized text for a place: index 0 is the first place and 15 the sixteenth. For any other index
 // it looks up the string handle 0. Without the tag or its string list, the buffer stays as it is.

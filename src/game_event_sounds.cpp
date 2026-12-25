@@ -7,6 +7,8 @@
 #include <string.h>
 #include "globals.h"
 #include "slot_handler.h"
+#include "game_event_sounds.h"
+#include "sound_play_requests.h"
 
 /* A sound in the queue: id is the sound's tag index, playback_index the sound while it plays and value the
    delay in ticks that is left. */
@@ -48,12 +50,8 @@ struct s_hash_key
 	dword effect_team;
 };
 
-void __stdcall game_event_sound_on_stop(long a, long b, long c);
-
 s_recent_globals g_game_event_sounds;
 
-struct s_event;
-long sound_play_nonspatial(real scale, long tag_index);
 void game_event_sound_enqueue(long id, short value);
 s_hash_entry *game_event_sound_get_history(s_hash_key *key);
 
@@ -168,8 +166,6 @@ s_hash_entry *game_event_sound_get_history(s_hash_key *key)
 	}
 	return &g_game_event_sounds.hashes[best];
 }
-
-long sound_play_queued_event(real scale, long tag_index);
 
 /* Only the first entry counts down. Playback starts when the delay drops from zero to NONE.
    A later tick removes the entry once playback stops or if the sound could not start. */

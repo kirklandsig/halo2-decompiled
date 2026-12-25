@@ -7,14 +7,12 @@
 #include "globals.h"
 #include "havok_components.h"
 #include "animation_state.h"
+#include "animation_movement_input.h"
+#include "http_connection.h"
+#include "animation_playback_sampling.h"
+#include "animation_frame_motion.h"
 
 struct s_anim_data;
-struct s_index_pair;
-extern bool g_animation_movement_blend_enabled;
-bool animation_channel_has_animation(s_index_pair const *pair);
-void c_animation_channel_data_get(c_animation_channel const *channel, s_animation_data *data);
-void animation_compute_average_movement(s_anim_data *data, vector3f *movement, real *turn);
-bool __stdcall animation_blend_by_speed(s_animation_state *state, long object_index, vector3f const *velocity);
 
 // For multiple frames, the average uses one fewer interval than the frame count for movement
 // and the full frame count for turn.

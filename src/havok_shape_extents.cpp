@@ -3,6 +3,7 @@
 // Each shape kind supplies its own estimate of the distance from the origin to its outer edge.
 
 #include "havok_shape_extents.h"
+#include "character_physics_walking.h"
 
 struct s_extent_bounds
 {
@@ -202,7 +203,6 @@ done:
 
 #include "real_math_types.h"
 #include <float.h>
-extern transform4x3f *g_real_math_identity_matrix4x3;
 
 PRIVATE __forceinline void extent_vector_set(__m128 *out, real x, real y, real z)
 {

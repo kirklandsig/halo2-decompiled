@@ -4,6 +4,7 @@
 // others.
 #include "havok_dispatcher_views.h"
 #include "havok_agent_table.h"
+#include "havok_shape_type_names.h"
 
 static inline void havok_contact_factory_replace_reference(c_havok_referenced_object *&slot, c_havok_referenced_object *object)
 {
@@ -29,8 +30,6 @@ void c_havok_contact_factory_table::set_all(c_havok_referenced_object *object, l
 
 #include "havok_agent_table.h"
 #include "havok_string_operations.h"
-
-char const *__cdecl havok_shape_type_get_name(long type);
 
 // Installs handlers for dependent types first, then for this pair. Each substitution and each wildcard
 // (-1 for types 1 through 31) adds one level. Records retain the originally registered types.

@@ -6,6 +6,9 @@
 #include <math.h>
 #include "effects.h"
 #include "normalize3d.h"
+#include "particle_spawn_parameters.h"
+#include "game_time_and_random.h"
+#include "record_pool.h"
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
@@ -62,7 +65,6 @@ PRIVATE inline void particle_scale_position(real scale, vector3f const *directio
 	point->z = direction->k * scale;
 }
 
-vector3f *random_unit_vector(dword *seed, vector3f *result);
 point2f const *g_real_math_origin2d = (point2f const *)g_real_math_zero_components;
 
 PRIVATE __forceinline void particle_random_fraction(dword *seed, real &result)

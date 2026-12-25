@@ -11,10 +11,19 @@
 #include "local_cameras.h"
 #include <math.h>
 
-long sound_impulse_slot_acquire(long tag_index);
-real sound_permutation_reference_duration(long definition_index, s_sound_permutation_reference const *reference);
-void object_dispatch_sound_started(long object_index, long tag_index, long sound_index);
-extern s_sound_source_callbacks const g_sound_source_impulse_callback_table;
+#include "sound_play_requests.h"
+#include "object_looping_sound_playback.h"
+#include "sound_permutations.h"
+#include "object_dispatch.h"
+#include "sound_source_callbacks.h"
+#include "vector3d_compression.h"
+#include "sound_class_definitions.h"
+#include "sound_playback_lookup.h"
+#include "looping_sound_tag_control.h"
+#include "game_event_sounds.h"
+#include "camera_modes.h"
+#include "sound_definition_bounds.h"
+#include "render_light_setup.h"
 
 struct s_sound_tag_flags
 {
@@ -73,11 +82,6 @@ bool sound_source_is_weapon_linked(long tag_index, long object_index)
 	}
 	return result;
 }
-
-dword vector3d_compress(vector3f const *vector);
-struct s_sound_label_play;
-long sound_play_node_with_label(s_sound_label_play const *play, long object_index, short value, point3f const *position, vector3f const *direction);
-long sound_play_relative_to_camera(s_sound_position const *position, long object_index, long tag_index, real scale);
 
 // Sets the marker's node (NONE selects the first), node-relative position and direction.
 // Only a weapon with a linked sound and a holder supplies a holder_index. Otherwise it is NONE.
@@ -149,9 +153,6 @@ struct s_sound_play_tag
 };
 
 struct s_unknown_5c;
-s_unknown_5c *sound_class_by_index(short index);
-long sound_platform_playback_from_label(long label);
-void sound_adjust_local_player_spatialization(long object_index, char *audible, long *local_player_index);
 
 // Starts a sound and returns its index or NONE. A complete variant selects a pitch range and permutation.
 // Classes with both shares_object_voice and extends_ambience_timers can extend latest_sound_end_time
@@ -295,7 +296,6 @@ long sound_play_nonspatial(real scale, long tag_index)
 	return sound_play_request(&request, requested_tag_index);
 }
 
-void __stdcall game_event_sound_on_stop(long a, long b, long c);
 extern s_sound_source_callbacks const g_sound_source_event_callback_table = { NULL, NULL, NULL, NULL, game_event_sound_on_stop, NULL, NULL, NULL };
 
 // Plays a sound of the game event queue. When it stops, game_event_sound_on_stop lets the next one start.
@@ -372,10 +372,6 @@ long sound_play_from_object(long object_index, long tag_index, long audible, s_s
 	}
 	return NONE;
 }
-
-void sound_marker_initialize(short value, point3f const *position, vector3f const *direction, long tag_index, long object_index, s_sound_source_description *description);
-extern point3f *g_real_math_origin3d;
-extern s_sound_source_callbacks const g_sound_source_directional_callback_table;
 
 /* The gains of the left and right channel for a sound in front of, beside and behind the camera. */
 struct s_sound_globals_side_view
@@ -469,9 +465,6 @@ long sound_play_relative_to_camera(s_sound_position const *position, long object
 	return sound_play_from_object(object_index, tag_index, 0, (s_sound_marker *)&description, &g_sound_source_directional_callback_table, scale, NONE, NULL);
 }
 
-extern s_sound_source_callbacks const g_sound_source_object_callback_table;
-extern s_sound_source_callbacks const g_sound_source_weapon_callback_table;
-
 // Plays a sound that follows a node of an object. value is the node, where NONE means the first, and
 // position and direction are relative to it.
 // @retail 0x189060
@@ -546,11 +539,6 @@ long sound_play_at_marker_position(long object_index, s_sound_label_play const *
 	object_get_root_location(object_index, &position.location);
 	return sound_play_relative_to_camera(&position, object_index, play->tag_index, play->scale);
 }
-
-long camera_get_view_type(long local_player_index);
-real sound_definition_get_audible_radius(long definition_index);
-real vector3f_normalize_get_length(vector3f *vector);
-long sound_play_at_position(s_sound_position const *position, real scale, long tag_index);
 
 // Written this way to match the original's code.
 #pragma inline_depth(0)

@@ -56,4 +56,10 @@ bool unit_is_seat_compatible(long unit_index, long object_index, short seat_inde
 /* Returns the seated unit's index or NONE if the seat is empty. */
 long unit_seat_find_seated_child(long unit_index, short seat_index);
 
+/* Flag 0 of a unit tells that it is active (see unit_set_active). */
+bool __fastcall unit_is_active(long unit_index);
+
+/* Death forces flags 0 and 1 off even if the unit has an actor, an actor slot or a player. */
+void __stdcall unit_set_active(long unit_index, bool active);
+
 #endif

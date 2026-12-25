@@ -739,6 +739,11 @@ then
 		0 | 1)
 			started=1
 			passed "The game's program starts here."
+			# (the lines of the settings file it has no use for, as it says them; they may name folders)
+			unusable=$(printf '%s\n' "$words" | awk '/^port runtime: settings: .*, line [0-9]+: / { n++ }
+				/^port runtime: settings: [0-9]+ more lines / { n += $4 } END { print n + 0 }')
+			[ "$unusable" = 0 ] ||
+				to_know "The settings file, settings.txt, has lines that the game cannot use ($unusable of them): its own values count there. The game's log, log.txt, says of each what is wrong with it."
 			if [ -z "$data" ]
 			then
 				:

@@ -11,6 +11,8 @@
 #include "x87_round.h"
 #include <math.h>
 #include <string.h>
+#include "bitstream_reading_and_writing.h"
+#include "render_light_setup.h"
 
 // Tells whether the stream went past the end of its data or met an error.
 // @retail 0x1946f0

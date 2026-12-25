@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "impacts.h"
+#include "physics_model_blocks.h"
 
 // Gets the tag block of the constraints of one kind and the size of its elements. key->type is the kind: 0
 // hinge, 1 limited hinge, 2 ragdoll joint, 3 spring, 4 ball and socket, 5 prismatic joint.

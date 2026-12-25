@@ -4,10 +4,26 @@
    that an object or a player goes away, and the garbage list. */
 
 #include "object_tag_definitions.h"
+#include "unit_record.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_iterator.h"
 #include "object_tag_definitions.h"
+
+#include "object_base_type.h"
+#include "local_time.h"
+#include "holidays.h"
+#include "object_dispatch_sse.h"
+#include "object_queries.h"
+#include "object_baked_lighting.h"
+#include "dynamic_lights.h"
+#include "game_engine_shared_rules.h"
+#include "object_attachment.h"
+#include "game_engine_defaults.h"
+#include "color_conversion.h"
+#include "color_interpolation.h"
+#include "object_render_cache.h"
+#include "object_function_lookup.h"
 
 /* The parts of an object that this file uses. next_index links the garbage list; next_time is the game time
    in ticks from which the object may be deleted. In export_flags, bits 0 to 2 each switch one emblem value,
@@ -111,9 +127,6 @@ struct s_local_time
 	long second;
 };
 
-void local_time_get(s_local_time *time);
-long holiday_get_today();
-
 // Returns 1 before the first loud shot and on the tick of a shot. For the next second the formula
 // gives a negative value that object_query_function_value clamps to zero. After one second the first
 // test returns zero, so the branch for more than 20 seconds is unreachable.
@@ -193,11 +206,6 @@ real holiday_get_function_value()
 	}
 	return result;
 }
-
-void object_dispatch_attach_simulation_entity(long object_index);
-void object_dispatch_detach_simulation_entity(long object_index);
-void object_dispatch_object_removed(long object_index, long a);
-void object_dispatch_player_removed(long object_index, long a);
 
 // Returns the object that has a scenario object name at present, or NONE. There are at most 640 names.
 // @retail 0xbb760
@@ -327,18 +335,13 @@ void object_list_update(long object_index, bool add, long delta)
 #include "real_math_types.h"
 #include <math.h>
 
-transform4x3f *object_node_transform(long object_index, short node_index);
-real angle_subtract_wrapped(real a, real b);
-real light_switch_get_fraction();
-real game_engine_get_maximum_shield(long player_index, long type);
-
 // Gives the function values every object has: vitality, heading, variant, clock, emblem and script values.
 // `id` is the string id of the value's name; the result is false for a name that is not known here. The value
 // is limited to 0 to 1. It is active when it is above 0; emblem values are active whenever they are given.
 // @retail 0xbcc20
 bool __stdcall object_query_function_value(long object_index, long id, real *out, bool *active)
 {
-    byte *object = (byte *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+    s_unit_record *object = (s_unit_record *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
     bool forced_active = false;
     bool result = true;
     real value = 0.0f;
@@ -355,7 +358,7 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
             if (fabs(matrix->forward.k) < 0.995f)
             {
                 real angle = (real)atan2(matrix->forward.i, matrix->forward.j);
-                value = angle_subtract_wrapped(angle, *(real *)((byte *)g_scenario + 0x1c)) * 0.15915493667125702f + 0.5f;
+                value = angle_subtract_wrapped(angle, g_scenario->north_angle) * 0.15915493667125702f + 0.5f;
             }
             else
                 value = 1.0f;
@@ -364,11 +367,11 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
     /* The one-based variant number is divided by the variant count. No variant gives zero. */
     case 0x0700055d:
         {
-            byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
-            byte *model = g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes;
+            s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+            byte *model = g_tag_instances[definition->model_tag_index & 0xffff].bytes;
             if (*(long *)(model + 0x50) > 0)
             {
-                long variant = *(char *)(object + 0xb1) + 1;
+                long variant = object->variant_index + 1;
                 variant = variant < 0 ? 0 : variant > *(long *)(model + 0x50) ? *(long *)(model + 0x50) : variant;
                 value = (real)variant / *(long *)(model + 0x50);
             }
@@ -380,23 +383,23 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
     case 0x0a0006b9: value = 1.0f; break;
     case 0x0c0006b7: value = clock_minute_get_function_value(); break;
     case 0x0c0006b8: value = clock_second_get_function_value(); break;
-    case 0x0d000558: value = *(real *)(object + 0xec); break; /* body vitality */
-    case 0x0f000559: value = *(real *)(object + 0xf0); break; /* shield vitality */
+    case 0x0d000558: value = object->body_vitality; break; /* body vitality */
+    case 0x0f000559: value = object->shield_vitality; break; /* shield vitality */
     /* a random fraction that stays the same for the object */
     case 0x0f0005aa: value = (((dword)object_index * 0x19660d + 0x3c6ef35f) >> 16) * 0.000015259021893143654f; break;
     /* 1 while the shield is empty, except for a multiplayer unit whose player may have no shield at all */
     case 0x0f0005ac:
-        if ((g_current_game_options->state != 2 || !((1 << object[0xaa]) & 3) || *(long *)(object + 0x13c) == NONE ||
-            game_engine_get_maximum_shield(*(long *)(object + 0x13c), 2) > 0.0f) && *(real *)(object + 0xf0) == 0.0f)
+        if ((g_current_game_options->state != 2 || !((1 << object->object_type) & 3) || object->controlling_player == NONE ||
+            game_engine_get_maximum_shield(object->controlling_player, 2) > 0.0f) && object->shield_vitality == 0.0f)
             value = 1.0f;
         else
             value = 0.0f;
         break;
     case 0x100006b4: value = 1.0f; break;
-    case 0x13000556: value = *(real *)(object + 0xf8); break; /* recent body damage */
+    case 0x13000556: value = object->recent_body_damage; break; /* recent body damage */
     case 0x130006bb: value = light_switch_get_fraction(); break;
-    case 0x15000557: value = *(real *)(object + 0xf4); break; /* recent shield damage */
-    case 0x1800055a: value = *(real *)(object + 0xf0) - 1.0f; break; /* shield above its normal full value */
+    case 0x15000557: value = object->recent_shield_damage; break; /* recent shield damage */
+    case 0x1800055a: value = object->shield_vitality - 1.0f; break; /* shield above its normal full value */
     /* the four values that scripts set for all objects */
     case 0x1a00071a: value = *(real *)((byte *)g_object_globals + 0x70); break;
     case 0x1a00071b: value = *(real *)((byte *)g_object_globals + 0x74); break;
@@ -434,11 +437,6 @@ struct s_object_base_type_definition
     byte unknown8c[0xc8 - 0x8c];
 };
 
-void __stdcall object_create_variant_objects(long index);
-void __stdcall callback_ignore_argument(dword value);
-
-extern s_object_base_type_definition g_object_type_base;
-
 s_object_base_type_definition g_object_type_base =
 {
     "object",
@@ -474,10 +472,6 @@ struct s_colour_choices_ab
     long function_count;
     struct s_colour_function_ab *functions;
 };
-hsv3f *red_green_blue_to_hue(color3f const *rgb, hsv3f *hsv);
-color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, dword flags, real t);
-color3f *hue_to_red_green_blue(hsv3f const *hsv, color3f *rgb);
-void object_render_state_update_colors(long object_index, bool force);
 
 // Takes the tints selected by color_mask from colors. For the others, position and tint index
 // determine a weighted choice among ranges allowed by the model variant and a blend within that range.
@@ -485,10 +479,10 @@ void object_render_state_update_colors(long object_index, bool force);
 // @retail 0xbe240
 void __stdcall object_choose_tint_colors(long object_index, dword color_mask, color3f const *colors)
 {
-    byte *object = (byte *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-    s_object_definition const *definition = (s_object_definition const *)g_tag_instances[*(long *)object & 0xffff].bytes;
-    color3f *output = (color3f *)(object + *(short *)(object + 0x126));
-    long count = (long)((dword)(long)*(short *)(object + 0x124) / 12) / 2;
+    s_object_common_datum *object = (s_object_common_datum *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+    s_object_definition const *definition = (s_object_definition const *)g_tag_instances[object->definition_index & 0xffff].bytes;
+    color3f *output = (color3f *)((byte *)object + object->change_colors_offset);
+    long count = (long)((dword)(long)object->change_colors_size / 12) / 2;
     for (long i = 0; count > i; ++i)
     {
         s_colour_choices_ab const *entry = &((s_colour_choices_ab const *)definition->tint_sets.address)[i];
@@ -505,11 +499,11 @@ void __stdcall object_choose_tint_colors(long object_index, dword color_mask, co
                 long variant = 0;
                 real weight = 0.0f;
                 real index = (real)i;
-                real seed = (real)fabs((*(real *)(object + 0x6c) * 744.1241455078125f + *(real *)(object + 0x64) * 315.89312744140625f + index * 431.1289367675781f) + *(real *)(object + 0x68) * 587.1294555664062f);
+                real seed = (real)fabs((object->position.z * 744.1241455078125f + object->position.x * 315.89312744140625f + index * 431.1289367675781f) + object->position.y * 587.1294555664062f);
                 real selection = (real)fmod(seed, 1.0f);
-                seed = (real)fabs(index * 0.7121099829673767f + *(real *)(object + 0x68));
+                seed = (real)fabs(index * 0.7121099829673767f + object->position.y);
                 real blend = (real)fmod(seed, 1.0f);
-                char variant_index = *(char *)(object + 0xb1);
+                char variant_index = object->variant_index;
 
                 if (variant_index != NONE && definition->model_tag_index != NONE)
                 {
@@ -560,8 +554,6 @@ void __stdcall object_choose_tint_colors(long object_index, dword color_mask, co
     object_render_state_update_colors(object_index, true);
 }
 
-bool __stdcall object_find_named_value(long object_index, long name, real *value);
-
 // Returns the value of an object's named function, or 0 when the function is off.
 // @retail 0xbe8b0
 real __stdcall object_get_function_value_or_zero(long object_index, long name)
@@ -577,15 +569,15 @@ real __stdcall object_get_function_value_or_zero(long object_index, long name)
 // @retail 0xbe6d0
 real object_attachment_get_scale(long object_index, long attachment_index)
 {
-    byte *object = (byte *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-    byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
-    byte *attachment = *(byte **)(definition + 0x98) + attachment_index * 24;
+    s_object_common_datum *object = (s_object_common_datum *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+    s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+    byte *attachment = (byte *)definition->attachments.address + attachment_index * 24;
     real value = 1.0f;
     long name = *(long *)(attachment + 0x10);
     if (name)
         object_find_named_value(object_index, name, &value);
-    if ((bool)(((dword)*(word *)(definition + 2) >> 9) & 1))
-        return *(real *)(object + 0xa0) * value;
+    if ((bool)(((dword)definition->flags >> 9) & 1))
+        return object->scale * value;
     return value;
 }
 
@@ -600,21 +592,20 @@ struct s_colour_function_ab
     long scale_name;
     long blend_name;
 };
-color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, dword flags, real t);
 
 // For each tint, the last blend replaces the base color, then all scale factors multiply the result.
 // Returns true if at least one tint was evaluated, even if its color stayed the same.
 // @retail 0xbe8e0
 bool __stdcall object_update_tint_colors(long object_index)
 {
-    byte *object = (byte *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+    s_object_common_datum *object = (s_object_common_datum *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
     s_object_definition const *definition =
-        (s_object_definition const *)g_tag_instances[*(long *)object & 0xffff].bytes;
+        (s_object_definition const *)g_tag_instances[object->definition_index & 0xffff].bytes;
     bool result = false;
     if (definition->runtime_flags & 1)
     {
-        color3f *base = (color3f *)(object + *(short *)(object + 0x126));
-        long count = (long)((dword)(long)*(short *)(object + 0x124) / 12) / 2;
+        color3f *base = (color3f *)((byte *)object + object->change_colors_offset);
+        long count = (long)((dword)(long)object->change_colors_size / 12) / 2;
         for (long i = 0; i < count; i++)
         {
             s_colour_choices_ab *entry = &((s_colour_choices_ab *)definition->tint_sets.address)[i];

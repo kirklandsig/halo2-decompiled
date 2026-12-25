@@ -97,4 +97,11 @@ public:
 void __stdcall c_animation_channel_advance(c_animation_channel *channel, real frame, s_animation_state *state,
 	animation_event_callback callback, long user);
 
+void __fastcall c_animation_channel_data_get(c_animation_channel const *channel, s_animation_data *data);
+
+/* Decodes one node's position at a frame, cut to a whole one. node_index counts only the nodes that have
+   an animated position (s_animation_data::has_animated_position). */
+void __fastcall c_animation_channel_node_position_get(
+	c_animation_channel const *channel, point3f *position, real frame, short node_index);
+
 #endif

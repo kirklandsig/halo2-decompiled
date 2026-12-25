@@ -3,12 +3,13 @@
 // Actions the packet omits keep the defaults from player_action_initialize.
 
 #include "base_definitions.h"
+#include "simulation_control_to_action.h"
+#include "player_lifecycle.h"
 
 struct s_weapon_activity_result;
 struct s_player_action;
 struct s_object_relevance_result;
 struct s_object_relevance_source;
-void player_action_initialize(s_player_action *action);
 void simulation_aim_target_to_object(const s_object_relevance_result *source, s_object_relevance_source *result);
 
 // The pragmas keep the initialization call separate to match the original's code.

@@ -8,6 +8,11 @@
 #include "globals.h"
 #include "game_state_memory.h"
 #include <string.h>
+#include "game_allegiances.h"
+#include "object_baked_lighting.h"
+#include "biped_airborne.h"
+#include "actor_props.h"
+#include "actor_threat_assessment.h"
 
 enum
 {
@@ -50,8 +55,6 @@ struct s_game_allegiance_globals
 
 s_game_allegiance_globals *g_game_allegiance_globals;
 
-bool bit_vector_has_bit(const dword *flags, long bit);
-bool game_engine_is_opposing_team(short a, short b);
 void __stdcall ai_on_allegiance_changed(short team_a, short team_b, bool broken, bool removed);
 
 PRIVATE void __stdcall game_allegiance_apply_change(s_team_alliance *allegiance, bool broken, bool removed);
@@ -359,8 +362,6 @@ PRIVATE void __stdcall game_allegiance_apply_change(s_team_alliance *allegiance,
 #include "ai_clumps.h"
 #include "props.h"
 
-real __stdcall actor_score_target(long actor_index, long prop_index);
-
 /* A walk over all clumps that also keeps the index of the current one. clump_next_prop and clump_next_node
    are copies of the functions in ai_clumps.cpp. */
 struct s_indexed_clump_walk
@@ -392,7 +393,7 @@ PRIVATE __forceinline s_ai_prop *clump_next_prop(s_iterator *iterator)
 	{
 		prop = prop_get(index);
 		iterator->index = index;
-		iterator->next = *(long *)((byte *)prop + 0x14);
+		iterator->next = prop->next_index;
 	}
 	return prop;
 }

@@ -5,8 +5,8 @@
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
-
-void __cdecl havok_multisphere_triangle_penetrations(void const *a, void const *b, void const *input, void *collector);
+#include "havok_triangle_multisphere_queries.h"
+#include "havok_multisphere_triangle_penetrations.h"
 
 // The agent reuses the triangle's barycentric terms and reports the pair on the first overlapping sphere.
 // @retail 0x2f8620

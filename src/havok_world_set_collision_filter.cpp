@@ -2,8 +2,7 @@
 // The physics world shares one collision filter between queries and simulation.
 // Replacing it updates both the query settings and the copy used during a step.
 #include "havok_default_filter.h"
-
-bool __cdecl havok_object_is_cache_resident(long value);
+#include "havok_reference.h"
 
 class c_havok_collision_group_filter;
 

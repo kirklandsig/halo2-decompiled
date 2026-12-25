@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Physics descriptions and transform query volumes release their storage here.
 #include "havok_transform_query_volume.h"
+#include "havok_object_description_cleanup.h"
 
 struct s_havok_body_property_storage
 {

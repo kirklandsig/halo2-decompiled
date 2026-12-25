@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "lightmap_object_lookup.h"
 
 struct s_scenery_location
 {

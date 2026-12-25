@@ -181,7 +181,6 @@ extern long g_link_connection_capacity;
 
 bool link_remove_entry(s_link *link, long id);
 
-bool __stdcall network_message_of_band_queue(void *x, long a, long ten, long twelve, void *local);
 void __stdcall unreliable_stream_queue_message(void *stream, long message_type, long message_size, const void *message);
 
 long network_reliable_stream_allocate(long owner);
@@ -209,5 +208,39 @@ static inline s_network_stream_header *network_stream_get(long index)
 {
 	return (s_network_stream_header *)((byte *)g_network_unreliable_streams + index * 0x2850);
 }
+
+/* The observer uses the bytes still outstanding to limit bursts. A packet leaves this total when the
+   reliable stream reports its outcome in send order. */
+long __fastcall link_connection_get_reliable_bytes(s_link_connection *connection);
+
+/* The pending count includes packets acknowledged ahead of a gap until their turn in send order. */
+long __fastcall link_connection_get_reliable_pending(s_link_connection *connection);
+
+/* The observer limits the send rate as the 128-packet window fills. This count measures space from the
+   highest acknowledged sequence, even if earlier packets are still pending. */
+long __fastcall link_connection_get_reliable_window(s_link_connection *connection);
+
+/* After receiving the peer's sequence number, a connection with an unreliable stream waits for a packet
+   acknowledgement before becoming established. Other connections are ready immediately. */
+void __fastcall link_connection_establish(s_link_connection *connection, long remote_sequence);
+
+/* Clients read the packet first. Only accepted in-band packets reset the receive timer and pass complete
+   messages from the unreliable stream to the session. */
+bool __fastcall link_connection_read_packet(
+	s_link_connection *connection, s_bitstream *stream, long packet_size, bool out_of_band);
+
+/* Both ends install a route and reset their streams. Only the initiator starts sending requests. A route
+   failure closes the connection with reason 2. */
+void __fastcall link_connection_connect(
+	s_network_address_and_port const *address, s_link_connection *connection, bool initiator);
+
+/* Only the first free slot is tried. Allocation returns NONE if setup fails or no slot is free. */
+long __fastcall link_connection_allocate(long unused_owner, dword flags);
+
+/* The connection checks handshake deadlines and client requests to close before polling for data. */
+void __stdcall link_connection_update(s_link_connection *connection);
+
+extern bool g_network_subsystems_running;
+extern s_connection_counter g_main_time_last_frame_vblank_count;
 
 #endif

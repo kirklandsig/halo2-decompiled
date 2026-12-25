@@ -6,6 +6,9 @@
 #include "slot_handler.h"
 #include "globals.h"
 #include "real_math_types.h"
+#include "animation_blend_counter.h"
+#include "x87_round.h"
+#include "unit_animation_layers.h"
 
 /* Each tick moves value by one toward count or zero. Bit 0 of flag selects the upward direction and
    bit 1 marks completion. A zero count disables blending. The curve_type field determines how
@@ -25,8 +28,6 @@ PRIVATE __forceinline real animation_blend_tick_fraction(real value, real count)
  return value / count;
 }
 #pragma optimize("", on)
-
-static __forceinline long real_to_long(real value);
 
 // Starts a blend of x seconds, upward if flag is set. The count is one less than the duration in ticks,
 // capped at 126. One tick or less disables blending. An unchanged direction and count preserve progress.
@@ -152,8 +153,6 @@ inline real animation_blend_quintic_curve(real t)
 
 	return PIN(result, 0.0f, 1.0f);
 }
-
-real smoothstep(real t);
 
 /* The weight of the blend: value / count shaped by curve_type and clamped to [0, 1]. The types 1 and 2 ease
    in and out (cubic and quintic), 3 and 4 only out (quadratic and cubic); any other is linear. */

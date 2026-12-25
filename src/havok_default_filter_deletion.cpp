@@ -2,9 +2,7 @@
 // The default collision filter releases its base objects and optionally returns its storage to the allocator.
 #include "havok_default_filter.h"
 #include "pair_filter_class.h"
-
-class c_havok_collision_filter_bases;
-void __fastcall havok_collision_filter_destroy_bases(c_havok_collision_filter_bases *object);
+#include "havok_collision_filter_destruction.h"
 
 // The two collection interfaces each have a separate entry for destroying just that base object.
 c_havok_default_collision_filter *c_havok_collection_collision_filter::havok_default_filter_destroy(unsigned int flags)

@@ -2,6 +2,7 @@
 // Reads the appearance of a player from the cache of recently met players, for the lists that show it.
 #include "base_definitions.h"
 #include <string.h>
+#include "player_configuration_appearance.h"
 
 // The cached player stores all four colors in one word of 32 bits.
 struct s_player_status_source

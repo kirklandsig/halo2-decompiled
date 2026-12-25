@@ -10,6 +10,7 @@
 #include <xtl.h>
 #include "real_math_types.h"
 #include "sound_stream_codecs.h"
+#include "movie_player.h"
 
 enum
 {
@@ -144,7 +145,6 @@ struct s_sound_effect_parameters
 extern s_sound_effect_parameters g_sound_driver_effect_parameters;
 
 struct s_bink_sound_settings;
-extern s_bink_sound_settings *g_sound_driver_globals;
 
 /* movie_player.h declares the pointer for the few fields that the movie player reads */
 #define SOUND_DRIVER_GLOBALS ((s_sound_driver_globals *)g_sound_driver_globals)

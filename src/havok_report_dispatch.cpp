@@ -2,12 +2,7 @@
 // The default physics error handler formats reports even though the game discards them.
 
 #include "havok_default_error_handler.h"
-
-void __cdecl havok_ignore_level_zero_report(char const *text);
-void __cdecl havok_ignore_level_one_report(char const *text);
-void __cdecl havok_ignore_level_two_report(char const *text);
-void __cdecl havok_ignore_level_three_report(char const *text);
-void __cdecl havok_ignore_unknown_report_level();
+#include "havok_report_output_stubs.h"
 
 // Levels 0 through 3 receive the formatted text. Other levels call a handler without the text.
 // @retail 0x2d8080

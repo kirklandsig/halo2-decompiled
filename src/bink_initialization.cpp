@@ -4,9 +4,9 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
+#include "bink_initialization.h"
+#include "movie_player.h"
 
-void *__stdcall bink_memory_allocate(unsigned long size);
-void __stdcall bink_memory_free(void *block);
 int __stdcall BinkSetMemory(void *(__stdcall *allocate)(unsigned long), void (__stdcall *free)(void *));
 
 // Clears the playback state, has the movie library allocate through the game's functions and allows playback.

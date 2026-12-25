@@ -6,8 +6,14 @@
 #include "saved_game_storage.h"
 #include <string.h>
 #include <new>
-
-bool player_slot_is_guest(long index);
+#include "player_slot_state.h"
+#include "record_pool.h"
+#include "saved_game_profile_references.h"
+#include "network_voice.h"
+#include "saved_game_locations.h"
+#include "online_mutelist.h"
+#include "game_loop_status.h"
+#include "saved_game_profile_writer.h"
 
 static inline s_player_slot_view *player_slots(void)
 {
@@ -300,11 +306,6 @@ struct s_local_user_identifier;
 inline void machine_identifier_build(s_local_user_identifier *identifier, long index);
 /* Returns the session user index allocated for this user ID. */
 long __stdcall network_session_interface_allocate_user(dword *xuid);
-void saved_game_forget_profile_index(long handle);
-void player_slot_apply_gamepad_settings(long index);
-void player_slot_update_name(long index);
-void voice_apply_player_voice_mask(long voice_mask, long controller_index);
-void voice_set_port_state(long controller_index, long voice_through_tv);
 
 /* A new sign-in allocates a session user before applying controller, name and voice settings.
    When the profile changes, the slot releases the old file index and adds the new one, if any,
@@ -338,11 +339,6 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 	voice_apply_player_voice_mask(settings->voice_mask, index);
 	voice_set_port_state(index, settings->voice_through_tv);
 }
-
-void saved_game_storage_update();
-long saved_game_refresh_profile_index(long file_index);
-void online_mutelist_reset(long controller_index);
-void player_slot_sign_out(long index);
 
 /* A storage update can change file indices, so each signed-in profile needs a fresh lookup. */
 // @retail 0x18f5e3
@@ -384,9 +380,6 @@ void player_slots_initialize()
 	((s_player_slots_storage *)g_player_slots)->menu_input_blocked = false;
 }
 
-bool game_loop_running(void);
-
-void __stdcall player_game_store_profile(long player, long profile_index, s_player_profile_settings *settings, long flags);
 void __stdcall player_slot_store_profile(long index, s_player_profile_settings *settings, long profile_index);
 
 /* During play, changes to a signed-in profile stay in the slot marked unsaved.

@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): creates a box query volume on the heap from its description.
 #include "havok_bounds_volume.h"
+#include "havok_box_volume_factory.h"
 
 // The create operation of the type descriptor g_havok_box_volume_type.
 // @retail 0x3122b0

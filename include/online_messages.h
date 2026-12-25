@@ -1,0 +1,61 @@
+/* Listing and finding messages from online players. */
+
+#ifndef ONLINE_MESSAGES_H
+#define ONLINE_MESSAGES_H
+
+#include <xtl.h>
+#include <xonline.h>
+
+struct s_entry;
+struct s_state_block;
+
+/* Copies all of the user's received messages into entries, which must have room for k_maximum_messages.
+   The count that comes in is not looked at; it comes back as the number of messages, 0 without a logon. */
+void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entries, long *count);
+
+/* Kind 1 accepts any message from the sender except a clan invitation. Kind 2 accepts any except a friend
+   request. Kinds 3 and 4 both require a game invitation. */
+bool __fastcall online_messages_find_from(const XUID *sender, DWORD controller_index, long kind);
+
+/* Tells whether the user has a friend request from the sender among the messages. */
+bool __fastcall online_messages_find_flagged_from(const XUID *sender, DWORD controller_index);
+
+/* Deletes a received message and, if asked to, blocks its sender. */
+void __fastcall online_message_delete(DWORD controller_index, DWORD message_id, bool block_sender);
+
+/* Starts reading the contents of a message, which also marks it as read. Returns the task (type 38), or
+   NONE. */
+long __fastcall online_message_details(DWORD controller_index, const s_entry *entry);
+
+/* Reads one property of a message from its finished details task; online_message_get_details_tag lists the
+   properties. If buffer is too small, too_small is set and required_size receives the size needed. */
+bool __fastcall online_message_details_get_property(
+	long task_index, long property, void *buffer, DWORD size, bool *too_small, DWORD *required_size);
+
+/* Starts downloading a property that is stored apart from the message, such as its voice recording, once
+   the details task succeeds. Returns the task (type 39), or NONE. */
+long __fastcall online_message_download_attachment(
+	long details_task_index, long property, void *buffer, DWORD size);
+
+/* Sets the text of a message being written, cut to 255 characters. */
+void __fastcall online_message_block_set_text(s_state_block *block, const wchar_t *text);
+
+/* Attaches a voice recording: value210 is its size in bytes, value214 its address and value20c its
+   duration in milliseconds. Recordings of 0x499a bytes or more are ignored. */
+void __fastcall online_message_block_set_values(
+	s_state_block *block, long value210, long value214, long value20c);
+
+/* Resets a message block and returns it to the user interface's heap, where it was allocated. */
+void __fastcall online_message_block_free(s_state_block *block);
+
+/* Sends a friend request or clan invitation to a gamertag. Returns the task index and leaves the block for
+   the task screen to free. If no task starts, frees the block immediately and returns NONE. */
+long __fastcall online_message_send_to_gamertag(
+	s_state_block *block, long controller_index, const char *gamertag);
+
+/* A plain message needs text or a voice recording. Returns the task index and leaves the block for the
+   task screen to free. If no task starts, frees the block immediately and returns NONE. */
+long __fastcall online_message_send_to_users(
+	s_state_block *block, long controller_index, const XUID *recipients, long recipient_count);
+
+#endif

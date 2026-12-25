@@ -18,6 +18,16 @@
 #include "vector2f_products.h"
 #include "interpolate_linear.h"
 #include <math.h>
+#include "vehicle_ground_forces.h"
+#include "game_state_module_callbacks.h"
+#include "vector_basis_and_quaternion.h"
+#include "game_time_and_random.h"
+#include "object_queries.h"
+#include "curve_tables.h"
+#include "render_light_setup.h"
+#include "fullscreen_passes.h"
+#include "vehicles.h"
+#include "vehicle_contact_impacts.h"
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -201,24 +211,6 @@ class c_bounded_query_world
 public:
 	bool havok_bounded_ray_find_nearest(s_vehicle_ray *ray, long ignore_index);
 };
-
-extern s_physics_globals *g_physics_globals;
-extern s_record_pool *g_impacts;
-extern s_record_pool *g_impact_arrays;
-extern vector3f *g_real_math_down3d;
-
-long game_time_clock_tick_count(void);
-void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-real curve_evaluate_periodic(short function_type, real input);
-real vector3f_normalize_get_length(vector3f *v);
-real magnitude3d(vector3f const *v);
-void __stdcall havok_component_query_ground_contacts(long component_index, real scale, s_query_batch_result *results, long count);
-struct s_vehicle_contact_result;
-void vehicle_apply_contact_result(s_vehicle_physics_state *state, long index, s_vehicle_contact_result const *result);
-long vehicle_update_contact_impact(long const *object_index, s_impact_data const *data, vector3f const *vector, real scale, bool flag);
-void vehicle_release_contact_impacts(long const *object_index, long type, bool preserve);
-void impact_release(long impact_index, s_impact *impact);
-void impact_set_contact_from_component(s_impact *impact);
 
 inline s_hover_object *hover_object_get(long object_index)
 {

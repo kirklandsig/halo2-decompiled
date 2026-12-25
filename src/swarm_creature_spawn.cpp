@@ -7,6 +7,16 @@
 #include <math.h>
 #include "vector_products.h"
 #include "normalize3d.h"
+#include "swarm_creature_spawn.h"
+#include "vocalization_selection.h"
+#include "object_transforms.h"
+#include "object_creation.h"
+#include "object_deletion.h"
+#include "matrix4x3.h"
+#include "actor_unit_management.h"
+#include "swarm.h"
+#include "swarm_add_creature.h"
+#include "biped_lunge_and_ragdoll.h"
 
 struct s_swarm_creature_placement
 {
@@ -32,16 +42,6 @@ struct s_swarm_creature_creation
 };
 struct s_effect_owner;
 struct s_object_ai_data;
-struct s_swarm_placement;
-void object_placement_set_defaults(void *placement, long definition_index, long object_index, s_effect_owner const *owner);
-long __stdcall object_new_from_placement(void *placement);
-void __stdcall object_request_deletion(long object_index);
-void matrix4x3_from_euler_angles(real yaw, real pitch, real roll, transform4x3f *matrix);
-long actor_choose_character_variant(long character_index);
-void swarm_creature_initialize(s_object_ai_data *creature);
-bool swarm_add_creature(long swarm_handle, long object_index);
-void swarm_creature_reset_position(long object_index, s_object_ai_data *creature);
-void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine);
 
 /* The upper limit is straight up. Double precision preserves the original rounding of the pitch range. */
 static const double k_maximum_launch_pitch = 1.5707964;

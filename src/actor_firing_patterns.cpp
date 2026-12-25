@@ -4,6 +4,8 @@
    of a shot. Also the check of a grenade's target. actor_firing_update.cpp runs the states of a burst. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "actor_path_movement.h"
 #include "real_math_types.h"
@@ -11,8 +13,19 @@
 #include "props.h"
 #include "vector_products.h"
 
-struct s_prop_tracking_view;
-s_prop_tracking_view *prop_view_get_by_index(long index);
+#include "actor_firing_patterns.h"
+#include "vocalization_selection.h"
+#include "actor_props.h"
+#include "actor_unit_management.h"
+#include "game_difficulty_table.h"
+#include "multiplayer_score_tracking.h"
+#include "creature_object_type.h"
+#include "unit_object_type.h"
+#include "character_tag_accessors.h"
+#include "actor_targeting.h"
+#include "render_light_setup.h"
+#include "vector_angle_and_perpendicular.h"
+#include "collision_queries.h"
 
 /* The start of a prop's tracking view; s_prop_view_fields calls this value threat_level. */
 struct s_combat_prop_view
@@ -71,8 +84,6 @@ bool actor_is_firing_at_target(long actor_index)
 	return result;
 }
 
-long actor_find_active_weapon(long actor_index);
-
 struct s_equipped_weapon_tag;
 
 // Returns the definition of the current weapon or null if the actor has no weapon.
@@ -98,8 +109,6 @@ struct s_combat_delay
 	real delay_lower;
 	real delay_upper;
 };
-
-real game_lookup_difficulty_modifier(short column, short row);
 
 // Scales a random first-burst delay by difficulty row 13. Forced fire or a target prop in perception
 // state 3 or higher skips the wait and returns false. Missing delay settings alone give zero ticks
@@ -127,8 +136,6 @@ bool actor_start_initial_fire_delay(long actor_index, s_combat_delay const *dela
 	return !engaged;
 }
 
-real game_get_allegiance_modifier(short kind, short team);
-
 /* The wait between bursts, in seconds, in a firing pattern (s_combat_blend_values). */
 struct s_combat_wait_range
 {
@@ -146,12 +153,9 @@ void actor_set_recovery_time(long actor_index, s_combat_wait_range const *range)
 	double upper = range->upper;
 	double lower = range->lower;
 	real seconds = (real)(lower + (upper - lower) * slot_random());
-	seconds *= game_get_allegiance_modifier(14, *(short *)((byte *)actor + 0x24));
+	seconds *= game_get_allegiance_modifier(14, ((s_actor_view *)actor)->team);
 	actor->firing_state_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
 }
-
-void object_get_facing_vector(long object_index, vector3f *forward);
-bool __stdcall unit_clamp_aim_direction(long unit_index, vector3f *direction, bool looking);
 
 struct s_aim_definition
 {
@@ -185,7 +189,7 @@ void actor_resolve_aim_direction(long actor_index, vector3f *direction)
 			}
 		}
 	}
-	*direction = *(vector3f *)(object_header_get(object_index)->object + 0x168);
+	*direction = ((s_unit_record *)object_header_get(object_index)->object)->aim_direction;
 	unit_clamp_aim_direction(object_index, direction, false);
 }
 
@@ -218,8 +222,6 @@ struct s_combat_blend_block
 	long count;
 	s_combat_blend_values *values;
 };
-
-void *actor_get_character_weapon_extra(long actor_index, long key);
 
 // Gives the firing pattern for the current weapon. With two or more patterns the first two are blended,
 // from the first at blend 0 to the second at 1. False when the character has no pattern for the weapon.
@@ -266,16 +268,13 @@ bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_va
 	return result;
 }
 
-bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy_radius, real friendly_radius, short *count_out);
-void *actor_get_current_grenade_settings(long actor_index);
-
 // Tells whether the target is worth special attack type 3: any target in a vehicle, never a player on foot,
 // and any other only when at least three enemies are within 6 units of it.
 PRIVATE __forceinline bool actor_has_special_fire_target(long actor_index)
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
-	s_prop_node_view *node = prop_node_get(*(long *)((byte *)actor + 0x724));
+	s_prop_node_view *node = prop_node_get(actor->target_prop_ref_index);
 	s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
 	if (state->vehicle_index != NONE)
 		return true;
@@ -320,14 +319,11 @@ bool actor_try_set_grenade_target(s_path_node_position const *target, long actor
 	}
 	if (ranges && actor_is_blast_area_safe(actor_index, &point, *(real *)(ranges + 0xc), *(real *)(ranges + 0x20), NULL))
 	{
-		*(s_path_node_position *)((byte *)actor + 0x7d0) = *target;
+		actor->planned_destination = *target;
 		result = true;
 	}
 	return result;
 }
-
-real vector3f_normalize_get_length(vector3f *v);
-vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 
 // State 2 aims along the ballistic trajectory or directly at the aim point, within 30 degrees of the
 // weapon's aim. It reports spread and target object (NONE if unperceived), and speed only for ballistic
@@ -336,30 +332,30 @@ vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direction,
     real *out_speed, real *out_spread, long *out_object)
 {
-    byte *actor = (byte *)actor_moving_get(actor_index);
+    s_actor_view *actor = (s_actor_view *)actor_moving_get(actor_index);
     long object_index = NONE;
     bool result = false;
-    short state = *(short *)(actor + 0x6fe);
+    short state = actor->firing_state;
     if (state == 4)
         result = true;
     else if (state == 2)
     {
         result = true;
-        if (*(short *)(actor + 0x722) == 1 && *(long *)(actor + 0x724) != NONE)
+        if (actor->target_type == 1 && actor->target_prop_ref_index != NONE)
         {
-            s_prop_node_view *node = prop_node_get(*(long *)(actor + 0x724));
+            s_prop_node_view *node = prop_node_get(actor->target_prop_ref_index);
             if (node->state >= 1)
                 object_index = *(long *)((byte *)node + 0x20);
         }
-        if (actor[0x7a8])
+        if (((byte *)actor)[0x7a8])
         {
-            *direction = *(vector3f *)(actor + 0x7b0);
+            *direction = actor->launch_direction;
             if (out_speed)
-                *out_speed = *(real *)(actor + 0x7ac);
+                *out_speed = actor->projectile_speed;
         }
         else
         {
-            point3f *target = (point3f *)(actor + 0x79c);
+            point3f *target = (point3f *)((byte *)actor + 0x79c);
             direction->i = target->x - origin->x;
             direction->j = target->y - origin->y;
             direction->k = target->z - origin->z;
@@ -395,7 +391,7 @@ bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direc
                 direction->k = direction->k * 0.8660253882408142f + along_axis * axis.k - cross_k * 0.5f;
             }
         }
-        *out_spread = *(real *)(actor + 0x7bc);
+        *out_spread = actor->projectile_error;
     }
     if (out_object)
         *out_object = object_index;
@@ -413,9 +409,6 @@ struct s_point_collision
     short material;
     byte field_26[0x5c - 0x26];
 };
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-    long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
-extern vector3f *g_real_math_up3d;
 
 // Picks a point 1.5 units higher and a random horizontal direction for the given distance. If the rise
 // is blocked, the trace starts at the original height but still aims at the raised destination. A hit

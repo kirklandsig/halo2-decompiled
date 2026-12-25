@@ -4,6 +4,7 @@
 
 #include <xmmintrin.h>
 #include "havok_contact_manifold.h"
+#include "havok_contact_manifold_insertion.h"
 
 inline float havok_manifold_length_squared(__m128 v)
 {

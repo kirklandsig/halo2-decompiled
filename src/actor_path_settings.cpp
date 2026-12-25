@@ -7,8 +7,7 @@
 #include "command_scripts.h"
 #include "actor_character_variants.h"
 #include "actor_path_settings.h"
-
-long character_movement_settings_get(long index);
+#include "character_tag_accessors.h"
 
 /* The first style mask selects the allowed path surface types. */
 struct s_path_mask_tag

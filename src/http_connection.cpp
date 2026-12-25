@@ -10,6 +10,8 @@
 #include <xtl.h>
 #include <stdlib.h>
 #include "network_socket.h"
+#include "network_address_checks.h"
+#include "http_upload_read.h"
 
 struct s_index_pair
 {
@@ -321,10 +323,6 @@ struct s_http_connection_ab
     bool send();
 };
 
-bool transport_endpoint_begin_connection(s_transport_endpoint *endpoint, s_network_address_and_port const *address);
-
-bool transport_address_is_set(s_network_address_and_port const *address);
-
 /* The caller supplies the IPv4 address and port in network byte order. The game counts the
    attempt and saves the path as soon as the connection starts, even when it is still pending.
    The optional flag asks the transport to apply option 5 before connecting. */
@@ -398,8 +396,6 @@ s_http_connection_ab::s_http_connection_ab()
     transport_register_transition_functions(0, (transport_transition_function)http_connection_on_transport_shutdown, 0, this);
 }
 
-short transport_endpoint_receive(s_transport_endpoint *endpoint, void *buffer, short length);
-
 // A read that would block (-2) leaves the upload pending. The response can grow to 511 bytes.
 // The upload fails if the body differs from DONE or the buffer fills before the body is complete.
 // @retail 0xb60e0
@@ -429,10 +425,6 @@ bool s_http_connection_ab::receive(bool *complete)
         result = true;
     return result;
 }
-
-bool http_upload_read_next(s_upload_ab *upload, byte *buffer, long maximum, long *written);
-
-short transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer, short length);
 
 /* A short send leaves the position at the first unsent byte. If the send would block (-2),
    the sender restores the buffer's starting position and returns true so the next update retries it.
@@ -479,8 +471,6 @@ bool s_http_connection_ab::send()
 return_exit:
     return result;
 }
-
-bool transport_endpoint_test_connection(s_transport_endpoint *endpoint, bool *connected);
 
 // Each update handles one phase of the upload. A true return with complete still false
 // means the caller should poll again. Failure and a DONE reply both close the connection.

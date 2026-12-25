@@ -101,4 +101,94 @@ public:
 	c_campaign_options_list list;
 };
 
+struct s_picture_widget_view;
+struct s_bitmap_element;
+struct s_y_menu_friends_screen_view;
+struct s_y_menu_players_screen_view;
+
+long __fastcall widget_item_record_text_pointer(s_widget_item *item);
+long __fastcall widget_item_get_text_id(s_widget_item *item);
+long __fastcall widget_item_get_team(s_widget_item *item);
+
+/* The default colors make the first two tints white even when the player has a team. */
+bool __fastcall widget_item_uses_default_colors(s_widget_item *item);
+
+/* The new profile entry uses this flag to show an extra bitmap and label. */
+bool __fastcall widget_item_shows_placeholder(s_widget_item *item);
+
+/* Bit 6 makes the range icon visible. A range of -1 hides it. */
+void __fastcall widget_item_set_range(s_widget_item *item, short value);
+
+long __fastcall widget_item_get_range(s_widget_item *item);
+
+/* Color icon frames start at 1. If the item specifies no frame, the group treats 0 as the first image. */
+long __fastcall widget_item_get_color_icon_frame(s_widget_item *item);
+
+/* An invalid frame leaves the current image in place. */
+void __fastcall bitmap_widget_set_frame(s_picture_widget_view *widget, short index);
+
+/* The parent skips this image when measuring its children if bit 0 is set. */
+bool __fastcall bitmap_widget_is_outside_bounds(s_picture_widget_view *widget);
+
+/* Bit 1 selects frames by list position. Frame 0 marks the focused item, 1 an item before it and 2 an item
+   after it. */
+bool __fastcall bitmap_widget_has_focus_frames(s_picture_widget_view *widget);
+
+long __fastcall bitmap_widget_is_progress_bar(s_picture_widget_view *widget);
+
+/* Passing null restores the image from the definition. The widget takes the size of the image it shows. */
+void __fastcall bitmap_widget_set_bitmap(s_picture_widget_view *widget, s_bitmap_element *bitmap);
+
+/* The first index picks a bitmap tag from the screen. The second picks an image in that tag. */
+void __fastcall bitmap_widget_set_screen_bitmap(long index, s_picture_widget_view *widget, long bitmap_index);
+
+/* Bit 0 excludes the emblem when its parent measures its children. */
+bool __fastcall emblem_widget_is_outside_bounds(s_picture_widget_view *widget);
+
+/* The bounds argument holds the player's appearance. The team is b and the bitmap index is a. Bit 1 of the
+   definition hides the emblem when the index is missing. */
+void __fastcall emblem_widget_set_appearance(
+	s_picture_widget_view *widget, short b, short a, void const *bounds);
+
+long __fastcall y_menu_friends_list_is_current(s_y_menu_friends_screen_view *screen);
+
+/* The Y menu uses this list for clan members. */
+long __fastcall y_menu_players_list_is_current(s_y_menu_players_screen_view *screen);
+
+void __fastcall squad_settings_open_game_types(s_controller_reference **controller);
+void __fastcall squad_settings_open_levels(s_controller_reference **controller);
+void __fastcall squad_settings_open_difficulty(s_controller_reference **controller);
+void __fastcall squad_settings_open_privacy(s_controller_reference **controller);
+
+/* The alternate list shows matchmaking playlists. The regular list shows saved playlists. */
+void __fastcall playlist_listing_screen_open(long controller_index, bool alternate);
+
+c_ui_screen *__stdcall main_menu_background_screen_load(s_screen_parameters *parameters);
+
+/* The notification channel builds the prompt immediately when the online menu becomes available. */
+c_ui_screen *__stdcall online_menu_prompt_screen_load(s_screen_parameters *parameters);
+
+/* The window manager supplies the sender's name and message icon after the notification is built. */
+c_ui_screen *__stdcall notification_screen_load(s_screen_parameters *parameters);
+
+c_ui_screen *__stdcall squad_leader_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall live_feedback_dialog_load_player(s_screen_parameters *parameters);
+
+/* The message screen uses this loader to offer feedback choices 8 and 9 about the sender. */
+c_ui_screen *__stdcall live_feedback_dialog_load_clan(s_screen_parameters *parameters);
+
+c_ui_screen *__stdcall passcode_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall actions_screen_load_profile(s_screen_parameters *parameters);
+
+/* Channel 3 uses a different screen definition for the same matchmaking list. */
+c_ui_screen *__stdcall playlist_listing_screen_load_matchmaking(s_screen_parameters *parameters);
+
+/* Sign-in starts the connection probe on success. The caller waits while this returns true and completion
+   is false. A finished probe sets completion and releases its handle. */
+bool __fastcall online_logon_update_qos_probe(long task_index, bool *completion);
+
+/* Only the widget matching the player's model is visible. It shows the profile's emblem and all four
+   colors without a team override. */
+void __fastcall model_widget_show_player(c_ui_model_view *widget, dword const *appearance, long type);
+
 #endif

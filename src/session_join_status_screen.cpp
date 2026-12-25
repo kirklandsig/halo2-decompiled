@@ -7,14 +7,15 @@
 #include "screen_widgets.h"
 #include "ui_widget_base.h"
 #include "dialog_screens.h"
+#include "session_join_status_screen.h"
+#include "session_lobby.h"
+#include "player_slot_state.h"
+#include "ui_widgets.h"
+#include "window_manager.h"
+#include "record_pool.h"
 
-long session_join_get_result(void);
-word player_slots_signed_in_mask(void);
 void network_session_manager_check_joining_leader(void);
 bool network_session_manager_is_joining(void);
-bool widget_is_transitioning(c_widget *widget);
-
-c_ui_screen *__stdcall session_join_status_screen_load(s_screen_parameters *parameters);
 
 class c_session_join_status_screen : public c_ui_screen
 {
@@ -26,8 +27,6 @@ public:
 	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
 };
-
-long ui_definition_get_screen_tag(long screen_id);
 
 /* This screen uses the same single pane as c_session_joining_screen.
    The unused definition lookup matches the original's code. */

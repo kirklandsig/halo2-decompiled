@@ -7,10 +7,8 @@
 #include "object_queries.h"
 #include "location_zones.h"
 #include <string.h>
-
-struct s_bsp3d;
-extern s_bsp3d *g_structure_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
+#include "structure_location.h"
+#include "structure_cluster_portals.h"
 
 // Raise the point in place by up to 150 steps of 0.05 world units to find a leaf.
 // The result is true only if the original point was already inside the structure.

@@ -189,7 +189,7 @@ nothing); the Linux program is then built and not run, unless `--seconds` asks f
 | right mouse button | left trigger | throw a grenade; with a weapon in each hand, fire the left one |
 | space, Enter | A | jump; choose in a menu |
 | Q, Backspace | B | strike; go back in a menu |
-| E, R | X | reload; held (from about a fifth of a second on), change the weapon in the hand for the one on the ground, get in, use |
+| E, R | X | reload; held (from about a fifth of a second on), change the weapon in the hand for the one on the ground, get in or out, use |
 | 1, a notch of the mouse wheel | Y | the other weapon carried; 1 held, take the one on the ground into the left hand |
 | G | black | the other kind of grenade |
 | F | white | the light, in the campaign |
@@ -209,7 +209,9 @@ keyboard.
 The mouse is held in the window while the window has the focus. Alt+Tab frees it, and
 a click in the window takes it again; that click fires nothing. The first 1,000 pixels
 a second of motion are the right stick's whole way; `HALO2_PORT_WINDOW_MOUSE` sets
-another speed, and the game's own look sensitivity applies on top.
+another speed, and the game's own look sensitivity applies on top. With
+`HALO2_PORT_WINDOW_MOUSE_AIM=1` the mouse is no stick and turns the view itself
+("Aiming with the mouse itself").
 
 The keyboard is a player of its own, in the lowest free port. The window opens before
 the game asks for its gamepads, so that is player one, and the first gamepad is player
@@ -240,11 +242,12 @@ A word a setting does not know gets one line, and the default counts.
 | `HALO2_PORT_WINDOW_FULLSCREEN=1` | full screen from the first frame |
 | `HALO2_PORT_WINDOW_FULLSCREEN_KEY=K` | the key that switches it, by its name in a map, or `none` (default `f11`; Alt+Enter always does) |
 | `HALO2_PORT_WINDOW_FIT=whole` | the picture only at whole multiples of the frame, with wider bars |
-| `HALO2_PORT_WINDOW_ASPECT=W:H` | the shape the picture is shown at, each 1 to 100 (default the frame's own) |
+| `HALO2_PORT_WIDESCREEN=1` | the wide picture, 16:9 ("The wide picture") |
 | `HALO2_PORT_WINDOW_FILTER` | `nearest` (default), `linear`, `sharp` |
 | `HALO2_PORT_WINDOW_RENDERER` | `auto` (default), `accelerated`, `software`, `surface` |
 | `HALO2_PORT_WINDOW_VSYNC=1` | each frame waits for the display's refresh |
 | `HALO2_PORT_WINDOW_MOUSE=S` | the mouse's sensitivity, 0 to 100 (default 1) |
+| `HALO2_PORT_WINDOW_MOUSE_AIM=1` | the mouse turns the view itself, not as the right stick |
 | `HALO2_PORT_WINDOW_WALK=P` | the walk key's part of the stick's way, above 0 and up to 1 (default 0.5) |
 | `HALO2_PORT_WINDOW_CAPTURE=0` | never hold the mouse |
 | `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | the keyboard and mouse map, a line or a file |
@@ -311,12 +314,54 @@ so the slowest motion turns the view and the game sees the speed in a straight l
 walk key's part is placed the same way: 0.5 is half of the stick's way as the game sees
 it.
 
+## Aiming with the mouse itself
+
+As a stick the mouse gives the game a speed, and the game's own turning speed, its ramp
+and its help with the aim lie between the hand and the view. With
+`HALO2_PORT_WINDOW_MOUSE_AIM=1` the view turns by an angle for each pixel of motion,
+the same for a slow and a quick hand and at any number of pictures a second: a twentieth
+of a degree times `HALO2_PORT_WINDOW_MOUSE`, so a full turn is 7,200 pixels. It is off by
+itself, and then nothing of this section happens.
+
+**The way of the motion.** `window.c` adds the motion up. Each of the game's reads of the
+window's port takes what came since the read before, and `mouse_look.cpp` adds that,
+once, to the turn the game has made of the sticks for that picture
+(`player_control_build_action`). What no picture took, in a menu or behind a loading
+screen, is gone at the next read, so the view does not jump. Only motion that the map
+puts on the right stick turns the view, and `mousey~` turns it round there.
+
+**The game's own rules stay.** The limits up and down and those of a seat hold. In a
+pause, a scene or a menu, and for a dead player, the mouse turns nothing. A script that
+blocks a direction blocks it for the mouse, and a lesson that waits for a look sees the
+mouse's. Zoomed in, the angle is as much smaller as the picture is magnified. In a
+vehicle the view turns and the vehicle follows, as with the stick. The look inversion in
+the game's menu counts, its look sensitivity does not. Being stunned slows the
+mouse's turn as it does the stick's.
+
+**No help with the aim.** The game finds a target near the crosshair and does three things
+with it for a player with a stick: the view slows down on it, the view turns along with
+it, and a shot bends towards it. A player who aims with the mouse gets none of the three:
+`player_find_aim_target` and `player_adjust_shot_direction` ask the port
+(`include/mouse_aim.h`). The target itself stays: the crosshair turns red on it, a tracking
+projectile follows it, a launcher locks on to it and a sword's leap ends at it. The other
+players on the same screen keep their help; a gamepad that is one player with the keyboard
+(`HALO2_PORT_WINDOW_PLAYER=first`) has none either.
+
+**In a game with other PCs** each PC draws every shot, and the host decides what it hits, so
+both would bend it anew towards the target that is sent along. For a player who aims with the
+mouse the target is sent only with a shot whose projectiles track it. Every other shot goes
+without one, and flies on all PCs where the player aimed. What is sent has the same form as
+before, so PCs with another version of the port play along. One case is left: with a tracking
+weapon in one hand and another kind in the other, both firing at once, the target goes out for
+the first, and the other PCs may bend the second one's shots.
+
 ## The picture: resizing and full screen
 
 With nothing set, the window shows the console's picture: the game's own frame, each of
 its pixels as it is, none blended, in the frame's own shape. The settings for the filter,
-the fit, the shape and the display's refresh are there because a PC's display is no
-television. They change how a finished frame is shown and never what the game draws.
+the fit and the display's refresh are there because a PC's display is no television. They
+change how a finished frame is shown and never what the game draws. The wide picture, a
+setting of the console's own, changes both.
 
 The window opens at the frame's size (640 x 480 in the game) times the scale. It can be
 resized by its edges and maximised, F11 or Alt+Enter switch full screen, and the way back
@@ -329,14 +374,34 @@ gives the window the size and place it had, maximised or not.
   the frames gave it. Once the player has given it another, that stays.
 - A window resized or uncovered shows the last frame again at once.
 - The display's mode is never changed, and the picture is never stretched out of shape.
-- Frames meant for a wide screen are shown so with `HALO2_PORT_WINDOW_ASPECT=16:9`; the
-  window does not follow the game's own setting for it.
 
 The rule for a pixel, which the tests work out again: picture column x shows frame
 column floor((2x + 1) x frame width / (2 x picture width)), and rows the same.
 
 `auto` counts the display's free room: the desktop less its panels or its task bar, and
 less the window's own frame. The scale chosen stays for the run.
+
+## The wide picture
+
+    HALO2_PORT_WIDESCREEN = 1
+
+in `settings.txt` is the console's own setting for a wide television, which lay outside the
+game and was off on a new console. The game asks for it once, as it starts. It goes on drawing
+640 x 480 dots, but for a picture of 16:9, and the television stretched them. The port's setting
+does both: the game draws so, and the window shows each frame a third wider, at its first size,
+resized and in full screen, by each way to draw. Full screen on a display of 16:9 then has no bars.
+
+| | The normal picture | The wide one |
+| --- | --- | --- |
+| a level | 4:3 | as high, a third more across |
+| a scene of the story | a black bar above and below | what lies between the bars fills the picture |
+| two players on one screen | one above the other | side by side |
+| three | the first has the upper half | the first has the left half |
+| four | a quarter each | the same |
+| the menus, the letters, the display over a level, the films | as they were drawn | the same dots, a third wider |
+
+The last row is the console's too: the game has no wide form of them. So is a gap of 4 or 5 dots
+beside a sea at a far horizon, less than a television cuts off (`port/compat/README.md`).
 
 ## Sharp or smooth pixels
 
@@ -698,12 +763,14 @@ last call for the pointer was, and read the room only where the hold had taken e
 | `window_library.c` | Linux: the backend on the SDL library, version 2, loaded at run time (`libSDL2-2.0.so.0`) |
 | `window_system.c` | Windows: the backend on the system's own window calls |
 | `window_room.c` | the watch on the addresses and the closes that save a level or leave a session |
+| `mouse_look.cpp` | aiming with the mouse itself, the half that knows the game; built as a game file is |
 | `demo.py` | the one command, and the folder for a Windows PC |
 | `host/vulkan_devices.c` | the list of graphics devices for `demo.py`; no part of the game |
 | `test.py`, `window_test.cpp`, `window_test_windows.c` | the tests: the script, the Linux program, the Windows one |
 | `window_test_library.c`, `window_test_system.c`, `window_test_room.c`, `window_test_lost.c`, `window_test_vulkan.c` | made-up surroundings: the library and the clock; Windows; the game and its addresses; a renderer that fails; a Vulkan loader |
 | `window_test_walk.c`, `window_test_library_walk.c` | random walks over the two backends |
 | `window_test_calls.c` | counts the clock reads and lock takings of a call |
+| `window_test_aim.cpp` | one player's made-up records under `mouse_look.cpp` |
 
 **A frame's way.** The graphics device calls `port_window_present` on the presenting thread
 with the finished picture: its own back buffer on the software path, the copy the present made
@@ -720,8 +787,8 @@ played, the request to leave a level, the sessions and the call that leaves them
 own symbols, weakly. A program without the game has nothing to save and nobody to tell. Its times
 are the game's: a frame counts for one second at most, so sleep uses none of them up.
 
-**The link.** `port/link.py` takes every `.c` file of the folder except the tests' (by their names:
-`_test_`). On Linux the window library's calls are looked up by name, so a PC without it still
+**The link.** `port/link.py` takes every `.c` and `.cpp` file of the folder except the tests' (by
+their names: `_test_`). On Linux the window library's calls are looked up by name, so a PC without it still
 starts the program. Windows's own are imported, as a program with a window has them, but for four
 of Windows 10's that tell a display's density: an older Windows would not start a program that
 imports them. Every name the window defines begins with `port_window_` or, in `window_room.c`,
@@ -744,6 +811,7 @@ include it.
 | `port_window_present(pixels, width, height, pitch, format)` | shows one frame (rows top first; format 0x12 or 0x1e, 32-bit blue, green, red and a byte that is not a colour) and takes the window's events; 1 when it was shown |
 | `port_window_wanted()` | 1 while a window is asked for and has not failed: a device that must copy the picture for it can leave that out otherwise |
 | `port_window_answer()` | the window answered within a long frame; 1 when it took the events |
+| `port_window_mouse_aims(port)`, `port_window_mouse_turn(right, down)` | for `mouse_look.cpp`: whether that port's player aims with the mouse itself; what the motion between the game's last two reads turns the view by, in radians, given once |
 | `port_window_room()` | where the watch stands: enough, short (the session is being ended), ended |
 | `port_window_room_refused()` | any thread: an allocation of the caller's was refused |
 | `port_window_room_driver(call)` | the graphics device's own answer: `call(kind, MB)` says whether a piece fits, holds one back, or lets it go; `NULL` takes the call away |
@@ -779,6 +847,7 @@ reported as skipped.
 | `frames`, `identical`, `resize`, `renderer`, `filter`, `lost` | every pixel of what is drawn, against the rule worked out again: both formats, scales 1 to 4, the player's sizes with bars, both ways to draw, each filter, a renderer that fails |
 | `fullscreen`, `scale` | the full-screen keys and settings, the way back; the scale `auto` chooses |
 | `input`, `late-input`, `map`, `walk` | keys, buttons, motion, wheel and focus as the game reads them; taps; the map's lines; the walk key's part |
+| `aim` | aiming with the mouse itself: the angle against the counts at 30 and 60 pictures a second, from a slow and a quick hand, zoomed and not; when the view may not turn; the scripts' part; and the mouse as a stick when it is off |
 | `beside`, `beside-first`, `script` | a real gamepad and a scripted one beside the keyboard |
 | `keys` | the key script against the runtime's gamepad script, read for read, and with `--wine` against the Windows program |
 | `close`, `quit`, `close-handler`, `quit-handler` | the close: the line, the way the program ends, the mouse let go and nothing held |
@@ -799,6 +868,7 @@ gives pixels back and shows nothing. Beside the modes above in their Windows for
 | Mode | What it checks |
 | --- | --- |
 | `play` | `play.cmd` by Wine's command interpreter, with the test's program in the game's place: folder names, the settings, the last words, a second start |
+| `wide` | the wide picture in the window, in a size of the player's and in full screen |
 | `fullscreen-display`, `display-fail`, `display-none`, `cut` | "Full screen and the display's size": each reading made to fail, a size cut to nothing |
 | `pc`, `pc-old`, `pc-refused`, `session-end` | "What a real Windows PC does", on today's Windows, one without the newer calls and one whose calls refuse |
 | `held`, `held-pc`, `held-old`, `close-held` | "Held by its title bar", in the system's real loops and in a PC's |

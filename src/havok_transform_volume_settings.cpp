@@ -3,6 +3,7 @@
 // from the placed shape description.
 #include <new>
 #include "placed_query_shape.h"
+#include "havok_transform_volume_settings.h"
 
 // @retail 0x30b6a0
 c_contact_query_transform_info::c_contact_query_transform_info()

@@ -8,10 +8,14 @@
 #include "globals.h"
 #include "network_session_records.h"
 #include "party_and_match_sessions.h"
+#include "network_session_browser_summary.h"
+#include "session_local_users.h"
+#include "array_sort.h"
+#include "network_session_host_and_peers.h"
+#include "player_lifecycle.h"
+#include "game_engine_shared_rules.h"
 
 #define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
-
-long network_session_interface_get_value_49a4(void);
 
 /* The 12-byte sort key puts higher team scores first, then higher player scores.
    The lower player index breaks a tie. */
@@ -21,7 +25,6 @@ struct s_sort_key
 	long middle;
 	long high;
 };
-bool __stdcall sort_key_less_than(const s_sort_key *a, const s_sort_key *b, void *context);
 
 /* This view starts at membership_version in the session record. */
 struct s_session_membership_view
@@ -36,13 +39,6 @@ struct s_session_membership_view
 };
 
 typedef bool (__stdcall *t_session_summary_compare)(const void *, const void *, const void *);
-void array_quicksort(void *elements, unsigned long count, unsigned long element_size,
- t_session_summary_compare compare, const void *context);
-long network_session_get_maximum_players(c_network_game_session *session);
-long player_index_from_absolute_index(long index);
-long game_engine_get_individual_score(long player_index);
-long statborg_get_team_score(long team);
-void game_engine_get_clock_for_summary(long *type, long *count);
 
 #pragma pack(push, 1)
 struct s_session_browser_summary

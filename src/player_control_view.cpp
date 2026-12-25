@@ -4,9 +4,17 @@
    actions. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
 #include "globals.h"
 #include <math.h>
 #include <string.h>
+#include "player_control_view.h"
+#include "unit_eye_position.h"
+#include "view_limits.h"
+#include "unit_view_scaling.h"
+#include "object_baked_lighting.h"
+#include "vector_angle_and_perpendicular.h"
+#include "fullscreen_passes.h"
 
 #define k_maximum_local_players 4
 
@@ -76,14 +84,6 @@ struct s_player_control_globals
 };
 
 struct s_player_control_globals_view;
-extern s_player_control_globals_view *g_player_control_globals;
-
-struct s_player_datum
-{
-	short salt;
-	byte unknown02[0x2a];
-	long unit_index;
-};
 
 struct s_control_object
 {
@@ -267,9 +267,6 @@ struct s_player_control_camera
 #define PLAYER_CONTROL_UNIT(index) ((s_player_control_unit *)((s_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 #define PLAYER_CONTROL_UNIT_DEFINITION(index) ((s_player_control_unit_definition *)g_tag_instances[(index) & 0xffff].data)
 
-void unit_get_eye_position(long unit_index, point3f *position);
-point3f *object_get_center_of_mass(long object_index, point3f *result);
-
 // Finds what a local player looks from: its own unit's camera, or its seat's when it rides. The point is the
 // eye of its unit, or the vehicle's center of mass for a driver's seat with that flag.
 // @retail 0x1871e0
@@ -310,9 +307,6 @@ struct s_player_control_fov_definition
 	byte unknown00[0xcc];
 	real field_of_view;
 };
-
-extern real g_camera_default_fov;
-real unit_zoom_level_scale(long unit_index, short field_240);
 
 /* the field of view of a player's unit at its zoom level */
 struct s_player_control_fov
@@ -680,10 +674,6 @@ void player_control_update_action_flags(s_player_action *action, s_player_action
 
 #include "object_markers.h"
 
-extern real g_angle_wrap_period;
-extern real g_angle_wrap_limit;
-real vector3f_angle_between(vector3f const *a, vector3f const *b);
-
 /* the pitch settings of a camera definition: the angle the view returns to, and its limits */
 struct s_control_pitch_camera
 {
@@ -710,8 +700,6 @@ struct s_control_pitch_unit
 	vector3f up;
 	vector3f linear_velocity;
 };
-
-real magnitude3d(vector3f const *v);
 
 /* the angle from b to a, wrapped to within half a turn */
 PRIVATE inline real control_turn_difference(real a, real b)
@@ -748,7 +736,7 @@ void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta
 {
 	s_player_control_entry *entry = player_control_local_state(player_index);
 	real minimum = -1.4922565f;
-	byte *settings = *(byte **)((byte *)g_globals_tag + 0xf4);
+	byte *settings = g_globals_tag->player_control;
 	real maximum = 1.4922565f;
 	s_player_control_camera camera;
 	s_object_marker marker;

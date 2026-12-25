@@ -11,10 +11,13 @@
 #include "engine_peer.h"
 #include "hill_and_territories.h"
 #include "map_marker_lists.h"
+#include "game_engine_event_responses.h"
+#include "player_queries.h"
+#include "game_engine_state_queries.h"
+#include "simulation_event_senders.h"
 
 struct s_hill_state;
 struct s_hill_polygon;
-extern s_hill_state *g_hill_game_state;
 
 /* Each 0x21c-byte player record holds a hill timer. Team scoring can reset it to one tick. */
 struct s_hill_player_view
@@ -37,9 +40,6 @@ struct s_hill_game_options_view
 
 short g_hill_available_count;
 short g_hill_available_indices[8];
-
-void hill_reset_colors();
-bool hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon);
 
 /* The original hill engine table starts at 0x45c878. Its first 29 slots correspond to v22 through v50. */
 c_hill_game_engine g_hill_engine;
@@ -143,9 +143,6 @@ void c_hill_game_engine::v28(long a)
 	event.a = a;
 	game_engine_event_send_inline(&event);
 }
-
-void hill_marker(long local_player, s_hill_polygon *hill);
-bool player_iterator_next(long *iterator);
 
 /* player_iterator_next writes the current player just before the record pool iterator. */
 struct s_hill_player_iterator
@@ -252,9 +249,6 @@ long hill_get_team_mask(word player_mask)
 	return team_mask;
 }
 
-bool player_iterator_next_with_unit(long *iterator);
-bool game_engine_is_team_game();
-
 /* Announces sole control or a change from sole control to a contested hill.
    No announcement plays if the same teams remain or everyone leaves. */
 // @retail 0x2bd460
@@ -324,8 +318,6 @@ void hill_announce_control_change(long before_players, long after_players)
 	}
 }
 
-void hill_queue_ring(s_hill_polygon *hill);
-
 // Only complete pairs of markers can form the closed ring, with at least two pairs required.
 // @retail 0x2bd240
 void c_hill_game_engine::v35(long unused)
@@ -334,9 +326,6 @@ void c_hill_game_engine::v35(long unused)
     if (count >= 4 && !(count & 1))
         hill_queue_ring((s_hill_polygon *)g_hill_game_state);
 }
-
-void __stdcall game_engine_globals_mark_changed(dword mask);
-void hill_update_scores();
 
 // Scores the current occupants before moving the hill. The host marks changes to the player mask
 // with 0x40 and requests a hill update with 0x20 even if the timer finds no other hill.

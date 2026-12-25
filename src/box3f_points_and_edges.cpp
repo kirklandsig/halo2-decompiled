@@ -3,9 +3,7 @@
 #include "base_definitions.h"
 #include "quaternion_and_segment_math.h"
 #include "box_points.h"
-
-long box3f_get_corners(box3f const *rectangle,
-	long maximum_vertex_count, point3f vertices[]);
+#include "box3f_points_and_edges.h"
 
 typedef point3f rectangle3d_edge[2];
 

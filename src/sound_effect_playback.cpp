@@ -9,6 +9,15 @@
 #include "sound_records.h"
 #include <string.h>
 #include <stddef.h>
+#include "sound_effect_playback.h"
+#include "looping_sounds.h"
+#include "record_pool.h"
+#include "local_cameras.h"
+#include "sound_playback.h"
+#include "sound_playback_lookup.h"
+#include "sound_get_class.h"
+#include "static_memory_pool.h"
+#include "sound_source_updates.h"
 
 /* What to do with a looping sound, 0 start, 1 continue or 2 stop, by the mode of sound_effect_play_entries
    and by the playback state of the looping sound that the effect belongs to. */
@@ -133,24 +142,6 @@ struct s_sound_system_effect_view
 };
 
 struct s_sound_system_clock_view;
-extern s_sound_system_clock_view *g_sound_system_globals;
-extern s_record_pool *g_sound_sources;
-extern void *g_looping_sound_controllers;
-extern void *g_sound_effects;
-
-void *sound_get_platform_playback(long tag_index, long handle);
-struct s_sound_class_definition;
-s_sound_class_definition *sound_get_class(long tag_index);
-real sound_get_minimum_distance(s_sound const *sound, long definition_index);
-real sound_get_maximum_distance(s_sound const *sound, long definition_index);
-s_record_pool *record_pool_new_in_static_memory(long maximum_count, const char *name, long size);
-
-bool sound_can_be_heard(s_sound_play_state *state, long tag_index, long *listener_index, long *reason);
-long sound_definition_rate_limited(long definition_index, long *stage_index);
-long sound_playback_new(long tag_index, long listener_index, s_sound_play_state *state, long rate_limit_stage);
-bool sound_playback_update_source(long sound_index, s_sound_source_callbacks const *source, s_sound_playback_flags *flags);
-void __stdcall sound_effect_play_entries(long effect_index, long mode);
-void object_looping_sound_get_location(long looping_sound_index, s_sound_source_location *location);
 
 extern s_sound_source_callbacks const g_sound_effect_source_callback_table;
 
@@ -309,9 +300,6 @@ void __cdecl sound_effect_delete(long effect_index)
     sound_effect_release_from_pool(effect_index, (s_record_pool *)g_sound_effects);
 }
 #pragma inline_depth(255)
-
-struct s_looping_detail_request;
-long sound_playback_start(long definition_index, s_looping_detail_request *request, long *reason);
 
 // Starts a sound, with an effect if its settings have one. The effect is freed again if the sound does not
 // start. The result is the index of the sound or NONE.
@@ -686,10 +674,6 @@ typedef char check_sound_effect_size[sizeof(s_sound_effect) == 0x14 ? 1 : -1];
 typedef char check_effect_controller_size[sizeof(s_effect_controller_view) == 0x1c ? 1 : -1];
 typedef char check_effect_looping_size[sizeof(s_effect_looping_view) == 0x18 ? 1 : -1];
 typedef char check_effect_request_gain_offset[offsetof(s_sound_play_state, gain) == 0x94 ? 1 : -1];
-
-extern void *g_sound_playback_fallback_controller;
-bool looping_sound_start_or_continue(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
-	s_sound_source_location *source, long state, dword flags, real fade_duration);
 
 /* what an effect of type 2 reads from its looping sound */
 struct s_effect_loop_snapshot

@@ -4,11 +4,10 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "sound_effect_impulses.h"
+#include "sound_playback_lookup.h"
+#include "sound_effects_image.h"
 
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
-
-void *sound_get_platform_playback(long tag_index, long handle);
-long sound_effect_get_mixbin(long string_handle);
 
 struct s_tag_block_view
 {

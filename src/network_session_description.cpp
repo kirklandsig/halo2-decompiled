@@ -8,12 +8,10 @@
 #include "network_session_description.h"
 #include <xtl.h>
 #include <string.h>
-
-void utf8_string_to_utf16_string(const char *source, word *destination, long destination_count);
-void utf16_string_to_utf8_string(const word *source, char *destination, long destination_count);
-bool player_appearance_decode(s_bitstream *stream, s_player_appearance *appearance);
-void player_appearance_encode(s_bitstream *stream, const s_player_appearance *appearance);
-void bitstream_begin_reading(s_bitstream *stream);
+#include "unicode_strings.h"
+#include "utf8_string.h"
+#include "network_session_codecs.h"
+#include "bitstream_reading_and_writing.h"
 
 /* Each public or private slot count has its own limit of 16. The check does not add them together. */
 // @retail 0x7b880

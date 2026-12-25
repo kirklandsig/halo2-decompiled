@@ -5,6 +5,7 @@
 #include "globals.h"
 #include "simulation_objects.h"
 #include "simulation_world_entities.h"
+#include "simulation_entity_object.h"
 
 /* Returns null if the slot holds a different identifier, even if only the salt differs.
    This is simulation_entity_try_get, repeated here to match the original's code. */

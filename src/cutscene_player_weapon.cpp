@@ -3,18 +3,15 @@
    the player had. A script command calls it (hs_object_attach_player_weapon). */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "unit_weapon_views.h"
-
-struct s_effect_owner;
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall object_new_from_placement(void *creation);
-void __stdcall object_attach_by_markers(long parent_index, long parent_marker_name, long object_index, long child_marker_name);
-void object_change_scale(long object_index, real scale, real seconds);
-long unit_find_unused_weapon(long unit_index);
-long players_first_active_local_player(void);
-bool local_player_is_active(long local_player_index);
-long player_get_index(long local_player_index);
+#include "object_transforms.h"
+#include "object_creation.h"
+#include "object_attachment.h"
+#include "unit_object_type.h"
+#include "player_lifecycle.h"
+#include "local_player_lookup.h"
 
 struct s_object_pool_entry_view
 {
@@ -83,17 +80,17 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
                     if (current_weapon != NONE)
                     {
                         long position = candidates.count++;
-                        candidates.tags[position] = *(long *)object_pool_get_object(g_object_headers, current_weapon);
+                        candidates.tags[position] = ((s_object_common_datum *)object_pool_get_object(g_object_headers, current_weapon))->definition_index;
                     }
                     if (next_weapon != NONE)
                     {
                         long position = candidates.count++;
-                        candidates.tags[position] = *(long *)object_pool_get_object(g_object_headers, next_weapon);
+                        candidates.tags[position] = ((s_object_common_datum *)object_pool_get_object(g_object_headers, next_weapon))->definition_index;
                     }
                     if (unused_weapon != NONE)
                     {
                         long position = candidates.count++;
-                        candidates.tags[position] = *(long *)object_pool_get_object(g_object_headers, unused_weapon);
+                        candidates.tags[position] = ((s_object_common_datum *)object_pool_get_object(g_object_headers, unused_weapon))->definition_index;
                     }
                     break;
                 }
@@ -101,10 +98,10 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
         }
         if (candidates.count == 0)
         {
-            byte *scenario = (byte *)g_scenario;
-            if (*(long *)(scenario + 0xf8) > 0)
+            s_palette_source_globals *scenario = g_scenario;
+            if (scenario->starting_profile_count > 0)
             {
-                byte *starting_profile = *(byte **)(scenario + 0xfc);
+                byte *starting_profile = scenario->starting_profiles;
                 long profile_weapon_tag = *(long *)(starting_profile + 0x2c);
                 if (profile_weapon_tag != NONE)
                 {

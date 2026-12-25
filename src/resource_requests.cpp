@@ -16,10 +16,27 @@
 #include <string.h>
 #include "vector_products.h"
 
-bool geometry_block_touch_or_request(s_geometry_block_info *block);
-
-extern dword g_geometry_cache_memory;
-extern vector3f *g_real_math_up3d;
+#include "geometry_cache_blocks.h"
+#include "geometry_cache_memory.h"
+#include "view_limits.h"
+#include "game_state_module_callbacks.h"
+#include "main_requests.h"
+#include "structure_location.h"
+#include "cutscene_state.h"
+#include "local_player_lookup.h"
+#include "render_visibility_lists.h"
+#include "texture_cache_bitmaps.h"
+#include "resource_requests.h"
+#include "camera_observer_motion.h"
+#include "particle_death_and_bsp_shapes.h"
+#include "structure_cluster_portals.h"
+#include "matrix4x3.h"
+#include "matrix_products.h"
+#include "character_physics_walking.h"
+#include "camera_modes.h"
+#include "camera_effects.h"
+#include "orthonormal_vectors.h"
+#include "polygon_clip_and_projection.h"
 
 struct s_lightmap_color_block
 {
@@ -175,8 +192,6 @@ struct s_camera_command_defaults_view
 	byte unknown44[0xac - 0x44];
 };
 
-extern real g_camera_default_fov;
-
 // Clears a camera command and gives it the default axes and field of view.
 // @retail 0x16f460
 void camera_command_set_defaults(s_camera_command_defaults_view *state)
@@ -188,11 +203,7 @@ void camera_command_set_defaults(s_camera_command_defaults_view *state)
 }
 
 bool g_resource_loading_structure_wait_requested;
-extern byte g_resource_loading_full_wait_requested;
 extern long g_geometry_cache_wait_frame_count;
-extern long g_geometry_cache_wait_mode;
-extern long g_geometry_cache_last_recovery_time;
-extern long g_texture_cache_wait_frame_count;
 long g_texture_cache_wait_mode;
 
 // Outside multiplayer, a request gives geometry and texture loads priority for three frames.
@@ -227,19 +238,11 @@ void resource_loading_start_requested_waits(void)
 	}
 }
 
-struct s_location;
-void location_find_for_position(s_location *location, point3f const *point);
-
 struct s_cutscene_running_view
 {
 	byte unknown0[5];
 	bool active;
 };
-
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
-
-bool local_player_is_active(long local_player_index);
 
 // Locates each active camera in the new structure. After play starts, a change outside a cutscene
 // also requests a short wait for geometry and textures.
@@ -278,9 +281,6 @@ struct s_camera_view_defaults
 	real scale_x;
 	real scale_y;
 };
-
-extern point3f *g_real_math_origin3d;
-extern vector3f *g_real_math_zero_vector3d;
 
 // Resets a view to the origin, the default axes and the default field of view.
 // @retail 0x16f3c0
@@ -351,8 +351,6 @@ struct s_word_bit_iterator
 	dword remaining;
 	dword const *words;
 };
-
-bool word_bit_iterator_next(s_word_bit_iterator *iterator, long *out);
 
 /* For clusters with flag 2, start with doors shut and add visibility through open portals with flag 4.
    Repeat until no more clusters appear, keeping only those in the starting cluster's ordinary row. */
@@ -562,8 +560,6 @@ struct s_bitmap_tag_bitmaps_view
 	byte *bitmaps;
 };
 
-bool texture_cache_bitmap_request(s_bitmap_data *bitmap);
-
 static inline s_bitmap_data *bitmap_group_bitmap(s_bitmap_tag_bitmaps_view *group, long bitmap_index)
 {
 	return (s_bitmap_data *)(group->bitmaps + bitmap_index * 0x74);
@@ -720,7 +716,6 @@ struct s_sound_pitch_range_list_view
 };
 
 struct s_sound_globals;
-extern s_sound_globals *g_sound_globals_definition;
 
 // Checks whether the first chunk of every sound permutation is loaded. The cache ignores flag 8,
 // so the call touches existing entries without starting reads for missing chunks.
@@ -749,9 +744,6 @@ bool sound_request_first_chunks(long sound_index)
 	}
 	return result;
 }
-
-extern byte g_camera_observer_was_reset;
-void __stdcall camera_observer_reset(void *player_);
 
 // Resets the camera of every local player and forgets their clusters when a map starts.
 // @retail 0x16f0e0
@@ -1158,8 +1150,6 @@ struct s_camera_observer_command_view
 	byte unknown0b6[0x358 - 0xb6];
 };
 
-void camera_command_make_valid(s_observer_command *command);
-
 __declspec(noinline) void camera_observer_submit_command(long user_index, s_observer_command *command);
 
 // Validates the next camera command and clears the blend times on the first command.
@@ -1198,8 +1188,6 @@ struct s_structure_collision_shapes_view
 	s_instance_collision_shape_view *entries;
 };
 
-void collision_bsp_construct_shapes(long unknown, void *block);
-
 // Builds collision shapes for instance definitions with a positive collision count.
 // @retail 0x16e2c0
 void structure_bsp_build_instance_shapes(long tag_index)
@@ -1219,8 +1207,6 @@ void structure_bsp_build_instance_shapes(long tag_index)
 }
 
 real g_camera_observer_time_step;
-
-extern short g_camera_observer_curve_stride_table[6];
 
 struct s_camera_observer_curves
 {
@@ -1304,18 +1290,7 @@ void camera_observer_fit_curves(long user_index)
 
 real g_camera_observer_time_scale = 1.0f;
 
-struct s_bsp3d;
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
-extern s_bsp3d *g_structure_bsp3d;
-extern short g_scenario_loaded_structure;
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
-
 void __stdcall camera_observer_accept_command(long user_index);
-
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-extern transform4x3f *g_real_math_identity_matrix4x3;
 
 PRIVATE inline void camera_observer_transform_vector(transform4x3f const *matrix, vector3f *vector)
 {
@@ -1413,11 +1388,6 @@ void __stdcall camera_observer_accept_command(long user_index)
 
 void camera_observer_advance(long user_index);
 
-void camera_observer_get_state_difference(real const *second, real const *first, real *out);
-void camera_observer_step_acceleration(long player_index);
-void camera_observer_step_velocity(long player_index);
-void camera_observer_step_state(long player_index);
-
 // Blends a local camera towards its command by one time step and counts down the blend times.
 // Command flag 0x20 skips this blend step and leaves the timers unchanged.
 // @retail 0x16fe90
@@ -1441,13 +1411,6 @@ void camera_observer_advance(long user_index)
 		} while (--remaining);
 	}
 }
-
-void __stdcall camera_observer_build_view(long user_index);
-long camera_get_view_type(long user_index);
-void __stdcall camera_effects_apply_motion(long user_index, transform4x3f *matrix);
-bool vectors_are_orthonormal(vector3f const *forward, vector3f const *up);
-real vector3f_normalize_or_default(vector3f *vector, vector3f const *fallback);
-bool camera_trace_obstruction(point3f const *start, point3f const *end, real *fraction, bool narrow);
 
 struct s_camera_fog_plane_reference
 {
@@ -1544,9 +1507,6 @@ void camera_observer_apply_effects(long user_index)
 	*((vector3f *)(state + 0xd8)) = forward;
 	*((vector3f *)(state + 0xe4)) = up;
 }
-
-void cluster_predict_visible_resources(long cluster_index);
-void cluster_predict_adjacent_resources(long cluster_index);
 
 struct s_observer_bsp_leaf
 {

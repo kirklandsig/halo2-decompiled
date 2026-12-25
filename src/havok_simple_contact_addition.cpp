@@ -2,6 +2,8 @@
 // The simple contact manager reports a new contact and its closing speed to the world and both entities.
 #include "havok_simple_contact_manager.h"
 #include "havok_motion_accessors.h"
+#include "havok_world_contact_events.h"
+#include "havok_entity_contact_events.h"
 
 struct s_havok_contact_point_plane { __m128 position, normal; };
 struct s_havok_simple_contact_event : s_havok_contact_event_header
@@ -12,8 +14,6 @@ struct s_havok_simple_contact_event : s_havok_contact_event_header
 	// The original event reserves four bytes after the speed.
 	unsigned long unknown20;
 };
-void __cdecl havok_world_notify_contact_created(s_havok_contact_event_world *, s_havok_contact_event_header *);
-void __cdecl havok_entity_body_report_new_contact(s_havok_event_listener_groups *, s_havok_contact_event_header *);
 
 static __forceinline c_havok_keyframed_motion *havok_simple_contact_get_motion(s_havok_contact_entity const *entity)
 {

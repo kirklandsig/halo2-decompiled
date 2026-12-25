@@ -4,6 +4,7 @@
    updates velocities and configures the two scripted lights. */
 
 #include "object_lifecycle.h"
+#include "object_datum.h"
 #include "object_tag_definitions.h"
 #include "base_definitions.h"
 #include "bit_vector.h"
@@ -21,6 +22,33 @@
 #include "orientations_storage.h"
 #include "partition_colliding_storage.h"
 #include "partition_noncolliding_storage.h"
+
+#include "matrix_products.h"
+#include "record_pool.h"
+#include "simulation_entity_create.h"
+#include "object_default_placement.h"
+#include "havok_component_removal.h"
+#include "havok_component_insertion.h"
+#include "collision_queries.h"
+#include "cluster_reference_lists.h"
+#include "object_queries.h"
+#include "structure_cluster_portals.h"
+#include "object_function_lookup.h"
+#include "matrix4x3.h"
+#include "bitset.h"
+#include "object_dispatch.h"
+#include "animation_blend_counter.h"
+#include "havok_world.h"
+#include "object_memory_and_update.h"
+#include "object_set_placement.h"
+#include "object_deletion.h"
+#include "object_baked_lighting.h"
+#include "unit_animation_access.h"
+#include "unit_animation_layers.h"
+#include "unit_animation_layer_sampling.h"
+#include "unit_animation_control.h"
+#include "object_attachment.h"
+#include "object_velocity_change.h"
 
 /* An object as this file reads it. The object ends in blocks of varying size, reached through offsets from
    its start, NONE when it has no such block: at +0x10e the orientations it blends from, at +0x112 its node
@@ -49,8 +77,6 @@ struct s_object_transform_header
 
 __declspec(noinline) void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position,
 	vector3f const *forward, vector3f const *up);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b,
-	transform4x3f *result);
 
 inline transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
 
@@ -89,8 +115,6 @@ struct s_velocity_object_header
 	s_velocity_object *object;
 };
 
-void simulation_entity_mark_changed(long index, dword mask);
-
 // Stores the velocities that are given and returns the update flags for them: 0x10 linear, 0x20 angular.
 static __forceinline dword object_velocity_write(s_velocity_object *object, vector3f const *linear, vector3f const *angular)
 {
@@ -126,7 +150,6 @@ void object_store_velocities(long object_index, vector3f const *linear_velocity,
 }
 
 struct s_object_list;
-extern s_object_list *g_object_globals;
 
 // Checks whether the object globals exist and objects are at present connected to the map.
 // @retail 0xb8820
@@ -137,22 +160,18 @@ long objects_are_connected_to_map()
 	return 0;
 }
 
-struct s_havok_component;
-void havok_component_remove_from_world(s_havok_component *component);
-void havok_component_add_to_world(s_havok_component *component);
-
 // Takes an object's Havok component out of the physics world and clears its physics flag.
 // @retail 0xb8840
 void object_physics_remove_from_world(long object_index)
 {
-	byte *object = (byte *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object;
-	long component_index = *(long *)(object + 0xb4);
+	s_object_common_datum *object = (s_object_common_datum *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object;
+	long component_index = object->havok_component_index;
 	if (component_index != NONE)
 	{
 		s_havok_component *component = (s_havok_component *)(g_havok_components->data + (component_index & 0xffff) * 0xa0);
 		havok_component_remove_from_world(component);
 	}
-	object[0xc0] &= ~0x40;
+	((byte *)object)[0xc0] &= ~0x40;
 }
 
 // Puts an object's Havok component into the physics world and sets its physics flag.
@@ -160,14 +179,14 @@ void object_physics_remove_from_world(long object_index)
 void __stdcall object_physics_add_to_world(long object_index)
 {
 	long const *index_reference = &object_index;
-	byte *object = (byte *)((s_object_transform_header *)g_object_headers->data)[*index_reference & 0xffff].object;
-	long component_index = *(long *)(object + 0xb4);
+	s_object_common_datum *object = (s_object_common_datum *)((s_object_transform_header *)g_object_headers->data)[*index_reference & 0xffff].object;
+	long component_index = object->havok_component_index;
 	if (component_index != NONE)
 	{
 		s_havok_component *component = (s_havok_component *)(g_havok_components->data + (component_index & 0xffff) * 0xa0);
 		havok_component_add_to_world(component);
 	}
-	object[0xc0] |= 0x40;
+	((byte *)object)[0xc0] |= 0x40;
 }
 
 /* an attachment in an object's definition; value is its marker name */
@@ -268,8 +287,6 @@ struct s_object_partition_header_ab
 	s_object_partition_view_ab *object;
 };
 
-word collision_object_flags(long object_index);
-
 // Fills the type, collision flags and bounding sphere kept for an object in each cluster it is in.
 // @retail 0xb88e0
 void object_build_cluster_record(long object_index, s_object_partition_record_ab *record)
@@ -284,8 +301,6 @@ void object_build_cluster_record(long object_index, s_object_partition_record_ab
 	record->radius = object->radius;
 }
 
-void cluster_partition_update_payload(s_cluster_partition *partition, long reference_index, long data_index, long payload_size, void const *payload);
-
 inline void object_refresh_cluster_record(long object_index);
 
 // Rebuilds the record of a collidable object in the clusters it is in.
@@ -299,7 +314,7 @@ void object_refresh_cluster_record(long object_index)
         s_object_partition_record_ab record;
         object_build_cluster_record(object_index, &record);
         cluster_partition_update_payload((s_cluster_partition *)&g_partition_colliding_storage,
-            *(long *)((byte *)object + 0x60), object_index, sizeof(record), &record);
+            ((s_object_common_datum *)object)->cluster_partition_index, object_index, sizeof(record), &record);
     }
 }
 
@@ -412,9 +427,6 @@ struct s_placement_source_ab
 	byte unknown13a[2];
 	long player_index;
 };
-
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
 
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
@@ -605,7 +617,6 @@ void object_build_root_matrix(point3f const *position, vector3f const *forward, 
 }
 
 #include "cluster_marks_storage.h"
-short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
 
 /* Returns the number of distinct objects stored whose bounds touch or overlap the search sphere.
    Bits 0 and 1 of mask select collidable and noncollidable objects. Each type has a bit in type_mask.
@@ -703,7 +714,6 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 #include "channel_start_out_of_line.h"
 #include <math.h>
 struct s_render_model_default_nodes;
-bool __stdcall object_find_named_value(long object_index, long name, real *value);
 
 /* a walk over the function animations of an animation graph: the current animation, the name of the object
    value that drives it, and how (kind 0: the value picks the frame; kind 1: the value is the weight) */
@@ -762,21 +772,16 @@ void __stdcall object_apply_function_animations(long object_index, s_render_mode
 }
 
 
-transform4x3f *object_node_transform(long object_index, short node_index);
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-quaternionf *quaternion_from_matrix3x3(matrix3x3 const *matrix, quaternionf *out);
-void orientation_from_matrix4x3(transform4x3f const *matrix, rigid_transform_scaled *out);
-
 // Turns an object's node matrices back into orientations relative to each node's parent, so that an animation
 // can go on from where physics left the nodes. node_mask is a bit vector of the nodes to do; 0 means all.
 // @retail 0xbfa40
 void object_orientations_from_matrices(long object_index, long node_mask)
 {
-    byte *object = (byte *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object;
+    s_object_common_datum *object = (s_object_common_datum *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object;
     if (*(short *)((byte *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object + 0x112) == NONE)
         return;
-    byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
-    long model_index = *(long *)(definition + 0x38);
+    s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+    long model_index = definition->model_tag_index;
     if (model_index == NONE)
         return;
     byte *model = g_tag_instances[model_index & 0xffff].bytes;
@@ -784,19 +789,19 @@ void object_orientations_from_matrices(long object_index, long node_mask)
         return;
     transform4x3f *parent = 0;
     bool parent_mirrored = false;
-    transform4x3f *matrices = (transform4x3f *)(object + *(short *)(object + 0x116));
-    rigid_transform_scaled *orientations = (rigid_transform_scaled *)(object + *(short *)(object + 0x112));
-    long count = (dword)(long)*(short *)(object + 0x110) / sizeof(rigid_transform_scaled);
-    long parent_index = *(long *)(object + 0x14);
+    transform4x3f *matrices = (transform4x3f *)((byte *)object + object->node_matrices_offset);
+    rigid_transform_scaled *orientations = (rigid_transform_scaled *)((byte *)object + object->orientations_offset);
+    long count = (dword)(long)object->orientations_size / sizeof(rigid_transform_scaled);
+    long parent_index = object->parent_index;
     if (parent_index != NONE)
     {
-        parent = object_node_transform(parent_index, *(char *)(object + 0x18));
+        parent = object_node_transform(parent_index, object->parent_node);
         byte *attachment_parent = (byte *)((s_object_transform_header *)g_object_headers->data)[parent_index & 0xffff].object;
         parent_mirrored = (*(dword *)(attachment_parent + 4) >> 10) & 1;
     }
     transform4x3f relative, root, inverse_parent, inverse_root;
-    object_build_root_matrix((point3f *)(object + 0x64), (vector3f *)(object + 0x70), (vector3f *)(object + 0x7c),
-        *(real *)(object + 0xa0), (*(dword *)(object + 4) >> 10) & 1, parent, parent_mirrored, &root);
+    object_build_root_matrix(&object->position, &object->forward, &object->up,
+        object->scale, (object->object_flags >> 10) & 1, parent, parent_mirrored, &root);
     matrix4x3_invert(&root, &inverse_root);
     for (long i = 0; i < count; ++i)
     {
@@ -819,12 +824,6 @@ void object_orientations_from_matrices(long object_index, long node_mask)
         }
     }
 }
-
-long bit_vector_highest_set_bit(dword const *bits, long bit_count);
-void object_dispatch_adjust_node_orientations(long object_index, long a, long b, long c);
-struct s_blend_counter;
-void animation_blend_node_orientations(s_blend_counter const *p, long count, dword const *mask, s_blend_orientation const *targets,
-    s_blend_orientation *orientations);
 
 // Samples an object's animation and function animations into node orientations, lets its types adjust them,
 // and blends from the last pose while a blend is on. node_mask is a bit vector of nodes; 0 means all.
@@ -851,20 +850,14 @@ void object_sample_animation_pose(long object_index, s_render_model_default_node
         object_dispatch_adjust_node_orientations(object_index, node_mask, node_count, (long)orientations);
         if (state->pose_blend.count && !(state->pose_blend.state_bits & 2))
         {
-            byte *object = (byte *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object;
-            s_blend_orientation *targets = (s_blend_orientation *)(object + *(short *)(object + 0x10e));
+            s_object_common_datum *object = (s_object_common_datum *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object;
+            s_blend_orientation *targets = (s_blend_orientation *)((byte *)object + object->root_node_offset);
             animation_blend_node_orientations((s_blend_counter const *)&state->pose_blend, (short)node_count, (dword const *)node_mask, targets,
                 (s_blend_orientation *)orientations);
         }
     }
 }
 
-
-bool __stdcall havok_object_apply_impulse(long object_index, long node_index, point3f const *point,
-    vector3f const *change_a, vector3f const *change_b, long *result_object,
-    vector3f *linear, vector3f *angular);
-void object_wake_with_parents(long object_index);
-void object_request_late_update(long object_index);
 
 // Applies an impulse through the root of the attachment chain. Only a hit on the main body causes
 // this function to wake the owner and store both velocities. Despite its name, angular_impulse adds
@@ -887,13 +880,6 @@ void __stdcall object_apply_impulse(long object_index, long node_index, point3f 
     }
 }
 
-
-struct s_location;
-void object_dispatch_moved(long object_index, long position, long forward, long up);
-bool __stdcall object_set_placement(long object_index, point3f const *position, vector3f const *forward, vector3f const *up,
-    s_location const *location, bool a, bool b, bool c, bool d);
-void __stdcall object_request_deletion(long object_index);
-void object_wake_with_parents(long object_index);
 
 // A NULL point keeps the position. A NULL forward keeps both axes, otherwise up must also be supplied.
 // Set unknown to request a forced physics update. Failed placement requests deletion unless the object
@@ -928,8 +914,8 @@ inline void object_set_position_and_axes(long object_index, point3f const *point
         bool attached = false;
         if (g_current_game_options->mode == 4)
         {
-            byte *object = (byte *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object;
-            attached = *(long *)(object + 0xd4) != NONE;
+            s_object_common_datum *object = (s_object_common_datum *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object;
+            attached = object->replication_entity_index != NONE;
         }
         if (!attached)
             object_request_deletion(object_index);
@@ -938,19 +924,7 @@ inline void object_set_position_and_axes(long object_index, point3f const *point
 }
 
 
-bool bit_vector_has_bit(dword const *mask, long node);
-bool unit_animation_periodic_layer_active(long object_index);
-bool unit_animation_channel_blend_active(long object_index);
-void unit_animation_channel_blend_sample(long object_index, s_animation_state *state, long unused,
-	dword const *node_mask, long count, real_quaternion_transform *orientations, byte *mask);
-void unit_animation_periodic_layer_sample(long object_index, s_animation_state *state, long unused,
-	dword const *node_mask, long count, real_quaternion_transform *orientations, byte *mask);
-void unit_eyes_look_at_target(long object_index, dword const *node_mask, long count, transform4x3f *matrices);
-void __stdcall matrix4x3_to(transform4x3f *out, rigid_transform_scaled const *orientation);
 
-
-bool object_is_settling_after_creation(long object_index);
-void dword_flag_set(dword *flags, long bit, bool value);
 // Returns the node matrices for drawing. Each byte of nodes selects a section for one model region
 // (0xff for none). If a selected section needs deferred nodes, the whole deferred set is sampled.
 // Unit overlays use a copy in g_matrices_storage. Without overlays, updates go into input_matrices.
@@ -962,16 +936,16 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 	s_object_transform_header *header = &((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff];
 	if (*(short *)((byte *)header->object + 0x112) != NONE && !object_is_settling_after_creation(object_index))
 	{
-		byte *object = (byte *)object_get(object_index);
-		s_object_definition *definition = (s_object_definition *)g_tag_instances[*(long *)object & 0xffff].bytes;
+		s_object_common_datum *object = (s_object_common_datum *)object_get(object_index);
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 		long model_index = definition->model_tag_index;
 		if (model_index != NONE)
 		{
 			byte *model = g_tag_instances[model_index & 0xffff].bytes;
-			s_animation_state *state = (s_animation_state *)(object + *(short *)(object + 0x12a));
-			long node_count = *(short *)(object + 0x110) / sizeof(rigid_transform_scaled);
+			s_animation_state *state = (s_animation_state *)((byte *)object + object->animation_state_offset);
+			long node_count = object->orientations_size / sizeof(rigid_transform_scaled);
 			byte *render_model = g_tag_instances[*(long *)(model + 4) & 0xffff].bytes;
-			rigid_transform_scaled *object_orientations = (rigid_transform_scaled *)(object + *(short *)(object + 0x112));
+			rigid_transform_scaled *object_orientations = (rigid_transform_scaled *)((byte *)object + object->orientations_offset);
 			bool sample = false;
 			dword mask[8];
 			memcpy(mask, model + 0xa4, sizeof(mask));
@@ -979,7 +953,7 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 			transform4x3f *matrices = 0;
 			rigid_transform_scaled *orientations = 0;
 			// The object is read again through its header in places to match the original's code.
-			if ((bool)((*(dword *)(object + 4) >> 30) & 1) &&
+			if ((bool)((object->object_flags >> 30) & 1) &&
 				!((bool)((*(dword *)((byte *)header->object + 4) >> 29) & 1)) &&
 				(!((1 << definition->object_type) & 1) || !((byte *)header->object)[0x34b]))
 			{
@@ -991,7 +965,7 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 				}
 				if (sample)
 				{
-					dword_flag_set((dword *)(object + 4), 30, false);
+					dword_flag_set(&object->object_flags, 30, false);
 					object_sample_animation_pose(object_index, (s_render_model_default_nodes *)render_model, state,
 						(long)(model + 0xa4), node_count, (byte *)object_orientations);
 					orientations = object_orientations;
@@ -1097,10 +1071,6 @@ void __stdcall scripted_lighting_set_primary_light(real a, real b, real c, real 
     state->unknown6c = NONE;
 }
 
-void havok_object_set_velocity(long object_index, void *linear, void *angular, bool force);
-void __stdcall object_set_physics_at_rest(long object_index, bool disabled);
-void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
-
 #if 1
 #include "animation_state.h"
 #include "quaternion_and_segment_math.h"
@@ -1135,32 +1105,32 @@ bool simulation_object_get_smoothed_orientation(long index, vector3f *up, vector
 void __stdcall object_nodes_build_from_pose(long object_index)
 {
     s_object_transform_header *header = &((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff];
-    byte *object = (byte *)header->object;
-    byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
-    long node_count = (dword)*(short *)(object + 0x114) / sizeof(transform4x3f);
-    transform4x3f *matrices = (transform4x3f *)(object + *(short *)(object + 0x116));
-    dword_flag_set((dword *)(object + 4), 30, false);
+    s_object_common_datum *object = (s_object_common_datum *)header->object;
+    s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+    long node_count = (dword)object->node_matrices_size / sizeof(transform4x3f);
+    transform4x3f *matrices = (transform4x3f *)((byte *)object + object->node_matrices_offset);
+    dword_flag_set(&object->object_flags, 30, false);
     bool stored = true;
-    if (((1 << definition[0]) & 1) && ((byte *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object)[0x34b] == 2) return;
+    if (((1 << definition->object_type_low) & 1) && ((byte *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object)[0x34b] == 2) return;
     dword mask[8];
     memset(mask, 0, ((node_count + 31) >> 5) * sizeof(dword));
-    long component_index = *(long *)(object + 0xb4);
-    if (component_index != NONE && (bool)((*(word *)(object + 0xc0) >> 6) & 1))
+    long component_index = object->havok_component_index;
+    if (component_index != NONE && (bool)((object->rigid_body_flags >> 6) & 1))
     {
         byte *component = g_havok_components->data + (component_index & 0xffff) * 0xa0;
-        real amount = ((1 << definition[0]) & 1) ? biped_ragdoll_get_node_offset(object_index) : 0.0f;
+        real amount = ((1 << definition->object_type_low) & 1) ? biped_ragdoll_get_node_offset(object_index) : 0.0f;
         havok_component_update_node_matrices(component, mask, amount);
     }
     byte *current = (byte *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object;
     rigid_transform_scaled *orientations;
     if (*(short *)(current + 0x112) != NONE)
-        orientations = (rigid_transform_scaled *)(object + *(short *)(object + 0x112));
+        orientations = (rigid_transform_scaled *)((byte *)object + object->orientations_offset);
     else
     {
         orientations = g_orientations_storage.orientations;
         stored = false;
     }
-    long model_index = *(long *)(definition + 0x38);
+    long model_index = definition->model_tag_index;
     byte *model = 0;
     long render_index = NONE;
     if (model_index != NONE)
@@ -1174,19 +1144,19 @@ void __stdcall object_nodes_build_from_pose(long object_index)
         transform4x3f const *parent = 0;
         bool parent_mirrored = false;
         bool root_absolute = false;
-        long parent_index = *(long *)(object + 0x14);
+        long parent_index = object->parent_index;
         if (parent_index != NONE)
         {
-            parent = object_node_transform(parent_index, *(signed char *)(object + 0x18));
-            parent_mirrored = (bool)((*(dword *)((byte *)object_get(parent_index) + 4) >> 10) & 1);
+            parent = object_node_transform(parent_index, object->attached_node_index);
+            parent_mirrored = (bool)((((s_object_common_datum *)object_get(parent_index))->object_flags >> 10) & 1);
         }
         if (!((bool)((*(dword *)(current + 4) >> 29) & 1))
-            && (!((1 << definition[0]) & 1) || !current[0x34b]))
+            && (!((1 << definition->object_type_low) & 1) || !current[0x34b]))
         {
             render_model_get_default_orientations((s_render_model_definition const *)render_model, orientations);
             if (object_has_animation_state(object_index) && !object_is_settling_after_creation(object_index))
             {
-                s_animation_state *state = (s_animation_state *)(object + *(short *)(object + 0x12a));
+                s_animation_state *state = (s_animation_state *)((byte *)object + object->animation_state_offset);
                 if (*(long *)((byte *)state + 0x68) != NONE)
                 {
                     if (!(g_object_animation_sample_mask_initialized & 1)) g_object_animation_sample_mask_initialized |= 1;
@@ -1202,7 +1172,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
                     }
                     object_sample_animation_pose(object_index, (s_render_model_default_nodes *)render_model, state,
                         (long)sample_mask, node_count, (byte *)orientations);
-                    dword_flag_set((dword *)(object + 4), 30, sample_mask != 0);
+                    dword_flag_set(&object->object_flags, 30, sample_mask != 0);
                     if (*(long *)((byte *)state + 0x68) != NONE && animation_state_has_animation((s_index_triple const *)state))
                         root_absolute = (bool)((*(byte *)((byte *)state->channels[0].animation_channel_get_clip() + 0x16) >> 1) & 1);
                 }
@@ -1215,10 +1185,10 @@ void __stdcall object_nodes_build_from_pose(long object_index)
                 matrix4x3_to(matrices, &orientations[0]);
             else
             {
-                point3f position = *(point3f *)(object + 0x64);
-                vector3f forward = *(vector3f *)(object + 0x70);
-                vector3f up = *(vector3f *)(object + 0x7c);
-                if (*(long *)(object + 0xd4) != NONE && (object[0xd8] & 1))
+                point3f position = object->position;
+                vector3f forward = object->forward;
+                vector3f up = object->up;
+                if (object->replication_entity_index != NONE && (object->smoothing_flags & 1))
                 {
                     point3f position_result;
                     if (simulation_object_get_smoothed_position(object_index, (vector3f *)&position_result)) position = position_result;
@@ -1232,8 +1202,8 @@ void __stdcall object_nodes_build_from_pose(long object_index)
                     }
                 }
                 transform4x3f base, root;
-                object_build_root_matrix(&position, &forward, &up, *(real *)(object + 0xa0),
-                    (bool)((*(dword *)(object + 4) >> 10) & 1), parent, parent_mirrored, &base);
+                object_build_root_matrix(&position, &forward, &up, object->scale,
+                    (bool)((object->object_flags >> 10) & 1), parent, parent_mirrored, &base);
                 matrix4x3_to(&root, &orientations[0]);
                 matrix4x3_concatenate(&base, &root, matrices);
             }
@@ -1256,13 +1226,13 @@ void __stdcall object_nodes_build_from_pose(long object_index)
     {
         transform4x3f const *parent = 0;
         bool parent_mirrored = false;
-        if (*(long *)(object + 0x14) != NONE)
+        if (object->parent_index != NONE)
         {
-            parent = object_node_matrix(object_get(*(long *)(object + 0x14)), *(signed char *)(object + 0x18));
-            parent_mirrored = (bool)((*(dword *)((byte *)object_get(*(long *)(object + 0x14)) + 4) >> 10) & 1);
+            parent = object_node_matrix(object_get(object->parent_index), object->attached_node_index);
+            parent_mirrored = (bool)((*(dword *)((byte *)object_get(object->parent_index) + 4) >> 10) & 1);
         }
-        object_build_root_matrix((point3f *)(object + 0x64), (vector3f *)(object + 0x70), (vector3f *)(object + 0x7c),
-            *(real *)(object + 0xa0), (bool)((*(dword *)(object + 4) >> 10) & 1), parent, parent_mirrored, matrices);
+        object_build_root_matrix(&object->position, &object->forward, &object->up,
+            object->scale, (bool)((object->object_flags >> 10) & 1), parent, parent_mirrored, matrices);
     }
 }
 #endif

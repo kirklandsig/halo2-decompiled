@@ -11,6 +11,9 @@
 #include "network_lifecycle.h"
 #include <xtl.h>
 #include <string.h>
+#include "out_of_band_packets.h"
+#include "bitstream_reading_and_writing.h"
+#include "link_endpoints_and_routes.h"
 
 /* The pool starts with free slots. Each slot acquires its streams and clients on initialization
    and its address when it connects. */
@@ -41,9 +44,6 @@ s_link_connection::s_link_connection()
 /* Connections and streams can be allocated only while the network subsystems are running. */
 bool g_network_subsystems_running;
 s_connection_counter g_main_time_last_frame_vblank_count;
-
-void unreliable_stream_reset(s_network_stream_header *stream);
-void reliable_stream_reset(s_network_stream_header *stream);
 
 /* The network clock stays fixed during an update so all connections see the same time. */
 static inline long network_time_now(void)
@@ -359,16 +359,11 @@ public:
 		bool *send_reliable, bool *pad, long *capacity, long *extra_size, long maximum_extra, void *extra) { return false; }
 };
 
-bool __stdcall reliable_stream_retire_oldest(c_network_reliable_stream *stream, bool force, long *type, long *sequence);
-bool __stdcall unreliable_stream_read_message(s_network_stream_header *stream, long *message_type, long *message_size, void *message);
-
 class c_session_message_dispatcher
 {
 public:
 	void dispatch_connection_message(long channel_index, long message_type, long message_size, const void *message);
 };
-
-bool bitstream_has_failed(s_bitstream *stream);
 
 /* As in bitstream_begin_reading, a leading debug marker sets the error flag.
    Otherwise the first client starts at bit zero. */
@@ -643,9 +638,6 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 	return result;
 }
 
-class c_packet_link;
-bool network_link_add_route(c_packet_link *link, long connection_index, long kind, s_network_address_and_port const *address);
-
 static inline bool transport_address_is_loopback_inline(s_network_address_and_port const *address)
 {
 	bool result = false;
@@ -803,11 +795,6 @@ inline void link_connection_callback_initialize(s_connection_callback *callback,
 	}
 	callback->include_all_clients = false;
 }
-
-class c_packet_link;
-void network_link_send_connection_packet(c_packet_link *link, long connection_index, const s_bitstream *stream,
-	long extra_size, const void *extra, long *size_out);
-void reliable_stream_set_message_size(c_network_reliable_stream *stream, long sequence, long size);
 
 /* The repeated mode tests match the original's code. */
 static __forceinline void packet_stream_begin_writing(s_bitstream *stream)

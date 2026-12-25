@@ -4,11 +4,11 @@
 #include "havok_timer_marks.h"
 #include <xmmintrin.h>
 #include "havok_flip_collectors.h"
+#include "havok_mopp_cast.h"
+#include "havok_tree_distance_and_cast.h"
 
 struct s_havok_child_query_body;
 struct s_havok_distance_query_input;
-
-void __cdecl havok_tree_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
 
 // The largest finite distance means the collector has no hit yet.
 class c_havok_mopp_nearest_base

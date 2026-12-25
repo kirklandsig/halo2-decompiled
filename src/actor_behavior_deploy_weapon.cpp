@@ -8,6 +8,13 @@
 #include "actor_shared_records.h"
 #include "normalize3d.h"
 #include <math.h>
+#include "actor_behavior_deploy_weapon.h"
+#include "vocalization_selection.h"
+#include "path.h"
+#include "ai.h"
+#include "units.h"
+#include "unit_animation_control.h"
+#include "command_scripts.h"
 
 __forceinline s_firing_position *firing_position_get(long reference);
 

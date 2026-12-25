@@ -2,6 +2,7 @@
 /* An exclusive-or checksum of a buffer, written in assembly to work on 8 bytes at a time. */
 
 #include "base_definitions.h"
+#include "checksum_mmx.h"
 
 #pragma warning(disable: 4035)
 

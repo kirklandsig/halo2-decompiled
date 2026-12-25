@@ -11,6 +11,9 @@
 #include "network_configuration_records.h"
 #include <wchar.h>
 #include "online_presence_cache.h"
+#include "online_teams.h"
+#include "online_teams_enumerate.h"
+#include "player_slots.h"
 
 /* Cache entries age in milliseconds on the network clock, which can be held fixed. */
 static inline dword presence_cache_time(void)
@@ -18,10 +21,7 @@ static inline dword presence_cache_time(void)
 	return g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 }
 
-void online_teams_enumerate_get_results(long task_index, DWORD *count, XUID *teams);
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details);
-long online_teams_enumerate(long controller_index, XUID const *xuid);
-long player_slot_find_signed_in(long mode);
 
 // Reads the first clan as soon as the task is running or has succeeded, then tries the next queued user.
 // A failed task or an empty list leaves a cached answer with an empty name and a clan id of zero.

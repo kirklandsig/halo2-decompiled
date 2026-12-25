@@ -13,6 +13,30 @@
 #include "vector_magnitudes.h"
 #include "normalize3d.h"
 
+#include "actor_aim_and_gaze.h"
+#include "vocalization_selection.h"
+#include "fullscreen_passes.h"
+#include "view_projection_and_weather.h"
+#include "actor_props.h"
+#include "character_tag_accessors.h"
+#include "game_time_and_random.h"
+#include "object_queries.h"
+#include "unit_eye_position.h"
+#include "ai.h"
+#include "actor_unit_management.h"
+#include "render_light_setup.h"
+#include "unit_object_type.h"
+#include "character_animation_tracking.h"
+#include "actor_targeting.h"
+#include "vector_angle_and_perpendicular.h"
+#include "clamped_arccosine.h"
+#include "unit_animation_control.h"
+#include "ai_path_locations.h"
+#include "actor_firing_patterns.h"
+#include "unit_animation_layers.h"
+#include "simulation_entity_create.h"
+#include "unit_actions.h"
+
 /* The path an actor follows, as its record keeps it: the waypoints and the index of the current one. */
 struct s_actor_look_path
 {
@@ -212,8 +236,6 @@ PRIVATE void actor_count_down_idle_look(long actor_index)
 	actor->idle_looking_timer = (long)(looking > 0.f ? looking : 0.f);
 }
 
-real normalize2d(point2f *vector);
-
 // Tells whether an aim lies within a cone around a reference direction. The cosine is that of the angle
 // allowed between them. Without three_dimensional only the horizontal parts are compared.
 // @retail 0x296d60
@@ -260,7 +282,7 @@ PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
 	{
 		if (state->has_depleted_body)
 		{
-			short ticks = *(short *)((byte *)state + 0x5c);
+			short ticks = state->depleted_body_ticks;
 			interest = 7.f > (real)ticks * g_game_time_globals->rate ? 1.8f : 0.4f;
 		}
 		else
@@ -273,7 +295,7 @@ PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
 	real scale = state->vehicle_index == NONE ? 1.f : 1.5f;
 	if (view)
 	{
-		switch (*(char *)((byte *)view + 0x3a))
+		switch (view->unknown3a)
 		{
 		case 1: interest += scale * 0.5f; break;
 		case 2: interest += scale; break;
@@ -284,7 +306,7 @@ PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
 		interest += scale * 2.f;
 	if (view)
 	{
-		switch (*(char *)((byte *)view + 0x38))
+		switch (view->unknown38)
 		{
 		case 1: return interest * 0.6f;
 		case 3: return interest * 0.4f;
@@ -315,8 +337,6 @@ struct s_actor_looking_properties
 	real_bounds alert_idle_time;
 	real_bounds alternate_alert_idle_time;
 };
-
-s_actor_looking_properties *character_looking_settings_get(long character_definition_index);
 
 struct s_actor_looking_object
 {
@@ -495,8 +515,6 @@ static inline real actor_looking_normalize3d(vector3f *vector)
 	return 0.f;
 }
 
-void vector3d_apply_axis_rotation(vector3f *v, vector3f const *axis, real sine, real cosine);
-
 /* Holds the result of a collision trace; the fraction of the ray before the hit is at +4 of it. */
 struct s_collision_trace_buffer
 {
@@ -572,23 +590,6 @@ struct s_actor_direction_specification
 	};
 };
 
-struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
-long object_get_root(long object_index);
-void unit_get_eye_position(long unit_index, point3f *position);
-void ai_object_get_position(long object_index, point3f *position);
-long actor_find_active_weapon(long actor_index);
-real vector3f_normalize_get_length(vector3f *v);
-
-void unit_locate_head(long unit_index, point3f *position);
-void actor_predict_aim_origin(long object_index, long mode, point3f const *reference,
-	void const *unknown0, void const *unknown1, point3f *position);
-void actor_get_aim_origin(long actor_index, point3f *position);
-bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_index,
-	point3f const *origin, point3f const *target, bool flag, vector3f *direction,
-	void *unknown0, void *unknown1, void *unknown2, void *unknown3);
-bool __stdcall actor_select_target_marker(long actor_index, long object_index);
-
 // Turns a request into a unit vector and, when wanted, gives the target point. An aim is solved for the
 // barrel of the active weapon; a look goes to the eyes or head of a unit. A target out of sight is taken at
 // its last known position. False means no direction.
@@ -645,7 +646,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 				if (actor->target_marker && object_find_markers(object_index, actor->target_marker, &marker, 1, false))
 					point = marker.matrix.position;
 				else
-					point = *(point3f *)((byte *)state + 0x10);
+					point = state->torso_marker_point;
 				goto aim_at_point;
 			}
 			long object_index = reference->object_index;
@@ -653,7 +654,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 			if (((1 << object->type) & 3) && object->player_index != NONE)
 				unit_get_eye_position(object_index, &point);
 			else
-				point = *(point3f *)((byte *)state + 0x30);
+				point = state->sight_point;
 			goto aim_at_point;
 		}
 		else if (state->sample_ticks != NONE)
@@ -792,9 +793,6 @@ void actor_update_movement_aim(long actor_index)
 	else
 		actor->movement_aiming_valid = false;
 }
-
-real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
-real arccosine_clamped(real cosine);
 
 // Allows yaw and pitch to exceed the character's limits by up to 0.01 radians. Skips the test when
 // unrestricted_looking is set, settings or a direction are missing, or either horizontal vector vanishes.
@@ -1067,11 +1065,6 @@ PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool us
 	return true;
 }
 
-bool actor_is_firing_at_target(long actor_index);
-bool unit_animation_get_current_names(long object_index, long *first, long *second);
-void unit_animation_channel_blend_set(long object_index, short channel, real value, real time);
-point3f *object_get_world_position(long object_index, point3f *result);
-
 /* The pose mode of a unit's actions (src/unit_actions.cpp): 5 perched, 6 in cover, 7 peeking from cover. It
    is a struct to match the original's code. */
 struct s_unit_action_state
@@ -1079,7 +1072,6 @@ struct s_unit_action_state
 	short value;
 	s_unit_action_state(short state) : value(state) {}
 };
-s_unit_action_state unit_action_get_pose_mode(long unit_index);
 
 /* The arguments of unit request 0x2d, which puts a unit in a perch pose at a point; the side is 0 or 1. */
 struct s_actor_looking_turn_request

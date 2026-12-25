@@ -1,0 +1,47 @@
+/* Network messages pack player controls, aim targets and motion into a bit stream. */
+
+#ifndef SIMULATION_PLAYER_CONTROL_ENCODING_H
+#define SIMULATION_PLAYER_CONTROL_ENCODING_H
+
+struct s_bitstream;
+struct s_z_transform_state;
+struct s_z_blend_state;
+struct s_z_input_packet;
+union point3f;
+union vector3f;
+
+/* Writes the definition's index in the scenario's sorted list plus one in 9 bits. Zero means the
+   definition is absent or missing from the list. */
+void __fastcall scenario_object_name_encode(long object_name, s_bitstream *stream);
+
+/* Reads the position, axes and velocities of a player's object from a bit stream; false if they are not
+   valid. The identifier is that of its simulation entity, 10 bits of index and 4 bits of salt. */
+bool __fastcall simulation_read_player_motion(s_bitstream *stream, s_z_transform_state *state);
+
+/* An absent target leaves both strengths at zero and the entity and marker at NONE. For a present target
+   the reader checks only for NONE. The 10 index bits and 4 salt bits cannot form that all-ones value. */
+bool __fastcall simulation_read_aim_target(s_bitstream *stream, s_z_blend_state *state);
+
+/* Writes what a player aims at to a bit stream. Without a target or any aim strength it is a single bit,
+   0. */
+void __fastcall simulation_write_aim_target(s_z_blend_state const *state, s_bitstream *stream);
+
+/* Writes the position, axes and velocities of a player's object to a bit stream. The velocities are
+   shortened to the longest that the encoding holds, 350 for the linear and 30 for the angular one. */
+void __fastcall simulation_write_player_motion(s_bitstream *stream, s_z_transform_state const *state);
+
+/* Reads the controls and optional aim target. The input check rejects invalid facing, movement, flags or
+   slot choices, including the same weapon slot selected for both hands. */
+bool __fastcall simulation_read_player_control(s_bitstream *stream, s_z_input_packet *state);
+
+/* Writes a player's facing, movement, buttons, weapon choices and aim target to a bit stream, in the order
+   in which simulation_read_player_control reads them. */
+void __fastcall simulation_write_player_control(s_bitstream *stream, s_z_input_packet const *state);
+
+/* Adds velocity corrections from the transform that takes the current placement to the desired one. */
+void __fastcall object_steer_towards_placement(
+	long index, point3f const *position, vector3f const *forward, vector3f const *up,
+	vector3f const *linear_velocity, vector3f const *angular_velocity, vector3f *linear_result,
+	vector3f *angular_result);
+
+#endif

@@ -6,6 +6,15 @@
 #include "globals.h"
 #include "session_channel_observer.h"
 #include "network_lifecycle.h"
+#include "network_memory_dispose.h"
+#include "record_pool.h"
+#include "simulation_view_construct.h"
+#include "game_engine_entity_definitions.h"
+#include "simulation_unit_events.h"
+#include "simulation_object_entities.h"
+#include "simulation_vehicle_entity.h"
+#include "simulation_item_events.h"
+
 #if GAME_BUILD // The PC game uses the class constructors to restore both virtual tables.
 #include <new.h>
 #include "simulation_entity_table.h"
@@ -43,8 +52,6 @@ byte g_simulation_distribution_available;
 long g_network_memory_size;
 long g_network_memory_start;
 long g_network_memory_end;
-
-void __stdcall network_observer_dispose_connections(void *p);
 
 // Connections close before the view pools become invalid. The physical memory stage
 // reclaims the blocks for the pools, connections, streams and heap together.
@@ -106,9 +113,6 @@ void network_memory_dispose(void)
 
 #include "simulation_event_dispatch_and_controls.h"
 #include <new>
-
-struct s_simulation_view_initial_fields;
-void simulation_view_construct(s_simulation_view_initial_fields *fields);
 
 // The wrapper keeps the constructor call out of line to match the original code.
 #pragma inline_depth(0)
@@ -188,50 +192,6 @@ class c_ctf_globals_entity_definition;
 class c_oddball_globals_entity_definition;
 class c_king_globals_entity_definition;
 class c_territories_globals_entity_definition;
-class c_juggernaut_globals_entity_definition;
-extern c_slayer_globals_entity_definition g_simulation_entity_slayer_globals;
-extern c_ctf_globals_entity_definition g_simulation_entity_ctf_globals;
-extern c_oddball_globals_entity_definition g_simulation_entity_oddball_globals;
-extern c_king_globals_entity_definition g_simulation_entity_king_globals;
-extern c_territories_globals_entity_definition g_simulation_entity_territories_globals;
-extern c_juggernaut_globals_entity_definition g_simulation_entity_juggernaut_globals;
-extern c_damage_aftermath_event_definition g_simulation_event_damage_aftermath;
-extern c_unit_type g_simulation_entity_unit;
-extern c_unit_enter_vehicle_event_definition g_simulation_event_unit_enter_vehicle;
-extern c_unit_board_vehicle_event_definition g_simulation_event_unit_board_vehicle;
-extern c_unit_grenade_initiate_event_definition g_simulation_event_unit_grenade_initiate;
-extern c_unit_grenade_release_event_definition g_simulation_event_unit_grenade_release;
-extern c_unit_melee_initiate_event_definition g_simulation_event_unit_melee_initiate;
-extern c_unit_pickup_event_definition g_simulation_event_unit_pickup;
-extern c_generic_type g_simulation_entity_generic;
-extern c_vehicle_type g_simulation_entity_vehicle;
-extern c_projectile_object_impact_effect_event g_simulation_event_projectile_object_impact_effect;
-extern c_weapon_reload_event g_simulation_event_weapon_reload;
-extern c_turret_entity_definition g_simulation_entity_turret;
-extern c_game_engine_player_entity_definition g_simulation_entity_game_engine_player;
-extern c_game_engine_statborg_entity_definition g_simulation_entity_statborg;
-extern c_breakable_surface_group_entity_definition g_simulation_entity_breakable_surface_group;
-extern c_damage_section_response_event_definition g_simulation_event_damage_section_response;
-extern c_breakable_surface_damage_event_definition g_simulation_event_breakable_surface_damage;
-extern c_unit_exit_vehicle_event_definition g_simulation_event_unit_exit_vehicle;
-extern c_unit_melee_damage_event_definition g_simulation_event_unit_melee_damage;
-extern c_vehicle_flip_event_definition g_simulation_event_vehicle_flip;
-extern c_vehicle_trick_event_definition g_simulation_event_vehicle_trick;
-extern c_item_type g_simulation_entity_item;
-extern c_projectile_type g_simulation_entity_projectile;
-extern c_projectile_attached_event g_simulation_event_projectile_attached;
-extern c_projectile_effect_event g_simulation_event_projectile_effect;
-extern c_projectile_impact_effect_event g_simulation_event_projectile_impact_effect;
-extern c_weapon_type g_simulation_entity_weapon;
-extern c_weapon_fire_event g_simulation_event_weapon_fire;
-extern c_weapon_pickup_event g_simulation_event_weapon_pickup;
-extern c_weapon_put_away_event g_simulation_event_weapon_put_away;
-extern c_weapon_drop_event g_simulation_event_weapon_drop;
-extern c_weapon_effect_event g_simulation_event_weapon_effect;
-extern c_device_type g_simulation_entity_device;
-extern c_device_touch_event g_simulation_event_device_touch;
-extern c_game_engine_event g_simulation_event_game_engine;
-extern c_game_engine_request_boot_player_event g_simulation_event_boot_player_request;
 
 // The slots assign type numbers to 17 entities and 26 events. The simulation uses the same
 // numbers to look up their priorities and timeouts in the network configuration.

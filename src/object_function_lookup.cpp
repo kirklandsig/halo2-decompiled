@@ -3,6 +3,7 @@
    function of the object's definition. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include "object_iterator.h"
@@ -11,6 +12,10 @@
 #include "object_masks_storage.h"
 #include "partition_colliding_storage.h"
 #include "partition_noncolliding_storage.h"
+#include "object_function_lookup.h"
+#include "object_dispatch_sse.h"
+#include "object_interpolated_values.h"
+#include "object_function_evaluate.h"
 
 struct s_object
 {
@@ -61,9 +66,6 @@ struct s_object_functions_definition_ab
     long count;
     s_object_function_ab *functions;
 };
-bool object_dispatch_query_function_value(long object_index, long name, real *value, bool *enabled);
-bool object_interpolated_value_get(long object_index, long name, real *value, long *index);
-bool object_function_evaluate(s_object_function_ab const *function, long object_index, real *out);
 
 // Gets the value of an object's named function and returns whether it is on. A value that a script blends
 // comes first, then the constants 1 and 0, the values of the object's types and the functions of its
@@ -100,7 +102,7 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
         if (!found)
         {
             object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-            s_object_functions_definition_ab *definition = (s_object_functions_definition_ab *)g_tag_instances[*(long *)object & 0xffff].bytes;
+            s_object_functions_definition_ab *definition = (s_object_functions_definition_ab *)g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes;
             // If several functions have the same output name, the last result wins.
             for (long i = 0; i < definition->count; ++i)
             {

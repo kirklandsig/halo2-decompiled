@@ -5,10 +5,9 @@
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
 #include "havok_sphere_triangle.h"
-
-void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-
-void __cdecl havok_sphere_triangle_closest_points(void const *a, void const *b, void const *input, void *collector);
+#include "havok_triangle_sphere_cast.h"
+#include "havok_pair_linear_cast.h"
+#include "havok_sphere_triangle_closest.h"
 
 // The collector moves the point from the triangle to the sphere by the signed separation
 // along the normal, then reverses the normal.

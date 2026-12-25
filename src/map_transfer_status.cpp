@@ -3,6 +3,8 @@
 
 #include "base_definitions.h"
 #include "cache_copy_globals.h"
+#include "map_transfer_status.h"
+#include "cache_copy_requests.h"
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
@@ -43,9 +45,6 @@ bool cache_copy_is_pending(real *progress)
 	}
 	return result;
 }
-
-long map_location_get(char const *map_name);
-bool map_names_equal(char const *map_name, char const *other_map_name);
 
 // A cached map counts as complete. Only the map being copied can report partial progress.
 // @retail 0x214940

@@ -9,6 +9,10 @@
 #include "game_variant_validation.h"
 #include <xtl.h>
 #include <string.h>
+#include "cseries_memory.h"
+#include "saved_game_catalog.h"
+#include "localized_string_tables.h"
+#include "player_profile_storage.h"
 
 bool signature_calculate_end(XCALCSIG_SIGNATURE *signature);
 
@@ -23,12 +27,7 @@ char const *g_global_preferences_path = "z:\\preferences.dat";
 
 s_global_preferences_globals global_preferences_globals;
 
-long memory_compare_blocks(void const *a, void const *b, long size);
-
 void global_preferences_write_if_changed(void);
-
-bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *variant, long *file_index);
-void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
 struct s_preferences_name_entry
 {
@@ -128,9 +127,6 @@ void global_preferences_set_profile_name(long index, wchar_t const *name)
 	profile_name[31] = 0;
 	global_preferences_globals.dirty = true;
 }
-
-struct s_player_profile_settings;
-bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings *settings, long *file_index);
 
 // Finds the saved profile whose name the preferences keep for a controller.
 // @retail 0x120e20

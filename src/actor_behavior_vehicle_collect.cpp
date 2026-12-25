@@ -5,6 +5,9 @@
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_actor.h"
+#include "actor_behavior_vehicle_collect.h"
+#include "actor_behavior_vehicle_crew.h"
+#include "actor_movement_goals.h"
 
 /* The driver checks the distance to the chosen ally only after starting the approach. */
 struct s_slot_59_view
@@ -43,10 +46,6 @@ struct s_vehicle_element_59
 	byte unknown00[0x14];
 	real radius;
 };
-
-short __stdcall actor_behavior_vehicle_collect_priority(long actor_index);
-bool __stdcall actor_hold_position(long actor_index);
-short __stdcall actor_behavior_vehicle_collect_evaluate(long actor_index, s_slot *slot, s_slot *next);
 
 // Ends the pickup if the ally is missing or a gunner is no longer needed. Once the approach starts,
 // missing vehicle settings also end it. At less than twice the configured radius, the driver stops

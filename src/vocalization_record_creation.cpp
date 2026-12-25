@@ -1,9 +1,19 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Makes the record of a line that a unit is to say and puts it in the queue of the unit's side. */
 #include "base_definitions.h"
+#include "ai_globals_definition.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "ai_dialogue_requests.h"
 #include <string.h>
+#include "vocalization_record_creation.h"
+#include "vocalization_queue.h"
+#include "sound_permutations.h"
+#include "sound_cooldown.h"
+#include "unit_animation_control.h"
+#include "unit_spoken_lines.h"
+#include "vocalization_selection.h"
+#include "record_pool.h"
 
 /* What is kept with a line: field_0 is the event type that led to it, or NONE, field_4 the target of the line
    and field_8 the message for the actors that hear it. */
@@ -15,16 +25,7 @@ struct s_vocalization_context
     s_ai_event_payload field_8;
 };
 struct s_node_owner;
-struct s_audio_queue;
-extern s_audio_queue *g_vocalization_queues;
 long __declspec(noinline) ai_team_get_side(short team);
-void sound_choose_permutation(long definition_index, s_sound_permutation_reference *reference, bool *all_used);
-bool sound_set_cooldown(long definition_index, real ticks);
-short sound_permutation_history_get_mask(long definition_index, dword *mask);
-bool sound_permutation_history_set_mask(long definition_index, dword mask);
-short dialogue_sound_get_duration_ticks(long definition_index, s_sound_permutation_reference const *reference, short type);
-long unit_dialogue_get_name(long unit_index);
-bool vocalization_queue_insert(s_node_owner *owner, long node_index);
 
 /* Converts to whole ticks using the current floating-point rounding mode. */
 PRIVATE __forceinline long vocalization_round_ticks(real value)
@@ -60,16 +61,16 @@ long vocalization_create_queued_record(short type, long sound_tag_index, long sp
     if (record_index != NONE)
     {
         byte *dialogue = NULL;
-        byte *globals = (byte *)g_globals_tag;
-        if (globals && *(long *)(globals + 0xc8) > 0)
+        s_tag_header_globals *globals = g_globals_tag;
+        if (globals && globals->ai_globals_count > 0)
         {
-            long dialogue_tag_index = *(long *)(*(byte **)(globals + 0xcc) + 0x64);
+            long dialogue_tag_index = globals->ai_globals->dialogue_tag_index;
             if (dialogue_tag_index != NONE)
                 dialogue = g_tag_instances[dialogue_tag_index & 0xffff].bytes;
         }
         byte *record = g_vocalization_records->data + (record_index & 0xffff) * 0x54;
         byte *definition = *(byte **)(dialogue + 4) + type * 0x60;
-        byte *speaker = *(byte **)(g_object_headers->data + (speaker_index & 0xffff) * 12 + 8);
+        byte *speaker = (byte *)OBJECT_DATUM_AT(speaker_index);
         *(long *)(record + 0x50) = NONE;
         *(long *)(record + 4) = speaker_index;
         *(short *)(record + 2) = type;

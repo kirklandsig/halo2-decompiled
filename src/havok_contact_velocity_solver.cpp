@@ -2,8 +2,7 @@
 // Body A's property 0x2003 points to the surface velocity used to bias the friction rows.
 // The contact modifier supplies the sign. The solver ignores its stored velocity pointer.
 #include "havok_contact_modifiers.h"
-
-long __cdecl havok_entity_property_2003_get(hkEntity const *);
+#include "havok_components.h"
 
 // Each point accounts for 48 bytes. The callback applies the scaled velocity to the two rows
 // that follow the point data and is only needed when the solver writes extra terms.

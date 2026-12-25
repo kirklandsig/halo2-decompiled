@@ -13,6 +13,15 @@
 #include "function_context_storage.h"
 #include "shader_cache.h"
 #include "real_math_types.h"
+#include "effect_beam_render.h"
+#include "tag_function.h"
+#include "color_conversion.h"
+#include "color_packing.h"
+#include "shader_pass_parameters.h"
+#include "render_device.h"
+#include "camera_director_and_spectator.h"
+#include "matrix_products.h"
+#include "record_pool.h"
 
 /* A queued beam. value is the progress of its effect event from 0 to 1, which effect_beam_on_shader_input
    also gives to the shaders. */
@@ -49,22 +58,6 @@ struct s_sort_record;
 
 
 
-real tag_function_evaluate_fraction(void const *function, real input, real range);
-dword tag_function_get_packed_color(s_tag_data const *function, real input);
-color3f *unpack_color3f(dword pixel, color3f *color);
-dword __cdecl pack_color4f(color4f const *color);
-void shader_inputs_set_context(void *state);
-void shader_pass_set(long tag, long first, long second, long third, long fourth, real scale);
-void texture_stages_apply();
-void vertex_shader_load(s_shader_cache *state, long tag, long index);
-void vertex_streams_reset(void *state);
-void __stdcall vertex_shader_apply(void *state);
-void effect_sprite_upload_shader_constants();
-void effect_sprite_set_attribute_slots();
-void effect_sprite_draw_quad(point3f *a, point3f *b, real c, real d, dword color, real e, real *f, real *h, real *g);
-s_cache_record *transparent_queue_new_item();
-matrix3x3 *matrix3x3_from_euler_angles(real yaw, real pitch, real roll, matrix3x3 *out);
-vector3f *matrix3x3_apply_to_vector(matrix3x3 const *m, vector3f const *v, vector3f *out);
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
 void render_queue_add_material(short group, long tag, real distance, long level, long kind,
 	dword and_mask, dword or_mask, t_record_fill fill, dword value, void *context);

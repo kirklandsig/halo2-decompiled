@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "actor_object_lookup.h"
 
 /* A unit stores its actor index directly. A creature (type 12) stores it in the block at
    creature_offset. */

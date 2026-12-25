@@ -6,6 +6,7 @@
 #include "data_array.h"
 #include "globals.h"
 #include "game_state_module_callbacks.h"
+#include "looping_sound_tag_lookup.h"
 
 struct s_looping_sound_lookup_flags
 {

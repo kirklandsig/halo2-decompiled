@@ -8,11 +8,13 @@
 #include "ui_widget_base.h"
 #include "saved_game_storage.h"
 #include "dialog_callbacks.h"
+#include "saved_game_storage_blocks.h"
+#include "window_manager.h"
+#include "record_pool.h"
+#include "signin_screen.h"
 
 /* opens the dashboard at a page; never returns (xbox_image_launch.cpp) */
 void xbox_open_system_menu(long page, dword context, dword parameter1, dword parameter2);
-long saved_game_file_type_size_in_blocks(long type);
-long minimal_storage_size_in_blocks();
 /* Requests the main menu map or opens its initial screen if the menu is already running. */
 void __stdcall main_menu_request(long reason);
 /* Leaves both network sessions and ends the online logon. */
@@ -106,10 +108,8 @@ void online_logon_end(void);
 short player_slot_count_active(void);
 /* the controllers that are signed in, one bit each (player_slot_state.cpp) */
 word player_slots_signed_in_mask(void);
-void __stdcall window_manager_open_initial_screen(long reason);
 /* the sign in screen of up to four players, for split screen and for system link (signin_screen.cpp) */
 c_ui_screen *__stdcall signin_screen_load_split_screen(s_screen_parameters *parameters);
-c_ui_screen *__stdcall signin_screen_load_system_link(s_screen_parameters *parameters);
 
 /* Goes on to split screen: ends the online state and opens the sign in screen, or the first screen of the
    game if no player is active. */

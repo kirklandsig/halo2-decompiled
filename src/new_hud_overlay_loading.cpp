@@ -5,9 +5,9 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "bitmap_texture_fetch.h"
-
-long new_hud_get_layout_size(long mode);
-bool new_hud_is_alternate_style(long local_player_index);
+#include "new_hud_overlay_loading.h"
+#include "new_hud_state_and_layouts.h"
+#include "new_hud_player_style.h"
 
 struct s_new_hud_overlay_resources
 {

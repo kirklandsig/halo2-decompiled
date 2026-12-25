@@ -2,8 +2,7 @@
 // The name table starts with 16 empty slots. Its 128 bytes hold both keys and values.
 
 #include "reference_name_registry.h"
-
-void __cdecl havok_memory_fill_bytes(void *buffer, int value, unsigned long size);
+#include "havok_memory_fill.h"
 
 // @retail 0x2d9470
 s_havok_name_table::s_havok_name_table()

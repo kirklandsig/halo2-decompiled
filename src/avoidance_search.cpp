@@ -10,6 +10,9 @@
 #include <math.h>
 #include <string.h>
 #include "vector2f_products.h"
+#include "avoidance_search.h"
+#include "render_light_setup.h"
+#include "vocalization_selection.h"
 
 /* A detour node records which side of a group it passes. obstacle identifies that group.
    blocker_entry identifies the original blocker that prompted the detour, even when a different
@@ -331,13 +334,6 @@ struct s_avoidance_trace
 	short group;
 };
 
-struct s_path_location;
-bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles,
-	short ignored_obstacle, point2f const *origin, long sector, long target_sector, point2f const *direction,
-	real radius, real distance, bool first, bool stop_at_goal, bool value29, s_path_location const *location, s_avoidance_trace *trace);
-void obstacle_tangent_directions(point2f const *point, s_obstacle_list const *list, short index, real radius,
-	point2f *left, point2f *right, real *tangent_length);
-
 static inline bool avoidance_bit_test(dword const *bits, long index)
 {
 	return (bits[index >> 5] & (1 << (index & 31))) != 0;
@@ -615,15 +611,6 @@ struct s_path_step_view
  short unknown0a;
  s_path_node_position point;
 };
-real vector3f_normalize_get_length(vector3f *vector);
-bool path_node_point_to_world(short index, point3f const *point, point3f *output);
-bool path_node_point_from_world(short index, point3f const *point, point3f *output);
-void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags,
- s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
- point3f const *position, real radius, vector3f const *direction, vector3f const *previous_direction, long unit_index, long ignore_index);
-void obstacle_list_group(s_obstacle_list *obstacles, real radius);
-
-bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center, long object_index, real radius);
 
 /* The obstacles and the searches of a path's steps, kept between calls. search_count stands still while
    is_locked is set. */

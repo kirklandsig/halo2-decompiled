@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "bitmap_tag_lookups.h"
 
 struct s_bitmap_element
 {

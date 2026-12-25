@@ -6,6 +6,7 @@
 #include "globals.h"
 #include "squads.h"
 #include "ai_actor_traversal.h"
+#include "ai_actor_removal.h"
 
 /* The this pointer is the index of the actor: it is a member function to match the original's calling
    convention (actor_lifecycle.cpp). */
@@ -86,7 +87,7 @@ long __stdcall garbage_remove_next_ai_entry(long level, void *buffer, long size,
   else
   {
    long squad_index = entry->target_index;
-   removed_count = *(short *)(g_squads->data + (squad_index & 0xffff) * 0x98 + 0xa);
+   removed_count = squad_get(squad_index)->unit_count;
    ai_remove_squad_actors(squad_index, 1);
   }
   ++queue->next_entry_index;

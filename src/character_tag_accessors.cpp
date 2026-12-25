@@ -10,8 +10,7 @@
 #include "actor_character_variants.h"
 #include "squads.h"
 #include "character_tag_accessors.h"
-
-void *character_grenade_settings_get(long character_index, short grenade_type);
+#include "actor_unit_management.h"
 
 /* The character's general settings; the first byte holds flags. Like the next six, it gives 0 if neither the
    character nor any that it inherits from has the block. */

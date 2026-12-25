@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "game_difficulty_table.h"
 
 /* The part of g_globals_tag that holds the table: four numbers to a row, one for each difficulty. */
 struct s_game_difficulty_globals

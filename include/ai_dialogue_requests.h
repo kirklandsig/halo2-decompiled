@@ -33,4 +33,8 @@ bool __stdcall vocalization_request(short type, long unit_index, long target_ind
 /* An actor needs a unit to request a line. Type NONE sends data to its clump without speech. */
 bool ai_dialogue_request_actor_line(short type, long actor_index, s_ai_event_payload const *data, long target_index, long unknown);
 
+/* Requests a line for the squad as a whole, without naming a speaker. Lines 0x77 and 0x78 are refused for
+   a squad without a team or hostile to the players (team 1). */
+bool __fastcall ai_dialogue_request_squad_line(long squad_index, short type);
+
 #endif

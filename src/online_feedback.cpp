@@ -9,6 +9,8 @@
 #include <string.h>
 #include <wchar.h>
 #include "online_tasks.h"
+#include "online_feedback.h"
+#include "record_pool.h"
 
 /* set when the online service has new content; online_tasks.cpp does so when the check has finished */
 bool g_online_offering_has_unseen_downloads;

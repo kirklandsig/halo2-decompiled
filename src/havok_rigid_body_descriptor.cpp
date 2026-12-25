@@ -2,11 +2,10 @@
 // The Havok rigid body type descriptor links rigid bodies to their parent entity type and callbacks.
 #include "descriptor_callbacks.h"
 #include "havok_body_motion_entity.h"
+#include "havok_rigid_body_descriptor.h"
+#include "havok_class_descriptors.h"
 
 extern descriptor_callback const g_havok_rigid_body_callback_table[6];
-
-struct s_havok_object_class_descriptor;
-extern s_havok_object_class_descriptor g_havok_entity_type;
 
 static char const rigid_body_class_name[] = "hkRigidBody";
 

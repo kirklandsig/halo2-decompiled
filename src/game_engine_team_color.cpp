@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "player_team_colors.h"
+#include "game_engine_team_color.h"
 
 // Uses pink if the multiplayer globals tag index is NONE or the team falls outside its color table.
 // @retail 0x15fe20

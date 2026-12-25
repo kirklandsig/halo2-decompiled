@@ -8,6 +8,10 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include <xmmintrin.h>
+#include "tag_function.h"
+#include "curve_tables.h"
+#include "shader_pass_parameters.h"
+#include "color_conversion.h"
 
 /* A block of bytes in a tag: its size and its address. */
 struct s_tag_data
@@ -58,9 +62,6 @@ struct s_function_spline
 
 /* The number of real parameters that each function type has per range. */
 extern byte const g_tag_function_parameter_count_table[k_number_of_function_types] = { 0, 1, 2, 4, 6, 20, 32, 12, 4, 3, 12 };
-
-real curve_evaluate_periodic(short function_type, real input);
-real curve_evaluate_transition(real x, short curve);
 
 /* Approximates sqrt(a) / sqrt(b): halves the exponent of a in its bits, and multiplies by the processor's
    estimate of 1 / sqrt(b). */
@@ -341,8 +342,6 @@ real tag_function_evaluate(s_tag_data const *function, real input, real range)
 	return 0.0f;
 }
 
-long real_floored_to_long(real value);
-
 extern real const g_tag_function_color_blend_scale = 16384.0f;
 
 /* Blends two packed colors channel by channel in fixed point, with rounding. t is 0 for the first and 1 for
@@ -466,8 +465,6 @@ done:
 	return result;
 }
 #pragma optimize("y", on)
-
-color3f *unpack_color3f(dword pixel, color3f *color);
 
 /* Opaque white. Here it is the color of a function without data. */
 color4f const *g_color_argb_white = &g_color_opaque_white;

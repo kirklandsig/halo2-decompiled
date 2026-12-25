@@ -14,6 +14,15 @@
 #include "settings_and_options_screens.h"
 #include "globals.h"
 #include "player_slot_sign_in.h"
+#include "online_tasks.h"
+#include "window_manager.h"
+#include "ui_definition.h"
+#include "session_lobby.h"
+#include "player_slot_state.h"
+#include "screen_widget_core.h"
+#include "ui_heap_release_block.h"
+#include "record_pool.h"
+#include "render_filters_and_visibility.h"
 
 #if !GAME_BUILD // in the PC version, fields of the window manager (globals.h)
 char g_window_manager_shell_mode;
@@ -23,22 +32,11 @@ real g_window_manager_reference_depth;
 real g_window_manager_far_depth;
 #endif
 
-bool online_is_logged_on();
-long window_manager_focused_screen_id(void);
-s_ui_globals_definition *ui_definition_get(void);
-long session_matchmaking_get_stage(void);
-word player_slots_online_mask(void);
-c_ui_screen *__stdcall main_menu_background_screen_load(s_screen_parameters *request);
-c_ui_screen *__stdcall online_menu_prompt_screen_load(s_screen_parameters *request);
-bool screen_higher_channel_window_in_use(c_ui_screen *screen);
-real screen_get_fade(c_ui_screen *screen);
 __declspec(noinline) void window_channel_blur_background(real fade);
 void window_channel_poll_notifications(c_online_notification_channel *channel);
 void window_channel_update_notification(c_online_notification_channel *channel);
-c_ui_screen *__stdcall notification_screen_load(s_screen_parameters *parameters);
 
 void window_channel_load_menu_background(c_window_channel *channel);
-bool window_channel_can_accept_input(c_window_channel *channel);
 void window_channel_draw_screen(c_ui_screen *screen, long window);
 
 /* This rounds to the nearest whole number. */
@@ -902,9 +900,6 @@ void window_channel_update_online_prompt(c_online_notification_channel *channel)
 	window_channel_hide_online_prompt(channel);
 }
 
-bool online_is_logged_on();
-bool online_notification_receive(long controller_index, s_channel_message *message);
-
 /* The parts of a player slot read here. messages_changed tells the user of new messages on the pause screen
    until the online menu is opened. */
 struct s_player_slot_messages_changed_view
@@ -1055,8 +1050,6 @@ void window_channel_draw_screen(c_ui_screen *screen, long window)
 		screen->v23((void *)window);
 	}
 }
-
-long render_filter_blur(long value, real alpha, real first, real second, long mode, long index, long flags, long option, long unused, real scale, real offset);
 
 // Blurs the image behind the screens, with up to 3.75 passes as the fade goes from 0 to 1.
 // @retail 0x235756

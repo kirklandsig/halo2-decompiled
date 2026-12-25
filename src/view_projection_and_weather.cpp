@@ -16,11 +16,27 @@
 #include "vector_products.h"
 #include "matrix_transform.h"
 
+#include "dynamic_lights.h"
+#include "render_lights_shadows_sky.h"
+#include "shader_pass_parameters.h"
+#include "cutscene_state.h"
+#include "matrix4x3.h"
+#include "render_queue.h"
+#include "camera_observer_motion.h"
+#include "resource_requests.h"
+#include "havok_memory_pools.h"
+#include "ai.h"
+#include "character_physics_walking.h"
+#include "matrix_products.h"
+#include "new_hud_player_icon.h"
+#include "render_device.h"
+#include "flexible_surface.h"
+#include "selected_source_pass.h"
+#include "render_filters_and_visibility.h"
+
 struct s_masked_list;
 typedef void (__stdcall *masked_list_proc)(long value, short mask);
 void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc proc);
-void __stdcall light_submit_lens_flare(long light_index, long unused);
-void sky_queue_light_flares();
 
 // Adds the lens flares of the visible lights and of the sky to the view, if world effects are on.
 // @retail 0x2c340
@@ -69,7 +85,6 @@ struct s_view_grid_size
 	short width, height;
 };
 
-extern real const g_view_fallback_horizontal_fov;
 real g_view_default_horizontal_fov;
 // Copied when the program starts. Written this way to match the original's code.
 static bool const initialize_default_view_angle = (g_view_default_horizontal_fov = g_view_fallback_horizontal_fov, true);
@@ -112,7 +127,7 @@ bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *o
     out[3] = (center_y - view->top) * vertical_scale;
     g_render_view_storage.uses_detail_override = view->crop || view->offset;
     if (g_scenario)
-        g_render_view_storage.uses_detail_override |= *(short *)((byte *)g_scenario + 0x10) == 2;
+        g_render_view_storage.uses_detail_override |= g_scenario->type == 2;
     if (view->crop)
     {
         real width = out[1] - out[0];
@@ -178,10 +193,6 @@ void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement c
 	view->is_cropped = false;
 }
 
-extern byte g_video_widescreen_enabled;
-struct s_cutscene_globals;
-extern s_cutscene_globals *g_cutscene_globals;
-
 /* The terms of a projection. scale and offset map a direction to the clip rectangle, and left, right, bottom
    and top are the edges of the frustum at a depth of 1. */
 struct s_projection_scalars
@@ -193,8 +204,6 @@ struct s_projection_scalars
 	real scale_x, scale_y;
 	real left, right, bottom, top;
 };
-
-byte render_is_widescreen();
 
 // Computes the scales, offsets and frustum edges of a camera from its angle, aspect and clip rectangle. While
 // a cutscene plays (byte 5 of the cutscene state) a widescreen view shows less at the top and bottom.
@@ -440,7 +449,6 @@ void split_screen_place_view(long index, s_grid_pair const *dimensions, s_grid_p
 
 
 #include <string.h>
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 
 PRIVATE __forceinline void normalize_projection_axis(vector3f *axis)
 {
@@ -553,14 +561,6 @@ struct s_planar_camera
     long count;
     point2f corners[4];
 };
-void planar_camera_from_view(s_planar_camera_source const *source, s_planar_camera *state, byte const *view);
-void camera_view_build_from_axes(s_view_setup *view, point3f const *position, vector3f const *forward, vector3f const *up);
-void __stdcall visibility_find_clusters_through_portals(long camera_count, byte *cameras, long cluster_index, s_visible_cluster_collection *collection);
-bool predicted_resources_request(s_predicted_resource_block const *block, short mode);
-void havok_overflow_pools_dispose(void);
-void havok_scratch_pool_initialize(void);
-extern byte *g_visibility_query_buffer;
-extern bool g_visibility_query_buffer_borrowed;
 
 // Requests resources for clusters visible from the given camera. Insetting the outer rectangle by 48
 // pixels on each edge expands the search beyond the 640 by 480 viewport. The search temporarily closes
@@ -752,10 +752,6 @@ void layered_fog_update_wind(long tag, real time, vector3f *out)
 }
 
 #include <string.h>
-extern transform4x3f *g_real_math_identity_matrix4x3;
-
-void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
-int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
 /* A sheet of the layered fog, as a row of g_filter_kernel_storage. bitmap is the picture of the fog's
    animation and fraction the way to the next one. The first three weights blend three pictures, and the last
@@ -776,8 +772,6 @@ PRIVATE __forceinline double filter_random_fraction(void)
     g_random_seeds->seed = g_random_seeds->seed * 1664525 + 1013904223;
     return (double)(g_random_seeds->seed >> 16) * (1.0f / 65535.0f);
 }
-
-inline void point2f_set(point2f *point, real x, real y);
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
@@ -1194,20 +1188,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 #include <xtl.h>
 #include "geometry_cache.h"
 #include "shader_storage.h"
-extern byte g_render_shader_state_dirty;
-extern byte *g_render_globals_definition;
-extern long g_render_main_target_index;
-struct s_render_reset_state;
-struct s_shader_cache;
-void shader_state_reset(s_render_reset_state *);
-void vertex_shader_load(s_shader_cache *, long, long);
-void render_view_set_constants(bool, byte const *, real const *, long);
-bool weather_particles_set_shader(bool);
-void texture_stages_apply_all();
-bool texture_stage_bind_tag_bitmap(long, short, short, real);
 
-
-dword vertex_shader_select_global_variant(long mode, dword index, long slot_index);
 
 /* Returns the bits of a real, in which form the graphics device takes it. */
 static __forceinline dword weather_render_float_bits(real value)

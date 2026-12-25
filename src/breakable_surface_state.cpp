@@ -9,6 +9,7 @@
 #include "game_state_memory.h"
 #include "globals.h"
 #include <string.h>
+#include "breakable_surface_state.h"
 
 struct s_object
 {

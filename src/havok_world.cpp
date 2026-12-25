@@ -4,6 +4,7 @@
    when the simulation runs short of memory or reaches its body limit. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "game_state_memory.h"
 #include "data_array.h"
 #include "globals.h"
@@ -14,7 +15,27 @@
 #include "object_tag_definitions.h"
 #include <xtl.h>
 
-extern bool g_havok_cleanup_in_progress;
+#include "havok_memory_pools.h"
+#include "havok_world.h"
+#include "havok_world_body_access.h"
+#include "object_attachment.h"
+#include "record_pool.h"
+#include "havok_scenery_map_setup.h"
+#include "impacts.h"
+#include "game_state_module_callbacks.h"
+#include "havok_island_recovery.h"
+#include "object_queries.h"
+#include "object_baked_lighting.h"
+#include "havok_component_removal.h"
+#include "havok_component_insertion.h"
+#include "simulation_objects.h"
+#include "object_deletion.h"
+#include "object_memory_and_update.h"
+#include "havok_convex_shape_test.h"
+#include "breakable_surface_state.h"
+#include "havok_overflow_usage.h"
+#include "havok_collision_listeners.h"
+#include "havok_fixed_memory.h"
 
 struct s_havok_collidable_pair
 {
@@ -58,11 +79,6 @@ struct s_world_query_view
 	byte unknown00[0xd0];
 	byte *filter;
 };
-
-extern hkWorld *g_physics_simulation_world;
-byte *__fastcall havok_world_get_fixed_body(hkWorld *world);
-long havok_entity_component_index_get(hkEntity const *entity);
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 
 // The bounds search tests each body against the world's fixed body. A match wakes the owning
 // object. Returning 1 keeps the full search range for the remaining bodies.
@@ -144,11 +160,6 @@ void c_contact_exclusion::hit(void const *query, s_contact_body_view const *body
 	}
 }
 
-bool havok_component_any_rigid_body_active(s_havok_component *component);
-void havok_component_rigid_body_linear_velocity_set(long rigid_body_index, s_havok_component *component, vector3f const *velocity);
-void havok_component_rigid_body_angular_velocity_set(long rigid_body_index, s_havok_component *component, vector3f const *velocity);
-void havok_component_rigid_bodies_activate(s_havok_component *component);
-
 struct s_velocity_object_header
 {
 	short identifier;
@@ -201,15 +212,6 @@ void havok_object_set_velocity(long object_index, void *linear, void *angular, b
 		}
 	}
 }
-
-void havok_components_initialize(void);
-
-void havok_scenery_map_allocate(void);
-void impacts_initialize(void);
-void havok_memory_allocate_block(void);
-void havok_scratch_pool_initialize(void);
-void havok_overflow_pools_dispose(void);
-void impacts_dispose(void);
 
 /* The startup and runtime pools share a page-aligned block of virtual memory. */
 void *g_havok_memory_block;
@@ -460,8 +462,6 @@ void havok_printf(char const *format, ...)
 	_vsnprintf(buffer, 0xfe, format, arguments);
 }
 
-void havok_component_delete(long component_index);
-
 // Deleting the component clears its owner's count flag. The separate test also covers
 // objects counted while components were disabled.
 // @retail 0x1c37f0
@@ -486,19 +486,6 @@ hkWorld *g_physics_simulation_world;
 long g_havok_world_entity_count;
 
 struct s_havok_body_observer_list;
-extern s_havok_body_observer_list *g_havok_bsp_rigid_body;
-extern void *g_havok_bsp_contact_listener;
-
-void havok_recover_pending_islands(void);
-void havok_memory_relieve_pressure(void);
-long object_get_root(long object_index);
-void word_flag_set(word *flags, long bit, bool value);
-long havok_component_new(long object_index);
-void havok_component_build_for_object(long component_index);
-struct s_havok_component;
-void havok_component_remove_from_world(s_havok_component *component);
-void __stdcall havok_component_release_bodies(s_havok_component *component);
-void havok_component_add_to_world(s_havok_component *component);
 
 struct s_physics_object_header
 {
@@ -830,8 +817,6 @@ void havok_objects_rebuild(void)
 	g_havok_objects_rebuild_time = g_game_time_globals->game_time;
 }
 
-bool havok_evict_object(long attempt, bool active, bool any_object, bool even_if_unknown, long excluded_component_index);
-
 // At 850 entities, insertion makes room by reducing the count to 846 or fewer. The incoming
 // component is exempt. The search tries fixed and inactive islands before active ones.
 // If the last attempt finds no candidate, the loop repeats that attempt.
@@ -913,10 +898,7 @@ struct s_physics_entity_view
 	long priority;
 };
 
-bool simulation_object_is_client_copy(long object_index);
 #include "effect_new_from_impact.h"
-void __stdcall object_request_deletion(long object_index);
-void havok_object_detach(long object_index);
 
 // Attempt 0 allows objects on the garbage list. Attempt 1 also allows crates, and attempt 2
 // adds bipeds and vehicles with no controlling player. The result is an object index or NONE.
@@ -1077,8 +1059,6 @@ bool havok_evict_object(long attempt, bool active, bool any_object, bool even_if
 	}
 	return search.did_evict;
 }
-
-void object_request_late_update(long object_index);
 
 // The component owner and the target can be the same object. Clearing the count flag on
 // the first visit prevents a second decrement.
@@ -1262,9 +1242,6 @@ void havok_wake_objects_in_bounds(real const *bounds)
 	((s_world_bounds_view *)g_physics_simulation_world)->search->search(&query, &filter);
 }
 
-class hkShape;
-bool havok_shape_is_convex(hkShape const *shape);
-
 class c_contact_shape_container
 {
 public:
@@ -1360,9 +1337,6 @@ hkBool c_havok_bsp_collision_filter::havok_mask_filter_test_child(s_havok_shape_
   (c_contact_shape_container *)container, key);
 }
 
-long havok_component_find_node_body(long object_index, long node_index);
-void havok_component_rigid_body_point_impulse_apply(long index, s_havok_component *component, point3f const *point, vector3f const *change);
-
 PRIVATE inline void contact_vector_set(vector3f *out, real i, real j, real k)
 {
  out->i = i;
@@ -1407,7 +1381,7 @@ bool __stdcall havok_object_apply_impulse(long object_index, long node_index, po
    {
     // For an attached object, both changes use the root's acceleration scale divided by the
     // object's scale. A scale of 0.001 or less on the object leaves the changes alone.
-    s_object_definition const *definition = (s_object_definition const *)g_tag_instances[*(long *)object & 0xffff].bytes;
+    s_object_definition const *definition = (s_object_definition const *)g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes;
     if (definition->acceleration_scale > 0.001f)
     {
      s_object_definition const *root_definition = (s_object_definition const *)g_tag_instances[*(long *)root & 0xffff].bytes;
@@ -1612,8 +1586,6 @@ struct s_contact_query_object
     real radius;
 };
 
-extern real g_havok_contact_margin;
-
 PRIVATE __forceinline void contact_query_center(s_contact_query_object const *object, point3f *center)
 {
     *center = object->center;
@@ -1689,10 +1661,6 @@ bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excl
     return result;
 }
 
-class c_havok_abstract_allocator;
-extern c_havok_abstract_allocator *g_havok_startup_pool;
-extern c_havok_abstract_allocator *g_havok_runtime_pool;
-extern c_havok_fixed_memory *g_havok_physical_pool;
 short g_havok_entity_iteration_depth;
 
 struct s_fixed_memory_statistics
@@ -1734,13 +1702,6 @@ public:
     virtual void slot6() = 0;
     virtual void statistics(long *result) = 0;
 };
-
-bool havok_island_entity_iterator_next(s_havok_island_entity_iterator *iterator);
-void fixed_memory_get_statistics(c_havok_fixed_memory *memory, s_fixed_memory_statistics *statistics);
-void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory_statistics_16 *statistics);
-void havok_startup_pool_get_statistics(c_havok_abstract_allocator *memory, s_fixed_memory_statistics_16 *statistics);
-void havok_runtime_pool_get_statistics(c_havok_abstract_allocator *memory, s_physics_pool_statistics *statistics);
-long havok_component_memory_usage_get(s_havok_component const *component, long *constraints, long *bodies, long *contacts, long *other);
 
 /* Both the startup pool and the first overflow pool report their debug storage in bytes. */
 static inline long fixed_memory_debug_size(s_fixed_memory_statistics_16 const *statistics)

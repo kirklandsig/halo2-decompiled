@@ -9,7 +9,20 @@
 #include "ui_widget_base.h"
 #include "saved_game_storage.h"
 
-void game_variant_commit_changes();
+#include "variant_selection_screens.h"
+#include "window_manager.h"
+#include "saved_game_catalog.h"
+#include "saved_game_file_names.h"
+#include "game_variant_creation.h"
+#include "ui_definition.h"
+#include "saved_game_storage_blocks.h"
+#include "screen_text_entry.h"
+#include "session_lobby.h"
+#include "record_pool.h"
+#include "string_id_numbers.h"
+#include "list_widget_navigation.h"
+#include "widget_buttons_and_text.h"
+#include "ui_widgets.h"
 
 /* Pairs the current list item with its position in the record pool. */
 struct s_list_item_iterator
@@ -22,7 +35,6 @@ bool list_item_iterator_next(s_list_item_iterator *iterator);
 
 /* Reads the last choice or a default variant and returns the file index or NONE. */
 long __stdcall global_preferences_get_game_variant(byte *buffer);
-word *saved_game_copy_file_title(long variant, word *buffer);
 
 /* The confirmation dialog uses this file index to delete an unreadable variant. */
 long g_saved_variant_delete_index;
@@ -40,14 +52,6 @@ struct s_variant_item
 #include "dialog_screens.h"
 #include "unicode_characters.h"
 
-bool game_variant_load(long file_index, s_game_variant *variant);
-bool __stdcall saved_game_find_free_name(long type, byte *buffer);
-long game_variant_create_saved_file(long type, long controller_index, byte *buffer);
-void ui_game_variant_build_default(s_game_variant *variant, long type);
-void dialog_show_variant_storage_error(long error, word controller_flags);
-long saved_game_file_type_from_variant(s_game_variant *variant);
-void virtual_keyboard_open_for_variant(long controller, long mode, long type, word *name, long maximum_count);
-bool __stdcall session_lobby_set_variant(s_game_variant *variant);
 bool __stdcall variant_list_on_delete_confirmed(long controller_index);
 c_ui_screen *__stdcall actions_screen_load_game_variant(s_screen_parameters *parameters);
 c_ui_screen *__stdcall custom_game_maps_screen_load_coop(s_screen_parameters *parameters);
@@ -155,28 +159,6 @@ public:
 	bool is_edit_mode;
 	bool opens_map_selection;
 };
-
-c_ui_screen *__stdcall variant_slayer_screen_load_edit(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_slayer_screen_load_squad(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_slayer_screen_load_maps(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_hill_screen_load_edit(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_hill_screen_load_squad(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_hill_screen_load_maps(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_oddball_screen_load_edit(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_oddball_screen_load_squad(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_oddball_screen_load_maps(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_juggernaut_screen_load_edit(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_juggernaut_screen_load_squad(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_juggernaut_screen_load_maps(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_ctf_screen_load_edit(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_ctf_screen_load_squad(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_ctf_screen_load_maps(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_assault_screen_load_edit(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_assault_screen_load_squad(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_assault_screen_load_maps(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_territories_screen_load_edit(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_territories_screen_load_squad(s_screen_parameters *parameters);
-c_ui_screen *__stdcall variant_territories_screen_load_maps(s_screen_parameters *parameters);
 
 // @retail 0x2c9ddb
 c_custom_game_profile_screen::c_custom_game_profile_screen(long screen_id, long a, long b, word user_flags) :
@@ -681,10 +663,6 @@ c_ui_screen *__stdcall variant_territories_screen_load_maps(s_screen_parameters 
 
 #include <string.h>
 #include "game_variant_validation.h"
-void __stdcall saved_game_list_by_type(long controller, long type, word *capacity, long *indices, bool include_cached);
-bool game_variant_load(long file_index, s_game_variant *variant);
-long string_get_text_handle(long index);
-void list_assign_initial_records(c_widget *widget);
 
 // Edit mode puts the new variant item first. A built-in variant that loads successfully uses its
 // preset_text_index to select a description if the index is in 0 to 100. All other variants share one text.
@@ -727,8 +705,6 @@ void c_saved_variant_menu::fill()
     list_assign_initial_records((c_widget *)this);
 }
 
-void __stdcall saved_game_delete_and_reindex(long index);
-
 // @retail 0x2cb001
 bool __stdcall variant_list_on_delete_confirmed(long unused)
 {
@@ -740,8 +716,6 @@ bool __stdcall variant_list_on_delete_confirmed(long unused)
     return true;
 }
 
-void widget_text_set_cached_string(c_ui_widget *widget, word *string);
-void __stdcall widget_text_set_if_ready(c_ui_widget *widget, long string_handle);
 struct s_picture_widget_view;
 void bitmap_widget_set_frame(s_picture_widget_view *widget, short frame);
 
