@@ -82,6 +82,7 @@ The build's own settings, beside those of [port/README.md](../README.md#settings
 | `HALO2_PORT_MACOS_LIBRARIES` | the folder with FFmpeg's libraries (the application's own; else Homebrew's) |
 | `HALO2_PORT_MACOS_VULKAN` | another MoltenVK library than Homebrew's |
 | `HALO2_PORT_MACOS_INLINE_SUMS` | `0`: the shaders' sums and products stay calls in MoltenVK's Metal source; unset, they are inlined (`host/metal_source.c`) |
+| `HALO2_PORT_MACOS_INLINE_WIDE` | `0`: the shaders' long whole-number products stay calls; unset: inlined with the sums |
 | `HALO2_PORT_SOUND_COREAUDIO_LIBRARY` | one library with Apple's audio calls in place of the system's two, for the tests |
 
 **What may be shared.** The source in this repository may, under its licence (GPL-3.0; see `LEGAL.md`). The build uses

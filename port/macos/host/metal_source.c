@@ -10,7 +10,10 @@
    changes the text and passes it on. A text without the helpers as they are known here goes through as it is.
    MoltenVK's own cache holds the text from before the change, so the file of the driver's code serves both ways.
 
-   HALO2_PORT_MACOS_INLINE_SUMS=0 turns it off. */
+   spvMulExtended, the two halves of a product of whole numbers (six in a pixel shader, for the weighing of the
+   corners), loses the word too. It has no rounding to keep.
+
+   HALO2_PORT_MACOS_INLINE_SUMS=0 turns it all off, HALO2_PORT_MACOS_INLINE_WIDE=0 the last one alone. */
 #include <CoreFoundation/CoreFoundation.h>
 #include <dlfcn.h>
 #include <stdio.h>
@@ -19,6 +22,18 @@
 
 typedef void (*metal_compile)(void *device, void *name, CFStringRef text, void *options, void *done);
 static metal_compile metal_compile_before;
+
+static void metal_text_replace(CFMutableStringRef text, const char *from, const char *to)
+{
+    CFStringRef old = CFStringCreateWithCString(NULL, from, kCFStringEncodingUTF8);
+    CFStringRef new = CFStringCreateWithCString(NULL, to, kCFStringEncodingUTF8);
+    if (old && new)
+        CFStringFindAndReplace(text, old, new, CFRangeMake(0, CFStringGetLength(text)), 0);
+    if (old)
+        CFRelease(old);
+    if (new)
+        CFRelease(new);
+}
 
 static CFStringRef metal_text_inlined(CFStringRef text)
 {
@@ -29,15 +44,12 @@ static CFStringRef metal_text_inlined(CFStringRef text)
         snprintf(from, sizeof(from), "[[clang::optnone]] %s", heads[i]);
         snprintf(to, sizeof(to), "inline __attribute__((always_inline)) %s#pragma METAL fp math_mode(safe)\n"
                  "#pragma METAL fp contract(off)\n", heads[i]);
-        CFStringRef old = CFStringCreateWithCString(NULL, from, kCFStringEncodingUTF8);
-        CFStringRef new = CFStringCreateWithCString(NULL, to, kCFStringEncodingUTF8);
-        if (old && new)
-            CFStringFindAndReplace(changed, old, new, CFRangeMake(0, CFStringGetLength(changed)), 0);
-        if (old)
-            CFRelease(old);
-        if (new)
-            CFRelease(new);
+        metal_text_replace(changed, from, to);
     }
+    const char *wide = getenv("HALO2_PORT_MACOS_INLINE_WIDE");
+    if (changed && !(wide && !strcmp(wide, "0")))
+        metal_text_replace(changed, "[[clang::optnone]] T spvMulExtended(V l, V r)",
+                           "inline __attribute__((always_inline)) T spvMulExtended(V l, V r)");
     return changed;
 }
 
