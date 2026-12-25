@@ -16,16 +16,11 @@ void __cdecl havok_solver_set_spring_error(float, __m128 const *, s_havok_joint_
 void __cdecl havok_solver_begin_contact_modifier(s_havok_contact_modifier_pair const *, s_havok_contact_operation_cursors *);
 void *__cdecl havok_solver_append_callback(t_havok_solver_callback, long, void const *, s_havok_contact_operation_cursors *);
 
-struct c_query_transform { __m128 axes[3], position; };
+#include "havok_query_transform.h"
 struct c_transformed_point
 {
 	__m128 value;
 	void transform(void const *matrix, __m128 const *point);
-};
-struct s_havok_turned_direction
-{
-	__m128 value;
-	void rotate(c_query_transform const *matrix, __m128 const *direction);
 };
 struct s_havok_rotation_matrix
 {

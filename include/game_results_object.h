@@ -48,8 +48,8 @@ struct s_game_results
 		struct
 		{
 			byte options[0x130];          /* the game variant, from the options of the game */
-			long position_b;              /* the map's identifier */
-			char name[0x104];             /* the map's path */
+			long map_id;              /* the map's identifier */
+			char map_path[0x104];             /* the map's path */
 			byte unknown0380[0x394 - 0x380];
 			s_game_results_player_view players[16];
 		};

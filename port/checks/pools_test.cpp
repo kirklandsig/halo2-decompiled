@@ -50,7 +50,7 @@ void online_message_block_free(s_state_block *block);
 void __stdcall object_free(long object_index);
 extern s_loop_allocator *port_checks_test_heap;
 void *decal_vertex_cache_get_vertices(long index);
-extern s_physical_object *port_checks_test_decals;
+extern s_page_cache_allocator *port_checks_test_decals;
 extern byte *port_checks_test_decal_piece;
 struct s_structure_bsp_reference
 {
@@ -234,7 +234,7 @@ static long small_cache_case(const char *name, char *state)
 {
 	bool font = strncmp(name, "font", 4) == 0;
 	long shift = font ? 4 : 6, handle;
-	s_physical_object *cache = physical_memory_new(font ? "font pixel data" : "decal vertex cache", 0x20, shift, 0x20,
+	s_page_cache_allocator *cache = physical_memory_new(font ? "font pixel data" : "decal vertex cache", 0x20, shift, 0x20,
 		block_gone, block_busy, 0, &pages_allocator);
 	byte *piece = font ? (byte *)VirtualAlloc(NULL, 0x200, 0x101000, PAGE_READWRITE) : (byte *)state + 0x1000, *entry;
 
@@ -435,7 +435,7 @@ extern "C" long __cdecl port_checks_test_case(const char *name)
 		   as a cache's owner sets it up, and one entry of 100 bytes */
 		long size, handle;
 		byte *piece = (byte *)port_checks_test_console(&size), *entry;
-		s_physical_object *cache;
+		s_page_cache_allocator *cache;
 		s_physical_block *block;
 		if (!piece)
 			return -5;

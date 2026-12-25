@@ -16,99 +16,98 @@
 #include "record_pool.h"
 #include "multiplayer_map_packages.h"
 
-/* The globals tag stores campaign paths in table a. The two views of table b select
-   the campaign and multiplayer definitions at different offsets in the same block. */
-struct s_entry_b
+/* Campaign and multiplayer definitions occupy different offsets in the same block. */
+struct s_campaign_level_entry
 {
 	byte unknown00[4];
-	long key;
+	long map_id;
 	byte unknown08[0xb50 - 8];
 };
 
-struct s_entry_c
+struct s_multiplayer_level_entry
 {
-	long key;
+	long map_id;
 	byte unknown04[0xc50 - 4];
 	byte flags;
 	byte unknownc51[0xc64 - 0xc51];
 };
 
-struct s_table_b
+struct s_campaign_level_table
 {
 	long unknown00;
 	long unknown04;
 	long count;
-	s_entry_b *data;
+	s_campaign_level_entry *data;
 };
 
-struct s_table_a
+struct s_campaign_path_table
 {
 	long count;
-	s_entry_a *data;
+	s_campaign_path_entry *data;
 };
 
-struct s_table_c
+struct s_multiplayer_level_table
 {
 	long unknown00[4];
 	long count;
-	s_entry_c *data;
+	s_multiplayer_level_entry *data;
 };
 
-static s_table_b *get_table_b()
+static s_campaign_level_table *level_get_campaign_level_table()
 {
 	s_tag_header_globals *globals = g_globals_tag;
-	s_table_b *table;
-	if (globals->b_valid)
-		table = globals->b;
+	s_campaign_level_table *table;
+	if (globals->has_level_definitions)
+		table = globals->level_definitions;
 	else
 		table = 0;
 	return table;
 }
 
-static s_entry_b *get_entry_b(s_table_b *table, long index)
+static s_campaign_level_entry *level_get_campaign_level_entry(s_campaign_level_table *table, long index)
 {
-	s_entry_b *entry = 0;
+	s_campaign_level_entry *entry = 0;
 	if (table && table->count > 0)
 		entry = table->data + index;
 	return entry;
 }
 
-static s_table_a *get_table_a()
+static s_campaign_path_table *level_get_campaign_path_table()
 {
-	s_table_a *table = 0;
+	s_campaign_path_table *table = 0;
 	if (g_scenario && g_globals_tag)
 	{
 		s_tag_header_globals *globals = g_globals_tag;
-		if (globals->a_valid)
-			table = globals->a;
+		if (globals->has_campaign_paths)
+			table = globals->campaign_paths;
 		else
 			table = 0;
 	}
 	return table;
 }
 
-static s_entry_a *get_entry_a(s_table_a *table, long index)
+static s_campaign_path_entry *level_get_campaign_path_entry(s_campaign_path_table *table, long index)
 {
-	s_entry_a *entry = 0;
+	s_campaign_path_entry *entry = 0;
 	if (table && table->count > 0)
 		entry = table->data + index;
 	return entry;
 }
 
-static s_table_c *get_table_c()
+static s_multiplayer_level_table *level_get_multiplayer_level_table()
 {
 	s_tag_header_globals *globals = g_globals_tag;
-	s_table_c *table;
-	if (globals->b_valid)
-		table = (s_table_c *)globals->b;
+	s_multiplayer_level_table *table;
+	if (globals->has_level_definitions)
+		table = (s_multiplayer_level_table *)globals->level_definitions;
 	else
 		table = 0;
 	return table;
 }
 
-static s_entry_c *get_entry_c(s_table_c *table, long index)
+static s_multiplayer_level_entry *level_get_multiplayer_level_entry(s_multiplayer_level_table *table, long index)
 {
-	s_entry_c *entry = 0;
+	s_multiplayer_level_entry *entry = 0;
 	if (table && table->count > 0)
 		entry = table->data + index;
 	return entry;
@@ -123,17 +122,17 @@ void level_lists_invalidate()
 
 // The menu looks up a level's localized names, descriptions and picture by map ID alone.
 // @retail 0x19c1f0
-s_entry_b *level_find_campaign_definition(long key)
+s_campaign_level_entry *level_find_campaign_definition(long map_id)
 {
-	s_table_b *table = get_table_b();
-	s_entry_b *result = 0;
+	s_campaign_level_table *table = level_get_campaign_level_table();
+	s_campaign_level_entry *result = 0;
 	if (table)
 	{
 		long count = table->count;
 		for (long i = 0; i < count; i++)
 		{
-			s_entry_b *entry = get_entry_b(get_table_b(), i);
-			if (entry->key == key)
+			s_campaign_level_entry *entry = level_get_campaign_level_entry(level_get_campaign_level_table(), i);
+			if (entry->map_id == map_id)
 			{
 				result = entry;
 				break;
@@ -145,17 +144,17 @@ s_entry_b *level_find_campaign_definition(long key)
 
 // The lookup returns null unless both the campaign ID and map ID match the same entry.
 // @retail 0x19c270
-s_entry_a *level_find_campaign_scenario(long key0, long key1)
+s_campaign_path_entry *level_find_campaign_scenario(long campaign_id, long map_id)
 {
-	s_table_a *table = get_table_a();
-	s_entry_a *result = 0;
+	s_campaign_path_table *table = level_get_campaign_path_table();
+	s_campaign_path_entry *result = 0;
 	if (table)
 	{
 		long count = table->count;
 		for (long i = 0; i < count; i++)
 		{
-			s_entry_a *entry = get_entry_a(get_table_a(), i);
-			if (entry->key1 == key1 && entry->key0 == key0)
+			s_campaign_path_entry *entry = level_get_campaign_path_entry(level_get_campaign_path_table(), i);
+			if (entry->map_id == map_id && entry->campaign_id == campaign_id)
 			{
 				result = entry;
 				break;
@@ -167,19 +166,19 @@ s_entry_a *level_find_campaign_scenario(long key0, long key1)
 
 // The first case-sensitive filename match wins. Only a backslash separates directories from the filename.
 // @retail 0x19c320
-s_entry_a *level_find_campaign_by_filename(const char *name)
+s_campaign_path_entry *level_find_campaign_by_filename(const char *name)
 {
-	s_table_a *table = get_table_a();
-	s_entry_a *result = 0;
+	s_campaign_path_table *table = level_get_campaign_path_table();
+	s_campaign_path_entry *result = 0;
 	if (table)
 	{
 		for (long i = 0; i < table->count; i++)
 		{
-			s_entry_a *entry = get_entry_a(get_table_a(), i);
+			s_campaign_path_entry *entry = level_get_campaign_path_entry(level_get_campaign_path_table(), i);
 			const char *a = strrchr(name, 0x5c);
 			a = a ? a + 1 : name;
-			const char *b = strrchr(entry->name, 0x5c);
-			b = b ? b + 1 : entry->name;
+			const char *b = strrchr(entry->map_path, 0x5c);
+			b = b ? b + 1 : entry->map_path;
 			if (!strcmp(b, a))
 			{
 				result = entry;
@@ -190,22 +189,22 @@ s_entry_a *level_find_campaign_by_filename(const char *name)
 	return result;
 }
 
-// The next level has the smallest map ID above key1 in this campaign. NONE marks the end.
+// The next level has the smallest map ID above map_id in this campaign. NONE marks the end.
 // @retail 0x19c440
-long level_next_campaign_map(long key0, long key1)
+long level_next_campaign_map(long campaign_id, long map_id)
 {
-	s_table_a *table = get_table_a();
+	s_campaign_path_table *table = level_get_campaign_path_table();
 	long result = NONE;
 	if (table)
 	{
 		long count = table->count;
 		for (long i = 0; i < count; i++)
 		{
-			s_entry_a *entry = get_entry_a(get_table_a(), i);
-			if (entry->key0 == key0 && entry->key1 > key1)
+			s_campaign_path_entry *entry = level_get_campaign_path_entry(level_get_campaign_path_table(), i);
+			if (entry->campaign_id == campaign_id && entry->map_id > map_id)
 			{
-				if (result == NONE || entry->key1 < result)
-					result = entry->key1;
+				if (result == NONE || entry->map_id < result)
+					result = entry->map_id;
 			}
 		}
 	}
@@ -214,18 +213,18 @@ long level_next_campaign_map(long key0, long key1)
 
 // The last level has the highest map ID in the campaign. An empty campaign gives NONE.
 // @retail 0x19c4e0
-long level_last_campaign_map(long key0)
+long level_last_campaign_map(long campaign_id)
 {
-	s_table_a *table = get_table_a();
+	s_campaign_path_table *table = level_get_campaign_path_table();
 	long result = NONE;
 	if (table)
 	{
 		long count = table->count;
 		for (long i = 0; i < count; i++)
 		{
-			s_entry_a *entry = get_entry_a(get_table_a(), i);
-			if (entry->key0 == key0 && entry->key1 != NONE && result <= entry->key1)
-				result = entry->key1;
+			s_campaign_path_entry *entry = level_get_campaign_path_entry(level_get_campaign_path_table(), i);
+			if (entry->campaign_id == campaign_id && entry->map_id != NONE && result <= entry->map_id)
+				result = entry->map_id;
 		}
 	}
 	return result;
@@ -236,16 +235,16 @@ long level_last_campaign_map(long key0)
 long level_first_multiplayer_map()
 {
 	long result = NONE;
-	s_table_c *table = get_table_c();
+	s_multiplayer_level_table *table = level_get_multiplayer_level_table();
 	if (table)
 	{
 		long count = table->count;
 		for (long i = 0; i < count; i++)
 		{
-			s_entry_c *entry = get_entry_c(get_table_c(), i);
-			long key = entry->key;
-			if (key != NONE && (result == NONE || key < result))
-				result = key;
+			s_multiplayer_level_entry *entry = level_get_multiplayer_level_entry(level_get_multiplayer_level_table(), i);
+			long map_id = entry->map_id;
+			if (map_id != NONE && (result == NONE || map_id < result))
+				result = map_id;
 		}
 	}
 	return result;
@@ -253,17 +252,17 @@ long level_first_multiplayer_map()
 
 // A map package can request the first free slot by passing NONE as the map ID.
 // @retail 0x19c5f0
-s_entry_c *level_find_multiplayer_map(long key)
+s_multiplayer_level_entry *level_find_multiplayer_map(long map_id)
 {
-	s_table_c *table = get_table_c();
-	s_entry_c *result = 0;
+	s_multiplayer_level_table *table = level_get_multiplayer_level_table();
+	s_multiplayer_level_entry *result = 0;
 	if (table)
 	{
 		long count = table->count;
 		for (long i = 0; i < count; i++)
 		{
-			s_entry_c *entry = get_entry_c(get_table_c(), i);
-			if (entry->key == key)
+			s_multiplayer_level_entry *entry = level_get_multiplayer_level_entry(level_get_multiplayer_level_table(), i);
+			if (entry->map_id == map_id)
 			{
 				result = entry;
 				break;
@@ -277,7 +276,7 @@ s_entry_c *level_find_multiplayer_map(long key)
 // @retail 0x19c670
 s_record_pool *level_get_campaign_list()
 {
-	s_table_b *table = get_table_b();
+	s_campaign_level_table *table = level_get_campaign_level_table();
 	s_record_pool *result = 0;
 	if (table)
 		result = g_level_campaign_handles;
@@ -287,7 +286,7 @@ s_record_pool *level_get_campaign_list()
 // @retail 0x19c6a0
 s_record_pool *level_get_multiplayer_list()
 {
-	s_table_b *table = get_table_b();
+	s_campaign_level_table *table = level_get_campaign_level_table();
 	s_record_pool *result = 0;
 	if (table)
 		result = g_level_multiplayer_handles;
@@ -315,15 +314,15 @@ const char *level_get_scenario_path(long campaign_id, long map_id)
 	const char *path = 0;
 	if (campaign_id == NONE)
 	{
-		s_entry_c *level = level_find_multiplayer_map(map_id);
+		s_multiplayer_level_entry *level = level_find_multiplayer_map(map_id);
 		if (level)
 			path = (const char *)level + 0xb4c;
 	}
 	else
 	{
-		s_entry_a *level = level_find_campaign_scenario(campaign_id, map_id);
+		s_campaign_path_entry *level = level_find_campaign_scenario(campaign_id, map_id);
 		if (level)
-			path = level->name;
+			path = level->map_path;
 	}
 	return path;
 }
@@ -332,8 +331,8 @@ const char *level_get_scenario_path(long campaign_id, long map_id)
 // @retail 0x19c9a0
 int __cdecl level_compare_multiplayer_order(const void *a, const void *b)
 {
-	s_entry_c *x = level_find_multiplayer_map(*(const long *)a);
-	s_entry_c *y = level_find_multiplayer_map(*(const long *)b);
+	s_multiplayer_level_entry *x = level_find_multiplayer_map(*(const long *)a);
+	s_multiplayer_level_entry *y = level_find_multiplayer_map(*(const long *)b);
 	if (*(long *)((byte *)x + 0xc4c) > *(long *)((byte *)y + 0xc4c))
 		return 1;
 	return *(long *)((byte *)x + 0xc4c) < *(long *)((byte *)y + 0xc4c) ? -1 : 0;
@@ -361,20 +360,20 @@ static inline s_level_datum *level_datum_get(s_record_pool *data, long index)
 
 // The campaign pool holds up to 20 levels in ascending map ID order.
 // @retail 0x19c6d0
-void level_build_campaign_list(s_record_pool *data, long key0)
+void level_build_campaign_list(s_record_pool *data, long campaign_id)
 {
 	long values[20];
-	s_table_a *table = get_table_a();
+	s_campaign_path_table *table = level_get_campaign_path_table();
 	long count = 0;
 
 	if (table)
 	{
 		for (long i = 0; i < table->count; i++)
 		{
-			s_entry_a *entry = get_entry_a(get_table_a(), i);
+			s_campaign_path_entry *entry = level_get_campaign_path_entry(level_get_campaign_path_table(), i);
 
-			if (entry->key0 == key0 && entry->key1 != NONE)
-				values[count++] = entry->key1;
+			if (entry->campaign_id == campaign_id && entry->map_id != NONE)
+				values[count++] = entry->map_id;
 		}
 	}
 
@@ -403,7 +402,7 @@ void level_build_multiplayer_list(s_record_pool *data)
 {
 	long keys[50];
 	s_flagged_keys flagged;
-	s_table_c *table = get_table_c();
+	s_multiplayer_level_table *table = level_get_multiplayer_level_table();
 	long count = 0;
 	flagged.count = 0;
 
@@ -411,19 +410,19 @@ void level_build_multiplayer_list(s_record_pool *data)
 	{
 		for (long i = 0; i < table->count; i++)
 		{
-			s_entry_c *entry = get_entry_c(get_table_c(), i);
+			s_multiplayer_level_entry *entry = level_get_multiplayer_level_entry(level_get_multiplayer_level_table(), i);
 
-			if (entry->key != NONE)
+			if (entry->map_id != NONE)
 			{
-				keys[count++] = entry->key;
+				keys[count++] = entry->map_id;
 				if (entry->flags & 1)
 				{
 					long index = flagged.count;
 					// This read precedes the count change to match the original's code.
-					long key = entry->key;
+					long map_id = entry->map_id;
 
 					flagged.count = index + 1;
-					flagged.elements[index] = key;
+					flagged.elements[index] = map_id;
 				}
 			}
 		}

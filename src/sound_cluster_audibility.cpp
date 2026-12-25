@@ -15,9 +15,9 @@ long sound_find_door_by_machine(s_structure_bsp_view *bsp, long index)
 	if (index != NONE && bsp->audibility_count > 0)
 	{
 		s_structure_audibility *audibility = bsp->audibility;
-		for (long i = 0; i < audibility->cluster_count; i++)
+		for (long i = 0; i < audibility->door_machine_count; i++)
 		{
-			if (audibility->clusters[i] == index)
+			if (audibility->door_machine_indices[i] == index)
 			{
 				result = i;
 				break;

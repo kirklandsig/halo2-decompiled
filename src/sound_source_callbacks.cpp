@@ -70,8 +70,8 @@ bool __stdcall sound_source_on_spatialization(long object_index, long tag_index,
 	if (source->flags & 1)
 	{
 		s_sound_tag *sound = (s_sound_tag *)((s_tag_instance_view *)g_tag_instances)[tag_index & 0xffff].data;
-		s_sound_class_view *sound_class = &((s_sound_globals_view *)g_sound_globals_definition)->classes[sound->class_index];
-		s_sound_class_spatialization *class_spatialization = sound_class_get_spatialization(sound_class);
+		s_sound_bounds_spatialization_view *playback_bounds = &((s_sound_globals_view *)g_sound_globals_definition)->playback_bounds[sound->playback_bounds_index];
+		s_sound_spatialization_settings *class_spatialization = sound_bounds_get_spatialization(playback_bounds);
 
 		if (class_spatialization)
 		{

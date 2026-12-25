@@ -44,8 +44,7 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 	long target_sector_index, vector3f const *direction, real distance, s_path_location const *location,
 	s_path_trace_result *trace);
 
-/* The same trace with the parameters in another order, which some callers use: the start sector first,
-   a point that is not used, the result, then the rest. */
+/* The nine-argument overload takes the sector first, skips the second argument and writes the third. */
 inline bool path_trace_sectors(long node_index, point3f const *unused, s_path_trace_result *result,
 	s_pathfinding_data *pathfinding, point3f const *position, long target_node_index,
 	vector3f const *direction, real distance, long location)
@@ -82,7 +81,7 @@ bool __fastcall path_find_reachable_sector(
 	point3f const *origin, point3f const *target, long sector_index, long *output_sector);
 
 long __fastcall path_probe_ground_along_axis(
-	vector3f const *up, point3f const *point, long *unknown, s_collision_test_result *collision);
+	vector3f const *up, point3f const *point, long *point_out, s_collision_test_result *collision);
 long __stdcall path_find_sector_below(point3f const *point, s_path_node_position *output, long unused);
 
 #endif

@@ -13,7 +13,7 @@ void c_havok_placed_query_shape::havok_query_shape_apply_description(s_havok_pla
 	((c_havok_object_property_view *)this)->havok_world_object_apply_properties(description);
 	if (!description->transform.equal_within(transform, 1e-4f).value)
 	{
-		((hkRigidBody *)this)->pose_write((hkTransform const &)description->transform);
+		((hkRigidBody *)this)->query_shape_set_transform((hkTransform const &)description->transform);
 	}
 }
 
@@ -31,12 +31,12 @@ class c_havok_transform_volume_disposer : public c_havok_transform_volume_base
 
 // @retail 0x3127d0 deleting c_havok_transform_volume_disposer
 
-void *c_havok_overlap_volume::v3()
+void *c_havok_overlap_volume::get_type_descriptor()
 {
 	return havok_query_volume_get_class();
 }
 
-void *c_havok_placed_query_shape::v3()
+void *c_havok_placed_query_shape::get_type_descriptor()
 {
 	return havok_placed_shape_get_class();
 }

@@ -34,6 +34,6 @@ struct s_havok_pair_key_order
 class c_havok_broadphase_pair_filter
 {
 public:
-	virtual s_havok_matrix_comparison_result accept(void const *first, void const *second) = 0;
+	virtual s_havok_bool_result accept(void const *first, void const *second) = 0;
 };
 #endif

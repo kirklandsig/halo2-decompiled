@@ -185,7 +185,7 @@ struct s_picture_widget_view
 	bool enabled;
 	byte unknown6f;
 	s_widget_item *definition;
-	byte bounds[0x10];
+	byte appearance[0x10];
 	short team_index;
 	short bitmap_index;
 	short frame_index;
@@ -463,14 +463,14 @@ bool emblem_widget_is_outside_bounds(s_picture_widget_view *widget)
 // The bounds argument holds the player's appearance. The team is b and the bitmap index is a.
 // Bit 1 of the definition hides the emblem when the index is missing.
 // @retail 0x2b12ca
-void emblem_widget_set_appearance(s_picture_widget_view *widget, short b, short a, void const *bounds)
+void emblem_widget_set_appearance(s_picture_widget_view *widget, short team_index, short bitmap_index, void const *appearance)
 {
 	bool disabled;
 
-	memcpy(widget->bounds, bounds, sizeof(widget->bounds));
-	widget->team_index = b;
-	widget->bitmap_index = a;
-	if (a == NONE && widget->definition && (widget->definition->flags & 2))
+	memcpy(widget->appearance, appearance, sizeof(widget->appearance));
+	widget->team_index = team_index;
+	widget->bitmap_index = bitmap_index;
+	if (bitmap_index == NONE && widget->definition && (widget->definition->flags & 2))
 		disabled = true;
 	else
 		disabled = false;
@@ -644,8 +644,7 @@ long c_ui_image::get_intro_delay()
 
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
 
-/* Screen constructors take the window channel in a and the window index in b.
-   Window 4 is shared. Windows 0 through 3 belong to individual controllers. */
+/* Window 4 is shared and windows 0 through 3 belong to individual controllers. */
 __forceinline c_level_select_screen::c_level_select_screen(long channel, long window_slot, word user_flags) :
  c_screen_with_menu(0xb, channel, window_slot, user_flags, &list),
  list(user_flags, false)
@@ -698,7 +697,7 @@ screen_load_proc c_level_select_screen::get_load_proc()
 }
 
 // @retail 0x2b14a3
-c_campaign_options_screen::c_campaign_options_screen(long channel, long window_slot, word user_flags) :
+c_campaign_loading_screen::c_campaign_loading_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(0xd1, channel, window_slot, user_flags),
 	loading_mode(0),
 	has_requested_return(false)
@@ -708,7 +707,7 @@ c_campaign_options_screen::c_campaign_options_screen(long channel, long window_s
 // @retail 0x2b1467
 c_ui_screen *__stdcall campaign_loading_screen_load(s_screen_parameters *parameters)
 {
-	c_campaign_options_screen *screen = new c_campaign_options_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_campaign_loading_screen *screen = new c_campaign_loading_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -716,7 +715,7 @@ c_ui_screen *__stdcall campaign_loading_screen_load(s_screen_parameters *paramet
 }
 
 // @retail 0x2b14d6
-screen_load_proc c_campaign_options_screen::get_load_proc()
+screen_load_proc c_campaign_loading_screen::get_load_proc()
 {
 	return campaign_loading_screen_load;
 }
@@ -848,7 +847,7 @@ void c_campaign_options_list::update_tree()
 		if (read.success)
 		{
 			s_screen_parameters parameters;
-			c_campaign_options_screen *screen;
+			c_campaign_loading_screen *screen;
 
 			long difficulty = header.difficulty;
 			long level = header.level;
@@ -858,7 +857,7 @@ void c_campaign_options_list::update_tree()
 			g_window_manager.is_campaign_resume_requested = true;
 			parameters.field_c = 0;
 			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, 5, 4, (long)campaign_loading_screen_load);
-			screen = (c_campaign_options_screen *)parameters.load(&parameters);
+			screen = (c_campaign_loading_screen *)parameters.load(&parameters);
 			screen->loading_mode = 0;
 			get_screen()->start_animation(3);
 		}
@@ -4943,7 +4942,7 @@ void y_menu_player_show_message(c_ui_widget *list, s_controller_reference **cont
 // @retail 0x2b5ef9
 void y_menu_player_join_game(s_controller_reference **controller)
 {
-	if (g_current_game_options->state == 1)
+	if (g_game_globals->game_type == 1)
 	{
 		dialog_choice_show(1, 9, 4, 1 << (*controller)->controller_index, dialog_callback_join_selected_player, 0, 0);
 	}
@@ -4956,7 +4955,7 @@ void y_menu_player_join_game(s_controller_reference **controller)
 // Action 6 requests a transfer of squad leadership to the selected player. The menu closes
 // even if the player has already left.
 // @retail 0x2b5f2e
-void y_menu_player_kick(bool *close)
+void y_menu_player_promote_to_leader(bool *close)
 {
 	s_target_player_selection selection;
 
@@ -5033,7 +5032,7 @@ void __stdcall y_menu_player_unmute(s_controller_reference **controller, bool *c
 // Action 16 asks to remove the player's machine from the session after confirmation.
 // A failed request plays the error sound. Nothing happens if the player has already left.
 // @retail 0x2b609b
-bool __stdcall dialog_callback_ban_selected_player(long controller_index)
+bool __stdcall dialog_callback_boot_selected_player(long controller_index)
 {
 	s_target_player_selection selection;
 
@@ -5049,9 +5048,9 @@ bool __stdcall dialog_callback_ban_selected_player(long controller_index)
 }
 
 // @retail 0x2b60e3
-void y_menu_player_ban(s_controller_reference **controller)
+void y_menu_player_boot(s_controller_reference **controller)
 {
-	dialog_choice_show(3, 0x97, 4, 1 << (*controller)->controller_index, dialog_callback_ban_selected_player, 0, 0);
+	dialog_choice_show(3, 0x97, 4, 1 << (*controller)->controller_index, dialog_callback_boot_selected_player, 0, 0);
 }
 
 // @retail 0x2b54f4
@@ -5098,7 +5097,7 @@ void c_y_menu_player_selected_list::handle_item(s_controller_reference **control
 			y_menu_player_join_game(controller);
 			break;
 		case 6:
-			y_menu_player_kick(&close);
+			y_menu_player_promote_to_leader(&close);
 			break;
 		case 7:
 			y_menu_player_open_feedback(controller, &close);
@@ -5128,7 +5127,7 @@ void c_y_menu_player_selected_list::handle_item(s_controller_reference **control
 			y_menu_player_unmute(controller, &close);
 			break;
 		case 16:
-			y_menu_player_ban(controller);
+			y_menu_player_boot(controller);
 			break;
 		case 17:
 			online_friend_prompt_removal((*controller)->controller_index);
@@ -5450,7 +5449,7 @@ void __stdcall campaign_loading_update_progress(char const *map_name)
 // The loading screen discards its child widgets. The transition reads the bar fraction by address.
 // An initial value of -1 tells the first update to measure how much of the map is already loaded.
 // @retail 0x2c5224
-void c_campaign_options_screen::load(void *parameters)
+void c_campaign_loading_screen::load(void *parameters)
 {
     volatile long definition_index = ui_definition_get_screen_tag(screen_id);
     s_screen_layout layout = { 0, 1, { { 0, 0, 0, 0 } } };
@@ -5573,40 +5572,40 @@ PRIVATE void y_menu_player_update_actions(c_y_menu_player_selected_list *list)
         bool invite = (regular_friend || regular_player) && !self;
         bool join_title = can_join_title && !self && allow_join;
         bool join_other = !join_title && can_join && !self && allow_join;
-        bool remove_player = allow_remove && has_player && !protected_player;
+        bool can_promote_leader = allow_remove && has_player && !protected_player;
         bool feedback = !self && (list->mode == 3 || list->mode == 4);
         bool offer = !has_player && !self && ((list->mode == 4 && in_session) || (list->mode != 3 && invite));
         // Bit 8 marks an outgoing game invitation that the selected player has yet to decline.
-        bool promote = host && !self && (flags & 0x100);
+        bool can_send_game_invite = host && !self && (flags & 0x100);
         bool add_friend = !listed_friend && !self;
         bool cancel_friend = listed_friend && (flags & 0x20) && (list->mode == 1 || list->mode == 3);
         bool remove_friend = listed_friend && !(flags & 0x30) && list->mode == 1;
         long rank = *(long *)(local_status.data + 0x1c);
         bool add_member = request_valid && !on_clan_members_list && !self && rank >= 1 && list->mode != 4 && list->mode != 2;
         bool pending_member = !add_member && on_clan_members_list && !self && (flags & 0x800) && list->mode == 2;
-        bool change_member = !pending_member && regular_player && rank >= 2 && !self && list->mode == 2;
-        bool remove_member = regular_player && rank >= 2 && !self && list->mode == 2;
+        bool can_remove_member = !pending_member && regular_player && rank >= 2 && !self && list->mode == 2;
+        bool can_change_member_privileges = regular_player && rank >= 2 && !self && list->mode == 2;
         bool mute = !muted && !self;
         bool unmute = !mute && muted && !self;
-        bool kick = allow_remove && has_player && !protected_player && session_party_can_boot_player();
+        bool can_boot_player = allow_remove && has_player && !protected_player && session_party_can_boot_player();
         if (message) list_item_add(list, 0);
         if (pending) { list_item_add(list, 1); list_item_add(list, 2); }
         if (invite) list_item_add(list, 3);
         if (join_title) list_item_add(list, 4);
         if (join_other) list_item_add(list, 5);
         // Action 6 transfers leadership. Action 16 also requires permission to remove a player.
-        if (remove_player) list_item_add(list, 6);
+        if (can_promote_leader) list_item_add(list, 6);
         if (offer) list_item_add(list, 8);
-        if (promote) list_item_add(list, 9);
+        if (can_send_game_invite) list_item_add(list, 9);
         if (add_friend) list_item_add(list, 10);
         if (cancel_friend) list_item_add(list, 11);
         if (add_member) list_item_add(list, 12);
-        if (remove_member) list_item_add(list, 13);
+        if (can_change_member_privileges) list_item_add(list, 13);
         if (mute) list_item_add(list, 14);
         if (unmute) list_item_add(list, 15);
-        if (kick) list_item_add(list, 16);
+        if (can_boot_player) list_item_add(list, 16);
         if (remove_friend) list_item_add(list, 17);
-        if (change_member) list_item_add(list, 18);
+        if (can_remove_member) list_item_add(list, 18);
         if (pending_member) list_item_add(list, 19);
         if (feedback) list_item_add(list, 7);
         list_assign_initial_records((c_widget *)list);
@@ -5656,7 +5655,7 @@ extern real g_campaign_loading_bar_fraction;
 // The campaign waits for an open map, a full bar and the end of the silence interval after the music.
 // A load failure or a dialog on channel 0, 1 or 3 makes the screen request a return just once.
 // @retail 0x2c542b
-void c_campaign_options_screen::update_tree()
+void c_campaign_loading_screen::update_tree()
 {
     c_ui_widget::update_tree();
     if (!ANIMATION_FLAG(animation, 1))
@@ -5682,8 +5681,7 @@ void c_campaign_options_screen::update_tree()
                 if (map_name)
                     progress = map_location_progress_get(map_name);
             }
-            // State 2 means the map is open. State 3 means the map was copied.
-            // The screen treats state 3 and a missing campaign entry as load failures.
+            // State 2 means the map is cached and ready, and state 3 means copying failed three times.
             switch (progress)
             {
             case 2:

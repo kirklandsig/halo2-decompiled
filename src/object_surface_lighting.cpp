@@ -402,7 +402,7 @@ real unit_weapon_get_barrel_blend(long object_index, long child_index)
 			counter = object->secondary_fire_ticks;
 			if (counter > 0)
 			{
-				real value = (real)counter * g_game_time_globals->rate * (10.0f / 3.0f);
+				real value = (real)counter * g_game_time_globals->seconds_per_tick * (10.0f / 3.0f);
 				if (0.0f > value)
 					result = 0.0f;
 				else if (value > 1.0f)
@@ -417,7 +417,7 @@ real unit_weapon_get_barrel_blend(long object_index, long child_index)
 		counter = object->primary_fire_ticks;
 		if (counter > 0)
 		{
-			real value = (real)counter * g_game_time_globals->rate * (10.0f / 3.0f);
+			real value = (real)counter * g_game_time_globals->seconds_per_tick * (10.0f / 3.0f);
 			if (0.0f > value)
 				result = 0.0f;
 			else if (value > 1.0f)

@@ -17,7 +17,7 @@ struct s_projectile_cleanup_iterator
 // @retail 0xf8190
 void projectile_delete_all(void)
 {
-    if (g_current_game_options->mode != 4)
+    if (g_game_globals->simulation_mode != 4)
     {
         s_projectile_cleanup_iterator iterator;
         object_iterator_new(&iterator.iterator, 0x20, 0);

@@ -11,7 +11,7 @@ struct s_havok_island_step_input
 	char constraint_input[0x10];
 };
 
-class c_havok_island_step_listener
+class c_havok_integrated_action
 {
 public:
 	virtual void slot_0() {}
@@ -44,18 +44,18 @@ struct s_havok_integration_world
 	char gravity[0x10];
 };
 
-struct s_havok_island_step_listeners
+struct s_havok_integrated_actions
 {
-	c_havok_island_step_listener **data;
+	c_havok_integrated_action **data;
 	long size;
 	long capacity_and_flags;
 
-	c_havok_island_step_listener **begin() { return data; }
-	c_havok_island_step_listener **end() { return data + size; }
+	c_havok_integrated_action **begin() { return data; }
+	c_havok_integrated_action **end() { return data + size; }
 };
 
 void __cdecl havok_island_solve_constraints(void *step_10, void *step_20, void *step_50, void *world_info,
-	void *simulation, void *islands, long island_count, long field_58, long field_5c);
+	void *simulation, void *bodies, long body_count, long constraints, long constraint_count);
 
 class c_havok_island_integrator
 {
@@ -63,12 +63,12 @@ public:
 	char unknown0[0x20];
 	s_havok_integration_world *world;
 	char unknown24[0x3c - 0x24];
-	s_havok_integrated_entity **islands;
-	long island_count;
+	s_havok_integrated_entity **bodies;
+	long body_count;
 	char unknown44[0x4c - 0x44];
-	s_havok_island_step_listeners listeners;
+	s_havok_integrated_actions actions;
 	long constraints;
-	long joint_count;
+	long constraint_count;
 
 	void havok_island_integrate(s_havok_island_step_input *step);
 };
@@ -78,18 +78,18 @@ public:
 // @retail 0x316a20
 void c_havok_island_integrator::havok_island_integrate(s_havok_island_step_input *step)
 {
-	c_havok_island_step_listener **listener = listeners.begin();
-	c_havok_island_step_listener **end = listeners.end();
-	for (; listener != end; listener++)
+	c_havok_integrated_action **action = actions.begin();
+	c_havok_integrated_action **end = actions.end();
+	for (; action != end; action++)
 	{
-		(*listener)->slot_5(step->step_timing);
+		(*action)->slot_5(step->step_timing);
 	}
-	if (joint_count == 0)
+	if (constraint_count == 0)
 	{
 		havok_timer_try_append("TtIntegrate");
-		for (int i = island_count - 1; i >= 0; i--)
+		for (int i = body_count - 1; i >= 0; i--)
 		{
-			c_havok_integrated_motion *integrated = islands[i]->integrated;
+			c_havok_integrated_motion *integrated = bodies[i]->integrated;
 			integrated->slot_2(step->step_timing, world->gravity);
 			integrated->slot_1(step->step_timing);
 		}
@@ -97,7 +97,7 @@ void c_havok_island_integrator::havok_island_integrate(s_havok_island_step_input
 	}
 	else
 	{
-		havok_island_solve_constraints(step->step_timing, step->solver_parameters, step->constraint_input, world->gravity, this, islands,
-			island_count, constraints, joint_count);
+		havok_island_solve_constraints(step->step_timing, step->solver_parameters, step->constraint_input, world->gravity, this, bodies,
+			body_count, constraints, constraint_count);
 	}
 }

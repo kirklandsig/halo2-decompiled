@@ -49,10 +49,10 @@ struct s_scenario_block
 };
 
 /* The cluster reference block starts at scenario offset 0x380. */
-struct s_scenario_cluster_view
+struct s_scenario_transition_volumes_view
 {
 	byte unknown000[0x380];
-	s_scenario_block cluster_references;
+	s_scenario_block bsp_transition_volumes;
 };
 
 /* The scenario groups placements by object type. */
@@ -314,40 +314,40 @@ bool object_placement_can_spawn_here(s_scenario_object_placement const *datum, b
 }
 
 /* Two binary searches use the BSP pair as a key to select a range of trigger volume references. */
-struct s_scenario_cluster_reference
+struct s_bsp_transition_volume_reference
 {
 	long key;
-	short cluster_index;
+	short trigger_volume_index;
 	short unknown06;
 };
 
-typedef bool (__stdcall *t_cluster_reference_lower_compare)(s_scenario_cluster_reference const *, long);
-typedef bool (__stdcall *t_cluster_reference_upper_compare)(long, s_scenario_cluster_reference const *);
+typedef bool (__stdcall *t_transition_lower_compare)(s_bsp_transition_volume_reference const *, long);
+typedef bool (__stdcall *t_transition_upper_compare)(long, s_bsp_transition_volume_reference const *);
 
 // @retail 0xd5350
-bool __stdcall cluster_reference_less_than_key(s_scenario_cluster_reference const *reference, long key)
+bool __stdcall bsp_transition_reference_less_than_key(s_bsp_transition_volume_reference const *reference, long key)
 {
 	return reference->key < key;
 }
 
 /* Despite the reversed arguments, both comparisons test whether the stored key is smaller. */
 // @retail 0xd5370
-bool __stdcall cluster_reference_key_less_than(long key, s_scenario_cluster_reference const *reference)
+bool __stdcall bsp_transition_reference_less_than_key_reversed(long key, s_bsp_transition_volume_reference const *reference)
 {
 	return reference->key < key;
 }
 
 // @retail 0xd5ac0
-s_scenario_cluster_reference *cluster_reference_lower_bound(s_scenario_cluster_reference *first,
-	s_scenario_cluster_reference *last, long const *key,
-	t_cluster_reference_lower_compare compare)
+s_bsp_transition_volume_reference *bsp_transition_lower_bound(s_bsp_transition_volume_reference *first,
+	s_bsp_transition_volume_reference *last, long const *key,
+	t_transition_lower_compare compare)
 {
 	long count = last - first;
 
 	while (count > 0)
 	{
 		long half = count / 2;
-		s_scenario_cluster_reference *middle = first + half;
+		s_bsp_transition_volume_reference *middle = first + half;
 
 		if (compare(middle, *key))
 		{
@@ -365,16 +365,16 @@ s_scenario_cluster_reference *cluster_reference_lower_bound(s_scenario_cluster_r
 /* This search advances past keys greater than or equal to the requested key. Its result can
    include other BSP pairs in the range or leave the range empty. */
 // @retail 0xd5b10
-s_scenario_cluster_reference *cluster_reference_upper_bound(s_scenario_cluster_reference *first,
-	s_scenario_cluster_reference *last, long const *key,
-	t_cluster_reference_upper_compare compare)
+s_bsp_transition_volume_reference *bsp_transition_upper_bound(s_bsp_transition_volume_reference *first,
+	s_bsp_transition_volume_reference *last, long const *key,
+	t_transition_upper_compare compare)
 {
 	long count = last - first;
 
 	while (count > 0)
 	{
 		long half = count / 2;
-		s_scenario_cluster_reference *middle = first + half;
+		s_bsp_transition_volume_reference *middle = first + half;
 
 		if (!compare(*key, middle))
 		{
@@ -394,30 +394,30 @@ s_scenario_cluster_reference *cluster_reference_upper_bound(s_scenario_cluster_r
 // @retail 0xd5390
 bool object_can_use_bsp_transition(long object_index, long key)
 {
-	s_scenario_cluster_view *scenario = (s_scenario_cluster_view *)g_scenario;
+	s_scenario_transition_volumes_view *scenario = (s_scenario_transition_volumes_view *)g_scenario;
 	bool listed = false;
 	bool result = false;
 
-	if (scenario->cluster_references.count > 0)
+	if (scenario->bsp_transition_volumes.count > 0)
 	{
-		s_scenario_cluster_reference *first = (s_scenario_cluster_reference *)scenario->cluster_references.elements;
-		s_scenario_cluster_reference *last = first + scenario->cluster_references.count;
-		s_scenario_cluster_reference *lower =
-			cluster_reference_lower_bound(first, last, &key, cluster_reference_less_than_key);
-		s_scenario_cluster_reference *upper =
-			cluster_reference_upper_bound(first, last, &key, cluster_reference_key_less_than);
+		s_bsp_transition_volume_reference *first = (s_bsp_transition_volume_reference *)scenario->bsp_transition_volumes.elements;
+		s_bsp_transition_volume_reference *last = first + scenario->bsp_transition_volumes.count;
+		s_bsp_transition_volume_reference *lower =
+			bsp_transition_lower_bound(first, last, &key, bsp_transition_reference_less_than_key);
+		s_bsp_transition_volume_reference *upper =
+			bsp_transition_upper_bound(first, last, &key, bsp_transition_reference_less_than_key_reversed);
 		s_record_pool *objects = g_object_headers;
 
-		for (s_scenario_cluster_reference *reference = lower; !result && reference < upper; reference++)
+		for (s_bsp_transition_volume_reference *reference = lower; !result && reference < upper; reference++)
 		{
-			if (reference->cluster_index != NONE)
+			if (reference->trigger_volume_index != NONE)
 			{
 				result = false;
 				listed = true;
-				long cluster_index = reference->cluster_index;
+				long trigger_volume_index = reference->trigger_volume_index;
 
 				if (object_index != NONE &&
-					trigger_volume_contains_point(cluster_index,
+					trigger_volume_contains_point(trigger_volume_index,
 						&((s_placement_object_header *)objects->data)[object_index & 0xffff].object->bounds_center))
 				{
 					result = true;
@@ -513,7 +513,7 @@ void object_placement_hide_or_delete(long object_index)
 	{
 		bool attached = false;
 
-		if (g_current_game_options->mode == 4)
+		if (g_game_globals->simulation_mode == 4)
 			attached = object->simulation_index != NONE;
 		if (!attached)
 		{
@@ -600,13 +600,13 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 	bool result = false;
 	s_object_type_placement_view *definition = OBJECT_TYPE_PLACEMENT(type);
 
-	if (type == 6 && g_current_game_options->state == 2)
+	if (type == 6 && g_game_globals->game_type == 2)
 	{
 		word multiplayer_flags = datum->multiplayer_flags;
 
 		if (multiplayer_flags != 0 && multiplayer_flags != 0x7f)
 		{
-			switch (*(long *)((byte *)g_current_game_options + 0x180))
+			switch (*(long *)((byte *)g_game_globals + 0x180))
 			{
 			case 1:
 				create = (byte)datum->multiplayer_flags & 1;

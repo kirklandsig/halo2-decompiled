@@ -58,14 +58,14 @@ public:
 struct s_havok_island_member
 {
 	char unknown0[0x3c];
-	c_havok_motion_output_size *shape;
+	c_havok_motion_output_size *motion;
 	char unknown40[4];
 	c_havok_split_island *island;
 	char unknown48[0x58 - 0x48];
 	long index;
 };
 
-ELEMENTS_2D91D0(s_havok_island_bodies, s_havok_island_member *);
+HAVOK_GROWABLE_ARRAY(s_havok_island_bodies, s_havok_island_member *);
 
 struct s_havok_action_body_list
 {
@@ -113,7 +113,7 @@ public:
 	c_havok_split_island *island;
 };
 
-ELEMENTS_2D91D0(s_havok_island_actions, c_havok_island_action *);
+HAVOK_GROWABLE_ARRAY(s_havok_island_actions, c_havok_island_action *);
 
 // Both islands use the same storage requirements to adjust their totals when a constraint moves.
 struct s_havok_constraint_move_info
@@ -142,7 +142,7 @@ public:
 	c_havok_split_island *island;
 };
 
-ELEMENTS_2D91D0(s_havok_island_constraints, c_havok_island_constraint *);
+HAVOK_GROWABLE_ARRAY(s_havok_island_constraints, c_havok_island_constraint *);
 
 // A pair endpoint starts 16 bytes into the collidable that points to the body.
 struct s_havok_collidable_prefix
@@ -168,7 +168,7 @@ struct s_havok_island_link
 	long field_c;
 };
 
-ELEMENTS_2D91D0_ALIGNED(s_havok_island_links, s_havok_island_link);
+HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_island_links, s_havok_island_link);
 
 class c_havok_split_island
 {
@@ -202,7 +202,7 @@ public:
 	}
 };
 
-ELEMENTS_2D91D0(s_havok_island_pointer_array, c_havok_split_island *);
+HAVOK_GROWABLE_ARRAY(s_havok_island_pointer_array, c_havok_split_island *);
 
 class c_havok_world_stepper
 {
@@ -339,7 +339,7 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 						s_havok_island_member *body = island->bodies.data[groups.data[g].data[j]];
 						body->island = created;
 						body->index = j;
-						long weight = body->shape->slot_5();
+						long weight = body->motion->slot_5();
 						island->weight -= weight;
 						created->weight += weight;
 						created->bodies.data[j] = body;

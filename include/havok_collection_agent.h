@@ -40,7 +40,7 @@ struct s_havok_keyed_child_agent
 // Four entries fit inside the array. The high capacity bit marks storage the array must not free.
 struct s_havok_keyed_agent_array
 {
-	ELEMENTS_2D91D0_MEMBERS(s_havok_keyed_child_agent)
+	HAVOK_GROWABLE_ARRAY_MEMBERS(s_havok_keyed_child_agent)
 	s_havok_keyed_child_agent embedded[4];
 
 	s_havok_keyed_agent_array()
@@ -110,7 +110,7 @@ public:
 	virtual void havok_collection_agent_linear_cast(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, s_havok_collection_cast_query const *query, void *collector, void *start_collector);
 	virtual void havok_collection_agent_collect_contacts(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, void const *input, s_havok_collection_contact_output *contact_output);
 	virtual void cleanup();
-	virtual void is_symmetric(bool *result) { *result = false; }
+	virtual void is_swapped(bool *result) { *result = false; }
 	virtual void havok_collection_agent_update_filter(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context);
 };
 

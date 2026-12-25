@@ -166,7 +166,7 @@ long sound_impulse_permutation_time_left(long tag_index)
 			s_game_time_globals *game_time = g_game_time_globals;
 			long ticks = real_to_long((real)game_time->ticks_per_second * duration);
 
-			result = (real)(slot->start_time - game_time->game_time + ticks) * game_time->rate;
+			result = (real)(slot->start_time - game_time->game_time + ticks) * game_time->seconds_per_tick;
 			result = result > 0.0f ? result : 0.0f;
 		}
 	}
@@ -467,7 +467,7 @@ long sound_impulse_tag_time_left(long tag_index)
 	long duration_in_thirtieths = real_to_long(duration * 30.0f);
 	long ticks = sound_impulse_get_remaining_ticks(tag_index, duration_in_thirtieths);
 
-	return real_to_long((real)ticks * g_game_time_globals->rate * 30.0f);
+	return real_to_long((real)ticks * g_game_time_globals->seconds_per_tick * 30.0f);
 }
 
 struct s_looping_sound_cutscene_view

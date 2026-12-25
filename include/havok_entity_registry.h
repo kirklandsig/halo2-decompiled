@@ -3,10 +3,10 @@
 #ifndef HAVOK_ENTITY_REGISTRY_H
 #define HAVOK_ENTITY_REGISTRY_H
 
-#define ENTITY_REGISTRY_30BEB0 \
-	virtual unsigned int v1(char *buffer, unsigned int size); \
-	virtual void v2(char const *name); \
-	virtual void *v3(); \
-	virtual void v4(unsigned long) {}
+#define HAVOK_ENTITY_REGISTRY \
+	virtual unsigned int copy_name(char *buffer, unsigned int size); \
+	virtual void set_name(char const *name); \
+	virtual void *get_type_descriptor(); \
+	virtual void add_referenced_object(unsigned long) {}
 
 #endif

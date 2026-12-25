@@ -215,10 +215,10 @@ typedef char port_checks_pool_size[sizeof(struct port_checks_pool) == 0x4c ? 1 :
 #define NAME_PAGES_NEW "_VirtualAlloc@16"
 #define NAME_PAGES_FREE "_VirtualFree@12"
 #define NAME_NEW_OWNER "_XPhysicalProtect@12"
-#define NAME_BLOCK_NEW "?physical_memory_allocator_reserve@@YGJPAUs_physical_object@@JJ@Z"
-#define NAME_BLOCK_DELETE "?block_delete@s_physical_object@@QAEXJ@Z"
-#define NAME_BLOCKS_FLUSH "?physical_memory_flush@@YIXPAUs_physical_object@@@Z"
-#define NAME_CACHE_PAGES "?set_page_count@s_physical_object@@QAEXJ@Z"
+#define NAME_BLOCK_NEW "?physical_memory_allocator_reserve@@YGJPAUs_page_cache_allocator@@JJ@Z"
+#define NAME_BLOCK_DELETE "?block_delete@s_page_cache_allocator@@QAEXJ@Z"
+#define NAME_BLOCKS_FLUSH "?physical_memory_flush@@YIXPAUs_page_cache_allocator@@@Z"
+#define NAME_CACHE_PAGES "?set_page_count@s_page_cache_allocator@@QAEXJ@Z"
 #define NAME_DECAL "?decal_vertex_cache_get_vertices@@YIPAXJ@Z"
 #define NAME_HEAP_NEW "?loop_allocate@@YI_NPAUs_loop_allocator@@PAPAXJPBDJ@Z"
 #define NAME_HEAP_FREE "?loop_free@@YIXPAUs_loop_allocator@@PAPAX@Z"
@@ -820,7 +820,7 @@ uint8_t PORT_CHECKS_CALL port_checks_state_packed(const uint8_t *source, uint32_
 
 /* ---- the page caches ---- */
 
-/* the game's page manager (include/physical_memory.h, s_physical_object:
+/* the game's page manager (include/physical_memory.h, s_page_cache_allocator:
    0x70 bytes) and one of its blocks (s_physical_block: 0x18 bytes) */
 struct port_checks_manager
 {

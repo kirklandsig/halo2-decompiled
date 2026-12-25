@@ -17,34 +17,33 @@ struct s_sound_timer_definition
 	char pitch_range_count;
 };
 
-struct s_animation_state;
+struct s_sound_pitch_range_history;
 
 #define TIMER_BIT_SET(vector, bit, value) ((value) ? (((dword *)(vector))[(bit) >> 5] |= (1 << ((bit) & 31))) : (((dword *)(vector))[(bit) >> 5] &= ~(1 << ((bit) & 31))))
 
 #pragma inline_depth(0)
-/* Returns false unless the sound has one pitch range and a separate permutation history. The ticks
-   argument is in seconds. The game clamps it to 0 through 1800 and rounds down to 0 through 31 steps.
+/* For a single range with separate history, quantizes up to 1800 seconds into 31 steps.
    In campaign, sound_update_cooldowns removes one step every 56.25 seconds for classes using the timer. */
 // @retail 0x20b450
-bool sound_set_cooldown(long definition_index, real ticks)
+bool sound_set_cooldown(long definition_index, real seconds)
 {
 	bool result = false;
-	if (ticks < 0.0f)
-		ticks = 0.0f;
-	else if (ticks > 1800.0f)
-		ticks = 1800.0f;
-	short timer = (short)(long)(ticks * (31.0f / 1800.0f));
+	if (seconds < 0.0f)
+		seconds = 0.0f;
+	else if (seconds > 1800.0f)
+		seconds = 1800.0f;
+	short timer = (short)(long)(seconds * (31.0f / 1800.0f));
 	if (definition_index != NONE)
 	{
 		s_sound_timer_definition *definition = (s_sound_timer_definition *)g_tag_instances[definition_index & 0xffff].data;
 		if (definition->pitch_range_count == 1)
 		{
 			s_permutation_set *set = &g_sound_globals_definition->sets[definition->first_pitch_range_index];
-			long bit_index = sound_permutation_history_bit_offset((s_animation_state *)set, (s_animation_ref *)definition);
+			long bit_index = sound_permutation_history_bit_offset((s_sound_pitch_range_history *)set, (s_sound_history_tag_view *)definition);
 			if (bit_index != NONE)
 			{
 				long count = set->count;
-				long offset = bit_index + count + (short)log2_ceiling_plus_one(count);
+				long offset = bit_index + count + (short)bit_count_for_index_range(count);
 				for (long i = 0; i < 5; i++)
 				{
 					long bit = offset + i;

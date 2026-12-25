@@ -30,7 +30,7 @@ public:
 	virtual void collect(s_batch_contact const *) = 0;
 	static void operator delete(void *block)
 	{
-		g_havok_memory_allocator->allocate((long)block, 8, 0x1a);
+		g_havok_memory_allocator->release_block((long)block, 8, 0x1a);
 	}
 	real maximum;
 };
@@ -45,7 +45,7 @@ struct s_query_collector_entries
 	~s_query_collector_entries()
 	{
 		if (!(capacity_and_flags & 0x80000000))
-			g_havok_memory_allocator->allocate((long)data, (capacity_and_flags & 0x7fffffff) * 0x30, 0x12);
+			g_havok_memory_allocator->release_block((long)data, (capacity_and_flags & 0x7fffffff) * 0x30, 0x12);
 	}
 };
 
@@ -157,7 +157,7 @@ class c_query_batch_collector : public c_query_collector
 public:
 	virtual void collect(s_batch_contact const *contact);
 	s_query_batch_result *results;
-	real scale;
+	real minimum_normal_z;
 	long count;
 	long component_index;
 };
@@ -194,9 +194,9 @@ struct s_query_component
 };
 
 // Finds the nearest ground contact for each vehicle sphere. The upward component of the
-// contact normal must exceed the slope threshold in scale.
+// contact normal must exceed the slope threshold in minimum_normal_z.
 // @retail 0x1821d0
-void __stdcall havok_component_query_ground_contacts(long component_index, real scale,
+void __stdcall havok_component_query_ground_contacts(long component_index, real minimum_normal_z,
 	s_query_batch_result *results, long count)
 {
 	s_query_component *component = &((s_query_component *)g_havok_components->data)[component_index & 0xffff];
@@ -216,7 +216,7 @@ void __stdcall havok_component_query_ground_contacts(long component_index, real 
 		c_query_batch_collector collector;
 		collector.maximum = FLT_MAX;
 		collector.results = results;
-		collector.scale = scale;
+		collector.minimum_normal_z = minimum_normal_z;
 		collector.count = count;
 		collector.component_index = component_index;
 		_control87(0x9001f, 0x8001f);
@@ -235,7 +235,7 @@ struct s_bounded_ray
 	bool flag;
 };
 
-class c_bounded_query_world
+class c_havok_bounds_volume_ray_query
 {
 public:
 	void cast_ray(s_bounded_ray const *ray, c_query_callback *callback);
@@ -258,10 +258,9 @@ __forceinline real havok_clamp_ray_coordinate(real coordinate, real const *lower
 }
 
 /* Clamps both endpoints to the world bounds. The hit fraction measures progress along the clamped
-   segment, but the normal must face against the original direction.
-   This is a world member function to match the original's code. */
+   segment, but the normal must face against the original direction. */
 // @retail 0x182800
-bool c_bounded_query_world::havok_bounded_ray_find_nearest(s_vehicle_ray *ray_data, long excluded_component)
+bool c_havok_bounds_volume_ray_query::havok_bounded_ray_find_nearest(s_vehicle_ray *ray_data, long excluded_component)
 {
 	s_query_result *result = (s_query_result *)ray_data;
 	point3f end;
@@ -583,12 +582,12 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 		if (entity)
 		{
 			index = havok_entity_component_index_get(entity);
-			other_index = havok_entity_property_2002_get(entity);
+			other_index = havok_entity_rigid_body_index_get(entity);
 		}
 	}
 	// A rejected candidate can still change the material, surface velocity or plane normal.
 	// An accepted contact replaces the plane normal with the contact normal.
-	if (valid && contact->normal.k > scale)
+	if (valid && contact->normal.k > minimum_normal_z)
 	{
 		results[key].found = true;
 		results[key].position = hit;

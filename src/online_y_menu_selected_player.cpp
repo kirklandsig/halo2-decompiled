@@ -839,7 +839,7 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
             {
                 if (*(long *)(details + 0xa68) != NONE && *(long *)(details + 0xa70) != NONE)
                 {
-                    s_entry_b *entry = level_find_campaign_definition(*(long *)(details + 0xa70));
+                    s_campaign_level_entry *entry = level_find_campaign_definition(*(long *)(details + 0xa70));
                     if (entry)
                     {
                         format.load((c_widget *)this, 0x30005f4);
@@ -849,7 +849,7 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
                 }
                 else if (*(long *)(details + 0xa70) != NONE)
                 {
-                    s_entry_c *entry = level_find_multiplayer_map(friend_game_details.map_variant);
+                    s_multiplayer_level_entry *entry = level_find_multiplayer_map(friend_game_details.map_variant);
                     if (entry)
                     {
                         format.load((c_widget *)this, 0x30005f4);

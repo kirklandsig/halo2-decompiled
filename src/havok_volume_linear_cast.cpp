@@ -84,16 +84,16 @@ void c_havok_linear_cast_volume::havok_transform_volume_linear_cast(__m128 const
 {
 	transform.translation = *start;
 	s_havok_query_volume_bounds bounds;
-	((c_havok_query_volume_shape *)body.shape)->get_bounds(transform, ((s_havok_volume_overlap_world *)owning_simulation)->tolerance->value + cast->tolerance,
+	((c_havok_query_volume_shape *)body.shape)->get_bounds(transform, ((s_havok_volume_overlap_world *)world)->tolerance->value + cast->tolerance,
 		&bounds);
 	__m128 path = _mm_sub_ps(cast->end, *start);
 	__m128 zero = _mm_setzero_ps();
 	bounds.minimum = _mm_add_ps(bounds.minimum, _mm_min_ps(zero, path));
 	bounds.maximum = _mm_add_ps(bounds.maximum, _mm_max_ps(zero, path));
 	havok_volume_update_overlaps(&bounds);
-	s_havok_volume_cast_world *world = (s_havok_volume_cast_world *)owning_simulation;
+	s_havok_volume_cast_world *volume_world = (s_havok_volume_cast_world *)world;
 	s_havok_pair_cast_input input;
-	s_havok_world_cast_settings const *from = world->settings;
+	s_havok_world_cast_settings const *from = volume_world->settings;
 	s_havok_world_cast_settings *to = (s_havok_world_cast_settings *)&input;
 	to->dispatcher = from->dispatcher;
 	to->collision_filter = from->collision_filter;
@@ -101,7 +101,7 @@ void c_havok_linear_cast_volume::havok_transform_volume_linear_cast(__m128 const
 	to->step_settings = from->step_settings;
 	input.set(&path, *(long const *)&cast->tolerance);
 	*(long *)input.minimum_approach = cast->minimum_approach;
-	s_havok_linear_cast_dispatcher *dispatcher = world->dispatcher;
+	s_havok_linear_cast_dispatcher *dispatcher = volume_world->dispatcher;
 	// The cast visits the updated overlap list in reverse order. Each row of the dispatch table
 	// has 32 slots, indexed by the other body's shape kind.
 	for (int i = body_count - 1; i >= 0; i--)

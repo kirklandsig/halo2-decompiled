@@ -19,7 +19,7 @@
 #define TRUE 1
 
 struct s_object;
-class c_engine_peer;
+class c_game_engine_interface;
 
 extern s_record_pool *g_sound_sources;
 

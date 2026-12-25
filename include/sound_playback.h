@@ -21,31 +21,31 @@ struct s_sound_effect_marker
 };
 
 /* These flags identify the optional fields supplied in s_sound_play_state. The masks 0x40 and
-   0x200 select voice_effect_index and mixbin respectively. */
+   0x200 select requested_buffer_index and mixbin respectively. */
 enum
 {
 	_sound_play_state_has_flags_bit = 0x2,
 	_sound_play_state_has_object_bit = 0x8,
-	_sound_play_state_has_effect_bit = 0x10,
+	_sound_play_state_has_controller_bit = 0x10,
 	_sound_play_state_has_source_bit = 0x20,
-	_sound_play_state_has_value8e_bit = 0x40,
+	_sound_play_state_has_requested_buffer_bit = 0x40,
 	_sound_play_state_has_gain_bit = 0x80,
 	_sound_play_state_has_platform_playback_bit = 0x100,
-	_sound_play_state_has_value90_bit = 0x200,
+	_sound_play_state_has_mixbin_bit = 0x200,
 	_sound_play_state_has_variants_bit = 0x400,
 };
 
-/* What a sound is started from. gain is in decibels. variant0 is the pitch range to play and variant1 the
+/* What a sound is started from. gain is in decibels. pitch_range_index selects the range and permutation_index the
    permutation in it. */
 struct s_sound_play_state
 {
 	dword flags;
-	short priority;
+	short sound_flags;
 	byte unknown06[2];
 	long playback_flags;
 	s_sound_source_location location;
 	long object_index;
-	long effect_index;
+	long controller_owner_key;
 	s_sound_source_callbacks const *source;
 	union
 	{
@@ -54,27 +54,27 @@ struct s_sound_play_state
 		byte source_data[0x30];
 	};
 	short source_data_size;
-	short voice_effect_index;
+	short requested_buffer_index;
 	char mixbin;
 	byte unknown91[3];
 	real gain;
 	long platform_playback;
-	word variant0;
-	word variant1;
+	word pitch_range_index;
+	word permutation_index;
 };
 
-/* The flags of a playing sound. has_distance_delay: it starts later because sound takes time to reach the
-   listener. holds_reference: it keeps its chunk in the sound cache. source_updated: its source is gone and is
-   not asked for the place any more. */
+/* A delayed sound waits for propagation and a referenced chunk stays in the cache. */
 struct s_sound_playback_flags
 {
 	word has_distance_delay : 1;
 	word holds_reference : 1;
-	word flag2 : 1;
-	word flag3 : 1;
-	word flag4 : 1;
-	word source_updated : 1;
-	word unknown04 : 10;
+	word has_no_listener : 1;
+	word transition_pending : 1;
+	word waits_for_chunk : 1;
+	word source_lost : 1;
+	word stop_requested : 1;
+	word fading : 1;
+	word unknown04 : 8;
 };
 
 /* Each entry in g_sound_sources holds a playing or pending sound. Bit 9 marks a started voice.
@@ -88,20 +88,9 @@ struct s_sound_playback
 	union
 	{
 		word flags;
-		struct
-		{
-			word flag0 : 1;
-			word holds_reference : 1;
-			word has_no_listener : 1;
-			word transition_pending : 1;
-			word waits_for_chunk : 1;
-			word source_updated : 1;
-			word stop_requested : 1;
-			word fading : 1;
-			word unknown04 : 8;
-		};
+		s_sound_playback_flags playback_flags;
 	};
-	short priority;
+	short sound_flags;
 	long platform_playback;
 	long definition_index;
 	long object_index;
@@ -121,10 +110,10 @@ struct s_sound_playback
 	short chunk_index;
 	char rate_limit_stage_index;
 	char listener_index;
-	short voice_effect_index;
+	short requested_buffer_index;
 	char mixbin;
 	byte unknown_a5[3];
-	long effect_index;
+	long controller_index;
 	short voice_index;
 	short fade_curve;
 	long fade_gain;	/* decibels, as the bits of a real */
@@ -144,7 +133,7 @@ static inline void sound_apply_limited_delta(real *value, real delta, real maxim
 /* The playing sound with an index, of which the low 16 bits are its place in the array. */
 #define SOUND_PLAYBACK_GET(index) (&((s_sound_playback *)g_sound_sources->data)[(index) & 0xffff])
 
-struct s_sound;
+struct s_sound_location_overrides;
 struct s_sound_location_source;
 struct s_sound_permutation;
 struct s_looping_track_sound;
@@ -153,11 +142,10 @@ struct s_sound_environment;
 struct s_looping_detail_request;
 struct s_sound_voice;
 
-/* The sound's own distance comes first, then that of the definition's class: the class of the sound
-   classes tag if definition flag 0x400 is set, or else the class of the sound globals. */
-real __fastcall sound_get_minimum_distance(s_sound const *sound, long definition_index);
+/* A location override takes priority over the class minimum (flag 0x400) or playback minimum. */
+real __fastcall sound_get_minimum_distance(s_sound_location_overrides const *sound, long definition_index);
 
-real __fastcall sound_get_maximum_distance(s_sound const *sound, long definition_index);
+real __fastcall sound_get_maximum_distance(s_sound_location_overrides const *sound, long definition_index);
 
 /* Shuts down the sound driver and forgets the pools when the last user of the sound system is gone. */
 void sound_system_dispose(void);

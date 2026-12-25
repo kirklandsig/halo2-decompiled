@@ -124,7 +124,7 @@ def test_constraint_initialization_agrees_with_retail(solver_images, kind):
         table = struct.unpack('<I', compiled.mem_read(OBJECT, 4))[0]
         assert table == symbol_address(symbols, '??_7c_314710@@6B@')
         assert struct.unpack('<I', retail.mem_read(OBJECT, 4))[0] == 0x414abc
-        for slot, name in [(3, 'c_havok_motion_deactivator::v3'), (5, 'c_havok_motion_deactivator::havok_body_can_sleep_strict'),
+        for slot, name in [(3, 'c_havok_motion_deactivator::get_type_descriptor'), (5, 'c_havok_motion_deactivator::havok_body_can_sleep_strict'),
                            (6, 'c_havok_motion_deactivator::havok_body_can_sleep_relaxed'), (7, 'c_havok_motion_deactivator::kind')]:
             target = struct.unpack('<I', compiled.mem_read(table + 4 * slot, 4))[0]
             assert target in {s.va for s in symbols.find(name)}, (slot, name)

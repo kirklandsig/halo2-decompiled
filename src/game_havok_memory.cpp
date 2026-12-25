@@ -7,8 +7,6 @@
 #include "game_havok_memory.h"
 #include "havok_memory_pools.h"
 
-extern c_havok_fixed_memory *g_havok_scratch_pool;
-
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 /* Whether the address lies in the block, its end included: pinning it to the bounds leaves it unchanged.
@@ -115,47 +113,47 @@ void c_game_havok_memory::deallocate_aligned(void *address)
 }
 
 // @retail 0x1472c0
-void *c_game_havok_memory::allocate16(long size, long memory_class)
+void *c_game_havok_memory::allocate_block(long size, long memory_class)
 {
 	void *result;
 
 	switch (g_havok_memory_phase)
 	{
 	case 1:
-		return g_havok_startup_pool->allocate16(size, memory_class);
+		return g_havok_startup_pool->allocate_block(size, memory_class);
 	}
-	result = g_havok_runtime_pool->allocate16(size, memory_class);
+	result = g_havok_runtime_pool->allocate_block(size, memory_class);
 	if (!result)
 	{
-		result = g_havok_scratch_pool->allocate16(size, memory_class);
+		result = g_havok_scratch_pool->allocate_block(size, memory_class);
 		if (!result)
 		{
-			result = havok_physical_pool_get()->allocate16(size, memory_class);
+			result = havok_physical_pool_get()->allocate_block(size, memory_class);
 		}
 	}
 	return result;
 }
 
 // @retail 0x147320
-void c_game_havok_memory::deallocate16(void *address, long size, long memory_class)
+void c_game_havok_memory::release_block(void *address, long size, long memory_class)
 {
 	if (address)
 	{
 		if (ADDRESS_IN_BLOCK(address, (byte *)g_havok_runtime_pool + 0x4340, (byte *)g_havok_runtime_pool + 0xf0340))
 		{
-			g_havok_runtime_pool->deallocate16(address, size, memory_class);
+			g_havok_runtime_pool->release_block(address, size, memory_class);
 		}
 		else if (ADDRESS_IN_BLOCK(address, (byte *)g_havok_startup_pool + 0x30, (byte *)g_havok_startup_pool + 0x15030))
 		{
-			g_havok_startup_pool->deallocate16(address, size, memory_class);
+			g_havok_startup_pool->release_block(address, size, memory_class);
 		}
 		else if (ADDRESS_IN_BLOCK(address, g_havok_scratch_pool->m_buffer, (byte *)g_havok_scratch_pool->m_buffer + g_havok_scratch_pool->m_size))
 		{
-			g_havok_scratch_pool->deallocate16(address, size, memory_class);
+			g_havok_scratch_pool->release_block(address, size, memory_class);
 		}
 		else
 		{
-			havok_physical_pool_get()->deallocate16(address, size, memory_class);
+			havok_physical_pool_get()->release_block(address, size, memory_class);
 		}
 	}
 }

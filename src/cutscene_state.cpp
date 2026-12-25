@@ -59,7 +59,7 @@ void cutscene_state_reset(void)
 
 	memset(data, 0, sizeof(*data));
 	ids_clear(&data->ids);
-	if (g_current_game_options->state == 1)
+	if (g_game_globals->game_type == 1)
 	{
 		data->shows_letterbox = true;
 		data->letterbox_fade = 1.0f;
@@ -70,7 +70,7 @@ void cutscene_state_reset(void)
 // @retail 0x13bfc0
 void cutscene_state_stop(void)
 {
-	if (g_current_game_options->state != 1)
+	if (g_game_globals->game_type != 1)
 	{
 		g_cutscene_globals->shows_letterbox = false;
 	}
@@ -86,25 +86,23 @@ struct s_title_state
 	short ticks;
 };
 
-/* The cutscene state (s_cutscene_globals) with its titles and its subtitle. timer_index is the string
-   handle of the subtitle, 0 for none, and timer the seconds it has left. */
+/* The cutscene state with its titles and subtitle. */
 struct s_cutscene_overlay_view
 {
 	real fade;
 	bool fading_in;
 	byte unknown05[3];
 	s_title_state titles[4];
-	long timer_index;
+	long subtitle_string_id;
 	real timer;
 };
 
-/* The times of a scenario title, in seconds. fade_in_time is the moment the fade out starts and up_time the
-   length of the fade out (fade_out_start_time and fade_out_time in cutscene_draw.cpp). */
+/* Scenario title times are in seconds. */
 struct s_title_definition
 {
 	byte unknown00[0x1c];
-	real fade_in_time;
-	real up_time;
+	real fade_out_start_time;
+	real fade_out_time;
 };
 
 struct s_scenario_titles_view
@@ -139,12 +137,12 @@ void __stdcall cutscene_title_show(short title_index, real seconds)
 static inline void timer_update()
 {
 	s_cutscene_overlay_view *data = (s_cutscene_overlay_view *)g_cutscene_globals;
-	if (data->timer_index)
+	if (data->subtitle_string_id)
 	{
-		data->timer -= g_game_time_globals->rate;
+		data->timer -= g_game_time_globals->seconds_per_tick;
 		if (0.0f >= data->timer)
 		{
-			memset(&data->timer_index, 0, 8);
+			memset(&data->subtitle_string_id, 0, 8);
 		}
 	}
 }
@@ -166,7 +164,7 @@ void cutscene_update(void)
 			real fade;
 			if (data->fading_in)
 			{
-				fade = game_time->rate + data->fade;
+				fade = game_time->seconds_per_tick + data->fade;
 				data->fade = fade;
 				if (fade > 1.0f)
 				{
@@ -175,7 +173,7 @@ void cutscene_update(void)
 			}
 			else
 			{
-				fade = data->fade - game_time->rate;
+				fade = data->fade - game_time->seconds_per_tick;
 				data->fade = fade;
 				if (!(fade > 0.0f))
 				{
@@ -195,8 +193,8 @@ void cutscene_update(void)
 			{
 				s_title_definition *definition = &globals->titles[index];
 				title->ticks++;
-				real duration = definition->up_time + definition->fade_in_time;
-				if (title->ticks * game_time->rate >= duration)
+				real duration = definition->fade_out_time + definition->fade_out_start_time;
+				if (title->ticks * game_time->seconds_per_tick >= duration)
 				{
 					title->index = NONE;
 					title->ticks = NONE;
@@ -238,7 +236,7 @@ void cutscene_subtitle_show(long string_handle, real seconds)
 		if (string[0])
 		{
 			s_cutscene_overlay_view *data = (s_cutscene_overlay_view *)g_cutscene_globals;
-			data->timer_index = string_handle;
+			data->subtitle_string_id = string_handle;
 			data->timer = seconds + 1.5f;
 		}
 	}
@@ -249,7 +247,7 @@ void cutscene_subtitle_show(long string_handle, real seconds)
 static __forceinline real cutscene_letterbox_get_fraction(void)
 {
 	real result = 0.0f;
-	if ((g_current_game_options && g_current_game_options->flag && g_current_game_options->index != NONE && g_current_game_options->state == 3) || !g_video_widescreen_enabled)
+	if ((g_game_globals && g_game_globals->map_active && g_game_globals->active_bsp_index != NONE && g_game_globals->game_type == 3) || !g_video_widescreen_enabled)
 	{
 		result = g_cutscene_globals->letterbox_fade * 0.125f;
 	}

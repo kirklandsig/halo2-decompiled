@@ -11,15 +11,15 @@
 #include "actor_props.h"
 #include "object_queries.h"
 #include "ai_clumps.h"
-#include "actors_sse.h"
+#include "actor_location_and_unit_state.h"
 #include "firing_position_ownership.h"
 #include "dynamic_firing_points.h"
 
-/* The timers of an actor. The last vehicle (reference) and seat are remembered for vehicle_memory_ticks. */
+/* The timers of an actor. The last vehicle and seat are remembered for vehicle_memory_ticks. */
 struct s_actor_timers_x
 {
 	byte field_000[0x2e8];
-	long reference;
+	long last_vehicle_index;
 	short last_seat_index;
 	short vehicle_memory_ticks;
 	bool was_vehicle_overturned;
@@ -38,12 +38,12 @@ struct s_actor_timers_x
 void actor_update_timers(long actor_index)
 {
 	s_actor_timers_x *actor = (s_actor_timers_x *)actor_get(actor_index);
-	if (actor->reference != NONE)
+	if (actor->last_vehicle_index != NONE)
 	{
 		actor->vehicle_memory_ticks--;
 		if (actor->vehicle_memory_ticks <= 0)
 		{
-			actor->reference = NONE;
+			actor->last_vehicle_index = NONE;
 			actor->last_seat_index = NONE;
 			actor->vehicle_memory_ticks = NONE;
 			actor->was_vehicle_overturned = false;
@@ -94,8 +94,8 @@ inline void actor_set_boost(long actor_index, bool value)
 
 	if (*enable)
 	{
-		byte unknown229 = actor->is_flying;
-		if (!unknown229)
+		byte is_flying = actor->is_flying;
+		if (!is_flying)
 			{
 			long target_index = actor->vehicle_index;
 			if (NONE != target_index)
@@ -160,21 +160,20 @@ bool actor_request_grenade_throw(long actor_index)
 	return result;
 }
 
-// object_index is the removed actor's index. Clears the support ally if it matches and notifies each
-// running behavior. Only the first four levels get their slot.
+// Clears a removed support ally and notifies running behaviors, passing slots to the first four levels.
 // @retail 0x1e1740
-void actor_on_actor_removed(long actor_index, long object_index)
+void actor_on_actor_removed(long actor_index, long removed_actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	const long *object_reference = &object_index;
-	if (actor->support_ally_index == *object_reference)
+	const long *removed_actor_reference = &removed_actor_index;
+	if (actor->support_ally_index == *removed_actor_reference)
 		actor->support_ally_index = NONE;
 	for (short i = 0; i <= actor->current; i++)
 	{
 		s_slot *slot = &actor->slots[i];
 		t_slot_release callback = g_actor_behavior_handler_table[slot->type]->on_actor_removed;
 		if (callback)
-			callback(actor_index, i < 4 ? &actor->slots[i] : NULL, *object_reference);
+			callback(actor_index, i < 4 ? &actor->slots[i] : NULL, *removed_actor_reference);
 	}
 }
 
@@ -343,22 +342,22 @@ void actor_apply_squad_orders(long actor_index, const s_actor_options *options)
 {
  const long *index_reference = &actor_index;
  s_actor_view *actor = actor_get(*index_reference);
- bool second = false;
- bool first = second;
- bool third = second;
+ bool enables_close_approach = false;
+ bool requests_camouflage = enables_close_approach;
+ bool avoids_vehicles = enables_close_approach;
  actor_claim_firing_position(*index_reference, g_firing_position_none);
  *((bool *)actor + 0x227) = false;
  if (options)
  {
-  first = (bool)((options->flags >> 6) & 1);
-  second = (bool)((options->flags >> 7) & 1);
-  third = (bool)((options->flags >> 8) & 1);
+  requests_camouflage = (bool)((options->flags >> 6) & 1);
+  enables_close_approach = (bool)((options->flags >> 7) & 1);
+  avoids_vehicles = (bool)((options->flags >> 8) & 1);
   if (options->mode > 0)
    actor_set_alert_state(*index_reference, options->mode - 1);
  }
- *((bool *)actor + 0x224) = third;
- *((bool *)actor + 0x223) = second;
- actor_toggle_unit_cloaking(*index_reference, first);
+ *((bool *)actor + 0x224) = avoids_vehicles;
+ *((bool *)actor + 0x223) = enables_close_approach;
+ actor_toggle_unit_cloaking(*index_reference, requests_camouflage);
  if (*((bool *)actor + 0x224) && actor->vehicle_index != NONE &&
   actor->unit_index != NONE && actor->first_command_script_index == NONE)
   unit_request_by_type(actor->unit_index, 0x1d);

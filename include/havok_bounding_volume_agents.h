@@ -65,7 +65,7 @@ public:
 	// Releases the bounding agent and any inner agent before deleting itself.
 	virtual void cleanup();
 	// Reports whether the agent swaps the two bodies.
-	virtual void is_symmetric(bool *result);
+	virtual void is_swapped(bool *result);
 	virtual void update_filter(s_havok_child_query_body const *a, void const *b, void const *input);
 
 	c_havok_child_agent *bounding_agent;
@@ -75,10 +75,10 @@ public:
 
 // The agent of a pair whose second shape is the one inside a bounding volume. It swaps the two bodies when it
 // is built and in every query, and turns the results back.
-class c_havok_symmetric_bounding_volume_agent : public c_havok_bounding_volume_agent
+class c_havok_bounding_volume_agent_swapped : public c_havok_bounding_volume_agent
 {
 public:
-	c_havok_symmetric_bounding_volume_agent(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager)
+	c_havok_bounding_volume_agent_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager)
 		: c_havok_bounding_volume_agent(b, a, input, manager)
 	{
 	}
@@ -86,7 +86,7 @@ public:
 	virtual void get_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
 	virtual void linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
 	virtual void process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	virtual void is_symmetric(bool *result);
+	virtual void is_swapped(bool *result);
 	virtual void update_filter(s_havok_child_query_body const *a, void const *b, void const *input);
 };
 

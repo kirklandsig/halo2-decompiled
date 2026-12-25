@@ -50,18 +50,7 @@
 #include "firing_position_geometry.h"
 #include "object_queries.h"
 
-struct s_slot_entry_list;
-struct s_collision_bsp_test_vector_result
-{
-    real t;
-    plane3f const *plane;
-    long surface_reference[3];
-    byte surface_flags[2];
-    short surface_index;
-    long leaf_count;
-    long leaves[0x100];
-};
-
+struct s_collision_surface_list;
 // Tests a ground actor's escape across sectors, then through open space if vertical_distance is
 // positive. A clear horizontal trace sets vertical_out even if the downward trace finds no ground
 // within vertical_distance. FLT_MAX skips the ground test. Flying actors return false.
@@ -83,9 +72,9 @@ bool actor_can_evade_along_direction(long actor_index, point2f const *direction,
         if (pathfinding)
         {
             vector3f local;
-            path_node_vector_from_world(actor->location.cluster_index, &horizontal, &local);
+            path_node_vector_from_world(actor->path_location.output_index, &horizontal, &local);
             long sector = actor->sector_index;
-            if (!path_trace_sectors(pathfinding, (point3f *)&actor->location, sector,
+            if (!path_trace_sectors(pathfinding, (point3f *)&actor->path_location, sector,
                 NONE, &local, distance, NULL, trace) && ((s_sector_trace_result *)trace)->sector_index != NONE)
             {
                 result = true;
@@ -99,8 +88,8 @@ bool actor_can_evade_along_direction(long actor_index, point2f const *direction,
             horizontal.i = direction->x * distance;
             horizontal.j = direction->y * distance;
             horizontal.k = 0.0f;
-            s_collision_bsp_test_vector_result hit;
-            s_slot_entry_list *bsp = g_structure_collision_bsp;
+            s_bsp_trace_result hit;
+            s_collision_surface_list *bsp = g_structure_collision_bsp;
             if (!collision_bsp_trace_segment(0x1808c2d, bsp, &hit, FLT_MAX, 0, NULL, &origin, &horizontal))
             {
                 result = true;
@@ -245,12 +234,12 @@ real actor_get_jump_launch_speed(long actor_index, bool *fast)
 /* Writes the velocity of the jump the actor has pending to facing, unless the actor is in a vehicle, and
    clears the jump. The last argument is not used. */
 // @retail 0x1f5560
-bool actor_apply_jump_velocity(long actor_index, vector3f *facing, bool unused)
+bool actor_apply_jump_velocity(long actor_index, vector3f *velocity_out, bool unused)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 
 	if (actor->vehicle_index == NONE && actor->has_jump_velocity)
-		vector3f_assign(facing, actor->jump_direction_x * actor->horizontal_jump_speed, actor->jump_direction_y * actor->horizontal_jump_speed, actor->vertical_jump_speed);
+		vector3f_assign(velocity_out, actor->jump_direction_x * actor->horizontal_jump_speed, actor->jump_direction_y * actor->horizontal_jump_speed, actor->vertical_jump_speed);
 	actor->has_jump_velocity = false;
 	return true;
 }
@@ -584,10 +573,10 @@ struct s_actor_move_request
 {
 	bool active;
 	byte unknown01[3];
-	s_path_point target;
+	s_path_node_position target;
 	long target_index;
 	real distance;
-	s_path_point start;
+	s_path_node_position start;
 	bool is_path_complete;
 	bool path_count;
 	bool path_index;
@@ -597,7 +586,7 @@ struct s_actor_move_request
 	long next_index;
 	short surface_index;
 	byte unknown3a[2];
-	s_path_point next_target;
+	s_path_node_position next_target;
 	byte unknown4c[0xa0 - 0x4c];
 	long blocking_object_index;
 	short obstacle_type;
@@ -607,7 +596,7 @@ struct s_actor_move_request
 /* The firing position supplies both the waypoint and its sector index. */
 struct s_actor_move_target
 {
-	s_path_point point;
+	s_path_node_position point;
 	long unknown10;
 	long index;
 };
@@ -625,7 +614,7 @@ bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_ac
 	{
 		actor_update_path_location(actor_index);
 		memset(request, 0, sizeof(*request));
-		request->start = actor->location;
+		request->start = actor->path_location;
 		request->target = target->point;
 		request->target_index = target->index;
 		request->distance = 0.0f;
@@ -1317,9 +1306,9 @@ real actor_get_turn_adjustment(long actor_index, long object_index, short type, 
         real distance = movement_normalize2d(&desired);
         vector3f local_direction = { desired.x, desired.y, 0.0f };
         point3f local_origin = { start_point->x, start_point->y, actor->position.z };
-        path_node_vector_from_world(actor->location.point.output_index, &local_direction, &local_direction);
-        path_node_point_from_world(actor->location.point.output_index, &local_origin, &local_origin);
-        long sector = actor->location.sector_index;
+        path_node_vector_from_world(actor->path_location.point.output_index, &local_direction, &local_direction);
+        path_node_point_from_world(actor->path_location.point.output_index, &local_origin, &local_origin);
+        long sector = actor->path_location.sector_index;
         if (sector != NONE)
         {
             s_avoidance_trace trace;

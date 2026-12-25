@@ -458,8 +458,8 @@ dword __fastcall bitmap_read_pixel(void const *base, long size, void const *pixe
 		switch (format)
 		{
 		case 14: s3tc_decode_dxt1_pixel((S3TCBlockRGB const *)block, (S3TC_COLOR *)&result, x, y); break;
-		case 15: DecodeBlockRGBA_explicit__single_pixel((S3TCBlockRGBA_explicit const *)block, (S3TC_COLOR *)&result, x, y); break;
-		case 16: DecodeBlockRGBA_interpolated__single_pixel((S3TCBlockRGBA_interpolated const *)block, (S3TC_COLOR *)&result, x, y); break;
+		case 15: s3tc_decode_dxt3_pixel((S3TCBlockRGBA_explicit const *)block, (S3TC_COLOR *)&result, x, y); break;
+		case 16: s3tc_decode_dxt5_pixel((S3TCBlockRGBA_interpolated const *)block, (S3TC_COLOR *)&result, x, y); break;
 		default: return 0;
 		}
 		return result;

@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Havok (third-party physics library): reading the flag of a collector that says that it has enough and the
-// query may stop. havok_tree_overlap.cpp asks for it after each child.
+// After each child the tree query checks whether the collector has enough hits.
 #include "base_definitions.h"
 
 struct c_havok_collector_stop_flag

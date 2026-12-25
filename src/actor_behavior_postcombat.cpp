@@ -22,7 +22,7 @@
 #include "path.h"
 #include "ai_path_locations.h"
 #include "ai_clumps.h"
-#include "actor_behavior_x87.h"
+#include "actor_behavior_command_script.h"
 #include "actor_behavior_flee_projectile.h"
 #include "ai.h"
 #include "unit_animation_control.h"
@@ -54,12 +54,12 @@ struct s_slot_64_data
 	short timeout_ticks;
 	byte unknown08[2];
 	bool has_requested_line;
-	bool unknown0b;
-	bool unknown0c;
+	bool has_move_goal;
+	bool has_arrived;
 	bool can_regroup;
 	byte unknown0e[2];
-	s_path_node_position unknown10;
-	long unknown20;
+	s_path_node_position destination;
+	long sector_index;
 	byte unknown24[0x34 - 0x24];
 };
 
@@ -81,8 +81,8 @@ bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_regroup_evaluate(long actor_index, s_slot *slot, bool active);
 bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_postcombat_start(long actor_index, s_slot *slot);
-short __stdcall actor_behavior_postcombat_choose_initial(long actor_index, short level, t_slot_choice_argument active);
-short __stdcall actor_behavior_postcombat_choose(long actor_index, short level, t_slot_choice_argument active);
+short __stdcall actor_behavior_postcombat_choose_initial(long actor_index, short level, t_slot_choice_argument candidate_slot);
+short __stdcall actor_behavior_postcombat_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 short __stdcall actor_behavior_inspect_trigger(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *slot);
 
@@ -341,10 +341,10 @@ bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
 // Chooses a child by priority. If the clump is outside its postcombat state (1) and the current child
 // is absent or holding position (type 5), the group ends regardless of the new choice.
 // @retail 0x1b3e20
-short __stdcall actor_behavior_postcombat_choose(long actor_index, short level, t_slot_choice_argument active)
+short __stdcall actor_behavior_postcombat_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = actor_behavior_choose_prioritized(actor_index, level, active);
+	short result = actor_behavior_choose_prioritized(actor_index, level, candidate_slot);
 
 	if (actor->clump_index != NONE && clump_get_by_index(actor->clump_index)->state != 1 &&
 		(actor->slots[level].child_index == NONE || actor->slots[level + 1].type == 5))
@@ -452,13 +452,13 @@ void __stdcall actor_behavior_postcombat_reset(long actor_index, s_slot *slot)
 // Chooses a child and requests one callout after eight seconds. When the time is up and the actor only holds
 // its position, it lets the allies group follow. The volatile accesses match the original's code.
 // @retail 0x1b4390
-short __stdcall actor_behavior_postcombat_choose_initial(long actor_index, short level, t_slot_choice_argument active)
+short __stdcall actor_behavior_postcombat_choose_initial(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_64 *state = (s_slot_64 *)&actor->slots[level];
 	state->wait_ticks++;
 	state->timeout_ticks--;
-	short result = actor_behavior_postcombat_choose(actor_index, level, active);
+	short result = actor_behavior_postcombat_choose(actor_index, level, candidate_slot);
 	if (state->timeout_ticks <= 0)
 	{
 		*(volatile short *)&state->timeout_ticks = 0;
@@ -509,7 +509,6 @@ short __stdcall actor_behavior_inspect_trigger(long actor_index, s_slot *slot)
 
 long g_actor_behavior_enemy_body_mask = 0x7fe;
 
-// The mask stays zero until g_actor_behavior_enemy_body_mask is copied in at start-up.
 s_slot_handler_2 g_actor_behavior_enemy_body =
 {
 	{
@@ -523,7 +522,6 @@ static c_slot_mask_initializer actor_enemy_body_initialize_mask(g_actor_behavior
 
 long g_actor_behavior_ally_body_mask = 0x7fe;
 
-// The mask stays zero until g_actor_behavior_ally_body_mask is copied in at start-up.
 s_slot_handler_2 g_actor_behavior_ally_body =
 {
 	{
@@ -554,7 +552,6 @@ s_slot_child g_actor_behavior_postcombat_child_table[2] =
 
 long g_actor_behavior_postcombat_mask = 0x1c0f;
 
-// The mask stays zero until g_actor_behavior_postcombat_mask is copied in at start-up.
 s_slot_handler_1 g_actor_behavior_postcombat =
 {
 	{
@@ -574,7 +571,6 @@ s_slot_child g_actor_behavior_postcombat_allies_child_table[3] =
 	{5, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
-// The mask stays zero until g_actor_behavior_postcombat_mask is copied in at start-up.
 s_slot_handler_1 g_actor_behavior_postcombat_allies =
 {
 	{
@@ -588,7 +584,6 @@ static c_slot_mask_initializer actor_postcombat_allies_initialize_mask(g_actor_b
 
 long g_actor_behavior_inspect_trigger_mask = 0x7fc;
 
-// The mask stays zero until g_actor_behavior_inspect_trigger_mask is copied in at start-up.
 s_slot_handler_0 g_actor_behavior_inspect_trigger =
 {
 	0x1c, 0, 0, -2, 0, actor_behavior_inspect_trigger
@@ -597,7 +592,6 @@ static c_slot_mask_initializer actor_inspect_trigger_initialize_mask(g_actor_beh
 
 long g_actor_behavior_grenade_probe_trigger_mask = 0x7f0;
 
-// The mask stays zero until g_actor_behavior_grenade_probe_trigger_mask is copied in at start-up.
 s_slot_handler_0 g_actor_behavior_grenade_probe =
 {
 	0x1f, 0, 0, -2, 0, actor_behavior_grenade_probe_trigger
@@ -624,8 +618,8 @@ bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 		source.ignored_object_index = NONE;
 		source.link_penalty = 0.0f;
 		source.has_point = true;
-		source.point = *(s_path_point *)&actor->location.point;
-		source.start_node_index = actor->location.sector_index;
+		source.point = *(s_path_node_position *)&actor->path_location.point;
+		source.start_node_index = actor->path_location.sector_index;
 		source.distance_limit_valid = true;
 		source.distance_limit = 10.0f;
 		s_path_settings settings;
@@ -646,8 +640,8 @@ bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 				{
 					actor_update_path_location(iterator.index);
 					real distance;
-					if (path_estimate_distance(scratch, member->location.sector_index,
-							(s_actor_point_target const *)&member->location.point, &distance, 0, 0) && best_distance > distance)
+					if (path_estimate_distance(scratch, member->path_location.sector_index,
+							(s_actor_point_target const *)&member->path_location.point, &distance, 0, 0) && best_distance > distance)
 					{
 						best_index = iterator.index;
 						best_distance = distance;
@@ -657,7 +651,7 @@ bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 			if (best_index != NONE)
 			{
 				s_actor_view *selected = actor_get(best_index);
-				if (actor_set_point_goal(actor_index, &selected->location.point, selected->location.sector_index, selected->unit_index, false))
+				if (actor_set_point_goal(actor_index, &selected->path_location.point, selected->path_location.sector_index, selected->unit_index, false))
 				{
 					actor->arrival_radius_override = 1.5f;
 					((s_slot_66 *)slot)->partner_index = best_index;
@@ -695,7 +689,7 @@ short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *s
             byte *entry = (byte *)actor_get_current_grenade_settings(actor_index);
             if (entry && *(short *)(entry + 6) != NONE &&
                 (actor->last_throw_time == NONE ||
-                 (g_game_time_globals->game_time - actor->last_throw_time) * g_game_time_globals->rate >= *(real *)(entry + 0x28)) &&
+                 (g_game_time_globals->game_time - actor->last_throw_time) * g_game_time_globals->seconds_per_tick >= *(real *)(entry + 0x28)) &&
                 random_draw_fraction(&g_random_seeds->deterministic_seed) < *(real *)(entry + 0x2c) && actor->clump_index != NONE &&
                 actor_plan_grenade_throw(actor_index, &view->last_seen_position, NONE, false))
             {

@@ -1463,7 +1463,7 @@ long session_lobby_classify_screen(long screen_id)
 {
 	long result = 0;
 
-	if (game_loop_running() && g_current_game_options->state != 3)
+	if (game_loop_running() && g_game_globals->game_type != 3)
 	{
 		result = 4;
 	}
@@ -1544,7 +1544,7 @@ void session_lobby_sync_menu(long screen_id, long menu, long state)
 	}
 	else if (!state || state == menu)
 	{
-		if (screen_id != 9 && screen_id != 0x1e && game_loop_running() && g_current_game_options->state == 3 && !player_slot_count_active())
+		if (screen_id != 9 && screen_id != 0x1e && game_loop_running() && g_game_globals->game_type == 3 && !player_slot_count_active())
 		{
 			main_menu_request(0);
 		}
@@ -2331,7 +2331,7 @@ void session_lobby_select_campaign(void)
 	if (level_get_campaign_list())
 	{
 		long map_id = player_slots_get_campaign_level();
-		s_entry_a *level;
+		s_campaign_path_entry *level;
 
 		if (map_id < 0x69)
 			map_id = 0x69;
@@ -2340,12 +2340,12 @@ void session_lobby_select_campaign(void)
 		level = level_find_campaign_scenario(1, map_id);
 		if (level)
 		{
-			g_window_manager.campaign_map_id = level->key1;
+			g_window_manager.campaign_map_id = level->map_id;
 			window_manager_set_campaign_difficulty(g_window_manager.selected_challenge_level);
 			g_window_manager.is_campaign_resume_requested = false;
 			if (network_session_manager_is_leader())
 			{
-				session_lobby_set_map(1, level->key1);
+				session_lobby_set_map(1, level->map_id);
 				session_lobby_set_difficulty(1);
 			}
 		}

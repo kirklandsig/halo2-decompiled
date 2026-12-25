@@ -24,13 +24,7 @@ struct s_path_settings
 	long transition_object_index;
 };
 
-/* a point and the cluster it lies in (0x10 bytes) */
-struct s_path_point
-{
-	point3f point;
-	short cluster_index;
-	short unknown0e;
-};
+#include "path_point_positions.h"
 
 /* The path source occupies 0x50 bytes. A positive link_penalty adds to the cost of links of types
    1, 2, 5 and 6. When distance_limit_valid is set, distance_limit caps the distance traveled to each
@@ -44,13 +38,12 @@ struct s_path_source
 	long ignored_object_index;
 	bool has_point;
 	byte unknown11[3];
-	s_path_point point;
+	s_path_node_position point;
 	long start_node_index;
 	union
 	{
 		byte attractor_settings[0x44 - 0x28];
-		/* a point that changes the cost of paths near it (path_source_configure_influence); unknown40 is its
-		   weight */
+		/* A nearby attractor changes the path cost. */
 		struct
 		{
 			bool attractor_valid;
@@ -58,7 +51,7 @@ struct s_path_source
 			point3f attractor_point;
 			long attractor_object_index;
 			real attractor_radius;
-			real unknown40;
+			real attractor_weight;
 		};
 	};
 	byte avoids_attractor;
@@ -75,16 +68,15 @@ struct s_path_radius_block
 	real radius;
 };
 
-/* clears a path source and sets what every source has; unknown04 becomes can_cross_broken_surfaces and
-   unknown4c link_penalty */
-static inline void path_source_initialize(s_path_source *source, real radius, byte unknown04, long object_index, real unknown4c)
+/* Clears the path source and sets its common traversal parameters. */
+static inline void path_source_initialize(s_path_source *source, real radius, byte can_cross_broken_surfaces, long object_index, real link_penalty)
 {
 	memset(source, 0, sizeof(*source));
 	source->radius = radius;
-	source->can_cross_broken_surfaces = unknown04;
+	source->can_cross_broken_surfaces = can_cross_broken_surfaces;
 	source->object_index = object_index;
 	source->ignored_object_index = NONE;
-	source->link_penalty = unknown4c;
+	source->link_penalty = link_penalty;
 }
 
 /* Links that a search must not use (0x1c bytes): up to three entries of 8 bytes in unknown04. Entry i counts
@@ -155,9 +147,9 @@ void __fastcall path_source_assign_origin(
    weight keeps the path away. The last parameter also makes the attractor an obstacle to steer around. */
 void __fastcall path_source_configure_influence(
 	s_path_source *source, point3f const *point, real radius, long object_index, real weight,
-	bool unknown);
+	bool avoids_attractor);
 
-bool __fastcall path_location_has_blocked_edge(long node_index, s_path_location const *location);
+bool __fastcall path_location_has_blocked_edge(long edge_index, s_path_location const *location);
 bool __fastcall path_find_approach_point(
 	s_path_search_state *state, s_path_node_position const *point, long node_index, bool *is_path_start,
 	s_path_node_position *out);

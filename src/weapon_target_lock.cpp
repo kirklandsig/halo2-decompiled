@@ -79,7 +79,7 @@ struct s_object
 	long time;
 };
 
-struct s_entry_pair
+struct s_weapon_target_reference
 {
 	long object_index;
 	long entry_index;
@@ -157,14 +157,14 @@ bool weapon_get_recent_target(long object_index, long *out_index, byte *out_entr
 
 // Tells whether a charged shot may home on the target, from the flags of the target and of its marker.
 // @retail 0x106320
-bool weapon_charged_shot_can_track(s_entry_pair *pair)
+bool weapon_charged_shot_can_track(s_weapon_target_reference *target)
 {
 	bool result = false;
 	bool positive = false;
 
-	if (pair->object_index != NONE)
+	if (target->object_index != NONE)
 	{
-		s_object *unit = object_try_get(pair->object_index, NONE);
+		s_object *unit = object_try_get(target->object_index, NONE);
 
 		if (unit)
 		{
@@ -178,13 +178,13 @@ bool weapon_charged_shot_can_track(s_entry_pair *pair)
 				if ((parent->flags & 2) && positive || (parent->flags & 4))
 					result = true;
 			}
-			if (parent->entry_tag_index != NONE && pair->entry_index != NONE)
+			if (parent->entry_tag_index != NONE && target->entry_index != NONE)
 			{
 				s_entry_tag_data *tag = (s_entry_tag_data *)TAG_DATA(parent->entry_tag_index);
 
-				if (pair->entry_index < tag->count)
+				if (target->entry_index < tag->count)
 				{
-					s_entry *entry = &tag->entries[pair->entry_index];
+					s_entry *entry = &tag->entries[target->entry_index];
 
 					if ((entry->flags & 2) && positive || (entry->flags & 0x10))
 						result = true;

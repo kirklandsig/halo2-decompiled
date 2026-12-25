@@ -33,7 +33,7 @@
 #elif PORT_FORM_TEST == 9
 #include "../../src/impacts.cpp"
 #else
-#include "../../src/actor_behavior_x87.cpp"
+#include "../../src/actor_behavior_command_script.cpp"
 #endif
 
 extern "C" int __cdecl write(int, void const *, unsigned int);
@@ -379,7 +379,7 @@ static bool port_taken[64];
 static dword port_visible[16];
 static int port_next;
 
-void *actor_get_character_situation_entry(long) { return 0; }
+void *actor_get_character_perception_settings(long) { return 0; }
 void bitset_or(dword const *, dword const *b, dword *destination, long bit_count)
 {
 	for (int i = 0; i < (bit_count + 31) >> 5; i++)
@@ -425,7 +425,7 @@ static void port_test(void)
 	{
 		((s_clump *)clump)->first_prop = NONE;
 		((s_clump *)clump)->first_actor_index = 0;
-		((s_clump_activity_view *)clump)->minimum_prop_priority = 1; /* nothing is urgent enough to be kept */
+		((s_clump *)clump)->minimum_prop_priority = 1; /* nothing is urgent enough to be kept */
 		((s_actor_view *)port_actor)->next_index = NONE;
 		*(short *)((byte *)port_actor + 0x254) = 0;
 		for (int j = 0; j < 16; j++)

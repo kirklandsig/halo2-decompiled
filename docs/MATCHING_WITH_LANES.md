@@ -163,8 +163,8 @@ it. Four uses:
 
   ```cpp
   long &sum = offset;
-  sum = READ_2_2FF210(p + 1) << 16;
-  sum += READ_2_2FF210(p + 3);
+  sum = HAVOK_LEAF_READ_TWO_BYTES(p + 1) << 16;
+  sum += HAVOK_LEAF_READ_TWO_BYTES(p + 3);
   ```
 
 - **Choosing the destination of an SSE operation.** Intrinsic operands are

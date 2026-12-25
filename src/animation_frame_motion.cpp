@@ -80,13 +80,13 @@ struct s_anim_header
 
 /* An animation's data and its count of frames. type says what the movement of a frame holds: 1 is i and j, 2
    is i, j and the turn, 3 is i, j, k and the turn. */
-struct s_anim_data
+struct s_animation_motion_data
 {
-	byte *base;
-	s_anim_header *header;
-	byte unknown8;
-	byte type;
-	short count;
+	byte *data;
+	s_anim_header *sizes;
+	byte node_count;
+	byte frame_info_type;
+	short frame_count;
 
 	void movement_get(vector3f *out, long index, real *w);
 };
@@ -106,7 +106,7 @@ PRIVATE __forceinline void animation_copy_movement_vector(vector3f *destination,
 
 // Reads the movement of one frame; w gets the turn. What the type does not hold stays zero.
 // @retail 0x20aa70
-void s_anim_data::movement_get(vector3f *out, long index_, real *w)
+void s_animation_motion_data::movement_get(vector3f *out, long index_, real *w)
 {
 	short index = (short)index_;
 	s_anim_header *h;
@@ -114,24 +114,24 @@ void s_anim_data::movement_get(vector3f *out, long index_, real *w)
 
 	*out = *g_real_math_zero_vector3d;
 	*w = 0.0f;
-	switch (type)
+	switch (frame_info_type)
 	{
 	case 1:
-		h = header;
-		p = base + h->static_data_size + h->animated_node_flags_size + index * 8 + h->animated_data_size + h->static_node_flags_size;
+		h = sizes;
+		p = data + h->static_data_size + h->animated_node_flags_size + index * 8 + h->animated_data_size + h->static_node_flags_size;
 		((dword *)out)[0] = ((dword *)p)[0];
 		((dword *)out)[1] = ((dword *)p)[1];
 		break;
 	case 2:
-		h = header;
-		p = base + h->static_data_size + h->animated_node_flags_size + index * 12 + h->animated_data_size + h->static_node_flags_size;
+		h = sizes;
+		p = data + h->static_data_size + h->animated_node_flags_size + index * 12 + h->animated_data_size + h->static_node_flags_size;
 		((dword *)out)[0] = ((dword *)p)[0];
 		((dword *)out)[1] = ((dword *)p)[1];
 		*w = ((real *)p)[2];
 		break;
 	case 3:
-		h = header;
-		p = base + h->static_data_size + h->animated_node_flags_size + index * 16 + h->animated_data_size + h->static_node_flags_size;
+		h = sizes;
+		p = data + h->static_data_size + h->animated_node_flags_size + index * 16 + h->animated_data_size + h->static_node_flags_size;
 		animation_copy_movement_vector(out, p);
 		*w = ((real *)p)[3];
 		break;
@@ -141,7 +141,7 @@ void s_anim_data::movement_get(vector3f *out, long index_, real *w)
 // Averages the movement of all frames; w gets the turn. The translation is divided by the frames less one,
 // but the turn by all of them. The movement of a single frame stays as it is.
 // @retail 0x20ab60
-void animation_compute_average_movement(s_anim_data *data, vector3f *sum, real *w)
+void animation_compute_average_movement(s_animation_motion_data *data, vector3f *sum, real *w)
 {
 	byte *p;
 	long i;
@@ -149,41 +149,41 @@ void animation_compute_average_movement(s_anim_data *data, vector3f *sum, real *
 
 	*sum = *g_real_math_zero_vector3d;
 	*w = 0.0f;
-	switch (data->type)
+	switch (data->frame_info_type)
 	{
 	case 1:
-		for (i = 0; i < data->count; i++)
+		for (i = 0; i < data->frame_count; i++)
 		{
-			s_anim_header *const &h = data->header;
+			s_anim_header *const &h = data->sizes;
 			signed char prefix = h->animated_node_flags_size;
 			short header_offset = h->static_data_size;
 			j = (short)i;
-			p = data->base + header_offset + prefix + j * 8 + h->animated_data_size + h->static_node_flags_size;
+			p = data->data + header_offset + prefix + j * 8 + h->animated_data_size + h->static_node_flags_size;
 			sum->i = ((real *)p)[0] + sum->i;
 			sum->j = ((real *)p)[1] + sum->j;
 		}
 		break;
 	case 2:
-		for (i = 0; i < data->count; i++)
+		for (i = 0; i < data->frame_count; i++)
 		{
-			s_anim_header *const &h = data->header;
+			s_anim_header *const &h = data->sizes;
 			signed char prefix = h->animated_node_flags_size;
 			short header_offset = h->static_data_size;
 			j = (short)i;
-			p = data->base + header_offset + prefix + j * 12 + h->animated_data_size + h->static_node_flags_size;
+			p = data->data + header_offset + prefix + j * 12 + h->animated_data_size + h->static_node_flags_size;
 			sum->i = ((real *)p)[0] + sum->i;
 			sum->j = ((real *)p)[1] + sum->j;
 			*w = ((real *)p)[2] + *w;
 		}
 		break;
 	case 3:
-		for (i = 0; i < data->count; i++)
+		for (i = 0; i < data->frame_count; i++)
 		{
-			s_anim_header *const &h = data->header;
+			s_anim_header *const &h = data->sizes;
 			signed char prefix = h->animated_node_flags_size;
 			short header_offset = h->static_data_size;
 			j = (short)i;
-			p = data->base + header_offset + prefix + j * 16 + h->animated_data_size + h->static_node_flags_size;
+			p = data->data + header_offset + prefix + j * 16 + h->animated_data_size + h->static_node_flags_size;
 			sum->i += ((real *)p)[0];
 			sum->j += ((real *)p)[1];
 			sum->k += ((real *)p)[2];
@@ -191,34 +191,34 @@ void animation_compute_average_movement(s_anim_data *data, vector3f *sum, real *
 		}
 		break;
 	}
-	if (data->count - 1 > 0)
+	if (data->frame_count - 1 > 0)
 	{
-		sum->i /= (real)data->count - 1.0f;
-		sum->j /= (real)data->count - 1.0f;
-		sum->k /= (real)data->count - 1.0f;
-		*w /= (real)data->count;
+		sum->i /= (real)data->frame_count - 1.0f;
+		sum->j /= (real)data->frame_count - 1.0f;
+		sum->k /= (real)data->frame_count - 1.0f;
+		*w /= (real)data->frame_count;
 	}
 }
 
 // Reads the position of a frame into a and its change to the next frame into b. The change is zero at the
 // last frame, and both are zero for an animation without position keys.
 // @retail 0x20ad40
-void animation_sample_position_key(s_anim_data *data, vector3f *a, vector3f *b, long index)
+void animation_sample_position_key(s_animation_motion_data *data, vector3f *position_out, vector3f *delta_out, long index)
 {
 	s_anim_header *h;
 
-	*a = *(vector3f *)g_real_math_origin3d;
-	*b = *g_real_math_zero_vector3d;
-	h = data->header;
+	*position_out = *(vector3f *)g_real_math_origin3d;
+	*delta_out = *g_real_math_zero_vector3d;
+	h = data->sizes;
 	if (h->position_data_size != 0)
 	{
-		vector3f *keys = (vector3f *)(data->base + (h->movement_data_size + h->static_data_size + h->animated_node_flags_size + h->animated_data_size + h->static_node_flags_size));
-		*a = keys[index];
-		if (index + 1 < data->count)
+		vector3f *keys = (vector3f *)(data->data + (h->movement_data_size + h->static_data_size + h->animated_node_flags_size + h->animated_data_size + h->static_node_flags_size));
+		*position_out = keys[index];
+		if (index + 1 < data->frame_count)
 		{
-			b->i = keys[index + 1].i - keys[index].i;
-			b->j = keys[index + 1].j - keys[index].j;
-			b->k = keys[index + 1].k - keys[index].k;
+			delta_out->i = keys[index + 1].i - keys[index].i;
+			delta_out->j = keys[index + 1].j - keys[index].j;
+			delta_out->k = keys[index + 1].k - keys[index].k;
 		}
 	}
 }
@@ -226,12 +226,12 @@ void animation_sample_position_key(s_anim_data *data, vector3f *a, vector3f *b, 
 // Merges the rotation, translation and scale masks into dest so each affected node has one bit.
 // Static masks contribute only when the animation also contains static data.
 // @retail 0x20adf0
-void animation_merge_node_flags(s_anim_data *data, byte *dest)
+void animation_merge_node_flags(s_animation_motion_data *data, byte *dest)
 {
-	if (data->header->animated_node_flags_size)
+	if (data->sizes->animated_node_flags_size)
 	{
-		byte *src = data->base + data->header->static_data_size + data->header->animated_data_size + data->header->static_node_flags_size;
-		long n = data->header->animated_node_flags_size / 3;
+		byte *src = data->data + data->sizes->static_data_size + data->sizes->animated_data_size + data->sizes->static_node_flags_size;
+		long n = data->sizes->animated_node_flags_size / 3;
 
 		for (long i = 0; i < n; i++)
 		{
@@ -240,12 +240,12 @@ void animation_merge_node_flags(s_anim_data *data, byte *dest)
 			dest[i] |= src[2 * n + i];
 		}
 	}
-	if (data->header->static_node_flags_size)
+	if (data->sizes->static_node_flags_size)
 	{
-		if (data->header->static_data_size)
+		if (data->sizes->static_data_size)
 		{
-			byte *src = data->base + data->header->static_data_size + data->header->animated_data_size;
-			long n = data->header->static_node_flags_size / 3;
+			byte *src = data->data + data->sizes->static_data_size + data->sizes->animated_data_size;
+			long n = data->sizes->static_node_flags_size / 3;
 
 			for (long i = 0; i < n; i++)
 			{

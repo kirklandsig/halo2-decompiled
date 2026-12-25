@@ -33,7 +33,7 @@ struct s_motion_sensor_blip
 	char x;
 	char y;
 	char type;
-	char height;
+	char size_class;
 };
 
 struct s_motion_sensor_sample
@@ -155,7 +155,7 @@ struct s_sensor_tag_globals
 	{
 		byte unknown00[0x3c];
 		real speed;
-	} *vehicle;
+	} *player_settings;
 };
 
 s_motion_sensor_globals *g_motion_sensor_globals;
@@ -164,7 +164,7 @@ real g_motion_sensor_pulse_scale;
 bool g_motion_sensor_shows_all_objects;
 real g_motion_sensor_pulse_decay_scale = 1.1f;
 /* What the size class of a blip adds to its size. */
-real g_motion_sensor_blip_height_offset_table[3] = { 0.0f, -0.75f, 1.0f };
+real g_motion_sensor_blip_size_offset_table[3] = { 0.0f, -0.75f, 1.0f };
 
 bool voice_player_is_speaking(long index);
 
@@ -264,7 +264,7 @@ bool motion_sensor_object_moving(long object_index)
 	}
 	if (((1 << object->type) & 3) && object->player_index != NONE)
 	{
-		if (speed >= ((s_sensor_tag_globals *)g_globals_tag)->vehicle->speed * 1.05f)
+		if (speed >= ((s_sensor_tag_globals *)g_globals_tag)->player_settings->speed * 1.05f)
 			result = true;
 	}
 	else
@@ -351,7 +351,7 @@ char motion_sensor_object_type(long local_player_index, long object_index)
 				else
 				{
 					result = game_is_team_hostile(object->team, team) ? 3 : 2;
-					if (g_current_game_options->state == 2 && object->player_index != NONE && voice_player_is_speaking(object->player_index & 0xffff))
+					if (g_game_globals->game_type == 2 && object->player_index != NONE && voice_player_is_speaking(object->player_index & 0xffff))
 					{
 						if (result == 3)
 							result += 5;
@@ -374,14 +374,14 @@ char motion_sensor_object_type(long local_player_index, long object_index)
 	return result;
 }
 
-/* Limits a size class to 0 to 3, although g_motion_sensor_blip_height_offset_table has only three entries. */
-static inline short motion_sensor_clamp_height(short height)
+/* Limits a size class to 0 to 3, although g_motion_sensor_blip_size_offset_table has only three entries. */
+static inline short motion_sensor_clamp_size_class(short size_class)
 {
-	if (height < 0)
-		height = 0;
-	else if (height > 3)
-		height = 3;
-	return height;
+	if (size_class < 0)
+		size_class = 0;
+	else if (size_class > 3)
+		size_class = 3;
+	return size_class;
 }
 
 /* Sets the type and the size class of a blip from the object it shows. The class comes from the object's tag,
@@ -397,24 +397,24 @@ void motion_sensor_blip_set_type(long local_player_index, long object_index, s_m
 	current->type = type;
 	if (object_index == NONE)
 	{
-		current->height = 0;
+		current->size_class = 0;
 	}
 	else
 	{
 		s_sensor_object *object = SENSOR_OBJECT(object_index);
 		if ((1 << object->type) & 3)
 		{
-			short height = SENSOR_DEFINITION(object->definition_index)->unit_blip_size;
-			height = motion_sensor_clamp_height(height);
-			blip->height = (char)height;
-			if (g_current_game_options->state == 2 && (type == 7 || type == 8))
-				blip->height = 2;
+			short size_class = SENSOR_DEFINITION(object->definition_index)->unit_blip_size;
+			size_class = motion_sensor_clamp_size_class(size_class);
+			blip->size_class = (char)size_class;
+			if (g_game_globals->game_type == 2 && (type == 7 || type == 8))
+				blip->size_class = 2;
 		}
 		else if ((1 << object->type) & 0x1000)
 		{
-			short height = SENSOR_DEFINITION(object->definition_index)->creature_blip_size;
-			height = motion_sensor_clamp_height(height);
-			blip->height = (char)height;
+			short size_class = SENSOR_DEFINITION(object->definition_index)->creature_blip_size;
+			size_class = motion_sensor_clamp_size_class(size_class);
+			blip->size_class = (char)size_class;
 		}
 	}
 }
@@ -463,11 +463,11 @@ long __stdcall motion_sensor_object_visible(long object_index)
 
 	if ((1 << object->type) & 3)
 	{
-		long zoom = unit_action_get_grenade_state(*shown_object);
-		if ((object->weapon_control_flags & 0x21) || (zoom != 0 && zoom != 3))
+		long grenade_state = unit_action_get_grenade_state(*shown_object);
+		if ((object->weapon_control_flags & 0x21) || (grenade_state != 0 && grenade_state != 3))
 			always = true;
 		flag30 = TEST_FIELD_BIT(object->has_reported_motion);
-		unhidden = g_current_game_options->state == 2 || !TEST_FIELD_BIT(object->has_active_camouflage);
+		unhidden = g_game_globals->game_type == 2 || !TEST_FIELD_BIT(object->has_active_camouflage);
 		if (always)
 			goto shown_object;
 	}
@@ -480,18 +480,17 @@ shown_object:
 	return true;
 }
 
-// Draws one blip. scale is its brightness and intensity its size, which height changes by a fixed amount. A
-// blip of type 6 grows by up to a fifteenth and shrinks again every two seconds.
+// The size class offsets the blip size and type 6 pulses every two seconds.
 // @retail 0x1a2197
-void motion_sensor_draw_blip(char type, point2f const *point, real scale, real intensity, char height)
+void motion_sensor_draw_blip(char type, point2f const *point, real brightness, real size, char size_class)
 {
 	color3f const *color = &g_motion_sensor_blip_color_table[type];
-	real alpha = 1.0f;
-	real offset = g_motion_sensor_blip_height_offset_table[height];
+	real pulse_scale = 1.0f;
+	real offset = g_motion_sensor_blip_size_offset_table[size_class];
 
 	if (type == 6)
-		alpha = ((real)sin(g_game_time_globals->game_time * g_game_time_globals->rate * 3.14159265f) + 1.0f) * 0.033333335f + 1.0f;
-	motion_sensor_draw_blip_quad(point, scale, alpha * intensity + offset, color, type == 6);
+		pulse_scale = ((real)sin(g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick * 3.14159265f) + 1.0f) * 0.033333335f + 1.0f;
+	motion_sensor_draw_blip_quad(point, brightness, pulse_scale * size + offset, color, type == 6);
 }
 
 // Clears the list and the samples of a local player and lets the next tick look up all objects again.
@@ -513,7 +512,7 @@ void motion_sensor_reset(long local_player_index)
 // @retail 0x1a224e
 void motion_sensor_update_pulse(void)
 {
-	real time = (real)fmod((double)g_game_time_globals->game_time * g_game_time_globals->rate, (double)2.1f);
+	real time = (real)fmod((double)g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick, (double)2.1f);
 
 	if (time < 2.0375f)
 		g_motion_sensor_pulse_scale = 1.0f / ((time + 0.0625f) * g_motion_sensor_pulse_decay_scale);
@@ -726,7 +725,7 @@ void motion_sensor_render(long local_player_index, short const *origin)
 					point2f point;
 					point.x = (real)blip->x;
 					point.y = (real)blip->y;
-					motion_sensor_draw_blip(blip->type, &point, scale, fraction, blip->height);
+					motion_sensor_draw_blip(blip->type, &point, scale, fraction, blip->size_class);
 				}
 			}
 		}
@@ -735,10 +734,9 @@ void motion_sensor_render(long local_player_index, short const *origin)
 }
 
 // Checks the nonplayer list for an enemy vehicle with a boarding seat, speed below 1.5 and distance
-// below 4 units. Despite the name, the direction to the vehicle must be more than 30 degrees from the
-// player's forward direction.
+// below 4 units and a direction more than 30 degrees from the player's forward direction.
 // @retail 0x1a2965
-bool motion_sensor_enemy_vehicle_ahead(long local_player_index)
+bool motion_sensor_enemy_vehicle_outside_front_cone(long local_player_index)
 {
 	long player_index = player_get_index(local_player_index);
 	bool result = false;

@@ -163,7 +163,7 @@ bool __stdcall actor_behavior_blocker_leap_start(long actor_index, s_slot *slot)
 // @retail 0x1be6b0
 void __stdcall actor_behavior_blocker_leap_stop(long actor_index, s_slot *slot)
 {
-	actor_get(actor_index)->is_perception_suppressed = false;
+	actor_get(actor_index)->is_blind = false;
 }
 
 // Moves the actor toward the object until it leaps, then notes when it is in the air. Returns false to give
@@ -233,7 +233,7 @@ void __stdcall actor_behavior_blocker_leap_control(long actor_index, s_slot *slo
         point3f point;
         if (actor_find_leap_point(&point, actor_index, state->blocker_index) && actor_try_jump_to_point(actor_index, NULL, &point, false))
         {
-            actor->is_perception_suppressed = true;
+            actor->is_blind = true;
             state->has_leapt = true;
         }
     }

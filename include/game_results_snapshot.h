@@ -26,7 +26,7 @@ struct s_game_results_team_entry
 {
 	byte active;
 	byte standing;
-	short value;
+	short score;
 	short unknown04;
 	byte unknown06[2];
 	long matchmaking_rating;

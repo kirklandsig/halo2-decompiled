@@ -39,10 +39,10 @@ public:
 
 	// Returns the full name length even if the copy fills the buffer and leaves no room for a terminator.
 	// If the object has no name, the buffer stays untouched and the result is zero.
-	unsigned int copy_name(c_a const *object, char *buffer, unsigned int size);
+	unsigned int copy_name(c_havok_object_base const *object, char *buffer, unsigned int size);
 
 	// Stores a copy of the given name. A null name removes the entry.
-	void set_name(c_a const *object, char const *name);
+	void set_name(c_havok_object_base const *object, char const *name);
 };
 
 extern c_reference_name_registry *g_havok_object_name_registry;

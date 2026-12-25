@@ -24,9 +24,9 @@ class c_havok_sweep_batches : public c_havok_axis_sweep
 {
 public:
 	// Each entry pairs a box index with the slot of its lower x endpoint.
-	void havok_sweep_report_batch_pairs(s_havok_sweep_endpoint *endpoints, long count, s_havok_pairs *pairs, s_havok_sweep_pair_change change);
-	void havok_sweep_add_box_batch(s_havok_sweep_owner_array const *owners, s_havok_aabbs const *bounds, s_havok_pairs *pairs);
-	void havok_sweep_remove_box_batch(s_havok_sweep_owner_array const *owners, s_havok_pairs *pairs);
+	void havok_sweep_report_batch_pairs(s_havok_sweep_endpoint *endpoints, long count, s_havok_sweep_pair_array *pairs, s_havok_sweep_pair_change change);
+	void havok_sweep_add_box_batch(s_havok_sweep_owner_array const *owners, s_havok_aabbs const *bounds, s_havok_sweep_pair_array *pairs);
+	void havok_sweep_remove_box_batch(s_havok_sweep_owner_array const *owners, s_havok_sweep_pair_array *pairs);
 };
 
 #endif

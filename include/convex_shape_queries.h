@@ -9,7 +9,7 @@
 
 /* The user value at +8 starts at zero unless the caller supplies an owner. For a physics model
    the owner is the tag element that contains the shape. */
-struct c_model_shape : c_a
+struct c_model_shape : c_havok_object_base
 {
 	union { long element; long user_value; };
 

@@ -18,8 +18,8 @@ struct s_havok_referenced_child
 
 typedef s_havok_referenced_child s_havok_child_filter_pair;
 
-ELEMENTS_2D91D0(havok_child_pairs, s_havok_child_filter_pair);
-ELEMENTS_2D91D0(havok_shape_references, c_havok_referenced_object *);
+HAVOK_GROWABLE_ARRAY(havok_child_pairs, s_havok_child_filter_pair);
+HAVOK_GROWABLE_ARRAY(havok_shape_references, c_havok_referenced_object *);
 
 // The description stores child shapes and their filters in parallel arrays.
 struct s_havok_shape_list_info
@@ -69,14 +69,14 @@ struct s_havok_inline_child_array : havok_child_pairs
 class c_physics_shape_list : public c_shape_query_base
 {
 public:
-	REFERENCED_NEW_2D88A0(0x22)
+	HAVOK_REFERENCED_NEW(0x22)
 	s_havok_inline_child_array children;
 
 	c_physics_shape_list(c_havok_reference_counted **shapes, long count);
 	c_physics_shape_list(s_havok_shape_list_info const *lists);
 	virtual ~c_physics_shape_list();
 
-	virtual void *v3() { return ((c_havok_shape_list *)this)->c_havok_shape_list::v3(); }
+	virtual void *get_type_descriptor() { return ((c_havok_shape_list *)this)->c_havok_shape_list::get_type_descriptor(); }
 	virtual long shape_kind() const { return 10; }
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
 	{

@@ -60,7 +60,7 @@ struct s_character_definition
 	s_character_block general_settings;      /* starts with flags */
 	s_character_block vitality_settings;
 	s_character_block difficulty_values;     /* for replacing the character, per difficulty */
-	s_character_block situation_entries;     /* perception, see actor_get_character_situation_entry */
+	s_character_block situation_entries;     /* perception, see actor_get_character_perception_settings */
 	s_character_block looking_settings;
 	s_character_block movement_settings;
 	/* The blocks from which the actor's style picks an element. Each with the size of an element and the
@@ -74,7 +74,7 @@ struct s_character_definition
 	s_character_block weapons;               /* s_character_weapon_settings */
 	s_character_block weapon_extras;         /* s_character_weapon_extra */
 	s_character_block grenades;              /* s_character_grenade_settings */
-	s_character_block object_entries;        /* s_tag_element, keyed by a vehicle's definition */
+	s_character_block vehicle_entries;        /* s_tag_element, keyed by a vehicle's definition */
 };
 CHECK_OFFSET(s_character_definition, style_blocks, 0x64);
 CHECK_OFFSET(s_character_definition, weapons, 0xcc);
@@ -128,7 +128,7 @@ void *__fastcall actor_get_character_wait_range(long actor_index);
 /* the settings for idle animations (block 9) */
 void *__fastcall actor_get_idle_animation_settings(long actor_index);
 
-void *__fastcall actor_get_character_weapon_extra(long actor_index, long weapon_tag_index);
+void *__fastcall actor_get_character_firing_pattern_settings(long actor_index, long weapon_tag_index);
 
 /* Returns settings for the active weapon or NULL. For a gunner, actor_find_active_weapon checks the weapon
    holder before the actor's own unit. */
@@ -143,6 +143,6 @@ s_actor_looking_properties *__fastcall character_looking_settings_get(long chara
 
 /* The perception settings of the actor's character for its situation: the second entry in a vehicle, the
    third at alert state 4 or more, the fourth at alert state 1 or less, else the first. */
-void *__fastcall actor_get_character_situation_entry(long actor_index);
+void *__fastcall actor_get_character_perception_settings(long actor_index);
 
 #endif

@@ -69,7 +69,7 @@ public:
 };
 
 // These blocks use a pool tag and take their size from the delete call.
-#define BLOCK_NEW_3101C0(tag) \
+#define HAVOK_BLOCK_NEW(tag) \
 	static void *operator new(unsigned int size) \
 	{ \
 		return g_havok_block_allocator->allocate_block(size, tag); \
@@ -84,7 +84,7 @@ typedef c_havok_volume_pair_notifier c_havok_world_volume_listener;
 // Collision queries and simulation steps use the same tolerances for contacts and casts.
 struct s_havok_collision_step_settings
 {
-	BLOCK_NEW_3101C0(0x1a)
+	HAVOK_BLOCK_NEW(0x1a)
 
 	bool can_cache_separation;
 	float contact_merge_distance;
@@ -151,7 +151,7 @@ struct s_havok_world_settings
 // The version identifies the Havok build used by the caller. A mismatch triggers a report
 // before the world sets up collision detection and creates its fixed island.
 // @retail 0x3101c0
-c_havok_world::c_havok_world(s_havok_world_settings const &description, long version) : c_a(1)
+c_havok_world::c_havok_world(s_havok_world_settings const &description, long version) : c_havok_object_base(1)
 {
 	if (version != 0x4f4c)
 	{
@@ -175,34 +175,34 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	broadphase_minimum = description.bounds_minimum;
 	broadphase_maximum = description.bounds_maximum;
 	sweep_division_count = description.grid_subdivision_count;
-	axis_sweep = havok_axis_sweep_create((long)&broadphase_minimum, (long)&broadphase_maximum, description.grid_subdivision_count);
+	broadphase = havok_axis_sweep_create((long)&broadphase_minimum, (long)&broadphase_maximum, description.grid_subdivision_count);
 	pair_capacity = description.pair_capacity;
 	update_pair_capacity = pair_capacity / 2;
 	slots = new c_havok_pair_dispatch_table();
-	empty_entry = new c_havok_world_volume_listener();
+	volume_pair_listener = new c_havok_world_volume_listener();
 	// The 8 by 8 table starts with empty listeners. A body has type 1 and a volume has type 2.
 	// Slots 10, 17 and 18 cover both orders of a body and a volume, and pairs of volumes.
-	slots->havok_broadphase_set_pair_listener(10, empty_entry);
-	slots->havok_broadphase_set_pair_listener(17, empty_entry);
-	slots->havok_broadphase_set_pair_listener(18, empty_entry);
+	slots->havok_broadphase_set_pair_listener(10, volume_pair_listener);
+	slots->havok_broadphase_set_pair_listener(17, volume_pair_listener);
+	slots->havok_broadphase_set_pair_listener(18, volume_pair_listener);
 	c_havok_contact_constraint_factory *empty = new c_havok_contact_constraint_factory(this);
 	// Each of the dispatcher's 64 response pairs takes a reference to the default contact factory.
 	dispatcher = new s_havok_world_collision_dispatcher(havok_get_empty_pair_agent, (c_havok_referenced_object *)empty);
 	havok_reference_remove((c_havok_reference_counted *)empty);
-	settings_owner = new c_havok_world_default_filter();
-	settings = new s_havok_collision_query_settings();
-	settings->dispatcher = dispatcher;
-	settings->tolerance = description.contact_margin;
-	settings->values = new s_havok_collision_step_settings();
-	settings->values->contact_merge_distance = description.contact_merge_distance;
-	settings->values->contact_slide_limit = description.contact_slide_limit;
-	settings->values->weld_plane_tolerance = description.weld_plane_tolerance;
-	settings->values->weld_alignment_limit = description.weld_alignment_limit;
-	settings->values->can_cache_separation = description.can_cache_separation;
-	settings->values->field_14 = description.field_78;
-	settings->values->cast_tolerance = description.cast_tolerance;
-	settings->values->cast_iteration_count = description.cast_iteration_count;
-	settings->owner = settings_owner;
+	collision_filter = new c_havok_world_default_filter();
+	collision_input = new s_havok_collision_query_settings();
+	collision_input->dispatcher = dispatcher;
+	collision_input->tolerance = description.contact_margin;
+	collision_input->values = new s_havok_collision_step_settings();
+	collision_input->values->contact_merge_distance = description.contact_merge_distance;
+	collision_input->values->contact_slide_limit = description.contact_slide_limit;
+	collision_input->values->weld_plane_tolerance = description.weld_plane_tolerance;
+	collision_input->values->weld_alignment_limit = description.weld_alignment_limit;
+	collision_input->values->can_cache_separation = description.can_cache_separation;
+	collision_input->values->field_14 = description.field_78;
+	collision_input->values->cast_tolerance = description.cast_tolerance;
+	collision_input->values->cast_iteration_count = description.cast_iteration_count;
+	collision_input->filter = collision_filter;
 	((c_havok_pair_factory_setup *)this)->havok_world_register_contact_factories();
 	// The fixed island belongs to neither list. Motion kind 7 fixes the body in place.
 	fixed_island = new c_havok_simulation_island((long)this);
@@ -216,7 +216,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 		fixed_body = new c_havok_rigid_body(&fixed);
 		((hkWorld *)this)->entity_world_insert((hkEntity *)fixed_body);
 	}
-	settings_copy = *(s_havok_collision_input_fields *)settings;
+	step_collision_input = *(s_havok_collision_input_fields *)collision_input;
 	s_havok_solver_step_parameters &steps = solver_parameters;
 	steps.field_0 = 1.0f;
 	steps.error_scale = description.solver_error_scale;
@@ -229,7 +229,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	pair.inverse_iteration_count = steps.inverse_iteration_count;
 	pair.coupling_scale = steps.coupling_scale;
 	step_time = 0;
-	contact_search_state = 0;
+	contact_threshold_listener = 0;
 	is_contact_threshold_enabled = false;
 	is_listener_registered = false;
 	if (description.uses_contact_threshold)
@@ -240,6 +240,6 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	minimum_time_fraction = description.minimum_search_step_time;
 	pair_filter = new c_havok_immovable_body_filter();
 	final_post_simulation_listener = 0;
-	is_locked = state_3101c0_clear;
-	is_detecting_collisions = state_3101c0_clear;
+	is_locked = havok_world_step_flag_clear;
+	is_detecting_collisions = havok_world_step_flag_clear;
 }

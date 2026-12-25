@@ -19,20 +19,20 @@ void c_havok_bounded_pair_agent::havok_tree_agent_update_filter(s_havok_tree_typ
 		s_havok_tree_type_view const *element_part = shape->child(elements.data[i].key, &buffer);
 		child.parent = description;
 		child.placement = description->placement;
-		child.index = elements.data[i].key;
-		child.key = (long)element_part;
+		child.key = elements.data[i].key;
+		child.shape = (long)element_part;
 		if (context->filter->accept(context, other, description, shape, elements.data[i].key).value)
 		{
 			s_havok_tree_child_agent *agent = (s_havok_tree_child_agent *)elements.data[i].agent;
 			if ((s_havok_empty_agent_storage *)agent == havok_get_empty_pair_agent())
 			{
-				long contact_manager = value;
+				long child_contact_manager = contact_manager;
 				s_havok_tree_agent_dispatcher *table = context->dispatcher;
 				long first = (*other)->type();
-				long second = ((s_havok_tree_type_view *)child.key)->type();
+				long second = ((s_havok_tree_type_view *)child.shape)->type();
 				s_havok_tree_child_factory handler = table->handlers[first][second];
 				s_havok_child_agent_entry *destination = &elements.data[i];
-				destination->agent = handler(other, &child, context, contact_manager);
+				destination->agent = handler(other, &child, context, child_contact_manager);
 			}
 			else
 			{

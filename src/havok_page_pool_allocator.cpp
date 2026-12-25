@@ -13,11 +13,11 @@ void __cdecl havok_pool_on_oversized_free(void *address)
 }
 void (__cdecl *g_havok_pool_oversized_free_handler)(void *address) = havok_pool_on_oversized_free;
 
-/* The text report says statistics are disabled even though method7 returns pool counters. */
+/* The text report says statistics are disabled even though get_statistics returns pool counters. */
 // @retail 0x22c720
-void c_havok_page_pool_allocator::method6(long unknown)
+void c_havok_page_pool_allocator::print_statistics(long stream)
 {
-	((c_havok_text_stream *)unknown)->havok_text_stream_write_formatted(
+	((c_havok_text_stream *)stream)->havok_text_stream_write_formatted(
 		"Statistics are disabled, please enable them in hkbase/config/hkConfigMemoryStats.h\n");
 }
 
@@ -25,7 +25,7 @@ void c_havok_page_pool_allocator::method6(long unknown)
 // @retail 0x22c740
 void *c_havok_page_pool_allocator::allocate(long size, long memory_class)
 {
-	long *block = (long *)allocate16(size + 16, memory_class);
+	long *block = (long *)allocate_block(size + 16, memory_class);
 	if (block)
 	{
 		block[1] = size;
@@ -41,7 +41,7 @@ void c_havok_page_pool_allocator::deallocate(void *address)
 {
 	long *header = (long *)address - 4;
 	header[0] = 0xdeadbeef;
-	deallocate16(header, header[1] + 16, header[2]);
+	release_block(header, header[1] + 16, header[2]);
 }
 
 /* The stored size includes the alignment allowance. The last header word gives the byte offset
@@ -50,7 +50,7 @@ void c_havok_page_pool_allocator::deallocate(void *address)
 void *c_havok_page_pool_allocator::allocate_aligned(long alignment, long size, long memory_class)
 {
 	long total = alignment + size;
-	char *block = (char *)allocate16(total + 16, memory_class);
+	char *block = (char *)allocate_block(total + 16, memory_class);
 	if (block)
 	{
 		long *aligned = (long *)((unsigned long)(block + alignment + 15) & ~(alignment - 1));
@@ -68,7 +68,7 @@ void c_havok_page_pool_allocator::deallocate_aligned(void *address)
 {
 	long *header = (long *)address;
 	header[-4] = 0xdeadbeef;
-	deallocate16((char *)address - header[-1], header[-3] + 16, header[-2]);
+	release_block((char *)address - header[-1], header[-3] + 16, header[-2]);
 }
 
 /* Take one block and put the rest of the batch on the free list. Stop once the batch covers
@@ -150,7 +150,7 @@ static __forceinline void *havok_pool_refill_large_class(c_havok_page_pool_alloc
    steps to select blocks of 1024, 2048, 4096 or 8192 bytes.
    If all 118 pages are taken and a refill fails, the in-use count still includes the request. */
 // @retail 0x22c830
-void *c_havok_page_pool_allocator::allocate16(long size, long memory_class)
+void *c_havok_page_pool_allocator::allocate_block(long size, long memory_class)
 {
 	if (0x2000 >= size)
 	{
@@ -178,7 +178,7 @@ void *c_havok_page_pool_allocator::allocate16(long size, long memory_class)
 
 /* A freed block holds the link to the next free block in its first word. */
 // @retail 0x22ca00
-void c_havok_page_pool_allocator::deallocate16(void *address, long size, long memory_class)
+void c_havok_page_pool_allocator::release_block(void *address, long size, long memory_class)
 {
 	if (size <= 0x2000)
 	{
@@ -205,9 +205,9 @@ void c_havok_page_pool_allocator::deallocate16(void *address, long size, long me
 /* The four results are total page bytes including overhead, bytes in use rounded to class sizes,
    and the last two pool counters. */
 // @retail 0x22ca70
-void c_havok_page_pool_allocator::method7(long unknown)
+void c_havok_page_pool_allocator::get_statistics(long statistics_out)
 {
-	long *statistics = (long *)unknown;
+	long *statistics = (long *)statistics_out;
 	statistics[2] = pool_statistics[2];
 	statistics[3] = pool_statistics[3];
 	long used = 0;

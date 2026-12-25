@@ -144,7 +144,7 @@ direction at `+0x60` and three values at `+0x54`.
    parent's root is connected it calls part 2's `0xbef30(..., 0, 1, 0, 0)`;
    then part 2's `0xbd020`.
 5. It sets header flag `0x20` (`0xb97e4`). It activates the root when the
-   root's cluster is set in the vector at `g_current_game_options` `+0x11b8`, and calls
+   root's cluster is set in the vector at `g_game_globals` `+0x11b8`, and calls
    `object_request_late_update(root)` when the object had been woken.
 6. It calls `object_wake_with_parents` on the parent and the object, and creates any
    missing havok components (`0xb985b`–`0xb9875`).
@@ -320,7 +320,7 @@ functions call it; none reads the result.
 
 `0xbba80`, with the object in `eax`, returns true when the object is near, or
 in front of, a player's unit. The root must be active, connected, have a
-location, and be in a cluster set in the vector at `g_current_game_options` `+0x1138`. Then,
+location, and be in a cluster set in the vector at `g_game_globals` `+0x1138`. Then,
 for some player's unit, it takes marker `0x4000095`'s position, divides its
 distance to the object's centre by the unit's zoom (`unit_zoom_level_scale`), and
 compares it with the radius at `+0x3c`; or, within the model's `+0x28` times

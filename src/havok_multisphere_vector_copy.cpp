@@ -5,7 +5,7 @@
 #include "havok_growable_array.h"
 #include "shape_user_value.h"
 
-ELEMENTS_2D91D0_ALIGNED(s_havok_sphere_vector_array, __m128);
+HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_sphere_vector_array, __m128);
 
 struct s_havok_multisphere_description
 {

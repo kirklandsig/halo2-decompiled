@@ -5,7 +5,7 @@
 
 #include <xmmintrin.h>
 
-struct s_havok_triangle_plane_weights;
+struct s_havok_triangle_measures;
 struct s_havok_triangle_planes;
 
 /* The closest point is the projection onto the line, clamped to the segment. The return value is 8 at the
@@ -17,7 +17,7 @@ long __cdecl havok_segment_find_closest_point(
 void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out);
 
 void __cdecl havok_triangle_build_plane_matrix(
-	__m128 const *corners, s_havok_triangle_plane_weights const *weights, s_havok_triangle_planes *out,
+	__m128 const *corners, s_havok_triangle_measures const *measures, s_havok_triangle_planes *out,
 	__m128 *normal);
 
 extern const unsigned short g_havok_box_corner_flip_table[7];

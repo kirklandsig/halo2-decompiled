@@ -15,50 +15,7 @@
 #include "matrix_products.h"
 
 #define k_real_epsilon 0.0001f
-
-/* What a shape comes from, copied into the result of a test: the object, the packed key of the BSP in its
-   collision model, the surface, the surface's flags, its breakable surface number and its material. */
-struct s_shape_header
-{
-	long object_index;
-	long bsp_key;
-	long surface_index;
-	byte surface_flags;
-	byte breakable_index;
-	short material_index;
-};
-
-/* A segment (origin and vector) with a radius. The tests treat it as a cylinder with flat ends; where round
-   ends are needed, the collection holds spheres for them. */
-struct s_capsule
-{
-	s_shape_header header;
-	point3f origin;
-	vector3f vector;
-	real radius;
-};
-
-struct s_sphere
-{
-	s_shape_header header;
-	point3f center;
-	real radius;
-};
-
-/* A slab that rises by thickness from a plane, with a convex polygon on that plane as its outline. The
-   polygon is flattened onto two axes: axis is the one left out, and side is 1 if the plane's normal points
-   along it. */
-struct s_prism
-{
-	s_shape_header header;
-	plane3f plane;
-	real thickness;
-	short axis;
-	byte side;
-	byte unknown27;
-	long point_count;
-	point2f points[8];
-};
+#include "collision_shape_tests.h"
 
 /* projects a point on a prism's plane onto the two axes the prism was flattened along */
 PRIVATE void prism_project(real const *q, short axis, byte side, point2f *out)
@@ -72,28 +29,28 @@ PRIVATE void prism_project(real const *q, short axis, byte side, point2f *out)
 // @retail 0x245bd0
 bool collision_point_is_in_cylinder(
 	point3f const *point,
-	s_capsule const *capsule,
+	s_collision_cylinder const *cylinder,
 	plane3f *plane,
 	real *distance)
 {
 	vector3f d;
-	vector3d_from_points3d(&capsule->origin, point, &d);
-	real dot = dot3f(&capsule->vector, &d);
+	vector3d_from_points3d(&cylinder->origin, point, &d);
+	real dot = dot3f(&cylinder->vector, &d);
 	if (dot >= g_math_real_zero)
 	{
-		real length2 = length_sq3f(&capsule->vector);
+		real length2 = length_sq3f(&cylinder->vector);
 		if (length2 >= dot)
 		{
 			real d2 = length_sq3f(&d);
-			if (d2 * length2 - dot * dot < capsule->radius * capsule->radius * length2)
+			if (d2 * length2 - dot * dot < cylinder->radius * cylinder->radius * length2)
 			{
 				if (length2 > g_math_real_zero)
 				{
 					real t = dot / length2;
 					vector3f scaled;
-					scaled.i = capsule->vector.i * t;
-					scaled.j = capsule->vector.j * t;
-					scaled.k = capsule->vector.k * t;
+					scaled.i = cylinder->vector.i * t;
+					scaled.j = cylinder->vector.j * t;
+					scaled.k = cylinder->vector.k * t;
 					plane->i = d.i - scaled.i;
 					plane->j = d.j - scaled.j;
 					plane->k = d.k - scaled.k;
@@ -109,8 +66,8 @@ bool collision_point_is_in_cylinder(
 					plane->j = 0.f;
 					plane->k = 1.f;
 				}
-				plane->d = dot3f((vector3f const *)&capsule->origin, &plane->n) + capsule->radius;
-				*distance = capsule->radius - magnitude;
+				plane->d = dot3f((vector3f const *)&cylinder->origin, &plane->n) + cylinder->radius;
+				*distance = cylinder->radius - magnitude;
 				return true;
 			}
 		}
@@ -133,7 +90,7 @@ PRIVATE inline real shape_cross2d(point2f const *a, point2f const *b)
 // that face.
 // @retail 0x245d80
 bool collision_point_is_in_prism(
-	s_prism const *prism,
+	s_collision_prism const *prism,
 	point3f const *point,
 	real *distance,
 	plane3f *out)
@@ -176,16 +133,6 @@ bool collision_point_is_in_prism(
 	return false;
 }
 
-/* a shape collection; counts are those of the spheres, the capsules and the prisms */
-struct s_shapes
-{
-	short counts[3];
-	byte unknown06[2];
-	s_sphere spheres[256];
-	s_capsule capsules[256];
-	s_prism prisms[256];
-};
-
 /* the shape in which a point lies deepest, the depth, and the plane of its outer face there */
 struct s_shape_result
 {
@@ -211,7 +158,7 @@ PRIVATE inline real shape_square_sum(real const &a, real const &b)
 
 /* Tells whether a point is inside a sphere, and gives its depth and the plane that touches the sphere at the
    nearest place. For the center that is taken to be straight up. */
-PRIVATE inline bool shape_sphere_point(s_sphere const *sphere, point3f const *point, plane3f *plane, real *depth)
+PRIVATE inline bool shape_sphere_point(s_collision_sphere const *sphere, point3f const *point, plane3f *plane, real *depth)
 {
 	vector3f d;
 	vector3d_from_points3d(&sphere->center, point, &d);
@@ -251,7 +198,7 @@ PRIVATE inline void shape_copy_header(s_shape_header const *source, s_shape_head
 // Finds the shape in which a point lies deepest. Returns false and leaves the result alone if the point is
 // outside all of them. In the types, 0 is a sphere, 1 a cylinder and 2 a prism.
 // @retail 0x245ef0
-bool collision_find_deepest_penetration(s_shapes const *shapes, point3f const *point, s_shape_result *result)
+bool collision_find_deepest_penetration(s_collision_shape_collection const *shapes, point3f const *point, s_shape_result *result)
 {
 	short best_type = NONE;
 	short best_index = NONE;
@@ -264,7 +211,7 @@ bool collision_find_deepest_penetration(s_shapes const *shapes, point3f const *p
 			real depth;
 			plane3f plane;
 			if ((type == 0 && shape_sphere_point(&shapes->spheres[index], point, &plane, &depth)) ||
-				(type == 1 && collision_point_is_in_cylinder(point, &shapes->capsules[index], &plane, &depth)) ||
+				(type == 1 && collision_point_is_in_cylinder(point, &shapes->cylinders[index], &plane, &depth)) ||
 				(type == 2 && collision_point_is_in_prism(&shapes->prisms[index], point, &depth, &plane)))
 			{
 				if (depth > best_depth)
@@ -284,7 +231,7 @@ bool collision_find_deepest_penetration(s_shapes const *shapes, point3f const *p
 		switch (best_type)
 		{
 		case 0: shape_copy_header(&shapes->spheres[best_index].header, &result->header); break;
-		case 1: shape_copy_header(&shapes->capsules[best_index].header, &result->header); break;
+		case 1: shape_copy_header(&shapes->cylinders[best_index].header, &result->header); break;
 		case 2: shape_copy_header(&shapes->prisms[best_index].header, &result->header); break;
 		}
 		return true;
@@ -301,7 +248,7 @@ PRIVATE inline real shape_dot_reverse(vector3f const *a, vector3f const *b)
    plane facing from the center toward the start. At the center the normal points straight up. */
 // @retail 0x2461a0
 bool collision_trace_sphere(
-	s_sphere const *sphere,
+	s_collision_sphere const *sphere,
 	point3f const *point,
 	plane3f *plane,
 	vector3f const *direction,
@@ -363,13 +310,14 @@ bool collision_trace_sphere(
 // @retail 0x246360
 bool collision_trace_cylinder(
 	vector3f const *direction,
-	s_capsule const *capsule,
+	s_collision_cylinder const *cylinder,
 	point3f const *start,
 	real *t,
 	plane3f *plane)
 {
-	real a = length_sq3f(&capsule->vector);
-	real uv = shape_dot_reverse(&capsule->vector, direction);
+	// Clip the infinite cylinder intersection to the two planes where the axial projection is zero or the squared axis length.
+	real a = length_sq3f(&cylinder->vector);
+	real uv = shape_dot_reverse(&cylinder->vector, direction);
 	real uu = length_sq3f(direction);
 	real den = uu * a - uv * uv;
 	if (den == 0.f)
@@ -377,13 +325,13 @@ bool collision_trace_cylinder(
 		return false;
 	}
 	vector3f w;
-	vector3d_from_points3d(&capsule->origin, start, &w);
+	vector3d_from_points3d(&cylinder->origin, start, &w);
 	real uw = direction->j * w.j;
 	uw += direction->i * w.i;
 	uw += direction->k * w.k;
-	real vw = shape_dot_reverse(&capsule->vector, &w);
+	real vw = shape_dot_reverse(&cylinder->vector, &w);
 	real b = vw * uv - uw * a;
-	real c = ((w.k * w.k + w.j * w.j) + w.i * w.i - capsule->radius * capsule->radius) * a - vw * vw;
+	real c = ((w.k * w.k + w.j * w.j) + w.i * w.i - cylinder->radius * cylinder->radius) * a - vw * vw;
 	real disc = b * b - c * den;
 	if (0.f > disc)
 	{
@@ -449,16 +397,16 @@ bool collision_trace_cylinder(
 	q.i = direction->i * t_enter + w.i;
 	q.j = direction->j * t_enter + w.j;
 	q.k = direction->k * t_enter + w.k;
-	real along = ((capsule->vector.k * q.k + capsule->vector.j * q.j) + q.i * capsule->vector.i) / a;
+	real along = ((cylinder->vector.k * q.k + cylinder->vector.j * q.j) + q.i * cylinder->vector.i) / a;
 	real back = 0.f - along;
-	vector3f_add_scaled(&q, &capsule->vector, back, &plane->n);
+	vector3f_add_scaled(&q, &cylinder->vector, back, &plane->n);
 	if (vector3f_normalize_get_length(&plane->n) == 0.f)
 	{
 		plane->i = 1.f;
 		plane->j = 0.f;
 		plane->k = 0.f;
 	}
-	plane->d = capsule->origin.z * plane->k + capsule->origin.y * plane->j + capsule->origin.x * plane->i + capsule->radius;
+	plane->d = cylinder->origin.z * plane->k + cylinder->origin.y * plane->j + cylinder->origin.x * plane->i + cylinder->radius;
 	return true;
 }
 
@@ -468,7 +416,7 @@ bool collision_trace_cylinder(
 bool collision_trace_prism(
 	point3f const *start,
 	vector3f const *direction,
-	s_prism const *prism,
+	s_collision_prism const *prism,
 	real *t,
 	plane3f *out)
 {
@@ -574,18 +522,10 @@ bool collision_trace_prism(
 }
 
 /* the nearest shape on a line, with the fraction of the line, the point and the plane of the hit */
-struct s_ray_shape_result
-{
-	s_shape_header header;
-	real time;
-	point3f position;
-	plane3f plane;
-};
-
 // Finds the nearest hit for which the dot product of direction and the returned normal is below -0.0001.
 // This also applies to hits at time zero. A miss gives the end of the line and time 1.
 // @retail 0x2469b0
-bool collision_trace_shapes(s_shapes const *shapes, point3f const *start,
+bool collision_trace_shapes(s_collision_shape_collection const *shapes, point3f const *start,
 	vector3f const *direction, s_ray_shape_result *result)
 {
 	short best_type = NONE;
@@ -599,7 +539,7 @@ bool collision_trace_shapes(s_shapes const *shapes, point3f const *start,
 			real time;
 			plane3f plane;
 			if (((type == 0 && collision_trace_sphere(&shapes->spheres[index], start, &plane, direction, &time)) ||
-				(type == 1 && collision_trace_cylinder(direction, &shapes->capsules[index], start, &time, &plane)) ||
+				(type == 1 && collision_trace_cylinder(direction, &shapes->cylinders[index], start, &time, &plane)) ||
 				(type == 2 && collision_trace_prism(start, direction, &shapes->prisms[index], &time, &plane))) &&
 				best_time > time && dot3f(direction, &plane.n) < -0.0001f)
 			{
@@ -621,7 +561,7 @@ bool collision_trace_shapes(s_shapes const *shapes, point3f const *start,
 		switch (best_type)
 		{
 		case 0: shape_copy_header(&shapes->spheres[best_index].header, &result->header); break;
-		case 1: shape_copy_header(&shapes->capsules[best_index].header, &result->header); break;
+		case 1: shape_copy_header(&shapes->cylinders[best_index].header, &result->header); break;
 		case 2: shape_copy_header(&shapes->prisms[best_index].header, &result->header); break;
 		}
 		return true;
@@ -633,13 +573,13 @@ bool collision_trace_shapes(s_shapes const *shapes, point3f const *start,
 	return false;
 }
 
-/* the place and the turn (yaw, then pitch at unknownac) that an emitter's definition adds to its source */
+/* The emitter adds a translation, yaw and pitch to its source transform. */
 struct s_particle_emitter_offsets
 {
 	byte unknown00[0x9c];
 	vector3f position_offset;
 	real yaw_offset;
-	real unknownac;
+	real pitch_offset;
 };
 
 // Returns the emitter's offset, in the space of its source.
@@ -656,9 +596,7 @@ real *particle_emitter_get_angles(s_particle_emitter_offsets *object)
 	return &object->yaw_offset;
 }
 
-/* The flags of a particle system (was_emitting) and those of its definition (can_interpolate), in one view
-   for both. */
-struct s_particle_emission_flags
+struct s_particle_system_flags_view
 {
 	byte unknown00[0xc];
 	word flag0 : 1;
@@ -677,7 +615,11 @@ struct s_particle_emission_flags
 	word flag13 : 1;
 	word flag14 : 1;
 	word flag15 : 1;
-	byte unknown0e[8];
+};
+
+struct s_particle_definition_flags_view
+{
+	byte unknown00[0x16];
 	word bit0 : 1;
 	word bit1 : 1;
 	word bit2 : 1;
@@ -698,16 +640,16 @@ struct s_particle_emission_flags
 
 // Tells whether the definition allows new particles to be spread along the way that the emitter moved.
 // @retail 0x247120
-long particle_definition_can_interpolate(s_particle_emission_flags const *object)
+long particle_definition_can_interpolate(s_particle_definition_flags_view const *definition)
 {
-	return object->can_interpolate;
+	return definition->can_interpolate;
 }
 
 // Tells whether the system was emitting at the last update, so that its last position can be used.
 // @retail 0x247130
-long particle_system_has_previous_emission(s_particle_emission_flags const *object)
+long particle_system_has_previous_emission(s_particle_system_flags_view const *system)
 {
-	return TEST_FIELD_BIT(object->was_emitting);
+	return TEST_FIELD_BIT(system->was_emitting);
 }
 
 /* the part of an emitter that holds its place in the world */

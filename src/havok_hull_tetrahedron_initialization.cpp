@@ -20,7 +20,7 @@ struct s_havok_hull_seed_face
 };
 
 // The high bit keeps the destructor from freeing the embedded array.
-#define EMBEDDED_ARRAY_309A50(name, type, count, tag) \
+#define HAVOK_EMBEDDED_ARRAY(name, type, count, tag) \
 	struct name \
 	{ \
 		type *data; \
@@ -43,9 +43,9 @@ struct s_havok_hull_seed_face
 		} \
 	};
 
-EMBEDDED_ARRAY_309A50(s_havok_hull_face_pointers, s_havok_penetration_hull_face *, 100, 0x12)
-EMBEDDED_ARRAY_309A50(s_havok_hull_face_array, s_havok_hull_seed_face, 100, 0x12)
-EMBEDDED_ARRAY_309A50(s_havok_hull_builder_vertices, s_havok_hull_seed_vertex, 55, 0x12)
+HAVOK_EMBEDDED_ARRAY(s_havok_hull_face_pointers, s_havok_penetration_hull_face *, 100, 0x12)
+HAVOK_EMBEDDED_ARRAY(s_havok_hull_face_array, s_havok_hull_seed_face, 100, 0x12)
+HAVOK_EMBEDDED_ARRAY(s_havok_hull_builder_vertices, s_havok_hull_seed_vertex, 55, 0x12)
 
 class c_havok_penetration_hull
 {

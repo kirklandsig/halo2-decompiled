@@ -8,7 +8,7 @@
 #include "layout_checks.h"
 
 struct s_havok_weld_candidate;
-ELEMENTS_2D91D0_ALIGNED(s_havok_welds, s_havok_weld_entry_block);
+HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_welds, s_havok_weld_entry_block);
 
 class c_havok_weld_entry_array
 {

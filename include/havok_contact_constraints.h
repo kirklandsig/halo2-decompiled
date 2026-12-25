@@ -2,7 +2,7 @@
 #define HAVOK_CONTACT_CONSTRAINTS_H
 // Havok (third-party physics library): the constraint that keeps two touching bodies apart. It holds the
 // contact points of the pair, with a plain form and two modified ones: scaled masses and an added velocity.
-#include "havok_constraint_aggregate.h"
+#include "havok_contact_constraint_sizes.h"
 #include "layout_checks.h"
 
 // Declares an array that frees its storage, with the usage tag 0x12, when it is destroyed. The sign bit of
@@ -53,12 +53,12 @@ public:
 	s_havok_contact_property inline_properties[4];
 	__forceinline c_havok_contact_constraint() {}
 	virtual ~c_havok_contact_constraint();
-	virtual void *v3() { return 0; }
+	virtual void *get_type_descriptor() { return 0; }
 	// Does nothing: it calls the interface's own empty function.
 	virtual void event_2(hkEntity *entity) { s_havok_constraint_interface::event_2(entity); }
 	virtual s_havok_solver_result *runtime() { return 0; }
 	virtual long result_count() const { return 0; }
-	virtual s_havok_matrix_comparison_result valid() const { return true; }
+	virtual s_havok_bool_result valid() const { return true; }
 	virtual long kind() const { return 11; }
 	virtual void build(s_havok_solver_input const *, s_havok_solver_output *) = 0;
 	virtual void info(s_havok_constraint_info *) const = 0;

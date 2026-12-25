@@ -7,9 +7,9 @@
 
 /* The base of the shapes in this file. The queries that they do not support stop the program at a breakpoint
    instruction. */
-struct c_havok_shape_collection_base : c_a
+struct c_havok_shape_collection_base : c_havok_object_base
 {
-    virtual void *v3();
+    virtual void *get_type_descriptor();
 
     static __forceinline __declspec(noreturn) void unsupported_query() { __asm { int 3 } __assume(0); }
 };
@@ -18,20 +18,16 @@ struct c_havok_shape_collection_base : c_a
 struct c_marker_base : c_havok_shape_collection_base
 {
     dword user_value;
-    union
-    {
-        dword dc;
-        dword level_section;
-    };
+    dword level_section;
     c_marker_base(dword other)
     {
-        dc = other;
+        level_section = other;
         reference_count = 1;
         user_value = 0;
     }
     void operator delete(void *block)
     {
-        g_havok_memory_allocator->allocate((long)block, ((c_a *)block)->flags, 0x22);
+        g_havok_memory_allocator->release_block((long)block, ((c_havok_object_base *)block)->size_and_flags, 0x22);
     }
 };
 
@@ -46,14 +42,14 @@ struct c_marker_collection : c_marker_base
     {
         cluster = value;
     }
-    virtual long v5() { return 2; }
-    virtual void v6() { unsupported_query(); }
-    virtual void v7() { __asm { int 3 } __assume(0); }
-    virtual void v8() { __asm { int 3 } __assume(0); }
-    virtual void v9() { __asm { int 3 } __assume(0); }
-    virtual void v10() { __asm { int 3 } __assume(0); }
-    virtual void v11() { __asm { int 3 } __assume(0); }
-    virtual void v12() { __asm { int 3 } __assume(0); }
+    virtual long shape_kind() { return 2; }
+    virtual void get_bounds() { unsupported_query(); }
+    virtual void reach() { __asm { int 3 } __assume(0); }
+    virtual void cast_ray() { __asm { int 3 } __assume(0); }
+    virtual void collect_hits() { __asm { int 3 } __assume(0); }
+    virtual void child_count() { __asm { int 3 } __assume(0); }
+    virtual void first_key() { __asm { int 3 } __assume(0); }
+    virtual void next_key() { __asm { int 3 } __assume(0); }
     struct c_marker_object;
     virtual c_marker_object *create(dword value, void *memory);
     virtual long v14(long unused) { return 0; }
@@ -68,11 +64,11 @@ struct c_marker_collection::c_marker_object : c_marker_base
         instance_index = value;
     }
 
-    virtual void *v3();
-    virtual void slot_5() { unsupported_query(); }
-    virtual void slot_6() { unsupported_query(); }
-    virtual void slot_7() { unsupported_query(); }
-    virtual void slot_8() { unsupported_query(); }
+    virtual void *get_type_descriptor();
+    virtual void shape_kind() { unsupported_query(); }
+    virtual void get_bounds() { unsupported_query(); }
+    virtual void reach() { unsupported_query(); }
+    virtual void cast_ray() { unsupported_query(); }
     virtual void collision_marker_report_hit(void const *query, void const *context, c_collision_marker_callback *callback);
 };
 

@@ -53,7 +53,6 @@ void c_collision_instance_query::query(s_node *node, s_query_hit const *hit)
 
 #include "collision_instance_markers.h"
 
-typedef c_marker_collection c_marker_object;
 
 /* the ray, as the physics engine takes it: its two ends, and a filter that is not used here */
 struct s_havok_shape_ray
@@ -63,17 +62,17 @@ struct s_havok_shape_ray
     dword field_20;
     dword filter;
 };
-struct s_havok_ray_workspace
+struct s_havok_body_placement
 {
-    hkVector4 minimum;
-    hkVector4 maximum;
+    hkVector4 previous_position;
+    hkVector4 current_position;
     hkTransform transform;
 };
-struct s_havok_ray_context
+struct s_havok_ray_body
 {
-    c_shape_library_base_a *shape;
-    long index;
-    s_havok_ray_workspace *workspace;
+    c_havok_tree_shape *shape;
+    long key;
+    s_havok_body_placement *placement;
     long parent;
     long field_10;
     long broadphase_key;
@@ -93,30 +92,30 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
     byte *cluster = *(byte **)((byte *)g_loaded_level_section + 0xa0) + cluster_index * 0xb0;
     if (*(long *)(cluster + 0xa8) > 0)
     {
-        c_marker_object reference((dword)cluster, (dword)g_loaded_level_section);
-        c_shape_library_base_a query((c_havok_reference_counted *)&reference, *(long *)(cluster + 0xac));
+        c_marker_collection cluster_instances((dword)cluster, (dword)g_loaded_level_section);
+        c_havok_tree_shape tree_shape((c_havok_reference_counted *)&cluster_instances, *(long *)(cluster + 0xac));
         point3f end;
-        s_havok_ray_workspace workspace;
+        s_havok_body_placement placement;
         s_havok_shape_ray ray;
-        s_havok_ray_context output;
+        s_havok_ray_body body;
         ray.filter = 0;
-        output.parent = 0;
-        output.index = NONE;
-        output.field_10 = 0;
-        output.broadphase_type = 0;
-        output.broadphase_key = 0;
-        output.collision_filter = 0;
-        output.owner = 0;
-        output.shape = &query;
-        output.workspace = &workspace;
+        body.parent = 0;
+        body.key = NONE;
+        body.field_10 = 0;
+        body.broadphase_type = 0;
+        body.broadphase_key = 0;
+        body.collision_filter = 0;
+        body.owner = 0;
+        body.shape = &tree_shape;
+        body.placement = &placement;
         c_collision_instance_query callback;
-        workspace.minimum.m_quad = _mm_setzero_ps();
-        workspace.minimum.m_quad.m128_f32[3] = 1e30f;
-        workspace.maximum.m_quad = _mm_setzero_ps();
-        workspace.maximum.m_quad.m128_f32[3] = 1e30f;
-        workspace.transform.m_rotation.m_col0.m_quad = _mm_setzero_ps();
-        workspace.transform.m_rotation.m_col1.m_quad = _mm_setzero_ps();
-        workspace.transform.m_rotation.m_col2.m_quad = _mm_setzero_ps();
+        placement.previous_position.m_quad = _mm_setzero_ps();
+        placement.previous_position.m_quad.m128_f32[3] = 1e30f;
+        placement.current_position.m_quad = _mm_setzero_ps();
+        placement.current_position.m_quad.m128_f32[3] = 1e30f;
+        placement.transform.m_rotation.m_col0.m_quad = _mm_setzero_ps();
+        placement.transform.m_rotation.m_col1.m_quad = _mm_setzero_ps();
+        placement.transform.m_rotation.m_col2.m_quad = _mm_setzero_ps();
         callback.flags = flags;
         callback.test_flags = test_flags;
         callback.origin = point;
@@ -127,8 +126,8 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
         end.x = point->x + vector->i;
         end.y = point->y + vector->j;
         end.z = point->z + vector->k;
-        reference.flags = 0;
-        query.flags = 0;
+        cluster_instances.size_and_flags = 0;
+        tree_shape.size_and_flags = 0;
         ray.first.m_quad.m128_f32[0] = point->x;
         ray.first.m_quad.m128_f32[1] = point->y;
         ray.first.m_quad.m128_f32[2] = point->z;
@@ -137,11 +136,11 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
         ray.second.m_quad.m128_f32[1] = end.y;
         ray.second.m_quad.m128_f32[2] = end.z;
         ray.second.m_quad.m128_f32[3] = 0.0f;
-        workspace.transform.m_rotation.m_col0.m_quad.m128_f32[0] = 1.0f;
-        workspace.transform.m_rotation.m_col1.m_quad.m128_f32[1] = 1.0f;
-        workspace.transform.m_rotation.m_col2.m_quad.m128_f32[2] = 1.0f;
-        workspace.transform.m_translation.m_quad = _mm_setzero_ps();
-        query.havok_tree_shape_collect_hits(&ray, &output, &callback);
+        placement.transform.m_rotation.m_col0.m_quad.m128_f32[0] = 1.0f;
+        placement.transform.m_rotation.m_col1.m_quad.m128_f32[1] = 1.0f;
+        placement.transform.m_rotation.m_col2.m_quad.m128_f32[2] = 1.0f;
+        placement.transform.m_translation.m_quad = _mm_setzero_ps();
+        tree_shape.havok_tree_shape_collect_hits(&ray, &body, &callback);
         if (callback.has_hit)
             found = true;
     }

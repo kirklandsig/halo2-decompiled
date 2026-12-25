@@ -582,12 +582,12 @@ address,name,description
 0044cf04,g_hs_command_start_move_signature,Defines the command that starts a move to a point without waiting for arrival.
 0044cf18,g_hs_command_move_nearest_signature,Defines the command that sends the actor to the nearest point in a set.
 0044cf2c,g_hs_command_is_moving_signature,Defines the query that checks whether the current actor is moving along an active path.
-0044cf3c,g_hs_command_aim_point_signature,Binds a boolean and a script point to the aim evaluator that sets or clears the gaze target.
-0044cf50,g_hs_command_aim_player_signature,Binds a boolean to the aim evaluator that directs the gaze of the actor toward a player.
-0044cf64,g_hs_command_aim_object_signature,Binds a boolean and an object to the aim evaluator that sets or clears the gaze target.
-0044cf78,g_hs_command_target_point_signature,Defines the command that sets or clears both look and aim targets using a script point.
-0044cf8c,g_hs_command_target_player_signature,Defines the command that sets or clears both look and aim targets using a player.
-0044cfa0,g_hs_command_target_object_signature,Defines the command that sets or clears both look and aim targets using an object.
+0044cf3c,g_hs_command_look_point_signature,Binds a boolean and a script point to the look evaluator that sets or clears the gaze target.
+0044cf50,g_hs_command_look_player_signature,Binds a boolean to the look evaluator that directs the gaze of the actor toward a player.
+0044cf64,g_hs_command_look_object_signature,Binds a boolean and an object to the look evaluator that sets or clears the gaze target.
+0044cf78,g_hs_command_aim_point_signature,Defines the command that sets or clears both look and aim targets using a script point.
+0044cf8c,g_hs_command_aim_player_signature,Defines the command that sets or clears both look and aim targets using a player.
+0044cfa0,g_hs_command_aim_object_signature,Defines the command that sets or clears both look and aim targets using an object.
 0044cfb4,g_hs_command_face_point_signature,Defines the command that makes an actor face a script point or clears that target.
 0044cfc8,g_hs_command_face_player_signature,Defines the command that makes an actor face a player or clears that target.
 0044cfdc,g_hs_command_face_object_signature,Defines the command that makes an actor face an object or clears that target.
@@ -1082,12 +1082,12 @@ address,name,description
 0044f514,g_hs_bloom_enable_overrides_signature,Defines the script command that enables or disables custom bloom settings during cutscenes.
 0044f528,g_hs_bloom_request_reset_signature,Defines the script command that controls whether the next cutscene bloom pass clears the overrides.
 0044f53c,g_hs_bloom_set_passes_signature,Defines the script command that sets the number of blur passes for bloom.
-0044f550,g_hs_bloom_set_distortion_signature,Defines the script command that sets the distortion of the cutscene bloom filter.
+0044f550,g_hs_bloom_set_brightness_threshold_signature,Defines the script command that sets the brightness threshold of the cutscene bloom filter.
 0044f564,g_hs_bloom_set_strength_signature,Defines the script command that sets the strength of the bloom effect.
 0044f578,g_hs_bloom_set_falloff_signature,Defines the script command that controls how sample spacing grows between bloom passes.
 0044f58c,g_hs_bloom_set_scale_signature,Defines the script command that sets the scale of the bloom blur.
 0044f5a0,g_hs_bloom_set_blending_signature,Defines the script command that selects the source blend factor for the bloom composite.
-0044f5b4,g_hs_bloom_set_preserve_signature,Defines the script command that selects the destination blend factor for the bloom composite.
+0044f5b4,g_hs_bloom_set_discard_destination_signature,Defines the script command that selects whether the bloom composite discards the destination.
 0044f5c8,g_hs_bloom_unused_flag_signature,Defines the script command that sets a boolean override the bloom filter never reads.
 0044f5dc,g_hs_bloom_set_alpha_signature,Defines the script command that sets the alpha used to blend bloom into the image.
 0044f5f0,g_hs_bloom_set_offset_signature,Defines the script command that sets the offset for the bloom blur.
@@ -1137,19 +1137,19 @@ address,name,description
 00455940,g_havok_vector_absolute_value_mask,Clears the sign bits of four floating-point components to take their absolute values.
 00455978,g_havok_component_placement_direction_table,Lists the zero offset and 26 directions tried when seeking a clear position for a rigid body.
 00455b40,g_actor_type_prophet_name,Names the prophet actor type in both the AI definitions and the script type list.
-00455b50,g_ai_sentinel_class_label,Supplies the name for the sentinel actor type.
-00455b5c,g_ai_flood_class_label,Supplies the name for the flood actor type.
-00455ca0,g_ai_jackal_class_label,Supplies the name for the jackal actor type.
-00455ca8,g_ai_elite_class_label,Supplies the name for the elite actor type.
-00455ccc,g_ai_grunt_class_label,Supplies the name for the grunt actor type.
+00455b50,g_actor_type_sentinel_name,Supplies the name for the sentinel actor type.
+00455b5c,g_actor_type_flood_name,Supplies the name for the flood actor type.
+00455ca0,g_actor_type_jackal_name,Supplies the name for the jackal actor type.
+00455ca8,g_actor_type_elite_name,Supplies the name for the elite actor type.
+00455ccc,g_actor_type_grunt_name,Supplies the name for the grunt actor type.
 004564e8,g_byte_swap_long_type_name,Names the four-byte integer type in the byte swap definition for recorded unit controls.
 0045654c,g_actor_type_bugger_name,Supplies the name for the bugger actor type.
 00456554,g_actor_type_brute_name,Supplies the name for the brute actor type.
-0045655c,g_ai_mounted_weapon_class_label,Supplies the name for the mounted weapon actor type.
-00456598,g_ai_crew_class_label,Supplies the name for the crew actor type.
-004565a0,g_ai_marine_class_label,Supplies the name for the marine actor type.
-004565b4,g_ai_engineer_class_label,Supplies the name for the engineer actor type.
-004565c0,g_ai_hunter_class_label,Supplies the name for the hunter actor type.
+0045655c,g_actor_type_mounted_weapon_name,Supplies the name for the mounted weapon actor type.
+00456598,g_actor_type_crew_name,Supplies the name for the crew actor type.
+004565a0,g_actor_type_marine_name,Supplies the name for the marine actor type.
+004565b4,g_actor_type_engineer_name,Supplies the name for the engineer actor type.
+004565c0,g_actor_type_hunter_name,Supplies the name for the hunter actor type.
 00456968,g_game_state_cache_path_template,Holds the format string that inserts a slot number into the path of each game state cache file.
 00457088,g_saved_game_hdmu_path_literal,Holds the path to hdmu.map in the saved game directory on the cache drive.
 00457098,g_saved_game_type_separator_literal,Supplies the colon and space between a localized save type and its display name.
@@ -1294,7 +1294,7 @@ address,name,description
 00459cf8,g_game_engine_tiebreaker_criteria_table,"Lists final ranking criteria that break ties with more kills, fewer deaths and then more assists."
 00459d08,g_game_engine_round_ranking_criteria,List of comparison criteria used to rank players and teams for the current round.
 00459d10,g_game_engine_empty_ranking_criteria,Terminator-only criteria list returned for unrecognized standing ranking modes.
-0045a710,g_actor_infection_label,Name string for the infection actor type definition.
+0045a710,g_actor_type_infection_name,Name string for the infection actor type definition.
 0045a71c,g_actor_type_flood_carrier_name,Name string for the flood carrier actor type definition.
 0045a7b0,g_animation_codec_no_compression_name,Name string for the no-compression animation codec.
 0045a7c8,g_animation_codec_static_uncompressed_name,Name string for the uncompressed static data animation codec.
@@ -1584,7 +1584,7 @@ address,name,description
 0046f3c4,g_actor_behavior_cover_mask,Holds the allowed actor state bitmask shared by the take-cover and peek behaviors.
 0046f3c8,g_actor_behavior_vehicle_reposition_mask,Holds the allowed actor state bitmask for the vehicle reposition behavior.
 0046f3cc,g_actor_behavior_rally_range_trigger_mask,Holds the allowed actor state bitmask for the rally range trigger.
-0046f3d0,g_actor_behavior_rally_threat_trigger_mask,Holds the allowed actor state bitmask for the rally threat trigger.
+0046f3d0,g_actor_behavior_rally_attention_trigger_mask,Holds the allowed actor state bitmask for the rally attention trigger.
 0046f3d4,g_actor_behavior_joint_rally_mask,Holds the allowed actor state bitmask for the joint rally behavior.
 0046f3d8,g_actor_behavior_retreat_wait_child_table,Lists the four child behaviors evaluated by the retreat wait actor behavior group.
 0046f428,g_actor_behavior_retreat_wait_mask,Holds the allowed actor state bitmask for the retreat wait behavior group.
@@ -1753,20 +1753,20 @@ address,name,description
 00470fe0,g_actor_style_minimum_alertness_table,Maps an actor style alertness setting index to the minimum alertness level retained by the actor.
 00471004,g_ai_area_reference_none,Represents an empty or unassigned AI zone and area reference with both indices set to NONE.
 00471008,g_actor_type_brute,Defines the brute actor type name and its leader type index.
-00471010,g_ai_archetype_flood_carrier,Defines the flood carrier actor type name and metadata.
-00471018,g_ai_archetype_crew,Defines the crew actor type name and metadata.
-00471020,g_ai_archetype_elite,Defines the elite actor type name and metadata.
-00471028,g_ai_archetype_engineer,Defines the engineer actor type name and metadata.
-00471030,g_ai_archetype_flood,Defines the flood actor type name and metadata.
-00471038,g_ai_archetype_grunt,Defines the grunt actor type name and its elite leader type index.
-00471040,g_ai_archetype_hunter,Defines the hunter actor type name and metadata.
-00471048,g_ai_archetype_infection,Defines the flood infection form actor type name and swarm flag.
-00471050,g_ai_archetype_jackal,Defines the jackal actor type name and metadata.
-00471058,g_ai_archetype_marine,Defines the marine actor type name and metadata.
-00471060,g_ai_archetype_mounted_weapon,Defines the mounted weapon actor type name and metadata.
+00471010,g_actor_type_flood_carrier,Defines the flood carrier actor type name and metadata.
+00471018,g_actor_type_crew,Defines the crew actor type name and metadata.
+00471020,g_actor_type_elite,Defines the elite actor type name and metadata.
+00471028,g_actor_type_engineer,Defines the engineer actor type name and metadata.
+00471030,g_actor_type_flood,Defines the flood actor type name and metadata.
+00471038,g_actor_type_grunt,Defines the grunt actor type name and its elite leader type index.
+00471040,g_actor_type_hunter,Defines the hunter actor type name and metadata.
+00471048,g_actor_type_infection,Defines the flood infection form actor type name and swarm flag.
+00471050,g_actor_type_jackal,Defines the jackal actor type name and metadata.
+00471058,g_actor_type_marine,Defines the marine actor type name and metadata.
+00471060,g_actor_type_mounted_weapon,Defines the mounted weapon actor type name and metadata.
 00471068,g_actor_type_prophet,Defines the prophet actor type name and metadata.
-00471070,g_ai_archetype_bugger,Defines the bugger actor type name and metadata.
-00471078,g_ai_archetype_sentinel,Defines the sentinel actor type name and metadata.
+00471070,g_actor_type_bugger,Defines the bugger actor type name and metadata.
+00471078,g_actor_type_sentinel,Defines the sentinel actor type name and metadata.
 00471080,g_actor_type_juggernaut,Defines the juggernaut actor type name and metadata.
 00471088,g_actor_types_table,Maps each of the twenty actor type indices to its actor type definition record.
 004710f0,g_recorded_animation_event_handlers_table,Maps each current-format recorded animation event type to its decoder callback.
@@ -1878,12 +1878,12 @@ address,name,description
 0047daa8,g_actor_behavior_melee,Defines the behavior that pursues a target and executes a melee strike.
 0047daf8,g_actor_behavior_leap_melee,Defines the behavior that launches an actor into a leaping melee attack.
 0047db48,g_actor_behavior_vehicle_ram,Defines the behavior that boosts a vehicle along a heading to ram a target.
-0047db98,g_ai_driver_pursuit_slot,Defines the behavior that drives a vehicle toward a target to charge or ram it.
+0047db98,g_actor_behavior_vehicle_charge,Defines the behavior that drives a vehicle toward a target to charge or ram it.
 0047dbe8,g_actor_behavior_peek,Defines the behavior that exposes an actor from cover to aim and fire.
 0047dc38,g_actor_behavior_cover,Defines the behavior that moves an actor into cover and waits until safe.
 0047dc88,g_actor_behavior_vehicle_reposition,Defines the behavior that repositions a vehicle to its preferred combat range.
 0047dcd4,g_actor_behavior_rally_range,Defines the trigger that rallies an actor when a visible target comes within range.
-0047dce8,g_actor_behavior_rally_threat,Defines the trigger that rallies an actor when perceived target threat drops low.
+0047dce8,g_actor_behavior_rally_attention,Defines the trigger that rallies an actor when enemy attention falls below the threshold.
 0047dd00,g_actor_behavior_joint_rally,Defines the joint behavior that invites clump members to rally together.
 0047dd70,g_actor_behavior_retreat_wait,Defines the behavior group that watches the threat path while waiting during retreat.
 0047ddbc,g_actor_behavior_squad_area_trigger,Defines the trigger that sends an aggressive actor toward its squad area.
@@ -2034,7 +2034,7 @@ address,name,description
 0047ff90,g_session_lobby_pending_mode,Remembers the lobby menu mode across a pending network session state change.
 0047ff94,g_hill_ring_fade_radius_scale,Scales the hill radius to set how far past the edge a hill ring fades out.
 0047ff98,g_motion_sensor_pulse_decay_scale,Scales elapsed cycle time when computing the motion sensor pulse intensity falloff.
-0047ff9c,g_motion_sensor_blip_height_offset_table,Maps blip relative height levels to brightness offsets for motion sensor rendering.
+0047ff9c,g_motion_sensor_blip_size_offset_table,Maps blip size classes to size offsets for motion sensor rendering.
 0047ffa8,g_actor_path_recovery_priority,Holds the fixed priority reported by the actor path recovery behavior.
 0047ffb0,g_character_walking_accel_margin,Adds extra velocity-change headroom when limiting a walking character per-tick delta.
 0047ffb4,g_xbox_disc_downloader_unchecked,Indicates whether presence of the content downloader image on disc still needs checking.
@@ -2363,7 +2363,7 @@ address,name,description
 004e6738,g_fog_gamma_weight,"Holds how far the fog of the current view pulls the screen gamma to its own, up to 1."
 004e673c,g_fog_gamma,Holds the screen gamma that the fog of the current view asks for.
 004e6740,g_interpolator_globals,Holds the state of each scenario interpolator and the name last looked up.
-004e6948,g_current_game_options,"Holds the game in progress: its options, state, difficulty, variant and active clusters."
+004e6948,g_game_globals,"Holds the game in progress: its options, state, difficulty, variant and active clusters."
 004e6950,g_interface_draw_inputs,"Holds the colors, values and bitmap the interface element being drawn gives to its shader."
 004e69d0,g_new_hud_drawn_statuses,"Holds the HUD status last drawn for each local player, shown again while a new one still loads."
 004e7394,g_text_measured_bounds,Holds the bounds that grow with each character while a text is measured.

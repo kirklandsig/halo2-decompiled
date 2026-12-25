@@ -104,13 +104,13 @@ extern "C" void _ReadWriteBarrier(void);
 // @retail 0x235c4a
 void main_menu_music_check_campaign(s_main_menu_music *music)
 {
-	s_entry_a *campaign_map = window_manager_get_campaign_map();
+	s_campaign_path_entry *campaign_map = window_manager_get_campaign_map();
 	char const *map_name = 0;
 	long progress = 3;
 
 	if (campaign_map)
 	{
-		map_name = campaign_map->name;
+		map_name = campaign_map->map_path;
 		if (map_name)
 		{
 			progress = map_location_progress_get(map_name);

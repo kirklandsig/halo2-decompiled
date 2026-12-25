@@ -14,13 +14,13 @@ c_contact_query_bounds_volume::c_contact_query_bounds_volume(c_contact_query_bou
 }
 
 // Copies the volume's registered name into the buffer. A volume without a name returns zero.
-unsigned int c_contact_query_bounds_volume::v1(char *buffer, unsigned int size)
+unsigned int c_contact_query_bounds_volume::copy_name(char *buffer, unsigned int size)
 {
-	return ((c_a *)this)->c_a::v1(buffer, size);
+	return ((c_havok_object_base *)this)->c_havok_object_base::copy_name(buffer, size);
 }
 
 // Sets the registered name. A null name takes the volume out of the name registry.
-void c_contact_query_bounds_volume::v2(char const *name)
+void c_contact_query_bounds_volume::set_name(char const *name)
 {
-	((c_a *)this)->c_a::v2(name);
+	((c_havok_object_base *)this)->c_havok_object_base::set_name(name);
 }

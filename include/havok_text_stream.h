@@ -32,7 +32,7 @@ struct s_havok_boolean_flag
 class c_havok_text_stream : public c_havok_text_stream_base
 {
 public:
-	REFERENCED_NEW_2D88A0(0x15)
+	HAVOK_REFERENCED_NEW(0x15)
 
 	c_havok_referenced_object *stream;
 

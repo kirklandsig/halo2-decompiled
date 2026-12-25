@@ -55,8 +55,8 @@ public:
 	long long_deactivation_time;
 };
 
-ELEMENTS_2D91D0(s_havok_simulation_island_list, c_havok_body_group *);
-ELEMENTS_2D91D0(s_havok_pending_world_objects, void *);
+HAVOK_GROWABLE_ARRAY(s_havok_simulation_island_list, c_havok_body_group *);
+HAVOK_GROWABLE_ARRAY(s_havok_pending_world_objects, void *);
 
 struct s_havok_deactivation_request_body
 {
@@ -73,11 +73,11 @@ public:
 	s_havok_simulation_island_list active_islands;
 	s_havok_simulation_island_list inactive_islands;
 	char unknown20[0x108 - 0x20];
-	s_havok_pending_world_objects pending_islands;
-	s_havok_pending_world_objects pending_entity_compactions;
+	s_havok_pending_world_objects pending_deactivations;
+	s_havok_pending_world_objects pending_compactions;
 
 	void havok_world_queue_body_deactivation(void *pending);
-	void world_island_discard(c_havok_body_group *island);
+	void havok_world_deactivate_island(c_havok_body_group *island);
 	void havok_world_activate_island(c_havok_body_group *island);
 	void havok_world_queue_entity_compaction(void *pending);
 	void havok_world_flush_deactivation_requests();
@@ -87,14 +87,14 @@ public:
 // @retail 0x30cc20
 void hkWorld::havok_world_queue_body_deactivation(void *pending)
 {
-	pending_islands.append(pending);
+	pending_deactivations.append(pending);
 	((c_havok_referenced_object *)pending)->reference_count++;
 }
 
 // A sleeping island moves to the inactive list. The last active island takes its old slot
 // and index before the world notifies listeners.
 // @retail 0x30cc60
-void hkWorld::world_island_discard(c_havok_body_group *island)
+void hkWorld::havok_world_deactivate_island(c_havok_body_group *island)
 {
 	inactive_islands.append(island);
 	active_islands.data[island->index] = active_islands.data[active_islands.size - 1];
@@ -132,7 +132,7 @@ void hkWorld::havok_world_activate_island(c_havok_body_group *island)
 void hkWorld::havok_world_queue_entity_compaction(void *pending)
 {
 	((c_havok_referenced_object *)pending)->reference_count++;
-	pending_entity_compactions.append(pending);
+	pending_compactions.append(pending);
 }
 
 struct s_havok_queued_constraint_body
@@ -147,11 +147,11 @@ struct s_havok_queued_constraint
 	s_havok_queued_constraint_body *owner;
 };
 
-class c_havok_component_removal_view
+class c_havok_world_constraint_removal_view
 {
 public:
 	char unknown0[0xfc];
-	s_havok_pending_world_objects collected;
+	s_havok_pending_world_objects pending_constraint_removals;
 
 	hkBool havok_world_remove_constraint(void *constraint);
 	void havok_world_flush_constraint_removals();
@@ -160,18 +160,18 @@ public:
 // The world processes entity removals first. If the first body has already left its island,
 // the queue only needs to release its reference to the constraint.
 // @retail 0x30cda0
-void c_havok_component_removal_view::havok_world_flush_constraint_removals()
+void c_havok_world_constraint_removal_view::havok_world_flush_constraint_removals()
 {
-	for (long i = 0; i < collected.size; i++)
+	for (long i = 0; i < pending_constraint_removals.size; i++)
 	{
-		s_havok_queued_constraint *contact = (s_havok_queued_constraint *)collected.data[i];
+		s_havok_queued_constraint *contact = (s_havok_queued_constraint *)pending_constraint_removals.data[i];
 		if (contact->owner->handler != 0)
 		{
 			havok_world_remove_constraint(contact);
 		}
-		havok_world_release_queued_reference(collected.data[i]);
+		havok_world_release_queued_reference(pending_constraint_removals.data[i]);
 	}
-	collected.size = 0;
+	pending_constraint_removals.size = 0;
 }
 
 // Before integration, the world puts each queued body's island to sleep if it is still active.
@@ -179,16 +179,16 @@ void c_havok_component_removal_view::havok_world_flush_constraint_removals()
 // @retail 0x30ce20
 void hkWorld::havok_world_flush_deactivation_requests()
 {
-	for (long i = 0; i < pending_islands.size; i++)
+	for (long i = 0; i < pending_deactivations.size; i++)
 	{
-		c_havok_body_group *island = ((s_havok_deactivation_request_body *)pending_islands.data[i])->island;
+		c_havok_body_group *island = ((s_havok_deactivation_request_body *)pending_deactivations.data[i])->island;
 		if (island != 0 && island->active)
 		{
-			world_island_discard(island);
+			havok_world_deactivate_island(island);
 		}
-		havok_world_release_queued_reference(pending_islands.data[i]);
+		havok_world_release_queued_reference(pending_deactivations.data[i]);
 	}
-	pending_islands.size = 0;
+	pending_deactivations.size = 0;
 }
 
 // @retail 0x30cea0 deleting c_havok_world_pair_filter

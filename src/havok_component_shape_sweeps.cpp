@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Havok (third-party physics library): gives a body that can move a swept shape in place of its own. The
-// bounds of a swept shape reach along the motion of its body.
+// The game wraps moving bodies in swept shapes whose bounds follow the motion of the body.
 #include "base_definitions.h"
 #include "havok_shape_extents.h"
 #include "havok_components.h"
@@ -46,7 +45,7 @@ public:
 	virtual void slot1() = 0;
 	virtual void slot2() = 0;
 	virtual void slot3() = 0;
-	virtual void *havok_shape_create_swept_child(long size, long category) = 0;
+	virtual void *allocate_block(long size, long category) = 0;
 };
 
 struct c_child_transform : c_havok_reference_counted
@@ -104,7 +103,7 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
     if (is_wrapped_convex)
     {
      c_havok_reference_counted *swept_convex_child = (c_havok_reference_counted *)havok_shape_create_swept_child((long)((s_havok_transformed_child *)child_shape)->wrapped_shape, owner_body, speed_threshold);
-     void *convex_wrapper_block = ((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0x50, 0x22);
+     void *convex_wrapper_block = ((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x50, 0x22);
      c_child_transform *convex_wrapper = convex_wrapper_block ? new (convex_wrapper_block) c_child_transform(swept_convex_child) : NULL;
      convex_wrapper->transform = ((s_havok_transformed_child *)child_shape)->transform;
      havok_reference_remove(swept_convex_child);
@@ -114,7 +113,7 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
     {
      c_extent_shape *nested_shape = ((s_havok_transformed_child *)child_shape)->wrapped_shape;
      c_havok_reference_counted *swept_nested_child = (c_havok_reference_counted *)havok_shape_build_swept_tree(nested_shape, owner_body, width_fraction);
-     void *nested_wrapper_block = ((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0x50, 0x22);
+     void *nested_wrapper_block = ((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x50, 0x22);
      c_child_transform *nested_wrapper = nested_wrapper_block ? new (nested_wrapper_block) c_child_transform(swept_nested_child) : NULL;
      nested_wrapper->transform = ((s_havok_transformed_child *)child_shape)->transform;
      havok_reference_remove(swept_nested_child);
@@ -133,7 +132,7 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
    }
    child_count++;
   }
-  void *list_block = ((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0x38, 0x22);
+  void *list_block = ((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x38, 0x22);
   ((c_havok_reference_counted *)list_block)->allocation_size = 0x38;
   result = (c_extent_shape *)new (list_block) c_physics_shape_list((c_havok_reference_counted **)children, child_count);
   // The list holds its own references. Shapes of kind 0x11 were not made here, so there is none to drop.
@@ -146,7 +145,7 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
  else if (shape->shape_kind() == 0x15)
  {
   c_havok_reference_counted *swept_child = (c_havok_reference_counted *)havok_shape_create_swept_child((long)((s_havok_transformed_child *)shape)->wrapped_shape, owner_body, speed_threshold);
-  void *wrapper_block = ((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0x50, 0x22);
+  void *wrapper_block = ((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x50, 0x22);
   c_child_transform *wrapper = wrapper_block ? new (wrapper_block) c_child_transform(swept_child) : NULL;
   wrapper->transform = ((s_havok_transformed_child *)shape)->transform;
   havok_reference_remove(swept_child);

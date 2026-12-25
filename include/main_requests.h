@@ -27,9 +27,9 @@ void __fastcall main_finish_background_work(void);
    next pass writes it if the game is still running. */
 void __fastcall main_request_checkpoint_save(void);
 
-/* If field_0_3 names a valid BSP, it replaces the pending destination. Requesting the current BSP cancels
+/* If bsp_index names a valid BSP, it replaces the pending destination. Requesting the current BSP cancels
    a pending switch and gives the first local campaign player the usual completion message. */
-void __fastcall main_ask_to_change_bsp(short field_0_3);
+void __fastcall main_ask_to_change_bsp(short bsp_index);
 
 /* Repeated requests share one profile save and one notice for the first local campaign player. */
 void __fastcall main_request_profile_save(void);

@@ -17,12 +17,12 @@ extern __declspec(align(16)) const float g_havok_sweep_coordinate_floor[4] = {0.
 
 // An array: its storage, its size and its capacity, whose top bit says that the array does not own the
 // storage. Written as a macro, like the next one, to match the original's code.
-#define ARRAY_2E1850(name, T) 	struct name 	{ 		T *data; 		long size; 		unsigned long capacity_and_flags; 		name() : data(0), size(0), capacity_and_flags(0x80000000) {} 		~name() 		{ 			if ((capacity_and_flags & 0x80000000) == 0) 			{ 				g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(T), 0x12); 			} 		} 	};
+#define HAVOK_SWEEP_ARRAY(name, T) 	struct name 	{ 		T *data; 		long size; 		unsigned long capacity_and_flags; 		name() : data(0), size(0), capacity_and_flags(0x80000000) {} 		~name() 		{ 			if ((capacity_and_flags & 0x80000000) == 0) 			{ 				g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(T), 0x12); 			} 		} 	};
 
 // An array that starts with room for `capacity` elements in the allocator's stack area. If it outgrows that,
 // its elements move to a block it owns, which the base class releases. The stack area gets its part back in
 // either case.
-#define STACK_ARRAY_2E1850(name, base, T) 	struct name : base 	{ 		T *stack_block; 		long stack_capacity; 		name(long capacity); 		~name(); 	};
+#define HAVOK_SWEEP_STACK_ARRAY(name, base, T) 	struct name : base 	{ 		T *stack_block; 		long stack_capacity; 		name(long capacity); 		~name(); 	};
 
 // Takes a block from the top of the allocator's stack area, or from allocate_stack_overflow when too little
 // of the area is left. Sizes are rounded up to 16 bytes by the callers.
@@ -57,8 +57,8 @@ s_havok_sweep_index_stack::~s_havok_sweep_index_stack()
 	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(short) + 15) & ~15);
 }
 
-ARRAY_2E1850(s_havok_vector_array, __m128)
-STACK_ARRAY_2E1850(s_havok_stack_vector_array, s_havok_vector_array, __m128)
+HAVOK_SWEEP_ARRAY(s_havok_vector_array, __m128)
+HAVOK_SWEEP_STACK_ARRAY(s_havok_stack_vector_array, s_havok_vector_array, __m128)
 
 // @retail 0x2e1980
 s_havok_stack_vector_array::s_havok_stack_vector_array(long capacity)
@@ -76,8 +76,8 @@ s_havok_stack_vector_array::~s_havok_stack_vector_array()
 	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(__m128) + 15) & ~15);
 }
 
-ARRAY_2E1850(s_havok_long_array, long)
-STACK_ARRAY_2E1850(s_havok_stack_long_array, s_havok_long_array, long)
+HAVOK_SWEEP_ARRAY(s_havok_long_array, long)
+HAVOK_SWEEP_STACK_ARRAY(s_havok_stack_long_array, s_havok_long_array, long)
 
 // @retail 0x2e1ab0
 s_havok_stack_long_array::s_havok_stack_long_array(long capacity)
@@ -95,8 +95,8 @@ s_havok_stack_long_array::~s_havok_stack_long_array()
 	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(long) + 15) & ~15);
 }
 
-ARRAY_2E1850(s_havok_byte_array, char)
-STACK_ARRAY_2E1850(s_havok_stack_byte_array, s_havok_byte_array, char)
+HAVOK_SWEEP_ARRAY(s_havok_byte_array, char)
+HAVOK_SWEEP_STACK_ARRAY(s_havok_stack_byte_array, s_havok_byte_array, char)
 
 // @retail 0x2e1be0
 s_havok_stack_byte_array::s_havok_stack_byte_array(long capacity)
@@ -224,12 +224,12 @@ c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum, long bounds_maximum,
 	havok_sweep_axis_append_endpoint(&sweep->axes[2], end);
 }
 
-void c_havok_axis_sweep::insert_boxes(s_havok_sweep_owner_array const *owners, s_havok_aabbs const *bounds, s_havok_pairs *pairs)
+void c_havok_axis_sweep::insert_boxes(s_havok_sweep_owner_array const *owners, s_havok_aabbs const *bounds, s_havok_sweep_pair_array *pairs)
 {
 	((c_havok_sweep_batches *)this)->havok_sweep_add_box_batch(owners, bounds, pairs);
 }
 
-void c_havok_axis_sweep::remove_boxes(s_havok_sweep_owner_array const *owners, s_havok_pairs *pairs)
+void c_havok_axis_sweep::remove_boxes(s_havok_sweep_owner_array const *owners, s_havok_sweep_pair_array *pairs)
 {
 	((c_havok_sweep_batches *)this)->havok_sweep_remove_box_batch(owners, pairs);
 }

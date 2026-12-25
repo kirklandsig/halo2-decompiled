@@ -28,22 +28,21 @@ public:
 	void detach(void *callback);
 };
 
-// Told when a body falls asleep (slot1) or wakes (slot2).
 class c_havok_entity_activity_listener
 {
 public:
 	virtual ~c_havok_entity_activity_listener();
-	virtual void slot1(hkEntity *entity) = 0;
-	virtual void slot2(hkEntity *entity) = 0;
+	virtual void on_entity_deactivated(hkEntity *entity) = 0;
+	virtual void on_entity_activated(hkEntity *entity) = 0;
 };
 
-// Told when an island wakes (slot1) or falls asleep (slot2).
+// Island listeners list wake before sleep and entity listeners reverse that order.
 class c_havok_island_listener
 {
 public:
 	virtual ~c_havok_island_listener();
-	virtual void slot1(s_havok_island_collision_view *group);
-	virtual void slot2(s_havok_island_collision_view *group);
+	virtual void on_island_activated(s_havok_island_collision_view *group);
+	virtual void on_island_deactivated(s_havok_island_collision_view *group);
 };
 
 // @retail 0x2777d0 deleting
@@ -59,8 +58,7 @@ c_havok_island_listener::~c_havok_island_listener()
 {
 }
 
-// The bodies that fell asleep during a step, each with a reference held. The slot of the allocator that is
-// named allocate releases a block.
+// The list holds a reference to each body that fell asleep during the step.
 struct s_havok_retained_entities
 {
 	long *data;
@@ -79,7 +77,7 @@ struct s_havok_retained_entities
 	~s_havok_retained_entities()
 	{
 		if (!(capacity & 0x80000000))
-			g_havok_memory_allocator->allocate((long)data, (capacity & 0x7fffffff) * sizeof(long), 0x12);
+			g_havok_memory_allocator->release_block((long)data, (capacity & 0x7fffffff) * sizeof(long), 0x12);
 	}
 };
 
@@ -102,13 +100,12 @@ public:
 	c_havok_pair_test_target *target;
 };
 
-// Told when a contact is added (event0), removed (event1) or updated (event2).
 class c_havok_contact_listener
 {
 public:
-	virtual void event0(void *event) = 0;
-	virtual void event1(void *event) = 0;
-	virtual void event2(void *event) {}
+	virtual void on_contact_added(void *event) = 0;
+	virtual void on_contact_removed(void *event) = 0;
+	virtual void on_contacts_updated(void *event) {}
 };
 
 // The listener of all bodies of game objects (g_havok_component_listener). Its start is also read as an
@@ -123,11 +120,11 @@ public:
 	byte active;
 	c_havok_pair_filter_callback reference;
 	virtual bool test(s_havok_overlap_body *first, s_havok_overlap_body *second);
-	virtual void event0(void *event);
-	virtual void event1(void *event);
-	virtual void event2(void *event);
-	virtual void slot1(hkEntity *entity);
-	virtual void slot2(hkEntity *entity);
+	virtual void on_contact_added(void *event);
+	virtual void on_contact_removed(void *event);
+	virtual void on_contacts_updated(void *event);
+	virtual void on_entity_deactivated(hkEntity *entity);
+	virtual void on_entity_activated(hkEntity *entity);
 };
 
 // receiving_entity is the one of the two bodies whose listener is called.
@@ -143,7 +140,7 @@ struct s_havok_contact_removal_event
 // body is the index of its component, and the event starts with the contact's id. Only a component with flag
 // 1 keeps contacts; the flag is read as a byte to match the original's code.
 // @retail 0x278030
-void c_havok_component_listener::event1(void *event)
+void c_havok_component_listener::on_contact_removed(void *event)
 {
 	s_havok_contact_removal_event *removal = (s_havok_contact_removal_event *)event;
 	hkEntity *body_a = removal->entity_a;
@@ -209,7 +206,7 @@ c_havok_component_listener::c_havok_component_listener()
 // A body woke: clears the component's flag 8, wakes the object with its parents and links the component's
 // joints to impacts again.
 // @retail 0x277990
-void c_havok_component_listener::slot2(hkEntity *entity)
+void c_havok_component_listener::on_entity_activated(hkEntity *entity)
 {
 	long index = havok_entity_property_get(entity, 0x2001);
 	if (index != NONE)
@@ -236,7 +233,7 @@ __forceinline long havok_entity_lookup_component(hkEntity const *entity)
 // During a step, the listener holds a reference to each body that falls asleep until the step ends.
 // If the component is in the world, it saves every body's position and velocities even outside a step.
 // @retail 0x2778e0
-void c_havok_component_listener::slot1(hkEntity *entity)
+void c_havok_component_listener::on_entity_deactivated(hkEntity *entity)
 {
 	if (active)
 	{
@@ -412,9 +409,9 @@ __forceinline hkRigidBody *havok_pair_get_rigid_body(byte *contact)
 }
 
 // When an island sleeps, pairs involving a fixed body lose their agents. Bodies with individual
-// deactivators (type 2) switch to the shared one (type 1). On waking, slot1 tries to restore the agents.
+// deactivators (type 2) switch to the shared one (type 1). On waking, on_island_activated tries to restore the agents.
 // @retail 0x278da0
-void c_havok_island_listener::slot2(s_havok_island_collision_view *group)
+void c_havok_island_listener::on_island_deactivated(s_havok_island_collision_view *group)
 {
 	for (long i = 0; i < group->count; i++)
 	{
@@ -568,7 +565,7 @@ bool havok_contact_is_face_on(s_havok_contact_alignment_test *context)
 // (type 1) with individual ones (type 2). The pair filter can enable a first-contact time search
 // only if at least one body is neither fixed nor keyframed (motion kind 6).
 // @retail 0x278b60
-void c_havok_island_listener::slot1(s_havok_island_collision_view *group)
+void c_havok_island_listener::on_island_activated(s_havok_island_collision_view *group)
 {
 	for (long i = 0; i < group->count; i++)
 	{
@@ -684,23 +681,22 @@ struct s_havok_island_entities
 	long count;
 };
 
-// The world's two lists of islands: first are the active ones, second the inactive ones.
 struct s_havok_world_islands
 {
 	byte unknown00[8];
-	s_havok_island_entities **first;
-	long first_count;
+	s_havok_island_entities **active_islands;
+	long active_island_count;
 	long unknown10;
-	s_havok_island_entities **second;
-	long second_count;
+	s_havok_island_entities **inactive_islands;
+	long inactive_island_count;
 };
 
-// The place in a walk over all bodies. A walk starts with group and index NONE and second false. mode is 0
+// The place in a walk over all bodies. A walk starts with group and index NONE and visiting_inactive_islands false. mode is 0
 // for the active islands, 1 for the inactive ones and 2 for both; group is the island and index the body.
 struct s_havok_island_entity_iterator
 {
 	byte unknown00;
-	bool second;
+	bool visiting_inactive_islands;
 	byte unknown02[2];
 	long group;
 	long index;
@@ -718,16 +714,16 @@ bool havok_island_entity_iterator_next(s_havok_island_entity_iterator *iterator)
 		iterator->group = 0;
 		iterator->index = 0;
 		if (iterator->mode == 1)
-			iterator->second = true;
+			iterator->visiting_inactive_islands = true;
 	}
 	else
 		iterator->index++;
-	if (!iterator->second)
+	if (!iterator->visiting_inactive_islands)
 	{
 		s_havok_world_islands *groups = iterator->groups;
-		while (iterator->group < iterator->groups->first_count)
+		while (iterator->group < iterator->groups->active_island_count)
 		{
-			if (iterator->index < groups->first[iterator->group]->count)
+			if (iterator->index < groups->active_islands[iterator->group]->count)
 			{
 				result = true;
 				break;
@@ -737,17 +733,17 @@ bool havok_island_entity_iterator_next(s_havok_island_entity_iterator *iterator)
 		}
 		if (!result)
 		{
-			iterator->second = true;
+			iterator->visiting_inactive_islands = true;
 			iterator->group = 0;
 			iterator->index = 0;
 		}
 	}
-	if (iterator->second && (iterator->mode == 2 || iterator->mode == 1))
+	if (iterator->visiting_inactive_islands && (iterator->mode == 2 || iterator->mode == 1))
 	{
 		s_havok_world_islands *groups = iterator->groups;
-		while (iterator->group < iterator->groups->second_count)
+		while (iterator->group < iterator->groups->inactive_island_count)
 		{
-			if (iterator->index < groups->second[iterator->group]->count)
+			if (iterator->index < groups->inactive_islands[iterator->group]->count)
 			{
 				result = true;
 				break;
@@ -815,12 +811,12 @@ bool c_havok_component_listener::test(s_havok_overlap_body *first, s_havok_overl
 struct s_havok_material_body;
 class c_havok_contact_manager_view;
 class c_havok_impact_shape_view;
-struct s_scale_definition;
-struct s_scale_owner
+struct s_mass_definition;
+struct s_mass_owner
 {
 	byte unknown00[0x3c];
-	s_scale_definition *definition;
-	real get_inverse_scale() const;
+	s_mass_definition *definition;
+	real get_mass() const;
 };
 // One side of a contact. A shape inside another one has a parent; the outermost one knows the entity.
 struct s_havok_contact_body_link
@@ -855,9 +851,9 @@ PRIVATE __forceinline hkEntity *havok_contact_get_root_entity(s_havok_contact_bo
 
 // Passes accepted rigid body contacts to the receiving component for contact and impact tracking.
 // Extreme mass ratios trigger scaling only for response type 1 on both bodies, excluding keyframed
-// and fixed motion (6 and 7). Here get_inverse_scale returns the body's mass.
+// and fixed motion (6 and 7).
 // @retail 0x277a00
-void c_havok_component_listener::event0(void *event)
+void c_havok_component_listener::on_contact_added(void *event)
 {
 	s_havok_contact_added_event *added = (s_havok_contact_added_event *)event;
 	if (added->is_rejected != 1)
@@ -873,10 +869,10 @@ void c_havok_component_listener::event0(void *event)
 				((hkRigidBody *)first_body)->m_motion->kind_code() != 7 &&
 				((hkRigidBody *)other_body)->m_motion->kind_code() != 6 &&
 				((hkRigidBody *)other_body)->m_motion->kind_code() != 7 &&
-				havok_mass_ratio_is_extreme(((s_scale_owner *)first_body)->get_inverse_scale(),
-					((s_scale_owner *)other_body)->get_inverse_scale()))
+				havok_mass_ratio_is_extreme(((s_mass_owner *)first_body)->get_mass(),
+					((s_mass_owner *)other_body)->get_mass()))
 			{
-				havok_contact_compute_mass_scales((s_scale_owner *)first_body, (s_scale_owner *)other_body, &first_scale, &other_scale);
+				havok_contact_compute_mass_scales((s_mass_owner *)first_body, (s_mass_owner *)other_body, &first_scale, &other_scale);
 				havok_contact_set_mass_scales(added->contact_manager, first_body, other_body, first_scale, other_scale);
 			}
 			if (added->receiving_entity == first_body)
@@ -904,7 +900,7 @@ struct s_havok_pair_update_event
 // The contacts of a pair were updated: refreshes them in the component of the receiving body, if that
 // component keeps contacts (flag 1). Property 0x2002 of a body is its place in its component.
 // @retail 0x278100
-void c_havok_component_listener::event2(void *event)
+void c_havok_component_listener::on_contacts_updated(void *event)
 {
     s_havok_pair_update_event *update = (s_havok_pair_update_event *)event;
     hkEntity *first_body = havok_contact_get_root_entity(update->body_a);
@@ -913,8 +909,8 @@ void c_havok_component_listener::event2(void *event)
     {
         long first_component_index = havok_entity_component_index_get(first_body);
         long second_component_index = havok_entity_component_index_get(second_body);
-        long first_body_index = havok_entity_property_2002_get(first_body);
-        long second_body_index = havok_entity_property_2002_get(second_body);
+        long first_body_index = havok_entity_rigid_body_index_get(first_body);
+        long second_body_index = havok_entity_rigid_body_index_get(second_body);
         if (update->receiving_entity == first_body)
         {
             s_havok_component *first_component = havok_component_get(first_component_index);

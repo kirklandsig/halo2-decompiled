@@ -89,7 +89,7 @@ bool __fastcall prop_tracking_reclaim_inactive();
 
 /* Has the actor call out something it heard while its clump has not spotted an enemy yet: line 0xd if it
    did not know of the prop before, 0xf if it did. */
-void __fastcall actor_announce_heard_prop(long prop_ref_index, long actor_index, bool unknown);
+void __fastcall actor_announce_heard_prop(long prop_ref_index, long actor_index, bool is_first_notice);
 
 /* On entering memory, a tracked prop saves its last known position and starts a 30-second timer. */
 void __fastcall actor_remember_prop(long prop_ref_index);
@@ -105,7 +105,7 @@ long __fastcall actor_resolve_object_prop(long object_index, long actor_index, b
 
 /* Notices an unknown prop or allocates tracking for a known one and returns the tracking index. The last
    parameter is the priority. */
-long __fastcall prop_tracking_ensure(long actor_index, long prop_ref_index, short unknown);
+long __fastcall prop_tracking_ensure(long actor_index, long prop_ref_index, short priority);
 
 /* Requests a vehicle exit with line 0x6a for a driver, 0x6b for a gunner or 0x6c for a passenger. */
 void __fastcall actor_yield_vehicle_seat(long player_index, long actor_index);

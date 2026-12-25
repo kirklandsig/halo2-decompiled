@@ -15,19 +15,18 @@
 
 // @retail 0xa9f20 deleting c_reference_object
 
-// Takes the object out of the registry of names if it has a name (bit 15 of the flags).
+// Takes the object out of the registry of names if it has a name (bit 15 of the size_and_flags).
 // @retail 0xdc370
 c_reference_object::~c_reference_object()
 {
-    if (flags & 0x8000)
+    if (size_and_flags & 0x8000)
     {
-        flags &= 0x7fff;
-        // c_a is the same class under another name. The direct call matches the original's code.
-        ((c_a *)(void *)this)->c_a::v2(false);
+        size_and_flags &= 0x7fff;
+        ((c_havok_object_base *)(void *)this)->c_havok_object_base::set_name(false);
     }
 }
 
-c_z_capsule_temp::~c_z_capsule_temp()
+c_havok_temporary_capsule::~c_havok_temporary_capsule()
 {
 }
 
@@ -40,18 +39,18 @@ c_z_capsule_temp::~c_z_capsule_temp()
 inline transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
 
 class c_part;
-struct s_pair_element;
-struct s_single_element;
+struct s_physics_transformed_sphere;
+struct s_physics_capsule_element;
 /* get_shape looks up a physics shape by index in the definition. */
 struct s_part_table
 {
 	byte unknown00[0x20];
 	long pair_a_count;
-	s_pair_element *pairs_a;
+	s_physics_transformed_sphere *pairs_a;
 	long single_count;
-	s_single_element *singles;
+	s_physics_capsule_element *singles;
 	long pair_b_count;
-	s_pair_element *pairs_b;
+	s_physics_transformed_sphere *pairs_b;
 	void construct_shapes();
 	c_part *get_shape(long index);
 };
@@ -179,7 +178,7 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 	}
 	// Outside client mode, test an immediate biped move if the first shape is a capsule. Contact at
 	// the proposed position changes the choice to steering. The test excludes the biped itself.
-	if (g_current_game_options->mode != 4 && position)
+	if (g_game_globals->simulation_mode != 4 && position)
 	{
 		if (((s_object_header *)g_object_headers->data)[object_index & 0xffff].type_and_cluster[0] == 0 && selection == 1)
 		{
@@ -188,11 +187,11 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 			c_z_shape_view *shape = (c_z_shape_view *)definition->part_table.get_shape(0);
 			if (shape->v5() == 7)
 			{
-				c_z_capsule_temp const *capsule_shape = (c_z_capsule_temp const *)shape;
+				c_havok_temporary_capsule const *capsule_shape = (c_havok_temporary_capsule const *)shape;
 				real margin = g_havok_contact_margin + 0.001f;
 				bool hit;
 				{
-					c_z_capsule_temp capsule(&capsule_shape->first_point, &capsule_shape->second_point, MAX(g_havok_contact_margin, capsule_shape->radius - margin));
+					c_havok_temporary_capsule capsule(&capsule_shape->first_point, &capsule_shape->second_point, MAX(g_havok_contact_margin, capsule_shape->radius - margin));
 					transform4x3f matrix;
 					object_compute_world_transform(object_index, &matrix);
 					matrix.position = *position;

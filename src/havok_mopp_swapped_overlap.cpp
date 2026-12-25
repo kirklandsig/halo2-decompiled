@@ -3,7 +3,7 @@
 // collision agents that query a transformed child shape.
 #include "havok_agent_queries.h"
 #include "havok_transform_agent.h"
-#include "pair_symmetry.h"
+#include "havok_pair_order.h"
 #include "layout_checks.h"
 #include "havok_reversed_collectors.h"
 #include "havok_mopp_swapped_overlap.h"
@@ -47,7 +47,7 @@ public:
 };
 
 // Cleanup reads the stored child through the single-child owner. Both views must agree on its offset.
-CHECK_LAYOUT(offsetof(c_havok_transform_agent_swapped, result) ==
+CHECK_LAYOUT(offsetof(c_havok_transform_agent_swapped, child_agent) ==
 	offsetof(c_havok_single_child_owner, object));
 
 void c_havok_transform_agent_swapped::get_penetrations(void const *a, void const *b, void const *input, void *collector)
@@ -76,9 +76,9 @@ void c_havok_transform_agent_swapped::cleanup()
 	((c_havok_single_child_owner *)this)->havok_transform_agent_cleanup();
 }
 
-void c_havok_transform_agent_swapped::is_symmetric(bool *result)
+void c_havok_transform_agent_swapped::is_swapped(bool *result)
 {
-	c_havok_pair_symmetry_query::havok_pair_agent_is_symmetric(result);
+	c_havok_pair_order_query::havok_pair_agent_is_swapped(result);
 }
 
 void c_havok_transform_agent_swapped::update_filter(void const *a, void const *b, void *input)

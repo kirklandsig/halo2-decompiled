@@ -90,7 +90,7 @@ public:
 	virtual void draw_player_hud(long local_player_index);
 	virtual void update_player(long player_index);
 	virtual bool can_pick_up_objective(long player_index, long object_index);
-	virtual void on_player_at_objective(long player_index, long unit_index);
+	virtual void on_player_at_objective(long player_index, long objective_object_index);
 	virtual void update();
 	virtual real get_player_speed_multiplier(long player_index);
 	virtual long get_objective_top_scorer(long object_index);

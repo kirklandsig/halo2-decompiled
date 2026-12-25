@@ -17,7 +17,7 @@
 #include "actor_unit_management.h"
 #include "actor_firing_position_update.h"
 #include "character_tag_accessors.h"
-#include "actor_behavior_x87.h"
+#include "actor_behavior_command_script.h"
 #include "render_light_setup.h"
 #include "ai_clump_iterators.h"
 #include "actor_props.h"
@@ -71,7 +71,7 @@ struct s_prop_datum_0f
 	byte unknown28[0x3c - 0x28];
 };
 
-short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_slot_choice_argument active);
+short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_ranged_attack_control(long actor_index, s_slot *slot);
 
@@ -116,16 +116,16 @@ bool __stdcall actor_behavior_combat_start(long actor_index, s_slot *slot)
 	return true;
 }
 
-short __stdcall actor_behavior_choose_prioritized(long actor_index, short level, t_slot_choice_argument active);
+short __stdcall actor_behavior_choose_prioritized(long actor_index, short level, t_slot_choice_argument candidate_slot);
 
 // Picks a combat action by priority. A resting actor on foot can start crouching for its clump when
 // the target is over 2.5 units away. It needs another fighter outside a vehicle within 3 units, and
 // all such clump members must be at least 0.25 units behind it along the target direction.
 // @retail 0x1aec30
-short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_slot_choice_argument active)
+short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = actor_behavior_choose_prioritized(actor_index, level, active);
+	short result = actor_behavior_choose_prioritized(actor_index, level, candidate_slot);
 	long prop_ref_index = actor->prop_ref_index;
 	if (prop_ref_index != NONE)
 	{
@@ -381,7 +381,7 @@ void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)
 			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 			s_ai_prop *prop = prop_get(node->prop_index);
 			long now = g_game_time_globals->game_time;
-			if ((real)(now - prop->last_attack_callout_time) * g_game_time_globals->rate > 10.0f)
+			if ((real)(now - prop->last_attack_callout_time) * g_game_time_globals->seconds_per_tick > 10.0f)
 			{
 				ai_dialogue_request_actor_line(0x96, actor_index, NULL, node->object_index, NONE);
 				prop->last_attack_callout_time = now;

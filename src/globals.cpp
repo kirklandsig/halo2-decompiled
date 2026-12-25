@@ -51,7 +51,7 @@ extern real const g_ai_outer_radial_angle = 0.959931076f;
 
 s_game_time_globals *g_game_time_globals;
 s_record_pool *g_object_headers;
-s_game_options_view *g_current_game_options;
+s_game_globals *g_game_globals;
 s_hud_globals_definition *g_hud_tag_settings;
 s_tag_instance *g_tag_instances;
 /* colors as alpha, red, green and blue */
@@ -113,19 +113,19 @@ s_multiplayer_match_state *g_multiplayer_match_state;
    the flag (1) and assault (9) share an engine, and the indices 0, 5, 6 and 10 have none. */
 class c_game_engine;
 extern c_game_engine *g_game_engine_ctf_assault, *g_kill_scoring_mode_engine, *g_ball_possession_mode_engine, *g_game_engine_hill, *g_juggernaut_game_engine, *g_territories_mode_engine;
-c_engine_peer *g_game_engine_table[11];
+c_game_engine_interface *g_game_engine_table[11];
 
 struct c_engine_table_initializer
 {
 	c_engine_table_initializer()
 	{
-		g_game_engine_table[1] = (c_engine_peer *)g_game_engine_ctf_assault;
-		g_game_engine_table[2] = (c_engine_peer *)g_kill_scoring_mode_engine;
-		g_game_engine_table[3] = (c_engine_peer *)g_ball_possession_mode_engine;
-		g_game_engine_table[4] = (c_engine_peer *)g_game_engine_hill;
-		g_game_engine_table[7] = (c_engine_peer *)g_juggernaut_game_engine;
-		g_game_engine_table[8] = (c_engine_peer *)g_territories_mode_engine;
-		g_game_engine_table[9] = (c_engine_peer *)g_game_engine_ctf_assault;
+		g_game_engine_table[1] = (c_game_engine_interface *)g_game_engine_ctf_assault;
+		g_game_engine_table[2] = (c_game_engine_interface *)g_kill_scoring_mode_engine;
+		g_game_engine_table[3] = (c_game_engine_interface *)g_ball_possession_mode_engine;
+		g_game_engine_table[4] = (c_game_engine_interface *)g_game_engine_hill;
+		g_game_engine_table[7] = (c_game_engine_interface *)g_juggernaut_game_engine;
+		g_game_engine_table[8] = (c_game_engine_interface *)g_territories_mode_engine;
+		g_game_engine_table[9] = (c_game_engine_interface *)g_game_engine_ctf_assault;
 		g_game_engine_table[10] = NULL;
 	}
 };

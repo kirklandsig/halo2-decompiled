@@ -59,9 +59,8 @@ bool __fastcall actor_has_high_base_strength(long actor_index);
 
 short __fastcall actor_get_target_threat_level(s_actor_view *actor);
 
-/* Uses the highest threat among known props to set felt threat (+0x3d4), factoring in damage at level 12.
-   smoothed_threat follows with half-lives of about 0.25 seconds rising and 1 second falling. */
-void __fastcall actor_assess_friendly_fire_risk(long actor_index);
+/* Updates felt and smoothed threat, activity and the risk of friendly fire. */
+void __fastcall actor_update_threat_and_friendly_fire(long actor_index);
 
 /* Checks whether the actor behind a prop meets the global threshold for base strength. */
 bool __fastcall prop_has_strong_actor(long node_index);
@@ -73,9 +72,8 @@ bool __fastcall actor_has_powerful_weapon(long actor_index);
    which counts as recent for 1.5 seconds, and the time in sight. */
 void __fastcall prop_ref_tick_timers(s_prop_datum *node);
 
-/* Checks whether a destroyed object has a damage response pending in one of its regions. output_index, if
-   given, receives the ticks that are left of the first one, or NONE. */
-bool __fastcall object_has_pending_region_damage(long object_index, short *output_index);
+/* Reports the first pending region response and optionally its remaining ticks. */
+bool __fastcall object_has_pending_region_damage(long object_index, short *remaining_ticks_out);
 
 /* Rates how directly a prop faces the actor: 0 within 7 degrees or with its line of aim passing within 0.5
    units, 1 within 25 degrees or 1.5 units, 2 within 60 degrees, 3 within 90, 4 facing away. direction

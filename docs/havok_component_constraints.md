@@ -12,7 +12,7 @@ for whoever decompiles it.
 
 1. It maps the object's nodes to the component's rigid bodies.
 2. It walks every constraint element of the physics model, in the six blocks
-   that `physics_model_shape_block_get` selects. It skips an element when:
+   that `physics_model_constraint_block_get` selects. It skips an element when:
    - the object's damage section for that element is gone;
    - its first node is NONE;
    - its two nodes resolve to the same body, or its first node to no body;
@@ -23,7 +23,7 @@ for whoever decompiles it.
 4. It builds the constraint data of the element's kind in a local.
 5. It constructs a Havok constraint from that local, in a block from Havok's
    thread memory (`g_havok_memory_allocator`).
-6. It adds the constraint to the component's `unknown7c` with
+6. It adds the constraint to the component's `constraints` with
    `havok_component_add_constraint`.
 
 The six kinds are Havok's hinge, limited hinge, ragdoll, stiff spring, ball
@@ -37,9 +37,9 @@ it when one of the component's constraints has the physics world's body
 It uses the names of:
 
 - `include/havok_components.h`:
-  - `s_havok_component`, `s_havok_component_rigid_body` and `s_havok_array60`;
-  - `s_havok_array0c`, `s_havok_component_element0c` and
-    `s_havok_contact_entities` (`entity_a`, `entity_b`);
+  - `s_havok_component`, `s_havok_component_rigid_body` and `s_havok_component_rigid_body_array`;
+  - `s_havok_component_constraint_array`, `s_havok_component_constraint` and
+    `s_havok_constraint_entities` (`entity_a`, `entity_b`);
   - `hkRigidBody` (`m_fixed`), `hkTransform` and `hkRotation`.
 - `src/havok_components.cpp`:
   - `s_component_frame_owner`, `s_component_frame_map`,
@@ -47,19 +47,19 @@ It uses the names of:
   - `s_component_joint_model` and the records it points to
     (`s_component_joint_override_group`, `s_component_joint_override`,
     `s_component_joint_hinge` and `s_component_joint_angles`);
-  - `c_component_joint_snapshot_0`, `_1`, `_2` and `_4`;
+  - `s_havok_hinge_defaults`, `s_havok_limited_hinge_defaults`, `s_havok_ragdoll_defaults` and `s_havok_ball_socket_description`;
   - `havok_component_add_constraint`, `havok_constraint_resolve_body_frames`, `havok_world_get_fixed_body`,
     `havok_constraint_pivots_get` and `havok_component_scale_joint_limits`.
 - `src/physics_model_blocks.cpp`: `s_physics_constraint_iterator`,
-  `physics_model_shape_block_get` (which returns an `s_impact_tag_block`),
+  `physics_model_constraint_block_get` (which returns an `s_impact_tag_block`),
   `physics_model_constraint_iterator_begin` and `physics_model_constraint_iterator_advance`.
 - `src/physics_model_body_groups.cpp`: `s_list_rigid_bodies` and `havok_component_map_node_bodies`.
 - `src/havok_joint_frames.cpp` and `src/havok_stiff_spring.cpp`: the five builders of
   the constraint data, and the placeholder structs they are members of.
 - `src/damage.cpp`: `damage_constraint_is_broken` and `damage_get_connected_nodes`.
 - `src/havok_world.cpp`: `g_physics_simulation_world`, the physics world.
-- `include/globals.h`: `g_havok_memory_allocator` (`c_allocator`), `g_tag_instances` and `g_math_real_zero`.
-- `include/havok_memory_pools.h`: `c_havok_abstract_allocator` (`allocate16`).
+- `include/globals.h`: `g_havok_memory_allocator` (`c_havok_block_release_view`), `g_tag_instances` and `g_math_real_zero`.
+- `include/havok_memory_pools.h`: `c_havok_abstract_allocator` (`allocate_block`).
 - `include/havok_reference.h`: `c_havok_reference_counted` (`allocation_size`,
   `reference_count`).
 - For the callers and the owner: `src/havok_component_model_bodies.cpp` (`s_havok_model_build_context`),
@@ -122,10 +122,10 @@ range and then from inside it.
 | `L+0x24` | real | The override strength (see [The override](#the-override)), or 0.0 |
 | `L+0x28`, `L+0x30`, `L+0x34` | real | Kind 2's angles, before `fsin` and `fcos` |
 | `L+0x2c` | long | The element's type, sign-extended (`0x1d785e`): the switch index, and `havok_component_add_constraint`'s third argument |
-| `L+0x38` | long | The element size from `physics_model_shape_block_get` |
+| `L+0x38` | long | The element size from `physics_model_constraint_block_get` |
 | `L+0x3c` | long | The element's index (`0x1d7838`) |
 | `L+0x40`, `L+0x80` | `hkTransform` | `frame_a` and `frame_b` from `havok_constraint_resolve_body_frames`: `m_rotation`'s `m_col0`, `m_col1` and `m_col2` (forward, left, up) at `+0`, `+0x10` and `+0x20`, and `m_translation` at `+0x30` |
-| `L+0xc0`, `L+0xf0`, `L+0x180`, `L+0x1c0`, `L+0x250`, `L+0x2f0` | | The constraint data of kinds 4, 2, 3, 1, 5 and 0: 0x30, 0x90, 0x40, 0x90, 0xa0 and 0x60 bytes, which tile `L+0xc0`–`L+0x350`. The repository's `c_component_joint_snapshot_4`, `_2`, `_1` and `_0` have these sizes |
+| `L+0xc0`, `L+0xf0`, `L+0x180`, `L+0x1c0`, `L+0x250`, `L+0x2f0` | | The constraint data of kinds 4, 2, 3, 1, 5 and 0: 0x30, 0x90, 0x40, 0x90, 0xa0 and 0x60 bytes, which tile `L+0xc0`–`L+0x350`. The repository's `s_havok_ball_socket_description`, `_2`, `_1` and `_0` have these sizes |
 | `L+0x358` | `s_list_rigid_bodies` | The node map: `count`, then `lists` at `L+0x35c` and `unlisted` at `L+0x45c`. `havok_constraint_resolve_body_frames` takes it as an `s_component_frame_map` (`bodies`, `fallback`), which has the same layout |
 
 **Registers held across the loop.** `esi` holds the component at the top of
@@ -173,8 +173,8 @@ The image-wide scan finds no other reference to `0x1d77d0` or `0x1d6ad0`.
 | `+0x04` | `flags` (`flag9`, `flag10`, …) | `flag10` (bit 10) is cleared before the final loop (`0x1d7e4d`) and set when a constraint holds the world's body (`0x1d7ec4`) |
 | `+0x08` | `object_index` | Passed to `havok_component_map_node_bodies` (`0x1d77e1`) and `damage_constraint_is_broken` (`0x1d7859`) |
 | `+0x18`, `+0x19` | `main_rigid_body_index`, `main_body_node_index` (char) | `main_rigid_body_index` is read as a body index (`0x1d7e96`); both are set to NONE (`0x1d7ebc`, `0x1d7ec0`) |
-| `+0x70` | `rigid_bodies` (`s_havok_array60`) | `data[i].rigid_body` (`+0x40` of a 0x60-byte `s_havok_component_rigid_body`) is read at `0x1d78d4` and `0x1d7eac` |
-| `+0x7c` | `unknown7c` (`s_havok_array0c`) | `havok_component_add_constraint` appends to it. The final loop reads `data` (`+0x7c`) and `size` (`+0x80`). Each 12-byte element (`s_havok_component_element0c`) holds the type in `unknown00`, the index in `unknown02`, and the constraint in `contact` (`+8`) |
+| `+0x70` | `rigid_bodies` (`s_havok_component_rigid_body_array`) | `data[i].rigid_body` (`+0x40` of a 0x60-byte `s_havok_component_rigid_body`) is read at `0x1d78d4` and `0x1d7eac` |
+| `+0x7c` | `constraints` (`s_havok_component_constraint_array`) | `havok_component_add_constraint` appends to it. The final loop reads `data` (`+0x7c`) and `size` (`+0x80`). Each 12-byte element (`s_havok_component_constraint`) holds the type in `constraint_type`, the index in `definition_index`, and the constraint in `constraint` (`+8`) |
 
 ### The owner
 
@@ -199,7 +199,7 @@ down:
 
 ### The physics model
 
-`physics_model_shape_block_get` (`src/physics_model_blocks.cpp:8`) gives each type's
+`physics_model_constraint_block_get` (`src/physics_model_blocks.cpp:8`) gives each type's
 block (count, then address) and element size. `s_component_joint_model`
 (`src/havok_components.cpp:1770`) names two of the blocks' addresses: `angles`
 (`+0xbc`) and `hinges` (`+0xec`).
@@ -255,7 +255,7 @@ The retail executable's strings include `hkHingeConstraint`,
 
 | Where | Use here |
 | --- | --- |
-| `g_havok_memory_allocator` (`c_allocator`, `include/globals.h:504`) | Its fifth virtual slot (`+0x10`) is called with the size and `0x27` pushed, and returns the new block. It pops both (`ret 8`); the stack depth agrees at every join. `c_allocator` calls the slot `slot4`; the repository's `c_havok_abstract_allocator` names it `allocate16(long size, long memory_class)` (`include/havok_memory_pools.h:39`) |
+| `g_havok_memory_allocator` (`c_havok_block_release_view`, `include/globals.h:504`) | Its fifth virtual slot (`+0x10`) is called with the size and `0x27` pushed, and returns the new block. It pops both (`ret 8`); the stack depth agrees at every join. `c_havok_block_release_view` calls the slot `allocate_block`; the repository's `c_havok_abstract_allocator` names it `allocate_block(long size, long memory_class)` (`include/havok_memory_pools.h:39`) |
 | `g_physics_simulation_world` (`hkWorld *`, `src/havok_world.cpp:520`) | The physics world. `havok_world_get_fixed_body` (`third:havok`, 4 bytes) returns its `+0x38`: `mov eax, [ecx+0x38]`. `havok_constraint_resolve_body_frames` makes that the second body when an element has no second body (`src/havok_components.cpp:2580`). This document calls it the world's body; that it is Havok's fixed body is inferred |
 | `0x45dc54` | π/180, which converts the angle limits to radians |
 | `g_math_real_zero` (`include/globals.h:507`) | 0.0, compared with the override strength |
@@ -280,7 +280,7 @@ depth at every join and depth 0 at both `ret`s. The switch at `0x1d797e`
 ### The loop (`0x1d7820`–`0x1d7e3c`)
 
 **Each element.** Each iteration:
-1. Calls `physics_model_shape_block_get` with the physics data in `eax`, the
+1. Calls `physics_model_constraint_block_get` with the physics data in `eax`, the
    iterator's key (`L+0x20`) in `edx` and `L+0x38` in `ecx` (`0x1d782c`).
 2. Reads `index` (`0x1d7831`). The loop ends when the index is not below the
    block's count (`0x1d783c`), or the element (`address + index × size`) is
@@ -339,7 +339,7 @@ matching group wins (`0x1d3647`–`0x1d367f`).
 **The steps.** Each kind:
 1. Initializes its local with a library routine (`ecx` = the local).
 2. Fills it with a builder, except kind 4, which fills it inline.
-3. Allocates a block of its size from `g_havok_memory_allocator` (`allocate16`).
+3. Allocates a block of its size from `g_havok_memory_allocator` (`allocate_block`).
 4. Stores the size in the block's word `+4`
    (`c_havok_reference_counted::allocation_size`, `include/havok_reference.h:16`).
 5. Constructs the constraint in the block from the local (`ecx` = the block,
@@ -426,13 +426,13 @@ It calls `havok_component_add_constraint`:
   (`L+0x2c`) and the index (`ebx`).
 
 That appends `{type, index, NONE, constraint}` to the component's
-`unknown7c`. Then `physics_model_constraint_iterator_advance` advances the iterator (`edi` = `L+0x1c`,
+`constraints`. Then `physics_model_constraint_iterator_advance` advances the iterator (`edi` = `L+0x1c`,
 `0x1d7e34`), and the loop continues.
 
 ### The world's body (`0x1d7e41`–`0x1d7ed1`)
 
 1. It clears `flag10` (`0x1d7e41`–`0x1d7e53`).
-2. If `unknown7c` is empty, it returns (`0x1d7e5a` to `0x1d7ecb`; the `ret` is
+2. If `constraints` is empty, it returns (`0x1d7e5a` to `0x1d7ecb`; the `ret` is
    at `0x1d7ed1`).
 3. For each element (`0x1d7e60`–`0x1d7e8b`), it compares the constraint's
    `entity_b` (`+0x10`, `0x1d7e70`) with `havok_world_get_fixed_body(g_physics_simulation_world)`
@@ -451,7 +451,7 @@ None of these has source. The initializers and constructors are
 
 | Retail | In the repository | What it does here |
 | --- | --- | --- |
-| `0x313b30`, `0x313320`, `0x312920`, `0x3140c0` | Stubs of the constructors of `c_component_joint_snapshot_0`, `_1`, `_2` and `_4` (`src/stubs/lane_c.cpp:340`, `:346`, `:352`, `:358`) | Initialize the locals of kinds 0, 1, 2 and 4 (`ecx` = the local) |
+| `0x313b30`, `0x313320`, `0x312920`, `0x3140c0` | Stubs of the constructors of `s_havok_hinge_defaults`, `s_havok_limited_hinge_defaults`, `s_havok_ragdoll_defaults` and `s_havok_ball_socket_description` (`src/stubs/lane_c.cpp:340`, `:346`, `:352`, `:358`) | Initialize the locals of kinds 0, 1, 2 and 4 (`ecx` = the local) |
 | `0x314860`, `0x314bb0` | No name | Initialize the locals of kinds 3 and 5 |
 | `0x313de0`, `0x313550`, `0x312d50`, `0x314b00`, `0x314270`, `0x314ef0` | No name | Construct the constraints of kinds 0 to 5 in the block from the local (`ecx` = the block, the local pushed, `ret 4`), and return the block |
 | `0x30c170` | `havok_world_get_fixed_body` (stub at `src/stubs/lane_c.cpp:169`) | Returns `[ecx+0x38]` |
@@ -511,17 +511,17 @@ the rest on the stack. `havok_spring_anchors_initialize` instead takes `this` in
 | `0x181bd0` | `s_list_rigid_bodies *havok_component_map_node_bodies(long object_index, s_list_rigid_bodies *rigid_bodies)` | `src/physics_model_body_groups.cpp:211` | `matched` | The object in `eax`, the list pushed |
 | `0x1eb110` | `void physics_model_constraint_iterator_begin(s_physics_constraint_iterator *iterator)` | `src/physics_model_blocks.cpp:55` | `todo` | The iterator in `edi` |
 | `0x1eb160` | `void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *iterator)` | `src/physics_model_blocks.cpp:79` | `matched` | The iterator in `edi` |
-| `0x1eb1b0` | `s_impact_tag_block *physics_model_shape_block_get(byte *physics_model, s_physics_model_shape_key const *key, long *element_size)` | `src/physics_model_blocks.cpp:8` | `matched` | The model in `eax`, the key in `edx`, the size in `ecx` |
+| `0x1eb1b0` | `s_impact_tag_block *physics_model_constraint_block_get(byte *physics_model, s_physics_model_shape_key const *key, long *element_size)` | `src/physics_model_blocks.cpp:8` | `matched` | The model in `eax`, the key in `edx`, the size in `ecx` |
 | `0xdb4c0` | `bool damage_constraint_is_broken(long object_index, long key_a, long key_b)` | `src/damage.cpp:3289` | `matched` | The object in `eax`, both keys pushed |
 | `0x1d7ef0` | `void havok_constraint_resolve_body_frames(hkTransform *frame_a, s_havok_component *component, s_component_frame_owner *owner, s_component_frame_map const *mapping, hkTransform *frame_b, hkRigidBody **body_a, hkRigidBody **body_b, s_component_frame_pair const *pair)` | `src/havok_components.cpp:2527` | `todo` | `frame_a` in `eax`, the other seven pushed |
-| `0x1d0150` | `void havok_component_add_constraint(s_havok_component *component, s_havok_contact_entities *contact, short a, short b)` | `src/havok_components.cpp:20` | `matched` | The component in `edx`, the other three pushed |
+| `0x1d0150` | `void havok_component_add_constraint(s_havok_component *component, s_havok_constraint_entities *constraint, short constraint_type, short definition_index)` | `src/havok_components.cpp:20` | `matched` | The component in `edx`, the other three pushed |
 | `0x1ce4f0` | `void s_havok_hinge_frames::havok_hinge_frames_initialize(hkRigidBody *arg_1, hkRigidBody *arg_2, …)` | `src/havok_joint_frames.cpp:112` | `todo` | Four vectors |
 | `0x1ce2f0` | `void s_havok_limited_hinge_frames::havok_limited_hinge_frames_initialize(hkRigidBody *arg_1, hkRigidBody *arg_2, …)` | `src/havok_joint_frames.cpp:77` | `matched` | Six vectors |
 | `0x1ce700` | `void s_havok_ragdoll_frames::havok_ragdoll_frames_initialize(hkRigidBody *arg_1, hkRigidBody *arg_2, …)` | `src/havok_joint_frames.cpp:34` | `matched` | Six vectors |
 | `0x1ce970` | `void s_havok_prismatic_frames::havok_prismatic_frames_initialize(hkRigidBody *arg_1, hkRigidBody *arg_2, …)` | `src/havok_joint_frames.cpp:170` | `matched` | Six vectors |
 | `0x1ce8d0` | `void s_havok_spring_anchors::havok_spring_anchors_initialize(hkRigidBody *arg_1, hkRigidBody *arg_2, const __m128 *arg_3, const __m128 *arg_4)` | `src/havok_stiff_spring.cpp:22` | `matched` | `this` in `esi`, `arg_1` in `ecx`, `arg_2` pushed, `arg_3` in `eax`, `arg_4` in `edi` |
 | `0x30c170` | `byte *__fastcall havok_world_get_fixed_body(hkWorld *world)` | `src/havok_components.cpp:2514` | `todo` (stub) | The world in `ecx` (`0x1d7e6a`) |
-| `0x313b30`, `0x313320`, `0x312920`, `0x3140c0` | `c_component_joint_snapshot_0()`, `_1()`, `_2()`, `_4()` | `src/havok_components.cpp:1845`, `:1855`, `:1865`, `:1875` | `todo` (stubs) | The local in `ecx` |
+| `0x313b30`, `0x313320`, `0x312920`, `0x3140c0` | `s_havok_hinge_defaults()`, `_1()`, `_2()`, `_4()` | `src/havok_components.cpp:1845`, `:1855`, `:1865`, `:1875` | `todo` (stubs) | The local in `ecx` |
 | `0x1d6ad0` (the caller) | `void havok_component_select_main_body(s_havok_component *arg_0, s_physics_model_owner *arg_1)` | `src/stubs/lane_c.cpp:636` | `todo` (stub) | From `0x1d5940`: the component in `ecx`, the owner in `edi` (`0x1d5bb1`–`0x1d5bb7`) |
 
 **A declaration for `0x1d77d0`.** No declaration exists.
@@ -545,24 +545,11 @@ void __stdcall havok_component_build_constraints(s_havok_component *component,
 
 ## Findings about existing names
 
-- **`unknown7c` holds constraints.**
-  - The repository's comments call it something else.
-    `include/havok_components.h:278` calls `s_havok_component_element0c` "a
-    contact (unknown7c): its impact", and `:287` calls the element of
-    `unknown88` "a constraint".
-  - But this function adds every constraint it creates to `unknown7c`. The
-    matched `havok_constraint_pivots_get` (`src/havok_components.cpp:1883`) reads
-    `unknown7c` elements as constraints, by type (`unknown00`).
-  - In those elements:
-    - `unknown00` is the constraint's type and `unknown02` its index in the
-      physics model;
-    - `impact_index` starts as NONE;
-    - `contact` is the Havok constraint, whose `entity_a` and `entity_b` are
-      its two bodies.
+- The component stores joints in `constraints` at `+0x7c` and contact points in `contacts` at `+0x88`. Each joint records its type, definition index, impact index and the constraint linking the bodies.
 - **One owner, four names.** `s_component_frame_owner`,
   `s_physics_model_owner`, `s_physics_node_matrices` and the draft's `s_havok_model_build_context` describe
   the same struct (see [The owner](#the-owner)). In `s_physics_node_matrices`, the
-  member named `node_indices` (`+0x48`, `short *`) holds the physics model's
+  member named `physics_model_data` (`+0x48`, `short *`) holds the physics model's
   tag data.
 - **The map.** `havok_component_map_node_bodies` fills an `s_list_rigid_bodies`, which its
   source describes as "the rigid body that moves each list of sections"

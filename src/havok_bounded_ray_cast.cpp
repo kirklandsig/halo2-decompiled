@@ -73,7 +73,7 @@ struct s_havok_ray_filter_owner
 };
 
 // a box-shaped query volume with its list of bodies
-class c_bounded_query_world
+class c_havok_bounds_volume_ray_query
 {
 public:
 	char unknown0[8];
@@ -107,7 +107,7 @@ static __forceinline __m128 havok_ray_endpoint_to_local(s_havok_ray_body_transfo
 
 // Each shape gets the ray in its own body's frame. A body without a shape is skipped.
 // @retail 0x30b130
-void c_bounded_query_world::cast_ray(s_bounded_ray const *ray, c_query_callback *callback)
+void c_havok_bounds_volume_ray_query::cast_ray(s_bounded_ray const *ray, c_query_callback *callback)
 {
 	s_havok_shape_local_ray local;
 	local.collision_filter = ray->collision_filter;

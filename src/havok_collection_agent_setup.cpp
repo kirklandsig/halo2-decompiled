@@ -43,12 +43,12 @@ c_havok_collection_agent::c_havok_collection_agent(s_havok_list_parent_body cons
 	long key = shape->first_key();
 	for (long i = 0; i < count; i++)
 	{
-		child.key = (long)shape->child(key, &buffer);
-		child.index = key;
+		child.shape = (long)shape->child(key, &buffer);
+		child.key = key;
 		if (context->filter->accept(context, other, description, (c_havok_indexed_shape_list const *)shape, key).value)
 		{
 			s_havok_list_agent_dispatcher *table = context->dispatcher;
-			long first = ((c_havok_child_dispatch_shape *)child.key)->type();
+			long first = ((c_havok_child_dispatch_shape *)child.shape)->type();
 			long second = (*other)->type();
 			s_havok_list_agent_factory handler = table->handlers[first][second];
 			c_havok_list_child_agent *made = handler(&child, other, context, manager);

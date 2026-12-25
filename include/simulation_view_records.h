@@ -276,7 +276,7 @@ public:
 	bool is_out_of_sync;
 	byte unknown2d;
 	byte save_sync_pending;
-	byte can_create_views;
+	byte views_created;
 	long failed_join_count;
 	long recovery_start_time;
 	long next_state_id;

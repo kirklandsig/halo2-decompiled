@@ -6,21 +6,12 @@
 #include "file_reference_path.h"
 #include "file_search.h"
 
-/* A file reference, as in file_search.cpp. files.h has the same bytes as s_file_path_record. */
-struct file_reference_data
-{
-	dword signature;
-	byte flags; /* e_file_reference_flags: bit 0 set for a file, clear for a directory */
-	byte unknown05;
-	word location;
-	char path[256];
-	byte unknown108[8];
-};
+#include "files.h"
 
 /* Writes the path to path, which must hold 256 characters, and returns it. The path is taken apart into
    directory, name and extension and put together again. */
 // @retail 0x1a1870
-char *file_reference_get_path(file_reference_data const *file, char *path)
+char *file_reference_get_path(s_file_reference const *file, char *path)
 {
 	char parsed_path[256] = "";
 	char *name;
@@ -29,7 +20,7 @@ char *file_reference_get_path(file_reference_data const *file, char *path)
 	char *parent;
 
 	file_path_make_absolute(file->path, parsed_path);
-	file_path_string_separate_parts(parsed_path, &name, &extension, &directory, &parent, (bool)(file->flags & 1));
+	file_path_string_separate_parts(parsed_path, &name, &extension, &directory, &parent, (bool)(file->low_flags & 1));
 	path[0] = 0;
 	file_path_append_name(path, directory);
 	file_path_append_name(path, name);

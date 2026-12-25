@@ -196,7 +196,7 @@ void creature_update_facing(long object_index)
 			{
 				object_get_facing_vector(object_index, &forward);
 				turn_velocity = object->turn_velocity;
-				vector3f_turn_with_acceleration(&forward, &object->request.forward, g_game_time_globals->rate, &turn_velocity, max_angle, acceleration);
+				vector3f_turn_with_acceleration(&forward, &object->request.forward, g_game_time_globals->seconds_per_tick, &turn_velocity, max_angle, acceleration);
 			}
 			/* The assignments to object_up and object_forward are placed to match the original's code. */
 			object_up = &object->up;
@@ -204,9 +204,9 @@ void creature_update_facing(long object_index)
 			creature_get_world_up(object_index, &up);
 			axes_from_forward_and_up(&forward, &object->request.up, &new_forward, &first_left, &target_up);
 			axes_from_forward_and_up(&forward, &up, &basis_forward, &left, &up);
-			if (vector3f_angle_between(&target_up, &up) > max_angle * g_game_time_globals->rate)
+			if (vector3f_angle_between(&target_up, &up) > max_angle * g_game_time_globals->seconds_per_tick)
 			{
-				vector3f_turn_with_acceleration(&up, &target_up, g_game_time_globals->rate, &temporary_velocity, max_angle, acceleration * 2.0f);
+				vector3f_turn_with_acceleration(&up, &target_up, g_game_time_globals->seconds_per_tick, &temporary_velocity, max_angle, acceleration * 2.0f);
 				axes_from_forward_and_up(&forward, &up, &basis_forward, &left, &up);
 			}
 			else
@@ -571,7 +571,7 @@ bool __stdcall creature_create(long object_index, void const *placement, bool *f
         {
             short team = *(short const *)((byte const *)placement + 0x64);
             *(short *)((byte *)creature + 0x12e) = team;
-            if (g_current_game_options->state == 1 && (team == 0 || team == NONE))
+            if (g_game_globals->game_type == 1 && (team == 0 || team == NONE))
                 *(short *)((byte *)creature + 0x12e) = definition->team;
             creature_animation_set_state(object_index, 0x7000001, 0x7000001, 0.0f, 2);
         }
@@ -583,8 +583,8 @@ bool __stdcall creature_create(long object_index, void const *placement, bool *f
 
 
 struct s_havok_component;
-struct s_character_physics_update_input_datum_a;
-struct s_source_a;
+struct s_character_physics_contact_input;
+struct s_character_physics_state_header;
 struct s_biped_physics_result;
 struct s_biped_physics_input;
 
@@ -639,8 +639,8 @@ void __stdcall creature_late_update(long object_index)
             s_creature_physics_result result;
             byte *physics_definition = (byte *)&definition->physics_flags;
             byte *physics = creature->physics;
-            character_physics_initialize_contact_input((s_character_physics_update_input_datum_a *)&input,
-                (s_source_a *)physics, (long)physics_definition, creature->havok_component_index,
+            character_physics_initialize_contact_input((s_character_physics_contact_input *)&input,
+                (s_character_physics_state_header *)physics, (long)physics_definition, creature->havok_component_index,
                 platform_index, (bool)((state_flags >> 8) & 1), TEST_FIELD_BIT(creature->flags.is_airborne), false,
                 false, was_launched, &position,
                 (point3f *)&creature->forward, (point3f *)&creature->request.throttle);
@@ -677,13 +677,13 @@ void __stdcall creature_late_update(long object_index)
             if (TEST_FIELD_BIT(creature->flags.is_airborne))
             {
                 real threshold_scale = (bool)((*(dword *)physics_definition >> 3) & 1) ? 3.0f : 1.0f;
-                if (*((byte *)creature + 0x131) * g_game_time_globals->rate > threshold_scale * 0.15f)
+                if (*((byte *)creature + 0x131) * g_game_time_globals->seconds_per_tick > threshold_scale * 0.15f)
                     creature_flags_set(&creature->flags, 0x20, false);
             }
             else
             {
                 real threshold_scale = (bool)((*(dword *)physics_definition >> 3) & 1) ? 3.0f : 1.0f;
-                if (was_launched || *((byte *)creature + 0x130) * g_game_time_globals->rate > threshold_scale * 0.15f)
+                if (was_launched || *((byte *)creature + 0x130) * g_game_time_globals->seconds_per_tick > threshold_scale * 0.15f)
                     creature_flags_set(&creature->flags, 0x20, true);
             }
         }
@@ -708,7 +708,7 @@ struct s_creature_path_collision
     short region_index;
     short node_index;
     byte field_48[0x12];
-    short bsp_surface_index;
+    short bsp_material_index;
 };
 
 struct s_creature_damage_buffer
@@ -778,7 +778,7 @@ long creature_strike_enemy_in_path(long creature_index)
                             target_index = collision.object_index;
                             target_node = collision.node_index;
                             target_region = collision.region_index;
-                            target_surface = collision.bsp_surface_index;
+                            target_surface = collision.bsp_material_index;
                             hit_point = collision.point;
                             hit_normal = collision.normal;
                             hit_location = collision.end_location;

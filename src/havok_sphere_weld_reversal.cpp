@@ -7,13 +7,13 @@ extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
 // Only hits appended by this update need their normals reversed.
 // @retail 0x2fb910
-void c_havok_sphere_contact_welder::havok_reversed_sphere_welder_update(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
+void c_havok_sphere_contact_welder::havok_reversed_sphere_welder_update(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
 {
-	int i = collector->hits->size;
+	int i = collector->points->count;
 	havok_sphere_welder_update_contacts(b, a, input, collector);
-	for (; i < collector->hits->size; i++)
+	for (; i < collector->points->count; i++)
 	{
-		__m128 *normal = &collector->hits->data[i].normal;
+		__m128 *normal = &collector->points->data[i].normal;
 		*normal = _mm_xor_ps(*normal, *(const __m128 *)g_havok_vector_sign_mask);
 	}
 }

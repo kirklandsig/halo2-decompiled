@@ -77,7 +77,7 @@ struct s_havok_multisphere_kept_contact
 	unsigned short id;
 };
 
-ELEMENTS_2D91D0_ALIGNED(s_havok_multisphere_kept_contacts, s_havok_multisphere_kept_contact);
+HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_multisphere_kept_contacts, s_havok_multisphere_kept_contact);
 
 struct s_havok_multisphere_results
 {

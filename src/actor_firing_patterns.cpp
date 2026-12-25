@@ -27,10 +27,9 @@
 #include "vector_angle_and_perpendicular.h"
 #include "collision_queries.h"
 
-/* The start of a prop's tracking view; s_prop_view_fields calls this value threat_level. */
 struct s_combat_prop_view
 {
-	short state;
+	short threat_level;
 };
 
 // Type 2 requires no current firing target, a tracked threat level of at least 4 and at least
@@ -40,8 +39,8 @@ PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *actor)
     bool result = false;
     s_combat_prop_view *view;
     result = actor->target_type == 0 && actor->prop_ref_index != NONE &&
-        (view = (s_combat_prop_view *)prop_view_get_by_index(actor->prop_ref_index)) != 0 && view->state >= 4 &&
-        (real)actor->low_threat_ticks * g_game_time_globals->rate >= 2.5f;
+        (view = (s_combat_prop_view *)prop_view_get_by_index(actor->prop_ref_index)) != 0 && view->threat_level >= 4 &&
+        (real)actor->low_threat_ticks * g_game_time_globals->seconds_per_tick >= 2.5f;
     return result;
 }
 
@@ -58,14 +57,14 @@ bool actor_can_attempt_special_fire(long actor_index, short type)
 	{
 	case 1:
 		result = actor->target_type == 1 && actor->prop_ref_index != NONE &&
-			(view = (s_combat_prop_view *)prop_view_get_by_index(actor->prop_ref_index)) != 0 && view->state >= 6;
+			(view = (s_combat_prop_view *)prop_view_get_by_index(actor->prop_ref_index)) != 0 && view->threat_level >= 6;
 		break;
 	case 2:
 		result = actor_can_use_delayed_special(actor);
 		break;
 	case 3:
 		result = actor->target_type == 1 && actor->prop_ref_index != NONE &&
-			(view = (s_combat_prop_view *)prop_view_get_by_index(actor->prop_ref_index)) != 0 && view->state >= 6 &&
+			(view = (s_combat_prop_view *)prop_view_get_by_index(actor->prop_ref_index)) != 0 && view->threat_level >= 6 &&
 			actor->is_gunner;
 		break;
 	}
@@ -125,7 +124,7 @@ bool actor_start_initial_fire_delay(long actor_index, s_combat_delay const *dela
 	{
 		real seconds = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, delay->delay_lower, delay->delay_upper);
 
-		seconds *= game_lookup_difficulty_modifier(g_current_game_options->state == 1 ? g_current_game_options->difficulty : 1, 13);
+		seconds *= game_lookup_difficulty_modifier(g_game_globals->game_type == 1 ? g_game_globals->difficulty : 1, 13);
 		actor->firing_state_ticks = (short)real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
 	}
 	else
@@ -232,7 +231,7 @@ bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_va
 	long weapon_index = actor_find_active_weapon(actor_index);
 	if (weapon_index != NONE)
 	{
-		s_combat_blend_block *block = (s_combat_blend_block *)actor_get_character_weapon_extra(actor_index, moving_object_get(weapon_index)->tag_index);
+		s_combat_blend_block *block = (s_combat_blend_block *)actor_get_character_firing_pattern_settings(actor_index, moving_object_get(weapon_index)->tag_index);
 		if (block && block->count > 0)
 		{
 			s_combat_blend_values const *lower = &block->values[0];

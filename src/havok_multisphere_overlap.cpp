@@ -17,8 +17,8 @@ void __cdecl havok_multisphere_query_penetrations(s_havok_child_query_body const
 		__m128 const *point = &shape->spheres[i];
 		__m128 rotated;
 		havok_rotate(rotated, placement.transform, *point);
-		havok_set_add(placement.transform.rows[3],
-			((s_havok_transform_agent_placement const *)a->placement)->transform.rows[3], rotated);
+		havok_set_add(placement.transform.columns[3],
+			((s_havok_transform_agent_placement const *)a->placement)->transform.columns[3], rotated);
 		sphere.radius = ((float const *)point)[3];
 		child.shape = &sphere;
 		child.key = i;

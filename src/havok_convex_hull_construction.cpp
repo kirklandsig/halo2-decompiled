@@ -60,7 +60,7 @@ struct c_havok_shape_descriptor_provider
 	s_havok_rounded_shape_type *havok_radius_shape_get_type();
 };
 
-void *c_allocated_convex_shape::v3()
+void *c_allocated_convex_shape::get_type_descriptor()
 {
 	return ((c_havok_shape_descriptor_provider *)this)->havok_radius_shape_get_type();
 }
@@ -75,9 +75,9 @@ void c_allocated_convex_shape::collect_hit(void const *ray, s_shape_query_body c
 	((c_convex_shape const *)this)->c_convex_shape::collect_hit(ray, (s_havok_hit_body_view const *)body, (c_havok_ray_hit_collector *)collector);
 }
 
-void *c_shape_arrays::v3()
+void *c_shape_arrays::get_type_descriptor()
 {
-	return ((c_shape_array_members *)this)->c_shape_array_members::v3();
+	return ((c_shape_array_members *)this)->c_shape_array_members::get_type_descriptor();
 }
 
 void c_shape_arrays::get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const

@@ -169,7 +169,7 @@ byte g_havok_bsp_body_attached = 1;
 s_havok_body_observer_list *g_havok_bsp_rigid_body;
 void *g_havok_bsp_contact_listener;
 
-#define GAME_MODE (g_current_game_options->mode)
+#define GAME_MODE (g_game_globals->simulation_mode)
 #define ELEMENT(array, type, datum) ((type *)((array)->data + sizeof(type) * ((datum) & 0xffff)))
 
 void __stdcall havok_before_save_or_load(dword flags);
@@ -268,7 +268,7 @@ void __stdcall simulation_before_load(dword flags)
 struct s_game_options_mode_view
 {
 	byte field_0[0xc];
-	signed long mode : 8;
+	signed long simulation_mode : 8;
 };
 
 // Brings the simulation in line with the loaded state: the world and its watcher take over the machines and
@@ -298,8 +298,8 @@ void __stdcall simulation_after_load(dword flags)
 				if (proc)
 					game_engine_on_authority_change(proc);
 			}
-			s_game_options_mode_view *options_view = (s_game_options_mode_view *)g_current_game_options;
-			long simulation_mode = options_view->mode;
+			s_game_options_mode_view *options_view = (s_game_options_mode_view *)g_game_globals;
+			long simulation_mode = options_view->simulation_mode;
 			if (simulation_mode >= 4 && simulation_mode <= 5)
 			{
 				game_engine_clear_simulation_entities();
@@ -517,7 +517,7 @@ void __stdcall local_cameras_after_load(dword flags)
 // @retail 0x16f0c0
 void __stdcall resource_loading_wait_after_load(dword flags)
 {
-	long mode = g_current_game_options->mode;
+	long mode = g_game_globals->simulation_mode;
 
 	if (mode < 2 || mode > 5)
 		g_resource_loading_full_wait_requested = 1;
@@ -651,7 +651,7 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 
 		if (definition[0xc] != 0xff)
 		{
-			long *entry = (long *)(g_sound_globals_definition->entries + (char)definition[0xc] * 0x1c);
+			long *entry = (long *)(g_sound_globals_definition->rate_limits + (char)definition[0xc] * 0x1c);
 
 			if (entry)
 			{
@@ -763,7 +763,7 @@ void decal_vertex_cache_initialize()
     c_data_allocator *allocator = g_game_state_allocator;
     *(byte **)(state + 4) = buffer;
     void *table = g_game_state_allocator->allocate(0x613c);
-    physical_memory_allocator_setup((s_physical_object *)table, "decal vertex cache", 0x500, 6, 1024,
+    physical_memory_allocator_setup((s_page_cache_allocator *)table, "decal vertex cache", 0x500, 6, 1024,
         decal_vertex_cache_on_block_delete, (physical_block_busy_proc)decal_vertex_cache_block_is_busy, 0, allocator);
     memset(g_handles_storage.handles, 0xff, 1024 * sizeof(dword));
     g_decal_vertex_cache = (s_decal_vertex_cache_view *)table;

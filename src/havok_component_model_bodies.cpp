@@ -13,7 +13,7 @@
 #include "havok_component_constraints.h"
 
 struct s_physics_node_matrices;
-struct s_section_lists;
+struct s_physics_node_body_lists;
 struct s_physics_model_owner;
 struct s_physics_body_groups;
 struct s_havok_sweep_body_view;
@@ -64,9 +64,9 @@ struct s_havok_node_body_groups
 void havok_component_select_main_body(s_havok_component *component, s_physics_model_owner *owner);
 
 /* Lists bodies by node for the object's active region permutations only. */
-static inline void havok_component_list_active_sections(s_section_lists *lists, long object_index)
+static inline void havok_component_list_active_model_bodies(s_physics_node_body_lists *lists, long object_index)
 {
- physics_model_build_node_section_lists(lists, object_index, false);
+ physics_model_build_node_body_lists(lists, object_index, false);
 }
 
 // Builds bodies and joints and returns the highest body level, or zero if the model is unavailable.
@@ -88,7 +88,7 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
   all_fixed = true;
  if (object_model_bind_transforms((s_physics_node_matrices *)&context, component->object_index))
  {
-  havok_component_list_active_sections((s_section_lists *)&body_groups, component->object_index);
+  havok_component_list_active_model_bodies((s_physics_node_body_lists *)&body_groups, component->object_index);
   s_havok_model_body_tables *tables = (s_havok_model_body_tables *)context.physics_model;
   memset(visited_nodes, 0, sizeof(visited_nodes));
   for (long definition_index = 0; definition_index < tables->rigid_body_count; ++definition_index)
@@ -135,7 +135,7 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
   }
   if (built_count > 0)
   {
-   s_havok_array60 *body_array = &component->rigid_bodies;
+   s_havok_component_rigid_body_array *body_array = &component->rigid_bodies;
    if ((body_array->capacity_and_flags & 0x7fffffff) < built_count)
     havok_array_set_capacity(body_array, built_count, 0x60);
    for (long built_index = 0; built_index < built_count; ++built_index)

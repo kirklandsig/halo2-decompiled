@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* The settings that online storage keeps for a signed-in user, in the file bungienet_user.dat. The file is
-   requested after the sign-in, and the voice setting in it is applied to the user's controller. */
+   requested after the sign-in, and the access level in it is applied to the user's controller. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -28,12 +28,12 @@ struct s_bungienet_user_handler
 	bungienet_user_handler handler;
 };
 
-/* The part of a player slot (g_player_slots, 0xc70 bytes each) that this file uses: the voice setting. It is
+/* The part of a player slot (g_player_slots, 0xc70 bytes each) that this file uses: the access level. It is
    0 until a setting is known, and 1 is the default. */
-struct s_controller_voice_view
+struct s_controller_access_view
 {
 	byte unknown000[0x204];
-	long voice_setting;
+	long access_level;
 	byte unknown208[0xc70 - 0x208];
 };
 
@@ -43,28 +43,28 @@ extern s_pending_message_header g_bungienet_user_settings_request;
 struct s_user_settings_payload
 {
  dword header[4];
- long voice_setting;
+ long access_level;
  byte field_14[0x300];
 };
 s_user_settings_payload g_bungienet_user_settings;
 
-static inline s_controller_voice_view *controller_voice_view_get(long controller_index)
+static inline s_controller_access_view *controller_access_view_get(long controller_index)
 {
-	return &((s_controller_voice_view *)g_player_slots)[controller_index];
+	return &((s_controller_access_view *)g_player_slots)[controller_index];
 }
 
-// Restores the default voice setting after failure and sends a session record only if the setting
+// Restores the default access level after failure and sends a session record only if the setting
 // changes. Returning true tells the request code that the fallback succeeded.
 // @retail 0x8c5b0
-bool __stdcall bungienet_user_voice_reset(s_bungienet_user_request *request)
+bool __stdcall bungienet_user_access_level_reset(s_bungienet_user_request *request)
 {
 	long controller_index = request->controller_index;
-	s_controller_voice_view *controller = controller_voice_view_get(controller_index);
-	long old_setting = controller->voice_setting;
+	s_controller_access_view *controller = controller_access_view_get(controller_index);
+	long old_setting = controller->access_level;
 	bool changed = false;
 	if (old_setting != 1)
 		changed = true;
-	controller->voice_setting = 1;
+	controller->access_level = 1;
 	if (changed)
 		player_slot_send_session_record(controller_index);
 	return true;
@@ -78,13 +78,13 @@ static inline bool bungienet_block_available(void)
 	return false;
 }
 
-/* The voice setting after a finished request: the downloaded one if the request succeeded and the data is
+/* The access level after a finished request: the downloaded one if the request succeeded and the data is
    there, the default otherwise. The separate test for kind 6 is there to match the original's code. */
-static inline long bungienet_user_voice_setting(short kind)
+static inline long bungienet_user_access_level(short kind)
 {
 	long setting;
 	if (kind == 1 && bungienet_block_available())
-		setting = g_bungienet_user_settings.voice_setting;
+		setting = g_bungienet_user_settings.access_level;
 	else if (kind == 6)
 		setting = 1;
 	else
@@ -92,19 +92,19 @@ static inline long bungienet_user_voice_setting(short kind)
 	return setting;
 }
 
-/* Gives the controller the voice setting of a finished request and announces the change, if there is one. */
+/* Gives the controller the access level of a finished request and announces the change, if there is one. */
 // @retail 0x8c5f0
-bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
+bool __stdcall bungienet_user_access_level_apply(s_bungienet_user_request *request)
 {
 	short kind = request->kind;
 	long controller_index = request->controller_index;
-	long setting = bungienet_user_voice_setting(kind);
-	s_controller_voice_view *controller = controller_voice_view_get(controller_index);
-	long old_setting = controller->voice_setting;
+	long setting = bungienet_user_access_level(kind);
+	s_controller_access_view *controller = controller_access_view_get(controller_index);
+	long old_setting = controller->access_level;
 	bool changed = false;
 	if (setting != old_setting)
 		changed = true;
-	controller->voice_setting = setting;
+	controller->access_level = setting;
 	if (changed)
 		player_slot_send_session_record(controller_index);
 	return true;
@@ -123,7 +123,7 @@ struct s_user_settings_definition
 s_user_settings_definition g_bungienet_user_settings_definition =
 {
  1, L"bungienet_user.dat", 1,
- { {0, bungienet_user_voice_reset}, {0, bungienet_user_voice_apply} }
+ { {0, bungienet_user_access_level_reset}, {0, bungienet_user_access_level_apply} }
 };
 s_pending_message_header g_bungienet_user_settings_request =
 {
@@ -164,7 +164,7 @@ static __forceinline void user_settings_request(long controller, XUID *identity)
  }
 }
 
-// Requests the settings of each signed-in user who has no voice setting yet. A guest gets the default. There
+// Requests the settings of each signed-in user who has no access level yet. A guest gets the default. There
 // is one request for all, so while it runs other users get none.
 // @retail 0x8c660
 void bungienet_user_settings_request_all(void)
@@ -181,16 +181,16 @@ void bungienet_user_settings_request_all(void)
   {
    if (!XOnlineIsUserGuest(users[controller].xuid.dwUserFlags))
    {
-    if (controller_voice_view_get(controller)->voice_setting == 0)
+    if (controller_access_view_get(controller)->access_level == 0)
      user_settings_request(controller, user_settings_identity(&users[controller]));
    }
    else
    {
-    s_controller_voice_view *slot = controller_voice_view_get(controller);
-    long old_setting = slot->voice_setting;
+    s_controller_access_view *slot = controller_access_view_get(controller);
+    long old_setting = slot->access_level;
     bool changed = false;
     if (old_setting != 1) changed = true;
-    slot->voice_setting = 1;
+    slot->access_level = 1;
     if (changed) player_slot_send_session_record(controller);
    }
   }

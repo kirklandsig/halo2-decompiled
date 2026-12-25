@@ -57,12 +57,11 @@ struct s_havok_tree_body_view
 	s_havok_tree_body_view const *parent;
 };
 
-// The key field holds the child shape pointer and the index field holds its key in the collection.
 // The child inherits its parent's placement.
 struct s_havok_tree_child_body
 {
+	long shape;
 	long key;
-	long index;
 	long placement;
 	s_havok_tree_body_view const *parent;
 };

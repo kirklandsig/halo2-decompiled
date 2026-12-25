@@ -75,7 +75,7 @@ bool actor_ally_is_leaving_cover(long actor_index, long other_index, real *dista
 	if (magnitude < 4.0f)
 	{
 		slot_ticks = actor_cover_get_remaining_ticks(other_index);
-		if (slot_ticks * g_game_time_globals->rate < 4.0f)
+		if (slot_ticks * g_game_time_globals->seconds_per_tick < 4.0f)
 			result = true;
 	}
 	if (distance)

@@ -5,13 +5,13 @@
 #ifndef PHYSICS_MODEL_BODY_GROUPS_H
 #define PHYSICS_MODEL_BODY_GROUPS_H
 
-struct s_section_lists;
+struct s_physics_node_body_lists;
 struct s_list_rigid_bodies;
 
-/* Sorts the indices of the physics model's rigid bodies by node. Unless all_sections is set, only the
+/* Sorts the indices of the physics model's rigid bodies by node. Unless include_inactive_bodies is set, only the
    bodies of the object's active region permutations are listed. */
-s_section_lists *__fastcall physics_model_build_node_section_lists(
-	s_section_lists *lists, long object_index, bool all_sections);
+s_physics_node_body_lists *__fastcall physics_model_build_node_body_lists(
+	s_physics_node_body_lists *lists, long object_index, bool include_inactive_bodies);
 
 /* Finds which rigid body of the object's physics component moves each node of the physics model; NONE for
    a node that no body moves. */

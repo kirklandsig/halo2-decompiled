@@ -75,8 +75,8 @@ every entry by one function:
 | 4 | `0x137d40` | for a new structure bsp |
 | 5 | `0x137da0` | when the structure bsp is unloaded, in reverse |
 | 6 | `0x11c1b0` | at a structure bsp switch, with the new bsp index |
-| 7 | `0x138c10` | when the vector at `g_current_game_options` `+0x1138` changes |
-| 8 | `0x138c10` | when the vector at `g_current_game_options` `+0x11b8` changes |
+| 7 | `0x138c10` | when the vector at `g_game_globals` `+0x1138` changes |
+| 8 | `0x138c10` | when the vector at `g_game_globals` `+0x11b8` changes |
 
 `0x138c10` is called by the game tick, `0x137fe0`. For slots 7 and 8 it
 passes a copy of the previous vector, the current vector, and a count from
@@ -170,7 +170,7 @@ for every object without a parent and without object flag bit 7 calls part
 
 Unlike step 19 of part 1's `0xb7b40`, it passes the location even when
 `0xbf510` found no cluster. And because `0x137d40` has just zeroed the vector
-at `g_current_game_options` `+0x11b8`, the `0xb6d60` test inside `0xb8600` sees no cluster
+at `g_game_globals` `+0x11b8`, the `0xb6d60` test inside `0xb8600` sees no cluster
 yet: objects are activated by cluster later, through slot 8.
 
 `0xb6c50` runs before the structure bsp is unloaded. It calls the lights'
@@ -190,16 +190,16 @@ is NONE. Its callers are `0xb6df0` and part 1's `0xb8600`. The source in
 `src/object_lifecycle.cpp` agrees with retail.
 
 `0xb6df0` is slot 8. Of its three arguments it uses only the second, the
-current vector at `g_current_game_options` `+0x11b8`. It walks every object (an inlined
+current vector at `g_game_globals` `+0x11b8`. It walks every object (an inlined
 `record_pool_get_next_used_index`) and looks only at connected ones (header flag `0x40`):
 
 - an active object outside the set clusters is left alone when the game
-  options' `mode` (`g_current_game_options`, `+0xc`) is 4 and the object has a simulation
+  options' `simulation_mode` (`g_game_globals`, `+0xc`) is 4 and the object has a simulation
   entity (`+0xd4`). Otherwise it is deleted with `0xb8540` when it has object
   flag bit 17, or deactivated with `0xb7300` and
-  `havok_component_contacts_mark2`;
+  `havok_component_mark_islands_cluster_exited`;
 - an inactive object inside them is activated with `object_make_active` and
-  `havok_component_contacts_mark1`.
+  `havok_component_mark_islands_cluster_entered`.
 
 Its own test of object flag bit 1 can never succeed, because `0xb6d60`
 already returns true for such objects.

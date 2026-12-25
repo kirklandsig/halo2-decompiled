@@ -13,7 +13,7 @@ public:
 	virtual void havok_bsp_shape_copy_name() {}
 	virtual void havok_bsp_shape_set_name() {}
 	virtual void havok_bsp_shape_get_type_descriptor() {}
-	virtual void function_278375() {}
+	virtual void add_referenced_object() {}
 	virtual long havok_bsp_get_shape_type() { return 0; }
 	byte field_4[0x1a - 4];
 	byte surface_flags;

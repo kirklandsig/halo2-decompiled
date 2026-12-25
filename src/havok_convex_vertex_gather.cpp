@@ -44,7 +44,7 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual s_havok_shape_cast_answer find_point(void const *query, __m128 *out) const { s_havok_shape_cast_answer found = { false }; return found; }
+	virtual s_havok_shape_cast_answer cast_ray(void const *query, __m128 *out) const { s_havok_shape_cast_answer found = { false }; return found; }
 
 	void havok_shape_report_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
 };

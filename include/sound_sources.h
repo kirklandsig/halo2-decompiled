@@ -30,12 +30,12 @@ struct s_tag_instance_view
 struct s_sound_tag
 {
 	byte unknown00[6];
-	short class_index;
+	short playback_bounds_index;
 };
 
-/* How a sound class places its sounds. Flag 1 puts them at an angle around the listener, in radians; the
+/* How a sound is placed. Flag 1 puts them at an angle around the listener, in radians; the
    other two replace the gains, in decibels, of the outputs with and without a position. */
-struct s_sound_class_spatialization
+struct s_sound_spatialization_settings
 {
 	union
 	{
@@ -52,21 +52,21 @@ struct s_sound_class_spatialization
 	real nonspatial_gain;
 };
 
-struct s_sound_class_view
+struct s_sound_bounds_spatialization_view
 {
 	byte unknown00[0x28];
-	s_sound_class_spatialization spatialization;
+	s_sound_spatialization_settings spatialization;
 	byte unknown38[0x38 - 0x38];
 };
 
 struct s_sound_globals_view
 {
 	byte unknown00[4];
-	s_sound_class_view *classes;
+	s_sound_bounds_spatialization_view *playback_bounds;
 };
 
-/* A sound marker, as the callback for the gains reads it. Flag 1 applies the spatialization of the sound
-   class, and flag 2 plays the sound without a position, with the marker's left and right gains. */
+/* A sound marker, as the callback for the gains reads it. Flag 1 applies the spatialization in the playback
+   bounds, and flag 2 plays the sound without a position, with the marker's left and right gains. */
 struct s_sound_source_view
 {
 	byte unknown00;
@@ -87,14 +87,12 @@ struct s_sound_spatialization_view
 	long right_gain;
 };
 
-static inline s_sound_class_spatialization *sound_class_get_spatialization(s_sound_class_view *sound_class)
+static inline s_sound_spatialization_settings *sound_bounds_get_spatialization(s_sound_bounds_spatialization_view *sound_class)
 {
 	return (sound_class->spatialization.flags & 7) ? &sound_class->spatialization : NULL;
 }
 
-/* A sound marker: a node of an object, and a position and direction relative to it. value1c and value20 are
-   the left and right gains of s_sound_source_view, and value24 is the holder of a weapon, as in
-   s_sound_source_state. sound_marker_initialize sets the node, position, direction and holder. */
+/* A marker places a sound relative to an object node and records its stereo gains and weapon holder. */
 struct s_sound_marker
 {
 	byte node_index;
@@ -104,9 +102,9 @@ struct s_sound_marker
 	byte unknown02[2];
 	point3f position;
 	vector3f forward;
-	long value1c;
-	long value20;
-	long value24;
+	long left_gain;
+	long right_gain;
+	long holder_index;
 };
 
 /* where in the world a sound plays */
@@ -139,7 +137,7 @@ struct s_sound_source_location
 			word flag9 : 1;
 			word flag10 : 1;
 			word adds_nonspatial_output : 1;
-			word unknown0c : 4;
+			word unknown0c : 4; /* Bit 12 enables attenuation across portals. */
 		};
 		struct
 		{
@@ -163,7 +161,7 @@ struct s_sound_source_state
 };
 
 /* All callbacks are optional. update supplies the location and can reject the source. While the sound
-   has a voice, proc1 receives its index (a) and marker address (b). On voice updates, proc2 receives
+   has a voice, on_voice_start receives its index (a) and marker address (b). On voice updates, on_voice_update receives
    the permutation address and the playback time in seconds as float bits in scale.
    A true result from spatialize tells the caller to keep the returned settings. stop runs when the
    sound stops and detach when it is released to fade out. compare tests markers for voice sharing.
@@ -171,8 +169,8 @@ struct s_sound_source_state
 struct s_sound_source_callbacks
 {
 	bool (__stdcall *update)(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location);
-	void (__stdcall *proc1)(long object_index, long tag_index, long a, long b);
-	void (__stdcall *proc2)(long object_index, long unused, long tag_index, long set_index, long permutation, long scale);
+	void (__stdcall *on_voice_start)(long object_index, long tag_index, long a, long b);
+	void (__stdcall *on_voice_update)(long object_index, long unused, long tag_index, long set_index, long permutation, long scale);
 	bool (__stdcall *spatialize)(long object_index, long tag_index, s_sound_source_view const *source, s_sound_spatialization_view *spatialization);
 	void (__stdcall *stop)(long object_index, long source_index, long reason);
 	void (__stdcall *detach)(long object_index, long source_index);

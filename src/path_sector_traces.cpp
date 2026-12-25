@@ -572,7 +572,7 @@ struct s_path_node_point
 // sector or NONE. The sector lookup uses the ray start. The optional third argument receives the
 // hit in object node coordinates when possible, otherwise in world space, or the original point on a miss.
 // @retail 0x26d100
-long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long *unknown, s_collision_test_result *collision)
+long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long *point_out, s_collision_test_result *collision)
 {
     long result = NONE;
     point3f start;
@@ -584,7 +584,7 @@ long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long
     direction.j = up->j * -4.0f;
     direction.k = up->k * -4.0f;
     s_path_collision *hit = (s_path_collision *)collision;
-    s_path_node_point *output = (s_path_node_point *)unknown;
+    s_path_node_point *output = (s_path_node_point *)point_out;
     if (collision_trace_line(0x84000d, &start, &direction, NONE, NONE, collision))
     {
         result = pathfinding_find_contact_sector(hit->structure_index, hit->surface_index, hit->object_index,

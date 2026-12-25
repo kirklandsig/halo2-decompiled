@@ -27,7 +27,7 @@
 #include "game_allegiances.h"
 #include "actor_props.h"
 #include "render_light_setup.h"
-#include "actor_behavior_x87.h"
+#include "actor_behavior_command_script.h"
 #include "ai_path_locations.h"
 #include "unit_object_type.h"
 #include "units.h"
@@ -61,14 +61,14 @@
 #include "dynamic_firing_points.h"
 #include "actor_state_and_controls.h"
 #include "command_scripts.h"
-#include "swarm_sse.h"
+#include "swarm_update.h"
 #include "actor_movement.h"
 #include "actor_aim_and_gaze.h"
 #include "actor_firing_update.h"
 #include "ai_assault_and_references.h"
 #include "biped_platform_contact.h"
 #include "moving_platform_velocity.h"
-#include "actors_sse.h"
+#include "actor_location_and_unit_state.h"
 #include "random_fraction.h"
 #include "game_time_conversion.h"
 #include "weapons.h"
@@ -402,17 +402,16 @@ bool actor_get_firing_direction(long actor_index, vector3f *direction)
 }
 #pragma inline_depth()
 
-/* Each timer counts ticks since the actor last received that update. The first flag,
-   update_first, is the actor's can_update_path flag. */
+/* Each timer counts ticks since the actor last received that update. */
 struct s_actor_periodic_view
 {
 	byte field_0[0x40];
-	bool update_first;
+	bool can_update_path;
 	byte field_41;
-	short first_ticks;
-	bool update_second;
+	short path_update_ticks;
+	bool is_tracking_update_due;
 	byte field_45;
-	short second_ticks;
+	short tracking_update_ticks;
 };
 
 /* Each threshold holds the longest eligible wait left over from the previous tick.
@@ -436,36 +435,36 @@ struct s_ai_periodic_view
 void actor_schedule_periodic_updates(long actor_index)
 {
 	s_actor_periodic_view *actor = (s_actor_periodic_view *)actor_moving_get(actor_index);
-	actor->first_ticks++;
-	actor->second_ticks++;
+	actor->path_update_ticks++;
+	actor->tracking_update_ticks++;
 	bool first = false;
 	bool eligible = actor_can_update_path_location(actor_index);
 	if (eligible)
 	{
 		s_game_time_globals *time = g_game_time_globals;
-		if (!((s_ai_periodic_view *)g_ai_shared_state)->first_used && actor->first_ticks > ((s_ai_periodic_view *)g_ai_shared_state)->first_threshold &&
-			actor->first_ticks * time->rate > 0.5f)
+		if (!((s_ai_periodic_view *)g_ai_shared_state)->first_used && actor->path_update_ticks > ((s_ai_periodic_view *)g_ai_shared_state)->first_threshold &&
+			actor->path_update_ticks * time->seconds_per_tick > 0.5f)
 		{
-			actor->first_ticks = 0;
+			actor->path_update_ticks = 0;
 			((s_ai_periodic_view *)g_ai_shared_state)->first_used = true;
 			first = true;
 		}
-		else if (actor->first_ticks > ((s_ai_periodic_view *)g_ai_shared_state)->first_maximum)
-			((s_ai_periodic_view *)g_ai_shared_state)->first_maximum = actor->first_ticks;
+		else if (actor->path_update_ticks > ((s_ai_periodic_view *)g_ai_shared_state)->first_maximum)
+			((s_ai_periodic_view *)g_ai_shared_state)->first_maximum = actor->path_update_ticks;
 	}
-	actor->update_first = first;
+	actor->can_update_path = first;
 	bool second = false;
 	s_game_time_globals *time = g_game_time_globals;
-	if (!((s_ai_periodic_view *)g_ai_shared_state)->second_used && actor->second_ticks > ((s_ai_periodic_view *)g_ai_shared_state)->second_threshold &&
-		actor->second_ticks * time->rate > 0.5f)
+	if (!((s_ai_periodic_view *)g_ai_shared_state)->second_used && actor->tracking_update_ticks > ((s_ai_periodic_view *)g_ai_shared_state)->second_threshold &&
+		actor->tracking_update_ticks * time->seconds_per_tick > 0.5f)
 	{
-		actor->second_ticks = 0;
+		actor->tracking_update_ticks = 0;
 		((s_ai_periodic_view *)g_ai_shared_state)->second_used = true;
 		second = true;
 	}
-	else if (actor->second_ticks > ((s_ai_periodic_view *)g_ai_shared_state)->second_maximum)
-		((s_ai_periodic_view *)g_ai_shared_state)->second_maximum = actor->second_ticks;
-	actor->update_second = second;
+	else if (actor->tracking_update_ticks > ((s_ai_periodic_view *)g_ai_shared_state)->second_maximum)
+		((s_ai_periodic_view *)g_ai_shared_state)->second_maximum = actor->tracking_update_ticks;
+	actor->is_tracking_update_due = second;
 }
 
 /* The character's movement settings select a jump height class. */
@@ -716,7 +715,7 @@ void actor_refresh_movement_state(long actor_index)
 		if (object->object_type == 0 && actor->vehicle_index == NONE)
 		{
 			s_biped_record *unit = (s_biped_record *)moving_object_get(actor->unit_index);
-			if (unit->airborne_ticks * g_game_time_globals->rate >= 0.2f &&
+			if (unit->airborne_ticks * g_game_time_globals->seconds_per_tick >= 0.2f &&
 				*(short *)((byte *)unit + unit->actions_offset + 0x36) == 0)
 				actor->is_airborne = true;
 		}
@@ -747,19 +746,18 @@ void actor_refresh_movement_state(long actor_index)
 		else
 			motion->aim_direction = object->aim_direction;
 		motion->look_direction = object->look_vector;
-		/* The second cross product stores the look frame's up direction in forward. */
 		vector3f *left = &motion->look_left;
-		vector3f *forward = &motion->look_upward;
+		vector3f *upward = &motion->look_upward;
 		cross3f_staged(g_real_math_up3d, &motion->look_direction, left);
 		vector3f_normalize_get_length(left);
-		cross3f_staged(&motion->look_direction, left, forward);
+		cross3f_staged(&motion->look_direction, left, upward);
 		motion->body_vitality_bits = object->body_vitality_bits;
 		motion->shield_vitality_bits = object->shield_vitality_bits;
 		motion->recent_body_damage_bits = object->lingering_body_damage_bits;
 		motion->recent_shield_damage_bits = object->lingering_shield_damage_bits;
 	}
-	motion->unknown2cc = unit_get_combat_strength(actor->unit_index);
-	motion->unknown2e0 = 0;
+	motion->combat_strength = unit_get_combat_strength(actor->unit_index);
+	motion->has_cached_player_weight = 0;
 }
 
 /* Only projectiles with the limited flag count toward the first such projectile's limit. */
@@ -1075,7 +1073,7 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 	real *limits = (real *)character_vitality_settings_get(character_index);
 	if (limits)
 	{
-		short difficulty = g_current_game_options->state == 1 ? g_current_game_options->difficulty : (short)1;
+		short difficulty = g_game_globals->game_type == 1 ? g_game_globals->difficulty : (short)1;
 		real body, shield;
 		switch (difficulty)
 		{
@@ -1105,7 +1103,7 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 			shield = limits[2];
 			break;
 		}
-		if (g_current_game_options->state == 1 && g_campaign_modifiers_active[12])
+		if (g_game_globals->game_type == 1 && g_campaign_modifiers_active[12])
 		{
 			body *= 2.0f;
 			shield *= 2.0f;
@@ -1168,7 +1166,7 @@ void actor_run_behavior_tick(long actor_index)
 		actor_update_squad_reassignment(actor_index);
 		dynamic_firing_points_update_actor(actor_index);
 		actor_assess_combat_situation(actor_index);
-		actor_assess_friendly_fire_risk(actor_index);
+		actor_update_threat_and_friendly_fire(actor_index);
 		actor_update_timers(actor_index);
 		/* Behaviors issue fresh orders each tick. */
 		byte *current = (byte *)actor_get(actor_index);
@@ -1351,10 +1349,10 @@ void __stdcall actor_on_projectile_attached(long object_index, long actor_index)
 // @retail 0x1e35f0
 bool actor_can_update(long actor_index)
 {
-	bool actor_active = actor_get(actor_index)->is_swarm;
+	bool is_swarm = actor_get(actor_index)->is_swarm;
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = true;
-	if (actor_active && actor->swarm_index == NONE)
+	if (is_swarm && actor->swarm_index == NONE)
 	{
 		long object_index = actor->unit_index;
 		/* Written this way to match the original's code. */
@@ -1506,7 +1504,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 					{
 						real fraction = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0,
 							*(real *)(weapon_options + 0x8c), *(real *)(weapon_options + 0x90));
-						if (g_current_game_options->state == 1 && g_campaign_modifiers_active[4])
+						if (g_game_globals->game_type == 1 && g_campaign_modifiers_active[4])
 							fraction *= 0.5f;
 						weapon_set_ammunition_fraction(weapons[i], fraction);
 					}
@@ -1517,7 +1515,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 						short rounds[2];
 						memset(rounds, 0, sizeof(rounds));
 						rounds[0] = (short)((((upper - minimum) * random_next(&g_random_seeds->deterministic_seed)) >> 16) + minimum);
-						if (g_current_game_options->state == 1 && g_campaign_modifiers_active[4])
+						if (g_game_globals->game_type == 1 && g_campaign_modifiers_active[4])
 							rounds[0] = (short)(rounds[0] * 0.5f);
 						weapon_assign_ammunition_per_magazine(weapons[i], rounds);
 					}

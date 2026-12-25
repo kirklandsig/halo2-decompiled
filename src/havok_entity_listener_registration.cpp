@@ -6,7 +6,7 @@
 
 #include "havok_constraint_entities.h"
 
-ELEMENTS_2D91D0(s_havok_contact_listener_array, void *);
+HAVOK_GROWABLE_ARRAY(s_havok_body_activation_listener_array, void *);
 
 // The constraint receives callbacks when the entity leaves the world or is destroyed.
 // @retail 0x30bdc0
@@ -15,16 +15,16 @@ void c_havok_entity_listener_list::havok_entity_add_constraint_listener(long val
 	words.append(value);
 }
 
-struct s_havok_body_contact_listeners
+struct s_havok_body_activation_listeners
 {
 	char unknown0[0x70];
-	s_havok_contact_listener_array pointers;
+	s_havok_body_activation_listener_array pointers;
 
 	void havok_body_add_activation_listener(void *listener);
 };
 
 // @retail 0x30be00
-void s_havok_body_contact_listeners::havok_body_add_activation_listener(void *listener)
+void s_havok_body_activation_listeners::havok_body_add_activation_listener(void *listener)
 {
 	pointers.append(listener);
 }

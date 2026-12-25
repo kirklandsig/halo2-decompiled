@@ -14,7 +14,7 @@ struct c_box_shape : c_convex_shape
 	c_box_shape(void *owner) : c_convex_shape(owner) {}
 
 	// returns the descriptor of the type, g_havok_box_shape_type
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 	virtual long shape_kind() const { return 6; }
 	virtual void get_bounds(void const *query, float tolerance, s_havok_convex_shape_bounds *out) const;
 	virtual s_havok_convex_ray_result cast_ray(s_havok_convex_ray_input const *input, s_havok_convex_ray_output *output) const;

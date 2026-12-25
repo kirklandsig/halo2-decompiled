@@ -48,7 +48,7 @@ bool object_function_evaluate(s_object_function_ab const *function, long object_
         // A periodic curve (type 3) uses game time in seconds and multiplies the input by the
         // result, keeping the input's on/off state. Mask 8 adds a fixed offset of up to one second
         // for each object.
-        real time = g_game_time_globals->game_time * g_game_time_globals->rate;
+        real time = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
         if (function->flags & 8)
         {
             dword random = ((dword)object_index * 0x19660d + 0x3c6ef35f) >> 16;

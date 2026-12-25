@@ -226,7 +226,7 @@ void __stdcall recorded_animation_read_initial_state(s_recorded_animation_direct
 // when the remaining ticks equal the marker's delay. A larger value returns true.
 // @retail 0x29f0c0
 bool __stdcall recorded_animation_apply_due_events(s_recorded_animation_directions *controller,
-    playback_unit_control_view *control, long *remaining_ticks, byte const **cursor)
+    playback_unit_control_view *control, long *unconsumed_ticks, byte const **cursor)
 {
     s_recorded_animation_event_header const *header;
     unsigned short ticks;
@@ -255,15 +255,15 @@ bool __stdcall recorded_animation_apply_due_events(s_recorded_animation_directio
         default:
             __assume(0);
         }
-        if (*remaining_ticks < ticks || (header->type_and_time >> 2) == 1)
+        if (*unconsumed_ticks < ticks || (header->type_and_time >> 2) == 1)
             break;
         *cursor += header_size;
         animation_event_handler handler = g_recorded_animation_event_handlers_table[header->type_and_time >> 2];
         if (handler)
             handler(controller, control, header, cursor);
-        *remaining_ticks -= ticks;
+        *unconsumed_ticks -= ticks;
     }
-    if ((header->type_and_time >> 2) == 1 && *remaining_ticks == ticks)
+    if ((header->type_and_time >> 2) == 1 && *unconsumed_ticks == ticks)
         return false;
     return true;
 }

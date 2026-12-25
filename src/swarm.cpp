@@ -149,9 +149,9 @@ void swarm_forget_prop(long swarm_handle, long prop_ref_index)
 	}
 }
 
-/* Marks each creature of a swarm to be killed, without a reaction if flag6 is set, else in the normal way. */
+/* Marks every creature for death and wakes it to process the request. */
 // @retail 0x28e2b0
-void swarm_creatures_set_object_flag(long swarm_handle, bool flag6)
+void swarm_request_creature_deaths(long swarm_handle, bool silent)
 {
 	long object_index = swarm_get(swarm_handle)->first_creature_index;
 	while (object_index != NONE)
@@ -160,7 +160,7 @@ void swarm_creatures_set_object_flag(long swarm_handle, bool flag6)
 		s_object_ai_data *creature = object_ai_data(object);
 		if (!creature)
 			break;
-		if (flag6)
+		if (silent)
 			((s_swarm_object *)object)->is_silent_kill_pending = true;
 		else
 			((s_swarm_object *)object)->is_kill_pending = true;
@@ -348,7 +348,7 @@ void swarm_creature_update_countdown(long object_index, s_object_ai_data *creatu
 	if (!creature->velocity_pending)
 	{
 		s_swarm_object *object = (s_swarm_object *)object_get(object_index);
-		if (!(bool)object->paused && creature->countdown > 0)
+		if (!(bool)object->is_airborne && creature->countdown > 0)
 			creature->countdown--;
 	}
 }
@@ -423,10 +423,9 @@ void swarm_reset_orientations(long swarm_handle)
 		swarm_creature_reset_orientation(iterator.index);
 }
 
-/* Finds where a swarm's target is and how it moves. target_type is an e_swarm_target_type; the object of an
-   actor is its unit. Returns false without a target. */
+/* Returns the target's world position and the point a creature aims for when it leaps. */
 // @retail 0x28e4b0
-bool swarm_target_get_location(long target_index, short target_type, long *object_index, point3f *position, vector3f *velocity)
+bool swarm_target_get_location(long target_index, short target_type, long *object_index, point3f *position, vector3f *aim_point)
 {
 	bool result = false;
 	*object_index = NONE;
@@ -439,7 +438,7 @@ bool swarm_target_get_location(long target_index, short target_type, long *objec
 			s_swarm_object *object = (s_swarm_object *)handler_object_get(target_index);
 			*object_index = target_index;
 			object_get_world_position(target_index, position);
-			*velocity = object->velocity;
+			*aim_point = object->bounds_center;
 			result = true;
 			break;
 		}
@@ -449,7 +448,7 @@ bool swarm_target_get_location(long target_index, short target_type, long *objec
 			s_swarm_prop_state *state = (s_swarm_prop_state *)prop_node_state(node);
 			*object_index = node->object_index;
 			*position = state->position;
-			*velocity = state->velocity;
+			*aim_point = state->sight_point;
 			result = true;
 			break;
 		}
@@ -458,7 +457,7 @@ bool swarm_target_get_location(long target_index, short target_type, long *objec
 			s_swarm_leader *actor = (s_swarm_leader *)actor_get(target_index);
 			*object_index = actor->unit_index;
 			*position = actor->position;
-			*velocity = actor->velocity;
+			*aim_point = actor->head_position;
 			result = true;
 			break;
 		}

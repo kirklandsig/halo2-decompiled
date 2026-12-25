@@ -3,7 +3,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 #include "game_engine_points.h"
 
 /* Returns the score of a player, or of the player's team in a team game. It is 0 outside a multiplayer match
@@ -11,7 +11,7 @@
 // @retail 0x19fc70
 long game_engine_get_player_score(dword player_index)
 {
-	c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
+	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	s_statborg_score_view *scores = 0;
 	if (engine)
 	{
@@ -25,7 +25,7 @@ long game_engine_get_player_score(dword player_index)
 		bool uses_teams = false;
 		if (engine)
 		{
-			uses_teams = TEST_FIELD_BIT(g_current_game_options->variant_flags.bit0);
+			uses_teams = TEST_FIELD_BIT(g_game_globals->variant_flags.bit0);
 		}
 		if (uses_teams)
 		{

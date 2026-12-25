@@ -3,9 +3,9 @@
 #ifndef RECORDED_ANIMATION_LOOKUP_H
 #define RECORDED_ANIMATION_LOOKUP_H
 
-struct s_named_entry_owner;
+struct s_scenario_recordings_view;
 
 /* Returns the index of the first entry with the name, or NONE. Upper and lower case count as the same. */
-short __fastcall named_entry_find(s_named_entry_owner const *owner, char const *name);
+short __fastcall recorded_animation_find_by_name(s_scenario_recordings_view const *owner, char const *name);
 
 #endif

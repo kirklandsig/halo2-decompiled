@@ -22,7 +22,7 @@
 #include "http_connection.h"
 #include "simulation_entity_create.h"
 #include "render_light_setup.h"
-#include "havok_component_contact_properties.h"
+#include "havok_component_constraint_body_indices.h"
 #include "matrix4x3.h"
 #include "game_time_and_random.h"
 #include "object_looping_sound_playback.h"
@@ -721,15 +721,15 @@ void impact_rigid_body_indices_get(
 
 		for (i = 0; i < component->constraints.size; i++)
 		{
-			s_havok_component_element0c *contact = &component->constraints.data[i];
-			s_physics_model_shape_key key = physics_model_shape_key_make(contact->constraint_type, contact->definition_index);
+			s_havok_component_constraint *constraint = &component->constraints.data[i];
+			s_physics_model_shape_key key = physics_model_shape_key_make(constraint->constraint_type, constraint->definition_index);
 
 			if (key.type == impact->shape.type && key.index == impact->shape.index)
 			{
 				contact_index = i;
 			}
 		}
-		havok_component_contact_properties_get(component, contact_index, rigid_body_index_a, rigid_body_index_b);
+		havok_component_constraint_body_indices_get(component, contact_index, rigid_body_index_a, rigid_body_index_b);
 	}
 	else if (impact->ground_contact_index != NONE)
 	{
@@ -742,18 +742,18 @@ void impact_rigid_body_indices_get(
 		*rigid_body_index_b = NONE;
 		for (i = 0; i < component->contacts.size; i++)
 		{
-			s_havok_component_element48 *constraint = &component->contacts.data[i];
+			s_havok_component_contact *contact = &component->contacts.data[i];
 
-			if (constraint->impact_index == impact_index)
+			if (contact->impact_index == impact_index)
 			{
-				if (*rigid_body_index_a == NONE || constraint->rigid_body_index_a < *rigid_body_index_a)
+				if (*rigid_body_index_a == NONE || contact->rigid_body_index_a < *rigid_body_index_a)
 				{
-					*rigid_body_index_a = constraint->rigid_body_index_a;
+					*rigid_body_index_a = contact->rigid_body_index_a;
 				}
-				if (constraint->component_b != NONE &&
-					(*rigid_body_index_b == NONE || constraint->rigid_body_index_b < *rigid_body_index_b))
+				if (contact->component_b != NONE &&
+					(*rigid_body_index_b == NONE || contact->rigid_body_index_b < *rigid_body_index_b))
 				{
-					*rigid_body_index_b = constraint->rigid_body_index_b;
+					*rigid_body_index_b = contact->rigid_body_index_b;
 				}
 			}
 		}
@@ -887,15 +887,15 @@ void impact_orientation_get(
 		}
 		for (i = 0; i < component->contacts.size; i++)
 		{
-			s_havok_component_element48 *constraint = &component->contacts.data[i];
+			s_havok_component_contact *contact = &component->contacts.data[i];
 
-			if (constraint->impact_index == impact_index)
+			if (contact->impact_index == impact_index)
 			{
 				vector3f delta;
 				real x;
 				real y;
 
-				point3f const *point = &constraint->position;
+				point3f const *point = &contact->position;
 				delta.i = point->x - position->x;
 				delta.j = point->y - position->y;
 				delta.k = point->z - position->z;
@@ -989,7 +989,7 @@ void impact_type_update(
 	long physics_type = impact_get_physics_type(impact->ground_contact_index, impact->component_b, impact->component_a);
 	real maximum_impulse;
 	real minimum_impulse;
-	real rotation_threshold;
+	real linear_speed_threshold;
 	real strength;
 	vector3f angular_velocity;
 
@@ -1017,12 +1017,12 @@ void impact_type_update(
 		minimum_impulse = 0.3f;
 		break;
 	}
-	rotation_threshold = physics_type ? 0.5f : 1.0f;
+	linear_speed_threshold = physics_type ? 0.5f : 1.0f;
 
 	vector3f const *body_angular_velocity;
 	s_havok_component_rigid_body const *first_body = &component->rigid_bodies.data[rigid_body_index_a];
 	angular_velocity = first_body->angular_velocity;
-	real rotation_speed = impact->peak_speed_squared;
+	real linear_speed_squared = impact->peak_speed_squared;
 	strength = 0.0f;
 	if (impact->component_b != NONE)
 	{
@@ -1032,9 +1032,8 @@ void impact_type_update(
 		angular_velocity.k -= body_angular_velocity->k;
 	}
 	impact->type = NONE;
-	// rotation_speed holds the peak squared linear speed. The other test compares
-	// relative angular speed with a quarter turn per second.
-	if ((rotation_speed > rotation_threshold * rotation_threshold ||
+	// The second test compares relative angular speed with a quarter turn per second.
+	if ((linear_speed_squared > linear_speed_threshold * linear_speed_threshold ||
 		squared_length_kij(&angular_velocity) > 2.4674013f) &&
 		impact->contact_impulse > minimum_impulse)
 	{
@@ -1264,19 +1263,19 @@ void impact_delete(
 		{
 			for (long i = 0; i < component->contacts.size; i++)
 			{
-				s_havok_component_element48 *constraint = &component->contacts.data[i];
+				s_havok_component_contact *contact = &component->contacts.data[i];
 
-				if (constraint->impact_index == impact_index)
+				if (contact->impact_index == impact_index)
 				{
 					impact_release(impact_index, impact);
-					constraint->impact_index = NONE;
+					contact->impact_index = NONE;
 				}
 			}
 			for (long i = 0; i < component->constraints.size; i++)
 			{
-				s_havok_component_element0c *contact = &component->constraints.data[i];
+				s_havok_component_constraint *constraint = &component->constraints.data[i];
 
-				if (contact->impact_index == impact_index)
+				if (constraint->impact_index == impact_index)
 				{
 					impact_release(impact_index, impact);
 					component->constraints.data[i].impact_index = NONE;
@@ -1706,7 +1705,7 @@ void impact_update_sounds_and_effects(
 	else
 	{
 		char type = impact->type;
-		if (impact->type == 1 && impact->active_type_ticks * g_game_time_globals->rate > 0.5f && impact_has_sounds_or_effects(impact))
+		if (impact->type == 1 && impact->active_type_ticks * g_game_time_globals->seconds_per_tick > 0.5f && impact_has_sounds_or_effects(impact))
 		{
 			impact_sounds_stop(impact, true, true);
 			impact->playback_mode = NONE;
@@ -1716,7 +1715,7 @@ void impact_update_sounds_and_effects(
 		else if (impact_type_is_continuous(type) && impact->continuous_ticks > 2)
 		{
 			char previous_type = impact->playback_mode;
-			if (type != previous_type && impact->active_type_ticks * g_game_time_globals->rate > 0.5f)
+			if (type != previous_type && impact->active_type_ticks * g_game_time_globals->seconds_per_tick > 0.5f)
 			{
 				bool continuing = false;
 
@@ -1728,7 +1727,7 @@ void impact_update_sounds_and_effects(
 				}
 				if (impact->pending_type == type)
 				{
-					if (impact->pending_type_ticks * g_game_time_globals->rate > 0.3f || !impact_has_sounds_or_effects(impact))
+					if (impact->pending_type_ticks * g_game_time_globals->seconds_per_tick > 0.3f || !impact_has_sounds_or_effects(impact))
 					{
 						if (impact_has_sounds_or_effects(impact))
 						{
@@ -1872,7 +1871,7 @@ void impact_update_sounds_and_effects(
 	impact->has_pending_impulse = false;
 }
 
-static inline real impact_constraint_alignment(s_impact const *impact, s_havok_component_element48 const *constraint)
+static inline real impact_constraint_alignment(s_impact const *impact, s_havok_component_contact const *constraint)
 {
 	return dot3f(&impact->normal, &constraint->normal);
 }
@@ -1942,31 +1941,31 @@ void impact_update(
 		}
 		for (i = 0; i < component->contacts.size; i++)
 		{
-			s_havok_component_element48 *constraint = &component->contacts.data[i];
+			s_havok_component_contact *contact = &component->contacts.data[i];
 
-			if (constraint->impact_index == impact_index)
+			if (contact->impact_index == impact_index)
 			{
 				vector3f delta;
 				real distance_squared;
 
-				vector3d_from_points3d(&impact->position, &constraint->position, &delta);
+				vector3d_from_points3d(&impact->position, &contact->position, &delta);
 				distance_squared = delta.i * delta.i;
 				distance_squared += delta.k * delta.k;
 				distance_squared += delta.j * delta.j;
 				bool keep = distance_squared < 0.25f ||
-					(distance_squared < 16.0f && impact_constraint_alignment(impact, constraint) > g_impact_matching_normal_cosine);
+					(distance_squared < 16.0f && impact_constraint_alignment(impact, contact) > g_impact_matching_normal_cosine);
 				if (keep)
 				{
-					impact->contact_impulse = MAX(constraint->impulse * mass_ratio, impact->contact_impulse);
-					normal.i = constraint->normal.i + normal.i;
-					normal.j = constraint->normal.j + normal.j;
-					normal.k = constraint->normal.k + normal.k;
-					vector3f_add((vector3f const *)&position, (vector3f const *)&constraint->position, (vector3f *)&position);
+					impact->contact_impulse = MAX(contact->impulse * mass_ratio, impact->contact_impulse);
+					normal.i = contact->normal.i + normal.i;
+					normal.j = contact->normal.j + normal.j;
+					normal.k = contact->normal.k + normal.k;
+					vector3f_add((vector3f const *)&position, (vector3f const *)&contact->position, (vector3f *)&position);
 				}
 				else
 				{
 					impact_release(impact_index, impact);
-					constraint->impact_index = NONE;
+					contact->impact_index = NONE;
 				}
 			}
 		}
@@ -2065,15 +2064,15 @@ void impact_bind_shape_contacts(
 		{
 			if (component->constraints.data[i].impact_index == NONE)
 			{
-				s_havok_component_element0c *contact = &component->constraints.data[i];
+				s_havok_component_constraint *constraint = &component->constraints.data[i];
 				s_physics_model_shape_key shape;
 				long element_size;
 				s_impact_tag_block *block;
 				byte *element = NULL;
 				short material_index;
 
-				shape = physics_model_shape_key_make(contact->constraint_type, contact->definition_index);
-				block = physics_model_shape_block_get(physics_model, &shape, &element_size);
+				shape = physics_model_shape_key_make(constraint->constraint_type, constraint->definition_index);
+				block = physics_model_constraint_block_get(physics_model, &shape, &element_size);
 				if (shape.index < block->count)
 				{
 					element = block->address + shape.index * element_size;
@@ -2106,7 +2105,7 @@ void impact_bind_shape_contacts(
 						long rigid_body_index_b;
 						long impact_index;
 
-						havok_component_contact_properties_get(component, i, &rigid_body_index_a, &rigid_body_index_b);
+						havok_component_constraint_body_indices_get(component, i, &rigid_body_index_a, &rigid_body_index_b);
 						component->rigid_body_matrix_get(rigid_body_index_a, &matrix);
 						impact_data_set(&data, false, component_index, rigid_body_index_a, *(c_surface_material_index const *)&material->material_a,
 							rigid_body_index_b != NONE ? component_index : NONE, rigid_body_index_b, *(c_surface_material_index const *)&material->material_b,
@@ -2202,25 +2201,25 @@ void impacts_assign_component_contacts(void)
 
 			for (i = 0; i < component->contacts.size; i++)
 			{
-				s_havok_component_element48 *constraint = &component->contacts.data[i];
+				s_havok_component_contact *contact = &component->contacts.data[i];
 				long component_index = g_impact_component_iterator.iterator.datum_index;
 
-				if (constraint->impact_index == NONE)
+				if (contact->impact_index == NONE)
 				{
-					s_havok_component *component_b = constraint->component_b != NONE ? havok_component_get(constraint->component_b) : NULL;
+					s_havok_component *component_b = contact->component_b != NONE ? havok_component_get(contact->component_b) : NULL;
 					s_impact_data data;
 					long impact_index;
 
-					impact_data_set(&data, false, component_index, constraint->rigid_body_index_a,
-						c_surface_material_index(constraint->material_a), constraint->component_b,
-						constraint->rigid_body_index_b, c_surface_material_index(constraint->material_b),
-						&constraint->position, &constraint->normal, NONE, NULL);
+					impact_data_set(&data, false, component_index, contact->rigid_body_index_a,
+						c_surface_material_index(contact->material_a), contact->component_b,
+						contact->rigid_body_index_b, c_surface_material_index(contact->material_b),
+						&contact->position, &contact->normal, NONE, NULL);
 					impact_index = havok_component_impact_find(component, (s_havok_impact_contact const *)&data, true);
 					if (impact_index == NONE)
 					{
 						if ((!component_b || havok_component_impact_find(component_b, (s_havok_impact_contact const *)&data, false) == impact_index) &&
 							impact_components_valid(data.component_a, data.component_b) &&
-							havok_component_impact_make_room(constraint->rigid_body_index_a, component,
+							havok_component_impact_make_room(contact->rigid_body_index_a, component,
 								impact_distance_squared_to_nearest_player(&data.position, 1) * 1.1f))
 						{
 							impact_index = impact_new(&data, 1);
@@ -2231,7 +2230,7 @@ void impacts_assign_component_contacts(void)
 					{
 						s_impact *impact = impact_get(impact_index);
 
-						constraint->impact_index = impact_index;
+						contact->impact_index = impact_index;
 						impact->reference_count++;
 					}
 				}
@@ -2283,15 +2282,15 @@ void impacts_merge_nearby(void)
 
 						for (j = 0; j < component->contacts.size; j++)
 						{
-							s_havok_component_element48 *constraint = &component->contacts.data[j];
+							s_havok_component_contact *contact = &component->contacts.data[j];
 
-							if (constraint->impact_index == other_index)
+							if (contact->impact_index == other_index)
 							{
 								s_impact_data data;
 
-								impact_data_set(&data, false, other->component_a, constraint->rigid_body_index_a, other->material_a,
-									other->component_b, constraint->rigid_body_index_b, other->material_b,
-									&constraint->position, &constraint->normal, NONE, NULL);
+								impact_data_set(&data, false, other->component_a, contact->rigid_body_index_a, other->material_a,
+									other->component_b, contact->rigid_body_index_b, other->material_b,
+									&contact->position, &contact->normal, NONE, NULL);
 								if (impact_matches_data(impact, &data, true))
 								{
 									// This matches the original's code.
@@ -2299,7 +2298,7 @@ void impacts_merge_nearby(void)
 									impact_release(other_index, other);
 #pragma inline_depth()
 									impact->reference_count++;
-									constraint->impact_index = impact_index;
+									contact->impact_index = impact_index;
 									merged = true;
 									other_merged = true;
 								}
@@ -2381,7 +2380,7 @@ void impacts_update(void)
 			impact->age = MIN(impact->age + 1, 0x7e);
 			if (!impact_has_sounds_or_effects(impact) &&
 				(impact->time == NONE || game_time_clock_tick_count() - impact->time > game_seconds_to_ticks_round(0.2f)) ||
-				impact->age * g_game_time_globals->rate >= 0.2f)
+				impact->age * g_game_time_globals->seconds_per_tick >= 0.2f)
 			{
 				impact_delete(impact_index);
 				continue;

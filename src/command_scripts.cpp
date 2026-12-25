@@ -91,7 +91,7 @@ struct s_cs_order
    the order is being carried out, 1 the thread is to run, 2 the script is finished, 3 the order was
    suspended and starts again, 4 there is no thread. A target of type 1 is an object, one of type 2 a script
    point. An alert_limit below 10 ends the script when the alert state reaches it. */
-struct s_cs_datum
+struct s_command_script_runtime_view
 {
 	short salt;
 	byte unknown02[2];
@@ -116,18 +116,18 @@ struct s_cs_datum
 	long joint_index;
 	bool is_joint_follower;
 	bool is_firing;
-	bool has_aim_target;
+	bool has_look_target;
 	byte unknown47;
-	short aim_target_type;
+	short look_target_type;
 	byte unknown4a[2];
-	long aim_target_index;
+	long look_target_index;
 	byte should_face_target;
 	bool lowers_weapon;
-	bool has_look_target;
+	bool has_aim_target;
 	byte unknown53;
-	short look_target_type;
+	short aim_target_type;
 	byte unknown56[2];
-	long look_target_index;
+	long aim_target_index;
 	bool should_crouch;
 	byte unknown5d[3];
 	real crouch_speed;
@@ -156,7 +156,7 @@ struct s_cs_datum
 	bool has_pending_animation;
 	byte unknown8d[3];
 	long animation_name;
-	long animation_mode;
+	long animation_mode_name;
 	byte unknown98;
 	bool is_throw_prepared;
 	short grenade_throw_selector;
@@ -290,7 +290,7 @@ struct s_cs_slot_7e
 typedef short (__stdcall *cs_iterate_proc)(long actor_index, long object_index, s_cs_state *state, long cs_index);
 
 /* an element of the scenario's scenes, whose index joint_command_script_start is given */
-struct s_cs_squad
+struct s_ai_scene_view
 {
 	byte unknown00[4];
 	struct
@@ -302,10 +302,10 @@ struct s_cs_squad
 	byte unknown08[0x18 - 0x8];
 };
 
-struct s_cs_squad_scenario_view
+struct s_scenario_scenes_view
 {
 	byte unknown000[0x174];
-	s_cs_squad *squads;
+	s_ai_scene_view *scenes;
 };
 
 /* a script point, with the path sector it lies in */
@@ -341,9 +341,9 @@ void command_script_unlink(long actor_index, long cs_index);
 void joint_command_script_remove_actor(long joint_index, long actor_index);
 void joint_command_script_destroy(long joint_index);
 
-inline s_cs_datum *cs_get(long cs_index)
+inline s_command_script_runtime_view *cs_get(long cs_index)
 {
-	return (s_cs_datum *)(g_command_scripts->data + (cs_index & 0xffff) * sizeof(s_cs_datum));
+	return (s_command_script_runtime_view *)(g_command_scripts->data + (cs_index & 0xffff) * sizeof(s_command_script_runtime_view));
 }
 
 inline s_joint_cs_datum *joint_cs_get(long joint_index)
@@ -360,7 +360,7 @@ inline s_actor_cs_view *actor_cs_get(long actor_index)
 // @retail 0x257d00
 void command_script_pools_initialize(void)
 {
-	g_command_scripts = data_new_inlined("command scripts", 0x28, sizeof(s_cs_datum), 0, g_game_state_allocator);
+	g_command_scripts = data_new_inlined("command scripts", 0x28, sizeof(s_command_script_runtime_view), 0, g_game_state_allocator);
 	g_joint_command_scripts = data_new_inlined("joint command scripts", 10, sizeof(s_joint_cs_datum), 0, g_game_state_allocator);
 }
 
@@ -372,7 +372,7 @@ long command_script_allocate(long script_index, long thread_index)
 
 	if (cs_index != NONE)
 	{
-		s_cs_datum *cs = cs_get(cs_index);
+		s_command_script_runtime_view *cs = cs_get(cs_index);
 
 		cs->script_index = script_index;
 		if (thread_index != NONE)
@@ -385,9 +385,9 @@ long command_script_allocate(long script_index, long thread_index)
 		}
 
 		cs->is_firing = false;
-		cs->has_aim_target = false;
-		cs->lowers_weapon = false;
 		cs->has_look_target = false;
+		cs->lowers_weapon = false;
+		cs->has_aim_target = false;
 		cs->should_crouch = false;
 		cs->has_speed_override = false;
 		cs->has_flight_turn_override = false;
@@ -413,7 +413,7 @@ long command_script_allocate(long script_index, long thread_index)
 		cs->crouch_speed = 0.f;
 		cs->alert_limit = 10;
 		cs->animation_name = NONE;
-		cs->animation_mode = NONE;
+		cs->animation_mode_name = NONE;
 		cs->grenade_throw_selector = NONE;
 		command_script_clear_follow_target(cs_index);
 	}
@@ -455,7 +455,7 @@ long command_script_replace_queue(long actor_index, short script_index, long thr
 	{
 		for (long cs_index = actor->first_cs_index; cs_index != NONE; )
 		{
-			s_cs_datum *cs = cs_get(cs_index);
+			s_command_script_runtime_view *cs = cs_get(cs_index);
 			cs->is_pending_removal = true;
 			cs_index = cs->next_index;
 		}
@@ -487,11 +487,11 @@ long command_script_push(long actor_index, short script_index, long thread_index
 
 	if (cs_index != NONE)
 	{
-		s_cs_datum *cs = cs_get(cs_index);
+		s_command_script_runtime_view *cs = cs_get(cs_index);
 
 		if (actor->first_cs_index != NONE)
 		{
-			s_cs_datum *first = cs_get(actor->first_cs_index);
+			s_command_script_runtime_view *first = cs_get(actor->first_cs_index);
 			if (first->state == 0)
 			{
 				first->state = 3;
@@ -537,27 +537,27 @@ long command_script_enqueue(long actor_index, short script_index, long thread_in
 // Failed pushes set the corresponding actor_indices entries to NONE. Even if all pushes fail, leader
 // stays zero and the call succeeds. It returns false if the joint record or thread is unavailable.
 // @retail 0x2580c0
-bool joint_command_script_start(short squad_index, short script_index, long *actor_indices, short count)
+bool joint_command_script_start(short scene_index, short script_index, long *actor_indices, short count)
 {
 	bool result;
 	s_joint_cs_datum *joint;
 	bool first;
-	s_cs_squad *squad;
+	s_ai_scene_view *scene;
 	long joint_index = joint_command_script_allocate(script_index);
 
 	if (joint_index != NONE)
 	{
 		joint = joint_cs_get(joint_index);
 		first = true;
-		squad = NULL;
+		scene = NULL;
 
-		if (squad_index != NONE)
+		if (scene_index != NONE)
 		{
-			squad = &((s_cs_squad_scenario_view *)g_scenario)->squads[squad_index];
+			scene = &((s_scenario_scenes_view *)g_scenario)->scenes[scene_index];
 		}
 
 		joint->participant_count = count > 10 ? (short)10 : count;
-		joint->scene_index = squad_index;
+		joint->scene_index = scene_index;
 		joint->unknown8a = false;
 		for (short i = 0; i < joint->participant_count; i++)
 		{
@@ -565,12 +565,12 @@ bool joint_command_script_start(short squad_index, short script_index, long *act
 
 			if (cs_index != NONE)
 			{
-				s_cs_datum *cs = cs_get(cs_index);
+				s_command_script_runtime_view *cs = cs_get(cs_index);
 
 				cs->joint_index = joint_index;
-				if (squad)
+				if (scene)
 				{
-					cs->suppresses_vocalizations = !TEST_FIELD_BIT(squad->flags.allows_vocalizations);
+					cs->suppresses_vocalizations = !TEST_FIELD_BIT(scene->flags.allows_vocalizations);
 				}
 				if (first)
 				{
@@ -611,8 +611,8 @@ bool joint_command_script_start(short squad_index, short script_index, long *act
 // @retail 0x258230
 bool command_script_transfer(long cs_index, short mode, long actor_index, long new_actor_index)
 {
-	s_cs_datum *new_cs;
-	s_cs_datum *cs = cs_get(cs_index);
+	s_command_script_runtime_view *new_cs;
+	s_command_script_runtime_view *cs = cs_get(cs_index);
 	long new_cs_index;
 	long thread_index = cs->thread_index;
 
@@ -710,7 +710,7 @@ void joint_command_script_destroy(long joint_index)
 		if (joint->participants[i].actor_index != NONE)
 		{
 			long cs_index = joint->participants[i].cs_index;
-			s_cs_datum *cs = cs_get(cs_index);
+			s_command_script_runtime_view *cs = cs_get(cs_index);
 
 			cs->thread_index = NONE;
 			cs->joint_index = NONE;
@@ -740,7 +740,7 @@ void joint_command_script_remove_actor(long joint_index, long actor_index)
 
 		if (participant->cs_index != NONE)
 		{
-			s_cs_datum *cs = cs_get(participant->cs_index);
+			s_command_script_runtime_view *cs = cs_get(participant->cs_index);
 
 			if (joint->participants[i].actor_index == actor_index)
 			{
@@ -771,7 +771,7 @@ void joint_command_script_remove_actor(long joint_index, long actor_index)
 // @retail 0x258540
 void command_script_unlink(long actor_index, long cs_index)
 {
-	s_cs_datum *cs = cs_get(cs_index);
+	s_command_script_runtime_view *cs = cs_get(cs_index);
 	s_actor_cs_view *actor = actor_cs_get(actor_index);
 
 	if (cs->joint_index != NONE)
@@ -839,7 +839,7 @@ extern "C" void _ReadWriteBarrier(void);
 short command_script_run_thread(long actor_index, long cs_index)
 {
 	short result;
-	s_cs_datum *cs = cs_get(cs_index);
+	s_command_script_runtime_view *cs = cs_get(cs_index);
 	s_actor_cs_run_view *actor = actor_cs_run_get(actor_index);
 
 	while (cs->thread_index != NONE)
@@ -942,7 +942,7 @@ void command_script_update_queue(long actor_index)
 	while (actor->first_cs_index != NONE && again)
 	{
 		long cs_index = actor->first_cs_index;
-		s_cs_datum *cs;
+		s_command_script_runtime_view *cs;
 		byte finish;
 
 		again = false;
@@ -1028,7 +1028,7 @@ void command_script_update_queue(long actor_index)
 	}
 	if (actor->first_cs_index != NONE)
 	{
-		s_cs_datum *cs = cs_get(actor->first_cs_index);
+		s_command_script_runtime_view *cs = cs_get(actor->first_cs_index);
 
 		if (!cs->allows_targeting)
 		{
@@ -1053,7 +1053,7 @@ long g_command_script_behavior_parameters;
 short command_script_step_behavior(long actor_index, long unknown, long cs_index, short *result)
 {
 	short outcome = 0;
-	s_cs_datum *cs = cs_get(cs_index);
+	s_command_script_runtime_view *cs = cs_get(cs_index);
 
 	g_command_script_behavior_result = (long)result;
 	g_command_script_behavior_parameters = unknown;
@@ -1239,7 +1239,7 @@ void command_script_update_facing(long actor_index, long object_index, s_cs_faci
 // @retail 0x258b20
 void command_script_suspend(long index, long actor_index)
 {
-	s_cs_datum *cs = cs_get(index);
+	s_command_script_runtime_view *cs = cs_get(index);
 
 	command_script_visit_participants(actor_index, command_script_stop_order, index);
 	cs->state = 3;
@@ -1258,15 +1258,15 @@ short __stdcall command_script_reset_participant(long actor_index, long object_i
 // @retail 0x259e70
 void command_script_clear_follow_target(long cs_index)
 {
-	s_cs_datum *cs = cs_get(cs_index);
+	s_command_script_runtime_view *cs = cs_get(cs_index);
 
 	if (cs->is_follow_pending || cs->follow_target_index != NONE)
 	{
 		cs->is_follow_pending = false;
 		cs->follow_target_index = NONE;
 		cs->has_reached_target = false;
-		cs->has_look_target = false;
 		cs->has_aim_target = false;
+		cs->has_look_target = false;
 	}
 }
 
@@ -1286,7 +1286,7 @@ bool command_script_set_move_goal(long actor_index, long cs_index)
 	s_record_pool *script_pool = g_command_scripts;
 	s_record_pool *actor_pool = g_actors;
 	s_actor_view *actor = (s_actor_view *)(actor_pool->data + (actor_index & 0xffff) * sizeof(s_actor_view));
-	s_cs_datum *cs = (s_cs_datum *)(script_pool->data + (cs_index & 0xffff) * sizeof(s_cs_datum));
+	s_command_script_runtime_view *cs = (s_command_script_runtime_view *)(script_pool->data + (cs_index & 0xffff) * sizeof(s_command_script_runtime_view));
 	volatile bool result = true;
 	s_cs_point *point = cs_point_get(cs->reference);
 
@@ -1374,17 +1374,17 @@ void command_script_forget_object(long actor_index, long object_index)
 
 	while (cs_index != NONE)
 	{
-		s_cs_datum *cs = cs_get(cs_index);
+		s_command_script_runtime_view *cs = cs_get(cs_index);
 
-		if (cs->has_aim_target && cs->aim_target_type == 1 && cs->aim_target_index == object_index)
-		{
-			cs->has_aim_target = false;
-			cs->aim_target_index = NONE;
-		}
 		if (cs->has_look_target && cs->look_target_type == 1 && cs->look_target_index == object_index)
 		{
 			cs->has_look_target = false;
 			cs->look_target_index = NONE;
+		}
+		if (cs->has_aim_target && cs->aim_target_type == 1 && cs->aim_target_index == object_index)
+		{
+			cs->has_aim_target = false;
+			cs->aim_target_index = NONE;
 		}
 		if (cs->follow_target_index == object_index)
 		{
@@ -1405,7 +1405,7 @@ bool command_script_get_crouch_speed(long actor_index, real *value)
 
 	if (cs_index != NONE && !actor->is_swarm)
 	{
-		s_cs_datum *cs = cs_get(cs_index);
+		s_command_script_runtime_view *cs = cs_get(cs_index);
 
 		if ((cs->state == 0 || cs->state == 1) && cs->crouch_speed > 0.f)
 		{
@@ -1450,15 +1450,14 @@ inline real path_point_world_distance_squared(s_path_node_position const *path_p
 struct s_command_script_follow_view
 {
 	byte field_0[0xb4];
-	real stop_radius_squared;
+	real stop_distance_squared;
 	real acquisition_radius_squared;
 	real follow_radius_squared;
 	s_path_node_position follow_origin;
 };
 
 // Applies the settings of the actor's script each tick: aiming, looking, firing, movement, following and
-// crouching. The names cross here: the look target of the script sets where the actor aims, and the aim
-// target where it looks.
+// crouching.
 // @retail 0x25a380
 void command_script_apply_controls(long actor_index)
 {
@@ -1468,7 +1467,7 @@ void command_script_apply_controls(long actor_index)
 	{
 		return;
 	}
-	s_cs_datum *cs = cs_get(cs_index);
+	s_command_script_runtime_view *cs = cs_get(cs_index);
 	if (cs->state != 0 && cs->state != 1)
 	{
 		return;
@@ -1479,7 +1478,7 @@ void command_script_apply_controls(long actor_index)
 		actor->wants_weapon_raised = true;
 		actor->wants_weapon_lowered = false;
 	}
-	else if (cs->has_look_target)
+	else if (cs->has_aim_target)
 	{
 		if (!cs->lowers_weapon)
 		{
@@ -1497,24 +1496,24 @@ void command_script_apply_controls(long actor_index)
 		actor->wants_weapon_raised = false;
 		actor->wants_weapon_lowered = true;
 	}
-	if (cs->has_aim_target)
+	if (cs->has_look_target)
 	{
 		bool target_set = false;
-		switch (cs->aim_target_type)
+		switch (cs->look_target_type)
 		{
 		case 1:
 			actor->looking_mode = 2;
 			actor->looking_direction_type = 6;
-			actor->looking_target.object_index = cs->aim_target_index;
+			actor->looking_target.object_index = cs->look_target_index;
 			target_set = true;
 			break;
 		case 2:
-			if (command_script_point_is_valid(cs->aim_target_index))
+			if (command_script_point_is_valid(cs->look_target_index))
 			{
-				point3f aim_position;
-				path_point_get_world_position(&cs_point_get(cs->aim_target_index)->point, &aim_position);
+				point3f look_position;
+				path_point_get_world_position(&cs_point_get(cs->look_target_index)->point, &look_position);
 				actor->looking_direction_type = 3;
-				actor->looking_target.point = aim_position;
+				actor->looking_target.point = look_position;
 				actor->looking_mode = 2;
 				target_set = true;
 			}
@@ -1528,39 +1527,39 @@ void command_script_apply_controls(long actor_index)
 		}
 		actor->unknown444 = NONE;
 	}
-	else if (cs->state == 1 && !cs->allows_looking && !cs->has_look_target)
+	else if (cs->state == 1 && !cs->allows_looking && !cs->has_aim_target)
 	{
 		actor->looking_target.vector = actor->forward;
 		actor->looking_direction_type = 4;
 		actor->looking_mode = 2;
 		actor->unknown444 = NONE;
 	}
-	if (cs->has_look_target)
+	if (cs->has_aim_target)
 	{
 		s_path_node_position look_point;
 		bool has_look_point = false;
-		switch (cs->look_target_type)
+		switch (cs->aim_target_type)
 		{
 		case 2:
-			if (command_script_point_is_valid(cs->look_target_index))
+			if (command_script_point_is_valid(cs->aim_target_index))
 			{
-				s_cs_point *script_point = cs_point_get(cs->look_target_index);
-				point3f look_position;
-				path_point_get_world_position(&script_point->point, &look_position);
+				s_cs_point *script_point = cs_point_get(cs->aim_target_index);
+				point3f aim_position;
+				path_point_get_world_position(&script_point->point, &aim_position);
 				actor->aiming_mode = 3;
 				actor->aiming_direction_type = 3;
-				actor->aiming_target.point = look_position;
+				actor->aiming_target.point = aim_position;
 				look_point = script_point->point;
 				has_look_point = true;
 			}
 			break;
 		case 1:
-			if (object_try_get(cs->look_target_index, (dword)NONE))
+			if (object_try_get(cs->aim_target_index, (dword)NONE))
 			{
 				actor->aiming_mode = 3;
 				actor->aiming_direction_type = 6;
-				actor->aiming_target.object_index = cs->look_target_index;
-				ai_object_get_position(cs->look_target_index, &look_point.point);
+				actor->aiming_target.object_index = cs->aim_target_index;
+				ai_object_get_position(cs->aim_target_index, &look_point.point);
 				look_point.output_index = NONE;
 				has_look_point = true;
 			}
@@ -1630,7 +1629,7 @@ void command_script_apply_controls(long actor_index)
 		vector3f actor_to_target;
 		object_get_world_position(cs->follow_target_index, &target_position);
 		vector3d_from_points3d(&actor->position, &target_position, &actor_to_target);
-		if (follow->stop_radius_squared > length_sq3f(&actor_to_target))
+		if (follow->stop_distance_squared > length_sq3f(&actor_to_target))
 		{
 			if (actor_is_following_path(actor_index))
 			{
@@ -1639,7 +1638,7 @@ void command_script_apply_controls(long actor_index)
 			if (!cs->has_reached_target)
 			{
 				actor_update_path_location(actor_index);
-				follow->follow_origin = actor->location.point;
+				follow->follow_origin = actor->path_location.point;
 				cs->has_reached_target = true;
 			}
 		}
@@ -1655,9 +1654,9 @@ void command_script_apply_controls(long actor_index)
 				long target_sector_index;
 				s_path_node_position ground_point; /* only the point is filled in */
 				path_find_root_ground_point(cs->follow_target_index, &target_sector_index, (s_location_view *)&ground_point);
-				if (actor_set_point_goal(actor_index, &ground_point, target_sector_index, cs->follow_target_index, false) && follow->stop_radius_squared > 0.f)
+				if (actor_set_point_goal(actor_index, &ground_point, target_sector_index, cs->follow_target_index, false) && follow->stop_distance_squared > 0.f)
 				{
-					actor->arrival_radius_override = (real)sqrt(follow->stop_radius_squared) * 0.75f;
+					actor->arrival_radius_override = (real)sqrt(follow->stop_distance_squared) * 0.75f;
 				}
 			}
 		}
@@ -1688,9 +1687,9 @@ void command_script_apply_controls(long actor_index)
 	{
 		actor->speed_scale = 0.f;
 	}
-	if (cs->animation_mode != NONE)
+	if (cs->animation_mode_name != NONE)
 	{
-		actor->requested_animation_mode = cs->animation_mode;
+		actor->requested_animation_mode = cs->animation_mode_name;
 	}
 	actor->should_crouch_at_rest = cs->should_crouch;
 	actor->should_crouch_while_moving = cs->should_crouch;
@@ -1717,7 +1716,7 @@ struct s_command_script_order_state
 short __stdcall command_script_start_order(long actor_index, long object_index, s_cs_state *state, long cs_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_cs_datum *cs = cs_get(cs_index);
+	s_command_script_runtime_view *cs = cs_get(cs_index);
 	s_command_script_order_state *order_state = (s_command_script_order_state *)state;
 	s_cs_order const *command = &cs->command;
 	bool success = false;
@@ -1917,7 +1916,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 				{
 					break;
 				}
-				short recording_index = named_entry_find((s_named_entry_owner *)g_scenario,
+				short recording_index = recorded_animation_find_by_name((s_scenario_recordings_view *)g_scenario,
 					g_scenario->script_strings + recording_reference * 0x28);
 				if (recording_index == NONE)
 				{
@@ -1944,7 +1943,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 		case 20:
 			actor_update_path_location(actor_index);
 			cs->has_reached_target = false;
-			((s_command_script_follow_view *)cs)->follow_origin = actor->location.point;
+			((s_command_script_follow_view *)cs)->follow_origin = actor->path_location.point;
 			cs->is_follow_pending = true;
 			actor_reset_movement_goal(actor_index);
 			success = true;
@@ -2034,7 +2033,7 @@ __forceinline s_handler_object_view *cs_creature_iterator_next(s_ai_object_itera
 }
 
 /* Runs one step per unit or swarm creature. A swarm without a perception record returns 2.
-   Otherwise it returns 0 until at least 80% return 1 (counted in failed) or 2 (counted in succeeded).
+   Otherwise it returns 0 until at least 80% have finished or failed.
    The more common result wins, with 1 for a tie or no participants. */
 // @retail 0x258b60
 short command_script_visit_participants(long actor_index, cs_iterate_proc proc, long cs_index)
@@ -2047,8 +2046,8 @@ short command_script_visit_participants(long actor_index, cs_iterate_proc proc, 
 		long swarm_index = ((s_handler_actor_view *)actor)->swarm_index;
 		if (swarm_index != NONE)
 		{
-			short succeeded = 0;
-			short failed = 0;
+			short failed_count = 0;
+			short done_count = 0;
 			short count = 0;
 			s_ai_object_iterator iterator;
 			s_handler_object_view *object;
@@ -2071,19 +2070,19 @@ short command_script_visit_participants(long actor_index, cs_iterate_proc proc, 
 					*(short *)(data + 0x2c) = outcome;
 					if (outcome == 2)
 					{
-						succeeded++;
+						failed_count++;
 					}
 					else if (outcome == 1)
 					{
-						failed++;
+						done_count++;
 					}
 					count++;
 				}
 			}
 
-			if ((real)(failed + succeeded) >= (real)count * 0.8f)
+			if ((real)(done_count + failed_count) >= (real)count * 0.8f)
 			{
-				result = (succeeded > failed) + 1;
+				result = (failed_count > done_count) + 1;
 			}
 			else
 			{
@@ -2155,7 +2154,7 @@ static inline real distance_squared(point3f const *a, point3f const *b)
 short __stdcall command_script_update_order(long actor_index, long object_index, s_cs_state *state, long cs_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_cs_datum *cs = cs_get(cs_index);
+	s_command_script_runtime_view *cs = cs_get(cs_index);
 	bool done = true;
 	short result = 0;
 
@@ -2391,12 +2390,12 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 				}
 				if (cs->follow_target_index != NONE)
 				{
-					cs->has_look_target = true;
-					cs->look_target_type = 1;
-					cs->look_target_index = cs->follow_target_index;
 					cs->has_aim_target = true;
 					cs->aim_target_type = 1;
 					cs->aim_target_index = cs->follow_target_index;
+					cs->has_look_target = true;
+					cs->look_target_type = 1;
+					cs->look_target_index = cs->follow_target_index;
 				}
 			}
 			else
@@ -2468,8 +2467,8 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 						actor->has_pending_jump = true;
 						actor->uses_preparation_animation = state->direction.i * 0.7f > state->direction.j;
 						actor->has_jump_direction = true;
-						*(vector2f *)&actor->jump_parameters.point.x = facing;
-						*(vector2f *)&actor->jump_parameters.point.z = *(vector2f *)&state->direction;
+						*(vector2f *)&actor->jump_parameters.jump_direction.x = facing;
+						*(vector2f *)&actor->jump_parameters.horizontal_jump_speed = *(vector2f *)&state->direction;
 						state->action_flags |= 8;
 						if (!(state->action_flags & 0x10))
 							state->facing_mode_or_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 0.5f);

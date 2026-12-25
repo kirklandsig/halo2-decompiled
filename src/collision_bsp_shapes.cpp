@@ -11,19 +11,19 @@
 
 struct s_bsp3d;
 struct s_collision_bsp_geometry;
-struct s_collision_shape_buffer;
+struct s_collision_shape_collection;
 
 /* A surface of the BSP. In plane_index the bit 0x8000 tells that the surface faces against its plane. */
 struct s_collision_bsp_surface_view
 {
 	short plane_index;
-	short field_02;
+	short first_edge_index;
 	byte flags;
 	byte breakable_index;
 	short material_index;
 };
 
-// Written this way to match the original's code.
+// Keep the calls in the face prism builder out of line as in the original build.
 #pragma inline_depth(0)
 
 // Builds a prism from up to 8 vertices. A non-null matrix places the face in world space. The prism
@@ -32,7 +32,7 @@ struct s_collision_bsp_surface_view
 // @retail 0x245850
 void collision_bsp_build_face_prism(long surface_index, s_collision_bsp_geometry const *source,
 	transform4x3f const *matrix, real height, real thickness,
-	long object_index, long bsp_position, s_collision_shape_buffer *collection)
+	long object_index, long bsp_position, s_collision_shape_collection *collection)
 {
 	s_collision_bsp_surface_view const *surface = &(*(s_collision_bsp_surface_view const *const *)((byte const *)source + 0x2c))[surface_index];
 	point3f points[8];
@@ -77,29 +77,18 @@ void collision_bsp_build_face_prism(long surface_index, s_collision_bsp_geometry
 }
 #pragma inline_depth(255)
 
-/* what a sphere touches in a BSP: the indices of the surfaces, edges and vertices */
-struct s_collision_bsp_feature_hits
-{
-	long surface_count;
-	long faces[256];
-	long edge_count;
-	long edge_indices[256];
-	long vertex_count;
-	long corners[256];
-};
-
 // Expands the sphere hits so the game can test just the center of an upright capsule's lower end.
 // height separates the end centers and thickness is the radius. The edge builder skips flat and hollow
 // joins. Each shape stores object_index and the packed BSP position, both NONE for level geometry.
 // @retail 0x245aa0
-void collision_bsp_expand_sphere_hits(s_collision_bsp_feature_hits const *hits, s_collision_bsp_geometry const *source,
+void collision_bsp_expand_sphere_hits(s_bsp_sphere_hits const *hits, s_collision_bsp_geometry const *source,
 	transform4x3f const *matrix, real height, real thickness,
-	long object_index, long position, s_collision_shape_buffer *collection)
+	long object_index, long position, s_collision_shape_collection *collection)
 {
-	for (long vertex_hit_index = 0; vertex_hit_index < hits->vertex_count; ++vertex_hit_index)
-		collision_bsp_build_vertex_capsule(source, hits->corners[vertex_hit_index], matrix, height, thickness, object_index, position, (s_line_list *)collection);
-	for (long edge_hit_index = 0; edge_hit_index < hits->edge_count; ++edge_hit_index)
-		collision_bsp_add_edge(source, hits->edge_indices[edge_hit_index], matrix, height, thickness, object_index, position, collection);
-	for (long surface_hit_index = 0; surface_hit_index < hits->surface_count; ++surface_hit_index)
-		collision_bsp_build_face_prism(hits->faces[surface_hit_index], source, matrix, height, thickness, object_index, position, collection);
+	for (long vertex_hit_index = 0; vertex_hit_index < hits->vertices.count; ++vertex_hit_index)
+		collision_bsp_build_vertex_capsule(source, hits->vertices.indices[vertex_hit_index], matrix, height, thickness, object_index, position, (s_line_list *)collection);
+	for (long edge_hit_index = 0; edge_hit_index < hits->edges.count; ++edge_hit_index)
+		collision_bsp_add_edge(source, hits->edges.indices[edge_hit_index], matrix, height, thickness, object_index, position, collection);
+	for (long surface_hit_index = 0; surface_hit_index < hits->surfaces.count; ++surface_hit_index)
+		collision_bsp_build_face_prism(hits->surfaces.indices[surface_hit_index], source, matrix, height, thickness, object_index, position, collection);
 }

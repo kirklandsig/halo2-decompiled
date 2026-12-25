@@ -20,7 +20,7 @@
 
 #include "vocalization_selection.h"
 #include "actor_behavior_immediate_finish.h"
-#include "actor_behavior_x87.h"
+#include "actor_behavior_command_script.h"
 #include "actor_behavior_hold_position.h"
 #include "actor_behavior_follow_leader.h"
 #include "actor_behavior_flee_projectile.h"
@@ -132,39 +132,39 @@ s_slot_handler_2 g_actor_behavior_idle =
 
 s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count] =
 {
-	NULL, &g_actor_behavior_root.head, &g_actor_behavior_idle.head, &g_actor_behavior_immediate_finish.head,
-	&g_actor_behavior_command_script.head, &g_actor_behavior_hold_position.head, &g_actor_behavior_follow_leader.head, &g_actor_behavior_wait.head,
-	(s_slot_handler *)&g_actor_behavior_smash_obstacle, &g_actor_behavior_shoot_obstacle.head, &g_actor_behavior_cover_wait.head, &g_actor_behavior_support_ally.head,
-	&g_actor_behavior_flee_projectile.head, NULL, &g_actor_behavior_combat.head, &g_actor_behavior_ranged_attack.head,
-	&g_actor_behavior_melee.head, &g_actor_behavior_leap_melee.head, &g_actor_behavior_stalk.base.head, (s_slot_handler *)&g_actor_behavior_infantry_grenade,
-	(s_slot_handler *)&g_actor_behavior_vehicle_grenade, &g_actor_behavior_keep_distance.head, (s_slot_handler *)&g_actor_behavior_squad_area_trigger, NULL,
-	(s_slot_handler *)&g_actor_behavior_lone_aggression, (s_slot_handler *)&g_actor_behavior_threat_aggression, NULL, &g_actor_behavior_joint_search.base.head,
-	(s_slot_handler *)&g_actor_behavior_inspect_trigger, &g_actor_behavior_shoot_blocker.head, &g_actor_behavior_suppressive_fire.head, (s_slot_handler *)&g_actor_behavior_grenade_probe,
-	&g_actor_behavior_blocker_leap.head, NULL, &g_actor_behavior_target_search.head, &g_actor_behavior_inspect.head,
-	&g_actor_behavior_track_target.head, &g_actor_behavior_share_sightings.base.head, &g_actor_behavior_search_area.head, &g_actor_behavior_after_search.head,
-	(s_slot_handler *)&g_actor_behavior_request_support, NULL, &g_actor_behavior_cover_group.head, &g_actor_behavior_cover.head,
-	&g_actor_behavior_peek.head, &g_actor_behavior_avoid_threat.head, (s_slot_handler *)&g_actor_behavior_evade_trigger, (s_slot_handler *)&g_actor_behavior_dive_trigger,
-	(s_slot_handler *)&g_actor_behavior_cover_pressure, (s_slot_handler *)&g_actor_behavior_crouch_trigger, (s_slot_handler *)&g_actor_behavior_cover_melee, (s_slot_handler *)&g_actor_behavior_cover_proximity,
-	(s_slot_handler *)&g_actor_behavior_cover_unreachable, (s_slot_handler *)&g_actor_behavior_cover_outmatched, &g_actor_behavior_cover_regroup.base.head, NULL,
-	&g_actor_behavior_retreat_group.head, (s_slot_handler *)&g_actor_behavior_retreat_grenade, &g_actor_behavior_retreat.head, &g_actor_behavior_retreat_wait.head,
-	(s_slot_handler *)&g_actor_behavior_retreat_shield, (s_slot_handler *)&g_actor_behavior_retreat_outmatched, (s_slot_handler *)&g_actor_behavior_retreat_leader, (s_slot_handler *)&g_actor_behavior_retreat_casualty,
-	(s_slot_handler *)&g_actor_behavior_retreat_pressure, (s_slot_handler *)&g_actor_behavior_retreat_proximity, (s_slot_handler *)&g_actor_behavior_aggression, (s_slot_handler *)&g_actor_behavior_retreat_surprise,
-	(s_slot_handler *)&g_actor_behavior_retreat_overheat, NULL, &g_actor_behavior_rally_group.head, &g_actor_behavior_joint_rally.base.head,
-	(s_slot_handler *)&g_actor_behavior_rally_range, (s_slot_handler *)&g_actor_behavior_rally_threat, (s_slot_handler *)&g_actor_behavior_retreat_rally, NULL,
-	&g_actor_behavior_vehicle_enter.base.head, (s_slot_handler *)&g_actor_behavior_player_vehicle, (s_slot_handler *)&g_actor_behavior_vehicle_reentry, (s_slot_handler *)&g_actor_behavior_vehicle_seek,
-	&g_actor_behavior_vehicle_board.head, &g_actor_behavior_vehicle_combat.head, &g_ai_driver_pursuit_slot.head, &g_actor_behavior_vehicle_ram.head,
-	&g_actor_behavior_vehicle_reposition.head, (s_slot_handler *)&g_actor_behavior_cover_vehicle, (s_slot_handler *)&g_actor_behavior_cover_rear, (s_slot_handler *)&g_actor_behavior_cover_passenger,
-	&g_actor_behavior_driver_evasion.head, &g_actor_behavior_vehicle_collect.head, &g_actor_behavior_vehicle_halt.head, (s_slot_handler *)&g_actor_behavior_vehicle_exit,
-	(s_slot_handler *)&g_actor_behavior_vehicle_escape, &g_actor_behavior_vehicle_flip.base.head, (s_slot_handler *)&g_actor_behavior_vehicle_crouch, (s_slot_handler *)&g_actor_behavior_vehicle_patrol,
-	(s_slot_handler *)&g_actor_behavior_vehicle_area, NULL, &g_actor_behavior_postcombat.head, &g_actor_behavior_postcombat_allies.head,
-	&g_actor_behavior_ally_body.head, &g_actor_behavior_enemy_body.head, &g_actor_behavior_regroup.head, NULL,
-	&g_actor_behavior_default.head, NULL, &g_actor_behavior_standby.head, &g_actor_behavior_squad_area.head,
-	&g_actor_behavior_point_circuit.head, &g_actor_behavior_patrol.head, (s_slot_handler *)&g_actor_behavior_never_trigger, NULL,
-	&g_actor_behavior_group_pause.head, NULL, &g_actor_behavior_swarm_root.head, &g_actor_behavior_swarm_attack.head,
-	&g_actor_behavior_swarm_hold_distance.head, (s_slot_handler *)&g_actor_behavior_swarm_claim_body, &g_actor_behavior_swarm_scatter.head, &g_actor_behavior_release_creature.head,
-	&g_actor_behavior_group_assault.head, &g_actor_behavior_taunt.head, NULL, (s_slot_handler *)&g_actor_behavior_choose_weapon,
-	&g_actor_behavior_vehicle_melee.head, NULL, &g_actor_behavior_formation.base.head, &g_actor_behavior_provoke_ally.base.head,
-	&g_actor_behavior_impulse_reaction.head, &g_actor_behavior_path_recovery.head, &g_actor_behavior_deploy_weapon.head
+	/* 0x00 */ NULL, &g_actor_behavior_root.head, &g_actor_behavior_idle.head, &g_actor_behavior_immediate_finish.head,
+	/* 0x04 */ &g_actor_behavior_command_script.head, &g_actor_behavior_hold_position.head, &g_actor_behavior_follow_leader.head, &g_actor_behavior_wait.head,
+	/* 0x08 */ (s_slot_handler *)&g_actor_behavior_smash_obstacle, &g_actor_behavior_shoot_obstacle.head, &g_actor_behavior_cover_wait.head, &g_actor_behavior_support_ally.head,
+	/* 0x0c */ &g_actor_behavior_flee_projectile.head, NULL, &g_actor_behavior_combat.head, &g_actor_behavior_ranged_attack.head,
+	/* 0x10 */ &g_actor_behavior_melee.head, &g_actor_behavior_leap_melee.head, &g_actor_behavior_stalk.base.head, (s_slot_handler *)&g_actor_behavior_infantry_grenade,
+	/* 0x14 */ (s_slot_handler *)&g_actor_behavior_vehicle_grenade, &g_actor_behavior_keep_distance.head, (s_slot_handler *)&g_actor_behavior_squad_area_trigger, NULL,
+	/* 0x18 */ (s_slot_handler *)&g_actor_behavior_lone_aggression, (s_slot_handler *)&g_actor_behavior_threat_aggression, NULL, &g_actor_behavior_joint_search.base.head,
+	/* 0x1c */ (s_slot_handler *)&g_actor_behavior_inspect_trigger, &g_actor_behavior_shoot_blocker.head, &g_actor_behavior_suppressive_fire.head, (s_slot_handler *)&g_actor_behavior_grenade_probe,
+	/* 0x20 */ &g_actor_behavior_blocker_leap.head, NULL, &g_actor_behavior_target_search.head, &g_actor_behavior_inspect.head,
+	/* 0x24 */ &g_actor_behavior_track_target.head, &g_actor_behavior_share_sightings.base.head, &g_actor_behavior_search_area.head, &g_actor_behavior_after_search.head,
+	/* 0x28 */ (s_slot_handler *)&g_actor_behavior_request_support, NULL, &g_actor_behavior_cover_group.head, &g_actor_behavior_cover.head,
+	/* 0x2c */ &g_actor_behavior_peek.head, &g_actor_behavior_avoid_threat.head, (s_slot_handler *)&g_actor_behavior_evade_trigger, (s_slot_handler *)&g_actor_behavior_dive_trigger,
+	/* 0x30 */ (s_slot_handler *)&g_actor_behavior_cover_pressure, (s_slot_handler *)&g_actor_behavior_crouch_trigger, (s_slot_handler *)&g_actor_behavior_cover_melee, (s_slot_handler *)&g_actor_behavior_cover_proximity,
+	/* 0x34 */ (s_slot_handler *)&g_actor_behavior_cover_unreachable, (s_slot_handler *)&g_actor_behavior_cover_outmatched, &g_actor_behavior_cover_regroup.base.head, NULL,
+	/* 0x38 */ &g_actor_behavior_retreat_group.head, (s_slot_handler *)&g_actor_behavior_retreat_grenade, &g_actor_behavior_retreat.head, &g_actor_behavior_retreat_wait.head,
+	/* 0x3c */ (s_slot_handler *)&g_actor_behavior_retreat_shield, (s_slot_handler *)&g_actor_behavior_retreat_outmatched, (s_slot_handler *)&g_actor_behavior_retreat_leader, (s_slot_handler *)&g_actor_behavior_retreat_casualty,
+	/* 0x40 */ (s_slot_handler *)&g_actor_behavior_retreat_pressure, (s_slot_handler *)&g_actor_behavior_retreat_proximity, (s_slot_handler *)&g_actor_behavior_aggression, (s_slot_handler *)&g_actor_behavior_retreat_surprise,
+	/* 0x44 */ (s_slot_handler *)&g_actor_behavior_retreat_overheat, NULL, &g_actor_behavior_rally_group.head, &g_actor_behavior_joint_rally.base.head,
+	/* 0x48 */ (s_slot_handler *)&g_actor_behavior_rally_range, (s_slot_handler *)&g_actor_behavior_rally_attention, (s_slot_handler *)&g_actor_behavior_retreat_rally, NULL,
+	/* 0x4c */ &g_actor_behavior_vehicle_enter.base.head, (s_slot_handler *)&g_actor_behavior_player_vehicle, (s_slot_handler *)&g_actor_behavior_vehicle_reentry, (s_slot_handler *)&g_actor_behavior_vehicle_seek,
+	/* 0x50 */ &g_actor_behavior_vehicle_board.head, &g_actor_behavior_vehicle_combat.head, &g_actor_behavior_vehicle_charge.head, &g_actor_behavior_vehicle_ram.head,
+	/* 0x54 */ &g_actor_behavior_vehicle_reposition.head, (s_slot_handler *)&g_actor_behavior_cover_vehicle, (s_slot_handler *)&g_actor_behavior_cover_rear, (s_slot_handler *)&g_actor_behavior_cover_passenger,
+	/* 0x58 */ &g_actor_behavior_driver_evasion.head, &g_actor_behavior_vehicle_collect.head, &g_actor_behavior_vehicle_halt.head, (s_slot_handler *)&g_actor_behavior_vehicle_exit,
+	/* 0x5c */ (s_slot_handler *)&g_actor_behavior_vehicle_escape, &g_actor_behavior_vehicle_flip.base.head, (s_slot_handler *)&g_actor_behavior_vehicle_crouch, (s_slot_handler *)&g_actor_behavior_vehicle_patrol,
+	/* 0x60 */ (s_slot_handler *)&g_actor_behavior_vehicle_area, NULL, &g_actor_behavior_postcombat.head, &g_actor_behavior_postcombat_allies.head,
+	/* 0x64 */ &g_actor_behavior_ally_body.head, &g_actor_behavior_enemy_body.head, &g_actor_behavior_regroup.head, NULL,
+	/* 0x68 */ &g_actor_behavior_default.head, NULL, &g_actor_behavior_standby.head, &g_actor_behavior_squad_area.head,
+	/* 0x6c */ &g_actor_behavior_point_circuit.head, &g_actor_behavior_patrol.head, (s_slot_handler *)&g_actor_behavior_never_trigger, NULL,
+	/* 0x70 */ &g_actor_behavior_group_pause.head, NULL, &g_actor_behavior_swarm_root.head, &g_actor_behavior_swarm_attack.head,
+	/* 0x74 */ &g_actor_behavior_swarm_hold_distance.head, (s_slot_handler *)&g_actor_behavior_swarm_claim_body, &g_actor_behavior_swarm_scatter.head, &g_actor_behavior_release_creature.head,
+	/* 0x78 */ &g_actor_behavior_group_assault.head, &g_actor_behavior_taunt.head, NULL, (s_slot_handler *)&g_actor_behavior_choose_weapon,
+	/* 0x7c */ &g_actor_behavior_vehicle_melee.head, NULL, &g_actor_behavior_formation.base.head, &g_actor_behavior_provoke_ally.base.head,
+	/* 0x80 */ &g_actor_behavior_impulse_reaction.head, &g_actor_behavior_path_recovery.head, &g_actor_behavior_deploy_weapon.head
 };
 
 #define ACTOR_BEHAVIOR_OWNER(actor_index) ((s_slot_owner_entry *)(g_actors->data + ((actor_index) & 0xffff) * sizeof(s_slot_owner_entry)))
@@ -469,7 +469,7 @@ void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *
 bool __stdcall actor_behavior_point_circuit_start(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_point_circuit_move(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot);
-short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot_choice_argument active);
+short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 
 /* Requests takeoff (0x2c) for the point circuit (type 0x6c) and resets the point counter and movement. */
 // @retail 0x1bcee0
@@ -526,10 +526,10 @@ short __stdcall actor_behavior_wait_evaluate(long actor_index, s_slot *slot, boo
 /* Chooses a child of the wait behavior by priority, stops the actor and has it aim at its target if it has
    one. */
 // @retail 0x1bd350
-short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot_choice_argument active)
+short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = actor_behavior_choose_prioritized(actor_index, level, active);
+	short result = actor_behavior_choose_prioritized(actor_index, level, candidate_slot);
 
 	actor_hold_position(actor_index);
 	if (actor->prop_ref_index != NONE)
@@ -673,19 +673,19 @@ bool __stdcall actor_behavior_point_circuit_move(long actor_index, s_slot *slot)
 }
 
 /* Sets the controls of vehicle boarding (type 0x50, handler in actor_behavior_vehicle_board.cpp):
-   the actor aims in the direction that look_point holds, when there is one. */
+   the actor aims in the stored aim direction, when there is one. */
 // @retail 0x1c0230
 void __stdcall actor_behavior_vehicle_board_control(long actor_index, s_slot *slot)
 {
 	s_vehicle_board_slot_state *state = (s_vehicle_board_slot_state *)slot;
 
-	if (state->has_look_point)
+	if (state->has_aim_direction)
 	{
 		s_actor_view *actor = actor_get(actor_index);
 
 		actor->aiming_mode = 4;
 		actor->aiming_direction_type = 4;
-		actor->aiming_target.point = state->look_point;
+		actor->aiming_target.point = state->aim_direction;
 	}
 }
 

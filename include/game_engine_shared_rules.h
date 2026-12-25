@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 
 /* A map has up to nine team designators, which mark the bases. present_teams has a bit for each designator of
    the map and assigned_teams for each that was given to a team; team_designators has these teams, or NONE.
@@ -67,7 +67,7 @@ static inline s_game_engine_globals *game_engine_multiplayer_state()
 }
 
 /* the rules of the current game type, or null outside a multiplayer match */
-static inline c_engine_peer *game_engine_get()
+static inline c_game_engine_interface *game_engine_get()
 {
 	return g_game_engine_table[game_engine_multiplayer_state()->engine_index];
 }
@@ -78,7 +78,7 @@ static inline bool game_engine_is_team_variant()
 
 	if (game_engine_get())
 	{
-		result = TEST_FIELD_BIT(g_current_game_options->variant_flags.bit0);
+		result = TEST_FIELD_BIT(g_game_globals->variant_flags.bit0);
 	}
 	return result;
 }

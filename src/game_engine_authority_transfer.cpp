@@ -4,7 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 #include "game_engine_shared_rules.h"
 #include "simulation_world_entities.h"
 #include "game_engine_authority_transfer.h"
@@ -95,7 +95,7 @@ static inline long simulation_entity_create(s_simulation_world_view *world, long
 static inline bool game_engine_round_in_progress(void)
 {
 	return game_engine_get() && game_engine_multiplayer_state()->round_state == 1 &&
-		(g_current_game_options->mode == 4 || game_engine_multiplayer_state()->requested_round_state == 1);
+		(g_game_globals->simulation_mode == 4 || game_engine_multiplayer_state()->requested_round_state == 1);
 }
 
 static inline bool engine_has_teams(void)
@@ -106,7 +106,7 @@ static inline bool engine_has_teams(void)
 	{
 		bool teams;
 
-		result = (g_current_game_options->variant_flags.bit0 & 1) != 0;
+		result = (g_game_globals->variant_flags.bit0 & 1) != 0;
 		teams = result;
 	}
 	return result;
@@ -165,10 +165,10 @@ void __stdcall game_engine_on_authority_change(void *engine)
 		}
 	}
 
-	if (game_engine_round_in_progress() && ((s_round_time_limit_view *)g_current_game_options)->time_limit)
+	if (game_engine_round_in_progress() && ((s_round_time_limit_view *)g_game_globals)->time_limit)
 	{
 		// In a timed round the clock counts down from the time limit.
-		long elapsed_seconds = ((s_round_time_limit_view *)g_current_game_options)->time_limit - game_engine_multiplayer_state()->round_time;
+		long elapsed_seconds = ((s_round_time_limit_view *)g_game_globals)->time_limit - game_engine_multiplayer_state()->round_time;
 
 		if (elapsed_seconds < 1)
 		{
@@ -202,8 +202,8 @@ void __stdcall game_engine_on_authority_change(void *engine)
 
 			for (team = 0; team < 8; team++)
 			{
-				if (engine_team_is_playing(team) && g_current_game_options->score_to_win &&
-					statborg_get_team_score(team) >= g_current_game_options->score_to_win)
+				if (engine_team_is_playing(team) && g_game_globals->score_to_win &&
+					statborg_get_team_score(team) >= g_game_globals->score_to_win)
 				{
 					game_engine_win_round(team, 0);
 				}
@@ -218,7 +218,7 @@ void __stdcall game_engine_on_authority_change(void *engine)
 			iterator.datum_index = NONE;
 			while (player_iterator_next((long *)&iterator))
 			{
-				long score_to_win = g_current_game_options->score_to_win;
+				long score_to_win = g_game_globals->score_to_win;
 
 				if (score_to_win)
 				{

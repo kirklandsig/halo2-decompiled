@@ -85,7 +85,7 @@ void simulation_aim_target_to_entity(s_object_relevance_source *source, s_aim_ta
 // @retail 0xa7d50
 void simulation_event_send_weapon_fire(long index, long group, long target, long node, point3f const *point)
 {
-    long mode = g_current_game_options->mode;
+    long mode = g_game_globals->simulation_mode;
     if (mode >= 4 && mode <= 5)
     {
         s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
@@ -185,7 +185,7 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
 void simulation_event_send_projectile_impact(long index, vector3f const *direction,
     s_collision_test_result const *collision, bool flag, real first_scale, real second_scale)
 {
-    long mode = g_current_game_options->mode;
+    long mode = g_game_globals->simulation_mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
         s_object_common_datum *object = EVENT_OBJECT(index);

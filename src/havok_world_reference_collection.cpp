@@ -6,7 +6,7 @@
 
 struct s_havok_object_pointer_array
 {
-	ELEMENTS_2D91D0_MEMBERS(void *)
+	HAVOK_GROWABLE_ARRAY_MEMBERS(void *)
 
 	s_havok_object_pointer_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
 
@@ -109,8 +109,8 @@ struct s_havok_world_reference_source
 {
 	long field_0;
 	long field_4;
-	s_havok_world_island_list first_members;
-	s_havok_world_island_list second_members;
+	s_havok_world_island_list active_islands;
+	s_havok_world_island_list inactive_islands;
 	long field_20;
 	long field_24;
 	long field_28;
@@ -138,11 +138,11 @@ static void __cdecl havok_world_collect_bodies(s_havok_world_reference_source co
 		out->data[0] = out->data[out->size];
 	}
 	s_havok_island_object_lists *const *member;
-	for (member = owner->first_members.data; member != owner->first_members.data + owner->first_members.size; member++)
+	for (member = owner->active_islands.data; member != owner->active_islands.data + owner->active_islands.size; member++)
 	{
 		out->havok_pointer_array_insert_range(out->size, &(*member)->entities);
 	}
-	for (member = owner->second_members.data; member != owner->second_members.data + owner->second_members.size; member++)
+	for (member = owner->inactive_islands.data; member != owner->inactive_islands.data + owner->inactive_islands.size; member++)
 	{
 		out->havok_pointer_array_insert_range(out->size, &(*member)->entities);
 	}
@@ -152,7 +152,7 @@ static void __cdecl havok_world_collect_bodies(s_havok_world_reference_source co
 // @retail 0x30cf70
 static void __cdecl havok_world_collect_noncontact_constraints(s_havok_object_pointer_array *out, s_havok_world_reference_source const *owner)
 {
-	for (s_havok_island_object_lists *const *first = owner->first_members.data; first != owner->first_members.data + owner->first_members.size; first++)
+	for (s_havok_island_object_lists *const *first = owner->active_islands.data; first != owner->active_islands.data + owner->active_islands.size; first++)
 	{
 		s_havok_island_constraint_list const *parts = &(*first)->parts;
 		long part_count = parts->size;
@@ -164,7 +164,7 @@ static void __cdecl havok_world_collect_noncontact_constraints(s_havok_object_po
 			}
 		}
 	}
-	for (s_havok_island_object_lists *const *second = owner->second_members.data; second != owner->second_members.data + owner->second_members.size; second++)
+	for (s_havok_island_object_lists *const *second = owner->inactive_islands.data; second != owner->inactive_islands.data + owner->inactive_islands.size; second++)
 	{
 		s_havok_island_constraint_list const *parts = &(*second)->parts;
 		long part_count = parts->size;
@@ -183,11 +183,11 @@ static void __cdecl havok_world_collect_noncontact_constraints(s_havok_object_po
 static void __cdecl havok_world_collect_actions(s_havok_world_reference_source const *owner, s_havok_object_pointer_array *out)
 {
 	s_havok_island_object_lists *const *member;
-	for (member = owner->first_members.data; member != owner->first_members.data + owner->first_members.size; member++)
+	for (member = owner->active_islands.data; member != owner->active_islands.data + owner->active_islands.size; member++)
 	{
 		out->havok_pointer_array_insert_range(out->size, &(*member)->actions);
 	}
-	for (member = owner->second_members.data; member != owner->second_members.data + owner->second_members.size; member++)
+	for (member = owner->inactive_islands.data; member != owner->inactive_islands.data + owner->inactive_islands.size; member++)
 	{
 		out->havok_pointer_array_insert_range(out->size, &(*member)->actions);
 	}

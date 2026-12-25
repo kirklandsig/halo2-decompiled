@@ -73,7 +73,7 @@ struct s_surface_definition
 	s_surface_link *links;
 };
 struct s_surface_object_flags { byte unknown0[0x10a]; word bit0 : 1, bit1 : 1, body_depleted : 1; };
-struct s_surface_object_header { short salt; byte flags, inactive; long unknown4; byte *object; };
+struct s_surface_object_header { short salt; byte flags, object_type; long unknown4; byte *object; };
 
 static inline s_surface_record *surface_record(long index)
 {
@@ -160,8 +160,7 @@ long __stdcall cloth_new(long tag_index, long object_index)
 	return result;
 }
 
-// Deletes the cloth of a dead object if its header is active and its last physics activity
-// was more than ten seconds ago.
+// Deletes cloth when its owner is a dead biped with no physics activity for over ten seconds.
 // @retail 0x117080
 void cloth_delete_if_owner_dead(long index)
 {
@@ -170,8 +169,8 @@ void cloth_delete_if_owner_dead(long index)
 	{
 		s_surface_object_header *header = surface_object_header(object_index);
 		s_object_common_datum *object = (s_object_common_datum *)header->object;
-		if (!header->inactive && TEST_FIELD_BIT(((s_surface_object_flags *)object)->body_depleted) &&
-			(real)(g_game_time_globals->game_time - object->last_active_time) * g_game_time_globals->rate > 10.0f)
+		if (!header->object_type && TEST_FIELD_BIT(((s_surface_object_flags *)object)->body_depleted) &&
+			(real)(g_game_time_globals->game_time - object->last_active_time) * g_game_time_globals->seconds_per_tick > 10.0f)
 			object_widget_delete(object_index, index);
 	}
 }
@@ -189,7 +188,7 @@ bool cloth_is_visible(long index)
 		object_index = *(long *)(surface_object_header(object_index)->object + 0x14);
 	}
 	s_surface_object_header *header = surface_object_header(root);
-	if (!header->inactive && g_render_view_storage.view_context.local_user != NONE && camera_get_view_type(g_render_view_storage.view_context.local_user) == 0)
+	if (!header->object_type && g_render_view_storage.view_context.local_user != NONE && camera_get_view_type(g_render_view_storage.view_context.local_user) == 0)
 	{
 		s_unit_record *object = (s_unit_record *)header->object;
 		if (player_get_index(g_render_view_storage.view_context.local_user) == object->controlling_player)

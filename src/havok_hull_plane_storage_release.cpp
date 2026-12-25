@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
 // The hull releases its copied planes in 16-byte units. A set high bit in the capacity means
 // the array does not own the storage.
-#ifndef HULL_ARRAY_309960_INLINE
-#define HULL_ARRAY_309960_INLINE
+#ifndef HAVOK_HULL_PLANE_STORAGE_RELEASE_INLINE
+#define HAVOK_HULL_PLANE_STORAGE_RELEASE_INLINE
 #include "allocated_hull_shape.h"
 #include "physics_allocator.h"
 

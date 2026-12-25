@@ -382,12 +382,12 @@ __forceinline void havok_sweep_cast_swap_bounds(unsigned long &a, unsigned long 
 // Reports initial overlaps, then checks all three axis bits at each leading face crossing
 // up to the collector's stopping fraction. A box can be reported again if its bits stay set.
 // @retail 0x2e4660
-void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *ray, c_havok_sweep_cast_collector *collector)
+void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_cast, c_havok_sweep_cast_collector *collector)
 {
 	s_havok_vector_terms lower_words;
 	unsigned long upper_words[4];
-	__m128 lower = _mm_sub_ps(ray->from, ray->extent);
-	__m128 upper = _mm_add_ps(ray->from, ray->extent);
+	__m128 lower = _mm_sub_ps(box_cast->from, box_cast->extent);
+	__m128 upper = _mm_add_ps(box_cast->from, box_cast->extent);
 	{
 		s_havok_quantized_corner words;
 		havok_sweep_quantize_corner(lower, lower_offset, scale, *(__m128 const *)g_havok_sweep_coordinate_floor, *(__m128 const *)g_havok_sweep_cast_ceiling, words);
@@ -409,7 +409,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *ray,
 	s_havok_sweep_endpoint *low_position[3];
 	s_havok_sweep_endpoint *high_position[3];
 	{
-		s_havok_sweep_axis const *const from = ray->axes ? ray->axes : axes;
+		s_havok_sweep_axis const *const from = box_cast->axes ? box_cast->axes : axes;
 		char *const bits = flags.data;
 		int bit = 1;
 		s_havok_sweep_axis const *axis = from;
@@ -493,7 +493,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *ray,
 	long high_toggle[3];
 	long low_toggle[3];
 	{
-		__m128 const delta = _mm_sub_ps(ray->to, ray->from);
+		__m128 const delta = _mm_sub_ps(box_cast->to, box_cast->from);
 		for (int i = 0; i < 3; i++)
 		{
 			float const scaled = delta.m128_f32[i] * scale.m128_f32[i];
@@ -516,7 +516,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *ray,
 				high_toggle[i] = 0;
 			}
 			float const start = (lower.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i];
-			float const finish = (ray->to.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i];
+			float const finish = (box_cast->to.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i];
 			if (magnitude < 1.192092896e-07f * start || magnitude < finish * 1.192092896e-07f)
 			{
 				inverse.terms[i] = 0.0f;

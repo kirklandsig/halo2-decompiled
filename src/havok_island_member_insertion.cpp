@@ -25,7 +25,7 @@ class c_havok_island_membership;
 struct s_havok_indexed_island_body
 {
 	char unknown0[0x3c];
-	c_havok_member_size_source *shape;
+	c_havok_member_size_source *motion;
 	char unknown40[0x44 - 0x40];
 	c_havok_island_membership *owner;
 	char unknown48[0x58 - 0x48];
@@ -64,10 +64,10 @@ struct s_havok_owned_island_action
 	c_havok_island_membership *owner;
 };
 
-ELEMENTS_2D91D0(s_havok_island_entity_array, s_havok_indexed_island_body *);
-ELEMENTS_2D91D0(s_havok_island_action_array, s_havok_owned_island_action *);
-ELEMENTS_2D91D0(s_havok_island_constraint_array, c_havok_owned_island_constraint *);
-ELEMENTS_2D91D0(s_havok_island_pair_array, s_havok_pending_island_pair);
+HAVOK_GROWABLE_ARRAY(s_havok_island_entity_array, s_havok_indexed_island_body *);
+HAVOK_GROWABLE_ARRAY(s_havok_island_action_array, s_havok_owned_island_action *);
+HAVOK_GROWABLE_ARRAY(s_havok_island_constraint_array, c_havok_owned_island_constraint *);
+HAVOK_GROWABLE_ARRAY(s_havok_island_pair_array, s_havok_pending_island_pair);
 
 class c_havok_island_membership
 {
@@ -105,7 +105,7 @@ void c_havok_island_membership::havok_island_add_entity(s_havok_indexed_island_b
 	member->owner = this;
 	shaped_members.append(member);
 	member->index = shaped_members.size - 1;
-	slot_4(member->shape->slot_5());
+	slot_4(member->motion->slot_5());
 }
 
 // The island holds a reference to the constraint and accounts for its solver requirements.

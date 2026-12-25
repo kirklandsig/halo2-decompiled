@@ -76,7 +76,7 @@ void s3tc_decode_dxt1_pixel(S3TCBlockRGB const *block, S3TC_COLOR *out, short x,
 
 // Expands the DXT3 alpha to eight bits by repeating its four bits.
 // @retail 0x224040
-void DecodeBlockRGBA_explicit__single_pixel(S3TCBlockRGBA_explicit const *block, S3TC_COLOR *out, short x, short y)
+void s3tc_decode_dxt3_pixel(S3TCBlockRGBA_explicit const *block, S3TC_COLOR *out, short x, short y)
 {
 	word alpha;
 
@@ -89,7 +89,7 @@ void DecodeBlockRGBA_explicit__single_pixel(S3TCBlockRGBA_explicit const *block,
 /* The DXT5 color comes from the DXT1 decoder. If the first alpha is no greater than the second,
    the last two entries in the eight-value palette give full transparency and full opacity. */
 // @retail 0x224080
-void DecodeBlockRGBA_interpolated__single_pixel(S3TCBlockRGBA_interpolated const *block, S3TC_COLOR *out, short x, short y)
+void s3tc_decode_dxt5_pixel(S3TCBlockRGBA_interpolated const *block, S3TC_COLOR *out, short x, short y)
 {
 	word alphas[8];
 	long bits;

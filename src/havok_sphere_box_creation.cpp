@@ -5,13 +5,13 @@
 #include "havok_sphere_box_creation.h"
 
 // @retail 0x2f1b20
-c_havok_sphere_box_agent *__cdecl havok_sphere_box_agent_create(long body_a, long body_b, long input, long value)
+c_havok_sphere_box_agent *__cdecl havok_sphere_box_agent_create(long body_a, long body_b, long input, long contact_manager)
 {
-	return new c_havok_sphere_box_agent(value);
+	return new c_havok_sphere_box_agent(contact_manager);
 }
 
 // @retail 0x2f1b50
-c_havok_box_sphere_agent *__cdecl havok_box_sphere_agent_create(long body_a, long body_b, long input, long value)
+c_havok_box_sphere_agent *__cdecl havok_box_sphere_agent_create(long body_a, long body_b, long input, long contact_manager)
 {
-	return new c_havok_box_sphere_agent(value);
+	return new c_havok_box_sphere_agent(contact_manager);
 }

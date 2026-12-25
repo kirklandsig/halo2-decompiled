@@ -127,7 +127,7 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_ind
     }
     *available_out = true;
     /* Keep the current point if the actor already covers or peeks (modes 6 and 7) here facing this way. */
-    if (actor->location.point.output_index == ((s_path_node_position *)target)->output_index)
+    if (actor->path_location.point.output_index == ((s_path_node_position *)target)->output_index)
     {
         s_slot_object_view *unit = object_get(actor->unit_index);
         short animation = *(short *)((byte *)unit + ((s_unit_record *)unit)->actions_offset + 0x36);
@@ -160,7 +160,7 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_ind
             real z = world.z - position.z;
             if (0.1f * 0.1f > z * z + y * y + x * x &&
                 (forward.j * direction.j + forward.i * direction.i) + forward.k * direction.k > 0.99f)
-                destination = actor->location.point;
+                destination = actor->path_location.point;
         }
     }
     if (actor_set_point_goal(actor_index, &destination, sector, NONE, false))

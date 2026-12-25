@@ -98,7 +98,7 @@ struct s_joint_search_exit_view
 
 void __stdcall actor_behavior_joint_search_leave(long actor_index, s_slot *slot, s_joint_search_exit_view *group);
 short __stdcall actor_behavior_joint_search_choose(long actor_index, short level, long a, long b);
-short __stdcall actor_behavior_joint_search_invite(long actor_index, long leader_index, long a, long b);
+short __stdcall actor_behavior_joint_search_invite(long actor_index, long joint_index, long a, long b);
 short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_retreat_pressure_trigger(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_retreat_shield_trigger(long actor_index, s_slot *slot);
@@ -383,7 +383,7 @@ static inline s_actor_view *actor_search_next_clump_member(long &next, long &cur
 
 // Returns the number of other clump members added as candidates for a search invitation.
 // @retail 0x1b4e70
-short __stdcall actor_behavior_joint_search_invite(long actor_index, long leader_index, long a, long b)
+short __stdcall actor_behavior_joint_search_invite(long actor_index, long joint_index, long a, long b)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long count = 0;
@@ -396,7 +396,7 @@ short __stdcall actor_behavior_joint_search_invite(long actor_index, long leader
 		long other_index;
 		while ((other = actor_search_next_clump_member(index, other_index)) != 0)
 		{
-			if (actor != other && joint_add_candidate(leader_index, other_index, 3, 1.0f))
+			if (actor != other && joint_add_candidate(joint_index, other_index, 3, 1.0f))
 				count++;
 		}
 	}
@@ -817,7 +817,7 @@ short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot 
             *(signed char *)((byte *)node + 0x27) >= 1 && node->distance > *(real *)(entry + 0x18) &&
             actor->grenade_attempt_ticks <= 0 &&
             (actor->last_throw_time == NONE ||
-             (g_game_time_globals->game_time - actor->last_throw_time) * g_game_time_globals->rate >= *(real *)(entry + 0x28)))
+             (g_game_time_globals->game_time - actor->last_throw_time) * g_game_time_globals->seconds_per_tick >= *(real *)(entry + 0x28)))
         {
             byte *character = (byte *)actor_get_character_retreat_settings(actor_index);
             if (random_draw_fraction(&g_random_seeds->deterministic_seed) < *(real *)(character + 0x40) && actor->clump_index != NONE)

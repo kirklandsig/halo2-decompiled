@@ -48,14 +48,14 @@ __forceinline void *havok_sweep_allocate_query_bits(long size)
 
 enum
 {
-	SEARCH_REPORT_PAIRS_2E1090,
-	SEARCH_COLLECT_BOXES_2E1090
+	HAVOK_SWEEP_REPORT_PAIRS,
+	HAVOK_SWEEP_COLLECT_BOXES
 };
 
 // Checks the marked boxes on y and z and skips grid cells. Each match adds either an owner pair
 // to pairs or the address of the box to found.
 __forceinline void havok_sweep_collect_overlaps(c_havok_axis_sweep *sweep, long *first_owner, long *bits, s_havok_sweep_box const &range,
-	s_havok_pairs *pairs, s_havok_long_array *found, int mode)
+	s_havok_sweep_pair_array *pairs, s_havok_long_array *found, int mode)
 {
 	s_havok_sweep_overlap_pair pair;
 	pair.first = first_owner;
@@ -74,14 +74,14 @@ __forceinline void havok_sweep_collect_overlaps(c_havok_axis_sweep *sweep, long 
 		{
 			if (found_bits & 0xf)
 			{
-#define SEARCH_TEST_2E1090(k) \
+#define HAVOK_SWEEP_TEST(k) \
 				if (found_bits & (1 << k)) \
 				{ \
 					unsigned long apart; \
 					havok_sweep_has_yz_gap(other[k], range, apart); \
 					if (!apart && (other[k].owner & 1) == 0) \
 					{ \
-						if (mode == SEARCH_REPORT_PAIRS_2E1090) \
+						if (mode == HAVOK_SWEEP_REPORT_PAIRS) \
 						{ \
 							pair.second = other[k].owner; \
 							pairs->append(pair); \
@@ -93,11 +93,11 @@ __forceinline void havok_sweep_collect_overlaps(c_havok_axis_sweep *sweep, long 
 						} \
 					} \
 				}
-				SEARCH_TEST_2E1090(0)
-				SEARCH_TEST_2E1090(1)
-				SEARCH_TEST_2E1090(2)
-				SEARCH_TEST_2E1090(3)
-#undef SEARCH_TEST_2E1090
+				HAVOK_SWEEP_TEST(0)
+				HAVOK_SWEEP_TEST(1)
+				HAVOK_SWEEP_TEST(2)
+				HAVOK_SWEEP_TEST(3)
+#undef HAVOK_SWEEP_TEST
 			}
 			other += 4;
 			found_bits >>= 4;
@@ -107,7 +107,7 @@ __forceinline void havok_sweep_collect_overlaps(c_havok_axis_sweep *sweep, long 
 
 // Finds boxes overlapping the query bounds. The mode selects owner pairs or box addresses.
 __forceinline void havok_sweep_find_overlap_pairs(c_havok_axis_sweep *sweep, s_havok_sweep_bounds const &bounds, long *first_owner,
-	s_havok_pairs *pairs, s_havok_long_array *found, int mode)
+	s_havok_sweep_pair_array *pairs, s_havok_long_array *found, int mode)
 {
 	int const count = sweep->elements.size;
 	int const words = (count >> 5) + 4;

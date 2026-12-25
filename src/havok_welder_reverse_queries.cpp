@@ -13,7 +13,6 @@
 // @retail 0x2f9950
 void __cdecl havok_welder_reverse_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, long value)
 {
-	/* The original uses the point collector table at 0x412970. */
 	c_havok_flip_point_collector collector((c_havok_collision_point_collector *)value);
 	s_havok_child_query_body child(a, a->placement, (s_havok_child_shape_wrapper const *)a->shape);
 	havok_tree_query_closest_points(b, &child, input, &collector);

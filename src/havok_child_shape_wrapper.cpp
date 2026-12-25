@@ -1,6 +1,5 @@
 // @flags /O2 /Gr
-// Havok (third-party physics library): the destructor and the bounding box of the shape that wraps one other
-// shape, its child. havok_child_wrapper_rays.cpp has its ray queries.
+// The wrapper keeps a reference to its child and uses the child's bounds.
 #include "base_definitions.h"
 #include "havok_bsp_surface_keys.h"
 #include "havok_reference.h"

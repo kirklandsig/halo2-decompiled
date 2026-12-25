@@ -11,7 +11,7 @@ struct s_havok_sweep_endpoint
 
 struct s_havok_sweep_axis
 {
-	ELEMENTS_2D91D0_MEMBERS(s_havok_sweep_endpoint)
+	HAVOK_GROWABLE_ARRAY_MEMBERS(s_havok_sweep_endpoint)
 
 	void havok_sweep_axis_insert_interval(long unused, long id, unsigned short low, unsigned short high,
 		unsigned short *first_slot, unsigned short *second_slot);

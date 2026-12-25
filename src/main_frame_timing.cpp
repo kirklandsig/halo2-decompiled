@@ -3,7 +3,7 @@
    It also keeps a millisecond clock that continues across wraps of the system tick count. */
 
 #include "counters_storage.h"
-#include "device_setup_storage.h"
+#include "render_device_settings.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "link_connection.h"
@@ -121,11 +121,11 @@ bool main_time_is_synced_to_vblank(void)
 	}
 	else
 	{
-		if (!g_current_game_options)
+		if (!g_game_globals)
 		{
 			return false;
 		}
-		short game_running = g_current_game_options->is_running;
+		short game_running = g_game_globals->is_running;
 		if (!game_running)
 		{
 			return false;
@@ -158,7 +158,7 @@ real main_time_advance_frame(void)
 	long rate;
 	real elapsed;
 
-	if (g_current_game_options && g_current_game_options->is_running)
+	if (g_game_globals && g_game_globals->is_running)
 		game_time = g_game_time_globals->game_time;
 	else
 		game_time = 0;
@@ -167,7 +167,7 @@ real main_time_advance_frame(void)
 	{
 		g_frame_timing.requested_interval = g_runtime_device_configuration.interval;
 		// Gameplay, the main menu and the Press Start screen all require at least two blanks.
-		if (g_current_game_options->is_running && (g_current_game_options->state != 3 || window_manager_main_menu_focused()))
+		if (g_game_globals->is_running && (g_game_globals->game_type != 3 || window_manager_main_menu_focused()))
 			g_frame_timing.requested_interval = g_frame_timing.requested_interval > 2 ? g_frame_timing.requested_interval : 2;
 		g_frame_timing.frame_interval = g_frame_timing.requested_interval;
 		next = target + g_frame_timing.frame_interval;

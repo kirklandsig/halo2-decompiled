@@ -30,7 +30,7 @@ public:
 	{
 		((c_havok_sphere_box_closest_view *)this)->havok_sphere_box_agent_closest(a, b, input, collector);
 	}
-	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
+	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
 	{
 		((c_havok_sphere_box_update *)this)->havok_sphere_box_agent_update(a, b, input, collector);
 	}
@@ -41,7 +41,7 @@ protected:
 	{
 		c_havok_sphere_box_agent::get_closest_points(a, b, input, collector);
 	}
-	void havok_sphere_box_agent_update(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
+	void havok_sphere_box_agent_update(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
 	{
 		c_havok_sphere_box_agent::process_contacts(a, b, input, collector);
 	}
@@ -58,7 +58,7 @@ public:
 		((c_havok_sphere_box_overlap *)this)->havok_box_sphere_agent_penetrations((s_havok_sphere_box_body const *)a, (s_havok_sphere_box_body const *)b, input, (long)collector);
 	}
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
-	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
+	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector);
 };
 
 #endif

@@ -8,46 +8,46 @@
 // @retail 0x318010
 void __cdecl havok_world_notify_action_inserted(s_havok_event_listener_groups *world, void *event)
 {
-	LISTENER_WORLD_315D20_SEND(world->action_listeners, slot2, event)
+	HAVOK_NOTIFY_EVENT_LISTENERS(world->action_listeners, slot2, event)
 }
 
 // The world holds a reference to the entity by the time insertion listeners run.
 // @retail 0x318080
 void __cdecl havok_world_notify_entity_inserted(s_havok_event_listener_groups *world, void *event)
 {
-	LISTENER_WORLD_315D20_SEND(world->entity_listeners, slot3, event)
+	HAVOK_NOTIFY_EVENT_LISTENERS(world->entity_listeners, slot3, event)
 }
 
 // World listeners run before the entity's own listeners, constraints and actions.
 // @retail 0x3180f0
 void __cdecl havok_world_notify_entity_removed(s_havok_event_listener_groups *world, void *event)
 {
-	LISTENER_WORLD_315D20_SEND(world->entity_listeners, slot2, event)
+	HAVOK_NOTIFY_EVENT_LISTENERS(world->entity_listeners, slot2, event)
 }
 
 // The world dispatches changes to overlap pairs before either volume event.
 // @retail 0x318160
 void __cdecl havok_world_notify_volume_inserted(s_havok_event_listener_groups *world, void *event)
 {
-	LISTENER_WORLD_315D20_SEND(world->volume_listeners, slot2, event)
+	HAVOK_NOTIFY_EVENT_LISTENERS(world->volume_listeners, slot2, event)
 }
 
 // The volume still points to its world during the removal callbacks.
 // @retail 0x3181d0
 void __cdecl havok_world_notify_volume_removed(s_havok_event_listener_groups *world, void *event)
 {
-	LISTENER_WORLD_315D20_SEND(world->volume_listeners, slot1, event)
+	HAVOK_NOTIFY_EVENT_LISTENERS(world->volume_listeners, slot1, event)
 }
 
 // Both constraint events run while the constraint belongs to its island.
 // @retail 0x318240
 void __cdecl havok_world_notify_constraint_inserted(s_havok_event_listener_groups *world, void *event)
 {
-	LISTENER_WORLD_315D20_SEND(world->constraint_or_contact_listeners, slot2, event)
+	HAVOK_NOTIFY_EVENT_LISTENERS(world->constraint_or_contact_listeners, slot2, event)
 }
 
 // @retail 0x3182b0
 void __cdecl havok_world_notify_constraint_removed(s_havok_event_listener_groups *world, void *event)
 {
-	LISTENER_WORLD_315D20_SEND(world->constraint_or_contact_listeners, slot3, event)
+	HAVOK_NOTIFY_EVENT_LISTENERS(world->constraint_or_contact_listeners, slot3, event)
 }

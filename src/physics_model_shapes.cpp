@@ -87,9 +87,9 @@ c_physics_model_shape_tree::~c_physics_model_shape_tree()
 	__assume(0);
 }
 
-struct c_shape_adapter_a : c_shape_library_base_a {};
+struct c_havok_tree_shape_adapter : c_havok_tree_shape {};
 
-// @retail 0x1eb3b0 deleting c_shape_library_base_a
+// @retail 0x1eb3b0 deleting c_havok_tree_shape
 // @retail 0x1eb3e0 deleting c_physics_shape_list
 
 // @retail 0x1eb320 deleting c_shape_reference
@@ -108,7 +108,7 @@ float c_shape_reference::reach(__m128 const &direction) const
 	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);
 }
 
-float c_shape_library_base_a::reach(__m128 const &direction) const
+float c_havok_tree_shape::reach(__m128 const &direction) const
 {
 	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);
 }
@@ -120,17 +120,17 @@ struct c_surface_query_library
 	void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys);
 };
 
-void c_shape_library_base_a::query_sphere(const __m128 *sphere, s_surface_key_array *keys)
+void c_havok_tree_shape::query_sphere(const __m128 *sphere, s_surface_key_array *keys)
 {
 	((c_surface_query_library *)this)->query_sphere(sphere, keys);
 }
 
-void c_shape_library_base_a::query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys)
+void c_havok_tree_shape::query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys)
 {
 	((c_surface_query_library *)this)->query_box(matrix, extent, tolerance, keys);
 }
 
-void c_shape_library_base_a::query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys)
+void c_havok_tree_shape::query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys)
 {
 	((c_surface_query_library *)this)->query_bounds(bounds, keys);
 }
@@ -164,13 +164,11 @@ struct s_contact_body
  hkEntity *entity;
 };
 
-// Tells the component of the first body that the second has left one of its phantom shapes. The listener's
-// kind is an index into the physics model's materials (+0x44), whose entry gives the phantom's rule; what
-// is called shape_index here is the first body's index among the component's rigid bodies.
+// The listener identifies the material whose phantom the second body left.
 // @retail 0x1eb2a0
 void c_shape_contact_listener::removed(s_contact_body const *a, s_contact_body const *b)
 {
- long contact_kind = kind;
+ long phantom_material_index = material_index;
  hkEntity *first = a->kind == 1 ? a->entity : NULL;
  hkEntity *second = b->kind == 1 ? b->entity : NULL;
  if (first && second)
@@ -178,9 +176,9 @@ void c_shape_contact_listener::removed(s_contact_body const *a, s_contact_body c
   long component_index = havok_entity_component_index_get(first);
   if (component_index != NONE)
   {
-   long shape_index = havok_entity_property_2002_get(first);
+   long rigid_body_index = havok_entity_rigid_body_index_get(first);
    havok_component_remove_phantom_overlap(second, havok_component_get(component_index), component_index,
-    shape_index, contact_kind);
+    rigid_body_index, phantom_material_index);
   }
  }
 }
@@ -264,7 +262,7 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 // @retail 0x1eb220
 void c_shape_contact_listener::added(s_contact_body const *a, s_contact_body const *b, void *contact)
 {
- long contact_kind = kind;
+ long phantom_material_index = material_index;
  hkEntity *first = a->kind == 1 ? a->entity : NULL;
  hkEntity *second = b->kind == 1 ? b->entity : NULL;
  if (first && second)
@@ -272,8 +270,8 @@ void c_shape_contact_listener::added(s_contact_body const *a, s_contact_body con
   long component_index = havok_entity_component_index_get(first);
   if (component_index != NONE)
   {
-   long shape_index = havok_entity_property_2002_get(first);
-   havok_component_add_phantom_overlap(component_index, havok_component_get(component_index), second, shape_index, contact_kind);
+   long rigid_body_index = havok_entity_rigid_body_index_get(first);
+   havok_component_add_phantom_overlap(component_index, havok_component_get(component_index), second, rigid_body_index, phantom_material_index);
   }
  }
 }
@@ -300,16 +298,16 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 	// each occupy a single shape in their tag element.
 	for (long i = 0; i < *(long *)(definition + 0x48); i++)
 	{
-		s_pair_element *pair = (s_pair_element *)(*(byte **)(definition + 0x4c) + i * 0x80);
+		s_physics_transformed_sphere *pair = (s_physics_transformed_sphere *)(*(byte **)(definition + 0x4c) + i * 0x80);
 		if (restore)
 		{
-			new (&pair->a) c_part_a;
-			new (&pair->b) c_part_b;
+			new (&pair->a) c_physics_sphere_shape;
+			new (&pair->b) c_physics_transform_shape;
 		}
 		else
 		{
-			new (&pair->a) c_part_a(pair);
-			new (&pair->b) c_part_b(&pair->a);
+			new (&pair->a) c_physics_sphere_shape(pair);
+			new (&pair->b) c_physics_transform_shape(&pair->a);
 		}
 	}
 	for (long i = 0; i < *(long *)(definition + 0x50); i++)
@@ -322,11 +320,11 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 	}
 	for (long i = 0; i < *(long *)(definition + 0x58); i++)
 	{
-		s_single_element *single = (s_single_element *)(*(byte **)(definition + 0x5c) + i * 0x50);
+		s_physics_capsule_element *single = (s_physics_capsule_element *)(*(byte **)(definition + 0x5c) + i * 0x50);
 		if (restore)
-			new (&single->c) c_part_c;
+			new (&single->c) c_physics_capsule_shape;
 		else
-			new (&single->c) c_part_c(single);
+			new (&single->c) c_physics_capsule_shape(single);
 	}
 	for (long i = 0; i < *(long *)(definition + 0x60); i++)
 	{
@@ -334,13 +332,13 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 		if (restore)
 		{
 			new (entry + 0x20) c_physics_model_box;
-			new (entry + 0x40) c_part_b;
+			new (entry + 0x40) c_physics_transform_shape;
 		}
 		else
 		{
 			c_physics_model_box *shape = (c_physics_model_box *)(entry + 0x20);
 			new (shape) c_physics_model_box(entry);
-			new (entry + 0x40) c_part_b((c_part *)shape);
+			new (entry + 0x40) c_physics_transform_shape((c_part *)shape);
 		}
 	}
 	for (long i = 0; i < *(long *)(definition + 0x68); i++)
@@ -420,10 +418,10 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 		else
 		{
 			s_physics_model_shape_key key = *(s_physics_model_shape_key *)(entry + 0xc);
-			long kind = listener->kind;
+			long material_index = listener->material_index;
 			new (entry) c_shape_pair((c_havok_reference_counted *)physics_model_resolve_shape_key(key.type, table, key.index),
 				(c_havok_reference_counted *)listener);
-			new (listener) c_shape_contact_listener(kind);
+			new (listener) c_shape_contact_listener(material_index);
 		}
 	}
 }

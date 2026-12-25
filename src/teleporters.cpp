@@ -121,7 +121,7 @@ void teleporter_mark_players_near_entrance(s_teleporter *teleporter)
 	}
 }
 
-struct s_shapes;
+struct s_collision_shape_collection;
 
 /* Tells whether something stands in the exit where the player's unit would appear. If it is the unit of a
    player, that player is flagged as blocking the teleporter, and the flag is sent to the clients. */
@@ -140,12 +140,12 @@ bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 	point3f origin = destination;
 	origin.z += extent;
 	byte shapes_storage[0xb808];
-	if (collision_gather_shapes_in_sphere(0x500038, &origin, extent, height, radius, player->unit_index, NONE, (s_shapes *)shapes_storage))
+	if (collision_gather_shapes_in_sphere(0x500038, &origin, extent, height, radius, player->unit_index, NONE, (s_collision_shape_collection *)shapes_storage))
 	{
 	point3f point = destination;
 	point.z += radius;
 	s_teleporter_exit_shape shape;
-	if (collision_find_deepest_penetration((s_shapes *)shapes_storage, &point, (s_shape_result *)&shape))
+	if (collision_find_deepest_penetration((s_collision_shape_collection *)shapes_storage, &point, (s_shape_result *)&shape))
 	{
 	long object_index = shape.object_index;
 	if (object_index != NONE)

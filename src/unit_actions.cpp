@@ -2384,7 +2384,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 				}
 				else if (!unit_can_ready_weapon(unit_index, NONE, weapon_index))
 				{
-					if (weapon_cannot_be_put_away(weapon_index) && !(g_current_game_options->state == 2 && game_engine_carrier_can_use_vehicles()))
+					if (weapon_cannot_be_put_away(weapon_index) && !(g_game_globals->game_type == 2 && game_engine_carrier_can_use_vehicles()))
 					{
 						s_unit_request drop;
 
@@ -2498,7 +2498,7 @@ bool __stdcall unit_action_vehicle_entry_update(long unit_index, long type)
 	s_unit_action_header *header = UNIT_ACTION_HEADER_GET(unit_index);
 	s_unit_action_unit *unit = header->unit;
 
-	if (((1 << header->type) & 1) && 0.2f > (real)*((char *)unit + 0x258) * g_game_time_globals->rate)
+	if (((1 << header->type) & 1) && 0.2f > (real)*((char *)unit + 0x258) * g_game_time_globals->seconds_per_tick)
 	{
 		biped_apply_vehicle_seat_impulse(unit_index, 1);
 		(*((char *)unit + 0x258))++;
@@ -2739,7 +2739,7 @@ bool __stdcall unit_action_vehicle_exit_update(long unit_index, long type)
 	unit_animation_get_current_names(unit_index, &mode_name, &action_name);
 	if (action_name != 0x400004a)
 		unit_action_start_dismount(unit_index);
-	if (((1 << UNIT_ACTION_HEADER_GET(unit_index)->type) & 1) && 0.2f > (real)*((char *)unit + 0x258) * g_game_time_globals->rate)
+	if (((1 << UNIT_ACTION_HEADER_GET(unit_index)->type) & 1) && 0.2f > (real)*((char *)unit + 0x258) * g_game_time_globals->seconds_per_tick)
 	{
 		biped_apply_vehicle_seat_impulse(unit_index, 0);
 		(*((char *)unit + 0x258))++;
@@ -2907,7 +2907,7 @@ bool __stdcall unit_action_vehicle_board_update(long unit_index, long type)
 	s_unit_action_header *header = UNIT_ACTION_HEADER_GET(unit_index);
 	s_unit_action_unit *unit = header->unit;
 
-	if (((1 << header->type) & 1) && 0.2f > (real)*((char *)unit + 0x258) * g_game_time_globals->rate)
+	if (((1 << header->type) & 1) && 0.2f > (real)*((char *)unit + 0x258) * g_game_time_globals->seconds_per_tick)
 	{
 		biped_apply_vehicle_seat_impulse(unit_index, 1);
 		(*((char *)unit + 0x258))++;

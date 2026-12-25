@@ -16,7 +16,7 @@ s_havok_shape_collection_descriptor g_havok_shape_collection_type = {
 };
 
 // @retail 0x2fbb30
-void *c_havok_shape_collection_base::v3()
+void *c_havok_shape_collection_base::get_type_descriptor()
 {
     return &g_havok_shape_collection_type;
 }

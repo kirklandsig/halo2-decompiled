@@ -33,7 +33,7 @@ void new_hud_flash_warning_icon(long user_index, long icon_index, long flash_cou
         if (other_index != icon_index && other_pulse->delay)
         {
             long other_ticks = other_pulse->delay;
-            if ((real)other_ticks * g_game_time_globals->rate < 0.25f)
+            if ((real)other_ticks * g_game_time_globals->seconds_per_tick < 0.25f)
                 flash_ticks += other_ticks;
             else
                 flash_ticks = other_ticks;

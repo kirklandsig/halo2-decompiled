@@ -94,7 +94,7 @@ void ai_globals_clear(void)
 // @retail 0x1c80f0
 void ai_player_add(long player_index)
 {
-	if (g_current_game_options->state == 1)
+	if (g_game_globals->game_type == 1)
 	{
 		bool added = false;
 		long i;
@@ -376,7 +376,7 @@ real ai_probability_per_tick(real fraction)
 	{
 		fraction = 1.0f;
 	}
-	return 1.0f - (real)pow(1.0f - fraction, g_game_time_globals->rate);
+	return 1.0f - (real)pow(1.0f - fraction, g_game_time_globals->seconds_per_tick);
 }
 
 // Returns the controlling parent if it is a vehicle, otherwise the original object.
@@ -867,7 +867,7 @@ struct s_ai_prop_target
 	long object_index;
 	byte unknown0c[0x23 - 0xc];
 	bool is_hostile;
-	byte is_allied;
+	byte has_been_friendly;
 	bool is_player_controlled;
 	byte unknown26[0xc4 - 0x26];
 };
@@ -1122,7 +1122,7 @@ PRIVATE inline void ai_pool_reset(s_record_pool *pool)
 // @retail 0x1c79e0
 void ai_reset_map_state(void)
 {
-	if (g_current_game_options->state == 2)
+	if (g_game_globals->game_type == 2)
 		g_ai_shared_state->active = false;
 	else
 	{
@@ -1303,9 +1303,9 @@ long __stdcall actor_create(long definition_index)
 			actor->awaiting_squad_flag = 0;
 			actor->awake_flag = 0;
 			actor->cleanup_flag = 0;
-			actor->unknown4c = g_game_time_globals->game_time;
-			actor->unknown42 = 0;
-			actor->unknown46 = 0;
+			actor->creation_time = g_game_time_globals->game_time;
+			actor->path_update_ticks = 0;
+			actor->tracking_update_ticks = 0;
 			actor->first_prop_ref_index = NONE;
 			for (long i = 0; i < 16; ++i)
 				((short *)((s_actor_view *)actor)->tracked_prop_indices)[i] = NONE;
@@ -1334,7 +1334,7 @@ long __stdcall actor_create(long definition_index)
 			actor->share_sightings_flag = 0;
 			actor->flying = (bool)((definition->flags >> 1) & 1);
 			actor->reached_firing_position_flag = 0;
-			actor->perception_suppressed_flag = 0;
+			actor->blind_flag = 0;
 			actor->is_retreat_blocked = 0;
 			actor->deployable_weapon_flag = 0;
 			actor->close_approach_flag = 0;
@@ -1373,11 +1373,11 @@ long __stdcall actor_create(long definition_index)
 			}
 			while (memory_index < 4);
 			actor->first_command_script_index = NONE;
-			actor->command_script_index = NONE;
-			actor->location.sector_index = NONE;
+			actor->active_command_script_index = NONE;
+			actor->path_location.sector_index = NONE;
 			actor->vehicle_index = NONE;
 			actor->weapon_holder_index = NONE;
-			actor->unknown2e0 = 0;
+			actor->has_cached_player_weight = 0;
 			actor->is_driver = 0;
 			actor->is_gunner = 0;
 			actor->is_passenger = 0;
@@ -1418,8 +1418,8 @@ long __stdcall actor_create(long definition_index)
 			actor->firing_pattern_blend_fraction = 1.0f;
 			actor->is_weapon_lowered = 0;
 			actor->override_ticks = 0;
-			actor->unknown6c0 = 0;
-			actor->unknown6c4 = NONE;
+			actor->can_play_idle_animation = 0;
+			actor->idle_animation_timer = NONE;
 			actor->aiming_direction = *g_real_math_forward3d;
 			actor->reference_facing = *g_real_math_forward3d;
 			actor->looking_direction = *g_real_math_forward3d;
@@ -1435,11 +1435,11 @@ long __stdcall actor_create(long definition_index)
 			actor->stuck_reference_position = *g_real_math_origin3d;
 			actor->unknown7f8 = NONE;
 			actor->isolated_search_count = 0;
-			actor->flag604 = 0;
+			actor->turning_in_place_flag = 0;
 			actor->prop_ref_index = NONE;
 			actor->target_marker = 0;
 			actor->target_marker_flag = 0;
-			actor->unknown350 = NONE;
+			actor->low_threat_ticks = NONE;
 			actor->threat_prop_ref_index = NONE;
 			actor->sight_blocker_index = NONE;
 			actor->reduce_target_bonus_flag = 0;
@@ -1542,7 +1542,7 @@ void ai_refresh_prop_teams(void)
             s_prop_view_fields *view = prop_node_view(node);
             *(short *)((byte *)target + 0x20) = object->team;
             target->is_hostile = game_is_team_hostile(actor->team, *(short *)((byte *)target + 0x20));
-            target->is_allied = game_has_team_alliance(actor->team, *(short *)((byte *)target + 0x20));
+            target->has_been_friendly = game_has_team_alliance(actor->team, *(short *)((byte *)target + 0x20));
             if (view)
                 view->target_score = actor_score_target(iterator.actor_index, prop_iterator.index);
         }

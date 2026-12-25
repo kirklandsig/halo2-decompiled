@@ -35,7 +35,6 @@ public:
 // @retail 0x2eb290
 void __cdecl havok_tree_query_closest_points_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, long value)
 {
-	/* The wrapper's virtual table is at 0x412970 in the original. */
 	c_havok_flip_point_collector collector((c_havok_collision_point_collector *)value);
 	havok_tree_query_closest_points(b, a, input, &collector);
 }

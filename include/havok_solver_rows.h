@@ -40,13 +40,13 @@ struct s_havok_angular_friction_input
 {
 	__m128 const *axes;
 	s_havok_friction_axis_result const *values;
-	float velocity;
+	float friction_limit;
 	long count;
 };
 struct s_havok_linear_friction_input
 {
 	__m128 point, axis;
-	float velocity;
+	float friction_limit;
 	float const *result;
 };
 struct s_havok_linear_axis_input { __m128 point_a, point_b, axis; };

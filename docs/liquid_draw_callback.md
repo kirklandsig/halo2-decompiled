@@ -97,7 +97,7 @@ bytes at `+0x24` of the record. The function reads:
 | `+0x28` | `first` | The arc direction: end = position + `first` × length. Also a frame axis, and the input of the second alpha function |
 | `+0x34` | `second` | A frame axis, when the element's flag bit 0 is set |
 
-**The liquid definition** is `s_liquid_definition_ab`
+**The liquid definition** is `s_liquid_definition`
 (`src/liquids.cpp:161`). It is the tag data of `b`, reached through
 `g_tag_instances` (16-byte entries, data pointer at `+8`).
 
@@ -109,7 +109,7 @@ bytes at `+0x24` of the record. The function reads:
 | `+0x68` | `count` | The number of elements |
 | `+0x6c` | `elements` | The array of 0xec-byte elements |
 
-**An element** is `s_liquid_element_ab` (0xec bytes,
+**An element** is `s_liquid_element` (0xec bytes,
 `src/liquids.cpp:156`). The same bytes are read as
 `s_random_draw_definition` and `s_noise_draw_definition`
 (`src/liquid_draw.cpp`). Names marked * are descriptive.

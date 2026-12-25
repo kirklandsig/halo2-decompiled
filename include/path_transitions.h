@@ -47,20 +47,18 @@ short __fastcall path_collect_leap_markers(
 short __fastcall path_collect_climb_markers(
 	long object_index, s_object_marker *markers, short capacity, word flags);
 
-/* Picks the upright leap marker of an object whose start is nearest to the actor and copies it to path,
-   which is an s_object_marker. point, if given, gets the point of its span nearest to the actor;
-   distance is the margin to keep from the span's ends. */
+/* Copies the nearest upright leap marker and optionally returns the projection with an end margin. */
 bool __fastcall path_choose_leap_marker(
-	long actor_index, long object_index, real distance, void *path, point3f *point);
+	long actor_index, long object_index, real margin, void *marker_out, point3f *point);
 
 /* Picks the upright climb marker of an object whose span is nearest to the actor. The parameters mean the
    same as those of path_choose_leap_marker, and out gets the marker. */
 bool __fastcall path_choose_climb_marker(
-	long actor_index, long object_index, real distance, s_object_marker *out, point3f *point);
+	long actor_index, long object_index, real margin, s_object_marker *out, point3f *point);
 
 /* Picks the upright vault marker with the lowest weighted distance from the actor to its projection. */
 bool __fastcall path_choose_vault_marker(
-	long actor_index, long object_index, real distance, s_object_marker *out, point3f *point);
+	long actor_index, long object_index, real margin, s_object_marker *out, point3f *point);
 
 /* The world transform a unit has at the start of an animation that is placed at a position and facing.
    False when the unit has no such animation. */

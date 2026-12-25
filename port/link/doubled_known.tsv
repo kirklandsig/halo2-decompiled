@@ -12,7 +12,7 @@
 ?g_loaded_level_section@@3PAUs_structure_bsp_tag@@A	game	as g_render_globals_definition
 ?g_scenario@@3PAUs_scenario_globals@@A	game	as g_render_globals_definition
 ?g_tag_instances@@3PAUs_tag_instance@@A	game	as g_render_globals_definition
-?g_current_game_options@@3PAUs_game_options_view@@A	game	a pointer the port reads (port/window/window_room.c): its own is null, for a program without the game
+?g_game_globals@@3PAUs_game_globals@@A	game	a pointer the port reads (port/window/window_room.c): its own is null, for a program without the game
 ?g_game_time_globals@@3PAUs_game_time_globals@@A	game	a pointer the port reads (port/runtime/gamepad_script.c): its own is null, for a program without the game
 ?g_window_manager@@3Vc_window_manager@@A	game	the game's screens (port/runtime/gamepad_script.c): the port's is the first 1,608 bytes of it, zero, for a program without the game
 ?session_party_player_count@@YIJXZ	game	counts the players in the session (port/runtime/gamepad_script.c): the port's answers 0, for a program without the game

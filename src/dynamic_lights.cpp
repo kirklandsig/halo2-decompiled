@@ -66,9 +66,9 @@ real light_fade_by_camera_distance(point3f const *point, long index, real range,
 	real y = point->y - g_render_view_storage.camera.position.y;
 	real z = point->z - g_render_view_storage.camera.position.z;
 	radius = (real)sqrt((z * z + x * x) + y * y) - radius - table[index];
-#define LIGHT_FADE_AB (radius / (range > 0.1f ? range : 0.1f))
-	return 1.0f - (LIGHT_FADE_AB < 0.0f ? 0.0f : LIGHT_FADE_AB > 1.0f ? 1.0f : LIGHT_FADE_AB);
-#undef LIGHT_FADE_AB
+#define LIGHT_FADE_RATIO (radius / (range > 0.1f ? range : 0.1f))
+	return 1.0f - (LIGHT_FADE_RATIO < 0.0f ? 0.0f : LIGHT_FADE_RATIO > 1.0f ? 1.0f : LIGHT_FADE_RATIO);
+#undef LIGHT_FADE_RATIO
 }
 
 struct s_light_globals
@@ -223,7 +223,7 @@ void light_shape_from_placement(s_light_placement const *placement, s_light_defi
 real light_switch_get_fraction()
 {
 	s_light_globals *globals = g_light_globals;
-	real time = (g_game_time_globals->game_time - globals->switch_start_time) * g_game_time_globals->rate;
+	real time = (g_game_time_globals->game_time - globals->switch_start_time) * g_game_time_globals->seconds_per_tick;
 	if (!(1.0f > time))
 		time = 1.0f;
 	real result = curve_evaluate_transition(time, 5);
@@ -449,9 +449,9 @@ void light_animation_apply(s_light_animation const *animation, long seed, real r
 {
     real time;
     if (animation->flags & 1)
-        time = g_game_time_globals->game_time * g_game_time_globals->rate;
+        time = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
     else
-        time = (((seed * 0x1387) & 0x7fffffff) % (60 * g_game_time_globals->ticks_per_second) + g_game_time_globals->game_time) * g_game_time_globals->rate;
+        time = (((seed * 0x1387) & 0x7fffffff) % (60 * g_game_time_globals->ticks_per_second) + g_game_time_globals->game_time) * g_game_time_globals->seconds_per_tick;
     if (animation->intensity_count > 0)
     {
         byte *function = animation->intensity;
@@ -1469,7 +1469,7 @@ long __stdcall light_create_for_attachment(long tag_index, long object_index, sh
 {
     byte *definition = g_tag_instances[tag_index & 0xffff].bytes;
     long result = NONE;
-    bool permitted = g_current_game_options->state == 5 || g_current_game_options->state == 4;
+    bool permitted = g_game_globals->game_type == 5 || g_game_globals->game_type == 4;
     bool limited = *(short *)(definition + 0xa4) == 2;
     if ((definition[0] & 1) && *(long *)(definition + 0x94) == NONE)
         goto done;

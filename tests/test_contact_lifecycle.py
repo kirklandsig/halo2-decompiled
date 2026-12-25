@@ -60,7 +60,7 @@ def test_contact_storage_constructor(solver_images):
 @pytest.mark.parametrize('factory', [False, True])
 def test_contact_manager_construction(solver_images, factory):
     retail, compiled, symbols = solver_images
-    target = address(symbols, 'c_havok_contact_constraint_factory::create') if factory else member(symbols, '??0c_havok_contact_constraint_manager@@QAE@PAVc_havok_component_removal_view@@')
+    target = address(symbols, 'c_havok_contact_constraint_factory::create') if factory else member(symbols, '??0c_havok_contact_constraint_manager@@QAE@PAVc_havok_world_constraint_removal_view@@')
     register = address(symbols, 'c_havok_entity_listener_list::havok_entity_add_constraint_listener')
     for seed in range(96):
         data = bytearray(random.Random(seed + 1000).randbytes(65536))
@@ -160,7 +160,7 @@ def test_contact_teardown(solver_images, routine):
                 return_from_hook(machine)
 
             hooks = [(RELEASE, release),
-                     (0x30ca30 if original else address(symbols, 'c_havok_component_removal_view::havok_world_remove_constraint'), notify),
+                     (0x30ca30 if original else address(symbols, 'c_havok_world_constraint_removal_view::havok_world_remove_constraint'), notify),
                      (0x31b9e0 if original else address(symbols, 'c_havok_constraint::~c_havok_constraint'), base_destroy)]
             args = [] if routine == 'manager' else [flags]
             result = bytearray(execute(uc, retail_va if original else target, data, args,
@@ -180,7 +180,7 @@ def test_contact_teardown(solver_images, routine):
 def test_construct_destroy_roundtrip(solver_images):
     """Run the real shared base teardown as well as both entity setters."""
     retail, compiled, symbols = solver_images
-    constructor = member(symbols, '??0c_havok_contact_constraint_manager@@QAE@PAVc_havok_component_removal_view@@')
+    constructor = member(symbols, '??0c_havok_contact_constraint_manager@@QAE@PAVc_havok_world_constraint_removal_view@@')
     destructor = address(symbols, 'c_havok_contact_constraint_manager::~c_havok_contact_constraint_manager')
     for seed in range(96):
         data = bytearray(random.Random(seed + 3000).randbytes(65536))

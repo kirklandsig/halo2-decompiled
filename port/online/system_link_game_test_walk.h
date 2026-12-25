@@ -408,7 +408,7 @@ static void compare_with_host(long player_index, long *common, long *near, real 
 
 /* the game time and the length of a tick (g_game_time_globals), and the simulation
    world (g_simulation_shared_game, simulation_view_records.h): the game's mode
-   (g_current_game_options, 2/3 a synchronous client/host, 4/5 a distributed
+   (g_game_globals, 2/3 a synchronous client/host, 4/5 a distributed
    client/host), the world's state (simulation_world_initialize 0x68c00 maps the
    modes to 3, 2, 5, 4) and step (4 when it runs, simulation_is_running 0x68250),
    the next block's number (unknown28, simulation_distribute_tick_update 0x684e0), the blocks
@@ -422,9 +422,9 @@ static void world_status(const char *label)
 	if (!world)
 		return;
 	printf("%s%s: game time %ld (ticks of %.4f s), objects %ld, mode %d, world state %ld step %ld, next block %ld, queued %ld, last queued %ld, taken %ld, views %ld",
-		who, label, g_game_time_globals ? g_game_time_globals->game_time : -1L, g_game_time_globals ? g_game_time_globals->rate : 0.0f,
+		who, label, g_game_time_globals ? g_game_time_globals->game_time : -1L, g_game_time_globals ? g_game_time_globals->seconds_per_tick : 0.0f,
 		g_object_headers ? g_object_headers->actual_count : -1L,
-		g_current_game_options ? (int)g_current_game_options->mode : -1,
+		g_game_globals ? (int)g_game_globals->simulation_mode : -1,
 		world->state, world->connection_state, world->expected_tick_sequence, world->block_count, world->last_queued_update,
 		world->first_queued_update, world->view_count);
 	for (long i = 0; i < world->view_count && i < 15; i++)

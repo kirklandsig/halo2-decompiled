@@ -35,9 +35,9 @@ void s_havok_rotation_matrix::havok_rotation_multiply_by_transpose(hkRotation co
 	transpose.m_col0.value = right->m_col0.value;
 	transpose.m_col1.value = right->m_col1.value;
 	transpose.m_col2.value = right->m_col2.value;
-	float (*rows)[4] = (float (*)[4])&transpose;
-	havok_swap_numbers(rows[1][0], rows[0][1]);
-	havok_swap_numbers(rows[2][0], rows[0][2]);
-	havok_swap_numbers(rows[2][1], rows[1][2]);
+	float (*columns)[4] = (float (*)[4])&transpose;
+	havok_swap_numbers(columns[1][0], columns[0][1]);
+	havok_swap_numbers(columns[2][0], columns[0][2]);
+	havok_swap_numbers(columns[2][1], columns[1][2]);
 	havok_rotation_multiply(left, &transpose);
 }

@@ -398,7 +398,7 @@ with it had the thing, and the row is from the source alone.
 |---|---|
 | **Player's look**: stick, turning speed, aim | 0x1870a0 (player_control_action_submission.cpp), 0x186ab0, 0x185be0 |
 | **Camera** | 0x1554b0 (camera_modes.cpp) and the camera it calls; 0x16f280 (resource_requests.cpp) blends from one to the next |
-| **Effects**: particles, trails, screen effects, fog and weather's strength | 0x137ed0 (game_loop.cpp) hands the time to 0x176f60, 0x174990, 0x17bc40, 0x39e50, 0x398d0, 0xc3f90 (arcs), `scenario_ramps_update` |
+| **Effects**: particles, trails, screen effects, fog and weather's strength | 0x137ed0 (game_loop.cpp) hands the time to 0x176f60, 0x174990, 0x17bc40, 0x39e50, 0x398d0, 0xc3f90 (arcs), `interpolators_update` |
 | **Rumble** | 0x222a70 (gamepad_rumble.cpp) |
 | **Menus** | 0x1479c3 and everything that reads `g_window_manager_time_ms`; a held direction repeats by milliseconds |
 | **Sound** | 0x125b40 (sound_playback.cpp) once a picture, by the clock of its own (`sound_system_update_time`); 0x18c060 with the time |

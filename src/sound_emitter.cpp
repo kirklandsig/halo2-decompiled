@@ -27,13 +27,13 @@ bool __stdcall sound_emitter_create(long object_index, long creation_argument1, 
 void __stdcall sound_emitter_place(long object_index, s_sound_emitter_placement *placement)
 {
 	s_sound_emitter_datum *scenery = sound_emitter_get(object_index);
-	scenery->sound_emitter_datum_of[0] = placement->sound_emitter_datum_of[0];
-	scenery->sound_emitter_datum_of[1] = placement->sound_emitter_datum_of[1];
-	scenery->sound_emitter_datum_of[2] = placement->sound_emitter_datum_of[2];
-	scenery->sound_emitter_datum_of[3] = placement->sound_emitter_datum_of[3];
-	scenery->sound_emitter_datum_of[4] = placement->sound_emitter_datum_of[4];
-	scenery->sound_emitter_datum_of[5] = placement->sound_emitter_datum_of[5];
-	scenery->sound_emitter_datum_of[6] = placement->sound_emitter_datum_of[6];
+	scenery->sound_overrides[0] = placement->sound_overrides[0];
+	scenery->sound_overrides[1] = placement->sound_overrides[1];
+	scenery->sound_overrides[2] = placement->sound_overrides[2];
+	scenery->sound_overrides[3] = placement->sound_overrides[3];
+	scenery->sound_overrides[4] = placement->sound_overrides[4];
+	scenery->sound_overrides[5] = placement->sound_overrides[5];
+	scenery->sound_overrides[6] = placement->sound_overrides[6];
 }
 
 /* An object type definition as the sound scenery fills it in: name, tag group, object size, the callbacks for

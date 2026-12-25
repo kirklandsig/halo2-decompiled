@@ -22,7 +22,7 @@ public:
 	}
 	void havok_entity_remove_constraint_listener(void *listener);
 };
-ELEMENTS_2D91D0(entity_listener_array, long);
+HAVOK_GROWABLE_ARRAY(entity_listener_array, long);
 class c_havok_entity_listener_list
 {
 public:

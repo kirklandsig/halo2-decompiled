@@ -3,7 +3,6 @@
 
 #include "paired_shape.h"
 
-typedef s_shape_query_body s_2fe1a0_input;
 
 class c_havok_pair_ray_target;
 
@@ -14,9 +13,9 @@ public:
 	c_havok_pair_ray_target *shape;
 	long key;
 	long placement;
-	const s_2fe1a0_input *parent;
+	const s_shape_query_body *parent;
 
-	__forceinline c_havok_pair_ray_body(const s_2fe1a0_input *body)
+	__forceinline c_havok_pair_ray_body(const s_shape_query_body *body)
 	{
 		parent = body;
 		placement = body->range.placement;
@@ -51,7 +50,7 @@ c_havok_ray_test_result c_pair_shape::cast_ray(s_havok_shape_ray_input const *a,
 }
 
 // @retail 0x2fe1c0
-void c_pair_shape::collect_hit(void const *a, const s_2fe1a0_input *input, void *c) const
+void c_pair_shape::collect_hit(void const *a, const s_shape_query_body *input, void *c) const
 {
 	c_havok_pair_ray_body query(input);
 	query.set_shape(target);

@@ -125,7 +125,7 @@ struct s_havok_collidable_view
 class c_havok_phantom_agent_base
 {
 public:
-	c_havok_phantom_agent_base(long value) : contact_manager(value) {}
+	c_havok_phantom_agent_base(long manager) : contact_manager(manager) {}
 	virtual ~c_havok_phantom_agent_base() {}
 
 	long field_4;
@@ -142,13 +142,13 @@ public:
 	long type_a;
 	long type_b;
 
-	c_havok_phantom_agent(s_havok_collidable_view const *a, s_havok_collidable_view const *b, long value);
+	c_havok_phantom_agent(s_havok_collidable_view const *a, s_havok_collidable_view const *b, long manager);
 
-	REFERENCED_NEW_2D88A0(0x1a)
+	HAVOK_REFERENCED_NEW(0x1a)
 
 #if GAME_BUILD
 	// The PC build supplies the virtual calls in the order of the original table at 0x412be4.
-	// The destructor comes first. The last two entries report no symmetry and ignore filter updates.
+	// The destructor comes first. The last two entries keep the original body order and ignore filter updates.
 	virtual void get_penetrations(long a, long b, long c, c_havok_body_pair_listener *listener)
 	{
 		((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_penetrations(a, b, c, listener);
@@ -166,7 +166,7 @@ public:
 		((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_ignore_query(a, b, c, d);
 	}
 	virtual void cleanup() { ((c_havok_phantom_agent_view *)this)->havok_phantom_agent_cleanup(); }
-	virtual void is_symmetric(bool *result) { *result = false; }
+	virtual void is_swapped(bool *result) { *result = false; }
 	virtual void update_filter(long a, long b, long c) {}
 #endif
 };
@@ -182,8 +182,8 @@ inline s_havok_collidable_view const *havok_collidable_get_root(s_havok_collidab
 
 // Cleanup uses the saved shape kinds to decide which sides receive an end notification.
 // @retail 0x2ed810
-c_havok_phantom_agent::c_havok_phantom_agent(s_havok_collidable_view const *a, s_havok_collidable_view const *b, long value)
-	: c_havok_phantom_agent_base(value)
+c_havok_phantom_agent::c_havok_phantom_agent(s_havok_collidable_view const *a, s_havok_collidable_view const *b, long manager)
+	: c_havok_phantom_agent_base(manager)
 {
 	root_a = havok_collidable_get_root(a);
 	root_b = havok_collidable_get_root(b);
@@ -193,9 +193,9 @@ c_havok_phantom_agent::c_havok_phantom_agent(s_havok_collidable_view const *a, s
 
 // Each shape of kind 0x16 receives the new pair and becomes the listener for its side.
 // @retail 0x2ed8b0
-c_havok_phantom_agent *__cdecl havok_phantom_agent_create(s_havok_collidable_view const *a, s_havok_collidable_view const *b, long collision_input, long value)
+c_havok_phantom_agent *__cdecl havok_phantom_agent_create(s_havok_collidable_view const *a, s_havok_collidable_view const *b, long collision_input, long manager)
 {
-	c_havok_phantom_agent *pair = new c_havok_phantom_agent(a, b, value);
+	c_havok_phantom_agent *pair = new c_havok_phantom_agent(a, b, manager);
 	if (pair->type_a == 0x16)
 	{
 		c_havok_phantom_shape_view *shape = a->shape;
@@ -213,7 +213,7 @@ c_havok_phantom_agent *__cdecl havok_phantom_agent_create(s_havok_collidable_vie
 
 class c_havok_body_pair_listener;
 class c_havok_phantom_agent;
-c_havok_phantom_agent *__cdecl havok_phantom_agent_create(s_havok_collidable_view const *a, s_havok_collidable_view const *b, long collision_input, long value);
+c_havok_phantom_agent *__cdecl havok_phantom_agent_create(s_havok_collidable_view const *a, s_havok_collidable_view const *b, long collision_input, long manager);
 void __cdecl havok_phantom_query_penetrations(long a, long b, long c, c_havok_body_pair_listener *listener);
 
 // Phantom shapes supply neither closest points nor linear cast hits.

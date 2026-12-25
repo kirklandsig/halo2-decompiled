@@ -3,7 +3,7 @@
 #ifndef VOCALIZATION_QUEUE_H
 #define VOCALIZATION_QUEUE_H
 
-struct s_audio_queue;
+struct s_vocalization_queue;
 
 /* Allocates the two queues and the pool of 15 records in the game state, which is saved with the game. */
 void __fastcall vocalization_queues_initialize(void);
@@ -16,7 +16,7 @@ void __fastcall vocalization_queue_remove_record(long object_index, long node_in
 
 /* Clears both queues when a player's unit (value) dies. If the game is going back to its last checkpoint,
    only lines by this unit or meant for it are let in from then on. */
-void __stdcall vocalization_on_player_death(long value);
+void __stdcall vocalization_on_player_death(long unit_index);
 
 /* Marks this line for release, then marks each later reply whose parent is marked. This also catches
    replies to other lines already marked for release. */
@@ -29,6 +29,6 @@ void __fastcall vocalization_queue_remove_speaker(long object_index);
    bipeds, vehicles, projectiles and creatures are looked up (types 0, 1, 5 and 12). */
 void __fastcall vocalization_on_object_deleted(long object_index);
 
-extern s_audio_queue *g_vocalization_queues;
+extern s_vocalization_queue *g_vocalization_queues;
 
 #endif

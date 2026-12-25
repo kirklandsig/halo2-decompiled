@@ -3056,8 +3056,8 @@ def team_offsets_in_the_consoles_layout():
              "typedef char t0[(offsetof(s_player_slot_view, team) == 0x%x) ? 1 : -1];" % menus.SLOT_TEAM,
              # the handicap: the long after the team (c_handicap_settings_edit_list's +0x200)
              "typedef char t1[(offsetof(s_player_slot_view, unknown200) == 0x%x) ? 1 : -1];" % menus.SLOT_HANDICAP,
-             "typedef char f0[(offsetof(s_game_options_view, finish_countdown_started) == 0x%x) ? 1 : -1];" % menus.FINISH_FLAG,
-             "typedef char f1[(offsetof(s_game_options_view, finish_ticks_left) == 0x%x) ? 1 : -1];" %
+             "typedef char f0[(offsetof(s_game_globals, finish_countdown_started) == 0x%x) ? 1 : -1];" % menus.FINISH_FLAG,
+             "typedef char f1[(offsetof(s_game_globals, finish_ticks_left) == 0x%x) ? 1 : -1];" %
              menus.FINISH_TICKS,
              "typedef char c0[(offsetof(s_saved_game_storage_cache, builtin_file_count) == 0x%x) ? 1 : -1];" %
              menus.BUILTIN_COUNT,
@@ -4116,7 +4116,7 @@ GAME_START_C = textwrap.dedent('''\
     unsigned char g_player_slots[0xc70 * 4];
     /* a lobby's game options screen (its category at +0xc9c, its
        option list at +0xca0), the tag table its rows' settings come from,
-       the finish countdown (g_current_game_options: +0x1128, +0x112c) and the saved game
+       the finish countdown (g_game_globals: +0x1128, +0x112c) and the saved game
        cache's built-in files (g_saved_game_storage_cache) */
     struct option_list { long id; long pad; long count; long *refs; };
     struct options_screen { char before[0x70]; long id; char rest[0xc9c - 0x74]; long category;
@@ -4129,7 +4129,7 @@ GAME_START_C = textwrap.dedent('''\
     struct tag *g_tag_instances;
     struct game_options { char before[0x1128]; unsigned char finish; char pad[3]; long finish_ticks; };
     static struct game_options options;
-    struct game_options *g_current_game_options;
+    struct game_options *g_game_globals;
     static unsigned char cache[4 + 3 * 0x1e4];
     unsigned char *g_saved_game_storage_cache;
     static void wait_while_parent(pid_t parent, int tenths)
@@ -4182,7 +4182,7 @@ GAME_START_C = textwrap.dedent('''\
         *(long *)(cache + 4 + 2 * 0x1e4 + 4 + 0x44) = 2;
         *(long *)(cache + 4 + 2 * 0x1e4 + 4 + 0x48) = 0xf9a | 0x40;
         g_saved_game_storage_cache = cache;
-        g_current_game_options = &options;
+        g_game_globals = &options;
         *(long *)(session + 0x4db0 + 0x44) = 2;
         *(long *)g_player_slots = 1 << 4;
         wait_while_parent(parent, 10);
@@ -6458,10 +6458,10 @@ def the_games_readings_are_where_the_source_keeps_them():
     page = "c_postgame_statistics_screen"
     records = {
         "game_engine_shared_rules": [
-            ("offsetof(s_game_options_view, state)", g.STATE_AT), ("offsetof(s_game_options_view, mode)", g.MODE_AT),
-            ("offsetof(s_game_options_view, difficulty)", g.DIFFICULTY),
-            ("offsetof(s_game_options_view, name)", g.MAP_NAME),
-            ("offsetof(s_game_options_view, mode_setting)", g.measuring.VARIANT_AT + g.measuring.FIELDS[0x28][1]),
+            ("offsetof(s_game_globals, game_type)", g.STATE_AT), ("offsetof(s_game_globals, simulation_mode)", g.MODE_AT),
+            ("offsetof(s_game_globals, difficulty)", g.DIFFICULTY),
+            ("offsetof(s_game_globals, map_path)", g.MAP_NAME),
+            ("offsetof(s_game_globals, mode_setting)", g.measuring.VARIANT_AT + g.measuring.FIELDS[0x28][1]),
             ("offsetof(s_game_engine_globals, round_state)", g.ROUND_STATE), ("offsetof(s_game_engine_globals, current_round_index)", g.ROUND_NUMBER),
             ("offsetof(s_engine_round_clock, start_time)", g.ROUND_BEGAN), ("offsetof(s_game_engine_globals, round_time)", g.CLOCK),
             ("offsetof(s_game_engine_globals, requested_round_state)", g.GOING), ("offsetof(s_game_engine_globals, engine_index) + 4", g.THINGS),
@@ -6839,7 +6839,7 @@ def the_hills_points_go_to_whom_its_settings_say():
     with open(os.path.join(ROOT, "src", "hill_and_territories.cpp")) as f:
         source = f.read()
     rule = source[source.index("void hill_update_scores()\n{"):]
-    assert rule.index("engine_flags & 1") < rule.index("((teams - 1) & teams)") < rule.index("!(g_current_game_options->engine_flags & 2)")
+    assert rule.index("engine_flags & 1") < rule.index("((teams - 1) & teams)") < rule.index("!(g_game_globals->engine_flags & 2)")
     hidden, before = {}, (g.feet, g.player_at, g.Level)
 
     class Level:
@@ -7267,8 +7267,8 @@ def the_vehicle_steps_judge_a_made_up_level():
     with open(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp")) as f:
         code = f.read()
     code = code[code.index("static inline bool game_engine_carrier_barred_from_vehicles()"):][:500]
-    assert code.index("mode == 1 || mode == 9") < code.index("!g_current_game_options->flags22c_bits.bit4") < code.index("mode == 3") < \
-        code.index("!g_current_game_options->flags22c_bits.bit0")
+    assert code.index("mode == 1 || mode == 9") < code.index("!g_game_globals->flags22c_bits.bit4") < code.index("mode == 3") < \
+        code.index("!g_game_globals->flags22c_bits.bit0")
     assert [m.FIELDS[g.RIDES[e]][2] for e in (g.CTF, g.ASSAULT, g.ODDBALL)] == [4, 4, 0]
 
 
@@ -7288,7 +7288,7 @@ def a_shot_goes_by_who_fires_it_and_who_takes_it():
             code = f.read()
         code = code[code.index(name):][:800]
         for kind, field in names.items():
-            assert re.search(r"== %d\)\s*result = g_current_game_options->flags22c_bits\.%s;" % (kind, field), code), (path, kind, field)
+            assert re.search(r"== %d\)\s*result = g_game_globals->flags22c_bits\.%s;" % (kind, field), code), (path, kind, field)
     with open(os.path.join(ROOT, "include", "globals.h")) as f:
         bits = re.search(r"dword bit0 : 1;\s*dword bit1 : 1;\s*dword grants_combat_trait : 1;\s*dword bit3 : 1;\s*dword bit4 : 1;\s*"
                          r"dword bit5 : 1;\s*dword juggernaut_resists_damage : 1;", f.read())
@@ -7959,12 +7959,12 @@ def who_may_come_back_and_when_is_held_to_the_variant():
     g = playing
     with open(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp")) as f:
         code = " ".join(f.read().split())
-    assert "if (game_engine_is_team_variant()) mode = *(long *)((byte *)g_current_game_options + 0x%x);" % (
+    assert "if (game_engine_is_team_variant()) mode = *(long *)((byte *)g_game_globals + 0x%x);" % (
         measuring.VARIANT_AT + measuring.FIELDS[0x19][1]) in code
     assert "long next = (now / interval + 1) * interval; while (next < now + delay) next += interval;" in code
     with open(os.path.join(ROOT, "src", "game_engine_respawn_rules.cpp")) as f:
         code = " ".join(f.read().split())
-    assert "0x%x" % (measuring.VARIANT_AT + measuring.FIELDS[0x5a][1]) == "0x1b4" and "g_current_game_options->living_player_limit > living_count" in code
+    assert "0x%x" % (measuring.VARIANT_AT + measuring.FIELDS[0x5a][1]) == "0x1b4" and "g_game_globals->living_player_limit > living_count" in code
     assert ">> %d) & 1)" % measuring.FIELDS[0x6f][2] in code and "if (minimum <= 2) minimum = 2;" in code
 
     def together(way, does=None):

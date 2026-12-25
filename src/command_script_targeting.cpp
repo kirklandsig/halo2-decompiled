@@ -14,10 +14,9 @@
 #include "hs_game_evaluators.h"
 #include "object_scripted_changes.h"
 
-/* Makes the actor follow the nearest player within b, while the script goes on as soon as there is one. a, b
-   and c are the distances that command_script_approach_object describes. */
+/* Starts following the nearest player within the acquisition radius and resumes the script on finding one. */
 // @retail 0x276d50
-void command_script_start_player_follow(real a, real b, real c)
+void command_script_start_player_follow(real stop_distance, real acquisition_radius, real follow_radius)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
@@ -27,22 +26,9 @@ void command_script_start_player_follow(real a, real b, real c)
 		script->is_follow_pending = true;
 		script->waits_for_arrival = false;
 		script->follow_target_index = NONE;
-		script->stop_distance_squared = a * a;
-		script->acquisition_radius_squared = b * b;
-		script->follow_radius_squared = c * c;
-	}
-}
-
-inline void command_script_set_look(bool enable, short type, long index)
-{
-	long script_index = g_command_script_current_index;
-	s_command_script *script = command_script_get(script_index);
-	script->has_look_target = enable;
-	if (enable)
-	{
-		script->look_target_type = type;
-		script->look_target_index = index;
-		script->lowers_weapon = false;
+		script->stop_distance_squared = stop_distance * stop_distance;
+		script->acquisition_radius_squared = acquisition_radius * acquisition_radius;
+		script->follow_radius_squared = follow_radius * follow_radius;
 	}
 }
 
@@ -55,14 +41,27 @@ inline void command_script_set_aim(bool enable, short type, long index)
 	{
 		script->aim_target_type = type;
 		script->aim_target_index = index;
+		script->lowers_weapon = false;
 	}
 }
 
-// Looks and aims at the object and resumes the script once the object is closer than b. NONE selects
-// the nearest player. The distances match command_script_approach_object. The volatile writes match
+inline void command_script_set_look(bool enable, short type, long index)
+{
+	long script_index = g_command_script_current_index;
+	s_command_script *script = command_script_get(script_index);
+	script->has_look_target = enable;
+	if (enable)
+	{
+		script->look_target_type = type;
+		script->look_target_index = index;
+	}
+}
+
+// Looks and aims at the object and resumes within the acquisition radius. NONE selects the nearest
+// player. The volatile writes match
 // the original's code.
 // @retail 0x276c00
-void command_script_start_object_follow(long object_index, real a, real b, real c)
+void command_script_start_object_follow(long object_index, real stop_distance, real acquisition_radius, real follow_radius)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
@@ -72,23 +71,23 @@ void command_script_start_object_follow(long object_index, real a, real b, real 
 		script->is_follow_pending = true;
 		script->waits_for_arrival = false;
 		script->follow_target_index = object_index;
-		script->stop_distance_squared = a * a;
-		script->acquisition_radius_squared = b * b;
-		script->follow_radius_squared = c * c;
+		script->stop_distance_squared = stop_distance * stop_distance;
+		script->acquisition_radius_squared = acquisition_radius * acquisition_radius;
+		script->follow_radius_squared = follow_radius * follow_radius;
 		if (object_index != NONE)
 		{
-			s_command_script *look_script = command_script_get(script_index);
-			look_script->has_look_target = true;
-			*(volatile bool *)&look_script->has_aim_target = false;
-			*(volatile bool *)&look_script->lowers_weapon = false;
-			look_script->look_target_type = 1;
-			look_script->look_target_index = object_index;
 			s_command_script *aim_script = command_script_get(script_index);
 			aim_script->has_aim_target = true;
+			*(volatile bool *)&aim_script->has_look_target = false;
+			*(volatile bool *)&aim_script->lowers_weapon = false;
 			aim_script->aim_target_type = 1;
 			aim_script->aim_target_index = object_index;
-			look_script->should_face_target = true;
-			look_script->lowers_weapon = true;
+			s_command_script *look_script = command_script_get(script_index);
+			look_script->has_look_target = true;
+			look_script->look_target_type = 1;
+			look_script->look_target_index = object_index;
+			aim_script->should_face_target = true;
+			aim_script->lowers_weapon = true;
 		}
 	}
 }
@@ -99,21 +98,21 @@ void command_script_target_point(bool enable, long point_index)
 {
 	if (g_command_script_current_index != NONE)
 	{
-		command_script_set_look(enable, 2, point_index);
 		command_script_set_aim(enable, 2, point_index);
+		command_script_set_look(enable, 2, point_index);
 	}
 }
 
-inline void command_script_set_look_at_object(bool enable, long object_index)
+inline void command_script_set_aim_at_object(bool enable, long object_index)
 {
 	long script_index = g_command_script_current_index;
 	s_command_script *script = command_script_get(script_index);
-	script->has_look_target = enable;
+	script->has_aim_target = enable;
 	if (enable)
 	{
-		script->has_aim_target = false;
-		script->look_target_type = 1;
-		script->look_target_index = object_index;
+		script->has_look_target = false;
+		script->aim_target_type = 1;
+		script->aim_target_index = object_index;
 		script->lowers_weapon = false;
 	}
 }
@@ -141,33 +140,32 @@ void command_script_target_player(bool enable)
 			long object_index = actor_find_player_to_watch(g_command_script_current_actor_index);
 			if (object_index != NONE)
 			{
-				script->has_look_target = true;
-				script->look_target_type = 1;
-				script->look_target_index = object_index;
-				s_command_script *aim_script = command_script_pool_get(scripts, script_index);
-				aim_script->has_aim_target = true;
-				aim_script->aim_target_type = 1;
-				aim_script->aim_target_index = object_index;
+				script->has_aim_target = true;
+				script->aim_target_type = 1;
+				script->aim_target_index = object_index;
+				s_command_script *look_script = command_script_pool_get(scripts, script_index);
+				look_script->has_look_target = true;
+				look_script->look_target_type = 1;
+				look_script->look_target_index = object_index;
 				script->lowers_weapon = looking;
 			}
 			else
 			{
-				script->has_look_target = looking;
-				command_script_pool_get(scripts, script_index)->has_aim_target = looking;
+				script->has_aim_target = looking;
+				command_script_pool_get(scripts, script_index)->has_look_target = looking;
 			}
 		}
 		else
 		{
-			script->has_look_target = looking;
-			command_script_pool_get(scripts, script_index)->has_aim_target = looking;
+			script->has_aim_target = looking;
+			command_script_pool_get(scripts, script_index)->has_look_target = looking;
 		}
 	}
 }
 
-/* Sets only the script's aim target, which controls where the actor looks. Disabling the command or
-   finding no player clears that target. */
+/* Disabling the command or finding no player clears the look target. */
 // @retail 0x2770c0
-void command_script_aim_at_player(bool enable)
+void command_script_look_at_player(bool enable)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE && g_command_script_current_actor_index != NONE)
@@ -178,13 +176,13 @@ void command_script_aim_at_player(bool enable)
 			long object_index = actor_find_player_to_watch(g_command_script_current_actor_index);
 			if (object_index != NONE)
 			{
-				script->has_aim_target = true;
-				script->aim_target_type = 1;
-				script->aim_target_index = object_index;
+				script->has_look_target = true;
+				script->look_target_type = 1;
+				script->look_target_index = object_index;
 				return;
 			}
 		}
-		script->has_aim_target = false;
+		script->has_look_target = false;
 	}
 }
 
@@ -194,37 +192,36 @@ void command_script_target_object(bool enable, long object_index)
 {
 	if (g_command_script_current_index != NONE)
 	{
-		command_script_set_look_at_object(enable, object_index);
-		command_script_set_aim(enable, 1, object_index);
+		command_script_set_aim_at_object(enable, object_index);
+		command_script_set_look(enable, 1, object_index);
 	}
 }
 
-// Moves distance b along heading a. Both a and c are in degrees. For bipeds, |c| up to 45 faces forward
-// (0) and |c| of 135 or more faces right (3). Between those limits, positive c faces backward (1) and
-// negative c faces left (2).
+// Bipeds face forward within 45 degrees and right from 135 degrees on either side.
+// Between those limits positive angles face backward and negative angles face left.
 // @retail 0x277120
-void command_script_move_by_heading(real a, real b, real c)
+void command_script_move_by_heading(real heading_degrees, real distance, real facing_degrees)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		script->primary_argument = b;
+		script->primary_argument = distance;
 		script->type = 4;
 		script->reference = NONE;
-		script->secondary_argument = a;
-		if (fabs(c) <= 45.0f)
+		script->secondary_argument = heading_degrees;
+		if (fabs(facing_degrees) <= 45.0f)
 			script->value_short = 0;
-		else if (c > 0.0f && c < 135.0f)
+		else if (facing_degrees > 0.0f && facing_degrees < 135.0f)
 			script->value_short = 1;
-		else if (c < 0.0f && c > -135.0f)
+		else if (facing_degrees < 0.0f && facing_degrees > -135.0f)
 			script->value_short = 2;
-		else if (fabs(c) >= 135.0f)
+		else if (fabs(facing_degrees) >= 135.0f)
 			script->value_short = 3;
 	}
 }
 
-// Enabling fire with an object sets it as the script's look target for firing and clears the aim target.
+// Enabling fire with an object sets it as the script's aim target and clears the look target.
 // Disabling fire or passing NONE leaves both targets unchanged.
 // @retail 0x2771d0
 void command_script_fire_at_object(bool enable, long object_index)
@@ -236,10 +233,10 @@ void command_script_fire_at_object(bool enable, long object_index)
 		script->is_firing = enable;
 		if (enable && object_index != NONE)
 		{
-			script->has_look_target = true;
-			script->look_target_type = 1;
-			script->look_target_index = object_index;
-			script->has_aim_target = false;
+			script->has_aim_target = true;
+			script->aim_target_type = 1;
+			script->aim_target_index = object_index;
+			script->has_look_target = false;
 		}
 	}
 }
@@ -257,7 +254,7 @@ void command_script_wait_seconds(real seconds)
 	}
 }
 
-// Enabling fire with a point sets it as the script's look target for firing and clears the aim target.
+// Enabling fire with a point sets it as the script's aim target and clears the look target.
 // Disabling fire or passing NONE leaves both targets unchanged.
 // @retail 0x277210
 void command_script_fire_at_point(bool enable, long point_index)
@@ -269,10 +266,10 @@ void command_script_fire_at_point(bool enable, long point_index)
 		script->is_firing = enable;
 		if (enable && point_index != NONE)
 		{
-			script->has_look_target = true;
-			script->look_target_type = 2;
-			script->look_target_index = point_index;
-			script->has_aim_target = false;
+			script->has_aim_target = true;
+			script->aim_target_type = 2;
+			script->aim_target_index = point_index;
+			script->has_look_target = false;
 		}
 	}
 }
@@ -309,7 +306,7 @@ void command_script_set_formation(short value, long index_a, long index_b, long 
 		script->type = 0x12;
 		script->reference = index_b;
 		script->second_reference = index_c;
-		script->is_crouching = true;
+		script->should_crouch = true;
 	}
 }
 

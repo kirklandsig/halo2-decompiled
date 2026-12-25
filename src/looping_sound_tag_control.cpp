@@ -13,12 +13,12 @@
 #include "object_regions.h"
 #include "local_player_lookup.h"
 
-/* In each 0x18-byte entry of g_object_looping_sounds, state identifies the kind of source. */
+/* In each 0x18-byte entry of g_object_looping_sounds, type identifies the kind of source. */
 struct s_looping_sound_datum
 {
 	short salt;
-	byte unknown02;
 	byte state;
+	byte type;
 	word flag0 : 1;
 	word is_stop_requested : 1;
 	word uses_timed_fade : 1;
@@ -113,7 +113,7 @@ void looping_sound_fade_detached_sources(void)
 	{
 		s_looping_sound_datum *looping_sound = (s_looping_sound_datum *)array->data + (datum & 0xffff);
 
-		if (looping_sound->state == 0 || looping_sound->state == 4)
+		if (looping_sound->type == 0 || looping_sound->type == 4)
 		{
 			long tag_index = looping_sound->tag_index;
 			if (looping_sound_has_detached_track(tag_index))

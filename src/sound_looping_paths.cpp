@@ -65,11 +65,11 @@ struct s_loop_path_choice
 	long cluster;
 	real gain;
 	s_decibels decibels;
-	bool muted;
+	bool use_alternate_tracks;
 };
 
 /* What a loop fades toward. step is the most its gains may change in this update. audible allows its detail
-   sounds, and muted selects its alternate tracks, as object_looping_sound_set_alternate does. priority is
+   sounds, and use_alternate_tracks selects its alternate tracks, as object_looping_sound_set_alternate does. priority is
    never read. */
 struct s_loop_path_target
 {
@@ -81,12 +81,12 @@ struct s_loop_path_target
 	long cluster;
 	long source;
 	bool audible;
-	bool muted;
+	bool use_alternate_tracks;
 };
 
 /* A looping sound in g_object_looping_sounds, as this file reads it. Bits of flags: 0 the gain is set from
    outside, 1 it is asked to stop, 4 alternate tracks, 7 no detail sounds, 9 wanted by the current update.
-   source is the index of the background sound, and listener holds the index of the loaded structure. */
+   source is the index of the background sound, and bsp_index holds the index of the loaded structure. */
 struct s_loop_path_datum
 {
 	short salt;
@@ -98,7 +98,7 @@ struct s_loop_path_datum
 	long tag;
 	s_decibels decibels;
 	char source;
-	char listener;
+	char bsp_index;
 	short cluster;
 };
 
@@ -300,11 +300,11 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 						{
 							real scale = g_weather_fade_current;
 							choice->inside *= scale;
-							choice->muted = g_weather_stopped == 0;
+							choice->use_alternate_tracks = g_weather_stopped == 0;
 							choice->portal *= scale;
 							choice->outside *= scale;
 						}
-						else choice->muted = false;
+						else choice->use_alternate_tracks = false;
 						if (portals[i] != NONE)
 							choice->distance = structure_portal_distance_to_point((s_structure_bsp_planes_view *)bsp,
 								(s_bsp3d_disk *)(bsp->portals + portals[i] * 0x24), point);
@@ -360,7 +360,7 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 			target->priority = i;
 			target->source = choice->source;
 			target->step = elapsed / loop_path_fade_time(choice->source);
-			target->muted = choice->muted;
+			target->use_alternate_tracks = choice->use_alternate_tracks;
 		}
 		if (inside && choices.count) primary = choices.elements[0].source;
 	}
@@ -376,7 +376,7 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 		{
 			targets.count++;
 			s_loop_path_target *target = &targets.elements[targets.count - 1];
-			// As in the original, step, cluster, source and muted are not set here.
+			// As in the original, step, cluster, source and use_alternate_tracks are not set here.
 			target->tag = definition->tag;
 			target->decibels = loop_path_logarithmic(definition->gain);
 			target->gain = 1.0f;
@@ -435,8 +435,8 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 			sounds[index & 0xffff].decibels = loop_path_logarithmic(current);
 			word_flags_set(&sounds[index & 0xffff].flags, 9, true);
 			word_flags_set(&sounds[index & 0xffff].flags, 7, !targets.elements[i].audible);
-			word_flags_set(&sounds[index & 0xffff].flags, 4, targets.elements[i].muted);
-			sounds[index & 0xffff].listener = (char)g_scenario_loaded_structure;
+			word_flags_set(&sounds[index & 0xffff].flags, 4, targets.elements[i].use_alternate_tracks);
+			sounds[index & 0xffff].bsp_index = (char)g_scenario_loaded_structure;
 			sounds[index & 0xffff].cluster = (short)targets.elements[i].cluster;
 			sound_apply_limited_delta(&sounds[index & 0xffff].gain, targets.elements[i].gain - sounds[index & 0xffff].gain, targets.elements[i].step);
 			sounds[index & 0xffff].source = (char)targets.elements[i].source;

@@ -312,7 +312,7 @@ void unit_set_camouflage_over_time(long unit_index, bool flag, real seconds)
 {
 	if (unit_index != NONE)
 	{
-		real minimum = g_game_time_globals->rate;
+		real minimum = g_game_time_globals->seconds_per_tick;
 		if (!(seconds > minimum))
 			seconds = minimum;
 		real rate = 1.0f / (seconds * 0.25f);

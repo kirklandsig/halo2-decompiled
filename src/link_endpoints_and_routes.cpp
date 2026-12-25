@@ -46,13 +46,12 @@ struct s_network_samples
 	long elapsed;
 };
 
-/* A route stores the connection's local sequence number in kind. An unreachable host
-   sets the pending flag for the update loop to check. */
+/* The update loop closes a connection when its route reports an unreachable host. */
 struct s_link_route
 {
 	long connection_index;
-	long kind;
-	bool pending;
+	long local_sequence;
+	bool host_unreachable;
 	byte unknown09[3];
 	s_network_address_and_port address;
 };
@@ -325,7 +324,7 @@ inline long network_link_find_connection(c_packet_link *link, long kind, s_netwo
 // Adding the same connection twice succeeds. A different connection can replace one at
 // the same address and loopback end only if its local sequence number differs.
 // @retail 0x92d10
-bool network_link_add_route(c_packet_link *link, long connection_index, long kind, s_network_address_and_port const *address)
+bool network_link_add_route(c_packet_link *link, long connection_index, long local_sequence, s_network_address_and_port const *address)
 {
 	bool result = true;
 	s_link_connection *connection = link_connection_get(connection_index);
@@ -350,8 +349,8 @@ bool network_link_add_route(c_packet_link *link, long connection_index, long kin
 			if (link->m_route_count < MAXIMUM_LINK_ROUTES)
 			{
 				link->m_routes[link->m_route_count].connection_index = connection_index;
-				link->m_routes[link->m_route_count].kind = kind;
-				link->m_routes[link->m_route_count].pending = false;
+				link->m_routes[link->m_route_count].local_sequence = local_sequence;
+				link->m_routes[link->m_route_count].host_unreachable = false;
 				link->m_routes[link->m_route_count].address = *address;
 				link->m_route_count++;
 			}
@@ -383,11 +382,11 @@ void network_link_update_connections(c_packet_link *link)
 		s_link_route *route = &link->m_routes[i];
 		s_link_connection *connection = link_connection_get(route->connection_index);
 		link_connection_update(connection);
-		if (route->pending)
+		if (route->host_unreachable)
 		{
 			if (connection->state > 2)
 				link_connection_close(connection, 9);
-			route->pending = false;
+			route->host_unreachable = false;
 		}
 	}
 }
@@ -523,7 +522,7 @@ void network_link_send_to(c_packet_link *link, long endpoint_index, s_network_ad
 		{
 			long route_index = network_link_find_route(link, endpoint_index, address);
 			if (route_index != NONE)
-				link->m_routes[route_index].pending = true;
+				link->m_routes[route_index].host_unreachable = true;
 		}
 	}
 }

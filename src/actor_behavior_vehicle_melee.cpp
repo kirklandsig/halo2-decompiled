@@ -78,7 +78,7 @@ PRIVATE inline real distance2d(point2f const *a, point2f const *b)
 
 PRIVATE inline real game_ticks_to_seconds(long ticks)
 {
-	return (real)ticks * g_game_time_globals->rate;
+	return (real)ticks * g_game_time_globals->seconds_per_tick;
 }
 
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)

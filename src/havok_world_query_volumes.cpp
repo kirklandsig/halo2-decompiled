@@ -50,7 +50,7 @@ public:
 void *c_contact_query_world::add(void *volume)
 {
 	c_havok_world_query_volume *object = (c_havok_world_query_volume *)volume;
-	object->owning_simulation = (long)this;
+	object->world = (long)this;
 	s_havok_stack_pair_array added(broadphase_pair_capacity);
 	s_havok_query_volume_bounds bounds;
 	object->get_bounds(&bounds);
@@ -86,7 +86,7 @@ void c_contact_query_world::remove(void *volume)
 		dispatcher->havok_broadphase_dispatch_pair_changes(0, 0, removed.data, removed.size, pair_listener);
 	}
 	havok_world_notify_volume_removed((s_havok_event_listener_groups *)this, object);
-	object->owning_simulation = 0;
+	object->world = 0;
 	object->reference_count--;
 	if (object->reference_count == 0)
 	{

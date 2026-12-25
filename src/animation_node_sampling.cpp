@@ -201,7 +201,7 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 
 			byte *static_data = data->data;
 
-			g_sampling_settings.codec_data = (struct s_animation_data *)static_data;
+			g_sampling_settings.codec_data = (struct s_uncompressed_codec_header *)static_data;
 			g_sampling_settings.decompressors = g_animation_codec_table[*static_data].samplers[0];
 			g_sampling_settings.rotation_bit_flags = data->data + data->sizes->static_data_size + data->sizes->animated_data_size;
 			flags_size = ((data->node_count + 31) >> 3) & ~3;
@@ -221,7 +221,7 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 				g_sampling_settings.blend_method = 4;
 			}
 			animated_data = data->data + data->sizes->static_data_size;
-			g_sampling_settings.codec_data = (struct s_animation_data *)animated_data;
+			g_sampling_settings.codec_data = (struct s_uncompressed_codec_header *)animated_data;
 			g_sampling_settings.decompressors = g_animation_codec_table[*animated_data].samplers[interpolate ? 1 : 0];
 			g_sampling_settings.rotation_bit_flags = data->data + data->sizes->static_data_size + data->sizes->animated_data_size +
 				data->sizes->static_node_flags_size;

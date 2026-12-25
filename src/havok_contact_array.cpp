@@ -40,7 +40,7 @@ static inline s_havok_collidable_link *havok_contact_get_root_collidable(s_havok
 	return link;
 }
 
-ELEMENTS_2D91D0_ALIGNED(s_havok_stored_contact_array, s_havok_stored_contact);
+HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_stored_contact_array, s_havok_stored_contact);
 
 class c_havok_contact_array_writer
 {

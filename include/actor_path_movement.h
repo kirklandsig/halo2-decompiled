@@ -47,7 +47,7 @@ struct s_actor_moving
 	byte unknown270[0x274 - 0x270];
 	long weapon_holder_index;
 	byte unknown278[0x27c - 0x278];
-	s_path_point location;
+	s_path_node_position path_location;
 	long sector_index;
 	vector3f forward;
 	byte unknown29c[0x300 - 0x29c];
@@ -129,7 +129,7 @@ struct s_actor_moving
 	short target_type;
 	long target_prop_ref_index;
 	byte unknown728[0x858 - 0x728];
-	long unknown858;
+	long first_command_script_index;
 	byte unknown85c[0x888 - 0x85c];
 };
 
@@ -175,6 +175,6 @@ bool actor_get_movement_override(long actor_index, vector3f *normal);
 /* actor_path_planning.cpp */
 bool actor_is_following_path(long index);
 void actor_reset_movement_goal(long index);
-void actor_on_path_arrival(long actor_index, bool unknown);
+void actor_on_path_arrival(long actor_index, bool allow_flight_landing);
 
 #endif

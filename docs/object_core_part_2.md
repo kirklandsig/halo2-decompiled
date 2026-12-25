@@ -326,7 +326,7 @@ Otherwise:
 
 1. It clears header flag `0x04`.
 2. `0xbba20(object)` when `+0xc0` bit 2 is set, and `0xa9570(object)` when the
-   game options' mode (`g_current_game_options`, `+0xc`) is 4 or 5 and `+0xd8` bit 0 is
+   simulation mode (`g_game_globals`, `+0xc`) is 4 or 5 and `+0xd8` bit 0 is
    set.
 3. It collects activity from:
    - `s_animation_state::blend_counters_update` on the object's animation
@@ -515,7 +515,7 @@ Callers: `0xb7430`, `object_change_scale`, `0xb7b40`, `0xb93b0`, `unit_apply_pla
 7. A render model without nodes (`+0x48`) gets the identity orientation
    (`*g_real_math_identity_transform`).
 8. Node 0, unless the havok component drives it: with the bit from step 6, it
-   is orientation 0 as a matrix (`matrix4x3_to`). Otherwise it is the root
+   is orientation 0 as a matrix (`matrix4x3_from_orientation`). Otherwise it is the root
    matrix from `0xbdc40` times orientation 0 (`matrix4x3_concatenate`). The root
    matrix uses the position (`+0x64`), forward (`+0x70`) and up (`+0x7c`),
    except that for an object with a simulation entity and `+0xd8` bit 0,

@@ -6,7 +6,7 @@
 
 #include "base_definitions.h"
 
-struct s_entry_pair;
+struct s_weapon_target_reference;
 
 /* Gets the object and target marker the unit aims at, if that marker allows a lock on. */
 bool __fastcall unit_get_lock_on_target(long object_index, long *out_index, byte *out_entry);
@@ -15,7 +15,7 @@ bool __fastcall unit_get_lock_on_target(long object_index, long *out_index, byte
 bool __fastcall weapon_get_recent_target(long object_index, long *out_index, byte *out_entry);
 
 /* Tells whether a charged shot may home on the target, from the flags of the target and of its marker. */
-bool __fastcall weapon_charged_shot_can_track(s_entry_pair *pair);
+bool __fastcall weapon_charged_shot_can_track(s_weapon_target_reference *target);
 
 /* Tells whether the first trigger charges when it is held and is charged now. With flag set it need not be
    charged now. */

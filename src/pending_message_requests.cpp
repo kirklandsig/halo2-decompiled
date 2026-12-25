@@ -270,7 +270,7 @@ void __stdcall pending_message_request_release_memory(void *allocation, s_pendin
  }
 }
 
-extern s_physical_object *g_texture_cache_physical_memory;
+extern s_page_cache_allocator *g_texture_cache_physical_memory;
 
 static inline __int64 pending_read_ticks(void)
 {

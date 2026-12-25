@@ -85,13 +85,13 @@ void c_havok_fixed_memory::deallocate_aligned(void *address)
 }
 
 // @retail 0x22c300
-void *c_havok_fixed_memory::allocate16(long size, long memory_class)
+void *c_havok_fixed_memory::allocate_block(long size, long memory_class)
 {
 	return allocate_aligned(16, size, memory_class);
 }
 
 // @retail 0x22c320
-void c_havok_fixed_memory::deallocate16(void *address, long size, long memory_class)
+void c_havok_fixed_memory::release_block(void *address, long size, long memory_class)
 {
 	deallocate_aligned(address);
 }

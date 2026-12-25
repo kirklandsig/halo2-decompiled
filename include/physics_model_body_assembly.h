@@ -23,6 +23,6 @@ long __fastcall havok_component_select_collision_layer(
 c_havok_reference_counted *__stdcall physics_model_build_group_shape(
 	s_havok_component *component, s_physics_model_owner *owner, char const *kinds, char *output,
 	long *output_count, s_physics_body_groups *groups, long current, dword *visited, real *mass,
-	hkVector4 *center, hkRotation *inertia, bool *active, long *maximum, bool *mixed, bool *special);
+	hkVector4 *center, hkRotation *inertia, bool *anchored_to_world, long *maximum, bool *can_record_impacts, bool *has_phantom);
 
 #endif

@@ -72,7 +72,7 @@ struct s_firing_position_search
 
 void actor_initialize_path_source(long actor_index, s_path_source *source);
 bool path_estimate_distance(byte *buffer, long unknown, s_actor_point_target const *target, real *distance, long a, long b);
-s_reference firing_position_search_with_fallback(s_firing_position_search *search, long actor_index, s_firing_position_candidate_view *entry, long *b, byte *buffer, bool *c);
+s_reference firing_position_search_with_fallback(s_firing_position_search *search, long actor_index, s_firing_position_candidate_view *entry, long *displaced_actor_index_out, byte *buffer, bool *has_valid_search_path_out);
 void actor_refresh_target_scores(long actor_index);
 
 short path_find_search_node(s_path_search_state *state, long node_index);

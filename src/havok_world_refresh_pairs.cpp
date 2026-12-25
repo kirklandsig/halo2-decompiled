@@ -14,7 +14,7 @@ struct s_havok_refiltered_entity
 	s_havok_refiltered_island *group;
 };
 
-ELEMENTS_2D91D0(s_havok_refiltered_entities, s_havok_refiltered_entity *);
+HAVOK_GROWABLE_ARRAY(s_havok_refiltered_entities, s_havok_refiltered_entity *);
 
 struct s_havok_refiltered_island
 {
@@ -24,10 +24,10 @@ struct s_havok_refiltered_island
 	s_havok_refiltered_entities members;
 };
 
-ELEMENTS_2D91D0(s_havok_refiltered_islands, s_havok_refiltered_island *);
+HAVOK_GROWABLE_ARRAY(s_havok_refiltered_islands, s_havok_refiltered_island *);
 struct s_havok_refiltered_volumes
 {
-	ELEMENTS_2D91D0_MEMBERS(c_havok_overlap_query_volume *)
+	HAVOK_GROWABLE_ARRAY_MEMBERS(c_havok_overlap_query_volume *)
 
 	inline c_havok_overlap_query_volume *&operator[](int index)
 	{
@@ -69,8 +69,8 @@ class c_havok_world_pair_refresher
 {
 public:
 	char unknown0[8];
-	s_havok_refiltered_islands active_groups;
-	s_havok_refiltered_islands inactive_groups;
+	s_havok_refiltered_islands active_islands;
+	s_havok_refiltered_islands inactive_islands;
 	char unknown20[0x120 - 0x20];
 	s_havok_refiltered_volumes objects;
 
@@ -83,9 +83,9 @@ public:
 void c_havok_world_pair_refresher::havok_world_refresh_collision_pairs()
 {
 	int i;
-	for (i = 0; i < active_groups.size; i++)
+	for (i = 0; i < active_islands.size; i++)
 	{
-		s_havok_refiltered_entities *members = &active_groups.data[i]->members;
+		s_havok_refiltered_entities *members = &active_islands.data[i]->members;
 		for (int j = 0; j < members->size; j++)
 		{
 			s_havok_refiltered_entity *member = members->data[j];
@@ -94,9 +94,9 @@ void c_havok_world_pair_refresher::havok_world_refresh_collision_pairs()
 			member->group->changed = true;
 		}
 	}
-	for (i = 0; i < inactive_groups.size; i++)
+	for (i = 0; i < inactive_islands.size; i++)
 	{
-		s_havok_refiltered_entities *members = &inactive_groups.data[i]->members;
+		s_havok_refiltered_entities *members = &inactive_islands.data[i]->members;
 		for (int j = 0; j < members->size; j++)
 		{
 			s_havok_refiltered_entity *member = members->data[j];

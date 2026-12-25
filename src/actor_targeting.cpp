@@ -478,7 +478,7 @@ bool __stdcall actor_adjust_throw_at_release(long actor_index, point3f const *or
         real flight_time;
         bool is_linear;
         if (projectile_solve_launch_trajectory(definition_index, NULL, origin, &target_point, NULL, NULL,
-            (real const *)((byte *)actor + 0x7f4), actor->unknown7c6,
+            (real const *)((byte *)actor + 0x7f4), actor->uses_alternate_throw_arc,
             &direction, &speed, &flight_time, NULL, &is_linear))
         {
             point2f planar_direction = *(point2f *)&direction;
@@ -531,10 +531,10 @@ long actor_get_grenade_launch_velocity(long actor_index, point3f const *release_
 	if (prop_ref_index != NONE)
 	{
 		s_prop_node_view *node = prop_node_get(prop_ref_index);
-		short count = node->state;
-		if (count >= 1)
+		short perception_state = node->state;
+		if (perception_state >= 1)
 			object_index = node->object_index;
-		if (count > 0 && actor->tracks_target)
+		if (perception_state > 0 && actor->tracks_target)
 		{
 			s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
 			prop_update_path_location(prop_ref_index);

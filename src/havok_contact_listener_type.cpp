@@ -17,7 +17,7 @@ s_havok_contact_listener_type g_havok_contact_listener_type = {
 
 // Returns the type descriptor.
 // @retail 0x2fdfa0
-void *c_shape_contact_listener::v3()
+void *c_shape_contact_listener::get_type_descriptor()
 {
     return &g_havok_contact_listener_type;
 }

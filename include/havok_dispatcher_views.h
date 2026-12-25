@@ -37,7 +37,7 @@ public:
 	char unknown18c[0x4d90 - 0x18c];
 	s_havok_substitutions alternate_types;
 
-	void set_all(c_havok_referenced_object *object, long index);
+	void set_contact_factory_for_response_type(c_havok_referenced_object *object, long index);
 	void havok_agent_table_merge_masks(long target, long source, long depth);
 };
 

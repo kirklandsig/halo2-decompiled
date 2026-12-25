@@ -2140,4 +2140,4 @@ va,score,size,ours,status,source
 0031a750,3,29,29,todo,src/havok_fixed_motion_solver_state.cpp
 0031a770,5,54,54,todo,src/havok_fixed_motion_solver_state.cpp
 0031ab30,32,68,55,todo,src/havok_diagonal_inverse_inertia.cpp
-0031ac20,2,94,94,near,src/havok_world_inertia_tensors.cpp
+0031ac20,2,94,94,near,src/havok_diagonal_motion_inertia.cpp

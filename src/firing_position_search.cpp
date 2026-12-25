@@ -107,9 +107,9 @@ PRIVATE __forceinline real point_distance_squared_ordered(point3f const *from, p
 
 // A reusable claim disables random fallback. If the search fails, the actor keeps that claim unless
 // evaluation rejects it. Evaluation requires an output entry that can be initialized.
-// Reusing a claim reports no other owner (*b = NONE) and no path in buffer (*c = false).
+// Reusing a claim displaces no other actor and leaves the path buffer invalid.
 // @retail 0x261280
-s_reference firing_position_search_with_fallback(s_firing_position_search *search, long actor_index, s_firing_position_candidate_view *entry, long *b, byte *buffer, bool *c)
+s_reference firing_position_search_with_fallback(s_firing_position_search *search, long actor_index, s_firing_position_candidate_view *entry, long *displaced_actor_index_out, byte *buffer, bool *has_valid_search_path_out)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_firing_position_fallback_view *request = (s_firing_position_fallback_view *)search;
@@ -123,7 +123,7 @@ s_reference firing_position_search_with_fallback(s_firing_position_search *searc
 	{
 		request->allows_random_fallback = true;
 	}
-	reference = actor_find_firing_position(actor_index, (s_firing_position_request const *)search, entry, b, buffer, c);
+	reference = actor_find_firing_position(actor_index, (s_firing_position_request const *)search, entry, displaced_actor_index_out, buffer, has_valid_search_path_out);
 	if (REFERENCE_EQUAL(reference, g_firing_position_none) && !REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) && actor->can_reuse_firing_position)
 	{
 		reference = actor->claimed_firing_position;
@@ -131,19 +131,19 @@ s_reference firing_position_search_with_fallback(s_firing_position_search *searc
 		{
 			if (request->has_point)
 			{
-				entry->distance_squared = point_distance_squared_ordered(&request->point, &entry->point);
+				entry->target_distance_squared = point_distance_squared_ordered(&request->point, &entry->point);
 			}
 			else
 			{
-				entry->distance_squared = 0.0f;
+				entry->target_distance_squared = 0.0f;
 			}
 			if (!firing_position_evaluate_fallback(actor_index, search, entry))
 			{
 				reference = g_firing_position_none;
 			}
 		}
-		*b = NONE;
-		*c = false;
+		*displaced_actor_index_out = NONE;
+		*has_valid_search_path_out = false;
 	}
 	return reference;
 }
@@ -234,15 +234,14 @@ void firing_position_measure_target_offset(s_reference_candidate_view *entry, s_
 	}
 }
 
-/* The kinds of position a search takes. In s_firing_position_request allow_a is uses_flight_paths,
-   require_flag is requires_perch, allow_b is can_fly_without_landing and allow_any is allows_perches. */
+/* The flight and perch filters start at offset 0x56 of the firing position request. */
 struct s_reference_filter_view
 {
 	byte unknown00[0x56];
-	bool allow_a;
-	bool require_flag;
-	bool allow_b;
-	bool allow_any;
+	bool uses_flight_paths;
+	bool requires_perch;
+	bool can_fly_without_landing;
+	bool allows_perches;
 };
 
 // Without flight, a position needs a sector and flag 0x20 (perch) or 0x40 (standing).
@@ -255,13 +254,13 @@ bool firing_position_is_eligible(s_reference_filter_view const *filter, long act
 	if (filter)
 	{
 		s_firing_position_source_record *entry = (s_firing_position_source_record *)firing_position_resolve_reference(reference);
-		if (entry && (filter->allow_a || filter->allow_b ||
+		if (entry && (filter->uses_flight_paths || filter->can_fly_without_landing ||
 			(entry->sector_index != NONE && (entry->usage_flags & 0x60))))
 		{
 			bool flag = (entry->usage_flags & 0x20) != 0;
-			if (filter->require_flag)
+			if (filter->requires_perch)
 				result = flag;
-			else if (filter->allow_any)
+			else if (filter->allows_perches)
 				result = true;
 			else
 				result = !flag;

@@ -58,29 +58,27 @@ struct s_session_id_message
 	byte session_id[8];
 };
 
-/* The host proposes a successor and peers echo the proposal. In both messages peer_count
-   holds the proposed host's member index and address holds its identity. */
+/* Peers echo the proposed host identity and member index. */
 struct s_handoff_message
 {
 	byte session_id[8];
 	byte address[0x24];
-	short peer_count;
+	short proposed_host_member_index;
 };
 
-/* When a peer declines, has_address_flag reports whether it recognizes the sender.
-   The separate has_address flag tells whether the reply identifies the current host. */
+/* A peer can recognize the sender and separately identify the current host. */
 struct s_host_decline_message
 {
 	byte session_id[8];
 	bool has_reason;
-	bool has_address_flag;
+	bool recognizes_sender;
 	bool has_address;
 	byte unknownb;
 	byte address[0x24];
 };
 
-/* The first two identities name the previous and proposed hosts. The four bytes of address2
-   hold the candidate's bandwidth estimate. Each bit in mask0 marks a reachable machine in peers.
+/* The previous and proposed host identities precede the bandwidth estimate.
+   Each bit in mask0 marks a reachable machine in peers.
    The same bit in mask1 records agreement on the proposed host. */
 struct s_election_message
 {
@@ -89,7 +87,7 @@ struct s_election_message
 	byte address1[0x24];
 	dword membership_version;
 	dword host_member_index;
-	byte address2[4];
+	byte bandwidth_estimate[4];
 	long peer_count;
 	byte peers[0x10][6];
 	dword mask0;
@@ -266,7 +264,7 @@ bool __stdcall leave_session_decode(s_bitstream *stream, long unknown, s_session
 void __stdcall handoff_encode(s_bitstream *stream, long unknown, s_handoff_message const *message)
 {
 	bitstream_write_buffer(stream, message, 0x40);
-	stream_write_checked(stream, message->peer_count, 4);
+	stream_write_checked(stream, message->proposed_host_member_index, 4);
 	bitstream_write_buffer(stream, message->address, 0x120);
 }
 
@@ -274,7 +272,7 @@ void __stdcall handoff_encode(s_bitstream *stream, long unknown, s_handoff_messa
 bool __stdcall handoff_decode(s_bitstream *stream, long unknown, s_handoff_message *message)
 {
 	bitstream_read_buffer(stream, message->session_id, 0x40);
-	message->peer_count = (short)bitstream_read_number(stream, 4);
+	message->proposed_host_member_index = (short)bitstream_read_number(stream, 4);
 	bitstream_read_buffer(stream, message->address, 0x120);
 	if (!stream_overflowed(stream))
 		return true;
@@ -297,7 +295,7 @@ void __stdcall host_decline_encode(s_bitstream *stream, long unknown, s_host_dec
 	stream_write_bit(stream, message->has_reason);
 	if (message->has_reason)
 	{
-		stream_write_bit(stream, message->has_address_flag);
+		stream_write_bit(stream, message->recognizes_sender);
 		stream_write_bit(stream, message->has_address);
 		if (message->has_address)
 			bitstream_write_buffer(stream, message->address, 0x120);
@@ -311,7 +309,7 @@ bool __stdcall host_decline_decode(s_bitstream *stream, long unknown, s_host_dec
 	message->has_reason = bitstream_read_flag(stream);
 	if (message->has_reason)
 	{
-		message->has_address_flag = bitstream_read_flag(stream);
+		message->recognizes_sender = bitstream_read_flag(stream);
 		message->has_address = bitstream_read_flag(stream);
 		if (message->has_address)
 			bitstream_read_buffer(stream, message->address, 0x120);
@@ -335,7 +333,7 @@ void __stdcall election_encode(s_bitstream *stream, long unknown, s_election_mes
 	bitstream_write_buffer(stream, message->address1, 0x120);
 	bitstream_write_number(stream, message->membership_version, 0x20);
 	stream_write_checked(stream, message->host_member_index, 4);
-	bitstream_write_buffer(stream, message->address2, 0x20);
+	bitstream_write_buffer(stream, message->bandwidth_estimate, 0x20);
 	stream_write_checked(stream, message->peer_count, 5);
 	for (long index = 0; index < message->peer_count; index++)
 		bitstream_write_buffer(stream, message->peers[index], 0x30);
@@ -353,7 +351,7 @@ bool __stdcall election_decode(s_bitstream *stream, long unknown, s_election_mes
 	bitstream_read_buffer(stream, message->address1, 0x120);
 	message->membership_version = bitstream_read_number(stream, 0x20);
 	message->host_member_index = bitstream_read_number(stream, 4);
-	bitstream_read_buffer(stream, message->address2, 0x20);
+	bitstream_read_buffer(stream, message->bandwidth_estimate, 0x20);
 	message->peer_count = bitstream_read_number(stream, 5);
 	if (message->peer_count >= 0 && (dword)message->peer_count <= 0x10)
 	{

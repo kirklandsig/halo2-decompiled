@@ -2,8 +2,8 @@
    last set up with (g_runtime_device_configuration). The game loop sets the device up again when they
    differ. */
 
-#ifndef DEVICE_SETUP_STORAGE_H
-#define DEVICE_SETUP_STORAGE_H
+#ifndef RENDER_DEVICE_SETTINGS_H
+#define RENDER_DEVICE_SETTINGS_H
 
 #include "layout_checks.h"
 #include "base_definitions.h"

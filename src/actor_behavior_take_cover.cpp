@@ -53,7 +53,7 @@ struct s_slot_2c
 	bool has_pose;
 	byte unknown26[2];
 	s_path_node_position point;
-	char unknown38;
+	char pose_type;
 	bool should_keep_pose;
 	bool was_pose_accepted;
 	bool has_requested_reload;
@@ -143,7 +143,7 @@ void __stdcall actor_behavior_vehicle_reposition_control(long actor_index, s_slo
 /* s_slot_2c without the slot header, as some of the functions here read it */
 struct s_actor_cover_state
 {
-    bool unknown0c;
+    bool is_initialized;
     bool needs_position;
     short ticks;
     bool is_in_cover;
@@ -151,9 +151,9 @@ struct s_actor_cover_state
     bool is_ready_to_leave;
     bool has_facing;
     vector3f facing;
-    short unknown20;
+    short dialogue_delay_ticks;
     short exposure_grace_ticks;
-    bool unknown24;
+    bool waits_indefinitely;
     bool has_pose;
     byte unknown26[2];
     s_path_node_position point;
@@ -487,7 +487,7 @@ void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot
 				actor->aiming_target.vector = state->facing;
 				actor->requests_precise_facing = true;
 			}
-			else if (node->visibility >= 1 || 1.0f > (g_game_time_globals->game_time - view->last_seen_time) * g_game_time_globals->rate)
+			else if (node->visibility >= 1 || 1.0f > (g_game_time_globals->game_time - view->last_seen_time) * g_game_time_globals->seconds_per_tick)
 			{
 				actor->wants_to_fire = true;
 				actor->aiming_mode = 4;
@@ -635,7 +635,7 @@ short __stdcall actor_behavior_vehicle_reposition_evaluate(long actor_index, s_s
 			else
 				state->ticks = 0;
 			if (state->has_destination && actor_has_arrived(actor_index) ||
-				(real)state->ticks * g_game_time_globals->rate > element->distance_grace_time)
+				(real)state->ticks * g_game_time_globals->seconds_per_tick > element->distance_grace_time)
 			{
 				result = 0xe;
 			}
@@ -668,7 +668,7 @@ void __stdcall actor_behavior_vehicle_reposition_control(long actor_index, s_slo
 			if (element->minimum_boost_distance > 0.0f)
 				distance = element->minimum_boost_distance;
 			actor_update_path_location(actor_index);
-			path_point_vector_between(&actor->location.point, &entry->point, &direction);
+			path_point_vector_between(&actor->path_location.point, &entry->point, &direction);
 			if (vector3f_normalize_get_length(&direction) > distance && dot3f(&actor->forward, &direction) > 0.9f)
 				actor_set_boost(actor_index, true);
 		}
@@ -948,7 +948,7 @@ struct s_actor_cover_pose;
 /* s_slot_2c without the slot header, as the functions that choose the position read it */
 struct s_actor_cover_destination
 {
-	byte field_0;
+	byte is_initialized;
 	bool needs_position;
 	byte field_2[5];
 	bool has_facing;
@@ -958,7 +958,7 @@ struct s_actor_cover_destination
 	byte field_1a[2];
 	s_path_node_position point;
 	signed char pose_type;
-	byte field_2d;
+	byte should_keep_pose;
 	bool was_pose_accepted;
 };
 

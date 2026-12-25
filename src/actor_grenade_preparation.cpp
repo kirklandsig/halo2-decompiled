@@ -45,7 +45,7 @@ bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_po
             actor->grenade_target_vehicle_index = target_vehicle;
             actor->throw_direction = direction;
             actor->throw_speed = speed;
-            actor->unknown7c6 = false;
+            actor->uses_alternate_throw_arc = false;
             actor->tracks_target = tracks_target;
             result = true;
         }

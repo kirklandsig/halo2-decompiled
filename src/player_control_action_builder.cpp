@@ -310,7 +310,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
         else
             control_state->can_recenter_pitch = false;
         /* The first test is always true. It stays here to match the original's code. */
-        if ((byte *)g_current_game_options + 8 && ((byte *)g_current_game_options)[0xd] != 3)
+        if ((byte *)g_game_globals + 8 && ((byte *)g_game_globals)[0xd] != 3)
         {
             /* Each press toggles the weapon. Melee, firing and throwing a grenade raise it. */
             bool toggle = false;

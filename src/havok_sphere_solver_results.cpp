@@ -21,12 +21,12 @@ __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(
 {
 	float length = duration * fraction;
 	previous_centre_and_sweep = world_centre_and_fraction;
-	havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(length), saved_40);
-	previous_centre_and_sweep.m128_f32[3] = MOTION_UNROUNDED havok_motion_as_vector(saved_50).xyz_length() * sweep_radius * length;
+	havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(length), saved_linear);
+	previous_centre_and_sweep.m128_f32[3] = MOTION_UNROUNDED havok_motion_as_vector(saved_angular).xyz_length() * sweep_radius * length;
 	c_havok_rotation_quaternion change;
 	{
 		c_havok_rotation_quaternion spin;
-		havok_motion_as_vector(spin.vector).set_mul(havok_motion_broadcast_scalar(0.5f), saved_50);
+		havok_motion_as_vector(spin.vector).set_mul(havok_motion_broadcast_scalar(0.5f), saved_angular);
 		spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_havok_motion_xyz_mask);
 		change.havok_quaternion_multiply(spin, *(c_havok_rotation_quaternion const *)&rotation);
 	}

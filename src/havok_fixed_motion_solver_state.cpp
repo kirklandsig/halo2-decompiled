@@ -58,12 +58,12 @@ void c_havok_keyframed_motion::set_source(c_havok_keyframed_motion *new_source)
 	}
 }
 
-void c_havok_keyframed_motion::get_inverse_inertia(__m128 *rows) const
+void c_havok_keyframed_motion::get_world_inertia(__m128 *rows) const
 {
 	c_havok_keyframed_motion::inertia(rows);
 }
 
-void c_havok_keyframed_motion::inertia_world(__m128 *rows) const
+void c_havok_keyframed_motion::inverse_inertia_local(__m128 *rows) const
 {
 	c_havok_keyframed_motion::inertia(rows);
 }

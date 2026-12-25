@@ -10,15 +10,15 @@
 #include "x87_round.h"
 #include "unit_animation_layers.h"
 
-/* Each tick moves value by one toward count or zero. Bit 0 of flag selects the upward direction and
+/* Each tick moves progress_ticks by one toward duration_ticks or zero. Bit 0 of blend_flags selects the upward direction and
    bit 1 marks completion. A zero count disables blending. The curve_type field determines how
    animation_blend_get_weight converts the counter position to a weight. */
 struct s_blend_counter
 {
-	char value;
-	char count;
+	char progress_ticks;
+	char duration_ticks;
 	char curve_type;
-	byte flag;
+	byte blend_flags;
 };
 
 /* Written this way to match the original's code. */
@@ -51,39 +51,39 @@ void animation_blend_counter_set(s_blend_counter *p, char flag, real x)
 
 	if (n > 0)
 	{
-		if (p->count)
+		if (p->duration_ticks)
 		{
 			long forward;
 
-			if (p->flag & 1)
+			if (p->blend_flags & 1)
 				forward = 1;
 			else
 				forward = 0;
-			if (flag == (char)forward && n == p->count)
+			if (flag == (char)forward && n == p->duration_ticks)
 				return;
 		}
 
-		if (p->count)
+		if (p->duration_ticks)
 		{
-			real denominator = (real)p->count;
+			real denominator = (real)p->duration_ticks;
 
 			if (!(denominator > 1.0f))
 				denominator = 1.0f;
-			x = animation_blend_tick_fraction((real)p->value, denominator) * (real)(n - 1);
+			x = animation_blend_tick_fraction((real)p->progress_ticks, denominator) * (real)(n - 1);
 			value = real_truncate(x);
 		}
 		else
 			value = flag ? 1 : n - 1;
 
-		p->count = (char)n;
-		p->value = (char)value;
-		p->flag = flag != 0;
+		p->duration_ticks = (char)n;
+		p->progress_ticks = (char)value;
+		p->blend_flags = flag != 0;
 	}
 	else
 	{
-		p->count = 0;
-		p->value = 0;
-		p->flag = 0;
+		p->duration_ticks = 0;
+		p->progress_ticks = 0;
+		p->blend_flags = 0;
 	}
 }
 
@@ -93,24 +93,24 @@ bool animation_blend_counter_advance(s_blend_counter *p)
 {
 	bool result = false;
 
-	if (p->count && !(p->flag & 2))
+	if (p->duration_ticks && !(p->blend_flags & 2))
 	{
-		if (p->flag & 1)
+		if (p->blend_flags & 1)
 		{
-			p->value++;
-			if (p->value >= p->count)
+			p->progress_ticks++;
+			if (p->progress_ticks >= p->duration_ticks)
 			{
-				p->flag |= 2;
-				p->value = p->count;
+				p->blend_flags |= 2;
+				p->progress_ticks = p->duration_ticks;
 			}
 		}
 		else
 		{
-			p->value--;
-			if (p->value <= 0)
+			p->progress_ticks--;
+			if (p->progress_ticks <= 0)
 			{
-				p->flag |= 2;
-				p->value = 0;
+				p->blend_flags |= 2;
+				p->progress_ticks = 0;
 			}
 		}
 		result = true;
@@ -124,17 +124,17 @@ real animation_blend_seconds_remaining(s_blend_counter const *p)
 	long remaining_ticks = 0;
 	real result = 0.0f;
 
-	if (p->count)
+	if (p->duration_ticks)
 	{
-		if (p->flag & 1)
+		if (p->blend_flags & 1)
 		{
-			remaining_ticks = p->count - p->value;
+			remaining_ticks = p->duration_ticks - p->progress_ticks;
 		}
 		else
 		{
-			remaining_ticks = p->value;
+			remaining_ticks = p->progress_ticks;
 		}
-		result = (real)remaining_ticks * g_game_time_globals->rate;
+		result = (real)remaining_ticks * g_game_time_globals->seconds_per_tick;
 	}
 	return result;
 }
@@ -160,15 +160,15 @@ inline real animation_blend_quintic_curve(real t)
 real animation_blend_get_weight(s_blend_counter const *p)
 {
 	real result = 0.0f;
-	if (p->count)
+	if (p->duration_ticks)
 	{
-		real count = (real)p->count;
+		real count = (real)p->duration_ticks;
 
 		if (!(count > 1.0f))
 		{
 			count = 1.0f;
 		}
-		result = (real)p->value / count;
+		result = (real)p->progress_ticks / count;
 		switch (p->curve_type)
 		{
 		case 1:
@@ -202,37 +202,37 @@ struct s_blend_orientation
 	real scale;
 };
 
-/* Blends the nodes in the mask, or all of them without one, from targets toward orientations by the counter's
+/* Blends the nodes in the mask, or all of them without one, from previous_orientations toward orientations by the counter's
    weight. The result replaces orientations, with its quaternions normalized again. */
 // @retail 0x1d9470
-void animation_blend_node_orientations(s_blend_counter const *p, long count, dword const *mask, s_blend_orientation const *targets, s_blend_orientation *orientations)
+void animation_blend_node_orientations(s_blend_counter const *p, long count, dword const *mask, s_blend_orientation const *previous_orientations, s_blend_orientation *orientations)
 {
-	if (p->count)
+	if (p->duration_ticks)
 	{
 		real t = animation_blend_get_weight(p);
 		short i;
 
-		for (i = 0; i < count; targets++, orientations++, i++)
+		for (i = 0; i < count; previous_orientations++, orientations++, i++)
 		{
 			if (!mask || (mask[i >> 5] & (1 << (i & 0x1f))))
 			{
-				real first_product = orientations->quaternion[0] * targets->quaternion[0];
+				real first_product = orientations->quaternion[0] * previous_orientations->quaternion[0];
 				real dot = first_product +
-					targets->quaternion[1] * orientations->quaternion[1] +
-					targets->quaternion[2] * orientations->quaternion[2] +
-					orientations->quaternion[3] * targets->quaternion[3];
+					previous_orientations->quaternion[1] * orientations->quaternion[1] +
+					previous_orientations->quaternion[2] * orientations->quaternion[2] +
+					orientations->quaternion[3] * previous_orientations->quaternion[3];
 				real weight = t;
-				real target_weight = 1.0f - t;
+				real previous_weight = 1.0f - t;
 				real length_squared;
 
 				if (0.0f > dot)
 				{
 					weight = 0.0f - t;
 				}
-				orientations->quaternion[0] = targets->quaternion[0] * target_weight + orientations->quaternion[0] * weight;
-				orientations->quaternion[1] = orientations->quaternion[1] * weight + target_weight * targets->quaternion[1];
-				orientations->quaternion[2] = orientations->quaternion[2] * weight + target_weight * targets->quaternion[2];
-				orientations->quaternion[3] = targets->quaternion[3] * target_weight + orientations->quaternion[3] * weight;
+				orientations->quaternion[0] = previous_orientations->quaternion[0] * previous_weight + orientations->quaternion[0] * weight;
+				orientations->quaternion[1] = orientations->quaternion[1] * weight + previous_weight * previous_orientations->quaternion[1];
+				orientations->quaternion[2] = orientations->quaternion[2] * weight + previous_weight * previous_orientations->quaternion[2];
+				orientations->quaternion[3] = previous_orientations->quaternion[3] * previous_weight + orientations->quaternion[3] * weight;
 				length_squared = orientations->quaternion[0] * orientations->quaternion[0] +
 					orientations->quaternion[1] * orientations->quaternion[1] +
 					orientations->quaternion[2] * orientations->quaternion[2] +
@@ -254,10 +254,10 @@ void animation_blend_node_orientations(s_blend_counter const *p, long count, dwo
 					orientations->quaternion[2] = zero;
 					orientations->quaternion[3] = zero + 1.0f;
 				}
-				orientations->translation[0] = (orientations->translation[0] - targets->translation[0]) * t + targets->translation[0];
-				orientations->translation[1] = (orientations->translation[1] - targets->translation[1]) * t + targets->translation[1];
-				orientations->translation[2] = (orientations->translation[2] - targets->translation[2]) * t + targets->translation[2];
-				orientations->scale = (orientations->scale - targets->scale) * t + targets->scale;
+				orientations->translation[0] = (orientations->translation[0] - previous_orientations->translation[0]) * t + previous_orientations->translation[0];
+				orientations->translation[1] = (orientations->translation[1] - previous_orientations->translation[1]) * t + previous_orientations->translation[1];
+				orientations->translation[2] = (orientations->translation[2] - previous_orientations->translation[2]) * t + previous_orientations->translation[2];
+				orientations->scale = (orientations->scale - previous_orientations->scale) * t + previous_orientations->scale;
 			}
 		}
 	}

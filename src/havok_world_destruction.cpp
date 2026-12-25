@@ -59,13 +59,13 @@ c_havok_world::~c_havok_world()
 	{
 		((c_contact_query_world *)this)->remove(volumes.data[0]);
 	}
-	while (active_groups.size > 0)
+	while (active_islands.size > 0)
 	{
-		((hkWorld *)this)->entity_world_remove(active_groups.data[0]->m_entities[0]);
+		((hkWorld *)this)->entity_world_remove(active_islands.data[0]->m_entities[0]);
 	}
-	while (inactive_groups.size > 0)
+	while (inactive_islands.size > 0)
 	{
-		((hkWorld *)this)->entity_world_remove(inactive_groups.data[0]->m_entities[0]);
+		((hkWorld *)this)->entity_world_remove(inactive_islands.data[0]->m_entities[0]);
 	}
 	// Each queued removal holds a separate reference to its body.
 	if (waiting.size != 0)
@@ -80,41 +80,41 @@ c_havok_world::~c_havok_world()
 	((hkWorld *)this)->entity_world_remove(fixed_body);
 	havok_world_release_reference((c_havok_referenced_object *)fixed_body);
 	fixed_body = 0;
-	while (fixed_group->m_entity_count > 0)
+	while (fixed_island_bodies->m_entity_count > 0)
 	{
-		((hkWorld *)this)->entity_world_remove(fixed_group->m_entities[0]);
+		((hkWorld *)this)->entity_world_remove(fixed_island_bodies->m_entities[0]);
 	}
-	if (fixed_group != 0)
+	if (fixed_island_bodies != 0)
 	{
-		((c_havok_world_resource_destructor *)fixed_group)->destroy(1);
+		((c_havok_world_resource_destructor *)fixed_island_bodies)->destroy(1);
 	}
-	fixed_group = 0;
+	fixed_island_bodies = 0;
 	// The world normally compacts these entities' lists at the end of integration.
-	for (int i = 0; i < released.size; i++)
+	for (int i = 0; i < pending_compactions.size; i++)
 	{
-		((c_havok_entity_list_compactor *)released.data[i])->havok_entity_compact_reference_lists();
-		havok_world_release_reference(released.data[i]);
+		((c_havok_entity_list_compactor *)pending_compactions.data[i])->havok_entity_compact_reference_lists();
+		havok_world_release_reference(pending_compactions.data[i]);
 	}
-	released.size = 0;
+	pending_compactions.size = 0;
 	// Destruction listeners see an empty world with its broad phase, dispatcher and filters still intact.
 	havok_world_notify_destruction((s_havok_contact_event_world *)this);
-	havok_world_release_reference(axis_sweep_reference);
-	axis_sweep_reference = 0;
+	havok_world_release_reference(broadphase_reference);
+	broadphase_reference = 0;
 	havok_world_release_reference(dispatcher_reference);
 	dispatcher_reference = 0;
 	havok_world_release_reference(pair_filter_reference);
 	delete helper;
-	if (owned_13c != 0)
+	if (volume_pair_listener_destructor != 0)
 	{
-		owned_13c->destroy(1);
+		volume_pair_listener_destructor->destroy(1);
 	}
 	havok_world_release_reference(collision_filter_reference);
-	void *settings_block = settings->block;
+	void *settings_block = collision_input->block;
 	g_havok_block_allocator->release_block(settings_block, 0x20, 0x1a);
-	s_havok_world_query_settings *settings_itself = settings;
+	s_havok_world_query_settings *settings_itself = collision_input;
 	g_havok_block_allocator->release_block(settings_itself, 0x10, 0x1a);
-	if (owned_254 != 0)
+	if (contact_threshold_listener_destructor != 0)
 	{
-		owned_254->destroy(1);
+		contact_threshold_listener_destructor->destroy(1);
 	}
 }

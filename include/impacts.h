@@ -59,14 +59,13 @@ struct s_impact_data
 	s_physics_model_shape_key shape;
 };
 
-/* unknown08 and unknown14 are the rigid body indices for A and B. A null shape clears
-   both parts of the key. Vehicle contacts can request a shared sound after this call. */
-void impact_data_set(s_impact_data *data, bool unknown00, long component_a, long unknown08, c_surface_material_index material_a,
-	long component_b, long unknown14, c_surface_material_index material_b, point3f const *position, vector3f const *normal,
+/* A null shape clears both parts of the key and vehicle contacts may later request a shared sound. */
+void impact_data_set(s_impact_data *data, bool unknown00, long component_a, long rigid_body_index_a, c_surface_material_index material_a,
+	long component_b, long rigid_body_index_b, c_surface_material_index material_b, point3f const *position, vector3f const *normal,
 	long type, s_physics_model_shape_key const *shape);
 
 /* Here the key selects a joint block. The caller uses element_size to locate the joint. */
-s_impact_tag_block *physics_model_shape_block_get(byte *physics_model, s_physics_model_shape_key const *key, long *element_size);
+s_impact_tag_block *physics_model_constraint_block_get(byte *physics_model, s_physics_model_shape_key const *key, long *element_size);
 
 struct s_impact;
 struct s_impact_sound_location;

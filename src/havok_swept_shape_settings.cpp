@@ -13,7 +13,7 @@ struct s_havok_sweep_settings
 {
 	long user_value;
 	char field_4[4];
-	long field_8;
+	long child;
 	float speed_threshold;
 	float speed_reduction;
 };
@@ -22,10 +22,10 @@ class c_havok_swept_shape
 {
 public:
 	char field_0[0x20];
-	float distance_squared;
-	float distance;
-	float second_distance;
-	float shortfall_squared;
+	float speed_threshold_squared;
+	float speed_threshold;
+	float speed_reduction;
+	float reduced_speed_threshold_squared;
 
 	void havok_swept_shape_set_settings(s_havok_sweep_settings const *settings);
 };
@@ -35,10 +35,10 @@ public:
 void c_havok_swept_shape::havok_swept_shape_set_settings(s_havok_sweep_settings const *settings)
 {
 	((c_havok_shape_user_value *)this)->havok_shape_set_user_value(&settings->user_value);
-	distance = settings->speed_threshold;
-	distance_squared = settings->speed_threshold * settings->speed_threshold;
-	float second = settings->speed_reduction;
-	second_distance = second;
-	float gap = distance - second;
-	shortfall_squared = gap * gap;
+	speed_threshold = settings->speed_threshold;
+	speed_threshold_squared = settings->speed_threshold * settings->speed_threshold;
+	float reduction = settings->speed_reduction;
+	speed_reduction = reduction;
+	float reduced_threshold = speed_threshold - reduction;
+	reduced_speed_threshold_squared = reduced_threshold * reduced_threshold;
 }

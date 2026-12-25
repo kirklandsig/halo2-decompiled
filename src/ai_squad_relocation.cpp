@@ -10,7 +10,7 @@
 
 #include "ai_squad_relocation.h"
 #include "actor_state_and_controls.h"
-#include "actors_sse.h"
+#include "actor_location_and_unit_state.h"
 #include "actor_unit_management.h"
 #include "squad_management.h"
 #include "vocalization_selection.h"

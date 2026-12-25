@@ -3,7 +3,7 @@
 // The order of the shapes determines which agent and query callbacks it uses.
 #include "havok_shape_list_agent.h"
 #include "havok_agent_table.h"
-#include "pair_symmetry.h"
+#include "havok_pair_order.h"
 #include "layout_checks.h"
 #include "havok_shape_list_registration.h"
 #include "havok_shape_list_agent_factory.h"
@@ -52,9 +52,9 @@ public:
 	{
 		((c_havok_shape_list_cleanup_view *)this)->havok_shape_list_agent_cleanup();
 	}
-	virtual void is_symmetric(bool *result)
+	virtual void is_swapped(bool *result)
 	{
-		c_havok_pair_symmetry_query::havok_pair_agent_is_symmetric(result);
+		c_havok_pair_order_query::havok_pair_agent_is_swapped(result);
 	}
 	virtual void update_filter(s_havok_shape_list_other_shape **other, s_havok_shape_list_side const *description, s_havok_shape_list_query_input const *context)
 	{

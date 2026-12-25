@@ -715,7 +715,7 @@ void __stdcall object_apply_function_animations(long object_index, s_render_mode
         if (index >= graph->function_animation_count)
             break;
         iterator.next_index = index;
-        s_graph_element44 *entry = &graph->function_animations[index];
+        s_graph_function_animation *entry = &graph->function_animations[index];
         iterator.animation_id = entry->animation_id;
         iterator.value_name = *(long *)(entry->function_binding + 4);
         iterator.kind = *(short *)(entry->function_binding + 2);
@@ -736,7 +736,7 @@ void __stdcall object_apply_function_animations(long object_index, s_render_mode
             }
             else if (iterator.kind == 1)
             {
-                real frame = fmod((real)(dword)(g_game_time_globals->game_time + object_index) * g_game_time_globals->rate * 0.03333333507180214f, (real)animation->frame_count);
+                real frame = fmod((real)(dword)(g_game_time_globals->game_time + object_index) * g_game_time_globals->seconds_per_tick * 0.03333333507180214f, (real)animation->frame_count);
                 channel.set_frame_position(frame);
                 channel.sample(render_model, value, (dword const *)node_mask, node_count, (real_quaternion_transform *)orientations, 0, object_index);
             }
@@ -821,7 +821,7 @@ void object_sample_animation_pose(long object_index, s_render_model_default_node
         }
         object_apply_function_animations(object_index, render_model, state, node_mask, node_count, orientations);
         object_dispatch_adjust_node_orientations(object_index, node_mask, node_count, (long)orientations);
-        if (state->pose_blend.count && !(state->pose_blend.state_bits & 2))
+        if (state->pose_blend.duration_ticks && !(state->pose_blend.blend_flags & 2))
         {
             s_object_common_datum *object = (s_object_common_datum *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object;
             s_blend_orientation *targets = (s_blend_orientation *)((byte *)object + object->root_node_offset);
@@ -884,7 +884,7 @@ inline void object_set_position_and_axes(long object_index, point3f const *point
     if (!object_set_placement(object_index, position_copy, forward_copy, up_copy, location, true, true, unknown, false))
     {
         bool attached = false;
-        if (g_current_game_options->mode == 4)
+        if (g_game_globals->simulation_mode == 4)
         {
             s_object_common_datum *object = (s_object_common_datum *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object;
             attached = object->replication_entity_index != NONE;
@@ -965,7 +965,7 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 					if (bit_vector_test(mask, node))
 					{
 						byte *render_node = *(byte **)(render_model + 0x4c) + node * 0x60;
-						matrix4x3_to(&matrices[node], &orientations[node]);
+						matrix4x3_from_orientation(&matrices[node], &orientations[node]);
 						matrix4x3_concatenate(&matrices[*(short *)(render_node + 4)], &matrices[node], &matrices[node]);
 					}
 				}
@@ -1067,7 +1067,7 @@ bool animation_state_has_animation(s_index_triple const *triple);
 
 void object_dispatch_adjust_root_matrix(long object_index, long matrices);
 
-void __stdcall matrix4x3_to(transform4x3f *out, rigid_transform_scaled const *orientation);
+void __stdcall matrix4x3_from_orientation(transform4x3f *out, rigid_transform_scaled const *orientation);
 bool simulation_object_get_smoothed_position(long index, vector3f *position);
 bool simulation_object_get_smoothed_orientation(long index, vector3f *forward, vector3f *up);
 
@@ -1154,7 +1154,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
         if (!bit_vector_test(mask, 0))
         {
             if (root_absolute)
-                matrix4x3_to(matrices, &orientations[0]);
+                matrix4x3_from_orientation(matrices, &orientations[0]);
             else
             {
                 point3f position = object->position;
@@ -1174,7 +1174,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
                 transform4x3f base, root;
                 object_build_root_matrix(&position, &forward, &up, object->scale,
                     (bool)((object->object_flags >> 10) & 1), parent, parent_mirrored, &base);
-                matrix4x3_to(&root, &orientations[0]);
+                matrix4x3_from_orientation(&root, &orientations[0]);
                 matrix4x3_concatenate(&base, &root, matrices);
             }
             object_dispatch_adjust_root_matrix(object_index, (long)matrices);
@@ -1186,7 +1186,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
                 byte *render_node = *(byte **)(render_model + 0x4c) + node * 0x60;
                 if (!bit_vector_test(mask, node))
                 {
-                    matrix4x3_to(&matrices[node], &orientations[node]);
+                    matrix4x3_from_orientation(&matrices[node], &orientations[node]);
                     matrix4x3_concatenate(&matrices[*(short *)(render_node + 4)], &matrices[node], &matrices[node]);
                 }
             }

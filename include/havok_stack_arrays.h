@@ -21,7 +21,7 @@ inline void *havok_stack_array_allocate(long size)
 }
 
 // The high bit of the capacity tells the base destructor to leave the buffer alone.
-#define ARRAY_30D740(name, T) \
+#define HAVOK_OWNED_ARRAY(name, T) \
 	struct name \
 	{ \
 		T *data; \
@@ -38,7 +38,7 @@ inline void *havok_stack_array_allocate(long size)
 	};
 
 // The derived destructor returns the original stack block even if data now points elsewhere.
-#define STACK_ARRAY_30D740(name, base, T) \
+#define HAVOK_STACK_ARRAY(name, base, T) \
 	struct name : base \
 	{ \
 		T *stack_block; \
@@ -53,13 +53,13 @@ struct s_havok_stack_pair_entry
 	long second;
 };
 
-ARRAY_30D740(action_member_array, long)
-STACK_ARRAY_30D740(s_havok_stack_word_array, action_member_array, long)
+HAVOK_OWNED_ARRAY(action_member_array, long)
+HAVOK_STACK_ARRAY(s_havok_stack_word_array, action_member_array, long)
 
-ARRAY_30D740(s_havok_pairs, s_havok_stack_pair_entry)
-STACK_ARRAY_30D740(s_havok_stack_pair_array, s_havok_pairs, s_havok_stack_pair_entry)
+HAVOK_OWNED_ARRAY(s_havok_owned_pair_array, s_havok_stack_pair_entry)
+HAVOK_STACK_ARRAY(s_havok_stack_pair_array, s_havok_owned_pair_array, s_havok_stack_pair_entry)
 
-ARRAY_30D740(s_havok_vectors, __m128)
-STACK_ARRAY_30D740(s_havok_stack_vector_buffer, s_havok_vectors, __m128)
+HAVOK_OWNED_ARRAY(s_havok_vectors, __m128)
+HAVOK_STACK_ARRAY(s_havok_stack_vector_buffer, s_havok_vectors, __m128)
 
 #endif

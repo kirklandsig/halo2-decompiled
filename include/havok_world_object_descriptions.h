@@ -16,7 +16,7 @@ struct s_havok_description_property
 
 struct s_havok_description_property_array
 {
-	ELEMENTS_2D91D0_MEMBERS(s_havok_description_property)
+	HAVOK_GROWABLE_ARRAY_MEMBERS(s_havok_description_property)
 	s_havok_description_property &operator[](int index) { return data[index]; }
 	s_havok_description_property const &operator[](int index) const { return data[index]; }
 
@@ -108,7 +108,7 @@ struct s_havok_query_transform
 	__m128 translation;
 
 	// The tolerance applies separately to the x, y and z components of each column and the translation.
-	s_havok_matrix_comparison_result equal_within(s_havok_query_transform const &other, float tolerance) const;
+	s_havok_bool_result equal_within(s_havok_query_transform const &other, float tolerance) const;
 };
 
 // A placed shape starts with the identity transform.

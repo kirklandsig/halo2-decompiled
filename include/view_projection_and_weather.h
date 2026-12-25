@@ -25,8 +25,8 @@ bool __fastcall render_camera_get_clip_bounds(s_render_camera_viewport const *vi
 /* Builds a camera from a placement, defaulting to the origin if none is supplied. first gives the cells
    covered and second the grid size. */
 void __fastcall view_camera_from_placement(
-	s_view_camera_fields *view, s_camera_placement const *source, s_view_grid_size const *first,
-	s_view_grid_size const *second);
+	s_view_camera_fields *view, s_camera_placement const *source, s_view_grid_size const *cell_extent,
+	s_view_grid_size const *grid_size);
 
 /* Rounds a real up to a whole number, from its bits. */
 long __fastcall real_ceiled_to_long(real value);
@@ -61,7 +61,7 @@ void __fastcall camera_request_visible_resources(transform4x3f const *matrix);
 void __fastcall layered_fog_update(void);
 
 /* Moves particles in a box ahead of the camera and wraps them at its edges. */
-bool __stdcall weather_particles_update(byte *state, byte const *definition, real remaining);
+bool __stdcall weather_particles_update(byte *state, byte const *definition, real portal_distance);
 
 /* Draws the weather particles of the current view as points with a bitmap or, for type 2, as lines. A line
    runs from a place back along the particle's path to the particle, with an opacity for each end. */

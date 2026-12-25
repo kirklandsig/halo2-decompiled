@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The solver writers append joint headers, contact modifiers and callbacks to the operation stream.
 // The term cursors let the solver revisit rows independently of the operation stream.
+// An opcode packs the class above bit 15, the byte size in bits 8 through 15 and the kind in the low byte.
 #include <xmmintrin.h>
 #include "layout_checks.h"
 struct s_havok_solver_linear_term
@@ -32,10 +33,10 @@ struct s_havok_joint_operation_header
 {
 	unsigned long opcode;
 	__m128 *term;
-	long result_offset;
+	long results;
 	long body_a;
 	long body_b;
-	long body_b_offset;
+	long result_stride;
 };
 struct s_havok_joint_solver_pair { long body_a, body_b; };
 CHECK_SIZE(s_havok_solver_angular_term, 32);
@@ -92,16 +93,16 @@ void __cdecl havok_solver_set_spring_error(float factor, __m128 const *value, s_
 
 // The last word of the joint header gives the solver the result stride in bytes.
 // @retail 0x31e770
-void __cdecl havok_solver_begin_joint(s_havok_joint_solver_pair const *input, s_havok_joint_operation_cursors *output, long result_offset, long body_b_offset)
+void __cdecl havok_solver_begin_joint(s_havok_joint_solver_pair const *input, s_havok_joint_operation_cursors *output, long results, long result_stride)
 {
 	s_havok_joint_operation_header *ops = (s_havok_joint_operation_header *)output->ops;
 	__m128 *term = output->term;
 	long a = input->body_a;
 	long b = input->body_b;
 	ops->body_a = a;
-	ops->result_offset = result_offset;
+	ops->results = results;
 	ops->body_b = b;
-	ops->body_b_offset = body_b_offset;
+	ops->result_stride = result_stride;
 	ops->opcode = 0x11801;
 	ops->term = term;
 	output->ops = (unsigned char *)(ops + 1);

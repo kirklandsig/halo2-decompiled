@@ -19,7 +19,7 @@ s_havok_rigid_body_class g_havok_rigid_body_type = {
 };
 
 // @retail 0x3112d0
-void *c_havok_rigid_body::v3()
+void *c_havok_rigid_body::get_type_descriptor()
 {
     return &g_havok_rigid_body_type;
 }

@@ -20,7 +20,7 @@ public:
 	virtual void *allocate_stack_overflow(long size) { return 0; }
 	virtual void release_stack_overflow(void *block, long size) {}
 
-	long field_4;
+	long reference_count;
 	char *stack_cursor;
 	long stack_free;
 	long field_10;
@@ -86,7 +86,7 @@ public:
 		g_havok_block_allocator->release_block(object, ((c_havok_referenced_object *)object)->memory_size, tag); \
 	}
 
-#define REFERENCED_NEW_2D88A0(tag) \
+#define HAVOK_REFERENCED_NEW(tag) \
 	static void *operator new(unsigned int size) REFERENCED_ALLOCATION_BODY(tag) \
 	REFERENCED_SIZED_DELETE(tag)
 

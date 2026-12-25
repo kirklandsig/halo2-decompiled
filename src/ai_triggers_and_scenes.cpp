@@ -66,8 +66,8 @@ void ai_order_start_script(short order_index, long ai_index)
 	}
 }
 
-bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long squad_group_index, bool *result);
-bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long squad_index, bool *result);
+bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long squad_group_index, bool *missing_trigger_volume_out);
+bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long squad_index, bool *missing_trigger_volume_out);
 
 struct s_ai_scene_role
 {
@@ -78,8 +78,9 @@ struct s_ai_scene_role
 
 struct s_ai_scene_partial_cast
 {
-	long actor_indices[20];
-	long variant_names[20];
+	long actor_indices[10];
+	real scores[10];
+	long variant_names[10];
 };
 
 struct s_ai_scene_character_variant
@@ -207,9 +208,9 @@ bool ai_order_transition_is_triggered(s_ai_order_transition *group, long squad_i
 // NONE for zero or the value plus 0x6e otherwise. With no match the function returns NONE and
 // leaves both outputs untouched.
 // @retail 0x290cd0
-short ai_order_choose_transition(short index, long squad_index, long squad_group_index, short *ticks, short *value)
+short ai_order_choose_transition(short order_index, long squad_index, long squad_group_index, short *delay_ticks_out, short *dialogue_type_out)
 {
-	s_scenario_order *definition = &g_scenario->orders[index];
+	s_scenario_order *definition = &g_scenario->orders[order_index];
 	long result = NONE;
 	for (short i = 0; i < definition->transition_count; i++)
 	{
@@ -217,14 +218,14 @@ short ai_order_choose_transition(short index, long squad_index, long squad_group
 		if (ai_order_transition_is_triggered(group, squad_index, squad_group_index))
 		{
 			result = group->result;
-			if (value)
+			if (dialogue_type_out)
 			{
 				short adjusted = group->value;
-				*value = adjusted == 0 ? (short)NONE : (short)(adjusted + 0x6e);
+				*dialogue_type_out = adjusted == 0 ? (short)NONE : (short)(adjusted + 0x6e);
 			}
-			if (ticks)
+			if (delay_ticks_out)
 			{
-				*ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * group->delay);
+				*delay_ticks_out = (short)real_to_long(g_game_time_globals->ticks_per_second * group->delay);
 			}
 		}
 	}
@@ -471,6 +472,7 @@ bool ai_scene_try_start(long name, short command_script_index, long ai_index, lo
 				bool all;
 				short i;
 
+				/* The top two bits select squad (0), squad group (1), actor (2) or starting location (3). */
 				switch ((dword)ai_index >> 30)
 				{
 				case 0:
@@ -669,14 +671,14 @@ struct s_ai_trigger_squad_state
 // look at the members are false while the squad lacks flag 4, even if inverted. result is set to
 // true when the condition needs a trigger volume and names none.
 // @retail 0x290f60
-bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_squad_index, bool *result)
+bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_squad_index, bool *missing_trigger_volume_out)
 {
 	s_ai_trigger_condition_parameters *parameters = (s_ai_trigger_condition_parameters *)condition;
 	bool is_met = false;
 	if (parameters->squad_index != NONE)
 		tested_squad_index = parameters->squad_index;
 	else if (parameters->squad_group_index != NONE)
-		return ai_group_condition_is_met(condition, NONE, result);
+		return ai_group_condition_is_met(condition, NONE, missing_trigger_volume_out);
 	s_ai_trigger_squad_state *squad = tested_squad_index != NONE ? (s_ai_trigger_squad_state *)(g_squads->data + (tested_squad_index & 0xffff) * 0x98) : NULL;
 	switch (parameters->condition_type)
 	{
@@ -752,13 +754,13 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_sq
 		if (parameters->trigger_volume_index != NONE)
 			is_met = ai_trigger_has_players_inside(parameters->trigger_volume_index, false);
 		else
-			*result = true;
+			*missing_trigger_volume_out = true;
 		break;
 	case 10:
 		if (parameters->trigger_volume_index != NONE)
 			is_met = ai_trigger_has_players_inside(parameters->trigger_volume_index, true);
 		else
-			*result = true;
+			*missing_trigger_volume_out = true;
 		break;
 	case 11:
 		if (squad)
@@ -834,12 +836,12 @@ struct s_ai_trigger_group_state
 // Does the same for a squad group. Types 13 and 14 must hold for every squad in the group, type 15 for one of
 // them. The parameters are read through references to match the original's code.
 // @retail 0x2912c0
-bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long tested_group_index, bool *result)
+bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long tested_group_index, bool *missing_trigger_volume_out)
 {
 	bool is_met = false;
 	s_ai_trigger_condition *const *condition_reference = &condition;
 	long const *group_index_reference = &tested_group_index;
-	bool *const *result_reference = &result;
+	bool *const *result_reference = &missing_trigger_volume_out;
 	s_ai_trigger_condition_parameters *parameters = (s_ai_trigger_condition_parameters *)*condition_reference;
 	if (parameters->squad_index != NONE)
 		return ai_squad_condition_is_met(*condition_reference, NONE, *result_reference);

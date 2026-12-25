@@ -16,7 +16,7 @@ void __stdcall joint_deactivate(long actor_index, s_slot *slot);
 
 /* Behaviors that choose a child use these callbacks and share joint_leave with the others. */
 bool __stdcall joint_initiate_b(long actor_index, s_slot *slot);
-short __stdcall joint_choose_behavior(long actor_index, short slot_index, t_slot_choice_argument active);
+short __stdcall joint_choose_behavior(long actor_index, short slot_index, t_slot_choice_argument candidate_slot);
 
 /* Individual behaviors use these calls to form a joint or respond to an invitation. */
 struct s_joint_behavior_state;

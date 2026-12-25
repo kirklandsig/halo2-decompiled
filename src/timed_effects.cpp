@@ -40,34 +40,32 @@ void timed_effect_initialize(void)
 	}
 }
 
-// Starts the depth blur. a is the distance that parts the near layer from the far one, at least 0. The near
-// blur goes from b to c in d seconds, the far blur from e to f in g seconds. A negative time leaves that blur
-// as it is.
+// Focus distance is clamped to zero or above and a negative duration leaves that blur unchanged.
 // @retail 0x1fc30
-void timed_effect_start_depth_blur(real a, real b, real c, real d, real e, real f, real g)
+void timed_effect_start_depth_blur(real focus_distance, real initial_near_blur, real target_near_blur, real near_duration, real initial_far_blur, real target_far_blur, real far_duration)
 {
 	s_timed_effect_globals *globals = g_timed_effect_globals;
 
 	if (globals)
 	{
-		globals->requested_focus_distance = (a < 0.0f) ? 0.0f : a;
-		if (d >= 0.0f)
+		globals->requested_focus_distance = (focus_distance < 0.0f) ? 0.0f : focus_distance;
+		if (near_duration >= 0.0f)
 		{
 			real time = (real)g_frame_parameters.time;
 
 			globals->near_blur_start_time = time;
-			globals->initial_near_blur = b;
-			globals->target_near_blur = c;
-			globals->near_blur_end_time = time + d;
+			globals->initial_near_blur = initial_near_blur;
+			globals->target_near_blur = target_near_blur;
+			globals->near_blur_end_time = time + near_duration;
 		}
-		if (g >= 0.0f)
+		if (far_duration >= 0.0f)
 		{
 			real time = (real)g_frame_parameters.time;
 
 			globals->far_blur_start_time = time;
-			globals->initial_far_blur = e;
-			globals->target_far_blur = f;
-			globals->far_blur_end_time = time + g;
+			globals->initial_far_blur = initial_far_blur;
+			globals->target_far_blur = target_far_blur;
+			globals->far_blur_end_time = time + far_duration;
 		}
 	}
 }
@@ -142,19 +140,19 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
 
     if (globals && globals->is_enabled)
     {
-        real fraction0 = globals->single_view_end_time != globals->single_view_start_time
+        real single_view_fraction = globals->single_view_end_time != globals->single_view_start_time
             ? (real)PIN((g_frame_parameters.time - globals->single_view_start_time) / (globals->single_view_end_time - globals->single_view_start_time), 0.0, 1.0)
             : 1.0f;
-        real fraction1 = globals->paired_fade_end_time != globals->paired_fade_start_time
+        real paired_fade_fraction = globals->paired_fade_end_time != globals->paired_fade_start_time
             ? (real)PIN((g_frame_parameters.time - globals->paired_fade_start_time) / (globals->paired_fade_end_time - globals->paired_fade_start_time), 0.0, 1.0)
             : 1.0f;
 
-        real &output_04 = globals->single_view_strength;
-        timed_effect_interpolate(globals->initial_single_view_strength, globals->target_single_view_strength, fraction0, &output_04);
-        real &output_10 = globals->primary_fade_strength;
-        timed_effect_interpolate_clamped(globals->initial_primary_strength, globals->target_primary_strength, fraction1, &output_10);
-        real &output_14 = globals->secondary_fade_strength;
-        timed_effect_interpolate_clamped(globals->initial_secondary_strength, globals->target_secondary_strength, fraction1, &output_14);
+        real &single_view_strength = globals->single_view_strength;
+        timed_effect_interpolate(globals->initial_single_view_strength, globals->target_single_view_strength, single_view_fraction, &single_view_strength);
+        real &primary_fade_strength = globals->primary_fade_strength;
+        timed_effect_interpolate_clamped(globals->initial_primary_strength, globals->target_primary_strength, paired_fade_fraction, &primary_fade_strength);
+        real &secondary_fade_strength = globals->secondary_fade_strength;
+        timed_effect_interpolate_clamped(globals->initial_secondary_strength, globals->target_secondary_strength, paired_fade_fraction, &secondary_fade_strength);
 
         timed_effect_point_fallback(&globals->tint_color);
 
@@ -166,7 +164,7 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
             globals->unknown00 = 0;
         }
 
-        if (globals->primary_fade_strength <= 0.0001f && globals->secondary_fade_strength <= 0.0001f && fraction1 >= 1.0f)
+        if (globals->primary_fade_strength <= 0.0001f && globals->secondary_fade_strength <= 0.0001f && paired_fade_fraction >= 1.0f)
         {
             globals->primary_fade_strength = 0.0f;
             globals->secondary_fade_strength = 0.0f;
@@ -175,15 +173,15 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
         bool finished = false;
         if (globals->initial_near_blur > 0.0f || globals->target_near_blur > 0.0f || globals->initial_far_blur > 0.0f || globals->target_far_blur > 0.0f)
         {
-            real fraction2 = 1.0f;
-            real fraction3 = 1.0f;
+            real near_blur_fraction = 1.0f;
+            real far_blur_fraction = 1.0f;
             if (globals->near_blur_end_time != globals->near_blur_start_time)
-                fraction2 = (real)PIN((g_frame_parameters.time - globals->near_blur_start_time) / (globals->near_blur_end_time - globals->near_blur_start_time), 0.0, 1.0);
+                near_blur_fraction = (real)PIN((g_frame_parameters.time - globals->near_blur_start_time) / (globals->near_blur_end_time - globals->near_blur_start_time), 0.0, 1.0);
             if (globals->far_blur_end_time != globals->far_blur_start_time)
-                fraction3 = (real)PIN((g_frame_parameters.time - globals->far_blur_start_time) / (globals->far_blur_end_time - globals->far_blur_start_time), 0.0, 1.0);
+                far_blur_fraction = (real)PIN((g_frame_parameters.time - globals->far_blur_start_time) / (globals->far_blur_end_time - globals->far_blur_start_time), 0.0, 1.0);
 
-            real near_blur = (1.0f - fraction2) * globals->initial_near_blur + globals->target_near_blur * fraction2;
-            real far_blur = (1.0f - fraction3) * globals->initial_far_blur + globals->target_far_blur * fraction3;
+            real near_blur = (1.0f - near_blur_fraction) * globals->initial_near_blur + globals->target_near_blur * near_blur_fraction;
+            real far_blur = (1.0f - far_blur_fraction) * globals->initial_far_blur + globals->target_far_blur * far_blur_fraction;
             if (near_blur > 0.0f || far_blur > 0.0f)
             {
                 globals->is_depth_blur_active = 1;
@@ -215,19 +213,19 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
         }
 
         // A zero-length color transition keeps the initial values.
-        real fraction4 = 0.0f;
+        real color_fraction = 0.0f;
         if (globals->color_transition_end_time != globals->color_transition_start_time)
-            fraction4 = (real)PIN((g_frame_parameters.time - globals->color_transition_start_time) / (globals->color_transition_end_time - globals->color_transition_start_time), 0.0, 1.0);
-        real &output_4c = globals->color_parameter;
-        timed_effect_interpolate(globals->initial_color_parameter, globals->target_color_parameter, fraction4, &output_4c);
-        real &output_50_0 = globals->color_scales[0];
-        timed_effect_interpolate(globals->initial_first_color_scale, globals->target_first_color_scale, fraction4, &output_50_0);
-        real &output_50_1 = globals->color_scales[1];
-        timed_effect_interpolate(globals->initial_second_color_scale, globals->target_second_color_scale, fraction4, &output_50_1);
-        real &output_50_2 = globals->color_scales[2];
-        timed_effect_interpolate(globals->initial_third_color_scale, globals->target_third_color_scale, fraction4, &output_50_2);
-        real &output_50_3 = globals->color_scales[3];
-        timed_effect_interpolate(globals->initial_fourth_color_scale, globals->target_fourth_color_scale, fraction4, &output_50_3);
+            color_fraction = (real)PIN((g_frame_parameters.time - globals->color_transition_start_time) / (globals->color_transition_end_time - globals->color_transition_start_time), 0.0, 1.0);
+        real &color_parameter = globals->color_parameter;
+        timed_effect_interpolate(globals->initial_color_parameter, globals->target_color_parameter, color_fraction, &color_parameter);
+        real &first_color_scale = globals->color_scales[0];
+        timed_effect_interpolate(globals->initial_first_color_scale, globals->target_first_color_scale, color_fraction, &first_color_scale);
+        real &second_color_scale = globals->color_scales[1];
+        timed_effect_interpolate(globals->initial_second_color_scale, globals->target_second_color_scale, color_fraction, &second_color_scale);
+        real &third_color_scale = globals->color_scales[2];
+        timed_effect_interpolate(globals->initial_third_color_scale, globals->target_third_color_scale, color_fraction, &third_color_scale);
+        real &fourth_color_scale = globals->color_scales[3];
+        timed_effect_interpolate(globals->initial_fourth_color_scale, globals->target_fourth_color_scale, color_fraction, &fourth_color_scale);
 
         for (long i = 0; i < 4; i++)
         {
@@ -251,18 +249,18 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
         globals->unknown98 = globals->unknown168;
         globals->unknown9c = globals->unknown16c;
 
-        real fraction5 = 0.0f;
+        real screen_fade_fraction = 0.0f;
         if (globals->fade_end_time != globals->fade_start_time)
         {
             real elapsed = (real)PIN((g_frame_parameters.time - globals->fade_start_time) / (globals->fade_end_time - globals->fade_start_time), 0.0, 1.0);
-            fraction5 = PIN(1.0f - elapsed, 0.0f, 1.0f);
-            if (fraction5 > 0.0f && globals->fade_start_pending)
+            screen_fade_fraction = PIN(1.0f - elapsed, 0.0f, 1.0f);
+            if (screen_fade_fraction > 0.0f && globals->fade_start_pending)
             {
                 globals->is_capture_requested = 1;
                 globals->fade_start_pending = 0;
             }
         }
-        globals->fade_strength = fraction5;
+        globals->fade_strength = screen_fade_fraction;
         globals->current_fade_exponent = globals->fade_exponent;
         result = globals;
     }

@@ -3,7 +3,7 @@
 // Compaction closes these gaps without changing the order of later callbacks.
 #include "havok_growable_array.h"
 
-ELEMENTS_2D91D0(s_havok_entity_reference_list, void *);
+HAVOK_GROWABLE_ARRAY(s_havok_entity_reference_list, void *);
 
 // Only entries after the first gap need to move.
 static __forceinline void havok_entity_compact_references(s_havok_entity_reference_list *list)
@@ -33,9 +33,9 @@ class c_havok_entity_list_compactor
 {
 public:
 	char unknown0[0x7c];
-	s_havok_entity_reference_list third;
-	s_havok_entity_reference_list first;
-	s_havok_entity_reference_list second;
+	s_havok_entity_reference_list entity_listeners;
+	s_havok_entity_reference_list constraints;
+	s_havok_entity_reference_list actions;
 
 	void havok_entity_compact_constraints();
 	void havok_entity_compact_actions();
@@ -45,19 +45,19 @@ public:
 // @retail 0x30d320
 void c_havok_entity_list_compactor::havok_entity_compact_constraints()
 {
-	havok_entity_compact_references(&first);
+	havok_entity_compact_references(&constraints);
 }
 
 // @retail 0x30d390
 void c_havok_entity_list_compactor::havok_entity_compact_actions()
 {
-	havok_entity_compact_references(&second);
+	havok_entity_compact_references(&actions);
 }
 
 // @retail 0x30d400
 void c_havok_entity_list_compactor::havok_entity_compact_reference_lists()
 {
-	havok_entity_compact_references(&third);
+	havok_entity_compact_references(&entity_listeners);
 	havok_entity_compact_constraints();
 	havok_entity_compact_actions();
 }

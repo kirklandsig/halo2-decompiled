@@ -119,9 +119,9 @@ void network_session_interface_update_map_status(void)
 		if (session->get_map_selection(&first_id, &second_id, &name) &&
 			second_id != NONE && name[0])
 		{
-			if (game_loop_running() && g_current_game_options->position_a == first_id &&
-				g_current_game_options->position_b == second_id &&
-				!strncmp((char const *)name, g_current_game_options->name, 0x104))
+			if (game_loop_running() && g_game_globals->campaign_id == first_id &&
+				g_game_globals->map_id == second_id &&
+				!strncmp((char const *)name, g_game_globals->map_path, 0x104))
 			{
 				status = 4;
 				progress = 1.0f;

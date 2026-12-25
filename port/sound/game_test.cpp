@@ -44,7 +44,7 @@ static s_sound_cache_allocator cache;
 
 /* Cache pages in this test are already resident. These three calls belong
    to the miss path that loads a page from a map. */
-long __stdcall physical_memory_allocator_reserve(s_physical_object *, long, long) { __builtin_trap(); }
+long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *, long, long) { __builtin_trap(); }
 long datum_new_at_index_with_salt(s_record_pool *, long) { __builtin_trap(); }
 long cache_file_queue_location_read(dword, long, void *, dword *, bool *, long, long) { __builtin_trap(); }
 

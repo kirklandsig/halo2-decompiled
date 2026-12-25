@@ -13,7 +13,7 @@ void c_havok_limited_hinge::import_fields(s_havok_limited_hinge_description cons
 	pivot_a = d->pivot_a;
 	axle_a = d->axle_a;
 	perp_a = d->perp_a;
-	perp_b = d->perp_b;
+	reference_a = d->reference_a;
 	pivot_b = d->pivot_b;
 	axle_b = d->axle_b;
 	reference_b = d->reference_b;

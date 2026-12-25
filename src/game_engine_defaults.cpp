@@ -8,7 +8,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "marker_search.h"
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 #include "multiplayer_mode_classes.h"
 #include "game_engine_events.h"
 #include "map_marker_lists.h"
@@ -132,9 +132,9 @@ s_game_engine_data *g_oddball_game_state;
 /* The death position that stands for none. */
 point3f g_game_engine_invalid_death_position = { 0.0f, 0.0f, 500.0f };
 
-static inline s_game_options_view *options()
+static inline s_game_globals *options()
 {
-	return g_current_game_options;
+	return g_game_globals;
 }
 
 static inline s_player *player_try_get(long index)
@@ -156,7 +156,7 @@ static inline s_player *player_get(long index)
 }
 
 
-static inline c_engine_peer *current_engine_peer()
+static inline c_game_engine_interface *current_engine_peer()
 {
 	return g_game_engine_table[g_multiplayer_match_state->engine_index];
 }
@@ -164,7 +164,7 @@ static inline c_engine_peer *current_engine_peer()
 static inline bool game_engine_teams_are_hostile(short team, short other_team)
 {
 	bool result = false;
-	c_engine_peer *engine = current_engine_peer();
+	c_game_engine_interface *engine = current_engine_peer();
 
 	if (engine)
 	{
@@ -620,7 +620,7 @@ bool c_kill_scoring_engine::v4(long a)
 // @retail 0x2bc000
 void c_kill_scoring_engine::on_player_kill(long killer, long victim, bool suicide_or_betrayal, long award)
 {
-	if (options()->mode != 4)
+	if (options()->simulation_mode != 4)
 	{
 		if (killer != NONE && !(player_get(victim)->flags & 0x2))
 		{
@@ -671,7 +671,7 @@ bool c_ball_possession_engine::initialize_for_map()
 // @retail 0x2bc370
 void c_ball_possession_engine::on_player_ready(long a)
 {
-	if (options()->mode != 4)
+	if (options()->simulation_mode != 4)
 	{
 		s_event e;
 		e.type = 4;
@@ -778,10 +778,10 @@ void c_ball_possession_engine::update_player(long a)
 	{
 		if (player_find_unit_item_of_type(a, 2) != NONE)
 		{
-			c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
+			c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 			if (!engine->player_has_bonus(a, 1))
 			{
-				if (options()->mode != 4)
+				if (options()->simulation_mode != 4)
 					player_weaken_camouflage(a);
 			}
 		}
@@ -793,7 +793,7 @@ void c_ball_possession_engine::update_player(long a)
 // @retail 0x2bcbb0
 void c_ball_possession_engine::update()
 {
-	if (options()->mode != 4)
+	if (options()->simulation_mode != 4)
 	{
 		for (long i = 0; i < options()->mode_setting; i++)
 		{

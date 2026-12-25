@@ -10,7 +10,7 @@ void __fastcall ai_order_start_script(short order_index, long ai_index);
    zero or the value plus 0x6e otherwise. With no match the function returns NONE and leaves both
    outputs untouched. */
 short __fastcall ai_order_choose_transition(
-	short index, long squad_index, long squad_group_index, short *ticks, short *value);
+	short order_index, long squad_index, long squad_group_index, short *delay_ticks_out, short *dialogue_type_out);
 
 /* Finds a trigger by its name, in upper or lower case. Returns -1 if there is none. */
 short __fastcall ai_trigger_find_by_name(char const *name);

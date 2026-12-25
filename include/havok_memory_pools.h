@@ -35,15 +35,15 @@ public:
 	virtual void deallocate(void *address) = 0;
 	virtual void *allocate_aligned(long alignment, long size, long memory_class) = 0;
 	virtual void deallocate_aligned(void *address) = 0;
-	virtual void *allocate16(long size, long memory_class) = 0;
-	virtual void deallocate16(void *address, long size, long memory_class) = 0;
-	virtual void method6(long unknown) = 0;
-	virtual void method7(long unknown) = 0;
+	virtual void *allocate_block(long size, long memory_class) = 0;
+	virtual void release_block(void *address, long size, long memory_class) = 0;
+	virtual void print_statistics(long stream) = 0;
+	virtual void get_statistics(long statistics_out) = 0;
 	virtual ~c_havok_abstract_allocator() {}
-	/* method9 saves the current stack state in a new page and returns its first allocation.
-	   method10 restores the saved state and frees the page. */
-	virtual void *method9(long size);
-	virtual void method10(void *block, long size);
+	/* allocate_stack_overflow saves the current stack state in a new page and returns its first allocation.
+	   release_stack_overflow restores the saved state and frees the page. */
+	virtual void *allocate_stack_overflow(long size);
+	virtual void release_stack_overflow(void *block, long size);
 
 	/* When havok_set_memory_allocator releases the last reference, the allocator deletes itself. */
 	void drop_reference()
@@ -78,10 +78,10 @@ public:
 	virtual void deallocate(void *address);
 	virtual void *allocate_aligned(long alignment, long size, long memory_class);
 	virtual void deallocate_aligned(void *address);
-	virtual void *allocate16(long size, long memory_class);
-	virtual void deallocate16(void *address, long size, long memory_class);
-	virtual void method6(long unknown);
-	virtual void method7(long unknown);
+	virtual void *allocate_block(long size, long memory_class);
+	virtual void release_block(void *address, long size, long memory_class);
+	virtual void print_statistics(long stream);
+	virtual void get_statistics(long statistics_out);
 
 	/* Return the bytes in use in size classes 1 through 16 as a fraction of 966656 bytes. */
 	real get_used_fraction(void);
@@ -162,10 +162,10 @@ public:
 	virtual void deallocate(void *address);
 	virtual void *allocate_aligned(long alignment, long size, long memory_class);
 	virtual void deallocate_aligned(void *address);
-	virtual void *allocate16(long size, long memory_class);
-	virtual void deallocate16(void *address, long size, long memory_class);
-	virtual void method6(long unknown) {}
-	virtual void method7(long unknown) {}
+	virtual void *allocate_block(long size, long memory_class);
+	virtual void release_block(void *address, long size, long memory_class);
+	virtual void print_statistics(long stream) {}
+	virtual void get_statistics(long statistics_out) {}
 };
 
 /* The startup buffer begins immediately after its allocator in the shared block. Only this construction
@@ -195,6 +195,7 @@ c_havok_abstract_allocator *__fastcall havok_physical_pool_get(void);
 extern long g_havok_memory_phase;
 extern c_havok_abstract_allocator *g_havok_startup_pool;
 extern c_havok_abstract_allocator *g_havok_runtime_pool;
+extern c_havok_fixed_memory *g_havok_scratch_pool;
 extern bool g_havok_rebuilding_simulation;
 extern bool g_havok_cleanup_in_progress;
 

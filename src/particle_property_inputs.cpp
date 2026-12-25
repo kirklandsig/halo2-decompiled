@@ -98,7 +98,7 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, void *syste
 		{
 			s_game_time_globals *time_globals = g_game_time_globals;
 			long ticks = time_globals->game_time;
-			real rate = time_globals->rate;
+			real rate = time_globals->seconds_per_tick;
 			result = (real)ticks * rate;
 		}
 		break;

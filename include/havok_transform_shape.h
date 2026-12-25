@@ -49,35 +49,35 @@ public:
 	c_havok_transform_shape(s_havok_transform_shape_input const &info);
 #if GAME_BUILD
 	// The original virtual table at 0x4553f0 has ten slots.
-	// The PC build uses the matching layout of c_child_transform and c_part_b for these calls.
+	// The PC build uses the matching layout of c_child_transform and c_physics_transform_shape for these calls.
 	// The destructor releases the child. The next two slots read and set the object name.
 	// The fourth slot returns the type descriptor and the fifth ignores its argument.
 	virtual ~c_havok_transform_shape() { ((c_child_transform *)this)->c_child_transform::~c_child_transform(); }
-	virtual unsigned int v1(char *buffer, unsigned int size) { return part()->c_part_registry::v1(buffer, size); }
-	virtual void v2(char const *name) { part()->c_part_registry::v2(name); }
-	virtual void *v3() { return part()->c_part_b::v3(); }
-	virtual void v4(dword value) { part()->c_part_registry::v4(value); }
-	virtual long shape_kind() const { return part()->c_part_b::shape_kind(); }
+	virtual unsigned int copy_name(char *buffer, unsigned int size) { return part()->c_part_registry::copy_name(buffer, size); }
+	virtual void set_name(char const *name) { part()->c_part_registry::set_name(name); }
+	virtual void *get_type_descriptor() { return part()->c_physics_transform_shape::get_type_descriptor(); }
+	virtual void add_referenced_object(dword value) { part()->c_part_registry::add_referenced_object(value); }
+	virtual long shape_kind() const { return part()->c_physics_transform_shape::shape_kind(); }
 	virtual void get_bounds(s_extent_transform const *matrix, float tolerance, __m128 *bounds)
 	{
-		part()->c_part_b::get_bounds(matrix, tolerance, bounds);
+		part()->c_physics_transform_shape::get_bounds(matrix, tolerance, bounds);
 	}
-	virtual float reach(__m128 const &direction) const { return part()->c_part_b::reach(direction); }
+	virtual float reach(__m128 const &direction) const { return part()->c_physics_transform_shape::reach(direction); }
 	virtual c_havok_child_ray_result cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const
 	{
-		return part()->c_part_b::cast_ray(ray, hit);
+		return part()->c_physics_transform_shape::cast_ray(ray, hit);
 	}
 	virtual void collect_hit(s_havok_child_ray const *ray, s_havok_child_collidable const *body, void *collector) const
 	{
-		part()->c_part_b::collect_hit(ray, body, collector);
+		part()->c_physics_transform_shape::collect_hit(ray, body, collector);
 	}
 
 private:
-	c_part_b *part() const
+	c_physics_transform_shape *part() const
 	{
-		CHECK_LAYOUT(offsetof(c_havok_transform_shape, child) == offsetof(c_part_b, owner) &&
-			offsetof(c_havok_transform_shape, transform) == offsetof(c_part_b, transform));
-		return (c_part_b *)(void *)this;
+		CHECK_LAYOUT(offsetof(c_havok_transform_shape, child) == offsetof(c_physics_transform_shape, owner) &&
+			offsetof(c_havok_transform_shape, transform) == offsetof(c_physics_transform_shape, transform));
+		return (c_physics_transform_shape *)(void *)this;
 	}
 #endif
 };

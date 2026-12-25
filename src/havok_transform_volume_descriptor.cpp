@@ -17,7 +17,7 @@ s_havok_transform_volume_descriptor g_havok_transform_volume_type = {
 };
 
 // @retail 0x30b610
-void *c_contact_query_transform_volume::v3()
+void *c_contact_query_transform_volume::get_type_descriptor()
 {
     return &g_havok_transform_volume_type;
 }

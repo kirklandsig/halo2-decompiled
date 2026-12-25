@@ -32,7 +32,7 @@ import time
 
 # the game's globals this file reads (menu_run.py finds them in the image's
 # symbols by these names)
-SYMBOLS = ("g_loaded_level_section", "g_structure_collision_bsp", "g_player_records", "g_local_player_assignments", "g_object_headers", "g_player_control_globals", "g_multiplayer_match_state", "g_current_game_options",
+SYMBOLS = ("g_loaded_level_section", "g_structure_collision_bsp", "g_player_records", "g_local_player_assignments", "g_object_headers", "g_player_control_globals", "g_multiplayer_match_state", "g_game_globals",
            "g_game_time_globals", "g_render_view_storage", "menu_pad_reads")
 
 # the structure (g_loaded_level_section): its instances' definitions and the instances
@@ -628,7 +628,7 @@ class Fighter:
             return False
         self.me = me & 0xffff
         self.players = dict((i, p) for i, p in ((i, self.player(i, data)) for i in range(high)) if p is not None)
-        engine, options = m.pointer("g_multiplayer_match_state"), m.pointer("g_current_game_options")
+        engine, options = m.pointer("g_multiplayer_match_state"), m.pointer("g_game_globals")
         raw = m.bytes(engine + SCORES, SCORE_SIZE * SCORE_PLAYERS) if engine else None
         if raw:
             self.scores = dict((i, struct.unpack_from("<h", raw, i * SCORE_SIZE)[0]) for i in self.players)

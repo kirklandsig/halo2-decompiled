@@ -55,7 +55,6 @@ void c_havok_line_pair_query::havok_lines_closest_points(__m128 const *first_poi
 	*distance_squared = havok_line_pair_dot3(offset, offset);
 }
 
-#include <xmmintrin.h>
 
 class c_havok_segment_point_query
 {
@@ -96,9 +95,6 @@ void c_havok_segment_point_query::havok_segment_closest_point(__m128 const &poin
 	}
 }
 
-// @flags /O2 /GL- /GX
-#include <math.h>
-#include <xmmintrin.h>
 #include "counted_reference_objects.h"
 #include "havok_simd_scalar.h"
 

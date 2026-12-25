@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// When a body becomes fixed, the world takes over eligible connections from its simulation island.
+// The fixed island takes over eligible connections when a body becomes fixed.
 // A locked world queues the removal and keeps the entity alive until it can detach it.
 #include "havok_growable_array.h"
 #include "havok_stack_arrays.h"
@@ -42,7 +42,7 @@ public:
 	}
 };
 
-ELEMENTS_2D91D0(s_havok_transferable_constraints, c_havok_transferable_constraint *);
+HAVOK_GROWABLE_ARRAY(s_havok_transferable_constraints, c_havok_transferable_constraint *);
 
 class c_havok_constraint_transfer_owner
 {
@@ -112,7 +112,7 @@ struct s_havok_entity_removal_result
 	}
 };
 
-ELEMENTS_2D91D0(s_havok_pending_detachments, c_havok_indexed_island_entity *);
+HAVOK_GROWABLE_ARRAY(s_havok_pending_detachments, c_havok_indexed_island_entity *);
 
 class c_havok_island_merger
 {
@@ -138,7 +138,7 @@ public:
 	char unknown0[0x24];
 	int pending_count;
 	char unknown28[0x2c - 0x28];
-	c_havok_constraint_transfer_owner *constraint_owner;
+	c_havok_constraint_transfer_owner *fixed_island;
 	char unknown30[0xf0 - 0x30];
 	s_havok_pending_detachments removals;
 	char unknownfc[0x12c - 0xfc];
@@ -170,7 +170,7 @@ s_havok_entity_removal_result c_havok_entity_remover::havok_world_detach_entity(
 	return s_havok_entity_removal_result(true);
 }
 
-// Before requesting removal, the world takes constraints whose other body is fixed, except for type 11.
+// Before requesting removal, the fixed island takes constraints whose other body is fixed, except for type 11.
 // It also takes actions that involve no other movable body.
 // @retail 0x30f960
 void c_havok_entity_remover::havok_entity_transfer_fixed_connections(c_havok_indexed_island_entity *entity)
@@ -193,9 +193,9 @@ void c_havok_entity_remover::havok_entity_transfer_fixed_connections(c_havok_ind
 			s_havok_constraint_transfer_info info;
 			moved->get_info(&info);
 			island->remove_constraint(moved, &info);
-			constraint_owner->constraints.append(moved);
-			constraint_owner->add_constraint(moved, &info);
-			moved->set_owner(constraint_owner);
+			fixed_island->constraints.append(moved);
+			fixed_island->add_constraint(moved, &info);
+			moved->set_owner(fixed_island);
 			i--;
 		}
 		}
@@ -212,9 +212,9 @@ void c_havok_entity_remover::havok_entity_transfer_fixed_connections(c_havok_ind
 				goto next;
 			}
 		}
-		((c_havok_island_membership *)constraint_owner)->havok_island_add_action((s_havok_owned_island_action *)entity->actions[k]);
+		((c_havok_island_membership *)fixed_island)->havok_island_add_action((s_havok_owned_island_action *)entity->actions[k]);
 		((c_havok_island_action_remover *)island)->havok_island_remove_action((s_havok_detachable_island_action *)entity->actions[k]);
-		entity->actions[k]->set_owner(constraint_owner);
+		entity->actions[k]->set_owner(fixed_island);
 next:;
 	}
 	havok_world_detach_entity(entity);

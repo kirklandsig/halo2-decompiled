@@ -11,8 +11,8 @@ struct s_havok_kept_label
 	char const *key;
 };
 
-ELEMENTS_2D91D0(s_havok_labels, s_havok_kept_label);
-ELEMENTS_2D91D0(s_havok_bytes, char);
+HAVOK_GROWABLE_ARRAY(s_havok_labels, s_havok_kept_label);
+HAVOK_GROWABLE_ARRAY(s_havok_bytes, char);
 
 struct s_havok_label_record
 {

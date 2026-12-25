@@ -8,5 +8,5 @@
 // @retail 0x314c80
 void __cdecl havok_prismatic_description_initialize(void *storage)
 {
-	new (storage) c_component_joint_snapshot_5;
+	new (storage) s_havok_prismatic_description;
 }

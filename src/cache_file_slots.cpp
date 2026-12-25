@@ -184,36 +184,36 @@ __forceinline FILETIME cache_file_current_time(void)
 	return result;
 }
 
-__declspec(noinline) bool cache_file_slot_precedes(long first_index, long second_index);
+__declspec(noinline) bool cache_file_slot_is_worse_than(long current_best, long candidate);
 
 // Prefers the second slot for replacement if it has an older timestamp, a higher size limit or a future
 // timestamp. A future timestamp on the first slot overrides all three tests. A first index of NONE
 // always returns true, even when both indices are NONE.
 // @retail 0x214ac0
-bool cache_file_slot_precedes(long first_index, long second_index)
+bool cache_file_slot_is_worse_than(long current_best, long candidate)
 {
 	bool result = false;
 	FILETIME now = cache_file_current_time();
 
-	if (first_index == NONE)
+	if (current_best == NONE)
 	{
 		result = true;
 		goto done;
 	}
-	if (second_index == NONE)
+	if (candidate == NONE)
 	{
 		result = false;
 		goto done;
 	}
-	s_cache_file const *first = &g_cache_file_table.files[first_index];
-	s_cache_file const *second = &g_cache_file_table.files[second_index];
+	s_cache_file const *first = &g_cache_file_table.files[current_best];
+	s_cache_file const *second = &g_cache_file_table.files[candidate];
 
 	if (CompareFileTime(cache_file_time(first), &now) > 0)
 	{
 		goto done;
 	}
 	if (CompareFileTime(cache_file_time(second), &now) <= 0 &&
-		(dword)cache_file_size_limit_out_of_line(first_index) >= (dword)cache_file_size_limit_out_of_line(second_index) &&
+		(dword)cache_file_size_limit_out_of_line(current_best) >= (dword)cache_file_size_limit_out_of_line(candidate) &&
 		CompareFileTime(cache_file_time(second), cache_file_time(first)) >= 0)
 	{
 		goto done;
@@ -260,7 +260,7 @@ long cache_file_choose_slot(short type, dword size)
 	}
 	for (long index = first; index <= last; index++)
 	{
-		if (g_cache_file_table.current != index && (dword)cache_file_size_limit(index) >= size && cache_file_slot_precedes(result, index))
+		if (g_cache_file_table.current != index && (dword)cache_file_size_limit(index) >= size && cache_file_slot_is_worse_than(result, index))
 		{
 			result = index;
 		}

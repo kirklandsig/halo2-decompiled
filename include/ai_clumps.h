@@ -6,23 +6,32 @@
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "real_math_types.h"
 
 struct s_clump
 {
-	byte unknown0[0x10];
+	byte unknown0[4];
+	point3f center;
 	short member_count;
 	short team;
 	long first_prop;
 	long first_actor_index;
-	byte unknown1c[0x0a];
+	bool active;
+	byte unknown1d[3];
+	long active_time;
+	short minimum_prop_priority;
 	short state;
 	long state_time;
 	byte unknown2c[4];
 	byte has_seen_enemy;
-	byte unknown31[0x0d];
+	byte unknown31[7];
+	long last_player_contact_time;
+	byte unknown3c[2];
 	word casualty_count;
-	byte unknown40[0x10];
+	long last_grenade_throw_time;
+	byte unknown44[0xc];
 };
+CHECK_SIZE(s_clump, 0x50);
 
 /* The shared prop links the references held by individual actors. */
 struct s_clump_prop
@@ -114,7 +123,7 @@ long __fastcall clump_classify_side_losses(long clump_index);
 
 /* Returns the actor's reference to the object or its swarm, or NONE if no reference is available. If the
    clump lacks the prop, tries to create and share it, setting its priority to type after allocation. */
-long __fastcall clump_ensure_actor_prop_reference(long object_index, long actor_index, short type);
+long __fastcall clump_ensure_actor_prop_reference(long object_index, long actor_index, short priority);
 
 /* Drops unnoticed references and links the remaining ones to matching props, freeing unmatched references. */
 void __fastcall clump_enroll_member(long clump_index, long actor_index);

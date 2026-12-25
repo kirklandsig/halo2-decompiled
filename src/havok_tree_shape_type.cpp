@@ -27,7 +27,7 @@ s_havok_tree_shape_type g_havok_tree_shape_type = {
 };
 
 // @retail 0x2fdfe0
-void *c_physics_model_shape_tree::v3()
+void *c_physics_model_shape_tree::get_type_descriptor()
 {
     return &g_havok_tree_shape_type;
 }
@@ -44,37 +44,37 @@ float c_physics_model_shape_tree::reach(__m128 const &direction) const
 
 s_havok_tree_cast_answer c_physics_model_shape_tree::cast_ray(void const *ray, void *output)
 {
-	return ((c_shape_library_base_a *)this)->havok_tree_shape_cast_ray(ray, output);
+	return ((c_havok_tree_shape *)this)->havok_tree_shape_cast_ray(ray, output);
 }
 
-void c_physics_model_shape_tree::collect_hits(s_havok_shape_ray const *ray, s_havok_ray_context *output, c_collision_instance_query *callback)
+void c_physics_model_shape_tree::collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback)
 {
-	((c_shape_library_base_a *)this)->havok_tree_shape_collect_hits(ray, output, callback);
+	((c_havok_tree_shape *)this)->havok_tree_shape_collect_hits(ray, body, callback);
 }
 
 // The name copy returns the full length even if the buffer truncates it. An unnamed shape returns zero.
-unsigned int c_shape_owner::v1(char *buffer, unsigned int size)
+unsigned int c_havok_level_tree_shape::copy_name(char *buffer, unsigned int size)
 {
-	return ((c_a *)this)->c_a::v1(buffer, size);
+	return ((c_havok_object_base *)this)->c_havok_object_base::copy_name(buffer, size);
 }
 
 // A null name removes the shape from the name registry.
-void c_shape_owner::v2(char const *name)
+void c_havok_level_tree_shape::set_name(char const *name)
 {
-	((c_a *)this)->c_a::v2(name);
+	((c_havok_object_base *)this)->c_havok_object_base::set_name(name);
 }
 
-float c_shape_owner::reach(__m128 const &direction) const
+float c_havok_level_tree_shape::reach(__m128 const &direction) const
 {
 	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);
 }
 
-s_havok_tree_cast_answer c_shape_owner::cast_ray(void const *ray, void *output)
+s_havok_tree_cast_answer c_havok_level_tree_shape::cast_ray(void const *ray, void *output)
 {
 	return havok_tree_shape_cast_ray(ray, output);
 }
 
-void c_shape_owner::collect_hits(s_havok_shape_ray const *ray, s_havok_ray_context *output, c_collision_instance_query *callback)
+void c_havok_level_tree_shape::collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback)
 {
-	havok_tree_shape_collect_hits(ray, output, callback);
+	havok_tree_shape_collect_hits(ray, body, callback);
 }

@@ -108,10 +108,10 @@ public:
 	void havok_island_update_pairs(s_havok_stack_pair_entry *added, long added_count, s_havok_stack_pair_entry *removed, long removed_count);
 };
 
-class c_havok_island_narrow_phase : public c_havok_island_pair_collector
+class c_havok_island_collision_detection : public c_havok_island_pair_collector
 {
 public:
-	void havok_broad_phase_sweep_island(void const *step, void const *input);
+	void havok_broad_phase_sweep_island(void const *broadphase, void const *input);
 };
 
 // The caller reserves enough space for all retained records before copying them back.
@@ -236,12 +236,12 @@ public:
 	virtual void sweep(s_havok_broad_phase_key **handles, s_havok_axis_sweep_box *bounds, long count, s_havok_stack_pair_array *added, s_havok_stack_pair_array *removed) {}
 };
 
-// The step argument supplies the broad phase. The input argument is unused. Each box gets half the
+// The input argument is unused. Each box gets half the
 // world's collision tolerance. Pending pairs join the new overlaps before dispatch.
 // @retail 0x3175e0
-void c_havok_island_narrow_phase::havok_broad_phase_sweep_island(void const *step, void const *input)
+void c_havok_island_collision_detection::havok_broad_phase_sweep_island(void const *broadphase, void const *input)
 {
-	c_havok_broad_phase_sweep *sweep = (c_havok_broad_phase_sweep *)step;
+	c_havok_broad_phase_sweep *sweep = (c_havok_broad_phase_sweep *)broadphase;
 	havok_broad_phase_add_timer("LtBroadPhase");
 	s_havok_stack_pair_array added(world->pair_capacity);
 	s_havok_stack_pair_array removed(world->pair_capacity);

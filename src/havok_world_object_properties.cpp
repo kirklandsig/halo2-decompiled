@@ -5,7 +5,7 @@
 #include "havok_components.h"
 #include "layout_checks.h"
 
-ELEMENTS_2D91D0(s_havok_entity_property_array, s_havok_entity_property);
+HAVOK_GROWABLE_ARRAY(s_havok_entity_property_array, s_havok_entity_property);
 CHECK_SIZE(s_havok_entity_property_array, sizeof(s_havok_array));
 
 // The copy appends property pairs to the description's list. It expects the empty list

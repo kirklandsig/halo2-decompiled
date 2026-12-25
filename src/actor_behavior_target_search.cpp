@@ -17,7 +17,7 @@
 
 short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, bool active);
 bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot);
-short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument active);
+short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 short __stdcall actor_behavior_after_search_evaluate(long actor_index, s_slot *slot, bool active);
 bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot);
 
@@ -308,7 +308,7 @@ bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot)
 // Chooses the next way to search, going through the children in a loop. Starts over for a new target or when
 // search_flags[2] of its view is set, and finishes the search when nothing is left to do.
 // @retail 0x1b5e00
-short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument active)
+short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
 	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);
@@ -331,7 +331,7 @@ short __stdcall actor_behavior_search_choose(long actor_index, short level, t_sl
 				state->header.child_index = NONE;
 			}
 			/* The whole word of the argument is passed on, not only its flag. */
-			result = actor_behavior_choose_looping(actor_index, *(long *)&active, level);
+			result = actor_behavior_choose_looping(actor_index, *(long *)&candidate_slot, level);
 			if (result == g_actor_behavior_result_none)
 				prop_search_finish(actor->prop_ref_index, 0, actor_index);
 		}

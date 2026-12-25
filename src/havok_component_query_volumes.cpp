@@ -34,15 +34,15 @@ public:
 __declspec(noinline) void havok_component_build_vehicle_bodies(s_havok_component *component);
 
 // Bit 2 at +0x348 forces fixed motion. A vehicle with a main body can have two query volumes on
-// collision layer 0xc. The component's rigid_body stores the friction point volume and
+// collision layer 0xc. The component's query_shape_volume stores the friction point volume and
 // query_bounds_volume stores the box from the physics definition at +0x2ac.
 // @retail 0x1d56f0
 void havok_component_build_vehicle_bodies(s_havok_component *component)
 {
     s_vehicle_record *object = (s_vehicle_record *)(*(byte **)((byte *)g_object_headers->data + (component->object_index & 0xffff) * 12 + 8));
     byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
-    bool enabled = (bool)((object->vehicle_flags_low >> 2) & 1);
-    component->maximum_body_level = (byte)havok_component_build_from_model(component, enabled, false, true);
+    bool force_fixed_motion = (bool)((object->vehicle_flags_low >> 2) & 1);
+    component->maximum_body_level = (byte)havok_component_build_from_model(component, force_fixed_motion, false, true);
     char index = component->main_rigid_body_index;
     if (index >= 0 && index < component->rigid_bodies.size)
     {
@@ -51,7 +51,7 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
         if (converted_index != NONE)
         {
             byte *physics = definition + 0x2ac;
-            bool skip = false;
+            bool allow_when_disabled = false;
             if (*(long *)(definition + 0x2f8))
             {
                 byte *shape = *(byte **)(physics + 0x50);
@@ -68,16 +68,16 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
                         info.shape = shape;
                         info.filter = ((component->object_index + 1) << 16) | 0xc;
                         havok_transform_from_matrix((s_havok_transform *)&info.transform, &matrix);
-                        component->rigid_body = (hkRigidBody *)::new (contact_query_allocate(sizeof(c_contact_query_transform_volume))) c_contact_query_transform_volume(&info);
+                        component->query_shape_volume = (hkRigidBody *)::new (contact_query_allocate(sizeof(c_contact_query_transform_volume))) c_contact_query_transform_volume(&info);
                     }
                 }
                 if (*(long *)(physics + 0x4c))
                 {
-                    skip = (bool)((*(dword *)(*(byte **)(physics + 0x50) + 0x3c) >> 1) & 1);
+                    allow_when_disabled = (bool)((*(dword *)(*(byte **)(physics + 0x50) + 0x3c) >> 1) & 1);
                 }
             }
             // Bit 0 at +0x3c marks a box. Bit 1 allows its use even when damage disables the vehicle.
-            if (skip || !vehicle_is_disabled_by_damage(component->object_index))
+            if (allow_when_disabled || !vehicle_is_disabled_by_damage(component->object_index))
             {
                 real bounds[6];
                 if (vehicle_get_contact_query_bounds(component, physics, bounds))
@@ -122,7 +122,7 @@ bool s_havok_component::havok_component_adjust_body_height(long rigid_body_index
  while (goes_up ? remaining_steps >= 0 : remaining_steps <= 0)
  {
   presence.found = false;
-  ((hkRigidBody *)volume)->pose_write(pose);
+  ((hkRigidBody *)volume)->query_shape_set_transform(pose);
   ((c_contact_query_dispatch *)volume)->query(&presence);
   if (!presence.found)
   {

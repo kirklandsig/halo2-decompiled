@@ -20,7 +20,7 @@ struct s_havok_capsule_vertex_layout
 
 // The points are the two ends of the segment.
 // @retail 0x2ddca0
-s_havok_capsule_vertex_layout c_part_c::get_descriptor() const
+s_havok_capsule_vertex_layout c_physics_capsule_shape::get_descriptor() const
 {
 	return s_havok_capsule_vertex_layout(2, 0x10, false);
 }

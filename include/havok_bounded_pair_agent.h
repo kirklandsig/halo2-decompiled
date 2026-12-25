@@ -54,9 +54,9 @@ void __cdecl havok_child_keys_sort_range(unsigned long *keys, int low, int high,
 class c_havok_tree_agent_base : public c_sized_reference_base
 {
 public:
-	c_havok_tree_agent_base(long value_) : c_sized_reference_base(c_havok_referenced_object::preserve_reference()), value(value_) {}
+	c_havok_tree_agent_base(long manager) : c_sized_reference_base(c_havok_referenced_object::preserve_reference()), contact_manager(manager) {}
 	// Each child agent receives the pair's contact manager.
-	long value;
+	long contact_manager;
 };
 
 struct s_havok_tree_type_view;
@@ -73,7 +73,7 @@ public:
 	__m128 minimum;
 	__m128 maximum;
 
-	c_havok_bounded_pair_agent(long value_);
+	c_havok_bounded_pair_agent(long manager);
 	~c_havok_bounded_pair_agent();
 	// Releases the agent of each child, then destroys this agent.
 	void havok_tree_agent_cleanup();
@@ -91,9 +91,9 @@ public:
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
 	virtual void linear_cast(void const *a, void const *b, void const *input, void *collector, void *start);
-	virtual void process_collision(void const *a, void const *b, void const *input, struct s_havok_swapped_contact_collector *collector);
+	virtual void process_collision(void const *a, void const *b, void const *input, struct s_havok_collision_output *collector);
 	virtual void cleanup();
-	virtual void is_symmetric(bool *result);
+	virtual void is_swapped(bool *result);
 	virtual void update_filter(s_havok_tree_body_view const *a, s_havok_tree_type_view **b, s_havok_tree_filter_context const *context);
 #endif
 };

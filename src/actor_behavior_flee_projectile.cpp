@@ -29,13 +29,12 @@
 #include "ai_path_locations.h"
 #include "unit_animation_control.h"
 
-/* The state of the behavior: the ticks left, and the direction to run in (point). */
 struct s_slot_0c_state
 {
 	s_slot_header header;
 	short timer;
 	byte unknown0e[2];
-	point3f point;
+	point3f run_direction;
 	real unknown1c;
 };
 
@@ -102,14 +101,14 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 	}
 
 	state->timer = g_game_time_globals->ticks_per_second * 10;
-	*(vector3f *)&state->point = actor->forward;
-	state->point.z = 0.f;
-	if (vector3f_normalize_get_length((vector3f *)&state->point) > 0.f)
+	*(vector3f *)&state->run_direction = actor->forward;
+	state->run_direction.z = 0.f;
+	if (vector3f_normalize_get_length((vector3f *)&state->run_direction) > 0.f)
 	{
 		if (path_can_use_ground_contact(actor->unit_index))
 		{
 			actor_update_path_location(actor_index);
-			if (actor->location.sector_index != NONE)
+			if (actor->path_location.sector_index != NONE)
 			{
 				s_pathfinding_data *pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
 				real best_score = 0.f;
@@ -117,7 +116,7 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 				vector3f forward;
 				vector3f best_direction;
 
-				path_node_vector_from_world(actor->location.point.output_index, &actor->forward, &forward);
+				path_node_vector_from_world(actor->path_location.point.output_index, &actor->forward, &forward);
 				for (short i = 0; i < 8; i++)
 				{
 					real angle = (real)i * 0.7853982f;
@@ -125,8 +124,9 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 					s_path_trace_result trace;
 
 					vector3d_rotate_about_axis(&direction, g_real_math_up3d, (real)sin(angle), (real)cos(angle));
-					path_trace_sectors(actor->location.sector_index, &actor->location.point.point, &trace, pathfinding,
-						&actor->location.point.point, NONE, &direction, 5.f, 0);
+					/* The nine-argument overload takes the sector first and the result third. */
+					path_trace_sectors(actor->path_location.sector_index, &actor->path_location.point.point, &trace, pathfinding,
+						&actor->path_location.point.point, NONE, &direction, 5.f, 0);
 
 					real score = direction_score(&forward, &direction, trace.distance);
 					if (score > best_score)
@@ -139,7 +139,7 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 
 				if (found)
 				{
-					path_node_vector_from_world(actor->location.point.output_index, &best_direction, (vector3f *)&state->point);
+					path_node_vector_from_world(actor->path_location.point.output_index, &best_direction, (vector3f *)&state->run_direction);
 				}
 			}
 		}
@@ -210,7 +210,7 @@ void __stdcall actor_behavior_flee_projectile_update_movement(long actor_index, 
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_0c_state *state = (s_slot_0c_state *)slot;
 
-	actor->direct_movement_vector = *(vector3f *)&state->point;
+	actor->direct_movement_vector = *(vector3f *)&state->run_direction;
 	actor->requested_animation_mode = 0x4000089;
 	actor->has_direct_movement = true;
 }

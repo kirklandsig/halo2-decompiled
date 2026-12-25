@@ -77,8 +77,8 @@ struct s_fixup_group
 };
 
 void fixup_group_apply(s_fixup_group *group, byte *base);
-bool fixup_group_has_resource(s_fixup_group *group, byte *base);
-void fixup_group_release_resources(s_fixup_group *group, byte *base);
+bool fixup_group_is_busy(s_fixup_group *group, byte *base);
+void fixup_group_wait_until_idle(s_fixup_group *group, byte *base);
 
 /* Clears a counter and starts it. */
 timing_counter *__fastcall timing_counter_start(timing_counter *c);

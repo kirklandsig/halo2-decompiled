@@ -31,9 +31,9 @@ void __cdecl havok_triangle_type_get_description(c_havok_triangle_description_so
 	object->havok_triangle_export_description(out);
 }
 
-void *c_havok_allocated_sphere_set::v3()
+void *c_havok_allocated_sphere_set::get_type_descriptor()
 {
-	return ((c_sphere_set_shape *)this)->c_sphere_set_shape::v3();
+	return ((c_sphere_set_shape *)this)->c_sphere_set_shape::get_type_descriptor();
 }
 
 void c_havok_allocated_sphere_set::get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
@@ -45,7 +45,7 @@ void c_havok_allocated_sphere_set::get_bounds(void const *transform, float toler
 c_havok_ray_test_result c_havok_allocated_sphere_set::cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *out) const
 {
 	c_havok_ray_test_result result;
-	result.value = ((c_sphere_set_shape const *)this)->c_sphere_set_shape::find_point(ray, (__m128 *)out).value;
+	result.value = ((c_sphere_set_shape const *)this)->c_sphere_set_shape::cast_ray(ray, (__m128 *)out).value;
 	return result;
 }
 

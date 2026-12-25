@@ -1,4 +1,4 @@
-/* What the actor behaviors of actor_behavior.cpp and actor_behavior_x87.cpp keep in their slots. An actor
+/* What the actor behaviors of actor_behavior.cpp and actor_behavior_command_script.cpp keep in their slots. An actor
    runs a stack of up to four behaviors, each in a slot of 0x40 bytes (s_slot). A slot starts with
    s_slot_header; the rest belongs to the behavior type that runs in it. */
 
@@ -10,7 +10,7 @@
 
 /* Handler masks allow alert states in bits 0 through 9, foot movement in bit 10,
    driving in bit 11 and riding as a passenger in bit 12. */
-/* In behavior 4 the actor runs the script named by its command_script_index. */
+/* In behavior 4 the actor runs the script named by its active_command_script_index. */
 struct s_command_script_behavior_state
 {
 	s_slot_header header;
@@ -63,17 +63,17 @@ struct s_counter_behavior_state
 };
 CHECK_SIZE(s_counter_behavior_state, 0x40);
 
-/* behavior type 0x50, boarding a vehicle: look_point holds the direction in which the actor then aims */
+/* Behavior 0x50 directs the actor while boarding a vehicle. */
 struct s_vehicle_board_slot_state
 {
 	s_slot_header header;
 	byte unknown0c[0x1b - 0xc];
-	bool has_look_point;
-	point3f look_point;
+	bool has_aim_direction;
+	point3f aim_direction;
 	byte unknown28[0x40 - 0x28];
 };
 CHECK_SIZE(s_vehicle_board_slot_state, 0x40);
-CHECK_OFFSET(s_vehicle_board_slot_state, look_point, 0x1c);
+CHECK_OFFSET(s_vehicle_board_slot_state, aim_direction, 0x1c);
 
 /* behavior type 0x15: the actor keeps its distance from its target */
 struct s_keep_distance_slot_state

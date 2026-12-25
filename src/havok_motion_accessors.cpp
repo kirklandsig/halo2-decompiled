@@ -79,8 +79,8 @@ void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *, __m128 
 // @retail 0x319750
 void c_motion_dispatch::set_local_centre(__m128 const *value)
 {
-	float &previous_time = previous_centre_and_sweep.m128_f32[3];
-	previous_time += 1000000.0f;
+	float &angular_sweep_distance = previous_centre_and_sweep.m128_f32[3];
+	angular_sweep_distance += 1000000.0f;
 	float inverse_mass = local_centre_inverse_mass.m128_f32[3];
 	local_centre_inverse_mass = *value;
 	local_centre_inverse_mass.m128_f32[3] = inverse_mass;
@@ -97,8 +97,8 @@ void c_motion_dispatch::store_position(__m128 const *value)
 	transform_translation = *value;
 	((c_transformed_point *)&world_centre_and_fraction)->transform(&transform_rotation, &local_centre_inverse_mass);
 	previous_centre_and_sweep = world_centre_and_fraction;
-	float &previous_time = previous_centre_and_sweep.m128_f32[3];
-	previous_time += 1000000.0f;
+	float &angular_sweep_distance = previous_centre_and_sweep.m128_f32[3];
+	angular_sweep_distance += 1000000.0f;
 	world_centre_and_fraction.m128_f32[3] = 0.0f;
 }
 
@@ -129,7 +129,7 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 
 // Both entry points advance the pose from the prescribed velocities. Only read_state
 // advances the solver cursor. The calculation expands in both places to match the original's code.
-#define LANE_A_INTEGRATE_COMPUTATIONS \
+#define HAVOK_KEYFRAMED_INTEGRATE_POSE \
 	previous_centre_and_sweep = world_centre_and_fraction; \
 	havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(step->delta_time), world_linear_velocity); \
 	havok_motion_as_vector(previous_centre_and_sweep)(3) = MOTION_UNROUNDED sweep_radius * step->delta_time * havok_motion_as_vector(world_angular_velocity).xyz_length(); \
@@ -152,13 +152,13 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 // @retail 0x3195d0
 void c_havok_keyframed_motion::integrate(s_havok_motion_step const *step)
 {
-	LANE_A_INTEGRATE_COMPUTATIONS
+	HAVOK_KEYFRAMED_INTEGRATE_POSE
 }
 
 // @retail 0x319490
 void const *c_havok_keyframed_motion::read_state(s_havok_motion_step const *step,float,s_havok_sphere_solver_result const *out)
 {
-	LANE_A_INTEGRATE_COMPUTATIONS
+	HAVOK_KEYFRAMED_INTEGRATE_POSE
 	return (char *)out+0x80;
 }
-#undef LANE_A_INTEGRATE_COMPUTATIONS
+#undef HAVOK_KEYFRAMED_INTEGRATE_POSE

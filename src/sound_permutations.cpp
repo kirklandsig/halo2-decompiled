@@ -37,7 +37,7 @@ real sound_permutation_reference_duration(long definition_index, s_sound_permuta
 
 		if (reference->permutation_index != NONE && reference->pitch_range_index != NONE)
 		{
-			if (game_has_two_players())
+			if (game_is_cooperative())
 			{
 				result = sound_permutation_sample_count(definition_index, reference->pitch_range_index, reference->permutation_index);
 			}
@@ -63,7 +63,7 @@ struct s_sound_choice_definition
 };
 
 struct s_set_ref;
-struct s_animation_state;
+struct s_sound_pitch_range_history;
 
 #define BIT_VECTOR_TEST(vector, bit) ((((dword *)(vector))[(bit) >> 5] & (1 << ((bit) & 31))) != 0)
 #define BIT_VECTOR_SET(vector, bit, value) ((value) ? (((dword *)(vector))[(bit) >> 5] |= (1 << ((bit) & 31))) : (((dword *)(vector))[(bit) >> 5] &= ~(1 << ((bit) & 31))))
@@ -98,7 +98,7 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_referen
 		{
 			s_permutation_set *set = &g_sound_globals_definition->sets[definition->first_pitch_range_index];
 			long count = set->count;
-			long bit_index = sound_permutation_history_bit_offset((s_animation_state *)set, (s_animation_ref *)definition);
+			long bit_index = sound_permutation_history_bit_offset((s_sound_pitch_range_history *)set, (s_sound_history_tag_view *)definition);
 
 			if (count == 1)
 			{
@@ -112,7 +112,7 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_referen
 			{
 				dword used_mask = 0;
 				dword previous = 0;
-				long previous_bits = (short)log2_ceiling_plus_one(count);
+				long previous_bits = (short)bit_count_for_index_range(count);
 				long i;
 				bool mirror;
 
@@ -125,7 +125,7 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_referen
 					SET_BIT(previous, i, BIT_VECTOR_TEST(g_sound_permutation_history, bit_index + count + i));
 				}
 
-				mirror = g_current_game_options->state == 1 ? g_campaign_modifiers_active[5] : false;
+				mirror = g_game_globals->game_type == 1 ? g_campaign_modifiers_active[5] : false;
 				reference->permutation_index = (char)sound_choose_unused_permutation((s_set_ref *)definition, 0, &used_mask, (short)previous, &g_random_seeds->seed, all_used, mirror);
 
 				for (i = 0; i < previous_bits; i++)
@@ -162,7 +162,7 @@ short sound_permutation_history_get_mask(long definition_index, dword *mask)
 		{
 			s_permutation_set *set = &g_sound_globals_definition->sets[definition->first_pitch_range_index];
 			long count = set->count;
-			long bit_index = sound_permutation_history_bit_offset((s_animation_state *)set, (s_animation_ref *)definition);
+			long bit_index = sound_permutation_history_bit_offset((s_sound_pitch_range_history *)set, (s_sound_history_tag_view *)definition);
 			dword value = 0;
 			for (long i = 0; i < count && i < 32; i++)
 				SET_BIT(value, i, BIT_VECTOR_TEST(g_sound_permutation_history, bit_index + i));
@@ -186,7 +186,7 @@ bool sound_permutation_history_set_mask(long definition_index, dword mask)
 		{
 			s_permutation_set *set = &g_sound_globals_definition->sets[definition->first_pitch_range_index];
 			long count = set->count;
-			long bit_index = sound_permutation_history_bit_offset((s_animation_state *)set, (s_animation_ref *)definition);
+			long bit_index = sound_permutation_history_bit_offset((s_sound_pitch_range_history *)set, (s_sound_history_tag_view *)definition);
 			for (long i = 0; i < count && i < 32; i++)
 				BIT_VECTOR_SET(g_sound_permutation_history, bit_index + i, mask & (1 << i));
 			result = true;
@@ -208,11 +208,11 @@ bool sound_is_on_cooldown(long definition_index)
 		if (definition->pitch_range_count == 1)
 		{
 			s_permutation_set *set = &g_sound_globals_definition->sets[definition->first_pitch_range_index];
-			long bit_index = sound_permutation_history_bit_offset((s_animation_state *)set, (s_animation_ref *)definition);
+			long bit_index = sound_permutation_history_bit_offset((s_sound_pitch_range_history *)set, (s_sound_history_tag_view *)definition);
 			if (bit_index != NONE)
 			{
 				long count = set->count;
-				long offset = count + (short)log2_ceiling_plus_one(count);
+				long offset = count + (short)bit_count_for_index_range(count);
 				long timer_bit = bit_index + offset;
 				for (long i = 0; i < 5; i++, timer_bit++)
 				{
@@ -253,7 +253,7 @@ struct s_sound_timer_flags
 void sound_update_cooldowns(void)
 {
     long period = real_to_long(g_game_time_globals->ticks_per_second * 56.25f);
-    if (g_current_game_options->state == 1 && g_game_time_globals->game_time % (short)period == 0)
+    if (g_game_globals->game_type == 1 && g_game_time_globals->game_time % (short)period == 0)
     {
         s_tag_iterator iterator;
         iterator.next_index = 0;
@@ -269,12 +269,12 @@ void sound_update_cooldowns(void)
             if (TEST_FIELD_BIT(((s_sound_timer_flags *)category)->uses_replay_timer) && definition[0xa] == 1)
             {
                 s_permutation_set *set = &g_sound_globals_definition->sets[*(short *)(definition + 8)];
-                long bit_index = sound_permutation_history_bit_offset((s_animation_state *)set, (s_animation_ref *)definition);
+                long bit_index = sound_permutation_history_bit_offset((s_sound_pitch_range_history *)set, (s_sound_history_tag_view *)definition);
                 if (bit_index != NONE)
                 {
                     long count = set->count;
                     // Written this way to match the original's code.
-                    short const &width = (short)log2_ceiling_plus_one(count);
+                    short const &width = (short)bit_count_for_index_range(count);
                     long offset = bit_index + count + width;
                     short timer = 0;
                     for (long i = 0; i < 5; i++)

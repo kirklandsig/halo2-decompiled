@@ -70,21 +70,21 @@ static __forceinline s_havok_contact_property *havok_contact_properties_insert_s
 long s_havok_contact_constraint_prefix::add(s_havok_solver_contact_point **point,
 	s_havok_contact_property **property)
 {
-	s_havok_constraint_sizes sizes;
+	s_havok_constraint_info sizes;
 	sizes.term_bytes = 0;
-	sizes.op_bytes = 0;
-	sizes.results = 0;
-	sizes.total = property_count * 0x30 + 0xb0;
+	sizes.operation_bytes = 0;
+	sizes.result_count = 0;
+	sizes.maximum_term_bytes = property_count * 0x30 + 0xb0;
 	// Each point needs a row. The second also reserves a row for turning friction.
 	if (property_count == 1)
 	{
-		sizes.op_bytes = 4;
+		sizes.operation_bytes = 4;
 		sizes.term_bytes = 0x20;
-		sizes.results = 1;
+		sizes.result_count = 1;
 	}
-	sizes.op_bytes += 4;
+	sizes.operation_bytes += 4;
 	sizes.term_bytes += 0x30;
-	++sizes.results;
+	++sizes.result_count;
 	owner->add(this, &sizes);
 	// havok_contact_build tests only mask 0x04 to recompute the radius for turning friction.
 	solver_data.flags |= 6;

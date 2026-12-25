@@ -51,32 +51,30 @@ long game_results_get_player_level(long index)
 	return result;
 }
 
-// Adds to the kills (a is 0) or deaths (a is 1) that player b has against player c, held within the limits of
-// that statistic.
+// Adds to the player's kills (0) or deaths (1) against this opponent within the statistic limits.
 // @retail 0x196dd0
-void game_results_add_versus_statistic(long b, long a, long c, long delta)
+void game_results_add_versus_statistic(long player_index, long statistic_index, long opponent_index, long delta)
 {
 	if (g_game_results.enabled && !g_game_results.locked)
 	{
-		long i = a + (b * 16 + c) * 2;
+		long i = statistic_index + (player_index * 16 + opponent_index) * 2;
 		s_game_results_counter *counter = &(&g_game_results.counters.pairs[0][0][0])[i];
-		long minimum = g_game_results_statistic_table[52 + a].minimum;
-		long maximum = g_game_results_statistic_table[52 + a].maximum;
+		long minimum = g_game_results_statistic_table[52 + statistic_index].minimum;
+		long maximum = g_game_results_statistic_table[52 + statistic_index].maximum;
 		counter->value = PIN(counter->value + delta, minimum, maximum);
 	}
 }
 
-// Adds to one of the statistics that player b has for damage category c, held within its limits. a is 0 for
-// kills, then deaths, betrayals, suicides, shots fired, shots that hit, and 6 for headshots.
+// Damage category statistics run from kills (0) through headshots (6).
 // @retail 0x196e60
-void game_results_add_category_statistic(long b, long a, long c, long delta)
+void game_results_add_category_statistic(long player_index, long statistic_index, long damage_category, long delta)
 {
 	if (g_game_results.enabled && !g_game_results.locked)
 	{
-		long i = b * 0x1b5 + a + c * 8;
+		long i = player_index * 0x1b5 + statistic_index + damage_category * 8;
 		s_game_results_counter *counter = &(&g_game_results.counters.groups[0][0x4e])[i];
-		long minimum = g_game_results_statistic_table[45 + a].minimum;
-		long maximum = g_game_results_statistic_table[45 + a].maximum;
+		long minimum = g_game_results_statistic_table[45 + statistic_index].minimum;
+		long maximum = g_game_results_statistic_table[45 + statistic_index].maximum;
 		counter->value = PIN(counter->value + delta, minimum, maximum);
 	}
 }

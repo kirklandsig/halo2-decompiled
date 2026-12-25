@@ -9,7 +9,7 @@
 class c_havok_startup_hook : public c_havok_reference_base
 {
 public:
-	REFERENCED_NEW_2D88A0(0x13)
+	HAVOK_REFERENCED_NEW(0x13)
 	virtual void initialize() { callback_empty(); }
 };
 
@@ -22,7 +22,7 @@ class c_havok_stream_writer;
 class c_havok_file_stream_factory : public c_havok_reference_base
 {
 public:
-	REFERENCED_NEW_2D88A0(0x13)
+	HAVOK_REFERENCED_NEW(0x13)
 	virtual c_havok_debug_writer *open(long stream_id);
 	virtual c_sized_reference_base *open_reader(char const *name);
 	virtual c_havok_stream_writer *open_writer(char const *name);

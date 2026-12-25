@@ -9,7 +9,7 @@
 #include "camera_storage.h"
 #include "globals.h"
 #include "real_math_types.h"
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 #include "multiplayer_starting_weapons.h"
 #include "shader_pass_parameters.h"
 #include "render_device.h"
@@ -269,7 +269,7 @@ void __stdcall unit_give_starting_weapons(long unit_index, long *first_count, lo
     {
         s_weapon_rule *rule = &globals->rules[i];
         long type = NONE;
-        c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
+        c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
         if (engine)
             type = engine->get_type();
         if (game_engine_type_list_find(type, 4, rule->types) != NONE)
@@ -298,15 +298,15 @@ void __stdcall unit_give_starting_weapons(long unit_index, long *first_count, lo
                 }
             }
             // A random primary comes last so the draw can exclude the secondary weapon.
-            if (*((byte *)g_current_game_options + 0x212) == 2)
+            if (*((byte *)g_game_globals + 0x212) == 2)
             {
-                weapons[1] = multiplayer_weapon_from_setting(weapons[1], *((char *)g_current_game_options + 0x213), NONE);
-                weapons[0] = multiplayer_weapon_from_setting(weapons[0], *((char *)g_current_game_options + 0x212), weapons[1]);
+                weapons[1] = multiplayer_weapon_from_setting(weapons[1], *((char *)g_game_globals + 0x213), NONE);
+                weapons[0] = multiplayer_weapon_from_setting(weapons[0], *((char *)g_game_globals + 0x212), weapons[1]);
             }
             else
             {
-                weapons[0] = multiplayer_weapon_from_setting(weapons[0], *((char *)g_current_game_options + 0x212), NONE);
-                weapons[1] = multiplayer_weapon_from_setting(weapons[1], *((char *)g_current_game_options + 0x213), weapons[0]);
+                weapons[0] = multiplayer_weapon_from_setting(weapons[0], *((char *)g_game_globals + 0x212), NONE);
+                weapons[1] = multiplayer_weapon_from_setting(weapons[1], *((char *)g_game_globals + 0x213), weapons[0]);
             }
             for (long k = 0; k < 2; k++)
             {

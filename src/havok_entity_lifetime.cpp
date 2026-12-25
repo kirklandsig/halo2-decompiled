@@ -1,6 +1,5 @@
 // @flags /O2 /GL- /GX
-// A physics entity owns its collidable and keeps lists of observers, constraints and actions.
-// These routines set up the entity and notify listeners before releasing its references.
+// These routines set up the entity and notify entity_listeners before releasing its references.
 #include "havok_shape_owner.h"
 #include "havok_entity_registry.h"
 #include "havok_bsp_surface_keys.h"
@@ -72,24 +71,24 @@ struct s_havok_entity_material
 class c_havok_physics_entity : public c_havok_world_shape_owner
 {
 public:
-	REFERENCED_NEW_2D88A0(0x28)
+	HAVOK_REFERENCED_NEW(0x28)
 
 	c_havok_physics_entity(s_havok_body_description const *description);
 	virtual ~c_havok_physics_entity();
-	ENTITY_REGISTRY_30BEB0
+	HAVOK_ENTITY_REGISTRY
 
-	long field_3c;
+	long motion;
 	unsigned char is_immovable;
 	long owner_island;
 	s_havok_entity_material material;
 	c_havok_referenced_object *deactivator;
 	long island_index;
 	short contact_report_delay;
-	s_havok_inline_entity_observers field_60;
-	s_havok_entity_pointer_array field_70;
-	s_havok_entity_pointer_array listeners;
-	s_havok_entity_pointer_array field_88;
-	s_havok_entity_pointer_array field_94;
+	s_havok_inline_entity_observers contact_listeners;
+	s_havok_entity_pointer_array activation_listeners;
+	s_havok_entity_pointer_array entity_listeners;
+	s_havok_entity_pointer_array constraints;
+	s_havok_entity_pointer_array actions;
 };
 
 // The new entity starts outside any island. The description supplies the material kind and the contact
@@ -134,12 +133,12 @@ c_havok_physics_entity::~c_havok_physics_entity()
 
 // Both methods use bit 15 of the entity's flags to track whether it has a name in the registry.
 // A null name removes the entry.
-unsigned int c_havok_physics_entity::v1(char *buffer, unsigned int size)
+unsigned int c_havok_physics_entity::copy_name(char *buffer, unsigned int size)
 {
-	return ((c_a *)this)->c_a::v1(buffer, size);
+	return ((c_havok_object_base *)this)->c_havok_object_base::copy_name(buffer, size);
 }
 
-void c_havok_physics_entity::v2(char const *name)
+void c_havok_physics_entity::set_name(char const *name)
 {
-	((c_a *)this)->c_a::v2(name);
+	((c_havok_object_base *)this)->c_havok_object_base::set_name(name);
 }

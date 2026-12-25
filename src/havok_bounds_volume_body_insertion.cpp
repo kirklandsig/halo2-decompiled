@@ -12,9 +12,9 @@ void c_contact_query_bounds_volume::havok_bounds_volume_add_body(s_havok_bounds_
 	found.value = false;
 	if (check)
 	{
-		for (long i = 0; i < values.size; i++)
+		for (long i = 0; i < overlapping_bodies.size; i++)
 		{
-			if (values.data[i] == value)
+			if (overlapping_bodies.data[i] == value)
 			{
 				found.value = true;
 				break;
@@ -23,6 +23,6 @@ void c_contact_query_bounds_volume::havok_bounds_volume_add_body(s_havok_bounds_
 	}
 	if (havok_volume_is_overlap_rejected((long)value, found) == 0 && !found.value)
 	{
-		values.append(value);
+		overlapping_bodies.append(value);
 	}
 }

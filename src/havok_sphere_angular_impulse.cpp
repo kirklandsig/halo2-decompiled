@@ -6,13 +6,13 @@
 // @retail 0x319bb0
 void c_havok_sphere_motion::push_angular_change(const __m128 &vector)
 {
-	__m128 factor = _mm_set_ss(scale);
+	__m128 factor = _mm_set_ss(inverse_inertia);
 	factor = _mm_shuffle_ps(factor, factor, 0);
-	scaled_sum = _mm_add_ps(scaled_sum, _mm_mul_ps(factor, vector));
+	world_angular_velocity = _mm_add_ps(world_angular_velocity, _mm_mul_ps(factor, vector));
 }
 
 // @retail 0x319bf0
 void c_motion_solver_view::add(const __m128 &vector)
 {
-	sum = _mm_add_ps(sum, vector);
+	force = _mm_add_ps(force, vector);
 }

@@ -6,16 +6,16 @@
 
 #include "base_definitions.h"
 
-struct s_collision_bsp_feature_hits;
+struct s_bsp_sphere_hits;
 struct s_collision_bsp_geometry;
 struct transform4x3f;
-struct s_collision_shape_buffer;
+struct s_collision_shape_collection;
 
 /* Expands the sphere hits so the game can test just the center of an upright capsule's lower end. height
    separates the end centers and thickness is the radius. */
 void __fastcall collision_bsp_expand_sphere_hits(
-	s_collision_bsp_feature_hits const *hits, s_collision_bsp_geometry const *source,
+	s_bsp_sphere_hits const *hits, s_collision_bsp_geometry const *source,
 	transform4x3f const *matrix, real height, real thickness, long object_index, long position,
-	s_collision_shape_buffer *collection);
+	s_collision_shape_collection *collection);
 
 #endif

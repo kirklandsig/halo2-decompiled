@@ -13,7 +13,7 @@ struct s_havok_pair_filter_collidable;
 class c_havok_world_pair_filter : public c_havok_reference_base
 {
 public:
-	REFERENCED_NEW_2D88A0(4)
+	HAVOK_REFERENCED_NEW(4)
 	virtual s_havok_pair_filter_result query_pair(s_havok_pair_filter_collidable const *a, s_havok_pair_filter_collidable const *b) const;
 };
 

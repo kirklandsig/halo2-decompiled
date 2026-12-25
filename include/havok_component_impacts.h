@@ -16,6 +16,6 @@ long __fastcall havok_component_impact_find(
 
 /* Returns whether both lists have room. */
 bool __fastcall havok_component_impact_make_room(
-	long rigid_body_index, s_havok_component *component, real strength);
+	long rigid_body_index, s_havok_component *component, real maximum_camera_distance_squared);
 
 #endif

@@ -278,7 +278,7 @@ All three walk the lights data array.
 `0xc0230(tag, object, attachment index, value, 16-bit value)`. It creates
 nothing, and returns NONE, when the definition has bit 0 and its `+0x94` is
 NONE, or when the definition's 16 bits at `+0xa4` are 2 and the game options
-state (`g_current_game_options`, `+0x8`) is neither 4 nor 5. Otherwise it allocates a light
+game type (`g_game_globals`, `+0x8`) is neither 4 nor 5. Otherwise it allocates a light
 (`record_pool_allocate`) and stores the tag, the object at `+0x4c`, the index
 at `+0x54`, the value at `+0x50` and the 16-bit value at `+0x56`. It sets
 `+0xcc` and `+0xd0` to 1.0, the flags to bit 0 when the definition lacks

@@ -49,8 +49,7 @@ public:
 
 	static void operator delete(void *block)
 	{
-		// The slot that is named allocate releases a block in this allocator.
-		g_havok_memory_allocator->allocate((long)block, ((c_havok_overlap_listener *)block)->allocation_size, 0x10);
+		g_havok_memory_allocator->release_block((long)block, ((c_havok_overlap_listener *)block)->allocation_size, 0x10);
 	}
 };
 

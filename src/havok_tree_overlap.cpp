@@ -42,7 +42,7 @@ struct s_havok_timer_has_room : s_flag_byte
 };
 
 // A timing mark records the label and the low 32 bits of the time stamp counter.
-#define TIMER_ADD_2EAB70(text) \
+#define HAVOK_ADD_TIMER(text) \
 	{ \
 		if (s_havok_timer_has_room().is_set()) \
 		{ \
@@ -133,9 +133,9 @@ struct s_havok_overlap_agent_list
 // @retail 0x2eab70
 void c_havok_tree_penetration_query::havok_tree_agent_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
-	TIMER_ADD_2EAB70("LtBvTree");
+	HAVOK_ADD_TIMER("LtBvTree");
 	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(a, b, input, havok_create_pair_agent);
-	TIMER_ADD_2EAB70("StNarrowPhase");
+	HAVOK_ADD_TIMER("StNarrowPhase");
 	s_havok_overlap_agent_entry *entry = ((s_havok_overlap_agent_list *)this)->entries.data;
 	s_havok_overlap_agent_entry *const end = ((s_havok_overlap_agent_list *)this)->entries.end();
 	s_havok_overlap_query_side part;
@@ -156,7 +156,7 @@ void c_havok_tree_penetration_query::havok_tree_agent_penetrations(void const *a
 		}
 		entry++;
 	}
-	TIMER_ADD_2EAB70("lt");
+	HAVOK_ADD_TIMER("lt");
 }
 
 typedef void (__cdecl *t_havok_penetration_query)(void const *a, void const *b, void const *input, void *collector);
@@ -225,14 +225,14 @@ struct s_havok_overlap_key_array
 // @retail 0x2ead90
 void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
-	TIMER_ADD_2EAB70("LtBvTree");
+	HAVOK_ADD_TIMER("LtBvTree");
 	s_havok_relative_bounds bounds;
 	havok_noop_constructor(&bounds);
 	havok_compute_relative_bounds(a, b, input, &bounds);
 	c_havok_overlap_shape_view const *tree = ((s_havok_overlap_query_side const *)b)->shape;
 	s_havok_overlap_key_array keys;
 	tree->overlapping_keys(&bounds, &keys);
-	TIMER_ADD_2EAB70("StNarrowPhase");
+	HAVOK_ADD_TIMER("StNarrowPhase");
 	long const kind_a = havok_query_side_get_shape(a)->kind();
 	long *key = keys.data;
 	long *const end = keys.data + keys.size;
@@ -259,5 +259,5 @@ void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void co
 		}
 		key++;
 	}
-	TIMER_ADD_2EAB70("lt");
+	HAVOK_ADD_TIMER("lt");
 }

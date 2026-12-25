@@ -20,15 +20,15 @@ s_havok_solver_motion_result const *c_havok_mean_velocity_motion::havok_mean_vel
 class c_havok_diagonal_motion_step : public c_havok_motion_dispatch_base
 {
 public:
-	__m128 saved_40;
-	__m128 saved_50;
+	__m128 saved_linear;
+	__m128 saved_angular;
 	void havok_diagonal_motion_integrate_pose(float const *step);
 
-	MOTION_STEP_319F70
+	HAVOK_MOTION_STEP
 };
 
-CHECK_LAYOUT(offsetof(c_havok_diagonal_inertia_motion, saved_40) == offsetof(c_havok_diagonal_motion_step, saved_40) &&
-	offsetof(c_havok_diagonal_inertia_motion, saved_50) == offsetof(c_havok_diagonal_motion_step, saved_50) &&
+CHECK_LAYOUT(offsetof(c_havok_diagonal_inertia_motion, saved_linear) == offsetof(c_havok_diagonal_motion_step, saved_linear) &&
+	offsetof(c_havok_diagonal_inertia_motion, saved_angular) == offsetof(c_havok_diagonal_motion_step, saved_angular) &&
 	offsetof(c_havok_diagonal_inertia_motion, diagonal) == sizeof(c_havok_diagonal_motion_step));
 
 void c_havok_diagonal_inertia_motion::integrate(s_havok_motion_step const *step)

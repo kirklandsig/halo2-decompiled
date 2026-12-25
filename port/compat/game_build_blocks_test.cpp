@@ -6,7 +6,7 @@
 //   2  the physics library's clock keeps its block's size (src/havok_clock_create.cpp)
 //   3  so does its object with an empty array (src/havok_array_service_create.cpp)
 //   4  so does the pair filter a new physics world makes (src/havok_world_construction.cpp)
-//   5  a script's behaviour hands the slot to fill in on to the behaviour below it (src/actor_behavior_x87.cpp)
+//   5  a script's behaviour hands the slot to fill in on to the behaviour below it (src/actor_behavior_command_script.cpp)
 //   6  the network's shutdown puts two tables back and leaves the rest of the object alone (src/network_memory_dispose.cpp)
 //   7  the damage report keeps the damage data's kind (src/damage.cpp)
 //   8  a melee hit's kind reaches the damage data (src/unit_object_type.cpp, include/unit_hit.h)
@@ -44,7 +44,7 @@
 #elif PORT_BLOCK_TEST == 4
 #include "../../src/havok_world_construction.cpp"
 #elif PORT_BLOCK_TEST == 5
-#include "../../src/actor_behavior_x87.cpp"
+#include "../../src/actor_behavior_command_script.cpp"
 #elif PORT_BLOCK_TEST == 6
 #include "../../src/network_memory_dispose.cpp"
 #elif PORT_BLOCK_TEST == 7
@@ -107,7 +107,7 @@ static void port_test(void)
 
 #elif PORT_BLOCK_TEST <= 4
 /* the game's allocator, made up: blocks full of 0xcd, each remembered with the size and the tag it was asked for */
-c_allocator *g_havok_memory_allocator;
+c_havok_block_release_view *g_havok_memory_allocator;
 
 struct s_port_block
 {
@@ -504,8 +504,8 @@ static void port_test(void)
 }
 #elif PORT_BLOCK_TEST == 12
 /* the texture cache's memory, all of it in use by a picture that is late */
-static s_physical_object port_cache;
-s_physical_object *g_texture_cache_physical_memory = &port_cache;
+static s_page_cache_allocator port_cache;
+s_page_cache_allocator *g_texture_cache_physical_memory = &port_cache;
 static int port_asked, port_updates;
 
 long __stdcall texture_cache_borrow_memory(long, long, long, long) { port_asked++; return 0; }
@@ -731,7 +731,7 @@ extern "C" int __cdecl main(void)
 #if PORT_BLOCK_TEST >= 2 && PORT_BLOCK_TEST <= 4
 	c_port_memory memory; /* a global's constructor would not run in this build */
 
-	g_havok_memory_allocator = (c_allocator *)&memory;
+	g_havok_memory_allocator = (c_havok_block_release_view *)&memory;
 #endif
 	port_test();
 	return port_failed != 0;

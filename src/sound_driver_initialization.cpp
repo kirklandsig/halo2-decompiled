@@ -240,9 +240,9 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 					sound_driver_create_impulse_buffer(&SOUND_DRIVER_GLOBALS->impulse_buffers[impulse]);
 					SOUND_DRIVER_GLOBALS->impulse_ids[impulse] = NONE;
 				}
-				SOUND_DRIVER_GLOBALS->volume_a = 1.0f;
-				SOUND_DRIVER_GLOBALS->volume_b = 1.0f;
-				SOUND_DRIVER_GLOBALS->volume_c = 1.0f;
+				SOUND_DRIVER_GLOBALS->direct_gain = 1.0f;
+				SOUND_DRIVER_GLOBALS->direct_hf_gain = 1.0f;
+				SOUND_DRIVER_GLOBALS->reverb_gain = 1.0f;
 				SOUND_DRIVER_GLOBALS->volume_d = 1.0f;
 				SOUND_DRIVER_GLOBALS->filter_cutoff = 8000;
 				SOUND_DRIVER_GLOBALS->filter_gain = 0.0f;

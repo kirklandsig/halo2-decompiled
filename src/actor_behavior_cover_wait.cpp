@@ -13,7 +13,7 @@
 
 #include "actor_behavior_cover_wait.h"
 #include "vocalization_selection.h"
-#include "actor_behavior_x87.h"
+#include "actor_behavior_command_script.h"
 #include "actor_behavior_suppressive_fire.h"
 #include "actor_behavior_deploy_weapon.h"
 #include "character_tag_accessors.h"
@@ -362,7 +362,7 @@ void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slo
 			if (weapon)
 			{
 				s_weapon_difficulty_entry_0b *entry;
-				short difficulty_level = g_current_game_options->state == 1 ? g_current_game_options->difficulty : 1;
+				short difficulty_level = g_game_globals->game_type == 1 ? g_game_globals->difficulty : 1;
 
 				switch (difficulty_level)
 				{

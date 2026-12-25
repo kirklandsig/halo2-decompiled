@@ -15,36 +15,7 @@
 #include "vector_dominant_axis.h"
 #include "ctf_assault.h"
 
-/* A surface as a slab that rises by thickness from its plane, with its polygon flattened onto two axes. The
-   first fields, which all shapes share, tell what the shape comes from: the object, the packed key of the BSP
-   in its collision model, the surface, the surface's flags, its breakable surface number and its material. */
-struct s_collision_face_prism
-{
-	long object_index;
-	long bsp_key;
-	long surface_index;
-	byte surface_flags;
-	byte breakable_index;
-	short material_index;
-	plane3f plane;
-	real thickness;
-	short dominant_axis;
-	byte faces_positive_axis;
-	byte field_27;
-	long point_count;
-	point2f projected_vertices[8];
-};
-
-/* field_00 counts the spheres added by collision_add_vertical_capsule. The storage in field_06 holds
-   256 spheres and, from offset 0x2008 of the collection, 256 cylinders. */
-struct s_collision_shape_buffer
-{
-	short field_00;
-	short cylinder_count;
-	short prism_count;
-	byte field_06[0x4c08 - 6];
-	s_collision_face_prism prisms[256];
-};
+#include "collision_shape_tests.h"
 
 /* Leaves out one axis of a point; side is 1 when the plane's normal points along the positive axis. */
 PRIVATE inline void collision_project_prism_vertex(point3f const *point, short axis,
@@ -60,49 +31,48 @@ PRIVATE inline void collision_project_prism_vertex(point3f const *point, short a
    plane, and in the flattened polygon the coordinate that comes from z. Nothing is added to a full
    collection. local_points is there to match the original's code. */
 PRIVATE __forceinline void collision_store_projected_face(real thickness, short count, point3f const *points, plane3f const *plane,
-	real height, long field_00, long bsp_key, long surface_index, byte surface_flags,
-	byte breakable_index, short material_index, s_collision_shape_buffer *collection)
+	real height, long object_index, long bsp_key, long surface_index, byte surface_flags,
+	byte breakable_index, short material_index, s_collision_shape_collection *collection)
 {
 	point3f const *const *local_points = &points;
 	if (collection->prism_count < 256)
 	{
-		s_collision_face_prism *prism = &collection->prisms[collection->prism_count++];
-		prism->object_index = field_00;
-		prism->bsp_key = bsp_key;
-		prism->surface_index = surface_index;
-		prism->surface_flags = surface_flags;
-		prism->breakable_index = breakable_index;
-		prism->material_index = material_index;
+		s_collision_prism *prism = &collection->prisms[collection->prism_count++];
+		prism->header.object_index = object_index;
+		prism->header.bsp_key = bsp_key;
+		prism->header.surface_index = surface_index;
+		prism->header.surface_flags = surface_flags;
+		prism->header.breakable_index = breakable_index;
+		prism->header.material_index = material_index;
 		prism->plane = *plane;
 		prism->thickness = thickness;
-		prism->dominant_axis = vector3f_get_dominant_axis(&prism->plane.n);
-		prism->faces_positive_axis = prism->plane.n.n[prism->dominant_axis] > 0.f ? 1 : 0;
+		prism->axis = vector3f_get_dominant_axis(&prism->plane.n);
+		prism->side = prism->plane.n.n[prism->axis] > 0.f ? 1 : 0;
 		prism->point_count = count;
 		for (short i = 0; i < prism->point_count; ++i)
 		{
-			collision_project_prism_vertex(&(*local_points)[i], prism->dominant_axis, prism->faces_positive_axis, &prism->projected_vertices[i]);
+			collision_project_prism_vertex(&(*local_points)[i], prism->axis, prism->side, &prism->points[i]);
 		}
 		if (height > 0.f && plane->k < 0.f)
 		{
 			prism->plane.d -= prism->plane.k * height;
-			if (prism->dominant_axis != 2)
+			if (prism->axis != 2)
 			{
-				short axis = g_projection_axis_order_table[prism->dominant_axis * 2 + prism->faces_positive_axis][1] == 2;
+				short axis = g_projection_axis_order_table[prism->axis * 2 + prism->side][1] == 2;
 				for (short i = 0; i < prism->point_count; ++i)
-					((real *)&prism->projected_vertices[i])[axis] -= height;
+					((real *)&prism->points[i])[axis] -= height;
 			}
 		}
 	}
 }
 
-// Adds a polygon to the collection as a prism. The fields 00 to 0e are the object, the packed key of the BSP,
-// the surface, its flags, its breakable surface number and its material.
+// Each polygon prism keeps its source object, BSP key and surface properties.
 // @retail 0x245270
 void collision_add_polygon_prism(real thickness, short count, point3f const *points, plane3f const *plane,
-	real height, long field_00, long bsp_key, long surface_index, byte surface_flags,
-	byte breakable_index, short material_index, s_collision_shape_buffer *collection)
+	real height, long object_index, long bsp_key, long surface_index, byte surface_flags,
+	byte breakable_index, short material_index, s_collision_shape_collection *collection)
 {
-	collision_store_projected_face(thickness, count, points, plane, height, field_00, bsp_key,
+	collision_store_projected_face(thickness, count, points, plane, height, object_index, bsp_key,
 		surface_index, surface_flags, breakable_index, material_index, collection);
 }
 
@@ -122,39 +92,39 @@ struct s_collision_edge_cylinder
 
 /* The same as collision_store_projected_face, with the plane given as four numbers. */
 PRIVATE __forceinline void collision_add_edge_prism(real thickness, short count, point3f const *points, real normal_i, real normal_j, real normal_k, real plane_distance,
-	real height, long field_00, long bsp_key, long surface_index, byte surface_flags,
-	byte breakable_index, short material_index, s_collision_shape_buffer *collection)
+	real height, long object_index, long bsp_key, long surface_index, byte surface_flags,
+	byte breakable_index, short material_index, s_collision_shape_collection *collection)
 {
 	if (collection->prism_count < 256)
 	{
-		s_collision_face_prism *prism = &collection->prisms[collection->prism_count++];
-		prism->object_index = field_00;
-		prism->bsp_key = bsp_key;
-		prism->surface_index = surface_index;
-		prism->surface_flags = surface_flags;
-		prism->breakable_index = breakable_index;
-		prism->material_index = material_index;
+		s_collision_prism *prism = &collection->prisms[collection->prism_count++];
+		prism->header.object_index = object_index;
+		prism->header.bsp_key = bsp_key;
+		prism->header.surface_index = surface_index;
+		prism->header.surface_flags = surface_flags;
+		prism->header.breakable_index = breakable_index;
+		prism->header.material_index = material_index;
 		vector3f *normal = &prism->plane.n;
 		normal->i = normal_i;
 		normal->j = normal_j;
 		normal->k = normal_k;
 		prism->plane.d = plane_distance;
 		prism->thickness = thickness;
-		prism->dominant_axis = vector3f_get_dominant_axis(&prism->plane.n);
-		prism->faces_positive_axis = prism->plane.n.n[prism->dominant_axis] > 0.f ? 1 : 0;
+		prism->axis = vector3f_get_dominant_axis(&prism->plane.n);
+		prism->side = prism->plane.n.n[prism->axis] > 0.f ? 1 : 0;
 		prism->point_count = count;
 		for (short i = 0; i < prism->point_count; ++i)
 		{
-			collision_project_prism_vertex(&points[i], prism->dominant_axis, prism->faces_positive_axis, &prism->projected_vertices[i]);
+			collision_project_prism_vertex(&points[i], prism->axis, prism->side, &prism->points[i]);
 		}
 		if (height > 0.f && normal_k < 0.f)
 		{
 			prism->plane.d -= prism->plane.k * height;
-			if (prism->dominant_axis != 2)
+			if (prism->axis != 2)
 			{
-				short axis = g_projection_axis_order_table[prism->dominant_axis * 2 + prism->faces_positive_axis][1] == 2;
+				short axis = g_projection_axis_order_table[prism->axis * 2 + prism->side][1] == 2;
 				for (short i = 0; i < prism->point_count; ++i)
-					((real *)&prism->projected_vertices[i])[axis] -= height;
+					((real *)&prism->points[i])[axis] -= height;
 			}
 		}
 	}
@@ -172,7 +142,7 @@ PRIVATE __forceinline void collision_edge_horizontal_normal(vector3f const *dire
 // @retail 0x244de0
 void collision_add_extruded_edge(point3f const *start, vector3f const *edge_vector, real height,
 	real edge_radius, long owner_object_index, long bsp_position, long surface_index, byte surface_flags,
-	byte breakable_index, short material_index, s_collision_shape_buffer *collection)
+	byte breakable_index, short material_index, s_collision_shape_collection *collection)
 {
 	if (collection->cylinder_count < 256)
 	{
@@ -229,9 +199,9 @@ void collision_add_extruded_edge(point3f const *start, vector3f const *edge_vect
 struct s_collision_bsp_face
 {
 	short plane_index;
-	short field_02;
+	short first_edge_index;
 	byte flags;
-	byte breakable_number;
+	byte breakable_index;
 	short material_index;
 };
 
@@ -284,46 +254,46 @@ PRIVATE inline point3f *collision_transform_vertex(transform4x3f const *matrix,
 
 // Adds a vertex of the BSP as a sphere or, with a height, as an upright capsule that reaches down from it.
 // matrix places the BSP in the world, or is null if it is there already. The surface properties are those of
-// the first edge's forward surface. field_00 is the object and bsp_key the packed key of the BSP.
+// the first edge's forward surface. object_index is the object and bsp_key the packed key of the BSP.
 // @retail 0x245400
 void collision_bsp_build_vertex_capsule(s_collision_bsp_geometry const *source, long index,
-	transform4x3f const *matrix, real height, real radius, long field_00,
+	transform4x3f const *matrix, real height, real radius, long object_index,
 	long bsp_key, s_line_list *list)
 {
 	s_collision_bsp_vertex const *vertex = &source->vertices[index];
-	s_collision_bsp_edge const *surface = &source->edges[vertex->first_edge_index];
-	s_collision_bsp_face const *material = &source->surfaces[surface->forward_surface_index];
+	s_collision_bsp_edge const *edge = &source->edges[vertex->first_edge_index];
+	s_collision_bsp_face const *face = &source->surfaces[edge->forward_surface_index];
 	point3f transformed;
 	point3f const *point = matrix ?
 		collision_transform_vertex(matrix, &vertex->point, &transformed) : &vertex->point;
-	collision_add_vertical_capsule(height, radius, list, field_00, bsp_key, surface->forward_surface_index,
-		material->flags, material->breakable_number, point, material->material_index);
+	collision_add_vertical_capsule(height, radius, list, object_index, bsp_key, edge->forward_surface_index,
+		face->flags, face->breakable_index, point, face->material_index);
 }
 
-// Skips edges between faces with identical oriented plane indices (first_material and second_material).
+// Skips edges between faces with identical oriented plane indices.
 // For distinct planes, the triple product rejects concave corners with a tolerance of 0.0001.
 // The edge uses the forward surface's properties and the same world transform as a vertex.
 // @retail 0x245540
 void collision_bsp_add_edge(s_collision_bsp_geometry const *source, long edge_index,
 	transform4x3f const *matrix, real height, real radius,
-	long object_index, long bsp_position, s_collision_shape_buffer *collection)
+	long object_index, long bsp_position, s_collision_shape_collection *collection)
 {
 	s_collision_bsp_edge const *edge = &source->edges[edge_index];
-	s_collision_bsp_face const *materials = source->surfaces;
-	s_collision_bsp_face const *second_mat = &materials[edge->reverse_surface_index];
-	short second_material = second_mat->plane_index;
+	s_collision_bsp_face const *surfaces = source->surfaces;
+	s_collision_bsp_face const *reverse_face = &surfaces[edge->reverse_surface_index];
+	short reverse_plane_index = reverse_face->plane_index;
 	long first_surface_index = edge->forward_surface_index;
-	s_collision_bsp_face const *first_mat = &materials[first_surface_index];
-	short first_material = first_mat->plane_index;
-	if (first_material != second_material)
+	s_collision_bsp_face const *forward_face = &surfaces[first_surface_index];
+	short forward_plane_index = forward_face->plane_index;
+	if (forward_plane_index != reverse_plane_index)
 	{
 		s_collision_bsp_vertex const *vertices = source->vertices;
 		s_collision_bsp_vertex const *tail_vertex = &vertices[edge->tail_vertex_index];
 		point3f const *start = &tail_vertex->point;
 		point3f const *end = &vertices[edge->head_vertex_index].point;
-		long first_plane_reference = first_material;
+		long first_plane_reference = forward_plane_index;
 		long idx0 = first_plane_reference & 0x7fff;
-		long second_plane_reference = second_mat->plane_index;
+		long second_plane_reference = reverse_face->plane_index;
 		long idx1 = second_plane_reference & 0x7fff;
 		plane3f const *plane_table = source->planes;
 		plane3f const *first_plane = &plane_table[idx0];
@@ -386,7 +356,7 @@ void collision_bsp_add_edge(s_collision_bsp_geometry const *source, long edge_in
 			start = &transformed_start;
 		}
 		collision_add_extruded_edge(start, &edge_vector, height, radius, object_index, bsp_position, first_surface_index,
-			first_mat->flags, first_mat->breakable_number,
-			first_mat->material_index, collection);
+			forward_face->flags, forward_face->breakable_index,
+			forward_face->material_index, collection);
 	}
 }

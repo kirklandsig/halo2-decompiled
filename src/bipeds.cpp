@@ -77,7 +77,7 @@
 #include "weapons.h"
 #include "unit_weapon_queries.h"
 #include "view_projection_and_weather.h"
-#include "havok_component_contact_properties.h"
+#include "havok_component_constraint_body_indices.h"
 #include "matrix_products.h"
 #include "ai_unit_contact.h"
 #include "scenario_unit_playback.h"
@@ -114,7 +114,7 @@
 /* the length of one game tick in seconds */
 PRIVATE inline real biped_tick_length()
 {
-	return g_game_time_globals->rate;
+	return g_game_time_globals->seconds_per_tick;
 }
 
 /* the biped's state_flags as single bits */
@@ -364,7 +364,7 @@ real biped_get_crouch_change(long biped_object_index)
 	{
 		command_script_get_crouch_speed(biped->actor_index, &speed);
 	}
-	change = g_game_time_globals->rate * speed;
+	change = g_game_time_globals->seconds_per_tick * speed;
 	if (TEST_FIELD_BIT((biped->unit_flags >> 23) & 1))
 	{
 		real remaining = 1.0f - biped->crouch;
@@ -487,12 +487,12 @@ void __stdcall biped_build_contact_input(long biped_object_index, s_biped_physic
 	{
 		facing = BIPED_GET(biped_object_index)->aiming_direction;
 	}
-	character_physics_initialize_contact_input(input, (s_source_a *)&biped->physics_mode,
+	character_physics_initialize_contact_input(input, (s_character_physics_state_header *)&biped->physics_mode,
 		(long)&definition->biped.physics, biped->havok_component_index,
 		field_bit_test(biped->havok_state_flags, 2) || field_bit_test(biped->havok_state_flags, 1) ? biped->platform_index : NONE,
 		field_bit_test(biped->havok_state_flags, 8), biped_is_airborne(biped_object_index),
 		field_bit_test(*animation_flags, 2) && field_bit_test(*animation_flags, 4),
-		0.16f > biped->jump_ticks * g_game_time_globals->rate, flag, &matrix.position, (point3f *)&facing,
+		0.16f > biped->jump_ticks * g_game_time_globals->seconds_per_tick, flag, &matrix.position, (point3f *)&facing,
 		(point3f *)&biped->control);
 	switch (biped->physics_mode)
 	{
@@ -721,11 +721,11 @@ bool __stdcall biped_tick_movement_and_animation(long biped_object_index)
 				s_biped_parent_vehicle *vehicle = (s_biped_parent_vehicle *)header->biped;
 
 				biped_request_vehicle_airborne_dialogue(biped_object_index);
-				if (*((byte *)g_current_game_options + 0xc) != 4)
+				if (*((byte *)g_game_globals + 0xc) != 4)
 				{
 					biped_check_fatal_descent(biped_object_index);
 				}
-				if (*((byte *)g_current_game_options + 0xc) != 4 && vehicle->inverted_contact_ticks > 0)
+				if (*((byte *)g_game_globals + 0xc) != 4 && vehicle->inverted_contact_ticks > 0)
 				{
 					long delay = vehicle_round_ticks(g_game_time_globals->ticks_per_second * 0.55f);
 
@@ -903,7 +903,7 @@ void __stdcall biped_late_update(long biped_object_index)
 		if (!(*((byte *)root + 0xc1) & 1) && kill_volume_is_object_inside(biped_object_index))
 		{
 			word_flags_set(&biped->state_flags, 15, true);
-			if (*((byte *)g_current_game_options + 0xc) != 4)
+			if (*((byte *)g_game_globals + 0xc) != 4)
 			{
 				s_damage_event data;
 
@@ -1014,8 +1014,8 @@ void __stdcall biped_late_update(long biped_object_index)
 								byte *region = *(byte **)(model + 0x74) + (surface & 0x1f) * 0x10;
 								long permutation = (char)(*(byte **)(region + 0xc))[(surface >> 5 & 0xff) * 8 + 5];
 								dword position = (((char)region[4] << 8) | (permutation & 0xff)) << 16;
-								s_lookup lookup;
-								s_lookup *lookup_pointer = &lookup;
+								s_collision_model_lookup lookup;
+								s_collision_model_lookup *lookup_pointer = &lookup;
 
 								if (lookup_pointer->initialize(object_index))
 								{
@@ -1050,7 +1050,7 @@ void __stdcall biped_late_update(long biped_object_index)
 				{
 					real height = biped->landing_velocity;
 
-					if (havok_component_unknown10_recent(component))
+					if (havok_component_last_impact_is_recent(component))
 					{
 						height = component->recent_impact_speed + height;
 					}
@@ -1326,7 +1326,7 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 		bool landing = state->active_stance == 0x6000085;
 		real stun = (real)biped->stun_ticks;
 		real crouch = biped->crouch;
-		real tick_length = g_game_time_globals->rate;
+		real tick_length = g_game_time_globals->seconds_per_tick;
 		real recovery_time = definition->biped.stun_recovery_time;
 		real rate = tick_length / recovery_time;
 		real recovery_rate = rate * stun;
@@ -1799,7 +1799,7 @@ bool __stdcall biped_probe_ground(point3f const *point, vector3f const *directio
 	vector.k = direction->k * length;
 	collision.material_index = NONE;
 	if (object_index != NONE &&
-		collision_test_vector_object(0x84000d, (s_collision_test_result *)&collision, object_index, &start, &vector))
+		collision_trace_single_instance(0x84000d, (s_collision_test_result *)&collision, object_index, &start, &vector))
 	{
 		hit = true;
 	}
@@ -2062,7 +2062,7 @@ bool __stdcall biped_get_lunge_height_offset(long biped_object_index, real *heig
 
 	if (biped->lunge_height_steps)
 	{
-		*height_offset = (real)(char)biped->lunge_height_steps * (g_game_time_globals->rate * 0.15f);
+		*height_offset = (real)(char)biped->lunge_height_steps * (g_game_time_globals->seconds_per_tick * 0.15f);
 		result = true;
 	}
 	return result;
@@ -2318,7 +2318,7 @@ void __stdcall biped_exit_ragdoll(long biped_object_index, bool place)
 	}
 	if (fallen)
 	{
-		(*(long *)((byte *)g_current_game_options + 0x1130))--;
+		(*(long *)((byte *)g_game_globals + 0x1130))--;
 	}
 }
 
@@ -2385,7 +2385,7 @@ bool __stdcall biped_update_ragdoll(long biped_object_index)
 						}
 						if (biped_activate_ragdoll(biped_object_index, field_bit_test(biped->state_flags, 9)))
 						{
-							(*(long *)((byte *)g_current_game_options + 0x1130))++;
+							(*(long *)((byte *)g_game_globals + 0x1130))++;
 							if (biped->havok_component_index != NONE)
 							{
 								s_havok_component *component = havok_component_get(biped->havok_component_index);
@@ -2517,7 +2517,7 @@ bool __stdcall biped_update_ragdoll(long biped_object_index)
 			biped->ragdoll_mode = 2;
 			object_change_velocities_and_wake(biped_object_index, g_real_math_zero_vector3d, g_real_math_zero_vector3d);
 			havok_object_rebuild_component(biped_object_index, 0);
-			(*(long *)((byte *)g_current_game_options + 0x1130))--;
+			(*(long *)((byte *)g_game_globals + 0x1130))--;
 		}
 		else
 		{
@@ -2834,7 +2834,7 @@ bool __stdcall biped_ragdoll_place_body(long biped_object_index, point3f const *
 			collision.material_index = NONE;
 			havok_component_rigid_body_matrix_get(parent_body_index, component, &parent);
 			havok_constraint_pivots_get(&component->constraints.data[contact_index], &pivot_a, &pivot_b);
-			havok_component_contact_properties_get(component, contact_index, &property_a, &property_b);
+			havok_component_constraint_body_indices_get(component, contact_index, &property_a, &property_b);
 			parent_pivot = property_a == parent_body_index ? &pivot_a : &pivot_b;
 			child_pivot = property_a == parent_body_index ? &pivot_b : &pivot_a;
 			biped_matrix_transform(&parent, parent_pivot, &world_pivot);
@@ -2935,7 +2935,7 @@ bool __stdcall biped_ragdoll_place_linked_bodies(long biped_object_index, point3
 		long b;
 		long other = NONE;
 
-		havok_component_contact_properties_get(component, i, &a, &b);
+		havok_component_constraint_body_indices_get(component, i, &a, &b);
 		if (a == rigid_body_index)
 		{
 			other = b;
@@ -3156,7 +3156,7 @@ void __stdcall biped_track_supporting_object(long biped_object_index, long objec
 			else
 			{
 				biped->bump_ticks++;
-				if ((char)biped->bump_ticks * g_game_time_globals->rate > 0.1f)
+				if ((char)biped->bump_ticks * g_game_time_globals->seconds_per_tick > 0.1f)
 				{
 					biped->bump_ticks = (byte)-(char)vehicle_round_ticks(g_game_time_globals->ticks_per_second * 0.5f);
 				}
@@ -3253,7 +3253,7 @@ void biped_check_fatal_descent(long biped_object_index)
 	real falling;
 	real height_change;
 
-	if (*(long *)((byte *)g_current_game_options + 8) == 2)
+	if (*(long *)((byte *)g_game_globals + 8) == 2)
 	{
 		return;
 	}
@@ -3299,7 +3299,7 @@ void biped_check_fatal_descent(long biped_object_index)
 			object_get_damage_owner(biped_object_index, (s_damage_owner *)data.owner);
 			damage_apply_to_object(&data, biped_object_index, NONE, NONE, NONE, NULL);
 		}
-		if (*(long *)((byte *)g_current_game_options + 8) != 2 && (TEST_FIELD_BIT((biped->object_flags >> 18) & 1)) && biped->player_index == NONE &&
+		if (*(long *)((byte *)g_game_globals + 8) != 2 && (TEST_FIELD_BIT((biped->object_flags >> 18) & 1)) && biped->player_index == NONE &&
 			!simulation_object_is_client_copy(biped_object_index))
 		{
 			object_request_deletion(biped_object_index);
@@ -3317,7 +3317,7 @@ void __stdcall biped_manage_fall_and_tumble(long biped_object_index, long *names
 	byte *state = (byte *)biped + ((s_object_common_datum *)biped)->animation_state_offset;
 	long name;
 
-	if (*((byte *)g_current_game_options + 0xc) != 4)
+	if (*((byte *)g_game_globals + 0xc) != 4)
 	{
 		biped_check_fatal_descent(biped_object_index);
 	}
@@ -3348,7 +3348,7 @@ void __stdcall biped_manage_fall_and_tumble(long biped_object_index, long *names
 
 				vector3f_assign(&axis, (real)cos(angle), (real)sin(angle), 0.0f);
 			}
-			vector3f_add_scaled(&biped->angular_velocity, &axis, spin * g_game_time_globals->rate, &biped->angular_velocity);
+			vector3f_add_scaled(&biped->angular_velocity, &axis, spin * g_game_time_globals->seconds_per_tick, &biped->angular_velocity);
 		}
 		biped_update_tumble_rotation(biped_object_index);
 	}
@@ -3515,7 +3515,7 @@ bool __stdcall biped_update_ragdoll_animation(long biped_object_index, long *nam
 			if (state->current_set == 0xd000042)
 			{
 				biped->bank_angle = 0.0f;
-				movement_input->height = 0.0f;
+				movement_input->bank_angle = 0.0f;
 				character_physics_update_orientation(&biped->physics_mode, &biped->forward, &biped->up, movement_input);
 			}
 			names[1] = 0xc000043;
@@ -3650,7 +3650,7 @@ void biped_play_skid_effect(long biped_object_index)
 {
 	s_biped *biped = BIPED_GET(biped_object_index);
 
-	if ((char)biped->slipping_ticks * g_game_time_globals->rate > 0.1f)
+	if ((char)biped->slipping_ticks * g_game_time_globals->seconds_per_tick > 0.1f)
 	{
 		vector3f velocity;
 
@@ -3681,7 +3681,7 @@ bool biped_update_jump_control(long biped_object_index)
 		long delay = vehicle_round_ticks(g_game_time_globals->ticks_per_second * 0.3f);
 
 		if ((biped->player_index == NONE || (char)biped->jump_hold_ticks < delay) &&
-			biped->jump_ticks * g_game_time_globals->rate > 0.16f && !biped_is_airborne(biped_object_index) && biped->landing_kind != 1 &&
+			biped->jump_ticks * g_game_time_globals->seconds_per_tick > 0.16f && !biped_is_airborne(biped_object_index) && biped->landing_kind != 1 &&
 			biped_apply_takeoff_velocity(biped_object_index))
 		{
 			biped->jump_hold_ticks = (byte)delay;
@@ -3851,7 +3851,7 @@ void biped_play_pivot_effect(long biped_object_index)
 		if ((char)biped->pivot_effect_ticks > 0)
 		{
 			biped->pivot_effect_ticks++;
-			if ((char)biped->pivot_effect_ticks * g_game_time_globals->rate > 0.1f)
+			if ((char)biped->pivot_effect_ticks * g_game_time_globals->seconds_per_tick > 0.1f)
 			{
 				biped->pivot_effect_ticks = 0;
 				timed = true;
@@ -4029,7 +4029,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *names
 			{
 				biped->idle_transition_state[0]++;
 			}
-			if (0.1f > biped->idle_transition_state[0] * g_game_time_globals->rate)
+			if (0.1f > biped->idle_transition_state[0] * g_game_time_globals->seconds_per_tick)
 			{
 				names[1] = state->current_set;
 				c_animation_in_graph animation_id = state->animation_get(0x400000c, 0x7000101, 0x7000101);
@@ -4113,7 +4113,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *names
 		if (!(field_bit_test(biped->state_flags, 14)) && lunge_crouched && !(bit_vector_test(&biped->unit_flags, 23)))
 		{
 			long ticks = (long)((0.0f - (definition->biped.physics.height_standing - definition->biped.physics.height_crouching)) /
-				(g_game_time_globals->rate * 0.15f) + 0.5f);
+				(g_game_time_globals->seconds_per_tick * 0.15f) + 0.5f);
 
 			havok_object_rebuild_component(biped_object_index, 0);
 			word_flags_set(&biped->state_flags, 13, true);
@@ -4147,17 +4147,17 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *names
 		{
 			point3f position;
 
-			vector3f_add_scaled((vector3f const *)&biped->position, &move.velocity, g_game_time_globals->rate, (vector3f *)&position);
+			vector3f_add_scaled((vector3f const *)&biped->position, &move.velocity, g_game_time_globals->seconds_per_tick, (vector3f *)&position);
 			object_set_placement(biped_object_index, &position, NULL, NULL, NULL, false, true, false, false);
 			object_request_late_update(biped_object_index);
 			object_velocities_store(biped_object_index, g_real_math_zero_vector3d, NULL);
 			havok_object_set_velocity(biped_object_index, g_real_math_zero_vector3d, NULL, false);
 		}
-		bool can_lean = biped->crouch == 0.0f && g_current_game_options->state != 2;
+		bool can_lean = biped->crouch == 0.0f && g_game_globals->game_type != 2;
 
 		if (can_lean && (biped->control_flags & 0x80))
 		{
-			biped->torso_lean_fraction -= g_game_time_globals->rate * 4.0f;
+			biped->torso_lean_fraction -= g_game_time_globals->seconds_per_tick * 4.0f;
 			if (biped->torso_lean_fraction <= -1.0f)
 			{
 				biped->torso_lean_fraction = -1.0f;
@@ -4165,7 +4165,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *names
 		}
 		else if (can_lean && (biped->control_flags & 0x100))
 		{
-			biped->torso_lean_fraction += g_game_time_globals->rate * 4.0f;
+			biped->torso_lean_fraction += g_game_time_globals->seconds_per_tick * 4.0f;
 			if (biped->torso_lean_fraction >= 1.0f)
 			{
 				biped->torso_lean_fraction = 1.0f;
@@ -4173,7 +4173,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *names
 		}
 		else if (biped->torso_lean_fraction > 0.0f)
 		{
-			biped->torso_lean_fraction -= g_game_time_globals->rate * 6.0f;
+			biped->torso_lean_fraction -= g_game_time_globals->seconds_per_tick * 6.0f;
 			if (biped->torso_lean_fraction <= 0.0f)
 			{
 				biped->torso_lean_fraction = 0.0f;
@@ -4181,7 +4181,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *names
 		}
 		else if (0.0f > biped->torso_lean_fraction)
 		{
-			biped->torso_lean_fraction += g_game_time_globals->rate * 6.0f;
+			biped->torso_lean_fraction += g_game_time_globals->seconds_per_tick * 6.0f;
 			if (biped->torso_lean_fraction >= 0.0f)
 			{
 				biped->torso_lean_fraction = 0.0f;

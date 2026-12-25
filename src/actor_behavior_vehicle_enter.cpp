@@ -31,7 +31,7 @@
 #include "vector_angle_and_perpendicular.h"
 #include "vehicle_overturn_test.h"
 #include "actor_props.h"
-#include "actor_behavior_x87.h"
+#include "actor_behavior_command_script.h"
 #include "object_queries.h"
 #include "ai_clump_iterators.h"
 #include "ai_path_locations.h"
@@ -47,8 +47,8 @@
 
 /* The state of the behavior. joint_index is the joint state that the members share; object_index and
    seat_index are the seat, which may be on a unit attached to the vehicle. far_radius limits the distance to
-   the vehicle at the start, near_radius the distance on the way. point holds a direction, the one in which
-   the actor gets in. The flags: 1 check range on the way, 2 the actor does not move, 4 it is near the
+   the vehicle at the start, near_radius the distance on the way. The flags are 1 check range on the way,
+   2 the actor does not move, 4 it is near the
    seat, 8 it may switch seats, 0x20 supplies a vehicle, and 0x40 forces scripted entry at join time. */
 struct s_slot_4c
 {
@@ -59,13 +59,13 @@ struct s_slot_4c
 	long object_index;
 	short seat_index;
 	byte flags;
-	byte unknown23;
+	byte path_failure_count;
 	short elapsed_ticks;
 	byte unknown26[2];
 	real near_radius;
 	real far_radius;
 	byte unknown30[0x34 - 0x30];
-	point3f point;
+	point3f entry_direction;
 };
 
 /* The part of the state that starts at object_index. */
@@ -75,7 +75,7 @@ struct s_seat_selection
 	short seat_index;
 	byte flags;
 	byte path_failure_count;
-	short unknown8;
+	short elapsed_ticks;
 	byte unknowna[2];
 	real near_radius;
 	real far_radius;
@@ -520,7 +520,7 @@ short __stdcall actor_behavior_vehicle_crouch_trigger(long actor_index, s_slot *
 	{
 		if (wanted)
 		{
-			real elapsed = (real)(g_game_time_globals->game_time - actor->vehicle_crouch_start_time) * g_game_time_globals->rate;
+			real elapsed = (real)(g_game_time_globals->game_time - actor->vehicle_crouch_start_time) * g_game_time_globals->seconds_per_tick;
 
 			if (element->minimum_crouch_time > elapsed)
 			{
@@ -641,7 +641,7 @@ void __stdcall actor_behavior_vehicle_enter_control(long actor_index, s_slot *sl
 		{
 			actor->aiming_direction_type = 4;
 			actor->aiming_mode = 3;
-			actor->aiming_target.point = state->point;
+			actor->aiming_target.point = state->entry_direction;
 			actor->requests_precise_facing = true;
 		}
 		else if (actor->alert_state >= 7)
@@ -769,7 +769,7 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 		s_iterator iterator;
 		actor_prop_iterator_begin(actor_index, &iterator);
 		actor_update_path_location(actor_index);
-		if (properties && actor->location.sector_index != NONE && actor->cached_location_flag)
+		if (properties && actor->path_location.sector_index != NONE && actor->cached_location_flag)
 		{
 			byte *buffer = ai_scratch_buffer_get();
 			bool prepared = false;
@@ -811,7 +811,7 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 										source.object_index = NONE;
 										source.ignored_object_index = NONE;
 										source.link_penalty = 0.0f;
-										path_source_assign_origin(&source, &actor->location.point, actor->location.sector_index);
+										path_source_assign_origin(&source, &actor->path_location.point, actor->path_location.sector_index);
 										source.distance_limit_valid = true;
 										source.distance_limit = 15.0f;
 										source.attractor_settings[0] = 1;
@@ -1570,11 +1570,11 @@ bool __stdcall actor_behavior_vehicle_enter_move(long actor_index, s_slot *slot,
         return result;
     }
     vehicle_set_seat_reservation(selection->object_index, selection->seat_index, true);
-    ((s_slot_4c *)((byte *)selection - 0x1c))->point = *(point3f *)&approach.direction;
+    ((s_slot_4c *)((byte *)selection - 0x1c))->entry_direction = *(point3f *)&approach.direction;
     if (approach.approaching)
     {
         ++*(short *)((byte *)((s_slot_4c *)((byte *)selection - 0x1c)) + 0x30);
-        if ((real)*(short *)((byte *)((s_slot_4c *)((byte *)selection - 0x1c)) + 0x30) * g_game_time_globals->rate >= 1.0f)
+        if ((real)*(short *)((byte *)((s_slot_4c *)((byte *)selection - 0x1c)) + 0x30) * g_game_time_globals->seconds_per_tick >= 1.0f)
             goto submit_request;
     }
     else

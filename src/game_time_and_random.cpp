@@ -1136,9 +1136,9 @@ void game_time_globals_initialize(void)
 	s_game_time_globals *globals = g_game_time_globals;
 
 	memset(globals, 0, sizeof(s_game_time_globals));
-	short ticks = g_current_game_options->ticks_per_second;
+	short ticks = g_game_globals->ticks_per_second;
 	globals->ticks_per_second = ticks;
-	globals->rate = 1.0f / (real)ticks;
+	globals->seconds_per_tick = 1.0f / (real)ticks;
 	globals->scale = 1.0f;
 	globals->active = true;
 }
@@ -1162,7 +1162,7 @@ real game_time_get_seconds(void)
 
 	if (globals && globals->active)
 	{
-		return (real)globals->game_time * globals->rate;
+		return (real)globals->game_time * globals->seconds_per_tick;
 	}
 	return 0.0f;
 }
@@ -1174,7 +1174,7 @@ long game_time_clock_tick_count(void)
 }
 
 /* Returns the ticks in a second of game time at a speed, to the nearest whole number. */
-static inline long game_time_speed_to_ticks(s_game_options_view *options, real speed)
+static inline long game_time_speed_to_ticks(s_game_globals *options, real speed)
 {
 	real ticks = (real)options->ticks_per_second / speed;
 	volatile long result;
@@ -1191,12 +1191,12 @@ static inline long game_time_speed_to_ticks(s_game_options_view *options, real s
    speed each tick is longer, so that a second of game time has fewer of them. */
 static __forceinline void game_time_apply_speed(real speed)
 {
-	s_game_options_view *options = g_current_game_options;
+	s_game_globals *options = g_game_globals;
 	real rate = (speed > 0.01f) ? speed : 0.01f;
 	long ticks = game_time_speed_to_ticks(options, rate);
 	s_game_time_globals *globals = g_game_time_globals;
 
-	globals->rate = 1.0f / (real)ticks;
+	globals->seconds_per_tick = 1.0f / (real)ticks;
 	globals->ticks_per_second = (short)ticks;
 	globals->scale = (real)options->ticks_per_second / (real)ticks;
 }
@@ -1205,7 +1205,7 @@ static __forceinline void game_time_apply_speed(real speed)
 struct s_game_time_options_view
 {
 	byte unknown00[0xc];
-	char mode;
+	char simulation_mode;
 	byte unknown0d[0x1120 - 0xd];
 	bool is_running;
 };
@@ -1231,7 +1231,7 @@ PRIVATE void game_time_set_speed_internal(real speed);
 void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 {
 	s_game_time_globals *globals = g_game_time_globals;
-	s_game_time_options_view *options = (s_game_time_options_view *)g_current_game_options;
+	s_game_time_options_view *options = (s_game_time_options_view *)g_game_globals;
 	long ticks = 0;
 	real elapsed_seconds = 0.0f;
 	real leftover = 0.0f;
@@ -1264,7 +1264,7 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 			{
 				unlimited = true;
 			}
-			long mode = options->mode;
+			long mode = options->simulation_mode;
 			/* The modes 2 to 5 use the network, as in game_mode_uses_network. */
 			bool networked = false;
 			if (mode >= 2 && mode <= 5)
@@ -1314,7 +1314,7 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 			}
 			if (limited)
 			{
-				elapsed_seconds = (real)maximum_ticks * globals->rate;
+				elapsed_seconds = (real)maximum_ticks * globals->seconds_per_tick;
 				ticks = maximum_ticks;
 			}
 			else

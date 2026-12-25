@@ -85,11 +85,10 @@ void c_animation_channel::clear()
 }
 
 // Starts an animation at frame 0 and rate 1. Without a graph or an animation it returns false and leaves the
-// channel as it was. unknown08, unknown0c, unknown0d and unknown0e become set_id, item_index, animation_index
-// and source_kind. Flag 0x8000 delays the start by two ticks.
+// channel as it was. Flag 0x8000 delays the start by two ticks.
 // @retail 0x1c6470
-bool c_animation_channel::set(long graph_tag_index, word flags, c_animation_in_graph animation_id, long unknown08,
-	char unknown0c, char unknown0d, char unknown0e)
+bool c_animation_channel::set(long graph_tag_index, word flags, c_animation_in_graph animation_id, long set_id,
+	char item_index, char animation_index, char source_kind)
 {
 	if (graph_tag_index != NONE && animation_id.index != NONE)
 	{
@@ -103,13 +102,13 @@ bool c_animation_channel::set(long graph_tag_index, word flags, c_animation_in_g
 		this->animation_id = animation_id;
 		this->triggered_events = 0;
 		this->remaining_events = 0;
-		this->set_id = unknown08;
-		this->item_index = unknown0c;
+		this->set_id = set_id;
+		this->item_index = item_index;
 		this->flags = flags;
-		this->animation_index = unknown0d;
+		this->animation_index = animation_index;
 		this->frame_position = 0.0f;
 		this->rate = 1.0f;
-		this->source_kind = unknown0e;
+		this->source_kind = source_kind;
 		this->delay_ticks = (flags >> 14) & 2;
 		return true;
 	}
@@ -137,16 +136,16 @@ void c_animation_channel_data_get(c_animation_channel const *channel, s_animatio
 	animation_graph_get_codec_input(data, graph_tag_get(channel->graph_tag_index), animation_id);
 }
 
-/* the readers of an animation's movement and position data (src/animation_frame_motion.cpp); s_anim_data has
+/* the readers of an animation's movement and position data (src/animation_frame_motion.cpp); s_animation_motion_data has
    the layout of s_animation_data */
 struct s_anim_header;
-struct s_anim_data
+struct s_animation_motion_data
 {
-	byte *base;
-	s_anim_header *header;
-	byte unknown8;
-	byte type;
-	short count;
+	byte *data;
+	s_anim_header *sizes;
+	byte node_count;
+	byte frame_info_type;
+	short frame_count;
 
 	void movement_get(vector3f *out, long index, real *w);
 };
@@ -168,7 +167,7 @@ void c_animation_channel_node_position_get(c_animation_channel const *channel, p
 	long translation_channel_index = *(volatile short const *)&node_index;
 	g_sampling_settings.frame_index = frame_index;
 	g_sampling_settings.next_frame_index = frame_index;
-	g_sampling_settings.codec_data = (s_animation_data *)animated_data;
+	g_sampling_settings.codec_data = (s_uncompressed_codec_header *)animated_data;
 	g_sampling_settings.frame_fraction = 0.0f;
 	g_animation_decode_output = (s_animation_output *)&transform;
 	g_animation_translation_channel_index = translation_channel_index;
@@ -191,7 +190,7 @@ void c_animation_channel_movement_get(c_animation_channel const *channel, vector
 		{
 			__forceinline void movement_get(vector3f *vector, long frame, real *value)
 			{
-				((s_anim_data *)this)->movement_get(vector, frame, value);
+				((s_animation_motion_data *)this)->movement_get(vector, frame, value);
 			}
 		};
 		s_animation_channel_movement data;
@@ -201,11 +200,10 @@ void c_animation_channel_movement_get(c_animation_channel const *channel, vector
 	}
 }
 
-// Reads the animation's position at a frame into delta, and the change to the next frame's into position: the
-// two names are the wrong way around. Returns false without an animation. The local struct is there to match
-// the original's code.
+// Returns the change to the next key and the current position, or false without an animation.
+// The local struct preserves the original compiler's code.
 // @retail 0x1c6c80
-bool c_animation_channel_frame_sample(c_animation_channel const *channel, real frame, vector3f *position, vector3f *delta)
+bool c_animation_channel_frame_sample(c_animation_channel const *channel, real frame, vector3f *delta_out, vector3f *position_out)
 {
 	bool result = false;
 
@@ -214,15 +212,15 @@ bool c_animation_channel_frame_sample(c_animation_channel const *channel, real f
 		long frame_index = real_truncate(frame);
 		struct s_animation_channel_frame_sample : s_animation_data
 		{
-			__forceinline void frame_sample(vector3f *delta, vector3f *position, long frame_index)
+			__forceinline void frame_sample(vector3f *position_out, vector3f *delta_out, long frame_index)
 			{
-				animation_sample_position_key((s_anim_data *)this, delta, position, frame_index);
+				animation_sample_position_key((s_animation_motion_data *)this, position_out, delta_out, frame_index);
 			}
 		};
 		s_animation_channel_frame_sample data;
 
 		c_animation_channel_data_get(channel, &data);
-		data.frame_sample(delta, position, frame_index);
+		data.frame_sample(position_out, delta_out, frame_index);
 		result = true;
 	}
 	return result;
@@ -312,7 +310,7 @@ void c_animation_channel::set_frame_position(real frame)
 	frame_position = PIN(frame, 0.0f, (real)animation->frame_count - 0.0001f);
 	if ((flags & 1) && !(status_flags & 9))
 	{
-		if (g_game_time_globals->rate * rate * 30.0f + frame_position >= (real)animation->frame_count - 0.0001f)
+		if (g_game_time_globals->seconds_per_tick * rate * 30.0f + frame_position >= (real)animation->frame_count - 0.0001f)
 		{
 			status_flags |= 2;
 		}
@@ -348,7 +346,7 @@ void c_animation_channel::update(s_animation_state *state, animation_event_callb
 	}
 	else if ((flags & 1) && !(status_flags & 9))
 	{
-		c_animation_channel_advance(this, g_game_time_globals->rate * rate * 30.0f + frame_position, state, callback, user);
+		c_animation_channel_advance(this, g_game_time_globals->seconds_per_tick * rate * 30.0f + frame_position, state, callback, user);
 	}
 }
 
@@ -420,7 +418,7 @@ real c_animation_channel::get_event_time() const
 
 // Returns false if the channel's animation does not allow a blend into it (disables_blend_in).
 // @retail 0x1c7300
-bool c_animation_channel::is_unflagged0() const
+bool c_animation_channel::allows_blend_in() const
 {
 	bool result = true;
 
@@ -433,7 +431,7 @@ bool c_animation_channel::is_unflagged0() const
 
 // Returns false if the channel's animation does not allow a transition offset (disables_transition_offset).
 // @retail 0x1c7340
-bool c_animation_channel::is_unflagged6() const
+bool c_animation_channel::allows_transition_offset() const
 {
 	bool result = true;
 
@@ -745,20 +743,20 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 	}
 }
 
-// Gives the animation's position at the current frame in delta, and its velocity per second in velocity.
+// Returns the current position and the velocity per second.
 // Returns false without an animation.
 // @retail 0x1c6c00
-bool c_animation_channel::velocity_get(vector3f *delta, vector3f *velocity) const
+bool c_animation_channel::velocity_get(vector3f *position_out, vector3f *velocity) const
 {
 	bool result = false;
 
 	if (graph_tag_index != NONE && animation_id.index != NONE)
 	{
 		real scale = rate * 30.0f;
-		vector3f position;
+		vector3f frame_delta;
 
-		c_animation_channel_frame_sample(this, frame_position, &position, delta);
-		vector3f_scale(&position, scale, velocity);
+		c_animation_channel_frame_sample(this, frame_position, &frame_delta, position_out);
+		vector3f_scale(&frame_delta, scale, velocity);
 		result = true;
 	}
 	return result;

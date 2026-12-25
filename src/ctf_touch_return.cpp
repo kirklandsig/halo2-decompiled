@@ -22,20 +22,20 @@ static __forceinline long event_team(short team)
    Otherwise the player gets a warning. Neutral items are ignored. Only the host or local game returns
    items before the finish countdown. Both returns count toward statistics, but only flags earn a medal. */
 // @retail 0x241620 standard
-void c_game_engine_markers::on_player_at_objective(long player_index, long unit_index)
+void c_game_engine_markers::on_player_at_objective(long player_index, long objective_object_index)
 {
 	s_event_player *player = event_player_get(player_index);
 	long absolute_index = player_index & 0xffff;
-	byte *unit = (byte *)OBJECT_DATUM_AT(unit_index);
-	long team = *(short *)(unit + 0x17e);
+	byte *objective_object = (byte *)OBJECT_DATUM_AT(objective_object_index);
+	long team = *(short *)(objective_object + 0x17e);
 	if (team == NONE || team == 8)
 		return;
-	s_game_options_view *options = g_current_game_options;
+	s_game_globals *options = g_game_globals;
 	if ((options->engine_index != 9 && team == player->team) || (options->engine_index == 9 && team != player->team))
 	{
 		if (options->engine_flags & 4)
 		{
-			if (options->mode != 4 && !options->finish_countdown_started && (g_ctf_objective_table->flags[team] & 1))
+			if (options->simulation_mode != 4 && !options->finish_countdown_started && (g_ctf_objective_table->flags[team] & 1))
 			{
 				if (options->engine_index == 9)
 					game_results_add_statistic(absolute_index, player->team, 0x16, 1);
@@ -48,7 +48,7 @@ void c_game_engine_markers::on_player_at_objective(long player_index, long unit_
 				game_engine_event_set_cause_player(player_index, game_engine_event_initialize(options->engine_index == 9 ? 10 : 3, 3, &event));
 				event.effect_team = (short)event_team((short)team);
 				game_engine_event_send(&event);
-				ctf_return_objective_home(unit_index, false);
+				ctf_return_objective_home(objective_object_index, false);
 			}
 		}
 		else if (g_ctf_objective_table->flags[team] & 1)

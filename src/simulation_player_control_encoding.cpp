@@ -47,7 +47,7 @@ void scenario_object_name_encode(long object_name, s_bitstream *stream)
 
 #include "bitstream_vectors.h"
 /* The motion of a player's object. */
-struct s_z_transform_state
+struct s_player_motion_state
 {
  long identifier;
  vector3f position;
@@ -57,12 +57,12 @@ struct s_z_transform_state
  vector3f angular_velocity;
 };
 
-__declspec(noinline) bool motion_state_is_valid(s_z_transform_state const *state);
+__declspec(noinline) bool motion_state_is_valid(s_player_motion_state const *state);
 
 // Reads the position, axes and velocities of a player's object from a bit stream; false if they are not
 // valid. The identifier is that of its simulation entity, 10 bits of index and 4 bits of salt.
 // @retail 0xab960
-bool simulation_read_player_motion(s_bitstream *stream, s_z_transform_state *state)
+bool simulation_read_player_motion(s_bitstream *stream, s_player_motion_state *state)
 {
  long index = bitstream_read_number(stream, 10);
  byte salt = (byte)bitstream_read_number(stream, 4);
@@ -165,7 +165,7 @@ PRIVATE __forceinline void transform_angular_cap(vector3f *vector, real maximum)
 // Writes the position, axes and velocities of a player's object to a bit stream. The velocities are
 // shortened to the longest that the encoding holds, 350 for the linear and 30 for the angular one.
 // @retail 0xab7f0
-void simulation_write_player_motion(s_bitstream *stream, s_z_transform_state const *state)
+void simulation_write_player_motion(s_bitstream *stream, s_player_motion_state const *state)
 {
  simulation_write_entity_identifier(state->identifier, stream);
  simulation_write_position(stream, (real const *)&state->position, 16, false);
@@ -192,22 +192,22 @@ void simulation_write_player_motion(s_bitstream *stream, s_z_transform_state con
 /* Facing angles span 0 to 2 pi horizontally and -pi to pi vertically. Each throttle axis spans -1 to 1.
    The stream carries four flag bits and encodes the two bytes of weapon_set_identifier as one 5-bit value.
    The weapon set, both hand slots and the grenade choice use zero on the stream for -1 in memory. */
-struct s_z_input_state
+struct s_player_input_state
 {
  real angles[2];
  real movement[2];
  word flags;
  byte weapon_set_identifier[2];
- char first;
- char second;
- short third;
+ char primary_weapon_slot;
+ char secondary_weapon_slot;
+ short grenade_index;
 };
 
 /* The input of a player with the triggers and the aim target. The last of the trigger_and_aim_flags tells
    whether an aim target follows. */
 struct s_z_input_packet
 {
- s_z_input_state input;
+ s_player_input_state input;
  bool trigger_and_aim_flags[5];
  s_aim_target_result blend;
  bool dry_fire_and_motion[3];
@@ -242,9 +242,9 @@ bool simulation_read_player_control(s_bitstream *stream, s_z_input_packet *state
  state->input.movement[1] = z_read_input_real(stream, 5, 30, -1.0f, 1.0f);
  if (bitstream_read_flag(stream)) state->input.flags = (word)bitstream_read_number(stream, 4);
  *(short *)state->input.weapon_set_identifier = (short)(bitstream_read_number(stream, 5) - 1);
- state->input.first = (char)(bitstream_read_number(stream, 3) - 1);
- state->input.second = (char)(bitstream_read_number(stream, 3) - 1);
- state->input.third = (short)(bitstream_read_number(stream, 2) - 1);
+ state->input.primary_weapon_slot = (char)(bitstream_read_number(stream, 3) - 1);
+ state->input.secondary_weapon_slot = (char)(bitstream_read_number(stream, 3) - 1);
+ state->input.grenade_index = (short)(bitstream_read_number(stream, 2) - 1);
  state->trigger_and_aim_flags[0] = bitstream_read_flag(stream);
  state->trigger_and_aim_flags[1] = bitstream_read_flag(stream);
  state->trigger_and_aim_flags[2] = bitstream_read_flag(stream);
@@ -283,9 +283,9 @@ void simulation_write_player_control(s_bitstream *stream, s_z_input_packet const
  stream_write_bit(stream, state->input.flags != 0);
  if (state->input.flags) stream_write_checked(stream, state->input.flags, 4);
  stream_write_checked(stream, *(short const *)state->input.weapon_set_identifier + 1, 5);
- stream_write_checked(stream, state->input.first + 1, 3);
- stream_write_checked(stream, state->input.second + 1, 3);
- stream_write_checked(stream, state->input.third + 1, 2);
+ stream_write_checked(stream, state->input.primary_weapon_slot + 1, 3);
+ stream_write_checked(stream, state->input.secondary_weapon_slot + 1, 3);
+ stream_write_checked(stream, state->input.grenade_index + 1, 2);
  stream_write_bit(stream, state->trigger_and_aim_flags[0]);
  stream_write_bit(stream, state->trigger_and_aim_flags[1]);
  stream_write_bit(stream, state->trigger_and_aim_flags[2]);

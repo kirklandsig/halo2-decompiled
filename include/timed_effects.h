@@ -13,10 +13,8 @@ union point3f;
    1. */
 void __fastcall timed_effect_initialize(void);
 
-/* Starts the depth blur. a is the distance that parts the near layer from the far one, at least 0. The
-   near blur goes from b to c in d seconds, the far blur from e to f in g seconds. A negative time
-   leaves that blur as it is. */
-void __fastcall timed_effect_start_depth_blur(real a, real b, real c, real d, real e, real f, real g);
+/* Focus distance is clamped to zero or above and a negative duration leaves that blur unchanged. */
+void __fastcall timed_effect_start_depth_blur(real focus_distance, real initial_near_blur, real target_near_blur, real near_duration, real initial_far_blur, real target_far_blur, real far_duration);
 
 /* Clears all timed effects and lets the screen copy they use (render target 18) be released. */
 void __fastcall timed_effect_reset(void);

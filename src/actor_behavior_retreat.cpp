@@ -191,8 +191,8 @@ void actor_find_retreat_position(long actor_index, s_follow_search_state *state)
 		s_slot_object_view *unit = object_get(other->unit_index);
 		fields->use_point = true;
 		fields->point = other->position;
-		fields->location_index = other->location.sector_index;
-		fields->location = other->location.point;
+		fields->location_index = other->path_location.sector_index;
+		fields->location = other->path_location.point;
 		fields->cluster_index = ((s_object_common_datum *)unit)->location.cluster_index;
 	}
 	if (state->count > 0)

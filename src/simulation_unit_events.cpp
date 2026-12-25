@@ -8,7 +8,7 @@
 #include "unit_record.h"
 #include "x87_round.h"
 #include "globals.h"
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 #include "simulation_objects.h"
 #include "unit_player_and_surface_entities.h"
 #include "entity_relevance.h"
@@ -101,7 +101,7 @@ static long slot_identifier(short index)
 }
 
 /* The caller supplies the current engine, which can be absent. */
-static long slot_of(c_engine_peer *manager, short index)
+static long slot_of(c_game_engine_interface *manager, short index)
 {
 	long id = NONE;
 
@@ -111,7 +111,7 @@ static long slot_of(c_engine_peer *manager, short index)
 }
 
 /* Only the low ten bits identify the slot. The salt can differ. */
-static bool slot_matches(c_engine_peer *manager, short index, s_entity_slot *entity)
+static bool slot_matches(c_game_engine_interface *manager, short index, s_entity_slot *entity)
 {
 	bool result = false;
 
@@ -398,7 +398,7 @@ bool c_game_engine_player_entity_definition::v20(s_entity_slot *entity, long b, 
 {
 	bool result = false;
 	long const &id = entity->id;
-	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
+	c_game_engine_interface *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long index;
 
 	for (index = 0; index < 16; index++)
@@ -419,7 +419,7 @@ bool c_game_engine_player_entity_definition::v20(s_entity_slot *entity, long b, 
 void c_game_engine_player_entity_definition::v21(s_entity_slot *entity)
 {
 	long index = 0;
-	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
+	c_game_engine_interface *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 
 	for (; index < 16; index++)
 	{
@@ -461,7 +461,7 @@ bool c_game_engine_player_entity_definition::v23(s_entity_slot *entity, long b, 
 {
 	bool result = false;
 	long index = 0;
-	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
+	c_game_engine_interface *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long id = entity->id;
 
 	for (; index < 16; index++)
@@ -484,7 +484,7 @@ bool c_game_engine_player_entity_definition::v24(s_entity_slot *entity)
 	bool result = false;
 	long index = 0;
 	s_multiplayer_match_state *match_state = g_multiplayer_match_state;
-	c_engine_peer *manager = g_game_engine_table[match_state->engine_index];
+	c_game_engine_interface *manager = g_game_engine_table[match_state->engine_index];
 	long entity_id = entity->id;
 
 	for (; index < 16; index++)

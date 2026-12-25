@@ -5,7 +5,7 @@
 struct s_havok_contact_event_header
 {
 	char contact_payload[0x10];
-	void *world;
+	void *receiving_entity;
 };
 
 class c_havok_world_event_listener
@@ -35,7 +35,7 @@ struct s_havok_event_listener_groups
 
 // Dispatch runs from last to first. Listeners can remove themselves by clearing their slots.
 // The second pass closes the gaps without changing the order of the remaining listeners.
-#define LISTENER_WORLD_315D20_SEND(array, slot, event) \
+#define HAVOK_NOTIFY_EVENT_LISTENERS(array, slot, event) \
 	{ \
 		for (int i = (array).size - 1; i >= 0; i--) \
 		{ \

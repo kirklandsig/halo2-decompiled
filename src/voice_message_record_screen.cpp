@@ -74,7 +74,7 @@ public:
 class c_voice_message_record_button : public c_menu_push_button
 {
 public:
-	c_voice_message_record_button(short valuef8, word user_flags);
+	c_voice_message_record_button(short button_index, word user_flags);
 
 	virtual void focus_next_sibling();
 	virtual void focus_previous_sibling();
@@ -138,8 +138,8 @@ public:
 };
 
 // @retail 0x2c8f36
-c_voice_message_record_button::c_voice_message_record_button(short valuef8, word user_flags) :
-	c_menu_push_button(valuef8, user_flags)
+c_voice_message_record_button::c_voice_message_record_button(short button_index, word user_flags) :
+	c_menu_push_button(button_index, user_flags)
 {
 }
 

@@ -27,21 +27,21 @@ struct s_firing_position_source_record
 	long sector_index;
 };
 
-/* The measurements of a candidate. s_firing_position_candidate has names for the unknown ones. */
+/* The candidate stores these measurements after its visibility rating. */
 struct s_firing_position_geometry
 {
 	point3f position;
 	real approach_length;
-	vector3f unknown1c;
-	real unknown28;
-	real unknown2c;
-	real unknown30;
-	vector3f unknown34;
+	vector3f initial_travel_direction;
+	real target_path_distance;
+	real path_clearance;
+	real target_distance_squared;
+	vector3f target_path_direction;
 	vector3f direct_target_direction;
 };
 
 /* A firing position that a search considers (0x78 bytes).
-   For target visibility, type 0 means clear and 1 means partial. On a blocked line at least 1 unit long,
+   For target visibility, rating 0 means clear and 1 means partial. On a blocked line at least 1 unit long,
    a hit less than 1 unit from the source gives 2. Otherwise a hit less than 4 units from the target
    gives 3 in retreat and cover tests. Other blocked lines and invisible clusters give 4.
    When the actor is searching in type 5 without following a leader, it rates the view from the actor
@@ -59,7 +59,7 @@ struct s_firing_position_candidate
 {
 	s_firing_position_source_record *definition;
 	s_reference reference;
-	short type;
+	short visibility_rating;
 	byte unknown0a[2];
 	union
 	{

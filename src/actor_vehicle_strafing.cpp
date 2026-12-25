@@ -281,7 +281,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 			if (travel_mode == 1)
 			{
 				actor_update_path_location(actor_index);
-				if (actor->has_cached_location && actor->location.sector_index != NONE)
+				if (actor->has_cached_location && actor->path_location.sector_index != NONE)
 				{
 					s_actor_vehicle_turn turn;
 					real local_angle = vector2f_angle_between((vector2f *)&forward, (vector2f *)&path_direction);

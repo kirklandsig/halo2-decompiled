@@ -48,7 +48,7 @@ struct s_havok_child_ray_hit : public s_havok_turned_direction
 
 struct s_extent_transform
 {
-	__m128 rows[4];
+	__m128 columns[4];
 	void compose(s_extent_transform const *a, s_extent_transform const *b);
 };
 

@@ -26,7 +26,7 @@ void *c_profile_mode_list::get_items(long *count)
 // @retail 0x18f4f6
 void c_profile_mode_screen::before_load()
 {
-	menu.is_online_sign_in = sign_in_online;
+	menu.requires_online_sign_in = sign_in_online;
 }
 
 /* Returns the procedure that reopens the screen in the same sign-in mode. */

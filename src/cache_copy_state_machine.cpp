@@ -48,7 +48,7 @@ bool cache_copy_advance(void)
 	{
 	case 0:
 		if (g_cache_copy_globals.requests[1].map_name[0] &&
-			!cache_copy_complete(g_cache_copy_globals.requests[1].map_name) &&
+			!cache_copy_has_failed(g_cache_copy_globals.requests[1].map_name) &&
 			map_location_get(g_cache_copy_globals.requests[1].map_name) != 3)
 		{
 			((s_map_name const *)g_cache_copy_globals.requests[1].map_name)->map_file_path_get(g_cache_copy_globals.path);
@@ -117,7 +117,7 @@ bool cache_copy_advance(void)
 
 				g_cache_copy_globals.slot = slot;
 				memset(&file->header, 0, sizeof(file->header));
-				g_cache_copy_globals.task = function_1a1050_no_flush(file->file, &file->header, 0x800, 0, 1, priority, &g_cache_copy_globals.transfer_size, &g_cache_copy_globals.done);
+				g_cache_copy_globals.task = async_write_queue_task_no_flush(file->file, &file->header, 0x800, 0, 1, priority, &g_cache_copy_globals.transfer_size, &g_cache_copy_globals.done);
 				state = 8;
 			}
 		}
@@ -189,7 +189,7 @@ bool cache_copy_advance(void)
 		{
 			s_cache_file *file = &g_cache_file_table.files[g_cache_copy_globals.slot];
 			file_ref_clock_time(&g_cache_copy_globals.header.last_used);
-			g_cache_copy_globals.task = function_1a1050_no_flush(file->file, &g_cache_copy_globals.header, 0x800, 0, 1, 0, &g_cache_copy_globals.transfer_size, &g_cache_copy_globals.done);
+			g_cache_copy_globals.task = async_write_queue_task_no_flush(file->file, &g_cache_copy_globals.header, 0x800, 0, 1, 0, &g_cache_copy_globals.transfer_size, &g_cache_copy_globals.done);
 			state = 15;
 		}
 		break;
@@ -229,7 +229,7 @@ bool cache_copy_advance(void)
 				cache_copy_forget(request.map_name);
 				break;
 			case 3:
-				if (!cache_copy_complete(request.map_name))
+				if (!cache_copy_has_failed(request.map_name))
 				{
 					map_copy_request(request.map_name, request.priority);
 				}
@@ -247,7 +247,7 @@ bool cache_copy_advance(void)
 	}
 	else
 	{
-		cache_copy_record_use(g_cache_copy_globals.path);
+		cache_copy_record_failure(g_cache_copy_globals.path);
 		g_cache_copy_globals.state = 17;
 		g_cache_copy_globals.result = 3;
 	}

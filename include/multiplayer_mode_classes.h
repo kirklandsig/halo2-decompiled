@@ -1,5 +1,5 @@
 /* Multiplayer modes share a set of rules and override the parts that govern their objectives,
-   scoring and player markers. The game calls these methods through c_engine_peer in engine_peer.h.
+   scoring and player markers. The game calls these methods through c_game_engine_interface in game_engine_interface.h.
    Most default handlers are in game_engine_defaults.cpp. The default speed and score column label
    are in game_engine_player_defaults.cpp. */
 
@@ -16,7 +16,7 @@ struct s_replicated_player_state;
 class c_game_engine
 {
 public:
-	/* The 51 virtual methods follow the order of c_engine_peer. */
+	/* The 51 virtual methods follow the order of c_game_engine_interface. */
 	virtual long get_type();
 	virtual bool initialize_for_map() { return false; }
 	virtual void dispose_from_map() {}

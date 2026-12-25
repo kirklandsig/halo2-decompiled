@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /GL- /GX
 // A Havok constraint holds a reference to each body and listens for events from both.
 // Each setter registers the new body before releasing the old one.
-#include "havok_constraint_aggregate.h"
+#include "havok_contact_constraint_sizes.h"
 #include "havok_constraint_entities.h"
 #include "havok_reference.h"
 
@@ -20,7 +20,7 @@ inline void havok_release_entity(void *entity)
 
 // Virtual slot 3 returns the shared constraint type descriptor.
 // @retail 0x319290
-void *c_havok_constraint::v3() { return &g_havok_constraint_type; }
+void *c_havok_constraint::get_type_descriptor() { return &g_havok_constraint_type; }
 
 // @retail 0x31bac0
 void c_havok_constraint::set_entity_a(hkEntity *entity)

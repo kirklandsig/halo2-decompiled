@@ -27,7 +27,7 @@
 #include "actor_props.h"
 #include "render_light_setup.h"
 #include "simulation_entity_create.h"
-#include "actor_behavior_x87.h"
+#include "actor_behavior_command_script.h"
 #include "view_projection_and_weather.h"
 #include "actor_path_maneuvers.h"
 #include "unit_animation_control.h"
@@ -40,7 +40,7 @@
 #include "location_queries.h"
 #include "vehicles.h"
 #include "ai_path_locations.h"
-#include "actors_sse.h"
+#include "actor_location_and_unit_state.h"
 #include "actor_state_and_controls.h"
 #include "pathfinding_surfaces.h"
 #include "path_sector_traces.h"
@@ -71,41 +71,41 @@ struct s_actor_type_definition
 extern char const g_actor_type_brute_name[] = "brute";
 s_actor_type_definition g_actor_type_brute = {g_actor_type_brute_name, 0, 17};
 extern char const g_actor_type_flood_carrier_name[] = "flood carrier";
-s_actor_type_definition g_ai_archetype_flood_carrier = {g_actor_type_flood_carrier_name, 0, NONE};
-extern char const g_ai_crew_class_label[] = "crew";
-s_actor_type_definition g_ai_archetype_crew = {g_ai_crew_class_label, 0, NONE};
-extern char const g_ai_elite_class_label[] = "elite";
-s_actor_type_definition g_ai_archetype_elite = {g_ai_elite_class_label, 0, NONE};
-extern char const g_ai_engineer_class_label[] = "engineer";
-s_actor_type_definition g_ai_archetype_engineer = {g_ai_engineer_class_label, 0, NONE};
-extern char const g_ai_flood_class_label[] = "flood";
-s_actor_type_definition g_ai_archetype_flood = {g_ai_flood_class_label, 0, NONE};
-extern char const g_ai_grunt_class_label[] = "grunt";
-s_actor_type_definition g_ai_archetype_grunt = {g_ai_grunt_class_label, 0, 0};
-extern char const g_ai_hunter_class_label[] = "hunter";
-s_actor_type_definition g_ai_archetype_hunter = {g_ai_hunter_class_label, 0, NONE};
-extern char const g_actor_infection_label[] = "infection";
-s_actor_type_definition g_ai_archetype_infection = {g_actor_infection_label, 1, NONE};
-extern char const g_ai_jackal_class_label[] = "jackal";
-s_actor_type_definition g_ai_archetype_jackal = {g_ai_jackal_class_label, 0, NONE};
-extern char const g_ai_marine_class_label[] = "marine";
-s_actor_type_definition g_ai_archetype_marine = {g_ai_marine_class_label, 0, NONE};
-extern char const g_ai_mounted_weapon_class_label[] = "mounted_weapon";
-s_actor_type_definition g_ai_archetype_mounted_weapon = {g_ai_mounted_weapon_class_label, 0, NONE};
+s_actor_type_definition g_actor_type_flood_carrier = {g_actor_type_flood_carrier_name, 0, NONE};
+extern char const g_actor_type_crew_name[] = "crew";
+s_actor_type_definition g_actor_type_crew = {g_actor_type_crew_name, 0, NONE};
+extern char const g_actor_type_elite_name[] = "elite";
+s_actor_type_definition g_actor_type_elite = {g_actor_type_elite_name, 0, NONE};
+extern char const g_actor_type_engineer_name[] = "engineer";
+s_actor_type_definition g_actor_type_engineer = {g_actor_type_engineer_name, 0, NONE};
+extern char const g_actor_type_flood_name[] = "flood";
+s_actor_type_definition g_actor_type_flood = {g_actor_type_flood_name, 0, NONE};
+extern char const g_actor_type_grunt_name[] = "grunt";
+s_actor_type_definition g_actor_type_grunt = {g_actor_type_grunt_name, 0, 0};
+extern char const g_actor_type_hunter_name[] = "hunter";
+s_actor_type_definition g_actor_type_hunter = {g_actor_type_hunter_name, 0, NONE};
+extern char const g_actor_type_infection_name[] = "infection";
+s_actor_type_definition g_actor_type_infection = {g_actor_type_infection_name, 1, NONE};
+extern char const g_actor_type_jackal_name[] = "jackal";
+s_actor_type_definition g_actor_type_jackal = {g_actor_type_jackal_name, 0, NONE};
+extern char const g_actor_type_marine_name[] = "marine";
+s_actor_type_definition g_actor_type_marine = {g_actor_type_marine_name, 0, NONE};
+extern char const g_actor_type_mounted_weapon_name[] = "mounted_weapon";
+s_actor_type_definition g_actor_type_mounted_weapon = {g_actor_type_mounted_weapon_name, 0, NONE};
 extern char const g_actor_type_prophet_name[] = "prophet";
 s_actor_type_definition g_actor_type_prophet = {g_actor_type_prophet_name, 0, NONE};
 extern char const g_actor_type_bugger_name[] = "bugger";
-s_actor_type_definition g_ai_archetype_bugger = {g_actor_type_bugger_name, 0, NONE};
-extern char const g_ai_sentinel_class_label[] = "sentinel";
-s_actor_type_definition g_ai_archetype_sentinel = {g_ai_sentinel_class_label, 0, NONE};
+s_actor_type_definition g_actor_type_bugger = {g_actor_type_bugger_name, 0, NONE};
+extern char const g_actor_type_sentinel_name[] = "sentinel";
+s_actor_type_definition g_actor_type_sentinel = {g_actor_type_sentinel_name, 0, NONE};
 s_actor_type_definition g_actor_type_juggernaut = {"juggernaut", 0, NONE};
 
 /* The actor types, indexed by an actor's behavior_class. */
 s_actor_type_definition *g_actor_types_table[] =
 {
-	&g_ai_archetype_elite, &g_ai_archetype_jackal, &g_ai_archetype_grunt, &g_ai_archetype_hunter, &g_ai_archetype_engineer, &g_ai_archetype_elite, &g_ai_archetype_marine, &g_ai_archetype_marine,
-	&g_ai_archetype_crew, &g_ai_archetype_flood, &g_ai_archetype_infection, &g_ai_archetype_flood_carrier, &g_ai_archetype_sentinel, &g_ai_archetype_sentinel, &g_ai_archetype_grunt, &g_ai_archetype_mounted_weapon,
-	&g_actor_type_brute, &g_actor_type_prophet, &g_ai_archetype_bugger, &g_actor_type_juggernaut
+	&g_actor_type_elite, &g_actor_type_jackal, &g_actor_type_grunt, &g_actor_type_hunter, &g_actor_type_engineer, &g_actor_type_elite, &g_actor_type_marine, &g_actor_type_marine,
+	&g_actor_type_crew, &g_actor_type_flood, &g_actor_type_infection, &g_actor_type_flood_carrier, &g_actor_type_sentinel, &g_actor_type_sentinel, &g_actor_type_grunt, &g_actor_type_mounted_weapon,
+	&g_actor_type_brute, &g_actor_type_prophet, &g_actor_type_bugger, &g_actor_type_juggernaut
 };
 
 /* the clumps of g_clumps (0x50 bytes) as the props see them */
@@ -288,7 +288,7 @@ void actor_announce_target_reacquired(long actor_index, long prop_ref_index)
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_datum *datum = prop_ref_get(prop_ref_index);
 	s_prop_tracking_view *view = prop_ref_view(datum);
-	if ((g_game_time_globals->game_time - view->contact_lost_time) * g_game_time_globals->rate > 2.f &&
+	if ((g_game_time_globals->game_time - view->contact_lost_time) * g_game_time_globals->seconds_per_tick > 2.f &&
 		prop_ref_index == actor->prop_ref_index)
 	{
 		if (actor_behavior_find_level(actor_index, 0x2b) != NONE)
@@ -941,14 +941,14 @@ long prop_tracking_allocate(long actor_index, long prop_ref_index, short priorit
 // Has the actor call out something it heard while its clump has not spotted an enemy yet: line 0xd if it
 // did not know of the prop before, 0xf if it did.
 // @retail 0x25b620
-void actor_announce_heard_prop(long prop_ref_index, long actor_index, bool unknown)
+void actor_announce_heard_prop(long prop_ref_index, long actor_index, bool is_first_notice)
 {
 	s_prop_datum *datum = prop_ref_get(prop_ref_index);
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->clump_index != NONE && !((s_clump_prop_view *)clump_get_by_index(actor->clump_index))->has_spotted_enemy)
 	{
-		if (unknown)
+		if (is_first_notice)
 		{
 			ai_dialogue_request_actor_line(0xd, actor_index, NULL, datum->object_index, NONE);
 		}
@@ -1096,16 +1096,16 @@ long prop_tracking_allocate(long actor_index, long prop_ref_index, short priorit
 // Notices an unknown prop or allocates tracking for a known one and returns the tracking index. The last
 // parameter is the priority.
 // @retail 0x25c3a0
-long prop_tracking_ensure(long actor_index, long prop_ref_index, short unknown)
+long prop_tracking_ensure(long actor_index, long prop_ref_index, short priority)
 {
 	s_prop_datum *datum = prop_ref_get(prop_ref_index);
 
 	if (datum->state < 1)
 	{
-		actor_notice_prop(actor_index, prop_ref_index, unknown);
+		actor_notice_prop(actor_index, prop_ref_index, priority);
 		return datum->tracking_index;
 	}
-	return prop_tracking_allocate(actor_index, prop_ref_index, unknown);
+	return prop_tracking_allocate(actor_index, prop_ref_index, priority);
 }
 
 /* the part of a unit that actor_yield_vehicle_seat reads: the object it sits in and its seat */
@@ -1224,7 +1224,7 @@ short prop_rate_audibility(long listener_index, long object_index, short event_t
 		if (source)
 		{
 			byte *definition = g_tag_instances[source->tag_index & 0xffff].bytes;
-			short sound_type = g_current_game_options->state == 1 && g_campaign_modifiers_active[14] ? 2 : *(short *)(definition + 0xc2);
+			short sound_type = g_game_globals->game_type == 1 && g_campaign_modifiers_active[14] ? 2 : *(short *)(definition + 0xc2);
 			result = actor_rate_audibility(listener_index, (s_perception_origin_view const *)origin, (point3f const *)point, location, sound_type, line_of_sight);
 		}
 	}
@@ -1243,7 +1243,7 @@ short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player
 	s_prop_datum *datum = prop_ref_get(prop_ref_index);
 	s_unit_record *object = (s_unit_record *)object_try_get(datum->object_index, 3);
 	bool is_enemy = datum->type == 1;
-	bool is_unseen = (squad && squad->is_blind) || actor_get(actor_index)->activity_mode == 1 || actor_get(actor_index)->is_perception_suppressed;
+	bool is_unseen = (squad && squad->is_blind) || actor_get(actor_index)->activity_mode == 1 || actor_get(actor_index)->is_blind;
 	if (object && (is_player ? object->camouflage_strength > 0.05f : object->camouflage_strength > 0.8f))
 	{
 		if (is_enemy)
@@ -1676,7 +1676,7 @@ void actor_on_prop_noticed(long actor_index, long prop_ref_index, bool is_new)
 	}
 	if (datum->type == 1 && is_new)
 	{
-		byte *settings = (byte *)actor_get_character_situation_entry(actor_index);
+		byte *settings = (byte *)actor_get_character_perception_settings(actor_index);
 		if (settings && *(real *)(settings + 0x30) > datum->distance)
 		{
 			vector3f to_prop;

@@ -1095,12 +1095,12 @@ extern byte const g_disc_error_chinese_image[2385] = {
 
 byte const *g_disc_error_images_table[9] = { g_disc_error_english_image, g_disc_error_japanese_image, g_disc_error_german_image, g_disc_error_french_image, g_disc_error_spanish_image, g_disc_error_italian_image, g_disc_error_korean_image, g_disc_error_chinese_image, g_disc_error_english_image };
 
-/* A packed image: format is its unpacked size in bytes and size the packed one. */
+/* size counts packed bytes and unpacked_size counts the output bytes. */
 struct s_disc_error_image
 {
     long width;
     long height;
-    long format;
+    long unpacked_size;
     long size;
     byte const *data;
 };
@@ -1117,7 +1117,7 @@ long disc_error_get_image(long index, s_disc_error_image *image)
         {
             image->width = g_disc_error_width_table[index];
             image->height = g_disc_error_height_table[index];
-            image->format = g_disc_error_unpacked_size_table[index];
+            image->unpacked_size = g_disc_error_unpacked_size_table[index];
             image->size = g_disc_error_compressed_size_table[index];
             image->data = g_disc_error_images_table[index];
         }
@@ -1227,7 +1227,7 @@ void cache_files_open_slots(void)
                     /* Only the four strings are initialized before the whole header is written. */
                     s_cache_header empty_header;
                     cache_header_initialize_strings(&empty_header);
-                    function_1a1050_no_flush(*handle, &empty_header, 0x800, 0, 0, 6, &bytes_written, &done);
+                    async_write_queue_task_no_flush(*handle, &empty_header, 0x800, 0, 0, 6, &bytes_written, &done);
                     cache_wait_for_completion(&done);
                     if (bytes_written == 0x800)
                         keep_open = true;
@@ -1307,7 +1307,7 @@ void disc_error_update(void)
         {
             do
             {
-                g_disc_error_image_buffer = texture_cache_borrow_memory_with_timeout(2, image.format, 0, 0, (long)disc_error_on_buffer_reclaim);
+                g_disc_error_image_buffer = texture_cache_borrow_memory_with_timeout(2, image.unpacked_size, 0, 0, (long)disc_error_on_buffer_reclaim);
             }
             while (!g_disc_error_image_buffer);
             long size;

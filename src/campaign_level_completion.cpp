@@ -60,7 +60,7 @@ void campaign_advance_to_next_map(void)
 {
     s_campaign_result_buffer result_buffer;
     s_campaign_options_snapshot snapshot;
-    snapshot.options = *(s_campaign_transition_options *)((byte *)g_current_game_options + 8);
+    snapshot.options = *(s_campaign_transition_options *)((byte *)g_game_globals + 8);
     if (g_online_logon_task_index != NONE)
     {
         switch (online_task_get_logon_status(g_online_logon_task_index))
@@ -76,10 +76,10 @@ void campaign_advance_to_next_map(void)
         long next_map_id = level_next_campaign_map(snapshot.options.campaign_id, snapshot.options.map_id);
         if (next_map_id != NONE)
         {
-            s_entry_a *next_level = level_find_campaign_scenario(snapshot.options.campaign_id, next_map_id);
+            s_campaign_path_entry *next_level = level_find_campaign_scenario(snapshot.options.campaign_id, next_map_id);
             if (next_level)
             {
-                char const *next_map_path = next_level->name;
+                char const *next_map_path = next_level->map_path;
                 if (next_map_path)
                 {
                     snapshot.options.map_id = next_map_id;

@@ -45,7 +45,7 @@ public:
 	c_havok_indexed_island_entity *second;
 };
 
-ELEMENTS_2D91D0(s_havok_removable_constraint_list, c_havok_removable_constraint *);
+HAVOK_GROWABLE_ARRAY(s_havok_removable_constraint_list, c_havok_removable_constraint *);
 
 class c_havok_world_constraint_list
 {
@@ -63,7 +63,7 @@ class c_havok_entity_remover
 {
 public:
 	char unknown0[0x2c];
-	c_havok_world_constraint_list *constraint_owner;
+	c_havok_world_constraint_list *fixed_island;
 
 	s_havok_entity_removal_result havok_world_detach_entity(c_havok_indexed_island_entity *entity);
 	void havok_entity_extract_world_constraints(c_havok_indexed_island_entity *entity, s_havok_removable_constraint_list *removed);
@@ -74,7 +74,7 @@ public:
 // @retail 0x30fb40
 void c_havok_entity_remover::havok_entity_extract_world_constraints(c_havok_indexed_island_entity *entity, s_havok_removable_constraint_list *removed)
 {
-	s_havok_removable_constraint_list *constraints = &constraint_owner->constraints;
+	s_havok_removable_constraint_list *constraints = &fixed_island->constraints;
 	removed->size = 0;
 	for (int i = 0; i < constraints->size; i++)
 	{
@@ -84,8 +84,8 @@ void c_havok_entity_remover::havok_entity_extract_world_constraints(c_havok_inde
 			removed->append_copy(constraints->data[i]);
 			s_havok_removed_constraint_info info;
 			constraints->data[i]->get_info(&info);
-			constraint_owner->remove_constraint(constraints->data[i], &info);
-			s_havok_removable_constraint_list *owned = &constraint_owner->constraints;
+			fixed_island->remove_constraint(constraints->data[i], &info);
+			s_havok_removable_constraint_list *owned = &fixed_island->constraints;
 			owned->size--;
 			for (int j = i; j < owned->size; j++)
 			{

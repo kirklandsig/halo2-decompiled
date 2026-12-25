@@ -18,7 +18,7 @@ s_havok_shape_list_type g_havok_shape_list_type = {
 };
 
 // @retail 0x2fde30
-void *c_havok_shape_list::v3()
+void *c_havok_shape_list::get_type_descriptor()
 {
     return &g_havok_shape_list_type;
 }

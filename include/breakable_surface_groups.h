@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 
-struct s_slot_entry_list;
+struct s_collision_surface_list;
 
 /* Deletes the entities of the groups, except in game mode 4 (a client), and forgets them. */
 void __fastcall breakable_surface_release_groups(void);
@@ -34,6 +34,6 @@ long __fastcall breakable_surface_get_group_entity(long a, long b);
 /* Numbers the structure's breakable surfaces first, then those of its instances by cluster. */
 void __fastcall breakable_surface_build_groups();
 
-extern s_slot_entry_list *g_structure_collision_bsp;
+extern s_collision_surface_list *g_structure_collision_bsp;
 
 #endif

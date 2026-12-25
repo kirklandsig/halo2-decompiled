@@ -13,7 +13,7 @@ void c_havok_velocity_bias_contact::build(s_havok_solver_input const *input, s_h
 	unsigned char *start = (unsigned char *)cursors->term;
 	c_havok_default_contact_constraint::build(input, output);
 	hkEntity const *body = (hkEntity const *)body_a;
-	float const *velocity = (float const *)havok_entity_property_2003_get(body);
+	float const *velocity = (float const *)havok_entity_surface_velocity_pointer_get(body);
 	if (velocity)
 	{
 		long contact_bytes = points.size * 0x30;

@@ -10,7 +10,7 @@
 #include "player_datum.h"
 #include "unit_record.h"
 #include "globals.h"
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 #include "game_engine_shared_rules.h"
 #include "data_array.h"
 #include "real_math_types.h"
@@ -824,7 +824,7 @@ void __stdcall unit_on_removal(long unit_index)
 // @retail 0xcea00
 void unit_weapon_set_advance(long unit_index)
 {
-	if (g_current_game_options->mode != 4)
+	if (g_game_globals->simulation_mode != 4)
 	{
 		s_unit_record *unit = unit_at_masked_index(unit_index);
 		word counter = ((byte)unit->weapon_set_version + 1) & 0xf;
@@ -868,9 +868,9 @@ short unit_camouflage_get_duration_ticks()
 	real scale = 1.0f;
 	long difficulty;
 
-	if (g_current_game_options->state == 1)
+	if (g_game_globals->game_type == 1)
 	{
-		difficulty = g_current_game_options->difficulty;
+		difficulty = g_game_globals->difficulty;
 	}
 	else
 	{
@@ -1098,7 +1098,7 @@ real unit_camouflage_get_spent_fraction(long unit_index)
 // @retail 0xd0d20
 void unit_follow_network_controller(long unit_index)
 {
-	if (g_current_game_options->mode == 4)
+	if (g_game_globals->simulation_mode == 4)
 	{
 		s_unit_record *unit = UNIT_GET(unit_index);
 
@@ -1381,7 +1381,7 @@ struct s_unit_flags_10a_view
 // @retail 0xcffc0
 void unit_die_when_timer_expires(long unit_index)
 {
-	if (g_current_game_options->mode != 4)
+	if (g_game_globals->simulation_mode != 4)
 	{
 		s_unit_record *unit = UNIT_GET(unit_index);
 		byte *globals = g_globals_tag->falling_damage;
@@ -1622,7 +1622,7 @@ void unit_create_starting_weapons(long unit_index)
 			long weapon_index = object_new_from_placement(data);
 			if (weapon_index != NONE)
 			{
-				if ((g_current_game_options->state == 2 &&
+				if ((g_game_globals->game_type == 2 &&
 					unit_has_weapon_definition(unit_index, UNIT_GET(weapon_index)->definition_index)) ||
 					!unit_give_weapon(unit_index, weapon_index, 1))
 				{
@@ -1841,8 +1841,8 @@ void unit_remove_weapon_from_slot(long unit_index, long slot_index, long mode, b
 
 	if (weapon_index != NONE)
 	{
-		if (g_current_game_options->mode == 4 || *(real *)((byte *)UNIT_GET(weapon_index) + 0x184) >= 1.0f ||
-			(g_current_game_options->state == 2 && !weapon_has_ammunition(weapon_index) && !weapon_can_dual_wield(weapon_index)))
+		if (g_game_globals->simulation_mode == 4 || *(real *)((byte *)UNIT_GET(weapon_index) + 0x184) >= 1.0f ||
+			(g_game_globals->game_type == 2 && !weapon_has_ammunition(weapon_index) && !weapon_can_dual_wield(weapon_index)))
 		{
 			mode = 1;
 		}
@@ -1982,7 +1982,7 @@ void unit_apply_control_state(long object_index, void *control)
 // @retail 0xd0c10
 void unit_follow_network_seat(long unit_index)
 {
-	if (g_current_game_options->mode == 4)
+	if (g_game_globals->simulation_mode == 4)
 	{
 		s_unit_record *unit = UNIT_GET(unit_index);
 
@@ -2213,7 +2213,7 @@ bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_index)
 			{
 				player_hint_on_grenade_pickup(unit->controlling_player);
 			}
-			if (g_current_game_options->mode != 4)
+			if (g_game_globals->simulation_mode != 4)
 			{
 				unit->grenade_counts[*(short *)(definition + 0x12e)]++;
 				simulation_object_mark_changed(unit_index, 0x400000);
@@ -2336,7 +2336,7 @@ void unit_camouflage_switch(long unit_index, bool start)
 	{
 		byte state = *((byte *)g_player_records->data + (unit->controlling_player & 0xffff) * 0x21c + 0x88);
 
-		if (state == 1 || (g_current_game_options->state == 1 && g_campaign_modifiers_active[0]))
+		if (state == 1 || (g_game_globals->game_type == 1 && g_campaign_modifiers_active[0]))
 		{
 			if (start)
 			{
@@ -2621,13 +2621,13 @@ void unit_camouflage_update(long unit_index)
 	s_unit_record *unit = UNIT_GET(unit_index);
 	bool clamped = false;
 
-	if (unit->actor_index != NONE && g_current_game_options->state == 1 && g_campaign_modifiers_active[2] && team_is_enemy(1, unit->team))
+	if (unit->actor_index != NONE && g_game_globals->game_type == 1 && g_campaign_modifiers_active[2] && team_is_enemy(1, unit->team))
 	{
 		unit->state_flags |= 8;
 	}
 	if (TEST_FIELD_BIT((unit->state_flags >> 3) & 1))
 	{
-		unit->camouflage_strength += unit->camouflage_fade_rate * g_game_time_globals->rate;
+		unit->camouflage_strength += unit->camouflage_fade_rate * g_game_time_globals->seconds_per_tick;
 		if (unit->camouflage_strength > 1.0f)
 		{
 			unit->camouflage_strength = 1.0f;
@@ -2636,7 +2636,7 @@ void unit_camouflage_update(long unit_index)
 	}
 	else
 	{
-		unit->camouflage_strength -= unit->camouflage_fade_rate * g_game_time_globals->rate;
+		unit->camouflage_strength -= unit->camouflage_fade_rate * g_game_time_globals->seconds_per_tick;
 		if (0.0f > unit->camouflage_strength)
 		{
 			unit->camouflage_strength = 0.0f;
@@ -2654,7 +2654,7 @@ void unit_camouflage_update(long unit_index)
 	}
 	if (TEST_FIELD_BIT((unit->state_flags >> 4) & 1))
 	{
-		unit->extended_camouflage_fade += g_game_time_globals->rate * 0.33333334f;
+		unit->extended_camouflage_fade += g_game_time_globals->seconds_per_tick * 0.33333334f;
 		if (unit->extended_camouflage_fade > 1.0f)
 		{
 			unit->extended_camouflage_fade = 1.0f;
@@ -2662,7 +2662,7 @@ void unit_camouflage_update(long unit_index)
 	}
 	else
 	{
-		unit->extended_camouflage_fade -= g_game_time_globals->rate * 0.33333334f;
+		unit->extended_camouflage_fade -= g_game_time_globals->seconds_per_tick * 0.33333334f;
 		if (0.0f > unit->extended_camouflage_fade)
 		{
 			unit->extended_camouflage_fade = 0.0f;
@@ -2817,7 +2817,7 @@ long __stdcall unit_choose_damage_reaction(long unit_index, bool flag, bool a, b
 		{
 			result = range;
 		}
-		if (TEST_FIELD_BIT((unit->state_flags >> 5) & 1) || (g_current_game_options->state == 1 && g_campaign_modifiers_active[7]) ||
+		if (TEST_FIELD_BIT((unit->state_flags >> 5) & 1) || (g_game_globals->game_type == 1 && g_campaign_modifiers_active[7]) ||
 			unit->controlling_player != NONE)
 		{
 			if (result > 1)
@@ -3009,7 +3009,7 @@ void __stdcall unit_scatter_grenades(long unit_index)
 		{
 			do
 			{
-				if (g_current_game_options->mode != 4)
+				if (g_game_globals->simulation_mode != 4)
 				{
 					byte data[0xc4];
 
@@ -3143,7 +3143,7 @@ void unit_apply_weapon_recoil_damage(long unit_index, long definition_index)
 {
 	s_unit_record *unit = UNIT_GET(unit_index);
 
-	if (g_current_game_options->mode == 4)
+	if (g_game_globals->simulation_mode == 4)
 	{
 		if (unit_get_player_index(unit_index) != NONE)
 		{
@@ -3432,7 +3432,7 @@ bool unit_fade_rider_presence(long unit_index)
 	{
 		unit_follow_network_seat(unit_index);
 		unit_update_ride_acceleration(unit_index);
-		if (TEST_FIELD_BIT((unit->state_flags >> 26) & 1) && g_current_game_options->mode != 4 && unit->parent_index != NONE &&
+		if (TEST_FIELD_BIT((unit->state_flags >> 26) & 1) && g_game_globals->simulation_mode != 4 && unit->parent_index != NONE &&
 			unit->parent_seat_index != NONE)
 		{
 			bit_vector_set(&unit->state_flags, 26, false);
@@ -3777,7 +3777,7 @@ void unit_toss_object(long unit_index, long name, long object_index, real scale)
 
 		if (!object_move_out_of_wall(object_index, object_get_center_of_mass(unit_index, &point), unit_index))
 		{
-			if (!simulation_object_is_client_copy(object_index) && g_current_game_options->state == 1)
+			if (!simulation_object_is_client_copy(object_index) && g_game_globals->game_type == 1)
 			{
 				object_request_deletion(object_index);
 			}
@@ -3794,7 +3794,7 @@ void unit_update_light_toggle(long unit_index)
 	s_unit_record *unit = UNIT_GET(unit_index);
 	long player_index = unit->controlling_player;
 
-	if (player_index == NONE || g_current_game_options->state != 1)
+	if (player_index == NONE || g_game_globals->game_type != 1)
 	{
 		return;
 	}
@@ -3846,7 +3846,7 @@ void unit_update_light_toggle(long unit_index)
 	{
 		if (unit->flashlight_grace_time > 0.0f)
 		{
-			unit->flashlight_grace_time -= g_game_time_globals->rate;
+			unit->flashlight_grace_time -= g_game_time_globals->seconds_per_tick;
 			if (0.0f >= unit->flashlight_grace_time)
 			{
 				unit->flashlight_grace_time = 0.0f;
@@ -4405,7 +4405,7 @@ void unit_get_wander_direction(long unit_index, vector3f *direction)
 	}
 	real turn_rate = unit->wander_turn_rate + turn;
 	unit->wander_turn_rate = turn_rate;
-	unit->wander_angle += g_game_time_globals->rate * turn_rate;
+	unit->wander_angle += g_game_time_globals->seconds_per_tick * turn_rate;
 	if (-3.1415927f > unit->wander_angle)
 	{
 		unit->wander_angle += 6.2831855f;
@@ -4640,7 +4640,7 @@ void __stdcall unit_remember_attacker(long unit_index, real amount, short type, 
 	}
 	long last = responsible->last_enemy_kill_time;
 	now = g_game_time_globals->game_time;
-	if (last == NONE || (now - last) * g_game_time_globals->rate > 4.0f)
+	if (last == NONE || (now - last) * g_game_time_globals->seconds_per_tick > 4.0f)
 	{
 		responsible->recent_enemy_kill_count = 0;
 	}
@@ -4696,7 +4696,7 @@ void unit_update_ride_acceleration(long unit_index)
 		}
 		limit = acceleration_settings.attach_limit;
 		if (limit > 0.0f && unit->parent_index != NONE && unit->parent_seat_index != NONE &&
-			(g_current_game_options->state != 2 || !game_is_distributed_client()) &&
+			(g_game_globals->game_type != 2 || !game_is_distributed_client()) &&
 			(forward > limit || sideways > limit || vertical > limit))
 		{
 			bit_vector_set(&unit->state_flags, 26, true);
@@ -4730,7 +4730,7 @@ void unit_update_ride_acceleration(long unit_index)
 void unit_cause_area_damage(long unit_index, short type)
 {
 	/* volatile to match the original's code */
-	char mode = *(char volatile *)&g_current_game_options->mode;
+	char mode = *(char volatile *)&g_game_globals->simulation_mode;
 
 	if (mode == 4)
 	{
@@ -4934,7 +4934,7 @@ bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, s
 	{
 		if (!group)
 		{
-			if (occupied || (enemy_aboard && g_current_game_options->state != 2))
+			if (occupied || (enemy_aboard && g_game_globals->game_type != 2))
 			{
 				result = false;
 			}
@@ -5093,7 +5093,7 @@ bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out
 			}
 			unit->object_flags |= 0x1000;
 			unit->team = *(short *)(data + 0x64);
-			if (g_current_game_options->state == 1 && (unit->team == 0 || unit->team == NONE))
+			if (g_game_globals->game_type == 1 && (unit->team == 0 || unit->team == NONE))
 			{
 				unit->team = definition->unit.default_team;
 			}
@@ -5350,7 +5350,7 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long type, short value
 	{
 		side = angle > 0.0f ? 1 : 2;
 	}
-	if (g_current_game_options->state == 2 && value == 2)
+	if (g_game_globals->game_type == 2 && value == 2)
 	{
 		if (type == 7)
 		{
@@ -5518,7 +5518,7 @@ void __stdcall unit_on_death(long unit_index, long hit_node_index, point3f const
 	}
 	unit_drop_holstered_weapons(unit_index);
 	s_unit_record *holder = UNIT_GET(unit_index);
-	if (holder->equipment_index != NONE && g_current_game_options->mode != 4)
+	if (holder->equipment_index != NONE && g_game_globals->simulation_mode != 4)
 	{
 		unit_discard_object(unit_index, holder->equipment_index, 0);
 		holder->equipment_index = NONE;
@@ -6089,12 +6089,12 @@ bool __stdcall unit_update_aim_and_look(long unit_index)
 			object_get_facing_in_world(unit_index, &frame.forward, &frame.up);
 			frame.position = *g_real_math_origin3d;
 			cross3f_staged(&frame.up, &frame.forward, &frame.left);
-			unit_turn_direction_within_limits(&frame, &unit->aim_direction, &unit->aim_goal, g_game_time_globals->rate, &unit->aim_angular_velocity,
+			unit_turn_direction_within_limits(&frame, &unit->aim_direction, &unit->aim_goal, g_game_time_globals->seconds_per_tick, &unit->aim_angular_velocity,
 				(real const *)(state + 4), aim_maximum_speed, aim_maximum_acceleration);
 		}
 		else
 		{
-			vector3f_turn_with_acceleration(&unit->aim_direction, &unit->aim_goal, g_game_time_globals->rate, &unit->aim_angular_velocity, aim_maximum_speed, aim_maximum_acceleration);
+			vector3f_turn_with_acceleration(&unit->aim_direction, &unit->aim_goal, g_game_time_globals->seconds_per_tick, &unit->aim_angular_velocity, aim_maximum_speed, aim_maximum_acceleration);
 		}
 		/* Both fractions use the unscaled speed limit and are stored from 0 to 255. */
 		real aim_speed_fraction;
@@ -6109,7 +6109,7 @@ bool __stdcall unit_update_aim_and_look(long unit_index)
 			vector3f new_flat;
 			vector3f old_flat;
 
-			aim_speed_fraction = vector3f_angle_between(&unit->aim_direction, &old_aim) / (g_game_time_globals->rate * definition->unit.aiming_velocity_maximum);
+			aim_speed_fraction = vector3f_angle_between(&unit->aim_direction, &old_aim) / (g_game_time_globals->seconds_per_tick * definition->unit.aiming_velocity_maximum);
 			if (0.0f > aim_speed_fraction)
 			{
 				aim_speed_fraction = 0.0f;
@@ -6124,7 +6124,7 @@ bool __stdcall unit_update_aim_and_look(long unit_index)
 			new_flat.k = 0.0f;
 			vector3f_normalize_or_default(&old_flat, g_real_math_up3d);
 			vector3f_normalize_or_default(&new_flat, g_real_math_up3d);
-			horizontal_aim_speed_fraction = vector3f_angle_between(&old_flat, &new_flat) / (g_game_time_globals->rate * definition->unit.aiming_velocity_maximum);
+			horizontal_aim_speed_fraction = vector3f_angle_between(&old_flat, &new_flat) / (g_game_time_globals->seconds_per_tick * definition->unit.aiming_velocity_maximum);
 			if (0.0f > horizontal_aim_speed_fraction)
 			{
 				horizontal_aim_speed_fraction = 0.0f;
@@ -6154,12 +6154,12 @@ bool __stdcall unit_update_aim_and_look(long unit_index)
 			cross3f_staged(&frame.up, &frame.forward, &frame.left);
 			cross3f_staged(&frame.forward, &frame.left, &frame.up);
 			frame.position = *g_real_math_origin3d;
-			unit_turn_direction_within_limits(&frame, (vector3f *)&unit->look_direction, &unit->look_goal, g_game_time_globals->rate, &unit->look_angular_velocity,
+			unit_turn_direction_within_limits(&frame, (vector3f *)&unit->look_direction, &unit->look_goal, g_game_time_globals->seconds_per_tick, &unit->look_angular_velocity,
 				(real const *)(state + 0x14), look_maximum_speed, look_maximum_acceleration);
 		}
 		else
 		{
-			vector3f_turn_with_acceleration((vector3f *)&unit->look_direction, &unit->look_goal, g_game_time_globals->rate, &unit->look_angular_velocity, look_maximum_speed, look_maximum_acceleration);
+			vector3f_turn_with_acceleration((vector3f *)&unit->look_direction, &unit->look_goal, g_game_time_globals->seconds_per_tick, &unit->look_angular_velocity, look_maximum_speed, look_maximum_acceleration);
 		}
 		if (!(0.0001f > (real)fabs(old_aim.i - unit->aim_direction.i) && 0.0001f > (real)fabs(old_aim.j - unit->aim_direction.j) &&
 			0.0001f > (real)fabs(old_aim.k - unit->aim_direction.k) &&
@@ -6454,7 +6454,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 	if (report->flags & 0x80)
 	{
 		unit->state_flags |= 0x8000000;
-		if (g_current_game_options->state == 1 && g_campaign_modifiers_active[1])
+		if (g_game_globals->game_type == 1 && g_campaign_modifiers_active[1])
 		{
 			s_tag_header_globals *globals = g_globals_tag;
 			byte *grenade = globals->grenade_types_present ? globals->grenade_types + 0x2c : 0;
@@ -6572,7 +6572,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 			ai_on_unit_damaged(unit_index, attacker_index, type, total, (long)&report->direction, false);
 		}
 	}
-	if (g_current_game_options->mode != 4 && unit->actor_index != NONE && report->flags & 4)
+	if (g_game_globals->simulation_mode != 4 && unit->actor_index != NONE && report->flags & 4)
 	{
 		if (*(real *)(definition + 0x58) > report->distance)
 		{
@@ -6582,7 +6582,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 			ai_on_unit_damage_impulse(unit_index, shake, &report->direction);
 		}
 	}
-	if (unit->controlling_player != NONE && *(real *)(definition + 0x34) > 0.0f && g_current_game_options->state == 2)
+	if (unit->controlling_player != NONE && *(real *)(definition + 0x34) > 0.0f && g_game_globals->game_type == 2)
 	{
 		byte *globals = g_globals_tag->player_information;
 		real add = *(real *)(definition + 0x34) * report->scale;
@@ -6821,7 +6821,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 			real full = definition->unit.boost.boost_peak_time + definition->unit.boost.boost_rise_power;
 			if (boosting)
 			{
-				unit->boost_cycle_time += g_game_time_globals->rate;
+				unit->boost_cycle_time += g_game_time_globals->seconds_per_tick;
 				if (full > unit->boost_cycle_time)
 				{
 					return true;
@@ -6854,7 +6854,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 			unit->boost_cooldown_time = cooldown;
 			return true;
 		}
-		unit->boost_cycle_time -= g_game_time_globals->rate;
+		unit->boost_cycle_time -= g_game_time_globals->seconds_per_tick;
 		if (0.0f >= unit->boost_cycle_time)
 		{
 			unit->boost_cycle_time = 0.0f;
@@ -6878,13 +6878,13 @@ struct s_unit_melee_collision
 	byte unknown26[2];
 	vector3f normal;
 	real distance;
-	long instance_index;
+	long fog_plane_index;
 	long level_instance_slot;
 	long object_index;
 	byte unknown44[0x4c - 0x44];
 	long bsp_surface_reference[3];
 	byte bsp_surface_flags[2];
-	short bsp_surface_index;
+	short bsp_material_index;
 };
 
 /* The melee data of a weapon tag, at +0x1b0: the size of the box that a strike covers and, for each of four

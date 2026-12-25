@@ -9,7 +9,7 @@
 #include "actor_behavior_share_sightings.h"
 #include "ai_clumps.h"
 #include "x87_round.h"
-#include "actor_behavior_x87.h"
+#include "actor_behavior_command_script.h"
 
 struct s_slot_25
 {

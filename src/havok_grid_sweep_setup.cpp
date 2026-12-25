@@ -26,15 +26,14 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual long count() { return 0; }
+	virtual long shape_kind() { return 0; }
 };
 
-// The direction field supplies the box half extents along the three grid axes.
 struct s_havok_grid_sweep_input
 {
 	__m128 start;
 	__m128 end;
-	__m128 direction;
+	__m128 half_extents;
 	char unknown30[0x34 - 0x30];
 	c_havok_swept_shape_type **swept_body;
 	s_havok_sweep_grid_holder **holder;
@@ -46,13 +45,12 @@ struct s_havok_grid_sweep_segment
 	__m128 end;
 };
 
-// The traversal uses direction for splits along one or two axes. For three-axis splits,
-// length starts at three times the sum of the unscaled half extents.
+// Three-axis splits start with three times the sum of the unscaled half extents.
 struct s_havok_grid_sweep_state
 {
 	__m128 offset;
-	__m128 direction;
-	float length;
+	__m128 half_extents;
+	float diagonal_reach;
 	long depth;
 	float scale;
 	long key_base;
@@ -84,7 +82,7 @@ public:
 	char unknown0[0x10];
 	s_havok_sweep_grid const *grid;
 	float inverse_cell_size;
-	long count;
+	long swept_shape_type;
 	float fraction;
 	float last_fraction;
 	long collector;
@@ -103,7 +101,7 @@ void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input co
 	grid = (*input_->holder)->grid;
 	collector = hit_collector;
 	start_collector = initial_contact_collector;
-	count = (*input_->swept_body)->count();
+	swept_shape_type = (*input_->swept_body)->shape_kind();
 	fraction = 1.0f;
 	last_fraction = 1.0f;
 	s_havok_grid_sweep_state walk;
@@ -111,9 +109,9 @@ void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input co
 	inverse_cell_size = 1.0f / grid->origin.m128_f32[3];
 	float const scale = grid->origin.m128_f32[3] * 1.52587890625e-05f;
 	walk.scale = scale;
-	walk.direction = _mm_mul_ps(havok_grid_setup_broadcast_scale(scale), input_->direction);
+	walk.half_extents = _mm_mul_ps(havok_grid_setup_broadcast_scale(scale), input_->half_extents);
 	char const *const &cells = grid->cells;
-	walk.length = havok_grid_sum_half_extents(input_->direction) * 3.0f;
+	walk.diagonal_reach = havok_grid_sum_half_extents(input_->half_extents) * 3.0f;
 	s_havok_grid_sweep_segment segment;
 	__m128 const origin = grid->origin;
 	segment.start = _mm_sub_ps(input_->start, origin);

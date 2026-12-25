@@ -19,8 +19,8 @@ void c_havok_body_motion_view::havok_body_get_description(s_havok_body_motion_de
 	description->angular_velocity = motion->angular_velocity;
 	description->dynamics_kind = motion->slot_6();
 	motion->slot_9(description->local_inertia_matrix);
-	float mass = motion->center_and_inverse_mass.m128_f32[3];
-	description->inertial_mass = mass == 0.0f ? 0.0f : 1.0f / mass;
+	float inverse_mass = motion->center_and_inverse_mass.m128_f32[3];
+	description->inertial_mass = inverse_mass == 0.0f ? 0.0f : 1.0f / inverse_mass;
 	description->local_center_of_mass = motion->center_and_inverse_mass;
 	description->friction = friction;
 	description->linear_damping = motion->linear_damping;

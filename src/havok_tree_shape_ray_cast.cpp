@@ -4,8 +4,8 @@
 #include <xmmintrin.h>
 
 struct s_havok_shape_ray;
-struct s_havok_ray_context;
-class c_collision_instance_query;
+struct s_havok_ray_body;
+class c_query_callback;
 
 // The cast returns the hit flag by value in a separate object to match the original's code.
 struct s_havok_tree_cast_answer
@@ -26,23 +26,23 @@ struct c_havok_tree_ray_cast
 
 	c_havok_tree_ray_cast();
 	s_havok_tree_cast_answer havok_tree_cast_ray(void const *shape, void const *tree, void const *ray, void *output);
-	void havok_tree_collect_ray_hits(void const *shape, void const *tree, s_havok_shape_ray const *ray, s_havok_ray_context *output, c_collision_instance_query *callback);
+	void havok_tree_collect_ray_hits(void const *shape, void const *tree, s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback);
 };
 
 // The child collection at offset 0xc resolves keys from the tree at offset 0x10.
-struct c_shape_library_base_a
+struct c_havok_tree_shape
 {
 	char unknown0[0xc];
 	void const *shape;
 	void const *tree;
 
 	s_havok_tree_cast_answer havok_tree_shape_cast_ray(void const *ray, void *output);
-	void havok_tree_shape_collect_hits(s_havok_shape_ray const *ray, s_havok_ray_context *output, c_collision_instance_query *callback);
+	void havok_tree_shape_collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback);
 };
 
 // The return value tells whether the ray hit a child. The output holds the closest hit and its key.
 // @retail 0x2df6e0
-s_havok_tree_cast_answer c_shape_library_base_a::havok_tree_shape_cast_ray(void const *ray, void *output)
+s_havok_tree_cast_answer c_havok_tree_shape::havok_tree_shape_cast_ray(void const *ray, void *output)
 {
 	c_havok_tree_ray_cast cast;
 	return cast.havok_tree_cast_ray(shape, tree, ray, output);
@@ -50,8 +50,8 @@ s_havok_tree_cast_answer c_shape_library_base_a::havok_tree_shape_cast_ray(void 
 
 // The callback receives hits as the cast visits leaves and can shorten the remaining search.
 // @retail 0x2df720
-void c_shape_library_base_a::havok_tree_shape_collect_hits(s_havok_shape_ray const *ray, s_havok_ray_context *output, c_collision_instance_query *callback)
+void c_havok_tree_shape::havok_tree_shape_collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback)
 {
 	c_havok_tree_ray_cast cast;
-	cast.havok_tree_collect_ray_hits(shape, tree, ray, output, callback);
+	cast.havok_tree_collect_ray_hits(shape, tree, ray, body, callback);
 }

@@ -19,7 +19,7 @@ s_havok_child_wrapper_descriptor g_havok_child_wrapper_type = {
 
 // Gives the type descriptor of the wrapper.
 // @retail 0x2fbfe0
-void *c_havok_child_shape_wrapper::v3()
+void *c_havok_child_shape_wrapper::get_type_descriptor()
 {
     return &g_havok_child_wrapper_type;
 }

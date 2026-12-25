@@ -316,7 +316,7 @@ bool c_session_state_in_game::update()
 			}
 			if (game_loop_running())
 			{
-				s_game_options_view *options = g_current_game_options;
+				s_game_globals *options = g_game_globals;
 				if (options->id_a == id_a && options->id_b == id_b)
 				{
 					long x = NONE;
@@ -324,7 +324,7 @@ bool c_session_state_in_game::update()
 					byte *z;
 					if (a->get_map_selection(&x, &y, &z))
 					{
-						if (options->position_a != x || options->position_b != y)
+						if (options->campaign_id != x || options->map_id != y)
 						{
 							session_state_launch_game(a);
 						}
@@ -364,7 +364,7 @@ void c_session_state_in_game::enter(long a, long b, long c)
 // @retail 0x6ebe0
 void c_session_state_in_game::leave(long a)
 {
-	s_game_options_view *options = g_current_game_options;
+	s_game_globals *options = g_game_globals;
 	if (options && options->is_running && options->id_a == id_a && options->id_b == id_b)
 	{
 		simulation_halt();
@@ -434,7 +434,7 @@ void c_session_state_in_match::enter(long a, long b, long c)
 	id_b = NONE;
 	if (network_session_start_game(s, true))
 	{
-		s_game_options_view *options = g_current_game_options;
+		s_game_globals *options = g_game_globals;
 		id_a = options->id_a;
 		id_b = options->id_b;
 	}
@@ -448,7 +448,7 @@ void c_session_state_in_match::enter(long a, long b, long c)
 // @retail 0x72b00
 void c_session_state_in_match::leave(long a)
 {
-	s_game_options_view *options = g_current_game_options;
+	s_game_globals *options = g_game_globals;
 	if (options && options->is_running && options->id_a == id_a && options->id_b == id_b)
 	{
 		simulation_halt();
@@ -1431,7 +1431,7 @@ void matchmaking_leave_match_session(c_session_state_matchmaking *state)
 }
 #pragma inline_depth(255)
 
-struct s_entry_c;
+struct s_multiplayer_level_entry;
 struct s_game_variant_type_view;
 struct s_session_game_variant;
 struct s_network_session_membership;
@@ -1457,7 +1457,7 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 			{
 				long map_id;
 				byte settings[0x130];
-				s_entry_c *map = NULL;
+				s_multiplayer_level_entry *map = NULL;
 				if (!matchmaking_hopper_choose_map(*(long *)((byte *)state + 0x18), &map_id, settings))
 				{
 					state->mode = 13;

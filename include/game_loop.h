@@ -9,7 +9,7 @@
 #include "object_queries.h"
 #include "layout_checks.h"
 
-/* The kind of game that runs (g_current_game_options->state). The main menu is a game too. */
+/* The kind of game that runs (g_game_globals->game_type). The main menu is a game too. */
 enum e_game_loop_state
 {
 	_game_state_campaign = 1,
@@ -18,13 +18,13 @@ enum e_game_loop_state
 };
 
 /* The difficulty in a campaign, from 0 for easy to 3 for legendary; 0 in other games. */
-__forceinline short game_options_difficulty(s_game_options_view const *options)
+__forceinline short game_options_difficulty(s_game_globals const *options)
 {
-	return options->state == _game_state_campaign ? options->difficulty : 0;
+	return options->game_type == _game_state_campaign ? options->difficulty : 0;
 }
 
 /* What scripts ask the game to keep active besides the surroundings of the players
-   (g_current_game_options->focus_type): the clusters seen from an object or from a chosen cluster. */
+   (g_game_globals->focus_type): the clusters seen from an object or from a chosen cluster. */
 enum e_game_focus
 {
 	_game_focus_none = 0,
@@ -69,12 +69,12 @@ CHECK_SIZE(s_game_cluster_bsp, 0xa0);
 struct s_game_players_view
 {
 	byte unknown00[4];
-	bool revert_requested;
-	bool revert_requested_flag134;
+	bool all_players_dead;
+	bool any_player_dead;
 	byte unknown06[0xc - 0x6];
 	long local_player_indices[4];
 };
-CHECK_OFFSET(s_game_players_view, revert_requested, 0x4);
+CHECK_OFFSET(s_game_players_view, all_players_dead, 0x4);
 CHECK_OFFSET(s_game_players_view, local_player_indices, 0xc);
 CHECK_SIZE(s_game_players_view, 0x1c);
 
@@ -154,7 +154,7 @@ void __fastcall game_loop_run_ticks(long tick_count, real *elapsed_seconds);
 void __fastcall game_loop_tick(void);
 
 /* Whether this is a cooperative campaign. */
-bool __fastcall game_has_two_players();
+bool __fastcall game_is_cooperative();
 
 /* Whether the game runs over the network (modes 2 to 5). */
 bool __fastcall game_mode_uses_network();

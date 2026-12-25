@@ -29,11 +29,11 @@ struct c_sphere_set_shape : c_model_shape
 	c_sphere_set_shape() {}
 	c_sphere_set_shape(void *owner) : c_model_shape(owner) {}
 
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 	virtual long shape_kind() const { return 9; }
 	virtual void get_bounds(s_havok_multisphere_transform const *transform, float tolerance, s_havok_multisphere_bounds *out) const;
 	virtual float reach(__m128 const &direction) const;
-	virtual s_havok_sphere_set_hit find_point(void const *query, __m128 *out) const;
+	virtual s_havok_sphere_set_hit cast_ray(void const *query, __m128 *out) const;
 	virtual void collect_hit(void const *query, s_havok_multisphere_ray_body const *body, c_havok_multisphere_hit_collector *collector) const;
 	virtual s_havok_shape_vertex_layout get_descriptor() const;
 	virtual long *get_vertex_storage(long index);

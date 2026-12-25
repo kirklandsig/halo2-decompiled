@@ -273,7 +273,7 @@ finished:
 
 PRIVATE __forceinline bool camera_spectator_is_multiplayer(void)
 {
-	return g_current_game_options->state == 2;
+	return g_game_globals->game_type == 2;
 }
 
 PRIVATE __forceinline s_player *camera_spectator_get_player(long player_index)
@@ -501,7 +501,7 @@ struct s_game_options_flags_view
 	byte teams_enabled : 1;
 };
 
-PRIVATE inline bool camera_spectator_is_team_game(s_game_options_view *options)
+PRIVATE inline bool camera_spectator_is_team_game(s_game_globals *options)
 {
 	bool result = false;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
@@ -514,11 +514,11 @@ PRIVATE inline bool camera_spectator_is_team_game(s_game_options_view *options)
 // @retail 0x23dda0
 void camera_spectator_advance_target(s_observer_state *observer)
 {
-	s_game_options_view *options = g_current_game_options;
+	s_game_globals *options = g_game_globals;
 	long unit_index = NONE;
 	bool same_team;
 
-	if (options->state == 2)
+	if (options->game_type == 2)
 	{
 		same_team = camera_spectator_is_team_game(options);
 	}
@@ -538,7 +538,7 @@ void camera_spectator_advance_target(s_observer_state *observer)
 		observer->target_unit_index = unit_index;
 		observer->fall_ticks = false;
 	}
-	if (options->state == 2)
+	if (options->game_type == 2)
 		delay = 15.f;
 	observer->delay = delay;
 }

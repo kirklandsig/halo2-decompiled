@@ -12,7 +12,7 @@ struct s_firing_position_candidate_view
 	byte location[0xc];
 	point3f point;
 	byte unknown18[0x30 - 0x18];
-	real distance_squared;
+	real target_distance_squared;
 	byte unknown34[0x78 - 0x34];
 };
 
@@ -70,7 +70,7 @@ struct s_firing_position_request
 	bool restricts_default_areas;
 	byte unknown69d[0x6a0 - 0x69d];
 	/* path_collect_area_flight_points adds up to 30 flight points from the search areas to this list. */
-	byte history[0xb6];
+	byte flight_point_cache[0xb6];
 	byte unknown756[0x758 - 0x756];
 };
 

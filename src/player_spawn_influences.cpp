@@ -368,7 +368,7 @@ struct s_spawn_zone_list
 	s_spawn_zone *zones;
 };
 
-/* the two functions of a game type (c_engine_peer) that spawning calls, at their places in its function
+/* the two functions of a game type (c_game_engine_interface) that spawning calls, at their places in its function
    table: collect adds the game type's own influences, accepts tells whether a zone counts for the player */
 class c_game_engine_spawn_rules
 {
@@ -410,7 +410,7 @@ void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *l
 			s_spawn_zone *zone = &block->zones[i];
 			bool teams = game_engine_get() != NULL;
 			if (teams)
-				teams = TEST_FIELD_BIT(g_current_game_options->variant_flags.bit0);
+				teams = TEST_FIELD_BIT(g_game_globals->variant_flags.bit0);
 			if (teams && player->team != NONE)
 			{
 				bool accepted = false;
@@ -499,7 +499,7 @@ struct s_spawn_engine_globals_view
 static inline bool spawn_is_opposing_team(short team, short other_team)
 {
 	bool result = false;
-	c_engine_peer *engine = game_engine_get();
+	c_game_engine_interface *engine = game_engine_get();
 
 	if (engine)
 	{

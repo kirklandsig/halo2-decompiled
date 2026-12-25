@@ -266,7 +266,7 @@ void item_update_spin(long item_index)
 	/* Both branches store the flag before the rotation data to match the original's code. */
 	if (length > 0.001f && !(item->object.physics_state_flags & 1))
 	{
-		real angle = length * g_game_time_globals->rate;
+		real angle = length * g_game_time_globals->seconds_per_tick;
 
 		item->item.is_spinning = true;
 		vector3f *spin_axis = &item->item.spin.axis;
@@ -420,7 +420,7 @@ void item_update_scale(long item_index)
 	if (!TEST_FIELD_BIT(item->item.is_carried))
 	{
 		s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
-		real value = g_current_game_options->state == 2 ? definition->scale_multiplayer : definition->scale;
+		real value = g_game_globals->game_type == 2 ? definition->scale_multiplayer : definition->scale;
 
 		if (value > 0.0f)
 			scale = value < 0.5f ? 0.5f : (value > 3.0f ? 3.0f : value);
@@ -663,7 +663,7 @@ void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_e
 	if (TEST_FIELD_BIT(item->item.does_not_accelerate) || item->object.parent_index != NONE || (item->item.flag_byte & 1))
 		return;
 
-	if (trigger_effect && g_current_game_options->state != 2)
+	if (trigger_effect && g_game_globals->game_type != 2)
 	{
 		s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
 		if (TEST_FIELD_BIT(definition->detonates_on_impulse))
@@ -865,7 +865,7 @@ void item_set_owner_unit(long object_index, long owner_index)
     else
     {
         long old_owner = item->item.unit_index;
-        if (g_current_game_options->state == 1)
+        if (g_game_globals->game_type == 1)
         {
             // Campaign drops get at least 30 seconds before cleanup. A player's weapon with
             // ammunition stays off the list if item flag 8 is clear.
@@ -1274,7 +1274,7 @@ bool __stdcall item_advance_tick(long object_index)
                             vector3f velocity;
 
                             word_flags_set(&item->item.flags, 5, false);
-                            vector3f_scale(g_real_math_down3d, g_game_time_globals->rate * g_physics_globals->gravity, &velocity);
+                            vector3f_scale(g_real_math_down3d, g_game_time_globals->seconds_per_tick * g_physics_globals->gravity, &velocity);
                             item_apply_impulse(&velocity, object_index, false);
                         }
                         result = true;
@@ -1294,7 +1294,7 @@ bool __stdcall item_advance_tick(long object_index)
                     {
                         vector3f velocity;
 
-                        vector3f_scale(g_real_math_down3d, g_game_time_globals->rate * g_physics_globals->gravity, &velocity);
+                        vector3f_scale(g_real_math_down3d, g_game_time_globals->seconds_per_tick * g_physics_globals->gravity, &velocity);
                         word_flags_set(&item->item.flags, 6, false);
                         item_apply_impulse(&velocity, object_index, false);
                     }
@@ -1317,7 +1317,7 @@ bool __stdcall item_advance_tick(long object_index)
         {
             --item->item.detonation_ticks;
             // When the timer reaches zero, clients leave the blast, damage and deletion to the host.
-            if (g_current_game_options->mode != 4 && item->item.detonation_ticks == 0)
+            if (g_game_globals->simulation_mode != 4 && item->item.detonation_ticks == 0)
             {
                 s_damage_owner owner;
                 object_get_owner(object_index, &owner);

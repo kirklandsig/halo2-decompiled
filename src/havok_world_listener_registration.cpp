@@ -14,7 +14,7 @@ public:
 	char m_bool;
 };
 
-ELEMENTS_2D91D0(s_havok_world_pointer_list, void *);
+HAVOK_GROWABLE_ARRAY(s_havok_world_pointer_list, void *);
 
 class c_havok_constraint_owner_island
 {
@@ -41,7 +41,7 @@ struct s_havok_removable_constraint
 	s_havok_constrained_body *second_body;
 };
 
-class c_havok_component_removal_view
+class c_havok_world_constraint_removal_view
 {
 public:
 	char unknown0[0xfc];
@@ -56,7 +56,7 @@ public:
 // run before the owning island removes it. The second body's island owns the constraint when
 // the first body belongs to the fixed island (index -1).
 // @retail 0x30ca30
-hkBool c_havok_component_removal_view::havok_world_remove_constraint(void *constraint)
+hkBool c_havok_world_constraint_removal_view::havok_world_remove_constraint(void *constraint)
 {
 	hkBool result;
 	s_havok_removable_constraint *entry = (s_havok_removable_constraint *)constraint;
@@ -80,7 +80,7 @@ hkBool c_havok_component_removal_view::havok_world_remove_constraint(void *const
 
 class c_havok_island_listener;
 
-ELEMENTS_2D91D0(s_havok_world_callback_array, c_havok_island_listener *);
+HAVOK_GROWABLE_ARRAY(s_havok_world_callback_array, c_havok_island_listener *);
 
 // The world receives the registration option as a single byte passed by value.
 struct s_havok_world_option

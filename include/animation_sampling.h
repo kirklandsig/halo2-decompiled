@@ -16,7 +16,7 @@ struct s_animation_samplers
 
 struct s_animation;
 struct s_graph_inheritance;
-struct s_animation_data;
+struct s_uncompressed_codec_header;
 struct real_quaternion_transform;
 
 /* animation_sample_clip_nodes fills these, and the samplers and the codecs' decoders read them */
@@ -39,7 +39,7 @@ struct s_animation_sampling_settings
 	s_animation *animation;
 	s_graph_inheritance *inheritance;
 	dword const *destination_node_mask; /* the nodes to write, NULL for all */
-	s_animation_data *codec_data;
+	s_uncompressed_codec_header *codec_data;
 	s_animation_samplers decompressors;
 	/* one bit per node of the animation: whether the data holds that part of its transform */
 	byte *rotation_bit_flags;

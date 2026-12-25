@@ -155,7 +155,7 @@ void new_hud_update_warning_sounds(long user_index, s_hud_player_status const *s
 				status_flags &= ~0x200;
 		}
 		flags = status_flags;
-		if (g_current_game_options->state == 2 && status->shield_vitality >= 1.0f)
+		if (g_game_globals->game_type == 2 && status->shield_vitality >= 1.0f)
 			flags &= ~2;
 	}
 	new_hud_apply_sound_flags(user_index, flags, &g_hud_tag_settings->sounds,
@@ -221,7 +221,7 @@ void new_hud_status_set_target_flags(long object_index, s_hud_player_status *sta
 			}
 		}
 		if (((status->primary_weapon_layout_index != NONE && status->primary_weapon.is_charged) || (status->secondary_weapon_layout_index != NONE && status->secondary_weapon.is_charged)) &&
-			weapon_charged_shot_can_track((s_entry_pair *)pair) && pair->value >= 1.0f)
+			weapon_charged_shot_can_track((s_weapon_target_reference *)pair) && pair->value >= 1.0f)
 			status->target_flags |= 8;
 	}
 }
@@ -240,7 +240,7 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 		{
 		case 0: value = 0.0f; break;
 		case 1: value = 1.0f; break;
-		case 2: value = g_game_time_globals->game_time * g_game_time_globals->rate; break;
+		case 2: value = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick; break;
 		case 3: value = new_hud_get_opacity(user_index); break;
 		case 16: value = status->shield_vitality; break;
 		case 17: value = status->body_vitality; break;
@@ -248,7 +248,7 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 		case 19: value = status->selected_grenade_count == 0 ? 1.0f : 0.0f; break;
 		case 20: value = status->grenade_count_0; break;
 		case 21: value = status->grenade_count_1; break;
-		case 22: value = status->shield_vitality < 0.2f ? g_game_time_globals->game_time * g_game_time_globals->rate : 0.0f; break;
+		case 22: value = status->shield_vitality < 0.2f ? g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f; break;
 		case 24: value = 1.0f - status->camouflage_spent_fraction; break;
 		case 32: value = 0.0f; break;
 		case 33: value = 0.0f; break;
@@ -259,7 +259,7 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 		case 52: value = item ? item->barrel_cycle_fraction : 0.0f; break;
 		case 53: value = item && item->is_overheated ? 1.0f : 0.0f; break;
 		case 54: value = item && item->magazine_capacity ? (real)item->loaded_round_count / item->magazine_capacity : 0.0f; break;
-		case 55: value = (item ? item->is_overheated : false) ? g_game_time_globals->game_time * g_game_time_globals->rate : 0.0f; break;
+		case 55: value = (item ? item->is_overheated : false) ? g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f; break;
 		case 56: value = item ? 1.0f - item->battery_used_fraction : 0.0f; break;
 		case 57: value = item ? item->target_fraction : 0.0f; break;
 		case 64: value = status->score_fraction; break;
@@ -327,7 +327,7 @@ void new_hud_build_condition_masks(byte const *status_data, long user_index, lon
 	SET_CONDITION(third, 0x100, item ? item->can_lock_on : false);
 	SET_CONDITION(third, 0x200, item ? item->is_locking_on : false);
 	SET_CONDITION(third, 0x400, item ? item->has_target_lock : false);
-	bool multiplayer = g_current_game_options->state == 2;
+	bool multiplayer = g_game_globals->game_type == 2;
 	word fourth = status->game_mode == 0 ? 1 : 0;
 	SET_CONDITION(fourth, 2, status->game_mode == 1);
 	SET_CONDITION(fourth, 4, multiplayer && !status->teams);
@@ -515,7 +515,7 @@ real new_hud_icon_pulse_fraction(s_interface_pulse const *pulse, bool for_row_sc
 	if (!pulse->ticks)
 		fraction = 1.0f;
 	else
-		fraction = (real)pulse->ticks * g_game_time_globals->rate * 1.5151515007019043f;
+		fraction = (real)pulse->ticks * g_game_time_globals->seconds_per_tick * 1.5151515007019043f;
 	if (for_row_scale)
 		return PIN(fraction * 2.0, 0.0f, 1.0f);
 	return PIN((fraction - 0.5f) * 2.0, 0.0f, 1.0f);
@@ -561,7 +561,7 @@ void new_hud_warning_icons_update(long user_index)
 			else if (ticks[0])
 			{
 				ticks[0] += 2;
-				if ((real)ticks[0] * g_game_time_globals->rate > 0.66f)
+				if ((real)ticks[0] * g_game_time_globals->seconds_per_tick > 0.66f)
 					ticks[0] = 0;
 			}
 		}
@@ -1157,12 +1157,12 @@ void __stdcall new_hud_update_local_player(long user_index)
             if (user_state->shield_fade_time < 0.0f || user_state->shield_fade_time > 1.0f)
                 user_state->shield_update_time = g_game_time_globals->game_time;
             long last_update_time = user_state->shield_update_time;
-            if (0.5f > (g_game_time_globals->game_time - last_update_time) * g_game_time_globals->rate)
+            if (0.5f > (g_game_time_globals->game_time - last_update_time) * g_game_time_globals->seconds_per_tick)
                 user_state->shield_fade_time = 0.0f;
             else
             {
                 user_state->shown_shield = unit->shield_vitality;
-                user_state->shield_fade_time += (g_game_time_globals->game_time - last_update_time) * g_game_time_globals->rate;
+                user_state->shield_fade_time += (g_game_time_globals->game_time - last_update_time) * g_game_time_globals->seconds_per_tick;
                 user_state->shield_update_time = g_game_time_globals->game_time;
             }
         }
@@ -1177,7 +1177,7 @@ void __stdcall new_hud_update_local_player(long user_index)
             {
                 user_state->shown_shield = unit->shield_vitality;
                 if (user_state->shield_fade_time > 0.0f)
-                    user_state->shield_fade_time += (g_game_time_globals->game_time - user_state->shield_update_time) * g_game_time_globals->rate;
+                    user_state->shield_fade_time += (g_game_time_globals->game_time - user_state->shield_update_time) * g_game_time_globals->seconds_per_tick;
             }
             user_state->shield_update_time = g_game_time_globals->game_time;
         }

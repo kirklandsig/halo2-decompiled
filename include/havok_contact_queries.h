@@ -36,9 +36,9 @@ struct s_query_batch_result
 };
 
 /* Finds the nearest ground contact for each vehicle sphere. The upward component of the contact normal
-   must exceed the slope threshold in scale. */
+   must exceed the slope threshold in minimum_normal_z. */
 void __stdcall havok_component_query_ground_contacts(
-	long component_index, real scale, s_query_batch_result *results, long count);
+	long component_index, real minimum_normal_z, s_query_batch_result *results, long count);
 
 /* Tests every pair of bodies and keeps the smallest signed separation. The contact point lies on body B,
    so moving along the normal by that separation gives the point on A. */

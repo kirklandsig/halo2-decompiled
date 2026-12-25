@@ -12,7 +12,7 @@ public:
 	void havok_island_add_entity(s_havok_indexed_island_body *member);
 };
 
-ELEMENTS_2D91D0(s_havok_active_island_array, c_havok_simulation_island *);
+HAVOK_GROWABLE_ARRAY(s_havok_active_island_array, c_havok_simulation_island *);
 
 class c_havok_entity_inserter;
 
@@ -30,7 +30,7 @@ public:
 	char unknown0[8];
 	s_havok_active_island_array groups;
 	char unknown14[0x2c - 0x14];
-	c_havok_island_membership *fixed_group;
+	c_havok_island_membership *fixed_island;
 	char unknown30[0x23c - 0x30];
 	bool group_per_member;
 
@@ -44,7 +44,7 @@ void c_havok_entity_inserter::havok_world_assign_entity_island(s_havok_world_ent
 	member->owner = this;
 	if (member->fixed)
 	{
-		fixed_group->havok_island_add_entity((s_havok_indexed_island_body *)member);
+		fixed_island->havok_island_add_entity((s_havok_indexed_island_body *)member);
 		return;
 	}
 	if (group_per_member)

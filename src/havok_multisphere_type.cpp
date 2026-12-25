@@ -24,7 +24,7 @@ s_havok_multisphere_type g_havok_multisphere_type = {
 
 // All sphere sets share this descriptor.
 // @retail 0x2fc540
-void *c_sphere_set_shape::v3()
+void *c_sphere_set_shape::get_type_descriptor()
 {
     return &g_havok_multisphere_type;
 }

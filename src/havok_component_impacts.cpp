@@ -60,10 +60,10 @@ long havok_component_impact_find(s_havok_component *component, s_havok_impact_co
 }
 
 // Returns whether both lists have room. A specified rigid body must have flag 1. NONE skips that test.
-// A full component list drops its last entry with priority above strength. If only the global pool
+// A full component list drops its last entry with priority above maximum_camera_distance_squared. If only the global pool
 // is full, only the last sorted impact can be dropped, under the same condition.
 // @retail 0x1d5500
-bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *component, real strength)
+bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *component, real maximum_camera_distance_squared)
 {
 	// The threshold is squared camera distance. Joint binding and impacts_assign_component_contacts
 	// multiply it by 1.1.
@@ -78,7 +78,7 @@ bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *
 
 			for (i = 0; i < havok_component_impact_count(component); i++)
 			{
-				if (havok_impact_get(havok_impact_list_get(component->impact_list_index)->impact_indices[i])->priority > strength)
+				if (havok_impact_get(havok_impact_list_get(component->impact_list_index)->impact_indices[i])->priority > maximum_camera_distance_squared)
 				{
 					weakest = i;
 				}
@@ -96,7 +96,7 @@ bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *
 		{
 			long impact_index = impacts_last_sorted();
 
-			if (impact_index != NONE && havok_impact_get(impact_index)->priority > strength)
+			if (impact_index != NONE && havok_impact_get(impact_index)->priority > maximum_camera_distance_squared)
 			{
 				impact_delete(impact_index);
 				if (g_impact_lowest_sorted_position > 0)

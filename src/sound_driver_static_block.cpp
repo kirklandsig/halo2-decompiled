@@ -10,8 +10,6 @@
 #include "sound_driver_static_block.h"
 #include "xmemalloc_overrides.h"
 
-/* xmemalloc_overrides.cpp */
-
 // Takes the block, aligned to 16 bytes, from the static memory pool and marks it free.
 // @retail 0x12c040
 void sound_driver_static_block_initialize(void)

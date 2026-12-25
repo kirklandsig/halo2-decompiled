@@ -54,7 +54,7 @@ bool player_teleport_biped(long player_index, long target_index, point3f const *
 #if GAME_BUILD // a campaign on one screen for three or four, whose levels and scripts are made for two
 static bool campaign_takes_more_than_two_players()
 {
-	return g_current_game_options->state == 1 && port_campaign_players() > 2;
+	return g_game_globals->game_type == 1 && port_campaign_players() > 2;
 }
 
 static void players_iterator_begin(s_data_datum_iterator *iterator)

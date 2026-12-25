@@ -405,7 +405,7 @@ s_tail_traits *player_get_saved_loadout(long player_index)
 		alternate = true;
 	long i = 0;
 	byte const *identifier = player->identifier;
-	s_tail_options_player *entry = ((s_tail_options *)g_current_game_options)->players;
+	s_tail_options_player *entry = ((s_tail_options *)g_game_globals)->players;
 	s_tail_traits *result = 0;
 	while (i < 16)
 	{
@@ -582,7 +582,7 @@ bool player_can_auto_pick_up_weapon(long player_index)
 		return true;
 	else
 	{
-		if (g_current_game_options->state != 2)
+		if (g_game_globals->game_type != 2)
 		{
 			long unit_index = player->unit_index;
 			if (unit_find_unused_weapon(unit_index) == NONE && !unit_is_dual_wielding(unit_index))
@@ -759,7 +759,7 @@ void player_leave_game(long player_index)
 		*flags |= 0x400;
 		object_wake_with_parents(unit_index);
 	}
-	if (g_current_game_options->mode == 4)
+	if (g_game_globals->simulation_mode == 4)
 	{
 		struct
 		{
@@ -935,7 +935,7 @@ void players_save_loadouts(s_tail_transfer_options *options)
 {
 	bool alternate = false;
 	for (long i = 0; i < 16; i++)
-		memcpy(options->players[i].traits, ((s_tail_options *)g_current_game_options)->players[i].traits, sizeof(options->players[i].traits));
+		memcpy(options->players[i].traits, ((s_tail_options *)g_game_globals)->players[i].traits, sizeof(options->players[i].traits));
 	s_tail_scenario *scenario = (s_tail_scenario *)g_scenario;
 	if (scenario->entry_count > 0 && scenario->entries[0].representation_index == 1)
 		alternate = true;
@@ -1113,7 +1113,7 @@ bool player_interaction_flip_vehicle(long player_index, s_target_candidate *cand
 	bool result = false;
 	if (candidate->priority == 8 && player_interaction_target_has_type(candidate, 2))
 	{
-		if (g_current_game_options->mode == 4)
+		if (g_game_globals->simulation_mode == 4)
 			simulation_event_request_vehicle_flip(player->unit_index, candidate->object_index);
 		else
 		{
@@ -1139,7 +1139,7 @@ bool player_drop_hand_weapon(long player_index, bool primary)
 		long hand = !primary;
 		if (unit_weapon_in_slot(unit_weapon_view_get(player->unit_index), ((s_player_pickup_unit *)tail_object_get(g_object_headers, player->unit_index))->weapon_slots[hand]) != NONE)
 		{
-			if (g_current_game_options->mode == 4)
+			if (g_game_globals->simulation_mode == 4)
 			{
 				simulation_event_request_weapon_drop(player->unit_index, hand);
 				result = true;
@@ -1187,7 +1187,7 @@ bool player_put_away_hand_weapon(long player_index, bool primary)
 		bool modes[4];
 		if (weapon_index != NONE && unit_get_weapon_pickup_options(player->unit_index, weapon_index, modes) && modes[hand])
 		{
-			if (g_current_game_options->mode == 4)
+			if (g_game_globals->simulation_mode == 4)
 			{
 				simulation_event_request_weapon_put_away(player->unit_index, hand);
 				result = true;
@@ -1253,7 +1253,7 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 	case 3:
 		if (player_interaction_target_has_type(candidate, 0x380))
 		{
-			if (g_current_game_options->mode == 4)
+			if (g_game_globals->simulation_mode == 4)
 				simulation_event_request_device_touch(player->unit_index, candidate->object_index);
 			else
 				device_touched_by_unit(candidate->object_index, player->unit_index);
@@ -1304,7 +1304,7 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 		}
 		break;
 	case 2:
-		if (g_current_game_options->mode != 4)
+		if (g_game_globals->simulation_mode != 4)
 		{
 			s_unit_request request;
 			request.type = 0x15;

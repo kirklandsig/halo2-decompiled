@@ -36,7 +36,7 @@ public:
 class c_havok_transform_filter_view
 {
 public:
-	void havok_transform_agent_update_filter(void const *a, void const *b, void *out);
+	void havok_transform_agent_update_filter(void const *a, void const *b, void *input);
 };
 
 void c_havok_transform_agent::get_penetrations(void const *a, void const *b, void const *input, void *collector)
@@ -64,10 +64,10 @@ void c_havok_transform_agent::cleanup()
 	((c_havok_single_child_owner *)this)->havok_transform_agent_cleanup();
 }
 
-// The symmetry test shares the stream writer's query method, which always returns false through result.
-void c_havok_transform_agent::is_symmetric(bool *result)
+// This agent keeps the original body order and shares the stream writer's false answer.
+void c_havok_transform_agent::is_swapped(bool *result)
 {
-	((c_havok_stream_writer *)this)->c_havok_stream_writer::query(result);
+	((c_havok_stream_writer *)this)->c_havok_stream_writer::seek_supported(result);
 }
 
 void c_havok_transform_agent::update_filter(void const *a, void const *b, void *input)

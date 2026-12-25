@@ -14,11 +14,11 @@ struct s_collision_location
 };
 
 /* The result of a query. type is what was hit: 0 nothing, 1 the level, 2 a fog plane, 3 an instance of the
-   level's geometry, 4 an object. t is the fraction of the line. instance_index is the fog plane that was hit,
+   level's geometry, 4 an object. t is the fraction of the line. fog_plane_index is the fog plane that was hit,
    and geometry_instance_index the instance; the indices of what was not hit are NONE. For an object,
    hit_region_index holds the region and the node as shorts and then the packed key of the BSP.
    bsp_surface_reference holds the leaf, the surface and the plane index, bsp_surface_flags the surface's
-   flags and its breakable surface number, and bsp_surface_index its material. */
+   flags and its breakable surface number, and bsp_material_index its material. */
 struct s_collision_test_result
 {
 	long type;
@@ -29,7 +29,7 @@ struct s_collision_test_result
 	short material_type;
 	byte unknown26[2];
 	plane3f plane;
-	long instance_index;
+	long fog_plane_index;
 	long geometry_instance_index;
 	long struck_object_index;
 	union
@@ -39,7 +39,7 @@ struct s_collision_test_result
 	};
 	long bsp_surface_reference[3];
 	byte bsp_surface_flags[2];
-	short bsp_surface_index;
+	short bsp_material_index;
 };
 
 CHECK_SIZE(s_collision_location, 0x8);

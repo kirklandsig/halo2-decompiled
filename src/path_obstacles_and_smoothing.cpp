@@ -1083,11 +1083,11 @@ __declspec(noinline) real normalize2d(point2f *v);
    lie on the same side of the line from origin to endpoint or either lies on it. For opposite sides,
    compares distances from the current path point (target) through each corner to the endpoint. */
 // @retail 0x2c2a70
-bool path_is_left_corner_preferred(point2f const *origin, point2f const *endpoint,
-    point2f const *first, point2f const *second, point2f const *target)
+bool path_is_left_corner_preferred(point2f const *previous_point, point2f const *endpoint,
+    point2f const *left_corner, point2f const *right_corner, point2f const *current_point)
 {
     point2f direction;
-    vector2d_from_points2d(origin, endpoint, &direction);
+    vector2d_from_points2d(previous_point, endpoint, &direction);
     bool result;
 #if GAME_BUILD
     if (path_normalize_offset_direction(&direction, direction.y) <= 0.0f)
@@ -1099,14 +1099,14 @@ bool path_is_left_corner_preferred(point2f const *origin, point2f const *endpoin
     {
         point2f normal = { 0.0f - direction.y, direction.x };
         point2f first_direction, second_direction;
-        vector2d_from_points2d(first, origin, &first_direction);
+        vector2d_from_points2d(left_corner, previous_point, &first_direction);
 #if GAME_BUILD
-        path_normalize_offset_direction(&first_direction, (double)origin->y - first->y);
-        vector2d_from_points2d(second, origin, &second_direction);
-        path_normalize_offset_direction(&second_direction, (double)origin->y - second->y);
+        path_normalize_offset_direction(&first_direction, (double)previous_point->y - left_corner->y);
+        vector2d_from_points2d(right_corner, previous_point, &second_direction);
+        path_normalize_offset_direction(&second_direction, (double)previous_point->y - right_corner->y);
 #else
         path_normalize_offset_direction(&first_direction);
-        vector2d_from_points2d(second, origin, &second_direction);
+        vector2d_from_points2d(right_corner, previous_point, &second_direction);
         path_normalize_offset_direction(&second_direction);
 #endif
         real second_side = dot_product2d(&second_direction, &normal);
@@ -1118,13 +1118,13 @@ bool path_is_left_corner_preferred(point2f const *origin, point2f const *endpoin
         if (first_side * second_side >= 0.0f)
         {
             point2f target_first, target_second, endpoint_first, endpoint_second;
-            vector2d_from_points2d(first, target, &target_first);
+            vector2d_from_points2d(left_corner, current_point, &target_first);
             normalize2d(&target_first);
-            vector2d_from_points2d(second, target, &target_second);
+            vector2d_from_points2d(right_corner, current_point, &target_second);
             normalize2d(&target_second);
-            vector2d_from_points2d(first, endpoint, &endpoint_first);
+            vector2d_from_points2d(left_corner, endpoint, &endpoint_first);
             normalize2d(&endpoint_first);
-            vector2d_from_points2d(second, endpoint, &endpoint_second);
+            vector2d_from_points2d(right_corner, endpoint, &endpoint_second);
             normalize2d(&endpoint_second);
             real first_target_angle = vector2f_signed_angle_between((vector2f const *)&target_first, (vector2f const *)&first_direction);
             real first_endpoint_angle = vector2f_signed_angle_between((vector2f const *)&first_direction, (vector2f const *)&endpoint_first);
@@ -1139,15 +1139,15 @@ bool path_is_left_corner_preferred(point2f const *origin, point2f const *endpoin
         else
         {
             point2f target_first, endpoint_first, target_second, endpoint_second;
-            vector2d_from_points2d(target, first, &target_first);
-            vector2d_from_points2d(endpoint, first, &endpoint_first);
-            vector2d_from_points2d(target, second, &target_second);
-            vector2d_from_points2d(endpoint, second, &endpoint_second);
+            vector2d_from_points2d(current_point, left_corner, &target_first);
+            vector2d_from_points2d(endpoint, left_corner, &endpoint_first);
+            vector2d_from_points2d(current_point, right_corner, &target_second);
+            vector2d_from_points2d(endpoint, right_corner, &endpoint_second);
 #if GAME_BUILD
             /* The original squares the first corner's two offsets unrounded and the second corner's
                rounded, and rounds no root or sum before the comparison. The PC version follows that. */
-            double target_first_x = (double)first->x - target->x, target_first_y = (double)first->y - target->y;
-            double endpoint_first_x = (double)first->x - endpoint->x, endpoint_first_y = (double)first->y - endpoint->y;
+            double target_first_x = (double)left_corner->x - current_point->x, target_first_y = (double)left_corner->y - current_point->y;
+            double endpoint_first_x = (double)left_corner->x - endpoint->x, endpoint_first_y = (double)left_corner->y - endpoint->y;
             double first_distance = sqrt(target_first_y * target_first_y + target_first_x * target_first_x) +
                 sqrt(endpoint_first_y * endpoint_first_y + endpoint_first_x * endpoint_first_x);
             real target_second_x = PORT_ROUNDED(target_second.x), target_second_y = PORT_ROUNDED(target_second.y);

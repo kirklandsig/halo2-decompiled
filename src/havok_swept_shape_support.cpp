@@ -20,7 +20,7 @@ public:
 	virtual void slot_10() {}
 	virtual void slot_11() {}
 	virtual void support(__m128 const *direction, __m128 *out) const {}
-	virtual void support_batch(__m128 const *directions, int count, __m128 *out) const {}
+	virtual void gather_vertices(__m128 const *vertex_indices, int count, __m128 *out) const {}
 };
 
 // The fourth component identifies the vertex and must survive translation.
@@ -47,9 +47,9 @@ void c_havok_swept_shape::get_support(__m128 const *direction, __m128 *out) cons
 
 // The child uses the batch input to look up vertices by ID. The sweep offset applies to every result.
 // @retail 0x2dbdb0
-void c_havok_swept_shape::support_batch(__m128 const *directions, int count, __m128 *out) const
+void c_havok_swept_shape::gather_vertices(__m128 const *vertex_indices, int count, __m128 *out) const
 {
-	((c_havok_support_vertex_shape *)child)->support_batch(directions, count, out);
+	((c_havok_support_vertex_shape *)child)->gather_vertices(vertex_indices, count, out);
 	for (int i = count - 1; i >= 0; i--)
 	{
 		havok_vertex_move_keep_id(out, sweep_offset);

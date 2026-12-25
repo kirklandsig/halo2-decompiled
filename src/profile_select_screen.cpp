@@ -279,7 +279,7 @@ c_profile_selection_list_base::c_profile_selection_list_base(word user_flags) :
 	requires_online_sign_in(0),
 	is_edit_mode(false),
 	is_delete_pending(false),
-	cached_edit_index(NONE),
+	previous_edit_index(NONE),
 	selection_callback(this, (list_item_method)&c_profile_selection_list_base::profile_list_on_selection)
 {
 	data = user_interface_data_new("player profile list", 0x1001, 8);
@@ -468,7 +468,7 @@ void profile_select_update_model(dword const *appearance, c_ui_model_view *widge
 }
 
 struct s_player_profile;
-struct s_entry_b;
+struct s_campaign_level_entry;
 struct s_localized_name;
 void player_profile_get_highest_key(s_player_profile *profile, long *best_key, long *best_index);
 
@@ -544,7 +544,7 @@ void c_profile_select_screen::update_tree()
 				shown_id = level_next_campaign_map(1, shown_id);
 			if (shown_id != NONE)
 			{
-				s_entry_b *campaign_progress = level_find_campaign_definition(shown_id);
+				s_campaign_level_entry *campaign_progress = level_find_campaign_definition(shown_id);
 				if (campaign_progress)
 				{
 					word *level_name = (word *)localized_name_get((s_localized_name *)campaign_progress);

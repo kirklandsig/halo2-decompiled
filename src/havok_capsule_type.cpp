@@ -20,7 +20,7 @@ struct c_havok_capsule_type_source
     s_havok_capsule_type *havok_capsule_get_type();
 };
 
-// c_part_c::v3, the capsule's own query for its type, passes this on.
+// c_physics_capsule_shape::get_type_descriptor, the capsule's own query for its type, passes this on.
 // @retail 0x2df310
 s_havok_capsule_type *c_havok_capsule_type_source::havok_capsule_get_type()
 {

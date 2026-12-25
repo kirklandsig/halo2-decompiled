@@ -13,7 +13,7 @@ CHECK_OFFSET(c_havok_hinge, results, 0x70);
 
 // @retail 0x313550
 c_havok_limited_hinge::c_havok_limited_hinge(s_havok_limited_hinge_description const *description)
-	: havok_rigid_constraint(description)
+	: c_havok_rigid_constraint(description)
 {
 	import_fields(description);
 }
@@ -32,7 +32,7 @@ inline void c_havok_hinge::import_fields(s_havok_hinge_description const *descri
 
 // @retail 0x313de0
 c_havok_hinge::c_havok_hinge(s_havok_hinge_description const *description)
-	: havok_rigid_constraint(description)
+	: c_havok_rigid_constraint(description)
 {
 	import_fields(description);
 }

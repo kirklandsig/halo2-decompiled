@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Two timers poll the island's entities to decide when the island can sleep. Every entity must have
-// a listener and vote in favor. If both timers are due, the first takes priority.
+// a deactivator and vote in favor. If both timers are due, the first takes priority.
 
 struct s_havok_deactivation_vote
 {
@@ -27,7 +27,7 @@ public:
 struct s_havok_deactivation_entity
 {
 	char unknown0[0x54];
-	c_havok_entity_deactivation_tests *listener;
+	c_havok_entity_deactivation_tests *deactivator;
 };
 
 struct s_havok_deactivation_periods
@@ -70,7 +70,7 @@ s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_d
 		bool all = true;
 		for (long i = 0; i < count; i++)
 		{
-			if (!entries[i]->listener || !entries[i]->listener->slot_5(entries[i]).value)
+			if (!entries[i]->deactivator || !entries[i]->deactivator->slot_5(entries[i]).value)
 			{
 				all = false;
 			}
@@ -93,7 +93,7 @@ s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_d
 		bool all = true;
 		for (long i = 0; i < count; i++)
 		{
-			if (!entries[i]->listener || !entries[i]->listener->slot_6(entries[i]).value)
+			if (!entries[i]->deactivator || !entries[i]->deactivator->slot_6(entries[i]).value)
 			{
 				all = false;
 			}

@@ -74,7 +74,7 @@ void main_loop_run_frame(void)
 		main_perform_checkpoint_save();
 	if (main_globals.quit_game)
 		main_perform_quit();
-	if (main_globals.core_load_pending && g_current_game_options && g_current_game_options->is_running)
+	if (main_globals.core_load_pending && g_game_globals && g_game_globals->is_running)
 	{
 		game_state_restore_from_core_file(main_globals.core_file_name);
 		main_globals.core_load_pending = false;

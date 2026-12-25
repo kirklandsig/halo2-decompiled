@@ -22,7 +22,7 @@ const s_animation_cache_priority g_animation_cache_priorities[3] =
 	{ 2, 20, 50 },
 };
 
-s_physical_object *g_animation_cache_physical_memory;
+s_page_cache_allocator *g_animation_cache_physical_memory;
 dword g_animation_cache_memory;
 long g_animation_cache_memory_size;
 long g_animation_cache_page_count;
@@ -275,7 +275,7 @@ void animation_cache_update(void)
 {
 	if (g_animation_cache_initialized && g_animation_cache_active)
 	{
-		s_physical_object *physical = g_animation_cache_physical_memory;
+		s_page_cache_allocator *physical = g_animation_cache_physical_memory;
 		*(long volatile *)&physical->state = 0;
 		long time = *(long volatile *)&physical->time;
 		if (time == 0x7fffffff)
@@ -306,7 +306,7 @@ long animation_cache_allocate_block(s_cache_resource *resource, long allocation_
 		attempts = 3;
 		while (block_index == NONE && attempts > 0)
 		{
-			s_physical_object *physical = g_animation_cache_physical_memory;
+			s_page_cache_allocator *physical = g_animation_cache_physical_memory;
 
 			if (physical->time == 0x7fffffff)
 			{
@@ -334,7 +334,7 @@ long animation_cache_allocate_block(s_cache_resource *resource, long allocation_
 s_animation_cache_load *animation_cache_load_new(s_cache_resource *resource, long priority)
 {
 	long size = resource->size;
-	s_physical_object *physical = g_animation_cache_physical_memory;
+	s_page_cache_allocator *physical = g_animation_cache_physical_memory;
 	long allocation_limit = g_animation_cache_priorities[priority].allocation_limit;
 	s_animation_cache_load *result = NULL;
 	long block_index = physical_memory_allocator_reserve(physical, size, allocation_limit);

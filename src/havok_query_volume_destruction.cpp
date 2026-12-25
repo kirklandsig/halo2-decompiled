@@ -20,7 +20,7 @@ c_havok_observed_query_volume::~c_havok_observed_query_volume()
 	}
 }
 
-void *c_havok_observed_query_volume::v3()
+void *c_havok_observed_query_volume::get_type_descriptor()
 {
 	return havok_query_volume_get_class();
 }

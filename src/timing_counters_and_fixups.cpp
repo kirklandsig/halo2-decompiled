@@ -170,7 +170,7 @@ PRIVATE inline bool fixup_element_is_busy(s_fixup_element *element)
 
 // Tells whether the graphics device still uses any type 2 resource of a block.
 // @retail 0x223d80
-bool fixup_group_has_resource(s_fixup_group *group, byte *base)
+bool fixup_group_is_busy(s_fixup_group *group, byte *base)
 {
 	bool result = false;
 	byte *base8 = base + 8;
@@ -189,9 +189,9 @@ bool fixup_group_has_resource(s_fixup_group *group, byte *base)
 	return result;
 }
 
-// Waits until the graphics device has finished with every type 2 resource of a block. It frees nothing.
+// Waits until the graphics device has finished with every type 2 resource of a block.
 // @retail 0x223e00
-void fixup_group_release_resources(s_fixup_group *group, byte *base)
+void fixup_group_wait_until_idle(s_fixup_group *group, byte *base)
 {
 	byte *base8 = base + 8;
 	for (long i = 0; i < group->entry_count; i++)

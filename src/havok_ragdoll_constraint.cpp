@@ -15,16 +15,15 @@ void __cdecl havok_import_ragdoll(c_havok_ragdoll *object, s_havok_ragdoll_descr
 // @retail 0x312a20
 s_havok_solver_result *c_havok_ragdoll::runtime() { return results; }
 
-// Import swaps the description's plane_a and twist_b vectors.
 // @retail 0x312a30
 void c_havok_ragdoll::import_fields(s_havok_ragdoll_description const *d)
 {
 	pivot_a = d->pivot_a;
 	pivot_b = d->pivot_b;
-	plane_a = d->twist_b;
-	plane_b = d->plane_b;
-	twist_a = d->twist_a;
-	twist_b = d->plane_a;
+	twist_axis_a = d->twist_axis_a;
+	twist_axis_b = d->twist_axis_b;
+	plane_axis_a = d->plane_axis_a;
+	plane_axis_b = d->plane_axis_b;
 	cone_limit = d->cone_limit;
 	plane_low = d->plane_low;
 	plane_high = d->plane_high;
@@ -44,14 +43,14 @@ void c_havok_ragdoll::import_description(s_havok_ragdoll_description const *d)
 // @retail 0x312b30
 void c_havok_ragdoll::info(s_havok_constraint_info *o) const
 {
-	o->maximum = 0;
-	o->result_bytes = 0x54;
-	o->op_bytes = 0xf0;
+	o->maximum_term_bytes = 0;
+	o->operation_bytes = 0x54;
+	o->term_bytes = 0xf0;
 	o->result_count = 6;
 	if (friction != 0.0f)
 	{
-		o->result_bytes = 0x6c;
-		o->op_bytes = 0x150;
+		o->operation_bytes = 0x6c;
+		o->term_bytes = 0x150;
 		o->result_count = 9;
 	}
 }
@@ -62,9 +61,9 @@ s_havok_solver_result *c_havok_limited_hinge::runtime() { return results; }
 // @retail 0x313520
 void c_havok_limited_hinge::info(s_havok_constraint_info *o) const
 {
-	o->maximum = 0;
-	o->result_bytes = 0x44;
-	o->op_bytes = 0x110;
+	o->maximum_term_bytes = 0;
+	o->operation_bytes = 0x44;
+	o->term_bytes = 0x110;
 	o->result_count = 7;
 }
 
@@ -74,8 +73,8 @@ s_havok_solver_result *c_havok_hinge::runtime() { return results; }
 // @retail 0x313c90
 void c_havok_hinge::info(s_havok_constraint_info *o) const
 {
-	o->maximum = 0;
-	o->result_bytes = 0x2c;
-	o->op_bytes = 0xd0;
+	o->maximum_term_bytes = 0;
+	o->operation_bytes = 0x2c;
+	o->term_bytes = 0xd0;
 	o->result_count = 5;
 }

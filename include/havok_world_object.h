@@ -39,7 +39,7 @@ struct s_havok_broadphase_record
 class c_havok_world_object : public c_reference_object
 {
 public:
-	long owning_simulation;
+	long world;
 	s_havok_collidable_body body;
 	s_havok_broadphase_record handle;
 	s_havok_world_object_properties list;
@@ -48,7 +48,7 @@ public:
 	virtual ~c_havok_world_object();
 
 	// This returns the class descriptor for the common base of entities and query volumes.
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 };
 
 #endif

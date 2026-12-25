@@ -16,7 +16,7 @@
 #include "vocalization_selection.h"
 #include "record_pool.h"
 
-struct s_audio_queue;
+struct s_vocalization_queue;
 long __declspec(noinline) ai_team_get_side(short team);
 
 /* Converts to whole ticks using the current floating-point rounding mode. */
@@ -45,16 +45,16 @@ long vocalization_create_queued_record(short type, long sound_tag_index, long sp
     long record_index = record_pool_allocate(g_vocalization_records);
     if (record_index != NONE)
     {
-        s_audio_priority_table *dialogue = NULL;
+        s_vocalization_table *dialogue = NULL;
         s_tag_header_globals *globals = g_globals_tag;
         if (globals && globals->ai_globals_count > 0)
         {
             long dialogue_tag_index = globals->ai_globals->dialogue_tag_index;
             if (dialogue_tag_index != NONE)
-                dialogue = (s_audio_priority_table *)g_tag_instances[dialogue_tag_index & 0xffff].bytes;
+                dialogue = (s_vocalization_table *)g_tag_instances[dialogue_tag_index & 0xffff].bytes;
         }
-        s_audio_queue_node *record = (s_audio_queue_node *)(g_vocalization_records->data + (record_index & 0xffff) * 0x54);
-        s_audio_priority_definition *definition = (s_audio_priority_definition *)(*(byte **)((byte *)dialogue + 4) + type * 0x60);
+        s_vocalization_record *record = (s_vocalization_record *)(g_vocalization_records->data + (record_index & 0xffff) * 0x54);
+        s_vocalization_definition *definition = (s_vocalization_definition *)(*(byte **)((byte *)dialogue + 4) + type * 0x60);
         byte *speaker = (byte *)OBJECT_DATUM_AT(speaker_index);
         record->next = NONE;
         record->object_index = speaker_index;
@@ -65,8 +65,8 @@ long vocalization_create_queued_record(short type, long sound_tag_index, long sp
         short side = (short)ai_team_get_side(*(short *)(speaker + 0x138));
         record->side = side;
         if (parent_index != NONE)
-            record->reply_to_same_side = ((s_audio_queue_node *)g_vocalization_records->data)[parent_index & 0xffff].side == side;
-        record->started = false;
+            record->reply_to_same_side = ((s_vocalization_record *)g_vocalization_records->data)[parent_index & 0xffff].side == side;
+        record->has_started = false;
         record->listeners_notified = false;
         record->parent = parent_index;
         record->marked_for_release = false;
@@ -97,7 +97,7 @@ long vocalization_create_queued_record(short type, long sound_tag_index, long sp
             record->allowed_delay_ticks = (short)vocalization_round_ticks(g_game_time_globals->ticks_per_second * 0.25f);
         record->dialogue_name = unit_dialogue_get_name(speaker_index);
         short team = *(short *)(speaker + 0x138);
-        s_audio_queue *queue = &g_vocalization_queues[(short)ai_team_get_side(team)];
+        s_vocalization_queue *queue = &g_vocalization_queues[(short)ai_team_get_side(team)];
         if (vocalization_queue_insert(queue, record_index))
         {
             goto done;

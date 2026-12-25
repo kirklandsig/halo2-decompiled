@@ -126,7 +126,7 @@ PRIVATE __forceinline void motion_inverse_inertia_local(c_vehicle_step_motion *m
 void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_state *state, real braking,
 	vector3f const *force, vector3f const *torque)
 {
-	real dt = g_game_time_globals->rate;
+	real dt = g_game_time_globals->seconds_per_tick;
 	s_vehicle_step_object *vehicle = ((s_vehicle_step_header *)g_object_headers->data)[vehicle_index & 0xffff].object;
 	s_havok_component *component = havok_component_get(vehicle->havok_component_index);
 	s_vehicle_step_state *step = (s_vehicle_step_state *)state;

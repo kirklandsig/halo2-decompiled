@@ -51,7 +51,7 @@ __forceinline void *havok_sweep_batch_grow_array(void *array, long count, long e
 // Each owner supplies one box in the matching position in the bounds array. Sort only
 // the new endpoints on each axis and merge them before looking for new overlaps.
 // @retail 0x2e50d0
-void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array const *owners, s_havok_aabbs const *bounds, s_havok_pairs *pairs)
+void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array const *owners, s_havok_aabbs const *bounds, s_havok_sweep_pair_array *pairs)
 {
 	int const bounds_count = bounds->size;
 	if (bounds_count < 1)
@@ -129,7 +129,7 @@ void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array 
 // Report lost overlaps while the old slots are still valid. Fill gaps with boxes from
 // the end, then use the index map to update the axes and grid cell lists.
 // @retail 0x2e5590
-void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_array const *owners, s_havok_pairs *pairs)
+void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_array const *owners, s_havok_sweep_pair_array *pairs)
 {
 	int const count = owners->size;
 	int box_count = elements.size;

@@ -174,7 +174,7 @@ struct s_graph_block
 /* A transition to another mode and set (0x14 bytes). An event_kind of 0 needs no frame event.
    Kinds 1 through 4 correspond to event types 5 through 8. The animation state can select the
    transition on the event frame or either of the two preceding frames. */
-struct s_graph_variant
+struct s_graph_transition
 {
 	byte unknown00[4];
 	long destination_mode;
@@ -187,20 +187,20 @@ struct s_graph_variant
 };
 
 /* the transitions that start from the animation called name (0x14 bytes) */
-struct s_graph_variant_group
+struct s_graph_transition_group
 {
 	byte unknown00[4];
 	long name;
 	byte unknown08[2];
 	char unknown0a;
 	char unknown0b;
-	long variant_count;
-	s_graph_variant *variants;
+	long transition_count;
+	s_graph_transition *transitions;
 };
 
 /* A suspension animation of a vehicle (0x28 bytes): the marker the ray to the ground starts at and the travel
    of the suspension, with a second set of distances for when the named damage region is damaged. */
-struct s_graph_element3c
+struct s_graph_suspension_animation
 {
 	long unknown00;
 	c_animation_in_graph animation_id;
@@ -217,7 +217,7 @@ struct s_graph_element3c
 /* An animation driven by a named value of the object (0x14 bytes). The binding holds a short at +2, which is
    0 if the value picks the frame and 1 if the animation runs by itself and the value is its weight, and the
    name of the value at +4. */
-struct s_graph_element44
+struct s_graph_function_animation
 {
 	long name;
 	c_animation_in_graph animation_id;
@@ -226,7 +226,7 @@ struct s_graph_element44
 
 /* the iterator over the graph's suspension animations (animation_graph_next_suspension), with the settings
    of the current one */
-struct s_graph_iterator3c
+struct s_graph_suspension_iterator
 {
 	long marker_name;
 	long damage_region_name;
@@ -242,7 +242,7 @@ struct s_graph_iterator3c
 	short next_index;
 
 	/* a new iterator, before the block's first element */
-	s_graph_iterator3c() : marker_name(NONE), ray_offset(0.0f), extension_depth(0.0f), compression_depth(0.0f), index(NONE),
+	s_graph_suspension_iterator() : marker_name(NONE), ray_offset(0.0f), extension_depth(0.0f), compression_depth(0.0f), index(NONE),
 		unknown28(NONE), next_index(NONE)
 	{
 	}
@@ -289,7 +289,7 @@ struct s_graph_pair_iterator
 struct s_graph_tag
 {
 	/* the transition from the animation called name to mode c and set d; g is its event_kind. a and b must
-	   equal the two unknown bytes of the s_graph_variant_group, e and f those of the s_graph_variant. */
+	   equal the two unknown bytes of the s_graph_transition_group, e and f those of the s_graph_transition. */
 	c_animation_in_graph transition_find(long mode, long weapon_class, long weapon_type, long name, char a, char b, long c,
 		long d, char e, char f, char g);
 	c_animation_in_graph animation_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
@@ -315,9 +315,9 @@ struct s_graph_tag
 	long mode_count;
 	void *modes;
 	long suspension_animation_count;
-	struct s_graph_element3c *suspension_animations;
+	struct s_graph_suspension_animation *suspension_animations;
 	long function_animation_count;
-	struct s_graph_element44 *function_animations;
+	struct s_graph_function_animation *function_animations;
 	long inheritance_count;
 	s_graph_inheritance *inheritance;
 	s_graph_block weapons;
@@ -390,7 +390,7 @@ void *__stdcall sorted_array_find_by_key(s_sorted_array *array, long key, long e
    urgent ones first, then the rest */
 struct s_graph_weapon_type
 {
-	c_animation_in_graph variant_find(long name, char a, char b, long c, long d, char e, char f, char g);
+	c_animation_in_graph find_transition(long name, char a, char b, long c, long d, char e, char f, char g);
 
 	long name;
 	long named_animation_count;
@@ -399,8 +399,8 @@ struct s_graph_weapon_type
 	struct s_graph_named_animation *overlays;
 	long set_count;
 	struct s_graph_set_entry *sets;
-	long variant_group_count;
-	s_graph_variant_group *variant_groups;
+	long transition_group_count;
+	s_graph_transition_group *transition_groups;
 	long urgent_resource_count;
 	long *urgent_resources;
 	long resource_count;
@@ -526,7 +526,7 @@ void __fastcall animation_measure_travel_distances(
 
 /* Advances to the graph's next suspension animation, copies its marker and travel settings and requests
    it. Returns false after the last one. */
-bool __fastcall animation_graph_next_suspension(s_graph_iterator3c *iterator, s_graph_tag *graph);
+bool __fastcall animation_graph_next_suspension(s_graph_suspension_iterator *iterator, s_graph_tag *graph);
 
 /* Builds the matrices of the skeleton's nodes from the orientations relative to their parents; the root
    node's is relative to the given matrix. */

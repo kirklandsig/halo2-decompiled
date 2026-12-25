@@ -35,9 +35,9 @@ void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 
 	havok_barycentric_store_dot3(&ab_squared, ab, ab);
 	float cb_squared;
 	havok_barycentric_store_dot3(&cb_squared, cb, cb);
-	float const cross = havok_barycentric_dot3(cb, ab);
+	float const edges_dot_product = havok_barycentric_dot3(cb, ab);
 	// The determinant is the square of twice the triangle's area.
-	float const determinant = cb_squared * ab_squared - cross * cross;
+	float const determinant = cb_squared * ab_squared - edges_dot_product * edges_dot_product;
 	if (determinant > 0.0f)
 	{
 		float const inverse = 1.0f / determinant;
@@ -45,8 +45,8 @@ void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 
 		float along_ab;
 		havok_barycentric_store_dot3(&along_ab, to_b, ab);
 		float const along_cb = havok_barycentric_dot3(to_b, cb);
-		float const s = along_cb * cross - along_ab * cb_squared;
-		float const t = cross * along_ab - along_cb * ab_squared;
+		float const s = along_cb * edges_dot_product - along_ab * cb_squared;
+		float const t = edges_dot_product * along_ab - along_cb * ab_squared;
 		weights[0] = s * inverse;
 		weights[1] = (determinant - s - t) * inverse;
 		weights[2] = t * inverse;

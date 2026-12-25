@@ -71,10 +71,10 @@ void __cdecl havok_sweep_sort_start_slots(s_havok_sweep_sort_entry *entries, int
 
 // The query bounds have no owner, so each result pairs a null first owner with a matching owner.
 // @retail 0x2e10b0
-void c_havok_axis_sweep::havok_sweep_query_bounds(s_havok_sweep_bounds const *bounds, s_havok_pairs *pairs)
+void c_havok_axis_sweep::havok_sweep_query_bounds(s_havok_sweep_bounds const *bounds, s_havok_sweep_pair_array *pairs)
 {
 	long *first_owner = 0;
-	havok_sweep_find_overlap_pairs(this, *bounds, first_owner, pairs, 0, SEARCH_REPORT_PAIRS_2E1090);
+	havok_sweep_find_overlap_pairs(this, *bounds, first_owner, pairs, 0, HAVOK_SWEEP_REPORT_PAIRS);
 }
 
 struct s_havok_vector_array
@@ -153,7 +153,7 @@ inline long havok_sweep_list_count(s_havok_indices const &boxes)
 // Checks the marked boxes on y and z and skips grid cells. Each match adds either an owner pair
 // to pairs or the address of the box to found.
 __forceinline void havok_sweep_filter_endpoint_candidates(c_havok_axis_sweep *sweep, long *first_owner, long *bits, s_havok_sweep_box const *range,
-	s_havok_pairs *pairs, s_havok_long_array *found, int mode)
+	s_havok_sweep_pair_array *pairs, s_havok_long_array *found, int mode)
 {
 	s_havok_sweep_overlap_pair pair;
 	pair.first = first_owner;
@@ -172,14 +172,14 @@ __forceinline void havok_sweep_filter_endpoint_candidates(c_havok_axis_sweep *sw
 		{
 			if (found_bits & 0xf)
 			{
-#define SEARCH_TEST_2E1090(k) \
+#define HAVOK_SWEEP_TEST(k) \
 				if ((found_bits >> k) & 1) \
 				{ \
 					unsigned long apart; \
 					havok_sweep_has_yz_gap(*range, other[k], apart); \
 					if (!apart && (other[k].owner & 1) == 0) \
 					{ \
-						if (mode == SEARCH_REPORT_PAIRS_2E1090) \
+						if (mode == HAVOK_SWEEP_REPORT_PAIRS) \
 						{ \
 							pair.second = other[k].owner; \
 							pairs->append(pair); \
@@ -191,11 +191,11 @@ __forceinline void havok_sweep_filter_endpoint_candidates(c_havok_axis_sweep *sw
 						} \
 					} \
 				}
-				SEARCH_TEST_2E1090(0)
-				SEARCH_TEST_2E1090(1)
-				SEARCH_TEST_2E1090(2)
-				SEARCH_TEST_2E1090(3)
-#undef SEARCH_TEST_2E1090
+				HAVOK_SWEEP_TEST(0)
+				HAVOK_SWEEP_TEST(1)
+				HAVOK_SWEEP_TEST(2)
+				HAVOK_SWEEP_TEST(3)
+#undef HAVOK_SWEEP_TEST
 			}
 			other += 4;
 			found_bits >>= 4;
@@ -205,7 +205,7 @@ __forceinline void havok_sweep_filter_endpoint_candidates(c_havok_axis_sweep *sw
 
 // Finds boxes overlapping the query bounds. The mode selects owner pairs or box addresses.
 __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_havok_sweep_bounds const &bounds, long *first_owner,
-	s_havok_pairs *pairs, s_havok_long_array *found, int mode)
+	s_havok_sweep_pair_array *pairs, s_havok_long_array *found, int mode)
 {
 	int const count = sweep->elements.size;
 	int const words = (count >> 5) + 4;
@@ -307,7 +307,7 @@ __forceinline void havok_sweep_sort_collected_endpoints(s_havok_sweep_endpoint *
 void c_havok_axis_sweep::havok_sweep_collect_endpoints(s_havok_sweep_bounds const *bounds, s_havok_overlap_endpoints *lists)
 {
 	s_havok_stack_long_array found(elements.size);
-	havok_sweep_find_endpoint_boxes(this, *bounds, 0, 0, &found, SEARCH_COLLECT_BOXES_2E1090);
+	havok_sweep_find_endpoint_boxes(this, *bounds, 0, 0, &found, HAVOK_SWEEP_COLLECT_BOXES);
 
 	// Each box contributes two endpoints per axis in addition to the two sentinels.
 	{

@@ -4,7 +4,7 @@
 #define SIMULATION_PLAYER_CONTROL_ENCODING_H
 
 struct s_bitstream;
-struct s_z_transform_state;
+struct s_player_motion_state;
 struct s_aim_target_result;
 struct s_z_input_packet;
 union point3f;
@@ -16,7 +16,7 @@ void __fastcall scenario_object_name_encode(long object_name, s_bitstream *strea
 
 /* Reads the position, axes and velocities of a player's object from a bit stream; false if they are not
    valid. The identifier is that of its simulation entity, 10 bits of index and 4 bits of salt. */
-bool __fastcall simulation_read_player_motion(s_bitstream *stream, s_z_transform_state *state);
+bool __fastcall simulation_read_player_motion(s_bitstream *stream, s_player_motion_state *state);
 
 /* An absent target leaves both strengths at zero and the entity and marker at NONE. For a present target
    the reader checks only for NONE. The 10 index bits and 4 salt bits cannot form that all-ones value. */
@@ -28,7 +28,7 @@ void __fastcall simulation_write_aim_target(s_aim_target_result const *state, s_
 
 /* Writes the position, axes and velocities of a player's object to a bit stream. The velocities are
    shortened to the longest that the encoding holds, 350 for the linear and 30 for the angular one. */
-void __fastcall simulation_write_player_motion(s_bitstream *stream, s_z_transform_state const *state);
+void __fastcall simulation_write_player_motion(s_bitstream *stream, s_player_motion_state const *state);
 
 /* Reads the controls and optional aim target. The input check rejects invalid facing, movement, flags or
    slot choices, including the same weapon slot selected for both hands. */

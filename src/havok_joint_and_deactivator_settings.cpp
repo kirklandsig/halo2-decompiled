@@ -8,38 +8,38 @@
 #include <math.h>
 #include "havok_joint_and_deactivator_settings.h"
 
-CHECK_SIZE(c_component_joint_snapshot_3, 0x40);
-CHECK_SIZE(c_component_joint_snapshot_4, 0x30);
-CHECK_SIZE(c_component_joint_snapshot_5, 0xa0);
+CHECK_SIZE(s_havok_spring_description, 0x40);
+CHECK_SIZE(s_havok_ball_socket_description, 0x30);
+CHECK_SIZE(s_havok_prismatic_description, 0xa0);
 CHECK_SIZE(s_havok_deactivation_settings, 0x14);
 CHECK_SIZE(c_havok_motion_deactivator, 0x60);
-CHECK_OFFSET(c_havok_motion_deactivator, distance_a, 0x50);
+CHECK_OFFSET(c_havok_motion_deactivator, strict_distance_limit, 0x50);
 CHECK_OFFSET(c_havok_ball_socket, results, 0x40);
 CHECK_OFFSET(c_havok_spring, results, 0x44);
 CHECK_OFFSET(c_havok_prismatic, results, 0xac);
 
 // The aligned stores clear all vectors before setting the identity frame to match the original's code.
 // @retail 0x314bb0
-c_component_joint_snapshot_5::c_component_joint_snapshot_5()
+s_havok_prismatic_description::s_havok_prismatic_description()
 {
 	_mm_store_ps(pivot_a.m128_f32, _mm_setzero_ps());
 	_mm_store_ps(pivot_b.m128_f32, _mm_setzero_ps());
 	_mm_store_ps(axis_a.m128_f32, _mm_setzero_ps());
 	_mm_store_ps(axis_b.m128_f32, _mm_setzero_ps());
 	_mm_store_ps(perpendicular_b.m128_f32, _mm_setzero_ps());
-	_mm_store_ps(frame_b[0].m128_f32, _mm_setzero_ps());
-	_mm_store_ps(frame_b[1].m128_f32, _mm_setzero_ps());
-	_mm_store_ps(frame_b[2].m128_f32, _mm_setzero_ps());
-	frame_b[0].m128_f32[0] = 1.0f;
-	frame_b[1].m128_f32[1] = 1.0f;
-	frame_b[2].m128_f32[2] = 1.0f;
+	_mm_store_ps(relative_rotation[0].m128_f32, _mm_setzero_ps());
+	_mm_store_ps(relative_rotation[1].m128_f32, _mm_setzero_ps());
+	_mm_store_ps(relative_rotation[2].m128_f32, _mm_setzero_ps());
+	relative_rotation[0].m128_f32[0] = 1.0f;
+	relative_rotation[1].m128_f32[1] = 1.0f;
+	relative_rotation[2].m128_f32[2] = 1.0f;
 	minimum = -FLT_MAX;
 	maximum = FLT_MAX;
 	friction = 0.0f;
 }
 
 // @retail 0x3141c0
-void c_havok_ball_socket::export_description(c_component_joint_snapshot_4 *description) const
+void c_havok_ball_socket::export_description(s_havok_ball_socket_description *description) const
 {
 	export_base(description);
 	description->pivot_a = pivot_a;
@@ -47,7 +47,7 @@ void c_havok_ball_socket::export_description(c_component_joint_snapshot_4 *descr
 }
 
 // @retail 0x3142f0
-void c_havok_ball_socket::import_description(c_component_joint_snapshot_4 const *description)
+void c_havok_ball_socket::import_description(s_havok_ball_socket_description const *description)
 {
 	import_base(description);
 	pivot_a = description->pivot_a;
@@ -60,14 +60,14 @@ s_havok_solver_result *c_havok_ball_socket::runtime() { return results; }
 // @retail 0x3141f0
 void c_havok_ball_socket::info(s_havok_constraint_info *output) const
 {
-	output->maximum = 0;
-	output->result_bytes = 0x24;
-	output->op_bytes = 0x90;
+	output->maximum_term_bytes = 0;
+	output->operation_bytes = 0x24;
+	output->term_bytes = 0x90;
 	output->result_count = 3;
 }
 
 // @retail 0x314980
-void c_havok_spring::export_description(c_component_joint_snapshot_3 *description) const
+void c_havok_spring::export_description(s_havok_spring_description *description) const
 {
 	export_base(description);
 	description->pivot_a = pivot_a;
@@ -76,7 +76,7 @@ void c_havok_spring::export_description(c_component_joint_snapshot_3 *descriptio
 }
 
 // @retail 0x314b50
-void c_havok_spring::import_description(c_component_joint_snapshot_3 const *description)
+void c_havok_spring::import_description(s_havok_spring_description const *description)
 {
 	import_base(description);
 	pivot_a = description->pivot_a;
@@ -88,7 +88,7 @@ void c_havok_spring::import_description(c_component_joint_snapshot_3 const *desc
 s_havok_solver_result *c_havok_spring::runtime() { return results; }
 
 // @retail 0x314960
-s_havok_matrix_comparison_result c_havok_spring::valid() const
+s_havok_bool_result c_havok_spring::valid() const
 {
 	if (length <= 0.0f) return false;
 	return true;
@@ -97,16 +97,16 @@ s_havok_matrix_comparison_result c_havok_spring::valid() const
 // @retail 0x3149b0
 void c_havok_spring::info(s_havok_constraint_info *output) const
 {
-	output->maximum = 0;
-	output->result_bytes = 0x1c;
-	output->op_bytes = 0x30;
+	output->maximum_term_bytes = 0;
+	output->operation_bytes = 0x1c;
+	output->term_bytes = 0x30;
 	output->result_count = 1;
 }
 
 // The aligned stores preserve the original's copy order before validation.
 // The joint keeps the imported settings even if validation fails.
 // @retail 0x314cd0
-void c_havok_prismatic::import_fields(c_component_joint_snapshot_5 const *description)
+void c_havok_prismatic::import_fields(s_havok_prismatic_description const *description)
 {
 	_mm_store_ps(pivot_a.m128_f32, description->pivot_a);
 	_mm_store_ps(pivot_b.m128_f32, description->pivot_b);
@@ -115,15 +115,15 @@ void c_havok_prismatic::import_fields(c_component_joint_snapshot_5 const *descri
 	minimum = description->minimum;
 	maximum = description->maximum;
 	_mm_store_ps(perpendicular_b.m128_f32, description->perpendicular_b);
-	_mm_store_ps(frame_b[0].m128_f32, description->frame_b[0]);
-	_mm_store_ps(frame_b[1].m128_f32, description->frame_b[1]);
-	_mm_store_ps(frame_b[2].m128_f32, description->frame_b[2]);
+	_mm_store_ps(relative_rotation[0].m128_f32, description->relative_rotation[0]);
+	_mm_store_ps(relative_rotation[1].m128_f32, description->relative_rotation[1]);
+	_mm_store_ps(relative_rotation[2].m128_f32, description->relative_rotation[2]);
 	friction = description->friction;
 	valid();
 }
 
 // @retail 0x314d50
-void c_havok_prismatic::export_description(c_component_joint_snapshot_5 *description) const
+void c_havok_prismatic::export_description(s_havok_prismatic_description *description) const
 {
 	export_base(description);
 	description->pivot_a = pivot_a;
@@ -133,14 +133,14 @@ void c_havok_prismatic::export_description(c_component_joint_snapshot_5 *descrip
 	description->minimum = minimum;
 	description->maximum = maximum;
 	description->perpendicular_b = perpendicular_b;
-	description->frame_b[0] = frame_b[0];
-	description->frame_b[1] = frame_b[1];
-	description->frame_b[2] = frame_b[2];
+	description->relative_rotation[0] = relative_rotation[0];
+	description->relative_rotation[1] = relative_rotation[1];
+	description->relative_rotation[2] = relative_rotation[2];
 	description->friction = friction;
 }
 
 // @retail 0x314fa0
-void c_havok_prismatic::import_description(c_component_joint_snapshot_5 const *description)
+void c_havok_prismatic::import_description(s_havok_prismatic_description const *description)
 {
 	import_base(description);
 	import_fields(description);
@@ -152,39 +152,39 @@ s_havok_solver_result *c_havok_prismatic::runtime() { return results; }
 // @retail 0x314dd0
 void c_havok_prismatic::info(s_havok_constraint_info *output) const
 {
-	output->maximum = 0;
-	output->result_bytes = 0x40;
-	output->op_bytes = 0x120;
+	output->maximum_term_bytes = 0;
+	output->operation_bytes = 0x40;
+	output->term_bytes = 0x120;
 	output->result_count = 7;
 }
 
 // @retail 0x314450
 void c_havok_motion_deactivator::export_description(s_havok_deactivation_settings *description) const
 {
-	description->strict_distance_limit = distance_a;
-	description->strict_angle_limit = angle_a;
-	description->relaxed_distance_limit = distance_b;
-	description->relaxed_angle_limit = angle_b;
+	description->strict_distance_limit = strict_distance_limit;
+	description->strict_angle_limit = strict_angle_limit;
+	description->relaxed_distance_limit = relaxed_distance_limit;
+	description->relaxed_angle_limit = relaxed_angle_limit;
 	description->radius_squared = *(long const *)&radius_squared;
 }
 
 // @retail 0x314480
 void c_havok_motion_deactivator::import_description(s_havok_deactivation_settings const *description)
 {
-	distance_a = description->strict_distance_limit;
-	angle_a = description->strict_angle_limit;
-	distance_b = description->relaxed_distance_limit;
-	angle_b = description->relaxed_angle_limit;
+	strict_distance_limit = description->strict_distance_limit;
+	strict_angle_limit = description->strict_angle_limit;
+	relaxed_distance_limit = description->relaxed_distance_limit;
+	relaxed_angle_limit = description->relaxed_angle_limit;
 	radius_squared = *(float const *)&description->radius_squared;
 }
 
 // These callbacks transfer settings between live objects and their serialized descriptions.
 // @retail 0x314090
-void __cdecl havok_ball_socket_export(c_havok_ball_socket *object, c_component_joint_snapshot_4 *description)
+void __cdecl havok_ball_socket_export(c_havok_ball_socket *object, s_havok_ball_socket_description *description)
 { object->export_description(description); }
 
 // @retail 0x3140a0
-void __cdecl havok_ball_socket_import(c_havok_ball_socket *object, c_component_joint_snapshot_4 const *description)
+void __cdecl havok_ball_socket_import(c_havok_ball_socket *object, s_havok_ball_socket_description const *description)
 { object->import_description(description); }
 
 // @retail 0x314350
@@ -196,19 +196,19 @@ void __cdecl havok_deactivator_import_settings(c_havok_motion_deactivator *objec
 { object->import_description(description); }
 
 // @retail 0x314830
-void __cdecl havok_spring_export_description(c_havok_spring *object, c_component_joint_snapshot_3 *description)
+void __cdecl havok_spring_export_description(c_havok_spring *object, s_havok_spring_description *description)
 { object->export_description(description); }
 
 // @retail 0x314840
-void __cdecl havok_spring_import_description(c_havok_spring *object, c_component_joint_snapshot_3 const *description)
+void __cdecl havok_spring_import_description(c_havok_spring *object, s_havok_spring_description const *description)
 { object->import_description(description); }
 
 // @retail 0x314b80
-void __cdecl havok_prismatic_export_description(c_havok_prismatic *object, c_component_joint_snapshot_5 *description)
+void __cdecl havok_prismatic_export_description(c_havok_prismatic *object, s_havok_prismatic_description *description)
 { object->export_description(description); }
 
 // @retail 0x314b90
-void __cdecl havok_prismatic_import_description(c_havok_prismatic *object, c_component_joint_snapshot_5 const *description)
+void __cdecl havok_prismatic_import_description(c_havok_prismatic *object, s_havok_prismatic_description const *description)
 { object->import_description(description); }
 
 static __forceinline float havok_vector_dot_xyz(__m128 a, __m128 b)
@@ -225,7 +225,7 @@ static __forceinline float havok_vector_dot_xyz(__m128 a, __m128 b)
 
 // The two directions on body B must be perpendicular unit vectors and the travel limits must be ordered.
 // @retail 0x314e00
-s_havok_matrix_comparison_result c_havok_prismatic::valid() const
+s_havok_bool_result c_havok_prismatic::valid() const
 {
 	if (!(fabs(fabs(havok_vector_dot_xyz(axis_b, perpendicular_b))) < 1.0e-5f)) return false;
 	if (!(fabs(havok_vector_dot_xyz(perpendicular_b, perpendicular_b) - 1.0f) < 1.0e-5f)) return false;
@@ -262,15 +262,15 @@ static __forceinline float havok_vector_length_squared(__m128 delta)
 s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_strict(void *body)
 {
 	s_havok_deactivation_body *input = (s_havok_deactivation_body *)body;
-	__m128 delta = _mm_sub_ps(position_a, input->frame->position);
+	__m128 delta = _mm_sub_ps(strict_position, input->frame->position);
 	float distance_squared = havok_vector_dot_xyz(delta, delta);
 	__m128 rotation = input->frame->rotation;
-	float angle_squared = havok_vector_length_squared(_mm_sub_ps(rotation_a, rotation));
-	if (distance_squared < distance_a * distance_a &&
-		angle_squared * radius_squared < angle_a * angle_a)
+	float angle_squared = havok_vector_length_squared(_mm_sub_ps(strict_rotation, rotation));
+	if (distance_squared < strict_distance_limit * strict_distance_limit &&
+		angle_squared * radius_squared < strict_angle_limit * strict_angle_limit)
 		return true;
-	rotation_a = rotation;
-	position_a = input->frame->position;
+	strict_rotation = rotation;
+	strict_position = input->frame->position;
 	return false;
 }
 
@@ -279,15 +279,15 @@ s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_stric
 s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_relaxed(void *body)
 {
 	s_havok_deactivation_body *input = (s_havok_deactivation_body *)body;
-	__m128 delta = _mm_sub_ps(position_b, input->frame->position);
+	__m128 delta = _mm_sub_ps(relaxed_position, input->frame->position);
 	float distance_squared = havok_vector_dot_xyz(delta, delta);
 	__m128 rotation = input->frame->rotation;
-	float angle_squared = havok_vector_length_squared(_mm_sub_ps(rotation_b, rotation));
-	if (distance_squared < distance_b * distance_b &&
-		angle_squared * radius_squared < angle_b * angle_b)
+	float angle_squared = havok_vector_length_squared(_mm_sub_ps(relaxed_rotation, rotation));
+	if (distance_squared < relaxed_distance_limit * relaxed_distance_limit &&
+		angle_squared * radius_squared < relaxed_angle_limit * relaxed_angle_limit)
 		return true;
-	rotation_b = rotation;
-	position_b = input->frame->position;
+	relaxed_rotation = rotation;
+	relaxed_position = input->frame->position;
 	return false;
 }
 
@@ -338,15 +338,15 @@ float c_havok_motion_deactivator::update_radius_squared(c_havok_deactivation_sha
 // @retail 0x3155f0
 void c_havok_velocity_bias_contact::info(s_havok_constraint_info *output) const
 {
-	s_havok_constraint_sizes *sizes = (s_havok_constraint_sizes *)output;
+	s_havok_constraint_info *sizes = (s_havok_constraint_info *)output;
 	c_havok_default_contact_constraint::info((s_havok_constraint_info *)sizes);
-	sizes->op_bytes += 0x28;
+	sizes->operation_bytes += 0x28;
 }
 
 // @retail 0x315720
 void c_havok_mass_scaled_contact::info(s_havok_constraint_info *output) const
 {
-	s_havok_constraint_sizes *sizes = (s_havok_constraint_sizes *)output;
+	s_havok_constraint_info *sizes = (s_havok_constraint_info *)output;
 	c_havok_default_contact_constraint::info((s_havok_constraint_info *)sizes);
-	sizes->op_bytes += 0x88;
+	sizes->operation_bytes += 0x88;
 }

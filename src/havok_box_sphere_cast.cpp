@@ -39,13 +39,13 @@ void __cdecl havok_box_sphere_linear_cast(void const *a, void const *b, void con
 // Updates the pair's contact and reverses the normal of any hit the update adds.
 // Earlier hits in the collector keep their normals.
 // @retail 0x2f27a0
-void c_havok_box_sphere_agent::process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
+void c_havok_box_sphere_agent::process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
 {
-	int i = collector->hits->size;
+	int i = collector->points->count;
 	havok_sphere_box_agent_update(b, a, input, collector);
-	for (; i < collector->hits->size; i++)
+	for (; i < collector->points->count; i++)
 	{
-		__m128 *normal = &collector->hits->data[i].normal;
+		__m128 *normal = &collector->points->data[i].normal;
 		*normal = _mm_xor_ps(*normal, *(const __m128 *)g_havok_vector_sign_mask);
 	}
 }

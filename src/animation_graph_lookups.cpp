@@ -628,27 +628,27 @@ void animation_measure_travel_distances(s_graph_tag *graph, c_animation_in_graph
 // Finds the transition from the animation called name to mode c and set d, or returns no animation. g is the
 // kind of frame event the transition starts at, 0 for none; the other bytes must equal those stored.
 // @retail 0x1db070
-c_animation_in_graph s_graph_weapon_type::variant_find(long name, char a, char b, long c, long d, char e, char f, char g)
+c_animation_in_graph s_graph_weapon_type::find_transition(long name, char a, char b, long c, long d, char e, char f, char g)
 {
 	c_animation_in_graph animation_id;
 	long i;
 
-	for (i = 0; i < variant_group_count; i++)
+	for (i = 0; i < transition_group_count; i++)
 	{
-		s_graph_variant_group *reference = &variant_groups[i];
+		s_graph_transition_group *reference = &transition_groups[i];
 
 		if (reference->name == name && reference->unknown0a == a && reference->unknown0b == b)
 		{
 			long j;
 
-			for (j = 0; j < reference->variant_count; j++)
+			for (j = 0; j < reference->transition_count; j++)
 			{
-				s_graph_variant *variant = &reference->variants[j];
+				s_graph_transition *transition = &reference->transitions[j];
 
-				if (variant->destination_mode == c && variant->destination_set == d && variant->unknown0e == e &&
-					variant->unknown0f == f && variant->event_kind == g)
+				if (transition->destination_mode == c && transition->destination_set == d && transition->unknown0e == e &&
+					transition->unknown0f == f && transition->event_kind == g)
 				{
-					return variant->animation_id;
+					return transition->animation_id;
 				}
 			}
 		}
@@ -659,13 +659,13 @@ c_animation_in_graph s_graph_weapon_type::variant_find(long name, char a, char b
 // Advances to the graph's next suspension animation, copies its marker and travel settings and requests it.
 // Returns false after the last one.
 // @retail 0x1dceb0
-bool animation_graph_next_suspension(s_graph_iterator3c *iterator, s_graph_tag *graph)
+bool animation_graph_next_suspension(s_graph_suspension_iterator *iterator, s_graph_tag *graph)
 {
 	short index = iterator->next_index + 1;
 
 	if (index < graph->suspension_animation_count)
 	{
-		s_graph_element3c *element;
+		s_graph_suspension_animation *element;
 
 		iterator->next_index = index;
 		element = &graph->suspension_animations[index];
@@ -770,7 +770,7 @@ void animation_graph_build_node_matrices(s_graph_tag *graph, transform4x3f *matr
 			{
 				parent = &matrices[node->parent_index];
 			}
-			matrix4x3_to(&matrix, &orientations[node_index]);
+			matrix4x3_from_orientation(&matrix, &orientations[node_index]);
 			matrix4x3_concatenate(parent, &matrix, &matrices[node_index]);
 			if (node->next_sibling_index != NONE)
 			{
@@ -1035,7 +1035,7 @@ void animation_graph_build_mirrored_pose(s_graph_tag *graph, transform4x3f *matr
 			{
 				parent = &matrices[node->parent_index];
 			}
-			matrix4x3_to(&matrix, &orientations[node_index]);
+			matrix4x3_from_orientation(&matrix, &orientations[node_index]);
 			if (mirrored_node_index == node_index)
 			{
 				parent = &matrices[mirror_parent_index];
@@ -1281,7 +1281,7 @@ c_animation_in_graph s_graph_tag::overlay_get(long mode, long weapon_class, long
 	return result;
 }
 
-// Finds the transition from the animation called name to mode c and set d (variant_find), trying the "any"
+// Finds the transition from the animation called name to mode c and set d (find_transition), trying the "any"
 // names until an entry has it, and requests the urgent resources of the mode it leads to.
 // @retail 0x1dc8c0
 c_animation_in_graph s_graph_tag::transition_find(long mode, long weapon_class, long weapon_type, long name, char a, char b,
@@ -1311,7 +1311,7 @@ c_animation_in_graph s_graph_tag::transition_find(long mode, long weapon_class, 
 		bool found = false;
 		while (!found && weapon_type_entry)
 		{
-			result = weapon_type_entry->variant_find(name, a, b, c, d, e, f, g);
+			result = weapon_type_entry->find_transition(name, a, b, c, d, e, f, g);
 			if (result.index != NONE)
 			{
 				animation_graph_request_variants(this, result);

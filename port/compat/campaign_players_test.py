@@ -75,7 +75,7 @@ static bool campaign_is_valid(long players)
 #define MOST 4
 #define UNIT 0x10000
 static vector3f up = { 0.0f, 0.0f, 1.0f }, zero;
-s_game_options_view *g_current_game_options;
+s_game_globals *g_game_globals;
 s_scenario_globals *g_scenario;
 s_record_pool *g_player_records, *g_object_headers;
 vector3f *g_real_math_up3d = &up, *g_real_math_zero_vector3d = &zero;
@@ -108,11 +108,11 @@ bool object_get_platform_velocity(long, vector3f *, bool) { return false; }
 static void game_begin(long state, long players, long without_unit)
 {
 	static s_record_pool pool, objects;
-	static s_game_options_view options;
+	static s_game_globals options;
 	static s_scenario_globals scenario;
 	memset(records, 0, sizeof(records));
-	options.state = state;
-	g_current_game_options = &options;
+	options.game_type = state;
+	g_game_globals = &options;
 	g_scenario = &scenario;
 	pool.maximum_count = MOST;
 	pool.size = sizeof(s_player_datum);

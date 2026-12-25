@@ -573,7 +573,7 @@ pointers are right (see
     addresses (#1963). The measurement after it compares 36 more globals than
     the one after #1956 and verifies 26 more pointers. The Havok shape tables
     `0x455dc8` and `0x455eb8` come from their classes, `c_shape_reference`
-    and `c_shape_library_base_a`, with retail's slots in order and the code
+    and `c_havok_tree_shape`, with retail's slots in order and the code
     unchanged (#1981), which brought `0x1eb3b0`, `0x2fc520` and `0x2df5d0`
     into the image (35 to 32). The network configuration and the sound
     emitter type definition are stored at retail's addresses, and three
@@ -582,7 +582,7 @@ pointers are right (see
   - @Roasted-Codes: the listener interface's second slot, so slot 2 of the
     table at `0x45a78c` folds to retail's shared empty body (#1844), and the
     campaign options screen's three members `0x2c52af`, `0x2c5224` and
-    `0x2c542b` on their own class, `c_campaign_options_screen`, as retail's
+    `0x2c542b` on their own class, `c_campaign_loading_screen`, as retail's
     tables `0x45aea8` and `0x45ae38` have them (#1966). That brought eight
     functions into the image (46 to 38), among them `0x2c55c4`, the last one
     with no known caller.

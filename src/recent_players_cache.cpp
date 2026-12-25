@@ -481,7 +481,7 @@ s_file_handle g_player_configuration_cache_file = { INVALID_HANDLE_VALUE };
 bool player_configuration_cache_load(void)
 {
 	bool is_loaded = false;
-	s_file_path_record file;
+	s_file_reference file;
 	memset(&file, 0, sizeof(file));
 	file.signature = FILE_REFERENCE_SIGNATURE;
 	file.location = NONE;
@@ -517,11 +517,11 @@ bool player_configuration_cache_load(void)
 bool player_configuration_cache_save(void)
 {
 	bool is_started = false;
-	s_file_path_record file;
+	s_file_reference file;
 	file_ref_create(&file, false, g_player_configuration_cache_path);
 	if (g_player_configuration_cache_file.handle == INVALID_HANDLE_VALUE)
 	{
-		async_create_file_blocking((file_reference_data const *)&file, 2, 4, 4, 2, &g_player_configuration_cache_file);
+		async_create_file_blocking((s_file_reference const *)&file, 2, 4, 4, 2, &g_player_configuration_cache_file);
 		g_player_configuration_cache_write_done = true;
 		if (g_player_configuration_cache_file.handle != INVALID_HANDLE_VALUE)
 			async_resize_queue_task(g_player_configuration_cache_file, 0, 2, 6, NULL, &g_player_configuration_cache_write_done);
@@ -532,7 +532,7 @@ bool player_configuration_cache_save(void)
 		crc32_add_bytes((dword *)&g_recent_players_file.checksum, &g_recent_players_file.entry_count, 0x8e44);
 		g_recent_players_file.format_version = 8;
 		async_wait_until_done(&g_player_configuration_cache_write_done, false);
-		function_1a1050_no_flush(g_player_configuration_cache_file, &g_recent_players_file.format_version, 0x8e4c, 0, 2, 6, NULL, &g_player_configuration_cache_write_done);
+		async_write_queue_task_no_flush(g_player_configuration_cache_file, &g_recent_players_file.format_version, 0x8e4c, 0, 2, 6, NULL, &g_player_configuration_cache_write_done);
 		is_started = true;
 	}
 	return is_started;
@@ -688,10 +688,10 @@ void player_configuration_cache_update_player(const s_cached_player_identity *id
 		entry->flags &= ~10;
 		unsigned __int64 time = 0;
 		GetSystemTimeAsFileTime((FILETIME *)&time);
-		dword hours = (dword)(time / 3600000000ULL);
-		if (hours != *(dword *)entry->last_refresh_time)
+		dword six_minute_ticks = (dword)(time / 3600000000ULL);
+		if (six_minute_ticks != *(dword *)entry->last_refresh_time)
 			time_changed = true;
-		*(dword *)entry->last_refresh_time = hours;
+		*(dword *)entry->last_refresh_time = six_minute_ticks;
 	}
 	s_player_configuration_cache_entry *entry = &(*(s_player_configuration_cache_entry (*)[350])g_recent_players_file.entries)[index];
 	if (local)

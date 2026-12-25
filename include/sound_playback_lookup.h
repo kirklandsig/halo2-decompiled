@@ -9,8 +9,7 @@ bool __fastcall looping_sound_has_detached_track(long tag_index);
 
 long __fastcall sound_platform_playback_from_label(long label);
 
-/* Returns the settings a handle stands for, or NULL. The tag index is needed only for the settings of the
-   sound itself or of its class. */
+/* Resolves a platform playback handle, using the sound tag for NONE and kind zero. */
 void *__fastcall sound_get_platform_playback(long tag_index, long handle);
 
 #endif

@@ -292,7 +292,7 @@ void port_resource_wait_counts(unsigned long counts[3])
    4,096-byte pages, as the caches' blocks are.
 
    The geometry cache asks about its blocks' vertex words through headers of type 0
-   (fixup_group_has_resource), which give their start but no size. Such a test moves the whole
+   (fixup_group_is_busy), which give their start but no size. Such a test moves the whole
    epoch, and so does any other kind of header (a palette, a header with no size). */
 static void port_busy_memory(struct D3DResource const *resource)
 {

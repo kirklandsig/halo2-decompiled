@@ -64,10 +64,10 @@ void __stdcall recorded_animation_read_legacy_state(s_recorded_animation_directi
 // when the remaining ticks equal the marker's delay. A larger value returns true.
 // @retail 0x29f400
 bool __stdcall recorded_animation_apply_legacy_events(s_recorded_animation_directions *controller,
-    playback_unit_control_view *control, long *remaining_ticks, byte const **cursor)
+    playback_unit_control_view *control, long *unconsumed_ticks, byte const **cursor)
 {
     s_recorded_animation_legacy_header const *event = (s_recorded_animation_legacy_header const *)*cursor;
-    while (*remaining_ticks >= event->ticks)
+    while (*unconsumed_ticks >= event->ticks)
     {
         if (event->type == 1)
             break;
@@ -76,10 +76,10 @@ bool __stdcall recorded_animation_apply_legacy_events(s_recorded_animation_direc
             handler(control, event, cursor);
         else
             *cursor = (byte const *)(event + 1);
-        *remaining_ticks -= event->ticks;
+        *unconsumed_ticks -= event->ticks;
         event = (s_recorded_animation_legacy_header const *)*cursor;
     }
-    bool result = event->type != 1 || *remaining_ticks != event->ticks;
+    bool result = event->type != 1 || *unconsumed_ticks != event->ticks;
     return result;
 }
 

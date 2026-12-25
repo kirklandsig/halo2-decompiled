@@ -30,7 +30,7 @@ struct s_havok_new_collision_pair
 	long second;
 };
 
-ELEMENTS_2D91D0(s_havok_added_pair_array, s_havok_new_collision_pair);
+HAVOK_GROWABLE_ARRAY(s_havok_added_pair_array, s_havok_new_collision_pair);
 
 class c_havok_island_pair_collector
 {

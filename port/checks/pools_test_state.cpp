@@ -81,12 +81,12 @@ static void block_taken_out(s_loop_allocator *loop, void *bytes)
 }
 
 /* the decals' page manager and the start of their piece, as the test sets them */
-s_physical_object *port_checks_test_decals;
+s_page_cache_allocator *port_checks_test_decals;
 byte *port_checks_test_decal_piece;
 
 void *decal_vertex_cache_get_vertices(long index)
 {
-	s_physical_object *manager = port_checks_test_decals;
+	s_page_cache_allocator *manager = port_checks_test_decals;
 
 	return port_checks_test_decal_piece +
 		(((s_physical_block *)manager->blocks->data)[index & 0xffff].offset << manager->page_shift);

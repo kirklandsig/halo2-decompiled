@@ -25,7 +25,7 @@ s_havok_box_volume_class g_havok_box_volume_type = {
 
 // Returns the type descriptor of the volume.
 // @retail 0x3122a0
-void *c_contact_query_bounds_volume::v3()
+void *c_contact_query_bounds_volume::get_type_descriptor()
 {
     return &g_havok_box_volume_type;
 }

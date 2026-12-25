@@ -62,8 +62,8 @@ struct s_havok_box_frame_vector
 };
 
 // The part of the query with the transforms. relative places the second box in the first box's frame. The
-// offset from the first box's centre to the second's is relative_offset in the first box's frame and
-// first_centre in the second's.
+// offset from the first box's centre to the second's is first_frame_center_offset in the first box's frame and
+// second_frame_center_offset in the second's.
 class c_havok_box_pair_transform
 {
 public:
@@ -72,8 +72,8 @@ public:
 	s_havok_box_pose const *second_transform;
 	char unknown1c[0x54];
 	s_havok_box_frame_vector relative[4];
-	s_havok_box_frame_vector relative_offset;
-	s_havok_box_frame_vector first_centre;
+	s_havok_box_frame_vector first_frame_center_offset;
+	s_havok_box_frame_vector second_frame_center_offset;
 
 	void havok_box_compute_relative_transform();
 };
@@ -86,12 +86,12 @@ void c_havok_box_pair_transform::havok_box_compute_relative_transform()
 	havok_box_inverse_rotate_vectors(first_transform, second_transform->columns, &relative[0].value, 4);
 	s_havok_box_frame_vector first_position;
 	first_position.set_inverse_rotated(first_transform, &first_transform->columns[3]);
-	relative_offset.value = relative[3].value;
+	first_frame_center_offset.value = relative[3].value;
 	s_havok_box_frame_vector const &position = first_position;
-	relative_offset.subtract(position);
-	relative[3].value = relative_offset.value;
-	s_havok_box_frame_vector const &offset = relative_offset;
-	first_centre.set_inverse_rotated((s_havok_box_pose const *)relative, &offset.value);
+	first_frame_center_offset.subtract(position);
+	relative[3].value = first_frame_center_offset.value;
+	s_havok_box_frame_vector const &offset = first_frame_center_offset;
+	second_frame_center_offset.set_inverse_rotated((s_havok_box_pose const *)relative, &offset.value);
 }
 
 static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
@@ -159,8 +159,8 @@ public:
 	__m128 axes[3];
 	__m128 unknowna0;
 	// Both offsets point from the first centre to the second, one in each box's frame.
-	__m128 second_centre;
-	__m128 first_centre;
+	__m128 first_frame_center_offset;
+	__m128 second_frame_center_offset;
 	float first_faces[3];
 	float second_faces[3];
 	// The second box's axis selects the row and the first box's axis selects the column.
@@ -174,7 +174,7 @@ struct s_havok_box_face_projections
 {
 	__m128 second_extents;
 	char unknown10[0x80];
-	__m128 first_centre;
+	__m128 second_frame_center_offset;
 	float first_faces[3];
 };
 
@@ -203,7 +203,7 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 		__m128 const y = _mm_mul_ps(a[1], _mm_shuffle_ps(second, second, 0x55));
 		__m128 const x = _mm_mul_ps(a[0], _mm_shuffle_ps(second, second, 0x00));
 		__m128 const span = _mm_add_ps(_mm_add_ps(_mm_add_ps(x, y), z), first_extents);
-		first_reach.value = _mm_sub_ps(_mm_and_ps(second_centre, *(__m128 const *)g_havok_vector_absolute_value_mask), span);
+		first_reach.value = _mm_sub_ps(_mm_and_ps(first_frame_center_offset, *(__m128 const *)g_havok_vector_absolute_value_mask), span);
 	}
 	float const limit = tolerance;
 	havok_vector_threshold_mask(&first_reach.value, &limit, &separated);
@@ -231,7 +231,7 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 		__m128 const y = _mm_mul_ps(row_1, _mm_shuffle_ps(first, first, 0x55));
 		__m128 const x = _mm_mul_ps(row_0, _mm_shuffle_ps(first, first, 0x00));
 		__m128 const span = _mm_add_ps(_mm_add_ps(_mm_add_ps(x, y), z), view->second_extents);
-		reach.value = _mm_sub_ps(_mm_and_ps(view->first_centre, *(__m128 const *)g_havok_vector_absolute_value_mask), span);
+		reach.value = _mm_sub_ps(_mm_and_ps(view->second_frame_center_offset, *(__m128 const *)g_havok_vector_absolute_value_mask), span);
 		havok_vector_threshold_mask(&reach.value, &limit, &separated);
 		if (separated)
 		{
@@ -331,14 +331,14 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 	return c_havok_box_overlap_result(true);
 }
 
-// The contacts kept for a pair of boxes. changed says that the manifold needs no more contacts, and refresh
+// The contacts kept for a pair of boxes. is_full says that the manifold needs no more contacts, and has_second_normal
 // that its normal is also saved in the second box's frame, which takes two contacts or more.
 class c_havok_box_contact_manifold
 {
 public:
 	char unknown0[0x58];
-	bool changed;
-	bool refresh;
+	bool is_full;
+	bool has_second_normal;
 
 	c_havok_box_contact_manifold();
 };
@@ -545,9 +545,8 @@ void c_havok_box_box_query::havok_box_update_contact_manifold(c_havok_box_contac
 {
 	((c_havok_box_pair_transform *)this)->havok_box_compute_relative_transform();
 	((c_havok_box_contact_validator *)this)->havok_box_refresh_saved_contacts(manifold);
-	// Despite its name, unchanged is true when the normal is out of date.
-	s_havok_normal_refresh_result const unchanged = ((c_havok_box_normal_test *)this)->havok_box_is_normal_stale((s_havok_box_normal_cache *)manifold);
-	if (manifold->changed && !unchanged.value)
+	s_havok_normal_refresh_result const is_normal_stale = ((c_havok_box_normal_test *)this)->havok_box_is_normal_stale((s_havok_box_normal_cache *)manifold);
+	if (manifold->is_full && !is_normal_stale.value)
 	{
 		return;
 	}
@@ -559,10 +558,10 @@ void c_havok_box_box_query::havok_box_update_contact_manifold(c_havok_box_contac
 	s_havok_box_contact_candidate feature;
 	key.id = 0;
 	int const found = ((c_havok_box_contact_generator *)this)->havok_box_select_contact_feature((c_havok_box_feature_table *)manifold, &key, &feature);
-	if (unchanged.value && found)
+	if (is_normal_stale.value && found)
 	{
 		((c_havok_box_normal_builder *)this)->havok_box_set_manifold_normal((__m128 *)manifold, &key.index, (s_havok_box_normal_source const *)&feature, s_havok_new_contact_flag(found == 2));
-		if (manifold->refresh)
+		if (manifold->has_second_normal)
 		{
 			((c_havok_box_manifold_refresher *)this)->havok_box_prune_misaligned_contacts(manifold);
 		}

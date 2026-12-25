@@ -124,7 +124,7 @@ void sound_driver_set_effects(c_sound_driver_effects *effects)
 	}
 	globals->effects = effects;
 	effects->initialize(globals->effect_levels_a, globals->effect_mixbins, globals->surround);
-	SOUND_DRIVER_GLOBALS->effects->set_i3dl2(&g_sound_driver_effect_parameters.room, SOUND_DRIVER_GLOBALS->surround);
+	SOUND_DRIVER_GLOBALS->effects->set_i3dl2(&g_sound_driver_effect_parameters.direct, SOUND_DRIVER_GLOBALS->surround);
 }
 
 // Fills in the wave format and the codec of a stream type: 0 is mono and 1 stereo, whose compressed data goes
@@ -520,7 +520,7 @@ void sound_driver_apply_effect_blocks(dword size, dword const *buffer)
 {
 	if (buffer && size)
 	{
-		struct { s_bit_iterator motion_sample; dword parameter_byte_count; dword parameter_offset; long payload_word_count; } scan;
+		struct { s_bit_iterator effect_bit_iterator; dword parameter_byte_count; dword parameter_offset; long payload_word_count; } scan;
 		scan.payload_word_count = (size - 4) >> 2;
 
 		for (long i = 0; i < scan.payload_word_count; i += (EFFECT_DATA(i)->size + 0xf) >> 2)
@@ -528,11 +528,11 @@ void sound_driver_apply_effect_blocks(dword size, dword const *buffer)
 			if (!(EFFECT_DATA(i)->flags & 2))
 			{
 
-				scan.motion_sample.mask = EFFECT_DATA(i)->effect_mask;
-				scan.motion_sample.index = NONE;
-				while (bit_iterator_next(&scan.motion_sample))
+				scan.effect_bit_iterator.mask = EFFECT_DATA(i)->effect_mask;
+				scan.effect_bit_iterator.index = NONE;
+				while (bit_iterator_next(&scan.effect_bit_iterator))
 				{
-					long effect_index = scan.motion_sample.index;
+					long effect_index = scan.effect_bit_iterator.index;
 
 					if (EFFECT_DATA(i)->flags & 1)
 					{
@@ -832,7 +832,7 @@ void sound_driver_end_frame(void)
 {
 	if (g_sound_driver_effect_parameters.dirty)
 	{
-		SOUND_DRIVER_GLOBALS->effects->set_i3dl2(&g_sound_driver_effect_parameters.room, SOUND_DRIVER_GLOBALS->surround);
+		SOUND_DRIVER_GLOBALS->effects->set_i3dl2(&g_sound_driver_effect_parameters.direct, SOUND_DRIVER_GLOBALS->surround);
 		g_sound_driver_effect_parameters.dirty = false;
 	}
 	for (long group = 0; group < k_sound_driver_reverb_count; group++)

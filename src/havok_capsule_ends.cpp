@@ -45,9 +45,9 @@ void c_havok_capsule_target_view::havok_capsule_set_description(s_havok_capsule_
 
 // Gives the end of the segment furthest along the direction, the second end when both are equally far. The
 // fourth term is 0.5 (0x3f000000) with the end's offset from the first end, 0 or 0x10 bytes, in its low bits.
-// c_part_c::gather takes such an offset to find the end again.
+// c_physics_capsule_shape::gather takes such an offset to find the end again.
 // @retail 0x2ddd30
-void c_part_c::get_support(__m128 const *direction, __m128 *out) const
+void c_physics_capsule_shape::get_support(__m128 const *direction, __m128 *out) const
 {
 	__m128 const start = endpoint_a;
 	__m128 const end = endpoint_b;

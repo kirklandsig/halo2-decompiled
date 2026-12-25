@@ -25,14 +25,14 @@ class c_havok_shared_deactivator : public c_havok_typed_reference_base
 {
 public:
 	c_havok_shared_deactivator();
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 	virtual s_havok_deactivation_result query(void const *context) const;
 	virtual s_havok_deactivation_result slot_6(void const *context) const;
 	virtual long kind() const { return 1; }
 
 	static void operator delete(void *object)
 	{
-		g_havok_block_allocator->release_block(object, ((c_sized_reference *)object)->flags, 0x26);
+		g_havok_block_allocator->release_block(object, ((c_sized_reference *)object)->size_and_flags, 0x26);
 	}
 };
 

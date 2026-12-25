@@ -11,14 +11,14 @@ struct rigid_transform_scaled;
 struct s_blend_orientation;
 
 /* the counter of a timed blend, which src/animation_blend_counter.cpp runs */
-struct s_animation_bits
+struct s_animation_blend_counter
 {
-	byte current_tick;
-	byte count; /* The duration in ticks minus one, capped at 126. Zero means no blend. */
+	byte progress_ticks;
+	byte duration_ticks; /* The duration in ticks minus one, capped at 126. Zero means no blend. */
 	byte curve_type; /* 1 smoothstep, 2 quintic, 3 quadratic, 4 cubic, anything else linear */
-	byte state_bits; /* 1 counts up, 2 finished */
+	byte blend_flags; /* 1 counts up, 2 finished */
 
-	s_animation_bits() : current_tick(0), count(0), curve_type(0), state_bits(0) {}
+	s_animation_blend_counter() : progress_ticks(0), duration_ticks(0), curve_type(0), blend_flags(0) {}
 };
 
 /* The names (string ids) an animation is looked up by. In a request 0x7000101 stands for the state's present
@@ -43,8 +43,8 @@ struct s_animation_state
 {
 	/* the base animation, the one mixed in by movement_blend, and a transition played before the base one */
 	c_animation_channel channels[3];
-	s_animation_bits unknown60;
-	s_animation_bits pose_blend; /* the blend from the pose an earlier animation left */
+	s_animation_blend_counter unknown60;
+	s_animation_blend_counter pose_blend; /* the blend from the pose an earlier animation left */
 	long graph_tag_index;
 	/* 1 frozen, 2 picks variants with the deterministic random seed, 0x10 an animation of the last change
 	   does not allow a blend, 0x20 the events come from channel 1 instead of channel 0 */
@@ -70,8 +70,8 @@ struct s_animation_state
 	void names_resolve(s_animation_names *names, long mode, long weapon_class, long weapon_type, long set);
 	bool animation_lookup(s_animation_names *names, s_animation_names *found, long mode, long weapon_class,
 		long weapon_type, long set, long lookup_flags, c_animation_in_graph *result);
-	c_animation_in_graph transition_lookup(long set, long mode, long weapon_class, long weapon_type, long *transition_set);
-	c_animation_in_graph transition_find(long mode, long set, bool *blend);
+	c_animation_in_graph movement_blend_lookup(long set, long mode, long weapon_class, long weapon_type, long *partner_set);
+	c_animation_in_graph transition_find(long mode, long set, bool *wait_for_transition_event);
 	void transition_offset_compute();
 	/* In state_flags, 2 tries the default set, 4 accepts names without playback, 8 skips starting
 	   and 0x10 clears channels before lookup. Without a transition, 0x20 keeps the old fraction and
@@ -95,8 +95,8 @@ struct s_animation_state
 	bool channel_update(c_animation_channel *channel, animation_event_callback callback, long user);
 	s_graph_inheritance *inheritance_get(c_animation_in_graph animation_id);
 	c_animation_in_graph variant_get(c_animation_in_graph animation_id);
-	bool channel_start(c_animation_channel *channel, c_animation_in_graph animation_id, long unknown08, char unknown0c,
-		char unknown0d, char unknown0e, dword channel_flags);
+	bool channel_start(c_animation_channel *channel, c_animation_in_graph animation_id, long set_id, char item_index,
+		char animation_index, char source_kind, dword channel_flags);
 	void translation_apply(s_animation_node_orientation *orientation, real scale);
 	void resources_request(long mode, long weapon_class, long weapon_type, bool urgent, bool other);
 	void channels_finish();
@@ -115,7 +115,7 @@ struct s_animation_state
 	void sample(long unused1, real weight, dword const *node_mask, real_quaternion_transform *transforms, long unused5,
 		long unused6, long node_count);
 	void movement_rate_get(long object_index, vector3f *vector, real *value);
-	bool velocity_get(vector3f *delta, vector3f *velocity);
+	bool velocity_get(vector3f *position_out, vector3f *velocity);
 	c_animation_in_graph animation_get(long set, long weapon_class, long weapon_type);
 	bool pairs_iterate(s_graph_pair_iterator *iterator);
 	void nodes_compute_mirrored(transform4x3f *matrices, rigid_transform_scaled const *orientations,

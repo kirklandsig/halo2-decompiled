@@ -132,10 +132,10 @@ void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 	{
 		s_prop_node_view *node = prop_node_get(prop_ref_index);
 		s_actor_object_observation *state = (s_actor_object_observation *)prop_node_state(node);
-		short *counter = (short *)((byte *)node + 0x1c);
-		if (*counter == NONE || *counter <= 0)
+		short *recent_event_type = (short *)((byte *)node + 0x1c);
+		if (*recent_event_type == NONE || *recent_event_type <= 0)
 		{
-			*counter = 0;
+			*recent_event_type = 0;
 			*(short *)((byte *)node + 0x1e) = (short)real_to_long((real)g_game_time_globals->ticks_per_second);
 		}
 		actor_update_object_knowledge(actor_index, object_index, 4, prop_ref_index, NONE, NONE);
@@ -194,10 +194,10 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 				state->has_perception_update = true;
 				if (view)
 					*(short *)((byte *)view + 2) = 3;
-				short *counter = (short *)((byte *)node + 0x1c);
-				if (*counter == NONE || *counter <= 1)
+				short *recent_event_type = (short *)((byte *)node + 0x1c);
+				if (*recent_event_type == NONE || *recent_event_type <= 1)
 				{
-					*counter = 1;
+					*recent_event_type = 1;
 					*(short *)((byte *)node + 0x1e) = (short)real_to_long((real)g_game_time_globals->ticks_per_second);
 				}
 			}
@@ -370,7 +370,7 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 		{
 			s_slot_target_entry *entry = &joint->entries[i];
 			long member_index = entry->actor_index;
-			if (member_index != NONE && entry->type == 0 &&
+			if (member_index != NONE && entry->status == 0 &&
 				(!filter || ai_event_actor_can_hear(member_index, actor_index, location, event, clusters, &position)))
 				ai_event_deliver_to_actor(member_index, actor_index, unit_index, NONE, event);
 		}

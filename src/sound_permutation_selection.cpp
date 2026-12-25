@@ -108,7 +108,7 @@ long sound_permutation_next_chunk(s_permutation_group *group, short index)
 }
 
 /* A sound class (sound_class_by_index), of which only a flag is read here. */
-struct s_animation_entry
+struct s_sound_class_history_view
 {
 	byte unknown00[0xa];
 	word flag0 : 1;
@@ -131,70 +131,69 @@ struct s_animation_entry
 };
 
 /* The tag with the sound classes. */
-struct s_animation_tag_data
+struct s_sound_history_class_table
 {
 	byte unknown00[4];
-	s_animation_entry *entries;
+	s_sound_class_history_view *entries;
 };
 
-struct s_animation_ref;
+struct s_sound_history_tag_view;
 
-/* A pitch range of a sound. a is the last choice and b the pending one, both NONE if there is
-   none. c is the first bit of the range in g_sound_permutation_history, or 0xffff. */
-struct s_animation_state
+/* NONE marks an empty choice and 0xffff marks a range without a separate history bit. */
+struct s_sound_pitch_range_history
 {
 	byte unknown00[4];
-	char a;
-	char b;
-	word c;
+	char previous_permutation;
+	char pending_permutation;
+	word history_bit_offset;
 
-	void sound_set_previous_permutation(s_animation_ref *ref, byte value);
-	void sound_set_pending_permutation(s_animation_ref *ref, short value);
+	void sound_set_previous_permutation(s_sound_history_tag_view *ref, byte value);
+	void sound_set_pending_permutation(s_sound_history_tag_view *ref, short value);
 };
 
-/* A sound's definition; index is its sound class. */
-struct s_animation_ref
+/* The class selects the storage for permutation history. */
+struct s_sound_history_tag_view
 {
 	byte unknown00[2];
-	char index;
+	char sound_class_index;
 };
 
 // The class of a sound.
-PRIVATE s_animation_entry *get_animation_entry(s_animation_ref *ref)
+PRIVATE s_sound_class_history_view *sound_get_class_history_view(s_sound_history_tag_view *ref)
 {
 	s_tag_header_globals *globals = g_globals_tag;
 	s_tag_header *header = globals->header ? globals->header_alt : 0;
-	return &g_tag_instances[header->datum_index & 0xffff].data->entries[ref->index];
+	return &g_tag_instances[header->datum_index & 0xffff].data->entries[ref->sound_class_index];
 }
 
 // Records the last choice, unless the sound class keeps a separate history.
 // @retail 0x2192b0
-void s_animation_state::sound_set_previous_permutation(s_animation_ref *ref, byte value)
+void s_sound_pitch_range_history::sound_set_previous_permutation(s_sound_history_tag_view *ref, byte value)
 {
-	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->uses_separate_history)))
+	if (!(TEST_FIELD_BIT(sound_get_class_history_view(ref)->uses_separate_history)))
 	{
-		a = value;
+		previous_permutation = value;
 	}
 }
 
 // Sets the permutation to play next, or NONE, unless the sound class keeps a separate history.
 // @retail 0x219310
-void s_animation_state::sound_set_pending_permutation(s_animation_ref *ref, short value)
+void s_sound_pitch_range_history::sound_set_pending_permutation(s_sound_history_tag_view *ref, short value)
 {
-	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->uses_separate_history)))
+	if (!(TEST_FIELD_BIT(sound_get_class_history_view(ref)->uses_separate_history)))
 	{
-		b = value;
+		pending_permutation = value;
 	}
 }
 
 // The last choice, or NONE when the sound class keeps a separate history.
 // @retail 0x219370
-short sound_get_previous_permutation(s_animation_state *state, s_animation_ref *ref)
+short sound_get_previous_permutation(s_sound_pitch_range_history *state, s_sound_history_tag_view *ref)
 {
 	long result;
-	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->uses_separate_history)))
+	if (!(TEST_FIELD_BIT(sound_get_class_history_view(ref)->uses_separate_history)))
 	{
-		result = state->a;
+		result = state->previous_permutation;
 	}
 	else
 	{
@@ -205,22 +204,22 @@ short sound_get_previous_permutation(s_animation_state *state, s_animation_ref *
 
 // The permutation to play next, or NONE if none is set or the sound class keeps a separate history.
 // @retail 0x2193d0
-long sound_get_pending_permutation(s_animation_state *state, s_animation_ref *ref)
+long sound_get_pending_permutation(s_sound_pitch_range_history *state, s_sound_history_tag_view *ref)
 {
-	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->uses_separate_history)))
+	if (!(TEST_FIELD_BIT(sound_get_class_history_view(ref)->uses_separate_history)))
 	{
-		return state->b;
+		return state->pending_permutation;
 	}
 	return NONE;
 }
 
 // The first bit of the pitch range in g_sound_permutation_history, or NONE if it has no history there.
 // @retail 0x219430
-long sound_permutation_history_bit_offset(s_animation_state *state, s_animation_ref *ref)
+long sound_permutation_history_bit_offset(s_sound_pitch_range_history *state, s_sound_history_tag_view *ref)
 {
-	if (TEST_FIELD_BIT(get_animation_entry(ref)->uses_separate_history))
+	if (TEST_FIELD_BIT(sound_get_class_history_view(ref)->uses_separate_history))
 	{
-		word value = state->c;
+		word value = state->history_bit_offset;
 		if (value == 0xffff)
 		{
 			return NONE;
@@ -230,22 +229,22 @@ long sound_permutation_history_bit_offset(s_animation_state *state, s_animation_
 	return NONE;
 }
 
-/* A sound's definition; index is its platform playback settings, or NONE. */
-struct s_object_ref
+/* A sound tag can omit its default playback settings. */
+struct s_sound_platform_tag_view
 {
 	byte unknown00[0xd];
-	char index;
+	char platform_playback_index;
 };
 
 // The platform playback settings of a sound, 0x34 bytes in the sound globals, or NULL if it has none.
 // @retail 0x2194a0
-byte *sound_definition_get_platform_playback(s_object_ref *ref)
+byte *sound_definition_get_platform_playback(s_sound_platform_tag_view *ref)
 {
-	if (ref->index == NONE)
+	if (ref->platform_playback_index == NONE)
 	{
 		return 0;
 	}
-	return g_sound_globals_definition->class_definitions + ref->index * 0x34;
+	return g_sound_globals_definition->platform_playbacks + ref->platform_playback_index * 0x34;
 }
 
 /* The mask starts at the byte containing bit_offset. Both accessors ignore the low three bits of
@@ -261,10 +260,10 @@ struct s_packed_value
 // The mask of used permutations of a pitch range. It is 0 if the sound class keeps a separate history or
 // there is only one permutation.
 // @retail 0x2194c0
-dword sound_permutation_get_used_mask(s_animation_ref *ref, s_packed_value *value)
+dword sound_permutation_get_used_mask(s_sound_history_tag_view *ref, s_packed_value *value)
 {
 	dword result = 0;
-	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->uses_separate_history)))
+	if (!(TEST_FIELD_BIT(sound_get_class_history_view(ref)->uses_separate_history)))
 	{
 		if (value->bit_count > 1)
 		{
@@ -276,9 +275,9 @@ dword sound_permutation_get_used_mask(s_animation_ref *ref, s_packed_value *valu
 
 // Stores the mask that sound_permutation_get_used_mask reads, in the same cases.
 // @retail 0x219560
-void sound_permutation_set_used_mask(s_packed_value *value, s_animation_ref *ref, dword data)
+void sound_permutation_set_used_mask(s_packed_value *value, s_sound_history_tag_view *ref, dword data)
 {
-	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->uses_separate_history)))
+	if (!(TEST_FIELD_BIT(sound_get_class_history_view(ref)->uses_separate_history)))
 	{
 		if (value->bit_count > 1)
 		{

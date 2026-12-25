@@ -24,7 +24,7 @@ long log2_floor(dword value)
 
 /* Returns the number of bits that hold any index below value, but at least 1. */
 // @retail 0x13e3c0
-long log2_ceiling_plus_one(dword value)
+long bit_count_for_index_range(dword value)
 {
 	long result = 0;
 	if (value > 1)

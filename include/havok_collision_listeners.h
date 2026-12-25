@@ -30,7 +30,7 @@ void __cdecl havok_narrow_phase_end_tracking(s_havok_island_overflow_state *stat
 /* The same for the joining of two islands. context is the first of them. */
 void __cdecl havok_island_merge_begin_tracking(void *context);
 
-/* The islands are joined. */
+/* Ends merge tracking and requests island recovery if overflow memory usage changed. */
 void __cdecl havok_island_merge_end_tracking(s_havok_island_overflow_state *state);
 
 /* Goes on to the next body and skips empty islands. Returns false at the end of the walk. */

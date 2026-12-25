@@ -551,15 +551,15 @@ void __stdcall firing_position_score_inspection_range(
 			!((real)context->minimum_inspection_distance > position->path_clearance))
 		{
 			real value = 0.f;
-			real time = (real)context->preferred_inspection_distance;
+			real preferred_distance = (real)context->preferred_inspection_distance;
 
-			if (time <= 0.f || time > position->target_path_distance)
+			if (preferred_distance <= 0.f || preferred_distance > position->target_path_distance)
 			{
 				value = 20.f;
 			}
 			else
 			{
-				real difference = time + 20.f - position->target_path_distance;
+				real difference = preferred_distance + 20.f - position->target_path_distance;
 				if (difference > 0.f)
 				{
 					value = difference;
@@ -1370,7 +1370,7 @@ bool __stdcall firing_position_score_search_visibility(
 
 			// The original uses only the current tick or NONE for start and 7 or 0 for x.
 			// The time and count bonuses therefore give either zero or their full 10 and 20.
-			if (position->type == 0 && position->approach_length < 6.f)
+			if (position->visibility_rating == 0 && position->approach_length < 6.f)
 			{
 				start = time;
 				x = 7;
@@ -1405,7 +1405,7 @@ bool __stdcall firing_position_score_search_visibility(
 					if (start + rounded < time)
 						goto use_full;
 					if (start < time)
-						a = (time - start) * globals->rate;
+						a = (time - start) * globals->seconds_per_tick;
 				}
 				else
 				{
@@ -1454,7 +1454,7 @@ bool __stdcall firing_position_score_concealment(
 
 			if (position->is_perch)
 			{
-				switch (position->type)
+				switch (position->visibility_rating)
 				{
 				case 2:
 					value = 15.f;
@@ -1473,7 +1473,7 @@ bool __stdcall firing_position_score_concealment(
 			}
 			else
 			{
-				switch (position->type)
+				switch (position->visibility_rating)
 				{
 				case 2:
 					value = 12.f;
@@ -1528,7 +1528,7 @@ bool __stdcall firing_position_score_reposition_visibility(
 		{
 			real value = 0.f;
 
-			switch (position->type)
+			switch (position->visibility_rating)
 			{
 			case 1:
 			case 4:
@@ -1574,7 +1574,7 @@ bool __stdcall firing_position_score_inspection_visibility(
 			real value_storage = 0.f;
 			real &value = value_storage;
 
-			switch (position->type)
+			switch (position->visibility_rating)
 			{
 			case 0:
 				value = 20.f;
@@ -1627,7 +1627,7 @@ bool __stdcall firing_position_score_combat_visibility(
 		{
 			real value = 0.f;
 
-			switch (position->type)
+			switch (position->visibility_rating)
 			{
 			default:
 				if (!context->allows_blocked_views)
@@ -1752,7 +1752,7 @@ firing_position_post_evaluator g_firing_position_post_evaluator_table[] =
 	{0, NULL},
 };
 
-bool (__stdcall *g_comparator)(long, long, void *) = firing_position_is_ranked_lower;
+bool (__stdcall *g_firing_position_candidate_comparator)(long, long, void *) = firing_position_is_ranked_lower;
 
 /* In the result of collision_trace_line, t is the fraction of the line traversed before the hit. */
 struct s_firing_position_sight_hit
@@ -1825,12 +1825,12 @@ void __stdcall firing_position_classify_visibility(long actor_index, s_firing_po
 				position_cluster = structure_find_cluster_above_point(g_loaded_level_section, &candidate->position);
 			else
 				position_cluster = candidate->definition->cluster_index;
-			candidate->type = target_sight_type((point3f *)((byte *)actor + 0x22c), actor->object_location.cluster_index,
+			candidate->visibility_rating = target_sight_type((point3f *)((byte *)actor + 0x22c), actor->object_location.cluster_index,
 				(short)position_cluster, &sight_point, actor->vehicle_index != NONE);
 		}
 		else
 		{
-			candidate->type = 4;
+			candidate->visibility_rating = 4;
 		}
 	}
 	else
@@ -1892,7 +1892,7 @@ void __stdcall firing_position_classify_visibility(long actor_index, s_firing_po
 			aim_cluster = structure_find_cluster_above_point(g_loaded_level_section, &aim_origin);
 		else
 			aim_cluster = candidate->definition->cluster_index;
-		candidate->type = ai_rate_line_of_sight(aim_cluster, &aim_origin, (point3f const *)((byte *)context + 0x638),
+		candidate->visibility_rating = ai_rate_line_of_sight(aim_cluster, &aim_origin, (point3f const *)((byte *)context + 0x638),
 			*(short *)((byte *)context + 0x660), *(long *)((byte *)context + 0x648),
 			probe_mode, true, actor->vehicle_index != NONE, accepts_any_hit, NULL);
 	}

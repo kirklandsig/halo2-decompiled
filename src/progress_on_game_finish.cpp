@@ -14,7 +14,7 @@ void player_slot_raise_level_reached(long kind, long difficulty, long position);
 
 static __forceinline bool game_loop_state_is(long state)
 {
-	return g_current_game_options->state == state;
+	return g_game_globals->game_type == state;
 }
 
 /* Returns the next player slot in the range 0 to 3, or NONE after the last. */
@@ -26,24 +26,24 @@ static __forceinline long game_finish_progress_kind_next(long kind)
 	return next;
 }
 
-/* For a running campaign with a map ID (position_b), checks all four slots (kind) and updates each
+/* For a running campaign with a map ID, checks all four slots (kind) and updates each
    profile only if the map advances its record for this difficulty. Requests the next map or the main
    menu if no next map is available. */
 // @retail 0x1388e0
 void game_finish(void)
 {
-	s_game_options_view *options = g_current_game_options;
+	s_game_globals *options = g_game_globals;
 	if (options && options->is_running)
 	{
-		if (options->state == _game_state_campaign)
+		if (options->game_type == _game_state_campaign)
 		{
 			/* The campaign test repeats to match the original's code. */
-			if (game_loop_state_is(_game_state_campaign) && options->position_b != NONE)
+			if (game_loop_state_is(_game_state_campaign) && options->map_id != NONE)
 			{
 				long kind = 0;
 				do
 				{
-					player_slot_raise_level_reached(kind, options->difficulty, options->position_b);
+					player_slot_raise_level_reached(kind, options->difficulty, options->map_id);
 					kind = game_finish_progress_kind_next(kind);
 				}
 				while (kind != NONE);
@@ -51,7 +51,7 @@ void game_finish(void)
 			}
 			campaign_advance_to_next_map();
 		}
-		else if (options->state == _game_state_multiplayer)
+		else if (options->game_type == _game_state_multiplayer)
 		{
 			game_finish_countdown_start();
 		}

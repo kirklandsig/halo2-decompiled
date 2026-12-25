@@ -30,7 +30,6 @@
 #include "window_manager.h"
 
 struct s_session_options;
-struct s_saved_game_header;
 struct s_game_options;
 struct s_game_options_map_path;
 struct s_campaign_start_options_view;
@@ -56,7 +55,7 @@ struct s_map_restart_options
 struct s_simulation_map_start_view
 {
     byte field_0[0x2f];
-    bool can_create_views;
+    bool views_created;
 };
 long g_4ed3a4;
 bool g_main_map_failure_recovery_active;
@@ -69,19 +68,19 @@ bool main_start_loaded_map(s_map_start_options_view const *options)
     bool started = false;
     game_map_begin((s_game_options const *)options);
     object_placement_spawn_map_objects(false);
-    lights_create_from_scenario(g_current_game_options->state);
+    lights_create_from_scenario(g_game_globals->game_type);
     game_add_from_options();
     short starting_bsp = options->initial_bsp_index;
     if (structure_change(starting_bsp, true))
     {
-        g_current_game_options->is_running = true;
-        if (g_simulation_initialized && !((s_simulation_map_start_view *)g_simulation_shared_game)->can_create_views)
-            ((s_simulation_map_start_view *)g_simulation_shared_game)->can_create_views = true;
+        g_game_globals->is_running = true;
+        if (g_simulation_initialized && !((s_simulation_map_start_view *)g_simulation_shared_game)->views_created)
+            ((s_simulation_map_start_view *)g_simulation_shared_game)->views_created = true;
         game_engine_start_game();
         game_launch_file_wake_script();
         // Campaign and multiplayer games spawn squads here unless this machine is a distributed client.
-        long simulation_mode = g_current_game_options->mode;
-        long game_type = g_current_game_options->state;
+        long simulation_mode = g_game_globals->simulation_mode;
+        long game_type = g_game_globals->game_type;
         if (simulation_mode != 4 && (game_type == 1 || game_type == 2))
             squad_spawn_on_map_start();
         started = true;
@@ -131,7 +130,7 @@ bool __stdcall main_change_map(s_session_options const *requested_options)
     main_globals.player_revert_pending = false;
     main_globals.save_map = false;
     main_globals.quit_game = false;
-    game_memory_switch_stage((s_saved_game_header const *)options);
+    game_memory_switch_stage((s_game_options const *)options);
     if (!options)
     {
         main_map_enter_unloaded_state();
@@ -163,7 +162,7 @@ void main_restart_current_map(void)
     s_map_restart_options restart_options;
     g_main_map_restart_in_progress = true;
     players_prepare_for_map_reset();
-    restart_options.start_options = *(s_map_start_options_view *)((byte *)g_current_game_options + 8);
+    restart_options.start_options = *(s_map_start_options_view *)((byte *)g_game_globals + 8);
     if (restart_options.start_options.initial_bsp_index == g_scenario_loaded_structure)
         game_bsp_end();
     else

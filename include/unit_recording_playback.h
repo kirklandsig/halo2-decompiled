@@ -7,8 +7,8 @@
 
 #include "base_definitions.h"
 
-/* One recording that plays on a unit (0xa0 bytes). ticks starts at the length of the recording and counts
-   down. remaining_ticks is the time not yet used up by the events of the stream at cursor. version is the
+/* One recording that plays on a unit (0xa0 bytes). remaining_ticks starts at the length of the recording and counts
+   down. unconsumed_ticks is the time not yet used up by the events of the stream at cursor. version is the
    index in g_recorded_animation_versions_table. flags: bit 0 finished, bit 1 also set when a script stops it,
    bit 2 the saved active state copied to unit flag 0 before unit_set_active runs, bit 3 a request to delete
    the unit unless tied to a player, bit 4 a request to fix a vehicle in place at the end. */
@@ -17,9 +17,9 @@ struct s_recorded_animation
 	short salt;
 	byte unknown02[2];
 	long object_index;
-	word ticks;
+	word remaining_ticks;
 	word flags;
-	long remaining_ticks;
+	long unconsumed_ticks;
 	byte const *cursor;
 	byte control[0x90 - 0x14];
 	byte controller[0x9c - 0x90];
@@ -37,7 +37,7 @@ struct s_recorded_animation_version
 	void (__stdcall *initialize)(s_recorded_animation_directions *controller,
 		playback_unit_control_view *control, byte const **cursor, byte version);
 	bool (__stdcall *apply)(s_recorded_animation_directions *controller,
-		playback_unit_control_view *control, long *remaining_ticks, byte const **cursor);
+		playback_unit_control_view *control, long *unconsumed_ticks, byte const **cursor);
 };
 
 extern s_recorded_animation_version const g_recorded_animation_current_version;

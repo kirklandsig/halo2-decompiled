@@ -17,7 +17,7 @@ s_havok_convex_hull_type g_havok_convex_hull_type = {
 };
 
 // @retail 0x2fd0a0
-void *c_shape_array_members::v3()
+void *c_shape_array_members::get_type_descriptor()
 {
     return &g_havok_convex_hull_type;
 }

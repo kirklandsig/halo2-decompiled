@@ -52,8 +52,8 @@ void hs_cast_table_initialize(void)
     for (long i = 5; i < 62; i++)
         g_hs_type_cast_table[4 * 62 + i] = callback_return_zero;
     // A real or long integer converts to true only when all 32 bits are zero. Negative zero gives false.
-    g_hs_type_cast_table[5 * 62 + 6] = (t_runtime_cast)hs_cast_number_to_boolean;
-    g_hs_type_cast_table[5 * 62 + 8] = (t_runtime_cast)hs_cast_number_to_boolean;
+    g_hs_type_cast_table[5 * 62 + 6] = (t_runtime_cast)hs_cast_dword_is_zero;
+    g_hs_type_cast_table[5 * 62 + 8] = (t_runtime_cast)hs_cast_dword_is_zero;
     // Enum values start at zero, but their real equivalents start at one.
     g_hs_type_cast_table[6 * 62 + 44] = (t_runtime_cast)hs_cast_one_based_enum_value;
     g_hs_type_cast_table[6 * 62 + 45] = (t_runtime_cast)hs_cast_one_based_enum_value;

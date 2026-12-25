@@ -27,30 +27,30 @@ struct s_audio_linked_header
 };
 
 long __declspec(noinline) ai_team_get_side(short team);
-s_audio_queue *g_vocalization_queues;
+s_vocalization_queue *g_vocalization_queues;
 
 // Allocates the two queues and the pool of 15 records in the game state, which is saved with the game.
 // @retail 0x20b930
 void vocalization_queues_initialize(void)
 {
-	long size = 2 * sizeof(s_audio_queue);
+	long size = 2 * sizeof(s_vocalization_queue);
 	byte *memory = (byte *)game_state_globals.base_address + game_state_globals.cpu_allocation_size;
 	game_state_globals.cpu_allocation_size += size;
 	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
-	g_vocalization_queues = (s_audio_queue *)memory;
-	g_vocalization_records = data_new_inlined("vocalization records", 15, sizeof(s_audio_queue_node), 0, g_game_state_allocator);
+	g_vocalization_queues = (s_vocalization_queue *)memory;
+	g_vocalization_records = data_new_inlined("vocalization records", 15, sizeof(s_vocalization_record), 0, g_game_state_allocator);
 }
 
-PRIVATE __forceinline s_audio_queue_node *audio_queue_node(long index)
+PRIVATE __forceinline s_vocalization_record *vocalization_record_get(long index)
 {
-	return (s_audio_queue_node *)(g_vocalization_records->data + (index & 0xffff) * sizeof(s_audio_queue_node));
+	return (s_vocalization_record *)(g_vocalization_records->data + (index & 0xffff) * sizeof(s_vocalization_record));
 }
 
 // Empties both queues and frees all records for a new map.
 // @retail 0x20b9b0
 void vocalization_queues_initialize_for_map(void)
 {
-	memset(g_vocalization_queues, 0, 2 * sizeof(s_audio_queue));
+	memset(g_vocalization_queues, 0, 2 * sizeof(s_vocalization_queue));
 	g_vocalization_records->valid = true;
 	record_pool_release_all(g_vocalization_records);
 	long i = 0;
@@ -66,14 +66,14 @@ void vocalization_queues_initialize_for_map(void)
 
 // Takes a record out of a queue without freeing it. Returns whether it was there.
 // @retail 0x20f8b0
-bool vocalization_queue_unlink(s_audio_queue *queue, long node_index)
+bool vocalization_queue_unlink(s_vocalization_queue *queue, long node_index)
 {
 	bool result = false;
 	long *link = &queue->first;
 	while (*link != NONE)
 	{
 		long current = *link;
-		s_audio_queue_node *node = audio_queue_node(current);
+		s_vocalization_record *node = vocalization_record_get(current);
 		if (current == node_index)
 		{
 			*link = node->next;
@@ -91,9 +91,9 @@ bool vocalization_queue_unlink(s_audio_queue *queue, long node_index)
 void vocalization_record_release(long node_index)
 {
 	s_record_pool *pool = g_vocalization_records;
-	s_audio_queue_node *node = audio_queue_node(node_index);
+	s_vocalization_record *node = vocalization_record_get(node_index);
 	// Read as volatile to match the original's code.
-	long object_index = ((s_audio_queue_node volatile *)node)->object_index;
+	long object_index = ((s_vocalization_record volatile *)node)->object_index;
 	if (object_index != NONE)
 	{
 		s_audio_linked_object *object = ((s_audio_linked_header *)g_object_headers->data)[object_index & 0xffff].object;
@@ -107,11 +107,11 @@ void vocalization_record_release(long node_index)
 // @retail 0x210130
 void vocalization_queue_clear(short queue_index)
 {
-	s_audio_queue *queue = (s_audio_queue *)((byte *)g_vocalization_queues + queue_index * sizeof(s_audio_queue));
+	s_vocalization_queue *queue = (s_vocalization_queue *)((byte *)g_vocalization_queues + queue_index * sizeof(s_vocalization_queue));
 	for (long index = queue->first; index != NONE; )
 	{
-		s_audio_queue_node *node = audio_queue_node(index);
-		node->release = true;
+		s_vocalization_record *node = vocalization_record_get(index);
+		node->marked_for_release = true;
 		index = node->next;
 	}
 	vocalization_queue_release_marked(queue);
@@ -134,14 +134,14 @@ void vocalization_queue_remove_record(long object_index, long node_index)
 // Clears both queues when a player's unit (value) dies. If the game is going back to its last checkpoint,
 // only lines by this unit or meant for it are let in from then on.
 // @retail 0x210180
-void __stdcall vocalization_on_player_death(long value)
+void __stdcall vocalization_on_player_death(long unit_index)
 {
-	bool update = g_current_game_options->is_reverting;
+	bool update = g_game_globals->is_reverting;
 	for (short i = 0; i < 2; i++)
 	{
 		vocalization_queue_clear(i);
 		if (update)
-			g_vocalization_queues[i].filter_object_index = value;
+			g_vocalization_queues[i].filter_object_index = unit_index;
 	}
 }
 
@@ -150,15 +150,15 @@ void __stdcall vocalization_on_player_death(long value)
 // @retail 0x20fda0
 void vocalization_mark_chain_for_release(long node_index)
 {
-	s_audio_queue_node *node = audio_queue_node(node_index);
+	s_vocalization_record *node = vocalization_record_get(node_index);
 	long index = node->next;
-	node->release = true;
+	node->marked_for_release = true;
 	while (index != NONE)
 	{
-		node = audio_queue_node(index);
-		s_audio_queue_node *parent = (s_audio_queue_node *)datum_get_inlined(g_vocalization_records, node->parent);
-		if (parent && parent->release)
-			node->release = true;
+		node = vocalization_record_get(index);
+		s_vocalization_record *parent = (s_vocalization_record *)datum_get_inlined(g_vocalization_records, node->parent);
+		if (parent && parent->marked_for_release)
+			node->marked_for_release = true;
 		index = node->next;
 	}
 }
@@ -167,8 +167,8 @@ void vocalization_mark_chain_for_release(long node_index)
 PRIVATE __forceinline void release_audio_queue_node(long node_index)
 {
 	s_record_pool *pool = g_vocalization_records;
-	s_audio_queue_node *node = audio_queue_node(node_index);
-	long object_index = ((s_audio_queue_node volatile *)node)->object_index;
+	s_vocalization_record *node = vocalization_record_get(node_index);
+	long object_index = ((s_vocalization_record volatile *)node)->object_index;
 	if (object_index != NONE)
 	{
 		s_audio_linked_object *object = ((s_audio_linked_header *)g_object_headers->data)[object_index & 0xffff].object;
@@ -188,10 +188,10 @@ void vocalization_queue_remove_speaker(long object_index)
 	s_audio_linked_object *object = ((s_audio_linked_header *)g_object_headers->data)[*object_reference & 0xffff].object;
 	long team = object->team;
 	short queue_index = ai_team_get_side(team);
-	s_audio_queue *queue = &g_vocalization_queues[queue_index];
+	s_vocalization_queue *queue = &g_vocalization_queues[queue_index];
 	for (long index = queue->first; index != NONE; )
 	{
-		s_audio_queue_node *node = audio_queue_node(index);
+		s_vocalization_record *node = vocalization_record_get(index);
 		long next = node->next;
 		if (node->object_index == *object_reference && vocalization_queue_unlink(queue, index))
 			release_audio_queue_node(index);
@@ -211,10 +211,10 @@ void vocalization_on_object_deleted(long object_index)
 		long i = 0;
 		do
 		{
-			s_audio_queue *queue = &g_vocalization_queues[i];
+			s_vocalization_queue *queue = &g_vocalization_queues[i];
 			for (long index = queue->first; index != NONE; )
 			{
-				s_audio_queue_node *node = audio_queue_node(index);
+				s_vocalization_record *node = vocalization_record_get(index);
 				long next = node->next;
 				if ((node->object_index == *object_reference || node->context.target_index == *object_reference) &&
 					vocalization_queue_unlink(queue, index))

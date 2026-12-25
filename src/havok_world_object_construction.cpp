@@ -6,7 +6,7 @@
 // The owner pointer lets collision callbacks find the world object from its collidable body.
 // @retail 0x30b340
 c_havok_world_object::c_havok_world_object(c_havok_referenced_object *object_, long value)
-	: owning_simulation(0), body(object_), handle(value)
+	: world(0), body(object_), handle(value)
 {
 	list.owner = this;
 	if (object_)

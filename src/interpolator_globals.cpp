@@ -4,26 +4,26 @@
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
-#include "scenario_ramps.h"
+#include "scenario_interpolators.h"
 #include <string.h>
 #include "interpolator_globals.h"
 
 s_interpolator_globals *g_interpolator_globals;
 
 // @retail 0x134d90
-void scenario_ramps_initialize(void)
+void interpolators_initialize(void)
 {
 	g_interpolator_globals = (s_interpolator_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_interpolator_globals));
 }
 
 // @retail 0x134dd0
-void scenario_ramps_dispose(void)
+void interpolators_dispose(void)
 {
 	g_interpolator_globals = 0;
 }
 
 // @retail 0x134de0
-void scenario_ramps_reset_for_map(void)
+void interpolators_reset_for_map(void)
 {
 	if (g_interpolator_globals)
 	{

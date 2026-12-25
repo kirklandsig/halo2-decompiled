@@ -104,7 +104,7 @@ byte *sound_cache_chunk_get_data(s_sound_chunk *chunk)
 // @retail 0x218a10
 void sound_cache_load_chunk(s_sound_chunk *chunk, long owner)
 {
-	long index = physical_memory_allocator_reserve((s_physical_object *)g_sound_cache_allocator, (chunk->size_flags & 0x3fffffff), 0);
+	long index = physical_memory_allocator_reserve((s_page_cache_allocator *)g_sound_cache_allocator, (chunk->size_flags & 0x3fffffff), 0);
 
 	if (index != NONE)
 	{
@@ -130,9 +130,9 @@ void sound_cache_load_chunk(s_sound_chunk *chunk, long owner)
 PRIVATE void __stdcall sound_cache_entry_delete(long entry_index);
 PRIVATE bool __stdcall sound_cache_entry_busy(long entry_index);
 
-static inline s_physical_object *sound_cache_pages(void)
+static inline s_page_cache_allocator *sound_cache_pages(void)
 {
-	return (s_physical_object *)g_sound_cache_allocator;
+	return (s_page_cache_allocator *)g_sound_cache_allocator;
 }
 
 // Creates the cache: 192 pages of 16 kilobytes, with entries for 512 chunks. sound_cache_destroy_pools
@@ -140,7 +140,7 @@ static inline s_physical_object *sound_cache_pages(void)
 // @retail 0x2185d0
 void sound_cache_initialize(void)
 {
-	s_physical_object *physical;
+	s_page_cache_allocator *physical;
 
 	g_sound_cache_entries = data_new_inlined("xbox sound", 0x200, sizeof(s_sound_cache_entry), 0, g_memory_virtual_allocator);
 	physical = physical_memory_new("xbox sound cache", 0xc0, 0xe, 0x200,

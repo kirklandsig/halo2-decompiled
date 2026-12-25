@@ -12,7 +12,7 @@ class c_ui_screen;
 struct s_window_manager_754;
 struct s_window_manager_df6;
 struct s_window_manager_e94;
-struct s_entry_a;
+struct s_campaign_path_entry;
 struct s_controller_event;
 struct s_short_rectangle_edges;
 class c_render_window;
@@ -105,7 +105,7 @@ void __fastcall window_manager_set_hopper_index(long hopper_index);
 void __fastcall window_manager_set_campaign_difficulty(long value);
 
 /* Returns the selected campaign map entry by campaign and map ID, or null if none is found. */
-s_entry_a *__fastcall window_manager_get_campaign_map();
+s_campaign_path_entry *__fastcall window_manager_get_campaign_map();
 
 /* Returns the selected campaign map name, or null if the map or its name is missing. */
 char *__fastcall window_manager_campaign_map_name();

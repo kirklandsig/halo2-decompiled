@@ -43,7 +43,7 @@
 #include "actor_behavior_target_search.h"
 #include "firing_position_ownership.h"
 #include "ai_object_iterators.h"
-#include "actors_sse.h"
+#include "actor_location_and_unit_state.h"
 #include "structure_location.h"
 #include "dynamic_firing_points.h"
 #include "ai_triggers_and_scenes.h"
@@ -1365,7 +1365,7 @@ void squad_get_character_substitution_chance(long definition_index, short mode, 
 	if (data)
 	{
 		/* Outside the campaign, difficulty 1 supplies the chances. */
-		short difficulty = g_current_game_options->state == 1 ? g_current_game_options->difficulty : 1;
+		short difficulty = g_game_globals->game_type == 1 ? g_game_globals->difficulty : 1;
 		switch (mode)
 		{
 		case 4:
@@ -1403,7 +1403,7 @@ void squad_get_character_substitution_chance(long definition_index, short mode, 
 		*enabled = false;
 		*forced = false;
 	}
-	if (g_current_game_options->state == 1 && g_campaign_modifiers_active[3])
+	if (g_game_globals->game_type == 1 && g_campaign_modifiers_active[3])
 	{
 		*enabled = false;
 		*forced = true;
@@ -1915,7 +1915,7 @@ void squad_update_statistics(long squad_index)
         if ((definition->flags & 0x10) || ((definition->flags & 0x20) && definition->area_squad_index != NONE))
         {
             long last_update = *(long *)((byte *)squad + 0x5c);
-            if (last_update == NONE || (g_game_time_globals->game_time - last_update) * g_game_time_globals->rate > 2.0f)
+            if (last_update == NONE || (g_game_time_globals->game_time - last_update) * g_game_time_globals->seconds_per_tick > 2.0f)
                 squad_select_target_areas(order_index, squad_index);
         }
     }
@@ -2006,7 +2006,7 @@ void squad_update_activation(void)
 {
     long elapsed = squad_tick_round((real)g_game_time_globals->ticks_per_second);
     byte *structure = (byte *)g_loaded_level_section;
-    dword const *clusters = (dword const *)((byte *)g_current_game_options + 0x1138);
+    dword const *clusters = (dword const *)((byte *)g_game_globals + 0x1138);
     s_squad_datum_walk squads;
     s_location location;
     if (g_ai_shared_state->active)
@@ -2646,7 +2646,7 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
 
     if (actor_count == NONE)
     {
-        long difficulty = g_current_game_options->state == 1 ? g_current_game_options->difficulty : 1;
+        long difficulty = g_game_globals->game_type == 1 ? g_game_globals->difficulty : 1;
         switch ((short)difficulty)
         {
                 case 0:
@@ -2694,19 +2694,19 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
             }
             if (!flag)
             {
-                long location = *(short *)((byte *)placement_entry + 0x28);
-                if (location == NONE)
-                    location = *(short *)((byte *)row + 0x34);
+                long vehicle_type_index = *(short *)((byte *)placement_entry + 0x28);
+                if (vehicle_type_index == NONE)
+                    vehicle_type_index = *(short *)((byte *)row + 0x34);
                 long vehicle_index = NONE;
                 short seat = NONE;
-                if (location != NONE && placement_entry->vehicle_seat_mode != 7)
+                if (vehicle_type_index != NONE && placement_entry->vehicle_seat_mode != 7)
                 {
                     // Try vehicles created in this call before making another.
-                    vehicle_index = squad_choose_vehicle_for_seat(head, (short)location, placement_entry->vehicle_seat_mode, &seat);
+                    vehicle_index = squad_choose_vehicle_for_seat(head, (short)vehicle_type_index, placement_entry->vehicle_seat_mode, &seat);
                     if (vehicle_index == NONE)
                     {
                         byte creation[0xc4];
-                        object_placement_set_defaults(creation, *(long *)(*(byte **)(((byte *)g_scenario) + 0x7c) + location * 0x28 + 4), NONE, NULL);
+                        object_placement_set_defaults(creation, *(long *)(*(byte **)(((byte *)g_scenario) + 0x7c) + vehicle_type_index * 0x28 + 4), NONE, NULL);
                         path_point_get_world_position((s_path_node_position const *)((byte *)placement_entry + 4), (point3f *)(creation + 0x1c));
                         yaw_pitch_get_forward_and_up((vector3f *)(creation + 0x28), (vector3f *)(creation + 0x34), (vector2f const *)((byte *)placement_entry + 0x14));
                         long field = *(long *)((byte *)placement_entry + 0x34);

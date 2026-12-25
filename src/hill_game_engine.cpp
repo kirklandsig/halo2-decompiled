@@ -8,7 +8,7 @@
 #include "globals.h"
 #include "multiplayer_mode_classes.h"
 #include "game_engine_events.h"
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 #include "hill_and_territories.h"
 #include "map_marker_lists.h"
 #include "game_engine_event_responses.h"
@@ -128,7 +128,7 @@ bool c_hill_game_engine::prepare_round()
 	s_hill_move_state *state = (s_hill_move_state *)g_hill_game_state;
 
 	state->hill_index = 0;
-	state->time_to_move = g_current_game_options->mode_setting * g_game_time_globals->ticks_per_second;
+	state->time_to_move = g_game_globals->mode_setting * g_game_time_globals->ticks_per_second;
 	((s_hill_polygon *)state)->hill_set(0);
 	return true;
 }
@@ -156,7 +156,7 @@ struct s_hill_player_iterator
 static inline bool hill_teams_are_hostile(short team, short other_team)
 {
 	bool result = false;
-	c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
+	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 
 	if (engine)
 	{
@@ -213,8 +213,8 @@ void c_hill_game_engine::update_player(long player_index)
 	s_hill_player_view *player = player_get_2bd0(player_index);
 
 	if (player->object_index != NONE &&
-		!((s_hill_game_options_view *)g_current_game_options)->is_game_ending &&
-		g_current_game_options->mode != 4 &&
+		!((s_hill_game_options_view *)g_game_globals)->is_game_ending &&
+		g_game_globals->simulation_mode != 4 &&
 		hill_has_player_in_bounds(player_index, (s_hill_polygon *)g_hill_game_state))
 	{
 		player->time_inside++;
@@ -331,7 +331,7 @@ void c_hill_game_engine::draw_objective_markers(long unused)
 // @retail 0x2bd680
 void c_hill_game_engine::update()
 {
-    if (!((s_hill_game_options_view *)g_current_game_options)->is_game_ending && g_current_game_options->mode != 4)
+    if (!((s_hill_game_options_view *)g_game_globals)->is_game_ending && g_game_globals->simulation_mode != 4)
     {
         s_hill_player_iterator iterator;
         word occupants = 0;
@@ -351,13 +351,13 @@ void c_hill_game_engine::update()
             game_engine_globals_mark_changed(0x40);
         }
         hill_update_scores();
-        if (g_current_game_options->mode_setting)
+        if (g_game_globals->mode_setting)
         {
             s_hill_move_state *state = (s_hill_move_state *)g_hill_game_state;
             if (--state->time_to_move <= 0)
             {
                 /* The timer write precedes the hill index read to match the original's code. */
-                *(volatile long *)&state->time_to_move = g_current_game_options->mode_setting * g_game_time_globals->ticks_per_second;
+                *(volatile long *)&state->time_to_move = g_game_globals->mode_setting * g_game_time_globals->ticks_per_second;
                 long next = hill_choose_next(*(volatile long *)&state->hill_index);
                 if (next == NONE)
                     goto changed;

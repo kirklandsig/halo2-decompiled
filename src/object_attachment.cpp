@@ -560,7 +560,7 @@ void __stdcall object_prepare_for_freeing(long object_index, bool unused)
         s_object_view *attached_object = OBJECT_GET(child);
         long next = *(long *)((byte *)attached_object + 0xc);
         bool attached = false;
-        if (g_current_game_options->mode == 4)
+        if (g_game_globals->simulation_mode == 4)
             attached = attached_object->replication_entity_index != NONE;
         if (attached)
             {
@@ -671,7 +671,7 @@ bool object_is_seen_by_player(long object_index)
         if (!(((byte *)header)[2] & 1) || !(bool)((*(dword *)(root_object + 4) >> 8) & 1) || (bool)((*(dword *)(root_object + 4) >> 18) & 1))
             goto done;
         s_object_link_iterator links;
-        dword const *visible_clusters = (dword const *)((byte *)g_current_game_options + 0x1138);
+        dword const *visible_clusters = (dword const *)((byte *)g_game_globals + 0x1138);
         short cluster = object_cluster_walk_begin(root, &links);
         while (cluster != NONE)
         {
@@ -1114,7 +1114,7 @@ void __stdcall object_add_to_clusters(long object_index, long supplied_location)
     object->object_flags |= 0x100;
     header->flags |= 0x40;
     object_relink_attached_lights(object_index, 0, 1, 0, false);
-    if (object_is_in_clusters(object_index, (dword *)((byte *)g_current_game_options + 0x11b8)))
+    if (object_is_in_clusters(object_index, (dword *)((byte *)g_game_globals + 0x11b8)))
         object_make_active(object_index);
     else if (TEST_FIELD_BIT(((s_object_delete_inactive_flag *)((byte *)object + 4))->delete_when_inactive) && !simulation_object_is_client_copy(object_index))
         object_request_deletion(object_index);
@@ -1418,7 +1418,7 @@ void __stdcall object_copy_physics_motion(long index)
         }
     motion_done:
         disabled = !active;
-        if (((byte *)g_current_game_options)[0xc] != 4 && TEST_FIELD_BIT(object->has_pending_collision_damage))
+        if (((byte *)g_game_globals)[0xc] != 4 && TEST_FIELD_BIT(object->has_pending_collision_damage))
         {
             havok_component_apply_collision_damage(object->havok_component_index);
             ((byte *)object)[0xc1] &= ~8;
@@ -1506,7 +1506,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long index, short n
         long root = object_get_root(index);
         s_object_header_view *root_header = OBJECT_HEADER_GET(root);
         if (!(root_header->flags & 1) && root_header->cluster_index != NONE &&
-            bit_vector_test((dword const *)((byte *)g_current_game_options + 0x11b8), OBJECT_HEADER_GET(root)->cluster_index)) object_make_active(root);
+            bit_vector_test((dword const *)((byte *)g_game_globals + 0x11b8), OBJECT_HEADER_GET(root)->cluster_index)) object_make_active(root);
         if (was_active && !(root_header->flags & 4)) object_request_late_update(root);
         object_wake_with_parents(parent_index);
         object_wake_with_parents(index);

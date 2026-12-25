@@ -68,9 +68,9 @@ union s_havok_contact_point
 
 struct s_havok_manifold_contact
 {
-	s_havok_contact_point first;
-	s_havok_contact_point second;
-	__m128 normal;
+	s_havok_contact_point local_point_a;
+	s_havok_contact_point local_point_b;
+	__m128 normal_and_distance;
 };
 
 // The fourth component of the world point holds the signed separation.
@@ -81,7 +81,7 @@ struct s_havok_world_contact
 	unsigned short id;
 };
 
-ELEMENTS_2D91D0_ALIGNED(s_havok_world_contact_list, s_havok_world_contact);
+HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_world_contact_list, s_havok_world_contact);
 
 class c_havok_contact_id_owner
 {
@@ -122,32 +122,32 @@ void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *a, s_ha
 	{
 		s_havok_contact_transform const &a_transform = a->placement->transform;
 		s_havok_contact_transform const &b_transform = b->placement->transform;
-		__m128 const on_first = a_transform.apply(contact->first.point);
-		__m128 const on_second = b_transform.apply(contact->second.point);
-		__m128 const normal = contact->normal;
+		__m128 const on_first = a_transform.apply(contact->local_point_a.point);
+		__m128 const on_second = b_transform.apply(contact->local_point_b.point);
+		__m128 const normal = contact->normal_and_distance;
 		float const distance = havok_manifold_sum_xyz(_mm_mul_ps(_mm_sub_ps(on_first, on_second), normal));
 		__m128 const along = _mm_add_ps(on_second, _mm_mul_ps(havok_manifold_broadcast_distance(distance), normal));
 		__m128 const offset = _mm_sub_ps(on_first, along);
 		float const slid = havok_manifold_sum_xyz(_mm_mul_ps(offset, offset));
 		if (distance < input->distance && distance > minimum && slid < slide_squared)
 		{
-			__m128 const weight = _mm_set_ps1(contact->first.lanes.weight);
+			__m128 const weight = _mm_set_ps1(contact->local_point_a.lanes.weight);
 			written->point.point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, weight), on_second), _mm_mul_ps(weight, on_first));
-			written->normal = contact->normal;
+			written->normal = contact->normal_and_distance;
 			written->point.lanes.weight = distance;
-			written->id = contact->second.lanes.id;
+			written->id = contact->local_point_b.lanes.id;
 			i++;
 			contact++;
 			written++;
 		}
 		else
 		{
-			ids->release_id(contact->second.lanes.id);
+			ids->release_id(contact->local_point_b.lanes.id);
 			(*count)--;
 			s_havok_manifold_contact const &last = contacts[*count];
-			contact->first.point = last.first.point;
-			contact->second.point = last.second.point;
-			contact->normal = last.normal;
+			contact->local_point_a.point = last.local_point_a.point;
+			contact->local_point_b.point = last.local_point_b.point;
+			contact->normal_and_distance = last.normal_and_distance;
 			(*out_list)->size--;
 		}
 	}

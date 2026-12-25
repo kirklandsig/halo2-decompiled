@@ -1,0 +1,12 @@
+/* The two rigid bodies that a joint of a physics component connects. */
+
+#ifndef HAVOK_COMPONENT_CONSTRAINT_BODY_INDICES_H
+#define HAVOK_COMPONENT_CONSTRAINT_BODY_INDICES_H
+
+struct s_havok_component;
+
+/* Returns the body indices within their components for the joint at constraint_index. */
+void __fastcall havok_component_constraint_body_indices_get(
+	s_havok_component const *component, long constraint_index, long *body_index_a, long *body_index_b);
+
+#endif

@@ -11,7 +11,7 @@ struct s_havok_box_manifold_entry
 };
 
 // The unknown bytes hold the shared normal in the frames of both boxes. face_contact_count is the number of
-// contacts that are a corner on a face, and changed tells that the manifold needs no more contacts.
+// contacts that are a corner on a face, and is_full tells that the manifold needs no more contacts.
 class c_havok_box_contact_manifold
 {
 public:
@@ -19,7 +19,7 @@ public:
 	s_havok_box_manifold_entry entries[8];
 	long face_contact_count;
 	int count;
-	bool changed;
+	bool is_full;
 
 	void remove(int index, long a, long b);
 	c_havok_box_contact_manifold();
@@ -31,7 +31,7 @@ public:
 void c_havok_box_contact_manifold::remove(int index, long a, long b)
 {
 	s_havok_box_manifold_entry *last = &entries[count - 1];
-	changed = false;
+	is_full = false;
 	entries[index] = *last;
 	count--;
 }
@@ -60,5 +60,5 @@ c_havok_box_contact_manifold::c_havok_box_contact_manifold()
 	e++;
 	count = 0;
 	face_contact_count = 0;
-	changed = false;
+	is_full = false;
 }

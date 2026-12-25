@@ -52,7 +52,7 @@ public:
 	REFERENCED_NEW_WITH_RELEASE(0x28, s_havok_entity_allocation_header, havok_entity_free_block)
 	c_havok_physics_entity(s_havok_body_description const *description);
 	virtual ~c_havok_physics_entity();
-	ENTITY_REGISTRY_30BEB0
+	HAVOK_ENTITY_REGISTRY
 };
 
 // The 0xe0-byte hull shape stores vertices in groups of four.

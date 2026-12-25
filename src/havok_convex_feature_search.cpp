@@ -311,10 +311,10 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 	__m128 estimate = _mm_rsqrt_ss(length);
 	__m128 correction = _mm_sub_ss(_mm_set_ss(3.0f),_mm_mul_ss(_mm_mul_ss(length,estimate),estimate));
 	__m128 inverse = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f),estimate),correction);
-	closest->point = _mm_mul_ps(_mm_shuffle_ps(inverse,inverse,0),normal);
+	closest->normal_and_distance = _mm_mul_ps(_mm_shuffle_ps(inverse,inverse,0),normal);
 	float distance;
 	_mm_store_ss(&distance,_mm_mul_ss(search_sum(projected),inverse));
-	closest->point.m128_f32[3] = distance;
+	closest->normal_and_distance.m128_f32[3] = distance;
 	counts[8] = (signed char)s.first_vertex_count; counts[9] = (signed char)s.second_vertex_count;
 	int j=0;
 	do { ids[j] = *(unsigned short const *)&s.a[j].m128_f32[3]; ++j; } while (j<s.first_vertex_count);

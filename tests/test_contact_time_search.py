@@ -218,7 +218,7 @@ class Run:
 @pytest.mark.parametrize('difficult', [False, True])
 def test_contact_time_search(solver_images, precision, overflow, mutate, difficult):
     retail, compiled, mapping = solver_images
-    entries = [0x317950, symbol(mapping, 'c_havok_island_narrow_phase::havok_narrow_phase_search_pairs')]
+    entries = [0x317950, symbol(mapping, 'c_havok_island_collision_detection::havok_narrow_phase_search_pairs')]
     globals_ = [(0x480118, 0x480154, 0x480158),
                 tuple(symbol(mapping, name) for name in ('g_havok_memory_allocator', 'g_havok_timing_buffer_cursor', 'g_havok_timing_buffer_limit'))]
     names = {'minimum': 'havok_contacts_minimum_distance', 'bisect': 'c_havok_contact_time_search::havok_pair_search_contact_time',

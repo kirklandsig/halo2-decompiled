@@ -80,7 +80,7 @@ bool saved_game_file_write_synchronous(long file_index, void *buffer, long size,
 bool __stdcall saved_game_storage_ensure_directory(char const *path)
 {
 	bool result = true;
-	s_file_path_record directory;
+	s_file_reference directory;
 	memset(&directory, 0, sizeof(directory));
 	directory.signature = FILE_REFERENCE_SIGNATURE;
 	directory.location = NONE;
@@ -414,7 +414,7 @@ bool saved_game_file_write_save_image(long type, s_saved_game_file_location *loc
 		strncpy(path, location->name, sizeof(path));
 		path[255] = 0;
 		string_append_suffix(path, "SaveImage.xbx");
-		s_file_path_record file;
+		s_file_reference file;
 		memset(&file, 0, sizeof(file));
 		file.signature = FILE_REFERENCE_SIGNATURE;
 		file.location = NONE;

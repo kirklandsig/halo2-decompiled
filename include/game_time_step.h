@@ -8,7 +8,7 @@
 /* Returns the length of one tick in seconds of game time. */
 inline real component_time_step(void)
 {
-	return g_game_time_globals->rate;
+	return g_game_time_globals->seconds_per_tick;
 }
 
 #endif

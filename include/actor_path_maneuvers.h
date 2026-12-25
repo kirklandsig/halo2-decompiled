@@ -28,7 +28,7 @@ bool __fastcall actor_choose_evasion_direction(
 
 /* Writes the velocity of the jump the actor has pending to facing, unless the actor is in a vehicle, and
    clears the jump. The last argument is not used. */
-bool __fastcall actor_apply_jump_velocity(long actor_index, vector3f *facing, bool unused);
+bool __fastcall actor_apply_jump_velocity(long actor_index, vector3f *velocity_out, bool unused);
 
 /* Remembers for five seconds the object at which the actor made or tried a special move; the path settings
    pass it on to the path searches. */

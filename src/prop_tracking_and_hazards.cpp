@@ -307,7 +307,7 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 	if (reference->state >= 1 && reference->state <= 2)
 		reference->type = prop->type;
 	else if (reference->type != prop->type && unit && prop->type == 6 &&
-		(real)(time - unit->death_time) * g_game_time_globals->rate > 5.0f)
+		(real)(time - unit->death_time) * g_game_time_globals->seconds_per_tick > 5.0f)
 		reference->type = 6;
 	s_actor_object_observation *state = NULL;
 	if (reference->tracking_index != NONE)
@@ -591,7 +591,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 						if (view->last_position_detection >= 2)
 						{
 							view->position_check_ticks++;
-							if (view->position_check_ticks * g_game_time_globals->rate >= limit)
+							if (view->position_check_ticks * g_game_time_globals->seconds_per_tick >= limit)
 								view->is_last_position_checked = true;
 						}
 						else
@@ -796,7 +796,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, 
 	byte *object = (byte *)OBJECT_DATUM_AT(reference->object_index);
 	long time = g_game_time_globals->game_time;
 	s_object_common_datum *unit = NULL;
-	bool suppressed = (squad && (squad[2] & 1)) || actor->activity_mode == 1 || actor->perception_suppressed_flag;
+	bool suppressed = (squad && (squad[2] & 1)) || actor->activity_mode == 1 || actor->blind_flag;
 	bool current = actor->prop_ref_index == prop_ref_index;
 	if (object[0xaa] == 0)
 		unit = (s_object_common_datum *)object;

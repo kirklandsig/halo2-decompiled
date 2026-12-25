@@ -2,8 +2,8 @@
 // The hull stores three 48-byte vertex blocks inline. The high capacity bit prevents the
 // destructor from freeing storage the array does not own.
 
-#ifndef HULL_ARRAY_316DA0_INLINE
-#define HULL_ARRAY_316DA0_INLINE
+#ifndef HAVOK_HULL_BLOCK_RELEASE_INLINE
+#define HAVOK_HULL_BLOCK_RELEASE_INLINE
 #include "allocated_hull_shape.h"
 #include "physics_allocator.h"
 

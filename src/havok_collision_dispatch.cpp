@@ -1,6 +1,5 @@
 // @flags /O2 /Gr
-// Havok (third-party physics library): telling the collision dispatcher which routines handle each pair of
-// shape types.
+// The game registers collision routines for each pair of shape types.
 #include "base_definitions.h"
 #include "havok_components.h"
 #include "havok_agent_table.h"

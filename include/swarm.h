@@ -106,7 +106,7 @@ struct s_swarm_object
 	byte unknown000[0x14];
 	long parent_index;
 	byte unknown018[0x30 - 0x18];
-	vector3f velocity;
+	vector3f bounds_center;
 	byte unknown03c[0x10a - 0x3c];
 	word : 2;
 	word body_depleted : 1;           /* A creature can take over a dead unit. */
@@ -117,7 +117,7 @@ struct s_swarm_object
 	byte unknown10c[0x12c - 0x10c];
 	word orientation_pending : 1;     /* the creature follows its orientation request */
 	word : 4;
-	word paused : 1;                  /* in the air */
+	word is_airborne : 1;
 	word : 10;
 	short team;
 	byte unknown130[0x13c - 0x130];
@@ -132,7 +132,7 @@ struct s_swarm_prop_state
 	byte unknown00[4];
 	point3f position;
 	byte unknown10[0x30 - 0x10];
-	vector3f velocity;
+	vector3f sight_point;
 };
 
 /* an element of g_object_headers */
@@ -164,7 +164,7 @@ struct s_swarm_leader
 	byte unknown034[0x7c - 0x34];
 	long clump_index;
 	byte unknown080[0x22c - 0x80];
-	vector3f velocity;
+	vector3f head_position;
 	point3f position;
 	byte unknown244[0x338 - 0x244];
 	long prop_ref_index;
@@ -198,7 +198,7 @@ void swarm_leader_detach(long actor_index);
 void swarm_set_team(long swarm_handle, short team);
 void swarm_forget_prop(long swarm_handle, long prop_ref_index);
 void swarm_creatures_clear_index20(long swarm_handle);
-void swarm_creatures_set_object_flag(long swarm_handle, bool flag6);
+void swarm_request_creature_deaths(long swarm_handle, bool silent);
 void swarm_reset_orientations(long swarm_handle);
 void swarm_apply_impulse(long swarm_handle, vector3f const *impulse);
 void swarm_spawn_slots_clear_object(long object_index);
@@ -209,8 +209,8 @@ void swarm_creature_update_countdown(long object_index, s_object_ai_data *creatu
 bool swarm_creature_get_pending_velocity(long object_index, point3f *velocity);
 void swarm_creature_apply_orientation(long object_index);
 void swarm_creature_dispose(long object_index);
-bool swarm_target_get_location(long target_index, short target_type, long *object_index, point3f *position, vector3f *velocity);
+bool swarm_target_get_location(long target_index, short target_type, long *object_index, point3f *position, vector3f *aim_point);
 
-/* swarm_sse.cpp */
+/* swarm_update.cpp */
 
 #endif

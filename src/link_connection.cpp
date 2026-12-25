@@ -22,8 +22,8 @@ s_link_connection::s_link_connection()
 {
 	sent_to_all_clients = false;
 	read_by_all_clients = false;
-	link_list = 0;
-	link = 0;
+	packet_link = 0;
+	out_of_band_gateway = 0;
 	handler = 0;
 	handler_count = 0;
 	acknowledgement_stream_index = NONE;
@@ -150,11 +150,11 @@ void link_connection_close(s_link_connection *connection, long reason)
 		message.local_sequence = connection->local_sequence;
 		message.remote_sequence = connection->remote_sequence;
 		message.reason = reason;
-		network_message_of_band_queue(connection->link, (long)&connection->address, 7, sizeof(message), &message);
+		network_message_of_band_queue(connection->out_of_band_gateway, (long)&connection->address, 7, sizeof(message), &message);
 	}
 	if (connection->callback)
 		connection->callback->function(connection->callback->context);
-	link_remove_entry(connection->link_list, connection->id);
+	link_remove_entry(connection->packet_link, connection->id);
 	connection->previous_address = connection->address;
 	connection->state = _link_connection_state_closed;
 	connection->close_reason = reason;
@@ -279,7 +279,7 @@ void link_connection_update_handshake(s_link_connection *connection)
 
 		message.flags = connection->flags;
 		message.sequence = connection->local_sequence;
-		network_message_of_band_queue(connection->link, (long)&connection->address, 4, sizeof(message), &message);
+		network_message_of_band_queue(connection->out_of_band_gateway, (long)&connection->address, 4, sizeof(message), &message);
 		connection->handshake_next_time = network_time_now() + connection->config->retry_interval;
 	}
 }
@@ -304,7 +304,7 @@ void link_connection_send_acknowledge(s_link_connection *connection, bool reliab
 	}
 	else
 	{
-		network_message_of_band_queue(connection->link, (long)&connection->address, 6, sizeof(message), &message);
+		network_message_of_band_queue(connection->out_of_band_gateway, (long)&connection->address, 6, sizeof(message), &message);
 	}
 }
 
@@ -343,7 +343,7 @@ public:
 	virtual bool write_packet(long sequence, s_bitstream *stream, long bits, long remaining) { return false; }
 	virtual long read_packet(long *sequence, s_bitstream *stream) { return 0; }
 	virtual void message_delivered(long sequence) {}
-	virtual void message_lost(long sequence, bool resent) {}
+	virtual void message_retired(long sequence, bool delivered) {}
 };
 
 /* The owner sets the packet budget and receives traffic and delivery reports for the whole connection. */
@@ -353,7 +353,7 @@ public:
 	virtual void packet_sent(long connection_id, long size, bool wrote) {}
 	virtual void packet_received(long connection_id, long packet_size) {}
 	virtual void message_acknowledged(long connection_id, long size, long time) {}
-	virtual void message_lost(long connection_id, bool resent, bool late) {}
+	virtual void message_retired(long connection_id, bool delivered, bool late) {}
 	virtual void v4() {}
 	virtual bool build_packet(long connection_id, bool ordinary, bool priority, bool reliable,
 		bool *send_reliable, bool *pad, long *capacity, long *extra_size, long maximum_extra, void *extra) { return false; }
@@ -512,8 +512,7 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 				if (connection->owner)
 					connection->owner->message_acknowledged(connection->id, size, time);
 			}
-			/* Only early delivery calls message_delivered. For message_lost, the fragment
-			   stream treats a true second argument as delivery. */
+			/* Only early delivery calls message_delivered. */
 			if (event == 4)
 			{
 				s_connection_client_iterator iterator;
@@ -523,15 +522,15 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 			}
 			else if (event == 1 || event == 2 || event == 3)
 			{
-				bool resent = event != 3;
+				bool delivered = event != 3;
 				s_connection_client_iterator iterator;
 				connection_client_iterator_new(&iterator, _connection_client_lost_flag);
 				while (link_connection_next_client(connection, &iterator))
-					iterator.client->message_lost(message_sequence, resent);
+					iterator.client->message_retired(message_sequence, delivered);
 				if (connection->owner)
 				{
 					bool late = false;
-					if (resent)
+					if (delivered)
 					{
 						/* A reply must reach both limits to count as late.
 						   A lost packet always counts as late. */
@@ -546,7 +545,7 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 					{
 						late = true;
 					}
-					connection->owner->message_lost(connection->id, resent, late);
+					connection->owner->message_retired(connection->id, delivered, late);
 				}
 			}
 		}
@@ -666,10 +665,10 @@ void link_connection_connect(s_network_address_and_port const *address, s_link_c
 	connection->initiator = initiator;
 	if (!transport_address_is_loopback_inline(address))
 		connection->flags &= ~_link_connection_loopback_flags;
-	long sequence = link_next_sequence(connection->link_list);
+	long sequence = link_next_sequence(connection->packet_link);
 	connection->local_sequence = sequence;
 	connection->remote_sequence = NONE;
-	if (network_link_add_route((c_packet_link *)connection->link_list, connection->id, sequence, &connection->address))
+	if (network_link_add_route((c_packet_link *)connection->packet_link, connection->id, sequence, &connection->address))
 	{
 		if (connection->initiator)
 		{
@@ -701,7 +700,7 @@ static inline void connection_add_handler(s_link_connection *connection, dword t
 /* The requested streams handle packets first, followed by the connection's own client.
    If a stream is unavailable, disposal returns any slots already claimed. */
 // @retail 0x88110
-bool link_connection_initialize(s_link_connection *connection, long id, dword flags, s_link *link_list, void *link, c_session_message_dispatcher *handler, s_connection_config const *config)
+bool link_connection_initialize(s_link_connection *connection, long id, dword flags, s_link *packet_link, void *out_of_band_gateway, c_session_message_dispatcher *handler, s_connection_config const *config)
 {
 	bool result = false;
 	connection->state = _link_connection_state_initialized;
@@ -709,8 +708,8 @@ bool link_connection_initialize(s_link_connection *connection, long id, dword fl
 	memset(&connection->previous_address, 0, sizeof(connection->previous_address));
 	connection->id = id;
 	connection->flags = flags;
-	connection->link_list = link_list;
-	connection->link = link;
+	connection->packet_link = packet_link;
+	connection->out_of_band_gateway = out_of_band_gateway;
 	connection->handler = handler;
 	connection->local_sequence = NONE;
 	connection->remote_sequence = NONE;
@@ -922,7 +921,7 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 		if (size % alignment)
 			stream->size_in_bytes = size + alignment - size % alignment;
 		stream->mode = 2;
-		network_link_send_connection_packet((c_packet_link *)connection->link_list, connection->id, stream, extra_size, extra, &sent);
+		network_link_send_connection_packet((c_packet_link *)connection->packet_link, connection->id, stream, extra_size, extra, &sent);
 		if (sent > 0)
 		{
 			bytes = stream->size_in_bytes;

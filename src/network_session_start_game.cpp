@@ -188,8 +188,8 @@ void c_session_state::session_state_launch_game(c_network_game_session *session)
     if (network_session_start_game(session, false))
     {
         s_session_state_game_ids *session_state = (s_session_state_game_ids *)this;
-        session_state->game_id_low = g_current_game_options->id_a;
-        session_state->game_id_high = g_current_game_options->id_b;
+        session_state->game_id_low = g_game_globals->id_a;
+        session_state->game_id_high = g_game_globals->id_b;
     }
     else
     {

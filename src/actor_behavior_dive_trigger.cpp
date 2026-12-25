@@ -57,17 +57,17 @@ short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
         {
         case 2:
             if (seconds_to_impact <= 0.0f && actor->hazard_ticks != NONE &&
-                0.66f > (real)actor->hazard_ticks * g_game_time_globals->rate)
+                0.66f > (real)actor->hazard_ticks * g_game_time_globals->seconds_per_tick)
                 is_urgent = true;
             break;
         case 4:
             if (seconds_to_impact <= 0.0f && actor->hazard_ticks != NONE &&
-                0.66f > (real)actor->hazard_ticks * g_game_time_globals->rate)
+                0.66f > (real)actor->hazard_ticks * g_game_time_globals->seconds_per_tick)
                 is_urgent = true;
             break;
         case 1:
             if (seconds_to_impact <= 0.0f && actor->hazard_ticks != NONE &&
-                1.0f > (real)actor->hazard_ticks * g_game_time_globals->rate)
+                1.0f > (real)actor->hazard_ticks * g_game_time_globals->seconds_per_tick)
                 is_urgent = true;
             break;
         case 3:

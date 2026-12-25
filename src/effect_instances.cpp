@@ -201,7 +201,7 @@ struct s_effect_color_query
 __declspec(noinline) bool location_is_locally_visible(s_location const *location);
 __declspec(noinline) bool location_is_visible_to_players(s_location const *location);
 __declspec(noinline) bool game_engine_is_large_match(void);
-__declspec(noinline) bool first_person_user_has_weapon(long group_index, long key);
+__declspec(noinline) bool first_person_user_has_weapon(long user_index, long weapon_index);
 __declspec(noinline) s_camera_observer_view *camera_observer_player_get_view_state(long index);
 void effect_apply_accelerations(s_effect_datum *effect);
 void __stdcall effect_create_event_parts(s_effect_datum *effect);
@@ -1333,7 +1333,7 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 			s_effect_definition *definition = TAG_GET(s_effect_definition, effect->tag_index);
 
 			effect->marker_name = parameters->marker_name;
-			if (g_current_game_options->state == 2 && game_engine_is_large_match() && parameters->object_index != NONE)
+			if (g_game_globals->game_type == 2 && game_engine_is_large_match() && parameters->object_index != NONE)
 			{
 				s_effect_object *object = OBJECT_GET(parameters->object_index);
 
@@ -2999,7 +2999,7 @@ void effects_submit_visible_parts(void)
 // @retail 0x176e40
 void effects_advance_tick(void)
 {
-	real dt = g_game_time_globals->rate;
+	real dt = g_game_time_globals->seconds_per_tick;
 	long effect_index = data_datum_index(g_effects, record_pool_get_next_used_index(g_effects, 0));
 
 	while (effect_index != NONE)
@@ -3372,7 +3372,7 @@ PRIVATE __forceinline long effect_pool_datum_index(s_record_pool *array, long in
 // @retail 0x176cb0
 void effects_submit_for_menu(void)
 {
-	if (g_current_game_options && g_current_game_options->is_running && g_current_game_options->state == 3 && ((s_effect_menu_screen *)g_window_manager.windows_5[4].focus))
+	if (g_game_globals && g_game_globals->is_running && g_game_globals->game_type == 3 && ((s_effect_menu_screen *)g_window_manager.windows_5[4].focus))
 	{
 		s_effect_menu_screen *screen = ((s_effect_menu_screen *)g_window_manager.windows_5[4].focus)->child;
 		for (;;)

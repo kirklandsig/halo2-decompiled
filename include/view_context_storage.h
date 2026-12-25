@@ -17,7 +17,7 @@ struct s_view_context_storage
 {
     long player_index;
     long local_user;
-    long object_index;
+    long controller_index;
     long leaf;
     long cluster;
     bool invalid;
@@ -70,7 +70,7 @@ struct s_view_context_storage
 #include "render_view_storage.h"
 CHECK_OFFSET(s_view_context_storage, player_index, 0x0);
 CHECK_OFFSET(s_view_context_storage, local_user, 0x4);
-CHECK_OFFSET(s_view_context_storage, object_index, 0x8);
+CHECK_OFFSET(s_view_context_storage, controller_index, 0x8);
 CHECK_OFFSET(s_view_context_storage, leaf, 0xc);
 CHECK_OFFSET(s_view_context_storage, cluster, 0x10);
 CHECK_OFFSET(s_view_context_storage, invalid, 0x14);

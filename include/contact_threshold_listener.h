@@ -38,7 +38,7 @@ public:
 class c_havok_contact_threshold_listener : public c_havok_listener_reference, public c_havok_contact_threshold_test
 {
 public:
-	REFERENCED_NEW_2D88A0(4)
+	HAVOK_REFERENCED_NEW(4)
 	c_havok_contact_threshold_listener();
 	virtual void slot_2(void *event) {}
 };

@@ -415,8 +415,8 @@ bool __stdcall render_model_get_lightmap_triangle(s_structure_collision_result c
 			matrix = (transform4x3f *)(*(byte **)(model + 0x4c) + (*(short *)((byte const *)collision + 0x46)) * 0x60 + 0x28);
 			matrix4x3_unapply_point(matrix, &point, &point);
 		}
-		s_lookup lookup;
-		s_lookup *lookup_pointer = &lookup;
+		s_collision_model_lookup lookup;
+		s_collision_model_lookup *lookup_pointer = &lookup;
 		if (!lookup_pointer->initialize(COLLISION_OBJECT_14A8E0)) goto done;
 		byte *surface_set = (byte *)collision_model_object_resolve_bsp_key((s_table_holder *)lookup_pointer,
 			*(dword *)((byte const *)collision + 0x48));

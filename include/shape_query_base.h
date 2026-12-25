@@ -19,20 +19,20 @@ struct s_shape_query_body
 	s_shape_query_range range;
 };
 
-class c_shape_query_base : public c_a
+class c_shape_query_base : public c_havok_object_base
 {
 public:
 	long user_value;
 	c_shape_query_base() {}
 	struct tag_storage {};
 	explicit c_shape_query_base(tag_storage) : user_value(0) {}
-	explicit c_shape_query_base(word references) : c_a(references) {}
-	c_shape_query_base(word references, long value) : c_a(references), user_value(value) {}
+	explicit c_shape_query_base(word references) : c_havok_object_base(references) {}
+	c_shape_query_base(word references, long value) : c_havok_object_base(references), user_value(value) {}
 
 	// A shape allocated from a description starts with one reference and the supplied user value.
 	explicit c_shape_query_base(s_havok_shape_description_header const &info);
 
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 	virtual long shape_kind() const = 0;
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const = 0;
 	virtual float reach(__m128 const &direction) const;
@@ -40,7 +40,7 @@ public:
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const = 0;
 	static void operator delete(void *block)
 	{
-		g_havok_memory_allocator->allocate((long)block, ((c_a *)block)->flags, 0x22);
+		g_havok_memory_allocator->release_block((long)block, ((c_havok_object_base *)block)->size_and_flags, 0x22);
 	}
 };
 

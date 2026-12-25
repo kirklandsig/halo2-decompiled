@@ -19,7 +19,7 @@
 struct s_burst_actor
 {
 	byte unknown000[0x22c];
-	point3f origin;
+	point3f head_position;
 	byte unknown238[0x5d0 - 0x238];
 	bool is_moving;
 	byte unknown5d1[0x700 - 0x5d1];
@@ -140,7 +140,7 @@ void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte co
 		vector3f direction;
 		vector3f up;
 		vector3f side;
-		vector3d_from_points3d(&actor->origin, &target, &direction);
+		vector3d_from_points3d(&actor->head_position, &target, &direction);
 		vector3f_assign(&up, 0.0f, 0.0f, 1.0f);
 		cross3f(&direction, &up, &side);
 		normalize3d(&side);
@@ -169,7 +169,7 @@ void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte co
 		if (actor->timer > 0 && angular_velocity > 0.0f)
 		{
 			real ticks = (real)actor->timer;
-			real angle = g_game_time_globals->rate * ticks * angular_velocity;
+			real angle = g_game_time_globals->seconds_per_tick * ticks * angular_velocity;
 
 			if (angle > 0.7853981852531433f)
 				angle = 0.7853981852531433f;

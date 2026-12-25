@@ -4,7 +4,7 @@
 #include "unit_dialogue_state.h"
 #include "layout_checks.h"
 
-struct s_audio_queue_node
+struct s_vocalization_record
 {
 	byte unknown00[0x2];
 	short type;
@@ -26,49 +26,39 @@ struct s_audio_queue_node
 	};
 	short priority;
 	s_vocalization_context context;
-	union
-	{
-		byte started;
-		bool has_started;
-	};
+	byte has_started;
 	byte listeners_notified;
 	byte unknown42[0x2];
 	long parent;
-	union
-	{
-		byte marked_for_release;
-		bool release;
-	};
+	byte marked_for_release;
 	byte unknown49[0x3];
 	long dialogue_name;
 	long next;
 };
-CHECK_SIZE(s_audio_queue_node, 0x54);
-CHECK_OFFSET(s_audio_queue_node, type, 0x2);
-CHECK_OFFSET(s_audio_queue_node, object_index, 0x4);
-CHECK_OFFSET(s_audio_queue_node, sound_tag_index, 0x8);
-CHECK_OFFSET(s_audio_queue_node, side, 0xc);
-CHECK_OFFSET(s_audio_queue_node, reply_to_same_side, 0xe);
-CHECK_OFFSET(s_audio_queue_node, requested_time, 0x10);
-CHECK_OFFSET(s_audio_queue_node, scheduled_time, 0x14);
-CHECK_OFFSET(s_audio_queue_node, notification_delay_ticks, 0x18);
-CHECK_OFFSET(s_audio_queue_node, post_playback_delay_ticks, 0x1a);
-CHECK_OFFSET(s_audio_queue_node, duration, 0x1c);
-CHECK_OFFSET(s_audio_queue_node, allowed_delay_ticks, 0x1e);
-CHECK_OFFSET(s_audio_queue_node, permutation, 0x20);
-CHECK_OFFSET(s_audio_queue_node, permutation_index, 0x20);
-CHECK_OFFSET(s_audio_queue_node, priority, 0x22);
-CHECK_OFFSET(s_audio_queue_node, context, 0x24);
-CHECK_OFFSET(s_audio_queue_node, started, 0x40);
-CHECK_OFFSET(s_audio_queue_node, has_started, 0x40);
-CHECK_OFFSET(s_audio_queue_node, listeners_notified, 0x41);
-CHECK_OFFSET(s_audio_queue_node, parent, 0x44);
-CHECK_OFFSET(s_audio_queue_node, marked_for_release, 0x48);
-CHECK_OFFSET(s_audio_queue_node, release, 0x48);
-CHECK_OFFSET(s_audio_queue_node, dialogue_name, 0x4c);
-CHECK_OFFSET(s_audio_queue_node, next, 0x50);
+CHECK_SIZE(s_vocalization_record, 0x54);
+CHECK_OFFSET(s_vocalization_record, type, 0x2);
+CHECK_OFFSET(s_vocalization_record, object_index, 0x4);
+CHECK_OFFSET(s_vocalization_record, sound_tag_index, 0x8);
+CHECK_OFFSET(s_vocalization_record, side, 0xc);
+CHECK_OFFSET(s_vocalization_record, reply_to_same_side, 0xe);
+CHECK_OFFSET(s_vocalization_record, requested_time, 0x10);
+CHECK_OFFSET(s_vocalization_record, scheduled_time, 0x14);
+CHECK_OFFSET(s_vocalization_record, notification_delay_ticks, 0x18);
+CHECK_OFFSET(s_vocalization_record, post_playback_delay_ticks, 0x1a);
+CHECK_OFFSET(s_vocalization_record, duration, 0x1c);
+CHECK_OFFSET(s_vocalization_record, allowed_delay_ticks, 0x1e);
+CHECK_OFFSET(s_vocalization_record, permutation, 0x20);
+CHECK_OFFSET(s_vocalization_record, permutation_index, 0x20);
+CHECK_OFFSET(s_vocalization_record, priority, 0x22);
+CHECK_OFFSET(s_vocalization_record, context, 0x24);
+CHECK_OFFSET(s_vocalization_record, has_started, 0x40);
+CHECK_OFFSET(s_vocalization_record, listeners_notified, 0x41);
+CHECK_OFFSET(s_vocalization_record, parent, 0x44);
+CHECK_OFFSET(s_vocalization_record, marked_for_release, 0x48);
+CHECK_OFFSET(s_vocalization_record, dialogue_name, 0x4c);
+CHECK_OFFSET(s_vocalization_record, next, 0x50);
 
-struct s_audio_queue
+struct s_vocalization_queue
 {
 	long cooldown_end_times[500];
 	long first;
@@ -76,11 +66,11 @@ struct s_audio_queue
 	byte unknown7d6[0x2];
 	long filter_object_index;
 };
-CHECK_SIZE(s_audio_queue, 0x7dc);
-CHECK_OFFSET(s_audio_queue, cooldown_end_times, 0x0);
-CHECK_OFFSET(s_audio_queue, first, 0x7d0);
-CHECK_OFFSET(s_audio_queue, count, 0x7d4);
-CHECK_OFFSET(s_audio_queue, filter_object_index, 0x7d8);
+CHECK_SIZE(s_vocalization_queue, 0x7dc);
+CHECK_OFFSET(s_vocalization_queue, cooldown_end_times, 0x0);
+CHECK_OFFSET(s_vocalization_queue, first, 0x7d0);
+CHECK_OFFSET(s_vocalization_queue, count, 0x7d4);
+CHECK_OFFSET(s_vocalization_queue, filter_object_index, 0x7d8);
 
 struct s_vocalization_reply
 {
@@ -154,7 +144,7 @@ CHECK_OFFSET(s_vocalization_rule, distance_test, 0x2c);
 CHECK_OFFSET(s_vocalization_rule, target_object_type, 0x30);
 CHECK_OFFSET(s_vocalization_rule, signed_behavior_mask, 0x3c);
 
-struct s_audio_priority_definition
+struct s_vocalization_definition
 {
 	byte unknown00[0x8];
 	short parent_type;
@@ -181,35 +171,35 @@ struct s_audio_priority_definition
 	s_vocalization_reply *replies;
 	byte unknown58[0x8];
 };
-CHECK_SIZE(s_audio_priority_definition, 0x60);
-CHECK_OFFSET(s_audio_priority_definition, parent_type, 0x8);
-CHECK_OFFSET(s_audio_priority_definition, priority, 0xa);
-CHECK_OFFSET(s_audio_priority_definition, animation, 0x18);
-CHECK_OFFSET(s_audio_priority_definition, overlap_priority, 0x1a);
-CHECK_OFFSET(s_audio_priority_definition, cooldown_minutes, 0x1c);
-CHECK_OFFSET(s_audio_priority_definition, allowed_delay, 0x20);
-CHECK_OFFSET(s_audio_priority_definition, start_delay, 0x24);
-CHECK_OFFSET(s_audio_priority_definition, notification_delay, 0x28);
-CHECK_OFFSET(s_audio_priority_definition, post_playback_delay, 0x2c);
-CHECK_OFFSET(s_audio_priority_definition, cooldown_seconds, 0x30);
-CHECK_OFFSET(s_audio_priority_definition, weight, 0x34);
-CHECK_OFFSET(s_audio_priority_definition, reply_count, 0x50);
+CHECK_SIZE(s_vocalization_definition, 0x60);
+CHECK_OFFSET(s_vocalization_definition, parent_type, 0x8);
+CHECK_OFFSET(s_vocalization_definition, priority, 0xa);
+CHECK_OFFSET(s_vocalization_definition, animation, 0x18);
+CHECK_OFFSET(s_vocalization_definition, overlap_priority, 0x1a);
+CHECK_OFFSET(s_vocalization_definition, cooldown_minutes, 0x1c);
+CHECK_OFFSET(s_vocalization_definition, allowed_delay, 0x20);
+CHECK_OFFSET(s_vocalization_definition, start_delay, 0x24);
+CHECK_OFFSET(s_vocalization_definition, notification_delay, 0x28);
+CHECK_OFFSET(s_vocalization_definition, post_playback_delay, 0x2c);
+CHECK_OFFSET(s_vocalization_definition, cooldown_seconds, 0x30);
+CHECK_OFFSET(s_vocalization_definition, weight, 0x34);
+CHECK_OFFSET(s_vocalization_definition, reply_count, 0x50);
 
-struct s_audio_priority_table
+struct s_vocalization_table
 {
 	long count;
-	s_audio_priority_definition *entries;
+	s_vocalization_definition *entries;
 	byte unknown08[0x4];
 	s_vocalization_rule *rules;
 	byte unknown10[0xc];
 	long group_count;
 	short *groups;
 };
-CHECK_SIZE(s_audio_priority_table, 0x24);
-CHECK_OFFSET(s_audio_priority_table, count, 0x0);
-CHECK_OFFSET(s_audio_priority_table, entries, 0x4);
-CHECK_OFFSET(s_audio_priority_table, rules, 0xc);
-CHECK_OFFSET(s_audio_priority_table, group_count, 0x1c);
-CHECK_OFFSET(s_audio_priority_table, groups, 0x20);
+CHECK_SIZE(s_vocalization_table, 0x24);
+CHECK_OFFSET(s_vocalization_table, count, 0x0);
+CHECK_OFFSET(s_vocalization_table, entries, 0x4);
+CHECK_OFFSET(s_vocalization_table, rules, 0xc);
+CHECK_OFFSET(s_vocalization_table, group_count, 0x1c);
+CHECK_OFFSET(s_vocalization_table, groups, 0x20);
 
 #endif

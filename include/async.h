@@ -24,7 +24,7 @@ struct s_async_globals
 
 /* The worker uses storage unless a separate buffer is supplied. When a task claims the buffer,
    owner records the task and external says whether the buffer differs from storage. */
-struct s_thread_stack
+struct s_async_scratch_buffer
 {
 	byte storage[0x8000];
 	s_async_task *owner;
@@ -34,7 +34,7 @@ struct s_thread_stack
 };
 
 extern s_async_globals async_globals;
-extern s_thread_stack g_async_scratch_buffer;
+extern s_async_scratch_buffer g_async_scratch_buffer;
 
 /* Read ordering uses the file and offset of the last read compared during insertion. */
 struct s_async_insert_state

@@ -34,18 +34,17 @@ public:
 
 	c_child_transform(c_havok_reference_counted *child);
 	virtual ~c_child_transform();
-	// gives the memory back, although the allocator's function is named allocate
 	static void operator delete(void *block)
 	{
-		g_havok_memory_allocator->allocate((long)block, 0x50, 0x22);
+		g_havok_memory_allocator->release_block((long)block, 0x50, 0x22);
 	}
 
-	// the first three run the code of c_part_b, whose objects have the same layout
-	virtual void *v3() { return ((c_part_b *)this)->c_part_b::v3(); }
-	virtual long shape_kind() const { return ((c_part_b const *)this)->c_part_b::shape_kind(); }
+	// the first three run the code of c_physics_transform_shape, whose objects have the same layout
+	virtual void *get_type_descriptor() { return ((c_physics_transform_shape *)this)->c_physics_transform_shape::get_type_descriptor(); }
+	virtual long shape_kind() const { return ((c_physics_transform_shape const *)this)->c_physics_transform_shape::shape_kind(); }
 	virtual void get_bounds(s_extent_transform const *matrix, float tolerance, __m128 *bounds)
 	{
-		((c_part_b *)this)->c_part_b::get_bounds(matrix, tolerance, bounds);
+		((c_physics_transform_shape *)this)->c_physics_transform_shape::get_bounds(matrix, tolerance, bounds);
 	}
 	virtual float reach(__m128 const &direction) const { return havok_transform_shape_get_reach(direction); }
 	virtual c_havok_child_ray_result cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const

@@ -170,7 +170,7 @@ void __stdcall game_state_cache_block_release(void *address, long user_data)
 
 /* A core file is a whole game state in a file of its own, d:\core\<name>.bin. */
 
-static inline void file_ref_clear(s_file_path_record *reference)
+static inline void file_ref_clear(s_file_reference *reference)
 {
 	memset(reference, 0, sizeof(*reference));
 	reference->signature = 'filo';
@@ -178,7 +178,7 @@ static inline void file_ref_clear(s_file_path_record *reference)
 }
 
 /* Puts a file name at the end of the path, in place of the one it has if bit 0 of the flags is set. */
-static inline void file_ref_set_name(s_file_path_record *reference, char const *name)
+static inline void file_ref_set_name(s_file_reference *reference, char const *name)
 {
 	if (reference->flags & 1)
 	{
@@ -190,7 +190,7 @@ static inline void file_ref_set_name(s_file_path_record *reference, char const *
 
 // Appends .bin to the name. Only a drive letter followed by a colon and a backslash bypasses d:\core.
 // @retail 0x124490
-void game_state_core_get_file(char const *name, s_file_path_record *reference)
+void game_state_core_get_file(char const *name, s_file_reference *reference)
 {
 	char path[1024];
 
@@ -251,7 +251,7 @@ bool game_state_headers_match(s_arena_header const *header, s_arena_header const
 // @retail 0x124640
 bool game_state_core_read(char const *name, void *buffer, dword size)
 {
-	s_file_path_record reference;
+	s_file_reference reference;
 	dword error;
 	bool result = false;
 
@@ -286,8 +286,8 @@ void game_state_restore_last_save(dword revert_flags)
 				/* the simulation mode of both headers: 1 is a game without the network */
 				*((byte *)saved_header.session_options + 4) = true;
 				*((byte *)game_state_globals.arena->session_options + 4) = true;
-				if (g_current_game_options && g_current_game_options->is_running &&
-					session_options_match((s_session_options const *)((byte *)g_current_game_options + 8), (s_session_options const *)saved_header.session_options) &&
+				if (g_game_globals && g_game_globals->is_running &&
+					session_options_match((s_session_options const *)((byte *)g_game_globals + 8), (s_session_options const *)saved_header.session_options) &&
 					/* loaded_level_part, read this way to match the original's code */
 					structure_change((short)*(long *)((byte *)&saved_header + 0x1248), true) &&
 					game_state_headers_match(&saved_header, game_state_globals.arena))
@@ -326,8 +326,8 @@ void game_state_load_from_profile(long profile_index)
 		network_session_manager_reset();
 		*((byte *)saved_header.session_options + 4) = true;
 		*((byte *)game_state_globals.arena->session_options + 4) = true;
-		if (g_current_game_options && g_current_game_options->is_running &&
-			session_options_match((s_session_options const *)((byte *)g_current_game_options + 8), (s_session_options const *)saved_header.session_options) &&
+		if (g_game_globals && g_game_globals->is_running &&
+			session_options_match((s_session_options const *)((byte *)g_game_globals + 8), (s_session_options const *)saved_header.session_options) &&
 			structure_change((short)*(long *)((byte *)&saved_header + 0x1248), true) &&
 			game_state_headers_match(&saved_header, game_state_globals.arena))
 		{
@@ -352,8 +352,8 @@ void game_state_restore_from_core_file(char const *name)
 		network_session_manager_reset();
 		*((byte *)core_header.session_options + 4) = true;
 		*((byte *)game_state_globals.arena->session_options + 4) = true;
-		if (!g_current_game_options || !g_current_game_options->is_running ||
-			!session_options_match((s_session_options const *)((byte *)g_current_game_options + 8), (s_session_options const *)core_header.session_options))
+		if (!g_game_globals || !g_game_globals->is_running ||
+			!session_options_match((s_session_options const *)((byte *)g_game_globals + 8), (s_session_options const *)core_header.session_options))
 		{
 			game_was_started = true;
 			if (!main_change_map((s_session_options const *)core_header.session_options))
@@ -387,7 +387,7 @@ long player_slot_get_single_profile_index(void);
 // @retail 0x1241b0
 void game_state_save_to_profile(s_saved_game_read *task)
 {
-	if (*(long *)((byte *)g_current_game_options + 8) != 1 || *((byte *)g_current_game_options + 0x134))
+	if (*(long *)((byte *)g_game_globals + 8) != 1 || *((byte *)g_game_globals + 0x134))
 		return;
 	long slot_index = player_slot_get_single_profile();
 	long profile_index = player_slot_get_single_profile_index();

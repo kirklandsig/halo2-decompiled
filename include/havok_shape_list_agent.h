@@ -9,8 +9,8 @@
 
 struct s_havok_list_child_entry
 {
-	long key;
-	long value;
+	long shape;
+	long collision_filter;
 };
 
 class c_havok_indexed_shape_list
@@ -40,11 +40,10 @@ struct s_havok_list_parent_body
 	long placement;
 };
 
-// The key field holds the child shape pointer. The index serves as the child's key in the list.
 struct s_havok_list_child_body
 {
+	long shape;
 	long key;
-	long index;
 	long placement;
 	s_havok_list_parent_body const *parent;
 };
@@ -90,7 +89,7 @@ struct s_havok_list_agent_context
 // The first four pointers fit inside the array object. The high capacity bit marks unowned storage.
 struct s_havok_list_child_agents
 {
-	ELEMENTS_2D91D0_MEMBERS(c_havok_list_child_agent *)
+	HAVOK_GROWABLE_ARRAY_MEMBERS(c_havok_list_child_agent *)
 	c_havok_list_child_agent *embedded[4];
 
 	s_havok_list_child_agents()
@@ -137,7 +136,7 @@ public:
 	virtual void cast_pair(void const *a, s_havok_shape_list_side const *b, s_havok_shape_list_cast_query const *query, void *collector, void *start);
 	virtual void process_contacts(void const *a, s_havok_shape_list_side const *b, void const *input, s_havok_shape_list_contact_array **hits);
 	virtual void cleanup();
-	virtual void is_symmetric(bool *result);
+	virtual void is_swapped(bool *result);
 	virtual void update_filter(s_havok_shape_list_other_shape **a, s_havok_shape_list_side const *b, s_havok_shape_list_query_input const *context);
 
 	void havok_shape_list_agent_penetrations(s_havok_shape_list_side const *a, long b, long input, c_havok_shape_list_stop_collector *collector);

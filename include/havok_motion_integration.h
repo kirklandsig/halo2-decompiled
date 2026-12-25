@@ -88,11 +88,11 @@ inline s_havok_motion_vector &havok_motion_as_vector(__m128 &v)
 // Sphere and diagonal motions save both velocities for interpolation and normalize the new rotation.
 // Both steps recover the body origin by subtracting the rotated local centre from the world centre.
 // One rotates the offset with the matrix and the other uses the quaternion directly.
-#define MOTION_STEP_319F70 \
+#define HAVOK_MOTION_STEP \
 	__forceinline void havok_motion_integrate_pose(float const *step) \
 	{ \
-		saved_40 = world_linear_velocity; \
-		saved_50 = world_angular_velocity; \
+		saved_linear = world_linear_velocity; \
+		saved_angular = world_angular_velocity; \
 		previous_centre_and_sweep = world_centre_and_fraction; \
 		havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(*step), world_linear_velocity); \
 		havok_motion_as_vector(previous_centre_and_sweep)(3) = MOTION_UNROUNDED sweep_radius * *step * havok_motion_as_vector(world_angular_velocity).xyz_length(); \

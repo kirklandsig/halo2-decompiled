@@ -46,7 +46,7 @@ struct s_screen_fade_result
 {
 	long type;
 	real amount;
-	s_screen_flash_color shake;
+	s_screen_flash_color color;
 };
 
 byte g_screen_fade_uses_scenario_color;
@@ -179,8 +179,8 @@ void camera_effects_update(void)
 			memset(&g_rumble_state->entries[index], 0, sizeof(s_player_rumble_state));
 			for (i = 0; i < 8; i++)
 			{
-				g_rumble_state->entries[index].items[i].a = NONE;
-				g_rumble_state->entries[index].items[i].b = NONE;
+				g_rumble_state->entries[index].items[i].definition_index = NONE;
+				g_rumble_state->entries[index].items[i].effect_index = NONE;
 				g_rumble_state->entries[index].items[i].scale = 1.0f;
 			}
 		}
@@ -201,7 +201,7 @@ void camera_effects_initialize(void)
 	camera_effects->time2c = g_game_time_globals->game_time;
 	g_screen_fade_uses_scenario_color = false;
 	g_screen_fade_color = *g_color_rgb_black;
-	if (g_current_game_options->state == 1)
+	if (g_game_globals->game_type == 1)
 	{
 		if (g_scenario->flags & 0x80)
 		{
@@ -334,18 +334,18 @@ void screen_fade_evaluate(long index, s_screen_fade_result *result)
 		{
 			if (g_scenario->flags & 0x80)
 			{
-				*(point3f *)&result->shake.vector = *g_color_rgb_white;
+				*(point3f *)&result->color.vector = *g_color_rgb_white;
 			}
 			else
 			{
-				*(point3f *)&result->shake.vector = *g_color_rgb_black;
+				*(point3f *)&result->color.vector = *g_color_rgb_black;
 			}
 		}
 		else
 		{
-			*(point3f *)&result->shake.vector = g_screen_fade_color;
+			*(point3f *)&result->color.vector = g_screen_fade_color;
 		}
-		result->shake.scale = 1.0f;
+		result->color.scale = 1.0f;
 		if (camera_effects->duration > 0)
 		{
 			t = (real)(g_game_time_globals->game_time - camera_effects->start_time) / (real)camera_effects->duration;
@@ -373,7 +373,7 @@ void screen_fade_evaluate(long index, s_screen_fade_result *result)
 		if (slot->flash_ticks > 0 || (slot->flags & 1))
 		{
 			result->type = g_camera_effects_flash_type_table[slot->request.type];
-			result->shake = slot->request.shake;
+			result->color = slot->request.shake;
 			if (slot->request.duration > 0.0f)
 			{
 				result->amount = curve_evaluate_transition((real)slot->flash_ticks / slot->request.duration, slot->request.curve) * slot->request.amount;
@@ -446,7 +446,7 @@ void camera_effects_request_flash(s_screen_flash_request *request, s_player_came
 {
 	s_game_time_globals *time = g_game_time_globals;
 
-	if (slot->request.priority > request->priority && (real)slot->flash_ticks * time->rate > request->duration)
+	if (slot->request.priority > request->priority && (real)slot->flash_ticks * time->seconds_per_tick > request->duration)
 	{
 		return;
 	}
@@ -469,7 +469,7 @@ void camera_effects_request_kick(long index, s_camera_kick_settings *bounds, s_p
 {
 	real timer = (real)slot->kick_ticks;
 
-	if (bounds->duration > timer || priority > slot->kick_priority || (priority >= slot->kick_priority && bounds->duration > g_game_time_globals->rate * timer))
+	if (bounds->duration > timer || priority > slot->kick_priority || (priority >= slot->kick_priority && bounds->duration > g_game_time_globals->seconds_per_tick * timer))
 	{
 		vector3f w;
 		vector3f v;
@@ -517,7 +517,7 @@ void camera_effects_request_shake(s_camera_shake_settings *values, s_player_came
 {
 	s_game_time_globals *time = g_game_time_globals;
 
-	if (values->value[0] > time->rate * (real)slot->shake_ticks || priority > slot->shake_priority || (priority >= slot->shake_priority && values->value[0] > time->rate * (real)slot->shake_ticks))
+	if (values->value[0] > time->seconds_per_tick * (real)slot->shake_ticks || priority > slot->shake_priority || (priority >= slot->shake_priority && values->value[0] > time->seconds_per_tick * (real)slot->shake_ticks))
 	{
 		slot->shake_settings = *values;
 		slot->shake_priority = priority;
@@ -861,13 +861,13 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
             else
             {
                 real duration = slot->shake_settings.value[0];
-                real age = duration - (real)slot->shake_ticks * time->rate;
+                real age = duration - (real)slot->shake_ticks * time->seconds_per_tick;
                 real priority = slot->shake_priority;
                 word curve_type = *(word *)&slot->shake_settings.value[1];
                 real curve_val = curve_evaluate_transition(1.0f - age / duration, (short)curve_type);
                 amount = curve_val * priority;
             }
-            real elapsed = (slot->shake_settings.value[0] - (real)slot->shake_ticks * time->rate) / slot->shake_settings.value[5];
+            real elapsed = (slot->shake_settings.value[0] - (real)slot->shake_ticks * time->seconds_per_tick) / slot->shake_settings.value[5];
             real curve = curve_evaluate_periodic(*(short *)&slot->shake_settings.value[4], elapsed);
             real scale = (slot->shake_settings.value[6] * curve + (1.0f - slot->shake_settings.value[6])) * amount;
             real raw_distance = slot->shake_settings.value[2] * scale;
@@ -876,7 +876,7 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
             real angle = raw_angle > 0.0f ? raw_angle : 0.0f;
             if (slot->shake_fade_ticks > 0)
             {
-                real fade = (real)slot->shake_fade_ticks * time->rate * 2.0f;
+                real fade = (real)slot->shake_fade_ticks * time->seconds_per_tick * 2.0f;
                 distance += slot->rumble_and_shake[2] * fade;
                 angle += slot->rumble_and_shake[3] * fade;
                 real value80 = slot->rumble_and_shake[0];

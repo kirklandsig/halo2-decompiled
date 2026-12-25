@@ -45,7 +45,7 @@ bool __fastcall dynamic_firing_points_can_attach(long actor_index, long object_i
 
 /* Puts a firing point into a slot. */
 bool __fastcall dynamic_firing_points_add_marker(
-	long record_index, s_path_node_position const *point, short entry_index, short type, long owner,
+	long record_index, s_path_node_position const *point, short entry_index, short type, long sector_index,
 	vector3f const *direction);
 
 /* Finds up to capacity cover markers of an object and returns their number. They have three names, which

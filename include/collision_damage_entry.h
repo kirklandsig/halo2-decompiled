@@ -6,16 +6,14 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* The entry starts as a damage event. object_value28 and object_value2c are the location of the object that
-   hit the surface: the leaf, then the cluster and the structure. instance_index is NONE for a surface that
-   belongs to the level itself and not to one of its instances. */
+/* The damage event starts with the object location at 0x1c and uses NONE for an uninstanced level surface. */
 struct s_collision_damage_entry
 {
 	long definition_index;
 	dword flags;
 	byte unknown08[0x1c - 8];
-	long object_value28;
-	long object_value2c;
+	long leaf_index;
+	long cluster_and_bsp;
 	point3f position;
 	point3f origin;
 	vector3f direction;

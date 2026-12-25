@@ -157,7 +157,7 @@ static void look_at_maps(int ends)
 	for (int i = 0; i < MAXIMUM_CACHE_COPIES; i++)
 	{
 		s_cache_copy const *copy = &g_cache_file_table.copies[i];
-		if (copy->path[0] && copy->state >= COPIES_TRIED)
+		if (copy->path[0] && copy->failure_count >= COPIES_TRIED)
 			port_link_map_given_up(copy->path, ends);
 	}
 }

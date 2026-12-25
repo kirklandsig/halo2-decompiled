@@ -12,10 +12,10 @@ void __fastcall cache_copy_forget(char const *map_name);
 
 /* Counts a failed copy of a map. A map without a record takes a free one, or the one that was used longest
    ago. The result of the last call is not used, as in the original. */
-void __stdcall cache_copy_record_use(char const *map_name);
+void __stdcall cache_copy_record_failure(char const *map_name);
 
 /* Tells whether the copy of a map has failed three times, so that it is not tried again. */
-bool __fastcall cache_copy_complete(char const *map_name);
+bool __fastcall cache_copy_has_failed(char const *map_name);
 
 /* Gives the copy buffer back to the texture cache. */
 void __fastcall cache_copy_buffer_release(void);

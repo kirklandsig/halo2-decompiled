@@ -40,13 +40,13 @@ void __cdecl havok_capsule_sphere_linear_cast(void const *a, void const *b, void
 
 // Updates the contact of the pair and turns around the normals of the contacts that this call adds.
 // @retail 0x2f0da0
-void c_havok_capsule_sphere_agent::process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
+void c_havok_capsule_sphere_agent::process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
 {
-	int i = collector->hits->size;
+	int i = collector->points->count;
 	havok_sphere_capsule_update_contact(b, a, input, collector);
-	for (; i < collector->hits->size; i++)
+	for (; i < collector->points->count; i++)
 	{
-		__m128 *normal = &collector->hits->data[i].normal;
+		__m128 *normal = &collector->points->data[i].normal;
 		*normal = _mm_xor_ps(*normal, *(const __m128 *)g_havok_vector_sign_mask);
 	}
 }

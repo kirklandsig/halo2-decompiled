@@ -60,8 +60,7 @@ struct s_breakable_surface_hit_list
 	~s_breakable_surface_hit_list()
 	{
 		if (!(capacity_and_flags & 0x80000000))
-			/* the slot that is named allocate releases a block in this allocator */
-			g_havok_memory_allocator->allocate((long)data, (capacity_and_flags & 0x7fffffff) * 4, 0x12);
+			g_havok_memory_allocator->release_block((long)data, (capacity_and_flags & 0x7fffffff) * 4, 0x12);
 	}
 };
 
@@ -142,6 +141,7 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 			hit_list.data = query_buffer.bounds_indices;
 			hit_list.size = 0;
 			hit_list.capacity_and_flags = 0x80000200;
+			/* The voice helpers save and restore the x87 control word around the physics query. */
 			voice_fpu_enter();
 			real radius = blast_radius < 0.0f ? 0.0f : blast_radius;
 			{

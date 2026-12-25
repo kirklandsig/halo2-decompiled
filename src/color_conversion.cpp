@@ -49,11 +49,11 @@ void fog_accumulate_layer_settings(const real *a, const real *b, real c0, real c
 }
 
 /* the part of the scenario that holds its planar fogs, 16 bytes each */
-struct s_color_table_globals
+struct s_scenario_planar_fogs_view
 {
 	byte unknown00[0x348];
-	long count;
-	byte *table;
+	long planar_fog_count;
+	byte *planar_fogs;
 };
 
 // Returns a planar fog of the scenario by its index, or null if there is none or no scenario is loaded. The
@@ -61,12 +61,12 @@ struct s_color_table_globals
 // @retail 0x1318a0
 byte *scenario_get_planar_fog_entry(long index)
 {
-	s_color_table_globals *globals = (s_color_table_globals *)g_scenario;
+	s_scenario_planar_fogs_view *globals = (s_scenario_planar_fogs_view *)g_scenario;
 	byte *result = 0;
 
-	if (globals && index >= 0 && index < globals->count)
+	if (globals && index >= 0 && index < globals->planar_fog_count)
 	{
-		result = globals->table + index * 16;
+		result = globals->planar_fogs + index * 16;
 	}
 	return result;
 }

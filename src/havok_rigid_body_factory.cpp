@@ -14,17 +14,17 @@ public:
  virtual void slot1() = 0;
  virtual void slot2() = 0;
  virtual void slot3() = 0;
- virtual void *havok_shape_create_swept_child(long size, long memory_class) = 0;
+ virtual void *allocate_block(long size, long memory_class) = 0;
 };
 
 class c_havok_shape_type
 {
 public:
- virtual void havok_component_create_rigid_body() = 0;
+ virtual void destroy() = 0;
  virtual void havok_shape_copy_name() = 0;
  virtual void havok_shape_set_name() = 0;
  virtual void havok_shape_get_type_descriptor() = 0;
- virtual void function_1d70d4() = 0;
+ virtual void add_referenced_object() = 0;
  virtual long havok_shape_get_kind() = 0;
 };
 
@@ -71,7 +71,7 @@ struct s_havok_body_description
  ~s_havok_body_description()
  {
   if (!(property_capacity_and_flags & 0x80000000))
-   g_havok_memory_allocator->allocate((long)properties, (property_capacity_and_flags & 0x7fffffff) * 8, 0x12);
+   g_havok_memory_allocator->release_block((long)properties, (property_capacity_and_flags & 0x7fffffff) * 8, 0x12);
  }
 };
 class c_havok_rigid_body
@@ -132,7 +132,7 @@ c_havok_rigid_body *havok_component_create_rigid_body(s_havok_component *compone
   description.collision_shape = wrapper->wrapped_shape;
   s_extent_transform child_pose;
   child_pose.compose((const s_extent_transform *)pose, (const s_extent_transform *)&wrapper->local_transform);
-  description.position.m_quad = child_pose.rows[3];
+  description.position.m_quad = child_pose.columns[3];
   description.rotation.set(*(hkRotation *)&child_pose);
   ((s_havok_rotation_quaternion *)&description.rotation)->havok_quaternion_normalize();
   component->flags |= 0x40;
@@ -141,7 +141,7 @@ c_havok_rigid_body *havok_component_create_rigid_body(s_havok_component *compone
   child_center.transform(&component->transform, &description.local_center_of_mass.m_quad);
   description.local_center_of_mass.m_quad = child_center.value;
  }
- c_havok_rigid_body *storage = (c_havok_rigid_body *)((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0xa0, 0x28);
+ c_havok_rigid_body *storage = (c_havok_rigid_body *)((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0xa0, 0x28);
  storage->allocation_size = 0xa0;
  return new (storage) c_havok_rigid_body(&description);
 }

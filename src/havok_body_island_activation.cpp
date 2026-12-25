@@ -60,7 +60,7 @@ public:
 		return result;
 	}
 
-	void activate(void);
+	void queue_deactivation(void);
 };
 
 #include "havok_constraint_entities.h"
@@ -81,10 +81,9 @@ void hkRigidBody::activate(void)
 	}
 }
 
-// Despite the name, this queues the body for deactivation. It must belong to a world and its island
-// must be active with an index other than -1.
+// Queue the body for sleep if its world has an active island with a valid index.
 // @retail 0x30bc90
-void c_physics_body_island_view::activate(void)
+void c_physics_body_island_view::queue_deactivation(void)
 {
 	hkWorld *world = m_world;
 	if (world)

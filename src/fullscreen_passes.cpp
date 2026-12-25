@@ -132,11 +132,11 @@ void render_context_initialize(s_interface_function_context *context)
 
 struct s_render_player_view
 {
-	long mode, player_index, object_index;
+	long mode, player_index, local_user_index;
 	point3f position;
 	vector3f forward, up;
 	byte unknown30[4];
-	real scale;
+	real vertical_field_of_view;
 	byte unknown38[0x4c - 0x38];
 	real near_distance, far_distance;
 	byte unknown54[0x80 - 0x54];
@@ -147,13 +147,13 @@ struct s_screen_fade_result
 {
 	long type;
 	real amount;
-	s_screen_flash_color shake;
+	s_screen_flash_color color;
 };
 void render_world_view(s_render_camera_viewport const *view, long cluster, long player,
-	byte const *camera, bool enabled, long leaf, bool invalid, vector3f const *sky_color,
-	long unknown0, long object, long object_index, byte kind, long sky_index,
-	byte const *geometry, bool unknown1, long unknown2, byte const *lighting,
-	long unknown3, s_screen_fade_result const *speed);
+	byte const *camera, bool enabled, long leaf, bool invalid, vector3f const *clip_bounds,
+	long unknown0, long local_user_index, long controller_index, byte kind, long sky_index,
+	byte const *fog_state, bool unknown1, long unknown2, byte const *lighting,
+	long unknown3, s_screen_fade_result const *screen_fade);
 struct s_default_color_view
 {
 	dword unknown0;
@@ -162,16 +162,16 @@ struct s_default_color_view
 extern long g_render_cache_view_index, g_render_last_cluster_indices[4], g_render_last_leaf_indices[4];
 
 // Finds the cluster, sky and fog for a player view and evaluates the local player's screen fade.
-// Fog can shorten the far distance. The world is drawn only if the view scale exceeds 0.0001.
+// Fog can shorten the far distance. The world is drawn only if the vertical field of view exceeds 0.0001.
 // @retail 0x2b790
 void render_player_view(s_render_player_view *view, bool enabled)
 {
-	struct location_indices { long cluster, leaf; bool invalid; long object; } location;
-	s_screen_fade_result speed;
-	memcpy(&speed.shake, g_color_argb_black, sizeof(speed.shake));
-	location.object = NONE;
-	speed.amount = 0.0f;
-	speed.type = 0;
+	struct location_indices { long cluster, leaf; bool invalid; long controller_index; } location;
+	s_screen_fade_result screen_fade;
+	memcpy(&screen_fade.color, g_color_argb_black, sizeof(screen_fade.color));
+	location.controller_index = NONE;
+	screen_fade.amount = 0.0f;
+	screen_fade.type = 0;
 	g_render_cache_view_index = view->player_index;
 	location.cluster = g_render_last_cluster_indices[view->player_index];
 	location.leaf = g_render_last_leaf_indices[view->player_index];
@@ -183,32 +183,32 @@ void render_player_view(s_render_player_view *view, bool enabled)
 	}
 	else location.invalid = true;
 	// The union reuses the sky color's space for the clip bounds to match the original's code.
-	union { vector3f color; real bounds[4]; } sky;
-	sky.color = *(vector3f const *)&g_color_argb_white->red;
+	union { vector3f color; real bounds[4]; } sky_and_clip_bounds;
+	sky_and_clip_bounds.color = *(vector3f const *)&g_color_argb_white->red;
 	bool found = false;
 	long sky_index;
-	byte kind = cluster_get_sky(location.cluster, &sky_index, &sky.color, &found);
-	byte geometry[0x120];
-	fog_state_compute_for_view(location.cluster, geometry, &view->position, &view->forward, kind, true);
-	if (found) *(vector3f *)(geometry + 4) = sky.color;
-	if (geometry[0x18])
+	byte kind = cluster_get_sky(location.cluster, &sky_index, &sky_and_clip_bounds.color, &found);
+	byte fog_state[0x120];
+	fog_state_compute_for_view(location.cluster, fog_state, &view->position, &view->forward, kind, true);
+	if (found) *(vector3f *)(fog_state + 4) = sky_and_clip_bounds.color;
+	if (fog_state[0x18])
 	{
-		real distance = *(real *)(geometry + 0x14);
+		real distance = *(real *)(fog_state + 0x14);
 		if (view->far_distance > distance && distance > view->near_distance)
 			view->far_distance = distance;
 	}
-	render_camera_get_clip_bounds((s_render_camera_viewport const *)&view->position, sky.bounds);
-	if (view->object_index != NONE)
+	render_camera_get_clip_bounds((s_render_camera_viewport const *)&view->position, sky_and_clip_bounds.bounds);
+	if (view->local_user_index != NONE)
 	{
-		long player = player_get_index(view->object_index);
-		location.object = PLAYER_DATUM_AT(player)->controller_index;
-		screen_fade_evaluate(view->object_index, &speed);
+		long player = player_get_index(view->local_user_index);
+		location.controller_index = PLAYER_DATUM_AT(player)->controller_index;
+		screen_fade_evaluate(view->local_user_index, &screen_fade);
 	}
-	double const minimum_scale = 0.0001;
-	if (view->scale > (real)minimum_scale)
+	double const minimum_view_angle = 0.0001;
+	if (view->vertical_field_of_view > (real)minimum_view_angle)
 		render_world_view((s_render_camera_viewport const *)&view->position, location.cluster, view->player_index,
-			view->camera, enabled, location.leaf, location.invalid, &sky.color, 0, view->object_index,
-			location.object, kind, sky_index, geometry, false, NONE, view->lighting, 0, &speed);
+			view->camera, enabled, location.leaf, location.invalid, &sky_and_clip_bounds.color, 0, view->local_user_index,
+			location.controller_index, kind, sky_index, fog_state, false, NONE, view->lighting, 0, &screen_fade);
 }
 
 long render_target_get_screen_copy(void);
@@ -233,10 +233,10 @@ bool render_object_camera_view(s_render_player_view const *source)
 		}
 		g_render_object_camera_player_view.position = matrix.position;
 		g_render_object_camera_player_view.forward = matrix.forward;
-		g_render_object_camera_player_view.object_index = NONE;
+		g_render_object_camera_player_view.local_user_index = NONE;
 		g_render_object_camera_player_view.up = matrix.up;
-		real caption = *(real const *)(g_object_camera + 10);
-		if (caption != 0.0f) g_render_object_camera_player_view.scale = caption * 0.017453292f;
+		real field_of_view_degrees = *(real const *)(g_object_camera + 10);
+		if (field_of_view_degrees != 0.0f) g_render_object_camera_player_view.vertical_field_of_view = field_of_view_degrees * 0.017453292f;
 		memcpy(g_render_object_camera_player_view.camera, &g_render_object_camera_player_view.position, sizeof(g_render_object_camera_player_view.camera));
 		render_player_view(&g_render_object_camera_player_view, true);
 		if (!g_object_camera_replaces_view)
@@ -2861,7 +2861,7 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
             bounds.y1 = center + height * 0.5f;
             real time;
             if (g_game_time_globals && g_game_time_globals->active)
-                time = g_game_time_globals->game_time * g_game_time_globals->rate;
+                time = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
             else
                 time = 0.0f;
             real offset = 0.0f - line->speed * time;
@@ -3530,42 +3530,42 @@ extern long g_render_world_view_count, g_render_view_stack_top, g_geometry_cache
 // the player's interface. While a movie plays, only the movie is drawn.
 // @retail 0x2ba10
 void render_world_view(s_render_camera_viewport const *view, long cluster, long player,
-    byte const *camera, bool enabled, long leaf, bool invalid, vector3f const *sky_color,
-    long unknown0, long object, long object_index, byte kind, long sky_index,
-    byte const *geometry, bool unknown1, long unknown2, byte const *lighting,
-    long unknown3, s_screen_fade_result const *speed)
+    byte const *camera, bool enabled, long leaf, bool invalid, vector3f const *clip_bounds,
+    long unknown0, long local_user_index, long controller_index, byte kind, long sky_index,
+    byte const *fog_state, bool unknown1, long unknown2, byte const *lighting,
+    long unknown3, s_screen_fade_result const *screen_fade)
 {
     if (!camera) camera = (byte const *)view;
     g_render_view_storage.view_context.player_index = player;
     g_render_view_storage.view_context.cluster = cluster;
     g_render_view_storage.view_context.leaf = leaf;
     g_render_view_storage.view_context.invalid = invalid;
-    g_render_view_storage.view_context.local_user = object;
-    g_render_view_storage.view_context.object_index = object_index;
+    g_render_view_storage.view_context.local_user = local_user_index;
+    g_render_view_storage.view_context.controller_index = controller_index;
     ++*(dword *)&g_render_world_view_count; /* This form matches the original's code. */
     g_render_view_storage.view_context.kind = kind;
     g_render_view_storage.view_context.sky_index = sky_index;
-    memcpy(&g_render_view_storage.view_context.mode, geometry, 0x120);
+    memcpy(&g_render_view_storage.view_context.mode, fog_state, 0x120);
     *(byte *)&g_render_view_storage.is_interface_scene = 0; /* This form matches the original's code. */
     memcpy(&g_render_view_storage.camera.position, view, 0x74);
-    view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera.position, (box2f const *)sky_color, (byte *)&g_render_view_storage.projection.camera);
+    view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera.position, (box2f const *)clip_bounds, (byte *)&g_render_view_storage.projection.camera);
     first_person_render_models_update();
     sky_model_build_nodes();
     lights_update_distance_fades();
     s_saved_frame_view frame;
     memset(&frame, 0, sizeof(frame));
     memcpy(frame.view, camera, sizeof(frame.view));
-    view_compute_projection_matrices((s_view_camera_fields const *)frame.view, (box2f const *)sky_color, frame.projection);
+    view_compute_projection_matrices((s_view_camera_fields const *)frame.view, (box2f const *)clip_bounds, frame.projection);
     frame.mode = (short)unknown0;
     frame.flag06 = unknown1;
     frame.index = (short)player;
     frame.unknown04 = (word)unknown2;
-    frame.clear_color = *(point3f const *)(geometry + 4);
+    frame.clear_color = *(point3f const *)(fog_state + 4);
     frame.scaled = enabled;
     frame.clears_target = 2;
     memcpy(frame.records, g_render_view_storage.view_context.frame_records, sizeof(frame.records));
     frame.view_effects[0] = 1;
-    memcpy(frame.view_effects + 4, speed, 24);
+    memcpy(frame.view_effects + 4, screen_fade, 24);
     *(byte const **)(frame.view_effects + 0x24) = lighting;
     frame.view_effects[0x28] = (byte)unknown3;
     long saved_index = ++g_render_view_stack_top;
@@ -3583,12 +3583,12 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
     render_context_initialize((s_interface_function_context *)&g_function_context_storage.entry);
     g_function_context_storage.callback = (void *)effect_beam_on_shader_input;
     first_person_geometry_reset();
-    render_view_build_visibility(object);
+    render_view_build_visibility(local_user_index);
     render_view_draw_scene(enabled);
     render_state_set_stencil_mode(0);
     render_state_set_stipple_mode(0);
     if (g_render_view_storage.view_context.local_user != NONE) hud_draw_for_current_player();
     screen_flash_draw();
-    window_manager_render(NONE, object_index, (c_render_window *)(camera + 0x30));
+    window_manager_render(NONE, controller_index, (c_render_window *)(camera + 0x30));
     view_stack_pop();
 }

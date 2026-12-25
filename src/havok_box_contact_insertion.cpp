@@ -51,7 +51,7 @@ struct s_havok_box_contact_record
 	unsigned short id;
 };
 
-ELEMENTS_2D91D0_ALIGNED(s_havok_box_contact_array, s_havok_box_contact_record);
+HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_box_contact_array, s_havok_box_contact_record);
 
 struct s_havok_box_contact_entry
 {
@@ -143,8 +143,6 @@ public:
 	void havok_box_test_first_corners(c_havok_box_feature_table *table, s_havok_box_feature_key key, unsigned short mask, float limit);
 };
 
-// The flips of a corner that are tried in turn, each a mask of the corner bits 4 to 6. The last one is 0, the
-// corner itself.
 
 // Clears the sign bits of a vector's components.
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];

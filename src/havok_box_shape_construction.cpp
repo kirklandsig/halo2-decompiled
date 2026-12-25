@@ -20,9 +20,9 @@ c_havok_allocated_box::c_havok_allocated_box(s_havok_rounded_primitive_settings 
 	w = smallest;
 }
 
-void *c_havok_allocated_box::v3()
+void *c_havok_allocated_box::get_type_descriptor()
 {
-	return ((c_box_shape *)this)->c_box_shape::v3();
+	return ((c_box_shape *)this)->c_box_shape::get_type_descriptor();
 }
 
 void c_havok_allocated_box::get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const

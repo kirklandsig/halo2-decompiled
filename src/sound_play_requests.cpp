@@ -86,12 +86,12 @@ bool sound_source_is_weapon_linked(long tag_index, long object_index)
 // Sets the marker's node (NONE selects the first), node-relative position and direction.
 // Only a weapon with a linked sound and a holder supplies a holder_index. Otherwise it is NONE.
 // @retail 0x1892a0
-void sound_marker_initialize(short value, point3f const *position, vector3f const *direction, long tag_index, long object_index, s_sound_source_description *description)
+void sound_marker_initialize(short node_index, point3f const *position, vector3f const *direction, long tag_index, long object_index, s_sound_source_description *description)
 {
 	description->position = *position;
 	description->direction = *direction;
 	description->holder_index = NONE;
-	description->node_index = value == NONE ? (char)0 : (char)value;
+	description->node_index = node_index == NONE ? (char)0 : (char)node_index;
 #if GAME_BUILD
 	/* sound_marker_is_equal compares every byte when deciding whether sounds can share a voice.
 	   These unused stack bytes stayed the same between calls on the console. The PC build clears
@@ -147,7 +147,7 @@ struct s_sound_class_play_flags
 struct s_sound_play_tag
 {
 	word flags;
-	char class_index;
+	char sound_class_index;
 	byte unknown03[0x10 - 3];
 	long duration;
 };
@@ -167,19 +167,19 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 		s_sound_play_tag *sound = (s_sound_play_tag *)g_tag_instances[tag_index & 0xffff].bytes;
 		s_sound_source_callbacks const *source = request->source;
 		s_sound_play_state state;
-		long priority = request->location.audible ? 3 : 1;
+		long sound_flags = request->location.audible ? 3 : 1;
 		state.flags = 5;
 		source ? (state.flags |= 0x20) : (state.flags &= ~0x20);
 		request->object_index != NONE ? (state.flags |= 8) : (state.flags &= ~8);
 		request->platform_playback != NONE ? (state.flags |= 0x100) : (state.flags &= ~0x100);
-		// This writes the padding after priority too. Written this way to match the original's code.
-		*(long *)&state.priority = priority;
+		// This writes the padding after sound_flags too. Written this way to match the original's code.
+		*(long *)&state.sound_flags = sound_flags;
 		state.location = request->location;
 		state.object_index = request->object_index;
 		state.source = source;
 		state.platform_playback = request->platform_playback;
 
-		if (TEST_FIELD_BIT(((s_sound_class_play_flags *)sound_class_by_index(sound->class_index))->adds_nonspatial_output) && !(sound->flags & 0x100))
+		if (TEST_FIELD_BIT(((s_sound_class_play_flags *)sound_class_by_index(sound->sound_class_index))->adds_nonspatial_output) && !(sound->flags & 0x100))
 		{
 			state.location.flags |= 0x800;
 		}
@@ -198,14 +198,14 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 		if (variant && variant[1] != NONE && variant[0] != NONE)
 		{
 			state.flags |= 0x400;
-			state.variant0 = request->variant[0];
-			state.variant1 = request->variant[1];
+			state.pitch_range_index = request->variant[0];
+			state.permutation_index = request->variant[1];
 		}
 
 		result = sound_play_with_effect(&state, tag_index);
 		if (result != NONE)
 		{
-			s_sound_class_play_flags *sound_class = (s_sound_class_play_flags *)sound_class_by_index(sound->class_index);
+			s_sound_class_play_flags *sound_class = (s_sound_class_play_flags *)sound_class_by_index(sound->sound_class_index);
 			if (TEST_FIELD_BIT(sound_class->shares_object_voice) && TEST_FIELD_BIT(sound_class->extends_ambience_timers))
 			{
 				long end_time = g_game_time_globals->game_time + real_to_long((real)g_game_time_globals->ticks_per_second * ((real)sound->duration * 0.001f)) + 10;
@@ -468,10 +468,10 @@ long sound_play_relative_to_camera(s_sound_position const *position, long object
 // Plays a sound that follows a node of an object. value is the node, where NONE means the first, and
 // position and direction are relative to it.
 // @retail 0x189060
-long sound_play_on_node(long object_index, short value, point3f const *position, vector3f const *direction, real scale, long tag_index)
+long sound_play_on_node(long object_index, short node_index, point3f const *position, vector3f const *direction, real scale, long tag_index)
 {
 	// Written this way to match the original's code.
-	short const *node_reference = &value;
+	short const *node_reference = &node_index;
 	s_sound_source_description description;
 
 	description.flags = 0;
@@ -481,7 +481,7 @@ long sound_play_on_node(long object_index, short value, point3f const *position,
 
 // The same as sound_play_on_node, with the variant and the platform playback settings of play.
 // @retail 0x1890c0
-long sound_play_node_with_label(s_sound_label_play const *play, long object_index, short value, point3f const *position, vector3f const *direction)
+long sound_play_node_with_label(s_sound_label_play const *play, long object_index, short node_index, point3f const *position, vector3f const *direction)
 {
 	long result = NONE;
 	s_sound_source_description description;
@@ -491,7 +491,7 @@ long sound_play_node_with_label(s_sound_label_play const *play, long object_inde
 	description.flags = 0;
 	audible = 1;
 	sound_adjust_local_player_spatialization(object_index, &audible, NULL);
-	sound_marker_initialize(value, position, direction, play->tag_index, object_index, &description);
+	sound_marker_initialize(node_index, position, direction, play->tag_index, object_index, &description);
 	request.location.audible = audible;
 	request.location.requested_audible = audible;
 	request.location.spatial.location.leaf_index = NONE;
@@ -546,7 +546,7 @@ long sound_play_at_marker_position(long object_index, s_sound_label_play const *
    and on this tick's path, including its start but excluding its end. In first-person and following
    views, unit_index identifies the firing player so the player's own shots can be skipped. */
 // @retail 0x1897c0
-bool sound_play_projectile_flyby(long local_player_index, long unit_index, long tag_index, s_location const *location, point3f const *origin, vector3f const *direction)
+bool sound_play_projectile_flyby(long local_player_index, long firing_player_index, long tag_index, s_location const *location, point3f const *origin, vector3f const *direction)
 {
 	bool is_started = false;
 	{
@@ -559,10 +559,10 @@ bool sound_play_projectile_flyby(long local_player_index, long unit_index, long 
 
 		if ((1 << camera_get_view_type(local_player_index)) & 3)
 		{
-			long player_unit_index = NONE;
+			long local_player_datum_index = NONE;
 			if (local_player_index != NONE)
-				player_unit_index = g_local_player_assignments->entries[local_player_index];
-			if (unit_index == player_unit_index)
+				local_player_datum_index = g_local_player_assignments->entries[local_player_index];
+			if (firing_player_index == local_player_datum_index)
 			{
 				goto done;
 			}

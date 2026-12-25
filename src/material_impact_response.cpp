@@ -175,7 +175,7 @@ s_globals_element *global_material_get_by_index(c_surface_material_index index)
 }
 
 /* Each entry pairs a surface material with up to two tags. Type 1 can add a tag from the material. */
-struct s_seat_animation_entry
+struct s_material_effect_entry
 {
 	byte unknown00[4];
 	long primary_tag_index;
@@ -188,29 +188,29 @@ struct s_seat_animation_entry
 };
 
 /* Each event has separate lists of sounds and visual effects, in that order. */
-struct s_seat_animation
+struct s_material_effect_event
 {
 	byte unknown00[8];
-	long first_count;
-	s_seat_animation_entry *first_entries;
-	long second_count;
-	s_seat_animation_entry *second_entries;
+	long sound_count;
+	s_material_effect_entry *sound_entries;
+	long effect_count;
+	s_material_effect_entry *effect_entries;
 };
 
-struct s_seat_animations
+struct s_material_effects_definition
 {
 	long count;
-	s_seat_animation *animations;
+	s_material_effect_event *events;
 };
 
 /* Type 0 selects sounds and type 1 selects effects. The first entry for the hit material wins.
    If it has none, the search tries its parents in order, nearest first. */
 // @retail 0x187fe0
-s_seat_animation_entry *material_effects_find_inherited_entry(long type, s_seat_animation const *animation, c_surface_material_index element_index)
+s_material_effect_entry *material_effects_find_inherited_entry(long type, s_material_effect_event const *event, c_surface_material_index element_index)
 {
-	bool first = type == 0;
-	s_seat_animation_entry *result = NULL;
-	long count = first ? animation->first_count : animation->second_count;
+	bool is_sound = type == 0;
+	s_material_effect_entry *result = NULL;
+	long count = is_sound ? event->sound_count : event->effect_count;
 	c_surface_material_index index = element_index;
 
 	while (globals_element_get((s_globals_element_block_view *)g_globals_tag, index.m_index) != NULL)
@@ -219,7 +219,7 @@ s_seat_animation_entry *material_effects_find_inherited_entry(long type, s_seat_
 
 		for (long i = 0; i < count; i++)
 		{
-			s_seat_animation_entry *entry = first ? &animation->first_entries[i] : &animation->second_entries[i];
+			s_material_effect_entry *entry = is_sound ? &event->sound_entries[i] : &event->effect_entries[i];
 			if (entry->element_index == index.m_index)
 			{
 				result = entry;
@@ -242,22 +242,22 @@ long material_effects_resolve_event(long tag_index, long index, long type)
 
 	if (index != NONE)
 	{
-		s_seat_animations *animations = (s_seat_animations *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_material_effects_definition *animations = (s_material_effects_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 		do
 		{
 			if (index < animations->count)
 			{
-				s_seat_animation *animation = &animations->animations[index];
+				s_material_effect_event *animation = &animations->events[index];
 				if (type == 0)
 				{
-					if (animation->first_count > 0)
+					if (animation->sound_count > 0)
 					{
 						goto event_found;
 					}
 				}
 				else
 				{
-					if (animation->second_count > 0)
+					if (animation->effect_count > 0)
 					{
 						goto event_found;
 					}
@@ -294,33 +294,33 @@ try_fallback:;
 	return result;
 }
 
-static inline s_seat_animation_entry *seat_animation_entry_find(long tag_index, long index, long type, short element_index)
+static inline s_material_effect_entry *material_effect_entry_find(long tag_index, long index, long type, short element_index)
 {
 	long animation_index = material_effects_resolve_event(tag_index, index, type);
-	s_seat_animation_entry *result = NULL;
+	s_material_effect_entry *result = NULL;
 
 	if (animation_index != NONE)
 	{
-		s_seat_animations *animations = (s_seat_animations *)g_tag_instances[tag_index & 0xffff].bytes;
-		result = material_effects_find_inherited_entry(type, &animations->animations[animation_index], c_surface_material_index(element_index));
+		s_material_effects_definition *animations = (s_material_effects_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+		result = material_effects_find_inherited_entry(type, &animations->events[animation_index], c_surface_material_index(element_index));
 	}
 	return result;
 }
 
 // The event is chosen before the material search. A missing material cannot trigger another event.
 // @retail 0x188130
-s_seat_animation_entry *material_effects_find_tag_entry(long tag_index, long index, long type, short element_index)
+s_material_effect_entry *material_effects_find_tag_entry(long tag_index, long index, long type, short element_index)
 {
-	return seat_animation_entry_find(tag_index, index, type, element_index);
+	return material_effect_entry_find(tag_index, index, type, element_index);
 }
 
 /* Each source material can have its own response tag. The search visits the source and then
    its parents, checking each tag for the hit material and its parents. */
 // @retail 0x1882d0
-s_seat_animation_entry *material_effects_find_source_response(long type, c_surface_material_index element_index, long index, c_surface_material_index entry_element_index)
+s_material_effect_entry *material_effects_find_source_response(long type, c_surface_material_index element_index, long index, c_surface_material_index entry_element_index)
 {
 	c_surface_material_index it = element_index;
-	s_seat_animation_entry *result = NULL;
+	s_material_effect_entry *result = NULL;
 
 	while (globals_element_get((s_globals_element_block_view *)g_globals_tag, it.m_index) != NULL)
 	{
@@ -328,7 +328,7 @@ s_seat_animation_entry *material_effects_find_source_response(long type, c_surfa
 		long tag_index = element->tag_index;
 		if (tag_index != NONE)
 		{
-			result = seat_animation_entry_find(tag_index, index, type, entry_element_index.m_index);
+			result = material_effect_entry_find(tag_index, index, type, entry_element_index.m_index);
 		}
 		it = c_surface_material_index(element->parent_index);
 		if (result)
@@ -415,8 +415,8 @@ void material_effects_select_tags(long tag_index, bool ignore_distance, point3f 
 
 	if (ignore_distance || camera_observer_is_near_point(0, point, material_effects_get_distance_limit(index)))
 	{
-		s_seat_animation_entry *first_entry = NULL;
-		s_seat_animation_entry *second_entry = NULL;
+		s_material_effect_entry *first_entry = NULL;
+		s_material_effect_entry *second_entry = NULL;
 
 		if (tag_index != NONE)
 		{

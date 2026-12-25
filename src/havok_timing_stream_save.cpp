@@ -12,16 +12,16 @@ struct s_havok_kept_label
 	char const *key;
 };
 
-ELEMENTS_2D91D0(s_havok_labels, s_havok_kept_label);
-ELEMENTS_2D91D0(s_havok_bytes, char);
+HAVOK_GROWABLE_ARRAY(s_havok_labels, s_havok_kept_label);
+HAVOK_GROWABLE_ARRAY(s_havok_bytes, char);
 
 struct s_havok_timing_stream_header
 {
 	char const *label;
-	char const *field_20;
-	char const *field_24;
-	long field_18;
-	long field_1c;
+	char const *first_label;
+	char const *second_label;
+	long first_recorder_word;
+	long second_recorder_word;
 };
 
 // Reserve four bytes after the marks for the closing label pointer.
@@ -53,8 +53,8 @@ class c_havok_timing_recorder : public c_havok_timing_label_store
 public:
 	long field_18;
 	long field_1c;
-	char const *field_20;
-	char const *field_24;
+	char const *first_label;
+	char const *second_label;
 
 	void havok_timing_save_marks();
 };
@@ -110,8 +110,8 @@ void c_havok_timing_recorder::havok_timing_save_marks()
 	}
 	havok_timing_keep_label(g_havok_timing_stream_close_label, 0);
 	havok_timing_keep_label(g_havok_timing_stream_open_label, 0);
-	havok_timing_keep_label(field_20, 0);
-	havok_timing_keep_label(field_24, 0);
+	havok_timing_keep_label(first_label, 0);
+	havok_timing_keep_label(second_label, 0);
 	long room = (bytes.capacity_and_flags & 0x7fffffff) - bytes.size;
 	if (room < 0x400)
 	{
@@ -124,10 +124,10 @@ void c_havok_timing_recorder::havok_timing_save_marks()
 	}
 	s_havok_timing_stream_header *header = (s_havok_timing_stream_header *)havok_timing_stream_append_space(bytes, length);
 	header->label = g_havok_timing_stream_open_label;
-	header->field_20 = field_20;
-	header->field_24 = field_24;
-	header->field_18 = field_18;
-	header->field_1c = field_1c;
+	header->first_label = first_label;
+	header->second_label = second_label;
+	header->first_recorder_word = field_18;
+	header->second_recorder_word = field_1c;
 	havok_memory_copy_bytes(header + 1, g_havok_timing_buffer_start, length);
 	*(char const **)((char *)(header + 1) + length) = g_havok_timing_stream_close_label;
 }

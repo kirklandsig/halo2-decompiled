@@ -75,7 +75,7 @@ __declspec(noinline) void decal_vertex_cache_new_frame(void);
 // @retail 0x43990
 void decal_vertex_cache_new_frame(void)
 {
-	physical_memory_new_frame((s_physical_object *)g_decal_vertex_cache);
+	physical_memory_new_frame((s_page_cache_allocator *)g_decal_vertex_cache);
 }
 
 extern D3DResource *g_decal_vertex_buffer;
@@ -84,8 +84,8 @@ extern D3DResource *g_decal_vertex_buffer;
 // @retail 0x439d0
 void *decal_vertex_cache_get_vertices(long index)
 {
-    s_physical_object *manager = (s_physical_object *)g_decal_vertex_cache;
-    s_physical_block *block = &((s_physical_block *)((s_physical_object *)g_decal_vertex_cache)->blocks->data)[index & 0xffff];
+    s_page_cache_allocator *manager = (s_page_cache_allocator *)g_decal_vertex_cache;
+    s_physical_block *block = &((s_physical_block *)((s_page_cache_allocator *)g_decal_vertex_cache)->blocks->data)[index & 0xffff];
     D3DResource *resource = g_decal_vertex_buffer;
     long offset = block->offset << manager->page_shift;
     block->time = manager->time;
@@ -126,7 +126,7 @@ byte object_shadows_are_enabled(void)
 }
 
 // @retail 0x46220
-c_allocator *havok_get_memory_allocator(void)
+c_havok_block_release_view *havok_get_memory_allocator(void)
 {
 	return g_havok_memory_allocator;
 }
@@ -510,8 +510,8 @@ void __stdcall decals_draw_cluster(long cluster_index, short mask)
                 }
                 long block_index = *(long *)(entry + 4) & 0xffff;
                 long vertex_count = *(short *)(entry + 0x2a) * 4;
-                s_physical_block *block = (s_physical_block *)((s_physical_object *)g_decal_vertex_cache)->blocks->data + block_index;
-                dword first_vertex = ((dword)block->offset << ((s_physical_object *)g_decal_vertex_cache)->page_shift) >> 4;
+                s_physical_block *block = (s_physical_block *)((s_page_cache_allocator *)g_decal_vertex_cache)->blocks->data + block_index;
+                dword first_vertex = ((dword)block->offset << ((s_page_cache_allocator *)g_decal_vertex_cache)->page_shift) >> 4;
                 D3DDevice_DrawVertices(D3DPT_QUADLIST, first_vertex, vertex_count);
             }
             handle = *(long *)(entry + 0x34);

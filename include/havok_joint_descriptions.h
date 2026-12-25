@@ -5,16 +5,16 @@
 #define HAVOK_JOINT_DESCRIPTIONS_H
 #include "havok_constraint_types.h"
 
-struct c_component_joint_snapshot_0 : s_havok_hinge_description
+struct s_havok_hinge_defaults : s_havok_hinge_description
 {
-	c_component_joint_snapshot_0();
+	s_havok_hinge_defaults();
 };
-struct c_component_joint_snapshot_1 : s_havok_limited_hinge_description
+struct s_havok_limited_hinge_defaults : s_havok_limited_hinge_description
 {
-	c_component_joint_snapshot_1();
+	s_havok_limited_hinge_defaults();
 };
-struct c_component_joint_snapshot_2 : s_havok_ragdoll_description
+struct s_havok_ragdoll_defaults : s_havok_ragdoll_description
 {
-	c_component_joint_snapshot_2();
+	s_havok_ragdoll_defaults();
 };
 #endif

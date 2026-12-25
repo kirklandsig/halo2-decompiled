@@ -55,7 +55,7 @@ struct s_havok_sphere_triangle_kept_contact
 	unsigned short id;
 };
 
-ELEMENTS_2D91D0_ALIGNED(s_havok_sphere_triangle_kept_contacts, s_havok_sphere_triangle_kept_contact);
+HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_sphere_triangle_kept_contacts, s_havok_sphere_triangle_kept_contact);
 
 struct s_havok_sphere_triangle_results
 {
@@ -79,7 +79,7 @@ struct s_havok_sphere_triangle_update_point
 // The owner returns 0xffff if it cannot assign an ID, so the reserved contact slot goes unused.
 // A miss releases any ID held from the previous update.
 // @retail 0x2f1080
-void c_havok_sphere_triangle_agent::process_contacts(void const *a_, void const *b_, void const *input_, s_havok_swapped_contact_collector *collector)
+void c_havok_sphere_triangle_agent::process_contacts(void const *a_, void const *b_, void const *input_, s_havok_collision_output *collector)
 {
 	havok_timer_try_append("TtSphereTriangle");
 	s_havok_sphere_triangle_update_body const *a = (s_havok_sphere_triangle_update_body const *)a_;

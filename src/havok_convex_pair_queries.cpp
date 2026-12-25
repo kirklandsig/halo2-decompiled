@@ -31,7 +31,7 @@ void c_havok_convex_pair_agent::havok_convex_cached_penetrations(s_havok_convex_
 	havok_timer_try_append("Et");
 	if (status == 0)
 	{
-		if (closest.point.m128_f32[3] - first->radius - second->radius < 0.0f)
+		if (closest.normal_and_distance.m128_f32[3] - first->radius - second->radius < 0.0f)
 		{
 			collector->slot_1(a, b);
 		}
@@ -68,7 +68,7 @@ void __cdecl havok_convex_query_penetrations(void const *a_, void const *b_, voi
 	s_havok_convex_search_result closest;
 	int status = search.havok_convex_find_closest_features(first, second, &transform, &state, &closest);
 	havok_timer_try_append("Et");
-	if (status != 0 || closest.point.m128_f32[3] - first->radius - second->radius < 0.0f)
+	if (status != 0 || closest.normal_and_distance.m128_f32[3] - first->radius - second->radius < 0.0f)
 	{
 		collector->slot_1(a, b);
 	}

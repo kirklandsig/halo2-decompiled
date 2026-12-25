@@ -17,7 +17,7 @@ s_havok_shape_reference_type g_havok_shape_reference_type = {
 };
 
 // @retail 0x2fc520
-void *c_shape_reference::v3()
+void *c_shape_reference::get_type_descriptor()
 {
     return &g_havok_shape_reference_type;
 }

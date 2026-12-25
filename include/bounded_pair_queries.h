@@ -4,7 +4,7 @@
 #ifndef BOUNDED_PAIR_QUERIES_H
 #define BOUNDED_PAIR_QUERIES_H
 #include "havok_bounded_pair_agent.h"
-#include "pair_symmetry.h"
+#include "havok_pair_order.h"
 #include "havok_agent_queries.h"
 #include "layout_checks.h"
 
@@ -30,12 +30,12 @@ public:
 	{
 		((c_havok_tree_linear_cast *)this)->havok_tree_agent_linear_cast(a, b, input, collector, start);
 	}
-	virtual void process_collision(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
+	virtual void process_collision(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
 	{
 		((c_havok_tree_contact_view *)this)->havok_tree_agent_collect_contacts(a, b, input, collector);
 	}
 	virtual void cleanup() { havok_tree_agent_cleanup(); }
-	virtual void is_symmetric(bool *result) { *result = false; }
+	virtual void is_swapped(bool *result) { *result = false; }
 	// The parameters have the types of the reversed agent; here the tree is b, hence the casts.
 	virtual void update_filter(s_havok_tree_body_view const *a, s_havok_tree_type_view **b, s_havok_tree_filter_context const *context)
 	{
@@ -52,15 +52,15 @@ public:
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
 	virtual void linear_cast(void const *a, void const *b, void const *input, void *collector, void *start);
-	virtual void process_collision(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
-	virtual void is_symmetric(bool *result) { c_havok_pair_symmetry_query::havok_pair_agent_is_symmetric(result); }
+	virtual void process_collision(void const *a, void const *b, void const *input, s_havok_collision_output *collector);
+	virtual void is_swapped(bool *result) { c_havok_pair_order_query::havok_pair_agent_is_swapped(result); }
 	virtual void update_filter(s_havok_tree_body_view const *a, s_havok_tree_type_view **b, s_havok_tree_filter_context const *context);
 
 protected:
 	void havok_tree_agent_penetrations(void const *a, void const *b, void const *input, void *collector) { c_bounded_pair_queries::get_penetrations(a, b, input, collector); }
 	void havok_tree_agent_closest_points(void const *a, void const *b, void const *input, void *collector) { c_bounded_pair_queries::get_closest_points(a, b, input, collector); }
 	void havok_tree_agent_linear_cast(void const *a, void const *b, void const *input, void *collector, void *start) { c_bounded_pair_queries::linear_cast(a, b, input, collector, start); }
-	void havok_tree_agent_collect_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector) { c_bounded_pair_queries::process_collision(a, b, input, collector); }
+	void havok_tree_agent_collect_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector) { c_bounded_pair_queries::process_collision(a, b, input, collector); }
 };
 
 // The reversed agent for two mopp shapes, made by havok_mopp_pair_agent_create unless the first has the

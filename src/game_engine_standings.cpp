@@ -55,7 +55,7 @@ PRIVATE inline bool score_has_teams(void)
 {
 	bool result = false;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = ((byte *)g_current_game_options)[0x184] & 1;
+		result = ((byte *)g_game_globals)[0x184] & 1;
 	return result;
 }
 
@@ -65,7 +65,7 @@ PRIVATE inline bool score_has_teams(void)
 // @retail 0x23f990
 long game_engine_compare_team_criterion(long first, long second, char criterion, bool fallback)
 {
-	c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
+	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	s_score_table *table = 0;
 	if (engine)
 		table = (s_score_table *)((byte *)g_multiplayer_match_state + 0x304);
@@ -253,7 +253,7 @@ PRIVATE inline const byte *score_criteria(long mode)
 		criteria = g_game_engine_round_ranking_criteria;
 		break;
 	case 1:
-		if ((bool)((*(dword *)((byte *)g_current_game_options + 0x184) >> 4) & 1))
+		if ((bool)((*(dword *)((byte *)g_game_globals + 0x184) >> 4) & 1))
 			criteria = g_game_engine_tiebreaker_criteria_table;
 		else
 			criteria = g_game_engine_final_criteria_table;
@@ -492,7 +492,7 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 {
 	bool teams = false;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		teams = TEST_FIELD_BIT(g_current_game_options->variant_flags.bit0);
+		teams = TEST_FIELD_BIT(g_game_globals->variant_flags.bit0);
 	long previous_count = teams ? previous->team_count : previous->player_count;
 	for (long i = 0; i < previous_count; i++)
 	{
@@ -545,7 +545,7 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 		{
 			if (current_rank == 1)
 			{
-				long mode = g_current_game_options->engine_index;
+				long mode = g_game_globals->engine_index;
 				if (mode != 3 && mode != 4 && mode != 8)
 					event_code = 29 + (teams != false);
 			}
@@ -574,7 +574,7 @@ void game_engine_refresh_round_leaders()
 	s_score_display display;
 	s_multiplayer_match_state *globals = g_multiplayer_match_state;
 	if (g_game_engine_table[globals->engine_index] && globals->round_state == 1 &&
-		(g_current_game_options->mode == 4 || globals->requested_round_state == 1) && (*(dword *)globals & 0x20))
+		(g_game_globals->simulation_mode == 4 || globals->requested_round_state == 1) && (*(dword *)globals & 0x20))
 	{
 		game_engine_build_standings(&display, 0, false);
 		game_engine_send_lead_events((s_score_display *)((byte *)g_multiplayer_match_state + 0x74), &display);

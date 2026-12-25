@@ -10,7 +10,7 @@ struct s_havok_entering_volume_body
 	long geometry;
 };
 
-ELEMENTS_2D91D0(s_havok_transform_volume_bodies, s_havok_entering_volume_body *);
+HAVOK_GROWABLE_ARRAY(s_havok_transform_volume_bodies, s_havok_entering_volume_body *);
 
 class c_havok_transform_volume_admission : public c_havok_overlap_admission_query
 {

@@ -81,7 +81,7 @@ void hs_scheduler_update(void)
 				break;
 			long absolute_index = thread_index & 0xffff;
 			s_hs_thread *thread = (s_hs_thread *)(threads->data + absolute_index * sizeof(s_hs_thread));
-			if (thread->type != _hs_thread_kind_static_script && thread->sleep_until >= 0 && thread->sleep_until <= current_time)
+			if (thread->type != _hs_thread_kind_command_script && thread->sleep_until >= 0 && thread->sleep_until <= current_time)
 			{
 				hs_thread_run(thread_index);
 				threads = g_hs_threads;

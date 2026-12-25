@@ -15,7 +15,7 @@
 #include "local_cameras.h"
 #include "sound_playback.h"
 #include "sound_playback_lookup.h"
-#include "sound_get_class.h"
+#include "sound_default_platform_playback.h"
 #include "static_memory_pool.h"
 #include "sound_source_updates.h"
 #include "layout_checks.h"
@@ -25,7 +25,7 @@
 extern long const g_sound_effect_mode_state_table[] = { 0, 1, 2 };
 extern long const g_sound_effect_repeat_state_table[] = { 0, 1, 2, 2 };
 
-struct s_sound_effect_definition
+struct s_sound_companion_event_group
 {
 	byte unknown00[8];
 	long count;
@@ -43,16 +43,16 @@ struct s_sound_effect_entry
 	dword flags;
 };
 
-/* the settings of a sound class or a platform playback; only the first definition is used */
-struct s_sound_effect_definition_block
+/* Only the first group in the platform playback is used. */
+struct s_sound_companion_event_block
 {
 	byte unknown00[0x2c];
 	long count;
-	s_sound_effect_definition *definitions;
+	s_sound_companion_event_group *definitions;
 };
 
 /* the same settings; flag 1 lets the sound start even where it is too quiet to be heard */
-struct s_sound_effect_class_flags
+struct s_sound_effect_playback_flags
 {
 	byte unknown00[8];
 	byte flags;
@@ -94,18 +94,18 @@ struct s_sound_effect
 			word unknown_flags : 11;
 		};
 	};
-	short priority;
+	short sound_flags;
 	long record_index;
 	union
 	{
 		long sound_index;
 		real scale;
 	};
-	s_sound_effect_definition *definition;
+	s_sound_companion_event_group *definition;
 };
 
 /* a sound's location, the same bytes as s_sound_source_location, with its distance limits */
-struct s_sound
+struct s_sound_location_overrides
 {
 	word flag0 : 1;
 	word flag1 : 1;
@@ -172,7 +172,7 @@ static inline long sound_effect_get_sound_index(long effect_index, s_sound_effec
 	return effect->type == 0 ? (effect_index | 0x4000) : effect->sound_index;
 }
 
-static inline long sound_effect_new(s_sound_effect_definition *definition)
+static inline long sound_effect_new(s_sound_companion_event_group *definition)
 {
 	long effect_index = NONE;
 
@@ -212,27 +212,26 @@ static inline long sound_start(s_sound_play_state *state, long tag_index)
 	return result;
 }
 
-// Finds what plays along with a sound: the entries of its platform playback or, without one, of its class.
-// playback is read in both cases, because sound_get_platform_playback gives the class for the handle NONE.
+// Finds companion sounds in the selected platform playback, which defaults to the sound tag settings.
 // @retail 0x21dd30
-bool sound_effect_get_definition(long tag_index, long platform_playback, s_sound_effect_definition **definition)
+bool sound_effect_get_definition(long tag_index, long platform_playback, s_sound_companion_event_group **definition)
 {
 	bool result = false;
 	long const *playback_handle = &platform_playback;
-	s_sound_effect_definition_block *playback = (s_sound_effect_definition_block *)sound_get_platform_playback(tag_index, *playback_handle);
-	s_sound_effect_definition_block *sound_class = (s_sound_effect_definition_block *)sound_get_class(tag_index);
-	s_sound_effect_definition_block *block = NULL;
+	s_sound_companion_event_block *playback = (s_sound_companion_event_block *)sound_get_platform_playback(tag_index, *playback_handle);
+	s_sound_companion_event_block *default_playback = (s_sound_companion_event_block *)sound_get_default_platform_playback(tag_index);
+	s_sound_companion_event_block *block = NULL;
 	if (playback && playback->count)
 	{
 		block = playback;
 	}
-	else if (*playback_handle == NONE && sound_class && sound_class->count)
+	else if (*playback_handle == NONE && default_playback && default_playback->count)
 	{
-		block = sound_class;
+		block = default_playback;
 	}
 	if (block && playback->count > 0)
 	{
-		s_sound_effect_definition *definitions = playback->definitions;
+		s_sound_companion_event_group *definitions = playback->definitions;
 		if (definitions)
 		{
 			result = definitions->count > 0;
@@ -265,7 +264,7 @@ void sound_effect_attach(long effect_index, s_sound_play_state *state)
 	state->flags |= 0x20;
 	if (state->flags & 0x10)
 	{
-		effect->record_index = looping_sound_controller_find_and_reference(state->effect_index);
+		effect->record_index = looping_sound_controller_find_and_reference(state->controller_owner_key);
 	}
 	else
 	{
@@ -273,7 +272,7 @@ void sound_effect_attach(long effect_index, s_sound_play_state *state)
 		effect->record_index = looping_sound_controller_find_or_new(key);
 		if (effect->record_index != NONE)
 		{
-			state->effect_index = key;
+			state->controller_owner_key = key;
 			state->flags |= 0x10;
 		}
 	}
@@ -308,7 +307,7 @@ void __cdecl sound_effect_delete(long effect_index)
 long sound_play_with_effect(s_sound_play_state *state, long tag_index)
 {
 	long platform_playback = (state->flags & 0x100) ? state->platform_playback : NONE;
-	s_sound_effect_definition *definition = NULL;
+	s_sound_companion_event_group *definition = NULL;
 	long effect_index = NONE;
 
 	if (sound_effect_get_definition(tag_index, platform_playback, &definition))
@@ -319,8 +318,8 @@ long sound_play_with_effect(s_sound_play_state *state, long tag_index)
 	long sound_index;
 	if (effect_index != NONE)
 	{
-		s_sound_effect_class_flags *sound_class = (s_sound_effect_class_flags *)sound_get_platform_playback(tag_index, platform_playback);
-		if (sound_class && (sound_class->flags & 1))
+		s_sound_effect_playback_flags *platform_settings = (s_sound_effect_playback_flags *)sound_get_platform_playback(tag_index, platform_playback);
+		if (platform_settings && (platform_settings->flags & 1))
 		{
 			state->location.forces_effect_audibility = true;
 		}
@@ -332,7 +331,7 @@ long sound_play_with_effect(s_sound_play_state *state, long tag_index)
 			s_sound_effect *effect = sound_effect_get(effect_index);
 			effect->type = 1;
 			effect->sound_index = sound_index;
-			effect->priority = (short)state->priority;
+			effect->sound_flags = (short)state->sound_flags;
 			sound_effect_play_entries(effect_index, 0);
 		}
 		else
@@ -364,7 +363,7 @@ PRIVATE __forceinline void sound_effect_release(long effect_index)
 #define sound_effect_delete sound_effect_release
 
 /* the same as sound_effect_new, with one exit */
-PRIVATE __forceinline long sound_effect_allocate(s_sound_effect_definition *effect_definition)
+PRIVATE __forceinline long sound_effect_allocate(s_sound_companion_event_group *effect_definition)
 {
 	long effect_index = NONE;
 	if (effect_definition->count)
@@ -383,10 +382,10 @@ PRIVATE __forceinline long sound_effect_allocate(s_sound_effect_definition *effe
 // Starts the effect of a platform playback on its own, without a sound and without a position. The result is
 // NONE if the playback has no effect or no effect is free.
 // @retail 0x21d2c0
-long sound_effect_start_standalone(long platform_playback, real scale, short priority)
+long sound_effect_start_standalone(long platform_playback, real scale, short sound_flags)
 {
 	long effect_index = NONE;
-	s_sound_effect_definition *definition = NULL;
+	s_sound_companion_event_group *definition = NULL;
 
 	if (sound_effect_get_definition(NONE, platform_playback, &definition))
 	{
@@ -396,7 +395,7 @@ long sound_effect_start_standalone(long platform_playback, real scale, short pri
 			s_sound_effect *effect = sound_effect_get(effect_index);
 			effect->type = 0;
 			sound_effect_get(effect_index)->scale = scale;
-			effect->priority = priority;
+			effect->sound_flags = sound_flags;
 			sound_effect_play_entries(effect_index, 0);
 		}
 	}
@@ -438,7 +437,7 @@ bool sound_effect_can_update(long effect_index)
 			s_sound_playback_flags flags;
 			memset(&flags, 0, sizeof(flags));
 			result = sound_playback_update_source(playing_sound_index, effect_link.source, &flags);
-			if (TEST_FIELD_BIT(flags.source_updated))
+			if (TEST_FIELD_BIT(flags.source_lost))
 				effect->flags |= FLAG(_sound_effect_unmanaged_bit);
 		}
 		else
@@ -455,14 +454,14 @@ bool sound_effect_can_update(long effect_index)
 // @retail 0x21d390
 void sound_effects_update(void)
 {
-	struct { s_sound_effect *motion_sample; s_record_pool_iterator pool_iterator; } iteration;
+	struct { s_sound_effect *effect; s_record_pool_iterator pool_iterator; } iteration;
 
 	iteration.pool_iterator.data = sound_effect_get_pool();
 	iteration.pool_iterator.index = NONE;
 	iteration.pool_iterator.datum_index = NONE;
-	while ((iteration.motion_sample = (s_sound_effect *)data_iterator_next_inlined(&iteration.pool_iterator)) != NULL)
+	while ((iteration.effect = (s_sound_effect *)data_iterator_next_inlined(&iteration.pool_iterator)) != NULL)
 	{
-		if (TEST_BIT(iteration.motion_sample->flags, pending_delete_bit))
+		if (TEST_BIT(iteration.effect->flags, pending_delete_bit))
 		{
 			sound_effect_delete(iteration.pool_iterator.datum_index);
 		}
@@ -491,12 +490,12 @@ bool sound_effects_initialize(void)
 // @retail 0x21d4d0
 void sound_effects_delete_all(void)
 {
-	struct { byte *motion_sample; s_record_pool_iterator pool_iterator; } iteration;
+	struct { byte *effect; s_record_pool_iterator pool_iterator; } iteration;
 
 	iteration.pool_iterator.data = sound_effect_get_pool();
 	iteration.pool_iterator.index = NONE;
 	iteration.pool_iterator.datum_index = NONE;
-	while ((iteration.motion_sample = data_iterator_next_inlined(&iteration.pool_iterator)) != NULL)
+	while ((iteration.effect = data_iterator_next_inlined(&iteration.pool_iterator)) != NULL)
 	{
 		sound_effect_delete(iteration.pool_iterator.datum_index);
 	}
@@ -528,11 +527,11 @@ void sound_effect_update_location(long effect_index, s_sound_source_location *lo
 				*location = *source_location;
 				if (location->flags & 0x100)
 				{
-					s_sound *distances = (s_sound *)location;
+					s_sound_location_overrides *distances = (s_sound_location_overrides *)location;
 
-					distances->minimum_distance = sound_get_minimum_distance((s_sound *)source_location, sound->definition_index);
+					distances->minimum_distance = sound_get_minimum_distance((s_sound_location_overrides *)source_location, sound->definition_index);
 					location->flags |= 4;
-					distances->maximum_distance = sound_get_maximum_distance((s_sound *)source_location, sound->definition_index);
+					distances->maximum_distance = sound_get_maximum_distance((s_sound_location_overrides *)source_location, sound->definition_index);
 					location->flags |= 0x208;
 				}
 			}
@@ -580,24 +579,24 @@ bool __stdcall sound_effect_source_update(long object_index, long tag_index, s_s
 
 // The argument a is the playing sound's index.
 // @retail 0x21da30
-void __stdcall sound_effect_source_proc1(long object_index, long tag_index, long a, long marker)
+void __stdcall sound_effect_source_on_voice_start(long object_index, long tag_index, long a, long marker)
 {
 	s_sound_source_callbacks const *source = sound_effect_marker((void const *)marker)->link.source;
 
-	if (source && source->proc1)
+	if (source && source->on_voice_start)
 	{
-		source->proc1(object_index, tag_index, a, marker);
+		source->on_voice_start(object_index, tag_index, a, marker);
 	}
 }
 
 // @retail 0x21da50
-void __stdcall sound_effect_source_proc2(long object_index, long marker, long tag_index, long set_index, long permutation, long scale)
+void __stdcall sound_effect_source_on_voice_update(long object_index, long marker, long tag_index, long set_index, long permutation, long scale)
 {
 	s_sound_source_callbacks const *source = sound_effect_marker((void const *)marker)->link.source;
 
-	if (source && source->proc2)
+	if (source && source->on_voice_update)
 	{
-		source->proc2(object_index, marker, tag_index, set_index, permutation, scale);
+		source->on_voice_update(object_index, marker, tag_index, set_index, permutation, scale);
 	}
 }
 
@@ -649,7 +648,7 @@ void __stdcall sound_effect_source_detach(long object_index, long sound_index)
 }
 #pragma inline_depth(255)
 
-extern s_sound_source_callbacks const g_sound_effect_source_callback_table = { sound_effect_source_update, sound_effect_source_proc1, sound_effect_source_proc2, sound_effect_source_spatialize, sound_effect_source_stop, sound_effect_source_detach, NULL, NULL };
+extern s_sound_source_callbacks const g_sound_effect_source_callback_table = { sound_effect_source_update, sound_effect_source_on_voice_start, sound_effect_source_on_voice_update, sound_effect_source_spatialize, sound_effect_source_stop, sound_effect_source_detach, NULL, NULL };
 extern s_sound_source_callbacks const g_sound_effect_entry_callback_table = { sound_effect_only_update, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
 
 /* the owner of a looping sound controller */
@@ -704,7 +703,7 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 		loop_snapshot.alternate = (bool)((looping->flags >> 4) & 1);
 		loop_snapshot.repeat_state = looping->state;
 	}
-	s_sound_effect_definition *definition = effect->definition;
+	s_sound_companion_event_group *definition = effect->definition;
 	for (long i = 0; i < definition->count; i++)
 	{
 		s_sound_effect_entry *entry = &definition->entries[i];
@@ -720,12 +719,12 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 				/* Flag 0x10 says that effect_index is set, which is not so in mode 2; the original does the
 				   same. */
 				state.flags = 0x15;
-				*(dword *)&state.priority = (word)effect->priority;
+				*(dword *)&state.sound_flags = (word)effect->sound_flags;
 				state.location = location;
 				if (mode != 2)
 				{
 					state.flags |= 0x20;
-					state.effect_index = controller_definition_index;
+					state.controller_owner_key = controller_definition_index;
 					state.source = &g_sound_effect_entry_callback_table;
 					memset(state.source_data, 0, sizeof(state.source_data));
 					state.source_data_size = sizeof(state.source_data);
@@ -752,7 +751,7 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 				long state = use_loop_state ? g_sound_effect_repeat_state_table[loop_snapshot.repeat_state] : g_sound_effect_mode_state_table[mode];
 				bool alternate = use_loop_state ? loop_snapshot.alternate : (entry_flags & 8) ||
 					((bool)effect->is_stopped && (bool)effect->was_interrupted && (entry_flags & 0x10));
-				dword sound_flags = (word)effect->priority;
+				dword sound_flags = (word)effect->sound_flags;
 				if (*tag_flags & 8)
 					sound_flags &= ~1;
 				if (*tag_flags & 0x40)

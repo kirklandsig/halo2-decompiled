@@ -31,7 +31,7 @@ dword zlib_block_get_unpacked_size(void *data, dword size)
 	return result;
 }
 
-extern s_physical_object *g_texture_cache_physical_memory;
+extern s_page_cache_allocator *g_texture_cache_physical_memory;
 typedef void *(__stdcall *block_allocate)(void *, long, long);
 typedef void (__stdcall *block_free)(void *, void *);
 long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte const *source, long source_size, long level, block_allocate allocate, block_free release, void *opaque);

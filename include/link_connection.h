@@ -71,7 +71,7 @@ enum e_link_connection_timer
 	_link_connection_timer_extra_sent,
 	_link_connection_timer_packet_received,
 	_link_connection_timer_acknowledged,
-	_link_connection_timer_unknown5,
+	_link_connection_timer_voice_received,
 
 	k_link_connection_timer_count
 };
@@ -111,13 +111,13 @@ struct s_connection_timer
 	s_connection_counter counter;
 };
 
-/* The link list holds the routes. The link field points to the gateway for out-of-band messages.
+/* The packet link holds routes and the gateway sends out-of-band messages.
    The local and remote sequence numbers identify this handshake at each end. */
 struct s_link_connection
 {
 	s_link_connection();
-	s_link *link_list;
-	void *link;
+	s_link *packet_link;
+	void *out_of_band_gateway;
 	class c_session_message_dispatcher *handler;
 	s_connection_config const *config;
 	long acknowledgement_stream_index;

@@ -17,7 +17,7 @@ struct s_havok_linked_body_indices
 	long second;
 };
 
-ELEMENTS_2D91D0(s_havok_body_connection_list, s_havok_linked_body_indices);
+HAVOK_GROWABLE_ARRAY(s_havok_body_connection_list, s_havok_linked_body_indices);
 
 inline s_havok_linked_body_indices *havok_island_append_body_link(s_havok_body_connection_list *pairs)
 {
@@ -87,8 +87,8 @@ class c_havok_island_connectivity
 {
 public:
 	char unknown0[0x4c];
-	c_havok_action_body_source **joints;
-	long joint_count;
+	c_havok_action_body_source **actions;
+	long action_count;
 	char unknown54[4];
 	s_havok_connectivity_constraint **constraints;
 	long constraints_used;
@@ -96,7 +96,7 @@ public:
 	s_havok_island_overlap_link *links;
 	long link_count;
 
-	long joints_used() const { return joint_count; }
+	long actions_used() const { return action_count; }
 	void havok_island_list_connected_bodies(s_havok_body_connection_list *pairs) const;
 };
 
@@ -109,10 +109,10 @@ void c_havok_island_connectivity::havok_island_list_connected_bodies(s_havok_bod
 	long i;
 	{
 		s_havok_action_body_buffer bodies;
-		for (i = 0; i < joints_used(); i++)
+		for (i = 0; i < actions_used(); i++)
 		{
 			bodies.size = 0;
-			joints[i]->list_bodies(&bodies);
+			actions[i]->list_bodies(&bodies);
 			long j = 0;
 			long first = -1;
 			for (; first == -1 && j < bodies.size; j++)

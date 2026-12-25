@@ -328,7 +328,7 @@ byte made_room[64];
 /* what the port's start asks the game for */
 long g_415440; char *g_415444, *g_415448, *g_415460, *g_4154d8, *g_46fbf0; unsigned long g_445470;
 /* and its sound while the game waits for the driver (port/sound/waits_game.cpp) */
-struct s_game_options *g_current_game_options;
+struct s_game_options *g_game_globals;
 void sound_system_update_while_waiting(void) {}
 bool cutscene_is_playing(void) { return false; }
 /* and for a player who aims with the mouse itself (port/window/mouse_look.cpp) */

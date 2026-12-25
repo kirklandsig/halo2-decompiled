@@ -71,19 +71,19 @@ struct s_local_cameras_matrix_view
 
 struct s_sound_system_clock_view;
 
-struct s_sound_class_distance_view
+struct s_playback_distance_view
 {
 	real minimum_distance;
 	byte unknown04[0x38 - 4];
 };
 
-struct s_sound_globals_class_distance_view
+struct s_sound_globals_distance_view
 {
 	byte unknown00[4];
-	s_sound_class_distance_view *classes;
+	s_playback_distance_view *playback_bounds;
 };
 
-struct s_sound_promotion_distance_view
+struct s_sound_class_minimum_view
 {
 	byte unknown00[0x18];
 	real minimum_distance;
@@ -129,9 +129,9 @@ void sound_play_at_camera_angle(long tag_index, real angle, real scale)
 
 		/* Flag 0x400 selects the sound class distance instead of the one in the sound globals. */
 		if (definition->flags & 0x400)
-			distance = ((s_sound_promotion_distance_view *)sound_class_by_index(definition->promotion_index))->minimum_distance;
+			distance = ((s_sound_class_minimum_view *)sound_class_by_index(definition->sound_class_index))->minimum_distance;
 		else
-			distance = ((s_sound_globals_class_distance_view *)g_sound_globals_definition)->classes[definition->class_index].minimum_distance;
+			distance = ((s_sound_globals_distance_view *)g_sound_globals_definition)->playback_bounds[definition->playback_bounds_index].minimum_distance;
 
 		real camera_scale = camera->matrix.scale;
 		point.x = distance * direction.i;

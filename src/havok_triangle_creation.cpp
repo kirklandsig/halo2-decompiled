@@ -57,7 +57,7 @@ struct s_havok_triangle_creation_info : s_havok_rounded_primitive_settings
 class c_havok_allocated_triangle : public c_havok_rounded_shape_base
 {
 public:
-	REFERENCED_NEW_2D88A0(0x22)
+	HAVOK_REFERENCED_NEW(0x22)
 
 	__m128 corners[3];
 
@@ -78,13 +78,13 @@ public:
 		if (memory_size & 0x8000)
 		{
 			memory_size &= 0x7fff;
-			part()->c_a::v2(0);
+			part()->c_havok_object_base::set_name(0);
 		}
 	}
-	virtual unsigned int v1(char *buffer, unsigned int size) { return part()->c_a::v1(buffer, size); }
-	virtual void v2(char const *name) { part()->c_a::v2(name); }
-	virtual void *v3() { return part()->c_triangle_shape::v3(); }
-	virtual void v4(dword unused) { part()->c_a::v4(unused); }
+	virtual unsigned int copy_name(char *buffer, unsigned int size) { return part()->c_havok_object_base::copy_name(buffer, size); }
+	virtual void set_name(char const *name) { part()->c_havok_object_base::set_name(name); }
+	virtual void *get_type_descriptor() { return part()->c_triangle_shape::get_type_descriptor(); }
+	virtual void add_referenced_object(dword unused) { part()->c_havok_object_base::add_referenced_object(unused); }
 	virtual long shape_kind() const { return part()->c_triangle_shape::shape_kind(); }
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_convex_shape_bounds *out) const
 	{

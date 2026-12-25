@@ -75,7 +75,7 @@ public:
 	c_havok_shape_list(s_list_child *list) : s_shape_child_storage(list) {}
 	c_havok_shape_list(s_vehicle_sphere_set_child *list, long count);
 
-	virtual void *v3();
+	virtual void *get_type_descriptor();
 	virtual long slot_5() const { return 10; }
 
 	// The list must contain at least one child. The bounds start with that child's box

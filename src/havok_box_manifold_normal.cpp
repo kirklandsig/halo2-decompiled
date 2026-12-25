@@ -3,14 +3,14 @@
 // box's frame, havok_box_prune_misaligned_contacts then drops contacts that point too far away.
 #include <xmmintrin.h>
 
-// For a face contact, distance gives the sign of the direction from the first box to the second
+// For a face contact, face_sign gives the sign of the direction from the first box to the second
 // along the chosen axis (1 or -1). type identifies that axis on the first box (0 to 2) or the
 // second (3 to 5). Higher values identify edge contacts.
 struct s_havok_box_normal_source
 {
 	char pad_0[0x20];
 	__m128 normal;
-	float distance;
+	float face_sign;
 	char pad_34[4];
 	unsigned short type;
 };
@@ -46,11 +46,11 @@ void c_havok_box_normal_builder::havok_box_set_manifold_normal(__m128 *out, unsi
 	{
 		int const axis = *index;
 		*out = _mm_setzero_ps();
-		((float *)out)[axis] = -feature->distance;
+		((float *)out)[axis] = -feature->face_sign;
 	}
 	else if (type <= 5)
 	{
-		__m128 const scalar = _mm_set_ss(-feature->distance);
+		__m128 const scalar = _mm_set_ss(-feature->face_sign);
 		*out = _mm_mul_ps(_mm_shuffle_ps(scalar, scalar, 0), edges[*index]);
 	}
 	else

@@ -3,7 +3,6 @@
 #ifndef MAIN_MAP_RESOURCES_H
 #define MAIN_MAP_RESOURCES_H
 
-struct s_saved_game_header;
 struct s_game_options;
 
 /* A load that reuses the map heap also keeps its caches in main_map_activate_caches. */
@@ -22,7 +21,7 @@ void __fastcall main_map_unload_caches(void);
 
 /* Maps that use the same stage share the subsystem allocations. A change of stage releases the old heap
    between the cleanup and startup callbacks. */
-void __fastcall game_memory_switch_stage(s_saved_game_header const *header);
+void __fastcall game_memory_switch_stage(s_game_options const *options);
 
 /* The menu map starts with one local player. If the map is already running, the window manager opens the
    requested screen immediately. */

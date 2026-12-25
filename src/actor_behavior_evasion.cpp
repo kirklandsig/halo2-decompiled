@@ -127,9 +127,9 @@ void actor_check_threat_path(long actor_index, real distance, bool *near_point, 
 
 // Chooses a child for the rally group and returns to combat if no child can continue.
 // @retail 0x1a83b0
-short __stdcall actor_behavior_rally_choose(long actor_index, short level, t_slot_choice_argument active)
+short __stdcall actor_behavior_rally_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
-	short result = actor_behavior_choose_prioritized(actor_index, level, active);
+	short result = actor_behavior_choose_prioritized(actor_index, level, candidate_slot);
 
 	if (result == g_actor_behavior_result_none)
 		result = 0xe;
@@ -305,7 +305,7 @@ short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot 
 		actor_check_threat_path(actor_index, 0.5f, NULL, &near_actor, &near_segment);
 		if (!near_actor && !near_segment)
 		{
-			if ((real)state->ticks * g_game_time_globals->rate > 1.0f)
+			if ((real)state->ticks * g_game_time_globals->seconds_per_tick > 1.0f)
 				result = 0x54;
 			else
 				state->ticks++;
@@ -471,7 +471,7 @@ short __stdcall actor_behavior_evade_trigger(long actor_index, s_slot *slot)
                 settings->proximity_threshold > target->distance))
         {
             long last_evade_time = actor->times[10];
-            if (last_evade_time == NONE || (real)(g_game_time_globals->game_time - last_evade_time) * g_game_time_globals->rate > settings->cooldown_time)
+            if (last_evade_time == NONE || (real)(g_game_time_globals->game_time - last_evade_time) * g_game_time_globals->seconds_per_tick > settings->cooldown_time)
             {
                 real random_fraction = random_draw_fraction(&g_random_seeds->deterministic_seed);
                 if (ai_probability_per_tick(settings->evade_chance) > random_fraction && actor_try_evade_sideways(actor_index))

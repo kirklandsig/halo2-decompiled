@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "engine_peer.h"
+#include "game_engine_interface.h"
 #include "multiplayer_mode_classes.h"
 #include "game_engine_events.h"
 #include "real_math_types.h"
@@ -60,7 +60,7 @@ bool player_iterator_next(long *iterator);
 
 /* Statistics 0x26 and 0x27 count juggernauts killed and kills as a juggernaut, respectively.
    Statistic 0x28 records the number of seconds the player holds the role. */
-void game_results_add_statistic(long a, long c, long b, long delta);
+void game_results_add_statistic(long player_index, long team_index, long statistic_index, long delta);
 
 /* The original virtual table at 0x453d38 follows the slot order of c_game_engine.
    Juggernaut uses game type 7, event type 8 and simulation entity type 5. */
@@ -147,7 +147,7 @@ void juggernaut_set(long player_index, bool juggernaut)
 		event.effect_team = NONE;
 		event.f = 0;
 		event.g = NONE;
-		if (g_current_game_options->mode != 4)
+		if (g_game_globals->simulation_mode != 4)
 		{
 			simulation_event_send_game_engine(&event);
 			game_engine_event_dispatch(&event);
@@ -209,7 +209,7 @@ void c_juggernaut_engine::on_player_joined(long player_index_)
 {
 	short player_index = (short)player_index_;
 
-	if (g_current_game_options->mode != 4)
+	if (g_game_globals->simulation_mode != 4)
 	{
 		g_juggernaut_globals->players &= ~(1 << player_index);
 		juggernaut_globals_changed();
@@ -222,7 +222,7 @@ void c_juggernaut_engine::on_player_left(long player_index_)
 {
 	short player_index = (short)player_index_;
 
-	if (g_current_game_options->mode != 4)
+	if (g_game_globals->simulation_mode != 4)
 	{
 		g_juggernaut_globals->players &= ~(1 << player_index);
 		juggernaut_globals_changed();
@@ -248,7 +248,7 @@ bool c_juggernaut_engine::v4(long a)
 // @retail 0x192240
 void c_juggernaut_engine::on_player_ready(long a)
 {
-	if (g_current_game_options->mode != 4)
+	if (g_game_globals->simulation_mode != 4)
 	{
 		s_event event;
 
@@ -272,7 +272,7 @@ void c_juggernaut_engine::on_player_ready(long a)
 void c_juggernaut_engine::update_player(long player_index)
 {
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->round_state == 1 &&
-		(g_current_game_options->mode == 4 || g_multiplayer_match_state->requested_round_state == 1) &&
+		(g_game_globals->simulation_mode == 4 || g_multiplayer_match_state->requested_round_state == 1) &&
 		g_game_time_globals->game_time % g_game_time_globals->ticks_per_second == 0)
 	{
 		long absolute_index = player_index & 0xffff;
@@ -290,7 +290,7 @@ void c_juggernaut_engine::update_player(long player_index)
 // @retail 0x192530
 void c_juggernaut_engine::update()
 {
-	if (g_current_game_options->mode != 4)
+	if (g_game_globals->simulation_mode != 4)
 	{
 		s_player_iterator iterator;
 		word players = 0;
@@ -343,7 +343,7 @@ real c_juggernaut_engine::get_player_speed_multiplier(long player_index_)
 
 	if (g_juggernaut_globals->players & (1 << player_index))
 	{
-		switch (g_current_game_options->mode_setting)
+		switch (g_game_globals->mode_setting)
 		{
 		case 0:
 			result = 0.75f;
@@ -383,7 +383,7 @@ bool c_juggernaut_engine::teams_are_hostile(short team_a, short team_b)
 // @retail 0x1922a0
 void c_juggernaut_engine::on_player_kill(long killer, long victim, bool, long)
 {
-	if (g_current_game_options->mode != 4)
+	if (g_game_globals->simulation_mode != 4)
 	{
 		if (killer != victim && victim != NONE && g_juggernaut_globals->players & (1 << (char)victim))
 		{
@@ -415,7 +415,7 @@ void c_juggernaut_engine::on_player_kill(long killer, long victim, bool, long)
 			game_engine_add_player_score(1, killer);
 			game_results_add_statistic(killer & 0xffff, NONE, 0x27, 1);
 		}
-		else if (g_current_game_options->flags22c_bits.bit3 && killer != NONE && victim != NONE && killer != victim &&
+		else if (g_game_globals->flags22c_bits.bit3 && killer != NONE && victim != NONE && killer != victim &&
 			!juggernaut_is(killer) && !juggernaut_is(victim))
 		{
 			game_engine_add_player_score(NONE, killer);
@@ -438,11 +438,11 @@ bool c_juggernaut_engine::player_has_bonus(long player_index, long type)
 	if (juggernaut_is((short)player_index))
 	{
 		if (type == 1)
-			result = g_current_game_options->flags22c_bits.grants_combat_trait;
+			result = g_game_globals->flags22c_bits.grants_combat_trait;
 		else if (type == 2)
-			result = g_current_game_options->flags22c_bits.bit4;
+			result = g_game_globals->flags22c_bits.bit4;
 		else if (type == 3)
-			result = g_current_game_options->flags22c_bits.juggernaut_resists_damage;
+			result = g_game_globals->flags22c_bits.juggernaut_resists_damage;
 	}
 	else
 	{
@@ -475,7 +475,7 @@ void c_juggernaut_engine::initialize_mode_state(long, s_stats *update_)
 	s_juggernaut_update *update = (s_juggernaut_update *)update_;
 
 	memset(update, 0, sizeof(s_juggernaut_update));
-	((c_engine_peer *)this)->initialize_shared_settings(update_);
+	((c_game_engine_interface *)this)->initialize_shared_settings(update_);
 }
 
 // Bits 0 through 4 select shared settings and bit 5 selects the player mask.
@@ -488,7 +488,7 @@ void c_juggernaut_engine::build_mode_update(dword *flags, long, long update_)
 	dword mask = *flags & 0x1f;
 
 	if (mask)
-		((c_engine_peer *)this)->build_shared_settings(mask, (long *)&changed, update_);
+		((c_game_engine_interface *)this)->build_shared_settings(mask, (long *)&changed, update_);
 
 	if (*flags & 0x20)
 	{
@@ -513,7 +513,7 @@ bool c_juggernaut_engine::apply_mode_update(dword flags, long, long update_)
 	dword mask = flags & 0x1f;
 
 	if (mask)
-		result = ((c_engine_peer *)this)->apply_shared_settings(mask, update_) != false;
+		result = ((c_game_engine_interface *)this)->apply_shared_settings(mask, update_) != false;
 
 	if (flags & 0x20)
 	{
@@ -531,7 +531,7 @@ bool c_juggernaut_engine::apply_mode_update(dword flags, long, long update_)
 
 static inline bool game_engine_teams_p27(short team_a, short team_b)
 {
-	c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
+	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 
 	return engine && engine->teams_are_hostile(team_a, team_b);
 }

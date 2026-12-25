@@ -88,7 +88,7 @@ the fields this function uses outside its own block; the names are
 | `+0x48b` | `is_fire_forced` (`s_actor_moving`), which `actor_start_initial_fire_delay` reads as engaged | skips three gates |
 | `+0x490` | `unknown490_point`, an `s_path_node_position` | the point target |
 | `+0x4a0`, `+0x4a1`, `+0x4a2` | `ignores_visibility`, `wants_weapon_lowered`, `wants_weapon_raised` | a gate; the `+0x6d0` choice |
-| `+0x5d0`, `+0x5d4` | `is_moving` (`movement_aiming` in `s_actor_looking_view`), `is_crouching` | `+0x5d0` set: `+0x714` = 1 and `+0x720` = 0; `+0x5d4`: a gate |
+| `+0x5d0`, `+0x5d4` | `is_moving`, `is_crouching` | `+0x5d0` set: `+0x714` = 1 and `+0x720` = 0; `+0x5d4`: a gate |
 | `+0x620` | `fire_inhibit_ticks` (`s_actor_datum`) | counts down; positive: reset |
 | `+0x6d0` | `is_weapon_lowered` (`s_actor_looking_view`) | written as `actor_set_weapon_lowered` writes it; set: reset |
 | `+0x6f8` | `aiming` (`s_actor_looking_view`) | clear: reset |
@@ -376,7 +376,7 @@ the actor index and the entry, and the may-fire gates follow (`0x1fce10`,
    runs when `+0x734` is a multiple of the period (`0x1fceac`–`0x1fceb9`).
 3. Still for a prop: `+0x739` = the state's `is_submerged` (`0x1fcf9d`,
    `0x1fcfa0`). `+0x73c` = 1, unless the state's short `+0x2c` is not NONE;
-   then it is 1 when that bit of the cluster vector at `g_current_game_options` `+0x11b8` is
+   then it is 1 when that bit of the cluster vector at `g_game_globals` `+0x11b8` is
    clear, and 0 when it is set (`0x1fcfa6`–`0x1fcfde`). That vector is the set
    of active clusters of the [object lifecycle](object_lifecycle.md), so `+0x2c`
    is the prop's cluster (inferred).
@@ -463,7 +463,7 @@ the actor index and the entry, and the may-fire gates follow (`0x1fce10`,
    `+0x13` is set; states 1 and 3 give 2 when frame `+0x14` is clear and
    `+0x700` is 0; state 2 gives 3, and state 4 gives 0, when `+0x700` is 0.
 3. Without an entry it goes straight to the transition (`0x1fd472`). With one,
-   the difficulty is `g_current_game_options->difficulty` when `g_current_game_options->state` is 1, else
+   the difficulty is `g_game_globals->difficulty` when `g_game_globals->game_type` is 1, else
    1, and it picks the entry's `difficulty` element at `+0xa4` for 2, `+0xb0`
    for 3, and `+0x98` otherwise (`0x1fd478`–`0x1fd4ac`). Call its reals a, b
    and c.
@@ -547,7 +547,7 @@ the actor index and the entry, and the may-fire gates follow (`0x1fce10`,
    (`0x1fd9e3`–`0x1fd9f2`).
 2. When frame `+0x15` is set, the rate is blend `firing_rate`, kept in frame
    `+0x38` (`0x1fda07`, `0x1fda0d`). It is doubled (`0x1fda59`) when
-   `g_current_game_options->state` is 1, the byte at `0x4f55e9` is set, and the team
+   `g_game_globals->game_type` is 1, the byte at `0x4f55e9` is set, and the team
    (`unknown024`) is NONE, lies outside 0 to 15, or lacks bit 16 plus the team
    in `g_game_allegiance_globals`'s `peace_bits` (`+0xc4`), which `0xbfe60` tests with the bits
    on the stack and the bit number in `edx` (`0x1fd9fe`–`0x1fda51`). That is

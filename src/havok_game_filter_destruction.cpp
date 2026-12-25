@@ -39,7 +39,7 @@ public:
 c_havok_game_filter_view *c_havok_game_filter_view::havok_game_filter_destroy(dword delete_flags)
 {
  ((pair_filter_base *)this)->pair_filter_base::~pair_filter_base();
- if (delete_flags & 1) g_havok_memory_allocator->allocate((long)this, allocation_size, 0x22);
+ if (delete_flags & 1) g_havok_memory_allocator->release_block((long)this, allocation_size, 0x22);
  return this;
 }
 
