@@ -4,6 +4,8 @@
 
 #include "base_definitions.h"
 
+#define k_masked_list_all_mask 0xffff
+
 typedef void (__stdcall *masked_list_proc)(long value, short mask);
 
 struct s_masked_list
@@ -24,7 +26,7 @@ void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc 
 
 	for (i = 0; i < list->count; i++)
 	{
-		if (((short)mask & list->masks[i]) || (mask & 0xffff) == 0xffff)
+		if (((short)mask & list->masks[i]) || (mask & k_masked_list_all_mask) == k_masked_list_all_mask)
 		{
 			proc(list->values[i], mask);
 		}

@@ -14,16 +14,6 @@
 #include "object_attachment.h"
 #include "swarm.h"
 
-// The swarm. swarm.h has it as s_swarm.
-struct s_swarm_collection_record
-{
-	short field_0;
-	byte field_2[2];
-	long actor_index;
-	byte field_8[0xc];
-	short creature_count;
-};
-
 // A walk over all swarms. It finds none while the ai is not active.
 struct s_swarm_datum_walk
 {
@@ -42,28 +32,28 @@ static inline void swarm_datum_walk_new(s_swarm_datum_walk *walk)
 }
 
 // Returns the next swarm, or NULL at the end.
-PRIVATE __forceinline s_swarm_collection_record *swarm_datum_walk_next(s_swarm_datum_walk *walk, bool active)
+PRIVATE __forceinline s_swarm *swarm_datum_walk_next(s_swarm_datum_walk *walk, bool active)
 {
-	s_swarm_collection_record *swarm = NULL;
+	s_swarm *swarm = NULL;
 
 	if (active)
 	{
 		if (data_datum_iterator_next_inlined(&walk->iterator))
-			swarm = (s_swarm_collection_record *)walk->iterator.datum;
+			swarm = (s_swarm *)walk->iterator.datum;
 		walk->walk_datum = walk->iterator.datum_index;
 	}
 	return swarm;
 }
 
 // In one pass, removes swarms without actors and those whose actors no longer receive updates and
-// have a recorded deactivation time (offset 0x10, initially NONE). It removes those actors too.
-// Returns the sum of the selected swarms' creature counts, even if it exceeds maximum.
+// have a recorded deactivation time. It removes those actors too. Returns the sum of the selected
+// swarms' creature counts.
 // @retail 0x1c8560
-long __stdcall garbage_delete_swarms(long level, void *buffer, long size, bool *again, void *unused, long maximum)
+long __stdcall garbage_delete_swarms(long level, void *buffer, long size, bool *again, void *unused, long unused_size)
 {
 	long deleted_creature_count = 0;
 	s_swarm_datum_walk swarms;
-	s_swarm_collection_record *swarm;
+	s_swarm *swarm;
 
 	swarm_datum_walk_new(&swarms);
 	while ((swarm = swarm_datum_walk_next(&swarms, g_ai_shared_state->active)) != NULL)
@@ -80,7 +70,7 @@ long __stdcall garbage_delete_swarms(long level, void *buffer, long size, bool *
 		{
 			s_actor_view *swarm_actor = actor_get(swarm_actor_index);
 			long own_unit_index = swarm_actor->unit_index;
-			long actor_swarm_handle = *(long *)((byte *)swarm_actor + 0x1c);
+			long actor_swarm_handle = swarm_actor->swarm_index;
 			actor_remove_and_adjust_drops(swarm_actor_index);
 			if (own_unit_index != NONE)
 			{

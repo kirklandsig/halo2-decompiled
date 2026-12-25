@@ -7,17 +7,21 @@
 
 enum
 {
-	CRC_NEW = -1,
-	CRC_TABLE_SIZE = 256,
-	CRC32_POLYNOMIAL = 0xEDB88320
+	k_crc_initial = -1,
+	k_crc_table_size = 256,
+	k_crc32_polynomial = 0xEDB88320
 };
+
+#define k_bits_per_byte 8
+#define k_crc_shifted_mask 0x00FFFFFF
+#define k_crc_byte_mask 0xFF
 
 PRIVATE void crc32_build_table(dword *crc_table);
 
 void crc32_begin(
 	dword *crc_reference)
 {
-	*crc_reference = CRC_NEW;
+	*crc_reference = k_crc_initial;
 }
 
 // Adds a buffer to a running checksum. Builds the table on the first call.
@@ -27,7 +31,7 @@ void crc32_add_bytes(
 	void const *buffer,
 	long buffer_size)
 {
-	static dword crc_table[CRC_TABLE_SIZE];
+	static dword crc_table[k_crc_table_size];
 	static bool crc_table_built;
 
 	dword crc;
@@ -44,8 +48,8 @@ void crc32_add_bytes(
 
 	while (buffer_size-- > 0)
 	{
-		shifted_crc = (crc >> 8) & 0x00FFFFFF;
-		table_value = crc_table[(crc ^ *((byte *)buffer)) & 0xFF];
+		shifted_crc = (crc >> k_bits_per_byte) & k_crc_shifted_mask;
+		table_value = crc_table[(crc ^ *((byte *)buffer)) & k_crc_byte_mask];
 		buffer = (byte *)buffer + 1;
 		crc = shifted_crc ^ table_value;
 	}
@@ -53,7 +57,7 @@ void crc32_add_bytes(
 	*crc_reference = crc;
 }
 
-// Each entry gives the CRC for one byte with an initial value of zero instead of CRC_NEW.
+// Each entry gives the CRC for one byte with an initial value of zero instead of k_crc_initial.
 // The counters are short to match the original's code.
 // @retail 0x163c00
 PRIVATE void crc32_build_table(
@@ -61,16 +65,16 @@ PRIVATE void crc32_build_table(
 {
 	short table_index;
 
-	for (table_index = 0; table_index < CRC_TABLE_SIZE; ++table_index)
+	for (table_index = 0; table_index < k_crc_table_size; ++table_index)
 	{
 		dword crc = table_index;
 		short round;
 
-		for (round = 0; round < 8; ++round)
+		for (round = 0; round < k_bits_per_byte; ++round)
 		{
 			if (crc & 1)
 			{
-				crc = (crc >> 1) ^ CRC32_POLYNOMIAL;
+				crc = (crc >> 1) ^ k_crc32_polynomial;
 			}
 			else
 			{

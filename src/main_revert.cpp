@@ -7,14 +7,18 @@
 #include "main_revert.h"
 #include "game_state_memory.h"
 
+#define k_revert_preserve_cinematic_music_flag 2
+
 // Bit 0 preserves revert sounds and bit 1 preserves cinematic music.
 // If the checkpoint cannot be restored, game_state_restore_last_save requests a map restart.
 // @retail 0x12ba30
 void main_perform_revert(void)
 {
 	dword restore_flags = main_globals.preserves_revert_sounds != 0;
-	if (main_globals.preserves_cinematic_music) restore_flags |= 2;
-	else restore_flags &= ~2;
+	if (main_globals.preserves_cinematic_music)
+		restore_flags |= k_revert_preserve_cinematic_music_flag;
+	else
+		restore_flags &= ~k_revert_preserve_cinematic_music_flag;
 	if (main_globals.switch_structure_bsp)
 	{
 		main_globals.switch_structure_bsp = false;

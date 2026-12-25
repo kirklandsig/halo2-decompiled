@@ -32,6 +32,20 @@ struct s_swarm_creature_placement
 struct s_effect_owner;
 struct s_object_ai_data;
 
+enum
+{
+	_creature_controller_swarm = 0
+};
+
+#define k_swarm_spawn_throw_flag 2
+#define k_swarm_spawn_use_angles_flag 4
+#define k_swarm_half_turn_radians 3.1415927f
+#define k_swarm_throw_minimum_speed 2.0f
+#define k_swarm_throw_maximum_speed 3.0f
+#define k_swarm_throw_minimum_pitch 0.2617994f
+#define k_swarm_throw_position_offset 0.1f
+#define k_swarm_spawn_spread_offset 0.5f
+
 /* The upper limit is straight up. Double precision preserves the original rounding of the pitch range. */
 static const double k_maximum_launch_pitch = 1.5707964;
 
@@ -52,82 +66,81 @@ __forceinline s_object_ai_data *swarm_creature_get_ai_state(s_handler_object_vie
 }
 
 // Returns the new creature's object index or NONE on failure. A creature that cannot join the swarm
-// is marked for deletion. Spawn flag 0x4 uses the placement angles and takes priority over 0x2, which
-// throws the creature in a random direction. With neither flag, the creature gets a random heading.
+// is marked for deletion. The angle flag takes priority over the throw flag, which launches the
+// creature upward at 15 to 90 degrees. With neither flag, the creature gets a random heading.
 // @retail 0x28dbd0
 long swarm_spawn_creature(long swarm_handle, long character_index, long object_definition_index, s_swarm_placement const *placement, bool is_first)
 {
-	long spawn_result = NONE; // The outer result holds the creature's object index.
-	s_swarm_creature_placement const *spawn_input = (s_swarm_creature_placement const *)placement;
+	long object_index = NONE;
+	s_swarm_creature_placement const *creature_placement = (s_swarm_creature_placement const *)placement;
 	s_object_placement_data creation;
 	object_placement_set_defaults(&creation, object_definition_index, NONE, NULL);
-	swarm_spawn_get_world_position(&spawn_input->position, &creation.position);
-	if (spawn_input->spawn_flags & 4)
+	swarm_spawn_get_world_position(&creature_placement->position, &creation.position);
+	if (creature_placement->spawn_flags & k_swarm_spawn_use_angles_flag)
 	{
-		transform4x3f spawn_result; // The placement angles determine the orientation.
-		matrix4x3_from_euler_angles(spawn_input->yaw, spawn_input->pitch, 0.0f, &spawn_result);
-		creation.forward = spawn_result.forward;
-		creation.up = spawn_result.up;
+		transform4x3f orientation;
+		matrix4x3_from_euler_angles(creature_placement->yaw, creature_placement->pitch, 0.0f, &orientation);
+		creation.forward = orientation.forward;
+		creation.up = orientation.up;
 	}
 	else
 	{
-		real spawn_result = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -3.1415927f, 3.1415927f);
-		real cosine = (real)cos(spawn_result);
-		real sine = (real)sin(spawn_result);
-		vector3f spawn_target; // The random heading gives the initial horizontal direction.
-		vector3f_assign(&spawn_target, cosine, sine, 0.0f);
-		if (spawn_input->spawn_flags & 2) // The throw has a speed of 2 to 3 and a pitch of 15 to 90 degrees.
+		real heading = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -k_swarm_half_turn_radians, k_swarm_half_turn_radians);
+		real cosine = (real)cos(heading);
+		real sine = (real)sin(heading);
+		vector3f direction;
+		vector3f_assign(&direction, cosine, sine, 0.0f);
+		if (creature_placement->spawn_flags & k_swarm_spawn_throw_flag)
 		{
-			real spawn_state = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, 2.0f, 3.0f);
-			real spawn_input = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, 0.2617994f, k_maximum_launch_pitch);
-			creation.forward = spawn_target; // The creature faces level as the throw pitches upward.
+			real launch_speed = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, k_swarm_throw_minimum_speed, k_swarm_throw_maximum_speed);
+			real launch_pitch = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, k_swarm_throw_minimum_pitch, k_maximum_launch_pitch);
+			creation.forward = direction; // The creature faces level as the throw pitches upward.
 			vector3f pitch_axis;
-			cross3f_staged(&spawn_target, g_real_math_up3d, &pitch_axis);
-			sine = (real)sin(spawn_input);
-			cosine = (real)cos(spawn_input);
-			rotate_direction(&spawn_target, &pitch_axis, sine, cosine);
-			vector3f_add_scaled((vector3f *)&creation.position, &spawn_target, 0.1f, (vector3f *)&creation.position);
-			vector3f_add_scaled((vector3f *)&creation.position, g_real_math_up3d, 0.1f, (vector3f *)&creation.position);
-			vector3f_scale(&spawn_target, spawn_state, &creation.linear_velocity);
+			cross3f_staged(&direction, g_real_math_up3d, &pitch_axis);
+			sine = (real)sin(launch_pitch);
+			cosine = (real)cos(launch_pitch);
+			rotate_direction(&direction, &pitch_axis, sine, cosine);
+			vector3f_add_scaled((vector3f *)&creation.position, &direction, k_swarm_throw_position_offset, (vector3f *)&creation.position);
+			vector3f_add_scaled((vector3f *)&creation.position, g_real_math_up3d, k_swarm_throw_position_offset, (vector3f *)&creation.position);
+			vector3f_scale(&direction, launch_speed, &creation.linear_velocity);
 		}
 		else
 		{
 			if (!is_first)
 			{
-				vector3f spawn_state; // Later creatures shift by up to 0.5 in x and y.
-				spawn_state.i = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -0.5f, 0.5f);
-				spawn_state.j = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -0.5f, 0.5f);
-				spawn_state.k = 0.0f;
-				vector3f_add((vector3f *)&creation.position, &spawn_state, (vector3f *)&creation.position);
+				vector3f position_offset;
+				position_offset.i = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -k_swarm_spawn_spread_offset, k_swarm_spawn_spread_offset);
+				position_offset.j = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -k_swarm_spawn_spread_offset, k_swarm_spawn_spread_offset);
+				position_offset.k = 0.0f;
+				vector3f_add((vector3f *)&creation.position, &position_offset, (vector3f *)&creation.position);
 			}
-			creation.forward = spawn_target;
+			creation.forward = direction;
 		}
 	}
 	// Without a placement override, the character's least used model variants take priority.
-	if (!spawn_input->model_variant)
-		*(long *)((byte *)&creation + 0xc) = actor_choose_character_variant(character_index);
+	if (!creature_placement->model_variant)
+		creation.model_variant_override = actor_choose_character_variant(character_index);
 	else
-		*(long *)((byte *)&creation + 0xc) = spawn_input->model_variant;
-	// Controller type 0 stands for a swarm, with an s_object_ai_data of 0xb0 bytes in the object.
-	creation.controller_type = 0;
-	creation.controller_size = 0xb0;
-	spawn_result = object_new_from_placement(&creation);
-	if (spawn_result != NONE)
+		creation.model_variant_override = creature_placement->model_variant;
+	creation.controller_type = _creature_controller_swarm;
+	creation.controller_size = sizeof(s_object_ai_data);
+	object_index = object_new_from_placement(&creation);
+	if (object_index != NONE)
 	{
-		s_handler_object_view *spawn_target = handler_object_get(spawn_result);
-		s_object_ai_data *spawn_state = swarm_creature_get_ai_state(spawn_target);
-		if (spawn_state)
+		s_handler_object_view *object = handler_object_get(object_index);
+		s_object_ai_data *creature = swarm_creature_get_ai_state(object);
+		if (creature)
 		{
-			swarm_creature_initialize(spawn_state);
-			if (swarm_add_creature(swarm_handle, spawn_result))
+			swarm_creature_initialize(creature);
+			if (swarm_add_creature(swarm_handle, object_index))
 			{
-				swarm_creature_reset_position(spawn_result, spawn_state);
+				swarm_creature_reset_position(object_index, creature);
 				goto done;
 			}
 		}
-		object_request_deletion(spawn_result);
-		spawn_result = NONE;
+		object_request_deletion(object_index);
+		object_index = NONE;
 	}
 done:
-	return spawn_result;
+	return object_index;
 }

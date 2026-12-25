@@ -25,6 +25,13 @@
 
 CHECK_SIZE(s_ai_prop, 0xc4);
 
+enum
+{
+	k_maximum_swarms = 32
+};
+
+#define k_object_iterator_signature 0x86868686
+
 /* Starts a walk over the swarms. While the ai is not active the iterator is left unset. */
 // @retail 0x290c50
 void swarm_iterator_new(s_swarm_iterator *iterator)
@@ -104,6 +111,7 @@ __forceinline s_handler_object_view *swarm_creature_iterator_step(s_ai_object_it
 	return object;
 }
 
+/* Clears index20 on every creature in the swarm when the actor drops its structure bsp state. */
 // @retail 0x28fdf0
 void swarm_creatures_clear_index20(long swarm_handle)
 {
@@ -252,7 +260,7 @@ bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool 
 			if (swarm->creature_count == 0 && delete_when_empty)
 			{
 				if (swarm->actor_index != NONE)
-					actor_release_and_unlink(swarm->actor_index, 0);
+					actor_release_and_unlink(swarm->actor_index, false);
 				swarm_delete(swarm_handle);
 			}
 			break;
@@ -266,7 +274,7 @@ bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool 
 // @retail 0x28d930
 void swarm_storage_initialize(void)
 {
-	g_swarms = data_new_inlined("swarm", 32, sizeof(s_swarm), 0, g_game_state_allocator);
+	g_swarms = data_new_inlined("swarm", k_maximum_swarms, sizeof(s_swarm), 0, g_game_state_allocator);
 	g_swarm_spawn_slots = (s_swarm_spawn_slot *)game_state_reserve_block(NULL, NULL, k_maximum_swarm_spawn_slots * sizeof(s_swarm_spawn_slot));
 	for (long slot_index = 0; slot_index < k_maximum_swarm_spawn_slots; slot_index++)
 	{
@@ -381,8 +389,8 @@ s_handler_object_view *swarm_creature_iterator_next(s_ai_object_iterator *iterat
 void swarm_unlink_all_creatures(void)
 {
 	s_object_table_cursor iterator;
-	iterator.signature = 0x86868686;
-	iterator.type_mask = 1 << _object_kind_creature;
+	iterator.signature = k_object_iterator_signature;
+	iterator.type_mask = k_object_creature_flag;
 	iterator.flags = 0;
 	iterator.index = 0;
 	iterator.object_index = NONE;

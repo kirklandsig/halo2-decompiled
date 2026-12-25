@@ -1,17 +1,23 @@
 // @flags /O2 /Gr
-/* The string ids of the numbers 0 to 100. Texts that exist once for each number, such as the names of the
-   teams, are looked up with them. */
+/* The string ids of the numbers 0 to 100. Texts that exist once for each number, such as random player
+   names, are looked up with them. */
 
 #include "base_definitions.h"
+#include "string_handles.h"
 #include "string_id_numbers.h"
 
-/* Returns the string id of a number from 0 to 100, or 0 out of range. The ids go from 0x30a to 0x36e, with
-   the number of digits (1, 2 or 3) in the top byte. */
+enum
+{
+	k_number_strings = 101
+};
+
+/* Returns the string id of a number from 0 to 100, or _string_id_none out of range. The ids go from 0x30a
+   to 0x36e, with the number of digits (1, 2 or 3) in the top byte. */
 // @retail 0x19fd00
 long string_get_text_handle(long index)
 {
-	long result = 0;
-	long table[101] =
+	long result = _string_id_none;
+	long table[k_number_strings] =
 	{
 		0x100030a, 0x100030b, 0x100030c, 0x100030d,
 		0x100030e, 0x100030f, 0x1000310, 0x1000311,
@@ -41,7 +47,7 @@ long string_get_text_handle(long index)
 		0x300036e
 	};
 
-	if (index >= 0 && (dword)index < 101)
+	if (index >= 0 && (dword)index < k_number_strings)
 	{
 		result = table[index];
 	}

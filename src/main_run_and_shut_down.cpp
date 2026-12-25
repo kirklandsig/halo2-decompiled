@@ -46,33 +46,40 @@ PRIVATE void function_12b691(void)
 {
 }
 
-// The second callback in each subsystem's table entry handles shutdown.
+enum
+{
+	_main_exit_request_quit = 1
+};
+
+// The compiler needs the reverse walk to start at the callback itself and step by whole rows.
 struct s_subsystem_dispose_view
 {
-    void (*dispose)(void);
-    dword field_4[8];
+	t_subsystem_callback dispose;
+	byte skip[sizeof(s_subsystem_callbacks) - sizeof(t_subsystem_callback)];
 };
+CHECK_SIZE(s_subsystem_dispose_view, sizeof(s_subsystem_callbacks));
 
 // The limit on inlining matches the original's code.
 #pragma inline_depth(0)
 // The first loading screen can play the intro before the main menu gets the request.
-// The loop checks exit request 1 between frames.
+// The loop runs until a quit exit request arrives.
 // @retail 0x12b690
 void main_loop_run_until_exit(void)
 {
-    main_globals.intro_movie_pending = 1;
-    main_frame_timing_reset();
-    game_start_subsystems();
-    while (!main_globals.exit_requests[1])
-        main_loop_run_frame();
-    main_unload_current_map();
-    g_current_game = NULL;
-    s_subsystem_dispose_view const *subsystem = &(*( s_subsystem_dispose_view const (*)[68])((byte const *)g_game_subsystem_callback_table + 4))[67];
-    do
-    {
-        subsystem->dispose();
-        subsystem--;
-    }
-    while ((long)subsystem >= (long)(*( s_subsystem_dispose_view const (*)[68])((byte const *)g_game_subsystem_callback_table + 4)));
+	main_globals.intro_movie_pending = 1;
+	main_frame_timing_reset();
+	game_start_subsystems();
+	while (!main_globals.exit_requests[_main_exit_request_quit])
+		main_loop_run_frame();
+	main_unload_current_map();
+	g_current_game = NULL;
+	s_subsystem_dispose_view const *subsystem =
+		(s_subsystem_dispose_view const *)&g_game_subsystem_callback_table[k_game_subsystem_count - 1].dispose;
+	do
+	{
+		subsystem->dispose();
+		subsystem--;
+	}
+	while ((long)subsystem >= (long)&g_game_subsystem_callback_table[0].dispose);
 }
 #pragma inline_depth(255)

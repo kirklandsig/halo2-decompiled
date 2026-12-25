@@ -19,6 +19,35 @@
 #include "simulation_entity_create.h"
 #include "swarm_body_attachment.h"
 
+enum
+{
+	_swarm_order_gather = 0,
+	_swarm_order_attack = 1,
+	_swarm_order_hold_distance = 3,
+	_swarm_order_attached = 4,
+	_swarm_order_claim_body = 5,
+	_swarm_order_scatter = 6,
+	_swarm_order_command_script = 7,
+
+	_character_physics_walking = 1
+};
+
+#define k_swarm_creature_attached_flag 1
+#define k_swarm_gather_start_distance_squared 9.0f
+#define k_swarm_gather_stop_distance_squared 1.0f
+#define k_swarm_leap_facing_cosine 0.95f
+#define k_swarm_leap_speed 0.9f
+#define k_swarm_leap_maximum_speed 2.7f
+#define k_swarm_leap_cooldown_minimum_seconds 1.0f
+#define k_swarm_leap_cooldown_maximum_seconds 3.0f
+#define k_swarm_detach_delay_seconds 1.0f
+#define k_swarm_body_attach_distance 0.2f
+#define k_swarm_ground_normal_alignment_limit 0.99f
+#define k_cosine_45_degrees 0.70710677f
+#define k_swarm_scatter_ramp_maximum_seconds 5.0f
+#define k_swarm_scatter_push_duration_seconds 3.0f
+#define k_swarm_scatter_push_weight 2.0f
+
 // The actor that drives a swarm: its swarm (swarm_index) and what it wants the creatures to do.
 struct s_swarm_actor_orders
 {
@@ -32,19 +61,8 @@ struct s_swarm_actor_orders
 	byte field_4ac[0x888 - 0x4ac];
 };
 
-// The swarm. swarm.h has it as s_swarm.
-struct s_swarm_gather_state
-{
-	byte field_0[8];
-	point3f position;
-	byte field_14[0x10];
-	point3f gather_position;
-	bool has_gather_position;
-	byte field_31[3];
-};
-
 // The swarm data of a creature. swarm.h has it as s_object_ai_data. Bit 0x1 of the attachment flags is set
-// while the creature has a parent; prop_ref_index is the body that it is sent to.
+// while the creature has a parent; goal_prop_ref is the body that it is sent to.
 struct s_swarm_creature_motion
 {
 	word attachment_flags;
@@ -129,21 +147,21 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 		s_swarm_creature_motion *creature = (s_swarm_creature_motion *)((byte *)object + object->ai_offset);
 		if (creature && settings)
 		{
-			s_swarm_gather_state *swarm = (s_swarm_gather_state *)swarm_get(actor->swarm_index);
+			s_swarm *swarm = swarm_get(actor->swarm_index);
 			swarm_creature_update_countdown(object_index, (s_object_ai_data *)creature);
 			short order = actor->steering_order;
 			short order_target_type = actor->target_type;
 			long order_target_index = actor->target_index;
-			if (creature->attachment_flags & 1)
+			if (creature->attachment_flags & k_swarm_creature_attached_flag)
 			{
-				order = 4;
-				order_target_type = 1;
+				order = _swarm_order_attached;
+				order_target_type = _swarm_target_type_object;
 				order_target_index = object->parent_index;
 			}
 			else if (creature->goal_prop_ref != NONE)
 			{
-				order = 5;
-				order_target_type = 2;
+				order = _swarm_order_claim_body;
+				order_target_type = _swarm_target_type_prop;
 				order_target_index = creature->goal_prop_ref;
 			}
 			point3f target_position;
@@ -163,22 +181,22 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 			s_object_marker marker;
 			switch (order)
 			{
-			case 0:
+			case _swarm_order_gather:
 			{
 				// Save the swarm center if no gathering point is set. Return from more than 3 units
 				// away until less than 1 unit away. Wandering can still change the movement afterward.
-				if (!swarm->has_gather_position)
+				if (!swarm->gather_position_valid)
 				{
 					swarm->gather_position = swarm->position;
-					swarm->has_gather_position = true;
+					swarm->gather_position_valid = true;
 				}
 				real gather_offset_x = swarm->gather_position.x - creature->position.x;
 				real gather_offset_y = swarm->gather_position.y - creature->position.y;
 				real gather_offset_z = swarm->gather_position.z - creature->position.z;
 				real gather_distance_squared = gather_offset_z * gather_offset_z + gather_offset_y * gather_offset_y + gather_offset_x * gather_offset_x;
-				if (creature->is_gathering || gather_distance_squared > 9.0f)
+				if (creature->is_gathering || gather_distance_squared > k_swarm_gather_start_distance_squared)
 				{
-					if (gather_distance_squared < 1.0f)
+					if (gather_distance_squared < k_swarm_gather_stop_distance_squared)
 						creature->is_gathering = false;
 					else
 					{
@@ -194,7 +212,7 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 				}
 				break;
 			}
-			case 1:
+			case _swarm_order_attack:
 			case 2:
 				// Run at the target and try a leap when facing within about 18 degrees of it.
 				// Hold distance during the 1 to 3 second cooldown, which counts down only on the
@@ -209,11 +227,11 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 							goto hold_distance;
 						creature->forward = target_direction;
 						creature->movement_input = *g_real_math_forward3d;
-						if (dot3f(&creature->forward, object_forward) > 0.95f)
+						if (dot3f(&creature->forward, object_forward) > k_swarm_leap_facing_cosine)
 						{
-							if (swarm_creature_solve_launch_velocity(object_index, (point3f const *)&target_aim_point, 0.9f, 2.7f, (vector3f *)&creature->pending_velocity))
+							if (swarm_creature_solve_launch_velocity(object_index, (point3f const *)&target_aim_point, k_swarm_leap_speed, k_swarm_leap_maximum_speed, (vector3f *)&creature->pending_velocity))
 							{
-								real jump_delay = random_real_between((dword *)g_random_seeds, NULL, 0, 1.0f, 3.0f);
+								real jump_delay = random_real_between((dword *)g_random_seeds, NULL, 0, k_swarm_leap_cooldown_minimum_seconds, k_swarm_leap_cooldown_maximum_seconds);
 								creature->has_pending_velocity = true;
 								creature->jump_cooldown_ticks = (short)game_time_seconds_to_ticks(jump_delay);
 							}
@@ -221,7 +239,7 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 					}
 				}
 				break;
-			case 3:
+			case _swarm_order_hold_distance:
 			hold_distance:
 				// Goes to the target when too far, backs off when too near and else only faces it. Wandering
 				// that would work against this is taken away.
@@ -235,22 +253,26 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 						if (distance_to_target > settings->maximum_hold_distance)
 						{
 							creature->movement_input = *g_real_math_forward3d;
-							if (creature->current_wander_x < 0.0f) creature->current_wander_x = 0.0f;
-							if (creature->previous_wander_x < 0.0f) creature->previous_wander_x = 0.0f;
+							if (creature->current_wander_x < 0.0f)
+								creature->current_wander_x = 0.0f;
+							if (creature->previous_wander_x < 0.0f)
+								creature->previous_wander_x = 0.0f;
 						}
 						else if (distance_to_target < settings->minimum_hold_distance)
 						{
 							creature->movement_input = *g_real_math_backward3d;
-							if (creature->current_wander_x > 0.0f) creature->current_wander_x = 0.0f;
-							if (creature->previous_wander_x > 0.0f) creature->previous_wander_x = 0.0f;
+							if (creature->current_wander_x > 0.0f)
+								creature->current_wander_x = 0.0f;
+							if (creature->previous_wander_x > 0.0f)
+								creature->previous_wander_x = 0.0f;
 						}
 					}
 				}
 				break;
-			case 4:
+			case _swarm_order_attached:
 				// Rides its parent. After more than a second, and when no requested animation plays any more,
 				// it lets go and leaps away from the parent, to a point one unit to the side.
-				if (!creature_is_playing_request(object_index) && (real)creature->movement_mode_ticks * g_game_time_globals->seconds_per_tick > 1.0f)
+				if (!creature_is_playing_request(object_index) && (real)creature->movement_mode_ticks * g_game_time_globals->seconds_per_tick > k_swarm_detach_delay_seconds)
 				{
 					object_detach_from_parent(object_index);
 					if (has_target)
@@ -263,13 +285,13 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 						if (vector3f_normalize_get_length(&offset) > 0.0f)
 						{
 							vector3f_add((vector3f const *)&placed_point, &offset, (vector3f *)&target_position);
-							if (swarm_creature_solve_launch_velocity(object_index, &target_position, 0.9f, 2.7f, (vector3f *)&creature->pending_velocity))
+							if (swarm_creature_solve_launch_velocity(object_index, &target_position, k_swarm_leap_speed, k_swarm_leap_maximum_speed, (vector3f *)&creature->pending_velocity))
 								creature->has_pending_velocity = true;
 						}
 					}
 				}
 				break;
-			case 5:
+			case _swarm_order_claim_body:
 				// Approach the chosen body marker and attach at a nonzero distance under 0.2 units.
 				// Drop the target if the marker is missing or nearly opposite the ground normal.
 				// On slopes under 45 degrees, nearly parallel also counts. Both tests require ground contact.
@@ -278,8 +300,12 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 					short marker_count = 0;
 					switch (creature->body_marker_side)
 					{
-					case 0: marker_count = object_find_markers(target_object_index, _marker_revival_hold_0, &marker, 1, false); break;
-					case 1: marker_count = object_find_markers(target_object_index, _marker_revival_hold_1, &marker, 1, false); break;
+					case 0:
+						marker_count = object_find_markers(target_object_index, _marker_revival_hold_0, &marker, 1, false);
+						break;
+					case 1:
+						marker_count = object_find_markers(target_object_index, _marker_revival_hold_1, &marker, 1, false);
+						break;
 					}
 					if (marker_count > 0)
 					{
@@ -291,22 +317,22 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 							break;
 						creature->forward = direction;
 						creature->movement_input = *g_real_math_forward3d;
-						if (marker_distance < 0.2f)
+						if (marker_distance < k_swarm_body_attach_distance)
 						{
 							swarm_creature_attach_to_body(object_index, (s_swarm_attachment_marker const *)&marker, &direction, target_object_index);
 							break;
 						}
-						if (object->physics_mode != 1 || (bool)object->is_airborne)
+						if (object->physics_mode != _character_physics_walking || (bool)object->is_airborne)
 							break;
-						vector3f const *facing = &object->ground_normal;
-						real normal_alignment = dot3f(facing, &direction);
-						if (!(normal_alignment < -0.99f || (facing->k > 0.70710677f && normal_alignment > 0.99f)))
+						vector3f const *ground_normal = &object->ground_normal;
+						real normal_alignment = dot3f(ground_normal, &direction);
+						if (!(normal_alignment < -k_swarm_ground_normal_alignment_limit || (ground_normal->k > k_cosine_45_degrees && normal_alignment > k_swarm_ground_normal_alignment_limit)))
 							break;
 					}
 					creature->goal_prop_ref = NONE;
 				}
 				break;
-			case 6:
+			case _swarm_order_scatter:
 				// Scatters: runs from the target up to scatter_distance, then stops and turns to it. On the
 				// way it is pushed away from the middle of the swarm. The push fades in 3 seconds and then
 				// becomes a pull, which grows until second 5.
@@ -324,9 +350,9 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 							if (vector3f_normalize_get_length(&direction) > 0.0f)
 							{
 								real scatter_seconds = (real)creature->movement_mode_ticks * g_game_time_globals->seconds_per_tick;
-								scatter_seconds = scatter_seconds < 0.0f ? 0.0f : scatter_seconds > 5.0f ? 5.0f : scatter_seconds;
+								scatter_seconds = scatter_seconds < 0.0f ? 0.0f : scatter_seconds > k_swarm_scatter_ramp_maximum_seconds ? k_swarm_scatter_ramp_maximum_seconds : scatter_seconds;
 								vector3f contribution;
-								vector3f_scale(&direction, (1.0f - scatter_seconds * (1.0f / 3.0f)) * 2.0f, &contribution);
+								vector3f_scale(&direction, (1.0f - scatter_seconds * (1.0f / k_swarm_scatter_push_duration_seconds)) * k_swarm_scatter_push_weight, &contribution);
 								vector3f_add(&creature->forward, &contribution, &creature->forward);
 								if (vector3f_normalize_get_length(&creature->forward) == 0.0f)
 									creature->forward = target_direction;
@@ -340,12 +366,13 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 					}
 				}
 				break;
-			case 7:
+			case _swarm_order_command_script:
 				swarm_creature_get_script_movement(object_index, &creature->forward, &creature->movement_input);
 				break;
 			}
 			creature->steering_order = order;
-			if (order != 0) swarm->has_gather_position = false;
+			if (order != _swarm_order_gather)
+				swarm->gather_position_valid = false;
 			swarm_creature_align_facing(object_index, creature);
 		}
 	}

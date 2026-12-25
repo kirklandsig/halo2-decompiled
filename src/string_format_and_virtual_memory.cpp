@@ -9,6 +9,20 @@
 #include <xtl.h>
 #include "string_format_and_virtual_memory.h"
 #include "game_engine_defaults.h"
+#include "language.h"
+
+enum
+{
+	_console_language_english = 1,
+	_console_language_japanese = 2,
+	_console_language_german = 3,
+	_console_language_french = 4,
+	_console_language_spanish = 5,
+	_console_language_italian = 6,
+	_console_language_korean = 7,
+	_console_language_chinese = 8,
+	_console_language_portuguese = 9
+};
 
 // Formats text into a buffer of the given size and always ends it with a zero.
 // @retail 0x11c9c0
@@ -39,7 +53,7 @@ char *string_append_formatted(char *buffer, long maximum_count, const char *form
 // @retail 0x11ca20
 void * __stdcall virtual_memory_allocate(void *size)
 {
-	void *memory = VirtualAlloc(NULL, (SIZE_T)size, 0x101000, PAGE_READWRITE);
+	void *memory = VirtualAlloc(NULL, (SIZE_T)size, MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
 	if (!memory)
 	{
 		GetLastError();
@@ -86,22 +100,32 @@ extern const s_memory_callbacks g_virtual_memory_callback_table =
 const void *g_virtual_memory_allocator = (const void *)&g_virtual_memory_callback_table.allocate;
 const void *g_null_memory_allocator = (const void *)&g_virtual_memory_callback_table;
 
-// Turns the console's language setting into a value of e_language (language.h). Setting 9, Portuguese, and
-// unknown settings give English.
+// Turns the console's language setting into a value of e_language (language.h). Portuguese and unknown
+// settings give English.
 // @retail 0x11ca80
-long language_from_console_setting(long value)
+long language_from_console_setting(long console_language)
 {
-	switch (value)
+	switch (console_language)
 	{
-		case 1: return 0;
-		case 2: return 1;
-		case 3: return 2;
-		case 4: return 3;
-		case 5: return 4;
-		case 6: return 5;
-		case 7: return 6;
-		case 8: return 7;
-		case 9: return 0;
-		default: return 0;
+	case _console_language_english:
+		return _language_english;
+	case _console_language_japanese:
+		return _language_japanese;
+	case _console_language_german:
+		return _language_german;
+	case _console_language_french:
+		return _language_french;
+	case _console_language_spanish:
+		return _language_spanish;
+	case _console_language_italian:
+		return _language_italian;
+	case _console_language_korean:
+		return _language_korean;
+	case _console_language_chinese:
+		return _language_chinese;
+	case _console_language_portuguese:
+		return _language_english;
+	default:
+		return _language_english;
 	}
 }

@@ -10,6 +10,14 @@
 #include "creature_object_type.h"
 #include "simulation_message_codecs.h"
 
+enum
+{
+	k_game_results_message_size = 0x4fb8
+};
+
+#define k_online_file_data_available_flag (1 << 1)
+#define k_online_file_default_contents_flag (1 << 3)
+
 struct s_swarm_chain_view
 {
 	byte field_0[4];
@@ -66,8 +74,8 @@ inline long render_sort_type_from_flags(bool first, bool second)
 	return result;
 }
 
-/* Fills the network configuration with its defaults, if its online file names a function for that. Bits 1 and
-   3 of request_flags tell whether it worked. */
+/* Fills the network configuration with its defaults, if its online file supplies a callback for that,
+   and marks the file as holding available default contents accordingly. */
 // @retail 0x662f0
 void network_configuration_initialize()
 {
@@ -76,13 +84,13 @@ void network_configuration_initialize()
 		bool success = g_network_configuration_online_file.definition->initialize_defaults(&g_network_configuration_online_file);
 
 		if (success)
-			g_network_configuration_online_file.request_flags |= (1 << 1);
+			g_network_configuration_online_file.request_flags |= k_online_file_data_available_flag;
 		else
-			g_network_configuration_online_file.request_flags &= ~(1 << 1);
+			g_network_configuration_online_file.request_flags &= ~k_online_file_data_available_flag;
 		if (success)
-			g_network_configuration_online_file.request_flags |= (1 << 3);
+			g_network_configuration_online_file.request_flags |= k_online_file_default_contents_flag;
 		else
-			g_network_configuration_online_file.request_flags &= ~(1 << 3);
+			g_network_configuration_online_file.request_flags &= ~k_online_file_default_contents_flag;
 	}
 }
 
@@ -90,5 +98,5 @@ void network_configuration_initialize()
 // @retail 0xb2cc0
 void network_message_types_register_game_results(c_network_message_type_table *collection)
 {
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_game_results, "game-results", 0x4fb8, message_game_results_encode, message_game_results_decode);
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_game_results, "game-results", k_game_results_message_size, message_game_results_encode, message_game_results_decode);
 }

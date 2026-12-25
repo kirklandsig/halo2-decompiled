@@ -11,6 +11,18 @@
 #include "havok_phantom_forces.h"
 #include "machine_object_type.h"
 #include "object_base_type.h"
+#include "physics_model_body_assembly.h"
+
+enum
+{
+	_tag_code_crate = 'bloc',
+	k_scenario_crates_block_offset = 0x328,
+	k_scenario_crates_palette_offset = 0x330,
+	k_scenario_crate_placement_size = 0x4c
+};
+
+#define k_crate_definition_skip_damage_collision_flag 1
+#define k_crate_skip_damage_collision_flag 2
 
 struct s_crate_object_view
 {
@@ -55,24 +67,10 @@ struct s_crate_model_view
 	long physics_model_index;
 };
 
-struct s_crate_rigid_body_view
-{
-	byte unknown00[0x1e];
-	short motion_type;
-	byte unknown20[0x90 - 0x20];
-};
-
-struct s_crate_physics_model_view
-{
-	byte unknown00[0x38];
-	long rigid_body_count;
-	s_crate_rigid_body_view *rigid_bodies;
-};
-
 struct s_crate_model_info_view
 {
 	byte unknown00[0x48];
-	s_crate_physics_model_view *physics_model;
+	s_shape_block_table *physics_model;
 	byte unknown4c[8];
 };
 
@@ -82,11 +80,11 @@ struct s_physics_node_matrices;
 #define CRATE_GET(index) (((s_crate_header_view *)g_object_headers->data)[(index) & 0xffff].object)
 #define CRATE_TAG_GET(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 
-// Sets bit 1 if the definition has bit 0 set or its physics model has no bodies with motion types
-// outside 1 and 2. Creation succeeds only if object_model_bind_transforms succeeds and the bound
-// physics model has at least one rigid body.
+// Marks the crate to skip damage collision queries if the definition asks for it or its physics
+// model has no rigid bodies with levels outside 1 and 2. Creation succeeds only if
+// object_model_bind_transforms succeeds and the bound physics model has at least one rigid body.
 // @retail 0x11bbf0
-bool __stdcall crate_create(long object_index, s_crate_placement_view const *placement, long creation_argument2)
+bool __stdcall crate_create(long object_index, s_crate_placement_view const *placement, long unused)
 {
 	s_crate_object_view *crate = CRATE_GET(object_index);
 	dword *crate_flags_ptr = &crate->crate_flags;
@@ -96,29 +94,29 @@ bool __stdcall crate_create(long object_index, s_crate_placement_view const *pla
 	{
 		s_crate_definition_view const *definition =
 			CRATE_TAG_GET(s_crate_definition_view, placement->definition_index);
-		if (definition->creation_flags & 1)
-			crate->crate_flags |= 2;
+		if (definition->creation_flags & k_crate_definition_skip_damage_collision_flag)
+			crate->crate_flags |= k_crate_skip_damage_collision_flag;
 		if (definition->model_index != NONE)
 		{
 			s_crate_model_view const *model = CRATE_TAG_GET(s_crate_model_view, definition->model_index);
 			if (model->physics_model_index != NONE)
 			{
-				s_crate_physics_model_view const *physics_model =
-					CRATE_TAG_GET(s_crate_physics_model_view, model->physics_model_index);
-				bool has_other_motion_type = false;
-				for (long i = 0; i < physics_model->rigid_body_count; i++)
+				s_shape_block_table const *physics_model =
+					CRATE_TAG_GET(s_shape_block_table, model->physics_model_index);
+				bool has_other_body_level = false;
+				for (long i = 0; i < physics_model->body_count; i++)
 				{
-					short motion_type = physics_model->rigid_bodies[i].motion_type;
-					if (motion_type != 1 && motion_type != 2)
-						has_other_motion_type = true;
+					short body_level = physics_model->rigid_bodies[i].level;
+					if (body_level != 1 && body_level != 2)
+						has_other_body_level = true;
 				}
-				if (!has_other_motion_type)
-					crate->crate_flags |= 2;
+				if (!has_other_body_level)
+					crate->crate_flags |= k_crate_skip_damage_collision_flag;
 			}
 		}
 	}
 	s_crate_model_info_view info;
-	if (object_model_bind_transforms((s_physics_node_matrices *)&info, object_index) && info.physics_model->rigid_body_count > 0)
+	if (object_model_bind_transforms((s_physics_node_matrices *)&info, object_index) && info.physics_model->body_count > 0)
 		result = true;
 	return result;
 }
@@ -167,7 +165,8 @@ struct s_crate_type_definition_view
 
 s_crate_type_definition_view g_object_type_crate =
 {
-	"crate", 'bloc', 0x130, 0x328, 0x330, 0x4c,
+	"crate", _tag_code_crate, sizeof(s_crate_object_view),
+	k_scenario_crates_block_offset, k_scenario_crates_palette_offset, k_scenario_crate_placement_size,
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	crate_create,
 	{ NULL, NULL, NULL, NULL },

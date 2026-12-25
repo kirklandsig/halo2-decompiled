@@ -23,6 +23,23 @@
 #include "string_compare_ignore_case.h"
 #include "user_interface_attract_mode.h"
 #include "movie_player.h"
+#include "game_loop.h"
+
+enum
+{
+	_session_manager_in_game = 3,
+	_session_manager_in_match = 8,
+	_cache_copy_state_cleanup = 0x11,
+	_cache_copy_result_cancelled = 2,
+	k_local_player_count = 4,
+	_hud_string_checkpoint_saving = 0x120006a0,
+	_hud_string_checkpoint_saved = 0x100006a1,
+	_hud_string_bsp_switch_started = 0x110006a2,
+	_hud_string_profile_saving = 0x100006a4,
+	_hud_string_profile_saved = 0xe0006a5,
+	k_movie_path_length = 256,
+	k_intro_movie_flags = 0x1c6
+};
 
 extern long g_geometry_cache_wait_frame_count;
 
@@ -107,7 +124,7 @@ bool main_start_player_revert(void)
 }
 
 // A load error requests an unload with no replacement map. The session manager resets
-// if a game (state 3) or a match (state 8) is in progress.
+// if a game or a match is in progress.
 // @retail 0x12bf00
 void main_request_map_unload(void)
 {
@@ -115,21 +132,20 @@ void main_request_map_unload(void)
 	g_main_map_unload_requested = true;
 	g_main_map_change_pending = true;
 	g_main_map_change_request_time = GetTickCount();
-	if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == 3 || g_session_lifecycle_state.state == 8))
+	if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == _session_manager_in_game || g_session_lifecycle_state.state == _session_manager_in_match))
 	{
 		network_session_manager_reset();
 	}
 }
 
 // Before another program starts, the game cancels any active map copy and waits for storage to go idle.
-// Result 2 marks cancellation and state 0x11 starts cleanup.
 // @retail 0x12bf40
 void main_finish_background_work(void)
 {
-	if (g_cache_copy_globals.state && g_cache_copy_globals.state < 0x11)
+	if (g_cache_copy_globals.state && g_cache_copy_globals.state < _cache_copy_state_cleanup)
 	{
-		g_cache_copy_globals.result = 2;
-		g_cache_copy_globals.state = 0x11;
+		g_cache_copy_globals.result = _cache_copy_result_cancelled;
+		g_cache_copy_globals.state = _cache_copy_state_cleanup;
 	}
 	async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
 }
@@ -140,27 +156,21 @@ struct s_hud_globals_save_view
 	long save_sound;
 };
 
-struct s_scenario_structure_bsps_view
-{
-	byte unknown00[0x210];
-	long structure_bsp_count;
-};
-
 // In a campaign, the save sound and the message for every local player precede the
 // checkpoint write. The next pass writes it if the game is still running.
 // @retail 0x12b790
 void main_request_checkpoint_save(void)
 {
 	main_globals.save_map = true;
-	if (g_current_game->game_type == 1)
+	if (g_current_game->game_type == _game_state_campaign)
 	{
 		hud_messages_clear_all();
 		if (((s_hud_globals_save_view *)g_hud_tag_settings)->save_sound != NONE)
 			sound_play_nonspatial(1.0f, ((s_hud_globals_save_view *)g_hud_tag_settings)->save_sound);
-		for (long i = 0; i < 4; i++)
+		for (long local_player_index = 0; local_player_index < k_local_player_count; local_player_index++)
 		{
-			if (local_player_is_active(i))
-				main_print_message(i, 0x120006a0);
+			if (local_player_is_active(local_player_index))
+				main_print_message(local_player_index, _hud_string_checkpoint_saving);
 		}
 	}
 }
@@ -171,7 +181,7 @@ void main_request_checkpoint_save(void)
 // @retail 0x12b850
 void main_ask_to_change_bsp(short bsp_index)
 {
-	if (bsp_index >= 0 && bsp_index < ((s_scenario_structure_bsps_view *)g_scenario)->structure_bsp_count)
+	if (bsp_index >= 0 && bsp_index < g_scenario->structure_count)
 	{
 		if (bsp_index == g_scenario_loaded_structure)
 		{
@@ -179,7 +189,7 @@ void main_ask_to_change_bsp(short bsp_index)
 			{
 				main_globals.requested_bsp_index = bsp_index;
 				main_globals.switch_structure_bsp = false;
-				if (g_current_game->game_type == 1)
+				if (g_current_game->game_type == _game_state_campaign)
 				{
 					hud_messages_clear_all();
 					main_print_message(local_player_first_index(), 0xf0006a3);
@@ -190,10 +200,10 @@ void main_ask_to_change_bsp(short bsp_index)
 		{
 			main_globals.switch_structure_bsp = true;
 			main_globals.requested_bsp_index = bsp_index;
-			if (g_current_game->game_type == 1)
+			if (g_current_game->game_type == _game_state_campaign)
 			{
 				hud_messages_clear_all();
-				main_print_message(local_player_first_index(), 0x110006a2);
+				main_print_message(local_player_first_index(), _hud_string_bsp_switch_started);
 			}
 		}
 	}
@@ -206,10 +216,10 @@ void main_request_profile_save(void)
 	if (!main_globals.profile_save_pending)
 	{
 		main_globals.profile_save_pending = true;
-		if (g_current_game && g_current_game->is_running && g_current_game->game_type == 1)
+		if (g_current_game && g_current_game->is_running && g_current_game->game_type == _game_state_campaign)
 		{
 			hud_messages_clear_all();
-			main_print_message(local_player_first_index(), 0x100006a4);
+			main_print_message(local_player_first_index(), _hud_string_profile_saving);
 		}
 	}
 }
@@ -221,13 +231,13 @@ void main_perform_checkpoint_save(void)
 {
 	if (g_current_game && g_current_game->is_running)
 		game_state_write_next_copy();
-	if (g_current_game->game_type == 1)
+	if (g_current_game->game_type == _game_state_campaign)
 	{
 		hud_messages_clear_all();
-		for (long i = 0; i < 4; i++)
+		for (long local_player_index = 0; local_player_index < k_local_player_count; local_player_index++)
 		{
-			if (local_player_is_active(i))
-				main_print_message(i, 0x100006a1);
+			if (local_player_is_active(local_player_index))
+				main_print_message(local_player_index, _hud_string_checkpoint_saved);
 		}
 	}
 	main_globals.save_map = false;
@@ -239,10 +249,10 @@ void main_perform_profile_save(void)
 {
 	player_slots_save_changed_profiles();
 	main_globals.profile_save_pending = false;
-	if (g_current_game && g_current_game->is_running && g_current_game->game_type == 1)
+	if (g_current_game && g_current_game->is_running && g_current_game->game_type == _game_state_campaign)
 	{
 		hud_messages_clear_all();
-		main_print_message(local_player_first_index(), 0xe0006a5);
+		main_print_message(local_player_first_index(), _hud_string_profile_saved);
 	}
 }
 
@@ -265,7 +275,7 @@ static inline bool main_bink_playback_active(void)
 bool main_play_intro_movie(void)
 {
 	bool result = false;
-	char path[256];
+	char path[k_movie_path_length];
 
 	if (main_globals.intro_movie_pending)
 	{
@@ -275,7 +285,7 @@ bool main_play_intro_movie(void)
 			{
 				path[0] = 0;
 				if (attract_mode_movie_path(path, "intro"))
-					bink_playback_open_movie(path, 0x1c6);
+					bink_playback_open_movie(path, k_intro_movie_flags);
 				main_globals.intro_movie_pending = 0;
 			}
 			result = main_bink_playback_active();

@@ -17,6 +17,21 @@ enum e_control_type
 	_control_call_button
 };
 
+enum e_control_trigger
+{
+	_control_trigger_touch = 0
+};
+
+enum
+{
+	k_scenario_controls_block_offset = 0xb8,
+	k_scenario_control_palette_offset = 0xc0
+};
+
+#define k_scenario_control_usable_from_both_sides_flag 1
+#define k_control_usable_from_both_sides_flag 1
+#define k_control_on_threshold 0.5f
+
 /* a control (the object data); flag 1: it can be used from both sides */
 struct s_control_object_view
 {
@@ -77,21 +92,21 @@ void __stdcall control_place_from_scenario(long control_index, s_scenario_contro
 {
 	s_control_object_view *control = CONTROL_GET(control_index);
 
-	if (placement->flags & 1)
-		control->flags |= 1;
+	if (placement->flags & k_scenario_control_usable_from_both_sides_flag)
+		control->flags |= k_control_usable_from_both_sides_flag;
 	if (placement->flags & 0x10)
 		control->flags |= 2;
 	control->hud_override_index = placement->hud_override_string_list_index - 1;
 }
 
-// Switches a control when a unit uses it, if its definition is triggered by touch (trigger 0).
+// Switches a control when a unit uses it, if its definition is triggered by touch.
 // @retail 0x11b9d0
 void control_touched_by_unit(long control_index, long unit_index)
 {
 	s_control_object_view *control = CONTROL_GET(control_index);
 	s_control_definition_view *definition = CONTROL_DEFINITION_GET(control->definition_index);
 
-	if (definition->trigger == 0)
+	if (definition->trigger == _control_trigger_touch)
 		control_activate(control_index);
 }
 
@@ -120,7 +135,7 @@ PRIVATE void control_activate(long control_index)
 		switch (definition->type)
 		{
 		case _control_toggle_switch:
-			desired_value = group->value > 0.5f ? 0.0f : 1.0f;
+			desired_value = group->value > k_control_on_threshold ? 0.0f : 1.0f;
 			break;
 		case _control_on_button:
 			desired_value = 1.0f;
@@ -136,7 +151,7 @@ PRIVATE void control_activate(long control_index)
 		}
 
 		if (device_group_request_value(control->target_group_index, desired_value))
-			device_play_effect(control_index, desired_value > 0.5f ? definition->on_effect_index : definition->off_effect_index);
+			device_play_effect(control_index, desired_value > k_control_on_threshold ? definition->on_effect_index : definition->off_effect_index);
 		else
 			device_play_effect(control_index, definition->deny_effect_index);
 	}
@@ -161,7 +176,7 @@ struct s_control_type_definition_view
 
 s_control_type_definition_view g_object_type_control =
 {
-	"control", 'ctrl', 0x1d4, 0xb8, 0xc0, 0x44,
+	"control", 'ctrl', sizeof(s_control_object_view), k_scenario_controls_block_offset, k_scenario_control_palette_offset, sizeof(s_scenario_control_view),
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	control_place_from_scenario,
 	{ NULL },

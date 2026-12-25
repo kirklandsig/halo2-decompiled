@@ -20,6 +20,26 @@
 #include "quaternion_and_segment_math.h"
 #include "object_queries.h"
 #include "cluster_decals.h"
+#include "lightmap_object_lookup.h"
+#include "collision_result.h"
+#include "render_model_tag.h"
+#include "render_geometry.h"
+
+enum
+{
+	_collision_result_structure = 1,
+	_collision_result_instanced_geometry = 3,
+	k_geometry_cache_wait_flag = 1 << 0,
+	k_geometry_cache_read_flag = 1 << 1,
+	k_geometry_cache_wait_and_read_flags = k_geometry_cache_wait_flag | k_geometry_cache_read_flag,
+	k_region_permutation_none = 0xff,
+	k_render_model_section_none = 0xff,
+	k_triangle_vertex_count = 3,
+	k_lightmap_trace_maximum_attempts = 3
+};
+
+#define k_collision_plane_index_mask 0x7fff
+#define k_lightmap_trace_retry_step 0.02f
 
 /* A collision identifies a range of triangles in a cluster. The range covers count entries in
    triangle_references starting at first. */
@@ -127,9 +147,9 @@ struct s_structure_bsp_view
 	s_structure_instance *instances;
 };
 
-/* The result of a collision query, as read here. type is 1 for a hit on the level itself and 3 for one on an
-   instance of its geometry. Some fields are read by their offsets: the object at 0x40, its region at 0x44,
-   its node at 0x46, the key of its collision bsp at 0x48 and the flags of the surface at 0x58. */
+/* The result of a collision query, as read here. type is _collision_result_structure for the level itself
+   and _collision_result_instanced_geometry for an instance. Other fields are read through
+   s_collision_test_result, except the collision bsp key at 0x48. */
 struct s_structure_collision_result
 {
 	long type;
@@ -143,75 +163,83 @@ struct s_structure_collision_result
 	long plane_index;
 };
 
-/* The triangle found. u and v are the weights of its second and third corner at the point. For a triangle of
-   an object, some fields are set by their offsets: the object at 8, its render model at 0xc, its animations
-   at 0x10, the section at 0x14, the region at 0x1c and the node of the last corner at 0x2c. */
+/* The triangle found. u and v are the weights of its second and third corner at the point. */
 struct s_structure_lightmap_triangle
 {
 	long cluster_index;
 	long instance_index;
-	byte unknown08[0x18 - 0x08];
+	long object_index;
+	long render_model_index;
+	long animation_graph_index;
+	long section_index;
 	long unknown18;
-	byte unknown1c[4];
+	long region_index;
 	long part_index;
 	long part_offset;
 	long lightmap_part_index;
-	byte unknown2c[4];
+	long vertex_node_index;
 	real u;
 	real v;
 };
 
 bool __stdcall render_model_get_lightmap_triangle(s_structure_collision_result const *collision,
-    long model_index, s_structure_lightmap_triangle *triangle);
+	long model_index, s_structure_lightmap_triangle *triangle);
 
-/* Whether there is a lightmap for the loaded structure bsp: its first entry must hold data, and the value at
-   4 in it must be the one that the structure has at 8. */
+/* Whether there is a lightmap for the loaded structure bsp: its first entry must have a bitmap, and its
+   checksum must match the structure's. */
 static __forceinline bool structure_bsp_collision_available()
 {
-    return g_level_baked_lighting && g_level_baked_lighting->count > 0 && g_loaded_level_section &&
-        *(long const *)((byte const *)g_level_baked_lighting->bsp + 0x1c) != NONE &&
-        *(long const *)((byte const *)g_level_baked_lighting->bsp + 4) == *(long const *)((byte const *)g_loaded_level_section + 8);
+	return g_level_baked_lighting && g_level_baked_lighting->count > 0 && g_loaded_level_section &&
+		g_level_baked_lighting->lighting->bitmap_tag_index != NONE &&
+		g_level_baked_lighting->lighting->checksum == g_loaded_level_section->checksum;
 }
 
-// Finds the triangle at a collision point. On an object with lightmap models it is one of the object's render
-// model. For any other object the level is searched up to 1 unit straight below the point. Scenery whose
-// lightmap policy is not 2 gives nothing.
+// Finds the triangle at a collision point. On an object with lightmap models it is taken from the object's
+// render model. For any other object the level is searched up to 1 unit straight below the point. Scenery
+// whose lightmap policy is not 2 gives nothing.
 // @retail 0x14b120
 bool lightmap_triangle_from_collision(s_structure_collision_result const *collision, void *surface)
 {
-    bool result = false;
-    byte local_collision[0x5c];
-    *(short *)(local_collision + 0x24) = NONE;
-    if (!structure_bsp_collision_available())
-        return false;
-    s_structure_lightmap_triangle *triangle = (s_structure_lightmap_triangle *)surface;
-    triangle->cluster_index = NONE;
-    triangle->instance_index = NONE;
-    *(long *)((byte *)triangle + 8) = NONE;
-    bool hit = collision->type == 1 || collision->type == 3;
-    long object_index = *(long const *)((byte const *)collision + 0x40);
-    if (object_index != NONE)
-    {
-        byte *object = (byte *)OBJECT_DATUM_AT(object_index);
-        bool excluded = object[0xaa] == _object_kind_scenery && scenery_get_lightmap_policy(object_index) != 2;
-        hit = false;
-        bool found = !excluded && object_get_lightmap_models(object_index, (long *)((byte *)triangle + 0xc),
-            (long *)((byte *)triangle + 0x10));
-        if (!found)
-        {
-            if (!(excluded | found))
-            {
-                hit = collision_trace_line(k_collision_level_geometry_skip_surface_mask_2_mask, &collision->point, g_real_math_down3d, NONE, NONE,
-                    (s_collision_test_result *)local_collision);
-                collision = (s_structure_collision_result const *)local_collision;
-            }
-        }
-        else
-            result = render_model_get_lightmap_triangle(collision, *(long *)((byte *)triangle + 0xc), triangle);
-    }
-    if (hit)
-        result = structure_get_lightmap_triangle(collision, triangle);
-    return result;
+	bool result = false;
+	byte local_collision[sizeof(s_collision_test_result)];
+	((s_collision_test_result *)local_collision)->material_type = NONE;
+	if (!structure_bsp_collision_available())
+	{
+		return false;
+	}
+	s_structure_lightmap_triangle *triangle = (s_structure_lightmap_triangle *)surface;
+	triangle->cluster_index = NONE;
+	triangle->instance_index = NONE;
+	triangle->object_index = NONE;
+	bool hit = collision->type == _collision_result_structure || collision->type == _collision_result_instanced_geometry;
+	long object_index = ((s_collision_test_result const *)collision)->struck_object_index;
+	if (object_index != NONE)
+	{
+		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+		bool excluded = object->object_type == _object_kind_scenery &&
+			scenery_get_lightmap_policy(object_index) != 2;
+		hit = false;
+		bool found = !excluded && object_get_lightmap_models(object_index, &triangle->render_model_index,
+			&triangle->animation_graph_index);
+		if (!found)
+		{
+			if (!(excluded | found))
+			{
+				hit = collision_trace_line(k_collision_level_geometry_skip_surface_mask_2_mask, &collision->point, g_real_math_down3d, NONE, NONE,
+					(s_collision_test_result *)local_collision);
+				collision = (s_structure_collision_result const *)local_collision;
+			}
+		}
+		else
+		{
+			result = render_model_get_lightmap_triangle(collision, triangle->render_model_index, triangle);
+		}
+	}
+	if (hit)
+	{
+		result = structure_get_lightmap_triangle(collision, triangle);
+	}
+	return result;
 }
 
 /* Copies a vertex position from the first block if the vertex array exists and the index is in range. */
@@ -245,23 +273,24 @@ bool structure_get_lightmap_triangle(s_structure_collision_result const *collisi
 	bool result = false;
 	s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
 	long surface_range_index = collision->surface_range_index;
-	long plane_index = collision->plane_index & 0x7fff;
+	long plane_index = collision->plane_index & k_collision_plane_index_mask;
 	s_structure_instanced_geometry_definition *definition = NULL;
 	s_structure_section *section = NULL;
 	long instance_index = collision->instance_index;
 	s_structure_surface_range *range;
 
-	if (collision->type == 1)
+	// Resolve the surface range and load the visible geometry for the hit cluster or instance.
+	if (collision->type == _collision_result_structure)
 	{
 		range = &bsp->surface_ranges[surface_range_index];
 		s_structure_cluster_view *cluster = &bsp->clusters[range->cluster_index];
 
-		if (geometry_cache_block_acquire(&cluster->section_cache_info, 3))
+		if (geometry_cache_block_acquire(&cluster->section_cache_info, k_geometry_cache_wait_and_read_flags))
 		{
 			section = &cluster->sections[0];
 		}
 	}
-	else if (collision->type == 3)
+	else if (collision->type == _collision_result_instanced_geometry)
 	{
 		s_structure_instance *instance = &bsp->instances[instance_index];
 
@@ -272,7 +301,7 @@ bool structure_get_lightmap_triangle(s_structure_collision_result const *collisi
 		}
 		range = &definition->surface_ranges[surface_range_index];
 		matrix4x3_unapply_point(&instance->matrix, &point, &point);
-		if (geometry_cache_block_acquire(&definition->section_cache_info, 3))
+		if (geometry_cache_block_acquire(&definition->section_cache_info, k_geometry_cache_wait_and_read_flags))
 		{
 			section = &definition->sections[0];
 		}
@@ -288,16 +317,17 @@ bool structure_get_lightmap_triangle(s_structure_collision_result const *collisi
 	   has been read, a later one that cannot be read keeps its point from the triangle before. The PC version
 	   spells this out. */
 	bool any_corner = false;
-	point3f vertices[3] = {};
+	point3f vertices[k_triangle_vertex_count] = {};
 #endif
 	triangle->unknown18 = 0;
+	// Find the first triangle in the range on the hit plane that contains the point.
 	if (section)
 	{
-		for (long i = range->first; i < range->first + range->count; i++)
+		for (long reference_index = range->first; reference_index < range->first + range->count; reference_index++)
 		{
 			s_structure_triangle_reference *reference = instance_index == NONE ?
-				&bsp->triangle_references[i] :
-				&definition->triangle_references[i];
+				&bsp->triangle_references[reference_index] :
+				&definition->triangle_references[reference_index];
 
 			if (reference->surface_index == NONE)
 			{
@@ -318,12 +348,13 @@ bool structure_get_lightmap_triangle(s_structure_collision_result const *collisi
 			long part_index;
 			long part_offset;
 #if !GAME_BUILD
-			point3f vertices[3];
+			point3f vertices[k_triangle_vertex_count];
 #endif
 			bool valid = true;
 
+			// Look up the triangle's part, load its vertices and test whether they contain the hit point.
 			geometry_part_list_find_index(reference->first_index, (s_geometry_part_list const *)section, &unknown, &part_index, &part_offset);
-			for (long vertex = 0; vertex < 3; vertex++)
+			for (long vertex = 0; vertex < k_triangle_vertex_count; vertex++)
 			{
 #if GAME_BUILD
 				if (valid)
@@ -357,7 +388,7 @@ struct s_mesh_vertex_source;
 struct s_vertex_position_bounds;
 
 /* the object that was hit, read anew at each use to match the original's code */
-#define COLLISION_OBJECT_14A8E0 (*(long *)((byte const *)collision + 0x40))
+#define COLLISION_OBJECT_14A8E0 (((s_collision_test_result const *)collision)->struck_object_index)
 
 // Searches the current section of the hit region for a triangle on the hit node and plane.
 // When node transforms are available, it moves the hit point into model space to test the vertices.
@@ -368,78 +399,118 @@ bool __stdcall render_model_get_lightmap_triangle(s_structure_collision_result c
 	bool result = false;
 	{
 		triangle->unknown18 = NONE;
-		*(long *)((byte *)triangle + 8) = NONE;
-		*(long *)((byte *)triangle + 0x14) = NONE;
+		triangle->object_index = NONE;
+		triangle->section_index = NONE;
 		triangle->part_index = NONE;
 		triangle->part_offset = NONE;
 		triangle->lightmap_part_index = NONE;
-		*(long *)((byte *)triangle + 0xc) = NONE;
-		*(long *)((byte *)triangle + 0x10) = NONE;
+		triangle->render_model_index = NONE;
+		triangle->animation_graph_index = NONE;
+
+		// Look up the hit region's current permutation and load its render model section.
 		byte *model = g_tag_instances[model_index & 0xffff].bytes;
 		byte *regions;
 		long region_count;
 		object_get_region_arrays(COLLISION_OBJECT_14A8E0, &region_count, &regions, NULL, NULL);
-		byte *region_data = *(byte **)(model + 0x20) + (*(short *)((byte const *)collision + 0x44)) * 16;
-		if (regions[(*(short *)((byte const *)collision + 0x44))] != 0xff)
+		byte *region_data = *(byte **)(model + 0x20) + ((s_collision_test_result const *)collision)->region_index * 16;
+		if (regions[((s_collision_test_result const *)collision)->region_index] != k_region_permutation_none)
 		{
-			*(long *)((byte *)triangle + 0x14) =
-				*(short *)(*(byte **)(region_data + 0xc) + (char)regions[(*(short *)((byte const *)collision + 0x44))] * 16 + 0xc);
+			triangle->section_index =
+				*(short *)(*(byte **)(region_data + 0xc) + (char)regions[((s_collision_test_result const *)collision)->region_index] * 16 + 0xc);
 		}
 		else
-			*(long *)((byte *)triangle + 0x14) = 0xff;
-		long section_index = *(long *)((byte *)triangle + 0x14);
-		if (section_index == 0xff) goto done;
+		{
+			triangle->section_index = k_render_model_section_none;
+		}
+		long section_index = triangle->section_index;
+		if (section_index == k_render_model_section_none)
+		{
+			goto done;
+		}
 		byte *section = *(byte **)(model + 0x28) + section_index * 0x5c;
 		// Reading the bounds early and using a pointer to lookup match the original's code.
 		s_vertex_position_bounds const *bounds = *(s_vertex_position_bounds const **)(model + 0x18);
-		if (!geometry_cache_block_acquire((s_geometry_block_info *)(section + 0x38), 3)) goto done;
+		if (!geometry_cache_block_acquire((s_geometry_block_info *)(section + 0x38), k_geometry_cache_wait_and_read_flags))
+		{
+			goto done;
+		}
+
+		// Transform the hit point from world space into model space using the hit node.
 		s_object_common_datum *object = OBJECT_DATUM_AT(COLLISION_OBJECT_14A8E0);
 		point3f point = collision->point;
 		long transform_count = object->node_matrices_size / sizeof(transform4x3f);
 		if (transform_count > 0)
 		{
-			transform4x3f *matrix = (transform4x3f *)((byte *)object + object->node_matrices_offset) + (*(short *)((byte const *)collision + 0x46));
+			transform4x3f *matrix = (transform4x3f *)((byte *)object + object->node_matrices_offset) + ((s_collision_test_result const *)collision)->node_index;
 			matrix4x3_unapply_point(matrix, &collision->point, &point);
-			matrix = (transform4x3f *)(*(byte **)(model + 0x4c) + (*(short *)((byte const *)collision + 0x46)) * 0x60 + 0x28);
+			matrix = &((s_render_model_tag_view *)model)->nodes[((s_collision_test_result const *)collision)->node_index].inverse;
 			matrix4x3_unapply_point(matrix, &point, &point);
 		}
+
+		// Resolve the collision surface set and match the hit node to its section group.
 		s_collision_model_lookup lookup;
 		s_collision_model_lookup *lookup_pointer = &lookup;
-		if (!lookup_pointer->initialize(COLLISION_OBJECT_14A8E0)) goto done;
+		if (!lookup_pointer->initialize(COLLISION_OBJECT_14A8E0))
+		{
+			goto done;
+		}
 		byte *surface_set = (byte *)collision_model_object_resolve_bsp_key((s_table_holder *)lookup_pointer,
 			*(dword *)((byte const *)collision + 0x48));
-		byte *section_groups = *(byte **)(model + 0x80) + *(long *)((byte *)triangle + 0x14) * 8;
+		byte *section_groups = *(byte **)(model + 0x80) + triangle->section_index * 8;
 		byte *section_mesh = *(byte **)(section + 0x34);
 		long node_count = *(long *)(section_mesh + 0x64);
-		if (node_count <= 0) goto done;
+		if (node_count <= 0)
+		{
+			goto done;
+		}
 		byte *nodes = *(byte **)(section_mesh + 0x68);
 		long node_index = NONE;
 		for (long node = 0; node < node_count; ++node)
 		{
-			if (nodes[node] == (*(short *)((byte const *)collision + 0x46)))
+			if (nodes[node] == ((s_collision_test_result const *)collision)->node_index)
 			{
 				node_index = node;
 				break;
 			}
 		}
-		if (node_index == NONE) goto done;
+		if (node_index == NONE)
+		{
+			goto done;
+		}
 		byte *surface_group = *(byte **)(section_groups + 4) + node_index * 16;
-		if (*(long *)surface_group != *(long *)(surface_set + 0x10)) goto done;
+		if (*(long *)surface_group != *(long *)(surface_set + 0x10))
+		{
+			goto done;
+		}
+
+		// Test each triangle in the range on the hit plane to find the one containing the point.
 		s_structure_surface_range *range = (s_structure_surface_range *)*(byte **)(surface_group + 4)
 			+ collision->surface_range_index;
 		for (long reference_index = range->first; reference_index < range->first + range->count; ++reference_index)
 		{
-			if (reference_index < 0 || reference_index >= *(long *)(surface_group + 8)) continue;
+			if (reference_index < 0 || reference_index >= *(long *)(surface_group + 8))
+			{
+				continue;
+			}
 			s_structure_triangle_reference *reference =
 				(s_structure_triangle_reference *)*(byte **)(surface_group + 0xc) + reference_index;
 			long surface = reference->surface_index;
-			if (surface == NONE) goto done;
-			if (surface >= *(long *)surface_set) continue;
+			if (surface == NONE)
+			{
+				goto done;
+			}
+			if (surface >= *(long *)surface_set)
+			{
+				continue;
+			}
 			byte *surfaces = *(byte **)(surface_set + 4);
-			if (*(word *)(surfaces + surface * 8) != (collision->plane_index & 0x7fff)) continue;
+			if (*(word *)(surfaces + surface * (long)sizeof(s_structure_collision_surface)) != (collision->plane_index & k_collision_plane_index_mask))
+			{
+				continue;
+			}
 			section_mesh = *(byte **)(section + 0x34);
-			word *indices = *(word **)(section_mesh + 0x24) + reference->first_index;
-			point3f vertices[3];
+			word *indices = ((s_draw_geometry *)section_mesh)->indices + reference->first_index;
+			point3f vertices[k_triangle_vertex_count];
 			long vertex_node;
 			long vertex = 0;
 			do
@@ -447,11 +518,11 @@ bool __stdcall render_model_get_lightmap_triangle(s_structure_collision_result c
 				render_model_read_vertex_position((s_mesh_vertex_source const *)section_mesh, indices[vertex],
 					bounds, &vertices[vertex], &vertex_node);
 				++vertex;
-			} while (vertex < 3);
+			} while (vertex < k_triangle_vertex_count);
 			if (point_is_on_triangle(&point, &vertices[0], &vertices[1], &vertices[2], &triangle->u, &triangle->v))
 			{
 				triangle->unknown18 = NONE;
-				*(long *)((byte *)triangle + 8) = COLLISION_OBJECT_14A8E0;
+				triangle->object_index = COLLISION_OBJECT_14A8E0;
 				// The original searches while part_offset is still NONE, so part_index stays 0.
 				triangle->part_index = 0;
 				result = true;
@@ -468,9 +539,9 @@ bool __stdcall render_model_get_lightmap_triangle(s_structure_collision_result c
 				}
 				triangle->part_offset = reference->first_index;
 				triangle->lightmap_part_index = reference->part_index;
-				*(long *)((byte *)triangle + 0xc) = model_index;
-				*(long *)((byte *)triangle + 0x1c) = (*(short *)((byte const *)collision + 0x44));
-				*(long *)((byte *)triangle + 0x2c) = vertex_node;
+				triangle->render_model_index = model_index;
+				triangle->region_index = ((s_collision_test_result const *)collision)->region_index;
+				triangle->vertex_node_index = vertex_node;
 				goto done;
 			}
 		}
@@ -486,61 +557,73 @@ done:
    lightmap policy 2. The probe receives the starting point of the last attempt. */
 // @retail 0x14af40
 bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3f const *direction,
-    long ignore_object_index, bool excluded, void *surface, point3f *probe)
+	long ignore_object_index, bool excluded, void *surface, point3f *probe)
 {
-    s_structure_lightmap_triangle *triangle = (s_structure_lightmap_triangle *)surface;
-    long flags;
-    long attempts;
-    byte collision[0x5c];
-    *(short *)(collision + 0x24) = NONE;
-    bool result = false;
-    *probe = *point;
-    flags = include_objects ? k_collision_lightmap_objects_mask : k_collision_lightmap_scenery_machines_mask;
-    if (!structure_bsp_collision_available()) return false;
-    triangle->cluster_index = NONE;
-    triangle->instance_index = NONE;
-    *(long *)((byte *)triangle + 8) = NONE;
-    attempts = 0;
-    bool retry;
-    do
-    {
-        retry = false;
-        if (!collision_trace_line(flags, probe, direction, ignore_object_index, NONE,
-            (s_collision_test_result *)collision)) break;
-        long object_index = *(long *)(collision + 0x40);
-        bool hit = true;
-        if (object_index != NONE)
-        {
-            s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-            // The original uses excluded as a local variable and ignores its incoming value.
-            excluded = object->object_type == _object_kind_scenery && *(short *)(g_tag_instances[object->definition_index & 0xffff].bytes + 0xc0) != 2;
-            hit = false;
-            bool found = !excluded && object_get_lightmap_models(object_index, (long *)((byte *)triangle + 0xc),
-                (long *)((byte *)triangle + 0x10));
-            if (!found)
-            {
-                if (!(excluded | found))
-                {
-                    // Retry from the same start, ignoring objects for this and later attempts.
-                    flags = k_collision_level_geometry_skip_surface_mask_2_mask;
-                    hit = collision_trace_line(flags, probe, direction, NONE, NONE,
-                        (s_collision_test_result *)collision);
-                }
-            }
-            else
-                result = render_model_get_lightmap_triangle((s_structure_collision_result *)collision,
-                    *(long *)((byte *)triangle + 0xc), triangle);
-        }
-        if (hit)
-            result = structure_get_lightmap_triangle((s_structure_collision_result *)collision, triangle);
-        // Surface flag 1 allows two retries, each starting 2 percent of the line length farther along.
-        if (!result && (collision[0x58] & 1) && ++attempts < 3)
-        {
-            probe->x += direction->i * 0.02f;
-            probe->y += direction->j * 0.02f;
-            probe->z += direction->k * 0.02f;
-            retry = true;
-        }
-    } while (retry);
-    return result;
+	s_structure_lightmap_triangle *triangle = (s_structure_lightmap_triangle *)surface;
+	long flags;
+	long attempts;
+	byte collision[sizeof(s_collision_test_result)];
+	((s_collision_test_result *)collision)->material_type = NONE;
+	bool result = false;
+	*probe = *point;
+	flags = include_objects ? k_collision_lightmap_objects_mask : k_collision_lightmap_scenery_machines_mask;
+	if (!structure_bsp_collision_available())
+	{
+		return false;
+	}
+	triangle->cluster_index = NONE;
+	triangle->instance_index = NONE;
+	triangle->object_index = NONE;
+	attempts = 0;
+	bool retry;
+	// Trace along the line and resolve each hit to a render model or structure triangle.
+	do
+	{
+		retry = false;
+		if (!collision_trace_line(flags, probe, direction, ignore_object_index, NONE,
+			(s_collision_test_result *)collision))
+		{
+			break;
+		}
+		long object_index = ((s_collision_test_result *)collision)->struck_object_index;
+		bool hit = true;
+		if (object_index != NONE)
+		{
+			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+			// The original uses excluded as a local variable and ignores its incoming value.
+			excluded = object->object_type == _object_kind_scenery &&
+				*(short *)(g_tag_instances[object->definition_index & 0xffff].bytes + 0xc0) != 2;
+			hit = false;
+			bool found = !excluded && object_get_lightmap_models(object_index, &triangle->render_model_index,
+				&triangle->animation_graph_index);
+			if (!found)
+			{
+				if (!(excluded | found))
+				{
+					// Retry from the same start, ignoring objects for this and later attempts.
+					flags = k_collision_level_geometry_skip_surface_mask_2_mask;
+					hit = collision_trace_line(flags, probe, direction, NONE, NONE,
+						(s_collision_test_result *)collision);
+				}
+			}
+			else
+			{
+				result = render_model_get_lightmap_triangle((s_structure_collision_result *)collision,
+					triangle->render_model_index, triangle);
+			}
+		}
+		if (hit)
+		{
+			result = structure_get_lightmap_triangle((s_structure_collision_result *)collision, triangle);
+		}
+		// Surface flag 1 allows two retries, each starting 2 percent of the line length farther along.
+		if (!result && (((s_collision_test_result *)collision)->bsp_surface_flags[0] & 1) && ++attempts < k_lightmap_trace_maximum_attempts)
+		{
+			probe->x += direction->i * k_lightmap_trace_retry_step;
+			probe->y += direction->j * k_lightmap_trace_retry_step;
+			probe->z += direction->k * k_lightmap_trace_retry_step;
+			retry = true;
+		}
+	} while (retry);
+	return result;
 }
