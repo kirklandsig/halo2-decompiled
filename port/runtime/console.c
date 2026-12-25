@@ -1,8 +1,8 @@
 /* port/runtime/console.c: the console calls the game needs to start and run
    offline: the settings it reads (language, video standard and flags, game
-   region), launch data and launching, loadable sections, the floating-point
-   state around a callback, and downloaded content. The saved games are in
-   save_folders.c, their signatures in save_signatures.c.
+   region), launch data and launching, loadable sections and the floating-point
+   state around a callback. The saved games are in save_folders.c, their
+   signatures in save_signatures.c, the map packs in map_packs.c.
 
    Values the game's code shows:
    - XGetLanguage: language_from_console_setting maps 1 English, 2 Japanese, 3 German,
@@ -15,9 +15,7 @@
    - XGetVideoStandard and XGetVideoFlags: video_settings_read treats standard 3
      as the 50 Hz one (60 Hz with flag 0x40) and reads flags 1, 8 and 0x10.
    - XGetLaunchInfo: launch_data_check_demo wants ERROR_SUCCESS, LDT_TITLE and the
-     text "XDEMOS" before it marks a demo launch.
-   - The content search: content_find_first treats INVALID_HANDLE_VALUE with
-     ERROR_FILE_NOT_FOUND as "no content" and anything else as an error. */
+     text "XDEMOS" before it marks a demo launch. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -36,8 +34,6 @@
 /* null in a program without sse_fixup.c (the ARM hosts') */
 #pragma weak port_host_end_limit
 #endif
-
-#define PORT_PATH_SIZE 1024
 
 /* ---- settings ---- */
 
@@ -329,115 +325,4 @@ void WINAPI port_XRestoreFloatingPointStateForDpc(void)
 	stack->depth--;
 	if (stack->depth < PORT_FPU_DEPTH)
 		PORT_FPU_RESTORE(&stack->states[stack->depth]);
-}
-
-/* ---- downloaded content ----
-
-   The game lists the content on its drive (content_find_first:
-   XFindFirstContent("t:\\", 0, ...)) and, for each package, reads
-   "<directory>\\patch.lvl" (level_load_map_patch) and opens its maps as
-   "<directory>\\<name>" (level_apply_map_package prints "%s\\%s"), so a
-   package's directory has no backslash at its end. "None" must fail with
-   ERROR_FILE_NOT_FOUND and the end of the list with ERROR_NO_MORE_FILES:
-   content_find_first and content_find_next take any other error as a
-   failed read (g_window_manager.music_and_content_status[4]). The game copies the display name but does
-   not use it here.
-
-   The port's choice: each folder in the root's "content" folder
-   ("t:\\content", <root>/t/content on the host) is one package, its
-   directory the console path of that folder ("t:\\content\\<folder>"),
-   its display name the folder's name. Content a user already has (a map
-   pack's files with its patch.lvl) goes in a folder there. */
-
-struct port_content_search
-{
-	void *find;
-	char folder[PORT_PATH_SIZE]; /* "t:\\content" */
-};
-
-static void port_content_search_close(void *object)
-{
-	struct port_content_search *search = (struct port_content_search *)object;
-	if (search->find)
-		port_find_free(search->find);
-	free(search);
-}
-
-/* fills the game's data from a search result; 0 when it is not a package
-   (a file, "." or "..") or does not fit */
-static int port_content_fill(const struct port_content_search *search, const WIN32_FIND_DATA *found,
-	XCONTENT_FIND_DATA *data)
-{
-	size_t i;
-	int n;
-	if (!(found->dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || strcmp(found->cFileName, ".") == 0 ||
-		strcmp(found->cFileName, "..") == 0)
-		return 0;
-	memset(data, 0, sizeof(*data));
-	n = snprintf(data->szContentDirectory, sizeof(data->szContentDirectory), "%s\\%s", search->folder, found->cFileName);
-	if (n < 0 || (size_t)n >= sizeof(data->szContentDirectory))
-		return 0;
-	for (i = 0; found->cFileName[i] && i + 1 < MAX_CONTENT_DISPLAY_NAME; i++)
-		data->szDisplayName[i] = (unsigned char)found->cFileName[i];
-	return 1;
-}
-
-/* the next package of a search; 0 at the end */
-static int port_content_next(struct port_content_search *search, WIN32_FIND_DATA *found, XCONTENT_FIND_DATA *data)
-{
-	while (port_find_continue(search->find, found))
-		if (port_content_fill(search, found, data))
-			return 1;
-	return 0;
-}
-
-PORT_EXPORT(XFindFirstContent, "_XFindFirstContent@12");
-HANDLE WINAPI port_XFindFirstContent(const char *root, DWORD flags, XCONTENT_FIND_DATA *data)
-{
-	struct port_content_search *search;
-	WIN32_FIND_DATA found;
-	char pattern[PORT_PATH_SIZE + 8];
-	size_t length;
-	HANDLE handle;
-	(void)flags; /* the game passes 0 */
-	length = root ? strlen(root) : 0;
-	search = (struct port_content_search *)calloc(1, sizeof(*search));
-	if (!search || !root || length + 16 > sizeof(search->folder))
-	{
-		free(search);
-		port_set_error(PORT_ERROR_INVALID_PARAMETER);
-		return INVALID_HANDLE_VALUE;
-	}
-	snprintf(search->folder, sizeof(search->folder), "%s%scontent", root, length && root[length - 1] == '\\' ? "" : "\\");
-	snprintf(pattern, sizeof(pattern), "%s\\*", search->folder);
-	search->find = port_find_open(pattern, &found);
-	if (!search->find || (!port_content_fill(search, &found, data) && !port_content_next(search, &found, data)))
-	{
-		/* no content folder, or no package in it: "none" */
-		port_content_search_close(search);
-		port_set_error(ERROR_FILE_NOT_FOUND);
-		return INVALID_HANDLE_VALUE;
-	}
-	handle = port_handle_new(PORT_HANDLE_CONTENT_FIND, search, port_content_search_close);
-	if (!handle)
-	{
-		port_content_search_close(search);
-		return INVALID_HANDLE_VALUE;
-	}
-	return handle;
-}
-
-PORT_EXPORT(XFindNextContent, "_XFindNextContent@8");
-BOOL WINAPI port_XFindNextContent(HANDLE handle, XCONTENT_FIND_DATA *data)
-{
-	struct port_content_search *search = (struct port_content_search *)port_handle_hold(handle, PORT_HANDLE_CONTENT_FIND);
-	WIN32_FIND_DATA found;
-	BOOL more;
-	if (!search)
-		return FALSE;
-	more = port_content_next(search, &found, data);
-	port_handle_drop(handle);
-	if (!more)
-		port_set_error(ERROR_NO_MORE_FILES);
-	return more;
 }

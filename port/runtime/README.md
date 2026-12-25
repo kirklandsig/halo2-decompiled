@@ -11,7 +11,7 @@ names them).
 | --- | --- |
 | build and test the runtime | "Building and testing" |
 | add a setting | "Settings"; every one of the port is in [port/README.md](../README.md) |
-| find a player's files and saves | "Console paths", "Saved games" |
+| find a player's files and saves | "Console paths", "Saved games", "Map packs" |
 | know why the game did not start | "The fixed places", "When a drive fails", "Started by a player", "On a Linux desktop" |
 | build host code for Windows | "On Windows: the runtime's own names", "The host layer for the port's other folders" |
 
@@ -65,6 +65,7 @@ start several times, `player_checks.py` the ways a desktop starts the program, a
 | `memory_test.cpp` | blocks, the physical memory, one block at two addresses, written code |
 | `places_test.cpp` | something put into a fixed place before the program's first instruction |
 | `console_test.cpp` | settings, saved games, two copies at one save, signatures, launching |
+| `map_packs_test.cpp` | made-up packs in both places: good, one folder deeper, twice the same, one of each fault, more than the menu has places for; the log's line |
 | `drives_test.cpp` | a full disk, a forbidden folder, a drive pulled out, a second copy, one folder for several drives; what the player is told when the game wants room for a save |
 | `finish_test.cpp` | the program's end in the middle of a save |
 | `saves_test.cpp`, `saves_test.py` | a save, its first one and a new name for one: the program ended at each call of the host, the PC's power gone at each (what was not flushed is lost, on Linux also the names), the disk full from each call on, a name or a new file another program holds, ends at any moment (`test.py --kills N`: how many) |
@@ -123,7 +124,8 @@ game writes them. Plain C names keep their spelling on both sides.
 | files | `files.c`, `paths.c` | CreateFileA, ReadFile, WriteFile, SetFilePointer, SetEndOfFile, GetFileSize, FlushFileBuffers, DeleteFileA, GetFileAttributesA, SetFileAttributesA, GetFileAttributesExA, CreateDirectoryA, RemoveDirectoryA, GetDiskFreeSpaceExA, XGetDiskClusterSize, XMountSecondaryUtilityDrive, FindFirstFileA, FindNextFileA |
 | times | `times.c` | GetSystemTimeAsFileTime, GetLocalTime, CompareFileTime, FileTimeToLocalFileTime, FileTimeToSystemTime |
 | memory | `memory.c`, over `memory_linux.h` or `memory_windows.h` | VirtualAlloc, VirtualFree, XPhysicalAlloc, XPhysicalProtect, MmFreeContiguousMemory, GlobalMemoryStatus, XMemAllocDefault, XMemFreeDefault |
-| console | `console.c` | XGetLanguage, XGetVideoStandard, XGetVideoFlags, XGetGameRegion, XGetAutoLogonFlag, XGetLaunchInfo, XLaunchNewImage, XLoadSection, XFreeSection, XSaveFloatingPointStateForDpc, XRestoreFloatingPointStateForDpc, XFindFirstContent, XFindNextContent |
+| console | `console.c` | XGetLanguage, XGetVideoStandard, XGetVideoFlags, XGetGameRegion, XGetAutoLogonFlag, XGetLaunchInfo, XLaunchNewImage, XLoadSection, XFreeSection, XSaveFloatingPointStateForDpc, XRestoreFloatingPointStateForDpc |
+| map packs | `map_packs.c` | XFindFirstContent, XFindNextContent |
 | saved games | `save_folders.c`, `save_signatures.c` | XCreateSaveGame, XDeleteSaveGame, XFindFirstSaveGame, XFindNextSaveGame, XFindClose, XCalculateSignatureBegin, XCalculateSignatureUpdate, XCalculateSignatureEnd |
 | input | `input.c` | the start of the devices; which were plugged in or out since the last question; a gamepad opened and closed, what it can do, its state, its vibration |
 
@@ -255,6 +257,7 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `
 | the root, Linux | `$HALO2_PORT_ROOT`; else `$XDG_DATA_HOME/halo2-port`, where that is a whole path; else `$HOME/.local/share/halo2-port`; with no `HOME`, the home in the system's list of users; for a user with no home at all, `.local/share/halo2-port` in the folder the program is in, which one line says |
 | the root, Windows | `%HALO2_PORT_ROOT%`; else `%LOCALAPPDATA%\halo2-port`; where that variable is missing, the folder Windows itself names for it; where Windows names none, `halo2-port` in the folder the program is in, which one line says. A player's start sets the first when a folder `drives` is beside the program |
 | drive `X:` | `<root>/x`, or `$HALO2_PORT_DRIVE_X` |
+| `t:\content\NAME`, with a name the game got from its search for map packs | that pack's folder, wherever the player has put it ("Map packs") |
 | a path with no drive | on `d:`, the title's own drive |
 | `\`, `.` and `..` | `/`; dropped; one level up, never above the drive's folder |
 | a name that is not there as it is written | on Linux the name in that folder that matches it without regard to case; the folder's list serves for a second, since the game asks for 28 missing names in a row at each start. Windows finds it itself |
@@ -316,12 +319,40 @@ game lists the profiles in one order on every system.
   takes away each folder of `u:` that is named as a save, has not changed for a day and holds nothing of the player's:
   a name, a picture, files that are empty or all zeros, or a new name's copy of another save's campaign. (A day, since
   a folder kept the same on two PCs may get a save's name long before its files.)
-- **Downloaded content** is found, not downloaded: each folder in `content` on `t:` is one package (a map pack: its
-  maps with their `patch.lvl`), and its display name is the folder's name.
 - **Signatures** are SHA-1 of a fixed prefix, the non-roamable flag and the data.
 
 A save whose bytes the disk itself has spoiled is listed, and the game calls it damaged and offers to delete it. One
 whose name is spoiled is not listed, and its files stay.
+
+## Map packs
+
+The game reads downloaded map packs by itself: at each start of its menu it asks for the packages on `t:`, reads
+`patch.lvl` from each, and puts the package's map into a free place of the menu's list. `map_packs.c` answers that
+search with what a player already has. Nothing is downloaded.
+
+- **A pack** is a folder with a `patch.lvl` in it. It lies in a folder `content`, beside the player's `maps` folder or
+  in the folder of `t:`, or one folder deeper. A folder with no `patch.lvl` in or under it goes to the game too, which
+  then says on its main menu that something is wrong, as it does for one that it refuses.
+- **Its name for the game** is made of its map's number, as in `t:\content\0001117d`, whatever the folder is called.
+  The game ends a map's path at the first dot, and in a system link match the host sends that path to the others, so
+  the same pack must have the same path on every machine. Two packs with one map: the first counts.
+- **The game's list** has 50 places, of which the disc's maps take 12. A pack beyond the 38 left is refused.
+- **The flag that hides a map** in the list until a player has reached the campaign's last level is in `patch.lvl`, as
+  for one of the disc's own maps. It does not say that a map was downloaded.
+- **The log** has one line, again only when it has changed: how many packs there are, and what is wrong with which:
+
+      port runtime: map packs: 3 found, 2 of them good. Pack 2: its map is cut short. The folders: 2 is ...
+
+  The faults are of three kinds: the `patch.lvl` (missing, cut short, damaged, of another version or kind), the map's
+  file (missing, cut short, larger than the game takes) and the map itself (another version of the map files, another
+  build of the game, made for other shared map files). The menu lists a map with a fault of the last two kinds all
+  the same, as on the console. Its lobby then says that the map could not be loaded, or the match ends as it begins.
+  A sum of the whole map takes long, so a damaged one is named only once the game has given it up
+  (`port/link/data_folder.c`).
+- Nobody has tried yet whether the packs that came with the game's later updates run on the disc's version.
+
+`python3 port/menus/packs.py` plays packs made from the player's own maps, good and bad ones, from the menu to a match
+and back ([port/menus/README.md](../menus/README.md), "Map packs").
 
 ## The program's end
 

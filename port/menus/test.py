@@ -28,7 +28,7 @@ from tests.common import CHECKS, Skip  # noqa: E402
 from tests import script_copies, script_games, script_links, script_rules, ready_steps  # noqa: E402, F401
 from tests import readings, tables, whole_runs, whole_set  # noqa: E402, F401
 from tests import films_and_opening, pictures_and_frames, saves_kept  # noqa: E402, F401
-from tests import campaign, fights_and_walks, game_rules  # noqa: E402, F401
+from tests import campaign, fights_and_walks, game_rules, map_packs  # noqa: E402, F401
 from tests import profile_and_variant, things_carried, vehicles  # noqa: E402, F401
 
 

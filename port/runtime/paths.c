@@ -28,7 +28,8 @@
      want of a descriptor or memory, or the disk fails, the mapping fails
      with that error, since a name not found then would tell the game a
      file is missing that is there;
-   - a drive's folder is made the first time a path on it is mapped.
+   - a drive's folder is made the first time a path on it is mapped;
+   - a map pack's folder on t: is where the player has put it (map_packs.c).
 
    port_host_path is also the port's C call for this mapping
    (host_paths.h): the compiler layer's fopen maps the game's C-library
@@ -54,6 +55,9 @@
 #include "runtime.h"
 #include "host_settings.h"
 #include "monotonic.h"
+
+/* null in a test's program without map_packs.c */
+#pragma weak port_map_pack_path
 
 char port_path_drive(const char *path)
 {
@@ -391,18 +395,24 @@ int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, siz
 {
 	char letter, component[256];
 	const char *rest = console_path;
-	size_t length, drive_length;
+	size_t length, drive_length, pack;
 	int n;
 	if (!console_path || !host_path || size == 0)
 		return port_path_fails(PORT_ERROR_INVALID_PARAMETER, EINVAL);
 	if (!*console_path)
 		return port_path_fails(ERROR_PATH_NOT_FOUND, ENOENT);
 	letter = port_path_drive(rest);
-	if ((rest[0] | 0x20) == letter && rest[1] == ':')
-		rest += 2;
-	if (port_drive_folder(letter, host_path, size) != 0)
-		return port_path_fails(ERROR_INVALID_NAME, ENAMETOOLONG);
-	port_drive_make(letter, host_path); /* the first time only (drives.c) */
+	pack = port_map_pack_path ? port_map_pack_path(rest, host_path, size) : 0;
+	if (pack)
+		rest += pack;
+	else
+	{
+		if ((rest[0] | 0x20) == letter && rest[1] == ':')
+			rest += 2;
+		if (port_drive_folder(letter, host_path, size) != 0)
+			return port_path_fails(ERROR_INVALID_NAME, ENAMETOOLONG);
+		port_drive_make(letter, host_path); /* the first time only (drives.c) */
+	}
 	drive_length = length = strlen(host_path);
 	while ((n = port_next_component(&rest, component, sizeof(component))) != 0)
 	{

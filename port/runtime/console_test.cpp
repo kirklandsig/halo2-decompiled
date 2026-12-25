@@ -3,9 +3,8 @@
    console_get_region's regions, video_settings_read's video standard), launch data
    (launch_data_check_demo) and launching (xbox_image_launch.cpp), sections
    (sound_effects_load_image), the floating-point state (exposure_histogram_read_back), saved games
-   (saved_game_file_allocate_disk_slot, saved_game_storage_list_files, saved_game_storage_count_directories), the content search
-   (content_find_first) and save signatures (saved_preferences.cpp,
-   saved_game_file_tasks.cpp). The last check leaves through the dashboard, which
+   (saved_game_file_allocate_disk_slot, saved_game_storage_list_files, saved_game_storage_count_directories) and
+   save signatures (saved_preferences.cpp, saved_game_file_tasks.cpp). The last check leaves through the dashboard, which
    ends the program, with launch data for the online menu as
    xbox_open_system_menu fills it; the runtime's line about it on the standard
    error is test.py's to check. */
@@ -824,75 +823,6 @@ static void test_saves_order()
 			XDeleteSaveGame("u:\\", g_names[i]);
 }
 
-static XCONTENT_FIND_DATA g_content;
-
-/* downloaded content (content_find_first, content_find_next, level_load_map_patch): each folder in t:\content is a
-   package */
-static void test_no_content()
-{
-	SetLastError(0);
-	TEST_CHECK("XFindFirstContent", "none without a content folder, with ERROR_FILE_NOT_FOUND",
-		XFindFirstContent("t:\\", 0, &g_content) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
-	CreateDirectoryA("t:\\content", NULL);
-	HANDLE note = CreateFileA("t:\\content\\readme.txt", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-	CloseHandle(note);
-	SetLastError(0);
-	TEST_CHECK("XFindFirstContent", "none in an empty one (a file is not a package), ERROR_FILE_NOT_FOUND",
-		XFindFirstContent("t:\\", 0, &g_content) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
-	TEST_CHECK("XFindNextContent", "fails on a handle that is not a content search", XFindNextContent(INVALID_HANDLE_VALUE, &g_content) == FALSE);
-}
-
-/* directory_a: MAX_PATH bytes for the first package's */
-static void test_content(char *directory_a)
-{
-	CreateDirectoryA("t:\\content\\pack_a", NULL);
-	CreateDirectoryA("t:\\content\\pack_b", NULL);
-	HANDLE level = CreateFileA("t:\\content\\pack_a\\patch.lvl", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-	DWORD count = 0;
-	WriteFile(level, "lvl", 3, &count, NULL);
-	CloseHandle(level);
-	HANDLE find = XFindFirstContent("t:\\", 0, &g_content);
-	TEST_CHECK("XFindFirstContent", "finds a package", find != INVALID_HANDLE_VALUE && find != NULL);
-	long packages = 0;
-	bool saw_a = false, saw_b = false, named = false;
-	directory_a[0] = 0;
-	if (find != INVALID_HANDLE_VALUE)
-	{
-		do
-		{
-			packages++;
-			if (test_same(g_content.szContentDirectory, "t:\\content\\pack_a"))
-			{
-				saw_a = true;
-				test_copy(directory_a, g_content.szContentDirectory);
-				named = g_content.szDisplayName[0] == 'p' && g_content.szDisplayName[5] == 'a' && g_content.szDisplayName[6] == 0;
-			}
-			saw_b = saw_b || test_same(g_content.szContentDirectory, "t:\\content\\pack_b");
-		}
-		while (XFindNextContent(find, &g_content));
-	}
-	TEST_CHECK("XFindNextContent", "lists each package once, by its console directory (no backslash at the end)",
-		packages == 2 && saw_a && saw_b);
-	TEST_CHECK("XFindNextContent", "ends with ERROR_NO_MORE_FILES (content_find_next)", GetLastError() == ERROR_NO_MORE_FILES);
-	TEST_CHECK("XFindFirstContent", "the display name is the folder's", named);
-	XFindClose(find);
-	TEST_CHECK("XFindClose", "closes a content search", XFindNextContent(find, &g_content) == FALSE);
-}
-
-/* level_load_map_patch opens "<directory>\patch.lvl" */
-static void test_content_file(const char *directory_a)
-{
-	char path[MAX_PATH];
-	DWORD count = 0;
-	test_copy(path, directory_a);
-	test_copy(path + test_length(path), "\\patch.lvl");
-	HANDLE level = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-	char back[4] = {0, 0, 0, 0};
-	TEST_CHECK("XFindFirstContent", "a package's patch.lvl opens by its directory",
-		level != INVALID_HANDLE_VALUE && ReadFile(level, back, 3, &count, NULL) && count == 3 && back[0] == 'l');
-	CloseHandle(level);
-}
-
 /* save signatures */
 static void test_signatures()
 {
@@ -936,7 +866,6 @@ static void launch()
 
 int main()
 {
-	static char directory_a[MAX_PATH];
 	test_own_root();
 	test_language();
 	test_video();
@@ -949,9 +878,6 @@ int main()
 	test_saves_listed();
 	test_save_deleted();
 	test_saves_order();
-	test_no_content();
-	test_content(directory_a);
-	test_content_file(directory_a);
 	test_signatures();
 	saves_half_way();
 	saves_met_half_made();

@@ -26,6 +26,10 @@ final class GameFiles {
     }
 
     static final String level = "maps/*.map";
+    // The folder of the player's map packs, one folder in it for each, and the
+    // file that makes one (port/runtime/map_packs.c). The game reads no deeper.
+    static final String content = "content", patch = "patch.lvl";
+    private static final int packDepth = 2;
     static final String[] required = {
         "default.xbe", "maps/mainmenu.map", "maps/shared.map",
         "maps/single_player_shared.map", "maps/fonts/font_table.txt"
@@ -37,10 +41,28 @@ final class GameFiles {
 
     GameFiles(Tree tree, String root) throws IOException {
         this.tree = tree;
-        scan(root, "");
+        scan(root, "", Integer.MAX_VALUE);
+        keepPacks();
     }
 
-    private void scan(String folder, String prefix) throws IOException {
+    private GameFiles(Tree tree) {
+        this.tree = tree;
+    }
+
+    // The packs alone, from the folder "content", the one it is in, or any
+    // other with a folder for each pack.
+    static GameFiles packs(Tree tree, String root) throws IOException {
+        String folder = root;
+        for (Entry item : tree.children(root))
+            if (item.folder && item.id != null && content.equalsIgnoreCase(item.name))
+                folder = item.id;
+        GameFiles found = new GameFiles(tree);
+        found.scan(folder, content + "/", packDepth);
+        found.keepPacks();
+        return found;
+    }
+
+    private void scan(String folder, String prefix, int depth) throws IOException {
         if (!folders.add(folder) || prefix.length() > 512)
             throw new IOException();
         Set<String> names = new HashSet<>();
@@ -48,17 +70,45 @@ final class GameFiles {
             if (item.name == null || item.id == null)
                 continue;
             String name = item.name.toLowerCase(Locale.ROOT);
-            if (prefix.isEmpty() && !name.equals("default.xbe") && !name.equals("maps") && !name.equals("bink"))
+            if (prefix.isEmpty() && !name.equals("default.xbe") && !name.equals("maps") && !name.equals("bink") &&
+                    !name.equals(content))
                 continue;
             if (name.isEmpty() || name.equals(".") || name.equals("..") || name.contains("/") ||
                     name.contains("\\") || name.indexOf(0) >= 0 || !names.add(name))
                 throw new IOException();
             String path = prefix + name;
-            if (item.folder)
-                scan(item.id, path + "/");
-            else
+            if (!item.folder)
                 files.put(path, item);
+            else if (depth > 0)
+                scan(item.id, path + "/", path.equals(content) ? packDepth : depth - 1);
         }
+    }
+
+    // What lies beside the packs is no business of the game's.
+    private void keepPacks() {
+        Set<String> packs = packFolders();
+        files.keySet().removeIf(path -> path.startsWith(content + "/") && !packs.contains(packFolder(path)));
+    }
+
+    private static String packFolder(String path) {
+        return path.split("/")[1];
+    }
+
+    // The folders in content that hold a pack, or folders with one each.
+    Set<String> packFolders() {
+        Set<String> packs = new TreeSet<>();
+        for (String path : files.keySet())
+            if (path.matches(content + "/[^/]+/([^/]+/)?" + patch))
+                packs.add(packFolder(path));
+        return packs;
+    }
+
+    int packs() {
+        int count = 0;
+        for (String path : files.keySet())
+            if (path.startsWith(content + "/") && path.endsWith("/" + patch))
+                count++;
+        return count;
     }
 
     String missing() {
@@ -76,6 +126,10 @@ final class GameFiles {
     }
 
     static String check(File game) throws IOException {
+        return installed(game).missing();
+    }
+
+    static GameFiles installed(File game) throws IOException {
         Tree disk = new Tree() {
             public List<Entry> children(String path) throws IOException {
                 File[] files = new File(path).listFiles();
@@ -95,6 +149,6 @@ final class GameFiles {
                 return new FileInputStream(path);
             }
         };
-        return new GameFiles(disk, game.getPath()).missing();
+        return new GameFiles(disk, game.getPath());
     }
 }

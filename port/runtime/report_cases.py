@@ -86,6 +86,8 @@ NEVER = [
         ("nothing in {home}, and no more", "nothing in (home), and no more"),
         ("[" + SHARE + "wrenbox]", "[" + FOLDER),
         ("//wrenbox/games", FOLDER),
+        ("port runtime: map packs: 3 found, 2 of them good. Pack 2: its map is cut short. The folders: 2 is {copy}{s}content{s}Bob's quarrel",
+         "port runtime: map packs: 3 found, 2 of them good. Pack 2: its map is cut short. The folders: 2 is (your copy of the game){s}" + FOLDER),
         (r"\\?\uNc\wrenbox\games\x", FOLDER),
         (r"\/wrenbox/games\x", FOLDER),
         (r"\\wrenbox\games\x", FOLDER),
@@ -200,6 +202,9 @@ KEPT = [
     "port runtime: gamepads: a gamepad is plugged in (event17) that your account may not read, so the game cannot use it.",
     "port runtime: gamepads: a gamepad or joystick is plugged in (0079:0006) that numbers its buttons in a way of its own, so the game cannot use it as it is.",
     "port runtime: gamepads: HALO2_PORT_GAMEPAD_MAP has lines for another system alone. Copy the gamepad's line that has platform:Windows in it",
+    "port runtime: map packs: 3 found, 1 of them good. Pack 2: its map is of another build of the game. Pack 3: there is no patch.lvl in it.",
+    "port link: game data: the map of a map pack is missing, and the game wanted to play it. The game's own words for it are a dirty or damaged disc.",
+    "port link: game data: the map of a map pack was made for other shared map files than the ones in your maps folder.",
     "the last line: 8 threads, 30 frames",
 ]
 # paths that only one of the systems has

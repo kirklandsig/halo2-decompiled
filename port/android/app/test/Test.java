@@ -120,6 +120,62 @@ public class Test {
         System.out.println("PASS interrupted replacement, rollback, films and deletion");
     }
 
+    // Map packs go along with the game's files, come alone later, and stay
+    // when files without any replace the game's.
+    private static void packs(File parent) throws IOException {
+        Folder folder = new Folder();
+        folder.files.put("content/one/patch.lvl", new byte[] {1});
+        folder.files.put("content/one/map.map", new byte[] {1, 2});
+        folder.files.put("content/bundle/inner/patch.lvl", new byte[] {3});
+        folder.files.put("content/bundle/a/b/deep.map", new byte[] {3});
+        folder.files.put("content/note.txt", new byte[] {4});
+        folder.files.put("content/pictures/photo.jpg", new byte[] {5});
+        GameFiles source = new GameFiles(folder, "");
+        assert source.missing() == null && source.packs() == 2;
+        assert source.files.containsKey("content/one/map.map") && !source.files.containsKey("content/note.txt");
+        assert !source.files.containsKey("content/pictures/photo.jpg") && !source.files.containsKey("content/bundle/a/b/deep.map");
+        Copy copy = new Copy(parent);
+        File game = copy.installed();
+        try {
+            copy.run(source, "whole", 900000, (total, left) -> {});
+            throw new AssertionError();
+        } catch (Copy.NoRoom expected) {
+            assert expected.shortfall == 9;
+        }
+        copy.run(source, "whole", 900009, (total, left) -> {});
+        assert GameFiles.installed(game).packs() == 2;
+
+        Folder later = new Folder();
+        later.files.clear();
+        later.files.put("downloads/x.jpg", new byte[] {1});
+        assert GameFiles.packs(later, "").packs() == 0;
+        try {
+            copy.add(GameFiles.packs(later, ""), "later", 900, (total, left) -> {});
+            throw new AssertionError();
+        } catch (IOException expected) {}
+        later.files.put("one/patch.lvl", new byte[] {7});
+        later.files.put("two/patch.lvl", new byte[] {8, 8});
+        long modified = new File(game, "maps/level.map").lastModified();
+        copy.add(GameFiles.packs(later, ""), "later", 3, (total, left) -> {
+            assert total == 3;      // the maps are not copied again
+        });
+        assert new File(game, "maps/level.map").lastModified() == modified;
+        assert GameFiles.installed(game).packs() == 3 && GameFiles.check(game) == null;
+        assert Files.readAllBytes(new File(game, "content/one/patch.lvl").toPath())[0] == 7;
+        assert !new File(game, "content/one/map.map").exists() && !new File(parent, "incoming").exists();
+
+        later.files.clear();
+        later.files.put("content/three/patch.lvl", new byte[] {9});
+        later.files.put("maps/level.map", new byte[5]);
+        copy.add(GameFiles.packs(later, ""), "game folder", 1, (total, left) -> {});
+        assert GameFiles.installed(game).packs() == 4;
+        copy.run(new GameFiles(new Folder(), ""), "again", 1000000, (total, left) -> {});
+        assert GameFiles.installed(game).packs() == 4;
+        copy.delete();
+        assert parent.list().length == 0;
+        System.out.println("PASS map packs with the game's files, added later and kept");
+    }
+
     private static void pads() {
         Slots slots = new Slots(() -> {});
         for (int i = 0; i < 4; i++)
@@ -164,6 +220,10 @@ public class Test {
         assert !Report.tail(log, 0).contains("low map");
         String report = Report.make("build", "phone", "17", "driver", log);
         assert !report.contains("Private") && report.contains("driver") && report.contains("phone");
+        String packs = "port runtime: map packs: 2 found, 1 of them good. Pack 2: its map is cut short.";
+        String gaveUp = "port link: game data: the map of a map pack is missing, and the game wanted to play it.";
+        assert Report.tail(packs + " The folders: 2 is /storage/Private/content/two\n" + gaveUp + "\n" +
+                "port link: game data: Private.map is cut short.\n", 0).equals(packs + "\n" + gaveUp + "\n");
         System.out.println("PASS JNI UTF-8, lifecycle, film tap, pad bytes, motors, report privacy and low map");
     }
 
@@ -200,6 +260,7 @@ public class Test {
             throw new AssertionError();
         } catch (InterruptedIOException stopped) {}
         resume(parent);
+        packs(parent);
         reports(parent);
         Files.delete(parent.toPath());
         TouchTest.run();

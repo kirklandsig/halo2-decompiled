@@ -34,6 +34,7 @@ FAMILIES = [
     ("clock and threads", "clock_threads_test.cpp"),
     ("the processor's time stamp counter", "time_stamp_test.cpp"),
     ("console", "console_test.cpp"),
+    ("map packs", "map_packs_test.cpp"),
     ("files", "files_test.cpp"),
     ("the drives' folders", "drives_test.cpp"),
     ("saves at the program's end", "finish_test.cpp"),

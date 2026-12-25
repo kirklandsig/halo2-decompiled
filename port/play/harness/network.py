@@ -11,7 +11,9 @@ PLAY_BASES = (47300, 47400, 47500, 47600, 48720, 48820)
 OTHER_BASES = {51300: "port/menus's single-copy native-network scripts (game ports 52300 to 52306)",
                     51500: "port/menus's join pairs and three-copy lobby (game ports 52500 to 52506)",
                     51600: "port/menus's join pairs and three-copy lobby (game ports 52600 to 52606)",
-                    51700: "port/menus's three-copy lobby, its third copy (game ports 52700 to 52706)"}
+                    51700: "port/menus's three-copy lobby, its third copy (game ports 52700 to 52706)",
+                    52100: "port/menus's map packs, the host's copy (game ports 53100 to 53106)",
+                    52200: "port/menus's map packs, the guest's copy (game ports 53200 to 53206)"}
 
 
 def bases_clash(a, b):

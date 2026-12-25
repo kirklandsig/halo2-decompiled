@@ -19,13 +19,17 @@ final class Report {
                 String[] words = line.split(" ");
                 if (words.length >= 8 && words[7].matches("0x[0-9a-f]+\\+[0-9a-f]+"))
                     text.append("port app: no room for fixed place ").append(words[7]).append('\n');
+            } else if (line.startsWith("port runtime: map packs: ")) {
+                // The names of the player's folders are at its end.
+                text.append(line.split(" The folders: ")[0]).append('\n');
             } else if (line.startsWith("port app: heap ") || line.startsWith("port app: ended ") ||
                     line.startsWith("port app: no room for ") || line.startsWith("port app: abort ") ||
                     line.startsWith("port loader:") || line.startsWith("sound: AAudio") ||
                     line.startsWith("graphics: drawing in software") || line.startsWith("graphics: a slow frame") ||
                     line.startsWith("graphics: slow frames") ||
                     line.startsWith("window:") || line.startsWith("port window:") ||
-                    line.startsWith("Physics library start-up")) {
+                    line.startsWith("Physics library start-up") ||
+                    line.startsWith("port link: game data: the map of a map pack ")) {
                 if (!line.matches(".*[/\\\\@].*"))
                     text.append(line).append('\n');
             }

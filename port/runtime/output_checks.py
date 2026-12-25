@@ -139,6 +139,43 @@ def dashboard_line_checks(output, errors, mode):
 
 
 # ---------------------------------------------------------------------------
+# map_packs_test.cpp
+
+# the log's lines: with a folder for packs and none in it, with the packs the test made, and once there are more than the
+# menu has places for.
+# FOLDER is a pack's folder, under the test's root; report rules leave out all from the first one on
+PACK_FAULTS = ("Pack 2: its map is cut short. Pack 3: there is no patch.lvl in it. Pack 4: its map is missing. Pack 5: its map "
+               "is of another build of the game. Pack 6: its patch.lvl is of another kind than a new map. Pack 7: its map was "
+               "made for other shared map files than the ones in the maps folder. Pack 8: its map is of another version of the "
+               "map files. Pack 10: its patch.lvl is cut short. Pack 11: its map is larger than this game takes. Pack 12: its "
+               "patch.lvl is damaged, by the sum in it. Pack 13: it has the same map as pack 9.")
+PACK_FOLDERS = ((2, "d/content/cut map"), (3, "d/content/empty"), (4, "d/content/no map"), (5, "d/content/other build"),
+                (6, "d/content/other kind"), (7, "d/content/other shared"), (8, "d/content/other version"),
+                (10, "d/content/short patch"), (11, "d/content/too large"), (12, "d/content/wrong sum"),
+                (13, "t/content/again"))
+NO_PACKS_LINE = ("port runtime: map packs: none found. Each needs a folder of its own in the folder content, with its patch.lvl "
+                 "and its map in it.")
+PACK_LINES = [
+    "port runtime: map packs: 13 found, 2 of them good. The menu shows 1 of them only to a player who has reached the "
+    "campaign's last level. ",
+    "port runtime: map packs: 53 found, 42 of them good. The menu shows 1 of them only to a player who has reached the "
+    "campaign's last level. The menu's list has room for 38. "]
+
+
+def pack_line_checks(output, errors, mode):
+    """the log's line about the map packs: each fault, the folders at its end, and no line that says the same again"""
+    lines = [line for line in errors.replace("\r", "").splitlines() if line.startswith("port runtime: map packs: ")]
+    first, parts = lines[:1], [line.partition(" The folders: ") for line in lines[1:]]
+    folders = [[re.fullmatch(r"(\d+) is .*/([dt]/content/.*)", folder.replace("\\", "/")) for folder in after.split(", ")]
+               for _, _, after in parts]
+    named = tuple((str(number), folder) for number, folder in PACK_FOLDERS)
+    return [("PASS" if first == [NO_PACKS_LINE] and [before for before, _, _ in parts] == [line + PACK_FAULTS for line in PACK_LINES] else "FAIL",
+             "XFindFirstContent", "says once in the log how many packs there are and what is wrong with each"),
+            ("PASS" if folders and all(tuple(m.groups() if m else () for m in one) == named for one in folders) else "FAIL",
+             "XFindFirstContent", "and names the folders of those at the line's end")]
+
+
+# ---------------------------------------------------------------------------
 # drives_test.cpp and files_test.cpp
 
 # what to do, which is in every line drives.c writes
@@ -810,6 +847,7 @@ FILE_CHECKS = {"time_stamp_test.cpp": counter_reading_checks,
 # from its output, its standard error and its mode
 ERROR_CHECKS = {"memory_test.cpp": written_code_report_checks, "places_test.cpp": places_line_checks,
                 "sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": dashboard_line_checks,
+                "map_packs_test.cpp": pack_line_checks,
                 "drives_test.cpp": drives_line_checks, "files_test.cpp": user_folder_line_checks,
                 "gamepad_windows_test.cpp": gamepad_line_checks, "gamepad_test.cpp": closed_gamepad_checks,
                 "gamepad_twice_test.cpp": closed_gamepad_checks, "gamepad_map_test.cpp": map_line_checks}
