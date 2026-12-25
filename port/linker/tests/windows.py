@@ -61,67 +61,69 @@ def game_defines(text, name, demangled):
         re.search(r"(?m)^[^\s/#*][^;(){}]*\b%s\b" % word, text) is not None
 
 
-def check_windows_names(link, probe, out, jobs):
-    """The Windows image linked with each C library DLL, the older one (msvcrt) among them, from the port's own files alone
-    and by the link's own steps (WindowsLink): every name it lacks must be one the game's source defines. A name the C library
-    lacks is so found in the round that brings it, without a build of the whole game. Then once more with a port file in which
-    the compiler makes a call of cbrt, which the older library lacks too and no port file gives: it must be named, for msvcrt
-    alone. That second link keeps every other object, and its log must still hold the command that built each one:
-    port/online's tests compile their own file with it."""
-    options = link.read_options(["--compiler", "clang", "--windows", "--reuse", "--jobs", str(jobs)])
-    if not probe.windows_tools() or not probe.windows_dll_dir(options):
-        return passed("winnames: skipped (no lld-link and its tools, or no folder of DLLs)")
-    wout = out / "winnames"
-    wout.mkdir(parents=True, exist_ok=True)
-    text = "\n".join(p.read_text(errors="replace") for p in sorted((ROOT / "src").glob("*.cpp")))
-    wrong = []
+class PortFilesForWindows:
+    """The Windows image linked with each C library DLL, from the port's own files alone and by the link's own steps."""
 
-    def lacked(sources):
-        """{name: (demangled, who refers to it, the C libraries)}, or None and a line"""
-        table = wout / "windows" / "undefined.tsv"
-        if table.exists():
-            table.unlink()
-        options.windows_source = sources
-        windows = link.WindowsLink(small_link(wout, args=options, symbols=link.Symbols({}), doubled_known={}, missing_known={},
-                                              grouping=argparse.Namespace(group_of=lambda name: ("runtime", "?"))))
+    def __init__(self, link, probe, options, folder):
+        self.link, self.probe, self.options, self.folder = link, probe, options, folder / "windows"
+        self.out, self.game = folder, "\n".join(p.read_text(errors="replace") for p in sorted((ROOT / "src").glob("*.cpp")))
+        self.scratch = {}                   # {port file: the file built in its place}
+
+    def lacked(self, sources=()):
+        """{name: (demangled, who refers to it, the C libraries that lack it)} of what is in no object and not the game's."""
+        table = self.folder / "undefined.tsv"
+        table.unlink(missing_ok=True)
+        self.scratch = dict(sources)
+        self.options.windows_source = ["%s=%s" % pair for pair in self.scratch.items()]
+        windows = self.link.WindowsLink(small_link(self.out, args=self.options, symbols=self.link.Symbols({}), doubled_known={},
+                                                   missing_known={}, grouping=argparse.Namespace(group_of=lambda name: ("runtime", "?"))))
         windows.make()
         lines = list(windows.words())
         windows.files.write_log()
-        images = [wout / "windows" / ("image-%s.exe" % l) for l in probe.WINDOWS_C_LIBRARIES]
-        if not table.exists() or not all(i.exists() for i in images):
-            wrong.append("no image: %s" % " ".join(lines)[-600:])
-            return {}
+        if not table.exists() or not all((self.folder / ("image-%s.exe" % name)).exists() for name in self.probe.WINDOWS_C_LIBRARIES):
+            raise SystemExit("winnames: no image: %s" % " ".join(lines)[-600:])
         rows = [r.split("\t") for r in table.read_text().splitlines()[1:]]
-        return dict((r[2], (r[1], r[4], r[6])) for r in rows if not game_defines(text, r[2], r[1]))
+        return dict((r[2], (r[1], r[4], r[6])) for r in rows if not game_defines(self.game, r[2], r[1]))
 
-    def not_logged(scratch):
-        """The built port files the link's log has no compile command of (scratch: {port file: the file built in its place})"""
-        ran = [l.split() for l in (wout / "windows" / "link.log").read_text(errors="replace").splitlines()
-               if l.startswith("$ ")]
-        logged = set(w[w.index("-c") + 1] for w in ran if "-c" in w[:-1])
-        rows = [r.split("\t") for r in (wout / "windows" / "port-files.tsv").read_text().splitlines()[1:]]
-        return sorted(r[0] for r in rows if r[1] == "built" and scratch.get(r[0], r[0]) not in logged)
-    for name, (demangled, refs, libraries) in sorted(lacked([]).items()):
-        wrong.append("%s, which %s refers to, is in no object, not the game's, and not in %s" % (
-            demangled, refs, libraries))
-    if not wrong:
-        planted = wout / "disc-image-cbrt.c"
-        planted.write_text((ROOT / "port" / "link" / "disc_image.c").read_text() +
-                           "\ndouble port_link_test_cbrt(double x) { return __builtin_cbrt(x); }\n")
-        got = lacked(["port/link/disc_image.c=%s" % planted])
-        if [(d, r, l) for d, r, l in got.values()] != [("cbrt", "port/link/disc_image.c", "msvcrt")]:
-            wrong.append("a compiler's call of cbrt in a port file is not told: %s" % got)
-        silent = not_logged({"port/link/disc_image.c": str(planted)})
-        kept = "# kept from an earlier build" in (wout / "windows" / "link.log").read_text(errors="replace")
-        if silent or not kept:
-            wrong.append("a relink's log has no command of %s" % ", ".join(silent[:5]) if silent else
-                         "the second link kept no object")
-        planted.unlink()
-    if wrong:
-        return failed("winnames: %s" % "; ".join(wrong)[:1500])
-    return passed("winnames: the Windows images of the port's own files alone, for msvcrt.dll and for ucrtbase.dll, lack "
-                  "no name but the game's own; a compiler's call of cbrt put into one file is named, for msvcrt.dll alone; the "
-                  "log of a link that keeps the objects still has the command that built each")
+    def log(self):
+        return (self.folder / "link.log").read_text(errors="replace")
+
+    def not_logged(self):
+        """The port files whose compile command the link's log lacks."""
+        ran = [line.split() for line in self.log().splitlines() if line.startswith("$ ")]
+        logged = set(words[words.index("-c") + 1] for words in ran if "-c" in words[:-1])
+        rows = [r.split("\t") for r in (self.folder / "port-files.tsv").read_text().splitlines()[1:]]
+        return sorted(r[0] for r in rows if r[1] == "built" and self.scratch.get(r[0], r[0]) not in logged)
+
+
+def check_windows_names(link, probe, out, jobs):
+    """The Windows image of the port's own files, for the older C library (msvcrt) too: every name it lacks must be one the
+    game's source defines. A name the C library lacks is so found in the round that brings it, without a build of the whole
+    game. Then once more with a port file in which the compiler makes a call of cbrt, which the older library lacks too and no
+    port file gives: it must be named, for msvcrt alone. That second link keeps every other object, and its log must still hold
+    the command that built each one: port/online's tests compile their own file with it."""
+    options = link.read_options(["--compiler", "clang", "--windows", "--reuse", "--jobs", str(jobs)])
+    if not probe.windows_tools() or not probe.windows_dll_dir(options):
+        return passed("winnames: skipped (no lld-link and its tools, or no folder of DLLs)")
+    folder = out / "winnames"
+    folder.mkdir(parents=True, exist_ok=True)
+    made = PortFilesForWindows(link, probe, options, folder)
+    faults = ["%s, which %s refers to, is in no object, not the game's, and not in %s" % row for _, row in sorted(made.lacked().items())]
+    if faults:
+        return verdict("winnames", faults, "")
+    file, planted = "port/link/disc_image.c", folder / "disc-image-cbrt.c"
+    planted.write_text((ROOT / file).read_text() + "\ndouble port_link_test_cbrt(double x) { return __builtin_cbrt(x); }\n")
+    got = made.lacked(sources={file: str(planted)})
+    if list(got.values()) != [("cbrt", file, "msvcrt")]:
+        faults.append("a compiler's call of cbrt in a port file is not told: %s" % got)
+    if made.not_logged():
+        faults.append("a relink's log has no command of %s" % ", ".join(made.not_logged()[:5]))
+    if "# kept from an earlier build" not in made.log():
+        faults.append("the second link kept no object")
+    planted.unlink()
+    return verdict("winnames", faults, "the Windows images of the port's own files alone, for msvcrt.dll and for ucrtbase.dll, lack "
+                   "no name but the game's own; a compiler's call of cbrt put into one file is named, for msvcrt.dll alone; the "
+                   "log of a link that keeps the objects still has the command that built each")
 
 
 def not_made_fails(link):
@@ -270,7 +272,8 @@ def check_windows_desktop(link, out):
 
 def check_windows_stand_ins(link, out):
     """The stand-ins for a Windows program: each missing function and global under its exact name, with nothing else asked of the
-    system than the write, the exit and the program's base; and the stand-ins' report read back (WINDOWS_MISSING_RE)."""
+    system than the write, the exit, the program's base and strlen, which clang may write for a loop that counts a text; and
+    the stand-ins' report read back (WINDOWS_MISSING_RE)."""
     said = link.WINDOWS_MISSING_RE.search("port link: missing platform: port_test(long) [?port_test@@YGXJ@Z]\n"
                                           "port link: called from 0x00401234 (image base 0x00400000)\n")
     faults = [] if said and said.group(1, 2, 3, 4, 5) == ("platform", "port_test(long)", "?port_test@@YGXJ@Z", "00401234", "00400000") \
@@ -287,7 +290,8 @@ def check_windows_stand_ins(link, out):
     if p.returncode:
         return failed("windows stand-ins: they do not compile: %s" % p.stderr[-500:])
     defined, asked = link.coff_symbols_of(nm, [file.with_suffix(".obj")])[file.with_suffix(".obj")]
-    want, allowed = set(row[0] for row in functions + variables), {"__write", "__imp__ExitProcess@4", "___ImageBase"}
+    want, allowed = set(row[0] for row in functions + variables), \
+        {"__write", "__imp__ExitProcess@4", "___ImageBase", "_strlen"}
     if not want <= defined or not asked <= allowed:
         faults.append("the object defines %s of %s and asks for %s (allowed: %s)" % (
             sorted(want & defined), sorted(want), sorted(asked), sorted(allowed)))

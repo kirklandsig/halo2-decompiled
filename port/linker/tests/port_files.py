@@ -1,8 +1,8 @@
-"""The port's own files: their commands, the ones left out, a scratch form in a file's place, the stand-ins file."""
+"""The port's own files: their commands, the ones left out, a scratch form in a file's place."""
 
-import argparse
 import collections
 import contextlib
+import itertools
 import os
 import re
 import shutil
@@ -12,7 +12,7 @@ import sys
 import threading
 import time
 
-from .case import ROOT, build_these, failed, fresh, options_with, passed, refusals_missed, rel, verdict
+from .case import ROOT, build_these, failed, fresh, options_with, passed, rel, verdict
 from .endings import press_ctrl_c
 
 
@@ -354,368 +354,102 @@ float power_of_two(float x) { return 0.99f * (float)pow(2.0f, -2.0f * x); }
 """
 
 
+def multiplies_with(link, command, source, obj):
+    """The instruction by which a compile command multiplies two doubles: mulsd, SSE2's, or fmul, the old float unit's; or the
+    compiler's first error."""
+    q = link.run(command + ["-c", "-o", rel(obj), rel(source)])
+    if q.returncode:
+        return link.first_error(q.stderr)[2]
+    text = link.run([link.find_tool("llvm-objdump") or "objdump", "-d", "--no-show-raw-insn", str(obj)]).stdout
+    return next((name for name in ("mulsd", "fmul") if re.search(r"\b" + name, text)), "neither")
+
+
+def multiply_faults(link, folder, target, sse, plain):
+    """Faults where a command with --host-fp's flags (sse) does not multiply by SSE2, or the folder's own without them (plain)
+    otherwise than the compiler does by itself: clang 18 takes the old float unit for a 32-bit PC, clang 21 takes SSE2."""
+    source = folder / "hostfp.c"
+    source.write_text(HOSTFP_SOURCE)
+    itself = "mulsd" if any(flag in plain for flag in link.HOST_FP_FLAGS) else \
+        multiplies_with(link, ["clang", target, "-O1"], source, folder / "itself.o")
+    got = [multiplies_with(link, command, source, folder / name) for command, name in ((sse, "sse.o"), (plain, "plain.o"))]
+    return ["a double is multiplied by %s with the flags and by %s without (expected mulsd and %s)" % (*got, itself)] \
+        if got != ["mulsd", itself] else []
+
+
 def check_hostfp(link, out):
-    """--host-fp: with_host_fp adds HOST_FP_FLAGS at the end of a port C command that names neither (the sound folder's), only
-    the missing one to a command with -msse2 alone, nothing to a command with an -mfpmath of its own (port/graphics') or an
-    -mno-sse flag, and with 'folder' nothing at all; build_port_sources builds a port C file of the runtime's folder with the
-    flags by default and without them under 'folder'; and a double's arithmetic built with the sound folder's command compiles
-    to SSE2 instructions (mulsd) with the flags and to x87's (fmul) without."""
-    fails = []
-    flags = list(link.HOST_FP_FLAGS)
-    if flags != ["-msse2", "-mfpmath=sse"]:
-        fails.append("HOST_FP_FLAGS is %s" % flags)
+    """--host-fp: a port C command gets those of HOST_FP_FLAGS it lacks, at its end; one that names an -mfpmath of its own or
+    turns SSE off stays as it is, and so does each with 'folder'. With them a double is multiplied by SSE2."""
+    folder, flags = fresh(out / "hostfp"), list(link.HOST_FP_FLAGS)
     sound = link.folder_c_command("port/sound") or ["clang", "--target=i686-linux-gnu"] + link.PORT_C_FLAGS
     sound = [f for f in sound if f not in flags and not f.startswith("-mfpmath=")]
-    cases = [
-        ("the sound folder's command", sound, "sse", sound + flags),
-        ("the same, 'folder'", sound, "folder", sound),
-        ("a command with -msse2 alone", sound + ["-msse2"], "sse", sound + ["-msse2", "-mfpmath=sse"]),
-        ("a command with an -mfpmath of its own", sound + ["-mfpmath=387"], "sse", sound + ["-mfpmath=387"]),
-        ("a command that turns SSE off", sound + ["-mno-sse"], "sse", sound + ["-mno-sse"]),
-    ]
-    graphics = link.folder_c_command("port/graphics")
-    if graphics and any(f.startswith("-mfpmath=") for f in graphics):
-        cases.append(("port/graphics' command", graphics, "sse", graphics))
-    for what, cmd, mode, want in cases:
-        got = link.with_host_fp(cmd, mode)
+    cases = [("a command that names neither", sound, "sse", sound + flags),
+             ("the same, 'folder'", sound, "folder", sound),
+             ("a command with -msse2 alone", sound + ["-msse2"], "sse", sound + ["-msse2", "-mfpmath=sse"]),
+             ("a command with an -mfpmath of its own", sound + ["-mfpmath=387"], "sse", sound + ["-mfpmath=387"]),
+             ("a command that turns SSE off", sound + ["-mno-sse"], "sse", sound + ["-mno-sse"])]
+    faults = [] if flags == ["-msse2", "-mfpmath=sse"] else ["HOST_FP_FLAGS is %s" % flags]
+    for what, command, mode, want in cases:
+        got = link.with_host_fp(command, mode)
         if got != want:
-            fails.append("%s with %s: %s (expected %s)" % (what, mode, got[len(cmd) - 2:], want[len(cmd) - 2:]))
-    # build_port_sources: one file of the runtime's folder, by default and with 'folder'
-    target = "port/runtime/paths.c"
-    seen = {}
-    for mode in (None, "folder"):
-        seen[mode] = build_these(link, [target], out / ("hostfp-" + (mode or "default")), **({"host_fp": mode} if mode else {}))[0]
-    runtime = link.folder_c_command("port/runtime") or []
-    own = any(f.startswith(("-mfpmath=", "-mno-sse")) for f in runtime)
-    # under 'folder' the runtime file keeps its folder's own command, which may name the flags itself (port/runtime's
-    # RUNTIME_CC does)
-    for mode, want in ((None, not own), ("folder", all(f in runtime for f in flags))):
-        r = seen[mode]
-        has = all(f in (r.get("command") or []) for f in flags)
-        if r.get("status") != "built":
-            fails.append("%s, %s: not built (%s)" % (target, mode or "default", r.get("error")))
-        elif has != want and not (mode is None and own):
-            fails.append("%s, %s: the command %s the flags" % (target, mode or "default",
-                                                              "has" if has else "lacks"))
-    # the instructions: SSE2's with the flags, x87's without
-    src = out / "hostfp.c"
-    src.write_text(HOSTFP_SOURCE)
-    objdump = link.find_tool("objdump") or "objdump"
-    words = {}
-    for mode in ("sse", "folder"):
-        obj = out / ("hostfp-%s.o" % mode)
-        cmd = link.with_host_fp(sound, mode)
-        q = link.run(cmd + ["-c", "-o", os.path.relpath(obj, ROOT), os.path.relpath(src, ROOT)])
-        if q.returncode != 0:
-            fails.append("the sound folder's command, %s, does not compile: %s" % (mode, q.stderr[-300:]))
-            continue
-        d = subprocess.run([objdump, "-d", str(obj)], capture_output=True, text=True, errors="replace").stdout
-        ops = set(l.split("\t")[2].split()[0] for l in d.splitlines() if l.count("\t") >= 2 and l.split("\t")[2].split())
-        words[mode] = ("mulsd" in ops, any(o.startswith("fmul") for o in ops))
-    if words and words != {"sse": (True, False), "folder": (False, True)}:
-        fails.append("the double's multiply (mulsd, fmul): %s (expected SSE2's with the flags, x87's without)" % words)
-    windows_said = windows_hostfp(link, out, src, fails)
-    if fails:
-        for f in fails:
-            print("FAIL hostfp: " + f)
-        return 1
-    return passed("hostfp: -msse2 -mfpmath=sse added to a port C command that names neither (%d command cases); "
-                  "%s built with them by default and without under 'folder'; a double's multiply is mulsd with them "
-                  "and fmul without; %s" % (len(cases), target, windows_said))
+            faults.append("%s with %s: %s (expected %s)" % (what, mode, got[len(command) - 2:], want[len(command) - 2:]))
+    faults += multiply_faults(link, folder, "--target=i686-linux-gnu", sound + flags, sound)
+    return verdict("hostfp", faults, "%s added to a port C command that names neither (%d cases); a double is then multiplied by "
+                   "mulsd, and else as the compiler does by itself" % (" ".join(flags), len(cases)))
 
 
-def windows_hostfp(link, out, src, fails):
-    """--host-fp in the Windows build: windows_port_c_commands with this tree's probe and runtime test gives the compiler
-    layer's, the runtime's (and the start-up's) and the other port C files' commands with HOST_FP_FLAGS added unless the
-    owner's command names an -mfpmath of its own, and under 'folder' each as its owner wrote it (the runtime's with warnings
-    off); and the double's arithmetic of src built with the runtime's command for clang's Windows target is mulsd with the
-    flags, and under 'folder' what the owner's command gives (x87's fmul when it names no SSE flag). The commands of the files
-    that call the C library end with WINDOWS_C_LIBRARY_FLAGS, and a power of 2 written in C (HOSTFP_POWER) leaves no call of
-    exp2, which msvcrt.dll has not, at any level of --port-opt, through each of them. Appends to fails; the words for the ok
-    line."""
+def check_hostfp_build(link, out):
+    """A port file is built with these flags, and with 'folder' by its folder's own command."""
+    source, faults = "port/runtime/paths.c", []
+    own = link.folder_c_command("port/runtime") or []
+    for mode, wanted in (("sse", True), ("folder", all(flag in own for flag in link.HOST_FP_FLAGS))):
+        built = build_these(link, [source], out / ("hostfp-" + mode), host_fp=mode)[0]
+        if built.get("status") != "built":
+            faults.append("%s: not built (%s)" % (mode, built.get("error")))
+        elif all(flag in built.get("command", ()) for flag in link.HOST_FP_FLAGS) != wanted:
+            faults.append("%s: the command %s the flags" % (mode, "lacks" if wanted else "has"))
+    return verdict("hostfp build", faults, "%s is built with them, and with 'folder' by its folder's command" % source)
+
+
+def windows_commands_of(link, mode, out):
+    """windows_port_c_commands' answer with --host-fp as mode says, and the commands as their owners wrote them."""
     probe = link.load_probe()
-    rt = probe.load_runtime_test()
-    flags = list(link.HOST_FP_FLAGS)
-    layer_obj = str(out / "hostfp-layer.obj")
-    got = {}
-    for mode in ("sse", "folder"):
-        options = options_with(link, host_fp=mode)
-        got[mode] = link.windows_port_c_commands(options, probe, rt, layer_obj)
-    owners = {"layer": list(probe.windows_runtime_command(link.probe_settings(options, probe), layer_obj)),
-              "runtime": [f for f in rt.WINDOWS_CC if not f.startswith("-W")] + ["-w"],
-              "port": list(probe.WINDOWS_PORT_CC)}
+    runtime, options, layer = probe.load_runtime_test(), options_with(link, host_fp=mode), str(out / "hostfp-layer.obj")
+    return link.windows_port_c_commands(options, probe, runtime, layer), {
+        "layer": list(probe.windows_runtime_command(link.probe_settings(options, probe), layer)),
+        "runtime": [f for f in runtime.WINDOWS_CC if not f.startswith("-W")] + ["-w"],
+        "port": list(probe.WINDOWS_PORT_CC)}
+
+
+def check_hostfp_windows(link, out):
+    """The same for the Windows program's three commands: the compiler layer's, the runtime's and the other port files'. Those
+    of the files that call the C library end with WINDOWS_C_LIBRARY_FLAGS."""
+    folder, faults, flags = fresh(out / "hostfp-windows"), [], list(link.HOST_FP_FLAGS)
+    (sse, owners), (plain, _) = (windows_commands_of(link, mode, folder) for mode in ("sse", "folder"))
     for kind, own in owners.items():
+        library = [] if kind == "layer" else list(link.WINDOWS_C_LIBRARY_FLAGS)
         named = any(f.startswith(("-mfpmath=", "-mno-sse")) for f in own)
-        library = [] if kind == "layer" else link.WINDOWS_C_LIBRARY_FLAGS
-        want = (own if named else own + [f for f in flags if f not in own]) + library
-        if got["sse"].get(kind) != want:
-            fails.append("the Windows %s command, default: %s (expected the owner's%s)" % (
-                kind, got["sse"].get(kind), "" if named else " with %s at its end" % " ".join(flags)))
-        if got["folder"].get(kind) != own + library:
-            fails.append("the Windows %s command, 'folder': %s (expected the owner's %s)" % (
-                kind, got["folder"].get(kind), own + library))
-    said = "the Windows build's 3 port C commands (the compiler layer, the runtime and start-up, the others) " \
-        "with the flags by default and as their owners wrote them under 'folder'"
-    # the instructions of the runtime's Windows command, both ways
-    objdump = link.find_tool("llvm-objdump")
-    if not objdump:
-        return said + "; their instructions not read (no llvm-objdump)"
-    words = {}
-    for mode in ("sse", "folder"):
-        obj = out / ("hostfp-windows-%s.obj" % mode)
-        q = link.run(got[mode]["runtime"] + ["-c", os.path.relpath(src, ROOT), "-o", os.path.relpath(obj, ROOT)])
-        if q.returncode != 0:
-            if re.search(r"unknown target|No available targets", q.stderr):
-                return said + "; their instructions not read (no Windows target in clang)"
-            fails.append("the Windows runtime command, %s, does not compile: %s" % (mode, q.stderr[-300:]))
-            return said
-        d = subprocess.run([objdump, "-d", "--no-show-raw-insn", str(obj)], capture_output=True, text=True,
-                           errors="replace").stdout
-        ops = set(m.group(1) for m in re.finditer(r"^\s*[0-9a-f]+:\s+([a-z][a-z0-9]*)", d, re.M))
-        words[mode] = ("mulsd" in ops, any(o.startswith("fmul") for o in ops))
-    # a power of 2: no name that msvcrt.dll lacks
-    nm = link.find_tool("llvm-nm")
-    power = out / "hostfp-power.c"
-    power.write_text(HOSTFP_POWER)
-    asked = 0
-    for kind in ("runtime", "port") if nm else ():
-        for level in ("0", "1", "2", "3"):
-            obj = out / ("hostfp-power-%s-%s.obj" % (kind, level))
-            q = link.run(link.with_port_opt(got["sse"][kind], level) +
-                         ["-c", os.path.relpath(power, ROOT), "-o", os.path.relpath(obj, ROOT)])
-            if q.returncode != 0:
-                fails.append("a power of 2 with the Windows %s command does not compile: %s" % (kind, q.stderr[-300:]))
-                continue
-            asked += 1
-            listed = subprocess.run([nm, "-u", str(obj)], capture_output=True, text=True, errors="replace").stdout
-            names = sorted(set(w for w in listed.split() if w in ("_pow", "_exp2", "_exp2f", "_powf")))
-            if names != ["_pow"]:
-                fails.append("a power of 2 with the Windows %s command at -O%s asks the C library for %s (expected "
-                             "_pow alone: msvcrt.dll has no exp2)" % (kind, level, ", ".join(names) or "nothing"))
-    said += "; a power of 2 " + ("stays a call of pow at %d of 8 commands and levels" % asked if nm
-                                 else "not read (no llvm-nm)")
-    own_sse = any(f in ("-msse2", "-mfpmath=sse") for f in owners["runtime"])
-    want = {"sse": (True, False), "folder": (True, False) if own_sse else (False, True)}
-    if words != want:
-        fails.append("the double's multiply with the Windows runtime command (mulsd, fmul): %s (expected %s)" % (
-            words, want))
-    return said + "; the double's multiply with the runtime's Windows command is mulsd with them and %s under " \
-        "'folder' (its owner's command names %s)" % (
-            "mulsd" if own_sse else "fmul", "SSE2" if own_sse else "no SSE flag")
+        for mode, got, want in (("sse", sse, own if named else own + [f for f in flags if f not in own]), ("folder", plain, own)):
+            if got.get(kind) != want + library:
+                faults.append("the %s command, %s: %s (expected %s)" % (kind, mode, got.get(kind), want + library))
+    if link.run(["clang", "--target=i686-pc-windows-msvc", "-c", "-x", "c", "-o", os.devnull, os.devnull]).returncode:
+        return verdict("hostfp windows", faults, "the commands alone: this clang has no Windows target")
+    faults += multiply_faults(link, folder, "--target=i686-pc-windows-msvc", sse["runtime"], plain["runtime"])
+    return verdict("hostfp windows", faults, "the 3 commands get the flags they lack, and with 'folder' are as their owners wrote "
+                   "them; a double is multiplied by mulsd")
 
 
-# the stand-ins (--stand-in): a game file that defines a made-up record's pointer, as a game file defines a global a stand-in
-# fills, and reports it when the game's main runs; linked with a made-up stand-ins file of port/link/stand_ins.cpp's form
-# (STANDIN_FILE: the tree's offers none) and port/link/start.cpp
-STANDIN_SOURCE = r"""
-// generated by port/link/link_test.py
-#include <stdio.h>
-struct port_test_record
-{
-	unsigned char unknown00[8];
-	char *data;
-	long size;
-	unsigned char active;
-};
-port_test_record *port_test_scratch;
-void program_run()
-{
-	if (!port_test_scratch)
-		printf("port test: record null\n");
-	else
-		printf("port test: record set, data %s, size %ld, active %d\n", port_test_scratch->data ? "set" : "null",
-			port_test_scratch->size, (int)port_test_scratch->active);
-	fflush(0);
-}
-"""
-
-# its stand-in, one block of the stand-ins file's form, which link.py turns on with its macro (STAND_IN_PREFIX and the name)
-STANDIN_NAME = "port_test_scratch"
-
-STANDIN_FILE = r"""
-// generated by port/link/link_test.py: a stand-ins file of port/link/stand_ins.cpp's form
-#include <stdio.h>
-
-#ifdef PORT_LINK_STAND_IN_port_test_scratch
-
-struct port_test_record;
-extern port_test_record *port_test_scratch;
-
-static union
-{
-	unsigned char bytes[0x40];
-	long align;
-} port_test_scratch_block;
-
-struct port_test_stand_in
-{
-	port_test_stand_in()
-	{
-		if (!port_test_scratch)
-		{
-			port_test_scratch = (port_test_record *)&port_test_scratch_block;
-			printf("port link: stand-in: port_test_scratch points at a zero-filled record of %u bytes\n",
-				(unsigned)sizeof(port_test_scratch_block));
-		}
-		else
-		{
-			printf("port link: stand-in: port_test_scratch already set, left as it is\n");
-		}
-		fflush(0);
-	}
-};
-
-static port_test_stand_in port_test_stand_in_now;
-
-#endif
-"""
-
-
-def check_standin(case, link, out):
-    """--stand-in: a made-up stand-ins file of port/link/stand_ins.cpp's form (STANDIN_FILE; the tree's offers none), compiled as
-    link.py compiles that file with its stand-in asked and not, and linked with a game file that defines the global."""
-    folder = fresh(out / "standin")
-    stand = folder / link.STAND_INS_FILE
-    stand.parent.mkdir(parents=True)
-    stand.write_text(STANDIN_FILE)
-    if link.stand_ins_offered(folder) != [STANDIN_NAME]:
-        return failed("stand-in: the made-up file offers %s, not %s" % (link.stand_ins_offered(folder), STANDIN_NAME))
-    game, got = case.compiled(folder, "game.cpp", STANDIN_SOURCE), {}
-    for name, asked in (("asked", [STANDIN_NAME]), ("not", [])):
-        options = argparse.Namespace(stand_in=asked)
-        if link.stand_in_defines(options, "port/link/start.cpp"):
-            return failed("stand-in: the macros reach another file than %s" % link.STAND_INS_FILE)
-        obj = case.built(case.compile_cmd + link.stand_in_defines(options, link.STAND_INS_FILE), folder / (name + ".o"), stand)
-        defined = [n for n, t, _ in link.read_symbols(obj) if t not in link.UNDEF_TYPES and t not in "tbdr"]
-        image = case.linked(folder / (name + ".elf"), case.with_start(folder, game, obj))
-        run = subprocess.run([str(image)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
-        text = run.stdout.decode("latin-1")
-        got[name] = run.returncode, link.STAND_IN_LINE_RE.findall(text), \
-            [line for line in text.splitlines() if line.startswith("port test:")], defined
-    shutil.rmtree(folder)
-    faults, (status, lines, saw, _) = [], got["asked"]
-    if status or len(lines) != 1 or STANDIN_NAME not in lines[0] or saw != ["port test: record set, data null, size 0, active 0"]:
-        faults.append("asked: exit %s, stand-in lines %s, the game saw %s" % (status, lines, saw))
-    if got["not"] != (0, [], ["port test: record null"], []):
-        faults.append("not asked: exit %s, stand-in lines %s, the game saw %s, the object defines %s" % got["not"])
-    return verdict("stand-in", faults, faults or "asked, the global points at a zero-filled record when the game's main runs and "
-                   "the run says so (%s); not asked, the object defines nothing and the pointer stays null" % lines[0][:40])
-
-
-def check_standin_offered(link):
-    """The tree's own stand-ins file offers none whose global the game's source fills itself; a name nobody offers and the game
-    fills in no build is refused before anything is built; a retired one that the game fills is not."""
-    offered, faults = link.stand_ins_offered(), refusals_missed("link-test-standin", (
-        (["--stand-in", "port_test_none"], "not offered"),))
-    answered = link.stand_in_elsewhere(offered, True)
-    if answered:
-        faults.append("%s still offers what the game source fills itself: %s" % (link.STAND_INS_FILE, answered))
-    filled = link.stand_in_elsewhere(["g_484b38"], True) if "g_484b38" not in offered else {}
-    if filled:
-        p = subprocess.run([sys.executable, "-B", str(ROOT / "port" / "link.py"), "--stand-in", "g_484b38", "--check-tools", "--tag",
-                            "link-test-standin"], capture_output=True, text=True, timeout=120)
-        if "not offered" in p.stderr or (ROOT / "build" / "port" / "link-test-standin").exists():
-            faults.append("--stand-in g_484b38, which the game's source fills, was refused or made a folder (exit %d: %s)" % (
-                p.returncode, p.stderr[-300:]))
-    return verdict("stand-ins offered", faults, "the tree's file offers %s, none the game fills itself; an unoffered name is "
-                   "refused; a retired one is %s" % (", ".join(offered) or "no stand-in", "not (the game's source fills it: %s)" % filled["g_484b38"]
-                                            if filled else "not checked: this game source does not fill it"))
-
-
-# where the game source fills a stand-in's global itself: a made-up root's game files, each {file: text}; the record's form is
-# the one src/havok_service_registration.cpp's GAME_BUILD block gives the physics library's list of services
-STANDOWN_RECORD = "s_havok_registration g_made_up = { create, 0, (c_sized_reference_base **)&g_484b38 };\n"
-
-STANDOWN_LOOKALIKES = (
-    "// a record { create, 0, &g_484b38 } in a comment\n/* &g_484b38 */\nchar const *text = \"&g_484b38\";\n"
-    "char const letter = '&';\nvoid a()\n{\n\tif (b && g_484b38) c();\n\tif (b&&g_484b38) c();\n"
-    "\tlong *size = &g_484b38->size;\n\tvoid *first = &g_484b38[0];\n\tvoid *other = &g_484b38_other;\n}\n")
-
-STANDOWN_PLACE = "src/b.cpp:3"
-STANDOWN_PLAIN = {"src/b.cpp": "// made up\n\n" + STANDOWN_RECORD}
-STANDOWN_GAME_BUILD = {"src/b.cpp": "#if GAME_BUILD\n\n" + STANDOWN_RECORD + "#endif\n"}
-# what is looked at; the game's files; those the link builds (None: all); the place found with GAME_BUILD, and without
-STANDOWN_CASES = (
-    ("look-alikes only", {"src/a.cpp": STANDOWN_LOOKALIKES}, None, None, None),
-    ("a record", dict(STANDOWN_PLAIN, **{"src/a.cpp": STANDOWN_LOOKALIKES}), None, STANDOWN_PLACE, STANDOWN_PLACE),
-    ("a record in a header, with a scope", {"include/made_up.h": "void *made_up = (void *)& ::g_484b38;\n"}, None,
-     "include/made_up.h:1", "include/made_up.h:1"),
-    ("inside #if GAME_BUILD", STANDOWN_GAME_BUILD, None, STANDOWN_PLACE, None),
-    ("inside #if !GAME_BUILD", {"src/b.cpp": "#if !GAME_BUILD\n\n" + STANDOWN_RECORD + "#endif\n"}, None, None, STANDOWN_PLACE),
-    ("in #if GAME_BUILD's #else", {"src/b.cpp": "#if GAME_BUILD\nint x;\n#else\n" + STANDOWN_RECORD + "#endif\n"}, None, None,
-     "src/b.cpp:4"),
-    ("inside #if 0", {"src/b.cpp": "#if 0\n\n" + STANDOWN_RECORD + "#endif\n"}, None, None, None),
-    ("a source file the link does not build", STANDOWN_PLAIN, ["src/a.cpp"], None, None),
-    ("a source file the link builds", STANDOWN_PLAIN, ["src/a.cpp", "src/b.cpp"], STANDOWN_PLACE, STANDOWN_PLACE))
-
-
-def game_root(folder, files):
-    """A made-up root with these game files alone."""
-    fresh(folder)
-    for part in ("src", "include"):
-        (folder / part).mkdir()
-    for name, text in files.items():
-        (folder / name).write_text(text)
-    return folder
-
-
-def check_stand_in_own(link, out):
-    """Where the game's source fills a stand-in's global itself (stand_in_own_answers): a start-up registration's record that
-    takes the global's address, by its file and line; not a comment, a string, a logical and, a field's or an element's address
-    or a longer name; and only in the parts and the files that the link builds."""
-    folder, faults = out / "stand-in-own", []
-    for what, files, linked, with_it, without in STANDOWN_CASES:
-        root = game_root(folder, files)
-        got = [link.stand_in_own_answers(["g_484b38"], game_build, linked, root=root) for game_build in (True, False)]
-        if got != [{"g_484b38": place} if place else {} for place in (with_it, without)]:
-            faults.append("%s: %r with GAME_BUILD, %r without" % (what, *got))
-    if link.stand_in_own_answers([], True, root=folder) != {}:
-        faults.append("no name asked still found something")
-    shutil.rmtree(folder)
-    here = link.stand_in_elsewhere(["g_484b38"] + link.stand_ins_offered(), True)
-    return verdict("stand-in's own", faults, "a record that takes the global's address is found with its place, look-alikes are "
-                   "not, in the parts and files the link builds; this tree's game source fills %s" % (
-                       ", ".join("%s itself (%s)" % pair for pair in sorted(here.items())) or "none of the stand-ins' globals"))
-
-
-def check_stand_in_choice(link, out):
-    """What the link does with each name asked for: kept, left out where the game fills it in this build or the stand-in is
-    retired, refused; and the words for each."""
-    folder, name, faults = out / "stand-in-choice", "g_484b38", []
-    root = game_root(folder, STANDOWN_GAME_BUILD)
-    here, none = ({name: STANDOWN_PLACE}, {})
-    own = [link.stand_in_own_answers([name], game_build, None, root=root) for game_build in (True, False)]
-    elsewhere = [link.stand_in_elsewhere([name, "g_none"], game_build, root=root) for game_build in (True, False)]
-    where = {name: STANDOWN_PLACE + ", GAME_BUILD=1"}
-    if own != [here, none] or elsewhere != [where, where]:
-        faults.append("the places: %s, in either build %s" % (own, elsewhere))
-    for what, asked, offered, fills, other, want in (
-            ("asked twice, one offered, one the game fills, one nowhere", [name, "g_offered", name, "g_none"], ["g_offered"], here, none,
-             (["g_offered"], [name], ["g_none"])),
-            ("offered, and the game fills it in this link", [name], [name], here, none, ([], [name], [])),
-            ("offered, the game fills it only in the other build", [name], [name], none, where, ([name], [], [])),
-            ("retired, the game fills it only in the other build", [name], [], none, where, ([], [name], [])),
-            ("not offered, filled nowhere", [name], [], none, none, ([], [], [name]))):
-        got = link.stand_in_choice(asked, offered, fills, other)
-        if got != want:
-            faults.append("%s: %r (expected %r)" % (what, got, want))
-    begins = "--stand-in %s: " % name
-    for what, line, has, has_not in (
-            ("a retired one the game fills", link.stand_in_own_line(name, True, [], here, none),
-             (begins, STANDOWN_PLACE, "GAME_BUILD=1", "no block of its own", "left out", "retired"), ()),
-            ("a retired one the game fills only in the other build", link.stand_in_own_line(name, False, [], none, where),
-             (begins + "left out: ", "retired", where[name], "without GAME_BUILD", "nothing fills it"), ()),
-            ("an offered one the game fills", link.stand_in_own_line(name, True, [name], here, none), (STANDOWN_PLACE,), ("retired",))):
-        if not all(words in line for words in has) or any(words in line for words in has_not):
-            faults.append("the words for %s: %r" % (what, line))
-    shutil.rmtree(folder)
-    return verdict("stand-in choice", faults, "each name asked is kept, left out or refused by the rule, and the words name the "
-                                              "place")
-
-
-def check_game_build_defined(link):
-    """Whether a compile command defines GAME_BUILD as something else than 0, by its last word on it."""
-    cases = ((["-DGAME_BUILD=1"], True), (["-DGAME_BUILD"], True), (["-DGAME_BUILD=0"], False),
-             (["-DGAME_BUILD=1", "-UGAME_BUILD"], False), ([], False), (["-DGAME_BUILD_OTHER=1"], False))
-    return verdict("game build", ["%s reads %s" % (command, link.game_build_defined(command)) for command, want in cases
-                                  if link.game_build_defined(command) != want], "%d commands read" % len(cases))
+def check_windows_power(link, out):
+    """A power of 2 written in C (HOSTFP_POWER) stays a call of pow in the Windows program at every level of --port-opt:
+    msvcrt.dll has no exp2."""
+    folder, faults, tool = fresh(out / "windows-power"), [], link.find_tool("llvm-nm")
+    if not tool:
+        return passed("windows power: not looked at (no llvm-nm)")
+    source, (commands, _) = folder / "power.c", windows_commands_of(link, "sse", folder)
+    source.write_text(HOSTFP_POWER)
+    for kind, level in itertools.product(("runtime", "port"), "0123"):
+        obj = folder / ("%s-%s.obj" % (kind, level))
+        q = link.run(link.with_port_opt(commands[kind], level) + ["-c", rel(source), "-o", rel(obj)])
+        asked = link.run([tool, "-u", str(obj)]).stdout.split() if not q.returncode else [link.first_error(q.stderr)[2]]
+        if [name for name in asked if name != "U" and name != "__fltused"] != ["_pow"]:
+            faults.append("the %s command at -O%s: %s (expected _pow alone)" % (kind, level, asked))
+    return verdict("windows power", faults, "a power of 2 stays a call of pow with 2 commands at 4 levels")

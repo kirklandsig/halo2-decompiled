@@ -19,6 +19,7 @@ over, and the game's own texture and push buffer code on the device. The other t
     frame_tests.py      the frame's pixels, with every setting that must not change them
     picture_tests.py    one part of the drawing each, the same picture on every path
     shape_tests.py      pipelines made ahead of their draws
+    code_tests.py       the driver's finished code kept from start to start
     watch_tests.py      a card lost, memory running out, long runs, frames left out
     card_tests.py       other cards than this computer's, and what a player is told
     graphics_tools.py   what they all use
@@ -43,6 +44,7 @@ import graphics_tools  # noqa: E402
 import test_settings  # noqa: E402  (port/test_settings.py)
 from card_tests import (
     run_cardless_test, run_layer_test, run_least_test, run_light_test, run_made_test, run_rules_test, run_told_test)
+from code_tests import run_code_test
 from frame_tests import run_frame_tests
 from graphics_tools import (
     GRAPHICS, OUT, ROOT, SOFTWARE_VULKAN_DEVICE, WATCHED, WATCH_FILE, build_device, build_game_sources,
@@ -51,7 +53,7 @@ from graphics_tools import (
 from picture_tests import (
     run_combine_test, run_depth_test, run_division_test, run_merge_test, run_outside_test, run_sides_test,
     run_spread_test, run_stipple_test, run_water_test)
-from shape_tests import run_code_test, run_levels_test, run_own_test, run_shapes_test
+from shape_tests import run_levels_test, run_own_test, run_shapes_test
 from watch_tests import run_behind_test, run_frames_test, run_room_test, run_watch_test
 
 # the one setting of the caller's these tests take: the host device they run on

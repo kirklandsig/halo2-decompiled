@@ -2,8 +2,10 @@
 """port/online/online_host_test.py: two to four copies on one PC, each
 stopped between choosing its ports and binding them; a copy that tries
 for its ports again and again, which has to say so once and not at every
-try; and the highest base a setting may name. Nothing is sent. It runs in a network of its own (user namespaces), where
-no other program of this PC has a port.
+try; the highest base a setting may name; and what a copy says of a headset
+that lacks its microphone or its earpiece. Nothing is sent. It runs in a
+network of its own (user namespaces), where no other program of this PC has a
+port.
 
     python3 port/online/online_host_test.py
 """
@@ -134,6 +136,20 @@ def last_base():
     return good
 
 
+def headset_ends():
+    """What a copy says of a headset without a microphone or without an earpiece:
+    a line for each end that no setting names, once, though the copy reads its
+    settings more than once."""
+    good = []
+    for ends, words in (({}, ["no microphone", "no earpiece"]), ({"PORT_ONLINE_HEADSET_EARPIECE": "heard.wav"}, ["no microphone"])):
+        with copy(PORT_ONLINE_HEADSET="0", **ends) as player:
+            lines = player.communicate("\n\n")[1].splitlines()
+            good.append(len(lines) == len(words) and all(w in x for w, x in zip(words, lines)))
+            if not good[-1]:
+                print("FAIL: a headset with %s: %r" % (ends or "neither end", lines))
+    return good
+
+
 def main():
     if sys.argv[1:] != ["--alone"]:
         return subprocess.run(["unshare", "-Urn", sys.executable, os.path.abspath(__file__), "--alone"]).returncode
@@ -152,7 +168,7 @@ def main():
                 if not good:
                     print("FAIL: another program has port %d" % port)
                 passed.append(good)
-    passed += refused_once() + last_base()
+    passed += refused_once() + last_base() + headset_ends()
     print("one PC: %d of %d checks pass" % (sum(passed), len(passed)))
     return 0 if all(passed) else 1
 

@@ -1,0 +1,415 @@
+/* port/graphics/graphics_present.c: the frame the game presents: the back buffer read, the gamma ramp, the window's
+   frame and the present itself. */
+
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "graphics_present.h"
+#include "graphics_vulkan.h"
+#include "graphics_frames.h"
+#include "graphics_time.h"
+#include "../window/window.h"
+
+/* ---- the back buffer and the depth buffer ---- */
+
+static int port_back_buffer_target(struct port_target *out)
+{
+	return port_graphics.exists && port_graphics.back_buffer &&
+		port_target_describe(&port_graphics.back_buffer->header.container, out);
+}
+
+static int port_depth_buffer_target(struct port_target *out)
+{
+	return port_graphics.exists && port_graphics.depth_buffer &&
+		port_depth_describe(&port_graphics.depth_buffer->header.container, out);
+}
+
+/* a target's words in rows of width * 4 bytes, how many bytes, 0 where they do not fit: from the backend's image, once
+   the memory's newer pixels (the game's own writes, the software path's draws) have gone to it, else from the memory */
+static unsigned port_target_read(struct port_target const *target, unsigned char *out, unsigned room)
+{
+	size_t const row = (size_t)target->width * 4, bytes = row * target->height;
+	DWORD y;
+	if (!out || room < bytes)
+		return 0;
+	if (port_vulkan_on() && port_vulkan_sync(target) && port_vulkan_read(target, out))
+		return (unsigned)bytes;
+	for (y = 0; y < target->height; y++)
+		memcpy(out + y * row, target->bits + (size_t)y * target->pitch, row);
+	return (unsigned)bytes;
+}
+
+/* (the tests read through these two with no device call before them, so every queued draw is drawn first, as at the
+   game's reads) */
+unsigned port_backend_read_back_buffer(unsigned char *pixels, unsigned room)
+{
+	struct port_target target;
+	port_raster_wait(PORT_STEP_CHECK);
+	return port_back_buffer_target(&target) ? port_target_read(&target, pixels, room) : 0;
+}
+
+unsigned port_backend_read_depth_buffer(unsigned char *words, unsigned room)
+{
+	struct port_target target;
+	port_raster_wait(PORT_STEP_CHECK);
+	return port_depth_buffer_target(&target) ? port_target_read(&target, words, room) : 0;
+}
+
+char const *port_backend_name(void)
+{
+	static char name[320];
+	if (!port_vulkan_on())
+		return "headless";
+	snprintf(name, sizeof(name), port_vulkan_checking() ? "vulkan, checked against the device's memory: %s" : "vulkan: %s",
+		port_vulkan_device_name());
+	return name;
+}
+
+/* ---- the gamma ramp ---- */
+
+/* the gamma ramp (D3DDevice_SetGammaRamp) works on the picture that is
+   shown, never on the back buffer's memory. The window and the frame file
+   can be handed a frame a few presents late, so each present keeps the ramp
+   it was made with, by its number (port_gamma_present) */
+enum { PORT_GAMMA_KEPT = 64 };
+static struct { int bent; D3DGAMMARAMP ramp; } port_gamma_kept[PORT_GAMMA_KEPT];
+
+static void port_gamma_present(void)
+{
+	unsigned const at = (unsigned)((port_graphics.swaps + 1) % PORT_GAMMA_KEPT);
+	D3DGAMMARAMP const *ramp = &port_graphics.gamma;
+	int i, bent = 0;
+	for (i = 0; port_graphics.gamma_set && i < 256 && !bent; i++)
+		bent = ramp->red[i] != i || ramp->green[i] != i || ramp->blue[i] != i;
+	port_gamma_kept[at].bent = bent;
+	if (bent)
+		port_gamma_kept[at].ramp = *ramp;
+}
+
+D3DGAMMARAMP const *port_gamma_of(unsigned long frame)
+{
+	return frame && port_gamma_kept[frame % PORT_GAMMA_KEPT].bent ? &port_gamma_kept[frame % PORT_GAMMA_KEPT].ramp : NULL;
+}
+
+void port_gamma_row(D3DGAMMARAMP const *ramp, unsigned char *to, unsigned char const *from, DWORD width)
+{
+	DWORD x;
+	for (x = 0; x < width; x++, to += 4, from += 4)
+	{
+		to[0] = ramp->blue[from[0]];
+		to[1] = ramp->green[from[1]];
+		to[2] = ramp->red[from[2]];
+		to[3] = from[3];
+	}
+}
+
+/* the frame through its ramp, in memory of its own; the pixels as they are
+   where it has none (or there is no memory for them) */
+static void const *port_gamma_picture(void const *pixels, DWORD width, DWORD height, DWORD *pitch, unsigned long frame)
+{
+	static unsigned char *shown;
+	static size_t room;
+	D3DGAMMARAMP const *ramp = port_gamma_of(frame);
+	size_t const bytes = (size_t)width * height * 4;
+	DWORD row;
+	if (!ramp)
+		return pixels;
+	if (bytes > room)
+	{
+		unsigned char *more = realloc(shown, bytes);
+		if (!more)
+			return pixels;
+		shown = more;
+		room = bytes;
+	}
+	for (row = 0; row < height; row++)
+		port_gamma_row(ramp, shown + (size_t)row * width * 4, (unsigned char const *)pixels + (size_t)row * *pitch, width);
+	*pitch = width * 4;
+	return shown;
+}
+
+/* ---- the window (port/window) ----
+
+   It is handed each presented frame once, on the presenting thread, before the flip. It is off unless
+   HALO2_PORT_WINDOW is 1; port_window_wanted() is then 0 and nothing else is done here (no copy, no read-back, no
+   library loaded). It shows only the device's two linear 32-bit colour formats (the back buffer's) and never fails the
+   caller. */
+
+/* the window's answer at the last present (port_window_wanted), -1 before the first. The window's own call reads the
+   clock and takes its lock before it finds there is no window, and the draws and push runs come to it tens of thousands
+   of times a second. So the draws after a present at which the window was not wanted (off, failed or closed) leave the
+   call out: a window opens only at a present (port_window_present) */
+static int port_window_answering = -1;
+static unsigned long long port_window_answer_counts[2];   /* calls made, left out */
+
+void port_target_window_answer(void)
+{
+	if (port_window_answering < 0)
+		port_window_answering = port_window_wanted();
+	port_window_answer_counts[!port_window_answering]++;
+	if (port_window_answering)
+		port_window_answer();
+}
+
+void port_target_window_answer_counts(unsigned long long counts[2])
+{
+	counts[0] = port_window_answer_counts[0];
+	counts[1] = port_window_answer_counts[1];
+}
+
+static int port_window_show(void const *pixels, DWORD width, DWORD height, DWORD pitch, DWORD format,
+	unsigned long frame)
+{
+	pixels = port_gamma_picture(pixels, width, height, &pitch, frame);
+	if (!port_window_present(pixels, width, height, pitch, format))
+		return 0;
+#ifdef PORT_ANDROID_APP
+	port_android_shown(frame, pixels, width, height, pitch);
+#endif
+	port_window_frame_file(pixels, width, height, pitch, frame);
+	return 1;
+}
+
+/* The software path's frames for the window, in the queue's order. The frame
+   is copied by the queue between the draws queued before this present and
+   after it (port_raster_copy: each band of rows copies its own rows in its
+   turn), so the presenting thread does not wait for this frame's draws; the
+   window gets the frame before this one, whole once its copy's ticket is drawn
+   (a frame behind the present, as on the drawing backend). */
+static struct port_window_copy
+{
+	unsigned char *pixels;
+	size_t room;
+	unsigned long ticket, number;
+	DWORD width, height, format;
+	int queued;
+} port_window_copies[2];
+static unsigned long port_window_shown;  /* the number of the frame the window has */
+
+static void port_window_frame_queued(struct port_target const *target, unsigned long number, size_t bytes)
+{
+	struct port_window_copy *copy = &port_window_copies[number & 1], *before = &port_window_copies[~number & 1];
+	if (before->queued)
+	{
+		port_raster_copy_wait(before->ticket);
+		port_window_show(before->pixels, before->width, before->height, before->width * 4, before->format, before->number);
+		port_window_shown = before->number;
+		before->queued = 0;
+	}
+	/* a copy of this slot's last turn still queued (no hand-over came
+	   between: the window was off or not open at the frame after it) is
+	   waited for and dropped before its buffer is used again: the queue
+	   writes it until its ticket is drawn */
+	if (copy->queued)
+	{
+		port_raster_copy_wait(copy->ticket);
+		copy->queued = 0;
+	}
+	if (bytes > copy->room)
+	{
+		unsigned char *more = realloc(copy->pixels, bytes);
+		if (more)
+		{
+			copy->pixels = more;
+			copy->room = bytes;
+		}
+	}
+	if (copy->room >= bytes && port_raster_copy(target, copy->pixels, &copy->ticket))
+	{
+		copy->queued = 1;
+		copy->number = number;
+		copy->width = target->width;
+		copy->height = target->height;
+		copy->format = target->format;
+		return;
+	}
+	/* no copy could be queued: the frame from the memory, after a wait */
+	port_raster_wait(PORT_STEP_FRAME);
+	port_window_show(target->bits, target->width, target->height, target->pitch, target->format, number);
+	port_window_shown = number;
+}
+
+/* the drawing backend's frame for the window and for the frame file. The present's own commands copied the image into
+   host memory (port_vulkan_present), and the window gets the frame before this one if it has not had it yet, waited for
+   if need be; else this one, when its commands were waited for at the present (with the check, or a copy back the
+   present needed). So every frame reaches the window in order, a frame behind while presents go without a wait. */
+static void port_window_frame_copied(unsigned long number, int window)
+{
+	unsigned char const *copy;
+	DWORD width, height, format;
+	unsigned long frame;
+	if (!port_vulkan_window_frame(number, port_window_shown, &copy, &width, &height, &format, &frame))
+		return;
+	if (window)
+		port_window_show(copy, width, height, width * 4, format, frame);
+	port_frame_copy(copy, width, height, frame);
+	port_window_shown = frame;
+}
+
+/* the frame read back with a wait, where the present's commands carried no copy of it (nothing the backend drew, so
+   there is no image yet) */
+static void port_window_frame_read(struct port_target const *target, unsigned long number, size_t bytes)
+{
+	static unsigned char *pixels;
+	static size_t room;
+	if (bytes > room)
+	{
+		unsigned char *more = realloc(pixels, bytes);
+		if (!more)
+			return;
+		pixels = more;
+		room = bytes;
+	}
+	if (port_backend_read_back_buffer(pixels, (unsigned)room) != bytes)
+		return;
+	port_window_show(pixels, target->width, target->height, target->width * 4, target->format, number);
+	port_window_shown = number;
+}
+
+/* the frame to the window; copied: whether the present's commands carry a copy of it */
+static void port_window_frame(struct port_target const *target, int copied)
+{
+	unsigned long const number = port_graphics.swaps + 1;
+	size_t const bytes = (size_t)target->width * target->height * 4;
+	int const window = port_window_wanted();
+	port_window_answering = window;
+	/* (the frame file takes its frames from the same copies, with the window on or off) */
+	if (!window && !(port_frame_file_awaits() && port_vulkan_on()))
+		return;
+	if (!port_vulkan_on())
+	{
+		port_window_frame_queued(target, number, bytes);
+		return;
+	}
+	/* the backend is on, after a time without it perhaps (a lost device opened again, with every queued copy drawn):
+	   what the queue copied then is older than what the window has */
+	port_window_copies[0].queued = port_window_copies[1].queued = 0;
+	if (copied || !window)
+		port_window_frame_copied(number, window);
+	else
+		port_window_frame_read(target, number, bytes);
+}
+
+/* ---- the present ---- */
+
+/* the devices lost by the end of the last present, and the frames not shown because one was lost in them */
+static unsigned long port_present_losses, port_present_kept_back;
+static unsigned long port_presents_left_out;   /* since the last drawn frame's */
+
+static unsigned long port_losses_now(void)
+{
+	unsigned long losses[3];
+	port_vulkan_loss_counts(losses);
+	return losses[0];
+}
+
+unsigned long port_frames_kept_back(void)
+{
+	return port_present_kept_back;
+}
+
+/* the present of a frame left out: the frame file and the
+   window have nothing new. The last drawn frame's copy goes on to them as
+   soon as the host device has finished it (asked with no wait); the
+   software path's queue does not say what it has finished, so its copy
+   goes at the eighth such present, and a copy still out at the next
+   drawn frame's present goes there first (below) */
+static void port_target_present_left_out(void)
+{
+	struct port_target target;
+	port_presents_left_out++;
+	/* what this frame drew into the targets the game keeps
+	   goes to the host device now */
+	if (port_vulkan_on())
+		port_vulkan_give();
+	port_target_window_answer();
+	port_time_enter(PORT_TIME_FILE);
+	if (port_vulkan_on())
+	{
+		if ((port_frame_file_awaits() || port_window_answering > 0) && port_vulkan_window_ready() &&
+			port_back_buffer_target(&target))
+			port_window_frame(&target, 1);
+	}
+	else if (port_presents_left_out == 8)
+		port_frame_queued_hand();
+	port_time_leave();
+}
+
+/* the frame on the drawing backend's image: what the game wrote into the memory since the backend last worked on it goes
+   there now. 1 when the present's commands carry a copy of the image, for the window or for the frame file's writer.
+   With the check the depth buffer and the swizzled targets are compared with the memory too */
+static int port_present_backend(struct port_target const *target, enum port_frame_due due)
+{
+	struct port_target depth;
+	int copied = 0;
+	port_vulkan_present(target, port_window_wanted() || due == PORT_FRAME_FOR_WRITER, port_graphics.swaps + 1, &copied);
+	if (!port_vulkan_checking())
+		return copied;
+	if (port_depth_buffer_target(&depth))
+		port_vulkan_settle(&depth);
+	port_time_enter(PORT_TIME_CHECK);
+	port_vulkan_check_swizzled();
+	port_time_leave();
+	return copied;
+}
+
+/* The present of a drawn frame, which holds every draw queued before it. Nothing here reads the back buffer's memory
+   without a wait of its own (the frame file when it takes a frame, the backend before it reads the memory, the window's
+   hand-over unless its copy is made in the queue's order), so the queued draws go on behind the present, in their
+   order, and the next frame's are queued after them */
+static void port_target_present_drawn(void)
+{
+	struct port_target target;
+	enum port_frame_due due;
+	int copied = 0;
+	if (!port_back_buffer_target(&target))
+		return;
+	/* after frames left out, the drawn frame before them goes to the frame file and the window first, waited for if
+	   need be */
+	if (port_presents_left_out && port_vulkan_on() && (port_frame_file_awaits() || port_window_answering > 0))
+		port_window_frame(&target, 1);
+	port_presents_left_out = 0;
+	port_gamma_present();
+	due = port_frame_due();
+	if (port_vulkan_on())
+		copied = port_present_backend(&target, due);
+	/* the device was lost in this frame, and what it had drawn of it went with it: the window and the frame file keep
+	   the frame before, and the next one is drawn whole, by the device or the software path */
+	if (port_losses_now() != port_present_losses)
+	{
+		port_present_kept_back++;
+		return;
+	}
+	port_time_enter(PORT_TIME_FILE);
+	port_frame_file(&target, due, copied);
+	port_window_frame(&target, copied);
+	port_time_leave();
+}
+
+/* (the check's time and the frame file's are parts of their own; the window's frame, the frame going out, is in the
+   frame file's) */
+void port_target_present(void)
+{
+	port_time_enter(PORT_TIME_PRESENT);
+	if (port_frame_left_out)
+		port_target_present_left_out();
+	else
+		port_target_present_drawn();
+	/* a lost device is opened again here, between two frames */
+	port_vulkan_again();
+	port_present_losses = port_losses_now();
+	port_time_leave();
+}
+
+#ifdef PORT_APP
+void port_app_drain(void)
+{
+#ifdef __ANDROID__
+	port_android_keep_programs();
+#endif
+	port_raster_wait(PORT_STEP_FRAME);
+	port_frame_file_finish();
+}
+#endif

@@ -11,6 +11,7 @@ from driver.other_player import OtherPlayer
 # as long to look twice
 BOTH_FOR = 45
 BOTH_MOST = 1800             # and the ticks the others are waited for at the most: the script may be over
+VEHICLE_WAIT = 1500          # and the ticks the wingman has to get into a flying vehicle of its own
 
 
 class SharedCampaign:
@@ -25,9 +26,10 @@ class SharedCampaign:
         return self.followers
 
     @property
-    def second(self):
-        """The second player, or None: the one for whom the levels park a flying vehicle beside the first one's."""
-        return self.followers[0] if self.followers else None
+    def wingman(self):
+        """The player who flies the vehicle that the levels park beside the first one's, or None. The last one: scripts
+        ask after two players' units, and the game lists the last player's first."""
+        return self.followers[-1] if self.followers else None
 
     def lead_others(self, seconds, tick, reads, pos):
         """The other players' own looks at the run, with what the first one does."""
@@ -35,15 +37,49 @@ class SharedCampaign:
         if not self.o["menus"].startswith("shared") or reads.get(watches.GAME_STATE) != watches.CAMPAIGN_STATE:
             return
         waits = self.goal in levels.FOR_BOTH
-        feels_for_its_way = s.get("search") or 0 <= (tick or 0) - s.get("needs_room", -1000) < 60
+        needs_room = s.get("search") or s.get("board") or 0 <= (tick or 0) - s.get("needs_room", -1000) < 60
         seat = s["seat"] and dict(s["seat"], seats=self.seats_for_players(reads))
-        for other in self.beside_me():
-            car = s.get("other_car") if other is self.second else None
+        others = self.beside_me()
+        if self.level == 6:
+            s["other_car"] = self.vehicle_for_wingman(tick, reads)
+        for other in others:
+            car = s.get("other_car") if other is self.wingman else None
             other.look(seconds, tick, reads, pos, plays=not self.scene_plays(reads),
-                       close=not feels_for_its_way or bool(s.get("both_now")) or waits, into=s.get("both_now"),
+                       close=not needs_room or bool(s.get("both_now")) or waits, into=s.get("both_now"),
                        car=car or seat, turn=self.stick_of_other, flight=self.flight(tick))
             if s["last_log"] == seconds:
                 self.log("%.1f s: %s" % (seconds, other.words()))
+
+    def goes_to_fly(self):
+        """Whether the first player, on foot, is about to take a vehicle for the sixth level's flight."""
+        return self.level == 6 and self.goal == "board6" and self.by_road(None)
+
+    def vehicle_for_wingman(self, tick, reads):
+        """The sixth level's flight begins beside two vehicles of one seat each: the wingman's, as its part takes one,
+        from the time the first one goes to the other until both have landed; without a place while it sits in it. None
+        where there is none for it."""
+        wingman = self.wingman
+        if tick is None or wingman.own is None or self.goal not in ("board6", "fly6"):
+            return None
+        if wingman.sits is not None:
+            return {"handle": wingman.sits[0], "own": True} if wingman.sits[1] == 0 else None
+        if not self.s["seat"] and not self.goes_to_fly():
+            return None                     # (between two flights the first one is on foot, and so is the wingman)
+        others = [(self.s.get("board") or {}).get("handle")] + wingman.refused
+        free = [v for v in self.vehicles(reads) if v.handle not in others and not self.friends_take(v)]
+        if not free:
+            return None
+        v, was = min(free, key=lambda v: math.dist(v.place, wingman.own)), self.s.get("other_car") or {}
+        since = min(was.get("since", tick), tick) if was.get("handle") == v.handle else tick
+        return {"handle": v.handle, "place": v.place, "forward": (math.cos(v.heading), math.sin(v.heading), 0.0),
+                "own": True, "since": since}
+
+    def wingman_still_boards(self, waited):
+        """Whether the wingman is yet to get into the vehicle that is its own, after so many ticks: the first one leaves
+        it the time to."""
+        wingman, car = self.wingman, self.s.get("other_car")
+        return bool(car) and wingman is not None and wingman.own is not None and wingman.sits is None and \
+            car["handle"] not in wingman.refused and waited < VEHICLE_WAIT
 
     def seats_for_players(self, reads):
         """How many seats of its own a player may take in the vehicle the unit sits in, or None where they are not read.
@@ -66,7 +102,7 @@ class SharedCampaign:
         since = self.s.get("in_flight")
         if self.level == 7 and self.s.get("seat") and self.goal in ("scene7", "fly7"):
             return "on"
-        if since is None or tick is None or not 0 <= tick - since < 3000:
+        if since is None or tick is None or not 0 <= tick - since < 3000 or self.goes_to_fly():
             return None
         return "on" if self.s.get("seat") else "over"
 

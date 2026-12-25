@@ -479,15 +479,18 @@ static void test_protection_calls(BYTE *base, BYTE *page)
 		g_protected.count == 5 && protected_call(3, page, 0x1000, PAGE_READWRITE | PAGE_WRITECOMBINE) &&
 		protected_call(4, page, 0x2000, PAGE_READWRITE));
 	/* a size of 0, a word the runtime does not take, and pages the host
-	   could not change (memory just freed) */
+	   could not change (memory just freed; not on 32-bit ARM, whose emulator
+	   says that it changed them) */
 	BYTE *gone = (BYTE *)VirtualAlloc(NULL, 0x1000, MEM_COMMIT, PAGE_READWRITE);
 	VirtualFree(gone, 0, MEM_RELEASE);
 	SetLastError(0);
 	XPhysicalProtect(page, 0, PAGE_READWRITE);
 	XPhysicalProtect(page, 0x1000, 0x80);
 	bool refused = GetLastError() != 0;
+#ifndef __arm__
 	SetLastError(0);
 	XPhysicalProtect(gone, 0x1000, PAGE_READWRITE);
+#endif
 	TEST_CHECK("port_host_physical_protect_call", "not called for a change refused or not made",
 		g_protected.count == 5 && refused && GetLastError() != 0);
 	port_host_physical_protect_call(NULL);

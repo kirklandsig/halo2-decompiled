@@ -1,4 +1,4 @@
-/* port/graphics/outside_test.cpp: the triangles left out because they lie outside the draw's rectangle (graphics_target.c's
+/* port/graphics/outside_test.cpp: the triangles left out because they lie outside the draw's rectangle (graphics_target_draw.c's
    port_target_inside). Random triangles in and around a small viewport (many with a corner or a side within 2.5 pixels of its edge,
    some far outside, some with a corner behind the eye or a small w), in draws of 1 to 24, some of them wholly outside, are drawn
    added up in steps of one (so each triangle stays in the sum) and with each of the three depth settings (none, z, w); then the

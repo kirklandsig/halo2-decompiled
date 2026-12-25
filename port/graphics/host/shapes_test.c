@@ -89,19 +89,14 @@ static int model_order(void const *a, void const *b)
 	return model_run[x] != model_run[y] ? model_run[y] - model_run[x] : model_place[x] - model_place[y];
 }
 
-int main(void)
+static int got[4096];
+static int const first[] = { 5, 3, 9 }, second[] = { 9, 7 };
+
+/* the records in the order the last run used them, and no more than there is room for */
+static void order_and_room(void)
 {
-	static int got[4096];
-	int const first[] = { 5, 3, 9 }, second[] = { 9, 7 }, after[] = { 9, 7, 5, 3 }, two[] = { 9, 7 };
-	int const cut[] = { 9, 5, 3 }, more[] = { 11 }, mended[] = { 11, 9, 5, 3 };
-	int count, i, n, good;
-	FILE *f;
-	test_file = getenv("SHAPES_TEST_FILE");
-	if (!test_file || !*test_file || setenv("HALO2_PORT_SHAPES", test_file, 1))
-	{
-		printf("FAIL shapes no file named for the test\n");
-		return 1;
-	}
+	int const after[] = { 9, 7, 5, 3 }, two[] = { 9, 7 };
+	int count;
 	remove(test_file);
 	count = run(first, 3, got, 100);
 	test_check("no file yet: an empty list", count == 0);
@@ -111,7 +106,14 @@ int main(void)
 	test_check("the last run's first, a record used again once", same(got, count, after, 4));
 	count = run(NULL, 0, got, 2);
 	test_check("at most the room asked for, those used last", same(got, count, two, 2));
-	/* a file of its own again: the last entry cut off in its middle */
+}
+
+/* the last entry cut off in its middle, then a byte of the entry of 5 changed */
+static void damaged_entries(void)
+{
+	int const cut[] = { 9, 5, 3 }, more[] = { 11 }, mended[] = { 11, 9, 5, 3 }, left[] = { 11, 9, 3 };
+	int count, i, n, good;
+	FILE *f;
 	remove(test_file);
 	run(first, 3, got, 100);
 	run(second, 2, got, 100);
@@ -120,7 +122,6 @@ int main(void)
 	test_check("an entry cut off is left out and the file mended", good && same(got, count, cut, 3) && size_of() == TEST_HEAD + 4 * TEST_ENTRY);
 	count = run(NULL, 0, got, 100);
 	test_check("the run after a mended file adds to it", same(got, count, mended, 4));
-	/* a byte of the entry of 5 changed */
 	f = fopen(test_file, "r+b");
 	good = 0;
 	for (i = 0; f && i < 4; i++)
@@ -138,36 +139,41 @@ int main(void)
 	}
 	if (f)
 		fclose(f);
-	{
-		int const left[] = { 11, 9, 3 };
-		count = run(NULL, 0, got, 100);
-		test_check("a changed entry is left out and the file mended", good == 1 && same(got, count, left, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
-	}
-	/* two games that both found no file: a first line from each, the second one
-	   behind the first game's first record */
-	{
-		int const both[] = { 5, 3, 9 };
-		static unsigned char head[TEST_HEAD], entries[3 * TEST_ENTRY];
-		remove(test_file);
-		run(first, 3, got, 100);
-		f = fopen(test_file, "rb");
-		good = f && fread(head, sizeof(head), 1, f) == 1 && fread(entries, sizeof(entries), 1, f) == 1;
-		if (f)
-			fclose(f);
-		f = fopen(test_file, "wb");
-		good = good && f && fwrite(head, sizeof(head), 1, f) == 1 && fwrite(head, sizeof(head), 1, f) == 1 &&
-			fwrite(entries, TEST_ENTRY, 1, f) == 1 && fwrite(head, sizeof(head), 1, f) == 1 &&
-			fwrite(entries + TEST_ENTRY, TEST_ENTRY, 2, f) == 2;
-		if (f)
-			fclose(f);
-		count = run(NULL, 0, got, 100);
-		test_check("a file that games at once have begun two and three times is read whole and mended", good && same(got, count, both, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
-	}
-	/* a list of other records */
+	count = run(NULL, 0, got, 100);
+	test_check("a changed entry is left out and the file mended", good == 1 && same(got, count, left, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
+}
+
+/* two games that both found no file: a first line from each, the second one behind the first game's first record */
+static void two_games(void)
+{
+	int count, good;
+	FILE *f;
+	int const both[] = { 5, 3, 9 };
+	static unsigned char head[TEST_HEAD], entries[3 * TEST_ENTRY];
+	remove(test_file);
+	run(first, 3, got, 100);
+	f = fopen(test_file, "rb");
+	good = f && fread(head, sizeof(head), 1, f) == 1 && fread(entries, sizeof(entries), 1, f) == 1;
+	if (f)
+		fclose(f);
+	f = fopen(test_file, "wb");
+	good = good && f && fwrite(head, sizeof(head), 1, f) == 1 && fwrite(head, sizeof(head), 1, f) == 1 &&
+		fwrite(entries, TEST_ENTRY, 1, f) == 1 && fwrite(head, sizeof(head), 1, f) == 1 &&
+		fwrite(entries + TEST_ENTRY, TEST_ENTRY, 2, f) == 2;
+	if (f)
+		fclose(f);
+	count = run(NULL, 0, got, 100);
+	test_check("a file that games at once have begun two and three times is read whole and mended", good && same(got, count, both, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
+}
+
+/* a list of other records, and files that are something else */
+static void other_files(void)
+{
+	int count, n;
+	FILE *f;
 	count = port_shapes_open(TEST_BYTES + 4, 100);
 	port_shapes_close();
 	test_check("a file of another record size is begun again", count == 0 && size_of() == TEST_HEAD);
-	/* something else */
 	f = fopen(test_file, "wb");
 	if (f)
 	{
@@ -186,7 +192,12 @@ int main(void)
 	count = run(first, 3, got, 100);
 	test_check("a short file that is something else is left as it was", count == 0 && size_of() == 5);
 	remove(test_file);
-	/* a list whose first line never got whole */
+}
+
+/* a list whose first line never got whole */
+static void no_first_line(void)
+{
+	int count, i, good;
 	for (i = 0; i < 3; i++)
 	{
 		int const lengths[] = { 10, 25, 4096 };
@@ -199,12 +210,22 @@ int main(void)
 		test_check(i < 2 ? "and is begun again" : "and is begun again too", same(got, count, second, 2));
 	}
 	remove(test_file);
-	/* no list asked for */
+}
+
+/* no list asked for */
+static void not_wanted(void)
+{
+	int count;
 	setenv("HALO2_PORT_SHAPES", "0", 1);
 	count = run(first, 3, got, 100);
 	test_check("no list where none is wanted", count == 0 && size_of() == -1);
 	setenv("HALO2_PORT_SHAPES", test_file, 1);
-	/* random runs against the model */
+}
+
+/* random runs against the model */
+static void random_runs(void)
+{
+	int count, i, n, good;
 	good = 1;
 	for (n = 1; n <= 400; n++)
 	{
@@ -237,6 +258,23 @@ int main(void)
 	}
 	test_check("random runs read the list the model has, and the file stays small", good);
 	remove(test_file);
+}
+
+int main(void)
+{
+	test_file = getenv("SHAPES_TEST_FILE");
+	if (!test_file || !*test_file || setenv("HALO2_PORT_SHAPES", test_file, 1))
+	{
+		printf("FAIL shapes no file named for the test\n");
+		return 1;
+	}
+	order_and_room();
+	damaged_entries();
+	two_games();
+	other_files();
+	no_first_line();
+	not_wanted();
+	random_runs();
 	printf("random runs %lu, records read %lu\n", test_runs, test_records);
 	return test_done();
 }

@@ -574,7 +574,14 @@ static void check_client_fire(const char *directory)
 	int fire_size = port_link_test_read(fire_file, &host_fire, sizeof(host_fire));
 	bool fire_have = fire_size == (int)sizeof(host_fire) && host_fire.count >= 0 && host_fire.count <= FIRE_CYCLES;
 	check(fire_have, "the host's fire cycles arrive (host-fire)");
-	long host_hurt = 0, seen_hurt = 0;
+	long host_hurt = 0, seen_hurt = 0, own = own_player();
+	for (long k = 0; fire_have && k < host_fire.count && k < own_fire.count; k++)
+	{
+		const s_fire_cycle *here = &own_fire.cycles[k], *there = &host_fire.cycles[k];
+		if (there->shooter == own && here->shot && here->hurt && there->hurt)
+			printf("%scycle %ld: this copy's player hurt somebody %d ms after its first shot on the host, and here %d ms after it\n",
+				who, k, (int)(there->hurt - here->shot), (int)(here->hurt - here->shot));
+	}
 	for (long k = 0; fire_have && k < host_fire.count && k < own_fire.count; k++)
 		for (long i = 0; i < SAMPLED_PLAYERS; i++)
 		{

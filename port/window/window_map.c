@@ -7,10 +7,11 @@
        keyboard,my map,a:space,b:q,...
 
    The first form is a list of changes. A button it names has just the keys the
-   line gives it, a key it gives away is taken from the button that had it, and
-   all else stays. The second one, which begins with the word keyboard, is a
-   whole map in the form of the gamepads' lines (port/runtime/README.md, "Maps
-   for pads with another layout"): what it leaves out does nothing.
+   line gives it (none: no key), a key it gives away is taken from the button
+   that had it, and all else stays. The second one, which begins with the word
+   keyboard, is a whole map in the form of the gamepads' lines
+   (port/runtime/README.md, "Maps for pads with another layout"): what it
+   leaves out does nothing.
 
    The lines are read one after the other, each into the map as it is by then.
    A part of a line that cannot be read is left out, and a line of the log says
@@ -22,6 +23,7 @@
 #include <string.h>
 
 #include "window_parts.h"
+#include "../runtime/gamepad_maps.h" /* port_map_plain */
 
 /* the port's own map (README.md, "The controls") */
 static const char port_window_default_map[] =
@@ -247,6 +249,10 @@ static int port_window_is_for_keys(struct port_window_piece line)
 
 /* ---- the pairs of a line, button:key ---- */
 
+/* a pair's input where its key is the word none: the button is to have no key.
+   Only the pairs of a line hold it, never a map */
+#define PORT_WINDOW_NO_KEY 255
+
 static int port_window_element_named(struct port_window_piece name)
 {
 	int element;
@@ -290,7 +296,7 @@ static void port_window_no_key(char *why, size_t room)
 		if (port_window_inputs[i].kind != PORT_WINDOW_MOTION)
 			port_window_name_add(names, sizeof(names), port_window_inputs[i].name);
 	snprintf(why, room, "the part behind the colon is no key. The keys are a to z, 0 to 9, f1 to f12, %s, kp0 to kp9, "
-		"and key0 to key%d for any key by its number", names, PORT_WINDOW_KEYS - 1);
+		"key0 to key%d for any key by its number, and none for no key", names, PORT_WINDOW_KEYS - 1);
 }
 
 /* what a pair binds: 1, or 0 with WHY it cannot be used and what would be right */
@@ -315,6 +321,8 @@ static int port_window_pair(struct port_window_piece pair, unsigned own_key, str
 		snprintf(why, room, "it has two colons. A comma goes between two pairs, as in a:space, b:q");
 	else if (element < 0)
 		port_window_no_button(why, room, button, key);
+	else if (port_window_named(key.at, key.length, "none"))
+		binding->input.kind = PORT_WINDOW_NO_KEY;
 	else if (!port_window_input_named(key.at, key.length, &binding->input))
 		port_window_no_key(why, room);
 	else if (by_mouse && binding->input.kind != PORT_WINDOW_MOTION)
@@ -399,7 +407,8 @@ static int port_window_is_bare(const struct port_window_map *map, int element)
 }
 
 /* a line's changes made: the buttons they name lose the keys they had, and
-   every button loses the keys they give away */
+   every button loses the keys they give away. A whole map is a change to an
+   empty one */
 static void port_window_map_change(struct port_window_map *map, const struct port_window_map *changes)
 {
 	const struct port_window_map before = *map;
@@ -410,12 +419,11 @@ static void port_window_map_change(struct port_window_map *map, const struct por
 		if (!port_window_drives(changes, before.bindings[i].element) && !port_window_gives(changes, &before.bindings[i]))
 			map->bindings[map->count++] = before.bindings[i];
 	for (i = 0; i < changes->count; i++)
-		port_window_map_add(map, &changes->bindings[i]);
-	if (changes->count && !strstr(map->name, ", changed"))
-		snprintf(map->name, sizeof(map->name), "%.50s, changed", before.name);
+		if (changes->bindings[i].input.kind != PORT_WINDOW_NO_KEY)
+			port_window_map_add(map, &changes->bindings[i]);
 	/* a player who gives a key away may not think of what it did before */
 	for (i = 0; i < PORT_WINDOW_ELEMENTS; i++)
-		if (port_window_is_bare(map, i) && !port_window_is_bare(&before, i))
+		if (port_window_is_bare(map, i) && !port_window_is_bare(&before, i) && !port_window_drives(changes, i))
 			port_window_name_add(bare, sizeof(bare), port_window_elements[i].plain);
 	if (bare[0])
 	{
@@ -427,65 +435,72 @@ static void port_window_map_change(struct port_window_map *map, const struct por
 /* one line read into the map; 0 when it is none for the keyboard of this system */
 static int port_window_map_line(struct port_window_map *map, const char *text, size_t length, unsigned own_key)
 {
-	/* some editors put a mark at the start of a file (UTF-8's) */
-	const size_t mark = length >= 3 && memcmp(text, "\xef\xbb\xbf", 3) == 0 ? 3 : 0;
-	struct port_window_piece line = port_window_trimmed(text + mark, length - mark), first, name;
-	struct port_window_map read;
+	struct port_window_piece line = port_window_trimmed(text, length), first, name;
+	struct port_window_map changes = {.count = 0};
+	int whole;
 	if (!port_window_is_for_keys(line))
 		return 0;
 	first = port_window_trimmed(line.at, port_window_until(line, ','));
-	read.count = 0;
-	if (port_window_named(first.at, first.length, "keyboard"))
+	whole = port_window_named(first.at, first.length, "keyboard");
+	if (whole)
 	{
-		read.name[0] = 0;
+		map->count = 0;
+		map->name[0] = 0;
 		port_window_field(&line, &first);
+		/* (with room for the words that a change puts behind it) */
 		if (port_window_field(&line, &name))
-			snprintf(read.name, sizeof(read.name), "%.*s", name.length < 60 ? (int)name.length : 60, name.at);
-		port_window_map_pairs(&read, line, own_key);
-		*map = read;
+			snprintf(map->name, sizeof(map->name), "%.*s", name.length < 50 ? (int)name.length : 50, name.at);
 	}
-	else
-	{
-		port_window_map_pairs(&read, line, own_key);
-		port_window_map_change(map, &read);
-	}
+	port_window_map_pairs(&changes, line, own_key);
+	port_window_map_change(map, &changes);
+	if (!whole && changes.count && !strstr(map->name, ", changed"))
+		snprintf(map->name + strlen(map->name), sizeof(map->name) - strlen(map->name), ", changed");
 	return 1;
+}
+
+/* the lines of a text read into the map; 0 when none is for the keyboard of this system */
+static int port_window_map_lines(struct port_window_map *map, const char *text, size_t length, unsigned own_key)
+{
+	struct port_window_piece rest = {text, length};
+	int found = 0;
+	while (rest.length)
+	{
+		const size_t line = port_window_until(rest, '\n');
+		found |= port_window_map_line(map, rest.at, line, own_key);
+		rest.at += line + (line < rest.length);
+		rest.length -= line + (line < rest.length);
+	}
+	return found;
+}
+
+/* a file's text, in whatever letters an editor saved it, as plain ones; the
+   caller frees it. NULL when it cannot be read */
+static char *port_window_file_text(const char *path, size_t *length)
+{
+	FILE *file = fopen(path, "rb");
+	char *text = NULL;
+	long size;
+	if (!file)
+		return NULL;
+	if (fseek(file, 0, SEEK_END) == 0 && (size = ftell(file)) >= 0 && fseek(file, 0, SEEK_SET) == 0 &&
+		(text = malloc((size_t)size + 1)) != NULL)
+		*length = port_map_plain(text, fread(text, 1, (size_t)size, file));
+	fclose(file);
+	return text;
 }
 
 /* the lines of HALO2_PORT_WINDOW_MAP_FILE */
 static void port_window_map_file(struct port_window_map *map, const char *path, unsigned own_key)
 {
-	static char line[4096];
-	FILE *file = fopen(path, "r");
-	char note[260];
-	int found = 0;
-	if (file)
+	size_t length = 0;
+	char *text = port_window_file_text(path, &length), note[260];
+	if (!text || !port_window_map_lines(map, text, length, own_key))
 	{
-		while (fgets(line, sizeof(line), file))
-			found |= port_window_map_line(map, line, strlen(line), own_key);
-		fclose(file);
+		snprintf(note, sizeof(note), text ? "map: the file %.100s has no line for the keyboard on this system" :
+			"map: the file %.100s cannot be read, so its keys do not count. See whether it is there under that name", path);
+		port_window_note(note);
 	}
-	if (found)
-		return;
-	snprintf(note, sizeof(note), file ? "map: the file %.100s has no line for the keyboard on this system" :
-		"map: the file %.100s cannot be read, so its keys do not count. See whether it is there under that name", path);
-	port_window_note(note);
-}
-
-/* the lines of HALO2_PORT_WINDOW_MAP: one in the settings file; a variable of
-   the environment can hold more */
-static void port_window_map_setting(struct port_window_map *map, const char *lines, unsigned own_key)
-{
-	int found = 0;
-	while (*lines)
-	{
-		const char *end = strchr(lines, '\n');
-		const size_t length = end ? (size_t)(end - lines) : strlen(lines);
-		found |= port_window_map_line(map, lines, length, own_key);
-		lines += length + (end != NULL);
-	}
-	if (!found)
-		port_window_note("map: HALO2_PORT_WINDOW_MAP has no line for the keyboard on this system");
+	free(text);
 }
 
 void port_window_map_read(struct port_window_map *map, unsigned own_key)
@@ -497,6 +512,7 @@ void port_window_map_read(struct port_window_map *map, unsigned own_key)
 	port_window_map_line(map, port_window_default_map, sizeof(port_window_default_map) - 1, PORT_WINDOW_KEYS);
 	if (path)
 		port_window_map_file(map, path, own_key);
-	if (lines)
-		port_window_map_setting(map, lines, own_key);
+	/* (one line in the settings file; a variable of the environment can hold more) */
+	if (lines && !port_window_map_lines(map, lines, strlen(lines), own_key))
+		port_window_note("map: HALO2_PORT_WINDOW_MAP has no line for the keyboard on this system");
 }

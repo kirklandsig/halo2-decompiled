@@ -15,6 +15,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "../runtime/host_settings.h"
 #include "online_host.h"
 #include "voice_codec.h"
 #include "voice_sound.h"
@@ -38,11 +39,11 @@ static int (*server_write)(struct pa_simple *, const void *, size_t, int *);
 
 static int server_library(void)
 {
-	const char *name = getenv("PORT_ONLINE_HEADSET_LIBRARY");
+	const char *name = port_setting("PORT_ONLINE_HEADSET_LIBRARY");
 	void *found[4];
 	if (port_voice_library)
 		return 1;
-	port_voice_library = dlopen(name && *name ? name : "libpulse-simple.so.0", RTLD_NOW | RTLD_LOCAL);
+	port_voice_library = dlopen(name ? name : "libpulse-simple.so.0", RTLD_NOW | RTLD_LOCAL);
 	if (!port_voice_library)
 		return 0;
 	found[0] = dlsym(port_voice_library, "pa_simple_new");

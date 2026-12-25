@@ -7,9 +7,11 @@
 #ifdef PORT_ONLINE_NATIVE
 
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "../runtime/host_settings.h"
 #include "online_bytes.h"
 #include "online_host.h"
 #include "online_host_system.h"
@@ -38,10 +40,27 @@ static struct port_voice_heard port_voice_ears[PORT_VOICE_TALKERS];
 static int port_voice_ears_used[PORT_VOICE_TALKERS];
 static unsigned int port_voice_ears_time[PORT_VOICE_TALKERS]; /* when the last number came */
 
+/* The game takes a headset for a whole one and gives it the talk that the
+   speakers have without it. So one that lacks an end is told of, once, for
+   the player who looks in the log for why nobody is heard */
+static void port_voice_tell_missing(void)
+{
+	static int told;
+	if (told)
+		return;
+	told = 1;
+	if (!port_setting("PORT_ONLINE_HEADSET_MICROPHONE"))
+		fputs("voice: the headset has no microphone, so nobody hears its player. Set PORT_ONLINE_HEADSET_MICROPHONE to host, "
+			"for the PC's own\n", stderr);
+	if (!port_setting("PORT_ONLINE_HEADSET_EARPIECE"))
+		fputs("voice: the headset has no earpiece, so its player hears nobody in the lobby and by radio. Set "
+			"PORT_ONLINE_HEADSET_EARPIECE to host, for the PC's own sound\n", stderr);
+}
+
 void port_voice_read_settings(void)
 {
-	const char *list = getenv("PORT_ONLINE_HEADSET");
-	const char *talk = getenv("PORT_ONLINE_HEADSET_TALK");
+	const char *list = port_setting("PORT_ONLINE_HEADSET");
+	const char *talk = port_setting("PORT_ONLINE_HEADSET_TALK");
 	memset(port_voice_ports, 0, sizeof(port_voice_ports));
 	while (list && *list)
 	{
@@ -64,6 +83,8 @@ void port_voice_read_settings(void)
 		port_voice_sound_port = 0;
 		port_voice_ports[0] = 1;
 	}
+	if (port_voice_sound_port < PORT_VOICE_PORTS && !port_voice_talk_always)
+		port_voice_tell_missing();
 }
 
 /* the check word of a scripted frame: a mix of its port and number */

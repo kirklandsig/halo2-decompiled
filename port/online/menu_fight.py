@@ -718,74 +718,91 @@ class Fighter:
             out = [p for p in out if p.index in firing]
         return sorted(out, key=lambda p: distance(p.at, mine.at))
 
-    def step(self, t):
-        """One look, and one line of the pad file when the game has read
-        the pad since the last."""
-        if not self.open():
-            return
+    def new_read(self):
+        """Whether the game has read the pad since the last look; takes the
+        game's tick, and how fast both go."""
         m = self.memory
         reads = m.word(m.symbols["menu_pad_reads"])
         if reads == self.reads:
-            return
+            return False
         clock = m.pointer("g_game_time_globals")
         tick = struct.unpack("<i", m.bytes(clock + 8, 4) or b"\0\0\0\0")[0] if clock else 0
         if self.reads is not None and reads > self.reads and tick >= self.tick:
             self.ticks_a_read += 0.2 * ((tick - self.tick) / float(reads - self.reads) - self.ticks_a_read)
             self.reads_a_line += 0.2 * (min(3, reads - self.reads) - self.reads_a_line)
         self.reads, self.tick = reads, tick
-        scores = dict(self.scores)
-        if not self.look_round():
-            return
+        return True
+
+    def round_goes_on(self, t, scores):
+        """Whether the round is played now. Keeps the game's record, and notes
+        its end and each score that is not as in SCORES, the last look's."""
+        m = self.memory
         game = self.games[-1] if self.games else None
         engine = m.pointer("g_multiplayer_match_state")
         state, = (m.get(engine + ROUND_STATE, "<h") if engine else None) or (None,)
         finish, = (m.get(engine + FINISH_STATE, "<i") if engine else None) or (None,)
         if game is not None and game["ended"] is not None:
-            return                          # the round is over: the copy is on its way out of the map
+            return False                    # the copy is on its way out of the map
         if game is not None:
             game.update(limits=self.limits, deaths=self.deaths, shots=self.shots, strikes=self.strikes,
                         stuck=self.stuck, lines=self.lines)
         if self.scores != scores and (any(self.scores.values()) or scores):
-            self.note(t, tick, "the scores (player: score): %s" % self.score_text())
+            self.note(t, self.tick, "the scores (player: score): %s" % self.score_text())
         if state != ROUND_PLAYED or finish == FINISHED:
             if game is not None and game.get("seen"):
-                self.round_over(t, tick)
-            return
+                self.round_over(t, self.tick)
+            return False
         if game is not None:
             game["seen"] = True
+        return True
+
+    def lives(self):
+        """Whether this copy's player lives; counts its deaths."""
         mine = self.players.get(self.me)
         alive = mine is not None and mine.at is not None and mine.body > 0.0
         if self.alive and not alive:
             self.deaths += 1
         if alive and not self.alive:
-            self.quiet = tick
+            self.quiet = self.tick
         self.alive = alive
         if not alive:
             self.way, self.track = None, []
+        return alive
+
+    def wants_rounds(self, foes):
+        """Whether the player walks to where its last enemy fell, for the rounds
+        there: it has few, and no other is about to strike."""
+        mine = self.players[self.me]
+        if self.target is not None and not any(p.unit == self.target[0] for p in foes):
+            self.fell, self.target = (self.target[1], self.tick), None
+        if self.fell is not None and (distance(self.fell[0], mine.at) < 0.4 or self.tick - self.fell[1] > 300 or
+                                      self.rounds > FEW_ROUNDS):
+            self.fell = None
+        return self.fell is not None and not (
+            foes and self.sees(foes[0]) and distance(foes[0].at, mine.at) <= MELEE * 3)
+
+    def step(self, t):
+        """One look, and one line of the pad file when the game has read
+        the pad since the last."""
+        if not self.open() or not self.new_read():
+            return
+        scores = dict(self.scores)
+        if not self.look_round() or not self.round_goes_on(t, scores) or not self.lives():
             return
         if self.ways is None:
             self.ways = self.map_ways(t)
             if self.ways is None:
                 return
         foes = self.enemies()
-        if self.target is not None and not any(p.unit == self.target[0] for p in foes):
-            self.fell, self.target = (self.target[1], tick), None
-        if self.fell is not None and (distance(self.fell[0], mine.at) < 0.4 or tick - self.fell[1] > 300 or
-                                      self.rounds > FEW_ROUNDS):
-            self.fell = None
-        if self.fell is not None and not (foes and self.sees(foes[0]) and distance(foes[0].at, mine.at) <= MELEE * 3):
+        if self.wants_rounds(foes):
             self.go(self.fell[0])
             return
         if not foes:
             self.stand("no living enemy")
             return
-        foe = foes[0]
-        for other in foes:
-            if self.sees(other):
-                foe = other
-                break
-        if self.sees(foe) and distance(foe.at, mine.at) <= RANGE:
-            self.quiet = tick
+        foe = next((p for p in foes if self.sees(p)), foes[0])
+        if self.sees(foe) and distance(foe.at, self.players[self.me].at) <= RANGE:
+            self.quiet = self.tick
             self.fight(foe)
         elif self.waits(foe):
             self.fight(foe, stay=True)
@@ -844,62 +861,77 @@ class Fighter:
             left = self.walk(math.atan2(foe.at[1] - mine.at[1], foe.at[0] - mine.at[0]))
         self.steer(3, buttons, left, self.look(yaw, pitch))
 
-    def go(self, there, foe=None):
-        """Along the way to THERE, made again as it moves; the view on FOE
-        when there is one in sight."""
-        mine, ways = self.players[self.me], self.ways
-        self.why = "go"
+    def find_way(self, there):
+        """The way to THERE, made again as it moves; False when there is none."""
+        mine, ways, old = self.players[self.me], self.ways, self.way
         goal = ways.place(there)
-        start = ways.place(mine.at)
-        old = self.way
-        if old is None or self.tick - self.way_made > 45 or goal is None or \
-                flat(ways.point(old[-1][0]), there) > 2.5:
-            way = ways.way(start, goal)
-            self.way_made = self.tick
-            if way is None:
-                self.way = None
-                self.why = "no way"
-                yaw = math.atan2(there[1] - mine.at[1], there[0] - mine.at[0]) + 0.7 * self.side
-                if self.tick >= self.side_until:
-                    self.side, self.side_until = -self.side, self.tick + 60
-                self.steer(4, (), self.walk(yaw), self.look(yaw, 0.0))
-                return
-            self.way, self.way_at = way, 0
-        way = self.way
-        # where on the way it is now, and the farthest place ahead it can go straight to
-        best = None
+        if old is not None and self.tick - self.way_made <= 45 and goal is not None and \
+                flat(ways.point(old[-1][0]), there) <= 2.5:
+            return True
+        self.way, self.way_at = ways.way(ways.place(mine.at), goal), 0
+        self.way_made = self.tick
+        return self.way is not None
+
+    def seek(self, there):
+        """With no way to THERE: towards it all the same, now on one side and
+        now on the other."""
+        mine = self.players[self.me]
+        self.why = "no way"
+        yaw = math.atan2(there[1] - mine.at[1], there[0] - mine.at[0]) + 0.7 * self.side
+        if self.tick >= self.side_until:
+            self.side, self.side_until = -self.side, self.tick + 60
+        self.steer(4, (), self.walk(yaw), self.look(yaw, 0.0))
+
+    def next_place(self):
+        """The farthest point of the way that the player can go straight to, and
+        whether it has to jump there. The way is given up when the player has
+        come off it."""
+        mine, ways, way = self.players[self.me], self.ways, self.way
+        off = None
         for i in range(self.way_at, min(len(way), self.way_at + 25)):
             p = ways.point(way[i][0])
             d = flat(p, mine.at) + 0.7 * abs(p[2] - mine.at[2])
-            if best is None or d <= best[0]:
-                best = (d, i)
-        self.way_at = best[1]
-        if best[0] > 1.6:
+            if off is None or d <= off:
+                off, here = d, i
+        self.way_at = here
+        if off > 1.6:
             self.way = None
-        ahead = min(self.way_at + 1, len(way) - 1)
-        jump = False
-        for i in range(self.way_at + 1, min(len(way), self.way_at + 14)):
+        ahead, jump = min(here + 1, len(way) - 1), False
+        for i in range(here + 1, min(len(way), here + 14)):
             if way[i][1] != "walk":
-                if i <= self.way_at + 2:
+                if i <= here + 2:
                     ahead, jump = i, way[i][1] == "jump"
                 break
-            if i <= self.way_at + 2 or ways.straight(way[self.way_at][0], way[i][0]):
+            if i <= here + 2 or ways.straight(way[here][0], way[i][0]):
                 ahead = i
-        to = ways.point(way[ahead][0])
-        yaw = math.atan2(to[1] - mine.at[1], to[0] - mine.at[0])
-        # held in place? then a jump, and the places ahead cost more
+        return ways.point(way[ahead][0]), jump
+
+    def get_free(self, yaw):
+        """A player held in place on its walk towards YAW jumps, and the places
+        ahead cost more from then on."""
+        mine = self.players[self.me]
         self.track = [(k, p) for k, p in self.track if self.tick - k <= 30] + [(self.tick, mine.at)]
-        if self.tick - self.track[0][0] >= 20 and distance(self.track[0][1], mine.at) < 0.25:
-            self.stuck += 1
-            ahead_of = (mine.at[0] + 0.35 * math.cos(yaw), mine.at[1] + 0.35 * math.sin(yaw), mine.at[2] + 0.1)
-            ways.blocked(ahead_of)
-            self.jump_until = self.tick + 8
-            self.side_until = self.tick + 15
-            self.side = -self.side
-            self.track, self.way = [], None
-        buttons = []
-        if jump or self.tick < self.jump_until:
-            buttons.append("a-button")
+        if self.tick - self.track[0][0] < 20 or distance(self.track[0][1], mine.at) >= 0.25:
+            return
+        self.stuck += 1
+        self.ways.blocked((mine.at[0] + 0.35 * math.cos(yaw), mine.at[1] + 0.35 * math.sin(yaw), mine.at[2] + 0.1))
+        self.jump_until = self.tick + 8
+        self.side_until = self.tick + 15
+        self.side = -self.side
+        self.track, self.way = [], None
+
+    def go(self, there, foe=None):
+        """Along the way to THERE; the view on FOE when there is one in
+        sight."""
+        self.why = "go"
+        if not self.find_way(there):
+            self.seek(there)
+            return
+        mine = self.players[self.me]
+        to, jump = self.next_place()
+        yaw = math.atan2(to[1] - mine.at[1], to[0] - mine.at[0])
+        self.get_free(yaw)
+        buttons = ["a-button"] if jump or self.tick < self.jump_until else []
         push = yaw + (0.9 * self.side if self.tick < self.side_until and self.stuck % 3 == 2 else 0.0)
         # the view: along the way, or on the enemy when it is in sight
         view, tilt = yaw, 0.0

@@ -35,12 +35,12 @@
    the last that fits counts. A pad that the port reads by its own reports
    comes here only with a line in the port's two settings.
 
-   One map is the port's own: other makers' pads for the PlayStation 4 have
-   the numbers of the DualShock 4. They are known by thirteen or fourteen
-   buttons, six axes, a direction pad, and how they rest
-   (port_joy_like_playstation); every pad of that kind in SDL's own list has
-   that order. Any other pad with no map is left alone, since a guess would
-   put the buttons in the wrong places. */
+   A pad with no line can have a map of the port's own (port_joy_own_map):
+   some by their model (gamepad_windows_known.h), others by their form. With
+   thirteen or fourteen buttons, a direction pad and two sticks it is most
+   likely made like a PlayStation pad, as on Linux (gamepad_evdev_maps.c).
+   Any other is left alone, since a guess would put the buttons in the wrong
+   places. */
 
 #ifdef _WIN32
 
@@ -49,6 +49,7 @@
 #include "runtime.h"
 #include "gamepad_maps.h"
 #include "gamepad_windows.h"
+#include "gamepad_windows_known.h"
 #include "host_settings.h"
 
 /* ---- the joystick calls, as they are documented ---- */
@@ -211,11 +212,9 @@ static int port_joy_kept_elsewhere(unsigned long model)
 	return 1;
 }
 
-/* other makers' pads for the PlayStation 4: the right stick on Z and the turn
-   about it, the triggers on the turns about X and Y */
-#define PORT_JOY_PLAYSTATION "dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,back:b8,start:b9,leftstick:b10,rightstick:b11," \
-	"leftshoulder:b4,rightshoulder:b5,leftx:a0,lefty:a1,a:b1,b:b2,x:b0,y:b3,rightx:a2,righty:a5,lefttrigger:a3,righttrigger:a4"
-static int port_joy_like_playstation(unsigned long model);
+static const char *port_joy_own_map(unsigned long model);
+/* the two of the port's own that are for a pad's form and not for its model */
+static const char port_joy_form_of_4[] = PORT_JOY_PLAYSTATION_4, port_joy_form_of_3[] = PORT_JOY_PLAYSTATION_3;
 
 /* the texts of the two files that settings name, read once. The player is told
    then what is wrong in the lines that are the port's own */
@@ -246,11 +245,8 @@ static const char *port_joy_find(unsigned long model, size_t *length, int *chose
 		fields = port_joy_text_map(port_setting("SDL_GAMECONTROLLERCONFIG"), model, length);
 	if (!fields)
 		fields = port_joy_text_map(port_joy_other_file, model, length);
-	if (!fields && port_joy_like_playstation(model))
-	{
-		fields = PORT_JOY_PLAYSTATION;
+	if (!fields && (fields = port_joy_own_map(model)) != NULL)
 		*length = strlen(fields);
-	}
 	return fields;
 }
 
@@ -311,6 +307,14 @@ int port_joypad_chosen(unsigned long model)
 	int chosen;
 	port_joy_map(model, &length, &chosen);
 	return chosen;
+}
+
+int port_joypad_guessed(unsigned long model)
+{
+	size_t length;
+	int chosen;
+	const char *fields = port_joy_map(model, &length, &chosen);
+	return fields == port_joy_form_of_4 || fields == port_joy_form_of_3;
 }
 
 /* a number from the text, up to 99; its end, or NULL with none */
@@ -390,10 +394,37 @@ static void port_joy_axes(struct port_joypad *pad, const struct port_joy_caps *c
 	}
 }
 
-/* whether a pad has the buttons, axes and direction pad of the DualShock 4 */
-static int port_joy_playstation_form(const struct port_joypad *pad, const struct port_joy_caps *caps)
+/* a pad's state now: 0, or another number when it is gone */
+static unsigned int port_joy_look(unsigned id, struct port_joy_state *now)
 {
-	return pad->axes == PORT_JOYPAD_AXES && (caps->buttons == 13 || caps->buttons == 14) && (caps->has & PORT_JOY_HAS_DIRECTION);
+	memset(now, 0, sizeof(*now));
+	now->size = sizeof(*now);
+	now->asked = PORT_JOY_ALL;
+	now->direction = PORT_JOY_NO_DIRECTION;
+	return port_joy_state_of(id, now);
+}
+
+/* whether a pad has the buttons and the direction pad of a PlayStation pad */
+static int port_joy_playstation_form(const struct port_joy_caps *caps)
+{
+	return (caps->buttons == 13 || caps->buttons == 14) && (caps->has & PORT_JOY_HAS_DIRECTION);
+}
+
+/* whether a pad has the two sticks alone, X and Y, and Z and the turn about
+   it, and both rest in the middle (a throttle or a pedal does not) */
+static int port_joy_two_sticks(const struct port_joypad *pad)
+{
+	struct port_joy_state now;
+	int i;
+	if (pad->axes != 4 || pad->axis[2] != 2 || pad->axis[3] != 3 || port_joy_look(pad->id, &now) != 0)
+		return 0;
+	for (i = 0; i < 4; i++)
+	{
+		const unsigned long quarter = (pad->most[i] - pad->least[i]) / 4, raw = now.axis[pad->axis[i]] - pad->least[i];
+		if (raw <= quarter || raw >= 3 * quarter)
+			return 0;
+	}
+	return 1;
 }
 
 /* A PlayStation pad has its right stick's up and down on one of the calls' last
@@ -405,10 +436,7 @@ static int port_joy_look_at_rest(struct port_joypad *pad)
 	struct { int order; unsigned char axis; unsigned long least, most; } last[3], one;
 	struct port_joy_state now;
 	int i, k, middle = 0, low = 0;
-	memset(&now, 0, sizeof(now));
-	now.size = sizeof(now);
-	now.asked = PORT_JOY_ALL;
-	if (port_joy_state_of(pad->id, &now) != 0)
+	if (port_joy_look(pad->id, &now) != 0)
 		return 0;
 	for (i = 0; i < 3; i++)
 	{
@@ -445,25 +473,35 @@ static int port_joy_look_at_rest(struct port_joypad *pad)
 	return 1;
 }
 
-/* whether a pad of the model is there that has the DualShock 4's form and
-   rests as one does (a wheel with as many buttons and axes does not) */
-static int port_joy_like_playstation(unsigned long model)
+/* the port's own map for a model that no line is for, or NULL: by the model,
+   or by the form of such a pad that is there and at rest (a wheel may have as
+   many buttons and axes, and rests otherwise) */
+static const char *port_joy_own_map(unsigned long model)
 {
+	const unsigned long *known;
 	unsigned id;
+	size_t i;
+	for (i = 0; i < sizeof(port_joy_known) / sizeof(port_joy_known[0]); i++)
+		for (known = port_joy_known[i].models; *known; known++)
+			if (*known == model)
+				return port_joy_known[i].fields;
 	for (id = 0; port_joy_calls(NULL) && id < PORT_JOYPAD_IDS; id++)
 	{
 		struct port_joy_caps caps;
 		struct port_joypad pad;
 		memset(&caps, 0, sizeof(caps));
-		if (port_joy_caps_of(id, &caps, sizeof(caps)) != 0 || ((unsigned long)caps.maker << 16 | caps.model) != model)
+		if (port_joy_caps_of(id, &caps, sizeof(caps)) != 0 || ((unsigned long)caps.maker << 16 | caps.model) != model ||
+			!port_joy_playstation_form(&caps))
 			continue;
 		memset(&pad, 0, sizeof(pad));
 		pad.id = id;
 		port_joy_axes(&pad, &caps);
-		if (port_joy_playstation_form(&pad, &caps) && port_joy_look_at_rest(&pad))
-			return 1;
+		if (pad.axes == PORT_JOYPAD_AXES && port_joy_look_at_rest(&pad))
+			return port_joy_form_of_4;
+		if (port_joy_two_sticks(&pad))
+			return port_joy_form_of_3;
 	}
-	return 0;
+	return NULL;
 }
 
 int port_joypad_open(void *library, unsigned id, const unsigned long *models, int count, struct port_joypad *pad,
@@ -484,7 +522,7 @@ int port_joypad_open(void *library, unsigned id, const unsigned long *models, in
 	if (i == count || (fields = port_joy_map(pad->model, &length, &chosen)) == NULL)
 		return 0;
 	port_joy_axes(pad, &caps);
-	if (pad->axes == PORT_JOYPAD_AXES && (caps.maker == 0x054c || port_joy_playstation_form(pad, &caps)))
+	if (pad->axes == PORT_JOYPAD_AXES && (caps.maker == 0x054c || port_joy_playstation_form(&caps)))
 		port_joy_look_at_rest(pad);
 	for (end = fields + length; fields < end; fields++)
 	{
@@ -518,12 +556,8 @@ int port_joypad_read(const struct port_joypad *pad, struct port_winpad_state *st
 	struct port_joy_state now;
 	short *const sticks[] = {&state->left_x, &state->left_y, &state->right_x, &state->right_y};
 	int i;
-	memset(&now, 0, sizeof(now));
-	now.size = sizeof(now);
-	now.asked = PORT_JOY_ALL;
-	now.direction = PORT_JOY_NO_DIRECTION;
 	memset(state, 0, sizeof(*state));
-	if (port_joy_state_of(pad->id, &now) != 0)
+	if (port_joy_look(pad->id, &now) != 0)
 		return -1;
 	for (i = 0; i < pad->binds; i++)
 	{

@@ -448,7 +448,7 @@ def a_path_plays_on_the_windows_program():
             for name in (MANAGER, INPUT):
                 at = symbol_address(game, name) - WINDOWS_GAME_AT + winplay_image.IMAGE_BASE
                 f.write(" 0003:00000000       ?%s@@3PADA  %08x     x.obj\n" % (name, at))
-        args = argparse.Namespace(port_opt=winplay_image.DEFAULT_PORT_OPT, stand_in=[], define=[], link_arg=[])
+        args = argparse.Namespace(port_opt=winplay_image.DEFAULT_PORT_OPT, define=[], link_arg=[])
         with open(note, "w") as f:
             json.dump(winplay_image.build_settings(args), f)
         path, mout, tools = os.path.join(d, "still.txt"), os.path.join(d, "menus"), os.path.join(d, "bin")

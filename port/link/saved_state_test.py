@@ -74,64 +74,84 @@ def state(words, pool=(4, 0x20), records=0x2000):
     return bytes(data)
 
 
-def main():
-    fails = []
+fails = []
 
-    def check(name, good, *seen):
-        print("%s %s%s" % ("ok  " if good else "FAIL", name, "" if good else ": %s" % (seen,)))
-        fails.extend([] if good else [name])
 
-    with tempfile.TemporaryDirectory(prefix="saved-state-") as folder:
-        folder = Path(folder)
-        linux, windows = folder / "image-run.elf", windows_program(folder)
-        linux.write_bytes(linux_program())
+def check(name, good, *seen):
+    print("%s %s%s" % ("ok  " if good else "FAIL", name, "" if good else ": %s" % (seen,)))
+    fails.extend([] if good else [name])
 
-        def ask(data, program=linux):
-            (folder / saved_state.FILE).write_bytes(data)
-            said = io.StringIO()
-            with contextlib.redirect_stdout(said):
-                status = saved_state.main([str(folder / saved_state.FILE), str(program)])
-            return status, said.getvalue()
 
-        known = {0x500: FIRST + 0x10}
-        for system, program in (("Linux", linux), ("Windows", windows)):
-            got = ask(state(known), program)
-            check("%s: only known addresses" % system, got[0] == 0 and "2 addresses of the program, 2 names (0 words" in got[1] and
-                  "set again  %s, in no table" % AGAIN in got[1] and
-                  "set again  c_game_state_allocator's table of functions, in no table" in got[1], got)
-            got = ask(state({**known, 0x2008: FIRST + 0x40, 0x2028: FIRST + 0x40, 0x600: FIRST + 0x200}), program)
-            check("%s: two that nobody knows, with their place" % system, got[0] == 1 and
-                  "NEW        %s, made up things +0x8, in 2 records" % ONLY_HERE in got[1] and
-                  "NEW        c_made_up::made_up_part, in no table" in got[1] and
-                  "NOT KNOWN: c_made_up::made_up_part, %s." % ONLY_HERE in got[1], got)
-        got = ask(state({0x500: FIRST + 0x104, 0x504: FIRST - 4, 0x508: FIRST + 0x1000, 0x50c: FIRST + 0x300}))
-        check("a number that only looks like an address, two outside, and a compiler's constant", got[0] == 0 and
-              "1 names (2 words" in got[1], got)
-        far = {k: v + 0xf50000 for k, v in dict(known, **{str(saved_state.FIRST): FIRST + 0x80}).items() if k}
-        far = {int(k): v for k, v in far.items()}
-        got = ask(state(far), windows)
-        check("Windows: the program at another place", got[0] == 0 and "2 addresses of the program, 2 names (0 words" in got[1], got)
-        for what, by, program in (("Linux: another program's save", 0xf50000, linux), ("Windows: another program's save", 0x40, windows)):
-            got = ask(state({saved_state.FIRST: FIRST + 0x80 + by}), program)
-            check(what, got[0] == 2 and "another program wrote this save" in got[1], got)
-        got = ask(state({0x1030: FIRST + 0x40}))
-        check("an address in a table's head", got[0] == 1 and "made up things, its head +0x30" in got[1], got)
-        for what, more in (("of no size", {"pool": (4, 0)}), ("too long", {"pool": (0x7fffffff, 0x7fffffff)}),
-                           ("elsewhere", {"records": -0x100000})):
-            got = ask(state({0x2008: FIRST + 0x40}, **more))
-            check("a table %s" % what, got[0] == 1 and "%s, in no table" % ONLY_HERE in got[1], got)
-        got = ask(bytes(saved_state.STATE + 20))
-        check("a profile with no campaign", got[0] == 2 and "has no campaign in it" in got[1], got)
-        got = ask(state(known)[:-4096])
-        check("a save cut short", got[0] == 2, got)
-        got = ask(state(known), folder / "nowhere")
-        check("no program", got[0] == 2 and "cannot be read" in got[1], got)
-        got = ask(state(known), folder / saved_state.FILE)
-        check("a program that is none", got[0] == 2 and "is no 32-bit program" in got[1], got)
-        (folder / "game.map").unlink()
-        got = ask(state(known), windows)
-        check("a Windows program without its names", got[0] == 2 and "game.map" in got[1], got)
+KNOWN = {0x500: FIRST + 0x10}       # the save's words whose addresses the list has
 
+
+class Saves:
+    """A folder with two made-up programs, one for each system; ask has saved_state.py read a save with one of them."""
+
+    def __init__(self, folder):
+        self.folder, self.linux, self.windows = folder, folder / "image-run.elf", windows_program(folder)
+        self.linux.write_bytes(linux_program())
+
+    def ask(self, data, program=None):
+        """(the status, what it said)"""
+        (self.folder / saved_state.FILE).write_bytes(data)
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            status = saved_state.main([str(self.folder / saved_state.FILE), str(program or self.linux)])
+        return status, said.getvalue()
+
+
+def check_addresses(saves):
+    """The program's addresses in a save are found and held to the list, and numbers that only look like one are not."""
+    for system, program in (("Linux", saves.linux), ("Windows", saves.windows)):
+        got = saves.ask(state(KNOWN), program)
+        check("%s: only known addresses" % system, got[0] == 0 and "2 addresses of the program, 2 names (0 words" in got[1] and
+              "set again  %s, in no table" % AGAIN in got[1] and
+              "set again  c_game_state_allocator's table of functions, in no table" in got[1], got)
+        got = saves.ask(state({**KNOWN, 0x2008: FIRST + 0x40, 0x2028: FIRST + 0x40, 0x600: FIRST + 0x200}), program)
+        check("%s: two that nobody knows, with their place" % system, got[0] == 1 and
+              "NEW        %s, made up things +0x8, in 2 records" % ONLY_HERE in got[1] and
+              "NEW        c_made_up::made_up_part, in no table" in got[1] and
+              "NOT KNOWN: c_made_up::made_up_part, %s." % ONLY_HERE in got[1], got)
+    got = saves.ask(state({0x500: FIRST + 0x104, 0x504: FIRST - 4, 0x508: FIRST + 0x1000, 0x50c: FIRST + 0x300}))
+    check("a number that only looks like an address, two outside, and a compiler's constant", got[0] == 0 and
+          "1 names (2 words" in got[1], got)
+
+
+def check_places(saves):
+    """The program may lie at another place on Windows; another program's save is known; and what a table's head says is
+    trusted only where it can be so."""
+    moved = {place: word + 0xf50000 for place, word in {**KNOWN, saved_state.FIRST: FIRST + 0x80}.items()}
+    got = saves.ask(state(moved), saves.windows)
+    check("Windows: the program at another place", got[0] == 0 and "2 addresses of the program, 2 names (0 words" in got[1], got)
+    for what, by, program in (("Linux: another program's save", 0xf50000, saves.linux), ("Windows: another program's save", 0x40, saves.windows)):
+        got = saves.ask(state({saved_state.FIRST: FIRST + 0x80 + by}), program)
+        check(what, got[0] == 2 and "another program wrote this save" in got[1], got)
+    got = saves.ask(state({0x1030: FIRST + 0x40}))
+    check("an address in a table's head", got[0] == 1 and "made up things, its head +0x30" in got[1], got)
+    for what, more in (("of no size", {"pool": (4, 0)}), ("too long", {"pool": (0x7fffffff, 0x7fffffff)}),
+                       ("elsewhere", {"records": -0x100000})):
+        got = saves.ask(state({0x2008: FIRST + 0x40}, **more))
+        check("a table %s" % what, got[0] == 1 and "%s, in no table" % ONLY_HERE in got[1], got)
+
+
+def check_refused(saves):
+    """What is no save or no program is said to be none."""
+    got = saves.ask(bytes(saved_state.STATE + 20))
+    check("a profile with no campaign", got[0] == 2 and "has no campaign in it" in got[1], got)
+    got = saves.ask(state(KNOWN)[:-4096])
+    check("a save cut short", got[0] == 2, got)
+    got = saves.ask(state(KNOWN), saves.folder / "nowhere")
+    check("no program", got[0] == 2 and "cannot be read" in got[1], got)
+    got = saves.ask(state(KNOWN), saves.folder / saved_state.FILE)
+    check("a program that is none", got[0] == 2 and "is no 32-bit program" in got[1], got)
+    (saves.folder / "game.map").unlink()
+    got = saves.ask(state(KNOWN), saves.windows)
+    check("a Windows program without its names", got[0] == 2 and "game.map" in got[1], got)
+
+
+def check_list():
+    """The rows of saved_known.tsv name what the source has."""
     source = "\n".join(p.read_text(errors="replace") for d in ("src", "include") for p in (ROOT / d).glob("*.*"))
     rows = saved_state.known_rows()
     gone = [n for n in rows if not re.search(r"\b%s\b" % re.escape(n.split("'")[0]), source)]
@@ -140,6 +160,15 @@ def main():
     gone = [n for n in sorted(named) if not re.search(r"\b%s\b" % n, source)]
     check("and so is what their reasons name (%d)" % len(named), named and not gone, gone)
     check("their kinds", {k for k, _ in rows.values()} <= {saved_state.SET_AGAIN, saved_state.UNUSED}, rows)
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="saved-state-") as folder:
+        saves = Saves(Path(folder))
+        check_addresses(saves)
+        check_places(saves)
+        check_refused(saves)
+    check_list()
     print("%s" % ("FAILED: %d" % len(fails) if fails else "all checks passed"))
     return 1 if fails else 0
 

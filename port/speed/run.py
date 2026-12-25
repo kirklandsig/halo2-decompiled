@@ -56,8 +56,8 @@ def play_command(args, preload, samples):
     link = ["--game-opt=" + args.game_opt] if args.game_opt != "0" else []
     if args.notes:
         env.append("HALO2_PORT_FRAME_FILE=" + os.path.join(os.path.dirname(samples), FRAME_FILE))
-    for option, values in (("--script", [args.script] if args.script else []), ("--stand-in", args.stand_in),
-                           ("--env", env + args.env), ("--define", args.define)):
+    for option, values in (("--script", [args.script] if args.script else []), ("--env", env + args.env),
+                           ("--define", args.define)):
         for value in values:
             command += [option, value]
     return command + ["--link-arg=" + word for word in link + args.link_arg] + args.play_option
@@ -243,7 +243,6 @@ def arguments(argv):
     build.add_argument("--port-opt", default="3")
     build.add_argument("--game-opt", choices=("0", "1", "2", "3", "s"), default="2",
                        help="the game's own files at this level (2, a player's build; 0: not optimised, half as long again)")
-    build.add_argument("--stand-in", action="append", default=[])
     build.add_argument("--define", action="append", default=[])
     build.add_argument("--link-arg", action="append", default=[], help="another link.py option (repeatable)")
     build.add_argument("--play-option", action="append", default=[], metavar="WORD", help="a word for port/play/run.py as "

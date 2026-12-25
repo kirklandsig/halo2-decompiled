@@ -31,9 +31,10 @@ and a condition is one of
   ("inside", n)  the unit is in the level's volume n  ("near", (x, y, z), r)  it is so near a place
 "carried": from where to where a column carries whoever stands in it, by structure. "at once": volumes that count as
 soon as the unit is in them. "middle": the line a car goes along, by the goal that is a stand on it: which of x and y
-stays, and at what. "machines": what is not in a structure's floors and does not move while the unit is on it, by
-script object, where it was placed or so far from there. "switches": the volumes in which the level goes over from a
-structure to another. "both": those in which a script of it waits until every player is inside."""
+stays, and at what; a fight steps only back toward it. "machines": what is not in a structure's floors and does not move
+while the unit is on it, by script object, where it was placed or so far from there. "switches": the volumes in which
+the level goes over from a structure to another. "both": those in which a script of it waits until every player is
+inside."""
 
 
 def plug(control, device, hole):

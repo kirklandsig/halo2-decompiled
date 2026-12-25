@@ -202,9 +202,12 @@ void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *befo
 		test_pad.calls_elsewhere++;
 }
 
+static void settle(void);
+
 /* a read as the runtime makes it: the call before the read, then the state */
 static void read_pad(void)
 {
+	settle();
 	if (test_pad.before_read && test_pad.port >= 0)
 		test_pad.before_read(test_pad.port);
 	test_pad.unread = 0;
@@ -262,6 +265,21 @@ static int (TEST_SYSTEM_CALL *system_get_text)(void *window, char *text, int roo
    of the window's own kind) */
 static int (TEST_SYSTEM_CALL *system_invalidate)(void *window, const struct test_rect *rect, int erase);
 
+/* a message as the window takes it off the queue, looked for or waited for */
+struct test_message
+{
+	void *window;
+	uint32_t message;
+	uintptr_t wparam;
+	intptr_t lparam;
+	uint32_t time;
+	int32_t x, y;
+	uint32_t reserved;
+};
+static int (TEST_SYSTEM_CALL *system_peek)(struct test_message *message, void *window, uint32_t first, uint32_t last,
+	uint32_t remove);
+static int (TEST_SYSTEM_CALL *system_wait)(struct test_message *message, void *window, uint32_t first, uint32_t last);
+
 static void *test_window;
 
 static int load_system(void)
@@ -285,7 +303,8 @@ static int load_system(void)
 		TEST_FIND(user, system_iconic, "IsIconic") && TEST_FIND(kernel, system_ticks, "GetTickCount") &&
 		TEST_FIND(user, system_density_aware, "IsProcessDPIAware") &&
 		TEST_FIND(kernel, system_execution_state, "SetThreadExecutionState") &&
-		TEST_FIND(user, system_get_text, "GetWindowTextA") && TEST_FIND(user, system_invalidate, "InvalidateRect");
+		TEST_FIND(user, system_get_text, "GetWindowTextA") && TEST_FIND(user, system_invalidate, "InvalidateRect") &&
+		TEST_FIND(user, system_peek, "PeekMessageA") && TEST_FIND(user, system_wait, "GetMessageA");
 #undef TEST_FIND
 }
 
@@ -307,6 +326,68 @@ static void *find_test_window(void)
 	if (window && attach && thread_of && thread_of(window, NULL) != (uint32_t)port_host_thread_id())
 		attach((uint32_t)port_host_thread_id(), thread_of(window, NULL), 1);
 	return window;
+}
+
+/* ---- the window's own thread, waited for ----
+
+   A window with a thread of its own takes each message as it comes. The
+   +own modes run it as a player has it, and wait at every frame and read
+   until that thread has handled all that the queue holds, so that no check
+   hangs on which of the two threads was quicker. PORT_WINDOW_TEST_SETTLE=1
+   asks for it (wine_test.py). */
+#define MESSAGE_SETTLE 0x7ffd
+static int settles;
+static unsigned long settles_asked, settles_done;
+static pthread_mutex_t settle_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t settle_told = PTHREAD_COND_INITIALIZER;
+static void pc_stamp(struct test_message *message);
+
+/* the call by which that thread waits for its next message. A repaint
+   comes only once nothing else is left, so the queue is settled when
+   nothing is found behind the test's own message */
+static int TEST_SYSTEM_CALL settling_wait(struct test_message *message, void *window, uint32_t first, uint32_t last)
+{
+	static unsigned long asked;
+	for (;;)
+	{
+		int got;
+		if (asked && !system_peek(message, NULL, 0, 0, 0))
+		{
+			pthread_mutex_lock(&settle_lock);
+			settles_done = asked;
+			pthread_cond_broadcast(&settle_told);
+			pthread_mutex_unlock(&settle_lock);
+			asked = 0;
+		}
+		got = system_wait(message, window, first, last);
+		/* (messages the test posts under this lock reach the thread together) */
+		pthread_mutex_lock(&settle_lock);
+		pthread_mutex_unlock(&settle_lock);
+		if (got <= 0 || message->message != MESSAGE_SETTLE)
+		{
+			pc_stamp(message);
+			return got;
+		}
+		asked = (unsigned long)message->wparam;
+	}
+}
+
+static void settle(void)
+{
+	struct timespec until;
+	int late = 0;
+	if (!settles || !test_window)
+		return;
+	clock_gettime(CLOCK_REALTIME, &until);
+	until.tv_sec += 10;
+	system_post(test_window, 0x113, 1, 0); /* the window's timer, at which its thread looks after it */
+	system_post(test_window, MESSAGE_SETTLE, ++settles_asked, 0);
+	pthread_mutex_lock(&settle_lock);
+	while (settles_done < settles_asked && !late)
+		late = pthread_cond_timedwait(&settle_told, &settle_lock, &until) != 0;
+	pthread_mutex_unlock(&settle_lock);
+	if (late)
+		test_check("settle", "the window's thread handled its messages within 10 s", 0);
 }
 
 /* the display's place on the desktop, by README.md's rule ("Full screen
@@ -401,6 +482,16 @@ static void make_frame(unsigned width, unsigned height, unsigned pitch, unsigned
 			p[2] = (unsigned char)(x * 5 + y * 7);
 			p[3] = 0x5a;
 		}
+}
+
+/* a frame, and what the window's thread has to do before and after it */
+static int show_frame(unsigned width, unsigned height, unsigned pitch, unsigned format)
+{
+	int shown;
+	settle();
+	shown = port_window_present(test_frame, width, height, pitch, format);
+	settle();
+	return shown;
 }
 
 /* the window's own pixels against the frame, each frame pixel scale x
@@ -543,7 +634,7 @@ static void note_window_shape(const char *area, const char *when)
 static int present_test_frame(void)
 {
 	make_frame(320, 240, 320 * 4, 9);
-	return port_window_present(test_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	return show_frame(320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 }
 
 static void mode_frames(void)
@@ -555,7 +646,7 @@ static void mode_frames(void)
 	uint32_t kept_state;
 	test_check("port_window_wanted", "HALO2_PORT_WINDOW=1 asks for a window", port_window_wanted() == 1);
 	make_frame(320, 240, pitch, 0);
-	shown = port_window_present(test_frame, 320, 240, pitch, PORT_WINDOW_FORMAT_LINEAR_A);
+	shown = show_frame(320, 240, pitch, PORT_WINDOW_FORMAT_LINEAR_A);
 	port_window_read_status(&status);
 	opened = shown == 1 && status.state == PORT_WINDOW_OPEN && status.frames == 1 &&
 		strstr(status.backend, "system's own window calls") != NULL;
@@ -586,11 +677,11 @@ static void mode_frames(void)
 	test_check("port_window_present", "the window holds the frame, each pixel 2 x 2 (the rows' room and the fourth "
 		"byte left out)", compare_window(320, 240, pitch, 2) == 0);
 	make_frame(320, 240, 320 * 4, 77);
-	shown = port_window_present(test_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_B);
+	shown = show_frame(320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_B);
 	test_check("port_window_present", "a frame of the other linear format (0x1e), rows end to end, replaces it",
 		shown == 1 && compare_window(320, 240, 320 * 4, 2) == 0);
 	make_frame(160, 120, 160 * 4, 31);
-	shown = port_window_present(test_frame, 160, 120, 160 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	shown = show_frame(160, 120, 160 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 	port_window_read_status(&status);
 	resized = shown == 1 && status.width == 320 && status.height == 240 && client_is(320, 240) &&
 		compare_window(160, 120, 160 * 4, 2) == 0;
@@ -598,13 +689,13 @@ static void mode_frames(void)
 	if (!resized)
 		note_window_shape("frames", "after the frame of another size");
 	test_check("port_window_present", "a format the window does not show is left out (0)",
-		port_window_present(test_frame, 160, 120, 160 * 4, 0x05) == 0);
+		show_frame(160, 120, 160 * 4, 0x05) == 0);
 	test_check("port_window_present", "a pitch shorter than the row is refused (0)",
-		port_window_present(test_frame, 160, 120, 100, PORT_WINDOW_FORMAT_LINEAR_A) == 0);
+		show_frame(160, 120, 100, PORT_WINDOW_FORMAT_LINEAR_A) == 0);
 	port_window_read_status(&status);
 	test_check("port_window_read_status", "three frames shown", status.frames == 3);
 	for (i = 0; i < 100; i++)
-		port_window_present(test_frame, 160, 120, 160 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		show_frame(160, 120, 160 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 	port_window_read_status(&status);
 	test_check("port_window_present", "100 more frames shown", status.frames == 103);
 	snprintf(text, sizeof(text), "the window's own account: opening %lu us, showing %lu us and events %lu us over %lu "
@@ -835,7 +926,7 @@ static void mode_input(void)
 static int present_sized(unsigned width, unsigned height, unsigned seed)
 {
 	make_frame(width, height, width * 4, seed);
-	return port_window_present(test_frame, width, height, width * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	return show_frame(width, height, width * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 }
 
 #define TEST_STYLE_INDEX (-16)
@@ -2196,20 +2287,6 @@ static struct
 	int sizes;                           /* the displays' sizes given (pc_metric) */
 } pc;
 
-/* a message as the backend takes it off the queue */
-struct pc_message
-{
-	void *window;
-	uint32_t message;
-	uintptr_t wparam;
-	intptr_t lparam;
-	uint32_t time;
-	int32_t x, y;
-	uint32_t reserved;
-};
-static int (TEST_SYSTEM_CALL *system_peek)(struct pc_message *message, void *window, uint32_t first, uint32_t last,
-	uint32_t remove);
-
 static intptr_t (TEST_SYSTEM_CALL *system_send)(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam);
 static intptr_t (TEST_SYSTEM_CALL *system_default)(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam);
 static int (TEST_SYSTEM_CALL *system_to_screen)(void *window, int32_t *point);
@@ -2327,14 +2404,20 @@ static void *TEST_SYSTEM_CALL pc_monitor_of(void *window, uint32_t flags)
 	return flags == 0 && pc.gone && system_window_rect(window, &rect) && rect.right <= 0 ? NULL : FAKE_MONITOR;
 }
 
-static int TEST_SYSTEM_CALL pc_peek(struct pc_message *message, void *window, uint32_t first, uint32_t last,
+/* the right alt key's message at the given time, the one before it at
+   it too, or a little before when the time is odd */
+static void pc_stamp(struct test_message *message)
+{
+	if (pc.key_time && message->message >= 0x100 && message->message <= 0x109)
+		message->time = pc.key_time - (message->wparam == 0x11 ? pc.key_time & 1 : 0);
+}
+
+static int TEST_SYSTEM_CALL pc_peek(struct test_message *message, void *window, uint32_t first, uint32_t last,
 	uint32_t remove)
 {
 	int any = system_peek(message, window, first, last, remove);
-	/* the right alt key's message at the given time, the one before it at
-	   it too, or a little before when the time is odd */
-	if (any && pc.key_time && message->message >= 0x100 && message->message <= 0x109)
-		message->time = pc.key_time - (message->wparam == 0x11 ? pc.key_time & 1 : 0);
+	if (any)
+		pc_stamp(message);
 	return any;
 }
 
@@ -2386,7 +2469,6 @@ static void pc_stand_ins(int old)
 	unsigned i, taken = 0;
 	*(void **)&system_send = dlsym(user, "SendMessageA");
 	*(void **)&system_default = dlsym(user, "DefWindowProcA");
-	*(void **)&system_peek = dlsym(user, "PeekMessageA");
 	*(void **)&system_to_screen = dlsym(user, "ClientToScreen");
 	pc.room = pc_desktop;
 	pc.window_density = pc.first_density = 96;
@@ -2395,8 +2477,7 @@ static void pc_stand_ins(int old)
 		taken += port_window_system_stand_in(table[i].name,
 			old && table[i].newer ? PORT_WINDOW_SYSTEM_LACKS : table[i].call) != 0;
 	test_check("stand-ins", "the backend takes a stand-in for each call a real PC answers otherwise",
-		taken == i && system_send && system_default && system_to_screen &&
-		system_peek);
+		taken == i && system_send && system_default && system_to_screen);
 }
 
 /* the window's inside on the desktop */
@@ -2446,6 +2527,15 @@ static void pc_post(unsigned virtual_key, int scan, int down)
 	intptr_t lparam = 1 | (intptr_t)(scan & 0xff) << 16 | (scan & 0x100 ? (intptr_t)1 << 24 : 0) |
 		(down ? 0 : (intptr_t)(3u << 30));
 	system_post(test_window, down ? MESSAGE_KEY_DOWN : MESSAGE_KEY_UP, virtual_key, lparam);
+}
+
+/* the left control key and the right alt key, which the system queues as one press */
+static void pc_control_and_alt(int down)
+{
+	pthread_mutex_lock(&settle_lock);
+	pc_post(0x11, 0x1d, down);
+	pc_post(0x12, 0x138, down);
+	pthread_mutex_unlock(&settle_lock);
 }
 
 static void pc_keys(int old)
@@ -2499,20 +2589,16 @@ static void pc_keys(int old)
 	/* the left control key the system makes up before the right alt key:
 	   the two of one time */
 	pc.key_time = 1000;
-	pc_post(0x11, 0x1d, 1);
-	pc_post(0x12, 0x138, 1);
+	pc_control_and_alt(1);
 	read_pad();
 	test_check("keys", "the right alt key of many layouts presses no left control key", nothing_held());
-	pc_post(0x11, 0x1d, 0);
-	pc_post(0x12, 0x138, 0);
+	pc_control_and_alt(0);
 	read_pad();
 	pc.key_time = 1001;
-	pc_post(0x11, 0x1d, 1);
-	pc_post(0x12, 0x138, 1);
+	pc_control_and_alt(1);
 	read_pad();
 	test_check("keys", "a left control key pressed by the player before it does", analog_is(0, 0, 255, 0, 0, 0, 0, 0));
-	pc_post(0x11, 0x1d, 0);
-	pc_post(0x12, 0x138, 0);
+	pc_control_and_alt(0);
 	read_pad();
 	pc.key_time = 0;
 	pc_post(0x11, 0x1d, 1);
@@ -2723,9 +2809,13 @@ static void pc_answers(void)
 	pc.later += 1100;
 	present_test_frame();
 	port_window_read_status(&after);
-	test_check("answers", "a second after the queue was last asked a frame asks it, empty as it says it is, so the "
-		"system does not take the program for one that hangs", i && after.takings[PORT_WINDOW_AT_FRAME] >
-		before.takings[PORT_WINDOW_AT_FRAME]);
+	if (settles)
+		test_check("answers", "with a thread of the window's own no frame asks the queue, however long ago it was asked",
+			i && after.takings[PORT_WINDOW_AT_FRAME] == before.takings[PORT_WINDOW_AT_FRAME]);
+	else
+		test_check("answers", "a second after the queue was last asked a frame asks it, empty as it says it is, so the "
+			"system does not take the program for one that hangs", i && after.takings[PORT_WINDOW_AT_FRAME] >
+			before.takings[PORT_WINDOW_AT_FRAME]);
 	pc.saver = 0;
 	system_send(test_window, 0x112, 0xf140, 0);
 	system_send(test_window, 0x112, 0xf170, 2);
@@ -3603,7 +3693,7 @@ static void held_turn(void)
 {
 	uint32_t now;
 	struct port_window_status status;
-	int shown = port_window_present(test_frame, held_resized ? 160 : 320, held_resized ? 120 : 240,
+	int shown = show_frame(held_resized ? 160 : 320, held_resized ? 120 : 240,
 		held_resized ? 160 * 4 : 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 	read_pad();
 	now = system_ticks();
@@ -3923,7 +4013,7 @@ static void mode_filter(void)
 	char text[200];
 	unsigned k;
 	make_noise_frame(160, 120, 160 * 4, 1);
-	port_window_present(test_frame, 160, 120, 160 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	show_frame(160, 120, 160 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 	port_window_read_status(&status);
 	test_window = find_test_window();
 	test_check("filter", "the first frame opens the window on the system's own calls", status.state == PORT_WINDOW_OPEN &&
@@ -3937,7 +4027,7 @@ static void mode_filter(void)
 	{
 		filter_inside(sizes[k].width, sizes[k].height);
 		make_noise_frame(160, 120, 160 * 4, 2 + k);
-		port_window_present(test_frame, 160, 120, 160 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		show_frame(160, 120, 160 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 		test_check("filter", sizes[k].what, client_is(sizes[k].width, sizes[k].height) &&
 			compare_filtered(160, 120, 160 * 4, &most) == 0);
 		if (most > largest)
@@ -4085,6 +4175,13 @@ static unsigned long events_kind(const struct port_window_status *a, const struc
 	return b->messages[source][kind] - a->messages[source][kind];
 }
 
+/* the same, where the window's own thread takes the messages, at a frame or a read or between them */
+static unsigned long events_taken(const struct port_window_status *a, const struct port_window_status *b, int source,
+	int kind)
+{
+	return settles ? b->thread_messages[kind] - a->thread_messages[kind] : events_kind(a, b, source, kind);
+}
+
 /* the title's cut (README.md "Where the events' time goes"): the
    system's title call counted by a stand-in of the test's in front of the
    system's own. In a pause with answers every 20 ms the rates of 0.0
@@ -4161,6 +4258,7 @@ static void mode_events(void)
 	enum { FRAMES = 80 };
 	struct port_window_status a, b;
 	double frame_parts[PORT_WINDOW_EVENT_PARTS], read_parts[PORT_WINDOW_EVENT_PARTS], events, reads;
+	unsigned long other;
 	char text[600];
 	int i;
 	if (!present_test_frame())
@@ -4236,18 +4334,19 @@ static void mode_events(void)
 	read_pad();
 	port_window_read_status(&b);
 	events_parts(&a, &b, PORT_WINDOW_AT_READ, read_parts);
+	/* (what the test waits by is a message of the program's own too) */
+	other = events_taken(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_OTHER);
 	snprintf(text, sizeof(text), "at the read: %lu input, %lu of the window's own, %lu other",
-		events_kind(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT),
-		events_kind(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_WINDOW),
-		events_kind(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_OTHER));
+		events_taken(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT),
+		events_taken(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_WINDOW), other);
 	test_line("NOTE", "events", text);
 	test_check("events", "a read takes the waiting messages: 3 input, 1 of the window's own (the repaint), 1 other",
-		events_kind(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT) == 3 &&
-		events_kind(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_WINDOW) == 1 &&
-		events_kind(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_OTHER) == 1 &&
+		events_taken(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT) == 3 &&
+		events_taken(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_WINDOW) == 1 && (settles ? other > 1 : other == 1) &&
 		events_kind(&a, &b, PORT_WINDOW_AT_FRAME, PORT_WINDOW_MESSAGE_INPUT) == 0);
 	test_check("events", "and the asks that gave them and their handling took time",
-		read_parts[PORT_WINDOW_EVENT_ASK] > 0 && read_parts[PORT_WINDOW_EVENT_HANDLE] > 0);
+		settles ? b.thread_microseconds > a.thread_microseconds :
+			read_parts[PORT_WINDOW_EVENT_ASK] > 0 && read_parts[PORT_WINDOW_EVENT_HANDLE] > 0);
 	test_check("events", "the read gives W, D and the left button as the input mode does: the left stick up and "
 		"right, the right trigger", test_pad.left_x == 32767 && test_pad.left_y == 32767 && test_pad.analog[7] == 255);
 	/* let go, taken by a frame this time, then a read gives nothing held */
@@ -4258,7 +4357,7 @@ static void mode_events(void)
 	present_test_frame();
 	port_window_read_status(&b);
 	test_check("events", "a frame takes the waiting messages: 3 input",
-		events_kind(&a, &b, PORT_WINDOW_AT_FRAME, PORT_WINDOW_MESSAGE_INPUT) == 3 &&
+		events_taken(&a, &b, PORT_WINDOW_AT_FRAME, PORT_WINDOW_MESSAGE_INPUT) == 3 &&
 		events_kind(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT) == 0);
 	read_pad();
 	test_check("events", "the next read: nothing held", nothing_held());
@@ -4395,6 +4494,9 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	pthread_create(&thread, NULL, test_moments, NULL);
+	settles = getenv("PORT_WINDOW_TEST_SETTLE") != NULL;
+	if (settles)
+		port_window_system_stand_in("GetMessageA", (void *)settling_wait);
 	if (strcmp(mode, "frames") == 0)
 		mode_frames();
 	else if (strcmp(mode, "input") == 0)

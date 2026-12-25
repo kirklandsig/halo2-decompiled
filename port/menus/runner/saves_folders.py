@@ -14,7 +14,7 @@ from saves import harm, saves_in
 SAVES = "saves"
 SAVES_DRIVES = ("u", "t")
 # The saves on the run's writable drives: port/runtime keeps each save (a profile, a game variant) in a folder of its
-# own on a drive folder of the scratch root, with the save's name in a file of this name (port/runtime/console.c), so
+# own on a drive folder of the scratch root, with the save's name in a file of this name (port/runtime/save_folders.c), so
 # the runner counts those folders once a second: making a profile adds one and deleting it takes one away. Only the
 # count is kept, never a name or a file's contents.
 SAVE_NAME_FILE = "savename.port"

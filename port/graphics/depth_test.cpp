@@ -274,11 +274,110 @@ static counts end_frame(D3DSurface *back)
 	return c;
 }
 
+static D3DSurface *g_depth;
+
+/* surfaces drawn, then drawn again where the depth is equal, on z (1) or on w (2); and the words read back */
+static void drawn_then_equal(DWORD mode)
+{
+	D3DSurface *back;
+	char const *const name = mode == 1 ? "z" : "w";
+	counts alone, both;
+	DWORD sum;
+	back = begin_frame(g_depth);
+	white_pass(mode);
+	slanted(mode, WHITE);
+	keep(g_depth, words[0], WIDTH, HEIGHT);
+	sum = sum_words();
+	alone = end_frame(back);
+	back = begin_frame(g_depth);
+	white_pass(mode);
+	slanted(mode, WHITE);
+	equal_pass(mode);
+	slanted(mode, RED);
+	both = end_frame(back);
+	printf("depth drawn on %s: %lu pixels white alone; with the equal pass %lu white left, %lu red; words %08lx\n", name,
+		alone.white, both.white, both.red, (unsigned long)sum);
+	TEST_CHECK("depth", mode == 1 ? "drawn on z, then equal: every pixel drawn again" :
+		"drawn on w, then equal: every pixel drawn again", alone.white > 150000 && both.white == 0 && both.red == alone.white);
+}
+
+/* cleared, then equal */
+static void cleared_then_equal(void)
+{
+	D3DSurface *back;
+	counts c;
+	back = begin_frame(g_depth);
+	for (int i = 0; i < CELLS; i++)
+	{
+		D3DVIEWPORT8 cell = { (DWORD)(i % CELLS_ACROSS * CELL_WIDTH), (DWORD)(i / CELLS_ACROSS * CELL_HEIGHT), CELL_WIDTH,
+			CELL_HEIGHT, 0.0f, 1.0f };
+		D3DDevice_SetViewport(&cell);
+		D3DDevice_Clear(0, NULL, 1, 0, (float)((double)cell_words[i] / 16777215.0), 0);
+	}
+	whole_view();
+	equal_pass(1);
+	cell_rectangles();
+	keep(g_depth, words[0], WIDTH, HEIGHT);
+	printf("depth cleared words %08lx\n", (unsigned long)sum_words());
+	c = end_frame(back);
+	printf("depth cleared: %lu red of %lu, %lu blue\n", c.red, (unsigned long)CELLS * 64 * 54, c.blue);
+	TEST_CHECK("depth", "cleared, then equal: every cell's own word drawn, none two steps away",
+		c.red == (unsigned long)CELLS * 64 * 54 && c.blue == 0);
+}
+
+/* from the memory, then equal */
+static void written_then_equal(void)
+{
+	D3DSurface *back;
+	counts c;
+	D3DLOCKED_RECT locked;
+	back = begin_frame(g_depth);
+	D3DSurface_LockRect(g_depth, &locked, NULL, 0);
+	for (int y = 0; y < HEIGHT; y++)
+		for (int x = 0; x < WIDTH; x++)
+			*(DWORD *)((BYTE *)locked.pBits + y * locked.Pitch + 4 * x) =
+				cell_words[y / CELL_HEIGHT * CELLS_ACROSS + x / CELL_WIDTH] << 8 | 0x5a;
+	D3DSurface_UnlockRect(g_depth);
+	equal_pass(1);
+	cell_rectangles();
+	c = end_frame(back);
+	printf("depth from the memory: %lu red of %lu, %lu blue\n", c.red, (unsigned long)CELLS * 64 * 54, c.blue);
+	TEST_CHECK("depth", "from the memory, then equal: every cell's own word drawn, none two steps away",
+		c.red == (unsigned long)CELLS * 64 * 54 && c.blue == 0);
+}
+
+/* moved by the offset on w, with no pixel program and with one */
+static void moved_by_the_offset(int with)
+{
+	D3DSurface *back;
+	moves m;
+	unsigned long drawn;
+	if (with)
+		use_colour_program();
+	back = begin_frame(g_depth);
+	white_pass(2);
+	slanted(2, WHITE);
+	keep(g_depth, plain[0], WIDTH, HEIGHT);
+	end_frame(back);
+	back = begin_frame(g_depth);
+	white_pass(2);
+	offset_on(-200.0f);
+	slanted(2, WHITE);
+	offset_on(0.0f);
+	keep(g_depth, words[0], WIDTH, HEIGHT);
+	drawn = end_frame(back).white;
+	m = count_moves(-200);
+	printf("depth offset -200 on w%s: %lu pixels, %lu words moved by it, %lu left as they were, %lu anything else; words %08lx\n",
+		with ? ", with a pixel program" : "", drawn, m.moved, m.still, m.other, (unsigned long)sum_words());
+	TEST_CHECK("depth", with ? "the offset on w, with a pixel program: every word 200 of its own steps lower" :
+		"the offset on w: every word 200 of its own steps lower", drawn > 150000 && m.moved == drawn && m.still == 0 && m.other == 0);
+}
+
 int main()
 {
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	void *device = NULL;
-	D3DSurface *depth = NULL, *back;
+	unsigned long counted[8];
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
 		(D3DDevice **)&device);
 	if (!device)
@@ -287,106 +386,20 @@ int main()
 		return 1;
 	}
 	printf("backend %s\n", port_backend_name());
-	D3DDevice_GetDepthStencilSurface(&depth);
+	D3DDevice_GetDepthStencilSurface(&g_depth);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
 
-	/* drawn, then equal; and the words read back */
-	for (DWORD mode = 1; mode <= 2; mode++)
-	{
-		char const *const name = mode == 1 ? "z" : "w";
-		counts alone, both;
-		DWORD sum;
-		back = begin_frame(depth);
-		white_pass(mode);
-		slanted(mode, WHITE);
-		keep(depth, words[0], WIDTH, HEIGHT);
-		sum = sum_words();
-		alone = end_frame(back);
-		back = begin_frame(depth);
-		white_pass(mode);
-		slanted(mode, WHITE);
-		equal_pass(mode);
-		slanted(mode, RED);
-		both = end_frame(back);
-		printf("depth drawn on %s: %lu pixels white alone; with the equal pass %lu white left, %lu red; words %08lx\n", name,
-			alone.white, both.white, both.red, (unsigned long)sum);
-		TEST_CHECK("depth", mode == 1 ? "drawn on z, then equal: every pixel drawn again" :
-			"drawn on w, then equal: every pixel drawn again", alone.white > 150000 && both.white == 0 && both.red == alone.white);
-	}
-
-	/* cleared, then equal */
-	{
-		counts c;
-		back = begin_frame(depth);
-		for (int i = 0; i < CELLS; i++)
-		{
-			D3DVIEWPORT8 cell = { (DWORD)(i % CELLS_ACROSS * CELL_WIDTH), (DWORD)(i / CELLS_ACROSS * CELL_HEIGHT), CELL_WIDTH,
-				CELL_HEIGHT, 0.0f, 1.0f };
-			D3DDevice_SetViewport(&cell);
-			D3DDevice_Clear(0, NULL, 1, 0, (float)((double)cell_words[i] / 16777215.0), 0);
-		}
-		whole_view();
-		equal_pass(1);
-		cell_rectangles();
-		keep(depth, words[0], WIDTH, HEIGHT);
-		printf("depth cleared words %08lx\n", (unsigned long)sum_words());
-		c = end_frame(back);
-		printf("depth cleared: %lu red of %lu, %lu blue\n", c.red, (unsigned long)CELLS * 64 * 54, c.blue);
-		TEST_CHECK("depth", "cleared, then equal: every cell's own word drawn, none two steps away",
-			c.red == (unsigned long)CELLS * 64 * 54 && c.blue == 0);
-	}
-
-	/* from the memory, then equal */
-	{
-		counts c;
-		D3DLOCKED_RECT locked;
-		back = begin_frame(depth);
-		D3DSurface_LockRect(depth, &locked, NULL, 0);
-		for (int y = 0; y < HEIGHT; y++)
-			for (int x = 0; x < WIDTH; x++)
-				*(DWORD *)((BYTE *)locked.pBits + y * locked.Pitch + 4 * x) =
-					cell_words[y / CELL_HEIGHT * CELLS_ACROSS + x / CELL_WIDTH] << 8 | 0x5a;
-		D3DSurface_UnlockRect(depth);
-		equal_pass(1);
-		cell_rectangles();
-		c = end_frame(back);
-		printf("depth from the memory: %lu red of %lu, %lu blue\n", c.red, (unsigned long)CELLS * 64 * 54, c.blue);
-		TEST_CHECK("depth", "from the memory, then equal: every cell's own word drawn, none two steps away",
-			c.red == (unsigned long)CELLS * 64 * 54 && c.blue == 0);
-	}
-	/* moved by the offset on w, with no pixel program and with one */
-	for (int with = 0; with < 2; with++)
-	{
-		moves m;
-		unsigned long drawn;
-		if (with)
-			use_colour_program();
-		back = begin_frame(depth);
-		white_pass(2);
-		slanted(2, WHITE);
-		keep(depth, plain[0], WIDTH, HEIGHT);
-		end_frame(back);
-		back = begin_frame(depth);
-		white_pass(2);
-		offset_on(-200.0f);
-		slanted(2, WHITE);
-		offset_on(0.0f);
-		keep(depth, words[0], WIDTH, HEIGHT);
-		drawn = end_frame(back).white;
-		m = count_moves(-200);
-		printf("depth offset -200 on w%s: %lu pixels, %lu words moved by it, %lu left as they were, %lu anything else; words %08lx\n",
-			with ? ", with a pixel program" : "", drawn, m.moved, m.still, m.other, (unsigned long)sum_words());
-		TEST_CHECK("depth", with ? "the offset on w, with a pixel program: every word 200 of its own steps lower" :
-			"the offset on w: every word 200 of its own steps lower", drawn > 150000 && m.moved == drawn && m.still == 0 && m.other == 0);
-	}
-	{
-		unsigned long counted[8];
-		port_backend_counts(counted);
-		printf("frames checked %lu, different %lu\n", counted[6], counted[7]);
-	}
-	D3DResource_Release(depth);
+	drawn_then_equal(1);
+	drawn_then_equal(2);
+	cleared_then_equal();
+	written_then_equal();
+	moved_by_the_offset(0);
+	moved_by_the_offset(1);
+	port_backend_counts(counted);
+	printf("frames checked %lu, different %lu\n", counted[6], counted[7]);
+	D3DResource_Release(g_depth);
 	printf("done %d failures\n", test_failures);
 	return test_end();
 }

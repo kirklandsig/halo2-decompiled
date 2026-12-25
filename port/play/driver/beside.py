@@ -9,6 +9,8 @@ WORDS = ("--script", "--log", "--held", "--opt")
 PARTS = ("driver", "planner")               # the packages that drive.py is made of
 # the runtime's line for a gamepad step it has made (port/runtime/gamepad_script.c): the second, and the script's line
 MADE_RE = re.compile(r"gamepad script: ([0-9.]+) s \(line (\d+)")
+# and for a line that it cannot read
+LEFT_OUT_RE = re.compile(r"gamepad script: .*, (line \d+: .*); left out$")
 
 
 def split_words(words):
@@ -28,6 +30,11 @@ def split_words(words):
     return own
 
 
+def worth_telling(count):
+    """Whether the count-th of the same kind goes to the log: the first five do, then every hundredth."""
+    return count <= 5 or count % 100 == 0
+
+
 class Beside:
     """Makes the driver at the first sample, and makes it again, with what the old one knows of the run, when
     one of its files changes."""
@@ -36,8 +43,8 @@ class Beside:
         self.own, self.path = own, path
         self.log = open(own["--log"], "a", buffering=1)
         self.times, self.driver = None, None            # the files' times, and the driver made of them
-        # the last line of the script that the runtime has made, and the driver's failures
-        self.made, self.failures = None, 0
+        # the last line of the script that the runtime has made, those it left out, and the driver's failures
+        self.made, self.left_out, self.failures = None, 0, 0
         self.wanted = None                              # watches to add to the run's
         # the kept script's lines after its hand-over, and how many the run's script has
         self.held, self.lines = [], None
@@ -96,7 +103,8 @@ class Beside:
                          mod.parse_opts(self.own["--opt"]))
         if old:
             new.s, new.sent, self.wanted = old.s, old.sent, tuple(mod.WATCHES)
-            for was, now in zip(old.followers, new.beside_me() if old.followers else ()):     # (the other players' trails)
+            # (the other players' trails)
+            for was, now in zip(old.followers, new.beside_me() if old.followers else ()):
                 now.__dict__.update((k, v) for k, v in vars(was).items() if k in vars(now) and
                                     k not in ("send_lines", "log", "specs"))
         self.log.write("beside: drive.py %s\n" % ("loaded again" if old else "loaded"))
@@ -118,9 +126,18 @@ class Beside:
         self.made = max([self.made or 0] + [line for line, _ in steps]) if steps else self.made
         return steps
 
+    def tell_left_out(self, view):
+        """To the log: the lines of the script that the runtime could not read, each a press or a push that the game
+        never got."""
+        for m in filter(None, map(LEFT_OUT_RE.search, view.errors)):
+            self.left_out += 1
+            if worth_telling(self.left_out):
+                self.log.write("beside: the runtime left out %s (%d so far)\n" % (m.group(1), self.left_out))
+
     def sample(self, view):
         """One look: the driver's failures go to its log, and the run goes on whatever it does."""
         steps = self.steps_made(view)
+        self.tell_left_out(view)
         try:
             driver = self.get()
             self.grow(view)
@@ -132,6 +149,6 @@ class Beside:
             driver.sample(view.seconds, view.scripts[0] if view.scripts else None, view.reads, view.scripts)
         except Exception:
             self.failures += 1
-            if self.failures <= 5 or self.failures % 100 == 0:
+            if worth_telling(self.failures):
                 self.log.write("beside: the driver failed at %.1f s (%d so far):\n%s" % (
                     view.seconds, self.failures, traceback.format_exc()))

@@ -17,8 +17,7 @@ sys.path.insert(0, HERE)
 sys.path.append(os.path.join(ROOT, "port"))
 import build_test  # noqa: E402
 import test_settings  # noqa: E402  (port/test_settings.py)
-SOURCES = ("voice_sound.c", "voice_sound_posix.c", "voice_codec.c", "voice_headset.c", "online_host.c", "online_host_posix.c",
-           "voice_speakers_test_stand_in.c", "headset_server_test.c")
+SOURCES = build_test.PORT_HOST_SOURCES + ("headset_server_test.c",)
 
 
 def main():

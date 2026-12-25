@@ -1,0 +1,419 @@
+/* port/runtime/windows/pc_check_base.c: what every part of check-pc.exe needs (pc_check.h): the results it tells, names
+   that the text file may hold, the game's folders, and Windows's settings, which are only read. */
+
+#include "pc_check.h"
+
+/* ---- results ---- */
+
+/* a part's result, on its pipe */
+int __cdecl _vsnprintf(char *buffer, size_t size, const char *format, va_list values);
+
+void result(char kind, const char *format, ...)
+{
+	char line[2400];
+	int length = snprintf(line, sizeof(line), RESULT_MARK "%c ", kind), more;
+	va_list values;
+	va_start(values, format);
+	more = _vsnprintf(line + length, sizeof(line) - 2 - (size_t)length, format, values);
+	va_end(values);
+	if (more < 0 || more > (int)sizeof(line) - 2 - length)
+		more = (int)sizeof(line) - 2 - length;
+	line[length + more] = '\n';
+	_write(1, line, (unsigned int)(length + more + 1));
+}
+
+void needless(int item) { result(NEEDLESS, "%d", item); }
+
+/* whether the test has put something in the place of a part of this PC:
+   PORT_PC_CHECK_PC holds words with a space between them */
+int stands_in(const char *word)
+{
+	const char *set = port_setting("PORT_PC_CHECK_PC"), *at = set;
+	size_t length = strlen(word);
+	while (at && (at = strstr(at, word)) != NULL)
+	{
+		if ((at == set || at[-1] == ' ') && (!at[length] || at[length] == ' '))
+			return 1;
+		at += length;
+	}
+	return 0;
+}
+
+long milliseconds_since(const struct timespec *start)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (long)((now.tv_sec - start->tv_sec) * 1000 + (now.tv_nsec - start->tv_nsec) / 1000000);
+}
+
+void pause_ms(long milliseconds)
+{
+	struct timespec wait;
+	wait.tv_sec = milliseconds / 1000;
+	wait.tv_nsec = milliseconds % 1000 * 1000000;
+	nanosleep(&wait, NULL);
+}
+
+/* ---- names from outside ---- */
+
+/* wide text's plain letters; another letter becomes 0x7f, which
+   outside_words turns into a space */
+void narrow(char *to, size_t size, const port_wide *from)
+{
+	size_t i;
+	for (i = 0; from[i] && i + 1 < size; i++)
+		to[i] = from[i] < 0x7f ? (char)from[i] : 0x7f;
+	to[i] = 0;
+}
+
+char lower(char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
+
+/* whether text holds a name, large and small letters alike */
+int holds(const char *text, const char *name)
+{
+	size_t length = strlen(name), i;
+	if (!length)
+		return 0;
+	for (; *text; text++)
+	{
+		for (i = 0; i < length && text[i] && lower(text[i]) == lower(name[i]); i++)
+			;
+		if (i == length)
+			return 1;
+	}
+	return 0;
+}
+
+/* the letters before the first of some marks, or before the text's end */
+size_t up_to(const char *text, const char *marks)
+{
+	size_t length = 0;
+	while (text[length] && !strchr(marks, text[length]))
+		length++;
+	return length;
+}
+
+/* four numbers with dots between them */
+static int holds_address(const char *text)
+{
+	for (; *text; text++)
+	{
+		const char *at = text;
+		int numbers = 0;
+		while (*at >= '0' && *at <= '9')
+		{
+			while (*at >= '0' && *at <= '9')
+				at++;
+			if (++numbers == 4)
+				return 1;
+			if (*at++ != '.')
+				break;
+		}
+	}
+	return 0;
+}
+
+/* a name from outside as the text file may hold it: plain letters, digits
+   and a few signs, 60 at most; or the words for one left out, when a
+   user's or the computer's name, a folder or an address is in it */
+const char *outside_words(char *to, size_t size, const char *from)
+{
+	static const char *const settings[] = {"USERNAME", "COMPUTERNAME", "USERDOMAIN"};
+	const char *profile = getenv("USERPROFILE"), *last;
+	port_wide wide[64];
+	unsigned long length = 64;
+	char computer[64];
+	size_t i, out = 0;
+	int bad = strchr(from, '\\') || strchr(from, '/') || strchr(from, ':') || strchr(from, '@') || holds_address(from);
+	for (i = 0; i < sizeof(settings) / sizeof(settings[0]); i++)
+		if (getenv(settings[i]) && holds(from, getenv(settings[i])))
+			bad = 1;
+	if (GetComputerNameW(wide, &length))
+	{
+		narrow(computer, sizeof(computer), wide);
+		bad |= holds(from, computer);
+	}
+	if (profile)
+	{
+		for (last = profile; *profile; profile++)
+			if ((*profile == '\\' || *profile == '/') && profile[1])
+				last = profile + 1;
+		bad |= holds(from, last);
+	}
+	if (bad)
+	{
+		snprintf(to, size, "(its name is left out)");
+		return to;
+	}
+	for (; *from && out + 1 < size && out < 60; from++)
+	{
+		char c = *from;
+		int plain = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || strchr("()+-_.,", c);
+		if (!plain)
+			c = ' ';
+		if (c == ' ' && (!out || to[out - 1] == ' '))
+			continue;
+		to[out++] = c;
+	}
+	while (out && to[out - 1] == ' ')
+		out--;
+	to[out] = 0;
+	if (!out)
+		snprintf(to, size, "(no name)");
+	return to;
+}
+
+/* ---- folders ---- */
+
+/* the folder this program is in, in the process's own letters (UTF-8 with
+   the start-up's manifest on Windows 10 version 1903 and later); 0, or -1
+   when they lack one of its letters, as for the game */
+int own_folder(char *folder, size_t size)
+{
+	port_wide wide[1024];
+	unsigned long length = GetModuleFileNameW(NULL, wide, 1024);
+	char *end;
+	int lost = 0;
+	if (!length || length >= 1024 ||
+		!WideCharToMultiByte(0, 0, wide, -1, folder, (int)size, NULL, GetACP() == 65001 ? NULL : &lost) || lost)
+		return -1;
+	for (end = folder + strlen(folder); end > folder && *end != '\\' && *end != '/'; end--)
+		;
+	*end = 0;
+	return 0;
+}
+
+/* the player's settings file, which the runtime reads before main: the one
+   game started by a player has, in that folder. This program's own words below, and
+   what is wrong with the file, are said by the parts */
+const char *__cdecl port_settings_place(void)
+{
+	static char path[PATH_ROOM + 32];
+	char folder[PATH_ROOM];
+	return !port_setting("HALO2_PORT_ROOT") && saves_folder(folder, sizeof(folder)) >= 0 &&
+		snprintf(path, sizeof(path), "%s\\settings.txt", folder) < (int)sizeof(path) ? path : NULL;
+}
+
+int is_folder(const char *path)
+{
+	struct stat status;
+	return stat(path, &status) == 0 && S_ISDIR(status.st_mode);
+}
+
+int is_file(const char *path)
+{
+	struct stat status;
+	return stat(path, &status) == 0 && S_ISREG(status.st_mode);
+}
+
+/* whether the start file beside this program makes the folder drives beside
+   itself (port/window/demo.py's does); the one of a player's folder only
+   takes one that is there (port/link/player_folder.py) */
+int start_file_makes_drives(const char *own)
+{
+	static const char words[] = "if not defined HALO2_PORT_ROOT set \"HALO2_PORT_ROOT=%HERE%\\drives\"";
+	char path[PATH_ROOM + 32], line[1024];
+	FILE *file;
+	int makes = 0;
+	snprintf(path, sizeof(path), "%s\\play.cmd", own);
+	file = fopen(path, "rb");
+	while (file && !makes && fgets(line, sizeof(line), file))
+		makes = strncmp(line, words, sizeof(words) - 1) == 0;
+	if (file)
+		fclose(file);
+	return makes;
+}
+
+int port_root_folder(char *folder, size_t size); /* port/runtime/paths.c */
+
+/* the kind, or -1 when the name is too long or has letters the process lacks */
+int saves_folder(char *folder, size_t size)
+{
+	const char *set = port_setting("HALO2_PORT_ROOT");
+	char own[PATH_ROOM];
+	int i;
+	if (set && *set)
+		return snprintf(folder, size, "%s", set) < (int)size ? SAVES_NAMED : -1;
+	if (own_folder(own, sizeof(own)) != 0 || snprintf(folder, size, "%s\\drives", own) >= (int)size)
+		return -1;
+	if (is_folder(folder) || start_file_makes_drives(own))
+		return SAVES_BESIDE;
+	if (port_root_folder(folder, size) != 0)
+		return -1;
+	for (i = 0; folder[i]; i++)
+		if (folder[i] == '/')
+			folder[i] = '\\';
+	return SAVES_USERS;
+}
+
+/* that folder in words with no folder's name in them, to stand after "in" */
+const char *saves_words(int kind)
+{
+	return kind == SAVES_BESIDE ? "\"drives\" beside the game's program" : kind == SAVES_USERS ?
+		"\"halo2-port\" in your programs' data (type %LOCALAPPDATA% into the Explorer's address line)" :
+		kind == SAVES_NAMED ? "the folder that HALO2_PORT_ROOT names" : "its folder for saves and settings";
+}
+
+unsigned long attributes(const char *path)
+{
+	port_wide wide[PORT_HOST_WIDE_SIZE];
+	if (port_host_wide_name(path, wide, PORT_HOST_WIDE_SIZE) != 0)
+		return NOT_THERE;
+	return GetFileAttributesW(wide);
+}
+
+/* the game's program beside this one, halo2-port.exe, else a link's own
+   image-LIBRARY.exe (an older build's file may lie beside the newer one):
+   1, 0 when there is none, or -1 when the folder cannot be listed */
+int find_image(char *image, size_t size)
+{
+	char own[PATH_ROOM];
+	DIR *folder;
+	struct dirent *entry;
+	*image = 0;
+	if (own_folder(own, sizeof(own)) != 0 || !(folder = opendir(own)))
+		return -1;
+	while ((entry = readdir(folder)) != NULL)
+	{
+		size_t length = strlen(entry->d_name);
+		int named = strcasecmp(entry->d_name, "halo2-port.exe") == 0;
+		if (named || (length < 240 && length > 10 && strncmp(entry->d_name, "image-", 6) == 0 &&
+				strcasecmp(entry->d_name + length - 4, ".exe") == 0))
+			snprintf(image, size, "%s\\%s", own, entry->d_name);
+		if (named)
+			break;
+	}
+	closedir(folder);
+	return *image != 0;
+}
+
+/* a file whose bytes are on the net until they are read (a synced
+   folder's): the system's marks for recalled at the open, recalled at the
+   read, and off line */
+int on_the_net(unsigned long marks) { return marks != NOT_THERE && (marks & 0x441000) != 0; }
+
+/* ---- Windows's settings (the registry, read only) ---- */
+
+struct settings_calls
+{
+	long (__stdcall *open)(void *root, const port_wide *key, unsigned long options, unsigned long access, void **opened);
+	long (__stdcall *value)(void *key, const port_wide *name, unsigned long *unused, unsigned long *kind, void *data,
+		unsigned long *size);
+	long (__stdcall *each)(void *key, unsigned long index, port_wide *name, unsigned long *name_size, unsigned long *unused,
+		unsigned long *kind, void *data, unsigned long *size);
+	long (__stdcall *close)(void *key);
+};
+
+static const struct settings_calls *settings(void)
+{
+	static struct settings_calls calls;
+	void *library = calls.close ? NULL : dlopen("advapi32.dll", RTLD_NOW);
+	if (library)
+	{
+		*(void **)&calls.open = dlsym(library, "RegOpenKeyExW");
+		*(void **)&calls.value = dlsym(library, "RegQueryValueExW");
+		*(void **)&calls.each = dlsym(library, "RegEnumValueW");
+		*(void **)&calls.close = dlsym(library, "RegCloseKey");
+	}
+	return calls.open && calls.value && calls.each && calls.close ? &calls : NULL;
+}
+
+static void widen(port_wide *to, size_t size, const char *from)
+{
+	size_t i;
+	for (i = 0; from[i] && i + 1 < size; i++)
+		to[i] = (unsigned char)from[i];
+	to[i] = 0;
+}
+
+/* a key of the user's settings or the PC's (its 64-bit half) */
+static void *open_key(const struct settings_calls *calls, int of_pc, const char *key)
+{
+	port_wide wide[300];
+	void *opened = NULL;
+	widen(wide, 300, key);
+	return calls->open((void *)(uintptr_t)(of_pc ? 0x80000002u : 0x80000001u), wide, 0, 0x20119, &opened) == 0 ? opened : NULL;
+}
+
+/* a value as text: words as they are, a number in decimal */
+static void value_text(char *text, size_t size, unsigned long kind, const void *data, unsigned long bytes)
+{
+	port_wide wide[SETTING_ROOM];
+	*text = 0;
+	if (kind == 4 && bytes >= 4)
+		snprintf(text, size, "%lu", *(const unsigned long *)data);
+	else if (kind == 1 || kind == 2)
+	{
+		if (bytes > sizeof(wide) - sizeof(wide[0]))
+			bytes = sizeof(wide) - sizeof(wide[0]);
+		memcpy(wide, data, bytes);
+		wide[bytes / sizeof(wide[0])] = 0;
+		narrow(text, size, wide);
+	}
+}
+
+/* the values of a key, one after another: 1 with the index's text, 0 past
+   the last; name NULL, or the one value to read (at index 0) */
+int setting_at(int of_pc, const char *key, const char *name, unsigned long index, char *text, size_t size)
+{
+	static unsigned char data[SETTING_ROOM * 2];
+	static const char *opened_name;
+	static void *opened;
+	const char *file_name = port_setting("PORT_PC_CHECK_REGISTRY");
+	const struct settings_calls *calls;
+	unsigned long bytes = sizeof(data), kind = 0, letters = 512;
+	port_wide wide[512];
+	long answer;
+	*text = 0;
+	if (file_name && *file_name)
+	{
+		/* the test's settings */
+		static char line[SETTING_ROOM];
+		char start[400];
+		FILE *file = fopen(file_name, "rb");
+		int found = 0;
+		snprintf(start, sizeof(start), "%s|%s|", of_pc ? "HKLM" : "HKCU", key);
+		while (file && !found && fgets(line, sizeof(line), file))
+		{
+			char *at = line + strlen(start), *end;
+			for (end = line; *end && *end != '\r' && *end != '\n'; end++)
+				;
+			*end = 0;
+			if (strncmp(line, start, strlen(start)) != 0 || !(end = strchr(at, '|')))
+				continue;
+			*end = 0;
+			if (name ? strcmp(at, name) != 0 : index-- != 0)
+				continue;
+			snprintf(text, size, "%s", end + 1);
+			found = 1;
+		}
+		if (file)
+			fclose(file);
+		return found;
+	}
+	calls = settings();
+	if (!calls)
+		return 0;
+	/* the same key stays open from one value to the next */
+	if (opened_name != key)
+	{
+		if (opened)
+			calls->close(opened);
+		opened = open_key(calls, of_pc, key);
+		opened_name = key;
+	}
+	if (!opened)
+		return 0;
+	if (name)
+	{
+		widen(wide, 512, name);
+		answer = calls->value(opened, wide, NULL, &kind, data, &bytes);
+	}
+	else
+		answer = calls->each(opened, index, wide, &letters, NULL, &kind, data, &bytes);
+	if (answer == 0)
+		value_text(text, size, kind, data, bytes);
+	/* (234: a value longer than the room is there, and is no rule for the
+	   game's program) */
+	return answer == 0 || (!name && answer == 234);
+}

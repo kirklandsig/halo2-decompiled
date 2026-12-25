@@ -375,6 +375,7 @@ long __stdcall zlib_pack_buffer(byte *destination, long *size, byte const *sourc
 long made_uncalled(long value) { return made_unwritten_too(value); }
 extern "C" double __cdecl floor(double);
 extern "C" double __cdecl ceil(double);
+extern "C" unsigned int __cdecl wcslen(unsigned short const *);
 double made_number;
 long made_first(long value) { return value + 1; }
 long made_second(long value) { return value * 2; }
@@ -451,6 +452,11 @@ LINK_CASES = (
          flags=("--allow-missing",)),
     Made("a hole accepted only as long as nothing comes to it", 4, "failed: ...made_unwritten (from program_run", HOLE,
          known=HOLE_ROW % "not reached"),
+    Made("a game file that does not compile", 4, "failed: 1 game file does not compile with ...src/more.cpp:2: unknown type name "
+         "'nonsense'. So the Linux program can come to 1 function or variable that no object has: made_more (from program_run",
+         "extern long made_more(long value);\n    size += made_more(size);", "long made_more(long value) { return value; }\nnonsense made_broken;"),
+    Made("a function of the PC's own that no file of the port answers", 0, "THE GAME CALLS THE PC'S OWN wcslen (src/made.cpp), ",
+         "size += wcslen((unsigned short const *)made_room);"),
     Made("a variable the port reads, with another type", 0,
          "THE PORT READS AN EMPTY PLACEHOLDER: port/graphics/graphics_level.c names ...?g_scenario@@3PAUs_made_scenario@@A",
          more="struct s_made_scenario *g_scenario;"))
@@ -566,6 +572,8 @@ def check_renamed(whole_tree, windows, jobs):
     (tree / "src" / "more.cpp").rename(tree / "src" / "later.cpp")
     port_file.rename(port_file.with_name("made_first.c"))
     port_file.with_name("made_second.c").write_text("int made_two(void);\nint made_two(void) { return 2; }\n")
+    for name in ("signatures.tsv", "run.txt"):
+        (folder / name).write_text("of an earlier program\n")
     arm = subprocess.run([sys.executable, "-B", "port/compat/not_x86/link_arm.py", "--pc", "small"], cwd=str(tree), capture_output=True, text=True)
     check("renamed: the ARM link says that the PC's has to be made again, and why", arm.returncode == 1 and all(words in arm.stderr for words in (
         "link small again first", "not in the tree any more: more, port/link/made_one", "not in that link: later, port/link/made_first, port/link/made_second")),
@@ -573,6 +581,8 @@ def check_renamed(whole_tree, windows, jobs):
     status, output, errors = link_tree(tree, windows, jobs)
     check("renamed: the next link is whole, and nothing of the old names is left", status == 0 and not names() and
           (folder / "keep" / "later.cpp").is_file(), status, names(), output[-500:], errors[-500:])
+    check("renamed: a list that the next link is not asked for, and the report of a run it does not make, are gone",
+          not (folder / "signatures.tsv").exists() and not (folder / "run.txt").exists() and (folder / "undefined.tsv").is_file())
     shutil.rmtree(tree)
 
 

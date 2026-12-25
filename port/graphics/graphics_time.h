@@ -14,7 +14,7 @@ enum port_time_part
 	PORT_TIME_GAME,     /* in no part: the game's own code and the device's small calls */
 	PORT_TIME_PUSH,     /* the push words the game wrote itself, run (their draws apart) */
 	PORT_TIME_VERTEX,   /* the vertex stage: the streams read, the game's vertex programs run */
-	PORT_TIME_DRAW,     /* a draw's triangles: put together, cut and culled (graphics_target.c) */
+	PORT_TIME_DRAW,     /* a draw's triangles: put together, cut and culled (graphics_target_draw.c) */
 	PORT_TIME_RECORD,   /* the backend's recording of a draw (its corners, its commands) */
 	PORT_TIME_HASH,     /* the bytes of each texture a draw reads, hashed to see whether they changed */
 	PORT_TIME_TEXTURE,  /* a texture's texels decoded into the staging ring for the backend */

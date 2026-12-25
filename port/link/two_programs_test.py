@@ -24,9 +24,10 @@ time:
          to the function the Windows object names there.) Some functions differ
          (another register, a copy written out on one side), so this fails only below SAME_AT_LEAST: then something, a
          flag or a header, makes the compiler treat the two systems differently everywhere.
-  plant  the check itself: a small file with a power of two, compiled for both systems without the flag that keeps
-         exp2 out (port/probe.py), must be reported, and with the flag it must not; and a copy with two calls among its
-         arguments must be reported for their order.
+  plant  the check itself: a small file that asks each system for another function must be reported, and one with a power
+         of two must not, since the game's command keeps clang from writing it as exp2 for Linux alone (port/probe.py); a
+         copy with two calls among its arguments must be reported for their order; and what lies between two functions must
+         be told from code.
 
     python3 port/link/two_programs_test.py                  # the objects of build/port/link
     python3 port/link/two_programs_test.py --tag TAG        # of another link made with --windows
@@ -56,7 +57,16 @@ SAME_AT_LEAST = 0.98
 # C library"
 OWN_NAME = re.compile(r"PORT_(?:WIDE|MICROSOFT|RUNTIME)\((\w+)\)")
 WRITTEN_OUT = {"memcpy", "memmove", "memset", "memcmp", "strlen", "strcmp", "strcpy", "wcslen"}
-PLANT = "#include <math.h>\ndouble plant_power_of_two(double x) { return pow(2.0, x); }\n"
+# what a compiler fills the room between two functions with: single bytes, or no-operations of up to 15 bytes
+FILLING = re.compile(rb"(?:[\xcc\0]|[\x66\x2e]*(?:\x90|\x0f\x1f(?:\0|\x40.|\x44..|\x80.{4}|\x84.{5})))*", re.S)
+PLANT_OTHERS = """#include <math.h>
+#ifdef __ELF__
+double plant(double x) { return floor(x); }
+#else
+double plant(double x) { return ceil(x); }
+#endif
+"""
+PLANT_POWER = "#include <math.h>\ndouble plant(double x) { return pow(2.0, x); }\n"
 PLANT_ORDER = """#include <string.h>
 void *plant_to(void *); void *plant_from(void *);
 void plant_copy(void *a, size_t size) { memcpy(plant_to(a), plant_from(a), size); }
@@ -160,8 +170,8 @@ def coff_functions(path, lengths):
         length = (min(after) if after else held) - value
         name = plain(name)
         known = lengths.get(name)
-        if known and known <= length and not data[begin + value + known:begin + value + length].strip(b"\xcc\x90\0"):
-            length = known                                  # the rest is filling up to the next function
+        if known and known <= length and FILLING.fullmatch(data, begin + value + known, begin + value + length):
+            length = known
         mine = []
         for at in range(relocations, relocations + 10 * number, 10):
             place, which, how = struct.unpack_from("<IIH", data, at)
@@ -270,41 +280,42 @@ def compile_command(target, level="-O2"):
     return [w for w in probe.command(probe.settings(target=target), "", ROOT) if w and w != "-fsyntax-only" and not (w.startswith("-O") and level != "-O2")] + [level]
 
 
-def plant():
-    """both ways: without the flag the difference is reported, with it there is none"""
-    ok = True
+def planted(text, level="-O2", in_order=False):
+    """compare's answer for a small file, compiled for both systems as the game is"""
     with tempfile.TemporaryDirectory(prefix="two-programs-") as folder:
-        source = Path(folder) / "plant.cpp"
-        source.write_text(PLANT)
-        for flag, wanted in ((False, True), (True, False)):
-            objects = []
-            for target in ("msvc-elf", "msvc"):
-                command = [w for w in compile_command(target) if flag or w != "-fno-builtin-exp2"]
-                objects.append(str(Path(folder) / ("%s-%d.o" % (target, flag))))
-                q = subprocess.run(command + ["-c", "-o", objects[-1], str(source)], cwd=str(ROOT), capture_output=True,
-                                   text=True)
-                if q.returncode:
-                    print("plant: the small file does not compile for %s: %s" % (target, q.stderr.strip()[:300]))
-                    return False
-            both, _, rows, _ = compare([objects])
-            good = both == 1 and bool(rows) == wanted
-            ok = ok and good
-            print("plant: a power of two %s the flag: %s%s"
-                  % ("with" if flag else "without", "reported" if rows else "nothing reported", "" if good else "  FAIL"))
-        source.write_text(PLANT_ORDER)
-        objects = [str(Path(folder) / ("order-%s.o" % target)) for target in ("msvc-elf", "msvc")]
-        for target, made in zip(("msvc-elf", "msvc"), objects):
-            q = subprocess.run(compile_command(target, "-O0") + ["-c", "-o", made, str(source)], cwd=str(ROOT), capture_output=True,
-                               text=True)
+        source, objects = Path(folder) / "plant.cpp", []
+        source.write_text(text)
+        for target in ("msvc-elf", "msvc"):
+            objects.append(str(Path(folder) / (target + ".o")))
+            q = subprocess.run(compile_command(target, level) + ["-c", "-o", objects[-1], str(source)], cwd=str(ROOT),
+                               capture_output=True, text=True)
             if q.returncode:
-                print("plant: the small file does not compile for %s: %s" % (target, q.stderr.strip()[:300]))
-                return False
-        turned = [name.split("@")[0] for _, name, _, _ in compare([objects], in_order=True)[3]]
-        good = turned == ["?plant_copy"]
+                sys.exit("plant: the small file does not compile for %s: %s" % (target, q.stderr.strip()[:300]))
+        return compare([objects], in_order=in_order)
+
+
+def plant():
+    """whether what differs is reported, and what does not is not"""
+    ok = True
+    for what, text, wanted in (("another function for each system", PLANT_OTHERS, True), ("a power of two", PLANT_POWER, False)):
+        both, _, rows, _ = planted(text)
+        good = both == 1 and bool(rows) == wanted
         ok = ok and good
-        print("plant: a copy with two calls among its arguments: %s%s" % (
-            "their order reported, and not that of the same calls one after the other" if good else turned, "" if good else "  FAIL"))
-    return ok
+        print("plant: %s: %s%s" % (what, "reported" if rows else "nothing reported", "" if good else "  FAIL"))
+    turned = [name.split("@")[0] for _, name, _, _ in planted(PLANT_ORDER, "-O0", True)[3]]
+    good = turned == ["?plant_copy"]
+    print("plant: a copy with two calls among its arguments: %s%s" % (
+        "their order reported, and not that of the same calls one after the other" if good else turned, "" if good else "  FAIL"))
+    return ok and good
+
+
+def plant_filling():
+    """the room behind a function, as three compilers fill it, and code there"""
+    filled = ["cc" * 7, "90" * 15, "00" * 3, "6666662e0f1f840000000000" + "0f1f4000" + "90", "0f1f00" + "0f1f440000" + "0f1f8000000000"]
+    code = ["c3", "90c3", "0f1f4000" + "31c0", "0f1f84", "558bec5dc3"]
+    wrong = [text for text in filled + code if bool(FILLING.fullmatch(bytes.fromhex(text))) != (text in filled)]
+    print("plant: the filling behind a function: %s" % ("read wrongly: %s  FAIL" % ", ".join(wrong) if wrong else "told from code"))
+    return not wrong
 
 
 def main():
@@ -316,7 +327,7 @@ def main():
     if not shutil.which("clang++") and not shutil.which("clang"):
         print("two_programs_test: clang is missing", file=sys.stderr)
         return 2
-    ok = plant()
+    ok = all([plant(), plant_filling()])
     if args.plant_only:
         return 0 if ok else 1
     folder = ROOT / "build" / "port" / args.tag

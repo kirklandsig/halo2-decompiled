@@ -113,7 +113,120 @@ static inline float root(float x, float near)
 	return float_of(start + (steps - 0x800000u));
 }
 
-int main(void)
+/* floats that are no word's fraction: the shift against the rounding on the processor */
+static void other_floats(void)
+{
+	unsigned long tried = 0, wrong = 0;
+	uint32_t bits;
+	for (bits = 0; bits < 0x40000000u; bits += 977)
+	{
+		tried++;
+		wrong += word_of_bits(bits) != port_vulkan_depth_word(float_of(bits));
+	}
+	wrong += word_of_bits(0x7fc00000u) != port_vulkan_depth_word(float_of(0x7fc00000u));
+	wrong += word_of_bits(0x80000001u) != port_vulkan_depth_word(float_of(0x80000001u));
+	wrong += word_of_bits(0xbf800000u) != port_vulkan_depth_word(-1.0f);
+	printf("fraction other floats %lu, %lu wrong\n", tried, wrong);
+	test_check("the shift and the processor agree on floats that are no word's fraction", !wrong);
+}
+
+/* the inverse in exact steps, for every fraction at one exponent and for numbers of all sizes */
+static void inverses(void)
+{
+	unsigned long tried = 0, wrong = 0, moved = 0;
+	uint32_t part;
+	int i, k;
+	for (part = 0; part < 0x800000u; part++)
+	{
+		float const b = float_of(0x3f800000u | part), q = 1.0f / b;
+		for (k = -3; k <= 5; k++)
+		{
+			float const first = float_of(bits_of(q) + (k == 5 ? part & 1 : (uint32_t)k)), made = inverse(b, first);
+			tried++;
+			moved += bits_of(first) != bits_of(q);
+			if (bits_of(made) != bits_of(q) && wrong++ < 8)
+				printf("  one over %a from %a: %a, not %a\n", (double)b, (double)first, (double)made, (double)q);
+		}
+	}
+	printf("fraction inverses %lu of every fraction, of them %lu from a first quotient that was not the true one, %lu wrong\n",
+		tried, moved, wrong);
+	test_check("the inverse in exact steps is the processor's for every fraction, from three steps below to four above", !wrong);
+	tried = wrong = 0;
+	for (i = 0; i < 2000000; i++)
+	{
+		/* (every exponent the steps take, both signs) */
+		float const b = float_of((test_next() & 0x807fffffu) | ((1 + test_next() % 252) << 23)), q = 1.0f / b;
+		for (k = -3; k <= 4; k++)
+		{
+			tried++;
+			wrong += bits_of(inverse(b, float_of(bits_of(q) + (uint32_t)k))) != bits_of(q);
+		}
+	}
+	printf("fraction inverses %lu of numbers of all sizes, %lu wrong\n", tried, wrong);
+	test_check("and for numbers of all sizes and both signs", !wrong);
+	/* numbers the steps leave to the first quotient */
+	test_check("one over nothing, infinity, no number or a number of no whole bits is left as it came",
+		isinf(inverse(0.0f, INFINITY)) && inverse(INFINITY, 0.0f) == 0.0f && isnan(inverse(NAN, NAN)) &&
+		inverse(1.0e-40f, INFINITY) == INFINITY && inverse(2.0e38f, 5.0e-39f) == 5.0e-39f);
+}
+
+/* the square root in exact steps */
+static void roots(void)
+{
+	unsigned long tried = 0, wrong = 0;
+	uint32_t part;
+	int i, k;
+	for (part = 0; part < 0x1000000u; part++)
+	{
+		float const x = float_of(0x3f000000u + part), r = sqrtf(x);
+		for (k = -10; k <= 10; k += part % 16 ? 5 : 1)
+		{
+			float const made = root(x, float_of(bits_of(r) + (uint32_t)k));
+			tried++;
+			if (bits_of(made) != bits_of(r) && wrong++ < 8)
+				printf("  the root of %a from %d steps off: %a, not %a\n", (double)x, k, (double)made, (double)r);
+		}
+	}
+	for (i = 0; i < 2000000; i++)
+	{
+		float const x = float_of((test_next() & 0x7fffffu) | ((1 + test_next() % 254) << 23)), r = sqrtf(x);
+		tried++;
+		wrong += bits_of(root(x, float_of(bits_of(r) + test_next() % 21 - 10))) != bits_of(r);
+	}
+	printf("fraction roots %lu, %lu wrong\n", tried, wrong);
+	test_check("the square root in exact steps is the processor's for every fraction and for numbers of all sizes", !wrong);
+}
+
+/* whole numbers over a constant, times its inverse in two parts */
+static void over_constants(void)
+{
+	static struct { char const *name; double from, to, step; float over, part[2]; } const kinds[] = {
+		{ "255", 0, 255, 1, 255.0f, { PORT_OVER_255 } }, { "63", 0, 63, 1, 63.0f, { PORT_OVER_63 } },
+		{ "31", 0, 31, 1, 31.0f, { PORT_OVER_31 } }, { "15", 0, 15, 1, 15.0f, { PORT_OVER_15 } },
+		{ "127", -128, 128, 1, 127.0f, { PORT_OVER_127 } }, { "127.5", -127.5, 127.5, 0.5, 127.5f, { PORT_OVER_127_5 } },
+		{ "65535", 0, 65535, 1, 65535.0f, { PORT_OVER_65535 } },
+		{ "32767", -32768, 32768, 1, 32767.0f, { PORT_OVER_32767 } } };
+	unsigned long tried = 0, wrong = 0, inexact = 0;
+	unsigned i;
+	for (i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++)
+	{
+		double x;
+		for (x = kinds[i].from; x <= kinds[i].to; x += kinds[i].step)
+		{
+			float const k = (float)x, first = k * kinds[i].part[0], rest = k * kinds[i].part[1];
+			tried++;
+			inexact += (double)first != x * (double)kinds[i].part[0];
+			if (bits_of(first + rest) != bits_of(k / kinds[i].over) && wrong++ < 8)
+				printf("  %a over %s: %a, not %a\n", x, kinds[i].name, (double)(first + rest), (double)(k / kinds[i].over));
+		}
+	}
+	printf("fraction numbers over a constant %lu, %lu wrong, %lu first products rounded\n", tried, wrong, inexact);
+	test_check("a whole number times a constant's inverse in two parts is the division's own number, for each the shaders have",
+		tried > 131000 && !wrong && !inexact);
+}
+
+/* every word of a depth buffer to its fraction and back, by the processor and in the shaders' steps */
+static void every_word(void)
 {
 	uint32_t w;
 	unsigned long wrong_float = 0, wrong_back = 0, wrong_fixed = 0, wrong_shift = 0, wrong_read = 0;
@@ -121,7 +234,6 @@ int main(void)
 	float const over_largest = 1.0f / 16777215.0f;       /* what a card's compiler makes of the division */
 	volatile float product, rest, sum;                   /* each step rounded to single precision */
 
-	/* every word */
 	for (w = 0; w <= PORT_DEPTH_MAX; w++)
 	{
 		float const exact = (float)w / 16777215.0f;
@@ -156,112 +268,14 @@ int main(void)
 	test_check("a 24-bit depth's float from two products and a sum is the division's, for every word", !wrong_fixed);
 	test_check("the division it replaces does go wrong on a card that multiplies by the reciprocal",
 		card_float > 1000000 && card_float_back > 1000000 && card_fixed > 1000000);
+}
 
-	/* floats that are no word's fraction: the shift against the rounding
-	   on the processor */
-	{
-		unsigned long tried = 0, wrong = 0;
-		uint32_t bits;
-		for (bits = 0; bits < 0x40000000u; bits += 977)
-		{
-			tried++;
-			wrong += word_of_bits(bits) != port_vulkan_depth_word(float_of(bits));
-		}
-		wrong += word_of_bits(0x7fc00000u) != port_vulkan_depth_word(float_of(0x7fc00000u));
-		wrong += word_of_bits(0x80000001u) != port_vulkan_depth_word(float_of(0x80000001u));
-		wrong += word_of_bits(0xbf800000u) != port_vulkan_depth_word(-1.0f);
-		printf("fraction other floats %lu, %lu wrong\n", tried, wrong);
-		test_check("the shift and the processor agree on floats that are no word's fraction", !wrong);
-	}
-
-	/* the inverse in exact steps, for every fraction, at one exponent */
-	{
-		unsigned long tried = 0, wrong = 0, moved = 0;
-		uint32_t part;
-		int i, k;
-		for (part = 0; part < 0x800000u; part++)
-		{
-			float const b = float_of(0x3f800000u | part), q = 1.0f / b;
-			for (k = -3; k <= 5; k++)
-			{
-				float const first = float_of(bits_of(q) + (k == 5 ? part & 1 : (uint32_t)k)), made = inverse(b, first);
-				tried++;
-				moved += bits_of(first) != bits_of(q);
-				if (bits_of(made) != bits_of(q) && wrong++ < 8)
-					printf("  one over %a from %a: %a, not %a\n", (double)b, (double)first, (double)made, (double)q);
-			}
-		}
-		printf("fraction inverses %lu of every fraction, of them %lu from a first quotient that was not the true one, %lu wrong\n",
-			tried, moved, wrong);
-		test_check("the inverse in exact steps is the processor's for every fraction, from three steps below to four above", !wrong);
-		tried = wrong = 0;
-		for (i = 0; i < 2000000; i++)
-		{
-			/* (every exponent the steps take, both signs) */
-			float const b = float_of((test_next() & 0x807fffffu) | ((1 + test_next() % 252) << 23)), q = 1.0f / b;
-			for (k = -3; k <= 4; k++)
-			{
-				tried++;
-				wrong += bits_of(inverse(b, float_of(bits_of(q) + (uint32_t)k))) != bits_of(q);
-			}
-		}
-		printf("fraction inverses %lu of numbers of all sizes, %lu wrong\n", tried, wrong);
-		test_check("and for numbers of all sizes and both signs", !wrong);
-		/* numbers the steps leave to the first quotient */
-		test_check("one over nothing, infinity, no number or a number of no whole bits is left as it came",
-			isinf(inverse(0.0f, INFINITY)) && inverse(INFINITY, 0.0f) == 0.0f && isnan(inverse(NAN, NAN)) &&
-			inverse(1.0e-40f, INFINITY) == INFINITY && inverse(2.0e38f, 5.0e-39f) == 5.0e-39f);
-	}
-	/* the square root in exact steps */
-	{
-		unsigned long tried = 0, wrong = 0;
-		uint32_t part;
-		int i, k;
-		for (part = 0; part < 0x1000000u; part++)
-		{
-			float const x = float_of(0x3f000000u + part), r = sqrtf(x);
-			for (k = -10; k <= 10; k += part % 16 ? 5 : 1)
-			{
-				float const made = root(x, float_of(bits_of(r) + (uint32_t)k));
-				tried++;
-				if (bits_of(made) != bits_of(r) && wrong++ < 8)
-					printf("  the root of %a from %d steps off: %a, not %a\n", (double)x, k, (double)made, (double)r);
-			}
-		}
-		for (i = 0; i < 2000000; i++)
-		{
-			float const x = float_of((test_next() & 0x7fffffu) | ((1 + test_next() % 254) << 23)), r = sqrtf(x);
-			tried++;
-			wrong += bits_of(root(x, float_of(bits_of(r) + test_next() % 21 - 10))) != bits_of(r);
-		}
-		printf("fraction roots %lu, %lu wrong\n", tried, wrong);
-		test_check("the square root in exact steps is the processor's for every fraction and for numbers of all sizes", !wrong);
-	}
-	/* whole numbers over a constant, times its inverse in two parts */
-	{
-		static struct { char const *name; double from, to, step; float over, part[2]; } const kinds[] = {
-			{ "255", 0, 255, 1, 255.0f, { PORT_OVER_255 } }, { "63", 0, 63, 1, 63.0f, { PORT_OVER_63 } },
-			{ "31", 0, 31, 1, 31.0f, { PORT_OVER_31 } }, { "15", 0, 15, 1, 15.0f, { PORT_OVER_15 } },
-			{ "127", -128, 128, 1, 127.0f, { PORT_OVER_127 } }, { "127.5", -127.5, 127.5, 0.5, 127.5f, { PORT_OVER_127_5 } },
-			{ "65535", 0, 65535, 1, 65535.0f, { PORT_OVER_65535 } },
-			{ "32767", -32768, 32768, 1, 32767.0f, { PORT_OVER_32767 } } };
-		unsigned long tried = 0, wrong = 0, inexact = 0;
-		unsigned i;
-		for (i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++)
-		{
-			double x;
-			for (x = kinds[i].from; x <= kinds[i].to; x += kinds[i].step)
-			{
-				float const k = (float)x, first = k * kinds[i].part[0], rest = k * kinds[i].part[1];
-				tried++;
-				inexact += (double)first != x * (double)kinds[i].part[0];
-				if (bits_of(first + rest) != bits_of(k / kinds[i].over) && wrong++ < 8)
-					printf("  %a over %s: %a, not %a\n", x, kinds[i].name, (double)(first + rest), (double)(k / kinds[i].over));
-			}
-		}
-		printf("fraction numbers over a constant %lu, %lu wrong, %lu first products rounded\n", tried, wrong, inexact);
-		test_check("a whole number times a constant's inverse in two parts is the division's own number, for each the shaders have",
-			tried > 131000 && !wrong && !inexact);
-	}
+int main(void)
+{
+	every_word();
+	other_floats();
+	inverses();
+	roots();
+	over_constants();
 	return test_done();
 }

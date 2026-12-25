@@ -66,227 +66,246 @@ static unsigned int video_used(void)
 	return used;
 }
 
-int main()
+/* render_device_create_basic's block */
+static void create_device(void)
 {
 	void *device = NULL;
-	{
-		/* render_device_create_basic's block */
-		D3DPRESENT_PARAMETERS parameters;
-		unsigned char *bytes = (unsigned char *)&parameters;
-		for (unsigned i = 0; i < sizeof(parameters); i++)
-			bytes[i] = 0;
-		parameters.BackBufferWidth = 640;
-		parameters.BackBufferHeight = 480;
-		parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-		parameters.EnableAutoDepthStencil = true;
-		parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
-		parameters.FullScreen_RefreshRateInHz = 60;
-		Direct3D_SetPushBufferSize(0x100000, 0x8000);
-		Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
-			(D3DDevice **)&device);
-	}
-	unsigned int start = video_used();
+	/* render_device_create_basic's block */
+	D3DPRESENT_PARAMETERS parameters;
+	unsigned char *bytes = (unsigned char *)&parameters;
+	for (unsigned i = 0; i < sizeof(parameters); i++)
+		bytes[i] = 0;
+	parameters.BackBufferWidth = 640;
+	parameters.BackBufferHeight = 480;
+	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
+	parameters.EnableAutoDepthStencil = true;
+	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
+	parameters.FullScreen_RefreshRateInHz = 60;
+	Direct3D_SetPushBufferSize(0x100000, 0x8000);
+	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
+		(D3DDevice **)&device);
+}
 
-	/* ---- render_device_initialize and palette_create_from_colors: the start-up palette ---- */
-	{
-		D3DPalette *palette = NULL;
-		bool created = device_palette_new(3, &palette);
-		TEST_CHECK("device_palette_new", "index 3 gives a palette (D3DDevice_CreatePalette2)", created && palette != NULL);
-		D3DCOLOR *destination = D3DPalette_Lock2(palette, 0);
-		bool filled = destination != NULL;
-		for (int i = 0; filled && i < 256; i++)
-			destination[i] = 0xff000000 | i;
-		D3DPalette_Unlock(palette);
-		TEST_CHECK("device_palette_new", "its 256 colours (g_palette_color_count_table[3]) take palette_create_from_colors's copy", filled);
-		g_palette_storage.palette = palette;
-		for (int stage = 0; stage < 4; stage++)
-			D3DDevice_SetPalette(stage, g_palette_storage.palette);
-		D3DPalette *small = NULL;
-		TEST_CHECK("device_palette_new", "index 0 gives the 32-colour palette",
-			device_palette_new(0, &small) && small != NULL);
-		D3DResource_Release(small);
-	}
+/* render_device_initialize and palette_create_from_colors: the start-up palette */
+static void start_up_palette(void)
+{
+	D3DPalette *palette = NULL;
+	bool created = device_palette_new(3, &palette);
+	TEST_CHECK("device_palette_new", "index 3 gives a palette (D3DDevice_CreatePalette2)", created && palette != NULL);
+	D3DCOLOR *destination = D3DPalette_Lock2(palette, 0);
+	bool filled = destination != NULL;
+	for (int i = 0; filled && i < 256; i++)
+		destination[i] = 0xff000000 | i;
+	D3DPalette_Unlock(palette);
+	TEST_CHECK("device_palette_new", "its 256 colours (g_palette_color_count_table[3]) take palette_create_from_colors's copy", filled);
+	g_palette_storage.palette = palette;
+	for (int stage = 0; stage < 4; stage++)
+		D3DDevice_SetPalette(stage, g_palette_storage.palette);
+	D3DPalette *small = NULL;
+	TEST_CHECK("device_palette_new", "index 0 gives the 32-colour palette",
+		device_palette_new(0, &small) && small != NULL);
+	D3DResource_Release(small);
+}
 
-	/* ---- small_render_targets_create: the two 64 x 64 render textures and their surfaces ---- */
-	{
-		bool first = texture_create_2d(11, 0, 64, 64, 0, 1, &g_surface_resource_pairs.pairs[0].texture);
-		g_surface_resource_pairs.pairs[0].surface = D3DTexture_GetSurfaceLevel2(g_surface_resource_pairs.pairs[0].texture, 0);
-		bool second = texture_create_2d(11, 0, 64, 64, 0, 1, &g_surface_resource_pairs.pairs[1].texture);
-		g_surface_resource_pairs.pairs[1].surface = D3DTexture_GetSurfaceLevel2(g_surface_resource_pairs.pairs[1].texture, 0);
-		TEST_CHECK("texture_create_2d", "two 64 x 64 textures (format 11 of row 0)", first && second && g_surface_resource_pairs.pairs[0].texture && g_surface_resource_pairs.pairs[1].texture);
-		TEST_CHECK("texture_create_2d", "level 0 surfaces over them", g_surface_resource_pairs.pairs[0].surface && g_surface_resource_pairs.pairs[1].surface && g_surface_resource_pairs.pairs[0].surface->Data == g_surface_resource_pairs.pairs[0].texture->Data);
-		D3DSURFACE_DESC description;
-		D3DSurface_GetDesc(g_surface_resource_pairs.pairs[0].surface, &description);
-		TEST_CHECK("texture_create_2d", "the surface reads 64 x 64 of g_texture_hardware_format_table[0][11]",
-			description.Width == 64 && description.Height == 64 && description.Format == 6);
-		D3DTexture *linear = NULL;
-		TEST_CHECK("texture_create_2d", "a row 1 (linear) format: 0x12 for bitmap format 11",
-			texture_create_2d(11, 1, 640, 480, 0, 1, &linear) && linear && ((linear->Format >> 8) & 0xff) == 0x12 &&
-			linear->Size == 0x271df27f);
-		D3DResource_Release(linear);
-	}
+/* small_render_targets_create: the two 64 x 64 render textures and their surfaces */
+static void small_render_targets(void)
+{
+	bool first = texture_create_2d(11, 0, 64, 64, 0, 1, &g_surface_resource_pairs.pairs[0].texture);
+	g_surface_resource_pairs.pairs[0].surface = D3DTexture_GetSurfaceLevel2(g_surface_resource_pairs.pairs[0].texture, 0);
+	bool second = texture_create_2d(11, 0, 64, 64, 0, 1, &g_surface_resource_pairs.pairs[1].texture);
+	g_surface_resource_pairs.pairs[1].surface = D3DTexture_GetSurfaceLevel2(g_surface_resource_pairs.pairs[1].texture, 0);
+	TEST_CHECK("texture_create_2d", "two 64 x 64 textures (format 11 of row 0)", first && second && g_surface_resource_pairs.pairs[0].texture && g_surface_resource_pairs.pairs[1].texture);
+	TEST_CHECK("texture_create_2d", "level 0 surfaces over them", g_surface_resource_pairs.pairs[0].surface && g_surface_resource_pairs.pairs[1].surface && g_surface_resource_pairs.pairs[0].surface->Data == g_surface_resource_pairs.pairs[0].texture->Data);
+	D3DSURFACE_DESC description;
+	D3DSurface_GetDesc(g_surface_resource_pairs.pairs[0].surface, &description);
+	TEST_CHECK("texture_create_2d", "the surface reads 64 x 64 of g_texture_hardware_format_table[0][11]",
+		description.Width == 64 && description.Height == 64 && description.Format == 6);
+	D3DTexture *linear = NULL;
+	TEST_CHECK("texture_create_2d", "a row 1 (linear) format: 0x12 for bitmap format 11",
+		texture_create_2d(11, 1, 640, 480, 0, 1, &linear) && linear && ((linear->Format >> 8) & 0xff) == 0x12 &&
+		linear->Size == 0x271df27f);
+	D3DResource_Release(linear);
+}
 
-	/* ---- placeholder_textures_create: the 4 x 4 texture, volume and cube, filled ---- */
+/* placeholder_textures_create: the 4 x 4 texture, volume and cube, filled */
+static void placeholder_textures(void)
+{
+	bool result = texture_create_2d(9, 0, 4, 4, 0, 0, (D3DTexture **)&g_placeholder_flat_texture) &&
+		texture_build_volume(0, 9, 4, 4, 4, 0, (D3DVolumeTexture **)&g_placeholder_volume_texture) &&
+		texture_build_cubemap(4, 9, 0, 0, (D3DCubeTexture **)&g_placeholder_cube_texture);
+	TEST_CHECK("texture_build_volume", "placeholder_textures_create's 4 x 4 x 4 volume", result && g_placeholder_volume_texture != NULL);
+	TEST_CHECK("texture_build_cubemap", "placeholder_textures_create's 4 x 4 cube", result && g_placeholder_cube_texture != NULL);
+	word colors[2] = { 0x0f00, 0xf0f0 };
+	D3DLOCKED_RECT rectangle;
+	D3DTexture_LockRect((D3DTexture *)g_placeholder_flat_texture, 0, &rectangle, NULL, 0);
+	word *out = (word *)rectangle.pBits;
+	for (long i = 0; i < 16; i++)
+		out[i] = colors[i & 1];
+	D3DTexture_UnlockRect((D3DTexture *)g_placeholder_flat_texture, 0);
+	D3DLOCKED_BOX box;
+	D3DVolumeTexture_LockBox((D3DVolumeTexture *)g_placeholder_volume_texture, 0, &box, NULL, 0);
+	out = (word *)box.pBits;
+	for (long j = 0; j < 64; j++)
+		out[j] = colors[j & 1];
+	D3DVolumeTexture_UnlockBox((D3DVolumeTexture *)g_placeholder_volume_texture, 0);
+	bool faces = true;
+	for (long face = 0; face < 6; face++)
 	{
-		bool result = texture_create_2d(9, 0, 4, 4, 0, 0, (D3DTexture **)&g_placeholder_flat_texture) &&
-			texture_build_volume(0, 9, 4, 4, 4, 0, (D3DVolumeTexture **)&g_placeholder_volume_texture) &&
-			texture_build_cubemap(4, 9, 0, 0, (D3DCubeTexture **)&g_placeholder_cube_texture);
-		TEST_CHECK("texture_build_volume", "placeholder_textures_create's 4 x 4 x 4 volume", result && g_placeholder_volume_texture != NULL);
-		TEST_CHECK("texture_build_cubemap", "placeholder_textures_create's 4 x 4 cube", result && g_placeholder_cube_texture != NULL);
-		word colors[2] = { 0x0f00, 0xf0f0 };
-		D3DLOCKED_RECT rectangle;
-		D3DTexture_LockRect((D3DTexture *)g_placeholder_flat_texture, 0, &rectangle, NULL, 0);
-		word *out = (word *)rectangle.pBits;
-		for (long i = 0; i < 16; i++)
-			out[i] = colors[i & 1];
-		D3DTexture_UnlockRect((D3DTexture *)g_placeholder_flat_texture, 0);
-		D3DLOCKED_BOX box;
-		D3DVolumeTexture_LockBox((D3DVolumeTexture *)g_placeholder_volume_texture, 0, &box, NULL, 0);
-		out = (word *)box.pBits;
-		for (long j = 0; j < 64; j++)
-			out[j] = colors[j & 1];
-		D3DVolumeTexture_UnlockBox((D3DVolumeTexture *)g_placeholder_volume_texture, 0);
-		bool faces = true;
-		for (long face = 0; face < 6; face++)
+		D3DCubeTexture_LockRect((D3DCubeTexture *)g_placeholder_cube_texture, (D3DCUBEMAP_FACES)face, 0, &rectangle, NULL, 0);
+		out = (word *)rectangle.pBits;
+		faces = faces && out != NULL && rectangle.Pitch == 8;
+		for (long k = 0; out && k < 16; k++)
+			out[k] = colors[k & 1];
+		D3DCubeTexture_UnlockRect((D3DCubeTexture *)g_placeholder_cube_texture, (D3DCUBEMAP_FACES)face, 0);
+	}
+	TEST_CHECK("texture_build_cubemap", "six faces of 16 two-byte texels (placeholder_textures_create's fill)", faces);
+	TEST_CHECK("texture_create_2d", "the 4 x 4 texture's 16 texels kept",
+		((word *)(((D3DTexture *)g_placeholder_flat_texture)->Data | 0x80000000))[15] == 0xf0f0);
+}
+
+/* lightmap_palettes_load: the map's palettes, then lightmap_palette_select and lightmap_palette_get_color */
+static void lightmap_palettes(void)
+{
+	/* three 256-colour palettes in the device's memory (the game's tag
+	   data lives in its physical memory and is read at | 0x80000000) */
+	D3DTexture *store = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, 6, D3DRTYPE_TEXTURE);
+	dword base = store->Data | 0x80000000;
+	for (int i = 0; i < 3 * 256; i++)
+		((dword *)base)[i] = 0x10000 * (i / 256) + (i % 256);
+	static s_palette_group group;
+	static s_palette_tag_data tag;
+	static s_palette_source sources[2];
+	static s_loaded_scenario globals;
+	static s_tag_instance instances[8];
+	group.palette_count = 3;
+	group.palettes = base;
+	tag.group_count = 1;
+	tag.groups = &group;
+	sources[1].tag_index = 0x10005;
+	globals.sources = sources;
+	instances[5].palette = &tag;
+	g_scenario_loaded_structure = 1;
+	g_scenario = &globals;
+	g_tag_instances = instances;
+	lightmap_palettes_load();
+	TEST_CHECK("lightmap_palettes_load", "three palette headers (XGSetPaletteHeader)", g_lightmap_palette_count == 3 && g_palette_cache_storage.palettes[2].Common == 0x30001);
+	TEST_CHECK("lightmap_palette_get_color", "palette 1, entry 5, read at data | 0x80000000", lightmap_palette_get_color(1, 5) == 0x10005);
+	TEST_CHECK("lightmap_palette_get_color", "palette 2, entry 255", lightmap_palette_get_color(2, 0x1ff) == 0x200ff);
+	lightmap_palette_select(2, 1);
+	TEST_CHECK("lightmap_palette_select", "sets palette 1 on stage 2 (D3DDevice_SetPalette)", g_lightmap_stage_palette_indices[2] == 1);
+	D3DResource_Release(store);
+}
+
+/* push_buffer_reserve: push buffer space, as effect_sprite_draw_quad asks for it */
+static void push_buffer_space(void)
+{
+	dword *push = NULL;
+	bool ok = push_buffer_reserve(&push, 0x2e);
+	TEST_CHECK("push_buffer_reserve", "0x2e words at the push pointer", ok && push != NULL && test_writable(push, 0x2f * 4, 1));
+	DWORD *words = (DWORD *)D3D__pDevice;
+	D3DDevice_EndPush((DWORD *)push + 0x2e);
+	/* at the limit, the game asks the device for the space itself */
+	words[0] = words[1] + 0x40 * 4;
+	ok = push_buffer_reserve(&push, 0x7ff);
+	TEST_CHECK("push_buffer_reserve", "0x7ff words past the limit come from D3D::MakeRequestedSpace",
+		ok && push != NULL && (DWORD)push < words[1] && test_writable(push, 0x800 * 4, 2));
+	D3DDevice_EndPush((DWORD *)push + 0x7ff);
+	ok = push_buffer_reserve(&push, 0x800);
+	TEST_CHECK("push_buffer_reserve", "0x800 words is refused (null)", !ok && push == NULL);
+	bool always = true;
+	for (int i = 0; i < 5000 && always; i++)
+	{
+		ok = push_buffer_reserve(&push, 0x2e);
+		always = ok && push != NULL;
+		if (always)
 		{
-			D3DCubeTexture_LockRect((D3DCubeTexture *)g_placeholder_cube_texture, (D3DCUBEMAP_FACES)face, 0, &rectangle, NULL, 0);
-			out = (word *)rectangle.pBits;
-			faces = faces && out != NULL && rectangle.Pitch == 8;
-			for (long k = 0; out && k < 16; k++)
-				out[k] = colors[k & 1];
-			D3DCubeTexture_UnlockRect((D3DCubeTexture *)g_placeholder_cube_texture, (D3DCUBEMAP_FACES)face, 0);
+			push[0] = i;
+			push[0x2e] = i;
+			D3DDevice_EndPush((DWORD *)push + 0x2e);
 		}
-		TEST_CHECK("texture_build_cubemap", "six faces of 16 two-byte texels (placeholder_textures_create's fill)", faces);
-		TEST_CHECK("texture_create_2d", "the 4 x 4 texture's 16 texels kept",
-			((word *)(((D3DTexture *)g_placeholder_flat_texture)->Data | 0x80000000))[15] == 0xf0f0);
 	}
+	TEST_CHECK("push_buffer_reserve", "5000 reservations of 0x2e words", always);
+}
 
-	/* ---- lightmap_palettes_load: the map's palettes, then lightmap_palette_select and lightmap_palette_get_color ---- */
+/* small_render_targets_dispose and placeholder_textures_dispose: the releases; start: the video memory in use
+   before the first of them */
+static void releases(unsigned int start)
+{
+	small_render_targets_dispose();
+	placeholder_textures_dispose();
+	TEST_CHECK("small_render_targets_dispose", "surfaces and textures released, the globals cleared",
+		!g_surface_resource_pairs.pairs[0].texture && !g_surface_resource_pairs.pairs[0].surface && !g_surface_resource_pairs.pairs[1].texture && !g_surface_resource_pairs.pairs[1].surface);
+	TEST_CHECK("placeholder_textures_dispose", "the 4 x 4 resources released", !g_placeholder_flat_texture && !g_placeholder_volume_texture && !g_placeholder_cube_texture);
+	/* stages 0, 1 and 3 still have the palette
+	   render_device_initialize sets on all four: its last release leaves it
+	   there, and it goes when no stage has it any more */
+	D3DResource_Release(g_palette_storage.palette);
+	unsigned int held = video_used();
+	for (DWORD stage = 0; stage < 4; stage++)
 	{
-		/* three 256-colour palettes in the device's memory (the game's tag
-		   data lives in its physical memory and is read at | 0x80000000) */
-		D3DTexture *store = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, 6, D3DRTYPE_TEXTURE);
-		dword base = store->Data | 0x80000000;
-		for (int i = 0; i < 3 * 256; i++)
-			((dword *)base)[i] = 0x10000 * (i / 256) + (i % 256);
-		static s_palette_group group;
-		static s_palette_tag_data tag;
-		static s_palette_source sources[2];
-		static s_loaded_scenario globals;
-		static s_tag_instance instances[8];
-		group.palette_count = 3;
-		group.palettes = base;
-		tag.group_count = 1;
-		tag.groups = &group;
-		sources[1].tag_index = 0x10005;
-		globals.sources = sources;
-		instances[5].palette = &tag;
-		g_scenario_loaded_structure = 1;
-		g_scenario = &globals;
-		g_tag_instances = instances;
-		lightmap_palettes_load();
-		TEST_CHECK("lightmap_palettes_load", "three palette headers (XGSetPaletteHeader)", g_lightmap_palette_count == 3 && g_palette_cache_storage.palettes[2].Common == 0x30001);
-		TEST_CHECK("lightmap_palette_get_color", "palette 1, entry 5, read at data | 0x80000000", lightmap_palette_get_color(1, 5) == 0x10005);
-		TEST_CHECK("lightmap_palette_get_color", "palette 2, entry 255", lightmap_palette_get_color(2, 0x1ff) == 0x200ff);
-		lightmap_palette_select(2, 1);
-		TEST_CHECK("lightmap_palette_select", "sets palette 1 on stage 2 (D3DDevice_SetPalette)", g_lightmap_stage_palette_indices[2] == 1);
-		D3DResource_Release(store);
+		D3DDevice_SetTexture(stage, NULL);
+		D3DDevice_SetPalette(stage, NULL);
 	}
+	unsigned int end = video_used();
+	TEST_CHECK("small_render_targets_dispose", "a palette released while stages have it stays until they get another", held > end);
+	if (end != start)
+		printf("video memory in use: %u at the start, %u at the end\n", start, end);
+	TEST_CHECK("small_render_targets_dispose", "the device's memory is back where it started", end == start);
+}
 
-	/* ---- push_buffer_reserve: push buffer space, as effect_sprite_draw_quad asks for it ---- */
+/* push_buffer_reserve with the push recorder on (graphics_record.c): the game's own space check asks the device
+   every time, so the words that follow are counted under the game function that asked */
+static void push_recorder(void)
+{
+	void *device = NULL;
+	D3DPRESENT_PARAMETERS parameters;
+	unsigned char *bytes = (unsigned char *)&parameters;
+	for (unsigned i = 0; i < sizeof(parameters); i++)
+		bytes[i] = 0;
+	parameters.BackBufferWidth = 640;
+	parameters.BackBufferHeight = 480;
+	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
+	parameters.FullScreen_RefreshRateInHz = 60;
+	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+	setenv("HALO2_PORT_PUSH_RECORD", "build/port/graphics/game_record_test.tsv", 1);
+	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
+		(D3DDevice **)&device);
+	DWORD *words = (DWORD *)D3D__pDevice;
+	bool asked = words != NULL;
+	for (int i = 0; i < 3 && asked; i++)
 	{
 		dword *push = NULL;
 		bool ok = push_buffer_reserve(&push, 0x2e);
-		TEST_CHECK("push_buffer_reserve", "0x2e words at the push pointer", ok && push != NULL && test_writable(push, 0x2f * 4, 1));
-		DWORD *words = (DWORD *)D3D__pDevice;
-		D3DDevice_EndPush((DWORD *)push + 0x2e);
-		/* at the limit, the game asks the device for the space itself */
-		words[0] = words[1] + 0x40 * 4;
-		ok = push_buffer_reserve(&push, 0x7ff);
-		TEST_CHECK("push_buffer_reserve", "0x7ff words past the limit come from D3D::MakeRequestedSpace",
-			ok && push != NULL && (DWORD)push < words[1] && test_writable(push, 0x800 * 4, 2));
-		D3DDevice_EndPush((DWORD *)push + 0x7ff);
-		ok = push_buffer_reserve(&push, 0x800);
-		TEST_CHECK("push_buffer_reserve", "0x800 words is refused (null)", !ok && push == NULL);
-		bool always = true;
-		for (int i = 0; i < 5000 && always; i++)
+		/* the recorder hands out the buffer's start + 0x80 words each
+		   time; without asking, the pointer would be past the last
+		   words written */
+		asked = ok && push != NULL && (DWORD)push == words[0] && (DWORD)push == words[1] + 0x80 * 4;
+		if (asked)
 		{
-			ok = push_buffer_reserve(&push, 0x2e);
-			always = ok && push != NULL;
-			if (always)
-			{
-				push[0] = i;
-				push[0x2e] = i;
-				D3DDevice_EndPush((DWORD *)push + 0x2e);
-			}
+			push[0] = D3DPUSH_ENCODE(0x1a00, 4);
+			D3DDevice_EndPush((DWORD *)push + 5);
 		}
-		TEST_CHECK("push_buffer_reserve", "5000 reservations of 0x2e words", always);
 	}
-
-	/* ---- small_render_targets_dispose and placeholder_textures_dispose: the releases ---- */
-	{
-		small_render_targets_dispose();
-		placeholder_textures_dispose();
-		TEST_CHECK("small_render_targets_dispose", "surfaces and textures released, the globals cleared",
-			!g_surface_resource_pairs.pairs[0].texture && !g_surface_resource_pairs.pairs[0].surface && !g_surface_resource_pairs.pairs[1].texture && !g_surface_resource_pairs.pairs[1].surface);
-		TEST_CHECK("placeholder_textures_dispose", "the 4 x 4 resources released", !g_placeholder_flat_texture && !g_placeholder_volume_texture && !g_placeholder_cube_texture);
-		/* stages 0, 1 and 3 still have the palette
-		   render_device_initialize sets on all four: its last release leaves it
-		   there, and it goes when no stage has it any more */
-		D3DResource_Release(g_palette_storage.palette);
-		unsigned int held = video_used();
-		for (DWORD stage = 0; stage < 4; stage++)
-		{
-			D3DDevice_SetTexture(stage, NULL);
-			D3DDevice_SetPalette(stage, NULL);
-		}
-		unsigned int end = video_used();
-		TEST_CHECK("small_render_targets_dispose", "a palette released while stages have it stays until they get another", held > end);
-		if (end != start)
-			printf("video memory in use: %u at the start, %u at the end\n", start, end);
-		TEST_CHECK("small_render_targets_dispose", "the device's memory is back where it started", end == start);
-	}
-
+	D3DDevice_Swap(0);
 	D3DDevice_Release();
+	unsetenv("HALO2_PORT_PUSH_RECORD");
+	remove("build/port/graphics/game_record_test.tsv");
+	TEST_CHECK("push_buffer_reserve", "with the push recorder on, it asks the device every time (3 of 3)", asked);
+}
 
-	/* ---- push_buffer_reserve with the push recorder on (graphics_record.c):
-	   the game's own space check asks the device every time, so the
-	   words that follow are counted under the game function that asked ---- */
-	{
-		D3DPRESENT_PARAMETERS parameters;
-		unsigned char *bytes = (unsigned char *)&parameters;
-		for (unsigned i = 0; i < sizeof(parameters); i++)
-			bytes[i] = 0;
-		parameters.BackBufferWidth = 640;
-		parameters.BackBufferHeight = 480;
-		parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-		parameters.FullScreen_RefreshRateInHz = 60;
-		parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-		setenv("HALO2_PORT_PUSH_RECORD", "build/port/graphics/game_record_test.tsv", 1);
-		Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
-			(D3DDevice **)&device);
-		DWORD *words = (DWORD *)D3D__pDevice;
-		bool asked = words != NULL;
-		for (int i = 0; i < 3 && asked; i++)
-		{
-			dword *push = NULL;
-			bool ok = push_buffer_reserve(&push, 0x2e);
-			/* the recorder hands out the buffer's start + 0x80 words each
-			   time; without asking, the pointer would be past the last
-			   words written */
-			asked = ok && push != NULL && (DWORD)push == words[0] && (DWORD)push == words[1] + 0x80 * 4;
-			if (asked)
-			{
-				push[0] = D3DPUSH_ENCODE(0x1a00, 4);
-				D3DDevice_EndPush((DWORD *)push + 5);
-			}
-		}
-		D3DDevice_Swap(0);
-		D3DDevice_Release();
-		unsetenv("HALO2_PORT_PUSH_RECORD");
-		remove("build/port/graphics/game_record_test.tsv");
-		TEST_CHECK("push_buffer_reserve", "with the push recorder on, it asks the device every time (3 of 3)", asked);
-	}
+int main()
+{
+	create_device();
+	unsigned int const start = video_used();
+
+	start_up_palette();
+	small_render_targets();
+	placeholder_textures();
+	lightmap_palettes();
+	push_buffer_space();
+	releases(start);
+	D3DDevice_Release();
+	push_recorder();
 
 	printf("done %d failures\n", test_failures);
 	return test_end();

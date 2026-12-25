@@ -45,7 +45,7 @@ short) is said at once and again after the run.
 | `--windows-folder DIR`, `--film-decoder DIR` | the game for a Windows PC in a folder ("On a Windows PC"); with the films' decoder beside the program, from the folder `port/library/film_decoder_build.sh` made |
 | `--build-name TEXT` | with `--windows-folder`: this build's name, such as "test build 5". The window's title, the first line of `log.txt` and the program's details say it, and `play.cmd` does not start a program that is another build's |
 | `--driver dummy` | a check that shows nothing anywhere |
-| `--unoptimised`, `--tag TAG`, `--no-stand-ins`, and more for `port/link.py` after `--` | for work on the port |
+| `--unoptimised`, `--tag TAG`, and more for `port/link.py` after `--` | for work on the port |
 
 It opens a real window on the display it finds and refuses to start where there is
 none. Ctrl+C skips [saving the checkpoint and leaving the session](#closed-in-a-campaign-level).
@@ -261,6 +261,7 @@ the game's own settings screen gives the buttons other tasks.
 | `mouseleft`, `mousemiddle`, `mouseright`, `mouse4`, `mouse5` | the mouse's buttons |
 | `wheelup`, `wheeldown` | a notch of the wheel: down for two of the game's reads, then up for one |
 | `mousex`, `mousey` (`mousex~`, `mousey~` turned round) | the mouse's motion, for a stick alone |
+| `none` | no key: `back:none` puts a button out of reach |
 
 The key for the full screen can be no button's (`HALO2_PORT_WINDOW_FULLSCREEN_KEY`).
 
@@ -272,10 +273,10 @@ lines (`port/runtime/README.md`, "Maps for pads with another layout"). What it l
 nothing. Any other line is a list of changes.
 
 **Several lines.** `HALO2_PORT_WINDOW_MAP_FILE` names a file of lines of either form; one that
-begins with `#` is not read. They are read in order, those of the file first, then the setting's,
-each into the map as it is by then: changes add up, and a whole map takes the place of all before
-it. A line with `platform:Linux` or `platform:Windows` counts on that system alone. A gamepad's
-line, which begins with the pad's number, is left to the gamepads, so one file may hold both.
+begins with `#` is not read, and the file may be UTF-8 or UTF-16. They are read in order, the file's
+first, each into the map as it is by then: changes add up, and a whole map takes the place of all
+before it. A line with `platform:Linux` or `platform:Windows` counts on that system alone. A
+gamepad's line, which begins with the pad's number, is left to the gamepads: one file may hold both.
 
 The port's own map is `window_map.c`'s `port_window_default_map`; `demo.py --controls` prints it
 as a table.
@@ -836,12 +837,11 @@ gives pixels back and shows nothing. Beside the modes above in their Windows for
 | `held`, `held-pc`, `held-old`, `close-held`, `close-stuck` | "Held by its title bar", in the system's real loops and in a PC's; its thread held for good: the game ends all the same |
 | `windows-room` | the watch and the closes in a Windows program |
 
-Most run twice, with the window's thread (`+own`) and without. While a program starts, Wine cuts
-the pointer's room to nothing and does not give it back, so the tests ask what the window's last call
-for the pointer was, and read the room only where the hold had taken effect. Two such runs in one Wine prefix
-disturb each other (the display reads no size while a program starts), so give each a prefix of its
-own that needs no update. A mode that failed while its log shows such a moment is run again, three
-times at most. Nothing of Wine is ever stopped; the programs end themselves.
+Most run twice, with the window's thread (`+own`), whose messages the test lets it handle at each
+frame and read, and without. While a program starts, Wine cuts the pointer's room to nothing and
+does not give it back, so the tests ask for the window's last call on the pointer. Two such runs in
+one Wine prefix disturb each other, so give each a prefix of its own that needs no update. A mode
+whose log shows such a moment is run again, three times at most. Nothing of Wine is ever stopped.
 
 **Not reached by any test:** a real display, a graphics card, a drag by hand, a Windows PC. The runs of the
 whole game, closed on every screen, put to sleep, its sound card pulled out, are in `port/longrun/README.md`.

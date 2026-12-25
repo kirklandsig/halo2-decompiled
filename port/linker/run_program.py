@@ -124,7 +124,6 @@ def run_program(link):
     report.say_files()
     report.say_progress(unread)
     report.say_gamepad(script_name)
-    report.say_stand_ins()
     report.say_samples()
     report.say_picture(picture)
     report.say_drives(picture)

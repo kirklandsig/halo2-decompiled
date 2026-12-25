@@ -40,8 +40,8 @@ def build_windows_image(native, port_out=None, again=False):
     """Links the image a run needs (NATIVE: on the native network), by port/winplay's own functions, so that its runs
     find it built with their settings; an image that is there is linked again only with AGAIN (the game's or the port's
     files changed). Returns None or why there is none."""
-    args = argparse.Namespace(port_opt=image.DEFAULT_PORT_OPT, stand_in=[], define=[], link_arg=[NATIVE] if native
-                              else [], link=LINK, jobs=12, port_out=port_out or PORT_OUT)
+    args = argparse.Namespace(port_opt=image.DEFAULT_PORT_OPT, define=[], link_arg=[NATIVE] if native else [], link=LINK,
+                              jobs=12, port_out=port_out or PORT_OUT)
     tag = WINDOWS_TAG_NATIVE if native else WINDOWS_TAG
     if not again and image.image_ready(args, tag, WINDOWS_LIBRARY)[0]:
         return None

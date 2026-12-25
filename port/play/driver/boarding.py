@@ -2,7 +2,7 @@
 import math
 
 from driver.geometry import SPEED, bearing, flat, half_turn, off_line
-from driver.levels import level4, level5
+from driver.levels import level4, level5, level6
 
 # a vehicle this far off is gone to, and one that the unit was just thrown from is still its own
 NEAR, OWN_NEAR = 16.0, 3.0
@@ -10,6 +10,9 @@ MOVES = 0.05                # its speed a tick over which it is let come to a st
 AGAIN = 6000                # ticks one that could not be entered is left alone, or one that was fetched
 ACTION = "+0 press x-button 35t"            # the action button, held as long as getting in or out asks
 WALKS, TRIES = 25, 6        # pushes toward one, and presses beside it, at the most
+# the seat is within reach from so near; pushes made there that did not bring the unit to its place, after which it
+# presses from where it is: something wedges it in
+IN_REACH, PUSHES = 1.25, 4
 ON_FOOT = ("board", "pending", "retreat", "take", "rush", "return", "hunted")                  # what a seat ends
 # what a ride ends: no way back leads past it
 WALKED = ("trail", "trail_full", "retreat", "restored", "return", "take")
@@ -87,6 +90,9 @@ class Boarding:
                                 self.frame(pos)[1] > level4.LAST_GAP - 1.0):
             s.pop("board", None)
             return False
+        car = s.get("other_car")            # (the wingman's, on the sixth level)
+        if car and self.wingman_still_boards(tick - car.get("since", tick)):
+            return False
         b = s.get("board")
         if b and (b["t0"] > tick or b["handle"] in s.get("refused", ())):
             b = s.pop("board") and None
@@ -133,7 +139,7 @@ class Boarding:
         reach = 2.2 if s.get("fetching") and s.get("return") else NEAR
         near = [v for v in self.vehicles(reads) if v.handle not in bad and v.handle not in s.get("refused", ()) and
                 flat(v.place, pos) <= reach and
-                abs(v.place[2] - pos[2]) <= 1.8 and (self.level != 6 or abs(v.place[1]) > 1.6) and
+                abs(v.place[2] - pos[2]) <= 1.8 and not self.friends_take(v) and
                 (v.up > 0.5 or self.is_own(v, pos))]
         for v in near:
             if v.handle not in s.setdefault("vehicles_seen", set()):
@@ -155,6 +161,11 @@ class Boarding:
         self.reset_walk()
         self.log("t%d to the vehicle at %s, %.1f away" % (tick, self.where(v.place), flat(v.place, pos)))
         return s["board"]
+
+    def friends_take(self, v):
+        """Whether it is the middle one of the sixth level's three, as long as the unit's friends have not flown off
+        in it."""
+        return self.level == 6 and abs(v.place[1]) <= level6.FRIENDS_LINE and not self.peeked()
 
     def is_own(self, v, pos):
         return v.handle in self.s.get("ridden", ()) and flat(v.place, pos) <= OWN_NEAR
@@ -188,8 +199,9 @@ class Boarding:
             if b["stuck"] >= 4:
                 b["walks"] = WALKS
                 return
-        if d > 0.25 and (b["held"] is None or b["walked"] < 3):
+        if d > 0.25 and (b["held"] is None or b["walked"] < 3) and b.get("beside", 0) < PUSHES:
             b["walks"], b["walked"] = b["walks"] + 1, b["walked"] + 1
+            b["beside"] = b.get("beside", 0) + 1 if flat(pos, seat) <= IN_REACH else 0
             self.push(pos, fw, spot, max(4, min(30, int(d / SPEED) + 2)), tick, "away")
             return
         yaw, pitch = self.view(fw)
@@ -201,7 +213,7 @@ class Boarding:
             self.turn_view(err, -15.0 - pitch, tick, yaw, pitch)
             return
         self.send([ACTION])
-        b.update(held=tick, tries=b["tries"] + 1, walked=0, faced=0, turned=over)
+        b.update(held=tick, tries=b["tries"] + 1, walked=0, faced=0, beside=0, turned=over)
         if over:
             self.log("t%d the vehicle lies on its side, its up at %.2f: the action button beside it, %.2f from its "
                      "middle, to turn it back up (try %d)" % (

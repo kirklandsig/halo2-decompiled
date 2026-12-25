@@ -247,11 +247,11 @@ def names_check():
     player's page (port/link/player_folder.py) no other"""
     code = (WINDOW / "window_map.c").read_text()
     known = {name for pair in re.findall(r'\{"([^"]+)", "([^"]+)"\}', code) for name in pair} | \
-        set(re.findall(r'\{"(\w+)", PORT_WINDOW_\w+, \d+\}', code))
+        set(re.findall(r'\{"(\w+)", PORT_WINDOW_\w+, \d+\}', code)) | set(re.findall(r'\(key\.at, key\.length, "(\w+)"\)', code))
     numbered = re.compile(r"[a-z0-9]|f\d+|kp\d|key(N|\d+)")      # (told as "a to z" and the like)
     guide = (WINDOW / "README.md").read_text()
     guide = guide[guide.index("| Button | The game's |"):guide.index("The key for the full screen can be no button's")]
-    told = {name.rstrip("~") for name in re.findall(r"`([^` ]+)`", guide) if not name.startswith("HALO2_")}
+    told = {name.rstrip("~") for name in re.findall(r"`([^` :]+)`", guide) if not name.startswith("HALO2_")}      # (back:none is a pair)
     told |= {name.replace("leftstick", "rightstick") for name in told if name.startswith("leftstick")}      # ("the same with rightstick")
     page = (ROOT / "port" / "link" / "player_folder.py").read_text()
     page = page[page.index("    The buttons    a, b,"):page.index("When a key does not do what you wrote")]
@@ -557,12 +557,11 @@ def made_up_runs(window_objs, log):
         ["-D%s=__wrap_%s" % (name, name) for name in TEST_LIBRARY_WRAPPED],
         "system_threads": detector + ["port/window/" + TEST_SYSTEM]}
     runs = [("made-up-library", "library", []), ("made-up-map", "map", [str(OUT / "map.txt")])]
-    for thread in ("1", "0", "wait"):
+    for thread in ("1", "0"):
         runs += [("made-up-system-%s-thread-%s" % (mode, thread), "system", [mode, thread])
                  for mode in ("all", "no-placement", "refused")]
     runs += [("made-up-threads", "library_threads", ["threads"]),
-             ("made-up-system-threads", "system_threads", ["busy", "1"]),
-             ("made-up-system-threads-wait", "system_threads", ["busy", "wait"])]
+             ("made-up-system-threads", "system_threads", ["busy", "1"])]
     runs += [("made-up-room-" + case, "room", [case, setting]) for case, setting in ROOM_CASES]
     runs += [("made-up-walk-%d-thread-%s" % (seed, thread), "walk", [str(seed), str(WALK_STEPS), thread])
              for seed in WALK_SEEDS["walk"] for thread in ("0", "1")]

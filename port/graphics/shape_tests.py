@@ -1,29 +1,15 @@
-"""Pipelines made ahead of their draws: the shapes kept from run to run, a level's shapes, those of the game's own passes,
-and the driver's finished code."""
+"""Pipelines made ahead of their draws: the shapes kept from run to run, a level's shapes and those of the game's own
+passes."""
 
 import concurrent.futures
 import os
-import pathlib
-import re
 import shutil
 import subprocess
-import time
 
 import test_settings
-from graphics_tools import (
-    GRAPHICS, LINK, LINK_LIBS, OUT, ROOT, RUNTIME_CC, SOFTWARE_VULKAN_DEVICE, WATCH_FILE, build_test, build_watch,
-    run, run_built)
+from graphics_tools import OUT, ROOT, SOFTWARE_VULKAN_DEVICE, build_test, run_built
 
 LEVELS_SHAPES = 59               # the ways of a level's 24 materials
-# the driver's code kept (graphics_code.c): how long the stand-in's driver compiles a pipeline, the head of an object's
-# bytes, and a file's most in the build that holds few codes
-CODE_FILE = "driver-code.bin"
-CODE_FOLDER = "driver-code"
-CODE_MS = 40
-CODE_HEAD = 32
-CODE_MOST = CODE_HEAD + 12 * 256
-
-
 # the shapes kept from run to run: the test that draws with the most of them, and the fewest pipelines its draws need
 SHAPES_TEST = "pixel_test.cpp"
 SHAPES_AT_LEAST = 60
@@ -70,238 +56,6 @@ OWN_RUNS = (("headless", 1, None), ("first", 0, {"HALO2_PORT_VULKAN_PIPELINES": 
             ("alone", 1, {"HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_LEVEL_SHAPES": "0"}))
 OWN_ROOM = 173          # room for all of them, and for some of the file's OWN_FILED
 OWN_FILED = 147
-
-
-def run_code_test(objs, log, report):
-    """the driver's finished code kept from one start to the next (graphics_code.c, graphics_vulkan.c): levels_test.cpp
-    and watch_test.cpp on a stand-in for a driver that compiles and keeps its code in the interface's object, and on the
-    driver that draws on the processor, which keeps a folder of its own. Each chain of runs has a root of its own.
-    Returns 0 when each second start finds what the first compiled and draws the same, and what is damaged, foreign, too
-    much or not wanted costs nothing but the compiling"""
-    folder = build_watch("code", log, report)
-    if folder is None:
-        return 1
-    # (a build that writes soon after a pipeline, and one whose file holds few codes)
-    def build(job):
-        name, test, flags, files = job
-        for n in files:
-            if run(RUNTIME_CC + flags + ["-c", str((GRAPHICS / (n + ".c")).relative_to(ROOT)), "-o",
-                                         str(OUT / ("%s_%s.o" % (name, n)))], log).returncode:
-                return None
-        parts = [str(OUT / ("%s_%s" % (name, pathlib.Path(o).name))) if pathlib.Path(o).stem in files else str(o) for o in objs]
-        exe = OUT / name
-        p = run(LINK + [str(OUT / (test + ".o"))] + parts + LINK_LIBS + ["-o", str(exe)], log)
-        return exe if p.returncode == 0 else None
-    if any(build_test(test + ".cpp", objs, log) is None for test in ("levels_test", "watch_test")):
-        report.append("the driver's code kept: did not build")
-        return 1
-    both = ["graphics_vulkan", "graphics_code"]
-    with concurrent.futures.ThreadPoolExecutor(3) as pool:
-        plain, soon, few = pool.map(build, (("code_plain", "levels_test", [], []),
-                                            ("code_soon", "levels_test", ["-DPORT_VK_CODE_REST=100"], both),
-                                            ("code_few", "levels_test", ["-DPORT_CODE_BYTES=%du" % CODE_MOST], both)))
-        again = build(("code_again", "watch_test", ["-DPORT_VK_CODE_REST=100"], both))
-    if not (plain and soon and few and again):
-        report.append("the driver's code kept: did not build")
-        return 1
-
-    wrong, runs = [], []
-
-    def go(root, name, exe=plain, words=("levels", 2), watch=True, until=None, **more):
-        """one run: its picture lines, the watch's faults, and compiled, found, bytes given, times asked"""
-        env = dict((n, v) for n, v in os.environ.items() if not n.startswith(("HALO2_PORT_", "WATCH_", "MESA_", "XDG_")))
-        env.update(HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_SHAPES="0", HALO2_PORT_ROOT=str(root))
-        env.setdefault("LP_NUM_THREADS", "2")
-        # (the store of the host's own driver, where the port names none)
-        env["XDG_CACHE_HOME"] = str(folder / "store")
-        kept = folder / ("%s.log" % name)
-        kept.unlink(missing_ok=True)
-        if watch:
-            env.update(WATCH_LOG=str(kept), WATCH_CODE=str(CODE_MS), MESA_SHADER_CACHE_MAX_SIZE="1G")
-            env["LD_LIBRARY_PATH"] = str(folder) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
-        env.update(more)
-        if "WATCH_CARDS" not in more:
-            env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
-        began, status = time.monotonic(), None
-        with open(folder / ("%s.out" % name), "w+", errors="replace") as out, \
-                subprocess.Popen([str(exe)] + [str(w) for w in words], cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, env=env) as p:
-            while p.poll() is None and time.monotonic() - began < 240:
-                if until is not None and until.exists():
-                    p.kill()
-                    status = "killed"
-                    break
-                time.sleep(0.005)
-            if p.poll() is None:
-                p.kill()
-                status = status or "timeout"
-            status = status or p.wait()
-            out.seek(0)
-            lines = out.read().splitlines()
-        took = time.monotonic() - began
-        found = kept.read_text(errors="replace").splitlines() if kept.exists() else []
-        code = next(([int(n) for n in re.findall(r"\d+", line)] for line in found if line.startswith("CODE ")), [0, 0, 0, 0])
-        if status != 0 and until is None:
-            wrong.append("%s: ended with %s" % (name, status))
-        wrong.extend("%s: %s" % (name, line) for line in found if line.startswith("REPORT "))
-        wrong.extend("%s: %s" % (name, line) for line in lines if line.startswith("FAIL"))
-        runs.append(name)
-        return {"hashes": [line for line in lines if line.startswith("hash ")], "code": code, "took": took, "lines": lines,
-                "status": status}
-
-    def root(name, make=True):
-        path = folder / ("root-" + name)
-        shutil.rmtree(path, ignore_errors=True)
-        if make:
-            path.mkdir(parents=True)
-        return path
-
-    def check(good, what):
-        if not good:
-            wrong.append(what)
-
-    def first_of(name, got):
-        check(got["code"][0] > 0 and got["code"][2] == 0, "%s: a first start that compiled nothing or was given code: %s" % (
-            name, got["code"]))
-
-    def second_of(name, got, first):
-        """nothing compiled, and the picture the same"""
-        check(got["code"][0] == 0 and got["code"][1] >= first["code"][0] and got["code"][2] > CODE_HEAD,
-              "%s: a second start that compiled what the first had: %s after %s" % (name, got["code"], first["code"]))
-        check(got["hashes"] and got["hashes"] == first["hashes"], "%s: another picture" % name)
-
-    def turns():
-        """first and second starts in turns: the time each took"""
-        times, home = ([], []), root("turns")
-        for turn in range(3):
-            (home / CODE_FILE).unlink(missing_ok=True)
-            first = go(home, "first-%d" % turn)
-            second = go(home, "second-%d" % turn)
-            first_of("turns", first)
-            second_of("turns", second, first)
-            times[0].append(first["took"])
-            times[1].append(second["took"])
-        check(sorted(os.listdir(home)) == [CODE_FILE], "turns: left in the port's folder: %s" % os.listdir(home))
-        return first["code"][0], times
-
-    def off():
-        home = root("off")
-        got = [go(home, "off-%d" % n, HALO2_PORT_DRIVER_CODE="0") for n in range(2)]
-        check(all(g["code"][0] > 0 and not g["code"][2] and not g["code"][3] for g in got) and not os.listdir(home),
-              "off: code kept all the same: %s, %s" % ([g["code"] for g in got], os.listdir(home)))
-        nowhere = root("nowhere", make=False)
-        got = go(nowhere, "nowhere")
-        check(got["code"][0] > 0 and not nowhere.exists(), "nowhere: a folder made for the code")
-
-    def damaged():
-        home = root("damaged")
-        first = go(home, "whole")
-        kept = (home / CODE_FILE).read_bytes() if (home / CODE_FILE).exists() else b""
-        check(kept, "damaged: no file after the first start")
-        if not kept:
-            return
-        half = len(kept) // 2
-        for name, bytes_ in (("turned", kept[:half] + bytes([kept[half] ^ 1]) + kept[half + 1:]), ("cut", kept[:half]),
-                             ("other", b"something else"), ("empty", b"")):
-            (home / CODE_FILE).write_bytes(bytes_)
-            got = go(home, "damaged-" + name)
-            first_of("damaged-" + name, got)
-            check(got["hashes"] == first["hashes"], "damaged-%s: another picture" % name)
-            check(not any("code" in line for line in got["lines"] if line.startswith("graphics:")), "damaged-%s: a word to "
-                  "the player: %s" % (name, [line for line in got["lines"] if line.startswith("graphics:")]))
-        second_of("damaged", go(home, "mended"), first)
-
-    def cards():
-        home = root("cards")
-        first = go(home, "card", WATCH_CARDS="discrete")
-        first_of("cards", first)
-        other = go(home, "card-other", WATCH_CARDS="second")
-        first_of("cards, another one", other)
-        second_of("cards", go(home, "card-again", WATCH_CARDS="second"), other)
-
-    def killed():
-        """stopped by force once its code was written: what is there is whole"""
-        home = root("killed")
-        got = go(home, "killed", soon, until=home / CODE_FILE)
-        check(got["status"] == "killed", "killed: no code written while the program ran")
-        got = go(home, "killed-next")
-        check(got["code"][1] > 0 and got["code"][2] > CODE_HEAD, "killed: nothing of it found: %s" % got["code"])
-
-    def most():
-        home = root("most")
-        for turn, name in enumerate(("most-first", "most-second", "most-third")):
-            got = go(home, name, few)
-            size = (home / CODE_FILE).stat().st_size if (home / CODE_FILE).exists() else 0
-            check(size <= CODE_MOST + 100, "%s: a file of %d bytes" % (name, size))
-            check((got["code"][2] > 0) == (turn == 1) and (size > 0) == (turn != 1), "%s: not begun anew when it was too much: "
-                  "%s, %d bytes" % (name, got["code"], size))
-
-    def slow():
-        """the driver takes long over its bytes: the program's end waits for them, no frame does"""
-        home = root("slow")
-        first_of("slow", go(home, "slow", WATCH_SLOW="vkGetPipelineCacheData:1500"))
-        check((home / CODE_FILE).exists(), "slow: nothing written")
-
-    def lost():
-        # (the last: the device stops answering while the driver is asked for its bytes, and that thread stays with it. It is
-        # a first start, as nothing is asked of a driver that compiled nothing. Each rests a frame while there is no device:
-        # without that the frames can be over before the card is asked for again)
-        for name, words, setting in (("lost", "1 1 1 50", {"WATCH_LOST": "6"}),
-                                     ("hangs", "1 1 1 50", {"WATCH_HANG": "6", "HALO2_PORT_VULKAN_WAIT": "3"}),
-                                     ("hangs-asked", "1 0 0 50", {"WATCH_HANG": "6", "HALO2_PORT_VULKAN_WAIT": "3",
-                                                                  "WATCH_SLOW": "vkGetPipelineCacheData:60000"})):
-            home, asked = root(name), name == "hangs-asked"
-            if not asked:
-                go(home, name + "-before", again, ("again",), WATCH_CARDS="discrete")
-                check((home / CODE_FILE).exists(), "%s: no code written before" % name)
-            got = go(home, name, again, ["again"] + words.split(), WATCH_CARDS="discrete", **setting)
-            check(got["code"][0] > 0 and got["took"] < 40 if asked else got["code"][2] > CODE_HEAD, "%s: %s, %.0f s" % (
-                  name, "nothing compiled, or the driver waited for" if asked else "no code given to the first device",
-                  got["took"]))
-            # (the log says it when a thread was in the driver, so when the driver was asked)
-            check(any("keeps a thread of the port" in line for line in got["lines"]) == asked,
-                  "%s: the log on a thread left in the driver: %s" % (name, got["lines"][:6]))
-
-    def store():
-        """the driver on the processor: its own folder in the port's"""
-        home, place = root("store"), root("store") / CODE_FOLDER
-        files = lambda: sorted(p for p in place.rglob("*") if p.is_file() and p.name != "index")   # noqa: E731
-        first = go(home, "store-first", watch=False)
-        if "backend vulkan" not in "\n".join(first["lines"]):
-            return False
-        there = files()
-        check(there, "store: the driver put nothing into the folder")
-        second = go(home, "store-second", watch=False)
-        check(files() == there and second["hashes"] == first["hashes"], "store: a second start compiled again (%d files, then "
-              "%d), or drew another picture" % (len(there), len(files())))
-        for k, path in enumerate(there):
-            bytes_ = path.read_bytes()
-            path.write_bytes(bytes_[:len(bytes_) // 2] if k % 3 == 0 else b"x" * len(bytes_) if k % 3 == 1 else
-                             bytes_[:-9] + b"damaged!!")
-        got = go(home, "store-damaged", watch=False)
-        check(got["hashes"] == first["hashes"], "store: another picture from a damaged folder")
-        for name, words in (("off", {"HALO2_PORT_DRIVER_CODE": "0"}), ("own", {"MESA_SHADER_CACHE_DIR": str(folder / "mine")})):
-            away = root("store-" + name)
-            go(away, "store-" + name, watch=False, **words)
-            check(not (away / CODE_FOLDER).exists(), "store: a folder made with the word %s" % words)
-        check((folder / "mine").exists(), "store: the player's own folder was not used")
-        return len(there)
-    with concurrent.futures.ThreadPoolExecutor(5) as pool:
-        others = [pool.submit(chain) for chain in (store, off, damaged, cards, killed, most, slow, lost)]
-        for other in others:
-            other.result()
-    kept = others[0].result()
-    if kept is False:
-        report.append("the driver's code kept: NOT RUN: no Vulkan here")
-        return 0
-    # (alone: the times are compared)
-    codes, times = turns()
-    report.append("the driver's code kept from start to start (levels_test.cpp, watch_test.cpp, %s): %d runs, %d wrong; a driver "
-                  "that takes %d ms a pipeline compiled %d at a first start and none at the second: %s s, then %s; the driver on "
-                  "the processor kept %d files" % (WATCH_FILE, len(runs), len(wrong), CODE_MS, codes,
-                                                   ", ".join("%.1f" % t for t in times[0]), ", ".join("%.1f" % t for t in times[1]),
-                                                   kept))
-    report.extend("  FAIL code: %s" % line for line in wrong)
-    return 1 if wrong else 0
 
 
 def run_shapes_test(objs, log, report):
@@ -585,68 +339,121 @@ def run_levels_test(objs, log, report):
     return 1 if wrong else 0
 
 
+def run_own(exe, job):
+    """one run of own_test.cpp: its status, its lines, the counts of its "own" line and its pictures' sums. A fourth word in
+    the job names the list of shapes the run begins with"""
+    tag, rank, settings = job[:3]
+    env = test_settings.fresh()
+    env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_SHAPES="0")
+    env.setdefault("LP_NUM_THREADS", "2")
+    if settings is not None:
+        shapes = OUT / ("own-%s.shapes" % tag)
+        shapes.unlink(missing_ok=True)
+        if len(job) > 3:
+            shutil.copy(OUT / ("own-%s.shapes" % job[3]), shapes)
+        # (a level waits for all of its shapes, however busy the PC is)
+        env.update({"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_SHAPES": str(shapes), "HALO2_PORT_SHAPES_WAIT": "1",
+                    "HALO2_PORT_LEVEL_SHAPES": "60",
+                    "HALO2_PORT_VULKAN_DEVICE": os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)}, **settings)
+    try:
+        p = subprocess.run([str(exe)] + str(rank).split(), cwd=ROOT, capture_output=True, text=True, errors="replace",
+                           timeout=300, env=env)
+        output, status = p.stdout, p.returncode
+    except subprocess.TimeoutExpired:
+        output, status = "", "timeout"
+    (OUT / ("own-%s.out" % tag)).write_text(output)
+    lines = output.splitlines()
+    own = [[int(n) for n in line.split()[1:]] for line in lines if line.startswith("own ")]
+    return {"status": status, "lines": lines, "own": own[0] if own else [0] * 5,
+            "pictures": [line.split()[2] for line in lines if line.startswith("pass ")]}
+
+
+def fill_own_list(filler, full):
+    """a list of other shapes, more than some of the runs have room for: three levels of levels_test.cpp"""
+    env = test_settings.fresh()
+    env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_SHAPES=str(full),
+               HALO2_PORT_OWN_SHAPES="0", HALO2_PORT_VULKAN_OPEN_SHAPES="0", LP_NUM_THREADS="2",
+               HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE))
+    subprocess.run([str(filler), "levels", "3"], cwd=ROOT, capture_output=True, timeout=300, env=env)
+
+
+def run_own_all(exe, filler):
+    """OWN_RUNS side by side, then the runs that begin with the list "seed" left or with a list of other shapes:
+    {name: result}"""
+    full = OUT / "own-full.shapes"
+    full.unlink(missing_ok=True)
+    with concurrent.futures.ThreadPoolExecutor(len(OWN_RUNS) + 1) as pool:
+        filled = pool.submit(fill_own_list, filler, full) if filler else None
+        got = dict(zip([job[0] for job in OWN_RUNS], pool.map(lambda job: run_own(exe, job), OWN_RUNS)))
+    if filled:
+        filled.result()
+    jobs = [("later", 1, {"HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_VULKAN_PIPELINES": str(3 * OWN_PASSES)}, "seed"),
+            ("late", 1, {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % OWN_PASSES, "HALO2_PORT_OWN_SHAPES": "2"}, "seed")]
+    if full.exists():
+        jobs += [("behind", 1, {"HALO2_PORT_VULKAN_PIPELINES": "%d,600" % OWN_ROOM, "HALO2_PORT_OWN_SHAPES": "2",
+                                "HALO2_PORT_VULKAN_OPEN_SHAPES": "0"}, "full"),
+                 ("turn", "1 turn", {"HALO2_PORT_VULKAN_PIPELINES": "0", "HALO2_PORT_OWN_SHAPES": "2",
+                                     "HALO2_PORT_VULKAN_OPEN_SHAPES": "0", "HALO2_PORT_SHAPES_WAIT": "0"}, "full")]
+    with concurrent.futures.ThreadPoolExecutor(len(jobs)) as pool:
+        got.update(zip([job[0] for job in jobs], pool.map(lambda job: run_own(exe, job), jobs)))
+    for tag in list(got) + ["full"]:
+        (OUT / ("own-%s.shapes" % tag)).unlink(missing_ok=True)
+    return got
+
+
+def check_own_made(got, check):
+    """which passes' shapes were made ahead and which at their draws. Columns of "own": passes, their shapes put on the
+    list, made, taken by a draw, pipelines made at a draw"""
+    check(got["first"]["own"] == [OWN_USUAL] * 4 + [0], "first: a usual pass's shape not made ahead: %s" % got["first"]["own"])
+    check(got["every"]["own"] == [OWN_PASSES] * 4 + [0], "every: a pass's shape not made ahead: %s" % got["every"]["own"])
+    check(got["check"]["own"][0] == OWN_PASSES and got["check"]["own"][4] == 0, "check: a pipeline made at a draw")
+    check(got["off"]["own"] == [OWN_PASSES, 0, 0, 0, OWN_PASSES], "off: not every shape made at its draw: %s" % got["off"]["own"])
+    check(got["alone"]["own"] == [OWN_PASSES] * 4 + [0], "alone: a pass's shape not made ahead as a level's are off: %s" %
+          got["alone"]["own"])
+    # (a file with more shapes than there is room for leaves the game's own their places, and their turn before its own)
+    check("behind" in got and got["behind"]["own"] == [OWN_PASSES] * 4 + [0],
+          "behind: a pass's shape not made ahead with a file that fills the room: %s" % got.get("behind", {}).get("own"))
+    turn = [[int(n) for n in line.split()[1:]] for line in got["turn"]["lines"] if line.startswith("turn ")] if "turn" in got else []
+    check(turn and turn[0][:3] == [OWN_PASSES, OWN_PASSES, OWN_FILED] and turn[0][3] < OWN_FILED // 2,
+          "turn: the game's own passes made after the file's: %s" % turn)
+    # (what the list has by its draw's own shape is not taken from the game's)
+    check(got["later"]["own"][4] == 0 and got["later"]["own"][1] < OWN_PASSES, "later: a shape of the list made again: %s" %
+          got["later"]["own"])
+
+
+def check_own_again(got, check):
+    """the passes drawn once more after a level has come. Columns of "again": the passes a level has, pipelines given back
+    before the first draws and after them, pipelines made at the second draws: those of the menus' passes alone, and at the
+    third: none"""
+    # ("late" has them from the list "seed" left, which fills its room: those go before the first draws)
+    for name, passes in (("first", OWN_USUAL), ("every", OWN_PASSES), ("late", OWN_PASSES)):
+        again = ([[int(n) for n in line.split()[1:]] for line in got[name]["lines"] if line.startswith("again ")] or [[0] * 5])[0]
+        check((again[1] == 0) == (name != "late") and again[2] >= passes and 0 < again[0] and
+              0 < again[3] <= passes - again[0] and again[4] == 0,
+              "%s: the game's own given back before a draw, kept after it, or not made again for a level: %s" % (name, again))
+    # ("still": what was there when a level came stays for the next seconds, but for the menus' passes)
+    for name, passes in (("first", OWN_USUAL), ("every", OWN_PASSES)):
+        levels = [int(line.split()[1]) for line in got[name]["lines"] if line.startswith("again ")]
+        still = [int(line.split()[1]) for line in got[name]["lines"] if line.startswith("still ")]
+        check(len(still) == 1 and levels and still[0] <= passes - levels[0],
+              "%s: pipelines that were there when a level came went before its draws: %s" % (name, still))
+    # (nothing given back: a level's arrival costs a draw nothing, also one whose own pipeline was just being made)
+    for name in ("seed", "check", "later"):
+        check(any(line.startswith("again ") and line.split()[4:] == ["0", "0"] for line in got[name]["lines"]),
+              "%s: a pipeline made at a draw after a level came: %s" % (
+                  name, [line for line in got[name]["lines"] if line.startswith("again ")]))
+
+
 def run_own_test(objs, log, report):
-    """own_test.cpp in each of OWN_RUNS, at the same time, and two more with the list "seed" left. Returns 0
-    when each of the game's own passes draws the software path's picture, with a pipeline made ahead and none made at its
-    draw, also when a level comes after every pipeline was given back; and when a run that is told to make none makes them
-    at the draws, so that the counts say something"""
+    """own_test.cpp in each of OWN_RUNS, and on lists other runs left. Returns 0 when each of the game's own passes draws
+    the software path's picture, with a pipeline made ahead and none made at its draw, also when a level comes after every
+    pipeline was given back; and when a run that is told to make none makes them at the draws, so that the counts say
+    something"""
     exe = build_test(OWN_TEST, objs, log)
     if exe is None:
         report.append("%s: did not build" % OWN_TEST)
         return 1
-
-    def one(job):
-        tag, rank, settings = job[:3]
-        env = test_settings.fresh()
-        env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_SHAPES="0")
-        env.setdefault("LP_NUM_THREADS", "2")
-        shapes = OUT / ("own-%s.shapes" % tag)
-        if settings is not None:
-            shapes.unlink(missing_ok=True)
-            if len(job) > 3:
-                shutil.copy(OUT / ("own-%s.shapes" % job[3]), shapes)
-            # (a level waits for all of its shapes, however busy the PC is)
-            env.update({"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_SHAPES": str(shapes), "HALO2_PORT_SHAPES_WAIT": "1",
-                        "HALO2_PORT_LEVEL_SHAPES": "60",
-                        "HALO2_PORT_VULKAN_DEVICE": os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)}, **settings)
-        try:
-            p = subprocess.run([str(exe)] + str(rank).split(), cwd=ROOT, capture_output=True, text=True, errors="replace",
-                               timeout=300, env=env)
-            output, status = p.stdout, p.returncode
-        except subprocess.TimeoutExpired:
-            output, status = "", "timeout"
-        (OUT / ("own-%s.out" % tag)).write_text(output)
-        lines = output.splitlines()
-        own = [[int(n) for n in line.split()[1:]] for line in lines if line.startswith("own ")]
-        return {"status": status, "lines": lines, "own": own[0] if own else [0] * 5,
-                "pictures": [line.split()[2] for line in lines if line.startswith("pass ")]}
-    # (a list of other shapes, more than some runs below have room for: three levels of levels_test.cpp)
-    filler, full = build_test(LEVELS_TEST, objs, log), OUT / "own-full.shapes"
-    full.unlink(missing_ok=True)
-
-    def fill():
-        env = test_settings.fresh()
-        env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_SHAPES=str(full),
-                   HALO2_PORT_OWN_SHAPES="0", HALO2_PORT_VULKAN_OPEN_SHAPES="0", LP_NUM_THREADS="2",
-                   HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE))
-        subprocess.run([str(filler), "levels", "3"], cwd=ROOT, capture_output=True, timeout=300, env=env)
-    with concurrent.futures.ThreadPoolExecutor(len(OWN_RUNS) + 1) as pool:
-        filled = pool.submit(fill) if filler else None
-        got = dict(zip([job[0] for job in OWN_RUNS], pool.map(one, OWN_RUNS)))
-    if filled:
-        filled.result()
-    with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        jobs = [("later", 1, {"HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_VULKAN_PIPELINES": str(3 * OWN_PASSES)}, "seed"),
-                ("late", 1, {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % OWN_PASSES, "HALO2_PORT_OWN_SHAPES": "2"}, "seed")]
-        if full.exists():
-            jobs += [("behind", 1, {"HALO2_PORT_VULKAN_PIPELINES": "%d,600" % OWN_ROOM, "HALO2_PORT_OWN_SHAPES": "2",
-                                    "HALO2_PORT_VULKAN_OPEN_SHAPES": "0"}, "full"),
-                     ("turn", "1 turn", {"HALO2_PORT_VULKAN_PIPELINES": "0", "HALO2_PORT_OWN_SHAPES": "2",
-                                         "HALO2_PORT_VULKAN_OPEN_SHAPES": "0",
-                                         "HALO2_PORT_SHAPES_WAIT": "0"}, "full")]
-        got.update(zip([job[0] for job in jobs], pool.map(one, jobs)))
-    for tag in ("first", "every", "seed", "off", "alone", "check", "later", "late", "behind", "turn", "full"):
-        (OUT / ("own-%s.shapes" % tag)).unlink(missing_ok=True)
+    got = run_own_all(exe, build_test(LEVELS_TEST, objs, log))
     wrong = []
 
     def check(good, what):
@@ -664,44 +471,10 @@ def run_own_test(objs, log, report):
         return 1 if wrong else 0
     for name, result in got.items():
         check(result["pictures"] == want[:len(result["pictures"])], "%s: not the headless device's pictures" % name)
-    # columns of "own": passes, their shapes put on the list, made, taken by a draw, pipelines made at a draw
-    check(got["first"]["own"] == [OWN_USUAL] * 4 + [0], "first: a usual pass's shape not made ahead: %s" % got["first"]["own"])
-    check(got["every"]["own"] == [OWN_PASSES] * 4 + [0], "every: a pass's shape not made ahead: %s" % got["every"]["own"])
-    # and of "again", drawn once more after a level has come: the passes a level has, pipelines given back before the first
-    # draws and after them, pipelines made at the second draws: those of the menus' passes alone, and at the third: none.
-    # "late" has them from the list "seed" left, which fills its room: those go before the first draws
-    for name, passes in (("first", OWN_USUAL), ("every", OWN_PASSES), ("late", OWN_PASSES)):
-        again = ([[int(n) for n in line.split()[1:]] for line in got[name]["lines"] if line.startswith("again ")] or [[0] * 5])[0]
-        check((again[1] == 0) == (name != "late") and again[2] >= passes and 0 < again[0] and
-              0 < again[3] <= passes - again[0] and again[4] == 0,
-              "%s: the game's own given back before a draw, kept after it, or not made again for a level: %s" % (name, again))
-    # ("still": what was there when a level came stays for the next seconds, but for the menus' passes)
-    for name, passes in (("first", OWN_USUAL), ("every", OWN_PASSES)):
-        levels = [int(line.split()[1]) for line in got[name]["lines"] if line.startswith("again ")]
-        still = [int(line.split()[1]) for line in got[name]["lines"] if line.startswith("still ")]
-        check(len(still) == 1 and levels and still[0] <= passes - levels[0],
-              "%s: pipelines that were there when a level came went before its draws: %s" % (name, still))
-    # (nothing given back: a level's arrival costs a draw nothing, also one whose own pipeline was just being made)
-    for name in ("seed", "check", "later"):
-        check(any(line.startswith("again ") and line.split()[4:] == ["0", "0"] for line in got[name]["lines"]),
-              "%s: a pipeline made at a draw after a level came: %s" % (
-                  name, [line for line in got[name]["lines"] if line.startswith("again ")]))
-    check(got["check"]["own"][0] == OWN_PASSES and got["check"]["own"][4] == 0, "check: a pipeline made at a draw")
-    check(got["off"]["own"] == [OWN_PASSES, 0, 0, 0, OWN_PASSES], "off: not every shape made at its draw: %s" % got["off"]["own"])
-    check(got["alone"]["own"] == [OWN_PASSES] * 4 + [0], "alone: a pass's shape not made ahead as a level's are off: %s" %
-          got["alone"]["own"])
-    # (a file with more shapes than there is room for leaves the game's own their places, and their turn before its own)
-    check("behind" in got and got["behind"]["own"] == [OWN_PASSES] * 4 + [0],
-          "behind: a pass's shape not made ahead with a file that fills the room: %s" % got.get("behind", {}).get("own"))
-    turn = [[int(n) for n in line.split()[1:]] for line in got["turn"]["lines"] if line.startswith("turn ")] if "turn" in got else []
-    check(turn and turn[0][:3] == [OWN_PASSES, OWN_PASSES, OWN_FILED] and turn[0][3] < OWN_FILED // 2,
-          "turn: the game's own passes made after the file's: %s" % turn)
-    # (what the list has by its draw's own shape is not taken from the game's)
-    check(got["later"]["own"][4] == 0 and got["later"]["own"][1] < OWN_PASSES, "later: a shape of the list made again: %s" %
-          got["later"]["own"])
+    check_own_made(got, check)
+    check_own_again(got, check)
     report.append("the game's own passes (%s): %d runs, %d wrong; %d passes, each drawn as the software path draws it with a "
                   "pipeline made before its draw; %d of them made with the default on the processor" % (
                       OWN_TEST, len(got), len(wrong), OWN_PASSES, OWN_USUAL))
-    for line in wrong[:20]:
-        report.append("  FAIL own: %s" % line)
+    report.extend("  FAIL own: %s" % line for line in wrong[:20])
     return 1 if wrong else 0

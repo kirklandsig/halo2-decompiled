@@ -64,6 +64,7 @@ struct s_fire_cycle
 	long objects_start;
 	long objects_most;
 	long shot_frames;	/* frames of the fire with a barrel of the vehicle's weapon firing */
+	unsigned int shot, hurt;	/* when this copy saw the first of them, and the first player hurt, by the clock that all copies share; or 0 */
 	long target;		/* the player the shooter aims at, the nearest at the fire's first frame (or NONE) */
 	long placed;		/* the host put the others in front (how many; -1: no way kept the place rules) */
 	long judged;		/* the fire's end was seen (silent_vehicles) */

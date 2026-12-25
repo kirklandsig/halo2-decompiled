@@ -47,6 +47,7 @@ LIFT_CONTROL = (123.65, 0.0, 65.1)          # the lift's own, at the height of t
 # those on it. Volume 121 there ends the level once global 27 is set
 RIDES, RIDE_SIZE = {0: (0.9, (-0.34, 0.0), (180, 140, -140, 110, -110))}, {0: 1.4, 1: 5.2, 2: 0.3, 3: 0.65}
 HALL = (116.8, 0.0, 26.5)
+FRIENDS_LINE = 1.6                          # (so near the room's middle line, y 0, stands the one that friends take)
 FLIGHT = ((100.0, 0.0, 28.0), (80.0, 20.0, 36.0), (55.0, 60.0, 48.0), (40.0, 95.0, 58.0), (26.0, 125.0, 60.0),
           (20.0, 139.0, 58.0), (8.0, 139.5, 55.4))
 LANDING = (6.5, 138.6, 53.9)
@@ -73,7 +74,9 @@ WORLD_WAYS = {
     3010: [(112.7, -0.6, 70.0), (110.6, 3.2, 70.0), (107.1, 3.3, 70.0), (107.1, 4.55, 70.0), (108.5, 4.55, 70.0),
            (112.2, 4.55, 71.5), (113.0, 4.7, 71.5), (114.1, 5.9, 71.4),
            (117.5, 6.1, 70.0), (118.3, 6.1, 70.0), (118.9, 6.1, 70.85, "jump"), (121.0, 6.0, 70.4), (124.0, 6.0, 69.6)],
-    3011: [(124.0, 6.0, 69.6), (128.1, 6.0, 68.68), (133.0, 6.0, 67.6)],
+    # (from before the curb: a fight's steps lead back over it)
+    3011: [(117.5, 6.1, 70.0), (118.3, 6.1, 70.0), (118.9, 6.1, 70.85, "jump"), (121.0, 6.0, 70.4), (124.0, 6.0, 69.6),
+           (128.1, 6.0, 68.68), (133.0, 6.0, 67.6)],
     # (the lane at the ramp's foot is 1.0 wide, with nothing beside it)
     3012: [(128.1, 6.0, 68.68), (138.2, 6.2, 66.7), (138.3, 4.7, 66.0), (139.9, 4.5, 65.2), (140.3, 4.2, 65.0),
            (140.3, 2.9, 64.5), (140.2, 1.4, 64.0)],
@@ -156,6 +159,9 @@ ARMS_UNDER = {3054: 110, 3058: 110, 3064: 110, 3067: 110, 3069: 110, "lift6": 11
 # two in the last room whom nothing from the front harms: the way out goes by them
 ARMOURED = dict.fromkeys(("halls6", 3074, "board6"), (100,))
 FOR_BOTH = (3005, 3006)
+# off the flight's end the unit runs, with no fight and no way back: some twenty hold the landing, volume 121 is 11
+# away, and the wait before it is over by then (the last flight begins once global 27 is set)
+DASH = dict.fromkeys(("fly6", "siege6", 3121), (-99.0, 0.0))
 
 
 class Level6:
@@ -277,7 +283,7 @@ class Level6:
             self.reset_walk()
 
     def at_vehicles(self, seconds, tick, pos, fw):
-        """The middle of the last room; the vehicles take it from there (vehicles.py)."""
+        """The middle of the last room; the vehicles take it from there (boarding.py)."""
         self.stand_in_tower("board6", HALL, seconds, tick, pos, fw)
 
     def after_flight(self, seconds, tick, pos, fw):

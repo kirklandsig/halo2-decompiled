@@ -186,20 +186,126 @@ class Screens:
         return None if found is None else tuple(sorted(found))
 
 
-# The title's list of profiles in a copy's memory: the list's
-# items in its order, the profile each one stands for, and the item in
-# focus. The offsets are those of the matched classes as the port's clang
-# lays them out (Microsoft's layout, which is the console's), measured
-# with offsetof() through port/probe.py's clang command.
-PROFILE_SCREEN_LIST = 0x614       # c_profile_mode_screen::menu (c_profile_mode_list), after c_screen_with_menu
+# A screen's widgets and lists in a copy's memory. These offsets, and those of
+# each screen below, are the matched classes' as the port's clang lays them out
+# (Microsoft's layout, which is the console's), measured with offsetof()
+# through port/probe.py's clang command.
 WIDGET_PARENT = 0x10              # c_ui_widget::parent
 WIDGET_CHILD = 0x14               # c_ui_widget::child: the list's first item widget
 WIDGET_NEXT = 0x18                # c_ui_widget::next
 ITEM_DATUM = 0x70                 # c_ui_list_entry::datum_index: the item's datum in the list's pool, or NONE
-LIST_POOL = 0x70                  # c_ui_item_list::data: the list's record pool (profile_list_rebuild fills it)
+LIST_POOL = 0x70                  # c_ui_item_list::data: the list's record pool
 POOL_SIZE = 0x24                  # s_record_pool::size: one datum's bytes
 POOL_COUNT = 0x3c                 # s_record_pool::actual_count: the data in use
 POOL_DATA = 0x44                  # s_record_pool::data
+WINDOW_FOCUS = 0x34               # c_window_channel::focus (window_manager_get_focused_widget)
+# c_window_manager's windows: default_window, windows_5[5], windows_3[5],
+# windows_1[5], window_0, window_4 and window_2
+MANAGER_WINDOWS = [0x2c] + [0x94 + 0x40 * i for i in range(5)] + [0x1d4 + 0x38 * i for i in range(5)] + \
+    [0x2ec + 0x38 * i for i in range(5)] + [0x404, 0x448, 0x610]
+NONE_WORD = 0xffffffff
+WIDGETS_MOST = 32                 # a list has fewer: more of them is a chain that was read while it changed
+
+
+class Unreadable(Exception):
+    """A copy's memory has no whole answer at an address."""
+
+
+class ScreenReader:
+    """What a copy's memory says of the screen of one class (SCREEN). Its list has
+    an item widget for each item, in order (c_ui_item_list::child, then each
+    one's next), and each has its datum in the list's pool. The item in focus is
+    the one the focus of a window of the window manager is in
+    (c_ui_widget::has_focus_in_subtree: the window's focus or one of its
+    parents)."""
+
+    SCREEN = None
+
+    def __init__(self, screens):
+        self.screens = screens
+
+    def read(self, copy):
+        """What look gives, or None when the copy does not show the screen or it
+        cannot be read."""
+        found = self.screens.objects(copy)
+        where = copy.memory()
+        if not found or self.SCREEN not in found or where is None:
+            return None
+        pid, moved = where
+        try:
+            with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
+                return self.look(mem, moved, min(found[self.SCREEN]))
+        except (OSError, Unreadable):
+            return None
+
+    @staticmethod
+    def peek(mem, address, size):
+        try:
+            mem.seek(address)
+            data = mem.read(size)
+        except (OSError, ValueError, OverflowError):
+            raise Unreadable from None
+        if len(data) != size:
+            raise Unreadable
+        return data
+
+    def word(self, mem, address):
+        return struct.unpack("<I", self.peek(mem, address, 4))[0]
+
+    def pool(self, mem, lst):
+        """(the bytes of one datum, how many data are in use, where they are) in
+        a list's pool."""
+        pool = self.word(mem, lst + LIST_POOL)
+        return tuple(self.word(mem, pool + o) for o in (POOL_SIZE, POOL_COUNT, POOL_DATA))
+
+    def widgets(self, mem, lst, own=None):
+        """(the widget, its datum's place in the pool) of each item, in order;
+        with OWN of those widgets alone."""
+        out, widget = [], self.word(mem, lst + WIDGET_CHILD)
+        for _ in range(WIDGETS_MOST):
+            if not widget:
+                break
+            if own is None or widget in own:
+                datum = self.word(mem, widget + ITEM_DATUM)
+                if datum != NONE_WORD:
+                    out.append((widget, datum & 0xffff))
+            widget = self.word(mem, widget + WIDGET_NEXT)
+        return out
+
+    def focus_chain(self, mem, moved):
+        """The widgets that are the focus of one of the window manager's
+        windows, or hold it."""
+        chain = set()
+        for offset in MANAGER_WINDOWS:
+            at = self.screens.manager + moved + offset + WINDOW_FOCUS
+            for _ in range(WIDGETS_MOST):
+                try:
+                    widget = self.word(mem, at)
+                except Unreadable:
+                    break
+                if not widget or widget in chain:
+                    break
+                chain.add(widget)
+                at = widget + WIDGET_PARENT
+        return chain
+
+    def view(self, mem, moved, items, **more):
+        """The items, the position of the one in focus or None, and MORE."""
+        chain = self.focus_chain(mem, moved)
+        focus = [i for i, item in enumerate(items) if item["widget"] in chain]
+        return dict(more, items=items, focus=focus[0] if len(focus) == 1 else None)
+
+    @staticmethod
+    def describe_items(view, words):
+        """WORDS of each item, with its number and the focus."""
+        return "; ".join("%d %s%s" % (i + 1, words(item), " [focus]" if view["focus"] == i else "")
+                         for i, item in enumerate(view["items"])) + \
+            ("" if view["focus"] is not None else "; the focus not read")
+
+
+# The title's list of profiles
+PROFILE_LIST = "c_profile_mode_screen"
+PROFILE_SCREEN_LIST = 0x614       # c_profile_mode_screen::menu (c_profile_mode_list), after c_screen_with_menu
 DATUM_INDEX = 4                   # s_profile_list_datum::index: the profile's file index, NONE for "create new profile"
 LIST_ENTRIES = 0x2a8              # c_profile_mode_list::profiles: the shown items' profiles (c_profile_selection_list_base::v24)
 LIST_ENTRY_SIZE = 0x248           # s_profile_list_entry
@@ -208,17 +314,9 @@ ENTRY_INDEX = 0                   # s_profile_list_cached_entry::index: the prof
 ENTRY_NAME = 0xc                  # the profile's name, 32 wide characters (settings +0x8)
 ENTRY_ACCOUNT = 0x4c              # the account the profile remembers, 16 bytes (settings +0x48: player_slot_remember_gamertag
                                   # writes the gamertag there when a sign-in ends connected, task_succeeded)
-WINDOW_FOCUS = 0x34               # c_window_channel::focus (window_manager_get_focused_widget)
-# c_window_manager's windows: default_window, windows_5[5], windows_3[5],
-# windows_1[5], window_0, window_4 and window_2
-MANAGER_WINDOWS = [0x2c] + [0x94 + 0x40 * i for i in range(5)] + [0x1d4 + 0x38 * i for i in range(5)] + \
-    [0x2ec + 0x38 * i for i in range(5)] + [0x404, 0x448, 0x610]
-NONE_WORD = 0xffffffff
-PROFILE_LIST = "c_profile_mode_screen"
-# The list of accounts (c_gamertag_select_screen), measured the
-# same way: its list (c_gamertag_select_list, a c_ui_item_list like the
-# profile list's) is the first member after c_screen_with_menu, and each
-# datum of its pool is an s_gamertag_datum (0x74 bytes): a kind, and the
+# The list of accounts (c_gamertag_select_screen): its list
+# (c_gamertag_select_list, a c_ui_item_list like the profile list's) is the
+# first member after c_screen_with_menu, and each datum of its pool is an s_gamertag_datum (0x74 bytes): a kind, and the
 # account's record (XONLINE_USER, the gamertag at +0xc). initialize fills it:
 # "Don't sign in" first (kind 0x1023: handle_item signs the profile in
 # with no account), then the machine's accounts, then the new account
@@ -233,172 +331,83 @@ ACCOUNT_NONE = 0x1023             # "Don't sign in"
 ACCOUNT_NEW = 0x1971              # the new account item
 
 
-class ProfileList:
-    """The title's list of profiles (c_profile_mode_screen) as a copy's
-    memory holds it. The items are the list's item widgets in their order
-    (c_ui_item_list::child, then each one's next), each with its datum in
-    the list's pool: the datum's index is a profile's file index, or NONE
-    for "create new profile" (profile_list_rebuild). The name and the account a
-    profile remembers come from the list's four entries, which
-    c_profile_selection_list_base::v24 fills for the items shown. The item in focus is the
-    one the focus of a window of the window manager is in
-    (c_ui_widget::has_focus_in_subtree: the window's focus or one of its
-    parents)."""
+class ProfileList(ScreenReader):
+    """The title's list of profiles. A datum's index is a profile's file index, or
+    NONE for "create new profile" (profile_list_rebuild). The name and the account
+    a profile remembers come from the list's four entries, which
+    c_profile_selection_list_base::v24 fills for the items shown."""
 
-    def __init__(self, screens):
-        self.screens = screens
+    SCREEN = PROFILE_LIST
 
-    @staticmethod
-    def peek(mem, address, size):
-        try:
-            mem.seek(address)
-            data = mem.read(size)
-        except (OSError, ValueError, OverflowError):
-            return None
-        return data if len(data) == size else None
-
-    def word(self, mem, address):
-        data = self.peek(mem, address, 4)
-        return None if data is None else struct.unpack("<I", data)[0]
-
-    def read(self, copy):
+    def look(self, mem, moved, screen):
         """{"items": [{"index", "name", "account"}...] in the list's order
-        ("index" None for "create new profile"), "focus": the position of
-        the item in focus or None, "data": the data the list's pool holds},
-        or None when the copy shows no list or it cannot be read."""
-        found = self.screens.objects(copy)
-        if not found or PROFILE_LIST not in found:
+        ("index" None for "create new profile"), "focus", "data": how many data
+        the list's pool holds}."""
+        lst = screen + PROFILE_SCREEN_LIST
+        size, count, data = self.pool(mem, lst)
+        if not 4 <= size <= 0x100:
             return None
-        where = copy.memory()
-        if where is None:
+        profiles, items = self.profiles(mem, lst), []
+        for widget, datum in self.widgets(mem, lst):
+            index = self.word(mem, data + datum * size + DATUM_INDEX)
+            if index == NONE_WORD:
+                index, name, account = None, "create new profile", ""
+            else:
+                name, account = profiles.get(index, (None, None))
+            items.append({"widget": widget, "index": index, "name": name, "account": account})
+        return self.view(mem, moved, items, data=count)
+
+    def profiles(self, mem, lst):
+        """{file index: (name, the account it remembers)} of the list's entries."""
+        out = {}
+        for k in range(LIST_ENTRY_COUNT):
+            entry = self.peek(mem, lst + LIST_ENTRIES + k * LIST_ENTRY_SIZE, LIST_ENTRY_SIZE)
+            index = struct.unpack_from("<I", entry, ENTRY_INDEX)[0]
+            if index != NONE_WORD:
+                out[index] = (entry[ENTRY_NAME:ENTRY_NAME + 64].decode("utf-16-le", "replace").split("\0")[0],
+                              entry[ENTRY_ACCOUNT:ENTRY_ACCOUNT + 16].split(b"\0")[0].decode("ascii", "replace"))
+        return out
+
+    @classmethod
+    def describe(cls, view):
+        def words(item):
+            name = item["name"] if item["name"] is not None else "(no name read)"
+            if item["index"] is None:
+                return name
+            return "%s (%s %d%s)" % (name, "the game's own, cached" if (item["index"] >> 21) & 1 else "file", item["index"],
+                                     ", remembers the account %s" % item["account"] if item["account"] else "")
+        return cls.describe_items(view, words) + (
+            "" if view["data"] == len(view["items"]) else "; %d in the list's pool" % view["data"])
+
+
+class AccountList(ScreenReader):
+    """The list of accounts: "Don't sign in", the accounts by their gamertags,
+    and the new account item."""
+
+    SCREEN = PROFILE_ACCOUNTS
+
+    def look(self, mem, moved, screen):
+        """{"items": [{"kind": "none" | "account" | "new", "name"}...], "focus",
+        "data": how many data the pool holds}."""
+        lst = screen + ACCOUNT_SCREEN_LIST
+        size, count, data = self.pool(mem, lst)
+        if size != ACCOUNT_DATUM_SIZE:
             return None
-        pid, moved = where
-        screen = min(found[PROFILE_LIST])
-        try:
-            with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
-                lst = screen + PROFILE_SCREEN_LIST
-                pool = self.word(mem, lst + LIST_POOL)
-                if not pool:
-                    return None
-                size, count, data = (self.word(mem, pool + o) for o in (POOL_SIZE, POOL_COUNT, POOL_DATA))
-                raw = self.peek(mem, lst + LIST_ENTRIES, LIST_ENTRY_SIZE * LIST_ENTRY_COUNT)
-                if None in (size, count, data, raw) or not 4 <= size <= 0x100:
-                    return None
-                profiles = {}
-                for k in range(LIST_ENTRY_COUNT):
-                    e = raw[k * LIST_ENTRY_SIZE:(k + 1) * LIST_ENTRY_SIZE]
-                    index = struct.unpack_from("<i", e, ENTRY_INDEX)[0]
-                    if index != -1:
-                        name = e[ENTRY_NAME:ENTRY_NAME + 64].decode("utf-16-le", "replace").split("\0")[0]
-                        account = e[ENTRY_ACCOUNT:ENTRY_ACCOUNT + 16].split(b"\0")[0].decode("ascii", "replace")
-                        profiles[index] = (name, account)
-                items = []
-                widget = self.word(mem, lst + WIDGET_CHILD)
-                while widget and len(items) < 16:
-                    datum = self.word(mem, widget + ITEM_DATUM)
-                    if datum is None:
-                        return None
-                    if datum != NONE_WORD:
-                        value = self.word(mem, data + (datum & 0xffff) * size + DATUM_INDEX)
-                        if value is None:
-                            return None
-                        index = None if value == NONE_WORD else value
-                        name, account = profiles.get(index, (None, None)) if index is not None \
-                            else ("create new profile", "")
-                        items.append({"widget": widget, "index": index, "name": name, "account": account})
-                    widget = self.word(mem, widget + WIDGET_NEXT)
-                chain = self.focus_chain(mem, moved)
-                focus = [i for i, item in enumerate(items) if item["widget"] in chain]
-                return {"items": items, "focus": focus[0] if len(focus) == 1 else None, "data": count}
-        except OSError:
-            return None
+        items = []
+        for widget, datum in self.widgets(mem, lst):
+            raw = self.peek(mem, data + datum * size, size)
+            kind = {ACCOUNT_NONE: "none", ACCOUNT_NEW: "new"}.get(struct.unpack_from("<H", raw, ACCOUNT_DATUM_KIND)[0], "account")
+            tag = raw[ACCOUNT_DATUM_TAG:ACCOUNT_DATUM_TAG + 16].split(b"\0")[0].decode("ascii", "replace")
+            items.append({"widget": widget, "kind": kind,
+                          "name": {"none": "Don't sign in", "new": "the new account item"}.get(kind, tag)})
+        return self.view(mem, moved, items, data=count)
 
-    def focus_chain(self, mem, moved):
-        """The widgets that are the focus of one of the window manager's
-        windows, or hold it (c_ui_widget::has_focus_in_subtree)."""
-        chain = set()
-        for offset in MANAGER_WINDOWS:
-            w = self.word(mem, self.screens.manager + moved + offset + WINDOW_FOCUS)
-            for _ in range(32):
-                if not w or w in chain:
-                    break
-                chain.add(w)
-                w = self.word(mem, w + WIDGET_PARENT)
-        return chain
-
-    @staticmethod
-    def describe(view):
-        parts = []
-        for i, item in enumerate(view["items"]):
-            text = item["name"] if item["name"] is not None else "(no name read)"
-            if item["index"] is not None:
-                text = "%s (%s %d%s)" % (text, "the game's own, cached" if (item["index"] >> 21) & 1 else "file",
-                                         item["index"],
-                                          ", remembers the account %s" % item["account"] if item["account"] else "")
-            parts.append("%d %s%s" % (i + 1, text, " [focus]" if view["focus"] == i else ""))
-        return "; ".join(parts) + ("" if view["focus"] is not None else "; the focus not read") + \
-            ("" if view["data"] == len(view["items"]) else "; %d in the list's pool" % view["data"])
+    @classmethod
+    def describe(cls, view):
+        return cls.describe_items(view, lambda item: item["name"] + (" (account)" if item["kind"] == "account" else ""))
 
 
-class AccountList(ProfileList):
-    """The list of accounts (c_gamertag_select_screen) as a
-    copy's memory holds it: its items in order, each "Don't sign in", an
-    account (by its gamertag) or the new account item, and the item in
-    focus, read as ProfileList reads the list of profiles."""
-
-    def read(self, copy):
-        """{"items": [{"kind": "none" | "account" | "new", "name"}...],
-        "focus": its position or None, "data": the data in the pool}, or
-        None when the copy shows no list of accounts or it cannot be read."""
-        found = self.screens.objects(copy)
-        if not found or PROFILE_ACCOUNTS not in found:
-            return None
-        where = copy.memory()
-        if where is None:
-            return None
-        pid, moved = where
-        screen = min(found[PROFILE_ACCOUNTS])
-        try:
-            with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
-                lst = screen + ACCOUNT_SCREEN_LIST
-                pool = self.word(mem, lst + LIST_POOL)
-                if not pool:
-                    return None
-                size, count, data = (self.word(mem, pool + o) for o in (POOL_SIZE, POOL_COUNT, POOL_DATA))
-                if None in (size, count, data) or size != ACCOUNT_DATUM_SIZE:
-                    return None
-                items = []
-                widget = self.word(mem, lst + WIDGET_CHILD)
-                while widget and len(items) < 16:
-                    datum = self.word(mem, widget + ITEM_DATUM)
-                    if datum is None:
-                        return None
-                    if datum != NONE_WORD:
-                        raw = self.peek(mem, data + (datum & 0xffff) * size, size)
-                        if raw is None:
-                            return None
-                        kind = struct.unpack_from("<H", raw, ACCOUNT_DATUM_KIND)[0]
-                        tag = raw[ACCOUNT_DATUM_TAG:ACCOUNT_DATUM_TAG + 16].split(b"\0")[0].decode("ascii", "replace")
-                        what = "none" if kind == ACCOUNT_NONE else "new" if kind == ACCOUNT_NEW else "account"
-                        items.append({"widget": widget, "kind": what,
-                                      "name": {"none": "Don't sign in", "new": "the new account item"}.get(what, tag)})
-                    widget = self.word(mem, widget + WIDGET_NEXT)
-                chain = self.focus_chain(mem, moved)
-                focus = [i for i, item in enumerate(items) if item["widget"] in chain]
-                return {"items": items, "focus": focus[0] if len(focus) == 1 else None, "data": count}
-        except OSError:
-            return None
-
-    @staticmethod
-    def describe(view):
-        return "; ".join("%d %s%s%s" % (i + 1, item["name"], " (account)" if item["kind"] == "account" else "",
-                                        " [focus]" if view["focus"] == i else "")
-                         for i, item in enumerate(view["items"])) + \
-            ("" if view["focus"] is not None else "; the focus not read")
-
-
-# The multiplayer pause screen's list and the choice dialog,
-# measured the same way. The pause screen (c_mp_pause_game_screen, which
+# The multiplayer pause screen's list and the choice dialog. The pause screen (c_mp_pause_game_screen, which
 # the window manager opens for START in a multiplayer game) has its list
 # (c_mp_pause_game_list) as its first member after c_screen_with_menu; the
 # list's pool holds an s_list_item_datum (4 bytes, the item at +2) for
@@ -439,139 +448,62 @@ RESULTS_REVIEW = 0x5ef0           # c_postgame_statistics_screen::is_lobby_revie
 LOBBY_SCREEN = "c_session_lobby_screen"
 
 
-class PauseList(ProfileList):
-    """The multiplayer pause screen's list (c_mp_pause_game_screen) as a copy's memory holds it: the items its widgets show, in
-    order, each by the game's own item number, and the item in focus."""
+class PauseList(ScreenReader):
+    """The multiplayer pause screen's list: the items its own widgets show, each
+    by the game's item number."""
 
-    def read(self, copy):
-        """{"items": [{"item": the game's item number, "name"}...],
-        "focus": its position or None, "data": the data in the pool}, or
-        None when the copy shows no pause screen or it cannot be read."""
-        found = self.screens.objects(copy)
-        if not found or PAUSE_SCREEN not in found:
-            return None
-        where = copy.memory()
-        if where is None:
-            return None
-        pid, moved = where
-        screen = min(found[PAUSE_SCREEN])
-        try:
-            with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
-                lst = screen + PAUSE_SCREEN_LIST
-                pool = self.word(mem, lst + LIST_POOL)
-                if not pool:
-                    return None
-                size, count, data = (self.word(mem, pool + o) for o in (POOL_SIZE, POOL_COUNT, POOL_DATA))
-                if None in (size, count, data) or size != PAUSE_DATUM_SIZE:
-                    return None
-                own = set(lst + PAUSE_ITEMS + k * PAUSE_ITEM_SIZE for k in range(PAUSE_ITEM_COUNT))
-                items = []
-                widget = self.word(mem, lst + WIDGET_CHILD)
-                seen = 0
-                while widget and seen < 32:
-                    seen += 1
-                    if widget in own:
-                        datum = self.word(mem, widget + ITEM_DATUM)
-                        if datum is None:
-                            return None
-                        if datum != NONE_WORD:
-                            raw = self.peek(mem, data + (datum & 0xffff) * size, size)
-                            if raw is None:
-                                return None
-                            item = struct.unpack_from("<h", raw, PAUSE_DATUM_ITEM)[0]
-                            items.append({"widget": widget, "item": item,
-                                          "name": PAUSE_ITEM_NAMES.get(item, "item %d" % item)})
-                    widget = self.word(mem, widget + WIDGET_NEXT)
-                chain = self.focus_chain(mem, moved)
-                focus = [i for i, item in enumerate(items) if item["widget"] in chain]
-                return {"items": items, "focus": focus[0] if len(focus) == 1 else None, "data": count}
-        except OSError:
-            return None
+    SCREEN = PAUSE_SCREEN
 
-    @staticmethod
-    def describe(view):
-        return "; ".join("%d %s%s" % (i + 1, item["name"], " [focus]" if view["focus"] == i else "")
-                         for i, item in enumerate(view["items"])) + \
-            ("" if view["focus"] is not None else "; the focus not read") + \
-            ("" if view["data"] == len(view["items"]) else "; %d in the list's pool" % view["data"])
+    def look(self, mem, moved, screen):
+        """{"items": [{"item": the game's item number, "name"}...], "focus",
+        "data": how many data the pool holds}."""
+        lst = screen + PAUSE_SCREEN_LIST
+        size, count, data = self.pool(mem, lst)
+        if size != PAUSE_DATUM_SIZE:
+            return None
+        items = []
+        for widget, datum in self.widgets(mem, lst, [lst + PAUSE_ITEMS + k * PAUSE_ITEM_SIZE for k in range(PAUSE_ITEM_COUNT)]):
+            item = struct.unpack_from("<h", self.peek(mem, data + datum * size, size), PAUSE_DATUM_ITEM)[0]
+            items.append({"widget": widget, "item": item, "name": PAUSE_ITEM_NAMES.get(item, "item %d" % item)})
+        return self.view(mem, moved, items, data=count)
+
+    @classmethod
+    def describe(cls, view):
+        return cls.describe_items(view, lambda item: item["name"]) + (
+            "" if view["data"] == len(view["items"]) else "; %d in the list's pool" % view["data"])
 
 
-class ChoiceDialog(ProfileList):
-    """A choice dialog (c_dialog_choice_screen) as a copy's
-    memory holds it: the dialog's number, the choice its definition puts
-    the focus on, its two items in order (each the choice it stands for,
-    0 the first and 1 the second) and the item in focus."""
+class ChoiceDialog(ScreenReader):
+    """A choice dialog: its number, the choice its definition puts the focus on,
+    and its two items in order, each by the choice it stands for (0 the first
+    and 1 the second)."""
 
-    def read(self, copy):
-        """{"number", "default", "items": [{"choice", "name"}...], "focus":
-        its position or None, "data": 2}, or None when the copy shows no
-        choice dialog or it cannot be read."""
-        found = self.screens.objects(copy)
-        if not found or DIALOG_SCREEN not in found:
-            return None
-        where = copy.memory()
-        if where is None:
-            return None
-        pid, moved = where
-        screen = min(found[DIALOG_SCREEN])
-        try:
-            with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
-                number = self.word(mem, screen + DIALOG_NUMBER)
-                default = self.word(mem, screen + DIALOG_DEFAULT)
-                lst = screen + DIALOG_SCREEN_LIST
-                if number is None or default is None:
-                    return None
-                default &= 0xff         # a byte; the three after it are not the definition's
-                own = set(lst + DIALOG_ITEMS + k * PAUSE_ITEM_SIZE for k in range(2))
-                items = []
-                widget = self.word(mem, lst + WIDGET_CHILD)
-                seen = 0
-                while widget and seen < 32:
-                    seen += 1
-                    if widget in own:
-                        datum = self.word(mem, widget + ITEM_DATUM)
-                        if datum is None:
-                            return None
-                        if datum != NONE_WORD:
-                            choice = datum & 0xffff
-                            items.append({"widget": widget, "choice": choice,
-                                          "name": {0: "the first choice", 1: "the second choice"}.get(
-                                              choice, "choice %d" % choice)})
-                    widget = self.word(mem, widget + WIDGET_NEXT)
-                chain = self.focus_chain(mem, moved)
-                focus = [i for i, item in enumerate(items) if item["widget"] in chain]
-                return {"number": number, "default": default, "items": items,
-                        "focus": focus[0] if len(focus) == 1 else None, "data": 2}
-        except OSError:
-            return None
+    SCREEN = DIALOG_SCREEN
 
-    @staticmethod
-    def describe(view):
+    def look(self, mem, moved, screen):
+        """{"number", "default", "items": [{"choice", "name"}...], "focus"}."""
+        lst = screen + DIALOG_SCREEN_LIST
+        own = [lst + DIALOG_ITEMS + k * PAUSE_ITEM_SIZE for k in range(2)]
+        items = [{"widget": widget, "choice": choice,
+                  "name": {0: "the first choice", 1: "the second choice"}.get(choice, "choice %d" % choice)}
+                 for widget, choice in self.widgets(mem, lst, own)]
+        return self.view(mem, moved, items, number=self.word(mem, screen + DIALOG_NUMBER),
+                         default=self.peek(mem, screen + DIALOG_DEFAULT, 1)[0])
+
+    @classmethod
+    def describe(cls, view):
         return "dialog 0x%x (its definition's default choice: %d): " % (view["number"], view["default"]) + \
-            "; ".join("%d %s%s" % (i + 1, item["name"], " [focus]" if view["focus"] == i else "")
-                      for i, item in enumerate(view["items"])) + \
-            ("" if view["focus"] is not None else "; the focus not read")
+            cls.describe_items(view, lambda item: item["name"])
 
 
-class ResultsScreen(ProfileList):
-    """Whether the results screen a copy shows is the lobby's review of
-    the last game: c_postgame_statistics_screen's flag, set
-    for screen 0xb9. True or False, or None when the copy shows no
-    results screen or it cannot be read."""
+class ResultsScreen(ScreenReader):
+    """Whether the results screen a copy shows is the lobby's review of the last
+    game: c_postgame_statistics_screen's flag, set for screen 0xb9."""
 
-    def read(self, copy):
-        found = self.screens.objects(copy)
-        if not found or RESULTS_SCREEN not in found:
-            return None
-        where = copy.memory()
-        if where is None:
-            return None
-        try:
-            with open("/proc/%d/mem" % where[0], "rb", buffering=0) as mem:
-                flag = self.peek(mem, min(found[RESULTS_SCREEN]) + RESULTS_REVIEW, 1)
-        except OSError:
-            return None
-        return None if flag is None else flag != b"\0"
+    SCREEN = RESULTS_SCREEN
+
+    def look(self, mem, moved, screen):
+        return self.peek(mem, screen + RESULTS_REVIEW, 1) != b"\0"
 
 
 # The session manager's owner state (g_session_lifecycle_state, s_session_states: the

@@ -96,7 +96,7 @@ def sampler_stops():
     summary = outcome.summarise(folder, map_letters.MapLetters(os.path.join(folder, "key.tsv")))
     assert summary["sampler"] == dict(want, share=51.0), summary["sampler"]
     settings = {"name": "n", "script": "s", "seconds": 1, "graphics": "vulkan", "port_opt": "3", "data": False,
-                "stand_ins": [], "defines": [], "trace": False}
+                "defines": [], "trace": False}
     text = report.report_text(settings, summary, [])
     assert "held still by the sampler: 800 stops, 25.5 s in all, 51.0% of the run, half of them under 31 ms, " \
            "the longest 3.78 s" in text, text
@@ -149,7 +149,7 @@ def held_frames_and_pace():
     assert "line 3   dpad-up" in text and "2 frames; pace 1.50 / 2.50 / 1.50  main menu: up one" in text, text
     summary = {"gamepad": pad, "held": held}
     settings = {"name": "x", "script": "s", "seconds": 1, "graphics": "vulkan", "port_opt": 3, "data": "",
-                "stand_ins": [], "defines": [], "trace": False}
+                "defines": [], "trace": False}
     assert "presses and the frames presented while each was held" in report.report_text(settings, summary, [])
     assert outcome.held_frames(pad, []) == [
         dict(h, **{"frames": 0, "median gap": None, "longest gap": None, "shortest two": None}) for h in held]

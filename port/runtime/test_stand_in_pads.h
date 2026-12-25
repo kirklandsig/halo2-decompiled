@@ -83,6 +83,8 @@ struct stand_in
 };
 
 static stand_in g_stand_ins[8];
+/* whether each of them has a number of its own, as gamepads by radio have */
+static bool g_numbered;
 
 static const axis *axis_of(const kind *k, int code)
 {
@@ -154,6 +156,8 @@ static int answer(stand_in *pad, unsigned long number, void *argument, unsigned 
 	case 0x4506: /* its name */
 		snprintf((char *)argument, size, DEVICE_NAME);
 		return sizeof(DEVICE_NAME);
+	case 0x4508: /* its number */
+		return g_numbered ? snprintf((char *)argument, size, "pad %d", (int)(pad - g_stand_ins)) + 1 : -1;
 	case 0x4580: /* an effect for its motors, whose speeds are the ninth word and the tenth */
 		pad->speeds[0] = words[8], pad->speeds[1] = words[9];
 		words[1] = 1; /* the effect's number */

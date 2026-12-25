@@ -58,7 +58,7 @@ clock and sound. `online_host.h` is all that they know of each other.
 | The host's side | |
 | --- | --- |
 | `online_host.h`, `online_bytes.h` | The boundary: plain C calls, structures with the same layout on both sides, the notes on the traces; and numbers as bytes, for both sides. |
-| `online_host.c` | What is the same on every host: the settings, the choice of card and ports, the worse link for tests, the traces. |
+| `online_host.c`, `online_host_lag.c`, `online_host_trace.c` | What is the same on every host: the settings, the choice of card and ports; for tests, a worse link; the two traces. |
 | `online_host_system.h`, `online_host_posix.c`, `online_host_windows.c` | What differs: the sockets, the network cards, the random source. |
 | `voice_headset.c` | Which gamepads have a headset, the scripted headset, and the talkers' way to the speakers. |
 | `voice_sound.h`, `voice_sound.c` | The sound headset: a microphone and an earpiece, each the host's own sound or a sound file. |
@@ -196,21 +196,20 @@ from. A copy that hears another writes "heard another copy of the game":
 - In the game the others' vehicles hop: the network's delay is uneven. Try a
   cable in place of wireless.
 
-**7. A headset.** Three settings make the PC's microphone and sound the headset
-of one player: number 0 is who plays with the keyboard, 1 the first gamepad. On
-Windows, in a command prompt in the port's folder:
+**7. A headset.** Three lines of `settings.txt` make the PC's microphone and
+sound the headset of one player. They are in the file (`port/README.md`,
+"Settings") with a `#` in front, which has to go. The number 0 is who plays with
+the keyboard, 1 the first gamepad:
 
-    set PORT_ONLINE_HEADSET=0
-    set PORT_ONLINE_HEADSET_MICROPHONE=host
-    set PORT_ONLINE_HEADSET_EARPIECE=host
-    play.cmd
+    PORT_ONLINE_HEADSET = 0
+    PORT_ONLINE_HEADSET_MICROPHONE = host
+    PORT_ONLINE_HEADSET_EARPIECE = host
 
-On Linux put the three in front of `sh play.sh`, on the same line. Without them
-you hear the others on the speakers and cannot talk. The profile's "voice mask"
-makes your voice another's, half as high. In a map only players near you hear
-you, from the speakers and from where you stand; in a team game, hold the white
-button (F, or a gamepad's left shoulder) and your whole team does, in the
-headset.
+It takes all three: `log.txt` says when the microphone or the earpiece is
+missing. Without them you hear the others on the speakers and cannot talk. The
+profile's "voice mask" makes your voice another's, half as high. In a map only
+players near you hear you, from the speakers and from where you stand. In a team
+game, hold the white button (F, or a gamepad's left shoulder) for your whole team.
 
 ## How the stand-ins answer (offline)
 
@@ -694,8 +693,8 @@ game's own units, of which a player covers up to 2.3 a second:
   then ends without an answer after 8 seconds.
 - **When a hit counts.** A client's shot goes to the host, which alone finds
   what it hit. With 90 ms one way a hit counts 0.09 seconds later than near each
-  other, and who fired sees the shield fall 0.2 later, whatever the weapon. The
-  host's own player waits for nothing.
+  other, and who fired sees the shield fall 0.2 later, whatever the weapon, a
+  vehicle's gun too. The host's own player waits for nothing.
 - **Who aims with the mouse itself** (`HALO2_PORT_WINDOW_MOUSE_AIM`,
   `port/window/README.md`) gets no help with the aim from any copy, near or far.
   Shots that fly after their target do so for the mouse too.
@@ -772,8 +771,8 @@ links `voice_sound.c` or `menu_pad.c` links `port/runtime/sse_fixup.c` too.
 
 | Script | What it checks | Needs |
 | --- | --- | --- |
-| `build_test.py` | Offline answers: 159 checks. `--native`: 103 offline checks on the native build and 400 native ones, the name rule, and a stack overflow on each of the headset's threads. `--windows` builds them as Windows programs, with 70 checks of a real PC's ways; `--wine` runs them; `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
-| `online_host_test.py` | Two, three and four copies on one PC wait until all have chosen their ports, then take them; one that finds no ports says so once; and the highest base a setting may name. | Linux with user namespaces |
+| `build_test.py` | Offline answers: 159 checks. `--native`: 103 offline checks on the native build and 401 native ones, the name rule, the scripted gamepads, and a stack overflow on each of the headset's threads. `--windows` builds them as Windows programs, with 70 checks of a real PC's ways; `--wine` runs them; `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
+| `online_host_test.py` | Two, three and four copies on one PC wait until all have chosen their ports, then take them; one that finds no ports says so once; the highest base a setting may name; and what a copy says of a headset that lacks an end. | Linux with user namespaces |
 | `changing_network_test.py` | 19 parts, 20 seconds: every set of ports taken, and one port of the copy's own; which card is taken; a VPN started after the game; whom the PC's other addresses are told; a cable out, another address, a network away for 1.5 to 13 seconds; a datagram that comes twice or to the wrong machine; a session that names no machine; floods. | the same |
 | `headset_server_test.py` | The sound server starts after the game, goes and comes back: the headset plays and records again, and sends nothing of a room in which nobody speaks. | Linux |
 | `full_house_compare_test.py` | Made-up lists with a fault each: the comparison of the copies finds every one. | nothing |
@@ -814,7 +813,7 @@ walk. A `stop:` line says where a copy stopped.
 | `--actions 1` | Every button in turn. |
 | `--actions 2` | Every player walks one way, off most maps' edges. |
 | `--actions 3` | Strafes, crouches and grenades, then a seat in a vehicle and a drive. At least 60 seconds. |
-| `--actions 4` | The players take turns to fire from a vehicle's gunner seat at the others. At least 100 seconds. |
+| `--actions 4` | The players take turns to fire from a vehicle's gunner seat at the others, and a client says when its shots counted. At least 100 seconds. |
 | `--kill-edge` | With 4: a vehicle at the edge of a place that kills, so that the rules for places must refuse some. |
 | `--voice` | Everybody talks in the lobby, then in turns in the map, in reach and out of it, and the host records and plays voice mail. At least 62 seconds with two machines, 85 with three, 110 with four. |
 | `--radio` | With it, and `--variant 4` to 6: who talks out of reach holds the white button. Its team must hear it, and with two clients or more there is a player of another team, who must not. |
@@ -826,6 +825,7 @@ walk. A `stop:` line says where a copy stopped.
 | `--late` | The last client joins when the game is on. |
 | `--vanish client`, `--vanish host` | A machine goes without a word. |
 | `--windows`, `--mixed host`, `--mixed client` | Windows programs, all or one side. |
+| `--name NAME` | The run's folder; runs side by side need one each. |
 | `--no-sse-fixup` | A move that needs a 16-byte boundary faults where there is none. |
 
 For a seat (`--actions 3`) the host puts each player beside a vehicle of its

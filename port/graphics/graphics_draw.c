@@ -1,6 +1,6 @@
 /* port/graphics/graphics_draw.c: the immediate drawing calls: begin, the vertex data registers, end.
    Each vertex goes through the loaded vertex program when it ends (graphics_program.c), and at the
-   end the vertices go to the target layer as triangles (graphics_target.c). Each call says above it
+   end the vertices go to the target layer as triangles (graphics_target_draw.c). Each call says above it
    what its callers rely on: none reads a result. */
 
 #define _GNU_SOURCE

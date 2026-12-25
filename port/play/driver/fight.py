@@ -3,6 +3,7 @@ shooting.py and steps.py."""
 import math
 
 from driver import levels
+from driver.enemies import AT_ITS_BACK
 from driver.geometry import flat
 from driver.levels import level3, level7
 
@@ -144,7 +145,7 @@ class Fight:
         s, hit = self.s, tick - self.s.get("hit_at", -10000)
         if self.o["dry"] and self.left_of(a) is not None and f.get("dry", 0) >= self.o["dry"] and \
                 d > self.o["step_away"] and \
-                not (d <= 5.0 and (self.dry() or self.sees(a) and hit <= 60)):
+                not (d <= AT_ITS_BACK and (self.dry() or self.sees(a) and hit <= 60)):
             self.log("t%d actor %d, %.1f away, lost nothing to %d full bursts (its sight of the unit %s): left alone "
                      "while it stays there" % (
                 tick, a[0], d, int(f["dry"]), "-" if a[4] is None else a[4]))

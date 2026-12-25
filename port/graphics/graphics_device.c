@@ -375,7 +375,7 @@ void WINAPI port_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void 
 	}
 	port_graphics.exists = 1;
 	/* a device starts writing every byte of a colour (the write mask the
-	   game sets when it wants all four, 0x1010101, graphics_target.c);
+	   game sets when it wants all four, 0x1010101, graphics_target_draw.c);
 	   the game sets the mask itself before its passes that want fewer */
 	if (!D3D__RenderState[D3DRS_COLORWRITEENABLE])
 		D3D__RenderState[D3DRS_COLORWRITEENABLE] = 0x1010101u;
@@ -560,7 +560,7 @@ static void port_flip(void)
    wrote so far belong to this frame. The frame is the back buffer as the game left it
    (back_buffer_swap calls screen_overlay_draw, which writes into it, right before this
    call): the target layer brings the drawing backend's image up to date with it and
-   writes the frame file when one is asked for (graphics_target.c). Then the back and
+   writes the frame file when one is asked for (graphics_present.c). Then the back and
    front buffers exchange their memory, as the console's flip does (port_flip above;
    before, the back buffer stayed the same memory). */
 PORT_GFX_EXPORT(D3DDevice_Swap, "_D3DDevice_Swap@4");

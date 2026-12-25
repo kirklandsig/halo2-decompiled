@@ -44,8 +44,7 @@ import test_settings  # noqa: E402  (port/test_settings.py)
 WAITING = ["cards", "tunnel", "tunnel-later", "cable", "late", "moved", "gap", "long-gap", "gap-after-a-wait", "gone", "none", "doubles",
            "others", "nobody", "taken", "robbed"]
 MEASURING = ["flood", "drown", "probes"]
-HOST_SIDE = ("online_host.c", "online_host_posix.c", "voice_headset.c", "voice_codec.c", "voice_sound.c", "voice_sound_posix.c",
-             "voice_speakers_test_stand_in.c", "changing_network_test_host.c")
+HOST_SIDE = build_test.PORT_HOST_SOURCES + ("changing_network_test_host.c",)
 PART_SECONDS = 120
 
 

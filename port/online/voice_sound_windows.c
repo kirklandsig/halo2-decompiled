@@ -40,6 +40,7 @@
 #include "online_host.h"
 #include "voice_codec.h"
 #include "voice_sound.h"
+#include "../runtime/host_settings.h"
 #include "../runtime/host_wave.h"
 
 /* ---- the multimedia library's wave calls, from the runtime's host
@@ -54,7 +55,7 @@ static int wave_library(void)
 	const struct port_wave_calls *calls;
 	if (wave)
 		return 1;
-	calls = port_host_wave_calls(getenv("PORT_ONLINE_HEADSET_LIBRARY"));
+	calls = port_host_wave_calls(port_setting("PORT_ONLINE_HEADSET_LIBRARY"));
 	if (!calls || !calls->input || !calls->output)
 		return 0;
 	wave = calls;

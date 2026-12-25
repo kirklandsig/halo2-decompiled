@@ -431,7 +431,7 @@ void port_push_run(void)
 	DWORD *word, *end;
 	static int running;
 	/* the window takes its waiting events within a long frame
-	   (graphics_target.c) */
+	   (graphics_present.c) */
 	port_target_window_answer();
 	if (!device || !port_graphics.push_start || running)
 		return;

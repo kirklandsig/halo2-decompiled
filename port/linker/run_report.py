@@ -16,7 +16,6 @@ from .run_files import companion_file, drive_summary, files_summary, frame_numbe
 from .run_names import RunNames
 from .run_threads import WAIT_WORDS, census_summary, census_thread_words
 from .sample_report import write_samples
-from .stand_ins import STAND_INS_FILE, STAND_IN_LINE_RE
 
 # the lines of the program's own that a report quotes
 MISSING_RE = re.compile(r"port link: missing ([\w-]+): (.*) \[(.*)\]\n(?:port link: called from 0x([0-9a-f]{8}))?")
@@ -285,17 +284,6 @@ class Report:
             script, "; ".join(told) if steps else "it never started"))
         for step in steps:
             self.row("pad", "runtime", step)
-
-    def say_stand_ins(self):
-        said = STAND_IN_LINE_RE.findall(self.run.out + "\n" + self.run.err)
-        if self.args.stand_in or said:
-            self.notes.append("stand-ins (--stand-in %s): %s" % (
-                ", ".join(self.args.stand_in) or "none asked", "; ".join(said) or "none said it set its global"))
-        for words in said:
-            self.row("stand-in", "", words, STAND_INS_FILE)
-        for words in self.args.stand_in_left.values():
-            self.notes.append(words)
-            self.row("stand-in", "left out", words, STAND_INS_FILE)
 
     def say_samples(self):
         if self.run.sampler is None:

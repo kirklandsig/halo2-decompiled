@@ -210,6 +210,44 @@ def ways_round_shut_doors():
 
 
 @check
+def ways_that_drop():
+    """Down over an edge where that is the shorter way; by a stair for one who asks to drop no deeper than 1.5, and only
+    near where there is none."""
+    def deepest(got):
+        return max([a[2] - b[2] for a, b in zip(got["way"], got["way"][1:]) if b[3] == "drop"], default=0.0)
+    floors = dict(((x, y), (3.0,)) for x in range(20) for y in range(12))
+    floors.update(((x, y), (0.0,)) for x in range(20, 40) for y in range(12))
+    q = {"at": (1.1, 0.5, 3.0), "point": (7.1, 0.5, 0.0), "structure": 0}
+    for stair in (True, False):
+        if stair:                           # (0.1 a step, along the far side)
+            floors.update(((x, y), (max(0.0, 3.0 - 0.1 * (x - 5)),)) for x in range(5, 40) for y in range(12, 16))
+            floors.update(((x, y), (3.0,)) for x in range(5) for y in range(12, 16))
+        else:
+            floors = {c: h for c, h in floors.items() if c[1] < 12}
+        level = by_hand(grid_of(floors))
+        got, kept = level.answer(q), level.answer(dict(q, most_drop=1.5))
+        assert got["end"] == "there" and deepest(got) == 3.0, got
+        assert kept["end"] == ("there" if stair else "near") and deepest(kept) <= 1.5, kept
+
+
+@check
+def ways_no_longer_than():
+    """Asked for a way no longer than so much, the search gives up beyond that, where the goal can be stood at and where
+    it cannot, and says how near it came; one that is short enough is found all the same."""
+    grid = grid_of(dict(((x, y), (0.0,)) for x in range(200) for y in range(200) if x != 60 or y > 150))
+    level, looked = by_hand(grid), []
+    steps = grid.steps
+    grid.steps = lambda place: looked.append(place) or steps(place)
+    q = {"at": grid.point((50, 5, 0)), "point": grid.point((55, 5, 0)), "near": 0.15, "structure": 0}
+    assert level.answer(dict(q, longest=20.0))["end"] == "there"
+    round_the_wall, in_the_wall = dict(q, point=grid.point((66, 5, 0))), dict(q, point=(12.1, 1.1, 0.0))
+    assert level.answer(round_the_wall)["end"] == "there"
+    for question in (round_the_wall, in_the_wall):
+        del looked[:]
+        assert level.answer(dict(question, longest=6.0))["end"] == "near" and len(looked) < 4000, len(looked)
+
+
+@check
 def columns_and_switches():
     """A column that carries upwards joins two floors; and a volume with no floor of the structure near it is asked for
     after the switches, or, where those lead nowhere and where a floor is near it, first."""
@@ -262,22 +300,21 @@ def footing_by_the_ground():
 
     def ground(at):
         return level.answer({"ground": at, "structure": 0})["ground"]
-    d.s.update(ground=ground(here), trail=[(here[0] + 0.4, here[1], 0.0)])
-    assert [d.later_footing(here, math.radians(a), 0.6) for a in (0, 180)] == [False, True], d.s["ground"]
-    assert d.later_footing(wall, math.pi, 1.5) and not d.later_footing(wall, 0.0, 2.2)
-    assert not d.later_footing(grid.point((18, 6, 0)), math.pi / 2, 0.6)
-    # a gap of 0.4 is a curb's and no fall, one of 0.6 is
-    for gone, ok in ((12,), True), ((12, 13), True), ((12, 13, 14), False):
-        grid.mesh.floors = dict((c, h) for c, h in floors.items() if c[0] not in gone)
-        d.s["ground"] = ground(wall)
-        assert d.later_footing(wall, 0.0, 0.6) == ok, (gone, d.s["ground"])
-    grid.mesh.floors = floors
-    d.s["ground"] = ground(here)
-    # not known, at another height: before a goal of "edges" only toward where the unit has stood
-    up = here[:2] + (1.5,)
-    d.s["trail"].append((up[0] + 0.4, up[1], 1.5))
-    d.s.update(later=5, goal=0)
+    d.s.update(ground=ground(here), trail=[(here[0] + 0.4, here[1], 0.0)], later=5, goal=0)
     with made_up_level(dict(goals=("up",)), 5):
+        assert [d.later_footing(here, math.radians(a), 0.6) for a in (0, 180)] == [False, True], d.s["ground"]
+        assert d.later_footing(wall, math.pi, 1.5) and not d.later_footing(wall, 0.0, 2.2)
+        assert not d.later_footing(grid.point((18, 6, 0)), math.pi / 2, 0.6)
+        # a gap of 0.4 is a curb's and no fall, one of 0.6 is
+        for gone, ok in ((12,), True), ((12, 13), True), ((12, 13, 14), False):
+            grid.mesh.floors = dict((c, h) for c, h in floors.items() if c[0] not in gone)
+            d.s["ground"] = ground(wall)
+            assert d.later_footing(wall, 0.0, 0.6) == ok, (gone, d.s["ground"])
+        grid.mesh.floors = floors
+        d.s["ground"] = ground(here)
+        # not known, at another height: before a goal of "edges" only toward where the unit has stood
+        up = here[:2] + (1.5,)
+        d.s["trail"].append((up[0] + 0.4, up[1], 1.5))
         assert all(d.later_footing(up, math.radians(a), 0.6) for a in (0, 180))
     with made_up_level(dict(goals=("up",), edges=("up",)), 5):
         assert [d.later_footing(up, math.radians(a), 0.6) for a in (0, 180)] == [True, False]

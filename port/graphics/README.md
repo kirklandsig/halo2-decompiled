@@ -37,8 +37,9 @@ neither says, the port makes a choice, listed below.
    draw comes in;
 4. `graphics_program.c`: the draw's vertices go through the game's vertex program;
 5. `graphics_triangles.c`: they become triangles;
-6. `graphics_target.c`: the triangles go to one of the two paths, which are
-   `graphics_raster.c` with `graphics_pixel.c`, and `graphics_vulkan.c` with `vulkan/`.
+6. `graphics_target_draw.c`: the triangles go to one of the two paths, which are
+   `graphics_raster.c` with `graphics_pixel.c`, and `graphics_vulkan.c` with `vulkan/`;
+7. `graphics_present.c`: the finished frame goes to the window.
 
 **To test a change**: `python3 port/graphics/test.py`, from the root of the tree
 ([Building and testing](#building-and-testing)). A rule of drawing is in both
@@ -60,9 +61,11 @@ paths, and the tests compare the two pixel for pixel.
 | **A draw, for both paths** | |
 | `graphics_draw.c`, `graphics_streams.c` | the immediate primitives; the draws from vertex streams, with or without indices |
 | `graphics_push.c` | the push buffer: its size, the space requests, fences, callbacks, and the reader of the words the game writes into it itself |
-| `graphics_program.c`, `vertex_code_arm64.h` | the vertex stage: the game's vertex programs, run on the host's processor for both paths; Scarlet-Noble's writer of ARM64 instructions for one, shared by Android, Linux and macOS |
+| `graphics_program.c`, `graphics_program_rows.c`, `graphics_program_code.c` | the vertex stage: the game's vertex programs, run on the host's processor for both paths: one vertex; a block of 16; a block by machine code written for the program |
+| `vertex_code_x86.h`, `vertex_code_arm64.h` | the writers of that code: for 32-bit x86, and Scarlet-Noble's for ARM64, shared by Android, Linux and macOS |
 | `graphics_triangles.c`, `graphics_planes.c` | a draw's vertices become triangles (assembly, cuts, cull), and a triangle's numbers before any of its pixels |
-| `graphics_target.c` | colour targets and depth buffers, a draw's way to the path that draws it, keeping the backend's images and the memory in step, the frame file and its notes |
+| `graphics_target.c`, `graphics_target_draw.c` | colour targets, depth buffers and their clear, keeping the backend's images and the memory in step; a draw's way to the path that draws it |
+| `graphics_present.c`, `graphics_frame_file.c`, `graphics_frame_notes.c` | the finished frame: to the window; to a file, for tests; the notes beside that |
 | `graphics_lod.h` | the level of detail of reads whose place is worked out at the pixel, written once and compiled for both paths |
 | **The software path** | |
 | `graphics_queue.c`, `graphics_bands.c`, `graphics_meets.c`, `graphics_threads.c`, `graphics_census.c`, `graphics_queue.h` | the queue of draws, the threads that draw it, and the draws counted by kind |
@@ -82,7 +85,7 @@ paths, and the tests compare the two pixel for pixel.
 | `graphics_time.c`, `graphics_slow.c` | where a frame's time goes; the log's line for a slow frame |
 | `graphics_record.c`, `graphics_passed.c` | a record of the words the game writes into the push buffer itself; the device's own list of what the game sets and it does not carry out |
 | **Headers** | |
-| `graphics.h` | the headers by subject, all of them, for tests and other folders; a file here includes those it uses. `graphics_core.h` is what every file needs. Those with `_internal.h` and `graphics_stages.h` are for the few files their first lines name. `graphics_test_calls.h` and `pixel_counts.h` have what the tests ask the device besides the game's calls: its counts and switches |
+| `graphics.h` | the headers by subject, all of them, for tests and other folders; a file here includes those it uses. `graphics_core.h` is what every file needs. Those with `_internal.h`, `graphics_present.h` and `graphics_stages.h` are for the few files their first lines name. `graphics_test_calls.h` and `pixel_counts.h` have what the tests ask the device besides the game's calls: its counts and switches |
 | **Tests** | |
 | `test.py`, `*_tests.py`, `graphics_tools.py` | what builds and runs the tests, a file for each subject, and what those share ([Building and testing](#building-and-testing)) |
 | `*_test.cpp`, `pixel_test*.h` | the tests, written as the game calls the device; the parts of the longest one |
@@ -139,11 +142,10 @@ one's size for both hosts as it is compiled.
    likes and tells the device nothing, but asks first whether they are busy.
 2. **A draw** comes as immediate vertices, from vertex streams with or without
    indices, or as words in the push buffer.
-3. **The vertex stage** (`graphics_program.c`) runs the game's vertex program
-   for each vertex, on the processor for both paths. The programs end with the
-   window transform themselves, so what comes out is a place in the window,
-   the depth in 24-bit steps, w, colours, texture coordinates and fog.
-4. **Triangles** (`graphics_triangles.c`, `graphics_target.c`). Strips, fans,
+3. **The vertex stage** (`graphics_program.c`) runs the game's vertex program for each
+   vertex, on the processor for both paths. The programs do the window transform too: out
+   come a place in the window, the depth in 24-bit steps, colours and the like.
+4. **Triangles** (`graphics_triangles.c`, `graphics_target_draw.c`). Strips, fans,
    quads, strips of quads, lines and points become triangles (any other kind is
    named once on the error output); those that need it are cut at the
    near plane, the depth range, the eye's plane or the guard lines; those that
@@ -190,77 +192,73 @@ game's clock comes from those counts. Two rules keep it sane:
 
 ## What both paths do the same way
 
-The two paths are compared pixel for pixel, so every rule below is one rule,
-and where it is work a card would do in its own way (weighing, filtering,
-blending), the backend's shaders do it step for step as the software path does.
+The two paths are compared pixel for pixel, so every rule below is one rule, and where
+it is work a card would do in its own way (weighing, filtering, blending), the backend's
+shaders do it step for step as the software path does.
 
-**The vertex programs.** 136 instructions and 192 constants, as the game loads
-them. Temporary 12 and the position output are one place. A scalar result goes
-to temporary 1 when the instruction has a vector operation too. Nothing times
-anything is nothing, an infinity too. A fog factor that is no finite number
-becomes 1 for plus infinity and 0 else, because the two paths would draw it
-differently.
+**The vertex programs.** 136 instructions and 192 constants, as the game loads them.
+Temporary 12 and the position output are one place. A scalar result goes to temporary 1
+when the instruction has a vector operation too. Nothing times anything is nothing, an
+infinity too. A fog factor that is no finite number becomes 1 for plus infinity and 0
+else, because the two paths would draw it differently.
 
-**Coverage.** Corners are taken to 1/256 of a pixel; a pixel is drawn when its
-centre lies inside, an edge's own by the top-left rule. The card is given each
-corner on that same step.
+**Coverage.** Corners are taken to 1/256 of a pixel; a pixel is drawn when its centre
+lies inside, an edge's own by the top-left rule. The card is given each corner on that
+same step.
 
-**Cuts.** Each is made once, before either path draws, with the new corner
-always worked from the same end of an edge, so that triangles that share an
-edge still meet along it:
+**Cuts.** Each is made once, before either path draws, with the new corner always worked
+from the same end of an edge, so that triangles that share an edge still meet along it:
 
-- *the near plane*, for draws with the depth on w; a pixel is then tested a
-  1024th before the plane, since a pixel on the cut can come out a last step
-  short of it;
-- *the depth range*, for draws with the depth on z when the game asks for it
-  (its light passes): without it casters behind the light are drawn through
-  infinity and fill the shadow map;
-- *the eye's plane* (`PORT_EYE_NEAR`), for draws with no depth test; a
-  triangle with a corner that is no finite number is left out;
-- *the guard lines*, 2,047 pixels out: a card cuts there in its own way, and
-  the software path's steps cannot hold corners much further out.
+- *the near plane*, for draws with the depth on w; a pixel is then tested a 1024th
+  before the plane, since a pixel on the cut can come out a last step short of it;
+- *the depth range*, for draws with the depth on z when the game asks for it (its light
+  passes): without it casters behind the light are drawn through infinity and fill the
+  shadow map;
+- *the eye's plane* (`PORT_EYE_NEAR`), for draws with no depth test; a triangle with a
+  corner that is no finite number is left out;
+- *the guard lines*, 2,047 pixels out: a card cuts there in its own way, and the
+  software path's steps cannot hold corners much further out.
 
-**Weighing.** Colours, coordinates and fog go through 1/w where a triangle's
-corners differ in w, and evenly on the screen where they do not.
+**Weighing.** Colours, coordinates and fog go through 1/w where a triangle's corners
+differ in w, and evenly on the screen where they do not.
 
-**Depth.** The word holds 24 bits of depth above 8 of stencil. The game's 3D
-draws test w itself (it scales its projection so that w is in depth steps);
-its light passes test z. Either way the depth comes from one plane a triangle,
-worked in the same order by both paths, with the depth bias in it; the depth
-offset is in the plane on z and moves each pixel's w on w (marks on surfaces).
+**Depth.** The word holds 24 bits of depth above 8 of stencil. The game's 3D draws test
+w itself (it scales its projection so that w is in depth steps); its light passes test
+z. Either way the depth comes from one plane a triangle, worked in the same order by
+both paths, with the depth bias in it; the depth offset is in the plane on z and moves
+each pixel's w on w (marks on surfaces).
 
-**Textures.** The formats of the game's own table, swizzled and in rows, palettes
-and compressed blocks, cube maps, volumes, the depth buffer and the shadow maps
-read as textures, and pairs of signed bytes for the water. The colour sign holds
-for every format but a depth: each part it names is its byte as a signed number,
-twice the value over 255, also a part the format does not hold (which is 255, so
--1 over 127.5; `port_sampler_signs`), as public tests on the console's hardware
-read it. The game sets it for the water's ripples, a pair, and for the compressed
-texture in their place while a level is new and its picture still black. A texture
-coordinate that is no number is a place far off the texture (the vertex program of
-the objects' shadows can give such numbers, `object_shadow_render`). A texture of
-the wrong kind for a stage's mode is still read: a cube map where a flat texture
-is asked for gives its first face, a flat one on a cube stage is every face, a
-volume gives its first slice.
+**Textures.** The formats of the game's own table, swizzled and in rows, palettes and
+compressed blocks, cube maps, volumes, the depth buffer and the shadow maps read as
+textures, and pairs of signed bytes for the water. The colour sign holds for every
+format but a depth: each part it names is its byte as a signed number, twice the value
+over 255, also a part the format does not hold (which is 255, so -1 over 127.5;
+`port_sampler_signs`), as public tests on the console's hardware read it. The game sets
+it for the water's ripples, a pair, and for the compressed texture in their place while
+a level is new and its picture still black. A texture coordinate that is no number is a
+place far off the texture (the vertex program of the objects' shadows can give such
+numbers, `object_shadow_render`). A texture of the wrong kind for a stage's mode is
+still read: a cube map where a flat texture is asked for gives its first face, a flat
+one on a cube stage is every face, a volume gives its first slice.
 
-**Levels of detail.** One number a triangle and stage where the corners' w are
-the same, one at each pixel where they are not.
+**Levels of detail.** One number a triangle and stage where the corners' w are the same,
+one at each pixel where they are not.
 
-**Several reads along a slant.** A floor seen at a low angle shrinks much more
-along one way of the screen than along the other, and one read, from the level
-that suits the greater shrink, blurs it. For flat textures with its smoothest
-filter the game allows up to four reads a pixel: as many as the longer change of
-the place is times the shorter one, rounded up, laid evenly along the longer,
-each from the level that suits the shorter, and the pixel gets their mean. Both
-paths take the same number (`port_sampler_spread`).
+**Several reads along a slant.** A floor seen at a low angle shrinks much more along one
+way of the screen than along the other, and one read, from the level that suits the
+greater shrink, blurs it. For flat textures with its smoothest filter the game allows up
+to four reads a pixel: as many as the longer change of the place is times the shorter
+one, rounded up, laid evenly along the longer, each from the level that suits the
+shorter, and the pixel gets their mean. Both paths take the same number
+(`port_sampler_spread`).
 
-**The pixel programs** are the game's register combiner words: up to eight
-stages and a final one. Constants come from the program's own record or from
-render states set after it, and the later wins; the game uses both ways.
+**The pixel programs** are the game's register combiner words: up to eight stages and a
+final one. Constants come from the program's own record or from render states set after
+it, and the later wins; the game uses both ways.
 
-**Points and lines** become two triangles each; neither is culled. **The two
-sides of a triangle** may have colours of their own (the game's plants do); the
-triangle's turn picks one.
+**Points and lines** become two triangles each; neither is culled. **The two sides of a
+triangle** may have colours of their own (the game's plants do); the triangle's turn
+picks one.
 
 ### The stipple pattern: which bit goes with which pixel
 

@@ -6,10 +6,10 @@ import time
 
 from .commands import game_command, load_probe, microsoft_names, object_flags
 from .common import ROOT, expand_files, from_root, say, write_table
+from .leftovers import delete_lists
 from .link_copies import Renames
 from .names import c_name, demangle_all
 from .port_files import one_object_twice, port_link_files
-from .stand_ins import choose_stand_ins, game_build_defined
 from .tag_folder import HELD, hold_tag
 from .tools_needed import stop_without_tools
 
@@ -125,8 +125,6 @@ def open_link(args):
     link.probe.ensure_shims()
     link.syntax_cmd, link.flags = game_command(args, link.probe)
     link.microsoft = microsoft_names(args)
-    for line in choose_stand_ins(args, game_build_defined(link.syntax_cmd), link.files):
-        say(line)
     link.compile_cmd = [word for word in link.syntax_cmd if word != "-fsyntax-only"]
     added = object_flags(args, link.compile_cmd)
     if added:
@@ -138,5 +136,6 @@ def open_link(args):
         stop("another link.py builds in, or plays from, %s. Wait until it has ended, or name a folder of your own with --tag" %
              from_root(link.out))
     HELD[:] = [held] if held >= 0 else []
+    delete_lists(link.out)
     say("port link: %d files, %s (flags: %s), tag %s" % (len(link.files), args.compiler, link.flags, args.tag))
     return link

@@ -33,7 +33,7 @@ void __cdecl port_video_usage(size_t *used, size_t *free_bytes);
 /* whether the write-combined view could be mapped */
 int __cdecl port_video_has_write_combined_view(void);
 /* the device's own host threads, the vertical blank's
-   (graphics_device.c) and the frame file's writer (graphics_target.c),
+   (graphics_device.c) and the frame file's writer (graphics_frame_file.c),
    each call port_host_fault_stack (port/runtime/host_faults.h) first, so
    a stack overflow on them is reported; what it gave each (1 an
    alternate signal stack, 0 none, -1 the thread not run yet), for the
@@ -123,7 +123,7 @@ void __cdecl port_raster_lists_bytes(unsigned long bytes[2]);
    the tests */
 void __cdecl port_pixel_kind_counts(unsigned long counts[7]);
 
-/* ---- targets and frames (graphics_target.c) ---- */
+/* ---- targets and frames (graphics_target.c, graphics_target_draw.c, graphics_present.c, graphics_frame_file.c) ---- */
 
 /* the calls of the window's answer within a long frame: made (the window was wanted at the last
    present), and left out */
@@ -132,7 +132,7 @@ void __cdecl port_target_window_answer_counts(unsigned long long counts[2]);
 int __cdecl port_frame_writer_fault_stack(void);
 /* the triangles left out as they lie outside the draw's
    rectangle, and the draws not made as all of theirs do
-   (graphics_target.c's port_target_inside); and for the test the switch
+   (graphics_target_draw.c's port_target_inside); and for the test the switch
    HALO2_PORT_OUTSIDE set (0 or 1), returning what it was */
 void __cdecl port_outside_counts_of(unsigned long counts[2]);
 int __cdecl port_outside_choose(int mode);
@@ -181,7 +181,7 @@ void __cdecl port_backend_draw_counts(unsigned long counts[10]);
    the written out triangles, and those that differed */
 void __cdecl port_target_places_counts(unsigned long counts[5]);
 /* the frames neither the window nor the frame file got because a
-   device was lost in them (graphics_target.c) */
+   device was lost in them (graphics_present.c) */
 unsigned long __cdecl port_frames_kept_back(void);
 
 /* ---- frames left out (graphics_frames.c) ---- */

@@ -1063,7 +1063,7 @@ static const char *port_find_name(const char *console_pattern)
 
 /* a search of a folder for a pattern, with its first name; NULL (last
    error set) when the folder is missing or nothing matches. Shared with the
-   saved-game search (console.c). */
+   saved-game search (save_folders.c). */
 void *port_find_open(const char *console_pattern, WIN32_FIND_DATA *data)
 {
 	char console_folder[PORT_PATH_SIZE];

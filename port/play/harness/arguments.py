@@ -79,7 +79,6 @@ def parser(about):
 
     link = ap.add_argument_group("link.py")
     link.add_argument("--port-opt", default="3", help="link.py's --port-opt (default 3)")
-    link.add_argument("--stand-in", action="append", default=[], help="link.py's --stand-in (repeatable)")
     link.add_argument("--define", action="append", default=[], help="link.py's --define (repeatable)")
     link.add_argument("--link-arg", action="append", default=[], help="any other link.py option (repeatable)")
     link.add_argument("--jobs", type=int, default=12)

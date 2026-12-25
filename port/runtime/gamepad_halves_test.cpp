@@ -145,6 +145,54 @@ static void check_leaving(void)
 	ports(0);
 }
 
+/* Two players' gamepads, the halves of the first in stand-ins 4 and 5, of the
+   second in 6 and 7: none of them has played before */
+static void check_two_players(void)
+{
+	plug_in(&g_pads[4], &g_left);
+	const int first = plug_in(&g_pads[5], &g_right);
+	plug_in(&g_pads[6], &g_left);
+	const int second = plug_in(&g_pads[7], &g_right);
+	const DWORD one = 1u << first, both = one | 1u << second;
+	TEST_CHECK(g_call, "two gamepads of two halves each play in two ports", first >= 0 && second >= 0 && first != second && ports_stay(both));
+	out(&g_pads[7], one);
+	out(&g_pads[4], 0);
+	TEST_CHECK(g_call, "what is left of the two is no gamepad", ports_stay(0));
+	pull_out(&g_pads[5]);
+	pull_out(&g_pads[6]);
+	plug_in(&g_pads[4], &g_left);
+	TEST_CHECK(g_call, "after a break the right half of another waits", plug_in(&g_pads[7], &g_right) == WAITS && ports_stay(0));
+	report(&g_pads[4], EV_KEY, BTN_TL, 1);
+	report(&g_pads[4], EV_KEY, BTN_TL, 0);
+	report(&g_pads[7], EV_KEY, BTN_TR, 1);
+	TEST_CHECK(g_call, "also when one bumper is pressed after the other", ports_stay(0));
+	report(&g_pads[7], EV_KEY, BTN_TR, 0);
+	TEST_CHECK(g_call, "and each player has the gamepad and the port from before, in whatever order the halves come",
+		plug_in(&g_pads[6], &g_left) == second && plug_in(&g_pads[5], &g_right) == first && ports_stay(both));
+	HANDLE game = XInputOpen(XDEVICE_TYPE_GAMEPAD, first, XDEVICE_NO_SLOT, NULL);
+	int count;
+	TEST_CHECK(g_call, "the first player's left half is the first player's", !wrong_acts(&g_pads[4], game, &count) && count == 15);
+	XInputClose(game);
+
+	out(&g_pads[4], both & ~one);
+	out(&g_pads[7], 0);
+	report(&g_pads[6], EV_KEY, BTN_TL, 1);
+	report(&g_pads[5], EV_KEY, BTN_TR, 1);
+	TEST_CHECK(g_call, "two halves of different gamepads go together when both bumpers are held", ports_stay(one));
+	report(&g_pads[6], EV_KEY, BTN_TL, 0);
+	report(&g_pads[5], EV_KEY, BTN_TR, 0);
+	plug_in(&g_pads[4], &g_left);
+	out(&g_pads[5], 0);
+	TEST_CHECK(g_call, "from then on they are the ones that find each other", plug_in(&g_pads[5], &g_right) == first && ports_stay(one));
+	report(&g_pads[6], EV_KEY, BTN_DPAD_UP, 1);
+	game = XInputOpen(XDEVICE_TYPE_GAMEPAD, first, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK(g_call, "and not the one from before", has(game, &g_left.acts[0]));
+	XInputClose(game);
+	for (int i = 4; i < 7; i++)
+		pull_out(&g_pads[i]);
+	ports(0);
+}
+
 static void check_no_halves(void)
 {
 	TEST_CHECK(g_call, "a pad of the same maker with one stick and the buttons plays alone", plug_in(&g_pads[0], &g_one_stick) >= 0);
@@ -175,9 +223,9 @@ static void check_full(void)
 static void check_search(const char *folder)
 {
 	static const kind motion = { "a half's sense of motion", 0x057e, 0x2006, 0x8001, {}, false, {STICK(ABS_X), STICK(ABS_Y), STICK(ABS_RX)}, {} };
-	lay_down(&g_pads[5], &g_left, folder, 5);
+	lay_down(&g_pads[4], &g_left, folder, 5);
 	lay_down(&g_pads[6], &motion, folder, 6);
-	lay_down(&g_pads[7], &g_right, folder, 7);
+	lay_down(&g_pads[5], &g_right, folder, 7);
 	setenv("HALO2_PORT_GAMEPADS", "", 1);
 	/* (in the port the same two had in check_full) */
 	TEST_CHECK(g_call, "the search finds both halves and makes one gamepad of them", ports(4) == 4);
@@ -193,10 +241,12 @@ int main()
 	setenv("HALO2_PORT_INPUT_DIR", folder, 1);
 	setenv("HALO2_PORT_GAMEPADS", "0", 1); /* none is searched for yet */
 	setenv("HALO2_PORT_GAMEPAD_MAP", g_line, 1);
+	g_numbered = true;
 	XInitDevices(0, NULL);
 #ifdef HOST_IOCTL
 	check_pair();
 	check_leaving();
+	check_two_players();
 	check_no_halves();
 	check_full();
 	check_search(folder);

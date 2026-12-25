@@ -4,7 +4,7 @@ import struct
 
 from driver import aim, levels, look, shooting
 from driver.levels import level7
-from tests.common import ORIGIN, check, load_drive
+from tests.common import ORIGIN, check, load_drive, walk_of
 from tests.worlds import ToyAim
 
 CURVE = [0.0, 0.1, 0.2, 0.4, 0.7, 1.0]
@@ -98,6 +98,16 @@ def fire_on_the_move():
     del sent[:]
     d.s["actors"] = []
     assert not d.moving(124, ORIGIN) and sent == ["+0 up right-trigger"] and not d.s["trigger"], sent
+
+
+@check
+def feet_on_the_move():
+    """With the view at an angle to the way the push still goes along it, past the game's dead zone on each axis."""
+    for view in (15.0, 30.0, -50.0, 80.0, 110.0):
+        d, sent = on_the_move(view=(view, -3.6))
+        assert d.moving(106, ORIGIN)
+        right, ahead = next(walk_of(*l.split()[3:]) for l in sent if l.startswith("+0 stick left"))
+        assert abs(math.degrees(math.atan2(right, ahead)) - view) < 0.5, (view, sent)
 
 
 @check

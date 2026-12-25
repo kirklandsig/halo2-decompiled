@@ -1,11 +1,14 @@
-"""What an earlier link left in a tag's folder for a file that is not in the tree any more: one that was renamed, deleted or
-cut into several. The Windows link and the programs that make another system's game (port/compat/not_x86/link_arm.py) read
-such a folder as it lies, and would take what is left there for a part of today's game."""
+"""What an earlier link left in a tag's folder, and must not stay:
+
+- what it made of a file that is not in the tree any more, one that was renamed, deleted or cut into several. The Windows link
+  and the programs that make another system's game (port/compat/not_x86/link_arm.py) read such a folder as it lies, and would
+  take it for a part of today's game;
+- its lists, which tell of the earlier program."""
 
 import re
 from pathlib import Path
 
-from .common import expand_files, stem_of
+from .common import delete, expand_files, stem_of
 from .port_files import port_link_files, port_object_stem
 
 LISTED_RE = re.compile(r"(?:\d{5}_)?(.+)\.o")   # an object in objects.rsp: a copy has its number before the name
@@ -28,6 +31,12 @@ def delete_leftovers(folder, names):
     for path in folder.iterdir() if folder.is_dir() else ():
         if path.is_file() and path.name.split(".")[0] not in ours:
             path.unlink()
+
+
+def delete_lists(out):
+    """Deletes an earlier link's lists and the report of its run. This link writes only the lists it is asked for; another one
+    would stay, and be read as telling of the new program."""
+    delete(*out.glob("*.tsv"), out / "compare.txt", out / "run.txt", out / "run.log")
 
 
 def other_files(out):

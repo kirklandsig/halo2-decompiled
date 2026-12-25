@@ -150,107 +150,90 @@ static long find_vehicles(long *vehicles, bool armed = false)
 	return count;
 }
 
+/* what the varied cycle does with the gamepad, and when: a stick to a place, or a
+   button down (the analog ones by their number, 0 to 7; the others by their bit) */
+enum { STICK_LEFT_X = 8, STICK_LEFT_Y, STICK_RIGHT_X, STICK_RIGHT_Y, BUTTON };
+struct s_pad_move
+{
+	unsigned int from, to;
+	int control;
+	int value;
+};
+
+static void pad_moves(unsigned int c, const s_pad_move *moves, long count, s_pad_state *pad)
+{
+	for (long i = 0; i < count; i++)
+	{
+		const s_pad_move *move = &moves[i];
+		if (c < move->from || c >= move->to)
+			continue;
+		switch (move->control)
+		{
+		case STICK_LEFT_X: pad->left_x = (short)move->value; break;
+		case STICK_LEFT_Y: pad->left_y = (short)move->value; break;
+		case STICK_RIGHT_X: pad->right_x = (short)move->value; break;
+		case STICK_RIGHT_Y: pad->right_y = (short)move->value; break;
+		case BUTTON: pad->buttons |= move->value; break;
+		default: pad->analog[move->control] = (unsigned char)move->value; break;
+		}
+	}
+}
+
+/* a player on foot, before the seat tries and after them */
+static const s_pad_move ON_FOOT[] =
+{
+	{0, 2000, STICK_LEFT_X, 32767}, {0, 4000, 7, 255},					/* to the sides, firing */
+	{2000, 4000, STICK_LEFT_X, -32767}, {2000, 4000, STICK_RIGHT_X, 12000},
+	{4000, 6000, BUTTON, 0x40}, {4000, 7000, STICK_LEFT_Y, 32767}, {4000, 6000, STICK_RIGHT_X, -16000},	/* crouched, turning */
+	{6000, 6300, 0, 255},									/* a jump */
+	{7000, 9000, STICK_LEFT_Y, -32767}, {7000, 9000, STICK_RIGHT_X, 32767}, {7000, 9000, 7, 255},	/* back, firing round about */
+	{9000, 9500, STICK_RIGHT_Y, 32767}, {9500, 9800, 6, 255}, {10000, 10500, STICK_RIGHT_Y, -32767},	/* a grenade upwards */
+	{10500, 11000, STICK_LEFT_Y, 32767}, {10500, 10800, 1, 255},				/* a blow */
+	{11000, 11300, 3, 255}, {11500, 13000, STICK_LEFT_X, 32767}, {11500, 13000, 7, 255},	/* the other weapon */
+	{12000, 12300, BUTTON, 0x80},								/* its scope */
+	{VARIED_LEAVE_TO, ~0u, STICK_LEFT_Y, 32767}, {VARIED_LEAVE_TO, ~0u, STICK_RIGHT_X, -12000}, {37000, 37300, 0, 255}
+};
+
+/* and the drive after the tries, from its begin: in a seat, or on foot for who got none */
+static const s_pad_move DRIVES[] =
+{
+	{0, ~0u, STICK_LEFT_Y, 32767}, {6000, 8000, 7, 255}, {9000, 9300, 0, 255}
+};
+static const s_pad_move RUNS[] =
+{
+	{0, ~0u, STICK_RIGHT_X, 10000}, {6000, 8000, 7, 255}
+};
+
 /* the gamepad in the varied cycle; seated is whether this copy's own
    player rides in something, and asks whether it holds X in a seat try
    (alive, seatless, beside a vehicle a try may use: face_seat_vehicle) */
 static void pad_varied(unsigned int c, bool seated, bool asks, s_pad_state *pad)
 {
-	if (c < 2000)
-	{
-		pad->left_x = 32767;
-		pad->analog[7] = 255;
-	}
-	else if (c < 4000)
-	{
-		pad->left_x = -32767;
-		pad->right_x = 12000;
-		pad->analog[7] = 255;
-	}
-	else if (c < 6000)
-	{
-		pad->buttons |= 0x40;
-		pad->left_y = 32767;
-		pad->right_x = -16000;
-	}
-	else if (c < 7000)
-	{
-		pad->left_y = 32767;
-		if (c < 6300)
-			pad->analog[0] = 255;
-	}
-	else if (c < 9000)
-	{
-		pad->left_y = -32767;
-		pad->right_x = 32767;
-		pad->analog[7] = 255;
-	}
-	else if (c < 10500)
-	{
-		if (c < 9500)
-			pad->right_y = 32767;
-		else if (c < 9800)
-			pad->analog[6] = 255;
-		else if (c >= 10000)
-			pad->right_y = -32767;
-	}
-	else if (c < 11000)
-	{
-		pad->left_y = 32767;
-		if (c < 10800)
-			pad->analog[1] = 255;
-	}
-	else if (c < VARIED_SEAT_FROM)
-	{
-		if (c < 11300)
-			pad->analog[3] = 255;
-		if (c >= 11500 && c < 13000)
-		{
-			pad->left_x = 32767;
-			pad->analog[7] = 255;
-		}
-		if (c >= 12000 && c < 12300)
-			pad->buttons |= 0x80;
-	}
-	else if (c < VARIED_SEAT_TO)
+	pad_moves(c, ON_FOOT, sizeof(ON_FOOT) / sizeof(ON_FOOT[0]), pad);
+	if (c >= VARIED_SEAT_FROM && c < VARIED_SEAT_TO)
 	{
 		unsigned int t = (c - VARIED_SEAT_FROM) % VARIED_TRY;
 		if (asks && t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO)
 			pad->analog[2] = 255;
 	}
-	else if (c < VARIED_DRIVE_TO)
+	else if (c >= VARIED_SEAT_TO && c < VARIED_DRIVE_TO)
 	{
 		unsigned int d = c - VARIED_SEAT_TO;
 		if (seated)
 		{
-			pad->left_y = 32767;
-			pad->right_x = (d / 3000) % 2 ? -20000 : 20000;
-			if (d >= 6000 && d < 8000)
-				pad->analog[7] = 255;
-			if (d >= 9000 && d < 9300)
-				pad->analog[0] = 255;
+			pad_moves(d, DRIVES, sizeof(DRIVES) / sizeof(DRIVES[0]), pad);
+			pad->right_x = (d / 3000) % 2 ? -20000 : 20000;		/* one way round and then the other */
 		}
 		else
 		{
+			pad_moves(d, RUNS, sizeof(RUNS) / sizeof(RUNS[0]), pad);
 			pad->left_x = (d / 1500) % 2 ? -32767 : 32767;
-			pad->right_x = 10000;
 			if (d % 3000 < 300)
 				pad->analog[0] = 255;
-			if (d >= 6000 && d < 8000)
-				pad->analog[7] = 255;
 		}
 	}
-	else if (c < VARIED_LEAVE_TO)
-	{
-		if (seated && c < VARIED_DRIVE_TO + 700)
-			pad->analog[2] = 255;
-	}
-	else
-	{
-		pad->left_y = 32767;
-		pad->right_x = -12000;
-		if (c >= 37000 && c < 37300)
-			pad->analog[0] = 255;
-	}
+	else if (c >= VARIED_DRIVE_TO && c < VARIED_DRIVE_TO + 700 && c < VARIED_LEAVE_TO && seated)
+		pad->analog[2] = 255;					/* out of the seat */
 }
 
 bool trigger_volume_contains_point(long trigger_volume_index, point3f const *point);

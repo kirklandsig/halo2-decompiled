@@ -1,5 +1,5 @@
 /* port/graphics/pixel_counts.h: what the backend counts of its pixel stage, for the notes beside a frame file
-   (graphics_target.c) and for the tests: the places in port_vulkan_pixel_counts's list */
+   (graphics_frame_notes.c) and for the tests: the places in port_vulkan_pixel_counts's list */
 
 #ifndef PORT_GRAPHICS_PIXEL_COUNTS_H
 #define PORT_GRAPHICS_PIXEL_COUNTS_H

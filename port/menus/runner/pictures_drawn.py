@@ -8,7 +8,7 @@ import zlib
 # and the longest time between two drawn frames the runner takes
 DRAW_FRAMES, DRAW_FRAMES_MOST = "HALO2_PORT_DRAW_FRAMES", 5.0
 # Every frame (--every-frame): the graphics device writes each presented frame to the frame file on the presenting
-# thread (port/graphics' graphics_target.c: HALO2_PORT_FRAME_FILE_THREAD=0 and HALO2_PORT_FRAME_FILE_SECONDS=0), and the
+# thread (port/graphics' graphics_frame_file.c: HALO2_PORT_FRAME_FILE_THREAD=0 and HALO2_PORT_FRAME_FILE_SECONDS=0), and the
 # runner reads each new one while the run goes, keeping its number, second, pixels not black and a checksum only (no
 # picture). The picture is renamed into place before its note, so a picture not newer than the note that names it is
 # that frame's. A menu frame with the 3D backdrop has more than BACKDROP_LIT of its 640 x 480 pixels lit, from

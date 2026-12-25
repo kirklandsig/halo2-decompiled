@@ -293,7 +293,7 @@ static int port_stream_vertex(UINT index, struct port_vertex_out *out)
 
 /* a block's attributes straight into the vertex stage's rows: each is read for the whole block,
    four vertices at a time, and its parts written where the rows' runner reads them
-   (graphics_program.c). The same bytes, conversions and divisions as port_stream_read_vertex's
+   (graphics_program_rows.c). The same bytes, conversions and divisions as port_stream_read_vertex's
    (whole numbers a float holds exactly, then one division a part, a lane each), and floats moved
    with their bits as they are, so every number is the same, bit for bit. Only the registers the
    program reads are filled; those no stream gives take the vertex registers in every lane. No byte

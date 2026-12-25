@@ -1,11 +1,11 @@
 /* port: what is between the files of the native networking's host side. The
-   shared part (online_host.c) keeps the port's settings and the worse link;
-   one part for each kind of host (online_host_posix.c,
-   online_host_windows.c) carries the socket calls out and knows the host's
-   error numbers, its interfaces and its random source; the headset is
-   voice_headset.c. Host code; besides those files only their Windows test
-   (online_windows_test.c) and the PC check (port/runtime/windows/pc_check.c)
-   include this.
+   shared part keeps the port's settings (online_host.c) and what tests ask
+   for (online_host_lag.c, online_host_trace.c); one part for each kind of
+   host (online_host_posix.c, online_host_windows.c) carries the socket calls
+   out and knows the host's error numbers, its interfaces and its random
+   source; the headset is voice_headset.c. Host code; besides those files only
+   their Windows test (online_windows_test.c) and the PC check
+   (port/runtime/windows/pc_check.c) include this.
 
    Every socket call of online_host.h that is not named here is defined
    by the host's part directly (open, connect, send and receive on a
@@ -39,6 +39,17 @@ int port_net_record(int reason, int detail);
    them, which voice_headset.c reads */
 void port_net_know_settings(void);
 void port_voice_read_settings(void);
+
+/* ---- the worse link for tests (online_host_lag.c), whose calls stand in for
+   the host's own two while it is on ---- */
+
+void port_net_lag_read_settings(void);
+/* also 1 while something that was kept under an earlier setting waits */
+int port_net_lag_on(void);
+/* drops what is kept for a socket that is being closed */
+void port_net_lag_forget(int s);
+int port_net_lag_read_frame(int s, struct port_net_frame *frame, void *buffer, int length, struct port_net_address *from);
+int port_net_lag_wait(int count, const int *sockets, const unsigned char *wanted, unsigned char *ready, int milliseconds);
 
 /* ---- what the host's part gives: failures ---- */
 

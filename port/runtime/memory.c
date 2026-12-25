@@ -23,9 +23,6 @@
 #include "memory_pages.h"
 #include "host_player.h"
 
-#if !defined(_WIN32) && !defined(MAP_FIXED_NOREPLACE)
-#define MAP_FIXED_NOREPLACE 0x100000
-#endif
 /* the console's physical memory is seen at a | 0x80000000 (physical_memory_reserve_game_range,
    physical_memory_malloc_low) */
 #define PORT_PHYSICAL_BASE 0x80000000u
@@ -33,6 +30,32 @@
    (physical_memory_reserve_game_range) */
 #define PORT_PHYSICAL_START 0x61000u
 #define PORT_PHYSICAL_END 0x3145000u
+
+/* ---- the host's pages ----
+
+   Each of the two files has these over its own system's calls:
+   port_protection            the host's word for the game's PAGE_ word, -1
+                              for one that the game does not use
+   port_pages_new             pages at a free address, or anywhere for NULL
+   port_pages_free            those given back
+   port_pages_reserve         holds a range with nothing behind it; whether
+                              it could
+   port_pages_in_reservation  pages inside a held range, in place
+   port_pages_to_reservation  those given back to it; whether it worked
+   port_pages_protect         another protection: 0, or -1
+   port_twin_map_views        one block seen at two addresses: 0,
+                              PORT_HOST_TWIN_TAKEN or -1
+   port_twin_unmap_view       one of its views taken away
+   port_free_memory           the free memory in bytes
+   port_heap_alloc, _free     a block with an alignment
+   PORT_HOST_UNIT             where a mapping may begin: at its multiples
+   PORT_HOST_READ_WRITE, _NO_ACCESS   two protections */
+
+#ifdef _WIN32
+#include "memory_windows.h"
+#else
+#include "memory_linux.h"
+#endif
 
 /* ---- the allocation list (address and size, for the frees) ---- */
 
@@ -57,8 +80,6 @@ static int port_region_add(void *address, size_t size)
 	pthread_mutex_unlock(&port_region_lock);
 	return result;
 }
-
-static int port_pages_free(void *address, size_t length);
 
 /* A failed release leaves the entry available for a retry. */
 static size_t port_region_remove(void *address, int release)
@@ -105,357 +126,6 @@ static int port_region_overlaps(uintptr_t address, size_t size)
 	pthread_mutex_unlock(&port_region_lock);
 	return result;
 }
-
-/* ---- the host's pages ---- */
-
-#ifdef _WIN32
-
-/* Windows's page words are the console's (write-combining dropped) */
-static int port_protection(DWORD protection)
-{
-	switch (protection & 0xff)
-	{
-	case PAGE_READONLY:
-	case PAGE_READWRITE:
-		return (int)(protection & 0xff);
-	default:
-		return -1;
-	}
-}
-
-/* committed pages anywhere, or exactly at an address that is free; NULL
-   (errno set) otherwise */
-static void *port_pages_new(void *address, size_t length, int protection)
-{
-	void *result = port_host_virtual_alloc(address, length, PORT_HOST_MEM_RESERVE | PORT_HOST_MEM_COMMIT,
-		(unsigned long)protection);
-	if (result && address && result != address)
-	{
-		port_host_virtual_free(result, 0, PORT_HOST_MEM_RELEASE);
-		errno = ENOMEM;
-		return NULL;
-	}
-	return result;
-}
-
-static int port_pages_free(void *address, size_t length)
-{
-	(void)length; /* Windows releases a whole allocation from its start */
-	if (port_host_virtual_free(address, 0, PORT_HOST_MEM_RELEASE) == 0)
-		return 0;
-	errno = EINVAL;
-	return -1;
-}
-
-/* a reservation over a range (no access, nothing behind it); whether it
-   covers the range (Windows starts a reservation at a 64 KB boundary, so
-   it may begin a little lower) */
-static int port_pages_reserve(void *address, size_t length)
-{
-	void *result = port_host_virtual_alloc(address, length, PORT_HOST_MEM_RESERVE, 0x01 /* PAGE_NOACCESS */);
-	if (!result)
-		return 0;
-	if ((uintptr_t)result <= (uintptr_t)address && (uintptr_t)address - (uintptr_t)result < 0x10000)
-		return 1;
-	port_host_virtual_free(result, 0, PORT_HOST_MEM_RELEASE);
-	return 0;
-}
-
-/* committed pages inside the reservation, in place */
-static void *port_pages_in_reservation(void *address, size_t length, int protection)
-{
-	return port_host_virtual_alloc(address, length, PORT_HOST_MEM_COMMIT, (unsigned long)protection);
-}
-
-/* pages inside the reservation given back to it */
-static int port_pages_to_reservation(void *address, size_t length)
-{
-	return port_host_virtual_free(address, length, PORT_HOST_MEM_DECOMMIT) == 0;
-}
-
-static int port_pages_protect(void *start, size_t length, int protection)
-{
-	return port_host_virtual_protect(start, length, (unsigned long)protection);
-}
-
-static uint64_t port_free_memory(void)
-{
-	return port_host_free_memory();
-}
-
-static void *port_heap_alloc(size_t size, size_t alignment)
-{
-	return _aligned_malloc(size, alignment);
-}
-
-static void port_heap_free(void *block)
-{
-	_aligned_free(block);
-}
-
-/* a new allocation, and a view of shared memory, start on a 64 KB
-   boundary on Windows; protections for the twin block's pages */
-#define PORT_HOST_UNIT PORT_HOST_SHARED_UNIT
-#define PORT_HOST_READ_WRITE 0x04 /* PAGE_READWRITE */
-#define PORT_HOST_NO_ACCESS 0x01  /* PAGE_NOACCESS */
-
-/* the twin block: page-file memory with a view at each address (each a
-   64 KB boundary); 0, PORT_HOST_TWIN_TAKEN or -1 */
-static int port_twin_map_views(uintptr_t first, uintptr_t second, size_t size, int first_held, int second_held)
-{
-	void *block = port_host_shared_new(size);
-	int result = 0;
-	(void)first_held; /* Windows maps nothing over a reservation: the caller has let the places go */
-	(void)second_held;
-	if (!block)
-		return -1;
-	if (!port_host_shared_map(block, (void *)first, size))
-		result = errno == EEXIST ? PORT_HOST_TWIN_TAKEN : -1;
-	else if (second && !port_host_shared_map(block, (void *)second, size))
-	{
-		result = errno == EEXIST ? PORT_HOST_TWIN_TAKEN : -1;
-		port_host_shared_unmap((void *)first);
-	}
-	port_host_shared_close(block); /* the views keep the memory */
-	return result;
-}
-
-static int port_twin_unmap_view(uintptr_t address, size_t size, int held)
-{
-	(void)size; /* a view goes whole */
-	(void)held; /* the caller holds the place again */
-	return port_host_shared_unmap((void *)address);
-}
-
-#else
-
-/* the host protection for the game's PAGE_ word (write-combining dropped) */
-static int port_protection(DWORD protection)
-{
-	switch (protection & 0xff)
-	{
-	case PAGE_READONLY: return PROT_READ;
-	case PAGE_READWRITE: return PROT_READ | PROT_WRITE;
-	default: return -1;
-	}
-}
-
-/* pages the caller has no address for, below 0x80000000: right under the
-   last such pages, at a multiple of 64 KB as on the console, or 1 MB
-   further down each time something is there; once more from the top when
-   the bottom is reached, so freed places come back into use. The program's
-   own image and the C library's heap after it lie below the range. NULL
-   when it has no room: the caller then takes what the host gives */
-#ifdef PORT_APP
-#define PORT_VIRTUAL_START 0x10000u
-#define PORT_VIRTUAL_STEP 0x10000u
-#else
-#define PORT_VIRTUAL_START 0x10000000u
-#define PORT_VIRTUAL_STEP 0x100000u
-#endif
-#define PORT_VIRTUAL_END 0x80000000u
-
-static void *port_pages_in(size_t length, int protection, uintptr_t bottom, uintptr_t top, uintptr_t *last)
-{
-	uintptr_t from = __atomic_load_n(last, __ATOMIC_RELAXED);
-	int turn;
-#ifdef PORT_APP
-	if (length <= top - bottom)
-#else
-	if (length < top - bottom)
-#endif
-	{
-		for (turn = 0; turn < 2; turn++, from = top)
-		{
-			uintptr_t at = (from - length) & ~(uintptr_t)0xffff;
-			/* (at < from: the length may be more than is left below) */
-			for (; at >= bottom && at < from; at -= PORT_VIRTUAL_STEP)
-			{
-				void *result = mmap((void *)at, length, protection, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
-				if (result == (void *)at)
-				{
-					__atomic_store_n(last, at, __ATOMIC_RELAXED);
-					return result;
-				}
-				if (result != MAP_FAILED)
-					munmap(result, length); /* a kernel without MAP_FIXED_NOREPLACE put it elsewhere */
-				else if (errno != EEXIST)
-					return NULL;
-			}
-		}
-	}
-	return NULL;
-}
-
-static void *port_pages_low(size_t length, int protection)
-{
-	static uintptr_t last = PORT_VIRTUAL_END;
-	return port_pages_in(length, protection, PORT_VIRTUAL_START, PORT_VIRTUAL_END, &last);
-}
-
-static void *port_pages_new(void *address, size_t length, int protection)
-{
-	void *result = address ? NULL : port_pages_low(length, protection);
-#ifdef PORT_APP
-	if (!address && !result)
-	{
-		port_app_no_room("virtual pages below 2 GB");
-		errno = ENOMEM;
-		return NULL;
-	}
-#elif defined(__aarch64__)
-	/* A free choice by the kernel would usually be above 4 GB. Leave
-	   the fixed places to their owners on either side. */
-	if (!address && !result)
-	{
-		static uintptr_t high = 0xf0000000u;
-		return port_pages_in(length, protection, 0x84000000u, 0xf0000000u, &high);
-	}
-#endif
-	if (result)
-		return result;
-	result = mmap(address, length, protection, MAP_PRIVATE | MAP_ANONYMOUS | (address ? MAP_FIXED_NOREPLACE : 0), -1, 0);
-	if (result == MAP_FAILED)
-		return NULL;
-#if defined(__aarch64__)
-	if ((uintptr_t)result > UINT32_MAX || length - 1 > UINT32_MAX - (uintptr_t)result || (address && result != address))
-#else
-	if (address && result != address)
-#endif
-	{
-		/* The game's last byte must fit too. A kernel without MAP_FIXED_NOREPLACE put it elsewhere */
-		munmap(result, length);
-		errno = ENOMEM;
-		return NULL;
-	}
-	return result;
-}
-
-static int port_pages_free(void *address, size_t length)
-{
-	return munmap(address, length);
-}
-
-static void *port_reserve(void *address, size_t length, int flags)
-{
-	return mmap(address, length, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | flags, -1, 0);
-}
-
-static int port_pages_reserve(void *address, size_t length)
-{
-	void *result = port_reserve(address, length, MAP_FIXED_NOREPLACE);
-	if (result == address)
-		return 1;
-	if (result != MAP_FAILED)
-		munmap(result, length); /* a kernel without MAP_FIXED_NOREPLACE put it elsewhere */
-	return 0;
-}
-
-/* the block replaces the reservation in place (MAP_FIXED), so no other
-   mapping can come between */
-static void *port_pages_in_reservation(void *address, size_t length, int protection)
-{
-	void *result = mmap(address, length, protection, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
-	return result == MAP_FAILED ? NULL : result;
-}
-
-static int port_pages_to_reservation(void *address, size_t length)
-{
-	return port_reserve(address, length, MAP_FIXED) == address;
-}
-
-static int port_pages_protect(void *start, size_t length, int protection)
-{
-#ifdef PORT_LOW_IMAGE
-	/* The last 4 KB share a host page with live graphics memory.
-	   They cannot be protected separately on a 16 KB kernel. */
-	const uintptr_t tail = (PORT_PHYSICAL_BASE | PORT_PHYSICAL_END) & ~(uintptr_t)0x3fff;
-	if ((uintptr_t)start == tail && sysconf(_SC_PAGESIZE) == 0x4000 && length <= 0x4000)
-		return 0;
-#endif
-	return mprotect(start, length, protection);
-}
-
-static uint64_t port_free_memory(void)
-{
-	struct sysinfo info;
-	return sysinfo(&info) == 0 ? (uint64_t)info.freeram * info.mem_unit : 0;
-}
-
-static void *port_heap_alloc(size_t size, size_t alignment)
-{
-	void *block = NULL;
-	return posix_memalign(&block, alignment, size) == 0 ? block : NULL;
-}
-
-static void port_heap_free(void *block)
-{
-	free(block);
-}
-
-/* a new mapping starts on a page boundary; protections for the twin
-   block's pages */
-#ifdef PORT_LOW_IMAGE
-/* On a phone's 16 KB pages the two views start 4 KB into a
-   page. Share that page with the game's tail as on Windows. */
-#define PORT_HOST_UNIT 0x4000u
-#else
-#define PORT_HOST_UNIT 0x1000u
-#endif
-#define PORT_HOST_READ_WRITE (PROT_READ | PROT_WRITE)
-#define PORT_HOST_NO_ACCESS PROT_NONE
-
-/* one view of the twin block's file at an address: 0,
-   PORT_HOST_TWIN_TAKEN when something sits in the range, or -1. In a held
-   place it takes the reservation's room in one step, so nothing can come
-   between */
-static int port_twin_view(int fd, uintptr_t address, size_t size, int held)
-{
-	void *wanted = (void *)address;
-	void *result = mmap(wanted, size, PROT_READ | PROT_WRITE, MAP_SHARED | (held ? MAP_FIXED : MAP_FIXED_NOREPLACE), fd, 0);
-	if (result == MAP_FAILED)
-		return errno == EEXIST ? PORT_HOST_TWIN_TAKEN : -1;
-	if (result != wanted)
-	{
-		/* a kernel without MAP_FIXED_NOREPLACE took it as a hint: the
-		   address is in use */
-		munmap(result, size);
-		return PORT_HOST_TWIN_TAKEN;
-	}
-	return 0;
-}
-
-/* a view taken away; in a held place the reservation replaces it in one
-   step (port_twin_place_close) */
-static int port_twin_unmap_view(uintptr_t address, size_t size, int held)
-{
-	return held ? 0 : munmap((void *)address, size);
-}
-
-/* the twin block: an in-memory file mapped at each address; 0,
-   PORT_HOST_TWIN_TAKEN or -1 */
-static int port_twin_map_views(uintptr_t first, uintptr_t second, size_t size, int first_held, int second_held)
-{
-	int fd = memfd_create("halo2-port-twin", MFD_CLOEXEC), result;
-	if (fd < 0)
-		return -1;
-	if (ftruncate(fd, (off_t)size) != 0)
-		result = -1;
-	else
-	{
-		result = port_twin_view(fd, first, size, first_held);
-		if (result == 0 && second)
-		{
-			result = port_twin_view(fd, second, size, second_held);
-			if (result != 0)
-				port_twin_unmap_view(first, size, first_held);
-		}
-	}
-	close(fd); /* the views keep the memory */
-	return result;
-}
-
-#endif
 
 /* ---- virtual memory ---- */
 
@@ -506,8 +176,6 @@ BOOL WINAPI port_VirtualFree(LPVOID address, SIZE_T size, DWORD free_type)
 	}
 	return port_region_remove(address, 1) != 0;
 }
-
-/* ---- physical memory ---- */
 
 /* ---- the fixed places (host_memory.h) ----
 
@@ -685,34 +353,33 @@ __attribute__((constructor(101))) static void port_physical_reserve(void)
 	port_places_hold(0);
 	port_places_start();
 }
-#else
-/* the Linux C library passes a start-up function the program's arguments */
-__attribute__((constructor(101))) static void port_linux_start(int argc, char **argv, char **envp)
+#elif defined(PORT_APP)
+/* an app is a part of a program that is there already: it cannot start again
+   for a place that is taken, and has no terminal and no log of its own */
+__attribute__((constructor(101))) static void port_app_start(void)
 {
-#ifdef PORT_APP
-	/* No second exec, terminal setup or process-wide log in a host. */
+	int i = 0;
 	if (port_settings_load)
 		port_settings_load();
 	if (port_settings_say)
 		port_settings_say();
 	if (port_places_hold(0))
 	{
-		for (int i = 0; i < PORT_PLACES; i++)
-		{
-			struct port_host_place *place = &port_places[i];
-			if (!place->held)
-			{
-				char holder[PORT_PLACE_HOLDER], line[PORT_PLACE_LINE];
-				port_host_place_holder(place->start, place->length, holder, sizeof(holder));
-				snprintf(line, sizeof(line), "fixed place %p+%zx for %s (%s)",
-					place->start, place->length, place->what, holder);
-				port_app_no_room(line);
-				break;
-			}
-		}
+		char holder[PORT_PLACE_HOLDER], line[PORT_PLACE_LINE];
+		while (port_places[i].held)
+			i++;
+		port_host_place_holder(port_places[i].start, port_places[i].length, holder, sizeof(holder));
+		snprintf(line, sizeof(line), "fixed place %p+%zx for %s (%s)", port_places[i].start, port_places[i].length,
+			port_places[i].what, holder);
+		port_app_no_room(line);
 		port_places_end();
 	}
+	port_places_start();
+}
 #else
+/* the Linux C library passes a start-up function the program's arguments */
+__attribute__((constructor(101))) static void port_linux_start(int argc, char **argv, char **envp)
+{
 	if (port_start_beside)
 		port_start_beside(argc, argv, envp); /* a double click on the program: play.sh takes over */
 	if (port_settings_load)
@@ -722,7 +389,6 @@ __attribute__((constructor(101))) static void port_linux_start(int argc, char **
 	if (port_settings_say)
 		port_settings_say();
 	port_linux_places(argv, port_again_holder);
-#endif
 	port_places_start();
 }
 #endif
@@ -743,6 +409,17 @@ static uintptr_t port_tail_split(uintptr_t address, uintptr_t end)
 	return address < port_tail ? port_tail : address;
 }
 
+/* where the pages of a block in the reservation begin: with 16 KB pages the
+   game's memory begins inside one, whose first bytes the place holds too */
+static uintptr_t port_reservation_page(uintptr_t address)
+{
+#ifdef PORT_LOW_IMAGE
+	if (address == port_reserved_start)
+		return (uintptr_t)port_places[PORT_PLACE_GAME].start;
+#endif
+	return address;
+}
+
 /* pages of the reservation given to the game, in place, in each part:
    below the tail's boundary committed in the reservation; above it
    committed in the tail's own reservation, or, when the twin block holds
@@ -752,11 +429,7 @@ static int port_reservation_commit(uintptr_t address, size_t length, int protect
 {
 	uintptr_t end = address + length, split = port_tail_split(address, end);
 	int result = 1;
-#ifdef PORT_LOW_IMAGE
-	/* The first page starts in the padding held for the game. */
-	if (address == port_reserved_start)
-		address = (uintptr_t)port_places[PORT_PLACE_GAME].start;
-#endif
+	address = port_reservation_page(address);
 	if (split > address)
 		result = port_pages_in_reservation((void *)address, split - address, protection) == (void *)address;
 	if (result && split < end)
@@ -783,11 +456,7 @@ static int port_reservation_decommit(uintptr_t address, size_t length)
 {
 	uintptr_t end = address + length, split = port_tail_split(address, end);
 	int result = 1;
-#ifdef PORT_LOW_IMAGE
-	/* The first page starts in the padding held for the game. */
-	if (address == port_reserved_start)
-		address = (uintptr_t)port_places[PORT_PLACE_GAME].start;
-#endif
+	address = port_reservation_page(address);
 	if (split > address)
 		result = port_pages_to_reservation((void *)address, split - address);
 	if (split < end)
@@ -840,6 +509,8 @@ static __attribute__((noreturn)) void port_physical_refused(uintptr_t start, siz
 	port_place_say(line);
 	port_places_end();
 }
+
+/* ---- physical memory ---- */
 
 /* A competing physical allocation must see the whole transition,
    including a return to the reservation. */
@@ -1004,14 +675,58 @@ static void port_twin_say_taken(uintptr_t from, uintptr_t to)
 	port_place_say(line);
 }
 
+/* what lies between an address and the unit it is in, which a view of the
+   block has in front; and the whole length of such a view */
+static uintptr_t port_twin_lead(uintptr_t address)
+{
+	return address & (PORT_HOST_UNIT - 1);
+}
+
+static size_t port_twin_size(uintptr_t lead, size_t length)
+{
+	return (size_t)((lead + length + 0xfffu) & ~(uintptr_t)0xfffu);
+}
+
+/* whether the game has memory in the part of the reservation that lies in
+   the first view's place */
+static int port_tail_allocated(void)
+{
+	return port_region_overlaps(port_tail, port_reserved_start + port_reserved_length - port_tail);
+}
+
+/* whether a view of the block stands in a range already */
+static int port_twin_stands_in(uintptr_t from, uintptr_t to)
+{
+	int i;
+	for (i = PORT_PLACE_FIRST_VIEW; i < PORT_PLACES; i++)
+		if (port_place_in_use[i] && from < (uintptr_t)port_places[i].start + port_places[i].length &&
+			(uintptr_t)port_places[i].start < to)
+			return 1;
+	return 0;
+}
+
+/* the block is there: its places are in use, and the game's part of it waits
+   without access for XPhysicalAlloc, as the reservation did */
+static void port_twin_placed(int first_place, int second_place)
+{
+	if (first_place >= 0)
+		port_place_in_use[first_place] = 1;
+	if (second_place >= 0)
+		port_place_in_use[second_place] = 1;
+	if (first_place == PORT_PLACE_FIRST_VIEW && port_tail)
+	{
+		port_tail_in_twin = 1;
+		port_pages_protect((void *)port_tail, port_reserved_start + port_reserved_length - port_tail, PORT_HOST_NO_ACCESS);
+	}
+}
+
 int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length)
 {
-	uintptr_t a = (uintptr_t)first, b = (uintptr_t)second;
-	uintptr_t lead = a & (PORT_HOST_UNIT - 1); /* below the first address, in its unit */
-	size_t size = (size_t)((lead + length + 0xfffu) & ~(uintptr_t)0xfffu);
-	int result, first_place, second_place, ours = 0, i;
+	const uintptr_t a = (uintptr_t)first, b = (uintptr_t)second, lead = port_twin_lead(a);
+	const size_t size = port_twin_size(lead, length);
+	int result, first_place, second_place, ours;
 	if (!first || length == 0 || (a & 0xfffu) || (b & 0xfffu) || size < length ||
-		(second && ((b & (PORT_HOST_UNIT - 1)) != lead || (a < b + length && b < a + length))))
+		(second && (port_twin_lead(b) != lead || (a < b + length && b < a + length))))
 	{
 		errno = EINVAL;
 		return -1;
@@ -1019,12 +734,9 @@ int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length)
 	pthread_mutex_lock(&port_twin_lock);
 	first_place = port_twin_place(a - lead, size);
 	second_place = second ? port_twin_place(b - lead, size) : -1;
-	for (i = PORT_PLACE_FIRST_VIEW; second && i < PORT_PLACES; i++)
-		ours |= port_place_in_use[i] && b - lead < (uintptr_t)port_places[i].start + port_places[i].length &&
-			(uintptr_t)port_places[i].start < b + length;
+	ours = second && port_twin_stands_in(b - lead, b + length);
 	if (first_place == PORT_PLACE_FIRST_VIEW && port_tail &&
-		(a < port_reserved_start + port_reserved_length ||
-		port_region_overlaps(port_tail, port_reserved_start + port_reserved_length - port_tail)))
+		(a < port_reserved_start + port_reserved_length || port_tail_allocated()))
 	{
 		/* the game's memory is in use there and cannot move, or the view
 		   itself would begin inside it */
@@ -1043,19 +755,9 @@ int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length)
 	}
 	else
 	{
-		if (first_place >= 0)
-			port_place_in_use[first_place] = 1;
-		if (second_place >= 0)
-			port_place_in_use[second_place] = 1;
+		port_twin_placed(first_place, second_place);
 		if (second)
 			__atomic_store_n(&port_twin_lacking, 0, __ATOMIC_RELEASE);
-		if (first_place == PORT_PLACE_FIRST_VIEW && port_tail)
-		{
-			/* the game's part of the block waits without access for its
-			   XPhysicalAlloc, as the reservation did */
-			port_tail_in_twin = 1;
-			port_pages_protect((void *)port_tail, port_reserved_start + port_reserved_length - port_tail, PORT_HOST_NO_ACCESS);
-		}
 	}
 	pthread_mutex_unlock(&port_twin_lock);
 	/* a place the block itself has already is no fault */
@@ -1077,11 +779,10 @@ static int port_twin_place_of_view(uintptr_t base)
 
 int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length)
 {
-	uintptr_t a = (uintptr_t)first, b = (uintptr_t)second;
-	uintptr_t lead = a & (PORT_HOST_UNIT - 1);
-	size_t size = (size_t)((lead + length + 0xfffu) & ~(uintptr_t)0xfffu);
+	const uintptr_t a = (uintptr_t)first, b = (uintptr_t)second, lead = port_twin_lead(a);
+	const size_t size = port_twin_size(lead, length);
 	int result, first_place, second_place;
-	if (!first || length == 0 || (second && (b & (PORT_HOST_UNIT - 1)) != lead))
+	if (!first || length == 0 || (second && port_twin_lead(b) != lead))
 	{
 		errno = EINVAL;
 		return -1;
@@ -1089,8 +790,7 @@ int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length
 	pthread_mutex_lock(&port_twin_lock);
 	first_place = port_twin_place_of_view(a - lead);
 	second_place = second ? port_twin_place_of_view(b - lead) : -1;
-	if (first_place == PORT_PLACE_FIRST_VIEW && port_tail_in_twin &&
-		port_region_overlaps(port_tail, port_reserved_start + port_reserved_length - port_tail))
+	if (first_place == PORT_PLACE_FIRST_VIEW && port_tail_in_twin && port_tail_allocated())
 	{
 		pthread_mutex_unlock(&port_twin_lock);
 		errno = EBUSY;

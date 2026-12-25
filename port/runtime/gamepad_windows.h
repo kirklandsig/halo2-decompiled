@@ -70,6 +70,9 @@ int port_joypad_mapped(unsigned long model);
    (gamepad_reports.c) is not to be read so: a line in HALO2_PORT_GAMEPAD_MAP
    or its file says how it is read, or another program keeps it for itself */
 int port_joypad_chosen(unsigned long model);
+/* whether the map of a model is one for pads of its form: the port does not
+   know the model */
+int port_joypad_guessed(unsigned long model);
 /* the joystick calls' pad ID, when there is one of the COUNT MODELS with a
    map: 1, *PAD filled and its state in *STATE. LIBRARY: where the calls are
    looked for first, for a test's stand-in; NULL: only in the system */

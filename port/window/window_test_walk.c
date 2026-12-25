@@ -869,7 +869,7 @@ static void later(void)
 		pthread_mutex_lock(&pad_lock);
 		pad_read = 1;
 		pthread_mutex_unlock(&pad_lock);
-		if (port_system_threaded != 1)
+		if (!port_system_threaded)
 			continue;
 		my_post(THE_WINDOW, PORT_SYSTEM_TIMER, 1, 0);
 		pthread_mutex_lock(&queue.lock);

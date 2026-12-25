@@ -1,4 +1,4 @@
-/* Apple's pages for the ARM64 vertex programs. Included by graphics_program.c. */
+/* Apple's pages for the ARM64 vertex programs. Included by graphics_program_code.c. */
 #include <libkern/OSCacheControl.h>
 #include <sys/mman.h>
 #include <unistd.h>

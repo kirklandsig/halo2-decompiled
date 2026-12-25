@@ -229,6 +229,74 @@ static int run_with_forms(const char *, void *library)
 	return test_done();
 }
 
+/* pads whose triggers are buttons, at the first number of the joystick calls.
+   What the game has for each of a pad's buttons is a letter, in their order:
+   A, B, X, Y; W and K the white and the black one; L and R the triggers; < and
+   > back and start; ( and ) the left and the right stick pressed; - nothing */
+#define TWO_STICKS (FAKE_HAS_Z | FAKE_HAS_R | FAKE_HAS_DIRECTION)
+
+static bool two_sticks_play(const char *buttons, const int sticks[4])
+{
+	static const struct { char letter; unsigned short digital; int analog; } meanings[] = {{'A', 0, 0}, {'B', 0, 1}, {'X', 0, 2}, {'Y', 0, 3},
+		{'K', 0, 4}, {'W', 0, 5}, {'L', 0, 6}, {'R', 0, 7}, {'<', 0x20, -1}, {'>', 0x10, -1}, {'(', 0x40, -1}, {')', 0x80, -1}, {'-', 0, -1}};
+	joypad_button wanted[16];
+	int count = 0;
+	for (; buttons[count]; count++)
+		for (const auto &meaning : meanings)
+			if (meaning.letter == buttons[count])
+				wanted[count] = {count, meaning.digital, meaning.analog};
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	const bool right = pad != NULL && joypad_buttons(pad, 0, wanted, count) && joypad_sticks(pad, 0, sticks);
+	if (pad)
+		XInputClose(pad);
+	return right;
+}
+
+/* "joypads-sticks": one pad of each order that the port knows by the model,
+   then one that nobody knows with a PlayStation 3 pad's form, a flight stick
+   with as many buttons and axes, and a pad whose buttons are too few to tell */
+static int run_with_two_sticks(const char *, void *library)
+{
+	static const int straight[] = {0, 1, 2, 3}, turned[] = {0, 1, 3, 2};
+	static const struct { unsigned short maker, model; const char *buttons; const int *sticks; const char *what; } known[] = {
+		{0x046d, 0xc216, "XABYWKLR<>()", straight, "a pad of Logitech's plays"},
+		{0x20d6, 0xa711, "XABYWKLR<>()--", straight, "a pad with a cable for the Switch plays"},
+		{0x2563, 0x0575, "YBAXWKLR<>()-", straight, "one whose buttons are counted from the uppermost plays"},
+		{0x146b, 0x0c01, "ABXYWKLR<>()-", straight, "one whose buttons are counted from A plays"},
+		{0x0810, 0x0001, "YBAXLRWK<>()", turned, "a PlayStation 2 pad's adapter plays"},
+		{0x0925, 0x8866, "YBAXLRWK><()", straight, "another maker's adapter plays"},
+		{0x2dc8, 0x6002, "BA-YX-WKLR<>-()", straight, "one with gaps in its numbers plays"}};
+	if (!joypads_there(library))
+		return 1;
+	*g_listed = FAKE_LIST_TWO_STICKS;
+	XInitDevices(3, g_device_types);
+	for (const auto &pad : known)
+	{
+		joypad_in(0, pad.maker, pad.model, TWO_STICKS);
+		const bool in = changes_are(1, 0), plays = in && two_sticks_play(pad.buttons, pad.sticks);
+		g_joypads[0].plugged_in = 0;
+		TEST_CHECK("XInputGetState", pad.what, plays && changes_are(0, 1));
+	}
+	/* with its right stick held as it comes nothing tells it from a flight stick */
+	joypad_in(0, 0x1234, 0x0006, TWO_STICKS);
+	g_joypads[0].count = 14;
+	g_joypads[0].axis[3] = 65535;
+	const bool waits = nothing_changes(2500);
+	g_joypads[0].axis[3] = 32768;
+	TEST_CHECK("XGetDeviceChanges", "one that nobody knows is in a port once its sticks are let go", waits && changes_are(1, 0));
+	TEST_CHECK("XInputGetState", "and plays as a PlayStation 3 pad", two_sticks_play("XABYWKLR<>()--", straight));
+	g_joypads[0].plugged_in = 0;
+	const bool gone = changes_are(0, 1);
+	joypad_in(0, 0x1234, 0x0007, TWO_STICKS);
+	g_joypads[0].count = 13;
+	g_joypads[0].axis[2] = 0; /* its throttle */
+	joypad_in(1, 0x1234, 0x0008, TWO_STICKS);
+	g_joypads[1].count = 12;
+	TEST_CHECK("XGetDeviceChanges", "a flight stick and a pad with too few buttons to tell are in none", gone && nothing_changes(2500));
+	port_gamepad_stop_rumble();
+	return test_done();
+}
+
 /* a press on both, the second a little later, as a program that shows a pad
    twice hands it on */
 static void press_twins(unsigned short button, unsigned long joypad_button)

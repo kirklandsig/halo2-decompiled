@@ -2,7 +2,6 @@
 
 import argparse
 import concurrent.futures
-import importlib.util
 import os
 import re
 import shutil
@@ -14,7 +13,9 @@ from pathlib import Path
 
 import test_settings
 
-from .case import ROOT, failed, passed, rel, source, verdict
+from linker.common import load_file
+
+from .case import ROOT, fresh, passed, rel, source, verdict
 
 
 DATA_HOST = source("data_host_test.c")
@@ -103,78 +104,85 @@ def demo_refusals(demo, path, ddir, env):
     return wrong
 
 
-def check_player_command(link, out):
-    """port/window/demo.py, the player's one command: it asks the link for the optimised build, and for the plain one with
-    --unoptimised, an option given after -- being the last; and it, the start file it writes for a Windows PC, link.py and the
-    program have the same words for a line on the game's data; and the start file shows the program's lines in the letters
-    they are written in."""
-    path = ROOT / "port" / "window" / "demo.py"
-    ddir = out / "player"
-    shutil.rmtree(ddir, ignore_errors=True)
-    (ddir / "data" / "maps").mkdir(parents=True)
-    env = test_settings.fresh()
-    wrong = []
-    here = ["--data", str(ddir / "data"), "--driver", "dummy", "--graphics", "software"]
-    asked = [(kind, words, levels) for kind in (here, ["--windows-folder", str(ddir / "folder")])
-             for words, levels in (([], ("2", "3")), (["--unoptimised"], (None, None)),
-                                   (["--", "--game-opt", "1"], ("1", "3")),
+DEMO = "port/window/demo.py"          # the player's one command
+
+
+def levels_asked(line):
+    """The last --game-opt and --port-opt of a command line, each None where it has none."""
+    found = [re.findall(r" %s[ =](\S+)" % option, line) for option in ("--game-opt", "--port-opt")]
+    return tuple(levels[-1] if levels else None for levels in found)
+
+
+def check_player_levels(out):
+    """The player's one command, and the folder it makes for a Windows PC, ask the link for the optimised build, and for the
+    plain one with --unoptimised; an option given after -- counts."""
+    folder, faults = fresh(out / "player-levels"), []
+    (folder / "data" / "maps").mkdir(parents=True)
+    kinds = (["--data", str(folder / "data"), "--driver", "dummy", "--graphics", "software"], ["--windows-folder", str(folder / "made")])
+    asked = [(kind, words, levels) for kind in kinds
+             for words, levels in (([], ("2", "3")), (["--unoptimised"], (None, None)), (["--", "--game-opt", "1"], ("1", "3")),
                                    (["--unoptimised", "--", "--port-opt=2"], (None, "2")))]
 
     def dry_run(case):
-        return subprocess.run([sys.executable, "-B", str(path), "--dry-run"] + case[0] + case[1], capture_output=True,
-                              text=True, env=env, cwd=str(ROOT), timeout=120)
+        return subprocess.run([sys.executable, "-B", DEMO, "--dry-run"] + case[0] + case[1], capture_output=True, text=True,
+                              env=test_settings.fresh(), cwd=str(ROOT), timeout=120)
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         answers = list(pool.map(dry_run, asked))
     for (kind, words, levels), q in zip(asked, answers):
         line = next((x for x in q.stdout.splitlines() if x.startswith("  command: ")), "")
-        got = []
-        for option in ("--game-opt", "--port-opt"):
-            found = re.findall(r" %s[ =](\S+)" % option, line)
-            got.append(found[-1] if found else None)
-        if q.returncode != 0 or not line or tuple(got) != levels or ("--windows " in line) != (kind is not here):
-            wrong.append("%s: exit %s, levels %s, not %s (%s)" % (" ".join(kind[:1] + words), q.returncode, got,
-                                                                 list(levels), q.stderr[-200:]))
-    if (ddir / "folder").exists():
-        wrong.append("the dry run made the folder")
-    spec = importlib.util.spec_from_file_location("port_link_test_demo", path)
-    demo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(demo)
+        if q.returncode or not line or levels_asked(line) != levels or ("--windows " in line) != (kind is kinds[1]):
+            faults.append("%s: exit %s, levels %s, not %s (%s)" % (" ".join(kind[:1] + words), q.returncode, levels_asked(line),
+                                                                  levels, q.stderr[-200:]))
+    if (folder / "made").exists():
+        faults.append("the dry run made the folder")
+    shutil.rmtree(folder)
+    return verdict("player levels", faults, "%s and its folder for a Windows PC ask for the optimised build, --unoptimised for the "
+                   "plain one, an option after -- counts" % DEMO)
+
+
+def start_file_faults(demo, start):
+    """What is wrong with the start file of a Windows PC's folder. The program's lines are UTF-8, a folder's name among them with
+    any letters: the console reads them so wherever one is shown, and has its own page again after them. And what is wrong with
+    the data is said before the game starts."""
+    lines, faults = start.replace("\r\n", "\n").split("\n"), []
+
+    def where(true):
+        return [i for i, line in enumerate(lines) if true(line)]
+    shown = where(lambda line: ("find.exe" in line and "> nul" not in line) or " type " in line)
+    page, on = where(lambda line: line == PLAY_PAGE), where(lambda line: line == "chcp 65001 > nul")
+    off = where(lambda line: line == "if defined PAGE chcp %PAGE% > nul")
+    if not shown or not on or len(on) != len(off) or len(page) != 1 or page[0] > on[0] or \
+            any(not any(a < i < b for a, b in zip(on, off)) for i in shown) or off[-1] != lines.index(":done") + 1:
+        faults.append("the start file does not have the console read the program's lines as UTF-8 and take its own page again "
+                      "after them")
+    runs = where(lambda line: line.startswith('"%HERE%\\' + demo.WINDOWS_PROGRAM))
+    look, looked = (where(lambda line: line == words) for words in ('set "HALO2_PORT_DATA_CHECK=1"', 'set "HALO2_PORT_DATA_CHECK="'))
+    says = where(lambda line: line.startswith("echo The game starts;"))
+    if [len(found) for found in (look, looked, says, runs)] != [1, 1, 1, 2] or \
+            not look[0] < runs[0] < looked[0] < shown[0] < says[0] < runs[1]:
+        faults.append("the start file does not say what is wrong with the data before it starts the game")
+    return faults
+
+
+def check_player_command(link, out):
+    """The player's one command, the start file it writes for a Windows PC, link.py and the program have the same words for a
+    line on the game's data; the start file shows such lines as they are written, before the game; and the command refuses a
+    folder that is no copy of the data."""
+    folder, demo = fresh(out / "player"), load_file(ROOT / DEMO, "port_link_test_demo")
+    (folder / "data" / "maps").mkdir(parents=True)
     start, guide = demo.windows_texts({})
-    words = link.DATA_LINE_START.decode("ascii")
+    words, faults = link.DATA_LINE_START.decode("ascii"), []
     source = (ROOT / "port" / "link" / "data_folder.c").read_text()
     if demo.DATA_LINE != words or '#define PREFIX "%s"\n' % words not in source or \
-            start.count('find.exe" "%s" < "%%HERE%%\\log.txt"' % words.strip()) != 4 or "@" in \
-            start.replace("@echo off", "") or "@" in guide:
-        wrong.append("the words of a line on the game's data differ")
-    # the program's lines are UTF-8, a folder's name among them with any letters: the console reads them so wherever one is
-    # shown, and has its own page again after them
-    lines = start.replace("\r\n", "\n").split("\n")
-    shown = [i for i, line in enumerate(lines) if ("find.exe" in line and "> nul" not in line) or " type " in line]
-    page = lines.index(PLAY_PAGE) if lines.count(PLAY_PAGE) == 1 else len(lines)
-    on = [i for i, line in enumerate(lines) if line == "chcp 65001 > nul"]
-    off = [i for i, line in enumerate(lines) if line == "if defined PAGE chcp %PAGE% > nul"]
-    if not shown or not on or len(on) != len(off) or page > on[0] or \
-            any(not any(a < i < b for a, b in zip(on, off)) for i in shown) or off[-1] != lines.index(":done") + 1:
-        wrong.append("the start file does not have the console read the program's lines as UTF-8 and take its own page "
-                     "again after them")
-    # what is wrong with the data is said before the game starts
-    image = [i for i, line in enumerate(lines) if line.startswith('"%HERE%\\' + demo.WINDOWS_PROGRAM)]
-    order = [lines.index(line) if lines.count(line) == 1 else -1
-             for line in ('set "HALO2_PORT_DATA_CHECK=1"', 'set "HALO2_PORT_DATA_CHECK="')]
-    starts = [i for i, line in enumerate(lines) if line.startswith("echo The game starts;")]
-    if len(image) != 2 or len(starts) != 1 or not order[0] < image[0] < order[1] < shown[0] < starts[0] < image[1] or \
-            order[0] < 0:
-        wrong.append("the start file does not say what is wrong with the data before it starts the game")
-    wrong += demo_refusals(demo, path, ddir, env)
-    shutil.rmtree(ddir, ignore_errors=True)
-    if wrong:
-        return failed("player: %s" % "; ".join(wrong))
-    return passed("player: port/window/demo.py's command and its folder for a Windows PC ask for the optimised build, "
-                  "--unoptimised for the plain one, an option after -- counts; the four places that name a line on the game's "
-                  "data agree; the start file has the console read the program's lines as UTF-8, then its own page again, and "
-                  "says what is wrong with the data before the game starts; demo.py refuses a folder that is none, a file, "
-                  "shut, the maps folder itself or without one, each with its reason, and takes MAPS")
-
+            start.count('find.exe" "%s" < "%%HERE%%\\log.txt"' % words.strip()) != 4 or \
+            "@" in start.replace("@echo off", "") or "@" in guide:
+        faults.append("the words of a line on the game's data differ")
+    faults += start_file_faults(demo, start) + demo_refusals(demo, ROOT / DEMO, folder, test_settings.fresh())
+    shutil.rmtree(folder, ignore_errors=True)
+    return verdict("player", faults, "the four places that name a line on the game's data agree; the start file has the console "
+                   "read the program's lines as UTF-8, then its own page again, and says what is wrong with the data before the "
+                   "game starts; demo.py refuses a folder that is none, a file, shut, the maps folder itself or without one, each "
+                   "with its reason, and takes MAPS")
 
 DATA_BUILD = b"02.09.27.09809"       # the build of the game these sources are (g_game_state_build_version)
 
@@ -507,52 +515,57 @@ def data_player(link, base, cases, env, ddir):
     return wrong + ([] if several > 1 else ["only %d of the folders had several lines" % several])
 
 
-def check_data(link, out, compiler):
-    """port/link/data_folder.c's lines at the start, on folders made up here."""
-    source = ROOT / "port" / "link" / "data_folder.c"
-    ddir = out / "data"
-    data_remove(ddir)
-    ddir.mkdir(parents=True)
-    host, image = ddir / "data-host.c", ddir / "data.elf"
-    host.write_text(DATA_HOST)
-    base = link.folder_c_command("port/link") or (
-        (["gcc", "-m32"] if compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + link.PORT_C_FLAGS)
-    q = link.run([f for f in base if f != "-c"] + ["-I.", "-Wl,--wrap=clock_gettime", "-o", rel(image),
-                                                  rel(source), rel(host)])
-    if q.returncode != 0:
-        return failed("data: the program does not build: %s" % q.stderr[-500:])
-    env = test_settings.fresh()
-    env["PORT_TEST_ROOT"] = str(ddir / "root")
-    wrong = data_names_agree(source)
+class DataProgram:
+    """port/link/data_folder.c in a small program (DATA_HOST), whose folders are made up in this one; cases, [(a folder's name,
+    the setting that names it, the lines it must get)]."""
 
-    def start(setting, wanted, **more):
-        e = dict(env, **more)
-        if setting is not None:
-            e["HALO2_PORT_DRIVE_D"] = str(setting)
-        r = subprocess.run([str(image)], capture_output=True, env=e, timeout=30, stdin=subprocess.DEVNULL)
+    def __init__(self, link, folder, compiler):
+        self.link, self.folder, self.image = link, folder, folder / "data.elf"
+        data_remove(folder)
+        folder.mkdir(parents=True)
+        (folder / "data-host.c").write_text(DATA_HOST)
+        self.command = link.folder_c_command("port/link") or (
+            (["gcc", "-m32"] if compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + link.PORT_C_FLAGS)
+        q = link.run([f for f in self.command if f != "-c"] + ["-I.", "-Wl,--wrap=clock_gettime", "-o", rel(self.image),
+                                                              "port/link/data_folder.c", rel(folder / "data-host.c")])
+        if q.returncode:
+            raise SystemExit("data: the program does not build: %s" % q.stderr[-500:])
+        self.settings = dict(test_settings.fresh(), PORT_TEST_ROOT=str(folder / "root"))
+        self.cases = DataCases(folder).cases
+        self.named = dict((name, setting) for name, setting, _ in self.cases)
+        self.wanted = dict((name, wanted) for name, _, wanted in self.cases)
+
+    def started(self, setting, wanted, **more):
+        """What is wrong with a start on the folder that the setting names, or None."""
+        env = dict(self.settings, **more, **({} if setting is None else {"HALO2_PORT_DRIVE_D": str(setting)}))
+        ran = subprocess.run([str(self.image)], capture_output=True, env=env, timeout=30, stdin=subprocess.DEVNULL)
+        status, words = ran.returncode, ran.stdout
         if "HALO2_PORT_DATA_CHECK" in more:
             # the look alone: main does not run, and the status says whether there was a line
-            if r.stdout or r.returncode != bool(wanted):
-                return "with HALO2_PORT_DATA_CHECK: exit %s, %r" % (r.returncode, r.stdout)
-            r.returncode, r.stdout = 0, b"main ran\n"
-        return data_line_faults(link, wanted, r.returncode, r.stdout, r.stderr)
-    cases = DataCases(ddir).cases
-    folders = dict((name, setting) for name, setting, wanted in cases)
-    for name, setting, wanted in cases:
-        faults = start(setting, wanted) or start(setting, wanted, HALO2_PORT_DATA_CHECK="1")
-        if faults:
-            wrong.append("%s: %s" % (name, faults))
-    # a folder whose files come slowly: 30 s between two readings of the clock, then 6 (past the 20 s with the last)
-    for seconds, wanted in (("30", ["only 1 of the 4 map files were looked at: they come slowly (30 s so far)"]),
-                            ("6", [])):
-        faults = start(folders["whole"], wanted, PORT_TEST_SLOW=seconds)
-        if faults:
-            wrong.append("%s s for each file: %s" % (seconds, faults))
-    # the game's executable, by the loader's answer; beside a fault of the maps, and with no maps folder
-    stops = "The menus work without it, and the game stops as a level or a match begins."
-    cut = next(wanted for name, setting, wanted in cases if name == "cut")
-    bare = next(wanted for name, setting, wanted in cases if name == "no maps")
-    for why, folder, named, wanted in (
+            if words or status != bool(wanted):
+                return "with HALO2_PORT_DATA_CHECK: exit %s, %r" % (status, words)
+            status, words = 0, b"main ran\n"
+        return data_line_faults(self.link, wanted, status, words, ran.stderr)
+
+    def faults(self, what, setting, wanted, **more):
+        """[what, with the faults] of a start and of the look alone, or []."""
+        found = self.started(setting, wanted, **more) or self.started(setting, wanted, HALO2_PORT_DATA_CHECK="1", **more)
+        return ["%s: %s" % (what, found)] if found else []
+
+
+def slow_folder_faults(program):
+    """A folder whose files come slowly: 30 s between two readings of the clock, then 6 (past the 20 s with the last)."""
+    faults = []
+    for seconds, wanted in (("30", ["only 1 of the 4 map files were looked at: they come slowly (30 s so far)"]), ("6", [])):
+        found = program.started(program.named["whole"], wanted, PORT_TEST_SLOW=seconds)
+        faults += ["%s s for each file: %s" % (seconds, found)] if found else []
+    return faults
+
+
+def executable_faults(program):
+    """The game's executable, by the loader's answer; beside a fault of the maps, and with no maps folder."""
+    stops, faults = "The menus work without it, and the game stops as a level or a match begins.", []
+    for answer, folder, named, wanted in (
             ("1", "whole", None, ["default.xbe, is not beside the maps folder. " + stops]),
             ("1", "whole", "/no such/game.xbe", ["there is no file [/no such/game.xbe], which HALO2_PORT_XBE names"]),
             ("1", "whole", "", ["there is no file [], which HALO2_PORT_XBE names"]),
@@ -560,32 +573,33 @@ def check_data(link, out, compiler):
             ("2", "whole", "/shut.xbe", ["the game's executable, /shut.xbe, cannot be opened. "]),
             ("3", "whole", None, ["the game's executable, default.xbe, is not one this program can read"]),
             ("3", "whole", "/other.xbe", ["the game's executable, /other.xbe, is not one this program can read"]),
-            ("1", "cut", None, cut + ["is not beside the maps folder"]),
-            ("1", "no maps", None, bare)):
-        more = dict(PORT_TEST_VALUES=why, **({} if named is None else {"HALO2_PORT_XBE": named}))
-        faults = start(folders[folder], wanted, **more) or \
-            start(folders[folder], wanted, HALO2_PORT_DATA_CHECK="1", **more)
-        if faults:
-            wrong.append("the executable, answer %s, %s, named %s: %s" % (why, folder, named, faults))
-    if (ddir / "nowhere").exists():
-        wrong.append("the folder that is not there was made")
-    taken = link.port_link_files()
-    if "port/link/data_folder.c" not in taken:
-        wrong.append("the link does not take the file")
-    wrong += data_lines_at_once(link, image, folders["cut"], env, ddir)
-    wrong += data_player(link, base, cases, env, ddir)
-    data_remove(ddir)
-    if wrong:
-        return failed("data: %d: %s" % (len(wrong), "; ".join(wrong)))
-    return passed("data: %d folders, each with its lines and main run, and with HALO2_PORT_DATA_CHECK the lines and no "
-          "main: nothing said of 4 whole ones; the folder not given, not there (and not made), a file, shut, the maps "
-          "folder itself, a mark or a space at its name's end; no map, no menus, no level; maps of another build, cut "
-          "short, with an empty end, of a length no map has, of another kind, 41 at once (8 named, the menus' map "
-          "first); the fonts missing, empty, a file, one lacking or not whole; a name of over 1 KB whole; files that "
-          "come slowly; the game's executable not there, not to be opened, not the right one, beside the maps folder or "
-          "named by its setting; the build, the sizes and the versions as the game's source has them; the first line for a "
-          "message window and the others for the log, where the runtime has the calls for that; printed while the run goes, "
-          "from the Linux run's pipe and a Windows run's file" % len(cases))
+            ("1", "cut", None, program.wanted["cut"] + ["is not beside the maps folder"]),
+            ("1", "no maps", None, program.wanted["no maps"])):
+        more = dict(PORT_TEST_VALUES=answer, **({} if named is None else {"HALO2_PORT_XBE": named}))
+        faults += program.faults("the executable, answer %s, %s, named %s" % (answer, folder, named), program.named[folder], wanted, **more)
+    return faults
+
+
+def check_data(link, out, compiler):
+    """port/link/data_folder.c's lines at the start, on folders made up here."""
+    folder = out / "data"
+    program = DataProgram(link, folder, compiler)
+    faults = data_names_agree(ROOT / "port" / "link" / "data_folder.c")
+    for name, setting, wanted in program.cases:
+        faults += program.faults(name, setting, wanted)
+    faults += slow_folder_faults(program) + executable_faults(program)
+    if (folder / "nowhere").exists():
+        faults.append("the folder that is not there was made")
+    if "port/link/data_folder.c" not in link.port_link_files():
+        faults.append("the link does not take the file")
+    faults += data_lines_at_once(link, program.image, program.named["cut"], program.settings, folder)
+    faults += data_player(link, program.command, program.cases, program.settings, folder)
+    data_remove(folder)
+    return verdict("data", faults, "%d folders, each with its lines and main run, and with HALO2_PORT_DATA_CHECK the lines and no "
+                   "main; files that come slowly; the game's executable not there, not to be opened, not the right one, beside "
+                   "the maps folder or named by its setting; the build, the sizes and the versions as the game's source has them; "
+                   "the first line for a message window and the others for the log; printed while the run goes, from the Linux "
+                   "run's pipe and a Windows run's file" % len(program.cases))
 
 
 def windows_path(path):
@@ -697,9 +711,7 @@ class WindowsDataFolders:
 
 def start_file_folder(ddir, program):
     """A folder as a Windows PC has it, with the start file demo.py writes and this program in the game's place; the file."""
-    spec = importlib.util.spec_from_file_location("port_link_test_demo_w", ROOT / "port" / "window" / "demo.py")
-    demo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(demo)
+    demo = load_file(ROOT / DEMO, "port_link_test_demo_w")
     folder = ddir / "play (x86)"
     folder.mkdir()
     shutil.copyfile(program, folder / demo.WINDOWS_PROGRAM)

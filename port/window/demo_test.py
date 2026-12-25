@@ -3,7 +3,6 @@ game runs: its options and refusals, the way into the first level, which card dr
 around a run is in demo_run_test.py, what it reads out of a run's log in demo_log_test.py. test.py runs them all."""
 
 import contextlib
-import importlib.util
 import io
 import os
 import re
@@ -48,7 +47,7 @@ def demo_checks(log):
     fake = OUT / "demo-fake-tree"
     checks += demo_controls(log, demo, lines) + demo_dry_run(log, dry, env, p) + demo_builds(log, dry, env, p)
     checks += demo_options(log, dry, env, lines) + demo_in_tree(log, demo, env, data, lines, fake)
-    checks += demo_level(log, demo, env, data, lines, fake)
+    checks += demo_level(log, demo, env, data)
     checks += demo_end(log, demo, env, data, fake)
     checks += demo_window_opens(log, demo, env, data, fake)
     checks += demo_kept_drives(log, demo, env, data, fake)
@@ -214,7 +213,7 @@ def demo_in_tree(log, demo, env, data, lines, fake):
     (fake / "port" / "graphics").mkdir(parents=True)
     (fake / "port" / "window").mkdir(parents=True)
     shutil.copy(WINDOW / "demo.py", fake / "port" / "window" / "demo.py")
-    (fake / "port" / "graphics" / "graphics_target.c").write_text("void port_target_present(void)\n{\n}\n")
+    (fake / "port" / "graphics" / "graphics_present.c").write_text("void port_target_present(void)\n{\n}\n")
     p = subprocess.run([sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy",
                         "--seconds", "1"], cwd=fake, capture_output=True, text=True, errors="replace", env=env)
     log.append("$ (in %s) demo.py --data ... --driver dummy --seconds 1\n%s%s" % (fake, p.stdout, p.stderr))
@@ -223,7 +222,7 @@ def demo_in_tree(log, demo, env, data, lines, fake):
     p = subprocess.run([sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy", "--dry-run"],
                        cwd=fake, capture_output=True, text=True, errors="replace", env=env)
     dry_said = p.returncode == 0 and "not runnable in this tree" in p.stdout
-    (fake / "port" / "graphics" / "graphics_target.c").write_text(
+    (fake / "port" / "graphics" / "graphics_present.c").write_text(
         "void port_target_present(void)\n{\n\tport_window_present(0, 0, 0, 0, 0);\n}\n")
     p = subprocess.run([sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy", "--dry-run"],
                        cwd=fake, capture_output=True, text=True, errors="replace", env=env)
@@ -506,136 +505,6 @@ def demo_build_name(demo):
     return checks
 
 
-def demo_own_answer(log, demo, env, data, fake):
-    """demo.py where the game source fills a stand-in's global itself (made-up
-    game files in a made-up tree whose link offers the stand-in for
-    g_484b38): a start-up registration's record that takes the global's
-    address is found, with its place, in src/*.cpp and include/*.h;
-    comments, strings, a logical and, a field's address through the global
-    and a longer name are not; the dry run then leaves the stand-in out and
-    names the place, and a stand-in given after -- is passed as given with
-    a note"""
-    checks = []
-    src = fake / "src"
-    include = fake / "include"
-    src.mkdir(parents=True, exist_ok=True)
-    include.mkdir(parents=True, exist_ok=True)
-    (src / "made_up_a.cpp").write_text(
-        "// a record { create, 0, &g_484b38 } in a comment\n/* &g_484b38 */\nchar const *text = \"&g_484b38\";\n"
-        "void a()\n{\n\tif (b && g_484b38) c();\n\tif (b&&g_484b38) c();\n\tlong *size = &g_484b38->size;\n"
-        "\tvoid *other = &g_484b38_other;\n}\n")
-    look_alikes = demo.own_answers(fake)
-    record = "s_havok_registration g_made_up = { create, 0, (c_sized_reference_base **)&g_484b38 };\n"
-    (src / "made_up_b.cpp").write_text("// a made-up registration\n\n" + record)
-    found = demo.own_answers(fake)
-    (src / "made_up_b.cpp").unlink()
-    (include / "made_up.h").write_text("void *made_up = (void *)& ::g_484b38;\n")
-    in_header = demo.own_answers(fake)
-    (include / "made_up.h").unlink()
-    checks.append(("PASS" if look_alikes == {} and found == {"g_484b38": "src/made_up_b.cpp:3"} and
-                   in_header == {"g_484b38": "include/made_up.h:1"} and demo.own_answers(OUT / "demo-no-such-tree") ==
-                   {} else "FAIL", "demo",
-                   "demo.py finds where the game source fills g_484b38 itself: a start-up registration's record that "
-                   "takes its address (src/*.cpp and include/*.h, with its file and line), and not in a comment, a "
-                   "string, a logical and, a field's address through it or a longer name (look-alikes %r, record "
-                   "%r, header %r)" % (look_alikes, found, in_header)))
-    dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
-
-    def dry_run(extra):
-        p = subprocess.run(dry + extra, cwd=fake, capture_output=True, text=True, errors="replace", env=env)
-        log.append("$ (in %s) demo.py --dry-run --data ... --driver dummy %s\n%s%s" % (fake, " ".join(extra),
-                                                                                       p.stdout, p.stderr))
-        out = p.stdout.splitlines()
-        return (p.returncode, next((x for x in out if x.startswith("  command: ")), ""),
-                next((x for x in out if x.startswith("  the first level: ")), ""),
-                [x for x in out if x.startswith("  note: ")])
-
-    without = dry_run([])
-    (src / "made_up_b.cpp").write_text("// a made-up registration\n\n" + record)
-    own = dry_run([])
-    given = dry_run(["--", "--stand-in", "g_484b38"])
-    shutil.rmtree(src)
-    shutil.rmtree(include)
-    checks.append(("PASS" if without[0] == 0 and without[1].count("--stand-in g_484b38") == 1 and
-                   "the link's stand-in for stop 8" in without[2] and not without[3] and
-                   own[0] == 0 and "--stand-in" not in own[1] and
-                   own[2] == "  the first level: no stand-in for stop 8, the physics solver's scratch block "
-                             "(g_484b38): the game source fills it itself, through a start-up registration "
-                             "(src/made_up_b.cpp:3)" and not own[3] and
-                   given[0] == 0 and given[1].count("--stand-in g_484b38") == 1 and given[1].count("--stand-in") == 1
-                   and "given after --" in given[2] and len(given[3]) == 1 and
-                   "src/made_up_b.cpp:3" in given[3][0] and "makes no block of its own" in given[3][0] else "FAIL",
-                   "demo", "demo.py's dry run in a made-up tree whose link offers the stand-in for stop 8: passed "
-                   "with only look-alikes in the game files; left out where a registration fills the global, with "
-                   "the place named (%r); given after -- it is passed once, as given, with one note that the game's "
-                   "own block is then not made (%r)" % (own[2], given[3])))
-    return checks
-
-
-def demo_stand_ins(log, demo, env, dry, lines):
-    """the link's stand-in for stop 8 passed while the tree's link offers it, as the link itself reads its stand-ins"""
-    checks = []
-    spec = importlib.util.spec_from_file_location("port_window_link", ROOT / "port" / "link.py")
-    link = importlib.util.module_from_spec(spec)
-    try:
-        spec.loader.exec_module(link)
-        offered = link.stand_ins_offered(ROOT)
-    except Exception as e:              # noqa: BLE001 (any failure of another part's file is reported, not raised)
-        offered = None
-        log.append("port/link.py could not be read for its stand-ins: %r" % e)
-    ours = [name for name, _ in demo.stand_ins(ROOT)]
-    # the globals this tree's game source fills itself (there may be none): their stand-ins are left out
-    own_here = demo.own_answers(ROOT)
-    passed = [name for name in ours if name not in own_here]
-    command = next((line for line in lines if line.startswith("  command: ")), "")
-    level = next((line for line in lines if line.startswith("  the first level: ")), "")
-    wanted = [name for name, _ in demo.STAND_INS if offered is not None and name in offered]
-    checks.append(("PASS" if offered is not None and ours == wanted and
-                   all(command.count("--stand-in " + name) == 1 for name in passed) and
-                   command.count("--stand-in") == len(passed) and
-                   all(name in level for name in ours) and
-                   all(where in level for where in own_here.values()) and
-                   (ours or own_here or "offers none" in level) else "FAIL", "demo",
-                   "demo.py passes the link's stand-ins for the first level that the tree's link offers (%s), each "
-                   "once, except where the game source fills the global itself (%s), and its dry run names them"
-                   % (", ".join(ours) or "none here", ", ".join("%s at %s" % kv for kv in sorted(own_here.items()))
-                      or "none here")))
-    p_none = run(dry + ["--no-stand-ins"], log, env=env)
-    p_given = run(dry + ["--", "--stand-in", "g_484b38"], log, env=env)
-    p_given2 = run(dry + ["--", "--stand-in=g_484b38"], log, env=env)
-    command_none = next((x for x in p_none.stdout.splitlines() if x.startswith("  command: ")), "")
-    command_given = next((x for x in p_given.stdout.splitlines() if x.startswith("  command: ")), "")
-    command_given2 = next((x for x in p_given2.stdout.splitlines() if x.startswith("  command: ")), "")
-    checks.append(("PASS" if p_none.returncode == 0 and "--stand-in" not in command_none and
-                   (not passed or "--no-stand-ins" in p_none.stdout) and
-                   p_given.returncode == 0 and command_given.count("--stand-in g_484b38") == 1 and
-                   p_given2.returncode == 0 and command_given2.count("g_484b38") == 1 and
-                   (not ours or "given after --" in p_given.stdout) else "FAIL", "demo",
-                   "demo.py --no-stand-ins leaves the stand-in out; a stand-in given after -- is passed once, as given"))
-    return checks
-
-
-def demo_stand_ins_read(log, demo, env, data, fake):
-    """the stand-ins' file of a made-up tree: both forms of the test, another name alone, no file"""
-    checks = []
-    stand = fake / "port" / "link" / "stand_ins.cpp"
-    stand.parent.mkdir(parents=True, exist_ok=True)
-    stand.write_text("#ifdef PORT_LINK_STAND_IN_g_484b38\n#endif\n")
-    plain = demo.stand_ins(fake)
-    stand.write_text("#if defined(PORT_LINK_STAND_IN_g_484b38)\n#endif\n")
-    defined = demo.stand_ins(fake)
-    stand.write_text("#ifdef PORT_LINK_STAND_IN_g_other\n#endif\n")
-    other = demo.stand_ins(fake)
-    stand.write_text("#ifdef PORT_LINK_STAND_IN_g_484b38\n#endif\n")
-    checks += demo_own_answer(log, demo, env, data, fake)
-    stand.unlink()
-    checks.append(("PASS" if [n for n, _ in plain] == [n for n, _ in defined] == ["g_484b38"] and other == [] and
-                   demo.stand_ins(fake) == [] else "FAIL", "demo",
-                   "demo.py reads the offered stand-ins as the link does (#ifdef and #if defined), and passes none "
-                   "the tree's link does not offer or when it has no stand-ins' file"))
-    return checks
-
-
 def demo_start_up_values(demo, work):
     """where the physics library's start-up values come from (made-up files only: an empty file stands for the executable)"""
     checks = []
@@ -648,7 +517,7 @@ def demo_start_up_values(demo, work):
     no_loader = demo.start_up_values(str(exe), {}, str(work / "data"), False)
     (work / "data" / demo.XBE_NAME).write_bytes(b"")
     beside = demo.start_up_values(None, {}, str(work / "data"), True)
-    checks.append(("PASS" if none[0] == {} and "none found" in none[1] and "stop 9" in none[1] and
+    checks.append(("PASS" if none[0] == {} and "none found" in none[1] and "--xbe" in none[1] and
                    named[0] == relative[0] == {demo.XBE_SETTING: str(exe.resolve())} and isinstance(missing, str) and
                    from_env[0] == {} and "from the environment" in from_env[1] and
                    no_loader[0] == {} and "no loader" in no_loader[1] and
@@ -656,7 +525,7 @@ def demo_start_up_values(demo, work):
                    "none found" not in beside[1] else "FAIL", "demo",
                    "the physics library's start-up values: --xbe's file set as %s, a file that is not there "
                    "refused, the environment's passed through, the loader's own find at the data folder's root "
-                   "named, none found said (stop 9), a tree with no loader said" % demo.XBE_SETTING))
+                   "named, none found said, a tree with no loader said" % demo.XBE_SETTING))
     return checks
 
 
@@ -689,17 +558,15 @@ def demo_start_up_dry_run(log, demo, env, dry, work):
     return checks
 
 
-def demo_level(log, demo, env, data, lines, fake):
-    """demo.py on the way into the first campaign level: the link's stand-in for stop 8, and where the physics library's
-    start-up values come from (stop 9). lines: the dry run's in this tree with --driver dummy; fake: a made-up tree"""
+def demo_level(log, demo, env, data):
+    """demo.py on the way into the first campaign level: where the physics library's start-up values come from"""
     dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
-    checks = demo_stand_ins(log, demo, env, dry, lines) + demo_stand_ins_read(log, demo, env, data, fake)
     work = OUT / "demo-xbe"
     if work.exists():
         shutil.rmtree(work)
     (work / "data" / "maps").mkdir(parents=True)
     (work / "made-up.xbe").write_bytes(b"")
-    checks += demo_start_up_values(demo, work) + demo_start_up_dry_run(log, demo, env, dry, work)
+    checks = demo_start_up_values(demo, work) + demo_start_up_dry_run(log, demo, env, dry, work)
     shutil.rmtree(work)
     return checks
 

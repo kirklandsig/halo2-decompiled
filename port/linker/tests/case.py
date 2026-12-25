@@ -85,6 +85,28 @@ def options_with(link, **values):
     return options
 
 
+def built_files(link, folder, files):
+    """The results of files made up as (name, text, compile command), as a link has them of its own."""
+    results = []
+    for name, text, command in files:
+        file = folder / name
+        file.write_text(text)
+        q = link.run(list(command) + ["-c", "-o", rel(file.with_suffix(".o")), rel(file)])
+        if q.returncode:
+            raise SystemExit("%s does not compile: %s" % (name, q.stderr[-500:]))
+        results.append({"file": rel(file), "status": "built", "object": rel(file.with_suffix(".o"))})
+    return results
+
+
+def linked_program(link, drv, image, objects, *more):
+    """(the exit status, what it printed) of a program of these objects; names nobody defines are allowed."""
+    q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(o) for o in objects] + ["-Wl,--unresolved-symbols=ignore-all", *more])
+    if q.returncode or not image.exists():
+        raise SystemExit("%s does not link: %s" % (image.name, q.stderr[-500:]))
+    ran = subprocess.run([str(image)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+    return ran.returncode, ran.stdout.decode("latin-1").strip()
+
+
 def build_these(link, files, folder, compile_cmd=(), **values):
     """What build_port_sources says of these files of the port alone, built in this folder with these options."""
     with link.replaced(port_link_files=lambda root=None: files):

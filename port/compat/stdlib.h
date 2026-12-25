@@ -21,8 +21,7 @@ void __cdecl free(void *address);
    game declares its compare functions so. The port's own sort on every
    host (port_qsort in the port's runtime): each host's library has its own
    order for elements that compare equal, which a player would see in the
-   lobby's lists. Up to eight are left as the console leaves them, more
-   keep the order they had */
+   lobby's lists. The port's leaves them as the game's own sort does */
 void __cdecl qsort(void *base, size_t count, size_t size,
 	int (__cdecl *compare)(const void *, const void *)) PORT_RUNTIME(qsort);
 

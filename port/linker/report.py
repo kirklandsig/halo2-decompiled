@@ -13,12 +13,11 @@ from .port_files import (
     port_files_by_rule, scratch_lines, write_left_out
 )
 from .run_endings import INTERRUPT_STATUS
-from .stand_ins import STAND_INS_FILE
 
 # the summary's subjects in its order (Link.tell)
-ORDER = ("files", "port files", "linux names", "replaced", "doubled", "own copies", "runtime calls", "stand-ins", "links",
+ORDER = ("files", "port files", "linux names", "replaced", "doubled", "own copies", "runtime calls", "links",
          "alignment", "joined", "past", "inline units", "shadows", "undefined", "duplicates", "bodies", "types", "platform", "loops",
-         "compare", "windows", "left out", "windows missing", "apart", "end", "differ", "unfilled", "not whole",
+         "compare", "windows", "left out", "windows missing", "apart", "end", "differ", "unanswered", "unfilled", "not whole",
          "no windows program")
 
 
@@ -31,7 +30,7 @@ def note_left_out(link):
 
 
 def say_port_files(link):
-    """The summary's lines on the port's own files and the stand-ins asked for."""
+    """The summary's lines on the port's own files."""
     results = link.port_results
     if not results:
         return
@@ -40,11 +39,6 @@ def say_port_files(link):
         ", ".join(r["file"] + ("" if r["status"] == "built" else " FAILED: " + r["error"]) for r in results),
         link.record["port_resolved"]), *scratch_lines(results))
     link.tell("port files", left_out_line(link.left_out, "linux", link.args.allow_left_out))
-    if link.args.stand_in:
-        link.tell("stand-ins", "stand-ins asked (%s): %s" % (STAND_INS_FILE, ", ".join(link.args.stand_in)))
-    if link.args.stand_in_left:
-        link.tell("stand-ins", "stand-ins asked but left out (each one's reason is in the words before the build and run.txt's "
-                  "stand-in rows): %s" % ", ".join(link.args.stand_in_left))
 
 
 def say_left_out(link):

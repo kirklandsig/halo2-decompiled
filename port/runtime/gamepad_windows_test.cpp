@@ -742,6 +742,7 @@ static const struct
 	{"joypads-twin", true, run_with_twins},
 	{"joypads-map", true, run_with_maps},
 	{"joypads-form", true, run_with_forms},
+	{"joypads-sticks", true, run_with_two_sticks},
 	{"playstation", true, run_playstation},
 	{"playstation-form", true, run_playstation_form},
 	{"playstation-kept", true, run_playstation_kept},

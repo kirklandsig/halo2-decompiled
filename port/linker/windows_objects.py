@@ -8,7 +8,6 @@ from pathlib import Path
 from .call_chains import ImageCode
 from .common import run
 from .names import demangle_all
-from .stand_ins import code_only
 
 
 WINDOWS_BASE = 0x400000            # the image base the linker gives a 32-bit program (the map's addresses)

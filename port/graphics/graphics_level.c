@@ -299,10 +299,22 @@ static int port_level_global(DWORD at, DWORD index, DWORD *header, DWORD *size)
 	return globals && port_level_bitmap(port_level_dword(globals), index, header, size) != 0;
 }
 
+/* the ways a pass's textures may be. The functions that look at one way give back a bit for each other one there is */
+enum
+{
+	PORT_LEVEL_LIKELIEST,
+	PORT_LEVEL_PICTURE_WORDS,      /* an interface's own picture in words of four bits a channel, */
+	PORT_LEVEL_PICTURE_SWIZZLED,   /* or swizzled */
+	PORT_LEVEL_SMALL,              /* a bitmap of one level as yet; an interface's picture whose sides are powers of two */
+	PORT_LEVEL_OTHER,              /* the bitmap's other picture (port_level_other) */
+	PORT_LEVEL_TARGET,             /* one of the game's own targets, of the rarer kind: far from the likeliest */
+	PORT_LEVEL_LETTER              /* the picture of the letters */
+};
+#define PORT_LEVEL_BIT(way) (1u << (way))
+
 /* the texture the game sets itself for a stage (texture_stage_set_engine_source's modes,
    and 11, the structure's own light map): 2 where it is one the game has
-   drawn into. way: which of the kinds of picture an interface's stage may
-   have (0 to 3), or a target of the game's (5: a swizzled one) */
+   drawn into */
 static int port_level_own(int mode, int way, DWORD *header, DWORD *size)
 {
 	unsigned char const *at;
@@ -329,8 +341,9 @@ static int port_level_own(int mode, int way, DWORD *header, DWORD *size)
 		return port_level_global(0x64, 0, header, size);
 	case 16:
 		/* the interface's own pictures: linear words mostly */
-		port_level_header_linear(way == 1 || way == 3 ? 0x1d : 0x12, way == 3, header, size);
-		if (way == 2)
+		port_level_header_linear(way == PORT_LEVEL_PICTURE_WORDS || way == PORT_LEVEL_SMALL ? 0x1d : 0x12,
+			way == PORT_LEVEL_SMALL, header, size);
+		if (way == PORT_LEVEL_PICTURE_SWIZZLED)
 			port_level_header(0x1a, 0, 1, header, size);
 		return 1;
 	case 26:
@@ -342,14 +355,14 @@ static int port_level_own(int mode, int way, DWORD *header, DWORD *size)
 	case 13:
 		/* the light's depths, read through the shadow compare: a square one's,
 		   or those of a target as large as the picture */
-		port_level_header_linear(PORT_SHADOW_FORMAT, way != 5, header, size);
+		port_level_header_linear(PORT_SHADOW_FORMAT, way != PORT_LEVEL_TARGET, header, size);
 		return 1;
 	case 4:
 		return 0;
 	default:
 		/* (a few of its targets are swizzled, with sides that are powers of
 		   two: the water's own picture) */
-		if (way == 5)
+		if (way == PORT_LEVEL_TARGET)
 			port_level_header(0x06, 0, 1, header, size);
 		else
 			port_level_header_linear(0x12, 0, header, size);
@@ -397,161 +410,192 @@ static void port_level_keep(struct port_level_entry const *e)
 	port_level_slots[slot] = (unsigned short)port_level_count;
 }
 
-/* an implementation of a pass: its record's stages and their textures.
-   material: the material's own bitmaps; layout and its range: which of
-   them goes to which of the pass's places */
-static void port_level_implementation(struct port_level_table bitmaps, struct port_level_table layout,
-	struct port_level_range places, DWORD tables, DWORD record_at, int kind, int layer, int rank, int way, unsigned const kinds[2])
+/* an implementation of a pass, as a material gives it */
+struct port_level_use
 {
-	unsigned char const *t = port_level_at(tables, 0x38), *record = port_level_at(record_at, 0x132), *b;
-	struct port_level_range range;
-	struct port_level_entry e;
-	DWORD i, k;
-	unsigned more = 0;                   /* the other ways its textures may be, a bit each */
-	if (!t || !record)
-		return;
-	memset(&e, 0, sizeof(e));
-	e.record = record_at;
-	e.tables = tables;
-	e.layer = (unsigned char)layer;
-	e.rank = (unsigned char)rank;
-	e.kind = (unsigned char)(kind < 255 ? kind : 255);
-	range = port_level_range_of(record + 2);
+	struct port_level_table bitmaps, layout;   /* the material's own bitmaps; which of them goes to which of the pass's */
+	struct port_level_range places;            /* places, in this range of the layout */
+	DWORD tables, record;                      /* the pass's tables, and the implementation's record */
+	int kind, layer;                           /* which of the pass's implementations it is; the layer drawn in */
+	unsigned const *kinds;                     /* the material's two kinds of light */
+};
+
+/* whether the record sets the depth test off (1) or not; -1 where its tables do not hold */
+static int port_level_flat(unsigned char const *t, unsigned char const *record)
+{
+	struct port_level_range const range = port_level_range_of(record + 2);
+	int flat = 0;
+	DWORD i;
 	for (i = 0; i < range.count; i++)
 	{
-		if (!(b = port_level_entry_of(port_level_table_of(t + 0x10), range.first + i, 5)))
-			return;
-		if (b[0] == D3DRS_ZENABLE)
-			e.flat = !port_level_dword(b + 1);
-	}
-	range = port_level_range_of(record);
-	for (i = 0; i < range.count; i++)
-	{
-		DWORD stage;
-		b = port_level_entry_of(port_level_table_of(t + 8), range.first + i, 4);
+		unsigned char const *b = port_level_entry_of(port_level_table_of(t + 0x10), range.first + i, 5);
 		if (!b)
-			return;
+			return -1;
+		if (b[0] == D3DRS_ZENABLE)
+			flat = !port_level_dword(b + 1);
+	}
+	return flat;
+}
+
+/* a stage's texture from a place of the pass: the material's bitmap, or the globals' where it names none */
+static unsigned port_level_stage_place(struct port_level_use const *use, unsigned char name, DWORD stage, int way,
+	struct port_level_entry *e)
+{
+	unsigned more = 0;
+	DWORD k;
+	for (k = 0; k < use->places.count; k++)
+	{
+		unsigned char const *place = port_level_entry_of(use->layout, use->places.first + k, 4), *bitmap;
+		DWORD other;
+		int found;
+		if (!place || place[0] != name)
+			continue;
+		bitmap = port_level_entry_of(use->bitmaps, place[3], 12);
+		found = bitmap ? port_level_bitmap(port_level_dword(bitmap), port_level_dword(bitmap + 4), &e->format[stage],
+			&e->size[stage]) : 0;
+		if (!found)
+		{
+			port_level_global(0x64, 0, &e->format[stage], &e->size[stage]);
+			continue;
+		}
+		if (found == 2 && way == PORT_LEVEL_SMALL)
+		{
+			e->format[stage] = (e->format[stage] & ~0xf0000u) | 0x10000u;
+			e->small = 1;
+		}
+		else if (found == 2)
+			more |= PORT_LEVEL_BIT(PORT_LEVEL_SMALL);
+		other = port_level_other(port_level_dword(bitmap), port_level_dword(bitmap + 4));
+		if (other != PORT_LEVEL_NONE && way == PORT_LEVEL_OTHER)
+			port_level_bitmap(port_level_dword(bitmap), other, &e->format[stage], &e->size[stage]);
+		else if (other != PORT_LEVEL_NONE)
+			more |= PORT_LEVEL_BIT(PORT_LEVEL_OTHER);
+	}
+	return more;
+}
+
+/* the textures of the record's stages: the other ways they may be; -1 where its tables do not hold */
+static int port_level_stages(struct port_level_use const *use, unsigned char const *t, unsigned char const *record, int way,
+	struct port_level_entry *e)
+{
+	struct port_level_range const range = port_level_range_of(record);
+	unsigned more = 0;
+	DWORD i;
+	for (i = 0; i < range.count; i++)
+	{
+		unsigned char const *b = port_level_entry_of(port_level_table_of(t + 8), range.first + i, 4);
+		DWORD stage;
+		if (!b)
+			return -1;
 		stage = b[2];
 		if (stage >= PORT_TEXTURE_STAGES)
 			continue;
 		if (b[0] != 0xff)
-		{
-			/* a place of the pass: the material's bitmap, or the globals'
-			   where it names none */
-			for (k = 0; k < places.count; k++)
-			{
-				unsigned char const *place = port_level_entry_of(layout, places.first + k, 4), *bitmap;
-				if (!place || place[0] != b[0])
-					continue;
-				int found;
-				bitmap = port_level_entry_of(bitmaps, place[3], 12);
-				found = bitmap ? port_level_bitmap(port_level_dword(bitmap), port_level_dword(bitmap + 4),
-					&e.format[stage], &e.size[stage]) : 0;
-				if (!found)
-					port_level_global(0x64, 0, &e.format[stage], &e.size[stage]);
-				if (found == 2 && way == 3)
-				{
-					e.format[stage] = (e.format[stage] & ~0xf0000u) | 0x10000u;
-					e.small = 1;
-				}
-				else if (found == 2)
-					more |= 8;
-				if (found)
-				{
-					DWORD const other = port_level_other(port_level_dword(bitmap), port_level_dword(bitmap + 4));
-					if (other != PORT_LEVEL_NONE && way == 4)
-						port_level_bitmap(port_level_dword(bitmap), other, &e.format[stage], &e.size[stage]);
-					else if (other != PORT_LEVEL_NONE)
-						more |= 16;
-				}
-			}
-		}
+			more |= port_level_stage_place(use, b[0], stage, way, e);
 		else if (b[1])
 		{
-			if (port_level_own((signed char)b[1], way, &e.format[stage], &e.size[stage]) == 2)
+			if (port_level_own((signed char)b[1], way, &e->format[stage], &e->size[stage]) == 2)
 			{
-				e.surfaces |= (unsigned char)(1u << stage);
-				more |= 32;
+				e->surfaces |= (unsigned char)(1u << stage);
+				more |= PORT_LEVEL_BIT(PORT_LEVEL_TARGET);
 			}
 			if (b[1] == 16)
-				more |= 14;
+				more |= PORT_LEVEL_BIT(PORT_LEVEL_PICTURE_WORDS) | PORT_LEVEL_BIT(PORT_LEVEL_PICTURE_SWIZZLED) |
+					PORT_LEVEL_BIT(PORT_LEVEL_SMALL);
 			if (b[1] == 13)
-				more |= 32;
+				more |= PORT_LEVEL_BIT(PORT_LEVEL_TARGET);
 		}
 	}
+	return (int)more;
+}
+
+/* the pass kept once for each way of its program's parts: each part has several, the material names two of them, and the
+   rest are the lights' and the objects' (shader_external_index_get), of which every way is taken, the likeliest first */
+static void port_level_keep_parts(struct port_level_use const *use, unsigned char const *t, unsigned char const *record,
+	int rank, struct port_level_entry *e)
+{
+	struct port_level_range const range = port_level_range_of(record + 0xf6);
+	DWORD const parts = range.count < 8 ? range.count : 8;
+	DWORD ways[8], choice[8], i, k;            /* a part nobody names has its number of ways, else 0 and the way named */
+	for (i = 0; i < parts; i++)
+	{
+		unsigned char const *b = port_level_entry_of(port_level_table_of(t + 0x20), range.first + i, 4);
+		struct port_level_range blocks;
+		unsigned source;
+		if (!b)
+			return;
+		source = port_level_word(b);
+		blocks = port_level_range_of(b + 2);
+		ways[i] = choice[i] = 0;
+		if (source == 0xffff || !blocks.count)
+			continue;
+		if (source != 4 && source != 5)
+		{
+			ways[i] = blocks.count;
+			continue;
+		}
+		choice[i] = use->kinds[source - 4];
+		if (choice[i] >= blocks.count)
+			return;
+	}
+	for (k = 0; k < 64; k++)
+	{
+		DWORD left = k;
+		int far_from = 0;
+		for (i = 0; i < parts; i++)
+		{
+			e->parts[i] = (unsigned char)(ways[i] ? left % ways[i] : choice[i]);
+			if (ways[i])
+			{
+				far_from += left % ways[i] != 0;
+				left /= ways[i];
+			}
+		}
+		if (left)
+			break;
+		e->rank = (unsigned char)(rank + 2 * far_from);
+		port_level_keep(e);
+	}
+}
+
+/* an implementation of a pass kept, with its textures as WAY says, and in every other way they may be; RANK: how far
+   from the likeliest */
+static void port_level_implementation(struct port_level_use const *use, int rank, int way)
+{
+	unsigned char const *t = port_level_at(use->tables, 0x38), *record = port_level_at(use->record, 0x132);
+	struct port_level_entry e;
+	int more, flat, other;
+	if (!t || !record)
+		return;
+	memset(&e, 0, sizeof(e));
+	e.record = use->record;
+	e.tables = use->tables;
+	e.layer = (unsigned char)use->layer;
+	e.rank = (unsigned char)rank;
+	e.kind = (unsigned char)(use->kind < 255 ? use->kind : 255);
+	flat = port_level_flat(t, record);
+	more = flat < 0 ? -1 : port_level_stages(use, t, record, way, &e);
+	if (more < 0)
+		return;
+	e.flat = (unsigned char)flat;
 	/* a letter is drawn with a material whose one bitmap is the game's own
 	   picture of the letters it has made so far: linear words of four bits a
 	   channel, its sides powers of two */
 	if (e.flat && e.format[0] && !e.format[1] && !e.format[2] && !e.format[3] && !e.surfaces)
 	{
-		if (way == 6)
+		if (way == PORT_LEVEL_LETTER)
 			port_level_header_linear(0x1d, 1, &e.format[0], &e.size[0]);
-		else if (!way)
-			more |= 64;
+		else
+			more |= PORT_LEVEL_BIT(PORT_LEVEL_LETTER);
 	}
-	for (i = 1; i < 7 && !way; i++)
-		if (more & 1u << i)
-			port_level_implementation(bitmaps, layout, places, tables, record_at, kind, layer,
-				rank + (i != 5 ? 1 : PORT_LEVEL_FAR), (int)i, kinds);
-	/* the program: whole in the record, or put together from parts, each
-	   of which has several ways; the material names two of them, and the
-	   rest are the lights' and the objects' (shader_external_index_get) */
-	if (!(record[0xf7] & 0xfe))
-	{
+	for (other = PORT_LEVEL_LIKELIEST + 1; other <= PORT_LEVEL_LETTER && way == PORT_LEVEL_LIKELIEST; other++)
+		if (more & PORT_LEVEL_BIT(other))
+			port_level_implementation(use, rank + (other != PORT_LEVEL_TARGET ? 1 : PORT_LEVEL_FAR), other);
+	/* the program: whole in the record, or put together from parts */
+	if (record[0xf7] & 0xfe)
+		port_level_keep_parts(use, t, record, rank, &e);
+	else
 		port_level_keep(&e);
-		return;
-	}
-	range = port_level_range_of(record + 0xf6);
-	{
-		DWORD ways[8], open[8], choice[8];
-		for (i = 0; i < 8; i++)
-			ways[i] = 1;
-		for (i = 0; i < range.count && i < 8; i++)
-		{
-			struct port_level_range blocks;
-			unsigned source;
-			b = port_level_entry_of(port_level_table_of(t + 0x20), range.first + i, 4);
-			if (!b)
-				return;
-			source = port_level_word(b);
-			blocks = port_level_range_of(b + 2);
-			choice[i] = 0;
-			open[i] = 0;
-			if (source == 0xffff || !blocks.count)
-				continue;
-			if (source == 4 || source == 5)
-			{
-				unsigned kind = kinds[source - 4];
-				if (kind >= blocks.count)
-					return;
-				choice[i] = kind;
-				continue;
-			}
-			open[i] = 1;
-			ways[i] = blocks.count;
-		}
-		/* every way of the parts nobody names, the likeliest first */
-		for (k = 0; k < 64; k++)
-		{
-			DWORD left = k;
-			int far_from = 0;
-			for (i = 0; i < range.count && i < 8; i++)
-			{
-				e.parts[i] = (unsigned char)choice[i];
-				if (open[i])
-				{
-					DWORD way = left % ways[i];
-					left /= ways[i];
-					e.parts[i] = (unsigned char)way;
-					far_from += way != 0;
-				}
-			}
-			if (left)
-				break;
-			e.rank = (unsigned char)(rank + 2 * far_from);
-			port_level_keep(&e);
-		}
-	}
 }
 
 /* a material: its parameters' template has levels of detail, each with a
@@ -560,13 +604,15 @@ static void port_level_implementation(struct port_level_table bitmaps, struct po
 static void port_level_material(DWORD parameters, unsigned const kinds[2])
 {
 	unsigned char const *p = port_level_at(parameters, 0x40), *t, *at;
-	struct port_level_table bitmaps;
+	struct port_level_use use;
 	DWORD data, lod, layer, pass, i;
 	if (!p || !port_level_tag(port_level_dword(p), &data) || !(at = port_level_at(data, 0x60)) ||
 		!(t = port_level_at(port_level_dword(at + 0x5c), 0x28)))
 		return;
 	port_level_told.materials++;
-	bitmaps = port_level_table_of(p + 4);
+	use.bitmaps = port_level_table_of(p + 4);
+	use.layout = port_level_table_of(t + 0x20);
+	use.kinds = kinds;
 	for (lod = 0; lod < port_level_dword(t) && lod < 16; lod++)
 	{
 		struct port_level_range layers;
@@ -583,14 +629,14 @@ static void port_level_material(DWORD parameters, unsigned const kinds[2])
 			{
 				struct port_level_range layouts;
 				struct port_level_table records;
-				DWORD tables;
 				if (!(at = port_level_entry_of(port_level_table_of(t + 0x10), passes.first + pass, 10)))
 					return;
 				layouts = port_level_range_of(at + 8);
 				if (!port_level_tag(port_level_dword(at + 4), &data) || !(at = port_level_at(data, 0x24)))
 					continue;
-				tables = port_level_dword(at + 0x20);
-				if (!(at = port_level_at(tables, 0x38)))
+				use.layer = (int)layer;
+				use.tables = port_level_dword(at + 0x20);
+				if (!(at = port_level_at(use.tables, 0x38)))
 					continue;
 				records = port_level_table_of(at);
 				for (i = 0; i < layouts.count && i < records.count; i++)
@@ -599,8 +645,10 @@ static void port_level_material(DWORD parameters, unsigned const kinds[2])
 					if (!at || !port_level_at(records.at + i * 0x132, 0x132))
 						break;
 					port_level_told.passes++;
-					port_level_implementation(bitmaps, port_level_table_of(t + 0x20), port_level_range_of(at), tables,
-						records.at + i * 0x132, (int)i, (int)layer, lod != 0, 0, kinds);
+					use.places = port_level_range_of(at);
+					use.record = records.at + i * 0x132;
+					use.kind = (int)i;
+					port_level_implementation(&use, lod != 0, PORT_LEVEL_LIKELIEST);
 				}
 			}
 		}
@@ -1016,21 +1064,10 @@ int port_level_arrived(void)
 	return 2;
 }
 
-int port_level_passes(int (*pass)(struct port_level_pass const *, void *), void *context)
+/* the level's tags gone through: its materials' passes kept, and its trails */
+static void port_level_walk(void)
 {
-	static struct D3DBaseTexture headers[PORT_TEXTURE_STAGES];
-	struct port_level_turn *turns = NULL;
-	struct port_level_saved *saved;
-	unsigned count = 0, i, k;
-	int go_on = 1;
-	memset(&port_level_told, 0, sizeof(port_level_told));
-	saved = malloc(sizeof(*saved));
-	port_level_entries = calloc(PORT_LEVEL_ENTRIES, sizeof(*port_level_entries));
-	port_level_slots = calloc(PORT_LEVEL_SLOTS, sizeof(*port_level_slots));
-	port_level_count = 0;
-	port_level_trail_count = 0;
-	if (!saved || !port_level_entries || !port_level_slots)
-		goto out;
+	unsigned i;
 	for (i = 0; i < PORT_LEVEL_TAGS; i++)
 	{
 		unsigned char const *entry = port_level_at((DWORD)(uintptr_t)port_level_tags + i * 16, 16), *at;
@@ -1057,67 +1094,86 @@ int port_level_passes(int (*pass)(struct port_level_pass const *, void *), void 
 		else if (group == PORT_LEVEL_TRAIL)
 			port_level_trail_keep(data);
 	}
-	turns = malloc((size_t)(port_level_count ? port_level_count : 1) * 4 * sizeof(*turns));
-	if (!turns)
-		goto out;
+}
+
+/* the passes kept, each in every way its layer is drawn, the likeliest first: how many, in room for four a pass */
+static unsigned port_level_turns_of(struct port_level_turn *turns)
+{
+	unsigned count = 0, i, k;
 	for (i = 0; i < port_level_count; i++)
 	{
+		struct port_level_entry const *e = &port_level_entries[i];
 		struct port_level_way ways[4];
-		unsigned some = (unsigned)port_level_ways(port_level_entries[i].layer, ways);
+		unsigned const some = (unsigned)port_level_ways(e->layer, ways);
 		for (k = 0; k < some; k++)
 		{
-			turns[count].entry = i;
-			turns[count].uses = port_level_entries[i].uses;
-			turns[count].order = port_level_entries[i].order;
-			turns[count].way = ways[k];
-			turns[count].chance = port_level_chance(&port_level_entries[i], &ways[k]);
-			turns[count].way.rank = (unsigned char)(ways[k].rank + port_level_entries[i].rank);
+			struct port_level_turn *turn = &turns[count];
+			turn->entry = i;
+			turn->uses = e->uses;
+			turn->order = e->order;
+			turn->way = ways[k];
+			turn->chance = port_level_chance(e, &ways[k]);
+			turn->way.rank = (unsigned char)(ways[k].rank + e->rank);
 			/* (further from the likeliest way than any draw seen) */
-			count += turns[count].way.rank < PORT_LEVEL_FARTHEST;
+			count += turn->way.rank < PORT_LEVEL_FARTHEST;
 		}
 	}
 	qsort(turns, count, sizeof(*turns), port_level_turns);
-	port_level_save(saved);
-	/* the trails first: they are few, and every fight has some */
-	for (i = 0; i < (unsigned)port_level_trail_count && go_on; i++)
+	return count;
+}
+
+/* the states of a pass drawn that way, over those port_level_states set */
+static void port_level_way_states(int layer, struct port_level_way const *way)
+{
+	if (layer == 10)
 	{
-		struct port_level_pass told;
+		/* the light passes' casters: the depth test on z with the
+		   depth offset, no colour (shadow_map_states_begin) */
+		D3D__RenderState[D3DRS_ZENABLE] = 1;
+		D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] = 1;
+	}
+	if (way->flat)
+	{
+		D3D__RenderState[D3DRS_ZENABLE] = 0;
+		D3D__RenderState[D3DRS_ZWRITEENABLE] = 0;
+	}
+	if (way->stencil)
+	{
+		D3D__RenderState[D3DRS_STENCILENABLE] = 1;
+		D3D__RenderState[D3DRS_STENCILFAIL] = D3DSTENCILOP_KEEP;
+		D3D__RenderState[D3DRS_STENCILZFAIL] = D3DSTENCILOP_KEEP;
+		D3D__RenderState[D3DRS_STENCILPASS] = D3DSTENCILOP_REPLACE;
+		D3D__RenderState[D3DRS_STENCILFUNC] = 0x207;
+		D3D__RenderState[D3DRS_STENCILMASK] = 255;
+		D3D__RenderState[D3DRS_STENCILWRITEMASK] = 255;
+	}
+}
+
+/* each trail and each turn told to PASS, with the device's states set as the game's would be, until it wants no more.
+   The trails first: they are few, and every fight has some */
+static void port_level_tell(struct port_level_turn const *turns, unsigned count,
+	int (*pass)(struct port_level_pass const *, void *), void *context)
+{
+	static struct D3DBaseTexture headers[PORT_TEXTURE_STAGES];
+	struct port_level_pass told;
+	unsigned i;
+	for (i = 0; i < (unsigned)port_level_trail_count; i++)
+	{
 		port_level_trail_states(&port_level_trails[i], headers);
 		memset(&told, 0, sizeof(told));
 		told.layer = PORT_LEVEL_OWN;
 		told.uses = 1;
 		told.chance = 35;
 		port_level_told.told++;
-		go_on = pass(&told, context);
+		if (!pass(&told, context))
+			return;
 	}
-	for (i = 0; i < count && go_on; i++)
+	for (i = 0; i < count; i++)
 	{
 		struct port_level_entry const *e = &port_level_entries[turns[i].entry];
-		struct port_level_pass told;
 		if (!port_level_states(e, headers))
 			continue;
-		if (e->layer == 10)
-		{
-			/* the light passes' casters: the depth test on z with the
-			   depth offset, no colour (shadow_map_states_begin) */
-			D3D__RenderState[D3DRS_ZENABLE] = 1;
-			D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] = 1;
-		}
-		if (turns[i].way.flat)
-		{
-			D3D__RenderState[D3DRS_ZENABLE] = 0;
-			D3D__RenderState[D3DRS_ZWRITEENABLE] = 0;
-		}
-		if (turns[i].way.stencil)
-		{
-			D3D__RenderState[D3DRS_STENCILENABLE] = 1;
-			D3D__RenderState[D3DRS_STENCILFAIL] = D3DSTENCILOP_KEEP;
-			D3D__RenderState[D3DRS_STENCILZFAIL] = D3DSTENCILOP_KEEP;
-			D3D__RenderState[D3DRS_STENCILPASS] = D3DSTENCILOP_REPLACE;
-			D3D__RenderState[D3DRS_STENCILFUNC] = 0x207;
-			D3D__RenderState[D3DRS_STENCILMASK] = 255;
-			D3D__RenderState[D3DRS_STENCILWRITEMASK] = 255;
-		}
+		port_level_way_states(e->layer, &turns[i].way);
 		memset(&told, 0, sizeof(told));
 		told.layer = e->layer;
 		told.uses = e->uses;
@@ -1127,10 +1183,32 @@ int port_level_passes(int (*pass)(struct port_level_pass const *, void *), void 
 		told.stipple = turns[i].way.stipple;
 		port_level_told.told++;
 		if (!pass(&told, context))
-			break;
+			return;
 	}
-	port_level_restore(saved);
-out:
+}
+
+int port_level_passes(int (*pass)(struct port_level_pass const *, void *), void *context)
+{
+	struct port_level_saved *saved = malloc(sizeof(*saved));
+	struct port_level_turn *turns = NULL;
+	unsigned count = 0;
+	memset(&port_level_told, 0, sizeof(port_level_told));
+	port_level_entries = calloc(PORT_LEVEL_ENTRIES, sizeof(*port_level_entries));
+	port_level_slots = calloc(PORT_LEVEL_SLOTS, sizeof(*port_level_slots));
+	port_level_count = 0;
+	port_level_trail_count = 0;
+	if (saved && port_level_entries && port_level_slots)
+	{
+		port_level_walk();
+		turns = malloc((size_t)(port_level_count ? port_level_count : 1) * 4 * sizeof(*turns));
+	}
+	if (turns)
+	{
+		count = port_level_turns_of(turns);
+		port_level_save(saved);
+		port_level_tell(turns, count, pass, context);
+		port_level_restore(saved);
+	}
 	port_level_told.different = port_level_count;
 	free(turns);
 	free(saved);

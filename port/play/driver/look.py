@@ -25,11 +25,12 @@ DEAD = 9000.0 / 32767.0                                 # the dead zone (src/inp
 def move_stick(right, ahead):
     """Where the move stick is pushed for a walk so far to the right of the view and ahead. Each axis loses its dead
     zone before the two make a direction, which would bend a push toward the nearer axis, by 16 degrees at the most:
-    both go as far past theirs as keeps the direction. A push along one axis is as strong as it is asked for."""
+    both go as far past theirs as keeps the direction. A push along one axis is as strong as it is asked for; none goes
+    past the stick's end, for the runtime takes no such line."""
     pace = math.hypot(right, ahead)
     if pace <= DEAD:
         return 0.0, 0.0
-    past = (pace - DEAD) / pace
+    past = (min(pace, 1.0) - DEAD) / pace
     return tuple(math.copysign(DEAD + past * abs(v), v) if abs(v) > 0.005 else 0.0 for v in (right, ahead))
 
 

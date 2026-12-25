@@ -1043,70 +1043,69 @@ class Planner:
         from the copy's memory, which must be dialog 0x98, and answered
         with B, its second choice; the step then waits for the leader's
         way back to the lobby and taps nothing more."""
-        n = self.index + 1
         seen = history.get(self.copy.name, {})
-        lobby = RESULTS_SCREEN not in screens and LOBBY_SCREEN in screens and (SESSION_MARK % SESSION_PRE_GAME) in seen
-        if self.results is None:
-            if any_machine and lobby:
-                self.note(t, "the lobby again before this copy's B (%s, the session's owner state %d since %.1f s): "
-                          "the session's leader went back" % (LOBBY_SCREEN, SESSION_PRE_GAME,
-                                                              seen[SESSION_MARK % SESSION_PRE_GAME]))
-                self.results_since = None
-                self.index += 1
-                return
-            first = seen.get(RESULTS_SCREEN)
-            if first is None:
-                return
-            if self.results_since != first:
-                self.results_since = first
-                self.note(t, "the results screen (%s) since %.1f s" % (RESULTS_SCREEN, first))
-            if t - first >= seconds and (SESSION_MARK % SESSION_POST_GAME) in seen and DIALOG_SCREEN not in screens:
-                self.tap(t, "b-button", "step %d, the results: %s" % (
-                    n, "B (the lobby for the session's leader; any other machine is asked whether to leave)"
-                    if any_machine else "back to the lobby (the session's leader)"))
-                self.results = [t, 1]
-            return
-        at, count = self.results
-        if lobby:
-            self.note(t, "the lobby again (%s, the session's owner state %d since %.1f s)"
-                      % (LOBBY_SCREEN, SESSION_PRE_GAME, seen[SESSION_MARK % SESSION_PRE_GAME]))
-            self.results = None
-            self.results_asked = None
-            self.results_since = None
+        in_lobby = seen.get(SESSION_MARK % SESSION_PRE_GAME) if RESULTS_SCREEN not in screens and LOBBY_SCREEN in screens else None
+        after_game = (SESSION_MARK % SESSION_POST_GAME) in seen
+        if in_lobby is not None and (self.results is not None or any_machine):
+            early = self.results is None
+            self.note(t, "the lobby again%s (%s, the session's owner state %d since %.1f s)%s" % (
+                " before this copy's B" if early else "", LOBBY_SCREEN, SESSION_PRE_GAME, in_lobby,
+                ": the session's leader went back" if early else ""))
+            self.results = self.results_asked = self.results_since = None
             self.index += 1
+        elif self.results is None:
+            self.results_shown(t, screens, seen.get(RESULTS_SCREEN), seconds, after_game, any_machine)
         elif any_machine and DIALOG_SCREEN in screens:
-            # this machine does not lead the session: the dialog asks whether to leave. B is its second choice
-            if self.results_asked is None:
-                view = self.read_choice() if self.read_choice else None
-                if view is None or not view["items"] or view["focus"] is None:
-                    if t - at >= CHANGE_WAIT:
-                        self.give_up(t, "the dialog was not read from the copy's memory in %d s" % CHANGE_WAIT)
-                    return
-                text = ChoiceDialog.describe(view)
-                self.end_views.append((t, text))
-                self.note(t, "the dialog (the copy's memory): " + text)
-                if view["number"] != DIALOG_LEAVE:
-                    self.give_up(t, "the dialog is 0x%x, not the results' question (0x%x)" % (view["number"], DIALOG_LEAVE))
-                    return
-                self.tap(t, "b-button", "step %d, the dialog: B, its second choice (this copy does not lead the "
-                         "session, and stays)" % n)
-                self.results_asked = [t, 1]
-            elif t - self.results_asked[0] >= CHANGE_WAIT / 2:
-                if self.results_asked[1] >= 3:
-                    self.give_up(t, "the dialog stays after %d taps of B" % self.results_asked[1])
-                    return
-                self.tap(t, "b-button", "step %d, the dialog: B again" % n)
-                self.results_asked = [t, self.results_asked[1] + 1]
+            self.results_dialog(t)
         elif self.results_asked is not None:
             if self.results_asked[1]:
                 self.note(t, "the dialog is gone: this copy waits for the leader's way back to the lobby")
                 self.results_asked = [t, 0]
-        elif RESULTS_SCREEN in screens and (SESSION_MARK % SESSION_POST_GAME) in seen and t - at >= CHANGE_WAIT:
+        elif RESULTS_SCREEN in screens and after_game and t - self.results[0] >= CHANGE_WAIT:
+            count = self.results[1]
             if count >= 3:
                 self.give_up(t, "the results stay after %d taps of B" % count)
                 return
-            self.tap(t, "b-button", "step %d, the results: B again" % n)
+            self.tap(t, "b-button", "step %d, the results: B again" % (self.index + 1))
             self.results = [t, count + 1]
+
+    def results_shown(self, t, screens, since, seconds, after_game, any_machine):
+        """Before the step's B: the results screen, up SINCE then or not yet (None)."""
+        if since is None:
+            return
+        if self.results_since != since:
+            self.results_since = since
+            self.note(t, "the results screen (%s) since %.1f s" % (RESULTS_SCREEN, since))
+        if t - since >= seconds and after_game and DIALOG_SCREEN not in screens:
+            self.tap(t, "b-button", "step %d, the results: %s" % (
+                self.index + 1, "B (the lobby for the session's leader; any other machine is asked whether to leave)"
+                if any_machine else "back to the lobby (the session's leader)"))
+            self.results = [t, 1]
+
+    def results_dialog(self, t):
+        """After the B of a machine that does not lead: the dialog that asks whether
+        to leave. B is its second choice."""
+        if self.results_asked is None:
+            view = self.read_choice() if self.read_choice else None
+            if view is None or not view["items"] or view["focus"] is None:
+                if t - self.results[0] >= CHANGE_WAIT:
+                    self.give_up(t, "the dialog was not read from the copy's memory in %d s" % CHANGE_WAIT)
+                return
+            text = ChoiceDialog.describe(view)
+            self.end_views.append((t, text))
+            self.note(t, "the dialog (the copy's memory): " + text)
+            if view["number"] != DIALOG_LEAVE:
+                self.give_up(t, "the dialog is 0x%x, not the results' question (0x%x)" % (view["number"], DIALOG_LEAVE))
+                return
+            self.tap(t, "b-button", "step %d, the dialog: B, its second choice (this copy does not lead the "
+                     "session, and stays)" % (self.index + 1))
+            self.results_asked = [t, 1]
+        elif t - self.results_asked[0] >= CHANGE_WAIT / 2:
+            if self.results_asked[1] >= 3:
+                self.give_up(t, "the dialog stays after %d taps of B" % self.results_asked[1])
+                return
+            self.tap(t, "b-button", "step %d, the dialog: B again" % (self.index + 1))
+            self.results_asked = [t, self.results_asked[1] + 1]
 
     def pause_look_step(self, t, screens, history, seconds):
         """("pause-look", SECONDS): what the copy's pause list
@@ -1355,64 +1354,19 @@ class Planner:
                 self.menu = ["wait", None, 0]
 
     def join_step(self, t, screens, history, browser, settled):
-        lobby = "c_session_lobby_screen"
         if self.join is None:
-            if not settled or browser not in screens or lobby in screens:
-                return
-            # one tap of the two (menu_pad.c): A goes down at the read after the move's, so the
-            # browser's list has no time to change in between (with two taps, three
-            # reads apart, the focus was often back on the first item when A came)
-            with open(self.pad_file, "a") as f:
-                f.write("tap dpad-down a-button\n")
-            self.join_tries += 1
-            self.note(t, "tap dpad-down a-button (join %d: the game under the first item)" % self.join_tries)
-            self.join = ["sent", screens, t]
+            if settled and browser in screens and LOBBY_SCREEN not in screens:
+                self.join_asked(t, screens)
             return
         phase, before, at = self.join
         if phase == "sent":
-            if screens == before or not settled:
-                if t - at >= CHANGE_WAIT * 2:
-                    self.join_windows.append((at, t, "no change"))
-                    self.join = None          # nothing came of it: again
-                return
-            if lobby not in screens:
-                if "c_dialog_ok_screen" in screens and "c_main_menu_screen" in screens:
-                    # the join failed: the game went back to the main menu with a message
-                    self.join_failures += 1
-                    self.join_windows.append((at, t, "failed"))
-                    if self.join_failures >= self.failures_allowed:
-                        self.note(t, "join %d failed (a message on the main menu), failure %d: the plan stops"
-                                  % (self.join_tries, self.join_failures))
-                        self.join_ended = t
-                        self.halt()
-                        return
-                    self.note(t, "join %d failed: a message on the main menu" % self.join_tries)
-                    self.press(t, "a-button", 2, "the message: OK")
-                    self.join = ["failed", screens, t]
-                return
-            created = [lt for lt, line in list(self.copy.lines)
-                       if lt >= at - 1 and "port online: call XNetCreateKey " in line]
-            if not created:
-                self.join_windows.append((at, t, "joined"))
-                self.note(t, "join %d: in a lobby, with no key made: joined" % self.join_tries)
-                history.setdefault(self.copy.name, {}).setdefault("=joined", t)
-                self.join_ended = t
-                self.join = None
-                self.index += 1
-                return
-            self.join_windows.append((at, t, "a game of its own"))
-            if self.join_tries >= JOIN_TRIES:
-                self.note(t, "join %d: a game of its own (a key made at %.1f s) %d times: the plan stops"
-                          % (self.join_tries, created[0], self.join_tries))
-                self.join_ended = t
-                self.halt()
-                return
-            self.note(t, "join %d: a game of its own (a key made at %.1f s): the game found had left the list"
-                      % (self.join_tries, created[0]))
-            self.press(t, "b-button", 2, "out of the lobby, back to the browser")
-            self.join = ["back", screens, t]
+            if screens != before and settled:
+                self.join_answered(t, screens, history, at)
+            elif t - at >= CHANGE_WAIT * 2:
+                self.join_windows.append((at, t, "no change"))
+                self.join = None          # nothing came of it: again
         elif phase == "back":
-            if browser in screens and lobby not in screens and settled:
+            if browser in screens and LOBBY_SCREEN not in screens and settled:
                 self.join = None
             elif t - at >= CHANGE_WAIT:
                 self.press(t, "b-button", 2, "back again (%s)" % (", ".join(screens) or "none"))
@@ -1429,6 +1383,54 @@ class Planner:
                 self.focus = 3
                 self.index = max(i for i in range(self.index) if self.steps[i][0] == "menu")
                 self.note(t, "the main menu again: system link, then join %d" % (self.join_tries + 1))
+
+    def join_asked(self, t, screens):
+        """The step's A on the game under the first item. One tap of the two
+        (menu_pad.c): A goes down at the read after the move's, so the browser's
+        list has no time to change in between (with two taps, three reads apart,
+        the focus was often back on the first item when A came)."""
+        with open(self.pad_file, "a") as f:
+            f.write("tap dpad-down a-button\n")
+        self.join_tries += 1
+        self.note(t, "tap dpad-down a-button (join %d: the game under the first item)" % self.join_tries)
+        self.join = ["sent", screens, t]
+
+    def join_answered(self, t, screens, history, at):
+        """What came of the A pressed AT: a lobby, the found game's or one of this
+        copy's own, or a message on the main menu."""
+        if LOBBY_SCREEN not in screens:
+            if "c_dialog_ok_screen" in screens and "c_main_menu_screen" in screens:
+                self.join_failures += 1
+                self.join_windows.append((at, t, "failed"))
+                if self.join_failures >= self.failures_allowed:
+                    self.note(t, "join %d failed (a message on the main menu), failure %d: the plan stops"
+                              % (self.join_tries, self.join_failures))
+                    self.join_ended = t
+                    self.halt()
+                    return
+                self.note(t, "join %d failed: a message on the main menu" % self.join_tries)
+                self.press(t, "a-button", 2, "the message: OK")
+                self.join = ["failed", screens, t]
+            return
+        created = [lt for lt, line in list(self.copy.lines) if lt >= at - 1 and "port online: call XNetCreateKey " in line]
+        if not created:
+            self.join_windows.append((at, t, "joined"))
+            self.note(t, "join %d: in a lobby, with no key made: joined" % self.join_tries)
+            history.setdefault(self.copy.name, {}).setdefault("=joined", t)
+            self.join_ended = t
+            self.join = None
+            self.index += 1
+            return
+        self.join_windows.append((at, t, "a game of its own"))
+        own = "join %d: a game of its own (a key made at %.1f s)" % (self.join_tries, created[0])
+        if self.join_tries >= JOIN_TRIES:
+            self.note(t, "%s %d times: the plan stops" % (own, self.join_tries))
+            self.join_ended = t
+            self.halt()
+            return
+        self.note(t, "%s: the game found had left the list" % own)
+        self.press(t, "b-button", 2, "out of the lobby, back to the browser")
+        self.join = ["back", screens, t]
 
     def done(self):
         return self.index >= len(self.steps)

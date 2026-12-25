@@ -6,7 +6,7 @@
    graphics_raster.c) and the blend with the target's pixel. This is the plain
    way: graphics_plan.c does the same for several pixels at once, and is held
    against it. A draw the drawing backend does not take comes here too
-   (graphics_target.c), and the backend's shaders do the same arithmetic
+   (graphics_target_draw.c), and the backend's shaders do the same arithmetic
    (graphics_shader_*.c).
 
    What the game's code shows:
@@ -952,7 +952,7 @@ static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int kind,
 	/* a texture the device draws into as well (a render target the game
 	   reads back as a texture): with the drawing backend on, its image
 	   holds the pixels; the backend reads that image as it is, and the
-	   software path brings it to the memory first (graphics_target.c) */
+	   software path brings it to the memory first (graphics_target_draw.c) */
 	s->physical = texture->Data + level.offset;
 	s->bits = (BYTE const *)port_video_pointer(texture->Data + level.offset);
 	s->format = format;

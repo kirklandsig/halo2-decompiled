@@ -172,9 +172,31 @@ static void port_evdev_tell_added(const struct port_evdev_pad *pad, const char *
 	}
 }
 
+/* a free entry made the gamepad on the stream FD, with what it has down now:
+   half of one or whole, read by the line MAP (GIVEN: the player's) or by the
+   kernel's names. DESCRIPTION is NULL for a stream that is no device */
+static void port_evdev_set_up(struct port_evdev_pad *pad, int fd, enum port_evdev_half half,
+	const struct port_evdev_description *description, const char *map, int given)
+{
+	const char *swap = port_setting("HALO2_PORT_GAMEPAD_SWAP_XY");
+	memset(pad, 0, sizeof(*pad));
+	pad->fd = fd;
+	pad->half = half;
+	pad->described = description != NULL;
+	pad->rumble = port_evdev_takes_rumble(fd);
+	pad->effect = -1;
+	pad->silent = pad->described; /* (until it is found to have told of its sticks) */
+	port_evdev_init_axes(pad, fd, description, swap);
+	if (map)
+		port_evdev_init_map(pad, description, map);
+	pad->swap_mapped = map && !given && swap && swap[0] == '1';
+	port_evdev_sync(pad);
+	pad->down = port_evdev_down(pad);
+}
+
 int port_evdev_add(int fd, dev_t device, int is_virtual)
 {
-	const char *swap = port_setting("HALO2_PORT_GAMEPAD_SWAP_XY"), *map = NULL;
+	const char *map = NULL;
 	struct port_evdev_description description;
 	struct port_evdev_pad *pad;
 	enum port_evdev_half half = PORT_EVDEV_WHOLE;
@@ -202,22 +224,10 @@ int port_evdev_add(int fd, dev_t device, int is_virtual)
 			fcntl(fd, F_SETFL, flags); /* the caller has it back as it was */
 		return -1;
 	}
-	memset(pad, 0, sizeof(*pad));
-	pad->fd = fd;
+	port_evdev_set_up(pad, fd, half, described ? &description : NULL, map, given);
 	pad->port = port == PORT_EVDEV_WAITS ? -1 : port;
-	pad->half = half;
 	pad->device = device;
-	pad->described = described;
 	pad->is_virtual = is_virtual;
-	pad->rumble = port_evdev_takes_rumble(fd);
-	pad->effect = -1;
-	pad->silent = described; /* (until it is found to have told of its sticks) */
-	port_evdev_init_axes(pad, fd, described ? &description : NULL, swap);
-	if (map)
-		port_evdev_init_map(pad, &description, map);
-	pad->swap_mapped = map && !given && swap && swap[0] == '1';
-	port_evdev_sync(pad);
-	pad->down = port_evdev_down(pad);
 	port_gamepad_device(pad->port);
 	port_evdev_publish(pad);
 	if (half != PORT_EVDEV_WHOLE)

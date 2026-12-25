@@ -103,13 +103,30 @@ def later_lists_by_level():
 
 @check
 def people_in_the_plan():
-    """Whoever stands near is a rock to the planner, but not in every third plan for a goal that has held the unit."""
+    """Whoever stands near is a rock to the planner, but not in every third plan for a goal that has held the unit; nor
+    does that one keep to how deep a way may drop."""
     planner = NoPlanner(112)
     for held in range(6):
         d, _, _ = begun(112, 6031)
         d.s.update(planner=planner, actors=[(1, 0, 2, (2.0, 0.0, 0.0))], later_blocks={6031: held})
-        d.later_go(5.0, 200, {}, ORIGIN, AHEAD, 6031, {"point": (5.0, 0.0, 0.0), "near": 0.5})
-    assert [len(q["held"]) for q in planner.asked] == [1, 1, 0, 1, 1, 0], planner.asked
+        d.later_go(5.0, 200, {}, ORIGIN, AHEAD, 6031, {"point": (5.0, 0.0, 0.0), "near": 0.5, "most_drop": 1.5})
+    for words in ("held", "most_drop"):
+        assert [bool(q.get(words)) for q in planner.asked] == [True, True, False] * 2, (words, planner.asked)
+
+
+@check
+def one_left_alone_is_gone_up_to():
+    """Where a script waits for the last one's fall, one that bursts did no harm is gone up to, and fought again at
+    arm's length; one that was not left alone is only looked at from near."""
+    for far, alone, walks, again in ((4.0, True, True, False), (2.0, True, True, True), (4.0, False, False, False),
+                                     (9.0, False, True, False)):
+        planner, there = NoPlanner(121), (far, 0.0, 0.0)
+        d, _, _ = begun(121, "land8")
+        d.s.update(planner=planner, actors=[(8, 7, 3, there, 3, 1.0)], team=1, spent={8: there} if alone else {})
+        d.look_at = lambda *more: True
+        assert d.later_hunt(5.0, 200, {}, ORIGIN, AHEAD), far
+        assert bool(planner.asked) == (walks and not again), (far, alone, planner.asked)
+        assert (8 in d.s["spent"]) == (alone and not again), (far, d.s["spent"])
 
 
 @check
@@ -221,6 +238,22 @@ def stand_on_the_great_car():
             d.later_walk(5.0, since + 4 * k, {}, (3.0 * k, y, 312.0), AHEAD, "car11")
         assert len(steps) == times, (y, steps)
     assert all(to[0] == pos[0] and to[1] == -39.3 and 3 <= n <= 12 for pos, to, n in steps), steps
+
+
+@check
+def fights_on_the_great_car():
+    """In a fight on the great car no step is made but one straight back to its middle line, whichever side the enemy
+    that pushes is on: none over the car's end, nor any while the unit stands in the middle."""
+    d, _, _ = begun(79, "car11")
+    ways = (0.0, 45.0, 90.0, 180.0, 225.0, 270.0)
+    for y, back in ((-39.3, None), (-38.7, 270.0), (-39.9, 90.0)):
+        at = (3.0, y, 792.0)
+        assert [w for w in ways if d.footing(at, math.radians(w))] == ([] if back is None else [back]), y
+        for enemy in ((2.5, y, 792.0), (3.5, y, 792.0), (3.0, y - 0.5, 792.0)):
+            f = {"steps": 0}
+            d.step_back(f, enemy, at, 200)
+            way = math.degrees(f["step"]["way"]) % 360.0 if "step" in f else None
+            assert way == back or abs(way - back) < 0.01, (y, enemy, f)
 
 
 @check

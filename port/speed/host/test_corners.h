@@ -23,7 +23,7 @@ int port_pixel_clip_planes(float *near_plane, float *far_plane)
 	return test_near != 0.0f;
 }
 
-/* the device's near plane (graphics_target.c) */
+/* the device's near plane (graphics_target_draw.c) */
 static float test_new_near(void)
 {
 	test_near = test_next(2) ? 0.0f : 0.05f;

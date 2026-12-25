@@ -409,7 +409,7 @@ if mode == "traced" and "+file" in os.environ.get("WINEDEBUG", ""):
     sys.stderr.write("0024:trace:file:OpenFile %s GENERIC_READ GENERIC_WRITE  creation 4 attributes 0x80\n"
                      % name(root + "/z/cache000.map"))
     sys.stderr.write("0024:trace:file:OpenFile returning 0000005C\n")
-print("port link: stand-in: g_example points at a zero-filled record")
+print("port link: a word of the program's own start")
 sys.stdout.flush()
 if mode == "crash":
     sys.stderr.write("port windows: crash: exception 0xc0000005 at 0x00401263 (image base 0x00400000); writing "

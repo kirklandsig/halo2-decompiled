@@ -79,101 +79,138 @@ SAMPLE_HEAD = 5                                   # the words in front of a copy
 
 # ---- the relay ----
 
+ETH_P_ALL = 3
+SO_TIMESTAMPNS = 35                               # when the system had the frame, not when we read it
+PACKET_OUTGOING = 4                               # our own
+IPV4, ARP = b"\x08\x00", b"\x08\x06"
+UDP = 17
+
+
+class Relay:
+    """The network between the copies: each has a card whose other end is here,
+    and a frame that comes from one goes to the others, later or never as the
+    options say."""
+
+    def __init__(self, args, names):
+        self.args, self.names = args, names
+        self.cards = {self.open_card(name): name for name in names}
+        self.ends = {name: s for s, name in self.cards.items()}
+        self.far = args.far.split(",") if args.far else names
+        self.dice = random.Random(args.seed)
+        self.homes = {}                           # a card's hardware address: whose it is
+        self.waiting = []                         # (when it is due, its number, its way, the frame, whether it is a datagram)
+        self.last = {}                            # for each way: when its last frame is due, which no later one overtakes
+        self.number = 0
+        self.newest = {}                          # for each way: the number of the newest frame handed on
+        self.late = []
+        self.done = {"came": 0, "handed on": 0, "lost": 0, "held back": 0, "overtaken": 0}
+        self.seconds = {name: {} for name in names}     # for each card and second: datagrams, their bytes, broadcasts, the longest of those
+
+    @staticmethod
+    def open_card(name):
+        s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(ETH_P_ALL))
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4000000)
+        s.setsockopt(socket.SOL_SOCKET, SO_TIMESTAMPNS, 1)
+        s.bind((name + "-end", ETH_P_ALL))
+        s.setblocking(False)
+        return s
+
+    def run(self, ending):
+        """Until ENDING has something in it."""
+        while not ending:
+            now = time.time()
+            while self.waiting and self.waiting[0][0] <= now:
+                self.hand_on(now)
+            rest = max(0.0, min(0.2, self.waiting[0][0] - now)) if self.waiting else 0.2
+            for s in select.select(list(self.cards), [], [], rest)[0]:
+                self.read(s)
+
+    def hand_on(self, now):
+        due, number, way, frame, datagram = heapq.heappop(self.waiting)
+        try:
+            self.ends[way[1]].send(frame)
+        except OSError:
+            pass
+        if datagram:
+            self.late.append(now - due)
+            self.done["handed on"] += 1
+            self.done["overtaken"] += number < self.newest.get(way, -1)
+            self.newest[way] = max(number, self.newest.get(way, -1))
+
+    def read(self, s):
+        """All the frames that have come from a card."""
+        while True:
+            try:
+                frame, extra, _, where = s.recvmsg(2048, 64)
+            except (BlockingIOError, InterruptedError):
+                return
+            if where[2] == PACKET_OUTGOING:
+                continue
+            came = time.time()
+            for level, kind, data in extra:
+                if level == socket.SOL_SOCKET and kind == SO_TIMESTAMPNS:
+                    whole, part = struct.unpack("ll", data[:struct.calcsize("ll")])
+                    came = whole + part / 1e9
+            if frame[12:14] in (IPV4, ARP):       # and not the system's own talk of other kinds
+                self.take(self.cards[s], came, frame)
+
+    def take(self, source, came, frame):
+        """A frame that came from a card: counted, and on its way to whom it is for."""
+        self.homes[frame[6:12]] = source
+        everybody = frame[0] & 1
+        datagram = frame[12:14] == IPV4 and frame[23] == UDP
+        # (of one that is sent in pieces the first has the header, and the others are data from there on)
+        if datagram and not struct.unpack("!H", frame[20:22])[0] & 0x1fff:
+            at = 14 + (frame[14] & 15) * 4
+            size = struct.unpack("!H", frame[at + 4:at + 6])[0] - 8
+            # no check sum: the system leaves it to the card, and there is none
+            frame = frame[:at + 6] + b"\0\0" + frame[at + 8:]
+            row = self.seconds[source].setdefault(int(came), [0, 0, 0, 0])
+            row[0] += 1
+            row[1] += size
+            if everybody:
+                row[2] += 1
+                row[3] = max(row[3], size)
+        for name in self.names if everybody else [self.homes.get(frame[0:6])]:
+            if name is not None and name != source:
+                self.send((source, name), came, frame, datagram)
+
+    def send(self, way, came, frame, datagram):
+        """Gives a frame the delay of its way, or loses it, or holds it back
+        behind the next ones."""
+        args, dice = self.args, self.dice
+        poor = way[0] in self.far or way[1] in self.far
+        self.number += 1
+        self.done["came"] += datagram
+        if datagram and poor and dice.random() < args.loss / 100.0:
+            self.done["lost"] += 1
+            return
+        due = came + (max(0.0, args.delay + dice.uniform(-args.spread, args.spread)) / 1000.0 if poor else 0.0)
+        due = max(due, self.last.get(way, 0))
+        if datagram and poor and dice.random() < args.swap / 100.0:
+            self.done["held back"] += 1
+            due += SWAP_SECONDS
+        else:
+            self.last[way] = due
+        heapq.heappush(self.waiting, (due, self.number, way, frame, datagram))
+
+    def report(self):
+        """What it did."""
+        late = sorted(self.late)
+        self.done["late, ms: the middle, 99 of 100, the most"] = \
+            [round(1000 * late[int(len(late) * p)], 2) for p in (0.5, 0.99)] + [round(1000 * late[-1], 2)] if late else []
+        return {"did": self.done, "seconds": self.seconds}
+
+
 def relay(args, names, out):
     """Hands the frames on until it is told to end (SIGTERM), then writes
     what it did to out."""
-    everything = 3                                # ETH_P_ALL
-    stamps = 35                                   # SO_TIMESTAMPNS: when the system had the frame, not when we read it
-    cards = {}
-    for name in names:
-        s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(everything))
-        s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4000000)
-        s.setsockopt(socket.SOL_SOCKET, stamps, 1)
-        s.bind((name + "-end", everything))
-        s.setblocking(False)
-        cards[s] = name
-    ends = {name: s for s, name in cards.items()}
-    dice = random.Random(args.seed)
-    delay, spread, loss, swap = args.delay / 1000.0, args.spread / 1000.0, args.loss / 100.0, args.swap / 100.0
-    far = args.far.split(",") if args.far else names
-    homes, waiting, last = {}, [], {}
-    done = {"came": 0, "handed on": 0, "lost": 0, "held back": 0, "overtaken": 0}
-    newest = {}                                   # for each way: the number of the newest frame handed on
-    seconds = {name: {} for name in names}        # for each card and second: datagrams, their bytes, broadcasts, the longest of those
-    late = []
-    number = 0
-    ending = []
+    network, ending = Relay(args, names), []
     signal.signal(signal.SIGTERM, lambda *_: ending.append(1))
     print("ready", flush=True)
-    while not ending:
-        now = time.time()
-        while waiting and waiting[0][0] <= now:
-            due, count, way, frame, counted = heapq.heappop(waiting)
-            try:
-                ends[way[1]].send(frame)
-            except OSError:
-                pass
-            if counted:
-                late.append(now - due)
-                done["handed on"] += 1
-                done["overtaken"] += count < newest.get(way, -1)
-                newest[way] = max(count, newest.get(way, -1))
-        ready = select.select(list(cards), [], [], max(0.0, min(0.2, waiting[0][0] - now)) if waiting else 0.2)[0]
-        for s in ready:
-            source = cards[s]
-            while True:
-                try:
-                    frame, extra, _, where = s.recvmsg(2048, 64)
-                except (BlockingIOError, InterruptedError):
-                    break
-                if where[2] == 4:                 # PACKET_OUTGOING: our own
-                    continue
-                came = time.time()
-                for level, kind, data in extra:
-                    if level == socket.SOL_SOCKET and kind == stamps:
-                        whole, part = struct.unpack("ll", data[:struct.calcsize("ll")])
-                        came = whole + part / 1e9
-                protocol = frame[12:14]
-                if protocol not in (b"\x08\x00", b"\x08\x06"):
-                    continue                      # the system's own talk of other kinds
-                homes[frame[6:12]] = source
-                everybody = frame[0] & 1
-                datagram = protocol == b"\x08\x00" and frame[23] == 17
-                # (of one that is sent in pieces the first has the header, and the others are data from there on)
-                if datagram and not struct.unpack("!H", frame[20:22])[0] & 0x1fff:
-                    at = 14 + (frame[14] & 15) * 4
-                    size = struct.unpack("!H", frame[at + 4:at + 6])[0] - 8
-                    # no check sum: the system leaves it to the card, and there is none
-                    frame = frame[:at + 6] + b"\0\0" + frame[at + 8:]
-                    row = seconds[source].setdefault(int(came), [0, 0, 0, 0])
-                    row[0] += 1
-                    row[1] += size
-                    if everybody:
-                        row[2] += 1
-                        row[3] = max(row[3], size)
-                to = [n for n in names if n != source] if everybody else [homes.get(frame[0:6])]
-                for name in to:
-                    if name is None or name == source:
-                        continue
-                    way = (source, name)
-                    number += 1
-                    done["came"] += datagram
-                    poor = source in far or name in far
-                    if datagram and poor and dice.random() < loss:
-                        done["lost"] += 1
-                        continue
-                    due = came + (max(0.0, delay + dice.uniform(-spread, spread)) if poor else 0.0)
-                    if datagram and poor and dice.random() < swap:
-                        done["held back"] += 1
-                        due = max(due, last.get(way, 0)) + SWAP_SECONDS
-                    else:
-                        due = last[way] = max(due, last.get(way, 0))
-                    heapq.heappush(waiting, (due, number, way, frame, datagram))
-    late.sort()
-    done["late, ms: the middle, 99 of 100, the most"] = [round(1000 * late[int(len(late) * p)], 2) for p in (0.5, 0.99)] + \
-        [round(1000 * late[-1], 2)] if late else []
+    network.run(ending)
     with open(out, "w") as f:
-        json.dump({"did": done, "seconds": seconds}, f)
+        json.dump(network.report(), f)
 
 
 # ---- what the copies had ----

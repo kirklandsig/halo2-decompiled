@@ -102,7 +102,7 @@ def fight_steps():
 @check
 def fight_steps_on_known_floor():
     """Before a goal with an edge near a step back goes only where the unit has walked: straight back, else to a side of
-    it, else none. Before any other goal straight back, whatever the trail."""
+    it, else none; and so one past a friend. Before any other goal straight back, whatever the trail."""
     for goal, trail, way in ((35, (-0.6, 0.0), 180.0), (35, (0.0, 0.6), 90.0), (35, (3.0, 0.0), None),
                              (40, (3.0, 0.0), 180.0)):
         d, _, _ = fighter([])
@@ -113,6 +113,12 @@ def fight_steps_on_known_floor():
                                                        abs(geometry.half_turn(math.degrees(
                                                                f["step"]["way"]) - way)) < 0.01), (goal, trail, f)
         assert d.footing(ORIGIN, 0.0) == (goal == 40)
+    # past a friend to one side, to the other where only that one has a footing, or not at all
+    d.s["goal"] = level3.GOALS.index(35)
+    for y, way in ((-0.6, -90.0), (0.6, 90.0), (3.0, None)):
+        d.s["trail"], f = [(0.0, y, 0.0)], {"steps": 0}
+        d.step_past(f, 1000, ORIGIN, 0.0)
+        assert f["held"] == 985 and (round(math.degrees(f["step"]["way"]), 6) if "step" in f else None) == way, (y, f)
 
 
 @check
@@ -252,6 +258,18 @@ def fight_leaves_alone():
     assert not d.s["fight"]["on"] and not fires(sent) and not d.fight(1.0, 1500, ORIGIN, AHEAD), sent
     d.s["actors"] = [(0, 60, 3, (3.0, 1.0, 0.25))]
     assert d.fight(1.0, 1510, ORIGIN, AHEAD)
+
+
+@check
+def left_alone_until_it_hits():
+    """One left alone is an enemy again once it hits the unit from near; not one far off, nor another one's hit."""
+    for far, sight, again in ((2.9, 3, True), (6.0, 3, False), (2.9, 0, False)):
+        there = far, 0.0, 0.0
+        d, _, _ = fighter([(7, 22, 3, there, sight, 0.07), (8, 23, 3, (8.0, 0.0, 0.0), 2, 1.0)])
+        d.s.update(spent={7: there}, vit_now=(1, 1, 1.0, 1.0))
+        assert not d.hit(100, ORIGIN) and 7 in d.s["spent"]
+        d.s["vit_now"] = (1, 1, 1.0, 0.9)
+        assert d.hit(104, ORIGIN) and (7 not in d.s["spent"]) == again, (far, sight)
 
 
 @check

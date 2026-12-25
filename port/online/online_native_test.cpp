@@ -189,6 +189,68 @@ static void datagrams_on_ipv6(void)
 	closesocket(v6);
 }
 
+static const char test_words[] = "system link";      /* 11 bytes */
+
+/* a read with nothing to read: "try again", with either call */
+static bool nothing_there(long s)
+{
+	char buffer[64];
+	return recvfrom(s, buffer, sizeof(buffer), 0, NULL, NULL) == -1 && WSAGetLastError() == WSAEWOULDBLOCK &&
+		recv(s, buffer, sizeof(buffer), 0) == -1 && WSAGetLastError() == WSAEWOULDBLOCK;
+}
+
+/* the options that the game sets and reads, and those it does not */
+static void datagram_options(long s)
+{
+	LONG one = 1, value = 0;
+	int length = sizeof(value);
+	check(setsockopt(s, SOL_SOCKET, SO_BROADCAST, (const char *)&one, sizeof(one)) == 0, "SO_BROADCAST set");
+	check(getsockopt(s, SOL_SOCKET, SO_BROADCAST, (char *)&value, &length) == 0 && value != 0 && length == 4, "SO_BROADCAST reads back");
+	value = 0;
+	length = sizeof(value);
+	check(getsockopt(s, SOL_SOCKET, SO_RCVBUF, (char *)&value, &length) == 0 && value > 0 && length == 4, "SO_RCVBUF is not 0");
+	check(setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (const char *)&one, sizeof(one)) == 0, "SO_REUSEADDR set");
+	check(setsockopt(s, SOL_SOCKET, 0x4001, (const char *)&value, sizeof(value)) == -1 && other_reason(), "option 0x4001: no host counterpart");
+	check(setsockopt(s, SOL_SOCKET, SO_LINGER, (const char *)&one, sizeof(one)) == -1 && other_reason(), "SO_LINGER is not taken");
+	check(setsockopt(s, 0, SO_BROADCAST, (const char *)&one, sizeof(one)) == -1 && other_reason(), "only SOL_SOCKET");
+}
+
+/* From socket b, bound to the loopback address and port_b, to a: read into a
+   room of so many bytes, with the sender as the console writes it. What is
+   longer than the room is cut off, on every host (online_host.h) */
+static void datagram_read(long a, long b, unsigned short port_b, const test_socket_address *to_a, int room, const char *what)
+{
+	char buffer[64];
+	union { char bytes[0x1c]; test_socket_address address; } from;
+	int from_length = sizeof(from);
+	check(sendto(b, test_words, 11, 0, (const sockaddr *)to_a, 0x10) == 11, "sendto: all 11 bytes");
+	check(wait_readable(a, 2000), "select: the datagram is there");
+	memset(buffer, 0, sizeof(buffer));
+	memset(&from, 0xcc, sizeof(from));
+	int read = recvfrom(a, buffer, room, 0, (sockaddr *)&from, &from_length);
+	check(read == (room < 11 ? room : 11) && memcmp(buffer, test_words, read) == 0 && buffer[read] == 0, what);
+	check(from_length == 0x10 && from.address.family == AF_INET && from.address.port == htons(port_b) &&
+		from.address.ipv4_address == htonl(test_loopback), "recvfrom: the sender, as the console writes it");
+	check(nothing_there(a), "recv: nothing more");
+}
+
+/* a datagram to a port nobody holds: it is sent, and the socket's next read
+   finds nothing (a Windows host would fail that read with a notice of its own,
+   which the host side keeps from the game); a datagram after it arrives as
+   ever */
+static void datagram_to_nobody(long a, long b, unsigned short port_a, unsigned short port_b)
+{
+	unsigned short port_c = 0;
+	check(port_test_free_udp_port(&port_c) == 0 && port_c != port_a && port_c != port_b, "a port nobody holds");
+	test_socket_address to_a = test_ipv4(test_loopback, port_a), to_nobody = test_ipv4(test_loopback, port_c);
+	check(sendto(a, test_words, 6, 0, (const sockaddr *)&to_nobody, 0x10) == 6, "sendto a port nobody holds: sent");
+	port_test_sleep(50);
+	check(nothing_there(a), "the next read finds nothing, and fails no other way");
+	char buffer[64];
+	check(sendto(b, test_words, 11, 0, (const sockaddr *)&to_a, 0x10) == 11 && wait_readable(a, 2000) &&
+		recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == 11, "and the next datagram arrives");
+}
+
 static void datagrams(void)
 {
 	/* network_link_open_endpoint 0x92ae0: bind to a port on any address,
@@ -199,79 +261,27 @@ static void datagrams(void)
 	long b = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
 	check(a != -1, "UDP socket, non-blocking");
 	check(b != -1, "voice-and-data socket (UDP), non-blocking");
-	LONG one = 1;
-	check(setsockopt(a, SOL_SOCKET, SO_BROADCAST, (const char *)&one, sizeof(one)) == 0, "SO_BROADCAST set");
-	LONG value = 0;
-	int length = sizeof(value);
-	check(getsockopt(a, SOL_SOCKET, SO_BROADCAST, (char *)&value, &length) == 0 && value != 0 && length == 4, "SO_BROADCAST reads back");
-	value = 0;
-	length = sizeof(value);
-	check(getsockopt(a, SOL_SOCKET, SO_RCVBUF, (char *)&value, &length) == 0 && value > 0 && length == 4, "SO_RCVBUF is not 0");
-	check(setsockopt(a, SOL_SOCKET, SO_REUSEADDR, (const char *)&one, sizeof(one)) == 0, "SO_REUSEADDR set");
-	check(setsockopt(a, SOL_SOCKET, 0x4001, (const char *)&value, sizeof(value)) == -1 && other_reason(), "option 0x4001: no host counterpart");
-	check(setsockopt(a, SOL_SOCKET, SO_LINGER, (const char *)&one, sizeof(one)) == -1 && other_reason(), "SO_LINGER is not taken");
-	check(setsockopt(a, 0, SO_BROADCAST, (const char *)&one, sizeof(one)) == -1 && other_reason(), "only SOL_SOCKET");
+	datagram_options(a);
 
 	test_socket_address any = test_ipv4(0, port_a);
-	test_socket_address here_b = test_ipv4(test_loopback, port_b);
-	test_socket_address to_a = test_ipv4(test_loopback, port_a);
+	test_socket_address to_a = test_ipv4(test_loopback, port_a), to_b = test_ipv4(test_loopback, port_b);
 	check(bind(a, (const sockaddr *)&any, 0x10) == 0, "bind to any address");
-	check(bind(b, (const sockaddr *)&here_b, 0x10) == 0, "bind to the loopback address");
+	check(bind(b, (const sockaddr *)&to_b, 0x10) == 0, "bind to the loopback address");
 
 	/* transport_endpoint_receive_from 0xb5060: nothing there yet is "try again" (-2) */
-	char buffer[64];
-	union { char bytes[0x1c]; test_socket_address address; } from;
-	memset(&from, 0, sizeof(from));
-	int from_length = sizeof(from);
-	check(recvfrom(a, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == -1 &&
-		WSAGetLastError() == WSAEWOULDBLOCK, "recvfrom with nothing there: WSAEWOULDBLOCK");
-
+	check(nothing_there(a), "recvfrom with nothing there: WSAEWOULDBLOCK");
 	/* transport_endpoint_send_to 0xb5110 sends; transport_endpoint_receive_from reads and keeps the sender */
-	static const char message[] = "system link";
-	check(sendto(b, message, 11, 0, (const sockaddr *)&to_a, 0x10) == 11, "sendto: all 11 bytes");
-	check(wait_readable(a, 2000), "select: the datagram is there");
-	memset(buffer, 0, sizeof(buffer));
-	memset(&from, 0xcc, sizeof(from));
-	from_length = sizeof(from);
-	int read = recvfrom(a, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length);
-	check(read == 11 && memcmp(buffer, message, 11) == 0, "recvfrom: the datagram");
-	check(from_length == 0x10 && from.address.family == AF_INET && from.address.port == htons(port_b) &&
-		from.address.ipv4_address == htonl(test_loopback), "recvfrom: the sender, as the console writes it");
-	check(recv(a, buffer, sizeof(buffer), 0) == -1 && WSAGetLastError() == WSAEWOULDBLOCK, "recv: nothing more");
+	datagram_read(a, b, port_b, &to_a, 64, "recvfrom: the datagram");
+	datagram_read(a, b, port_b, &to_a, 4, "recvfrom of 11 bytes into a room of 4: the first 4, and no more written");
 
 	/* the other way, from the socket bound to any address */
-	test_socket_address to_b = test_ipv4(test_loopback, port_b);
-	check(sendto(a, message, 6, 0, (const sockaddr *)&to_b, 0x10) == 6 && wait_readable(b, 2000) &&
+	char buffer[64];
+	check(sendto(a, test_words, 6, 0, (const sockaddr *)&to_b, 0x10) == 6 && wait_readable(b, 2000) &&
 		recvfrom(b, buffer, sizeof(buffer), 0, NULL, NULL) == 6, "sendto and recvfrom with no sender asked for");
+	datagram_to_nobody(a, b, port_a, port_b);
 
-	/* a datagram longer than the room for it: the room is filled and the
-	   rest is gone, on every host (online_host.h) */
-	check(sendto(b, message, 11, 0, (const sockaddr *)&to_a, 0x10) == 11 && wait_readable(a, 2000), "a datagram of 11 bytes, for a room of 4");
-	memset(buffer, 0, sizeof(buffer));
-	memset(&from, 0xcc, sizeof(from));
-	from_length = sizeof(from);
-	read = recvfrom(a, buffer, 4, 0, (sockaddr *)&from, &from_length);
-	check(read == 4 && memcmp(buffer, message, 4) == 0 && buffer[4] == 0, "recvfrom: the first 4 bytes, and no more written");
-	check(from_length == 0x10 && from.address.port == htons(port_b) && from.address.ipv4_address == htonl(test_loopback),
-		"recvfrom: the sender of the datagram that was cut off");
-	check(recv(a, buffer, sizeof(buffer), 0) == -1 && WSAGetLastError() == WSAEWOULDBLOCK, "recv: the rest of it is gone");
-
-	/* a datagram to a port nobody holds: it is sent, and the socket's
-	   next read finds nothing (a Windows host would fail that read with a
-	   notice of its own, which the host side keeps from the game); a
-	   datagram after it arrives as ever */
-	unsigned short port_c = 0;
-	check(port_test_free_udp_port(&port_c) == 0 && port_c != port_a && port_c != port_b, "a port nobody holds");
-	test_socket_address to_nobody = test_ipv4(test_loopback, port_c);
-	check(sendto(a, message, 6, 0, (const sockaddr *)&to_nobody, 0x10) == 6, "sendto a port nobody holds: sent");
-	port_test_sleep(50);
-	check(recvfrom(a, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == -1 &&
-		WSAGetLastError() == WSAEWOULDBLOCK, "the next read finds nothing, and fails no other way");
-	check(sendto(b, message, 11, 0, (const sockaddr *)&to_a, 0x10) == 11 && wait_readable(a, 2000) &&
-		recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == 11, "and the next datagram arrives");
-
-	check(sendto(b, message, 4, 1, (const sockaddr *)&to_a, 0x10) == -1 && other_reason(), "flags other than 0 are not taken");
-	check(sendto(b, message, 4, 0, (const sockaddr *)&to_a, 8) == -1 && other_reason(), "a short address is not taken");
+	check(sendto(b, test_words, 4, 1, (const sockaddr *)&to_a, 0x10) == -1 && other_reason(), "flags other than 0 are not taken");
+	check(sendto(b, test_words, 4, 0, (const sockaddr *)&to_a, 8) == -1 && other_reason(), "a short address is not taken");
 	check(closesocket(a) == 0 && closesocket(b) == 0, "closesocket");
 	check(closesocket(a) == -1 && other_reason(), "closesocket on a closed socket fails");
 	check(socket(AF_INET, SOCK_STREAM, IPPROTO_UDP) == -1 && other_reason(), "a kind the game never asks for");
@@ -982,59 +992,25 @@ static void ports_are_taken(void)
 	closesocket(again);
 }
 
-static void peers(void)
+/* a datagram without the port's header is not the port's */
+static void stray_datagram(long s, unsigned short host_port)
 {
-	/* each process's game ports 1000 and 1002 land on free host ports */
-	unsigned host_base = 0, client_base = 0;
-	check(port_test_free_base(&host_base) == 0 && port_test_free_base(&client_base) == 0 &&
-		host_base != client_base && (host_base > client_base ? host_base - client_base : client_base - host_base) > 2,
-		"two bases with free ports");
-	unsigned short host_port = (unsigned short)(host_base + 1000u);
-	/* Release the preceding check's port before starting the host. */
-	XNetCleanup();
-	set_base(host_base);
-	XNADDR host;
-	XNetGetTitleXnAddr(&host);
-	XNKID kid;
-	XNKEY key;
-	check(XNetCreateKey(&kid, &key) == 0 && XNetRegisterKey(&kid, &key) == 0, "the host's session key");
-	check(XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0 &&
-		XNetQosListen(&kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0,
-		"the host listens for QoS probes, with its session's data");
-	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
-	test_socket_address any = test_ipv4(0, 1000);
-	check(s != -1 && bind(s, (const sockaddr *)&any, 0x10) == 0, "the host's port 1000");
-
-	ports_are_taken();
-
-	/* a datagram without the port's header is not the port's */
 	char buffer[32];
-	check(port_test_send_raw(host_port, "stray", 5) == 0, "a datagram that is not the port's");
-	int from_length = 0x10;
 	test_socket_address from;
+	int from_length = 0x10;
+	check(port_test_send_raw(host_port, "stray", 5) == 0, "a datagram that is not the port's");
 	bool dropped = wait_readable(s, 2000);
 	dropped = dropped && recvfrom(s, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == -1 &&
 		WSAGetLastError() == WSAEWOULDBLOCK;
 	check(dropped, "it is dropped: WSAEWOULDBLOCK");
+}
 
-	/* some drawn before there are two processes, as in a program that ran
-	   for a while */
+/* the client's join, and the answer to it */
+static void client_joins(long s, const XNKID *kid, unsigned client_base)
+{
+	char buffer[32];
 	BYTE random[16];
-	check(XNetRandom(random, sizeof(random)) == 0 && !all_zero(random, sizeof(random)), "16 random bytes");
-
-	test_second second;
-	memset(&second, 0, sizeof(second));
-	second.host = host;
-	second.kid = kid;
-	second.key = key;
-	second.base = client_base;
-	int child = port_test_second(&second, sizeof(second));
-	if (child == 0)
-	{
-		closesocket(s);
-		client(&host, &kid, &key, client_base);
-	}
-	check(child > 0, "the client's process");
+	test_socket_address from;
 	memset(buffer, 0, sizeof(buffer));
 	int read = receive_one(s, buffer, sizeof(buffer), &from);
 	check(read == 20 && memcmp(buffer, "join", 4) == 0, "the join (the datagram under a key not registered here was dropped)");
@@ -1051,27 +1027,65 @@ static void peers(void)
 	XNADDR expected = test_console_address(test_loopback, client_base);
 	check(XNetInAddrToXnAddr(in, &remote, &remote_kid) == 0, "transport_security_resolve_address: the address goes back");
 	check(memcmp(&remote, &expected, sizeof(remote)) == 0, "to the client's console address, whole (as its channel holds it)");
-	check(memcmp(&remote_kid, &kid, sizeof(kid)) == 0, "and the session's key (in the game's registry)");
+	check(memcmp(&remote_kid, kid, sizeof(*kid)) == 0, "and the session's key (in the game's registry)");
 	check(XNetGetConnectStatus(in) == 2 && XNetConnect(in) == 0, "connected: network_observer_answer_connect_request lets the request through");
 	check(sendto(s, "welcome", 7, 0, (const sockaddr *)&from, 0x10) == 7, "the answer, to the client's secure address");
-	/* the host goes on with its frames (answering the client's probes)
-	   until the client is done */
-	int status = -1;
-	if (child > 0)
+}
+
+/* the host goes on with its frames (answering the client's probes) until the
+   client is done: its exit status */
+static int serve_until_done(int child)
+{
+	int status = child > 0 ? -2 : -1;
+	for (int waited = 0; status == -2 && waited < 15000; waited += 10)
 	{
-		status = -2;
-		for (int waited = 0; status == -2 && waited < 15000; waited += 10)
-		{
-			XNetGetEthernetLinkStatus();
-			status = port_test_wait_child(child, 10);
-		}
-		if (status == -2)
-			status = port_test_wait_child(child, -1);
+		XNetGetEthernetLinkStatus();
+		status = port_test_wait_child(child, 10);
 	}
-	check(status == 0, "every check in the client passes");
-	XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE);
+	return status == -2 ? port_test_wait_child(child, -1) : status;
+}
+
+static void peers(void)
+{
+	/* each process's game ports 1000 and 1002 land on free host ports */
+	unsigned host_base = 0, client_base = 0;
+	check(port_test_free_base(&host_base) == 0 && port_test_free_base(&client_base) == 0 &&
+		host_base != client_base && (host_base > client_base ? host_base - client_base : client_base - host_base) > 2,
+		"two bases with free ports");
+	/* Release the preceding check's port before starting the host. */
+	XNetCleanup();
+	set_base(host_base);
+	test_second second;
+	memset(&second, 0, sizeof(second));
+	second.base = client_base;
+	XNetGetTitleXnAddr(&second.host);
+	check(XNetCreateKey(&second.kid, &second.key) == 0 && XNetRegisterKey(&second.kid, &second.key) == 0, "the host's session key");
+	check(XNetQosListen(&second.kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0 &&
+		XNetQosListen(&second.kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0,
+		"the host listens for QoS probes, with its session's data");
+	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
+	test_socket_address any = test_ipv4(0, 1000);
+	check(s != -1 && bind(s, (const sockaddr *)&any, 0x10) == 0, "the host's port 1000");
+
+	ports_are_taken();
+	stray_datagram(s, (unsigned short)(host_base + 1000u));
+
+	/* some drawn before there are two processes, as in a program that ran
+	   for a while */
+	BYTE random[16];
+	check(XNetRandom(random, sizeof(random)) == 0 && !all_zero(random, sizeof(random)), "16 random bytes");
+	int child = port_test_second(&second, sizeof(second));
+	if (child == 0)
+	{
+		closesocket(s);
+		client(&second.host, &second.kid, &second.key, client_base);
+	}
+	check(child > 0, "the client's process");
+	client_joins(s, &second.kid, client_base);
+	check(serve_until_done(child) == 0, "every check in the client passes");
+	XNetQosListen(&second.kid, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE);
 	closesocket(s);
-	XNetUnregisterKey(&kid);
+	XNetUnregisterKey(&second.kid);
 	set_base(0);
 }
 

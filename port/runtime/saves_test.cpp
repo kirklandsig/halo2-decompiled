@@ -55,9 +55,9 @@ extern "C" int __cdecl fflush(void *stream);
 extern "C" int __cdecl memcmp(const void *a, const void *b, unsigned int size);
 extern "C" char *__cdecl strstr(const char *text, const char *part);
 extern "C" int __cdecl sprintf(char *text, const char *format, ...);
-extern "C" void __cdecl port_saves_start(void); /* console.c: the game's start */
+extern "C" void __cdecl port_saves_start(void); /* save_folders.c: the game's start */
 
-/* longer than a save without files counts as one that is being made (console.c, PORT_SAVE_MAKING_MS) */
+/* longer than a save without files counts as one that is being made (save_folders.c, PORT_SAVE_MAKING_MS) */
 enum { PAST_MAKING_MS = 250 };
 
 /* ---- the host's calls ---- */

@@ -92,6 +92,11 @@ def microsoft_names(args):
     return args.compiler == "clang" and "msvc" in (args.target or "")
 
 
+def compiler_version(name):
+    """What a compiler says it is: "Ubuntu clang version 18.1.3 (1ubuntu1)"."""
+    return run([name, "--version"]).stdout.split("\n")[0].strip() or name
+
+
 CONVENTIONS_KEPT = {}
 
 

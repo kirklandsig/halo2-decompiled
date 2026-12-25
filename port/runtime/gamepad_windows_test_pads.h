@@ -26,7 +26,9 @@ enum
 	/* two pads of other makers and a wheel, for the joystick calls */
 	FAKE_LIST_OTHER_MAKERS = 1024,
 	/* the first of the halves in port_fake_switch_pads, the others' bits behind it */
-	FAKE_LIST_HALF_1 = 2048
+	FAKE_LIST_HALF_1 = 2048,
+	/* pads whose triggers are buttons, and a flight stick */
+	FAKE_LIST_TWO_STICKS = 131072
 };
 
 /* the axes and the direction pad a joystick has, as the joystick calls say it

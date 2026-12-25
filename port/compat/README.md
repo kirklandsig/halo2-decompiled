@@ -37,7 +37,7 @@ With the PC's count these would go wrong:
 
 | Reader | What it does with the count |
 | --- | --- |
-| the waits for memory from the texture cache (`include/texture_cache_allocation_retry.h`, which 12 files include) | try again for a tenth of a second or a whole one, then give up. On a 3 GHz PC they would give up after a quarter of it |
+| the waits for memory from the texture cache (`include/texture_cache_allocation_retry.h`, which 13 files include) | try again for a tenth of a second or a whole one, then give up. On a 3 GHz PC they would give up after a quarter of it |
 | the game's timing counter (`src/timing_counters_and_fixups.cpp`) | gives seconds |
 | the physics library's clock (`src/havok_processor_clock.cpp`) | measures the counter's rate itself, so it was right with any |
 | the physics library's marks (`include/havok_timer_marks.h` and five files with a copy) | write the count beside the name of each phase of a step, while the library's own profiler is attached. Nothing in the game attaches it |

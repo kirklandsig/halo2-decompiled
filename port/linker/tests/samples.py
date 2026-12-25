@@ -37,96 +37,119 @@ WATCH_REFUSED = [(["port_test_places+[unit"], "missing"), (["port_test_double:9"
                  (["port_test_places+[" * 5 + "port_test_byte" + "]" * 5], "nest")]
 
 
+def main_thread_faults(code, seconds, rows):
+    """What is wrong with a sample's main thread: it stands in port_test_deep_b, called from port_test_deep_a, port_test_calls
+    and main, in that order and with nothing between them."""
+    main_row = next((row for row in rows if row[1]), None)
+    if main_row is None:
+        return ["%.1f s: no main thread" % seconds]
+    _, _, waits_in, _, place, chain = main_row
+    here = code.function(place) if place is not None else None
+    callers = [(code.function(at - 1) or (0, "?"))[1] for at, _ in chain[:3]]
+    if waits_in != -1 or not here or "port_test_deep_b" not in here[1] or any(how == "indirect" for _, how in chain[:3]) or \
+            [want in name for want, name in zip(("port_test_deep_a", "port_test_calls", "main"), callers)] != [True] * 3:
+        return ["%.1f s: %s at %s, called from %s" % (seconds, waits_in, here and here[1], callers)]
+    return []
+
+
+def script_faults(code, seconds, scripts):
+    """What is wrong with a sample's script threads: game time 40 and one thread, of script 5 until tick 100, which evaluates
+    function 3 (port_test_evaluate) with the expression that expression_levels describes."""
+    time, threads = scripts or (None, [])
+    if time == 40 and len(threads) == 1 and threads[0][0] == (0x1234 << 16 | 1) and threads[0][2:4] == (5, 100) and \
+            len(threads[0][5]) == 1 and len(threads[0][5][0]) > 3:
+        kind, number, evaluator, expression = threads[0][5][0][:4]
+        named = code.function(evaluator or 0)
+        if (kind, number) == ("function", 3) and named and "port_test_evaluate" in named[1] and \
+                expression == expression_levels(evaluator):
+            return []
+    return ["%.1f s: script threads %s at game time %s" % (seconds, threads, time)]
+
+
+def sampled(link, folder, image, unlink, seconds=1.5, **options):
+    """A Sampler after a run of the test program three calls deep, spinning (its 'deep' mode), sampled every 0.2 s."""
+    sampler = link.Sampler(image, 0.2, unlink, {}, **options)
+    link.Run(image, folder, seconds, ["deep"], sampler=sampler).go()
+    return sampler
+
+
+def lists_of(link, folder, sampler):
+    """write_samples' (note, rows for run.txt), its files in this folder."""
+    return link.write_samples(folder, sampler, lambda at: "0x%08x" % at, lambda function: "port_test" in function[1])
+
+
 def check_sample(link, out, image, unlink):
-    """--sample: the test program three calls deep, spinning (its 'deep' mode), sampled every 0.2 s for 1.5 s: each sample
-    stops the run and finds the main thread in port_test_deep_b, called from port_test_deep_a, port_test_calls and main, in
-    that order and with nothing between them; the stand-in script runtime gives game time 40 and one thread (script 5, until
-    tick 100, evaluating function 3, port_test_evaluate, whose expression is a call of function 3 in a call of function 3, six
-    deep, the last with the value 7); and the samples' files and run.txt lines are written. --watch (WATCH_SPECS): a pointer's
-    field, a global's value, an index by an earlier watch's label and masked (the salt in the high half) times a record's
-    size, the same index read by an expression of its own, the game's none as an index (no value), floats and a double, a
-    global the image lacks and a watch whose index names it (not read, with why); and the specs watch_parse refuses
-    (WATCH_REFUSED)."""
-    bodies = link.ScriptBodies([0, 1, 2, 5])
-    sampler = link.Sampler(image, 0.2, unlink, {}, watch=WATCH_SPECS, bodies=bodies)
-    link.Run(image, out, 1.5, ["deep"], sampler=sampler).go()
-    code = sampler.code
-    want = ["port_test_deep_a", "port_test_calls", "main"]
-    bad = []
-    for seconds, rows, scripts, picture in sampler.samples:
-        main_r = [r for r in rows if r[1]]
-        if not main_r:
-            bad.append("%.1f s: no main thread" % seconds)
-            continue
-        tid, is_main, nr, sp, pc, chain = main_r[0]
-        at = code.function(pc) if pc is not None else None
-        names = [code.function(a - 1) for a, how in chain]
-        got = [n[1] for n in names if n]
-        if nr != -1 or not at or "port_test_deep_b" not in at[1] or len(got) < 3 or \
-                any(w not in g for w, g in zip(want, got)) or any(how == "indirect" for a, how in chain[:3]):
-            bad.append("%.1f s: %s at %s, calls %s" % (seconds, nr, at[1] if at else pc,
-                                                         [(g, h) for g, (a, h) in zip(got, chain)]))
-        gt, threads = scripts if scripts else (None, [])
-        if gt != 40 or len(threads) != 1 or threads[0][0] != (0x1234 << 16 | 1) or threads[0][2:4] != (5, 100) or \
-                len(threads[0][5]) != 1 or threads[0][5][0][:2] != ("function", 3) or \
-                not code.function(threads[0][5][0][2] or 0) or \
-                "port_test_evaluate" not in code.function(threads[0][5][0][2])[1] or \
-                len(threads[0][5][0]) < 4 or threads[0][5][0][3] != expression_levels(threads[0][5][0][2]):
-            bad.append("%.1f s: script threads %s at game time %s" % (seconds, threads, gt))
-    sdir = out / "sample"
-    sdir.mkdir(exist_ok=True)
-    note, lines = link.write_samples(sdir, sampler, lambda a: "0x%08x" % a, lambda fn: "port_test" in fn[1])
-    # --watch: each kept watch's value in every sample, as watch.tsv writes it
-    texts = [[link.watch_text(v, w[3]) for v, w in zip(vals, sampler.watches)] for t, vals in sampler.watched]
-    why = dict((b, sampler.watch_why.get(b)) for b in sampler.watch_bad)
-    if why != WATCH_BAD or [w[0] for w in sampler.watches] != [w for w in WATCH_SPECS if w not in WATCH_BAD] or \
-            not texts or any(len(t) != len(WATCH_WANT) or t[1] in ("", "0x0") or
-                             any(w is not None and g != w for g, w in zip(t, WATCH_WANT)) for t in texts) or \
-            "g_game_time_globals->8:4 changed 0 times" not in note or "the watch its index names was left out" not in note or \
-            not (sdir / "watch.tsv").exists() or \
-            "\t-4.25 5 6.75\t" not in (sdir / "watch.tsv").read_text():
-        bad.append("watched %s, not read %s" % (texts[:1], why))
-    refused = []
+    """--sample: each sample stops the run and finds the main thread with its callers, and the script runtime's clock and
+    thread, whose expression is a call of function 3 in a call of function 3, six deep, the last with the value 7; and the
+    samples' files and run.txt's lines are written."""
+    folder = fresh(out / "sample")
+    sampler = sampled(link, folder, image, unlink)
+    faults = [] if len(sampler.samples) > 2 else ["%d samples" % len(sampler.samples)]
+    for seconds, rows, scripts, _ in sampler.samples:
+        faults += main_thread_faults(sampler.code, seconds, rows) + script_faults(sampler.code, seconds, scripts)
+    note, _ = lists_of(link, folder, sampler)
+    text = (folder / "scripts.tsv").read_text()
+    if "port_test_deep_b" not in note or "until tick 100 (+60)" not in text or \
+            "port_test_evaluate (function 3)[" * 6 + "0x7" + "]" * 6 not in text:
+        faults.append("written: %s; %s" % (note[:300], text[-300:]))
+    return verdict("sample", faults[:3], "%d samples, each with the run stopped: the main thread three calls deep with its callers; "
+                   "the script thread: script 5 until tick 100 at game time 40, its expression read through six calls to the "
+                   "value 7" % len(sampler.samples))
+
+
+def check_watches(link, out, image, unlink):
+    """--watch (WATCH_SPECS): a pointer's field, a global's value, an index by an earlier watch's label and masked (the salt in
+    the high half) times a record's size, the same index read by an expression of its own, the game's none as an index (no
+    value), floats and a double, a global the image lacks and a watch whose index names it (not read, with why)."""
+    folder, faults = fresh(out / "watches"), []
+    sampler = sampled(link, folder, image, unlink, watch=WATCH_SPECS)
+    note, _ = lists_of(link, folder, sampler)
+    texts = [[link.watch_text(value, watch[3]) for value, watch in zip(values, sampler.watches)] for _, values in sampler.watched]
+    why = dict((spec, sampler.watch_why.get(spec)) for spec in sampler.watch_bad)
+    if why != WATCH_BAD or [watch[0] for watch in sampler.watches] != [spec for spec in WATCH_SPECS if spec not in WATCH_BAD]:
+        faults.append("not read: %s" % why)
+    if not texts or any(len(text) != len(WATCH_WANT) or text[1] in ("", "0x0") or
+                        any(want not in (None, got) for got, want in zip(text, WATCH_WANT)) for text in texts):
+        faults.append("read: %s" % texts[:1])
+    listed = (folder / "watch.tsv").read_text() if (folder / "watch.tsv").exists() else ""
+    if "g_game_time_globals->8:4 changed 0 times" not in note or "the watch its index names was left out" not in note or \
+            "\t-4.25 5 6.75\t" not in listed:
+        faults.append("written: %s; %s" % (note[:300], listed[-300:]))
+    return verdict("watches", faults, "the game time through its pointer, a record's floats by an index another watch holds and by one "
+                   "of its own, the game's none as an index (no value), a double; %d not read, with why" % len(WATCH_BAD))
+
+
+def check_watch_refusals(link):
+    """The watches that watch_parse refuses (WATCH_REFUSED), each with its reason."""
+    faults = []
     for specs, word in WATCH_REFUSED:
-        labels, why_not = {}, None
-        for i, spec in enumerate(specs):
+        labels, why = {}, None
+        for number, spec in enumerate(specs):
             try:
-                label, expr, kind = link.watch_parse(spec, labels)
+                label, _, kind = link.watch_parse(spec, labels)
                 if label:
-                    labels[label] = (i, kind)
+                    labels[label] = (number, kind)
             except link.WatchError as e:
-                why_not = str(e)
-        if why_not is None or word not in why_not:
-            refused.append("%s: %s" % (specs[-1], why_not or "taken"))
-    if refused:
-        bad.append("watch_parse took or refused wrongly: %s" % "; ".join(refused))
-    text = (sdir / "scripts.tsv").read_text()
-    full = "port_test_evaluate (function 3)[" * 6 + "0x7" + "]" * 6
-    if len(sampler.samples) < 3 or bad or "port_test_deep_b" not in note or \
-            "until tick 100 (+60)" not in text or full not in text:
-        return failed("sample: %d samples; %s; %s" % (len(sampler.samples), bad[:2], note[:300]))
-    # --script-body 0,1,2,5: each body once (they never change), whole; script 5 is past the scenario's three
-    btext = (sdir / "script-bodies.txt").read_text() if (sdir / "script-bodies.txt").exists() else ""
-    chain = "\n".join("  " * (1 + i) + "port_test_evaluate (function 3)" for i in range(6)) + \
-        "\n" + "  " * 7 + "unparsed 0x7\n"
-    if [r[3] for r in bodies.rows] != [0, 1, 2] or bodies.reads != len(sampler.samples) or \
-            any(not re.search(w, btext) for w in BODY_WANT) or chain not in btext or \
-            "script bodies" not in [r[1] for r in lines]:
-        return failed("sample: --script-body read %s in %d of %d samples; script-bodies.txt: %r" % (
-            [r[3] for r in bodies.rows], bodies.reads, len(sampler.samples), btext[-700:]))
-    tid, is_main, nr, sp, pc, chain = [r for r in sampler.samples[0][1] if r[1]][0]
-    print("ok   sample: %d samples, each with the run stopped: in %s, called from %s; the script thread: script "
-          "5 until tick 100 at game time 40, evaluating %s, its expression read through six calls to the value 7; "
-          "watched: the game time 40 through its pointer, a record's "
-          "floats by an index another watch holds (%s) and by an index of its own, the game's none as an index "
-          "(no value), a double; %d watches not read, with why; %d specs refused" % (
-              len(sampler.samples), code.function(pc)[1], " <- ".join(
-                  code.function(a - 1)[1] + " (%s)" % how for a, how in chain[:3]),
-              code.function(sampler.samples[0][2][1][0][5][0][2])[1], texts[0][3], len(WATCH_BAD),
-              len(WATCH_REFUSED)))
-    return passed("sample: --script-body 0,1,2,5: scripts 0, 1 and 2 read whole once in %d samples (script 0 six "
-                  "calls deep, script 1 a real, a boolean, a short, a global and a script call, script 2 no root), "
-                  "script 5 never (the scenario has 3)" % bodies.reads)
+                why = str(e)
+        if why is None or word not in why:
+            faults.append("%s: %s" % (specs[-1], why or "taken"))
+    return verdict("watch refusals", faults, "%d specs refused, each with its reason" % len(WATCH_REFUSED))
+
+
+def check_sampled_bodies(link, out, image, unlink):
+    """--script-body 0,1,2,5: each body once, whole, since they never change; script 5 is past the scenario's three."""
+    folder, faults, bodies = fresh(out / "sampled-bodies"), [], link.ScriptBodies([0, 1, 2, 5])
+    sampler = sampled(link, folder, image, unlink, bodies=bodies)
+    _, rows = lists_of(link, folder, sampler)
+    text = (folder / "script-bodies.txt").read_text() if (folder / "script-bodies.txt").exists() else ""
+    chain = "\n".join("  " * (1 + i) + "port_test_evaluate (function 3)" for i in range(6)) + "\n" + "  " * 7 + "unparsed 0x7\n"
+    if [row[3] for row in bodies.rows] != [0, 1, 2] or bodies.reads != len(sampler.samples):
+        faults.append("read %s in %d of %d samples" % ([row[3] for row in bodies.rows], bodies.reads, len(sampler.samples)))
+    if chain not in text or any(not re.search(want, text) for want in BODY_WANT) or "script bodies" not in [row[1] for row in rows]:
+        faults.append("script-bodies.txt: %r" % text[-700:])
+    return verdict("sampled bodies", faults, "scripts 0, 1 and 2 read whole once in %d samples (script 0 six calls deep, script 1 a "
+                   "real, a boolean, a short, a global and a script call, script 2 no root), script 5 never (the scenario has 3)"
+                   % bodies.reads)
 
 
 # script-bodies.txt's lines for the test program's scenario (patterns)
@@ -712,89 +735,99 @@ int main(void)
 """
 
 
-def check_sample_chains(link, out, cc):
-    """The samples' call chains: a program with 6 waiting threads and a busy main thread 300 calls deep is sampled every 0.1
-    s. No chain is worked out while the run stands still; the main thread's goes on past the bytes that are searched for its
-    start, up to SAMPLE_CHAIN_LINKS, each link the same function; a waiting thread's is worked out once and kept while its
-    stack is the same; and the sampler's `chains` leaves out the other threads' or every one, each keeping its place. The
-    number of failures (0 or 1)."""
-    d = out / "chains"
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "chains.c").write_text(CHAINS_SOURCE)
-    image = d / "chains.elf"
-    p = link.run(cc + ["-O0", "-fno-omit-frame-pointer", "-no-pie", "-o", os.path.relpath(image, ROOT),
-                       os.path.relpath(d / "chains.c", ROOT), "-lpthread"])
-    if p.returncode != 0:
-        return failed("chains: the test program does not build: %s" % p.stderr[-300:])
-    fails, said = [], []
-    for chains in ("all", "main", "none"):
-        sampler = link.Sampler(image, 0.1, None, {})
-        sampler.chains = chains
-        whole, worked, pids = sampler.code.call_chain, [], []
-        take = sampler.take
+CHAIN_THREADS = 7                   # the main thread and 6 that wait
 
-        def noted(pid, seconds, may_stop):
-            pids[:] = [pid]
-            take(pid, seconds, may_stop)
 
-        def chain(sp, pc, data, read_mem):
-            with open("/proc/%d/stat" % pids[0]) as f:
-                st = f.read()
-            worked.append((st[st.rindex(")") + 2], len(data)))
-            return whole(sp, pc, data, read_mem)
-        sampler.take, sampler.code.call_chain = noted, chain
-        link.Run(image, d, 1.2, sampler=sampler).go()
+class ChainRun:
+    """The program of CHAINS_SOURCE sampled every 0.1 s with one of the sampler's three ways: the call chains of all threads, of
+    the main one or of none. worked has (the main thread's state in /proc, the bytes searched) of each chain worked out."""
+
+    def __init__(self, link, image, folder, chains):
+        self.link, self.chains, self.worked, self.pid = link, chains, [], None
+        self.sampler = link.Sampler(image, 0.1, None, {})
+        self.sampler.chains = chains
+        self.take, self.call_chain = self.sampler.take, self.sampler.code.call_chain
+        self.sampler.take, self.sampler.code.call_chain = self.noted_take, self.noted_chain
+        link.Run(image, folder, 1.2, sampler=self.sampler).go()
         # the threads are all there from the second sample at the latest
-        samples = [rows for seconds, rows, scripts, picture in sampler.samples if len(rows) == 7][1:]
-        if len(samples) < 3:
-            fails.append("%s: %d samples with 7 threads" % (chains, len(samples)))
-            continue
-        still = [w for w in worked if w[0] in "Tt"]
+        self.samples = [rows for _, rows, _, _ in self.sampler.samples if len(rows) == CHAIN_THREADS][1:]
+
+    def noted_take(self, pid, seconds, may_stop):
+        self.pid = pid
+        self.take(pid, seconds, may_stop)
+
+    def noted_chain(self, sp, pc, data, read_mem):
+        state = Path("/proc/%d/stat" % self.pid).read_text()
+        self.worked.append((state[state.rindex(")") + 2], len(data)))
+        return self.call_chain(sp, pc, data, read_mem)
+
+    def work_faults(self):
+        """When the chains were worked out, and how often."""
+        faults, still = [], [work for work in self.worked if work[0] in "Tt"]
         if still:
-            fails.append("%s: %d of %d chains worked out while the run stood still" % (chains, len(still), len(worked)))
-        if any(n > link.SAMPLE_STACK_BYTES for state, n in worked):
-            fails.append("%s: more than SAMPLE_STACK_BYTES searched for a chain's start" % chains)
-        if len(sampler.held) != sampler.stops or not sampler.stops:
-            fails.append("%s: %d stops, %d timed" % (chains, sampler.stops, len(sampler.held)))
-        for rows in samples:
-            main_r = [r for r in rows if r[1]][0]
-            others = [r for r in rows if not r[1]]
-            names = [(sampler.code.function(a - 1) or (0, "?"))[1] for a, how in main_r[5]]
-            if any(r[3] is None or r[4] is None for r in rows):
-                fails.append("%s: a thread without its place" % chains)
-            elif chains == "none" and any(r[5] for r in rows) or chains == "main" and any(r[5] for r in others):
-                fails.append("%s: chains of threads left out" % chains)
-            elif chains != "none" and (len(names) < link.SAMPLE_CHAIN_LINKS or
-                                       set(names[:link.SAMPLE_CHAIN_LINKS]) != {"port_test_down"}):
-                fails.append("%s: the main thread's chain has %d links: %s" % (chains, len(names), names[-3:]))
-            elif chains == "all" and any(len(r[5]) < 21 for r in others):
-                fails.append("all: the waiting threads' chains have %s links" % [len(r[5]) for r in others])
-            if fails:
-                break
+            faults.append("%d of %d chains worked out while the run stood still" % (len(still), len(self.worked)))
+        if any(size > self.link.SAMPLE_STACK_BYTES for _, size in self.worked):
+            faults.append("more than SAMPLE_STACK_BYTES searched for a chain's start")
+        if len(self.sampler.held) != self.sampler.stops or not self.sampler.stops:
+            faults.append("%d stops, %d timed" % (self.sampler.stops, len(self.sampler.held)))
         # a waiting thread's stack stays the same, so most samples work out the main thread's chain alone. Not every one: a
         # thread is now and then caught as it goes back to its wait after the last stop, more often on a loaded machine (27
         # chains in 11 samples)
-        if chains == "all" and len(worked) > 7 * len(sampler.samples) / 2:
-            fails.append("all: %d chains worked out in %d samples of 7 threads" % (len(worked), len(sampler.samples)))
-        # the rule itself, on a made-up sample: a chain is kept while the thread's place and stack are the same, and only then
-        if chains == "all":
-            rows = [(n, n == 1, 0, 4096 * n, 64, bytes(16)) for n in (1, 2, 3)]
-            asked = []
-            sampler.code.call_chain = lambda sp, pc, data, read_mem: asked.append(sp) or [(sp, "test")]
-            first, second = sampler.chain_rows(rows, "all"), sampler.chain_rows(rows, "all")
-            moved = [rows[0], rows[1][:5] + (b"\1" * 16,), rows[2][:4] + (65, rows[2][5])]
-            sampler.chain_rows(moved, "all")
-            sampler.chain_rows(moved[:1], "all")
-            sampler.chain_rows(moved, "all")
-            if asked != [4096, 8192, 12288, 8192, 12288, 8192, 12288] or first != second:
-                fails.append("a made-up sample's chains worked out at the stacks %s" % asked)
-        (d / chains).mkdir(exist_ok=True)
-        note, lines = link.write_samples(d / chains, sampler, lambda a: "0x%08x" % a, lambda fn: True)
-        want = {"all": None, "main": "the main thread's call chains alone", "none": "no call chains"}
-        if any((words in note) != (chains == which) for which, words in want.items() if words) or "of the stops under" not in note:
-            fails.append("%s: the samples' line: %s" % (chains, note[:200]))
-        said.append("%s: %d worked out in %d samples" % (chains, len(worked), len(sampler.samples)))
-    if fails:
-        return failed("chains: " + "; ".join(fails)[:900])
-    return passed("chains: worked out after the run went on again, %d links deep for the main thread, one a waiting "
-                  "thread while its stack is the same (%s)" % (link.SAMPLE_CHAIN_LINKS, "; ".join(said)))
+        if self.chains == "all" and len(self.worked) > CHAIN_THREADS * len(self.sampler.samples) / 2:
+            faults.append("%d chains worked out in %d samples of %d threads" % (
+                len(self.worked), len(self.sampler.samples), CHAIN_THREADS))
+        return faults
+
+    def sample_faults(self, rows):
+        """One sample's threads: each with its place, and with a chain where one was asked for."""
+        links, main_row = self.link.SAMPLE_CHAIN_LINKS, next(row for row in rows if row[1])
+        others = [row for row in rows if not row[1]]
+        names = [(self.sampler.code.function(at - 1) or (0, "?"))[1] for at, _ in main_row[5]]
+        if any(row[3] is None or row[4] is None for row in rows):
+            return ["a thread without its place"]
+        if any(row[5] for row in {"none": rows, "main": others, "all": []}[self.chains]):
+            return ["chains of threads left out"]
+        if self.chains != "none" and (len(names) < links or set(names[:links]) != {"port_test_down"}):
+            return ["the main thread's chain has %d links: %s" % (len(names), names[-3:])]
+        if self.chains == "all" and any(len(row[5]) < 21 for row in others):
+            return ["the waiting threads' chains have %s links" % [len(row[5]) for row in others]]
+        return []
+
+
+def check_sample_chains(link, out, cc):
+    """The samples' call chains: a program with 6 waiting threads and a busy main thread 300 calls deep. No chain is worked out
+    while the run stands still; the main thread's goes on past the bytes that are searched for its start, up to
+    SAMPLE_CHAIN_LINKS, each link the same function; a waiting thread's is worked out once and kept while its stack is the same;
+    and the sampler's `chains` leaves out the other threads' or every one, each keeping its place."""
+    folder, faults, said = fresh(out / "chains"), [], []
+    (folder / "chains.c").write_text(CHAINS_SOURCE)
+    image = folder / "chains.elf"
+    p = link.run(cc + ["-O0", "-fno-omit-frame-pointer", "-no-pie", "-o", rel(image), rel(folder / "chains.c"), "-lpthread"])
+    if p.returncode:
+        return failed("chains: the test program does not build: %s" % p.stderr[-300:])
+    for chains in ("all", "main", "none"):
+        run = ChainRun(link, image, folder, chains)
+        found = ["%d samples with %d threads" % (len(run.samples), CHAIN_THREADS)] if len(run.samples) < 3 else run.work_faults()
+        found += next(filter(None, map(run.sample_faults, run.samples)), [])
+        note, _ = lists_of(link, fresh(folder / chains), run.sampler)
+        if "of the stops under" not in note or [word in note for word in ("the main thread's call chains alone", "no call chains")] != \
+                [chains == "main", chains == "none"]:
+            found.append("the samples' line: %s" % note[:200])
+        faults += ["%s: %s" % (chains, fault) for fault in found]
+        said.append("%s: %d worked out in %d samples" % (chains, len(run.worked), len(run.sampler.samples)))
+    return verdict("chains", faults, "worked out after the run went on again, %d links deep for the main thread, one a waiting "
+                   "thread while its stack is the same (%s)" % (link.SAMPLE_CHAIN_LINKS, "; ".join(said)))
+
+
+def check_kept_chains(link, out, image):
+    """A chain is kept while the thread's place and stack are the same, and only then (chain_rows, on made-up samples)."""
+    sampler, asked = link.Sampler(image, 0.1, None, {}), []
+    sampler.code.call_chain = lambda sp, pc, data, read_mem: asked.append(sp) or [(sp, "test")]
+    rows = [(n, n == 1, 0, 4096 * n, 64, bytes(16)) for n in (1, 2, 3)]
+    first, second = sampler.chain_rows(rows, "all"), sampler.chain_rows(rows, "all")
+    moved = [rows[0], rows[1][:5] + (b"\1" * 16,), rows[2][:4] + (65, rows[2][5])]
+    for sample in (moved, moved[:1], moved):
+        sampler.chain_rows(sample, "all")
+    faults = [] if asked == [4096, 8192, 12288, 8192, 12288, 8192, 12288] and first == second else \
+        ["worked out at the stacks %s" % asked]
+    return verdict("kept chains", faults, "worked out again where a thread's place or stack is another one, and where it was away")

@@ -112,14 +112,14 @@ def dry_run():
     """The commands and the environment of a run, with nothing built or started: no display, the harness's own prefix, the
     data only when asked, host paths spelled for Wine's Z: drive."""
     with Stage() as stage:
-        status, out, err = capture(stage.argv("--dry-run", "--script", "title", "--stand-in", "g_484b38",
-                                              "--define", "A=1", "--every", "5", "--name", "dry", "--data",
+        status, out, err = capture(stage.argv("--dry-run", "--script", "title", "--define", "A=1",
+                                              "--every", "5", "--name", "dry", "--data",
                                               stage.data, "--env", "HALO2_PORT_LANGUAGE=1", "--script-delay", "0"),
                                    stage.env())
         assert status == 0, err
         lines = dict(l.split(": ", 1) for l in out.splitlines() if ": " in l)
-        assert "--windows" in lines["build (no image yet)"] and "--stand-in g_484b38" in lines["build (no image yet)"] \
-            and "--define A=1" in lines["build (no image yet)"] and "--port-opt 3" in lines["build (no image yet)"], out
+        assert "--windows" in lines["build (no image yet)"] and "--define A=1" in lines["build (no image yet)"] \
+            and "--port-opt 3" in lines["build (no image yet)"], out
         assert "--run" not in lines["build (no image yet)"] and "--windows-run" not in lines["build (no image yet)"]
         assert lines["run"].endswith("image-msvcrt.exe"), lines["run"]
         env = dict(e.split("=", 1) for e in lines["run environment"].split(", "))
@@ -167,13 +167,13 @@ def whole_run_to_the_limit():
     assert steps and not problems
     with Stage() as stage:
         status, out, err = capture(stage.argv(
-            "--script", "title", "--data", stage.data, "--every", "0.5", "--frames", "5", "--png", "--stand-in", "g_484b38",
+            "--script", "title", "--data", stage.data, "--every", "0.5", "--frames", "5", "--png",
             "--name", "one", "--script-delay", "0"), stage.env(pad_line=steps[0]["line"]))
         assert status == 0, err + out
         written, text, run = stage.report("one"), stage.text("one"), os.path.join(stage.out, "one")
         summary = written["summary"]
         calls = stage.link_calls()
-        assert len(calls) == 1 and "--windows" in calls[0] and "--stand-in g_484b38" in calls[0], calls
+        assert len(calls) == 1 and "--windows" in calls[0], calls
         check_wine_environment(stage, script)
         stop = summary["stop"]
         assert stop["kind"] == "time limit" and stop["status"] == 5 and stop["started"], stop
@@ -184,7 +184,7 @@ def whole_run_to_the_limit():
         assert len(pad) == 2 and pad[0]["note"] == steps[0]["note"] and pad[0]["what"] == "start-button down", pad
         assert pad[0]["run second"] <= pad[1]["run second"] and all(p["run second"] <= p["read second"] + 1e-6 for p in pad) and \
             "by the runtime's clock; the harness read these notes" in text, pad
-        assert any("stand-in: g_example" in s["text"] for s in summary["said"])
+        assert any("a word of the program's own start" in s["text"] for s in summary["said"])
         drives = dict((d["drive"], d) for d in summary["drives"])
         assert drives["z"]["files"] == 1 and drives["z"]["bytes"] == 4096 and drives["n"]["bytes"] == 100, drives
         assert not [sub for sub in ("root", "live", "work") if os.path.exists(os.path.join(run, sub))], os.listdir(run)
@@ -250,8 +250,7 @@ def pictures_compared():
 def image_used_again():
     """A second run uses the image that is there; another setting builds anew."""
     with Stage() as stage:
-        for name, options, built in (("one", ("--stand-in", "g_484b38"), 1), ("two", ("--stand-in", "g_484b38"), 1),
-                                     ("three", (), 2)):
+        for name, options, built in (("one", ("--define", "A=1"), 1), ("two", ("--define", "A=1"), 1), ("three", (), 2)):
             status, _, err = capture(stage.argv("--no-data", *options, "--name", name), stage.env())
             assert status == 0 and len(stage.link_calls()) == built, (name, stage.link_calls(), err)
             assert ("built before with these settings" in stage.text(name)) == (name == "two"), stage.text(name)

@@ -1,5 +1,6 @@
-/* port/graphics/graphics_target.h: colour targets, depth buffers and the frame (graphics_target.c): a draw's
-   way to the path that draws it, and what keeps the game's memory and the images in step. */
+/* port/graphics/graphics_target.h: colour targets, depth buffers and the clear (graphics_target.c), a draw's way to
+   the path that draws it (graphics_target_draw.c) and the present (graphics_present.c), with what keeps the game's
+   memory and the drawing backend's images in step. */
 #ifndef PORT_GRAPHICS_TARGET_H
 #define PORT_GRAPHICS_TARGET_H
 
@@ -40,7 +41,7 @@ struct port_step_counts
 void port_raster_wait_counts(struct port_step_counts *out);
 /* the window's answer within a long frame (port/window's
    port_window_answer) from the device's draws and push runs, made only
-   while the window was wanted at the last present (graphics_target.c) */
+   while the window was wanted at the last present (graphics_present.c) */
 void port_target_window_answer(void);
 /* the memory's epoch, a count port_memory_changes moves on at every point where the game's memory
    under a texture may change: where the game may write it (a lock or an unlock, a resource's or the

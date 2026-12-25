@@ -94,10 +94,12 @@ def clear(pos, foe):
 
 
 def post(pos, foe):
-    """Where to wait for a window: the nearest opening of the ring that is not near foe."""
+    """Where to wait for a window: an opening of the ring that is not near foe, from which a shot reaches it if there is such
+    a one, and the nearest of these."""
     posts = [ring_place(a) for a in OPENINGS]
-    good = [p for p in posts if math.dist(p[:2], foe[:2]) >= CLOSE] or posts
-    return min(good, key=lambda p: math.dist(p[:2], pos[:2]))
+    far = [p for p in posts if math.dist(p[:2], foe[:2]) >= CLOSE] or posts
+    good = [p for p in far if math.dist(p[:2], foe[:2]) <= SHOT and clear(p, foe)]
+    return min(good or far, key=lambda p: math.dist(p[:2], pos[:2]))
 
 
 # ---- where the fight is

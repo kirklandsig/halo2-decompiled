@@ -110,13 +110,10 @@ static dword house_find_talkers(void)
 	return talkers;
 }
 
-static void house_voice_in_the_lobby(const char *directory, bool hosting, long machines)
+/* until every copy's game has every headset, and counts every machine as
+   connected (the members its voice goes to) */
+static void house_wait_for_headsets(long machines)
 {
-	if (!house_talks)
-		return;
-	step("voice: the talkers take turns in the lobby");
-	/* every copy's game has every headset, and counts every machine as
-	   connected (the members its voice goes to) */
 	dword everyone = (1 << machines) - 1, talkers = 0;
 	unsigned int start = port_link_test_milliseconds();
 	do
@@ -130,9 +127,15 @@ static void house_voice_in_the_lobby(const char *directory, bool hosting, long m
 	printf("%svoice: %ld player(s) with a headset (%04lx), this copy's %ld, %ld machine(s), after %u ms\n", who, house_talker_count,
 		(unsigned long)talkers, house_own_talker, machines, port_link_test_milliseconds() - start);
 	check(house_talker_count == machines && house_own_talker != NONE, "voice: this copy's game has the headset of every machine");
-	tell(directory, client_file("voice-ready"));
+}
+
+/* the clock at which the talk begins, which the host tells the others once all
+   are ready; or 0 */
+static unsigned int house_agree_when(const char *directory, bool hosting, long machines)
+{
 	char file[1024];
-	unsigned int begin = 0;
+	unsigned int begin = 0, start;
+	tell(directory, client_file("voice-ready"));
 	path(file, directory, "voice-from");
 	if (hosting)
 	{
@@ -149,17 +152,21 @@ static void house_voice_in_the_lobby(const char *directory, bool hosting, long m
 			begin = 0;
 	}
 	check(begin != 0, "voice: every copy knows when");
-	if (!begin)
-		return;
-	house_clock = begin;
+	return begin;
+}
+
+/* one after another, from that clock on: how many frames came changed or late */
+static unsigned int house_talk_in_turns(unsigned int begin, long machines)
+{
+	const int whole = HOUSE_TURN_TALK / PORT_VOICE_FRAME_MILLISECONDS;
 	long heard = 0, others = 0;
 	unsigned int least = ~0u, spoiled_in_all = 0;
 	for (long k = 0; k < house_talker_count; k++)
 	{
 		unsigned int from = begin + (unsigned int)k * HOUSE_TURN, frames_heard, spoiled;
 		bool mine = house_talkers[k] == house_own_talker;
-		house_frames_until(from);
 		port_voice_heard mark;
+		house_frames_until(from);
 		house_mark(house_talkers[k], &mark);
 		port_voice_talk(0, mine);
 		house_frames_until(from + HOUSE_TURN_TALK);
@@ -172,18 +179,23 @@ static void house_voice_in_the_lobby(const char *directory, bool hosting, long m
 		spoiled_in_all += spoiled;
 		if (frames_heard < least)
 			least = frames_heard;
-		if ((frames_heard + house_frames_lost) * 10 > (unsigned int)(HOUSE_TURN_TALK / PORT_VOICE_FRAME_MILLISECONDS) * 9)
+		if ((frames_heard + house_frames_lost) * 10 > (unsigned int)whole * 9)
 			heard++;
 		else
-			printf("%svoice: player %ld alone: %u frames came of %d\n", who, house_talkers[k], frames_heard,
-				HOUSE_TURN_TALK / PORT_VOICE_FRAME_MILLISECONDS);
+			printf("%svoice: player %ld alone: %u frames came of %d\n", who, house_talkers[k], frames_heard, whole);
 	}
 	printf("%svoice in the lobby, one after another: %ld of %ld others heard, %u frames of %d at the least\n", who, heard, others,
-		others ? least : 0, HOUSE_TURN_TALK / PORT_VOICE_FRAME_MILLISECONDS);
+		others ? least : 0, whole);
 	check(others == machines - 1 && heard == others, "voice: in the lobby this copy hears every other talker (more than nine in ten frames, but for what the network loses)");
+	return spoiled_in_all;
+}
 
+/* and all at once: the same */
+static unsigned int house_talk_together(unsigned int from)
+{
 	port_voice_heard marks[PLAYERS];
-	unsigned int from = begin + (unsigned int)house_talker_count * HOUSE_TURN, came[PLAYERS];
+	unsigned int came[PLAYERS], spoiled_in_all = 0;
+	long count = 0;
 	house_frames_until(from);
 	for (long k = 0; k < house_talker_count; k++)
 		house_mark(house_talkers[k], &marks[k]);
@@ -191,7 +203,6 @@ static void house_voice_in_the_lobby(const char *directory, bool hosting, long m
 	house_frames_until(from + HOUSE_CROWD_TALK);
 	port_voice_talk(0, 0);
 	house_frames_until(from + HOUSE_CROWD);
-	long count = 0;
 	for (long k = 0; k < house_talker_count; k++)
 	{
 		unsigned int spoiled, frames_heard;
@@ -208,7 +219,22 @@ static void house_voice_in_the_lobby(const char *directory, bool hosting, long m
 		printf("%svoice in the lobby, all %ld at once: of each other's %d frames %u came at the least, %u in the middle, %u at the most\n", who,
 			house_talker_count, HOUSE_CROWD_TALK / PORT_VOICE_FRAME_MILLISECONDS, came[0], came[count / 2], came[count - 1]);
 	check(count > 0 && came[0] > 0, "voice: with everybody talking at once this copy hears each of them");
-	check(spoiled_in_all == 0, "voice: no frame comes changed or after a later one");
+	return spoiled_in_all;
+}
+
+static void house_voice_in_the_lobby(const char *directory, bool hosting, long machines)
+{
+	if (!house_talks)
+		return;
+	step("voice: the talkers take turns in the lobby");
+	house_wait_for_headsets(machines);
+	unsigned int begin = house_agree_when(directory, hosting, machines), spoiled;
+	if (!begin)
+		return;
+	house_clock = begin;
+	spoiled = house_talk_in_turns(begin, machines);
+	spoiled += house_talk_together(begin + (unsigned int)house_talker_count * HOUSE_TURN);
+	check(spoiled == 0, "voice: no frame comes changed or after a later one");
 }
 
 #endif

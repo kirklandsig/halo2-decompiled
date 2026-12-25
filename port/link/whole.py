@@ -45,6 +45,13 @@ class Pieces:
         self.starts, self.names, self.defines, self.refs, self.roots = {}, {}, [], [], set()
         self.code, self.default = set(), {}
 
+    def add_section(self, section, title, holds_code):
+        self.starts[section] = {0}
+        if holds_code:
+            self.code.add(section)
+        if title.startswith(CALLED_SECTIONS):
+            self.roots.add(section)
+
     def cut(self, section, at, name=None):
         self.starts.setdefault(section, {0}).add(at)
         if name:
@@ -67,125 +74,166 @@ class Pieces:
                     self.refs.append((section, m.start(), None, section, to, True))
 
 
+# the headers of a section and of a symbol, in each format's own order
+ElfSection = collections.namedtuple("ElfSection", "title kind flags address start length link of alignment entry")
+ElfSymbol = collections.namedtuple("ElfSymbol", "title value size info other section")
+CoffSection = collections.namedtuple("CoffSection", "title size address length start references lines reference_count line_count flags")
+CoffSymbol = collections.namedtuple("CoffSymbol", "name value section kind of_a_section fallback")
+
+ELF_SYMBOLS, ELF_WITH_ADDED, ELF_NO_BYTES, ELF_REFERENCES = 2, 4, 8, 9      # kinds of sections
+ELF_IN_PROGRAM, ELF_CODE = 2, 4                                             # flags of a section
+ELF_WEAK, ELF_SECTION, ELF_FILE = 2, 3, 4                                   # how a symbol is seen, and two kinds
+ELF_DISTANCES = (2, 4)                                                      # kinds of references
+COFF_GROUP, COFF_CODE = 0x1000, 0x20                                        # flags of a section
+COFF_EXTERNAL, COFF_STATIC, COFF_WEAK = 2, 3, 105                           # kinds of symbols
+
+
+class Elf:
+    """A 32-bit ELF object's headers, with the names read."""
+
+    def __init__(self, data):
+        self.data = data
+        at, = struct.unpack_from("<I", data, 32)
+        self.count, titles = struct.unpack_from("<HH", data, 48)
+        self.sections = [ElfSection(*struct.unpack_from("<10I", data, at + 40 * i)) for i in range(self.count)]
+        self.titles = [self.text(titles, section.title) for section in self.sections]
+        table = next((section for section in self.sections if section.kind == ELF_SYMBOLS), None)
+        self.symbols = [ElfSymbol(*fields) for fields in struct.iter_unpack(
+            "<IIIBBH", data[table.start:table.start + table.length])] if table else []
+        self.names = [self.text(table.link, symbol.title) if symbol.title else "" for symbol in self.symbols]
+
+    def text(self, table, offset):
+        at = self.sections[table].start + offset
+        return self.data[at:self.data.index(b"\0", at)].decode("utf-8", "replace")
+
+    def has(self, number):
+        """Whether the number is that of a section which a program holds."""
+        return number < self.count and bool(self.sections[number].flags & ELF_IN_PROGRAM)
+
+    def references(self, table):
+        """(the place, the symbol's number, the kind, what is added) of each reference in a table of them; what is added stands
+        in the table or at the place itself."""
+        with_added, body = table.kind == ELF_WITH_ADDED, self.sections[table.of]
+        step = 12 if with_added else 8
+        for at in range(table.start, table.start + table.length // step * step, step):
+            place, info = struct.unpack_from("<II", self.data, at)
+            there = at + 8 if with_added else body.start + place if body.kind != ELF_NO_BYTES else None
+            yield place, info >> 8, info & 255, 0 if there is None else struct.unpack_from("<i", self.data, there)[0]
+
+
 def elf_pieces(data):
     """Pieces of a 32-bit ELF object."""
-    got = Pieces()
-    shoff, = struct.unpack_from("<I", data, 32)
-    count, strings = struct.unpack_from("<HH", data, 48)
-    heads = [struct.unpack_from("<10I", data, shoff + 40 * i) for i in range(count)]
-
-    def text(table, off):
-        at = heads[table][4] + off
-        return data[at:data.index(b"\0", at)].decode("utf-8", "replace")
-    table = next((h for h in heads if h[1] == 2), None)
-    if table is None:
+    got, elf = Pieces(), Elf(data)
+    if not elf.symbols:
         return got
-    symbols = list(struct.iter_unpack("<IIIBBH", data[table[4]:table[4] + table[5]]))
-    used = [bool(h[2] & 2) for h in heads]
-    for i, h in enumerate(heads):
-        if used[i]:
-            got.starts[i] = {0}
-            if h[2] & 4:
-                got.code.add(i)
-            if text(strings, h[0]).startswith(CALLED_SECTIONS):
-                got.roots.add(i)
-    names = [text(table[6], e[0]) if e[0] else "" for e in symbols]
-    for name, (_, value, size, info, _, section) in zip(names, symbols):
-        bind, kind = info >> 4, info & 15
-        if kind in (3, 4) or not name or not section:
+    for number, section in enumerate(elf.sections):
+        if elf.has(number):
+            got.add_section(number, elf.titles[number], section.flags & ELF_CODE)
+    for name, symbol in zip(elf.names, elf.symbols):
+        if symbol.info & 15 in (ELF_SECTION, ELF_FILE) or not name or not symbol.section:   # (0: defined in another object)
             continue
-        if 0 < section < count and used[section]:
-            got.cut(section, value, name)
-        if bind:
-            got.defines.append((name, bind != 2, section if section < count else None, value))
-    covered = collections.defaultdict(set)
-    for h in heads:
-        if h[1] not in (4, 9) or not h[7] < count or not used[h[7]]:
-            continue
-        section, step, body = h[7], 12 if h[1] == 4 else 8, heads[h[7]]
-        for k in range(h[5] // step):
-            at, info = struct.unpack_from("<II", data, h[4] + step * k)
-            covered[section].add(at)
-            name, e = names[info >> 8], symbols[info >> 8]
-            if e[3] >> 4:                                        # a name other files see
-                got.refs.append((section, at, name, None, 0, True))
-                continue
-            if not 0 < e[5] < count or not used[e[5]]:
-                continue
-            add = struct.unpack_from("<i", data, h[4] + step * k + 8)[0] if step == 12 else \
-                struct.unpack_from("<i", data, body[4] + at)[0] if body[1] != 8 else 0
-            if info & 255 in (2, 4):                             # a distance, from the end of its four bytes
-                add += 4
-            plain = e[3] & 15 != 3
-            got.refs.append((section, at, None, e[5], e[1] if plain else e[1] + add, plain))
-    for section in got.code:
-        h = heads[section]
-        if h[1] != 8:
-            got.near_calls(section, bytes(data[h[4]:h[4] + h[5]]), covered[section])
+        if elf.has(symbol.section):
+            got.cut(symbol.section, symbol.value, name)
+        if symbol.info >> 4:
+            got.defines.append((name, symbol.info >> 4 != ELF_WEAK, symbol.section if symbol.section < elf.count else None,
+                                symbol.value))
+    covered = elf_references(got, elf)
+    for number in got.code:
+        section = elf.sections[number]
+        if section.kind != ELF_NO_BYTES:
+            got.near_calls(number, bytes(data[section.start:section.start + section.length]), covered[number])
     return got
+
+
+def elf_references(got, elf):
+    """Adds what an ELF object's references name; returns {section: the places of its references}."""
+    covered = collections.defaultdict(set)
+    for table in elf.sections:
+        if table.kind not in (ELF_WITH_ADDED, ELF_REFERENCES) or not elf.has(table.of):
+            continue
+        for at, number, kind, added in elf.references(table):
+            covered[table.of].add(at)
+            symbol = elf.symbols[number]
+            if symbol.info >> 4:                                 # a name other files see
+                got.refs.append((table.of, at, elf.names[number], None, 0, True))
+            elif symbol.section and elf.has(symbol.section):
+                if kind in ELF_DISTANCES:                        # from the end of its four bytes
+                    added += 4
+                exact = symbol.info & 15 != ELF_SECTION
+                got.refs.append((table.of, at, None, symbol.section, symbol.value + (0 if exact else added), exact))
+    return covered
+
+
+class Coff:
+    """A 32-bit COFF object's headers, with the names read. Its sections are counted from 1."""
+
+    def __init__(self, data):
+        self.data = data
+        _, count, _, self.table, self.symbol_count, optional, _ = struct.unpack_from("<HHIIIHH", data, 0)
+        self.strings = data[self.table + 18 * self.symbol_count:]
+        self.sections = dict((i + 1, CoffSection(*struct.unpack_from("<8sIIIIIIHHI", data, 20 + optional + 40 * i)))
+                             for i in range(count))
+        self.symbols = dict(self.read_symbols())
+
+    def string(self, at):
+        return self.strings[at:self.strings.index(b"\0", at)]
+
+    def title(self, section):
+        name = section.title.rstrip(b"\0")
+        return (self.string(int(name[1:])) if name.startswith(b"/") else name).decode("latin-1")
+
+    def read_symbols(self):
+        """(its number, a CoffSymbol) of each symbol: of_a_section, whether the name is a section's own; fallback, the number of
+        the symbol that a weak one stands for."""
+        i = 0
+        while i < self.symbol_count:
+            at = self.table + 18 * i
+            raw, value, section, _, kind, more = struct.unpack_from("<8sIhHBB", self.data, at)
+            name = self.string(struct.unpack_from("<I", raw, 4)[0]) if raw[:4] == b"\0\0\0\0" else raw.rstrip(b"\0")
+            yield i, CoffSymbol(name.decode("utf-8", "replace"), value, section, kind, kind == COFF_STATIC and more and not value,
+                                struct.unpack_from("<I", self.data, at + 18)[0] if kind == COFF_WEAK else None)
+            i += 1 + more
 
 
 def coff_pieces(data):
     """Pieces of a 32-bit COFF object. Its C names have the underscore such objects put in front of them."""
-    got = Pieces()
-    _, count, _, table, symbols, optional, _ = struct.unpack_from("<HHIIIHH", data, 0)
-    end = table + 18 * symbols
-    strings = data[end:]
-
-    def text(raw):
-        if raw[:4] == b"\0\0\0\0":
-            at, = struct.unpack_from("<I", raw, 4)
-            return strings[at:strings.index(b"\0", at)].decode("utf-8", "replace")
-        return raw.rstrip(b"\0").decode("utf-8", "replace")
-    heads = [struct.unpack_from("<8sIIIIIIHHI", data, 20 + optional + 40 * i) for i in range(count)]
-    for i, h in enumerate(heads, 1):
-        name = h[0].rstrip(b"\0").decode("latin-1")
-        if name.startswith("/"):
-            at = int(name[1:])
-            name = strings[at:strings.index(b"\0", at)].decode("latin-1")
-        if name.startswith((".debug", ".drectve", ".llvm")):
-            continue
-        got.starts[i] = {0}
-        if h[9] & 0x20:
-            got.code.add(i)
-        if name.startswith(CALLED_SECTIONS):
-            got.roots.add(i)
-    entries, i = {}, 0
-    while i < symbols:
-        at = table + 18 * i
-        value, section, _, kind, more = struct.unpack_from("<IhHBB", data, at + 8)
-        name = text(data[at:at + 8])
-        own_section = kind == 3 and more and not value           # a section by its own name
-        entries[i] = (name, value, section, kind, own_section)
-        if section > 0 and section in got.starts and not own_section and kind in (2, 3):
-            got.cut(section, value, name)
-        if kind == 2 and (section or value):                     # defined, or memory without a section of its own
-            got.defines.append((name, not heads[section - 1][9] & 0x1000 if section > 0 else True,
-                                section if section in got.starts else None, value))
-        elif kind == 105:
-            got.default[name] = struct.unpack_from("<I", data, at + 18)[0]
-        i += 1 + more
-    got.default = {name: entries[at][0] for name, at in got.default.items() if at in entries}
-    covered = collections.defaultdict(set)
-    for section, h in enumerate(heads, 1):
-        if section not in got.starts:
-            continue
-        for k in range(h[7]):
-            at, symbol, kind = struct.unpack_from("<IIH", data, h[5] + 10 * k)
-            covered[section].add(at)
-            if symbol not in entries:
-                continue
-            name, value, target, storage, own_section = entries[symbol]
-            if storage in (2, 105):
-                got.refs.append((section, at, name, None, 0, True))
-            elif target in got.starts:
-                add = struct.unpack_from("<i", data, h[4] + at)[0] if h[4] and own_section else 0
-                got.refs.append((section, at, None, target, value + add, not own_section))
-    for section in got.code:
-        h = heads[section - 1]
-        if h[4]:
-            got.near_calls(section, bytes(data[h[4]:h[4] + h[3]]), covered[section])
+    got, coff = Pieces(), Coff(data)
+    for number, section in coff.sections.items():
+        title = coff.title(section)
+        if not title.startswith((".debug", ".drectve", ".llvm")):
+            got.add_section(number, title, section.flags & COFF_CODE)
+    for symbol in coff.symbols.values():
+        here = symbol.section in got.starts
+        if here and not symbol.of_a_section and symbol.kind in (COFF_EXTERNAL, COFF_STATIC):
+            got.cut(symbol.section, symbol.value, symbol.name)
+        if symbol.kind == COFF_EXTERNAL and (symbol.section or symbol.value):       # (a value alone: memory without a section)
+            strong = symbol.section <= 0 or not coff.sections[symbol.section].flags & COFF_GROUP
+            got.defines.append((symbol.name, strong, symbol.section if here else None, symbol.value))
+        elif symbol.fallback in coff.symbols:
+            got.default[symbol.name] = coff.symbols[symbol.fallback].name
+    covered = dict((number, coff_references(got, coff, number)) for number in got.starts)
+    for number in got.code:
+        section = coff.sections[number]
+        if section.start:
+            got.near_calls(number, bytes(data[section.start:section.start + section.length]), covered[number])
     return got
+
+
+def coff_references(got, coff, number):
+    """Adds what the references of one section of a COFF object name; returns their places."""
+    covered, section = set(), coff.sections[number]
+    for i in range(section.reference_count):
+        at, index, _ = struct.unpack_from("<IIH", coff.data, section.references + 10 * i)
+        covered.add(at)
+        symbol = coff.symbols.get(index)
+        if symbol is None:
+            continue
+        if symbol.kind in (COFF_EXTERNAL, COFF_WEAK):            # a name other files see
+            got.refs.append((number, at, symbol.name, None, 0, True))
+        elif symbol.section in got.starts:
+            added = struct.unpack_from("<i", coff.data, section.start + at)[0] if section.start and symbol.of_a_section else 0
+            got.refs.append((number, at, None, symbol.section, symbol.value + added, not symbol.of_a_section))
+    return covered
 
 
 def pieces(data):

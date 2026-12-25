@@ -109,10 +109,13 @@ class Grid(menu_fight.Ways):
 
 
 class Search:
-    """One question's search. doors: the boxes of the doors that nothing opens; kill: volumes to keep out of."""
+    """One question's search. doors: the boxes of the doors that nothing opens; kill: volumes to keep out of; most_drop:
+    how far down a way may drop at once; longest: what a way may cost at the most, its length and a little more, since a
+    search for a place that nobody can stand at goes over the whole level."""
 
-    def __init__(self, grid, doors=(), kill=(), no_jumps=False):
-        self.grid, self.doors, self.barred, self.no_jumps = grid, list(doors), list(doors) + list(kill), no_jumps
+    def __init__(self, grid, doors=(), kill=(), no_jumps=False, most_drop=math.inf, longest=math.inf):
+        self.grid, self.doors, self.barred = grid, list(doors), list(doors) + list(kill)
+        self.no_jumps, self.most_drop, self.longest = no_jumps, most_drop, longest
         self.worse = {}         # place -> what it costs more
         self.lifts = []         # the feet of the columns that carry upwards
         self.carried = {}       # place -> the steps that such a column makes from there
@@ -144,7 +147,9 @@ class Search:
         best = (left(grid.point(start))[0], start)
         heap = [best]
         while heap and len(done) < MOST:
-            _, place = heapq.heappop(heap)
+            least, place = heapq.heappop(heap)
+            if least > self.longest:
+                break
             if place in done:
                 continue
             done.add(place)
@@ -157,11 +162,13 @@ class Search:
             back = place
             for _ in range(3):
                 back = came[back][0] or back
-            base = grid.point(back)
+            base, height = grid.point(back), grid.height(place)
             for other, length, how in grid.steps(place) + self.carried.get(place, []):
                 if other in done or how == "jump" and self.no_jumps:
                     continue
                 point = grid.point(other)
+                if how == "drop" and height - point[2] > self.most_drop:
+                    continue
                 if how != "carried" and base[2] - point[2] > 1.0 and any(math.dist(point[:2], foot[:2]) < 1.0
                                                                          for foot in self.lifts):
                     continue

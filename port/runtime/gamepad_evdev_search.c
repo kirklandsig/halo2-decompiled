@@ -16,26 +16,43 @@
 #include "host_settings.h"
 #include "monotonic.h"
 
-/* devices found not to be gamepads, so the search does not open them
-   again each second: by device number and the node's inode, since the
-   kernel gives a number freed by an unplugged device to the next one and
-   the node is made anew for it. A search drops those it no longer met, so
-   the list is never longer than the folder. The backend's thread alone
-   uses it. */
-struct port_evdev_reject
+/* the devices that a search met and the game does not have: by device number
+   and the node's inode, since the kernel gives a number freed by an unplugged
+   device to the next one and the node is made anew for it. A search drops
+   those it no longer met, so the list is never longer than the folder. The
+   backend's thread alone uses it. */
+enum port_evdev_state_met
+{
+	PORT_EVDEV_NO_GAMEPAD,  /* it was opened, and needs no other look */
+	PORT_EVDEV_CLOSED,      /* the user may not read it: tried again at each search */
+	PORT_EVDEV_CLOSED_PAD   /* the same, a gamepad by the kernel's words, of which the player was not told yet */
+};
+struct port_evdev_met
 {
 	dev_t device;
 	ino_t node;
-	int met; /* by the search now running */
+	enum port_evdev_state_met state;
+	long long since;        /* when it was met first (milliseconds) */
+	int now;                /* by the search now running */
 };
-static struct port_evdev_reject *port_evdev_rejected;
-static int port_evdev_rejected_count;
-static int port_evdev_rejected_capacity;
+static struct port_evdev_met *port_evdev_met;
+static int port_evdev_met_count;
+static int port_evdev_met_capacity;
+
+static struct port_evdev_met *port_evdev_find_met(const struct stat *status)
+{
+	int i;
+	for (i = 0; i < port_evdev_met_count; i++)
+		if (port_evdev_met[i].device == status->st_rdev && port_evdev_met[i].node == status->st_ino)
+			return &port_evdev_met[i];
+	return NULL;
+}
 
 /* whether a device needs no look: it is plugged in, or known to be no
    gamepad */
 static int port_evdev_known(const struct stat *status)
 {
+	struct port_evdev_met *met;
 	int i, plugged = 0;
 	pthread_mutex_lock(&port_evdev_lock);
 	for (i = 0; i < PORT_EVDEV_MAX; i++)
@@ -44,34 +61,53 @@ static int port_evdev_known(const struct stat *status)
 	pthread_mutex_unlock(&port_evdev_lock);
 	if (plugged)
 		return 1;
-	for (i = 0; i < port_evdev_rejected_count; i++)
-	{
-		if (port_evdev_rejected[i].device == status->st_rdev && port_evdev_rejected[i].node == status->st_ino)
-		{
-			port_evdev_rejected[i].met = 1;
-			return 1;
-		}
-	}
-	return 0;
+	met = port_evdev_find_met(status);
+	if (met)
+		met->now = 1;
+	return met && met->state == PORT_EVDEV_NO_GAMEPAD;
 }
 
-/* a device found not to be a gamepad (with no memory for it, it is looked
-   at again at the next search) */
-static void port_evdev_reject(const struct stat *status)
+/* a device that the game does not have; NULL with no memory for it: it is
+   looked at anew at the next search */
+static struct port_evdev_met *port_evdev_note_met(const struct stat *status, enum port_evdev_state_met state)
 {
-	if (port_evdev_rejected_count == port_evdev_rejected_capacity)
+	struct port_evdev_met *met = port_evdev_find_met(status);
+	if (!met && port_evdev_met_count == port_evdev_met_capacity)
 	{
-		int capacity = port_evdev_rejected_capacity ? port_evdev_rejected_capacity * 2 : 32;
-		struct port_evdev_reject *grown = realloc(port_evdev_rejected, (size_t)capacity * sizeof(*grown));
+		int capacity = port_evdev_met_capacity ? port_evdev_met_capacity * 2 : 32;
+		struct port_evdev_met *grown = realloc(port_evdev_met, (size_t)capacity * sizeof(*grown));
 		if (!grown)
-			return;
-		port_evdev_rejected = grown;
-		port_evdev_rejected_capacity = capacity;
+			return NULL;
+		port_evdev_met = grown;
+		port_evdev_met_capacity = capacity;
 	}
-	port_evdev_rejected[port_evdev_rejected_count].device = status->st_rdev;
-	port_evdev_rejected[port_evdev_rejected_count].node = status->st_ino;
-	port_evdev_rejected[port_evdev_rejected_count].met = 1;
-	port_evdev_rejected_count++;
+	if (!met)
+	{
+		met = &port_evdev_met[port_evdev_met_count++];
+		met->device = status->st_rdev;
+		met->node = status->st_ino;
+		met->since = port_monotonic_ms();
+	}
+	met->state = state;
+	met->now = 1;
+	return met;
+}
+
+/* before a search, and after it */
+static void port_evdev_begin_met(void)
+{
+	int i;
+	for (i = 0; i < port_evdev_met_count; i++)
+		port_evdev_met[i].now = 0;
+}
+
+static void port_evdev_drop_unmet(void)
+{
+	int i, kept = 0;
+	for (i = 0; i < port_evdev_met_count; i++)
+		if (port_evdev_met[i].now)
+			port_evdev_met[kept++] = port_evdev_met[i];
+	port_evdev_met_count = kept;
 }
 
 /* gamepads and joysticks that number their buttons in a way of their own and
@@ -185,31 +221,16 @@ static int port_evdev_closed_gamepad(const char *folder, const char *entry)
 /* says once of a gamepad that cannot be opened why the game does not have
    it. A desktop gives its user the right to a new pad a moment after the pad
    is there, so nothing is said for the first seconds; nor beside a pad that a
-   program shows, which may have closed the real one to make it. Only the
-   thread that searches comes here. */
+   program shows, which may have closed the real one to make it. */
 #define PORT_EVDEV_CLOSED_MS 3000
 static void port_evdev_tell_closed(const char *folder, const char *entry, const struct stat *status)
 {
-	static struct
-	{
-		dev_t device;
-		long long since; /* -1: told, or no gamepad */
-	} closed[32];
-	static int count;
-	const long long now = port_monotonic_ms();
-	int i;
-	for (i = 0; i < count && closed[i].device != status->st_rdev; i++)
-		;
-	if (i == (int)(sizeof(closed) / sizeof(closed[0])))
+	struct port_evdev_met *met = port_evdev_find_met(status);
+	if (!met)
+		met = port_evdev_note_met(status, port_evdev_closed_gamepad(folder, entry) ? PORT_EVDEV_CLOSED_PAD : PORT_EVDEV_CLOSED);
+	if (!met || met->state != PORT_EVDEV_CLOSED_PAD || port_monotonic_ms() - met->since < PORT_EVDEV_CLOSED_MS || port_evdev_any(1))
 		return;
-	if (i == count)
-	{
-		closed[count].device = status->st_rdev;
-		closed[count++].since = port_evdev_closed_gamepad(folder, entry) ? now : -1;
-	}
-	if (closed[i].since < 0 || now - closed[i].since < PORT_EVDEV_CLOSED_MS || port_evdev_any(1))
-		return;
-	closed[i].since = -1;
+	met->state = PORT_EVDEV_CLOSED;
 	fprintf(stderr, "port runtime: gamepads: a gamepad is plugged in (%s) that your account may not read, so the game cannot use it. "
 		"The package with the rules for gamepads mends that (steam-devices on most systems); plug the gamepad in again after it.\n", entry);
 }
@@ -228,6 +249,35 @@ static int port_evdev_is_virtual(const char *folder, const char *entry)
 	return strstr(target, "/devices/virtual/input/") != NULL;
 }
 
+/* one entry of the devices' folder, plugged in when it is a gamepad. PROGRAMS:
+   only one that a program made counts now, else only the others */
+static void port_evdev_try(const char *folder, const char *entry, int programs)
+{
+	char path[1024];
+	struct stat status;
+	int fd;
+	if (snprintf(path, sizeof(path), "%s/%s", folder, entry) >= (int)sizeof(path) || stat(path, &status) != 0 || !S_ISCHR(status.st_mode))
+		return;
+	if (port_evdev_known(&status) || port_evdev_is_virtual(folder, entry) != programs)
+		return;
+	/* for writing too where the user may, for rumble; reading is all the rest
+	   needs */
+	fd = open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+	if (fd < 0)
+		fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+	if (fd < 0)
+	{
+		if (errno == EACCES || errno == EPERM)
+			port_evdev_tell_closed(folder, entry, &status);
+		return; /* tried again at the next search */
+	}
+	if (!port_evdev_is_gamepad(fd))
+		port_evdev_note_met(&status, PORT_EVDEV_NO_GAMEPAD);
+	else if (port_evdev_add(fd, status.st_rdev, programs) != -1)
+		return; /* the pad has the stream now */
+	close(fd);
+}
+
 /* looks for gamepads not yet attached, the programs' own last, and by their
    numbers (event2 before event10): the folder itself lists the newest
    first, which would give the first port to the pad plugged in last */
@@ -236,7 +286,7 @@ void port_evdev_search(void)
 	const char *folder = port_setting("HALO2_PORT_INPUT_DIR");
 	const char *enabled = port_setting("HALO2_PORT_GAMEPADS");
 	struct dirent **entries;
-	int count, i, is_virtual, kept = 0;
+	int count, i, programs;
 	if (enabled && enabled[0] == '0')
 		return;
 	if (!folder || !*folder)
@@ -244,50 +294,13 @@ void port_evdev_search(void)
 	count = scandir(folder, &entries, port_evdev_entry, versionsort);
 	if (count < 0)
 		return;
-	for (i = 0; i < port_evdev_rejected_count; i++)
-		port_evdev_rejected[i].met = 0;
-	for (i = 0; i < 2 * count; i++)
-	{
-		char path[1024];
-		struct stat status;
-		char entry[32];
-		int fd, length = snprintf(path, sizeof(path), "%s/%s", folder, entries[i % count]->d_name);
-		snprintf(entry, sizeof(entry), "%.31s", entries[i % count]->d_name);
-		if (i >= count)
-			free(entries[i - count]);
-		if (length >= (int)sizeof(path))
-			continue;
-		if (stat(path, &status) != 0 || !S_ISCHR(status.st_mode))
-			continue;
-		if (port_evdev_known(&status))
-			continue;
-		is_virtual = port_evdev_is_virtual(folder, entry);
-		if (is_virtual != i / count)
-			continue;
-		/* for writing too where the user may, for rumble; reading is all
-		   the rest needs */
-		fd = open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC);
-		if (fd < 0)
-			fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-		if (fd < 0)
-		{
-			if (errno == EACCES || errno == EPERM)
-				port_evdev_tell_closed(folder, entry, &status);
-			continue; /* tried again at the next search */
-		}
-		if (!port_evdev_is_gamepad(fd))
-		{
-			close(fd);
-			port_evdev_reject(&status);
-			continue;
-		}
-		if (port_evdev_add(fd, status.st_rdev, is_virtual) == -1)
-			close(fd);
-	}
+	port_evdev_begin_met();
+	for (programs = 0; programs < 2; programs++)
+		for (i = 0; i < count; i++)
+			port_evdev_try(folder, entries[i]->d_name, programs);
+	port_evdev_drop_unmet();
+	for (i = 0; i < count; i++)
+		free(entries[i]);
 	free(entries);
-	for (i = 0; i < port_evdev_rejected_count; i++)
-		if (port_evdev_rejected[i].met)
-			port_evdev_rejected[kept++] = port_evdev_rejected[i];
-	port_evdev_rejected_count = kept;
 	port_evdev_tell_unknown();
 }

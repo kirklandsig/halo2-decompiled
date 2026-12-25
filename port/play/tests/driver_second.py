@@ -220,22 +220,24 @@ def second_without_a_first():
 @check
 def second_comes_close_when():
     """The driver lets it come close but where the first one searches, and there too in the volumes that wait for
-    both; and not while a step of the first one needs room."""
+    both; and not while a step of the first one needs room, or it goes to a vehicle."""
     assert set(g for g in levels.FOR_BOTH if g < 1000) - {23} <= set(level3.GOALS)
     drive, asked = load_drive(), []
     d = drive.Driver(lambda lines: 1, lambda: "", lambda text: None, opts=drive.parse_opts(["menus=shared"]))
     d.memory = d.play = d.moving = lambda *more: None
     d.followers = [argparse.Namespace(look=lambda *more, **how: asked.append(how["close"]), words=lambda: "", pad=2)]
-    for n, (goal, search, needs_room, close) in enumerate((
-            (13, None, -1000, True), (13, {"goal": 13}, -1000, False), (26, {"goal": 26}, -1000, True),
-            (22, None, -1000, True), (13, None, 3115, False), (13, None, 3000, True))):
+    for n, (goal, does, needs_room, close) in enumerate((
+            (13, {}, -1000, True), (13, {"search": {"goal": 13}}, -1000, False),
+            (26, {"search": {"goal": 26}}, -1000, True), (22, {}, -1000, True), (13, {}, 3115, False),
+            (13, {}, 3000, True), (13, {"board": {"handle": CAR}}, -1000, False))):
         # (the menus are forgotten at a level's start)
-        d.s.update(lvl=1.0, play=1.0, goal=level3.GOALS.index(goal), passed=[], search=search, needs_room=needs_room)
+        d.s.update(lvl=1.0, play=1.0, goal=level3.GOALS.index(goal), passed=[], needs_room=needs_room,
+                   **dict({"search": None, "board": None}, **does))
         d.sample(100.0 + n, 3000 + 30 * n, {watches.VOLUMES: level3.VOLUMES,
                                             watches.PLACE: struct.pack("<3f", 60.5, -9.2, 7.0), watches.SCENE: 0,
                                             watches.FACING: struct.pack("<3f", *AHEAD),
                                             watches.GAME_STATE: watches.CAMPAIGN_STATE})
-        assert asked.pop() is close, (goal, search, needs_room)
+        assert asked.pop() is close, (goal, does, needs_room)
 
 
 # ---- the seat beside the first one
@@ -320,6 +322,41 @@ def second_takes_a_seat():
 
 
 @check
+def second_goes_for_its_own():
+    """To a vehicle of its own only once it is near the first one, by the way still to walk as well, or that one is in
+    the air: a wall may stand between. What it has begun it goes on with. Not from too far off, nor to one it has
+    refused."""
+    two = other_player.OtherPlayer(lambda lines: 1, lambda text: None, 2)
+    own, at = {"handle": CAR, "own": True, "place": (3.0, 0.0, 0.0)}, (3.0, 6.0, 0.0)
+    for first, begun, flight, goes in (((3.0, -3.0, 0.0), None, None, False), ((3.0, 1.0, 0.0), None, None, True),
+                                       ((3.0, -3.0, 0.0), {"handle": CAR}, None, True),
+                                       ((60.0, 0.0, 20.0), None, "on", True)):
+        two.car = begun
+        assert two.goes_for(own, at, first, flight) == goes, (first, begun, flight)
+    two.car, two.trail = None, [(3.0 + 0.6 * k, 6.0, 0.0) for k in range(12)]
+    assert not two.goes_for(own, at, (3.0, 4.0, 0.0), None), "the first one is behind a wall"
+    two.trail = []
+    assert not two.goes_for(own, (3.0, 14.0, 0.0), (3.0, 13.0, 0.0), None)
+    assert not two.goes_for({"handle": CAR, "own": True}, at, at, None), "just out of it"
+    two.refused = [CAR]
+    assert not two.goes_for(own, at, at, None)
+
+
+@check
+def second_hops_beside_a_vehicle():
+    """Held among loose things on the way round a vehicle it jumps, now and then; not while it gets on."""
+    own = {"handle": CAR, "own": True, "place": (3.0, 0.0, 0.0), "forward": AHEAD}
+    for held in (True, False):
+        sent = []
+        two = other_player.OtherPlayer(sent.extend, lambda text: None, 2)
+        for t in range(0, 200, 4):
+            at = (5.0, 1.0 if held else 1.0 + 0.02 * t, 0.0)
+            two.look(t / 30.0, t, reads_of(at), (4.0, 3.0, 0.0), car=own, turn=lambda side, up: ((side, 0.0), 4))
+        hops = sum("tap a-button" in l for l in sent)
+        assert hops == (3 if held else 0), (held, hops)
+
+
+@check
 def second_finds_no_seat():
     """A vehicle that offers none is given up, once; one that is known to have one seat is not gone to at all."""
     w = Rider(None).run()
@@ -354,6 +391,21 @@ def seats_for_a_comrade():
 
 LOW, SIZE = (4.9, -2.0, -1.0), (1.0, 4.0, 3.0)          # a volume 1.0 long; the first one stands at its near end
 NEAR_END = (5.0, 0.0, 0.0)
+
+
+@check
+def second_stays_behind():
+    """On foot under a first one that flies off it stands where it is, whatever lies between the two, and walks again
+    once that one is on foot near it."""
+    w = Follower(walks_to(6.0)).run(300)
+    stood, w.two.refused = w.two.own, [CAR]
+    for t in range(304, 1200, 4):
+        w.two.look(t / 30.0, t, reads_of(stood), (6.0 + 0.12 * (t - 300), 0.0, 9.0), flight="on")
+    assert w.two.behind and w.two.stick == STILL and w.told("stays behind"), w.logs
+    w.two.look(41.0, 1230, reads_of(stood), (110.0, 0.0, 0.0), flight="over")
+    assert w.two.behind and w.two.stick == STILL
+    w.two.look(42.0, 1260, reads_of(stood), (stood[0] + 9.0, 0.0, 0.0), flight="over")
+    assert not w.two.behind and w.two.stick != STILL and not w.two.refused, w.two.stick
 
 
 @check

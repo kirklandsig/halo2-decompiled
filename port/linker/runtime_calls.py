@@ -155,4 +155,10 @@ def list_runtime_calls(link):
               "object defines, %d defined for the game by the port (%s), %d by the host's libraries; %d more only the port's "
               "own code calls" % (len(calls), len(ours), ", ".join(sorted(set(ours))) or "none", len(calls) - len(ours),
                                   len(rows) - len(calls)))
+    unanswered = [r for r in calls if not r[4]] if link.microsoft else []
+    if unanswered:
+        link.tell("unanswered", "THE GAME CALLS THE PC'S OWN %s, which no file of the port answers: such a function keeps another "
+                  "stack, and one for wide texts reads characters of 4 bytes. Where the source has no such call the compiler wrote "
+                  "it: a flag in port/probe.py keeps it out (port/link/README.md)" % ", ".join(
+                      "%s (%s)" % (name, ", ".join(sorted(link.file_of(o) for o in game)[:3])) for name, _, game, *_ in unanswered))
     link.record["game_runtime"] = dict((r[0], {"defined by": r[4] or r[5], "game objects": len(r[2])}) for r in calls)

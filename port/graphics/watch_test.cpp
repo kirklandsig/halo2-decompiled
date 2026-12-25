@@ -1087,10 +1087,10 @@ static DWORD hash_target(int i)
 	return h;
 }
 
-static void work_part(DWORD first_seed, int ops)
+/* the memory filled with words of any kind, a surface over each of the places, and the textures the draws read
+   there */
+static void make_work(void)
 {
-	static DWORD const factors[] = { 0, 1, 1, 0x300, 0x302, 0x303, 0x304, 0x306, 0x307, 0x8001 };
-	seed = first_seed * 2654435761u | 1;
 	BYTE *block = (BYTE *)port_video_alloc(SHARED, 4096);
 	DWORD base = port_video_physical(block);
 	for (DWORD i = 0; i < SHARED / 4; i++)
@@ -1099,17 +1099,17 @@ static void work_part(DWORD first_seed, int ops)
 	{
 		place const *t = &targets[i];
 		if (t->kind == 1)
-			swizzled_header(&surfaces[i], base + t->at, t->w, t->h, 1, 0, 0x50001);
-		else
 		{
-			rows_header(&surfaces[i], t->kind == 0 ? 0x12 : t->kind == 2 ? 0x2a : 0x2e, base + t->at, t->w, t->h, 0x50001);
-			rows_header(&words[i], next() >> 8 & 1 ? 0x12 : 0x1e, base + t->at, t->w, t->h, 0x40001);
-			add_read(&words[i], t->at, bytes_of(i), 1, (float)t->w, (float)t->h, 0);
-			if (t->kind >= 2)
-			{
-				rows_header(&shadows[i - COLOURS], 0x2e, base + t->at, t->w, t->h, 0x40001);
-				add_read(&shadows[i - COLOURS], t->at, bytes_of(i), 2, (float)t->w, (float)t->h, 1);
-			}
+			swizzled_header(&surfaces[i], base + t->at, t->w, t->h, 1, 0, 0x50001);
+			continue;
+		}
+		rows_header(&surfaces[i], t->kind == 0 ? 0x12 : t->kind == 2 ? 0x2a : 0x2e, base + t->at, t->w, t->h, 0x50001);
+		rows_header(&words[i], next() >> 8 & 1 ? 0x12 : 0x1e, base + t->at, t->w, t->h, 0x40001);
+		add_read(&words[i], t->at, bytes_of(i), 1, (float)t->w, (float)t->h, 0);
+		if (t->kind >= 2)
+		{
+			rows_header(&shadows[i - COLOURS], 0x2e, base + t->at, t->w, t->h, 0x40001);
+			add_read(&shadows[i - COLOURS], t->at, bytes_of(i), 2, (float)t->w, (float)t->h, 1);
 		}
 	}
 	rows_header(&tall, 0x12, base, 128, 192, 0x40001);
@@ -1120,152 +1120,201 @@ static void work_part(DWORD first_seed, int ops)
 	add_read(&part, 16 * K, 16 * K, 1, 128, 32, 0);
 	add_read(&chain, 128 * K, 22 * K, 1, 1, 1, 0);
 	add_read(&cube, 160 * K, 96 * K, 3, 1, 1, 0);
-	int colour = 0, deep = -1;
+}
+
+/* the targets set now: a colour target's number, and a depth buffer's, -1 for none */
+static int work_colour, work_depth = -1;
+
+static void work_targets(void)
+{
+	work_colour = (next() >> 7) % COLOURS;
+	work_depth = (next() >> 7) % (DEPTHS + 1) - 1;
+	if (work_depth >= 0)
+	{
+		place const &colour = targets[work_colour], &depth = targets[COLOURS + work_depth];
+		if (depth.w < colour.w || depth.h < colour.h ||
+			meet(colour.at, bytes_of(work_colour), depth.at, bytes_of(COLOURS + work_depth)))
+			work_depth = -1;
+	}
+	D3DDevice_SetRenderTarget(&surfaces[work_colour], work_depth < 0 ? NULL : &surfaces[COLOURS + work_depth]);
+}
+
+static void work_clear(void)
+{
+	DWORD tw = targets[work_colour].w, th = targets[work_colour].h;
+	struct { long x1, y1, x2, y2; } rect;
+	DWORD flags = (work_depth >= 0 ? next() >> 9 & 3 : 0) | ((next() >> 9 & 3) ? 0xf0 : 0);
+	int part_of = next() >> 9 & 1;
+	set_viewport(0, 0, tw, th);
+	rect.x1 = (next() >> 9) % tw;
+	rect.x2 = rect.x1 + 1 + (next() >> 9) % (tw - rect.x1);
+	rect.y1 = (next() >> 9) % th;
+	rect.y2 = rect.y1 + 1 + (next() >> 9) % (th - rect.y1);
+	DWORD color = next() * 2654435761u;
+	float z = (float)(next() >> 24) / 255.0f;
+	if (flags)
+		D3DDevice_Clear(part_of, part_of ? &rect : NULL, flags, color, z, next() >> 9 & 255);
+}
+
+/* a texture that lies in neither of the targets, by its number; -1 where eight tries find none */
+static int work_read(void)
+{
+	for (int tries = 0; tries < 8; tries++)
+	{
+		int r = (next() >> 7) % read_count;
+		if (!meet(reads[r].at, reads[r].bytes, targets[work_colour].at, bytes_of(work_colour)) &&
+			!(work_depth >= 0 && meet(reads[r].at, reads[r].bytes, targets[COLOURS + work_depth].at, bytes_of(COLOURS + work_depth))))
+			return r;
+	}
+	return -1;
+}
+
+/* the textures on the first two stages, and a program that adds what it reads, or the vertex colour in its place */
+static void work_program(int const read[2])
+{
+	DWORD modes = 0;
+	for (int s = 0; s < 2; s++)
+	{
+		int r = read[s];
+		D3DDevice_SetTexture(s, r < 0 ? NULL : reads[r].texture);
+		if (r >= 0)
+			modes |= (reads[r].mode == 2 && s == 0 ? 1 : reads[r].mode) << (5 * s);
+		D3DDevice_SetTextureStageState(s, D3DTSS_ADDRESSU, 3);
+		D3DDevice_SetTextureStageState(s, D3DTSS_ADDRESSV, 3);
+		DWORD filter = 1 + (next() >> 9 & 1);
+		D3DDevice_SetTextureStageState(s, D3DTSS_MAGFILTER, filter);
+		D3DDevice_SetTextureStageState(s, D3DTSS_MINFILTER, filter);
+		D3DDevice_SetTextureStageState(s, D3DTSS_MIPFILTER, r >= 0 && reads[r].texture == &chain ? 1 + (next() >> 9 & 1) : 0);
+	}
+	memset(&g_def, 0, sizeof(g_def));
+	g_def.PSTextureModes = modes;
+	g_def.PSCombinerCount = 0x11100;
+	g_def.PSFinalCombinerInputsABCD = (read[0] >= 0 ? 8u : 4u) << 24 | 4u << 16 | (read[1] >= 0 ? 9 : 0);
+	g_def.PSFinalCombinerInputsEFG = (0x10 | (read[0] >= 0 && (next() >> 9 & 1) ? 8 : 4)) << 8;
+	D3DDevice_SetPixelShaderProgram(&g_def);
+}
+
+static void work_states(void)
+{
+	static DWORD const factors[] = { 0, 1, 1, 0x300, 0x302, 0x303, 0x304, 0x306, 0x307, 0x8001 };
+	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, 0x201 + (next() >> 9) % 6);
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, next() >> 9 & 1);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, factors[(next() >> 9) % 10]);
+	D3DDevice_SetRenderState(D3DRS_DESTBLEND, factors[(next() >> 9) % 10]);
+	D3DDevice_SetRenderState(D3DRS_BLENDCOLOR, next());
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, (next() >> 9 & 3) ? 0x1010101 : (next() >> 9 & 1) ? 0x10101 : 0x1000000);
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, next() >> 9 & 1);
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x201 + (next() >> 9) % 7);
+	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, next() >> 9 & 1);
+	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, !(next() >> 9 & 3));
+	D3DDevice_SetRenderState(D3DRS_STENCILFUNC, 0x201 + (next() >> 9) % 7);
+	D3DDevice_SetRenderState(D3DRS_STENCILREF, next() >> 9 & 255);
+	D3DDevice_SetRenderState(D3DRS_STENCILPASS, next() >> 9 & 1 ? 0x1e01 : 0x1e00);
+}
+
+/* a rectangle anywhere in the target; turn: which of a cube map's three slants it reads along */
+static void work_quad(int const read[2], int turn)
+{
+	DWORD tw = targets[work_colour].w, th = targets[work_colour].h;
+	float x0 = (float)((next() >> 9) % tw), y0 = (float)((next() >> 9) % th), z = (float)(next() >> 20) / 4095.0f;
+	float x1 = x0 + 1 + (next() >> 9) % tw, y1 = y0 + 1 + (next() >> 9) % th;
+	float const xs[4] = { x0, x1, x1, x0 }, ys[4] = { y0, y0, y1, y1 };
+	DWORD color = next() * 2654435761u;
+	float compare = (float)(next() >> 8);
+	D3DDevice_Begin(D3DPT_QUADLIST);
+	for (int i = 0; i < 4; i++)
+	{
+		float u = i == 1 || i == 2 ? 1.0f : 0.0f, v = i >= 2 ? 1.0f : 0.0f;
+		for (int s = 0; s < 2; s++)
+		{
+			int r = read[s];
+			if (r >= 0 && reads[r].mode == 3)
+				D3DDevice_SetVertexData4f(2 + s, u * 2 - 1, v * 2 - 1, (float)(turn % 3 - 1), 1.0f);
+			else if (r >= 0)
+				D3DDevice_SetVertexData4f(2 + s, u * reads[r].u, v * reads[r].v, reads[r].shadow ? compare : 0.0f, 1.0f);
+		}
+		D3DDevice_SetVertexDataColor(9, color);
+		D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (xs[i] - 320.0f) / 320.0f, (240.0f - ys[i]) / 240.0f, z, 1.0f);
+	}
+	D3DDevice_End();
+}
+
+/* up to three rectangles, at times under a visibility test whose count is printed */
+static void work_draw(int op)
+{
+	int read[2];
+	read[0] = work_read();
+	read[1] = work_read();
+	set_viewport(0, 0, targets[work_colour].w, targets[work_colour].h);
+	work_program(read);
+	work_states();
+	int quads = 1 + (next() >> 9) % 3, counted = !(next() >> 9 & 3);
+	if (counted)
+		begin_count();
+	for (int q = 0; q < quads; q++)
+		work_quad(read, q + op);
+	if (counted)
+	{
+		UINT pixels = 0;
+		D3DDevice_EndVisibilityTest(op & 7);
+		while (D3DDevice_GetVisibilityTestResult(op & 7, &pixels, NULL) != 0)
+			;
+		printf("hash count %d %u\n", op, pixels);
+	}
+}
+
+/* words written into a part of a target through a lock */
+static void work_write(void)
+{
+	int i = (next() >> 7) % (COLOURS + DEPTHS), n = bytes_of(i) / 4, from = (next() >> 7) % n, count = 1 + (next() >> 7) % (n - from);
+	D3DLOCKED_RECT r;
+	D3DSurface_LockRect(&surfaces[i], &r, NULL, 0);
+	for (int k = 0; k < count; k++)
+		((DWORD *)r.pBits)[from + k] = next() * 2654435761u;
+	D3DSurface_UnlockRect(&surfaces[i]);
+}
+
+static void work_sums(int op)
+{
+	DWORD h[COLOURS + DEPTHS];
+	for (int i = 0; i < COLOURS + DEPTHS; i++)
+		h[i] = hash_target(i);
+	printf("hash %d all", op);
+	for (int i = 0; i < COLOURS + DEPTHS; i++)
+		printf(" %s:%08lx", targets[i].name, (unsigned long)h[i]);
+	printf("\n");
+}
+
+/* so many steps in a random order on targets that share memory: targets set, clears, draws that read what others drew,
+   locks that read or write, presents. test.py holds the sums of every path against each other */
+static void work_part(DWORD first_seed, int ops)
+{
+	seed = first_seed * 2654435761u | 1;
+	make_work();
 	D3DDevice_SetRenderTarget(&surfaces[0], NULL);
 	for (int op = 0; op < ops; op++)
 	{
 		int what = (next() >> 7) % 32;
-		char line[64];
 		if (what < 7)
 		{
-			colour = (next() >> 7) % COLOURS;
-			deep = (next() >> 7) % (DEPTHS + 1) - 1;
-			if (deep >= 0 && (targets[COLOURS + deep].w < targets[colour].w || targets[COLOURS + deep].h < targets[colour].h ||
-				meet(targets[colour].at, bytes_of(colour), targets[COLOURS + deep].at, bytes_of(COLOURS + deep))))
-				deep = -1;
-			D3DDevice_SetRenderTarget(&surfaces[colour], deep < 0 ? NULL : &surfaces[COLOURS + deep]);
+			work_targets();
 			continue;
 		}
-		DWORD tw = targets[colour].w, th = targets[colour].h;
 		if (what < 10)
-		{
-			struct { long x1, y1, x2, y2; } rect;
-			DWORD flags = (deep >= 0 ? next() >> 9 & 3 : 0) | ((next() >> 9 & 3) ? 0xf0 : 0);
-			int part_of = next() >> 9 & 1;
-			set_viewport(0, 0, tw, th);
-			rect.x1 = (next() >> 9) % tw;
-			rect.x2 = rect.x1 + 1 + (next() >> 9) % (tw - rect.x1);
-			rect.y1 = (next() >> 9) % th;
-			rect.y2 = rect.y1 + 1 + (next() >> 9) % (th - rect.y1);
-			DWORD color = next() * 2654435761u;
-			float z = (float)(next() >> 24) / 255.0f;
-			if (flags)
-				D3DDevice_Clear(part_of, part_of ? &rect : NULL, flags, color, z, next() >> 9 & 255);
-		}
+			work_clear();
 		else if (what < 24)
-		{
-			int first = -1, second = -1, tries;
-			DWORD modes = 0;
-			for (int s = 0; s < 2; s++)
-				for (tries = 0; tries < 8 && (s ? second : first) < 0; tries++)
-				{
-					int r = (next() >> 7) % read_count;
-					if (meet(reads[r].at, reads[r].bytes, targets[colour].at, bytes_of(colour)) ||
-						(deep >= 0 && meet(reads[r].at, reads[r].bytes, targets[COLOURS + deep].at, bytes_of(COLOURS + deep))))
-						continue;
-					if (s == 0)
-						first = r;
-					else
-						second = r;
-				}
-			set_viewport(0, 0, tw, th);
-			for (int s = 0; s < 2; s++)
-			{
-				int r = s ? second : first;
-				D3DDevice_SetTexture(s, r < 0 ? NULL : reads[r].texture);
-				if (r >= 0)
-					modes |= (reads[r].mode == 2 && s == 0 ? 1 : reads[r].mode) << (5 * s);
-				D3DDevice_SetTextureStageState(s, D3DTSS_ADDRESSU, 3);
-				D3DDevice_SetTextureStageState(s, D3DTSS_ADDRESSV, 3);
-				DWORD filter = 1 + (next() >> 9 & 1);
-				D3DDevice_SetTextureStageState(s, D3DTSS_MAGFILTER, filter);
-				D3DDevice_SetTextureStageState(s, D3DTSS_MINFILTER, filter);
-				D3DDevice_SetTextureStageState(s, D3DTSS_MIPFILTER, r >= 0 && reads[r].texture == &chain ? 1 + (next() >> 9 & 1) : 0);
-			}
-			memset(&g_def, 0, sizeof(g_def));
-			g_def.PSTextureModes = modes;
-			g_def.PSCombinerCount = 0x11100;
-			g_def.PSFinalCombinerInputsABCD = (first >= 0 ? 8u : 4u) << 24 | 4u << 16 | (second >= 0 ? 9 : 0);
-			g_def.PSFinalCombinerInputsEFG = (0x10 | (first >= 0 && (next() >> 9 & 1) ? 8 : 4)) << 8;
-			D3DDevice_SetPixelShaderProgram(&g_def);
-			D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, 0x201 + (next() >> 9) % 6);
-			D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, next() >> 9 & 1);
-			D3DDevice_SetRenderState(D3DRS_SRCBLEND, factors[(next() >> 9) % 10]);
-			D3DDevice_SetRenderState(D3DRS_DESTBLEND, factors[(next() >> 9) % 10]);
-			D3DDevice_SetRenderState(D3DRS_BLENDCOLOR, next());
-			D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, (next() >> 9 & 3) ? 0x1010101 : (next() >> 9 & 1) ? 0x10101 : 0x1000000);
-			D3DDevice_SetRenderState(D3DRS_ZENABLE, next() >> 9 & 1);
-			D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x201 + (next() >> 9) % 7);
-			D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, next() >> 9 & 1);
-			D3DDevice_SetRenderState(D3DRS_STENCILENABLE, !(next() >> 9 & 3));
-			D3DDevice_SetRenderState(D3DRS_STENCILFUNC, 0x201 + (next() >> 9) % 7);
-			D3DDevice_SetRenderState(D3DRS_STENCILREF, next() >> 9 & 255);
-			D3DDevice_SetRenderState(D3DRS_STENCILPASS, next() >> 9 & 1 ? 0x1e01 : 0x1e00);
-			int quads = 1 + (next() >> 9) % 3, counted = !(next() >> 9 & 3);
-			if (counted)
-				begin_count();
-			for (int q = 0; q < quads; q++)
-			{
-				float x0 = (float)((next() >> 9) % tw), y0 = (float)((next() >> 9) % th), z = (float)(next() >> 20) / 4095.0f;
-				float x1 = x0 + 1 + (next() >> 9) % tw, y1 = y0 + 1 + (next() >> 9) % th;
-				float const xs[4] = { x0, x1, x1, x0 }, ys[4] = { y0, y0, y1, y1 };
-				DWORD color = next() * 2654435761u;
-				float compare = (float)(next() >> 8);
-				D3DDevice_Begin(D3DPT_QUADLIST);
-				for (int i = 0; i < 4; i++)
-				{
-					for (int s = 0; s < 2; s++)
-					{
-						int r = s ? second : first;
-						float u = i == 1 || i == 2 ? 1.0f : 0.0f, v = i >= 2 ? 1.0f : 0.0f;
-						if (r >= 0 && reads[r].mode == 3)
-							D3DDevice_SetVertexData4f(2 + s, u * 2 - 1, v * 2 - 1, (float)((q + op) % 3 - 1), 1.0f);
-						else if (r >= 0)
-							D3DDevice_SetVertexData4f(2 + s, u * reads[r].u, v * reads[r].v, reads[r].shadow ? compare : 0.0f, 1.0f);
-					}
-					D3DDevice_SetVertexDataColor(9, color);
-					D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (xs[i] - 320.0f) / 320.0f, (240.0f - ys[i]) / 240.0f, z, 1.0f);
-				}
-				D3DDevice_End();
-			}
-			UINT pixels = 0;
-			if (counted)
-			{
-				D3DDevice_EndVisibilityTest(op & 7);
-				while (D3DDevice_GetVisibilityTestResult(op & 7, &pixels, NULL) != 0)
-					;
-			}
-			if (counted)
-				printf("hash count %d %u\n", op, pixels);
-		}
+			work_draw(op);
 		else if (what < 27)
 		{
 			int i = (next() >> 7) % (COLOURS + DEPTHS);
 			printf("hash %d lock %s %08lx\n", op, targets[i].name, (unsigned long)hash_target(i));
 		}
 		else if (what < 30)
-		{
-			int i = (next() >> 7) % (COLOURS + DEPTHS), n = bytes_of(i) / 4, from = (next() >> 7) % n, count = 1 + (next() >> 7) % (n - from);
-			D3DLOCKED_RECT r;
-			D3DSurface_LockRect(&surfaces[i], &r, NULL, 0);
-			for (int k = 0; k < count; k++)
-				((DWORD *)r.pBits)[from + k] = next() * 2654435761u;
-			D3DSurface_UnlockRect(&surfaces[i]);
-		}
+			work_write();
 		else
-		{
 			D3DDevice_Swap(0);
-		}
 		if (op == ops - 1 || op % 40 == 39)
-		{
-			DWORD h[COLOURS + DEPTHS];
-			for (int i = 0; i < COLOURS + DEPTHS; i++)
-				h[i] = hash_target(i);
-			printf("hash %d all", op);
-			for (int i = 0; i < COLOURS + DEPTHS; i++)
-				printf(" %s:%08lx", targets[i].name, (unsigned long)h[i]);
-			printf("\n");
-		}
+			work_sums(op);
 	}
 }
 

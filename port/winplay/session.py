@@ -297,7 +297,7 @@ class Run:
         args, script, then = self.args, self.script, self.then
         return {
             "name": self.name, "tag": args.tag, "library": self.library, "image_note": self.why,
-            "seconds": args.seconds, "graphics": args.graphics, "port_opt": args.port_opt, "stand_ins": args.stand_in,
+            "seconds": args.seconds, "graphics": args.graphics, "port_opt": args.port_opt,
             "defines": args.define, "data": bool(args.data), "xbe": bool(args.xbe), "xbe_beside": bool(self.side),
             "wine_debug": wine_channels(args), "fault_record": args.fault_record, "new_threads": args.new_threads,
             "trace": args.trace, "frames": args.frames, "every": args.every, "at": args.at,

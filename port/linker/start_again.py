@@ -155,6 +155,6 @@ def check_changes(link):
 def leave_record(link):
     """Leaves the start's record of a whole program: one with a stand-in, or that lacks what it can come to, is linked again."""
     if link.start_key is not None and link.early is None and not link.changed and link.linked and link.made and \
-            not (any(l.reached for l in link.lacks) or link.unanswered or link.stand_in_globals or link.args.stand_in):
+            not (any(l.reached for l in link.lacks) or link.unanswered or link.stand_in_globals):
         write_start_record(link.out, link.start_key, link.program_file, link_note=link.link_note, host_note=link.host_note,
                            run_note=link.run_note, debug_note=link.debug_note, host_missing=sorted(link.host_missing))

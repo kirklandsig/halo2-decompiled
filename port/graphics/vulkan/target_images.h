@@ -40,15 +40,99 @@ static void port_vk_image_destroy(struct port_vulkan_image *image)
 	memset(image, 0, sizeof(*image));
 }
 
-static int port_vk_image_create(struct port_vulkan_image *image, struct port_target const *target)
+/* the image itself and its memory */
+static int port_vk_image_picture(struct port_vulkan_image *image, uint32_t format)
 {
-	VkImageCreateInfo image_info;
-	VkImageViewCreateInfo view_info;
-	VkFramebufferCreateInfo framebuffer_info;
-	VkBufferCreateInfo buffer_info;
+	VkImageCreateInfo info;
+	VkMemoryRequirements requirements;
+	memset(&info, 0, sizeof(info));
+	info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+	info.imageType = VK_IMAGE_TYPE_2D;
+	info.format = format;
+	info.extent.width = image->width;
+	info.extent.height = image->height;
+	info.extent.depth = 1;
+	info.mipLevels = 1;
+	info.arrayLayers = 1;
+	info.samples = VK_SAMPLE_COUNT_1_BIT;
+	info.tiling = VK_IMAGE_TILING_OPTIMAL;
+	/* a colour image is read by the shaders that blend themselves too, as
+	   an input attachment (port_vk_blend_reads) */
+	info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+		(image->depth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
+			(port_vk_depth_reads ? VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT : 0) :
+			VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+			(port_vk_blend_reads ? VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT : 0));
+	info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+	info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	if (!port_vk_image_make(&info, &image->image))
+		return 0;
+	vkGetImageMemoryRequirements(port_vk_device, image->image, &requirements);
+	return port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &image->image_memory) &&
+		vkBindImageMemory(port_vk_device, image->image, image->image_memory, 0) == VK_SUCCESS;
+}
+
+/* its view, a depth buffer's depth part alone as the early depth test's input attachment reads it (a view of one part),
+   and the framebuffer of the pass that draws into it alone */
+static int port_vk_image_attachment(struct port_vulkan_image *image, uint32_t format)
+{
+	VkImageViewCreateInfo view;
+	VkFramebufferCreateInfo framebuffer;
+	memset(&view, 0, sizeof(view));
+	view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+	view.image = image->image;
+	view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+	view.format = format;
+	view.subresourceRange.aspectMask = image->depth ? VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT :
+		VK_IMAGE_ASPECT_COLOR_BIT;
+	view.subresourceRange.levelCount = 1;
+	view.subresourceRange.layerCount = 1;
+	if (port_vk_create_view(&view, &image->view) != VK_SUCCESS)
+		return 0;
+	if (image->depth && port_vk_depth_reads)
+	{
+		view.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+		if (port_vk_create_view(&view, &image->depth_view) != VK_SUCCESS)
+			return 0;
+	}
+	memset(&framebuffer, 0, sizeof(framebuffer));
+	framebuffer.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+	framebuffer.renderPass = image->depth ? port_vk_passes[PORT_VK_ABSENT][PORT_VK_KEPT] :
+		port_vk_passes[PORT_VK_KEPT][PORT_VK_ABSENT];
+	framebuffer.attachmentCount = 1;
+	framebuffer.pAttachments = &image->view;
+	framebuffer.width = image->width;
+	framebuffer.height = image->height;
+	framebuffer.layers = 1;
+	return vkCreateFramebuffer(port_vk_device, &framebuffer, NULL, &image->framebuffer) == VK_SUCCESS;
+}
+
+/* the buffer the pixels pass through, mapped: a colour target's rows as the memory has them, pitch bytes each; a depth
+   buffer's two parts */
+static int port_vk_image_staging(struct port_vulkan_image *image)
+{
+	VkBufferCreateInfo info;
 	VkMemoryRequirements requirements;
 	void *mapped = NULL;
-	uint32_t format = target->depth ? port_vk_depth_format : VK_FORMAT_B8G8R8A8_UNORM;
+	memset(&info, 0, sizeof(info));
+	info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+	info.size = image->depth ? (VkDeviceSize)image->width * image->height * 5 : (VkDeviceSize)image->pitch * image->height;
+	info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+	info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+	if (vkCreateBuffer(port_vk_device, &info, NULL, &image->staging) != VK_SUCCESS)
+		return 0;
+	vkGetBufferMemoryRequirements(port_vk_device, image->staging, &requirements);
+	if (!port_vk_allocate_read(&requirements, 1, &image->staging_memory) ||
+		vkBindBufferMemory(port_vk_device, image->staging, image->staging_memory, 0) != VK_SUCCESS ||
+		vkMapMemory(port_vk_device, image->staging_memory, 0, VK_WHOLE_SIZE, 0, &mapped) != VK_SUCCESS || !mapped)
+		return 0;
+	image->staging_bytes = mapped;
+	return 1;
+}
+
+static int port_vk_image_create(struct port_vulkan_image *image, struct port_target const *target)
+{
+	uint32_t const format = target->depth ? port_vk_depth_format : VK_FORMAT_B8G8R8A8_UNORM;
 	memset(image, 0, sizeof(*image));
 	image->used = 1;
 	image->depth = target->depth;
@@ -63,89 +147,11 @@ static int port_vk_image_create(struct port_vulkan_image *image, struct port_tar
 	image->changes = ++port_vk_change_clock;   /* a new image */
 	/* the memory has the pixels: they go to the image before its first use */
 	image->memory_newer = 1;
-
-	memset(&image_info, 0, sizeof(image_info));
-	image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-	image_info.imageType = VK_IMAGE_TYPE_2D;
-	image_info.format = format;
-	image_info.extent.width = target->width;
-	image_info.extent.height = target->height;
-	image_info.extent.depth = 1;
-	image_info.mipLevels = 1;
-	image_info.arrayLayers = 1;
-	image_info.samples = VK_SAMPLE_COUNT_1_BIT;
-	image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
-	/* a colour image is read by the shaders that blend themselves too, as
-	   an input attachment (port_vk_blend_reads) */
-	image_info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-		(target->depth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
-			(port_vk_depth_reads ? VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT : 0) :
-			VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
-			(port_vk_blend_reads ? VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT : 0));
-	image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-	image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-	if (!port_vk_image_make(&image_info, &image->image))
+	if (!port_vk_image_picture(image, format) || !port_vk_image_attachment(image, format) || !port_vk_image_staging(image))
 		return 0;
-	vkGetImageMemoryRequirements(port_vk_device, image->image, &requirements);
-	if (!port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &image->image_memory) ||
-		vkBindImageMemory(port_vk_device, image->image, image->image_memory, 0) != VK_SUCCESS)
-		return 0;
-
-	memset(&view_info, 0, sizeof(view_info));
-	view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-	view_info.image = image->image;
-	view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-	view_info.format = format;
-	view_info.subresourceRange.aspectMask = target->depth ? VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT :
-		VK_IMAGE_ASPECT_COLOR_BIT;
-	view_info.subresourceRange.levelCount = 1;
-	view_info.subresourceRange.layerCount = 1;
-	if (port_vk_create_view(&view_info, &image->view) != VK_SUCCESS)
-		return 0;
-	/* a depth buffer's depth part alone, as the early depth
-	   test's input attachment reads it (a view of one part) */
-	if (target->depth && port_vk_depth_reads)
-	{
-		view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
-		if (port_vk_create_view(&view_info, &image->depth_view) != VK_SUCCESS)
-			return 0;
-	}
-
-	memset(&framebuffer_info, 0, sizeof(framebuffer_info));
-	framebuffer_info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-	framebuffer_info.renderPass = target->depth ? port_vk_passes[PORT_VK_ABSENT][PORT_VK_KEPT] :
-		port_vk_passes[PORT_VK_KEPT][PORT_VK_ABSENT];
-	framebuffer_info.attachmentCount = 1;
-	framebuffer_info.pAttachments = &image->view;
-	framebuffer_info.width = target->width;
-	framebuffer_info.height = target->height;
-	framebuffer_info.layers = 1;
-	if (vkCreateFramebuffer(port_vk_device, &framebuffer_info, NULL, &image->framebuffer) != VK_SUCCESS)
-		return 0;
-
-	/* the buffer the pixels pass through: a colour target's rows as the
-	   memory has them, pitch bytes each; a depth buffer's two parts */
-	memset(&buffer_info, 0, sizeof(buffer_info));
-	buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	buffer_info.size = target->depth ? (VkDeviceSize)target->width * target->height * 5 :
-		(VkDeviceSize)target->pitch * target->height;
-	buffer_info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-	buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-	if (vkCreateBuffer(port_vk_device, &buffer_info, NULL, &image->staging) != VK_SUCCESS)
-		return 0;
-	vkGetBufferMemoryRequirements(port_vk_device, image->staging, &requirements);
-	if (!port_vk_allocate_read(&requirements, 1, &image->staging_memory) ||
-		vkBindBufferMemory(port_vk_device, image->staging, image->staging_memory, 0) != VK_SUCCESS ||
-		vkMapMemory(port_vk_device, image->staging_memory, 0, VK_WHOLE_SIZE, 0, &mapped) != VK_SUCCESS || !mapped)
-		return 0;
-	image->staging_bytes = mapped;
 	if (port_vulkan_check)
-	{
 		image->shadow = malloc((size_t)target->pitch * target->height);
-		if (!image->shadow)
-			return 0;
-	}
-	return 1;
+	return !port_vulkan_check || image->shadow;
 }
 
 static void port_vk_copy_region(struct port_vulkan_image const *image, VkBufferImageCopy *region)

@@ -3,7 +3,7 @@
    (port/sound/music_windows.c): the decoder's file is loaded and a decoder
    is made, as when the game starts. No music is read. It is a file of its
    own because the sound folder's headers bring the sound device's names
-   along, which pc_check.c has no use for. */
+   along, which the other parts have no use for. */
 
 #include "../../sound/music.h"
 

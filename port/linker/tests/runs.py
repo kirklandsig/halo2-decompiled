@@ -1,5 +1,6 @@
 """What a run of the Linux program is given and what it leaves."""
 
+import argparse
 import json
 import os
 import re
@@ -12,7 +13,7 @@ from pathlib import Path
 
 import test_settings
 
-from .case import ROOT, failed, fresh, passed, rel, verdict
+from .case import ROOT, built_files, failed, fresh, passed, rel, verdict
 
 
 SETTINGS_CHILD = """
@@ -271,6 +272,20 @@ extern "C" void __stdcall WORK(void)
 """
 
 
+def entry_faults(link, tables, built, names, name, work, folder, asm):
+    """Faults where the counting entry does not assemble, or jumps elsewhere, with one of the characters a link may put in the
+    place of '@'. (An optimised build's names hold '.', so its link takes the next.)"""
+    text, obj, faults = folder / "other.s", folder / "other.o", []
+    for ch in link.LINK_NAME_CHARS:
+        spelled = dict((n, n.replace("@", ch)) for n in names) if names else {name: name + ch + "0"}
+        text.write_text(link.work_call_plan(tables, built, spelled, work)[0] or "")
+        q = link.run(asm + ["-c", "-o", rel(obj), rel(text)])
+        asked = [n for n, kind, _ in link.read_symbols(obj) if kind in link.UNDEF_TYPES] if not q.returncode else q.stderr[-300:]
+        if asked != [spelled[name]]:
+            faults.append("with '%s' in place of '@' the entry asks for %s (expected %s)" % (ch, asked, spelled[name]))
+    return faults
+
+
 def check_work_call(link, compile_cmd, out, drv, asm):
     """The game's sound work call counted (port/link.py's work_call_plan): a game file (WORK_GAME) calls it and a port-side
     file (WORK_PORT) defines it, both built as game files. The plan's counting entry, assembled and put in front of the call
@@ -279,68 +294,39 @@ def check_work_call(link, compile_cmd, out, drv, asm):
     definition in the link puts no entry anywhere."""
     work = link.sound_work_call()
     if not work:
-        return failed("workcall: no function of %s has %s's call as its whole body" % (
-            link.SOUND_FOLDER, link.SOUND_PUMP))
-    wdir = fresh(out / "work-call")
-    objs = []
-    for name, text in (("work-game.cpp", WORK_GAME), ("work-port.cpp", WORK_PORT)):
-        src, obj = wdir / name, wdir / (name[:-4] + ".o")
-        src.write_text(text.replace("WORK", work))
-        q = link.run(list(compile_cmd) + ["-c", "-o", rel(obj), rel(src)])
-        if q.returncode != 0:
-            return failed("workcall: %s does not compile: %s" % (name, q.stderr[-500:]))
-        objs.append(obj)
-    keys = [rel(o) for o in objs]
-    built = [{"file": keys[0], "status": "built", "object": keys[0]}]
-    tables = dict((k, link.read_symbols(ROOT / k)) for k in keys)
+        return failed("workcall: no function of %s has %s's call as its whole body" % (link.SOUND_FOLDER, link.SOUND_PUMP))
+    folder = fresh(out / "work-call")
+    game, port = built_files(link, folder, ((name, text.replace("WORK", work), compile_cmd)
+                                            for name, text in (("work-game.cpp", WORK_GAME), ("work-port.cpp", WORK_PORT))))
+    keys = [game["object"], port["object"]]
+    tables = dict((key, link.read_symbols(ROOT / key)) for key in keys)
     names, unlink = link.link_name_map(tables)
-    none_text, none_maps, none_why = link.work_call_plan({keys[0]: tables[keys[0]]}, built, names, work)
-    text, maps, name = link.work_call_plan(tables, built, names, work)
-    if none_text is not None or none_maps or not text or list(maps) != [keys[0]]:
-        return failed("workcall: the plan without a definition: %s (%s); with one: %s for %s" % (
-            none_maps, none_why, maps, name))
-    ws, wo = wdir / "work-call.s", wdir / "work-call.o"
-    # each character the link may put in place of '@' (an optimised build's names hold '.', so its link takes the next): the
-    # entry assembles, its jump naming that link name
-    for ch in link.LINK_NAME_CHARS:
-        other = dict((n, n.replace("@", ch)) for n in names) if names else {name: name + ch + "0"}
-        otext = link.work_call_plan(tables, built, other, work)[0]
-        oo = wdir / "work-call-other.o"
-        ws.write_text(otext or "")
-        q = link.run(asm + ["-c", "-o", rel(oo), rel(ws)])
-        undef = [n for n, t, size in link.read_symbols(oo) if t in link.UNDEF_TYPES] if q.returncode == 0 else []
-        if not otext or undef != [other[name]]:
-            return failed("workcall: with '%s' in place of '@' the entry %s (names %s): %s" % (
-                ch, "is not planned" if not otext else "names %s" % undef, other.get(name), q.stderr[-300:]))
-    ws.write_text(text)
-    q = link.run(asm + ["-c", "-o", rel(wo), rel(ws)])
-    if q.returncode != 0:
-        return failed("workcall: the counting entry does not assemble: %s" % q.stderr[-500:])
-    keys.append(rel(wo))
-    tables[rel(wo)] = link.read_symbols(wo)
-    linked, note = link.rename_objects(objs + [wo], keys, tables, names, wdir / "link-objects", 1, None, maps)
-    copy = dict((n, t) for n, t, size in link.read_symbols(linked[0]))
-    port_copy = dict((n, t) for n, t, size in link.read_symbols(linked[1]))
-    image = wdir / "work.elf"
+    without = link.work_call_plan({keys[0]: tables[keys[0]]}, [game], names, work)
+    text, maps, name = link.work_call_plan(tables, [game], names, work)
+    if without[0] is not None or without[1] or not text or list(maps) != [keys[0]]:
+        return failed("workcall: the plan without a definition: %s; with one: %s for %s" % (without[1:], maps, name))
+    faults = entry_faults(link, tables, [game], names, name, work, folder, asm)
+    entry = link.assembled(argparse.Namespace(args=argparse.Namespace(compiler="gcc" if asm[0] == "gcc" else "clang")),
+                           folder / "work-call.s", text)
+    keys.append(rel(entry))
+    tables[keys[2]] = link.read_symbols(entry)
+    linked, _ = link.rename_objects([ROOT / key for key in keys], keys, tables, names, folder / "link-objects", 1, None, maps)
+    copies = [dict((n, kind) for n, kind, _ in link.read_symbols(copy)) for copy in linked[:2]]
+    called = [[kind for n, kind in copy.items() if link.work_call_name(unlink.get(n, n), work)] for copy in copies]
+    if copies[0].get(link.WORK_ENTRY) not in link.UNDEF_TYPES or called[0] or not set(called[1]) - set(link.UNDEF_TYPES):
+        faults.append("the copies name %s and %s" % (sorted(copies[0]), sorted(copies[1])))
+    image = folder / "work.elf"
     q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(o) for o in linked])
-    if q.returncode != 0 or not image.exists():
+    if q.returncode or not image.exists():
         return failed("workcall: the link failed: %s" % q.stderr[-500:])
-    fields, fnote = link.progress_fields(image, wdir)
-    run = link.Run(image, wdir, 20, fields=fields).go()
-    status, outs = run.status, run.out
+    fields, _ = link.progress_fields(image, folder)
+    run = link.Run(image, folder, 20, fields=fields).go()
     line, firsts = link.progress_summary(fields, run.progress)
-    got = dict((f[0], (f[1], f[2])) for f in firsts).get(link.WORK_LABEL, (None, 0))
-    ok = status == 0 and "work called 3 done 3 counted 3" in outs and copy.get(link.WORK_ENTRY) in \
-        link.UNDEF_TYPES and not any(link.work_call_name(unlink.get(n, n), work) for n in copy) and \
-        any(link.work_call_name(unlink.get(n, n), work) and t not in link.UNDEF_TYPES
-            for n, t in port_copy.items()) and \
-        got[1] == 3 and got[0] is not None and 0.15 < got[0] < 1.5
-    if not ok:
-        return failed("workcall: exit %s, %r; the game copy names %s; read %s (%s)" % (
-            status, outs.strip()[-200:], sorted(copy), got, line))
-    return passed("workcall: the counting entry in front of %s in the game object's copy only: %s; read while "
-                  "it ran: %s; it assembles with each of %s in place of '@'" % (name, outs.strip(), line,
-                                                                                " ".join(link.LINK_NAME_CHARS)))
+    first, count = dict((f[0], (f[1], f[2])) for f in firsts).get(link.WORK_LABEL, (None, 0))
+    if run.status or "work called 3 done 3 counted 3" not in run.out or count != 3 or first is None or not 0.15 < first < 1.5:
+        faults.append("exit %s, %r; %d counted, the first at %s s (%s)" % (run.status, run.out.strip()[-200:], count, first, line))
+    return verdict("workcall", faults, "the counting entry in front of %s in the game object's copy only: %s; read while it ran: %s; "
+                   "it assembles with each of %s in place of '@'" % (name, run.out.strip(), line, " ".join(link.LINK_NAME_CHARS)))
 
 
 def check_press(link, out):

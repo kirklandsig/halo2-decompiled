@@ -9,7 +9,7 @@ import re
 
 from winplay.drives import SAVES_DRIVES, saves_folder
 from winplay.follow_pad import FOLLOW_SETTING, SCRIPT_SOURCE, follow_known
-from winplay.paths import HIDDEN, LINK, OUT, PLAY_LETTERS, PLAY_RUN, PORT_OUT, RESUME_SCRIPT, ROOT, refuse, wine_path
+from winplay.paths import HIDDEN, LINK, OUT, PLAY_LETTERS, PLAY_RUN, PORT_OUT, ROOT, refuse, wine_path
 from winplay.image import DEFAULT_GRAPHICS, DEFAULT_PORT_OPT, DEFAULT_TAG, LIBRARIES
 from winplay.wine import LOADER_SETTING, PREFIX_SETTING, default_prefix, prefix_problem
 from winplay.pad_scripts import DIFFICULTIES, THEN_GAP, difficulty_lines, find_then, timed_script
@@ -45,7 +45,6 @@ def image_options(ap):
     ap.add_argument("--image", help="run this image, with its map beside it, and build nothing")
     ap.add_argument("--rebuild", action="store_true", help="build the image even when one with these settings is there")
     ap.add_argument("--port-opt", default=DEFAULT_PORT_OPT, help="link.py's option of that name (default: %(default)s)")
-    ap.add_argument("--stand-in", action="append", default=[], help="link.py's option of that name (repeatable)")
     ap.add_argument("--define", action="append", default=[], help="link.py's option of that name (repeatable)")
     ap.add_argument("--link-arg", action="append", default=[], help="any other option of link.py (repeatable)")
     ap.add_argument("--allow-left-out", action="store_true",
@@ -311,7 +310,7 @@ def check_scripts(args, play):
         if not args.dry_run and not args.report_only and not any(
                 os.path.isdir(os.path.join(saves_folder(args.out, args.saves_from), d)) for d in SAVES_DRIVES):
             refuse("--saves-from %s: no such kept saves (--keep-saves makes them)" % args.saves_from)
-        args.script = args.script or RESUME_SCRIPT
+        args.script = args.script or "resume"       # (port/play's: the menus to a kept save)
     script = timed_script(play, play.find_script(args.script))
     steps, problems = play.read_script(script) if script else ([], [])
     if problems:

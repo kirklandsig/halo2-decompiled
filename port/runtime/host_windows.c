@@ -1301,7 +1301,7 @@ int port_host_stat(const char *path, struct stat *status)
 }
 
 /* what tells a link to a folder from the folder: a tree is removed without
-   what its links lead to (console.c) */
+   what its links lead to (save_folders.c) */
 int port_host_lstat(const char *path, struct stat *status)
 {
 	return port_name_status(path, status, 1);

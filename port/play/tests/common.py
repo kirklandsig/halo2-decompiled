@@ -28,7 +28,9 @@ EVEN_LOOK = look.Look([0.0, 1.0], 2.0, ((0.0, 1.0), (0.0, 1.0)), (100.0, 100.0))
 
 def walk_of(x, y):
     """The walk that the move stick at (x, y) makes, to the right of the view and ahead: by the game's rule each axis
-    loses its dead zone, and what is left makes the direction. Its length is the push that goes so fast straight on."""
+    loses its dead zone, and what is left makes the direction. Its length is the push that goes so fast straight on. The
+    runtime refuses a line with a number past 1."""
+    assert all(abs(float(v)) <= 1.0 for v in (x, y)), (x, y)
     past = [math.copysign(max(0.0, abs(float(v)) - look.DEAD), float(v)) for v in (x, y)]
     long = math.hypot(*past)
     return tuple(v / long * (look.DEAD + long) for v in past) if long else (0.0, 0.0)

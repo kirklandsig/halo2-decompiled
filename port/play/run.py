@@ -147,7 +147,7 @@ class Plan:
         args = self.args
         told = {"name": args.name, "tag": self.tag, "seconds": args.seconds, "graphics": args.graphics,
                 "script": os.path.relpath(self.script, ROOT) if self.script else None,
-                "port_opt": args.port_opt, "data": bool(args.data), "stand_ins": args.stand_in, "defines": args.define,
+                "port_opt": args.port_opt, "data": bool(args.data), "defines": args.define,
                 "trace": args.trace, "frames": args.frames, "every": args.every, "at": args.at, "env": args.env,
                 "link_args": args.link_arg, "online_loopback": self.loopback, "steps": len(self.steps),
                 "cache": args.cache, "saves_from": args.saves_from, "xbe": bool(args.xbe),

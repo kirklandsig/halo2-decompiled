@@ -40,11 +40,12 @@ WINE_MODES = ("no-display", "frames", "input", "resize", "wide", "scale-auto", "
               "session-end", "text-window-front", "text-window-owner", "text-window-key", "text-window-late")
 # the window's own thread (README.md, "Held
 # by its title bar"). The modes above post a message and look at the next
-# frame's or read's answer, so they run with the events taken there: once by
-# the presenting thread (HALO2_PORT_WINDOW_THREAD=0), and, named with OWN,
-# once by the window's own thread at a mark each taking waits for
-# (HALO2_PORT_WINDOW_THREAD=wait). The held modes run that thread as a player
-# has it, and once more without it, where the old stop must show
+# frame's or read's answer, so they run twice: once with the events taken there,
+# by the presenting thread (HALO2_PORT_WINDOW_THREAD=0), and, named with OWN,
+# once with the window's own thread, which the test program then waits for
+# (PORT_WINDOW_TEST_SETTLE, window_test_windows.c). The held modes run that
+# thread with nobody waiting for it, and once more without it, where the old
+# stop must show
 OWN = "+own"
 WINE_MODES += tuple(mode + OWN for mode in WINE_MODES if mode not in ("no-display", "answer"))
 # what a held mode is started with (None: nothing set, the thread is there)
@@ -788,7 +789,9 @@ class WineModes:
             # named by its Windows path
             (self.out / (mode + ".state")).unlink(missing_ok=True)
             more[STATE_SETTING] = windows_path(self.out / (mode + ".state"))
-        thread = HELD_MODES[mode] if mode in HELD_MODES else "wait" if own else "0"
+        if own:
+            more["PORT_WINDOW_TEST_SETTLE"] = "1"
+        thread = HELD_MODES[mode] if mode in HELD_MODES else None if own else "0"
         return dict(self.env, **more, **({"HALO2_PORT_WINDOW_THREAD": thread} if thread else {}))
 
     def start(self, given, where):
