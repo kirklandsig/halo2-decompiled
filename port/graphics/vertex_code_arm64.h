@@ -54,7 +54,7 @@ struct port_values
 	struct port_value v[PORT_V_MOST];
 	int count, refused;
 	int hash[2 * PORT_V_MOST];
-	int store_value[PORT_V_STORES], store_row[PORT_V_STORES], store_after[PORT_V_STORES], stores;
+	int store_value[PORT_V_STORES], store_row[PORT_V_STORES], stores;
 	int uses[6 * PORT_V_MOST], use_end[PORT_V_MOST];
 	/* the code */
 	uint32_t *at, *end;
@@ -62,7 +62,6 @@ struct port_values
 	int pinned[PORT_V_REGISTERS];
 	int slots;
 	unsigned checks;
-	unsigned char kept_row[PORT_ROWS];      /* rows written back: their first value cannot be loaded again */
 };
 
 static struct port_values port_values;
@@ -133,7 +132,7 @@ static int port_v_mul(int a, int b)
 /* ---- the program as values ---- */
 
 /* the rows' values as the steps go: temporaries 0 to 63, outputs 64 to 127 (temporary 12 is output 0), -1 the
-   row's first value */
+   row as yet unused */
 struct port_state
 {
 	int row[2 * 64];
@@ -142,12 +141,6 @@ struct port_state
 
 static int port_state_row(int row) { return row >= PORT_ROW_POSITION && row < PORT_ROW_POSITION + 4 ? PORT_ROW_OUTPUT + row - PORT_ROW_POSITION : row; }
 
-static int port_state_read(struct port_state const *s, int row)
-{
-	row = port_state_row(row);
-	return s->row[row] >= 0 ? s->row[row] : port_v0(PORT_V_LOAD, row);
-}
-
 /* an operand's part, its place among the rows as the plan has it (bytes) */
 static int port_step_part(struct port_state const *s, unsigned short const place, int const negated,
 	int const constant[4])
@@ -155,7 +148,7 @@ static int port_step_part(struct port_state const *s, unsigned short const place
 	int const row = place / PORT_ROW_PLACE(1);
 	int value;
 	if (row < PORT_ROW_INPUT)
-		value = port_state_read(s, row);
+		value = s->row[port_state_row(row)];
 	else if (row < PORT_ROW_CONSTANT)
 		value = port_v0(PORT_V_LOAD, row);
 	else if (row < PORT_ROW_ZERO)
@@ -167,17 +160,23 @@ static int port_step_part(struct port_state const *s, unsigned short const place
 
 static void port_values_from_plan(struct port_state *s, int count)
 {
+	int const zero = port_v0(PORT_V_ZERO, 0), one = port_v0(PORT_V_ONE, 0);
 	int k, i, l;
 	for (i = 0; i < 2 * 64; i++)
 		s->row[i] = -1;
-	s->address = port_v0(PORT_V_ZERO, 0);
+	/* The plan knows every part read before its first write. Give it
+	   its value here so that a block need only fill the inputs. */
+	s->address = zero;
+	for (i = 0; i < port_row_shape.zero_count; i++)
+		s->row[port_row_shape.zeros[i]] = zero;
+	for (i = 0; i < port_row_shape.one_count; i++)
+		s->row[port_row_shape.ones[i]] = one;
 	for (k = 0; k < count && !port_values.refused; k++)
 	{
 		struct port_row_step const *step = &port_row_steps[k];
 		int constant[4], a[4], b[4], c[4], vector[4], scalar[4];
 		int const negate_a = _mm_movemask_ps(step->sign[0]) != 0, negate_b = _mm_movemask_ps(step->sign[1]) != 0,
 			negate_c = _mm_movemask_ps(step->sign[2]) != 0;
-		int const zero = port_v0(PORT_V_ZERO, 0), one = port_v0(PORT_V_ONE, 0);
 		unsigned const parts = step->vector_parts, want = step->scalar_parts;
 		for (i = 0; i < 4; i++)
 			constant[i] = vector[i] = scalar[i] = zero;
@@ -322,29 +321,20 @@ static void port_values_from_plan(struct port_state *s, int count)
 	}
 }
 
-/* the output rows a vertex's result reads that the program changes */
+/* The output rows a vertex reads, including their initial values. */
 static void port_values_stores(struct port_state const *s)
 {
 	struct port_values *p = &port_values;
 	static unsigned char const whole[9] = { 0, 3, 4, 7, 8, 9, 10, 11, 12 };
-	int i, k, row;
+	int i, row;
 	p->stores = 0;
 	for (i = 0; i < 38; i++)
 	{
 		row = i < 36 ? PORT_ROW_OUTPUT + 4 * whole[i / 4] + i % 4 : PORT_ROW_OUTPUT + 4 * (i == 36 ? 5 : 6);
-		if (s->row[row] < 0 || (p->v[s->row[row]].op == PORT_V_LOAD && p->v[s->row[row]].imm == row))
+		if (s->row[row] < 0)
 			continue;
 		p->store_row[p->stores] = row;
 		p->store_value[p->stores++] = s->row[row];
-		p->kept_row[row] = 1;
-	}
-	/* each written as soon as its value is made (and, where the row's first value is read, after that) */
-	for (i = 0; i < p->stores; i++)
-	{
-		p->store_after[i] = p->store_value[i];
-		for (k = 0; k < p->count; k++)
-			if (p->v[k].op == PORT_V_LOAD && p->v[k].imm == p->store_row[i] && k > p->store_after[i])
-				p->store_after[i] = k;
 	}
 }
 
@@ -396,8 +386,8 @@ static void port_values_uses(void)
 				p->uses[p->use_end[operands[i]]++] = k;
 		}
 		for (i = 0; i < p->stores; i++)
-			if (p->store_after[i] == k)
-				p->uses[p->use_end[p->store_value[i]]++] = k;
+			if (p->store_value[i] == k)
+				p->uses[p->use_end[k]++] = k;
 	}
 }
 
@@ -487,7 +477,7 @@ static int port_value_next_use(int k)
 static int port_value_again(struct port_value const *v)
 {
 	return v->op == PORT_V_ZERO || v->op == PORT_V_ONE || v->op == PORT_V_BITS || v->op == PORT_V_CONSTANT ||
-		(v->op == PORT_V_LOAD && !port_values.kept_row[v->imm]);
+		v->op == PORT_V_LOAD;
 }
 
 static size_t port_value_spill_offset(int slot) { return 16 * (size_t)(slot + 2); } /* 0, 16: the maxima at a call */
@@ -751,7 +741,6 @@ static int port_row_code_write(unsigned char *at, size_t room, int count, unsign
 	p->slots = 0;
 	p->checks = 0;
 	memset(p->hash, 0, sizeof(p->hash));
-	memset(p->kept_row, 0, sizeof(p->kept_row));
 	port_values_from_plan(&state, count);
 	if (p->refused)
 		return 0;
@@ -779,12 +768,12 @@ static int port_row_code_write(unsigned char *at, size_t room, int count, unsign
 	loop = p->at;
 	for (k = 0; k < p->count && !p->refused; k++)
 	{
-		/* (zeros, ones, constants and most rows are made where first read; a row that is written back is read
-		   where it stands in the list, before the write) */
+		/* Only inputs are loaded. Each result can go straight to
+		   its row as soon as its value is made. */
 		if (p->v[k].live && !port_value_again(&p->v[k]))
 			port_value_emit(k);
 		for (i = 0; i < p->stores; i++)
-			if (p->store_after[i] == k)
+			if (p->store_value[i] == k)
 			{
 				int reg;
 				memset(p->pinned, 0, sizeof(p->pinned));

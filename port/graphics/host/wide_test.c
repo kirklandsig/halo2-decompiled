@@ -223,6 +223,12 @@ static void test_places(struct port_triangle const *triangles, unsigned count, s
 		}
 }
 
+/* The device has already put a draw by places on the rasteriser's step. */
+static float test_step(float x)
+{
+	return fabsf(x) < 1048576.0f ? nearbyintf((x - 0.5f) * 256.0f) / 256.0f + 0.5f : x;
+}
+
 int main(void)
 {
 	static struct port_triangle triangles[TEST_MOST];
@@ -233,6 +239,7 @@ int main(void)
 	static struct port_pixel_state state;
 	float *way[2];
 	unsigned long total = 0, wide = 0, handed = 0, past = 0, different = 0, past_different = 0;
+	unsigned long light = 0, light_different = 0;
 	long d;
 	int k;
 	test_state = 0x243f6a8885a308d3ull;
@@ -260,6 +267,19 @@ int main(void)
 			placed[k] += memcmp(from_places, way[k], (size_t)count * PORT_PIXEL_TRIANGLE_FLOATS * sizeof(float)) != 0;
 			placed_counts += memcmp(mine, counts[k], sizeof(mine)) != 0;
 		}
+		state.depth_near_test = 1.0f;
+		state.depth_far = d & 1 ? 100.0f : 16777215.0f;
+		for (t = 0; t < 3 * count; t++)
+		{
+			vertices[t].x = test_step(vertices[t].x);
+			vertices[t].y = test_step(vertices[t].y);
+		}
+		for (t = 0; t < count; t++)
+		{
+			int const same = port_vulkan_light_test(&state, vertices, places[t]);
+			light += same != 0;
+			light_different += same < 0;
+		}
 		total += count;
 		past += counts[0][0];
 		wide += counts[1][1];
@@ -282,6 +302,8 @@ int main(void)
 	test_check("the record from the triangles' places among vertices is the record from them written out",
 		placed[0] == 0 && placed[1] == 0);
 	test_check("and its counts are the same", placed_counts == 0);
+	test_check("the lighter corners within the planes have the same bits as by the full rule",
+		light > total / 3 && light_different == 0);
 	test_check("both forms met, and both answers", wide > total / 2 && handed > total / 50 && past > total / 50 &&
 		past < total);
 	printf("random records %lu: %lu written wide, %lu one at a time, %lu past level 0; different %lu\n", total, wide,

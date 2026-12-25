@@ -563,16 +563,21 @@ static void port_rows_results(port_row *rows, int g, struct port_vertex_out *con
 {
 	__m128 const none = _mm_setr_ps(0.0f, 0.0f, 0.0f, 1.0f), one = _mm_set1_ps(1.0f);
 	float fog[4], size[4];
-	int k, l, count = port_two_sided() ? PORT_ROW_RESULTS : PORT_ROW_RESULTS - 2;
-	for (k = 0; k < count; k++)
+	int k, l;
+	/* With each output known, its place and its colour test are constants. */
+#pragma clang loop unroll(full)
+	for (k = 0; k < PORT_ROW_RESULTS; k++)
 	{
 		port_row const *part = (port_row const *)rows + PORT_ROW_OUTPUT + 4 * port_row_results[k].output;
-		__m128 x = part[0][g], y = part[1][g], z = part[2][g], w = part[3][g];
+		__m128 x, y, z, w;
+		if (k == PORT_ROW_RESULTS - 2 && !port_two_sided())
+			break;
 		if (!port_row_takes(k))
 		{
 			port_rows_place(lanes, port_row_results[k].place, none, none, none, none);
 			continue;
 		}
+		x = part[0][g], y = part[1][g], z = part[2][g], w = part[3][g];
 		if (port_row_results[k].colour)
 			x = port_row_unit(x), y = port_row_unit(y), z = port_row_unit(z), w = port_row_unit(w);
 		_MM_TRANSPOSE4_PS(x, y, z, w);
@@ -596,7 +601,11 @@ int port_program_run_rows(float const (*const inputs[])[4], port_program_fill *f
 	int g;
 	if (port_rows_way == PORT_ROWS_UNKNOWN || port_rows_start != port_program_start)
 		port_rows_ready();
-	port_rows_begin(rows);
+#if defined(__aarch64__)
+	/* The ARM writer supplies the initial values itself. */
+	if (port_rows_way != PORT_ROWS_CODE)
+#endif
+		port_rows_begin(rows);
 	if (fill)
 		fill(what, 4 * groups, port_program_blocks.inputs, (float *)rows[PORT_ROW_INPUT]);
 	else
