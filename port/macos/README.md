@@ -67,6 +67,14 @@ player's.
 The Mac build neither writes nor reads the port's `settings.txt` yet (`port/runtime/memory.c`, which loads it, is
 not built): use `options.txt`.
 
+The build's own settings, beside those of [port/README.md](../README.md#settings), are for work on it:
+
+| Setting | What it does |
+| --- | --- |
+| `HALO2_PORT_MACOS_LIBRARIES` | the folder with FFmpeg's libraries (the application's own; else Homebrew's) |
+| `HALO2_PORT_MACOS_VULKAN` | another MoltenVK library than Homebrew's |
+| `HALO2_PORT_SOUND_COREAUDIO_LIBRARY` | one library with Apple's audio calls in place of the system's two, for the tests |
+
 **What may be shared.** The source in this repository may, under its licence (GPL-3.0; see `LEGAL.md`). The build uses
 no game files, and `dmg.sh VERSION` makes a disk image for testers from the application (strip and sign included). The
 copied libraries have licences of their own (Homebrew's FFmpeg is a GPL build), so their source goes with a release.
